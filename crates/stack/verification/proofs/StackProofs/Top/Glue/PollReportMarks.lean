@@ -22,14 +22,6 @@ variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
-/-- A pull of the transports at `tick` that hands a socket a report: TCP has one, or UDP is
-asked and has one. -/
-inductive TransportHandsUp (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (before : Socks) (tick : U64) : Prop where
-  | tcp {after} (pulled : sockets.tcp.TcpSockets.pull_reports tcp before.tcp tick = ok (true, after))
-  | udp {after} (asked : before.udp.udp.send_error ≠ none ∨ sockets.udp.UdpSockets.waiting udp before.udp = ok true)
-      (pulled : sockets.udp.UdpSockets.pull_all udp before.udp tick = ok (true, after))
-
 theorem pull_reports_keeps_marks {ts out : sockets.tcp.TcpSockets TM TE B G C O} {tick : U64} {pulled : Bool}
     (run : sockets.tcp.TcpSockets.pull_reports tcp ts tick = ok (pulled, out)) :
     out.touched = ts.touched ∧ out.reported = ts.reported := by
@@ -47,28 +39,6 @@ theorem pull_reports_keeps_marks {ts out : sockets.tcp.TcpSockets TM TE B G C O}
       obtain ⟨_, rfl⟩ := same
       exact ih
 
-theorem pull_transports_marks {before after : Socks} {tick : U64}
-    (run : sockets.upper.SocketSet.pull_transports tcp udp before tick = ok after) :
-    SocketMarksKept before after ∧ (TransportHandsUp tcp udp before tick → SocketsMarked after) := by
-  obtain ⟨_, first, rest⟩ := StackEffect.socketSet_pull_transports_iff.mp run
-  obtain ⟨found, middle, pull, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp first
-  obtain ⟨touched, reported⟩ := pull_reports_keeps_marks pull
-  have ofTcp : ∀ {t}, sockets.tcp.TcpSockets.pull_reports tcp before.tcp tick = ok (true, t) → found = true := by
-    intro t handed
-    rw [pull] at handed
-    exact (Library.ok_pair_inj handed).1
-  rcases rest with ⟨free, empty, rfl⟩ | ⟨_, handed, _, drain, rfl⟩
-  · refine ⟨⟨id, by simp +contextual [touched], by simp +contextual [reported]⟩, fun hands => ?_⟩
-    cases hands with
-    | tcp handed => exact .inr (by simp [ofTcp handed])
-    | udp due _ => exact due.elim (absurd free) fun waits => nomatch Library.ok_inj (empty.symm.trans waits)
-  · refine ⟨⟨by simp +contextual, by simp +contextual [touched], by simp +contextual [reported]⟩, fun hands => ?_⟩
-    cases hands with
-    | tcp handed => exact .inr (by simp [ofTcp handed])
-    | udp _ pulled =>
-      rw [drain] at pulled
-      exact .inl (by simp [(Library.ok_pair_inj pulled).1])
-
 /-! ### The rest of a pull phase -/
 
 theorem sync_sockets_slow_kept {s : iface.InterfaceOf R MB} {before after : Socks}
@@ -84,19 +54,6 @@ theorem refresh_ipv4_bootstrap_kept {before after : Socks} {active : Bool}
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
   exact ⟨⟨id, id, id⟩, rfl, rfl⟩
-
-theorem prepare_sockets_bootstrap_marks {s : iface.InterfaceOf R MB} {before after : Socks} {active : Bool}
-    (run : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s before = ok (active, after)) :
-    SocketMarksKept before after := by
-  unfold iface.InterfaceOf.prepare_sockets_bootstrap at run
-  simp only [StackEffect.config_gen_eq] at run
-  rw [Std.bind_ok] at run
-  obtain ⟨needs, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, synced, run⟩ := Library.bind_ok_inv run
-  refine SocketMarksKept.trans ?_ (refresh_ipv4_bootstrap_kept run).toSocketMarksKept
-  cases needs with
-  | false => obtain rfl := Library.ok_inj synced; exact .refl _
-  | true => exact (sync_sockets_slow_kept synced).toSocketMarksKept
 
 theorem drain_link_up_marks {st out : Stack R MB} {before after : Socks}
     (run : Stack.drain_link_up (socketUpper tcp udp) st before = ok (out, after)) : SocketMarksKept before after := by
@@ -118,52 +75,5 @@ theorem drain_link_up_marks {st out : Stack R MB} {before after : Socks}
   cases (Library.ok_pair_inj run).2
   exact walk ((StackEffect.drain_link_up_loop_iff (socketUpper tcp udp) st.link st.ip before st.last_now
     (link, ip, after)).1 loop)
-
-/-- What a `pull_phase` takes from Link before it pulls the transports. -/
-def pullPhaseNotices (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (st : Stack R MB) (before : Socks) : Result (Stack R MB × Socks) :=
-  if (st.link.owed_up_len > 0#usize) || (st.last_now ≥ st.link_due) then
-    Stack.drain_link_up (socketUpper tcp udp) st before
-  else ok (st, before)
-
-/-- The pull of the transports inside the `pull_phase` of `start` hands a socket a report. -/
-def PullPhaseHandsUp (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (start : iface.InterfaceOf R MB) (before : Socks) : Prop :=
-  ∃ drained heard, pullPhaseNotices tcp udp start.stack before = ok (drained, heard) ∧
-    TransportHandsUp tcp udp heard drained.last_now
-
-theorem pull_phase_marks {s final : iface.InterfaceOf R MB} {before after : Socks} {quiet : Bool}
-    (run : iface.InterfaceOf.pull_phase tcp udp s before = ok (quiet, final, after)) :
-    SocketMarksKept before after ∧ (PullPhaseHandsUp tcp udp s before → SocketsMarked after) := by
-  have native := run
-  unfold iface.InterfaceOf.pull_phase at native
-  obtain ⟨⟨moved, copied, pulled⟩, maintenance, _⟩ := Library.bind_ok_inv native
-  rw [pull_phase_eq tcp udp s before maintenance] at run
-  have ends : SocketMarksKept pulled after := by
-    split at run
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      split at run
-      · obtain ⟨_, sync, run⟩ := Library.bind_ok_inv run
-        cases Library.ok_inj run; exact (sync_sockets_slow_kept sync).toSocketMarksKept
-      · cases Library.ok_inj run; exact .refl _
-    · cases Library.ok_inj run; exact .refl _
-  have parts := maintenance
-  rw [poll_maintenance_now_eq] at parts
-  obtain ⟨⟨drained, heard⟩, notices, parts⟩ := Library.bind_ok_inv parts
-  obtain ⟨read, reports, parts⟩ := Library.bind_ok_inv parts
-  obtain ⟨_, _, parts⟩ := Library.bind_ok_inv parts
-  obtain rfl : read = pulled := congrArg (fun r => r.2.2) (Library.ok_inj parts)
-  have pull := pull_transports_marks reports
-  have first : SocketMarksKept before heard := by
-    split at notices
-    · exact drain_link_up_marks notices
-    · cases (Library.ok_pair_inj notices).2; exact .refl _
-  refine ⟨(first.trans pull.1).trans ends, ?_⟩
-  rintro ⟨_, _, again, hands⟩
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (notices.symm.trans again)
-  exact ends.marked (pull.2 hands)
-
-#print axioms pull_transports_marks
-#print axioms pull_phase_marks
 
 end StackGlue.Poll

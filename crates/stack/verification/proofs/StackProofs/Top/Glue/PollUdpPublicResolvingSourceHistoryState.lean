@@ -162,17 +162,6 @@ def PublicSourceHistory.OnRows (history : PublicSourceHistory) (udp : sockets.Ud
     ∃ q tagged, PublicSourceState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n set.udp.udp
       history.ordinary history.log.model q tagged history.entries history.lookups history.refusal
 
-/-- `history` describes the native sockets `set`, all `n` of them in use. -/
-def PublicSourceHistory.At (history : PublicSourceHistory) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (set : Sockets) : Prop :=
-  set.udp.count = n ∧ history.OnRows udp c₀ facts₀ n set
-
-/-- An exact chronological extension at a returned socket set. -/
-def PublicSourceHistory.Reaches (history : PublicSourceHistory) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (set : Sockets) : Prop :=
-  ∃ (after : PublicSourceHistory) (ordinary : List RetainedUdpEvent) (log : PublicUdpLog),
-    after.At udp c₀ facts₀ n set ∧ after.ordinary = history.ordinary ++ ordinary ∧ after.log = history.log ++ log
-
 /-- The history after a step that adds `ordinary` and `log` and leaves `entries`,
 `refusal` and `lookups`. -/
 def PublicSourceHistory.next (history : PublicSourceHistory) (ordinary : List RetainedUdpEvent)
@@ -180,11 +169,5 @@ def PublicSourceHistory.next (history : PublicSourceHistory) (ordinary : List Re
     (refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal))
     (lookups : ColdWildcardLookups) : PublicSourceHistory :=
   ⟨history.ordinary ++ ordinary, history.log ++ log, entries, refusal, lookups⟩
-
-theorem PublicSourceHistory.At.reaches {history after : PublicSourceHistory}
-    {udp : sockets.UdpMemory UM UE U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {set : Sockets} {ordinary : List RetainedUdpEvent} {log : PublicUdpLog} (at_ : after.At udp c₀ facts₀ n set)
-    (run : after.ordinary = history.ordinary ++ ordinary) (logged : after.log = history.log ++ log) :
-    history.Reaches udp c₀ facts₀ n set := ⟨after, ordinary, log, at_, run, logged⟩
 
 end StackGlue.Poll

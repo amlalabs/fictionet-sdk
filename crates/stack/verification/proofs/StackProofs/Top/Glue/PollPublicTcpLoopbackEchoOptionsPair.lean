@@ -8,7 +8,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
+variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+  {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
 variable {id : U32} {tcpKey udpKey : Array U8 32#usize}
 variable {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
 variable {serverPort clientPort : U16} {distinct : serverPort ≠ clientPort}
@@ -233,26 +234,5 @@ theorem bare_ip_loopback_tcp_echo_options_pair_with_server_name
       p4.serverQuiet.owned p3.ackTx.clientFields.owned p4.polled.tcpNow clock
       p4.serverQuiet.now p3.ackTx.clientFields.now⟩
 
-theorem bare_ip_loopback_tcp_echo_options_pair
-    (p3 : BareIpLoopbackPoll3AckOutcome p2) (p4 : BareIpLoopbackTcpEstablishedOutcome p3) :
-    ∃ serverEntry clientEntry : sockets.TcpEntry,
-      let before := p4.polled.ss4.tcp
-      let server := { p4.server with settings.ack_delay_ms := 0#u64 }
-      let client := { p3.ackTx.clientQuiet with settings.ack_delay_ms := 0#u64 }
-      let serverSet := loopbackEchoOptionsWriteback before 0#usize serverEntry server p3.ackTx.clientQuiet
-      let bothSet := loopbackEchoOptionsWriteback serverSet 1#usize clientEntry server client
-      before.entries.slice.val = [serverEntry, clientEntry] ∧
-      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory before f.server loopbackEchoTcpOptions =
-        ok (.Ok (), serverSet) ∧
-      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet f.client loopbackEchoTcpOptions =
-        ok (.Ok (), bothSet) ∧
-      sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory bothSet f.client = ok (.Ok 1#usize) ∧
-      sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory bothSet f.server = ok (.Ok 0#usize) := by
-  obtain ⟨a, b, entries, serverCall, clientCall, client, server⟩ :=
-    bare_ip_loopback_tcp_echo_options_pair_with_server_name p3 p4
-  exact ⟨a, b, entries, serverCall, clientCall, client, server.row⟩
-
 #print axioms loopback_echo_set_options_pair_of_rows
-#print axioms bare_ip_loopback_tcp_echo_options_pair
-
 end StackGlue.Poll

@@ -40,45 +40,12 @@ end SmallArenaRejection
 
 section NegativeChecks
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
-
-/-- Negative check: a handle minted for a different socket set (`setOther ≠ ss.tcp.set`)
-is rejected with `InvalidHandle` (`Err ()`) whenever the slot is either free (`tag = 0`)
-or occupied by a handle from `ss.tcp.set`. -/
-theorem tcp_foreign_set_handle_rejected
-    {ss : Socks} {es : Slice sockets.TcpEntry} {hForeign : sockets.TcpHandle}
-    {setOther genOther : U32}
-    (hRef : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss.tcp.entries = ok es)
-    (hTagForeign : sockets.tag_of setOther genOther = ok hForeign.tag)
-    (hNeSet : setOther ≠ ss.tcp.set)
-    (hNonZero : hForeign.tag ≠ 0#u64)
-    (hSlot : ∀ e, es[UScalar.cast .Usize hForeign.row]? = some e →
-      e.tag = 0#u64 ∨ ∃ g, sockets.tag_of ss.tcp.set g = ok e.tag) :
-    sockets.tcp.TcpSockets.row_of tcp ss.tcp hForeign = ok (.Err ()) ∧
-      sockets.SocketSet.remove_tcp tcp udp ss hForeign = ok (.Err (), ss) := by
-  have hRowOf : sockets.tcp.TcpSockets.row_of tcp ss.tcp hForeign = ok (.Err ()) := by
-    unfold sockets.tcp.TcpSockets.row_of
-    simp only [lift, Std.bind_ok, hRef, core.slice.Slice.get, core.slice.index.Usize.get]
-    cases hg : es[UScalar.cast .Usize hForeign.row]? with
-    | none => rfl
-    | some e =>
-      dsimp only
-      have hNe : e.tag ≠ hForeign.tag := by
-        rcases hSlot e hg with hz | ⟨g, hMine⟩
-        · rw [hz]; exact hNonZero.symm
-        · exact tag_of_ne_of_set_ne hNeSet.symm hMine hTagForeign
-      rw [ite_eq_right hNe]
-  refine ⟨hRowOf, ?_⟩
-  unfold sockets.SocketSet.remove_tcp
-  rw [hRowOf, Std.bind_ok]
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok]
-  simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from, bind_tc_ok, Std.bind_ok]
 
 /-- Negative check: when all `rows` slots in `entries` are occupied (`state ≠ Free`),
 `SocketSet.add_tcp` returns `Full` (`Err ()`) and leaves `ss` unchanged. -/
@@ -199,7 +166,6 @@ theorem tcp_invalid_count_rejected
 
 end NegativeChecks
 
-#print axioms tcp_foreign_set_handle_rejected
 #print axioms tcp_add_full_table_rejected
 #print axioms tcp_wrong_state_rejected
 #print axioms tcp_invalid_count_rejected

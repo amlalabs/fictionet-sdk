@@ -241,16 +241,6 @@ theorem borrowUdpLayerRfcLawfulMeta (boot : fictionet_layer_udp.Bootstrap) :
       (borrowUdpMemory boot).coreconvertAsMutSelf_MetaSliceMetaInst :=
   UdpLayerRfc.Lawful.of_chain (sliceLawful_mutSlice _)
 
-theorem borrowUdpLayerRfcLawfulPayload (boot : fictionet_layer_udp.Bootstrap) :
-    UdpLayerRfc.Lawful (borrowUdpMemory boot).coreconvertAsRefSelf_PayloadSliceU8Inst
-      (borrowUdpMemory boot).coreconvertAsMutSelf_PayloadSliceU8Inst :=
-  UdpLayerRfc.Lawful.of_chain (sliceLawful_mutSlice _)
-
-theorem borrowUdpSimRowsOk (boot : fictionet_layer_udp.Bootstrap) :
-    UdpLayerSim.RowsOk (borrowUdpMemory boot).fictionet_corelayerRowsSelf_RowsSocketInst := by
-  obtain ⟨hagree, hwrite, hpast, hnone⟩ := (borrowUdpStorageLaws boot).rows
-  exact { law := UdpLayerRfc.RowsLaw.of_chain _ ⟨hagree, hwrite⟩, past := hpast, none_back := hnone }
-
 theorem borrowUdpEntriesLawful (boot : fictionet_layer_udp.Bootstrap) :
     SliceLawful (borrowUdpSocketsMemory boot).coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       (borrowUdpSocketsMemory boot).coreconvertAsMutSelf_EntriesSliceUdpEntryInst :=
@@ -436,8 +426,6 @@ end OwnedVec
 #print axioms borrowTcpEntriesLawful
 #print axioms borrowUdpStorageLaws
 #print axioms borrowUdpLayerRfcLawfulMeta
-#print axioms borrowUdpLayerRfcLawfulPayload
-#print axioms borrowUdpSimRowsOk
 #print axioms borrowUdpEntriesLawful
 #print axioms vecIpStorageLaws
 #print axioms vecTcpStorageLaws

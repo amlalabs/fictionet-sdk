@@ -76,35 +76,4 @@ theorem IpEvDeltaNoUnit.append {first next : List IpEv}
   intro event found
   exact (List.mem_append.mp found).elim (a event) (b event)
 
-private theorem ipRefusalCrossed_no_unit (input) : IpEvDeltaNoUnit (ipRefusalCrossed input) := by
-  cases input <;> simp [IpEvDeltaNoUnit, ipRefusalCrossed]
-
-private theorem ipLessonCrossed_no_unit (input) : IpEvDeltaNoUnit (ipLessonCrossed input) := by
-  cases input <;> simp [IpEvDeltaNoUnit, ipLessonCrossed]
-
-theorem IpPacketCrossed.no_unit {S : Type} {upper : Upper S}
-    {before : S} {ip : StackDriven.IpState R MB} {now : U64} {packet result delta}
-    (native : IpPacketCrossed upper ip before now packet result delta) :
-    IpEvDeltaNoUnit delta := by
-  cases native with
-  | taken _ | untaken _ | refused _ => simp [IpEvDeltaNoUnit]
-  | @up _ _ _ refusal _ _ _ _ _ =>
-    exact (by simp [IpEvDeltaNoUnit] : IpEvDeltaNoUnit [_, _]).append (ipRefusalCrossed_no_unit refusal)
-  | @upError _ _ _ refusal _ lesson _ _ _ _ _ _ =>
-    exact (by simp [IpEvDeltaNoUnit] : IpEvDeltaNoUnit [_, _]).append
-      ((ipRefusalCrossed_no_unit refusal).append (ipLessonCrossed_no_unit lesson))
-  | @heldEmpty _ _ lesson _ _ _ _ _ =>
-    exact (by simp [IpEvDeltaNoUnit] : IpEvDeltaNoUnit [_, _]).append (ipLessonCrossed_no_unit lesson)
-  | @held _ _ _ refusal _ lesson _ _ _ _ _ _ =>
-    exact (by simp [IpEvDeltaNoUnit] : IpEvDeltaNoUnit [_, _]).append
-      ((ipRefusalCrossed_no_unit refusal).append (ipLessonCrossed_no_unit lesson))
-
-theorem LinkFrameCrossed.ip_no_unit {S : Type} {upper : Upper S}
-    {stack : Stack R MB} {before : S} {frame : Slice U8} {linkEvents : List PollLinkEv} {ipEvents : List IpEv}
-    (crossed : LinkFrameCrossed upper stack before frame linkEvents ipEvents) :
-    IpEvDeltaNoUnit ipEvents := by
-  cases crossed with
-  | taken _ | untaken _ | refused _ => simp [IpEvDeltaNoUnit]
-  | up _ packet => exact packet.no_unit
-
 end StackGlue.Poll

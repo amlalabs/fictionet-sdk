@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollEgressState
-import StackProofs.Top.Glue.PollPublicUdpSplitSendRun
+import StackProofs.Top.Glue.PollPublicUdpSplitSendSlice
 
 /-! # The public `send_room` and `send_written` of a UDP socket
 
@@ -208,14 +208,5 @@ theorem NativeUdpSplitSend.keeps {udp : sockets.UdpMemory UM UE U P Rows Addr}
     obtain ⟨pending, now⟩ := each _ _ h
     rw [now]
     rfl
-
-/-- Each is a step of `UdpSplitRun`. -/
-theorem NativeUdpSplitSend.step {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : State}
-    (call : NativeUdpSplitSend udp before after) :
-    UdpSplitStep udp before.sockets.udp after.sockets.udp := by
-  cases call with
-  | room handle len to_ answer back written ran length returned =>
-    exact .room handle len to_ answer back written ran length returned
-  | written handle answer ran => exact .written handle answer ran
 
 end StackGlue.Poll

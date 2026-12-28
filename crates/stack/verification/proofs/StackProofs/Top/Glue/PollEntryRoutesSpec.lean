@@ -131,7 +131,7 @@ theorem chainRoutesApiOf.call_ip
 
 section StackApi
 
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
+variable {R MB : Usize} {TM UM B G C O U P Rows Addr : Type}
 
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 
@@ -213,38 +213,6 @@ theorem Reach.withRoutesCalls
 end Machines.Calls
 
 namespace StackGlue.Poll
-
-section RoutesReach
-
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
-
-local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
-
-/-- One atomic Link configuration command extends `PollReach` under `chainRoutesApi`. -/
-theorem link_routes_call_reaches
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {Q A : Type} {api : Api Layers Q A} {initial current : Layers}
-    {link' : StackDriven.LinkState} {lc : LinkRoutesCall}
-    (prior : PollReach tcp udp (chainRoutesApi api) initial current)
-    (write : applyLinkRoutesCall current.lower.lower lc = ok link') :
-    PollReach tcp udp (chainRoutesApi api) initial
-      { current with lower := { current.lower with lower := link' } } := by
-  refine Reach.call (now := 0#u64) (q := .inr (.inl lc)) (x := .inr ()) prior trivial ?_
-  exact chainRoutesApi.call_link write
-
-/-- One atomic IP configuration command extends `PollReach` under `chainRoutesApi`. -/
-theorem ip_routes_call_reaches
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {Q A : Type} {api : Api Layers Q A} {initial current : Layers}
-    {ip' : StackDriven.IpState R MB} {ic : IpRoutesCall}
-    (prior : PollReach tcp udp (chainRoutesApi api) initial current)
-    (write : applyIpRoutesCall current.lower.upper ic = ok ip') :
-    PollReach tcp udp (chainRoutesApi api) initial
-      { current with lower := { current.lower with upper := ip' } } := by
-  refine Reach.call (now := 0#u64) (q := .inr (.inr ic)) (x := .inr ()) prior trivial ?_
-  exact chainRoutesApi.call_ip write
-
-end RoutesReach
 
 /-! ## Narrow RFC update seams and nested four-layer history lift -/
 
@@ -635,8 +603,6 @@ end FourLayer
 #print axioms chainRoutesApi.call_ip
 #print axioms Reach.withRoutesCallsOf
 #print axioms Reach.withRoutesCalls
-#print axioms link_routes_call_reaches
-#print axioms ip_routes_call_reaches
 #print axioms chain_inner_link_routes_step
 #print axioms chain_inner_ip_routes_step
 #print axioms unlessoned_link_routes_step

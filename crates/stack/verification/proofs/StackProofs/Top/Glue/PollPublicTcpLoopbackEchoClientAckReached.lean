@@ -163,26 +163,6 @@ theorem bare_ip_loopback_first_echo_client_ack_fields
   exact loopback_echo_first_sent_client_ack_fields quiet
     (by rw [p3.ackTx.clientMask]; exact p3.clientAckMask) first
 
-/-- Three physical slots. The same native client row proof applies with the
-reached rearmed listener in the spare slot. -/
-theorem bare_ip_loopback_three_first_echo_client_ack_fields
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
-    {serverPort clientPort : U16}
-    {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
-    {p1 : BareIpLoopbackThreePoll1Outcome opened}
-    {p2 : BareIpLoopbackThreePoll2Outcome p1}
-    (p3 : BareIpLoopbackThreePoll3Outcome p2)
-    {ss : AppVecSockets} {server spare : LoopbackTcpRow}
-    (first : LoopbackTcpEchoFirstPoll p3.iface3 ss f.client server
-      { p3.ackTx.clientQuiet with settings.ack_delay_ms := 0#u64 } (some spare)
-      clientPort serverPort p1.synTx.next64 p2.synAckTx.srvNext64) :
-    LoopbackEchoClientAckRowFields first.sent clientPort serverPort
-      p1.synTx.next64 first.endSeq p2.synAckTx.srvNext64 :=
-  loopback_echo_first_sent_client_ack_fields p3.ackTx.clientFields
-    (by rw [p3.ackTx.clientMask]; exact p3.clientAckMask) first
-
 /-- The first data send's actual retransmit deadline is finite. The other
 reply prerequisites come from the same native handshake row and sent frame. -/
 theorem loopback_echo_first_sent_client_reply_before_ack
@@ -246,6 +226,4 @@ theorem loopback_echo_first_sent_client_reply_before_ack
 #print axioms loopback_echo_first_sent_client_reply_before_ack
 #print axioms loopback_echo_first_sent_client_ack_fields
 #print axioms bare_ip_loopback_first_echo_client_ack_fields
-#print axioms bare_ip_loopback_three_first_echo_client_ack_fields
-
 end StackGlue.Poll

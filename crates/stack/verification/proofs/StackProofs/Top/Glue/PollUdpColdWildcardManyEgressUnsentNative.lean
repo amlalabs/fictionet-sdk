@@ -23,26 +23,6 @@ local notation "UdpState" => Udp UM U P Rows Addr
 private abbrev uRowsUn (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
 
-/-- What native `unsent` did with `occ`, the first entry of its row: `s'` is `s`
-without that entry, and the report slot holds `why` for its row. -/
-structure ColdWildcardUnsent (mem : memory.Memory UM U P Rows Addr) (s s' : UdpState)
-    (occ : ColdWildcardOccurrence) (why : fictionet_interface_datagrams.SendRefusal) : Prop where
-  frame : s' = { s with
-    rows := s'.rows, turn := s'.turn, chosen := core.num.Usize.MAX,
-    send_error := some why, send_error_at := occ.slot }
-  turn : s'.turn.val = occ.slot.val + 1
-  count : (uRowsUn mem).count s'.rows = (uRowsUn mem).count s.rows
-  /-- The entry left; those behind it keep their order, fields and octets. -/
-  row : ∃ sock tx' m rest met check, ∃ pay : Slice U8,
-    (uRowsUn mem).row s.rows occ.slot = ok (some sock) ∧
-    (uRowsUn mem).row s'.rows occ.slot = ok (some { sock with tx := tx' }) ∧
-    View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-      sock.tx (m :: rest) met pay ∧
-    ColdWildcardEntryMatch occ check pay.val m ∧
-    View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-      tx' rest met pay
-  other : ∀ j, j ≠ occ.slot → (uRowsUn mem).row s'.rows j = (uRowsUn mem).row s.rows j
-
 /-- What native `deferred` at `now` did with the chosen row `i`, one of `n`. At
 the largest time native code only forgets the choice. -/
 structure UdpDeferredRow (mem : memory.Memory UM U P Rows Addr) (n : Usize) (s s' : UdpState)
@@ -55,33 +35,6 @@ structure UdpDeferredRow (mem : memory.Memory UM U P Rows Addr) (n : Usize) (s s
     ∀ sock, (uRowsUn mem).row s.rows i = ok (some sock) →
       (uRowsUn mem).row s'.rows i = ok (some { sock with deferred := true })
   idle : ¬ now < core.num.U64.MAX → s' = { s with chosen := core.num.Usize.MAX }
-
-theorem coldWildcard_unsent_head_of_run {mem : memory.Memory UM U P Rows Addr}
-    (laws : RowsOk (uRowsUn mem)) {s s' : UdpState} {now : U64}
-    {occ : ColdWildcardOccurrence} {check : SourceCheck} {sock : Socket U P} {m : Meta}
-    {rest : List Meta} {met : Slice Meta} {pay : Slice U8}
-    {why : fictionet_interface_datagrams.SendRefusal}
-    (hRow : (uRowsUn mem).row s.rows occ.slot = ok (some sock)) (wait : sock.wait_v6 = .None)
-    (view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst
-      mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx (m :: rest) met pay)
-    (entry : ColdWildcardEntryMatch occ check pay.val m) (chosen : s.chosen = occ.slot)
-    (run : udpUnsent mem s now why = ok s') : ColdWildcardUnsent mem s s' occ why := by
-  unfold udpUnsent Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent at run
-  rw [chosen] at run
-  obtain ⟨left, refused, run⟩ := Library.bind_ok_inv run
-  obtain ⟨next, hNext, run⟩ := Library.bind_ok_inv run
-  cases Library.ok_inj run
-  obtain ⟨tx', taken⟩ := refuse_takes_head laws (s := { s with chosen := core.num.Usize.MAX }) hRow view refused
-  have frame := taken.frame
-  exact
-    { frame := by conv_lhs => rw [frame]
-      turn := by
-        have h := UScalar.add_equiv occ.slot 1#usize
-        rw [hNext] at h
-        simpa using h.2.1
-      count := taken.count
-      row := ⟨sock, tx', m, rest, met, check, pay, hRow, by have r := taken.rowAt; rw [← wait] at r; exact r, view, entry, taken.view⟩
-      other := taken.rowOther }
 
 theorem udp_deferred_row_of_run {mem : memory.Memory UM U P Rows Addr}
     (laws : RowsOk (uRowsUn mem)) {n : Usize} {s s' : UdpState} {now : U64}
@@ -115,7 +68,6 @@ theorem udp_deferred_row_of_run {mem : memory.Memory UM U P Rows Addr}
 
 end ColdWildcardEgressUnsentNative
 
-#print axioms coldWildcard_unsent_head_of_run
 #print axioms udp_deferred_row_of_run
 
 end StackGlue.Poll

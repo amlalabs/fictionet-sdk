@@ -30,10 +30,6 @@ def PublicSourceHistory.queued (history : PublicSourceHistory) : List (PublicSou
 def PublicSourceHistory.owed (history : PublicSourceHistory) : Option PublicSourceOccurrence :=
   history.refusal.map Prod.fst
 
-theorem PublicSourceHistory.settled_queued (history : PublicSourceHistory) :
-    history.settled.queued = history.queued := by
-  simp [PublicSourceHistory.queued, PublicSourceHistory.settled, Function.comp_def]
-
 variable {TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
@@ -88,31 +84,5 @@ theorem UdpSocketOccupiedTable.framed (laws : RowsOk (udpRowsOf udp))
       obtain rfl := Option.some.inj (Library.ok_inj (after.symm.trans now))
       exact empty before access.row
 
-/-- A step that writes nothing the history reads keeps the carrier, whatever the
-two open parts say. -/
-theorem PublicSourceCarrier.framed {history : PublicSourceHistory} {set set' : Sockets}
-    (laws : RowsOk (udpRowsOf udp))
-    (carrier : PublicSourceCarrier udp c₀ facts₀ capacity Eligible Aligned history set)
-    (facade : set'.udp = { set.udp with udp := set'.udp.udp })
-    (frame : UdpSourceFrame (udpMemOf udp) capacity set.udp.udp set'.udp.udp) :
-    PublicSourceCarrier udp c₀ facts₀ capacity Eligible Aligned history.settled set' ∧
-      (set'.udp.udp.chosen = set.udp.udp.chosen →
-        PublicSourceCarrier udp c₀ facts₀ capacity Eligible Aligned history set') := by
-  have table := carrier.table.framed laws facade frame
-  have host : udpSourceHost set'.udp.udp = udpSourceHost set.udp.udp :=
-    (frame.checks laws carrier.table.rowCount).host
-  refine ⟨⟨carrier.rows.framed laws frame, table, fun e' he' sc carried => ?_, ?_⟩, fun chosen =>
-    ⟨carrier.rows.framed_same laws frame chosen, table, by rw [host]; exact carrier.eligible, carrier.aligned⟩⟩
-  · obtain ⟨e, he, rfl⟩ := List.mem_map.mp he'
-    rw [host, e.settled_occ]
-    refine carrier.eligible e he sc (carried.symm.trans ?_).symm
-    cases e with
-    | named _ | bootstrap _ => rfl
-    | wildcard t => exact t.settled_check
-  · rw [history.settled_queued]; exact carrier.aligned
-
 #print axioms PublicSourceHistory.OnRows.carrier
-#print axioms UdpSocketOccupiedTable.framed
-#print axioms PublicSourceCarrier.framed
-
 end StackGlue.Poll

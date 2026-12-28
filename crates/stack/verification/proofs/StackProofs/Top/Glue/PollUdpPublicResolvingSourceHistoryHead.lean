@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryCheckQueue
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryFrame
-import StackProofs.Top.Glue.PollUdpColdWildcardManyPullQuietFrame
+import StackProofs.Top.Glue.PollUdpColdWildcardManyPullQuietQueue
+import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietFrame
 
 /-! # The first entry of a row, when native code chooses it or takes it
 

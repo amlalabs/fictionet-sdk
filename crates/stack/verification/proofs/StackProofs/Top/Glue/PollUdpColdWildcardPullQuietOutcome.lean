@@ -37,14 +37,6 @@ def coldWildcardOrdinaryRefusal (c₀ : Cfg) (q : RunWithConfig) (packet : Udp.H
   .retainedRefuse (sendFactsOf (cfgWithLive c₀ q.live) q.res.udp.host.ports q.res.udp.host.bootstrap
     packet.request) packet.request packet.taken.source packet.ended why
 
-/-- The answer `p` of the pull that drops the ordinary `packet`, first on row `i`:
-the row, the native reason for `why`, and the packet's destination. -/
-def UdpRefusalAnswer (p : layer.Pulled Ab) (i : Usize) (packet : Udp.Host.PendingSend)
-    (why : Udp.Host.SendRefusal) : Prop :=
-  ∃ destination, toAddress destination = packet.request.destination ∧
-    ((p = .Up (.Unsent i .DoesNotFit destination) ∧ why = .doesNotFit) ∨
-      (p = .Up (.Unsent i .SourceNotLocal destination) ∧ why = .sourceNotLocal))
-
 end ColdWildcardPullQuietOutcome
 
 end StackGlue.Poll

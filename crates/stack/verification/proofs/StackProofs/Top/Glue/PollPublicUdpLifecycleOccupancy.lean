@@ -19,10 +19,6 @@ def udpEntryOccupied (entry : sockets.UdpEntry) : Bool :=
 def udpOccupiedCount (entries : List sockets.UdpEntry) : Nat :=
   entries.countP udpEntryOccupied
 
-theorem udpOccupiedCount_le_length (entries : List sockets.UdpEntry) :
-    udpOccupiedCount entries ≤ entries.length :=
-  List.countP_le_length
-
 theorem udpOccupiedCount_eq_zero (entries : List sockets.UdpEntry) :
     udpOccupiedCount entries = 0 ↔ ∀ e ∈ entries, e.state = .Free := by
   rw [udpOccupiedCount, List.countP_eq_zero]
@@ -71,14 +67,6 @@ structure UdpSocketOccupiedTable (udp : sockets.UdpMemory UM UE U P Rows Addr)
           ∀ sock, (udpRowsOf udp).row us.udp.rows i = ok (some sock) → sock.tx.len = 0#usize
       | .Leaving => entry.tag = 0#u64 ∧ entry.error = none ∧ entry.pending = sockets.udp.Pending.NONE
 
-theorem UdpSocketOccupiedTable.count_le_capacity
-    {udp : sockets.UdpMemory UM UE U P Rows Addr} {us : UdpSocks} {capacity : Usize}
-    (table : UdpSocketOccupiedTable udp us capacity) : us.count.val ≤ capacity.val := by
-  obtain ⟨entries, _, length, count, _⟩ := table.backing
-  have bound := udpOccupiedCount_le_length entries.val
-  rw [count, ← length]
-  exact bound
-
 theorem UdpSocketOccupiedTable.physically_empty_of_zero_count
     {udp : sockets.UdpMemory UM UE U P Rows Addr} {us : UdpSocks} {capacity : Usize}
     (table : UdpSocketOccupiedTable udp us capacity) (zero : us.count = 0#usize)
@@ -94,17 +82,6 @@ theorem UdpSocketOccupiedTable.physically_empty_of_zero_count
   rw [free] at selected
   exact selected.2 sock row
 
-theorem UdpSocketOccupiedTable.zero_waiting
-    {udp : sockets.UdpMemory UM UE U P Rows Addr} {us : UdpSocks} {capacity : Usize}
-    (table : UdpSocketOccupiedTable udp us capacity) (zero : us.count = 0#usize) :
-    sockets.udp.UdpSockets.waiting udp us = ok false ∧
-      ∀ (i : Usize) sock, i < capacity →
-        (udpRowsOf udp).row us.udp.rows i = ok (some sock) → sock.tx.len = 0#usize := by
-  exact ⟨by simp [sockets.udp.UdpSockets.waiting, zero], fun i sock inside row => table.physically_empty_of_zero_count zero i sock inside row⟩
-
 #print axioms udpOccupiedCount_set
-#print axioms UdpSocketOccupiedTable.count_le_capacity
 #print axioms UdpSocketOccupiedTable.physically_empty_of_zero_count
-#print axioms UdpSocketOccupiedTable.zero_waiting
-
 end StackGlue.Poll

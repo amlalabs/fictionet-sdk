@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.TcpEthernetEmit
 /-! Read an Ethernet TCP emit back into its joined reservation. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_link
-open StackDriven.Prepare (ifacePrepare ifaceEmit ipLayer linkTakes)
+open StackDriven.Prepare (ifaceEmit ipLayer linkTakes)
 open StackEffect.Tx (ipMem linkMem)
 
 set_option autoImplicit false
@@ -12,12 +12,9 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "SocketState" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 
@@ -136,81 +133,5 @@ theorem tcp_ethernet_emit_to_joined
   exact matched.2
 
 #print axioms tcp_ethernet_emit_to_joined
-
-/-- Match the TCP Ethernet step's actual loan, emit and device writeback
-after joining the native and layer preparations. -/
-theorem tcp_ethernet_ready_step_to_joined
-    {start staged : Point} {nativeStart out : State} {went : iface.Went} {plan : tx.EthPlan}
-    {offer : fictionet_core.layer.Header fictionet_interface_frames.Device}
-    {headerLen least : Usize}
-    (related : start.related) (stagedRelated : staged.related)
-    (prepared : ifacePrepare Tcp Udp R MB start.joined start.concrete.ifaceState.stack.last_now =
-      ok (some offer, staged.joined))
-    (nativePrepare : tx.Stack.prepare_tcp_eth Tcp nativeStart.ifaceState.stack
-      nativeStart.sockets.tcp.host =
-      ok (.Emit plan, staged.concrete.ifaceState.stack, staged.concrete.sockets.tcp.host))
-    (socketWrite : staged.concrete.sockets = { nativeStart.sockets with
-      tcp := { nativeStart.sockets.tcp with host := staged.concrete.sockets.tcp.host } })
-    (clock : staged.concrete.ifaceState.stack.last_now = start.concrete.ifaceState.stack.last_now)
-    (dev : staged.concrete.dev = start.concrete.dev)
-    (sourceDev : nativeStart.dev = start.concrete.dev)
-    (sourceIface : nativeStart.ifaceState = { start.concrete.ifaceState with stack := nativeStart.ifaceState.stack })
-    (facade : staged.concrete.ifaceState = { start.concrete.ifaceState with stack := staged.concrete.ifaceState.stack })
-    (pending : staged.control.transportPending = .Upper plan.hdr_len plan.ip_request plan.total)
-    (length : offer.len = plan.frame_len)
-    (selected : staged.concrete.ifaceState.stack.turn = .First)
-    (medium : staged.concrete.ifaceState.stack.link.medium = .Ethernet)
-    (ipHeader : (ipLayer R MB).header staged.concrete.ifaceState.stack.ip plan.ip_request =
-      ok (.Now ⟨headerLen, plan.link_request, least⟩, staged.concrete.ifaceState.stack.ip))
-    (linkHeader : linkTakes.LayerInst.header staged.concrete.ifaceState.stack.link plan.link_request =
-      ok (.Now ⟨HEADER, (), MIN_FRAME⟩, staged.concrete.ifaceState.stack.link))
-    (chosen : Link.destination_for_send linkMem staged.concrete.ifaceState.stack.link plan.link_request.next_hop =
-      ok (some plan.mac, staged.concrete.ifaceState.stack.link))
-    (wrapLen : ∀ {packet wire ip}, packet.length + HEADER.val = plan.total.val →
-      (ipLayer R MB).wrap staged.concrete.ifaceState.stack.ip staged.concrete.ifaceState.stack.last_now
-        plan.ip_request packet = ok (ip, wire) → wire.length = packet.length)
-    (roomLink : HEADER ≤ plan.hdr_len) (roomIp : plan.hdr_len ≤ plan.total)
-    (frameFits : plan.total ≤ plan.frame_len)
-    (deviceSize : ∀ {buf : Slice U8} {back}, driver.transmit staged.concrete.dev now offer.len =
-      ok (some buf, back) → offer.len ≤ buf.len → buf.len = offer.len)
-    (returned : iface.egress.InterfaceOf.tcp_step false driver tcp udp nativeStart.ifaceState now
-      nativeStart.dev nativeStart.sockets = ok (went, out.toTuple)) :
-    ∃ control joined frames,
-      TurnStepJoined driver tcp udp now start.concrete.ifaceState start.concrete.dev
-        start.concrete.sockets start.control start.joined went frames
-        out.ifaceState out.dev out.sockets control joined := by
-  unfold iface.egress.InterfaceOf.tcp_step at returned
-  simp only [Bool.false_eq_true, ↓reduceIte, nativePrepare, Std.bind_ok, uncurry_apply_pair] at returned
-  obtain ⟨⟨sent, final, sockets, devOut⟩, send, rest⟩ := Library.bind_ok_inv returned
-  have nativeSend : transportSend driver now staged.concrete offer.len
-      (tx.Stack.emit_tcp_eth Tcp staged.concrete.ifaceState.stack staged.concrete.sockets.tcp.host plan)
-      (fun host => { staged.concrete.sockets with tcp := { staged.concrete.sockets.tcp with host := host } }) =
-      ok (sent, final, sockets, devOut) := by
-    rw [length]
-    unfold transportSend
-    rw [dev, ← sourceDev]
-    have same := congrArg (fun ss : SocketState =>
-      iface.egress.InterfaceOf.send_tcp_eth driver tcp udp staged.concrete.ifaceState.stack ss plan now nativeStart.dev)
-      socketWrite
-    exact same.trans send
-  cases out
-  dsimp only [EgressState.toTuple] at rest
-  cases sent <;> cases Library.ok_inj rest <;>
-    refine transport_send_to_joined
-      (out := ⟨{ nativeStart.ifaceState with stack := final }, devOut, sockets⟩)
-      _ _ related stagedRelated prepared clock dev pending deviceSize ?_
-      (congrArg (fun state : iface.InterfaceOf R MB => { state with stack := final }) sourceIface)
-      facade nativeSend
-  all_goals
-    intro buf bytes stack host exactLen emit
-    obtain ⟨joined, output, kept⟩ := tcp_ethernet_emit_to_joined stagedRelated pending selected medium ipHeader
-      linkHeader chosen wrapLen roomLink roomIp frameFits (exactLen.trans length) emit
-    have sameIface : ({ staged.concrete.ifaceState with stack } : iface.InterfaceOf R MB) =
-        { start.concrete.ifaceState with stack } :=
-      congrArg (fun ifaceState : iface.InterfaceOf R MB => { ifaceState with stack }) facade
-    exact ⟨{ staged.control with transportPending := .Nothing }, joined, by simpa only [clock] using output,
-      sameIface ▸ kept, rfl⟩
-
-#print axioms tcp_ethernet_ready_step_to_joined
 
 end StackGlue.Poll

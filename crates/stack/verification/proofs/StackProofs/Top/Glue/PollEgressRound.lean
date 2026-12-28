@@ -148,46 +148,6 @@ theorem egress_until_blocked_unroll
     Std.bind_ok, Std.bind_assoc]
   congr 1
 
-/-- A continuing scheduler round sent a transport frame or sent a lower frame
-after a transport retry. All other outcomes take a stop continuation. -/
-theorem egress_round_sent_of_next
-    {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {changed marked : Bool}
-    (step : egressRound isIp udpEmpty tcpIdle driver now tcp udp start changed = ok (.next out marked)) :
-    ∃ tick udpState due waits went ifaceState dev afterSockets changedAfter,
-      Stack.impl.last_now start.ifaceState.stack = ok tick ∧ (due || waits) = true ∧
-      iface.egress.InterfaceOf.turn isIp driver tcp udp start.ifaceState now start.dev
-        { start.sockets with tcp := { start.sockets.tcp with now := tick }, udp := udpState }
-        (due, waits) changed =
-        ok (went, ifaceState, dev, afterSockets, changedAfter) ∧
-      (went = .Sent ∨ went = .Retry ∧
-        ∃ stack devOut, iface.egress.InterfaceOf.lower_step driver ifaceState.stack now dev =
-          ok (.Sent, stack, devOut)) := by
-  unfold egressRound egressRoundBody at step
-  obtain ⟨tick, clock, step⟩ := Library.bind_ok_inv step
-  obtain ⟨due, _, step⟩ := Library.bind_ok_inv step
-  obtain ⟨⟨udpState, waits⟩, _, step⟩ := Library.bind_ok_inv step
-  simp only [uncurry_apply_pair] at step
-  by_cases enabled : (due || waits) = true
-  · simp only [enabled, ↓reduceIte] at step
-    obtain ⟨⟨went, state, dev, sockets, changedAfter⟩, turn, step⟩ := Library.bind_ok_inv step
-    refine ⟨tick, udpState, due, waits, went, state, dev, sockets, changedAfter, clock, enabled, turn, ?_⟩
-    cases went with
-    | Sent => exact .inl rfl
-    | Retry =>
-      obtain ⟨⟨lower, stack, devOut⟩, sent, step⟩ := Library.bind_ok_inv step
-      cases lower with
-      | Sent => exact .inr ⟨rfl, stack, devOut, sent⟩
-      | Retry => cases Library.ok_inj step
-      | Nothing => cases Library.ok_inj step
-      | Full => obtain ⟨_, _, step⟩ := Library.bind_ok_inv step; cases Library.ok_inj step
-    | Nothing | Full => cases Library.ok_inj step
-  · simp only [enabled] at step
-    cases Library.ok_inj step
-
-#print axioms egress_round_sent_of_next
-
 #print axioms egress_until_blocked_unroll
 
 end StackGlue.Poll

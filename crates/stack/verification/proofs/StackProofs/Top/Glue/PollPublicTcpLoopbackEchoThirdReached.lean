@@ -140,50 +140,6 @@ theorem loopback_echo_third_poll_from_reached_application_with_reply_fields
       distinct listen cookie now unchanged synced udpErr udpCount tcpCount pending spareQuiet
   exact ⟨hostRx, opened, read, cookie, third, controls beforeAck⟩
 
-theorem loopback_echo_third_poll_from_reached_application
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
-    {row client : LoopbackTcpRow} {extra : Option LoopbackTcpRow} {clientPort serverPort : U16}
-    {clientSeq serverSeq : U64}
-    (first : LoopbackTcpEchoFirstPoll ifc ss hClient { row with settings.ack_delay_ms := 0#u64 }
-      client extra clientPort serverPort clientSeq serverSeq)
-    (received : LoopbackTcpEchoServerReceive first)
-    (second : LoopbackTcpEchoAckPoll first.ifcAfter first.socketsAfter first.frame false
-      (loopbackEchoReceivedRow { row with settings.ack_delay_ms := 0#u64 }
-        received.rx received.next received.line) first.sent extra)
-    (hAccepted : sockets.TcpHandle) (scratch : Slice U8)
-    (app : LoopbackTcpEchoServerApplication second.socketsAfter hAccepted
-      (loopbackPureAckSentRow (loopbackEchoReceivedRow { row with settings.ack_delay_ms := 0#u64 }
-        received.rx received.next received.line)) first.sent extra scratch)
-    (clientFields : LoopbackEchoClientAckRowFields first.sent clientPort serverPort
-      clientSeq first.endSeq serverSeq)
-    (state : row.incarnation.state = .Established)
-    (una : row.incarnation.send.una = serverSeq) (max : row.incarnation.send.max = serverSeq)
-    (recv : row.incarnation.recv.next = clientSeq)
-    (bound : serverSeq.val + 8192 + 4 + seq.CYCLE.val < seq.LIMIT.val)
-    (quiet : LoopbackFinalAckServerQuiet row)
-    (data : LoopbackFinalAckServerTimers row serverPort clientPort)
-    (rto : 0#u64 < rtoMs row)
-    (distinct : serverPort ≠ clientPort)
-    (listen : ∀ spare, extra = some spare → spare.incarnation.state = .Listen)
-    (cookie : ss.tcp.host.cookie_sent_at = none)
-    (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
-    (synced : ss.config_gen = ifc.stack.config_gen)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
-    (tcpCount : ss.tcp.count ≠ 0#usize) (pending : ss.tcp.pending = false)
-    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
-    ∃ hostRx clientAcked,
-      LoopbackEchoReceiveRowFieldsAt clientAcked clientPort serverPort received.next serverSeq 8186#u16 ∧
-      hostRx.cookie_sent_at = none ∧
-      Nonempty (LoopbackTcpEchoThirdPoll second.ifcAfter app.consumed second.frame hostRx
-        (loopbackEchoClearedReceive (loopbackPureAckSentRow
-          (loopbackEchoReceivedRow { row with settings.ack_delay_ms := 0#u64 }
-            received.rx received.next received.line))) clientAcked extra serverPort clientPort serverSeq
-        received.next) := by
-  obtain ⟨hostRx, opened, read, cookie, third, _⟩ :=
-    loopback_echo_third_poll_from_reached_application_with_reply_fields_core first received second hAccepted scratch app clientFields state una max recv bound quiet data rto
-      distinct listen cookie now unchanged synced udpErr udpCount tcpCount pending spareQuiet
-  exact ⟨hostRx, opened, read, cookie, third⟩
-
 /-- Actual third public data exchange on the full original pair. -/
 theorem bare_ip_loopback_tcp_echo_third_after_established_with_reply_fields
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
@@ -250,51 +206,10 @@ theorem bare_ip_loopback_tcp_echo_third_after_established_with_reply_fields
     rw [p4.polled.tcpCount, p3.ss3TcpCount]
     decide
 
-theorem bare_ip_loopback_tcp_echo_third_after_established
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
-    {serverPort clientPort : U16} {distinct : serverPort ≠ clientPort}
-    {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
-    {p1 : BareIpLoopbackPoll1SynOutcome opened}
-    {p2 : BareIpLoopbackPoll2SynAckOutcome distinct p1}
-    (p3 : BareIpLoopbackPoll3AckOutcome p2) (p4 : BareIpLoopbackTcpEstablishedOutcome p3)
-    (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length) :
-    ∃ serverEntry clientEntry : sockets.TcpEntry,
-      let before := p4.polled.ss4
-      let server := { p4.server with settings.ack_delay_ms := 0#u64 }
-      let client := { p3.ackTx.clientQuiet with settings.ack_delay_ms := 0#u64 }
-      let serverSet := loopbackEchoOptionsWriteback before.tcp 0#usize serverEntry server p3.ackTx.clientQuiet
-      let bothSet := loopbackEchoOptionsWriteback serverSet 1#usize clientEntry server client
-      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory before.tcp f.server loopbackEchoTcpOptions =
-        ok (.Ok (), serverSet) ∧
-      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet f.client loopbackEchoTcpOptions =
-        ok (.Ok (), bothSet) ∧
-      LoopbackEchoServerName bothSet f.server server.generation ∧
-      ∃ first : LoopbackTcpEchoFirstPoll p3.iface3 { before with tcp := bothSet } f.client
-          server client none clientPort serverPort p2.cliNext64 p2.synAckTx.srvNext64,
-        ∃ received : LoopbackTcpEchoServerReceive first,
-          ∃ second : LoopbackTcpEchoAckPoll first.ifcAfter first.socketsAfter first.frame false
-            (loopbackEchoReceivedRow server received.rx received.next received.line) first.sent none,
-            ∃ app : LoopbackTcpEchoServerApplication second.socketsAfter f.server
-              (loopbackPureAckSentRow (loopbackEchoReceivedRow server received.rx received.next received.line))
-              first.sent none scratch,
-              ∃ hostRx clientAcked,
-                LoopbackEchoReceiveRowFieldsAt clientAcked clientPort serverPort received.next p2.synAckTx.srvNext64 8186#u16 ∧
-                hostRx.cookie_sent_at = none ∧
-                Nonempty (LoopbackTcpEchoThirdPoll second.ifcAfter app.consumed second.frame hostRx
-                  (loopbackEchoClearedReceive (loopbackPureAckSentRow
-                    (loopbackEchoReceivedRow server received.rx received.next received.line)))
-                  clientAcked none serverPort clientPort p2.synAckTx.srvNext64 received.next) := by
-  obtain ⟨a, b, serverRun, clientRun, socket, first, received, second, app,
-    hostRx, clientAcked, read, cookie, third, _⟩ :=
-    bare_ip_loopback_tcp_echo_third_after_established_with_reply_fields p3 p4 scratch scratchFits
-  exact ⟨a, b, serverRun, clientRun, socket, first, received, second, app,
-    hostRx, clientAcked, read, cookie, third⟩
-
 section Rearmed
 
-variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
+variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+  {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
   {id : U32} {tcpKey udpKey : Array U8 32#usize} {serverPort clientPort : U16}
 
 /-- Actual third public data exchange on the live rearmed listener table. -/
@@ -386,58 +301,9 @@ theorem bare_ip_loopback_tcp_echo_third_after_rearm_with_reply_fields
     cases Option.some.inj same
     exact ⟨continuity.listeningWakePositive, continuity.listeningOwesNothing⟩
 
-theorem bare_ip_loopback_tcp_echo_third_after_rearm
-    (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
-    (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
-    (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length) :
-    ∃ (after : AppVecState 7172#usize standardMessages BareIpLoopbackState)
-      (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
-      (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
-          handshake.listener =
-          ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }) ∧
-        (after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev)) ∧
-      LoopbackReachedListenerContinuity handshake after listening ∧
-      listening.incarnation.state = .Listen ∧
-      let server := { handshake.established.server with settings.ack_delay_ms := 0#u64 }
-      let client := { handshake.third.ackTx.clientQuiet with settings.ack_delay_ms := 0#u64 }
-      let serverSet := loopbackEchoOptionsWritebackOf after.sockets.tcp 0#usize serverEntry server
-        handshake.third.ackTx.clientQuiet (some listening)
-      let bothSet := loopbackEchoOptionsWritebackOf serverSet 1#usize clientEntry server client (some listening)
-      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory after.sockets.tcp handshake.fixture.server
-        loopbackEchoTcpOptions = ok (.Ok (), serverSet) ∧
-      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet handshake.fixture.client
-        loopbackEchoTcpOptions = ok (.Ok (), bothSet) ∧
-      LoopbackEchoServerName bothSet handshake.fixture.server server.generation ∧
-      ∃ first : LoopbackTcpEchoFirstPoll handshake.third.iface3 { after.sockets with tcp := bothSet }
-        handshake.fixture.client server client (some listening) clientPort serverPort
-        handshake.second.cliNext64 handshake.second.synAckTx.srvNext64,
-        ∃ received : LoopbackTcpEchoServerReceive first,
-          ∃ second : LoopbackTcpEchoAckPoll first.ifcAfter first.socketsAfter first.frame false
-            (loopbackEchoReceivedRow server received.rx received.next received.line) first.sent (some listening),
-            ∃ app : LoopbackTcpEchoServerApplication second.socketsAfter handshake.fixture.server
-              (loopbackPureAckSentRow (loopbackEchoReceivedRow server received.rx received.next received.line))
-              first.sent (some listening) scratch,
-              ∃ hostRx clientAcked,
-                LoopbackEchoReceiveRowFieldsAt clientAcked clientPort serverPort received.next handshake.second.synAckTx.srvNext64 8186#u16 ∧
-                hostRx.cookie_sent_at = none ∧
-                Nonempty (LoopbackTcpEchoThirdPoll second.ifcAfter app.consumed second.frame hostRx
-                  (loopbackEchoClearedReceive (loopbackPureAckSentRow
-                    (loopbackEchoReceivedRow server received.rx received.next received.line)))
-                  clientAcked (some listening) serverPort clientPort handshake.second.synAckTx.srvNext64 received.next) := by
-  obtain ⟨after, fresh, listening, a, b, accepted, continuity, listen, serverRun, clientRun,
-    socket, first, received, second, app, hostRx, clientAcked, read, cookie, third, _⟩ :=
-    bare_ip_loopback_tcp_echo_third_after_rearm_with_reply_fields handshake serverNonzero distinct scratch scratchFits
-  exact ⟨after, fresh, listening, a, b, accepted, continuity, listen, serverRun, clientRun,
-    socket, first, received, second, app, hostRx, clientAcked, read, cookie, third⟩
-
 end Rearmed
 
 #print axioms loopback_echo_third_poll_from_reached_application_with_reply_fields
-#print axioms loopback_echo_third_poll_from_reached_application
-
 #print axioms bare_ip_loopback_tcp_echo_third_after_established_with_reply_fields
-#print axioms bare_ip_loopback_tcp_echo_third_after_established
 #print axioms bare_ip_loopback_tcp_echo_third_after_rearm_with_reply_fields
-#print axioms bare_ip_loopback_tcp_echo_third_after_rearm
-
 end StackGlue.Poll

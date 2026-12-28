@@ -128,7 +128,6 @@ theorem PublicUdpOrdinalAlignment.ordinary_head_left
   · intro j differs
     exact (List.getElem?_set_ne differs.symm).trans (get j)
 
-
 variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
 
@@ -167,48 +166,6 @@ theorem publicSource_emit_ordinary_retires_ordinal {mem : memory.Memory UM U P R
       List.map_nil] using state
   · simp [PublicSourceHistory.next, publicLayerLog]; rfl
 
-
-/-- Read the selected ordinary ordinal from the original aligned tagged run,
-through both the literal prepare and the literal emission. -/
-theorem publicSource_prepare_emit_ordinary_retires_ordinal
-    {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem)
-    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} (sendFacts : facts₀.sendFacts = sendFactsOf c₀) {n : Usize}
-    {before ready after : UdpState} {history : PublicSourceHistory} {q : RunWithConfig}
-    {tagged : List (Usize × Udp.Host.PendingSend)} {ledger : List PublicUdpOrdinalEntry}
-    {now emittedAt : U64} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {out wire : Slice U8}
-    (aligned : PublicUdpOrdinalAlignment ledger history tagged)
-    (initial : PublicSourceState mem c₀ facts₀ n before history.ordinary history.log.model q tagged
-      history.entries history.lookups history.refusal)
-    (prepare : udpPrepare mem before now = ok (some unit, ready))
-    (ordinary : publicSourceAt history.entries ready.chosen 0 = false)
-    (size : out.length = unit.len.val) (emit : udpEmit mem ready emittedAt out = ok (after, wire)) :
-    ∃ earlier packet later src addrs sent,
-      ColdWildcardOrdinarySelected mem c₀ ready q tagged earlier later packet src addrs sent unit ∧
-      packet.request.dfMode = Udp.Host.udpDfMode unit.requested.df_mode ∧
-      packet.request.destination = toAddress unit.requested.destination ∧
-      let nextHistory := history.next [.retainedSend (udpSendFactsAt c₀ q packet) packet.request src sent]
-        (publicLayerLog [.down (.unit unit.requested wire.val)])
-        (publicSourceLeft (history.entries.map (·.settled)) ready.chosen) none history.lookups
-      UdpHeadEmitted mem ready after (udpDatagramOf packet) addrs wire ∧
-      downRel (.unit unit.requested wire.val) (.send sent) ∧
-      PublicSourceState mem c₀ facts₀ n after nextHistory.ordinary nextHistory.log.model
-        (udpRunSent q (earlier ++ later)) (earlier ++ later) nextHistory.entries nextHistory.lookups nextHistory.refusal ∧
-      ∃ (id : Nat) (entry : PublicUdpOrdinalEntry) (next : List PublicUdpOrdinalEntry),
-        ledger[id]? = some entry ∧ entry.ordinaryAt ready.chosen = some packet ∧
-        (∀ (j : Nat) (prior : PublicUdpOrdinalEntry), j < id → ledger[j]? = some prior → prior.ordinaryAt ready.chosen = none) ∧
-        PublicUdpOrdinalAlignment next nextHistory (earlier ++ later) ∧
-        next[id]? = some { entry with queued := none } ∧ next.length = ledger.length ∧
-        (∀ j : Nat, j ≠ id → next[j]? = ledger[j]?.map (PublicUdpOrdinalEntry.sourceHeadLeft ready.chosen)) := by
-  obtain ⟨noReport, ⟨_, prepared⟩, _, _, _, _, state⟩ := initial.prepare_front (udpRowsOkOfLawful storage.rows) prepare
-  have front : publicSourceAt (history.entries.map (·.settled)) ready.chosen 0 = false := by
-    rw [publicSourceAt_map fun e => ⟨e.settled_slot, e.settled_pos⟩]; exact ordinary
-  obtain ⟨earlier, packet, later, src, addrs, sent, chosen, df, destination⟩ :=
-    state.ordinary_selected prepared.ready front
-  exact ⟨earlier, packet, later, src, addrs, sent, chosen, df, destination,
-    publicSource_emit_ordinary_retires_ordinal storage sendFacts aligned noReport state ordinary prepared.ready chosen size emit⟩
-
 #print axioms PublicUdpOrdinalAlignment.ordinary_head_left
 #print axioms publicSource_emit_ordinary_retires_ordinal
-#print axioms publicSource_prepare_emit_ordinary_retires_ordinal
-
 end StackGlue.Poll

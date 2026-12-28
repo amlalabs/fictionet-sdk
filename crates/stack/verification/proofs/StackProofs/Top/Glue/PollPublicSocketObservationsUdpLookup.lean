@@ -47,17 +47,4 @@ theorem udpSockets_lookup
       cases at_
       exact tag
 
-/-- The queues read back when each row stands for its part of an `rfc/udp` host. -/
-theorem UdpQueuesRead.of_rows {table : UdpSocks}
-    (rows : ∀ slot row, udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
-        table.udp.rows slot = ok (some row) →
-      ∃ c run ups sends, UdpLayerSim.Row udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
-        udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst c run ups slot row sends) :
-    UdpQueuesRead udp table := by
-  intro slot row read
-  obtain ⟨_, _, _, _, stands⟩ := rows slot row read
-  obtain ⟨held, metas, octets, rx⟩ := stands.rx
-  obtain ⟨sent, metas', octets', tx⟩ := stands.tx
-  exact ⟨⟨held, metas, octets, rx.view, rx.datagrams⟩, sent, metas', octets', tx.view⟩
-
 end StackGlue.Poll

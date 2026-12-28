@@ -428,16 +428,6 @@ theorem loopback_fixture_tcp_extra_with_keep_alive
   · rw [hClosedEq, hNext0Eq]; change inc.last_keep_alive = seq.FAR
     rw [hIncEq]
 
-theorem loopback_fixture_tcp_extra
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    (f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey) :
-    f.tcp1.owed = loopbackTcpOwed ∧
-    f.closedRow.incarnation.send_cold.urgent_active = false ∧
-    f.closedRow.incarnation.retrans.negative_advice_owed = false := by
-  obtain ⟨hOwed, hUrgent, hAdvice, _⟩ := loopback_fixture_tcp_extra_with_keep_alive f
-  exact ⟨hOwed, hUrgent, hAdvice⟩
-
 theorem loopback_v4_pseudo_const :
     ∃ p : U64,
       fictionet_proto_tcp.segment.pseudo_const
@@ -464,7 +454,6 @@ theorem loopback_v4_pseudo_const :
 #print axioms loopback_decode_encoded_tcp_segment
 #print axioms loopback_syn_decode_and_seg
 #print axioms loopback_congestion_opened_ok
-#print axioms loopback_fixture_tcp_extra
 #print axioms loopback_v4_pseudo_const
 
 end StackGlue.Poll

@@ -238,38 +238,6 @@ theorem bare_ip_loopback_tcp_first_close_poll_operative
         timeWait
     idleTimer rto serverWake serverQuiet spareQuiet pending now unchanged synced udpErr udpCount
 
-theorem bare_ip_loopback_tcp_first_close_poll
-    {ifc : iface.InterfaceOf R0 MB0} {input : AppVecSockets} {pkt : Slice U8} {host : AppVecTcpHost}
-    {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
-    (last : LoopbackTcpEchoFifthPoll ifc input pkt host server client extra)
-    (handle : sockets.TcpHandle) (entry : sockets.TcpEntry)
-    (entryAt : last.socketsAfter.tcp.entries.val[1]? = some entry)
-    (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory last.socketsAfter.tcp handle = ok (.Ok 1#usize))
-    (established : client.incarnation.state = .Established) (owned : client.orphaned = false)
-    (noFin : client.incarnation.send.fin = .None) (noReports : client.reports.pending = false)
-    (ready : LoopbackFinReady (loopbackClientCloseRow client))
-    (clock : last.socketsAfter.tcp.host.clock = 0#u64) (fine : last.socketsAfter.tcp.host.micros = 0#u64)
-    (tcpNow : last.socketsAfter.tcp.now = 0#u64)
-    (turn : last.socketsAfter.tcp.host.turn = loopbackEchoClientTurn extra)
-    (owed : last.socketsAfter.tcp.host.owed_len = 0#usize)
-    (deferred : last.socketsAfter.tcp.host.deferred_mask = 0#u8)
-    (reports : last.socketsAfter.tcp.host.reports_owed = false)
-    (retrans : client.incarnation.timers.retransmit = seq.FAR)
-    (timeWait : 0#u64 < client.incarnation.timers.time_wait) (idleTimer : 0#u64 < client.incarnation.timers.idle)
-    (rto : 0#u64 < rtoMs client)
-    (serverWake : 0#u64 < server.incarnation.timers.wake) (serverQuiet : server.owes = false)
-    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false)
-    (pending : last.socketsAfter.tcp.pending = false)
-    (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
-    (synced : last.socketsAfter.config_gen = ifc.stack.config_gen)
-    (udpErr : last.socketsAfter.udp.udp.send_error = none) (udpCount : last.socketsAfter.udp.count = 0#usize) :
-    Nonempty (LoopbackTcpFirstClosePoll ifc last.socketsAfter handle server client extra) :=
-  bare_ip_loopback_tcp_first_close_poll_operative last handle entry entryAt lookup established owned noFin
-    noReports ready.toOperative clock fine tcpNow turn owed deferred reports retrans timeWait idleTimer rto
-    serverWake serverQuiet spareQuiet pending now unchanged synced udpErr udpCount
-
 #print axioms bare_ip_loopback_tcp_client_close_poll
 #print axioms bare_ip_loopback_tcp_first_close_poll_operative
-#print axioms bare_ip_loopback_tcp_first_close_poll
-
 end StackGlue.Poll

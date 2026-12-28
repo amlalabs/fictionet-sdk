@@ -32,7 +32,6 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
     (do let x ← run; f x) = target := by
   rw [first, Std.bind_ok, rest]
 
-
 private theorem cold_empty_queue_view :
     UdpQueue.View bMetaRead bPayRead concreteEmptyQueue []
       concreteEmptyQueue.meta concreteEmptyQueue.payload := by
@@ -230,17 +229,6 @@ theorem standard_borrowed_cold_udp_pair_bind
   exact ⟨s₁, s₂, s₃, s₄, hA, hB, hAdd1, hAdd2, hBindA, hBindB, hNz1, hNz1, hNe, rfl, rfl, rfl, rfl, rfl, rfl, hRowOfA _,
     hRowOfB _⟩
 
-/-- UDP itself, which knows no size yet, refuses every send without options. -/
-theorem BorrowedBoundPair.call_refused {id : U32} {tcpKey udpKey : Std.Array U8 32#usize}
-    {tcpHost : AppBorrowTcpHost} {udpState : AppBorrowUdpState} {ss s₁ s₂ s₃ s₄ : AppBorrowSockets}
-    {a b : sockets.UdpHandle} {portA portB : U16} (pair : BorrowedBoundPair ss s₁ s₂ s₃ s₄ a b portA portB)
-    (start : StandardBorrowedSocketStartBeforeSync id tcpKey udpKey tcpHost udpState ss) (now : U64)
-    (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice U8)) (out : Slice U8) (plain : req.options.val = []) :
-    Udp.call (borrowUdpMemory .Off) s₄.udp.udp now (.Send req) out =
-      ok (some (.Sent (.Refused .DoesNotFit)), s₄.udp.udp, out) :=
-  builder_pre_poll_udp_call_send_always_does_not_fit now req out plain
-    (by rw [pair.udp₄]; exact start.udpSize4Max) (by rw [pair.udp₄]; exact start.udpSize6Max)
-
 /-- The first `send_slice` of a bound socket queues the octets, from the source the stack answers, since the send names
 none, with the socket's own check when that is the interface's source, and unchecked otherwise. -/
 theorem borrowed_first_send {s : AppBorrowSockets} {a : sockets.UdpHandle} {other : sockets.UdpEntry} {rowB : BorrowRow}
@@ -299,7 +287,6 @@ theorem borrowed_first_send {s : AppBorrowSockets} {a : sockets.UdpHandle} {othe
 end BorrowedColdPairSetup
 
 #print axioms standard_borrowed_cold_udp_pair_bind
-#print axioms BorrowedBoundPair.call_refused
 #print axioms borrowed_first_send
 
 end StackGlue.Poll

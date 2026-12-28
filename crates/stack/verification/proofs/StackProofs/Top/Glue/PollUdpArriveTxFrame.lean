@@ -86,35 +86,6 @@ private theorem find_acquiring_loop_lt {mem : memory.Memory UM U P Rows Addr} {r
           · simp only [hit, hat1, bind_ok] at h1
             exact ih at1 res (by omega) (by omega) h1
 
-private theorem sender_loop_lt {mem : memory.Memory UM U P Rows Addr} {r : Rows}
-    {port : U16} {src dst : fictionet_core.addresses.Address} {dport : U16} {n : Usize} :
-    ∀ (k : Nat) (at_ res : Usize), n.val - at_.val = k → at_.val ≤ n.val →
-      Udp.sender_loop mem r port src dst dport n at_ = ok (some res) → res.val < n.val := by
-  intro k
-  induction k with
-  | zero =>
-    intro at_ res hk hle hRun
-    have hge : ¬ at_ < n := by scalar_tac
-    rw [Udp.sender_loop] at hRun; simp [hge] at hRun
-  | succ k ih =>
-    intro at_ res hk hle hRun
-    have hlt : at_ < n := by scalar_tac
-    have hltv : at_.val < n.val := by scalar_tac
-    obtain ⟨at1, hat1, hat1v⟩ := usize_succ at_ n hltv
-    rw [Udp.sender_loop] at hRun; simp only [hlt, ↓reduceIte] at hRun
-    obtain ⟨o, _, h1⟩ := Library.bind_ok_inv hRun
-    cases o with
-    | none =>
-      simp only [hat1, bind_ok] at h1
-      exact ih at1 res (by omega) (by omega) h1
-    | some sk =>
-      obtain ⟨b1, _, h2⟩ := Library.bind_ok_inv h1
-      obtain ⟨b2, _, h3⟩ := Library.bind_ok_inv h2
-      by_cases hit : ((((sk.port = port) && (port != 0#u16)) && b1) && b2) = true
-      · simp only [hit, ↓reduceIte, ok.injEq, Option.some.injEq] at h3; subst res; exact hltv
-      · simp only [hit, Bool.false_eq_true, ↓reduceIte, hat1, bind_ok] at h3
-        exact ih at1 res (by omega) (by omega) h3
-
 private theorem queue_arrival_sameNonTx {mem : memory.Memory UM U P Rows Addr}
     (rows : RowsOk (uRowsArr mem)) {n at_ : Usize} {s : UdpState} {r0 : Rows} {s0' : UdpState}
     {d : fictionet_interface_datagrams.Datagram (Slice U8)} {octets : Slice U8}
@@ -525,57 +496,8 @@ theorem arrive_ev_lift_sending {facts : Udp.Host.Facts} {q q0' : Udp.Host.Run}
   | upperRefusal =>
     rw [hStep]; exact ⟨trivial, rfl⟩
 
-/-- One arrival event extends the run and the history together: the event takes
-the record `b` and gives the answer `a`. -/
-theorem kept_append_retained_arrival {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
-    {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem} {ev : Udp.Host.Ev Msg}
-    {b : Bl} {a : UdpEffect.TakeArrival}
-    (before : Kept (retainedUdpForm facts₀ c₀) udpPullReading l h)
-    (allowed : (retainedUdpForm facts₀ c₀).Allowed
-      (l ++ [.configured (.pull (.base (.ordinary ev)))]))
-    (below : ev.below = [belowOf (.record b)]) (above : ev.above = [])
-    (up : List.Forall₂ upRel (match (generalizing := false) a with | .Up x => [.record x] | _ => []) ev.up)
-    (down : List.Forall₂ downRel
-      (match (generalizing := false) a with | .Refused f => [.refusal f] | _ => []) ev.down) :
-    Kept (retainedUdpForm facts₀ c₀) udpPullReading
-      (l ++ [.configured (.pull (.base (.ordinary ev)))]) (h ++ .below b :: answer a) := by
-  let xs : List UdpPullHistoryItem := .below b :: answer a
-  exact kept_append_retained_base_events (events := [.ordinary ev]) (step := xs) before allowed
-    (by
-      have rest : tookBelow udpPullReading (h ++ [.below b]) (answer a) = [] := by cases a <;> rfl
-      change ev.below.map Sum.inl ++ [] = _
-      rw [below]
-      change [Sum.inl (belowOf (.record b))] ++ [] =
-        [Sum.inl (Udp.Host.udpReading.below (downs h) (.record b))] ++
-          tookBelow udpPullReading (h ++ [.below b]) (answer a)
-      rw [rest, udpReading_below_eq])
-    (by
-      have rest : tookAbove udpPullReading (h ++ [.below b]) (answer a) = [] := by cases a <;> rfl
-      change (ev.above ++ []).map (Sum.inl : Udp.Host.Call → Sum Udp.Host.Call Unit) = _
-      rw [above]
-      simp only [xs, tookAbove, rest, List.append_nil]; rfl)
-    (by
-      have records : ups xs = match (generalizing := false) a with | .Up x => [.record x] | _ => [] := by
-        cases a <;> rfl
-      change List.Forall₂ udpPullReading.up (ups xs) ((ev.up ++ []).map Sum.inl)
-      rw [records, List.append_nil, List.forall₂_map_right_iff]
-      have hup := up
-      generalize hus : ev.up = us at hup ⊢
-      cases a with
-      | Up x => cases hup with | cons h1 h2 => cases h2; exact .cons ((udpReading_up_iff (.record x) _).2 h1) .nil
-      | Done | Held | Refused _ => cases hup; exact .nil)
-    (by
-      have refusals : downs xs =
-          match (generalizing := false) a with | .Refused reason => [.refusal reason] | _ => [] := by
-        cases a <;> rfl
-      change List.Forall₂ udpPullReading.down (downs xs) (ev.down ++ [])
-      rw [refusals, List.append_nil]
-      exact down.imp (fun x y read => (udpReading_down_iff x y).2 read))
-
 end ArriveTxFrame
 
 #print axioms arrive_sameNonTx
 #print axioms arrive_ev_lift_sending
-#print axioms kept_append_retained_arrival
-
 end StackGlue.Poll

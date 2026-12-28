@@ -8,7 +8,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
+variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+  {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
 variable {id : U32} {tcpKey udpKey : Array U8 32#usize}
 variable {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
 variable {serverPort clientPort : U16} {distinct : serverPort ≠ clientPort}
@@ -184,25 +185,5 @@ theorem bare_ip_loopback_tcp_echo_first_after_established_with_server_name
     (by intro spare impossible; cases impossible)
   exact ⟨serverEntry, clientEntry, serverRun, clientRun, serverName, next⟩
 
-theorem bare_ip_loopback_tcp_echo_first_after_established
-    (p3 : BareIpLoopbackPoll3AckOutcome p2) (p4 : BareIpLoopbackTcpEstablishedOutcome p3) :
-    ∃ serverEntry clientEntry : sockets.TcpEntry,
-      let before := p4.polled.ss4
-      let server := { p4.server with settings.ack_delay_ms := 0#u64 }
-      let client := { p3.ackTx.clientQuiet with settings.ack_delay_ms := 0#u64 }
-      let serverSet := loopbackEchoOptionsWriteback before.tcp 0#usize serverEntry server p3.ackTx.clientQuiet
-      let bothSet := loopbackEchoOptionsWriteback serverSet 1#usize clientEntry server client
-      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory before.tcp f.server loopbackEchoTcpOptions =
-        ok (.Ok (), serverSet) ∧
-      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet f.client loopbackEchoTcpOptions =
-        ok (.Ok (), bothSet) ∧
-      Nonempty (LoopbackTcpEchoFirstPoll p3.iface3 { before with tcp := bothSet } f.client
-        server client none clientPort serverPort p2.cliNext64 p2.synAckTx.srvNext64) := by
-  obtain ⟨a, b, serverRun, clientRun, _, next⟩ :=
-    bare_ip_loopback_tcp_echo_first_after_established_with_server_name p3 p4
-  exact ⟨a, b, serverRun, clientRun, next⟩
-
 #print axioms loopback_echo_initial_client_fields
-#print axioms bare_ip_loopback_tcp_echo_first_after_established
-
 end StackGlue.Poll

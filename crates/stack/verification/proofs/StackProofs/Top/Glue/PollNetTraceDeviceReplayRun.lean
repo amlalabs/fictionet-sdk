@@ -136,15 +136,8 @@ def physical (seen : List (PublicObservation p)) : List (PublicPhysicalFrame p.D
     | .transmitted w => some (.written w)
     | _ => none
 
-/-- The octets of every frame written, on either medium. -/
-def writtenOctets (seen : List (PublicObservation p)) : List (List U8) :=
-  seen.filterMap fun | .transmitted w => some w.operation.emitted.val | _ => none
-
 @[simp] theorem physical_append (a b : List (PublicObservation p)) :
     physical (a ++ b) = physical a ++ physical b := List.filterMap_append
-
-@[simp] theorem writtenOctets_append (a b : List (PublicObservation p)) :
-    writtenOctets (a ++ b) = writtenOctets a ++ writtenOctets b := List.filterMap_append
 
 end PublicObservation
 

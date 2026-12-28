@@ -17,7 +17,6 @@ variable {UM UE U P Rows Addr : Type}
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "memOf" udp => sockets.UdpMemory.fictionet_layer_udpmemoryMemoryInst udp
 local notation "rowsOf" udp => memory.Memory.fictionet_corelayerRowsSelf_RowsSocketInst (sockets.UdpMemory.fictionet_layer_udpmemoryMemoryInst udp)
-local notation "entriesOf" udp => sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp
 local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp) (sockets.UdpMemory.coreconvertAsMutSelf_EntriesSliceUdpEntryInst udp)
 
 /-- The entry a send of `slot` with the check `check` queues, once the reservation is gone. -/
@@ -300,35 +299,5 @@ theorem udpSockets_send_written_call {udp : sockets.UdpMemory UM UE U P Rows Add
     (ran : sockets.udp_calls.UdpSockets.send_written udp before i handle = ok (answer, after)) :
     UdpSendWrittenCall udp before i.stack handle answer after :=
   (send_written_run storage.rows entriesLaw ran).1 storage
-
-theorem udpSockets_send_written_frame {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (rows : RowsLawful (rowsOf udp)) (entriesLaw : EntriesLaw udp) {before after : UdpSocks}
-    {handle : sockets.UdpHandle} {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_written udp before i handle = ok (answer, after)) :
-    UdpSendWrittenFrame udp before handle answer after :=
-  (send_written_run rows entriesLaw ran).2
-
-/-- A reservation is spent once: after a `send_written` that found its socket, the next
-one is `InvalidCount`, whatever the first answered. -/
-theorem udpSockets_send_written_spent {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {before after : UdpSocks}
-    {handle : sockets.UdpHandle} {slot : Usize} {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    (named : sockets.udp.UdpSockets.row_of udp before handle = ok (.Ok slot))
-    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_written udp before i handle = ok (answer, after))
-    {R' M' : Std.Usize} (later : iface.InterfaceOf R' M') :
-    ∃ final, sockets.udp_calls.UdpSockets.send_written udp after later handle = ok (.Err .InvalidCount, final) := by
-  obtain ⟨es, _, readEs, _, _⟩ := entriesLaw before.entries
-  obtain ⟨entry, selected⟩ := udpSplitEntryAt_of_row_of readEs named
-  have wrote : UdpSplitEntryWritten udp before.entries after.entries slot entry
-      (udpEntryReserved entry sockets.udp.Pending.NONE) := by
-    cases udpSockets_send_written_frame storage.rows entriesLaw ran with
-    | stale refused => rw [named] at refused; cases Library.ok_inj refused
-    | wrote sel entries =>
-      obtain ⟨rfl, rfl⟩ := selected.unique sel
-      exact entries
-  exact udpSockets_send_written_of_none entriesLaw (wrote.selects selected rfl)
-    (by simp only [udpEntryReserved, sockets.udp.Pending.NONE])
 
 end StackGlue.Poll

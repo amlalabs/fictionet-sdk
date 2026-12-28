@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceIngressFrame
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceIngressState
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceIngressKept
-import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingPublicIngressBody
+import StackProofs.Top.Glue.PollUdpColdWildcardManyArriveNative
 
 /-! # Native UDP `arrive` on the public table
 
@@ -20,8 +20,6 @@ variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
 local notation "UdpTakes" mem =>
   Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem
-
-private abbrev rowsAr (mem : memory.Memory UM U P Rows Addr) := mem.fictionet_corelayerRowsSelf_RowsSocketInst
 
 /-- The same arrival on the state the ordinary run sees. -/
 private theorem arrive_ordinary {mem : memory.Memory UM U P Rows Addr} {s next : UdpState}

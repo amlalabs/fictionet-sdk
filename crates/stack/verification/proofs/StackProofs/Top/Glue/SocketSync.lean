@@ -106,18 +106,6 @@ theorem sync_sockets_slow_iff {tcp : sockets.TcpMemory TM TE B G C O} {udp : soc
       Std.bind_ok, sync.keeps, Std.bind_ok]
     exact sync.unblocked
 
-/-- The sync writes TCP's device MTU without reading the old one. -/
-theorem sync_sockets_slow_reads_no_mtu (tcp : sockets.TcpMemory TM TE B G C O)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : iface.InterfaceOf R MB) (ss : Socks) (mtu : U32) :
-    iface.InterfaceOf.sync_sockets_slow tcp udp s ss =
-      iface.InterfaceOf.sync_sockets_slow tcp udp s
-        { ss with tcp := { ss.tcp with host := { ss.tcp.host with device_mtu := mtu } } } := by
-  have written := fun host : fictionet_layer_tcp.Tcp TM B G C O =>
-    TcpDeviceMtu.tcp_set_device_mtu_eq (mem := tcp.fictionet_layer_tcpmemoryMemoryInst) (s := host)
-      (newMtu := s.cx.device_ip_mtu).mpr rfl
-  unfold iface.InterfaceOf.sync_sockets_slow
-  simp only [written]
-
 #print axioms copy_to_udp_iff
 #print axioms sync_sockets_slow_iff
 

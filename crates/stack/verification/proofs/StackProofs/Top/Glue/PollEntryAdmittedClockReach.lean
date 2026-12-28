@@ -1,4 +1,7 @@
-import StackProofs.Top.Glue.PollEntryUdpErrors
+import StackProofs.Top.Glue.PollEntryPrefix
+import StackProofs.Top.Glue.PollCachedGuardsCore
+import StackProofs.Top.Glue.PollUdpUnblocked
+import UdpLayer.Effect.ResolutionFailure
 import StackProofs.Top.Glue.PollEntryRoutesSpec
 
 /-! # Admitted-clock reachability (`ReachAt`) and closing-sweep history preservation
@@ -164,142 +167,6 @@ theorem chain_failed_pull_at
   all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, pulled, lk.up, lk.down, lk.failed,
     lk.waiting, eb, ev, ed, eu, ea, eh]
 
-/-- Arbitrary-`okT` counterpart of `chain_schedule_reach`. -/
-theorem chain_schedule_reachAt
-    {L U Bl Ab Ab' Rf Ur Ur' Rq Rq' Rd N KL KU K Q A Q' A' : Type}
-    {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
-    {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU}
-    {chain : layer.Takes (layer.Chain L U Rq' Rq N) Bl Ab' Rf Ur' Rq' Rd N K}
-    {baseApi : Api (layer.Chain L U Rq' Rq N) Q' A'}
-    {lowerApi : Api L Q A} {lowerBound chainBound : Nat}
-    {back : Rf → Bl → Prop} {backMid : Ur → Ab → Prop} {backUp : Ur' → Ab' → Prop}
-    {lowerInv : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
-    {upperInv : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
-    {sizedMid : Rq → Nat → Prop} {sizedUp : Rq' → Nat → Prop} {sizedDown : Rd → Nat → Prop}
-    {okT : U64 → Prop} {lowerInside : L → U64 → Prop}
-    {chainInside : layer.Chain L U Rq' Rq N → U64 → Prop}
-    (lowerLaws : Lawful lo lowerApi lowerBound back backMid lowerInv sizedMid sizedDown okT lowerInside)
-    {upperApi : Api U Q' A'} {upperBound : Nat} {upperInside : U → U64 → Prop} {upperArrival : Ab → Prop}
-    (upperLaws : Lawful up upperApi upperBound backMid backUp upperInv sizedUp sizedMid okT upperInside upperArrival)
-    (res : JoinResolution lo up lowerInv upperInv okT)
-    (chainLaws : Lawful chain baseApi chainBound back backUp (ChainInv lo up lowerInv upperInv)
-      sizedUp sizedDown okT chainInside)
-    (answers : Answers chain backUp (ChainInv lo up lowerInv upperInv) okT)
-    {initial final : layer.Chain L U Rq' Rq N}
-    (run : ReachAt chain (chainScheduleApi lo up.LayerInst baseApi) backUp okT initial sizedUp final)
-    {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
-    (start : ChainInv lo up lowerInv upperInv initial history) :
-    ∃ nextHistory, ChainInv lo up lowerInv upperInv final nextHistory := by
-  induction run with
-  | start => exact ⟨history, start⟩
-  | @step before after now _ _ hnow step ih =>
-    obtain ⟨h, inv⟩ := ih
-    have keep {k} (ordinary : OneCall chain baseApi backUp sizedUp now before after k) :
-        ∃ h', ChainInv lo up lowerInv upperInv after h' :=
-      let ⟨h', _, _, kept⟩ := chainLaws.oneCall answers hnow ordinary inv
-      ⟨h', kept⟩
-    cases step with
-    | @call _ request answer admitted returned =>
-      cases request with
-      | inl q =>
-        change baseApi.admits before q at admitted
-        change (do
-          let (value, state) ← baseApi.call before now q
-          ok (Sum.inl value, state)) = ok (answer, after) at returned
-        obtain ⟨value, state, called, kept⟩ := chainLaws.call now hnow q admitted inv
-        rw [called, bind_ok] at returned
-        change ok ((Sum.inl value : Sum A' Bool), state) = ok (answer, after) at returned
-        simp only [ok.injEq, Prod.mk.injEq] at returned
-        exact ⟨_, returned.2 ▸ kept⟩
-      | inr lowerRequest =>
-        cases lowerRequest with
-        | prepare tick =>
-          obtain ⟨lower, idle⟩ := admitted
-          by_cases current : tick = now
-          · subst tick
-            have eq := (chainScheduleApi.call_idle idle).symm.trans returned
-            simp only [ok.injEq, Prod.mk.injEq] at eq
-            obtain ⟨_, rfl⟩ := eq
-            obtain ⟨h', _, kept⟩ := chain_lower_prepare_none lowerLaws hnow inv idle
-            exact ⟨h', kept⟩
-          · simp [chainScheduleApi, current] at returned
-            obtain ⟨_, rfl⟩ := returned
-            exact ⟨h, inv⟩
-        | sendUpper tick room assembled =>
-          obtain ⟨written, bytes, send⟩ := admitted
-          by_cases current : tick = now
-          · subst tick
-            have eq := (chainScheduleApi.call_send_upper send).symm.trans returned
-            simp only [ok.injEq, Prod.mk.injEq] at eq
-            obtain ⟨_, rfl⟩ := eq
-            obtain ⟨_, _, _, kept⟩ := scheduledUpperSend.keeps_history lowerLaws upperLaws hnow inv send
-            exact ⟨_, kept⟩
-          · simp [chainScheduleApi, current] at returned
-            obtain ⟨_, rfl⟩ := returned
-            exact ⟨h, inv⟩
-        | reserveUpper tick =>
-          obtain ⟨written, grant, reserve⟩ := admitted
-          by_cases current : tick = now
-          · subst tick
-            have eq := (chainScheduleApi.call_reserve_upper reserve).symm.trans returned
-            obtain ⟨_, rfl⟩ := Library.ok_pair_inj eq
-            obtain ⟨_, _, kept⟩ := scheduledUpperReserve.keeps_history lowerLaws upperLaws hnow inv reserve
-            exact ⟨_, kept⟩
-          · simp [chainScheduleApi, current] at returned
-            obtain ⟨_, rfl⟩ := returned
-            exact ⟨h, inv⟩
-        | retryUpper tick =>
-          obtain ⟨written, retry⟩ := admitted
-          by_cases current : tick = now
-          · subst tick
-            have eq := (chainScheduleApi.call_retry_upper retry).symm.trans returned
-            obtain ⟨_, rfl⟩ := Library.ok_pair_inj eq
-            exact scheduledUpperRetry.keeps_history lowerLaws upperLaws res hnow inv retry
-          · simp [chainScheduleApi, current] at returned
-            obtain ⟨_, rfl⟩ := returned
-            exact ⟨h, inv⟩
-        | pull tick =>
-          obtain ⟨lower, idle⟩ := admitted
-          by_cases current : tick = now
-          · subst tick
-            have eq := (chainScheduleApi.call_idle_pull idle).symm.trans returned
-            simp only [ok.injEq, Prod.mk.injEq] at eq
-            obtain ⟨_, rfl⟩ := eq
-            exact ⟨h, chain_lower_pull_none_at (lowerLaws.pull _ hnow) inv idle⟩
-          · simp [chainScheduleApi, current] at returned
-            obtain ⟨_, rfl⟩ := returned
-            exact ⟨h, inv⟩
-        | failedPull tick =>
-          obtain ⟨pulled, hop, lower, pull, read⟩ := admitted
-          by_cases current : tick = now
-          · subst tick
-            obtain ⟨upper, failed, kept⟩ := chain_failed_pull_at lowerLaws res hnow inv pull read
-            have eq := (chainScheduleApi.call_failed_pull pull read failed).symm.trans returned
-            simp only [ok.injEq, Prod.mk.injEq] at eq
-            exact ⟨h, eq.2 ▸ kept⟩
-          · simp [chainScheduleApi, current] at returned
-            obtain ⟨_, rfl⟩ := returned
-            exact ⟨h, inv⟩
-        | unblock =>
-          obtain ⟨h₁, h₂, loInv, upInv, frame⟩ := inv
-          obtain ⟨upper, unblocked, kept⟩ := upperLaws.unblocked upInv
-          have eq := (chainScheduleApi.call_unblock unblocked).symm.trans returned
-          simp only [ok.injEq, Prod.mk.injEq] at eq
-          exact ⟨h, eq.2 ▸ ⟨h₁, h₂, loInv, kept, frame⟩⟩
-    | arrive e neq => exact keep (.arrive e neq)
-    | refused arrive backs refuse => exact keep (.refused arrive backs refuse)
-    | release arrive release => exact keep (.release arrive release)
-    | heldRefused arrive held backs refuse release =>
-      exact keep (.heldRefused arrive held backs refuse release)
-    | pull e => exact keep (.pull e)
-    | pulledRefused pull backs refuse => exact keep (.pulledRefused pull backs refuse)
-    | want e => exact keep (.want e)
-    | prepare e => exact keep (.prepare e)
-    | emit prepare len emit => exact keep (.emit prepare len emit)
-    | unsent prepare unsent => exact keep (.unsent prepare unsent)
-    | deferred prepare defer => exact keep (.deferred prepare defer)
-    | wrap header len sized wrap => exact keep (.wrap header len sized wrap)
-
 /-- Helper lifting any `OneCall` across API wrappers by dispatching `.call` to
 `onCall` and replaying every non-call constructor directly into `onOther`. -/
 theorem dispatchOneCall {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K}
@@ -395,7 +262,6 @@ end GenericReachAt
 #print axioms ReachAt.append
 #print axioms ReachAt.weaken_okT
 #print axioms Lawful.reachAt
-#print axioms chain_schedule_reachAt
 #print axioms chain_routes_reachAt_of
 
 end StackGlue.Poll

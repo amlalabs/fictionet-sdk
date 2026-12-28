@@ -147,15 +147,4 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
     · rintro _ _ ⟨rfl, _⟩ rfl
       exact device _ rfl
 
-theorem PublicCall.pollIngressSingle_joins {before : p.State} {model : PublicModel p}
-    (reached : PublicReached p before model) {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
-    {next : p.State}
-    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp before.ifaceState timestamp before.dev
-      before.sockets = ok (answer, next.toTuple)) :
-    (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran :
-      PublicCall p before next).Steps model :=
-  PublicPollMade.steps reached (PublicCall.pollIngressSingle_made laws reached ran)
-
-#print axioms PublicCall.pollIngressSingle_joins
-
 end StackGlue.Poll

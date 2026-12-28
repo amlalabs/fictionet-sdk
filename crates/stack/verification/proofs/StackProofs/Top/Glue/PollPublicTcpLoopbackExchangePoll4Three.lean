@@ -11,7 +11,8 @@ namespace StackGlue.Poll
 
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
-variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
+variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+  {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
 variable {id : U32} {tcpKey udpKey : Array U8 32#usize}
 variable {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
 variable {serverPort clientPort : U16}
@@ -275,21 +276,7 @@ theorem bare_ip_loopback_three_tcp_poll4_with_timers
   obtain ⟨polled⟩ := bare_ip_loopback_three_tcp_poll4_after_ack p3 bytes host payload take noReports prepare
   exact ⟨⟨host, server, polled, (by rw [polled.tcpHost]; exact rows), state, una, max, recv, quiet, clock, turn, mtu, generation, owed, deferred, prepared, noReports, cookie, micros⟩, timers⟩
 
-theorem bare_ip_loopback_three_tcp_poll4
-    (p3 : BareIpLoopbackThreePoll3Outcome p2)
-    (portsDistinct : serverPort ≠ clientPort)
-    (closedWake : f.closedRow.incarnation.timers.wake = seq.FAR)
-    (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
-      p2.synAckTx.srvNext64)
-    (storage : BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter)
-    (early : p2.synAckTx.serverAfter.early.len = 0#usize)
-    (keepAlive : p2.synAckTx.serverAfter.incarnation.last_keep_alive = seq.FAR) :
-    Nonempty (BareIpLoopbackThreeTcpEstablishedOutcome p3) := by
-  obtain ⟨result, _⟩ := bare_ip_loopback_three_tcp_poll4_with_timers p3 portsDistinct closedWake fields storage early keepAlive
-  exact ⟨result⟩
-
 #print axioms bare_ip_loopback_three_tcp_poll3_cookie_sent_at_none
-#print axioms bare_ip_loopback_three_tcp_poll4
 #print axioms bare_ip_loopback_three_tcp_poll4_with_timers
 
 end StackGlue.Poll

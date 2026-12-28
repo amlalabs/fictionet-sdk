@@ -65,15 +65,6 @@ def udpWrittenSend {U P : Type} (slot : Usize) (row : Socket U P) (entry : socke
     (check : SourceCheck) (octets : List U8) : PublicUdpSend :=
   ⟨slot, entry.pending.to, row.port, octets, entry.hop_limit, entry.df_mode, loc, check⟩
 
-/-- A public call that answered `Ok` after a push on a UDP send queue, and the table it left. -/
-inductive UdpPushingCall {p : PublicProfile} (before : p.State) : p.UdpTable → Prop
-  | slice {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo} {next : p.UdpTable}
-      (ran : sockets.udp_calls.UdpSockets.send_slice p.udp before.sockets.udp before.ifaceState handle data to_ =
-        ok (.Ok (), next)) : UdpPushingCall before next
-  | written {handle : sockets.UdpHandle} {next : p.UdpTable}
-      (ran : sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp before.ifaceState handle =
-        ok (.Ok (), next)) : UdpPushingCall before next
-
 /-- A successful push with the native call inputs available as data. -/
 inductive UdpPushReceipt {p : PublicProfile} (before : p.State) : p.UdpTable → Type
   | slice (handle : sockets.UdpHandle) (data : Slice U8) (to_ : sockets.udp.UdpTo) {next : p.UdpTable}
@@ -180,18 +171,6 @@ theorem PublicReached.pushExact {p : PublicProfile} {before : p.State} {model : 
     simp only [octetsOf, udpSplitMeta, UdpBuild.queueMeta, List.length_take, List.length_drop]
     omega
 
-/-- Every native push from a reached state admits a checked interpretation. -/
-theorem PublicReached.push {p : PublicProfile} {before : p.State} {model : PublicModel p}
-    (reached : PublicReached p before model) {next : p.UdpTable} (call : UdpPushingCall before next) :
-    ∃ s, UdpPublicPush before model next s := by
-  cases call with
-  | @slice handle data to_ _ ran =>
-    obtain ⟨s, _, pushed⟩ := reached.pushExact (.slice handle data to_ ran)
-    exact ⟨s, pushed⟩
-  | @written handle _ ran =>
-    obtain ⟨s, _, pushed⟩ := reached.pushExact (.written handle ran)
-    exact ⟨s, pushed⟩
-
 /-- Read the accepted datagram and its queue position from the same checked push. -/
 theorem UdpPublicPush.accepted {p : PublicProfile} {before : p.State} {model : PublicModel p} {next : p.UdpTable}
     {call : PublicCall p before (before.withUdp next)} {s : PublicUdpSend}
@@ -208,18 +187,5 @@ theorem UdpPublicPush.accepted {p : PublicProfile} {before : p.State} {model : P
         (push.checked q tagged st)) ip
   exact ⟨es.length, run, added, queue, events, holds, valid, there⟩
 
-/-- A call that pushed moves a reached state to a reached state. -/
-theorem PublicCall.Steps.udpPushed {p : PublicProfile} {before : p.State} {model : PublicModel p} {next : p.UdpTable}
-    {call : PublicCall p before (before.withUdp next)} (device : call.DeviceCalls [])
-    (reached : PublicReached p before model) (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
-    (rooms : UdpRoomsMade p.udp next) (push : UdpPushingCall before next)
-    (ip : call.IpSteps [] := by exact rfl) : call.Steps model :=
-  let ⟨_, checked⟩ := reached.push push
-  let ⟨_, _, _, _, _, _, valid, there⟩ := checked.accepted device reached table rooms ip
-  ⟨_, _, valid, there⟩
-
 #print axioms PublicReached.pushExact
-#print axioms PublicReached.push
-#print axioms PublicCall.Steps.udpPushed
-
 end StackGlue.Poll

@@ -17,7 +17,6 @@ variable {UM UE U P Rows Addr : Type}
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "memOf" udp => sockets.UdpMemory.fictionet_layer_udpmemoryMemoryInst udp
 local notation "rowsOf" udp => memory.Memory.fictionet_corelayerRowsSelf_RowsSocketInst (sockets.UdpMemory.fictionet_layer_udpmemoryMemoryInst udp)
-local notation "entriesOf" udp => sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp
 local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp) (sockets.UdpMemory.coreconvertAsMutSelf_EntriesSliceUdpEntryInst udp)
 
 /-- What goes back to the run when the loan ends with `returned`: the octets the caller left
@@ -170,104 +169,6 @@ theorem udpSockets_send_room_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
         by omega, written_⟩
       (udpSplitRowWritten_of_back storage.rows mutRow _) wrote rfl goes
 
-/-- A refusal gives nothing to fill: the table does not depend on what goes back. And a caller
-that gives a refusal back for a run leaves the octets that were shown there. -/
-theorem udpSockets_send_room_back {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (rows : RowsLawful (rowsOf udp)) (entriesLaw : EntriesLaw udp) {before : UdpSocks}
-    {handle : sockets.UdpHandle} {len : Usize} {to_ : sockets.udp.UdpTo}
-    {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
-    {back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks}
-    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_room udp before i handle len to_ = ok (answer, back)) :
-    (∀ why, answer = .Err why → ∀ one other, back one = back other) ∧
-      ∀ first, answer = .Ok first → ∀ why, back (.Err why) = back (.Ok first) := by
-  cases send_room_run rows entriesLaw ran with
-  | invalidHandle _ after | refused _ _ after | full _ _ _ _ _ after =>
-    exact ⟨fun _ _ one other => (after one).trans (after other).symm, fun _ is => nomatch is⟩
-  | room _ _ _ _ _ _ _ _ _ after =>
-    refine ⟨fun _ is => (nomatch is), fun _ is why => ?_⟩
-    cases is
-    rw [after, after]
-    rfl
-
-/-- The writes, for whatever goes back, a run of another length too: none that is read, or the
-octets of the socket's own row and its reservation. -/
-theorem udpSockets_send_room_writes {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (rows : RowsLawful (rowsOf udp)) (entriesLaw : EntriesLaw udp) {before : UdpSocks}
-    {handle : sockets.UdpHandle} {len : Usize} {to_ : sockets.udp.UdpTo}
-    {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
-    {back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks}
-    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_room udp before i handle len to_ = ok (answer, back))
-    (returned : core.result.Result (Slice U8) sockets.udp.UdpSendError) :
-    UdpRoomRefused udp before (back returned) ∨
-      ∃ (slot : Usize) (entry : sockets.UdpEntry) (row : Socket U P) (payload : P) (place : Usize)
-        (loc : addresses.Address) (check : SourceCheck),
-        UdpSplitEntryAt udp before handle slot entry ∧
-        udpSendEnds udp before i.stack entry.df_mode row to_ len = ok (.Ok (loc, check)) ∧
-        UdpSplitRowWritten udp before.udp.rows (back returned).udp.rows slot row
-          { row with tx := { row.tx with payload := payload } } ∧
-        UdpSplitEntryWritten udp before.entries (back returned).entries slot entry
-          (udpEntryReserved entry ⟨to_, place, len⟩) ∧
-        back returned = { before with
-          udp := { before.udp with rows := (back returned).udp.rows }, entries := (back returned).entries } := by
-  cases send_room_run rows entriesLaw ran with
-  | invalidHandle _ after | refused _ _ after => rw [after]; exact .inl ⟨rfl, rfl, fun _ => rfl⟩
-  | full _ _ _ mutRow _ after => rw [after]; exact .inl ⟨rfl, udpSplitRowsSame_of_back rows mutRow⟩
-  | room selected found _ mutRow _ _ _ _ wrote after =>
-    rw [after]
-    exact .inr ⟨_, _, _, _, _, _, _, selected, found, udpSplitRowWritten_of_back rows mutRow _, wrote, rfl⟩
-
-/-- Where a row written back as it was is the same storage, a refusal leaves the same table. -/
-theorem udpSockets_send_room_refused_eq {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (rows : ∀ t i o back, udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut t i
-      = ok (o, back) → back o = t)
-    {before : sockets.udp.UdpSockets UM UE U P Rows Addr} {handle : sockets.UdpHandle} {len : Usize}
-    {to_ : sockets.udp.UdpTo} {why : sockets.udp.UdpSendError}
-    {back : core.result.Result (Slice U8) sockets.udp.UdpSendError → sockets.udp.UdpSockets UM UE U P Rows Addr}
-    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_room udp before i handle len to_ = ok (.Err why, back)) (returned) :
-    back returned = before := by
-  unfold sockets.udp_calls.UdpSockets.send_room at ran
-  obtain ⟨r, _, ran⟩ := Library.bind_ok_inv ran
-  cases r with
-  | Err _ => obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran); rfl
-  | Ok slot =>
-    dsimp only at ran
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨entry?, _, ran⟩ := Library.bind_ok_inv ran
-    cases entry? with
-    | none => obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran); rfl
-    | some entry =>
-      obtain ⟨judged, _, ran⟩ := Library.bind_ok_inv ran
-      cases judged with
-      | Err _ => obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran); rfl
-      | Ok ends =>
-        obtain ⟨loc, check⟩ := ends
-        obtain ⟨⟨o, rowBack⟩, mutRow, ran⟩ := Library.bind_ok_inv ran
-        have same_ : { before with udp := { before.udp with rows := rowBack o } } = before := by
-          rw [rows _ _ _ _ mutRow]
-        simp only [uncurry_apply_pair] at ran
-        cases o with
-        | none => obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran); exact same_
-        | some row =>
-          obtain ⟨placed, _, ran⟩ := Library.bind_ok_inv ran
-          cases placed with
-          | none => obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran); exact same_
-          | some place =>
-            dsimp only at ran
-            obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-            simp only [uncurry_apply_pair] at ran
-            obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-            simp only [uncurry_apply_pair] at ran
-            obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-            obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-            obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-            simp only [uncurry_apply_pair] at ran
-            obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-            simp only [uncurry_apply_pair] at ran
-            cases (Prod.mk.inj (Library.ok_inj ran)).1
-
 /-- A handle that names no socket gets no run, and the table stays. -/
 theorem udpSockets_send_room_of_stale {udp : sockets.UdpMemory UM UE U P Rows Addr} {before : UdpSocks}
     {handle : sockets.UdpHandle} {len : Usize} {to_ : sockets.udp.UdpTo}
@@ -314,16 +215,6 @@ theorem udpSockets_send_room_of_full {udp : sockets.UdpMemory UM UE U P Rows Add
   simp only [selected.selected, Std.bind_ok, readEs, core.slice.Slice.get, here, ends_now_iff.2 now, mutRow,
     uncurry_apply_pair, none_]
   exact ⟨_, rfl⟩
-
-/-- Every refusal leaves the entries as the same storage, an earlier reservation
-among them, and every row as it read, octets included. -/
-theorem UdpSendRoomCall.refused {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UdpSocks}
-    {handle : sockets.UdpHandle} {len : Usize} {to_ : sockets.udp.UdpTo} {written : Slice U8}
-    {why : sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} (call : UdpSendRoomCall udp before st handle len to_ written (.Err why) after) : UdpRoomRefused udp before after := by
-  cases call with
-  | invalidHandle | noRow => exact ⟨rfl, rfl, fun _ => rfl⟩
-  | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept => exact kept
 
 /-- `send_room` gives a run whenever the addresses and the size are taken and the queue
 has one, whatever was refused or reserved before. -/

@@ -17,7 +17,6 @@ namespace StackGlue.Poll
 section ColdWildcardPullQuietFrame
 
 variable {UM U P Rows Addr : Type}
-local notation "UdpState" => Udp UM U P Rows Addr
 private abbrev uRowsPf (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
 
@@ -27,9 +26,6 @@ structure UdpSocketKept (s0 s1 : Socket U P) : Prop where
   rx : s1.rx = s0.rx
   wait : s1.wait_v6 = s0.wait_v6
   len : s1.tx.len = s0.tx.len
-
-theorem UdpSocketKept.refl (s : Socket U P) : UdpSocketKept s s :=
-  ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
 
 theorem UdpSocketKept.deferral (s : Socket U P) (d : Bool) : UdpSocketKept s { s with deferred := d } :=
   ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩

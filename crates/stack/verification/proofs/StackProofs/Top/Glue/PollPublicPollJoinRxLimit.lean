@@ -239,21 +239,7 @@ theorem OverLimitDelivery.linkWentWithArpRecord {U : Type} {above : Upper U} {s 
         cases same),
       fun _ within kept => whole.symm ▸ record within kept, .settings (onlyTime_settings just)⟩
 
-/-- An over-limit frame keeps the old Link log shape and stamps. -/
-theorem OverLimitDelivery.linkWent {U : Type} {above : Upper U} {s s' : Stack p.R p.MB} {u u' : U}
-    (over : OverLimitDelivery above s u s' u') {m : PublicModel p} (medium : s.link.medium = m.base.medium)
-    {link : StackDriven.LinkState} (from_ : link = (unlimitedStack s).link ∨
-      ∃ target, m.base.linkClock.Stage (unlimitedStack s).link target m.linkLog m.linkEvents ∧
-        target.val ≤ (Machines.callNow s.last_now).val ∧ link = m.base.linkClock.atTarget (unlimitedStack s).link target)
-    (rel : m.base.link.Rel₁ link m.linkLog m.linkEvents) :
-    ∃ es, m.base.link.Rel₁ (unlimitedStack s').link (m.linkLog ++ es) m.linkEvents ∧
-      (∀ e ∈ es, LinkEvNormal e) ∧ Stamped m.linkRules m.linkLog s.last_now (m.linkLog ++ es) := by
-  obtain ⟨es, next, normal, stamped, _⟩ := over.linkWentWithArpRecord medium from_ rel
-  exact ⟨es, next, normal, stamped⟩
-
 #print axioms OverLimitDelivery.linkWentWithArpRecord
 
 #print axioms deliver_frame_limit
-#print axioms OverLimitDelivery.linkWent
-
 end StackGlue.Poll

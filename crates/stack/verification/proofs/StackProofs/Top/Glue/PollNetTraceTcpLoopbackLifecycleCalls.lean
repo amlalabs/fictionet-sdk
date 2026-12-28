@@ -90,8 +90,6 @@ def calls : PublicTrace Net (rest iface0 ss) (rest o.iface5 o.s₄) :=
   .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨o.iface5, ⟨[], none⟩, o.s₄⟩ o.poll₄) <|
   .cons (.tcpStatus o.server o.mintedServer (.Ok o.accepted) o.status) <| .nil _
 
-def frames : List (Slice U8) := [o.syn, o.synAck, o.ack]
-
 end Opening
 
 /-- What `accept` does next for its listener. With every row in use the add is refused and changes
@@ -162,8 +160,6 @@ def calls : PublicTrace Net (rest iface0 ss) (rest e.iface5 e.s₅) :=
   .cons (.tcpRecvSlice client e.mintedClient out (.Ok e.count) e.taken e.filled e.read) <|
   .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface5, ⟨[], none⟩, e.s₅⟩ e.poll₅) <| .nil _
 
-def frames : List (Slice U8) := [e.sent, e.seen, e.back, e.got]
-
 end Echo
 
 /-- Every TCP call of a socket refuses `handle` as one that names nothing, and changes nothing: not
@@ -180,17 +176,6 @@ structure Refused (handle : sockets.TcpHandle) (data out : Slice U8) (ss : Net.S
   close : sockets.tcp_calls.TcpSockets.close Net.tcp ss.tcp handle = ok (.Err .InvalidHandle, ss.tcp)
   release : sockets.SocketSet.release_tcp Net.tcp Net.udp ss handle = ok (.Err (), ss)
 
-def Refused.calls {handle : sockets.TcpHandle} {data out : Slice U8} {ss : Net.Sockets}
-    (r : Refused handle data out ss) (i : Net.Iface) (frames : List (Slice U8)) :
-    PublicTrace Net ⟨i, ⟨frames, none⟩, ss⟩ ⟨i, ⟨frames, none⟩, ss⟩ :=
-  .cons (.tcpStatus handle r.minted (.Err ()) r.status) <|
-  .cons (.tcpRecvSlice handle r.minted out (.Err .InvalidHandle) ss.tcp out r.read) <|
-  .cons (.tcpPeekSlice handle r.minted out (.Err .InvalidHandle) ss.tcp out r.peek) <|
-  .cons (.tcpConsume handle r.minted 1#usize (.Err .InvalidHandle) ss.tcp r.consume) <|
-  .cons (.tcpSendSlice handle r.minted data (.Err .InvalidHandle) ss.tcp r.send) <|
-  .cons (.closeTcp handle r.minted (.Err .InvalidHandle) ss.tcp r.close) <|
-  .cons (.releaseTcp handle r.minted (.Err ()) ss r.release) <| .nil _
-
 /-- The row of `old` is given out again. The new handle names a live, closed socket, and the client's
 socket is as it was. -/
 structure Reuse (old client : sockets.TcpHandle) (data out : Slice U8) (ss : Net.Sockets) where
@@ -203,14 +188,6 @@ structure Reuse (old client : sockets.TcpHandle) (data out : Slice U8) (ss : Net
   status : sockets.tcp.TcpSockets.status Net.tcp reused.tcp handle = ok (.Ok empty)
   stale : Refused old data out reused
   clientStatus : sockets.tcp.TcpSockets.status Net.tcp reused.tcp client = ok (.Ok peer)
-
-def Reuse.calls {old client : sockets.TcpHandle} {data out : Slice U8} {ss : Net.Sockets}
-    (r : Reuse old client data out ss) (i : Net.Iface) :
-    PublicTrace Net (rest i ss) (rest i r.reused) :=
-  .cons (.addTcp (.Ok r.handle) r.reused r.add) <|
-  .cons (.tcpStatus r.handle r.minted (.Ok r.empty) r.status) <|
-  join (r.stale.calls i []) <|
-  .cons (.tcpStatus client r.mintedClient (.Ok r.peer) r.clientStatus) <| .nil _
 
 /-- The client closes. The server has the FIN, closes and gives its handle up at once. Its row stays
 in use until the connection has closed: no row is free, and the old handle names nothing. The last
@@ -237,29 +214,6 @@ structure ReleasedEnd (server client : sockets.TcpHandle) (data out : Slice U8) 
   poll₄ : Polled iface3 [lastFin] s₃ iface4 [lastAck] s₄
   poll₅ : Polled iface4 [lastAck] s₄ iface5 [] s₅
   reuse : Reuse server client data out s₅
-
-namespace ReleasedEnd
-
-variable {server client : sockets.TcpHandle} {data out : Slice U8} {iface0 : Net.Iface}
-  {ss : Net.Sockets} (e : ReleasedEnd server client data out iface0 ss)
-
-def calls : PublicTrace Net (rest iface0 ss) (rest e.iface5 e.reuse.reused) :=
-  .cons (.closeTcp client e.mintedClient (.Ok ()) e.clientClosed e.closeClient) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface1, ⟨[e.fin], none⟩, e.s₁⟩ e.poll₁) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface2, ⟨[e.finAck], none⟩, e.s₂⟩ e.poll₂) <|
-  .cons (.tcpStatus server e.mintedServer (.Ok e.waiting) e.status) <|
-  .cons (.closeTcp server e.mintedServer (.Ok ()) e.serverClosed e.closeServer) <|
-  .cons (.releaseTcp server e.mintedServer (.Ok ()) e.released e.release) <|
-  join (e.early.calls e.iface2 [e.finAck]) <|
-  .cons (.addTcp (.Err ()) e.released e.full) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface3, ⟨[e.lastFin], none⟩, e.s₃⟩ e.poll₃) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface4, ⟨[e.lastAck], none⟩, e.s₄⟩ e.poll₄) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface5, ⟨[], none⟩, e.s₅⟩ e.poll₅) <|
-  e.reuse.calls e.iface5
-
-def frames : List (Slice U8) := [e.fin, e.finAck, e.lastFin, e.lastAck]
-
-end ReleasedEnd
 
 /-- The client sends `data` once more and closes. The server reads nothing, closes, and keeps its
 handle. Once its row is CLOSED it reads the octets, once, and then hears at each read that the peer
@@ -293,53 +247,5 @@ structure UnreadEnd (server client : sockets.TcpHandle) (data out : Slice U8) (i
   release : sockets.SocketSet.release_tcp Net.tcp Net.udp { s₉ with tcp := drained } server =
     ok (.Ok (), released)
   reuse : Reuse server client data out released
-
-namespace UnreadEnd
-
-variable {server client : sockets.TcpHandle} {data out : Slice U8} {iface0 : Net.Iface}
-  {ss : Net.Sockets} (e : UnreadEnd server client data out iface0 ss)
-
-def calls : PublicTrace Net (rest iface0 ss) (rest e.iface9 e.reuse.reused) :=
-  .cons (.tcpSendSlice client e.mintedClient data (.Ok e.count) e.queued e.send) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface1, ⟨[e.sent], none⟩, e.s₁⟩ e.poll₁) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface2, ⟨[e.seen], none⟩, e.s₂⟩ e.poll₂) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface3, ⟨[], none⟩, e.s₃⟩ e.poll₃) <|
-  .cons (.closeTcp client e.mintedClient (.Ok ()) e.clientClosed e.closeClient) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface4, ⟨[e.fin], none⟩, e.s₄⟩ e.poll₄) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface5, ⟨[e.finAck], none⟩, e.s₅⟩ e.poll₅) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface6, ⟨[], none⟩, e.s₆⟩ e.poll₆) <|
-  .cons (.closeTcp server e.mintedServer (.Ok ()) e.serverClosed e.closeServer) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface7, ⟨[e.lastFin], none⟩, e.s₇⟩ e.poll₇) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface8, ⟨[e.lastAck], none⟩, e.s₈⟩ e.poll₈) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface9, ⟨[], none⟩, e.s₉⟩ e.poll₉) <|
-  .cons (.tcpStatus server e.mintedServer (.Ok e.closed) e.statusClosed) <|
-  .cons (.tcpRecvSlice server e.mintedServer out (.Ok e.count) e.drained e.filled e.read) <|
-  .cons (.tcpRecvSlice server e.mintedServer out (.Err .Finished) e.drained out e.again) <|
-  .cons (.tcpRecvSlice server e.mintedServer out (.Err .Finished) e.drained out e.again) <|
-  .cons (.tcpStatus server e.mintedServer (.Ok e.empty) e.statusEmpty) <|
-  .cons (.releaseTcp server e.mintedServer (.Ok ()) e.released e.release) <|
-  e.reuse.calls e.iface9
-
-def frames : List (Slice U8) := [e.sent, e.seen, e.fin, e.finAck, e.lastFin, e.lastAck]
-
-end UnreadEnd
-
-/-- The released connection as one trace, from the constructors to the row's next socket. -/
-def releasedCalls {serverPort clientPort : U16} {listenerOptions options : sockets.tcp.TcpOptions}
-    {data scratch out : Slice U8} {iface0 : Net.Iface} {ss open_ : Net.Sockets} {listener : Option sockets.TcpHandle}
-    (o : Opening serverPort clientPort iface0 ss) (r : Rearm serverPort listenerOptions o.s₄ listener open_)
-    (e : Echo o.server o.client options data scratch out o.iface5 open_)
-    (last : ReleasedEnd o.server o.client data out e.iface5 e.s₅) :
-    PublicTrace Net (rest iface0 ss) (rest last.iface5 last.reuse.reused) :=
-  join o.calls <| join (r.calls o.iface5) <| join e.calls last.calls
-
-/-- The same for the connection that is read after its end. -/
-def unreadCalls {serverPort clientPort : U16} {listenerOptions options : sockets.tcp.TcpOptions}
-    {data scratch out : Slice U8} {iface0 : Net.Iface} {ss open_ : Net.Sockets} {listener : Option sockets.TcpHandle}
-    (o : Opening serverPort clientPort iface0 ss) (r : Rearm serverPort listenerOptions o.s₄ listener open_)
-    (e : Echo o.server o.client options data scratch out o.iface5 open_)
-    (last : UnreadEnd o.server o.client data out e.iface5 e.s₅) :
-    PublicTrace Net (rest iface0 ss) (rest last.iface9 last.reuse.reused) :=
-  join o.calls <| join (r.calls o.iface5) <| join e.calls last.calls
 
 end StackGlue.Poll.TcpLoopback

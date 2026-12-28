@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpRest
 import StackProofs.Top.Glue.PollPublicClockContextObservationsWake
-import StackProofs.Top.Glue.PollEntryAdmittedClockBundle
+import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec
+import StackProofs.Top.Glue.PollConfiguredBoundaryLessons
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
 import StackProofs.Top.Glue.PollCachedGuardsCache
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge

@@ -378,51 +378,6 @@ theorem tcp_eth_step_full_network_header
   simp only [hLinkHdr, hIpLeast, header_add_zero, hHdrLen, not_min_frame_lt_header,
     ↓reduceIte, bind_ok, Std.uncurry_apply_pair]
 
-/-- Concise both-media framing and zero-send device trace corollary for any
-`.Full` `InterfaceOf.tcp_step`. -/
-theorem tcp_step_full_frame_and_tx_trace (isIp : Bool) (driver : device.Device D)
-    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
-    {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s ts dev set =
-      ok (.Full, s', dev', set')) :
-    ∃ (reqLen : Usize) (lentBack : Option (Slice U8) → D)
-      (raw : Option (Slice U8)) (rawBack : Option (Slice U8) → D)
-      (prepared : fictionet_layer_tcp.Tcp TM B G C O),
-      iface.egress.lent driver dev ts reqLen = ok (none, lentBack) ∧
-      TransmitReceipt driver dev ts reqLen none lentBack ∧
-      driver.transmit dev ts reqLen = ok (raw, rawBack) ∧
-      (raw = none ∨ ∃ buf, raw = some buf ∧ buf.len < reqLen) ∧
-      lentBack = (fun _ => rawBack raw) ∧
-      dev' = rawBack raw ∧
-      LowerDeviceOutcome driver ts dev .Full none dev' ∧
-      TxDeviceTrace driver ts dev [] dev' ∧
-      s'.now = s.now ∧
-      s'.cx = s.cx ∧
-      s'.changed = s.changed ∧
-      s'.stack.last_now = s.stack.last_now ∧
-      s'.stack.ip = s.stack.ip ∧
-      s'.stack.link_due = s.stack.link_due ∧
-      s'.stack.turn = layer.Turn.First ∧
-      s'.stack.link = { s.stack.link with neighbour_hint := s'.stack.link.neighbour_hint } ∧
-      (isIp = true → s'.stack.link = s.stack.link) ∧
-      set' = { set with tcp := { set.tcp with host := prepared } } := by
-  cases tcp_step_full_operations isIp driver tcp udp step with
-  | bareIp _ _ _ total prepared lentBack raw rawBack _ _ _ _ _ _ _ _
-      hLent hReceipt hTransmit hUnavailable hBack hDev hOutcome hTxTrace hState hSockets =>
-    subst hState
-    exact ⟨total, lentBack, raw, rawBack, prepared,
-      hLent, hReceipt, hTransmit, hUnavailable, hBack, hDev, hOutcome, hTxTrace,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, (fun _ => rfl), hSockets⟩
-  | ethernet hIsIp _ _ _ linkNext _ _ _ total prepared lentBack raw rawBack _ _ _ _ _ _
-      _ _ _ _ hLinkFrame _ _ _ hLent hReceipt hTransmit hUnavailable hBack hDev hOutcome
-      hTxTrace hState hSockets =>
-    subst hState
-    exact ⟨if total < MIN_FRAME then MIN_FRAME else total, lentBack, raw, rawBack, prepared,
-      hLent, hReceipt, hTransmit, hUnavailable, hBack, hDev, hOutcome, hTxTrace,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, hLinkFrame, (fun h => by cases hIsIp.symm.trans h),
-      hSockets⟩
-
 end TcpFullOperations
 
 #print axioms tcp_ip_step_full_operations
@@ -430,6 +385,4 @@ end TcpFullOperations
 #print axioms tcp_step_full_operations
 #print axioms tcp_ip_step_full_network_header
 #print axioms tcp_eth_step_full_network_header
-#print axioms tcp_step_full_frame_and_tx_trace
-
 end StackGlue.Poll

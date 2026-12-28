@@ -127,26 +127,6 @@ def PublicCall.oneSetting {before after : p.State} : PublicCall p before after �
 variable {before after : p.State} {call : PublicCall p before after} {m a b : PublicModel p}
   {seen seen' : List (PublicObservation p)}
 
-/-- The step of such a settings call is one. -/
-theorem PublicCall.SettingOf.unique (one : call.oneSetting = true) (x : call.SettingOf m a seen)
-    (y : call.SettingOf m b seen') : seen = seen' ∧ a = b := by
-  cases call with
-  | learnNeighbour4 | setIpAddrs | setAnyIp => exact nomatch one
-  | setHardwareAddr address _ _ _ =>
-    rcases x with ⟨station, valid, given, medium, _, rfl, rfl⟩ | ⟨refused, rfl, rfl⟩ <;>
-      rcases y with ⟨station', valid', given', medium', _, rfl, rfl⟩ | ⟨refused', rfl, rfl⟩
-    · obtain rfl : station = station' := Option.some.inj (given.symm.trans given')
-      exact ⟨rfl, rfl⟩
-    · exact (Bool.false_ne_true (valid.symm.trans (refused' station given medium))).elim
-    · exact (Bool.false_ne_true (valid'.symm.trans (refused station' given' medium'))).elim
-    · exact ⟨rfl, rfl⟩
-  | _ =>
-    first
-      | exact x.elim
-      | (obtain ⟨rfl, rfl⟩ := x
-         obtain ⟨rfl, rfl⟩ := y
-         exact ⟨rfl, rfl⟩)
-
 /-- Such a step is quiet: it leaves TCP's log, and shows nothing of TCP and nothing past UDP's sides. -/
 structure SettingQuiet (m n : PublicModel p) (seen : List (PublicObservation p)) : Prop where
   tcpLog : n.tcpLog = m.tcpLog
@@ -209,7 +189,5 @@ theorem PublicCall.SettingOf.quiet (named : call.SettingOf m a seen) : SettingQu
     exact (configured _ _).trans told.quiet.1
   | joinGroup4 | joinGroup6 | leaveGroup4 | leaveGroup6 => obtain ⟨rfl, rfl⟩ := named; exact configured _ _
   | _ => exact named.elim
-
-#print axioms PublicCall.SettingOf.unique
 
 end StackGlue.Poll

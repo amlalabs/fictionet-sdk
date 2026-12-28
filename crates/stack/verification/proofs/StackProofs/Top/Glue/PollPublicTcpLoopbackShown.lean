@@ -168,33 +168,6 @@ end
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
 
-/-- The entries only say which row a send goes to. -/
-theorem tcpSockets_send_slice_entries {table after : sockets.tcp.TcpSockets TM TE B G C O} {entries : TE}
-    {handle : sockets.TcpHandle} {slot : Usize} {data : Slice U8}
-    {answer : core.result.Result Usize sockets.tcp.SendError}
-    (row : sockets.tcp.TcpSockets.row_of tcp table handle = ok (.Ok slot))
-    (row' : sockets.tcp.TcpSockets.row_of tcp { table with entries := entries } handle = ok (.Ok slot))
-    (room : table.room_given = false)
-    (run : sockets.tcp_data.TcpSockets.send_slice tcp table handle data = ok (answer, after)) :
-    sockets.tcp_data.TcpSockets.send_slice tcp { table with entries := entries } handle data =
-      ok (answer, { after with entries := entries }) ∧ after.entries = table.entries := by
-  unfold sockets.tcp_data.TcpSockets.send_slice at run ⊢
-  rw [row, Std.bind_ok] at run
-  rw [row', Std.bind_ok]
-  simp only [room, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, StackEffect.tcpSockets_mark_input_eq] at run ⊢
-  obtain ⟨⟨said, host⟩, wrote, run⟩ := Library.bind_ok_inv run
-  rw [wrote, Std.bind_ok]
-  simp only [Std.uncurry_apply_pair] at run ⊢
-  cases said with
-  | Err _ => cases Library.ok_inj run; exact ⟨rfl, rfl⟩
-  | Ok count =>
-    dsimp only at run ⊢
-    by_cases some_ : count > 0#usize
-    · rw [ite_eq_left some_] at run ⊢; cases Library.ok_inj run; exact ⟨rfl, rfl⟩
-    · rw [ite_eq_right some_] at run ⊢; cases Library.ok_inj run; exact ⟨rfl, rfl⟩
-
 #print axioms loopback_shown_moved
 #print axioms loopbackShown_taken
-#print axioms tcpSockets_send_slice_entries
-
 end StackGlue.Poll

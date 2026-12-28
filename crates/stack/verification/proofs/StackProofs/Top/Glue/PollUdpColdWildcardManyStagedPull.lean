@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedReceive
 import StackProofs.Top.Glue.PollUdpColdWildcardManyPublicPullLower
 import StackProofs.Top.Glue.PollConfiguredNativeEntryParts
 

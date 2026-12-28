@@ -172,15 +172,7 @@ theorem step (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {befo
     exact frame.entry.polled.poll_egress (start := ⟨s, dev, before⟩) ran start
   | tell_ip_addrs ran => exact frame.entry.polled.phase.tell_ip_addrs ran start
 
-theorem history (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {start reached : Socks}
-    (steps : Relation.ReflTransGen (SocketSetStep tcp udp) start reached) (held : I start.tcp) : I reached.tcp := by
-  induction steps with
-  | refl => exact held
-  | tail _ last ih => exact frame.step set last ih
-
 end TcpSettingsFrame
 
 #print axioms TcpSettingsFrame.step
-#print axioms TcpSettingsFrame.history
-
 end StackGlue.Poll

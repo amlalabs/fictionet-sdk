@@ -20,7 +20,6 @@ local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "memOf" udp => sockets.UdpMemory.fictionet_layer_udpmemoryMemoryInst udp
 local notation "rowsOf" udp => memory.Memory.fictionet_corelayerRowsSelf_RowsSocketInst (sockets.UdpMemory.fictionet_layer_udpmemoryMemoryInst udp)
 local notation "entriesOf" udp => sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp
-local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp) (sockets.UdpMemory.coreconvertAsMutSelf_EntriesSliceUdpEntryInst udp)
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 /-- An entry that kept its reservation: the same, or one a handle names with the same
@@ -181,25 +180,6 @@ theorem udpRoomOver_iff {table : UdpSocks} {entries : Slice sockets.UdpEntry}
       obtain rfl := Library.ok_inj (read.symm.trans read')
       exact each entry (by rw [← selected.row]; exact at_) selected.tag
 
-theorem UdpTableSteady.over (entriesLaw : EntriesLaw udp) {before after : UdpSocks}
-    (steady : UdpTableSteady udp before after) {handle : sockets.UdpHandle} (over : UdpRoomOver udp before handle) :
-    UdpRoomOver udp after handle := by
-  obtain ⟨old, _, read, _, _⟩ := entriesLaw before.entries
-  obtain ⟨new, readNew, size, each⟩ := steady.entries old read
-  rw [udpRoomOver_iff read] at over
-  rw [udpRoomOver_iff readNew]
-  intro e' here tag
-  have inside : handle.row.val < old.val.length := by
-    have := (List.getElem?_eq_some_iff.1 here).1
-    have size' : new.val.length = old.val.length := size
-    omega
-  obtain ⟨e, was⟩ : ∃ e, old.val[handle.row.val]? = some e := ⟨_, List.getElem?_eq_getElem inside⟩
-  obtain ⟨e'', now, same_⟩ := each _ _ was
-  obtain rfl := Option.some.inj (here.symm.trans now)
-  rcases same_ with rfl | ⟨_, _, sameTag, _, pending⟩
-  · exact over _ was tag
-  · rw [pending]; exact over _ was (sameTag.symm.trans tag)
-
 theorem UdpTableSteady.occupied {before after : UdpSocks} (steady : UdpTableSteady udp before after) {capacity : Usize}
     (table : UdpSocketOccupiedTable udp before capacity) (rows : RowsLawful (rowsOf udp)) :
     UdpSocketOccupiedTable udp after capacity := by
@@ -254,30 +234,6 @@ theorem UdpTableSteady.occupied {before after : UdpSocks} (steady : UdpTableStea
       rw [named', generation, tag, steady.set]
       exact fact
 
-/-- Lane 165's frame: the call makes no reservation. -/
-theorem UdpTableSteady.reservations (entriesLaw : EntriesLaw udp) (rows : RowsLawful (rowsOf udp))
-    {before after : UdpSocks} (steady : UdpTableSteady udp before after) : UdpReservationsKept udp before after := by
-  obtain ⟨old, _, read, _, _⟩ := entriesLaw before.entries
-  obtain ⟨new, readNew, size, each⟩ := steady.entries old read
-  refine .of_reads read readNew (fun i e' here => .inr ?_) fun i next here => ?_
-  · have inside : i < old.val.length := by
-      have := (List.getElem?_eq_some_iff.1 here).1
-      have size' : new.val.length = old.val.length := size
-      omega
-    obtain ⟨e, was⟩ : ∃ e, old.val[i]? = some e := ⟨_, List.getElem?_eq_getElem inside⟩
-    obtain ⟨e'', now, same_⟩ := each _ _ was
-    obtain rfl := Option.some.inj (here.symm.trans now)
-    rcases same_ with rfl | ⟨_, _, tag, _, pending⟩
-    · exact ⟨_, was, rfl, rfl⟩
-    · exact ⟨e, was, pending.symm, tag.symm⟩
-  · obtain ⟨o, _, readOld, _⟩ := rows.1 before.udp.rows i
-    cases o with
-    | none => cases Library.ok_inj ((steady.none_ i readOld).symm.trans here)
-    | some row =>
-      obtain ⟨next', readNext, aged⟩ := steady.some_ i row readOld
-      obtain rfl := Option.some.inj (Library.ok_inj (readNext.symm.trans here))
-      exact ⟨row, readOld, aged.tx.payload.symm⟩
-
 /-- One entry was written, and no row but its own. -/
 structure UdpSlotWritten (udp : sockets.UdpMemory UM UE U P Rows Addr) (slot : Usize) (entry next : sockets.UdpEntry)
     (before after : UdpSocks) : Prop where
@@ -291,26 +247,6 @@ theorem UdpSlotWritten.live {slot slot' : Usize} {entry next : sockets.UdpEntry}
     (live : UdpRoomLive udp before handle slot' row pending written) (other : slot' ≠ slot) :
     UdpRoomLive udp after handle slot' row pending written :=
   ⟨live.stands.after_other other wrote.entries (wrote.rows slot' other), live.bound, live.home⟩
-
-/-- A handle without a room has none still, when the entry written has none or is one
-that handle had before. -/
-theorem UdpSlotWritten.over {slot : Usize} {entry next : sockets.UdpEntry} {before after : UdpSocks}
-    (wrote : UdpSlotWritten udp slot entry next before after) {handle : sockets.UdpHandle}
-    (over : UdpRoomOver udp before handle)
-    (none_ : slot.val = handle.row.val → next.tag = handle.tag → next.pending.len = core.num.Usize.MAX ∨
-      next.tag = entry.tag ∧ next.pending = entry.pending) : UdpRoomOver udp after handle := by
-  obtain ⟨old, new, read, readNew, at_, isNew⟩ := wrote.entries
-  rw [udpRoomOver_iff read] at over
-  rw [udpRoomOver_iff readNew]
-  intro e here tag
-  by_cases same_ : slot.val = handle.row.val
-  · rw [isNew, same_, List.getElem?_set_self (by rw [← same_]; exact (List.getElem?_eq_some_iff.1 at_).1)] at here
-    obtain rfl := Option.some.inj here
-    rcases none_ same_ tag with h | ⟨sameTag, pending⟩
-    · exact h
-    · rw [pending]; exact over entry (by rw [← same_]; exact at_) (sameTag.symm.trans tag)
-  · rw [isNew, List.getElem?_set_ne same_] at here
-    exact over e here tag
 
 /-- The handle of the entry written has no room when the entry has none. -/
 theorem UdpSlotWritten.ended {slot : Usize} {entry next : sockets.UdpEntry} {before after : UdpSocks}

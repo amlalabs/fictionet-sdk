@@ -47,7 +47,6 @@ theorem PublicBase.prepare_arp_record (base : PublicBase p) {before after : Stac
   · rw [ite_eq_right ipv6] at prior returned
     exact prior.1.prepare_arp_record returned.1 ordinary run within record
 
-
 /-- A Link call's stamped suffix keeps the reached Ethernet clock below the
 native end-of-time value. -/
 theorem PublicBase.arp_clock_lt_of_stamped (base : PublicBase p)
@@ -429,27 +428,6 @@ theorem PublicBase.pull_arp_record (base : PublicBase p) {before : StackDriven.L
     exact ⟨next, tail, again, ⟨returned, (LinkLayerTop.refused_keeps_receive_limit again).trans limit⟩,
       clock.grow timed on, fun ev member => LinkConfigEv.normal_of_not_setting (normal ev member), keeps arp,
       (absurd · ipv6)⟩
-
-/-- Interpret a native pull using one selected suffix on either medium. -/
-theorem PublicBase.pulled_with_arp_record (base : PublicBase p) {before after : StackDriven.LinkState}
-    {l : List LinkConfigEv} {h : List PollLinkEv} {now : U64}
-    {answer_ : layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))}
-    (prior : base.link.Rel₁ before l h) (record : LinkArpAt base before l)
-    (run : linkTakes.pull before now = ok (answer_, after)) :
-    ∃ es, base.link.Rel₁ after (l ++ es) (h ++ pulled answer_) ∧ Stamped base.link.r₁ l now (l ++ es) ∧
-      (∀ ev ∈ es, LinkEvNormal ev) ∧ LinkArpAt base after (l ++ es) := by
-  by_cases eth : base.medium = .Ethernet
-  · obtain ⟨p, s, es, ran, returned, clock, plain, carried, _⟩ :=
-      base.pull_arp_record now eth prior (record eth).1 (record eth).2
-    obtain ⟨same, state⟩ := Library.ok_pair_inj (ran.symm.trans run)
-    subst p
-    subst s
-    exact ⟨es, returned, clock, plain, record.step _ prior returned clock (fun _ => carried)⟩
-  · obtain ⟨p, s, es, ran, returned, at_, on, _⟩ := (base.normalLinkPack l).m₁.pull now ⟨prior, .refl⟩
-    obtain ⟨same, state⟩ := Library.ok_pair_inj (ran.symm.trans run)
-    subst p
-    subst s
-    exact ⟨es, returned.1, ⟨es, rfl, at_, on⟩, returned.2.extract, fun h => (eth h).elim⟩
 
 #print axioms PublicBase.arrive_arp_record
 #print axioms PublicBase.pull_arp_record

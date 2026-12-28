@@ -100,19 +100,6 @@ abbrev UdpCloseRecord (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : Udp
   | .Ok _, record => ∃ slot row, sockets.udp.UdpSockets.row_of udp table handle = ok (.Ok slot) ∧
       (udpRowsOf udp).row table.udp.rows slot = ok row ∧ record = .ran (udpCloseRun row) (udpCloseCalls slot row)
 
-theorem UdpCloseRecord.unique {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks}
-    {handle : sockets.UdpHandle} {answer : core.result.Result Unit sockets.InvalidHandle} {one two : UdpRecord}
-    (first : UdpCloseRecord udp table handle answer one) (second : UdpCloseRecord udp table handle answer two) :
-    one = two := by
-  cases answer with
-  | Err _ => exact Eq.trans first (Eq.symm second)
-  | Ok _ =>
-    obtain ⟨slot, row, named, read, rfl⟩ := first
-    obtain ⟨slot', row', named', read', rfl⟩ := second
-    obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (named.symm.trans named'))
-    obtain rfl := Library.ok_inj (read.symm.trans read')
-    rfl
-
 /-- The record of `end_ipv4_bootstrap`: nothing where the handle was refused or the place held no
 row, else the layer's call and the model's step. -/
 abbrev UdpEndRecord (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpSocks) (h : List PublicUdpHistoryItem)
@@ -122,25 +109,6 @@ abbrev UdpEndRecord (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpSo
       (((udpRowsOf udp).row table.udp.rows slot = ok none ∧ record = .ran [] []) ∨
         ∃ row : Socket U P, (udpRowsOf udp).row table.udp.rows slot = ok (some row) ∧
           record = .ran (udpEndRun h slot) (udpEndItems slot udpNoOctets))
-
-theorem UdpEndRecord.unique {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks}
-    {h : List PublicUdpHistoryItem} {handle : sockets.UdpHandle} {one two : UdpRecord}
-    (first : UdpEndRecord udp table h handle one) (second : UdpEndRecord udp table h handle two) : one = two := by
-  rcases first with ⟨stale, rfl⟩ | ⟨slot, named, rest⟩
-  · rcases second with ⟨_, rfl⟩ | ⟨_, named', ⟨_, rfl⟩ | ⟨_, _, rfl⟩⟩
-    · rfl
-    · rfl
-    · cases Library.ok_inj (stale.symm.trans named')
-  · rcases second with ⟨stale, rfl⟩ | ⟨slot', named', rest'⟩
-    · rcases rest with ⟨_, rfl⟩ | ⟨_, _, rfl⟩
-      · rfl
-      · cases Library.ok_inj (stale.symm.trans named)
-    · obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (named.symm.trans named'))
-      rcases rest with ⟨none_, rfl⟩ | ⟨row, read, rfl⟩ <;> rcases rest' with ⟨none', rfl⟩ | ⟨row', read', rfl⟩
-      · rfl
-      · cases Library.ok_inj (none_.symm.trans read')
-      · cases Library.ok_inj (read.symm.trans none')
-      · rfl
 
 /-- The record of `permit_ipv4_bootstrap`: nothing where the handle was refused; the layer's call
 with its refusal; or the layer's call with the permission, and the entries rechecked. -/
@@ -153,27 +121,6 @@ abbrev UdpPermitRecord (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : Ud
   | .Ok _, record => ∃ slot, ∃ row : Socket U P, sockets.udp.UdpSockets.row_of udp table handle = ok (.Ok slot) ∧
       (udpRowsOf udp).row table.udp.rows slot = ok (some row) ∧
       record = .rewritten (udpPermittedRun h slot) (udpPermitItems slot .Permitted udpNoOctets) (udpPermitRewrite row)
-
-theorem UdpPermitRecord.unique {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks}
-    {h : List PublicUdpHistoryItem} {handle : sockets.UdpHandle}
-    {answer : core.result.Result Unit sockets.udp.BootstrapError} {one two : UdpRecord}
-    (first : UdpPermitRecord udp table h handle answer one) (second : UdpPermitRecord udp table h handle answer two) :
-    one = two := by
-  cases answer with
-  | Err why =>
-    cases why with
-    | InvalidHandle => exact Eq.trans first (Eq.symm second)
-    | Refused _ =>
-      obtain ⟨slot, named, rfl⟩ := first
-      obtain ⟨slot', named', rfl⟩ := second
-      obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (named.symm.trans named'))
-      rfl
-  | Ok _ =>
-    obtain ⟨slot, row, named, read, rfl⟩ := first
-    obtain ⟨slot', row', named', read', rfl⟩ := second
-    obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (named.symm.trans named'))
-    obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans read'))
-    rfl
 
 /-- The record of a receive that took the oldest datagram of the row the handle names: the layer's
 RECEIVE of it, with the octets the datagram holds, and the model's step. -/
@@ -208,14 +155,6 @@ abbrev UdpRecvRecord {α ε : Type} (udp : sockets.UdpMemory UM UE U P Rows Addr
   | .Ok _, record => UdpRecvTaken udp table handle record
   | .Err _, record => record = .ran [] []
 
-theorem UdpRecvRecord.unique {α ε : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks}
-    {handle : sockets.UdpHandle} {answer : core.result.Result α ε} {one two : UdpRecord}
-    (first : UdpRecvRecord udp table handle answer one) (second : UdpRecvRecord udp table handle answer two) :
-    one = two := by
-  cases answer with
-  | Ok _ => exact UdpRecvTaken.unique first second
-  | Err _ => exact Eq.trans first (Eq.symm second)
-
 end Records
 
 /-- `bind` reaches the layer: the handle names the row `row` at `slot`, which has no port yet. -/
@@ -243,22 +182,5 @@ def PublicCall.UdpCallsOf {before after : p.State} : PublicCall p before after �
   | .udpRecvSlice handle _ _ answer _ _ _, _, record =>
     UdpRecvRecord p.udp before.sockets.udp handle answer record
   | _, _, _ => False
-
-/-- What a call added to the model is one record. -/
-theorem PublicCall.UdpCallsOf.unique {before after : p.State} {call : PublicCall p before after}
-    {model : PublicModel p} {one two : UdpRecord} (first : call.UdpCallsOf model one)
-    (second : call.UdpCallsOf model two) : one = two := by
-  cases call <;> first
-    | exact (first : False).elim
-    | exact Eq.trans first (Eq.symm second)
-    | (rename_i answer _ _; cases answer <;> first
-        | exact (first : False).elim
-        | exact Eq.trans first (Eq.symm second))
-    | exact UdpCloseRecord.unique first second
-    | exact UdpEndRecord.unique first second
-    | exact UdpPermitRecord.unique first second
-    | exact UdpRecvRecord.unique first second
-
-#print axioms PublicCall.UdpCallsOf.unique
 
 end StackGlue.Poll

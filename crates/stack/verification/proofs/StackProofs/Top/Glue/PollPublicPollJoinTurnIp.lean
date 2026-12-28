@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollPublicPollJoinRxIp
-import StackProofs.Top.Glue.PollCursorFreshBundle
 
 /-! # IP in a transport turn, from the state where the turn began
 

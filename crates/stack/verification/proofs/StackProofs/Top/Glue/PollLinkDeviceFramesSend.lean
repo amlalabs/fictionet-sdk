@@ -121,50 +121,8 @@ theorem LinkDeviceHistory.frames {before after : D}
     rw [linkDeviceFrames_append, native.linkFrames, ih]
     rfl
 
-private theorem txGrantTrace_sent_of_writeback {dev dev' : D} {len : Usize}
-    {grant emitted written : Slice U8} {back : Option (Slice U8) → D}
-    (transmit : driver.transmit dev now len = ok (some grant, back))
-    (room : len.val ≤ grant.length) (length : emitted.length = len.val)
-    (wrote : written.val = emitted.val ++ grant.val.drop len.val)
-    (send : driver.send (back (some written)) = ok dev') :
-    TxGrantTrace driver now dev [⟨dev, len, grant, emitted, written, dev'⟩] dev' := by
-  have enough : len ≤ grant.len := by
-    change len.val ≤ grant.len.val
-    simpa only [Slice.len_val] using room
-  have emittedLen : emitted.len = len := UScalar.eq_of_val_eq length
-  have fits : emitted.length ≤ grant.length := length ▸ room
-  have writeback : written = grantWriteback grant emitted := by
-    apply Slice.ext
-    rw [grantWriteback_val fits, length]
-    exact wrote
-  exact .sent transmit enough emittedLen writeback send (.nil _)
-
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-
-variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
-variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
-
-/-- The actual bare-IP UDP write bypasses Link. Link's state and full history
-stay equal, and the transmitted prefix is the native IP wrap output. -/
-theorem IpUdpSent.link_device_transmit
-    {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
-    {v : IpUdpValues D UM U P Rows Addr} {pack : LinkBundlePack linkBase mtu E}
-    {ll : List E} {lh : List PollLinkEv}
-    (sent : IpUdpSent driver udp s s' now dev dev' set set' v)
-    (link : pack.Rel₁ s.stack.link ll lh) :
-    let op : GrantFrameOp D := ⟨dev, v.total, v.buf, v.ipWire, v.frame, dev'⟩
-    s'.stack.link = s.stack.link ∧ pack.Rel₁ s'.stack.link ll lh ∧
-      LinkDeviceTransmitTrace driver now dev dev' [] [.fromIp op] := by
-  intro op
-  have same : s'.stack.link = s.stack.link := congrArg (fun i => i.stack.link) sent.interface
-  exact ⟨same, same.symm ▸ link,
-    txGrantTrace_sent_of_writeback sent.transmit sent.room sent.ipLength sent.frame sent.send, rfl⟩
-
 #print axioms LinkDeviceTransmitTrace.append
 #print axioms linkDeviceFrames_receive_then_transmit
 #print axioms LinkDeviceHistory.append
 #print axioms LinkDeviceHistory.frames
-#print axioms IpUdpSent.link_device_transmit
-
 end StackGlue.Poll

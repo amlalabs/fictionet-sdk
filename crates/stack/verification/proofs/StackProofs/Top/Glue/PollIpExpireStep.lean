@@ -34,18 +34,6 @@ theorem IpExpireStep.ended {R MB : Usize} {E V : Type}
   cases Library.ok_inj (ran.symm.trans ended)
   exact ⟨_, after⟩
 
-/-- Replace the upper part of a chain by one with the same history. -/
-theorem chainInv_replace_upper
-    {L Bl Ab Rf Ur Rq Rd N KL U Ab' Ur' Rq' KU Q A Q' A' : Type}
-    {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL} {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU}
-    {I₁ : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
-    {I₂ : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
-    {s : layer.Chain L U Rq' Rq N} {upper : U} {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
-    (inv : ChainInv lo up I₁ I₂ s H) (keep : ∀ h, I₂ s.upper h → I₂ upper h) :
-    ChainInv lo up I₁ I₂ { s with upper } H := by
-  obtain ⟨h₁, h₂, first, second, rest⟩ := inv
-  exact ⟨h₁, h₂, first, keep h₂ second, rest⟩
-
 /-- A stack that is ready ends the overdue reassemblies at its own clock, and stays ready. -/
 def StackReadyExpires {R MB : Usize} (stackReady : Stack R MB → Prop) : Prop :=
   ∀ {stack : Stack R MB} {ip : StackEffect.StackIp R MB}, stackReady stack →
@@ -53,6 +41,4 @@ def StackReadyExpires {R MB : Usize} (stackReady : Stack R MB → Prop) : Prop :
     stack.ip.host.now.val ≤ callTime stack.last_now ∧ stackReady { stack with ip }
 
 #print axioms IpExpireStep.ended
-#print axioms chainInv_replace_upper
-
 end StackGlue.Poll

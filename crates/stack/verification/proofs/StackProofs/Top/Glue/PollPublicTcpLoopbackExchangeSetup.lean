@@ -679,21 +679,12 @@ theorem bare_ip_loopback_tcp_three_fixture_with_wake
     closedNextRtt := hNextRtt, closedResend := hResend,
     udpSendErr := hUdpErr, udpDeferredAt := hUdpDef, udpRowsEq := hUdpRows }, hWake⟩
 
-/-- Construct the native three-slot socket set and add both loopback endpoints. -/
-theorem bare_ip_loopback_tcp_three_fixture
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) :
-    Nonempty (BareIpLoopbackTcpThreeFixture sources ports ipv4Ids stamp id tcpKey udpKey) := by
-  obtain ⟨f, _⟩ := bare_ip_loopback_tcp_three_fixture_with_wake sources ports ipv4Ids stamp id tcpKey udpKey
-  exact ⟨f⟩
-
 #print axioms loopbackTcpEntriesTwo
 #print axioms loopbackUdpEntriesTwo
 #print axioms loopbackSocketCapacities
 #print axioms loopbackNamedTcpEntry
 #print axioms BareIpLoopbackTcpPairFixture
 #print axioms bare_ip_loopback_tcp_pair_fixture
-#print axioms bare_ip_loopback_tcp_three_fixture
 #print axioms bare_ip_loopback_tcp_three_fixture_with_wake
 
 end StackGlue.Poll

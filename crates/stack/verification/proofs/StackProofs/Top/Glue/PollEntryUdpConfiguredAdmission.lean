@@ -1,5 +1,5 @@
 import StackProofs.Effect.Iface.New
-import StackProofs.Top.Glue.PollEntryUdpConfiguredBootstrap
+import StackProofs.Top.Glue.PollUdpColdWildcardManyCheckRows
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Lemmas.StackStorageSliceVec
 import UdpLayer.Effect.Unsendable
@@ -33,9 +33,6 @@ section AddressLawAndSourceCompatibility
 
 variable {R MB : Usize} {UM UE U P Rows Addr : Type}
 
-private abbrev uRowsOfA (mem : memory.Memory UM U P Rows Addr) :=
-  mem.fictionet_corelayerRowsSelf_RowsSocketInst
-
 /-- View `Stack.addresses` (`Addresses (Array U32 4) (Array U128 4)`) as UDP's
 slice-based `UdpEffect.AddressLists`. -/
 def addressListsOf (ad : StackEffect.StorageSliceVec.UdpAddresses) : UdpEffect.AddressLists where
@@ -50,18 +47,6 @@ def UdpAddressesLawful (udp : sockets.UdpMemory UM UE U P Rows Addr) : Prop :=
     udp.set_addresses prev next = ok addrs' →
     UdpEffect.ReadsAs udp.fictionet_layer_udpmemoryMemoryInst.AddressListInst addrs'
       (addressListsOf next)
-
-theorem borrowUdpSocketsMemory_addressesLawful (boot : Bootstrap) :
-    UdpAddressesLawful (StackEffect.StorageSliceVec.borrowUdpSocketsMemory boot) := by
-  intro _ next addrs' h
-  cases Library.ok_inj h
-  exact ⟨rfl, rfl, rfl⟩
-
-theorem vecUdpSocketsMemory_addressesLawful (boot : Bootstrap) :
-    UdpAddressesLawful (StackEffect.StorageSliceVec.vecUdpSocketsMemory boot) := by
-  intro _ next addrs' h
-  cases Library.ok_inj h
-  exact ⟨rfl, rfl, rfl⟩
 
 /-- The addresses the stack copies to the sockets: no source is a group address,
 and no other IPv4 address is there while the primary one is zero. It says
@@ -398,81 +383,6 @@ theorem o7QueueSourcesCompatible_of_empty_sending (c' : Cfg) {q : Udp.Host.Run}
     (hempty : q.sending = []) : O7QueueSourcesCompatible c' q := by
   intro p hp; rw [hempty] at hp; cases hp
 
-/-- Any queued entry under `BootSource` or `RevokedSource` satisfies the
-bootstrap/ended-permit branch of `O7QueueSourcesCompatible` unconditionally
-for every target configuration. -/
-theorem boot_or_revoked_send_always_compatible
-    {c : Cfg} {pay : List U8} {m : Meta} {p : Udp.Host.Taken} {o : Outbound}
-    (hs : SendOf c pay m p)
-    (hboot : BootSource c m p.req o.check ∨ RevokedSource c m p.req o.check) :
-    ∃ a, p.source = some a ∧ (p.req.source = some a ∧ a.isV4 = true ∧ a.zero = true) := by
-  rcases hboot with hb | hr
-  · exact ⟨toAddress m.local, hs.reported, hb.asked, hb.v4, hb.zero⟩
-  · exact ⟨toAddress m.local, hs.reported, hr.boot.asked, hr.boot.v4, hr.boot.zero⟩
-
-private theorem forall₂_mem_right {α β : Type} {R : α → β → Prop} {l₁ : List α} {l₂ : List β}
-    (h : List.Forall₂ R l₁ l₂) : ∀ b ∈ l₂, ∃ a ∈ l₁, R a b := by
-  induction h with
-  | nil => intro b hb; cases hb
-  | cons hr _ ih =>
-    intro b hb
-    rcases List.mem_cons.mp hb with rfl | hb'
-    · exact ⟨_, List.mem_cons_self, hr⟩
-    · obtain ⟨a, ha, hab⟩ := ih b hb'
-      exact ⟨a, List.mem_cons_of_mem _ ha, hab⟩
-
-/-- Any queued entry under `CheckedSource` is compatible with target config `c'`
-exactly when `toAddress m.local ∈ hostAddressesOf c'` and
-`sendSource (sendFactsOf c' [] [] p.req) p.req = some (toAddress m.local)`. -/
-theorem checked_send_compatible_iff
-    {c c' : Cfg} {pay : List U8} {m : Meta} {p : Udp.Host.Taken}
-    (hs : SendOf c pay m p)
-    (hheld : toAddress m.local ∈ hostAddressesOf c')
-    (hsrc : Udp.Host.sendSource (sendFactsOf c' [] [] p.req) p.req = some (toAddress m.local)) :
-    ∃ a, p.source = some a ∧
-      a ∈ hostAddressesOf c' ∧ Udp.Host.sendSource (sendFactsOf c' [] [] p.req) p.req = some a :=
-  ⟨toAddress m.local, hs.reported, hheld, hsrc⟩
-
-/-- Unchanged sources and addresses preserve `O7QueueSourcesCompatible` for
-every queued datagram under `Sim`. -/
-theorem o7QueueSourcesCompatible_of_same_sources
-    {mem : memory.Memory UM U P Rows Addr}
-    (hRows : RowsLawful (uRowsOfA mem))
-    {c c' : Cfg} {u : Udp UM U P Rows Addr}
-    {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
-    (sim : Sim mem c u q ups n)
-    (hs4 : c'.s4 = c.s4) (hs6 : c'.s6 = c.s6) (haddrs : c'.addrs = c.addrs) :
-    O7QueueSourcesCompatible c' q := by
-  have hHostsEq := hostAddressesOf_congr hs4 hs6 haddrs
-  have hSrcEq : ∀ req, Udp.Host.sendSource (sendFactsOf c' [] [] req) req =
-      Udp.Host.sendSource (sendFactsOf c [] [] req) req := by
-    intro req; unfold Udp.Host.sendSource sendFactsOf; rw [hs4, hs6]
-  intro p hp
-  obtain ⟨g, hpresent, habsent, hperm⟩ := sim.rows
-  have hmem : p ∈ (List.range n.val).flatMap g := hperm.mem_iff.mpr hp
-  obtain ⟨idx, hidxRange, hpInG⟩ := List.mem_flatMap.mp hmem
-  have hlt : idx < n.val := List.mem_range.mp hidxRange
-  let i : Usize := UScalar.ofNatCore idx (by have := n.hBounds; omega)
-  have hiv : i.val = idx := rfl
-  obtain ⟨o, _, hrow, _⟩ := hRows.1 u.rows i
-  cases o with
-  | none =>
-    have hnil := (habsent i (by omega) hrow).1
-    rw [hiv] at hnil; rw [hnil] at hpInG; cases hpInG
-  | some sock =>
-    have hr := hpresent i sock (by omega) hrow
-    obtain ⟨es, met, pay, htx⟩ := hr.tx
-    rw [hiv] at htx
-    obtain ⟨m, _, hsend⟩ := forall₂_mem_right htx.sends p hpInG
-    obtain ⟨ob, hob⟩ := hsend.outbound
-    rcases hob.source with hcs | hbs | hrv
-    · obtain ⟨_, hsf⟩ := src_facts (hcs.held.imp id And.left) hcs.resolved
-      exact ⟨toAddress m.local, hsend.reported, Or.inr ⟨hHostsEq ▸ hsf.host, by rw [hSrcEq, hsend.source]⟩⟩
-    · obtain ⟨a, hrep, hboot⟩ := boot_or_revoked_send_always_compatible hsend (Or.inl hbs)
-      exact ⟨a, hrep, Or.inl hboot⟩
-    · obtain ⟨a, hrep, hboot⟩ := boot_or_revoked_send_always_compatible hsend (Or.inr hrv)
-      exact ⟨a, hrep, Or.inl hboot⟩
-
 end AddressLawAndSourceCompatibility
 
 section DefensiveRepairSpecification
@@ -483,18 +393,6 @@ These abstract lemmas specify the exact semantic boundary when queued datagrams
 outlive a source/address update, without introducing concrete reproducers or
 execution recipes and without asserting an unproved source-preservation guard
 for arbitrary native runs. -/
-
-/-- Under the UDP RFC, a fitting send with an explicit source address can never be
-refused with `.doesNotFit`, even if its explicit source is no longer held by
-the host. `answerOf at_ m false false` is the native `DoesNotFit` answer for the
-datagram `m` of the socket `at_`. The specified-source verdict uses the size and named-source
-checks to distinguish it from `SourceNotLocal`. -/
-theorem removed_explicit_source_doesNotFit_forbidden_spec
-    {fNew : Udp.Host.SendFacts} {req : Udp.Host.SendRequest} (at_ : Usize) (m : Meta)
-    (hFits : Udp.Host.SendFits fNew req) :
-    ¬ Udp.Host.RefusalAllowed fNew req .doesNotFit ∧
-    answerOf at_ m false false = .Up (.Unsent at_ .DoesNotFit m.remote) :=
-  ⟨fun hNot => hNot hFits, rfl⟩
 
 /-- Under the UDP RFC, a send whose request left `req.source = none` cannot be
 emitted with a previously bound source `some a` once `fNew.chosenSource ≠ some a`,
@@ -546,16 +444,10 @@ theorem udpSourceRepairSpec_holds : UdpSourceRepairSpec where
 
 end DefensiveRepairSpecification
 
-#print axioms borrowUdpSocketsMemory_addressesLawful
-#print axioms vecUdpSocketsMemory_addressesLawful
 #print axioms StackUdpSourcesValid.toCfgOk
 #print axioms stack_copied_udpSourcesValid
 #print axioms iface_new_udpSourcesValid
 #print axioms o7QueueSourcesCompatible_of_empty_sending
-#print axioms boot_or_revoked_send_always_compatible
-#print axioms checked_send_compatible_iff
-#print axioms o7QueueSourcesCompatible_of_same_sources
-#print axioms removed_explicit_source_doesNotFit_forbidden_spec
 #print axioms primary_source_drift_unspecified_forbidden_spec
 #print axioms udpSourceRepairSpec_holds
 

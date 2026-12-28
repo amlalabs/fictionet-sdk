@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollIpExpireStep
 import LinkLayer.Top.ClockBound
 import LinkLayer.Top.Resolving
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
-import StackProofs.Top.Glue.PollEgressFrameSteps
+import StackProofs.Top.Glue.PollEgressFrameLower
 import StackProofs.Top.Glue.PollLowerStepReplay
 import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.PrepareTcpIp

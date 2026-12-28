@@ -34,43 +34,6 @@ private theorem u64_le_far (x : U64) : x ≤ fictionet_layer_tcp.seq.FAR := by
   have := fictionet_layer_tcp.seq.FAR_val
   scalar_tac
 
-/-- Writing a nonzero `single_row_idle_wake` tick into `due_at` establishes
-`TcpDueCacheRaw` unconditionally. -/
-theorem tcp_due_cache_raw_of_single_row_idle_wake
-    (tcp : sockets.TcpMemory TM TE B G C O)
-    {ts : sockets.tcp.TcpSockets TM TE B G C O} {now tick : U64}
-    (fast : fictionet_layer_tcp.Tcp.single_row_idle_wake
-      tcp.fictionet_layer_tcpmemoryMemoryInst ts.host = ok tick)
-    (nz : tick ≠ 0#u64) :
-    TcpDueCacheRaw tcp { ts with due_at := tick } now :=
-  .inr (.inl ⟨fast, nz⟩)
-
-/-- `TcpSockets.egress_done` preserves `TcpDueCacheRaw` for every `sent : Bool`. -/
-theorem tcp_due_cache_raw_of_egress_done
-    (tcp : sockets.TcpMemory TM TE B G C O)
-    {ts after : sockets.tcp.TcpSockets TM TE B G C O} {now : U64} {sent : Bool}
-    (prior : TcpDueCacheRaw tcp ts now)
-    (done : sockets.tcp.TcpSockets.egress_done tcp ts sent = ok after) :
-    TcpDueCacheRaw tcp after now := by
-  unfold sockets.tcp.TcpSockets.egress_done at done
-  by_cases hKeep : (sent || ts.input) = true
-  · simp only [hKeep, ↓reduceIte, ok.injEq] at done
-    subst after
-    exact prior
-  · simp only [hKeep, Bool.false_eq_true, ↓reduceIte] at done
-    obtain ⟨tick, hQuiet, hRest⟩ := Library.bind_ok_inv done
-    have hAfter : { ts with due_at := tick, input := false, touched := true } = after :=
-      Library.ok_inj hRest
-    subst hAfter
-    rw [StackEffect.tcp_quiet_wake_eq] at hQuiet
-    obtain ⟨count, hCount, hQuiet⟩ := Library.bind_ok_inv hQuiet
-    by_cases asked : count ≤ 1#usize ∧ ts.host.deferred_mask = 0#u8
-    · rw [ite_eq_left asked] at hQuiet
-      exact .inr (.inr (.inl ⟨count, hCount, asked.1, hQuiet⟩))
-    · rw [ite_eq_right asked, ok.injEq] at hQuiet
-      subst tick
-      exact .inl (by scalar_tac)
-
 /-- `TcpSockets.mark_input` resets `due_at` to `0`, satisfying both
 `TcpDueCacheRaw` and `TcpDueCacheOk`. -/
 theorem tcp_due_cache_ok_of_mark_input
@@ -296,44 +259,6 @@ theorem tcp_due_cache_ok_of_egress_done
         exact (hNz hQuiet.symm).elim
 
 end TcpCacheWrites
-
-section UdpCacheAndPrepare
-
-variable {TM UM TE UE B G C O U P Rows Addr : Type}
-
-/-- `SocketSet.pull_transports` unconditionally establishes `UdpQuietCacheOk`. -/
-theorem udp_quiet_cache_ok_of_pull_transports
-    (tcp : sockets.TcpMemory TM TE B G C O)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {now : U64}
-    (pulled : sockets.upper.SocketSet.pull_transports tcp udp ss now = ok ss') :
-    UdpQuietCacheOk udp ss' := by
-  obtain ⟨_, first, rest⟩ := StackEffect.socketSet_pull_transports_iff.mp pulled
-  obtain ⟨_, _, _, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp first
-  rcases rest with ⟨free, waits, rfl⟩ | ⟨_, _, _, _, rfl⟩
-  · exact fun _ => ⟨free, waits⟩
-  · intro quiet
-    cases quiet
-
-/-- Discharge `Udp.prepare = ok (none, { u with chosen := Usize.MAX })` from
-either a cached `udp_quiet` bit, a pending `send_error`, or `waiting = false`. -/
-theorem udp_prepare_none_of_not_waits
-    (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (rowsLaw : RowsLawful
-      udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
-    {us : sockets.udp.UdpSockets UM UE U P Rows Addr} {now : U64} {count : Usize}
-    (countRead : udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
-      us.udp.rows = ok count)
-    (noNamedEmpty : UdpNoNamedEmpty udp us)
-    (noClear : us.udp.deferred_at = core.num.U64.MAX ∨ us.udp.deferred_at = now)
-    (notMay : us.udp.send_error.isSome = true ∨
-      sockets.udp.UdpSockets.waiting udp us = ok false) :
-    (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare us.udp now =
-      ok (none, { us.udp with chosen := core.num.Usize.MAX }) :=
-  udp_not_may_prepare_none udp rowsLaw us now count countRead (noNamedEmpty count countRead)
-    noClear notMay
-
-end UdpCacheAndPrepare
 
 section ClosingWakeInvariants
 
@@ -601,15 +526,11 @@ theorem udp_idle_wake_of_no_named_empty
 
 end ClosingWakeInvariants
 
-#print axioms tcp_due_cache_raw_of_single_row_idle_wake
-#print axioms tcp_due_cache_raw_of_egress_done
 #print axioms tcp_due_cache_ok_of_mark_input
 #print axioms tcp_due_cache_ok_of_single_row_idle_wake
 #print axioms tcp_due_cache_ok_of_all_closed
 #print axioms quiet_wake_single_row_to_idle_wake
 #print axioms tcp_due_cache_ok_of_egress_done
-#print axioms udp_quiet_cache_ok_of_pull_transports
-#print axioms udp_prepare_none_of_not_waits
 #print axioms tcp_wake_max_of_all_closed
 #print axioms tcp_settle_pending_idle_wake
 #print axioms tcp_finish_egress_poll_idle_wake

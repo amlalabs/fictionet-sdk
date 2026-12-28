@@ -21,12 +21,8 @@ open Machines.Storage (RowsAgree)
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
-variable {D TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
+variable {TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
 
-private abbrev tcpMem (tcp : sockets.TcpMemory TM TE B Runs Rows Owed) :=
-  tcp.fictionet_layer_tcpmemoryMemoryInst
-private abbrev udpMem (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses) :=
-  udp.fictionet_layer_udpmemoryMemoryInst
 private abbrev tcpRows (tcp : sockets.TcpMemory TM TE B Runs Rows Owed) :=
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
@@ -237,21 +233,6 @@ theorem iface_arrive_ne_held
       obtain ⟨⟨_, _⟩, _, hthr⟩ := Library.bind_ok_inv hthr
       cases (Library.ok_pair_inj hthr).1; intro hc; cases hc
 
-/-- Lift a `JoinArriveRun` directly into `PollReach` via `Reach.arrive`. -/
-theorem join_arrive_run_reaches
-    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
-    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    {Q A : Type} {api : Api (Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses) Q A}
-    {initial joined joined' : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
-    {now : U64} {frames : List (Slice U8)}
-    (prior : PollReach tcp udp api initial joined)
-    (run : JoinArriveRun (tcpMem tcp) (udpMem udp) now joined frames joined') :
-    PollReach tcp udp api initial joined' := by
-  induction run with
-  | nil => exact prior
-  | cons step _ ih =>
-    exact ih (Reach.arrive prior step (iface_arrive_ne_held (tcpMem tcp) (udpMem udp) step))
-
 /-- `Up.Insts.Fictionet_coreLayerRouted.protocol` always returns a protocol byte. -/
 theorem upward_protocol_total
     (record : fictionet_interface_datagrams.Up
@@ -289,31 +270,10 @@ theorem socket_dispatch_of_entries
   · intro ss1 holder1
     exact StackGlue.socket_too_big_taken_eq tcp udp ss1 s.stack.turn holder1
 
-/-- Extract UDP arrival totality directly from any live `MeetsRfc` UDP state. -/
-theorem udp_arrive_total_of_meets_rfc
-    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    {UEv UFl UUp UWr UNo UQ UA : Type}
-    {udpApi : Api (fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses) UQ UA}
-    {udpRfc : Machines.Rfc UEv UFl UUp UWr UNo}
-    {udpReading udpBound udpBack udpBackUp udpRel udpSized udpSizedDown udpWait udpLogs udpHistory}
-    (udpSpec : MeetsRfc
-      (fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple (udpMem udp))
-      udpApi udpRfc udpReading udpBound udpBack udpBackUp udpRel udpSized udpSizedDown udpWait)
-    {u : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses}
-    (udpLive : udpRel u udpLogs udpHistory) (now : U64) :
-    ∀ record, ∃ answer nextUdp,
-      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-        (udpMem udp) u now record = ok (answer, nextUdp) := by
-  intro record
-  obtain ⟨answer, nextUdp, harr, _⟩ := udpSpec.arrive now record udpLive
-  exact ⟨answer, nextUdp, harr⟩
-
 #print axioms udp_report_ne_held
 #print axioms udp_arrive_ne_held
 #print axioms tcp_arrive_ne_held
 #print axioms transports_arrive_ne_held
 #print axioms iface_arrive_ne_held
-#print axioms join_arrive_run_reaches
 #print axioms socket_dispatch_of_entries
-#print axioms udp_arrive_total_of_meets_rfc
 end StackGlue.Poll

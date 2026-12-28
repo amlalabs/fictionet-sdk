@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryHead
-import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingSyncState
+import StackProofs.Top.Glue.PollUdpColdWildcardManySyncRead
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingOutcome
 import StackProofs.Top.Glue.PollUdpColdWildcardManyPullOwedOutcome
 
 /-! # A failed IPv6 lookup takes the first entry of a row
@@ -26,9 +27,6 @@ structure PublicSourceDrop where
   /-- That lookup, for an entry of the public history. An ordinary packet has its token in
   the model's run. -/
   token : Option U128
-
-/-- What the pull that empties the slot answers. -/
-def PublicSourceDrop.report (d : PublicSourceDrop) : Ab := .IpResult (some d.slot) (.Refused .AddressUnreachable6)
 
 def publicSourceDropsAt (drops : List PublicSourceDrop) (i : Usize) : List PublicSourceDrop :=
   drops.filter fun d => decide (d.slot = i)
@@ -87,12 +85,6 @@ inductive PublicSourceScan (mem : memory.Memory UM U P Rows Addr) (n : Usize) (u
       (frame : u' = { u with
         rows := u'.rows, send_error := some .AddressUnreachable6, send_error_at := d.slot }) :
       PublicSourceScan mem n u u' entries lookups [d] (publicSourceLeft entries d.slot) (lookups.set d.slot .none)
-
-/-- The report owed, if any, as the next pull gives it. -/
-def udpSlotReports (u : UdpState) : List Ab :=
-  match u.send_error with
-  | none => []
-  | some why => [.IpResult (some u.send_error_at) (.Refused why)]
 
 end Native
 

@@ -171,43 +171,7 @@ structure ColdWildcardResolvingHistory where
   lookups : ColdWildcardLookups
   log : List ColdWildcardLookupEvent
 
-variable {TM UM TE UE B G C O U P Rows Addr : Type}
-
-local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-
-/-- `history` describes the native sockets `set`. -/
-def ColdWildcardResolvingHistory.At (history : ColdWildcardResolvingHistory)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (set : Sockets) : Prop :=
-  set.udp.count = n ∧ ColdWildcardLookupsLogged history.base.tracked history.lookups history.log ∧
-    ∃ q tagged, ColdWildcardManyResolvingState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n
-      set.udp.udp history.base.events.ordinary history.base.events.pulls q tagged history.base.tracked
-      history.lookups history.base.refusal
-
-/-- An exact chronological extension at a returned socket set. -/
-def ColdWildcardResolvingHistory.Reaches (history : ColdWildcardResolvingHistory)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (set : Sockets) : Prop :=
-  ∃ (after : ColdWildcardResolvingHistory) (added : ColdWildcardEgressEvents)
-    (lookupAdded : List ColdWildcardLookupEvent), after.At udp c₀ facts₀ n set ∧
-    after.base.events = history.base.events.append added ∧ after.log = history.log ++ lookupAdded
-
-/-- A history with no wildcard waiting is `At` the sockets exactly when the old
-one is. This is both how the stage is entered and how it is left. -/
-theorem coldWildcardResolving_at_none_iff {base : ColdWildcardEgressHistory}
-    {log : List ColdWildcardLookupEvent} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {set : Sockets} :
-    ColdWildcardResolvingHistory.At ⟨base, fun _ => .none, log⟩ udp c₀ facts₀ n set ↔
-      base.At udp c₀ facts₀ n set := by
-  constructor
-  · rintro ⟨count, _, q, tagged, st⟩
-    exact ⟨count, .inr ⟨q, tagged, coldWildcardManyResolving_none_iff.mp st⟩⟩
-  · rintro ⟨count, ⟨q, tagged, st⟩ | ⟨q, tagged, st⟩⟩
-    · exact ⟨count, fun _ _ h => (by cases h), q, tagged,
-        coldWildcardManyResolving_none_iff.mpr ⟨st.run, st.kept, st.body, fun _ => st.slotSound⟩⟩
-    · exact ⟨count, fun _ _ h => (by cases h), q, tagged, coldWildcardManyResolving_none_iff.mpr st⟩
+variable {UM U P Rows Addr : Type}
 
 #print axioms coldWildcardManyResolving_none_iff
-#print axioms coldWildcardResolving_at_none_iff
-
 end StackGlue.Poll

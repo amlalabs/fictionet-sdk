@@ -215,49 +215,7 @@ theorem PublicSourceBody.with_ups {mem : memory.Memory UM U P Rows Addr} {c : Cf
     fifo := fun i sock inside read =>
       { b.fifo i sock inside read with handle := (same_ i).trans (b.fifo i sock inside read).handle } }
 
-/-- Every row reads the same, so the state is the same. -/
-theorem PublicSourceBody.same_rows {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s s' : UdpState}
-    {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
-    {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
-    {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (b : PublicSourceBody mem c s q ups n tagged entries lookups refusal) (same_ : UdpRowsExtEq mem s s') :
-    PublicSourceBody mem c s' q ups n tagged entries lookups refusal := by
-  have row : ∀ i, (uRowsPf mem).row s'.rows i = (uRowsPf mem).row s.rows i := same_.rowEq
-  have count : (uRowsPf mem).count s'.rows = ok n := same_.countEq.trans b.count
-  have bound : ∀ i si, BoundAt mem s'.rows n i si ↔ BoundAt mem s.rows n i si := fun i si =>
-    ⟨fun h => { h with row := (row i).symm.trans h.row }, fun h => { h with row := (row i).trans h.row }⟩
-  have report : PublicSourceReport mem s' q.udp.errors n refusal := by
-    have old := b.report
-    rw [same_.sameFields]
-    cases refusal with
-    | none => exact old
-    | some r =>
-      obtain ⟨err, errAt, errors, lt, sock, live⟩ := old
-      exact ⟨err, errAt, errors, lt, sock, (row _).trans live⟩
-  exact { b with
-    config := by rw [same_.sameFields]; exact b.config
-    bootstrapMode := by rw [same_.sameFields]; exact b.bootstrapMode
-    ephemeral := by rw [same_.sameFields]; exact b.ephemeral
-    count := count
-    slots := (udpSlotCount_replace (uRowsPf mem) b.count count fun i _ => by rw [row i]).trans b.slots
-    ports := fun p => by simp only [bound]; exact b.ports p
-    apart := fun i j si sj hi hj hRi hRj =>
-      b.apart i j si sj hi hj ((row i).symm.trans hRi) ((row j).symm.trans hRj)
-    report := report
-    boot := boot_congr b.boot rfl (fun i sock _ h => ⟨sock, (row i).trans h, ⟨rfl, rfl, rfl, rfl⟩⟩)
-      (fun i sock _ h => ⟨sock, (row i).symm.trans h, ⟨rfl, rfl, rfl, rfl⟩⟩)
-    queuedPhase := by rw [same_.sameFields]; exact b.queuedPhase
-    present := fun e he => let ⟨lt, sock, h⟩ := b.present e he; ⟨lt, sock, (row _).trans h⟩
-    heads := fun i sock hi hR => b.heads i sock hi ((row i).symm.trans hR)
-    emptyRow := fun i hi hR => b.emptyRow i hi ((row i).symm.trans hR)
-    fifo := fun i sock hi hR => b.fifo i sock hi ((row i).symm.trans hR)
-    tagPresent := fun e he => let ⟨lt, sock, h⟩ := b.tagPresent e he; ⟨lt, sock, (row _).trans h⟩
-    emptyReady := fun i sock hi hR => b.emptyReady i sock hi ((row i).symm.trans hR) }
-
 end Frame
 
 #print axioms PublicSourceBody.write_row
-#print axioms PublicSourceBody.same_rows
-
 end StackGlue.Poll

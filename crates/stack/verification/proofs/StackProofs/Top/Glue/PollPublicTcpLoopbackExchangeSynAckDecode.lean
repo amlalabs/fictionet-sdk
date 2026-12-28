@@ -355,24 +355,6 @@ theorem loopback_find_for_syn_ack_in_table (host : AppVecTcpHost) (r0 r1 : Loopb
     have hNe : (serverPort != clientPort) = true := by simp [bne_iff_ne, hPortsNe]
     simp [hNe]
 
-theorem loopback_find_for_syn_ack (host : AppVecTcpHost) (r0 r1 : LoopbackTcpRow)
-    (serverPort clientPort : U16)
-    (hRows : host.rows = loopbackTwoTcpRows r0 r1)
-    (hPortsNe : serverPort ≠ clientPort)
-    (hR0State : r0.incarnation.state = .SynReceived)
-    (hR0Ends : r0.incarnation.ends =
-      { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
-        local_port := serverPort, remote_port := clientPort })
-    (hR1State : r1.incarnation.state = .SynSent)
-    (hR1Ends : r1.incarnation.ends =
-      { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
-        local_port := clientPort, remote_port := serverPort }) :
-    Tcp.find_for vecTcpMemory host
-      (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) serverPort clientPort =
-      ok (some 1#usize) :=
-  loopback_find_for_syn_ack_in_table host r0 r1 none serverPort clientPort
-    hRows hPortsNe hR0State hR0Ends hR1State hR1Ends
-
 /-- `fictionet_core.rtt.TcpConfig.DEFAULT` satisfies `RttSpec.Tcp.Config.Valid`. -/
 theorem loopback_rtt_default_valid :
     (RttProofs.config fictionet_core.rtt.TcpConfig.DEFAULT).Valid := by
@@ -385,7 +367,6 @@ theorem loopback_rtt_default_valid :
 #print axioms loopback_u8_eq_of_flags_ofNat_eq
 #print axioms loopback_syn_ack_decode_and_seg
 #print axioms loopback_lift_seq_succ
-#print axioms loopback_find_for_syn_ack
 #print axioms loopback_find_for_syn_ack_in_table
 #print axioms loopback_rtt_default_valid
 

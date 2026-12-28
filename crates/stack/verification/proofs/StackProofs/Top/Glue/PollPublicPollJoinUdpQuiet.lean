@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollPublicPollJoinUdpLedger
 import StackProofs.Top.Glue.PollPublicPollJoinUdpReturns
-import StackProofs.Top.Glue.PollUdpPublicResolvingSourceFrameLiftCalls
 
 /-! # The UDP calls of a poll that pass nothing: `unblocked`, `wake` and the path lesson -/
 

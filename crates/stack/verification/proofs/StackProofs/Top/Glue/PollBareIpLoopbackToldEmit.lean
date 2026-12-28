@@ -19,7 +19,6 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-private abbrev mem := vecUdpMemory .Off
 private abbrev udpMemory := vecUdpSocketsMemory .Off
 private abbrev Row := Socket (alloc.vec.Vec Meta) (alloc.vec.Vec U8)
 

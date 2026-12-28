@@ -48,23 +48,8 @@ theorem LoopbackTcpEntryIdentity.of_same_slot
   { original with read := read.trans original.read
                   tagOf := by rw [set]; exact original.tagOf }
 
-/-- Native entry metadata proofs also transport identity when an application
-call changes other fields of the entry, such as its TCP options or room. -/
-theorem LoopbackTcpEntryIdentity.of_metadata
-    {before after : AppVecSockets} {handle : sockets.TcpHandle}
-    {slot : U32} {rowGeneration : U64} {entry updated : sockets.TcpEntry}
-    (original : LoopbackTcpEntryIdentity before handle slot rowGeneration entry)
-    (set : after.tcp.set = before.tcp.set)
-    (read : after.tcp.entries.slice.val[slot.val]? = some updated)
-    (metadata : updated.state = entry.state ∧ updated.tag = entry.tag ∧ updated.generation = entry.generation)
-    (opened : updated.opened = entry.opened) :
-    LoopbackTcpEntryIdentity after handle slot rowGeneration updated := by
-  refine ⟨original.row, read, metadata.1.trans original.named, opened.trans original.opened,
-    metadata.2.1.trans original.tag, metadata.2.2.trans original.generation, ?_, ?_⟩
-  · rw [metadata.2.2]; exact original.generationLt
-  · rw [set, metadata.2.2]; exact original.tagOf
-
-variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
+variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+  {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
 variable {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
 variable {serverPort clientPort : U16}
 

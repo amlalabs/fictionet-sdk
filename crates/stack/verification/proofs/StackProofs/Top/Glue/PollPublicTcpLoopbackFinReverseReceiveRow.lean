@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollPublicTcpLoopbackFinThirdPoll
+import StackProofs.Top.Glue.PollPublicTcpLoopbackFinServerClose
+import StackProofs.Top.Glue.PollPublicTcpLoopbackFinSecondReached
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Native.ArriveFinCloseWait
 import TcpLayer.Lemmas.Data.General.Predicted.LiftAt
 import TcpLayer.Effect.Arrive.ArriveFin

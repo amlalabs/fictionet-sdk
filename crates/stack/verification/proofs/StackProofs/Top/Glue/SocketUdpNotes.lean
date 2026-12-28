@@ -223,13 +223,7 @@ theorem fields (after : UdpSetAfter udp s s' out reports) :
     s' = { s with udp := out, entries := s'.entries } := udpNoted_fields after.run
 
 theorem udp_eq (after : UdpSetAfter udp s s' out reports) : s'.udp = out := by rw [after.fields]
-theorem set_eq (after : UdpSetAfter udp s s' out reports) : s'.set = s.set := by rw [after.fields]
 theorem count_eq (after : UdpSetAfter udp s s' out reports) : s'.count = s.count := by rw [after.fields]
-theorem queue_entries_eq (after : UdpSetAfter udp s s' out reports) : s'.queue_entries = s.queue_entries := by
-  rw [after.fields]
-theorem queue_bytes_eq (after : UdpSetAfter udp s s' out reports) : s'.queue_bytes = s.queue_bytes := by
-  rw [after.fields]
-
 /-- A relation every `note_error` keeps holds from the set with UDP's new state to the set after. -/
 theorem frame {R : UdpSet → UdpSet → Prop} (refl : ∀ s, R s s) (trans : ∀ {a b c}, R a b → R b c → R a c)
     (note : ∀ {s s' : UdpSet} {slot error}, sockets.udp.UdpSockets.note_error udp s slot error = ok s' → R s s')

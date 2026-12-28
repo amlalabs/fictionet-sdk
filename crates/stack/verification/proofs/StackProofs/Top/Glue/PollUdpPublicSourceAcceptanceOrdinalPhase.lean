@@ -71,44 +71,5 @@ theorem PublicUdpOrdinalAlignment.source_frame {ledger : List PublicUdpOrdinalEn
   exact ⟨next, by simpa only [samePositions, owed] using next.source_positions, List.length_map _,
     fun id => List.getElem?_map⟩
 
-variable {TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "UdpState" => Udp UM U P Rows Addr
-
-/-- The exact native source check changes queued phases while preserving all
-original acceptance indices, source FIFO ranks and the existing report owner. -/
-theorem publicSource_check_keeps_ordinals {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (storage : UdpStorageLaws (udpMemOf udp)) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {history : PublicSourceHistory} {set : Sockets} {u' : UdpState} {old4 : U32} {old6 : U128} {oldAddrs : Addr}
-    {a : UdpEffect.AddressLists}
-    {ledger : List PublicUdpOrdinalEntry} {ordinary : List (Usize × Udp.Host.PendingSend)}
-    (aligned : PublicUdpOrdinalAlignment ledger history ordinary)
-    (initial : history.OnRows udp c₀ facts₀ n { set with udp := { set.udp with udp :=
-      { set.udp.udp with source4 := old4, source6 := old6, addresses := oldAddrs } } })
-    (reads : UdpEffect.ReadsAs (udpMemOf udp).AddressListInst set.udp.udp.addresses a)
-    (installedOk : CfgOk (cfgWithLive c₀ (some (udpCheckedLive set.udp.udp a))))
-    (run : Udp.check_sources (udpMemOf udp) set.udp.udp = ok u') :
-    let cfg := udpCheckedLive set.udp.udp a
-    let f := fun e : PublicSourceEntry => e.rechecked cfg.s4 cfg.s6 a
-    let after := history.next [.refresh cfg] (publicSourceRechecks (cfgWithLive c₀ (some cfg)) 0 history.entries)
-      (history.entries.map f) history.refusal history.lookups
-    let next := ledger.map (PublicUdpOrdinalEntry.mapSource f)
-    after.OnRows udp c₀ facts₀ n { set with udp := { set.udp with udp := u' } } ∧
-    PublicUdpOrdinalAlignment next after ordinary ∧
-    PublicUdpOrdinalSourceAlignment next (history.entries.map fun entry => (entry.occ, entry.pos))
-      (history.refusal.map Prod.fst) ∧
-    next.length = ledger.length ∧
-    ∀ id : Nat, next[id]? = ledger[id]?.map (PublicUdpOrdinalEntry.mapSource f) := by
-  dsimp
-  refine ⟨publicSource_check_on_rows storage initial reads installedOk run,
-    aligned.source_frame _ (fun entry => ⟨entry.rechecked_occ .., entry.rechecked_pos ..⟩) rfl rfl ?_⟩
-  have noSends (c : Cfg) (entries : List PublicSourceEntry) : (publicSourceRechecks c 0 entries).sends = [] := by
-    induction entries with
-    | nil => rfl
-    | cons entry rest ih => rcases entry with _ | _ | _ <;> exact ih
-  simp only [PublicSourceHistory.next, PublicUdpLog.sends_append, noSends, List.append_nil]
-
 #print axioms PublicUdpOrdinalAlignment.source_frame
-#print axioms publicSource_check_keeps_ordinals
-
 end StackGlue.Poll

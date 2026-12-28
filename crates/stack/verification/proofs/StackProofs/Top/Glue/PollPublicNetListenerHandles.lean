@@ -351,35 +351,6 @@ private theorem tcpSockets_remove_invalidates_handle {tcp : sockets.TcpMemory TM
     have hTagEq := (hAt2 _ eO (es2.val[(UScalar.cast .Usize hOther.row).val]'hLt2) hAt1O hE2).1
     dsimp only at hRowO ⊢; rw [hTagEq]; exact hRowO
 
-theorem socketSet_remove_tcp_invalidates_handle
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
-      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    {ss ss' : Socks} {h : sockets.TcpHandle}
-    (hNz : h.tag ≠ 0#u64)
-    (hRem : sockets.SocketSet.remove_tcp tcp udp ss h = ok (.Ok (), ss')) :
-    ss'.udp = ss.udp ∧ ss'.tcp.set = ss.tcp.set ∧
-    ss'.tcp.count = core.num.Usize.saturating_sub ss.tcp.count 1#usize ∧
-    sockets.tcp.TcpSockets.row_of tcp ss'.tcp h = ok (.Err ()) ∧
-    sockets.tcp.TcpSockets.status tcp ss'.tcp h = ok (.Err ()) ∧
-    (∀ hOther res, hOther.row ≠ h.row →
-      sockets.tcp.TcpSockets.row_of tcp ss.tcp hOther = ok res →
-      sockets.tcp.TcpSockets.row_of tcp ss'.tcp hOther = ok res) := by
-  unfold sockets.SocketSet.remove_tcp at hRem
-  obtain ⟨r, hRow, hRem⟩ := Library.bind_ok_inv hRem
-  cases r with
-  | Err _ =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from] at hRem
-  | Ok slot =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hRem
-    obtain ⟨ts', hRm, hRem⟩ := Library.bind_ok_inv hRem
-    cases (Library.ok_pair_inj hRem).2
-    obtain ⟨es, e, hRef, hSlot, hAt, _⟩ := tcpSockets_row_of_ok_iff.mp hRow
-    have p := tcpSockets_remove_invalidates_handle entriesLaw hNz hSlot ⟨es, hRef, e, hAt⟩ hRm
-    exact ⟨rfl, p⟩
-
 theorem socketSet_release_tcp_invalidates_handle
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
@@ -429,7 +400,6 @@ theorem socketSet_release_tcp_invalidates_handle
 end NetListenerHandles
 
 #print axioms tcpSockets_listen_metaEq
-#print axioms socketSet_remove_tcp_invalidates_handle
 #print axioms socketSet_release_tcp_invalidates_handle
 
 end StackGlue.Poll

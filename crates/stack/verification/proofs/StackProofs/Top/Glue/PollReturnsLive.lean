@@ -108,11 +108,6 @@ theorem PollLive.acquiring {s : p.State} (live : PollLive b s) (active : Bool) :
       simp only [run, Std.bind_ok]; exact ⟨_, rfl⟩
   exact ⟨next, run, live_after base (public_poll_step_laws p |>.acquiring run m reached synced)⟩
 
-theorem PollLive.arrivalMark {s : p.State} (live : PollLive b s) (mark : Bool) :
-    PollLive b (s.withSockets { s.sockets with arrived_changed := mark }) := by
-  obtain ⟨m, base, reached, synced⟩ := live
-  exact ⟨m, base, PublicPollAt.arrivalMark reached mark, synced⟩
-
 /-- One frame the device gave, delivered and released. -/
 theorem PollLive.frame {s : p.State} (live : PollLive b s) (premises : PollPremises p) {now : time.Instant}
     {frame : Slice U8} {lent released : p.D} (receive : p.driver.receive s.dev now = ok (some frame, lent))

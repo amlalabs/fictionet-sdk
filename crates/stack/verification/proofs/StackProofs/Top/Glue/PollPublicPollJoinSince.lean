@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollPublicPollJoinNoCall
 import StackProofs.Top.Glue.PollPublicPollJoinLinkArpLaws
 import StackProofs.Top.Glue.PollPublicPollJoinState
-import StackProofs.Top.Glue.PollCursorFreshBundle
+import StackProofs.Top.Glue.PollNativeIpArrivalClock
 import StackProofs.Top.Glue.PollNetTraceUdpEnds
 import StackProofs.Top.Glue.PollPublicPollJoinStill
 import StackProofs.Top.Glue.PollNetTraceStepQuietLink

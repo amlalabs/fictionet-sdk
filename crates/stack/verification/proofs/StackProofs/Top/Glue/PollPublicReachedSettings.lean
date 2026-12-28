@@ -17,7 +17,6 @@ namespace StackGlue.Poll
 variable {TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
@@ -66,42 +65,5 @@ theorem SocketSetStep.keeps_settings_fit {before after : Socks} (step : SocketSe
   intro _
   exact (tcpTableSettingsFit_frame entriesLaw).step (tcpTableSettingsFit_set entriesLaw) step fit
 
-/-- Any sequence of public calls keeps the stored timeouts fitting. -/
-theorem socketSet_steps_keep_settings_fit {start reached : Socks}
-    (history : Relation.ReflTransGen (SocketSetStep tcp udp) start reached)
-    (fit : TcpTableSettingsFit tcp start.tcp) : TcpTableSettingsFit tcp reached.tcp := by
-  intro _
-  exact (tcpTableSettingsFit_frame entriesLaw).history (tcpTableSettingsFit_set entriesLaw) history fit
-
-section Constructed
-
-variable {id : U32} {tcpHost : fictionet_layer_tcp.Tcp TM B G C O} {tcpEntries : TE}
-variable {udpLayer : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE} {caps : sockets.Capacities}
-
-/-- After any sequence of public calls on a new socket set, every stored timeout
-fits a `Duration`. -/
-theorem socketSet_history_tcp_settings_fit {start reached : Socks}
-    (constructed : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpLayer, udpEntries) caps =
-      ok (.Ok start))
-    (history : Relation.ReflTransGen (SocketSetStep tcp udp) start reached) : TcpTableSettingsFit tcp reached.tcp := by
-  intro _
-  exact socketSet_steps_keep_settings_fit entriesLaw history (socketSet_new_tcp_settings_fit entriesLaw constructed)
-
-/-- The public options read then answers for every handle, with no premise on the
-stored values. -/
-theorem socketSet_history_tcp_options_return {start reached : Socks}
-    (constructed : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpLayer, udpEntries) caps =
-      ok (.Ok start))
-    (history : Relation.ReflTransGen (SocketSetStep tcp udp) start reached) (handle : sockets.TcpHandle) :
-    ∃ answer, sockets.tcp.TcpSockets.options tcp reached.tcp handle = ok answer ∧
-      TcpOptionsObserved tcp reached.tcp handle answer :=
-  TcpTableSettingsFit.options_returns entriesLaw
-    (socketSet_history_tcp_settings_fit entriesLaw constructed history) handle
-
-end Constructed
-
 #print axioms SocketSetStep.keeps_settings_fit
-#print axioms socketSet_history_tcp_settings_fit
-#print axioms socketSet_history_tcp_options_return
-
 end StackGlue.Poll

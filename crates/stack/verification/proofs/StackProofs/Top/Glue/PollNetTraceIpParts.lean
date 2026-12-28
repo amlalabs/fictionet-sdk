@@ -21,9 +21,6 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- The native state of UDP: its table, and what it owes. -/
-abbrev PublicProfile.UdpHost (p : PublicProfile) : Type := fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr
-
 /-- What one step of a transport, or a lower step, started from and what it returned: the interface and the sockets. -/
 structure TransportTurnAt (Iface Sockets : Type) where
   iface : Iface

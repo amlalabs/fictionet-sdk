@@ -20,12 +20,10 @@ private abbrev bMut := vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
 private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
-variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-  {id : U32} {tcpKey udpKey : Array U8 32#usize}
+variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+  {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {id : U32} {tcpKey udpKey : Array U8 32#usize}
   {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
-  {serverPort clientPort : U16} {hPortsNe : serverPort ≠ clientPort}
-  {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
-  {p1 : BareIpLoopbackPoll1SynOutcome opened}
+  {serverPort clientPort : U16} {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
 
 /-- The native final ACK preserves these receive and header inputs while
 installing the peer's decoded send window. -/
@@ -290,73 +288,5 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
     | exact advMax
     | exact advRecvNext
     | rw [advReports, openReports]; exact pre.afterReportsPending
-
-theorem bare_ip_loopback_tcp_server_final_ack_tail_quiet_from_fields
-    (pre : LoopbackFinalAckServerPredecessor serverPort clientPort)
-    (fields : BareIpLoopbackServerSynAckFields pre.serverBefore pre.serverAfter
-      pre.srvNext64)
-    (storage : BareIpLoopbackServerAckStorage pre.serverAfter)
-    (seg : arrive.Seg)
-    (noSyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
-    (seqEq : seg.seq = pre.cliAck32)
-    (ackEq : UInt32.ofNat seg.ack.val = UInt32.ofNat pre.srvNext64.val)
-    (noStamps : seg.stamps = none) :
-    ∃ (opening advanced finalRow : LoopbackTcpRow) (unsent : U64),
-      seq.lift_seq pre.serverAfter.incarnation.send.una seg.ack =
-        ok pre.srvNext64 ∧
-      TcpEffect.ArriveAckWithOpened bRef bMut eRef eMut pre.serverAfter seg
-        pre.srvNext64 opening ∧
-      arrive.Conn.advance_una bRef bMut eRef eMut (loopbackServerAckAdvanceInput opening seg.window)
-        pre.srvNext64 seg.stamps = ok advanced ∧
-      arrive.Conn.take_window bRef bMut eRef eMut advanced advanced.incarnation.recv.next
-        opening.incarnation.send.una pre.srvNext64
-        (core.convert.num.FromU64U16.from seg.window) = ok advanced ∧
-      arrive.Conn.after_ack bRef bMut eRef eMut advanced = ok (.Go, advanced) ∧
-      conn.Conn.unsent bRef bMut eRef eMut (tsAfter advanced seg.stamps) = ok unsent ∧
-      finalRow = owedAfter (tsAfter advanced seg.stamps) unsent ∧
-      finalRow.incarnation.state = .Established ∧
-      finalRow.incarnation.send.una = pre.srvNext64 ∧
-      finalRow.incarnation.send.max = pre.srvNext64 ∧
-      finalRow.incarnation.recv.next = pre.cliNext64 ∧
-      finalRow.reports.pending = false ∧ LoopbackFinalAckServerQuiet finalRow := by
-  obtain ⟨opening, advanced, finalRow, unsent, lifted, openRun, advance, window, after, unsentRun,
-      finalEq, state, una, max, recv, noReport, quiet, _, _, _⟩ :=
-    bare_ip_loopback_tcp_server_final_ack_tail_timer_frame pre fields storage seg noSyn seqEq ackEq noStamps
-  exact ⟨opening, advanced, finalRow, unsent, lifted, openRun, advance, window, after, unsentRun,
-    finalEq, state, una, max, recv, noReport, quiet⟩
-
-theorem bare_ip_loopback_tcp_server_final_ack_tail_quiet
-    (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1)
-    (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
-      p2.synAckTx.srvNext64)
-    (storage : BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter)
-    (seg : arrive.Seg)
-    (noSyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
-    (seqEq : seg.seq = p2.synAckTx.cliAck32)
-    (ackEq : UInt32.ofNat seg.ack.val = UInt32.ofNat p2.synAckTx.srvNext64.val)
-    (noStamps : seg.stamps = none) :
-    ∃ (opening advanced finalRow : LoopbackTcpRow) (unsent : U64),
-      seq.lift_seq p2.synAckTx.serverAfter.incarnation.send.una seg.ack =
-        ok p2.synAckTx.srvNext64 ∧
-      TcpEffect.ArriveAckWithOpened bRef bMut eRef eMut p2.synAckTx.serverAfter seg
-        p2.synAckTx.srvNext64 opening ∧
-      arrive.Conn.advance_una bRef bMut eRef eMut (loopbackServerAckAdvanceInput opening seg.window)
-        p2.synAckTx.srvNext64 seg.stamps = ok advanced ∧
-      arrive.Conn.take_window bRef bMut eRef eMut advanced advanced.incarnation.recv.next
-        opening.incarnation.send.una p2.synAckTx.srvNext64
-        (core.convert.num.FromU64U16.from seg.window) = ok advanced ∧
-      arrive.Conn.after_ack bRef bMut eRef eMut advanced = ok (.Go, advanced) ∧
-      conn.Conn.unsent bRef bMut eRef eMut (tsAfter advanced seg.stamps) = ok unsent ∧
-      finalRow = owedAfter (tsAfter advanced seg.stamps) unsent ∧
-      finalRow.incarnation.state = .Established ∧
-      finalRow.incarnation.send.una = p2.synAckTx.srvNext64 ∧
-      finalRow.incarnation.send.max = p2.synAckTx.srvNext64 ∧
-      finalRow.incarnation.recv.next = p2.cliNext64 ∧
-      finalRow.reports.pending = false ∧ LoopbackFinalAckServerQuiet finalRow :=
-  bare_ip_loopback_tcp_server_final_ack_tail_quiet_from_fields p2.finalAckPredecessor
-    fields storage seg noSyn seqEq ackEq noStamps
-
-
-#print axioms bare_ip_loopback_tcp_server_final_ack_tail_quiet
 
 end StackGlue.Poll

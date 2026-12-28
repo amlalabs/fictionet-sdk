@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollTcpUnsentEmpty
-import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckTake
+import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckDecode
+import TcpLayer.Lemmas.Handshake.Arrive.Base.SynRoute
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.TakeGeneralSynSentSynAckBare
 import TcpLayer.Lemmas.Segment.Out.BeginEstablishedTotal
 import TcpLayer.Lemmas.Timers.OfferRow.PlanOpenUnaLeOrQuiet
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections

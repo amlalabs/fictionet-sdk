@@ -89,49 +89,9 @@ def MeetsIpClock (stack : IpCaller) : Prop :=
     ∀ (p : PublicProfile) (fresh last : p.State) (start : PublicNetStart p fresh) (run : PublicTrace p fresh last),
       IpClockThrough stack start.now [] run
 
-/-- The times IP is given in a run, in order. -/
-inductive IpTimes (stack : IpCaller) {p : PublicProfile} (begun : time.Instant) :
-    Past p → {before after : p.State} → PublicTrace p before after → List Nat → Prop
-  | nil (past : Past p) (state : p.State) : IpTimes stack begun past (.nil state) []
-  | cons {past : Past p} {before middle after : p.State} {call : PublicCall p before middle}
-      {rest : PublicTrace p middle after} {made : List (IpCallAt p.R p.MB)} {times : List Nat}
-      (first : stack.calls begun past call made) (then_ : IpTimes stack begun (⟨_, _, call⟩ :: past) rest times) :
-      IpTimes stack begun past (.cons call rest) (made.map (·.now.val) ++ times)
-
 theorem le_laterOf (clock : Nat) (given : Option time.Instant) : clock ≤ laterOf clock given := by
   cases given with
   | none => exact Nat.le_refl _
   | some => exact Nat.le_max_left ..
-
-/-- From a clock on, no time is before it, and none is before the one it follows. -/
-theorem IpClockThrough.times {stack : IpCaller} {p : PublicProfile} {begun : time.Instant} {past : Past p}
-    {before after : p.State} {run : PublicTrace p before after} {times : List Nat}
-    (given : IpTimes stack begun past run times) (held : IpClockThrough stack begun past run) :
-    (clockAfter begun past :: times).Pairwise (· ≤ ·) := by
-  induction given with
-  | nil => exact List.pairwise_singleton ..
-  | @cons past _ _ _ call _ made times first _ ih =>
-    obtain ⟨here, later⟩ := held
-    have rest := List.pairwise_cons.mp (ih later)
-    have grown : clockAfter begun past ≤ clockAfter begun (⟨_, _, call⟩ :: past) := le_laterOf ..
-    have same : ∀ t ∈ made.map (·.now.val), t = clockAfter begun (⟨_, _, call⟩ :: past) := by
-      intro t among
-      obtain ⟨one, one_, rfl⟩ := List.mem_map.mp among
-      exact here.timed _ first one one_
-    refine List.pairwise_cons.mpr ⟨fun t among => ?_, List.pairwise_append.mpr ⟨?_, rest.2, fun a ha b hb => ?_⟩⟩
-    · rcases List.mem_append.mp among with among | among
-      · exact same t among ▸ grown
-      · exact grown.trans (rest.1 t among)
-    · exact List.pairwise_iff_forall_sublist.mpr fun {a b} pair =>
-        le_of_eq ((same a (pair.subset (by simp))).trans (same b (pair.subset (by simp))).symm)
-    · exact same a ha ▸ rest.1 b hb
-
-/-- **The times never go back**: none is before the one IP was given last, or before the time the
-network was built with. -/
-theorem MeetsIpClock.never_back {stack : IpCaller} (meets : MeetsIpClock stack) {p : PublicProfile}
-    {fresh last : p.State} (start : PublicNetStart p fresh) (run : PublicTrace p fresh last)
-    {times : List Nat} (given : IpTimes stack start.now [] run times) :
-    (wholeMillis start.now :: times).Pairwise (· ≤ ·) :=
-  (meets.2 p fresh last start run).times given
 
 end StackAccept

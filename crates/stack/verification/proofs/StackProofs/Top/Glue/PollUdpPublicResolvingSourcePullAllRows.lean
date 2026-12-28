@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourcePullAllTotals
-import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupRows
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryMove
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressPull
 import UdpLayer.Top.UnsendableDropped

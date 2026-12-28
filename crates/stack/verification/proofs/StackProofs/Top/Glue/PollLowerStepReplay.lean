@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollEgressState
 import StackProofs.Top.Glue.PollTransportChoice
-import StackProofs.Top.Glue.PollEntryLiveSocket
+import StackProofs.Top.Glue.PollEntryPrefix
+import StackProofs.Top.Glue.PollCachedGuardsCore
+import StackProofs.Top.Glue.PollUdpUnblocked
 import StackProofs.Top.Glue.PollEgressTx
 import StackProofs.Lemmas.IpLessons
 import RfcFormIpReading
@@ -10,7 +12,7 @@ import RfcFormIpReading
 readiness laws, and directly feeding `egressHistorySpec_of_socket_replay`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
-open StackDriven.Prepare (chainPrepare ifacePrepare ifaceEmit ipLayer ipTakes linkTakes)
+open StackDriven.Prepare (chainPrepare ifaceEmit ipLayer ipTakes linkTakes)
 open StackEffect.Tx (linkMem)
 open Machines.Calls Machines.Storage
 
@@ -18,18 +20,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {R MB : Usize} {D : Type}
 variable {driver : device.Device D} {now : time.Instant}
-variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
-local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
-local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
-local notation "TcpRows" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-local notation "UdpRows" => udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
-local notation "TcpState" => fictionet_layer_tcp.Tcp TM B G C O
 
 /-! ## Section 1: Exposed byte-size and layer readiness laws -/
 
@@ -113,30 +105,6 @@ theorem lower_step_outcomes {s out : Stack R MB} {dev deviceOut : D} {answer : i
   | Full => exact Or.inr (Or.inr rfl)
   | Retry => exact (lower_step_ne_retry returned rfl).elim
 
-/-- Every `LowerCall` rules out `Retry`, exposes the exact `LowerDeviceOutcome`,
-and yields the paired `TxDeviceTrace`. -/
-theorem lowerCall_device_outcome {before next : Point} {answer : iface.Went} {output : Option (Slice U8)}
-    (call : LowerCall driver now Tcp Udp before answer output next) :
-    answer ≠ .Retry ∧
-    LowerDeviceOutcome driver now before.concrete.dev answer output next.concrete.dev ∧
-    ∃ ops,
-      TxDeviceTrace driver now before.concrete.dev ops next.concrete.dev ∧
-      (answer = .Nothing → ops = [] ∧ output = none) ∧
-      (answer = .Full → ops = [] ∧ output = none) ∧
-      (answer = .Sent → ∃ bytes, output = some bytes) := by
-  cases call with
-  | idle _ _ _ _ devEq =>
-    rw [devEq]
-    exact ⟨(fun h => by cases h), .idle, [], .nil _, (fun _ => ⟨rfl, rfl⟩),
-      (fun h => by cases h), (fun h => by cases h)⟩
-  | denied _ _ _ _ transmit unavailable writeback =>
-    rw [writeback]
-    exact ⟨(fun h => by cases h), .denied transmit unavailable, [], .denied transmit unavailable (.nil _),
-      (fun h => by cases h), (fun _ => ⟨rfl, rfl⟩), (fun h => by cases h)⟩
-  | sent _ _ _ _ transmit grant _ send =>
-    exact ⟨(fun h => by cases h), .sent transmit grant send, _, .sent transmit grant send (.nil _),
-      (fun h => by cases h), (fun h => by cases h), (fun _ => ⟨_, rfl⟩)⟩
-
 /-! ## Section 3: Live lower-step replay under `RelatedByRows` -/
 
 /-! ## Section 4: Per-outcome specializations (`Nothing`, `Full`, `Sent`) -/
@@ -148,6 +116,4 @@ theorem lowerCall_device_outcome {before next : Point} {answer : iface.Went} {ou
 #print axioms header_plus_ip_max_le_usize_max
 #print axioms lower_step_ne_retry
 #print axioms lower_step_outcomes
-#print axioms lowerCall_device_outcome
-
 end StackGlue.Poll

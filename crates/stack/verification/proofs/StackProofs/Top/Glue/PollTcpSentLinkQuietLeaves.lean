@@ -74,19 +74,6 @@ theorem tcp_step_sent_bareIp_link_eq (driver : device.Device D)
         · simp only [ok.injEq, Prod.mk.injEq] at hemit; obtain ⟨rfl, -⟩ := hemit; exact hst1
       · simp only [ok.injEq, Prod.mk.injEq] at hemit; obtain ⟨rfl, -⟩ := hemit; exact hst1
 
-/-- On Bare IP (`isIp = true`), raw `Link.prepare` fixed-point transfers
-unconditionally across a native TCP `.Sent` step. -/
-theorem tcp_step_sent_bareIp_keeps_link_prepare_none (driver : device.Device D)
-    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
-    {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {tick : U64}
-    (step : iface.egress.InterfaceOf.tcp_step true driver tcp udp s ts dev set =
-      ok (.Sent, s', dev', set'))
-    (hprep : linkTakes.LayerInst.prepare s.stack.link tick = ok (none, s.stack.link)) :
-    linkTakes.LayerInst.prepare s'.stack.link tick = ok (none, s'.stack.link) := by
-  obtain ⟨hl, -, -⟩ := tcp_step_sent_bareIp_link_eq driver tcp udp step
-  rw [hl]; exact hprep
-
 /-- Unpack an Ethernet TCP `.Sent` step into its Link transition: `send_to`,
 followed by either unchanged Link (`.V4` or short-buf fallback) or `Link.wrap_resolved` + `Stack.sync_link_due` (`.V6`). -/
 theorem tcp_step_sent_eth_link_decomp (driver : device.Device D)
@@ -162,6 +149,4 @@ theorem tcp_step_sent_eth_link_decomp (driver : device.Device D)
 /-! ## Section 4: Sharp clock-ceiling obstruction witness -/
 
 #print axioms tcp_step_sent_bareIp_link_eq
-#print axioms tcp_step_sent_bareIp_keeps_link_prepare_none
-
 end StackGlue.Poll

@@ -107,48 +107,6 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_client_fields_with_reply_field
     (by change apps.consumed.tcp.host.device_mtu = _; rw [host]; exact prev.mtu)
     now unchanged synced udpErr udpCount tcpCount pending issEarlier timeWait idle rto wake owes spareQuiet
 
-/-- Project the original public third reply result. -/
-theorem bare_ip_loopback_tcp_echo_third_poll_from_client_fields
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
-    {serverReceive clientSent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
-    (prev : LoopbackTcpEchoAckPoll ifc ss pkt false serverReceive clientSent extra)
-    (hAccepted : sockets.TcpHandle) (scratch : Slice U8)
-    (apps : LoopbackTcpEchoServerApplication prev.socketsAfter hAccepted (loopbackPureAckSentRow serverReceive)
-      clientSent extra scratch)
-    (serverPort clientPort : U16) (serverSeq clientSeq endSeq : U64)
-    (fields : LoopbackTcpEchoInitialFields (loopbackEchoClearedReceive (loopbackPureAckSentRow serverReceive))
-      serverPort clientPort serverSeq endSeq 8186#u16)
-    (clientFields : LoopbackEchoClientAckRowFields clientSent clientPort serverPort clientSeq endSeq serverSeq)
-    (portsNe : serverPort ≠ clientPort)
-    (listen : ∀ spare, extra = some spare → spare.incarnation.state = .Listen)
-    (cookie : prev.socketsAfter.tcp.host.cookie_sent_at = none)
-    (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
-    (synced : ss.config_gen = ifc.stack.config_gen)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
-    (tcpCount : ss.tcp.count ≠ 0#usize) (pending : ss.tcp.pending = false)
-    (issEarlier : serverReceive.incarnation.send.iss.val < serverSeq.val)
-    (timeWait : 0#u64 < serverReceive.incarnation.timers.time_wait)
-    (idle : 0#u64 < serverReceive.incarnation.timers.idle) (rto : 0#u64 < rtoMs serverReceive)
-    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
-    ∃ (hostRx : AppVecTcpHost) (clientAcked : LoopbackTcpRow),
-      (∀ seg : Slice U8, seg.val = prev.frame.val.drop 20 →
-        Tcp.take_with_mtu vecTcpMemory apps.consumed.tcp.host
-          (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
-          seg .Taken false 0#u64 apps.consumed.tcp.host.device_mtu = ok (.Row 1#usize, hostRx)) ∧
-      LoopbackEchoReceiveRowFieldsAt clientAcked clientPort serverPort endSeq serverSeq 8186#u16 ∧
-      hostRx.cookie_sent_at = none ∧
-      Nonempty (LoopbackTcpEchoThirdPoll prev.ifcAfter apps.consumed prev.frame hostRx
-        (loopbackEchoClearedReceive (loopbackPureAckSentRow serverReceive)) clientAcked extra
-        serverPort clientPort serverSeq endSeq) := by
-  obtain ⟨host, client, take, receive, retainedCookie, third, _⟩ :=
-    bare_ip_loopback_tcp_echo_third_poll_from_client_fields_with_reply_fields
-      prev hAccepted scratch apps serverPort clientPort serverSeq clientSeq endSeq fields clientFields
-      portsNe listen cookie now unchanged synced udpErr udpCount tcpCount pending issEarlier
-      timeWait idle rto spareQuiet
-  exact ⟨host, client, take, receive, retainedCookie, third⟩
-
 #print axioms bare_ip_loopback_tcp_echo_third_poll_from_client_fields_with_reply_fields
-
-#print axioms bare_ip_loopback_tcp_echo_third_poll_from_client_fields
 
 end StackGlue.Poll

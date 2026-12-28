@@ -62,21 +62,9 @@ theorem public_trace_walked {before after : p.State} (trace : PublicTrace p befo
     obtain ⟨steps, more, calls, rest⟩ := ih
     exact ⟨_, _, _, .cons made walk rest⟩
 
-variable {before after : p.State} {trace : PublicTrace p before after} {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
+variable {before after : p.State} {trace : PublicTrace p before after}
+  {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
 variable {entries : List (PublicDeviceEntry p.D)} {device : List (PublicDeviceCall p.D)}
-
-/-- A trace has one list of steps and one list of raw entries. -/
-theorem PublicTrace.Walked.one {steps' : Steps} {entries' : Entries} {device' : DeviceCalls}
-    (first : trace.Walked steps entries device) (second : trace.Walked steps' entries' device') :
-    steps = steps' ∧ entries = entries' := by
-  induction first generalizing steps' entries' device' with
-  | nil => cases second; exact ⟨rfl, rfl⟩
-  | cons made walk _ ih =>
-    cases second with
-    | cons made' walk' rest' =>
-      obtain ⟨rfl, rfl⟩ := ih rest'
-      rw [made.one made', walk.order.unique walk'.order]
-      exact ⟨rfl, rfl⟩
 
 /-- The raw entries run from the device before the trace to the one after it. -/
 theorem PublicTrace.Walked.order (walked : trace.Walked steps entries device) :
@@ -99,11 +87,6 @@ theorem PublicTrace.Walked.writes (walked : trace.Walked steps entries device) :
     have both := List.rel_append head ih
     rw [stepsWriting, List.flatMap_append, deviceWrites, List.filterMap_append]
     exact both
-
-/-- Those frames are the ones that the raw entries hold. -/
-theorem PublicTrace.Walked.frames (walked : trace.Walked steps entries device) :
-    (deviceWrites device).map (fun frame => (frame.1, frame.2.operation.len.val, frame.2.operation.emitted.val)) =
-      entryWrites entries := walked.order.writes
 
 /-- The frames of one list of device calls: time, length and octets. -/
 def writtenFrames {D : Type} (device : List (PublicDeviceCall D)) : List (time.Instant × Nat × List U8) :=
@@ -130,7 +113,6 @@ theorem PublicOrderedReplay.walked {Holds : p.State → PublicModel p → List (
   exact first.trans walked.order.writes.symm
 
 #print axioms public_trace_walked
-#print axioms PublicTrace.Walked.one
 #print axioms PublicTrace.Walked.order
 #print axioms PublicTrace.Walked.writes
 #print axioms PublicOrderedReplay.walked

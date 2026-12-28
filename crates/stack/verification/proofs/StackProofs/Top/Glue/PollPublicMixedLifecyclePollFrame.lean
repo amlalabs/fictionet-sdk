@@ -30,7 +30,6 @@ section PollPhaseFrames
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "Udp" => fictionet_layer_udp.Udp UM U P Rows Addr
 
 theorem pull_phase_pollFrame
@@ -354,15 +353,6 @@ theorem turn_pollFrame {isIp : Bool}
         obtain ⟨_, _, _, hRun, _, rfl, -⟩ := tcp_turn_to_run hTurn
         have hEq := hTcpRun hRun
         rw [hEq]; exact h1
-
-/-- Predicate invariance under `UdpSocketsPollFrame`, as `UdpSocketTableInv` has it. -/
-def PollFrameInvariant (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (P : Socks → Prop) : Prop :=
-  ∀ {ss ss' : Socks}, P ss → UdpSocketsPollFrame udp ss.udp ss'.udp → P ss'
-
-theorem PollFrameInvariant.of_tableInv (udp : sockets.UdpMemory UM UE U P Rows Addr) :
-    PollFrameInvariant udp (fun ss : Socks => UdpSocketTableInv udp ss.udp) :=
-  fun inv hFr => hFr.preserves_tableInv inv
 
 end PollPhaseFrames
 

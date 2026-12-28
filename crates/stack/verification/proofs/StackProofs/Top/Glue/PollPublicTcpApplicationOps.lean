@@ -3,7 +3,9 @@ import StackProofs.Effect.Sockets.TcpPeekSlice
 import StackProofs.Effect.Sockets.TcpReadInto
 import StackProofs.Top.Glue.PollTcpRowReads
 import StackProofs.Top.Glue.PollPublicTcpPeekConsume
-import StackProofs.Top.Glue.PollPublicTcpReadySend
+import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_slice
+import TcpLayer.Lemmas.Data.User.UserSendDataSpec
+import StackProofs.Top.Glue.PollTcpHostRan
 import StackProofs.Top.Glue.PollPublicNetListenerHandles
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.Settle
@@ -280,42 +282,6 @@ theorem tcpSockets_recv_slice_single_run_clear
 
 /-! ### `TcpSockets.close` on `Established` and `CloseWait` -/
 
-private theorem tcpSockets_drop_room_spec
-    (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
-      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    {ts : TcpSocks} {at_ : Usize} :
-    ∃ ts1, sockets.tcp_calls.TcpSockets.drop_room tcp ts at_ = ok ts1 ∧
-      ts1.host = ts.host ∧ ts1.set = ts.set ∧ ts1.count = ts.count ∧ ts1.now = ts.now ∧
-      TcpEntriesMetaEq tcp ts ts1 ∧
-      (∀ es e, tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es →
-        es[at_]? = some e → e.room = 0#usize →
-        SliceMutId tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst → ts1 = ts) := by
-  obtain ⟨es, back, hRef, hMut, hView⟩ := entriesLaw ts.entries
-  have hGetMut : core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice sockets.TcpEntry) es at_ =
-      ok (es[at_]?, fun y => es.set_opt at_ y) := by
-    unfold core.slice.Slice.get_mut core.slice.index.SliceIndexUsizeSlice; rfl
-  let es' := match es[at_]? with
-    | none => es.set_opt at_ none
-    | some e => es.set_opt at_ (some { e with room := 0#usize })
-  refine ⟨{ ts with entries := back es' }, ?_, rfl, rfl, rfl, rfl, ?_, ?_⟩
-  · unfold sockets.tcp_calls.TcpSockets.drop_room
-    rw [hMut, Std.bind_ok, Std.uncurry_apply_pair, hGetMut, Std.bind_ok, Std.uncurry_apply_pair]
-    cases hAt : es[at_]? <;> simp [es', hAt]
-  · exact slice_entries_meta_update entriesLaw hMut (slot := at_)
-      (f := fun e => { e with room := 0#usize }) (fun _ => ⟨rfl, rfl, rfl⟩)
-  · intro es0 e hRef0 hAt hRoom hId
-    obtain rfl := Library.ok_inj (hRef.symm.trans hRef0)
-    have hEqS : es' = es := by
-      dsimp only [es']
-      rw [hAt]; dsimp only
-      have hSameE : ({ e with room := 0#usize } : sockets.TcpEntry) = e := by
-        cases e; dsimp only at hRoom ⊢; subst hRoom; rfl
-      rw [hSameE]
-      apply Slice.ext; rw [Slice.set_opt_val_eq, list_set_opt_some]
-      have ⟨hLt, hEq⟩ := List.getElem?_eq_some_iff.mp hAt
-      subst hEq; exact List.set_getElem_self hLt
-    rw [hEqS, hId ts.entries es back hMut]
-
 /-- A call at a time the host's clock has reached runs at that clock. -/
 theorem effNow_idle {host : Tcp TM B G C O} {now : U64} (hClk : now ≤ host.clock) :
     effNow host now = host.clock := by
@@ -330,171 +296,6 @@ private theorem later_eq (clock now : U64) :
   split
   · rename_i ahead; rw [max_eq_left (le_of_lt ahead)]
   · rename_i behind; rw [max_eq_right (not_lt.mp behind)]
-
-private theorem conn_unsent_zero_of_empty (row : conn.Conn B G)
-    (hEmpty : row.send_buffer.len = 0#usize) :
-    conn.Conn.unsent BRef BMut ERef EMut row = ok 0#u64 := by
-  unfold conn.Conn.unsent seq.sub0; rw [hEmpty]
-  have h0 : UScalar.cast .U64 (0#usize : Usize) = 0#u64 :=
-    UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; rfl)
-  simp only [Std.bind_ok, lift, h0]
-  congr 1; apply UScalar.eq_of_val_eq
-  change (max 0 (0 - (core.num.U64.saturating_sub row.incarnation.send.next row.incarnation.send.una).val)) %
-    2 ^ 64 = 0
-  simp
-
-theorem tcpSockets_close_established_spec
-    (storage : TcpStorageLaws TcpMem)
-    (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
-      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    {ts : TcpSocks} {handle : sockets.TcpHandle} {at_ : Usize}
-    {row : conn.Conn B G}
-    (lookup : sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok at_))
-    (rowRead : layer.Rows.row TcpRows ts.host.rows at_ = ok (some row))
-    (hEst : row.incarnation.state = .Established)
-    (hNotOrph : row.orphaned = false)
-    (hNoFin : row.incarnation.send.fin = .None)
-    (hIdleOff : row.incarnation.idle = .Off)
-    (hSendEmpty : row.send_buffer.len = 0#usize) :
-    ∃ after nextRow,
-      sockets.tcp_calls.TcpSockets.close tcp ts handle = ok (.Ok (), after) ∧
-      nextRow = { row with
-        incarnation := { row.incarnation with
-          state := .FinWait1,
-          cold_mask := row.incarnation.cold_mask &&& (~~~conn.COLD_IW),
-          send := { row.incarnation.send with fin := .Queued } },
-        now := max (effNow ts.host ts.now) row.now, owes := true, changed := true } ∧
-      layer.Rows.row TcpRows after.host.rows at_ = ok (some nextRow) ∧
-      layer.Rows.count TcpRows after.host.rows = layer.Rows.count TcpRows ts.host.rows ∧
-      (∀ i, i ≠ at_ → layer.Rows.row TcpRows after.host.rows i = layer.Rows.row TcpRows ts.host.rows i) ∧
-      after.set = ts.set ∧ after.count = ts.count ∧ after.now = ts.now ∧
-      after.due_at = 0#u64 ∧ after.input = true ∧ after.touched = true ∧ after.called = true ∧
-      TcpEntriesMetaEq tcp ts after := by
-  obtain ⟨ts1, hDrop, hHost1, hSet1, hCnt1, hNow1, hMeta1, _⟩ :=
-    tcpSockets_drop_room_spec (tcp := tcp) entriesLaw (ts := ts) (at_ := at_)
-  obtain ⟨o, put, get, rowMut⟩ := storage.rows.1 ts.host.rows at_
-  have eqRow := Library.ok_inj (get.symm.trans rowRead)
-  subst o
-  let clock := effNow ts.host ts.now
-  let stepped : Tcp TM B G C O := { ts.host with clock }
-  have hStepClk : Tcp.step_clock TcpMem ts.host ts.now = ok (clock, stepped) := by
-    rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq]
-  let nextRow : conn.Conn B G := { row with
-    incarnation := { row.incarnation with
-      state := .FinWait1,
-      cold_mask := row.incarnation.cold_mask &&& (~~~conn.COLD_IW),
-      send := { row.incarnation.send with fin := .Queued } },
-    now := max clock row.now, owes := true, changed := true }
-  have hRowSelf : ({ row with
-      incarnation := { row.incarnation with state := conn.State.Established },
-      orphaned := false, now := max clock row.now } : conn.Conn B G) = { row with now := max clock row.now } := by
-    cases row with
-    | mk inc a b c d e f g h =>
-      cases inc; dsimp only at hEst hNotOrph ⊢; subst hEst; subst hNotOrph; rfl
-  dsimp only at hRowSelf
-  have hCloseConn : user.Conn.close BRef BMut ERef EMut { row with now := max clock row.now } = ok (.Ok (), nextRow) := by
-    unfold user.Conn.close user.Conn.close_refusal
-    simp only [hNoFin, hEst, ↓reduceIte, Std.bind_ok]
-    unfold alive.Conn.idle_on
-    simp only [hIdleOff, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
-    rw [conn_unsent_zero_of_empty (tcp := tcp)]; swap; exact hSendEmpty
-    rw [Std.bind_ok]
-    simp only [↓reduceIte, lift, Std.bind_ok, nextRow]
-    cases row with
-    | mk inc a b c d e f g h =>
-      cases inc; dsimp only at hIdleOff ⊢; subst hIdleOff; rfl
-  let repOwed : Bool := if nextRow.reports.pending then true else ts.host.reports_owed
-  let hostAfter : Tcp TM B G C O := { stepped with rows := put (some nextRow), reports_owed := repOwed }
-  have hCloseAt : stream.Tcp.close_at TcpMem ts.host ts.now at_ = ok (some (.Ok ()), hostAfter) := by
-    unfold stream.Tcp.close_at
-    rw [hStepClk, Std.bind_ok, Std.uncurry_apply_pair, rowMut, Std.bind_ok, Std.uncurry_apply_pair]
-    simp only [hEst, Std.bind_ok, Std.uncurry_apply_pair, hNotOrph, Bool.false_or,
-      Bool.false_eq_true, ↓reduceIte, later_eq]
-    rw [hRowSelf, hCloseConn, Std.bind_ok, Std.uncurry_apply_pair]
-    cases hRep : nextRow.reports.pending <;> simp [repOwed, hostAfter, stepped, hRep]
-  let after : TcpSocks :=
-    { ts1 with host := hostAfter, due_at := 0#u64, input := true, touched := true, called := true }
-  have hClose : sockets.tcp_calls.TcpSockets.close tcp ts handle = ok (.Ok (), after) :=
-    StackEffect.close_of_run (.taken (dropped := ts1) lookup hDrop (by rw [hHost1, hNow1]; exact hCloseAt) id)
-  obtain ⟨sameCount, rowsAfter⟩ := storage.rows.2.1 ts.host.rows at_ row put rowMut nextRow
-  refine ⟨after, nextRow, hClose, rfl, ?_, sameCount, ?_, hSet1, hCnt1, hNow1, rfl, rfl, rfl, rfl, ?_⟩
-  · exact (rowsAfter at_).trans (by rw [ite_eq_left rfl])
-  · intro i hi; exact (rowsAfter i).trans (by rw [ite_eq_right hi])
-  · exact hMeta1
-
-theorem tcpSockets_close_closeWait_spec
-    (storage : TcpStorageLaws TcpMem)
-    (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
-      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    {ts : TcpSocks} {handle : sockets.TcpHandle} {at_ : Usize}
-    {row : conn.Conn B G}
-    (lookup : sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok at_))
-    (rowRead : layer.Rows.row TcpRows ts.host.rows at_ = ok (some row))
-    (hCw : row.incarnation.state = .CloseWait)
-    (hNotOrph : row.orphaned = false)
-    (hNoFin : row.incarnation.send.fin = .None)
-    (hSendEmpty : row.send_buffer.len = 0#usize) :
-    ∃ after nextRow,
-      sockets.tcp_calls.TcpSockets.close tcp ts handle = ok (.Ok (), after) ∧
-      nextRow = { row with
-        incarnation := { row.incarnation with
-          cold_mask := row.incarnation.cold_mask &&& (~~~conn.COLD_IW),
-          send := { row.incarnation.send with fin := .Queued } },
-        now := max (effNow ts.host ts.now) row.now, owes := true, changed := true } ∧
-      layer.Rows.row TcpRows after.host.rows at_ = ok (some nextRow) ∧
-      layer.Rows.count TcpRows after.host.rows = layer.Rows.count TcpRows ts.host.rows ∧
-      (∀ i, i ≠ at_ → layer.Rows.row TcpRows after.host.rows i = layer.Rows.row TcpRows ts.host.rows i) ∧
-      after.set = ts.set ∧ after.count = ts.count ∧ after.now = ts.now ∧
-      after.due_at = 0#u64 ∧ after.input = true ∧ after.touched = true ∧ after.called = true ∧
-      TcpEntriesMetaEq tcp ts after := by
-  obtain ⟨ts1, hDrop, hHost1, hSet1, hCnt1, hNow1, hMeta1, _⟩ :=
-    tcpSockets_drop_room_spec (tcp := tcp) entriesLaw (ts := ts) (at_ := at_)
-  obtain ⟨o, put, get, rowMut⟩ := storage.rows.1 ts.host.rows at_
-  have eqRow := Library.ok_inj (get.symm.trans rowRead)
-  subst o
-  let clock := effNow ts.host ts.now
-  let stepped : Tcp TM B G C O := { ts.host with clock }
-  have hStepClk : Tcp.step_clock TcpMem ts.host ts.now = ok (clock, stepped) := by
-    rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq]
-  let nextRow : conn.Conn B G := { row with
-    incarnation := { row.incarnation with
-      cold_mask := row.incarnation.cold_mask &&& (~~~conn.COLD_IW),
-      send := { row.incarnation.send with fin := .Queued } },
-    now := max clock row.now, owes := true, changed := true }
-  have hRowSelf : ({ row with
-      incarnation := { row.incarnation with state := conn.State.CloseWait },
-      orphaned := false, now := max clock row.now } : conn.Conn B G) = { row with now := max clock row.now } := by
-    cases row with
-    | mk inc a b c d e f g h =>
-      cases inc; dsimp only at hCw hNotOrph ⊢; subst hCw; subst hNotOrph; rfl
-  dsimp only at hRowSelf
-  have hCloseConn : user.Conn.close BRef BMut ERef EMut { row with now := max clock row.now } = ok (.Ok (), nextRow) := by
-    unfold user.Conn.close user.Conn.close_refusal
-    simp only [hNoFin, hCw, ↓reduceIte, Std.bind_ok]
-    rw [conn_unsent_zero_of_empty (tcp := tcp)]; swap; exact hSendEmpty
-    rw [Std.bind_ok]
-    simp only [↓reduceIte, lift, Std.bind_ok, nextRow]
-    cases row with
-    | mk inc a b c d e f g h =>
-      cases inc; dsimp only at hCw ⊢; subst hCw; rfl
-  let repOwed : Bool := if nextRow.reports.pending then true else ts.host.reports_owed
-  let hostAfter : Tcp TM B G C O := { stepped with rows := put (some nextRow), reports_owed := repOwed }
-  have hCloseAt : stream.Tcp.close_at TcpMem ts.host ts.now at_ = ok (some (.Ok ()), hostAfter) := by
-    unfold stream.Tcp.close_at
-    rw [hStepClk, Std.bind_ok, Std.uncurry_apply_pair, rowMut, Std.bind_ok, Std.uncurry_apply_pair]
-    simp only [hCw, Std.bind_ok, Std.uncurry_apply_pair, hNotOrph, Bool.false_or,
-      Bool.false_eq_true, ↓reduceIte, later_eq]
-    rw [hRowSelf, hCloseConn, Std.bind_ok, Std.uncurry_apply_pair]
-    cases hRep : nextRow.reports.pending <;> simp [repOwed, hostAfter, stepped, hRep]
-  let after : TcpSocks :=
-    { ts1 with host := hostAfter, due_at := 0#u64, input := true, touched := true, called := true }
-  have hClose : sockets.tcp_calls.TcpSockets.close tcp ts handle = ok (.Ok (), after) :=
-    StackEffect.close_of_run (.taken (dropped := ts1) lookup hDrop (by rw [hHost1, hNow1]; exact hCloseAt) id)
-  obtain ⟨sameCount, rowsAfter⟩ := storage.rows.2.1 ts.host.rows at_ row put rowMut nextRow
-  refine ⟨after, nextRow, hClose, rfl, ?_, sameCount, ?_, hSet1, hCnt1, hNow1, rfl, rfl, rfl, rfl, ?_⟩
-  · exact (rowsAfter at_).trans (by rw [ite_eq_left rfl])
-  · intro i hi; exact (rowsAfter i).trans (by rw [ite_eq_right hi])
-  · exact hMeta1
 
 /-! ### `SocketSet.release_tcp` on an active queued-FIN `CloseWait` row and `Tcp.settle` -/
 
@@ -633,49 +434,6 @@ theorem socketSet_release_tcp_closeWait_queued_with_writeback
     fun j hNe => slice_set_opt_some_getElem?_ne es at_ j e' (Ne.symm hNe),
     hInvalid.2.2.2.1, hInvalid.2.2.2.2, rfl, rfl, rfl, rfl⟩
 
-/-- The queued-FIN release with its native row, metadata and refusal readbacks. -/
-theorem socketSet_release_tcp_closeWait_queued_spec
-    (storage : TcpStorageLaws TcpMem)
-    (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
-      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    {ss : Socks} {handle : sockets.TcpHandle} {at_ : Usize}
-    {es : Slice sockets.TcpEntry} {e : sockets.TcpEntry} {row : conn.Conn B G}
-    (hNz : handle.tag ≠ 0#u64)
-    (lookup : sockets.tcp.TcpSockets.row_of tcp ss.tcp handle = ok (.Ok at_))
-    (hRef : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss.tcp.entries = ok es)
-    (hAt : es[at_]? = some e)
-    (hOpened : e.opened = some row.generation)
-    (rowRead : layer.Rows.row TcpRows ss.tcp.host.rows at_ = ok (some row))
-    (hCw : row.incarnation.state = .CloseWait)
-    (hNotOrph : row.orphaned = false)
-    (hFinQ : row.incarnation.send.fin = .Queued) :
-    ∃ ss' nextRow es',
-      sockets.SocketSet.release_tcp tcp udp ss handle = ok (.Ok (), ss') ∧
-      nextRow = { row with now := max (effNow ss.tcp.host ss.tcp.now) row.now, orphaned := true } ∧
-      layer.Rows.row TcpRows ss'.tcp.host.rows at_ = ok (some nextRow) ∧
-      layer.Rows.count TcpRows ss'.tcp.host.rows = layer.Rows.count TcpRows ss.tcp.host.rows ∧
-      (∀ i, i ≠ at_ → layer.Rows.row TcpRows ss'.tcp.host.rows i = layer.Rows.row TcpRows ss.tcp.host.rows i) ∧
-      ss'.udp = ss.udp ∧ ss'.tcp.set = ss.tcp.set ∧
-      ss'.tcp.count = core.num.Usize.saturating_sub ss.tcp.count 1#usize ∧
-      ss'.tcp.pending = true ∧ ss'.tcp.touched = true ∧ ss'.tcp.called = true ∧
-      ss'.config_gen = ss.config_gen ∧ ss'.tcp.room_given = ss.tcp.room_given ∧
-      (∀ r' : C, (∃ put', layer.Rows.row_mut TcpRows ss.tcp.host.rows at_ = ok (some row, put') ∧
-        put' (some nextRow) = r') →
-        ss'.tcp.host = { ss.tcp.host with
-          clock := effNow ss.tcp.host ss.tcp.now, rows := r', reports_owed := ss.tcp.host.reports_owed || nextRow.reports.pending }) ∧
-      tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss'.tcp.entries = ok es' ∧
-      es'.length = es.length ∧
-      (∃ e', es'[at_]? = some e' ∧ e'.tag = 0#u64 ∧ e'.state = .Leaving ∧ e'.generation = e.generation) ∧
-      (∀ j, j ≠ at_ → es'[j]? = es[j]?) ∧
-      sockets.tcp.TcpSockets.row_of tcp ss'.tcp handle = ok (.Err ()) ∧
-      sockets.tcp.TcpSockets.status tcp ss'.tcp handle = ok (.Err ()) := by
-  obtain ⟨after, next, entries, run, row, selected, rows, others, udp, set, count, pending, touched,
-    called, config, room, host, readEntries, length, leaving, otherEntries, stale, status, _⟩ :=
-    socketSet_release_tcp_closeWait_queued_with_writeback storage entriesLaw hNz lookup hRef hAt
-      hOpened rowRead hCw hNotOrph hFinQ
-  exact ⟨after, next, entries, run, row, selected, rows, others, udp, set, count, pending, touched,
-    called, config, room, host, readEntries, length, leaving, otherEntries, stale, status⟩
-
 /-- Direct `Tcp.settle` specification for a settled `Closed` row with no pending
 reports, no reset, and no prepared slot on `at_`: returns `true`, resets row
 `at_` in place via `reset_closed_in_place`, and preserves every other row. -/
@@ -730,9 +488,6 @@ end TcpApplicationOps
 #print axioms socketSet_release_tcp_invalid_handle
 #print axioms tcpSockets_recv_slice_empty_established
 #print axioms tcpSockets_recv_slice_single_run_clear
-#print axioms tcpSockets_close_established_spec
-#print axioms tcpSockets_close_closeWait_spec
-#print axioms socketSet_release_tcp_closeWait_queued_spec
 #print axioms tcp_settle_closed_row_spec
 
 end StackGlue.Poll

@@ -1,5 +1,19 @@
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
-import StackProofs.Top.Glue.PollConfiguredUdpBundle
+import StackProofs.Top.Glue.PollConfiguredBundlePacks
+import StackProofs.Top.Glue.PollPublicUdpCheckedBindShadow
+import UdpLayer.Step.BindAt
+import UdpLayer.Top.SocketBind
+import UdpLayer.Effect.RevokeEnded
+import UdpLayer.Step.Send
+import StackProofs.Top.Glue.PollUdpRetainedBundlePrepare
+import UdpLayer.Step.Emit
+import UdpLayer.Step.Unsent
+import UdpLayer.Step.Deferred
+import LayerDeferred
+import UdpLayer.Step.Wake
+import UdpLayer.Lemmas.NoHangs.Measure
+import UdpLayer.Lemmas.Sim.ResolutionFailure
+import StackProofs.Top.Glue.PollUdpRetainedBundleNew
 import StackProofs.Top.Glue.PollConfiguredIpCommit
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtu
 import StackProofs.Top.Glue.Maintenance
@@ -18,61 +32,6 @@ open FictionetSpec.Ip.Host
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-/-- Use reached native source validity together with queue compatibility at the
-actual socket synchronization return. -/
-theorem stagedUdpSyncBatchStep_of_evolvedUdp_sources
-    {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {c : Cfg} {facts : Udp.Host.Facts} {n : Usize}
-    (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (addresses : UdpAddressesLawful udp)
-    (queuedSources : ∀ {s : iface.InterfaceOf R MB}
-      {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {log history q tagged},
-      LowerStackReady s.stack → PrefixUdp.socketReady udp ss → StackUdpSourcesValid s.stack →
-      UdpConfiguredStable udp.fictionet_layer_udpmemoryMemoryInst
-        c facts n ss.udp.udp log history q tagged →
-      iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss' →
-      FittingQueueSourcesCompatible
-        (nativeUdpSourceTarget s.stack (cfgWithLive c (some (udpSizedLive c q.live s.stack)))) q.res.udp) :
-    StagedUdpSyncBatchStepWhen tcp udp (StackUdpSourcesValid (R := R) (MB := MB))
-      (UdpConfiguredStableRel udp.fictionet_layer_udpmemoryMemoryInst c facts n) := by
-  intro s ss ss' history ready socket sources ⟨log, stable⟩ returned
-  obtain ⟨events, kept, _⟩ :=
-    sync_sockets_slow_preserves_evolved_udp_survivors storage stable
-      (fun _ wrote => addresses _ _ _ wrote)
-      (fun state => sources.targetCfgOk state.body.config.cfg_ok.min_receive_buffer)
-      (fun state _ => queuedSources ready socket sources state returned) returned
-  exact ⟨log ++ events, kept⟩
-
-/-- Supply the native whole-sync witness for the stable evolving UDP relation.
-Storage readback and target configuration validity follow from their native
-laws. Queue admission is required only for sends that remain in the relation
-across the update. -/
-theorem stagedUdpSyncBatchStep_of_evolvedUdp
-    {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {c : Cfg} {facts : Udp.Host.Facts} {n : Usize}
-    (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (addresses : UdpAddressesLawful udp)
-    (readySources : ∀ {s : iface.InterfaceOf R MB}
-      {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {log history},
-      LowerStackReady s.stack → PrefixUdp.socketReady udp ss →
-      UdpConfiguredStableRel udp.fictionet_layer_udpmemoryMemoryInst
-        c facts n ss.udp.udp log history → StackUdpSourcesValid s.stack)
-    (queuedSources : ∀ {s : iface.InterfaceOf R MB}
-      {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {log history q tagged},
-      LowerStackReady s.stack → PrefixUdp.socketReady udp ss →
-      UdpConfiguredStable udp.fictionet_layer_udpmemoryMemoryInst
-        c facts n ss.udp.udp log history q tagged →
-      FittingQueueSourcesCompatible
-        (nativeUdpSourceTarget s.stack (cfgWithLive c (some (udpSizedLive c q.live s.stack)))) q.res.udp) :
-    StagedUdpSyncBatchStep (R := R) (MB := MB) tcp udp
-      (UdpConfiguredStableRel udp.fictionet_layer_udpmemoryMemoryInst c facts n) := by
-  intro s ss ss' history ready socket ⟨log, stable⟩ returned
-  exact stagedUdpSyncBatchStep_of_evolvedUdp_sources storage addresses
-    (fun lower sockets _ state _ => queuedSources lower sockets state)
-    ready socket (readySources ready socket stable) ⟨log, stable⟩ returned
 
 /-- Copying current, valid IP addresses produces the native UDP source invariant
 independently of the device MTU and of `any_ip`. -/
@@ -258,8 +217,6 @@ theorem IpNativeEvolvedRel.sync6_udpSourcesValid
     StackUdpSourcesValid out :=
   valid.sync6 returned (fun copied => related.stack_copied_udpSourcesValid copied)
 
-#print axioms stagedUdpSyncBatchStep_of_evolvedUdp
-#print axioms stagedUdpSyncBatchStep_of_evolvedUdp_sources
 #print axioms stack_copied_udpSourcesValid_of_addresses
 #print axioms IpNativeEvolvedInv.stack_copied_udpSourcesValid
 #print axioms IpNativeEvolvedRel.stack_copied_udpSourcesValid

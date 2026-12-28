@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynRx
+import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynRxNative
 import TcpLayer.Effect.Output.PlanSynReceived
 
 /-! # Bare-IP loopback TCP SYN-ACK wire helpers and two-row `choose_len` lemmas

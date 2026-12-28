@@ -115,16 +115,6 @@ theorem quiet_eq (asked changed : Bool) :
             exact congrArg (Std.bind _) (funext fun ⟨_, _⟩ => rfl)
           · simp [ready, off]
 
-/-- When nothing else is ready, lookups put off have their turn. -/
-theorem quiet_put_off {asked : Bool} (off : s.stack.lookups = .PutOff)
-    (idle : goesOn udp s.stack set.udp.udp asked = ok false) (changed : Bool) :
-    iface.egress.InterfaceOf.quiet tcp udp s set asked changed = (do
-      let (stack, set) ← linkTook tcp udp { s.stack with lookups := .Now } set
-      ok ((true, true), { s with stack }, set)) := by
-  rw [quiet_eq, idle, Std.bind_ok]
-  simp only [Bool.false_eq_true, off, ↓reduceIte]
-  exact congrArg (Std.bind _) (funext fun ⟨_, _⟩ => rfl)
-
 /-- With nothing to go on for and the lookups' last turn over, the egress ends as it is. -/
 theorem quiet_last {asked : Bool} (last : s.stack.lookups = .Last)
     (idle : goesOn udp s.stack set.udp.udp asked = ok false) (changed : Bool) :

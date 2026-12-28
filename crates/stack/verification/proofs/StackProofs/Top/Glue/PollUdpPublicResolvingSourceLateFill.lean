@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicUdpRoomLifetimePlace
+import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeQueue
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceLateFilled
 
 /-! # The octets a caller writes between `send_room` and `send_written`
@@ -17,8 +17,6 @@ namespace StackGlue.Poll
 variable {UM UE U P Rows Addr : Type}
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "memOf" udp => sockets.UdpMemory.fictionet_layer_udpmemoryMemoryInst udp
-local notation "rowsOf" udp => memory.Memory.fictionet_corelayerRowsSelf_RowsSocketInst (sockets.UdpMemory.fictionet_layer_udpmemoryMemoryInst udp)
-local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp) (sockets.UdpMemory.coreconvertAsMutSelf_EntriesSliceUdpEntryInst udp)
 
 /-- One `send_room`, whatever it answers, with what its caller then writes. -/
 theorem UdpSendRoomCall.filled {udp : sockets.UdpMemory UM UE U P Rows Addr}

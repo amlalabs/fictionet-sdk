@@ -83,19 +83,6 @@ structure PublicPollQuiet {p : PublicProfile} (before after : p.State)
   noUdpCall : ∀ item ∈ (PublicObservation.udps seen).model, ¬ UdpUserEvent item
   heard : SocketsMarked before.sockets ∨ ¬ PublicUnheard seen → told
 
-theorem PublicPollQuiet.refl {p : PublicProfile} (state : p.State) {prior : List PublicUdpSend} :
-    PublicPollQuiet state state [] prior where
-  changed := id
-  addressing := rfl
-  noIpSetting _ h := nomatch h
-  linkNormal _ h := nomatch h
-  commitOfRoutes _ h := nomatch h
-  noUserCall _ h := nomatch h
-  noSend := rfl
-  udpCrossed := ⟨[], .nil⟩
-  noUdpCall _ h := nomatch h
-  heard := (PublicUnheard.of_none rfl rfl).marked (.refl _)
-
 theorem PublicPollQuiet.of_normal {p : PublicProfile} {before after : p.State}
     {seen : List (PublicObservation p)} {prior : List PublicUdpSend} {told : Prop}
     (hch : after.ifaceState.changed = before.ifaceState.changed)

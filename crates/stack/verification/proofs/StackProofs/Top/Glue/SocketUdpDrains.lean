@@ -49,12 +49,7 @@ theorem UdpPulls.keeps {mem : UdpMem} {now : U64} {u out : UdpState} {reports : 
 namespace UdpRefusalPulls
 
 variable {mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr} {now : U64}
-  {u out next : fictionet_layer_udp.Udp UM U P Rows Addr} {reports more : List UdpLayerSim.Ab}
-
-theorem ends (run : UdpRefusalPulls mem now u reports out) : out.send_error = none := by
-  induction run with
-  | done noneErr => exact noneErr
-  | step _ _ _ ih => exact ih
+  {u out : fictionet_layer_udp.Udp UM U P Rows Addr} {reports : List UdpLayerSim.Ab}
 
 theorem toPulls (run : UdpRefusalPulls mem now u reports out) : UdpPulls mem now u reports out := by
   induction run with
@@ -68,19 +63,6 @@ theorem idle (noneErr : u.send_error = none) (run : UdpRefusalPulls mem now u re
   | done _ => exact ⟨rfl, rfl⟩
   | step someErr _ _ => rw [noneErr] at someErr; cases someErr
 
-/-- UDP's pull is a function, so the run is fixed by where it starts. -/
-theorem unique (run : UdpRefusalPulls mem now u reports out) (again : UdpRefusalPulls mem now u more next) :
-    more = reports ∧ next = out := by
-  induction run generalizing more with
-  | done noneErr => exact again.idle noneErr
-  | step someErr pull _ ih =>
-    cases again with
-    | done noneErr => rw [someErr] at noneErr; cases noneErr
-    | step _ pull' rest' =>
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (pull.symm.trans pull')
-      obtain ⟨rfl, rfl⟩ := ih rest'
-      exact ⟨rfl, rfl⟩
-
 end UdpRefusalPulls
 
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -92,20 +74,6 @@ local notation "mem" => udp.fictionet_layer_udpmemoryMemoryInst
 def UdpSetPulled (udp : sockets.UdpMemory UM UE U P Rows Addr) (now : U64) (s s' : UdpSet) : Prop :=
   ∃ reports, UdpPulls udp.fictionet_layer_udpmemoryMemoryInst now s.udp reports s'.udp ∧
     UdpSetAfter udp s s' s'.udp reports
-
-theorem UdpSetPulled.nil (now : U64) (s : UdpSet) : UdpSetPulled udp now s s := ⟨[], .nil _, .nil s⟩
-
-theorem UdpSetPulled.once {now : U64} {s mid : UdpSet} {had : Bool}
-    (once : sockets.udp.UdpSockets.pull_once udp s now = ok (had, mid)) : UdpSetPulled udp now s mid := by
-  obtain ⟨p, pull, _, after⟩ := pull_once_inv once
-  exact ⟨_, .cons pull (.nil _), by rw [List.append_nil]; exact after⟩
-
-theorem UdpSetPulled.cons {now : U64} {s mid s' : UdpSet} {had : Bool}
-    (once : sockets.udp.UdpSockets.pull_once udp s now = ok (had, mid)) (rest : UdpSetPulled udp now mid s') :
-    UdpSetPulled udp now s s' := by
-  obtain ⟨p, pull, _, after⟩ := pull_once_inv once
-  obtain ⟨reports, pulls, last⟩ := rest
-  exact ⟨_, .cons pull pulls, after.trans last⟩
 
 /-- The set a `report_failed_v6_loop` answers with, field by field. Its last answer is whether the set may have
 changed. -/
@@ -168,13 +136,6 @@ theorem UdpSetDrained.cons {now : U64} {s mid s' : UdpSet} {why : fictionet_inte
   obtain ⟨p, pull, _, after⟩ := pull_once_inv once
   obtain ⟨reports, pulls, last⟩ := rest
   exact ⟨_, .step owed pull pulls, after.trans last⟩
-
-/-- Nothing owed: the set stays. -/
-theorem UdpSetDrained.idle {now : U64} {s s' : UdpSet} (owed : s.udp.send_error = none)
-    (run : UdpSetDrained udp now s s') : s' = s := by
-  obtain ⟨reports, pulls, after⟩ := run
-  obtain ⟨rfl, same⟩ := pulls.idle owed
-  rw [after.unnoted rfl, same]
 
 private theorem stops {s : UdpSet} (owed : s.udp.send_error = none) :
     core.option.Option.is_some s.udp.send_error = false := by rw [owed]; rfl

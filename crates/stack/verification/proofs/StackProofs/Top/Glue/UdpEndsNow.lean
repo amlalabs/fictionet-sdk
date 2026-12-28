@@ -65,17 +65,6 @@ theorem UdpEndsNow.of_not_do {row : Socket U P} {ends : addresses.Address × Sou
   .taken read (by rw [udpSendEnds, limits_to_of_not_do st other, Std.bind_ok]; exact found)
     (udpSource_goes named holds)
 
-theorem UdpEndsNow.refusal {why : sockets.udp.UdpSendError}
-    (now : UdpEndsNow udp table st slot mode to_ len (.Err why)) :
-    why = .InvalidHandle ∨ why = .Unaddressable ∨ why = .TooLarge := by
-  cases now with
-  | noRow => exact .inl rfl
-  | ends _ refused =>
-    obtain ⟨⟨_, _⟩, _, ends⟩ := Library.bind_ok_inv refused
-    obtain ⟨_, _, ends⟩ := udpEndsFrom_inv ends
-    exact .inr (ends_of_err_inv ends)
-  | source => exact .inr (.inl rfl)
-
 /-- The entries are not read. -/
 theorem ends_now_entries (entries : UE) :
     sockets.udp_calls.UdpSockets.ends_now udp { table with entries := entries } st slot mode to_ len =

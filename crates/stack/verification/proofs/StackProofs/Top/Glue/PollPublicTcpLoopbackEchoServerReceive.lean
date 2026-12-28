@@ -197,33 +197,5 @@ theorem bare_ip_loopback_tcp_echo_first_to_server_with_server_name
   rw [p4.polled.tcpHost]
   exact p4.hostCookieSentAt
 
-theorem bare_ip_loopback_tcp_echo_first_to_server
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
-    {serverPort clientPort : U16} {distinct : serverPort ≠ clientPort}
-    {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
-    {p1 : BareIpLoopbackPoll1SynOutcome opened}
-    {p2 : BareIpLoopbackPoll2SynAckOutcome distinct p1}
-    (p3 : BareIpLoopbackPoll3AckOutcome p2) (p4 : BareIpLoopbackTcpEstablishedOutcome p3) :
-    ∃ serverEntry clientEntry : sockets.TcpEntry,
-      let before := p4.polled.ss4
-      let server := { p4.server with settings.ack_delay_ms := 0#u64 }
-      let client := { p3.ackTx.clientQuiet with settings.ack_delay_ms := 0#u64 }
-      let serverSet := loopbackEchoOptionsWriteback before.tcp 0#usize serverEntry server p3.ackTx.clientQuiet
-      let bothSet := loopbackEchoOptionsWriteback serverSet 1#usize clientEntry server client
-      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory before.tcp f.server loopbackEchoTcpOptions =
-        ok (.Ok (), serverSet) ∧
-      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet f.client loopbackEchoTcpOptions =
-        ok (.Ok (), bothSet) ∧
-      ∃ first : LoopbackTcpEchoFirstPoll p3.iface3 { before with tcp := bothSet } f.client
-          server client none clientPort serverPort p2.cliNext64 p2.synAckTx.srvNext64,
-        Nonempty (LoopbackTcpEchoServerReceive first) := by
-  obtain ⟨a, b, serverRun, clientRun, _, first, received⟩ :=
-    bare_ip_loopback_tcp_echo_first_to_server_with_server_name p3 p4
-  exact ⟨a, b, serverRun, clientRun, first, received⟩
-
 #print axioms LoopbackTcpEchoServerReceive.of_first
-#print axioms bare_ip_loopback_tcp_echo_first_to_server
-
 end StackGlue.Poll

@@ -1,4 +1,7 @@
-import StackProofs.Top.Glue.PollEgressFrameSteps
+import StackProofs.Top.Glue.PollEgressFrameLower
+import StackProofs.Effect.Tx.SendUdpIp
+import StackProofs.Effect.Tx.DeferUdpEth
+import StackProofs.Effect.Tx.SendUdpEth
 import StackProofs.Top.Glue.PollEgressState
 import StackProofs.Top.Glue.PollRankUdpFrame
 import StackProofs.Effect.Tx.DeferTcpEth

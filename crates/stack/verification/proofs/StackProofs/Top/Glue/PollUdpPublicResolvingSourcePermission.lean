@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourcePermissionEnd
-import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapHistory
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapTable
 
 /-! # An answer about a permission on the history
 
@@ -17,7 +17,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {UM U P Rows Addr : Type}
-local notation "UdpState" => Udp UM U P Rows Addr
 private abbrev uRowsPm (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
 

@@ -57,7 +57,8 @@ def PublicProfile.SentDatagramsWritten (p : PublicProfile) {before after : p.Sta
         (stepsWriting (rows.map (·.step)))[i]? = some (.udp turn, call) →
         ∃ k id wire, PublicSentSince initial final k id wire ∧ frame k = i
 
-variable {before after : p.State} {calls : PublicTrace p before after} {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
+variable {before after : p.State} {calls : PublicTrace p before after}
+  {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
 variable {initial final : PublicModel p} {seen : List (PublicObservation p)}
 
 /-- The steps walked are the trace's own list. -/
@@ -152,16 +153,5 @@ theorem SentDatagramsWritten.of_ordered {Holds : p.State → PublicModel p → L
       rw [← ipCallsUnits_writing, one, ipCallsUnits, List.filterMap_cons, gave]; exact .head _)
     exact ⟨k, id, unit.2, sent_, by dsimp only; rw [is_, List.map_take, count]⟩
 
-/-- The replay alone gives it, with the trace's own list of steps. -/
-theorem PublicOrderedReplay.sent_written {Holds : p.State → PublicModel p → List (PublicObservation p) → Prop}
-    {recorded : List (List (PublicDeviceEntry p.D))} {device : List (PublicDeviceCall p.D)}
-    (ordered : PublicOrderedReplay p Holds calls initial final seen recorded device) :
-    ∃ rows, calls.IpSteps (rows.map (·.step)) ∧ PublicStepsMade p rows initial seen final ∧
-      p.SentDatagramsWritten calls rows initial final seen := by
-  obtain ⟨rows, listed, made⟩ := ordered.replay.ipSteps
-  exact ⟨rows, listed, made, SentDatagramsWritten.of_ordered ordered listed made.ends⟩
-
 #print axioms SentDatagramsWritten.of_ordered
-#print axioms PublicOrderedReplay.sent_written
-
 end StackGlue.Poll

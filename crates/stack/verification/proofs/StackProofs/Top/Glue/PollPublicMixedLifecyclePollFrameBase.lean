@@ -75,27 +75,6 @@ theorem sync_sockets_slow_pollFrame
     exact .of_rows rfl rfl rfl (udp_unblocked_txMonotone udpRows ⟨n, hChk.1.trans hn⟩ hClr)
   · cases Library.ok_inj hUnb; exact .refl _
 
-theorem prepare_sockets_bootstrap_pollFrame
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (udpRows : RowsLawful (udpRowsOf udp))
-    {s : iface.InterfaceOf R MB} {ss next : Socks} {active : Bool}
-    (hRead : ∃ n, (udpRowsOf udp).count ss.udp.udp.rows = ok n)
-    (ran : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s ss = ok (active, next)) :
-    UdpSocketsPollFrame udp ss.udp next.udp := by
-  unfold iface.InterfaceOf.prepare_sockets_bootstrap at ran
-  simp only [StackEffect.config_gen_eq] at ran
-  rw [Std.bind_ok] at ran
-  obtain ⟨needs, -, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨mid, synced, ran⟩ := Library.bind_ok_inv ran
-  have hMid : UdpSocketsPollFrame udp ss.udp mid.udp := by
-    cases needs with
-    | false => cases Library.ok_inj synced; exact .refl _
-    | true => exact sync_sockets_slow_pollFrame udpRows hRead synced
-  unfold sockets.upper.SocketSet.refresh_ipv4_bootstrap at ran
-  pop ran; pop ran
-  cases (Library.ok_pair_inj ran).2
-  exact hMid
-
 theorem socket_arrive_pollFrame
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (udpRows : RowsLawful (udpRowsOf udp))

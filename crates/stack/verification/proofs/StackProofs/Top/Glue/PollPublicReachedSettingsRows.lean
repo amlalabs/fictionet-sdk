@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollLayerLiveHistoryCore
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLive
 import StackProofs.Top.Glue.PollPublicSocketObservationsUdp
-import StackProofs.Top.Glue.PollUdpConfiguredStable
+import StackProofs.Top.Glue.PollUdpRetainedBundleShadow
 
 /-! # What a reached state gives the TCP and UDP reads
 
@@ -77,23 +77,7 @@ theorem udp_row_inside {rows : Rows} {n slot : Usize} {row : Socket U P}
   rw [read] at none
   cases Library.ok_inj none
 
-/-- At a reached state of the configured relation both queues of every UDP row
-read back. -/
-theorem udpQueuesRead_of_configured {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {table : sockets.udp.UdpSockets UM UE U P Rows Addr} {log history}
-    (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (reached : UdpConfiguredStableRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n table.udp log history) :
-    UdpQueuesRead udp table := by
-  obtain ⟨_, _, state⟩ := reached
-  intro slot row read
-  have stands := state.body.fifo slot row (udp_row_inside storage.rows state.body.count read) read
-  obtain ⟨held, metas, octets, rx⟩ := stands.rx
-  obtain ⟨sent, metas', octets', tx⟩ := stands.tx
-  exact ⟨⟨held, metas, octets, rx.view, rx.datagrams⟩, sent, metas', octets', tx.view⟩
-
 end Udp
 
 #print axioms tcpSockets_live_observations_of_reached
-#print axioms udpQueuesRead_of_configured
-
 end StackGlue.Poll

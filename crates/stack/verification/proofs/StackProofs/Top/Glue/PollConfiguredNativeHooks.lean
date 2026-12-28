@@ -1,4 +1,10 @@
-import StackProofs.Top.Glue.PollMultiPoll
+import StackProofs.Top.Glue.PollPullDue
+import StackProofs.Top.Glue.PollClosingSweep
+import TcpLayer.Top.Join.ReportPullReadback
+import UdpLayer.Top.Join.ReportPullForm
+import StackProofs.Top.Glue.PollInitialIface
+import StackProofs.Top.Glue.PollInitialSockets
+import StackProofs.Top.Glue.PollFixedDeviceContext
 import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
 import StackProofs.Top.Glue.PollEgressTx
 import StackProofs.Top.Glue.PollEntryMedium
@@ -331,35 +337,6 @@ theorem pollBeforeEgress_medium_and_isIp {R MB : Usize}
   exact (medium_of_isIpMediumBool hCore.2).2.2
 
 end DerivedBoundsAndRelations
-
-section LivePrefixMedium
-
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {driver : device.Device D}
-variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-variable {B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ E₄ B₄ U₄ W₄ D₄ Q₃ A₃ Q₄ A₄ : Type}
-variable {a₃ : Api (fictionet_layer_tcp.Tcp TM B G C O) Q₃ A₃}
-variable {a₄ : Api (fictionet_layer_udp.Udp UM U P Rows Addr) Q₄ A₄}
-variable {r₁ : Rfc _root_.Link.Calls.Ev B₁ U₁ W₁ D₁} {rd₁ : PollLinkReading B₁ U₁ W₁ D₁} {b₁ : Nat}
-variable {bk₁ : fictionet_interface_packets.Taken → fictionet_interface_packets.ToIp (Slice U8) → Prop}
-variable {Rel₁ : StackDriven.LinkState → List _root_.Link.Calls.Ev → List PollLinkEv → Prop}
-variable {sz₁ : fictionet_interface_packets.Frame U32 → Nat → Prop}
-variable {sz₁d : fictionet_interface_frames.Device → Nat → Prop}
-variable {r₂ : Rfc E₂ B₂ U₂ W₂ D₂} {rd₂ : PollIpReading B₂ U₂ W₂ D₂} {b₂ : Nat}
-variable {bk₂ : fictionet_interface_datagrams.PortUnreachable
-  (fictionet_interface_datagrams.Datagram (Slice U8)) → PollIpUp → Prop}
-variable {Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop}
-variable {sz₂ : fictionet_interface_datagrams.IpSend U32 Unit → Nat → Prop}
-variable {al₂ : Bool} {ev₂ : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
-variable {r₃ : Rfc E₃ B₃ U₃ W₃ D₃} {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ Q₃ A₃} {b₃ : Nat}
-variable {Rel₃ : fictionet_layer_tcp.Tcp TM B G C O → List E₃ → List (PollTcpEv Q₃ A₃) → Prop}
-variable {al₃ : Bool} {ev₃ : Option (PollIpUp → Prop)}
-variable {r₄ : Rfc E₄ B₄ U₄ W₄ D₄} {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ Q₄ A₄} {b₄ : Nat}
-variable {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → List (PollUdpEv Q₄ A₄) → Prop}
-variable {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
-variable {initial joined : Joined R MB TM UM B G C O U P Rows Addr}
-
-end LivePrefixMedium
 
 #print axioms configured_linkBound
 #print axioms configured_tcpMaxPayload

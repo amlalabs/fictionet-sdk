@@ -175,20 +175,6 @@ theorem PublicSyncedStep.received {p : PublicProfile} {a b : p.State} (step : Pu
     PublicSyncedStep p PublicReceived a b := fun m at_ synced =>
   (step m at_ synced).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.received⟩
 
-/-- Two quiet steps, one after the other. -/
-theorem PublicQuietStep.then {p : PublicProfile} {kept : PublicModel p → PublicModel p → Prop}
-    (trans : ∀ {x y z}, kept x y → kept y z → kept x z) {a b c : p.State} {T : U64}
-      (first : PublicQuietStep p kept a b T)
-    (second : PublicQuietStep p kept b c) : PublicQuietStep p kept a c T := fun m at_ => by
-  obtain ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, quiet₁, timed₁, there, still₁⟩ :=
-    first m at_
-  refine PublicPollRan.then (d₁ := PublicNoDevice a b) (d₂ := PublicNoDevice b c) (e₁ := fun next => next = mid) ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁,
-    over₁, limit₁, quiet₁, timed₁, there, rfl⟩ (fun m' at' same => ?_) fun _ _ ⟨x, d⟩ ⟨y, e⟩ =>
-      ⟨by simp [x, y], e.trans d⟩
-  subst same
-  obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, still⟩ := second m' at'
-  exact ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, trans still₁ still⟩
-
 theorem PublicSyncedStep.then {p : PublicProfile} {kept : PublicModel p → PublicModel p → Prop}
     (trans : ∀ {x y z}, kept x y → kept y z → kept x z) {a b c : p.State} {told₁ told : Prop}
     (first : PublicSyncedStep p kept a b told₁) (second : PublicSyncedStep p kept b c told)

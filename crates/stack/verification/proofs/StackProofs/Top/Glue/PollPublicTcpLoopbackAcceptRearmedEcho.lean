@@ -11,7 +11,8 @@ namespace StackGlue.Poll
 
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
-variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
+variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+  {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
 variable {id : U32} {tcpKey udpKey : Array U8 32#usize}
 variable {serverPort clientPort : U16}
 
@@ -176,35 +177,6 @@ theorem bare_ip_loopback_tcp_first_echo_after_rearm_with_server_name
       exact ⟨continuity.listeningWakePositive, continuity.listeningOwesNothing⟩)
   exact ⟨after, fresh, listening, serverEntry, clientEntry, accepted, continuity, listenState, serverRun, clientRun, serverName, next⟩
 
-theorem bare_ip_loopback_tcp_first_echo_after_rearm
-    (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
-    (serverNonzero : serverPort ≠ 0#u16) :
-    ∃ (after : AppVecState 7172#usize standardMessages BareIpLoopbackState)
-      (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
-      (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
-          handshake.listener =
-          ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }) ∧
-        (after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev)) ∧
-      LoopbackReachedListenerContinuity handshake after listening ∧
-      listening.incarnation.state = .Listen ∧
-      let server := { handshake.established.server with settings.ack_delay_ms := 0#u64 }
-      let client := { handshake.third.ackTx.clientQuiet with settings.ack_delay_ms := 0#u64 }
-      let serverSet := loopbackEchoOptionsWritebackOf after.sockets.tcp 0#usize serverEntry server
-        handshake.third.ackTx.clientQuiet (some listening)
-      let bothSet := loopbackEchoOptionsWritebackOf serverSet 1#usize clientEntry server client (some listening)
-      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory after.sockets.tcp handshake.fixture.server
-        loopbackEchoTcpOptions = ok (.Ok (), serverSet) ∧
-      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet handshake.fixture.client
-        loopbackEchoTcpOptions = ok (.Ok (), bothSet) ∧
-      Nonempty (LoopbackTcpEchoFirstPoll handshake.third.iface3 { after.sockets with tcp := bothSet }
-        handshake.fixture.client server client (some listening) clientPort serverPort
-        handshake.second.cliNext64 handshake.second.synAckTx.srvNext64) := by
-  obtain ⟨after, fresh, listening, a, b, accepted, continuity, listen, serverRun, clientRun, _, next⟩ :=
-    bare_ip_loopback_tcp_first_echo_after_rearm_with_server_name handshake serverNonzero
-  exact ⟨after, fresh, listening, a, b, accepted, continuity, listen, serverRun, clientRun, next⟩
-
-#print axioms bare_ip_loopback_tcp_first_echo_after_rearm
-
 /-- Native receipt of the first six bytes on the rearmed server. -/
 theorem bare_ip_loopback_tcp_first_echo_receive_after_rearm_with_server_name
     (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
@@ -247,36 +219,5 @@ theorem bare_ip_loopback_tcp_first_echo_receive_after_rearm_with_server_name
         subst listener
         exact listenState)
       continuity.hostCookieSentAt⟩
-
-theorem bare_ip_loopback_tcp_first_echo_receive_after_rearm
-    (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
-    (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort) :
-    ∃ (after : AppVecState 7172#usize standardMessages BareIpLoopbackState)
-      (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
-      (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
-          handshake.listener =
-          ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }) ∧
-        (after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev)) ∧
-      LoopbackReachedListenerContinuity handshake after listening ∧
-      listening.incarnation.state = .Listen ∧
-      let server := { handshake.established.server with settings.ack_delay_ms := 0#u64 }
-      let client := { handshake.third.ackTx.clientQuiet with settings.ack_delay_ms := 0#u64 }
-      let serverSet := loopbackEchoOptionsWritebackOf after.sockets.tcp 0#usize serverEntry server
-        handshake.third.ackTx.clientQuiet (some listening)
-      let bothSet := loopbackEchoOptionsWritebackOf serverSet 1#usize clientEntry server client (some listening)
-      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory after.sockets.tcp handshake.fixture.server
-        loopbackEchoTcpOptions = ok (.Ok (), serverSet) ∧
-      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet handshake.fixture.client
-        loopbackEchoTcpOptions = ok (.Ok (), bothSet) ∧
-      ∃ first : LoopbackTcpEchoFirstPoll handshake.third.iface3 { after.sockets with tcp := bothSet }
-        handshake.fixture.client server client (some listening) clientPort serverPort
-        handshake.second.cliNext64 handshake.second.synAckTx.srvNext64,
-        Nonempty (LoopbackTcpEchoServerReceive first) := by
-  obtain ⟨after, fresh, listening, a, b, accepted, continuity, listen,
-    serverRun, clientRun, _, first, received⟩ :=
-    bare_ip_loopback_tcp_first_echo_receive_after_rearm_with_server_name handshake serverNonzero distinct
-  exact ⟨after, fresh, listening, a, b, accepted, continuity, listen, serverRun, clientRun, first, received⟩
-
-#print axioms bare_ip_loopback_tcp_first_echo_receive_after_rearm
 
 end StackGlue.Poll

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpControl
-import StackProofs.Top.Glue.PollEntryLive
+import StackProofs.Top.Glue.PollEntryPrefix
+import StackProofs.Top.Glue.PollCachedGuardsCore
 import IpLayer.Step.V4.Arrive
 import IpLayer.Step.V6.Arrive
 
@@ -120,67 +121,4 @@ theorem ipv6 (live : AtIp ip log calls q) (tick : U64) (mc : Bool) (p : Slice U8
 
 end IpControlAt
 
-namespace PrefixLive
-
-variable {TM UM TE UE B G C O U P D A : Type}
-  {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P D A}
-  {s : iface.InterfaceOf R MB} {after : Stack R MB} {active : Bool}
-  {ss : sockets.SocketSet TM UM TE B G C O UE U P D A}
-  {control : Control} {joined : Joined R MB TM UM B G C O U P D A}
-
-local notation "Layers" => Joined R MB TM UM B G C O U P D A
-
-/-- Thread the acquisition input through the IP relation while retaining
-the typed socket caches. The Link state and the transport pair stay put. -/
-theorem acquisition
-    {hosts : Whole.Hosts} {cfg : Config} {v4 : List Cidr4} {v6 : IpLayerHost.Addresses6}
-    {g4 : List U32} {g6 : List U128} {ctor : Whole.State → Prop}
-    {log : List Whole.Ev} {calls : List IpControlEv} {q : Whole.State}
-    (live : PrefixLive tcp udp
-      (fun j => IpControlAt hosts cfg v4 v6 g4 g6 ctor j.lower.upper log calls q)
-      s ss control joined)
-    (write : Stack.set_acquiring4 s.stack active = ok after) :
-    let enabled := match s.stack.link.medium with | .Ethernet => active | .Ip => false
-    let j' := joinedView { s with stack := after } ss control
-    PrefixLive tcp udp
-      (fun j => IpControlAt hosts cfg v4 v6 g4 g6 ctor j.lower.upper
-        (log ++ [.setAcquiring4 enabled]) (calls ++ [.above (.call (.acquiring enabled))])
-        { q with acquiring4 := enabled }) { s with stack := after } ss control j' ∧
-      j'.lower.lower = joined.lower.lower ∧ j'.upper = joined.upper := by
-  have related := live.related
-  unfold Related at related
-  subst joined
-  have post := IpControlAt.set live.invariant write
-  obtain ⟨read, _⟩ := set_acquiring4_related s ss active live.related
-  cases Library.ok_inj (write.symm.trans read)
-  exact ⟨⟨rfl, post, live.cache, live.udpCount, live.udpNoNamed⟩, rfl, rfl⟩
-
-/-- If the native mode already agrees with the command, the existing
-joined reach suffices. This includes bare IP whenever acquisition is off. -/
-theorem acquisition_unchanged {Q X : Type} {api : Api Layers Q X} {initial : Layers}
-    {layers : Layers → Prop} (prior : PollReach tcp udp api initial joined)
-    (live : PrefixLive tcp udp layers s ss control joined)
-    (same : s.stack.ip.host.acquiring4 = match s.stack.link.medium with
-      | .Ethernet => if active then .OnLink else .No
-      | .Ip => .No)
-    (write : Stack.set_acquiring4 s.stack active = ok after) :
-    let j' := joinedView { s with stack := after } ss control
-    PollReach tcp udp api initial j' ∧
-      PrefixLive tcp udp layers { s with stack := after } ss control j' := by
-  have related := live.related
-  unfold Related at related
-  subst joined
-  have read := (set_acquiring4_related s ss active live.related).1
-  have eq : after = s.stack := by
-    have effect := Library.ok_inj (write.symm.trans read)
-    cases medium : s.stack.link.medium <;> cases active <;>
-      simp only [medium, Bool.false_eq_true, ↓reduceIte] at same effect <;>
-      rw [← same] at effect <;> exact effect
-  subst after
-  exact ⟨prior, live⟩
-
-#print axioms acquisition
-#print axioms acquisition_unchanged
-
-end PrefixLive
 end StackGlue.Poll

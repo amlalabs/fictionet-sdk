@@ -244,62 +244,6 @@ section AcquisitionAndDispatch
 variable {R MB : Usize}
 variable {D TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
 
-/-- `Stack.set_acquiring4` updates only `ip.host.acquiring4` (`.OnLink` iff
-Ethernet and `acquiring = true`, else `.No`) and frames `Poll.Related`. -/
-theorem set_acquiring4_related
-    (self : iface.InterfaceOf R MB)
-    (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
-    (acquiring : Bool) {control : Control}
-    {joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
-    (related : Related self ss control joined) :
-    let mode := match self.stack.link.medium with
-      | .Ethernet => if acquiring then fictionet_layer_ip.Acquiring.OnLink else .No
-      | .Ip => .No
-    let ip' := { self.stack.ip with host := { self.stack.ip.host with acquiring4 := mode } }
-    let s' := { self.stack with ip := ip' }
-    Stack.set_acquiring4 self.stack acquiring = ok s' ∧
-    Related { self with stack := s' } ss control
-      ⟨⟨joined.lower.lower, ip', joined.lower.pending⟩, joined.upper, joined.pending⟩ := by
-  intro mode ip' s'
-  have hrun : Stack.set_acquiring4 self.stack acquiring = ok s' := by
-    unfold Stack.set_acquiring4 fictionet_layer_ip.Ip.set_acquiring4
-    cases hm : self.stack.link.medium with
-    | Ethernet =>
-      cases acquiring <;> simp [s', ip', mode, hm]
-    | Ip =>
-      cases acquiring <;> simp [s', ip', mode, hm]
-  exact ⟨hrun, Related.frame related
-    (fun j => ⟨⟨j.lower.lower, ip', j.lower.pending⟩, j.upper, j.pending⟩) rfl⟩
-
-/-- Exact step sequencing of `InterfaceOf.acquisition_poll`:
-bootstrap sync -> pre-RX `pull_phase` -> second bootstrap sync (`active`) ->
-`set_acquiring4 active` -> `receive_frames false true` -> `set_acquiring4 false` ->
-post-RX `pull_phase` -> `is_ip_medium` dispatch to `finish_frame_cycle ... received false`. -/
-theorem acquisition_poll_order
-    (dev : device.Device D)
-    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
-    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (self self1 self2 self3 : iface.InterfaceOf R MB)
-    (timestamp : time.Instant) (d d1 : D)
-    (ss ss1 ss2 ss3 ss4 ss5 : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
-    {b0 b1 active received b2 isIp : Bool} {sAcq sReset : Stack R MB}
-    (hprep1 : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp self ss = ok (b0, ss1))
-    (hpull1 : iface.InterfaceOf.pull_phase tcp udp self ss1 = ok (b1, self1, ss2))
-    (hprep2 : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp self1 ss2 = ok (active, ss3))
-    (hset1 : Stack.set_acquiring4 self1.stack active = ok sAcq)
-    (hrx : iface.ingress.InterfaceOf.receive_frames false true dev tcp udp
-      { self1 with stack := sAcq } timestamp d ss3 = ok (received, self2, d1, ss4))
-    (hset2 : Stack.set_acquiring4 self2.stack false = ok sReset)
-    (hpull2 : iface.InterfaceOf.pull_phase tcp udp { self2 with stack := sReset } ss4 =
-      ok (b2, self3, ss5))
-    (hmed : Stack.is_ip_medium self3.stack = ok isIp) :
-    iface.InterfaceOf.acquisition_poll dev tcp udp self timestamp d ss =
-      iface.InterfaceOf.finish_frame_cycle isIp dev tcp udp self3 timestamp d1 ss5 received false := by
-  unfold iface.InterfaceOf.acquisition_poll
-  simp only [hprep1, hpull1, hprep2, hset1, hrx, hset2, hpull2, hmed,
-    Std.bind_ok, uncurry_apply_pair]
-  cases isIp <;> rfl
-
 /-- Full specification equation of `InterfaceOf.poll_medium`: advance time, set the
 TCP table's clock to the stack's, apply pending routes, synchronize or run acquisition on a generation mismatch,
 pull before frames, receive frames, pull after frames, and finish the cycle. -/
@@ -401,8 +345,6 @@ end AcquisitionAndDispatch
 #print axioms copied_preserves_layers
 #print axioms sync6_related
 #print axioms routes_due_related
-#print axioms set_acquiring4_related
-#print axioms acquisition_poll_order
 #print axioms poll_medium_eq
 #print axioms poll_medium_dispatch
 #print axioms poll_dispatch

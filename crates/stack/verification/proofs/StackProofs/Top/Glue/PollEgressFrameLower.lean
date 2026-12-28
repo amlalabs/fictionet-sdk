@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D : Type}
+variable {R MB : Usize}
 
 /-- Shorthand for the synced `link_due` cache invariant on `Stack`. -/
 abbrev StackDueOk (s : Stack R MB) : Prop :=
@@ -60,28 +60,6 @@ theorem wrap_resolved_v4_keeps_due {M A N O N6 R6 D6 Ow OU : Type}
   | bare _ | v4 _ _ _ _ => exact ⟨rfl, rfl⟩
   | v6 _ hv6 _ _ _ => rw [hv4] at hv6; cases hv6
 
-private theorem prepare_link_keeps_due {s mid : Stack R MB} {o : Option tx.LinkPlan}
-    (h : tx.Stack.prepare_link s = ok (o, mid)) :
-    mid.last_now = s.last_now ∧ StackDueOk mid := by
-  unfold tx.Stack.prepare_link at h
-  obtain ⟨⟨next, l1⟩, _, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  obtain ⟨s1, hsync, h⟩ := Library.bind_ok_inv h
-  have h1 := sync_link_due_preserves hsync
-  cases next with
-  | none =>
-    simp only [ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨-, rfl⟩ := h; exact h1
-  | some n1 =>
-    dsimp only at h
-    by_cases hlt : n1.len < n1.least
-    · rw [ite_eq_left hlt] at h
-      simp only [ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨-, rfl⟩ := h; exact h1
-    · rw [ite_eq_right hlt] at h
-      simp only [ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨-, rfl⟩ := h; exact h1
-
 /-- `prepare_ip` keeps the clock, and what the stack notes of when the link is next due stays true. -/
 theorem prepare_ip_keeps_due {s mid : Stack R MB} {o : Option tx.IpStep}
     (h : tx.Stack.prepare_ip s = ok (o, mid)) (hd : StackDueOk s) :
@@ -114,167 +92,5 @@ theorem prepare_ip_keeps_due {s mid : Stack R MB} {o : Option tx.IpStep}
         obtain ⟨rfl, -⟩ := Library.ok_pair_inj hleft
         rfl
     exact ⟨h1.1.trans hnow, h1.2⟩
-
-private theorem prepare_lower_ip_keeps_due {s mid : Stack R MB} {o : Option tx.LowerStep}
-    (h : tx.Stack.prepare_lower_ip s = ok (o, mid)) (hd : StackDueOk s) :
-    mid.last_now = s.last_now ∧ StackDueOk mid := by
-  unfold tx.Stack.prepare_lower_ip at h
-  obtain ⟨⟨o1, s1⟩, h1, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  obtain ⟨hn1, hd1⟩ := prepare_ip_keeps_due h1 hd
-  cases o1 with
-  | none =>
-    simp only [ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨-, rfl⟩ := h; exact ⟨hn1, hd1⟩
-  | some step =>
-    cases step with
-    | Emit _ =>
-      simp only [ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨-, rfl⟩ := h; exact ⟨hn1, hd1⟩
-    | DrainLink retry =>
-      obtain ⟨⟨next, s2⟩, hpl, h⟩ := Library.bind_ok_inv h
-      simp only [Std.uncurry_apply_pair] at h
-      obtain ⟨hn2, hd2⟩ := prepare_link_keeps_due hpl
-      obtain ⟨s3, hs3, h⟩ := Library.bind_ok_inv h
-      have hs3Eq : s3.last_now = s2.last_now ∧ StackDueOk s3 := by
-        cases retry with
-        | none => cases Library.ok_inj hs3; exact ⟨rfl, hd2⟩
-        | some _ =>
-          obtain ⟨⟨s4, _⟩, hs4, hs3'⟩ := Library.bind_ok_inv hs3
-          have hs4Eq : s4 = s2 := by
-            split_ifs at hs4
-            · obtain ⟨b1, -, hs4⟩ := Library.bind_ok_inv hs4
-              split_ifs at hs4
-              · obtain ⟨_, -, hs4⟩ := Library.bind_ok_inv hs4
-                obtain ⟨_, -, hs4⟩ := Library.bind_ok_inv hs4
-                exact (Prod.mk.inj (Library.ok_inj hs4)).1.symm
-              · exact (Prod.mk.inj (Library.ok_inj hs4)).1.symm
-            · exact (Prod.mk.inj (Library.ok_inj hs4)).1.symm
-          subst hs4Eq
-          obtain ⟨_, -, hs3''⟩ := Library.bind_ok_inv hs3'
-          cases Library.ok_inj hs3''
-          exact ⟨rfl, hd2⟩
-      cases next <;>
-        (simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl⟩ := h
-         exact ⟨hs3Eq.1.trans (hn2.trans hn1), hs3Eq.2⟩)
-
-private theorem prepare_lower_keeps_due {s mid : Stack R MB} {o : Option tx.LowerStep}
-    (h : tx.Stack.prepare_lower s = ok (o, mid)) (hd : StackDueOk s) :
-    mid.last_now = s.last_now ∧ StackDueOk mid := by
-  unfold tx.Stack.prepare_lower at h
-  obtain ⟨b, -, h⟩ := Library.bind_ok_inv h
-  cases b with
-  | true =>
-    rw [ite_eq_left rfl] at h
-    unfold tx.Stack.prepare_lower_link at h
-    obtain ⟨⟨o1, s1⟩, hpl, h⟩ := Library.bind_ok_inv h
-    simp only [Std.uncurry_apply_pair] at h
-    obtain ⟨hn1, hd1⟩ := prepare_link_keeps_due hpl
-    cases o1 with
-    | some _ =>
-      simp only [ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨-, rfl⟩ := h; exact ⟨hn1, hd1⟩
-    | none =>
-      obtain ⟨b1, -, h⟩ := Library.bind_ok_inv h
-      cases b1 with
-      | true =>
-        rw [ite_eq_left rfl] at h
-        obtain ⟨hn2, hd2⟩ := prepare_lower_ip_keeps_due h hd1
-        exact ⟨hn2.trans hn1, hd2⟩
-      | false =>
-        rw [ite_eq_right Bool.false_ne_true] at h
-        obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-        simp only [ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨-, rfl⟩ := h; exact ⟨hn1, hd1⟩
-  | false =>
-    rw [ite_eq_right Bool.false_ne_true] at h
-    rw [LinkEffect.advance_eq, Std.bind_ok] at h
-    obtain ⟨b1, -, h⟩ := Library.bind_ok_inv h
-    have hdAdv : StackDueOk { s with link := LinkEffect.advancedLink s.link s.last_now } := hd
-    cases b1 with
-    | true =>
-      rw [ite_eq_left rfl] at h
-      have hRes := prepare_lower_ip_keeps_due h hdAdv
-      exact hRes
-    | false =>
-      rw [ite_eq_right Bool.false_ne_true] at h
-      obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-      simp only [ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨-, rfl⟩ := h; exact ⟨rfl, hdAdv⟩
-
-private theorem emit_lower_keeps_due {s mid : Stack R MB} {step : tx.LowerStep}
-    {buf out' : Slice U8}
-    (h : tx.Stack.emit_lower s step buf = ok (mid, out')) (hd : StackDueOk s) :
-    mid.last_now = s.last_now ∧ StackDueOk mid := by
-  unfold tx.Stack.emit_lower at h
-  cases step with
-  | Link _ =>
-    unfold tx.Stack.emit_link at h
-    dsimp only at h
-    split at h
-    · obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
-      simp only [Std.uncurry_apply_pair] at h
-      obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
-      simp only [Std.uncurry_apply_pair] at h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨s1, hsync, h⟩ := Library.bind_ok_inv h
-      simp only [ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, -⟩ := h
-      have h1 := sync_link_due_preserves hsync
-      exact h1
-    · simp only [ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, -⟩ := h; exact ⟨rfl, hd⟩
-  | Ip _ =>
-    unfold tx.Stack.emit_ip at h
-    dsimp only at h
-    split at h
-    · obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
-      simp only [Std.uncurry_apply_pair] at h
-      obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
-      simp only [Std.uncurry_apply_pair] at h
-      obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
-      simp only [Std.uncurry_apply_pair] at h
-      obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
-      simp only [Std.uncurry_apply_pair] at h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨s1, hsync, h⟩ := Library.bind_ok_inv h
-      simp only [ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, -⟩ := h
-      have h1 := sync_link_due_preserves hsync
-      exact h1
-    · simp only [ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, -⟩ := h; exact ⟨rfl, hd⟩
-
-/-- `InterfaceOf.lower_step` preserves `last_now` and the `link_due` cache
-unconditionally. -/
-theorem lower_step_keeps_due {driver : device.Device D} {now : time.Instant}
-    {s next : Stack R MB} {dev nextDev : D} {ans : iface.Went}
-    (step : iface.egress.InterfaceOf.lower_step driver s now dev = ok (ans, next, nextDev))
-    (hd : StackDueOk s) :
-    next.last_now = s.last_now ∧ StackDueOk next := by
-  unfold iface.egress.InterfaceOf.lower_step at step
-  obtain ⟨⟨plan, mid⟩, hprep, step⟩ := Library.bind_ok_inv step
-  simp only [Std.uncurry_apply_pair] at step
-  obtain ⟨hn1, hd1⟩ := prepare_lower_keeps_due hprep hd
-  cases plan with
-  | none =>
-    cases Library.ok_inj step; exact ⟨hn1, hd1⟩
-  | some lowerStep =>
-    change iface.egress.InterfaceOf.lower_send driver mid now dev lowerStep = _ at step
-    unfold iface.egress.InterfaceOf.lower_send at step
-    obtain ⟨_, _, step⟩ := Library.bind_ok_inv step
-    obtain ⟨⟨lent, _⟩, _, step⟩ := Library.bind_ok_inv step
-    simp only [Std.uncurry_apply_pair] at step
-    cases lent with
-    | none =>
-      cases Library.ok_inj step; exact ⟨hn1, hd1⟩
-    | some _ =>
-      obtain ⟨⟨final, _⟩, hemit, step⟩ := Library.bind_ok_inv step
-      simp only [Std.uncurry_apply_pair] at step
-      obtain ⟨_, _, step⟩ := Library.bind_ok_inv step
-      cases Library.ok_inj step
-      obtain ⟨hn2, hd2⟩ := emit_lower_keeps_due hemit hd1
-      exact ⟨hn2.trans hn1, hd2⟩
 
 end StackGlue.Poll

@@ -128,12 +128,10 @@ private theorem final_ack_open_keeps_output_fields
 
 open fictionet_core TcpLayerTopDataGeneralPredictedAckState TcpLayerTopInv
 
-variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-  {id : U32} {tcpKey udpKey : Array U8 32#usize}
+variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+  {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {id : U32} {tcpKey udpKey : Array U8 32#usize}
   {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
-  {serverPort clientPort : U16} {hPortsNe : serverPort ≠ clientPort}
-  {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
-  {p1 : BareIpLoopbackPoll1SynOutcome opened}
+  {serverPort clientPort : U16} {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
 
 /-- Read the exact final ACK evolution to show that the native server owes
 no further output and has no timer due at the current clock. -/
@@ -260,47 +258,6 @@ theorem loopback_final_ack_server_quiet_with_timer_frame
     readback.orphaned.trans (openOrphaned.trans fields.owned), readback.sendRing, ordinary⟩,
     exactWake, retainedKeepAlive⟩
 
-theorem loopback_final_ack_server_quiet_from_fields
-    (pre : LoopbackFinalAckServerPredecessor serverPort clientPort)
-    (fields : BareIpLoopbackServerSynAckFields pre.serverBefore pre.serverAfter
-      pre.srvNext64)
-    (opening advanced : LoopbackTcpRow) {offered : U64} (window : U16) (unsent : U64)
-    (openedCall : arrive.Conn.ack_of_syn bRef bMut eRef eMut pre.serverAfter
-      pre.cliAck32 offered pre.srvNext64 = ok opening)
-    (advanceCall : arrive.Conn.advance_una bRef bMut eRef eMut
-      (loopbackServerAckAdvanceInput opening window) pre.srvNext64 none = ok advanced)
-    (readback : LoopbackAckAdvanceReadback opening advanced pre.srvNext64)
-    (len : advanced.send_buffer.len.val = 0)
-    (fin : advanced.incarnation.send.fin = .None)
-    (max : opening.incarnation.send.max = pre.srvNext64)
-    (iss : advanced.incarnation.send.iss = pre.srvIss64)
-    (oldUna : opening.incarnation.send.una = pre.srvIss64)
-    (unsentCall : conn.Conn.unsent bRef bMut eRef eMut advanced = ok unsent) :
-    LoopbackFinalAckServerQuiet (owedAfter advanced unsent) :=
-  (loopback_final_ack_server_quiet_with_timer_frame pre fields opening advanced window unsent
-    openedCall advanceCall readback len fin max iss oldUna unsentCall).1
-
-theorem loopback_final_ack_server_quiet
-    (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1)
-    (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
-      p2.synAckTx.srvNext64)
-    (opening advanced : LoopbackTcpRow) {offered : U64} (window : U16) (unsent : U64)
-    (openedCall : arrive.Conn.ack_of_syn bRef bMut eRef eMut p2.synAckTx.serverAfter
-      p2.synAckTx.cliAck32 offered p2.synAckTx.srvNext64 = ok opening)
-    (advanceCall : arrive.Conn.advance_una bRef bMut eRef eMut
-      (loopbackServerAckAdvanceInput opening window) p2.synAckTx.srvNext64 none = ok advanced)
-    (readback : LoopbackAckAdvanceReadback opening advanced p2.synAckTx.srvNext64)
-    (len : advanced.send_buffer.len.val = 0)
-    (fin : advanced.incarnation.send.fin = .None)
-    (max : opening.incarnation.send.max = p2.synAckTx.srvNext64)
-    (iss : advanced.incarnation.send.iss = p2.synAckTx.srvIss64)
-    (oldUna : opening.incarnation.send.una = p2.synAckTx.srvIss64)
-    (unsentCall : conn.Conn.unsent bRef bMut eRef eMut advanced = ok unsent) :
-    LoopbackFinalAckServerQuiet (owedAfter advanced unsent) :=
-  loopback_final_ack_server_quiet_from_fields p2.finalAckPredecessor fields opening advanced window
-    unsent openedCall advanceCall readback len fin max iss oldUna unsentCall
-
-#print axioms loopback_final_ack_server_quiet
 #print axioms loopback_final_ack_server_quiet_with_timer_frame
 
 end StackGlue.Poll

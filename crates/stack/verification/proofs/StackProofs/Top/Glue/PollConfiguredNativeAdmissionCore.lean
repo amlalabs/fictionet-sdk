@@ -39,42 +39,10 @@ namespace StackGlue.Poll
 
 section NativeBatchLaws
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {driver : device.Device D}
-variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-variable {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ E₄ B₄ U₄ W₄ D₄ : Type}
-variable {r₁ : Rfc E₁ B₁ U₁ W₁ D₁} {rd₁ : PollLinkReading B₁ U₁ W₁ D₁} {b₁ : Nat}
-variable {bk₁ : fictionet_interface_packets.Taken → fictionet_interface_packets.ToIp (Slice U8) → Prop}
+variable {R MB : Usize}
+variable {E₁ E₂ : Type}
 variable {Rel₁ : StackDriven.LinkState → List E₁ → List PollLinkEv → Prop}
-variable {sz₁ : fictionet_interface_packets.Frame U32 → Nat → Prop}
-variable {sz₁d : fictionet_interface_frames.Device → Nat → Prop}
-variable {r₂ : Rfc E₂ B₂ U₂ W₂ D₂} {rd₂ : PollIpReading B₂ U₂ W₂ D₂} {b₂ : Nat}
-variable {bk₂ : fictionet_interface_datagrams.PortUnreachable
-  (fictionet_interface_datagrams.Datagram (Slice U8)) → PollIpUp → Prop}
 variable {Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop}
-variable {sz₂ : fictionet_interface_datagrams.IpSend U32 Unit → Nat → Prop}
-variable {al₂ : Bool} {ev₂ : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
-variable {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
-variable {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer}
-variable {b₃ : Nat}
-variable {Rel₃ : fictionet_layer_tcp.Tcp TM B G C O → List E₃ →
-  List (PollTcpEv TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer) → Prop}
-variable {al₃ : Bool} {ev₃ : Option (PollIpUp → Prop)}
-variable {r₄ : Rfc E₄ B₄ U₄ W₄ D₄}
-variable {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer}
-variable {b₄ : Nat}
-variable {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
-  List (PollUdpEv UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer) → Prop}
-variable {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
-
-local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "Input" => PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "TcpRows" =>
-  tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-local notation "UdpRows" =>
-  udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
 
 /-! ## Section 1: Minimal native batch and staged admission interfaces -/
 
@@ -87,60 +55,6 @@ def IpConfigureCommitStep (Rel₂ : StackDriven.IpState R MB → List E₂ → L
     Rel₂ before.ip g₂ h₂ →
     Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out) →
     ∃ es₂, Rel₂ out.ip (g₂ ++ es₂) h₂
-
-/-- One native `InterfaceOf.sync_sockets_slow` keeps the relation at the history it had. -/
-def StagedUdpSyncBatchStep
-    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
-      List UdpPullHistoryItem → Prop) : Prop :=
-  ∀ {s : iface.InterfaceOf R MB} {ss ss' : Socks} {h₄ : List UdpPullHistoryItem},
-    LowerStackReady s.stack →
-    PrefixUdp.socketReady udp ss →
-    (∃ log, Rel₄ ss.udp.udp log h₄) →
-    iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss' →
-    ∃ log', Rel₄ ss'.udp.udp log' h₄
-
-/-- Reuse the native synchronization law with readiness established at the same
-interface state as the returned call. -/
-def StagedUdpSyncBatchStepWhen
-    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (sourceReady : Stack R MB → Prop)
-    (Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
-      List UdpPullHistoryItem → Prop) : Prop :=
-  ∀ {s : iface.InterfaceOf R MB} {ss ss' : Socks} {h₄ : List UdpPullHistoryItem},
-    LowerStackReady s.stack →
-    PrefixUdp.socketReady udp ss →
-    sourceReady s.stack →
-    (∃ log, Rel₄ ss.udp.udp log h₄) →
-    iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss' →
-    ∃ log', Rel₄ ss'.udp.udp log' h₄
-
-/-- Socket-aware staged UDP sync law allowing the readiness predicate to depend
-on both the interface stack and the live socket set. -/
-def StagedUdpSyncBatchStepWhenSocket
-    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (readyPred : Stack R MB → Socks → Prop)
-    (Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
-      List UdpPullHistoryItem → Prop) : Prop :=
-  ∀ {s : iface.InterfaceOf R MB} {ss ss' : Socks} {h₄ : List UdpPullHistoryItem},
-    LowerStackReady s.stack →
-    PrefixUdp.socketReady udp ss →
-    readyPred s.stack ss →
-    (∃ log, Rel₄ ss.udp.udp log h₄) →
-    iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss' →
-    ∃ log', Rel₄ ss'.udp.udp log' h₄
-
-/-- Any stack-only `StagedUdpSyncBatchStepWhen` lifts trivially to
-`StagedUdpSyncBatchStepWhenSocket`. -/
-theorem StagedUdpSyncBatchStepWhen.toSocket
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {sourceReady : Stack R MB → Prop}
-    {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
-      List UdpPullHistoryItem → Prop}
-    (h : StagedUdpSyncBatchStepWhen (R := R) (MB := MB) tcp udp sourceReady Rel₄) :
-    StagedUdpSyncBatchStepWhenSocket (R := R) (MB := MB) tcp udp
-      (fun st _ => sourceReady st) Rel₄ :=
-  fun low sock src live ran => h low sock src live ran
 
 /-- Staged Link configuration and fused clock-recovery laws across native
 `Stack.configure`, `linkTakes.arrive`, `linkTakes.pull`, `linkLayer.prepare`,
@@ -255,118 +169,6 @@ def linkStagedClockLaws_of_ethernetClock (R MB : Usize) (c₀ : _root_.Link.Call
 
 /-! ## Section 2: Mixed-stage outer chain invariant and atomic batch lifts -/
 
-/-- Replace only Link with `linkLaws.atTarget s.lower.lower targetClock`. -/
-def joinedWithLinkStage (linkLaws : LinkStagedClockLaws R MB Rel₁)
-    (s : Layers) (targetClock : U64) : Layers :=
-  { s with lower := { s.lower with lower := linkLaws.atTarget s.lower.lower targetClock } }
-
-/-- Four-layer outer chain invariant generalized over `linkLaws.Stage` at
-`targetClock`. -/
-def OuterChainInvAtLinkStage
-    {bundleInitial : Layers} {deviceMtu : U32}
-    (bundle : ParametricJoinedBundle R MB tcp udp
-      (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
-      (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
-        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
-      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial)
-    (linkLaws : LinkStagedClockLaws R MB Rel₁) (targetClock : U64) (s : Layers) : Prop :=
-  let _ := bundle
-  ∃ H, ChainInv (networkTakes R MB)
-    (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst)
-    (Unlessoned ipLessonCall ipLessonAnswer
-      (ChainInv linkTakes (StackDriven.Prepare.ipTakes R MB)
-        (fun link h => ∃ l, linkLaws.Stage link targetClock l h)
-        (fun ip h => ∃ l, Rel₂ ip l h)))
-    (PairInv ipUpRouted (fun t h => ∃ l, Rel₃ t l h) (fun u h => ∃ l, Rel₄ u l h))
-    s H
-
-/-- Uniform outer invariant across aligned and clock-lagged Link stages within a
-native poll prefix: `targetClock ≤ stack.last_now`. -/
-def StagedOuter
-    {bundleInitial : Layers} {deviceMtu : U32}
-    (bundle : ParametricJoinedBundle R MB tcp udp
-      (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
-      (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
-        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
-      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial)
-    (linkLaws : LinkStagedClockLaws R MB Rel₁) (stack : Stack R MB) (s : Layers) : Prop :=
-  OuterChainInv bundle s ∨
-    ∃ targetClock, targetClock.val ≤ stack.last_now.val ∧
-      OuterChainInvAtLinkStage bundle linkLaws targetClock s
-
-theorem OuterChainInvAtLinkStage.of_outerChainInv
-    {bundleInitial : Layers} {deviceMtu : U32}
-    {bundle : ParametricJoinedBundle R MB tcp udp
-      (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
-      (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
-        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
-      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    {linkLaws : LinkStagedClockLaws R MB Rel₁} {s : Layers}
-    (inv : OuterChainInv bundle s) :
-    OuterChainInvAtLinkStage bundle linkLaws s.lower.lower.now s := by
-  obtain ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁, hL⟩, hI, hLk1, hF1⟩, hEq⟩, hUp, hRest⟩ := inv
-  exact ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁, linkLaws.of_rel hL⟩, hI, hLk1, hF1⟩, hEq⟩, hUp, hRest⟩
-
-theorem OuterChainInvAtLinkStage.at_target_outerChainInv
-    {bundleInitial : Layers} {deviceMtu : U32}
-    {bundle : ParametricJoinedBundle R MB tcp udp
-      (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
-      (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
-        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
-      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    {linkLaws : LinkStagedClockLaws R MB Rel₁} {targetClock : U64} {s : Layers}
-    (inv : OuterChainInvAtLinkStage bundle linkLaws targetClock s) :
-    OuterChainInv bundle (joinedWithLinkStage linkLaws s targetClock) ∧
-    LayerStatesLive bundle (joinedWithLinkStage linkLaws s targetClock) := by
-  obtain ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁, hL⟩, hI, hLk1, hF1⟩, hEq⟩, hUp, hRest⟩ := inv
-  have hOuter : OuterChainInv bundle (joinedWithLinkStage linkLaws s targetClock) :=
-    ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁, linkLaws.at_target hL⟩, hI, hLk1, hF1⟩, hEq⟩, hUp, hRest⟩
-  exact ⟨hOuter, layerStatesLive_of_outerChainInv hOuter⟩
-
-theorem StagedOuter.to_stage
-    {bundleInitial : Layers} {deviceMtu : U32}
-    {bundle : ParametricJoinedBundle R MB tcp udp
-      (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
-      (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
-        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
-      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    {linkLaws : LinkStagedClockLaws R MB Rel₁} {stack : Stack R MB} {s : Layers}
-    (hLinkEq : s.lower.lower = stack.link)
-    (hClk : stack.link.now.val ≤ stack.last_now.val)
-    (st : StagedOuter bundle linkLaws stack s) :
-    ∃ targetClock, targetClock.val ≤ stack.last_now.val ∧
-      OuterChainInvAtLinkStage bundle linkLaws targetClock s := by
-  rcases st with hOut | hLag
-  · exact ⟨s.lower.lower.now, by rw [hLinkEq]; exact hClk, OuterChainInvAtLinkStage.of_outerChainInv hOut⟩
-  · exact hLag
-
-theorem StagedOuter.tcp_live
-    {bundleInitial : Layers} {deviceMtu : U32}
-    {bundle : ParametricJoinedBundle R MB tcp udp
-      (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
-      (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
-        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
-      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    {linkLaws : LinkStagedClockLaws R MB Rel₁} {stack : Stack R MB} {s : Layers}
-    (st : StagedOuter bundle linkLaws stack s) :
-    ∃ g₃ h₃, Rel₃ s.upper.first g₃ h₃ := by
-  rcases st with hOut | ⟨_, _, hClk⟩
-  · obtain ⟨_, _, _, _, ⟨_, _, ⟨g₃, hT⟩, _, _⟩, _⟩ := hOut
-    exact ⟨g₃, _, hT⟩
-  · obtain ⟨_, _, _, _, ⟨_, _, ⟨g₃, hT⟩, _, _⟩, _⟩ := hClk
-    exact ⟨g₃, _, hT⟩
-
 end NativeBatchLaws
-
-#print axioms OuterChainInvAtLinkStage.of_outerChainInv
-#print axioms OuterChainInvAtLinkStage.at_target_outerChainInv
-#print axioms StagedOuter.to_stage
-#print axioms StagedOuter.tcp_live
 
 end StackGlue.Poll

@@ -248,15 +248,6 @@ theorem owned_udp_pair_lookup (us : OwnedUdp) (a b : sockets.UdpHandle)
     (by rw [secondRow]; exact cast_row 1#usize 1#u32 (by decide) rfl) (by rw [entries]; rfl)
   exact ⟨handleA, handleB, rowA, rowB⟩
 
-/-- Each returned handle is found at its own row. -/
-theorem OwnedUdpTwoAdds.lookup {us s₁ s₂ : OwnedUdp} {a b : sockets.UdpHandle}
-    (adds : OwnedUdpTwoAdds us s₁ s₂ a b) :
-    sockets.udp.UdpSockets.handle_at (vecUdpSocketsMemory .Off) s₂ 0#usize = ok (some a) ∧
-    sockets.udp.UdpSockets.handle_at (vecUdpSocketsMemory .Off) s₂ 1#usize = ok (some b) ∧
-    sockets.udp.UdpSockets.row_of (vecUdpSocketsMemory .Off) s₂ a = ok (.Ok 0#usize) ∧
-    sockets.udp.UdpSockets.row_of (vecUdpSocketsMemory .Off) s₂ b = ok (.Ok 1#usize) :=
-  owned_udp_pair_lookup s₂ a b adds.firstRow adds.secondRow adds.secondEntries
-
 /-- An unused set's occupied table: nothing occupied, two physical rows. -/
 theorem owned_udp_unused_occupied (us : OwnedUdp)
     (rows : sockets.udp.UdpSockets.rows (vecUdpSocketsMemory .Off) us = ok 2#usize)
@@ -280,34 +271,10 @@ theorem owned_udp_unused_occupied (us : OwnedUdp)
         alloc.vec.Vec.Insts.CoreConvertAsRefSlice, alloc.vec.Vec.Insts.CoreConvertAsRefSlice.as_ref, Std.bind_ok]
       rfl
     exact List.mem_of_getElem? (Library.ok_inj (same.symm.trans row))
-/-- The occupied table before the adds and after each one: the physical
-capacity stays two while the occupied count goes from zero to one to two. The
-free rows must have nothing queued to send, as the table asks of any free row. -/
-theorem OwnedUdpTwoAdds.occupied {us s₁ s₂ : OwnedUdp} {a b : sockets.UdpHandle}
-    (adds : OwnedUdpTwoAdds us s₁ s₂ a b)
-    (rows : sockets.udp.UdpSockets.rows (vecUdpSocketsMemory .Off) us = ok 2#usize)
-    (count : us.count = 0#usize)
-    (entries : us.entries.slice.val = [sockets.UdpEntry.EMPTY, sockets.UdpEntry.EMPTY])
-    (unsent : ∀ row ∈ us.udp.rows.slice.val, row.tx.len = 0#usize) :
-    UdpSocketOccupiedTable (vecUdpSocketsMemory .Off) us 2#usize ∧
-    UdpAddScan (vecUdpSocketsMemory .Off) 2#usize us 0#usize (.Ok a) s₁ ∧
-    UdpSocketOccupiedTable (vecUdpSocketsMemory .Off) s₁ 2#usize ∧
-    UdpAddScan (vecUdpSocketsMemory .Off) 2#usize s₁ 0#usize (.Ok b) s₂ ∧
-    UdpSocketOccupiedTable (vecUdpSocketsMemory .Off) s₂ 2#usize := by
-  have start := owned_udp_unused_occupied us rows count entries unsent
-  obtain ⟨scan₁, table₁⟩ := udpSockets_add_native_exact (vecUdpStorageLaws .Off).rows (vecUdpEntriesLawful .Off)
-    start adds.first
-  obtain ⟨scan₂, table₂⟩ := udpSockets_add_native_exact (vecUdpStorageLaws .Off).rows (vecUdpEntriesLawful .Off)
-    table₁ adds.second
-  exact ⟨start, scan₁, table₁, scan₂, table₂⟩
-
 #print axioms udpSockets_add_second_free
 #print axioms socketSet_add_udp_of_add
 #print axioms socketSet_two_udp_adds_occupied
 #print axioms owned_udp_two_adds
 #print axioms owned_udp_pair_lookup
 #print axioms owned_udp_unused_occupied
-#print axioms OwnedUdpTwoAdds.lookup
-#print axioms OwnedUdpTwoAdds.occupied
-
 end StackGlue.Poll

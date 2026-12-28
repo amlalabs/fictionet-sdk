@@ -95,21 +95,4 @@ theorem PublicSourceState.sync_sockets_slow {s : iface.InterfaceOf R MB} {ss ss'
   · rw [cleared.row i, none, Std.bind_ok]; rfl
   · exact ⟨_, by rw [cleared.row i, some_, Std.bind_ok]; rfl⟩
 
-theorem publicSource_sync_sockets_slow_on_rows {history : PublicSourceHistory}
-    {s : iface.InterfaceOf R MB} {ss ss' : Sockets}
-    (storage : UdpStorageLaws (udpMemOf udp)) (addresses : UdpAddressesLawful udp)
-    (sources : StackUdpSourcesValid s.stack) (initial : history.OnRows udp c₀ facts₀ n ss)
-    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') :
-    PublicSourceSynced tcp udp s ss ss' c₀ facts₀ n history := by
-  obtain ⟨logged, q, tagged, st⟩ := initial
-  obtain ⟨stages, next⟩ := st.sync_sockets_slow storage addresses sources run
-  obtain ⟨_, _, _, _, _, reads, table, cleared⟩ := id stages
-  refine ⟨sync_sockets_slow_return run, stages, udpSyncedTable_of_steps rfl rfl reads table cleared,
-    PublicSourceHistory.recorded_at (q := { q with live := some (udpSyncLive s.stack) }) (tagged := tagged)
-      (logged.map _ fun e => ⟨e.rechecked_occ _ _ _, e.rechecked_pos _ _ _⟩) ?_⟩
-  rw [publicSourceSyncRechecks_model, List.append_nil]
-  exact next
-
-#print axioms publicSource_sync_sockets_slow_on_rows
-
 end StackGlue.Poll

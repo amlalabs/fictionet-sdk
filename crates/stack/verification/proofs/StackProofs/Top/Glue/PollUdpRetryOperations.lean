@@ -3,7 +3,6 @@ import LinkLayer.Top.HeaderWaits
 import StackProofs.Top.Glue.PollUdpRetryLive
 import StackProofs.Top.Glue.PollUdpRetryClock
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
-import StackProofs.Top.Glue.PollEgressNetworkHistory
 import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
 import StackProofs.Top.Glue.PollIpWantReadback
 import StackProofs.Top.Glue.PollUdpSentOperationLeaves
@@ -618,30 +617,6 @@ theorem udp_step_retry_frame_and_handoff_state
     subst stateWrite; subst socketsWrite; exact ⟨hWrite, devWrite, txTrace, rfl, rfl, hClock, rfl, rfl, rfl, hReady, ⟨unit, offered, udpOffer⟩⟩
   | ethLinkRefused _ unit offered _ _ _ _ udpOffer _ _ _ _ _ _ _ devWrite txTrace stateWrite socketsWrite =>
     subst stateWrite; subst socketsWrite; exact ⟨hWrite, devWrite, txTrace, rfl, rfl, hClock, rfl, rfl, rfl, hReady, ⟨unit, offered, udpOffer⟩⟩
-
-/-- Transport the joined Link/IP `ChainInv` across any native `.Retry` UDP step
-for arbitrary pre/post `networkPending`, with zero extra lower prepare or global quiet premise. -/
-theorem udp_step_retry_keeps_network_history
-    {LQ LA IQ IA : Type}
-    {linkApi : Api StackDriven.LinkState LQ LA} {ipApi : Api (StackDriven.IpState R MB) IQ IA}
-    {linkBound ipBound linkBack ipBack pairBack linkInv ipInv
-      ipSized linkSized wireSized linkInside ipInside}
-    {linkArrival ipArrival : _ → Prop}
-    (linkLaws : Lawful linkTakes linkApi linkBound linkBack ipBack linkInv linkSized wireSized
-      (fun _ => True) linkInside linkArrival)
-    (ipLaws : Lawful (ipTakes R MB) ipApi ipBound ipBack pairBack ipInv ipSized linkSized
-      (fun _ => True) ipInside ipArrival)
-    {isIp : Bool} {driver : device.Device D}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
-    {set set' : UdpRetrySockets TM UM TE UE B G C O U P Rows Addr}
-    {pending pendingAfter : layer.Pending (Frame U32)} {history : _}
-    (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s ts dev set =
-      ok (.Retry, s', dev', set'))
-    (live : ChainInv linkTakes (ipTakes R MB) linkInv ipInv ⟨s.stack.link, s.stack.ip, pending⟩ history) :
-    ChainInv linkTakes (ipTakes R MB) linkInv ipInv ⟨s'.stack.link, s'.stack.ip, pendingAfter⟩ history :=
-  (udp_step_retry_network_write (before := ⟨s, dev, set⟩) (after := ⟨s', dev', set'⟩) step).keeps_network_history
-    linkLaws ipLaws live
 
 end UdpRetryOperations
 

@@ -157,19 +157,6 @@ def NativeUdpRoomCall.Ends {before after : State} (call : NativeUdpRoomCall driv
 def NativeUdpRoomCall.Minted {before after : State} (call : NativeUdpRoomCall driver tcp udp before after) : Prop :=
   ∀ h, call.handle = some h → h.tag ≠ 0#u64
 
-/-- Public calls one after the other, from `start`. -/
-inductive NativeUdpRoomCalls (driver : device.Device D) (tcp : sockets.TcpMemory TM TE B G C O)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr) (start : State) : State → Type where
-  | nil : NativeUdpRoomCalls driver tcp udp start start
-  | step {middle last : State} (calls : NativeUdpRoomCalls driver tcp udp start middle)
-      (call : NativeUdpRoomCall driver tcp udp middle last) : NativeUdpRoomCalls driver tcp udp start last
-
-/-- `p` holds of every call in the history. -/
-def NativeUdpRoomCalls.All {start : State} (p : {b a : State} → NativeUdpRoomCall driver tcp udp b a → Prop) :
-    {last : State} → NativeUdpRoomCalls driver tcp udp start last → Prop
-  | _, .nil => True
-  | _, .step calls call => calls.All p ∧ p call
-
 /-- The public `SocketSet.remove_udp` is `close` on the same handle, with its answer. -/
 theorem udpRoomCall_of_remove {before after : State} {handle : sockets.UdpHandle}
     {answer : core.result.Result Unit sockets.InvalidHandle}

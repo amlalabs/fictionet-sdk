@@ -65,20 +65,4 @@ structure ColdWildcardManyAt (UM U P Rows Addr : Type) where
   refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)
   wcLog : List ColdWildcardEvent
 
-section ColdWildcardManyPullTrace
-
-variable {UM U P Rows Addr : Type}
-local notation "UdpState" => Udp UM U P Rows Addr
-local notation "UdpTakes" mem =>
-  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem
-private abbrev uRowsTr (mem : memory.Memory UM U P Rows Addr) :=
-  mem.fictionet_corelayerRowsSelf_RowsSocketInst
-
-/-- `a` is a state of the many-wildcard table. -/
-abbrev ColdWildcardManyAt.Table (mem : memory.Memory UM U P Rows Addr) (c₀ : Cfg)
-    (facts₀ : Udp.Host.Facts) (n : Usize) (a : ColdWildcardManyAt UM U P Rows Addr) : Prop :=
-  ColdWildcardManyTableState mem c₀ facts₀ n a.u a.l a.h a.q a.tagged a.tracked a.refusal a.wcLog
-
-end ColdWildcardManyPullTrace
-
 end StackGlue.Poll

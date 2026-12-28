@@ -152,29 +152,4 @@ theorem PublicSourceLookupsLogged.drops {entries : List PublicSourceEntry} {look
     refine ⟨some_, fun e he slot pos => ⟨e, mem_publicSourceAfterDrops.mpr ?_, rfl, pos⟩⟩
     rw [slot, none_, Nat.add_zero, e.at_self]; exact he
 
-section Calls
-
-variable {TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "UdpState" => Udp UM U P Rows Addr
-variable {udp : sockets.UdpMemory UM UE U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-
-/-- `history` with more of the run and the log, from its two parts. -/
-theorem PublicSourceHistory.recorded_at {history : PublicSourceHistory} {set' : Sockets}
-    {ordinary : List RetainedUdpEvent} {log : PublicUdpLog} {q : RunWithConfig}
-    {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {lookups : ColdWildcardLookups} (logged : PublicSourceLookupsLogged entries lookups history.log.lookups)
-    (st : PublicSourceState (udpMemOf udp) c₀ facts₀ n set'.udp.udp (history.ordinary ++ ordinary)
-      (history.log.model ++ log.model) q tagged entries lookups refusal) :
-    (history.next ordinary log entries refusal lookups).OnRows udp c₀ facts₀ n set' := by
-  refine ⟨?_, q, tagged, ?_⟩
-  · change PublicSourceLookupsLogged entries lookups (PublicUdpLog.lookups (history.log ++ log))
-    rw [PublicUdpLog.lookups_append]; exact logged.more _
-  · change PublicSourceState _ c₀ facts₀ n _ (history.ordinary ++ ordinary)
-      (PublicUdpLog.model (history.log ++ log)) q tagged entries lookups refusal
-    rw [PublicUdpLog.model_append]; exact st
-
-end Calls
-
 end StackGlue.Poll

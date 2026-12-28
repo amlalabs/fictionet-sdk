@@ -75,32 +75,6 @@ theorem PublicSourceDraining.sound {mem : memory.Memory UM U P Rows Addr} {c₀ 
     rw [publicSourceAt_iff.mpr ⟨e, he, rfl, pos⟩, failed] at head
     exact clean _ sock inside read live head
 
-/-- With no report owed no first entry of a row has a failed lookup. -/
-theorem PublicSourceState.none_failed {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
-    {n : Usize} {u : UdpState} {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
-    {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
-    {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries lookups refusal) (free : u.send_error = none) :
-    NoFailedLookupBelow mem u.rows n.val := by
-  intro i sock inside read live failed
-  have head := st.body.heads i sock inside read live
-  split at head
-  · rw [failed] at head
-    obtain ⟨hop, lost⟩ := ColdWildcardLookup.native_failed head.symm
-    exact st.lookupSound free i hop lost
-  · obtain ⟨packet, first, status⟩ := head
-    rw [failed] at status
-    obtain ⟨token, debt⟩ := status.failed_token
-    have member : packet ∈ q.res.pending := by
-      rw [← st.body.queueMap]
-      obtain ⟨e, he, eq⟩ := List.mem_filterMap.mp (List.mem_of_mem_head? (Option.mem_def.mpr first))
-      split at eq
-      · obtain rfl := Option.some.inj eq; exact List.mem_map_of_mem he
-      · cases eq
-    have sound := st.slotSound free (st.body.free free).2 packet member
-    rw [debt] at sound; cases sound
-
 end Sound
 
 end StackGlue.Poll

@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietFrame
 import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietSelect
-import StackProofs.Top.Glue.PollUdpColdWildcardPop
 
 /-! # Whether a cold wildcard may go from the interface's address -/
 
@@ -14,8 +13,6 @@ namespace StackGlue.Poll
 
 section ColdWildcardPullTracked
 
-variable {UM U P Rows Addr : Type}
-local notation "UdpState" => Udp UM U P Rows Addr
 private theorem from_be_zero4 : core.num.U32.from_be_bytes (Array.repeat 4#usize 0#u8) = 0#u32 := by
   apply UScalar.eq_of_val_eq; rw [CodecMeaning.u32_from_be_bytes]; decide
 

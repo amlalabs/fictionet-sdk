@@ -18,17 +18,6 @@ set_option autoImplicit false
 
 namespace StackAcceptJoin
 
-/-- What is asked for in Link's tables is asked for in the state of its rules. -/
-theorem _root_.LinkLayerTop.LinkAsks.resolving {link : StackDriven.LinkState} {cs : LinkConfigState}
-    (reads : EthernetReads link cs) {hop : List UInt8} (asks : LinkAsks link hop) : Resolving cs.state hop := by
-  cases asks with
-  | arp row open_ sent named =>
-    obtain ⟨at_, asked⟩ := reads.asked4 _ row open_ sent
-    exact .inl ⟨at_, named ▸ asked⟩
-  | nd row some_ live open_ named =>
-    obtain ⟨e, found, waiting⟩ := (reads.asked6 _ some_).mpr ⟨_, row, rfl, live, open_⟩
-    exact .inr ⟨_, e, named, found, waiting⟩
-
 /-- What the state of the rules behind Link's tables says, but for the clock, Link's record says too: it leaves out only the
 ticks that the link starts with. -/
 theorem _root_.StackGlue.Poll.PublicReached.linkNow {p : PublicProfile} {n : Nat} {clock : U64} {state : p.State}
@@ -49,15 +38,5 @@ theorem _root_.StackGlue.Poll.PublicReached.linkNow {p : PublicProfile} {n : Nat
     exact runs_of setters runs'
   · rcases same with rfl | ⟨-, -, -, -, _, rfl⟩
     exacts [now, timeless _ _ now]
-
-theorem _root_.LinkLayerTop.LinkAsks.waits {p : PublicProfile} {n : Nat} {clock : U64} {state : p.State} {m : PublicModel p}
-    {s : Settings} {r : Records} (reached : PublicReached p state m) (holds : HoldsSettings s m)
-    (starts : StartsWithTicks n clock m) (records : RecordsOf n m r) (ethernet : m.base.medium = .Ethernet)
-    {hop : List UInt8} (asks : LinkAsks state.ifaceState.stack.link hop) : LinkWaits s r hop := by
-  obtain ⟨cs, runs, _, reads⟩ := reached.link_reads (reached.lower.medium.trans ethernet)
-  exact reached.linkNow holds starts records (P := (Resolving · hop))
-    ⟨cs, runs, LinkAsks.resolving reads (asks.frame rfl rfl)⟩ fun _ _ => id
-
-#print axioms LinkLayerTop.LinkAsks.waits
 
 end StackAcceptJoin

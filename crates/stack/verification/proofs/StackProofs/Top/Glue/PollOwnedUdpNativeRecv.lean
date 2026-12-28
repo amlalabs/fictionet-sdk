@@ -17,7 +17,6 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-private abbrev udpMemory := vecUdpSocketsMemory .Off
 private abbrev mem := vecUdpMemory .Off
 private abbrev Row := Socket (alloc.vec.Vec Meta) (alloc.vec.Vec U8)
 private abbrev OwnedUdp := sockets.udp.UdpSockets Unit (alloc.vec.Vec sockets.UdpEntry)
@@ -167,37 +166,6 @@ theorem owned_udp_recv_slice_fits (us : OwnedUdp) (h : sockets.UdpHandle) (idx :
     exact thenOk (a := ⟨⟨m.remote, m.port⟩, some m.local⟩) rfl rfl
   · rw [exactCopy, exactData, length, ← exactData]
 
-/-- A head longer than the buffer: `Truncated`, with the whole set, the
-datagram still queued in it, and the buffer returned as they were. -/
-theorem owned_udp_recv_slice_truncated (us : OwnedUdp) (h : sockets.UdpHandle) (idx : Usize) (row : Row)
-    (m : Meta) (rest : List Meta) (met : Slice Meta) (pay out : Slice U8)
-    (handle : sockets.udp.UdpSockets.row_of (vecUdpSocketsMemory .Off) us h = ok (.Ok idx))
-    (read : us.udp.rows.slice.val[idx.val]? = some row)
-    (view : UdpQueue.View metaRead payloadRead row.rx (m :: rest) met pay)
-    (optionless : ∃ src check, m.entry = .Datagram src check 0#usize)
-    (short : out.length < (UdpQueue.octetsOf pay.val m).length) :
-    sockets.udp_calls.UdpSockets.recv_slice (vecUdpSocketsMemory .Off) us h out =
-      ok (.Err .Truncated, us, out) := by
-  obtain ⟨src, check, entry⟩ := optionless
-  have noOptions : Meta.options m = ok 0#usize := by unfold Meta.options; rw [entry]
-  have front := UdpQueue.front_view metaRead metaWrite payloadRead payloadWrite view
-  obtain ⟨payload, data, exactData⟩ := receive_payload row.rx m rest met pay view noOptions
-  have tooLong : out.len < payload.len := by
-    change out.len.val < payload.len.val
-    rw [← exactData] at short
-    simpa [Slice.len, Slice.length] using short
-  unfold sockets.udp_calls.UdpSockets.recv_slice
-  apply thenOk handle
-  apply thenOk (mutable_row us idx row read)
-  apply thenOk front
-  apply thenOk data
-  simp only [tooLong, ↓reduceIte]
-  change ok ((core.result.Result.Err .Truncated :
-    core.result.Result (Usize × sockets.udp.UdpTo) sockets.udp.UdpRecvError), ownedUdpSetRow us idx row, out) = _
-  rw [set_row_same us idx row read]
-
 #print axioms owned_udp_recv_slice_empty
 #print axioms owned_udp_recv_slice_fits
-#print axioms owned_udp_recv_slice_truncated
-
 end StackGlue.Poll

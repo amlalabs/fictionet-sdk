@@ -165,8 +165,7 @@ end ConfigGen
 
 section BootstrapAndSync
 
-variable {R MB : Usize}
-variable {TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
+variable {UM UE Meta Payload UdpRows Addresses : Type}
 
 private theorem acquiring_loop_spec
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
@@ -268,135 +267,6 @@ theorem udp_acquiring_iff
     · rintro ⟨i, sock, _, hhi, hread, hb⟩; exact ⟨i, sock, hhi, hread, hb⟩
     · rintro ⟨i, sock, hhi, hread, hb⟩; exact ⟨i, sock, Nat.zero_le _, hhi, hread, hb⟩
 
-/-- `refresh_ipv4_bootstrap` only updates `config_gen`'s auxiliary flag; it is
-a pure stutter on `Poll.Related` and preserves `needs_config_sync`. -/
-theorem refresh_ipv4_bootstrap_related
-    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
-    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (rowsLaw : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (self : iface.InterfaceOf R MB)
-    (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
-    {n : Usize}
-    (countRead : udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
-      ss.udp.udp.rows = ok n)
-    {control : Control}
-    {joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
-    (related : Related self ss control joined) :
-    ∃ active ss',
-      sockets.upper.SocketSet.refresh_ipv4_bootstrap tcp udp ss = ok (active, ss') ∧
-      ss' = { ss with config_gen := ss'.config_gen } ∧
-      facade.has_aux_flag ss'.config_gen = ok active ∧
-      (∀ stackGen, facade.needs_config_sync ss'.config_gen stackGen =
-        ok ((ss.config_gen &&& ~~~9223372036854775808#u64) != stackGen)) ∧
-      (active = true ↔
-        ∃ (i : Usize) (sock : fictionet_layer_udp.Socket Meta Payload), i.val < n.val ∧
-          udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
-            ss.udp.udp.rows i = ok (some sock) ∧
-          sock.bootstrap = fictionet_layer_udp.Bootstrap.Acquiring) ∧
-      Related self ss' control joined := by
-  obtain ⟨active, hacq, hiff⟩ := udp_acquiring_iff udp rowsLaw ss.udp countRead
-  obtain ⟨gen', hset, hflag⟩ := has_aux_flag_aux_gen_set ss.config_gen active
-  refine ⟨active, { ss with config_gen := gen' }, ?_, rfl, hflag,
-    fun stackGen => needs_config_sync_aux_gen_set ss.config_gen stackGen active hset,
-    hiff, Related.frame related id rfl⟩
-  unfold sockets.upper.SocketSet.refresh_ipv4_bootstrap
-  simp only [hacq, Std.bind_ok, hset]
-
-/-- Step decomposition of `InterfaceOf.sync_sockets_slow` over `Poll.Related`:
-copies addresses/sizes/sources and `device_ip_mtu`, preserves the bootstrap
-flag, clears `needs_config_sync` against a clean stack generation, and runs
-`unblocked_cold`. -/
-theorem sync_sockets_slow_related
-    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
-    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (self : iface.InterfaceOf R MB)
-    (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
-    {addrs' : Addresses}
-    {u' : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses}
-    {ss' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
-    {acquiring : Bool} {gen' : U64}
-    {control : Control}
-    {joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
-    (sync : SocketsSync tcp udp self ss ss' addrs' u' acquiring gen')
-    (related : Related self ss control joined) :
-    iface.InterfaceOf.sync_sockets_slow tcp udp self ss = ok ss' ∧
-    ss'.config_gen = gen' ∧
-    facade.has_aux_flag ss'.config_gen = ok acquiring ∧
-    (facade.has_aux_flag self.stack.config_gen = ok false →
-      facade.needs_config_sync ss'.config_gen self.stack.config_gen = ok false) ∧
-    Related self ss' control
-      ⟨joined.lower, ⟨ss'.tcp.host, joined.upper.first_number, ss'.udp.udp,
-        joined.upper.second_number, joined.upper.turn, joined.upper.holder⟩, joined.pending⟩ := by
-  have hunblk := sync.unblocked
-  have hgen := sync.keeps
-  have hgenEq : ss'.config_gen = gen' := by
-    unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input at hunblk
-    simp only [Std.bind_ok] at hunblk
-    obtain ⟨_, _, hunblk⟩ := Library.bind_ok_inv hunblk
-    obtain ⟨_, _, hunblk⟩ := Library.bind_ok_inv hunblk
-    obtain rfl := Library.ok_inj hunblk
-    rfl
-  obtain ⟨gen'', hset', hflag'⟩ := has_aux_flag_aux_gen_set self.stack.config_gen acquiring
-  rw [hgen] at hset'
-  obtain rfl := Library.ok_inj hset'
-  refine ⟨sync_sockets_slow_iff.2 ⟨_, _, _, _, sync⟩, hgenEq, hgenEq ▸ hflag',
-    fun hclean => hgenEq ▸ needs_config_sync_aux_gen_self acquiring hclean hgen, ?_⟩
-  · refine Related.frame related
-      (fun j => ⟨j.lower, ⟨ss'.tcp.host, j.upper.first_number, ss'.udp.udp,
-        j.upper.second_number, j.upper.turn, j.upper.holder⟩, j.pending⟩)
-      rfl
-
-/-- `prepare_sockets_bootstrap` runs `sync_sockets_slow` iff `needs_config_sync`
-holds, then calls `refresh_ipv4_bootstrap` (a pure stutter on `Related`),
-leaving `needs_config_sync` false against `self.stack.config_gen` and
-`has_aux_flag = ok active`. -/
-theorem prepare_sockets_bootstrap_related
-    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
-    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (rowsLaw : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (self : iface.InterfaceOf R MB)
-    (ss ss1 : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
-    {need : Bool} {n : Usize}
-    (hneed : facade.needs_config_sync ss.config_gen self.stack.config_gen = ok need)
-    (hsync : (if need then iface.InterfaceOf.sync_sockets_slow tcp udp self ss else ok ss) = ok ss1)
-    (countRead : udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
-      ss1.udp.udp.rows = ok n)
-    {control : Control}
-    {joined1 : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
-    (rel1 : Related self ss1 control joined1)
-    (hsynced : need = true → facade.needs_config_sync ss1.config_gen self.stack.config_gen = ok false) :
-    ∃ active ss2,
-      iface.InterfaceOf.prepare_sockets_bootstrap tcp udp self ss = ok (active, ss2) ∧
-      ss2 = { ss1 with config_gen := ss2.config_gen } ∧
-      facade.has_aux_flag ss2.config_gen = ok active ∧
-      facade.needs_config_sync ss2.config_gen self.stack.config_gen = ok false ∧
-      (active = true ↔
-        ∃ (i : Usize) (sock : fictionet_layer_udp.Socket Meta Payload), i.val < n.val ∧
-          udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
-            ss1.udp.udp.rows i = ok (some sock) ∧
-          sock.bootstrap = fictionet_layer_udp.Bootstrap.Acquiring) ∧
-      Related self ss2 control joined1 := by
-  obtain ⟨active, ss2, href, hshape, hflag, hneeds, hiff, hrel2⟩ :=
-    refresh_ipv4_bootstrap_related tcp udp rowsLaw self ss1 countRead rel1
-  have hsynced1 : facade.needs_config_sync ss1.config_gen self.stack.config_gen = ok false := by
-    cases need with
-    | true => exact hsynced rfl
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hsync
-      subst hsync
-      exact hneed
-  have hmask1 : ss1.config_gen &&& ~~~9223372036854775808#u64 = self.stack.config_gen := by
-    unfold facade.needs_config_sync at hsynced1
-    simp only [aux_gen_bit_ok, Std.bind_ok, lift, ok.injEq] at hsynced1
-    simpa using hsynced1
-  have hneeds2 : facade.needs_config_sync ss2.config_gen self.stack.config_gen = ok false := by
-    rw [hneeds self.stack.config_gen, hmask1]
-    simp
-  refine ⟨active, ss2, ?_, hshape, hflag, hneeds2, hiff, hrel2⟩
-  unfold iface.InterfaceOf.prepare_sockets_bootstrap
-  simp only [StackEffect.config_gen_eq]
-  rw [Std.bind_ok, hneed, Std.bind_ok, hsync, Std.bind_ok, href]
-
 end BootstrapAndSync
 
 #print axioms aux_gen_bit_ok
@@ -406,8 +276,4 @@ end BootstrapAndSync
 #print axioms needs_config_sync_aux_gen_self
 #print axioms config_gen_eq_iff
 #print axioms udp_acquiring_iff
-#print axioms refresh_ipv4_bootstrap_related
-#print axioms sync_sockets_slow_related
-#print axioms prepare_sockets_bootstrap_related
-
 end StackGlue.Poll

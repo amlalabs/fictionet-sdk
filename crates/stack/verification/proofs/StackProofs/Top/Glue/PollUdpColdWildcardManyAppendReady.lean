@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollUdpColdWildcardManyAppendReadyBody
+import StackProofs.Top.Glue.PollUdpColdWildcardManySizeFrame
+import StackProofs.Top.Glue.PollUdpColdWildcardAppendReady
 import StackProofs.Top.Glue.PollPublicRoutedUdpReadySend
 
 /-! # The boundary history of an ordinary ready send

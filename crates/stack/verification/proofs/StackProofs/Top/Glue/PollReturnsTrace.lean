@@ -24,12 +24,4 @@ theorem PublicTrace.tablesKept (calls : PublicTrace p initial final) {m : Public
     obtain ⟨_, _, _, next⟩ := public_call_steps call reached
     exact ih next (reached.tablesKept kept call)
 
-theorem public_net_other_calls_return (start : PublicNetStart p initial) (calls : PublicTrace p initial final)
-    (ask : PublicAsk p) (still : ask.movesFrames = false) (needs : ask.Needs final) : ask.Returns final := by
-  obtain ⟨_, _, reached⟩ := public_net_constructed_reached start
-  obtain ⟨_, reached, kept⟩ := calls.tablesKept reached (start.tablesKept reached)
-  exact reached.other_calls_return kept ask still needs
-
-#print axioms public_net_other_calls_return
-
 end StackGlue.Poll

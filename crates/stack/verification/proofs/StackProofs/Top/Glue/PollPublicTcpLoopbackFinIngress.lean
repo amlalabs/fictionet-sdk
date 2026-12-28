@@ -300,38 +300,7 @@ theorem loopback_native_take_peer_fin
     sequenceAt acknowledgmentAt encoded
   exact ⟨after, fields, run⟩
 
-/-- The actual IP/bare device receives the one exact queued FIN with the
-native writeback established above. -/
-theorem bare_ip_loopback_tcp_peer_fin_ingress
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {handle : sockets.TcpHandle}
-    {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
-    (first : LoopbackTcpFirstClosePoll ifc ss handle server client extra)
-    {room : Nat} (ready : LoopbackFinReceiveReady server room) (localFin : server.incarnation.send.fin = .None)
-    (clock : first.socketsAfter.tcp.host.clock = 0#u64) (now : server.now = 0#u64)
-    (wake : 0#u64 < server.incarnation.timers.wake)
-    (cookie : first.socketsAfter.tcp.host.cookie_sent_at = none)
-    (net : client.incarnation.ends.network = loopbackFinalAckNet)
-    (ends : server.incarnation.ends =
-      { network := loopbackFinalAckNet
-        local_port := client.incarnation.ends.remote_port
-        remote_port := client.incarnation.ends.local_port })
-    (sequenceAt : seq.wire server.incarnation.recv.next = ok first.sequence)
-    (acknowledgmentAt : seq.wire server.incarnation.send.una = ok first.acknowledgment)
-    (count : first.socketsAfter.tcp.count ≠ 0#usize) :
-    ∃ after : LoopbackTcpRow, LoopbackFinReceived server after ∧
-      let nativeHost := loopbackPeerFinHost first.socketsAfter.tcp.host server after first.sent extra
-      iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-        first.ifcAfter loopbackZeroInstant ⟨[first.frame], none⟩ (tableClocked first.socketsAfter 0#u64) =
-          ok (true, first.ifcAfter, ⟨[], none⟩, { first.socketsAfter with
-            tcp := { first.socketsAfter.tcp with host := nativeHost, now := 0#u64, due_at := 0#u64, input := true, touched := true }
-            arrived_changed := true }) := by
-  obtain ⟨after, fields, _, run⟩ := bare_ip_loopback_tcp_peer_fin_ingress_with_readback first
-    ready localFin clock now wake cookie net ends sequenceAt acknowledgmentAt count
-  exact ⟨after, fields, run⟩
-
 #print axioms loopback_native_take_peer_fin_with_readback
 #print axioms bare_ip_loopback_tcp_peer_fin_ingress_with_readback
 #print axioms loopback_native_take_peer_fin
-#print axioms bare_ip_loopback_tcp_peer_fin_ingress
-
 end StackGlue.Poll

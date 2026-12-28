@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingSyncState
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupDrop
 
 /-! # Entries and their indexes after entries left the front of some rows -/
@@ -20,15 +19,6 @@ theorem publicSourceDropsAt_cons (d : PublicSourceDrop) (drops : List PublicSour
       if d.slot = i then d :: publicSourceDropsAt drops i else publicSourceDropsAt drops i := by
   unfold publicSourceDropsAt; rw [List.filter_cons]; simp
 
-theorem publicSourceDropsAt_append (a b : List PublicSourceDrop) (i : Usize) :
-    publicSourceDropsAt (a ++ b) i = publicSourceDropsAt a i ++ publicSourceDropsAt b i := List.filter_append ..
-
-theorem publicSourceGone_append (a b : List PublicSourceDrop) (i : Usize) :
-    publicSourceGone (a ++ b) i = publicSourceGone a i + publicSourceGone b i := by
-  unfold publicSourceGone; rw [publicSourceDropsAt_append, List.length_append]
-
-@[simp] theorem publicSourceGone_nil : publicSourceGone [] = fun _ => 0 := rfl
-
 theorem publicSourceGone_one (d : PublicSourceDrop) : publicSourceGone [d] = coldWildcardOneGone d.slot := by
   funext i
   unfold publicSourceGone coldWildcardOneGone
@@ -39,19 +29,6 @@ theorem publicSourceGone_one (d : PublicSourceDrop) : publicSourceGone [d] = col
 
 theorem publicSourceAfterDrops_zero (entries : List PublicSourceEntry) :
     publicSourceAfterDrops (fun _ => 0) entries = entries := by simp [publicSourceAfterDrops]
-
-theorem publicSourceAfterDrops_add (gone later : Usize → Nat) (entries : List PublicSourceEntry) :
-    publicSourceAfterDrops later (publicSourceAfterDrops gone entries) =
-      publicSourceAfterDrops (fun i => gone i + later i) entries := by
-  unfold publicSourceAfterDrops
-  rw [List.filterMap_filterMap]
-  refine List.filterMap_congr fun e _ => ?_
-  by_cases h : e.pos < gone e.slot
-  · simp [h, Nat.lt_add_right (later e.slot) h]
-  · simp only [h, ↓reduceIte, Option.bind_some, PublicSourceEntry.at_pos, PublicSourceEntry.at_slot,
-      PublicSourceEntry.at_at, Nat.sub_sub]
-    congr 1
-    exact propext (by omega)
 
 theorem publicSourceLeft_eq (entries : List PublicSourceEntry) (i : Usize) :
     publicSourceLeft entries i = publicSourceAfterDrops (coldWildcardOneGone i) entries := by
@@ -79,25 +56,6 @@ theorem mem_publicSourceAfterDrops {gone : Usize → Nat} {entries : List Public
       simpa [Nat.sub_add_cancel (Nat.le_of_not_lt le)] using member
   · intro member
     exact ⟨_, member, by simp⟩
-
-theorem publicSourceOccAt_afterDrops (gone : Usize → Nat) (entries : List PublicSourceEntry) (i : Usize)
-    (k : Nat) : publicSourceOccAt (publicSourceAfterDrops gone entries) i k =
-      publicSourceOccAt entries i (gone i + k) := by
-  unfold publicSourceOccAt publicSourceAfterDrops
-  induction entries with
-  | nil => rfl
-  | cons e rest ih =>
-    rw [List.filterMap_cons, List.find?_cons]
-    by_cases slot : e.slot = i
-    · by_cases pos : e.pos = gone i + k
-      · simp [slot, pos]
-      · by_cases gone_ : e.pos < gone i
-        · simpa [slot, pos, gone_] using ih
-        · have : e.pos - gone i ≠ k := by omega
-          simpa [slot, pos, gone_, List.find?_cons, this] using ih
-    · by_cases gone_ : e.pos < gone e.slot
-      · simpa [slot, gone_] using ih
-      · simpa [slot, gone_, List.find?_cons] using ih
 
 theorem publicSourceOccAt_isSome (entries : List PublicSourceEntry) (i : Usize) (k : Nat) :
     (publicSourceOccAt entries i k).isSome = publicSourceAt entries i k := by
@@ -162,12 +120,6 @@ theorem publicSourceLookups_left_one (lookups : ColdWildcardLookups) (i : Usize)
   by_cases h : j = i
   · subst h; simp [ColdWildcardLookups.set]
   · simp [h, ColdWildcardLookups.set]
-
-theorem publicSourceLookups_left_add (lookups : ColdWildcardLookups) (gone later : Usize → Nat) :
-    (lookups.left gone).left later = lookups.left fun i => gone i + later i := by
-  funext i
-  unfold ColdWildcardLookups.left
-  by_cases a : gone i = 0 <;> by_cases b : later i = 0 <;> simp [a, b]
 
 theorem publicSourceLookups_left_zero (lookups : ColdWildcardLookups) : lookups.left (fun _ => 0) = lookups := rfl
 

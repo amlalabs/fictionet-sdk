@@ -192,68 +192,6 @@ theorem owned_udp_first_send {ss : AppVecSockets} {a : sockets.UdpHandle} {rowA 
   · unfold e sockets.UdpEntry.EMPTY
     rfl
 
-/-- The owned pair can bind two ports and queue a nonempty IPv4 datagram
-through the first public handle. The call names no source: the datagram carries `src`, the one the
-stack answers for the destination. The final first
-row holds exactly the supplied payload and destination port, and the second row is still empty. -/
-theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {mtu : U32} {ss s₁ s₂ : AppVecSockets} {a b : sockets.UdpHandle}
-    (start : StandardOwnedSocketStart id tcpKey udpKey mtu ss)
-    (pair : StandardOwnedUdpPair ss s₁ s₂ a b)
-    (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
-    (differentPorts : portA ≠ portB)
-    (ip src : Array U8 4#usize) (remoteValid : core.num.U32.from_be_bytes ip ≠ 0#u32)
-    (data : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452) :
-    ∃ (s₃ s₄ s₅ : AppVecSockets) (rowA rowB : Row) (m : Meta) (met : Slice Meta) (pay payloadRun : Slice U8),
-      ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧
-      ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
-      (∀ (RS MS : Std.Usize) (i : iface.InterfaceOf RS MS), i.stack.ip.host.v4_len.val ≤ 4 →
-        UdpSourceFor i.stack (.V4 ip) (some (.V4 src)) → data.length ≤ (udpLimits i.stack).1.val →
-        ownedUdpSend s₄ i a data ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), s₅)) ∧
-      s₅.udp.udp.rows.slice.val = [rowA, rowB] ∧
-      rowA.port = portA ∧ rowB.port = portB ∧
-      UdpQueue.View metaRead payloadRead rowA.tx [m] met pay ∧
-      m.local = .V4 src ∧ m.remote = .V4 ip ∧ m.port = portB ∧
-      Queue.front metaRead metaWrite payloadRead payloadWrite rowA.tx = ok (some m) ∧
-      Queue.front_run metaRead metaWrite payloadRead payloadWrite rowA.tx = ok payloadRun ∧
-      payloadRun.val = data.val ∧ payloadRun.val ≠ [] ∧
-      rowA.rx.len = 0#usize ∧ rowB.rx.len = 0#usize ∧ rowB.tx.len = 0#usize ∧
-      s₅.udp.entries = s₂.udp.entries ∧
-      sockets.udp.UdpSockets.row_of (vecUdpSocketsMemory .Off) s₅.udp a = ok (.Ok 0#usize) ∧
-      sockets.udp.UdpSockets.row_of (vecUdpSocketsMemory .Off) s₅.udp b = ok (.Ok 1#usize) ∧
-      rowA.address = none ∧ rowB.address = none ∧
-      m.entry = .Outbound portA .Unchecked 0#u8 none .Want ∧
-      m.len = data.len ∧ OwnedSocketIdle s₅ ∧ s₅.udp.count = 2#usize ∧
-      rowA.remote = none ∧ OwnedUdpReceiveSpace rowB := by
-  obtain ⟨s₃, s₄, rowA, rowB, bindA, bindB, rows, atA, atB, _, emptyRxA, emptyRxB, emptyTxA, emptyTxB,
-    addrA, checkedA, txStart, txTail, metaSize, paySize, entries, lookupA, addrB, idle,
-    count, remoteA, spaceB, ordinaryA, _⟩ :=
-    standard_owned_udp_pair_bind start pair portA portB nonzeroA nonzeroB differentPorts
-  have firstEntry : s₄.udp.entries.slice.val[0]? = some { sockets.UdpEntry.EMPTY with
-      tag := a.tag, generation := 1#u32, state := sockets.Use.Named } := by rw [entries, pair.entries]; rfl
-  obtain ⟨s₅, q, m, met, pay, payloadRun, send, frame, afterRows, view, loc, remote, toPort, len, outbound, reads,
-    exactBytes⟩ := owned_udp_first_send rows firstEntry lookupA addrA (atA ▸ nonzeroA) emptyTxA txStart txTail metaSize
-      paySize ip src remoteValid portB nonzeroB data fits (by rw [checkedA, ite_self]) (by simp)
-  have keptEntries : s₅.udp.entries = s₂.udp.entries :=
-    (congrArg (fun s : AppVecSockets => s.udp.entries) frame).trans entries
-  have sameLookup (h : sockets.UdpHandle) :
-      sockets.udp.UdpSockets.row_of udpMemory s₅.udp h =
-        sockets.udp.UdpSockets.row_of udpMemory s₂.udp h := by
-    unfold sockets.udp.UdpSockets.row_of
-    rw [keptEntries]
-  obtain ⟨_, _, firstLookup, secondLookup⟩ := standard_owned_udp_pair_lookup pair
-  have bytes : data.val ≠ [] := by
-    intro empty
-    change 0 < data.val.length at nonempty
-    simp [empty] at nonempty
-  exact ⟨s₃, s₄, s₅, _, rowB, m, met, pay, payloadRun, bindA, bindB, send, afterRows, atA, atB, view, loc, remote,
-    toPort, UdpQueue.front_view metaRead metaWrite payloadRead payloadWrite view, reads, exactBytes,
-    exactBytes ▸ bytes, emptyRxA, emptyRxB, emptyTxB, keptEntries, (sameLookup a).trans firstLookup,
-    (sameLookup b).trans secondLookup, addrA, addrB, atA ▸ outbound, len, by rw [frame]; exact { idle with },
-    by rw [frame]; exact count, remoteA, spaceB⟩
-
 #print axioms ownedUdpSend
 #print axioms owned_udp_first_send
-#print axioms standard_owned_udp_pair_send
-
 end StackGlue.Poll

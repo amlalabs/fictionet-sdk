@@ -36,7 +36,6 @@ local notation "R0" => (7172#usize)
 local notation "MB0" => standardMessages
 local notation "wireBytes" l => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
 
-private abbrev udpMem := vecUdpMemory .Off
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 private abbrev UdpRow := fictionet_layer_udp.Socket (alloc.vec.Vec fictionet_layer_udp.Meta)
   (alloc.vec.Vec U8)

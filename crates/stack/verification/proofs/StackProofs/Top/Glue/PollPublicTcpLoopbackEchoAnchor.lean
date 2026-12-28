@@ -27,9 +27,6 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
-
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
 private theorem thenOk2 {α β γ : Type} {run : Result (α × β)} {a : α} {b : β}
@@ -367,64 +364,6 @@ def LoopbackListenerReplenishTail.extraEntry {serverPort : U16} :
     LoopbackListenerReplenishTail serverPort → Option sockets.TcpEntry
   | .fullUnarmed => none
   | .withRearm _ e _ _ _ _ _ _ _ _ _ _ _ _ => some e
-
-/-- Reached post-handshake bare-IP loopback `Established` server/client pair
-anchor (`row 0` accepted server, `row 1` client, optional `row 2` replenished
-listener), independent of how the 3-way handshake was discharged. -/
-structure LoopbackTcpEstablishedPairAnchor (serverPort clientPort : U16)
-    (tail : LoopbackListenerReplenishTail serverPort) where
-  iface0 : iface.InterfaceOf R0 MB0
-  ss0 : AppVecSockets
-  serverRow0 : LoopbackTcpRow
-  clientRow0 : LoopbackTcpRow
-  serverEntry0 : sockets.TcpEntry
-  clientEntry0 : sockets.TcpEntry
-  hAccepted : sockets.TcpHandle
-  hClient : sockets.TcpHandle
-  serverSeq0 : U64
-  clientSeq0 : U64
-  portsNe : serverPort ≠ clientPort
-  quiet0 : BareIpLoopbackStackQuiet iface0.stack
-  iface0Now : iface0.now = loopbackZeroInstant
-  iface0Changed : iface0.changed = false
-  ss0ConfigGen : ss0.config_gen = iface0.stack.config_gen
-  hostRows : ss0.tcp.host.rows = loopbackTcpRowsOf serverRow0 clientRow0 tail.extraRow
-  hostClock : ss0.tcp.host.clock = 0#u64
-  hostMtu : ss0.tcp.host.device_mtu = 1500#u32
-  hostOwedLen : ss0.tcp.host.owed_len = 0#usize
-  hostDeferredMask : ss0.tcp.host.deferred_mask = 0#u8
-  hostPrepared : ss0.tcp.host.prepared = .Nothing
-  hostReportsOwed : ss0.tcp.host.reports_owed = false
-  hostCookieNone : ss0.tcp.host.cookie_sent_at = none
-  hostMicros : ss0.tcp.host.micros = 0#u64
-  tcpNow : ss0.tcp.now = 0#u64
-  tcpDueAt : ss0.tcp.due_at = 0#u64
-  tcpPending : ss0.tcp.pending = false
-  tcpRoomGiven : ss0.tcp.room_given = false
-  tcpEntries : ss0.tcp.entries.val = loopbackEntriesList serverEntry0 clientEntry0 tail.extraEntry
-  /-- No octet was shown to any socket. -/
-  noneShown : LoopbackNoneShown ss0.tcp
-  tcpCount : ss0.tcp.count = match tail with | .fullUnarmed => 2#usize | .withRearm .. => 3#usize
-  udpCount : ss0.udp.count = 0#usize
-  udpSendErr : ss0.udp.udp.send_error = none
-  serverEntryNamed : serverEntry0.state = .Named
-  serverEntryOpened : serverEntry0.opened = some serverRow0.generation
-  serverEntryGenLt : serverEntry0.generation < core.num.U32.MAX
-  clientEntryNamed : clientEntry0.state = .Named
-  clientEntryOpened : clientEntry0.opened = some clientRow0.generation
-  hAcceptedRow : hAccepted.row = 0#u32
-  hAcceptedTag : hAccepted.tag = serverEntry0.tag
-  hAcceptedTagOf : sockets.tag_of ss0.tcp.set serverEntry0.generation = ok hAccepted.tag
-  hAcceptedTagNz : hAccepted.tag ≠ 0#u64
-  hClientRow : hClient.row = 1#u32
-  hClientTag : hClient.tag = clientEntry0.tag
-  hClientTagNz : hClient.tag ≠ 0#u64
-  serverEst : LoopbackTcpEstablishedRowFields serverRow0 serverPort clientPort serverSeq0 clientSeq0
-  clientEst : LoopbackTcpEstablishedRowFields clientRow0 clientPort serverPort clientSeq0 serverSeq0
-  lookupAccepted : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss0.tcp hAccepted = ok (.Ok 0#usize)
-  lookupClient : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss0.tcp hClient = ok (.Ok 1#usize)
-  recvNameAccepted : sockets.tcp_data.TcpSockets.recv_name vecTcpSocketsMemory ss0.tcp 0#usize =
-    ok (.Ok { row := 0#usize, generation := serverRow0.generation })
 
 #print axioms finish_egress_poll_no_pending
 #print axioms finish_egress_poll_leaving_slot0_open

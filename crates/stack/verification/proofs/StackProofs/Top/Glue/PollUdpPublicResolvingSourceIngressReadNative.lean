@@ -196,18 +196,6 @@ theorem UdpHeadFound.recv {udp : sockets.UdpMemory UM UE U P Rows Addr}
     uncurry_apply_pair]
   rfl
 
-/-- The sockets `Truncated` returned hold the same datagram first. -/
-theorem UdpHeadFound.kept {udp : sockets.UdpMemory UM UE U P Rows Addr} (storage : UdpStorageLaws (memRn udp))
-    {us : UdpSocks} {handle : sockets.UdpHandle} {slot : Usize} {row : Socket U P}
-    {back : Option (Socket U P) → Rows} {m : Meta} {rest : List Meta} {met : Slice Meta} {pay : Slice U8}
-    (head : UdpHeadFound udp us handle slot row back m rest met pay) :
-    ∃ back', UdpHeadFound udp (udpRowPut us back row) handle slot row back' m rest met pay := by
-  obtain ⟨_, after⟩ := storage.rows.2.1 us.udp.rows slot row back head.access row
-  have read : (rowsRn udp).row (back (some row)) slot = ok (some row) := by rw [after]; simp
-  obtain ⟨place, back', read', access⟩ := storage.rows.1 (back (some row)) slot
-  obtain rfl := Library.ok_inj (read'.symm.trans read)
-  exact ⟨back', head.rowOf, read, access, head.view, head.datagram⟩
-
 /-- What both reads find for a handle: a datagram, or nothing, and then what each
 of them returns. -/
 private theorem udp_head_or_none {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -298,30 +286,9 @@ theorem native_udp_recv_slice_of_run {udp : sockets.UdpMemory UM UE U P Rows Add
     | Truncated => exact (plain rfl).elim
     | InvalidHandle | WouldBlock => exact ⟨rfl, none_⟩
 
-/-- After `Truncated`, a read into a buffer that holds it takes the same datagram,
-from the same row. -/
-theorem native_udp_recv_slice_retry {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (storage : UdpStorageLaws (memRn udp)) {us us' : UdpSocks} {handle : sockets.UdpHandle}
-    {out out' next : Slice U8} (reads : UdpRxReadable udp us)
-    (short : sockets.udp_calls.UdpSockets.recv_slice udp us handle out = ok (.Err .Truncated, us', out')) :
-    ∃ slot row back m rest met pay back', UdpHeadFound udp us handle slot row back m rest met pay ∧
-      UdpHeadFound udp us' handle slot row back' m rest met pay ∧
-      ((udpReadOctets pay.val m).length ≤ next.length → ∃ rx' size next',
-        UdpHeadPopped udp row rx' rest met pay ∧
-        sockets.udp_calls.UdpSockets.recv_slice udp us' handle next =
-          ok (.Ok (size, udpReadPeer m), udpRowPut us' back' { row with rx := rx' }, next') ∧
-        size.val = (udpReadOctets pay.val m).length ∧
-        next'.val = udpReadOctets pay.val m ++ next.val.drop size.val) := by
-  obtain ⟨_, slot, row, back, m, rest, met, pay, head, _, rfl⟩ := native_udp_recv_slice_of_run storage reads short
-  obtain ⟨back', again⟩ := head.kept storage
-  exact ⟨slot, row, back, m, rest, met, pay, back', head, again, fun fits => again.recv_slice fits⟩
-
 #print axioms native_udp_recv_of_run
 #print axioms native_udp_recv_slice_of_run
-#print axioms UdpHeadFound.kept
 #print axioms UdpHeadFound.recv_slice
 #print axioms UdpHeadFound.recv_slice_short
 #print axioms UdpHeadFound.recv
-#print axioms native_udp_recv_slice_retry
-
 end StackGlue.Poll

@@ -1,5 +1,6 @@
 import StackProofs.Effect.Sockets.PullTransports
-import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressGuardedPullAllRun
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressGuardedPullAllTotals
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingRefill
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressGuardedPullAllTcp
 
 /-! # `SocketSet.pull_transports` with both report histories
@@ -14,15 +15,12 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
-variable {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {TM UM TE UE B G C O U P Rows Addr : Type}
 
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-variable {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
 
 /-- A report one of the two transports handed up. -/
 inductive TransportReport where

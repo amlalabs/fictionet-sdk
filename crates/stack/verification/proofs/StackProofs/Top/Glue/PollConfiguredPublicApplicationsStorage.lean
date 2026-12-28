@@ -17,7 +17,7 @@ namespace StackGlue.Poll
 
 section StandardStorageApplications
 
-variable {R MB : Usize} {D : Type} {driver : device.Device D}
+variable {R MB : Usize} {D : Type}
 
 /-- Borrowed `&mut [T]` TCP arena bundle. -/
 abbrev AppBorrowTcpArenas :=
@@ -50,23 +50,6 @@ abbrev AppBorrowSockets :=
     (Slice fictionet_layer_tcp.Owed) (Slice sockets.UdpEntry)
     (Slice fictionet_layer_udp.Meta) (Slice U8)
     (Slice (fictionet_layer_udp.Socket (Slice fictionet_layer_udp.Meta) (Slice U8))) UdpAddresses
-
-/-- Borrowed `&mut [T]` egress state. -/
-abbrev AppBorrowState (R MB : Usize) (D : Type) :=
-  EgressState R MB D Unit Unit (Slice sockets.TcpEntry) (Slice sockets.UdpEntry) (Slice U8)
-    (Slice fictionet_layer_tcp.assemble.Run)
-    (Slice (fictionet_layer_tcp.conn.Conn (Slice U8) (Slice fictionet_layer_tcp.assemble.Run)))
-    (Slice fictionet_layer_tcp.Owed)
-    (Slice fictionet_layer_udp.Meta) (Slice U8)
-    (Slice (fictionet_layer_udp.Socket (Slice fictionet_layer_udp.Meta) (Slice U8))) UdpAddresses
-
-/-- Owned `Vec<T>` TCP arena bundle. -/
-abbrev AppVecTcpArenas :=
-  fictionet_layer_tcp.memory.Arenas Unit (alloc.vec.Vec U8)
-    (alloc.vec.Vec fictionet_layer_tcp.assemble.Run)
-    (alloc.vec.Vec (fictionet_layer_tcp.conn.Conn (alloc.vec.Vec U8)
-      (alloc.vec.Vec fictionet_layer_tcp.assemble.Run)))
-    (alloc.vec.Vec fictionet_layer_tcp.Owed)
 
 /-- Owned `Vec<T>` TCP host state. -/
 abbrev AppVecTcpHost :=

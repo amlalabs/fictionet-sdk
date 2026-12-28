@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynRx
+import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynRxNative
 import TcpLayer.Lemmas.Close.Arrive.Spec.Frames
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp

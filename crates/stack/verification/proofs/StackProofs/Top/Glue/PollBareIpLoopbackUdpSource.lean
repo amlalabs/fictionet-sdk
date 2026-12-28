@@ -37,7 +37,6 @@ private theorem reads_addresses (ad : UdpAddresses) :
   unfold memory.Addresses.Insts.Fictionet_layer_udpMemoryAddressList.any_ip
   rfl
 
-private abbrev localIp := addresses.Address.V4 (core.num.U32.to_be_bytes bareIpLoopbackCidr.address)
 private abbrev wildcard4 : addresses.Address := .V4 (Array.repeat 4#usize 0#u8)
 private abbrev wildcard6 : addresses.Address := .V6 (Array.repeat 16#usize 0#u8)
 
@@ -75,88 +74,6 @@ private theorem check_empty_queue (q : OwnedQueue) (ad : UdpAddresses)
     simp
   exact thenOk read rfl
 
-private theorem check_one_queue (q : OwnedQueue) (ad : UdpAddresses)
-    (m : Meta) (met : Slice Meta) (pay : Slice U8)
-    (view : UdpQueue.View metaRead payloadRead q [m] met pay)
-    (port : U16) (tos : U8) (hopLimit : Option U8) (df : fictionet_interface_datagrams.DfMode)
-    (entry : m.entry = .Outbound port .Unchecked tos hopLimit df)
-    (localAddr : m.local = localIp)
-    (ip : Array U8 4#usize) (remote : m.remote = .V4 ip) :
-    ∃ q' met', Queue.check_sources metaRead metaWrite payloadRead payloadWrite mem.AddressListInst
-        q bareIpLoopbackCidr.address 0#u128 ad = ok q' ∧
-      q'.payload = q.payload ∧
-      UdpQueue.View metaRead payloadRead q'
-        [{ m with entry := .Outbound port .Held tos hopLimit df }] met' pay := by
-  have one : q.len = 1#usize := UScalar.eq_of_val_eq view.len
-  have start : q.start.val < (Slice.len met).val := by simpa [Slice.len, Slice.length] using view.start
-  have readStart : met.val[q.start.val]? = some m := by
-    have slot := view.slots 0 (by simp)
-    simpa [Nat.mod_eq_of_lt view.start] using slot
-  obtain ⟨slot, slotRun, slotValue⟩ :=
-    UdpLayerRfc.wrap_slot_spec q.start (Slice.len met) (by omega)
-  have sameSlot : slot = q.start := by
-    apply UScalar.eq_of_val_eq
-    rw [slotValue, Nat.mod_eq_of_lt start]
-  have wrap : wrap_slot q.start met.len = ok q.start := sameSlot ▸ slotRun
-  obtain ⟨selected, index, indexValue⟩ := Library.ok_of_spec (Slice.index_usize_spec met q.start view.start)
-  have actual : selected = m := by
-    rw [List.getElem?_eq_getElem view.start] at readStart
-    exact indexValue.trans (Option.some.inj readStart)
-  have indexRun : Slice.index_usize met q.start = ok m := index.trans (congrArg ok actual)
-  let m' := { m with entry := .Outbound port .Held tos hopLimit df }
-  let met' := met.set q.start m'
-  let q' := { q with «meta» := alloc.vec.Vec.mk met' }
-  have refMeta : metaRead.as_ref (alloc.vec.Vec.mk met') = ok met' := rfl
-  have asMut : metaWrite.as_mut q.meta = ok (met, alloc.vec.Vec.mk) := by
-    unfold metaWrite mem vecUdpMemory
-    have same : q.meta.slice = met := Result.ok_injective view.hmeta
-    exact congrArg (fun s => ok (s, alloc.vec.Vec.mk)) same
-  have indexMut : Slice.index_mut_usize met q.start = ok (m, fun x => met.set q.start x) := by
-    unfold Slice.index_mut_usize
-    exact thenOk indexRun rfl
-  have done : Queue.check_sources_loop metaRead metaWrite mem.AddressListInst q'.meta
-      q.start q.len bareIpLoopbackCidr.address 0#u128 ad met.len q.len = ok q'.meta := by
-    rw [Queue.check_sources_loop]
-    simp
-  have family : same_family m.local m.remote = ok true := by rw [localAddr, remote]; rfl
-  have checkHeld : check mem.AddressListInst bareIpLoopbackCidr.address 0#u128 ad m.local = ok .Held := by
-    rw [localAddr]
-    exact bare_ip_loopback_held ad
-  have loop : Queue.check_sources_loop metaRead metaWrite mem.AddressListInst q.meta
-      q.start q.len bareIpLoopbackCidr.address 0#u128 ad met.len 0#usize = ok q'.meta := by
-    rw [Queue.check_sources_loop]
-    simp only [one, show (0#usize : Usize) < 1#usize by decide, ↓reduceIte]
-    apply thenOk (StackDifftest.usize_add_eq q.start 0#usize q.start (by simp))
-    apply thenOk wrap
-    apply thenOk view.hmeta
-    apply thenOk indexRun
-    rw [entry]
-    simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, family, checkHeld]
-    obtain ⟨top, shifted, -⟩ := UdpEffect.group4_shift (core.num.U32.from_be_bytes (core.num.U32.to_be_bytes bareIpLoopbackCidr.address))
-    simp only [localAddr, lift, Std.bind_ok, shifted, Bool.and_false,
-      Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    apply thenOk asMut
-    apply thenOk indexMut
-    exact thenOk (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl) (by rw [← one]; exact done)
-  have sameLength : met'.length = met.length := by simp [met', Slice.length, Slice.set_val_eq]
-  have newSlot : met'.val[q.start.val]? = some m' := by
-    rw [show met' = met.set q.start m' from rfl, Slice.set_val_eq]
-    exact List.getElem?_set_self view.start
-  refine ⟨q', met', ?_, rfl, ?_⟩
-  · unfold Queue.check_sources
-    exact thenOk view.hmeta (thenOk loop rfl)
-  · refine ⟨refMeta, view.hpay, ?_, view.len, ?_, ?_, ?_, ?_, view.fitsP, ?_⟩
-    · rw [sameLength]; exact view.entries
-    · rw [sameLength]; exact view.room
-    · rw [sameLength]; exact view.start
-    · intro k valid
-      have zero : k = 0 := by simp at valid; omega
-      subst k
-      change met'.val[(q.start.val + 0) % met'.length]? = some m'
-      rwa [sameLength, Nat.add_zero, Nat.mod_eq_of_lt view.start]
-    · exact view.layout
-    · rw [sameLength]; exact view.fitsM
-
 private theorem check_socket (row : Row) (q' : OwnedQueue) (ad : UdpAddresses)
     (anyAddress : row.address = none)
     (queueRun : Queue.check_sources metaRead metaWrite payloadRead payloadWrite mem.AddressListInst
@@ -167,27 +84,6 @@ private theorem check_socket (row : Row) (q' : OwnedQueue) (ad : UdpAddresses)
   unfold Socket.check_source
   simp only [anyAddress, check4_held, check6_unspecified, Std.bind_ok, queueRun]
   rfl
-
-/-- The actual queued-send source check on the configured bare-IP loopback marks
-the datagram's source, which stands for the host's address, held, preserving the datagram and all its bytes. -/
-theorem bare_ip_loopback_check_queued_send (row : Row) (ad : UdpAddresses)
-    (m : Meta) (met : Slice Meta) (pay : Slice U8)
-    (view : UdpQueue.View metaRead payloadRead row.tx [m] met pay)
-    (anyAddress : row.address = none)
-    (port : U16) (tos : U8) (hopLimit : Option U8) (df : fictionet_interface_datagrams.DfMode)
-    (entry : m.entry = .Outbound port .Unchecked tos hopLimit df)
-    (localAddr : m.local = localIp)
-    (ip : Array U8 4#usize) (remote : m.remote = .V4 ip) :
-    ∃ row' met',
-      Socket.check_source metaRead metaWrite payloadRead payloadWrite mem.AddressListInst
-        row bareIpLoopbackCidr.address 0#u128 ad = ok row' ∧
-      row'.checked4 = .Held ∧ row'.rx = row.rx ∧ row'.tx.payload = row.tx.payload ∧
-      (UdpQueue.View metaRead payloadRead row'.tx
-        [{ m with entry := .Outbound port .Held tos hopLimit df }] met' pay) ∧
-      row' = { row with address := none, checked4 := .Held, checked6 := .Unchecked, tx := row'.tx } := by
-  obtain ⟨q', met', run, bytes, checked⟩ :=
-    check_one_queue row.tx ad m met pay view port tos hopLimit df entry localAddr ip remote
-  exact ⟨_, met', check_socket row q' ad anyAddress run, rfl, rfl, bytes, checked, rfl⟩
 
 /-- A bound wildcard row with an empty send queue can be synchronized
 without changing either of its queues. -/
@@ -282,7 +178,6 @@ theorem bare_ip_loopback_check_pair (u : AppVecUdpState) (rowA rowB a' b' : Row)
   exact thenOk (by rw [src6]; exact loop) rfl
 
 #print axioms bare_ip_loopback_check_pair
-#print axioms bare_ip_loopback_check_queued_send
 #print axioms bare_ip_loopback_check_empty_send
 
 end StackGlue.Poll

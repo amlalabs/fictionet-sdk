@@ -51,19 +51,4 @@ theorem PublicReached.ip_left {p : PublicProfile} {state : p.State} {m : PublicM
   obtain ⟨done, later, log, kept, control, busy⟩ := reached.ipRel.1.left_only reached.covered before b after same
   exact ⟨done, later, log, kept, control, busy.any_start⟩
 
-/-- **The record of IP is explained after any public calls.** The record is the one
-`public_net_trace_correspondence` gives. -/
-theorem public_calls_controlled (p : PublicProfile) {initial final : p.State}
-    (start : PublicNetStart p initial) (calls : PublicTrace p initial final) :
-    ∃ initialModel finalModel events,
-      p.InitialModel start initialModel ∧ PublicReplay p calls initialModel finalModel events ∧
-      PublicReached p final finalModel ∧
-      ∃ st, ControlRun finalModel.base.ipCfg
-        (ipEvolvedStart finalModel.base.ipCfg [] [] [] publicInitialSix finalModel.base.ipStart)
-        finalModel.ipLog st := by
-  obtain ⟨initialModel, finalModel, events, _, _, made, -, replay, reached, -⟩ :=
-    public_net_trace_correspondence p start calls
-  exact ⟨initialModel, finalModel, events, made, replay, reached,
-    reached.controlled.imp fun _ => (·.1.control)⟩
-
 end StackGlue.Poll

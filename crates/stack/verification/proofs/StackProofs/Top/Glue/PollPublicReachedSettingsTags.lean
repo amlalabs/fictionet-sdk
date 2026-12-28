@@ -29,26 +29,6 @@ structure TcpNamedTagged (tcp : sockets.TcpMemory TM TE B G C O) (table : TcpSoc
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-/-- The handle of a row in use has a tag other than 0. -/
-theorem TcpNamedTagged.tcp_at {ss : Socks} (table : TcpNamedTagged tcp ss.tcp) {row : Usize}
-    {handle : sockets.TcpHandle} (ran : sockets.SocketSet.tcp_at tcp udp ss row = ok (some handle)) :
-    handle.tag ≠ 0#u64 := by
-  unfold sockets.SocketSet.tcp_at sockets.tcp.TcpSockets.handle_at at ran
-  obtain ⟨entries, read, ran⟩ := Library.bind_ok_inv ran
-  simp only [core.slice.Slice.get, Std.bind_ok] at ran
-  cases here : entries[row]? with
-  | none => rw [here] at ran; cases Library.ok_inj ran
-  | some entry =>
-    rw [here] at ran
-    obtain ⟨place, _, ran⟩ := Library.bind_ok_inv ran
-    cases state : entry.state with
-    | Free | Leaving => rw [state] at ran; cases Library.ok_inj ran
-    | Named =>
-      rw [state] at ran
-      cases place with
-      | none => cases Library.ok_inj ran
-      | some _ => cases Library.ok_inj ran; exact table.tagged entries read row.val entry here state
-
 variable (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
   tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
 include entriesLaw
@@ -122,20 +102,5 @@ theorem socketSet_new_tcp_named_tagged {id : U32} {tcpHost : fictionet_layer_tcp
   rw [empty i entry found, sockets.TcpEntry.EMPTY] at state
   cases state
 
-/-- After any sequence of public calls on a new socket set, the handle `tcp_at`
-gives has a tag other than 0. -/
-theorem socketSet_history_tcp_at_tagged {id : U32} {tcpHost : fictionet_layer_tcp.Tcp TM B G C O} {tcpEntries : TE}
-    {udpLayer : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE} {caps : sockets.Capacities}
-    {start reached : Socks}
-    (constructed : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpLayer, udpEntries) caps =
-      ok (.Ok start))
-    (history : Relation.ReflTransGen (SocketSetStep tcp udp) start reached) {row : Usize}
-    {handle : sockets.TcpHandle} (ran : sockets.SocketSet.tcp_at tcp udp reached row = ok (some handle)) :
-    handle.tag ≠ 0#u64 :=
-  ((tcpNamedTagged_frame entriesLaw).history (tcpNamedTagged_set entriesLaw) history
-    (socketSet_new_tcp_named_tagged entriesLaw constructed)).tcp_at ran
-
 #print axioms socketSet_new_tcp_named_tagged
-#print axioms socketSet_history_tcp_at_tagged
-
 end StackGlue.Poll

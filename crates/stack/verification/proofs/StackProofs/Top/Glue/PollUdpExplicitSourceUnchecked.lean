@@ -39,23 +39,4 @@ structure ExplicitUdpEntry (occ : ExplicitUdpOccurrence) (sc : SourceCheck)
   octetsEq : octetsOf pay m = occ.payload
   lenEq : m.len.val = occ.payload.length
 
-section ExplicitUdpSend
-
-variable {UM UE U P Rows Addr : Type}
-local notation "UdpState" => Udp UM U P Rows Addr
-local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
-
-/-- The row `occ.slot` of `s` is `sock`, and its send queue holds `before`, then
-`occ`'s entry `m`, then `after`, oldest first. -/
-structure ExplicitUdpAt (mem : memory.Memory UM U P Rows Addr) (s : UdpState)
-    (occ : ExplicitUdpOccurrence) (sc : SourceCheck) (sock : Socket U P)
-    (before : List Meta) (m : Meta) (after : List Meta) (met : Slice Meta) (pay : Slice U8) :
-    Prop where
-  rowAt : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows occ.slot = ok (some sock)
-  view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst
-    mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx (before ++ [m] ++ after) met pay
-  entry : ExplicitUdpEntry occ sc pay.val m
-
-end ExplicitUdpSend
-
 end StackGlue.Poll

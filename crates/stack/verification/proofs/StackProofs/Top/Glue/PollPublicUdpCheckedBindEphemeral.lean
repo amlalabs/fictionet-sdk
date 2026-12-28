@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicUdpCheckedBindRefusal
+import StackProofs.Top.Glue.PollPublicUdpCheckedBindNative
 import UdpLayer.Lemmas.Sim.BindFrame
 import StorageLaws
 

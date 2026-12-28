@@ -261,39 +261,6 @@ theorem bare_ip_loopback_tcp_fourth_close_poll_of_sockets
     frameLength := frameLen, ipv4 := encoding, ihl, total, tos, mf, offset := off, protocol := proto
     source, destination := dest, payload }⟩
 
-/-- Complete the actual fourth close poll after the reverse FIN's exact
-native ingress certificate. Pending released-server entries are swept
-without settling the still-open LastAck server. -/
-theorem bare_ip_loopback_tcp_fourth_close_poll
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
-    {handle : sockets.TcpHandle} {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
-    (third : LoopbackTcpThirdClosePoll ifc ss packet handle server client extra)
-    (receiver : LoopbackTcpRow) (state : receiver.incarnation.state = .TimeWait)
-    (ackOwed : receiver.incarnation.ack_owed = true)
-    (fields : LoopbackFinAckNativeFields receiver)
-    (receive : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
-      vecTcpSocketsMemory udpSockMem third.ifcAfter loopbackZeroInstant ⟨[third.frame], none⟩ (tableClocked third.socketsAfter 0#u64) =
-      ok (true, third.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets third.socketsAfter
-        (loopbackReverseFinHost third.socketsAfter.tcp.host third.sent client receiver extra)))
-    (clock : client.now = 0#u64) (fine : third.socketsAfter.tcp.host.micros = 0#u64)
-    (owed : third.socketsAfter.tcp.host.owed_len = 0#usize)
-    (deferred : third.socketsAfter.tcp.host.deferred_mask = 0#u8)
-    (reportsBefore : third.socketsAfter.tcp.host.reports_owed = false)
-    (clientReports : client.reports.pending = false) (receivedReports : receiver.reports.pending = false)
-    (room : third.socketsAfter.tcp.room_given = false)
-    (pending : third.socketsAfter.tcp.pending = false ∨ Nonempty (LoopbackFinStillLeaving third.socketsAfter extra))
-    (now : third.ifcAfter.now = loopbackZeroInstant) (unchanged : third.ifcAfter.changed = false)
-    (synced : third.socketsAfter.config_gen = third.ifcAfter.stack.config_gen)
-    (udpErr : third.socketsAfter.udp.udp.send_error = none) (udpCount : third.socketsAfter.udp.count = 0#usize)
-    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
-    Nonempty (LoopbackTcpFourthClosePoll third.ifcAfter third.socketsAfter third.frame third.sent receiver extra) := by
-  exact bare_ip_loopback_tcp_fourth_close_poll_of_sockets third.ifcAfter third.socketsAfter third.frame
-    third.sent client extra third.quiet third.turn third.sentState third.sentWake third.sentOwes receiver state
-    ackOwed fields receive clock fine owed deferred reportsBefore clientReports receivedReports room pending
-    now unchanged synced udpErr udpCount third.udpQuiet spareQuiet
-
 #print axioms loopback_native_time_wait_ack_plan
 #print axioms bare_ip_loopback_tcp_fourth_close_poll_of_sockets
-#print axioms bare_ip_loopback_tcp_fourth_close_poll
-
 end StackGlue.Poll

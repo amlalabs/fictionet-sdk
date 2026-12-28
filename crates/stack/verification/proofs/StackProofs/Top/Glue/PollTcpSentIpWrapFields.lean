@@ -1,4 +1,7 @@
-import StackProofs.Top.Glue.PollEntryUdpErrors
+import StackProofs.Top.Glue.PollEntryPrefix
+import StackProofs.Top.Glue.PollCachedGuardsCore
+import StackProofs.Top.Glue.PollUdpUnblocked
+import UdpLayer.Effect.ResolutionFailure
 import IpLayer.Top.LaterClock
 import IpLayer.Effect.Host.CacheHop4
 
@@ -345,77 +348,6 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
         last6_fresh_at_tick := fun hRoutes _ => Or.inr (hw6Shape.2 (hhostShape.2.2.2.2.2 hRoutes)) }
 
 /-! ## Section 2: Unconditional transfer of `IpPrepareQuietAt` across `Ip.wrap` -/
-
-theorem set_now_eq_self_inv {h : IpWrapStackHost R MB} {tick : U64}
-    (hsn : Host.set_now (ipMem R MB) h (Machines.callNow tick) = ok h) :
-    (Machines.callNow tick).val ≤ h.now.val ∧
-    Machines.callNow tick < h.last4_until ∧
-    Machines.callNow tick < h.last6_until := by
-  unfold Host.set_now at hsn
-  rw [Machines.call_time_eq, callNow_callNow_eq, bind_ok] at hsn
-  obtain ⟨clock, pick, hsn⟩ := Library.bind_ok_inv hsn
-  have hClock := IpLayerHost.later_clock_val pick
-  obtain ⟨⟨p4, u4⟩, hp4, hsn⟩ := Library.bind_ok_inv hsn
-  simp only [uncurry_apply_pair] at hsn
-  have hlt4 : Machines.callNow tick < u4 := by
-    split at hp4
-    · cases (Library.ok_pair_inj hp4).2; exact callNow_lt_u64_max tick
-    · rename_i hge; cases (Library.ok_pair_inj hp4).2
-      have : ¬ (h.last4_until.val ≤ (Machines.callNow tick).val) := hge
-      show (Machines.callNow tick).val < h.last4_until.val; omega
-  split at hsn
-  · have heq := Library.ok_inj hsn
-    have hnow : clock = h.now := congrArg Host.now heq
-    have hu4 := congrArg Host.last4_until heq
-    have hu6 := congrArg Host.last6_until heq
-    exact ⟨by rw [← hnow]; omega, hu4 ▸ hlt4, hu6 ▸ callNow_lt_u64_max tick⟩
-  · rename_i hge6
-    have heq := Library.ok_inj hsn
-    have hnow : clock = h.now := congrArg Host.now heq
-    have hu4 := congrArg Host.last4_until heq
-    have hlt6 : Machines.callNow tick < h.last6_until := by
-      have : ¬ (h.last6_until.val ≤ (Machines.callNow tick).val) := hge6
-      show (Machines.callNow tick).val < h.last6_until.val; omega
-    exact ⟨by rw [← hnow]; omega, hu4 ▸ hlt4, hlt6⟩
-
-theorem set_now_eq_self_of_parts {h : IpWrapStackHost R MB} {tick : U64}
-    (hnow : (Machines.callNow tick).val ≤ h.now.val)
-    (hlt4 : Machines.callNow tick < h.last4_until)
-    (hlt6 : Machines.callNow tick < h.last6_until) :
-    Host.set_now (ipMem R MB) h (Machines.callNow tick) = ok h := by
-  unfold Host.set_now
-  rw [Machines.call_time_eq, callNow_callNow_eq, bind_ok, IpLayerHost.later_clock_of_ge hnow, bind_ok]
-  simp only [not_le_of_gt hlt4, not_le_of_gt hlt6, ↓reduceIte, bind_ok, uncurry_apply_pair]
-
-theorem bind_eq_of_eq {α β : Type} {x : Result α} {a : α} {f : α → Result β}
-    {r : Result β} (hx : x = ok a) (hf : f a = r) : Std.bind x f = r := by
-  rw [hx, bind_ok, hf]
-
-theorem settle_owed_transfer {ip ip' : StackDriven.IpState R MB} {tick : U64}
-    (f : IpWrapFieldsPreserved ip ip' tick)
-    (heff : core.cmp.impls.OrdU64.max (Machines.callNow tick) ip'.host.now =
-      core.cmp.impls.OrdU64.max (Machines.callNow tick) ip.host.now)
-    (hset : Host.settle_owed (ipMem R MB) ip.host (Machines.callNow tick) = ok ip.host) :
-    Host.settle_owed (ipMem R MB) ip'.host (Machines.callNow tick) = ok ip'.host := by
-  unfold Host.settle_owed at hset ⊢
-  rw [f.has_pmtu6, f.path_mtu_entries, f.pmtu6, f.payload_max, f.config, f.icmp]
-  obtain ⟨⟨p, cnt⟩, hp, hset⟩ := Library.bind_ok_inv hset
-  rw [hp, bind_ok]; simp only [uncurry_apply_pair] at hset ⊢
-  obtain ⟨s, hs, hset⟩ := Library.bind_ok_inv hset; rw [hs, bind_ok]
-  obtain ⟨entries, hent, hset⟩ := Library.bind_ok_inv hset; rw [hent, bind_ok]
-  simp only [lift, bind_ok] at hset ⊢
-  rw [heff]
-  obtain ⟨⟨dropped, next⟩, hff, hset⟩ := Library.bind_ok_inv hset
-  refine bind_eq_of_eq hff ?_
-  simp only [uncurry_apply_pair, IpLayerHost.host_tick_spec, bind_ok] at hset ⊢
-  have same : next = ip.host.icmp ∧ p = ip.host.path_mtu_entries := by
-    split at hset <;>
-      exact ⟨congrArg Host.icmp (Library.ok_inj hset), congrArg Host.path_mtu_entries (Library.ok_inj hset)⟩
-  have late : ¬ Machines.callNow (Machines.callNow tick) > ip'.host.now := by
-    rw [callNow_callNow_eq, f.now_eq]
-    exact Nat.not_lt.mpr (by rw [core.cmp.impls.OrdU64.max_val]; exact Nat.le_max_left _ _)
-  rw [same.1, same.2, ← f.icmp, ← f.path_mtu_entries, ← f.payload_max, ← f.config, ← f.has_pmtu6, ← f.pmtu6]
-  simp only [late, ↓reduceIte, ite_self]
 
 theorem or_ne_zero_of_right {a b : Usize} (hb : b ≠ 0#usize) : (a ||| b) ≠ 0#usize := by
   intro h0

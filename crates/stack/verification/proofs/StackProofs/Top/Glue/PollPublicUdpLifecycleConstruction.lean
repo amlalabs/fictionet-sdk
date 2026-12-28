@@ -11,22 +11,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-
-/-- A successful actual constructor reads the physical UDP capacity and
-checks that a public handle can represent its full row bound. -/
-theorem socketSet_new_udp_capacity
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {id : U32} {tcpHost : fictionet_layer_tcp.Tcp TM B G C O} {tcpEntries : TE}
-    {udpHost : Udp UM U P Rows Addr} {udpEntries : UE} {caps : sockets.Capacities} {set : Sockets}
-    (run : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpHost, udpEntries) caps = ok (.Ok set)) :
-    ∃ (capacity : Usize) (representable : U32),
-      (udpRowsOf udp).count set.udp.udp.rows = ok capacity ∧
-      sockets.row_u32 capacity = ok (some representable) := by
-  obtain ⟨_, _, _, _, _, _, capacity, top, _, _, _, _, _, _, count, representable, _, _, _, rfl⟩ :=
-    StackEffect.socketSet_new_ok_iff.mp run
-  exact ⟨capacity, top, count, representable⟩
 
 /-- The exact constructor width witness covers every index the public add
 scan can visit, including partially occupied tables. -/
@@ -60,7 +45,6 @@ theorem socketSet_add_udp_native_exact
   obtain ⟨scan, reached⟩ := udpSockets_add_native_exact rows entriesLaw table add
   exact ⟨scan, reached, rfl⟩
 
-#print axioms socketSet_new_udp_capacity
 #print axioms row_u32_below_representable
 #print axioms socketSet_add_udp_native_exact
 

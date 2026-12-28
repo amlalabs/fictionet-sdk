@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceFrameLiftChecks
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryMove
-import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryKept
+import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingApplicationNative
 
 /-! # The public source history over native steps that write nothing it reads
 
@@ -38,14 +38,6 @@ theorem UdpRowsExtEq.sourceFrame {mem : memory.Memory UM U P Rows Addr} {u u' : 
     (same_ : UdpRowsExtEq mem u u') (n : Usize) : UdpSourceFrame mem n u u' := by
   refine ⟨by rw [same_.sameFields], same_.countEq, fun i _ => ⟨fun none => (same_.rowEq i).trans none,
     fun sock read => ⟨sock.deferred, (same_.rowEq i).trans read⟩⟩⟩
-
-theorem UdpSourceFrame.trans {mem : memory.Memory UM U P Rows Addr} {n : Usize} {u v w : UdpState}
-    (first : UdpSourceFrame mem n u v) (second : UdpSourceFrame mem n v w) : UdpSourceFrame mem n u w := by
-  refine ⟨by rw [second.fields, first.fields], second.count.trans first.count, fun i inside =>
-    ⟨fun none => (second.rows i inside).1 ((first.rows i inside).1 none), fun sock read => ?_⟩⟩
-  obtain ⟨_, mid⟩ := (first.rows i inside).2 sock read
-  obtain ⟨d, last⟩ := (second.rows i inside).2 _ mid
-  exact ⟨d, last⟩
 
 theorem UdpSourceFrame.checks {mem : memory.Memory UM U P Rows Addr} (laws : RowsOk (uRowsFl mem)) {n : Usize}
     {u u' : UdpState} (frame : UdpSourceFrame mem n u u') (count : (uRowsFl mem).count u.rows = ok n) :
@@ -122,52 +114,6 @@ variable {TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
 
-theorem PublicSourceHistory.OnRows.framed {history : PublicSourceHistory} {set set' : Sockets}
-    (laws : RowsOk (uRowsFl (udpMemOf udp)))
-    (initial : history.OnRows udp c₀ facts₀ n set)
-    (frame : UdpSourceFrame (udpMemOf udp) n set.udp.udp set'.udp.udp) :
-    history.settled.OnRows udp c₀ facts₀ n set' := by
-  obtain ⟨logged, q, tagged, st⟩ := initial
-  refine ⟨fun i hop some_ => ?_, q, tagged, (st.framed laws frame).1⟩
-  obtain ⟨e, he, slot, pos, source, waits⟩ := logged i hop some_
-  exact ⟨_, List.mem_map_of_mem he, e.settled_slot.trans slot, e.settled_pos.trans pos, source,
-    by rw [e.settled_occ]; exact waits⟩
-
-theorem PublicSourceHistory.OnRows.framed_same {history : PublicSourceHistory} {set set' : Sockets}
-    (laws : RowsOk (uRowsFl (udpMemOf udp)))
-    (initial : history.OnRows udp c₀ facts₀ n set)
-    (frame : UdpSourceFrame (udpMemOf udp) n set.udp.udp set'.udp.udp)
-    (chosen : set'.udp.udp.chosen = set.udp.udp.chosen) : history.OnRows udp c₀ facts₀ n set' := by
-  obtain ⟨logged, q, tagged, st⟩ := initial
-  exact ⟨logged, q, tagged, (st.framed laws frame).2 chosen⟩
-
-/-- Rows that read the same and the same UDP fields: the same histories describe
-both socket sets. -/
-theorem publicSource_on_rows_iff {history : PublicSourceHistory} {set set' : Sockets}
-    (same_ : UdpRowsExtEq (udpMemOf udp) set.udp.udp set'.udp.udp) :
-    history.OnRows udp c₀ facts₀ n set' ↔ history.OnRows udp c₀ facts₀ n set := by
-  have back : UdpRowsExtEq (udpMemOf udp) set'.udp.udp set.udp.udp :=
-    ⟨by rw [same_.sameFields], same_.countEq.symm, fun i => (same_.rowEq i).symm⟩
-  exact ⟨fun after => after.same_rows (us' := set.udp) back, fun before => before.same_rows (us' := set'.udp) same_⟩
-
-/-- While a report is owed no entry has a chosen source. -/
-theorem PublicSourceHistory.OnRows.settled_of_owed {history : PublicSourceHistory} {set : Sockets}
-    (initial : history.OnRows udp c₀ facts₀ n set)
-    (owed : set.udp.udp.send_error ≠ none) : history.settled = history := by
-  obtain ⟨_, q, tagged, st⟩ := initial
-  have same_ : history.entries.map (·.settled) = history.entries := by
-    refine (List.map_congr_left fun e he => ?_).trans (List.map_id _)
-    have phase := st.body.queuedPhase e he
-    cases e with
-    | named _ | bootstrap _ => rfl
-    | wildcard t =>
-      obtain ⟨occ, pos, queued⟩ := t
-      cases queued with
-      | prepared _ => exact (owed phase.2.2.1).elim
-      | _ => rfl
-  unfold PublicSourceHistory.settled
-  rw [same_]
-
 /-- What the sockets say of the sources, in native fields, with no configuration. -/
 theorem PublicSourceHistory.OnRows.native_checks {history : PublicSourceHistory} {set : Sockets}
     (initial : history.OnRows udp c₀ facts₀ n set) :
@@ -182,10 +128,6 @@ theorem PublicSourceHistory.OnRows.native_checks {history : PublicSourceHistory}
   | none => exact .inl rfl
   | some sc => exact .inr ⟨sc, rfl, PublicSourceEntry.QueuedPhase.native st.body.config phase sc carried⟩
 
-#print axioms PublicSourceState.framed
-#print axioms PublicSourceHistory.OnRows.framed
-#print axioms PublicSourceHistory.OnRows.framed_same
-#print axioms publicSource_on_rows_iff
 #print axioms PublicSourceHistory.OnRows.native_checks
 
 end StackGlue.Poll

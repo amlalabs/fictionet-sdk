@@ -21,18 +21,6 @@ namespace StackGlue.Poll.TcpLoopback
 
 private abbrev tcpRows := vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
-/-- `Runs` up to the released end. -/
-def RunsReleased (rows : Usize) (listens : Bool) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (id : U32) (tcpKey : Std.Array U8 32#usize) (serverPort clientPort : U16) (scratch out : Slice U8) : Prop :=
-  ∃ (iface0 : Net.Iface) (ss : Net.Sockets)
-    (start : PublicNetStart Net (rest iface0 ss)) (o : Opening serverPort clientPort iface0 ss)
-    (listener : Option sockets.TcpHandle) (open_ : Net.Sockets)
-    (_rearm : Rearm serverPort listenerOptions o.s₄ listener open_)
-    (e : Echo o.server o.client ackAtOnce hello scratch out o.iface5 open_),
-    Started rows sources ports ipv4Ids id tcpKey start ∧ o.Facts ∧ listener.isSome = listens ∧ e.Facts ∧
-    ∃ last : ReleasedEnd o.server o.client hello out e.iface5 e.s₅,
-      last.Facts ∧ StillListens listener last.reuse.reused
-
 /-- The same run, with the state that the echo leaves. -/
 def RunsEchoed (rows : Usize) (listens : Bool) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (id : U32) (tcpKey : Std.Array U8 32#usize) (serverPort clientPort : U16) (scratch out : Slice U8) : Prop :=
@@ -47,15 +35,9 @@ def RunsEchoed (rows : Usize) (listens : Bool) (sources : fictionet_layer_link.S
     ∃ spare, SpareListens spare listener serverPort ∧
       Nonempty (AfterEcho o.server o.client serverPort clientPort spare e.iface5 e.s₅)
 
-theorem RunsEchoed.released {rows : Usize} {listens : Bool} {sources : fictionet_layer_link.Sources}
-    {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {id : U32} {tcpKey : Std.Array U8 32#usize} {serverPort clientPort : U16}
-    {scratch out : Slice U8} (run : RunsEchoed rows listens sources ports ipv4Ids id tcpKey serverPort clientPort scratch out) :
-    RunsReleased rows listens sources ports ipv4Ids id tcpKey serverPort clientPort scratch out := by
-  obtain ⟨iface0, ss, start, o, listener, open_, rearm, e, started, opened, listens_, facts, ended_, _⟩ := run
-  exact ⟨iface0, ss, start, o, listener, open_, rearm, e, started, opened, listens_, facts, ended_⟩
-
-variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {id : U32}
-  {tcpKey udpKey : Std.Array U8 32#usize} {serverPort clientPort : U16}
+variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+  {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {id : U32} {tcpKey : Std.Array U8 32#usize}
+  {serverPort clientPort : U16}
 
 theorem full_echoed (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (id : U32)
     (tcpKey : Std.Array U8 32#usize) (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16)
@@ -259,25 +241,6 @@ theorem rearmed_echoed (sources : fictionet_layer_link.Sources) (ports : entropy
     rfl, echoOf_facts _ _ _ _ _ _ _ _ _, ⟨ended_, facts, still⟩,
     some (listening, loopbackRearmedListenerEntry fresh.tag serverPort), by intro handle here; cases here; exact third_, echoed⟩
 
-theorem full_released (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (id : U32)
-    (tcpKey : Std.Array U8 32#usize) (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16)
-    (clientNonzero : clientPort ≠ 0#u16) (distinct : serverPort ≠ clientPort) (scratch out : Slice U8)
-    (scratchFits : 6 ≤ scratch.length) (outFits : 6 ≤ out.length) :
-    RunsReleased 2#usize false sources ports ipv4Ids id tcpKey serverPort clientPort scratch out :=
-  (full_echoed sources ports ipv4Ids id tcpKey serverPort clientPort serverNonzero clientNonzero distinct scratch out scratchFits
-    outFits).released
-
-theorem rearmed_released (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (id : U32)
-    (tcpKey : Std.Array U8 32#usize) (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16)
-    (clientNonzero : clientPort ≠ 0#u16) (distinct : serverPort ≠ clientPort) (scratch out : Slice U8)
-    (scratchFits : 6 ≤ scratch.length) (outFits : 6 ≤ out.length) :
-    RunsReleased 3#usize true sources ports ipv4Ids id tcpKey serverPort clientPort scratch out :=
-  (rearmed_echoed sources ports ipv4Ids id tcpKey serverPort clientPort serverNonzero clientNonzero distinct scratch out scratchFits
-    outFits).released
-
 #print axioms full_echoed
 #print axioms rearmed_echoed
-#print axioms full_released
-#print axioms rearmed_released
-
 end StackGlue.Poll.TcpLoopback

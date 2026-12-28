@@ -309,63 +309,8 @@ theorem staticIpBundlePack_of_new {R MB : Usize} {D : Type}
           (fun _ _ _ r => IpLayerTop.kept_anyIds4 (hMeets.kept r)) hrel hmem hv6 }
   exact ⟨mtu, caps.loopback, g4, g6, pack, hMtuVal, rfl, rfl⟩
 
-/-- Static UDP pack directly from `Udp.new` and `UdpStorageLaws`. -/
-theorem staticUdpBundlePack_of_new {UM U P Rows Addr : Type}
-    {udpMem : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
-    (udpLaws : UdpStorageLaws udpMem)
-    {udpCfg : fictionet_layer_udp.memory.Config}
-    {udpHost : fictionet_layer_udp.memory.HostConfig}
-    {udpArenas : fictionet_layer_udp.memory.Arenas UM U P Rows Addr}
-    {u₀ : fictionet_layer_udp.Udp UM U P Rows Addr}
-    (startUdp : fictionet_layer_udp.Udp.new udpMem udpCfg udpHost udpArenas = ok (some u₀)) :
-    let v4 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv4 udpArenas.addresses) []
-    let v6 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv6 udpArenas.addresses) []
-    let s4 := Udp.Host.readOr
-      (fictionet_layer_udp.source4_of udpMem.AddressListInst udpHost.source4 udpArenas.addresses)
-      udpHost.source4
-    let udpFacts := Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
-      udpHost.size4_max udpHost.size6_max udpCfg.payload_bytes udpHost.ephemeral_key
-      (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
-      fictionet_layer_udp.ephemeral_draw
-    ∃ (udpC : UdpLayerSim.Cfg) (udpN : Usize)
-      (pack : UdpBundlePack udpMem u₀ UdpLayerTop.UdpPullEvent),
-      pack.r₄ = UdpLayerTop.udpPullForm udpFacts ∧
-      pack.Rel₄ = UdpLayerTop.UdpReportPullRel udpMem udpC udpFacts udpN := by
-  intro v4 v6 s4 udpFacts
-  obtain ⟨udpC, udpN, facts, hfacts, -, -, ⟨q₀, tagged₀, hstart⟩, m₄raw⟩ :=
-    UdpLayerTop.udp_meets_rfc_with_relation udpMem udpLaws.metas udpLaws.payload udpLaws.rows
-      udpCfg udpHost udpArenas u₀ startUdp
-  subst hfacts
-  have m₄ := UdpLayerTop.udp_meets_rfc_with_report_pull
-    (meetsRfc_strengthen_sizedDown_noUnit m₄raw udpReading_down_len)
-  have hBaseStart : ∃ q tagged,
-      UdpLayerTop.StableCallRel udpMem udpC udpFacts udpN u₀ [] [] q tagged :=
-    ⟨q₀, tagged₀, hstart⟩
-  have hStart := UdpLayerTop.udp_pull_initial
-    (Rel := fun s l h => ∃ q tagged, UdpLayerTop.StableCallRel udpMem udpC udpFacts udpN s l h q tagged)
-    hBaseStart (m₄raw.kept hBaseStart)
-  have hRowsOk : UdpLayerSim.RowsOk udpMem.fictionet_corelayerRowsSelf_RowsSocketInst := by
-    obtain ⟨agree, write, past, noneBack⟩ := udpLaws.rows
-    exact ⟨UdpLayerRfc.RowsLaw.of_chain _ ⟨agree, write⟩, past, noneBack⟩
-  refine ⟨udpC, udpN,
-    { r₄ := UdpLayerTop.udpPullForm udpFacts
-      Rel₄ := UdpLayerTop.UdpReportPullRel udpMem udpC udpFacts udpN
-      start₄ := hStart
-      m₄ := m₄
-      keepsTooBig := fun ⟨kept, q, tagged, related, stable⟩ => by
-        refine ⟨kept, q, tagged, { related with sim := ?_ }, stable⟩
-        cases related.sim
-        constructor <;> assumption
-      failedV6 := fun now token hrel => UdpLayerTop.udp_report_pull_failed hRowsOk now token hrel
-      waitingV6 := fun token hbefore hprep hv6 hrel =>
-        UdpLayerTop.udp_report_pull_waiting (UdpLayerRfc.Lawful.of_chain udpLaws.metas)
-          hRowsOk token hbefore hprep hv6 hrel },
-    rfl, rfl⟩
-
 #print axioms linkConfigBundlePack_of_new
 #print axioms disabledV6LinkBundlePack_of_new
 #print axioms bareIpLinkBundlePack_of_new
 #print axioms staticIpBundlePack_of_new
-#print axioms staticUdpBundlePack_of_new
-
 end StackGlue.Poll

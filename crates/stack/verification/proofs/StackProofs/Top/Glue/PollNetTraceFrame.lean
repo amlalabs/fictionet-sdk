@@ -27,10 +27,6 @@ theorem PublicCall.Valid.quiet (call : PublicCall p before after) (device : call
     call.Valid p model model [] :=
   .nothing device ip
 
-theorem PublicCall.Steps.quiet {call : PublicCall p before after} (device : call.DeviceCalls [])
-    (reached : PublicReached p after model) (ip : call.IpSteps [] := by exact rfl) : call.Steps model :=
-  ⟨model, [], .quiet call device ip, reached⟩
-
 /-- The UDP part reads the UDP table alone. -/
 theorem PublicUdpReached.withTcp {sockets : p.Sockets} (udp : PublicUdpReached p sockets model) (tcp : p.TcpTable) :
     PublicUdpReached p { sockets with tcp } model :=

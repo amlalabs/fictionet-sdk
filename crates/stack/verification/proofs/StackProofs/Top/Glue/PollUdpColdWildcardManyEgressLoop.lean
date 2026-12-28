@@ -44,60 +44,12 @@ structure ColdWildcardEgressHistory where
   tracked : List ColdWildcardTracked
   refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)
 
-variable {R MB : Usize}
-variable {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {TM UM TE UE B G C O U P Rows Addr : Type}
 
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
-/-- Resolution failure with a report already owed can reach the owing state.
-The wildcard log is carried at both stages. Its additions are supplied by the
-native step law, including steps that change between the two stages. -/
-def ColdWildcardEgressHistory.At (history : ColdWildcardEgressHistory)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (set : Sockets) : Prop :=
-  let mem := udp.fictionet_layer_udpmemoryMemoryInst
-  set.udp.count = n ∧
-    (ColdWildcardManyRel mem c₀ facts₀ n set.udp.udp history.events.ordinary
-        history.events.pulls history.tracked history.refusal history.events.wildcards ∨
-      ∃ q tagged, ColdWildcardManyOwingState mem c₀ facts₀ n set.udp.udp
-        history.events.ordinary history.events.pulls q tagged history.tracked history.refusal)
-
-variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O}
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
-variable {isIp udpEmpty tcpIdle : Bool}
-variable {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-
-/-- An exact chronological extension at a returned socket set. -/
-def ColdWildcardEgressHistory.Reaches (history : ColdWildcardEgressHistory)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (set : Sockets) : Prop :=
-  ∃ (after : ColdWildcardEgressHistory) (added : ColdWildcardEgressEvents), after.At udp c₀ facts₀ n set ∧
-    after.events = history.events.append added
-
-theorem ColdWildcardEgressHistory.reaches_self {history : ColdWildcardEgressHistory}
-    {set : Sockets} (initial : history.At udp c₀ facts₀ n set) :
-    history.Reaches udp c₀ facts₀ n set :=
-  ⟨history, .empty, initial, (ColdWildcardEgressEvents.append_empty _).symm⟩
-
-/-- The only staged assumptions: each actual scheduler round and each resumed
-UDP pre-pull give their own ordered UDP updates at their precise writeback. -/
-structure ColdWildcardEgressStepLaws
-    (driver : device.Device D) (now : time.Instant)
-    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (isIp udpEmpty : Bool) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) : Prop where
-  round : ∀ tcpIdle {start : State} {marked : Bool} {result : EgressAdvance State}
-    {history : ColdWildcardEgressHistory},
-    egressRound isIp udpEmpty tcpIdle driver now tcp udp start marked = ok result →
-    history.At udp c₀ facts₀ n start.sockets →
-    match result with
-    | .next next _ => history.Reaches udp c₀ facts₀ n next.sockets
-    | .stop finish _ _ => history.Reaches udp c₀ facts₀ n finish.sockets
-  pull : ∀ {start : State} {ready : Sockets} {history : ColdWildcardEgressHistory},
-    udpPulled udp start = ok ready →
-    history.At udp c₀ facts₀ n start.sockets →
-    history.Reaches udp c₀ facts₀ n ready
 
 /-- Native closing paths write back TCP only, including a touched TCP set with
 a pending settling pass. -/

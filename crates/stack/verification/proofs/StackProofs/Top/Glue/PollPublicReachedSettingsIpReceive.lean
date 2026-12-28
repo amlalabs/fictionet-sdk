@@ -21,7 +21,7 @@ local macro "pop" h:ident : tactic =>
 local macro "pop2" h:ident : tactic =>
   `(tactic| (obtain ⟨⟨_, _⟩, _, $h⟩ := Library.bind_ok_inv $h; simp only [Std.uncurry_apply_pair] at $h:ident))
 
-variable {R MB : Usize} {P : StackEffect.StackIp R MB → Prop} {D TM UM TE UE B G C O U P' Rows Addr : Type}
+variable {R MB : Usize} {P : StackEffect.StackIp R MB → Prop} {TM UM TE UE B G C O U P' Rows Addr : Type}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P' Rows Addr
 
@@ -89,28 +89,6 @@ theorem deliver_ip_packet_keeps_ip_property (keep : IpAnswerKeeper P) {U : Type}
     obtain ⟨_, hrel, het⟩ := Library.bind_ok_inv hheld
     exact (h1.trans (keep.release hrel)).trans (hErrorTaken het)
 
-private theorem finish_ip_packet_keeps_ip {U : Type} (upperInst : Upper U)
-    {st st' : Stack R MB} {l : ArrayLink} {i : StackDriven.IpState R MB} {u u' : U}
-    {ref : Option fictionet_interface_packets.Taken}
-    (hFin : (do
-        let (st1, u1) ← match ref with
-          | none => ok ({ st with link := l, ip := i }, u)
-          | some why => Stack.ip_refused upperInst { st with link := l, ip := i } u st.last_now why
-        let st2 ← Stack.sync_link_due st1
-        ok (st2, u1)) = ok (st', u')) :
-    st'.ip = i := by
-  obtain ⟨⟨st1, _⟩, h1, hFin⟩ := Library.bind_ok_inv hFin
-  simp only [Std.uncurry_apply_pair] at hFin
-  obtain ⟨_, hsync, hFin⟩ := Library.bind_ok_inv hFin
-  cases (Library.ok_pair_inj hFin).1
-  rw [sync_link_due_keeps_ip_state hsync]
-  cases ref with
-  | none => cases (Library.ok_pair_inj h1).1; rfl
-  | some _ =>
-    dsimp only at h1
-    unfold Stack.ip_refused at h1
-    pop h1; pop h1; cases (Library.ok_pair_inj h1).1; rfl
-
 /-- A frame keeps what the other calls keep, if IP keeps it over the arrival of what Link hands up from the frame. -/
 theorem deliver_frame_keeps_ip_property (keep : IpAnswerKeeper P) {U : Type} (upperInst : Upper U)
     {st st' : Stack R MB} {u u' : U} {frame : Slice U8}
@@ -146,77 +124,6 @@ theorem deliver_frame_keeps_ip_property (keep : IpAnswerKeeper P) {U : Type} (up
       dsimp only at hstep
       unfold Stack.ip_refused at hstep
       pop hstep; pop hstep; cases (Library.ok_pair_inj hstep).1; exact h1
-
-private theorem deliver_frame_eth_keeps_ip_property (keep : IpKeeper P) {U : Type} (upperInst : Upper U)
-    {st st' : Stack R MB} {u u' : U} {frame : Slice U8}
-    (hDel : Stack.deliver_frame_eth upperInst st u frame = ok (st', u')) :
-    IpKept P st.ip st'.ip := by
-  unfold Stack.deliver_frame_eth at hDel
-  dsimp only at hDel
-  split at hDel
-  · split at hDel
-    · pop hDel
-      split at hDel
-      · iterate 20 pop hDel
-        split at hDel
-        · pop hDel; pop hDel
-          obtain ⟨⟨_, _, _⟩, hipDel, hDel⟩ := Library.bind_ok_inv hDel
-          simp only [Std.uncurry_apply_pair] at hDel
-          rw [finish_ip_packet_keeps_ip upperInst hDel]
-          exact deliver_ip_packet_keeps_ip_property keep.toIpAnswerKeeper upperInst keep.arrive hipDel
-        · exact deliver_frame_keeps_ip_property keep.toIpAnswerKeeper upperInst (fun _ => keep.arrive) hDel
-      · exact deliver_frame_keeps_ip_property keep.toIpAnswerKeeper upperInst (fun _ => keep.arrive) hDel
-    · exact deliver_frame_keeps_ip_property keep.toIpAnswerKeeper upperInst (fun _ => keep.arrive) hDel
-  · exact deliver_frame_keeps_ip_property keep.toIpAnswerKeeper upperInst (fun _ => keep.arrive) hDel
-
-private theorem deliver_frame_ip_keeps_ip_property (keep : IpKeeper P) {U : Type} (upperInst : Upper U)
-    {st st' : Stack R MB} {u u' : U} {frame : Slice U8}
-    (hDel : Stack.deliver_frame_ip upperInst st u frame = ok (st', u')) :
-    IpKept P st.ip st'.ip := by
-  unfold Stack.deliver_frame_ip at hDel
-  obtain ⟨empty, -, hDel⟩ := Library.bind_ok_inv hDel
-  cases empty with
-  | true => exact deliver_frame_keeps_ip_property keep.toIpAnswerKeeper upperInst (fun _ => keep.arrive) hDel
-  | false =>
-    pop hDel
-    split at hDel
-    · iterate 2 pop hDel
-      split at hDel
-      · obtain ⟨⟨_, _, _⟩, hipDel, hDel⟩ := Library.bind_ok_inv hDel
-        simp only [Std.uncurry_apply_pair] at hDel
-        rw [finish_ip_packet_keeps_ip upperInst hDel]
-        exact deliver_ip_packet_keeps_ip_property keep.toIpAnswerKeeper upperInst keep.arrive hipDel
-      · exact deliver_frame_keeps_ip_property keep.toIpAnswerKeeper upperInst (fun _ => keep.arrive) hDel
-    · exact deliver_frame_keeps_ip_property keep.toIpAnswerKeeper upperInst (fun _ => keep.arrive) hDel
-
-theorem receive_frames_keeps_ip_property (keep : IpKeeper P) (isIp acquiring : Bool)
-    (driver : device.Device D)
-    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P' Rows Addr)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
-    {ss ss' : Socks} {received : Bool}
-    (hRx : iface.ingress.InterfaceOf.receive_frames isIp acquiring driver tcp udp s ts dev ss =
-      ok (received, s', dev', ss')) :
-    IpKept P s.stack.ip s'.stack.ip ∧ s'.cx = s.cx ∧ s'.changed = s.changed := by
-  have hRun := (receive_frames_loop_iff isIp acquiring driver tcp udp ts s dev ss false
-    (received, s', dev', ss')).mp hRx
-  have hAux : ∀ {s0 : iface.InterfaceOf R MB} {d0 ss0 rec0 res},
-      ReceiveLoopRun isIp acquiring driver tcp udp ts s0 d0 ss0 rec0 res →
-      IpKept P s0.stack.ip res.2.1.stack.ip ∧
-        res.2.1.cx = s0.cx ∧ res.2.1.changed = s0.changed := by
-    intro s0 d0 ss0 rec0 res run
-    induction run with
-    | stop _ => exact ⟨IpKept.refl _, rfl, rfl⟩
-    | @step s1 st1 _ _ _ _ _ _ _ _ _ delivered _ _ ih =>
-      have hDel : IpKept P s1.stack.ip st1.ip := by
-        unfold deliverForBranch at delivered
-        cases acquiring with
-        | true => exact deliver_frame_keeps_ip_property keep.toIpAnswerKeeper (socketUpper tcp udp) (fun _ => keep.arrive) delivered
-        | false =>
-          cases isIp with
-          | true => exact deliver_frame_ip_keeps_ip_property keep (socketUpper tcp udp) delivered
-          | false => exact deliver_frame_eth_keeps_ip_property keep (socketUpper tcp udp) delivered
-      exact ⟨hDel.trans ih.1, ih.2.1, ih.2.2⟩
-  exact hAux hRun
 
 theorem drain_link_up_keeps_ip_property (keep : IpPullKeeper P) {U : Type} (upperInst : Upper U)
     {st st' : Stack R MB} {u u' : U}

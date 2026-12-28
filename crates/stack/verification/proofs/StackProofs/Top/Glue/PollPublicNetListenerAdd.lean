@@ -35,7 +35,6 @@ section NetListenerAdd
 variable {TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 
 private theorem uscalar_add_ok_val {ty : UScalarTy} {a b c : UScalar ty}
     (h : a + b = ok c) : c.val = a.val + b.val ∧ a.val + b.val ≤ UScalar.max ty := by
@@ -399,38 +398,6 @@ theorem tcpEntry_empty_fields :
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩ <;>
     (simp only [sockets.tcp.FAR]; simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl)
 
-/-- Distinctness of a fresh rearm handle from any live non-`Free` handle (such
-as an accepted connection handed off by `Net::accept`): proves `hFresh.row ≠ hLive.row`,
-`hFresh ≠ hLive`, and preservation of `row_of ss'.tcp hLive = ok (.Ok liveSlot)`. -/
-theorem socketSet_add_tcp_fresh_distinct_from_live
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
-      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    {ss ss' : Socks} {es : Slice sockets.TcpEntry} {hLive hFresh : sockets.TcpHandle}
-    {liveSlot : Usize} {eLive : sockets.TcpEntry}
-    (hRef : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss.tcp.entries = ok es)
-    (hRowsLe : ∀ r, sockets.tcp.TcpSockets.rows tcp ss.tcp = ok r → r.val ≤ U32.max)
-    (hLiveRow : sockets.tcp.TcpSockets.row_of tcp ss.tcp hLive = ok (.Ok liveSlot))
-    (hLiveAt : es[liveSlot]? = some eLive) (hNotFree : eLive.state ≠ .Free)
-    (hAdd : sockets.SocketSet.add_tcp tcp udp ss = ok (.Ok hFresh, ss')) :
-    hFresh.row ≠ hLive.row ∧ hFresh ≠ hLive ∧
-    sockets.tcp.TcpSockets.row_of tcp ss'.tcp hLive = ok (.Ok liveSlot) := by
-  obtain ⟨_, _, _, _, _, _, _, slot, es', eOld, _, _, hSlotCast, hAtOld, _, hFree, _, _, _, _, _,
-    hRef', _, _, hOther⟩ := socketSet_add_tcp_ok_spec entriesLaw hRef hRowsLe hAdd
-  obtain ⟨es0, e0, hRef0, hLiveCast, hAt0, hTag0⟩ := tcpSockets_row_of_ok_iff.mp hLiveRow
-  obtain rfl := Library.ok_inj (hRef.symm.trans hRef0)
-  have hNeSlot : liveSlot ≠ slot := by
-    intro hEq; subst hEq
-    cases Option.some.inj (hLiveAt.symm.trans hAtOld)
-    exact hNotFree hFree
-  have hNeRow : hFresh.row ≠ hLive.row := by
-    intro hEq; apply hNeSlot
-    rw [hLiveCast, ← hEq, ← hSlotCast]
-  have hNeHandle : hFresh ≠ hLive := fun hEq => hNeRow (congrArg sockets.TcpHandle.row hEq)
-  have hLiveStill : sockets.tcp.TcpSockets.row_of tcp ss'.tcp hLive = ok (.Ok liveSlot) :=
-    tcpSockets_row_of_ok_iff.mpr ⟨es', e0, hRef', hLiveCast, (hOther liveSlot hNeSlot).trans hAt0, hTag0⟩
-  exact ⟨hNeRow, hNeHandle, hLiveStill⟩
-
 /-- Same-slot reuse freshness: if slot `slot` held `hOld` at generation `g`
 (`tag_of set g = ok hOld.tag`), was freed with `eOld.generation = g`, and
 `add_tcp` allocates `hNew` on the exact same slot (`hNew.row = hOld.row`), then
@@ -473,7 +440,6 @@ end NetListenerAdd
 
 #print axioms socketSet_add_tcp_full_spec
 #print axioms socketSet_add_tcp_ok_spec
-#print axioms socketSet_add_tcp_fresh_distinct_from_live
 #print axioms socketSet_add_tcp_same_slot_reuse_fresh
 
 end StackGlue.Poll

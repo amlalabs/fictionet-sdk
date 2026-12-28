@@ -22,9 +22,6 @@ section Leave
 
 variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
-private abbrev uRowsLv (mem : memory.Memory UM U P Rows Addr) :=
-  mem.fictionet_corelayerRowsSelf_RowsSocketInst
-
 private theorem pending_split {i : Usize} {packet : Udp.Host.PendingSend}
     {earlier later : List (Usize × Udp.Host.PendingSend)} (first : pendingAtRow i earlier = []) :
     pendingAtRow i (earlier ++ (i, packet) :: later) = packet :: pendingAtRow i later ∧

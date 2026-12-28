@@ -18,7 +18,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {UM U P Rows Addr : Type}
-local notation "UdpState" => Udp UM U P Rows Addr
 private abbrev uRowsCe (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
 

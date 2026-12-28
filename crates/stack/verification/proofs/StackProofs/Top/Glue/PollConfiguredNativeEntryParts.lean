@@ -25,59 +25,12 @@ namespace StackGlue.Poll
 
 section NativePrefix
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {driver : device.Device D}
-variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-variable {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ E₄ B₄ U₄ W₄ D₄ : Type}
-variable {r₁ : Rfc E₁ B₁ U₁ W₁ D₁} {rd₁ : PollLinkReading B₁ U₁ W₁ D₁} {b₁ : Nat}
-variable {bk₁ : fictionet_interface_packets.Taken → fictionet_interface_packets.ToIp (Slice U8) → Prop}
-variable {Rel₁ : StackDriven.LinkState → List E₁ → List PollLinkEv → Prop}
-variable {sz₁ : fictionet_interface_packets.Frame U32 → Nat → Prop}
-variable {sz₁d : fictionet_interface_frames.Device → Nat → Prop}
-variable {r₂ : Rfc E₂ B₂ U₂ W₂ D₂} {rd₂ : PollIpReading B₂ U₂ W₂ D₂} {b₂ : Nat}
-variable {bk₂ : fictionet_interface_datagrams.PortUnreachable
-  (fictionet_interface_datagrams.Datagram (Slice U8)) → PollIpUp → Prop}
-variable {Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop}
-variable {sz₂ : fictionet_interface_datagrams.IpSend U32 Unit → Nat → Prop}
-variable {al₂ : Bool} {ev₂ : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
-variable {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
-variable {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer}
-variable {b₃ : Nat}
-variable {Rel₃ : fictionet_layer_tcp.Tcp TM B G C O → List E₃ →
-  List (PollTcpEv TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer) → Prop}
-variable {al₃ : Bool} {ev₃ : Option (PollIpUp → Prop)}
-variable {r₄ : Rfc E₄ B₄ U₄ W₄ D₄}
-variable {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer}
-variable {b₄ : Nat}
-variable {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
-  List (PollUdpEv UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer) → Prop}
-variable {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
+variable {R MB : Usize} {TM UM TE B G C O U P Rows Addr : Type}
+variable {tcp : sockets.TcpMemory TM TE B G C O}
 
-local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "Input" => PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-local notation "UdpRows" =>
-  udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
-
-theorem ifaceArrive_eq_of_linkArrive_eq
-    {j : Layers} {link' : StackDriven.LinkState} {now : U64}
-    {frame : Slice U8}
-    (hArr : linkTakes.arrive j.lower.lower now { bytes := frame } =
-      linkTakes.arrive link' now { bytes := frame }) :
-    StackGlue.ifaceArrive tcp.fictionet_layer_tcpmemoryMemoryInst
-      udp.fictionet_layer_udpmemoryMemoryInst R MB j now { bytes := frame } =
-    StackGlue.ifaceArrive tcp.fictionet_layer_tcpmemoryMemoryInst
-      udp.fictionet_layer_udpmemoryMemoryInst R MB
-      { j with lower := { j.lower with lower := link' } } now { bytes := frame } := by
-  unfold StackGlue.ifaceArrive
-  dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive]
-  unfold layer.arrive_through
-  dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive]
-  unfold layer.arrive_through
-  rw [hArr]
 
 theorem tcp_pull_steps_preserves
     {deviceMtu : U32} {now : U64} {Inv : Layers → Prop}
@@ -104,49 +57,6 @@ theorem tcp_pull_steps_preserves
       rw [read, Std.bind_ok]; rfl
     have hMid := callStep inv hCall
     exact ih (joined := { joined with upper := { joined.upper with first := mid } }) hMid rfl
-
-theorem udp_pull_run_preserves
-    {now : U64} {Inv : Layers → Prop}
-    {joined : Layers} {uOut : fictionet_layer_udp.Udp UM U P Rows Addr}
-    (steps : UdpPullRun udp.fictionet_layer_udpmemoryMemoryInst now joined.upper.second uOut)
-    (callStep : ∀ {j : Layers} {u' : fictionet_layer_udp.Udp UM U P Rows Addr} {rep},
-      Inv j →
-      (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
-        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst)).call
-        j.upper.second now (.inr ()) = ok (.inr rep, u') →
-      Inv { j with upper := { j.upper with second := u' } })
-    (inv : Inv joined) :
-    Inv { joined with upper := { joined.upper with second := uOut } } := by
-  generalize hStart : joined.upper.second = u0 at steps
-  induction steps generalizing joined with
-  | nil pulled =>
-    cases hStart
-    have hCall : (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
-        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst)).call
-        joined.upper.second now (.inr ()) = ok (.inr .Nothing, joined.upper.second) := by
-      dsimp only [UdpLayerTop.udpApiWithPull]
-      dsimp only [udpLayerTakes] at pulled
-      rw [pulled, Std.bind_ok]; rfl
-    exact callStep inv hCall
-  | @single _ u1 rep pulled =>
-    cases hStart
-    have hCall : (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
-        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst)).call
-        joined.upper.second now (.inr ()) = ok (.inr rep, u1) := by
-      dsimp only [UdpLayerTop.udpApiWithPull]
-      dsimp only [udpLayerTakes] at pulled
-      rw [pulled, Std.bind_ok]; rfl
-    exact callStep inv hCall
-  | @cons _ mid _ rep pulled _ ih =>
-    cases hStart
-    have hCall : (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
-        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst)).call
-        joined.upper.second now (.inr ()) = ok (.inr rep, mid) := by
-      dsimp only [UdpLayerTop.udpApiWithPull]
-      dsimp only [udpLayerTakes] at pulled
-      rw [pulled, Std.bind_ok]; rfl
-    have hMid := callStep inv hCall
-    exact ih (joined := { joined with upper := { joined.upper with second := mid } }) hMid rfl
 
 private theorem tcp_pull_run_steps_local
     {tick : U64} {t t' : fictionet_layer_tcp.Tcp TM B G C O}

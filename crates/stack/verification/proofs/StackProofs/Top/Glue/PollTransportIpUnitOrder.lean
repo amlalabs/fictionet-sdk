@@ -100,45 +100,9 @@ theorem LinkedRecords.written_transport_units {Bl₀ Rd₀ Rf₀ Q₀ A₀ : Typ
   rw [linked.written_units]
   exact merge.written_units_interleave
 
-/-- The second branch's successive positions in the merged unit list.
-The indices follow the interleave's branches, even for equal units. -/
-theorem Interleave.second_positions {α : Type} {merged first second : List α}
-    (run : Interleave merged first second) :
-    ∃ index : Nat → Nat, StrictMono index ∧
-      ∀ k, k < second.length → merged[index k]? = second[k]? := by
-  induction run with
-  | nil =>
-    exact ⟨id, fun _ _ h => h, fun k h => (Nat.not_lt_zero k h).elim⟩
-  | left _ _ ih =>
-    obtain ⟨index, ordered, read⟩ := ih
-    refine ⟨fun k => index k + 1, fun _ _ lt => Nat.succ_lt_succ (ordered lt), ?_⟩
-    intro k inside
-    exact read k inside
-  | right _ _ ih =>
-    obtain ⟨index, ordered, read⟩ := ih
-    let shifted : Nat → Nat
-      | 0 => 0
-      | k + 1 => index k + 1
-    refine ⟨shifted, ?_, ?_⟩
-    · intro i j lt
-      cases i with
-      | zero =>
-        cases j with
-        | zero => exact (Nat.lt_irrefl 0 lt).elim
-        | succ j => exact Nat.zero_lt_succ (index j)
-      | succ i =>
-        cases j with
-        | zero => exact (Nat.not_lt_zero _ lt).elim
-        | succ j => exact Nat.succ_lt_succ (ordered (Nat.lt_of_succ_lt_succ lt))
-    · intro k inside
-      cases k with
-      | zero => rfl
-      | succ k => exact read k (Nat.lt_of_succ_lt_succ inside)
-
 #print axioms Merge.written_units_interleave
 #print axioms LinkedRecords.written_units
 #print axioms LinkedRecords.written_transport_units
-#print axioms Interleave.second_positions
 #print axioms writtenUnitsDown.at_crossing_index
 
 end Machines.Calls

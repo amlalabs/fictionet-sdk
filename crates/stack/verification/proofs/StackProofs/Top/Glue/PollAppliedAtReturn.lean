@@ -74,14 +74,4 @@ theorem PublicCall.poll_clears_routes {before after : p.State} (call : PublicCal
       exact (pull_phase_keeps_installed_routes p.tcp p.udp pull).2.2.trans readyCleared
   | _ => cases polls
 
-/-- The returned interface and its installed routes read the same addressing. -/
-theorem PublicCall.poll_installed_addressing {before after : p.State} {m : PublicModel p}
-    (call : PublicCall p before after) (polls : call.isPoll = true) (reached : PublicReached p after m) :
-    after.ifaceState.cx.addressing = m.applied ∧ InstalledContextRoutes after.ifaceState := by
-  have shown := reached.lower.held.addressing_of_clear (call.poll_clears_routes polls)
-  refine ⟨shown, ?_⟩
-  have installed := reached.lower.installed
-  rw [← shown] at installed
-  exact installed
-
 end StackGlue.Poll

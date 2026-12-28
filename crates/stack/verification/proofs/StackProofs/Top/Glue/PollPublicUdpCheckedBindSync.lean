@@ -1,4 +1,16 @@
-import StackProofs.Top.Glue.PollUdpColdWildcardManyPublicPullPhase
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLoop
+import StackProofs.Top.Glue.PollUdpColdWildcardArrivalNative
+import StackProofs.Top.Glue.PollReceiveUpperEffects
+import StackProofs.Top.Glue.PollNativeUnifiedIpAdmitted
+import StackProofs.Top.Glue.PollUdpColdWildcardManyArriveNative
+import StackProofs.Top.Glue.PollUdpColdWildcardManyMaintenanceFailedMark
+import StackProofs.Top.Glue.PollUdpColdWildcardManyMaintenanceFailedNative
+import StackProofs.Top.Glue.PollUdpColdWildcardManyPullOwedFirst
+import StackProofs.Top.Glue.PollUdpColdWildcardManyPullQuietHeads
+import StackProofs.Top.Glue.PollUdpColdWildcardManyPullRunFacts
+import StackProofs.Top.Glue.PollUdpColdWildcardManySyncLog
+import StackProofs.Top.Glue.PollUdpColdWildcardManySyncRead
+import StackProofs.Top.Glue.PollUdpSourceCacheIngress
 import FictionetStack.Groups.iface_InterfaceOf_sync_sockets
 import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
@@ -27,31 +39,5 @@ theorem public_sync_sockets_of_run
   obtain ⟨needs, tested, done⟩ := Library.bind_ok_inv native
   exact ⟨needs, tested, done⟩
 
-/-- The actual socket sync exposed by the interface and used before public
-bind reaches the returned sockets, with the exact indexed history extension. -/
-theorem public_bind_sync_reaches_indexed_udp
-    (storage : UdpStorageLaws (udpMemOf udp))
-    (addresses : UdpAddressesLawful udp)
-    {ifaceState : iface.InterfaceOf R MB} {before synced : Socks}
-    {cfg : Cfg} {facts : Udp.Host.Facts} {n : Usize} {history : ColdWildcardEgressHistory}
-    (valid : StackUdpSourcesValid ifaceState.stack)
-    (live : history.At udp cfg facts n before)
-    (native : iface.InterfaceOf.sync_sockets tcp udp ifaceState before = ok synced) :
-    ∃ needs, facade.needs_config_sync before.config_gen ifaceState.stack.config_gen = ok needs ∧
-      (if needs then iface.InterfaceOf.sync_sockets_slow tcp udp ifaceState before else ok before) = ok synced ∧
-      history.Reaches udp cfg facts n synced := by
-  obtain ⟨needs, tested, done⟩ := public_sync_sockets_of_run native
-  refine ⟨needs, tested, done, ?_⟩
-  cases needs with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at done
-    cases done
-    exact history.reaches_self live
-  | true =>
-    simp only [↓reduceIte] at done
-    exact coldWildcardMany_sync_sockets_of_run storage addresses valid live done
-
 #print axioms public_sync_sockets_of_run
-#print axioms public_bind_sync_reaches_indexed_udp
-
 end StackGlue.Poll

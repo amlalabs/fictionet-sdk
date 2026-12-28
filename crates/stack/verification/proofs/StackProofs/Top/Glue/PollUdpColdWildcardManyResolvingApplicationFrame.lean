@@ -42,88 +42,8 @@ theorem UdpRowWritten.of_native {mem : memory.Memory UM U P Rows Addr}
   obtain ⟨count, rows⟩ := laws.2.1 s.rows slot row back access row'
   exact ⟨rfl, count, read, by rw [rows]; simp, fun j other => by rw [rows]; simp [other]⟩
 
-/-- No row's lookup changed. -/
-theorem UdpRowWritten.waits {mem : memory.Memory UM U P Rows Addr} {before after : UdpState} {slot : Usize}
-    {row row' : Socket U P} (w : UdpRowWritten mem before after slot row row')
-    (wait : row'.wait_v6 = row.wait_v6) {i : Usize} {old new : Socket U P}
-    (read : (uRowsAf mem).row before.rows i = ok (some old))
-    (read' : (uRowsAf mem).row after.rows i = ok (some new)) : new.wait_v6 = old.wait_v6 := by
-  by_cases here : i = slot
-  · subst here
-    obtain rfl := Option.some.inj (Library.ok_inj (w.read.symm.trans read))
-    obtain rfl := Option.some.inj (Library.ok_inj (w.written.symm.trans read'))
-    exact wait
-  · obtain rfl := Option.some.inj (Library.ok_inj ((w.other i here).symm.trans read' |>.symm.trans read))
-    rfl
-
-/-- Every row reads the same, so the table is the same. -/
-theorem ColdWildcardManyResolvingBody.same_rows {mem : memory.Memory UM U P Rows Addr}
-    (laws : RowsOk (uRowsAf mem)) {c : Cfg} {s s' : UdpState} {q : Udp.Host.RunWithResolution}
-    {ups : List Up'} {n : Usize} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {tracked : List ColdWildcardTracked} {lookups : ColdWildcardLookups}
-    {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (b : ColdWildcardManyResolvingBody mem c s q ups n tagged tracked lookups refusal)
-    (same_ : UdpRowsExtEq mem s s') :
-    ColdWildcardManyResolvingBody mem c s' q ups n tagged tracked lookups refusal := by
-  rw [same_.sameFields]
-  refine b.with_waits ⟨same_.countEq, fun i => ?_⟩ (fun i sock read top => ?_)
-    (fun i old sock read read' _ => ?_) b.lookupHead
-  · obtain ⟨o, _, access⟩ := laws.law.agree s.rows i
-    cases o with
-    | none => exact .inl ⟨access.row, (same_.rowEq i).trans access.row⟩
-    | some sock => exact .inr ⟨sock, sock.wait_v6, access.row, (same_.rowEq i).trans access.row⟩
-  · have read := (same_.rowEq i).symm.trans read
-    obtain ⟨t, ht, rfl, pos⟩ := coldWildcardAt_iff.mp top
-    have inside := (b.present t ht).1
-    have nonempty : sock.tx.len ≠ 0#usize := fun empty => by
-      obtain ⟨es, met, pay, tx⟩ := (b.fifo _ sock inside read).tx
-      obtain ⟨m, _, at_, _, _⟩ := tx.wildcards t ht rfl
-      have len := tx.view.len
-      rw [pos] at at_
-      rw [empty] at len
-      cases es with
-      | nil => cases at_
-      | cons _ _ => simp at len
-    have head := b.heads _ sock inside read nonempty
-    rwa [ite_eq_left top] at head
-  · rw [Option.some.inj (Library.ok_inj (((same_.rowEq i).symm.trans read').symm.trans read))]
-
-theorem ColdWildcardManyResolvingState.same_rows {mem : memory.Memory UM U P Rows Addr}
-    (laws : RowsOk (uRowsAf mem)) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {u u' : UdpState}
-    {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem} {q : RunWithConfig}
-    {tagged : List (Usize × Udp.Host.PendingSend)} {tracked : List ColdWildcardTracked}
-    {lookups : ColdWildcardLookups}
-    {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (st : ColdWildcardManyResolvingState mem c₀ facts₀ n u l h q tagged tracked lookups refusal)
-    (same_ : UdpRowsExtEq mem u u') :
-    ColdWildcardManyResolvingState mem c₀ facts₀ n u' l h q tagged tracked lookups refusal := by
-  have error : u'.send_error = u.send_error ∧ u'.send_error_at = u.send_error_at := by
-    rw [same_.sameFields]; exact ⟨rfl, rfl⟩
-  exact ⟨st.run, st.kept, st.body.same_rows laws same_,
-    fun free => st.slotSound (error.1.symm.trans free), fun free => st.lookupSound (error.1.symm.trans free)⟩
-
 end Frame
 
-variable {TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
-
-/-- Every row reads the same after the call, so the same history describes the
-returned sockets: the same runs, trackers, lookups and refusal. -/
-theorem ColdWildcardResolvingHistory.At.same_rows {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (storage : UdpStorageLaws (udpMemOf udp)) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {history : ColdWildcardResolvingHistory} {set : Sockets} {us' : UdpSocks}
-    (initial : history.At udp c₀ facts₀ n set) (count : us'.count = set.udp.count)
-    (same_ : UdpRowsExtEq (udpMemOf udp) set.udp.udp us'.udp) :
-    history.At udp c₀ facts₀ n { set with udp := us' } := by
-  obtain ⟨named, logged, q, tagged, st⟩ := initial
-  exact ⟨count.trans named, logged, q, tagged, st.same_rows (udpRowsOkOfLawful storage.rows) same_⟩
-
-theorem ColdWildcardResolvingHistory.At.reaches_self {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {history : ColdWildcardResolvingHistory} {set : Sockets}
-    (at_ : history.At udp c₀ facts₀ n set) : history.Reaches udp c₀ facts₀ n set :=
-  ⟨history, .empty, [], at_, (ColdWildcardEgressEvents.append_empty _).symm, (List.append_nil _).symm⟩
-
-#print axioms ColdWildcardResolvingHistory.At.same_rows
+variable {UM U P Rows Addr : Type}
 
 end StackGlue.Poll

@@ -8,9 +8,6 @@ import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveOps
 import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
 import StackProofs.Top.Glue.PollConfiguredEvolvingUdpSync
 import StackProofs.Top.Glue.PollEgressUdpLive
-import StackProofs.Top.Glue.PollEntryMaintenance
-import StackProofs.Top.Glue.PollEntryLiveArrive
-import StackProofs.Top.Glue.PollEntrySync
 import StackProofs.Top.Glue.PollPublicRun
 import StackProofs.Effect.Stack.ConfigGen
 
@@ -40,7 +37,6 @@ section PollPullInstalledRoutes
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 
 theorem sync_link_due_keeps_ip_routes {s s' : Stack R MB}
     (h : Stack.sync_link_due s = ok s') : s'.ip = s.ip := by

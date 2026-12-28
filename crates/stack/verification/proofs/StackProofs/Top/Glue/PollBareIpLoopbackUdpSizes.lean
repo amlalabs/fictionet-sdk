@@ -13,13 +13,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 private abbrev mem := vecUdpMemory .Off
-private abbrev udpMemory := vecUdpSocketsMemory .Off
 private abbrev Row := Socket (alloc.vec.Vec Meta) (alloc.vec.Vec U8)
-private abbrev metaRead := mem.coreconvertAsRefSelf_MetaSliceMetaInst
-private abbrev metaWrite := mem.coreconvertAsMutSelf_MetaSliceMetaInst
-private abbrev payloadRead := mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-private abbrev payloadWrite := mem.coreconvertAsMutSelf_PayloadSliceU8Inst
-
 private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Result β} {target : Result β}
     (first : run = ok a) (rest : f a = target) :
     (do let x ← run; f x) = target := by

@@ -18,41 +18,6 @@ variable {T B G C O X U P D A : Type}
 variable (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
 variable (udp : fictionet_layer_udp.memory.Memory X U P D A)
 
-/-- Processing a transport's path lesson returns the same IP and transport
-states in the glue and in the joined `Learns` and `Told` calls. -/
-theorem error_taken_eq (s : Stack R MB) (u : StackDriven.Transports T X B G C O U P D A)
-    (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
-    (now : U64) :
-    error_taken (hosts tcp udp) s.ip u now =
-      (do
-        let (network, pair) ← layer.teach (transportsLearns tcp udp) (networkTold R MB)
-          ⟨s.link, s.ip, inner⟩
-          ⟨u.tcp, fictionet_layer_tcp.PROTOCOL, u.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ now
-        ok (network.upper, { tcp := pair.first, udp := pair.second })) := by
-  unfold error_taken layer.teach
-  have take := transport_too_big_taken_eq tcp udp u turn holder
-  change (hosts tcp udp).too_big_taken u = _ at take
-  rw [take]
-  change Std.bind
-    (Std.bind ((transportsLearns tcp udp).learned
-      ⟨u.tcp, fictionet_layer_tcp.PROTOCOL, u.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩)
-      (fun (lesson, pair) => ok ((lesson, { tcp := pair.first, udp := pair.second }) :
-        Option fictionet_interface_datagrams.TooBig × StackDriven.Transports T X B G C O U P D A)))
-    (fun (lesson, after) => match lesson with
-      | none => ok (s.ip, after)
-      | some lesson =>
-        Std.bind (fictionet_layer_ip.Ip.path_too_big (StackEffect.Tx.ipMem R MB) s.ip now lesson)
-          (fun ip => ok (ip, after))) = _
-  simp only [Std.bind_assoc, bind_ok]
-  congr 1
-  funext result
-  obtain ⟨lesson, pair⟩ := result
-  cases lesson
-  · simp only [bind_ok, uncurry_apply_pair]
-  · simp only [layer.Chain.Insts.Fictionet_coreLayerTold.told,
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerToldTooBig.told,
-      Std.bind_assoc, bind_ok, uncurry_apply_pair]
-
 private theorem pair_learned_eq (pair : _)
     (u : StackDriven.Transports T X B G C O U P D A)
     (same : u = { tcp := pair.first, udp := pair.second }) :
@@ -117,6 +82,4 @@ theorem error_taken_empty (s : Stack R MB)
 
 #print axioms error_taken_empty
 #print axioms teach_eq
-#print axioms error_taken_eq
-
 end StackGlue

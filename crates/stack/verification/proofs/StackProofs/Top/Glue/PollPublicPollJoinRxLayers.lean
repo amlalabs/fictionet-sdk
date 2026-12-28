@@ -52,10 +52,6 @@ theorem publicTcp_lawful : Lawful (tcpTakes PTcp) (TcpLayerTopJoin.tcpHostApiWit
   lawful_no_call (fun rq => nomatch rq) (StackGlue.Poll.MeetsRfc.lawful_timed (meetsRfc_strengthen_sizedDown_noUnit
     tcp_since_meets_rfc TcpLayerTopJoin.tcpReadingWithSettle_down_len) T _ _)
 
-theorem publicTcp_answers : Answers (tcpTakes PTcp) (fun _ _ => True) (PublicTcpSince m host T) (fun now => now = T)
-    (evidenceOk (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence m.base.mtu))) :=
-  answers_no_call (StackGlue.Poll.MeetsRfc.answers_timed tcp_since_meets_rfc T _ _)
-
 /-- Reading the lookup a request waits for changes nothing in Link. -/
 theorem publicLink_resolving {s : StackDriven.LinkState} {h : List PollLinkEv}
     (rq : fictionet_interface_packets.Frame U32) (at_ : PublicLinkSince m T takes s h) :

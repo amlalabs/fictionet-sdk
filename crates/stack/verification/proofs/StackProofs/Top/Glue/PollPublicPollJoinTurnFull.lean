@@ -1,4 +1,7 @@
-import StackProofs.Top.Glue.PollNativeTransportFullReservation
+import StackProofs.Top.Glue.PollUdpFullOperations
+import StackProofs.Top.Glue.PollTcpFullOperations
+import StackProofs.Top.Glue.PollTcpTransportChoice
+import StackProofs.Top.Glue.PollUdpTransportChoice
 
 /-! # A transport turn the device had no room for, from the native state itself -/
 
@@ -7,7 +10,7 @@ open fictionet_interface_datagrams (IpSend)
 open fictionet_layer_link (MIN_FRAME)
 open StackDriven.Prepare (ipLayer networkTakes transportsTakes)
 open Machines Machines.Calls Machines.Storage
-open StackDriven.Prepare (chainPrepare ifacePrepare ifaceEmit)
+open StackDriven.Prepare (chainPrepare ifaceEmit)
 open StackIpTold (ipLessonCall ipLessonAnswer)
 open StackHeadlineJoin (ipUpRouted)
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer tcpHostApiWithSettleOn)
@@ -23,8 +26,6 @@ local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
-local notation "rowOps" =>
-  tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
 /-- The reservation a Full step made and the device call that gave no room, for both
 transports on both media. The joined state after it is the native one. -/
@@ -197,7 +198,6 @@ theorem native_transport_full_exact
       obtain ⟨j, room, reserve, kept, trace⟩ := hDenial prepRun headerRun added
         (by simpa only [selected, EgressPoint.chooseTransport, EgressState.chooseTransport] using transmit) unavailable written rfl rfl
       exact ⟨offset, unit.requested, total, j, room, reserve, kept, trace⟩
-
 
 #print axioms native_transport_full_exact
 

@@ -42,18 +42,9 @@ theorem bare_ip_loopback_picks_own {R MB : Usize} {st : Stack R MB} (one : st.ip
     obtain rfl : bareIpLoopbackCidr.address = a := UScalar.eq_of_val_eq (congrArg BitVec.toNat same)
     rfl
 
-/-- UDP holds the host's own address. -/
-theorem bare_ip_loopback_held (ad : UdpAddresses) :
-    check udpAddressListInst bareIpLoopbackCidr.address 0#u128 ad (.V4 own) = ok .Held := by
-  have ordinary : UdpEffect.isGroup4 bareIpLoopbackCidr.address = false := by decide
-  have nonzero : bareIpLoopbackCidr.address ≠ 0#u32 := by decide
-  rw [UdpEffect.check_eq (a := ⟨ad.v4.to_slice, ad.v6.to_slice, ad.any_ip⟩) ⟨rfl, rfl, rfl⟩]
-  simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, ordinary, nonzero]
-
 /-- A datagram that names the host's own address goes from it. -/
 theorem bare_ip_loopback_own_resolved (source4 : U32) (source6 : U128) :
     resolved (.V4 own) source4 source6 = ok (.V4 own) :=
   UdpLayerTop.named_source_kept (by simpa [UdpLayerTop.toAddress_v4_zero] using own_nonzero) source4 source6
-
 
 end StackGlue.Poll

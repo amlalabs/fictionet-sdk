@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollPublicTcpLoopbackFinThirdPoll
+import StackProofs.Top.Glue.PollPublicTcpLoopbackFinServerClose
+import StackProofs.Top.Glue.PollPublicTcpLoopbackFinSecondReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckWire
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.InRange
 import TcpLayer.Lemmas.Data.General.Predicted.LiftAt

@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollUdpColdWildcardManySync
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupLog
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressOutcome
 
@@ -25,27 +24,7 @@ def publicSourceRefusalAfter
 def publicSourceRefillEvents (first : List PublicSourceDrop) : List RetainedUdpEvent :=
   first.flatMap fun d => if d.occ.isNone then [coldWildcardRefillEvent] else []
 
-section Waits
-
-variable {UM U P Rows Addr : Type}
-local notation "UdpState" => Udp UM U P Rows Addr
-private abbrev uRowsWt (mem : memory.Memory UM U P Rows Addr) :=
-  mem.fictionet_corelayerRowsSelf_RowsSocketInst
-
-/-- Native `waiting_for_v6`: the chosen row waits for `hop`. Nothing else is
-written. -/
-structure UdpWaitStarted (mem : memory.Memory UM U P Rows Addr) (u u' : UdpState) (hop : U128) : Prop where
-  frame : u' = { u with rows := u'.rows }
-  count : (uRowsWt mem).count u'.rows = (uRowsWt mem).count u.rows
-  row : ∃ sock, (uRowsWt mem).row u.rows u.chosen = ok (some sock) ∧
-    (uRowsWt mem).row u'.rows u.chosen = ok (some { sock with wait_v6 := .Resolving hop })
-  other : ∀ j, j ≠ u.chosen → (uRowsWt mem).row u'.rows j = (uRowsWt mem).row u.rows j
-
-end Waits
-
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "UdpState" => Udp UM U P Rows Addr
+variable {R MB : Usize}
 
 /-- The run's events when the pull hands up the ordinary refusal `why`. -/
 def publicSourceDeliverEvents
@@ -60,52 +39,5 @@ stack's sources as they are. Only the source check, last, fills a zero IPv4 sour
 addresses. -/
 def udpSyncTold {R MB : Usize} (st : Stack R MB) (z4 z6 : Usize) : UdpLiveCfg :=
   { s4 := st.sources.1, s6 := st.sources.2, addrs := addressListsOf st.addresses, z4 := z4, z6 := z6 }
-
-/-- What one native `sync_sockets_slow` from `ss` returned in `ss'`. It hands nothing up and
-takes nothing off a row. A report owed before it is owed after it. -/
-structure PublicSourceSynced
-    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (s : iface.InterfaceOf R MB) (ss ss' : Sockets) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
-    (history : PublicSourceHistory) : Prop where
-  ret : SyncSocketsSlowReturn tcp udp s ss ss'
-  /-- The native stages. The sources, addresses and sizes are written, then every source is
-  checked, then the marks are cleared. -/
-  stages : ∃ addrs checked acquiring generation,
-    SocketsSync tcp udp s ss ss' addrs checked acquiring generation ∧
-    UdpEffect.ReadsAs (udpMemOf udp).AddressListInst addrs (addressListsOf s.stack.addresses) ∧
-    UdpTableChecked (udpMemOf udp) (addressListsOf s.stack.addresses) (syncedUdp s ss.udp.udp addrs) checked ∧
-    UdpUnblocked (udpMemOf udp) checked ss'.udp.udp
-  /-- Row by row: every datagram keeps its place, with its source checked again, and the
-  row keeps the lookup it waits for. The report owed stays, with its row. -/
-  table : UdpSyncedTable (udpMemOf udp) (udpSyncLive s.stack) ss.udp.udp ss'.udp.udp
-  /-- The settings are logged where native code writes them, three times.
-  1. The new addresses and the stack's sources, at the old sizes.
-  2. The same at the new sizes.
-  3. The IPv4 source filled in from the addresses, when the stack's is zero. Under it each
-     entry queued has its source checked.
-  No datagram goes and no report is handed up between them. An entry that does not fit the
-  new sizes stays queued: the pull at its socket's turn refuses it. -/
-  at_ : (history.next
-    [.refresh (udpSyncTold s.stack ss.udp.udp.size4_max ss.udp.udp.size6_max),
-      .configured (.configure (udpSyncTold s.stack s.stack.sizes.1 s.stack.sizes.2)),
-      .refresh (udpSyncLive s.stack)]
-    (publicSourceSyncRechecks (udpSyncLive s.stack) history.entries)
-    (history.entries.map
-      (·.rechecked (udpSyncLive s.stack).s4 (udpSyncLive s.stack).s6 (udpSyncLive s.stack).addrs))
-    history.refusal history.lookups).OnRows udp c₀ facts₀ n ss'
-
-/-- The receipt of one slow sync, with the history it left. -/
-def PublicSourceSyncedTo (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (s : iface.InterfaceOf R MB) (history : PublicSourceHistory)
-    (ss : Sockets) (final : PublicSourceHistory) (ss' : Sockets) : Prop :=
-  PublicSourceSynced tcp udp s ss ss' c₀ facts₀ n history ∧
-    final = history.next
-      [.refresh (udpSyncTold s.stack ss.udp.udp.size4_max ss.udp.udp.size6_max),
-        .configured (.configure (udpSyncTold s.stack s.stack.sizes.1 s.stack.sizes.2)),
-        .refresh (udpSyncLive s.stack)]
-      (publicSourceSyncRechecks (udpSyncLive s.stack) history.entries)
-      (history.entries.map
-        (·.rechecked (udpSyncLive s.stack).s4 (udpSyncLive s.stack).s6 (udpSyncLive s.stack).addrs))
-      history.refusal history.lookups
 
 end StackGlue.Poll

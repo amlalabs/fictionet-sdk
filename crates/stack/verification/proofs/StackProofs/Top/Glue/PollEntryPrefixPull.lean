@@ -24,7 +24,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
-variable {D TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
+variable {TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
 
 private abbrev tcpMem (tcp : sockets.TcpMemory TM TE B Runs Rows Owed) :=
   tcp.fictionet_layer_tcpmemoryMemoryInst
@@ -144,13 +144,6 @@ def FailedV6ReportReplay
       ⟨⟨l1, i2, control.networkPending⟩,
        ⟨u2.tcp.host, fictionet_layer_tcp.PROTOCOL, u2.udp.udp, fictionet_layer_udp.PROTOCOL, turn, control.holder⟩,
        control.transportPending⟩
-
-def FailedV6ReportHook
-    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
-    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    {Q A : Type} (api : Api (Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses) Q A)
-    (initial : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses) : Prop :=
-  FailedV6ReportReplay tcp udp (fun _ _ => PollReach tcp udp api initial)
 
 theorem pair_unblocked_socket_eq
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
@@ -361,60 +354,7 @@ theorem drain_link_up_replays
         exact ⟨lLast, hreach', hstop, htbT.trans (htbUnbT.trans (hhost ▸ htbFailT)),
           htbU.trans (htbUnbU.trans (htbRepU.trans htbFailU))⟩
 
-theorem drain_link_up_reaches
-    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
-    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    {Q A : Type} {api : Api (Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses) Q A}
-    {initial : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
-    {st st' : Stack R MB}
-    {ss ss' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
-    {control : Control}
-    (prior : PollReach tcp udp api initial
-      ⟨⟨st.link, st.ip, control.networkPending⟩,
-       ⟨ss.tcp.host, fictionet_layer_tcp.PROTOCOL, ss.udp.udp, fictionet_layer_udp.PROTOCOL,
-         st.turn, control.holder⟩,
-       control.transportPending⟩)
-    (hdrain : Stack.drain_link_up (socketUpper tcp udp) st ss = ok (st', ss'))
-    (reportHook : FailedV6ReportHook (R := R) (MB := MB) tcp udp api initial) :
-    ∃ lLast,
-      PollReach tcp udp api initial
-        ⟨⟨lLast, st'.ip, control.networkPending⟩,
-         ⟨ss'.tcp.host, fictionet_layer_tcp.PROTOCOL, ss'.udp.udp, fictionet_layer_udp.PROTOCOL,
-           st'.turn, control.holder⟩,
-         control.transportPending⟩ ∧
-      StackEffect.linkPull lLast st.last_now = ok (.Nothing, st'.link) ∧
-      st'.last_now = st.last_now ∧
-      st'.turn = st.turn ∧
-      st'.link_due.val = min st'.link.due.val st'.link.arp_due.val ∧
-      ss'.tcp.host.too_big = ss.tcp.host.too_big ∧
-      ss'.udp.udp.too_big = ss.udp.udp.too_big :=
-  drain_link_up_replays tcp udp
-    (Inv := fun _ _ => PollReach tcp udp api initial)
-    (fun live _ pulled _ => Reach.pull live pulled) prior hdrain reportHook
-
-local notation "PullLayers" => Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses
 local notation "PullSocks" => sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses
-
-/-- Replay the final link pull from the actual lower state reached by the drain. -/
-abbrev IdleLinkPullReplay
-    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
-    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    {Q A : Type} (api : Api PullLayers Q A) : Prop :=
-  ∀ {initial joined : PullLayers} {tick : U64} {next : StackDriven.LinkState},
-    PollReach tcp udp api initial joined →
-    StackEffect.linkPull joined.lower.lower tick = ok (.Nothing, next) →
-    PollReach tcp udp api initial { joined with lower := { joined.lower with lower := next } }
-
-/-- Replay exactly the reports taken by native transport maintenance. -/
-abbrev TransportReportReplay
-    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
-    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    {Q A : Type} (api : Api PullLayers Q A) : Prop :=
-  ∀ {initial : PullLayers} {s : iface.InterfaceOf R MB} {before after : PullSocks}
-    {control : Control},
-    PollReach tcp udp api initial (joinedView s before control) →
-    sockets.upper.SocketSet.pull_transports tcp udp before s.stack.last_now = ok after →
-    PollReach tcp udp api initial (joinedView s after control)
 
 /-- The native report drain clears the TCP report flag, preserves path notices,
 and justifies the observed UDP quiet flag. -/
@@ -435,75 +375,5 @@ theorem pull_transports_facts
   · exact ⟨owed, tooBig, rfl, fun _ => ⟨free, waits⟩⟩
   · exact ⟨owed, tooBig, (udp_pull_all_to_run udp drain).2, fun quiet => by cases quiet⟩
 
-/-- Lift native maintenance, including the final link read and the
-transport reports that the socket scheduler actually takes. -/
-theorem poll_maintenance_now_reaches
-    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
-    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    {Q A : Type} {api : Api (Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses) Q A}
-    {initial joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
-    {self : iface.InterfaceOf R MB} {s1 : Stack R MB}
-    {ss ss1 : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
-    {changed : Bool} {control : Control}
-    (prior : PollReach tcp udp api initial joined)
-    (related : Related self ss control joined)
-    (linkDue : self.stack.link_due.val = min self.stack.link.due.val self.stack.link.arp_due.val)
-    (hmaint : Stack.poll_maintenance_now (socketUpper tcp udp) self.stack ss = ok (changed, s1, ss1))
-    (reportHook : FailedV6ReportHook (R := R) (MB := MB) tcp udp api initial)
-    (idleLink : IdleLinkPullReplay tcp udp api)
-    (transportReports : TransportReportReplay tcp udp api) :
-    let joined1 : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses :=
-      joinedView { self with stack := s1 } ss1 control
-    PollReach tcp udp api initial joined1 ∧
-    Related { self with stack := s1 } ss1 control joined1 ∧
-    s1.last_now = self.stack.last_now ∧
-    s1.turn = self.stack.turn ∧
-    s1.link_due.val = min s1.link.due.val s1.link.arp_due.val ∧
-    ss1.tcp.host.reports_owed = false ∧
-    ss1.tcp.host.too_big = ss.tcp.host.too_big ∧
-    ss1.udp.udp.too_big = ss.udp.udp.too_big ∧
-    (ss1.udp_quiet = true →
-      ss1.udp.udp.send_error = none ∧ sockets.udp.UdpSockets.waiting udp ss1.udp = ok false) := by
-  have hj := related
-  unfold Related joinedView at hj
-  subst joined
-  rw [poll_maintenance_now_eq] at hmaint
-  obtain ⟨⟨lower, afterLink⟩, hdrainBranch, hmaint⟩ := Library.bind_ok_inv hmaint
-  obtain ⟨afterPull, hpullTrans, hmaint⟩ := Library.bind_ok_inv hmaint
-  obtain ⟨⟨chg', synced⟩, hsync6, hmaint⟩ := Library.bind_ok_inv hmaint
-  have hEq := Library.ok_inj hmaint
-  simp only [Prod.mk.injEq] at hEq
-  obtain ⟨rfl, rfl, rfl⟩ := hEq
-  obtain ⟨hs6Link, hs6Ip, hs6Turn, hs6Now, hs6Due, _, _⟩ :=
-    sync6_related { self with stack := lower } afterPull hsync6 (control := control) rfl
-  have reachedLower :
-      PollReach tcp udp api initial (joinedView { self with stack := lower } afterLink control) ∧
-      lower.last_now = self.stack.last_now ∧
-      lower.turn = self.stack.turn ∧
-      lower.link_due.val = min lower.link.due.val lower.link.arp_due.val ∧
-      afterLink.tcp.host.too_big = ss.tcp.host.too_big ∧
-      afterLink.udp.udp.too_big = ss.udp.udp.too_big := by
-    cases hcond : ((self.stack.link.owed_up_len > 0#usize) || (self.stack.last_now ≥ self.stack.link_due)) with
-    | false =>
-      simp only [hcond, Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hdrainBranch
-      obtain ⟨rfl, rfl⟩ := hdrainBranch
-      exact ⟨prior, rfl, rfl, linkDue, rfl, rfl⟩
-    | true =>
-      simp only [hcond, ↓reduceIte] at hdrainBranch
-      obtain ⟨_, reached, stop, clock, turn, due, tcpNotice, udpNotice⟩ :=
-        drain_link_up_reaches tcp udp prior hdrainBranch reportHook
-      exact ⟨idleLink reached stop, clock, turn, due, tcpNotice, udpNotice⟩
-  obtain ⟨hreached, hlowNow, hlowTurn, hlowDue, htbLinkT, htbLinkU⟩ := reachedLower
-  have hreachPull := transportReports hreached hpullTrans
-  obtain ⟨hro, htbPT, htbPU, hqSpec⟩ := pull_transports_facts tcp udp hpullTrans
-  have hviewEq : joinedView { self with stack := synced } afterPull control =
-      joinedView { self with stack := lower } afterPull control := by
-    simp [joinedView, hs6Link, hs6Ip, hs6Turn]
-  refine ⟨by rwa [hviewEq], rfl, hs6Now.trans hlowNow, hs6Turn.trans hlowTurn,
-    by rw [hs6Due, hs6Link]; exact hlowDue, hro, htbPT.trans htbLinkT, htbPU.trans htbLinkU, hqSpec⟩
-
 #print axioms network_pull_nothing_of_link_pull
-#print axioms drain_link_up_reaches
-#print axioms poll_maintenance_now_reaches
-
 end StackGlue.Poll

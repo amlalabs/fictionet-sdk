@@ -8,7 +8,8 @@ import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
-open IpLayerPmtu IpLayerPathReport IpLayerV4 IpLayerV6 IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerSix IpLayerReassemble
+open IpLayerPmtu IpLayerPathReport IpLayerV4 IpLayerV6 IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop
+  IpLayerSix IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
 open StackEffect.Tx (ipMem)
@@ -142,20 +143,6 @@ theorem ipNativeUnifiedRel_call_pathTooBig_quiet
     htail.append (fun e he => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at he
       rcases he with rfl | rfl <;> simp [eva, evp, IpEvQuiet])⟩, hAt, atSt.onTime after hAt⟩
-
-theorem ipNativeUnifiedRel_call_pathTooBig
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
-    (now : U64) (t : fictionet_interface_datagrams.TooBig)
-    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ s' es, Ip.path_too_big (ipMem R MB) s now t = ok s' ∧
-      IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es)
-        (h ++ [.above (.call (.pathTooBig t)), .up (.answer .taken)]) ∧
-      r.At (r.clock l now) es ∧ Machines.Calls.OnTime r l es (r.clock l now) (r.clock l now) := by
-  obtain ⟨s', es, hcall, hrel, hAt, hOn⟩ := ipNativeUnifiedRel_call_pathTooBig_quiet now t ⟨rel, .refl⟩
-  exact ⟨s', es, hcall, hrel.1, hAt, hOn⟩
 
 theorem ipNativeUnifiedRel_call_spec_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}

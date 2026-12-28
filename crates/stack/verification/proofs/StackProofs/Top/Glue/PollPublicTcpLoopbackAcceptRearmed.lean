@@ -14,7 +14,8 @@ namespace StackGlue.Poll
 
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
-variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
+variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+  {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
 variable {id : U32} {tcpKey udpKey : Array U8 32#usize}
 variable {serverPort clientPort : U16}
 
@@ -232,104 +233,5 @@ theorem bare_ip_loopback_three_tcp_rearm_with_continuity
       core.result.Result.Ok.inj (Prod.mk.inj (Result.ok_injective (add.symm.trans reportedAdd))).1
     exact ⟨first, second, actualEntries, same ▸ entriesAfter⟩
 
-/-- Accept on the actual fourth-poll state and install a fresh listener in
-the original spare slot. The result retains the original live server and
-client rows, and exposes the new listener's native status. -/
-theorem bare_ip_loopback_three_tcp_rearm
-    (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
-    (serverNonzero : serverPort ≠ 0#u16) :
-    ∃ (after : AppVecState 7172#usize standardMessages BareIpLoopbackState) (fresh : sockets.TcpHandle)
-      (listening : LoopbackTcpRow) (status : sockets.tcp.TcpStatus) (first second : sockets.TcpEntry),
-      (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
-          handshake.listener =
-          ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }) ∧
-        (after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev)) ∧
-      fresh.row = 2#u32 ∧ fresh ≠ handshake.fixture.server ∧ fresh ≠ handshake.fixture.client ∧
-      sockets.tag_of handshake.state.sockets.tcp.set 1#u32 = ok fresh.tag ∧
-      after.sockets.tcp.host.rows =
-        loopbackThreeTcpRows handshake.established.server handshake.third.ackTx.clientQuiet listening ∧
-      after.sockets.tcp.entries.slice.val =
-        [first, second, loopbackRearmedListenerEntry fresh.tag serverPort] ∧
-      after.sockets.tcp.host.generation = 3#u64 ∧ after.sockets.tcp.count = 3#usize ∧
-      sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory after.sockets.tcp handshake.fixture.server =
-        ok (.Ok 0#usize) ∧
-      sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory after.sockets.tcp handshake.fixture.client =
-        ok (.Ok 1#usize) ∧
-      listening.incarnation.state = .Listen ∧ listening.listener_port = some serverPort ∧
-      listening.generation = 3#u64 ∧ listening.settings.ack_delay_ms = 10#u64 ∧
-      sockets.tcp.TcpSockets.status vecTcpSocketsMemory after.sockets.tcp fresh = ok (.Ok status) ∧
-      status.state = .Listen := by
-  obtain ⟨after, fresh, listening, status, first, second, accepted, index, freshServer, freshClient, tag,
-    rows, entriesAfter, generation, count, rowServer, rowClient, listenState, listenPort, listenGeneration,
-    delay, nativeStatus, state, _⟩ := bare_ip_loopback_three_tcp_rearm_with_continuity handshake serverNonzero
-  exact ⟨after, fresh, listening, status, first, second, accepted, index, freshServer, freshClient, tag,
-    rows, entriesAfter, generation, count, rowServer, rowClient, listenState, listenPort, listenGeneration,
-    delay, nativeStatus, state⟩
-
-/-- Execute the four-poll handshake and public accepting listener rearm from
-the native three-slot fixture, with no intermediate caller state. -/
-theorem bare_ip_loopback_tcp_accept_rearmed_with_continuity
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (id : U32) (tcpKey udpKey : Array U8 32#usize) (serverPort clientPort : U16)
-    (serverNonzero : serverPort ≠ 0#u16) (clientNonzero : clientPort ≠ 0#u16)
-    (distinct : serverPort ≠ clientPort) :
-    ∃ (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
-      (after : AppVecState 7172#usize standardMessages BareIpLoopbackState) (fresh : sockets.TcpHandle)
-      (listening : LoopbackTcpRow) (status : sockets.tcp.TcpStatus),
-      (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
-          handshake.listener =
-          ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }) ∧
-        (after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev)) ∧
-      fresh.row = 2#u32 ∧ fresh ≠ handshake.fixture.server ∧ fresh ≠ handshake.fixture.client ∧
-      after.sockets.tcp.host.rows =
-        loopbackThreeTcpRows handshake.established.server handshake.third.ackTx.clientQuiet listening ∧
-      sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory after.sockets.tcp handshake.fixture.server =
-        ok (.Ok 0#usize) ∧
-      sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory after.sockets.tcp handshake.fixture.client =
-        ok (.Ok 1#usize) ∧
-      sockets.tcp.TcpSockets.status vecTcpSocketsMemory after.sockets.tcp fresh = ok (.Ok status) ∧
-      status.state = .Listen ∧ LoopbackReachedListenerContinuity handshake after listening := by
-  obtain ⟨handshake⟩ := bare_ip_loopback_three_tcp_established sources ports ipv4Ids id tcpKey udpKey
-    serverPort clientPort serverNonzero clientNonzero distinct
-  obtain ⟨after, fresh, listening, status, _, _, accepted, index, freshServer, freshClient, _, rows,
-      _, _, _, rowServer, rowClient, _, _, _, _, nativeStatus, state, continuity⟩ :=
-    bare_ip_loopback_three_tcp_rearm_with_continuity handshake serverNonzero
-  exact ⟨handshake, after, fresh, listening, status, accepted, index, freshServer, freshClient,
-    rows, rowServer, rowClient, nativeStatus, state, continuity⟩
-
-/-- Execute the four-poll handshake and public accepting listener rearm from
-the native three-slot fixture, with no intermediate caller state. -/
-theorem bare_ip_loopback_tcp_accept_rearmed
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (id : U32) (tcpKey udpKey : Array U8 32#usize) (serverPort clientPort : U16)
-    (serverNonzero : serverPort ≠ 0#u16) (clientNonzero : clientPort ≠ 0#u16)
-    (distinct : serverPort ≠ clientPort) :
-    ∃ (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
-      (after : AppVecState 7172#usize standardMessages BareIpLoopbackState) (fresh : sockets.TcpHandle)
-      (listening : LoopbackTcpRow) (status : sockets.tcp.TcpStatus),
-      (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
-          handshake.listener =
-          ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }) ∧
-        (after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev)) ∧
-      fresh.row = 2#u32 ∧ fresh ≠ handshake.fixture.server ∧ fresh ≠ handshake.fixture.client ∧
-      after.sockets.tcp.host.rows =
-        loopbackThreeTcpRows handshake.established.server handshake.third.ackTx.clientQuiet listening ∧
-      sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory after.sockets.tcp handshake.fixture.server =
-        ok (.Ok 0#usize) ∧
-      sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory after.sockets.tcp handshake.fixture.client =
-        ok (.Ok 1#usize) ∧
-      sockets.tcp.TcpSockets.status vecTcpSocketsMemory after.sockets.tcp fresh = ok (.Ok status) ∧
-      status.state = .Listen := by
-  obtain ⟨handshake, after, fresh, listening, status, accepted, index, freshServer, freshClient, rows,
-    rowServer, rowClient, nativeStatus, state, _⟩ :=
-    bare_ip_loopback_tcp_accept_rearmed_with_continuity sources ports ipv4Ids id tcpKey udpKey serverPort clientPort
-      serverNonzero clientNonzero distinct
-  exact ⟨handshake, after, fresh, listening, status, accepted, index, freshServer, freshClient,
-    rows, rowServer, rowClient, nativeStatus, state⟩
-
 #print axioms bare_ip_loopback_three_tcp_established
-#print axioms bare_ip_loopback_three_tcp_rearm
-#print axioms bare_ip_loopback_tcp_accept_rearmed
-#print axioms bare_ip_loopback_tcp_accept_rearmed_with_continuity
-
 end StackGlue.Poll

@@ -15,11 +15,10 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-open StackDriven.Prepare (linkTakes ipLayer chainPrepare ifacePrepare)
+open StackDriven.Prepare (linkTakes ipLayer chainPrepare)
 open StackEffect.Tx (linkMem ipMem)
 
 variable {R MB : Usize}
-variable {TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
 
 /-! ## Uniform `prepare_lower` against `chainPrepare` and `ifacePrepare` -/
 
@@ -157,22 +156,6 @@ private theorem link_due_eq_min {s : Stack R MB}
   · have hVal : ¬ (s.link.due.val < s.link.arp_due.val) := h
     simp [h, Nat.min_eq_right (Nat.le_of_not_lt hVal)]
 
-private theorem needs_link_drain_of_offer {s : Stack R MB}
-    {header : layer.Header fictionet_interface_frames.Device} {l : StackDriven.LinkState}
-    (cache : s.link_due.val = min s.link.due.val s.link.arp_due.val)
-    (linkClock : s.link.now.val ≤ s.last_now.val)
-    (prepared : linkTakes.LayerInst.prepare s.link s.last_now = ok (some header, l)) :
-    tx.Stack.needs_link_drain s = ok true := by
-  unfold tx.Stack.needs_link_drain
-  by_cases h : ((s.link.owed_len > 0#usize) || (s.last_now >= s.link_due)) = true
-  · rw [h]
-  · have hFalse : tx.Stack.needs_link_drain s = ok false := by
-      unfold tx.Stack.needs_link_drain
-      rw [Bool.eq_false_iff.mpr h]
-    have hSkip := StackDriven.Prepare.link_prepare_when_stack_skips s hFalse cache linkClock
-    rw [prepared, Result.ok.injEq, Prod.mk.injEq] at hSkip
-    cases hSkip.1
-
 private theorem needs_ip_drain_total (s : Stack R MB) :
     ∃ b, tx.Stack.needs_ip_drain s = ok b := by
   rw [StackEffect.Tx.needs_ip_drain_eq]
@@ -259,87 +242,6 @@ theorem networkPrepareQuiet_iff (s : Stack R MB)
   unfold NetworkPrepareQuiet
   rw [chainPrepare_pending_irrel s pending .Nothing]
 
-/-- Uniform idle lower preparation: covers both `needs_link_drain` and
-`needs_ip_drain` branches without settled-clock or infinite-reassembly
-restrictions. -/
-theorem prepare_lower_both_idle (s : Stack R MB)
-    (l : StackDriven.LinkState) (ip : StackDriven.IpState R MB)
-    (pending : layer.Pending (fictionet_interface_packets.Frame U32))
-    (cache : s.link_due.val = min s.link.due.val s.link.arp_due.val)
-    (linkClock : s.link.now.val ≤ s.last_now.val)
-    (ipClock : s.ip.host.now.val ≤ s.last_now.val)
-    (linkIdle : linkTakes.LayerInst.prepare s.link s.last_now = ok (none, l))
-    (ipIdle : (ipLayer R MB).prepare s.ip s.last_now = ok (none, ip)) :
-    tx.Stack.prepare_lower s =
-      ok (none, { s with link := l, ip := ip, link_due := if l.due < l.arp_due then l.due else l.arp_due }) ∧
-    chainPrepare R MB ⟨s.link, s.ip, pending⟩ s.last_now =
-      ok (none, ⟨l, ip, .Nothing⟩) := by
-  constructor
-  · rw [prepare_lower_after_link_none cache linkClock linkIdle]
-    let s1 : Stack R MB :=
-      { s with link := l, link_due := if l.due < l.arp_due then l.due else l.arp_due }
-    obtain ⟨b, hNeeds⟩ := needs_ip_drain_total s1
-    rw [hNeeds, Std.bind_ok]
-    cases b with
-    | true =>
-      simp only [↓reduceIte]
-      unfold tx.Stack.prepare_lower_ip
-      rw [StackEffect.Tx.prepare_ip_empty s1 ip ipIdle]
-      simp only [bind_ok, Std.bind_ok, uncurry_apply_pair]
-      rfl
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      have hIpSkip := ip_prepare_when_stack_skips s1 hNeeds ipClock
-      change (ipLayer R MB).prepare s.ip s.last_now = _ at hIpSkip
-      rw [ipIdle] at hIpSkip
-      obtain ⟨h, hClk, hEq⟩ := Library.bind_ok_inv hIpSkip.symm
-      have hIpEq : { s.ip with host := h } = ip := (Prod.mk.inj (Library.ok_inj hEq)).2
-      rw [hClk, Std.bind_ok]
-      change ok (none, { s1 with ip := { s.ip with host := h } }) = _
-      rw [hIpEq]
-  · unfold chainPrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
-    rw [linkIdle, Std.bind_ok, uncurry_apply_pair]
-    change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-      (ipMem R MB) s.ip s.last_now = _ at ipIdle
-    simp [ipIdle]
-
-/-- Link-ready preparation lifted to `ifacePrepare` and `Poll.Related`,
-discharging `needs_link_drain = true` and `header.least = 0` automatically. -/
-theorem prepare_lower_iface_link_ready
-    (tcp : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
-    (udp : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
-    (s : iface.InterfaceOf R MB)
-    (socketSet : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
-    (control : Control)
-    (joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses)
-    (header : layer.Header fictionet_interface_frames.Device) (l : StackDriven.LinkState)
-    (related : Related s socketSet control joined)
-    (cache : s.stack.link_due.val = min s.stack.link.due.val s.stack.link.arp_due.val)
-    (linkClock : s.stack.link.now.val ≤ s.stack.last_now.val)
-    (prepared : linkTakes.LayerInst.prepare s.stack.link s.stack.last_now = ok (some header, l)) :
-    let nextStack : Stack R MB :=
-      { s.stack with link := l, link_due := if l.due < l.arp_due then l.due else l.arp_due }
-    let joined' : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses :=
-      ⟨⟨l, s.stack.ip, .Lower⟩, joined.upper, .Lower⟩
-    tx.Stack.prepare_lower s.stack =
-      ok (some (.Link { len := header.len, frame_len := header.len }), nextStack) ∧
-    ifacePrepare tcp udp R MB joined s.stack.last_now = ok (some header, joined') ∧
-    Related { s with stack := nextStack } socketSet
-      { control with networkPending := .Lower, transportPending := .Lower } joined' := by
-  have hDrain := needs_link_drain_of_offer cache linkClock prepared
-  have hLeast := LinkLayerTop.prepared_least_zero prepared
-  have hFits : ¬ (header.len < header.least) := by
-    rw [hLeast]; intro h; have : header.len.val < 0 := h; omega
-  obtain ⟨hFast, hIface⟩ := StackDriven.Prepare.iface_link_ready tcp udp s.stack
-    socketSet.tcp.host socketSet.udp.udp control.holder control.networkPending control.transportPending
-    header l hDrain prepared hFits
-  refine ⟨hFast, ?_, ?_⟩
-  · rw [related]
-    exact hIface
-  · have hIp : joined.lower.upper = s.stack.ip := by rw [related]; rfl
-    simpa only [hIp] using Related.frame related
-      (fun j => ⟨⟨l, j.lower.upper, .Lower⟩, j.upper, .Lower⟩) rfl
-
 /-- A ready IP offer is the next combined frame when Link has no own frame. -/
 theorem chainPrepare_offer_of_ip_ready
     (s : Stack R MB) (pending : layer.Pending (fictionet_interface_packets.Frame U32))
@@ -376,80 +278,6 @@ theorem not_networkPrepareQuiet_of_ip_ready
   have offer := chainPrepare_offer_of_ip_ready s .Nothing idle prepared resolved added
   rw [quiet] at offer
   cases (Library.ok_pair_inj offer).1
-
-/-- IP-ready preparation lifted to `ifacePrepare` and `Poll.Related`, covering
-both `needs_link_drain = true` and `needs_link_drain = false`. -/
-theorem prepare_lower_iface_ip_ready
-    (tcp : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
-    (udp : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
-    (s : iface.InterfaceOf R MB)
-    (socketSet : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
-    (control : Control)
-    (joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses)
-    (unit : layer.Header (fictionet_interface_packets.Frame U32))
-    (header : layer.Header fictionet_interface_frames.Device)
-    (l headed : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (total : Usize)
-    (related : Related s socketSet control joined)
-    (cache : s.stack.link_due.val = min s.stack.link.due.val s.stack.link.arp_due.val)
-    (linkClock : s.stack.link.now.val ≤ s.stack.last_now.val)
-    (ipClock : s.stack.ip.host.now.val ≤ s.stack.last_now.val)
-    (idle : linkTakes.LayerInst.prepare s.stack.link s.stack.last_now = ok (none, l))
-    (prepared : (ipLayer R MB).prepare s.stack.ip s.stack.last_now = ok (some unit, ip))
-    (resolved : linkTakes.LayerInst.header l unit.requested = ok (.Now header, headed))
-    (added : header.len + unit.len = ok total) :
-    let frameLen := if total < header.least then header.least else total
-    let plan : tx.IpOnlyPlan :=
-      { link_len := header.len, total, frame_len := frameLen, request := unit.requested }
-    let nextStack : Stack R MB :=
-      { s.stack with link := headed, ip := ip, link_due := if headed.due < headed.arp_due then headed.due else headed.arp_due }
-    let joined' : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses :=
-      ⟨⟨headed, ip, .Upper header.len unit.requested total⟩, joined.upper, .Lower⟩
-    tx.Stack.prepare_lower s.stack = ok (some (.Ip plan), nextStack) ∧
-    ifacePrepare tcp udp R MB joined s.stack.last_now =
-      ok (some { header with len := frameLen, least := 0#usize }, joined') ∧
-    Related { s with stack := nextStack } socketSet
-      { control with networkPending := .Upper header.len unit.requested total, transportPending := .Lower } joined' ∧
-    chainPrepare R MB joined.lower s.stack.last_now =
-      ok (some { header with len := frameLen, least := 0#usize }, joined'.lower) := by
-  dsimp only
-  let frameLen := if total < header.least then header.least else total
-  let plan : tx.IpOnlyPlan :=
-    { link_len := header.len, total, frame_len := frameLen, request := unit.requested }
-  let s1 : Stack R MB :=
-    { s.stack with link := l, link_due := if l.due < l.arp_due then l.due else l.arp_due }
-  have hDue : tx.Stack.needs_ip_drain s1 = ok true := needs_ip_drain_of_offer ipClock prepared
-  have hFast :
-      tx.Stack.prepare_lower s.stack =
-        ok (some (tx.LowerStep.Ip plan),
-            { s.stack with link := headed, ip := ip, link_due := if headed.due < headed.arp_due then headed.due else headed.arp_due }) := by
-    rw [prepare_lower_after_link_none cache linkClock idle]
-    dsimp only [s1] at hDue
-    rw [hDue, Std.bind_ok]
-    simp only [↓reduceIte]
-    unfold tx.Stack.prepare_lower_ip
-    rw [StackEffect.Tx.prepare_ip_eq]
-    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-      linkMem l unit.requested = _ at resolved
-    change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-      (ipMem R MB) s.stack.ip s.stack.last_now = _ at prepared
-    by_cases hPad : total < header.least <;> by_cases hCached : headed.due < headed.arp_due <;>
-      simp only [plan, frameLen, StackEffect.Tx.ipPrepare, StackEffect.Tx.linkHeader, prepared,
-        resolved, added, hPad, hCached, ↓reduceIte, Stack.sync_link_due, bind_ok, Std.bind_ok,
-        uncurry_apply_pair]
-  have hChain :
-      chainPrepare R MB ⟨s.stack.link, s.stack.ip, control.networkPending⟩ s.stack.last_now =
-        ok (some { header with len := frameLen, least := 0#usize },
-            ⟨headed, ip, .Upper header.len unit.requested total⟩) :=
-    chainPrepare_offer_of_ip_ready s.stack control.networkPending idle prepared resolved added
-  have hIface := StackDriven.Prepare.prepare_network_first tcp udp R MB _ _
-    (joinedView s socketSet control).upper control.transportPending _ _ hChain
-  refine ⟨hFast, ?_, ?_, ?_⟩
-  · rw [related]
-    exact hIface
-  · refine Related.frame related
-      (fun j => ⟨⟨headed, ip, .Upper header.len unit.requested total⟩, j.upper, .Lower⟩) rfl
-  · rw [related]
-    exact hChain
 
 private def mkLinkOffer (header : layer.Header fictionet_interface_frames.Device) : tx.LowerStep :=
   .Link { len := header.len,
@@ -685,46 +513,12 @@ theorem prepare_lower_ip_deferred_any (s : Stack R MB)
         | split <;> (try split) <;> simp_all [ipMem]
     · exact .inr ⟨wrote, (Option.some.inj hRetry)⟩
 
-/-- Lift any `chainPrepare` Link offer (including after IP refusal or deferral)
-to `ifacePrepare` and `Poll.Related`. -/
-theorem prepare_lower_lift_link_offer
-    (tcp : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
-    (udp : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
-    (s : iface.InterfaceOf R MB) (nextStack : Stack R MB)
-    (socketSet : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
-    (control : Control)
-    (joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses)
-    (header : layer.Header fictionet_interface_frames.Device)
-    (related : Related s socketSet control joined)
-    (turnSame : nextStack.turn = s.stack.turn)
-    (chain : chainPrepare R MB ⟨s.stack.link, s.stack.ip, control.networkPending⟩ s.stack.last_now =
-      ok (some header, ⟨nextStack.link, nextStack.ip, .Lower⟩)) :
-    let joined' : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses :=
-      ⟨⟨nextStack.link, nextStack.ip, .Lower⟩, joined.upper, .Lower⟩
-    ifacePrepare tcp udp R MB joined s.stack.last_now = ok (some header, joined') ∧
-    Related { s with stack := nextStack } socketSet
-      { control with networkPending := .Lower, transportPending := .Lower } joined' := by
-  have hIface := StackDriven.Prepare.prepare_network_first tcp udp R MB _ _
-    (joinedView s socketSet control).upper control.transportPending _ _ chain
-  refine ⟨?_, ?_⟩
-  · rw [related]
-    exact hIface
-  · refine Related.frame related
-      (fun j => ⟨⟨nextStack.link, nextStack.ip, .Lower⟩, j.upper, .Lower⟩) ?_
-    simp [joinedView, turnSame]
-
-
 #print axioms ip_prepare_when_stack_skips
 #print axioms chainPrepare_pending_irrel
 #print axioms networkPrepareQuiet_iff
-#print axioms prepare_lower_both_idle
-#print axioms prepare_lower_iface_link_ready
 #print axioms chainPrepare_offer_of_ip_ready
 #print axioms not_networkPrepareQuiet_of_ip_ready
-#print axioms prepare_lower_iface_ip_ready
 #print axioms prepare_lower_ip_refused_any
 #print axioms prepare_lower_idle_of_refused_head_with_ready_successor
 #print axioms prepare_lower_ip_deferred_any
-#print axioms prepare_lower_lift_link_offer
-
 end StackGlue.Poll

@@ -45,7 +45,6 @@ variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Input" => PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 theorem advance_time_fields {before timed : iface.InterfaceOf R MB}
     {timestamp eff : time.Instant}
@@ -242,108 +241,6 @@ structure DeferredPollCommitRefused
   afterCx : after.cx = before.cx
   afterChanged : after.changed = false
 
-/-- Complete commit-point and end-of-poll classification for a completed
-`InterfaceOf.poll` with `before.changed = true`, using
-`set_addressing_routes_due_iff`, `stack_configure_native_readback`, and
-`PollPublicRouteLifecyclePollRoutes`. -/
-theorem public_poll_deferred_commit_outcome {driver : device.Device D}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    {frames : List StackBoundary.Frame}
-    (hChanged : before.ifaceState.changed = true)
-    (bounds : IpNativeLiveBounds before.ifaceState.stack.ip)
-    (owed : Owes (ipMem R MB) before.ifaceState.stack.ip.host.icmp frames)
-    (run : iface.InterfaceOf.poll driver tcp udp before.ifaceState timestamp before.dev before.sockets =
-      ok (answer, after.toTuple)) :
-    ∃ (effective : time.Instant) (timed cfg : iface.InterfaceOf R MB),
-      iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (effective, timed) ∧
-      (DeferredPollCommitAccepted before.ifaceState timed cfg after.ifaceState ∨
-       DeferredPollCommitRefused before.ifaceState timed cfg after.ifaceState) := by
-  obtain ⟨hCtx, hChg, eff, timed, cfg, hAdv, hRoutes, hCtxT, hChgT, hIpT, _, hKeep⟩ :=
-    public_poll_route_commit_and_keep run
-  have hTTrue : timed.changed = true := hChgT.trans hChanged
-  simp only [hTTrue, ↓reduceIte] at hRoutes
-  have hCxSame : ({ timed.cx with addressing := before.ifaceState.cx.addressing } : iface.context.Context) = timed.cx := by
-    rw [hCtxT]
-  have hStaged :
-      (do
-        let pending ← iface.InterfaceOf.set_addressing timed before.ifaceState.cx.addressing
-        iface.InterfaceOf.routes_due pending) = ok cfg := by
-    have hPending :
-        ({ timed with cx := { timed.cx with addressing := before.ifaceState.cx.addressing }, changed := true } :
-          iface.InterfaceOf R MB) = timed := by
-      rw [hCxSame, ← hTTrue]
-    simpa only [iface.InterfaceOf.set_addressing, Std.bind_ok, hPending] using hRoutes
-  obtain ⟨applied, stack, hCfg, hCfgEq, hRefused⟩ :=
-    (set_addressing_routes_due_iff timed cfg before.ifaceState.cx.addressing).mp hStaged
-  have hCfgEq' : cfg = { timed with changed := false, stack := stack } := by
-    simpa only [hCxSame] using hCfgEq
-  have hCfgStack : cfg.stack = stack := by rw [hCfgEq']
-  rw [← hCfgStack] at hCfg hCfgEq' hRefused
-  refine ⟨eff, timed, cfg, hAdv, ?_⟩
-  cases applied with
-  | true =>
-    have hBoundsT : IpNativeLiveBounds timed.stack.ip := by rw [hIpT]; exact bounds
-    have hOwedT : Owes (ipMem R MB) timed.stack.ip.host.icmp frames := by rw [hIpT]; exact owed
-    obtain ⟨post, _⟩ := stack_configure_native_readback hBoundsT hOwedT hCfg
-    have hLimT : (clocked timed.stack).ip.host.route_limits = before.ifaceState.stack.ip.host.route_limits :=
-      congrArg (·.host.route_limits) hIpT
-    have h4Len : after.ifaceState.stack.ip.host.routes4_len.val =
-        effectiveRouteCount before.ifaceState.cx.addressing.routing.routes4_len
-          before.ifaceState.stack.ip.host.route_limits.1 := by
-      rw [hKeep.routeLens.1, post.routes4LenEq, hLimT]; rfl
-    have h6Len : after.ifaceState.stack.ip.host.routes6_len.val =
-        effectiveRouteCount before.ifaceState.cx.addressing.routing.routes6_len
-          before.ifaceState.stack.ip.host.route_limits.2 := by
-      rw [hKeep.routeLens.2, post.routes6LenEq, hLimT]; rfl
-    have h4Live : liveRoutes4 after.ifaceState.stack.ip =
-        before.ifaceState.cx.addressing.routing.routes4.val.take
-          after.ifaceState.stack.ip.host.routes4_len.val := by
-      rw [hKeep.liveRoutes4_eq, post.routes4Eq, hKeep.routeLens.1]
-    have h6Live : liveRoutes6 after.ifaceState.stack.ip =
-        before.ifaceState.cx.addressing.routing.routes6.val.take
-          after.ifaceState.stack.ip.host.routes6_len.val := by
-      rw [hKeep.liveRoutes6_eq, post.routes6Eq, hKeep.routeLens.2]
-    have hLim : after.ifaceState.stack.ip.host.route_limits =
-        before.ifaceState.stack.ip.host.route_limits := by
-      rw [hKeep.routeLimits, post.aux.routeLimitsEq, hLimT]
-    left
-    exact
-      { wasChanged := hChanged
-        timedCx := hCtxT
-        timedIp := hIpT
-        routesDue := hRoutes
-        stackCfg := hCfg
-        cfgEq := hCfgEq'
-        postCommit := post
-        routesKept := hKeep
-        installedRoutes := ⟨by rw [hCtx, hLim]; exact h4Len, by rw [hCtx, hLim]; exact h6Len,
-          by rw [hCtx]; exact h4Live, by rw [hCtx]; exact h6Live⟩
-        routes4LenEq := h4Len
-        routes6LenEq := h6Len
-        liveRoutes4Eq := h4Live
-        liveRoutes6Eq := h6Live
-        routeLimitsEq := hLim
-        afterCx := hCtx
-        afterChanged := hChg }
-  | false =>
-    have hStackSame : cfg.stack = timed.stack := hRefused rfl
-    have hKeepMatch : SameSettled before.ifaceState.stack.ip after.ifaceState.stack.ip := by
-      rw [hStackSame, hIpT] at hKeep
-      exact hKeep
-    right
-    exact
-      { wasChanged := hChanged
-        timedCx := hCtxT
-        timedIp := hIpT
-        routesDue := hRoutes
-        stackCfg := hCfg
-        cfgStackEq := hStackSame
-        cfgEq := hCfgEq'
-        routesUnchanged := hKeepMatch
-        afterCx := hCtx
-        afterChanged := hChg }
-
 /-- Direct readback for a completed `InterfaceOf.configure` call (`applied = true`)
 retaining full `IpNativePostCommit`, `InstalledContextRoutes`, and capped route counts. -/
 theorem iface_configure_accepted_readback {before after : iface.InterfaceOf R MB}
@@ -385,7 +282,6 @@ theorem iface_configure_accepted_readback {before after : iface.InterfaceOf R MB
       post.routes4LenEq, post.routes6LenEq, post.routes4Eq, post.routes6Eq, post.aux.routeLimitsEq⟩
 
 #print axioms iface_set_addressing_exact
-#print axioms public_poll_deferred_commit_outcome
 #print axioms iface_configure_accepted_readback
 
 end StackGlue.Poll

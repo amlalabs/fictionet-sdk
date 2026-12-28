@@ -199,16 +199,4 @@ theorem UdpPeekSliceRead.of_run
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (returned.symm.trans ran))
   exact read
 
-/-- The buffer keeps its length, whatever the answer. -/
-theorem UdpPeekSliceRead.length {table : UdpSocks} {handle : sockets.UdpHandle} {out written : Slice U8}
-    {answer} (read : UdpPeekSliceRead udp table handle out answer written) :
-    written.length = out.length := by
-  cases read with
-  | refused => rfl
-  | tooShort => rfl
-  | copied data peer count written peek fits counted bytes =>
-    change written.val.length = out.val.length
-    rw [bytes, List.length_append, List.length_drop]
-    exact Nat.add_sub_cancel' fits
-
 end StackGlue.Poll

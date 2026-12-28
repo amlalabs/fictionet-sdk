@@ -1,7 +1,12 @@
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicPrefixSources
-import StackProofs.Top.Glue.PollUdpColdWildcardManyIngressLowerFrame
-import StackProofs.Top.Glue.PollUdpColdWildcardPublicIngressFrame
+import StackProofs.Top.Glue.PollUdpColdWildcardManyIngressLower
+import StackProofs.Top.Glue.PollUdpColdWildcardManyIngressLowerRefusal
+import StackProofs.Top.Glue.PollUdpColdWildcardArrivalShadow
+import StackProofs.Top.Glue.PollUdpColdWildcardArrivalNative
+import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietHead
+import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietTracked
+import StackProofs.Top.Glue.PollReceiveUpperEffects
 import StackProofs.Top.Glue.PollEntryLinkClockSpec
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -60,42 +65,5 @@ theorem deliver_frame_eq_of_link_arrive_eq {S : Type} {upper : Upper S}
   rw [← actual]
   rfl
 
-section Sockets
-
-variable {TM UM TE UE B G C O U P Rows Addr : Type}
-variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-
-/-- A frame arriving on the actual clock-staged Link recovers the reached
-lower Link/IP relation and the exact UDP model in one native writeback. -/
-theorem indexed_staged_deliver_frame
-    (laws : LinkStagedClockLaws R MB pack.Rel₁)
-    (hands : HandsOff (fun link h => ∃ l, pack.Rel₁ link l h)
-      (evidenceOk (some (linkSixNoticeMtuOk mtu))))
-    (ipMtu : cfg.mtu.val = mtu.val)
-    {Rel : Socks → List RetainedUdpEvent → List UdpPullHistoryItem → Prop}
-    (actions : SocketUdpIngress tcp udp Rel)
-    {before after : Socks} {start final : Stack R MB} {frame : Slice U8} {target : U64}
-    {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
-    {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem}
-    (live : ColdWildcardStagedLower pack laws cfg e4 g4 g6 six ctor start target ll lh il ih)
-    (udpLive : Rel before l h)
-    (run : Stack.deliver_frame (socketUpper tcp udp) start before frame = ok (final, after)) :
-    ∃ le lhe ie ihe es hs, pack.Rel₁ final.link (ll ++ le) (lh ++ lhe) ∧
-      IpNativeUnifiedRel cfg e4 g4 g6 six ctor final.ip (il ++ ie) (ih ++ ihe) ∧
-      final.ip.host.now.val ≤ callTime final.last_now ∧ Rel after (l ++ es) (h ++ hs) := by
-  have arrival := laws.arrive_bridge { bytes := frame } live.link live.targetTime
-  rw [deliver_frame_eq_of_link_arrive_eq arrival] at run
-  obtain ⟨le, lhe, ie, ihe, lower⟩ := coldWildcardMany_ingress_lower_of_run tcp udp
-    (start := {start with link := laws.atTarget start.link target})
-    pack hands (laws.at_target live.link) live.ip ipMtu live.clock run
-  obtain ⟨es, hs, udp'⟩ := udp_ingress_deliver_configured_frame tcp udp actions
-    (start := {start with link := laws.atTarget start.link target})
-    pack hands (laws.at_target live.link) live.ip ipMtu live.clock udpLive run
-  exact ⟨le, lhe, ie, ihe, es, hs, lower.link, lower.ip, lower.clock, udp'⟩
-
-end Sockets
-
 #print axioms deliver_frame_eq_of_link_arrive_eq
-#print axioms indexed_staged_deliver_frame
 end StackGlue.Poll

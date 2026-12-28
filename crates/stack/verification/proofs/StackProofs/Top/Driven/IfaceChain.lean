@@ -58,12 +58,6 @@ abbrev networkTold (R MB : Usize) :=
     linkTold (ipTakes R MB) (ipLayer R MB) linkTakes (ipLearns R MB)
     (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerToldTooBig (ipMem R MB))
 
-/-- Core's preparation of the transports over the Link/IP `Chain`. -/
-abbrev ifacePrepare (R MB : Usize) :=
-  layer.Chain.Insts.Fictionet_coreLayerLayer.prepare
-    (transportsTakes tcp udp) (transportsTakes tcp udp).LayerInst
-    (networkTakes R MB) (networkTold R MB) (transportsLearns tcp udp)
-
 /-- Core's emission of the transports over the Link/IP `Chain`. -/
 abbrev ifaceEmit (R MB : Usize) :=
   layer.Chain.Insts.Fictionet_coreLayerLayer.emit

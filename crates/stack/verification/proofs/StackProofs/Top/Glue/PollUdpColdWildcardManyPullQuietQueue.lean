@@ -15,18 +15,6 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- A change that keeps each wildcard's row and position keeps which indexes are tracked. -/
-theorem coldWildcardAt_map {f : ColdWildcardTracked → ColdWildcardTracked}
-    (keeps : ∀ t, (f t).occ = t.occ ∧ (f t).pos = t.pos) (tracked : List ColdWildcardTracked)
-    (i : Usize) (k : Nat) : coldWildcardAt (tracked.map f) i k = coldWildcardAt tracked i k := by
-  unfold coldWildcardAt
-  rw [List.any_map]
-  congr 1; funext t
-  simp [(keeps t).1, (keeps t).2]
-
-theorem ColdWildcardTracked.settled_same (t : ColdWildcardTracked) :
-    t.settled.occ = t.occ ∧ t.settled.pos = t.pos := ⟨rfl, rfl⟩
-
 theorem ColdWildcardTracked.settled_check (t : ColdWildcardTracked) :
     t.settled.phase.queuedCheck = t.phase.queuedCheck := by
   unfold settled; cases t.phase <;> rfl

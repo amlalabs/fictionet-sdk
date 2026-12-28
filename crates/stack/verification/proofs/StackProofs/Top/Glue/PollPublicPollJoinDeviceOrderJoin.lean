@@ -22,28 +22,6 @@ open private eventFrame physical_of_events from StackProofs.Top.Glue.PollNetTrac
 
 variable {p : PublicProfile}
 
-/-- Every public call has its list of device calls, each on the device the one before left.
-This asks for no law and no reached state. -/
-theorem PublicCall.deviceOrder {before after : p.State} (call : PublicCall p before after) :
-    ∃ entries calls, call.DeviceOrder entries ∧ PublicDeviceOrder p.driver before.dev entries calls after.dev := by
-  cases call with
-  | poll _ _ _ ran =>
-    obtain ⟨_, entries, calls, order, _, all⟩ := poll_recorded ran
-    have again := all []
-    rw [List.nil_append] at again
-    exact ⟨entries, calls, again, order⟩
-  | pollEgress _ _ _ ran =>
-    obtain ⟨_, entries, calls, order, _, all⟩ := poll_egress_recorded ran
-    have again := all []
-    rw [List.nil_append] at again
-    exact ⟨entries, calls, again, order⟩
-  | pollIngressSingle _ _ _ ran =>
-    obtain ⟨_, entries, calls, order, _, all⟩ := poll_ingress_single_recorded ran
-    have again := all []
-    rw [List.nil_append] at again
-    exact ⟨entries, calls, again, order⟩
-  | _ => exact ⟨[], [], rfl, .done _⟩
-
 private abbrev rowPlain (row : PublicStepRow p.recording) : PublicStepRow p := ⟨row.step, row.before.plain, row.after.plain⟩
 
 private theorem rows_plain {rows : List (PublicStepRow p.recording)} {m next : PublicModel p.recording}
@@ -331,7 +309,6 @@ theorem PublicCall.ordered {before after : p.State} (call : PublicCall p before 
     ⟨next, seen, entries, calls, ordered, there⟩
   | _ => exact (none_ ⟨fun _ no => no, rfl⟩).elim
 
-#print axioms PublicCall.deviceOrder
 #print axioms PublicCall.saw_ordered
 #print axioms PublicCall.ordered
 

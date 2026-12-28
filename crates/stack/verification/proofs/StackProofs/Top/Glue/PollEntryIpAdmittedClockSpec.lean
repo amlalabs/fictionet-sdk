@@ -410,16 +410,6 @@ theorem Lawful.weaken_okT {S Bl Ab Rf Ur Rq Rd N K Q A : Type}
   unblocked := hl.unblocked
   wake := hl.wake
 
-theorem Answers.weaken_okT {S Bl Ab Rf Ur Rq Rd N K Q A : Type}
-    {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {backUp : Ur → Ab → Prop}
-    {Inv : S → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
-    {okT okT' : U64 → Prop} {arrivalOk : Bl → Prop}
-    (himp : ∀ t, okT' t → okT t)
-    (ha : Answers m backUp Inv okT arrivalOk) :
-    Answers m backUp Inv okT' arrivalOk where
-  refused := fun now hn b x why okb inv ea hb => ha.refused now (himp now hn) b x why okb inv ea hb
-  pulled := fun now hn x why inv ep hb => ha.pulled now (himp now hn) x why inv ep hb
-
 theorem JoinResolution.weaken_okT {L U Bl Ab Ab' Rf Ur Ur' Rq' Rq Rd N KL KU Q A Q' A' : Type}
     {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL} {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU}
     {I₁ : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
@@ -445,8 +435,4 @@ end OkTWeakening
 #print axioms IpAdmittedClockSpec.lawfulAtWithoutHeader
 #print axioms IpAdmittedClockSpec.lawfulAt
 #print axioms IpAdmittedClockSpec.answersAt
-#print axioms Lawful.weaken_okT
-#print axioms Answers.weaken_okT
-#print axioms JoinResolution.weaken_okT
-
 end StackGlue.Poll

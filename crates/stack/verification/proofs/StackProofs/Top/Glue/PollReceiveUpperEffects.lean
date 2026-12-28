@@ -140,47 +140,6 @@ theorem deliver_frame_upper_run {start out : Stack R MB} {before after : S} {fra
       cases (Library.ok_pair_inj returned).2
       exact reached.trans (.unblock unblocked)
 
-section Device
-
-variable {D TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-
-private theorem receive_loop_upper_run
-    {isIp acquiring : Bool} {driver : device.Device D}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start : iface.InterfaceOf R MB} {tick : time.Instant} {d : D}
-    {before : Socks} {seen : Bool} {result}
-    (native : ReceiveLoopRun isIp acquiring driver tcp udp tick start d before seen result)
-    (medium : acquiring = false → (isIp = true → start.stack.link.medium = .Ip) ∧
-      (isIp = false → start.stack.link.medium = .Ethernet)) :
-    ReceiveUpperRun (socketUpper tcp udp) before result.2.2.2 := by
-  induction native with
-  | stop _ => exact .same
-  | @step state reached _ _ _ socks _ _ frame _ _ delivered _ _ ih =>
-    rw [deliver_branch_eq isIp acquiring tcp udp state.stack socks frame medium] at delivered
-    have sameMedium := (deliver_frame_keeps_fields (socketUpper tcp udp) delivered).2.2
-    exact (deliver_frame_upper_run delivered).trans (ih fun active =>
-      ⟨fun bare => sameMedium.trans ((medium active).1 bare),
-        fun eth => sameMedium.trans ((medium active).2 eth)⟩)
-
-/-- Read all transport operations from the same native receive loop, on
-either medium and during IPv4 acquisition. -/
-theorem receive_frames_upper_run
-    {isIp acquiring : Bool} {driver : device.Device D}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start final : iface.InterfaceOf R MB} {tick : time.Instant} {d d' : D}
-    {before after : Socks} {received : Bool}
-    (medium : acquiring = false → (isIp = true → start.stack.link.medium = .Ip) ∧
-      (isIp = false → start.stack.link.medium = .Ethernet))
-    (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring driver tcp udp start tick d before =
-      ok (received, final, d', after)) :
-    ReceiveUpperRun (socketUpper tcp udp) before after :=
-  receive_loop_upper_run
-    ((receive_frames_loop_iff isIp acquiring driver tcp udp tick start d before false _).mp run) medium
-
-end Device
-
-#print axioms receive_frames_upper_run
 #print axioms deliver_frame_upper_run
 
 end StackGlue.Poll

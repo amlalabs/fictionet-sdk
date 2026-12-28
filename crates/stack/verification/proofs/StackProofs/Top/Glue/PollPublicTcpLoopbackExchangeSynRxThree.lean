@@ -211,58 +211,6 @@ theorem bare_ip_loopback_three_tcp_syn_rx_with_mask_and_reports
     f.closedPending f.closedNow urgent keepAlive bytes length encoding
   exact ⟨server, iss, next, edge, hi, hn, he, take, ready, early, keep, storage, hot f.closedMask, reports⟩
 
-theorem bare_ip_loopback_three_tcp_syn_rx_with_mask
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
-    {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
-    (p1 : BareIpLoopbackThreePoll1Outcome opened) (portsDistinct : serverPort ≠ clientPort)
-    (bytes : Slice U8) (length : bytes.length = 32)
-    (encoding : TcpSegmentRfc.tb bytes.val =
-      TcpProtoSpec.WireRoundTrip.encode
-        (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
-        (loopbackSynSpec serverPort clientPort p1.synTx.iss32)) :
-    ∃ (server : LoopbackTcpRow) (cliIss cliNext cliEdge : U64),
-      cliIss.val = seq.CYCLE.val + p1.synTx.iss32.val ∧
-      cliNext.val = cliIss.val + 1 ∧ cliEdge.val = cliNext.val + 8192 ∧
-      Tcp.take_with_mtu vecTcpMemory p1.ss1.tcp.host
-        (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) bytes
-        .Taken false 0#u64 1500#u32 =
-        ok (.Row 0#usize, {
-          p1.ss1.tcp.host with rows := loopbackThreeTcpRows server p1.synTx.rowAfter f.closedRow }) ∧
-      LoopbackSynRcvdReadyFields server serverPort clientPort cliIss cliNext cliEdge ∧
-      server.early.len = 0#usize ∧ server.incarnation.last_keep_alive = seq.FAR ∧
-      LoopbackSynRcvdStorage server ∧ server.incarnation.cold_mask.val &&& 19 = 0 := by
-  obtain ⟨row, iss, next, edge, hIss, hNext, hEdge, take, ready, early, keep, storage, hot, _⟩ :=
-    bare_ip_loopback_three_tcp_syn_rx_with_mask_and_reports p1 portsDistinct bytes length encoding
-  exact ⟨row, iss, next, edge, hIss, hNext, hEdge, take, ready, early, keep, storage, hot⟩
-
-theorem bare_ip_loopback_three_tcp_syn_rx
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
-    {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
-    (p1 : BareIpLoopbackThreePoll1Outcome opened) (portsDistinct : serverPort ≠ clientPort)
-    (bytes : Slice U8) (length : bytes.length = 32)
-    (encoding : TcpSegmentRfc.tb bytes.val =
-      TcpProtoSpec.WireRoundTrip.encode
-        (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
-        (loopbackSynSpec serverPort clientPort p1.synTx.iss32)) :
-    ∃ (server : LoopbackTcpRow) (cliIss cliNext cliEdge : U64),
-      cliIss.val = seq.CYCLE.val + p1.synTx.iss32.val ∧
-      cliNext.val = cliIss.val + 1 ∧ cliEdge.val = cliNext.val + 8192 ∧
-      Tcp.take_with_mtu vecTcpMemory p1.ss1.tcp.host
-        (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) bytes
-        .Taken false 0#u64 1500#u32 =
-        ok (.Row 0#usize, {
-          p1.ss1.tcp.host with rows := loopbackThreeTcpRows server p1.synTx.rowAfter f.closedRow }) ∧
-      LoopbackSynRcvdReadyFields server serverPort clientPort cliIss cliNext cliEdge ∧
-      server.early.len = 0#usize ∧ server.incarnation.last_keep_alive = seq.FAR ∧
-      LoopbackSynRcvdStorage server := by
-  obtain ⟨server, iss, next, edge, hi, hn, he, take, ready, early, keep, storage, _⟩ :=
-    bare_ip_loopback_three_tcp_syn_rx_with_mask p1 portsDistinct bytes length encoding
-  exact ⟨server, iss, next, edge, hi, hn, he, take, ready, early, keep, storage⟩
-
 /-- Feed back the first actual poll's IPv4 SYN frame. The native ingress phase
 consumes that exact frame, advances only the listening server, and preserves
 both existing socket entries and the closed spare. -/
@@ -322,59 +270,6 @@ theorem bare_ip_loopback_three_tcp_syn_ingress_with_mask_and_reports
   rw [exactBytes, mtu]
   exact take
 
-theorem bare_ip_loopback_three_tcp_syn_ingress_with_mask
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
-    {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
-    (p1 : BareIpLoopbackThreePoll1Outcome opened) (portsDistinct : serverPort ≠ clientPort) :
-    ∃ (server : LoopbackTcpRow) (cliIss cliNext cliEdge : U64),
-      let hostRx : AppVecTcpHost :=
-        { p1.ss1.tcp.host with rows := loopbackThreeTcpRows server p1.synTx.rowAfter f.closedRow }
-      let ssRx : AppVecSockets :=
-        { p1.ss1 with
-          tcp := { p1.ss1.tcp with host := hostRx, now := 0#u64, due_at := 0#u64, input := true, touched := true },
-          arrived_changed := true }
-      iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
-        vecTcpSocketsMemory (vecUdpSocketsMemory .Off) p1.iface1 loopbackZeroInstant
-        ⟨[p1.synFrame], none⟩ (tableClocked p1.ss1 0#u64) = ok (true, p1.iface1, ⟨[], none⟩, ssRx) ∧
-      cliIss.val = seq.CYCLE.val + p1.synTx.iss32.val ∧
-      cliNext.val = cliIss.val + 1 ∧ cliEdge.val = cliNext.val + 8192 ∧
-      LoopbackSynRcvdReadyFields server serverPort clientPort cliIss cliNext cliEdge ∧
-      server.early.len = 0#usize ∧ server.incarnation.last_keep_alive = seq.FAR ∧
-      LoopbackSynRcvdStorage server ∧ server.incarnation.cold_mask.val &&& 19 = 0 := by
-  obtain ⟨row, iss, next, edge, take, hIss, hNext, hEdge, ready, early, keep, storage, hot, _⟩ :=
-    bare_ip_loopback_three_tcp_syn_ingress_with_mask_and_reports p1 portsDistinct
-  exact ⟨row, iss, next, edge, take, hIss, hNext, hEdge, ready, early, keep, storage, hot⟩
-
-theorem bare_ip_loopback_three_tcp_syn_ingress
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
-    {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
-    (p1 : BareIpLoopbackThreePoll1Outcome opened) (portsDistinct : serverPort ≠ clientPort) :
-    ∃ (server : LoopbackTcpRow) (cliIss cliNext cliEdge : U64),
-      let hostRx : AppVecTcpHost :=
-        { p1.ss1.tcp.host with rows := loopbackThreeTcpRows server p1.synTx.rowAfter f.closedRow }
-      let ssRx : AppVecSockets :=
-        { p1.ss1 with
-          tcp := { p1.ss1.tcp with host := hostRx, now := 0#u64, due_at := 0#u64, input := true, touched := true },
-          arrived_changed := true }
-      iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
-        vecTcpSocketsMemory (vecUdpSocketsMemory .Off) p1.iface1 loopbackZeroInstant
-        ⟨[p1.synFrame], none⟩ (tableClocked p1.ss1 0#u64) = ok (true, p1.iface1, ⟨[], none⟩, ssRx) ∧
-      cliIss.val = seq.CYCLE.val + p1.synTx.iss32.val ∧
-      cliNext.val = cliIss.val + 1 ∧ cliEdge.val = cliNext.val + 8192 ∧
-      LoopbackSynRcvdReadyFields server serverPort clientPort cliIss cliNext cliEdge ∧
-      server.early.len = 0#usize ∧ server.incarnation.last_keep_alive = seq.FAR ∧
-      LoopbackSynRcvdStorage server := by
-  obtain ⟨server, iss, next, edge, ingress, hi, hn, he, ready, early, keep, storage, _⟩ :=
-    bare_ip_loopback_three_tcp_syn_ingress_with_mask p1 portsDistinct
-  exact ⟨server, iss, next, edge, ingress, hi, hn, he, ready, early, keep, storage⟩
-
 #print axioms loopback_three_tcp_closed_fields
 #print axioms loopback_three_find_for_syn
-#print axioms bare_ip_loopback_three_tcp_syn_rx
-#print axioms bare_ip_loopback_three_tcp_syn_ingress
-
 end StackGlue.Poll

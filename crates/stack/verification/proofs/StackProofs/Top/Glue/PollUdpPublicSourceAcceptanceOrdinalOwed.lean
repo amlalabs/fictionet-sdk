@@ -61,66 +61,7 @@ theorem PublicUdpOrdinalAlignment.set_owed {ledger : List PublicUdpOrdinalEntry}
   · rw [map_set_of_same (new := { entry with reportOwed := some (occ, why) })
       PublicUdpOrdinalEntry.accepted atId rfl, aligned.sends, sends]
 
-
-variable {TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "UdpState" => Udp UM U P Rows Addr
-
-/-- The exact native unsent moves the unique emitted candidate to the owed
-report state of that same acceptance ID, with the actual slot and reason. -/
-theorem publicSource_unsent_named_owes_ordinal {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (storage : UdpStorageLaws (udpMemOf udp)) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {history : PublicSourceHistory} {set : Sockets} {u' : UdpState} {t : ExplicitUdpTracked} {now : U64}
-    {why : fictionet_interface_datagrams.SendRefusal}
-    {ledger : List PublicUdpOrdinalEntry} {ordinary : List (Usize × Udp.Host.PendingSend)}
-    (aligned : PublicUdpOrdinalAlignment ledger history ordinary) (initial : history.OnRows udp c₀ facts₀ n set)
-    (idle : set.udp.udp.send_error = none) (queued : .named t ∈ history.entries) (head : t.pos = 0)
-    (chosen : set.udp.udp.chosen = t.occ.slot) (run : udpUnsent (udpMemOf udp) set.udp.udp now why = ok u') :
-    u'.send_error = some why ∧ u'.send_error_at = t.occ.slot ∧
-      (history.next [] [.source (.named (.unsent t.occ why))]
-        (publicSourceLeft (history.entries.map (·.settled)) t.occ.slot) (some (.named t.occ, why))
-        (history.lookups.set t.occ.slot .none)).OnRows udp c₀ facts₀ n
-          { set with udp := { set.udp with udp := u' } } ∧
-      ∃ (id : Nat) (entry : PublicUdpOrdinalEntry),
-        ledger[id]? = some entry ∧ entry.sourceEntry = some (.named t) ∧
-        (∀ (j : Nat) (other : PublicUdpOrdinalEntry) (source : PublicSourceEntry),
-          ledger[j]? = some other → other.sourceEntry = some source →
-          source.slot = t.occ.slot → source.pos = 0 → id = j) ∧
-        let after := history.next [] [.source (.named (.unsent t.occ why))]
-          (publicSourceLeft (history.entries.map (·.settled)) t.occ.slot) (some (.named t.occ, why))
-          (history.lookups.set t.occ.slot .none)
-        let left := ledger.map (PublicUdpOrdinalEntry.sourceHeadLeft t.occ.slot)
-        let next := left.set id { entry with queued := none, reportOwed := some (.named t.occ, why) }
-        PublicUdpOrdinalAlignment next after ordinary ∧
-        next[id]? = some { entry with queued := none, reportOwed := some (.named t.occ, why) } ∧
-        next.length = ledger.length ∧
-        ∀ j : Nat, j ≠ id → next[j]? = ledger[j]?.map (PublicUdpOrdinalEntry.sourceHeadLeft t.occ.slot) := by
-  obtain ⟨error, at_, live⟩ := publicSource_unsent_named_on_rows storage initial idle queued head chosen run
-  obtain ⟨_, _, _, st⟩ := initial
-  obtain ⟨id, entry, atId, source, unique⟩ := aligned.queued_source_id st.body.ordered queued
-  have noneOwed : history.refusal = none := by
-    cases h : history.refusal with
-    | none => rfl
-    | some pair =>
-      have report := st.body.report
-      rw [h] at report
-      cases idle.symm.trans report.1
-  have ⟨alignedLeft, length, all⟩ := aligned.source_head_left
-    (after := history.next [] [.source (.named (.unsent t.occ why))]
-      (publicSourceLeft (history.entries.map (·.settled)) t.occ.slot) history.refusal
-      (history.lookups.set t.occ.slot .none)) t.occ.slot rfl rfl
-    (by simp [PublicSourceHistory.next]; rfl)
-  have retired : (ledger.map (PublicUdpOrdinalEntry.sourceHeadLeft t.occ.slot))[id]? =
-      some { entry with queued := none } := by
-    simp only [all, atId, Option.map_some, PublicUdpOrdinalEntry.named_head_left source head]
-  have ⟨alignedAfter, owedId, lengthAfter, otherIds⟩ := alignedLeft.set_owed
-    (after := history.next [] [.source (.named (.unsent t.occ why))]
-      (publicSourceLeft (history.entries.map (·.settled)) t.occ.slot) (some (.named t.occ, why))
-      (history.lookups.set t.occ.slot .none)) retired noneOwed (.named t.occ) why rfl rfl rfl
-  exact ⟨error, at_, live, id, entry, atId, source,
-    fun j other tracked read source' i pos => unique j other tracked read source' i (pos.trans head.symm),
-    alignedAfter, owedId, lengthAfter.trans length, fun j differs => (otherIds j differs).trans (all j)⟩
-
+variable {B : Type}
 
 theorem PublicUdpOrdinalAlignment.owed_id {ledger : List PublicUdpOrdinalEntry}
     {history : PublicSourceHistory} {ordinary : List (Usize × Udp.Host.PendingSend)}
@@ -150,35 +91,5 @@ theorem PublicUdpOrdinalAlignment.owed_id {ledger : List PublicUdpOrdinalEntry}
     rw [was', was] at clash
     exact (clash _ owner' _ owner).elim
 
-/-- The native pull reports the named acceptance that owed it. The same
-returned state includes the actual following failed-lookup scan. -/
-theorem publicSource_pull_reports_owed_ordinal {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {history : PublicSourceHistory} {set : Sockets} {u' : UdpState}
-    {ledger : List PublicUdpOrdinalEntry} {ordinary : List (Usize × Udp.Host.PendingSend)}
-    {occ : ExplicitUdpOccurrence} {why : fictionet_interface_datagrams.SendRefusal} {now : U64}
-    {report : layer.Pulled Ab}
-    (aligned : PublicUdpOrdinalAlignment ledger history ordinary)
-    (initial : history.OnRows udp c₀ facts₀ n set)
-    (owed : history.refusal = some (.named occ, why))
-    (run : (udpLayerTakes (udpMemOf udp)).pull set.udp.udp now = ok (report, u')) :
-    report = .Up (.IpResult (some occ.slot) (.Refused why)) ∧
-    Udp.queue_failed_v6 (udpMemOf udp) { set.udp.udp with send_error := none } = ok u' ∧
-    ∃ (id : Nat) (entry : PublicUdpOrdinalEntry),
-      ledger[id]? = some entry ∧ entry.reportOwed = some (.named occ, why) ∧
-      ∀ (j : Nat) (other : PublicUdpOrdinalEntry) (owed' : PublicSourceOccurrence ×
-        fictionet_interface_datagrams.SendRefusal), ledger[j]? = some other → other.reportOwed = some owed' → id = j := by
-  obtain ⟨_, _, _, st⟩ := initial
-  have slot := st.body.report
-  rw [owed] at slot
-  change (udpLayerTakes (udpMemOf udp)).pull set.udp.udp now = _ at run
-  rw [pull_ip_refusal_effect (udpMemOf udp) set.udp.udp now slot.1] at run
-  obtain ⟨_, scan, ran⟩ := Library.bind_ok_inv run
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-  exact ⟨by rw [slot.2.1]; rfl, scan, aligned.owed_id owed⟩
-
 #print axioms PublicUdpOrdinalAlignment.set_owed
-#print axioms publicSource_pull_reports_owed_ordinal
-#print axioms publicSource_unsent_named_owes_ordinal
-
 end StackGlue.Poll

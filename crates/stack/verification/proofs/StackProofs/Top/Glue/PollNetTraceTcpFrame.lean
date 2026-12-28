@@ -126,37 +126,5 @@ theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
     · exact (app_events_below calls).2
   · exact reached.synced.imp_left fun was => ⟨mtu.elim (·.trans was.1) id, was.2⟩
 
-/-- A call on the TCP table whose host calls are `calls`, on a host that reads the
-interface's device MTU. The interface may change where the model does not read it. -/
-theorem PublicCall.Steps.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
-    {call : PublicCall p before { before.withTcp next with ifaceState := iface }}
-    (lower : PublicLowerReached p iface model)
-    (device : call.DeviceCalls []) (reached : PublicReached p before model)
-    {opens : Usize → Prop} {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens
-      before.sockets.tcp.now (tcpAtMtu before.sockets.tcp.host model.base.mtu) calls
-        (tcpAtMtu next.host model.base.mtu))
-    (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
-    (ip : call.IpSteps [] := by exact rfl) :
-    call.Steps model :=
-  let ⟨_, _, _, _, _, valid, after⟩ := PublicCall.tcpRanOn_made lower device reached ran mtu ip
-  ⟨_, _, valid, after⟩
-
-/-- A call on the TCP table whose host calls are `calls`, on a host that reads the
-interface's device MTU. -/
-theorem PublicCall.Steps.tcpRan {next : p.TcpTable} {call : PublicCall p before (before.withTcp next)}
-    (device : call.DeviceCalls []) (reached : PublicReached p before model)
-    {opens : Usize → Prop} {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens
-      before.sockets.tcp.now (tcpAtMtu before.sockets.tcp.host model.base.mtu) calls
-        (tcpAtMtu next.host model.base.mtu))
-    (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
-    (ip : call.IpSteps [] := by exact rfl) :
-    call.Steps model :=
-  .tcpRanOn (iface := before.ifaceState) reached.lower device reached ran mtu ip
-
 #print axioms PublicCall.tcpRanOn_made
-#print axioms PublicCall.Steps.tcpRanOn
-#print axioms PublicCall.Steps.tcpRan
-
 end StackGlue.Poll

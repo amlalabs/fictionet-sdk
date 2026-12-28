@@ -28,25 +28,13 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-section ValidSyncStep
-
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
-
-local notation "TcpState" => fictionet_layer_tcp.Tcp TM B G C O
-local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
-local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-
-end ValidSyncStep
-
 /-! ## `sync_sockets_slow` TCP MTU frame and post-sync OPEN behavior -/
 
 section SyncSlowMtu
 
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
+variable {TM B G C O : Type}
 
 local notation "TcpState" => fictionet_layer_tcp.Tcp TM B G C O
-local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 
 private theorem clear_deferred_loop_keeps_row_fields
     (mem : memory.Memory TM B G C O)
@@ -151,126 +139,7 @@ theorem tcp_unblocked_keeps_device_mtu
     cases Library.ok_inj run
     exact ⟨rfl, rfl, rfl, rfl, rfl, fun i row0 hslot => ⟨row0, hslot, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
 
-/-- Concrete `InterfaceOf.sync_sockets_slow` TCP MTU frame (unconditional for
-`oldMtu ≠ newMtu`): `ss'.tcp.host.device_mtu = s.cx.device_ip_mtu`, while
-`too_big`, `reports_owed`, and every existing row's negotiated MSS, reports,
-and resets keep their pre-sync values. -/
-theorem sync_sockets_slow_tcp_mtu_frame
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s : iface.InterfaceOf R MB} {ss ss' : Socks}
-    (tcpRows : RowsLawful
-      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') :
-    ss'.tcp.host.device_mtu = s.cx.device_ip_mtu ∧
-    ss'.tcp.host.too_big = ss.tcp.host.too_big ∧
-    ss'.tcp.host.reports_owed = ss.tcp.host.reports_owed ∧
-    ∀ i row0, SlotSome tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host i row0 →
-      ∃ row1, SlotSome tcp.fictionet_layer_tcpmemoryMemoryInst ss'.tcp.host i row1 ∧
-        row1.incarnation.agreed.receive_mss = row0.incarnation.agreed.receive_mss ∧
-        row1.incarnation.agreed.send_mss = row0.incarnation.agreed.send_mss ∧
-        row1.incarnation.congestion.mss = row0.incarnation.congestion.mss ∧
-        row1.incarnation.send_cold.path_mss = row0.incarnation.send_cold.path_mss ∧
-        row1.reports = row0.reports ∧ row1.reset = row0.reset ∧
-        row1.incarnation.state = row0.incarnation.state := by
-  obtain ⟨_, _, tMtu, steps⟩ := sync_sockets_slow_factor run
-  have hunbPair := steps.unblocked .First .First
-  dsimp only [transportsTakes,
-    layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
-    layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable]
-    at hunbPair
-  unfold layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.unblocked
-    at hunbPair
-  obtain ⟨tOut, htUnb, hunbPair⟩ := Library.bind_ok_inv hunbPair
-  obtain ⟨uOut, _, hunbPair⟩ := Library.bind_ok_inv hunbPair
-  have htEq : tOut = ss'.tcp.host := by
-    have h := Library.ok_inj hunbPair
-    exact congrArg (fun p => p.first) h
-  subst htEq
-  have hMtuFrame := tcp_set_device_mtu_frame steps.setDeviceMtu
-  obtain ⟨hDevMtu, hTb, hRep, -, -, hRows⟩ :=
-    tcp_unblocked_keeps_device_mtu tcp.fictionet_layer_tcpmemoryMemoryInst tcpRows htUnb
-  refine ⟨hDevMtu.trans hMtuFrame.1, hTb.trans hMtuFrame.2.2.2.2.2.2.2.2.1,
-    hRep.trans hMtuFrame.2.2.2.2.2.2.1, fun i row0 hslot => ?_⟩
-  have hslotMtu := (tcp_set_device_mtu_slotSome_iff steps.setDeviceMtu i row0).mpr hslot
-  obtain ⟨row1, hslot1, hag, hcg, hsc, hrep, hrst, hst, -⟩ := hRows i row0 hslotMtu
-  exact ⟨row1, hslot1, congrArg conn.Agreed.receive_mss hag, congrArg conn.Agreed.send_mss hag,
-    congrArg congestion.Congestion.mss hcg, congrArg conn.SendCold.path_mss hsc, hrep, hrst, hst⟩
-
-/-- Usable post-sync active OPEN behavior (separate from the write-frame
-`LayerSyncStep`): immediately after `sync_sockets_slow`, `Tcp.host_call` with
-`OpenActive` reads `s.cx.device_ip_mtu` and `open_active_with_mtu` sets the new
-row's `receive_mss`, `send_mss`, and `congestion.mss` from `s.cx.device_ip_mtu`. -/
-theorem post_sync_active_open_uses_device_ip_mtu
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s : iface.InterfaceOf R MB} {ss ss' : Socks} {now : U64}
-    {rowIdx : Usize} {localAddr remoteAddr : addresses.Address}
-    {localPort remotePort : U16}
-    (tcpRows : RowsLawful
-      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') :
-    Tcp.host_call tcp.fictionet_layer_tcpmemoryMemoryInst ss'.tcp.host now
-        (.OpenActive rowIdx localAddr localPort remoteAddr remotePort) =
-      Tcp.host_open_active tcp.fictionet_layer_tcpmemoryMemoryInst
-        (TcpLayerStepClock.stepped ss'.tcp.host now)
-        (TcpLayerStepClock.effNow ss'.tcp.host now)
-        rowIdx (localAddr, localPort) (remoteAddr, remotePort) s.cx.device_ip_mtu ∧
-    ∀ {c c' : conn.Conn B G} {ends : conn.Ends} {t gen : U64},
-      user.Conn.open_active_with_mtu
-        tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-        tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-        tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-        tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-        c ends t gen s.cx.device_ip_mtu = ok (.Ok (), c') →
-      c'.incarnation.state = conn.State.SynSent ∧
-      c'.incarnation.agreed.receive_mss = TcpEffect.deviceMss ends.network s.cx.device_ip_mtu ∧
-      c'.incarnation.agreed.send_mss =
-        TcpEffect.lesser (TcpEffect.defaultSendMss ends.network)
-          (TcpEffect.deviceMss ends.network s.cx.device_ip_mtu) ∧
-      c'.incarnation.congestion.mss = c'.incarnation.agreed.send_mss := by
-  have hMtu := (sync_sockets_slow_tcp_mtu_frame tcpRows run).1
-  have hSet : Tcp.set_device_mtu tcp.fictionet_layer_tcpmemoryMemoryInst ss'.tcp.host
-      s.cx.device_ip_mtu = ok ss'.tcp.host :=
-    tcp_set_device_mtu_eq.mpr (tcp_with_device_mtu_self hMtu).symm
-  exact tcp_open_active_reads_new_device_mtu hSet
-
-/-- Usable post-sync passive OPEN + SYN-accept behavior (separate from the
-write-frame `LayerSyncStep`): immediately after `sync_sockets_slow`,
-`Tcp.arrive` passes `s.cx.device_ip_mtu` into `arrive_slow` / `take_with_mtu`,
-and `accept_syn_with_mtu` sets `agreed.receive_mss = deviceMss ends.network s.cx.device_ip_mtu`
-on the newly accepted `SynReceived` row. -/
-theorem post_sync_passive_open_uses_device_ip_mtu
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s : iface.InterfaceOf R MB} {ss ss' : Socks} {now : U64}
-    (tcpRows : RowsLawful
-      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') :
-    (∀ below,
-      (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
-        tcp.fictionet_layer_tcpmemoryMemoryInst).arrive ss'.tcp.host now below =
-      Tcp.arrive_slow tcp.fictionet_layer_tcpmemoryMemoryInst ss'.tcp.host now below
-        s.cx.device_ip_mtu) ∧
-    (∀ {row out : conn.Conn B G} {mss : Option U16} {ws : Option U8}
-        {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg}
-        {ends : conn.Ends} {t : U64},
-      user.Conn.accept_syn_with_mtu
-        tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-        tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-        tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-        tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-        row mss ws sack seg ends t s.cx.device_ip_mtu = ok out →
-      out.incarnation.state = conn.State.SynReceived ∧
-      out.incarnation.agreed.receive_mss = TcpEffect.deviceMss ends.network s.cx.device_ip_mtu) := by
-  have hMtu := (sync_sockets_slow_tcp_mtu_frame tcpRows run).1
-  have hSet : Tcp.set_device_mtu tcp.fictionet_layer_tcpmemoryMemoryInst ss'.tcp.host
-      s.cx.device_ip_mtu = ok ss'.tcp.host :=
-    tcp_set_device_mtu_eq.mpr (tcp_with_device_mtu_self hMtu).symm
-  exact tcp_passive_syn_accept_reads_new_device_mtu hSet
-
 end SyncSlowMtu
 
 #print axioms tcp_unblocked_keeps_device_mtu
-#print axioms sync_sockets_slow_tcp_mtu_frame
-#print axioms post_sync_active_open_uses_device_ip_mtu
-#print axioms post_sync_passive_open_uses_device_ip_mtu
-
 end StackGlue.Poll

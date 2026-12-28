@@ -100,31 +100,6 @@ theorem udp_bind_at_selected_queue_rechecked
   | @drawn _ _ selected _ _ _ _ _ _ _ _ write =>
     exact ⟨selected, bind_row_selected_queue mem metaLaw rows (before := drewPort before) read view reads write⟩
 
-/-- Projection of the native source recheck to the retained queue frame. -/
-theorem udp_bind_at_selected_queue
-    (metaLaw : Lawful ReadMeta WriteMeta) (rows : RowsOk Rows)
-    {before after : Udp X M P R AD} {slot : Usize} {request : BindRequest}
-    {port : ReceivePort} {old : Socket M P} {entries : List Meta}
-    {metas : Slice Meta} {payload : Slice U8} {addresses : UdpEffect.AddressLists}
-    (read : (Rows).row before.rows slot = ok (some old))
-    (view : View ReadMeta ReadPayload old.tx entries metas payload)
-    (reads : UdpEffect.ReadsAs mem.AddressListInst before.addresses addresses)
-    (ran : Udp.bind_at mem before slot request = ok (.Bound port, after)) :
-    ∃ (selected : U16) (row : Socket M P) (entries' : List Meta) (metas' : Slice Meta),
-      (Rows).row after.rows slot = ok (some row) ∧
-      port = UdpBuild.receivePort selected (address := request.address) (remote := request.remote) ∧
-      row.port = selected ∧ row.address = request.address ∧ row.remote = request.remote ∧
-      row.rx = old.rx ∧ row.wait_v6 = old.wait_v6 ∧ row.deferred = old.deferred ∧
-      row.bootstrap = .Off ∧ row.tx.payload = old.tx.payload ∧
-      row.tx.start = old.tx.start ∧ row.tx.len = old.tx.len ∧ row.tx.tail = old.tx.tail ∧
-      View ReadMeta ReadPayload row.tx entries' metas' payload ∧
-      List.Forall₂ (SameBut before.source4 before.source6 addresses) entries entries' := by
-  obtain ⟨selected, row, es, met, at_, portEq, localPort, address, remote, rx, wait, deferred,
-    boot, payloadEq, start, length, tail, queue, checked⟩ :=
-    udp_bind_at_selected_queue_rechecked mem metaLaw rows read view reads ran
-  exact ⟨selected, row, es, met, at_, portEq, localPort, address, remote, rx, wait, deferred,
-    boot, payloadEq, start, length, tail, queue, checked.imp (fun _ _ h => h.sameBut)⟩
-
 /-- A successful facade bind is a successful layer bind at the row read
 from the supplied handle. -/
 theorem PublicUdpCheckedBindRun.bound_at
@@ -153,7 +128,6 @@ theorem PublicUdpCheckedBindRun.bound_at
       cases why <;> cases outcome
 
 #print axioms PublicUdpCheckedBindRun.bound_at
-#print axioms udp_bind_at_selected_queue
 #print axioms udp_bind_at_selected_queue_rechecked
 
 end StackGlue.Poll

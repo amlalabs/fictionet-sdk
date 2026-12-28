@@ -47,13 +47,6 @@ theorem PublicPollAt.accepted_grows {seen : List (PublicObservation p)} (at_ : P
   rw [was.sends, is_.sends, follows.udpLog, PublicUdpLog.sends_append]
   exact List.prefix_append ..
 
-/-- A datagram that ended is one UDP accepted. -/
-private theorem ended_accepted (at_ : PublicPollAt p a m) {k id : Nat} {outcome : UdpOutcome}
-    (here : m.ended[k]? = some (id, outcome)) : ∃ send, (m.accepted.map (·.accepted))[id]? = some send := by
-  obtain ⟨_, ledger, _⟩ := at_.udp.ledger
-  obtain ⟨entry, read, _⟩ := ledger.ends id outcome (List.mem_of_getElem? here)
-  exact ⟨entry.accepted, by rw [List.getElem?_map, read]; rfl⟩
-
 /-- The datagrams that ended as sent in a step are as many as the units UDP gave IP in it. -/
 private theorem sent_count {seen : List (PublicObservation p)} (at_ : PublicPollAt p a m) (there : PublicPollAt p b next)
     (follows : m.Follows seen next) : next.transportUnits.length = m.transportUnits.length +

@@ -2,7 +2,6 @@ import FictionetStack.Groups.iface_InterfaceOf_set_addressing
 import StackProofs.Top.Glue.ClockedSockets
 import StackProofs.Top.Glue.PollUdpTransportChoice
 import StackProofs.Top.Glue.PollTcpTransportChoice
-import StackProofs.Top.Glue.PollTransportRows
 import StackProofs.Top.Glue.PollEntryRoutesSpec
 import StackProofs.Top.Glue.PollEntrySocketSyncReplay
 import StackProofs.Top.Glue.PollLowerMatch
@@ -18,17 +17,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {driver : device.Device D}
-variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-
-local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
-local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "Input" => PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "TcpRows" =>
-  tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+variable {R MB : Usize}
 
 theorem advance_time_keeps_context
     {before after : iface.InterfaceOf R MB} {timestamp effective : time.Instant}
@@ -45,29 +34,6 @@ theorem advance_time_keeps_context
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     cases (Library.ok_pair_inj run).2
-    rfl
-
-/-- A deferred addressing update records the requested context and clears the
-pending change when applied. If native configuration refuses it, the installed
-stack is preserved while the context still holds the request. -/
-theorem set_addressing_routes_due_iff
-    (before after : iface.InterfaceOf R MB) (addressing : iface.Addressing) :
-    (do
-      let pending ← iface.InterfaceOf.set_addressing before addressing
-      iface.InterfaceOf.routes_due pending) = ok after ↔
-    ∃ (applied : Bool) (stack : Stack R MB),
-      Stack.configure before.stack addressing.v4 addressing.n4 addressing.v6 addressing.n6
-        addressing.routing = ok (applied, stack) ∧
-      after = { before with cx := { before.cx with addressing }, changed := false, stack } ∧
-      (applied = false → stack = before.stack) := by
-  simp only [iface.InterfaceOf.set_addressing, Std.bind_ok, iface.InterfaceOf.routes_due]
-  constructor
-  · intro run
-    obtain ⟨⟨applied, stack⟩, configured, returned⟩ := Library.bind_ok_inv run
-    exact ⟨applied, stack, configured, (Library.ok_inj returned).symm,
-      (stack_configure_return_fields configured).1⟩
-  · rintro ⟨applied, stack, configured, rfl, _⟩
-    rw [configured, Std.bind_ok]
     rfl
 
 theorem routes_due_keeps_context {before after : iface.InterfaceOf R MB}
@@ -88,7 +54,5 @@ theorem due_routes_settle {timed configured : iface.InterfaceOf R MB}
     cases Library.ok_inj run
     rfl
   next still => cases Library.ok_inj run; exact Bool.eq_false_iff.mpr still
-
-#print axioms set_addressing_routes_due_iff
 
 end StackGlue.Poll

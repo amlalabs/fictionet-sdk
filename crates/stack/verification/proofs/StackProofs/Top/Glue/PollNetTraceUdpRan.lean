@@ -154,46 +154,5 @@ theorem PublicReached.udpRanExact {next : p.UdpTable} (reached : PublicReached p
     · rw [linked.1, came_append, (udpRan_host_items_lifted host _ _ _ _ _ _).1, List.append_nil]
     · rw [linked.2, downs_append, (udpRan_host_items_lifted host _ _ _ _ _ _).2, List.append_nil]
 
-theorem PublicReached.udpRan {next : p.UdpTable} (reached : PublicReached p before model)
-    {run : List RetainedUdpEvent} {items : List UdpPullHistoryItem} (host : UdpHostItems items)
-    (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
-    (rooms : UdpRoomsMade p.udp next)
-    (slot : UdpCallKept before.sockets.udp.udp next.udp)
-    (moved : ∀ q tagged, PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
-        model.base.udpFacts model.base.udpRows before.sockets.udp.udp model.udp.ordinary model.udp.log.model q tagged
-        model.udp.entries model.udp.lookups model.udp.refusal →
-      ∃ q', PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg model.base.udpFacts
-        model.base.udpRows next.udp (model.udp.ordinary ++ run)
-        (model.udp.log.model ++ items.map PublicUdpHistoryItem.layerEvent) q' tagged model.udp.entries
-        model.udp.lookups model.udp.refusal)
-    (passes : UdpFinishNothing items := by intro _ here; cases here) :
-    ∃ after seen, (∀ {state : p.State} (call : PublicCall p before state), call.DeviceCalls [] → call.IpSteps [] →
-        call.Valid p model after seen) ∧ PublicReached p (before.withUdp next) after := by
-  obtain ⟨valid, there⟩ := reached.udpRanExact host table rooms slot moved passes
-  exact ⟨_, _, valid, there⟩
-
-/-- A call on the UDP table that adds `run` to the model and `items` at its boundary. -/
-theorem PublicCall.Steps.udpRan {next : p.UdpTable} {call : PublicCall p before (before.withUdp next)}
-    (device : call.DeviceCalls []) (reached : PublicReached p before model)
-    {run : List RetainedUdpEvent} {items : List UdpPullHistoryItem} (host : UdpHostItems items)
-    (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
-    (rooms : UdpRoomsMade p.udp next)
-    (slot : UdpCallKept before.sockets.udp.udp next.udp)
-    (moved : ∀ q tagged, PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
-        model.base.udpFacts model.base.udpRows before.sockets.udp.udp model.udp.ordinary model.udp.log.model q tagged
-        model.udp.entries model.udp.lookups model.udp.refusal →
-      ∃ q', PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg model.base.udpFacts
-        model.base.udpRows next.udp (model.udp.ordinary ++ run)
-        (model.udp.log.model ++ items.map PublicUdpHistoryItem.layerEvent) q' tagged model.udp.entries
-        model.udp.lookups model.udp.refusal)
-    (passes : UdpFinishNothing items := by intro _ here; cases here)
-    (ip : call.IpSteps [] := by exact rfl) :
-    call.Steps model := by
-  obtain ⟨after, seen, valid, there⟩ := PublicReached.udpRan reached host table rooms slot moved passes
-  exact ⟨after, seen, valid call device ip, there⟩
-
 #print axioms PublicReached.udpRanExact
-#print axioms PublicReached.udpRan
-#print axioms PublicCall.Steps.udpRan
-
 end StackGlue.Poll

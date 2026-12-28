@@ -14,7 +14,8 @@ namespace StackGlue.Poll
 
 private abbrev tcpRows := vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
-variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
+variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+  {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
   {id : U32} {tcpKey udpKey : Array U8 32#usize}
   {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
   {serverPort clientPort : U16} {hPortsNe : serverPort ≠ clientPort}
@@ -367,60 +368,6 @@ theorem bare_ip_loopback_tcp_take_final_ack_with_timers
     · dsimp only [cleared]
       rw [shape]
 
-theorem bare_ip_loopback_tcp_take_final_ack_quiet
-    (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1) (p3 : BareIpLoopbackPoll3AckOutcome p2)
-    (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
-      p2.synAckTx.srvNext64)
-    (storage : BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter)
-    (early : p2.synAckTx.serverAfter.early.len = 0#usize)
-    (keepAlive : p2.synAckTx.serverAfter.incarnation.last_keep_alive = seq.FAR)
-    (bytes : Slice U8) (payload : bytes.val = p3.ackFrame.val.drop 20) :
-    ∃ (host : AppVecTcpHost) (server : LoopbackTcpRow),
-      Tcp.take_with_mtu vecTcpMemory p3.ss3.tcp.host loopbackFinalAckNet bytes .Taken false
-        0#u64 p3.ss3.tcp.host.device_mtu = ok (.Row 0#usize, host) ∧
-      host = { p3.ss3.tcp.host with
-        rows := loopbackTwoTcpRows server p3.ackTx.clientQuiet
-        flows := host.flows
-        cookie_ack_mtu := host.cookie_ack_mtu } ∧
-      server.incarnation.state = .Established ∧
-      server.incarnation.send.una = p2.synAckTx.srvNext64 ∧
-      server.incarnation.send.max = p2.synAckTx.srvNext64 ∧
-      server.incarnation.recv.next = p2.cliNext64 ∧
-      server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server := by
-  obtain ⟨host, server, take, shape, state, una, max, recv, noReport, quiet, _⟩ :=
-    bare_ip_loopback_tcp_take_final_ack_with_timers p2 p3 fields storage early keepAlive bytes payload
-  exact ⟨host, server, take, shape, state, una, max, recv, noReport, quiet⟩
-
-/-- The native TCP receive call consumes the exact ACK queued by the actual
-third poll, at that poll's reached TCP host and device MTU. The result writes
-only the server row, with the usual native flow-table filing and cookie scratch. -/
-theorem bare_ip_loopback_tcp_take_final_ack
-    (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1) (p3 : BareIpLoopbackPoll3AckOutcome p2)
-    (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
-      p2.synAckTx.srvNext64)
-    (storage : BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter)
-    (early : p2.synAckTx.serverAfter.early.len = 0#usize)
-    (keepAlive : p2.synAckTx.serverAfter.incarnation.last_keep_alive = seq.FAR)
-    (bytes : Slice U8) (payload : bytes.val = p3.ackFrame.val.drop 20) :
-    ∃ (host : AppVecTcpHost) (server : LoopbackTcpRow),
-      Tcp.take_with_mtu vecTcpMemory p3.ss3.tcp.host loopbackFinalAckNet bytes .Taken false
-        0#u64 p3.ss3.tcp.host.device_mtu = ok (.Row 0#usize, host) ∧
-      host = { p3.ss3.tcp.host with
-        rows := loopbackTwoTcpRows server p3.ackTx.clientQuiet
-        flows := host.flows
-        cookie_ack_mtu := host.cookie_ack_mtu } ∧
-      server.incarnation.state = .Established ∧
-      server.incarnation.send.una = p2.synAckTx.srvNext64 ∧
-      server.incarnation.send.max = p2.synAckTx.srvNext64 ∧
-      server.incarnation.recv.next = p2.cliNext64 ∧
-      server.reports.pending = false := by
-  obtain ⟨host, server, run, shape, state, una, max, recv, noReport, _⟩ :=
-    bare_ip_loopback_tcp_take_final_ack_quiet p2 p3 fields storage early keepAlive bytes payload
-  exact ⟨host, server, run, shape, state, una, max, recv, noReport⟩
-
 #print axioms loopback_tcp_take_final_ack_in_table
 #print axioms bare_ip_loopback_tcp_take_final_ack_with_timers
-#print axioms bare_ip_loopback_tcp_take_final_ack_quiet
-#print axioms bare_ip_loopback_tcp_take_final_ack
-
 end StackGlue.Poll

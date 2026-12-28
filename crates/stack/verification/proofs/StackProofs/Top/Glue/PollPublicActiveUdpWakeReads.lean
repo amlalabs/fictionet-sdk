@@ -60,56 +60,6 @@ theorem active_udp_wake_observed
   obtain ⟨other, read, from_⟩ := at_ related
   rw [read, UScalar.eq_of_val_eq ((value from_).trans (value selected).symm)]
 
-/-- A queued datagram that may be tried now makes both reads answer at once, at
-every timestamp, whatever the other layers wait for. -/
-theorem ActiveUdpWakeObserved.ready_due_now {s : iface.InterfaceOf R MB} {ss : Socks}
-    {lower tcpWake udpWake wake : U64} (seen : ActiveUdpWakeObserved tcp udp s ss lower tcpWake udpWake wake)
-    (ready : ∃ i sock, UdpTxRow udp.fictionet_layer_udpmemoryMemoryInst ss.udp.udp.rows i sock ∧
-      (ss.udp.udp.deferred_at = core.num.U64.MAX ∨ sock.deferred = false)) (timestamp : time.Instant) :
-    wake = 0#u64 ∧ ∃ at_, at_.micros.val = readMicros s.stack.last_now timestamp ∧
-      iface.InterfaceOf.poll_at tcp udp s timestamp ss = ok (some at_, s) ∧
-      iface.InterfaceOf.poll_delay tcp udp s timestamp ss = ok (some { micros := 0#u64 }, s) := by
-  have zero : wake = 0#u64 := UScalar.eq_of_val_eq (by
-    have udpZero := seen.answer.zero_iff.mpr ready
-    have : (0#u64 : U64).val = 0 := rfl
-    rw [seen.least, udpZero, this]; omega)
-  subst zero
-  obtain ⟨⟨_, _, atRun, delayRun, answer⟩⟩ := seen.reads timestamp
-  have early : instantMicros 0#u64 ≤ readMicros s.stack.last_now timestamp := by
-    unfold readMicros instantMicros
-    rw [max_instant_micros_val]
-    have : (0#u64 : U64).val = 0 := rfl
-    split <;> omega
-  refine ⟨rfl, ?_⟩
-  cases answer with
-  | never isMax => exact absurd isMax (by decide)
-  | dueNow _ _ at_eq delay_eq => exact ⟨_, at_eq, atRun, by rw [delayRun, ← delay_eq]⟩
-  | future _ later => exact absurd later (by omega)
-
-/-- With every queued row deferred, the reads take the least of the other
-deadlines and one before the maximum, and always name an instant. -/
-theorem ActiveUdpWakeObserved.held_reads {s : iface.InterfaceOf R MB} {ss : Socks}
-    {lower tcpWake udpWake wake : U64} (seen : ActiveUdpWakeObserved tcp udp s ss lower tcpWake udpWake wake)
-    (recorded : ss.udp.udp.deferred_at ≠ core.num.U64.MAX)
-    (some_ : ∃ i sock, UdpTxRow udp.fictionet_layer_udpmemoryMemoryInst ss.udp.udp.rows i sock)
-    (all : ∀ i sock, UdpTxRow udp.fictionet_layer_udpmemoryMemoryInst ss.udp.udp.rows i sock →
-      sock.deferred = true) (timestamp : time.Instant) :
-    wake.val = min lower.val (min tcpWake.val (U64.max - 1)) ∧ ∃ at_ delay,
-      iface.InterfaceOf.poll_at tcp udp s timestamp ss = ok (some at_, s) ∧
-      iface.InterfaceOf.poll_delay tcp udp s timestamp ss = ok (some delay, s) ∧
-      PublicWakeAnswer s.stack.last_now timestamp wake (some at_) (some delay) := by
-  have value := seen.answer.held_iff.mpr ⟨recorded, some_, all⟩
-  have top : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max_eq, U64.rMax]
-  have big : 1 < U64.max := by scalar_tac
-  have least := seen.least
-  rw [value] at least
-  refine ⟨least, ?_⟩
-  obtain ⟨⟨_, _, atRun, delayRun, answer⟩⟩ := seen.reads timestamp
-  cases answer with
-  | never isMax => rw [isMax, top] at least; omega
-  | dueNow notMax due at_eq delay_eq => exact ⟨_, _, atRun, delayRun, .dueNow notMax due at_eq delay_eq⟩
-  | future notMax later at_eq delay_eq => exact ⟨_, _, atRun, delayRun, .future notMax later at_eq delay_eq⟩
-
 /-- Neither read names an instant exactly when the lower layers and TCP have no
 deadline and every UDP send queue is empty. -/
 theorem ActiveUdpWakeObserved.never_iff {s : iface.InterfaceOf R MB} {ss : Socks}
@@ -143,8 +93,6 @@ theorem ActiveUdpWakeObserved.never_iff {s : iface.InterfaceOf R MB} {ss : Socks
     | future notMax => exact absurd eq notMax
 
 #print axioms active_udp_wake_observed
-#print axioms ActiveUdpWakeObserved.ready_due_now
-#print axioms ActiveUdpWakeObserved.held_reads
 #print axioms ActiveUdpWakeObserved.never_iff
 
 end StackGlue.Poll

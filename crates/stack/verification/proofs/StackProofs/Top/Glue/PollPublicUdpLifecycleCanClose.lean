@@ -7,9 +7,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {TM UM TE UE B G C O U P Rows Addr : Type}
+variable {UM UE U P Rows Addr : Type}
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
-local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 private theorem reclaim_at_entry_returns
     {udp : sockets.UdpMemory UM UE U P Rows Addr} (rows : RowsLawful (udpRowsOf udp))
@@ -87,22 +86,5 @@ theorem udpSockets_close_selected_returns
   unfold sockets.udp_calls.UdpSockets.close
   simp only [selected, Std.bind_ok, core.result.Result.Insts.CoreOpsTry.branch, remove]
 
-theorem socketSet_remove_udp_selected_returns
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (rows : RowsLawful (udpRowsOf udp))
-    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {capacity slot : Usize} {before : Sockets} {h : sockets.UdpHandle}
-    (table : UdpSocketOccupiedTable udp before.udp capacity) (minted : h.tag ≠ 0#u64)
-    (selected : sockets.udp.UdpSockets.row_of udp before.udp h = ok (.Ok slot)) :
-    ∃ after, sockets.SocketSet.remove_udp tcp udp before h = ok (.Ok (), after) := by
-  obtain ⟨after, close⟩ := udpSockets_close_selected_returns rows entriesLaw table minted selected
-  refine ⟨{ before with udp := after }, ?_⟩
-  unfold sockets.SocketSet.remove_udp
-  rw [close, Std.bind_ok]
-  rfl
-
 #print axioms udpSockets_close_selected_returns
-#print axioms socketSet_remove_udp_selected_returns
-
 end StackGlue.Poll

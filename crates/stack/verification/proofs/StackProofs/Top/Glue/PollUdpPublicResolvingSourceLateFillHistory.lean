@@ -128,15 +128,6 @@ theorem PublicSourceState.filled {UM U P Rows Addr : Type} {mem : memory.Memory 
     obtain rfl := Option.some.inj (Library.ok_inj (now.symm.trans read))
     exact st.checks i old was
 
-variable {TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-
-theorem PublicSourceHistory.OnRows.filled {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {history : PublicSourceHistory} {set set' : Sockets} (initial : history.OnRows udp c₀ facts₀ n set)
-    (filled : UdpFilled udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp set'.udp.udp) :
-    history.OnRows udp c₀ facts₀ n set' := by
-  obtain ⟨logged, q, tagged, st⟩ := initial
-  exact ⟨logged, q, tagged, st.filled storage filled⟩
+variable {UM U P Rows Addr : Type}
 
 end StackGlue.Poll

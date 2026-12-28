@@ -26,13 +26,6 @@ theorem UdpRowKept.refl (mem : memory.Memory UM U P Rows Addr) (rows : Rows) (i 
     UdpRowKept mem rows rows i :=
   ⟨id, fun sock h => ⟨sock.deferred, h⟩⟩
 
-theorem UdpRowKept.trans {mem : memory.Memory UM U P Rows Addr} {r0 r1 r2 : Rows} {i : Usize}
-    (a : UdpRowKept mem r0 r1 i) (b : UdpRowKept mem r1 r2 i) : UdpRowKept mem r0 r2 i :=
-  ⟨fun h => b.1 (a.1 h), fun sock h =>
-    let ⟨_, h1⟩ := a.2 sock h
-    let ⟨d, h2⟩ := b.2 _ h1
-    ⟨d, h2⟩⟩
-
 theorem UdpPullFrame.trans {a b c : UdpState} (h1 : UdpPullFrame a b) (h2 : UdpPullFrame b c) :
     UdpPullFrame a c := by
   unfold UdpPullFrame at *

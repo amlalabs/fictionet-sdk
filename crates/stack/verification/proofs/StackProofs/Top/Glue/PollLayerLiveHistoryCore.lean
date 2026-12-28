@@ -1,6 +1,13 @@
 import StackProofs.Top.Driven.Own
 import StackProofs.Top.Glue.PollTcpRowsAgree
-import StackProofs.Top.HeadlineJoinSettle
+import LinkLayer.Top.Nd.Bridge
+import LinkLayer.Effect.New
+import TcpLayer.Lemmas.Start.KeyedStart
+import TcpLayer.Lemmas.Start.ResolutionWaiters
+import TcpLayer.Top.Join.ResolutionCallbacks
+import TcpLayer.Top.Join.ResolutionSettleMeets
+import IpLayer.Top.Join.MeetsRfcJoin
+import UdpLayer.Top.Join.ReportPullResolution
 import StackProofs.Top.Glue.PollEgressFrameLower
 import StackProofs.Top.Glue.PollLowerRun
 import StackProofs.Top.Glue.PollTurnTrace
@@ -32,7 +39,7 @@ namespace StackGlue.Poll
 
 section TcpRowsTransfer
 
-variable {M Bf Rn Rw Ow : Type}
+variable {M : Type}
 
 /-- Transfer `OpenResolutionRelWithSettle` from a joined TCP host state to the
 native `SocketSet`'s TCP host state across `RelatedByRows`. -/
@@ -354,45 +361,6 @@ theorem lower_preconditions_of_own
       pt.concrete.ifaceState.stack.ip.host.now.val ≤ pt.concrete.ifaceState.stack.last_now.val :=
   ⟨own.link_due, Nat.le_trans own.link_clock (Nat.min_le_left _ _), own.ip_clock⟩
 
-/-- Transfer `StackDriven.Own` across any `LowerCall` (`.Sent`, `.Full`, or
-`.Nothing`) given post-call clock bounds and bare-IP MTU consistency. `link_due`
-and `last_now` are preserved unconditionally by `lower_step_keeps_due`. -/
-theorem lowerCall_keeps_own
-    {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-    {driver : device.Device D} {now : time.Instant}
-    {tcp : fictionet_layer_tcp.memory.Memory TM B G C O}
-    {udp : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
-    {before after : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
-    {went : iface.Went} {frame : Option (Slice U8)}
-    (ownBefore : StackDriven.Own
-      (⟨before.concrete.ifaceState.stack,
-        ⟨before.concrete.sockets.tcp.host, before.concrete.sockets.udp.udp⟩⟩ :
-        StackDriven.State R MB TM B G C O UM U P Rows Addr))
-    (call : LowerCall driver now tcp udp before went frame after)
-    (linkClockAfter : after.concrete.ifaceState.stack.link.now.val ≤
-      callTime before.concrete.ifaceState.stack.last_now)
-    (ipFitsAfter : after.concrete.ifaceState.stack.link.medium = .Ip →
-      after.concrete.ifaceState.stack.link.device_mtu.val =
-        after.concrete.ifaceState.stack.ip.host.config.mtu.val ∧
-      after.concrete.ifaceState.stack.link.nd.link_mtu.val =
-        after.concrete.ifaceState.stack.ip.host.config.mtu.val)
-    (ipClockAfter : after.concrete.ifaceState.stack.ip.host.now.val ≤
-      before.concrete.ifaceState.stack.last_now.val) :
-    after.concrete.ifaceState.stack.last_now = before.concrete.ifaceState.stack.last_now ∧
-      StackDriven.Own
-        (⟨after.concrete.ifaceState.stack,
-          ⟨after.concrete.sockets.tcp.host, after.concrete.sockets.udp.udp⟩⟩ :
-          StackDriven.State R MB TM B G C O UM U P Rows Addr) := by
-  have hStep : iface.egress.InterfaceOf.lower_step driver before.concrete.ifaceState.stack now
-      before.concrete.dev = ok (went, after.concrete.ifaceState.stack, after.concrete.dev) := by
-    cases call with
-    | idle step _ _ _ _ => exact step
-    | denied step _ _ _ _ _ _ => exact step
-    | sent step _ _ _ _ _ _ _ => exact step
-  obtain ⟨hLast, hDue⟩ := lower_step_keeps_due hStep ownBefore.link_due
-  refine ⟨hLast, ?_⟩
-  exact ⟨hDue, by rw [hLast]; exact linkClockAfter, ipFitsAfter, by rw [hLast]; exact ipClockAfter⟩
-
 /-- Transfer `StackDriven.Own` across a transport turn step given preserved
 `StackDueOk` and `last_now`, post-step clock bounds, and bare-IP MTU consistency. -/
 theorem turnStep_keeps_own
@@ -428,7 +396,6 @@ theorem turnStep_keeps_own
 #print axioms ip_prepare_keeps_clock_le
 #print axioms stackDriven_own_of_parts
 #print axioms lower_preconditions_of_own
-#print axioms lowerCall_keeps_own
 #print axioms turnStep_keeps_own
 
 end StackGlue.Poll

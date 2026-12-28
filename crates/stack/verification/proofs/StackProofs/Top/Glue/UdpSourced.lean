@@ -59,20 +59,6 @@ theorem udpNamed_some {asked : sockets.udp.UdpTo} {source : addresses.Address} (
   · split at names <;> simp_all
   · exact names
 
-/-- What is left of a named source names the same. -/
-theorem udpNamed_named (asked : sockets.udp.UdpTo) : udpNamed { asked with «local» := udpNamed asked } = udpNamed asked := by
-  obtain ⟨⟨remote, port⟩, source⟩ := asked
-  rcases remote with _ | _ <;> rcases source with _ | _ | _ <;> try rfl
-  simp only [udpNamed]
-  split <;> simp_all
-
-/-- An address of its own is named. -/
-theorem udpNamed_specified {asked : sockets.udp.UdpTo} {source : addresses.Address} (names : asked.local = some source)
-    (specified : (toAddress source).zero = false) : udpNamed asked = some source := by
-  obtain ⟨⟨remote, port⟩, _⟩ := asked
-  obtain rfl := names
-  cases source <;> cases remote <;> simp_all [udpNamed, UdpLayerTop.toAddress_v6_zero]
-
 /-- Whether the send of a socket bound to `bound`, with the bootstrap permission `permission`, leaves its
 source to the host: neither the call nor the socket names one, or the call names 0.0.0.0 without the
 permission. -/

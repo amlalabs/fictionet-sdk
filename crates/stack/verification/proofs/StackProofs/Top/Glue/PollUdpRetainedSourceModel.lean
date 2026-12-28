@@ -316,24 +316,6 @@ theorem current_rfc_replay_unfit_doesNotFit {fNow : Udp.Host.SendFacts} {t : Udp
     cases t.ended <;> exact hUnfit
   exact ⟨hRef, fun q pre post hSplit => refuseEv_step hSplit hRef⟩
 
-/-- For an explicit-source ordinary send whose source was removed, current
-`RfcFormUdp` already authorizes `.sourceNotLocal` (so updating native
-`Udp::unsendable`'s refusal tag alone closes this sub-case). -/
-theorem current_rfc_ordinaryLost_explicit_sourceNotLocal
-    {fNow : Udp.Host.SendFacts} {t : Udp.Host.Taken} {src : Udp.Host.Address}
-    (hReq : t.req.source = some src) (hZero : src.zero = false)
-    (hLost : src ∉ fNow.hostAddresses) :
-    Udp.Host.RefusalAllowed (heldFacts fNow t.ended) t.req .sourceNotLocal ∧
-    ∀ (q : Udp.Host.Run) (pre post : List Udp.Host.Taken), q.sending = pre ++ t :: post →
-      Udp.Host.RunStep (Message := Msg) q (refuseEv fNow t.req t.source t.ended .sourceNotLocal)
-        { q with sending := pre ++ post } := by
-  have hRef : Udp.Host.RefusalAllowed (heldFacts fNow t.ended) t.req .sourceNotLocal := by
-    refine ⟨src, hReq, ?_⟩
-    rintro (⟨hMem, _, _⟩ | hInit)
-    · cases hE : t.ended <;> simp only [hE, heldFacts] at hMem <;> exact hLost hMem
-    · simp [Udp.Host.InitializationSend, hZero] at hInit
-  exact ⟨hRef, fun q pre post hSplit => refuseEv_step hSplit hRef⟩
-
 /-- For an implicit-source ordinary send when no default address of that family
 exists (`fNow.chosenSource = none`), current `RfcFormUdp` authorizes
 `.noSourceAddress` (not `.sourceNotLocal` or `.doesNotFit`). -/
@@ -601,7 +583,6 @@ end ProposedRetainedPermission
 #print axioms current_rfc_replay_bootstrapRevoked_refuse
 #print axioms current_rfc_replay_ordinaryCurrent_send
 #print axioms current_rfc_replay_unfit_doesNotFit
-#print axioms current_rfc_ordinaryLost_explicit_sourceNotLocal
 #print axioms current_rfc_ordinaryLost_implicit_noSourceAddress
 #print axioms queueSourcesCompatible_of_compatible_statuses
 #print axioms removed_ordinary_source_forbids_send_in_rfc

@@ -165,7 +165,6 @@ structure BareIpLoopbackSynTxOutcome
   rowRun : LoopbackClientSynTxRun opened.synSentRow rowSeated rowAfter tcpKey opened.ssConnect.tcp.host.micros iss64
       synBuilt
 
-
 /-- Physical TCP rows with the optional closed slot carried through both writes. -/
 def loopbackSynTable (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow) :
     alloc.vec.Vec LoopbackTcpRow :=
@@ -267,7 +266,6 @@ structure BareIpLoopbackNativeSynTxOutcome
   rowRun : ∃ source,
     host.rows = loopbackSynTable listenRow source extra ∧
     LoopbackClientSynTxRun source rowSeated rowAfter host.key host.micros iss64 synBuilt
-
 
 /-- The native SYN transition uses the same row and wire argument for either
 table capacity and proves the reached scheduler turn and immediate quiescence. -/
@@ -817,31 +815,8 @@ theorem bare_ip_loopback_tcp_syn_tx
   obtain ⟨tx, _⟩ := bare_ip_loopback_tcp_syn_tx_rx_ready opened
   exact ⟨tx⟩
 
-theorem BareIpLoopbackSynTxOutcome.receive_ready
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey}
-    {serverPort clientPort : U16} {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
-    (tx : BareIpLoopbackSynTxOutcome opened) (bytes : Slice U8) (hLen : bytes.length = 32) :
-    LoopbackClientSynAckRowReady tx.rowAfter := by
-  obtain ⟨canonical, ready⟩ := bare_ip_loopback_tcp_syn_tx_rx_ready opened
-  have prep : tx.hostPrep = canonical.hostPrep := by
-    have h := tx.prepareSyn.symm.trans canonical.prepareSyn
-    exact (Prod.mk.inj (Result.ok_injective h)).2
-  obtain ⟨out1, emit1, _, _⟩ := tx.emitSyn bytes hLen
-  obtain ⟨out2, emit2, _, _⟩ := canonical.emitSyn bytes hLen
-  rw [prep] at emit1
-  have host : tx.hostAfter = canonical.hostAfter :=
-    (Prod.mk.inj (Result.ok_injective (emit1.symm.trans emit2))).1
-  have rowEq := congrArg (fun h : AppVecTcpHost => h.rows.slice.val[1]?) host
-  rw [tx.hostAfterEq, canonical.hostAfterEq] at rowEq
-  change some tx.rowAfter = some canonical.rowAfter at rowEq
-  rwa [Option.some.inj rowEq]
-
 #print axioms bare_ip_loopback_native_syn_tx
 #print axioms BareIpLoopbackSynTxOutcome
 #print axioms bare_ip_loopback_tcp_syn_tx
 #print axioms bare_ip_loopback_tcp_syn_tx_rx_ready
-#print axioms BareIpLoopbackSynTxOutcome.receive_ready
-
 end StackGlue.Poll

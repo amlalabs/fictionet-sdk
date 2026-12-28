@@ -169,33 +169,6 @@ theorem bare_ip_loopback_tcp_echo_client_queue_of_row
   bare_ip_loopback_tcp_echo_queue_of_row ss hClient false server client extra layout lookup roomGiven state fin
     owned origin ringEmpty capacityActual sendBound
 
-/-- The established-pair anchor supplies the exact native client queue inputs. -/
-theorem bare_ip_loopback_tcp_echo_client_queue
-    {serverPort clientPort : U16} {tail : LoopbackListenerReplenishTail serverPort}
-    (a : LoopbackTcpEstablishedPairAnchor serverPort clientPort tail) :
-    ∃ tx,
-      let row := { a.clientRow0 with owes := true, send_buffer := tx }
-      let after := { a.ss0.tcp with
-        host := { a.ss0.tcp.host with
-          text_untimed := a.ss0.tcp.host.text_untimed || TcpEffect.textUntimed row
-          clock := tcpCallClock a.ss0.tcp
-          rows := loopbackTcpRowsOf a.serverRow0 row tail.extraRow },
-        due_at := 0#u64, input := true, touched := true, room_given := false }
-      sockets.tcp_data.TcpSockets.send_slice vecTcpSocketsMemory a.ss0.tcp a.hClient
-        loopbackEchoPayload = ok (.Ok 6#usize, after) ∧
-      tcpRows.row after.host.rows 1#usize = ok (some row) ∧
-      tx.start = 0#usize ∧ tx.len = 6#usize ∧
-      ((bufLaw vecTcpStorageLaws).view tx.storage).length = 8192 ∧
-      RingWf (bufLaw vecTcpStorageLaws) tx ∧
-      ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val := by
-  refine bare_ip_loopback_tcp_echo_client_queue_of_row a.ss0 a.hClient a.serverRow0 a.clientRow0
-    tail.extraRow a.hostRows a.lookupClient a.tcpRoomGiven a.clientEst.state a.clientEst.sendFin
-    a.clientEst.orphaned a.clientEst.sendBufStart a.clientEst.sendBufLen a.clientEst.sendBufCap ?_
-  rw [a.clientEst.sendUna]
-  exact a.clientEst.seqBound
-
 #print axioms bare_ip_loopback_tcp_echo_queue_of_row
 #print axioms bare_ip_loopback_tcp_echo_client_queue_of_row
-#print axioms bare_ip_loopback_tcp_echo_client_queue
-
 end StackGlue.Poll

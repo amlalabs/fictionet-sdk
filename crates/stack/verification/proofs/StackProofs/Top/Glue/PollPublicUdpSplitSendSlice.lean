@@ -19,7 +19,6 @@ variable {UM UE U P Rows Addr : Type}
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "memOf" udp => sockets.UdpMemory.fictionet_layer_udpmemoryMemoryInst udp
 local notation "rowsOf" udp => memory.Memory.fictionet_corelayerRowsSelf_RowsSocketInst (sockets.UdpMemory.fictionet_layer_udpmemoryMemoryInst udp)
-local notation "entriesOf" udp => sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp
 local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp) (sockets.UdpMemory.coreconvertAsMutSelf_EntriesSliceUdpEntryInst udp)
 
 /-- What any `send_slice` does to the reservations: none for a handle that names no
@@ -47,59 +46,5 @@ theorem udpSockets_send_slice_gives_up {udp : sockets.UdpMemory UM UE U P Rows A
     exact .named selected entries fun j _ => by
       rw [frame]; exact (udpSplitRowsSame_of_back storage.rows mutRow).rows j
   | queued selected _ _ _ rows entries => exact .named selected entries rows.other
-
-/-- After a `send_slice`, taken or refused, `send_written` is `InvalidCount`. -/
-theorem udpSockets_send_written_after_slice {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {before after : UdpSocks}
-    {handle : sockets.UdpHandle} {slot : Usize} {data : Slice U8} {to_ : sockets.udp.UdpTo}
-    {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    (named : sockets.udp.UdpSockets.row_of udp before handle = ok (.Ok slot))
-    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp before i handle data to_ = ok (answer, after))
-    {R' M' : Std.Usize} (later : iface.InterfaceOf R' M') :
-    ∃ final, sockets.udp_calls.UdpSockets.send_written udp after later handle =
-      ok (.Err .InvalidCount, final) := by
-  cases udpSockets_send_slice_gives_up storage entriesLaw ran with
-  | invalidHandle refused => rw [named] at refused; cases Library.ok_inj refused
-  | named selected entries =>
-    exact udpSockets_send_written_of_none entriesLaw (entries.selects selected rfl) rfl
-
-/-- A taken `send_written` is the `send_slice` of the octets in the run, to where the
-reservation is for: the UDP layer is the same after either, and so is every other field
-but the spent reservation. So what is proved of a taken `send_slice` holds of it. -/
-theorem udpSockets_send_written_as_slice {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    (keeps : SliceKeeps (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst) {before after : UdpSocks}
-    {handle : sockets.UdpHandle} {slot : Usize} {row : Socket U P} {pending : sockets.udp.Pending}
-    {written : Slice U8} (stands : UdpRoomStands udp before handle slot row pending written)
-    {es : List Meta} {met : Slice Meta} {pay : Slice U8}
-    (view : UdpQueue.View (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-      (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay)
-    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_written udp before i handle = ok (.Ok (), after)) :
-    ∃ sliced, sockets.udp_calls.UdpSockets.send_slice udp before i handle written pending.to =
-      ok (.Ok (), sliced) ∧ sliced.udp = after.udp ∧ sliced = { after with entries := sliced.entries } := by
-  obtain ⟨entry, selected, rfl⟩ := stands.entry
-  obtain ⟨pay', readPay, _, inside⟩ := stands.bytes
-  have size : Slice.len written = entry.pending.len :=
-    UScalar.eq_of_val_eq ((UdpLayerRfc.slice_len_val written).trans stands.length)
-  obtain ⟨o, rowBack, readRow, mutRow⟩ := storage.rows.1 before.udp.rows slot
-  obtain rfl := Library.ok_inj (stands.read.symm.trans readRow)
-  cases udpSockets_send_written_call storage entriesLaw ran with
-  | @queued _ slot' entry' row' tx loc check sel _ placed reserved _ rows _ _ found goes =>
-    obtain ⟨rfl, rfl⟩ := selected.unique sel
-    obtain rfl := Option.some.inj (Library.ok_inj (stands.read.symm.trans rows.read))
-    have now := UdpEndsNow.taken (slot := slot') rows.read found goes
-    obtain ⟨entries, ran'⟩ := udpSockets_send_written_writes storage entriesLaw selected stands.active mutRow placed
-      now reserved
-    obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj (ran.symm.trans ran'))
-    obtain rfl := Library.ok_inj (view.hpay.symm.trans readPay)
-    have push := udpQueue_push_of_reserve storage.metas storage.payload keeps view
-      (by rw [size]; exact reserved) (by rw [stands.length]; exact inside)
-    obtain ⟨es, entriesBack, readEs, mutEs, _⟩ := entriesLaw before.entries
-    obtain ⟨_, readEs', at_⟩ := selected.read
-    obtain rfl := Library.ok_inj (readEs.symm.trans readEs')
-    exact ⟨_, udpSockets_send_slice_of_push selected.selected mutEs at_ (by rw [size]; exact now) mutRow push,
-      rfl, rfl⟩
 
 end StackGlue.Poll

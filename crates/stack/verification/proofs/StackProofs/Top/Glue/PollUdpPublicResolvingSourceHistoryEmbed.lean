@@ -176,53 +176,7 @@ theorem ColdWildcardResolvingHistory.embedded (old : ColdWildcardResolvingHistor
     rfl⟩ <;>
   simp [PublicUdpLog.model, PublicUdpLog.sources, PublicUdpLog.lookups, List.filterMap_map]
 
-variable {TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-
-/-- The stage with lookups. The row checks are read at the run's configuration. -/
-theorem PublicSourceHistory.Embeds.at_iff {history : PublicSourceHistory} {old : ColdWildcardResolvingHistory}
-    (same_ : history.Embeds old) {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {set : Sockets} :
-    history.At udp c₀ facts₀ n set ↔
-      set.udp.count = n ∧ ColdWildcardLookupsLogged old.base.tracked old.lookups old.log ∧
-      ∃ q tagged, ColdWildcardManyResolvingState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n set.udp.udp
-        old.base.events.ordinary old.base.events.pulls q tagged old.base.tracked old.lookups old.base.refusal ∧
-        UdpTableChecksTrue udp.fictionet_layer_udpmemoryMemoryInst (cfgWithLive c₀ q.live) set.udp.udp ∧
-        UdpSendQueuesSound udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp ∧
-        allTaken old.base.events.pulls = true := by
-  have logged : PublicSourceLookupsLogged history.entries history.lookups history.log.lookups ↔
-      ColdWildcardLookupsLogged old.base.tracked old.lookups old.log := by
-    rw [same_.entries, same_.lookups, same_.lookupLog]
-    constructor <;> intro h i hop some_
-    · obtain ⟨e, he, slot, pos, source, mem⟩ := h i hop some_
-      obtain ⟨t, ht, rfl⟩ := List.mem_map.mp he
-      obtain ⟨event, inLog, eq⟩ := List.mem_map.mp mem
-      cases event with
-      | waits occ source' hop' => cases eq; exact ⟨t, ht, slot, pos, source, inLog⟩
-      | failed | refused => cases eq
-    · obtain ⟨t, ht, slot, pos, source, mem⟩ := h i hop some_
-      exact ⟨_, List.mem_map_of_mem ht, slot, pos, source,
-        List.mem_map_of_mem (f := PublicSourceLookupEvent.ofWildcard) mem⟩
-  unfold PublicSourceHistory.At PublicSourceHistory.OnRows
-  rw [logged, same_.ordinary, same_.model, same_.entries, same_.refusal, same_.lookups]
-  simp only [publicSourceState_wildcards_iff]
-
-/-- The ordinary and owing stages: no lookup is active. -/
-theorem PublicSourceHistory.Embeds.of_ordinary {history : PublicSourceHistory} {base : ColdWildcardEgressHistory}
-    {log : List ColdWildcardLookupEvent} (same_ : history.Embeds ⟨base, fun _ => .none, log⟩)
-    {udp : sockets.UdpMemory UM UE U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {set : Sockets} (at_ : base.At udp c₀ facts₀ n set)
-    (checks : ∀ q : RunWithConfig, Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀)
-        base.events.ordinary q →
-      UdpTableChecksTrue udp.fictionet_layer_udpmemoryMemoryInst (cfgWithLive c₀ q.live) set.udp.udp)
-    (sound : UdpSendQueuesSound udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp)
-    (taken : allTaken base.events.pulls = true) :
-    history.At udp c₀ facts₀ n set := by
-  obtain ⟨count, logged, q, tagged, st⟩ := coldWildcardResolving_at_none_iff (log := log).mpr at_
-  exact same_.at_iff.mpr ⟨count, logged, q, tagged, st, checks q st.run, sound, taken⟩
+variable {UM U P Rows Addr : Type}
 
 #print axioms publicSourceState_wildcards_iff
-#print axioms PublicSourceHistory.Embeds.at_iff
-#print axioms PublicSourceHistory.Embeds.of_ordinary
-
 end StackGlue.Poll

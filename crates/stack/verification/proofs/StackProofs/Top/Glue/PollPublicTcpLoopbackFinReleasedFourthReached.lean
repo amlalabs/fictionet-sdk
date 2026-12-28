@@ -103,29 +103,6 @@ theorem LoopbackReleasedFirstAck.takeReverseFinWithAckFields
   have fields := loopback_reverse_fin_time_wait_ack_fields ready input received timers frame fin iss
   exact ⟨after, received, timers, frame.ends, fields, ingress⟩
 
-theorem LoopbackReleasedFirstAck.takeReverseFin
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
-    {sent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
-    {client : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
-    {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent extra client out serverEnd}
-    {two : LoopbackTcpEchoFirstTwoClose echo} {server : sockets.TcpHandle}
-    {released : LoopbackTcpEchoAcceptedRelease two server} {spareEntry : Option sockets.TcpEntry}
-    (ack : LoopbackReleasedFirstAck released) (fixture : LoopbackTcpReleasedFixturePlan released spareEntry)
-    (third : LoopbackTcpThirdReleasedPoll two.second.ifcAfter released.release.released two.second.frame
-      (loopbackServerReleasedRow (loopbackPureAckSentRow two.receiver)) { ack.after with owes := false } extra)
-    (sentRead : LoopbackFinSentReadback (loopbackServerReleasedRow (loopbackPureAckSentRow two.receiver)) third.sent)
-    (portsNe : echo.receiver.incarnation.ends.remote_port ≠ echo.receiver.incarnation.ends.local_port)
-    (endBound : serverEnd.val + 1 < seq.LIMIT.val) :
-    let clientRow : LoopbackTcpRow := { ack.after with owes := false }
-    ∃ after, LoopbackReverseFinReceived clientRow after ∧ LoopbackReverseFinTimers clientRow after ∧
-      let host := loopbackReverseFinHost third.socketsAfter.tcp.host third.sent clientRow after extra
-      iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory
-        (vecUdpSocketsMemory .Off) third.ifcAfter loopbackZeroInstant ⟨[third.frame], none⟩ (tableClocked third.socketsAfter 0#u64) =
-        ok (true, third.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets third.socketsAfter host) := by
-  obtain ⟨after, received, timers, _, _, ingress⟩ :=
-    ack.takeReverseFinWithAckFields fixture third sentRead portsNe endBound
-  exact ⟨after, received, timers, ingress⟩
-
 /-- The released server stays LastAck while the actual fourth poll emits
 the original client's final ACK. The same Leaving entry survives finish. -/
 theorem LoopbackReleasedFirstAck.fourthPoll
@@ -172,7 +149,6 @@ theorem LoopbackReleasedFirstAck.fourthPoll
     ((congrArg (fun u => u.count) udp).trans echo.finalUdpCount) third.udpQuiet echo.spareQuiet
 
 #print axioms LoopbackReleasedFirstAck.takeReverseFinWithAckFields
-#print axioms LoopbackReleasedFirstAck.takeReverseFin
 #print axioms LoopbackReleasedFirstAck.fourthPoll
 
 end StackGlue.Poll

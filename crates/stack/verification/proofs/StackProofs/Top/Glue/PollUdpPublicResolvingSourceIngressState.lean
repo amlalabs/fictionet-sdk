@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollUdpPublicResolvingSourceIngressTrace
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceIngressArrivalNative
+import StackProofs.Top.Glue.PollUdpColdWildcardManyArriveBody
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryReplay
 import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingPublicIngressEntries
 
@@ -54,8 +55,7 @@ theorem PublicSourceHistory.ingress_log (history : PublicSourceHistory) (events 
   · change PublicUdpLog.lookups (history.log ++ _) = _
     rw [PublicUdpLog.lookups_append]; simp [PublicUdpLog.lookups]
 
-variable {TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
+variable {UM U P Rows Addr : Type}
 
 /-- The same queued entry before and after: its row has the same native send queue
 and the same wait, and the entry at its index is its own, octets and check
@@ -68,21 +68,5 @@ def PublicSourceEntry.StillQueued (mem : memory.Memory UM U P Rows Addr) (before
     new.tx = old.tx ∧ new.wait_v6 = old.wait_v6 ∧
     View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst new.tx es met pay ∧
     es[e.pos]? = some m ∧ e.Match pay.val m
-
-structure PublicSourceIngress (udp : sockets.UdpMemory UM UE U P Rows Addr) (c₀ : Cfg) (facts₀ : Udp.Host.Facts)
-    (n : Usize) (history : PublicSourceHistory) (before after : Socks)
-    (events : List RetainedUdpEvent) (pulls : List UdpPullHistoryItem) (gained : List UdpRxGain) : Prop where
-  start : history.OnRows udp c₀ facts₀ n before
-  /-- The native UDP calls, and the datagrams they put on the receive queues. -/
-  trace : UdpRxTrace udp.fictionet_layer_udpmemoryMemoryInst before.udp.udp pulls gained after.udp.udp
-  /-- The same, row by row. -/
-  rows : UdpRxGained udp.fictionet_layer_udpmemoryMemoryInst before.udp.udp.rows after.udp.udp.rows gained
-  /-- The socket entries took the ICMP messages UDP handed up, and nothing else. -/
-  entries : UdpEntriesNoted udp before.udp after.udp (udpHistoryNotes pulls)
-  /-- Every native send queue and every wait, ordinary packets included. -/
-  queues : SameSendQueues udp.fictionet_layer_udpmemoryMemoryInst before.udp.udp.rows after.udp.udp.rows
-  queued : ∀ e ∈ history.entries,
-    e.StillQueued udp.fictionet_layer_udpmemoryMemoryInst before.udp.udp.rows after.udp.udp.rows
-  at_ : (history.ingress events pulls).OnRows udp c₀ facts₀ n after
 
 end StackGlue.Poll

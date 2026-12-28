@@ -12,17 +12,11 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
+variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+  {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
 variable {id : U32} {tcpKey udpKey : Array U8 32#usize} {serverPort clientPort : U16}
 variable {handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort}
 variable {after : AppVecState 7172#usize standardMessages BareIpLoopbackState} {listening : LoopbackTcpRow}
-
-/-- The rearm's actual native LISTEN and ACK-delay configuration preserve
-the spare row's constructor-initialized report buffer. -/
-theorem LoopbackReachedListenerContinuity.listening_reports_empty
-    (continuity : LoopbackReachedListenerContinuity handshake after listening) :
-    listening.reports = conn.Reports.EMPTY :=
-  continuity.native.listeningReports.trans handshake.fixture.closed_reports
 
 /-- The same reached listener has no report pending when the final poll
 examines the native table. -/

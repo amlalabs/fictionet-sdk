@@ -99,17 +99,6 @@ theorem udpSockets_bind_steady (storage : UdpStorageLaws (memOf udp)) {before af
         | drawn _ _ _ _ _ _ write => exact wrote (u0 := UdpLayerSim.drewPort before.udp) rfl write
         | named _ _ _ _ _ write => exact wrote rfl write
 
-/-- While a room stands, `bind` on its handle answers `InvalidState` and gives back the
-very same table. -/
-theorem UdpRoomLive.bind_refused {table : UdpSocks} {handle : sockets.UdpHandle} {slot : Usize} {row : Socket U P}
-    {pending : sockets.udp.Pending} {written : Slice U8}
-    (live : UdpRoomLive udp table handle slot row pending written) (endpoint : sockets.ListenEndpoint) :
-    sockets.udp_calls.UdpSockets.bind udp table handle endpoint = ok (.Err .InvalidState, table) := by
-  obtain ⟨_, selected, _⟩ := live.stands.entry
-  have bound : (row.port != 0#u16) = true := bne_iff_ne.2 live.bound
-  unfold sockets.udp_calls.UdpSockets.bind
-  simp only [selected.selected, Std.bind_ok, live.stands.read, bound, ↓reduceIte]
-
 /-- A row written back with another receive queue. -/
 private theorem receive_steady (storage : UdpStorageLaws (memOf udp)) {before : UdpSocks} {slot : Usize}
     {row : Socket U P} {back : Option (Socket U P) → Rows}

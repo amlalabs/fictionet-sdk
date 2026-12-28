@@ -134,37 +134,10 @@ theorem bare_ip_loopback_tcp_echo_second_after_established_with_server_name
     rw [p4.polled.tcpCount, p3.ss3TcpCount]
     decide
 
-theorem bare_ip_loopback_tcp_echo_second_after_established
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
-    {serverPort clientPort : U16} {distinct : serverPort ≠ clientPort}
-    {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
-    {p1 : BareIpLoopbackPoll1SynOutcome opened}
-    {p2 : BareIpLoopbackPoll2SynAckOutcome distinct p1}
-    (p3 : BareIpLoopbackPoll3AckOutcome p2) (p4 : BareIpLoopbackTcpEstablishedOutcome p3) :
-    ∃ serverEntry clientEntry : sockets.TcpEntry,
-      let before := p4.polled.ss4
-      let server := { p4.server with settings.ack_delay_ms := 0#u64 }
-      let client := { p3.ackTx.clientQuiet with settings.ack_delay_ms := 0#u64 }
-      let serverSet := loopbackEchoOptionsWriteback before.tcp 0#usize serverEntry server p3.ackTx.clientQuiet
-      let bothSet := loopbackEchoOptionsWriteback serverSet 1#usize clientEntry server client
-      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory before.tcp f.server loopbackEchoTcpOptions =
-        ok (.Ok (), serverSet) ∧
-      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet f.client loopbackEchoTcpOptions =
-        ok (.Ok (), bothSet) ∧
-      ∃ first : LoopbackTcpEchoFirstPoll p3.iface3 { before with tcp := bothSet } f.client
-          server client none clientPort serverPort p2.cliNext64 p2.synAckTx.srvNext64,
-        ∃ received : LoopbackTcpEchoServerReceive first,
-          Nonempty (LoopbackTcpEchoAckPoll first.ifcAfter first.socketsAfter first.frame false
-            (loopbackEchoReceivedRow server received.rx received.next received.line) first.sent none) := by
-  obtain ⟨a, b, serverRun, clientRun, _, first, received, second⟩ :=
-    bare_ip_loopback_tcp_echo_second_after_established_with_server_name p3 p4
-  exact ⟨a, b, serverRun, clientRun, first, received, second⟩
-
 section Rearmed
 
-variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
+variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+  {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
   {id : U32} {tcpKey udpKey : Array U8 32#usize} {serverPort clientPort : U16}
 
 /-- Native second public echo poll preserves the reached fresh listener. -/
@@ -225,45 +198,9 @@ theorem bare_ip_loopback_tcp_echo_second_after_rearm_with_server_name
     cases Option.some.inj same
     exact ⟨continuity.listeningWakePositive, continuity.listeningOwesNothing⟩
 
-theorem bare_ip_loopback_tcp_echo_second_after_rearm
-    (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
-    (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort) :
-    ∃ (after : AppVecState 7172#usize standardMessages BareIpLoopbackState)
-      (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
-      (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
-          handshake.listener =
-          ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }) ∧
-        (after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev)) ∧
-      LoopbackReachedListenerContinuity handshake after listening ∧
-      listening.incarnation.state = .Listen ∧
-      let server := { handshake.established.server with settings.ack_delay_ms := 0#u64 }
-      let client := { handshake.third.ackTx.clientQuiet with settings.ack_delay_ms := 0#u64 }
-      let serverSet := loopbackEchoOptionsWritebackOf after.sockets.tcp 0#usize serverEntry server
-        handshake.third.ackTx.clientQuiet (some listening)
-      let bothSet := loopbackEchoOptionsWritebackOf serverSet 1#usize clientEntry server client (some listening)
-      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory after.sockets.tcp handshake.fixture.server
-        loopbackEchoTcpOptions = ok (.Ok (), serverSet) ∧
-      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet handshake.fixture.client
-        loopbackEchoTcpOptions = ok (.Ok (), bothSet) ∧
-      ∃ first : LoopbackTcpEchoFirstPoll handshake.third.iface3 { after.sockets with tcp := bothSet }
-        handshake.fixture.client server client (some listening) clientPort serverPort
-        handshake.second.cliNext64 handshake.second.synAckTx.srvNext64,
-        ∃ received : LoopbackTcpEchoServerReceive first,
-          Nonempty (LoopbackTcpEchoAckPoll first.ifcAfter first.socketsAfter first.frame false
-            (loopbackEchoReceivedRow server received.rx received.next received.line)
-            first.sent (some listening)) := by
-  obtain ⟨after, fresh, listening, a, b, accepted, continuity, listen,
-    serverRun, clientRun, _, first, received, second⟩ :=
-    bare_ip_loopback_tcp_echo_second_after_rearm_with_server_name handshake serverNonzero distinct
-  exact ⟨after, fresh, listening, a, b, accepted, continuity, listen,
-    serverRun, clientRun, first, received, second⟩
-
 end Rearmed
 
 #print axioms loopback_echo_reached_server_ack_fields
 #print axioms loopback_echo_second_poll_after_server_receive
-
-#print axioms bare_ip_loopback_tcp_echo_second_after_established
-#print axioms bare_ip_loopback_tcp_echo_second_after_rearm
 
 end StackGlue.Poll

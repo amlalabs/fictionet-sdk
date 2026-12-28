@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollEntryAdmittedClockBundle
+import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec
+import StackProofs.Top.Glue.PollConfiguredBoundaryLessons
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
 import TcpLayer.Lemmas.Data.Send.SendRoomWrite
@@ -115,39 +116,14 @@ end TcpSendRoomRowsHeld
 
 section TcpSendInPlaceRefusals
 
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
-variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-variable {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ E₄ B₄ U₄ W₄ D₄ : Type}
-variable {r₁ : Rfc E₁ B₁ U₁ W₁ D₁} {rd₁ : PollLinkReading B₁ U₁ W₁ D₁} {b₁ : Nat}
-variable {bk₁ : fictionet_interface_packets.Taken → fictionet_interface_packets.ToIp (Slice U8) → Prop}
-variable {Rel₁ : StackDriven.LinkState → List E₁ → List PollLinkEv → Prop}
-variable {sz₁ : fictionet_interface_packets.Frame U32 → Nat → Prop} {sz₁d : fictionet_interface_frames.Device → Nat → Prop}
-variable {r₂ : Rfc E₂ B₂ U₂ W₂ D₂} {rd₂ : PollIpReading B₂ U₂ W₂ D₂} {b₂ : Nat}
-variable {bk₂ : fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8)) → PollIpUp → Prop}
-variable {Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop}
-variable {sz₂ : fictionet_interface_datagrams.IpSend U32 Unit → Nat → Prop}
-variable {al₂ : Bool} {ev₂ : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
-variable {r₃ : Rfc E₃ B₃ U₃ W₃ D₃} {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ TcpSettleCall TcpSettleAnswer} {b₃ : Nat}
-variable {Rel₃ : fictionet_layer_tcp.Tcp TM B G C O → List E₃ → List (PollTcpEv TcpSettleCall TcpSettleAnswer) → Prop}
-variable {al₃ : Bool} {ev₃ : Option (PollIpUp → Prop)}
-variable {r₄ : Rfc E₄ B₄ U₄ W₄ D₄} {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer} {b₄ : Nat}
-variable {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → List UdpPullHistoryItem → Prop}
-variable {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
+variable {TM TE B G C O Rows : Type}
+variable {tcp : sockets.TcpMemory TM TE B G C O}
 
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
-local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
-local notation "TcpBundleAt" devMtu:max init:max =>
-  AdmittedClockJoinedBundle R MB tcp udp
-    (tcpHostApiWithSettleOn TcpMem devMtu)
-    (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
-      (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
-    r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ init
 /-- Exact row and host characterization for every refused `TcpSockets.send_room`
 call (`Err .InvalidHandle`, `Err .InvalidState`, or `Err .WouldBlock`) on the
 actual returned socket state `back w`. -/

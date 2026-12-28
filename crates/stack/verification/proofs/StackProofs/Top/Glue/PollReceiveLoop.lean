@@ -32,22 +32,6 @@ inductive RxDeviceTrace {D : Type} (dev : device.Device D) (timestamp : time.Ins
       (tail : RxDeviceTrace dev timestamp d₂ rest d₃) :
       RxDeviceTrace dev timestamp d (frame :: rest) d₃
 
-/-- Finite sequence of `ifaceArrive` calls at `now` for the exact frames received. -/
-inductive JoinArriveRun
-    (tcpMem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
-    (udpMem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
-    (now : U64) :
-    Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses →
-    List (Slice U8) →
-    Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses → Prop where
-  | nil {j : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses} :
-      JoinArriveRun tcpMem udpMem now j [] j
-  | cons {j j₁ j₂ : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
-      {frame : Slice U8} {rest : List (Slice U8)} {answer : _}
-      (step : StackGlue.ifaceArrive tcpMem udpMem R MB j now { bytes := frame } = ok (answer, j₁))
-      (tail : JoinArriveRun tcpMem udpMem now j₁ rest j₂) :
-      JoinArriveRun tcpMem udpMem now j (frame :: rest) j₂
-
 /-- Inductive run of `iface.ingress.InterfaceOf.receive_frames_loop`. -/
 inductive ReceiveLoopRun {D : Type} (IS_IP ACQUIRING : Bool)
     (dev : device.Device D)

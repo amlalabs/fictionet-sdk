@@ -147,27 +147,6 @@ theorem turn_udp_first_eq
     simp only [Bool.false_eq_true, ↓reduceIte, bind_tc_ok, bind_ok]
     rfl
 
-/-- When neither transport is eligible (`tcpDue = false`, `udpMay = false`),
-`InterfaceOf.turn` returns `Nothing` with every state and `Related` unchanged. -/
-theorem turn_both_skipped_eq
-    (s : iface.InterfaceOf R MB) (ts : time.Instant) (dev : D)
-    (set : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
-    (control : Control)
-    (joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses)
-    (changed : Bool)
-    (related : Related s set control joined) :
-    iface.egress.InterfaceOf.turn IS_IP driver tcpMem udpMem s ts dev set (false, false) changed =
-      ok (.Nothing, s, dev, set, changed) ∧
-    Related s set control joined := by
-  refine ⟨?_, related⟩
-  cases hTurn : s.stack.turn with
-  | First =>
-    rw [turn_tcp_first_eq IS_IP driver tcpMem udpMem s ts dev set false false changed hTurn]
-    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
-  | Second =>
-    rw [turn_udp_first_eq IS_IP driver tcpMem udpMem s ts dev set false false changed hTurn]
-    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
-
 end TurnDispatch
 
 section UdpFastPath
@@ -362,125 +341,10 @@ theorem udp_empty_rows_prepare_none
         simp only [hNow, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hNext, bind_ok]
       simp only [hErr, hMax, ↓reduceIte, hMaybe, bind_ok, uncurry_apply_pair]
 
-private theorem first_waiting_loop_max_empty
-    (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (us : sockets.udp.UdpSockets UM UE Meta Payload UdpRows Addresses)
-    (rows : Usize) :
-    ∀ (atIdx out : Usize),
-      sockets.udp.UdpSockets.first_waiting_loop udpMem us rows atIdx = ok out →
-      out = core.num.Usize.MAX →
-      ∀ (i : Usize) s, atIdx ≤ i → i < rows →
-        udpMem.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
-          us.udp.rows i = ok (some s) →
-        s.tx.len = 0#usize := by
-  apply sockets.udp.UdpSockets.first_waiting_loop.fixpoint_induct udpMem us rows
-    (motive := fun loop => ∀ atIdx out, loop atIdx = ok out → out = core.num.Usize.MAX →
-      ∀ (i : Usize) s, atIdx ≤ i → i < rows →
-        udpMem.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
-          us.udp.rows i = ok (some s) →
-        s.tx.len = 0#usize)
-  · exact Loop.answers_admissible1 _
-  · intro loop ih atIdx out returned isMax i s hLe hLt hRow
-    by_cases hAtLt : atIdx < rows
-    · simp only [hAtLt, ↓reduceIte] at returned
-      obtain ⟨len, hTx, rest⟩ := Library.bind_ok_inv returned
-      by_cases hPos : len > 0#usize
-      · simp only [hPos, ↓reduceIte] at rest
-        have hOutEq : atIdx = out := Library.ok_inj rest
-        have hAtMax : atIdx = core.num.Usize.MAX := hOutEq.trans isMax
-        have hMaxVal : core.num.Usize.MAX.val = Usize.max := rfl
-        have hNotMax : atIdx.val < core.num.Usize.MAX.val := by scalar_tac
-        rw [hAtMax] at hNotMax
-        exact (lt_irrefl _ hNotMax).elim
-      · simp only [hPos, ↓reduceIte] at rest
-        obtain ⟨at1, hAdd, rest⟩ := Library.bind_ok_inv rest
-        by_cases hEq : i = atIdx
-        · subst hEq
-          unfold sockets.udp.UdpSockets.tx_len at hTx
-          simp only [hRow, bind_ok, ok.injEq] at hTx
-          subst hTx
-          scalar_tac
-        · have hAt1Le : at1 ≤ i := by
-            obtain ⟨v, hAdd', hVal⟩ := Library.ok_of_spec
-              (Usize.add_spec (x := atIdx) (y := 1#usize) (by scalar_tac))
-            have hEqV : at1 = v := Library.ok_inj (hAdd.symm.trans hAdd')
-            subst hEqV
-            have hNe : atIdx.val ≠ i.val := fun h => hEq (UScalar.eq_of_val_eq h).symm
-            scalar_tac
-          exact ih at1 out rest isMax i s hAt1Le hLt hRow
-    · exfalso
-      exact hAtLt (lt_of_le_of_lt hLe hLt)
-
-/-- When `UdpSockets.waiting` returns `false` (and `count = 0` implies all rows
-empty), every row in `us.udp.rows` has an empty TX queue. -/
-theorem udp_not_waiting_rows_empty
-    (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (us : sockets.udp.UdpSockets UM UE Meta Payload UdpRows Addresses) (count : Usize)
-    (hCount : udpMem.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
-      us.udp.rows = ok count)
-    (noNamedEmpty : us.count = 0#usize → ∀ (i : Usize) s, i < count →
-      udpMem.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
-        us.udp.rows i = ok (some s) → s.tx.len = 0#usize)
-    (notWaiting : sockets.udp.UdpSockets.waiting udpMem us = ok false) :
-    ∀ (i : Usize) s, i < count →
-      udpMem.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
-        us.udp.rows i = ok (some s) → s.tx.len = 0#usize := by
-  unfold sockets.udp.UdpSockets.waiting at notWaiting
-  by_cases hZero : us.count = 0#usize
-  · exact noNamedEmpty hZero
-  · simp only [hZero, ↓reduceIte] at notWaiting
-    have hRows : sockets.udp.UdpSockets.rows udpMem us = ok count := hCount
-    simp only [hRows, bind_ok] at notWaiting
-    by_cases hOne : count = 1#usize
-    · simp only [hOne, ↓reduceIte] at notWaiting
-      obtain ⟨len, hTx, hRes⟩ := Library.bind_ok_inv notWaiting
-      simp only [ok.injEq, decide_eq_false_iff_not] at hRes
-      intro i s hLt hRow
-      have hI0 : i = 0#usize := by scalar_tac
-      subst hI0
-      unfold sockets.udp.UdpSockets.tx_len at hTx
-      simp only [hRow, bind_ok, ok.injEq] at hTx
-      subst hTx
-      scalar_tac
-    · simp only [hOne, ↓reduceIte] at notWaiting
-      obtain ⟨idx, hFirst, hRes⟩ := Library.bind_ok_inv notWaiting
-      simp only [ok.injEq, bne_eq_false_iff_eq] at hRes
-      unfold sockets.udp.UdpSockets.first_waiting at hFirst
-      simp only [hRows, bind_ok] at hFirst
-      intro i s hLt hRow
-      exact first_waiting_loop_max_empty udpMem us count 0#usize idx hFirst hRes i s
-        (by scalar_tac) hLt hRow
-
-/-- Soundness of the `udp_may = false` and `UDP_EMPTY = true` fast paths:
-either a pending `send_error` or `UdpSockets.waiting = false` forces
-`Udp.prepare` to return `none` with only `chosen := Usize.MAX`. -/
-theorem udp_not_may_prepare_none
-    (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (rowsLaw : Machines.Storage.RowsLawful
-      udpMem.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (us : sockets.udp.UdpSockets UM UE Meta Payload UdpRows Addresses) (now : U64) (count : Usize)
-    (hCount : udpMem.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
-      us.udp.rows = ok count)
-    (noNamedEmpty : us.count = 0#usize → ∀ (i : Usize) s, i < count →
-      udpMem.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
-        us.udp.rows i = ok (some s) → s.tx.len = 0#usize)
-    (noClear : us.udp.deferred_at = core.num.U64.MAX ∨ us.udp.deferred_at = now)
-    (notMay : us.udp.send_error.isSome = true ∨ sockets.udp.UdpSockets.waiting udpMem us = ok false) :
-    (udpLayer udpMem.fictionet_layer_udpmemoryMemoryInst).prepare us.udp now =
-      ok (none, { us.udp with chosen := core.num.Usize.MAX }) := by
-  rcases notMay with hErr | hNotWaiting
-  · exact udp_send_error_prepare_none udpMem.fictionet_layer_udpmemoryMemoryInst us.udp now hErr
-  · exact udp_empty_rows_prepare_none udpMem.fictionet_layer_udpmemoryMemoryInst rowsLaw us.udp now count
-      hCount (udp_not_waiting_rows_empty udpMem us count hCount noNamedEmpty hNotWaiting) noClear
-
 end UdpFastPath
 
 #print axioms turn_tcp_first_eq
 #print axioms turn_udp_first_eq
-#print axioms turn_both_skipped_eq
 #print axioms udp_send_error_prepare_none
 #print axioms udp_empty_rows_prepare_none
-#print axioms udp_not_waiting_rows_empty
-#print axioms udp_not_may_prepare_none
-
 end StackGlue.Poll

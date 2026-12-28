@@ -1,4 +1,11 @@
-import StackProofs.Top.Glue.PollUdpColdWildcardManyPublicPullPhase
+import StackProofs.Top.Glue.PollUdpColdWildcardManyMaintenanceFailedMark
+import StackProofs.Top.Glue.PollUdpColdWildcardManyMaintenanceFailedNative
+import StackProofs.Top.Glue.PollUdpColdWildcardManyPullOwedFirst
+import StackProofs.Top.Glue.PollUdpColdWildcardManyPullQuietHeads
+import StackProofs.Top.Glue.PollUdpColdWildcardManyPullRunFacts
+import StackProofs.Top.Glue.PollUdpColdWildcardManySyncLog
+import StackProofs.Top.Glue.PollUdpColdWildcardManySyncRead
+import StackProofs.Top.Glue.PollUdpSourceCacheIngress
 import StackProofs.Top.Glue.PollUdpColdWildcardManyPublicReceive
 import StackProofs.Top.Glue.PollNativeUnifiedIpControl
 import StackProofs.Top.Glue.PollEntryAdmittedClockClosing
@@ -13,21 +20,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
-variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-
-local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-
-/-- The native refresh writes only the socket generation's acquisition flag. -/
-theorem refresh_ipv4_bootstrap_udp_frame
-    {before after : Socks} {active : Bool}
-    (run : sockets.upper.SocketSet.refresh_ipv4_bootstrap tcp udp before = ok (active, after)) :
-    after.udp = before.udp := by
-  unfold sockets.upper.SocketSet.refresh_ipv4_bootstrap at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  cases (Library.ok_pair_inj run).2
-  rfl
+variable {R MB : Usize}
 
 /-- The actual stack acquisition switch changes IP only. It records the
 exact routed model and API observation at the returned state and keeps the
@@ -60,7 +53,6 @@ theorem coldWildcardIngress_set_acquiring4
     rw [clock]
     exact lower.clock⟩
 
-#print axioms refresh_ipv4_bootstrap_udp_frame
 #print axioms coldWildcardIngress_set_acquiring4
 
 end StackGlue.Poll

@@ -1,13 +1,12 @@
 import StackProofs.Top.Glue.PollConfiguredEvolvingUdpSync
 import StackProofs.Top.Glue.PollEgressUdpLive
-import StackProofs.Top.Glue.PollEntryMaintenance
-import StackProofs.Top.Glue.PollEntryLiveArrive
-import StackProofs.Top.Glue.PollEntrySync
+import TcpLayer.Effect.Tcp.TakeGeneralLesson
+import TcpLayer.Effect.Tcp.WriteReset
+import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
+import StackProofs.Top.Glue.PollTcpStepCalls
 import StackProofs.Top.Glue.PollPublicRun
 import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
-import StackProofs.Top.Glue.PollEntryUdpConfig
-import StackProofs.Top.Glue.PollEgressPathNoticeSpec
 import UdpLayer.Top.PullIdle
 import UdpLayer.Top.UnsendableDropped
 
@@ -424,9 +423,8 @@ end UdpRowsTxEmptyMonotone
 
 section SocketFrame
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {UM UE U P Rows Addr : Type}
 
-local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 
 /-- Frame relation on `UdpSockets` preserving `set`, `count`, entry-table
@@ -465,17 +463,6 @@ theorem UdpSocketsPollFrame.trans {udp : sockets.UdpMemory UM UE U P Rows Addr}
   obtain ⟨s12, t12, g12⟩ := he12 i e1 _ hg1 hg2
   obtain ⟨s23, t23, g23⟩ := he23 i _ e3 hg2 hg3
   exact ⟨s23.trans s12, t23.trans t12, g23.trans g12⟩
-
-theorem UdpSocketsPollFrame.preserves_tableInv {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {us us' : UdpSocks} (hFr : UdpSocketsPollFrame udp us us')
-    (inv : UdpSocketTableInv udp us) : UdpSocketTableInv udp us' :=
-  inv.of_frame hFr.1 hFr.2.1 hFr.2.2.2.1 hFr.2.2.1 fun i es e sock' hRef hGet hFree hRow' => by
-    obtain ⟨n, hn, es0, hRef0, hLen0, _, hEnt⟩ := inv.count
-    obtain rfl := Library.ok_inj (hRef0.symm.trans hRef)
-    have hi : i.val < n.val := by
-      have : i.val < es0.val.length := (List.getElem?_eq_some_iff.mp hGet).1
-      rw [← hLen0]; exact this
-    exact hFr.2.2.2.2 i sock' hRow' fun prev hPrev => ((hEnt i e hi hGet).2.2 hFree).2 prev hPrev
 
 /-- Rows that kept their empty queues, with the same set, count and entries. -/
 theorem UdpSocketsPollFrame.of_rows {udp : sockets.UdpMemory UM UE U P Rows Addr} {us us' : UdpSocks}

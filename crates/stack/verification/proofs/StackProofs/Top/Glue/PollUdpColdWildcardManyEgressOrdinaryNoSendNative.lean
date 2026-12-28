@@ -14,33 +14,6 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- The first packet of a row splits the list in one way. -/
-theorem udp_first_at_row_unique {i : Usize} {packet packet' : Udp.Host.PendingSend}
-    {earlier earlier' later later' : List (Usize × Udp.Host.PendingSend)}
-    (same_ : earlier ++ (i, packet) :: later = earlier' ++ (i, packet') :: later')
-    (first : pendingAtRow i earlier = []) (first' : pendingAtRow i earlier' = []) :
-    earlier = earlier' ∧ packet = packet' ∧ later = later' := by
-  have none_ : ∀ {xs : List (Usize × Udp.Host.PendingSend)}, pendingAtRow i xs = [] → ∀ e ∈ xs, e.1 ≠ i := by
-    intro xs h e he here
-    have := List.filterMap_eq_nil_iff.mp h e he
-    simp [here] at this
-  have a := none_ first
-  have b := none_ first'
-  clear first first' none_
-  induction earlier generalizing earlier' with
-  | nil =>
-    cases earlier' with
-    | nil => simpa using same_
-    | cons e es => exact (b e List.mem_cons_self (by rw [← (List.cons.inj same_).1])).elim
-  | cons e es ih =>
-    cases earlier' with
-    | nil => exact (a e List.mem_cons_self (by rw [(List.cons.inj same_).1])).elim
-    | cons e' es' =>
-      obtain ⟨rfl, rest⟩ := List.cons.inj same_
-      obtain ⟨rfl, tail⟩ := ih rest (fun x hx => a x (List.mem_cons_of_mem _ hx))
-        fun x hx => b x (List.mem_cons_of_mem _ hx)
-      exact ⟨rfl, tail⟩
-
 section UdpHeadUnsent
 
 variable {UM U P Rows Addr : Type}

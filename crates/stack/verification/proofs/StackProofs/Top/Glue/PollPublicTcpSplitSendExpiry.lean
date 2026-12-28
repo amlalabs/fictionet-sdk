@@ -147,27 +147,6 @@ theorem TcpEntryAt.of_entries {before after : TcpSocks} (same : after.entries = 
   rw [same]
   exact ran
 
-/-- A room given before the poll finished is refused after it. `send_room` sets both
-marks, and no call but the end of a poll takes `room_given` back. -/
-theorem tcpSockets_room_expired_by_poll (law : SliceLawful EntriesRef EntriesMut) {before after : Sockets}
-    {moment : U64} {changed : Bool} {handle : sockets.TcpHandle} {slot : Usize} {entry : sockets.TcpEntry}
-    {count : Usize} (positive : count ≠ 0#usize)
-    (selected : TcpEntryAt tcp before.tcp handle slot entry) (current : entry.room_epoch = before.tcp.epoch)
-    (touched : before.tcp.touched = true) (given : before.tcp.room_given = true)
-    (ran : sockets.upper.SocketSet.finish_poll tcp udp before moment = ok (changed, after)) :
-    ∃ last, sockets.tcp_data.TcpSockets.send_written tcp after.tcp handle count =
-      ok (.Err .InvalidCount, last) := by
-  obtain ⟨_, _, sweep⟩ := StackEffect.socketSet_finish_poll_iff.mp ran
-  obtain ⟨epoch, rooms, _⟩ := socketSet_finish_egress_poll_rooms law sweep
-  obtain ⟨entry', selected', _, same⟩ := rooms.selects (.of_entries (by rfl) selected)
-  obtain ⟨last, refused, _⟩ := tcpSockets_send_written_invalid_count law selected' positive
-    (.inl (by
-      rw [same, current, epoch]
-      unfold tcpEpochAfterPoll
-      simp only [touched, given, Bool.and_self, ↓reduceIte]
-      exact (u64_next_ne _).symm))
-  exact ⟨last, refused⟩
-
 /-- A closed socket has no room, whatever CLOSE did to the connection. -/
 theorem tcpSockets_room_ended_by_close (law : SliceLawful EntriesRef EntriesMut) {before after : TcpSocks}
     {handle : sockets.TcpHandle} {count : Usize} (positive : count ≠ 0#usize)
@@ -229,35 +208,6 @@ theorem tcpSockets_room_ended_by_open (law : SliceLawful EntriesRef EntriesMut) 
   obtain ⟨_, _, same⟩ := tcpSockets_give_changed_keeps_meta ran
   have now := TcpEntryAt.of_entries (after := after) (by exact same) (written.selects selected rfl)
   exact tcpSockets_send_written_no_room law now positive rfl
-
-/-- A refused handle lends nothing, and the table goes back as it was. -/
-theorem tcpSockets_send_room_invalid_handle {table : TcpSocks} {handle : sockets.TcpHandle}
-    (refused : sockets.tcp.TcpSockets.row_of tcp table handle = ok (.Err ())) :
-    sockets.tcp_data.TcpSockets.send_room tcp table handle = ok (.Err .InvalidHandle, fun _ => table) := by
-  unfold sockets.tcp_data.TcpSockets.send_room
-  simp only [refused, Std.bind_ok]
-
-/-- The handle of a removed socket is refused by both calls, for every count. -/
-theorem tcpSockets_room_ended_by_remove (law : SliceLawful EntriesRef EntriesMut) {before after : Sockets}
-    {handle : sockets.TcpHandle} (count : Usize) (named : handle.tag ≠ 0#u64)
-    (ran : sockets.SocketSet.remove_tcp tcp udp before handle = ok (.Ok (), after)) :
-    sockets.tcp_data.TcpSockets.send_written tcp after.tcp handle count =
-      ok (.Err .InvalidHandle, after.tcp) ∧
-    sockets.tcp_data.TcpSockets.send_room tcp after.tcp handle =
-      ok (.Err .InvalidHandle, fun _ => after.tcp) := by
-  have refused := (socketSet_remove_tcp_invalidates_handle law named ran).2.2.2.1
-  exact ⟨tcpSockets_send_written_invalid_handle count refused, tcpSockets_send_room_invalid_handle refused⟩
-
-/-- The handle of a released socket is refused by both calls, for every count. -/
-theorem tcpSockets_room_ended_by_release (law : SliceLawful EntriesRef EntriesMut) {before after : Sockets}
-    {handle : sockets.TcpHandle} (count : Usize) (named : handle.tag ≠ 0#u64)
-    (ran : sockets.SocketSet.release_tcp tcp udp before handle = ok (.Ok (), after)) :
-    sockets.tcp_data.TcpSockets.send_written tcp after.tcp handle count =
-      ok (.Err .InvalidHandle, after.tcp) ∧
-    sockets.tcp_data.TcpSockets.send_room tcp after.tcp handle =
-      ok (.Err .InvalidHandle, fun _ => after.tcp) := by
-  have refused := (socketSet_release_tcp_invalidates_handle law named ran).2.2.2.1
-  exact ⟨tcpSockets_send_written_invalid_handle count refused, tcpSockets_send_room_invalid_handle refused⟩
 
 /-- The row that `add` names holds an empty entry with the new tag. -/
 private theorem add_loop_names (law : SliceLawful EntriesRef EntriesMut) (set : U32) (rows : Usize) :

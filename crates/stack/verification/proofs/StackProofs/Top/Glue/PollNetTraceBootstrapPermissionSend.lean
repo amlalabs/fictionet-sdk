@@ -85,33 +85,4 @@ theorem UdpCarried.permission_sent {UM U P Rows Addr : Type} {mem : memory.Memor
     · simpa [PublicSourceHistory.entrySent, PublicSourceHistory.next, PublicUdpLog.model,
         List.filterMap_append] using state
 
-/-- The same in a reached state of the public trace. -/
-theorem PublicReached.permission_sent {p : PublicProfile} {state : p.State} {model : PublicModel p}
-    (reached : PublicReached p state model) {now : U64} {ready : Udp p.UM p.U p.P p.Rows p.Addr}
-    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-    (run : udpPrepare p.udp.fictionet_layer_udpmemoryMemoryInst state.sockets.udp.udp now = ok (some unit, ready))
-    (acquires : unit.requested.initializing = true) :
-    ∃ t id entry, .bootstrap t ∈ model.udp.entries ∧
-      BootstrapUdpPrepared p.udp.fictionet_layer_udpmemoryMemoryInst (publicBootstraps model.udp.entries)
-        state.sockets.udp.udp ready unit t ∧
-      PublicBootstrapSend model.accepted t id entry ∧
-      ∀ {later : U64} {out wire : Slice U8} {u' : Udp p.UM p.U p.P p.Rows p.Addr}, out.length = unit.len.val →
-        udpEmit p.udp.fictionet_layer_udpmemoryMemoryInst ready later out = ok (u', wire) →
-        (∃ addrs, SameIp unit.requested.source unit.requested.destination addrs ∧
-            UdpHeadEmitted p.udp.fictionet_layer_udpmemoryMemoryInst ready u' ⟨entry.accepted.srcPort.val,
-              entry.accepted.to_.remote.port.val, octs entry.accepted.data⟩ addrs wire) ∧
-          BootstrapUdpTable p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpRows u'
-            (bootstrapUdpPopped t.occ.slot (publicBootstraps model.udp.entries)) ∧
-          UdpCarried p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg model.base.udpFacts
-            model.base.udpRows u' (model.udp.entrySent (.bootstrap t) bootstrapUdpZero wire.val)
-            (model.accepted.map (PublicUdpOrdinalEntry.sourceHeadLeft t.occ.slot))
-            (model.ended ++ [(id, .sent wire.val)]) none ∧
-          (model.accepted.map (PublicUdpOrdinalEntry.sourceHeadLeft t.occ.slot))[id]? =
-            some { entry with queued := none } := by
-  obtain ⟨owing, carried⟩ := reached.udpCarried
-  exact carried.permission_sent p.storage.udpLayer run acquires
-
-#print axioms UdpCarried.permission_sent
-#print axioms PublicReached.permission_sent
-
 end StackGlue.Poll

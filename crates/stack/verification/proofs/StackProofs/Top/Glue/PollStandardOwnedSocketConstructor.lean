@@ -472,11 +472,6 @@ theorem standard_owned_socket_constructor_at_mtu (id : U32) (tcpKey udpKey : Arr
       nativeUdp ▸ udpDeferred, nativeUdp ▸ udpError, generation,
       nativeTcp ▸ (show OwnedTcpIdle sized from { tcpIdle with }), ⟨pending, room⟩⟩⟩
 
-/-- The standard owned TCP and UDP allocations construct a socket set at MTU 1500. -/
-theorem standard_owned_socket_constructor (id : U32) (tcpKey udpKey : Array U8 32#usize) :
-    ∃ ss, StandardOwnedSocketStart id tcpKey udpKey 1500#u32 ss :=
-  standard_owned_socket_constructor_at_mtu id tcpKey udpKey 1500#u32
-
 /-- The cookie-free standard owned builder passes the fresh transports directly
 to the socket-set constructor. TCP and UDP have their original unsynced state. -/
 def StandardOwnedSocketStartBeforeSync (id : U32) (tcpKey udpKey : Array U8 32#usize)
@@ -512,31 +507,6 @@ theorem StandardOwnedSocketStart.before_sync {id : U32} {tcpKey udpKey : Array U
   exact ⟨row, tcp, udp, makeTcp, makeUdp, made, fields.tcpHostEq, fields.udpLayerEq,
     mtu, fields.udpLayerEq ▸ source4, fields.udpLayerEq ▸ source6, udpEq ▸ addresses, fields.tcpCount, fields.udpCount, idle⟩
 
-theorem standard_owned_socket_constructor_before_sync (id : U32) (tcpKey udpKey : Array U8 32#usize) :
-    ∃ ss, StandardOwnedSocketStartBeforeSync id tcpKey udpKey ss := by
-  obtain ⟨ss, start⟩ := standard_owned_socket_constructor_at_mtu id tcpKey udpKey 0#u32
-  exact ⟨ss, start.before_sync⟩
-
-/-- The standard interface and owned socket set both construct successfully under
-the same device MTU, with the interface's capability and address checks explicit. -/
-theorem standard_owned_interface_and_sockets
-    {D : Type} (driver : device.Device D) (dev : D)
-    (address : Option (Array U8 6#usize)) (sources : fictionet_layer_link.Sources)
-    (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant)
-    (id : U32) (tcpKey udpKey : Array U8 32#usize)
-    {caps : device.DeviceCapabilities} {medium : fictionet_layer_link.Medium} {mac : Array U8 6#usize}
-    (capabilities : driver.capabilities dev = ok caps)
-    (linkConfig : iface.link_of caps address = ok (some (medium, mac, 1500#usize)))
-    (valid : LinkEffect.isInvalidEthAddress medium mac = false) :
-    ∃ (s : iface.InterfaceOf 7172#usize standardMessages) (ss : AppVecSockets),
-      iface.InterfaceOf.new 7172#usize standardMessages driver address sources ports ipv4Ids dev now =
-        ok (some s, dev) ∧ s.cx.device_ip_mtu = 1500#u32 ∧
-      StandardOwnedSocketStart id tcpKey udpKey s.cx.device_ip_mtu ss := by
-  obtain ⟨s, makesInterface, mtu⟩ :=
-    standard_interface_constructor driver dev address sources ports ipv4Ids now capabilities linkConfig valid
-  obtain ⟨ss, makesSockets⟩ := standard_owned_socket_constructor id tcpKey udpKey
-  exact ⟨s, ss, makesInterface, mtu, mtu ▸ makesSockets⟩
-
 /-- The two initialized native UDP rows have empty queues and no local port.
 The initial implicit source in either family is unspecified. -/
 theorem standard_owned_udp_initial_rows {id : U32} {tcpKey udpKey : Array U8 32#usize}
@@ -557,8 +527,4 @@ theorem standard_owned_udp_initial_rows {id : U32} {tcpKey udpKey : Array U8 32#
 
 #print axioms standard_owned_udp_initial_rows
 #print axioms StandardOwnedSocketStart
-#print axioms standard_owned_socket_constructor
-#print axioms standard_owned_socket_constructor_before_sync
-#print axioms standard_owned_interface_and_sockets
-
 end StackGlue.Poll

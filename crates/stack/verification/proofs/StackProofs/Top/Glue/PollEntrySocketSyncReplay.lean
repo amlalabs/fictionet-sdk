@@ -1,6 +1,7 @@
-import StackProofs.Top.Glue.PollEntryMaintenance
+import StackProofs.Top.Glue.PollEntryFailedV6
+import StackProofs.Top.Glue.PollEntryTcpReports
+import StackProofs.Top.Glue.PollEgressUdpLive
 import TcpLayer.Top.Calls.SetDeviceMtu
-import StackProofs.Top.Glue.PollEntrySync
 import StackProofs.Top.Glue.SocketSync
 
 /-! `InterfaceOf.sync_sockets_slow` as calls on the transports, and its replay on the joined layers.
@@ -22,7 +23,6 @@ variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "TcpState" => fictionet_layer_tcp.Tcp TM B G C O
 local notation "UdpState" => fictionet_layer_udp.Udp UM U P Rows Addr
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 
 /-- One sync as calls on the transports: UDP is told the sources, the addresses and the sizes and
 checks its sockets' sources, TCP is told the link's MTU, and both may send again. -/

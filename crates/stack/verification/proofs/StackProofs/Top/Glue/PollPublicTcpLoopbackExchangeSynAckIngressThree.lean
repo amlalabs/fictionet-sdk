@@ -92,36 +92,5 @@ theorem bare_ip_loopback_three_tcp_syn_ack_ingress_and_mask
   rw [exactBytes, mtu]
   exact take
 
-/-- Project the original public ingress result. -/
-theorem bare_ip_loopback_three_tcp_syn_ack_ingress
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
-    {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
-    {p1 : BareIpLoopbackThreePoll1Outcome opened}
-    (p2 : BareIpLoopbackThreePoll2Outcome p1) (portsDistinct : serverPort ≠ clientPort)
-    (clientFields : LoopbackClientSynSentAfterTxFields p1.synTx.rowAfter serverPort clientPort
-      p1.synTx.iss64 p1.synTx.next64) :
-    ∃ (client : LoopbackTcpRow) (srvEdge64 : U64) (advice : Bool),
-      let hostRx : AppVecTcpHost :=
-        { p2.ss2.tcp.host with
-          rows := loopbackThreeTcpRows p2.synAckTx.serverAfter client f.closedRow
-          advice_owed := advice }
-      let ssRx : AppVecSockets :=
-        { p2.ss2 with
-          tcp := { p2.ss2.tcp with host := hostRx, now := 0#u64, due_at := 0#u64, input := true, touched := true },
-          arrived_changed := true }
-      iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
-        vecTcpSocketsMemory (vecUdpSocketsMemory .Off) p2.iface2 loopbackZeroInstant
-        ⟨[p2.synAckFrame], none⟩ (tableClocked p2.ss2 0#u64) = ok (true, p2.iface2, ⟨[], none⟩, ssRx) ∧
-      srvEdge64.val = p2.synAckTx.srvNext64.val + 8192 ∧
-      LoopbackClientEstabFields client serverPort clientPort
-        p1.synTx.iss64 p1.synTx.next64 p2.synAckTx.srvIss64 p2.synAckTx.srvNext64 srvEdge64 := by
-  obtain ⟨client, edge, advice, arrived, edgeValue, fields, _⟩ :=
-    bare_ip_loopback_three_tcp_syn_ack_ingress_and_mask p2 portsDistinct clientFields
-  exact ⟨client, edge, advice, arrived, edgeValue, fields⟩
-
 #print axioms bare_ip_loopback_three_tcp_syn_ack_ingress_and_mask
-#print axioms bare_ip_loopback_three_tcp_syn_ack_ingress
-
 end StackGlue.Poll

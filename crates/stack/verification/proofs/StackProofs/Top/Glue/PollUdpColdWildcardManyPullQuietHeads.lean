@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollUdpColdWildcardManyPullQuietFrame
+import StackProofs.Top.Glue.PollUdpColdWildcardManyPullQuietQueue
 import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietHead
 import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietTracked
 
@@ -16,24 +16,6 @@ section ColdWildcardManyPullHeads
 
 variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
-private abbrev uRowsMh (mem : memory.Memory UM U P Rows Addr) :=
-  mem.fictionet_corelayerRowsSelf_RowsSocketInst
-
-/-- The state after a write that changes deferral marks and the sender selection alone. -/
-theorem ColdWildcardManyTableState.with_deferrals {mem : memory.Memory UM U P Rows Addr}
-    (laws : RowsOk (uRowsMh mem)) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {u u' : UdpState}
-    {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem} {q : RunWithConfig}
-    {tagged : List (Usize × Udp.Host.PendingSend)} {tracked : List ColdWildcardTracked}
-    {wcLog : List ColdWildcardEvent}
-    (st : ColdWildcardManyTableState mem c₀ facts₀ n u l h q tagged tracked none wcLog)
-    (frame : UdpPullFrame u u') (count : (uRowsMh mem).count u'.rows = ok n)
-    (rows : ∀ i, i.val < n.val → UdpRowKept mem u.rows u'.rows i) :
-    ColdWildcardManyTableState mem c₀ facts₀ n u' l h q tagged (tracked.map (·.settled)) none wcLog := by
-  have body := st.body.settled.with_deferrals (deferredAt := u'.deferred_at) (turn := u'.turn)
-    (chosen := u'.chosen) laws count rows
-  rw [frame]
-  exact ⟨st.run, st.kept, body, st.slotSound⟩
-
 /-- The native verdict on a wildcard at the head of its row: it goes to `prepare`, or its
 source is not held, whether it fits or not. -/
 theorem ColdWildcardEntryMatch.head_verdict {mem : memory.Memory UM U P Rows Addr} {c : Cfg}
@@ -68,6 +50,5 @@ theorem ColdWildcardEntryMatch.head_verdict {mem : memory.Memory UM U P Rows Add
 
 end ColdWildcardManyPullHeads
 
-#print axioms ColdWildcardManyTableState.with_deferrals
 #print axioms ColdWildcardEntryMatch.head_verdict
 end StackGlue.Poll

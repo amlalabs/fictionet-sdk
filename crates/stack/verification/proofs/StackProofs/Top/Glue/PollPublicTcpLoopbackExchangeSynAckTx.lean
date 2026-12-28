@@ -888,47 +888,7 @@ theorem bare_ip_loopback_tcp_syn_ack_tx_with_storage
     tx.afterOwes, tx.afterWake, tx.afterTwAtFar, tx.afterReset, tx.afterReportsPending, tx.afterReports, tx.prepareQuiet⟩,
     fields, storage⟩
 
-theorem bare_ip_loopback_tcp_syn_ack_tx_with_server_fields
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey}
-    {serverPort clientPort : U16}
-    (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort)
-    (synTx : BareIpLoopbackSynTxOutcome opened)
-    (serverSynRcvd : LoopbackTcpRow) (cliIss64 cliNext64 cliEdge64 : U64)
-    (hCliIss : cliIss64.val = seq.CYCLE.val + synTx.iss32.val)
-    (hCliNext : cliNext64.val = cliIss64.val + 1)
-    (hCliEdge : cliEdge64.val = cliNext64.val + 8192)
-    (hR : LoopbackSynRcvdReadyFields serverSynRcvd serverPort clientPort cliIss64 cliNext64 cliEdge64) :
-    ∃ tx : BareIpLoopbackSynAckTxOutcome opened synTx serverSynRcvd cliIss64 cliNext64 cliEdge64,
-      BareIpLoopbackServerSynAckFields serverSynRcvd tx.serverAfter tx.srvNext64 := by
-  obtain ⟨tx, hFields, _⟩ := bare_ip_loopback_tcp_syn_ack_tx_with_storage opened synTx
-    serverSynRcvd cliIss64 cliNext64 cliEdge64 hCliIss hCliNext hCliEdge hR
-  exact ⟨tx, hFields⟩
-
-/-- Constructive TCP SYN-ACK prepare, exact RFC wire emission, and post-SYN-ACK
-quiet check for server `row 0` in `SynReceived` at `now = 0`. -/
-theorem bare_ip_loopback_tcp_syn_ack_tx
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey}
-    {serverPort clientPort : U16}
-    (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort)
-    (synTx : BareIpLoopbackSynTxOutcome opened)
-    (serverSynRcvd : LoopbackTcpRow) (cliIss64 cliNext64 cliEdge64 : U64)
-    (hCliIss : cliIss64.val = seq.CYCLE.val + synTx.iss32.val)
-    (hCliNext : cliNext64.val = cliIss64.val + 1)
-    (hCliEdge : cliEdge64.val = cliNext64.val + 8192)
-    (hR : LoopbackSynRcvdReadyFields serverSynRcvd serverPort clientPort cliIss64 cliNext64 cliEdge64) :
-    Nonempty (BareIpLoopbackSynAckTxOutcome opened synTx serverSynRcvd cliIss64 cliNext64 cliEdge64) := by
-  obtain ⟨tx, _⟩ := bare_ip_loopback_tcp_syn_ack_tx_with_server_fields opened synTx
-    serverSynRcvd cliIss64 cliNext64 cliEdge64 hCliIss hCliNext hCliEdge hR
-  exact ⟨tx⟩
-
 #print axioms bare_ip_loopback_native_syn_ack_tx
-#print axioms bare_ip_loopback_tcp_syn_ack_tx_with_server_fields
 #print axioms bare_ip_loopback_tcp_syn_ack_tx_with_storage
 #print axioms BareIpLoopbackSynAckTxOutcome
-#print axioms bare_ip_loopback_tcp_syn_ack_tx
-
 end StackGlue.Poll

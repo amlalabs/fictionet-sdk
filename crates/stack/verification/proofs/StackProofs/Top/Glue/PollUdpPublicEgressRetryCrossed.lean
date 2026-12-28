@@ -19,7 +19,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {R MB : Usize}
 
 /-- The answer a transport got for the SEND it offered, when nothing was sent. -/
 inductive TransportRetryAnswer where
@@ -91,29 +91,6 @@ inductive TransportRetryCrossed (isIp : Bool) (s s' : Stack R MB) (rq : IpSend U
         [.above (.request hd.requested), .up (.never why)]
         [.above (.request rq), .down (.request hd.requested), .unsent why, .up (.never told)]
 
-/-- The UDP calls of a step at `now` from `u` to `u'` that answered `.Retry`:
-`prepare` offered `unit` and left `ready`, and `answer` was written back. -/
-inductive UdpRetryCalls (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr) (now : U64)
-    (u ready u' : fictionet_layer_udp.Udp UM U P Rows Addr) (unit : layer.Header (IpSend U32 Unit)) :
-    TransportRetryAnswer → Prop
-  | later {marked : fictionet_layer_udp.Udp UM U P Rows Addr} {token : Option U128}
-      (prepare : (udpLayer mem).prepare u now = ok (some unit, ready))
-      (recorded : (match (generalizing := false) token with
-        | none => ok ready
-        | some hop => (udpLayer mem).waiting_for_v6 ready hop) = ok marked)
-      (deferred : (udpLayer mem).deferred marked now = ok u') :
-      UdpRetryCalls mem now u ready u' unit (.later token)
-  | never {why : SendRefusal}
-      (prepare : (udpLayer mem).prepare u now = ok (some unit, ready))
-      (unsent : (udpLayer mem).unsent ready now why = ok u') :
-      UdpRetryCalls mem now u ready u' unit (.never why)
-
-theorem UdpRetryCalls.prepared {mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr} {now : U64}
-    {u ready u' : fictionet_layer_udp.Udp UM U P Rows Addr} {unit : layer.Header (IpSend U32 Unit)}
-    {answer : TransportRetryAnswer} (calls : UdpRetryCalls mem now u ready u' unit answer) :
-    (udpLayer mem).prepare u now = ok (some unit, ready) := by
-  cases calls <;> assumption
-
 /-- No Link history item of a step that sent nothing is a device frame. -/
 theorem TransportRetryCrossed.no_device_frames {isIp : Bool} {s s' : Stack R MB} {rq : IpSend U32 Unit}
     {answer : TransportRetryAnswer} {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv}
@@ -148,41 +125,5 @@ theorem TransportRetryCrossed.token_names_next_hop {isIp : Bool} {s s' : Stack R
     obtain ⟨address, index, row, next, _, inside, there, named, live, waits, same, nonzero⟩ := found hop rfl
     rw [← linkEq] at there
     exact ⟨ethernet, rfl, rfl, _, address, index, row, header, next, inside, there, named, live, waits, same, nonzero⟩
-
-/-- Every native path of `udp_step` to `.Retry`, on both media. -/
-theorem udp_step_retry_crossed_of_run {isIp : Bool} {driver : device.Device D}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
-    {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s ts dev set =
-      ok (.Retry, s', dev', set')) :
-    ∃ unit ready answer linkCrossed ipCrossed,
-      UdpRetryCalls udp.fictionet_layer_udpmemoryMemoryInst s.stack.last_now set.udp.udp ready
-        set'.udp.udp unit answer ∧
-      TransportRetryCrossed isIp s.stack s'.stack unit.requested answer linkCrossed ipCrossed := by
-  cases udp_step_retry_operations isIp driver tcp udp step with
-  | ipWait unit ready _ _ taken header want deferred _ _ _ state socks =>
-    subst state socks
-    exact ⟨unit, ready, _, _, _, .later (token := none) taken rfl deferred, .ipWait header want rfl⟩
-  | ipRefused unit ready _ _ taken header unsent _ _ _ state socks =>
-    subst state socks
-    exact ⟨unit, ready, _, _, _, .never taken unsent, .ipRefused header rfl⟩
-  | bareDisabled bare unit ready _ _ taken header family _ _ _ unsent _ _ _ state socks =>
-    subst state socks
-    exact ⟨unit, ready, _, _, _, .never taken unsent, .bareDisabled bare header family rfl⟩
-  | ethLinkWait ethernet unit ready _ _ _ _ _ taken header _ _ linkHeader want resolving wait deferred
-      _ _ _ state socks =>
-    subst state socks
-    exact ⟨unit, ready, _, _, _, .later taken wait deferred,
-      .linkWait ethernet header linkHeader want resolving rfl⟩
-  | ethLookupPutOff ethernet unit ready _ _ _ _ taken header _ _ linkHeader resolving wait deferred
-      _ _ _ state nextPass socks =>
-    subst state socks
-    exact ⟨unit, ready, _, _, _, .later taken wait deferred,
-      .linkPutOff ethernet header linkHeader resolving rfl nextPass⟩
-  | ethLinkRefused ethernet unit ready _ _ _ _ taken header _ _ linkHeader translated unsent _ _ _ state
-      socks =>
-    subst state socks
-    exact ⟨unit, ready, _, _, _, .never taken unsent, .linkRefused ethernet header linkHeader translated rfl⟩
 
 end StackGlue.Poll

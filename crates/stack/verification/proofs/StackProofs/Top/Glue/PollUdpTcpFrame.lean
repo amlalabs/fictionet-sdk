@@ -19,17 +19,6 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpSockets" => sockets.tcp.TcpSockets TM TE B G C O
-local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
-local notation "TcpRows" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-
-private abbrev withNativeTcpRows (set : Socks) (rows : C) : Socks :=
-  { set with tcp := { set.tcp with host := { set.tcp.host with rows } } }
-
-private theorem related_with_native_tcp_rows
-    {s : iface.InterfaceOf R MB} {set : Socks} {control : Control} {joined : Layers} {rows : C}
-    (related : RelatedByRows TcpRows s set control joined) (same : RowsAgree TcpRows set.tcp.host.rows rows) :
-    RelatedByRows TcpRows s (withNativeTcpRows set rows) control joined :=
-  ⟨same.symm.trans related.1, related.2⟩
 
 private theorem send_udp_ip_with_tcp
     {s s' : Stack R MB} {dev dev' : D} {set set' : Socks} {plan : tx.IpPlan} {sent : Bool}
@@ -119,36 +108,6 @@ theorem udp_step_tcp_eq
   exact congrArg (fun result : iface.Went × iface.InterfaceOf R MB × D × Socks => result.2.2.2.tcp)
     (Library.ok_inj (step.symm.trans kept))
 
-/-- An active pair leg can change its native TCP tables to equal row
-observations without changing any joined operation or device receipt. -/
-theorem TurnStepJoinedByRows.withNativeTcpRows
-    {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
-    {control control' : Control} {joined joined' : Layers} {frames : List (FrameOp D)}
-    {preRows postRows : C} {went : iface.Went}
-    (step : TurnStepJoinedByRows driver tcp udp now s dev set control joined went frames
-      s' dev' set' control' joined')
-    (active : went ≠ .Nothing)
-    (pre : RowsAgree TcpRows set.tcp.host.rows preRows)
-    (post : RowsAgree TcpRows set'.tcp.host.rows postRows) :
-    TurnStepJoinedByRows driver tcp udp now s dev (withNativeTcpRows set preRows) control joined went frames
-      s' dev' (withNativeTcpRows set' postRows) control' joined' := by
-  cases step with
-  | sent related prep mid clock transmit len emit send kept clear =>
-    exact .sent (related_with_native_tcp_rows related pre) prep mid clock transmit len
-      emit send (related_with_native_tcp_rows kept post) clear
-  | fullNone related prep transmit devEq kept pending =>
-    exact .fullNone (related_with_native_tcp_rows related pre) prep transmit devEq
-      (related_with_native_tcp_rows kept post) pending
-  | fullShort related prep transmit short devEq kept pending =>
-    exact .fullShort (related_with_native_tcp_rows related pre) prep transmit short devEq
-      (related_with_native_tcp_rows kept post) pending
-  | retry related prep kept lower upper pending clear =>
-    exact .retry (related_with_native_tcp_rows related pre) prep
-      (related_with_native_tcp_rows kept post) lower upper pending clear
-  | nothingJoined | nothingHalf => exact (active rfl).elim
-
 #print axioms udp_step_with_tcp
 #print axioms udp_step_tcp_eq
-#print axioms TurnStepJoinedByRows.withNativeTcpRows
-
 end StackGlue.Poll

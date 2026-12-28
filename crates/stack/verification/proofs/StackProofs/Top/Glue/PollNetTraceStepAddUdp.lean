@@ -33,15 +33,5 @@ theorem PublicCall.addUdp_stepsSaw {p : PublicProfile} {before : p.State} {model
     fun q tagged st => ⟨q, by simpa using frame.source_state rows st⟩
   exact ⟨_, _, .udp _ model (.ran [] []) rfl, valid _ rfl rfl, there⟩
 
-theorem PublicCall.addUdp_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
-    (reached : PublicReached p before model)
-    {answer : core.result.Result sockets.UdpHandle sockets.Full} {next : p.Sockets}
-      (ran : sockets.SocketSet.add_udp p.tcp p.udp before.sockets = ok (answer, next)) :
-    (PublicCall.addUdp (p := p) (before := before) answer next ran : PublicCall p before
-    (before.withSockets next)).Steps model :=
-  (PublicCall.addUdp_stepsSaw reached ran).steps
-
 #print axioms PublicCall.addUdp_stepsSaw
-#print axioms PublicCall.addUdp_steps
-
 end StackGlue.Poll

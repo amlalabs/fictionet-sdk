@@ -85,11 +85,6 @@ theorem UdpTableChecked.back_empty {mem : memory.Memory UM U P Rows Addr}
     obtain ⟨_, _, hNew, _⟩ := h.row i sock hRead
     cases Library.ok_inj (hNew.symm.trans hRow)
 
-/-- A recheck keeps the entry's octets. -/
-theorem QueueRechecked.octets {s4 : U32} {s6 : U128} {a : UdpEffect.AddressLists} {m m' : Meta}
-    (h : QueueRechecked s4 s6 a m m') (pay : List U8) : octetsOf pay m' = octetsOf pay m := by
-  rw [octetsOf, h.1]; rfl
-
 theorem socketCheckSource_checked {mem : memory.Memory UM U P Rows Addr}
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     {sock sock' : Socket U P} {s4 : U32} {s6 : U128} {ad : Addr} {a : UdpEffect.AddressLists}

@@ -1,5 +1,7 @@
 import LinkLayer.Top.SendTo
-import StackProofs.Top.Glue.TcpRetry
+import StackProofs.Top.Glue.LookupRetry
+import StackProofs.Top.Glue.TcpPrepare
+import StackProofs.Effect.Stack.SyncLinkDue
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Effect.Host.Hop6For
 import IpLayer.Effect.Host.Route6For
@@ -24,7 +26,7 @@ set_option autoImplicit false
 
 namespace StackGlue
 
-open StackDriven.Prepare (networkTakes ifacePrepare ipLayer ipTakes ipLearns linkTakes linkTold)
+open StackDriven.Prepare (networkTakes ipLayer ipTakes ipLearns linkTakes linkTold)
 open StackEffect.Tx (linkMem)
 
 variable {R MB : Usize} {T B G C O X U P D A : Type}
@@ -130,48 +132,6 @@ private theorem network_link_refused (s : Stack R MB) (pending : layer.Pending (
   rw [ipReady, bind_ok]
   simp only [called, converts, bind_ok, uncurry_apply_pair]
 
-/-- On either medium, if the destination and next hop are disabled on the
-link, the fused check and joined refusal report the same local-network error. -/
-theorem prepare_tcp_link_disabled_eq (s : Stack R MB)
-    (t offered next : fictionet_layer_tcp.Tcp T B G C O) (u uIdle : fictionet_layer_udp.Udp X U P D A)
-    (holder : layer.Turn) (inner nextInner : layer.Pending (Frame U32))
-    (outer : layer.Pending (IpSend U32 Unit))
-    (offer : layer.Header (IpSend U32 Unit)) (header : layer.Header (Frame U32)) (finalNetwork : _)
-    (lowerOffer : Option (layer.Header fictionet_interface_frames.Device))
-    (tcpReady : (tcpLayer tcp).prepare t s.last_now = ok (some offer, offered))
-    (udpIdle : s.turn = .Second → (udpLayer udp).prepare u s.last_now = ok (none, uIdle))
-    (quiet : (networkTakes R MB).LayerInst.prepare ⟨s.link, s.ip, inner⟩ s.last_now =
-      ok (none, ⟨s.link, s.ip, nextInner⟩))
-    (ipReady : (ipLayer R MB).header s.ip offer.requested = ok (.Now header, s.ip))
-    (destination : LinkEffect.v6DisabledHop s.link offer.requested.destination)
-    (nextHop : LinkEffect.v6DisabledHop s.link header.requested.next_hop)
-    (headerBound : header.len.val ≤ U32.max)
-    (unsent : (tcpLayer tcp).unsent offered s.last_now .LocalNetwork = ok next)
-    (lower : (networkTakes R MB).LayerInst.prepare ⟨s.link, s.ip, nextInner⟩ s.last_now =
-      ok (lowerOffer, finalNetwork)) :
-    tx.Stack.prepare_tcp_ip tcp s t = ok (.Retry, { s with turn := .Second }, next) ∧
-    tx.Stack.prepare_tcp_eth tcp s t = ok (.Retry, { s with turn := .Second }, next) ∧
-    ifacePrepare tcp udp R MB
-      ⟨⟨s.link, s.ip, inner⟩, ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
-        s.turn, holder⟩, outer⟩ s.last_now =
-      ok (lowerOffer, ⟨finalNetwork, ⟨next, fictionet_layer_tcp.PROTOCOL,
-        udp_after_preference s.turn u uIdle, fictionet_layer_udp.PROTOCOL, .Second, holder⟩,
-        lowerOffer.elim .Nothing (fun _ => .Lower)⟩) := by
-  have noFamily := LinkEffect.unsupported_family linkMem s.link offer.requested.destination destination
-  have fast : tx.Stack.tx_ip_header { s with turn := .First } offer.requested = ok (.Never .LocalNetwork) := by
-    exact tx_ip_header_from_ready s offer.requested header false noFamily ipReady
-  have joined := network_link_refused s nextInner offer.requested header .LocalNetwork .LocalNetwork
-    ipReady (.disabledV6 nextHop) headerBound rfl
-  have prepared := iface_prepare_tcp_refused tcp udp s t offered next u uIdle holder inner outer offer
-    .LocalNetwork _ _ _ lowerOffer tcpReady udpIdle quiet joined unsent lower
-  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-    tcp t s.last_now = _ at tcpReady
-  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
-    tcp offered s.last_now .LocalNetwork = _ at unsent
-  exact ⟨(StackEffect.Tx.PrepareTcpIp.never tcpReady ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans fast) unsent).run,
-    (StackEffect.Tx.PrepareTcpEth.never tcpReady ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans fast) unsent).run,
-    prepared⟩
-
 /-- If IP admits a packet larger than the Link MTU, the bare IP fast path
 returns an emit plan while the joined header refuses it. A comparison
 of reachable sends must establish agreement between the two limits. -/
@@ -200,7 +160,6 @@ theorem prepare_tcp_bare_over_link_mtu (s : Stack R MB)
   exact (StackEffect.Tx.PrepareTcpIp.emit tcpReady ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans fast) size).run
 
 #print axioms bare_ip_ready_header
-#print axioms prepare_tcp_link_disabled_eq
 #print axioms prepare_tcp_bare_over_link_mtu
 
 end StackGlue

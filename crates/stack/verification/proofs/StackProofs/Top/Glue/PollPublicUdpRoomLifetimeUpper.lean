@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeLayer
 import StackProofs.Top.Glue.PollReceiveUpperEffects
-import StackProofs.Top.Glue.PollEntryUdpConfig
+import StackProofs.Top.Glue.PollEntryFailedV6
+import StackProofs.Top.Glue.PollEgressUdpLive
 import StackProofs.Top.Glue.PollPublicUdpSplitSendStorage
 import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Top.Glue.SliceEntryWritten

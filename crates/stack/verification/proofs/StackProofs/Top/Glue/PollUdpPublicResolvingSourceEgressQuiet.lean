@@ -17,10 +17,9 @@ namespace StackGlue.Poll
 
 open private prepare_of_owed prepare_chose_none from StackProofs.Top.Glue.PollUdpColdWildcardManyEgressNoSendFrame
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
+variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
-variable {udp : sockets.UdpMemory UM UE U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
+variable {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
 
 /-- `prepare` answered nothing: every queue, lookup and owed report stays. -/
 theorem PublicSourceState.prepare_none {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem)
@@ -41,31 +40,5 @@ theorem PublicSourceState.prepare_none {mem : memory.Memory UM U P Rows Addr} (s
     conv_lhs => rw [frame]
   · obtain ⟨_, rfl⟩ := prepare_of_owed free run
     exact st.with_selection laws (by unfold UdpPullFrame; rfl) st.body.count fun i _ => .refl mem _ i
-
-/-- Every native `udp_step` that asked IP for nothing. -/
-theorem publicSource_unsent_of_run (storage : UdpStorageLaws (udpMemOf udp))
-    {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O} {isIp : Bool}
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D} {set set' : Sockets} {went : iface.Went}
-    {history : PublicSourceHistory} (kind : went = .Nothing ∨ went = .Full)
-    (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s ts dev set = ok (went, s', dev', set'))
-    (initial : history.OnRows udp c₀ facts₀ n set) :
-    PublicSourceUnsent udp c₀ facts₀ n s.stack.last_now history set set' went ∧
-      UdpNoSendLower driver tcp udp isIp s s' ts dev dev' set set' went := by
-  obtain ⟨calls, _, lower⟩ := udp_step_no_send_of_run (by rcases kind with rfl | rfl <;> simp) step
-  refine ⟨?_, lower⟩
-  cases calls with
-  | deferred | waits | refused => rcases kind with no | no <;> cases no
-  | quiet prepare =>
-    obtain ⟨logged, q, tagged, st⟩ := initial
-    exact .quiet prepare (PublicSourceHistory.extended_quiet rfl rfl (logged.settled.more [])
-      (st.prepare_none storage prepare))
-  | full prepare =>
-    obtain ⟨logged, _, _, _, q, tagged, st, ⟨e, taken, _, _⟩ | ⟨_, _, _, _, _, _, _, _, taken⟩⟩ :=
-      initial.prepared storage prepare
-    · refine .fullEntry taken (PublicSourceHistory.extended_quiet ?_ ?_ (logged.settled.more []) st) <;>
-        cases e <;> rfl
-    · exact .fullOrdinary taken (PublicSourceHistory.extended_quiet rfl rfl (logged.settled.more []) st)
-
-#print axioms publicSource_unsent_of_run
 
 end StackGlue.Poll

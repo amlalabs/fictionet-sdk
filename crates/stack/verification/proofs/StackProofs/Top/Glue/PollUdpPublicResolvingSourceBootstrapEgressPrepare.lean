@@ -104,25 +104,4 @@ theorem bootstrapUdp_prepare_some {mem : memory.Memory UM U P Rows Addr} (storag
     (by rw [state]; exact prepared.select.count) (by rw [state]; exact prepared.select.rows)
   exact ⟨⟨s1, prepared⟩, bootstrapUdp_taken_of_ready table' plain' phases prepared.ready, table', plain', phases⟩
 
-/-- `prepare` answered nothing: a report is owed, no row may send, or the chosen first
-datagram may not go and waits for `pull`. Every record stays. -/
-theorem bootstrapUdp_prepare_none {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem) {n : Usize}
-    {u u' : UdpState} {entries : List BootstrapUdpTracked} {now : U64}
-    (table : BootstrapUdpTable mem n u entries) (plain : UdpTxPlain mem u)
-    (run : udpPrepare mem u now = ok (none, u')) :
-    BootstrapUdpTable mem n u' entries ∧ UdpTxPlain mem u' ∧ u'.chosen = core.num.Usize.MAX := by
-  by_cases free : u.send_error = none
-  · obtain ⟨s1, r, select⟩ := udp_select_run (udpRowsOkOfLawful storage.rows) table.count now
-    obtain rfl := prepare_chose_none free select run
-    have frame := select.frame
-    obtain ⟨table', plain', _⟩ := bootstrapUdp_selected storage.rows table plain
-      (u' := { s1 with chosen := core.num.Usize.MAX })
-      (by unfold UdpPullFrame at frame ⊢; conv_lhs => rw [frame]) select.count select.rows
-    exact ⟨table', plain', rfl⟩
-  · obtain ⟨_, rfl⟩ := prepare_of_owed free run
-    obtain ⟨table', plain', _⟩ := bootstrapUdp_selected storage.rows table plain
-      (u' := { u with chosen := core.num.Usize.MAX }) (by unfold UdpPullFrame; rfl) table.count
-      (fun i _ => .refl mem _ i)
-    exact ⟨table', plain', rfl⟩
-
 end StackGlue.Poll

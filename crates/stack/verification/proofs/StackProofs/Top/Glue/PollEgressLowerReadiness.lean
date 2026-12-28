@@ -340,24 +340,4 @@ theorem lowerStackReady_of_pollIfaceInvariants {s : iface.InterfaceOf R MB}
     LowerStackReady s.stack :=
   ⟨hInv.linkDue, hLinkClock, hIpClock⟩
 
-/-- Full public `InterfaceOf.poll` preserves `LowerStackReady` unconditionally
-across all pre-egress branches (including `routes_due`/`Stack.configure`,
-`sync_sockets_slow`, and `acquisition_poll`) and the full egress loop, while
-monotonically advancing `stack.last_now`. -/
-theorem poll_keeps_lowerStackReady
-    (driver : device.Device D)
-    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (hPoll : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
-      ok (answer, out.toTuple))
-    (hr : LowerStackReady start.ifaceState.stack) :
-    LowerStackReady out.ifaceState.stack ∧
-    start.ifaceState.stack.last_now.val ≤ out.ifaceState.stack.last_now.val := by
-  obtain ⟨input, mid, _, _, hPre, hEgress, _, _, hIfaceEq, _⟩ :=
-    (public_poll_run_iff driver tcp udp start out timestamp answer).mp hPoll
-  obtain ⟨hr1, hle1⟩ := poll_before_egress_keeps_ready driver tcp udp hPre hr
-  obtain ⟨hr2, _, hl2⟩ := egress_loop_keeps_ready hEgress hr1
-  rw [← hIfaceEq]
-  exact ⟨hr2, by rw [hl2]; exact hle1⟩
-
 end StackGlue.Poll

@@ -26,14 +26,5 @@ theorem refused_of_names {handle : sockets.TcpHandle} {ss : Net.Sockets} (minted
   close := tcpSockets_close_invalid_handle names
   release := socketSet_release_tcp_invalid_handle names
 
-/-- Any octets, any buffer and any count are refused too. -/
-theorem Refused.always {handle : sockets.TcpHandle} {data out : Slice U8} {ss : Net.Sockets}
-    (r : Refused handle data out ss) :
-    (∀ data' out', Refused handle data' out' ss) ∧
-      ∀ count, sockets.tcp_data.TcpSockets.consume Net.tcp ss.tcp handle count = ok (.Err .InvalidHandle, ss.tcp) :=
-  ⟨refused_of_names r.minted r.names, fun _ => tcpSockets_consume_invalid_handle r.names⟩
-
 #print axioms refused_of_names
-#print axioms Refused.always
-
 end StackGlue.Poll.TcpLoopback

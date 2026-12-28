@@ -82,22 +82,6 @@ theorem udp_deferred_kept {mem : memory.Memory UM U P Rows Addr} (laws : RowsOk 
     · rw [(put.marked early).1]
     · rw [put.idle early]
 
-/-- The same after a lookup was written on the row. -/
-theorem UdpHeadDeferred.after_waiting {mem : memory.Memory UM U P Rows Addr} {s marked s' : UdpState}
-    {sock : Socket U P} {hop : U128}
-    (written : UdpSendRowWritten mem s marked s.chosen sock { sock with wait_v6 := .Resolving hop })
-    (put : UdpHeadDeferred mem marked s' none) : UdpHeadDeferred mem s s' (some hop) := by
-  have chosen : marked.chosen = s.chosen := by rw [written.fields]
-  obtain ⟨old, d, read, row⟩ := put.row
-  rw [chosen] at read row
-  obtain rfl := Option.some.inj (Library.ok_inj (written.written.symm.trans read))
-  refine ⟨?_, put.chosen, put.count.trans written.count, ⟨sock, d, written.read, row⟩,
-    fun j other => (put.other j (by rw [chosen]; exact other)).trans (written.other j other)⟩
-  have frame := put.frame
-  unfold UdpPullFrame at frame ⊢
-  rw [written.fields] at frame
-  exact frame
-
 end Deferred
 
 end StackGlue.Poll

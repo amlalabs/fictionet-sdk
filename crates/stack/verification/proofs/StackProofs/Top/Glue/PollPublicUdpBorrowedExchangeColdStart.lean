@@ -249,44 +249,7 @@ theorem standard_borrowed_socket_start_before_sync
     by rw [hF.udpLayerEq]; exact hUdpS6,
     by rw [hF.udpLayerEq]; exact hUdpAddrs⟩
 
-/-- Instantiate `BuilderColdStart` and cold builder invariants/relations from
-`StandardBorrowedSocketStartBeforeSync` and any `InterfaceOf.new` witness. -/
-theorem StandardBorrowedSocketStartBeforeSync.toBuilderColdStart
-    {R MB : Usize} {D : Type} {driver : device.Device D}
-    {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev dev' : D} {now : time.Instant}
-    {id : U32} {tcpKey udpKey : Std.Array U8 32#usize}
-    {tcpHost : AppBorrowTcpHost} {udpState : AppBorrowUdpState}
-    {s : iface.InterfaceOf R MB} {ss : AppBorrowSockets}
-    (start : StandardBorrowedSocketStartBeforeSync id tcpKey udpKey tcpHost udpState ss)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now =
-      ok (some s, dev')) :
-    BuilderColdStart driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
-      address linkSources ports ipv4Ids dev dev' now id concreteTcpCfg concreteTcpArenas tcpKey none
-      tcpHost tcpHost (Slice.new _) concreteUdpCfg (coldBorrowedUdpHost udpKey)
-      coldBorrowedUdpArenas udpState concreteUdpEntries concreteCapacities s ss ∧
-    ss.tcp.host.device_mtu = 0#u32 ∧
-    ss.config_gen = 0#u64 ∧
-    facade.needs_config_sync ss.config_gen s.stack.config_gen = ok true ∧
-    TcpLayerTopJoin.OpenResolutionRelWithSettle borrowTcpMemory borrowTcpStorageLaws
-      concreteTcpCfg tcpKey none 0#u32 ss.tcp.host [] [] ∧
-    TcpDeviceMtu.TcpEventMtuOpenRel borrowTcpMemory borrowTcpStorageLaws concreteTcpCfg tcpKey none
-      0#u32 ss.tcp.host [] [] ∧
-    ∃ (c : UdpLayerSim.Cfg) (facts : Udp.Host.Facts) (n : Usize),
-      UdpLayerTop.LayerFactsOf c facts ∧
-      UdpConfiguredStableRel (borrowUdpMemory .Off) c facts n ss.udp.udp [] [] :=
-  builder_cold_start_borrowed .Off (cookieKey := none) ifaceNew start.tcpNew rfl start.udpNew
-    (by unfold coldBorrowedUdpHost fictionet_layer_udp.memory.HostConfig.ZERO; rfl)
-    (by unfold coldBorrowedUdpHost fictionet_layer_udp.memory.HostConfig.ZERO; rfl)
-    (by unfold coldBorrowedUdpHost fictionet_layer_udp.memory.HostConfig.ZERO; rfl)
-    (by unfold coldBorrowedUdpHost fictionet_layer_udp.memory.HostConfig.ZERO; rfl)
-    rfl start.sockNew
-
 end BorrowedColdStart
 
 #print axioms standard_borrowed_socket_start_before_sync
-#print axioms StandardBorrowedSocketStartBeforeSync.toBuilderColdStart
-
 end StackGlue.Poll

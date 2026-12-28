@@ -20,8 +20,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {before after : p.State} {call : PublicCall p before after}
-  {m a b : PublicModel p} {seen seen' : List (PublicObservation p)}
+variable {p : PublicProfile} {before after : p.State} {call : PublicCall p before after} {m a : PublicModel p}
+  {seen : List (PublicObservation p)}
 
 /-- A call that calls no layer made no host call on TCP. -/
 theorem PublicCall.layerFree_no_tcp (free : call.layerFree = true) (calls : List (TcpSettleCall × TcpSettleAnswer)) :
@@ -56,11 +56,6 @@ theorem PublicCall.layerFree_no_setting (free : call.layerFree = true) (next : P
 theorem PublicCall.SettingOf.no_tcp (named : call.SettingOf m a seen) (calls : List (TcpSettleCall × TcpSettleAnswer)) :
     ¬ call.TcpCallsOf calls := by
   cases call <;> first | exact named.elim | exact id
-
-/-- A settings call added no record on the UDP table. -/
-theorem PublicCall.SettingOf.no_udp (named : call.SettingOf m a seen) (model : PublicModel p) (record : UdpRecord) :
-    ¬ call.UdpCallsOf model record := by
-  cases call <;> first | exact (named : False).elim | exact id
 
 /-- A call that calls no layer bound nothing and queued nothing. -/
 theorem PublicCall.layerFree_no_made (free : call.layerFree = true) : ¬ call.UdpMadeOf m a seen := by
@@ -175,18 +170,6 @@ theorem PublicCall.Saw.of_free (free : call.layerFree = true) (saw : call.Saw m 
   · exact (PublicCall.layerFree_no_setting free _ _ set).elim
   · exact (PublicCall.layerFree_no_made free made).elim
 
-/-- `setReceiveLimit` saw nothing and left the model. -/
-theorem PublicCall.Saw.of_receiveLimit {limit : Usize} {next : p.Iface}
-    {ran : iface.settings.InterfaceOf.set_receive_limit before.ifaceState limit = ok next}
-    (saw : (PublicCall.setReceiveLimit (p := p) (before := before) limit next ran).Saw m a seen) :
-    seen = [] ∧ a = m := by
-  rcases saw.cases rfl with ⟨rfl, rfl, _⟩ | ⟨_, _, named, _⟩ | ⟨_, named, _⟩ | set | made
-  · exact ⟨rfl, rfl⟩
-  · exact named.elim
-  · exact (named : False).elim
-  · exact set.elim
-  · exact made.elim
-
 /-- A call on the TCP table that made no host call saw nothing and left the model. -/
 theorem PublicCall.Saw.of_no_call (none_ : call.TcpCallsOf []) (saw : call.Saw m a seen) : seen = [] ∧ a = m := by
   rcases saw.cases none_.hands_nothing_up with ⟨rfl, rfl, _⟩ | ⟨calls, steps, named, quiet, rfl, rfl⟩ | ⟨_, named, _⟩ | set |
@@ -211,34 +194,6 @@ theorem PublicCall.Saw.of_tcp {calls : List (TcpSettleCall × TcpSettleAnswer)} 
   · exact (set.no_tcp _ has).elim
   · exact (has.not_made made).elim
 
-/-- The model with a settlement that cleared nothing added to TCP's log and events. -/
-abbrev withSettledNothing (m : PublicModel p) (slot : Usize) : PublicModel p :=
-  { m with
-    tcpLog := m.tcpLog ++ [.settleNoop slot.val]
-    tcpEvents := m.tcpEvents ++ [.above (.call (.inr (.inl slot))), .up (.answer (.inr (.inl false)))] }
-
-/-- What such a settlement would show. -/
-def seenSettledNothing (slot : Usize) : List (PublicObservation p) :=
-  [.tcpStep (.settleNoop slot.val), .tcp (.above (.call (.inr (.inl slot)))),
-    .tcp (.up (.answer (.inr (.inl false))))]
-
-/-- `add_tcp` did not settle a row: a step with such a settlement is not the one its code made. -/
-theorem addTcp_not_settled {answer : core.result.Result sockets.TcpHandle sockets.Full} {next : p.Sockets}
-    (ran : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (answer, next)) (slot : Usize) :
-    ¬ (PublicCall.addTcp (p := p) (before := before) answer next ran).Saw m (withSettledNothing m slot)
-      (seenSettledNothing slot) :=
-  fun saw => nomatch (saw.of_free rfl).1
-
-/-- Nor any other made-up item: a call that calls no layer has no step that shows anything, be it a
-Link event, an IP step or a UDP item. -/
-theorem PublicCall.Saw.nothing_made_up (free : call.layerFree = true) (item : PublicObservation p)
-    (rest : List (PublicObservation p)) : ¬ call.Saw m a (item :: rest) :=
-  fun saw => nomatch (saw.of_free free).1
-
 #print axioms PublicCall.Saw.cases
 #print axioms PublicCall.Saw.of_no_call
-#print axioms PublicCall.Saw.of_receiveLimit
-#print axioms addTcp_not_settled
-#print axioms PublicCall.Saw.nothing_made_up
-
 end StackGlue.Poll

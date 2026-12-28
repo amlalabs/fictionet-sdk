@@ -50,17 +50,6 @@ theorem PublicCall.closeUdp_stepsSaw {p : PublicProfile} {before : p.State} {mod
     (before.withUdp next)).StepsSaw model :=
   .udpClosed reached minted ran rfl fun _ named => named
 
-theorem PublicCall.closeUdp_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
-    (reached : PublicReached p before model)
-    {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {answer : core.result.Result Unit
-      sockets.InvalidHandle} {next : p.UdpTable}
-      (ran : sockets.udp_calls.UdpSockets.close p.udp before.sockets.udp handle = ok (answer, next)) :
-    (PublicCall.closeUdp (p := p) (before := before) handle minted answer next ran : PublicCall p before
-    (before.withUdp next)).Steps model :=
-  (PublicCall.closeUdp_stepsSaw reached ran).steps
-
 #print axioms PublicCall.StepsSaw.udpClosed
 #print axioms PublicCall.closeUdp_stepsSaw
-#print axioms PublicCall.closeUdp_steps
-
 end StackGlue.Poll

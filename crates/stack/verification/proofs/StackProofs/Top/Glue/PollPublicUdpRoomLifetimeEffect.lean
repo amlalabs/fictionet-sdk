@@ -61,6 +61,15 @@ theorem udpHandle_unique {table : UdpSocks} {a b : sockets.UdpHandle} {slot : Us
   simp only [sockets.UdpHandle.mk.injEq]
   exact ⟨⟨tag, row⟩, trivial⟩
 
+theorem UdpCallEffect.occupied (rows : RowsLawful (rowsOf udp)) {before after : UdpSocks} {capacity : Usize}
+    {ends gives} (effect : UdpCallEffect udp before after capacity ends gives)
+    (table : UdpSocketOccupiedTable udp before capacity) : UdpSocketOccupiedTable udp after capacity := by
+  cases effect with
+  | steady kept => exact kept.occupied table rows
+  | added _ occupied => exact occupied
+  | ended _ _ occupied => exact occupied
+  | gave _ _ occupied => exact occupied
+
 theorem UdpCallEffect.room {before after : UdpSocks} {capacity : Usize} {ends gives}
     (effect : UdpCallEffect udp before after capacity ends gives) (table : UdpSocketOccupiedTable udp before capacity)
     {handle : sockets.UdpHandle} (minted : handle.tag ≠ 0#u64) {slot : Usize} {row : Socket U P}
@@ -87,42 +96,6 @@ theorem UdpCallEffect.room {before after : UdpSocks} {capacity : Usize} {ends gi
     rintro rfl
     obtain ⟨rfl, _⟩ := udpHandle_unique chosen selected
     exact no got
-
-theorem UdpCallEffect.over (entriesLaw : EntriesLaw udp) {before after : UdpSocks} {capacity : Usize} {ends gives}
-    (effect : UdpCallEffect udp before after capacity ends gives) {handle : sockets.UdpHandle}
-    (over : UdpRoomOver udp before handle) (no : ¬ gives handle) : UdpRoomOver udp after handle := by
-  cases effect with
-  | steady kept => exact kept.over entriesLaw over
-  | added kept => exact kept.over entriesLaw over
-  | ended _ wrote _ none_ => exact wrote.over over fun _ _ => .inl none_
-  | @gave h at_ entry pending selected wrote _ _ got =>
-    refine wrote.over over fun row tag => absurd got ?_
-    have same_ : handle = h := by
-      have tag' : handle.tag = h.tag := tag.symm.trans selected.tag
-      have row' : handle.row = h.row := UScalar.eq_of_val_eq (row.symm.trans selected.row)
-      cases handle; cases h
-      simp only at tag' row'
-      rw [tag', row']
-    rw [← same_]; exact no
-
-theorem UdpCallEffect.occupied (rows : RowsLawful (rowsOf udp)) {before after : UdpSocks} {capacity : Usize}
-    {ends gives} (effect : UdpCallEffect udp before after capacity ends gives)
-    (table : UdpSocketOccupiedTable udp before capacity) : UdpSocketOccupiedTable udp after capacity := by
-  cases effect with
-  | steady kept => exact kept.occupied table rows
-  | added _ occupied => exact occupied
-  | ended _ _ occupied => exact occupied
-  | gave _ _ occupied => exact occupied
-
-theorem UdpCallEffect.reservations (entriesLaw : EntriesLaw udp) (rows : RowsLawful (rowsOf udp))
-    {before after : UdpSocks} {capacity : Usize} {ends gives}
-    (effect : UdpCallEffect udp before after capacity ends gives) (no : ∀ handle, ¬ gives handle) :
-    UdpReservationsKept udp before after := by
-  cases effect with
-  | steady kept => exact kept.reservations entriesLaw rows
-  | added kept => exact kept.reservations entriesLaw rows
-  | ended _ wrote _ none_ => exact wrote.entries.kept none_ wrote.rows
-  | gave _ _ _ _ got => exact absurd got (no _)
 
 /-- A handle the table refuses has no room. -/
 theorem UdpRoomLive.not_refused {table : UdpSocks} {handle : sockets.UdpHandle} {slot : Usize} {row : Socket U P}

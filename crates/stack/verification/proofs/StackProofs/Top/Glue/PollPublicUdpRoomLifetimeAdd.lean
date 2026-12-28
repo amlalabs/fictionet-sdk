@@ -174,48 +174,4 @@ theorem UdpTableAdded.live {before after : UdpSocks} (added : UdpTableAdded udp 
   exact ⟨{ row with deferred := deferred }, ⟨rfl, rfl, rfl, .refl _⟩, ⟨⟨entry', selected', isPending⟩, live.stands.active, live.stands.length,
     readRow, live.stands.bytes⟩, live.bound, live.home⟩
 
-theorem UdpTableAdded.over (entriesLaw : EntriesLaw udp) {before after : UdpSocks}
-    (added : UdpTableAdded udp before after) {handle : sockets.UdpHandle} (over : UdpRoomOver udp before handle) :
-    UdpRoomOver udp after handle := by
-  obtain ⟨old, _, read, _, _⟩ := entriesLaw before.entries
-  obtain ⟨new, readNew, size, each⟩ := added.entries old read
-  rw [udpRoomOver_iff read] at over
-  rw [udpRoomOver_iff readNew]
-  intro e' here tag
-  have inside : handle.row.val < old.val.length := by
-    have := (List.getElem?_eq_some_iff.1 here).1
-    have size' : new.val.length = old.val.length := size
-    omega
-  obtain ⟨e, was⟩ : ∃ e, old.val[handle.row.val]? = some e := ⟨_, List.getElem?_eq_getElem inside⟩
-  obtain ⟨e'', now, same_⟩ := each _ _ was
-  obtain rfl := Option.some.inj (here.symm.trans now)
-  rcases same_ with rfl | ⟨_, h | ⟨sameTag, pending⟩⟩
-  · exact over _ was tag
-  · exact h
-  · rw [pending]; exact over _ was (sameTag.symm.trans tag)
-
-theorem UdpTableAdded.reservations (entriesLaw : EntriesLaw udp) (rows : RowsLawful (rowsOf udp))
-    {before after : UdpSocks} (added : UdpTableAdded udp before after) : UdpReservationsKept udp before after := by
-  obtain ⟨old, _, read, _, _⟩ := entriesLaw before.entries
-  obtain ⟨new, readNew, size, each⟩ := added.entries old read
-  refine .of_reads read readNew (fun i e' here => ?_) fun i next here => ?_
-  · have inside : i < old.val.length := by
-      have := (List.getElem?_eq_some_iff.1 here).1
-      have size' : new.val.length = old.val.length := size
-      omega
-    obtain ⟨e, was⟩ : ∃ e, old.val[i]? = some e := ⟨_, List.getElem?_eq_getElem inside⟩
-    obtain ⟨e'', now, same_⟩ := each _ _ was
-    obtain rfl := Option.some.inj (here.symm.trans now)
-    rcases same_ with rfl | ⟨_, h | ⟨tag, pending⟩⟩
-    · exact .inr ⟨_, was, rfl, rfl⟩
-    · exact .inl h
-    · exact .inr ⟨e, was, pending.symm, tag.symm⟩
-  · obtain ⟨o, _, readOld, _⟩ := rows.1 before.udp.rows i
-    cases o with
-    | none => cases Library.ok_inj ((added.none_ i readOld).symm.trans here)
-    | some row =>
-      obtain ⟨_, readNext⟩ := added.some_ i row readOld
-      obtain rfl := Option.some.inj (Library.ok_inj (readNext.symm.trans here))
-      exact ⟨row, readOld, rfl⟩
-
 end StackGlue.Poll

@@ -69,20 +69,4 @@ private theorem beforeWake.drain
   | stop read => exact live.pull rows later read
   | step _ read _ ih => exact ih (live.pull rows later read)
 
-theorem tcp_pull_reports_cache {TE : Type}
-    (tcp : sockets.TcpMemory TM TE B G C O)
-    (rows : RowsLawful tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    {ts out : sockets.tcp.TcpSockets TM TE B G C O} {pulled}
-    (live : TcpDueCacheOk tcp ts tick) (later : now.val ≤ tick.val)
-    (run : sockets.tcp.TcpSockets.pull_reports tcp ts now = ok (pulled, out)) :
-    TcpDueCacheOk tcp out tick := by
-  obtain ⟨trace, _, _, due⟩ := tcp_pull_reports_fields tcp run
-  unfold TcpDueCacheOk at *
-  rw [due]
-  rcases live with expired | ⟨early, quiet⟩
-  · exact .inl expired
-  · exact .inr ⟨early, beforeWake.drain rows quiet later trace⟩
-
-#print axioms tcp_pull_reports_cache
-
 end StackGlue.Poll

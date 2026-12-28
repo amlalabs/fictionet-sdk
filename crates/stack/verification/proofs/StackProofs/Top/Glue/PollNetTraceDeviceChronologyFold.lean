@@ -45,16 +45,6 @@ variable {initial final : p.State} {trace : PublicTrace p initial final} {start 
 variable {seen : List (PublicObservation p)} {rows : List (List (PublicDeviceEntry p.D))}
 variable {calls : List (PublicDeviceCall p.D)}
 
-/-- One choice of rows for a trace. -/
-theorem PublicTrace.DeviceOrders.unique {one two : List (List (PublicDeviceEntry p.D))}
-    (first : trace.DeviceOrders one) (second : trace.DeviceOrders two) : one = two := by
-  induction trace generalizing one two with
-  | nil => exact Eq.trans first (Eq.symm second)
-  | cons call rest ih =>
-    obtain ⟨_, _, rfl, here, more⟩ := first
-    obtain ⟨_, _, rfl, here', more'⟩ := second
-    rw [here.unique here', ih more more']
-
 /-- The rows are those of the native code of the trace, call by call. -/
 theorem PublicOrderedReplay.orders (ordered : PublicOrderedReplay p Holds trace start last seen rows calls) :
     trace.DeviceOrders rows := by
@@ -97,7 +87,6 @@ theorem public_trace_ordered_replays
     obtain ⟨last, _, _, _, rest, done⟩ := ih there
     exact ⟨last, _, _, _, .cons step there rest, done⟩
 
-#print axioms PublicTrace.DeviceOrders.unique
 #print axioms PublicOrderedReplay.orders
 #print axioms PublicOrderedReplay.device
 #print axioms PublicOrderedReplay.replay

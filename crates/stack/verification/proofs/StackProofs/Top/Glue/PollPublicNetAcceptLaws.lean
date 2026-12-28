@@ -24,29 +24,16 @@ namespace StackGlue.Poll
 
 section AcceptLaws
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {driver : device.Device D}
+variable {TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Listening" => sockets.listener.Listening
-local notation "AcceptAnswer" =>
-  core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError
 
 /-! ## Sequences -/
 
 /-! ## The arms of `accept` -/
-
-/-- `nothing_to_hand_over` holds when `peek h 1` is refused with `InvalidState`, `Refused` or
-`TimedOut`. -/
-private theorem nothing_of_peek {ss : Socks} {h : sockets.TcpHandle} {e : sockets.tcp.RecvError}
-    (peek : sockets.tcp_data.TcpSockets.peek tcp ss.tcp h 1#usize = ok (.Err e))
-    (refused : e = .InvalidState ∨ e = .Refused ∨ e = .TimedOut) :
-    sockets.listener.SocketSet.nothing_to_hand_over tcp udp ss h = ok true := by
-  unfold sockets.listener.SocketSet.nothing_to_hand_over
-  rcases refused with rfl | rfl | rfl <;> simp only [peek, Std.bind_ok]
 
 /-- `nothing_to_hand_over` fails when `peek h 1` gives octets or another refusal. -/
 private theorem something_of_peek {ss : Socks} {h : sockets.TcpHandle}
@@ -58,35 +45,6 @@ private theorem something_of_peek {ss : Socks} {h : sockets.TcpHandle}
   rcases peek with ⟨s, p⟩ | ⟨e, p, a, b, c⟩
   · simp only [p, Std.bind_ok]
   · cases e <;> simp_all [Std.bind_ok]
-
-/-- A row whose handshake is not over gives nothing (native checks: `status(h).state`, `syn_acknowledged`). -/
-theorem accept_pending {ss : Socks} {l : Listening} {h : sockets.TcpHandle}
-    {st : sockets.tcp.TcpStatus} (row : l.row = some h)
-    (status : sockets.tcp.TcpSockets.status tcp ss.tcp h = ok (.Ok st))
-    (state : AcceptWaits tcp ss.tcp h st) (usable : ListenerUsable l) :
-    sockets.listener.SocketSet.accept tcp udp ss l = ok (.Ok none, ss, l) :=
-  (AcceptRun.pending row status state usable).run
-
-/-- A CLOSED row with nothing to hand over listens again (native checks: `status(h).state` is
-`Closed`, and `nothing_to_hand_over`: `peek h 1` refused with `InvalidState`, `Refused` or
-`TimedOut`); `listen`'s answer is `accept`'s, its refusal through `listen_refusal`. -/
-theorem accept_relisten {ss : Socks} {l : Listening} {h : sockets.TcpHandle}
-    {st : sockets.tcp.TcpStatus} {e : sockets.tcp.RecvError}
-    {res : core.result.Result Unit sockets.tcp.ListenError} {ts : TcpSocks}
-    (row : l.row = some h) (status : sockets.tcp.TcpSockets.status tcp ss.tcp h = ok (.Ok st))
-    (closed : st.state = .Closed)
-    (peek : sockets.tcp_data.TcpSockets.peek tcp ss.tcp h 1#usize = ok (.Err e))
-    (refused : e = .InvalidState ∨ e = .Refused ∨ e = .TimedOut)
-    (listen : sockets.tcp_calls.TcpSockets.listen tcp ss.tcp h l.«local» = ok (res, ts))
-    (usable : ListenerUsable l) :
-    (res = .Ok () →
-      sockets.listener.SocketSet.accept tcp udp ss l = ok (.Ok none, { ss with tcp := ts }, l)) ∧
-    (∀ le refusal, res = .Err le → sockets.listener.listen_refusal le = ok refusal →
-      sockets.listener.SocketSet.accept tcp udp ss l = ok (.Err refusal, { ss with tcp := ts }, l)) := by
-  have nothing := nothing_of_peek (udp := udp) peek refused
-  refine ⟨fun ok => ?_, fun le refusal err mapped => ?_⟩
-  · subst ok; exact (AcceptRun.relisten row status closed nothing listen usable).run
-  · subst err; exact (AcceptRun.relistenRefused row status closed nothing listen mapped usable).run
 
 /-- Any other state, or a CLOSED row with something to hand over (native checks:
 `status(h).state`, `syn_acknowledged`, and on `Closed` `nothing_to_hand_over`: `peek h 1` gives octets or a refusal
@@ -107,20 +65,6 @@ theorem accept_handoff {ss ss' : Socks} {l : Listening} {h : sockets.TcpHandle}
       ok (.Ok (some h), ss', { l with row := fresh }) :=
   (AcceptRun.handover row status state (fun c => something_of_peek (closed c)) acked
     (listen_fresh_run run) usable).run
-
-/-- A listener with no row takes `listen_fresh`'s row, or none (native check: `listener.row`). -/
-theorem accept_unarmed {ss ss' : Socks} {l : Listening} {fresh : Option sockets.TcpHandle} (row : l.row = none)
-    (run : sockets.listener.SocketSet.listen_fresh tcp udp ss l.«local» l.options = ok (fresh, ss'))
-    (usable : ListenerUsable l) :
-    sockets.listener.SocketSet.accept tcp udp ss l = ok (.Ok none, ss', { l with row := fresh }) :=
-  (AcceptRun.unarmed row (listen_fresh_run run) usable).run
-
-/-- A stale row is refused with `InvalidHandle` (native check: `status(h)` refused). -/
-theorem accept_bad_handle {ss : Socks} {l : Listening} {h : sockets.TcpHandle}
-    (row : l.row = some h) (status : sockets.tcp.TcpSockets.status tcp ss.tcp h = ok (.Err ()))
-    (usable : ListenerUsable l) :
-    sockets.listener.SocketSet.accept tcp udp ss l = ok (.Err .InvalidHandle, ss, l) :=
-  (AcceptRun.stale row status usable).run
 
 /-! ## The arms of `listen_fresh` -/
 
@@ -183,36 +127,6 @@ theorem ListenerUsable.set_on_fresh {l : Listening} (usable : ListenerUsable l)
     rcases tcpSockets_set_options_err_spec set with ⟨_, gone⟩ | ⟨_, zero⟩
     · cases Library.ok_inj (gone.symm.trans found)
     · exact (usable.2 zero).elim
-
-/-- On a handover onto a fresh row, the fresh row is not the one handed over, and the one
-handed over stays live. -/
-theorem accept_handoff_fresh_distinct_and_live
-    (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
-      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    {l l' : Listening} {ss ss' : Socks} {h hFresh : sockets.TcpHandle}
-    {es : Slice sockets.TcpEntry} {eLive : sockets.TcpEntry}
-    (hRef : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss.tcp.entries = ok es)
-    (hRowsLe : ∀ r, sockets.tcp.TcpSockets.rows tcp ss.tcp = ok r → r.val ≤ U32.max)
-    (hNotFree : es[UScalar.cast .Usize h.row]? = some eLive ∧ eLive.state ≠ .Free)
-    (run : sockets.listener.SocketSet.accept tcp udp ss l = ok (.Ok (some h), ss', l'))
-    (fresh : l'.row = some hFresh) :
-    hFresh.row ≠ h.row ∧ hFresh ≠ h ∧
-    sockets.tcp.TcpSockets.row_of tcp ss'.tcp h = ok (.Ok (UScalar.cast .Usize h.row)) := by
-  cases accept_run run with
-  | handover _ hStatus _ _ _ arm =>
-    obtain ⟨liveSlot, hLiveRow, _⟩ := tcpSockets_status_ok_spec hStatus
-    obtain ⟨_, _, _, hSlotEq, _, _⟩ := tcpSockets_row_of_ok_iff.mp hLiveRow
-    cases arm with
-    | noName | full => cases fresh
-    | listening _ add set listen =>
-      cases fresh
-      have ⟨hNeRow, hNeH, hLive1⟩ :=
-        socketSet_add_tcp_fresh_distinct_from_live entriesLaw hRef hRowsLe hLiveRow
-          (hSlotEq ▸ hNotFree.1) hNotFree.2 add
-      have ⟨_, _, hM1⟩ := tcpSockets_set_options_metaEq entriesLaw set
-      have ⟨_, _, hM2⟩ := tcpSockets_listen_metaEq entriesLaw listen
-      have hLive3 := tcpSockets_row_of_of_entriesMetaEq hM2 (tcpSockets_row_of_of_entriesMetaEq hM1 hLive1)
-      exact ⟨hNeRow, hNeH, hSlotEq ▸ hLive3⟩
 
 end AcceptLaws
 

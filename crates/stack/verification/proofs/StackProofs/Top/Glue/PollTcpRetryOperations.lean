@@ -1,7 +1,6 @@
 import LinkLayer.Top.SendTo
 import StackProofs.Top.Glue.PollTcpRetryLive
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
-import StackProofs.Top.Glue.PollEgressNetworkHistory
 import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
 import StackProofs.Top.Glue.PollTcpEgressConcreteAux
 import StackProofs.Top.Glue.PollEgressTx
@@ -35,8 +34,6 @@ variable {R MB : Usize}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 
 /-! ## Section 1: `tx_ip_header` inversion -/
 
@@ -443,31 +440,5 @@ theorem tcp_step_retry_frame_and_handoff_state
       ⟨_, _, hPrep⟩⟩
   | ethLinkRefused hPrep _ _ _ _ _ _ _ hIface hDev hTx hSet hNet =>
     subst hIface hDev hSet; exact ⟨hNet, rfl, hTx, rfl, rfl, rfl, rfl, rfl, hReady, ⟨_, _, hPrep⟩⟩
-
-/-- Transport the Link/IP `ChainInv` across a native TCP `.Retry` (either
-medium, arbitrary `pendingBefore`/`pendingAfter`), reusing
-`tcp_step_retry_network_write` and `TransportRetryNetworkWrite.keeps_network_history`. -/
-theorem tcp_step_retry_keeps_network_history
-    {isIp : Bool} {driver : device.Device D}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {LQ LA IQ IA : Type} {linkApi : Api StackDriven.LinkState LQ LA}
-    {ipApi : Api (StackDriven.IpState R MB) IQ IA}
-    {linkBound ipBound linkBack ipBack pairBack linkInv ipInv
-      ipSized linkSized wireSized linkInside ipInside}
-    {linkArrival ipArrival : _ → Prop}
-    (linkLaws : Lawful linkTakes linkApi linkBound linkBack ipBack linkInv linkSized wireSized
-      (fun _ => True) linkInside linkArrival)
-    (ipLaws : Lawful (ipTakes R MB) ipApi ipBound ipBack pairBack ipInv ipSized linkSized
-      (fun _ => True) ipInside ipArrival)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D} {set set' : Sockets}
-    {pendingBefore pendingAfter : layer.Pending (Frame U32)} {history : _}
-    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s ts dev set = ok (.Retry, s', dev', set'))
-    (live : ChainInv linkTakes (ipTakes R MB) linkInv ipInv
-      ⟨s.stack.link, s.stack.ip, pendingBefore⟩ history) :
-    ChainInv linkTakes (ipTakes R MB) linkInv ipInv
-      ⟨s'.stack.link, s'.stack.ip, pendingAfter⟩ history := by
-  have hWrite : TransportRetryNetworkWrite s.stack s'.stack :=
-    tcp_step_retry_network_write (before := ⟨s, dev, set⟩) (after := ⟨s', dev', set'⟩) step
-  exact hWrite.keeps_network_history linkLaws ipLaws live
 
 end StackGlue.Poll

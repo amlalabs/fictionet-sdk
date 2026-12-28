@@ -173,40 +173,6 @@ private theorem borrow_receive_payload
     exact thenOk start (thenOk add read)
   · rw [reads, UdpQueue.octetsOf, List.slice, value, Nat.add_sub_cancel_left]
 
-/-- The short-buffer result retains the complete borrowed socket set and buffer.
-The original head is still available to a later fitting receive. -/
-theorem borrowed_udp_recv_truncated (ss : AppBorrowSockets) (h : sockets.UdpHandle)
-    (idx : Usize) (row : BorrowRow) (m : Meta) (rest : List Meta) (met : Slice Meta)
-    (pay out : Slice U8)
-    (handle : sockets.udp.UdpSockets.row_of borrowUdpSockMem ss.udp h = ok (.Ok idx))
-    (read : ss.udp.udp.rows.val[idx.val]? = some row)
-    (view : UdpQueue.View bMetaRead bPayRead row.rx (m :: rest) met pay)
-    (optionless : ∃ src check, m.entry = .Datagram src check 0#usize)
-    (short : out.length < (UdpQueue.octetsOf pay.val m).length) :
-    borrowedUdpRecv ss h out = ok (.Err .Truncated, ss, out) := by
-  obtain ⟨src, check, entry⟩ := optionless
-  have noOptions : Meta.options m = ok 0#usize := by unfold Meta.options; rw [entry]
-  have front := UdpQueue.front_view bMetaRead bMetaWrite bPayRead bPayWrite view
-  obtain ⟨payload, data, exactData⟩ := borrow_receive_payload row.rx m rest met pay view noOptions
-  have tooShort : out.len < payload.len := by
-    change out.len.val < payload.len.val
-    simpa [Slice.len, Slice.length, exactData] using short
-  have run : sockets.udp_calls.UdpSockets.recv_slice borrowUdpSockMem ss.udp h out =
-      ok (.Err .Truncated, ss.udp, out) := by
-    unfold sockets.udp_calls.UdpSockets.recv_slice
-    apply thenOk handle
-    apply thenOk (borrow_mutable_row ss.udp idx row read)
-    apply thenOk front
-    apply thenOk data
-    simp only [tooShort, ↓reduceIte]
-    change ok ((core.result.Result.Err .Truncated :
-      core.result.Result (Usize × sockets.udp.UdpTo) sockets.udp.UdpRecvError),
-      { ss.udp with udp := { ss.udp.udp with rows := ss.udp.udp.rows.set_opt idx (some row) } },
-      out) = _
-    rw [borrow_restore_row ss.udp idx row read]
-  unfold borrowedUdpRecv
-  exact thenOk (a := (ss.udp, fun udp => { ss with udp })) rfl (thenOk run rfl)
-
 /-- An optionless datagram at a resolved borrowed socket's receive head is read
 by `borrowedUdpRecv` with exact byte count, copied prefix, and endpoints; when
 the datagram was the sole queued entry, a second `borrowedUdpRecv` returns
@@ -269,47 +235,6 @@ theorem borrowed_udp_recv_observed_and_drained (ss : AppBorrowSockets) (h : sock
     ⟨nonempty, payload.len, next, copied, recvOk, exactLength, bytes⟩,
     borrowed_udp_recv_empty next h idx row' out handle' rowRead' empty'⟩
 
-/-- `source4_of` on a zero default source and an all-zero address table returns `0`. -/
-theorem borrow_source4_of_zeros :
-    source4_of (borrowUdpMemory .Off).AddressListInst 0#u32
-      fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE = ok 0#u32 := by
-  have hLoop : ∀ (k : Nat) (i : Usize), i.val + k = 4 →
-      source4_of_loop (Array.repeat 4#usize 0#u32).to_slice i = ok 0#u32 := by
-    intro k; induction k with
-    | zero =>
-      intro i hi
-      have hGe : ¬ i < (Array.repeat 4#usize 0#u32).to_slice.len := by
-        change ¬ i.val < (Array.repeat 4#usize 0#u32).to_slice.len.val
-        simp [Slice.len, Array.val_to_slice, Array.repeat_val]; omega
-      rw [source4_of_loop, ite_eq_right hGe]
-    | succ m ih =>
-      intro i hi
-      have hLt : i < (Array.repeat 4#usize 0#u32).to_slice.len := by
-        change i.val < (Array.repeat 4#usize 0#u32).to_slice.len.val
-        simp [Slice.len, Array.val_to_slice, Array.repeat_val]; omega
-      have hGet : Slice.index_usize (Array.repeat 4#usize 0#u32).to_slice i = ok 0#u32 := by
-        obtain ⟨x, hx, hxv⟩ := Library.ok_of_spec
-          (Slice.index_usize_spec (Array.repeat 4#usize 0#u32).to_slice i
-            (by simp [Slice.length, Array.val_to_slice, Array.repeat_val]; omega))
-        have hEq : x = 0#u32 := by
-          rw [hxv]; simp only [Array.val_to_slice, Array.repeat_val, List.getElem_replicate]
-        rwa [hEq] at hx
-      obtain ⟨i1, hAdd, hVal⟩ := Library.ok_of_spec
-        (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-      have hI1 : i1.val = i.val + 1 := hVal
-      rw [source4_of_loop, ite_eq_left hLt]
-      simp only [hGet, Std.bind_ok, UdpEffect.group4_eq, bne_self_eq_false,
-        Bool.false_and, Bool.false_eq_true, ↓reduceIte, hAdd]
-      exact ih i1 (by omega)
-  unfold source4_of
-  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-  have hIpv4 : (borrowUdpMemory .Off).AddressListInst.ipv4
-      fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE =
-      ok (Array.repeat 4#usize 0#u32).to_slice := by
-    unfold borrowUdpMemory fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
-    rfl
-  exact thenOk hIpv4 (hLoop 4 0#usize rfl)
-
 /-- `check` on IPv4 wildcard with zero default source returns `Unchecked`. -/
 theorem borrow_check_wildcard4_zero (addrs : UdpAddresses) :
     check borrowUdpMem.AddressListInst 0#u32 0#u128 addrs (.V4 (Array.repeat 4#usize 0#u8)) =
@@ -343,10 +268,8 @@ theorem borrow_check_sources_empty (q : Queue (Slice Meta) (Slice U8)) (s4 : U32
 #print axioms borrowedUdpRecv
 #print axioms BorrowedUdpReceiveObserved
 #print axioms borrowed_udp_recv_empty
-#print axioms borrowed_udp_recv_truncated
 #print axioms borrowed_udp_empty_no_observation
 #print axioms borrowed_udp_recv_observed_and_drained
-#print axioms borrow_source4_of_zeros
 #print axioms borrow_check_wildcard4_zero
 #print axioms borrow_check_wildcard6_zero
 #print axioms borrow_check_sources_empty

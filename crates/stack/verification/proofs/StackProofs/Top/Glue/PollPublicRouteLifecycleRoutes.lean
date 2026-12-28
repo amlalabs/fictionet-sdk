@@ -29,10 +29,7 @@ namespace StackGlue.Poll
 
 section RouteLifecycleActions
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-
-local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+variable {R MB : Usize} {D : Type}
 
 /-- `InterfaceOf.new` starts with empty context routes and empty installed
 static routes, establishing `InstalledContextRoutes` unconditionally. -/
@@ -77,75 +74,8 @@ inductive PublicRouteAction where
   | configure (addressing : iface.Addressing) (applied : Bool)
   | poll (timestamp : time.Instant) (answer : iface.PollResult)
 
-/-- One concrete public step in a route-capable `configure`/`poll` lifecycle,
-with real `InterfaceOf.configure` and `InterfaceOf.poll` equalities and no
-empty-route restriction. -/
-inductive PublicRouteStep
-    (driver : device.Device D)
-    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) :
-    State → PublicRouteAction → State → Prop where
-  | configure {before after : State} (addressing : iface.Addressing) (applied : Bool)
-      (ran : iface.InterfaceOf.configure before.ifaceState addressing = ok (applied, after.ifaceState))
-      (devEq : after.dev = before.dev) (sockEq : after.sockets = before.sockets) :
-      PublicRouteStep driver tcp udp before (.configure addressing applied) after
-  | poll {before after : State} (timestamp : time.Instant) (answer : iface.PollResult)
-      (ran : iface.InterfaceOf.poll driver tcp udp before.ifaceState timestamp before.dev before.sockets =
-        ok (answer, after.toTuple)) :
-      PublicRouteStep driver tcp udp before (.poll timestamp answer) after
-
-/-- Finite action-indexed sequence of interleaved public `InterfaceOf.configure`
-(accepted with arbitrary nonempty or empty routes, or refused) and
-`InterfaceOf.poll` calls. -/
-inductive PublicRouteSequence
-    (driver : device.Device D)
-    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) :
-    State → List PublicRouteAction → State → Prop where
-  | nil (s : State) : PublicRouteSequence driver tcp udp s [] s
-  | cons {s₁ s₂ s₃ : State} {act : PublicRouteAction} {rest : List PublicRouteAction}
-      (step : PublicRouteStep driver tcp udp s₁ act s₂)
-      (tail : PublicRouteSequence driver tcp udp s₂ rest s₃) :
-      PublicRouteSequence driver tcp udp s₁ (act :: rest) s₃
-
-/-- Append two route-capable public sequences. -/
-theorem PublicRouteSequence.append
-    {driver : device.Device D}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s₁ s₂ s₃ : State} {acts₁ acts₂ : List PublicRouteAction}
-    (first : PublicRouteSequence driver tcp udp s₁ acts₁ s₂)
-    (second : PublicRouteSequence driver tcp udp s₂ acts₂ s₃) :
-    PublicRouteSequence driver tcp udp s₁ (acts₁ ++ acts₂) s₃ := by
-  induction first with
-  | nil _ => exact second
-  | cons step _ ih => exact .cons step (ih second)
-
-/-- Append a single route-capable public step to the end of a sequence. -/
-theorem PublicRouteSequence.snoc
-    {driver : device.Device D}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s₁ s₂ s₃ : State} {acts : List PublicRouteAction} {act : PublicRouteAction}
-    (prefixSeq : PublicRouteSequence driver tcp udp s₁ acts s₂)
-    (last : PublicRouteStep driver tcp udp s₂ act s₃) :
-    PublicRouteSequence driver tcp udp s₁ (acts ++ [act]) s₃ :=
-  prefixSeq.append (.cons last (.nil _))
-
-/-- Embed any pure `PollSequence` into `PublicRouteSequence`. -/
-theorem PublicRouteSequence.of_poll_sequence
-    {driver : device.Device D}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start out : State} {calls : List (time.Instant × iface.PollResult)}
-    (seq : PollSequence driver tcp udp start calls out) :
-    PublicRouteSequence driver tcp udp start
-      (calls.map (fun p => PublicRouteAction.poll p.1 p.2)) out := by
-  induction seq with
-  | nil s => exact .nil s
-  | cons step _ ih => exact .cons (.poll _ _ step) ih
-
 end RouteLifecycleActions
 
 #print axioms installedContextRoutes_of_iface_new
 #print axioms InstalledContextRoutes.of_same
-#print axioms PublicRouteSequence.append
-#print axioms PublicRouteSequence.snoc
-#print axioms PublicRouteSequence.of_poll_sequence
-
 end StackGlue.Poll

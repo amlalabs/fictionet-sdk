@@ -228,45 +228,7 @@ theorem loopback_native_take_final_fin_ack (host : AppVecTcpHost) (server client
       seqWire seqLift ackLift
   exact ⟨after, flows, closed, fin, report, normal, noAck, takes⟩
 
-theorem bare_ip_loopback_tcp_last_ack_ingress
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
-    {server receiver : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
-    (fourth : LoopbackTcpFourthClosePoll ifc ss packet server receiver extra)
-    (serverPort clientPort : U16)
-    (clientPortAt : receiver.incarnation.ends.local_port = clientPort)
-    (serverPortAt : receiver.incarnation.ends.remote_port = serverPort)
-    (network : receiver.incarnation.ends.network = loopbackFinalAckNet)
-    (state : server.incarnation.state = .LastAck)
-    (ends : server.incarnation.ends =
-      { network := loopbackFinalAckNet, local_port := serverPort, remote_port := clientPort })
-    (portsNe : serverPort ≠ clientPort)
-    (listener : ∀ spare, extra = some spare → spare.incarnation.state = .Listen)
-    (reads : LoopbackFinAckPredictionReads server) (ready : LoopbackFinAdvancingAckReady server)
-    (empty : server.send_buffer.len = 0#usize)
-    (clock : fourth.socketsAfter.tcp.host.clock = 0#u64)
-    (cookie : fourth.socketsAfter.tcp.host.cookie_sent_at = none)
-    (count : fourth.socketsAfter.tcp.count ≠ 0#usize)
-    (sequence : seq.wire server.incarnation.recv.next = ok fourth.sequence)
-    (seqLift : seq.lift_seq server.incarnation.recv.next fourth.sequence = ok server.incarnation.recv.next)
-    (ackLift : seq.lift_seq server.incarnation.send.una fourth.acknowledgment = ok server.incarnation.send.max) :
-    ∃ (after : LoopbackTcpRow) (flows : _),
-      after.incarnation.state = .Closed ∧ after.incarnation.send.fin = .None ∧
-      after.reports.pending = true ∧ after.reports.close = .Normal ∧ after.incarnation.ack_owed = false ∧
-      let hostAfter : AppVecTcpHost := { fourth.socketsAfter.tcp.host with
-        rows := loopbackTcpRowsOf after (loopbackPureAckSentRow receiver) extra
-        reports_owed := true
-        flows }
-      iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-        fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩ (tableClocked fourth.socketsAfter 0#u64) =
-          ok (true, fourth.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets fourth.socketsAfter hostAfter) := by
-  obtain ⟨after, flows, closed, fin, report, normal, noAck, _, arrived⟩ :=
-    bare_ip_loopback_tcp_last_ack_ingress_with_row_frame fourth serverPort clientPort clientPortAt
-      serverPortAt network state ends portsNe listener reads ready empty clock cookie count sequence seqLift ackLift
-  exact ⟨after, flows, closed, fin, report, normal, noAck, arrived⟩
-
 #print axioms loopback_native_take_final_fin_ack_with_row_frame
 #print axioms bare_ip_loopback_tcp_last_ack_ingress_with_row_frame
 #print axioms loopback_native_take_final_fin_ack
-#print axioms bare_ip_loopback_tcp_last_ack_ingress
-
 end StackGlue.Poll

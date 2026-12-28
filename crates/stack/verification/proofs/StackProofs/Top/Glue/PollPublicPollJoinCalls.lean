@@ -36,20 +36,6 @@ theorem PublicPollMade.shows_all {before after : p.State} {device : List (Public
     fun op here => reached.lower.medium.trans (saw.bypass op here), saw.read, saw.overLimit⟩,
     saw.there, saw.quiet, saw.timed, here⟩
 
-theorem PublicPollMade.shows {before after : p.State} {call : PublicCall p before after} {m : PublicModel p}
-    {extra : PublicModel p → Prop} (reached : PublicReached p before m)
-    (ran : PublicPollMade (T := T) (told := told) p before after m call.DeviceCalls call.IpSteps extra) :
-    ∃ next seen, call.Valid p m next seen ∧ PublicReached p after next ∧ extra next := by
-  obtain ⟨next, seen, valid, there, _, _, here⟩ := ran.shows_all reached
-  exact ⟨next, seen, valid, there, here⟩
-
-theorem PublicPollMade.steps {before after : p.State} {call : PublicCall p before after} {m : PublicModel p}
-    {extra : PublicModel p → Prop} (reached : PublicReached p before m)
-    (ran : PublicPollMade (T := T) (told := told) p before after m call.DeviceCalls call.IpSteps extra) :
-    call.Steps m :=
-  let ⟨next, seen, valid, there, _⟩ := ran.shows reached
-  ⟨next, seen, valid, there⟩
-
 /-- A run of native steps of a poll leaves the receive limit of Link as it was. -/
 theorem PublicPollMade.limit {a b : p.State} {m : PublicModel p} {device : List (PublicDeviceEvent p.D) → Prop}
     {made : List (IpStepMade p.R p.MB p.TransportTurn) → Prop} {extra : PublicModel p → Prop}
@@ -128,13 +114,6 @@ theorem PublicCall.poll_made {before : p.State} {model : PublicModel p} (reached
   · rintro _ egress ⟨eff, timed, cfg, acquiring, first, routes, receive, advance, owed, entry, a, b, rfl⟩ c
     exact ⟨eff, timed, cfg, acquiring, first, input, routes, receive, egress, advance, owed, entry, prefix_, a, b, c, rfl⟩
 
-theorem PublicCall.poll_joins {before : p.State} {model : PublicModel p} (reached : PublicReached p before model)
-    {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
-    (ran : iface.InterfaceOf.poll p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
-      ok (answer, next.toTuple)) :
-    (PublicCall.poll (p := p) (before := before) timestamp answer next ran : PublicCall p before next).Steps model :=
-  PublicPollMade.steps reached (PublicCall.poll_made laws reached ran)
-
 /-- What `poll_egress` does before its egress loop: the clock, the routes that are due, the sockets
 synced and the reports pulled. None of it takes the device. -/
 theorem public_standalone_egress_entered {before next : p.State} {model : PublicModel p} (reached : PublicReached p before model)
@@ -196,14 +175,6 @@ theorem PublicCall.pollEgress_made {before : p.State} {model : PublicModel p} (r
     exact ⟨eff, timed, cfg, synced, isIp, entry, mid, changed, swept, answer, next, acquiring, first, routes, pull, egress,
       run, sockets_, a, b, c, rfl⟩
 
-theorem PublicCall.pollEgress_joins {before : p.State} {model : PublicModel p} (reached : PublicReached p before model)
-    {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
-    (ran : iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp before.ifaceState timestamp before.dev
-      before.sockets = ok (answer, next.toTuple)) :
-    (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran :
-      PublicCall p before next).Steps model :=
-  PublicPollMade.steps reached (PublicCall.pollEgress_made laws reached ran)
-
 /-- The native steps of `tell_ip_addrs`: TCP is given the interface's clock, the sockets sync, and each layer hands up
 what it owes. No transport asks IP to send in them. -/
 theorem public_told_ran {before : p.State} {m : PublicModel p} (at_ : PublicPollAt p before m) {next : p.Iface}
@@ -234,8 +205,6 @@ theorem public_told_ran {before : p.State} {m : PublicModel p} (at_ : PublicPoll
       ⟨⟨⟨h.1, at'.pull_phase_places pull⟩, all.unasked⟩, all⟩) device
   exact PublicPollRan.still_ at_ pulled chain made.idle ⟨synced, syncs, made⟩ (fun _ _ h => h) made.others
 
-#print axioms PublicCall.poll_joins
-#print axioms PublicCall.pollEgress_joins
 #print axioms public_told_ran
 
 end StackGlue.Poll

@@ -26,9 +26,6 @@ def AddressesSet (p : PublicProfile) : Prop := ∀ old new, ∃ kept, p.udp.set_
 theorem addressesSet_owned {D : Type} (R MB : Usize) (driver : device.Device D) (boot : fictionet_layer_udp.Bootstrap) :
     AddressesSet (.owned R MB driver boot) := fun _ new => ⟨new, rfl⟩
 
-theorem addressesSet_borrowed {D : Type} (R MB : Usize) (driver : device.Device D)
-    (boot : fictionet_layer_udp.Bootstrap) : AddressesSet (.borrowed R MB driver boot) := fun _ new => ⟨new, rfl⟩
-
 variable {p : PublicProfile} {before : p.State} {m : PublicModel p} {one : p.TcpTable}
 
 local notation "UdpMem" => p.udp.fictionet_layer_udpmemoryMemoryInst

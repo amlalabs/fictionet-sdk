@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollTcpSentIpPrepareNone
+import StackProofs.Top.Glue.PollTcpSentIpWrapFields
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendTcpIp
 import StackProofs.Effect.Tx.PrepareTcpEth
@@ -144,89 +144,5 @@ theorem tcp_step_sent_ip_step
           · simp only [ok.injEq, Prod.mk.injEq] at hemit
             obtain ⟨rfl, -, -⟩ := hemit; exact ⟨hprepIp.2, Or.inl hprepIp.1⟩
 
-/-- On `went = .Full`, `InterfaceOf.tcp_step` leaves `ip` and `last_now` verbatim unchanged. -/
-theorem tcp_step_full_ip_state_eq
-    {D TM UM TE UE B G C O U P Rows Addr : Type}
-    {driver : device.Device D} {now : time.Instant}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
-    {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set =
-      ok (.Full, s', dev', set')) :
-    s'.stack.ip = s.stack.ip ∧ s'.stack.last_now = s.stack.last_now := by
-  unfold iface.egress.InterfaceOf.tcp_step at step
-  cases isIp with
-  | true =>
-    simp only [↓reduceIte] at step
-    obtain ⟨⟨tis, st1, _⟩, hprep, step⟩ := Library.bind_ok_inv step; simp only [uncurry_apply_pair] at step
-    cases tis with
-    | None | Retry => cases (Library.ok_pair_inj step).1
-    | Emit plan =>
-      have hprepIp : st1.ip = s.stack.ip ∧ st1.last_now = s.stack.last_now := by
-        cases StackEffect.Tx.PrepareTcpIp.of_run hprep; exact ⟨rfl, rfl⟩
-      obtain ⟨⟨sent, st2, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step; simp only [uncurry_apply_pair] at step
-      cases sent with
-      | true => simp only [↓reduceIte] at step; cases (Library.ok_pair_inj step).1
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at step
-        obtain ⟨-, hs', -, -⟩ := step
-        cases StackEffect.Tx.SendTcpIp.of_run hsend
-        rw [← hs']; exact hprepIp
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at step
-    obtain ⟨⟨tes, st1, _⟩, hprep, step⟩ := Library.bind_ok_inv step; simp only [uncurry_apply_pair] at step
-    cases tes with
-    | None | Retry => cases (Library.ok_pair_inj step).1
-    | Emit plan =>
-      have hprepIp : st1.ip = s.stack.ip ∧ st1.last_now = s.stack.last_now := by
-        cases StackEffect.Tx.PrepareTcpEth.of_run hprep with
-        | emit _ _ _ _ _ => exact ⟨rfl, rfl⟩
-      obtain ⟨⟨sent, st2, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step; simp only [uncurry_apply_pair] at step
-      cases sent with
-      | true => simp only [↓reduceIte] at step; cases (Library.ok_pair_inj step).1
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at step
-        obtain ⟨-, hs', -, -⟩ := step
-        cases StackEffect.Tx.SendTcpEth.of_run hsend with
-        | refused _ =>
-          rw [← hs']
-          exact hprepIp
-
-/-- Native TCP `.Sent` preserves direct raw `(ipLayer R MB).prepare ip tick = ok (none, ip)`
-unconditionally on both media. -/
-theorem tcp_step_sent_keeps_ip_prepare_none
-    {D TM UM TE UE B G C O U P Rows Addr : Type}
-    {driver : device.Device D} {now : time.Instant}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
-    {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set =
-      ok (.Sent, s', dev', set'))
-    (hprep : (ipLayer R MB).prepare s.stack.ip s.stack.last_now = ok (none, s.stack.ip)) :
-    (ipLayer R MB).prepare s'.stack.ip s'.stack.last_now = ok (none, s'.stack.ip) := by
-  obtain ⟨hclock, hsame | ⟨req, buf, buf', hwrap⟩⟩ := tcp_step_sent_ip_step step
-  · rw [hclock, hsame]; exact hprep
-  · rw [hclock]; exact ip_wrap_keeps_prepare_none hprep hwrap
-
-/-- Native TCP `.Sent` preserves every IP field and cache-expiry bound in
-`IpWrapFieldsPreserved` unconditionally on both media. -/
-theorem tcp_step_sent_ip_fields_preserved
-    {D TM UM TE UE B G C O U P Rows Addr : Type}
-    {driver : device.Device D} {now : time.Instant}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
-    {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set =
-      ok (.Sent, s', dev', set')) :
-    s'.stack.last_now = s.stack.last_now ∧
-    (s'.stack.ip = s.stack.ip ∨ IpWrapFieldsPreserved s.stack.ip s'.stack.ip s.stack.last_now) := by
-  obtain ⟨hclock, hsame | ⟨_, _, _, hwrap⟩⟩ := tcp_step_sent_ip_step step
-  · exact ⟨hclock, Or.inl hsame⟩
-  · exact ⟨hclock, Or.inr (ip_wrap_fields_preserved hwrap)⟩
-
 #print axioms tcp_step_sent_ip_step
-#print axioms tcp_step_full_ip_state_eq
-#print axioms tcp_step_sent_ip_fields_preserved
-#print axioms tcp_step_sent_keeps_ip_prepare_none
-
 end StackGlue.Poll

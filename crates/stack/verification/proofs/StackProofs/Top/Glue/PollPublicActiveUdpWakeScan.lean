@@ -263,44 +263,6 @@ theorem udp_wake_answer (mem : memory.Memory UM U P Rows Addr)
         fun i sock tx => all i (Nat.zero_le _) (inside tx) sock tx
     · exact .quiet recorded call fun i sock tx => none_ i (Nat.zero_le _) (inside tx) sock tx
 
-/-- Zero exactly when a queued datagram may be tried now. -/
-theorem UdpWakeAnswer.zero_iff {mem : memory.Memory UM U P Rows Addr} {u : Udp UM U P Rows Addr}
-    {wake : U64} (answer : UdpWakeAnswer mem u wake) :
-    wake = 0#u64 ↔ ∃ i sock, UdpTxRow mem u.rows i sock ∧
-      (u.deferred_at = core.num.U64.MAX ∨ sock.deferred = false) := by
-  have top : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max_eq, U64.rMax]
-  have zero : (0#u64 : U64).val = 0 := rfl
-  have big : 1 < U64.max := by scalar_tac
-  cases answer with
-  | turnFound undeferred _ _ first =>
-    obtain ⟨_, _, _, ⟨sock, tx⟩, _⟩ := first
-    exact ⟨fun _ => ⟨_, sock, tx, .inl undeferred⟩, fun _ => rfl⟩
-  | turnEmpty _ _ empty => exact ⟨fun eq => absurd eq (by decide), fun ⟨i, sock, tx, _⟩ => absurd tx (empty i sock)⟩
-  | ready _ _ row free => exact ⟨fun _ => ⟨_, _, row, .inr free⟩, fun _ => rfl⟩
-  | held recorded _ value _ all =>
-    refine ⟨fun eq => ?_, fun ⟨i, sock, tx, free⟩ => ?_⟩
-    · rw [eq, zero] at value; omega
-    · rcases free with free | free
-      · exact absurd free recorded
-      · rw [all i sock tx] at free; cases free
-  | quiet _ _ empty => exact ⟨fun eq => absurd eq (by decide), fun ⟨i, sock, tx, _⟩ => absurd tx (empty i sock)⟩
-
-/-- One before the maximum exactly when there are queued rows and all are deferred. -/
-theorem UdpWakeAnswer.held_iff {mem : memory.Memory UM U P Rows Addr} {u : Udp UM U P Rows Addr}
-    {wake : U64} (answer : UdpWakeAnswer mem u wake) :
-    wake.val = U64.max - 1 ↔ u.deferred_at ≠ core.num.U64.MAX ∧ (∃ i sock, UdpTxRow mem u.rows i sock) ∧
-      ∀ i sock, UdpTxRow mem u.rows i sock → sock.deferred = true := by
-  have top : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max_eq, U64.rMax]
-  have zero : (0#u64 : U64).val = 0 := rfl
-  have big : 1 < U64.max := by scalar_tac
-  cases answer with
-  | turnFound undeferred => exact ⟨fun eq => by omega, fun ⟨recorded, _⟩ => absurd undeferred recorded⟩
-  | turnEmpty undeferred => exact ⟨fun eq => by omega, fun ⟨recorded, _⟩ => absurd undeferred recorded⟩
-  | ready _ _ row free =>
-    exact ⟨fun eq => by omega, fun ⟨_, _, all⟩ => by rw [all _ _ row] at free; cases free⟩
-  | held recorded _ value some_ all => exact ⟨fun _ => ⟨recorded, some_, all⟩, fun _ => value⟩
-  | quiet _ _ empty => exact ⟨fun eq => by omega, fun ⟨_, ⟨i, sock, tx⟩, _⟩ => absurd tx (empty i sock)⟩
-
 /-- The maximum exactly when every send queue is empty, whatever is recorded as deferred. -/
 theorem UdpWakeAnswer.max_iff {mem : memory.Memory UM U P Rows Addr} {u : Udp UM U P Rows Addr}
     {wake : U64} (answer : UdpWakeAnswer mem u wake) :
@@ -319,8 +281,6 @@ theorem UdpWakeAnswer.max_iff {mem : memory.Memory UM U P Rows Addr} {u : Udp UM
   | quiet _ _ empty => exact ⟨fun _ => empty, fun _ => rfl⟩
 
 #print axioms udp_wake_answer
-#print axioms UdpWakeAnswer.zero_iff
-#print axioms UdpWakeAnswer.held_iff
 #print axioms UdpWakeAnswer.max_iff
 
 end StackGlue.Poll

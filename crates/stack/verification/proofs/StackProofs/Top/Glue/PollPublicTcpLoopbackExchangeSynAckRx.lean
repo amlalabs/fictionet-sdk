@@ -300,38 +300,8 @@ theorem bare_ip_loopback_tcp_syn_ack_rx_and_mask
     (by rw [p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostKey)
     p2.synAckTx.afterState p2.synAckTx.afterEnds (loopback_syn_tx_row_after_fields opened p1.synTx)
     synAckBytes hLen32 hEnc
-theorem bare_ip_loopback_tcp_syn_ack_rx
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
-    {serverPort clientPort : U16}
-    (hPortsNe : serverPort ≠ clientPort)
-    {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
-    {p1 : BareIpLoopbackPoll1SynOutcome opened}
-    (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1)
-    (synAckBytes : Slice U8) (hLen32 : synAckBytes.length = 32)
-    (hEnc : TcpSegmentRfc.tb synAckBytes.val =
-      TcpProtoSpec.WireRoundTrip.encode
-        (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
-        (loopbackSynAckSpec serverPort clientPort p2.synAckTx.srvIss32 p2.synAckTx.cliAck32)) :
-    ∃ (clientEstab : LoopbackTcpRow) (srvEdge64 : U64) (adv : Bool),
-      srvEdge64.val = p2.synAckTx.srvNext64.val + 8192 ∧
-      Tcp.take_with_mtu vecTcpMemory p2.synAckTx.hostAfter
-        (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) synAckBytes
-        .Taken false 0#u64 1500#u32 =
-        ok (.Row 1#usize,
-          { p2.synAckTx.hostAfter with
-            rows := loopbackTwoTcpRows p2.synAckTx.serverAfter clientEstab
-            advice_owed := adv }) ∧
-      LoopbackClientEstabFields clientEstab serverPort clientPort
-        p1.synTx.iss64 p1.synTx.next64 p2.synAckTx.srvIss64 p2.synAckTx.srvNext64 srvEdge64 := by
-  obtain ⟨client, edge, advice, edgeValue, take, fields, _⟩ :=
-    bare_ip_loopback_tcp_syn_ack_rx_and_mask hPortsNe p2 synAckBytes hLen32 hEnc
-  exact ⟨client, edge, advice, edgeValue, take, fields⟩
-
 #print axioms bare_ip_loopback_tcp_syn_ack_rx_in_table_and_mask
 #print axioms bare_ip_loopback_tcp_syn_ack_rx_and_mask
-#print axioms bare_ip_loopback_tcp_syn_ack_rx
 #print axioms bare_ip_loopback_tcp_syn_ack_rx_in_table
 
 end StackGlue.Poll

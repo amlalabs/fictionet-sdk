@@ -213,36 +213,6 @@ theorem udp_options_of_run {udp : sockets.UdpMemory UM UE U P Rows Addr} {us : U
     obtain rfl := Library.ok_inj ran
     exact .read slot es entry rowOf entries entryAt
 
-/-- `status` answers from the socket's row: `can_send` from the native length of
-its send queue, `can_recv` from that of its receive queue. -/
-inductive UdpStatusRead (udp : sockets.UdpMemory UM UE U P Rows Addr) (us : UdpSocks)
-    (handle : sockets.UdpHandle) :
-    core.result.Result sockets.udp.UdpStatus sockets.InvalidHandle → Prop where
-  | stale (rowOf : sockets.udp.UdpSockets.row_of udp us handle = ok (.Err ())) :
-      UdpStatusRead udp us handle (.Err ())
-  | missing (slot : Usize) (rowOf : sockets.udp.UdpSockets.row_of udp us handle = ok (.Ok slot))
-      (noRow : (udpRowsOf udp).row us.udp.rows slot = ok none) (status : sockets.udp.UdpStatus)
-      (closed : status.is_open = false ∧ status.can_send = false ∧ status.can_recv = false ∧
-        status.send_queue = 0#usize ∧ status.recv_queue = 0#usize) :
-      UdpStatusRead udp us handle (.Ok status)
-  | read (slot : Usize) (row : Socket U P) (sent held : Usize)
-      (rowOf : sockets.udp.UdpSockets.row_of udp us handle = ok (.Ok slot))
-      (rowAt : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
-      (sendQueue : Queue.octets
-        (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
-        (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
-        row.tx = ok sent)
-      (receiveQueue : Queue.octets
-        (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
-        (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
-        row.rx = ok held) :
-      UdpStatusRead udp us handle (.Ok
-        { endpoint := ⟨row.address, row.port⟩, is_open := row.port != 0#u16
-          can_send := row.tx.len < us.queue_entries, can_recv := row.rx.len > 0#usize
-          packet_recv_capacity := us.queue_entries, packet_send_capacity := us.queue_entries
-          payload_recv_capacity := us.queue_bytes, payload_send_capacity := us.queue_bytes
-          send_queue := sent, recv_queue := held })
-
 #print axioms udp_send_slice_refused_of_run
 #print axioms udp_set_options_of_run
 #print axioms udp_take_error_of_run

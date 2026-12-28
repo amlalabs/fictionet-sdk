@@ -10,9 +10,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 /-- The actual wake calculation of a timestamp query. -/
@@ -76,46 +75,6 @@ theorem PollDelayRead.of_run {s s' : iface.InterfaceOf R MB} {set : Sockets} {ti
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
     exact ⟨⟨base, some at_, effective, absolute, ⟨⟨micros⟩, rfl, delay⟩⟩, rfl⟩
 
-/-- These queries read the socket set and return the complete native answer. -/
-inductive NativePublicWakeRead (tcp : sockets.TcpMemory TM TE B G C O)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr) (before after : State) : Type where
-  | atTime (timestamp : time.Instant) (answer : Option time.Instant)
-      (ran : iface.InterfaceOf.poll_at tcp udp before.ifaceState timestamp before.sockets =
-        ok (answer, after.ifaceState))
-      (sockets : after.sockets = before.sockets) (device : after.dev = before.dev) :
-      NativePublicWakeRead tcp udp before after
-  | delay (timestamp : time.Instant) (answer : Option time.Duration)
-      (ran : iface.InterfaceOf.poll_delay tcp udp before.ifaceState timestamp before.sockets =
-        ok (answer, after.ifaceState))
-      (sockets : after.sockets = before.sockets) (device : after.dev = before.dev) :
-      NativePublicWakeRead tcp udp before after
-
-def NativePublicWakeRead.Observation {before after : State}
-    (call : NativePublicWakeRead tcp udp before after) : Prop :=
-  match call with
-  | .atTime timestamp answer _ _ _ => PollAtRead tcp udp before.ifaceState before.sockets timestamp answer
-  | .delay timestamp answer _ _ _ => PollDelayRead tcp udp before.ifaceState before.sockets timestamp answer
-
-theorem NativePublicWakeRead.observe {before after : State} (call : NativePublicWakeRead tcp udp before after) :
-    call.Observation ∧ after = before := by
-  cases call with
-  | atTime _ _ ran sockets device =>
-    obtain ⟨seen, ifaceEq⟩ := PollAtRead.of_run ran
-    refine ⟨seen, ?_⟩
-    cases before
-    cases after
-    simp only [EgressState.mk.injEq]
-    exact ⟨ifaceEq, device, sockets⟩
-  | delay _ _ ran sockets device =>
-    obtain ⟨seen, ifaceEq⟩ := PollDelayRead.of_run ran
-    refine ⟨seen, ?_⟩
-    cases before
-    cases after
-    simp only [EgressState.mk.injEq]
-    exact ⟨ifaceEq, device, sockets⟩
-
 #print axioms PollAtRead.of_run
 #print axioms PollDelayRead.of_run
-#print axioms NativePublicWakeRead.observe
-
 end StackGlue.Poll

@@ -176,21 +176,4 @@ theorem udpQueue_reserve_appended {refM : core.convert.AsRef M (Slice Meta)}
   obtain rfl := Library.ok_inj (queued.view.hmeta.symm.trans read)
   exact ⟨waited, met', pay', queued.view, queued.pay_len, queued.older, queued.newest, many, queued.packed⟩
 
-/-- Appending an entry whose octets are already in its run is the same as `push` of
-those octets. Where storage written back as it was is the same storage, as it is for
-owned and borrowed memory, the queues are equal. -/
-theorem udpQueue_push_of_reserve {refM : core.convert.AsRef M (Slice Meta)}
-    {mutM : core.convert.AsMut M (Slice Meta)} {refP : core.convert.AsRef P (Slice U8)}
-    {mutP : core.convert.AsMut P (Slice U8)} (metas : SliceLawful refM mutM) (payload : SliceLawful refP mutP)
-    (keeps : SliceKeeps mutP) {before after : Queue M P} {es : List Meta} {met : Slice Meta}
-    {loc rem : addresses.Address} {port : U16} {entry : Entry} {place : Usize} {data pay : Slice U8}
-    (view : UdpQueue.View refM refP before es met pay)
-    (ran : Queue.reserve refM mutM refP mutP before loc rem port entry (Slice.len data) = ok (some place, after))
-    (there : udpRunAt pay.val place.val data.length = data.val) :
-    Queue.push refM mutM refP mutP before loc rem port entry data = ok (true, after) := by
-  obtain ⟨_, _, mutable, push⟩ := UdpLayerTop.push_of_reserve refM mutM refP mutP (UdpLayerRfc.Lawful.of_chain metas)
-    (UdpLayerRfc.Lawful.of_chain payload) view ran there
-  rw [keeps _ _ _ mutable] at push
-  exact push
-
 end StackGlue.Poll

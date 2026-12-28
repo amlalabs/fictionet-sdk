@@ -44,28 +44,6 @@ theorem PublicReached.station_at (reached : PublicReached p state model)
   · exact publicStage_address_at (link := (unlimitedStack state.ifaceState.stack).link) fixed staged.link
   · exact publicRel_address_at (link := (unlimitedStack state.ifaceState.stack).link) fixed still.link
 
-/-- The frames the stack writes for TCP itself: a plan it made, and the driver's send of it. If the send
-answers true, the device was given octets with the address the log gives. -/
-theorem LinkAddressAt.sends_tcp {c₀ : _root_.Link.Calls.Config} {l : List LinkConfigEv}
-    {stack made after : Stack p.R p.MB} {host host' : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
-    {sockets next : p.Sockets} {plan : tx.EthPlan} {now : time.Instant} {dev dev' : p.D}
-    (at_ : LinkAddressAt c₀ l stack.link) (ethernet : stack.link.medium = .Ethernet)
-    (planned : tx.Stack.prepare_tcp_eth p.tcp.fictionet_layer_tcpmemoryMemoryInst stack host =
-      ok (.Emit plan, made, host'))
-    (sent : iface.egress.InterfaceOf.send_tcp_eth p.driver p.tcp p.udp made sockets plan now dev =
-      ok (true, after, next, dev')) :
-    ∃ octets back, p.driver.send (back (some octets)) = ok dev' ∧
-      (∃ buffer, iface.egress.lent p.driver dev now plan.frame_len = ok (some buffer, back) ∧
-        tx.Stack.emit_tcp_eth p.tcp.fictionet_layer_tcpmemoryMemoryInst made sockets.tcp.host plan buffer =
-          ok (after, next.tcp.host, octets)) ∧
-      frameSourceRead octets = (linkAddress c₀ l).hw := by
-  obtain ⟨fits, address, medium⟩ := prepare_tcp_eth_plan planned
-  obtain ⟨buffer, octets, back, lent, wrote, gave, source⟩ :=
-    send_tcp_eth_source (medium.trans ethernet) fits sent
-  exact ⟨octets, back, gave, ⟨buffer, lent, wrote⟩, by rw [frameSourceRead, source, address, at_.1]⟩
-
 #print axioms linkAddress_since_set
 #print axioms PublicReached.station_at
-#print axioms LinkAddressAt.sends_tcp
-
 end StackGlue.Poll

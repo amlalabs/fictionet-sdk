@@ -14,10 +14,8 @@ namespace StackGlue.Poll
 
 variable {UM UE U P Rows Addr : Type}
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
-local notation "memOf" udp => sockets.UdpMemory.fictionet_layer_udpmemoryMemoryInst udp
 local notation "rowsOf" udp => memory.Memory.fictionet_corelayerRowsSelf_RowsSocketInst (sockets.UdpMemory.fictionet_layer_udpmemoryMemoryInst udp)
 local notation "entriesOf" udp => sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp
-local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp) (sockets.UdpMemory.coreconvertAsMutSelf_EntriesSliceUdpEntryInst udp)
 
 theorem udpList_set_opt {α : Type} (l : List α) (i : Nat) (x : α) : l.set_opt i (some x) = l.set i x := by
   induction l generalizing i with
@@ -84,13 +82,6 @@ theorem udpSplitEntryWritten_of_back {udp : sockets.UdpMemory UM UE U P Rows Add
   ⟨entries, _, read, keep _ (by simp [Slice.length, Slice.set_opt_val_eq]), at_, by
     rw [Slice.set_opt_val_eq, udpList_set_opt]⟩
 
-/-- The place written holds `next` after the write. -/
-theorem UdpSplitEntryWritten.now {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UE} {slot : Usize}
-    {entry next : sockets.UdpEntry} (written : UdpSplitEntryWritten udp before after slot entry next) :
-    ∃ new, (entriesOf udp).as_ref after = ok new ∧ new.val[slot.val]? = some next := by
-  obtain ⟨old, new, _, readNew, at_, isNew⟩ := written
-  exact ⟨new, readNew, by rw [isNew]; exact List.getElem?_set_self (List.getElem?_eq_some_iff.1 at_).1⟩
-
 /-- A handle selects the entry written on its row, when the tag is kept. -/
 theorem UdpSplitEntryWritten.selects {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UdpSocks}
     {handle : sockets.UdpHandle} {slot : Usize} {entry next : sockets.UdpEntry}
@@ -149,17 +140,5 @@ theorem udpSplitRowWritten_of_back {udp : sockets.UdpMemory UM UE U P Rows Addr}
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (mutable.symm.trans mutable'))
   obtain ⟨count, each⟩ := laws.2.1 rows slot row back mutable next
   exact ⟨read, (each slot).trans (ite_eq_left rfl), count, fun j h => (each j).trans (ite_eq_right h)⟩
-
-/-- The addresses and the check do not depend on the row's send queue. -/
-theorem udpSplitEnds_tx {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks} {row : Socket U P}
-    {RS MS : Usize} {st : fictionet_stack.Stack RS MS} {to_ : sockets.udp.UdpTo} {len : Usize} (tx : Queue U P) :
-    udpSplitEnds udp table st { row with tx := tx } to_ len = udpSplitEnds udp table st row to_ len := rfl
-
-/-- What native code finds for a send does not depend on the row's send queue. -/
-theorem udpSendEnds_tx {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks}
-    {R MB : Usize} (st : Stack R MB) (mode : fictionet_interface_datagrams.DfMode) (row : Socket U P) (tx : Queue U P)
-    (to_ : sockets.udp.UdpTo) (len : Usize) :
-    udpSendEnds udp table st mode { row with tx := tx } to_ len = udpSendEnds udp table st mode row to_ len := by
-  cases mode <;> rfl
 
 end StackGlue.Poll
