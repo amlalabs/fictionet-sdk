@@ -100,7 +100,8 @@ instance of the same text. `StepOf` is the native one.
   to it again: such a packet may be lost.
 * That a segment which TCP left alone because its queue of owed resets was full is offered to it again: such a
   segment may be lost, and then no reset goes for it. TCP's rules let it leave a segment that may owe a reset for
-  as long as they are not finished, so not only while that queue is full.
+  as long as they are not finished, so not only while that queue is full. A SYN that owes none it may leave only
+  while the resets of its pair do not fit in that queue (`TcpBusy`).
 * `NoSyn.over` takes an unanswered question for any next hop as a cause, not for the path's own alone.
 * `LinkEvent.dropped`, a reply dropped for an address the host gave up, is an act of Link's own, and is
   allowed only when the address is not held.
@@ -151,7 +152,8 @@ take every IPv6 address shown. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerHost IpLayerTop UdpLayerTop Machines Machines.Calls
 open TcpProtoSpec.HostForm (names)
-open TcpProtoSpec.HostCalls (tcpHostConfig tcpNameId toHostLog)
+open TcpProtoSpec.HostCalls
+  (CallsBelow MayOweReset SynBehindResets tcpEndpointConfig tcpHostConfig tcpNameId toHostLog)
 
 set_option autoImplicit false
 
@@ -163,6 +165,15 @@ noncomputable section
 
 /-! ## The records -/
 
+/-- When TCP may leave a segment alone: its rules are not finished, and the segment may owe a reset, or it is a SYN and the
+resets that go before its answer do not all fit in the places the host has for resets. -/
+def TcpBusy (o : Offsets) (s : Settings) (log : List TcpLayerTopJoin.TcpSettleEv)
+    (b : CallsBelow fictionet_interface_datagrams.IcmpMessage) : Prop :=
+  let log' := TcpLayerTopJoin.project log
+  ¬ (tcpRules o s).Finished log ∧
+    (MayOweReset (tcpHost o s) s.tcpKey 0 tcpEndpointConfig (s.cookieKey.map o.cookie) log' b ∨
+      ∃ st first, SynBehindResets log' b st first ∧ s.tcp.resets.val < st.replies.length + first.length)
+
 /-- The records meet the rules of the four layers. -/
 structure RecordsHold (o : Offsets) (s : Settings) (r : Records) : Prop where
   crossed : Crossed o s r
@@ -170,8 +181,7 @@ structure RecordsHold (o : Offsets) (s : Settings) (r : Records) : Prop where
   linkLeft : LeftOnly (linkRules s) _root_.Link.Calls.linkReading
     (fun log _ => ¬ (linkRules s).Finished log) r.linkLog r.linkEvents
   ipLeft : LeftOnly (ipRules s) RfcFormIpReading.ipReading (IpBusy s.ip (ipStart s)) r.ipLog r.ipEvents
-  tcpLeft : LeftOnly (tcpRules o s) TcpLayerTopJoin.tcpReadingWithSettle
-    (fun log _ => ¬ (tcpRules o s).Finished log) r.tcpLog r.tcpEvents
+  tcpLeft : LeftOnly (tcpRules o s) TcpLayerTopJoin.tcpReadingWithSettle (TcpBusy o s) r.tcpLog r.tcpEvents
   /-- Every connection on record can be read with the option values that the host takes (`Took`): of one that cannot,
   `ConnectionNow` is false for ever, and no duty would bind it. -/
   read : ∀ nm, tcpNameId nm ∈ names (toHostLog (TcpLayerTopJoin.project r.tcpLog)) →

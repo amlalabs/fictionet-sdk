@@ -281,7 +281,10 @@ Kinds:
   segment for which there is no connection and no listener (one with RST too,
   which gets no reply anyway), one that a listener or a connection in
   SYN-SENT or SYN-RECEIVED would answer with a reset, and a SYN that would
-  get a cookie. Every other segment is taken: one of a connection past
+  get a cookie. A SYN without ACK is not taken either while resets are owed
+  for its own pair and the queue has no place for all of them: they were due
+  before it came (ABORT, 3.10.5), and an answer that left first would open a
+  connection that they may end. Every other segment is taken: one of a connection past
   SYN-RECEIVED always, unless a timer has just ended that connection. A peer
   that sends again gets its reset then, if the queue has a place; one that
   does not send again gets none. The rules allow this by name (`controlOnly`

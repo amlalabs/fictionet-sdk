@@ -892,6 +892,62 @@ def HostReceiveRefusedOk (log : List (CallsEv Message)) (settled : Nat → Nat �
     why = .connectionDoesNotExist ∧
       (settled i nm ∨ NameGivenUp (log.take i) nm)
 
+/-- A segment that could owe a stateless `<RST>` while the bounded owed-reset ring is full: unmatched CLOSED
+ports, a LISTEN ACK or a LISTEN SYN with no send room, `SYN-SENT` / `SYN-RECEIVED` with ACK, or a TCB whose
+close or timeout timer may close it on `tick`: the probes of a closed window that go unanswered end the
+connection at R2 (RFC 9293 §3.8.3). -/
+def MayOweReset {Secret Message : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat) (cfg : EndpointConfig)
+    (cookies : Option Cookie.Tag) (log : List (CallsEv Message)) (b : CallsBelow Message) : Prop :=
+  match b with
+  | .host (.segment src dst s) =>
+      let hdr := parseHeader s.bytes
+      ∃ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies ∧
+        (((∀ p ∈ (held cs (toHostLog log)).tcbs,
+            ¬ (p.localSocket.address = dst ∧ p.remoteSocket.address = src ∧
+               p.localSocket.port = hdr.dstPort ∧ p.remoteSocket.port = hdr.srcPort)) ∧
+          (∀ w ∈ (held cs (toHostLog log)).listening,
+            ¬ (w.port = hdr.dstPort ∧ (w.address = none ∨ w.address = some dst)))) ∨
+         ((hdr.flags.rst = false ∧ hdr.flags.ack = true ∧
+           (∀ p ∈ (held cs (toHostLog log)).tcbs,
+             ¬ (p.localSocket.address = dst ∧ p.remoteSocket.address = src ∧
+                p.localSocket.port = hdr.dstPort ∧ p.remoteSocket.port = hdr.srcPort)) ∧
+           ∃ w ∈ (held cs (toHostLog log)).listening,
+             w.port = hdr.dstPort ∧ (w.address = none ∨ w.address = some dst)) ∨
+          (listenSynNeedsReset (cfgOf secret).mmsSAtOpen cs (toHostLog log) src dst s ∨
+           synSentSynNeedsReset (cfgOf secret).mmsSAtOpen cs (toHostLog log) src dst s)) ∨
+         (hdr.flags.rst = false ∧
+          ∃ nm ∈ names (toHostLog log), ∃ c evs,
+            current (cs nm) (subLog nm (toHostLog log)).length = some (c, evs) ∧
+            ended (proj (entries evs)) = false ∧
+            c.pair.localSocket.address = dst ∧ c.pair.remoteSocket.address = src ∧
+            c.pair.localSocket.port = hdr.dstPort ∧ c.pair.remoteSocket.port = hdr.srcPort ∧
+            (((phase c.agreed (proj (entries evs)) = .synSent ∨
+               phase c.agreed (proj (entries evs)) = .synReceived ∨
+               (phase c.agreed (proj (entries evs)) = .start ∧ activeOpen evs = true)) ∧
+              hdr.flags.ack = true) ∨
+             timeWait c.agreed (proj (entries evs)) = true ∨
+             (earliestRtoPosition c.agreed (entries evs)).isSome = true ∨
+             (((userTimeoutNow (entries evs)).isSome = true ∨
+                2 ≤ keepAlivesUnanswered c.agreed (entries evs)) ∧
+              (keepAliveNow cfg (entries evs)).1 = true) ∨
+             (finWait2 c.agreed (proj (entries evs)) = true ∧
+              ∃ t, Entry.user t .release ∈ entries evs) ∨
+             (windowWaits c.agreed (entries evs) = true ∧
+              (windowProbes c.agreed (entries evs)).2.2.isSome = true))))
+  | _ => False
+
+/-- `b` is a SYN without ACK, one that asks to open, and `first` are resets owed for its pair that are not in the
+queue of replies yet. They were due before it came: ABORT has the reset sent in the call (RFC 9293 3.10.5). An
+answer that left before them would open a connection that the old reset may end. -/
+def SynBehindResets {Message : Type} (log : List (CallsEv Message)) (b : CallsBelow Message) (st : OwedState)
+    (first : List (Nat × QueuedReply)) : Prop :=
+  owedState log = some st ∧ first ≠ [] ∧ first.Sublist st.aborts ∧ match b with
+    | .host (.segment src dst s) =>
+        let hdr := parseHeader s.bytes
+        hdr.flags.syn = true ∧ hdr.flags.ack = false ∧ hdr.flags.rst = false ∧
+          ∀ reset ∈ first, reset.2.pair = ⟨⟨dst, hdr.dstPort⟩, ⟨src, hdr.srcPort⟩⟩
+    | _ => False
+
 /-- `rfc/tcp` read as core's `Rfc` for a whole TCP host in the call form:
 * `Allowed` asks for one reading of the whole log that `HostForm.form` allows
   and in which the timer of each kept segment runs (`TimerRunsWhileKept`). A
@@ -905,11 +961,8 @@ def HostReceiveRefusedOk (log : List (CallsEv Message)) (settled : Nat → Nat �
   `AckDeferredBelow`), every owed reply and abort reset has been drained
   (`owedState log = some OwedState.empty`), and every queued upward report has
   been pulled (`pendingReports log = some []`).
-* `controlOnly` covers segments that could owe a stateless `<RST>` while the
-  bounded owed-reset ring is full: unmatched CLOSED ports, a LISTEN ACK or a
-  LISTEN SYN with no send room, `SYN-SENT` / `SYN-RECEIVED` with ACK, or a TCB
-  whose close or timeout timer may close it on `tick`: the probes of a closed
-  window that go unanswered end the connection at R2 (RFC 9293 §3.8.3). -/
+* `controlOnly` covers the segments that TCP may leave when its queue of resets has no room: one that may
+  owe a reset (`MayOweReset`), and a SYN behind resets of its pair that are not in the queue yet (`SynBehindResets`). -/
 def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secret : Secret)
     (tolPpm : Nat) (cfg : EndpointConfig) (cookies : Option Cookie.Tag := none)
     (settled : Nat → Nat → Prop := fun _ _ => False) :
@@ -942,43 +995,7 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
   up := CallsEv.up
   down := CallsEv.down
   time := CallsEv.time
-  controlOnly log b := match b with
-    | .host (.segment src dst s) =>
-        let hdr := parseHeader s.bytes
-        ∃ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies ∧
-          (((∀ p ∈ (held cs (toHostLog log)).tcbs,
-              ¬ (p.localSocket.address = dst ∧ p.remoteSocket.address = src ∧
-                 p.localSocket.port = hdr.dstPort ∧ p.remoteSocket.port = hdr.srcPort)) ∧
-            (∀ w ∈ (held cs (toHostLog log)).listening,
-              ¬ (w.port = hdr.dstPort ∧ (w.address = none ∨ w.address = some dst)))) ∨
-           ((hdr.flags.rst = false ∧ hdr.flags.ack = true ∧
-             (∀ p ∈ (held cs (toHostLog log)).tcbs,
-               ¬ (p.localSocket.address = dst ∧ p.remoteSocket.address = src ∧
-                  p.localSocket.port = hdr.dstPort ∧ p.remoteSocket.port = hdr.srcPort)) ∧
-             ∃ w ∈ (held cs (toHostLog log)).listening,
-               w.port = hdr.dstPort ∧ (w.address = none ∨ w.address = some dst)) ∨
-            (listenSynNeedsReset (cfgOf secret).mmsSAtOpen cs (toHostLog log) src dst s ∨
-             synSentSynNeedsReset (cfgOf secret).mmsSAtOpen cs (toHostLog log) src dst s)) ∨
-           (hdr.flags.rst = false ∧
-            ∃ nm ∈ names (toHostLog log), ∃ c evs,
-              current (cs nm) (subLog nm (toHostLog log)).length = some (c, evs) ∧
-              ended (proj (entries evs)) = false ∧
-              c.pair.localSocket.address = dst ∧ c.pair.remoteSocket.address = src ∧
-              c.pair.localSocket.port = hdr.dstPort ∧ c.pair.remoteSocket.port = hdr.srcPort ∧
-              (((phase c.agreed (proj (entries evs)) = .synSent ∨
-                 phase c.agreed (proj (entries evs)) = .synReceived ∨
-                 (phase c.agreed (proj (entries evs)) = .start ∧ activeOpen evs = true)) ∧
-                hdr.flags.ack = true) ∨
-               timeWait c.agreed (proj (entries evs)) = true ∨
-               (earliestRtoPosition c.agreed (entries evs)).isSome = true ∨
-               (((userTimeoutNow (entries evs)).isSome = true ∨
-                  2 ≤ keepAlivesUnanswered c.agreed (entries evs)) ∧
-                (keepAliveNow cfg (entries evs)).1 = true) ∨
-               (finWait2 c.agreed (proj (entries evs)) = true ∧
-                ∃ t, Entry.user t .release ∈ entries evs) ∨
-               (windowWaits c.agreed (entries evs) = true ∧
-                (windowProbes c.agreed (entries evs)).2.2.isSome = true))))
-    | _ => False
+  controlOnly log b := MayOweReset cfgOf secret tolPpm cfg cookies log b ∨ ∃ st first, SynBehindResets log b st first
 
 /-- Collect the resolution operations without changing endpoint events. -/
 def resolutions (log : List (CallsEv Message)) : List ResolutionEvent :=
