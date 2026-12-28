@@ -24,7 +24,7 @@ import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.PlanNewTx
 import TcpLayer.Effect.Output.PlanNewInitial
 import TcpLayer.Effect.Output.PlanNewCold
-import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanNoResend
 import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Output.PlanOwed
 
@@ -53,7 +53,7 @@ where it starts. `plan_fast_kind` sorts a plan on a row in fast recovery (`FastR
 * the first unacknowledged segment owed again: `plan_first`'s segment (`plan_first_shape`: it
   has sequence space, and with an empty scoreboard it starts at SND.UNA);
 * a lost segment owed again, which is owed only while the round's budget has room;
-* a segment of `plan_new`: it starts at SND.NXT, goes only while the round's budget has room
+* a segment of `plan_no_resend`: it starts at SND.NXT, goes only while the round's budget has room
   and no partial acknowledgment is being repaired without SACK, and only with no resend owed
   or with `plan_resend` giving nothing.
 
@@ -67,7 +67,7 @@ def Repairing (c : conn.Conn B E) : Prop :=
   c.incarnation.congestion.repair = .Partial ∧
     (c.incarnation.send_cold.ep_partial = .Seen ∨ c.incarnation.resend = .First)
 
-/-- A plan of `plan_new` in fast recovery: quiet, or at SND.NXT while the round's budget has
+/-- A plan of `plan_no_resend` in fast recovery: quiet, or at SND.NXT while the round's budget has
 room and no partial acknowledgment is being repaired. -/
 def NewPlanKind (c : conn.Conn B E) (pl : output.Plan) : Prop :=
   PlanQuiet pl ∨
@@ -187,11 +187,11 @@ theorem new_cold_kind (c : conn.Conn B E) (u : U64) (pl : output.Plan) (F : Fast
       exact tail.right ⟨hiw, hclear⟩
   | tx _ _ htx => exact new_tx_kind iR iM eR eM c u false pl F htx
 
-/-- `plan_new` in fast recovery: `COLD_TX` is set, so the cold planner runs. -/
+/-- `plan_no_resend` in fast recovery: `COLD_TX` is set, so the cold planner runs. -/
 theorem new_kind (c : conn.Conn B E) (pl : output.Plan) (F : FastRow c)
-    (h : output.Conn.plan_new iR iM eR eM c = ok (.Segment pl)) :
+    (h : output.Conn.plan_no_resend iR iM eR eM c = ok (.Segment pl)) :
     NewPlanKind c pl := by
-  match (TcpEffect.plan_new_effect iR iM eR eM c (.Segment pl)).mp h with
+  match (TcpEffect.plan_no_resend_effect iR iM eR eM c (.Segment pl)).mp h with
   | .ack_only (o := o) _ _ _ ho hseg =>
     rw [TcpEffect.segment_or_nothing_eq] at hseg
     cases o with

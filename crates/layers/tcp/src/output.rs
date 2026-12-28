@@ -394,7 +394,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
             return Planned::Segment(plan);
         }
-        self.plan_new()
+        self.plan_no_resend()
     }
 
     /// The next portion of an oversized outstanding packet. Keep the
@@ -504,7 +504,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     Planned::Segment(p)
                 }
             }
-            None => self.plan_new(),
+            None => self.plan_no_resend(),
         }
     }
 
@@ -545,14 +545,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         matches!(self.plan_resend(), Some(resend) if resend.text > 0)
     }
 
-    /// New text, the FIN, a probe, a keep-alive or an owed acknowledgment.
+    /// What goes when nothing is sent again: new text, the FIN, a probe, a
+    /// keep-alive or an owed acknowledgment.
     #[allow(
         clippy::inline_always,
         clippy::too_many_lines,
         reason = "the body of plan_open: fast-path unsent and cold_mask guards stay inline"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    const fn plan_new(&self) -> Planned {
+    const fn plan_no_resend(&self) -> Planned {
         let unsent = self.unsent();
         #[allow(
             clippy::collapsible_if,
@@ -583,9 +584,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.plan_new_text(unsent, text)
     }
 
-    /// The rest of [`plan_new`](Self::plan_new) once `text` octets of the
+    /// The rest of [`plan_no_resend`](Self::plan_no_resend) once `text` octets of the
     /// `unsent` may go, with no `COLD_TX` work.
-    #[allow(clippy::inline_always, reason = "the hot body of plan_new")]
+    #[allow(clippy::inline_always, reason = "the hot body of plan_no_resend")]
     #[cfg_attr(not(feature = "small"), inline(always))]
     const fn plan_new_text(&self, unsent: u64, text: u64) -> Planned {
         let fin = self.fin_goes(text, unsent);
@@ -706,7 +707,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 | matches!(self.incarnation.resend, Resend::First))
     }
 
-    /// Cold path of [`plan_new`](Self::plan_new) when `COLD_TX` or `COLD_IW`
+    /// Cold path of [`plan_no_resend`](Self::plan_no_resend) when `COLD_TX` or `COLD_IW`
     /// is set (initial window segment count, ECN timer hold, SACK blocks reducing effective segment MSS, URG, etc.).
     #[cold]
     #[inline(never)]
@@ -755,7 +756,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         })
     }
 
-    /// [`plan_new`](Self::plan_new) while `COLD_IW` is set: as the hot
+    /// [`plan_no_resend`](Self::plan_no_resend) while `COLD_IW` is set: as the hot
     /// planner, or the `COLD_TX` one when that bit is set too, with the
     /// initial window's segment count.
     #[allow(clippy::inline_always, reason = "one call, from plan_new_cold")]
@@ -964,7 +965,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// window, ending by SND.UNA + SND.WND (RFC 9293 section 3.8.6.2.1:
     /// the sender sends no data past the right edge of the window). With
     /// no octet and no FIN to send again, none: what a pull sends is then
-    /// what [`plan_new`](Self::plan_new) plans.
+    /// what [`plan_no_resend`](Self::plan_no_resend) plans.
     fn plan_first(&self) -> Option<Plan> {
         let s = &self.incarnation.send;
         if (s.window == 0)

@@ -29,7 +29,7 @@ import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Conn.Unsent
 import TcpLayer.Effect.Output.PlanNewText
-import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanNoResend
 import TcpLayer.Effect.Output.PlanNewTx
 import TcpLayer.Effect.Output.PlanEcnHold
 import TcpLayer.Effect.Output.PlanNewCold
@@ -116,11 +116,11 @@ private theorem plan_new_text_zero_of_empty {B E : Type}
     | .no_ack .. => exact absurd heq TcpEffect.held_or_nothing_ne_segment
   exact go _ ((TcpEffect.plan_new_text_effect bR bM eR eM row 0#u64 0#u64 _).mp hrun) rfl
 
-private theorem plan_new_zero_of_empty {B E : Type}
+private theorem plan_no_resend_zero_of_empty {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (plan : output.Plan) (hempty : row.send_buffer.len = 0#usize)
-    (hrun : output.Conn.plan_new bR bM eR eM row = ok (.Segment plan)) :
+    (hrun : output.Conn.plan_no_resend bR bM eR eM row = ok (.Segment plan)) :
     plan.text = 0#u64 := by
   have hcast : UScalar.cast .U64 row.send_buffer.len = 0#u64 :=
     UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq, hempty]; rfl)
@@ -221,7 +221,7 @@ private theorem plan_new_zero_of_empty {B E : Type}
         rw [heq] at htx
         exact hnew_tx_empty r0 false htx
     exact goCold _ ((TcpEffect.plan_new_cold_effect bR bM eR eM r0 0#u64 _).mp hcold) rfl
-  have goNew : ∀ out, TcpEffect.PlanNewRun bR bM eR eM row out →
+  have goNew : ∀ out, TcpEffect.PlanNoResendRun bR bM eR eM row out →
       out = .Segment plan → plan.text = 0#u64 := by
     intro out run heq
     match run with
@@ -240,7 +240,7 @@ private theorem plan_new_zero_of_empty {B E : Type}
       rw [hunsent, Result.ok.injEq] at hu
       subst hu
       cases hpos
-  exact goNew _ ((TcpEffect.plan_new_effect bR bM eR eM row _).mp hrun) rfl
+  exact goNew _ ((TcpEffect.plan_no_resend_effect bR bM eR eM row _).mp hrun) rfl
 
 theorem plan_open_zero_of_empty {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -262,7 +262,7 @@ theorem plan_open_zero_of_empty {B E : Type}
     have hlen : row.send_buffer.len.val = 0 := by rw [hempty]; rfl
     omega
   | pathRetryAck _ _ _ _ _ ho1 => exact plan_text_zero_of_plan_ack bR bM eR eM _ (some _) _ ho1 rfl
-  | fresh _ _ _ hrun => exact plan_new_zero_of_empty bR bM eR eM row plan hempty hrun
+  | fresh _ _ _ hrun => exact plan_no_resend_zero_of_empty bR bM eR eM row plan hempty hrun
   | owed _ _ hrun =>
     have goOwed : ∀ out, TcpEffect.PlanOwedRun bR bM eR eM row out →
         out = .Segment plan → plan.text = 0#u64 := by
@@ -270,7 +270,7 @@ theorem plan_open_zero_of_empty {B E : Type}
       match run with
       | .none (new_ok := hn) .. =>
         rw [heq] at hn
-        exact plan_new_zero_of_empty bR bM eR eM row plan hempty hn
+        exact plan_no_resend_zero_of_empty bR bM eR eM row plan hempty hn
       | .held .. => cases heq
       | .held_ack (ack_some := ho1) .. =>
         have e := output.Planned.Segment.inj heq; subst e

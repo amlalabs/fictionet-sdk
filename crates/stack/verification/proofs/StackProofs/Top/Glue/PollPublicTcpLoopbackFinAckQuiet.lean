@@ -66,8 +66,8 @@ theorem loopback_native_fin_wait_two_plan_none (row : LoopbackTcpRow)
     intro h
     rw [sent] at h
     cases h.1
-  have new : output.Conn.plan_new bRef bMut eRef eMut row = ok .Nothing :=
-    (TcpEffect.plan_new_effect bRef bMut eRef eMut row _).2
+  have new : output.Conn.plan_no_resend bRef bMut eRef eMut row = ok .Nothing :=
+    (TcpEffect.plan_no_resend_effect bRef bMut eRef eMut row _).2
       (.warm_zero unsent cannotAckOnly fields.warm noText)
   have opened : output.Conn.plan_open bRef bMut eRef eMut row = ok .Nothing :=
     (TcpEffect.plan_open_effect bRef bMut eRef eMut row _).2

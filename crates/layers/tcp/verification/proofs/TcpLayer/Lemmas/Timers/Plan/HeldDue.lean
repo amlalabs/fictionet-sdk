@@ -105,8 +105,8 @@ theorem ProbeDue.new_tx (probe : ProbeDue row) {unsent : U64} {counted : Bool}
   exact go _ ((TcpEffect.plan_new_tx_effect iR iM eR eM row unsent counted _).mp run) rfl
 
 theorem ProbeDue.new_ (probe : ProbeDue row)
-    (run : output.Conn.plan_new iR iM eR eM row = ok .Held) : StampSpent row := by
-  match (TcpEffect.plan_new_effect iR iM eR eM row _).mp run with
+    (run : output.Conn.plan_no_resend iR iM eR eM row = ok .Held) : StampSpent row := by
+  match (TcpEffect.plan_no_resend_effect iR iM eR eM row _).mp run with
   | .ack_only (seg_ok := seg) .. => exact absurd seg TcpEffect.segment_or_nothing_not_held
   | .warm_zero (unsent_zero := read) (text_ok := planned) .. =>
     exact (probe.new_text read (fun _ => rfl) planned).elim

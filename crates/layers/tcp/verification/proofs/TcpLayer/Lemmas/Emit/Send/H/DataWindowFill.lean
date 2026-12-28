@@ -32,7 +32,7 @@ peer's window from SND.UNA, or is the one octet of a zero-window probe at SND.UN
 
 * `plan_window` (`TcpLayerTopEmitPlanWindow`): every segment `output.Conn.plan` plans (`crates/layers/tcp/src/output.rs`) has no text,
   ends by SND.UNA + SND.WND, or is one octet at or below SND.UNA (the zero-window probe of
-  `plan_first`, the persist probe of `plan_new` with SND.MAX = SND.UNA). New text is what
+  `plan_first`, the persist probe of `plan_no_resend` with SND.MAX = SND.UNA). New text is what
   `sendable_unsent` / `fits` / Limited Transmit allow (within SND.UNA + min(SND.WND, cwnd));
   `plan_first` and `plan_lost` cut a resend at `room = SND.UNA + SND.WND - start`.
 * `dataWindow_of_ctx`: text goes only once our SYN is acknowledged, so the specification's send

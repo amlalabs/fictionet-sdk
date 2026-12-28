@@ -31,7 +31,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Output.PlanLost
-import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanNoResend
 import TcpLayer.Effect.Output.PlanNewCold
 import TcpLayer.Effect.Output.PlanNewInitial
 import TcpLayer.Effect.Output.PlanOwed
@@ -105,7 +105,7 @@ private theorem plan_new_cold_facts {B E : Type}
     intro initialOn _
     exact (initialOn initialOff).elim
 
-theorem plan_new_counted_facts {B E : Type}
+theorem plan_no_resend_counted_facts {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pl : output.Plan)
@@ -114,7 +114,7 @@ theorem plan_new_counted_facts {B E : Type}
     (hiss_next : c.incarnation.send.iss.val ≤ c.incarnation.send.next.val)
     (hnext_max : c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
     (hntw : c.incarnation.state ≠ .TimeWait)
-    (h : output.Conn.plan_new iR iM eR eM c = ok (.Segment pl)) :
+    (h : output.Conn.plan_no_resend iR iM eR eM c = ok (.Segment pl)) :
     (PlanFacts c pl ∧ PlanNew c pl) ∧ PlanRespectsInitialWindow c pl := by
   have no_initial_of_not_cold :
       (c.incarnation.cold_mask &&& TcpEffect.planNewColdMask) = 0#u8 →
@@ -130,7 +130,7 @@ theorem plan_new_counted_facts {B E : Type}
     apply UScalar.eq_of_val_eq
     rw [UScalar.val_and, ← bit, ← Nat.and_assoc, zero]
     exact Nat.zero_and _
-  match (TcpEffect.plan_new_effect iR iM eR eM c (.Segment pl)).mp h with
+  match (TcpEffect.plan_no_resend_effect iR iM eR eM c (.Segment pl)).mp h with
   | .ack_only (o := o) _ _ _ ho hseg =>
     rw [TcpEffect.segment_or_nothing_eq] at hseg
     cases o with
@@ -155,7 +155,7 @@ theorem plan_new_counted_facts {B E : Type}
       hiss_una huna_max hiss_next hnext_max hntw htext_b htxt).1,
       no_initial_of_not_cold hnc⟩
 
-theorem plan_new_facts {B E : Type}
+theorem plan_no_resend_facts {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pl : output.Plan)
@@ -164,9 +164,9 @@ theorem plan_new_facts {B E : Type}
     (hiss_next : c.incarnation.send.iss.val ≤ c.incarnation.send.next.val)
     (hnext_max : c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
     (hntw : c.incarnation.state ≠ .TimeWait)
-    (h : output.Conn.plan_new iR iM eR eM c = ok (.Segment pl)) :
+    (h : output.Conn.plan_no_resend iR iM eR eM c = ok (.Segment pl)) :
     PlanFacts c pl ∧ PlanNew c pl :=
-  (plan_new_counted_facts iR iM eR eM c pl hiss_una huna_max hiss_next hnext_max hntw h).1
+  (plan_no_resend_counted_facts iR iM eR eM c pl hiss_una huna_max hiss_next hnext_max hntw h).1
 
 /-- One walk of `output.Conn.plan` for `PlanFacts` and `PlanCursor`. -/
 private theorem plan_walk {B E : Type}
@@ -263,14 +263,16 @@ private theorem plan_walk {B E : Type}
     | pathRetryAck _ _ _ _ _ ho =>
       exact planAtMax_of_new <| plan_ack_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) ho
     | fresh _ _ _ h =>
-      exact planAtMax_of_new <| plan_new_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) hntw h
+      exact planAtMax_of_new <| plan_no_resend_facts iR iM eR eM c pl (hiss hft) (huna_max hft)
+        hiss_nx (hnext_max hft) hntw h
     | owed _ resend h =>
       cases hres : c.incarnation.resend with
       | No => exact absurd hres resend
       | First =>
         cases (TcpEffect.plan_owed_effect iR iM eR eM c (.Segment pl)).mp h with
         | none _ hnew =>
-          exact planAtMax_of_new <| plan_new_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) hntw hnew
+          exact planAtMax_of_new <| plan_no_resend_facts iR iM eR eM c pl (hiss hft) (huna_max hft)
+            hiss_nx (hnext_max hft) hntw hnew
         | held_ack _ _ ho1 =>
           exact planAtMax_of_new <| plan_ack_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) ho1
         | direct hop _ =>
@@ -294,7 +296,8 @@ private theorem plan_walk {B E : Type}
       | Lost =>
         cases (TcpEffect.plan_owed_effect iR iM eR eM c (.Segment pl)).mp h with
         | none _ hnew =>
-          exact planAtMax_of_new <| plan_new_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) hntw hnew
+          exact planAtMax_of_new <| plan_no_resend_facts iR iM eR eM c pl (hiss hft) (huna_max hft)
+            hiss_nx (hnext_max hft) hntw hnew
         | held_ack _ _ ho1 =>
           exact planAtMax_of_new <| plan_ack_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) ho1
         | direct hop _ =>
@@ -378,7 +381,7 @@ theorem plan_gives_cursor {B E : Type}
 /-- **A planned segment with text at SND.MAX** (`output.Conn.plan`), whatever resend is owed,
 starts at SND.NXT and is a SYN, window-bounded text, a FIN alone, a persist probe or Limited
 Transmit (`PlanKind`): a resend owed plans its segment below SND.MAX (`plan_first_ok`,
-`plan_lost_within`) or falls back to `plan_new`. -/
+`plan_lost_within`) or falls back to `plan_no_resend`. -/
 theorem plan_text_at_max {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -468,14 +471,16 @@ theorem plan_owed_origin {B E : Type}
     | pathRetryAck _ _ _ _ _ ho =>
       exact Or.inl ((plan_ack_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) ho).2 occ).1
     | fresh _ _ _ h =>
-      exact Or.inl ((plan_new_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) hntw h).2 occ).1
+      exact Or.inl ((plan_no_resend_facts iR iM eR eM c pl (hiss hft) (huna_max hft)
+        hiss_nx (hnext_max hft) hntw h).2 occ).1
     | owed _ resend h =>
       cases hres : c.incarnation.resend with
       | No => exact absurd hres resend
       | First =>
         cases (TcpEffect.plan_owed_effect iR iM eR eM c (.Segment pl)).mp h with
         | none _ hnew =>
-          exact Or.inl ((plan_new_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) hntw hnew).2 occ).1
+          exact Or.inl ((plan_no_resend_facts iR iM eR eM c pl (hiss hft) (huna_max hft)
+            hiss_nx (hnext_max hft) hntw hnew).2 occ).1
         | held_ack _ _ ho1 =>
           exact Or.inl ((plan_ack_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) ho1).2 occ).1
         | direct hop _ =>
@@ -485,7 +490,8 @@ theorem plan_owed_origin {B E : Type}
       | Lost =>
         cases (TcpEffect.plan_owed_effect iR iM eR eM c (.Segment pl)).mp h with
         | none _ hnew =>
-          exact Or.inl ((plan_new_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) hntw hnew).2 occ).1
+          exact Or.inl ((plan_no_resend_facts iR iM eR eM c pl (hiss hft) (huna_max hft)
+            hiss_nx (hnext_max hft) hntw hnew).2 occ).1
         | held_ack _ _ ho1 =>
           exact Or.inl ((plan_ack_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) ho1).2 occ).1
         | direct hop _ =>

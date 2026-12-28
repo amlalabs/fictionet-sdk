@@ -729,7 +729,7 @@ public import FictionetLayerTcp.Groups.output_Conn_plan_new_initial
 public import FictionetLayerTcp.Groups.output_Conn_plan_limited_transmit
 public import FictionetLayerTcp.Groups.output_Conn_plan_new_cold
 public import FictionetLayerTcp.Groups.output_segment_or_nothing
-public import FictionetLayerTcp.Groups.output_Conn_plan_new
+public import FictionetLayerTcp.Groups.output_Conn_plan_no_resend
 public import FictionetLayerTcp.Groups.output_Conn_stamp_held
 public import FictionetLayerTcp.Groups.output_Conn_plan_again
 public import FictionetLayerTcp.Groups.output_Conn_plan_lost

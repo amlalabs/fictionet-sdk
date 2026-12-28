@@ -29,7 +29,7 @@ import TcpLayer.Effect.Output.PlanNewText
 import TcpLayer.Effect.Output.PlanNewTx
 import TcpLayer.Effect.Output.PlanNewInitial
 import TcpLayer.Effect.Output.PlanNewCold
-import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanNoResend
 import TcpLayer.Effect.Seq.Min64
 
 open Aeneas Aeneas.Std Result
@@ -426,10 +426,10 @@ theorem held_new {B E : Type}
     (cold : (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) ≠ 0)
     (finLt : ∀ at0 : U64, c.incarnation.send.fin = conn.Fin.Sent at0 → at0.val < c.incarnation.send.max.val)
     (occ : 0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
-    (h : output.Conn.plan_new bR bM eR eM c = ok (.Segment pl)) :
+    (h : output.Conn.plan_no_resend bR bM eR eM c = ok (.Segment pl)) :
     pl.seq.val < c.incarnation.send.max.val := by
   have tail := TcpLayerTopTimersBurstSent.textColdTail_of_tx c.incarnation.cold_mask cold
-  match (TcpEffect.plan_new_effect bR bM eR eM c (.Segment pl)).mp h with
+  match (TcpEffect.plan_no_resend_effect bR bM eR eM c (.Segment pl)).mp h with
   | .ack_only (o := o) _ _ _ ho hseg =>
     rw [TcpEffect.segment_or_nothing_eq] at hseg
     cases o with
@@ -625,8 +625,8 @@ theorem psh_new {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pl : output.Plan)
-    (h : output.Conn.plan_new bR bM eR eM c = ok (.Segment pl)) : PshOk c pl := by
-  match (TcpEffect.plan_new_effect bR bM eR eM c (.Segment pl)).mp h with
+    (h : output.Conn.plan_no_resend bR bM eR eM c = ok (.Segment pl)) : PshOk c pl := by
+  match (TcpEffect.plan_no_resend_effect bR bM eR eM c (.Segment pl)).mp h with
   | .ack_only (o := o) _ _ _ ho hseg =>
     rw [TcpEffect.segment_or_nothing_eq] at hseg
     cases o with

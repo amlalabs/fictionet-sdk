@@ -3,7 +3,7 @@ module
 public import FictionetLayerTcp.Groups.output_Conn_plan_owed
 import all FictionetLayerTcp.Groups.output_Conn_plan_owed
 public import FictionetLayerTcpCounted.output_Conn_plan_ack
-public import FictionetLayerTcpCounted.output_Conn_plan_new
+public import FictionetLayerTcpCounted.output_Conn_plan_no_resend
 public import FictionetLayerTcpCounted.output_Conn_plan_resend
 public import FictionetLayerTcpCounted.output_Conn_stamp_held
 public import CoreProofs.Lemmas.CountedBound
@@ -33,7 +33,7 @@ def output.Conn.plan_owed
       coreconvertAsMutESliceRunInst self
   match o with
   | none =>
-    output.Conn.plan_new coreconvertAsRefBSliceU8Inst
+    output.Conn.plan_no_resend coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self
   | some p =>
@@ -60,7 +60,7 @@ theorem output.Conn.plan_owed.up
   assemble.Run)) (self : conn.Conn B E)  :
     Up (fictionet_layer_tcp.output.Conn.plan_owed coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (output.Conn.plan_owed coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_resend.up
-  have := @fictionet_layer_tcp.Counted.output.Conn.plan_new.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.plan_no_resend.up
   have := @fictionet_layer_tcp.Counted.output.Conn.stamp_held.up
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_ack.up
   unfold fictionet_layer_tcp.output.Conn.plan_owed output.Conn.plan_owed
@@ -74,7 +74,7 @@ theorem output.Conn.plan_owed.down
   assemble.Run)) (self : conn.Conn B E)  :
     Down (fictionet_layer_tcp.output.Conn.plan_owed coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (output.Conn.plan_owed coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_resend.down
-  have := @fictionet_layer_tcp.Counted.output.Conn.plan_new.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.plan_no_resend.down
   have := @fictionet_layer_tcp.Counted.output.Conn.stamp_held.down
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_ack.down
   unfold fictionet_layer_tcp.output.Conn.plan_owed output.Conn.plan_owed

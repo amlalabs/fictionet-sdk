@@ -179,10 +179,10 @@ private theorem cold_any (t : U64) {out : output.Planned}
       (tx_any t false ((plan_new_tx_effect iR iM eR eM _ _ _ _).mp tx_ok) nothing)
 
 private theorem new_any (t : U64) (idle : conn.Conn.unsent iR iM eR eM row = ok 0#u64)
-    (run : output.Conn.plan_new iR iM eR eM row = ok .Nothing) :
-    output.Conn.plan_new iR iM eR eM { row with now := t } = ok .Nothing := by
-  refine (plan_new_effect iR iM eR eM _ _).mpr ?_
-  cases (plan_new_effect iR iM eR eM _ _).mp run with
+    (run : output.Conn.plan_no_resend iR iM eR eM row = ok .Nothing) :
+    output.Conn.plan_no_resend iR iM eR eM { row with now := t } = ok .Nothing := by
+  refine (plan_no_resend_effect iR iM eR eM _ _).mpr ?_
+  cases (plan_no_resend_effect iR iM eR eM _ _).mp run with
   | ack_only unsent_zero no_fin no_keep_alive ack_ok seg_ok =>
     exact .ack_only unsent_zero no_fin no_keep_alive ack_ok seg_ok
   | cold unsent_ok not_ack_only is_cold cold_ok =>

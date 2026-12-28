@@ -28,7 +28,7 @@ import TcpLayer.Effect.Output.PlanNewTx
 import TcpLayer.Effect.Output.PlanNewText
 import TcpLayer.Effect.Output.PlanNewInitial
 import TcpLayer.Effect.Output.PlanNewCold
-import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanNoResend
 import TcpLayer.Effect.Output.PlanOwed
 import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Seq.Min64
@@ -38,7 +38,7 @@ import TcpLayer.Lemmas.PathRetry.PlanFacts
 
 `plan_window`: every segment `output.Conn.plan` plans (`crates/layers/tcp/src/output.rs`) has no text,
 ends in the open window (`openWindow`), or is one octet at or below SND.UNA (the zero-window probe of
-`plan_first`, the persist probe of `plan_new` with SND.MAX = SND.UNA). Used by the
+`plan_first`, the persist probe of `plan_no_resend` with SND.MAX = SND.UNA). Used by the
 `DataWindowOk` and `OfferedEdgeOk` clauses of the row emit. -/
 
 open Aeneas Aeneas.Std Result
@@ -298,9 +298,9 @@ theorem plan_window (c : conn.Conn B E) (pl : output.Plan)
       | .hot_zero (text_ok := htext) .. =>
         exact handle_text u 0#u64 (Or.inl rfl) htext
     | .tx (tx_ok := htx) .. => exact handle_tx c' u false rfl htx
-  have nw : output.Conn.plan_new iR iM eR eM c = ok (.Segment pl) → PlanInWindow c pl := by
+  have nw : output.Conn.plan_no_resend iR iM eR eM c = ok (.Segment pl) → PlanInWindow c pl := by
     intro hs
-    match (TcpEffect.plan_new_effect iR iM eR eM c (.Segment pl)).mp hs with
+    match (TcpEffect.plan_no_resend_effect iR iM eR eM c (.Segment pl)).mp hs with
     | .ack_only (ack_ok := ho) (seg_ok := hseg) .. =>
       have := son _ hseg; subst this
       exact plan_ack_text iR iM eR eM _ _ ho

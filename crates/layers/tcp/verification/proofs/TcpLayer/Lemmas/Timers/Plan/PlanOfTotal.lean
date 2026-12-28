@@ -28,7 +28,7 @@ import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.PlanNewInitial
 import TcpLayer.Effect.Output.PlanNewCold
-import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanNoResend
 import TcpLayer.Effect.Output.PlanNewTx
 import TcpLayer.Effect.Output.PlanNewText
 import TcpLayer.Effect.Output.PlanOwed
@@ -112,13 +112,13 @@ theorem plan_new_cold_total (row : conn.Conn B E) (unsent : U64)
       exact ⟨p, (TcpEffect.plan_new_cold_effect iR iM eR eM row unsent p).mpr
         (.initial hlimited hiw hp)⟩
 
-theorem plan_new_total (row : conn.Conn B E)
+theorem plan_no_resend_total (row : conn.Conn B E)
     (hiss : row.incarnation.send.iss.val < U64.max)
     (hnext : 1 ≤ row.incarnation.send.next.val)
     (hwin : row.incarnation.send.una.val +
       max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max)
     (hbuf2 : 2 * row.send_buffer.len.val ≤ U64.max) (hmss : row.incarnation.congestion.mss.val ≤ 65535) :
-    ∃ p, output.Conn.plan_new iR iM eR eM row = ok p := by
+    ∃ p, output.Conn.plan_no_resend iR iM eR eM row = ok p := by
   obtain ⟨u, hu, huv⟩ := unsent_total iR iM eR eM row
   have hu2 : 2 * u.val ≤ U64.max := by omega
   by_cases hack : u = 0#u64 ∧ row.incarnation.send.fin = .None ∧ row.incarnation.keep_alive_owed = .No
@@ -126,7 +126,7 @@ theorem plan_new_total (row : conn.Conn B E)
     rw [hz] at hu
     obtain ⟨oa, hoa, _⟩ := plan_ack_total iR iM eR eM row
     obtain ⟨p, hp⟩ := seg_or_nothing_total oa
-    exact ⟨p, (TcpEffect.plan_new_effect iR iM eR eM row p).mpr
+    exact ⟨p, (TcpEffect.plan_no_resend_effect iR iM eR eM row p).mpr
       (.ack_only hu hfin hka hoa hp)⟩
   · have hnao : u = 0#u64 → ¬ (row.incarnation.send.fin = .None ∧ row.incarnation.keep_alive_owed = .No) :=
       fun hz ⟨hf, hk⟩ => hack ⟨hz, hf, hk⟩
@@ -134,17 +134,17 @@ theorem plan_new_total (row : conn.Conn B E)
     · by_cases hu0 : u = 0#u64
       · subst hu0
         obtain ⟨p, hp⟩ := plan_new_text_total iR iM eR eM row 0#u64 0#u64 hwin hnext
-        exact ⟨p, (TcpEffect.plan_new_effect iR iM eR eM row p).mpr
+        exact ⟨p, (TcpEffect.plan_no_resend_effect iR iM eR eM row p).mpr
           (.warm_zero hu (hnao rfl) hcold hp)⟩
       · have hpos : 0 < u.val := by
           have : u.val ≠ 0 := fun hv => hu0 (UScalar.eq_of_val_eq (by rw [hv]; rfl))
           omega
         obtain ⟨t1, ht1⟩ := sendable_unsent_total iR iM eR eM row u row.incarnation.agreed.send_mss hwin hu2
         obtain ⟨p, hp⟩ := plan_new_text_total iR iM eR eM row u t1 hwin hnext
-        exact ⟨p, (TcpEffect.plan_new_effect iR iM eR eM row p).mpr
+        exact ⟨p, (TcpEffect.plan_no_resend_effect iR iM eR eM row p).mpr
           (.warm_pos hu hpos hcold ht1 hp)⟩
     · obtain ⟨p, hp⟩ := plan_new_cold_total iR iM eR eM row u hiss hnext hwin hu2 hmss
-      exact ⟨p, (TcpEffect.plan_new_effect iR iM eR eM row p).mpr
+      exact ⟨p, (TcpEffect.plan_no_resend_effect iR iM eR eM row p).mpr
         (.cold hu hnao hcold hp)⟩
 
 /-- Why a planner holds a FIN with no text before it: the ECN hold, the round
@@ -213,8 +213,8 @@ held back. -/
 def HeldFor (row : conn.Conn B E) : Prop :=
   0 < row.send_buffer.len.val ∨ (TcpEffect.finUnsent row = true ∧ FinHeldBack row)
 
-private theorem plan_new_held_waits (row : conn.Conn B E)
-    (run : output.Conn.plan_new iR iM eR eM row = ok output.Planned.Held) :
+private theorem plan_no_resend_held_waits (row : conn.Conn B E)
+    (run : output.Conn.plan_no_resend iR iM eR eM row = ok output.Planned.Held) :
     HeldFor row := by
   by_cases buffered : 0 < row.send_buffer.len.val
   · exact .inl buffered
@@ -223,7 +223,7 @@ private theorem plan_new_held_waits (row : conn.Conn B E)
   have zero : unsent = 0#u64 := UScalar.eq_of_val_eq (by
     show unsent.val = 0
     rw [value]; omega)
-  match (TcpEffect.plan_new_effect iR iM eR eM row output.Planned.Held).mp run with
+  match (TcpEffect.plan_no_resend_effect iR iM eR eM row output.Planned.Held).mp run with
   | .ack_only (seg_ok := hseg) .. => exact absurd hseg TcpEffect.segment_or_nothing_not_held
   | .cold (unsent_ok := hu) (cold_ok := hcold) .. =>
     rw [read, Result.ok.injEq] at hu
@@ -245,7 +245,7 @@ private theorem plan_owed_held_waits (lwE : PoolProofs.Lawful eR eM)
     (run : output.Conn.plan_owed iR iM eR eM row = ok output.Planned.Held) :
     HeldFor row := by
   match (TcpEffect.plan_owed_effect iR iM eR eM row output.Planned.Held).mp run with
-  | .none (new_ok := hnew) .. => exact plan_new_held_waits iR iM eR eM row hnew
+  | .none (new_ok := hnew) .. => exact plan_no_resend_held_waits iR iM eR eM row hnew
   | .held (p := plan) (resend_some := selected) (held_true := capped) .. =>
     have positive := TcpEffect.stamp_held_text_positive iR iM eR eM capped
     have bound : plan.text.val ≤ row.send_buffer.len.val := by
@@ -271,7 +271,7 @@ private theorem plan_open_held_waits (lwE : PoolProofs.Lawful eR eM)
     have positive := TcpEffect.stamp_held_text_positive iR iM eR eM capped
     obtain ⟨_, _, _, _, _, heldText, _, _, _⟩ := TcpLayerFlight.plan_path_retry_retry_bounds retry positive
     exact .inl (by omega)
-  | fresh _ _ _ run => exact plan_new_held_waits iR iM eR eM row run
+  | fresh _ _ _ run => exact plan_no_resend_held_waits iR iM eR eM row run
   | owed _ _ run => exact plan_owed_held_waits iR iM eR eM lwE row sack mss maximum ordered span run
 
 variable {M Bf Rn Rw Ow : Type}
@@ -362,7 +362,7 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
             (flightRows i row hslot) h4w.max_lt_limit hsack.1
           cases o with
           | none =>
-            obtain ⟨p, hp⟩ := plan_new_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
+            obtain ⟨p, hp⟩ := plan_no_resend_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
             exact ⟨p, (TcpEffect.plan_open_effect _ _ _ _ row p).mpr
               (.fresh hni hr (Or.inr ⟨hhas, hpr⟩) hp)⟩
           | some pl =>
@@ -382,7 +382,7 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
                   (.pathRetryAck hni hr hhas hpr hhb ho1)⟩
         · have hno : flight.Flight.has_retry row.flight = ok false := by
             rw [TcpEffect.flight_has_retry_eq, Bool.eq_false_iff.mpr hret]
-          obtain ⟨p, hp⟩ := plan_new_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
+          obtain ⟨p, hp⟩ := plan_no_resend_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
           exact ⟨p, (TcpEffect.plan_open_effect _ _ _ _ row p).mpr
             (.fresh hni hr (Or.inl hno) hp)⟩
       | First =>
@@ -398,7 +398,7 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
             mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok p := by
           cases o with
           | none =>
-            obtain ⟨p, hp⟩ := plan_new_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
+            obtain ⟨p, hp⟩ := plan_no_resend_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
             exact ⟨p, (TcpEffect.plan_owed_effect _ _ _ _ row p).mpr (.none hres hp)⟩
           | some p =>
             obtain ⟨hb, hhb⟩ := stamp_held_total _ _ _ _ row p
@@ -430,7 +430,7 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
             mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok p := by
           cases o with
           | none =>
-            obtain ⟨p, hp⟩ := plan_new_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
+            obtain ⟨p, hp⟩ := plan_no_resend_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
             exact ⟨p, (TcpEffect.plan_owed_effect _ _ _ _ row p).mpr (.none hres hp)⟩
           | some p =>
             obtain ⟨hb, hhb⟩ := stamp_held_total _ _ _ _ row p
@@ -492,12 +492,12 @@ private theorem plan_new_cold_ack_owed (row : conn.Conn B E) (u : U64) (p : outp
       exact plan_new_text_ack_owed iR iM eR eM row u 0#u64 p htext ha h1 h2 h3
   | .tx (tx_ok := htx) .. => exact plan_new_tx_ack_owed iR iM eR eM row u false p htx ha h1 h2 h3
 
-private theorem plan_new_ack_owed (row : conn.Conn B E) (p : output.Planned)
-    (h : output.Conn.plan_new iR iM eR eM row = ok p)
+private theorem plan_no_resend_ack_owed (row : conn.Conn B E) (p : output.Planned)
+    (h : output.Conn.plan_no_resend iR iM eR eM row = ok p)
     (ha : row.incarnation.ack_owed = true)
     (h1 : row.incarnation.state ≠ .Closed) (h2 : row.incarnation.state ≠ .Listen) (h3 : row.incarnation.state ≠ .SynSent) :
     ∃ pl, p = output.Planned.Segment pl := by
-  match (TcpEffect.plan_new_effect iR iM eR eM row p).mp h with
+  match (TcpEffect.plan_no_resend_effect iR iM eR eM row p).mp h with
   | .ack_only (ack_ok := hoa) (seg_ok := hseg) .. =>
     obtain ⟨o', ho', hsome⟩ := plan_ack_total iR iM eR eM row
     rw [hoa] at ho'
@@ -555,10 +555,10 @@ theorem ack_owed_plan_segment (mem : memory.Memory M Bf Rn Rw Ow)
       obtain rfl := ok_inj ho'
       obtain ⟨p', hp'⟩ := hsome ha hc hl hs
       cases hp'
-    | fresh _ _ _ ho => exact plan_new_ack_owed _ _ _ _ row p ho ha hc hl hs
+    | fresh _ _ _ ho => exact plan_no_resend_ack_owed _ _ _ _ row p ho ha hc hl hs
     | owed _ _ ho =>
       cases (TcpEffect.plan_owed_effect _ _ _ _ row p).mp ho with
-      | none _ hnew => exact plan_new_ack_owed _ _ _ _ row p hnew ha hc hl hs
+      | none _ hnew => exact plan_no_resend_ack_owed _ _ _ _ row p hnew ha hc hl hs
       | direct _ _ => exact ⟨_, rfl⟩
       | held _ _ ho1 =>
         obtain ⟨o', ho', hsome⟩ := plan_ack_total _ _ _ _ row

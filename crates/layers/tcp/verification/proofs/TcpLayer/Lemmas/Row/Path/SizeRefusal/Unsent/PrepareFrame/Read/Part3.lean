@@ -15,7 +15,7 @@ import FictionetLayerTcp.Groups.output_Conn_plan_new_tx
 import FictionetLayerTcp.Groups.output_Conn_plan_new_cold
 import FictionetLayerTcp.Groups.output_Conn_plan_syn_received
 import FictionetLayerTcp.Groups.output_Conn_sendable_counted
-import FictionetLayerTcp.Groups.output_Conn_plan_new
+import FictionetLayerTcp.Groups.output_Conn_plan_no_resend
 
 /-! # Row readers `prepare` reaches, part 3
 
@@ -53,13 +53,13 @@ macro_rules
 theorem output_Conn_plan_new_pf {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (pm : U64) (self : conn.Conn B E)  :
-    output.Conn.plan_new iR iM eR eM (setPath pm self) =
-      output.Conn.plan_new iR iM eR eM self := rfl
+    output.Conn.plan_no_resend iR iM eR eM (setPath pm self) =
+      output.Conn.plan_no_resend iR iM eR eM self := rfl
 
 theorem output_Conn_plan_new_rd {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {x y : conn.Conn B E}  (h : ∃ pm, x = setPath pm y) :
-    output.Conn.plan_new iR iM eR eM x = output.Conn.plan_new iR iM eR eM y := by
+    output.Conn.plan_no_resend iR iM eR eM x = output.Conn.plan_no_resend iR iM eR eM y := by
   obtain ⟨pm, rfl⟩ := h
   exact output_Conn_plan_new_pf iR iM eR eM pm y 
 

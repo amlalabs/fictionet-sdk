@@ -59,7 +59,7 @@ shows: `board⟦lw.view c.sacked.rows, c.sacked.len⟧`, a notation.
   not SACKed, stays in that hole, and is at most one `send_mss` and within
   `max`.
 * `plan_owed_rfc`: `plan_owed` answers `plan_lost`'s segment when lost
-  segments are owed, `plan_first`'s otherwise, and `plan_new` when
+  segments are owed, `plan_first`'s otherwise, and `plan_no_resend` when
   `plan_lost` has none to give.
 
 The `Witnesses` section runs each function on a connection over the

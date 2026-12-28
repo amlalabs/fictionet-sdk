@@ -10,7 +10,7 @@ public import FictionetLayerTcp.Groups.flight_Flight_has_retry
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Planned
 public import FictionetLayerTcp.Groups.output_segment_or_nothing
-public import FictionetLayerTcp.Groups.output_Conn_plan_new
+public import FictionetLayerTcp.Groups.output_Conn_plan_no_resend
 public import FictionetLayerTcp.Groups.output_Conn_stamp_held
 public import FictionetLayerTcp.Groups.output_Conn_plan_owed
 public import FictionetLayerTcp.Groups.output_Conn_plan_path_retry
@@ -68,7 +68,7 @@ def output.Conn.plan_open
             { self with incarnation := { self.incarnation with resend := r } }
         match o with
         | none =>
-          output.Conn.plan_new coreconvertAsRefBSliceU8Inst
+          output.Conn.plan_no_resend coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
             { self with incarnation := { self.incarnation with resend := r } }
@@ -95,7 +95,7 @@ def output.Conn.plan_open
             | some ack => ok (output.Planned.Segment ack)
           else ok (output.Planned.Segment plan)
       else
-        output.Conn.plan_new coreconvertAsRefBSliceU8Inst
+        output.Conn.plan_no_resend coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           { self with incarnation := { self.incarnation with resend := r } }

@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackWaitKept
 import StackProofs.Top.Glue.PollPublicTcpLoopbackWindow
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.PlanOpen
-import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanNoResend
 import TcpLayer.Effect.Output.PlanNewText
 import TcpLayer.Effect.Output.Build
 import TcpLayer.Effect.Output.WindowField
@@ -62,8 +62,8 @@ theorem loopback_echo_six_bytes_plan_warm {row : LoopbackTcpRow} {sendSeq : U64}
     rw [← planEq]
     exact (TcpEffect.plan_new_text_effect bRef bMut eRef eMut _ _ _ _).2 (.segment noFin (by decide))
   have warm : queued.incarnation.cold_mask &&& TcpEffect.planNewColdMask = 0#u8 := coldMask
-  have fresh : output.Conn.plan_new bRef bMut eRef eMut queued = ok (.Segment plan) :=
-    (TcpEffect.plan_new_effect bRef bMut eRef eMut _ _).2 (.warm_pos unsent (by decide) warm sendable text)
+  have fresh : output.Conn.plan_no_resend bRef bMut eRef eMut queued = ok (.Segment plan) :=
+    (TcpEffect.plan_no_resend_effect bRef bMut eRef eMut _ _).2 (.warm_pos unsent (by decide) warm sendable text)
   have retry : flight.Flight.has_retry queued.flight = ok false := by
     unfold flight.Flight.has_retry
     have idle : queued.flight.retry_end = 0#u64 := noPathRetry

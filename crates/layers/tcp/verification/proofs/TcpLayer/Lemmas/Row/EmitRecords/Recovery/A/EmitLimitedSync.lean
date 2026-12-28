@@ -402,7 +402,7 @@ theorem emit_flight_cover (C : EmitRecCtx mem laws config key cookieKey deviceMt
       ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
 
 /-- **A segment with text at SND.MAX past cwnd is Limited Transmit**, whatever resend is owed
-(`plan_text_at_max`: a resend owed plans below SND.MAX or falls back to `plan_new`): it was
+(`plan_text_at_max`: a resend owed plans below SND.MAX or falls back to `plan_no_resend`): it was
 planned (`PreparedRowReady.plan_source`) with the same cwnd as the prepared row, and of the planner's sources (`PlanKind`) only Limited Transmit sends new text at
 SND.MAX with the flight at or above cwnd and data outstanding: the SYN carries no text, sendable
 text ends within cwnd of SND.UNA, a FIN alone has none, and a persist probe needs SND.MAX = SND.UNA.

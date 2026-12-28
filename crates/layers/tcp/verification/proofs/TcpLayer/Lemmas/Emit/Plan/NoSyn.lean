@@ -17,7 +17,7 @@ import TcpLayer.Effect.Output.PlanNewTx
 import TcpLayer.Effect.Output.PlanNewText
 import TcpLayer.Effect.Output.PlanNewInitial
 import TcpLayer.Effect.Output.PlanNewCold
-import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanNoResend
 import TcpLayer.Effect.Output.PlanOwed
 import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Arrive.Constants
@@ -218,8 +218,8 @@ theorem plan_new_text_no_syn (c : conn.Conn B E) (u t : U64) (pl : output.Plan)
       split at heq <;> cases heq
   exact handle_text ((TcpEffect.plan_new_text_effect iR iM eR eM c u t (.Segment pl)).mp hs) rfl
 
-theorem plan_new_no_syn (c : conn.Conn B E) (pl : output.Plan)
-    (hs : output.Conn.plan_new iR iM eR eM c = ok (.Segment pl)) : NoSynText pl := by
+theorem plan_no_resend_no_syn (c : conn.Conn B E) (pl : output.Plan)
+    (hs : output.Conn.plan_no_resend iR iM eR eM c = ok (.Segment pl)) : NoSynText pl := by
   have handle_cold : ∀ (u : U64),
       output.Conn.plan_new_cold iR iM eR eM c u = ok (.Segment pl) → NoSynText pl := by
     intro u hs
@@ -232,7 +232,7 @@ theorem plan_new_no_syn (c : conn.Conn B E) (pl : output.Plan)
       | .hot_pos (text_ok := htext) .. => exact plan_new_text_no_syn iR iM eR eM c u _ pl htext
       | .hot_zero (text_ok := htext) .. => exact plan_new_text_no_syn iR iM eR eM c u _ pl htext
     | .tx (tx_ok := htx) .. => exact plan_new_tx_no_syn iR iM eR eM c u false pl htx
-  match (TcpEffect.plan_new_effect iR iM eR eM c (.Segment pl)).mp hs with
+  match (TcpEffect.plan_no_resend_effect iR iM eR eM c (.Segment pl)).mp hs with
   | .ack_only (ack_ok := ho) (seg_ok := hseg) .. =>
     have := TcpEffect.segment_or_nothing_segment.mp hseg; subst this
     exact plan_ack_no_syn iR iM eR eM _ _ ho
@@ -266,10 +266,10 @@ theorem plan_text_no_syn (c : conn.Conn B E) (pl : output.Plan)
           rw [UScalar.val_and, Nat.testBit_and, rawBit, Bool.false_and]
       | fin _ _ _ empty _ _ _ _ => exact noSyn_of_zero _ (by rw [empty]; rfl)
     | pathRetryAck _ _ _ _ _ ack => exact plan_ack_no_syn iR iM eR eM c _ ack
-    | fresh _ _ _ hs => exact plan_new_no_syn iR iM eR eM c pl hs
+    | fresh _ _ _ hs => exact plan_no_resend_no_syn iR iM eR eM c pl hs
     | owed _ _ hs =>
       match (TcpEffect.plan_owed_effect iR iM eR eM c (.Segment pl)).mp hs with
-      | .none (new_ok := hnew) .. => exact plan_new_no_syn iR iM eR eM c pl hnew
+      | .none (new_ok := hnew) .. => exact plan_no_resend_no_syn iR iM eR eM c pl hnew
       | .direct (resend_some := ho) .. =>
         match (TcpEffect.plan_resend_effect iR iM eR eM c (some pl)).mp ho with
         | .lost (lost_ok := hlost) .. => exact plan_lost_no_syn iR iM eR eM c _ hlost

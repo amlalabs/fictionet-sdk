@@ -44,7 +44,7 @@ import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.PlanNewTx
 import TcpLayer.Effect.Output.PlanNewCold
 import TcpLayer.Effect.Output.PlanNewInitial
-import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanNoResend
 import TcpLayer.Effect.Output.PlanOwed
 import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Seq.Min64
@@ -210,13 +210,13 @@ theorem new_cold_within (c : conn.Conn B E) (u : U64) (pl : output.Plan)
   | .tx (tx_ok := htx) .. =>
     exact new_tx_within iR iM eR eM c u false pl hold htx
 
-/-- `plan_new` under the hold: `COLD_TX` is set, so the cold planner runs. -/
+/-- `plan_no_resend` under the hold: `COLD_TX` is set, so the cold planner runs. -/
 theorem new_within (c : conn.Conn B E) (pl : output.Plan)
     (hold : c.incarnation.ecn.timer_hold = true)
     (cold : (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) ≠ 0)
-    (h : output.Conn.plan_new iR iM eR eM c = ok (.Segment pl)) :
+    (h : output.Conn.plan_no_resend iR iM eR eM c = ok (.Segment pl)) :
     WithinMax c pl := by
-  match (TcpEffect.plan_new_effect iR iM eR eM c (.Segment pl)).mp h with
+  match (TcpEffect.plan_no_resend_effect iR iM eR eM c (.Segment pl)).mp h with
   | .ack_only (ack_ok := ho) (seg_ok := hseg) .. =>
     obtain rfl := TcpEffect.segment_or_nothing_segment.mp hseg
     exact withinMax_of_quiet c pl (planQuiet_of_ack iR iM eR eM c pl ho)
@@ -227,7 +227,7 @@ theorem new_within (c : conn.Conn B E) (pl : output.Plan)
     have tail := TcpLayerTopTimersBurstSent.textColdTail_of_tx c.incarnation.cold_mask cold
     exact absurd tail.1 (by rw [TcpEffect.planNewColdMask] at hnc; simp [hnc])
 
-/-- `plan_owed` under the hold: a resend ends by SND.MAX, the rest is `plan_new` or an ACK. -/
+/-- `plan_owed` under the hold: a resend ends by SND.MAX, the rest is `plan_no_resend` or an ACK. -/
 theorem owed_within (c : conn.Conn B E) (pl : output.Plan)
     (hold : c.incarnation.ecn.timer_hold = true)
     (cold : (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) ≠ 0)

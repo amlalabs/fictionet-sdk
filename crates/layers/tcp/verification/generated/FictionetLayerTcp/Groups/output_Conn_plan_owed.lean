@@ -5,7 +5,7 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Planned
-public import FictionetLayerTcp.Groups.output_Conn_plan_new
+public import FictionetLayerTcp.Groups.output_Conn_plan_no_resend
 public import FictionetLayerTcp.Groups.output_Conn_stamp_held
 public import FictionetLayerTcp.Groups.output_Conn_plan_resend
 public section
@@ -41,7 +41,7 @@ def output.Conn.plan_owed
       coreconvertAsMutESliceRunInst self
   match o with
   | none =>
-    output.Conn.plan_new coreconvertAsRefBSliceU8Inst
+    output.Conn.plan_no_resend coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self
   | some p =>

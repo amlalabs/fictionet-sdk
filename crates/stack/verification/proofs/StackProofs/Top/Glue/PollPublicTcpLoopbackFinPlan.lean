@@ -62,8 +62,8 @@ theorem loopback_native_fin_plan (row : LoopbackTcpRow)
     intro h
     rw [fin] at h
     cases h.1
-  have fresh : output.Conn.plan_new bRef bMut eRef eMut row = ok (.Segment plan) :=
-    (TcpEffect.plan_new_effect bRef bMut eRef eMut _ _).2 (.warm_zero unsent noAckOnly warm text)
+  have fresh : output.Conn.plan_no_resend bRef bMut eRef eMut row = ok (.Segment plan) :=
+    (TcpEffect.plan_no_resend_effect bRef bMut eRef eMut _ _).2 (.warm_zero unsent noAckOnly warm text)
   have retry : flight.Flight.has_retry row.flight = ok false := by
     unfold flight.Flight.has_retry
     rw [noRetry]

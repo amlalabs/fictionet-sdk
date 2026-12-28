@@ -31,7 +31,7 @@ import TcpLayer.Effect.Output.PlanNewText
 import TcpLayer.Effect.Output.PlanNewTx
 import TcpLayer.Effect.Output.PlanNewInitial
 import TcpLayer.Effect.Output.PlanNewCold
-import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanNoResend
 import TcpLayer.Effect.Output.PlanLost
 import TcpLayer.Effect.Output.PlanFirst
 import TcpLayer.Effect.Output.PlanResend
@@ -366,8 +366,8 @@ theorem nh_new {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pl : output.Plan)
-    (h : output.Conn.plan_new bR bM eR eM c = ok (.Segment pl)) : NoHigh pl := by
-  have go : ∀ out, TcpEffect.PlanNewRun bR bM eR eM c out → out = .Segment pl → NoHigh pl := by
+    (h : output.Conn.plan_no_resend bR bM eR eM c = ok (.Segment pl)) : NoHigh pl := by
+  have go : ∀ out, TcpEffect.PlanNoResendRun bR bM eR eM c out → out = .Segment pl → NoHigh pl := by
     intro out run heq
     match run with
     | .ack_only (ack_ok := ho) (seg_ok := hseg) .. =>
@@ -383,7 +383,7 @@ theorem nh_new {B E : Type}
     | .warm_pos (text_ok := htxt) .. =>
       rw [heq] at htxt
       exact nh_new_text bR bM eR eM c _ _ pl htxt
-  exact go _ ((TcpEffect.plan_new_effect bR bM eR eM c _).mp h) rfl
+  exact go _ ((TcpEffect.plan_no_resend_effect bR bM eR eM c _).mp h) rfl
 
 theorem nh_resend {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

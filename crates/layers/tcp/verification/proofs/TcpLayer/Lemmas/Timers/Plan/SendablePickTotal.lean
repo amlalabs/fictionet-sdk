@@ -294,7 +294,7 @@ theorem plan_new_text_total (r0 : conn.Conn B E) (u text : U64)
           exact ⟨_, (TcpEffect.plan_new_text_effect iR iM eR eM r0 u text _).mpr
             (.no_ack hfin hno_seg hb hno_per hno_ka ho)⟩
 
-def planNewBody (r0 : conn.Conn B E) (u : U64) : Result output.Planned := do
+def planNoResendBody (r0 : conn.Conn B E) (u : U64) : Result output.Planned := do
   let i ← lift (conn.COLD_TX ||| conn.COLD_IW)
   let i1 ← lift (i ||| conn.COLD_LIMITED)
   let i2 ← lift (r0.incarnation.cold_mask &&& i1)

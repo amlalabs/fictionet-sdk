@@ -28,7 +28,7 @@ import TcpLayer.Effect.Output.PlanEcnHold
 import TcpLayer.Effect.Output.PlanLimitedTransmit
 import TcpLayer.Effect.Output.PlanNewCold
 import TcpLayer.Effect.Output.PlanNewInitial
-import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanNoResend
 import TcpLayer.Effect.Output.PlanOwed
 import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Output.PlanLost
@@ -456,11 +456,11 @@ private theorem plan_new_cold_una_le_or_quiet (r : conn.Conn B E) (u : U64) (pla
       exact plan_new_tx_una_le_or_quiet bR bM eR eM r u false plan hle htx
   exact go _ ((TcpEffect.plan_new_cold_effect bR bM eR eM r u _).mp h) rfl
 
-private theorem plan_new_una_le_or_quiet (r : conn.Conn B E) (plan : output.Plan)
+private theorem plan_no_resend_una_le_or_quiet (r : conn.Conn B E) (plan : output.Plan)
     (hle : r.incarnation.send.una.val ≤ r.incarnation.send.next.val)
-    (h : output.Conn.plan_new bR bM eR eM r = ok (.Segment plan)) :
+    (h : output.Conn.plan_no_resend bR bM eR eM r = ok (.Segment plan)) :
     UnaLeHot r plan ∨ QuietAt r plan := by
-  have go : ∀ out, TcpEffect.PlanNewRun bR bM eR eM r out →
+  have go : ∀ out, TcpEffect.PlanNoResendRun bR bM eR eM r out →
       out = .Segment plan → UnaLeHot r plan ∨ QuietAt r plan := by
     intro out run heq
     match run with
@@ -476,7 +476,7 @@ private theorem plan_new_una_le_or_quiet (r : conn.Conn B E) (plan : output.Plan
     | .warm_pos (unsent := u) (text := txt) (text_ok := htxt) .. =>
       rw [heq] at htxt
       exact plan_new_text_una_le_or_quiet bR bM eR eM r u txt plan hle htxt
-  exact go _ ((TcpEffect.plan_new_effect bR bM eR eM r _).mp h) rfl
+  exact go _ ((TcpEffect.plan_no_resend_effect bR bM eR eM r _).mp h) rfl
 
 theorem plan_open_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
     (row : conn.Conn B E) (plan : output.Plan)
@@ -493,7 +493,7 @@ theorem plan_open_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
     · exact Or.inl ⟨hu, Or.inr (Or.inl pos), Or.inl pos⟩
     · exact Or.inl ⟨hu, Or.inr (Or.inr fin), Or.inr occ⟩
   | pathRetryAck _ _ _ _ _ ho => exact Or.inr (plan_ack_quietAt bR bM eR eM _ _ ho)
-  | fresh _ _ _ h => exact plan_new_una_le_or_quiet bR bM eR eM row plan hUnaNext h
+  | fresh _ _ _ h => exact plan_no_resend_una_le_or_quiet bR bM eR eM row plan hUnaNext h
   | owed _ _ h =>
     have goOwed : ∀ out, TcpEffect.PlanOwedRun bR bM eR eM row out →
         out = .Segment plan → UnaLeHot row plan ∨ QuietAt row plan := by
@@ -501,7 +501,7 @@ theorem plan_open_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
       match run with
       | .none (new_ok := hn) .. =>
         rw [heq] at hn
-        exact plan_new_una_le_or_quiet bR bM eR eM row plan hUnaNext hn
+        exact plan_no_resend_una_le_or_quiet bR bM eR eM row plan hUnaNext hn
       | .held .. => cases heq
       | .held_ack (ack_some := ho1) .. =>
         have e := output.Planned.Segment.inj heq; subst e

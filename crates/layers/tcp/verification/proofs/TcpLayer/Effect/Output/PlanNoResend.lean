@@ -1,18 +1,18 @@
 import FictionetLayerTcp.Groups.output_segment_or_nothing
 import TcpLayer.Effect.Conn.Constants
 import Library
-import FictionetLayerTcp.Groups.output_Conn_plan_new
+import FictionetLayerTcp.Groups.output_Conn_plan_no_resend
 
-/-! # `Conn::plan_new`, the one place proofs read it
+/-! # `Conn::plan_no_resend`, the one place proofs read it
 
-`plan_new` reads `unsent`. If `unsent = 0`, `send.fin = .None`, and
+`plan_no_resend` reads `unsent`. If `unsent = 0`, `send.fin = .None`, and
 `keep_alive_owed = .No`, it emits what `plan_ack` + `segment_or_nothing` give.
 Otherwise, if any cold-start bit (`COLD_TX`, `COLD_IW`, `COLD_LIMITED`) is set
 it delegates to `plan_new_cold`; else it bounds new text with `sendable_unsent`
 when `unsent > 0` (or `0` when `unsent = 0`) and delegates to `plan_new_text`.
 
-`plan_new_effect` states all outcomes as `PlanNewRun`. This is the only file
-that unfolds `output.Conn.plan_new`. -/
+`plan_no_resend_effect` states all outcomes as `PlanNoResendRun`. This is the only file
+that unfolds `output.Conn.plan_no_resend`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -26,7 +26,7 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- The cold-state mask tested by `plan_new`. -/
+/-- The cold-state mask tested by `plan_no_resend`. -/
 abbrev planNewColdMask : U8 :=
   (conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED
 
@@ -34,8 +34,8 @@ theorem planNewColdMask_eq : planNewColdMask = 25#u8 := by
   simp only [planNewColdMask, conn.COLD_TX_eq, conn.COLD_IW_eq, conn.COLD_LIMITED_eq]
   decide
 
-/-- What a run of `plan_new` answers. -/
-inductive PlanNewRun (self : conn.Conn B E) : output.Planned → Prop
+/-- What a run of `plan_no_resend` answers. -/
+inductive PlanNoResendRun (self : conn.Conn B E) : output.Planned → Prop
   /-- `unsent = 0`, `fin = .None`, and `keep_alive_owed = .No`: `plan_ack` + `segment_or_nothing`. -/
   | ack_only {o : Option output.Plan} {out : output.Planned}
       (unsent_zero : conn.Conn.unsent iR iM eR eM self = ok 0#u64)
@@ -43,7 +43,7 @@ inductive PlanNewRun (self : conn.Conn B E) : output.Planned → Prop
       (no_keep_alive : self.incarnation.keep_alive_owed = .No)
       (ack_ok : output.Conn.plan_ack iR iM eR eM self = ok o)
       (seg_ok : output.segment_or_nothing o = ok out) :
-      PlanNewRun self out
+      PlanNoResendRun self out
   /-- Not `ack_only` and a cold bit is set: delegate to `plan_new_cold`. -/
   | cold {unsent : U64} {out : output.Planned}
       (unsent_ok : conn.Conn.unsent iR iM eR eM self = ok unsent)
@@ -51,7 +51,7 @@ inductive PlanNewRun (self : conn.Conn B E) : output.Planned → Prop
         ¬ (self.incarnation.send.fin = .None ∧ self.incarnation.keep_alive_owed = .No))
       (is_cold : (self.incarnation.cold_mask &&& planNewColdMask) ≠ 0#u8)
       (cold_ok : output.Conn.plan_new_cold iR iM eR eM self unsent = ok out) :
-      PlanNewRun self out
+      PlanNoResendRun self out
   /-- `unsent = 0`, not `ack_only`, and cold bits clear: `plan_new_text` with zero unsent/text. -/
   | warm_zero {out : output.Planned}
       (unsent_zero : conn.Conn.unsent iR iM eR eM self = ok 0#u64)
@@ -59,7 +59,7 @@ inductive PlanNewRun (self : conn.Conn B E) : output.Planned → Prop
         ¬ (self.incarnation.send.fin = .None ∧ self.incarnation.keep_alive_owed = .No))
       (not_cold : (self.incarnation.cold_mask &&& planNewColdMask) = 0#u8)
       (text_ok : output.Conn.plan_new_text iR iM eR eM self 0#u64 0#u64 = ok out) :
-      PlanNewRun self out
+      PlanNoResendRun self out
   /-- `unsent > 0` and cold bits clear: `sendable_unsent` then `plan_new_text`. -/
   | warm_pos {unsent text : U64} {out : output.Planned}
       (unsent_ok : conn.Conn.unsent iR iM eR eM self = ok unsent)
@@ -68,12 +68,12 @@ inductive PlanNewRun (self : conn.Conn B E) : output.Planned → Prop
       (sendable_ok : output.Conn.sendable_unsent iR iM eR eM self unsent
         self.incarnation.agreed.send_mss = ok text)
       (text_ok : output.Conn.plan_new_text iR iM eR eM self unsent text = ok out) :
-      PlanNewRun self out
+      PlanNoResendRun self out
 
-/-- `PlanNewRun` is deterministic. -/
-theorem PlanNewRun.det {self : conn.Conn B E} {r1 r2 : output.Planned}
-    (h1 : PlanNewRun iR iM eR eM self r1)
-    (h2 : PlanNewRun iR iM eR eM self r2) : r1 = r2 := by
+/-- `PlanNoResendRun` is deterministic. -/
+theorem PlanNoResendRun.det {self : conn.Conn B E} {r1 r2 : output.Planned}
+    (h1 : PlanNoResendRun iR iM eR eM self r1)
+    (h2 : PlanNoResendRun iR iM eR eM self r2) : r1 = r2 := by
   match h1, h2 with
   | .ack_only (ack_ok := ha1) (seg_ok := hs1) ..,
     .ack_only (ack_ok := ha2) (seg_ok := hs2) .. =>
@@ -188,7 +188,7 @@ private theorem cold_or_pos_to_run {self : conn.Conn B E} {unsent : U64} {out : 
         output.Conn.plan_new_text iR iM eR eM
           { self with incarnation := { self.incarnation with agreed := a } }
           unsent text) = ok out) :
-    PlanNewRun iR iM eR eM self out := by
+    PlanNoResendRun iR iM eR eM self out := by
   simp only [lift, bind_ok] at h
   by_cases hc : (self.incarnation.cold_mask &&& planNewColdMask) = 0#u8
   · have hne : ((self.incarnation.cold_mask &&& planNewColdMask) != 0#u8) = false :=
@@ -363,10 +363,10 @@ private theorem zero_tail_cold_step {B E : Type}
         { c with incarnation := { c.incarnation with agreed := a } }
         0#u64 text) hc
 
-theorem plan_new_to_run {self : conn.Conn B E} {out : output.Planned}
-    (h : output.Conn.plan_new iR iM eR eM self = ok out) :
-    PlanNewRun iR iM eR eM self out := by
-  unfold output.Conn.plan_new at h
+theorem plan_no_resend_to_run {self : conn.Conn B E} {out : output.Planned}
+    (h : output.Conn.plan_no_resend iR iM eR eM self = ok out) :
+    PlanNoResendRun iR iM eR eM self out := by
+  unfold output.Conn.plan_no_resend at h
   obtain ⟨unsent, hu, h1⟩ := bind_ok_inv h
   by_cases hzero : unsent = 0#u64
   · subst hzero
@@ -587,10 +587,10 @@ private theorem zero_non_ack_body (self : conn.Conn B E) {out : output.Planned}
     exact zero_non_ack_ka_step iR iM eR eM self _ false rfl
       (fun hc => absurd hc Bool.false_ne_true) hnao tail
 
-theorem plan_new_of_run {self : conn.Conn B E} {out : output.Planned}
-    (run : PlanNewRun iR iM eR eM self out) :
-    output.Conn.plan_new iR iM eR eM self = ok out := by
-  unfold output.Conn.plan_new
+theorem plan_no_resend_of_run {self : conn.Conn B E} {out : output.Planned}
+    (run : PlanNoResendRun iR iM eR eM self out) :
+    output.Conn.plan_no_resend iR iM eR eM self = ok out := by
+  unfold output.Conn.plan_no_resend
   match run with
   | .ack_only (unsent_zero := hu) (no_fin := hf) (no_keep_alive := hka)
       (ack_ok := ha) (seg_ok := hs) =>
@@ -634,9 +634,9 @@ theorem plan_new_of_run {self : conn.Conn B E} {out : output.Planned}
       (fun _ => by rw [ite_eq_left_of_eq_true (h := eq_true hgt)]; exact ⟨_, hs, ht⟩)
       (fun hc => absurd hnc hc)
 
-/-- The effect lemma of `plan_new`, the only proof that unfolds it. -/
-theorem plan_new_effect (self : conn.Conn B E) (out : output.Planned) :
-    output.Conn.plan_new iR iM eR eM self = ok out ↔ PlanNewRun iR iM eR eM self out :=
-  ⟨plan_new_to_run iR iM eR eM, plan_new_of_run iR iM eR eM⟩
+/-- The effect lemma of `plan_no_resend`, the only proof that unfolds it. -/
+theorem plan_no_resend_effect (self : conn.Conn B E) (out : output.Planned) :
+    output.Conn.plan_no_resend iR iM eR eM self = ok out ↔ PlanNoResendRun iR iM eR eM self out :=
+  ⟨plan_no_resend_to_run iR iM eR eM, plan_no_resend_of_run iR iM eR eM⟩
 
 end TcpEffect

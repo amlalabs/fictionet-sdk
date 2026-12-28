@@ -4,7 +4,7 @@ public import FictionetLayerTcp.Groups.output_Conn_plan_open
 import all FictionetLayerTcp.Groups.output_Conn_plan_open
 public import FictionetLayerTcpCounted.flight_Flight_has_retry
 public import FictionetLayerTcpCounted.output_Conn_plan_ack
-public import FictionetLayerTcpCounted.output_Conn_plan_new
+public import FictionetLayerTcpCounted.output_Conn_plan_no_resend
 public import FictionetLayerTcpCounted.output_Conn_plan_owed
 public import FictionetLayerTcpCounted.output_Conn_plan_path_retry
 public import FictionetLayerTcpCounted.output_Conn_plan_syn
@@ -57,7 +57,7 @@ def output.Conn.plan_open
             { self with incarnation := { self.incarnation with resend := r } }
         match o with
         | none =>
-          output.Conn.plan_new coreconvertAsRefBSliceU8Inst
+          output.Conn.plan_no_resend coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
             { self with incarnation := { self.incarnation with resend := r } }
@@ -84,7 +84,7 @@ def output.Conn.plan_open
             | some ack => _root_.Counted.C.pure (output.Planned.Segment ack)
           else _root_.Counted.C.pure (output.Planned.Segment plan)
       else
-        output.Conn.plan_new coreconvertAsRefBSliceU8Inst
+        output.Conn.plan_no_resend coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           { self with incarnation := { self.incarnation with resend := r } }
@@ -105,7 +105,7 @@ theorem output.Conn.plan_open.up
   have := @fictionet_layer_tcp.Counted.output.segment_or_nothing.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.has_retry.up
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_path_retry.up
-  have := @fictionet_layer_tcp.Counted.output.Conn.plan_new.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.plan_no_resend.up
   have := @fictionet_layer_tcp.Counted.output.Conn.stamp_held.up
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_ack.up
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_owed.up
@@ -123,7 +123,7 @@ theorem output.Conn.plan_open.down
   have := @fictionet_layer_tcp.Counted.output.segment_or_nothing.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.has_retry.down
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_path_retry.down
-  have := @fictionet_layer_tcp.Counted.output.Conn.plan_new.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.plan_no_resend.down
   have := @fictionet_layer_tcp.Counted.output.Conn.stamp_held.down
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_ack.down
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_owed.down

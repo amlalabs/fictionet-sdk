@@ -6,7 +6,7 @@ import TcpLayer.Effect.Output.PlanEcnHold
 import TcpLayer.Effect.Output.PlanFirst
 import TcpLayer.Effect.Output.PlanLimitedTransmit
 import TcpLayer.Effect.Output.PlanLost
-import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanNoResend
 import TcpLayer.Effect.Output.PlanNewCold
 import TcpLayer.Effect.Output.PlanNewInitial
 import TcpLayer.Effect.Output.PlanNewText
@@ -231,8 +231,8 @@ theorem placed_new_text {c : conn.Conn B E} {u text : U64} {pl : output.Plan}
 
 theorem placed_new {c : conn.Conn B E} {pl : output.Plan}
     (ends : pl.seq.val + pl.text.val ≤ U64.max)
-    (run : output.Conn.plan_new iR iM eR eM c = ok (.Segment pl)) : FinPlaced c pl := by
-  match (TcpEffect.plan_new_effect iR iM eR eM c (.Segment pl)).mp run with
+    (run : output.Conn.plan_no_resend iR iM eR eM c = ok (.Segment pl)) : FinPlaced c pl := by
+  match (TcpEffect.plan_no_resend_effect iR iM eR eM c (.Segment pl)).mp run with
   | .ack_only (ack_ok := ack) (seg_ok := seg) .. =>
     obtain rfl := TcpEffect.segment_or_nothing_segment.mp seg
     exact placed_ack iR iM eR eM ack

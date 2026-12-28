@@ -11,7 +11,7 @@ import all FictionetLayerTcp.Groups.output_Conn_plan_owed
 /-! # `Conn::plan_owed`, the one place proofs read it
 
 `plan_owed` runs `plan_resend`: if it plans nothing, it falls back to
-`plan_new`; if it plans `some p` and `stamp_held` holds, it calls `plan_ack`
+`plan_no_resend`; if it plans `some p` and `stamp_held` holds, it calls `plan_ack`
 and returns `.Segment a` (or `.Held` if `plan_ack` returns nothing); if
 `stamp_held` is false, it emits `.Segment p`.
 
@@ -32,10 +32,10 @@ variable {B E : Type}
 
 /-- What a run of `plan_owed` answers. -/
 inductive PlanOwedRun (self : conn.Conn B E) : output.Planned → Prop
-  /-- `plan_resend` returned `none`: fall back to `plan_new`. -/
+  /-- `plan_resend` returned `none`: fall back to `plan_no_resend`. -/
   | none {out : output.Planned}
       (resend_none : output.Conn.plan_resend iR iM eR eM self = ok none)
-      (new_ok : output.Conn.plan_new iR iM eR eM self = ok out) :
+      (new_ok : output.Conn.plan_no_resend iR iM eR eM self = ok out) :
       PlanOwedRun self out
   /-- `plan_resend` returned `some p` and timestamps do not hold it: emit `p`. -/
   | direct {p : output.Plan}
@@ -155,10 +155,10 @@ theorem plan_owed_of_run {self : conn.Conn B E} {out : output.Planned}
       rw [ht, bind_ok]
       simp only [↓reduceIte, ha, bind_ok]
 
-/-- When `plan_resend` plans nothing, `plan_owed` delegates directly to `plan_new`. -/
+/-- When `plan_resend` plans nothing, `plan_owed` delegates directly to `plan_no_resend`. -/
 theorem plan_owed_of_resend_none {self : conn.Conn B E}
     (hres : output.Conn.plan_resend iR iM eR eM self = ok none) :
-    output.Conn.plan_owed iR iM eR eM self = output.Conn.plan_new iR iM eR eM self := by
+    output.Conn.plan_owed iR iM eR eM self = output.Conn.plan_no_resend iR iM eR eM self := by
   unfold output.Conn.plan_owed
   rw [hres, bind_ok]
 

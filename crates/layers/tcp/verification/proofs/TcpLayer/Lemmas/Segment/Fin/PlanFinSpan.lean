@@ -20,7 +20,7 @@ import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.PlanOwed
-import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanNoResend
 import TcpLayer.Effect.Output.PlanNewCold
 import TcpLayer.Effect.Output.PlanNewInitial
 import TcpLayer.Effect.Output.PlanNewTx
@@ -46,10 +46,10 @@ section plan
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- New text, FIN, probe, keep-alive, or ACK (`plan_new`) meets `FinOk`. -/
-theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
+/-- New text, FIN, probe, keep-alive, or ACK (`plan_no_resend`) meets `FinOk`. -/
+theorem plan_no_resend_fin_span (c : conn.Conn B E) (pl : output.Plan)
     (hN : c.incarnation.send.una.val ≤ c.incarnation.send.next.val)
-    (h : output.Conn.plan_new iR iM eR eM c = ok (.Segment pl)) : FinOk c pl ∧ PlanTextSpan c pl := by
+    (h : output.Conn.plan_no_resend iR iM eR eM c = ok (.Segment pl)) : FinOk c pl ∧ PlanTextSpan c pl := by
   have son : ∀ o, output.segment_or_nothing o = ok (.Segment pl) → o = some pl :=
     fun _ ho => TcpEffect.segment_or_nothing_segment.mp ho
   have handle_seg_flags : ∀ (u t : U64) (fg : Bool) (fl : U8),
@@ -243,7 +243,7 @@ theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
         rw [heq] at hs
         exact handle_tx c' u false rfl huv hs
     exact go _ ((TcpEffect.plan_new_cold_effect iR iM eR eM c' u _).mp hs) rfl
-  have goNew : ∀ out, TcpEffect.PlanNewRun iR iM eR eM c out →
+  have goNew : ∀ out, TcpEffect.PlanNoResendRun iR iM eR eM c out →
       out = .Segment pl → FinOk c pl ∧ PlanTextSpan c pl := by
     intro out run heq
     match run with
@@ -263,7 +263,7 @@ theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
       have textBound := (TcpLayerSegmentOut.sendable_unsent_bounds iR iM eR eM
         c u c.incarnation.agreed.send_mss t amountRun).2
       exact handle_text u t huv textBound hs
-  exact goNew _ ((TcpEffect.plan_new_effect iR iM eR eM c _).mp h) rfl
+  exact goNew _ ((TcpEffect.plan_no_resend_effect iR iM eR eM c _).mp h) rfl
 
 /-- RFC 9293 section 3.10.4: a plan with the FIN bit is owed one and follows
 every queued octet (`FinOk`). Hypotheses, each a layer invariant of every
@@ -283,7 +283,7 @@ theorem plan_fin_span (c : conn.Conn B E) (pl : output.Plan)
     | syn _ ho hs =>
       have := son _ hs; subst this
       exact plan_syn_fin_span iR iM eR eM c _ pl (bit0_syn_ack _ rfl) ho
-    | fresh _ _ _ hs => exact plan_new_fin_span iR iM eR eM c pl hN hs
+    | fresh _ _ _ hs => exact plan_no_resend_fin_span iR iM eR eM c pl hN hs
     | pathRetry _ _ _ hpr _ =>
       obtain ⟨_, _, aboveUna, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure hpr
       cases payload with
@@ -325,7 +325,7 @@ theorem plan_fin_span (c : conn.Conn B E) (pl : output.Plan)
         match run with
         | .none (new_ok := hn) .. =>
           rw [heq] at hn
-          exact plan_new_fin_span iR iM eR eM c pl hN hn
+          exact plan_no_resend_fin_span iR iM eR eM c pl hN hn
         | .direct (resend_some := ho) .. =>
           have e := output.Planned.Segment.inj heq; subst e
           exact plan_resend_fin_span iR iM eR eM _ _ finAt ho

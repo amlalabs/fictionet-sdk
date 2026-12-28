@@ -28,7 +28,7 @@ import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.PlanAck
-import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanNoResend
 import TcpLayer.Effect.Output.PlanNewCold
 import TcpLayer.Effect.Output.PlanNewInitial
 import TcpLayer.Effect.Output.PlanNewTx
@@ -130,17 +130,17 @@ private theorem plan_new_cold_flag_facts {B E : Type}
     | .hot_zero _ _ htxt => exact plan_new_text_flag_facts bR bM eR eM c u 0#u64 pl htxt
   | tx _ _ htx => exact plan_new_tx_flag_facts bR bM eR eM c u false pl htx
 
-private theorem plan_new_flag_facts {B E : Type}
+private theorem plan_no_resend_flag_facts {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pl : output.Plan)
-    (h : output.Conn.plan_new bR bM eR eM c = ok (.Segment pl)) :
+    (h : output.Conn.plan_no_resend bR bM eR eM c = ok (.Segment pl)) :
     pl.flags.val.testBit 2 = false ∧ pl.flags.val.testBit 1 = false ∧
     (pl.flags.val.testBit 0 = true → pl.seq = c.incarnation.send.next) ∧
     (pl.flags.val.testBit 0 = true → ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
       pl.seq.val + pl.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) ∧
     pl.flags.val.testBit 4 = true := by
-  match (TcpEffect.plan_new_effect bR bM eR eM c (.Segment pl)).mp h with
+  match (TcpEffect.plan_no_resend_effect bR bM eR eM c (.Segment pl)).mp h with
   | .ack_only (o := o) _ _ _ ho hseg =>
     rw [TcpEffect.segment_or_nothing_eq] at hseg
     cases o with
@@ -197,14 +197,14 @@ private theorem plan_open_flag_facts {B E : Type}
       (fun ht => by rw [noSyn] at ht; cases ht), (fun ht => by rw [noSyn] at ht; cases ht),
       hf.ack_unless_syn, hf.fin_sent_fresh⟩
   | fresh hne_ni _ _ h =>
-    obtain ⟨h2, h1, h0, hfs, h4⟩ := plan_new_flag_facts bR bM eR eM _ pl h
+    obtain ⟨h2, h1, h0, hfs, h4⟩ := plan_no_resend_flag_facts bR bM eR eM _ pl h
     exact ⟨h2, (fun ht => by rw [h1] at ht; cases ht), (fun hb _ => ⟨h0 hb, hne_ni⟩), hfs,
       (fun ht => by rw [h1] at ht; cases ht), (fun ht => by rw [h1] at ht; cases ht), (fun _ => h4),
       (fun hb _ _ => Or.inr ⟨h0 hb, hne_ni⟩)⟩
   | owed hne_ni _ h =>
     cases (TcpEffect.plan_owed_effect bR bM eR eM c (.Segment pl)).mp h with
     | none _ hnew =>
-      obtain ⟨h2, h1, h0, hfs, h4⟩ := plan_new_flag_facts bR bM eR eM _ pl hnew
+      obtain ⟨h2, h1, h0, hfs, h4⟩ := plan_no_resend_flag_facts bR bM eR eM _ pl hnew
       exact ⟨h2, (fun ht => by rw [h1] at ht; cases ht), (fun hb _ => ⟨h0 hb, hne_ni⟩), hfs,
         (fun ht => by rw [h1] at ht; cases ht), (fun ht => by rw [h1] at ht; cases ht), (fun _ => h4),
         (fun hb _ _ => Or.inr ⟨h0 hb, hne_ni⟩)⟩
@@ -245,9 +245,9 @@ private theorem room_new {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pl : output.Plan)
     (cold : (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) ≠ 0)
-    (h : output.Conn.plan_new bR bM eR eM c = ok (.Segment pl)) : RoomOk c pl := by
+    (h : output.Conn.plan_no_resend bR bM eR eM c = ok (.Segment pl)) : RoomOk c pl := by
   have tail := TcpLayerTopTimersBurstSent.textColdTail_of_tx c.incarnation.cold_mask cold
-  match (TcpEffect.plan_new_effect bR bM eR eM c (.Segment pl)).mp h with
+  match (TcpEffect.plan_no_resend_effect bR bM eR eM c (.Segment pl)).mp h with
   | .ack_only (o := o) _ _ _ ho hseg =>
     rw [TcpEffect.segment_or_nothing_eq] at hseg
     cases o with

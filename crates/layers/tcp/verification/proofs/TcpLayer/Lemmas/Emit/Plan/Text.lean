@@ -31,7 +31,7 @@ import TcpLayer.Effect.Output.PlanNewTx
 import TcpLayer.Effect.Output.PlanNewText
 import TcpLayer.Effect.Output.PlanNewInitial
 import TcpLayer.Effect.Output.PlanNewCold
-import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanNoResend
 import TcpLayer.Effect.Output.PlanOwed
 import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Seq.Min64
@@ -338,9 +338,9 @@ theorem plan_text_fits (c : conn.Conn B E) (pl : output.Plan)
       | .hot_zero (clear := h0) (text_ok := htext) .. =>
         exact plan_new_text_fits iR iM eR eM c u 0#u64 pl h0 (Nat.zero_le _) htext
     | .tx (tx_ok := htx) .. => exact plan_new_tx_fits iR iM eR eM c u false pl htx
-  have nw : output.Conn.plan_new iR iM eR eM c = ok (.Segment pl) → TextFits iR iM eR eM c pl := by
+  have nw : output.Conn.plan_no_resend iR iM eR eM c = ok (.Segment pl) → TextFits iR iM eR eM c pl := by
     intro hs
-    match (TcpEffect.plan_new_effect iR iM eR eM c (.Segment pl)).mp hs with
+    match (TcpEffect.plan_no_resend_effect iR iM eR eM c (.Segment pl)).mp hs with
     | .ack_only (ack_ok := ho) (seg_ok := hseg) .. =>
       have := son _ hseg; subst this
       exact plan_ack_fits iR iM eR eM _ _ ho

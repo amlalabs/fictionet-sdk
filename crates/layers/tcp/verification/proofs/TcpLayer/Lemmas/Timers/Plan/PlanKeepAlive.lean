@@ -61,11 +61,11 @@ private theorem tx_keep_alive {unsent : U64} {counted : Bool}
   | zero_text _ _ _ _ _ _ _ _ _ run => exact tail run
   | held_by_ep _ _ _ _ _ _ run => exact tail run
 
-private theorem new_keep_alive (h : output.Conn.plan_new iR iM eR eM row = ok p)
+private theorem new_keep_alive (h : output.Conn.plan_no_resend iR iM eR eM row = ok p)
     (owed : row.incarnation.keep_alive_owed = .Owed)
     (empty : row.incarnation.send.max = row.incarnation.send.una)
     (noAck : row.incarnation.ack_owed = false) : p ≠ .Nothing ∧ p ≠ .Held := by
-  cases (TcpEffect.plan_new_effect iR iM eR eM row p).mp h with
+  cases (TcpEffect.plan_no_resend_effect iR iM eR eM row p).mp h with
   | ack_only _ _ none_ => rw [owed] at none_; cases none_
   | cold _ _ _ run =>
     cases (TcpEffect.plan_new_cold_effect iR iM eR eM row _ p).mp run with

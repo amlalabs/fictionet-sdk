@@ -36,8 +36,8 @@ theorem loopback_native_close_wait_ack_plan
       (.owed ackOwed (by simp [state, TcpEffect.BeforeSync]))
   have unsent : conn.Conn.unsent bRef bMut eRef eMut row = ok 0#u64 := by
     exact tcp_unsent_empty _ _ _ _ empty
-  have new : output.Conn.plan_new bRef bMut eRef eMut row = ok (.Segment (TcpEffect.ackPlan row)) :=
-    (TcpEffect.plan_new_effect bRef bMut eRef eMut row _).mpr (.ack_only unsent fin keepAlive ack rfl)
+  have new : output.Conn.plan_no_resend bRef bMut eRef eMut row = ok (.Segment (TcpEffect.ackPlan row)) :=
+    (TcpEffect.plan_no_resend_effect bRef bMut eRef eMut row _).mpr (.ack_only unsent fin keepAlive ack rfl)
   have opened : output.Conn.plan_open bRef bMut eRef eMut row = ok (.Segment (TcpEffect.ackPlan row)) :=
     (TcpEffect.plan_open_effect bRef bMut eRef eMut row _).mpr
       (.fresh past resend (.inl (by rw [TcpEffect.flight_has_retry_eq, retry]; rfl)) new)

@@ -81,7 +81,7 @@ structure PlanFacts {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop w
       c.incarnation.state ≠ .TimeWait) ∨
     (c.incarnation.ack_owed = true ∧ (pl.flags &&& arrive.ACK) ≠ 0#u8 ∧ pl.text = 0#u64) ∨
     PlanPathRetryProgress c pl
-  /-- A segment below SND.UNA with no text and no FIN is a keep-alive (`plan_new`,
+  /-- A segment below SND.UNA with no text and no FIN is a keep-alive (`plan_no_resend`,
   RFC 9293 section 3.8.4: SEG.SEQ = SND.NXT - 1): every other plan carries text or the
   FIN, or starts at SND.NXT or at `empty_seq`. An owed acknowledgment goes ahead of it, so
   it goes only with none owed (`plan_new_text`). -/
@@ -105,7 +105,7 @@ theorem PlanFacts.at_clock {B E : Type} {row : conn.Conn B E} {plan : output.Pla
 /-- The source kind of an occupying segment that `output.Conn.plan` gives
 (`crates/layers/tcp/src/output.rs`): a SYN; new or rewound text taken by `sendable_unsent`,
 which lies within the send window and cwnd from SND.UNA; a FIN alone (`fin_goes` has no
-window check); a persist probe (`reached(persist, now)`, `plan_new` and
+window check); a persist probe (`reached(persist, now)`, `plan_no_resend` and
 `plan_new_cold`, which may go at SND.WND = 0); or Limited Transmit. -/
 def PlanKind {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
   (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true ∨
@@ -141,13 +141,13 @@ def PlanCursor {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
     (pl.seq = c.incarnation.send.next ∧ PlanKind c pl) ∨ PlanPathRetry c pl
 
 /-- A planned segment that uses sequence space starts at SND.NXT and has one of the `PlanKind`
-sources, whatever resend is owed (the plans of `plan_new`, `plan_syn`, `plan_ack`). -/
+sources, whatever resend is owed (the plans of `plan_no_resend`, `plan_syn`, `plan_ack`). -/
 def PlanNew {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
   (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
     pl.seq = c.incarnation.send.next ∧ PlanKind c pl
 
 /-- `PlanNew` for a plan with no resend owed, or with text at SND.MAX: a resend owed plans a
-segment again below SND.MAX (`plan_first`, `plan_lost`) or falls back to `plan_new`, and a
+segment again below SND.MAX (`plan_first`, `plan_lost`) or falls back to `plan_no_resend`, and a
 path-MTU retry plans below SND.MAX with `SND.NXT = SND.MAX`. -/
 def PlanAtMax {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
   (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →

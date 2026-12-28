@@ -83,7 +83,7 @@ private theorem keepAliveForm_parts {st : SndState} {sg : Segment}
   exact ⟨h.1.1.1.1.1.1.1.1, h.1.1.1.1.1.1.1.2, h.1.2⟩
 
 /-- A segment of keep-alive form (RFC 9293 section 3.8.4) that the row emits is the native
-keep-alive plan (`plan_new`): SEG.SEQ = SND.NXT - 1 with SND.MAX = SND.UNA, no text, a bare ACK. -/
+keep-alive plan (`plan_no_resend`): SEG.SEQ = SND.NXT - 1 with SND.MAX = SND.UNA, no text, a bare ACK. -/
 theorem emit_keepAlive_plan {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}

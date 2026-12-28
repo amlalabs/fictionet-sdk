@@ -24,7 +24,7 @@ import TcpLayer.Effect.Output.PlanNewTx
 import TcpLayer.Effect.Output.PlanNewText
 import TcpLayer.Effect.Output.PlanNewCold
 import TcpLayer.Effect.Output.PlanNewInitial
-import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanNoResend
 import TcpLayer.Effect.Output.PlanOwed
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Min64
@@ -402,7 +402,7 @@ theorem plan_ne_nothing_of_waits {B E : Type}
     False := by
   have hnew_ne : ∀ (c1 : conn.Conn B E),
       conn.Conn.unsent iR iM eR eM c1 = ok u → TcpEffect.waitsWith c1 u = true →
-      output.Conn.plan_new iR iM eR eM c1 = ok output.Planned.Nothing → False := by
+      output.Conn.plan_no_resend iR iM eR eM c1 = ok output.Planned.Nothing → False := by
     intro c1 hu1 waits h
     have text_ne : ∀ (c2 : conn.Conn B E) (text : U64), TcpEffect.waitsWith c2 u = true →
         output.Conn.plan_new_text iR iM eR eM c2 u text = ok output.Planned.Nothing → False := by
@@ -455,7 +455,7 @@ theorem plan_ne_nothing_of_waits {B E : Type}
         | .hot_pos (text := text) (text_ok := htxt) .. => exact text_ne c1 text waits htxt
         | .hot_zero (text_ok := htxt) .. => exact text_ne c1 0#u64 waits htxt
       | .tx (tx_ok := htx) .. => exact tx_ne c1 false waits htx
-    match (TcpEffect.plan_new_effect iR iM eR eM c1 output.Planned.Nothing).mp h with
+    match (TcpEffect.plan_no_resend_effect iR iM eR eM c1 output.Planned.Nothing).mp h with
     | .ack_only (unsent_zero := hz) (no_fin := absent) .. =>
       rw [hz] at hu1
       obtain rfl := ok_inj hu1

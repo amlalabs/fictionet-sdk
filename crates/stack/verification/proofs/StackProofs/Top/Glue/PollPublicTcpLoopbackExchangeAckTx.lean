@@ -2,7 +2,7 @@ import TcpLayer.Lemmas.Flight.NoText
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckRx
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.PlanOpen
-import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanNoResend
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Output.Build
 import TcpLayer.Effect.Output.WindowField
@@ -271,8 +271,8 @@ theorem loopback_conn_ack_tx_and_mask (clientEstab : LoopbackTcpRow)
     rw [← hEq]
     refine (TcpEffect.plan_ack_effect bRef bMut eRef eMut _ _).mpr (.owed hE.ackOwed ?_)
     rw [hE.state]; rintro (h | h | h) <;> cases h
-  have hPlanNew : output.Conn.plan_new bRef bMut eRef eMut clientEstab = ok (.Segment ackPlan) :=
-    (TcpEffect.plan_new_effect bRef bMut eRef eMut _ _).mpr
+  have hPlanNoResend : output.Conn.plan_no_resend bRef bMut eRef eMut clientEstab = ok (.Segment ackPlan) :=
+    (TcpEffect.plan_no_resend_effect bRef bMut eRef eMut _ _).mpr
       (.ack_only hUnsent0 hE.sendFin hE.keepAliveOwed hPlanAck rfl)
   have hNextNeIss : clientEstab.incarnation.send.next ≠ clientEstab.incarnation.send.iss := by
     rw [hE.sendNext, hE.sendIss]
@@ -282,7 +282,7 @@ theorem loopback_conn_ack_tx_and_mask (clientEstab : LoopbackTcpRow)
     rw [hE.retryEnd]; rfl
   have hPlanOpen : output.Conn.plan_open bRef bMut eRef eMut clientEstab = ok (.Segment ackPlan) :=
     (TcpEffect.plan_open_effect bRef bMut eRef eMut _ _).mpr
-      (.fresh hNextNeIss hE.resend (Or.inl hNoRetry) hPlanNew)
+      (.fresh hNextNeIss hE.resend (Or.inl hNoRetry) hPlanNoResend)
   have hPlan : output.Conn.plan bRef bMut eRef eMut clientEstab = ok (.Segment ackPlan) :=
     (TcpEffect.plan_effect bRef bMut eRef eMut _ _).mpr (.opened (Or.inl hE.state) hPlanOpen)
   have hWinOff : conn.Conn.window_offered bRef bMut eRef eMut clientEstab = ok 8192#u64 :=

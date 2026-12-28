@@ -7,7 +7,7 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 
 The planner of the synchronized states before TIME-WAIT: the SYN,ACK while
 SND.NXT is ISS (through `plan_syn`); else, with a resend owed, what
-`plan_owed` plans; else what `plan_new` plans.
+`plan_owed` plans; else what `plan_no_resend` plans.
 
 `plan_open_effect` states a run as `PlanOpenRun`, one constructor per outcome. It is
 the only proof that unfolds `output.Conn.plan_open`. Build a run with
@@ -65,7 +65,7 @@ inductive PlanOpenRun (self : conn.Conn B E) : output.Planned → Prop
       (noPathRetry : flight.Flight.has_retry self.flight = ok false ∨
         (flight.Flight.has_retry self.flight = ok true ∧
           output.Conn.plan_path_retry iR iM eR eM self = ok none))
-      (run : output.Conn.plan_new iR iM eR eM self = ok r) :
+      (run : output.Conn.plan_no_resend iR iM eR eM self = ok r) :
       PlanOpenRun self r
 
 theorem plan_open_to_run {self : conn.Conn B E} {r : output.Planned}

@@ -90,9 +90,9 @@ theorem plan_cwnd_walk {B E : Type}
       exact (plan_ack_quiet iR iM eR eM c p run).1
   have newPlan {p : output.Plan} (four : HasFourTuple c.incarnation.state)
       (openState : c.incarnation.state ≠ .TimeWait)
-      (run : output.Conn.plan_new iR iM eR eM c = ok (.Segment p)) :
+      (run : output.Conn.plan_no_resend iR iM eR eM c = ok (.Segment p)) :
       PlanNew c p ∧ PlanRespectsInitialWindow c p := by
-    obtain ⟨⟨_, new⟩, count⟩ := plan_new_counted_facts iR iM eR eM c p (hiss four)
+    obtain ⟨⟨_, new⟩, count⟩ := plan_no_resend_counted_facts iR iM eR eM c p (hiss four)
       (huna_max four) (hiss_next four) (hnext_max four) openState run
     exact ⟨new, count⟩
   have segOf : ∀ {o : Option output.Plan}, output.segment_or_nothing o = ok (.Segment pl) → o = some pl :=

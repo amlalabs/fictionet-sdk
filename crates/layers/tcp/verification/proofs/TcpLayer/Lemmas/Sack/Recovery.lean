@@ -296,16 +296,16 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
 
 /-- RFC 6675 section 5, step C, and RFC 5681 section 3.2, step 3: when
 lost segments are owed (`Resend.Lost`), `plan_owed` answers the segment of
-`plan_lost` when it has one, and exactly what `plan_new` answers when it
+`plan_lost` when it has one, and exactly what `plan_no_resend` answers when it
 has none; otherwise it answers the segment of `plan_first` when it has one,
-and `plan_new` when it has none. -/
+and `plan_no_resend` when it has none. -/
 theorem plan_owed_rfc (c : conn.Conn B E) (hts : c.agreed.stamps = conn.Stamps.Off) :
     (c.resend = conn.Resend.Lost →
       ∀ pl, output.Conn.plan_lost rB mB rE mE c = ok (some pl) →
         output.Conn.plan_owed rB mB rE mE c = ok (output.Planned.Segment pl)) ∧
     (c.resend = conn.Resend.Lost →
       output.Conn.plan_lost rB mB rE mE c = ok none →
-        output.Conn.plan_owed rB mB rE mE c = output.Conn.plan_new rB mB rE mE c) ∧
+        output.Conn.plan_owed rB mB rE mE c = output.Conn.plan_no_resend rB mB rE mE c) ∧
     (c.resend ≠ conn.Resend.Lost →
       ∀ pl, output.Conn.plan_first rB mB rE mE c = ok (some pl) →
         output.Conn.plan_owed rB mB rE mE c = ok (output.Planned.Segment pl)) := by
@@ -684,10 +684,10 @@ theorem witness_plan_owed_lost :
   exact ⟨pl, (plan_owed_rfc bufRef bufMut runsRef runsMut _ (by simp [exConn])).1 rfl pl hpl⟩
 
 /-- `plan_owed_rfc` on the example: with lost segments owed and none in
-cwnd, `plan_owed` answers what `plan_new` answers. -/
+cwnd, `plan_owed` answers what `plan_no_resend` answers. -/
 theorem witness_plan_owed_new :
     output.Conn.plan_owed bufRef bufMut runsRef runsMut (exConn c0 conn.Resend.Lost 0#u64) =
-      output.Conn.plan_new bufRef bufMut runsRef runsMut (exConn c0 conn.Resend.Lost 0#u64) :=
+      output.Conn.plan_no_resend bufRef bufMut runsRef runsMut (exConn c0 conn.Resend.Lost 0#u64) :=
   (plan_owed_rfc bufRef bufMut runsRef runsMut _ (by simp [exConn])).2.1 rfl (witness_plan_lost_none c0)
 
 /-- `plan_owed_rfc` on the example: with a fast retransmit owed,

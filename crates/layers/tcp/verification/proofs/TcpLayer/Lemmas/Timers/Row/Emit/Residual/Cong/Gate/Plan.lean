@@ -29,7 +29,7 @@ import TcpLayer.Effect.Output.EpHoldsNew
 import TcpLayer.Effect.Output.PlanNewTx
 import TcpLayer.Effect.Output.PlanNewCold
 import TcpLayer.Effect.Output.PlanNewInitial
-import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanNoResend
 import TcpLayer.Effect.Output.PlanOwed
 import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Lemmas.PathRetry.PlanFacts
@@ -225,14 +225,14 @@ theorem new_cold_gate (c : conn.Conn B E) (u : U64) (pl : output.Plan) (F : Fast
   | .tx (tx_ok := htx) .. =>
     exact new_tx_gate iR iM eR eM c u false pl F htx
 
-/-- `plan_new` in fast recovery: `COLD_TX` is set, so the cold planner runs. -/
+/-- `plan_no_resend` in fast recovery: `COLD_TX` is set, so the cold planner runs. -/
 theorem new_gate (c : conn.Conn B E) (pl : output.Plan) (F : FastRow c)
-    (h : output.Conn.plan_new iR iM eR eM c = ok (.Segment pl)) :
+    (h : output.Conn.plan_no_resend iR iM eR eM c = ok (.Segment pl)) :
     FastPlanGate iR iM eR eM c pl := by
   have tail := TcpLayerTopTimersBurstSent.textColdTail_of_tx c.incarnation.cold_mask F.cold
   have hisCold : (c.incarnation.cold_mask &&& TcpEffect.planNewColdMask) ≠ 0#u8 :=
     bne_iff_ne.mp tail.1
-  match (TcpEffect.plan_new_effect iR iM eR eM c (.Segment pl)).mp h with
+  match (TcpEffect.plan_no_resend_effect iR iM eR eM c (.Segment pl)).mp h with
   | .ack_only (o := o) (ack_ok := ho) (seg_ok := hseg) .. =>
     rw [TcpEffect.segment_or_nothing_eq] at hseg
     cases o with

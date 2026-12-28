@@ -120,8 +120,8 @@ theorem loopback_echo_six_bytes_plan_initial
       decide
     rw [Nat.and_assoc, shared] at projected
     simpa only [show (0#u8).val = 0 by rfl, Nat.zero_and] using projected
-  have fresh : output.Conn.plan_new bRef bMut eRef eMut row = ok (.Segment plan) :=
-    (plan_new_effect bRef bMut eRef eMut _ _).2
+  have fresh : output.Conn.plan_no_resend bRef bMut eRef eMut row = ok (.Segment plan) :=
+    (plan_no_resend_effect bRef bMut eRef eMut _ _).2
       (.cold unsent (by intro impossible; cases impossible) mask coldRun)
   have noRetryCall : flight.Flight.has_retry row.flight = ok false := by
     unfold flight.Flight.has_retry

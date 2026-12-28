@@ -84,10 +84,10 @@ theorem plan_ack_path_mss_resend (c : conn.Conn B E) (p : U64) (r : conn.Resend)
       output.Conn.plan_ack iR iM eR eM { c with incarnation.resend := r } := by
   rfl
 
-theorem plan_new_path_mss_resend (c : conn.Conn B E) (p : U64) (r : conn.Resend) :
-    output.Conn.plan_new iR iM eR eM
+theorem plan_no_resend_path_mss_resend (c : conn.Conn B E) (p : U64) (r : conn.Resend) :
+    output.Conn.plan_no_resend iR iM eR eM
         { c with incarnation.send_cold.path_mss := p, incarnation.resend := r } =
-      output.Conn.plan_new iR iM eR eM { c with incarnation.resend := r } := by
+      output.Conn.plan_no_resend iR iM eR eM { c with incarnation.resend := r } := by
   rfl
 
 theorem plan_owed_path_mss_resend (c : conn.Conn B E) (p : U64) (r : conn.Resend) :
@@ -113,7 +113,7 @@ theorem plan_open_path_mss (c : conn.Conn B E) (p : U64) :
     output.Conn.plan_open iR iM eR eM { c with incarnation.send_cold.path_mss := p } =
       output.Conn.plan_open iR iM eR eM c := by
   unfold output.Conn.plan_open
-  simp only [plan_syn_path_mss, plan_path_retry_path_mss_resend, plan_new_path_mss_resend,
+  simp only [plan_syn_path_mss, plan_path_retry_path_mss_resend, plan_no_resend_path_mss_resend,
     plan_owed_path_mss_resend, stamp_held_path_mss_resend, plan_ack_path_mss_resend]
 
 theorem plan_path_mss (c : conn.Conn B E) (p : U64) :

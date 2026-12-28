@@ -228,13 +228,13 @@ theorem ResendGoes.new_tx (goes : ResendGoes row) {unsent : U64} {counted : Bool
 
 theorem ResendGoes.new_ (goes : ResendGoes row) {out : output.Planned}
     (open_ : row.send_buffer.len ≠ 0#usize → 0 < row.incarnation.send.window.val)
-    (run : output.Conn.plan_new iR iM eR eM row = ok out) : Sends out := by
+    (run : output.Conn.plan_no_resend iR iM eR eM row = ok out) : Sends out := by
   have fin (empty : row.send_buffer.len = 0#usize) :
       0 < (0#u64 : U64).val ∨ ∀ answer, output.Conn.fin_goes iR iM eR eM row 0#u64 0#u64 = ok answer → answer = true :=
     .inr fun _ => goes.fin_goes empty
   have empty (none_ : conn.Conn.unsent iR iM eR eM row = ok 0#u64) : row.send_buffer.len = 0#usize :=
     UScalar.eq_of_val_eq (goes.unsent none_).symm
-  match (TcpEffect.plan_new_effect iR iM eR eM row _).mp run with
+  match (TcpEffect.plan_no_resend_effect iR iM eR eM row _).mp run with
   | .ack_only (unsent_zero := none_) (no_fin := noFin) .. =>
     exact nomatch noFin.symm.trans (goes.fin (empty none_))
   | .warm_zero (unsent_zero := none_) (text_ok := planned) .. => exact new_text_sends (fin (empty none_)) planned

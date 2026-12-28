@@ -1,7 +1,7 @@
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.PlanFirst
 import TcpLayer.Effect.Output.PlanLost
-import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanNoResend
 import TcpLayer.Effect.Output.PlanNewCold
 import TcpLayer.Effect.Output.PlanNewInitial
 import TcpLayer.Effect.Output.PlanNewText
@@ -226,11 +226,11 @@ private theorem cold_tx_clear {mask : U8} (clear : mask &&& TcpEffect.planNewCol
   exact Nat.zero_and _
 
 theorem TextFits.new_ (goes : TextFits iR iM eR eM row)
-    (run : output.Conn.plan_new iR iM eR eM row = ok .Held) : StampSpent row := by
+    (run : output.Conn.plan_no_resend iR iM eR eM row = ok .Held) : StampSpent row := by
   have some_ : 0 < (TcpEffect.unsentOf row).val := goes.text
   have same {unsent : U64} (read : conn.Conn.unsent iR iM eR eM row = ok unsent) : TcpEffect.unsentOf row = unsent :=
     ok_inj ((conn.Conn.unsent_eq iR iM eR eM row).symm.trans read)
-  match (TcpEffect.plan_new_effect iR iM eR eM row _).mp run with
+  match (TcpEffect.plan_no_resend_effect iR iM eR eM row _).mp run with
   | .ack_only (seg_ok := seg) .. => exact absurd seg TcpEffect.segment_or_nothing_not_held
   | .warm_zero (unsent_zero := none_) .. => rw [same none_] at some_; exact absurd some_ (Nat.lt_irrefl 0)
   | .warm_pos (unsent_ok := read) (not_cold := hot) (sendable_ok := sendable) (text_ok := planned) .. =>
@@ -307,7 +307,7 @@ theorem resend_no_text (una : row.incarnation.send.una = row.incarnation.send.ma
     exact go _ ((TcpEffect.plan_first_effect iR iM eR eM row _).mp first) rfl
 
 private theorem open_held (una : row.incarnation.send.una = row.incarnation.send.max)
-    (new_ : output.Conn.plan_new iR iM eR eM row = ok .Held → StampSpent row) (law : PoolProofs.Lawful eR eM)
+    (new_ : output.Conn.plan_no_resend iR iM eR eM row = ok .Held → StampSpent row) (law : PoolProofs.Lawful eR eM)
     (sack : TcpLayerSackInv.SackBoardInv law row) (mss : row.incarnation.congestion.mss.val ≤ 65535)
     (retryEnd : row.flight.retry_end.val ≤ row.incarnation.send.max.val)
     (run : output.Conn.plan_open iR iM eR eM row = ok .Held) : StampSpent row := by
@@ -328,9 +328,9 @@ private theorem open_held (una : row.incarnation.send.una = row.incarnation.send
       have := resend_no_text una law sack mss selected
       omega
 
-/-- With nothing in flight the planner holds what waits only where `plan_new` does. -/
+/-- With nothing in flight the planner holds what waits only where `plan_no_resend` does. -/
 theorem held_of_new (una : row.incarnation.send.una = row.incarnation.send.max)
-    (new_ : output.Conn.plan_new iR iM eR eM row = ok .Held → StampSpent row) (law : PoolProofs.Lawful eR eM)
+    (new_ : output.Conn.plan_no_resend iR iM eR eM row = ok .Held → StampSpent row) (law : PoolProofs.Lawful eR eM)
     (sack : TcpLayerSackInv.SackBoardInv law row) (mss : row.incarnation.congestion.mss.val ≤ 65535)
     (retryEnd : row.flight.retry_end.val ≤ row.incarnation.send.max.val)
     (run : output.Conn.plan iR iM eR eM row = ok .Held) : StampSpent row := by
