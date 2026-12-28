@@ -566,7 +566,7 @@ impl<M: Memory> Link<M> {
     /// which it empties, for a device that carries IP datagrams of up to
     /// `device_mtu` octets (the link header excluded); `None` when an arena
     /// is smaller than `layout(config)` says, `config.unreachable_ms` is
-    /// zero (a failed entry is held for some time), or `device_mtu` is outside
+    /// zero (a failed ARP lookup is held for some time), or `device_mtu` is outside
     /// [`MIN_DEVICE_MTU`] through [`MAX_DEVICE_MTU`]. Below the IPv6 minimum link
     /// MTU (1280 octets, RFC 8200 section 5), IPv4 stays active while IPv6
     /// is disabled on the link.
@@ -1559,7 +1559,10 @@ impl<M: Memory> Link<M> {
         }
     }
 
-    /// Whether a next hop is cooling down after exhausting address resolution.
+    /// Whether packets to a next hop are refused after a failed address
+    /// resolution: over IPv4 for `Config::unreachable_ms`, over IPv6 for the
+    /// millisecond in which it failed, which refuses what waited for it. The
+    /// next packet then starts anew (RFC 4861 sections 7.2.2 and 7.3.3).
     #[must_use]
     #[cold]
     #[inline(never)]

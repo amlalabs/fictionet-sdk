@@ -68,8 +68,8 @@ pub struct Config {
     /// How many frames of its own the link keeps owed at once. One more
     /// is not sent, as one lost on the way.
     pub owed: usize,
-    /// How long to retain a failed neighbour entry, in milliseconds; at
-    /// least one (`Link::new` refuses zero).
+    /// How long after a failed ARP lookup the address is not looked up
+    /// again, in milliseconds; at least one (`Link::new` refuses zero).
     pub unreachable_ms: u64,
     /// How many ordinary notices (address and parameter reports) the link
     /// keeps owed to the layer above at once.

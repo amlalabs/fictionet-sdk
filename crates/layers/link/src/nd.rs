@@ -718,7 +718,8 @@ pub struct Neighbour6 {
     pub deadline: u64,
     /// Solicitations sent in INCOMPLETE or PROBE.
     pub sent: u8,
-    /// Resolution failed. The entry's timer now holds the retry delay.
+    /// Resolution failed. What waited for it is refused until the entry's
+    /// timer ends, a millisecond later, and the entry goes.
     pub failed: bool,
     /// Solicitation owed for this neighbour, emitted on demand.
     pub want_ns: Solicit,

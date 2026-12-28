@@ -157,7 +157,10 @@ fn poll_reading(
 }
 
 /// The host 3 fails resolution; then one poll reads `refused` Echo Requests
-/// from it and then one from host 2, which is known.
+/// from it and then one from host 2, which is known. Over IPv4 the host that
+/// failed is not looked up again yet, and its replies are refused. Over IPv6
+/// its next lookup starts at once (RFC 4861 section 7.3.3), and its replies
+/// are dropped when that one fails.
 fn known_host_is_answered_behind(v6: bool, refused: usize) {
     let (mut port, mut wire) = FixedPipe::pair();
     let mut net = network(v6, &mut port, &mut wire);
@@ -182,11 +185,26 @@ fn known_host_is_answered_behind(v6: bool, refused: usize) {
 
     let mut hosts = vec![SILENT; refused];
     hosts.push(KNOWN);
-    let sent = poll_reading(v6, &mut net, (&mut port, &mut wire), ms, &hosts);
+    let mut sent = poll_reading(v6, &mut net, (&mut port, &mut wire), ms, &hosts);
     let asks = sent.iter().any(|f| asks_for(v6, f, SILENT));
-    assert!(!asks, "control: no new lookup of host 3");
+    assert_eq!(asks, v6, "control: a new lookup of host 3");
+    if v6 {
+        // The lookup fails a second after the last of its three solicitations.
+        for _ in 0..300 {
+            ms += 10;
+            net.poll(Instant::from_millis(ms), &mut port);
+            sent.extend(frames(&mut wire));
+        }
+        let asked = sent.iter().filter(|f| asks_for(v6, f, SILENT)).count();
+        assert_eq!(asked, 3, "control: the lookup failed");
+    }
     let answered = sent.iter().filter(|f| replies_to(v6, f, KNOWN)).count();
     assert_eq!(answered, 1, "answers to host 2 behind {refused} refused");
+
+    put(&mut wire, &lookup_from(v6, SILENT));
+    let sent = poll_reading(v6, &mut net, (&mut port, &mut wire), ms, &[]);
+    let owed = sent.iter().any(|f| replies_to(v6, f, SILENT));
+    assert!(!owed, "control: the replies to host 3 are gone");
 }
 
 #[test]
@@ -205,6 +223,42 @@ fn a_known_host_is_answered_behind_a_failed_neighbor_discovery() {
 fn a_known_host_is_answered_behind_several_refused_replies() {
     known_host_is_answered_behind(false, 3);
     known_host_is_answered_behind(true, 3);
+}
+
+/// One poll in which the lookup of host 3 fails over IPv6 reads `refused`
+/// Echo Requests from it and then one from host 2, which is known. The link
+/// refuses the replies to host 3, and host 2 is answered in that poll.
+fn known_host_is_answered_in_the_poll_a_lookup_fails(refused: usize) {
+    let (mut port, mut wire) = FixedPipe::pair();
+    let mut net = network(true, &mut port, &mut wire);
+    put(&mut wire, &lookup_from(true, KNOWN));
+    poll_reading(true, &mut net, (&mut port, &mut wire), 5000, &[KNOWN]);
+    let mut asked = 0;
+    for (ms, hosts) in [(5000, &[SILENT][..]), (6000, &[]), (7000, &[])] {
+        let sent = poll_reading(true, &mut net, (&mut port, &mut wire), ms, hosts);
+        asked += sent.iter().filter(|f| asks_for(true, f, SILENT)).count();
+    }
+    assert_eq!(asked, 3, "control: host 3 was asked for three times");
+
+    let mut hosts = vec![SILENT; refused];
+    hosts.push(KNOWN);
+    let sent = poll_reading(true, &mut net, (&mut port, &mut wire), 8000, &hosts);
+    let answered = sent.iter().filter(|f| replies_to(true, f, KNOWN)).count();
+    assert_eq!(answered, 1, "answers to host 2 behind {refused} refused");
+    let asks = sent.iter().any(|f| asks_for(true, f, SILENT));
+    assert!(!asks, "control: no lookup in the poll in which one failed");
+
+    put(&mut wire, &lookup_from(true, SILENT));
+    let sent = poll_reading(true, &mut net, (&mut port, &mut wire), 8001, &[]);
+    let owed = sent.iter().any(|f| replies_to(true, f, SILENT));
+    assert!(!owed, "control: the replies to host 3 were refused");
+}
+
+#[test]
+fn a_known_host_is_answered_in_the_poll_a_neighbor_discovery_fails() {
+    for refused in [1, 3] {
+        known_host_is_answered_in_the_poll_a_lookup_fails(refused);
+    }
 }
 
 /// The first message owed waits for its hop, and the poll ends. Once the

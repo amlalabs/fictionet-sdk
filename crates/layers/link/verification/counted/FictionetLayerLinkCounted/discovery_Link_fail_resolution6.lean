@@ -49,7 +49,7 @@ def discovery.Link.fail_resolution6
       if «at» < i1
       then
         counted_do
-        let i2 ← _root_.Counted.lift (lift (core.num.U64.saturating_add now self2.unreachable_ms))
+        let i2 ← _root_.Counted.lift (lift (core.num.U64.saturating_add now 1#u64))
         let deadline ← discovery.active_at i2
         let (s, as_mut_back) ←
           _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut

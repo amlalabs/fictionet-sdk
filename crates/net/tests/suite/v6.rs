@@ -528,6 +528,100 @@ fn exhausted_neighbour_resolution_reports_a_soft_tcp_error() {
     assert_eq!((error.kind, error.code), (1, 3));
 }
 
+/// The times from `from` to `until`, a poll every 100 ms, at which A asks for `target`.
+fn asked(w: &mut World, target: u128, from: i64, until: i64) -> Vec<i64> {
+    let mut asked = Vec::new();
+    for ms in (from..until).step_by(100) {
+        w.log.borrow_mut().clear();
+        w.a.poll(Instant::from_millis(ms), &mut w.da);
+        if w.log.borrow().iter().any(|f| is_ns_from_a_for(f, target)) {
+            asked.push(ms);
+        }
+    }
+    asked
+}
+
+/// A failed lookup deletes the entry (RFC 4861 section 7.3.3), and the next
+/// packet starts address resolution anew (section 7.2.2): a host that is back
+/// gets the first datagram sent after the failure.
+#[test]
+fn a_datagram_after_a_failed_lookup_starts_the_next_lookup_at_once() {
+    let mut w = World::new(Medium::Ethernet);
+    w.run(1900, 100);
+    let sender = w.a.bind_udp(5000).unwrap();
+    let receiver = w.b.bind_udp(5002).unwrap();
+    let to = Endpoint::new(v6(B), 5002);
+    w.a.udp_mut(&sender).send_to(b"lost", to).unwrap();
+    assert_eq!(asked(&mut w, B, 2000, 5100), [2000, 3000, 4000]);
+    assert!(w.a.udp_mut(&sender).take_error().unwrap().is_some());
+
+    // B heard nothing till now.
+    w.db.rx.borrow_mut().clear();
+    w.a.udp_mut(&sender).send_to(b"again", to).unwrap();
+    w.now = 5100;
+    w.settle();
+
+    let data =
+        w.b.udp_mut(&receiver)
+            .recv_from_with(|d, _| d.to_vec())
+            .unwrap();
+    assert_eq!(data, b"again");
+}
+
+/// "A node MUST NOT send Neighbor Solicitations to the same neighbor more
+/// frequently than once every RetransTimer milliseconds" (RFC 4861 section
+/// 7.3.3), here a second: two programs that send all the time to a host that
+/// never answers cost no more, from one failed lookup to the next too.
+#[test]
+fn steady_senders_to_a_silent_neighbour_cost_one_solicitation_a_second() {
+    let mut w = World::new(Medium::Ethernet);
+    w.run(1900, 100);
+    let silent = B + 1;
+    let senders = [5000, 5001].map(|port| w.a.bind_udp(port).unwrap());
+    let mut asked = Vec::new();
+    for ms in (2000..62_000).step_by(7) {
+        for sender in &senders {
+            let _ = w.a.udp_mut(sender).take_error();
+            let _ =
+                w.a.udp_mut(sender)
+                    .send_to(b"anyone?", Endpoint::new(v6(silent), 5002));
+        }
+        w.log.borrow_mut().clear();
+        w.a.poll(Instant::from_millis(ms), &mut w.da);
+        let solicitations = w
+            .log
+            .borrow()
+            .iter()
+            .filter(|f| is_ns_from_a_for(f, silent))
+            .count();
+        asked.extend(vec![ms; solicitations]);
+    }
+    assert!(
+        asked.windows(2).all(|two| two[1] - two[0] >= 1000),
+        "{asked:?}"
+    );
+    assert!(asked.len() >= 50, "lookups go on: {asked:?}");
+}
+
+/// The SYN that waited for a failed lookup is lost with it. The next one goes
+/// when the retransmission timer says so (RFC 9293 section 3.8.1), and each
+/// starts one lookup.
+#[test]
+fn a_syn_that_waited_for_a_failed_lookup_is_lost() {
+    let mut w = World::new(Medium::Ethernet);
+    w.run(1900, 100);
+    let silent = B + 1;
+    let client = connect(&mut w.a, Endpoint::from((v6(silent), 80)), 49152);
+    let asked = asked(&mut w, silent, 2000, 20_000);
+    assert_eq!(asked[..3], [2000, 3000, 4000]);
+    assert!(asked[3] >= 6000, "asked again at {asked:?}");
+    assert!(asked.len() <= 9, "asked at {asked:?}");
+    assert_eq!(
+        w.a.tcp(&client).status().unwrap().state,
+        tcp::State::SynSent
+    );
+}
+
 #[test]
 fn same_ms_sync6_unblocks_a_deferred_tcp_socket_and_gives_udp_the_address() {
     // 1. TCP deferred at t=0 during DAD: at t=1000 ms, drain_link completes DAD,

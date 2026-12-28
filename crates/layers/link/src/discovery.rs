@@ -590,6 +590,10 @@ impl<M: Memory> Link<M> {
         self.queue_up(crate::OwedUp::GivenUp(evicted.address), self.up_capacity())
     }
 
+    /// Ends the lookup of `address` without an answer. The place stays for
+    /// this millisecond, so that the packets that waited are refused and
+    /// count as lost; the entry is then gone (RFC 4861 section 7.3.3), as in
+    /// Linux, where the next packet starts a lookup at once.
     fn fail_resolution6(&mut self, now: u64, address: u128) {
         let at = self.nd.place(address);
         if !self.queue_up(crate::OwedUp::Unreachable(address), self.up_capacity()) {
@@ -597,7 +601,7 @@ impl<M: Memory> Link<M> {
         }
         self.drop_owed_na_to(address);
         if at < self.nd.cache_len() {
-            let deadline = active_at(now.saturating_add(self.unreachable_ms));
+            let deadline = active_at(now.saturating_add(1));
             let failed = &mut self.nd.cache.as_mut()[at];
             failed.failed = true;
             failed.deadline = deadline;

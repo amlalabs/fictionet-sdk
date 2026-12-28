@@ -1143,7 +1143,7 @@ fn a_routers_lookup_takes_the_last_room_for_a_notice() {
 /// SHOULD be silently discarded". Linux `ndisc_recv_na` leaves a failed entry
 /// alone.
 #[test]
-fn a_message_with_no_link_address_to_keep_leaves_a_failed_lookup_held() {
+fn a_message_with_no_link_address_to_keep_makes_no_entry_after_a_failed_lookup() {
     let from = |to: u128, m: &[u8]| icmp6(group_mac(to), PEER, YOU, to, 255, m);
     let messages = [
         icmp6(
@@ -1168,15 +1168,8 @@ fn a_message_with_no_link_address_to_keep_leaves_a_failed_lookup_held() {
         assert!(solicited(drain(&mut l, 6000)).is_empty());
         assert!(l.resolution_failed(request.next_hop));
         l.arrive(6500, Wire { bytes: message });
-        drain(&mut l, 6500);
-        assert!(
-            matches!(
-                l.header(&request),
-                Sending::Never(SendRefusal::LocalNetwork)
-            ),
-            "message {which}"
-        );
-        drain(&mut l, 9000);
+        assert!(solicited(drain(&mut l, 6500)).is_empty(), "message {which}");
+        assert_eq!(l.nd.entry(YOU), None, "message {which}");
         assert!(
             matches!(l.header(&request), Sending::Later),
             "message {which}"
@@ -1211,8 +1204,12 @@ fn no_lookup_starts_while_ip_is_owed_the_failure_of_the_last_one() {
     assert_eq!(solicited(drain(&mut l, 9000)), vec![YOU]);
 }
 
+/// The lookup after a failed one starts at once, and its first solicitation
+/// goes RetransTimer after the last one sent, as advertised since then (RFC
+/// 4861 section 7.3.3: "A node MUST NOT send Neighbor Solicitations to the
+/// same neighbor more frequently than once every RetransTimer milliseconds").
 #[test]
-fn a_router_advertisement_does_not_change_a_failed_neighbors_cooldown() {
+fn a_lookup_after_a_failed_one_keeps_the_time_between_solicitations() {
     // 100 ms is the least Retrans Timer an advertisement sets.
     for retrans in [100, 5000] {
         let mut l = assigned();
@@ -1239,16 +1236,16 @@ fn a_router_advertisement_does_not_change_a_failed_neighbors_cooldown() {
             },
         );
         assert_eq!(l.nd.retrans_ms, u64::from(retrans));
-        assert!(matches!(
-            l.header(&request),
-            Sending::Never(SendRefusal::LocalNetwork)
-        ));
-
-        assert!(solicited(drain(&mut l, 8999)).is_empty());
-        assert!(l.resolution_failed(request.next_hop));
-        assert!(solicited(drain(&mut l, 9000)).is_empty());
         assert!(!l.resolution_failed(request.next_hop));
         assert!(matches!(l.header(&request), Sending::Later));
+
+        let _ = pull_all(&mut l, 6001);
+        l.want(6001, &request);
+        let next = 6001.max(5000 + u64::from(retrans));
+        if next > 6001 {
+            assert!(solicited(drain(&mut l, next - 1)).is_empty());
+        }
+        assert_eq!(solicited(drain(&mut l, next)), vec![YOU]);
     }
 }
 
