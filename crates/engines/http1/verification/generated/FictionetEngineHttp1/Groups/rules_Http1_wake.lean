@@ -10,8 +10,7 @@ public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_RULE_WRITES
 public import FictionetEngineHttp1.Groups.rules_Http1_room
 public import FictionetEngineHttp1.Groups.rules_RULE_EVENTS
-public import FictionetEngineHttp1.Groups.rules_Http1_may_close_locally
-public import FictionetEngineHttp1.Groups.rules_later
+public import FictionetEngineHttp1.Groups.rules_Http1_idle_deadline
 public import FictionetEngineHttp1.Groups.rules_Http1_enabled
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -51,40 +50,38 @@ def rules.Http1.wake
   if b
   then ok (some 0#u64)
   else
-    let b1 ←
-      rules.Http1.room coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-        fictionet_proto_http1http1sendKnowledgeInst ClockInst self
-        rules.RULE_EVENTS rules.RULE_WRITES
-    if (¬ self.connection.live) || (¬ b1)
-    then ok none
-    else
+    if self.connection.live
+    then
       let (w, waiting) ←
         match self.write with
         | Write.Ready => ok (Write.Ready, none)
-        | Write.Body w1 => ok (self.write, w1.waiting)
+        | Write.Body w1 =>
+          do
+          let b1 ←
+            rules.Http1.room coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+              rules.RULE_EVENTS rules.RULE_WRITES
+          let o ← if b1
+                    then ok w1.waiting
+                    else ok none
+          ok (self.write, o)
         | Write.Ended => ok (Write.Ended, none)
-      let b2 ←
-        rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
+      let idle ←
+        rules.Http1.idle_deadline coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
           fictionet_proto_http1http1sendKnowledgeInst ClockInst
           { self with write := w }
-      let idle ←
-        if b2
-        then
-          match self.config.idle_timeout with
-          | none => ok none
-          | some duration => rules.later self.last_activity duration
-        else ok none
       match waiting with
       | none => match idle with
                 | none => ok none
-                | some b3 => ok (some b3)
+                | some b1 => ok (some b1)
       | some a =>
         match idle with
         | none => ok (some a)
-        | some b3 => if a <= b3
+        | some b1 => if a <= b1
                      then ok (some a)
-                     else ok (some b3)
+                     else ok (some b1)
+    else ok none
 
 end fictionet_engine_http1

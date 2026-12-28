@@ -1,5 +1,6 @@
 module
 public import Http1Engine.Effect.Http1.Shared
+import Http1Engine.Effect.Http1.Active
 import all FictionetEngineHttp1.Groups.rules_Http1_give_down
 @[expose] public section
 
@@ -33,7 +34,9 @@ inductive GiveDownRun (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (hp2 : fictionet_core.byte_stream.octets.Octets.part aR cB bytes
         (core.cmp.impls.OrdUsize.min length s.config.stream_segment) length = ok o2)
       (ho : out = some (.Write first))
-      (hs' : s' = { s with front := some (.Octets o2 content), wire_octets := i })
+      (hs' : s' = { s with
+        front := some (.Octets o2 content), wire_octets := i
+        last_activity := if s.server then s.now else s.last_activity })
   | octetsWhole (bytes : fictionet_core.byte_stream.octets.Octets B) (content : Bool)
       (hf : s.front = some (.Octets bytes content))
       (length : Usize) (hlen : fictionet_core.byte_stream.octets.Octets.len aR bytes = ok length)
@@ -43,7 +46,9 @@ inductive GiveDownRun (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (o2 : Option (Wire B)) (q : fictionet_core.queue.Queue (Wire B) WIRE)
       (hpop : fictionet_core.queue.Queue.pop s.wire = ok (o2, q))
       (ho : out = some (.Write bytes))
-      (hs' : s' = { s with wire := q, front := o2, wire_octets := i })
+      (hs' : s' = { s with
+        wire := q, front := o2, wire_octets := i
+        last_activity := if s.server then s.now else s.last_activity })
   | finish (hf : s.front = some .Finish)
       (o2 : Option (Wire B)) (q : fictionet_core.queue.Queue (Wire B) WIRE)
       (hpop : fictionet_core.queue.Queue.pop s.wire = ok (o2, q))
@@ -76,17 +81,27 @@ theorem give_down_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
           (ok_eq_ok.mp hcnt).symm
         subst hcnt'
         obtain ⟨i, hi, h⟩ := h
-        split at h
-        · ok_simp h
-          obtain ⟨first, hp1, h⟩ := h
-          obtain ⟨o2, hp2, h⟩ := h
-          simp only [Prod.mk.injEq] at h
-          exact .octetsSplit bytes content hf length hlen i hi ‹_› first o2 hp1 hp2 h.1.symm h.2.symm
-        · ok_simp h
-          obtain ⟨o2, h⟩ := h
-          obtain ⟨q, hpop, h⟩ := h
-          simp only [Prod.mk.injEq] at h
-          exact .octetsWhole bytes content hf length hlen i hi ‹_› o2 q hpop h.1.symm h.2.symm
+        obtain ⟨q, h⟩ := h
+        obtain ⟨front, span, hshape, h⟩ := h
+        split at hshape
+        · ok_simp hshape
+          obtain ⟨first, hp1, hshape⟩ := hshape
+          obtain ⟨o2, hp2, htuple⟩ := hshape
+          simp only [Prod.mk.injEq] at htuple
+          rcases htuple with ⟨rfl, rfl, rfl⟩
+          cases hserver : s.server <;> (
+            simp [hserver, active_eq, Prod.mk.injEq] at h
+            exact .octetsSplit bytes content hf length hlen i hi ‹_› first o2 hp1 hp2
+              h.1.symm (by simpa [hserver] using h.2.symm))
+        · ok_simp hshape
+          obtain ⟨o2, hshape⟩ := hshape
+          obtain ⟨wire, hpop, htuple⟩ := hshape
+          simp only [Prod.mk.injEq] at htuple
+          rcases htuple with ⟨rfl, rfl, rfl⟩
+          cases hserver : s.server <;> (
+            simp [hserver, active_eq, Prod.mk.injEq] at h
+            exact .octetsWhole bytes content hf length hlen i hi ‹_› o2 wire hpop
+              h.1.symm (by simpa [hserver] using h.2.symm))
       | Finish =>
         ok_simp h
         obtain ⟨o2, h⟩ := h
@@ -104,10 +119,13 @@ theorem give_down_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     | empty hf ho hs' => simp [hf, ho, hs']
     | octetsSplit bytes content hf length hlen i hi hlt first o2 hp1 hp2 ho hs' =>
       have hlt' := hlt; simp at hlt'
-      simp [hf, hlen, lift, hi, hlt', hp1, hp2, ho, hs']
+      cases hserver : s.server <;>
+        simp [hf, hlen, lift, hi, hlt', hp1, hp2, ho, hs', hserver, active_eq]
     | octetsWhole bytes content hf length hlen i hi hge o2 q hpop ho hs' =>
       have hge' := hge; simp at hge'
-      simp [hf, hlen, lift, hi, hge', hpop, ho, hs']
+      have hnot := Nat.not_lt_of_ge hge'
+      cases hserver : s.server <;>
+        simp [hf, hlen, lift, hi, hnot, hpop, ho, hs', hserver, active_eq]
     | finish hf o2 q hpop ho hs' => simp [hf, hpop, ho, hs']
     | close hf o2 q hpop ho hs' => simp [hf, hpop, ho, hs']
 

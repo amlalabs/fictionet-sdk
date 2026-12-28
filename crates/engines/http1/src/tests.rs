@@ -1348,6 +1348,217 @@ fn an_idle_connection_times_out() {
     }
 }
 
+#[test]
+fn idle_timeout_restarts_after_the_last_response_is_written() {
+    let mut settings = config();
+    settings.idle_timeout = Some(30);
+    let mut server = engine(settings, true);
+    for (number, request) in [
+        &b"GET /one HTTP/1.1\r\nHost: h\r\n\r\n"[..],
+        &b"GET /two HTTP/1.1\r\nHost: h\r\n\r\n"[..],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert!(server.room_below());
+        server.take_event(
+            Time(0),
+            StreamEvent::Data {
+                span: Octets::new(Buf::of(request)),
+            },
+        );
+        assert!(matches!(
+            server.event(),
+            Some(Event::RequestHead { number: n }) if n == number as u64
+        ));
+        assert!(matches!(
+            server.event(),
+            Some(Event::EndMessage { number: n, .. }) if n == number as u64
+        ));
+        server.step(Time(0));
+    }
+    assert_eq!(server.wake(), None);
+    assert!(!server.step(Time(80)));
+
+    let no_content = || response(204, &Vec::new(), &Body::None, BodyKind::None);
+    server.take_command(Time(80), no_content());
+    assert!(matches!(
+        server.stream_command(),
+        Some(StreamCommand::Write { .. })
+    ));
+    assert_eq!(server.wake(), None);
+    assert!(!server.step(Time(120)));
+
+    server.take_command(Time(120), no_content());
+    assert!(server.holds_down());
+    assert_eq!(server.wake(), Some(Time(150)));
+    assert!(!server.step(Time(149)));
+    assert!(matches!(
+        server.stream_command(),
+        Some(StreamCommand::Write { .. })
+    ));
+    assert!(!server.holds_down());
+
+    assert_eq!(server.wake(), Some(Time(179)));
+    assert!(!server.step(Time(178)));
+    assert!(server.step(Time(179)));
+    assert!(matches!(
+        server.stream_command(),
+        Some(StreamCommand::FinishWrite)
+    ));
+}
+
+fn server_with_a_delivered_request_and_idle_timeout() -> Box<Engine> {
+    let mut settings = config();
+    settings.idle_timeout = Some(30);
+    let mut server = engine(settings, true);
+    server.take_event(
+        Time(0),
+        StreamEvent::Data {
+            span: Octets::new(Buf::of(b"GET / HTTP/1.1\r\nHost: h\r\n\r\n")),
+        },
+    );
+    assert!(matches!(
+        server.event(),
+        Some(Event::RequestHead { number: 0 })
+    ));
+    assert!(matches!(
+        server.event(),
+        Some(Event::EndMessage { number: 0, .. })
+    ));
+    server.step(Time(0));
+    server
+}
+
+#[test]
+fn an_unread_response_times_out_after_it_is_queued() {
+    let mut server = server_with_a_delivered_request_and_idle_timeout();
+    assert!(!server.step(Time(550)));
+    server.take_command(
+        Time(550),
+        response(204, &Vec::new(), &Body::None, BodyKind::None),
+    );
+    assert!(server.holds_down());
+    assert_eq!(server.wake(), Some(Time(580)));
+    assert!(!server.step(Time(579)));
+    assert!(server.step(Time(580)));
+    assert!(server.step(Time(610)));
+    assert!(matches!(server.event(), Some(Event::Closed)));
+}
+
+#[test]
+fn an_unread_chunk_times_out_while_it_is_queued_behind_the_head() {
+    let mut server = server_with_a_delivered_request_and_idle_timeout();
+    let body = Body::Chunked(vec![b"abc".to_vec()], Vec::new());
+    server.take_command(Time(550), response(200, &Vec::new(), &body, body.kind()));
+    assert!(server.room_above());
+    server.take_command(Time(550), Command::Content(Octets::new(Buf::of(b"abc"))));
+    assert!(server.holds_down());
+    assert_eq!(server.wake(), Some(Time(580)));
+    assert!(!server.step(Time(579)));
+    assert!(server.step(Time(580)));
+    assert!(server.step(Time(610)));
+    assert!(matches!(server.event(), Some(Event::Closed)));
+}
+
+#[test]
+fn idle_timeout_pauses_between_response_body_writes() {
+    let mut server = server_with_a_delivered_request_and_idle_timeout();
+    let body = Body::Fixed(vec![b"a".to_vec(), b"b".to_vec()]);
+    server.take_command(Time(550), response(200, &Vec::new(), &body, body.kind()));
+    assert_eq!(server.wake(), Some(Time(580)));
+    assert!(matches!(
+        server.stream_command(),
+        Some(StreamCommand::Write { .. })
+    ));
+    assert_eq!(server.wake(), None);
+    assert!(!server.step(Time(1100)));
+
+    server.take_command(Time(1100), Command::Content(Octets::new(Buf::of(b"a"))));
+    assert_eq!(server.wake(), Some(Time(1130)));
+    assert!(!server.step(Time(1129)));
+    assert!(
+        matches!(server.stream_command(), Some(StreamCommand::Write { span }) if span.bytes() == b"a")
+    );
+    assert_eq!(server.wake(), None);
+    assert!(!server.step(Time(1650)));
+
+    server.take_command(Time(1650), Command::Content(Octets::new(Buf::of(b"b"))));
+    assert_eq!(server.wake(), Some(Time(1680)));
+    assert!(!server.step(Time(1660)));
+    assert!(
+        matches!(server.stream_command(), Some(StreamCommand::Write { span }) if span.bytes() == b"b")
+    );
+    assert_eq!(server.wake(), Some(Time(1690)));
+    assert!(server.step(Time(1690)));
+}
+
+#[test]
+fn an_incomplete_request_still_times_out() {
+    let mut settings = config();
+    settings.idle_timeout = Some(30);
+    for (request, has_head) in [
+        (&b"GET / HTTP/1.1\r\nHost: h"[..], false),
+        (
+            &b"POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 3\r\n\r\nx"[..],
+            true,
+        ),
+    ] {
+        let mut server = engine(settings, true);
+        server.take_event(
+            Time(0),
+            StreamEvent::Data {
+                span: Octets::new(Buf::of(request)),
+            },
+        );
+        assert_eq!(
+            matches!(server.event(), Some(Event::RequestHead { number: 0 })),
+            has_head
+        );
+        while server.event().is_some() {}
+        server.step(Time(0));
+        assert_eq!(server.wake(), Some(Time(30)));
+        assert!(!server.step(Time(29)));
+        assert!(server.step(Time(30)));
+        assert!(matches!(
+            server.stream_command(),
+            Some(StreamCommand::FinishWrite)
+        ));
+    }
+}
+
+#[test]
+fn an_incomplete_request_times_out_with_continue_queued() {
+    let mut settings = config();
+    settings.idle_timeout = Some(30);
+    let mut server = engine(settings, true);
+    server.take_event(
+        Time(0),
+        StreamEvent::Data {
+            span: Octets::new(Buf::of(
+                b"POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 3\r\nExpect: 100-continue\r\n\r\n",
+            )),
+        },
+    );
+    assert!(matches!(
+        server.event(),
+        Some(Event::RequestHead { number: 0 })
+    ));
+    server.step(Time(0));
+    assert!(server.holds_down());
+    assert_eq!(server.wake(), Some(Time(30)));
+    assert!(!server.step(Time(29)));
+    assert!(server.step(Time(30)));
+    assert!(matches!(
+        server.stream_command(),
+        Some(StreamCommand::Write { .. })
+    ));
+    assert!(matches!(
+        server.stream_command(),
+        Some(StreamCommand::FinishWrite)
+    ));
+}
+
 /// RFC 9110 7.8: a 101 that selects an offered protocol hands the
 /// connection over on both sides, with the octets that follow it.
 #[test]

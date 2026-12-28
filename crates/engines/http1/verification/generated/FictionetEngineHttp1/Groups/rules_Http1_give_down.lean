@@ -10,6 +10,7 @@ public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Wire
 public import FictionetEngineHttp1.Groups.ConnectionStatus
+public import FictionetEngineHttp1.Groups.rules_Http1_active
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -56,23 +57,33 @@ def rules.Http1.give_down
         if content
         then self.wire_octets - count
         else ok self.wire_octets
-      if count < length
+      let (q, o2, span) ←
+        if count < length
+        then
+          do
+          let first ←
+            fictionet_core.byte_stream.octets.Octets.part
+              coreconvertAsRefBSliceU8Inst corecloneCloneInst bytes 0#usize
+              count
+          let o3 ←
+            fictionet_core.byte_stream.octets.Octets.part
+              coreconvertAsRefBSliceU8Inst corecloneCloneInst bytes count
+              length
+          ok (self.wire, some (Wire.Octets o3 content), first)
+        else
+          do
+          let (o3, q1) ← fictionet_core.queue.Queue.pop self.wire
+          ok (q1, o3, bytes)
+      if self.server
       then
-        let first ←
-          fictionet_core.byte_stream.octets.Octets.part
-            coreconvertAsRefBSliceU8Inst corecloneCloneInst bytes 0#usize count
-        let o2 ←
-          fictionet_core.byte_stream.octets.Octets.part
-            coreconvertAsRefBSliceU8Inst corecloneCloneInst bytes count length
-        ok (some (fictionet_interface_byte_stream.Command.Write first),
-          {
-            self
-              with
-              front := (some (Wire.Octets o2 content)), wire_octets := i
-          })
+        let self1 ←
+          rules.Http1.active coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst
+            { self with wire := q, front := o2, wire_octets := i }
+        ok (some (fictionet_interface_byte_stream.Command.Write span), self1)
       else
-        let (o2, q) ← fictionet_core.queue.Queue.pop self.wire
-        ok (some (fictionet_interface_byte_stream.Command.Write bytes),
+        ok (some (fictionet_interface_byte_stream.Command.Write span),
           { self with wire := q, front := o2, wire_octets := i })
     | Wire.Finish =>
       let (o2, q) ← fictionet_core.queue.Queue.pop self.wire

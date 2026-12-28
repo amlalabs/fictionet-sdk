@@ -136,8 +136,10 @@ public import FictionetEngineHttp1.Groups.rules_error_head
 public import FictionetEngineHttp1.Groups.rules_Http1_send_error
 public import FictionetEngineHttp1.Groups.rules_Http1_continue_now
 public import FictionetEngineHttp1.Groups.rules_Http1_tick
+public import FictionetEngineHttp1.Groups.rules_Http1_stop_writes
 public import FictionetEngineHttp1.Groups.rules_Http1_may_close_locally
 public import FictionetEngineHttp1.Groups.rules_later
+public import FictionetEngineHttp1.Groups.rules_Http1_idle_deadline
 public import FictionetEngineHttp1.Groups.rules_Http1_timed_out
 public import FictionetEngineHttp1.Groups.rules_Http1_own_work
 public import FictionetEngineHttp1.Groups.rules_Http1_stop

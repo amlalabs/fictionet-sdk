@@ -5,8 +5,7 @@ public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.ConnectionStatus
-public import FictionetEngineHttp1.Groups.rules_Http1_may_close_locally
-public import FictionetEngineHttp1.Groups.rules_later
+public import FictionetEngineHttp1.Groups.rules_Http1_idle_deadline
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,17 +36,14 @@ def rules.Http1.timed_out
   (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Result Bool
   := do
-  match self.config.idle_timeout with
+  let o ←
+    rules.Http1.idle_deadline coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+  match o with
   | none => ok false
-  | some duration =>
-    let o ← rules.later self.last_activity duration
-    match o with
-    | none => ok false
-    | some due =>
-      let b ←
-        rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-          fictionet_proto_http1http1sendKnowledgeInst ClockInst self
-      ok ((due <= self.now) && b)
+  | some due => if due <= self.now
+                then ok true
+                else ok false
 
 end fictionet_engine_http1

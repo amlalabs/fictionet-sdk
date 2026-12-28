@@ -99,8 +99,9 @@ pub struct Config {
     /// The decoder's limits (`DecoderConfig`).
     pub decoder: proto::Config,
     /// Close after this long without transport activity, in clock ticks
-    /// (RFC 9112 9.5; `idleTimeout`). The peer gets as long again to close
-    /// its side.
+    /// (RFC 9112 9.5; `idleTimeout`). A server pauses this deadline while
+    /// it waits for the application to produce a response and has no
+    /// queued output. The peer gets as long again to close its side.
     pub idle_timeout: Option<u64>,
     /// How long a client that asked to wait for 100 waits before the body
     /// may proceed anyway (RFC 9110 10.1.1; `continueWait`).

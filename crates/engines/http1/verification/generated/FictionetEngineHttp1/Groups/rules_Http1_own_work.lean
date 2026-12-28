@@ -226,6 +226,13 @@ def rules.Http1.own_work
         if b1
         then ok (some rules.Own.Timeout)
         else ok none
-  else ok none
+  else
+    let b1 ←
+      rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+    if b1
+    then ok (some rules.Own.Timeout)
+    else ok none
 
 end fictionet_engine_http1

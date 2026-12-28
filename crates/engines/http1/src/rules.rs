@@ -2323,25 +2323,24 @@ impl<
     /// The piece of the engine's own work that is enabled and has room,
     /// if there is one.
     const fn own_work(&self) -> Option<Own> {
-        if !self.room(RULE_EVENTS, RULE_WRITES) {
-            return None;
-        }
-        if let Write::Body(w) = self.write
-            && let Some(deadline) = w.waiting
-            && deadline <= self.now
-        {
-            return Some(Own::Tick);
-        }
-        if self.server & matches!(self.write, Write::Ready) {
-            match self.rules.owed() {
-                Owed::Error => return Some(Own::SendError),
-                Owed::Continue => return Some(Own::ContinueNow),
-                Owed::Idle => {
-                    if self.connection.peer_ended | matches!(self.read, Read::Discard) {
-                        return Some(Own::FinishServer);
+        if self.room(RULE_EVENTS, RULE_WRITES) {
+            if let Write::Body(w) = self.write
+                && let Some(deadline) = w.waiting
+                && deadline <= self.now
+            {
+                return Some(Own::Tick);
+            }
+            if self.server & matches!(self.write, Write::Ready) {
+                match self.rules.owed() {
+                    Owed::Error => return Some(Own::SendError),
+                    Owed::Continue => return Some(Own::ContinueNow),
+                    Owed::Idle => {
+                        if self.connection.peer_ended | matches!(self.read, Read::Discard) {
+                            return Some(Own::FinishServer);
+                        }
                     }
+                    Owed::Nothing => {}
                 }
-                Owed::Nothing => {}
             }
         }
         if self.timed_out() {
@@ -2471,16 +2470,37 @@ impl<
         self.finish_closure(false);
     }
 
-    /// `TimedOut`, with the rest of `Move.timeout`'s conditions: idle for
-    /// the configured time (RFC 9112 9.5), and free to close.
-    const fn timed_out(&self) -> bool {
+    /// A stop queues one control, or two when both halves can close now.
+    const fn stop_writes(&self) -> usize {
+        if self.connection.peer_ended && !matches!(self.write, Write::Ended) {
+            2
+        } else {
+            1
+        }
+    }
+
+    /// The idle deadline while free to close. A server with nothing to
+    /// write pauses this deadline while it waits for its application.
+    const fn idle_deadline(&self) -> Option<u64> {
         let Some(duration) = self.config.idle_timeout else {
-            return false;
+            return None;
         };
-        let Some(due) = later(self.last_activity, duration) else {
-            return false;
-        };
-        (due <= self.now) & self.may_close_locally()
+        if !self.room(RULE_EVENTS, self.stop_writes()) || !self.may_close_locally() {
+            return None;
+        }
+        if self.server
+            && self.front.is_none()
+            && (matches!(self.write, Write::Body(_))
+                || matches!(self.rules.oldest(), Some(request) if request.received))
+        {
+            return None;
+        }
+        later(self.last_activity, duration)
+    }
+
+    /// `Move.timeout`: idle for the configured time (RFC 9112 9.5).
+    const fn timed_out(&self) -> bool {
+        matches!(self.idle_deadline(), Some(due) if due <= self.now)
     }
 
     /// `Move.transportFailed`: the connection is lost. Nothing queued can
@@ -2509,21 +2529,14 @@ impl<
         if self.enabled() {
             return Some(Time(0));
         }
-        if !self.connection.live | !self.room(RULE_EVENTS, RULE_WRITES) {
+        if !self.connection.live {
             return None;
         }
         let waiting = match self.write {
-            Write::Body(w) => w.waiting,
+            Write::Body(w) if self.room(RULE_EVENTS, RULE_WRITES) => w.waiting,
             _ => None,
         };
-        let idle = if self.may_close_locally() {
-            match self.config.idle_timeout {
-                Some(duration) => later(self.last_activity, duration),
-                None => None,
-            }
-        } else {
-            None
-        };
+        let idle = self.idle_deadline();
         match (waiting, idle) {
             (Some(a), Some(b)) => Some(Time(if a <= b { a } else { b })),
             (Some(a), None) => Some(Time(a)),
@@ -2574,6 +2587,9 @@ impl<
                     self.front = self.wire.pop();
                     bytes
                 };
+                if self.server {
+                    self.active();
+                }
                 Some(StreamCommand::Write { span })
             }
             Some(Wire::Finish) => {

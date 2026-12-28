@@ -3,6 +3,7 @@ public import Http1Engine.Effect.Http1.Room
 public import Http1Engine.Effect.Rules.Owed
 import all FictionetEngineHttp1.Groups.rules_Http1_own_work
 import all FictionetEngineHttp1.Groups.rules_Http1_timed_out
+import all FictionetEngineHttp1.Groups.rules_Http1_idle_deadline
 import all FictionetEngineHttp1.Groups.rules_RULE_EVENTS
 @[expose] public section
 
@@ -36,7 +37,8 @@ def writeTickDue (now : fictionet_core.Time) : Write → Bool
 /-- Exact run relation of `rules.Http1.own_work`. -/
 inductive OwnWorkRun (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (o : Option rules.Own) : Prop where
   | noRoom (hroom : rules.Http1.room aR aM cB hH kK cC s rules.RULE_EVENTS rules.RULE_WRITES = ok false)
-      (ho : o = none)
+      (bt : Bool) (hto : rules.Http1.timed_out aR aM cB hH kK cC s = ok bt)
+      (ho : o = if bt then some .Timeout else none)
   | tick (hroom : rules.Http1.room aR aM cB hH kK cC s rules.RULE_EVENTS rules.RULE_WRITES = ok true)
       (htick : writeTickDue s.now s.write = true) (ho : o = some .Tick)
   | sendError (hroom : rules.Http1.room aR aM cB hH kK cC s rules.RULE_EVENTS rules.RULE_WRITES = ok true)
@@ -137,10 +139,12 @@ theorem own_work_iff (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (o : Optio
     · rename_i hbrf
       have hbrf' : br = false := by simpa using hbrf
       subst hbrf'
-      exact .noRoom hbr (ok_eq_ok.mp h).symm
+      ok_simp h
+      obtain ⟨bt, hto, ht⟩ := h
+      cases bt <;> exact .noRoom hbr _ hto (ok_eq_ok.mp ht).symm
   · intro h
     cases h with
-    | noRoom hroom ho => simp [hroom, ho]
+    | noRoom hroom bt hto ho => cases bt <;> simp [hroom, hto, ho]
     | tick hroom htick ho =>
       cases hw : s.write with
       | Ready | Ended => simp [writeTickDue, hw] at htick
@@ -187,12 +191,38 @@ theorem own_work_iff (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (o : Optio
           rw [hto]; simp only [bind_ok, hres, ho]
       | Ended => simp [hroom, hto, hres, ho]
 
+private theorem timed_out_room (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (h : rules.Http1.timed_out aR aM cB hH kK cC s = ok true) :
+    ∃ writes, rules.Http1.room aR aM cB hH kK cC s rules.RULE_EVENTS writes = ok true := by
+  unfold rules.Http1.timed_out at h
+  ok_simp h
+  obtain ⟨deadline, hd, h⟩ := h
+  cases deadline with
+  | none => simp at h
+  | some due =>
+    unfold rules.Http1.idle_deadline at hd
+    cases hi : s.config.idle_timeout with
+    | none => simp [hi] at hd
+    | some duration =>
+      rw [hi] at hd
+      ok_simp hd
+      obtain ⟨writes, _, hd⟩ := hd
+      obtain ⟨room, hroom, hd⟩ := hd
+      cases room with
+      | false => simp at hd
+      | true => exact ⟨writes, hroom⟩
+
 /-- `own_work` runs only when the application queue has room for `RULE_EVENTS` (3). -/
 theorem own_work_room (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (w : rules.Own)
     (h : rules.Http1.own_work aR aM cB hH kK cC s = ok (some w)) :
     s.user.len.val + 3 ≤ USER.val := by
   cases (own_work_iff aR aM cB hH kK cC s (some w)).mp h with
-  | noRoom _ ho => cases ho
+  | noRoom _ bt hto ho =>
+    cases bt with
+    | false => cases ho
+    | true =>
+      obtain ⟨writes, hroom⟩ := timed_out_room aR aM cB hH kK cC s hto
+      simpa [rules.RULE_EVENTS] using room_spec aR aM cB hH kK cC s _ writes true hroom rfl
   | tick hroom _ _ | sendError hroom _ _ _ _ | continueNow hroom _ _ _ _
   | finishServer hroom _ _ _ _ _ | timeoutChecked hroom _ _ _ _ _ =>
     simpa [rules.RULE_EVENTS] using room_spec aR aM cB hH kK cC s _ _ true hroom rfl
@@ -203,14 +233,13 @@ theorem own_work_server_owed (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (ow = .SendError → s.write = .Ready ∧ connection.Rules.owed s.rules = ok connection.Owed.Error) ∧
     (ow = .ContinueNow → s.write = .Ready ∧ connection.Rules.owed s.rules = ok connection.Owed.Continue) := by
   cases (own_work_iff aR aM cB hH kK cC s (some ow)).mp how with
-  | noRoom _ ho => cases ho
   | tick _ _ ho | finishServer _ _ _ _ _ ho =>
     have := Option.some.inj ho; subst this; exact ⟨(fun h => by cases h), (fun h => by cases h)⟩
   | sendError _ _ hw howed ho =>
     have := Option.some.inj ho; subst this; exact ⟨fun _ => ⟨hw, howed⟩, (fun h => by cases h)⟩
   | continueNow _ _ hw howed ho =>
     have := Option.some.inj ho; subst this; exact ⟨(fun h => by cases h), fun _ => ⟨hw, howed⟩⟩
-  | timeoutChecked _ _ _ bt _ ho =>
+  | noRoom _ bt _ ho | timeoutChecked _ _ _ bt _ ho =>
     cases bt <;> simp at ho
     subst ho; exact ⟨(fun h => by cases h), (fun h => by cases h)⟩
 
@@ -225,11 +254,10 @@ theorem own_work_client_kind (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (ho : rules.Http1.own_work aR aM cB hH kK cC s = ok o) :
     ClientOwnKind o := by
   cases (own_work_iff aR aM cB hH kK cC s o).mp ho with
-  | noRoom _ heq => exact .none heq
   | tick _ _ heq => exact .tick heq
   | sendError _ hsrv _ _ _ | continueNow _ hsrv _ _ _ | finishServer _ hsrv _ _ _ _ =>
     rw [hcl] at hsrv; cases hsrv
-  | timeoutChecked _ _ _ bt _ heq =>
+  | noRoom _ bt _ heq | timeoutChecked _ _ _ bt _ heq =>
     cases bt
     · exact .none heq
     · exact .timeout heq
@@ -238,7 +266,6 @@ theorem own_work_client_kind (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
 theorem timed_out_none (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (idle : s.config.idle_timeout = none) :
     rules.Http1.timed_out aR aM cB hH kK cC s = ok false := by
-  unfold rules.Http1.timed_out
-  rw [idle]
+  simp only [rules.Http1.timed_out, rules.Http1.idle_deadline, idle, bind_ok]
 
 end Http1EngineRuns
