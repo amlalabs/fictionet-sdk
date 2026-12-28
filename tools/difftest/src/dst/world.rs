@@ -20,7 +20,7 @@ use super::plan::{
     Act, Chaos, Conn, Event as NetEvent, Forge, Fragments, Icmp, Net, Open, Rng, Scenario, Strip,
     TimeWaitSyn, To, Udp, When, flood_port,
 };
-use crate::app::{App, Mode, Report, Role, Spec};
+use crate::app::{App, Mode, NO_SOURCE, Report, Role, Spec};
 use crate::link::Direction;
 use crate::monitor::{Event, Monitor, Violation};
 use crate::run::parse_report;
@@ -1164,7 +1164,7 @@ const DIAL_AGAIN_US: i64 = 10_000;
 /// so there is no source for the connection yet (RFC 4862 5.4; `connect` on
 /// Linux gives `EADDRNOTAVAIL`). Every other refusal is the dial's result.
 fn dials_again(conn: &Conn, now: i64, error: &str) -> bool {
-    conn.v6 && now < TENTATIVE_US && error == "Unaddressable"
+    conn.v6 && now < TENTATIVE_US && error == NO_SOURCE
 }
 
 /// The stack under test's applications.
@@ -2760,11 +2760,11 @@ mod tests {
         assert!(out.subject[0].synchronized());
 
         let mut c = s.conns[0].clone();
-        assert!(dials_again(&c, TENTATIVE_US - 1, "Unaddressable"));
-        assert!(!dials_again(&c, TENTATIVE_US, "Unaddressable"));
+        assert!(dials_again(&c, TENTATIVE_US - 1, NO_SOURCE));
+        assert!(!dials_again(&c, TENTATIVE_US, NO_SOURCE));
         assert!(!dials_again(&c, 0, "InvalidState"));
         c.v6 = false;
-        assert!(!dials_again(&c, 0, "Unaddressable"));
+        assert!(!dials_again(&c, 0, NO_SOURCE));
     }
 
     #[test]

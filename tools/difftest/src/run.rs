@@ -63,7 +63,7 @@ pub struct Outcome {
     pub peer: Option<Report>,
     /// The stack under test's states, with when it entered each.
     pub states: Vec<(i64, TcpState)>,
-    /// The error the stack under test gave its OPEN, if any.
+    /// The error the stack under test gave its last OPEN, if any.
     pub open_error: Option<String>,
     /// How long the run took (scenario time).
     pub elapsed_us: i64,
@@ -164,7 +164,9 @@ impl Peer for SimPeer {
                 close_rst: spec.close_rst,
             },
         );
-        if let Some(e) = &app.open_error {
+        if let Some(e) = &app.open_error
+            && !app.lacks_source()
+        {
             return Err(e.clone());
         }
         self.app = Some(app);
@@ -178,6 +180,7 @@ impl Peer for SimPeer {
     fn advance(&mut self, now_us: i64, out: &mut Vec<Vec<u8>>) {
         self.stack.poll(now_us, out);
         if let Some(app) = self.app.as_mut() {
+            app.open_again(self.stack.as_mut());
             app.step(self.stack.as_mut(), now_us);
         }
         self.stack.poll(now_us, out);
@@ -440,6 +443,7 @@ impl Runner<'_> {
             }
         }
         self.subject.poll(now, &mut out);
+        app.open_again(self.subject);
         app.step(self.subject, now);
         self.subject.poll(now, &mut out);
         let state = self.subject.tcp_state(app.socket());
@@ -540,10 +544,7 @@ pub fn run(plan: &Plan, subject: &mut dyn Stack, peer: &mut dyn Peer) -> Outcome
     let mut runner = Runner {
         subject,
         link: Link::new(plan.link.clone(), plan.link_seed),
-        outcome: Outcome {
-            open_error: app.open_error.clone(),
-            ..Outcome::default()
-        },
+        outcome: Outcome::default(),
         no_hangs: crate::nohangs::Checker::default(),
         one_frame_per_poll: plan.one_frame_per_poll,
     };
@@ -601,6 +602,7 @@ pub fn run(plan: &Plan, subject: &mut dyn Stack, peer: &mut dyn Peer) -> Outcome
             now = next;
         }
     }
+    runner.outcome.open_error = app.open_error.take();
     runner.outcome.subject = app.report().cloned();
     runner.outcome.peer = peer.report();
     runner.outcome.elapsed_us = now;

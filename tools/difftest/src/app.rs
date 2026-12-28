@@ -8,6 +8,9 @@ use fictionet_difftest_guest::{fill, mismatch};
 
 use crate::stack::{Received, Stack, TcpOptions, TcpState};
 
+/// What a stack answers when no address of the host can be the source.
+pub const NO_SOURCE: &str = "Unaddressable";
+
 /// What the application does once connected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -126,11 +129,7 @@ impl App {
     /// Makes the socket and opens it.
     pub fn start(stack: &mut dyn Stack, spec: Spec) -> Self {
         let socket = stack.tcp_socket(&spec.tcp);
-        let result = match spec.role {
-            Role::Listen(port) => stack.tcp_listen(socket, port),
-            Role::Connect(remote, local) => stack.tcp_connect(socket, remote, local),
-        };
-        Self {
+        let mut app = Self {
             spec,
             socket,
             started_us: None,
@@ -144,7 +143,34 @@ impl App {
             finished: false,
             closed: false,
             report: None,
-            open_error: result.err(),
+            open_error: None,
+        };
+        app.open(stack);
+        app
+    }
+
+    fn open(&mut self, stack: &mut dyn Stack) {
+        self.open_error = match self.spec.role {
+            Role::Listen(port) => stack.tcp_listen(self.socket, port),
+            Role::Connect(remote, local) => stack.tcp_connect(self.socket, remote, local),
+        }
+        .err();
+    }
+
+    /// Whether the stack refused an IPv6 dial for want of a source address:
+    /// an address is none until its duplicate test is over (RFC 4862 5.4;
+    /// `connect` on Linux gives `EADDRNOTAVAIL`). IPv4 has no such test.
+    #[must_use]
+    pub fn lacks_source(&self) -> bool {
+        matches!(self.spec.role, Role::Connect(remote, _) if remote.is_ipv6())
+            && self.open_error.as_deref() == Some(NO_SOURCE)
+    }
+
+    /// Opens again after a refusal for want of a source address. A stack
+    /// that never has one leaves the refusal as the OPEN's result.
+    pub fn open_again(&mut self, stack: &mut dyn Stack) {
+        if self.lacks_source() {
+            self.open(stack);
         }
     }
 

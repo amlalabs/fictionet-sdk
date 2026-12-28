@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use fictionet_difftest_guest::{fill, mismatch};
 
+use crate::app::NO_SOURCE;
 use crate::link::Direction;
 use crate::monitor::{Event, Monitor};
 use crate::run::{Outcome, parse_report};
@@ -130,7 +131,13 @@ fn udp_echo(p: &mut Pump<'_>, port: u16, v6: bool) -> Vec<String> {
     for (k, size) in sizes.iter().enumerate() {
         let mut data = vec![0u8; *size];
         fill(k as u64, 0, &mut data);
-        if let Err(e) = p.subject.udp_send(socket, &data, to) {
+        // An IPv6 address under its duplicate test is no source yet.
+        let mut sent = Ok(());
+        p.until(3000, |p| {
+            sent = p.subject.udp_send(socket, &data, to);
+            !v6 || sent != Err(NO_SOURCE.into())
+        });
+        if let Err(e) = sent {
             problems.push(format!("send of {size} octets refused: {e}"));
         }
     }

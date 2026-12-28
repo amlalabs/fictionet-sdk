@@ -16,7 +16,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::Mutex;
 use std::time::Instant;
 
-use crate::app::Ahead;
+use crate::app::{Ahead, NO_SOURCE};
 use crate::dst::frames::{self, Checksum, Ip4, Seg};
 use crate::dst::judge::TENTATIVE_US;
 use crate::dst::plan::Rng;
@@ -459,7 +459,7 @@ impl Run<'_> {
         let to = SocketAddr::new(subject_ip(self.plan.v6), port);
         let asked = self.hosts[1].tcp_connect(self.flows[i].at[1], to, port + 1);
         let tested = !self.plan.v6 || now - self.plan.start_us >= TENTATIVE_US;
-        self.flows[i].dialed = tested || asked != Err("Unaddressable".into());
+        self.flows[i].dialed = tested || asked != Err(NO_SOURCE.into());
         if let Err(e) = asked
             && self.flows[i].dialed
         {

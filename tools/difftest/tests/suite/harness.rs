@@ -4,6 +4,8 @@
 //! must catch a sequence gap it is shown.
 #![allow(missing_docs)]
 
+use fictionet_difftest::app::{NO_SOURCE, Role};
+use fictionet_difftest::dst::judge::TENTATIVE_US;
 use fictionet_difftest::dst::plan::{DrawSettings, generate};
 use fictionet_difftest::dst::{self, Pairing, PeerKind, Shared};
 use fictionet_difftest::link::Direction;
@@ -11,7 +13,8 @@ use fictionet_difftest::monitor::{Event, Monitor};
 use fictionet_difftest::run::{self, SimPeer};
 use fictionet_difftest::scenarios::{self, peer_host, subject_host};
 use fictionet_difftest::smol;
-use fictionet_difftest::suite::Kind;
+use fictionet_difftest::stack::TcpState;
+use fictionet_difftest::suite::{Kind, Turns};
 use fictionet_difftest::wire::{self, Segment, flag};
 
 #[test]
@@ -34,6 +37,68 @@ fn smoltcp_against_smoltcp_is_clean() {
         let outcome = run::run(&plan, &mut subject, &mut peer);
         let problems = scenarios::verdict(scenario, &outcome);
         assert!(problems.is_empty(), "{name}: {problems:?}");
+    }
+}
+
+/// A dial while the host's only IPv6 address is under its duplicate test has
+/// no source, so the stack refuses it and sends no TCP (RFC 4862 5.4). Once
+/// the test is over the same dial opens and its SYN leaves.
+#[test]
+fn a_dial_is_refused_until_the_ipv6_address_is_tested() {
+    let all = scenarios::all();
+    let (index, scenario) = all
+        .iter()
+        .enumerate()
+        .find(|(_, s)| s.name == "active-open-v6")
+        .expect("the scenario");
+    let plan = scenario.plan(index, 3);
+    let Role::Connect(remote, local) = plan.subject.role else {
+        panic!("the stack under test dials");
+    };
+    let mut host = Kind::Ours.make(&subject_host(3), &Turns::default());
+    let socket = host.tcp_socket(&plan.subject.tcp);
+    let (mut now, mut out) = (0, Vec::new());
+    while let Err(refusal) = host.tcp_connect(socket, remote, local) {
+        assert_eq!(refusal, NO_SOURCE);
+        host.poll(now, &mut out);
+        now = host.poll_at(now).expect("the test ends").max(now + 1);
+        host.poll(now, &mut out);
+        assert!(now < TENTATIVE_US, "the address is still under test");
+    }
+    let segments = |frames: &[Vec<u8>]| {
+        frames
+            .iter()
+            .filter_map(|f| wire::parse(f))
+            .filter(|f| {
+                matches!(&f.packet, wire::Packet::Ip(ip)
+                    if matches!(ip.transport, wire::Transport::Tcp(_)))
+            })
+            .count()
+    };
+    // One retransmission timer (1 s) after the question, at the soonest.
+    assert!(now >= 1_000_000, "the test took {now} us");
+    assert_eq!(segments(&out), 0);
+    assert_eq!(host.tcp_state(socket), TcpState::SynSent);
+}
+
+/// The programs of these scenarios dial again until the address is tested,
+/// so each connection opens, moves its octets and closes.
+#[test]
+fn the_scenarios_that_dial_over_ipv6_open_their_connections() {
+    let all = scenarios::all();
+    for (index, scenario) in all
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.name.contains("-v6"))
+    {
+        for peer in [Kind::Smol, Kind::Ours] {
+            let plan = scenario.plan(index, 3);
+            let mut subject = Kind::Ours.make(&subject_host(3), &Turns::default());
+            let mut peer = SimPeer::new(peer.make(&peer_host(4), &Turns::default()));
+            let outcome = run::run(&plan, subject.as_mut(), &mut peer);
+            let problems = scenarios::verdict(scenario, &outcome);
+            assert!(problems.is_empty(), "{}: {problems:?}", scenario.name);
+        }
     }
 }
 
