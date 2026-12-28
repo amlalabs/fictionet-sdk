@@ -331,7 +331,7 @@ AND fails `Step.out`. -/
 theorem r3_c6_negative_unfrag600_rejected :
     (∀ d600, ¬ Carries4Reply 576 d600 [echoRepFrame600]) ∧
     (∀ d600, key4Datagram d600 = kOutHP →
-      ¬ Answer4 testCfg testCh 10 pmtu576Paths echoReq600 .unicast
+      ¬ Answer4 testCfg testCh 10 pmtu576Paths initState.pmtu4 echoReq600 .unicast
           (.reply d600) [echoRepFrame600] pmtu576Paths) ∧
     (¬ ∃ q', Step testCfg testCh { pmtu576State with owed := [echoRepFrame600] }
       (.out 11 echoRepFrame600) q') := by
@@ -442,9 +442,9 @@ theorem r3_c6_negative_unfrag600_rejected :
       | trailingOctets => intro h; simp only [Icmp4HasError, h0, icmp4FixedLength] at h; exact Bool.noConfusion h.1
       | undefinedCode => intro h; simp only [Icmp4HasError, h1] at h; exact h.2.2 rfl
       | shortQuote => intro h; simp only [Icmp4HasError, h0] at h; omega
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, hcar_or, _⟩ := hans_ok hnoErr600
-    rcases hcar_or with ⟨hcar, _⟩ | ⟨hne, _⟩
-    · simp only [hk, hlimOut] at hcar
+    obtain ⟨_, _, _, _, _, _, _, _, _, hcar_or, _⟩ := hans_ok hnoErr600
+    rcases hcar_or with hcar | ⟨hne, _⟩
+    · simp only [hk, hlimOut, show testCfg.discover4 = true from rfl, ite_true] at hcar
       have hmin : min testCfg.mtu4 576 = 576 := by unfold testCfg; decide
       rw [hmin] at hcar
       exact hnoCarries d600 hcar

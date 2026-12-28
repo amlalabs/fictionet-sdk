@@ -70,7 +70,7 @@ def RedirectAnswer4 (c₀ : Config) (st : IpEvolvedState) (now : Nat) (p : List 
     (link : StackBoundary.LinkCast) (act : Icmp4Action) (sg : Option U32) (taken : RedirectTaking)
     (paths' : HostPaths) : Prop :=
   st.RedirectTaken c₀ now p sg taken ∧
-  Answer4 (redirectHost (hostConfigWithStatic (st.hostConfig c₀) sg none) taken) ipChoices now st.q.paths p link act []
+  Answer4 (redirectHost (hostConfigWithStatic (st.hostConfig c₀) sg none) taken) ipChoices now st.q.paths st.q.pmtu4 p link act []
     paths'
 
 /-- Each owed message as it was, or with the first hop the host has at `now`, from that

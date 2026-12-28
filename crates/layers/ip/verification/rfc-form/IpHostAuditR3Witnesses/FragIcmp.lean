@@ -270,7 +270,7 @@ theorem r3_c4_positive_frag_icmp4_echo_reply :
       have hnoErr4 : ∀ e, ¬ Icmp4HasError dReq.payload e := by
         rw [hReqProps.2.2.2]
         intro e; cases e <;> (unfold Icmp4HasError ChecksumVerifies icmp4EchoReqMsg; decide +kernel)
-      have hAns : Answer4 testCfg testCh 10 initPaths fullIcmp4Echo .unicast
+      have hAns : Answer4 testCfg testCh 10 initPaths initState.pmtu4 fullIcmp4Echo .unicast
           (.reply dRep) [icmp4ReplyFrame] initPaths := by
         refine ⟨fun _ => ?_, fun h => absurd hiacc h⟩
         refine ⟨dReq, hmReq, ⟨fun _ => ?_, fun ⟨e, he⟩ => absurd he (hnoErr4 e)⟩⟩
@@ -301,13 +301,13 @@ theorem r3_c4_positive_frag_icmp4_echo_reply :
             · rw [hRepProps.2.1]; unfold v4IsLimitedBroadcast peerIp4; decide +kernel
             · rw [hRepProps.2.1]; unfold v4IsMulticast peerIp4; decide +kernel
             · dsimp only
-              rw [hlim2, hRepProps.2.2.2.2.2.1]
-              simp
+              rw [ite_eq_left (by rfl : testCfg.discover4 = true), hlim2, hRepProps.2.2.2.2.2.1]
+              simp [testCh]
             · unfold ReturnRouteRule
               rw [hReqProps.2.2.1, hRepProps.2.1, hReqProps.1]
               rfl
         · refine Or.inl ⟨icmp4ReplyFrame, rfl, ⟨hrepEnc, by rw [hRepProps.2.2.2.2.1]; rfl⟩, ?_⟩
-          rw [hlim2]
+          rw [ite_eq_left (by rfl : testCfg.discover4 = true), hlim2]
           unfold icmp4ReplyFrame icmp4ReplyBytes icmp4ReplyHdr icmp4EchoRepMsg; decide +kernel
       refine ⟨rIcmp4ab, 16, zero4of testCfg icmp4Frag0 .unicast, icmp4EchoReqMsg, 0,
         by simp [qIcmp4abHeld, qIcmp4ab],

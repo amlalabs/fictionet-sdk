@@ -273,7 +273,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
       FictionetSpec.Ip.v4Protocol p = 1 ∧
         (Accepted4 cfg p link ch.timestampOption ∧ SourceRouteAllowed4 ch p) ∧
         RecvIcmp4 cfg p link out ch.timestampOption ∧
-        ∃ paths owed', Answer4 cfg ch now q.paths p link act owe paths ∧
+        ∃ paths owed', Answer4 cfg ch now q.paths q.pmtu4 p link act owe paths ∧
           Rerouted cfg paths q.owed owed' ∧
           q' = { q with paths := paths, owed := owed' ++ owe,
                         pmtu4 := if ch.transportValidatedPmtu then q.pmtu4 else q.pmtu4.observeIcmp cfg now p link }
@@ -430,7 +430,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         (link != .unicast) = z.linkGroup ∧
         FictionetSpec.Ip.v4Protocol full = 1 ∧ Accepted4 cfg full link ch.timestampOption ∧
         RecvIcmp4 cfg full link out ch.timestampOption ∧
-        ∃ paths owed', Answer4 cfg ch now q.paths full link act owe paths ∧
+        ∃ paths owed', Answer4 cfg ch now q.paths q.pmtu4 full link act owe paths ∧
           Rerouted cfg paths q.owed owed' ∧
           q' = { q with paths := paths, owed := owed' ++ owe,
                         pmtu4 := if ch.transportValidatedPmtu then q.pmtu4 else q.pmtu4.observeIcmp cfg now full link,

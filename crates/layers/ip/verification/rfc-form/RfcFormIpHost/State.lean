@@ -465,14 +465,18 @@ def RedirectKept4 (cfg : HostConfig) (ch : Choices) (st : HostPaths) (sender : L
 
 /-- How an accepted IPv4 ICMP message `p` is answered at millisecond time `now`
 (`Icmp4AllowedAction` with this host's addresses, routes, its fixed choices and the outbound reply
-path's effective send limit `min cfg.mtu4 (st.sendLimit cfg replyKey)` — never the reversed inbound
+path's effective send limit — never the reversed inbound
 key `key4 p`; it originates no Echo of its own), and what the answer leaves: an Echo or Timestamp
 Reply owed as `owe` (whole or fragmented within the outbound limit via `Carries4Reply`), a
 Redirect's route change (`RedirectKept4`, keyed by the quoted datagram's source, destination and TOS, RFC 1122
 3.2.2.2), a Datagram Too Big PMTU reduction (`TooBigReceived4`, RFC 1191 3), or nothing. A message
-`rfc/ip` does not accept (`ValidIcmp`) is discarded. -/
-def Answer4 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths) (p : List UInt8)
-    (link : StackBoundary.LinkCast) (act : Icmp4Action) (owe : List StackBoundary.Frame)
+`rfc/ip` does not accept (`ValidIcmp`) is discarded.
+
+`cache` holds the path MTUs that the host learned. They bound a reply as they bound a send (`sendLimit4`): "it MUST reduce
+its estimate of the PMTU for the relevant path" (RFC 1191 3). An estimate whose time has passed bounds it until the host
+forgets it (`Aged`). -/
+def Answer4 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths) (cache : Pmtu4Cache)
+    (p : List UInt8) (link : StackBoundary.LinkCast) (act : Icmp4Action) (owe : List StackBoundary.Frame)
     (st' : HostPaths) : Prop :=
   (IcmpAccepted4 cfg p link ch.timestampOption →
     ∃ d, ipv4Meaning p false ch.timestampOption = some d ∧
@@ -488,7 +492,8 @@ def Answer4 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths) (p : 
           let replyKey : PathKey := match act with
             | .reply out => key4Datagram out
             | _ => ⟨false, spec.getD [], source4 p, FictionetSpec.Ip.v4Tos p⟩
-          let replyLimit := min cfg.mtu4 (st.sendLimit cfg replyKey)
+          let limit := st.sendLimit cfg replyKey
+          let replyLimit := min cfg.mtu4 (if cfg.discover4 then limit else cache.limit limit (addr4 replyKey.destination))
           ∃ rAt tAt rc tc,
             let emtuS := if ch.fragments4 then none else some replyLimit
             Icmp4AllowedAction (hostAddresses cfg)
