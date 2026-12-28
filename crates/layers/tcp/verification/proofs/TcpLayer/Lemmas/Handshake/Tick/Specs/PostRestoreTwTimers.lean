@@ -270,8 +270,7 @@ theorem idle_due_syn_spec {B E : Type}
         simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hi; exact ⟨hi.1, hi.2⟩
       have idleReached : seq.reached c.incarnation.timers.idle now = ok true := by
         rw [TcpLayerTier1.reached_eq_ne_far, hi]
-      have notEligible : ¬ (TcpEffect.KeepAliveEligible c.incarnation.state ∧
-          c.incarnation.send.max = c.incarnation.send.una) := by
+      have notReady : ¬ TcpEffect.KeepAliveReady c := by
         rintro ⟨eligible, -⟩
         rcases hsyn' with h | h <;> rcases eligible with e | e | e <;> rw [h] at e <;> cases e
       let c1 : conn.Conn B E :=
@@ -302,7 +301,7 @@ theorem idle_due_syn_spec {B E : Type}
           exact .noKeepAlive (by rw [TcpLayerTier1.reached_eq_ne_far, hkb]) harm
         · simp only [c1, hkb, ↓reduceIte] at harm ⊢
           exact .keepAlive (by rw [TcpLayerTier1.reached_eq_ne_far, hkb])
-            (TcpEffect.keep_alive_due_restart_eq bR bM eR eM c now notEligible) harm
+            (TcpEffect.keep_alive_due_restart_eq bR bM eR eM c now notReady) harm
       · rw [hut_dl (fun _ => by dsimp only [c1]; rw [huna'])]
         unfold userTimeoutDeadline
         rfl

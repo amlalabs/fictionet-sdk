@@ -19,7 +19,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Assembly.Phase3Close
-import TcpLayer.Lemmas.Close.Arrive.Closing.Due.Close.ClosingTickClosesIff
+import TcpLayer.Lemmas.Close.Arrive.Due.TickCloses
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.Fin.Take.ArriveFinOpenUnack
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
@@ -47,7 +47,6 @@ open TcpLayerTopAssembly TcpLayerTopCloseArriveUntaken
 open TcpLayerTickRowForTake TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
 open TcpLayerTopCloseArriveCommon TcpLayerTopHandshakeArriveBase
 open TcpLayerTopCloseArrivalRoute
-open TcpLayerTopTimersTickReturnRun (R2Hit)
 open TcpLayerTopCloseArriveClosingDueClose (ClosingDeferredDue)
 open TcpLayerTopHandshakeTakeRow (TakeOut)
 
@@ -231,7 +230,6 @@ def PeerFinDeferredControl (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas
     SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row true →
     IsOpenDataState row.state →
     ClosingDeferredDue row (effNow s now) →
-    R2Hit row (effNow s now) →
     s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
     ∀ proto dg net bytes decoded seg,
       b = .Upward (.Transport proto dg) →

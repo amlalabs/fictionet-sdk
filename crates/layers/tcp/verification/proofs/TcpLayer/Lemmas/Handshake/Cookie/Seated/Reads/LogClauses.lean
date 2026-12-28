@@ -44,15 +44,12 @@ variable (f : SeatedFacts c) (sh : TcpLayerCookieTrace.Shape r s y)
   (proto : inc.proto = [.received r, .sent s])
 include f sh proto
 
-theorem probe_sync :
-    HasFourTuple c.state →
-      (c.retrans.probe_seen = true ↔
-        ((withPrefix inc.proto).any fun pe => match pe.2 with
-          | .sent x => isEffProbe inc.agreed pe.1 x.seg | _ => false) = true) ∧
-      (c.probe_answered = conn.Answered.Yes → c.retrans.probe_seen = true) := fun _ => by
-  rw [f.probeSeen, f.probeAnswered, proto, TcpLayerCookieTrace.withPrefix_rs]
-  refine ⟨?_, fun h => by cases h⟩
-  simp [isEffProbe, sh.s_data]
+theorem probe_sync : TcpLayerTopDataGeneralGoProcProbe.ProbeSync c inc :=
+  TcpLayerTopRowReads.probeSync_of_fresh f.probeSeen (by rw [f.probeAnswered]; nofun) (by
+    rw [proto]
+    exact TcpLayerTopDataGeneralGoProcAlive.effProbeSent_of_none _ _ (by
+      simp [TcpLayerCookieTrace.withPrefix_rs, TcpLayerTopDataGeneralGoProcAlive.isEffProbeEv, isEffProbe, sh.s_data, sh.s_flags,
+        Cookie.synAckOnly]))
 
 omit sh in
 theorem awaited_quiet (ect : s.ect = false) : AwaitedQuiet c inc :=

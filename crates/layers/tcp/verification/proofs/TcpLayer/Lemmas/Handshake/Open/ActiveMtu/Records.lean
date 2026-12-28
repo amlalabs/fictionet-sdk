@@ -52,7 +52,6 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.User.ResetSettings
 import TcpLayer.Effect.User.OpenActive
-import TcpLayer.Effect.Alive.StartIdle
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Congestion.Opened
 import TcpLayer.Effect.Ring.Capacity
@@ -125,7 +124,7 @@ theorem rowRecords_of_open_active_mtu {Bf Rn : Type}
   obtain ⟨_, _, _, _, _, _, hr'_rto_eq, _, _, _, _, _, _, _, hr'_stamps_off, _, _, _, hr'_ps, _, _,
     hr'_prb, hr'_pa, hr'_karn, _, hr'_ecn_off, _⟩ :=
     TcpLayerTopHandshakeOpenMtu.open_active_mtu_extra_spec bR bM eR eM lwB c row' ends eff hpos hcl hnext href hoa
-  obtain ⟨hr'_rec, hr'_fh, hr'_pseen, hr'_pat, hr'_pmss, hr'_tsb, hr'_tsba, hr'_ple, hr'_unack, hr'_urg, hr'_efin, hr'_recovery, hr'_offer, hr'_tre, hr'_cwL, hr'_ssL, hr'_wide, hr'_mpos, hr'_lc, hr'_mss_ss,
+  obtain ⟨hr'_rec, hr'_fh, hr'_pseen, hr'_pmss, hr'_tsb, hr'_tsba, hr'_ple, hr'_unack, hr'_urg, hr'_efin, hr'_recovery, hr'_offer, hr'_tre, hr'_cwL, hr'_ssL, hr'_wide, hr'_mpos, hr'_lc, hr'_mss_ss,
     hr'_fsa, hr'_flight⟩ :=
     TcpLayerTopHandshakeOpenMtu.open_active_mtu_records_fields bR bM eR eM lwB c row' ends eff hpos hcl href hoa
   have hent : entries inc.log = [.user t (.openActive la b rem)] := by
@@ -233,9 +232,7 @@ theorem rowRecords_of_open_active_mtu {Bf Rn : Type}
       exact TcpLayerTopRowReads.cwndLeLargest_of_le hr'_cwL hr'_ssL
     case cwnd_floor =>
       -- OPEN starts ssthresh at the largest window and cwnd at the initial window
-      intro _
-      refine ⟨hr'_mss_ss, fun _ => Nat.le_of_lt hr'_wide, ?_⟩
-      exact Or.inl hr'_pat
+      exact fun _ => ⟨hr'_mss_ss, fun _ => Nat.le_of_lt hr'_wide⟩
     case mss_pos =>
       exact fun _ => hr'_mpos
     case timer_resend_cursor =>
@@ -291,9 +288,8 @@ theorem rowRecords_of_open_active_mtu {Bf Rn : Type}
             change row'.send.iss.val < row'.send.max.val at hlt
             rw [hr'_iss, hr'_max] at hlt; exact absurd hlt (Nat.lt_irrefl _) }
     case probe_sync =>
-      exact fun _ =>
-        ⟨by change row'.retrans.probe_seen = true ↔ _; rw [hr'_pseen, hproto]; simp [withPrefix, withPrefixAux],
-         fun hpa => by change row'.probe_answered = .Yes at hpa; rw [hr'_pa] at hpa; cases hpa⟩
+      exact TcpLayerTopRowReads.probeSync_of_fresh hr'_pseen (by
+        change row'.probe_answered ≠ _; rw [hr'_pa]; nofun) (by rw [hproto]; rfl)
     case fin_ack_owed =>
       exact TcpLayerTopRowReads.finAckOwed_of_far hr'_ta
     case syn_unseen =>

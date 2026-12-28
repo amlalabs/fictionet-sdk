@@ -162,7 +162,7 @@ theorem dial_took (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     have named := mem_names_of_conn_mem opened'
     have openFirst := let ⟨_, _, base, _⟩ := rel'; base.opened.first (tcpNameId nm)
     have going : ended z.proto = false := by
-      obtain ⟨d, active, -⟩ := TcpLayerAcceptance.active_of_open rows slot open_
+      obtain ⟨d, active, -⟩ := TcpLayerTopInv.active_of_open rows slot open_
       have is : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [same]
       obtain rfl : d = z := Option.some.inj ((is ▸ active.2.2.1).symm.trans last)
       exact active.2.2.2.not_ended

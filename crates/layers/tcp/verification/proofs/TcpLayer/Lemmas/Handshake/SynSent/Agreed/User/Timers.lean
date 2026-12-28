@@ -97,25 +97,23 @@ theorem probesAnswered_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) :
     probesAnswered a p = probesAnswered a' p := by
   unfold probesAnswered
   rw [adoptedZero_noProc a a' h]
-  have probeFilters :
-      (withPrefix p).filter (fun pe => match pe.2 with
-        | .sent x => isEffProbe a pe.1 x.seg
-        | _ => false) =
-      (withPrefix p).filter (fun pe => match pe.2 with
-        | .sent x => isEffProbe a' pe.1 x.seg
-        | _ => false) := by
-    apply List.filter_congr
-    intro pe hm
-    obtain ⟨q, e⟩ := pe
-    have h1 := (noProc_mem_withPrefix h hm).1
-    simp only [effectiveProbe_noProc a a' h1]
-  exact congrArg (fun xs : List (List Event × Event) => adoptedZero a' p &&
-    match xs.getLast? with
-    | none => false
-    | some last => ((withPrefix p).drop (last.1.length + 1)).any fun pe =>
-        match pe.2 with
-        | .received r => r.seg.header.flags.ack && r.d.action == .process
-        | _ => false) probeFilters
+  have opens : ∀ k, ((withPrefix p).drop k).any (fun pe => opensWindow a pe.1 pe.2) =
+      ((withPrefix p).drop k).any (fun pe => opensWindow a' pe.1 pe.2) := by
+    intro k
+    apply Bool.eq_iff_iff.mpr
+    simp only [List.any_eq_true]
+    have same : ∀ pe ∈ (withPrefix p).drop k, opensWindow a pe.1 pe.2 = opensWindow a' pe.1 pe.2 := by
+      rintro ⟨q, e⟩ hm
+      cases e <;> simp only [opensWindow]
+      rw [adoptedZero_noProc a a' (noProc_mem_withPrefix h (List.mem_of_mem_drop hm)).2]
+    constructor
+    · rintro ⟨pe, hm, hv⟩; exact ⟨pe, hm, (same pe hm) ▸ hv⟩
+    · rintro ⟨pe, hm, hv⟩; exact ⟨pe, hm, (same pe hm).symm ▸ hv⟩
+  simp only [opens]
+  congr 3
+  apply List.filter_congr
+  rintro ⟨q, e⟩ hm
+  simp only [effectiveProbe_noProc a a' (noProc_mem_withPrefix h hm).1]
 
 theorem transmissions_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
     (y : UInt32) : transmissions a tr y = transmissions a' tr y := by
@@ -150,6 +148,47 @@ theorem effectiveTransmissions_noProc (a a' : Agreed) {tr : List (Entry Message)
   simp only [zeroWindowRegime_agreed_noProc a a' h, probeTransmissions_noProc a a' h,
     transmissions_noProc a a' h]
 
+/-- No window waits for the peer while no segment is processed: our SYN is not
+acknowledged, so the closed-window regime has not begun. -/
+theorem windowWaits_noProc (a : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr)) :
+    windowWaits a tr = false := by
+  simp [windowWaits, zeroWindowRegime, synAcked_noProc a _ h]
+
+theorem isWindowProbe_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
+    (s : Segment) : isWindowProbe a tr s = isWindowProbe a' tr s := by
+  simp only [isWindowProbe, windowWaits_noProc a h, windowWaits_noProc a' h, Bool.false_and]
+
+theorem probePutOff_noProc (a : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr)) :
+    probePutOff a tr = false := by
+  rw [probePutOff, windowWaits_noProc a h, Bool.false_and]
+
+theorem probeTimedOut_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr)) (i t : Nat) :
+    probeTimedOut a tr i t ↔ probeTimedOut a' tr i t := by
+  rw [probeTimedOut, probeTimedOut, probePutOff_noProc a (noProc_take h i), probePutOff_noProc a' (noProc_take h i)]
+
+theorem windowProbes_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr)) :
+    windowProbes a tr = windowProbes a' tr := by
+  unfold windowProbes
+  refine foldl_congr_mem _ _ _ (fun pe hm acc => ?_) _
+  obtain ⟨q, e⟩ := pe
+  have before := (noProc_mem_prefixes h hm).1
+  cases e <;> simp only [isWindowProbe_noProc a a' before, windowWaits_noProc a before, windowWaits_noProc a' before,
+    probePutOff_noProc a before, probePutOff_noProc a' before]
+
+theorem windowProbesAnswered_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr)) :
+    windowProbesAnswered a tr = windowProbesAnswered a' tr := by
+  simp only [windowProbesAnswered, windowWaits_noProc a h, windowWaits_noProc a' h, Bool.false_and]
+
+theorem windowProbesReached_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr)) (now : Nat)
+    (th : Threshold) : windowProbesReached a tr now th = windowProbesReached a' tr now th := by
+  induction th with
+  | both b c ihb ihc => simp only [windowProbesReached, ihb, ihc]
+  | _ => simp only [windowProbesReached, windowProbes_noProc a a' h]
+
+theorem sameProbeStall_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr)) (k j : Nat) :
+    sameProbeStall a tr k j ↔ sameProbeStall a' tr k j := by
+  simp only [sameProbeStall, windowProbes_noProc a a' (noProc_take h k)]
+
 theorem deferredRtoOrigin_noProc (a a' : Agreed) {tr : List (Entry Message)}
     (h : NoProc (proj tr)) : deferredRtoOrigin a tr = deferredRtoOrigin a' tr := by
   unfold deferredRtoOrigin
@@ -158,7 +197,7 @@ theorem deferredRtoOrigin_noProc (a a' : Agreed) {tr : List (Entry Message)}
   obtain ⟨before, after⟩ := noProc_mem_prefixes h hm
   cases e <;> simp only [earliestOutstanding_noProc a a' before,
     earliestOutstanding_noProc a a' after, zeroWindowRegime_agreed_noProc a a' before,
-    zeroWindowRegime_agreed_noProc a a' after]
+    zeroWindowRegime_agreed_noProc a a' after, isWindowProbe_noProc a a' before]
 
 theorem earliestRtoPosition_noProc (a a' : Agreed) {tr : List (Entry Message)}
     (h : NoProc (proj tr)) : earliestRtoPosition a tr = earliestRtoPosition a' tr := by
@@ -184,7 +223,7 @@ theorem retransmissionTimeouts_noProc (a a' : Agreed) {tr : List (Entry Message)
   cases e <;>
     simp only [earliestRtoPosition_noProc a a' h2, rtoCounts, rtoStallSince_noProc a a' h1,
       zeroWindowRegime_agreed_noProc a a' h1, zeroWindowRegime_agreed_noProc a a' h2,
-      probesAnswered_noProc a a' h1]
+      probesAnswered_noProc a a' h1, earliestOutstanding_noProc a a' h1]
   all_goals rfl
 
 theorem reached_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
@@ -207,6 +246,7 @@ theorem userTimeoutExpiredAt_noProc (a a' : Agreed) {pre : List (Entry Message)}
   unfold userTimeoutExpiredAt
   simp only [probesAnswered_noProc a a' h, earliestRtoPosition_noProc a a' h,
     TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' (proj pre),
-    retransmissionTimeouts_noProc a a' h, rtoStallSince_noProc a a' h]
+    retransmissionTimeouts_noProc a a' h, rtoStallSince_noProc a a' h,
+    windowWaits_noProc a h, windowWaits_noProc a' h, Bool.false_and]
 
 end TcpLayerTopHandshakeSynSentAgreedUserTimers

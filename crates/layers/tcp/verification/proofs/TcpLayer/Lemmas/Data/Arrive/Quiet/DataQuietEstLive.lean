@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.ProbeOwedLate
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -361,6 +362,7 @@ theorem dataQuiet_open_step
       hlast hmatch hco)
     (Nat.lt_of_le_of_lt (rel1b.clock_inv.row_now_le at_ row0 hslot1b)
       rel1b.clock_inv.clock_lt_far)
+    (TcpLayerTopTimersWaits.probe_owed_late_of_slot rel1b.clock_inv hR hRows hDue hslot1b hst6 hlast hmatch le_rfl)
   -- Addresses, ports, and `Arrival`
   obtain ⟨hdp_eq, hsp_eq, hnet_m⟩ := find_for_conn_ends mem base net decoded.fields.source_port
     decoded.fields.destination_port at_ row hfind hslot h4t

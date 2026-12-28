@@ -104,29 +104,103 @@ theorem isProbe_same (a a' : Agreed) {p : List Event} (h : Same a a' p) (s : Seg
     isProbe a p s = isProbe a' p s := by
   unfold isProbe effectiveWindow; rw [sndState_agreed_same a a' p h]
 
+/-- A processed ACK that opens the window does so for both agreements. -/
+theorem opensWindow_same (a a' : Agreed) {p : List Event} {e : Event} (h : Same a a' (p ++ [e])) :
+    opensWindow a p e = opensWindow a' p e := by
+  cases e <;> simp only [opensWindow]
+  rw [adoptedZero_same a a' h]
+
 theorem probesAnswered_same (a a' : Agreed) {p : List Event} (h : Same a a' p) :
     probesAnswered a p = probesAnswered a' p := by
   unfold probesAnswered
   rw [adoptedZero_same a a' h]
-  have probeFilters :
-      (withPrefix p).filter (fun pe => match pe.2 with
-        | .sent x => isEffProbe a pe.1 x.seg
-        | _ => false) =
-      (withPrefix p).filter (fun pe => match pe.2 with
-        | .sent x => isEffProbe a' pe.1 x.seg
-        | _ => false) := by
-    apply List.filter_congr
-    intro pe hm
-    obtain ⟨q, e⟩ := pe
-    have h1 := (same_mem_withPrefix h hm).1
-    simp only [effectiveProbe_same a a' h1]
-  exact congrArg (fun xs : List (List Event × Event) => adoptedZero a' p &&
-    match xs.getLast? with
-    | none => false
-    | some last => ((withPrefix p).drop (last.1.length + 1)).any fun pe =>
-        match pe.2 with
-        | .received r => r.seg.header.flags.ack && r.d.action == .process
-        | _ => false) probeFilters
+  have opens : ∀ k, ((withPrefix p).drop k).any (fun pe => opensWindow a pe.1 pe.2) =
+      ((withPrefix p).drop k).any (fun pe => opensWindow a' pe.1 pe.2) := by
+    intro k
+    apply Bool.eq_iff_iff.mpr
+    simp only [List.any_eq_true]
+    have same : ∀ pe ∈ (withPrefix p).drop k, opensWindow a pe.1 pe.2 = opensWindow a' pe.1 pe.2 := by
+      rintro ⟨q, e⟩ hm
+      exact opensWindow_same a a' (same_mem_withPrefix h (List.mem_of_mem_drop hm)).2
+    constructor
+    · rintro ⟨pe, hm, hv⟩; exact ⟨pe, hm, (same pe hm) ▸ hv⟩
+    · rintro ⟨pe, hm, hv⟩; exact ⟨pe, hm, (same pe hm).symm ▸ hv⟩
+  simp only [opens]
+  congr 3
+  apply List.filter_congr
+  rintro ⟨q, e⟩ hm
+  simp only [effectiveProbe_same a a' (same_mem_withPrefix h hm).1]
+
+/-- Text or the FIN waits for a closed window for both agreements. -/
+theorem windowWaits_same (a a' : Agreed) {tr : List (Entry Message)} (h : Same a a' (proj tr)) :
+    windowWaits a tr = windowWaits a' tr := by
+  unfold windowWaits
+  simp only [zeroWindowRegime_agreed_same a a' h, earliestOutstanding_same a a' h,
+    queued_same a a' h]
+
+theorem isWindowProbe_same (a a' : Agreed) {tr : List (Entry Message)} (h : Same a a' (proj tr))
+    (s : Segment) : isWindowProbe a tr s = isWindowProbe a' tr s := by
+  unfold isWindowProbe
+  rw [windowWaits_same a a' h, sndState_agreed_same a a' _ h]
+
+theorem deferredRtoOrigin_same (a a' : Agreed) {tr : List (Entry Message)}
+    (h : Same a a' (proj tr)) : deferredRtoOrigin a tr = deferredRtoOrigin a' tr := by
+  unfold deferredRtoOrigin
+  refine foldl_congr_mem _ _ _ (fun pe hm previous => ?_) _
+  obtain ⟨q, e⟩ := pe
+  obtain ⟨before, after⟩ := same_mem_prefixes h hm
+  cases e <;> simp only [earliestOutstanding_same a a' before,
+    earliestOutstanding_same a a' after, zeroWindowRegime_agreed_same a a' before,
+    zeroWindowRegime_agreed_same a a' after, isWindowProbe_same a a' before]
+
+theorem probePutOff_same (a a' : Agreed) {tr : List (Entry Message)} (h : Same a a' (proj tr)) :
+    probePutOff a tr = probePutOff a' tr := by
+  rw [probePutOff, probePutOff, windowWaits_same a a' h, deferredRtoOrigin_same a a' h]
+
+theorem probeTimedOut_same (a a' : Agreed) {tr : List (Entry Message)} (h : Same a a' (proj tr)) (i t : Nat) :
+    probeTimedOut a tr i t ↔ probeTimedOut a' tr i t := by
+  rw [probeTimedOut, probeTimedOut, probePutOff_same a a' (same_take h i)]
+
+theorem windowProbesAnswer_same (a a' : Agreed) {tr : List (Entry Message)}
+    (h : Same a a' (proj tr)) : windowProbesAnswer a tr = windowProbesAnswer a' tr := by
+  unfold windowProbesAnswer
+  refine foldl_congr_mem _ _ _ (fun pe hm acc => ?_) _
+  obtain ⟨q, e⟩ := pe
+  obtain ⟨h1, h2⟩ := same_mem_prefixes h hm
+  cases e with
+  | sent x m => simp only [isWindowProbe_same a a' h1]
+  | received r m => simp only [opensWindow_same a a' (same_prefix_received h2)]
+  | lowerDeferred => simp only [windowWaits_same a a' h1]
+  | _ => rfl
+
+theorem windowProbesAnswered_same (a a' : Agreed) {tr : List (Entry Message)}
+    (h : Same a a' (proj tr)) : windowProbesAnswered a tr = windowProbesAnswered a' tr := by
+  unfold windowProbesAnswered
+  rw [windowWaits_same a a' h, windowProbesAnswer_same a a' h]
+
+theorem windowProbes_same (a a' : Agreed) {tr : List (Entry Message)} (h : Same a a' (proj tr)) :
+    windowProbes a tr = windowProbes a' tr := by
+  unfold windowProbes
+  refine foldl_congr_mem _ _ _ (fun pe hm acc => ?_) _
+  obtain ⟨q, e⟩ := pe
+  obtain ⟨h1, -⟩ := same_mem_prefixes h hm
+  cases e with
+  | sent x m => simp only [isWindowProbe_same a a' h1]
+  | lowerDeferred => simp only [windowWaits_same a a' h1]
+  | probeExpired | timerExpired => simp only [probePutOff_same a a' h1]
+  | _ => rfl
+
+theorem windowProbesReached_same (a a' : Agreed) {tr : List (Entry Message)}
+    (h : Same a a' (proj tr)) (now : Nat) (th : Threshold) :
+    windowProbesReached a tr now th = windowProbesReached a' tr now th := by
+  induction th with
+  | both b c ihb ihc => simp only [windowProbesReached, ihb, ihc]
+  | _ => simp only [windowProbesReached, windowProbes_same a a' h]
+
+theorem sameProbeStall_same (a a' : Agreed) {tr : List (Entry Message)} (h : Same a a' (proj tr))
+    (k j : Nat) : sameProbeStall a tr k j ↔ sameProbeStall a' tr k j := by
+  unfold sameProbeStall
+  rw [windowProbes_same a a' (same_take h k)]
 
 theorem transmissions_same (a a' : Agreed) {tr : List (Entry Message)} (h : Same a a' (proj tr))
     (y : UInt32) : transmissions a tr y = transmissions a' tr y := by
@@ -161,16 +235,6 @@ theorem effectiveTransmissions_same (a a' : Agreed) {tr : List (Entry Message)}
   simp only [zeroWindowRegime_agreed_same a a' h, probeTransmissions_same a a' h,
     transmissions_same a a' h]
 
-theorem deferredRtoOrigin_same (a a' : Agreed) {tr : List (Entry Message)}
-    (h : Same a a' (proj tr)) : deferredRtoOrigin a tr = deferredRtoOrigin a' tr := by
-  unfold deferredRtoOrigin
-  refine foldl_congr_mem _ _ _ (fun pe hm previous => ?_) _
-  obtain ⟨q, e⟩ := pe
-  obtain ⟨before, after⟩ := same_mem_prefixes h hm
-  cases e <;> simp only [earliestOutstanding_same a a' before,
-    earliestOutstanding_same a a' after, zeroWindowRegime_agreed_same a a' before,
-    zeroWindowRegime_agreed_same a a' after]
-
 theorem earliestRtoPosition_same (a a' : Agreed) {tr : List (Entry Message)}
     (h : Same a a' (proj tr)) : earliestRtoPosition a tr = earliestRtoPosition a' tr := by
   simp only [earliestRtoPosition, earliestOutstanding_same a a' h, deferredRtoOrigin_same a a' h]
@@ -195,7 +259,7 @@ theorem retransmissionTimeouts_same (a a' : Agreed) {tr : List (Entry Message)}
   cases e <;>
     simp only [earliestRtoPosition_same a a' h2, rtoCounts, rtoStallSince_same a a' h1,
       zeroWindowRegime_agreed_same a a' h1, zeroWindowRegime_agreed_same a a' h2,
-      probesAnswered_same a a' h1]
+      probesAnswered_same a a' h1, earliestOutstanding_same a a' h1]
   all_goals rfl
 
 theorem reached_same (a a' : Agreed) {tr : List (Entry Message)} (h : Same a a' (proj tr))
@@ -218,6 +282,7 @@ theorem userTimeoutExpiredAt_same (a a' : Agreed) {pre : List (Entry Message)}
   unfold userTimeoutExpiredAt
   simp only [probesAnswered_same a a' h, earliestRtoPosition_same a a' h,
     TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' (proj pre),
-    retransmissionTimeouts_same a a' h, rtoStallSince_same a a' h]
+    retransmissionTimeouts_same a a' h, rtoStallSince_same a a' h, windowWaits_same a a' h,
+    windowProbesAnswered_same a a' h, windowProbes_same a a' h]
 
 end TcpLayerTopAgreedSameUserTimers

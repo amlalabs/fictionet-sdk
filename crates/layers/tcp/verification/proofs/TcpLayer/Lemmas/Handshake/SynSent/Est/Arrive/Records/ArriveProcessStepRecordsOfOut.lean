@@ -140,6 +140,7 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
   have ntw : row'.state ≠ .TimeWait → row.state ≠ .TimeWait := fun _ => by
     rw [est]; intro e; cases e
   · exact rec.append_quiet
+      (answered := TcpEffect.resendAnswered_frame answered send)
       (timerStart := fun o => o.of_same (fun f => ⟨four, ntw f.2⟩) (by rw [send]) (by rw [send])
         (by rw [retrans]) (by rw [retrans]) retransmit (by rw [rtt]))
       (holdStart := fun o => o.of_same (fun f => ⟨four, ntw f.2⟩) (by rw [send]) (by rw [send])
@@ -153,7 +154,7 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
       (advisedKept := fun _ a s => ⟨by rw [retrans] at a; exact a, by rw [settings] at s; exact s⟩)
       (window := by rw [send]) (probeSince := by rw [retrans])
       (es := []) (inc' := inc) (fun _ => four) (by rw [send]) (by rw [send])
-      (by rw [send]) (by rw [send]) (by rw [congestion]) (by rw [sendCold]) (by rw [retrans]) (by rw [retrans])
+      (by rw [send]) (by rw [send]) (by rw [congestion]) (by rw [sendCold]) (by rw [retrans]) (fun _ => by rw [retrans])
       (by rw [retrans]) rfl (List.append_nil _).symm (fun _ hm => nomatch hm)
       (fun st => absurd st notSS) (by rw [congestion])
       (fun ku => TcpLayerTopRowRecovery.karnUnsampled_frame ku (fun _ => four)
@@ -178,9 +179,9 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
           syn_prefix_sync := old.syn_prefix_sync
           idle_probe_sync := fun _ huna hdef o ho => by
             rw [send] at huna ⊢; rw [hfh] at hdef
-            rw [show row'.retrans.probe_since = row.retrans.probe_since by rw [retrans], retransmit]
+            rw [show row'.retrans.probe_since = row.retrans.probe_since by rw [retrans]]
             exact old.idle_probe_sync four huna hdef o ho
-          idle_probe_far := old.idle_probe_far.of_send (fun _ => four) send hfh (by rw [retrans]) })
+          idle_probe_far := old.idle_probe_far.of_send (fun _ => four) send (by rw [retrans]) })
       (fun u => u.of_same (fun _ => four) (by rw [send]) (by rw [send]) (by rw [retrans])
         (by rw [retrans]) retransmit)
       (fun fc => TcpLayerTopRowRecovery.flightCover_of_same fc (fun _ => four) send
@@ -219,7 +220,7 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
         exact rd.cwnd_le_largest four
     case cwnd_floor =>
       exact fun _ => by
-        rw [congestion, send, retrans]
+        rw [congestion]
         exact rd.cwnd_floor four
     case mss_pos =>
       exact fun _ => by
@@ -238,7 +239,8 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     case challenge_sync =>
       exact fun _ => by rw [challenge, now]; exact rd.challenge_sync four
     case probe_sync =>
-      exact fun _ => by rw [retrans, answered]; exact rd.probe_sync four
+      exact fun _ _ => by
+        rw [retrans, answered]; exact rd.probe_sync four (by rw [est]; exact conn.State.noConfusion)
     case fin_ack_owed =>
       exact finAck
     case syn_unseen =>

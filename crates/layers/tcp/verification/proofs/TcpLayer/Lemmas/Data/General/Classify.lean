@@ -117,6 +117,8 @@ structure OpenEnv (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful iR iM) (
     | some t => c.incarnation.recv_cold.invalid_ack_at.val = t
   /-- The row's clock is a finite time (`ClockInv.clock_lt_far`): the pacing reads it. -/
   clock_far : c.now.val < seq.FAR.val
+  /-- A probe is owed only after its timeout (`probe_owed_late`). -/
+  probe_late : c.retrans.probe_owed = .Owed → 0 < c.now.val
   /-- The flight table (`RowSlotWfWith.flight`). -/
   flight : FlightSlotWf lwE c.flight c.send.iss c.send.una c.send.max c.send_buffer.len := by
     flight_kept

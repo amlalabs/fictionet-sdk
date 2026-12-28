@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Handshake.SynSent.Specs
 import TcpLayer.Lemmas.Handshake.Tick.Specs.PostRestoreTwTimers
 import TcpLayer.Lemmas.Handshake.Tick.Specs.SynR1RowSound
+import TcpLayer.Lemmas.Handshake.Tick.Specs.TickTailSyn
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Min5Perm
@@ -28,7 +29,6 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Conn.TimeWaitDue
 import TcpLayer.Effect.Conn.TimersNone
-import TcpLayer.Effect.Output.Tick
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -44,77 +44,6 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeTickSpecs
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
-
-/-- The end of `tick` (delayed ACK, persist stop, wake settle) on any row keeps its
-state, generation, retry fields, RTT, retransmission deadline and reports. -/
-private theorem tick_tail_exists {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (r : conn.Conn B E) (now : U64) :
-    ∃ c', TcpEffect.TickTailRun bR bM eR eM r now c' ∧
-      c'.state = r.state ∧ c'.generation = r.generation ∧ c'.retrans = r.retrans ∧
-      c'.rtt = r.rtt ∧ c'.timers.retransmit = r.timers.retransmit ∧ c'.reports = r.reports := by
-  let b3 : Bool := (r.incarnation.timers.ack != seq.FAR) && (r.incarnation.timers.ack <= now)
-  let b5 : Bool := (r.incarnation.timers.persist != seq.FAR) && (r.incarnation.timers.persist <= now)
-  have hb3 : seq.reached r.incarnation.timers.ack now = ok b3 := TcpLayerTier1.reached_eq_ne_far _ _
-  have hb5 : seq.reached r.incarnation.timers.persist now = ok b5 := TcpLayerTier1.reached_eq_ne_far _ _
-  obtain ⟨u, hu⟩ := unsent_exists bR bM eR eM (TcpEffect.tickAcked r b3)
-  obtain ⟨w, hw, _⟩ := TcpEffect.settle_exists
-    { r.incarnation.timers with
-      persist := TcpEffect.tickPersistTimer r b5 u,
-      ack := TcpEffect.tickAckTimer r b3 }
-  exact ⟨TcpEffect.tickTailRow r b3
-    { r.incarnation.timers with
-      persist := TcpEffect.tickPersistTimer r b5 u,
-      ack := TcpEffect.tickAckTimer r b3,
-      wake := w },
-    .mk hb3 hb5 hu hw, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-/-- `TickTailRun` on a SYN row `s2` with delayed-ACK/persist tail parameters. -/
-private theorem tick_tail_syn {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (s2 : conn.Conn B E) (now : U64)
-    (hsyn : s2.incarnation.state = .SynSent ∨ s2.incarnation.state = .SynReceived)
-    (u w_out : U64)
-    (hu : conn.Conn.unsent bR bM eR eM
-      { s2 with
-        incarnation.ack_owed := if ((s2.incarnation.timers.ack != seq.FAR) && (s2.incarnation.timers.ack <= now))
-          then true else s2.incarnation.ack_owed,
-        incarnation.timers := { s2.incarnation.timers with
-          ack := if ((s2.incarnation.timers.ack != seq.FAR) && (s2.incarnation.timers.ack <= now))
-            then seq.FAR else s2.incarnation.timers.ack } } = ok u)
-    (hw_out : conn.Timers.settle
-      { s2.incarnation.timers with
-        persist := if ((s2.incarnation.timers.persist != seq.FAR) && (s2.incarnation.timers.persist <= now))
-          then seq.FAR else s2.incarnation.timers.persist,
-        ack := if ((s2.incarnation.timers.ack != seq.FAR) && (s2.incarnation.timers.ack <= now))
-          then seq.FAR else s2.incarnation.timers.ack } =
-      ok { s2.incarnation.timers with
-        persist := if ((s2.incarnation.timers.persist != seq.FAR) && (s2.incarnation.timers.persist <= now))
-          then seq.FAR else s2.incarnation.timers.persist,
-        ack := if ((s2.incarnation.timers.ack != seq.FAR) && (s2.incarnation.timers.ack <= now))
-          then seq.FAR else s2.incarnation.timers.ack,
-        wake := w_out }) :
-    TcpEffect.TickTailRun bR bM eR eM s2 now
-      { s2 with
-        incarnation.ack_owed := if ((s2.incarnation.timers.ack != seq.FAR) && (s2.incarnation.timers.ack <= now))
-          then true else s2.incarnation.ack_owed,
-        incarnation.timers := { s2.incarnation.timers with
-          persist := if ((s2.incarnation.timers.persist != seq.FAR) && (s2.incarnation.timers.persist <= now))
-            then seq.FAR else s2.incarnation.timers.persist,
-          ack := if ((s2.incarnation.timers.ack != seq.FAR) && (s2.incarnation.timers.ack <= now))
-            then seq.FAR else s2.incarnation.timers.ack,
-          wake := w_out } } := by
-  have hsyn_t : TcpEffect.tickSynState s2.incarnation.state = true := by
-    rcases hsyn with h | h <;> simp [TcpEffect.tickSynState, h]
-  have hper_eq : TcpEffect.tickPersistTimer s2
-      ((s2.incarnation.timers.persist != seq.FAR) && (s2.incarnation.timers.persist <= now)) u =
-      if ((s2.incarnation.timers.persist != seq.FAR) && (s2.incarnation.timers.persist <= now))
-      then seq.FAR else s2.incarnation.timers.persist := by
-    simp [TcpEffect.tickPersistTimer, hsyn_t]
-  rw [← hper_eq] at hw_out ⊢
-  exact .mk (TcpLayerTier1.reached_eq_ne_far _ _) (TcpLayerTier1.reached_eq_ne_far _ _) hu hw_out
 
 theorem tick_syn_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -369,6 +298,9 @@ theorem tick_syn_spec {B E : Type}
           s1.incarnation.ecn.timer_hold) = true) ↔
           (c.send.max = c.send.una ∧ c.ecn.timer_hold = true) := by
         rw [hs1_send, hs1_ecn]; simp only [Bool.and_eq_true, decide_eq_true_eq]
+      have huna1 : s1.send.una = s1.send.iss := by
+        show s1.incarnation.send.una = s1.incarnation.send.iss
+        rw [hs1_send]; exact huna'
       by_cases hret_due : c.timers.retransmit ≠ seq.FAR ∧ c.timers.retransmit.val ≤ now.val ∧
           ¬ (c.send.max = c.send.una ∧ c.ecn.timer_hold = true)
       · have hret_b : ((c.incarnation.timers.retransmit != seq.FAR) &&
@@ -383,9 +315,6 @@ theorem tick_syn_spec {B E : Type}
           rcases hsyn' with h | h
           · exact Or.inl (hs1_st.trans h)
           · exact Or.inr (hs1_st.trans h)
-        have huna1 : s1.send.una = s1.send.iss := by
-          show s1.incarnation.send.una = s1.incarnation.send.iss
-          rw [hs1_send]; exact huna'
         have hrst1 : s1.reset = .None := hs1_rst.trans hrst
         have hval1 : (RttProofs.config s1.rtt_config).Valid := by
           show (RttProofs.config s1.incarnation.rtt_config).Valid
@@ -417,30 +346,13 @@ theorem tick_syn_spec {B E : Type}
             rw [hx_ack]; exact hfar_r
           have hper_r : seq.reached x.incarnation.timers.persist now = ok false := by
             rw [hx_per]; exact hfar_r
-          obtain ⟨u, hu⟩ := unsent_exists bR bM eR eM (TcpEffect.tickAcked x false)
-          obtain ⟨w0, hw0, hw0_v⟩ := TcpEffect.settle_exists
-            { x.incarnation.timers with
-              persist := TcpEffect.tickPersistTimer x false u,
-              ack := TcpEffect.tickAckTimer x false }
+          obtain ⟨w0, hw0, hw0_v⟩ := TcpEffect.settle_exists x.incarnation.timers
           have hw0_eq : w0 = x.incarnation.timers.wake := by
             apply UScalar.eq_of_val_eq
             rw [hw0_v, hx_wake]
-            dsimp only [TcpEffect.tickPersistTimer, TcpEffect.tickAckTimer]
-            simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, hx_per, hx_ack]
-          have ht_eq : ({ x.incarnation.timers with
-              persist := TcpEffect.tickPersistTimer x false u,
-              ack := TcpEffect.tickAckTimer x false,
-              wake := w0 } : conn.Timers) = x.incarnation.timers := by
-            have hper_eq : TcpEffect.tickPersistTimer x false u = seq.FAR := by
-              dsimp only [TcpEffect.tickPersistTimer]
-              simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, hx_per]
-            have hack_eq : TcpEffect.tickAckTimer x false = seq.FAR := hx_ack
-            cases hxt : x.incarnation.timers
-            rw [hxt] at hx_ack hx_per hw0_eq
-            simp only at hx_ack hx_per hw0_eq
-            simp [hper_eq, hack_eq, hx_ack, hx_per, hw0_eq]
-          rw [ht_eq] at hw0
-          exact .mk hack_r hper_r hu hw0
+            omega
+          rw [hw0_eq] at hw0
+          exact .not_due (ackDue := false) hack_r hper_r hw0
         by_cases hr2 : SynR2Due c now
         · have hr2s : SynR2Due s1 now := hR2iff.mpr hr2
           obtain ⟨hr2_lis, hr2_cl⟩ := hs2_r2 hr2s
@@ -542,7 +454,7 @@ theorem tick_syn_spec {B E : Type}
                 incarnation.timers := { s2.incarnation.timers with persist := i3, ack := i1, wake := w_out } }
             have htail_out := tick_tail_syn bR bM eR eM s2 now
               (hsyn'.elim (fun h => Or.inl (hst2.trans h)) (fun h => Or.inr (hst2.trans h)))
-              u w_out hu hw_out
+              (by rw [hs2x]; exact huna1) u w_out hu hw_out
             refine ⟨c_out, .stayedLive hw_p true ⟨fun _ => hret_due, fun _ => rfl⟩ (fun _ => hr2),
               (TcpEffect.tick_effect bR bM eR eM c now c_out).mpr (.timers htw hwake_t noOrphan hid_call' hret_run htail_out), ?_⟩
             subst hs2x
@@ -644,7 +556,7 @@ theorem tick_syn_spec {B E : Type}
                 incarnation.timers := { s2.incarnation.timers with persist := i3, ack := i1, wake := w_out } }
             have htail_out := tick_tail_syn bR bM eR eM s2 now
               (hsyn'.elim (fun h => Or.inl (hst2.trans h)) (fun h => Or.inr (hst2.trans h)))
-              u w_out hu hw_out
+              (by rw [f27]; exact huna1) u w_out hu hw_out
             refine ⟨c_out, .stayedLive hw_p true ⟨fun _ => hret_due, fun _ => rfl⟩ (fun _ => hr2),
               (TcpEffect.tick_effect bR bM eR eM c now c_out).mpr (.timers htw hwake_t noOrphan hid_call' hret_run htail_out), ?_⟩
             obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c s2 now w_out (f24.trans hs1_ack)
@@ -798,8 +710,9 @@ theorem tick_syn_spec {B E : Type}
               have hcgR : CongestionWf ready.congestion ready.cc.cubic := by
                 show CongestionWf s1.incarnation.congestion s1.incarnation.cc.cubic
                 rw [hs1_cg, hs1_cc]; exact hcg
-              obtain ⟨r2, hr2, _⟩ := retransmit_timeout_syn_spec bR bM eR eM ready now
-                hsynR hunaR hrstR hvalR hbndR hcgR
+              obtain ⟨r2, hr2, quiet⟩ := syn_timeout_quiet bR bM eR eM ready now
+                hsynR hunaR hrstR hvalR hbndR hcgR ((congrArg conn.Sending.max rSend).trans
+                  (hhold.1.trans (congrArg conn.Sending.una rSend).symm))
               have deadlineDueT : seq.reached deadline now = ok true := by rwa [hdt] at deadlineDue
               have hm3T : conn.Conn.refresh_cold_mask bR bM eR eM
                   (TcpEffect.tickEcnReleased s1 deadline (TcpLayerTier1.eceDataEnd s1.send)) = ok ready := by
@@ -807,7 +720,7 @@ theorem tick_syn_spec {B E : Type}
               have hretrans : TcpEffect.TickRetransRun bR bM eR eM s1 now r2 :=
                 .ecn_hold_deferred_due hret_t hhold_t hmark hrto deadlineDueT
                   (TcpLayerTier1.eceDataEnd_read s1.send) hm3T hr2
-              obtain ⟨c', htail, t1, t2, t3, t4, t5, t6⟩ := tick_tail_exists bR bM eR eM r2 now
+              obtain ⟨c', htail, t1, t2, t3, t4, t5, t6⟩ := tick_tail_exists bR bM eR eM r2 now quiet
               refine ⟨c', .heldDeferredRelease hw_p hr_p hhold hpend,
                 (TcpEffect.tick_effect bR bM eR eM c now c').mpr (.timers htw hwake_t noOrphan hid_call' hretrans htail),
                 ready, r2, rState, rSend, rRetrans, rRtt, rHold, rDeadline, ?_, t1, t2, t3, t4, t5, t6⟩
@@ -832,6 +745,7 @@ theorem tick_syn_spec {B E : Type}
               have hretrans : TcpEffect.TickRetransRun bR bM eR eM s1 now ready :=
                 .ecn_hold_deferred_wait hret_t hhold_t hmark hrto deadlineDueF hm3F
               obtain ⟨c', htail, t1, t2, t3, t4, t5, t6⟩ := tick_tail_exists bR bM eR eM ready now
+                (.inr (by rw [rSend]; exact huna_eq))
               refine ⟨c', .heldDeferredRelease hw_p hr_p hhold hpend,
                 (TcpEffect.tick_effect bR bM eR eM c now c').mpr (.timers htw hwake_t noOrphan hid_call' hretrans htail),
                 ready, ready, rState, rSend, rRetrans, rRtt, rHold, rDeadline, ?_, t1, t2, t3, t4, t5, t6⟩
@@ -870,7 +784,7 @@ theorem tick_syn_spec {B E : Type}
               incarnation.timers := { s2.incarnation.timers with persist := i3, ack := i1, wake := w_out } }
           have htail_out := tick_tail_syn bR bM eR eM s2 now
             (hsyn'.elim (fun h => Or.inl (hst2.trans h)) (fun h => Or.inr (hst2.trans h)))
-            u w_out hu hw_out
+            huna1 u w_out hu hw_out
           refine ⟨c_out, .stayedLive hw_p false hiff (fun h => by cases h),
             (TcpEffect.tick_effect bR bM eR eM c now c_out).mpr (.timers htw hwake_t noOrphan hid_call' hretrans htail_out), ?_⟩
           obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c s2 now w_out hs1_ack hs1_ao (Or.inl hs1_per)
@@ -938,7 +852,7 @@ theorem tick_syn_spec {B E : Type}
               incarnation.timers := { s2.incarnation.timers with persist := i3, ack := i1, wake := w_out } }
           have htail_out := tick_tail_syn bR bM eR eM s2 now
             (hsyn'.elim (fun h => Or.inl (hst2.trans h)) (fun h => Or.inr (hst2.trans h)))
-            u w_out hu hw_out
+            huna1 u w_out hu hw_out
           refine ⟨c_out, .stayedLive hw_p false hiff (fun h => by cases h),
             (TcpEffect.tick_effect bR bM eR eM c now c_out).mpr (.timers htw hwake_t noOrphan hid_call' hretrans htail_out), ?_⟩
           obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c s2 now w_out hs1_ack hs1_ao (Or.inl hs1_per)

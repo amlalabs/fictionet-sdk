@@ -594,7 +594,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
       (by rw [hproto2']; exact howed2) (by rw [hproto2']; exact hsnd2.trans hsnd1)
       (TcpLayerTopFrameHostDue.noNewAck_snoc_unprocessed (x := x) (tx := txA) rfl
         (by rw [hproto2']; simp) hne) oldClock (TcpLayerTopHandshakeConnRstStep.rstInc_entries ..) (by simp)
-      (.of_opening matchedReply (.inr (.inl state))))
+      (fun before => .of_opening matchedReply (.inr (.inl state)) before.opening))
   -- The abort half: the reset row written back CLOSED.
   obtain ⟨midRead, backMid, readMid, mutMid⟩ := laws.rows.1 sMid.rows at_
   rw [midAt] at readMid

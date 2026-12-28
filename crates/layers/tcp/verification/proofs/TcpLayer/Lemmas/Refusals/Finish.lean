@@ -31,10 +31,9 @@ private theorem cleanStarts_of_finishes {log log' : List (CallsEv Msg)} {cs cs' 
   intro nm named
   obtain ⟨old, same⟩ := finishes nm named
   refine ⟨fun c' member y m starts => ?_, fun c' member listens => ?_⟩
-  · obtain ⟨c, before, -, rfl | ⟨start, carried, -⟩⟩ := same c' member
-    · exact (clean nm old).1 _ before y m starts
-    · exact (clean nm old).1 c before y m (by rw [← start, ← carried]; exact starts)
-  · obtain ⟨c, before, -, rfl | ⟨-, -, other⟩⟩ := same c' member
+  · obtain ⟨c, before, -, ⟨_, rfl⟩, -⟩ := same c' member
+    exact (clean nm old).1 c before y m starts
+  · obtain ⟨c, before, -, -, rfl | other⟩ := same c' member
     · exact (clean nm old).2 _ before listens
     · exact absurd listens other
 

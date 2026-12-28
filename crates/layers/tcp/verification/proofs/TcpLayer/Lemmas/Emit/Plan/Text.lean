@@ -27,6 +27,7 @@ import TcpLayer.Effect.Output.PlanLost
 import TcpLayer.Effect.Output.PlanFirst
 import TcpLayer.Effect.Output.PlanLimitedTransmit
 import TcpLayer.Effect.Output.PlanEcnHold
+import TcpLayer.Effect.Output.PlanAsk
 import TcpLayer.Effect.Output.PlanNewTx
 import TcpLayer.Effect.Output.PlanNewText
 import TcpLayer.Effect.Output.PlanNewInitial
@@ -42,8 +43,9 @@ import TcpLayer.Lemmas.PathRetry.PlanFacts
 Every segment `output.Conn.plan` chooses carries at most `data_mss` octets of text
 (RFC 9293 section 3.7.1, MUST-16: Eff.snd.MSS less the SACK option octets the segment
 carries): new text and retransmissions take at most `data_mss` (or `data_mss_cold`, which is
-`data_mss` whenever `COLD_TX` is set and at most SendMSS otherwise), a zero-window or persist
-probe of one octet goes only when that bound is positive, and the hot planner, which takes
+`data_mss` whenever `COLD_TX` is set and at most SendMSS otherwise), the one octet
+`plan_first` sends again into a closed window goes only when that bound is positive, a closed
+window's probe and a keep-alive (`plan_ask`) carry no text, and the hot planner, which takes
 `agreed.send_mss`, runs only with `COLD_TX` clear, where `data_mss` is `agreed.send_mss`. -/
 
 open Aeneas Aeneas.Std Result
@@ -188,6 +190,12 @@ theorem tail_fits (c c1 : conn.Conn B E) (u : U64) (pl : output.Plan) (b2 : Bool
       have e := ok_inj h; simp only [output.Planned.Segment.injEq] at e; subst e
       exact fits_of_zero iR iM eR eM c _ (plan_ack_text iR iM eR eM c1 _ ho)
 
+/-- `plan_ask` plans an empty segment: a closed window's probe or a keep-alive. -/
+theorem plan_ask_fits (c : conn.Conn B E) (pl : output.Plan)
+    (h : output.Conn.plan_ask iR iM eR eM c = ok (some pl)) : TextFits iR iM eR eM c pl := by
+  obtain ⟨-, -, htext, -⟩ := TcpEffect.plan_ask_some iR iM eR eM h
+  exact fits_of_zero iR iM eR eM c _ (by rw [htext]; rfl)
+
 /-- `plan_ecn_hold` takes at most `data_mss_cold`. -/
 theorem plan_ecn_hold_fits (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     (h : output.Conn.plan_ecn_hold iR iM eR eM c u = ok (.Segment pl)) : TextFits iR iM eR eM c pl := by
@@ -198,9 +206,9 @@ theorem plan_ecn_hold_fits (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     | .bare_fin .. =>
       have e := output.Planned.Segment.inj heq; subst e
       exact fits_of_zero iR iM eR eM c _ rfl
-    | .keep_alive .. =>
+    | .ask (ask_ok := hk) .. =>
       have e := output.Planned.Segment.inj heq; subst e
-      exact fits_of_zero iR iM eR eM c _ rfl
+      exact plan_ask_fits iR iM eR eM c _ hk
     | .ack (ack_ok := ho) .. =>
       have e := output.Planned.Segment.inj heq; subst e
       exact fits_of_zero iR iM eR eM c _ (plan_ack_text iR iM eR eM c _ ho)
@@ -227,21 +235,14 @@ theorem plan_new_tx_fits (c : conn.Conn B E) (u : U64) (counted : Bool) (pl : ou
       out = .Segment pl → TextFits iR iM eR eM c pl := by
     intro mss tsRoom epHolds out hmss htail heq
     match htail with
-    | .persist_probe (fits := fits) (persist_guard := hc) (fits_ok := hi0) (min_ok := hf) .. =>
+    | .persist_text (fits := fits) (fits_ok := hi0) (min_ok := hf) .. =>
       have e := output.Planned.Segment.inj heq; subst e
       have hfv := TcpEffect.min64_val hf
-      have hm0 : 0 < mss.val := by
-        simp only [TcpEffect.planNewTxPersistGuard, Bool.and_eq_true, decide_eq_true_eq] at hc
-        exact hc.1.2
-      by_cases hpos : fits > 0#u64
-      · have hm := (fits_bounds iR iM eR eM c u mss _ hi0).2.1
-        exact fits_of_le_cold iR iM eR eM c _ mss hmss
-          (by dsimp only; simp only [hpos, ↓reduceIte]; omega)
-      · exact fits_of_le_cold iR iM eR eM c _ mss hmss
-          (by dsimp only; simp only [hpos, ↓reduceIte]; show (1#u64 : U64).val ≤ mss.val; simp; omega)
-    | .keep_alive .. =>
+      have hm := (fits_bounds iR iM eR eM c u mss _ hi0).2.1
+      exact fits_of_le_cold iR iM eR eM c _ mss hmss (by dsimp only; omega)
+    | .ask (ask_ok := hk) .. =>
       have e := output.Planned.Segment.inj heq; subst e
-      exact fits_of_zero iR iM eR eM c _ rfl
+      exact plan_ask_fits iR iM eR eM c _ hk
     | .ack (ack_ok := ho) .. =>
       have e := output.Planned.Segment.inj heq; subst e
       exact plan_ack_fits iR iM eR eM c _ ho
@@ -291,16 +292,9 @@ theorem plan_new_text_fits (c : conn.Conn B E) (u t : U64) (pl : output.Plan)
     | .segment .. =>
       have e := output.Planned.Segment.inj heq; subst e
       exact fits_of_hot iR iM eR eM c _ h0 htv
-    | .persist (fits := fits) (persist_guard := hc) (fits_ok := hf) .. =>
+    | .persist (fits_ok := hf) .. =>
       have e := output.Planned.Segment.inj heq; subst e
-      have hmss0 : 0 < c.incarnation.agreed.send_mss.val := by
-        simp only [TcpEffect.planNewTextPersistGuard, Bool.and_eq_true, decide_eq_true_eq] at hc
-        exact hc.2
-      by_cases hpos : fits > 0#u64
-      · exact fits_of_hot iR iM eR eM c _ h0
-          (by dsimp only; simp only [hpos, ↓reduceIte]; exact (fits_bounds iR iM eR eM _ _ _ _ hf).2.1)
-      · exact fits_of_hot iR iM eR eM c _ h0
-          (by dsimp only; simp only [hpos, ↓reduceIte]; show (1#u64 : U64).val ≤ _; simp; omega)
+      exact fits_of_hot iR iM eR eM c _ h0 (fits_bounds iR iM eR eM _ _ _ _ hf).2.1
     | .keep_alive .. =>
       have e := output.Planned.Segment.inj heq; subst e
       exact fits_of_zero iR iM eR eM c _ rfl

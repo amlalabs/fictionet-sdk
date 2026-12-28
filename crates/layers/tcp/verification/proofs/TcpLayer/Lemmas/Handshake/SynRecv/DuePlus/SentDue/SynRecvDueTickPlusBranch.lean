@@ -218,12 +218,10 @@ theorem synRecv_due_tick_plus_branch
             TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_with_timing
               hRel hR hRows hNB hDue rfl hslot ⟨hretDue, hpassive⟩ hsynRetry htick
           obtain ⟨_, _, _, _, frame, _, cur, currentSlot, closedIff, _⟩ := id out
-          have hp := fun hft' hsyn =>
-            TcpLayerTopTimersTickReturnOut.syn_probe_not_answered hRel hslot hft' hsyn
           obtain ⟨_, _, _, _, _, hends, hstCases, cur', hslot', _, hkeep, _, _⟩ :=
             TcpLayerTopTimersTickReturnListenRel.tick_return_listen_rel_with_timing
               hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hretDue, hpassive⟩
-              hsynRetry htick hp
+              hsynRetry htick
           obtain rfl := (slot_row_eq hslot' currentSlot).symm
           cases hcl : closed with
           | true =>
@@ -356,11 +354,11 @@ theorem synRecv_due_tick_plus_branch
         have holdRec : RowRecords deviceMtu (runsLaw laws) row inc := holdLast.last inc hlast
         have hest_false : established inc.agreed inc.proto = false :=
           synRecv_established_false matched hsr
-        let cr : Bool := !TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto
+        let cr : Bool := ectEver inc.proto
         have hproto_cw : afterInc.proto = cwOpt cr s0.clock.val inc.proto := by
           change proj (entries afterInc.log) = cwOpt cr s0.clock.val (proj (entries inc.log))
           rw [appendOwn_entries, entries_map_entry]
-          exact proj_backoff (entries inc.log) s0.clock.val (rtoCong inc row row1.congestion) cr
+          exact proj_backoff (entries inc.log) s0.clock.val (rtoCong inc row1.congestion) cr
             (rtoR1Hit row s0.clock) (rtoR1Report row s0.clock)
         obtain ⟨validAfter, _, matchAfter, containsAfter⟩ :=
           row_matches_backoff hinv matched hbranch hrun0 hsamples hvalid htimed hresent hretry
@@ -464,8 +462,7 @@ theorem synRecv_due_tick_plus_branch
             (stillReopen := fun _ => fields.reopen_eq)
             (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)
             (way := TcpLayerTopTimersTickCloseLog.closeEvs_oneWay TcpLayerTopTimersTickRtoRmiLog.backoff_oneWay)
-            (hdtw := fun _ _ _ _ le => ⟨fun _ => le.trans_lt (backoffRun.effects.later hRel.clock_inv.clock_lt_far),
-              .of_ne (by rw [hstSr]; intro h0; cases h0)⟩)
+            (hdtw := fun _ _ _ _ le => backoffRun.effects.timersPast hRel.clock_inv.clock_lt_far le hbranch.outstanding (by rw [hstSr]; intro h0; cases h0))
             hRel hslot update
             TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
             fields.generation_eq (keptParts .ends (by decide)) (keptParts .bound (by decide))
@@ -546,6 +543,8 @@ theorem synRecv_due_tick_plus_branch
             show row1.incarnation.retrans.probe_since = row.incarnation.retrans.probe_since from
               backoffRun.effects.probe_since,
             show row1.incarnation.retrans.first_handoff = row.incarnation.retrans.first_handoff from fields.handoff_eq,
+            show row1.incarnation.retrans.probe_ms = row.incarnation.retrans.probe_ms from
+              backoffRun.effects.probe_clock.1,
             show row1.settings.user_timeout_ms = row.settings.user_timeout_ms from
               part .userTimeoutMs (by decide)]
         have hreadsKept : TcpEffect.TimeoutReadsKept row row1 s0.clock.val :=
@@ -570,7 +569,8 @@ theorem synRecv_due_tick_plus_branch
     · -- Branch 5: Calm tick (stays `.SynReceived`, logs `[]`).
       have hcalm : TcpLayerTopTimersTickCalm.TickCalm
           { row with now := if s0.clock > row.now then s0.clock else row.now } s0.clock := by
-        exact ⟨hnotTw, (fun _ => ⟨hnoIdle.1, hnoIdle.2.1, hnoIdle.2.2, hret⟩), noOrphan⟩
+        exact ⟨⟨hnotTw, (fun _ => ⟨hnoIdle.1, hnoIdle.2.1, hnoIdle.2.2, hret⟩), noOrphan⟩,
+          fun _ _ probe => Nat.ne_of_lt probe.2.2.1 (congrArg UScalar.val hunaEq.symm)⟩
       obtain ⟨out, kept, rows', nb', due'⟩ :=
         TcpLayerTopTimersTickRelCalm.tick_row_out_calm_with_records
           hRel hR hRows hNB hDue rfl hslot hdue hcalm htick
@@ -584,8 +584,10 @@ theorem synRecv_due_tick_plus_branch
         · exact le_refl _
         · exact hle_now
       obtain ⟨_, hstEq, hgenEq, hendsEq, _, _, _, _, _, _⟩ :=
-        TcpLayerTopTimersTickCalm.slotInv_tick_calm _ _ _ _
-          (TcpLayerTopTimersTickNow.slotInv_now_bump hinv hle_b hclkB) hft rfl hcalm hrun_bumped
+        TcpLayerTopTimersTickCalm.slotInv_plain_main
+          (TcpLayerTopTimersTickNow.slotInv_now_bump hinv hle_b hclkB) hft rfl
+          (TcpLayerTopTimersTickCalm.tick_calm_main
+            (TcpLayerTopTimersTickNow.slotInv_now_bump hinv hle_b hclkB) hft rfl hcalm hrun_bumped)
       have hcurEq : cur = row1 := by
         have hafterEq := hdirect.2
         obtain ⟨_, hrowsB⟩ := laws.rows.2.1 s0.rows slot row back hmut row1
@@ -631,12 +633,16 @@ theorem synRecv_due_tick_plus_branch
         ({ ({ row with now := s0.clock } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn)
         rowI s0.clock hpre.iss hpre.idle_exact hI'
       have keptIdleFields := TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
-      obtain ⟨row2, hstep, a', at', pt', wt', hack_s, hpers_s, _, hrow1_tail⟩ := hcf rfl
+      obtain ⟨row2, hstep, a', at', pt', wt', hack_s, hpers_s, _, hrow1_tailK, -⟩ := hcf rfl
       have hnoRtoI : ¬ (rowI.timers.retransmit.val ≤ s0.clock.val ∧
           rowI.timers.retransmit.val < seq.FAR.val) := by rw [keptIdleFields.timers_retransmit]; exact hret
       have hrow2Eq : row2 = rowI := by
         rw [ite_eq_right_of_eq_false _ _ (eq_false hnoRtoI)] at hstep; exact hstep
       subst row2
+      have hrow1_tail := hrow1_tailK (fun _ => TcpEffect.probing_of_una_le_iss (by
+        show rowI.incarnation.send.una.val ≤ rowI.incarnation.send.iss.val
+        rw [show rowI.incarnation.send = row.incarnation.send from keptIdleFields.send]
+        exact Nat.le_of_eq (congrArg UScalar.val hunaEq)))
       have hrec' : RecordsInv deviceMtu laws after cs :=
         recordsInv_of_tickFrame hRec frame hslot currentSlot (fun _ _ => rfl)
           (fun old => by

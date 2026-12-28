@@ -118,16 +118,16 @@ theorem AnswersOnly.active (answers : AnswersOnly a p) : relistens a p = false :
     simp [relistens, passiveOpen, is, (answers.answer r inside).active]
 
 /-- No keep-alive goes before the SYN is acknowledged. -/
-theorem keepAlives_of_unheard (unheard : rxs p = []) : keepAlivesUnanswered a p = 0 := by
-  induction p using List.reverseRecOn with
+theorem keepAlives_of_unheard (unheard : rxs (proj tr) = []) : keepAlivesUnanswered a tr = 0 := by
+  induction tr using List.reverseRecOn with
   | nil => rfl
-  | append_singleton p w ih =>
-    simp only [rxs, List.filterMap_append, List.append_eq_nil_iff] at unheard
+  | append_singleton tr e ih =>
+    simp only [proj_append, rxs, List.filterMap_append, List.append_eq_nil_iff] at unheard
     have before := ih unheard.1
     unfold keepAlivesUnanswered at before ⊢
-    rw [Uniq.withPrefix_snoc, List.foldl_append, before]
-    cases w with
-    | received r => simp [Event.rx?] at unheard
+    rw [prefixes_append_singleton, List.foldl_append, before]
+    cases e with
+    | received r => simp [proj, Entry.event?, Event.rx?] at unheard
     | sent t => simp [keepAliveForm, (window_of_unheard unheard.1).2.2.1]
     | _ => rfl
 
@@ -184,6 +184,8 @@ theorem closed_alone {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : 
       exact Uniq.mem_withPrefix_split _ _ _
     obtain ⟨_, _, _, _, _, _, close⟩ := trace.valid_trace.event_ok event
     exact close
+  have kept (j : Nat) : r2Now tcpEndpointConfig (pre.take j) = tcpEndpointConfig.r2 :=
+    r2_kept fun e member _ _ is => (is ▸ alone e (List.mem_of_mem_take member)).2.2.2 _ rfl
   have shape {j : Nat} : ShapeOk (pre.take j) := fun e there =>
     trace.1 e (List.mem_append_left _ (List.mem_of_mem_take there))
   have times := trace.2.1
@@ -196,15 +198,23 @@ theorem closed_alone {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : 
   | timeout =>
     refine ⟨rfl, ?_⟩
     rcases timeouts pre.length t _ (.inl rfl) here with
-      ⟨j, te, y, r2, response, expired, _, waits, limit, hit, _⟩ | ⟨_, _, ms, y, f, set, _, _, stalled, late⟩ | ⟨_, _, on, two, _⟩
+      ⟨j, te, y, r2, response, expired, _, waits, limit, hit, _⟩ | ⟨_, j, te, r2, response, expired, _, _, limit, hit⟩ |
+      ⟨_, _, ms, y, f, set, _, _, stalled, late⟩ | ⟨_, _, _, ms, f, set, first, late⟩ | ⟨_, _, _, on, two, _⟩
     · have before := lt_of_inResponse response
       rw [cutAt before] at limit hit
-      obtain ⟨e, inside, starts, late⟩ := wait_of_r2 shape (timesAt before)
-        (r2_kept fun e member _ _ is => (is ▸ alone e (List.mem_of_mem_take member)).2.2.2 _ rfl) limit hit
+      obtain ⟨e, inside, starts, late⟩ := wait_of_r2 shape (timesAt before) (kept (j + 1)) limit hit
       exact ⟨e, List.mem_of_mem_take inside, starts, .inl (late.trans (times _ _ before _ _ expired here))⟩
+    · have before := lt_of_inResponse response
+      rw [cutAt before] at limit hit
+      obtain ⟨e, inside, starts, late⟩ := wait_of_probes_r2 (kept (j + 1)) limit hit
+      exact ⟨e, List.mem_of_mem_take inside, starts, .inl (late.trans
+        (expired.expired.elim (times _ _ before _ _ · here) (times _ _ before _ _ · here)))⟩
     · rw [cut] at set stalled
       obtain ⟨e, inside, starts, early⟩ := rtoStall_went (List.take_length (l := pre) ▸ shape)
         (List.take_length (l := pre) ▸ timesAt le_rfl) stalled
+      exact ⟨e, inside, starts, .inr ⟨ms, set, by omega⟩⟩
+    · rw [cut] at set first
+      obtain ⟨e, inside, starts, early⟩ := windowProbe_went first
       exact ⟨e, inside, starts, .inr ⟨ms, set, by omega⟩⟩
     · rw [cut] at on two
       rw [keepAlives_of_unheard (List.take_length (l := pre) ▸ still pre.length (by rwa [List.take_length]))] at two

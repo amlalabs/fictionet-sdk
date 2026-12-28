@@ -25,7 +25,7 @@ import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Stages.AckStall
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Sync
 import TcpLayer.Lemmas.Close.Arrive.CcSpec.CubicKMsTotalSpec
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.TailAny.CloseTailAny
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.SelectedTickPlusReceipt
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.States
 import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.State
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.DupCaps.ClearLimitedTransmitTotal
@@ -195,8 +195,8 @@ theorem ack_advance_open_floor {ack : U64}
     rcases henv.state with e | e | e | e | e | e <;> rw [e] <;> intro h <;> cases h
   have ntw : c.state ≠ .TimeWait := by
     rcases henv.state with e | e | e | e | e | e <;> rw [e] <;> intro h <;> cases h
-  obtain ⟨oldThreshold, oldWindow, -⟩ := hrec.2.1.cwnd_floor hst.four
-  have oldWindow := oldWindow (Or.inl openPhase)
+  obtain ⟨oldThreshold, oldWindow⟩ := hrec.2.1.cwnd_floor hst.four
+  have oldWindow := oldWindow openPhase
   have maxWindow := (hrec.2.1.cwnd_le_largest hst.four).1
   have finish (before after : conn.Conn Bf Rn) (ece : Bool)
       (kept : c2.congestion = after.congestion)
@@ -322,41 +322,19 @@ theorem ack_advance_fast_floor {ack : U64}
       fun openPhase => (openPhase entry.2.2.2.2.1).elim⟩
 
 omit hrel hNB hDue hrun hout x hx es hlog hes in
-/-- The ACK and receive tail preserve the MSS floors and the order of the probe marker. -/
-theorem go_cwndFloor (k : TailKeep c2 c') (gk : TcpLayerTopOpenGoReads.GoKeeps c c') :
+/-- The ACK and receive tail preserve the MSS floors. -/
+theorem go_cwndFloor (k : TailKeep c2 c') (_gk : TcpLayerTopOpenGoReads.GoKeeps c c') :
     CwndFloor c' := by
   intro _
-  obtain ⟨oldThreshold, oldWindow, oldProbe⟩ := hrec.2.1.cwnd_floor hst.four
-  have probe : c'.retrans.probe_at = c.retrans.probe_at := by
-    rw [k.retrans]
-    exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hack
-  obtain ⟨ack, lifted, -, within, _, _, _, una, _, _⟩ := ack_stage henv hack
-  have finalUna : c'.send.una = c2.send.una := congrArg conn.Sending.una k.send
-  suffices bounds : c'.congestion.mss.val ≤ c'.congestion.ssthresh.val ∧
-      (c'.congestion.recovery ≠ .Fast ∨ c'.retrans.probe_at = c'.send.una →
-        c'.congestion.mss.val ≤ c'.congestion.cwnd.val) from
-    ⟨bounds.1, bounds.2, go_probe_order hst hrec hack k gk⟩
+  obtain ⟨oldThreshold, oldWindow⟩ := hrec.2.1.cwnd_floor hst.four
+  obtain ⟨ack, lifted, -, within, _, _, _, _, _, _⟩ := ack_stage henv hack
   rw [k.cong]
   by_cases advances : c.send.una.val < ack.val
   · by_cases fast : c.congestion.recovery = .Fast
-    · obtain ⟨threshold, window⟩ := ack_advance_fast_floor hR hRows hslot hst hcs hm hrec henv hack
-        lifted advances within fast
-      refine ⟨threshold, fun condition => ?_⟩
-      rcases condition with openPhase | sameProbe
-      · exact window openPhase
-      · rw [probe, finalUna, una, ite_eq_left advances] at sameProbe
-        rcases oldProbe with unset | ⟨_, earlier⟩
-        · have limit : ack.val < seq.LIMIT.val := Nat.lt_of_le_of_lt within henv.max_lim
-          have far : seq.LIMIT.val ≤ seq.FAR.val := by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide
-          rw [unset] at sameProbe
-          have values := congrArg UScalar.val sameProbe
-          omega
-        · rw [sameProbe] at earlier
-          exact (Nat.not_lt_of_ge earlier advances).elim
+    · exact ack_advance_fast_floor hR hRows hslot hst hcs hm hrec henv hack lifted advances within fast
     · obtain ⟨threshold, window⟩ := ack_advance_open_floor hst hrec henv hack lifted advances within fast
       exact ⟨threshold, fun _ => window⟩
-  · have unaKept : c'.send.una = c.send.una := by rw [finalUna, una, ite_eq_right advances]
-    have unaLimit : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim
+  · have unaLimit : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, fastKept, floors⟩ :=
       TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
         (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
@@ -365,13 +343,8 @@ theorem go_cwndFloor (k : TailKeep c2 c') (gk : TcpLayerTopOpenGoReads.GoKeeps c
         (Nat.le_of_lt henv.max_lim) henv.state hack lifted (Nat.le_of_not_lt advances)
     obtain ⟨threshold, window⟩ := floors
       (fun fast on => Nat.lt_of_le_of_lt (hrec.2.1.fast_una_le hst.four fast)
-        (hrec.2.1.fast_recover_lt_ru hst.four on fast)) oldThreshold
-      (fun outside => oldWindow (Or.inl outside))
-    refine ⟨threshold, fun condition => window ?_⟩
-    rcases condition with outside | sameProbe
-    · exact oldWindow (Or.inl (fun fast => outside (fastKept fast)))
-    · rw [probe, unaKept] at sameProbe
-      exact oldWindow (Or.inr sameProbe)
+        (hrec.2.1.fast_recover_lt_ru hst.four on fast)) oldThreshold oldWindow
+    exact ⟨threshold, fun outside => window (oldWindow (fun fast => outside (fastKept fast)))⟩
 
 omit hrel hR hRows hNB hDue hslot hst hcs hm hrec henv hack hrun hout x hx es hlog hes in
 theorem split_first_loss (burst : List (Entry Msg))
@@ -681,8 +654,21 @@ theorem ack_r1 (k : TailKeep c2 c')
         cases hp : probesAnswered inc.agreed inc.proto
         · rfl
         · exfalso
-          obtain ⟨w0, pa⟩ := ((hm.alive_sync four).2.2.1 notTw).mpr hp
-          exact probe ⟨paIss pa, Or.inl w0⟩
+          -- an answered probe needs a closed window adopted (`probesAnswered`); with our SYN
+          -- acknowledged that is the regime, which is off here, and before it SND.UNA = ISS lies
+          -- below SND.MAX, where the row's answer follows the log's (`alive_sync`)
+          have adopted : adoptedZero inc.agreed inc.proto = true := by
+            unfold probesAnswered at hp
+            simp only [Bool.and_eq_true] at hp
+            exact hp.1
+          by_cases acked : c.send.iss.val < c.send.una.val
+          · have regimeOn : zeroWindowRegime inc.agreed inc.proto = true := by
+              unfold zeroWindowRegime
+              rw [hsynS, decide_eq_true acked, adopted]
+              rfl
+            rw [zw0] at regimeOn
+            cases regimeOn
+          · exact acked (paIss (((hm.alive_sync four).2.2.1 notTw).mpr hp).2)
 
 omit hrel hNB hDue hrun in
 /-- `RowRecovery.recover_cover` of `c2` against `inc'`: the arrival and its reactions add no
@@ -733,7 +719,7 @@ theorem ack_recovery (k : TailKeep c2 c') (reduced : c'.ecn.reduced_until = c2.e
     ack_syncs hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
       k.cong segment notSyn ackFlag
   exact ⟨n, lim, orig, rto, ack_handoff hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag, ack_synResent henv hack  , ack_karnUnsampled hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag,
-    ack_rtoEst hout k, ack_lastSend hst hrec henv hack x es hlog hes, ack_origin hrel hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment notSyn ackFlag, ack_sinceFar hrel hR hst hcs hm hrec henv hack hout hfar,
+    ack_rtoEst hout k, ack_lastSend hst hrec henv hack x es hlog hes, ack_origin hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment notSyn ackFlag, ack_sinceFar hrel hR hst hcs hm hrec henv hack hout hfar,
     ack_flightCover hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog segment ackFlag, ack_resent hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag,
     ack_dupIdle hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k.cong segment notSyn
       ackFlag, (ack_fastGate hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment

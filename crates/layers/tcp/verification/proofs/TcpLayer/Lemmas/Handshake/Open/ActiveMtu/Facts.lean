@@ -32,7 +32,7 @@ theorem open_active_mtu_records_fields (lw : PoolProofs.Lawful iR iM)
     (h : user.Conn.open_active_with_mtu iR iM eR eM c ends now generation mtu = ok (.Ok (), c')) :
     c'.congestion.recover = c'.send.iss ∧
     c'.retrans.first_handoff = .None ∧
-    c'.retrans.probe_seen = false ∧ c'.retrans.probe_at = seq.FAR ∧
+    c'.retrans.probe_seen = false ∧
     c'.send_cold.path_mss = seq.FAR ∧
     c'.send_cold.ts_bytes = 0#u32 ∧
     c'.send_cold.ts_bytes_at = 0#u64 ∧
@@ -50,7 +50,7 @@ theorem open_active_mtu_records_fields (lw : PoolProofs.Lawful iR iM)
     c'.send_cold.first_syn_ack = .Gone ∧
     c'.flight = TcpEffect.flightCleared c.flight := by
   obtain ⟨c0, cg, h0, hcg, rfl⟩ := open_active_with_mtu_frame iR iM eR eM h
-  obtain ⟨-, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, -, r13, r14, -, -, -, -, r19, -, r21, r22, -, -⟩ :=
+  obtain ⟨-, r2, r3, r5, r6, r7, r8, r9, r10, r11, -, r13, r14, -, -, -, -, r19, -, r21, r22, -, -⟩ :=
     TcpLayerTopRowsInvPlusHost.open_active_records_fields iR iM eR eM lw c c0 ends now hcl href h0
   obtain ⟨hle, hspos⟩ := activeSendMss_bounds ends.network mtu hpos
   obtain ⟨cgo, hcgo, hcgo_mss, -, hcgo_ss, hcgo_rec, hcgo_recovery, -, -, hcgo_cw⟩ :=
@@ -58,7 +58,7 @@ theorem open_active_mtu_records_fields (lw : PoolProofs.Lawful iR iM)
       (activeSendMss ends.network mtu) c0.incarnation.send.iss .Partial hle
   obtain rfl := ok_inj (hcg.symm.trans hcgo)
   have hiw := TcpLayerTopRowReads.initialWindow_le_four (activeSendMss ends.network mtu).val
-  refine ⟨hcgo_rec, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, hcgo_recovery, r13, r14,
+  refine ⟨hcgo_rec, r2, r3, r5, r6, r7, r8, r9, r10, r11, hcgo_recovery, r13, r14,
     ?_, ?_, ?_, ?_, r19, ?_, r21, r22⟩
   · show cg.cwnd.val ≤ 1073725440
     rw [hcgo_cw]; omega
@@ -105,13 +105,12 @@ theorem open_active_mtu_extra_spec (lw : PoolProofs.Lawful iR iM)
     c'.karn.active = false ∧
     c'.agreed.receive_mss = TcpEffect.deviceMss ends.network mtu ∧
     c'.agreed.ecn = conn.Ecn.Off ∧
-    c'.settings = conn.Settings.DEFAULT ∧
-    c'.retrans.probe_at = seq.FAR := by
+    c'.settings = conn.Settings.DEFAULT := by
   have hrf := open_active_mtu_records_fields iR iM eR eM lw c c' ends now hpos hcl href h
   obtain ⟨c0, cg, h0, hcg, rfl⟩ := open_active_with_mtu_frame iR iM eR eM h
-  obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13_old, e14, e15, e16, e17, e18, e19, e20, e21, e22, e23, e24, -, e26, e27, e28⟩ :=
+  obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13_old, e14, e15, e16, e17, e18, e19, e20, e21, e22, e23, e24, -, e26, e27⟩ :=
     TcpLayerTopHandshakeOpen.open_active_extra_spec iR iM eR eM lw c c0 ends now hcl hnext href h0
-  obtain ⟨hrec0, -, -, -, -, -, -, -, -, -, -, hrecovery0, -⟩ :=
+  obtain ⟨hrec0, -, -, -, -, -, -, -, -, -, hrecovery0, -⟩ :=
     TcpLayerTopRowsInvPlusHost.open_active_records_fields iR iM eR eM lw c c0 ends now hcl href h0
   obtain ⟨hwf0m, hwf0c, hwf0l⟩ := e13_old
   obtain ⟨hrec', -⟩ := hrf
@@ -129,7 +128,7 @@ theorem open_active_mtu_extra_spec (lw : PoolProofs.Lawful iR iM)
     refine ⟨by rw [hcgo_mss]; exact hle, ?_, ?_⟩
     · rw [hr]; exact hwf0c
     · rw [hr]; exact hwf0l
-  exact ⟨hcms, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, hwf, e14, e15, e16, e17, e18, e19, e20, e21, e22, e23, e24, rfl, e26, e27, e28⟩
+  exact ⟨hcms, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, hwf, e14, e15, e16, e17, e18, e19, e20, e21, e22, e23, e24, rfl, e26, e27⟩
 
 theorem open_active_mtu_repair_partial {c c' : conn.Conn B E} {ends : conn.Ends}
     {now generation : U64} {mtu : U32}

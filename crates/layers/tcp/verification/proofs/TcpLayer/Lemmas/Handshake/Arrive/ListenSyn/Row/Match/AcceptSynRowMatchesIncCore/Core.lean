@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Match.AcceptSynRowMatchesI
 import TcpLayer.Lemmas.Handshake.Conn.Ops.StartSendingEdge
 import TcpLayer.Lemmas.Row.Edge.Unsent
 import TcpLayer.Lemmas.OurSynsWs
+import TcpLayer.Lemmas.Row.Reads.KeepAliveSynAcked
 import TcpLayer.Lemmas.Frame.DeviceMssSync
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Handshake.DeviceMss
@@ -31,7 +32,6 @@ import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Helpers
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Match.LroNoneOfListenClean
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynSpec
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
-import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynProbeAt
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynShiftOn
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynStamps
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.EndpointTraceUntimedAndNoPendingSnocListenSyn
@@ -52,6 +52,7 @@ import TcpLayer.Lemmas.Frame.Outer.UserConnAcceptSyn
 import TcpLayer.Lemmas.Log.ReleasedIn
 import TcpLayer.Lemmas.Frame.SmssLeSendMss
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynStampsMtu
+import TcpLayer.Inv.TopInv.RowDefs.WindowProbeSync
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -287,6 +288,9 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
   have marker : row'.recv_cold.early_fin = seq.FAR := readback.2.2.2.2.1
   have epoch : row'.cc.cubic.epoch_active = false := readback.2.2.2.2.2.2.2
   clear readback
+  have starts := accept_syn_with_mtu_retrans_and_repair _ _ _ _ (bufLaw laws) { row with now := eff } row'
+    decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+    sg ends eff deviceMtu hlis hacc
   have hss_nil : sendStream (entries inc'.log) = [] := by
     rw [hlog']
     simp only [sendStream, List.filterMap_append, List.filterMap_cons, List.filterMap_nil,
@@ -506,9 +510,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         cases decoded.options.sack_permitted <;> simp [TcpSegmentRfc.isYes]
   case repair_sack_sync =>
     exact fun _ =>
-        (accept_syn_with_mtu_retrans_and_repair _ _ _ _ (bufLaw laws) { row with now := eff } row'
-          decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-          sg ends eff deviceMtu hlis hacc).2.2.2
+        starts.2.2.2.1
   case live_sync =>
     exact fun _ =>
         ⟨by
@@ -845,6 +847,10 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     exact fun _ => by
         rw [hlog', urgentEndOffset_listen_syn hent_ok rx more]; exact h2_urga
   case alive_sync =>
+    have noKeepAlive : lastKeepAliveTime inc'.agreed (entries inc'.log) = none :=
+      TcpLayerTopRowReads.lastKeepAliveTime_of_synAcked_false _ _ (by
+        change (sndState _ inc'.proto).synAcked = false
+        rw [hproto', initialSend]; rfl)
     exact fun _ =>
         ⟨by rw [h2_prb]; exact Nat.zero_le _,
          fun _ =>
@@ -854,13 +860,9 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
            fun r0 hr0 => by
              rw [hproto'] at hr0; simp [rxs, Event.rx?, rx] at hr0; subst hr0
              rw [h2_kaf, ← ht_eff],
-           fun t0 ht0 => by
-             dsimp only [inc'] at ht0; rw [hproto'] at ht0
-             simp [lastKeepAliveTime, withPrefix, withPrefixAux] at ht0⟩,
+           fun t0 ht0 => nomatch noKeepAlive.symm.trans ht0⟩,
          fun _ => by dsimp only [inc']; rw [hproto', h2_pa]; simp [probesAnswered, withPrefix, withPrefixAux],
-         fun _ t0 ht0 => by
-           dsimp only [inc'] at ht0; rw [hproto'] at ht0
-           simp [lastKeepAliveTime, withPrefix, withPrefixAux] at ht0,
+         fun _ _ last => (nomatch noKeepAlive.symm.trans last),
          .of_ineligible (by rw [h1_st]; rfl)⟩
   case ack_owed_read =>
     exact fun _ _ h => by rw [h1_ack_ow] at h; cases h
@@ -876,13 +878,11 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
   case settings_reads =>
         rw [hlog']
         exact settingsReads_of_append (by simp [Entry.setting]) (keepSettings) hrm.settings_reads
-  case probe_at_sync =>
-    exact TcpLayerTopFrame.probeAt_far (by
-        rw [accept_syn_with_mtu_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } row'
-          decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-          sg ends eff deviceMtu hlis hacc (TcpLayerTopFrame.probeAt_listen_far hrm.probe_at_sync hlis)]
-        exact TcpLayerTopFrame.probeAt_listen_far hrm.probe_at_sync hlis)
-      (fun _ _ => by rw [hproto']; rfl)
+  case window_probe_sync =>
+    exact .of_not_synAcked (by
+      show (TcpProtoSpec.sndState _ inc'.proto).synAcked = false
+      rw [hproto']
+      simp [sndState, withPrefix, withPrefixAux, sndStep, SndState.init]) starts.2.1 starts.2.2.2.2
   case retrans_sync =>
     exact fun _ hlt => by rw [h1_una, h1_max] at hlt; omega
   case rto_sync =>

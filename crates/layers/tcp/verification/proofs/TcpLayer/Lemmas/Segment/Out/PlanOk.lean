@@ -26,6 +26,7 @@ import TcpLayer.Effect.Output.PlanLost
 import TcpLayer.Effect.Output.PlanFirst
 import TcpLayer.Effect.Output.PlanLimitedTransmit
 import TcpLayer.Effect.Output.PlanEcnHold
+import TcpLayer.Effect.Output.PlanAsk
 import TcpLayer.Effect.Output.PlanNewTx
 import TcpLayer.Effect.Output.PlanNewText
 import TcpLayer.Effect.Output.PlanNewInitial
@@ -146,7 +147,7 @@ theorem plan_limited_transmit_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan
   have flags : pl.flags = if pl.text.val ≥ unsentLength c then arrive.ACK ||| arrive.PSH else arrive.ACK := by
     obtain ⟨_, _, _, _, _, _, _, _, flags⟩ := bounds
     exact flags
-  exact ⟨Or.inl ⟨seqAtNext, Or.inr (Or.inr (Or.inr bounds))⟩, seqAtNext, flags, length⟩
+  exact ⟨Or.inl ⟨seqAtNext, Or.inr (Or.inr bounds)⟩, seqAtNext, flags, length⟩
 
 /-- A fast retransmit, or a partial acknowledgment's (`plan_first`, RFC
 5681 section 3.2 step 3, RFC 6582 section 3.2 step 3): from SND.UNA or
@@ -194,6 +195,14 @@ theorem plan_first_ok (c : conn.Conn B E) (pl : output.Plan)
     rw [e1, e2]
     exact ⟨hsab.1, by omega, by omega, hsab.2.2.imp id (fun hle => by omega)⟩
 
+/-- The empty segment `plan_ask` plans (a closed window's probe or a
+keep-alive) is `PlanOk`'s fourth kind: at SND.NXT - 1, no text, nothing
+outstanding. -/
+theorem plan_ask_ok (c : conn.Conn B E) (pl : output.Plan)
+    (h : output.Conn.plan_ask iR iM eR eM c = ok (some pl)) : PlanOk c pl := by
+  obtain ⟨hmu, hseq, htext, hflags⟩ := TcpEffect.plan_ask_some iR iM eR eM h
+  exact Or.inr (Or.inr (Or.inr ⟨hseq, by rw [htext]; rfl, hmu, hflags⟩))
+
 theorem plan_ecn_hold_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     (left : u.val ≤ unsentLength c)
     (h : output.Conn.plan_ecn_hold iR iM eR eM c u = ok (.Segment pl)) : PlanOk c pl := by
@@ -204,15 +213,9 @@ theorem plan_ecn_hold_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     | .bare_fin .. =>
       have e := output.Planned.Segment.inj heq; subst e
       exact Or.inl ⟨rfl, Or.inl rfl⟩
-    | .keep_alive (ka_guard := hc2) (ka_seq := hi) .. =>
+    | .ask (ask_ok := hk) .. =>
       have e := output.Planned.Segment.inj heq; subst e
-      obtain ⟨h1, h2⟩ := sub_ok _ _ _ hi
-      have one : (1#u64 : U64).val = 1 := rfl
-      have hmu : c.incarnation.send.max = c.incarnation.send.una := by
-        simp only [TcpEffect.ecnHoldKeepAliveGuard, Bool.and_eq_true, decide_eq_true_eq] at hc2
-        exact hc2.1.2
-      refine Or.inr (Or.inr (Or.inr ⟨?_, rfl, hmu, rfl⟩))
-      simp only; omega
+      exact plan_ask_ok iR iM eR eM c _ hk
     | .ack (ack_ok := ho) .. =>
       have e := output.Planned.Segment.inj heq; subst e
       exact plan_ack_ok iR iM eR eM _ _ ho
@@ -262,38 +265,17 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
       out = .Segment pl → PlanOk c' pl := by
     intro c' u mss ts_room ep_holds out hmss_le left htail heq
     match htail with
-    | .persist_probe (persistReached := b) (fits := fits) (persist_ok := hb)
-        (persist_guard := hc) (fits_ok := hi0) (min_ok := hf) .. =>
+    | .persist_text (fits := fits) (fits_ok := hi0) (min_ok := hf) .. =>
       have e := output.Planned.Segment.inj heq; subst e
       have hfv := TcpEffect.min64_val hf
-      have hbt : b = true := by
-        simp only [TcpEffect.planNewTxPersistGuard, Bool.and_eq_true] at hc
-        exact hc.1.1.1.1.2
-      by_cases hpos : fits > 0#u64
-      · simp only [hpos, ↓reduceIte]
-        rcases fits_val iR iM eR eM c' u mss _ hi0 with h1 | h0
-        · have hm := fits_mss iR iM eR eM c' u mss _ hi0
-          have hle := fits_le iR iM eR eM c' u mss _ hi0
-          exact Or.inl ⟨rfl, Or.inr (Or.inl ⟨by dsimp only; omega, by dsimp only; omega, by dsimp only; omega⟩)⟩
-        · exact Or.inl ⟨rfl, Or.inl (by dsimp only; omega)⟩
-      · simp only [hpos, ↓reduceIte]
-        have hmu : c'.incarnation.send.max = c'.incarnation.send.una := by
-          simp only [TcpEffect.planNewTxPersistGuard, Bool.and_eq_true, decide_eq_true_eq] at hc
-          exact hc.1.1.1.2
-        have hmss0 : 0 < c'.incarnation.agreed.send_mss.val := by
-          simp only [TcpEffect.planNewTxPersistGuard, Bool.and_eq_true, decide_eq_true_eq] at hc
-          have hm : 0 < mss.val := hc.1.2
-          omega
-        exact Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl ⟨by simp, by rw [hb, hbt], hmu, hmss0⟩))⟩
-    | .keep_alive (ka_guard := hc2) (ka_seq := hi) .. =>
+      rcases fits_val iR iM eR eM c' u mss _ hi0 with h1 | h0
+      · have hm := fits_mss iR iM eR eM c' u mss _ hi0
+        have hle := fits_le iR iM eR eM c' u mss _ hi0
+        exact Or.inl ⟨rfl, Or.inr (Or.inl ⟨by dsimp only; omega, by dsimp only; omega, by dsimp only; omega⟩)⟩
+      · exact Or.inl ⟨rfl, Or.inl (by dsimp only; omega)⟩
+    | .ask (ask_ok := hk) .. =>
       have e := output.Planned.Segment.inj heq; subst e
-      obtain ⟨h1, h2⟩ := sub_ok _ _ _ hi
-      have one : (1#u64 : U64).val = 1 := rfl
-      have hmu : c'.incarnation.send.max = c'.incarnation.send.una := by
-        simp only [TcpEffect.planNewTxKeepAliveGuard, Bool.and_eq_true, decide_eq_true_eq] at hc2
-        exact hc2.1.2
-      refine Or.inr (Or.inr (Or.inr ⟨?_, rfl, hmu, rfl⟩))
-      simp only; omega
+      exact plan_ask_ok iR iM eR eM c' _ hk
     | .ack (ack_ok := ho) .. =>
       have e := output.Planned.Segment.inj heq; subst e
       exact plan_ack_ok iR iM eR eM c' _ ho
@@ -364,26 +346,12 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
         rcases htv with h0 | h1
         · exact Or.inl ⟨rfl, Or.inl h0⟩
         · exact Or.inl ⟨rfl, Or.inr (Or.inl h1)⟩
-      | .persist (persistReached := b) (fits := fits) (persist_ok := hb)
-          (persist_guard := hc) (fits_ok := hf) .. =>
+      | .persist (fits_ok := hf) .. =>
         have e := output.Planned.Segment.inj heq; subst e
-        have hbt : b = true := by
-          simp only [TcpEffect.planNewTextPersistGuard, Bool.and_eq_true] at hc
-          exact hc.1.1.1
-        by_cases hpos : fits > 0#u64
-        · simp only [hpos, ↓reduceIte]
-          rcases fits_val iR iM eR eM _ _ _ _ hf with h1 | h0
-          · exact Or.inl ⟨rfl, Or.inr (Or.inl ⟨h1, fits_mss iR iM eR eM _ _ _ _ hf,
-              (fits_le iR iM eR eM _ _ _ _ hf).trans left⟩)⟩
-          · exact Or.inl ⟨rfl, Or.inl h0⟩
-        · simp only [hpos, ↓reduceIte]
-          have hmu : c.incarnation.send.max = c.incarnation.send.una := by
-            simp only [TcpEffect.planNewTextPersistGuard, Bool.and_eq_true, decide_eq_true_eq] at hc
-            exact hc.1.1.2
-          have hmss0 : 0 < c.incarnation.agreed.send_mss.val := by
-            simp only [TcpEffect.planNewTextPersistGuard, Bool.and_eq_true, decide_eq_true_eq] at hc
-            exact hc.2
-          exact Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl ⟨by simp, by rw [hb, hbt], hmu, hmss0⟩))⟩
+        rcases fits_val iR iM eR eM _ _ _ _ hf with h1 | h0
+        · exact Or.inl ⟨rfl, Or.inr (Or.inl ⟨h1, fits_mss iR iM eR eM _ _ _ _ hf,
+            (fits_le iR iM eR eM _ _ _ _ hf).trans left⟩)⟩
+        · exact Or.inl ⟨rfl, Or.inl h0⟩
       | .keep_alive (ka_guard := hc2) (ka_seq := hi) .. =>
         have e := output.Planned.Segment.inj heq; subst e
         obtain ⟨h1, h2⟩ := sub_ok _ _ _ hi

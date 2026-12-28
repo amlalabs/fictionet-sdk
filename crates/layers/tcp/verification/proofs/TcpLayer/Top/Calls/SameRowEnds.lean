@@ -178,7 +178,7 @@ private theorem keep_alive_due_step_ends {B E : Type}
     {row : conn.Conn B E} {now : U64} {out : Bool × conn.Conn B E}
     (run : alive.Conn.keep_alive_due iR iM eR eM row now = ok out) : StepEnds row out.2 := by
   cases (TcpEffect.keep_alive_due_effect iR iM eR eM row now out).mp run with
-  | abort _ _ _ queue delete =>
+  | abort _ _ queue delete =>
     obtain ⟨_, _, _, _, _, _, close⟩ := (TcpEffect.delete_timed_out_effect iR iM eR eM _ _ _).mp delete
     exact (queue_active_reset_step_ends queue).trans (close_row_step_ends close rfl)
   | owed => exact .of_same
@@ -271,7 +271,7 @@ private theorem retransmit_timeout_step_ends {B E : Type}
   | waitingFirst clear _ _ _ backoff =>
     exact (clear_limited_transmit_step_ends clear).of_trans_left.trans
       (backoff_waiting_first_step_ends backoff).of_trans_left
-  | retransmit clear _ _ _ _ _ _ _ refresh _ _ _ rearm =>
+  | retransmit clear _ _ _ _ _ _ refresh _ _ _ rearm =>
     have hRef := (clear_limited_transmit_step_ends clear).of_trans_left.trans
       (refresh_cold_mask_step_ends refresh).of_trans_left
     cases rearm with
@@ -292,6 +292,17 @@ private theorem tick_retrans_step_ends {B E : Type}
     exact (refresh_cold_mask_step_ends refresh).of_trans_left.trans
       (retransmit_timeout_step_ends timeout)
 
+private theorem probe_timeout_step_ends {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {row out : conn.Conn B E} {now : U64} {ended : Bool} (probes : TcpEffect.probing row = true)
+    (run : output.Conn.probe_timeout iR iM eR eM row now = ok (ended, out)) : StepEnds row out := by
+  rcases TcpEffect.probe_timeout_cases probes run with ⟨-, -, count⟩ | ⟨-, -, rfl⟩
+  · cases count with
+    | listen _ _ _ _ listen => exact (passive_back_to_listen_step_ends listen).of_trans_left
+    | close _ _ _ _ _ _ _ close => exact close_row_step_ends close rfl
+  · exact .of_same
+
 private theorem tick_step_ends {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -305,9 +316,14 @@ private theorem tick_step_ends {B E : Type}
     exact close_row_step_ends delete rfl
   | idle_closed _ _ _ idle => exact (idle_due_step_ends idle).of_trans_left
   | timers _ _ _ idle retrans tail =>
-    cases tail
-    exact (((idle_due_step_ends idle).of_trans_left).trans
-      (tick_retrans_step_ends retrans)).of_trans_right
+    have prior := ((idle_due_step_ends idle).of_trans_left).trans (tick_retrans_step_ends retrans)
+    cases tail with
+    | not_due | persist_due => exact prior.of_trans_right
+    | probing _ _ probes tail =>
+      cases tail with
+      | early => exact prior.of_trans_right
+      | ended _ timeout | owed _ timeout =>
+        exact (prior.trans (probe_timeout_step_ends probes timeout).of_trans_left).of_trans_right
 
 private theorem seat_syn_iss_step_ends {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -340,7 +356,8 @@ private theorem plan_row_step_ends {B E : Type}
       (if plan.seq < cur.incarnation.send.max then do
         let i3 ← lift (arrive.SYN ||| arrive.FIN)
         let i4 ← lift (plan.flags &&& i3)
-        if (plan.text > 0#u64) || (i4 != 0#u8) then do
+        let b1 ← output.Conn.probing iR iM eR eM cur
+        if (plan.text > 0#u64) || (i4 != 0#u8) || b1 then do
           let b2 ← arrive.Conn.retransmission_allowed iR iM eR eM cur plan.flags now
           if b2 then do
             let o ← output.Conn.build iR iM eR eM cur plan
@@ -372,6 +389,7 @@ private theorem plan_row_step_ends {B E : Type}
     intro cur plan hSeg
     split at hSeg
     · obtain ⟨_, _, hSeg⟩ := Library.bind_ok_inv hSeg
+      obtain ⟨_, _, hSeg⟩ := Library.bind_ok_inv hSeg
       obtain ⟨_, _, hSeg⟩ := Library.bind_ok_inv hSeg
       split at hSeg
       · obtain ⟨_, _, hSeg⟩ := Library.bind_ok_inv hSeg
@@ -425,13 +443,14 @@ private theorem plan_row_step_ends {B E : Type}
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       split at run
       · obtain ⟨⟨_, row3⟩, idle, run⟩ := Library.bind_ok_inv run
-        simp only [uncurry_apply_pair] at run
-        obtain ⟨_, _, _, rfl⟩ := TcpEffect.restart_after_idle_shape iR iM eR eM idle
+        rw [uncurry_apply_pair] at run
+        have hIdle : StepEnds row row3 := by
+          obtain ⟨_, _, _, rfl⟩ := TcpEffect.restart_after_idle_shape iR iM eR eM idle
+          exact hResumed.of_trans_right
         split at run
         · have ⟨_, hOut, _⟩ := ok_triple_inj run
-          subst hOut
-          exact hResumed.of_trans_right
-        · exact hResumed.trans (segTail run).of_trans_left
+          exact hOut ▸ hIdle
+        · exact hIdle.trans (segTail run)
       · exact hResumed.trans (segTail run)
     · exact hResumed.trans (segTail run)
 
@@ -497,11 +516,13 @@ private theorem sent_step_ends {B E : Type}
       | cold _ _ _ hRun => exact chilled hRun
     have h8 : StepEnds s7 out := by
       match tail with
-      | .mk (self8 := s8) (self9 := s9) (moreText := more) _ _ armed settled _ =>
+      | .mk (unsent := unsent) (self8 := s8) (self9 := s9) (moreText := more) _ armed settled _ =>
+        have timed {changed} : StepEnds s7 (TcpEffect.sentPersist s7 built.plan unsent now changed).1 := by
+          unfold TcpEffect.sentPersist; split_ifs <;> exact .of_same
         have a8 : StepEnds s7 s8 := by
           cases armed with
-          | off _ => exact .of_same
-          | on _ hRun => exact (arm_idle_step_ends hRun).of_trans_left
+          | off _ => exact timed
+          | on _ hRun => exact timed.trans (arm_idle_step_ends hRun).of_trans_left
         have a9 : StepEnds s8 s9 := by cases settled <;> exact .of_same
         have a10 : StepEnds s9 (TcpEffect.sentFinalRow s9 more) := by
           unfold TcpEffect.sentFinalRow; split <;> exact .of_same
@@ -520,13 +541,9 @@ private theorem arm_deferred_first_step_ends {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {row out : conn.Conn B E} {plan : output.Plan} {now : U64}
     (run : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok out) : StepEnds row out := by
-  cases (TcpEffect.arm_deferred_first_effect iR iM eR eM row plan now out).mp run with
-  | unchanged => exact .refl row
-  | armed _ _ setOk =>
-    rw [conn.Conn.set_retransmit_eq] at setOk
-    obtain rfl := Library.ok_inj setOk
-    unfold TcpEffect.rearmed TcpEffect.withMark
-    exact .of_same
+  rw [TcpEffect.arm_deferred_first_eq] at run
+  obtain rfl := Library.ok_inj run
+  split <;> exact .of_same
 
 private theorem prepareSteps_stepEnds : PrepareSteps mem StepEnds where
   toRowSteps := ⟨StepEnds.refl, fun h1 h2 => h1.trans h2⟩

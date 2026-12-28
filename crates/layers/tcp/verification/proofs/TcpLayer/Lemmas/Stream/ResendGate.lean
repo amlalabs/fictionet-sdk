@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Effect.Output.Probing
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.SynAckHeld
@@ -37,7 +38,7 @@ import TcpLayer.Lemmas.Timers.ColdWalk.Keeps
 /-! # TcpLayerTopStreamResendGate: the R1/R2 gate of a prepared resend
 
 `plan_row` (lib.rs) asks `retransmission_allowed` before it builds a segment that starts below
-SND.MAX with text, SYN or FIN, at the clock it plans with; a denied resend is replaced by the
+SND.MAX with text, SYN or FIN, or the probe of a closed window, at the clock it plans with; a denied one is replaced by the
 bare acknowledgment `plan_ack` builds. The first SYN,ACK after a crossing SYN goes whatever R2
 says (`TcpLayerRetransAllowed.FirstSynAckExempt`; RFC 9293 section 3.10.7.3). The offer plans at `max(now, clock)` and stores that clock,
 so a row that `prepare` selects with an occupying resend passed the gate at the prepared clock
@@ -68,10 +69,11 @@ theorem r2Blocked_of_denied {Bf Rn : Type} {row : conn.Conn Bf Rn}
   exact ⟨unanswered, started, finite, elapsed.trans (Nat.sub_le_sub_right later _), count⟩
 
 /-- An occupying plan that starts below SND.MAX and is not the exempt first SYN,ACK passed the
-R1/R2 gate at `now`. -/
+R1/R2 gate at `now`, and so did the probe of a closed window. -/
 def ResendGate {B E : Type} (row : conn.Conn B E) (now : U64) (pl : output.Plan) : Prop :=
   pl.seq.val < row.incarnation.send.max.val →
-    (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
+    (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 ∨
+      (pl.seq.val < row.incarnation.send.una.val ∧ TcpEffect.probing row = true)) →
     ¬ TcpLayerRetransAllowed.FirstSynAckExempt row pl.flags →
     ¬ R2Blocked row now
 
@@ -104,7 +106,8 @@ private theorem plan_row_resend_gate {B E : Type}
     dsimp only at hplan
     have hfinish : ∀ (r_out : conn.Conn B E),
         (pl.seq.val < r_out.incarnation.send.max.val →
-          (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
+          (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 ∨
+            (pl.seq.val < r_out.incarnation.send.una.val ∧ TcpEffect.probing r_out = true)) →
           ¬ TcpLayerRetransAllowed.FirstSynAckExempt r_out pl.flags →
           ¬ R2Blocked r_out now) →
         (do
@@ -127,7 +130,8 @@ private theorem plan_row_resend_gate {B E : Type}
         (if pl.seq < r_in.incarnation.send.max then do
           let i2 ← lift (arrive.SYN ||| arrive.FIN)
           let i3 ← lift (pl.flags &&& i2)
-          if (pl.text > 0#u64) || (i3 != 0#u8) then do
+          let probes ← output.Conn.probing bR bM eR eM r_in
+          if ((pl.text > 0#u64) || (i3 != 0#u8)) || probes then do
             let b2 ← arrive.Conn.retransmission_allowed bR bM eR eM r_in pl.flags now
             if b2 then do
               let o ← output.Conn.build bR bM eR eM r_in pl
@@ -158,8 +162,7 @@ private theorem plan_row_resend_gate {B E : Type}
         ResendGate row3 now b5.plan := by
       intro r_in hcb0
       split at hcb0
-      · rename_i hlt0
-        simp only [lift, bind_ok] at hcb0
+      · simp only [lift, bind_ok, TcpEffect.probing_eq] at hcb0
         split at hcb0
         · obtain ⟨allow, hcr, hcb1⟩ := bind_ok_inv hcb0
           obtain ⟨_, hcr', _, hallowed⟩ := TcpLayerRetransAllowed.retransmission_allowed_spec bR bM eR eM r_in pl.flags now
@@ -181,17 +184,21 @@ private theorem plan_row_resend_gate {B E : Type}
                 have hbf := TcpLayerSegmentOut.build_facts bR bM eR eM _ apl b5 ho
                 have hq := TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM _ apl hack
                 intro _ hocc
-                rw [hbf, hq.1, hq.2] at hocc
-                simp at hocc
+                rw [hbf, hq.1, hq.2, TcpLayerTopTimersBurstSent.plan_ack_seq bR bM eR eM _ apl hack] at hocc
+                rcases hocc with text | flags | ⟨below, probing⟩
+                · exact absurd text (Nat.lt_irrefl 0)
+                · exact absurd rfl flags
+                · obtain ⟨window, -, acked, -⟩ := TcpEffect.probing_iff.mp probing
+                  rw [TcpEffect.emptySeqOf_closed window acked] at below
+                  exact absurd below (Nat.lt_irrefl _)
           | true =>
             simp only [↓reduceIte] at hcb1
             exact hfinish r_in (fun _ _ hx => hallowed rfl hx) hcb1
         · rename_i hq0
           refine hfinish r_in (fun _ hocc _ => ?_) hcb0
           exfalso; apply hq0
-          rcases hocc with h | h
-          · simp only [Bool.or_eq_true, decide_eq_true_eq]; left; exact h
-          · simp only [Bool.or_eq_true, bne_iff_ne, ne_eq]; right; exact h
+          simp only [Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq]
+          exact (or_assoc.mpr hocc).imp_right And.right
       · rename_i hge
         refine hfinish r_in (fun hlt _ _ => ?_) hcb0
         exact absurd hlt hge

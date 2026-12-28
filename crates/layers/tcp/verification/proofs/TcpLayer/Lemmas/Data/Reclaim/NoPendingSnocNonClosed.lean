@@ -192,6 +192,16 @@ theorem abortRstTx_not_keepAlive (net : Network) (sp dp : UInt16) (seqNo : UInt3
 
 /-! ## `NoPendingEndpointObligations` preservation across `.reclaimed`, `.sent abortRstTx`, `.closed .abort`, `.report` -/
 
+private theorem lt_or_eq_of_getElem?_snoc {tr : List (Entry Message)} {e y : Entry Message}
+    {i : Nat} (h : (tr ++ [e])[i]? = some y) :
+    (i < tr.length ∧ tr[i]? = some y) ∨ (i = tr.length ∧ e = y) := by
+  by_cases lt : i < tr.length
+  · exact Or.inl ⟨lt, by rwa [getElem?_snoc_lt lt] at h⟩
+  · have bound := (List.getElem?_eq_some_iff.mp h).1
+    simp only [List.length_append, List.length_singleton] at bound
+    obtain rfl : i = tr.length := by omega
+    exact Or.inr ⟨rfl, by simpa using h⟩
+
 private theorem noPending_snoc_nonClosed_nonSoft {cookie : Bool} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
     (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
@@ -201,10 +211,15 @@ private theorem noPending_snoc_nonClosed_nonSoft {cookie : Bool} {cfg : Endpoint
     (hne_ic : ∀ t0 ic, ic.soft = true → e ≠ .icmp t0 ic)
     (hne_us : ∀ t0 c, e ≠ .user t0 c)
     (hne_tm : ∀ t0, e ≠ .timerExpired t0)
+    (probe : ∀ t0, e = .probeExpired t0 →
+      (probePutOff a tr = false → ∀ r2, (windowThresholds cfg tr).2 = some r2 →
+        windowProbesReached a (tr ++ [.probeExpired t0]) t0 r2 = true →
+        windowProbesAnswered a tr = true) ∧
+      userTimeoutExpiredAt a tr t0 = false)
     (hne_ld : ∀ t0 y, e ≠ .lossDetected t0 y) :
     NoPendingEndpointObligations cfg a (tr ++ [e]) reopened (cookie := cookie) := by
-  rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  rcases hnp with ⟨h1, h2, h3, h4, h5, h6, hpr, h7, h8, h9, h10, h11, h12⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i x m hi hact
     obtain ⟨hlt, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (hne_rx x m)
     have := h1 i x m hi' hact; simp; omega
@@ -233,6 +248,21 @@ private theorem noPending_snoc_nonClosed_nonSoft {cookie : Bool} {cfg : Endpoint
     obtain ⟨hlt, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (hne_tm t0)
     rw [take_snoc_of_le (Nat.le_of_lt hlt)] at hy hr2 hreach hpa
     have := h6 i t0 hi' y hy r2 hr2 hreach hpa; simp; omega
+  · intro i t0 hi r2 hr2 hreach hpa
+    by_cases hlt : i < tr.length
+    swap
+    · rcases hi with ⟨hi, counts⟩ | ⟨hi, -⟩
+      · obtain ⟨rfl, same⟩ := (lt_or_eq_of_getElem?_snoc hi).resolve_left fun old => hlt old.1
+        subst same
+        rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length] at counts hr2 hpa
+        rw [List.take_of_length_le (by simp)] at hreach
+        rw [(probe t0 rfl).1 counts r2 hr2 hreach] at hpa
+        cases hpa
+      · exact absurd (lt_length_of_getElem?_snoc_ne hi (hne_tm t0)).1 hlt
+    rw [probeTimedOut_append hlt] at hi
+    rw [take_snoc_of_le (Nat.le_of_lt hlt)] at hr2 hpa
+    rw [take_snoc_of_le (Nat.succ_le_of_lt hlt)] at hreach
+    have := hpr i t0 hi r2 hr2 hreach hpa; simp; omega
   · intro i t0 y hi hep
     obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (hne_ld t0 y)
     rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hep ⊢
@@ -269,9 +299,18 @@ private theorem noPending_snoc_nonClosed_nonSoft {cookie : Bool} {cfg : Endpoint
     exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
       t', r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
   · intro i t0 hi hexp
-    obtain ⟨hlt, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (hne_tm t0)
+    have hlt : i < tr.length := by
+      rcases hi with hi | hi
+      · exact (lt_length_of_getElem?_snoc_ne hi (hne_tm t0)).1
+      · rcases lt_or_eq_of_getElem?_snoc hi with ⟨hlt, -⟩ | ⟨rfl, same⟩
+        · exact hlt
+        · subst same
+          rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length,
+            (probe t0 rfl).2] at hexp
+          cases hexp
+    rw [getElem?_snoc_lt hlt] at hi
     rw [take_snoc_of_le (Nat.le_of_lt hlt)] at hexp
-    have := h11 i t0 hi' hexp; simp; omega
+    have := h11 i t0 hi hexp; simp; omega
   · intro i t0 hi hexp
     obtain ⟨hlt, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (hne_cl t0 .timeout)
     rw [take_snoc_of_le (Nat.le_of_lt hlt)] at hexp
@@ -294,10 +333,26 @@ theorem noPending_snoc_nonClosed {cookie : Bool} {cfg : EndpointConfig} {a : Agr
     (hne_ic : ∀ t0 ic, e ≠ .icmp t0 ic)
     (hne_us : ∀ t0 c, e ≠ .user t0 c)
     (hne_tm : ∀ t0, e ≠ .timerExpired t0)
-    (hne_ld : ∀ t0 y, e ≠ .lossDetected t0 y) :
+    (hne_ld : ∀ t0 y, e ≠ .lossDetected t0 y)
+    (hne_pr : ∀ t0, e ≠ .probeExpired t0 := by intro _ h; cases h) :
     NoPendingEndpointObligations cfg a (tr ++ [e]) reopened (cookie := cookie) :=
   noPending_snoc_nonClosed_nonSoft hnp hnr hne_rx hne_cl
-    (fun t0 ic _ => hne_ic t0 ic) hne_us hne_tm hne_ld
+    (fun t0 ic _ => hne_ic t0 ic) hne_us hne_tm (fun t0 same => absurd same (hne_pr t0)) hne_ld
+
+/-- An expiry of the probes' timer leaves nothing to do when neither R2 nor the user
+timeout is reached at it. -/
+theorem noPending_snoc_probeExpired {cookie : Bool} {cfg : EndpointConfig} {a : Agreed}
+    {tr : List (Entry Message)} {reopened : Bool} {t : Nat}
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
+    (notR2 : probePutOff a tr = false → ∀ r2, (windowThresholds cfg tr).2 = some r2 →
+      windowProbesReached a (tr ++ [.probeExpired t]) t r2 = true →
+      windowProbesAnswered a tr = true)
+    (notExpired : userTimeoutExpiredAt a tr t = false) :
+    NoPendingEndpointObligations cfg a (tr ++ [.probeExpired t]) reopened (cookie := cookie) :=
+  noPending_snoc_nonClosed_nonSoft hnp rfl
+    (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ _ h => by cases h)
+    (fun _ _ h => by cases h) (fun _ h => by cases h)
+    (fun _ same => by cases same; exact ⟨notR2, notExpired⟩) (fun _ _ h => by cases h)
 
 /-- A non-soft ICMP arrival creates no pending soft-error report obligation. -/
 theorem noPending_snoc_nonSoftIcmp {cookie : Bool} {cfg : EndpointConfig} {a : Agreed}
@@ -307,7 +362,7 @@ theorem noPending_snoc_nonSoftIcmp {cookie : Bool} {cfg : EndpointConfig} {a : A
     NoPendingEndpointObligations cfg a (tr ++ [.icmp t ie]) reopened (cookie := cookie) := by
   refine noPending_snoc_nonClosed_nonSoft hnp rfl
     (fun _ _ h => by cases h) (fun _ _ h => by cases h) ?_
-    (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ _ h => by cases h)
+    (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h) (fun _ _ h => by cases h)
   intro t0 ic soft same
   cases same
   rw [hsoft] at soft

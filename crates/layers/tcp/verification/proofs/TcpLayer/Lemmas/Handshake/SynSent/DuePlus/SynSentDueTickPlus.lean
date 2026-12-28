@@ -399,8 +399,7 @@ theorem synSent_due_tick_plus
             (stillReopen := fun _ => fields.reopen_eq)
             (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)
             (way := TcpLayerTopTimersTickCloseLog.closeEvs_oneWay TcpLayerTopTimersTickRtoRmiLog.backoff_oneWay)
-            (hdtw := fun _ _ _ _ le => ⟨fun _ => le.trans_lt (backoffRun.effects.later hRel.clock_inv.clock_lt_far),
-              .of_ne (by rw [hstSs]; intro h0; cases h0)⟩)
+            (hdtw := fun _ _ _ _ le => backoffRun.effects.timersPast hRel.clock_inv.clock_lt_far le hbranch.outstanding (by rw [hstSs]; intro h0; cases h0))
             hRel hslot update
             TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
             fields.generation_eq (keptParts .ends (by decide)) (keptParts .bound (by decide))
@@ -438,7 +437,7 @@ theorem synSent_due_tick_plus
           TcpLayerTopTimersTickShared.at_of_time_list _ (fun x found => (quiet x found).2.2.2.2.1)
         have own : ∀ e ∈ evs, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e :=
           fun x found => ⟨(quiet x found).1, (quiet x found).2.1⟩
-        have logEq : afterInc.proto = cwOpt (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto) s0.clock.val inc.proto := by
+        have logEq : afterInc.proto = cwOpt (ectEver inc.proto) s0.clock.val inc.proto := by
           change proj (entries (Inc.appendOwn inc ((rtoEntries inc row row1.congestion s0.clock).map Ev.entry)).log) = _
           rw [appendOwn_entries, entries_map_entry, rtoEntries, proj_backoff]
           rfl
@@ -507,7 +506,8 @@ theorem synSent_due_tick_plus
     · -- Branch 4: Calm tick (stays `.SynSent`, logs `[]`).
       have hcalm : TcpLayerTopTimersTickCalm.TickCalm
           { row with now := if s0.clock > row.now then s0.clock else row.now } s0.clock := by
-        exact ⟨hnotTw, (fun _ => ⟨hnoIdle.1, hnoIdle.2.1, hnoIdle.2.2, hret⟩), noOrphan⟩
+        exact ⟨⟨hnotTw, (fun _ => ⟨hnoIdle.1, hnoIdle.2.1, hnoIdle.2.2, hret⟩), noOrphan⟩,
+          fun _ _ probe => Nat.ne_of_lt probe.2.2.1 (congrArg UScalar.val hunaEq.symm)⟩
       obtain ⟨out, kept, rows', nb', due'⟩ :=
         TcpLayerTopTimersTickRelCalm.tick_row_out_calm_with_records
           hRel hR hRows hNB hDue rfl hslot hdue hcalm htick
@@ -521,8 +521,10 @@ theorem synSent_due_tick_plus
         · exact le_refl _
         · exact hle_now
       obtain ⟨_, hstEq, hgenEq, hendsEq, _, _, _, _, _, _⟩ :=
-        TcpLayerTopTimersTickCalm.slotInv_tick_calm _ _ _ _
-          (TcpLayerTopTimersTickNow.slotInv_now_bump hinv hle_b hclkB) hft rfl hcalm hrun_bumped
+        TcpLayerTopTimersTickCalm.slotInv_plain_main
+          (TcpLayerTopTimersTickNow.slotInv_now_bump hinv hle_b hclkB) hft rfl
+          (TcpLayerTopTimersTickCalm.tick_calm_main
+            (TcpLayerTopTimersTickNow.slotInv_now_bump hinv hle_b hclkB) hft rfl hcalm hrun_bumped)
       have hcurEq : cur = row1 := by
         have hafterEq := hdirect.2
         obtain ⟨_, hrowsB⟩ := laws.rows.2.1 s0.rows slot row back hmut row1
@@ -568,12 +570,16 @@ theorem synSent_due_tick_plus
         ({ ({ row with now := s0.clock } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn)
         rowI s0.clock hpre.iss hpre.idle_exact hI'
       have keptIdleFields := TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
-      obtain ⟨row2, hstep, a', at', pt', wt', hack_s, hpers_s, _, hrow1_tail⟩ := hcf rfl
+      obtain ⟨row2, hstep, a', at', pt', wt', hack_s, hpers_s, _, hrow1_tailK, -⟩ := hcf rfl
       have hnoRtoI : ¬ (rowI.timers.retransmit.val ≤ s0.clock.val ∧
           rowI.timers.retransmit.val < seq.FAR.val) := by rw [keptIdleFields.timers_retransmit]; exact hret
       have hrow2Eq : row2 = rowI := by
         rw [ite_eq_right_of_eq_false _ _ (eq_false hnoRtoI)] at hstep; exact hstep
       subst row2
+      have hrow1_tail := hrow1_tailK (fun _ => TcpEffect.probing_of_una_le_iss (by
+        show rowI.incarnation.send.una.val ≤ rowI.incarnation.send.iss.val
+        rw [show rowI.incarnation.send = row.incarnation.send from keptIdleFields.send]
+        exact Nat.le_of_eq (congrArg UScalar.val hunaEq)))
       have hrec' : RecordsInv deviceMtu laws after cs :=
         recordsInv_of_tickFrame hRec frame hslot currentSlot (fun _ _ => rfl)
           (fun old => by

@@ -38,7 +38,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Fields.CrossingOurFinSeqNone
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.ProcRow.CrossingNative
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row.Ok.CrossingHrow
-import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row.Ok.CrossingProbeAt
+import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row.Ok.CrossingRowMatchesInc
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Sync.CrossingSyncNative
 import TcpLayer.Lemmas.Handshake.SynSent.Due.SynSentSentControlOnly
@@ -239,13 +239,12 @@ theorem crossing_recovery_unsent {B E : Type}
               some o at ho
           rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries, deferred] at ho
           rw [retrans] at held ⊢
-          rw [retransmitKept]
           have h := oldDef.idle_probe_sync four (unaIss.trans maxIss.symm) held o ho
           simp only [unaEq, issEq, unaIss, ne_eq, not_true_eq_false, false_and, ↓reduceIte] at h ⊢
           exact h
         idle_probe_far := TcpLayerTopRowRecovery.IdleProbeFar.of_far (by
           rw [retrans]
-          exact oldDef.idle_probe_far four (unaIss.trans maxIss.symm) (Or.inr unaIss)) }
+          exact oldDef.idle_probe_far four (unaIss.trans maxIss.symm) unaIss) }
     show ∀ pre, pre <+:
         entries (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).log →
       ∀ o, deferredRtoOrigin a pre = some o → o.syn = !(sndState a (proj pre)).synAcked

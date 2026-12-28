@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Row.Reads.ProbeClockAtIss
 import TcpLayer.Lemmas.Data.General.Rx.PacedChallenge
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -470,6 +471,9 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     intro h0
     obtain ⟨t, ht, hp⟩ := hNB.persist_floor at_ row inc hactive h0
     exact ⟨t, Nat.le_trans ht hn, hp⟩
+  have old_unowed : row.retrans.probe_owed = .No :=
+    (no_probe (TcpLayerTopRowReads.no_probes_of_una_le_iss hm hft (by rw [hsr]; nofun)
+      (congrArg UScalar.val env.una_iss).le)).2
   have old_tw_only := hNB.time_wait_only at_ row hslot (by simp [ClosingTimerInactive, hsr])
   have old_armed : TcpLayerTopCloseArriveClosingGoMatch.AckArmed ({ row with now := eff } : conn.Conn Bf Rn) inc.agreed inc.proto l
       (slotRecordId at_ row) s.clock.val :=
@@ -529,7 +533,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
   simp only [← TcpLayerTopHandshakeSynRecvGoOpen.burstEs_cv] at fields
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, t_rlo', t_rhi', -⟩ :=
     TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses (c := ({ row with now := eff } : conn.Conn Bf Rn))
-      hsr timedSlot old_hold_floor old_persist_floor
+      hsr timedSlot old_hold_floor old_persist_floor old_unowed
       old_tw_only ⟨d_min, d_ka, d_off⟩ (hNB.timers_wake_eq at_ row hslot) s_kam s_utm s_iff t_kaf
       t_os t_lh t_ps hlo env.recv_win hruns hroomR hnotB hseg hflags.1 past hflags.2
       (fun _ => env.fin) hgv hrfin hnoKept F.text_fit hgoA hgen old_cfg.2 hnow_far
@@ -562,7 +566,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     env env.phase env.una_iss env.fin hshift
     (hRows.send_max_le_buf at_ row hslot hft) readsC.goReads
     ((hRows.rows at_ row hslot).frame [] (by row_same <;> rfl) (by row_rest))
-    old_cfg old_hold_floor old_persist_floor old_tw_only
+    old_cfg old_hold_floor old_persist_floor old_unowed old_tw_only
     ⟨d_min, d_ka, d_off⟩ (hNB.timers_wake_eq at_ row hslot) s_kam s_utm s_iff t_kaf t_os t_lh
     t_ps (hDue.owed_conn_replies at_ row inc hactive) old_armed
     hlo env.recv_win hruns hroomR hnotB hseg hflags.1 past hflags.2 hgv hrfin hnoKept F.text_fit
@@ -573,7 +577,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     hwire hnpo fields hecn
     (by show eff.val < seq.FAR.val; rw [F.eff_eq]; exact hRel.clock_inv.call_max_lt_far now)
   -- `ProcOut` on the row after its clock step, which is the row's.
-  have hout := procOut_of_adv (cookieKey := cookieKey) (deviceMtu := deviceMtu) (hsettle := by
+  have hout := procOut_of_adv (taken := by rfl) (cookieKey := cookieKey) (deviceMtu := deviceMtu) (hsettle := by
       intro off cleared act adv cov
       exact Or.inl (TcpLayerTopDataGeneralGoRttInputs.settle_of_rttOf (c := ({ row with now := eff } : conn.Conn Bf Rn))
         (c' := c') (optRtt := optRtt) hm1 hft
@@ -588,7 +592,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     hreads hostF.generation hostF.ends hnc' hnl' hostF.clock hostF.deferred hostF.advice hnone
     hsome hok fields.rto_est
   exact ⟨_, _, _, _, _, _,
-    ⟨hout.time, hout.rest_internal, hout.rest_reports, hout.rest_urgent, hout.reads,
+    ⟨hout.time, hout.taken, hout.rest_internal, hout.rest_reports, hout.rest_urgent, hout.reads,
       hout.carried, hout.agreed, hout.takesFirst, hout.syns, hout.acks, hout.gen, hout.ends, hout.not_closed,
       hout.not_listen, hout.now_eq, hout.timer, hout.deferred, hout.reports_none, hout.reports_some,
       hout.advice, hout.ok, hout.burst, hout.rto_est, hout.karn_settle, hout.loss_una,

@@ -98,7 +98,7 @@ theorem plain_out_calls
   have hKept'' : Kept r tcpReading (L ++ [ev])
       (h ++ [.down (.request hd.requested), .unsent f]) := by
     have hhost2 : r.Allowed (L ++ [ev]) := by
-      refine ⟨⟨cs', readsAfter⟩, ⟨ost, host'⟩, ⟨prs, hprs'⟩, hnd', ?_,
+      refine ⟨⟨cs', readsAfter, rowsAfter.timers_kept⟩, ⟨ost, host'⟩, ⟨prs, hprs'⟩, hnd', ?_,
         TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
         pathOk rel'.kept.allowed.2.2.2.2.2.2⟩
       exact unmatchedIcmpOk_append rel'.kept.allowed.2.2.2.2.1

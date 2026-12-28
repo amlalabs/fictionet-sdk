@@ -271,15 +271,6 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
     row'.send.una.val < row'.send.max.val ∧
     (RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨
       seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val)
-  zwp_armed : ∀ b, TcpProtoSpec.peerAckWindow d.agreed d.proto = some (b, 0) →
-    0 < row'.send_buffer.len.val →
-    (row'.send.una = row'.send.next →
-      RowReadyOrDeferred row' ∨ row'.timers.persist ≠ seq.FAR ∨
-        (row'.send.una.val < row'.send.max.val ∧ row'.timers.retransmit ≠ seq.FAR) ∨
-        seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val) ∧
-    (row'.send.una.val < row'.send.next.val →
-      RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val)
   fin_progress : row'.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row' ∨
     row'.send.una.val < row'.send.max.val ∨

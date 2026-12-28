@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffSelected
+import TcpLayer.Lemmas.Close.Arrive.TimeWait.NotWaits
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.LiveStep.TakeGeneralTwNoReopenSpec
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Handshake.Arrive.Base.SynMtuFree
@@ -42,7 +43,7 @@ theorem tick_row_for_take_timeWait_live_step
     (hnot_tw : isTimeWaitDue row now1 = false)
     (hnot_idle : ¬ (row.incarnation.timers.idle.val < seq.FAR.val ∧ row.incarnation.timers.idle.val ≤ now1.val))
     (hidle_ut : row.incarnation.timers.idle = row.user_timeout_at)
-    (farRto : row.incarnation.timers.retransmit = seq.FAR)
+    (farRto : row.incarnation.timers.retransmit = seq.FAR) (noProbe : TcpEffect.probing row = false)
     (hka_far : row.keep_alive_at = seq.FAR)
     (hwake0 : row.incarnation.timers.wake.val =
       min row.incarnation.timers.retransmit.val (min row.incarnation.timers.ack.val
@@ -91,7 +92,7 @@ theorem tick_row_for_take_timeWait_live_step
     · obtain ⟨row1, hr1, rest⟩ := tick_timeWait_live_step
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row now1 htw hnot_tw hnot_idle hidle_ut farRto hka_far hwake0
+        row now1 htw hnot_tw hnot_idle hidle_ut farRto noProbe hka_far hwake0
       refine ⟨row1, ?_, rest⟩
       rw [TcpLayerTickRowForTake.tickRun_due _ _ _ _ row now1 row1 (Or.inl hw), clock]
       exact hr1
@@ -186,6 +187,7 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
   have hB : 4294967296 ≤ row.recv.next.val := by
     have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     omega
+  have noProbe := TcpLayerTopCloseArriveTimeWait.timeWait_not_probing reads rows timing active state
   have wake0 := timing.timers_wake_eq i row slot
   have clockLe : s.clock.val ≤ clock.val := by
     show s.clock.val ≤ (effNow s now).val
@@ -216,7 +218,7 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
   obtain ⟨row1, rows1, tickRun, hostStep, keepAlive1, timeout1, idle1, notDue1, notIdle1, count1,
     read1, other1⟩ :=
     tick_row_for_take_timeWait_live_step mem laws clocked i row clock startRead state rowNow notDue
-      notIdleTimer idleEq farRto keepAlive wake0 reportsSound adviceSound
+      notIdleTimer idleEq farRto noProbe keepAlive wake0 reportsSound adviceSound
   obtain rfl : stepped = { clocked with rows := rows1 } :=
     ((Prod.mk.inj (Result.ok_injective (tick'.symm.trans tickRun))).2)
   obtain rfl : ticked = row1 := by
@@ -241,7 +243,8 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
       (by rw [hostStep.pres.recv]; exact hW_le)
       (by rw [hostStep.pres.send]; exact wf.iss_le_una) (by rw [hostStep.pres.send]; omega)
       (by rw [hostStep.pres.agreed]; exact hsh)
-      textLe notDue1 notIdle1 (idle1.trans (idleEq.trans timeout1.symm)) farRto1 keepAlive1
+      textLe notDue1 notIdle1 (idle1.trans (idleEq.trans timeout1.symm)) farRto1
+      (TcpLayerTopCloseArriveTimeWait.timeWait_not_probing reads' rows' timing' live hostStep.pres.state) keepAlive1
       hostStep.wake_eq
   -- the host run
   obtain ⟨old, back, readAgain, changeRow⟩ := laws.rows.1 rows1 i

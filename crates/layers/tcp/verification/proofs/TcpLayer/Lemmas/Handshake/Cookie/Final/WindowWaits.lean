@@ -83,12 +83,12 @@ theorem seated_window_waits
   have wf' := hok.slot_wf.connected four'
   have matched' := wf'.matched.1
   obtain ⟨unwritten, unclosed⟩ := openInc_nothing_asked (ym := ym) op react
-  have started : Started c' := fun _ idle acked waits => by
+  have fin : c'.send.fin = .None := by
+    by_contra some_
+    rw [(matched'.fin_called_iff four').mp some_] at unclosed
+    cases unclosed
+  have started : Started c' := fun _ _ _ idle acked waits => by
     have text := matched'.written_eq four'
-    have fin : c'.send.fin = .None := by
-      by_contra some_
-      rw [(matched'.fin_called_iff four').mp some_] at unclosed
-      cases unclosed
     have := congrArg UScalar.val idle
     rw [unwritten] at text
     unfold textStart at text
@@ -98,11 +98,23 @@ theorem seated_window_waits
     · unfold TcpEffect.finUnsent at fin_
       rw [show c'.incarnation.send.fin = .None from fin] at fin_
       cases fin_
+  have past : ∀ e ∈ entries (seatInc inc p a r rm s sm).log, e.time ≤ c'.now.val := fun e inside => by
+    rw [now_]
+    rw [seatInc_entries] at inside
+    obtain old | new := List.mem_append.mp inside
+    · exact op.before e old
+    · obtain rfl | rfl := List.mem_pair.mp new
+      · exact (op.synAt.trans op.ackAt).le
+      · exact (op.synAckAt.trans op.ackAt).le
   exact (WindowWaits.of_opening matched (.inr (.inr state))).of_arrival matched matched' four four' (wf.connected four) wf'
-    step.at_now started wake (fun _ => una) wf.deferred_first
+    step.at_now started wake (fun _ => una) (fun over => nomatch state.symm.trans over)
+    (fun opens => nomatch opened.symm.trans opens) (fun _ sent => nomatch fin.symm.trans sent) past wf.deferred_first
     (by rw [closed]; exact (congrArg UScalar.val run.rowFacts.stamped).trans_le (Nat.zero_le _))
     (clock.trans now_.symm).le (fun over => nomatch opened.symm.trans over)
     (by rw [TcpLayerCookieInv.openInc_eq_procInc, TcpLayerTopDataGeneralGoLog.procInc_entries]; rfl) react
-    (by rw [now_, op.ackAt]) dated fun _ => TcpLayerTopAgreedSameBase.same_refl _ _
+    (by rw [now_, op.ackAt]) dated (fun _ => TcpLayerTopAgreedSameBase.same_refl _ _)
+    fun live rested counts => absurd counts (uncounted_of_processed matched matched' four four' wf' step.at_now live rested
+      (by rw [TcpLayerCookieInv.openInc_eq_procInc, TcpLayerTopDataGeneralGoLog.procInc_entries]; rfl) react
+      op.ackTaken fun acked => absurd (congrArg UScalar.val una) acked.ne')
 
 end TcpLayerCookieFinal

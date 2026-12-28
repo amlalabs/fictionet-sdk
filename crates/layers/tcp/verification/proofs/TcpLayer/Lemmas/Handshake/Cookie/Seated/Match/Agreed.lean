@@ -199,18 +199,6 @@ theorem seat_syn_probe_unanswered (h : SEAT) :
     SeatFld deviceMtu laws l nm accepted ackOwed start sent eff inc p a r rm s sm .syn_probe_unanswered :=
   fun _ _ => h.acc.probeAnswered
 
-theorem seat_probe_at_sync (h : SEAT) :
-    SeatFld deviceMtu laws l nm accepted ackOwed start sent eff inc p a r rm s sm .probe_at_sync :=
-  TcpLayerTopFrame.probeAt_far h.acc.probeAt (fun _ _ => by
-    rw [h.op.proto]
-    have hs : (sndState (seatInc inc p a r rm s sm).agreed [.received r]).synAcked = false := by
-      simp [sndState, withPrefix, withPrefixAux, sndStep, SndState.init]
-    have hr : probeLatched (seatInc inc p a r rm s sm).agreed [.received r] = false := by
-      simp [probeLatched, withPrefix, withPrefixAux]
-    rw [show [Event.received r, Event.sent s] = [.received r] ++ [.sent s] from rfl,
-      probeLatched_snoc]
-    simp [hr, hs])
-
 theorem seat_syn_ack_peer_sync (h : SEAT) :
     SeatFld deviceMtu laws l nm accepted ackOwed start sent eff inc p a r rm s sm .syn_ack_peer_sync :=
   fun _ _ _ => ⟨r, h.peerSyn, h.rnext_u32⟩

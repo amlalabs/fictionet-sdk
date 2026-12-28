@@ -165,13 +165,16 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
     subst e
     rw [equal] at hthl_ev
     simp [toHostLog] at hthl_ev
+  have sized : ∀ e ∈ [ev], e.sizeQuiet = true :=
+    List.forall_mem_singleton.mpr (CallsEv.sizeQuiet_of_hostLog_nonConn hthl_ev hnc)
+  have timers := hrows.timers_kept.append (quiet_keeps_none sized)
   have hKept' : Kept r tcpReading (l ++ [ev]) (h ++ xs) := by
     have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := hRel.kept.below
     have ka : l.flatMap CallsEv.above = tookAbove tcpReading [] h := hRel.kept.above
-    refine ⟨⟨⟨cs, hreads'⟩, ⟨_, howed'⟩, by rw [hrep_eq]; exact hRel.kept.allowed.2.2.1, hnd', unmatched,
+    refine ⟨⟨⟨cs, hreads', timers⟩, ⟨_, howed'⟩, by rw [hrep_eq]; exact hRel.kept.allowed.2.2.1, hnd', unmatched,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
       pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2
-        (fun x hx => by rw [List.mem_singleton] at hx; rw [hx]; exact CallsEv.sizeQuiet_of_hostLog_nonConn hthl_ev hnc)
+        sized
         (fun x hx => by
           rw [List.mem_singleton] at hx; rw [hx]
           cases ev <;> first | rfl | simp [toHostLog] at hthl_ev)⟩,
@@ -392,7 +395,7 @@ theorem step_host_non_conn_with_rec {mem : memory.Memory M Bf Rn Rw Ow}
   have hKept' : Kept r tcpReading (l ++ [CallsEv.host he]) (h ++ xs) := by
     have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := hRel.kept.below
     have ka : l.flatMap CallsEv.above = tookAbove tcpReading [] h := hRel.kept.above
-    refine ⟨⟨⟨cs, hreads'⟩, by rw [howed_eq]; exact hRel.kept.allowed.2.1,
+    refine ⟨⟨⟨cs, hreads', hrows.timers_kept.append⟩, by rw [howed_eq]; exact hRel.kept.allowed.2.1,
       by rw [hrep_eq]; exact hRel.kept.allowed.2.2.1, hnd', unmatched,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
       pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2

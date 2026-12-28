@@ -43,7 +43,7 @@ theorem ClosedHost.recoverable
     (host : ClosedHost mem lw cap n s₀ (form Msg cfgOf secret tolPpm cfg) tcpReadingN rowsOk q s l h)
     (t : Nat) : (form Msg cfgOf secret tolPpm cfg).Recoverable l t :=
   topRel_recoverable cfgOf secret tolPpm cfg host.noConn host.owed host.pending host.ordered
-    (last_of_kept host.kept) t
+    (.of_kept host.kept) t
 
 /-- With no reply owed nothing is left to do. -/
 theorem ClosedHost.finished
@@ -51,9 +51,10 @@ theorem ClosedHost.finished
     (form Msg cfgOf secret tolPpm cfg).Finished l := by
   obtain ⟨cs, reads, -⟩ := hostFinished_of_noConn cfgOf secret tolPpm cfg host.noConn host.ordered
   have names := names_nil_of_noConn host.noConn
-  exact ⟨⟨cs, reads, fun _ named => by simp [names] at named, fun _ named => by simp [names] at named⟩,
+  have refusals : RefusalRules cfgOf secret tolPpm cfg l := .of_kept host.kept
+  exact ⟨⟨cs, reads, refusals.runs host.noConn cs, fun _ named => by simp [names] at named, fun _ named => by simp [names] at named⟩,
     host.owed, host.pending, host.ordered,
-    unmatchedIcmp_of_noConn host.noConn, hostThrottle_of_noConn host.noConn, last_of_kept host.kept⟩
+    unmatchedIcmp_of_noConn host.noConn, hostThrottle_of_noConn host.noConn, refusals.2⟩
 
 /-- A call that logs one event of its own steps the relation when the host's queue follows the
 log's. -/
@@ -83,14 +84,14 @@ theorem ClosedHost.step
     rw [toHostLog_append]
     cases own <;> simpa [toHostLog] using host.noConn
   have ordered := nonDecreasing_snoc cfgOf secret tolPpm cfg host.ordered time (Nat.le_max_right _ _)
-  have last := pathAndReceiveOk_append (last_of_kept host.kept) (d := [e])
+  have refusals := (RefusalRules.of_kept host.kept).append (d := [e])
     (by cases own <;> size_quiet) (by cases own <;> receive_quiet)
   obtain ⟨below, above, up⟩ := quiet
   exact
     { rows, reports, putOff, queue, owed := owed', pending, ordered, noConn, rowsHold
       clock := TcpLayerTopClock.clock_step _ host.clock clock time
       kept := kept_step cfgOf secret tolPpm cfg host.kept
-        (topRel_allowed cfgOf secret tolPpm cfg noConn owed' pending ordered last)
+        (topRel_allowed cfgOf secret tolPpm cfg noConn owed' pending ordered refusals)
         (by simpa using below.symm) (by rw [above]; cases own <;> rfl)
         (by rw [up]; cases own <;> exact .nil) (by simpa using down) }
 

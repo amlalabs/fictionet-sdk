@@ -94,8 +94,7 @@ private theorem unsent_rows (rel : TcpRel mem laws config key cookieKey deviceMt
   obtain ⟨_, _, _, again, chose⟩ := tcp_prepare_keeps now base
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (prep.symm.trans again)
   by_cases off : TcpEffect.PutsOff s why
-  · exact (deferred_rows laws chose.toRel.clock_inv.row_now_le
-      ((TcpEffect.Tcp.layer_unsent_puts_off off).symm.trans run)).mono fun _ _ _ => SameSend.resting
+  · exact deferred_rows laws chose.toRel.clock_inv.row_now_le ((TcpEffect.Tcp.layer_unsent_puts_off off).symm.trans run)
   have refused := RowsRel.of_unsent_sent off base.toRel prep chose.toRel run
   have one {i : Usize} {old row : conn.Conn Bf Rn} (slot : SlotSome mem s i old) (shape : RefusedSent mem s i old row) :
       Resting old row := by

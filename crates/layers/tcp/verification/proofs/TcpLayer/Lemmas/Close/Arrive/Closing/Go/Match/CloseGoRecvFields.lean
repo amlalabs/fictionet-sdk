@@ -185,19 +185,19 @@ theorem close_go_keep_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  obtain ⟨ack, step', c2', hstep', _, hout, hin2, _, _, _, _, _, _, _, _, _, ackRepair⟩ :=
+  obtain ⟨ack, step', c2', hstep', _, hout, hin2, _, _, _, _, _, _, _, _, ackRepair⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
       lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
       env.cong env.rtt_valid env.rtt_bounded hflight
-  have ackMss := (TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_probe_answer_spec _ _ _ _
+  have ackMss := TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_mss_spec _ _ _ _
     lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
     (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
     env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
     (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-    env.cong env.rtt_valid env.rtt_bounded hflight hgo).2.2
+    env.cong env.rtt_valid env.rtt_bounded hflight hgo
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2

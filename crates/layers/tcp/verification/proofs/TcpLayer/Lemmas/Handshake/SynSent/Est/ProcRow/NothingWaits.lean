@@ -18,11 +18,12 @@ theorem userTimeoutDeadline_syn_acked {B E : Type} {before after : conn.Conn B E
     (acked : after.send.una.val = after.send.max.val)
     (handoff : after.retrans.first_handoff = before.retrans.first_handoff)
     (first : DeferredFirst before.retrans.first_handoff before.send.una before.send.max)
-    (sent : before.send.una.val < before.send.max.val) (probes : after.probes_unanswered = 0#u8) :
+    (sent : before.send.una.val < before.send.max.val) (probes : after.probes_unanswered = 0#u8)
+    (unprobed : after.retrans.probe_ms = 0#u64) :
     userTimeoutDeadline after = seq.FAR.val := by
   have none : TcpEffect.undelivered after = false := Bool.eq_false_iff.mpr fun waits =>
     (TcpEffect.undelivered_iff.mp waits).elim (fun more => more.ne acked)
-      (fun put => sent.ne (congrArg UScalar.val (first (handoff.symm.trans put))))
+      (·.elim (fun put => sent.ne (congrArg UScalar.val (first (handoff.symm.trans put)))) (absurd unprobed))
   simp [userTimeoutDeadline, none, probes]
 
 end TcpLayerTopHandshakeSynSentEstProcRow

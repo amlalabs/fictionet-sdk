@@ -48,7 +48,7 @@ RFC 9293 §3.10.7.3, SYN-SENT, first check: "If the ACK bit is set, If SEG.ACK =
 ISS or SEG.ACK > SND.NXT, send a reset (unless the RST bit is set, if so drop
 the segment and return) <SEQ=SEG.ACK><CTL=RST> and discard the segment." The
 Rust (`arrive.Conn.arrive_syn_sent`) leaves the row as it was except
-`owes := true` (`TcpLayerTopHandshakeConnRstSlots.rowMatchesInc_owes` carries the match over that); the host
+`owes := true` (`TcpLayerTopFrameHost.rowMatchesInc_owes` carries the match over that); the host
 queues the reset. The log gains `CallsEv.connRstOwe`: `.received x m` with
 `.replyRst`, then `.sent tx more` for the reset `tx = replyRstTx ...`.
 

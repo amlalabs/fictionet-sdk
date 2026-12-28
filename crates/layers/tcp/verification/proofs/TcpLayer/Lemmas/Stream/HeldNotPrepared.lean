@@ -58,7 +58,7 @@ theorem not_prepared {Bf Rn : Type}
     obtain ⟨syn, seq⟩ := TcpLayerTopTimersBurstSent.plan_unsent_syn iR iM eR eM source built.plan
       planned (by rw [send]; exact next)
       (by rw [sourceState]; intro closing; rw [state] at closing; cases closing)
-    refine gate ?_ (Or.inr (syn_occupies syn)) ?_ blocked
+    refine gate ?_ (.inr (.inl (syn_occupies syn))) ?_ blocked
     · rw [seq, send]
       exact sent
     · intro exempt

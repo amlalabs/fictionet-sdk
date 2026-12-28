@@ -95,7 +95,9 @@ theorem utd_congr (c d : conn.Conn B E)
   have hnc : TcpEffect.halfOpenPassive c = false := by
     simp [TcpEffect.halfOpenPassive, TcpEffect.inSynReceived, show c.incarnation.state = .SynSent from hc]
   unfold userTimeoutDeadline
-  simp [TcpEffect.undelivered, TcpEffect.undeliveredSince_of_syn hcu, TcpEffect.undeliveredSince_of_syn hdu, hc, hd, hnc, hnp, hcu, hdu, h1, h2, h3, h4, h5, h6, h7, h8, h9]
+  simp [TcpEffect.undelivered, TcpEffect.undeliveredSince_of_syn hcu, TcpEffect.undeliveredSince_of_syn hdu,
+    TcpEffect.probing_of_una_le_iss (Nat.le_of_eq (congrArg UScalar.val hcu)),
+    TcpEffect.probing_of_una_le_iss (Nat.le_of_eq (congrArg UScalar.val hdu)), hc, hd, hnc, hnp, hcu, hdu, h1, h2, h3, h4, h5, h6, h7, h8, h9]
 
 theorem utd_far_of_utm (d : conn.Conn B E) (h : d.user_timeout_ms = seq.FAR) :
     userTimeoutDeadline d = seq.FAR.val := by
@@ -120,11 +122,9 @@ theorem kad_far (d : conn.Conn B E) (hd : d.state = .SynReceived) :
   unfold keepAliveDeadline
   simp [hd]
 
-theorem kav_far (c : conn.Conn B E) (h1 : c.keep_alive_owed = .No) (h2 : c.state = .SynSent) :
-    TcpLayerTopCloseArriveSpec.keepAliveVal c = seq.FAR := by
-  simp [TcpLayerTopCloseArriveSpec.keepAliveVal, TcpEffect.keepAliveAt, TcpEffect.keepAliveDue,
-    TcpEffect.eligibleFlag, show c.incarnation.keep_alive_owed = .No from h1,
-    show c.incarnation.state = .SynSent from h2]
+theorem kav_far (c : conn.Conn B E) (state : c.state = .SynSent) :
+    TcpLayerTopCloseArriveSpec.keepAliveVal c = seq.FAR :=
+  TcpEffect.keepAliveAt_ineligible (by change TcpEffect.eligibleFlag c.state = _; rw [state]; rfl)
 
 end
 
@@ -263,7 +263,7 @@ theorem crossing_native {B E : Type}
         incarnation.last_heard := clock,
         incarnation.idle_timeout_from := clock,
         incarnation.keep_alive_from := clock, incarnation.last_keep_alive := seq.FAR }
-    have hka : TcpLayerTopCloseArriveSpec.keepAliveVal C1 = seq.FAR := kav_far C1 rfl hst
+    have hka : TcpLayerTopCloseArriveSpec.keepAliveVal C1 = seq.FAR := kav_far C1 hst
     have hidv' : tm.idle.val = min (TcpLayerTopCloseArriveSpec.keepAliveVal C1).val
         (TcpLayerTopCloseArriveSpec.userTimeoutVal C1).val := hidv
     have hut : after.user_timeout_at = TcpLayerTopCloseArriveSpec.userTimeoutVal C1 := by

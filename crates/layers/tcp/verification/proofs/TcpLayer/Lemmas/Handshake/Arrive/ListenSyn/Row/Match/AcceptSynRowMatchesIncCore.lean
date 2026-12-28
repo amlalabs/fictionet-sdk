@@ -40,6 +40,8 @@ theorem rowMatchesInc_finish_listener_handoff {mem : memory.Memory M Bf Rn Rw Ow
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm recipient inc := by
   obtain ⟨_, shape⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ _ refreshed
   rw [shape]
-  exact { matched with syn_recv_reopened := fun _ _ => rfl }
+  exact { matched with
+    syn_recv_reopened := fun _ _ => rfl
+    window_probe_sync := matched.window_probe_sync.row_frame (fun four up => ⟨four, up⟩) rfl rfl }
 
 end TcpLayerTopHandshakeArriveListenSyn

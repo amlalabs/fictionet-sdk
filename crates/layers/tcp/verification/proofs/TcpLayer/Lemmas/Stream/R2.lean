@@ -328,7 +328,7 @@ theorem row_r2_new {nm : Nat} {x : Tx}
       rw [hi, hunaIss]
     · show (ourSyns inc.proto).any (·.isSynAck) = false
       exact hnosa
-  have gate := gate seqLt occ' hnx
+  have gate := gate seqLt (occ'.imp_right .inl) hnx
   -- the row's readings
   have hsynIff := TcpLayerTopTimersTickRtoCond.synAcked_false_iff hrm four issUna hlt
   have hr2s := rows.retrans_limits_wf at_ row slot
@@ -339,8 +339,8 @@ theorem row_r2_new {nm : Nat} {x : Tx}
   have hans := (hrm.alive_sync four).2.2.1 noTw
   have hzwr := TcpLayerTopTimersTickRecordInputs.zeroWindowRegime_eq_rtoZwp hrm four noTw issUna hlt
   have hprobe := (hrm.retrans_sync four hlt).2.1
-  by_cases hanswered : row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
-  · exact Or.inr (by rw [hproto]; exact hans.mp hanswered)
+  by_cases hanswered : row.send.window = 0#u64 ∧ TcpEffect.resendAnswered row = true
+  · exact Or.inr (by rw [hproto]; exact hans.mp (hanswered.imp_right (TcpEffect.resendAnswered_iff.mp · |>.1)))
   left
   rw [hxt]
   by_contra hreach

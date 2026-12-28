@@ -1,43 +1,15 @@
-import RfcFormTcpCalls.PathAndReceive
-import TcpProtoSpec.SendStream
 import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Inv.TopInv.RowClauses.Frame
-import FictionetLayerTcp
-import RfcFormTcpReading
-import RfcFormTcpHeldReadings
-import StorageLaws
-import RttProofs
-import TcpSegment
-import TcpProtoSpec.Cubic
-import AddressOctets
-import Pool
-import TcpProtoSpec.SackRecovery
-import CodecMeaning.Copy
-import Sockets.Spec.Core
-import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
-import TcpLayer.Inv.TopInv.OfFrame
-import TcpLayer.Inv.TopInv.RowCongestionHistory
-import TcpLayer.Inv.TopInv.RowsInv
-import TcpLayer.Inv.TopInv.SynAckHeldReads
-import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
-import TcpLayer.Inv.TopInv.TaggedList
-import TcpLayer.Inv.TopInv.TcpTopRel
-import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Deadlines
 import TcpLayer.Lemmas.ClockFrame
-import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Data.RelOnTime
 import TcpLayer.Lemmas.Data.Rfc.HostReadsSnocConnDataUser
-import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Data.User.Helpers.IdleLater
 import TcpLayer.Lemmas.Data.User.Helpers.RetransRtoSnocDataUser
-import TcpLayer.Lemmas.Recoverable.Host.Lists
-import TcpLayer.Lemmas.Recoverable.Recoverable
-import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowsInvKeep
-import TcpLayer.Lemmas.Cookie.NoRebuilt
-import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Late.AnsweredKept
+import TcpLayer.Lemmas.Late.Window.RowShut
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -48,7 +20,6 @@ open TcpLayerTopDataKept TcpLayerTopDataRelOnTime
 
 set_option autoImplicit false
 
-variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataUserHelpers
@@ -105,15 +76,14 @@ theorem live_dataUser_step_invs
     (hr_bound : row'.bound = row.bound)
     (hr_agreed : row'.agreed = row.agreed)
     (hr_ts_offset : row'.send_cold.ts_offset = row.send_cold.ts_offset)
-    (hr_timers : row'.timers = row.timers)
+    (hr_timers : row'.timers = { row.timers with idle := row'.timers.idle, wake := row'.timers.wake })
     (hr_tw_at_far : row'.tw_at_far = row.tw_at_far)
     (hr_settings : row'.settings = row.settings)
     (hr_reset : row'.reset = row.reset)
     (hr_reports : row'.reports = row.reports)
     (hr_retrans : row'.retrans = row.retrans)
     (hr_reopen : row'.reopen = row.reopen)
-    (hr_ka_at : row'.keep_alive_at = row.keep_alive_at)
-    (hr_ut_at : row'.user_timeout_at = row.user_timeout_at)
+    (hr_idle : TcpLayerTopDataUser.IdleLater row row')
     (hr_ut_ms : row'.user_timeout_ms = row.user_timeout_ms)
     (hr_ka_ms : row'.keep_alive_ms = row.keep_alive_ms)
     (hr_probes : row'.probes_unanswered = row.probes_unanswered)
@@ -121,7 +91,6 @@ theorem live_dataUser_step_invs
     (hr_def : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hr_owes : row.owes = true → row'.owes = true)
     (hr_ack : row.ack_owed = true → row'.ack_owed = true)
-    (hr_idle_eq : IdleEligibleOrUserTimeoutActive row → IdleEligibleOrUserTimeoutActive row')
     (hr_iss : row'.send.iss = row.send.iss)
     (hr_una : row'.send.una = row.send.una)
     (hr_next : row'.send.next = row.send.next)
@@ -223,6 +192,18 @@ theorem live_dataUser_step_invs
   have ht_eq : now1.val = t := by rw [hnow1, hclock.clock_eq]; rfl
   have hto_snoc : toHostLog (l ++ [ev]) = toHostLog l ++ [hev] := by
     rw [toHostLog_append]; rfl
+  have hr_probing (on : TcpEffect.probing row = true) : TcpEffect.probing row' = true := by
+    obtain ⟨shut, idle, acked, waits⟩ := TcpEffect.probing_iff_waits.mp on
+    refine TcpEffect.probing_iff_waits.mpr ⟨hr_window.trans shut, hr_max.trans (idle.trans hr_una.symm), ?_,
+      waits.mono hr_sbuf_le ?_ hr_fin fun at_ _ before => ?_⟩
+    · change row'.send.iss.val < row'.send.una.val
+      rw [hr_iss, hr_una]
+      exact acked
+    · change row'.send.next.val - row'.send.una.val ≤ _
+      rw [hr_next, hr_una]
+    · change row'.send.next.val ≤ _
+      rw [hr_next]
+      exact before
   have hrec_id : slotRecordId nm.row row = tcpNameId nm := by
     unfold slotRecordId; rw [hgen]
   have hrec_id' : slotRecordId nm.row row' = tcpNameId nm := by
@@ -275,11 +256,6 @@ theorem live_dataUser_step_invs
     rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl
   obtain ⟨ost, host, hlen_o, hrep_o, hnod_o, hab_l, hab_r⟩ := hqueue.owed_match
   obtain ⟨prs, hprs, hnod_p, hpend_p, hmem_p⟩ := hqueue.pending_reports_match
-  have hallowed : r.Allowed (l ++ [ev]) :=
-    ⟨⟨cs', hreads'⟩, ⟨ost, owedState_snoc_host host hnod_hev⟩,
-     ⟨prs, pendingReports_snoc_host hprs⟩, hnd', unmatchedIcmpOk_append unmatched (by simp [ev]),
-     TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathAndReceiveOk_append pathOk (by simp [ev, CallsEv.sizeQuiet])⟩
   have hslot_rel : ∀ i r0, SlotSome mem s' i r0 →
       (i = nm.row ∧ row' = r0) ∨ (i ≠ nm.row ∧ SlotSome mem s i r0) := by
     intro i r0 hs'
@@ -306,6 +282,11 @@ theorem live_dataUser_step_invs
   have clockLe : s.clock.val ≤ s'.clock.val := by
     rw [hclk, hnow1]
     exact Nat.le_max_right _ _
+  have blocked {clock : U64} (held : TcpLayerTopStreamResendGate.R2Blocked row clock) :
+      TcpLayerTopStreamResendGate.R2Blocked row' clock :=
+    held.frame_fields hr_una hr_iss hr_window hr_answered
+      hr_max (congrArg (·.probe_since) hr_retrans) (congrArg (·.retry_since) hr_retrans)
+      (congrArg (·.r2_syn_ms) hr_retrans) (congrArg (·.retransmissions) hr_retrans) (congrArg (·.r2_ms) hr_settings)
   have carryRto (old : RtoProgressClock row s.clock) : RtoProgressClock row' s'.clock :=
     old.of_frame (by rw [hr_rto]) (fun hold => hr_hold.trans hold) clockLe
   have hclock' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ [ev]) := by
@@ -382,6 +363,10 @@ theorem live_dataUser_step_invs
         exact (hqueue.deferred_timers nm.row row hslot (hr_state ▸ hne) (hr_def ▸ hdef)).frame
           hr_state (by rw [hr_timers]) hr_tw_at_far (by rw [hr_timers])
           (by rw [hr_una, hr_max, hr_retrans]; exact id)
+          fun past => TcpLayerLate.probePast_queued past hreads (hcs_nm ▸ List.mem_append_right _ List.mem_cons_self)
+            hmatch0 (hrows.slot_wf nm.row row hslot).connected
+            (hdue.window_waits nm.row row last ⟨hslot, hne_cl, by rw [hrec_id, hcs_nm, List.getLast?_concat], hrec_id ▸ hmatch0⟩)
+            hr_state hr_window hr_max hr_una hr_iss hr_retrans (by simp only [TcpEffect.rtoMs]; rw [hr_rto]) (by rw [hr_timers])
       · exact hqueue.deferred_timers i r0 hs hne hdef
     · intro hrf i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hieq, hreq⟩ | ⟨_, hs⟩
@@ -581,6 +566,7 @@ theorem live_dataUser_step_invs
       (sends := hrows.sends_covered.quiet (inc' := last') (added := []) (fun n => (hnames_eq n).mp) hcs_nm
         (by simp [cs', last']) (fun n ne _ => by simp [cs', ne]) rfl
         (by rw [hproto_last', List.append_nil]))
+      (kept := hrows.timers_kept.records_key currentFrame |>.append)
       (firsts := hrows.first_values.sends (inc' := last') (added := []) (fun n => (hnames_eq n).mp) hcs_nm
         (by simp [cs', last']) (fun n ne _ => by simp [cs', ne]) rfl
         (by rw [hproto_last', List.append_nil])) (fun _ hnm => (hnames_eq _).mp hnm)
@@ -707,11 +693,16 @@ theorem live_dataUser_step_invs
             obtain ⟨inc0, hgl0, hm0, _⟩ := (hrows.connected hs hft).matched
             rw [hgl0] at hgl; obtain rfl := Option.some.inj hgl; exact hm0
         exact hrows.reopen_saved_sync i r0 inc' ⟨hs, hact.2.1, hgl, hm⟩ hftw
+  have hallowed : r.Allowed (l ++ [ev]) :=
+    ⟨⟨cs', hreads', hrows'.timers_kept⟩, ⟨ost, owedState_snoc_host host hnod_hev⟩,
+     ⟨prs, pendingReports_snoc_host hprs⟩, hnd', unmatchedIcmpOk_append unmatched (by simp [ev]),
+     TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
+      pathAndReceiveOk_append pathOk (by simp [ev, CallsEv.sizeQuiet])⟩
   have hnb' : NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev]) := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc' hact hne_far
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
-      · obtain ⟨t_arm, hta, hle⟩ := hnb.rto_floor nm.row row last hact0 (hr_timers ▸ hne_far)
+      · obtain ⟨t_arm, hta, hle⟩ := hnb.rto_floor nm.row row last hact0 (congrArg (·.retransmit) hr_timers ▸ hne_far)
         exact ⟨t_arm, Nat.le_trans hta hnow_mono, by
           rw [hr_timers]
           exact (min_le_min_right _ (Nat.add_le_add_left (rtoFloorOf_mono
@@ -719,7 +710,7 @@ theorem live_dataUser_step_invs
       · exact hnb.rto_floor i r0 inc' hact0 hne_far
     · intro i r0 inc' hact hne_far
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
-      · obtain ⟨t_arm, hta, hle⟩ := hnb.persist_floor nm.row row last hact0 (hr_timers ▸ hne_far)
+      · obtain ⟨t_arm, hta, hle⟩ := hnb.persist_floor nm.row row last hact0 (congrArg (·.persist) hr_timers ▸ hne_far)
         exact ⟨t_arm, Nat.le_trans hta hnow_mono, by rw [hr_timers]; exact hle⟩
       · exact hnb.persist_floor i r0 inc' hact0 hne_far
     · intro i r0 inc' hact
@@ -727,7 +718,7 @@ theorem live_dataUser_step_invs
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · intro finite
         rw [hr_max, hr_una, hr_timers]
-        exact ((hnb.persist_at_una nm.row row last hact0).clock_mono clock (hr_timers ▸ finite)).imp_left (.imp_right
+        exact ((hnb.persist_at_una nm.row row last hact0).clock_mono clock (congrArg (·.persist) hr_timers ▸ finite)).imp_left (.imp_right
           (·.mono hr_sbuf_le (by rw [hr_next, hr_una]) hr_fin fun _ _ => (congrArg UScalar.val hr_next).le.trans))
       · exact (hnb.persist_at_una i r0 inc' hact0).clock_mono clock
     · intro i r0 inc' hact htw
@@ -741,27 +732,29 @@ theorem live_dataUser_step_invs
       · exact hnb.time_wait_only i r0 hs hne
     · intro i r0 hs' hcl
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-      · rw [hr_ut_at] at hcl
-        have hr_und : TcpEffect.undelivered row' = TcpEffect.undelivered row := by
+      · have hr_und : TcpEffect.undelivered row' = TcpEffect.undelivered row := by
           unfold TcpEffect.undelivered
-          change (decide (row'.send.max > row'.send.una) ||
-            match row'.retrans.first_handoff with | .None => false | .Deferred => true) = _
+          change ((decide (row'.send.max > row'.send.una) ||
+            match row'.retrans.first_handoff with | .None => false | .Deferred => true) ||
+              (row'.retrans.probe_ms != 0#u64)) = _
           rw [hr_max, hr_una, hr_retrans]
           rfl
         rw [hr_ut_ms, hr_state, hr_und, hr_ka_ms, hr_probes]
-        exact hnb.user_timeout_valid nm.row row hslot hcl
+        exact hnb.user_timeout_valid nm.row row hslot (hr_idle.user_timeout hcl)
       · exact hnb.user_timeout_valid i r0 hs hcl
     · intro i r0 hs' hne_far
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-      · obtain ⟨hel, t_arm, hta, hlt⟩ := hnb.idle_positive_and_eligible nm.row row hslot (hr_timers ▸ hne_far)
-        exact ⟨hr_idle_eq hel, t_arm, Nat.le_trans hta hnow_mono, by rw [hr_timers]; exact hlt⟩
+      · obtain ⟨hel, t_arm, hta, hlt⟩ := hnb.idle_positive_and_eligible nm.row row hslot (hr_idle.ran hne_far)
+        exact ⟨hr_idle.eligible hne_far hel, t_arm, Nat.le_trans hta hnow_mono, Nat.lt_of_lt_of_le hlt hr_idle.later⟩
       · exact hnb.idle_positive_and_eligible i r0 hs hne_far
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
       · exact ⟨hr_idle_exact.1, hr_idle_exact.2.1, hr_idle_exact.2.2.1, hr_idle_exact.2.2.2,
           KaOwedDue.frame (hnb.idle_deadlines_exact nm.row row hslot).2.2.2.2 hr_ka_owed hr_max hr_una
             hr_ka_from hr_ka_ms hr_lka hr_rto hnow_mono hr_probes
-            (fun kept eligible => (kept (hr_state ▸ eligible)).imp hr_owes (by rw [hr_def]; exact id))⟩
+            (fun kept ⟨eligible, flight, quiet⟩ => (kept ⟨(congrArg TcpEffect.KeepAliveEligible hr_state).mp eligible, hr_max.symm.trans (flight.trans hr_una),
+              Bool.eq_false_iff.mpr fun on => Bool.eq_false_iff.mp quiet (hr_probing on)⟩).imp hr_owes
+                (by rw [hr_def]; exact id))⟩
       · exact hnb.idle_deadlines_exact i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
@@ -769,7 +762,7 @@ theorem live_dataUser_step_invs
       · exact hnb.rtt_min_floor i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-      · rw [hr_timers]; exact hnb.timers_wake_eq nm.row row hslot
+      · exact hr_idle.wake (hnb.timers_wake_eq nm.row row hslot)
       · exact hnb.timers_wake_eq i r0 hs
   have hdue' : DueInv deviceMtu mem laws s' cs' (l ++ [ev]) := by
     have hsub : ∀ x ∈ l, x ∈ l ++ [ev] := fun x hx => List.mem_append_left _ hx
@@ -777,7 +770,7 @@ theorem live_dataUser_step_invs
       rintro (h1 | h2)
       · exact Or.inl (hr_owes h1)
       · exact Or.inr (by rw [hr_def]; exact h2)
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc' hact how
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · rw [hproto_last'] at how
@@ -840,33 +833,6 @@ theorem live_dataUser_step_invs
         · exact Or.inr (Or.inr (by rw [hr_state]; exact d))
       · exact (hdue.unacked_retransmit_armed i r0 inc' hact0 hlt).imp_right
           (fun h => h.imp_left (fun c => c.clock_mono clockLe))
-    · intro i r0 inc' b hact hpw hpos
-      rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
-      · rw [hproto_last'] at hpw
-        rcases hr_zwp hpos with hpos0 | how'
-        · obtain ⟨ha, hb⟩ := hdue.zwp_armed nm.row row last b hact0 hpw hpos0
-          refine ⟨fun heq => ?_, fun hlt => ?_⟩
-          · rcases ha (by rw [← hr_una, ← hr_next]; exact heq) with x | y | w | z
-            · exact Or.inl (hr_rod x)
-            · exact Or.inr (Or.inl (by rw [hr_timers]; exact y))
-            · exact Or.inr (Or.inr (Or.inl ⟨by rw [hr_una, hr_max]; exact w.1, by rw [hr_timers]; exact w.2⟩))
-            · exact Or.inr (Or.inr (Or.inr (carryRto z)))
-          · rcases hb (by rw [← hr_una, ← hr_next]; exact hlt) with x | y | z
-            · exact Or.inl (hr_rod x)
-            · exact Or.inr (Or.inl (by rw [hr_timers]; exact y))
-            · exact Or.inr (Or.inr (carryRto z))
-        · exact ⟨fun _ => Or.inl (Or.inl how'), fun _ => Or.inl (Or.inl how')⟩
-      · obtain ⟨ha, hb⟩ := hdue.zwp_armed i r0 inc' b hact0 hpw hpos
-        refine ⟨fun heq => ?_, fun hlt => ?_⟩
-        · rcases ha heq with x | y | hrt_zwp | z
-          · exact Or.inl x
-          · exact Or.inr (Or.inl y)
-          · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-          · exact Or.inr (Or.inr (Or.inr (z.clock_mono clockLe)))
-        · rcases hb hlt with x | y | z
-          · exact Or.inl x
-          · exact Or.inr (Or.inl y)
-          · exact Or.inr (Or.inr (z.clock_mono clockLe))
     · intro i r0 inc' hact
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · have kept := hdue.window_waits nm.row row last hact0
@@ -877,30 +843,53 @@ theorem live_dataUser_step_invs
         have added : entries last'.log = entries last.log ++ [e] := by
           change entries (last.carried ++ (last.own ++ [.entry e])) = _
           rw [← List.append_assoc, entries_snoc_entry]; rfl
+        have opening := fun opens : r0.state = .SynSent => hr_state.symm.trans opens
+        have retransmit : row.timers.retransmit.val ≤ r0.timers.retransmit.val := by rw [hr_timers]
+        have put_off : PutOffKept row r0 := .of_same hr_retrans hr_hold (by rw [hr_timers])
         rcases hr_sent with quiet | owes
         · rw [added]
           exact (kept.host hrows (hclock.row_now_le nm.row row hslot) hact0 (by simpa using quiet) dated).of_frame hr_rod
-            hr_now (by rw [hr_retrans]) (by simp only [TcpEffect.rtoMs_val]; rw [hr_rto]) hr_hold (by rw [hr_timers])
-            (.inl (by rw [hr_timers])) (by rw [hr_retrans]) (by rw [hr_retrans]) hr_ts_bytes_at (hr_state.trans ·) hr_owes
+            hr_now (by rw [hr_retrans]) (by simp only [TcpEffect.rtoMs]; rw [hr_rto]) hr_hold (by rw [hr_timers])
+            (.inl (by rw [hr_timers])) (by rw [hr_retrans]) (by rw [hr_retrans])
+            (by rw [hr_retrans]) (by rw [hr_retrans]) hr_ts_bytes_at (hr_state.trans ·) hr_owes
+            (fun opens => ⟨opening opens, .inl (by rw [hr_timers])⟩)
+            (stopped := fun ⟨owed, held⟩ => .inl ⟨by rwa [show r0.incarnation.retrans = _ from hr_retrans], blocked held⟩)
+            (counts := put_off)
         · by_cases four : HasFourTuple row.state
           · rw [added]
-            exact kept.owing owes
-              (by rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> simp [NoSegment])
+            have segments : ∀ e' ∈ [e], NoSegment e' := by
+              rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> simp [NoSegment]
+            exact kept.owing owes segments
               (fun e' new => (((hrows.slot_wf nm.row row hslot).connected four).una_since.trans
                 (hclock.row_now_le nm.row row hslot)).trans (dated e' new))
+              (fun _ timed => .append (segments := segments) <| timed.frame rfl
+                { ready := fun _ => .inl owes
+                  now := hr_now
+                  una_since := by rw [hr_retrans]
+                  rto := by simp only [TcpEffect.rtoMs]; rw [hr_rto]
+                  hold := .inl ⟨fun on => ⟨hr_hold.trans on, retransmit⟩, .inl retransmit⟩
+                  persist := .inl (by rw [hr_timers])
+                  ms := by rw [hr_retrans]
+                  owed := by rw [hr_retrans]
+                  stopped := fun _ => .inr (.inl owes)
+                  put_off := put_off })
               hr_now (by rw [hr_retrans])
-              (fun held => .inl (held.of_frame hr_hold (by rw [hr_timers]) (by rw [hr_timers]))) (by rw [hr_timers]) (by rw [hr_retrans]) (by rw [hr_retrans])
-              hr_ts_bytes_at (hr_state.trans ·)
+              (fun held => .inl (held.of_frame (fun on => ⟨hr_hold.trans on, retransmit⟩) (by rw [hr_timers]))) (by rw [hr_timers])
+              (by rw [hr_retrans]) (by rw [hr_retrans]) (by rw [hr_retrans]) (by rw [hr_retrans])
+              (uncounted := fun _ _ counts => (put_off counts).1)
+              hr_ts_bytes_at (hr_state.trans ·) opening
           · refine .of_opening hact.2.2.2 (.inl (hr_state.trans ?_))
-            cases state : row.state <;> simp_all [HasFourTuple]
+              fun opens => by rw [hr_timers]; exact kept.opening (opening opens)
+            exact not_not.mp fun listens => four (four_of_live hact0.2.1 listens)
       · exact hdue.window_waits i r0 inc' hact0
     · intro i r0 inc' hact hfq
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · rcases hdue.fin_queued_progress nm.row row last hact0 (hr_fin ▸ hfq) with a | b | c | d
         · exact Or.inl (hr_rod a)
         · exact Or.inr (Or.inl (by rw [hr_una, hr_max]; exact b))
-        · exact Or.inr (Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs c (by rw [hr_timers]) hr_hold)))
-        · exact Or.inr (Or.inr (Or.inr (by rw [hclk, hnow1, hr_rto]; omega)))
+        · exact Or.inr (Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs c (by rw [hr_timers]) hr_hold
+            (by rw [hr_retrans]) (by rw [hr_timers]))))
+        · exact Or.inr (Or.inr (Or.inr (d.trans clockLe)))
       · rcases hdue.fin_queued_progress i r0 inc' hact0 hfq with a | b | c | d
         · exact Or.inl a
         · exact Or.inr (Or.inl b)
@@ -930,10 +919,7 @@ theorem live_dataUser_step_invs
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · refine (hdue.resend_kept nm.row row last hact0).of_frame hr_rod clockLe
           (state := by rw [hr_state]; exact id) (iss := hr_iss) (una := hr_una) (next := hr_next) (max := hr_max)
-          (blocked := fun held => .inr (held.frame_fields hr_una hr_iss hr_window hr_answered
-            (congrArg (·.probe_since) hr_retrans) (congrArg (·.retry_since) hr_retrans)
-            (congrArg (·.r2_syn_ms) hr_retrans) (congrArg (·.retransmissions) hr_retrans)
-            (congrArg (·.r2_ms) hr_settings)))
+          (blocked := fun held => .inr (blocked held))
           (answered := TcpLayerLetGo.answered_kept (es := [e]) ?_
             (fun _ => by rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> simp)
             (by rw [hproto_last']; exact fun _ => id))
@@ -965,8 +951,9 @@ theorem live_dataUser_step_invs
         · rcases hdue.unsent_progress nm.row row last hact0 (hr_state ▸ hft) (hr_state ▸ hne) hpos0
               (by rw [← hr_una, ← hr_max]; exact heq) with a | b | c
           · exact Or.inl (hr_rod a)
-          · exact Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs b (by rw [hr_timers]) hr_hold))
-          · exact Or.inr (Or.inr (by rw [hclk, hnow1, hr_rto]; omega))
+          · exact Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs b (by rw [hr_timers]) hr_hold
+              (by rw [hr_retrans]) (by rw [hr_timers])))
+          · exact Or.inr (Or.inr (c.trans clockLe))
         · exact Or.inl (Or.inl how')
       · rcases hdue.unsent_progress i r0 inc' hact0 hft hne hpos heq with a | b | c
         · exact Or.inl a

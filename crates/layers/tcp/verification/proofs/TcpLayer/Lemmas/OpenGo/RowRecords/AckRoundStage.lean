@@ -28,7 +28,7 @@ import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Far
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Stages.AckStall
 import TcpLayer.Lemmas.Close.Arrive.CcSpec.CubicKMsTotalSpec
 import TcpLayer.Lemmas.Close.Arrive.CcSpec.InitRecoveryBudgetValueSpec
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.SelectedTickPlusReceipt
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.States
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.DupCaps.ClearLimitedTransmitTotal
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaTimers
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Inputs.EstAdvCubicSync

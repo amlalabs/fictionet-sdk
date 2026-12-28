@@ -132,18 +132,16 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
       TcpProtoSpec.HostCalls.pendingReports l = some [] →
       TcpProtoSpec.HostCalls.NonDecreasing l →
       ∀ t,
-      (last : TcpProtoSpec.HostCalls.PathAndReceiveOk cfgOf secret tolPpm cfg l none
-        (fun _ _ => False) := by last_kept) →
-      rfc.Recoverable l t := fun hnc hq hprs hnd t last =>
-    topRel_recoverable cfgOf secret tolPpm cfg hnc hq hprs hnd last t
+      (refusals : RefusalRules cfgOf secret tolPpm cfg l := by refusals_kept) →
+      rfc.Recoverable l t := fun hnc hq hprs hnd t refusals =>
+    topRel_recoverable cfgOf secret tolPpm cfg hnc hq hprs hnd refusals t
   have allowedOf : ∀ {l q}, HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l) →
       TcpProtoSpec.HostCalls.owedState l = some { replies := q, aborts := [] } →
       TcpProtoSpec.HostCalls.pendingReports l = some [] →
       TcpProtoSpec.HostCalls.NonDecreasing l →
-      (last : TcpProtoSpec.HostCalls.PathAndReceiveOk cfgOf secret tolPpm cfg l none
-        (fun _ _ => False) := by last_kept) →
-      rfc.Allowed l := fun hnc hq hprs hnd last =>
-    topRel_allowed cfgOf secret tolPpm cfg hnc hq hprs hnd last
+      (refusals : RefusalRules cfgOf secret tolPpm cfg l := by refusals_kept) →
+      rfc.Allowed l := fun hnc hq hprs hnd refusals =>
+    topRel_allowed cfgOf secret tolPpm cfg hnc hq hprs hnd refusals
   -- A call that steps the clock logs an event at the call's clock, which keeps the clock in the log.
   have clkStep : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
       {e : TcpProtoSpec.HostCalls.CallsEv Msg} (now : U64) (s' : Tcp M Bf Rn Rw Ow),

@@ -24,6 +24,7 @@ import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Output.PlanLost
 import TcpLayer.Effect.Output.PlanFirst
 import TcpLayer.Effect.Output.PlanEcnHold
+import TcpLayer.Effect.Output.PlanAsk
 import TcpLayer.Effect.Output.PlanNewTx
 import TcpLayer.Effect.Output.PlanNewText
 import TcpLayer.Effect.Output.PlanNewInitial
@@ -37,8 +38,8 @@ import TcpLayer.Lemmas.PathRetry.PlanFacts
 /-! # Row emit: every planned segment lies in the send window
 
 `plan_window`: every segment `output.Conn.plan` plans (`crates/layers/tcp/src/output.rs`) has no text,
-ends in the open window (`openWindow`), or is one octet at or below SND.UNA (the zero-window probe of
-`plan_first`, the persist probe of `plan_no_resend` with SND.MAX = SND.UNA). Used by the
+ends in the open window (`openWindow`), or is one octet at or below SND.UNA, sent before (the
+retransmission of `plan_first` into a zero window). Used by the
 `DataWindowOk` and `OfferedEdgeOk` clauses of the row emit. -/
 
 open Aeneas Aeneas.Std Result
@@ -58,17 +59,20 @@ variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
 /-- A planned segment carries no text, ends in the open window (`openWindow`), or is one octet at or
-below SND.UNA. -/
+below SND.UNA, with SND.UNA outstanding. -/
 def PlanInWindow (c : conn.Conn B E) (pl : output.Plan) : Prop :=
   pl.text.val = 0 ∨
     pl.seq.val + pl.text.val ≤
       c.incarnation.send.una.val + TcpEffect.openWindow c.incarnation.send ∨
-    (pl.text.val = 1 ∧ pl.seq.val ≤ c.incarnation.send.una.val)
+    (pl.text.val = 1 ∧ pl.seq.val ≤ c.incarnation.send.una.val ∧
+      c.incarnation.send.una.val < c.incarnation.send.max.val)
 
 theorem plan_first_window (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_first iR iM eR eM c = ok (some pl)) : PlanInWindow c pl := by
   match (TcpEffect.plan_first_effect iR iM eR eM c (some pl)).mp h with
-  | .probe .. => exact Or.inr (Or.inr ⟨rfl, le_refl _⟩)
+  | .probe (probe := probe) .. =>
+    simp only [TcpEffect.planFirstZeroWinProbe, Bool.and_eq_true, decide_eq_true_eq] at probe
+    exact Or.inr (Or.inr ⟨rfl, le_refl _, probe.1.1.1.2⟩)
   | .planned (start := start) (room := room) (text := text)
       (room_ok := hroom) (min2_ok := hi6) (again_ok := hp) .. =>
     have hroomv := TcpLayerScoreboard.sub0_val hroom
@@ -118,17 +122,16 @@ theorem piw_next (c : conn.Conn B E) (pl : output.Plan) (hseq : pl.seq = c.incar
   · exact Or.inl h0
   · right; left; rw [hseq]; omega
 
-theorem piw_probe (c : conn.Conn B E) (pl : output.Plan) (hseq : pl.seq = c.incarnation.send.next)
-    (htext : pl.text.val = 1) (hmu : c.incarnation.send.max = c.incarnation.send.una)
-    (hnm : c.incarnation.send.next.val ≤ c.incarnation.send.max.val) : PlanInWindow c pl := by
-  right; right
-  refine ⟨htext, ?_⟩
-  rw [hseq, ← hmu]; exact hnm
-
 theorem plan_ack_zero (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) : pl.text.val = 0 := by
   obtain rfl := TcpEffect.plan_ack_some _ _ _ _ h
   rfl
+
+/-- `plan_ask` plans an empty segment: a closed window's probe or a keep-alive. -/
+theorem plan_ask_zero (c : conn.Conn B E) (pl : output.Plan)
+    (h : output.Conn.plan_ask iR iM eR eM c = ok (some pl)) : pl.text.val = 0 := by
+  obtain ⟨-, -, htext, -⟩ := TcpEffect.plan_ask_some iR iM eR eM h
+  rw [htext]; rfl
 
 theorem plan_ack_text (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) : PlanInWindow c pl :=
@@ -143,9 +146,9 @@ theorem plan_ecn_hold_window (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     | .bare_fin .. =>
       have e := output.Planned.Segment.inj heq; subst e
       exact Or.inl rfl
-    | .keep_alive .. =>
+    | .ask (ask_ok := hk) .. =>
       have e := output.Planned.Segment.inj heq; subst e
-      exact Or.inl rfl
+      exact Or.inl (plan_ask_zero iR iM eR eM _ _ hk)
     | .ack (ack_ok := ho) .. =>
       have e := output.Planned.Segment.inj heq; subst e
       exact plan_ack_text iR iM eR eM _ _ ho
@@ -179,22 +182,15 @@ theorem plan_window (c : conn.Conn B E) (pl : output.Plan)
       out = .Segment pl → PlanInWindow c pl := by
     intro u mss ts_room ep_holds out htail heq
     match htail with
-    | .persist_probe (fits := fits) (persist_guard := hc) (fits_ok := hi0) (min_ok := hf) .. =>
+    | .persist_text (fits := fits) (fits_ok := hi0) (min_ok := hf) .. =>
       have e := output.Planned.Segment.inj heq; subst e
       have hfv := TcpEffect.min64_val hf
-      by_cases hpos : fits > 0#u64
-      · simp only [hpos, ↓reduceIte]
-        rcases TcpLayerSegmentOut.fits_val iR iM eR eM c u mss _ hi0 with h1 | h0
-        · exact piw_next c _ rfl (Or.inr (by dsimp only; omega))
-        · exact Or.inl (by dsimp only; omega)
-      · simp only [hpos, ↓reduceIte]
-        have hmu : c.incarnation.send.max = c.incarnation.send.una := by
-          simp only [TcpEffect.planNewTxPersistGuard, Bool.and_eq_true, decide_eq_true_eq] at hc
-          exact hc.1.1.1.2
-        exact piw_probe c _ rfl (by simp) hmu hnm
-    | .keep_alive .. =>
+      rcases TcpLayerSegmentOut.fits_val iR iM eR eM c u mss _ hi0 with h1 | h0
+      · exact piw_next c _ rfl (Or.inr (by dsimp only; omega))
+      · exact Or.inl (by dsimp only; omega)
+    | .ask (ask_ok := hk) .. =>
       have e := output.Planned.Segment.inj heq; subst e
-      exact Or.inl rfl
+      exact Or.inl (plan_ask_zero iR iM eR eM c _ hk)
     | .ack (ack_ok := ho) .. =>
       have e := output.Planned.Segment.inj heq; subst e
       exact Or.inl (plan_ack_zero iR iM eR eM c _ ho)
@@ -259,18 +255,11 @@ theorem plan_window (c : conn.Conn B E) (pl : output.Plan)
         rcases htv with h0 | h1
         · exact Or.inl h0
         · exact piw_next _ _ rfl (Or.inr h1.1)
-      | .persist (fits := fits) (persist_guard := hc) (fits_ok := hf) .. =>
+      | .persist (fits := fits) (fits_ok := hf) .. =>
         have e := output.Planned.Segment.inj heq; subst e
-        by_cases hpos : fits > 0#u64
-        · simp only [hpos, ↓reduceIte]
-          rcases TcpLayerSegmentOut.fits_val iR iM eR eM _ _ _ _ hf with h1 | h0
-          · exact piw_next _ _ rfl (Or.inr h1)
-          · exact Or.inl h0
-        · simp only [hpos, ↓reduceIte]
-          have hmu : c.incarnation.send.max = c.incarnation.send.una := by
-            simp only [TcpEffect.planNewTextPersistGuard, Bool.and_eq_true, decide_eq_true_eq] at hc
-            exact hc.1.1.2
-          exact piw_probe _ _ rfl (by simp) hmu hnm
+        rcases TcpLayerSegmentOut.fits_val iR iM eR eM _ _ _ _ hf with h1 | h0
+        · exact piw_next _ _ rfl (Or.inr h1)
+        · exact Or.inl h0
       | .keep_alive .. =>
         have e := output.Planned.Segment.inj heq; subst e
         exact Or.inl rfl

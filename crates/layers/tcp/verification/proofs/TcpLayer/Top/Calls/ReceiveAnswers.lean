@@ -47,7 +47,7 @@ theorem received_is_event (before : Kept (tcpForm config key cookieKey deviceMtu
       Quiet (between.map Tagged.ev) ∧ x.ev = .entry (.user t (.receive (tcpOcts (out.take n.val)))) ∧
       ∀ y ∈ later, ∀ t' d, y.ev ≠ .entry (.user t' (.receive d)) := by
   obtain ⟨below, above, up, -⟩ := before.step after
-  obtain ⟨⟨⟨⟨ds, reads⟩, -⟩, -⟩, -⟩ := after.allowed
+  obtain ⟨⟨⟨⟨ds, reads, -⟩, -⟩, -⟩, -⟩ := after.allowed
   rw [project_append, toHostLog_append] at reads
   obtain ⟨u, told, one⟩ : ∃ u, tcpReadingWithSettle.up (.answer (.inl (.Received n, out))) u ∧
       es.flatMap (tcpForm config key cookieKey deviceMtu).up = [u] := by
@@ -67,7 +67,7 @@ theorem received_adds (before : Kept (tcpForm config key cookieKey deviceMtu) tc
     receivedOn es nm = tcpOcts (out.take n.val) := by
   unfold receivedOn
   obtain ⟨between, x, later, t, next, quiet, receive, none_⟩ := received_is_event before after
-  obtain ⟨⟨⟨⟨_, reads⟩, -⟩, -⟩, -⟩ := after.allowed
+  obtain ⟨⟨⟨⟨_, reads, -⟩, -⟩, -⟩, -⟩ := after.allowed
   rw [project_append, toHostLog_append] at reads
   have member : x ∈ subLog (tcpNameId nm) (toHostLog (project es)) := by rw [next]; simp
   have record := reads.1 _ (mem_names_of_conn_mem
@@ -102,7 +102,7 @@ theorem received_gives_unread (rel : TcpRel mem laws config key cookieKey device
       (h ++ [.above (.call (.inl (.ReceiveRead nm count, data))), .up (.answer (.inl (.Received n, out)))])) :
     out.take n.val <+: TcpLayerTopDataRing.ringBytes (bufLaw laws) row.recv_buffer := by
   obtain ⟨between, x, later, t, next, quiet, receive, -⟩ := received_is_event rel.1 after
-  obtain ⟨⟨⟨⟨ds, reads⟩, -⟩, -⟩, -⟩ := after.allowed
+  obtain ⟨⟨⟨⟨ds, reads, -⟩, -⟩, -⟩, -⟩ := after.allowed
   rw [project_append, toHostLog_append] at reads
   exact tcpOcts_injective (receive_gives_unread rel read owned next quiet receive reads)
 

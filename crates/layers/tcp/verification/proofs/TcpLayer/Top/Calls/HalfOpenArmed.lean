@@ -31,7 +31,7 @@ theorem half_open_armed (rel : TcpRel mem laws config key cookieKey deviceMtu s 
   obtain ⟨cs, reads, rows, notBefore, due⟩ := base.witness
   have slot : SlotSome mem s at_ row := ⟨count, counted, inside, read⟩
   have open_ : row.state ≠ .Closed := by rw [show row.state = .SynReceived from halfOpen]; nofun
-  obtain ⟨inc, active, -⟩ := TcpLayerAcceptance.active_of_open rows.rows slot open_
+  obtain ⟨inc, active, -⟩ := TcpLayerTopInv.active_of_open rows.rows slot open_
   have wake := notBefore.timers_wake_eq at_ row slot
   rw [show row.timers.wake = seq.FAR from stopped] at wake
   have far := seq.FAR_val
@@ -40,7 +40,7 @@ theorem half_open_armed (rel : TcpRel mem laws config key cookieKey deviceMtu s 
     scalar_tac)
   have four : HasFourTuple row.state := by rw [show row.state = .SynReceived from halfOpen]; trivial
   have short := ((rows.rows.slot_wf at_ row slot).connected four).rto_max
-  rcases TcpEffect.undelivered_iff.mp waits with outstanding | put_off
+  rcases TcpEffect.undelivered_iff.mp waits with outstanding | put_off | probed
   · rcases due.unacked_retransmit_armed at_ row inc active outstanding with armed | (late | ⟨-, high⟩) | listens
     · exact absurd unarmed armed
     · omega
@@ -56,5 +56,8 @@ theorem half_open_armed (rel : TcpRel mem laws config key cookieKey deviceMtu s 
       inc (List.mem_of_getLast? last) e logged
     rw [unarmed] at soon
     omega
+  · have asks := active.matched.window_probe_sync.asks four (by rw [show row.state = .SynReceived from halfOpen]; nofun)
+    exact absurd ((rows.rows.syn_una_iss_sync at_ row slot four).1 (.inr halfOpen))
+      (TcpEffect.acked_of_zeroWindow (TcpEffect.zeroWindow_of_probing (asks.probing (.inl probed))))
 
 end TcpTop

@@ -81,9 +81,8 @@ entries (`ReactEntry`: RTT samples, reports, congestion steps,
   `cold_mask_sound` (`go_slice_cold_mask_sound`);
 * the timers: `persist_floor`, `time_wait_only`
   (`go_slice_persist`), `rtt_min_floor` and the RTO range
-  (`go_slice_rto_range`), `unacked_rto_armed` and the retransmission half of
-  `zwp_armed` (`go_slice_advancing_unacked_rto_armed`), and through the
-  receive tail (`TcpLayerTopDataGeneralGoAdvTail.go_tail_keep`):
+  (`go_slice_rto_range`), `unacked_rto_armed`
+  (`go_slice_advancing_unacked_rto_armed`), and through the receive tail (`TcpLayerTopDataGeneralGoAdvTail.go_tail_keep`):
   `timers_wake_eq`, `rto_floor`, the idle clauses, and the clock fields of
   `slot_wf`, from the ACK stage's row `c2`;
 * `in_names`, `pair_eq`, `from_tw_clear` and the clauses that an
@@ -115,9 +114,7 @@ entries (`ReactEntry`: RTT samples, reports, congestion steps,
   means unacknowledged text; the row alone);
 * `ack_deadline_armed`: `goStep_slice_ack_armed` against the arrival alone,
   carried over the reaction (`ack_armed_react`: no arrival and no send
-  among the reaction's protocol events, and the call log only grows);
-* the persist half of `zwp_armed`: with SND.UNA = SND.NXT and octets
-  buffered, the receive tail sets `owes` (`go_slice_tail_owes_general`).
+  among the reaction's protocol events, and the call log only grows).
 
 What is not proved here is named, each as its own premise:
 
@@ -691,7 +688,7 @@ def advRowChanged : List TcpLayerTopFrame.Part :=
     .recvEarly, .recvUrgent, .recvUnack, .recvColdUrgent, .recvColdTs, .recvColdFin, .sendColdTs,
     .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed,
     .retransState, .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard,
-    .keepAliveFrom, .keepAliveOwed, .probeAnswered, .retrySince, .rtt, .karn,
+    .keepAliveFrom, .keepAliveOwed, .probeAnswered, .probes, .retrySince, .rtt, .karn,
     .settingsRead, .crossing, .resend, .recvColdLast, .recvColdInvalidAck]
 
 /-- **The fields an ACK of our SYN reads off the log it establishes** (`IssAdv`: the FIN-WAIT-1

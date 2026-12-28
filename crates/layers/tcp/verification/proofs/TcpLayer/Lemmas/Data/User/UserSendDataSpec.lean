@@ -467,9 +467,8 @@ theorem user_send_written_spec {B E : Type}
         count.val ≤ (lw.view c.send_buffer.storage).length - c.send_buffer.len.val ∧
         c.incarnation.send.una.val + (lw.view c.send_buffer.storage).length + 4 + seq.CYCLE.val <
           seq.LIMIT.val ∧
-        c' = { c with
+        c' = { TcpEffect.plainRow c count c'.send_buffer with
           owes := c'.owes
-          send_buffer := c'.send_buffer
           incarnation.send_cold := { c.incarnation.send_cold with
             urgent := c'.incarnation.send_cold.urgent
             urgent_active := c'.incarnation.send_cold.urgent_active }

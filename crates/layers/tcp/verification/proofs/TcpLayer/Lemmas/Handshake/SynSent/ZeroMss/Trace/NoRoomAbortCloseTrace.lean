@@ -111,7 +111,7 @@ theorem noRoomAbort_close_trace {Secret M : Type} (cfgOf : Secret → LocalConfi
   have htrTr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie := by
     rw [hshape]
     refine TcpLayerTopDataRfcReactTrace.endpointTraceUntimed_snoc_nonWireReact
-      (Or.inr (Or.inr ⟨t, .aborted, rfl⟩)) htrC ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+      (Or.inr (Or.inr ⟨t, .aborted, rfl⟩)) htrC ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
     · intro y hy
       simp only [trC, List.mem_append, List.mem_singleton] at hy
       rcases hy with hy | rfl
@@ -135,13 +135,20 @@ theorem noRoomAbort_close_trace {Secret M : Type} (cfgOf : Secret → LocalConfi
       have hieq : i = tr0.length + 2 := by omega
       subst hieq
       simp [trC, trB] at hget
+    · intro i t' hi hget
+      rw [hlenC] at hi
+      have hieq : i = tr0.length + 2 := by omega
+      subst hieq
+      rcases hget with ⟨hget, -⟩ | ⟨hget, -⟩ <;> simp [trC, trB] at hget
     · intro i t' hget _ _
       have := hidx _ i hget (by intro _ _ h; cases h) (by intro _ _ h; cases h)
         (by intro _ _ h; cases h)
       rw [hlenC]; omega
     · intro i t' hget _
-      have := hidx _ i hget (by intro _ _ h; cases h) (by intro _ _ h; cases h)
-        (by intro _ _ h; cases h)
+      have : i < tr0.length := by
+        rcases hget with hget | hget <;>
+          exact hidx _ i hget (by intro _ _ h; cases h) (by intro _ _ h; cases h)
+            (by intro _ _ h; cases h)
       rw [hlenC]; omega
     · intro i t' hi hget
       rw [hlenC] at hi

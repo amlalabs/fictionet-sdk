@@ -171,7 +171,7 @@ theorem take_general_go_slice_react
       f ≠ .agreed_sync → f ≠ .rto_sync →
       f ≠ .settings_sync → f ≠ .urgent_sync → f ≠ .last_send_rto →
       f ≠ .kept_fin_backed → f ≠ .early_fin_below_edge → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
-      f ≠ .syn_recv_crossing_offer → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
+      f ≠ .syn_recv_crossing_offer → f ≠ .unacked_rx_le → f ≠ .window_probe_sync →
       f ≠ .early_last_newest → f ≠ .orphan_release → f ≠ .passive_binding_sync → f ≠ .release_orphaned →
       f ≠ .ka_owed_rxs_due →
       f ≠ .invalid_ack_sync →
@@ -339,8 +339,9 @@ theorem take_general_go_slice_react
       rs.map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c)) := by
     rw [hl']; simp
   have hmatch_fields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync → f ≠ .edge_sync →
-      f ≠ .orphan_release → f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
-    intro f hts hack_timer hsnd hedge_f _
+      f ≠ .orphan_release → f ≠ .window_probe_sync →
+      f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+    intro f hts hack_timer hsnd hedge_f _ probes
     by_cases ho : f = .no_pending_obl
     · subst f
       exact hnp'
@@ -380,7 +381,7 @@ theorem take_general_go_slice_react
         (nonOpen_urgent_react (slotRecordId at_ c) 0 none rs (fun e he => Or.inl (hrs e he)))
     rw [hsplit, hl1]
     exact react_frame f h6 (fun o hor => hkept o (reads_kept f h1 h2 h7 h6 hls hlc ho hcubic hsc hpbs o hor))
-      (hfields1 f hts hack_timer hsnd hedge_f ho h1 h2 h3 h4 h5 h6 h7 h8 hcubic hsc hka_rxs)
+      (hfields1 f hts hack_timer hsnd hedge_f ho h1 h2 h3 h4 h5 h6 h7 h8 hcubic hsc hka_rxs probes)
   -- the row clauses the run and the old row give
   have h_pre_sync_clean : (c'.state = .Closed →
         c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
@@ -445,8 +446,8 @@ theorem take_general_go_slice_react
   have persistFloor : c'.timers.persist ≠ seq.FAR →
       ∃ t, t ≤ c'.now.val ∧ min (t + 1) seq.FAR.val ≤ c'.timers.persist.val := by
     intro finite
-    exact (persist.resolve_right finite).floor (le_of_eq (by rw [nowEq])) (by have := rtoRange.1; omega)
-      (hNB.persist_floor at_ c inc hactive) finite
+    exact persist.floor (le_of_eq (by rw [nowEq])) (by have := rtoRange.1; omega)
+      env.probe_late (hNB.persist_floor at_ c inc hactive) finite
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, sendSpace⟩ :=
     go_slice_slot_rest hRows hslot hmatch0 env hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
   have hok : ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ c' inc' :=
@@ -479,7 +480,6 @@ theorem take_general_go_slice_react
       sendSpace h_slot_wf h_owed_conn_replies (by show s.clock.val ≤ c.now.val; omega)
       (by show c.now.val ≤ c.now.val; exact Nat.le_refl _)
       (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) keepHold hready
-      (fun _ _ hlen he => Or.inl (Or.inl (t_len (by rw [he]; omega))))
       (fun hq => Or.inl (Or.inl (t_fin (by rw [hq]; intro hh; cases hh))))
       (fun hq _ _ _ => Or.inl (t_fin (by rw [hq]; intro hh; cases hh)))
       (fun _ _ he hlen _ _ _ => .inl (Or.inl (t_len (by

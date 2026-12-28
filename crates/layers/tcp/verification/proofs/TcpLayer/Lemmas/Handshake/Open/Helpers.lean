@@ -259,7 +259,7 @@ theorem open_passive_first_segments {B E : Type}
     (h : user.Conn.open_passive bR bM eR eM row port bound generation = ok (r, row'))
     (kept : TcpLayerTopInv.InitialNone row.send.iss row.send.max row.send_cold.iw_sent) :
     TcpLayerTopInv.InitialNone row'.send.iss row'.send.max row'.send_cold.iw_sent ∧
-      TcpLayerTopInv.DeferredFirst row'.retrans.first_handoff row'.send.una row'.send.max := by
+      row'.retrans.first_handoff = .None := by
   simp only [TcpEffect.open_passive_eq, TcpEffect.passiveRow, TcpEffect.open_passive_refusal_eq,
     TcpEffect.openPassiveRefusal] at h
   rw [show row.incarnation.state = .Closed from hcl] at h
@@ -269,7 +269,7 @@ theorem open_passive_first_segments {B E : Type}
     (TcpEffect.passiveInitialState (TcpEffect.settingsReset { row with orphaned := false }))
   rw [hm, bind_ok, TcpEffect.listen_again_eq, bind_ok] at h
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
-  exact ⟨kept, fun put => nomatch put⟩
+  exact ⟨kept, rfl⟩
 
 theorem open_passive_cold_mask_sound {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -356,8 +356,7 @@ theorem open_active_extra_spec {B E : Type}
     c'.karn.active = false ∧
     c'.agreed.receive_mss = TcpEffect.deviceMss ends.network 0#u32 ∧
     c'.agreed.ecn = conn.Ecn.Off ∧
-    c'.settings = conn.Settings.DEFAULT ∧
-    c'.retrans.probe_at = seq.FAR := by
+    c'.settings = conn.Settings.DEFAULT := by
   cases (TcpEffect.open_active_effect _ _ _ _ _ _ _ _ _).mp h with
   | @opened _ s1 _ _ _ _ _ rMss sMss cgRun _ resetSettings _ _ _ _ hs1 mssFor congestionOpened
       refreshColdMask =>
@@ -380,8 +379,7 @@ theorem open_active_extra_spec {B E : Type}
         s1.probes_unanswered = 0#u8 ∧
         s1.probe_answered = conn.Answered.No ∧
         s1.karn.active = false ∧
-        s1.agreed.ecn = conn.Ecn.Off ∧ s1.settings = conn.Settings.DEFAULT ∧
-        s1.retrans.probe_at = seq.FAR := by
+        s1.agreed.ecn = conn.Ecn.Off ∧ s1.settings = conn.Settings.DEFAULT := by
       simp only [TcpEffect.start_sending_eq, TcpEffect.initializedSendRow] at hs1
       obtain ⟨start, urg, hseat, hstartv, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
       have hstart_eq : start = seq.CYCLE :=
@@ -428,7 +426,7 @@ theorem open_active_extra_spec {B E : Type}
       obtain rfl := ok_inj hs1
       exact ⟨rfl, htc_val, htc_eq, hrbnd, hrto_val, hrt_sst, rfl, rfl, rfl, hidle_far, hstart_eq,
         rfl, rfl, rfl, rfl, rfl, by simp [conn.SendCold.EMPTY_eq], rfl, rfl,
-        congrArg conn.KarnRtt.active conn.KarnRtt.OFF_eq, rfl, rfl, (by rewrite [conn.RetransLimits.DEFAULT_eq]; rfl)⟩
+        congrArg conn.KarnRtt.active conn.KarnRtt.OFF_eq, rfl, rfl⟩
     have hmss : ∃ r_mss s_mss : U64,
         (r_mss, s_mss) = TcpEffect.defaultMssPair ends.network ∧
         s_mss.val ≤ 65535 ∧ r_mss = TcpEffect.deviceMss ends.network 0#u32 := by
@@ -447,9 +445,9 @@ theorem open_active_extra_spec {B E : Type}
     rw [hm] at refreshColdMask
     obtain rfl := ok_inj refreshColdMask
     dsimp only [TcpEffect.synSentRow]
-    obtain ⟨_, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23⟩ := hs1_facts
+    obtain ⟨_, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22⟩ := hs1_facts
     refine ⟨hcms, by simp [rowPendingReports, conn.IcmpReport.NONE_eq], rfl, f2, f3, f4, f5, f6,
-      f7, f8, f9, f10, ?_, f12, f13, f14, rfl, rfl, f15, f16, f17, f18, f19, f20, hrm_le, f21, f22, f23⟩
+      f7, f8, f9, f10, ?_, f12, f13, f14, rfl, rfl, f15, f16, f17, f18, f19, f20, hrm_le, f21, f22⟩
     refine ⟨by rw [hcg_mss]; exact hsm_le, ?_, ?_⟩
     · rw [hcg_rec, f11]
     · rw [hcg_rec, f11]; simp [seq.CYCLE_eq, seq.LIMIT_eq]

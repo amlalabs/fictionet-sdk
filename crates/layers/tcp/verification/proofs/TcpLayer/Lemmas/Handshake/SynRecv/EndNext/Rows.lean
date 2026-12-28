@@ -364,6 +364,7 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key cookieKey deviceMtu
         rw [endNext_next_proto H]
         exact TcpProtoSpec.HostCalls.SendsCover.nil
       · exact Or.inl ⟨_, old, c, prior, rfl, rfl⟩))
+    (kept := hRows.timers_kept.records_key currentFrame |>.append (by simp [endEv]))
     (firsts := hRows.first_values.step (fun n named c member => by
       have old := (endNext_names H _).mp named
       rcases endNext_mem_cases H member with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨prior, _⟩
@@ -550,7 +551,7 @@ theorem endNext_due (H : EndNextStep mem laws config key cookieKey deviceMtu s s
     fun _ h => List.mem_append_left _ h
   refine
     { owed_conn_replies := ?_, active_open_syn_due := ?_, ack_deadline_armed := ?_,
-      unacked_rto_armed := ?_, unacked_retransmit_armed := ?_, zwp_armed := ?_, window_waits := ?_,
+      unacked_rto_armed := ?_, unacked_retransmit_armed := ?_, window_waits := ?_,
       fin_queued_progress := ?_, fin_queued_ready := ?_, text_kept := ?_, resend_kept := ?_,
       unsent_progress := ?_, pending_reset_tracked := ?_, pending_report_pullable := ?_ }
   · intro i r0 inc0 hact_i how
@@ -589,16 +590,6 @@ theorem endNext_due (H : EndNextStep mem laws config key cookieKey deviceMtu s s
         exact absurd hlt (Nat.lt_irrefl _)
     · exact (hDue.unacked_retransmit_armed i r0 inc0 hact0 hlt).imp_right
         (fun h => h.imp_left (fun bound => bound.clock_mono hclk_le))
-  · intro i r0 inc0 b0 hact_i hpw hbuf
-    rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
-    · obtain ⟨equal, ahead⟩ := H.zwp_armed b0 hpw hbuf
-      exact ⟨fun h => (equal h).imp id (Or.imp id (Or.imp id Or.inl)),
-        fun h => (ahead h).imp id (Or.imp id Or.inl)⟩
-    · obtain ⟨equal, ahead⟩ := hDue.zwp_armed i r0 inc0 b0 hact0 hpw hbuf
-      have carry (bound : RtoProgressClock r0 s.clock) : RtoProgressClock r0 s'.clock :=
-        bound.clock_mono hclk_le
-      exact ⟨fun h => (equal h).imp id (Or.imp id (Or.imp id carry)),
-        fun h => (ahead h).imp id (Or.imp id carry)⟩
   · intro i r0 inc0 hact_i
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
     · rcases H.next_state with listens | over

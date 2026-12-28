@@ -299,9 +299,9 @@ private theorem windowed_kept {x y : conn.Conn B E} {position una ack window : U
   suffices took : Kept x taken ∧ taken.cold_mask = x.cold_mask ∧ taken.congestion = x.congestion ∧
       taken.flight = x.flight by
     have open_ : taken.incarnation.send.window ≠ 0#u64 := fun zero => by
-      rw [show (waitedRow (closedSince x taken)).send.window = 0#u64 from zero] at opened
+      rw [show (waitedRow (closedSince una ack x taken)).send.window = 0#u64 from zero] at opened
       exact absurd opened (by decide)
-    rw [closedSince_open fun _ => open_]
+    rw [closedSince_open open_]
     exact ⟨took.1.trans (by kept_rfl), took.2⟩
   replace opened : 0 < taken.send.window.val := opened
   cases applied with

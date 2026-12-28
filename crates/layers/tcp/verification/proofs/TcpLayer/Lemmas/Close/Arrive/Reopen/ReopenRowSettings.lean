@@ -59,31 +59,6 @@ namespace TcpLayerTopCloseArriveReopen
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem tick_live_time_wait_before_arrival {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row1 : conn.Conn B E) (now1 : U64)
-    (htw1 : row1.state = .TimeWait)
-    (hka1 : row1.keep_alive_at = seq.FAR)
-    (hntw1 : isTimeWaitDue row1 now1 = false)
-    (hnidl1 : ¬ (row1.timers.idle.val < seq.FAR.val ∧ row1.timers.idle.val ≤ now1.val))
-    (hidle1 : row1.timers.idle = row1.user_timeout_at)
-    (unarmed : row1.timers.retransmit = seq.FAR) :
-    ∃ row1b,
-      (if decide (row1.timers.wake.val < seq.FAR.val ∧ row1.timers.wake.val ≤ now1.val) = true
-       then output.Conn.tick iR iM eR eM { row1 with now := now1 } now1
-       else ok { row1 with now := now1 }) = ok row1b ∧
-      TwPreserved row1 row1b now1 ∧
-      isTimeWaitDue row1b now1 = false := by
-  by_cases hw : row1.timers.wake.val < seq.FAR.val ∧ row1.timers.wake.val ≤ now1.val
-  · simp only [hw, decide_true, ↓reduceIte]
-    obtain ⟨r1b, hr1b, htp1b, -, -, -, hntw1b, -⟩ :=
-      tick_timeWait_live_spec iR iM eR eM row1 now1 htw1 hntw1 hnidl1 hidle1 hka1 unarmed
-    exact ⟨r1b, hr1b, htp1b, hntw1b⟩
-  · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨{ row1 with now := now1 }, rfl,
-      TwPreserved.with_clock now1 row1.owes htw1, hntw1⟩
-
 theorem optionChoice_head_map {α : Type} (l : List α) :
     OptionChoice l l.head? := by
   cases l with

@@ -68,7 +68,7 @@ theorem retry_rto_backoff
   have max : row1.send.max = row.send.max := by exact kept .sendMax (by decide)
   have state : row1.state = row.state := by exact kept .state (by decide)
   have logEq : (Inc.appendOwn inc ((rtoEntries inc row row1.congestion clk).map Ev.entry)).proto =
-      cwOpt (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto) clk.val
+      cwOpt (ectEver inc.proto) clk.val
         inc.proto := by
     change proj (entries (Inc.appendOwn inc ((rtoEntries inc row row1.congestion clk).map Ev.entry)).log) = _
     rw [appendOwn_entries, entries_map_entry, rtoEntries, proj_backoff]

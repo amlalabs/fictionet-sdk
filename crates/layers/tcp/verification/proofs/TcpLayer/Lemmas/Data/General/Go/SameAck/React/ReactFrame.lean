@@ -32,6 +32,8 @@ import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.Frame.Trans
+import TcpLayer.Lemmas.Frame.WindowProbesKept
+import TcpLayer.Lemmas.Log.KeepAliveNoSegment
 import TcpLayer.Lemmas.Sack.Newest
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
@@ -324,7 +326,7 @@ theorem cw_list {β : Type} (f : List Event → β)
 /-- The groups of log observers that quiet reaction entries keep. -/
 def reactKept : List Obs :=
   [.names, .live, .owed, .bytesSent, .phase, .calls, .released, .syns, .stateFlags, .snd, .streams,
-    .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pathRoom, .ackAllowance, .settingsRead, .ackSince, .probeLatch,
+    .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pathRoom, .ackAllowance, .settingsRead, .ackSince, .windowProbes,
     .newest, .pfx, .invalidAckAt]
 
 open TcpLayerTopDataGeneralGoAckObs (CwndOnly cwndOnly_proj sndState_cwnd txs_cwnd rxs_cwnd) in
@@ -418,16 +420,19 @@ theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     exact ⟨id, fun state stateEq => ⟨state, stateEq, rfl, rfl, rfl, rfl⟩⟩
   case rxProc => simp only [rxs_cwnd _ _ hws, and_self]
   case pfx => exact ⟨es, rfl⟩
-  case probeLatch =>
-    rw [cw_list (probeLatched inc.agreed) (fun t p => by
-      show probeLatched inc.agreed (p ++ [.cwndReduced t]) = probeLatched inc.agreed p
-      exact probeLatched_snoc_of _ _ _ (fun _ h => by cases h) (fun _ h => by cases h)
-        (fun _ _ h => by cases h)) _ _ hws]
+  case windowProbes =>
+    have silent : ∀ e ∈ es, WindowSilent e := fun e member => by
+      rcases hes e member with (⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩) | ⟨_, _, rfl⟩ <;>
+        exact ⟨fun _ _ => nofun, fun _ _ => nofun, fun _ => nofun, fun _ => nofun⟩
+    exact windowProbes_keptTo_of_silent es rfl hentries silent
   case alive =>
-    exact ⟨cw_list (keepAlivesUnanswered inc.agreed)
-        (fun t p => keepAlivesUnanswered_cw true t p inc.agreed) _ _ hws,
-      cw_list (lastKeepAliveTime inc.agreed)
-        (fun t p => lastKeepAliveTime_cw true t p inc.agreed) _ _ hws,
+    have silent : ∀ e ∈ es, TcpLayerTopLogKeepAlive.NoSegment e := fun e member => by
+      rcases hes e member with (⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩) | ⟨_, _, rfl⟩ <;>
+        exact ⟨fun _ _ => nofun, fun _ _ => nofun⟩
+    exact ⟨TcpLayerTopLogKeepAlive.of_noSegment _
+        (TcpLayerTopLogKeepAlive.keepAlivesUnanswered_snoc_noSegment _) _ es silent,
+      TcpLayerTopLogKeepAlive.of_noSegment _
+        (TcpLayerTopLogKeepAlive.lastKeepAliveTime_snoc_noSegment _) _ es silent,
       cw_list (probesAnswered inc.agreed)
         (fun t p => probesAnswered_cw true t p inc.agreed) _ _ hws⟩
   case rto =>

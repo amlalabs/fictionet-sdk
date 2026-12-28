@@ -218,16 +218,6 @@ structure MtuDueInv (incMtu : Nat → Nat → U32) (mem : memory.Memory M Bf Rn 
     row.send.una.val < row.send.max.val →
     row.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row s.clock ∨
       row.state = .Listen
-  zwp_armed : ∀ i row inc b, MtuActiveRowInc incMtu mem laws s cs l i row inc →
-    TcpProtoSpec.peerAckWindow inc.agreed inc.proto = some (b, 0) →
-    0 < row.send_buffer.len.val →
-    (row.send.una = row.send.next →
-      RowReadyOrDeferred row ∨ row.timers.persist ≠ seq.FAR ∨
-        (row.send.una.val < row.send.max.val ∧ row.timers.retransmit ≠ seq.FAR) ∨
-        RtoProgressClock row s.clock) ∧
-    (row.send.una.val < row.send.next.val →
-      RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
-        RtoProgressClock row s.clock)
   fin_queued_progress : ∀ i row inc, MtuActiveRowInc incMtu mem laws s cs l i row inc →
     row.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row ∨
@@ -400,7 +390,7 @@ theorem TcpEventMtuOpenRel.of_fixed {initMtu : U32} {s : Tcp M Bf Rn Rw Ow}
             hnb.time_wait_only, hnb.user_timeout_valid, hnb.idle_positive_and_eligible,
             hnb.idle_deadlines_exact, hnb.rtt_min_floor, hnb.timers_wake_eq⟩,
           ⟨hdue.owed_conn_replies, hdue.active_open_syn_due, hdue.ack_deadline_armed,
-            hdue.unacked_rto_armed, hdue.unacked_retransmit_armed, hdue.zwp_armed,
+            hdue.unacked_rto_armed, hdue.unacked_retransmit_armed,
             hdue.fin_queued_progress, hdue.fin_queued_ready, hdue.unsent_progress,
             hdue.pending_reset_tracked, hdue.pending_report_pullable⟩⟩
       opened := by rw [projectDynamicMtu_map_settle]; exact topInv.opened
@@ -456,7 +446,6 @@ theorem mtuWitness_of_same_fields {incMtu : Nat → Nat → U32}
       fun i row inc idx rx ha => by rw [hC]; exact hdue.ack_deadline_armed i row inc idx rx ((hact i row inc).mp ha),
       fun i row inc t0 ha => by rw [hC]; exact hdue.unacked_rto_armed i row inc t0 ((hact i row inc).mp ha),
       fun i row inc ha => by rw [hC]; exact hdue.unacked_retransmit_armed i row inc ((hact i row inc).mp ha),
-      fun i row inc b ha => by rw [hC]; exact hdue.zwp_armed i row inc b ((hact i row inc).mp ha),
       fun i row inc ha => by rw [hC]; exact hdue.fin_queued_progress i row inc ((hact i row inc).mp ha),
       fun i row inc ha => hdue.fin_queued_ready i row inc ((hact i row inc).mp ha),
       fun i row inc ha => by rw [hC]; exact hdue.unsent_progress i row inc ((hact i row inc).mp ha),

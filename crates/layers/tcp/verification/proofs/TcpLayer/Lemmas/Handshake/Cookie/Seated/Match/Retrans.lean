@@ -87,7 +87,9 @@ theorem seat_retrans_sync (h : SEAT) (r1 : accepted.retrans.r1_advised = false) 
       simp [h.acc.probeSince]
     rw [hfar]
     have hdef : deferredRtoOrigin a (entries (seatInc inc p a r rm s sm).log) = none := by
-      rw [hsplit, deferredRtoOrigin_snoc_sent]
+      rw [hsplit, deferredRtoOrigin_snoc_plain _ _ _ _ (isWindowProbe_false_of_streamSend (by
+        simp [hpr, streamSend, TcpLayerCookieTrace.s_rst h.op.shape, keepAliveForm, hsr,
+          SndState.init]))]
       unfold deferredRtoOrigin
       rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
       have h0 := deferredRtoOrigin_listen (bound := row.bound) a h.op.clean.2.2.1

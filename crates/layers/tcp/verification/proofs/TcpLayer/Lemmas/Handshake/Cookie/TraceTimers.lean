@@ -61,22 +61,20 @@ theorem rttPerRtt_open (a : Agreed) (clean : ∀ e ∈ tr, ListenEntry e) (sh : 
 
 theorem r1_open (cfg : EndpointConfig) (a : Agreed) (clean : ∀ e ∈ tr, ListenEntry e) :
     R1Ok cfg a (tr ++ [Entry.received r rm, .sent s sm, .received y ym]) := by
-  intro i j x m z n w hij hx hz
+  refine ⟨fun i j x m z n w hij hx hz => ?_, fun i j x m z n hij hx hz => ?_⟩ <;>
   rcases get3 hx with ⟨_, hp⟩ | ⟨_, hp⟩ | ⟨hi, hp⟩ | ⟨_, hp⟩
-  · exact absurd (listen_get clean hp) (by simp [ListenEntry])
-  · cases hp
-  · rcases get3 hz with ⟨hj, hq⟩ | ⟨hj, hq⟩ | ⟨hj, hq⟩ | ⟨hj, hq⟩
-    · omega
-    · omega
-    · omega
-    · cases hq
-  · cases hp
+  all_goals first
+    | exact absurd (listen_get clean hp) (by simp [ListenEntry])
+    | (cases hp; done)
+    | (rcases get3 hz with ⟨hj, hq⟩ | ⟨hj, hq⟩ | ⟨hj, hq⟩ | ⟨hj, hq⟩ <;>
+        first | omega | cases hq)
 
 theorem r2_open (cfg : EndpointConfig) (a : Agreed) (clean : ∀ e ∈ tr, ListenEntry e)
     (sh : Shape r s y) (old : R2Ok cfg a tr) :
     R2Ok cfg a (tr ++ [Entry.received r rm, .sent s sm, .received y ym]) := by
-  obtain ⟨-, -, old3⟩ := old
-  refine ⟨fun j z n hz _ w _ hout => ?_, fun i t h => ?_, ?_⟩
+  obtain ⟨-, -, old3, -, -⟩ := old
+  refine ⟨fun j z n hz _ w _ hout => ?_, fun i t h => ?_, ?_, fun j z n hz hprobe => ?_,
+    fun i t h => ?_⟩
   · rcases get3 hz with ⟨_, hp⟩ | ⟨_, hp⟩ | ⟨rfl, hp⟩ | ⟨_, hp⟩
     · exact absurd (listen_get clean hp) (by simp [ListenEntry])
     · cases hp
@@ -92,6 +90,14 @@ theorem r2_open (cfg : EndpointConfig) (a : Agreed) (clean : ∀ e ∈ tr, Liste
     intro hform
     rw [retryAckForm_syn _ _ (s_syn sh)] at hform
     cases hform
+  · rcases get3 hz with ⟨_, hp⟩ | ⟨_, hp⟩ | ⟨rfl, hp⟩ | ⟨_, hp⟩
+    · exact absurd (listen_get clean hp) (by simp [ListenEntry])
+    · cases hp
+    · cases hp
+      rw [take3_b] at hprobe
+      simp [isWindowProbe, proj_r clean r rm, sndState_r, keepAliveForm_init] at hprobe
+    · cases hp
+  · rcases h with ⟨h, -⟩ | ⟨h, -⟩ <;> split3 h using clean
 
 theorem timeoutClose_open (cfg : EndpointConfig) (a : Agreed) (clean : ∀ e ∈ tr, ListenEntry e) :
     TimeoutCloseOk cfg a (tr ++ [Entry.received r rm, .sent s sm, .received y ym]) := by
@@ -111,7 +117,9 @@ theorem keepAlive_open (cfg : EndpointConfig) (a : Agreed) (clean : ∀ e ∈ tr
 theorem userTimeout_open (a : Agreed) (clean : ∀ e ∈ tr, ListenEntry e) :
     UserTimeoutOk a (tr ++ [Entry.received r rm, .sent s sm, .received y ym]) := by
   refine ⟨fun i t h => ?_, fun i t h => ?_⟩
-  · split3 h using clean
+  · rcases h with h | h
+    · split3 h using clean
+    · split3 h using clean
   · split3 h using clean
 
 theorem orphanClose_open (cfg : EndpointConfig) (a : Agreed) (clean : ∀ e ∈ tr, ListenEntry e) :

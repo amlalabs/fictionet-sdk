@@ -47,8 +47,7 @@ private theorem accept_ack_go_storage (x d : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
     (ack : U64)
     (h : arrive.Conn.accept_ack iR iM eR eM x seg sack len ack = ok (.Go, d))
-    (hfull : full = false → ack.val < x.incarnation.send.max.val) :
-    ackReceiveStorage full d = ackReceiveStorage full x := by
+    (hfull : full = false → ack.val < x.incarnation.send.max.val) : AckKeptButProbe full x d := by
   unfold arrive.Conn.accept_ack at h
   simp only [TcpEffect.start_ece_hold_eq] at h
   iterate 2 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
@@ -56,7 +55,7 @@ private theorem accept_ack_go_storage (x d : conn.Conn B E) (seg : arrive.Seg)
   simp only [uncurry_apply_pair] at h
   split at h
   · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-    rfl
+    exact ackKeptButProbe_of_eq rfl
   · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     obtain ⟨⟨recorded, learned⟩, recordedRun, h⟩ := bind_ok_inv h
@@ -102,26 +101,26 @@ private theorem accept_ack_go_storage (x d : conn.Conn B E) (seg : arrive.Seg)
         · rw [← ok_inj enterRun]; exact advanceStorage
       · rw [← ok_inj enterRun]; exact advanceStorage
     obtain ⟨last, tail, h⟩ := TcpEffect.accept_ack_tail h
-    exact (after_ack_go_storage iR iM eR eM full _ _ h).trans
-      ((congrArg (ackReceiveStorage full) tail.1).trans enterStorage)
+    have written : AckKeptButProbe full entered last := congrArg (ackReceiveStorage full) tail.1
+    exact ((ackKeptButProbe_of_eq enterStorage).trans written).trans_eq (after_ack_go_storage iR iM eR eM full _ _ h)
 
 private theorem arrive_ack_with_go_storage (x d : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
     (h : arrive.Conn.arrive_ack_with iR iM eR eM x seg sack len = ok (.Go, d))
     (hfull : full = false → ∀ ack, seq.lift_seq x.incarnation.send.una seg.ack = ok ack →
-      ack.val < x.incarnation.send.max.val) :
-    ackReceiveStorage full d = ackReceiveStorage full x := by
+      ack.val < x.incarnation.send.max.val) : AckKeptButProbe full x d := by
   cases (TcpEffect.arrive_ack_with_effect iR iM eR eM x seg sack len _).mp h with
   | @accept ack opened _ lift _ _ opening accept =>
     have openedStorage : ackReceiveStorage full opened = ackReceiveStorage full x := by
       cases opening with
       | ackOfSyn _ _ run => exact ack_of_syn_ack_storage iR iM eR eM full _ _ _ _ _ run
       | kept _ => rfl
-    exact (accept_ack_go_storage iR iM eR eM full _ _ seg sack len ack accept (fun hf => by
+    exact (ackKeptButProbe_of_eq openedStorage).trans
+      (accept_ack_go_storage iR iM eR eM full _ _ seg sack len ack accept (fun hf => by
       have hm : opened.incarnation.send.max = x.incarnation.send.max :=
         congrArg (fun t => t.2.2.2.2.2.2.1) openedStorage
       rw [hm]
-      exact hfull hf ack lift)).trans openedStorage
+      exact hfull hf ack lift))
 
 /-- The accepted ACK path preserves the backing receive ring and early runs,
 including when the ACK completes the local close and enters TIME-WAIT. -/
@@ -167,18 +166,7 @@ theorem arrive_ack_with_go_sender_kept (x d : conn.Conn B E) (seg : arrive.Seg)
       rw [lifted] at lifted'
       rw [← ok_inj lifted']
       exact below)
-  exact congrArg (fun t => t.2.2.2.2.2.2.2) largest
-
-/-- **An accepted ACK keeps the recorded persist probe** (`retrans.probe_at`, a `Go` step).
-Only `sent_zwp` (`output.rs`) writes it; every step of the ACK path (`ack_of_syn`, `accept_ack`
-with its SACK, ECE, `advance_una_inner`, duplicate, window, zero-window and idle steps,
-`after_ack`) leaves it as it was, also when SND.UNA moves past it. -/
-theorem arrive_ack_with_go_probe_at (x d : conn.Conn B E) (seg : arrive.Seg)
-    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
-    (h : arrive.Conn.arrive_ack_with iR iM eR eM x seg sack len = ok (.Go, d)) :
-    d.incarnation.retrans.probe_at = x.incarnation.retrans.probe_at :=
-  congrArg (fun t => t.2.2.2.1.2.1) (arrive_ack_with_go_storage iR iM eR eM true x d seg sack len h
-    (fun h => Bool.noConfusion h))
+  exact congrArg (fun t => t.2.2.2.2.2.2.2.1) largest
 
 /-- **An accepted ACK keeps the first <SYN,ACK> owed after a crossing SYN**
 (`send_cold.first_syn_ack`, a `Go` step). Only `arrive_syn_sent` (the crossing SYN) and
@@ -187,7 +175,7 @@ theorem arrive_ack_with_go_first_syn_ack (x d : conn.Conn B E) (seg : arrive.Seg
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
     (h : arrive.Conn.arrive_ack_with iR iM eR eM x seg sack len = ok (.Go, d)) :
     d.incarnation.send_cold.first_syn_ack = x.incarnation.send_cold.first_syn_ack :=
-  congrArg (fun t => t.2.2.2.1.2.2.1) (arrive_ack_with_go_storage iR iM eR eM true x d seg sack len h
+  congrArg (fun t => t.2.2.2.1.2.1) (arrive_ack_with_go_storage iR iM eR eM true x d seg sack len h
     (fun h => Bool.noConfusion h))
 
 #print axioms arrive_ack_with_go_first_syn_ack

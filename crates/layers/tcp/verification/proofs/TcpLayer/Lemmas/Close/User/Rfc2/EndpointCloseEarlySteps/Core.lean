@@ -55,6 +55,11 @@ abbrev NoPendingOther {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr : List 
     ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 →
     r2ReachedAtTimeout a (tr.take i) y ti r2 = true →
     probesAnswered a (proj (tr.take i)) = false → i + 1 < tr.length) ∧
+  (∀ i ti, probeTimedOut a tr i ti →
+    ∀ r2, (windowThresholds cfg (tr.take i)).2 = some r2 →
+    windowProbesReached a (tr.take (i + 1)) ti r2 = true →
+    windowProbesAnswered a (tr.take i) = false →
+    i + 1 < tr.length) ∧
   (∀ i ti y, tr[i]? = some (.lossDetected ti y) →
     (lossEpisode a (tr.take i)).1 = none →
     ∃ k tk c, i < k ∧ k < reactionEnd tr i ∧ tr[k]? = some (.congestion tk c) ∧
@@ -74,13 +79,14 @@ abbrev NoPendingOther {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr : List 
       c.cwnd ≤ (if cubicOn (tr.take i) then c.ssthresh else max (pc.cwnd / 2) c.smss) ∧
       c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a p) c.smss) ∧
   PendingRttSamplesOkWith cookie a tr ∧
-  (∀ i ti, tr[i]? = some (.timerExpired ti) → userTimeoutExpiredAt a (tr.take i) ti = true →
+  (∀ i ti, (tr[i]? = some (.timerExpired ti) ∨ tr[i]? = some (.probeExpired ti)) →
+    userTimeoutExpiredAt a (tr.take i) ti = true →
     i + 2 < tr.length) ∧
   (∀ i ti, tr[i]? = some (.wire (.closed ti .timeout)) →
     userTimeoutExpiredAt a (tr.take i) ti = true →
     ∃ k tk, tr[k]? = some (.report tk .userTimeout) ∧
       (inResponse tr i k = true ∨
-        ∃ j te, j < i ∧ tr[j]? = some (.timerExpired te) ∧
+        ∃ j te, j < i ∧ (tr[j]? = some (.timerExpired te) ∨ tr[j]? = some (.probeExpired te)) ∧
           inResponse tr j i = true ∧ inResponse tr j k = true))
 
 theorem endpoint_snoc_close_early_core 
@@ -136,6 +142,8 @@ theorem endpoint_snoc_close_early_core
   have hne_recv : ∀ x m, e ≠ .received x m := by rcases he_kind with rfl | rfl | rfl <;> intro _ _ h <;> cases h
   have hne_ref : ∀ t0 c er, e ≠ .refused t0 c er := by rcases he_kind with rfl | rfl | rfl <;> intro _ _ _ h <;> cases h
   have hne_tim : ∀ t0, e ≠ .timerExpired t0 := by rcases he_kind with rfl | rfl | rfl <;> intro _ h <;> cases h
+  have hne_probe : ∀ t0, e ≠ .probeExpired t0 := by
+    rcases he_kind with rfl | rfl | rfl <;> intro _ h <;> cases h
   have hne_rtt : ∀ t0 r, e ≠ .rtt t0 r := by rcases he_kind with rfl | rfl | rfl <;> intro _ _ h <;> cases h
   have hne_cong : ∀ t0 c, e ≠ .congestion t0 c := by rcases he_kind with rfl | rfl | rfl <;> intro _ _ h <;> cases h
   have hne_cwnd : ∀ t0, e ≠ .wire (.cwndReduced t0) := by rcases he_kind with rfl | rfl | rfl <;> intro _ h <;> cases h
@@ -155,7 +163,7 @@ theorem endpoint_snoc_close_early_core
     hSendData, hSendAfter, hFinAfter, hAbortCall, hRecvData,
     hAbortClose, hRefused, hCloseCall, hLossDet, hSynReq, hUserTim, hRepSound,
     hTsOffer, hChallenge, hIsn⟩ := htr
-  obtain ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoR2, hNoLoss1, hNoRepairs,
+  obtain ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoR2, hNoProbe, hNoLoss1, hNoRepairs,
     hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩ := hno_other
   refine ⟨?_, ?_, hCfgV, hTsNew, hvalid',
     ?_, ?_, ?_, ?_, ?_,
@@ -232,36 +240,41 @@ theorem endpoint_snoc_close_early_core
   -- R1Ok
   · exact r1Ok_snoc_nonSend cfg a tr e hne_sent hR1
   -- R2Ok
-  · exact hR2.snoc_nonSend hne_sent hNoR2
+  · exact hR2.snoc_nonSend hne_sent ⟨hNoR2, hNoProbe⟩
   -- TimeoutCloseOk
   · intro i ti c hc hi
     have hilt := lt_of_getElem?_snoc_ne hi (hne_cl_to ti c hc).symm
     rw [getElem?_snoc_lt hilt] at hi
     rw [take_snoc_le tr e (by omega)]
     rcases hTimCl i ti c hc hi with
-      ⟨j, te, y, r2, hir, hj, hpa, heo, hr2, hreach, hsyn⟩ | h2 | h3
+      ⟨j, te, y, r2, hir, hj, hpa, heo, hr2, hreach, hsyn⟩ |
+        ⟨hct, j, te, r2, hir, hj, hww, hpa, hr2, hreach⟩ | h3
     · have hjlt : j < i := lt_of_inResponse' hir
       left
       refine ⟨j, te, y, r2, by rwa [inResponse_snoc_le tr e (by omega)],
         by rwa [getElem?_snoc_lt (by omega)], ?_⟩
       rw [take_snoc_le tr e (by omega)]
       exact ⟨hpa, heo, hr2, hreach, hsyn⟩
-    · exact Or.inr (Or.inl h2)
+    · have hjlt : j < i := lt_of_inResponse' hir
+      refine Or.inr (Or.inl ⟨hct, j, te, r2, by rwa [inResponse_snoc_le tr e (by omega)],
+        (probeTimedOut_append (by omega)).mpr hj, ?_⟩)
+      rw [take_snoc_le tr e (by omega)]
+      exact ⟨hww, hpa, hr2, hreach⟩
     · exact Or.inr (Or.inr h3)
   -- KeepAliveOk
   · exact forall_prefixes_snoc hKeepA (by rcases he_kind with rfl | rfl | rfl <;> trivial)
   -- CongestionRecordsOk
   · refine ⟨forall_prefixes_snoc hCongRec.1 (by rcases he_kind with rfl | rfl | rfl <;> trivial),
-      fun i ti hi hest hcs heo hprobe j x m hij hj hss hdata => ?_,
+      fun i ti hi hest hcs heo j x m hij hj hss hdata => ?_,
       fun i x m hi hacks hrec hlep pc hpc j s n hij hj hss hdata => ?_,
       fun i ti lim hi pc hpc hcap j s n hij hj hss hdata => ?_⟩
     · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent x m).symm
       have hilt : i < tr.length := by omega
       rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
-      rw [take_snoc_le tr e (by omega)] at hest hcs heo hprobe
+      rw [take_snoc_le tr e (by omega)] at hest hcs heo
       rw [take_snoc_le tr e (by omega)] at hss
       obtain ⟨k, tk, cv, hik, hkj, hk, hcwnd, hss2⟩ :=
-        hCongRec.2.1 i ti hi hest hcs heo hprobe j x m hij hj hss hdata
+        hCongRec.2.1 i ti hi hest hcs heo j x m hij hj hss hdata
       exact ⟨k, tk, cv, hik, hkj, by rwa [getElem?_snoc_lt (by omega)], hcwnd,
         fun hnr0 => by rw [take_snoc_le tr e (by omega)] at hnr0 ⊢; exact hss2 hnr0⟩
     · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent s n).symm
@@ -343,7 +356,7 @@ theorem endpoint_snoc_close_early_core
       by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)]⟩
   -- CwndReducedOk
   · refine ⟨fun i ti cv pc hi hcv hlt hrec hect j x m hij hj hnsyn hnd hnp => ?_,
-      fun i ti hi hest hect hflight hprobe j x m hij hj hnsyn hnd hnp => ?_,
+      fun i ti hi hest hect hflight j x m hij hj hnsyn hnd hnp => ?_,
       fun i x m pc hi hact hece hest hmay hect hcv hcwnd hred j s n hij hj hnsyn hnd hnp => ?_,
       fun i ti hi => ?_⟩
     · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent x m).symm
@@ -356,9 +369,9 @@ theorem endpoint_snoc_close_early_core
     · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent x m).symm
       have hilt : i < tr.length := by omega
       rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
-      rw [take_snoc_le tr e (by omega)] at hest hect hflight hprobe
+      rw [take_snoc_le tr e (by omega)] at hest hect hflight
       rw [take_snoc_le tr e (by omega)] at hnd hnp
-      obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect hflight hprobe j x m hij hj hnsyn hnd hnp
+      obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect hflight j x m hij hj hnsyn hnd hnp
       exact ⟨k, tk, hik, hkj, by rwa [getElem?_snoc_lt (by omega)]⟩
     · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent s n).symm
       have hilt : i < tr.length := by omega
@@ -721,7 +734,10 @@ theorem endpoint_snoc_close_early_core
   · exact forall_prefixes_snoc hSynReq (by rcases he_kind with rfl | rfl | rfl <;> trivial)
   -- UserTimeoutOk
   · refine ⟨fun i ti hi hexp => ?_, fun i ti hi hexp _ => ?_⟩
-    · have hilt := lt_of_getElem?_snoc_ne hi (hne_tim ti).symm
+    · have hilt : i < tr.length := by
+        rcases hi with hi | hi
+        · exact lt_of_getElem?_snoc_ne hi (hne_tim ti).symm
+        · exact lt_of_getElem?_snoc_ne hi (hne_probe ti).symm
       rw [getElem?_snoc_lt hilt] at hi
       rw [take_snoc_le tr e (by omega)] at hexp
       have hi2 := hNoUtExp i ti hi hexp

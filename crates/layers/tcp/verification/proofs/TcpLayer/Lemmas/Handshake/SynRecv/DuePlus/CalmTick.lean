@@ -120,6 +120,7 @@ theorem rowRecords_synRecv_calm_tick {Bf Rn : Type}
     | exact fun u => u.of_same id rfl rfl rfl rfl rfl
     | rfl
     | exact SendColdKept.of_eq rfl
+    | exact RetransKept.of_eq rfl
     | exact hle_now
     | exact fun st => absurd st hnss
     | exact hfinAck

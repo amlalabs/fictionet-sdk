@@ -139,7 +139,7 @@ theorem advance_una_inner_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
       c'.incarnation.soft_error = c.incarnation.soft_error ∧ c'.generation = c.generation ∧
       c'.settings = c.settings ∧ c'.settings.r2_ms = c.settings.r2_ms ∧
       c'.incarnation.retrans.r2_syn_ms = c.incarnation.retrans.r2_syn_ms ∧
-      c'.incarnation.retrans.probe_seen = c.incarnation.retrans.probe_seen ∧
+      c'.incarnation.retrans.probe_owed = c.incarnation.retrans.probe_owed ∧
       c'.incarnation.retrans.negative_advice_owed = c.incarnation.retrans.negative_advice_owed ∧
       c'.tos = c.tos ∧ c'.hop_limit = c.hop_limit ∧ c'.reports = c.reports ∧
       c'.incarnation.challenge = c.incarnation.challenge ∧ c'.incarnation.ecn = c.incarnation.ecn ∧ c'.incarnation.recv_cold = c.incarnation.recv_cold ∧

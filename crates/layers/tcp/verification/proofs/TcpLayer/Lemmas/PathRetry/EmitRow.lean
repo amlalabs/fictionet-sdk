@@ -171,7 +171,7 @@ theorem RowRetry.after_emit_row
       unfold TcpLayerSegmentOut.PlanOk TcpLayerSegmentOut.LimitedTransmitPlan at planOk
       rw [sendEq, agreedEq] at planOk
       change built.plan.text.val ≤ row.incarnation.agreed.send_mss.val
-      rcases planOk with ⟨-, h0 | ⟨-, h1⟩ | ⟨h1, -, -, hm⟩ | ⟨-, -, -, -, -, h1, -⟩⟩ | ⟨-, h0⟩ |
+      rcases planOk with ⟨-, h0 | ⟨-, h1⟩ | ⟨-, -, -, -, -, h1, -⟩⟩ | ⟨-, h0⟩ |
           ⟨-, -, h1, -⟩ | ⟨-, h0, -⟩
       all_goals omega
     · omega

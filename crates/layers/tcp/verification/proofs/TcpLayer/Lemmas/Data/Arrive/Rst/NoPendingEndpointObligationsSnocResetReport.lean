@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
 import TcpLayer.Lemmas.Data.Rfc.React.RecReadsSnocLastNonWireReact
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
+import TcpLayer.Lemmas.Log.ProbeTimedOut
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -244,8 +245,8 @@ theorem noPendingEndpointObligations_snoc_reset_report {cookie : Bool} {Message 
     · rw [List.getElem?_append_right (by omega)] at hk
       have : tr.length + 1 - tr.length = 1 := by omega
       rw [this] at hk; simp at hk; exact hne2 hk.symm
-  rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h6p, h7, h8, h9, h10, h11, h12⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- 1. received .reset => i + 1 < length
     intro i x' m' hi hact
     have hlen := (List.getElem?_eq_some_iff.mp hi).1
@@ -303,6 +304,14 @@ theorem noPendingEndpointObligations_snoc_reset_report {cookie : Bool} {Message 
     rw [getElem?_snoc_two_lt hlt] at hi
     rw [take_snoc_two_le (Nat.le_of_lt hlt)] at heo hr2 hreach hpa
     have := h6 i t hi y heo r2 hr2 hreach hpa; simp; omega
+  · -- 6b. probes' timer expired
+    intro i t hi r2 hr2 hreach hpa
+    have hlt := hi.expired.elim (fun hi => hlt_of_ne hi (by intro h; cases h) (by intro h; cases h))
+      fun hi => hlt_of_ne hi (by intro h; cases h) (by intro h; cases h)
+    rw [probeTimedOut_append hlt] at hi
+    rw [take_snoc_two_le (Nat.le_of_lt hlt)] at hr2 hpa
+    rw [take_snoc_two_le (Nat.succ_le_of_lt hlt)] at hreach
+    have := h6p i t hi r2 hr2 hreach hpa; simp; omega
   · -- 7. lossDetected
     intro i t y hi hnone
     have hlt := hlt_of_ne hi (by intro h; cases h) (by intro h; cases h)
@@ -373,7 +382,8 @@ theorem noPendingEndpointObligations_snoc_reset_report {cookie : Bool} {Message 
         rw [this] at hj; simp at hj
   · -- 11. userTimeout timerExpired
     intro i t hi hut
-    have hlt := hlt_of_ne hi (by intro h; cases h) (by intro h; cases h)
+    have hlt : i < tr.length := by
+      rcases hi with hi | hi <;> exact hlt_of_ne hi (by intro h; cases h) (by intro h; cases h)
     rw [getElem?_snoc_two_lt hlt] at hi
     rw [take_snoc_two_le (Nat.le_of_lt hlt)] at hut
     have := h11 i t hi hut; simp; omega

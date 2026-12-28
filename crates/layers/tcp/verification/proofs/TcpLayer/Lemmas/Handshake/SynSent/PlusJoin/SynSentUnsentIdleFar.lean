@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Sync.CrossingRetransSync
 import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
 import TcpLayer.Lemmas.Handshake.SynSent.Drop.Step.PhaseSynSentOfRow
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckRxUrgentFloor
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckWindowProbe
 import TcpLayer.Lemmas.Handshake.SynSent.Folded.ArriveSynSentQuietOfStampsOff
 import TcpLayer.Lemmas.Handshake.SynSent.Process.Step
 import TcpLayer.Lemmas.Handshake.SynSent.Take

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Row.Reads.ProbeClockAtIss
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckDeviceMssSync
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -39,6 +40,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckCongestionMss
 import TcpLayer.Lemmas.Frame.SmssLeSendMss
 import TcpLayer.Lemmas.Handshake.ReplyWithheld
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckWindowProbe
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -228,6 +230,8 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
     show mid.incarnation.send.iss.val < mid.incarnation.send.una.val ∧
       mid.incarnation.send.una.val ≤ mid.incarnation.send.max.val
     rw [hsendM]; exact this
+  have unprobed := TcpLayerTopRowReads.no_probes_of_una_le_iss hm hft (by rw [hst]; nofun)
+    (congrArg UScalar.val huna0).le
   refine TcpLayerTopHandshakeSynSentEstStep.synAck_rowMatchesInc hm hst hst' hrow ⟨rfl, rfl⟩ hkept
     hackA ?_
   intro f hf
@@ -235,8 +239,8 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -284,15 +288,10 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
   · exact synAck_ack_owed_read (TcpLayerReplyWithheld.answered_of_taken htaken)
   · exact synAck_text_ack_timer_unacked hackt'
   · exact frs _ (by decide) (by decide) (synAck_retrans_sync hunamax)
-  · exact frs _ (by decide) (by decide) (TcpLayerTopFrame.probeAt_advance hm.probe_at_sync hft (by rw [hst]; intro h0; cases h0)
-      (TcpLayerTopHandshakeSynSentEstMatch.synAck_parts_kept h .probeAt (by decide))
-      (by rw [huna, hackv, huna0]; omega) (by show offered.incarnation.state ≠ _; rw [h.state]; intro h0; cases h0) (fun _ => Or.inl hst)
-      (by
-        rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed,
-          TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto]
-        exact TcpLayerTopInv.probeLatched_snoc_received_of_false _ _ _
-          (TcpLayerTopInv.probeLatched_eq_false_of_not_synAcked _ _
-            (TcpLayerTopHandshakeSynSentEstFields.wnd_synAcked_noProc _ _ hnp).2)))
+  · exact frs _ (by decide) (by decide) (by
+      show WindowProbeSync offered _ _
+      rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries]
+      exact TcpLayerTopHandshakeSynSentEstFields.synAck_window_probe_sync hnp hackf hact h.retrans unprobed)
   · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
   · exact frs _ (by decide) (by decide) (synAck_retrans_timer_ge_lastSend hunamax)
   · exact synAck_last_send_rto hs hnp hact hackf hackv hackw
@@ -330,8 +329,8 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
   · intro hft' _ _ hp
     have ha := (frs .alive_sync (by decide) (by decide) (hnine .alive_sync (by simp [synAckNine])) hft').1
     rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed,
-      TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto,
-      TcpLayerTopHandshakeSynSentEstFields.keepAlivesUnanswered_snoc_proc _ _ _ hact] at ha
+      TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
+      TcpLayerTopHandshakeSynSentEstFields.keepAlivesUnanswered_estBurst _ _ _ hact] at ha
     omega
 
 /-- The match of the CLOSE-WAIT row `after` that `arrive_text` and
@@ -582,6 +581,8 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
     show after.incarnation.send.iss.val < after.incarnation.send.una.val ∧
       after.incarnation.send.una.val ≤ after.incarnation.send.max.val
     rw [hsendA]; exact this
+  have unprobed := TcpLayerTopRowReads.no_probes_of_una_le_iss hm hft (by rw [hst]; nofun)
+    (congrArg UScalar.val huna0).le
   refine TcpLayerTopHandshakeSynSentEstStep.synAck_rowMatchesInc hm hst hst' hrow ⟨rfl, rfl⟩ hkept
     hackA ?_
   intro f hf
@@ -589,8 +590,8 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -638,15 +639,10 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
   · exact synAck_ack_owed_read (TcpLayerReplyWithheld.answered_of_taken htaken)
   · exact synAck_text_ack_timer_unacked hackt'
   · exact fr _ (by decide) (synAck_retrans_sync hunamax)
-  · exact fr _ (by decide) (TcpLayerTopFrame.probeAt_advance hm.probe_at_sync hft (by rw [hst]; intro h0; cases h0)
-      (TcpLayerTopHandshakeSynSentEstMatch.synAck_parts_kept h .probeAt (by decide))
-      (by rw [huna, hackv, huna0]; omega) (by show offered.incarnation.state ≠ _; rw [h.state]; intro h0; cases h0) (fun _ => Or.inl hst)
-      (by
-        rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed,
-          TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto]
-        exact TcpLayerTopInv.probeLatched_snoc_received_of_false _ _ _
-          (TcpLayerTopInv.probeLatched_eq_false_of_not_synAcked _ _
-            (TcpLayerTopHandshakeSynSentEstFields.wnd_synAcked_noProc _ _ hnp).2)))
+  · exact fr _ (by decide) (by
+      show WindowProbeSync offered _ _
+      rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries]
+      exact TcpLayerTopHandshakeSynSentEstFields.synAck_window_probe_sync hnp hackf hact h.retrans unprobed)
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact fr _ (by decide) (synAck_retrans_timer_ge_lastSend hunamax)
   · exact synAck_last_send_rto hs hnp hact hackf hackv hackw
@@ -682,8 +678,8 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
   · intro hft' _ _ hp
     have ha := (fr .alive_sync (by decide) (hnine .alive_sync (by simp [synAckNine])) hft').1
     rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed,
-      TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto,
-      TcpLayerTopHandshakeSynSentEstFields.keepAlivesUnanswered_snoc_proc _ _ _ hact] at ha
+      TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
+      TcpLayerTopHandshakeSynSentEstFields.keepAlivesUnanswered_estBurst _ _ _ hact] at ha
     omega
 
 end

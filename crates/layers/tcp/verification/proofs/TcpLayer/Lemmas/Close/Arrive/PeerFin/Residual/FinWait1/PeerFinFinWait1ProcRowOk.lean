@@ -471,34 +471,18 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   -- The zero-window probe answer out of TIME-WAIT (RFC 9293 section 3.8.6.1), as on CLOSE-WAIT
   -- (`proc_zwp`).
   -- At SND.UNA = ISS no zero-window probe was seen (`RowReads.syn_unseen`), so no effective probe
-  -- was sent (`ProbeSync`) and the ACK answers none (`arrive_ack_with_probe_answer_spec`).
+  -- was sent (`ProbeSync`) and the ACK answers none (`AckProbes.unanswered`).
   have hunseen_iss : c.send.una = c.send.iss → c.retrans.probe_seen = false := fun hui =>
     hrec.records.2.1.syn_unseen (by rw [hfw1]; intro h0; cases h0) hft hui
   have hprobe_iss : c.send.una = c.send.iss → c'.probe_answered = .No := by
     intro hui
-    have hfl : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
-      rw [UScalarTy.Usize_numBits_eq]; have := env.flight_le
-      rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-    obtain ⟨hans2, -, -⟩ :=
-      TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_probe_answer_spec _ _ _ _
-        (bufLaw laws) (runsLaw laws) c sg (runSack c decoded sg arv.ce)
-        (runSackLen c decoded sg arv.ce) env.state env.cold env.send_buf env.flight.planning env.sacked
-        env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
-        env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
-        (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-        env.cong env.rtt_valid env.rtt_bounded hfl hgo
     rw [hpa_eq]
-    rcases hans2 with h0 | ⟨-, h0⟩
-    · rw [h0]; exact hmatch0.syn_probe_unanswered hft hui
-    · rw [hunseen_iss hui] at h0; cases h0
+    exact (TcpEffect.open_ack_probes env.state hgo).unanswered (hunseen_iss hui) (hmatch0.syn_probe_unanswered hft hui)
   have hzwp_open : c'.state ≠ .TimeWait →
       ((c'.send.window = 0#u64 ∧ c'.probe_answered = .Yes) ↔
         (adoptedZero inc.agreed (inc.proto ++ [.received x]) &&
           TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc.agreed inc.proto) = true) := by
     intro hntw
-    have hfl : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
-      rw [UScalarTy.Usize_numBits_eq]; have := env.flight_le
-      rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
     have hft' : HasFourTuple c'.state := by
       rcases hcl_tw with h0 | h0 <;> rw [h0] <;> trivial
     by_cases hiu' : c'.send.iss.val < c'.send.una.val
@@ -512,7 +496,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       have hnone : TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc.agreed inc.proto = false := by
         cases he : TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc.agreed inc.proto
         · rfl
-        · have := (hrec.records.2.1.probe_sync hft).1.mpr he
+        · have := (hrec.records.2.1.probe_sync hft (by rw [hfw1]; exact conn.State.noConfusion)).1.mpr he
           rw [hunseen_iss hui] at this; cases this
       rw [hnone, Bool.and_false]
       constructor
@@ -528,12 +512,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       rwa [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes,
         TcpLayerTopDataGeneralGoAdvRow.peerSyn_react inc x m es hes] at h
     have hwnd := TcpLayerTopDataArriveQuietInputs.adoptedZero_of_snd_sync hsnd1 hft' hntw hiu' hum'
-    exact TcpLayerTopDataGeneralGoProcAnswer.proc_zwp (bufLaw laws) (runsLaw laws) env.state
-      env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
-      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
-      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
-      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-      env.cong env.rtt_valid env.rtt_bounded hfl hgo hpa_eq (by rw [htk.send])
+    exact TcpLayerTopDataGeneralGoProcAnswer.proc_zwp env.state hgo hpa_eq (by rw [htk.send])
       (by rw [← htk.send]; exact hiu') hrec.records.2.1.probe_sync hft hwnd hntw
   have halive' : Fld.alive_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) :=

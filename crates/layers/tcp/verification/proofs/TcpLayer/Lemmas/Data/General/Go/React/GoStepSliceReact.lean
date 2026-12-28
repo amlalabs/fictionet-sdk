@@ -508,6 +508,7 @@ theorem goStep_slice_react {mem : memory.Memory M Bf Rn Rw Ow}
   refine ⟨hrecvx, hnp, fun hok est => ?_⟩
   refine
     { time := hnow
+      taken := by rfl
       rest_internal := ?_
       rest_reports := ?_
       rest_urgent := ?_

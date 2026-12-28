@@ -505,8 +505,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
     cases idleOn
     · exact ⟨_, _, _, _, id, rfl⟩
     · exact ⟨_, _, _, _, fun _ => hIdleAt, rfl⟩
-  | @retransmit _ x _ _ st en red un rto sa _ cwr cg cc t clear elapsed notR2 outstanding
-      sackedClear _ _ cut refresh expire _ rtoMs rearm =>
+  | @retransmit _ x _ _ st en red un rto sa cwr cg cc t clear elapsed notR2 outstanding
+      sackedClear _ cut refresh expire _ rtoMs rearm =>
     -- No R2, the SYN in flight: the full timeout.
     obtain rfl := Library.ok_inj (clear.symm.trans hcl)
     have hnR2 : ¬ SynR2Due c now := fun h =>
@@ -525,11 +525,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         rw [hz]
         rfl
       cases cut with
-      | probe probing _ =>
-        unfold TcpLayerRetransmitTimeout.probeOnly at probing
-        rw [hz] at probing
-        exact absurd probing (by simp)
-      | @reno fl _ _ _ _ timeout =>
+      | @reno fl _ _ _ timeout =>
         obtain ⟨cg1, hcg1, hcwnd1, hmss1, -, hrec1, hrcv1, -⟩ :=
           TcpLayerTopTimersTickRto.congestion_timeout_spec
             (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)).incarnation.congestion fl
@@ -538,7 +534,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         obtain rfl := Library.ok_inj (timeout.symm.trans hcg1)
         rw [hclosed]
         exact ⟨hmss1, hcwnd1, hrec1, hrcv1, rfl, rfl⟩
-      | @cubic fl _ _ _ _ _ timeout =>
+      | @cubic fl _ _ _ _ timeout =>
         obtain ⟨cg1, cb1, hcg1, hcwnd1, hmss1, -, hrec1, hrcv1, -⟩ :=
           TcpLayerTopTimersTickRto.congestion_cubic_timeout_spec
             (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)).incarnation.congestion
@@ -651,9 +647,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         have hst_re : r_re.incarnation.state = .SynReceived := by
           simp only [r_re, TcpEffect.marked, TcpLayerRetransmitTimeout.rearmed, TcpLayerRetransmitTimeout.cutRow,
             TcpLayerRetransmitTimeout.probed, hadv, R1x, hst_sr]
-        have hka : TcpEffect.keepAliveAt r_re = seq.FAR := by
-          simp only [TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.eligibleFlag, hst_re]
-          split <;> simp
+        have hka : TcpEffect.keepAliveAt r_re = seq.FAR :=
+          TcpEffect.keepAliveAt_ineligible (by rw [hst_re]; rfl)
         have hidle_eq : TcpEffect.idleAt r_re = TcpEffect.userTimeoutAt r_re := by
           unfold TcpEffect.idleAt
           rw [hka]

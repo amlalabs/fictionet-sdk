@@ -208,7 +208,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
         (fun c => c.of_same (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
           (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-          (by rw [ha_shape]) (by rw [ha_shape]))
+          (by rw [ha_shape]; rfl) fun _ => by rw [ha_shape])
         hag' hent'
         (TcpLayerTopRowRecovery.Calm.single (by rw [hq_after]; rfl)
           (fun x m h => by simp [e] at h) hdef_snoc
@@ -622,8 +622,8 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       have o := hrd0.cwnd_floor
       rw [ha_shape]
       intro four'
-      obtain ⟨ss0, cw0, ord0⟩ := o four'
-      exact ⟨Nat.le_trans hcmle ss0, fun hp => hfloor (cw0 hp), ord0⟩
+      obtain ⟨ss0, cw0⟩ := o four'
+      exact ⟨Nat.le_trans hcmle ss0, fun hp => hfloor (cw0 hp)⟩
     case iss_guard =>
       exact issGuard_of_path_cut hrd0.iss_guard ha_shape hwin hcmle hcpos
     case seat_reads =>

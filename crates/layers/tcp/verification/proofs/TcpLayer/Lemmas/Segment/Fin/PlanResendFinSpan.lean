@@ -21,6 +21,7 @@ import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Assemble.RunsFirstHole
 import TcpLayer.Effect.Conn.Unsent
 import TcpLayer.Effect.Output.PlanEcnHold
+import TcpLayer.Effect.Output.PlanAsk
 import TcpLayer.Effect.Output.FinGoes
 import TcpLayer.Effect.Output.PlanAgain
 import TcpLayer.Effect.Output.PlanFirst
@@ -127,6 +128,12 @@ theorem plan_ack_fin (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) : FinOk c pl :=
   (plan_ack_fin_span iR iM eR eM c pl h).1
 
+/-- `plan_ask` plans an empty bare ACK (a closed window's probe or a keep-alive). -/
+theorem plan_ask_fin_span (c : conn.Conn B E) (pl : output.Plan)
+    (h : output.Conn.plan_ask iR iM eR eM c = ok (some pl)) : FinOk c pl ∧ PlanTextSpan c pl := by
+  obtain ⟨-, -, ht, hf⟩ := TcpEffect.plan_ask_some iR iM eR eM h
+  exact ⟨finOk_of_bit0 c pl (by rw [hf]; exact bit0_ack), no_text_span c pl (by rw [ht]; rfl)⟩
+
 theorem plan_syn_fin_span (c : conn.Conn B E) (f : U8) (pl : output.Plan) (hf : f.val.testBit 0 = false)
     (h : output.Conn.plan_syn iR iM eR eM c f = ok (some pl)) : FinOk c pl ∧ PlanTextSpan c pl := by
   cases (TcpEffect.plan_syn_effect _ _ _ _ _ _ _).mp h with
@@ -156,9 +163,9 @@ theorem plan_ecn_hold_fin_span (c : conn.Conn B E) (u : U64) (pl : output.Plan)
       refine ⟨howed, (bits_fin arrive.ACK (Or.inl rfl)).2, hN, ?_, ?_⟩
       · simp only; omega
       · simp only; omega
-    | .keep_alive .. =>
+    | .ask (ask_ok := ho) .. =>
       cases heq
-      exact ⟨finOk_of_bit0 c _ bit0_ack, no_text_span c _ rfl⟩
+      exact plan_ask_fin_span iR iM eR eM c _ ho
     | .ack (ack_ok := ho) .. =>
       cases heq
       exact plan_ack_fin_span iR iM eR eM c _ ho

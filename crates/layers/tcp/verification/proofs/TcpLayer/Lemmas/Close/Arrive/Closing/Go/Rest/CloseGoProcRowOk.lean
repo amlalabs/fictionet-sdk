@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.OpenGo.Reads.ProbeAfterAck
 import TcpLayer.Lemmas.Frame.Outer.OpenGeneralDeferredFirst
 import TcpLayer.Lemmas.Row.Edge.GoEdge
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Rest.CloseGoProcRowOk.FinAndSent
@@ -153,12 +154,6 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (by rcases k.state with h | h | h | h <;> rw [h] <;> nofun)
     (by rcases k.state with h | h | h | h <;> rw [h] <;> nofun)
     hxt hact (by rw [hxseg]; exact hacc) hxp m hes
-  have hProbeAt : c'.retrans.probe_at = c.retrans.probe_at := by
-    obtain ⟨-, -, -, -, -, t_retrans, -⟩ :=
-      TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin hseg hrst hsyn
-        hack hverd hgo hrun
-    rw [t_retrans]
-    exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hgo
   have hbind := TcpLayerOuter.open_general_keeps_binding hrun
   have sameEnd : c'.incarnation.ended = c.incarnation.ended :=
     (k.ended hm.release_orphaned.2).trans hm.release_orphaned.2.symm
@@ -167,7 +162,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     cases p
     all_goals first
       | exact (hp (by decide)).elim
-      | simp only [TcpLayerTopFrame.Part.Same, hProbeAt, hbind.1, k.ends, k.now, k.opened, k.agreed, k.iss, k.max,
+      | simp only [TcpLayerTopFrame.Part.Same, hbind.1, k.ends, k.now, k.opened, k.agreed, k.iss, k.max,
           k.fin, k.recv, k.recv_buffer, k.early, e_cu, e_cf, e_cl, k.nagle, k.settings,
           k.user_timeout_ms, k.keep_alive_ms, k.tos, k.hop_limit, k.repair, k.idle, k.orphaned,
           sameEnd,
@@ -192,6 +187,12 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       · rcases hes e reaction with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
           rfl
   refine TcpLayerTopFrame.rowMatchesInc_frame hm hb closeGoChanged hrow closeGoKept hlog ?_
+  have probes := by
+    obtain ⟨-, -, -, -, -, sameRetrans, -, -, sameSend, -, -, -, -, -, -, -, -, shape, -⟩ :=
+      TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun
+    exact TcpLayerTopOpenGoReads.probe_fields_after_ack env hm hiss_max (by rw [hxseg]; exact hseg)
+      (by rw [hxseg]; exact hack) hact hgo ⟨sameSend, congrArg (·.send_buffer) shape, sameRetrans,
+        congrArg (·.incarnation.probe_answered) shape⟩ hsnd hes
   frame_rest
   case passive_binding_sync =>
     -- the arrival keeps the row's binding, and neither it nor its reactions open or close
@@ -246,35 +247,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     rw [TcpLayerTopFrame.appendOwn_entries, entries_map_entry]
     exact (hm.orphan_release hft notTw (k.fin ▸ hasFin) (k.orphaned ▸ released)).append
       (congrArg (·.fin_timeout_ms) k.settings)
-  case probe_at_sync =>
-    have hft' : HasFourTuple c'.state := by
-      rcases k.state with h | h | h | h <;> rw [h] <;> trivial
-    have hntw : c.state ≠ .TimeWait := by rcases hst with h | h | h <;> rw [h] <;> exact nofun
-    show ProbeAtSync c' inc.agreed (procInc inc (Entry.received x m :: es)).proto
-    rw [hproto]
-    refine probeAt_after_rx hm.probe_at_sync hft hntw hProbeAt k.una_ge (by rw [k.max]) ?_ ?_ hws ?_ ?_
-    · rcases k.state with h | h | h | h <;> rw [h] <;> exact nofun
-    · intro hs
-      rcases k.state with h | h | h | h <;> rw [h] at hs <;> rcases hs with hs | hs <;> cases hs
-    · intro he
-      have hs1 := (hsnd hft' (by rw [k.iss, k.max]; exact hiss_max)).2.1
-      change (sndState inc.agreed (procInc inc (Entry.received x m :: es)).proto).una = _ at hs1
-      rw [hproto, (TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x (proj es)
-        hws).1, ← TcpLayerTopDataUserHelpers.sndState_snoc, he] at hs1
-      rw [hs1, env.snd_una]
-    · intro hadv
-      have hs1 := (hsnd hft' (by rw [k.iss, k.max]; exact hiss_max)).2.1
-      change (sndState inc.agreed (procInc inc (Entry.received x m :: es)).proto).una = _ at hs1
-      rw [hproto, (TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x (proj es)
-        hws).1, ← TcpLayerTopDataUserHelpers.sndState_snoc] at hs1
-      rw [hs1, env.snd_una]
-      intro heq
-      have hto := congrArg UInt32.toNat heq
-      simp only [UInt32.toNat_ofNat'] at hto
-      have hsr := env.flight_le
-      have hle_max : c'.send.una.val ≤ c.send.max.val := by
-        have := k.una_le; rw [k.max] at this; exact this
-      omega
+  case window_probe_sync => exact probes
   case not_ended => exact lf.not_ended
   case not_awaiting_rst => exact lf.not_awaiting_rst
   case not_pending_abort => exact lf.not_pending_abort
@@ -691,15 +664,6 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       ack_deadline_armed := by rw [hrid]; exact hreact
       unacked_rto_armed := fun t0 ht0 => ?_
       unacked_retransmit_armed := hretx
-      zwp_armed := fun b peer buffered => by
-        by_cases hcw : c.state = .CloseWait
-        · obtain ⟨-, hu, -⟩ := hcw_ready hcw
-          exact ⟨fun same => Or.inl (Or.inl (hu (by rw [same]; omega))),
-            fun hlt => h_rto (Nat.lt_of_lt_of_le hlt g_nm)⟩
-        · obtain ⟨persist, retransmit⟩ := rc.zwp_armed hcw b peer buffered
-          exact ⟨fun same => (persist same).imp id
-              (fun armed => armed.imp id (fun near => Or.inr (Or.inl near))),
-            fun hlt => (retransmit hlt).imp id (fun h => h.imp id Or.inl)⟩
       fin_queued_progress := rc.fin_queued_progress
       fin_queued_ready := fun q u e _ => .inl (rc.fin_queued_ready q u e)
       text_kept := fun _ _ same buffered _ _ _ => by

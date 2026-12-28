@@ -233,7 +233,7 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey deviceMtu) 
     rw [(hi0 ackInside).una_after]; simp [hadv]
   have max2 : c2.send.max = c.send.max := (hi0 ackInside).max_kept
   obtain ⟨t_rt, -, -, -, t_send, t_now, t_st, t_rtt, -, t_retrans, -, -, -, -, -, t_agr, t_cold,
-    t_view, t_karn, -, -, -, -, t_has, t_last⟩ :=
+    t_view, t_karn, -, -, -, -, t_has, t_last, -⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
       hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun0 hk.takesText hk.kept
       hrfin geom (hfin.untaken) hverd hbytes

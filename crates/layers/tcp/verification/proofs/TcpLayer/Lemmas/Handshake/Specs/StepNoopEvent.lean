@@ -117,7 +117,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     show max (r.latest l) (callTime now) = max (callTime now) (r.latest l)
     exact Nat.max_comm _ _
   have hrec_back : r.Recoverable (l ++ [ev]) (r.latest (l ++ [ev])) → r.Recoverable l (r.latest l) := by
-    rintro ⟨tail, hown, hfrom, ⟨cs_t, hreads_t, hack_t, hfin_t⟩, hf2, hf3, hf4⟩
+    rintro ⟨tail, hown, hfrom, ⟨cs_t, hreads_t, runs, hack_t, hfin_t⟩, hf2, hf3, hf4⟩
     have hth_eq : toHostLog ((l ++ [ev]) ++ tail) = toHostLog (l ++ tail) := by
       rw [toHostLog_append, htohl_eq, toHostLog_append]
     have hdef_back : ∀ nm rx, AckDeferredBelow ((l ++ [ev]) ++ tail) nm rx → AckDeferredBelow (l ++ tail) nm rx := by
@@ -128,7 +128,8 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       · exact absurd heq.symm (hne_def td nm)
       · exact ⟨td, List.mem_append_right _ ht, h1, h2⟩
     refine ⟨tail, hown, fun e he ta hta => Nat.le_trans (by rw [hlat_eq]; exact ht_ge) (hfrom e he ta hta),
-      ⟨cs_t, by rwa [← hth_eq], ?_, ?_⟩, ?_, ?_, ?_⟩
+      ⟨cs_t, by rwa [← hth_eq],
+        (TimerRunsWhileKept.insert_hostless hthl (CallsEv.not_kept_of_quiet sized)).mp runs, ?_, ?_⟩, ?_, ?_, ?_⟩
     · intro nm hnm c hc i j rx hij hi hna hj
       rcases hack_t nm (by rwa [hth_eq]) c hc i j rx hij hi hna hj with h1 | h2
       · exact Or.inl h1
@@ -175,7 +176,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨ha1, ha2, ha3, _, _, throttle, pathOk⟩ := hRel.kept.allowed
     refine ⟨?_, ?_, ?_, hnd', icmp, ?_,
       by simpa using (pathAndReceiveOk_insert_hostless (l := l) (m := []) hthl quiet sized).mpr (by simpa using pathOk)⟩
-    · rwa [htohl_eq]
+    · exact allowedReading_append ha1 hthl (quiet_keeps_none (List.forall_mem_singleton.mpr sized))
     · rwa [howed_eq]
     · rwa [hrep_eq]
     · simpa only [HostChallengeThrottleOk, htohl_eq] using throttle
@@ -235,7 +236,8 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       exact ⟨i, row, h1, h2, h3, rowMatchesInc_of_toHostLog_eq htohl_eq h4⟩
     refine ⟨by rwa [htohl_eq], ?_, ?_, ?_⟩
     · exact
-        TcpLayerTopFrameRows.rowsInv_same_slots hrows rfl (fun _ _ h => h)
+        TcpLayerTopFrameRows.rowsInv_same_slots
+          (kept := hrows.timers_kept.append (quiet_keeps_none (List.forall_mem_singleton.mpr sized))) hrows rfl (fun _ _ h => h)
           (fun nm h => by rwa [htohl_eq] at h) (fun _ _ _ hm => rowMatchesInc_of_toHostLog_eq htohl_eq hm)
           hact_mp hown_mpr
           (fun _ _ _ _ _ hack hrec =>
@@ -258,14 +260,15 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     rw [htime] at ht'; exact (Option.some.inj ht').symm
   · intro ⟨tail, hown, hfrom, hfin⟩
     refine ⟨tail, hown, hfrom, ?_⟩
-    obtain ⟨⟨cs_t, hreads_t, hack_t, hfin_t⟩, hf2, hf3, hf4⟩ := hfin
+    obtain ⟨⟨cs_t, hreads_t, runs, hack_t, hfin_t⟩, hf2, hf3, hf4⟩ := hfin
     have hsub : ∀ e, e ∈ l ++ tail → e ∈ (l ++ [ev]) ++ tail := fun e he => by
       rcases List.mem_append.mp he with h1 | h2
       · exact List.mem_append_left _ (List.mem_append_left _ h1)
       · exact List.mem_append_right _ h2
     have hth_eq : toHostLog ((l ++ [ev]) ++ tail) = toHostLog (l ++ tail) := by
       rw [toHostLog_append, htohl_eq, toHostLog_append]
-    refine ⟨⟨cs_t, by rwa [hth_eq], fun nm hnm c hc =>
+    refine ⟨⟨cs_t, by rwa [hth_eq],
+      (TimerRunsWhileKept.insert_hostless hthl (CallsEv.not_kept_of_quiet sized)).mpr runs, fun nm hnm c hc =>
         ackDeadlinesOkCalls_mono hsub (hack_t nm (by rwa [hth_eq] at hnm) c hc),
       fun nm hnm => by
         rw [hth_eq]

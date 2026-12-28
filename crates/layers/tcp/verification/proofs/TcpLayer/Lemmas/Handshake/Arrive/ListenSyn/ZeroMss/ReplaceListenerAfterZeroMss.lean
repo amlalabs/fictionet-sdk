@@ -40,7 +40,6 @@ import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Helpers
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Wf
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynSpec
-import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynProbeAt
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynStamps
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynZeroOfHeader
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
@@ -470,7 +469,6 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
     (sameBound : row.bound = old.bound) (samePort : row.ends.local_port = old.ends.local_port)
     (sameListener : row.listener_port = old.listener_port)
     (sameSettings : row.settings = old.settings) (sameOpen : row.opened = old.opened)
-    (sameProbe : row.retrans.probe_at = old.retrans.probe_at)
     (unended : old.incarnation.ended = none →
       row.incarnation.ended = none ∧ row.orphaned = old.orphaned) :
     RowMatchesInc deviceMtu lwB lwE history nm row inc := by
@@ -513,10 +511,6 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
   case settings_reads =>
     simp only [sameSettings]
     exact matched.settings_reads
-  case probe_at_sync =>
-    exact TcpLayerTopFrame.probeAt_far
-      (sameProbe.trans (TcpLayerTopFrame.probeAt_listen_far matched.probe_at_sync oldListen))
-      (fun hf _ => by rw [listening] at hf; exact hf.elim)
   case release_orphaned =>
     have kept := matched.release_orphaned
     have noRelease := TcpLayerLogReleased.releasedIn_false_of_noRelease
@@ -577,7 +571,6 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [shape, layout]; exact (congrArg conn.Ends.local_port endpoints).trans port)
     (by rw [shape, layout]; exact keepSettings)
     (by rw [shape, layout]; exact opened)
-    (by rw [shape, layout]; exact accept_syn_with_mtu_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu listening accepts (TcpLayerTopFrame.probeAt_listen_far oldMatches.probe_at_sync listening))
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear acceptedFacts.recvRing
   · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear acceptedFacts.sendRing
@@ -604,7 +597,7 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
   · rw [shape, layout]
     have counted := TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_none_counted accepts
     exact fun _ => counted
-  · rw [shape, layout]; exact fun _ => rfl
+  · rw [shape, layout]; exact fun _ => ⟨rfl, rfl⟩
   · rw [shape, layout]; exact fun put => nomatch put
 
 /-- Every row-local obligation still holds after the rejected SYN
@@ -685,8 +678,7 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
         (sameListener := (listener_keeps_port accepts restore shape).symm) matched state listening
         (by rw [shape, layout]; exact bound.symm) newPort.symm
         (by rw [shape, layout]; exact settings.symm)
-        (by rw [shape, layout]; exact opened.symm)
-        (by rw [shape, layout]; exact (accept_syn_with_mtu_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu listening accepts (by obtain ⟨_, _, _, m, _⟩ := (rows.slot_wf slot row selected).listener listening; exact TcpLayerTopFrame.probeAt_listen_far m.probe_at_sync listening)).symm)⟩
+        (by rw [shape, layout]; exact opened.symm)⟩
   have noProto (inc : Inc Msg) (this : TcpLayerTopTimersTickSlot.ActiveAt deviceMtu laws cs log slot listener inc) :
       inc.proto = [] := (this.2.2.listen_sync state).2.2.1
   have rtConfig := timers.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -767,8 +759,7 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       unacked_rto_armed := fun inc _ h found => by rw [noProto inc h] at found; cases found
       unacked_retransmit_armed := fun _ _ outstanding => by
         rw [flight] at outstanding; exact absurd outstanding (Nat.lt_irrefl _)
-      zwp_armed := fun _ _ _ _ nonempty => by rw [shape, layout] at nonempty; exact (Nat.lt_irrefl 0 nonempty).elim
-      window_waits := fun _ active => .of_opening active.2.2 (.inl state)
+      window_waits := fun _ active => .of_opening active.2.2 (.inl state) fun sent => nomatch state.symm.trans sent
       fin_queued_progress := ?_
       fin_queued_ready := ?_
       text_kept := fun _ _ => .of_empty (by rw [shape, layout]; rfl)

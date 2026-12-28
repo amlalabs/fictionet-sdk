@@ -349,6 +349,7 @@ theorem lost_unsent_step
       (way := TcpLayerTopFrameHost.oneWay_of_proto_append stepB hR hR_B nextProto)
       stepB hR hRows hR_B clockB rowChecks pairsB
       live retainedB missingB ordinaryB
+      (grows := (·.append (none_ := by simp [esB, TcpLayerSizeRefusal.sizeCallsLost, TcpLayerSizeRefusal.sizeCongestionTail])))
   have notBeforeB : NotBeforeInv deviceMtu mem laws S2 cs2 (L ++ esB) :=
     notBefore_after stepB hRows hNB
       (TcpLayerSizeRefusal.changedNotBefore_of_log P.notBefore hostSame slotF)
@@ -357,7 +358,7 @@ theorem lost_unsent_step
       (TcpLayerSizeRefusal.changedDue_of_log P.due hostSame deferredMem slotF)
   -- the calls kept
   have allowedB : r.Allowed (L ++ esB) :=
-    ⟨⟨cs2, hR_B⟩, by rw [TcpLayerSizeRefusal.sizeCallsLost_owed]; exact rel'.kept.allowed.2.1,
+    ⟨⟨cs2, hR_B, rowsB.timers_kept⟩, by rw [TcpLayerSizeRefusal.sizeCallsLost_owed]; exact rel'.kept.allowed.2.1,
       by rw [TcpLayerSizeRefusal.sizeCallsLost_reports]; exact rel'.kept.allowed.2.2.1, hndB,
       unmatchedIcmpOk_append rel'.kept.allowed.2.2.2.2.1
         (TcpLayerSizeRefusal.sizeCallsLost_not_unmatched nm inc.pair t limit.val tx more none),

@@ -250,8 +250,6 @@ theorem crossingAckCompatible_of_textIss
   exact crossingAckCompatible_of_iss_lt env hm hest hiu
 
 open TcpLayerTopCloseArriveAckSpec in
-open TcpLayerTopFrame in
-open TcpLayerTopFrame in
 
 /-- On an open row, no position the log calls outstanding lies below SND.UNA. -/
 theorem not_lt32_una_of_outstanding (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)

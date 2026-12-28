@@ -173,12 +173,12 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
   obtain ⟨cs0, hreads0, hrows0, hnb0, hdue0⟩ := hRel.witness
   obtain ⟨hcms', hr'_rep, hr'_rep_cl, hr'_rc_val, hr'_rcfg_eq, hr'_rt_bnd, hr'_rto_eq, hr'_sst,
       hr'_kaf, hr'_os, hr'_lh, hr'_ti, hr'_cgwf, hr'_ss0, hr'_stamps_off, hr'_kow, hr'_ftw, hr'_twf,
-      hr'_ps, hr'_hrx, hr'_urg, hr'_prb, hr'_pa, hr'_karn, hr'_rmss_ok, hr'_ag_ecn, hr'_set, hr'_pfar⟩ :=
+      hr'_ps, hr'_hrx, hr'_urg, hr'_prb, hr'_pa, hr'_karn, hr'_rmss_ok, hr'_ag_ecn, hr'_set⟩ :=
     TcpLayerTopHandshakeOpenMtu.open_active_mtu_extra_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) row row' ends eff hpos hcl (hrows0.next_rtt_default at_ row hslot) href hoa
-  obtain ⟨-, -, -, -, -, -, stamped, -, -, -, -, -, active, -⟩ :=
+  obtain ⟨-, -, -, -, -, stamped, -, -, -, -, -, active, -⟩ :=
     TcpLayerTopHandshakeOpenMtu.open_active_mtu_records_fields
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -339,10 +339,12 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     unfold owedState; rw [owedFrom_append]; cases owedFrom OwedState.empty l <;> rfl
   have hrep_eq : pendingReports (l ++ [ev]) = pendingReports l := by
     unfold pendingReports; rw [pendingReportsFrom_append]; cases pendingReportsFrom [] l <;> rfl
+  have timers : TimerRunsWhileKept cs' (l ++ [ev]) :=
+    (hrows0.timers_kept.fresh hfresh fun n ne member => by simp [cs', ne, cs, member]).append
   have hKept' : Kept r tcpReading (l ++ [ev]) (h ++ xs) := by
     have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := hRel.kept.below
     have ka : l.flatMap CallsEv.above = tookAbove tcpReading [] h := hRel.kept.above
-    refine ⟨⟨⟨cs', hreads'⟩, by rw [howed_eq]; exact hRel.kept.allowed.2.1,
+    refine ⟨⟨⟨cs', hreads', timers⟩, by rw [howed_eq]; exact hRel.kept.allowed.2.1,
       by rw [hrep_eq]; exact hRel.kept.allowed.2.2.1, hnd',
       unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 (by simp [ev]),
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
@@ -386,6 +388,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       (fun i _ _ hi => by cases i <;> simp at hi),
       (fun i _ hi => by cases i <;> simp at hi),
       (fun i _ hi => by cases i <;> simp at hi),
+      (fun i _ hi => by cases i <;> simp [probeTimedOut] at hi),
       (fun i _ _ hi => by cases i <;> simp at hi),
       (fun i _ _ hi => by cases i <;> simp at hi),
       (fun i _ _ hi => by cases i <;> simp at hi),
@@ -482,6 +485,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
               rw [hnames_eq, List.mem_append, List.mem_singleton] at named
               exact named.symm)
             (by simp [cs']) (fun n ne member => by simp [cs', ne, cs, member]) .nil
+          timers_kept := timers
           names_given := fun n member => by
             rw [hnames_eq] at member
             rcases List.mem_append.mp member with old | new
@@ -726,8 +730,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
             exfalso
             change row'.send.una.val < row'.send.max.val at hlt
             rw [hr'_una, hr'_max] at hlt; omega
-          zwp_armed := fun b ha hpw hlen => by rw [hinc_proto] at hpw; cases hpw
-          window_waits := fun ha => .of_opening ha.2.2.2 (.inr (.inl hr'_st))
+          window_waits := fun ha => .of_opening ha.2.2.2 (.inr (.inl hr'_st)) fun _ => hr'_tp
           fin_queued_progress := fun ha hq => by rw [hr'_sfin] at hq; cases hq
           unsent_progress := fun ha hft hns hpos hum => False.elim (hns hr'_st)
           pending_reset_tracked := fun hnr => False.elim (hnr (hr'_rst.trans hrst)) }

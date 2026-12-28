@@ -103,9 +103,9 @@ theorem idle_kept_cases (R X : conn.Conn B E) (now : U64)
         exact absurd hka.2 (Nat.lt_irrefl _)
     have hlt : keepAliveDeadline R < seq.FAR.val := by
       rw [← (hidle_exact.2.2 hon).1]; exact hka.2
-    obtain ⟨hst, hmax⟩ := keepAlive_eligible R hlt
+    have ready := keepAlive_eligible R hlt
     obtain ⟨ackOwed, ackAt, ka, ut, it, wt, hrun, hka1, hut1, hit1, -⟩ :=
-      idle_due_ka_owed bR bM eR eM R now hiss hidle_exact hka (fun h => h.elim hut0 hfar0) hst hmax
+      idle_due_ka_owed bR bM eR eM R now hiss hidle_exact hka (fun h => h.elim hut0 hfar0) ready
         (fun hc => hka0 ⟨hka.1, hka.2, hc.1, hc.2⟩)
     obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hidle.symm.trans hrun))
     have hkaF : ka.val = seq.FAR.val := hka1.trans (keepAliveDeadline_owed R)
@@ -164,7 +164,8 @@ theorem rto_settles_open (X row2 : conn.Conn B E) (now : U64) (prem : TickPremis
       ¬ (row2.user_timeout_at.val ≤ now.val ∧ row2.user_timeout_at.val < seq.FAR.val)) ∧
     (idleUtAtFar row2 now → idleUtAtFar X now) ∧
     (KaQuiet X now → KaQuiet row2 now) ∧
-    TcpEffect.isFinWait2Due row2 now = TcpEffect.isFinWait2Due X now := by
+    TcpEffect.isFinWait2Due row2 now = TcpEffect.isFinWait2Due X now ∧
+    1000 ≤ row2.rtt.rto.val := by
   obtain ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩ := prem
   have spec := TcpLayerTopTimersTickRto.retransmit_timeout_spec bR bM eR eM X now p2 p3 p4 p5 p6
     p7 p8 p9
@@ -186,7 +187,7 @@ theorem rto_settles_open (X row2 : conn.Conn B E) (now : U64) (prem : TickPremis
     · rcases ite_cases (fun m => TcpLayerTopTimersTickRto.WaitingBackoff bR bM eR eM m row2 now) hwait
         with hw | hw <;>
         exact waiting_settles bR bM eR eM _ X row2 now hw rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-          rfl rfl rfl rfl rfl p1 p9 p10' hns rfl
+          rfl rfl rfl rfl rfl rfl rfl p1 p9 p10' hns rfl
     · rcases ite_cases (fun R : conn.Conn B E => row2 = TcpLayerTopTimersTickRto.halfOpenArmed ({ R with
             incarnation.cold_mask := mask,
             incarnation.resend := resend',
@@ -211,7 +212,7 @@ theorem rto_settles_open (X row2 : conn.Conn B E) (now : U64) (prem : TickPremis
            · exfalso; exact hr_st ((TcpEffect.halfOpenPassive_iff r).mp h).1
          replace hr := hr.trans (hho_id _ hns)
          subst row2
-         refine ⟨rfl, rfl, not_reached_backoff hlo hret, fun h => h, fun h => ?_, fun h => h, rfl⟩
+         refine ⟨rfl, rfl, not_reached_backoff hlo hret, fun h => h, fun h => ?_, fun h => h, rfl, hlo⟩
          obtain ⟨a1, a2, a3, a4, a5, _, a6, a7⟩ := h
          exact ⟨a1, a2, a3, a4, a5, fun ⟨hho', _⟩ => hns ((TcpEffect.halfOpenPassive_iff X).mp hho').1, a6, a7⟩)
 
@@ -249,21 +250,33 @@ theorem settles_after_idle (X row1 : conn.Conn B E) (now : U64) (premX : TickPre
     (hwt : wake_t'.val = min row2.incarnation.timers.retransmit.val
       (min ack_t'.val (min row2.incarnation.timers.time_wait.val
         (min persist_t'.val row2.incarnation.timers.idle.val))))
-    (hrow1 : row1 = { row2 with
-      incarnation.ack_owed := ack_owed',
-      incarnation.timers := { row2.incarnation.timers with
-        ack := ack_t', persist := persist_t', wake := wake_t' } })
+    (outcome :
+      let main : conn.Conn B E := { row2 with
+        incarnation.ack_owed := ack_owed'
+        incarnation.timers := { row2.incarnation.timers with ack := ack_t' } }
+      (row1 = { row2 with
+          incarnation.ack_owed := ack_owed',
+          incarnation.timers := { row2.incarnation.timers with
+            ack := ack_t', persist := persist_t', wake := wake_t' } } ∧
+        (row2.incarnation.timers.persist.val ≤ now.val ∧
+          row2.incarnation.timers.persist.val < seq.FAR.val →
+          TcpEffect.probing main = false)) ∨
+      (TcpEffect.probing main = true ∧ TcpEffect.probeDue main now = false ∧
+        row1 = TcpEffect.settledRow (TcpEffect.probeTimed main)) ∨
+      row1 = TcpEffect.settledRow
+        (TcpEffect.probeOwed (TcpEffect.timedOut main) now))
     (kept : row1.state = X.state) :
     row1.now = now ∧ Settled row1 now ∧
       (KaQuiet row1 now ∧ TcpEffect.isFinWait2Due row1 now ≠ true) := by
   have kept2 : row2.incarnation.state = X.incarnation.state := by
     have k : row1.incarnation.state = X.incarnation.state := kept
-    rw [hrow1] at k; exact k
+    rcases outcome with ⟨e, -⟩ | ⟨-, -, e⟩ | e <;> (rw [e] at k; exact k)
   have h2 : row2.owes = true ∧ row2.now = now ∧
       ¬ (row2.timers.retransmit.val ≤ now.val ∧ row2.timers.retransmit.val < seq.FAR.val) ∧
       ¬ (row2.user_timeout_at.val ≤ now.val ∧ row2.user_timeout_at.val < seq.FAR.val) ∧
       ¬ idleUtAtFar row2 now ∧ KaQuiet row2 now ∧
-      TcpEffect.isFinWait2Due row2 now ≠ true := by
+      TcpEffect.isFinWait2Due row2 now ≠ true ∧ 1000 ≤ row2.rtt.rto.val := by
+    have rtoX : 1000 ≤ X.rtt.rto.val := premX.2.2.2.2.2.2.2.1
     split at hrow2
     · split at hrow2
       · cases hfh : X.incarnation.retrans.first_handoff with
@@ -275,7 +288,7 @@ theorem settles_after_idle (X row1 : conn.Conn B E) (now : U64) (premX : TickPre
               incarnation.timers.retransmit := seq.FAR,
               incarnation.ecn := TcpLayerTier1.releasedEcn X } : conn.Conn B E)
           obtain rfl := TcpLayerArrive.ok_inj (hm.symm.trans h3)
-          exact ⟨owesX, nowX, not_reached_of_far rfl, hut0, hfar0, kaX, noOrphan⟩
+          exact ⟨owesX, nowX, not_reached_of_far rfl, hut0, hfar0, kaX, noOrphan, rtoX⟩
         | Deferred =>
           obtain ⟨mask, deadline, -, hrun⟩ :=
             TcpLayerTopTimersTickRto.tickEcnRelease_deferred bR bM eR eM X now hfh
@@ -299,38 +312,41 @@ theorem settles_after_idle (X row1 : conn.Conn B E) (now : U64) (premX : TickPre
               unfold userTimeoutDeadline
               simp only [hhoX, hhoX', Bool.false_eq_true, ↓reduceIte]
               rfl
-            obtain ⟨o, n, r, u, f, k, timer⟩ := rto_settles_open bR bM eR eM
+            obtain ⟨o, n, r, u, f, k, timer, rto⟩ := rto_settles_open bR bM eR eM
               ({ X with
                 incarnation.ecn := TcpLayerTopTimersTickRto.deferredReleaseEcn X deadline now,
                 incarnation.timers.retransmit := deadline,
                 incarnation.cold_mask := mask } : conn.Conn B E) row2 now premX' hns hcl h3 kept2
-            exact ⟨o.trans owesX, n.trans nowX, r, u hut0, (fun h => hfar0 (f h)), k kaX, fun due => noOrphan (timer.symm.trans due)⟩
+            exact ⟨o.trans owesX, n.trans nowX, r, u hut0, (fun h => hfar0 (f h)), k kaX, fun due => noOrphan (timer.symm.trans due), rto⟩
           · obtain rfl := TcpLayerArrive.ok_inj h3
             rename_i hnr
-            exact ⟨owesX, nowX, hnr, hut0, hfar0, kaX, noOrphan⟩
-      · obtain ⟨o, n, r, u, f, k, timer⟩ := rto_settles_open bR bM eR eM X row2 now premX hns hcl
+            exact ⟨owesX, nowX, hnr, hut0, hfar0, kaX, noOrphan, rtoX⟩
+      · obtain ⟨o, n, r, u, f, k, timer, rto⟩ := rto_settles_open bR bM eR eM X row2 now premX hns hcl
           hrow2 kept2
-        exact ⟨o.trans owesX, n.trans nowX, r, u hut0, (fun h => hfar0 (f h)), k kaX, fun due => noOrphan (timer.symm.trans due)⟩
+        exact ⟨o.trans owesX, n.trans nowX, r, u hut0, (fun h => hfar0 (f h)), k kaX, fun due => noOrphan (timer.symm.trans due), rto⟩
     · subst hrow2
       rename_i hnr
-      exact ⟨owesX, nowX, hnr, hut0, hfar0, kaX, noOrphan⟩
-  obtain ⟨o2, n2, r2, u2, f2, k2, noOrphan2⟩ := h2
-  subst hrow1
-  refine ⟨n2, ⟨o2, u2, f2, r2, ?_, ?_, hwt⟩, ⟨k2, noOrphan2⟩⟩
-  · split at hack
-    · obtain ⟨-, rfl⟩ := hack
-      exact not_reached_of_far rfl
-    · obtain ⟨-, rfl⟩ := hack
-      rename_i hnr
-      exact hnr
-  · split at hper
-    · subst hper
-      intro h
-      exact absurd h (not_reached_of_far rfl)
+      exact ⟨owesX, nowX, hnr, hut0, hfar0, kaX, noOrphan, rtoX⟩
+  obtain ⟨o2, n2, r2, u2, f2, k2, noOrphan2, rto2⟩ := h2
+  have acked : ¬ (ack_t'.val ≤ now.val ∧ ack_t'.val < seq.FAR.val) := by
+    split at hack
+    · exact not_reached_of_far hack.2
+    · rename_i notDue
+      rw [hack.2]
+      exact notDue
+  rcases outcome with ⟨rfl, quiet⟩ | ⟨probes, early, rfl⟩ | rfl
+  · refine ⟨n2, ⟨o2, u2, f2, r2, acked, ?_, hwt⟩, k2, noOrphan2⟩
+    split at hper
+    · exact fun h => absurd h (not_reached_of_far hper)
     · subst hper
       rename_i hnr
-      intro hr hcond
-      exact hnr ⟨hr, hcond⟩
+      intro hr
+      exact ⟨fun hcond => hnr ⟨hr, hcond⟩,
+        (TcpEffect.probing_frame rfl rfl).trans (quiet hr)⟩
+  · exact ⟨n2, ⟨o2, u2, f2, r2, acked, fun due => absurd due (TcpEffect.probeTimed_later probes early),
+      TcpEffect.wakeOf_val _⟩, k2, noOrphan2⟩
+  · exact ⟨n2, settled_of_probed _ now
+      (by change row2.incarnation.state ≠ _; rw [kept2]; exact hns) rto2 o2 u2 f2 r2, k2, noOrphan2⟩
 
 #print axioms settles_after_idle
 
@@ -403,7 +419,10 @@ theorem tick_settles_open (row row1 : conn.Conn B E) (now : U64) (prem : TickPre
     exact hcl k.symm
   | false =>
     obtain ⟨⟨hut0, hfar0, -⟩, -⟩ := hcf rfl
-    obtain ⟨row2, hrow2, a', at', pt', wt', hack, hper, hwt, hrow1⟩ := hnc rfl
+    obtain ⟨row2, hrow2, a', at', pt', wt', hack, hper, hwt, plain, probes⟩ := hnc rfl
+    have k : row1.incarnation.state = row.incarnation.state := kept
+    have hrow1 := TcpEffect.tail_outcome plain probes
+      ⟨by rw [k]; exact hcl, by rw [k]; exact (open_ne state).2.2.2.1⟩
     rcases idle_kept_cases bR bM eR eM (owed row now) rowI now p1 p10 hwake hidle with
       ⟨rfl, kaq⟩ | ⟨hprem, howes, hnowI, hstI, kaq, hutI, hfarI, timerI⟩
     · exact settles_after_idle bR bM eR eM (owed row now) row1 now premX hsr hcl rfl rfl hut0 hfar0
@@ -479,17 +498,17 @@ theorem tick_settled_open (row : conn.Conn B E) (now : U64) (prem : TickPremises
           subst ewt
           rfl
       rw [hI] at hnc
-      obtain ⟨row2, hrow2, a', at', pt', wt', hack, hper, hwt, hrow'⟩ := hnc rfl
+      obtain ⟨row2, hrow2, a', at', pt', wt', hack, hper, hwt, plain, -⟩ := hnc rfl
       rw [ite_eq_right sRet] at hrow2
       subst row2
       rw [ite_eq_right sAck] at hack
       obtain ⟨ha, hat⟩ := hack
       subst a' at'
-      rw [ite_eq_right (fun h => sPer h.1 h.2)] at hper
+      rw [ite_eq_right (fun h => (sPer h.1).1 h.2)] at hper
       subst pt'
       have ewt : wt' = row.incarnation.timers.wake := UScalar.eq_of_val_eq (hwt.trans sWake.symm)
       subst wt'
-      rw [hrow']
+      rw [plain (fun reached => (sPer reached).2)]
   · exact congrArg ok (hearly ⟨hw, hnotw⟩)
 
 #print axioms tick_settled_open

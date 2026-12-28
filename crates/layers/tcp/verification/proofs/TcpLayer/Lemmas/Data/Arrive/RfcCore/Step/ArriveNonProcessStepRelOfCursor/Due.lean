@@ -60,6 +60,10 @@ theorem arrive_nonProcess_step_due
     (htimers : { row'.timers with
       persist := row.timers.persist, idle := row.timers.idle, wake := row.timers.wake } = row.timers)
     (persisted : PersistWaited row row') (wakes : ∀ {clock : U64}, PersistWake clock row → PersistWake clock row')
+    (starts : row'.send.window = 0#u64 → row'.timers.persist = row.timers.persist ∨
+      (TcpEffect.timerView row').Starts row'.timers.persist)
+    (went : ∀ at_ : U64, row.send.fin = .Sent at_ → at_.val < row.send.max.val)
+    (past : ∀ e ∈ entries inc.log, e.time ≤ s.clock.val)
     (hreset : row'.reset = row.reset)
     (hrtt : row'.rtt = row.rtt)
     (hecn_hold : row'.ecn.timer_hold = row.ecn.timer_hold)
@@ -90,7 +94,7 @@ theorem arrive_nonProcess_step_due
   have progress : RtoProgressClock row s.clock → RtoProgressClock row' s'.clock := fun old =>
     old.of_frame (congrArg (·.rto.val) hrtt).ge (hecn_hold.trans ·) H.clk_le
   have queued : QueuedOutputTimer row s.clock → QueuedOutputTimer row' s'.clock :=
-    Or.imp (·.of_frame persisted.armed (hecn_hold.trans ·)) fun late => by have := H.clk_le; rw [hrtt]; omega
+    (·.of_frame (·.of_frame persisted.armed (hecn_hold.trans ·) (by rw [hretrans]) hret) H.clk_le)
   have sent : sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto := by
     rw [H.agreed_eq, hproto_inc', sndState_snoc_nonProcess _ _ _ hne]
   exact due_after H hRows hDue
@@ -145,24 +149,16 @@ theorem arrive_nonProcess_step_due
         rw [hs_una, hs_max] at flight
         rw [hret, hstate]
         exact (hDue.unacked_retransmit_armed at_ row inc was flight).imp_right (.imp_left progress)
-      zwp_armed := fun edge _ shut text => by
-        rcases cursor with kept | rewound
-        · rw [peerAckWindow_congr sent] at shut
-          rw [hsendBuf] at text
-          rw [hsend0 kept.1, hret]
-          exact (hDue.zwp_armed at_ row inc edge was shut text).imp
-            (fun idle same => (idle same).imp ready (.imp persisted.armed (.imp_right progress)))
-            (fun flight past => (flight past).imp ready (.imp_right progress))
-        · exact ⟨fun _ => .inl (.inl rewound.2.2.1), fun _ => .inl (.inl rewound.2.2.1)⟩
       window_waits := fun _ => by
         have untaken : Untaken row row' nx :=
           { state := hstate, send := hsend, cursor := cursor.imp (·.1) fun rewound => ⟨rewound.1, rewound.2.1⟩
             buffer := hsendBuf, sendCold := hscold, retrans := hretrans, resend := hresend, retransmit := hret
-            persist := persisted.le, wakes := wakes, rtt := hrtt, hold := hecn_hold, owes := howes_mono }
+            persist := persisted, starts := starts, wakes := wakes, rtt := hrtt, hold := hecn_hold, owes := howes_mono
+            answered := hprobe_ans, settings := hsettings }
         have wf := hRows.slot_wf at_ row H.slot
         exact (hDue.window_waits at_ row inc was).of_untaken untaken H.match0 hmatch' hft hnot_tw wf wf' started
           ((wakes (hNB.persist_at_una at_ row inc was)).clock_mono (H.clk_le.trans hnow'.ge)) hdef'
-          (hRows.syn_una_iss_sync at_ row H.slot hft).1 ((hDue.resend_kept at_ row inc was).stamps.come hft) hnow_ge
+          (hRows.syn_una_iss_sync at_ row H.slot hft).1 went (fun e old => (past e old).trans (H.clk_le.trans hnow'.ge)) ((hDue.resend_kept at_ row inc was).stamps.come hft) hnow_ge
           H.agreed_eq log (hnow'.trans time).le
       fin_queued_progress := fun _ fin => by
         rw [hs_fin] at fin

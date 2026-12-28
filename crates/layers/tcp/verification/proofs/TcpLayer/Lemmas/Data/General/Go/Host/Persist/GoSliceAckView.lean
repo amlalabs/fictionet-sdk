@@ -12,7 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
-import TcpLayer.Lemmas.Timers.Waited
+import TcpLayer.Lemmas.Timers.WindowTaken
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -73,7 +73,7 @@ theorem go_ack_persist {B E : Type}
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (state : c'.state = c2.state)
     (view : ackView c' = ackView c2) (rtt : c'.rtt = c2.rtt) (rowNow : c'.now = c2.now)
  :
-    (PersistWaited c c' ∨ c'.timers.persist = seq.FAR) ∧
+    PersistAcked c c' ∧
     (ClosingTimerInactive c' → c'.timers.time_wait = c.timers.time_wait ∧
       c'.incarnation.tw_at_far = c.incarnation.tw_at_far) ∧
     c'.state = c2.state ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config := by
@@ -107,8 +107,8 @@ theorem go_ack_persist {B E : Type}
     rw [state, ownerTail.1] at kept
     obtain ⟨timer, marker⟩ := (timeWait notClosing notLast).1 (Or.inr kept)
     exact ⟨timeWaitTail.trans timer, farTail.trans marker⟩
-  refine ⟨persist.imp (fun waited => waited.frame rfl persistTail (by rw [rtt]) rowNow (by rw [send])
-      (by rw [send]) (by rw [send])) persistTail.trans, closingFrame,
+  refine ⟨persist.frame rfl rfl persistTail (by rw [send]) (by rw [rtt]) rowNow
+      (by rw [send]) (by rw [send]) (by rw [send]), closingFrame,
     state, rowNow.trans now, config.trans configAck⟩
 
 #print axioms go_ack_persist
@@ -141,7 +141,7 @@ theorem go_slice_persist {B E : Type}
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
-    (PersistWaited c c' ∨ c'.timers.persist = seq.FAR) ∧
+    PersistAcked c c' ∧
     (ClosingTimerInactive c' → c'.timers.time_wait = c.timers.time_wait ∧
       c'.incarnation.tw_at_far = c.incarnation.tw_at_far) ∧
     c'.state = c2.state ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config := by

@@ -46,7 +46,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
     (hst : row'.state = row.state) (hends : row'.ends = row.ends)
     (hag : row'.agreed = row.agreed) (hcong : row'.congestion = row.congestion)
     (hsettings : row'.settings = row.settings) (hecn : row'.ecn = row.ecn)
-    (hkarn : row'.karn = row.karn) (htim : row'.timers = row.timers)
+    (hkarn : row'.karn = row.karn) (htim : row'.timers = { row.timers with idle := row'.timers.idle, wake := row'.timers.wake })
     (huna : row'.send.una = row.send.una) (hmax : row'.send.max = row.send.max)
     (hiss : row'.send.iss = row.send.iss)
     (hfin : row'.send.fin = row.send.fin)

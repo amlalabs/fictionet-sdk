@@ -41,9 +41,9 @@ theorem NoPendingEndpointObligations.withCookie {Message : Type} {cfg : Endpoint
     {tr : List (Entry Message)} {reopened : Bool}
     (h : NoPendingEndpointObligations cfg a tr reopened) (cookie : Bool) :
     NoPendingEndpointObligations cfg a tr reopened cookie := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
-  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9,
-    fun i j s n x m hij hs hx _ => h10 i j s n x m hij hs hx (Or.inl rfl), h11, h12⟩
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13⟩ := h
+  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10,
+    fun i j s n x m hij hs hx _ => h11 i j s n x m hij hs hx (Or.inl rfl), h12, h13⟩
 
 /-- No obligation pending, read with one cookie flag, read with an equal one. -/
 theorem NoPendingEndpointObligations.cookie_eq {Message : Type} {cfg : EndpointConfig} {a : Agreed}

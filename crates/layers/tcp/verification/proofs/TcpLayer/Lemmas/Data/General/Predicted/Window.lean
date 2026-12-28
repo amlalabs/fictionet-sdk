@@ -119,9 +119,10 @@ theorem zwp_acked_again (x y : conn.Conn B E)
     have hself : TcpEffect.zwpAckedAfterSyn
         { TcpEffect.zwpAckedAfterSyn x with incarnation.cold_mask := m } =
         { TcpEffect.zwpAckedAfterSyn x with incarnation.cold_mask := m } := by
-      unfold TcpEffect.zwpAckedAfterSyn
-      by_cases seen : x.incarnation.retrans.probe_seen <;>
-        by_cases sent : x.incarnation.send.max = x.incarnation.send.una <;> simp [seen, sent]
+      by_cases opened : x.incarnation.send.window > 0#u64 <;>
+        by_cases seen : x.incarnation.retrans.probe_seen <;>
+        by_cases sent : x.incarnation.send.max = x.incarnation.send.una <;>
+        simp [TcpEffect.zwpAckedAfterSyn, TcpEffect.persistOpened, TcpEffect.wakeOf, opened, seen, sent]
     exact (TcpEffect.zwp_acked_effect iR iM eR eM _ _).mpr
       (.afterSyn acked (by rw [hself]; exact hagain))
 

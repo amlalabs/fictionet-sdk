@@ -81,12 +81,13 @@ theorem incFinishedCalls_append_right {Secret : Type} {cfgOf : Secret → LocalC
     (ok : c.Ok cfgOf secret tolPpm cfg newOffer newHandedOff) :
     IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c newOffer newHandedOff := by
   obtain ⟨net, networkRead, _, ack, owed, pending, finishedAck, ended, obligations,
-    close, abort, retransmit, active⟩ := h
+    close, abort, retransmit, probe, active⟩ := h
   obtain ⟨net', networkRead', _, trace⟩ := ok
   have same := Option.some.inj (networkRead'.symm.trans networkRead)
   subst net'
   exact ⟨net, networkRead, trace, ackDeadlinesOkCalls_append_right ack, owed, pending,
-    finishedAckOkCalls_append_right finishedAck, ended, obligations, close, abort, retransmit, active⟩
+    finishedAckOkCalls_append_right finishedAck, ended, obligations, close, abort, retransmit, probe,
+    active⟩
 
 theorem hostChallengeThrottleOk_without_host_limit
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
@@ -306,7 +307,7 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
       · exact Or.inl ⟨k, tx, hik, hk, htime.imp id (hdef_mono r), hacks⟩
       · exact Or.inr ⟨k, e, hik, hk, htime.imp id (hdef_mono r), hend⟩
     exact ⟨⟨net, hnet, trace, hack' c hc, how_c, hpab_c, hfinAck, htw_c, hno_c, hcl_c, hab_c,
-      hret_c, hact_c⟩, c, hc, hcl.1, .inl rfl⟩
+      hret_c, fun _ _ _ => .inr (.inr hcl.1), hact_c⟩, c, hc, hcl.1, ⟨[], by simp⟩, .inl rfl⟩
   -- Step 3: Induct over `todo ⊆ liveNms` (with `todo.Nodup`), finishing each active record in turn!
   have hstep_all : ∀ (todo done : List Nat), todo.Nodup →
       (∀ nm ∈ todo, nm ∈ liveNms) →
@@ -315,6 +316,7 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
       ∀ (l_cur : List (CallsEv Msg)) (cs_cur : Nat → List (Inc Msg)),
         (∀ nm r, AckDeferredBelow l nm r → AckDeferredBelow l_cur nm r) →
         HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l_cur) cs_cur (tcpCookieTags cookieKey) →
+        TimerRunsWhileKept cs_cur l_cur →
         TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l_cur) →
         owedState l_cur = some OwedState.empty →
         pendingReports l_cur = some [] →
@@ -328,6 +330,7 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
         ∃ (ext : List (CallsEv Msg)) (cs_fin : Nat → List (Inc Msg)),
           (∀ e ∈ ext, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e ∧ e.time = some t) ∧
           HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l_cur ++ ext)) cs_fin (tcpCookieTags cookieKey) ∧
+          TimerRunsWhileKept cs_fin (l_cur ++ ext) ∧
           owedState (l_cur ++ ext) = some OwedState.empty ∧
           pendingReports (l_cur ++ ext) = some [] ∧
           NonDecreasing (l_cur ++ ext) ∧
@@ -340,12 +343,12 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
     intro todo
     induction todo with
     | nil =>
-      intro done _ _ _ _ l_cur cs_cur hdef hR_c complete how_c hpr_c hnd_c hth_c hlat_c hnames_c hsame_c hdone_c
-      exact ⟨[], cs_cur, fun _ h => (by cases h), by simpa using hR_c, by simpa using how_c,
+      intro done _ _ _ _ l_cur cs_cur hdef hR_c runs complete how_c hpr_c hnd_c hth_c hlat_c hnames_c hsame_c hdone_c
+      exact ⟨[], cs_cur, fun _ h => (by cases h), by simpa using hR_c, by simpa using runs, by simpa using how_c,
         by simpa using hpr_c, by simpa using hnd_c, by simpa using hnames_c, hsame_c,
         by simpa using hdone_c, fun nm r hr => by simpa using hdef nm r hr⟩
     | cons nm rest ih =>
-      intro done hnd_td hsub_td hsub_dn hdisj l_cur cs_cur hdef hR_c complete how_c hpr_c hnd_c hth_c hlat_c
+      intro done hnd_td hsub_td hsub_dn hdisj l_cur cs_cur hdef hR_c runs complete how_c hpr_c hnd_c hth_c hlat_c
         hnames_c hsame_c hdone_c
       have hnm_live : nm ∈ liveNms := hsub_td nm List.mem_cons_self
       obtain ⟨i, row, inc, hact_i, hnm_eq⟩ := (hlive_iff nm).mp hnm_live
@@ -387,6 +390,12 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
           hm_i.not_ended hm_i.not_awaiting_rst hm_i.not_pending_abort hm_i.no_owed_rst
           hm_i.no_pending_obl hm_i.no_abort_call hack_nm hno_missed_nm
       let cs_next : Nat → List (Inc Msg) := fun n => if n = nm then pre ++ [c'] else cs_cur n
+      obtain ⟨more, goes_on⟩ := ends1.2.1
+      have runs1 : TimerRunsWhileKept cs_next (l_cur ++ ext1) :=
+        (runs.last (inc' := c') (more := more) hcs_cur_split (by simp [cs_next])
+          (subLog_length_last hR_c hnm_in_cur hcs_cur_split) (by rw [goes_on]) (by rw [goes_on])
+          (fun _ _ => by rw [goes_on]) fun n other _ => by simp [cs_next, other]).append
+            (own_keeps_none fun e inside => (hext1_own e inside).1)
       have hdef1 : ∀ nm0 r, AckDeferredBelow l nm0 r → AckDeferredBelow (l_cur ++ ext1) nm0 r :=
         fun nm0 r hr => ackDeferredBelow_append_right (hdef nm0 r hr)
       have hpre_closed : ∀ d ∈ pre, ¬ ActiveRowOwns deviceMtu mem laws s l nm d := by
@@ -457,7 +466,7 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
             ((hR1.1 n named).incOk c0 (by simp only [cs_next, hne_nm, ↓reduceIte]; exact hc0)), (h2 c0 hc0).2⟩
       have hnd_rest : rest.Nodup := (List.nodup_cons.mp hnd_td).2
       have hnm_not_rest : nm ∉ rest := (List.nodup_cons.mp hnd_td).1
-      obtain ⟨ext2, cs_fin, hext2_own, hR2, how2, hpr2, hnd2, hnames2, hsame2, hdone2, hdef2⟩ :=
+      obtain ⟨ext2, cs_fin, hext2_own, hR2, runs2, how2, hpr2, hnd2, hnames2, hsame2, hdone2, hdef2⟩ :=
         ih (nm :: done) hnd_rest (fun x hx => hsub_td x (List.mem_cons_of_mem _ hx))
           (fun x hx => by
             rcases List.mem_cons.mp hx with rfl | h; exact hnm_live; exact hsub_dn x h)
@@ -465,7 +474,7 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
             rcases List.mem_cons.mp hmem with rfl | h
             · exact hnm_not_rest hx
             · exact hdisj x (List.mem_cons_of_mem _ hx) h)
-          (l_cur ++ ext1) cs_next hdef1 hR1 complete1 how1' hpr1' hnd1' hth1' hlat1'
+          (l_cur ++ ext1) cs_next hdef1 hR1 runs1 complete1 how1' hpr1' hnd1' hth1' hlat1'
           (fun n => (hnames1' n).trans (hnames_c n))
           (fun n hn => by
             have hne1 : n ≠ nm := fun h => hn (by subst h; exact List.mem_cons_self)
@@ -474,8 +483,8 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
             exact hsame_c n hnd1)
           hdone_next
       have heq_l : (l_cur ++ ext1) ++ ext2 = l_cur ++ (ext1 ++ ext2) := List.append_assoc _ _ _
-      rw [heq_l] at hR2 how2 hpr2 hnd2 hnames2 hdone2 hdef2
-      refine ⟨ext1 ++ ext2, cs_fin, fun e he => ?_, hR2, how2, hpr2, hnd2, hnames2, ?_, ?_, hdef2⟩
+      rw [heq_l] at hR2 runs2 how2 hpr2 hnd2 hnames2 hdone2 hdef2
+      refine ⟨ext1 ++ ext2, cs_fin, fun e he => ?_, hR2, runs2, how2, hpr2, hnd2, hnames2, ?_, ?_, hdef2⟩
       · rcases List.mem_append.mp he with h1 | h2
         · exact hext1_own e h1
         · exact hext2_own e h2
@@ -495,9 +504,11 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
         · exact Or.inl h
         · exact Or.inr (Or.inr h)
   -- Invoke `hstep_all` on `todo = liveNms, done = []`!
-  obtain ⟨ext_live, cs_fin, hext_own, hR_fin, how_fin, hpr_fin, hnd_fin, hnames_fin, hsame_fin, hdone_fin, hdef_fin⟩ :=
+  obtain ⟨ext_live, cs_fin, hext_own, hR_fin, runs_fin, how_fin, hpr_fin, hnd_fin, hnames_fin, hsame_fin, hdone_fin, hdef_fin⟩ :=
     hstep_all liveNms [] hlive_nodup (fun _ h => h) (fun _ h => by cases h) (fun _ _ h => by cases h)
       l1 cs (fun nm r hr => ackDeferredBelow_append_right hr) (by rw [hhost1]; exact hR)
+      (hRows.timers_kept.append (own_keeps_none (drainAll_own (cfgOf := tcpLocalConfigOf config.receive_bytes deviceMtu)
+        (secret := key) (tolPpm := 0) (cfg := tcpEndpointConfig) t ost prs)))
       (by rw [hhost1]; exact hRows.handOffs_complete) how1 hpr1 hnd1 hth1 hlat1 (fun n => by rw [hhost1]) (fun _ _ => rfl) (fun _ h => by cases h)
   -- Combine `dr ++ ext_live`!
   have allFin : ∀ nm ∈ names (toHostLog (l1 ++ ext_live)), ∀ c ∈ cs_fin nm,
@@ -557,7 +568,7 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
         · exact (hext_own e generated).1
       subst e
       cases owned.1
-    refine ⟨⟨cs_fin, hR_fin, ?_, ?_⟩, how_fin, hpr_fin, hnd_fin,
+    refine ⟨⟨cs_fin, hR_fin, runs_fin, ?_, ?_⟩, how_fin, hpr_fin, hnd_fin,
       by rwa [← hle_eq], hostChallengeThrottleOk_without_host_limit rfl,
       by
         rw [← hle_eq]

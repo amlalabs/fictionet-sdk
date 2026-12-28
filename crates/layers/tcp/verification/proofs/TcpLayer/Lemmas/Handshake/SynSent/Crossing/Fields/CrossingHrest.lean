@@ -24,7 +24,8 @@ import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Rtt.Fns
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Fields.CrossingOurFinSeqNone
-import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row.Ok.CrossingProbeAt
+import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Fields.CrossingWindowProbe
+import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row.Ok.CrossingRowMatchesInc
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Handshake.SynSent.Drop.Spec.ReducedThisWindowSnocNp
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckAgreedSackSync
@@ -300,7 +301,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hstamps : row'.agreed.stamps = .On →
       TcpLayerUser.connSynTimestampOffer row = true ∧ (!x.seg.tsValues.isEmpty) = true)
     (hoffer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row)
-    (hprobeAt : row'.retrans.probe_at = row.retrans.probe_at) :
+    (hprobes : Part.probes.Same row row') :
     ∀ f ∈ TcpLayerTopHandshakeSynSentCrossingRowOk.crossingNeeds,
       f.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have hsent : row.send.iss.val < row.send.max.val := by omega
@@ -322,6 +323,9 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   have hupv : row'.recv.urgent.val = row'.recv.irs.val + 1 := by
     rw [hurg]
     exact hrnext
+  have unacked : (sndState a' (inc.proto ++ [.received x])).synAcked = false := by
+    rw [sndState_crossingInc hs hnp hact hackf hinit]
+    exact hs.synAcked
   intro f hf
   rw [TcpLayerTopHandshakeSynSentCrossingRowOk.crossingNeeds_eq] at hf
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
@@ -368,13 +372,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · exact crossing_ack_owed_read answered
   · exact crossing_ack_timer_unacked hackt
   · exact hRetrans
-  · exact TcpLayerTopFrame.probeAt_far (by
-      rw [hprobeAt]; exact TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync (Or.inl hst))
-      (fun _ _ => by
-        rw [crossingInc_agreed, crossingInc_proto]
-        exact TcpLayerTopInv.probeLatched_snoc_received_of_false _ _ _
-          (TcpLayerTopInv.probeLatched_eq_false_of_not_synAcked _ _
-            (TcpLayerTopHandshakeSynSentEstFields.wnd_synAcked_noProc _ _ hnp).2))
+  · exact crossing_window_probe_sync hm (by rw [hst]; trivial) (by rw [hst]; nofun) huna0 hprobes unacked
   · exact crossing_rto_sync hm hst hnp hnest hrtt
   · exact crossing_retrans_timer_ge_lastSend hm hst hnp hrt huna hmx hnest
   · exact crossing_last_send_rto hs hnp hact hackf hinit
@@ -416,7 +414,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by rw [hearly]; rfl)
   · intro hft' _ _ hp
     have ha := (hAlive hft').1
-    rw [crossingInc_agreed, TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto,
+    rw [crossingInc_agreed, TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries,
       TcpLayerTopHandshakeSynSentEstFields.keepAlivesUnanswered_snoc_proc _ _ _ hact] at ha
     omega
 

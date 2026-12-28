@@ -102,7 +102,8 @@ theorem start_sending_listen_readback {B E : Type}
     s1.incarnation.tw_at_far = c.incarnation.tw_at_far ∧ s1.send_cold.active_ts_offer = .Current ∧
     s1.recv_cold.early_fin = seq.FAR ∧ s1.retrans.probe_seen = false ∧
     s1.retrans.first_handoff = c.retrans.first_handoff ∧
-    s1.cc.cubic.epoch_active = false ∧ s1.retrans.probe_at = seq.FAR := by
+    s1.cc.cubic.epoch_active = false ∧ s1.retrans.probe_ms = 0#u64 ∧
+    s1.retrans.probe_owed = .No := by
   simp only [TcpEffect.start_sending_eq, TcpEffect.initializedSendRow] at hs1
   obtain ⟨start, urg, hseat, hstartv, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
   have hstart_eq : start = seq.CYCLE :=
@@ -181,7 +182,7 @@ theorem start_sending_listen_readback {B E : Type}
     (by simp [conn.SendCold.EMPTY_eq]), (by simp [conn.SendCold.EMPTY_eq]), (by simp [conn.SendCold.EMPTY_eq]), rfl, rfl, rfl⟩, rfl, rfl, by simp [conn.SendCold.EMPTY_eq],
     by simp [conn.RecvCold.EMPTY_eq], rfl, rfl, by
       change congestion.Cubic.INITIAL.epoch_active = false
-      rw [congestion.Cubic.INITIAL_eq], rfl⟩
+      rw [congestion.Cubic.INITIAL_eq], rfl, rfl⟩
 
 /-- `accept_syn` does not modify `next_rtt_config`. -/
 theorem accept_syn_with_mtu_next_rtt_config {B E : Type}

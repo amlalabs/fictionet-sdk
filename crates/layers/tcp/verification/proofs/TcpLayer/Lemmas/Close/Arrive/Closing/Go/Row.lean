@@ -52,7 +52,7 @@ the log nor the ACK check's timers, each stated as `ProcRowOk` states it:
   `syn_una_iss_sync` for a row still in CLOSING or LAST-ACK;
 * from `owes`: our FIN is queued or sent in these states
   (`RowMatchesInc.fin_in_closing`), so the tail raises `owes`, and the row is
-  ready to send: `owed_conn_replies`, `active_open_syn_due`, `zwp_armed`,
+  ready to send: `owed_conn_replies`, `active_open_syn_due`,
   `fin_queued_progress`, `fin_queued_ready`, `unsent_progress`,
   `pending_reset_tracked`.
 -/
@@ -126,14 +126,6 @@ structure CloseGoRowClauses {mem : memory.Memory M Bf Rn Rw Ow}
   owed_conn_replies : c.state ≠ .CloseWait →
     TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] → RowReadyOrDeferred c'
   active_open_syn_due : c'.state = .SynSent → c'.send.next = c'.send.iss → RowReadyOrDeferred c'
-  zwp_armed : c.state ≠ .CloseWait → ∀ b, TcpProtoSpec.peerAckWindow inc'.agreed inc'.proto = some (b, 0) →
-    0 < c'.send_buffer.len.val →
-    (c'.send.una = c'.send.next →
-      RowReadyOrDeferred c' ∨ c'.timers.persist ≠ seq.FAR ∨
-        seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val) ∧
-    (c'.send.una.val < c'.send.next.val →
-      RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val)
   fin_queued_progress : c'.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred c' ∨
     c'.send.una.val < c'.send.max.val ∨
@@ -260,7 +252,6 @@ theorem close_go_row_clauses {mem : memory.Memory M Bf Rn Rw Ow}
   refine ⟨hst', howes, hsound', fun _ => hreset', fun _ => ?_, fun h => ?_,
     fun h => absurd h hnc', by rw [k.2.2.2.1, hiss2]; exact hRows.iss_lt at_ c hslot, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, fun hne _ => hready hne, fun h => ?_,
-    fun hne _ _ _ => ⟨fun _ => Or.inl (hready hne), fun _ => Or.inl (hready hne)⟩,
     fun hq => Or.inl (Or.inl (hfinq hq)), fun hq _ _ => Or.inl (hfinq hq),
     fun hne _ _ _ _ => Or.inl (hready hne), fun h => absurd hreset' h⟩
   · -- live_no_close_report

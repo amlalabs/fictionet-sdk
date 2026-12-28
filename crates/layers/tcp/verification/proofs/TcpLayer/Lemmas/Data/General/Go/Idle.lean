@@ -100,11 +100,15 @@ theorem IdleClauses.congr {c d : conn.Conn B E} (v : IdleView c d) (h : IdleClau
     (hki : d.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms := by rfl)
     (hop : c.state ≠ .SynReceived ∨ (d.incarnation.opened = c.incarnation.opened ∧
       d.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val =
-        c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by right; exact ⟨rfl, rfl⟩) :
+        c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by right; exact ⟨rfl, rfl⟩)
+    (held : d.send_buffer.len = c.send_buffer.len := by rfl) :
     IdleClauses d := by
+  have hprobing : TcpEffect.probing d = TcpEffect.probing c := TcpEffect.probing_frame v.send held
+  have hanswered : TcpEffect.resendAnswered d = TcpEffect.resendAnswered c :=
+    TcpEffect.resendAnswered_frame v.probe_answered v.send
   have hka : keepAliveDeadline d = keepAliveDeadline c := by
     simp only [keepAliveDeadline, v.state, v.keep_alive_owed, v.keep_alive_ms, v.send,
-      v.keep_alive_from, v.probes_unanswered, v.rtt, v.last_keep_alive, v.last_heard, hki]
+      v.keep_alive_from, v.probes_unanswered, v.rtt, v.last_keep_alive, v.last_heard, hki, hprobing]
   have hho_eq : TcpEffect.halfOpenPassive d = TcpEffect.halfOpenPassive c := by
     unfold TcpEffect.halfOpenPassive TcpEffect.inSynReceived
       TcpLayerReturnsToListen.returnsToListen TcpLayerReturnsToListen.openedPassive
@@ -131,15 +135,15 @@ theorem IdleClauses.congr {c d : conn.Conn B E} (v : IdleView c d) (h : IdleClau
   have timeoutClock : d.incarnation.idle_timeout_from = c.incarnation.idle_timeout_from :=
     congrArg Prod.snd v.idle_clocks
   have hut : userTimeoutDeadline d = userTimeoutDeadline c := by
-    simp only [userTimeoutDeadline, v.state, v.user_timeout_ms, v.send, v.probe_answered,
+    simp only [userTimeoutDeadline, v.state, v.user_timeout_ms, v.send, hanswered,
       TcpEffect.undeliveredSince_congr v.send v.retrans, v.retry_since, v.keep_alive_ms, v.probes_unanswered, timeoutClock, v.keep_alive_from,
-      v.rtt, hho_eq, hrt, hret, hund]
+      v.rtt, hho_eq, hrt, hret, hund, hprobing]
     by_cases passive : TcpEffect.halfOpenPassive c = true
     · rw [hleft passive]
     · simp only [passive, Bool.false_eq_true, ↓reduceIte]
   have hel : IdleEligibleOrUserTimeoutActive d ↔ IdleEligibleOrUserTimeoutActive c := by
     simp only [IdleEligibleOrUserTimeoutActive, v.idle, v.keep_alive_at, v.keep_alive_ms,
-      v.keep_alive_owed, v.state, v.send, v.user_timeout_at, v.user_timeout_ms, v.probe_answered,
+      v.keep_alive_owed, v.state, v.send, v.user_timeout_at, v.user_timeout_ms, hanswered,
       v.probes_unanswered, hund]
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · rw [v.idle_timer, v.keep_alive_at, v.user_timeout_at]; exact h.idle_min

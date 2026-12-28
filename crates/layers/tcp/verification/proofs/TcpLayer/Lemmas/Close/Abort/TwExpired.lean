@@ -371,38 +371,6 @@ theorem call_abort_tw_expired
     · simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at h0
       rcases h0 with rfl | rfl <;>
         (simp [x1, x2, e1, e2, HostEv.time, Ev.time, Entry.time, Event.time] at hta; omega)
-  have hkept' : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ es)
-      (h ++ [.above (.call (.Abort nm, data)),
-             .up (.answer (.Refused .ConnectionDoesNotExist, []))]) := by
-    obtain ⟨⟨-, -, -, -, hicmp_k, -, hpathOk⟩, hbe, hab_k, hu, hd⟩ := hrel.kept
-    refine ⟨⟨⟨cs', hR2⟩, ⟨ost, host'⟩, ⟨_, hprs'⟩, hnd_es,
-      unmatchedIcmpOk_append hicmp_k (by simp [es]),
-      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathAndReceiveOk_append hpathOk (by simp [es, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
-    · rw [List.flatMap_append, hbe, tookBelow_append]
-      simp [tookBelow, es, tcpHostForm, HostCalls.form, CallsEv.below, HostEv.below, Tagged.below,
-        x1, e1, TcpProtoSpec.Ev.below]
-    · rw [List.flatMap_append, hab_k, tookAbove_append]
-      simp [tookAbove, es, tcpHostForm, HostCalls.form, CallsEv.above, HostEv.above, Tagged.above,
-        x1, e1, TcpProtoSpec.Ev.above, tcpReading, hnm_eq]
-    · have hups : ups (h ++ [.above (.call (.Abort nm, data)),
-            .up (.answer (.Refused .ConnectionDoesNotExist, []))]) =
-          ups h ++ [.answer (.Refused .ConnectionDoesNotExist, [])] := by
-        simp only [ups, List.filterMap_append]; rfl
-      have hmade : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).madeUp (l ++ es) =
-          (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).madeUp l ++ [.user nmId (.refused .connectionDoesNotExist)] := by
-        unfold Machines.Rfc.madeUp; rw [List.flatMap_append]; rfl
-      rw [hups, hmade]
-      exact forall₂_append hu (.cons (Or.inr ⟨nmId, .connectionDoesNotExist, trivial, rfl⟩) .nil)
-    · have hdowns : downs (h ++ [.above (.call (.Abort nm, data)),
-            .up (.answer (.Refused .ConnectionDoesNotExist, []))]) = downs h := by
-        simp only [downs, List.filterMap_append]; simp [Ev.asDown]
-      have hmade : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).madeDown (l ++ es) =
-          (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).madeDown l := by
-        unfold Machines.Rfc.madeDown; rw [List.flatMap_append]
-        simp [es, tcpHostForm, HostCalls.form, CallsEv.down, HostEv.down, Tagged.down,
-          x1, e1, TcpProtoSpec.Ev.down]
-      rw [hdowns, hmade]; exact hd
   have hcm_r1 : ColdMaskSound r1 := by
     have h0 := hrows.cold_mask_sound nm.row r hslI
     have hcd := coldMask_clear_deferred_iw r.cold_mask
@@ -719,6 +687,38 @@ theorem call_abort_tw_expired
             rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
             · rw [hr1_eq] at hrst'; exact absurd hlive_nr hrst'
             · exact hdue.pending_reset_tracked j r' hsl0 hrst')
+  have hkept' : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ es)
+      (h ++ [.above (.call (.Abort nm, data)),
+             .up (.answer (.Refused .ConnectionDoesNotExist, []))]) := by
+    obtain ⟨⟨-, -, -, -, hicmp_k, -, hpathOk⟩, hbe, hab_k, hu, hd⟩ := hrel.kept
+    refine ⟨⟨⟨cs', hR2, hrows'.timers_kept⟩, ⟨ost, host'⟩, ⟨_, hprs'⟩, hnd_es,
+      unmatchedIcmpOk_append hicmp_k (by simp [es]),
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
+      pathAndReceiveOk_append hpathOk (by simp [es, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
+    · rw [List.flatMap_append, hbe, tookBelow_append]
+      simp [tookBelow, es, tcpHostForm, HostCalls.form, CallsEv.below, HostEv.below, Tagged.below,
+        x1, e1, TcpProtoSpec.Ev.below]
+    · rw [List.flatMap_append, hab_k, tookAbove_append]
+      simp [tookAbove, es, tcpHostForm, HostCalls.form, CallsEv.above, HostEv.above, Tagged.above,
+        x1, e1, TcpProtoSpec.Ev.above, tcpReading, hnm_eq]
+    · have hups : ups (h ++ [.above (.call (.Abort nm, data)),
+            .up (.answer (.Refused .ConnectionDoesNotExist, []))]) =
+          ups h ++ [.answer (.Refused .ConnectionDoesNotExist, [])] := by
+        simp only [ups, List.filterMap_append]; rfl
+      have hmade : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).madeUp (l ++ es) =
+          (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).madeUp l ++ [.user nmId (.refused .connectionDoesNotExist)] := by
+        unfold Machines.Rfc.madeUp; rw [List.flatMap_append]; rfl
+      rw [hups, hmade]
+      exact forall₂_append hu (.cons (Or.inr ⟨nmId, .connectionDoesNotExist, trivial, rfl⟩) .nil)
+    · have hdowns : downs (h ++ [.above (.call (.Abort nm, data)),
+            .up (.answer (.Refused .ConnectionDoesNotExist, []))]) = downs h := by
+        simp only [downs, List.filterMap_append]; simp [Ev.asDown]
+      have hmade : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).madeDown (l ++ es) =
+          (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).madeDown l := by
+        unfold Machines.Rfc.madeDown; rw [List.flatMap_append]
+        simp [es, tcpHostForm, HostCalls.form, CallsEv.down, HostEv.down, Tagged.down,
+          x1, e1, TcpProtoSpec.Ev.down]
+      rw [hdowns, hmade]; exact hd
   have hrel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es)
       (h ++ [.above (.call (.Abort nm, data)),
              .up (.answer (.Refused .ConnectionDoesNotExist, []))]) := by

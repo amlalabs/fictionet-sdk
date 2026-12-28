@@ -121,7 +121,7 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
       c'.incarnation.soft_error = c.incarnation.soft_error ∧ c'.generation = c.generation ∧
       c'.settings = c.settings ∧ c'.settings.r2_ms = c.settings.r2_ms ∧
       c'.incarnation.retrans.r2_syn_ms = c.incarnation.retrans.r2_syn_ms ∧
-      c'.incarnation.retrans.probe_seen = c.incarnation.retrans.probe_seen ∧
+      c'.incarnation.retrans.probe_owed = c.incarnation.retrans.probe_owed ∧
       c'.incarnation.retrans.negative_advice_owed = c.incarnation.retrans.negative_advice_owed ∧
       c'.tos = c.tos ∧ c'.hop_limit = c.hop_limit ∧ c'.reports = c.reports ∧
       c'.incarnation.challenge = c.incarnation.challenge ∧ c'.incarnation.ecn = c.incarnation.ecn ∧ c'.incarnation.recv_cold = c.incarnation.recv_cold ∧
@@ -332,7 +332,7 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
       self1.incarnation.soft_error = c.incarnation.soft_error ∧ self1.generation = c.generation ∧
       self1.settings = c.settings ∧ self1.settings.r2_ms = c.settings.r2_ms ∧
       self1.incarnation.retrans.r2_syn_ms = c.incarnation.retrans.r2_syn_ms ∧
-      self1.incarnation.retrans.probe_seen = c.incarnation.retrans.probe_seen ∧
+      self1.incarnation.retrans.probe_owed = c.incarnation.retrans.probe_owed ∧
       self1.incarnation.retrans.negative_advice_owed = c.incarnation.retrans.negative_advice_owed ∧
       self1.tos = c.tos ∧ self1.hop_limit = c.hop_limit ∧ self1.reports = c.reports ∧
       self1.incarnation.challenge = c.incarnation.challenge ∧ self1.incarnation.ecn = c.incarnation.ecn ∧ self1.incarnation.recv_cold = c.incarnation.recv_cold ∧
@@ -510,7 +510,7 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
         (tm.wake.val = min tm.retransmit.val
           (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨
          tm = self1.incarnation.timers) ∧
-        ret.r2_syn_ms = self1.incarnation.retrans.r2_syn_ms ∧ ret.probe_seen = self1.incarnation.retrans.probe_seen ∧
+        ret.r2_syn_ms = self1.incarnation.retrans.r2_syn_ms ∧ ret.probe_owed = self1.incarnation.retrans.probe_owed ∧
         ret.negative_advice_owed = self1.incarnation.retrans.negative_advice_owed ∧
         (ret.r1_advised = true → self1.incarnation.retrans.r1_advised = true) ∧
         (ack.val < self1.incarnation.send.max.val → tm.retransmit ≠ seq.FAR ∨

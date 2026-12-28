@@ -379,7 +379,9 @@ theorem pre_text_shape_any {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {ce i
           rcases h4 with h' | ⟨v, t, h'⟩ <;> rw [h']) (Or.inr ⟨by
         rcases h5 with ⟨e, h⟩ | ⟨e, cm, h, -⟩ <;> rw [h] <;>
           rcases h4 with h' | ⟨v, t, h'⟩ <;> rw [h'], h5def.trans (by
-        rcases h4 with h' | ⟨v, t, h'⟩ <;> rw [h'])⟩)⟩
+        rcases h4 with h' | ⟨v, t, h'⟩ <;> rw [h'])⟩) (by
+        rcases h5 with ⟨e, h⟩ | ⟨e, cm, h, -⟩ <;> rw [h] <;>
+          rcases h4 with h' | ⟨v, t, h'⟩ <;> rw [h'])⟩
   · -- the ECN-Echo debt: set by a CE mark on an acceptable segment with ECN on, else `<CWR>`'s step
     have hagr4 : c4.agreed = c2.agreed := by
       rcases h4 with h | ⟨v, t, h⟩ <;> rw [h] <;> rw [hc3e]

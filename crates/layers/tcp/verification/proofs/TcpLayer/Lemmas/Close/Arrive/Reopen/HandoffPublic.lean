@@ -162,7 +162,9 @@ theorem handoff_final_witness
       (l ++ handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
         (endsToPair accepted.ends) rx more) (slotRecordId listener accepted) prepared opened
     rw [← wirePair, AcceptedHandoff.listener_record_id mem run, preparedShape]
-    exact handoff_listener_match distinctIds { ordinaryMatch with }
+    exact handoff_listener_match distinctIds { ordinaryMatch with
+      window_probe_sync := ordinaryMatch.window_probe_sync.row_frame (fun four up => ⟨four, up⟩) rfl
+        (TcpEffect.probing_frame rfl rfl) }
   have localFrame := TcpLayerTopHandshakeArriveListenSyn.accepted_syn_row_frame
     rows timing listenerSlot listenerState listenerRun.accept listenerRun.offset_read
     (last := some opened) (recordId := slotRecordId listener accepted) (finalLog := lf) rfl
@@ -213,7 +215,8 @@ theorem handoff_final_witness
   obtain ⟨rowsFinal, recipient⟩ :=
     handoff_rows_inv run rows reads postReads clockFinal donorActive.slot listenerSlot four endpoints closedSlot
       (preparedShape.symm ▸ clauses) finalRowWf preparedPassive issuance donorActive.in_names listenerNamed donorRecord listenerRecord
-      rfl listenerAfter quiet entriesOk rfl logged.1 values rfl alignedFrame donorAfter terminal receipt boundary floor
+      rfl listenerAfter quiet entriesOk rfl logged.1 values rfl alignedFrame donorAfter terminal receipt boundary
+      (fun kept => by rw [calls]; exact kept.append (by simp [handoffEvents])) floor
   have changed :=
     TcpLayerTopHandshakeArriveListenSyn.changedTiming_finish_listener_handoff
       (deviceMtu := deviceMtu) (laws := laws) (s := final) (cs := after) (l := lf) (slot := listener)

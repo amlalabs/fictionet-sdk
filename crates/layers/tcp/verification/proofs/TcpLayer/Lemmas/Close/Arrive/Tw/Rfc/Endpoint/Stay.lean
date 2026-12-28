@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.Endpoint.Core.EndpointSnocTwCore
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.Endpoint.Core.ForallPrefixesSnocTw
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.State
+import TcpLayer.Lemmas.Log.ProbeTimedOut
 
 /-! # TcpLayerTopCloseArriveTwRfc: EndpointTraceUntimed when the row stays in TIME-WAIT -/
 
@@ -77,7 +78,7 @@ theorem endpoint_snoc_tw_stay {cookie : Bool} {Secret M : Type}
     hnsyn.imp (fun h => by unfold Segment.isSyn at h; unfold Segment.isInitialSyn; simp [h]) id
   have hne_reset : x.d.action ≠ .reset := by
     rcases hact_stay with h | h | h <;> rw [h] <;> intro h0 <;> cases h0
-  rcases hno with ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2, hNoLoss1,
+  rcases hno with ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2, hNoProbe, hNoLoss1,
     hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtCl⟩
   set e : Entry M := .received x m
   set tr' := tr ++ [e]
@@ -99,7 +100,7 @@ theorem endpoint_snoc_tw_stay {cookie : Bool} {Secret M : Type}
     rw [huna_nxt, UInt32.sub_self, UInt32.toNat_zero] at hout
     cases h : SerialArithmetic.distance SerialArithmetic.tcpBits (sndState a (proj tr)).nxt.toNat y.toNat <;>
       simp [h] at hout
-  refine ⟨het', ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨het', ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i xr mr hi hact
     have hi_le : i < tr.length + 1 := by
       have := (List.getElem?_eq_some_iff.mp hi).1; simpa [tr'] using this
@@ -142,6 +143,13 @@ theorem endpoint_snoc_tw_stay {cookie : Bool} {Secret M : Type}
     rw [getElem?_snoc_lt_tw hilt] at hi
     rw [take_snoc_le_tw tr e (by omega)] at heo hr2 hreach hpa
     have := hNoR2 i ti hi y heo r2 hr2 hreach hpa; simp [tr']; omega
+  · intro i ti hi r2 hr2 hreach hpa
+    have hilt := hi.expired.elim (fun hi => lt_of_getElem?_snoc_ne_tw hi (by simp [e]))
+      fun hi => lt_of_getElem?_snoc_ne_tw hi (by simp [e])
+    rw [probeTimedOut_append hilt] at hi
+    rw [take_snoc_le_tw tr e (by omega)] at hr2 hpa
+    rw [take_snoc_le_tw tr e (by omega)] at hreach
+    have := hNoProbe i ti hi r2 hr2 hreach hpa; simp [tr']; omega
   · intro i ti y hi hep
     have hilt := lt_of_getElem?_snoc_ne_tw hi (entry_not_loss_of_received x m ti y).symm
     rw [getElem?_snoc_lt_tw hilt] at hi
@@ -191,7 +199,10 @@ theorem endpoint_snoc_tw_stay {cookie : Bool} {Secret M : Type}
       exact ⟨k, hik, by rwa [reactionEnd_snoc_nonReaction_tw tr e hnr hjlt], tk, rk,
         by rwa [getElem?_snoc_lt_tw hklt]⟩
   · intro i ti hi hexp
-    have hilt := lt_of_getElem?_snoc_ne_tw hi (entry_not_tim_of_received x m ti).symm
+    have hilt : i < tr.length := by
+      rcases hi with hi | hi
+      · exact lt_of_getElem?_snoc_ne_tw hi (entry_not_tim_of_received x m ti).symm
+      · exact lt_of_getElem?_snoc_ne_tw hi (by simp [e])
     rw [getElem?_snoc_lt_tw hilt] at hi
     rw [take_snoc_le_tw tr e (by omega)] at hexp
     have := hNoUtExp i ti hi hexp; simp [tr']; omega

@@ -142,7 +142,7 @@ This module wires all landed producers into that boundary:
    - `adoptedZero_of_snd_sync`, `est_tail_alive_fields`, `est_proc_alive_sync`:
      unconditional `Fld.alive_sync` on both advancing and same-ACK `Established` slices
      from `RowReads.probe_sync`, `RowReads.ka_off_probes`,
-     `arrive_ack_with_probe_answer_spec`, `zwp_of_probeSync`, `go_snd_sync`, and
+     `TcpEffect.open_ack_probes`, `zwp_of_probeSync`, `go_snd_sync`, and
      `alive_sync_proc`.
 4. **Discharged `Established` reaction & `ProcOut` producers**:
    - `est_adv_procOut`: `goStep_adv` wired with `open_go_rtt_bundle`, `open_go_records_bundle`,
@@ -185,7 +185,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **Unconditional `Fld.alive_sync` on the `Established` pre-FIN `.accept` `.Go` slice**
 (both advancing and same-ACK), proved from `RowReads` (`probe_sync` and `ka_off_probes`),
-`arrive_ack_with_probe_answer_spec`, `zwp_of_probeSync`, `go_snd_sync`, and `alive_sync_proc`. -/
+`TcpEffect.open_ack_probes`, `zwp_of_probeSync`, `go_snd_sync`, and `alive_sync_proc`. -/
 theorem est_proc_alive_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -251,13 +251,7 @@ theorem est_proc_alive_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
   have a_now := inRangeFacts.clock_kept
   have a_idle := inRangeFacts.idle_kept
   have a_pu := inRangeFacts.probes_unanswered_kept
-  obtain ⟨hans2, hzero2, -⟩ :=
-    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_probe_answer_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
-      env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
-      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
-      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-      env.cong env.rtt_valid env.rtt_bounded hflight hgo
+  have probes := TcpEffect.open_ack_probes env.state hgo
   obtain ⟨t_st, t_idle, t_send, t_pa, t_off, t_on⟩ :=
     est_tail_alive_fields (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
       hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest hkf1
@@ -277,9 +271,8 @@ theorem est_proc_alive_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     have hon2 : c2.idle = .On := t_idle.symm.trans hon'
     obtain ⟨_, hlh, hkaf⟩ := t_on hon2
     exact ⟨hlh.trans a_now, hkaf.trans a_now⟩
-  have hans' : c'.probe_answered = c.probe_answered ∨
-      (c'.probe_answered = .Yes ∧ c.retrans.probe_seen = true) := by
-    rw [t_pa]; exact hans2
+  have hntw : c.state ≠ .TimeWait := by
+    rcases hest with e | e | e <;> rw [e] <;> exact conn.State.noConfusion
   have hzwp : c'.state ≠ .TimeWait →
       ((c'.send.window = 0#u64 ∧ c'.probe_answered = .Yes) ↔
         (adoptedZero inc.agreed (inc.proto ++ [.received x]) &&
@@ -290,19 +283,16 @@ theorem est_proc_alive_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
       -- was seen (`RowReads.syn_unseen`), so none was sent and none is answered.
       have heq : c.send.una = c.send.iss :=
         UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
-      have hntw : c.state ≠ .TimeWait := by
-        rcases hest with e | e | e <;> rw [e] <;> intro h0 <;> cases h0
       have hunseen : c.retrans.probe_seen = false := hreads.syn_unseen hntw hft heq
       have hno : c.probe_answered = conn.Answered.No := hmatch0.syn_probe_unanswered hft heq
       have hsent : TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc.agreed inc.proto = false := by
         cases h0 : TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc.agreed inc.proto
         · rfl
-        · have := ((hreads.probe_sync hft).1.mpr h0)
+        · have := ((hreads.probe_sync hft hntw).1.mpr h0)
           rw [hunseen] at this; cases this
       have hno' : c'.probe_answered = conn.Answered.No := by
-        rcases hans' with h0 | ⟨-, h0⟩
-        · rw [h0, hno]
-        · rw [hunseen] at h0; cases h0
+        rw [t_pa]
+        exact probes.unanswered hunseen hno
       intro _
       rw [hsent, Bool.and_false]
       constructor
@@ -332,9 +322,9 @@ theorem est_proc_alive_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
         c'.probe_answered = .Yes := by
       intro hw0 hps0
       rw [t_pa]
-      exact hzero2 rfl (by rw [← t_send]; exact hiu') (by rw [← t_send]; exact hw0) hps0
-    exact TcpLayerTopDataGeneralGoProcProbe.zwp_of_probeSync hreads.probe_sync hft
-      hans' hzero' hwnd
+      exact (probes.shut (by rw [← t_send]; exact hiu') (by rw [← t_send]; exact hw0)).answered hps0
+    exact TcpLayerTopDataGeneralGoProcProbe.zwp_of_probeSync hreads.probe_sync hft hntw
+      (fun yes => probes.answered (t_pa ▸ yes)) hzero' hwnd
   have hack_x : x.seg.header.flags.ack = true := by
     show x.arrival.segment.header.flags.ack = true
     rw [harr_x]; exact hack

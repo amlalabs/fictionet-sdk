@@ -43,7 +43,7 @@ theorem accept_ack_sync_mss_kept
     {step : arrive.Step} {c' : conn.Conn B E}
     (run : arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c')) :
     c'.congestion.mss = c.congestion.mss := by
-  obtain ⟨_, final, run0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, mss⟩ :=
+  obtain ⟨_, final, run0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, mss⟩ :=
     accept_ack_sync_detail_spec iR iM eR eM lwB lwE c seg sack sack_len ack hir
       hstate hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim
       huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize

@@ -29,6 +29,8 @@ import TcpLayer.Effect.Output.PlanAgain
 import TcpLayer.Effect.Output.PlanLimitedTransmit
 import TcpLayer.Effect.Output.PlanNewText
 import TcpLayer.Effect.Output.PlanNewTx
+import TcpLayer.Effect.Output.PlanAsk
+import TcpLayer.Effect.Output.PlanEcnHold
 import TcpLayer.Effect.Output.PlanNewInitial
 import TcpLayer.Effect.Output.PlanNewCold
 import TcpLayer.Effect.Output.PlanNoResend
@@ -163,39 +165,6 @@ theorem nh_limited_transmit {B E : Type}
       · exact ack_lt
   exact go _ ((TcpEffect.plan_limited_transmit_effect bR bM eR eM c u _).mp h) rfl
 
-/-- The tail every new-data planner falls back to: the FIN alone, the keep-alive or `plan_ack`. -/
-theorem nh_quiet_tail {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c c1 : conn.Conn B E) (u : U64) (s : conn.Sending) (pl : output.Plan)
-    (h : (do
-          let b2 ← match c.incarnation.keep_alive_owed with
-            | conn.KeepAlive.No => ok false
-            | conn.KeepAlive.Owed => ok true
-          if (b2 && (s.max = s.una)) && (¬ c.incarnation.ack_owed) then do
-            let i ← s.next - 1#u64
-            ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
-          else do
-            let o ← output.Conn.plan_ack bR bM eR eM c1
-            match o with
-            | none =>
-              if u > 0#u64 then ok output.Planned.Held
-              else do
-                let waits ← output.Conn.fin_unsent bR bM eR eM c1
-                if waits then ok output.Planned.Held else ok output.Planned.Nothing
-            | some p => ok (output.Planned.Segment p)) = ok (.Segment pl)) : NoHigh pl := by
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain rfl := output.Planned.Segment.inj (ok_inj h)
-    nh_close
-  · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-    cases o with
-    | none => rw [TcpEffect.held_or_nothing_eq] at h; exact absurd (ok_inj h) TcpEffect.held_or_nothing_ne_segment
-    | some p =>
-      obtain rfl := output.Planned.Segment.inj (ok_inj h)
-      exact planAck_nh bR bM eR eM c1 _ ho
-
 theorem nh_new_text {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -235,54 +204,37 @@ theorem nh_ecn_hold {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     (h : output.Conn.plan_ecn_hold bR bM eR eM c u = ok (.Segment pl)) : NoHigh pl := by
-  have htail :
-      (do
-        let b ← output.Conn.fin_goes bR bM eR eM c 0#u64 u
-        if TcpLayerTopTimersPlan.finSent c && b then do
-          let i2 ← lift (arrive.ACK ||| arrive.FIN)
-          ok (output.Planned.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := i2 })
-        else do
-          let b2 ← match c.incarnation.keep_alive_owed with
-            | conn.KeepAlive.No => ok false
-            | conn.KeepAlive.Owed => ok true
-          if (b2 && (c.incarnation.send.max = c.incarnation.send.una)) && (¬ c.incarnation.ack_owed) then do
-            let i2 ← c.incarnation.send.next - 1#u64
-            ok (output.Planned.Segment { seq := i2, text := 0#u64, flags := arrive.ACK })
-          else do
-            let o ← output.Conn.plan_ack bR bM eR eM c
-            match o with
-            | none =>
-              if u > 0#u64 then ok output.Planned.Held
-              else do
-                let waits ← output.Conn.fin_unsent bR bM eR eM c
-                if waits then ok output.Planned.Held else ok output.Planned.Nothing
-            | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) →
+  have tail : ∀ {out}, TcpEffect.PlanEcnHoldTail bR bM eR eM c u out → out = .Segment pl →
       NoHigh pl := by
-    intro ht
-    obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-    split at ht
-    · simp only [lift, bind_ok] at ht
-      obtain rfl := output.Planned.Segment.inj (ok_inj ht)
+    intro out htail heq
+    match htail with
+    | .bare_fin .. =>
+      have e := output.Planned.Segment.inj heq; subst e
       nh_close
-    · exact nh_quiet_tail bR bM eR eM c c u c.incarnation.send pl ht
-  rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      simp only [lift, bind_ok] at h
-      split at h
-      · obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        exact lt32_or ackPsh_lt fin_lt
-      · obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        exact ackPsh_lt
-    · exact htail h
-  · exact htail h
+    | .ask (ask_ok := hk) .. =>
+      have e := output.Planned.Segment.inj heq; subst e
+      unfold NoHigh
+      rw [(TcpEffect.plan_ask_some bR bM eR eM hk).2.2.2]
+      exact ack_lt
+    | .ack (ack_ok := ho) .. =>
+      have e := output.Planned.Segment.inj heq; subst e
+      exact planAck_nh bR bM eR eM c _ ho
+    | .no_ack .. =>
+      split at heq <;> cases heq
+  have go : ∀ out, TcpEffect.PlanEcnHoldRun bR bM eR eM c u out → out = .Segment pl →
+      NoHigh pl := by
+    intro out run heq
+    match run with
+    | .data .. =>
+      have e := output.Planned.Segment.inj heq; subst e
+      unfold NoHigh
+      dsimp only
+      split
+      · exact lt32_or ackPsh_lt fin_lt
+      · exact ackPsh_lt
+    | .zero_text (tail_run := ht) .. => exact tail ht heq
+    | .no_room (tail_run := ht) .. => exact tail ht heq
+  exact go _ ((TcpEffect.plan_ecn_hold_effect bR bM eR eM c u _).mp h) rfl
 
 theorem nh_new_tx {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -294,11 +246,13 @@ theorem nh_new_tx {B E : Type}
       out = .Segment pl → NoHigh pl := by
     intro mss tsRoom epHolds out tail heq
     match tail with
-    | .persist_probe .. =>
+    | .persist_text .. =>
       have e := output.Planned.Segment.inj heq; subst e
       exact ackPsh_lt
-    | .keep_alive .. =>
+    | .ask (ask_ok := hk) .. =>
       have e := output.Planned.Segment.inj heq; subst e
+      unfold NoHigh
+      rw [(TcpEffect.plan_ask_some bR bM eR eM hk).2.2.2]
       exact ack_lt
     | .ack (ack_ok := ho) .. =>
       have e := output.Planned.Segment.inj heq; subst e

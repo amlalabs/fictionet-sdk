@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Close.User.Rfc2.EndpointCloseEarlySteps.Core
+import TcpLayer.Lemmas.Log.ProbeTimedOut
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopHandshakeUserTrace TcpLayerTopHandshakeReclaim TcpLayerTopCloseUserRfc
@@ -17,6 +18,7 @@ private theorem noPending_other_snoc {cookie : Bool} {M : Type}
       reactionEnd (tr ++ [e]) j = reactionEnd tr j)
     (hne_recv : ∀ x m, e ≠ .received x m)
     (hne_tim : ∀ ti, e ≠ .timerExpired ti)
+    (hne_probe : ∀ ti, e ≠ .probeExpired ti)
     (hne_icmp : ∀ ti ie, e ≠ .icmp ti ie)
     (hne_loss : ∀ ti y, e ≠ .lossDetected ti y)
     (hne_cl_to : ∀ ti, e ≠ .wire (.closed ti .timeout))
@@ -24,9 +26,9 @@ private theorem noPending_other_snoc {cookie : Bool} {M : Type}
     (hno : NoPendingOther cfg a tr cookie) :
     NoPendingOther cfg a (tr ++ [e]) cookie := by
   set tr' := tr ++ [e]
-  obtain ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoR2, hNoLoss1, hNoRepairs,
+  obtain ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoR2, hNoProbe, hNoLoss1, hNoRepairs,
     hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩ := hno
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i x m hi hact
     have hilt := lt_of_getElem?_snoc_ne hi (hne_recv x m).symm
     rw [getElem?_snoc_lt hilt] at hi
@@ -56,6 +58,14 @@ private theorem noPending_other_snoc {cookie : Bool} {M : Type}
     rw [getElem?_snoc_lt hilt] at hi
     rw [take_snoc_le tr e (by omega)] at heo hr2 hreach hpa
     have := hNoR2 i ti hi y heo r2 hr2 hreach hpa
+    simp only [tr', List.length_append, List.length_singleton]; omega
+  · intro i ti hi r2 hr2 hreach hpa
+    have hilt := hi.expired.elim (fun hi => lt_of_getElem?_snoc_ne hi (hne_tim ti).symm)
+      fun hi => lt_of_getElem?_snoc_ne hi (hne_probe ti).symm
+    rw [probeTimedOut_append hilt] at hi
+    rw [take_snoc_le tr e (by omega)] at hr2 hpa
+    rw [take_snoc_le tr e (by omega)] at hreach
+    have := hNoProbe i ti hi r2 hr2 hreach hpa
     simp only [tr', List.length_append, List.length_singleton]; omega
   · intro i ti y hi hep
     have hilt := lt_of_getElem?_snoc_ne hi (hne_loss ti y).symm
@@ -93,7 +103,10 @@ private theorem noPending_other_snoc {cookie : Bool} {M : Type}
     exact ⟨k, hik, by rwa [hre_pres j hjlt (fun _ h => by rw [hj] at h; cases h)], tk, r,
       by rwa [getElem?_snoc_lt hklt]⟩
   · intro i ti hi hexp
-    have hilt := lt_of_getElem?_snoc_ne hi (hne_tim ti).symm
+    have hilt : i < tr.length := by
+      rcases hi with hi | hi
+      · exact lt_of_getElem?_snoc_ne hi (hne_tim ti).symm
+      · exact lt_of_getElem?_snoc_ne hi (hne_probe ti).symm
     rw [getElem?_snoc_lt hilt] at hi
     rw [take_snoc_le tr e (by omega)] at hexp
     have := hNoUtExp i ti hi hexp
@@ -148,10 +161,9 @@ theorem endpoint_close_early_steps {Secret M : Type}
       EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr3 reopened offer handed cookie ∧
       NoPendingEndpointObligations cfg a tr3 reopened (cookie := cookie)) := by
   intro tr1 tr2 tr3
-  have hno_other0 : NoPendingOther cfg a tr cookie :=
-    ⟨hno.1, hno.2.1, hno.2.2.1, hno.2.2.2.1, hno.2.2.2.2.2.1, hno.2.2.2.2.2.2.1,
-      hno.2.2.2.2.2.2.2.1, hno.2.2.2.2.2.2.2.2.1, hno.2.2.2.2.2.2.2.2.2.1,
-      hno.2.2.2.2.2.2.2.2.2.2.1, hno.2.2.2.2.2.2.2.2.2.2.2⟩
+  have hno_other0 : NoPendingOther cfg a tr cookie := by
+    obtain ⟨h0, h1, h2, h3, _, h5, h6, h7, h8, h9, h10, h11, h12⟩ := hno
+    exact ⟨h0, h1, h2, h3, h5, h6, h7, h8, h9, h10, h11, h12⟩
   have hvalid0 := htr.2.2.2.2.1
   have hproto_le : ∀ ev ∈ proj tr, ev.time ≤ t := by
     intro ev hev
@@ -180,7 +192,7 @@ theorem endpoint_close_early_steps {Secret M : Type}
       (fun h => by cases h) (fun h => by cases h)
   have hno_other1 := noPending_other_snoc (cfg := cfg) (a := a) (tr := tr)
     (e := .user t .close) hre1 (fun _ _ h => by cases h) (fun _ h => by cases h)
-    (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ h => by cases h)
+    (fun _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ h => by cases h)
     (fun _ _ _ h => by cases h) hno_other0
   have htime1 : ∀ x ∈ tr1, x.time ≤ t := by
     intro x hx; rw [List.mem_append, List.mem_singleton] at hx
@@ -301,15 +313,13 @@ theorem endpoint_close_early_steps {Secret M : Type}
       (fun _ => by simp [tr1, hnoabort, Entry.abortCall])
   have hno_other2 := noPending_other_snoc (cfg := cfg) (a := a) (tr := tr1)
     (e := .wire (.closed t .userClose)) hre2 (fun _ _ h => by cases h) (fun _ h => by cases h)
-    (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ h => by cases h)
+    (fun _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ h => by cases h)
     (fun _ _ hc h => by rcases hc with rfl | rfl | rfl <;> cases h) hno_other1
   refine ⟨htr1, htr2, ?_, ?_⟩
   · -- NoPendingEndpointObligations on tr2 when `queued a tr = 0`
     intro hq0
-    refine ⟨hno_other2.1, hno_other2.2.1, hno_other2.2.2.1, hno_other2.2.2.2.1, ?_,
-      hno_other2.2.2.2.2.1, hno_other2.2.2.2.2.2.1, hno_other2.2.2.2.2.2.2.1,
-      hno_other2.2.2.2.2.2.2.2.1, hno_other2.2.2.2.2.2.2.2.2.1,
-      hno_other2.2.2.2.2.2.2.2.2.2.1, hno_other2.2.2.2.2.2.2.2.2.2.2⟩
+    obtain ⟨h0, h1, h2, h3, h5, h6, h7, h8, h9, h10, h11, h12⟩ := hno_other2
+    refine ⟨h0, h1, h2, h3, ?_, h5, h6, h7, h8, h9, h10, h11, h12⟩
     intro i ti hi hlv hp
     have hilt1 : i < tr1.length := lt_of_getElem?_snoc_ne hi (by intro h; cases h)
     rw [getElem?_snoc_lt hilt1] at hi
@@ -365,12 +375,10 @@ theorem endpoint_close_early_steps {Secret M : Type}
         (fun h => by cases h)
     have hno_other3 := noPending_other_snoc (cfg := cfg) (a := a) (tr := tr2)
       (e := .report t .closing) hre3 (fun _ _ h => by cases h) (fun _ h => by cases h)
-      (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ h => by cases h)
+      (fun _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ h => by cases h)
       (fun _ _ _ h => by cases h) hno_other2
-    refine ⟨htr3, hno_other3.1, hno_other3.2.1, hno_other3.2.2.1, hno_other3.2.2.2.1, ?_,
-      hno_other3.2.2.2.2.1, hno_other3.2.2.2.2.2.1, hno_other3.2.2.2.2.2.2.1,
-      hno_other3.2.2.2.2.2.2.2.1, hno_other3.2.2.2.2.2.2.2.2.1,
-      hno_other3.2.2.2.2.2.2.2.2.2.1, hno_other3.2.2.2.2.2.2.2.2.2.2⟩
+    obtain ⟨h0, h1, h2, h3, h5, h6, h7, h8, h9, h10, h11, h12⟩ := hno_other3
+    refine ⟨htr3, h0, h1, h2, h3, ?_, h5, h6, h7, h8, h9, h10, h11, h12⟩
     intro i ti hi hlv hp
     have hilt2 : i < tr2.length := lt_of_getElem?_snoc_ne hi (by intro h; cases h)
     rw [getElem?_snoc_lt hilt2] at hi

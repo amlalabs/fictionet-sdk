@@ -168,6 +168,7 @@ theorem go_slice_match_fields
       f ≠ .no_pending_obl → f ≠ .cong_sync → f ≠ .ecn_sync → f ≠ .owed_sync →
       f ≠ .alive_sync → f ≠ .ack_allowance_sync → f ≠ .retrans_sync → f ≠ .karn_sync →
       f ≠ .retrans_timer_ge_lastSend → f ≠ .cubic_sync → f ≠ .stream_closed → f ≠ .ka_owed_rxs_due →
+      f ≠ .window_probe_sync →
       f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
   obtain ⟨hrecv0, hrep0⟩ := takeSeg_spec hdec
   rw [← harv] at hrecv0 hrep0
@@ -288,7 +289,7 @@ theorem go_slice_match_fields
   have hle := (hwf.connected hft).next_le_edge
   have hedge := (hwf.connected hft).edge_lt_limit
   have hroom := (hwf.connected hft).window_storage
-  obtain ⟨_, _, _, _, _, _, _, _, _, retransTail, _, _, _, _, _, _, _, ackTail, _, _, storageFrame, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ackTail, _, _, storageFrame, _⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
       hwf.early_runs hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest
       hkf1 hrfin hgeometry hfin hverd hbytes
@@ -304,9 +305,6 @@ theorem go_slice_match_fields
   obtain ⟨⟨owner, sameEnd, _⟩, release⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.orphan_release_after_open_ack (l' := l') (nm' := slotRecordId at_ c')
       env hmatch0 hft hgo ackTail hentries
-  have finalProbeAt : c'.retrans.probe_at = c.retrans.probe_at := by
-    rw [retransTail]
-    exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hgo
   have urgentAfter :
       TcpLayerTopDataGeneralGoTextSpec.RxUrgentAt c' inc.agreed (inc.proto ++ [.received x])
         (receivedStream (entries inc.log)).length ∧
@@ -345,6 +343,7 @@ theorem go_slice_match_fields
     (m := m) hmatch0 hft (by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
     (hiss_or.imp (fun h => h.2.2.1) (fun h => h.2.2.2)) hno_syn t_agr t_ends t_rtt
   intro f hts hack_timer hsnd hedge_f hobl hcong_f hecn_f howed_f halive_f hallow_f hretrans_f hkarn_f hrtimer_f hcubic hsclosed hka_rxs
+    hwindowProbe
   -- the frame (`rowMatchesInc_frame`'s per-field step): a field that reads only the parts the
   -- run keeps and the record names or bytes sent is carried from the old match
   cases htouched : f.Touched goSliceChanged goSliceKept
@@ -365,7 +364,7 @@ theorem go_slice_match_fields
     rw [hid, hinc']
     exact holds_of_untouched f hmatch0 (TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot)
       goSliceChanged (goSlice_parts_same t_st t_ends t_now t_agr t_iss t_max
-        t_fin_eq finalSettings owner finalRepair finalProbeAt finalListenerPort sameEnd) goSliceKept hlog htouched
+        t_fin_eq finalSettings owner finalRepair finalListenerPort sameEnd) goSliceKept hlog htouched
   by_cases hsmss : f = .smss_le_send_mss
   · subst f
     -- the steps before the text keep the SMSS (`StageKeep.mss`), and the text and the tail
@@ -808,13 +807,6 @@ theorem go_slice_match_fields
   · subst f
     rw [hinc']
     exact paced.invalid_ack_sync _ _
-  by_cases hpat : f = .probe_at_sync
-  · subst f
-    change ProbeAtSync c' inc'.agreed inc'.proto
-    rw [hproto, hagreed]
-    exact TcpLayerTopFrame.probeAt_keep hmatch0.probe_at_sync t_st finalProbeAt t_una
-      (le_of_eq (by rw [t_max]))
-      (TcpLayerTopInv.probeLatched_snoc_received_iff _ _ _ hsame_una)
   by_cases helnew : f = .early_last_newest
   · subst f
     have hwf := hRows.slot_wf at_ c hslot
@@ -868,7 +860,8 @@ theorem go_slice_match_fields
     hallow_f hretrans_f hkarn_f hrtimer_f hr he hw ha hc hs hb hy hl hg hgs hfc hfs hph hv hba hst
     hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hreopenLog hresumed hcarried
     hsyn_text hsyn_peer htw hno_syns hecn_syn hsyn_probe hroom hsyn_ws hag hrt
-    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks hsats hsse hsato hurx haor hsclosed hpat helnew same hka_rxs hpbs hro hsmss hiak).elim
+    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks hsats hsse hsato hurx haor hsclosed helnew same hka_rxs hpbs hro hsmss hiak
+    hwindowProbe).elim
 
 #print axioms go_slice_match_fields
 

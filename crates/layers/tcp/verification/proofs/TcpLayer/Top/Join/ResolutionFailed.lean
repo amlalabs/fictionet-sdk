@@ -138,7 +138,10 @@ private theorem failure_matches_iff {l : List (CallsEv Msg)} {nm : Nat}
         (TcpEffect.failIfWaiting token row) inc ↔
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc := by
   rw [← waitFailureFields_row]
-  exact ⟨fun after => by cases after; constructor <;> assumption,
+  exact ⟨fun after => by
+      have probes : WindowProbeSync row inc.agreed (entries inc.log) :=
+        after.window_probe_sync.row_frame (fun four up => ⟨four, up⟩) rfl (TcpEffect.probing_frame rfl rfl)
+      cases after; constructor <;> assumption,
     fun before => TcpLayerSizeRefusal.RowMatchesInc.sendFields before _⟩
 
 private theorem RowSlotWf.sendFailure {l : List (CallsEv Msg)} {nm : Nat}
@@ -339,11 +342,6 @@ theorem failed_deadlines
       obtain ⟨old, prior, rfl⟩ := active present
       rw [sameClock]
       exact due.unacked_retransmit_armed i old inc prior
-    case zwp_armed =>
-      intro i row inc b present
-      obtain ⟨old, prior, rfl⟩ := active present
-      rw [sameClock]
-      exact due.zwp_armed i old inc b prior
     case window_waits =>
       intro i row inc present
       obtain ⟨old, prior, rfl⟩ := active present
@@ -595,9 +593,8 @@ theorem failed_host_queue
     obtain ⟨_, state, cold, _, timers, _, far⟩ := unchanged (i := i) old
     rw [frame]
     refine (before.deferred_timers i old slot (state ▸ live) (cold ▸ deferred)).frame state
-      (congrArg (·.time_wait) timers) far (congrArg (·.retransmit) timers) ?_
-    unfold TcpEffect.failIfWaiting
-    split <;> exact id
+      (congrArg (·.time_wait) timers) far (congrArg (·.retransmit) timers) ?_ ?_ <;>
+      unfold TcpEffect.failIfWaiting <;> split <;> exact id
   · rw [frame]; exact before.deferred_owed_imp
   · rw [frame]; exact before.deferred_mask_bits
   · rw [frame]; exact before.deferred_at_far

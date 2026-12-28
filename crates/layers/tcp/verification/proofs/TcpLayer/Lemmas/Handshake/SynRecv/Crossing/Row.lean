@@ -211,7 +211,6 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       · exact Or.inl h1
       · exact Or.inr (Or.inl (h2.of_frame (Nat.le_refl _) id hclk))
       · exact absurd h3 (by rw [hst]; intro h; cases h)
-    zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl (Or.inl rfl), fun _ => Or.inl (Or.inl rfl)⟩
     fin_queued_progress := fun _ => Or.inl (Or.inl rfl)
     fin_queued_ready := fun _ _ _ _ => .inl (Or.inl rfl)
     text_kept := .of_ready (Or.inl rfl)

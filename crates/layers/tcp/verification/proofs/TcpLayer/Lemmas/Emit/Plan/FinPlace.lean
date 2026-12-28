@@ -2,6 +2,7 @@ import TcpLayer.Effect.Output.FinGoes
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Output.PlanAgain
+import TcpLayer.Effect.Output.PlanAsk
 import TcpLayer.Effect.Output.PlanEcnHold
 import TcpLayer.Effect.Output.PlanFirst
 import TcpLayer.Effect.Output.PlanLimitedTransmit
@@ -69,17 +70,16 @@ theorem bit0_without_fin (f : U8) : (f &&& ~~~ arrive.FIN).val.testBit 0 = false
   rw [arrive.FIN_eq]
   simp [UScalar.val_and]
 
-/-- A segment with no SYN and no FIN has its FIN bit clear. -/
-theorem bit0_of_no_syn_fin {f : U8} (clear : (f &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) :
-    f.val.testBit 0 = false := by
-  have bits := congrArg (fun x : U8 => x.val.testBit 0) clear
-  rw [arrive.SYN_eq, arrive.FIN_eq] at bits
-  simpa [UScalar.val_and, UScalar.val_or] using bits
-
 theorem placed_ack {c : conn.Conn B E} {pl : output.Plan}
     (run : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) : FinPlaced c pl := by
   obtain rfl := TcpEffect.plan_ack_some _ _ _ _ run
   exact placed_of_bit0 ack_clear
+
+/-- `plan_ask` plans an empty ACK (a closed window's probe or a keep-alive): no FIN. -/
+theorem placed_ask {c : conn.Conn B E} {pl : output.Plan}
+    (run : output.Conn.plan_ask iR iM eR eM c = ok (some pl)) : FinPlaced c pl := by
+  obtain ⟨-, -, -, flags⟩ := TcpEffect.plan_ask_some iR iM eR eM run
+  exact placed_of_bit0 (by rw [flags]; exact ack_clear)
 
 theorem placed_syn {c : conn.Conn B E} {flags : U8} {pl : output.Plan}
     (clear : flags.val.testBit 0 = false)
@@ -88,10 +88,11 @@ theorem placed_syn {c : conn.Conn B E} {flags : U8} {pl : output.Plan}
   | syn _ => exact placed_of_bit0 clear
   | ack _ ack => exact placed_ack iR iM eR eM ack
 
-/-- What is left of the last window has a place for a FIN that fits. -/
-theorem finRoom_of_fits {c : conn.Conn B E} {at_ : U64} (fits : TcpEffect.finFits c at_ = true) :
+/-- What is left of the last window has a place for a FIN sent before that fits. -/
+theorem finRoom_of_fits {c : conn.Conn B E} {at_ finAt : U64}
+    (sent : c.incarnation.send.fin = .Sent finAt) (fits : TcpEffect.finFits c at_ = true) :
     TcpEffect.FinRoom c.incarnation.send at_.val :=
-  (TcpEffect.finFits_place fits).imp_right Or.inr
+  (TcpEffect.finFits_place fits).imp_right fun same => .inr ⟨same, finAt, sent⟩
 
 /-- A FIN sent again goes only where it fits. -/
 theorem placed_again {c : conn.Conn B E} {start text : U64} {pl : output.Plan}
@@ -103,13 +104,13 @@ theorem placed_again {c : conn.Conn B E} {start text : U64} {pl : output.Plan}
     · exact ack_clear
   match (TcpEffect.plan_again_effect iR iM eR eM c start text pl).mp run with
   | .not_sent .. => exact placed_of_bit0 base
-  | .sent (finAt := finAt) (endSeq := endSeq) (end_ok := end_ok) .. =>
+  | .sent (finAt := finAt) (endSeq := endSeq) (is_sent := sent) (end_ok := end_ok) =>
     cases goes : decide (endSeq = finAt) && TcpEffect.finFits c finAt with
     | false => exact placed_of_bit0 base
     | true =>
       intro _
       obtain ⟨same, fits⟩ := Bool.and_eq_true_iff.mp goes
-      have place := finRoom_of_fits fits
+      have place := finRoom_of_fits sent fits
       have sum := TcpLayerScoreboard.add_ok _ _ _ end_ok
       rw [← of_decide_eq_true same, sum] at place
       exact place
@@ -149,9 +150,9 @@ theorem placed_ecn_hold {c : conn.Conn B E} {u : U64} {pl : output.Plan}
       obtain rfl := output.Planned.Segment.inj same
       rw [(Bool.and_eq_true_iff.mp sent).2] at goes
       exact fun _ => place_of_goes iR iM eR eM goes ends
-    | .keep_alive .. =>
+    | .ask (ask_ok := ask) .. =>
       obtain rfl := output.Planned.Segment.inj same
-      exact placed_of_bit0 ack_clear
+      exact placed_ask iR iM eR eM ask
     | .ack (ack_ok := ack) .. =>
       obtain rfl := output.Planned.Segment.inj same
       exact placed_ack iR iM eR eM ack
@@ -174,12 +175,12 @@ theorem placed_new_tx {c : conn.Conn B E} {u : U64} {counted : Bool} {pl : outpu
       FinPlaced c pl := by
     intro mss tsRoom epHolds out run same
     match run with
-    | .persist_probe .. =>
+    | .persist_text .. =>
       obtain rfl := output.Planned.Segment.inj same
       exact placed_of_bit0 ackPsh_clear
-    | .keep_alive .. =>
+    | .ask (ask_ok := ask) .. =>
       obtain rfl := output.Planned.Segment.inj same
-      exact placed_of_bit0 ack_clear
+      exact placed_ask iR iM eR eM ask
     | .ack (ack_ok := ack) .. =>
       obtain rfl := output.Planned.Segment.inj same
       exact placed_ack iR iM eR eM ack
@@ -307,8 +308,10 @@ theorem placed_path_retry {c : conn.Conn B E} {pl : output.Plan}
   | .rewound .. | .ecn_hold .. | .r1_reached .. | .fast_recovery .. | .post_rto_skip ..
   | .zero_text .. => cases same
 
-/-- **Every planned FIN has its place in the send window.** -/
+/-- **Every planned FIN has its place in the send window.** In SYN-RECEIVED our SYN is not
+acknowledged (`unacked`), so the first FIN is past SND.UNA. -/
 theorem plan_fin_place {c : conn.Conn B E} {pl : output.Plan} (below : Below c)
+    (unacked : c.incarnation.state = .SynReceived → c.incarnation.send.una = c.incarnation.send.iss)
     (ordered : c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
     (run : output.Conn.plan iR iM eR eM c = ok (.Segment pl)) : FinPlaced c pl := by
   have ends := ends_below below (plan_window iR iM eR eM c pl run ordered)
@@ -321,14 +324,15 @@ theorem plan_fin_place {c : conn.Conn B E} {pl : output.Plan} (below : Below c)
   | syn _ syn seg =>
     obtain rfl := taken seg
     exact placed_syn iR iM eR eM syn_clear syn
-  | synReceived _ run =>
+  | synReceived state run =>
     cases (TcpEffect.plan_syn_received_effect iR iM eR eM c _).mp run with
     | syn _ syn seg =>
       obtain rfl := taken seg
       exact placed_syn iR iM eR eM synAck_clear syn
-    | fin _ _ _ fits =>
-      exact fun _ => by
-        simpa [FinPlace] using finRoom_of_fits fits
+    | fin past _ _ fits =>
+      rcases TcpEffect.finFits_place fits with inside | same
+      · exact fun _ => .inl inside
+      · exact absurd ((UScalar.eq_of_val_eq same).trans (unacked state)) past
     | ack _ _ ack seg =>
       obtain rfl := taken seg
       exact placed_ack iR iM eR eM ack

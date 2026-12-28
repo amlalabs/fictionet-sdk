@@ -68,6 +68,7 @@ theorem rowMatchesInc_ecn_off (matched : RowMatchesInc deviceMtu lwB lwE l nm ro
         fun must => by simp [ecnRequired_of_refused refused] at must,
         fun on => (quiet on).elim, cwr, once, reduced, hold, mark, ceiling, fun on => (quiet on).elim⟩
     case ecn_setup_syn_ack => exact fun _ on => nomatch on
+    case window_probe_sync => exact matched.window_probe_sync.row_frame (fun four up => ⟨four, up⟩) rfl rfl
     all_goals exact old
 
 /-- A part the arrival keeps is kept by the row left with its old options, whatever ECE it owes. -/

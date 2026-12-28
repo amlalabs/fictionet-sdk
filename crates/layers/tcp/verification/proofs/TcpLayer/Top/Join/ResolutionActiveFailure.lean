@@ -253,10 +253,10 @@ theorem failed_v6_keeps_open
         · have bad : CallsEv.deferred t nm = CallsEv.resolution (.failed token.val names) :=
             List.mem_singleton.mp impossible
           cases bad)
-      recover
+      (fun _ runs => runs.of_prefix) recover
   have witness := TcpLayerTopRowsInvPlusHost.rowsWitnessAt_of_same_rows_same_hostLog
     (s := next) (s' := next) (cs := cs) ⟨reads, ⟨rowsAfter, recordsAfter⟩, notBeforeAfter, dueAfter⟩
-    rfl (fun _ _ => Iff.rfl) sameHost (Nat.le_refl _) keepsDeferred recBack
+    rfl (fun _ _ => Iff.rfl) sameHost (Nat.le_refl _) keepsDeferred recBack rowsAfter.timers_kept.append
   refine ⟨next, names, run, told, ?_, ?_, ?_, stillAccounted⟩
   · exact ⟨kept, clockAfter, queue, ⟨cs, witness⟩, sameHost.symm ▸ related.only_logged, sameHost.symm ▸ related.opened⟩
   · rw [resolutions_append]; exact traceAfter
@@ -406,7 +406,7 @@ theorem tcp_resolution_failed_within
       rw [latest, sameTime]
       exact Nat.le_max_right _ _
     exact recoverable_of_report_queue (kept_strict after.1.kept after.2.1.refused).allowed atTime sameHost
-      sameOwed (fun _ _ => List.mem_append_left _) canFinish
+      sameOwed (fun _ _ => List.mem_append_left _) (fun _ runs => runs.append) canFinish
 
 #print axioms tcp_resolution_failed_within
 #print axioms OpenResolutionRelOf.failed

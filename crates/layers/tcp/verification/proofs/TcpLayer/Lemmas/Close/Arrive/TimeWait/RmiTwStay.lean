@@ -16,6 +16,7 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.RowDefs.WindowProbeSync
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowCongestionHistory
 import TcpLayer.Inv.TopInv.RowsInv
@@ -152,6 +153,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
       cases p <;> first
         | exact absurd (by decide) hp
         | (show row.now.val ≤ c'.now.val; rw [hstay.now]; exact hnow_le)
+        | exact ⟨by simp only [probeFields, hstay.retrans], by rw [hstay.retrans]; exact id⟩
         | (simp only [TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer, hstay.state, htw,
             hstay.ends, hstay.bound, hstay.listener_port, hstay.orphaned, hstay.ended, hstay.agreed, hstay.recv, hstay.early, hstay.opened,
             hstay.reopen_from_tw, hstay.send_iss, hstay.send_una, hstay.send_next, hstay.send_max,
@@ -528,9 +530,16 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     intro _
     obtain ⟨al1, al2, _⟩ := hrmi.alive_sync h4t
-    rw [hag', hproto']
+    rw [hag', hproto', hent']
     by_cases hp : x.d.action = .process
-    · obtain ⟨hk0, hl0⟩ := keepAlive_snoc_process inc.agreed inc.proto x hp
+    · have hk0 : keepAlivesUnanswered inc.agreed (entries inc.log ++ [.received x m]) = 0 := by
+        unfold keepAlivesUnanswered
+        rw [prefixes_append_singleton, List.foldl_append]
+        simp [hp]
+      have hl0 : lastKeepAliveTime inc.agreed (entries inc.log ++ [.received x m]) = none := by
+        unfold lastKeepAliveTime
+        rw [prefixes_append_singleton, List.foldl_append]
+        simp [hp]
       rw [hk0, hl0, TcpLayerTopDataRfcRx.rxs_snoc_received, List.filter_append]
       refine ⟨?_, fun hon => ?_, fun active => (active hstay.state).elim,
         fun active => (active hstay.state).elim, .of_ineligible (by rw [hstay.state]; rfl)⟩
@@ -630,9 +639,9 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .retrans_sync
     exact fun _ hlt => by
         rw [hstay.send_una, hstay.send_max, huna_max] at hlt; exact absurd hlt (Nat.lt_irrefl _)
-  case probe_at_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .probe_at_sync
-    exact fun _ hne => absurd hstay.state hne
+  case window_probe_sync =>
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .window_probe_sync
+    exact .of_timeWait hstay.state
   case rto_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .rto_sync
     exact fun _ => by

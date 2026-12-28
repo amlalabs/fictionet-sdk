@@ -413,7 +413,7 @@ theorem arrive_synSent_crossing
         fun on => TcpLayerTopHandshakeSynSentFirstValues.stamped_of_agree hagree stampsEq tsHead (stampsAfter ▸ on)) (x := x) (m := m)
       baseRel reads rows notBefore due slot state list matched
       clock.symm reading readsAfter clockAtMax rfl rfl rfl rfl rfl rfl rfl rfl rfl count other
-      atRow genAfter endsAfter stateAfter (by rw [nowAfter]) (TcpEffect.arrive_syn_sent_timer arrival una bound.una_le_next bound.next_le_max).at_now deferredAfter
+      atRow genAfter endsAfter stateAfter (by rw [nowAfter]) (TcpEffect.arrive_syn_sent_timer arrival state una bound.una_le_next bound.next_le_max).at_now deferredAfter
       reportsAfter adviceAfter rowClauses
   rw [clock] at atTime onTime
   exact ⟨at_, afterHost, _, take, related, atTime, onTime⟩

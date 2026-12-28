@@ -80,6 +80,7 @@ theorem SettingWf.r2_kept {row next : conn.Conn B E} {setting : fictionet_interf
   | _ =>
     have send := wf.preserves.send
     exact .inr (held.frame_fields (congrArg (·.una) send) (congrArg (·.iss) send) (congrArg (·.window) send)
-      wf.probe_ans_eq wf.retrans_probe since wf.preserves.retrans_r2_syn wf.preserves.retrans_count wf.r2_eq)
+      wf.probe_ans_eq (congrArg (·.max) send) wf.retrans_probe since
+      wf.preserves.retrans_r2_syn wf.preserves.retrans_count wf.r2_eq)
 
 end TcpLayerTopHandshakeStatusSet

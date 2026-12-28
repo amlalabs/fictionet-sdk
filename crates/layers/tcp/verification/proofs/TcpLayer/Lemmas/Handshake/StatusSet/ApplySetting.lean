@@ -35,7 +35,6 @@ import TcpLayer.Effect.Conn.SetR2
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.User.ReleaseNagle
 import TcpLayer.Effect.User.SetNagle
-import TcpLayer.Effect.Conn.ApplySetting
 import TcpLayer.Effect.Conn.SetChallengeAckInterval
 import TcpLayer.Effect.Conn.SetChallengeAckLimit
 import TcpLayer.Effect.Conn.SetHopLimit
@@ -139,6 +138,7 @@ theorem apply_setting_wf {B E : Type}
         (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by rfl) →
       (howes : c.owes = true → c0.owes = true := by exact id) →
       (hut_clock : c0.incarnation.idle_timeout_from = c.incarnation.idle_timeout_from := by rfl) →
+      (held : c0.send_buffer.len = c.send_buffer.len := by rfl) →
       (c0.timers.idle.val = min c0.keep_alive_at.val c0.user_timeout_at.val ∧
        (c0.keep_alive_ms = seq.FAR → c0.keep_alive_owed = conn.KeepAlive.No) ∧
        (c0.idle = conn.Idle.Off →
@@ -152,9 +152,12 @@ theorem apply_setting_wf {B E : Type}
       (c0.timers.idle ≠ seq.FAR →
         IdleEligibleOrUserTimeoutActive c0 ∧ ∃ t_arm, t_arm ≤ c0.now.val ∧ t_arm < c0.timers.idle.val) := by
     intro c0 h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 hka_intvl_eq hopen_eq hretrans_eq hmask_eq
-      howes hut_clock
+      howes hut_clock held
+    have hprobing : TcpEffect.probing c0 = TcpEffect.probing c := TcpEffect.probing_frame h2 held
+    have hanswered : TcpEffect.resendAnswered c0 = TcpEffect.resendAnswered c :=
+      TcpEffect.resendAnswered_frame h14 h2
     have hka_d : keepAliveDeadline c0 = keepAliveDeadline c := by
-      unfold keepAliveDeadline; rw [h1, h2, h3, h5, h7, h8, h11, h13, h17, hka_intvl_eq]
+      unfold keepAliveDeadline; rw [h1, h2, h3, h5, h7, h8, h11, h13, h17, hka_intvl_eq, hprobing]
     have hho_d : TcpEffect.halfOpenPassive c0 = TcpEffect.halfOpenPassive c := by
       simp only [TcpEffect.halfOpenPassive, TcpEffect.inSynReceived,
         TcpLayerReturnsToListen.returnsToListen, TcpLayerReturnsToListen.openedPassive,
@@ -172,16 +175,16 @@ theorem apply_setting_wf {B E : Type}
       unfold TcpEffect.undelivered
       rw [hsd, hrt0]
     have hut_d : userTimeoutDeadline c0 = userTimeoutDeadline c := by
-      unfold userTimeoutDeadline; rw [h1, h2, h3, h5, h6, h8, hut_clock, h12, h13, h14, hho_d, hcnt_eq, hrt_eq, hleft_eq, hund,
-        TcpEffect.undeliveredSince_congr h2 hretrans_eq]
+      unfold userTimeoutDeadline; rw [h1, h2, h3, h5, h6, h8, hut_clock, h12, h13, hanswered, hho_d, hcnt_eq, hrt_eq, hleft_eq, hund,
+        TcpEffect.undeliveredSince_congr h2 hretrans_eq, hprobing]
     have hie : IdleEligibleOrUserTimeoutActive c0 ↔ IdleEligibleOrUserTimeoutActive c := by
-      unfold IdleEligibleOrUserTimeoutActive; rw [h1, h2, h4, h5, h6, h7, h9, h10, h13, h14, hund]
+      unfold IdleEligibleOrUserTimeoutActive; rw [h1, h2, h4, h5, h6, h7, h9, h10, h13, hanswered, hund]
     refine ⟨⟨by rw [h15, h9, h10]; exact hidle_dl.1,
              by rw [h5, h7]; exact hidle_dl.2.1,
              by rw [h4, h9, h10, h7]; exact hidle_dl.2.2.1,
              fun hon => by rw [h9, h10, hka_d, hut_d]; exact hidle_dl.2.2.2.1 (h4 ▸ hon),
              KaOwedDue.frame hidle_dl.2.2.2.2 h7 (by rw [h2]) (by rw [h2]) h8 h5 h17 (by rw [h3])
-               (le_of_eq (by rw [h16])) h13 (fun k st => (k (h1 ▸ st)).imp howes (by rw [hmask_eq]; exact id))⟩,
+               (le_of_eq (by rw [h16])) h13 (fun k ready => (k (ready.congr h1 h2 hprobing)).imp howes (by rw [hmask_eq]; exact id))⟩,
             fun hne => by rw [h6, h1, hund, h5, h13]; exact hut_val (h10 ▸ hne),
             fun hne => by
               obtain ⟨he, ta, hta, hlt⟩ := hidle_pos (h15 ▸ hne)
@@ -324,7 +327,7 @@ theorem apply_setting_wf {B E : Type}
         ⟨hmin, hkow', hoff', fun _ => ⟨hka_dl, hut_dl⟩,
           KaOwedDue.frame (h1_due hidle_dl.2.2.2.2) rfl rfl rfl rfl rfl rfl rfl (le_refl _)
             (ready := fun _ st => .inl (by
-              have st : TcpEffect.KeepAliveEligible c1.incarnation.state := st
+              have st : TcpEffect.KeepAliveEligible c1.incarnation.state := st.1
               rcases st with h | h | h <;> simp [c2, TcpEffect.setUserTimeoutBeforeSettle, h]))⟩, hut_v, hpos,
         by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using h1_nag, by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using congrArg conn.Settings.algorithm h1_cfg,
         by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using congrArg conn.Settings.r2_ms h1_cfg,

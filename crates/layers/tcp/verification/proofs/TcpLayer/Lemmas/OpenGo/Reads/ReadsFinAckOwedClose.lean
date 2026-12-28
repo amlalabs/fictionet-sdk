@@ -65,7 +65,8 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopDataGeneralClassify (OpenEnv)
 open TcpLayerTopDataGeneralGo (tailEcn ecnB IdleView)
 open TcpLayerTopRowRecovery (RowRecovery TailKeep)
-open TcpLayerTopRowReads (RowReads effProbeAny)
+open TcpLayerTopRowReads (RowReads)
+open TcpLayerTopDataGeneralGoProcAlive (effProbeSent)
 open TcpLayerTopCloseArriveTextSpec (TailFrame)
 open TcpLayerTopHandshakeSynRecvGoTail (GoVerdict)
 

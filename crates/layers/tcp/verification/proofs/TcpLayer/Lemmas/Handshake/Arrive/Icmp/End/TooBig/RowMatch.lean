@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Row.Edge.Offer
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.TooBig.ReductionTail
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.TooBig.RtoPathReduction
 import TcpLayer.Lemmas.Frame.DeviceMssSync
+import TcpLayer.Lemmas.Log.KeepAliveNoSegment
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -42,6 +43,7 @@ import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.Frame.Trans
+import TcpLayer.Lemmas.Frame.WindowProbesKept
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Lists
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Path.Checks
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Path.Cong
@@ -345,7 +347,7 @@ theorem tooBig_cut_postMatch {mem : memory.Memory M Bf Rn Rw Ow}
   let observers : List TcpLayerTopFrame.Obs :=
     [.ackSince, .names, .obl, .pathRoom, .bytesSent, .phase, .owed, .syns,
       .stateFlags, .rxProc, .pfx, .settingsRead, .rcv, .sentAcks, .ts, .snd, .ackAllowance,
-      .live, .streams, .rto, .calls, .released, .awaits, .listenCarried, .alive, .stall, .probeLatch, .newest]
+      .live, .streams, .rto, .calls, .released, .awaits, .listenCarried, .alive, .stall, .windowProbes, .newest]
   have observerFrame (observer : TcpLayerTopFrame.Obs) (member : observer ∈ observers) :
       observer.KeptTo deviceMtu (slotRecordId at_ row) (l ++ [.clockTick t]) incPath
         ((l ++ [.clockTick t]) ++ reductionTailBatch reported current) next := by
@@ -577,16 +579,14 @@ theorem tooBig_cut_postMatch {mem : memory.Memory M Bf Rn Rw Ow}
       exact TcpLayerTopTimersTickRtoRmiLog.listenCarried_append
         incPath.agreed suffix incPath.log started quietListen
     · simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf,
-        protocolRead, agreementRead]
-      refine ⟨?_, ?_, TcpLayerTopTimersUserTimeout.probesAnswered_snoc_nonTxRx _ _ _
+        protocolRead, agreementRead, entriesRead]
+      have silent : ∀ entry ∈ suffix, TcpLayerTopLogKeepAlive.NoSegment entry := fun entry member =>
+        ⟨(quietStall entry member).1.1, (quietStall entry member).1.2.1⟩
+      exact ⟨TcpLayerTopLogKeepAlive.of_noSegment _ (TcpLayerTopLogKeepAlive.keepAlivesUnanswered_snoc_noSegment _) _ _ silent,
+        TcpLayerTopLogKeepAlive.of_noSegment _ (TcpLayerTopLogKeepAlive.lastKeepAliveTime_snoc_noSegment _) _ _ silent,
+        TcpLayerTopTimersUserTimeout.probesAnswered_snoc_nonTxRx _ _ _
         (fun _ impossible => by dsimp only [pathEvent] at impossible; cases impossible)
         (fun _ impossible => by dsimp only [pathEvent] at impossible; cases impossible)⟩
-      · unfold keepAlivesUnanswered
-        rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
-        rfl
-      · unfold lastKeepAliveTime
-        rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
-        rfl
     · simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf,
         entriesRead, agreementRead]
       have noIo (entry : Entry Msg) (member : entry ∈ suffix) :=
@@ -604,10 +604,10 @@ theorem tooBig_cut_postMatch {mem : memory.Memory M Bf Rn Rw Ow}
           outstandingOld, fun k =>
         TcpLayerTopTimersTickRtoRmiLog.sameR1Stall_append_stallQuiet
           _ _ suffix _ k quietStall outstandingOld⟩
-    · show probeLatched next.agreed next.proto = probeLatched incPath.agreed incPath.proto
-      rw [protocolRead, probeLatched_snoc_of _ _ _ (fun _ h => by simp only [pathEvent] at h; cases h)
-        (fun _ h => by simp only [pathEvent] at h; cases h) (fun _ _ h => by simp only [pathEvent] at h; cases h),
-        agreementRead]
+    · refine TcpLayerTopFrame.windowProbes_keptTo_of_silent suffix agreementRead entriesRead
+        fun entry member => ?_
+      have none := (quietStall entry member).1
+      rcases suffixCases entry member with rfl | rfl | ⟨_, rfl⟩ <;> exact none
     · show ∀ y, newestOctet next.agreed next.proto y = true →
         newestOctet incPath.agreed incPath.proto y = true
       intro y newest

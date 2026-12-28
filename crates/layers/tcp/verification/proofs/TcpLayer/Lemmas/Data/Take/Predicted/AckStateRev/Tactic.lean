@@ -197,4 +197,4 @@ macro "ack_state_rev" : tactic => `(tactic| (
     · exact absurd hgo not_go
     exact ack_state_rev_finish mem laws hq net bytes sy now1 hs1clk hs1rep hs1adv d hdec seg hsg at_ row
       back back2 hslot hslot0 hmut hmut2 hfind_d hst0 _ hflg' hlu inside.1 hquiet hfar hsack0 _ hgen
-      (waitedRow_still hstill rfl rfl rfl rfl rfl rfl) rfl hk_some hkv))
+      (waitedRow_still hstill rfl rfl rfl rfl rfl rfl rfl rfl) rfl hk_some hkv))

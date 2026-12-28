@@ -75,7 +75,8 @@ theorem write_taken (law : PoolProofs.Lawful bR bM) {row : conn.Conn B E} (data 
       have : 0 < count.val := some_
       omega
     have is : TcpEffect.plainRow row count held = copied := by
-      simp only [TcpEffect.plainRow, TcpEffect.sendOwes, none_, decide_false, Bool.or_false, copied]
+      simp only [TcpEffect.plainRow, TcpEffect.sendOwes, none_, decide_false, Bool.or_false, Bool.false_and,
+        TcpEffect.rearmedIf, Bool.false_eq_true, ite_false, copied]
       rw [same, lenSame]
     rw [is]
     exact kept

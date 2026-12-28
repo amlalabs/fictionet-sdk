@@ -38,5 +38,6 @@ theorem SettingPreserves.changedDue {deviceMtu : U32} {M Bf Rn Rw Ow : Type} {me
     kept.ack_owed kept.reset (congrArg (·.rto) kept.rtt) kept.ecn_hold kept.timer_retx kept.timer_persist kept.timer_ack
     (congrArg (·.first_syn_ack) kept.send_cold) (congrArg (·.ts_bytes) kept.send_cold)
     (congrArg (·.ts_bytes_at) kept.send_cold) since kept.retrans_r2_syn kept.retrans_count
+    (congrArg (·.2.2.2.1) kept.retrans_probes)
 
 end TcpLayerTopHandshakeRowSpecs

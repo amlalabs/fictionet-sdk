@@ -58,7 +58,6 @@ theorem changedDue_of_procRowOk
   ack_deadline_armed := fun idx rx _ => hok.ack_deadline_armed idx rx
   unacked_rto_armed := fun t0 _ => hok.unacked_rto_armed t0
   unacked_retransmit_armed := fun _ => hok.unacked_retransmit_armed
-  zwp_armed := fun b _ => hok.zwp_armed b
   window_waits := fun _ => waits
   fin_queued_progress := fun _ => hok.fin_queued_progress
   fin_queued_ready := fun _ => hok.fin_queued_ready

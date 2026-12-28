@@ -103,7 +103,7 @@ theorem deferred_went (times : EntryTimesOk tr) {d : DeferredSend} (origin : def
     cases e with
     | lowerDeferred t seq syn =>
       have put : WentBy (tr ++ [.lowerDeferred t seq syn]) t := went_last trivial
-      grind
+      rcases was with - | ⟨_, _, _, _ | _⟩ <;> grind
     | _ => cases was <;> grind [Entry.time]
 
 theorem probe_went (probes : (probeTransmissions a tr y).2 = some f) : WentBy tr f := by
@@ -138,6 +138,26 @@ theorem rtoStall_went (shape : ShapeOk tr) (times : EntryTimesOk tr) (stalled : 
     · exact probe_went went
   · exact ordinaryStall_went shape times stalled
 
+/-- The first unanswered probe of a closed window went, or was put off. -/
+theorem windowProbe_went (first : (windowProbes a tr).2.2 = some f) : WentBy tr f := by
+  induction tr using List.reverseRecOn generalizing f with
+  | nil => cases first
+  | append_singleton tr e ih =>
+    have old {f} (was : (windowProbes a tr).2.2 = some f) : WentBy (tr ++ [e]) f := (ih was).append
+    unfold windowProbes at first old
+    rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil] at first
+    generalize List.foldl _ (0, 0, none) (prefixes tr) = was at first old
+    obtain ⟨n, k, was⟩ := was
+    cases e with
+    | sent x m =>
+      have sent (probe : isWindowProbe a tr x.seg = true) : WentBy (tr ++ [.sent x m]) x.t :=
+        went_last (Bool.eq_false_iff.mpr fun reset => by simp [isWindowProbe_false_of_reset reset] at probe)
+      cases was <;> grind
+    | lowerDeferred t seq syn =>
+      have put : WentBy (tr ++ [.lowerDeferred t seq syn]) t := went_last trivial
+      cases was <;> grind
+    | _ => grind
+
 /-- R2 stays the one of the profile when no call sets another. -/
 theorem r2_kept (calls : ∀ e ∈ tr, ∀ t r2, e ≠ .user t (.setR2 r2)) :
     r2Now tcpEndpointConfig tr = tcpEndpointConfig.r2 := by
@@ -159,6 +179,18 @@ theorem wait_of_r2 (shape : ShapeOk tr) (times : EntryTimesOk tr)
   simp only [reached, Bool.and_eq_true, Option.any_eq_true, decide_eq_true_eq] at hit
   obtain ⟨-, f, stalled, late⟩ := hit
   obtain ⟨e, inside, starts, before⟩ := rtoStall_went shape times stalled
+  exact ⟨e, inside, starts, by omega⟩
+
+/-- `wait_of_r2` for the probes of a closed window. -/
+theorem wait_of_probes_r2 (kept : r2Now tcpEndpointConfig tr = tcpEndpointConfig.r2) {t : Nat} {r2 : Threshold}
+    (limit : (windowThresholds tcpEndpointConfig tr).2 = some r2) (hit : windowProbesReached a tr t r2 = true) :
+    ∃ e ∈ tr, StartsWait e ∧ e.time + 180001 ≤ t := by
+  obtain rfl : r2 = .timeoutsAndElapsed 4 180001 := by
+    rw [windowThresholds, kept] at limit
+    exact (Option.some.inj limit).symm
+  simp only [windowProbesReached, Bool.and_eq_true, Option.any_eq_true, decide_eq_true_eq] at hit
+  obtain ⟨-, f, first, late⟩ := hit
+  obtain ⟨e, inside, starts, before⟩ := windowProbe_went first
   exact ⟨e, inside, starts, by omega⟩
 
 #print axioms wait_of_r2

@@ -113,7 +113,7 @@ theorem text_stood_keeps {Rel : Tcp M Bf Rn Rw Ow → List TcpSettleEv → List 
     (fun rel' timed => timed.of_unsent (tcp rel₀) prepared run (tcp rel) rel')
     fun rel' waited from_ => from_.of_unsent (tcp rel₀) prepared run rel' waited
   deferred rel kept run := kept.trans (tcp rel) <| .of_call (fun rel' timed => timed.of_deferred (tcp rel) run rel')
-    fun _ _ from_ => from_.of_deferred (tcp rel) run
+    fun rel' waited from_ => from_.of_deferred (tcp rel) run rel' waited
   unblocked rel kept run := kept.trans (tcp rel) <| .of_call (fun rel' timed => timed.of_unblocked (tcp rel) run rel')
     fun _ _ from_ => from_.of_unblocked laws run
   release kept run := by

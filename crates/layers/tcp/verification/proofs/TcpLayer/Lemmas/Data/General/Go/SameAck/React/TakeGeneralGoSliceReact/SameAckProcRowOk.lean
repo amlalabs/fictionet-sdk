@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.OpenGo.Reads.ProbeAfterAck
 import TcpLayer.Lemmas.Frame.Outer.OpenGeneralDeferredFirst
 import TcpLayer.Lemmas.Row.Edge.GoEdge
 import FictionetLayerTcp
@@ -119,9 +120,8 @@ premise. Those three are proved for the arrival alone and carried over the
 reaction: `ts_sync` (`TcpLayerTopDataGeneralGoAdvRow.ts_sync_react`),
 `ack_timer_unacked` (reads no log) and `snd_sync` (`react_frame` with
 `react_kept`); `ack_deadline_armed` by
-`TcpLayerTopDataGeneralGoAdvRow.ack_armed_react`; `unacked_rto_armed` and the
-retransmission half of `zwp_armed` from the earliest outstanding octet, which
-`cwndReduced` events leave as it was. -/
+`TcpLayerTopDataGeneralGoAdvRow.ack_armed_react`; `unacked_rto_armed`
+from the earliest outstanding octet, which `cwndReduced` events leave as it was. -/
 theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -184,7 +184,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     -- the fields of the processed row's match other than `ts_sync`, `ack_timer_unacked`
     -- and `snd_sync`
     (hfields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync → f ≠ .edge_sync → f ≠ .orphan_release →
-      f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
+      f ≠ .window_probe_sync → f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- at SND.UNA = ISS (the FIN-WAIT-1 row a CLOSE in SYN-RECEIVED left), `snd_sync` of the
     -- processed row against the log with the arrival alone
     (hsndIss : c.send.una = c.send.iss → Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
@@ -290,12 +290,6 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     (priorHold : EcnHoldClock c s.clock)
     (keepHold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true)
     (hready : RowReadyOrDeferred c → RowReadyOrDeferred c')
-    -- the persist half of `zwp_armed` (SND.UNA = SND.NXT)
-    (h_zwp_persist : ∀ b, TcpProtoSpec.peerAckWindow inc'.agreed inc'.proto = some (b, 0) →
-    0 < c'.send_buffer.len.val →
-    c'.send.una = c'.send.next →
-      RowReadyOrDeferred c' ∨ c'.timers.persist ≠ seq.FAR ∨
-        seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val)
     (h_fin_queued_progress : c'.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred c' ∨
     c'.send.una.val < c'.send.max.val ∨
@@ -351,7 +345,8 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
       hwf.early_runs hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin
       hgeometry hfin hverd hnoadv hbytes o_kam o_utm o_iff o_os
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, view, _⟩ :=
+  obtain ⟨-, -, -, -, tailSend, tailNow, tailState, -, -, tailRetrans, tailSince, -, -, -, -, -, -,
+    view, -, -, -, -, -, -, -, tailAnswered⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws)
       env hmatch0 hwf.recv_ring hwf.early_runs hroom hle (by have := hedge; omega)
       hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
@@ -526,35 +521,17 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     · rcases rto_deadline_armed c with h | h
       · exact Or.inl (by rw [hk]; exact h)
       · exact Or.inr (Or.inl (Or.inl (by rw [k_rtt]; omega)))
-  -- the retransmission half of `zwp_armed`
-  have h_zwp_rto : c'.send.una.val < c'.send.next.val →
-      RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨
-        RtoProgressClock c' s'.clock := by
-    intro hlt
-    have w_nm := (hwf.connected hft).next_le_max
-    obtain ⟨-, hold⟩ := TcpLayerTopDataGeneralGoAckSndRow.go_earliestOutstanding (m := m)
-      (x := openRx c c.now.val bts arv .process (ce && ecnOn c)
-        (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
-          (keptPeerFin c').toList) samp)
-      (bufLaw laws) (runsLaw laws) hmatch0 hest hiss_max (fun four sent => by
-        have h := hsnd1
-        dsimp only [Fld.holds] at h
-        exact ⟨(h four sent).1, (h four sent).2.1, (h four sent).2.2.1⟩)
-      (by rw [h'st]; trivial) k_iss k_una k_max
-    rw [k_una, k_next] at hlt
-    have hne : (UInt32.ofNat c.send.una.val != UInt32.ofNat c.send.max.val) = true := by
-      rw [bne_iff_ne, ne_eq]
-      intro h
-      have h2 := congrArg UInt32.toNat h
-      simp only [UInt32.toNat_ofNat'] at h2
-      have h32 : (2 : Nat) ^ 32 = 4294967296 := by decide
-      rw [h32] at h2
-      have := env.flight_le
-      omega
-    rw [hne] at hold
-    simp only [↓reduceIte] at hold
-    exact (h_unacked_rto_armed _ (hEO.trans hold)).2
   have hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+    have snd : Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+      rw [hinc', hl', hsplit, hl1]
+      exact react_frame .snd_sync (by decide)
+        (fun o ho => hkept o (by
+          simp only [Fld.logReads, List.mem_cons, List.not_mem_nil, or_false] at ho
+          rcases ho with rfl | rfl <;> decide))
+        hsnd1
+    have probes := TcpLayerTopOpenGoReads.probe_fields_after_ack env hmatch0 hiss_max hseg hack rfl
+      hgo ⟨tailSend, congrArg (·.1.2) view, tailRetrans, tailAnswered⟩ (hinc' ▸ snd) hreact
+    rw [← hinc'] at probes
     apply rowMatchesInc_ofFields
     intro f
     by_cases hf1 : f = .ts_sync
@@ -580,7 +557,10 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
           · by_cases released : f = .orphan_release
             · subst f
               exact releaseHistory
-            · exact hfields f hf1 hf2 hf3 hf4 released
+            · by_cases probed : f = .window_probe_sync
+              · subst f
+                exact probes
+              · exact hfields f hf1 hf2 hf3 hf4 released probed
   have slotRead := TcpLayerTopDataGeneralGoHost.go_slice_slot_wf (config := config) (key := key) hRows hslot hmatch0
     env hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry history hfin hverd hce_back hbytes
     hdata samp hsamp l' inc'
@@ -671,9 +651,6 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     fresh_isn := FreshIsnClock.of_takes_text (by rw [h'st]; exact hest)
     unacked_rto_armed := h_unacked_rto_armed
     unacked_retransmit_armed := h_unacked_retransmit_armed
-    zwp_armed := fun b hb hlen =>
-      ⟨fun he => (h_zwp_persist b hb hlen he).imp id (fun h => h.imp id (fun near => Or.inr (Or.inl near))),
-        h_zwp_rto⟩
     fin_queued_progress := h_fin_queued_progress
     fin_queued_ready := fun q u e f => .inl (h_fin_queued_ready q u e f)
     text_kept := h_text_kept

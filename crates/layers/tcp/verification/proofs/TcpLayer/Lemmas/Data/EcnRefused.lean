@@ -88,7 +88,7 @@ theorem ecnRefused_snoc_first (unheard : peerSyn p = none) :
     intro pe inLog
     rw [Progress.withPrefix_append, List.mem_append, List.mem_singleton] at inLog
     rcases inLog with earlier | rfl
-    · obtain ⟨rest, split⟩ := TcpLayerLate.withPrefix_front earlier
+    · obtain ⟨rest, split⟩ := (List.prefix_append _ _).trans (TcpLayerLate.withPrefix_front earlier)
       rw [← split, peerSyn, rxs, List.filterMap_append, List.find?_append, Option.or_eq_none_iff]
         at unheard
       exact unheard.1

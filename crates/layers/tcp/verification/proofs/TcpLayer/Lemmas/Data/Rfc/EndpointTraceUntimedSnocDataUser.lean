@@ -97,7 +97,7 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
      hUserState, hOpen, hPush, hIcmp, hIpFields, hLossRec, hLocalAddr, hRetRoute,
      hSendData, hSendAfterClose, hFinAfterClose, hAbortCall, hRecvData,
      hAbortClose, hRefused, hCloseCall, hLossDet, hSynReq, hUserTimeout, hRepSound, hTsOffer⟩
-  rcases hnp with ⟨hnp1, hnp2, hnp3, hnp4, hnp5, hnp6, hnp7, hnp8, hnp9, hnp10, hnp11, hnp12⟩
+  rcases hnp with ⟨hnp1, hnp2, hnp3, hnp4, hnp5, hnp6, hnpP, hnp7, hnp8, hnp9, hnp10, hnp11, hnp12⟩
   refine ⟨?_, ?_, hCfgV, hTsNew, ?_,
     ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_,
@@ -183,18 +183,23 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
   -- 11. R1Ok
   · exact r1Ok_snoc_nonSend cfg a tr e (isDataUserEntry_not_sent he) hR1
   -- 12. R2Ok
-  · exact hR2.snoc_nonSend (isDataUserEntry_not_sent he) hnp6
+  · exact hR2.snoc_nonSend (isDataUserEntry_not_sent he) ⟨hnp6, hnpP⟩
   -- 13. TimeoutCloseOk
   · intro i t c hc hi
     obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (isDataUserEntry_not_wire he _)
     rw [take_snoc_of_le (Nat.le_of_lt hlti)]
-    rcases hTimeoutClose i t c hc hi' with ⟨j, te, y, r2, hresp, hj, hrest⟩ | h2 | h3
+    rcases hTimeoutClose i t c hc hi' with
+      ⟨j, te, y, r2, hresp, hj, hrest⟩ | ⟨hct, j, te, r2, hresp, hj, hwin⟩ | h3
     · have hji := lt_of_inResponse hresp
       exact Or.inl ⟨j, te, y, r2,
         by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
         by rw [getElem?_snoc_lt (by omega)]; exact hj,
         by rw [take_snoc_of_le (by omega)]; exact hrest⟩
-    · exact Or.inr (Or.inl h2)
+    · have hji := lt_of_inResponse hresp
+      exact Or.inr (Or.inl ⟨hct, j, te, r2,
+        by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+        (probeTimedOut_append (by omega)).mpr hj,
+        by rw [take_snoc_of_le (by omega)]; exact hwin⟩)
     · exact Or.inr (Or.inr h3)
   -- 14. KeepAliveOk
   · unfold KeepAliveOk; rw [forall_snoc]; refine ⟨hKeepAlive, ?_⟩
@@ -280,30 +285,30 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
     exact ⟨k, t', c, hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk, hss2, hcw2⟩
   -- 20. CwndReducedOk
   · refine ⟨?_, ?_, ?_, ?_⟩
-    · intro i t c pc hi hcn hltcw hndef hect j x m hij hj hnsyn hnew hnpb
+    · intro i t c pc hi hcn hltcw hndef hect j x m hij hj hnsyn hnew hnp
       obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (isDataUserEntry_not_sent he x m)
       have hlti : i < tr.length := by omega
       rw [getElem?_snoc_lt hlti] at hi
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hcn hndef hect
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hnew hnpb
-      obtain ⟨k, t', hk1, hk2, hk⟩ := hCwndRed.1 i t c pc hi hcn hltcw hndef hect j x m hij hj' hnsyn hnew hnpb
+      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hnew hnp
+      obtain ⟨k, t', hk1, hk2, hk⟩ := hCwndRed.1 i t c pc hi hcn hltcw hndef hect j x m hij hj' hnsyn hnew hnp
       exact ⟨k, t', hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
-    · intro i t hi hest hect hflight hprobe j x m hij hj hnsyn hnew hnpb
+    · intro i t hi hest hect hflight j x m hij hj hnsyn hnew hnp
       obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (isDataUserEntry_not_sent he x m)
       have hlti : i < tr.length := by omega
       rw [getElem?_snoc_lt hlti] at hi
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hest hect hflight hprobe
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hnew hnpb
-      obtain ⟨k, t', hk1, hk2, hk⟩ := hCwndRed.2.1 i t hi hest hect hflight hprobe j x m hij hj' hnsyn hnew hnpb
+      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hest hect hflight
+      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hnew hnp
+      obtain ⟨k, t', hk1, hk2, hk⟩ := hCwndRed.2.1 i t hi hest hect hflight j x m hij hj' hnsyn hnew hnp
       exact ⟨k, t', hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
-    · intro i x m pc hi hact hece hest hecn hect hcn hcw hred j s n hij hj hnsyn hnew hnpb
+    · intro i x m pc hi hact hece hest hecn hect hcn hcw hred j s n hij hj hnsyn hnew hnp
       obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (isDataUserEntry_not_sent he s n)
       have hlti : i < tr.length := by omega
       rw [getElem?_snoc_lt hlti] at hi
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hest hecn hect hcn hred
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hnew hnpb
+      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hnew hnp
       obtain ⟨k, t', hk1, hk2, hk⟩ :=
-        hCwndRed.2.2.1 i x m pc hi hact hece hest hecn hect hcn hcw hred j s n hij hj' hnsyn hnew hnpb
+        hCwndRed.2.2.1 i x m pc hi hact hece hest hecn hect hcn hcw hred j s n hij hj' hnsyn hnew hnp
       exact ⟨k, t', hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
     · intro i t hi
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (isDataUserEntry_not_wire he _)
@@ -656,7 +661,12 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
   -- 43. UserTimeoutOk
   · refine ⟨?_, ?_⟩
     · intro i t hi hexp
-      obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (isDataUserEntry_not_timer he t)
+      have hlti : i < tr.length := by
+        rcases hi with hi | hi
+        · exact (lt_length_of_getElem?_snoc_ne hi (isDataUserEntry_not_timer he t)).1
+        · exact (lt_length_of_getElem?_snoc_ne hi (isDataUserEntry_not_probeExpired he t)).1
+      have hi' : tr[i]? = some (.timerExpired t) ∨ tr[i]? = some (.probeExpired t) := by
+        rwa [getElem?_snoc_lt hlti] at hi
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hexp
       have hi2 := hnp11 i t hi' hexp
       obtain ⟨ha, hb⟩ := hUserTimeout.1 i t hi' hexp

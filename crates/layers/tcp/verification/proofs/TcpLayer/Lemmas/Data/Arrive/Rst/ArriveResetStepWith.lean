@@ -364,7 +364,7 @@ theorem arrive_reset_step_with
         · have := htime_tr0 y hy; rw [hxt] at this; exact this
         · simp only [List.mem_singleton] at hy; subst hy
           simp only [Entry.time, hxt]; exact Nat.le_refl t)
-      ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+      ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
     · -- hclose_tail
       intro i hi_end
       have hi_eq : i = (entries inc.log).length := by simp at hi_end; omega
@@ -380,6 +380,9 @@ theorem arrive_reset_step_with
     · -- hr2_tail
       intro i _ hi_end hi; have : i = (entries inc.log).length := by simp at hi_end; omega
       subst this; simp at hi
+    · -- hprobe_tail
+      intro i _ hi_end hi; have : i = (entries inc.log).length := by simp at hi_end; omega
+      subst this; simp [probeTimedOut] at hi
     · -- hcloseCall_tail
       intro i tu hi hlive hph
       have hlt : i < (entries inc.log).length :=
@@ -390,11 +393,11 @@ theorem arrive_reset_step_with
       exact ⟨by simp; omega, fun hq => by have := hb hq; simp; omega⟩
     · -- huserTo_tail
       intro i tu hi hut
-      have hlt : i < (entries inc.log).length :=
-        (lt_length_of_getElem?_snoc_ne hi (by intro h; cases h)).1
+      have hlt : i < (entries inc.log).length := by
+        rcases hi with hi | hi <;> exact (lt_length_of_getElem?_snoc_ne hi (by intro h; cases h)).1
       rw [getElem?_snoc_lt hlt] at hi
       rw [take_snoc_of_le (Nat.le_of_lt hlt)] at hut
-      have := hmatch0.no_pending_obl.2.2.2.2.2.2.2.2.2.2.1 i tu hi hut; simp; omega
+      have := hmatch0.no_pending_obl.2.2.2.2.2.2.2.2.2.2.2.1 i tu hi hut; simp; omega
     · -- huserTo_close_tail
       intro i _ hi_end hi; have : i = (entries inc.log).length := by simp at hi_end; omega
       subst this; simp at hi
@@ -804,7 +807,7 @@ theorem arrive_reset_step_with
       · exact hNB.timers_wake_eq i r0 hs
   -- 8. `DueInv`:
   have hDue' : DueInv deviceMtu mem laws s' cs2 (l ++ [ev1, ev2]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc0 hact_i how_ne
       exact owedHeld_mono (hDue.owed_conn_replies i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 how_ne)
         (by rw [hs'_clk]; omega)
@@ -831,18 +834,6 @@ theorem arrive_reset_step_with
     · intro i r0 inc0 hact_i hlt
       exact (hDue.unacked_retransmit_armed i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 hlt).imp_right
         (fun h => h.imp_left (fun hsat => hsat.clock_mono (by rw [hs'_clk]; omega)))
-    · intro i r0 inc0 b0 hact_i hpw hbuf
-      obtain ⟨hz1, hz2⟩ := hDue.zwp_armed i r0 inc0 b0 (hact_to_old i r0 inc0 hact_i).2 hpw hbuf
-      refine ⟨fun heq => ?_, fun hlt => ?_⟩
-      · rcases hz1 heq with hrd | hp | hrt_zwp | hsat
-        · exact Or.inl hrd
-        · exact Or.inr (Or.inl hp)
-        · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-        · exact Or.inr (Or.inr (Or.inr (hsat.clock_mono (by rw [hs'_clk]; omega))))
-      · rcases hz2 hlt with hrd | hrt | hsat
-        · exact Or.inl hrd
-        · exact Or.inr (Or.inl hrt)
-        · exact Or.inr (Or.inr (hsat.clock_mono (by rw [hs'_clk]; omega)))
     · intro i r0 inc0 hact_i
       exact hDue.window_waits i r0 inc0 (hact_to_old i r0 inc0 hact_i).2
     · intro i r0 inc0 hact_i hfin
@@ -883,7 +874,7 @@ theorem arrive_reset_step_with
   have hall_exact : r.Allowed (l ++ [ev1, ev2]) := by
     obtain ⟨ost, host, -⟩ := hq'.owed_match
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
-    exact ⟨⟨cs2, hR2⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hnd2, unmatched,
+    exact ⟨⟨cs2, hR2, hRows'.timers_kept⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hnd2, unmatched,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
       pathAndReceiveOk_append hrel.kept.allowed.2.2.2.2.2.2 (by
         intro x hx

@@ -464,7 +464,8 @@ SYN-RECEIVED receive tail can use them. -/
 `idle = .On` and `keep_alive_at`/`user_timeout_at`/`timers.idle` were recomputed via
 `keepAliveVal`/`userTimeoutVal` after `heard` set `keep_alive_owed = .No`,
 `keep_alive_from = c.now`, `last_heard = c.now`, `probes_unanswered = 0#u8`. -/
-theorem idleClauses_of_rearm {B E : Type} (c' : conn.Conn B E)
+theorem idleClauses_of_rearm {B E : Type}
+    (c' : conn.Conn B E)
     (hid : c'.idle = .On)
     (hfour : HasFourTuple c'.state)
     (hkam : c'.keep_alive_ms = seq.FAR ∨ (1 ≤ c'.keep_alive_ms.val ∧ c'.keep_alive_ms.val ≤ seq.FAR.val / 4))

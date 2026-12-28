@@ -187,7 +187,7 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
     exact .rearmed ⟨inputs.keep_alive_ms, inputs.user_timeout_ms, fun four =>
         let ⟨iss, from_, since, heard, rto⟩ := inputs.clocks four
         ⟨iss, from_.trans hle, since.trans hle, heard.trans hle, rto⟩⟩
-      noKeepAlive off idle (KaOwedDue.frame due rfl rfl rfl rfl rfl rfl rfl hle rfl (ready := fun _ eligible => by
+      noKeepAlive off idle (KaOwedDue.frame due rfl rfl rfl rfl rfl rfl rfl hle rfl (ready := fun _ ⟨eligible, _⟩ => by
         change TcpEffect.KeepAliveEligible row.state at eligible
         rw [hsr] at eligible
         rcases eligible with is | is | is <;> cases is)) held.timers_wake_eq
@@ -218,7 +218,8 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
     F.advice_owed F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) (F.back_at _)
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (.of_refusal refusal rfl hsr quiet
       (TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc))
-    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl timers
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    (fun _ => .inl rfl) timers
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     env.challenge_le (by show eff.val = s2.clock.val; rw [F.clock2]) hle kept.deferred kept.cold
     (fun _ => rfl) id (fun _ => Or.inl rfl)
@@ -239,7 +240,7 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
     (persisted := .of_eq rfl)
     (wakes := fun wake finite => (wake finite).imp_left fun rest => ⟨rest.1, rest.2.mono le_rfl
       (Nat.sub_le_sub_right synFirst _) rfl fun _ _ => synFirst.trans⟩)
-    (started := fun _ _ acked => absurd (congrArg UScalar.val env.una_iss).symm acked.ne)
+    (started := fun _ _ _ _ acked => absurd (congrArg UScalar.val env.una_iss).symm acked.ne)
     (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2) (hs'_dev := F.device_mtu2)
   exact step
 

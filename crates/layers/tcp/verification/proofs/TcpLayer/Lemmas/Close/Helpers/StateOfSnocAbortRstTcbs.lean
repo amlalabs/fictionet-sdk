@@ -636,7 +636,8 @@ theorem upsertReport_closedNormally (prs : List (Nat × Report)) (nm : Nat) :
       simp [upsertReport.go, hsame, ih]
   rw [hgo]; rfl
 
-theorem closed_idle_deadlines_exact {Bf Rn : Type} {row : conn.Conn Bf Rn}
+theorem closed_idle_deadlines_exact {Bf Rn : Type}
+    {row : conn.Conn Bf Rn}
     (hst : row.state = conn.State.Closed)
     (htim : row.timers = conn.Timers.NONE)
     (hka : row.keep_alive_at = seq.FAR)

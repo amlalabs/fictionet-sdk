@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Arrive.AckProbes
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -27,7 +28,7 @@ import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.StageDetail
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Stages.AckStall
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Sync
 import TcpLayer.Lemmas.Close.Arrive.CcSpec.CubicKMsTotalSpec
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.SelectedTickPlusReceipt
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.States
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.DupCaps.ClearLimitedTransmitTotal
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaTimers
@@ -51,6 +52,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Go.Cong.AcceptAckOpenedCong
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Cong.Fw1IssMaxLe
 import TcpLayer.Lemmas.OpenGo.Facts
 import TcpLayer.Lemmas.OpenGo.Reads.OpenTailFin
+import TcpLayer.Lemmas.OpenGo.Reads.ProbeAfterAck
 import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
@@ -629,17 +631,33 @@ theorem go_challengeSync (gk : TcpLayerTopOpenGoReads.GoKeeps c c') :
         (entries inc'.log) c'.challenge.window_ms.val :=
   TcpLayerTopOpenGoReads.reads_challengeSync gk hst.four hrec.2.1 (go_agreed henv hout) hlog
 
-omit hrel hR hRows hNB hDue hslot hcs hm hack hrun hx in
-/-- The probe mark kept, no segment sent by the step (`reads_probeSync`, `eff_received_cwnd`). -/
-theorem go_probeSync (gk : TcpLayerTopOpenGoReads.GoKeeps c c') : HasFourTuple c'.state →
-    (c'.retrans.probe_seen = true ↔
-      ((withPrefix inc'.proto).any fun pe => match pe.2 with
-        | .sent x => isEffProbe inc'.agreed pe.1 x.seg | _ => false) = true) ∧
-    (c'.probe_answered = conn.Answered.Yes → c'.retrans.probe_seen = true) :=
-  TcpLayerTopOpenGoReads.reads_probeSync gk hst.four hrec.2.1
-    (by rw [go_agreed henv hout, go_proto x es hlog ]
-        exact TcpLayerTopOpenGoReads.eff_received_cwnd
-          (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes))
+omit hrel hRows hNB hDue hslot hst hrun in
+/-- The probe mark kept with the window closed after the ACK, or cleared with the window
+opened (`probeSync_after_ack`); no segment sent by the step. -/
+theorem go_probeSync (k : TailKeep c2 c') (gk : TcpLayerTopOpenGoReads.GoKeeps c c')
+    (segment : SegRel sg arv.segment) (noSyn : arv.segment.header.flags.syn = false)
+    (ackFlag : arv.segment.header.flags.ack = true) :
+    TcpLayerTopDataGeneralGoProcProbe.ProbeSync c' inc' := by
+  refine TcpLayerTopOpenGoReads.probeSync_after_ack henv hm hrec.2.1.probe_sync
+    (hrec.2.1.syn_unseen (go_old_ntw henv)) (x := x) (by rw [hx]; exact ackFlag) (by rw [hx]; rfl)
+    gk (fun acked => ?_) (go_agreed henv hout) (go_proto x es hlog)
+    (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes)
+  obtain ⟨-, -, -, synAcked, -, window⟩ := TcpLayerTopDataGeneralGoAckSndRow.go_snd_sync_open
+    (x := x) (m := m) (bufLaw laws) (runsLaw laws) henv hm acked
+    (TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR henv.state (by rw [hcs]; simp) hm acked
+      henv.una_le_max)
+    segment noSyn ackFlag (by rw [hx]; rfl) (by rw [hx]; rfl) hack rfl
+  have log : (TcpLayerTopDataGeneralGoLog.procInc inc [.received x m]).proto =
+      inc.proto ++ [.received x] := by
+    rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc]; exact List.append_nil _
+  rw [log] at synAcked window
+  obtain ⟨-, -, -, -, -, una2, -⟩ :=
+    TcpLayerTopOpenGoReads.ack_keeps (bufLaw laws) (runsLaw laws) henv hack
+  have iss2 : c2.send.iss = c.send.iss := k.send ▸ gk.iss
+  rw [k.send]
+  exact TcpLayerTopStreamProbeRto.adoptedZero_iff_of_wnd
+    (synAcked.trans (decide_eq_true (by rw [iss2]; exact Nat.lt_of_lt_of_le acked una2)))
+    (fun wl1 wl2 wnd h => (window wl1 wl2 wnd h).2.2)
 
 omit hrel hR hRows hNB hDue hslot hcs hm hack hrun hout x hx es hlog hes in
 /-- SND.UNA only rises past ISS, ISS and the probe mark kept (`reads_synUnseen`). -/
@@ -658,16 +676,6 @@ theorem go_synackHead :
     (TcpLayerTopHandshakeSynRecvEndNextResumed.peerSyn_isSome_of_synchronized _ _ henv.phase)
     (fun _ => by simp [passiveSynRetry, relistens, henv.phase])
     (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes)
-
-omit hrel hR hRows hNB hDue hslot hcs hm henv hrun hout x hx es hlog hes in
-/-- An open-state arrival keeps the probe marker while SND.UNA can advance. -/
-theorem go_probe_order (k : TailKeep c2 c') (gk : TcpLayerTopOpenGoReads.GoKeeps c c') :
-    c'.retrans.probe_at = seq.FAR ∨
-      c'.send.iss.val < c'.send.una.val ∧ c'.retrans.probe_at.val ≤ c'.send.una.val := by
-  have probe : c'.retrans.probe_at = c.retrans.probe_at := by
-    rw [k.retrans]
-    exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hack
-  exact probeOrd_of_una_up (hrec.2.1.cwnd_floor hst.four).2.2 gk.iss probe gk.una_le
 
 omit hrel hR hRows hNB hDue hslot hcs hm hrun hout x hx es hlog hes in
 /-- `RowReads.fin_past_iss` of the final row: the ACK stage keeps our FIN (`ack_fin`) and SND.MAX

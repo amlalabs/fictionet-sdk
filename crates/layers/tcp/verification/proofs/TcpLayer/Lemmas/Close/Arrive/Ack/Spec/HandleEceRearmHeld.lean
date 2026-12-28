@@ -103,24 +103,24 @@ theorem record_window_spec (c : conn.Conn B E) (position ack window : U64) :
 and SND.WL2 at the segment's position and ACK, the window is that of `c1`.
 Otherwise SND.WND, an offset from SND.UNA, shrinks by the octets acknowledged,
 saturating at zero, so the right edge stays where it was; when that leaves it
-zero, `zwp_acked` runs on the shrunk connection. A window that closes with
-nothing unacknowledged restarts `una_since` (`closedSince`), and the row starts
+zero, `zwp_acked` runs on the shrunk connection. A window that is now
+closed with nothing unacknowledged restarts `una_since` (`closedSince`), and the row starts
 its persist timer if something waits (`waitedRow`). -/
 theorem take_window_spec (c c1 : conn.Conn B E) (position una ack window : U64)
     (hua : una.val ≤ ack.val)
     (hc1 : arrive.Conn.record_window iR iM eR eM c position ack window = ok c1) :
     (c1.incarnation.send.wl1 = position ∧ c1.incarnation.send.wl2 = ack →
-      arrive.Conn.take_window iR iM eR eM c position una ack window = ok (TcpEffect.waitedRow (TcpEffect.closedSince c c1))) ∧
+      arrive.Conn.take_window iR iM eR eM c position una ack window = ok (TcpEffect.waitedRow (TcpEffect.closedSince una ack c c1))) ∧
     (¬ (c1.incarnation.send.wl1 = position ∧ c1.incarnation.send.wl2 = ack) →
       ∃ w : U64, w.val = c.incarnation.send.window.val - (ack.val - una.val) ∧
         (w.val ≠ 0 → arrive.Conn.take_window iR iM eR eM c position una ack window =
-          ok (TcpEffect.waitedRow (TcpEffect.closedSince c { c1 with incarnation.send := { c1.incarnation.send with window := w } }))) ∧
+          ok (TcpEffect.waitedRow (TcpEffect.closedSince una ack c { c1 with incarnation.send := { c1.incarnation.send with window := w } }))) ∧
         (w.val = 0 → ∀ d, alive.Conn.zwp_acked iR iM eR eM
             { c1 with incarnation.send := { c1.incarnation.send with window := w } } = ok d →
-          arrive.Conn.take_window iR iM eR eM c position una ack window = ok (TcpEffect.waitedRow (TcpEffect.closedSince c d)))) := by
+          arrive.Conn.take_window iR iM eR eM c position una ack window = ok (TcpEffect.waitedRow (TcpEffect.closedSince una ack c d)))) := by
   have ran {taken : conn.Conn B E}
       (window_ok : TcpEffect.WindowTakenRun iR iM eR eM c position una ack window taken) :
-      arrive.Conn.take_window iR iM eR eM c position una ack window = ok (TcpEffect.waitedRow (TcpEffect.closedSince c taken)) :=
+      arrive.Conn.take_window iR iM eR eM c position una ack window = ok (TcpEffect.waitedRow (TcpEffect.closedSince una ack c taken)) :=
     (TcpEffect.take_window_effect iR iM eR eM c position una ack window _).mpr
       ⟨window_ok, rfl⟩
   refine ⟨fun ⟨h1, h2⟩ => ran (.matched hc1 h1 h2), fun hk => ?_⟩

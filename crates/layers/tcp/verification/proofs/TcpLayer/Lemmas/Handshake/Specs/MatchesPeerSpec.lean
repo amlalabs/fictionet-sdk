@@ -536,9 +536,9 @@ theorem incFinishedCalls_mono {Secret M : Type} {cfgOf : Secret → LocalConfig}
     (hsub : ∀ e, e ∈ l₁ → e ∈ l₂)
     (h : IncFinishedCalls cfgOf secret tolPpm cfg l₁ nm c staleOffer handedOff) :
     IncFinishedCalls cfgOf secret tolPpm cfg l₂ nm c staleOffer handedOff := by
-  obtain ⟨net, hnet, hunt, hack, howed, hpab, hfinAck, htw, hnop, hcl, hab, hret, hact⟩ := h
+  obtain ⟨net, hnet, hunt, hack, howed, hpab, hfinAck, htw, hnop, hcl, hab, hret, hprobe, hact⟩ := h
   exact ⟨net, hnet, hunt, ackDeadlinesOkCalls_mono hsub hack, howed, hpab,
-    finishedAckOkCalls_mono hsub hfinAck, htw, hnop, hcl, hab, hret, hact⟩
+    finishedAckOkCalls_mono hsub hfinAck, htw, hnop, hcl, hab, hret, hprobe, hact⟩
 
 theorem incLive_mono {M : Type} {P Q : Inc M → Prop} (himp : ∀ c, P c → Q c)
     (cs : List (Inc M)) (h : IncLive P cs) : IncLive Q cs := by

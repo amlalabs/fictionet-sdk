@@ -147,7 +147,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
     cases pendingReportsFrom [] l <;> simp [pendingReportsFrom, HostCalls.reportsStep, ev]
   have hAllow' : r.Allowed (l ++ [ev]) := by
     obtain ⟨h1, h2, h3, _, hicmp, _⟩ := hRel.kept.allowed
-    refine ⟨by rwa [hthl], by rwa [howed_eq], by rwa [hrep_eq], hnd', ?_, ?_, ?_⟩
+    refine ⟨allowedReading_append h1 rfl, by rwa [howed_eq], by rwa [hrep_eq], hnd', ?_, ?_, ?_⟩
     · exact unmatchedIcmpOk_append hicmp (by
         intro x hx ti error
         rw [List.mem_singleton] at hx
@@ -215,7 +215,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
             | exact hpres.timer_ack | exact hpres.timer_retx | exact hpr_eq | exact hidle_eq
             | exact hlh_eq | exact ⟨hkaf_eq, hpres.last_keep_alive⟩ | exact hwf.probe_ans_eq
             | exact hos_eq | exact hpres.rtt | exact hwf.karn_eq | exact hreads_eq
-            | exact hpres.retrans_probe_at | exact hpres.resend
+            | exact ⟨hpres.retrans_probes, hpres.retrans_r1_adv⟩ | exact hpres.resend
             | (have hcross := congrArg conn.SendCold.crossing hpres.send_cold
                exact hcross)
             | (simp only [TcpLayerTopFrame.Part.Same]; rw [send_cold_fields hpres]; simp)
@@ -365,7 +365,9 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · exact TcpLayerTopInv.TimersPast.frame (hRel.host_queue.deferred_timers nm.row row hslot
                   (by rwa [← hpres.state]) (hpres.deferred_back hcd)) hpres.state hpres.timer_tw hpres.tw_at_far hpres.timer_retx
-                  (by rw [hpres.send, hpres.retrans_first]; exact id)
+                  (by rw [hpres.send, hpres.retrans_first]; exact id) (·.frame hpres.state
+                    (TcpEffect.probing_frame hpres.send (congrArg (·.len) hpres.send_buffer)).symm.trans
+                    (Prod.mk.inj hpres.retrans_probes).1 hpres.retrans_una (TcpEffect.rtoMs_congr hpres.rtt) (.inl hpres.timer_persist))
               · deferred_tw (hRel.host_queue.deferred_timers j rj hsj hne hcd)
             deferred_owed_imp := fun hne => by
               rw [hf_ol, hf_da]; exact hRel.host_queue.deferred_owed_imp (by rwa [← hf_dm])
@@ -482,7 +484,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
                 by rw [hpres.flight, hpres.send, hpres.send_buffer]; exact hwf_i.flight,
                 hwf_i.initial_none.of_frame (by rw [hpres.send]) (by have same := congrArg conn.SendCold.iw_sent hpres.send_cold; exact same)
                   (by rw [hpres.send]),
-                by rw [hpres.state, hpres.send_buffer]; exact hwf_i.unconnected_empty,
+                by rw [hpres.state, hpres.send_buffer, hpres.retrans_first]; exact hwf_i.unconnected_empty,
                 by rw [hpres.retrans_first, hpres.send]; exact hwf_i.deferred_first⟩
             · have hwf_j := hrows.slot_wf j rj hsj
               exact { hwf_j with
@@ -588,19 +590,21 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
                 simpa only [Nat.min_assoc, Nat.min_left_comm, Nat.min_comm] using hw0)
               simpa only [Nat.min_assoc, Nat.min_left_comm, Nat.min_comm] using hw_set
             · exact hnb.timers_wake_eq j rj hsj }
-    · exact
+    · have blocked {clock : U64} (held : TcpLayerTopStreamResendGate.R2Blocked row clock) :
+          row'.owes = true ∨ TcpLayerTopStreamResendGate.R2Blocked row' clock :=
+        .inr (held.frame_fields (congrArg (·.una) hpres.send) (congrArg (·.iss) hpres.send)
+          (congrArg (·.window) hpres.send) hwf.probe_ans_eq (congrArg (·.max) hpres.send) hwf.retrans_probe hretry
+          hpres.retrans_r2_syn hpres.retrans_count hr2)
+      exact
         TcpLayerTopFrameHostDue.due_after_rows (by rw [hf_clk]; exact hclk_le) (fun _ _ => List.mem_append_left _) hdue
           (fun j rj c0 ha => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
             · exact .inl (hpres.changedDue hretry hdue ha0 (by rw [hf_clk]; exact hclk_le)
                   (fun _ _ => List.mem_append_left _) rfl rfl
-                  (hpres.window_waits ((hdue.window_waits nm.row row c0 ha0).of_frame id (now := hnow_ge)))
+                  (hpres.window_waits blocked ((hdue.window_waits nm.row row c0 ha0).of_frame id (now := hnow_ge)))
                   (by
                     rw [hf_clk]
-                    exact (hdue.resend_kept nm.row row c0 ha0).of_setting hpres hclk_le hnow_ge
-                      (fun held => .inr (held.frame_fields (congrArg (·.una) hpres.send) (congrArg (·.iss) hpres.send)
-                        (congrArg (·.window) hpres.send) hwf.probe_ans_eq hwf.retrans_probe hretry
-                        hpres.retrans_r2_syn hpres.retrans_count hr2)) id))
+                    exact (hdue.resend_kept nm.row row c0 ha0).of_setting hpres hclk_le hnow_ge blocked id))
             · exact .inr ha0)
           (fun j rj hsj hne => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩

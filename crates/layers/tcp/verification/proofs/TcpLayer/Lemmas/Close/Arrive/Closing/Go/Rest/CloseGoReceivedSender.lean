@@ -183,35 +183,6 @@ theorem crossingOptionsSettled_cwnd (p ws : List Event) (hws : CwndOnly ws) :
         TcpProtoSpec.Progress.ourSyns_quiet (quiet_cwnd t) q,
         TcpProtoSpec.Progress.peerSyns_quiet (quiet_cwnd t) q]) p ws hws
 
-/-- `probe_at_sync` after an arrival and its `cwndReduced` reactions, for a row whose recorded
-probe the arrival kept (`arrive_ack_with_go_probe_at`) and whose SND.UNA did not fall: SND.UNA
-moved past the probe (`probeAt_advance`), or it stayed and so did the specification's SND.UNA
-(`hsame`), which keeps the latch over the arrival and the reactions (`probeAt_same`). -/
-theorem probeAt_after_rx {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {a : Agreed}
-    {p ws : List Event} {x : Rx}
-    (h : ProbeAtSync row a p) (hft : HasFourTuple row.state) (hntw : row.state ≠ .TimeWait)
-    (hpa : row'.retrans.probe_at = row.retrans.probe_at)
-    (huna : row.send.una.val ≤ row'.send.una.val) (hmax : row.send.max.val ≤ row'.send.max.val)
-    (hst : row'.state ≠ .Listen)
-    (hpre : row'.state = .SynSent ∨ row'.state = .SynReceived →
-      row.state = .SynSent ∨ row.state = .SynReceived)
-    (hws : CwndOnly ws)
-    (hsame : row'.send.una = row.send.una →
-      (sndState a (p ++ [.received x])).una = (sndState a p).una)
-    (hdiff : row.send.una.val < row'.send.una.val →
-      (sndState a (p ++ [.received x])).una ≠ (sndState a p).una) :
-    ProbeAtSync row' a (p ++ [.received x] ++ ws) := by
-  have hcw : probeLatched a (p ++ [.received x] ++ ws) = probeLatched a (p ++ [.received x]) :=
-    TcpLayerTopDataGeneralGoAdvRow.cwnd_list (probeLatched a)
-      (fun q t => probeLatched_snoc_of a q _ (fun _ h0 => by cases h0) (fun _ h0 => by cases h0)
-        (fun _ _ h0 => by cases h0)) _ ws hws
-  by_cases hadv : row.send.una.val < row'.send.una.val
-  · exact TcpLayerTopFrame.probeAt_advance h hft hntw hpa hadv hst hpre
-      (hcw.trans (probeLatched_snoc_received_false a p x (hdiff hadv)))
-  · have he : row'.send.una = row.send.una := UScalar.eq_of_val_eq (by omega)
-    exact TcpLayerTopFrame.probeAt_same h hft hntw hpa he hmax hst hpre
-      (hcw.trans (probeLatched_snoc_received_iff a p x (hsame he)))
-
 /-- A received segment without SYN settles the crossing options at most. -/
 theorem crossingOptionsSettled_mono_rx (a : Agreed) (p : List Event) (x : Rx)
     (hno_syn : x.seg.header.flags.syn = false)
@@ -496,7 +467,7 @@ structure CloseGoOpenFields (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawfu
 /-- The row parts a CLOSING or LAST-ACK ACK arrival may change (`close_go_rowMatchesInc`):
 every part but those `CloseGoKeep` keeps. -/
 def closeGoChanged : List TcpLayerTopFrame.Part :=
-  [.state, .bound, .reopenFromTw, .offerTs, .ecnEnabled, .ecnState, .sendUna, .sendNext, .sendWindow, .sendTaken, .sendEdge, .sendWl, .sendMaxWindow, .sendBuffer, .recvColdTs, .sendColdTs, .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed, .retransState, .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard, .keepAliveFrom, .keepAliveOwed, .probeAnswered, .retrySince, .rtt, .karn, .crossing, .resend, .recvColdInvalidAck]
+  [.state, .bound, .reopenFromTw, .offerTs, .ecnEnabled, .ecnState, .sendUna, .sendNext, .sendWindow, .sendTaken, .sendEdge, .sendWl, .sendMaxWindow, .sendBuffer, .recvColdTs, .sendColdTs, .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed, .retransState, .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .probes, .lastHeard, .keepAliveFrom, .keepAliveOwed, .probeAnswered, .retrySince, .rtt, .karn, .crossing, .resend, .recvColdInvalidAck]
 
 /-- The groups of log observers a CLOSING or LAST-ACK ACK arrival keeps: the record
 names and the bytes sent (an arrival and its reactions send nothing). -/

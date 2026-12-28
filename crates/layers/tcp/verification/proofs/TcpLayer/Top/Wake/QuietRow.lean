@@ -19,8 +19,8 @@ local notation "plan" => output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8
   mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
   mem.coreconvertAsMutSelf_RunsSliceRunInst
 
-theorem plan_nothing_later (now : U64) (nothing : plan row = ok .Nothing) : plan { row with now } = ok .Nothing :=
-  TcpLayerTopTimersPlan.plan_nothing_any_time now nothing
+theorem plan_nothing_later (sound : RowSound row) (now : U64) (nothing : plan row = ok .Nothing) : plan { row with now } = ok .Nothing :=
+  TcpLayerTopTimersPlan.plan_nothing_any_time now sound.open_edge nothing
 
 theorem heldRow_quiet {key : Array U8 32#usize} {micros clock : U64} {next : conn.Conn Bf Rn} (sound : RowSound row)
     (quiet : row.owes = true → row.reset = .None ∧ plan row = ok .Nothing)
@@ -30,7 +30,7 @@ theorem heldRow_quiet {key : Array U8 32#usize} {micros clock : U64} {next : con
   | waits owes =>
     obtain ⟨noReset, nothing⟩ := quiet owes
     exact ⟨_, TcpLayerTopTimersOfferRow.waitedRow_of_plan_nothing mem (sound.frame id) owes noReset
-      (plan_nothing_later mem _ nothing)⟩
+      (plan_nothing_later mem sound _ nothing)⟩
   | opens owes due =>
     exact nomatch (TcpLayerTopTimersProgress.numbered_of_plan_nothing mem sound (quiet owes).2).symm.trans due
 

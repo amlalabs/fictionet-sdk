@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Fields
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Alive.IdleSent
+import TcpLayer.Effect.Output.Probing
 import TcpLayer.Effect.Output.Resent
 
 /-! # The table writes of one `Conn::sent`
@@ -103,7 +104,7 @@ theorem sent_flight_trace {before after : conn.Conn B E} {built : output.Built} 
   match (sent_effect iR iM eR eM before built now after).mp run with
   | .mk (f0 := f0) (f1 := f1) (self1 := self1) (self2 := self2) (self3 := self3)
       (self4 := self4) (self5 := self5) (self6 := self6) (self7 := self7)
-      (dataEnd := dataEnd) (endSeq := endSeq) (idle := idle)
+      (dataEnd := dataEnd) (endSeq := endSeq) (idle := idle) (timerChanged2 := changed)
       (repair_run := repair) (resend_run := resend) (idle_run := idleRun) (end_run := ends)
       (karn_run := karn) (flight_record_run := record) (ack_run := ack)
       (retrans_run := retrans) (syn_fin_cold_run := cold) (tail_run := tail) =>
@@ -207,8 +208,12 @@ theorem sent_flight_trace {before after : conn.Conn B E} {built : output.Built} 
       | cold _ _ _ applied => exact sent_cold_kept iR iM eR eM applied
     have k9 : Kept self7 after := by
       match tail with
-      | .mk (self8 := self8) (self9 := self9) (moreText := moreText) _ _ armed settled _ =>
-        have k8 : Kept self7 self8 := by
+      | .mk (unsent := unsent) (self8 := self8) (self9 := self9) (moreText := moreText) _ armed settled _ =>
+        have kp : Kept self7 (sentPersist self7 built.plan unsent now changed).1 := by
+          unfold sentPersist
+          repeat' split
+          all_goals exact ⟨rfl, rfl, rfl⟩
+        have k8 : Kept (sentPersist self7 built.plan unsent now changed).1 self8 := by
           cases armed with
           | off _ => exact ⟨rfl, rfl, rfl⟩
           | on _ arm =>
@@ -222,7 +227,7 @@ theorem sent_flight_trace {before after : conn.Conn B E} {built : output.Built} 
         have last : Kept self9 (sentFinalRow self9 moreText) := by
           unfold sentFinalRow
           split <;> exact ⟨rfl, rfl, rfl⟩
-        exact (k8.trans k9).trans last
+        exact ((kp.trans k8).trans k9).trans last
     have tailKept := (k6.trans k7).trans k9
     have una4 := (congrArg conn.Sending.una k4.send).trans una3
     have max4 := (congrArg conn.Sending.max k4.send).trans max3

@@ -127,6 +127,7 @@ theorem receive_unchanged
       (fun p _ => by
         cases p <;> first
           | exact hnow_mono
+          | exact ⟨rfl, id⟩
           | repeat' constructor)
       TcpLayerTopDataUserKept.dataUserKept
       (TcpLayerTopDataUserKept.dataUser_log_kept (tcpNameId nm) l last hent_du
@@ -230,7 +231,7 @@ theorem receive_unchanged
       now now1 nm row row0 init last ent hent_du hnow1_val hent_t hslot owned.1 hcl hsplit_c hmatch0
       h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
       h2_cnt' h2_other' hrow'_at rfl rfl
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl hnow_mono hnow_le rfl id id id rfl rfl rfl rfl rfl rfl
+      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (.of_same rfl rfl id) rfl rfl rfl hnow_mono hnow_le rfl id id rfl rfl rfl rfl rfl rfl
       (by
         obtain ⟨d1, d2, d3, d4, -⟩ := hnb.idle_deadlines_exact nm.row row hslot
         exact ⟨d1, d2, d3, d4⟩)

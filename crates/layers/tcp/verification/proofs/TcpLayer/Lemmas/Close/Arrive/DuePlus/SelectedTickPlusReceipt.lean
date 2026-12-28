@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.States
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -120,13 +121,10 @@ due `CLOSING`, `LAST-ACK`, and peer-`<FIN>` arrival handlers:
    * `rowRecords_close_open_calm_tick` / `lastRecords_close_open_calm_tick`: calm due ticks.
    * `rowRecords_close_open_ecn_release` / `lastRecords_close_open_ecn_release`: legacy ECN
      timer-hold release (`first_handoff = .None`) logging `.timerExpired now`.
-   * `rowRecovery_backoff_not_synSent`, `rowRecords_close_open_rto_backoff` /
-     `lastRecords_close_open_rto_backoff`: ordinary RTO backoff (both open-window timeout
-     and zero-window-probe timeout, with no `recovery ≠ .Fast` guard).
+   * `rowRecovery_backoff_not_synSent`: ordinary RTO backoff (both open-window timeout and
+     zero-window-probe timeout, with no `recovery ≠ .Fast` guard).
 
 2. **Section 2 — Unified 7-branch due-tick `TcpTopInvPlus` producers:**
-   * `TickDeferredPlusReceipt` (narrowed to `unheld` and `heldExpiry`, since `heldFuture` is
-     discharged directly via `TcpLayerTopTimersTickHeldFuture.tick_deferred_heldFuture_with_records`).
    * `close_open_due_tick_plus` & `close_open_arrival_due_tick_plus`: preserves `RowsInvPlus`
      and `TcpTopInvPlus` across all seven branches of `Tcp.tick_row_for_take` on any
      `IsCloseOrOpenState` row.
@@ -148,78 +146,11 @@ due `CLOSING`, `LAST-ACK`, and peer-`<FIN>` arrival handlers:
 
 /-! ## Section 1: Shared state class & `RowRecords` preservation across due ticks -/
 
-/-- The six synchronized non-TIME-WAIT states handled by Phase-3 close and peer-`<FIN>`
-arrivals: the four open-data states plus `CLOSING` and `LAST-ACK`. -/
-def IsCloseOrOpenState (st : conn.State) : Prop :=
-  IsOpenDataState st ∨ st = .Closing ∨ st = .LastAck
-
-theorem IsCloseOrOpenState.of_open {st : conn.State} (h : IsOpenDataState st) :
-    IsCloseOrOpenState st := Or.inl h
-
-theorem IsCloseOrOpenState.of_closing {st : conn.State} (h : st = .Closing ∨ st = .LastAck) :
-    IsCloseOrOpenState st := Or.inr h
-
-theorem IsCloseOrOpenState.four {st : conn.State} (h : IsCloseOrOpenState st) :
-    HasFourTuple st := by
-  rcases h with ho | hcl | hla
-  · exact open_data_has_four_tuple ho
-  · rw [hcl]; trivial
-  · rw [hla]; trivial
-
-theorem IsCloseOrOpenState.ne_closed {st : conn.State} (h : IsCloseOrOpenState st) :
-    st ≠ .Closed := by
-  rcases h with ho | hcl | hla
-  · exact (open_data_state_ne ho).1
-  · rw [hcl]; exact conn.State.noConfusion
-  · rw [hla]; exact conn.State.noConfusion
-
-theorem IsCloseOrOpenState.ne_listen {st : conn.State} (h : IsCloseOrOpenState st) :
-    st ≠ .Listen := by
-  rcases h with ho | hcl | hla
-  · exact (open_data_state_ne ho).2.2.1
-  · rw [hcl]; exact conn.State.noConfusion
-  · rw [hla]; exact conn.State.noConfusion
-
-theorem IsCloseOrOpenState.ne_synSent {st : conn.State} (h : IsCloseOrOpenState st) :
-    st ≠ .SynSent := by
-  rcases h with ho | hcl | hla
-  · exact (open_data_state_ne ho).2.2.2.2
-  · rw [hcl]; exact conn.State.noConfusion
-  · rw [hla]; exact conn.State.noConfusion
-
-theorem IsCloseOrOpenState.ne_synReceived {st : conn.State} (h : IsCloseOrOpenState st) :
-    st ≠ .SynReceived := by
-  rcases h with ho | hcl | hla
-  · exact (open_data_state_ne ho).2.2.2.1
-  · rw [hcl]; exact conn.State.noConfusion
-  · rw [hla]; exact conn.State.noConfusion
-
-theorem IsCloseOrOpenState.ne_timeWait {st : conn.State} (h : IsCloseOrOpenState st) :
-    st ≠ .TimeWait := by
-  rcases h with ho | hcl | hla
-  · exact (open_data_state_ne ho).2.1
-  · rw [hcl]; exact conn.State.noConfusion
-  · rw [hla]; exact conn.State.noConfusion
-
-/-- The five states a closing or open-data row is not, in the order `open_data_state_ne` gives them. -/
-theorem IsCloseOrOpenState.ne_all {st : conn.State} (h : IsCloseOrOpenState st) :
-    st ≠ .Closed ∧ st ≠ .TimeWait ∧ st ≠ .Listen ∧ st ≠ .SynReceived ∧ st ≠ .SynSent :=
-  ⟨h.ne_closed, h.ne_timeWait, h.ne_listen, h.ne_synReceived, h.ne_synSent⟩
-
 theorem IsCloseOrOpenState.not_twDue {Bf Rn : Type} {r : conn.Conn Bf Rn} {now : U64}
     (h : IsCloseOrOpenState r.state) : ¬ TcpLayerTopTimersTickReturnRun.TwDue r now :=
   fun htw => h.ne_timeWait htw.1
 
 variable {M Bf Rn Rw Ow : Type}
-
-theorem slot_row_eq
-    {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
-    {i : Usize} {a b : conn.Conn Bf Rn}
-    (first : SlotSome mem s i a) (second : SlotSome mem s i b) : a = b := by
-  obtain ⟨_, _, _, readA⟩ := first
-  obtain ⟨_, _, _, readB⟩ := second
-  rw [readA] at readB
-  exact Option.some.inj (Result.ok_injective readB)
 
 theorem finAckOwed_of_tick_ack {Bf Rn : Type} {row row1 : conn.Conn Bf Rn}
     {now at' : U64} {a' : Bool} {origAck : U64} {origOwed : Bool}
@@ -265,14 +196,12 @@ theorem synAck_mem_cw {cr : Bool} {t : Nat} {a : Agreed} {p : List Event}
   | false => exact h
   | true => exact TcpLayerTopRowSynUnacked.mem_snoc_noRx (e := Event.cwndReduced t) rfl h
 
-theorem effProbeAny_cw (a : Agreed) (cr : Bool) (t : Nat) (p : List Event) :
-    TcpLayerTopRowReads.effProbeAny a (cwOpt cr t p) = TcpLayerTopRowReads.effProbeAny a p := by
+theorem effProbeSent_cw (a : Agreed) (cr : Bool) (t : Nat) (p : List Event) :
+    TcpLayerTopDataGeneralGoProcAlive.effProbeSent a (cwOpt cr t p) =
+      TcpLayerTopDataGeneralGoProcAlive.effProbeSent a p := by
   cases cr with
   | false => rfl
-  | true =>
-    unfold TcpLayerTopRowReads.effProbeAny cwOpt
-    rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.any_append]
-    simp
+  | true => exact TcpLayerTopDataGeneralGoProcAlive.effProbeSent_snoc_quiet a p _ rfl rfl
 
 theorem pathLimit_cw (cfg : LocalConfig) (cr : Bool) (t : Nat) (p : List Event) :
     pathLimit cfg (cwOpt cr t p) = pathLimit cfg p := by
@@ -359,7 +288,7 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
   rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
   · exact rowRecords_of_append_finAckOwed (inc' := inc) (es := [])
         (synTimers := fun _ => TcpLayerTopRowReads.synTimersQuiet_of_state ⟨hco.ne_synSent, hco.ne_synReceived⟩)
-        old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
+        old rfl rfl rfl (.of_eq rfl) (SendColdKept.of_eq rfl)
       rfl rfl rfl rfl rfl hle_now rfl
       (fun hss => absurd hss hco.ne_synSent)
       rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
@@ -372,7 +301,7 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
   · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;>
       exact rowRecords_of_append_finAckOwed (inc' := inc) (es := [])
         (synTimers := fun _ => TcpLayerTopRowReads.synTimersQuiet_of_state ⟨hco.ne_synSent, hco.ne_synReceived⟩)
-        old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
+        old rfl rfl rfl (.of_eq rfl) (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl
         (fun hss => absurd hss hco.ne_synSent)
         rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
@@ -579,7 +508,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
           exact TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer inc.agreed _ now.val
             (old.1.deferred_origin hco.four).syn_prefix_sync)
         ((old.1.deferred_origin hco.four).idle_probe_far.of_send (fun _ => hco.four) hsend
-          (by rw [hretrans]) (by rw [hretrans]))
+          (by rw [hretrans]))
     · exact TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed (by rw [hrow1, hr2])
   have hReads1 : RowReads deviceMtu row1 afterInc := by
     -- The row stays in its synchronized state: only the clauses those states leave to prove.
@@ -630,7 +559,6 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       exact TcpLayerTopRowReads.cwndLeLargest_of_same old.2.1.cwnd_le_largest hstate hcong
     case cwnd_floor =>
       exact TcpLayerTopRowReads.cwndFloor_of_same old.2.1.cwnd_floor hstate hcong
-        (congrArg (·.una) hsend) (congrArg (·.iss) hsend) (by rw [hretrans])
     case mss_pos =>
       exact TcpLayerTopRowReads.mssPos_of_same old.2.1.mss_pos hstate hcong
     case iss_guard =>
@@ -658,7 +586,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
     case probe_sync =>
       exact TcpLayerTopRowReads.probeSync_of_same old.2.1.probe_sync hstate
         (congrArg (·.probe_seen) hretrans) hpa
-        (by unfold TcpLayerTopRowReads.effProbeAny; rw [hagreed, hproto])
+        (by rw [hagreed, hproto])
     case fin_ack_owed =>
       match keptIdleFields.delayed_ack with
       | .kept (ack_owed := ha) (timer := ht) =>

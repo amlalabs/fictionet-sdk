@@ -220,8 +220,8 @@ theorem accept_syn_retrans_and_repair {B E : Type}
     (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends)
     (now : U64) (listen : c.state = .Listen)
     (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
-    c'.retrans.probe_seen = false ∧ c'.retrans.probe_at = seq.FAR ∧ c'.retrans.first_handoff = .None ∧
-    (c'.congestion.repair = .Sack → c'.agreed.sack = .On) :=
+    c'.retrans.probe_seen = false ∧ c'.retrans.probe_ms = 0#u64 ∧ c'.retrans.first_handoff = .None ∧
+    (c'.congestion.repair = .Sack → c'.agreed.sack = .On) ∧ c'.retrans.probe_owed = .No :=
   accept_syn_with_mtu_retrans_and_repair bR bM eR eM lw c c' mss ws sack seg ends now 0#u32 listen run
 
 theorem accept_syn_invalid_ack_at {B E : Type}

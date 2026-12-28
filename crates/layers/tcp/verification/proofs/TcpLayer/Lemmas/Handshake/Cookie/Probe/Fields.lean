@@ -385,11 +385,6 @@ theorem probe_procRowOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
           hrtoArmed.elim (fun h => Or.inr (Or.inl h)) (fun h => Or.inr (Or.inr h))⟩
       unacked_retransmit_armed := fun _ =>
         hrtoArmed.elim Or.inl (fun h => Or.inr (Or.inl h))
-      zwp_armed := fun _ _ hbuf => by
-        have h0 : c'.send_buffer.len = 0#usize := by
-          rw [hrowEq, hcdef, hc]; exact ctx.run.acceptedFacts.sendLen
-        rw [h0] at hbuf
-        simp at hbuf
       fin_queued_progress := fun hfin => by
         have h0 : c'.send.fin = .None := by
           rw [hrowEq, hcdef, hc]; exact ctx.run.acceptedFacts.fin

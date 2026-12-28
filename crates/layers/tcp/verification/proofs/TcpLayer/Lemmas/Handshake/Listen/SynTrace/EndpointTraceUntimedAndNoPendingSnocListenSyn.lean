@@ -15,6 +15,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynShiftOn
 import TcpLayer.Lemmas.Handshake.Trace.CopyIntoFreePreservesLive
+import TcpLayer.Lemmas.Log.ProbeTimedOut
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -77,11 +78,14 @@ def ListenClean (l : List (CallsEv Msg)) (nm : Nat) (bound : conn.Bound) (inc : 
   (∀ x ∈ (subLog nm (toHostLog l)).drop ((subLog nm (toHostLog l)).length - inc.own.length),
     x.pair = none)
 
-private theorem r2Ok_of_noSend_noTimer {Message : Type} {cfg : EndpointConfig} {a : Agreed}
+private theorem r2Ok_of_noSend_noExpiry {Message : Type} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} (noSend : ∀ (i : Nat) (x : Tx) (m : SendMore), tr[i]? ≠ some (Entry.sent x m))
-    (noTimer : ∀ (i t : Nat), tr[i]? ≠ some (Entry.timerExpired t)) : R2Ok cfg a tr := by
+    (noTimer : ∀ (i t : Nat), tr[i]? ≠ some (Entry.timerExpired t))
+    (noProbe : ∀ (i t : Nat), tr[i]? ≠ some (Entry.probeExpired t)) : R2Ok cfg a tr := by
   refine ⟨fun i x m present => absurd present (noSend i x m),
-    fun i t present => absurd present (noTimer i t), ?_⟩
+    fun i t present => absurd present (noTimer i t), ?_,
+    fun j z n present => absurd present (noSend j z n),
+    fun i t timeout => timeout.expired.elim (absurd · (noTimer i t)) (absurd · (noProbe i t))⟩
   rintro ⟨p, e⟩ member
   obtain ⟨i, _, _, present⟩ := prefixes_take_sub member
   cases e with
@@ -178,6 +182,10 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix     {OldSecret Secre
     intro i t present
     have bad := allowedAt i _ present
     simp [ListenEntryOk, UserCall.isSetting] at bad
+  have noProbe : ∀ (i : Nat) t, tr[i]? ≠ some (Entry.probeExpired t : Entry M) := by
+    intro i t present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk, UserCall.isSetting] at bad
   have noWire : ∀ (i : Nat) w, tr[i]? ≠ some (Entry.wire w : Entry M) := by
     intro i w present
     have bad := allowedAt i _ present
@@ -224,8 +232,9 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix     {OldSecret Secre
     · intro i j t _ present; exact absurd present (noTimer i t)
     · intro i t r present; exact absurd present (noRtt i t r)
     · intro i j s n x m _ _ present; exact absurd present (noSent i s n)
-    · intro i j x m z n y _ present; exact absurd present (noSent i x m)
-    · exact r2Ok_of_noSend_noTimer noSent noTimer
+    · exact ⟨fun i j x m z n y _ present => absurd present (noSent i x m),
+        fun i j x m z n _ present => absurd present (noSent i x m)⟩
+    · exact r2Ok_of_noSend_noExpiry noSent noTimer noProbe
     · intro i t c _ present; exact absurd present (noWire i (.closed t c))
     · rintro ⟨p, e⟩ member
       have allowed := allowedPrefix (p, e) member
@@ -365,7 +374,7 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix     {OldSecret Secre
     · rintro ⟨p, e⟩ member
       have allowed := allowedPrefix (p, e) member
       cases e <;> simp [ListenEntryOk, UserCall.isSetting] at allowed ⊢
-    · exact ⟨fun i t present => absurd present (noTimer i t),
+    · exact ⟨fun i t present => present.elim (absurd · (noTimer i t)) (absurd · (noProbe i t)),
         fun i t present => absurd present (noWire i (.closed t .timeout))⟩
     · intro i t r present; exact absurd present (noReport i t r)
     · exact ⟨fun i x m present => absurd present (noSent i x m),
@@ -381,11 +390,12 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix     {OldSecret Secre
       fun i t problem present => absurd present (noIcmp i t problem),
       fun i t present => absurd present (noClose i t),
       fun i t present => absurd present (noTimer i t),
+      fun i t timeout => timeout.expired.elim (absurd · (noTimer i t)) (absurd · (noProbe i t)),
       fun i t y present => absurd present (noLoss i t y),
       fun i x m present => absurd present (noReceived i x m),
       fun i t y present => absurd present (noLoss i t y),
       fun i j s n x m _ present => absurd present (noSent i s n),
-      fun i t present => absurd present (noTimer i t),
+      fun i t present => present.elim (absurd · (noTimer i t)) (absurd · (noProbe i t)),
       fun i t present => absurd present (noWire i (.closed t .timeout))⟩
 
 #print axioms endpointTraceUntimed_and_noPending_of_listen_prefix
@@ -450,6 +460,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn     (receiveBytes : U
   have hno_rep : ∀ i t r, tr'[i]? ≠ some (Entry.report t r) := fun i t r hi => by
     rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk, UserCall.isSetting] at h
   have hno_tmr : ∀ i t, tr'[i]? ≠ some (Entry.timerExpired t) := fun i t hi => by
+    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk, UserCall.isSetting] at h
+  have hno_probe : ∀ i t, tr'[i]? ≠ some (Entry.probeExpired t) := fun i t hi => by
     rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk, UserCall.isSetting] at h
   have hno_loss : ∀ i t y, tr'[i]? ≠ some (Entry.lossDetected t y) := fun i t y hi => by
     rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk, UserCall.isSetting] at h
@@ -533,9 +545,10 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn     (receiveBytes : U
     -- 5. RttPerRttOk
     · intro i j s n x m _ _ hi; exact absurd hi (hno_sent i s n)
     -- 6. R1Ok
-    · intro i j x m z n y _ hi; exact absurd hi (hno_sent i x m)
+    · exact ⟨fun i j x m z n y _ hi => absurd hi (hno_sent i x m),
+        fun i j x m z n _ hi => absurd hi (hno_sent i x m)⟩
     -- 7. R2Ok
-    · exact r2Ok_of_noSend_noTimer hno_sent hno_tmr
+    · exact r2Ok_of_noSend_noExpiry hno_sent hno_tmr hno_probe
     -- 8. TimeoutCloseOk
     · intro i t0 c _ hi; exact absurd hi (hno_wire i (.closed t0 c))
     -- 9. KeepAliveOk
@@ -739,7 +752,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn     (receiveBytes : U
         rw [hpassive, openedActively_false_of_listenClean hent_ok, hnoReopen, Bool.false_and]
         exact ⟨rfl, rfl⟩
     -- 38. UserTimeoutOk
-    · refine ⟨fun i t0 hi => absurd hi (hno_tmr i t0),
+    · refine ⟨fun i t0 hi => hi.elim (absurd · (hno_tmr i t0)) (absurd · (hno_probe i t0)),
         fun i t0 hi => absurd hi (hno_wire i (.closed t0 .timeout))⟩
     -- 39. ReportSoundOk
     · intro i t0 r hi; exact absurd hi (hno_rep i t0 r)
@@ -765,11 +778,12 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn     (receiveBytes : U
       fun i t0 e hi => absurd hi (hno_icmp i t0 e),
       fun i t0 hi => absurd hi (hno_close i t0),
       fun i t0 hi => absurd hi (hno_tmr i t0),
+      fun i t0 hi => hi.expired.elim (absurd · (hno_tmr i t0)) (absurd · (hno_probe i t0)),
       fun i t0 y hi => absurd hi (hno_loss i t0 y),
       ?_,
       fun i t0 y hi => absurd hi (hno_loss i t0 y),
       fun i j s n x m _ hi => absurd hi (hno_sent i s n),
-      fun i t0 hi => absurd hi (hno_tmr i t0),
+      fun i t0 hi => hi.elim (absurd · (hno_tmr i t0)) (absurd · (hno_probe i t0)),
       fun i t0 hi => absurd hi (hno_wire i (.closed t0 .timeout))⟩
     · intro i x m hx hreset
       obtain ⟨_, rfl, _⟩ := hrx_only i x m hx

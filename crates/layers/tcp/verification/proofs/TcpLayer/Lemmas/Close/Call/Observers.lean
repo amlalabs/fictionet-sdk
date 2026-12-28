@@ -221,14 +221,6 @@ theorem ackedStreamOffset_snoc_closeRequested (a : Agreed) (p : List Event) (t :
     rw [← TcpProtoSpec.SerialEquivalence.lt32_eq]; simp [TcpProtoSpec.Before.lt32, UInt32.sub_self]
   simp [hltf]
 
-theorem keepAlivesUnanswered_snoc_closeRequested (a : Agreed) (p : List Event) (t : Nat) :
-    keepAlivesUnanswered a (p ++ [Event.closeRequested t]) = keepAlivesUnanswered a p := by
-  unfold keepAlivesUnanswered; rw [withPrefix_snoc, List.foldl_append]; rfl
-
-theorem lastKeepAliveTime_snoc_closeRequested (a : Agreed) (p : List Event) (t : Nat) :
-    lastKeepAliveTime a (p ++ [Event.closeRequested t]) = lastKeepAliveTime a p := by
-  unfold lastKeepAliveTime; rw [withPrefix_snoc, List.foldl_append]; rfl
-
 private theorem peerAckWindow_snoc_closeRequested (a : Agreed) (p : List Event) (t : Nat) :
     peerAckWindow a (p ++ [Event.closeRequested t]) = peerAckWindow a p := by
   unfold peerAckWindow; rw [sndState_snoc_closeRequested]

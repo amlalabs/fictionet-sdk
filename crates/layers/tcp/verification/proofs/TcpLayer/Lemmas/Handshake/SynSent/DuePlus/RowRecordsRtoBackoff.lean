@@ -135,7 +135,7 @@ private theorem quiet_of_restKind {t : Nat} {e : Entry Msg}
   · exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
 
 /-- Extract the additional preserved fields (`send_cold.path_mss`, `retrans.probe_seen`,
-`incarnation.last_send`, `retrans.first_handoff`, `retrans.probe_at` and
+`incarnation.last_send`, `retrans.first_handoff` and
 `send_cold.first_syn_ack`) across a non-closing RTO backoff from `IdleKept` and
 `retransmit_timeout_spec`. -/
 private theorem rto_backoff_extra_fields
@@ -159,7 +159,6 @@ private theorem rto_backoff_extra_fields
       row1.retrans.probe_seen = row.retrans.probe_seen ∧
       row1.incarnation.last_send = row.incarnation.last_send ∧
       row1.retrans.first_handoff = row.retrans.first_handoff ∧
-      row1.retrans.probe_at = row.retrans.probe_at ∧
       row1.send_cold.first_syn_ack = row.send_cold.first_syn_ack := by
   have hwk := hbr.wake_due
   have noIdle := hbr.idle_kept
@@ -214,7 +213,7 @@ private theorem rto_backoff_extra_fields
     rw [afterRto] <;>
     rcases hho_simp _ with hho | hho <;> rw [hho] <;>
     exact ⟨congrArg (·.path_mss) hI_eqs.1, congrArg (·.probe_seen) keptIdleFields.retrans, hI_eqs.2,
-      congrArg (·.first_handoff) keptIdleFields.retrans, congrArg (·.probe_at) keptIdleFields.retrans,
+      congrArg (·.first_handoff) keptIdleFields.retrans,
       congrArg (·.first_syn_ack) hI_eqs.1⟩
 
 /-- **`RowRecords` across an RTO backoff on a `SYN-SENT` row.** -/
@@ -270,7 +269,7 @@ theorem rowRecords_synSent_rto_backoff
   have hloss := backoffRun.effects.loss_window
   have fields := backoffRun.effects.host
   have keptParts := backoffRun.effects.preserved
-  obtain ⟨hpath_mss, hprobe_seen, hlast_send, hfirst_handoff, hprobe_at, hfsa⟩ :=
+  obtain ⟨hpath_mss, hprobe_seen, hlast_send, hfirst_handoff, hfsa⟩ :=
     rto_backoff_extra_fields hinv hbr hk hstep hrow1
   obtain ⟨hnest, _, hproto_eq⟩ :=
     synSent_backoff_proto_eq matched old.2.1 hss hsent row1.congestion clk
@@ -306,8 +305,8 @@ theorem rowRecords_synSent_rto_backoff
         min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired clk.val])
           (UInt32.ofNat row.send.una.val)) U8.max := by
       rw [fields.counted_expiry]; exact retry.1
-    let esRest : List (Entry Msg) := backoffRest clk.val (rtoCong inc row row1.congestion)
-      (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto) (rtoR1Hit row clk) (rtoR1Report row clk)
+    let esRest : List (Entry Msg) := backoffRest clk.val (rtoCong inc row1.congestion)
+      (ectEver inc.proto) (rtoR1Hit row clk) (rtoR1Report row clk)
     have hlog_cons : entries afterInc.log = entries inc.log ++ .timerExpired clk.val :: esRest := by
       rw [hentries]
       exact congrArg (entries inc.log ++ ·) (rtoBackoffEntries_eq _ _ _ _ _)
@@ -423,15 +422,9 @@ theorem rowRecords_synSent_rto_backoff
       exact TcpLayerTopRowReads.finPastIss_of_same old.2.1.fin_past_iss (fun f => hstate ▸ f)
         (keptParts .sendFin (by decide)) hiss hsmax
     case iss_guard =>
-      cases hp : TcpLayerTopTimersTickRtoShape.rtoProbe row with
-      | false =>
-        exact TcpLayerTopRowReads.issGuard_of_max hecn.2.1
-          (Nat.le_of_eq (by simp [hecn.2.2.2, hp, hsmax]))
-          (by rw [huna, hsmax]; exact houtstanding)
-      | true =>
-        intro _ hu
-        rw [huna, hiss] at hu
-        simp [TcpLayerTopTimersTickRtoShape.rtoProbe, hu] at hp
+      exact TcpLayerTopRowReads.issGuard_of_max hecn.2.1
+        (Nat.le_of_eq (by rw [hecn.2.2.2, hsmax]))
+        (by rw [huna, hsmax]; exact houtstanding)
     case fast_recover_lt_ru =>
       exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
@@ -464,13 +457,11 @@ theorem rowRecords_synSent_rto_backoff
       exact fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.le_largest hcong
         (old.2.1.cwnd_le_largest hft).1 (old.2.1.cwnd_le_largest hft).2 cw0.1 (span_of_room fl0)
     case cwnd_floor =>
-      -- the RTO keeps ssthresh and cwnd at least SMSS (`backoff_floor`), SND.UNA and the probe
+      -- the RTO keeps ssthresh at least SMSS and sets cwnd to SMSS (`backoff_floor`)
       intro _
-      obtain ⟨ss0, cw0, ord0⟩ := old.2.1.cwnd_floor hft
-      obtain ⟨s1, c1⟩ := TcpLayerTopCongFloor.backoff_floor hcong ss0 cw0
-        (TcpLayerTopCongFloor.fast_una_lt_max old.1 old.2.1 hft
-          (by rw [← hunaEqIss]; exact houtstanding))
-      exact ⟨s1, fun _ => c1, by rw [hprobe_at, huna, hiss]; exact ord0⟩
+      obtain ⟨ss0, -⟩ := old.2.1.cwnd_floor hft
+      obtain ⟨s1, c1⟩ := TcpLayerTopCongFloor.backoff_floor hcong ss0
+      exact ⟨s1, fun _ => c1⟩
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes hstate
         (keptParts .keepAliveMs (by decide)) (keptParts .probesUnanswered (by decide))
@@ -485,7 +476,7 @@ theorem rowRecords_synSent_rto_backoff
     case probe_sync =>
       exact TcpLayerTopRowReads.probeSync_of_same old.2.1.probe_sync hstate
         hprobe_seen (keptParts .probeAnswered (by decide))
-        (by unfold TcpLayerTopRowReads.effProbeAny; rw [hagreed, hproto_eq])
+        (by unfold TcpLayerTopDataGeneralGoProcAlive.effProbeSent; rw [hagreed, hproto_eq])
     case fin_ack_owed =>
       exact TcpLayerTopRowReads.finAckOwed_of_far hack_far1
     case syn_unseen =>

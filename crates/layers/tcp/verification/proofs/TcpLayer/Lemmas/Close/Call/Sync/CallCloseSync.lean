@@ -47,6 +47,7 @@ import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.Frame.Trans
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
+import TcpLayer.Lemmas.Late.Window.RowShut
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Recoverable.Recoverable
@@ -239,7 +240,7 @@ theorem close_sync_transition
       have hfq : TcpLayerTopCloseSpec.finQueuedState r.state = r.state := by rw [hst]; rfl
       cases hi : r.idle with
       | Off =>
-        rw [TcpLayerTopCloseSpec.queuedIdle_of_off { r with now := X } hi] at hr1_eq
+        rw [TcpLayerTopCloseSpec.queuedIdle_of_off { r with now := X } hst hi] at hr1_eq
         refine ⟨r.timers, r.keep_alive_at, r.user_timeout_at, by rw [hfq]; exact hr1_eq,
           rfl, rfl, rfl, rfl, hnb.timers_wake_eq nm.row r hslI, fun hne0 => ?_⟩
         obtain ⟨hel, _⟩ := hnb.idle_positive_and_eligible nm.row r hslI hne0
@@ -264,7 +265,7 @@ theorem close_sync_transition
           apply UScalar.eq_of_val_eq
           rw [hmin, hka_far, far, Nat.min_self]
         have hval := valid hut_ne
-        have hnz : ¬ (r1.send.window = 0#u64 ∧ r1.probe_answered = conn.Answered.Yes ∧ r1.send.una ≠ r1.send.iss) := by
+        have hnz : ¬ (r1.send.window = 0#u64 ∧ TcpEffect.resendAnswered r1 = true ∧ r1.send.una ≠ r1.send.iss) := by
           rintro ⟨hw, hpa, hne⟩
           apply hut_ne
           apply UScalar.eq_of_val_eq
@@ -304,23 +305,25 @@ theorem close_sync_transition
           by rw [show TcpLayerTopCloseSpec.finQueuedState r.state = conn.State.FinWait1 by rw [hst]; rfl]; exact hr1_eq,
           rfl, rfl, rfl, rfl, hwv, fun hne0 => ?_⟩
         have clocks := (hrows.connected hslI hft_r)
-        have hout_le : r.retrans.retry_since.val ≤ X.val :=
-          Nat.le_trans clocks.retry_since hX.1
         have hka_le : r.keep_alive_from.val ≤ X.val :=
           Nat.le_trans clocks.keep_alive_from hX.1
         have hnb_fw := arm_idle_finWait1_notBefore (c := r) (now1 := X) hi
-          hwfI.user_timeout_ms_ok hout_le hka_le b2_iss_le hne0
+          hwfI.user_timeout_ms_ok hka_le b2_iss_le hne0
         refine ⟨?_, hnb_fw.2⟩
         rw [hr1_eq]; exact hnb_fw.1
     · obtain ⟨_, hr1_eq⟩ := hsr_cw_sp hfin_none (Or.inr hst)
-      rw [TcpLayerTopCloseSpec.queuedIdle_of_ne { r with now := X }
-        (by change r.state ≠ _; rw [hst]; nofun)] at hr1_eq
-      refine ⟨r.timers, r.keep_alive_at, r.user_timeout_at,
-        by rw [show TcpLayerTopCloseSpec.finQueuedState r.state = r.state by rw [hst]; rfl]; exact hr1_eq,
-        rfl, rfl, rfl, rfl, hnb.timers_wake_eq nm.row r hslI, fun hne0 => ?_⟩
-      obtain ⟨hel, t_arm, ht_le, ht_lt⟩ := hnb.idle_positive_and_eligible nm.row r hslI hne0
-      refine ⟨?_, t_arm, Nat.le_trans ht_le hX.1, ht_lt⟩
-      rw [hr1_eq]; exact hel
+      have later := (TcpLayerTopCloseSpec.queued_closeWait (c := { r with now := X }) hst hr1_eq
+        (hwfI.user_timeout_ms_ok.resolve_left · |>.1) b2_iss_le
+        (have ⟨first, unasked, off, on, _⟩ := hnb.idle_deadlines_exact nm.row r hslI; ⟨first, unasked, off, on⟩)).1
+      rw [TcpLayerTopCloseSpec.queuedIdle_closeWait { r with now := X } hst] at hr1_eq
+      subst hr1_eq
+      let queued := TcpEffect.finQueued { r with now := X }
+      let armed := TcpEffect.rearmedIf (TcpEffect.takesOver queued) queued
+      refine ⟨armed.timers, armed.keep_alive_at, armed.user_timeout_at,
+        by rw [show TcpLayerTopCloseSpec.finQueuedState r.state = r.state by rw [hst]; rfl]; rfl,
+        rfl, rfl, rfl, rfl, later.wake (hnb.timers_wake_eq nm.row r hslI), fun hne0 => ?_⟩
+      obtain ⟨hel, t_arm, ht_le, ht_lt⟩ := hnb.idle_positive_and_eligible nm.row r hslI (later.ran hne0)
+      exact ⟨later.eligible hne0 hel, t_arm, Nat.le_trans ht_le hX.1, Nat.lt_of_lt_of_le ht_lt later.later⟩
   obtain ⟨tm1, ka1, ut1, hr1_eq', htm_rto, htm_ack, htm_tw, htm_per, htm_wake, htm_idle⟩ := hr1_shape
   have hst1_cases : r1.state = .SynReceived ∨ r1.state = .FinWait1 ∨ r1.state = .CloseWait := by
     rw [hr1_eq']; rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst]
@@ -423,31 +426,6 @@ theorem close_sync_transition
       (fun x hx tx' htx' => Nat.le_trans (time_le_latest config.receive_bytes key l x hx tx' htx') hlt)
       (fun _ h => by cases h)
     simpa [es] using this
-  have hkept' : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ es)
-      (h ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) := by
-    obtain ⟨⟨_, _, _, _, hicmp, _, hpathOk⟩, hbe, hab_k, hu, hd⟩ := hrel.kept
-    refine ⟨⟨⟨cs', hR1⟩, ⟨_, host'⟩, ⟨_, hprs'⟩, hnd_es,
-      unmatchedIcmpOk_append hicmp (by simp [es]),
-      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathAndReceiveOk_append hpathOk (by simp [es, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
-    · rw [List.flatMap_append, hbe, tookBelow_append]
-      simp [tookBelow, es, tcpHostForm, HostCalls.form, CallsEv.below, HostEv.below, Tagged.below, x1, e1, TcpProtoSpec.Ev.below]
-    · rw [List.flatMap_append, hab_k, tookAbove_append]
-      simp [tookAbove, es, tcpHostForm, HostCalls.form, CallsEv.above, HostEv.above, Tagged.above, x1, e1, TcpProtoSpec.Ev.above, UserCall.toAsk, tcpReading, hnm_eq]
-    · have hups : ups (h ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) =
-          ups h ++ [.answer (.Taken, [])] := by simp only [ups, List.filterMap_append]; rfl
-      have hmade : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).madeUp (l ++ es) =
-          (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).madeUp l ++ [.user nmId .taken] := by
-        unfold Machines.Rfc.madeUp; rw [List.flatMap_append]
-        simp [es, tcpHostForm, HostCalls.form, CallsEv.up, HostEv.up, Tagged.up, x1, e1, TcpProtoSpec.Ev.isOpen, TcpProtoSpec.Ev.up]
-      rw [hups, hmade]; exact forall₂_append hu (.cons ⟨nmId, rfl⟩ .nil)
-    · have hdowns : downs (h ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) = downs h := by
-        simp only [downs, List.filterMap_append]; simp [Ev.asDown]
-      have hmade : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).madeDown (l ++ es) =
-          (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).madeDown l := by
-        unfold Machines.Rfc.madeDown; rw [List.flatMap_append]
-        simp [es, tcpHostForm, HostCalls.form, CallsEv.down, HostEv.down, Tagged.down, x1]
-      rw [hdowns, hmade]; exact hd
   have hlat' : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es) = t := by
     rw [TcpLayerTopCloseLog.latest_append, latest_single]
     exact Nat.max_eq_right hlt
@@ -589,13 +567,19 @@ theorem close_sync_transition
       · exact List.mem_append_left _ (hq.deferred_row_logged j r' hsl0 hst' hcd')
     deferred_timers := fun j r' hsl hst' hcd' => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · refine ⟨fun waits => ?_, TcpLayerTopInv.TwLive.of_ne (by
-          rcases hst1_cases with h0 | h0 | h0 <;> (rw [h0]; intro h1; cases h1))⟩
-        rw [hr1_eq'] at hcd' waits ⊢
+      · rw [hr1_eq'] at hcd'
         dsimp only at hcd'
         rw [TcpLayerTopCloseSpec.closeIwMask_bits r _ (Or.inr (Or.inr rfl))] at hcd'
-        exact ((hq.deferred_timers nm.row r hslI hne_cl hcd').retransmit waits).trans_eq
-          (congrArg UScalar.val htm_rto).symm
+        have before := hq.deferred_timers nm.row r hslI hne_cl hcd'
+        -- the lemma keeps the state, `probing` does not read it
+        have probe := TcpLayerLate.probePast_queued (next := { r' with incarnation.state := r.incarnation.state })
+          before.probe hreads hinc_mem hm hwfI.connected (hdue.window_waits nm.row r inc ⟨hslI, hne_cl, hlast, hm⟩) rfl
+          (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']; rfl)
+          (by rw [hr1_eq']; exact htm_per)
+        refine ⟨fun waits => ?_, .of_ne (by rcases hst1_cases with h0 | h0 | h0 <;> (rw [h0]; intro h1; cases h1)),
+          fun _ _ on => probe hft_r (by rcases hsync_st with h0 | h0 | h0 <;> (rw [h0]; intro h1; cases h1)) on⟩
+        rw [hr1_eq'] at waits ⊢
+        exact (before.retransmit waits).trans_eq (congrArg UScalar.val htm_rto).symm
       · deferred_tw (hq.deferred_timers j r' hsl0 hst' hcd')
     deferred_owed_imp := hq.deferred_owed_imp
     deferred_mask_bits := hq.deferred_mask_bits
@@ -683,6 +667,31 @@ theorem close_sync_transition
     hslI hlast hm hle closed hX hr1_eq' htm_rto htm_ack htm_tw htm_per htm_wake htm_idle hfin_none hsync_st
     hslotBack hslotI' hR1 hrmi_r1 hwf_r1 hall_syns' hactBack hreop' hls' hclk' hstep
   have hnbdue : NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es) := ⟨hnb', hdue'⟩
+  have hkept' : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ es)
+      (h ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) := by
+    obtain ⟨⟨_, _, _, _, hicmp, _, hpathOk⟩, hbe, hab_k, hu, hd⟩ := hrel.kept
+    refine ⟨⟨⟨cs', hR1, hrows'.timers_kept⟩, ⟨_, host'⟩, ⟨_, hprs'⟩, hnd_es,
+      unmatchedIcmpOk_append hicmp (by simp [es]),
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
+      pathAndReceiveOk_append hpathOk (by simp [es, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
+    · rw [List.flatMap_append, hbe, tookBelow_append]
+      simp [tookBelow, es, tcpHostForm, HostCalls.form, CallsEv.below, HostEv.below, Tagged.below, x1, e1, TcpProtoSpec.Ev.below]
+    · rw [List.flatMap_append, hab_k, tookAbove_append]
+      simp [tookAbove, es, tcpHostForm, HostCalls.form, CallsEv.above, HostEv.above, Tagged.above, x1, e1, TcpProtoSpec.Ev.above, UserCall.toAsk, tcpReading, hnm_eq]
+    · have hups : ups (h ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) =
+          ups h ++ [.answer (.Taken, [])] := by simp only [ups, List.filterMap_append]; rfl
+      have hmade : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).madeUp (l ++ es) =
+          (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).madeUp l ++ [.user nmId .taken] := by
+        unfold Machines.Rfc.madeUp; rw [List.flatMap_append]
+        simp [es, tcpHostForm, HostCalls.form, CallsEv.up, HostEv.up, Tagged.up, x1, e1, TcpProtoSpec.Ev.isOpen, TcpProtoSpec.Ev.up]
+      rw [hups, hmade]; exact forall₂_append hu (.cons ⟨nmId, rfl⟩ .nil)
+    · have hdowns : downs (h ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) = downs h := by
+        simp only [downs, List.filterMap_append]; simp [Ev.asDown]
+      have hmade : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).madeDown (l ++ es) =
+          (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).madeDown l := by
+        unfold Machines.Rfc.madeDown; rw [List.flatMap_append]
+        simp [es, tcpHostForm, HostCalls.form, CallsEv.down, HostEv.down, Tagged.down, x1]
+      rw [hdowns, hmade]; exact hd
   have hrel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es)
       (h ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) := by
     refine
@@ -727,8 +736,8 @@ theorem close_sync_transition
             show ((TcpLayerTopCloseSpec.closeIwMask r).val &&& conn.COLD_IW.val) ≠ 0
             unfold textStart at queued
             rw [Nat.max_eq_left (by omega)] at queued
-            unfold TcpLayerTopCloseSpec.closeIwMask TcpLayerTopCloseSpec.unsentNat
-            rw [ite_eq_right (by omega)]
+            rw [show TcpLayerTopCloseSpec.closeIwMask r = r.cold_mask from ite_eq_right
+              (show ¬ r.send_buffer.len.val - (r.send.next.val - r.send.una.val) = 0 by omega)]
             exact bit)
           (limitedBit := fun hb => by
             show ((TcpLayerTopCloseSpec.closeIwMask r).val &&& conn.COLD_LIMITED.val) ≠ 0

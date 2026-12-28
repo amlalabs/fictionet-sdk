@@ -31,7 +31,7 @@ import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.StageDetail
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Stages.AckStall
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Step
 import TcpLayer.Lemmas.Close.Arrive.Closing.Host.GoTailTimeWait
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.SelectedTickPlusReceipt
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.States
 import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.DupCaps.ClearLimitedTransmitTotal
 import TcpLayer.Lemmas.Data.EarlyAbove

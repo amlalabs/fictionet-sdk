@@ -121,7 +121,7 @@ theorem tcpTopRel_clock_step_core_with
     intro impossible
     cases impossible
   have hallowed' : r.Allowed (l ++ [.clockTick t]) :=
-    ⟨by rw [hto]; exact hkept.allowed.1, ⟨ost, host'⟩, ⟨prs, hprs'⟩, hnd', unmatched,
+    ⟨allowedReading_append hkept.allowed.1 rfl, ⟨ost, host'⟩, ⟨prs, hprs'⟩, hnd', unmatched,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
       pathAndReceiveOk_append hkept.allowed.2.2.2.2.2.2 (by intro x hx; simp_all [CallsEv.sizeQuiet])⟩
   have hkept' : Kept r tcpReading (l ++ [.clockTick t]) (h ++ hs) := by

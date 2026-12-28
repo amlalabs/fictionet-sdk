@@ -65,12 +65,12 @@ theorem ack_state_waited (rows : RowsInv mem laws config key cookieKey deviceMtu
     rw [TcpEffect.arm_idle_eq] at idle_
     obtain rfl := Library.ok_inj idle_
     unfold TcpEffect.armedFinWait2
-    split <;> exact waitedRow_still still rfl rfl rfl rfl rfl rfl
+    split <;> exact waitedRow_still still rfl rfl rfl rfl rfl rfl rfl rfl
   | fin_wait_1_idle_off _ _ arm _ =>
     rw [TcpEffect.arm_fin_wait_2_eq] at arm
     obtain rfl := Library.ok_inj arm
     unfold TcpEffect.armedFinWait2
-    split <;> exact waitedRow_still still rfl rfl rfl rfl rfl rfl
+    split <;> exact waitedRow_still still rfl rfl rfl rfl rfl rfl rfl rfl
   | closing acked state enter =>
     obtain ⟨_, enter', -⟩ := TcpLayerTopDataArriveAck.conn_enter_time_wait_spec _ _ _ _ y y.now
     obtain rfl := Library.ok_inj (enter'.symm.trans enter)
@@ -86,7 +86,7 @@ theorem owedAfter_waited (still : TcpEffect.waitedRow w = w) (u : U64) :
       TcpLayerTopDataGeneralPredictedAckState.owedAfter w u := by
   unfold TcpLayerTopDataGeneralPredictedAckState.owedAfter
   split
-  · exact waitedRow_still still rfl rfl rfl rfl rfl rfl
+  · exact waitedRow_still still rfl rfl rfl rfl rfl rfl rfl rfl
   · exact still
 
 end TcpLayerTopDataTakePredictedStateAck

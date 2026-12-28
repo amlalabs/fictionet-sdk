@@ -193,23 +193,25 @@ theorem probesAnswered_same {p : List Event} (h : Same a a' p) :
     probesAnswered a p = probesAnswered a' p := by
   exact TcpLayerTopAgreedSameUserTimers.probesAnswered_same a a' h
 
-theorem keepAlivesUnanswered_same {p : List Event} (h : Same a a' p) :
-    keepAlivesUnanswered a p = keepAlivesUnanswered a' p := by
+theorem keepAlivesUnanswered_same {M : Type} {tr : List (Entry M)} (h : Same a a' (proj tr)) :
+    keepAlivesUnanswered a tr = keepAlivesUnanswered a' tr := by
   unfold keepAlivesUnanswered
   apply foldl_congr_mem
   intro pe hpe acc
   obtain ⟨q, e⟩ := pe
-  have hq : Same a a' q := same_withPrefix h hpe
-  cases e <;> simp only [sndState_agreed_same a a' q hq]
+  have hq := (TcpLayerTopAgreedSameUserCommon.same_mem_prefixes h hpe).1
+  cases e <;> simp only [sndState_agreed_same a a' _ hq,
+    TcpLayerTopAgreedSameUserTimers.isWindowProbe_same a a' hq]
 
-theorem lastKeepAliveTime_same {p : List Event} (h : Same a a' p) :
-    lastKeepAliveTime a p = lastKeepAliveTime a' p := by
+theorem lastKeepAliveTime_same {M : Type} {tr : List (Entry M)} (h : Same a a' (proj tr)) :
+    lastKeepAliveTime a tr = lastKeepAliveTime a' tr := by
   unfold lastKeepAliveTime
   apply foldl_congr_mem
   intro pe hpe acc
   obtain ⟨q, e⟩ := pe
-  have hq : Same a a' q := same_withPrefix h hpe
-  cases e <;> simp only [sndState_agreed_same a a' q hq]
+  have hq := (TcpLayerTopAgreedSameUserCommon.same_mem_prefixes h hpe).1
+  cases e <;> simp only [sndState_agreed_same a a' _ hq,
+    TcpLayerTopAgreedSameUserTimers.isWindowProbe_same a a' hq]
 
 /-! ## RFC 6298: the RTO -/
 

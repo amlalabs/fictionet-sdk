@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
 import TcpLayer.Lemmas.Frame.Outer.OpenGeneralInitialNone
 import TcpLayer.Lemmas.Data.General.Rx.PacedLog
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Match.SynRecvGoProcRowOk.TailAndAlive
+import TcpLayer.Lemmas.OpenGo.Reads.ProbeAfterAck
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
@@ -185,7 +186,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     past hack hverd hrfin hnoKept hbytes hgo hrun
   have hurgent := synRecv_go_urgent_sync (l' := l ++ r) (nm' := nm) htr hm hft hfin0 hui hsmb
     env.send_span k hes hsnd hurg huact
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, probes, -, -,
     -, r_karn, -⟩ :=
     synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst past hack (fun _ => hfin0) hverd hrfin
       hnoKept hbytes hgo hrun
@@ -194,13 +195,11 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   have halive := synRecv_go_alive_sync (l' := l ++ r) (nm' := nm) (m := m) state wf hm hreads hui
     hfin0 hshift hlo hwnd hruns hroom hnot hseg hrst past hack hverd hrfin hnoKept hbytes hgo hrun hxseg
     hact hxt hes
-  have hProbeAt : c'.retrans.probe_at = c.retrans.probe_at := k.probe_at
   refine TcpLayerTopFrame.rowMatchesInc_step_butKarn hm hkarn synRecvGoChanged
     (by
       intro p hp
       cases p <;> try exact (hp (by decide)).elim
       case repair => exact k.repair
-      case probeAt => exact hProbeAt
       case orphaned => exact k.orphaned
       case ended => exact (k.ended hm.release_orphaned.2).trans hm.release_orphaned.2.symm
       case listenerPort => exact port) ⟨rfl, rfl⟩
@@ -221,23 +220,6 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
     exact (hm.orphan_release hft notTw (k.fin ▸ fin) (k.orphaned ▸ released)).append
       (congrArg (·.fin_timeout_ms) k.settings)
-  | probe_at_sync =>
-    have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync (Or.inr state)
-    have hneFar : c.send.una ≠ seq.FAR := by
-      have h1 := (wf.connected hft).una_le_next
-      have h2 := (wf.connected hft).next_le_max
-      have h3 := (wf.connected hft).max_lt_limit
-      have h4 : seq.LIMIT.val < seq.FAR.val := by rw [seq.LIMIT_val, seq.FAR_val]; decide
-      intro h0; have := congrArg UScalar.val h0; omega
-    have hpl0 := TcpLayerTopFrame.probeAt_presync_unlatched hm.probe_at_sync (Or.inr state) hneFar
-    exact TcpLayerTopFrame.probeAt_far (hProbeAt.trans hfar) (fun _ _ => by
-      have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
-      change TcpLayerTopInv.probeLatched inc.agreed (procInc inc (Entry.received x m :: es)).proto = false
-      rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc,
-        TcpLayerTopDataGeneralGoAdvRow.cwnd_list (TcpLayerTopInv.probeLatched inc.agreed)
-          (fun q t => TcpLayerTopInv.probeLatched_snoc_of _ q _
-            (fun _ h0 => by cases h0) (fun _ h0 => by cases h0) (fun _ _ h0 => by cases h0)) _ _ hws]
-      exact TcpLayerTopInv.probeLatched_snoc_received_of_false _ _ _ hpl0)
   | in_names => exact logf.in_names
   | not_ended => exact logf.not_ended
   | not_awaiting_rst => exact logf.not_awaiting_rst
@@ -316,6 +298,13 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | retrans_timer_ge_lastSend => exact synRecv_go_retrans_timer_ge_lastSend k hui hsynmax
   | last_send_rto => exact synRecv_go_last_send_rto k hui hsynmax hsnd
   | karn_sync => exact hkarn
+  | window_probe_sync =>
+    have quiet : TcpEffect.probing c = false := TcpEffect.probing_of_una_le_iss (congrArg UScalar.val hui).le
+    have live : c.state ≠ .TimeWait := by rw [hst]; exact conn.State.noConfusion
+    exact TcpLayerTopOpenGoReads.probe_sync_of_ackProbes (by rw [hxseg]; exact hack) hact
+      (hacked.1.trans_le hacked.2) (TcpLayerTopOpenGoReads.asks_after_ack_of_quiet
+        (hm.window_probe_sync.asks hft live) quiet (probes hui)) (probes hui)
+      (hm.window_probe_sync.asked hft live) hsnd hes
   | sent_before => exact hsent
   | written_eq => exact hwritten
   | send_buf_bytes => exact hsendbuf
@@ -583,7 +572,7 @@ configuration from `old_cfg`, `NotBeforeInv.rtt_min_floor`), `time_wait_exact`
 deadlines (`synRecv_go_ack_armed` on the old row's `DueInv.ack_deadline_armed`,
 `old_armed`, carried over the reaction by `ack_armed_react`). The slot rows come from `synRecv_go_slot_wf` and
 `synRecv_go_tail_rows` (the cold mask, unsent octets raise `owes`, which with
-nothing outstanding gives `zwp_armed` and `unsent_progress`); no endpoint
+nothing outstanding gives `unsent_progress`); no endpoint
 obligation is pending (`hnpo`, the step's endpoint trace:
 `TcpLayerTopHandshakeSynRecvGoStep.go_no_pending_synRecv`), so no report need be pulled; the
 replies owed after the arrival are owed before it (`synRecv_go_owed_ne`), so the
@@ -623,6 +612,7 @@ theorem synRecv_go_procRowOk
         min (t_arm + 1000) seq.FAR.val ≤ c.ecn.hold_end.val)
     (old_persist_floor : c.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c.timers.persist.val)
+    (old_unowed : c.retrans.probe_owed = .No)
     (old_tw_only : c.timers.time_wait = seq.FAR ∧ c.incarnation.tw_at_far = false)
     (old_idle : c.timers.idle.val = min c.keep_alive_at.val c.user_timeout_at.val ∧
       (c.keep_alive_ms = seq.FAR → c.keep_alive_owed = conn.KeepAlive.No) ∧
@@ -717,7 +707,7 @@ theorem synRecv_go_procRowOk
   obtain ⟨t_rto, t_persist, t_tw, t_utv, t_idle_pos, t_idle_exact, t_wake, t_from_tw,
     t_kam, t_utm, t_iff, t_rlo, t_rhi, t_kaf, t_us, t_os, t_lh, t_ps⟩ :=
     TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses state wf
-      old_hold_floor old_persist_floor old_tw_only old_idle old_wake old_kam old_utm old_iff
+      old_hold_floor old_persist_floor old_unowed old_tw_only old_idle old_wake old_kam old_utm old_iff
       old_kaf old_os old_lh old_ps hlo hwnd hruns hroom hnot hseg hrst past hack
       (fun _ => hfin0) hverd hrfin hnoKept hbytes hgo hrun old_cfg.2 hclock
   have hntw : c'.state ≠ .TimeWait := by
@@ -737,7 +727,7 @@ theorem synRecv_go_procRowOk
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
       hrst past hack hverd hrfin hnoKept hbytes hgo hrun
   obtain ⟨r_cms, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, r_un, r_nm, -, -, -, -, -, -, r_owes,
-    r_ready, -, -, -, -, -, -⟩ :=
+    r_ready, -, -, -, -, -⟩ :=
     synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst past hack (fun _ => hfin0) hverd hrfin
       hnoKept hbytes hgo hrun
   -- the delayed-ACK deadlines: the arrival's, carried over the reaction
@@ -817,8 +807,6 @@ theorem synRecv_go_procRowOk
         rw [TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hrm hft' (by omega) heq] at h
         cases h
       unacked_retransmit_armed := fun hlt => absurd hlt (by have := congrArg UScalar.val heq; omega)
-      zwp_armed := fun _ _ buffered =>
-        ⟨fun _ => Or.inl (Or.inl (hbuffered buffered)), fun hlt => by omega⟩
       fin_queued_progress := fun hq => Or.inl (Or.inl (hfinOwes (by rw [hq]; intro h; cases h)))
       fin_queued_ready := fun hq _ _ _ => .inl (Or.inl (hfinOwes (by rw [hq]; intro h; cases h)))
       text_kept := fun _ _ _ buffered _ _ _ => .inl (Or.inl (hbuffered buffered))

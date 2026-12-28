@@ -36,75 +36,62 @@ section conn
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- The `user_timeout_deadline` value computed by `alive.Conn.arm_idle` when
-`Conn::close` transitions `Established → FinWait1` with `idle = On`. -/
-def finWait1UserTimeout {B E : Type} (c : conn.Conn B E) : U64 :=
-  if c.user_timeout_ms = seq.FAR then seq.FAR
-  else if ((c.send.window = 0#u64) && (match c.probe_answered with | .Yes => true | .No => false)) &&
-      (c.send.una > c.send.iss) then seq.FAR
-  else if TcpEffect.undelivered c then core.num.U64.saturating_add (TcpEffect.undeliveredSince c) c.user_timeout_ms
-  else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then
-    TcpEffect.greater (core.num.U64.saturating_add c.incarnation.idle_timeout_from c.user_timeout_ms)
-      (core.num.U64.saturating_add c.keep_alive_from (TcpEffect.fullLimit (TcpEffect.rtoMs c)))
-  else seq.FAR
+/-- An ESTABLISHED row whose FIN is queued: FIN-WAIT-1. -/
+def finWait1Row (c : conn.Conn B E) : conn.Conn B E :=
+  { c with incarnation := { c.incarnation with
+      state := conn.State.FinWait1, send := { c.send with fin := conn.Fin.Queued } } }
 
-/-- `alive.Conn.user_timeout_deadline` equals `ok (finWait1UserTimeout c)` on a `FinWait1` row. -/
-theorem user_timeout_deadline_eq (c : conn.Conn B E) (hst : c.state = conn.State.FinWait1) :
-    alive.Conn.user_timeout_deadline iR iM eR eM c = ok (finWait1UserTimeout c) := by
-  rw [TcpEffect.user_timeout_deadline_eq]
-  congr 1
-  unfold TcpEffect.userTimeoutAt finWait1UserTimeout TcpEffect.inactive TcpEffect.answeredFlag TcpEffect.halfOpenPassive TcpEffect.inSynReceived
-  cases hp : c.probe_answered <;> simp [hst, hp]
+/-- The user timeout's deadline once `Conn::close` moved ESTABLISHED to FIN-WAIT-1. -/
+def finWait1UserTimeout (c : conn.Conn B E) : U64 := TcpEffect.userTimeoutAt (finWait1Row c)
 
 /-- `alive.Conn.arm_idle` on a `FinWait1` row disarms `keep_alive_at` to `FAR`,
-computes `user_timeout_at := finWait1UserTimeout c`, and settles `timers.idle`. -/
+computes `user_timeout_at := TcpEffect.userTimeoutAt c`, and settles `timers.idle`. -/
 theorem arm_idle_finWait1_spec (c : conn.Conn B E) (hst : c.state = conn.State.FinWait1) :
     ∃ w : U64,
       alive.Conn.arm_idle iR iM eR eM c =
         ok { c with incarnation := { c.incarnation with
-          timers := { c.timers with idle := finWait1UserTimeout c, wake := w },
+          timers := { c.timers with idle := TcpEffect.userTimeoutAt c, wake := w },
           keep_alive_at := seq.FAR,
-          user_timeout_at := finWait1UserTimeout c } } ∧
+          user_timeout_at := TcpEffect.userTimeoutAt c } } ∧
       w.val = min c.timers.retransmit.val
         (min c.timers.ack.val
           (min c.timers.time_wait.val
-            (min c.timers.persist.val (finWait1UserTimeout c).val))) := by
+            (min c.timers.persist.val (TcpEffect.userTimeoutAt c).val))) := by
   have hka : TcpEffect.keepAliveAt c = seq.FAR := by
     cases hko : c.keep_alive_owed <;>
-      simp [TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.eligibleFlag, hst, hko]
-  have hut : TcpEffect.userTimeoutAt c = finWait1UserTimeout c := by
-    unfold TcpEffect.userTimeoutAt finWait1UserTimeout TcpEffect.inactive TcpEffect.answeredFlag TcpEffect.halfOpenPassive TcpEffect.inSynReceived
-    cases hp : c.probe_answered <;> simp [hst, hp]
-  have hidle : TcpEffect.idleAt c = finWait1UserTimeout c := by
+      simp [TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.readyFlag, TcpEffect.eligibleFlag, hst, hko]
+  have hidle : TcpEffect.idleAt c = TcpEffect.userTimeoutAt c := by
     unfold TcpEffect.idleAt
-    rw [hka, hut]
+    rw [hka]
     apply UScalar.eq_of_val_eq
     rw [TcpEffect.lesser_val]
     have hfar : seq.FAR.val = 18446744073709551615 := by
       simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
-    have hx : (finWait1UserTimeout c).val ≤ 18446744073709551615 := by
-      have := (finWait1UserTimeout c).hBounds
-      change (finWait1UserTimeout c).val < 2 ^ 64 at this
+    have hx : (TcpEffect.userTimeoutAt c).val ≤ 18446744073709551615 := by
+      have := (TcpEffect.userTimeoutAt c).hBounds
+      change (TcpEffect.userTimeoutAt c).val < 2 ^ 64 at this
       omega
     omega
-  refine ⟨TcpEffect.wakeOf { c.timers with idle := finWait1UserTimeout c }, ?_, ?_⟩
+  refine ⟨TcpEffect.wakeOf { c.timers with idle := TcpEffect.userTimeoutAt c }, ?_, ?_⟩
   · rw [TcpEffect.arm_idle_eq]
-    simp [TcpEffect.armed, hka, hut, hidle]
-  · exact TcpEffect.wakeOf_val { c.timers with idle := finWait1UserTimeout c }
+    simp [TcpEffect.armed, hka, hidle]
+  · exact TcpEffect.wakeOf_val { c.timers with idle := TcpEffect.userTimeoutAt c }
 
-/-- Queuing the FIN can start the user timeout in SYN-RECEIVED. -/
-def queuedIdle (c : conn.Conn B E) : conn.Conn B E :=
+/-- Queuing the FIN can start the user timeout in SYN-RECEIVED. In CLOSE-WAIT it ends the deadlines of the
+keep-alives when the FIN waits for a closed window. -/
+noncomputable def queuedIdle (c : conn.Conn B E) : conn.Conn B E :=
   match c.state, c.idle with
   | .SynReceived, .On => TcpEffect.armed (TcpEffect.finQueued c)
+  | .CloseWait, _ => TcpEffect.rearmedIf (TcpEffect.takesOver (TcpEffect.finQueued c)) (TcpEffect.finQueued c)
   | _, _ => c
 
-theorem queuedIdle_of_ne (c : conn.Conn B E) (h : c.state ≠ .SynReceived) : queuedIdle c = c := by
-  unfold queuedIdle
-  cases hs : c.state <;> simp [hs] at h ⊢
+theorem queuedIdle_of_off (c : conn.Conn B E) (hs : c.state = .SynReceived) (hi : c.idle = .Off) :
+    queuedIdle c = c := by
+  unfold queuedIdle; rw [hs, hi]
 
-theorem queuedIdle_of_off (c : conn.Conn B E) (h : c.idle = .Off) : queuedIdle c = c := by
-  unfold queuedIdle
-  cases hs : c.state <;> cases hi : c.idle <;> simp [hi] at h ⊢
+theorem queuedIdle_closeWait (c : conn.Conn B E) (hs : c.state = .CloseWait) :
+    queuedIdle c = TcpEffect.rearmedIf (TcpEffect.takesOver (TcpEffect.finQueued c)) (TcpEffect.finQueued c) := by
+  unfold queuedIdle; rw [hs]
 
 theorem queuedIdle_of_on (c : conn.Conn B E) (hs : c.state = .SynReceived) (hi : c.idle = .On) :
     queuedIdle c = TcpEffect.armed (TcpEffect.finQueued c) := by
@@ -117,7 +104,7 @@ TIME-WAIT; "connection does not exist" in CLOSED. LISTEN closes the row;
 SYN-SENT closes it, flushes the queued text and owes a `Closing` report when
 text was queued; SYN-RECEIVED, ESTABLISHED and CLOSE-WAIT queue the FIN,
 entering FIN-WAIT-1 (and re-arming idle timers if `idle = On`) from ESTABLISHED
-and keeping SYN-RECEIVED/CLOSE-WAIT. With no text unsent the row leaves the
+and keeping SYN-RECEIVED/CLOSE-WAIT (`queuedIdle`). With no text unsent the row leaves the
 initial window's count (`closeIwMask`). -/
 theorem close_spec (c : conn.Conn B E) :
     ∃ res c', user.Conn.close iR iM eR eM c = ok (res, c') ∧
@@ -217,8 +204,7 @@ theorem close_spec (c : conn.Conn B E) :
               idle := conn.Idle.On
               send := { c.send with fin := conn.Fin.Queued } } }
         obtain ⟨w, harm, hwv⟩ := arm_idle_finWait1_spec iR iM eR eM c0 rfl
-        have hfut : finWait1UserTimeout c0 = finWait1UserTimeout c := by
-          simp [finWait1UserTimeout, TcpEffect.undelivered, TcpEffect.undeliveredSince, TcpEffect.rtoMs, c0]
+        have hfut : TcpEffect.userTimeoutAt c0 = finWait1UserTimeout c := rfl
         rw [hfut] at harm hwv
         refine ⟨.Ok (), { c with
             owes := true, changed := true,

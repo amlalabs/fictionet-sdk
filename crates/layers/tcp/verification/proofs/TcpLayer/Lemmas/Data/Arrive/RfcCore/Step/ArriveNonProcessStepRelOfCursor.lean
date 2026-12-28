@@ -1,6 +1,7 @@
 import RfcFormTcpCalls.PathAndReceive
 import TcpProtoSpec.Progress
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Step.ArriveNonProcessStepRelOfCursor.Due
+import TcpLayer.Lemmas.NothingLeft.FinSent
 import TcpLayer.Inv.TopInv.SynAckHeldReads
 import TcpLayer.Lemmas.Timers.RowTimers
 import TcpLayer.Inv.TopInv.RowClauses.Frame
@@ -175,6 +176,8 @@ theorem arrive_nonProcess_step_rel_of_cursor
     (htimers : { row'.timers with
       persist := row.timers.persist, idle := row.timers.idle, wake := row.timers.wake } = row.timers)
     (persisted : PersistWaited row row') (wakes : ∀ {clock : U64}, PersistWake clock row → PersistWake clock row')
+    (starts : row'.send.window = 0#u64 → row'.timers.persist = row.timers.persist ∨
+      (TcpEffect.timerView row').Starts row'.timers.persist)
     (started : Started row')
     (idleTimers : TcpLayerRowTimers.RowTimers row')
     (hreset : row'.reset = row.reset)
@@ -468,7 +471,23 @@ theorem arrive_nonProcess_step_rel_of_cursor
   -- 4. `HostQueueInv`:
   have hq' : HostQueueInv mem laws s' (l ++ [ev]) :=
     hostQueueInv_snoc_received_slot hq_inv hslot hs'_owed hs'_start hs'_len hs'_rep hs'_adv hs'_dm
-      hs'_da hs'_cnt hs'_other hs'_at hstate hgen hreset hreports hretrans htw htw_at_far hret hs_una hs_max hdef'
+      hs'_da hs'_cnt hs'_other hs'_at hstate hgen hreset hreports hretrans htw htw_at_far hret hs_una hs_max
+      (fun put past => by
+        have le : s.deferred_at.val ≤ row'.now.val := (hq_inv.put_off_le hclk hslot hne_cl put).trans (by rw [hnow', hs'_clk]; exact Nat.le_max_right _ _)
+        refine past.frame hstate (fun on => ?_) (congrArg (·.probe_ms) hretrans) (congrArg (·.una_since) hretrans)
+          (TcpEffect.rtoMs_congr hrtt)
+          (persisted.past le ?_ ?_)
+        · have acked : row.send.iss.val < row.send.una.val := by
+            have := (TcpEffect.probing_iff.mp on).2.2.1
+            change row'.send.iss.val < row'.send.una.val at this
+            rwa [hsend] at this
+          rcases cursor with ⟨kept, -⟩ | ⟨-, unacked, -⟩
+          · have same : row'.send = row.send := by rw [hsend, kept]
+            exact (TcpEffect.probing_frame same (congrArg (·.len) hsendBuf)).symm.trans on
+          · exact absurd acked (by rw [unacked]; exact Nat.lt_irrefl _)
+        · exact (hq_inv.put_off_le hclk hslot hne_cl put).trans_lt hclk.clock_lt_far
+        · rw [hrtt]; exact Nat.le_trans (by decide) (hRows.connected hslot hft).rto_min)
+      hdef'
   -- 5. `RowMatchesInc` for `row'` and unchanged other rows:
   have hflt_row : row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.max.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 := by
@@ -531,12 +550,13 @@ theorem arrive_nonProcess_step_rel_of_cursor
       (cursor.imp
         (fun stays => ⟨hs_next.trans stays.1, fun hrep =>
           ⟨(stays.2 hrep).1, (stays.2 hrep).2, hreply_ne_ss hrep⟩⟩)
-        (fun rewound => rewound.2.2.2))
+        (fun rewound => ⟨rewound.2.1, rewound.2.2.2⟩))
       (fun p hp => same_with_options hp (fun other => by
         cases p <;> first
           | exact absurd (by decide) hp
           | exact absurd rfl other
           | exact hnow_ge
+          | exact ⟨by simp only [probeFields, hretrans], hretrans ▸ id⟩
           | simp only [TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer, hstate, hends,
               hbound, hlport, hs_una, hs_max, hs_iss, hs_fin, hs_window, hs_wl1, hs_wl2, hs_max_window, hs_taken,
               hs_edge, hrecv_f, hsendBuf, hrecvBuf, hearly, hsettings, hrc_urg, hrc_cons,
@@ -686,7 +706,9 @@ theorem arrive_nonProcess_step_rel_of_cursor
   -- 8. `DueInv`:
   have hDue' : DueInv deviceMtu mem laws s' cs' (l ++ [ev]) :=
     arrive_nonProcess_step_due H hRows hNB hDue hft hnot_tw hact cursor
-      hstate hsend hsendBuf hagreed hsettings hscold hretrans hresend hnow_ge hprobe_ans htimers persisted wakes hreset hrtt hecn_hold
+      hstate hsend hsendBuf hagreed hsettings hscold hretrans hresend hnow_ge hprobe_ans htimers persisted wakes starts
+      (TcpLayerNothingLeft.fin_sent_lt_max hR hRows hslot hft)
+      (inc_entries_time_le_of_host_le hR hclk.host_time_le hmatch0.in_names inc hinc_mem) hreset hrtt hecn_hold
       hdef' howes_mono hack_mono hreply_owes hdrop_ack hproto_inc' hent_inc' hmatch' (hRows'.connected (slot_at H) (hstate ▸ hft))
       started hnow' (hs'_clk.trans (ht_val.symm.trans hxt.symm))
   -- 9. `Allowed` & `Kept`:
@@ -702,7 +724,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
   have hall_exact : r.Allowed (l ++ [ev]) := by
     obtain ⟨ost, host, -⟩ := hq'.owed_match
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
-    exact ⟨⟨cs', hR'⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hnd', unmatched,
+    exact ⟨⟨cs', hR', hRows'.timers_kept⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hnd', unmatched,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
       pathAndReceiveOk_append hrel.kept.allowed.2.2.2.2.2.2 (by intro x hx; simp_all [CallsEv.sizeQuiet])⟩
   have hkept' : Kept r tcpReading (l ++ [ev]) (h ++ [.below b]) :=

@@ -43,11 +43,7 @@ theorem seated_probe_sync
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent)
     (op : Seating deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y) :
-    HasFourTuple (TcpEffect.cookieSynAckSent seatedRow sent eff).state →
-                       ((TcpEffect.cookieSynAckSent seatedRow sent eff).retrans.probe_seen = true ↔
-                         ((withPrefix (seatInc inc p a r rm s sm).proto).any fun pe => match pe.2 with
-                           | .sent x => isEffProbe (seatInc inc p a r rm s sm).agreed pe.1 x.seg | _ => false) = true) ∧
-                       ((TcpEffect.cookieSynAckSent seatedRow sent eff).probe_answered = conn.Answered.Yes → (TcpEffect.cookieSynAckSent seatedRow sent eff).retrans.probe_seen = true) :=
+    TcpLayerTopDataGeneralGoProcProbe.ProbeSync (TcpEffect.cookieSynAckSent seatedRow sent eff) (seatInc inc p a r rm s sm) :=
   SeatedFacts.probe_sync (run.seatedFacts) op.shape op.proto
 
 /-- `synrecv_max` of the seated row. -/

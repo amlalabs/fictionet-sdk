@@ -178,12 +178,10 @@ theorem abortCloseOk_same {lcfg : TcpProtoSpec.LocalConfig} (net : Network) (a a
   have heo : ∀ j, earliestOutstanding a (proj (tr.take j)) =
       earliestOutstanding a' (proj (tr.take j)) :=
     fun j => earliestOutstanding_same a a' (same_take h j)
-  have hku : ∀ j, keepAlivesUnanswered a (proj (tr.take j)) =
-      keepAlivesUnanswered a' (proj (tr.take j)) :=
-    fun j => TcpLayerTopAgreedSameRttFns.keepAlivesUnanswered_same a a' (same_take h j)
-  have hlk : ∀ j, lastKeepAliveTime a (proj (tr.take j)) =
-      lastKeepAliveTime a' (proj (tr.take j)) :=
-    fun j => TcpLayerTopAgreedSameRttFns.lastKeepAliveTime_same a a' (same_take h j)
+  have hku : ∀ j, keepAlivesUnanswered a (tr.take j) = keepAlivesUnanswered a' (tr.take j) :=
+    TcpLayerTopAgreedSameRttRules.take_keepAlivesUnanswered a a' h
+  have hlk : ∀ j, lastKeepAliveTime a (tr.take j) = lastKeepAliveTime a' (tr.take j) :=
+    TcpLayerTopAgreedSameRttRules.take_lastKeepAliveTime a a' h
   have hrto : ∀ (p : RtoProfile) j, rtoAfter p a (tr.take j) = rtoAfter p a' (tr.take j) :=
     fun p j => TcpLayerTopAgreedSameRttFns.rtoAfter_same a a' p (same_take h j)
   simpa only [hs, hr, hn, heo, hku, hlk, hrto, hst] using hR
@@ -250,7 +248,10 @@ theorem reportSoundOk_same (cfg : EndpointConfig) (a a' : Agreed) {tr : List (En
     refine ⟨j, x, m, hji, hie, hj, hproc, ?_⟩
     simpa only [TcpLayerTopDataAgreedIndep.phase_agreed_indep a a', peerFinSeq_same a a' h1,
       rxUrgentOffset_same a a' h1, rcvUpOffset_same a a' h1] using rest
-  | _ => simpa only [hp, hw, hq, hs, hst, hre, hth, hpa, hu, he] using this
+  | _ => simpa only [hp, hw, hq, hs, hst, hre, hth, hpa, hu, he,
+      TcpLayerTopAgreedSameRttRules.take_windowWaits a a' h,
+      TcpLayerTopAgreedSameRttRules.take_windowProbesAnswered a a' h,
+      TcpLayerTopAgreedSameRttRules.take_windowProbesReached a a' h] using this
 
 /-! ## No pending obligations -/
 
@@ -259,7 +260,7 @@ theorem noPendingEndpointObligations_same {cookie : Bool}(cfg : EndpointConfig) 
     (hR : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
     NoPendingEndpointObligations cfg a' tr reopened (cookie := cookie) := by
   unfold NoPendingEndpointObligations at hR ⊢
-  obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12⟩ := hR
+  obtain ⟨c1, c2, c3, c4, c5, c6, cw, c7, c8, c9, c10, c11, c12⟩ := hR
   have hs : ∀ j (e : IcmpError Message),
       e.seqInFlight a (proj (tr.take j)) = e.seqInFlight a' (proj (tr.take j)) :=
     fun j e => seqInFlight_same a a' (same_take h j) e
@@ -290,7 +291,7 @@ theorem noPendingEndpointObligations_same {cookie : Bool}(cfg : EndpointConfig) 
     fun j => sndState_agreed_same a a' _ (same_take h j)
   have hu : ∀ j t, userTimeoutExpiredAt a (tr.take j) t = userTimeoutExpiredAt a' (tr.take j) t :=
     fun j t => userTimeoutExpiredAt_same a a' (same_take h j) t
-  refine ⟨c1, c2, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨c1, c2, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i x m hi hproc
     have h1 := same_take h i
     simpa only [TcpLayerTopDataAgreedIndep.phase_agreed_indep a a', peerFinSeq_same a a' h1,
@@ -299,6 +300,9 @@ theorem noPendingEndpointObligations_same {cookie : Bool}(cfg : EndpointConfig) 
   · simpa only [hl, hp, hq] using c5
   · simpa only [he, hth, hre, hpa,
       TcpLayerTopAgreedSameRttRules.take_r2ReachedAtTimeout a a' h] using c6
+  · simpa only [TcpLayerTopAgreedSameRttRules.take_windowProbesReached a a' h,
+      TcpLayerTopAgreedSameRttRules.take_windowProbesAnswered a a' h,
+      TcpLayerTopAgreedSameUserTimers.probeTimedOut_same a a' h] using cw
   · simpa only [hle, hf] using c7
   · intro i x m hi hrep
     exact c8 i x m hi (by rwa [repairs_same a a' (same_take_received h hi)])

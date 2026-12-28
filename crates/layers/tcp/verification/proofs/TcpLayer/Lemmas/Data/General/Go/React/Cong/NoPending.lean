@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Data.Rfc.React.Trace.ReactionEndSnocReactionEqOrEnd
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Data.Tick.Burst.ProjTimeLeOfAll
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Log.ProbeTimedOut
 
 /-! # A congestion record after the same-ACK receive (`TcpLayerTopDataGeneralGoReactCong`)
 
@@ -95,9 +96,9 @@ theorem noPending_snoc_reaction {cookie : Bool} {cfg : EndpointConfig} {a : Agre
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
     (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) (hr : e.isReaction = true) :
     NoPendingEndpointObligations cfg a (tr ++ [e]) reopened (cookie := cookie) := by
-  rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
+  rcases hnp with ⟨h1, h2, h3, h4, h5, h6, hpr, h7, h8, h9, h10, h11, h12⟩
   have hlen : (tr ++ [e]).length = tr.length + 1 := by simp
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i x m hi hact
     obtain ⟨hlt, hi⟩ := index_of_nonReaction hr hi rfl
     have := h1 i x m hi hact; omega
@@ -126,6 +127,13 @@ theorem noPending_snoc_reaction {cookie : Bool} {cfg : EndpointConfig} {a : Agre
     obtain ⟨hlt, hi⟩ := index_of_nonReaction hr hi rfl
     rw [take_snoc_of_le (Nat.le_of_lt hlt)] at hy hr2 hreach hpa
     have := h6 i t hi y hy r2 hr2 hreach hpa; omega
+  · intro i t hi r2 hr2 hreach hpa
+    have hlt := hi.expired.elim (fun hi => (index_of_nonReaction hr hi rfl).1)
+      fun hi => (index_of_nonReaction hr hi rfl).1
+    rw [probeTimedOut_append hlt] at hi
+    rw [take_snoc_of_le (Nat.le_of_lt hlt)] at hr2 hpa
+    rw [take_snoc_of_le (Nat.succ_le_of_lt hlt)] at hreach
+    have := hpr i t hi r2 hr2 hreach hpa; omega
   · intro i t y hi hep
     obtain ⟨hlt, hi⟩ := index_of_nonReaction hr hi rfl
     rw [take_snoc_of_le (Nat.le_of_lt hlt)] at hep ⊢
@@ -162,7 +170,11 @@ theorem noPending_snoc_reaction {cookie : Bool} {cfg : EndpointConfig} {a : Agre
     exact ⟨k, hik, Nat.lt_of_lt_of_le hk (reactionEnd_snoc_reaction_ge hltj hr), t, r,
       by rw [getElem?_snoc_lt hkl]; exact hkv⟩
   · intro i t hi hexp
-    obtain ⟨hlt, hi⟩ := index_of_nonReaction hr hi rfl
+    have hlt : i < tr.length := by
+      rcases hi with hi | hi
+      · exact (index_of_nonReaction hr hi rfl).1
+      · exact (index_of_nonReaction hr hi rfl).1
+    rw [getElem?_snoc_lt hlt] at hi
     rw [take_snoc_of_le (Nat.le_of_lt hlt)] at hexp
     have := h11 i t hi hexp; omega
   · intro i t hi hexp
@@ -208,22 +220,27 @@ theorem tail_obligations_of_noPending {cookie : Bool} {cfg : EndpointConfig} {a 
       ∀ y, earliestRtoPosition a (tr.take i) = some y →
       ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 →
       r2ReachedAtTimeout a (tr.take i) y t0 r2 = true → probesAnswered a (proj (tr.take i)) = false → False) ∧
+    (∀ i t0, i + 1 = tr.length → probeTimedOut a tr i t0 →
+      ∀ r2, (windowThresholds cfg (tr.take i)).2 = some r2 →
+      windowProbesReached a (tr.take (i + 1)) t0 r2 = true → windowProbesAnswered a (tr.take i) = false → False) ∧
     (∀ i t0, tr[i]? = some (.user t0 .close) →
       connectionLive a (tr.take i) reopened = true →
       (phase a (proj (tr.take i)) = .start ∨ phase a (proj (tr.take i)) = .synSent) →
       i + 1 < tr.length ∧ (0 < queued a (tr.take i) → i + 2 < tr.length)) ∧
-    (∀ i t0, tr[i]? = some (.timerExpired t0) →
+    (∀ i t0, (tr[i]? = some (.timerExpired t0) ∨ tr[i]? = some (.probeExpired t0)) →
       userTimeoutExpiredAt a (tr.take i) t0 = true → i + 2 < tr.length) ∧
     (∀ i t0, i + 1 = tr.length → tr[i]? = some (.wire (.closed t0 .timeout)) →
       userTimeoutExpiredAt a (tr.take i) t0 = true → False) := by
-  rcases hnp with ⟨h1, h2, _, h4, h5, h6, _, _, _, _, h11, _⟩
-  refine ⟨fun i hi => ⟨fun x m hx hact => ?_, fun t c hc hcc => ?_⟩, ?_, ?_, h5, h11, ?_⟩
+  rcases hnp with ⟨h1, h2, _, h4, h5, h6, h7, _, _, _, _, h11, _⟩
+  refine ⟨fun i hi => ⟨fun x m hx hact => ?_, fun t c hc hcc => ?_⟩, ?_, ?_, ?_, h5, h11, ?_⟩
   · have := h1 i x m hx hact; omega
   · have := h2 i t c hc hcc; omega
   · intro i t ic hi hx hs hf hrep
     have := h4 i t ic hx hs hf hrep; omega
   · intro i t hi hx y hy r2 hr2 hreach hpa
     have := h6 i t hx y hy r2 hr2 hreach hpa; omega
+  · intro i t hi hx r2 hr2 hreach hpa
+    have := h7 i t hx r2 hr2 hreach hpa; omega
   · intro i t hi hx _
     exact hlast i t hi hx
 
@@ -321,8 +338,8 @@ theorem congestion_burst_ok {Secret : Type}
       (fun i hi => ⟨fun x0 m0 h hr => False.elim ((htail.1 i hi).1 x0 m0 h hr),
                     fun t0 c0 h hc => False.elim ((htail.1 i hi).2 t0 c0 h hc)⟩)
       (fun i t0 ic hi h h1 h2 h3 => False.elim (htail.2.1 i t0 ic hi h h1 h2 h3))
-      htail.2.2.1 htail.2.2.2.1 htail.2.2.2.2.1
-      (fun i t0 hi h hexp => False.elim (htail.2.2.2.2.2 i t0 hi h hexp))
+      htail.2.2.1 htail.2.2.2.1 htail.2.2.2.2.1 htail.2.2.2.2.2.1
+      (fun i t0 hi h hexp => False.elim (htail.2.2.2.2.2.2 i t0 hi h hexp))
       (fun _ _ h => by cases h)
       (fun t0 c0 hc0 => by obtain ⟨rfl, rfl⟩ := Entry.congestion.inj hc0; exact ⟨hstep, hsmss⟩)
       (fun t0 c0 hc0 => by obtain ⟨rfl, rfl⟩ := Entry.congestion.inj hc0; exact hca)
@@ -359,7 +376,8 @@ theorem congestion_burst_ok {Secret : Type}
         exact TcpLayerTopDataTickBurst.eventOk_cwndReduced_of_rx hvu hend hrst hab hla
     have htr2 := endpointTraceUntimed_snoc_cwndReduced (t := t) htr1 htime1
       (TcpLayerTopDataTickBurst.proj_time_le_of_all htime1) hev
-      htail1.1 htail1.2.1 htail1.2.2.1 htail1.2.2.2.1 htail1.2.2.2.2.1 htail1.2.2.2.2.2 hcause
+      htail1.1 htail1.2.1 htail1.2.2.1 htail1.2.2.2.1 htail1.2.2.2.2.1 htail1.2.2.2.2.2.1
+      htail1.2.2.2.2.2.2 hcause
     have hnp2 := noPending_snoc_reaction (e := Entry.wire (.cwndReduced t)) hnp1 rfl
     simp only [TcpLayerTopDataProcBurst.optCwnd_true]
     rw [show tr ++ [Entry.congestion t c, Entry.wire (.cwndReduced t)] =

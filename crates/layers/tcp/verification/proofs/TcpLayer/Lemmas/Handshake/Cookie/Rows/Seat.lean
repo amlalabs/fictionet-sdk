@@ -312,6 +312,9 @@ theorem seat_rowsInv
     (complete := hthl.symm ▸ TcpLayerTopFrameToListen.handOffsComplete_append_safe
       hrows.handOffs_complete noHandoff)
     (recipient := handoffRecipient) (floor := handoffFloor)
+    (kept := (hrows.timers_kept.of_listen hcs hcs'_nm
+      (TcpLayerTopRecoverable.subLog_length_last hreads hrm_old.in_names hcs) hclean.1 rfl (List.append_assoc ..)
+      hcs'_other).append (TcpLayerCookieInv.open_keeps_none hrest))
     (paws := hrows.paws_used.last_used (fun n => (hnames' n).mp) hcs hcs'_nm hcs'_other (hok.paws hft' hns'))
     (sends := hrows.sends_covered.last (fun n => (hnames' n).mp) hcs hcs'_nm hcs'_other fun _ => by
       rw [hproto']; exact TcpProtoSpec.HostCalls.SendsCover.of_opening synTaken)

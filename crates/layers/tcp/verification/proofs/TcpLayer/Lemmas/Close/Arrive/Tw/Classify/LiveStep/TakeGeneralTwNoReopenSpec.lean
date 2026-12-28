@@ -150,7 +150,7 @@ theorem tick_timeWait_live_step {B E : Type}
     (hnot_tw : isTimeWaitDue c now1 = false)
     (hnot_idle : ¬ (c.incarnation.timers.idle.val < seq.FAR.val ∧ c.incarnation.timers.idle.val ≤ now1.val))
     (hidle_ut : c.incarnation.timers.idle = c.incarnation.user_timeout_at)
-    (farRto : c.incarnation.timers.retransmit = seq.FAR)
+    (farRto : c.incarnation.timers.retransmit = seq.FAR) (noProbe : TcpEffect.probing c = false)
     (hka_far : c.incarnation.keep_alive_at = seq.FAR)
     (hwake0 : c.incarnation.timers.wake.val =
       min c.incarnation.timers.retransmit.val (min c.incarnation.timers.ack.val
@@ -222,7 +222,8 @@ theorem tick_timeWait_live_step {B E : Type}
             wake := w }) :=
       (TcpEffect.tick_effect iR iM eR eM { c with now := now1 } now1 _).mpr
         (.timers htw_due hwake noOrphan hidle_due (.not_due hNotRto)
-          (.mk hack_due hpersist_due hu hw))
+          (.of_no_probe hack_due hpersist_due
+            (fun _ => (TcpEffect.probing_frame (row := c) rfl rfl).trans noProbe) hu hw))
     refine ⟨_, htick,
       { pres := htp2.trans (TwPreserved.tick_tail htw htp2.now rfl rfl
           (tickAck_inactive s2.incarnation.ack_owed s2.incarnation.timers.ack now1))
@@ -313,7 +314,7 @@ theorem heard_tw_go {B E : Type}
         incarnation.keep_alive_owed := conn.KeepAlive.No, incarnation.probes_unanswered := 0#u8,
         incarnation.last_heard := now1, incarnation.idle_timeout_from := now1, incarnation.keep_alive_from := now1, incarnation.last_keep_alive := seq.FAR } : conn.Conn B E) = seq.FAR := by
       have hs : c.incarnation.state = .TimeWait := htw
-      simp [keepAliveVal, TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.eligibleFlag, hs]
+      simp [keepAliveVal, TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.readyFlag, TcpEffect.eligibleFlag, hs]
     have hut_v : userTimeoutVal ({ c with
         incarnation.keep_alive_owed := conn.KeepAlive.No, incarnation.probes_unanswered := 0#u8,
         incarnation.last_heard := now1, incarnation.idle_timeout_from := now1, incarnation.keep_alive_from := now1, incarnation.last_keep_alive := seq.FAR } : conn.Conn B E) = seq.FAR := by
@@ -358,7 +359,7 @@ theorem time_wait_donor_receive {B E : Type}
     (hnot_tw : isTimeWaitDue row clock = false)
     (hnot_idle : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ clock.val))
     (hidle_eq : row.timers.idle = row.user_timeout_at)
-    (farRto : row.incarnation.timers.retransmit = seq.FAR)
+    (farRto : row.incarnation.timers.retransmit = seq.FAR) (noProbe : TcpEffect.probing row = false)
     (hka_far : row.keep_alive_at = seq.FAR)
     (hwake0 : row.timers.wake.val =
       min row.timers.retransmit.val (min row.timers.ack.val
@@ -381,7 +382,8 @@ theorem time_wait_donor_receive {B E : Type}
       TwLiveStep row live clock ∧ isTimeWaitDue live clock = false := by
     by_cases hw : row.timers.wake.val < seq.FAR.val ∧ row.timers.wake.val ≤ clock.val
     · obtain ⟨live, run, step, -, -, -, future, -⟩ :=
-        tick_timeWait_live_step iR iM eR eM row clock htw hnot_tw hnot_idle hidle_eq farRto hka_far hwake0
+        tick_timeWait_live_step iR iM eR eM row clock htw hnot_tw hnot_idle hidle_eq farRto noProbe
+          hka_far hwake0
       exact ⟨live, by simpa [hw] using run, step, future⟩
     · have same : ({ row with now := clock } : conn.Conn B E) = row := by rw [← rowClock]
       refine ⟨row, by simp [hw, same], ?_, hnot_tw⟩

@@ -174,7 +174,7 @@ private theorem listens_snoc_timerOrAdvice (l : List (Ev Message)) (e : Entry Me
   unfold listens
   rw [entries_snoc_entry]
   unfold lastCall
-  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
+  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
 
 theorem stateOf_append_last_snoc_ta_end (init : List (Inc Message))
     (last : Inc Message) (e : Entry Message) (he : IsTimerOrAdvice e)
@@ -196,7 +196,7 @@ theorem stateOf_append_last_snoc_ta_end (init : List (Inc Message))
   have hact : activeOpen (last.carried ++ (last.own ++ [.entry e])) =
       activeOpen (last.carried ++ last.own) := by
     rw [← List.append_assoc]; unfold activeOpen; rw [entries_snoc_entry]; unfold lastCall
-    rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
+    rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
   simp only [hproj, hlis, hact]
 
 theorem recReads_snoc_last_timerOrAdvice {Secret : Type}
@@ -281,11 +281,13 @@ theorem recReads_snoc_last_timerOrAdvice {Secret : Type}
         subst hx
         refine ⟨last', ?_, ?_⟩
         · rw [hlen_tl]; exact incAt_append_last_at_end init last (.entry e)
-        · rcases he with ⟨t, rfl⟩ | ⟨t, rfl⟩ | ⟨t, rfl⟩
+        · rcases he with ⟨t, rfl⟩ | ⟨t, rfl⟩ | ⟨t, rfl⟩ | ⟨t, rfl⟩
           · dsimp only [tagPair, Ev.addressed]
             exact ⟨fun _ h => (by cases h), fun h => (by cases h), ⟨fun _ _ _ h => (by cases h), trivial⟩⟩
           · dsimp only [tagPair, Ev.addressed]
             exact ⟨fun p hp => (by cases hp; rfl), fun _ => rfl, ⟨fun _ _ _ h => (by cases h), trivial⟩⟩
+          · dsimp only [tagPair, Ev.addressed]
+            exact ⟨fun _ h => (by cases h), fun h => (by cases h), ⟨fun _ _ _ h => (by cases h), trivial⟩⟩
           · dsimp only [tagPair, Ev.addressed]
             exact ⟨fun _ h => (by cases h), fun h => (by cases h), ⟨fun _ _ _ h => (by cases h), trivial⟩⟩
       · have hge : (tl ++ [(⟨tagPair, none, .entry e⟩ : Tagged Message)]).length ≤ k := by simp; omega
@@ -300,7 +302,7 @@ theorem recReads_snoc_last_timerOrAdvice {Secret : Type}
         simp only [last', List.mem_append, List.mem_singleton] at hev
         rcases hev with hev | rfl
         · exact hok ev hev
-        · rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
+        · rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
       · simp only [last', Inc.toConn, Conn.log, ← List.append_assoc, entries_snoc_entry]
         exact (hlast_ok net hnet).cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
 
@@ -355,26 +357,24 @@ theorem sentNew_snoc_timerOrAdvice (a : Agreed) (tr : List (Entry Message)) (e :
     sentNew a (tr ++ [e]) = sentNew a tr := by
   unfold sentNew
   rw [prefixes_snoc, List.map_append, List.sum_append]
-  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
+  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
 
 theorem written_snoc_timerOrAdvice (tr : List (Entry Message)) (e : Entry Message)
     (he : IsTimerOrAdvice e) :
     written (tr ++ [e]) = written tr := by
   unfold written sendStream
   rw [List.filterMap_append]
-  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
+  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
 
 theorem receivedStream_snoc_timerOrAdvice (tr : List (Entry Message)) (e : Entry Message)
     (he : IsTimerOrAdvice e) :
     receivedStream (tr ++ [e]) = receivedStream tr := by
   unfold receivedStream
   rw [List.filterMap_append]
-  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
+  rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
 
 theorem lastReductionOffset_snoc_timerExpired (a : Agreed) (tr : List (Entry Message)) (t : Nat) :
-    lastReductionOffset a (tr ++ [.timerExpired t]) =
-      if onlyZeroWindowProbeOutstanding a (proj tr) then lastReductionOffset a tr
-      else some (sentNew a tr) := by
+    lastReductionOffset a (tr ++ [.timerExpired t]) = some (sentNew a tr) := by
   unfold lastReductionOffset
   rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
@@ -384,14 +384,10 @@ theorem lastReductionOffset_snoc_negativeAdvice (a : Agreed) (tr : List (Entry M
   rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
 theorem reducedThisWindow_snoc_timerExpired (a : Agreed) (tr : List (Entry Message)) (t : Nat) :
-    reducedThisWindow a (tr ++ [.timerExpired t]) =
-      if onlyZeroWindowProbeOutstanding a (proj tr) then reducedThisWindow a tr else true := by
+    reducedThisWindow a (tr ++ [.timerExpired t]) = true := by
   unfold reducedThisWindow
   rw [lastReductionOffset_snoc_timerExpired, sentNew_snoc_timerOrAdvice a tr _ (Or.inl ⟨t, rfl⟩)]
-  have hproj : proj (tr ++ [.timerExpired t]) = proj tr := by
-    simp [proj, Entry.event?]
-  rw [hproj]
-  cases hp : onlyZeroWindowProbeOutstanding a (proj tr) <;> simp [hp]
+  simp
 
 theorem settings_snoc_timerOrAdvice (cfg : EndpointConfig) (tr : List (Entry Message))
     (e : Entry Message) (he : IsTimerOrAdvice e) :
@@ -408,10 +404,10 @@ theorem settings_snoc_timerOrAdvice (cfg : EndpointConfig) (tr : List (Entry Mes
   have hlc : ∀ {α : Type} (f : UserCall → Option α), lastCall (tr ++ [e]) f = lastCall tr f := by
     intro α f
     unfold lastCall
-    rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
+    rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
   have settings (defaults : Settings) : Settings.read defaults (tr ++ [e]) = Settings.read defaults tr := by
     rw [Settings.read_append]
-    rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
+    rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · unfold nagleOn; rw [show settingsNow cfg (tr ++ [e]) = settingsNow cfg tr from settings _]
   · unfold cubicOn; rw [settings]
@@ -430,7 +426,7 @@ theorem connectionLive_snoc_timerOrAdvice (a : Agreed) (tr : List (Entry Message
   unfold connectionLive
   rw [proj_snoc_timerOrAdvice tr e he, List.any_append]
   have hno : e.openCall = false := by
-    rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
+    rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
   simp [hno]
 
 #print axioms lossEpisode_snoc_timerExpired

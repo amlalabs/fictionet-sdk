@@ -63,9 +63,7 @@ open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (inBoard boardSeqs)
 open TcpLayerTopCloseArriveAckSpec in
 open TcpLayerTopCloseArriveAckSpec in
-open TcpLayerTopFrame in
-open TcpLayerTopCloseArriveAckSpec TcpLayerTopFrame in
-open TcpLayerTopFrame in
+open TcpLayerTopCloseArriveAckSpec in
 
 /-- Clearing `ece_owed` never raises `coldTx`. -/
 theorem coldTx_clear_ece {B E : Type} (x : conn.Conn B E)

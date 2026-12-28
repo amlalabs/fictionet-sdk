@@ -4,6 +4,7 @@ import FictionetLayerTcp
 import TcpProtoSpec.SackRecovery
 import Pool
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Log.ProbeTimedOut
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 
@@ -204,6 +205,10 @@ theorem isDataUserEntry_not_timer {e : Entry Message} (h : IsDataUserEntry e)
     (t : Nat) : e ≠ .timerExpired t := by
   rcases h with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> intro h0 <;> cases h0
 
+theorem isDataUserEntry_not_probeExpired {e : Entry Message} (h : IsDataUserEntry e)
+    (t : Nat) : e ≠ .probeExpired t := by
+  rcases h with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> intro h0 <;> cases h0
+
 theorem isDataUserEntry_not_icmp {e : Entry Message} (h : IsDataUserEntry e)
     (t : Nat) (ic : IcmpError Message) : e ≠ .icmp t ic := by
   rcases h with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> intro h0 <;> cases h0
@@ -227,8 +232,8 @@ theorem noPending_snoc_dataUser {cookie : Bool}{cfg : EndpointConfig} {a : Agree
     (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
     NoPendingEndpointObligations cfg a (tr ++ [e]) reopened (cookie := cookie) := by
   have hnr := isDataUserEntry_isReaction_false he
-  rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  rcases hnp with ⟨h1, h2, h3, h4, h5, h6, hpe, h7, h8, h9, h10, h11, h12⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i x m hi hact
     obtain ⟨hlt, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (isDataUserEntry_not_received he x m)
     have := h1 i x m hi' hact
@@ -260,6 +265,14 @@ theorem noPending_snoc_dataUser {cookie : Bool}{cfg : EndpointConfig} {a : Agree
     obtain ⟨hlt, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (isDataUserEntry_not_timer he t)
     rw [take_snoc_of_le (Nat.le_of_lt hlt)] at hy hr2 hreach hpa
     have := h6 i t hi' y hy r2 hr2 hreach hpa
+    simp; omega
+  · intro i t hi r2 hr2 hreach hpa
+    have hlt := hi.expired.elim (fun hi => (lt_length_of_getElem?_snoc_ne hi (isDataUserEntry_not_timer he t)).1)
+      fun hi => (lt_length_of_getElem?_snoc_ne hi (isDataUserEntry_not_probeExpired he t)).1
+    rw [probeTimedOut_append hlt] at hi
+    rw [take_snoc_of_le (Nat.le_of_lt hlt)] at hr2 hpa
+    rw [take_snoc_of_le (Nat.succ_le_of_lt hlt)] at hreach
+    have := hpe i t hi r2 hr2 hreach hpa
     simp; omega
   · intro i t y hi hep
     obtain ⟨hlt, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (isDataUserEntry_not_loss he t y)
@@ -297,7 +310,14 @@ theorem noPending_snoc_dataUser {cookie : Bool}{cfg : EndpointConfig} {a : Agree
     exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
       t, r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
   · intro i t hi hexp
-    obtain ⟨hlt, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (isDataUserEntry_not_timer he t)
+    obtain ⟨hlt, hi'⟩ : i < tr.length ∧
+        (tr[i]? = some (.timerExpired t) ∨ tr[i]? = some (.probeExpired t)) := by
+      rcases hi with hi | hi
+      · obtain ⟨hlt, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (isDataUserEntry_not_timer he t)
+        exact ⟨hlt, Or.inl hi'⟩
+      · obtain ⟨hlt, hi'⟩ :=
+          lt_length_of_getElem?_snoc_ne hi (isDataUserEntry_not_probeExpired he t)
+        exact ⟨hlt, Or.inr hi'⟩
     rw [take_snoc_of_le (Nat.le_of_lt hlt)] at hexp
     have := h11 i t hi' hexp
     simp; omega

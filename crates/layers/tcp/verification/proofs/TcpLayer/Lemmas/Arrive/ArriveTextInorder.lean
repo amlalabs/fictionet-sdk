@@ -158,7 +158,7 @@ private theorem arrive_ack_go_ack_storage (x : conn.Conn B E) (sg : arrive.Seg) 
       TcpEffect.ackLow x ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
     (h : arrive.Conn.arrive_ack_with iR iM eR eM x sg sack 0#u8 = ok (st, x1)) :
-    ackReceiveStorage true x1 = ackReceiveStorage true x := by
+    AckKeptButProbe true x x1 := by
   obtain ⟨p, hp, hpv⟩ := ok_of_spec (lift_seq_spec x.incarnation.send.una sg.ack hU2)
   have hin : TcpEffect.ackLow x ≤ p.val ∧ p.val ≤ x.incarnation.send.max.val := by
     rw [hpv]
@@ -251,9 +251,9 @@ private theorem arrive_ack_go_ack_storage (x : conn.Conn B E) (sg : arrive.Seg) 
       y.incarnation.state = .FinWait1 ∨ y.incarnation.state = .FinWait2) := by
     rcases held with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact kept
   obtain ⟨last, tail, h⟩ := TcpEffect.accept_ack_tail h
-  exact (after_ack_ack_storage iR iM eR eM true _ _ _
-    (by rw [show last.incarnation.state = _ from congrArg (·.incarnation.state) tail.1]; exact opened.2) h).trans
-    ((congrArg (ackReceiveStorage true) tail.1).trans opened.1)
+  have written : AckKeptButProbe true y last := congrArg (ackReceiveStorage true) tail.1
+  exact ((ackKeptButProbe_of_eq opened.1).trans written).trans_eq (after_ack_ack_storage iR iM eR eM true _ _ _
+    (by rw [show last.incarnation.state = _ from congrArg (·.incarnation.state) tail.1]; exact opened.2) h)
 
 theorem arrive_ack_go (x : conn.Conn B E) (sg : arrive.Seg) (st : arrive.Step) (x1 : conn.Conn B E)
     (hU2 : x.incarnation.send.una.val < 2 ^ 62)

@@ -66,7 +66,7 @@ theorem none_received (before : Kept (tcpForm config key cookieKey deviceMtu) tc
   · rw [empty]; rfl
   obtain ⟨x, member⟩ := List.exists_mem_of_ne_nil _ empty
   obtain ⟨-, above, -⟩ := before.step after
-  obtain ⟨⟨⟨⟨_, reads⟩, -⟩, -⟩, -⟩ := after.allowed
+  obtain ⟨⟨⟨⟨_, reads, -⟩, -⟩, -⟩, -⟩ := after.allowed
   rw [project_append, toHostLog_append] at reads
   have named := mem_names_of_conn_mem
     (List.mem_append_right (toHostLog (project l)) (Uniq.mem_subLog member))

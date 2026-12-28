@@ -717,7 +717,6 @@ theorem finish_tw_reset
         ack_deadline_armed := fun _ _ hact' _ _ _ => absurd hrst.state hact'.2.1
         unacked_rto_armed := fun _ hact' _ => absurd hrst.state hact'.2.1
         unacked_retransmit_armed := fun hact' _ => absurd hrst.state hact'.2.1
-        zwp_armed := fun _ hact' _ _ => absurd hrst.state hact'.2.1
         window_waits := fun hact' => absurd hrst.state hact'.2.1
         fin_queued_progress := fun hact' _ => absurd hrst.state hact'.2.1
         fin_queued_ready := fun hact' _ _ _ _ => absurd hrst.state hact'.2.1
@@ -745,7 +744,7 @@ theorem finish_tw_reset
   -- `Kept`
   have hkept' : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l' (h ++ [.below b]) := by
     obtain ⟨hal, hbe, hab, hu, hd⟩ := hrel.kept
-    refine ⟨⟨⟨cs', hR'⟩, ⟨_, hQ'.owed_match.choose_spec.1⟩,
+    refine ⟨⟨⟨cs', hR', hRows'.timers_kept⟩, ⟨_, hQ'.owed_match.choose_spec.1⟩,
         ⟨_, hQ'.pending_reports_match.choose_spec.1⟩, hClk'.non_decreasing, hIcmp', hThrottle', hPath'⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, hbe, tookBelow_append]; congr 1
       rw [hb_eq]

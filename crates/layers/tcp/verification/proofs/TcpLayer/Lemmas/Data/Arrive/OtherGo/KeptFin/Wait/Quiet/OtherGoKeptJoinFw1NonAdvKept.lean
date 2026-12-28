@@ -476,16 +476,12 @@ theorem fw1_kept_quiet_procRowOk
     rw [htk.send, una2]; simp [hnadv]
   have hiu' : c'.send.iss.val < c'.send.una.val := by rw [g_iss, k_una]; exact hiu
   have hum' : c'.send.una.val ≤ c'.send.max.val := by rw [k_una, g_max]; exact env.una_le_max
-  have hzwp : (c'.send.window = 0#u64 ∧ c'.probe_answered = .Yes) ↔
+  have hzwp :
+      ((c'.send.window = 0#u64 ∧ c'.probe_answered = .Yes) ↔
       (adoptedZero inc.agreed (inc.proto ++ [.received x]) &&
-        TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc.agreed inc.proto) = true := by
+        TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc.agreed inc.proto) = true) := by
     have hwnd := TcpLayerTopDataArriveQuietInputs.adoptedZero_of_snd_sync hsnd1 hft' hntw' hiu' hum'
-    exact TcpLayerTopDataGeneralGoProcAnswer.proc_zwp (bufLaw laws) (runsLaw laws) env.state
-      env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
-      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
-      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
-      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-      env.cong env.rtt_valid env.rtt_bounded hfl hgo hpa_eq (by rw [htk.send])
+    exact TcpLayerTopDataGeneralGoProcAnswer.proc_zwp env.state hgo hpa_eq (by rw [htk.send])
       (by rw [← htk.send]; exact hiu') hrec.records.2.1.probe_sync hft hwnd hntw'
   have halive' : Fld.alive_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) :=

@@ -49,6 +49,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.TimersKept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -262,7 +263,8 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
   let finalRow : conn.Conn Bf Rn :=
     { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
   have matchedFinalRow : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [.host he]) nm finalRow inc' := by
-    exact { hrm_new with }
+    exact { hrm_new with
+      window_probe_sync := hrm_new.window_probe_sync.row_frame (fun four up => ⟨four, up⟩) rfl (TcpEffect.probing_frame rfl rfl) }
   obtain ⟨hkept', hclk_inv', hqueue', hreads', hAt, hOnTime_of_rows⟩ :=
     arrive_listen_syn_host_and_ontime (s2 := s2) (row' := finalRow) now eff proto dg srcA dstA net bytes segIn decoded seg rx more agreed'
       hRel hreads hrows hslot hlis hcs_nm hclean htakes hnet_of heff hhost_le rfl rfl hsegIn_bytes.symm rfl rfl
@@ -431,7 +433,9 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     (show (cs' (slotRecordId at_ finalRow)).getLast? = some inc' from by rw [hrid]; simp [cs'])
     (by simpa only [hrid] using matchedFinalRow)
   have hrows' : RowsInv mem laws config key cookieKey deviceMtu s2 cs' (l ++ [.host he]) :=
-    (hrows.keep (paws := hrows.paws_used.last_used (inc' := inc') (fun n => (hnames' n).mp) hcs_nm
+    (hrows.keep (kept := (hrows.timers_kept.of_listen (inc' := inc') hcs_nm (ite_eq_left rfl)
+          (TcpLayerTopRecoverable.subLog_length_last hreads hrm_old.in_names hcs_nm) hclean.1 rfl rfl priorRecord).append)
+      (paws := hrows.paws_used.last_used (inc' := inc') (fun n => (hnames' n).mp) hcs_nm
         (ite_eq_left rfl) priorRecord rfl)
       (sends := hrows.sends_covered.last (inc' := inc') (fun n => (hnames' n).mp) hcs_nm
         (ite_eq_left rfl) priorRecord fun _ => by

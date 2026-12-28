@@ -226,7 +226,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
       f ≠ .ack_allowance_sync → f ≠ .sent_before → f ≠ .rto_sync →
       f ≠ .retrans_timer_ge_lastSend → f ≠ .retrans_sync → f ≠ .urgent_sync →
-      f ≠ .last_send_rto → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
+      f ≠ .last_send_rto → f ≠ .unacked_rx_le → f ≠ .window_probe_sync →
       f ≠ .early_last_newest → f ≠ .ka_owed_rxs_due → f ≠ .invalid_ack_sync →
       f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- the other clauses of `ProcRowOk`
@@ -748,7 +748,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         ⟨hcl.idle_min, fun _ => e_kao, (fun hoff => by rw [k_idle, hid0] at hoff; cases hoff),
           fun _ => ⟨hcl.ka_exact, hcl.ut_exact⟩, KaOwedDue.of_no e_kao⟩,
         by rw [e_kaf, k_now, a_now], by rw [e_lh, k_now, a_now]⟩
-  -- `unacked_rto_armed` and the retransmission half of `zwp_armed`.
+  -- `unacked_rto_armed`.
   have h_unacked_core : ∀ t0, TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto = some t0 →
       c'.send.una.val < c'.send.max.val ∧
       (c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock) := by
@@ -785,25 +785,6 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       rw [n_iss, n_una, n_nxt, hne]
       rfl
     exact (h_unacked_core _ heo).2.imp id Or.inl
-  have h_zwp_rto : c'.send.una.val < c'.send.next.val →
-      RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock := by
-    intro hlt
-    have hft' : HasFourTuple c'.state := ht'.hasFourTuple
-    have hlt' : c'.send.iss.val < c'.send.max.val := by
-      rw [k_iss, k_max]; have := env.una_le_max; omega
-    obtain ⟨n_iss, n_una, n_nxt, -⟩ := hsnd hft' hlt'
-    have hne : (UInt32.ofNat c'.send.una.val != UInt32.ofNat c'.send.max.val) = true :=
-      ofNat32_bne (Nat.lt_of_lt_of_le hlt t_nm)
-        (by rw [congrArg UScalar.val k_max, congrArg UScalar.val k_una]
-            exact flight_sub_lt hadv env.flight_le)
-    have heo : TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto =
-        some (UInt32.ofNat c'.send.una.val) := by
-      show (if (sndState inc'.agreed inc'.proto).iss.isSome &&
-          (sndState inc'.agreed inc'.proto).una != (sndState inc'.agreed inc'.proto).nxt
-        then some (sndState inc'.agreed inc'.proto).una else none) = _
-      rw [n_iss, n_una, n_nxt, hne]
-      rfl
-    exact (h_unacked _ heo).2
   refine ⟨{
     toRowClauses := (hRows.rows at_ c hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
         .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext,
@@ -880,8 +861,8 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       exact rtoFloorOf_ack (fun held => (hHoldClock hft live held).2.1.floor) t_rtt
         (by rw [← t_rtt]; exact rtoRange.1) (fun _ on => t_hold.trans on) a_rt hne
     persist_floor := fun finite => by
-      exact (persist.resolve_right finite).floor (le_of_eq (by rw [k_now])) (by have := rtoRange.1; omega)
-        (hNB.persist_floor at_ c inc hact) finite
+      exact persist.floor (le_of_eq (by rw [k_now])) (by have := rtoRange.1; omega)
+        env.probe_late (hNB.persist_floor at_ c inc hact) finite
     time_wait_exact := fun tw => absurd tw ht'.ne_timeWait
     time_wait_only := fun inactive => by
       obtain ⟨a, b⟩ := hNB.time_wait_only at_ c hslot (by
@@ -929,8 +910,6 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         h0.1
     unacked_rto_armed := h_unacked
     unacked_retransmit_armed := h_unacked_retransmit
-    zwp_armed := fun b hb hlen =>
-      ⟨fun he => Or.inl (Or.inl (t_len (by rw [he]; omega))), h_zwp_rto⟩
     fin_queued_progress := fun hq => Or.inl (Or.inl (t_finq (by rw [hq]; intro hh; cases hh)))
     fin_queued_ready := fun hq _ _ _ => .inl (Or.inl (t_finq (by rw [hq]; intro hh; cases hh)))
     text_kept := fun _ _ he hlen _ _ _ => .inl (Or.inl (t_len (by

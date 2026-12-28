@@ -61,44 +61,4 @@ theorem syn_prefix_sync_append_reaction (a : Agreed) (tr es : List (Entry Msg))
       rw [sndState_snoc_reaction a tr e re]
       exact h tr (List.prefix_refl _) o ho
 
-/-- The probe clock of the deferred origin is the time of a log entry: only a deferral
-(`lowerDeferred t ..`) sets it, to its own time `t`; every other step keeps it, clears it or
-clears the origin (`deferredRtoOrigin`). -/
-theorem deferredRtoOrigin_probe_time (a : Agreed) (tr : List (Entry Msg)) :
-    ∀ o, deferredRtoOrigin a tr = some o → ∀ p, o.probe = some p → ∃ e ∈ tr, e.time = p := by
-  induction tr using List.reverseRecOn with
-  | nil =>
-    intro o h
-    have empty : deferredRtoOrigin a ([] : List (Entry Msg)) = none := rfl
-    rw [empty] at h
-    cases h
-  | append_singleton tr e ih =>
-    intro o h p hp
-    have keep : ∀ {o' : DeferredSend}, deferredRtoOrigin a tr = some o' → o'.probe = some p →
-        ∃ e' ∈ tr ++ [e], e'.time = p := fun h' hp' =>
-      (ih _ h' p hp').imp fun _ ⟨m, t⟩ => ⟨List.mem_append_left _ m, t⟩
-    unfold deferredRtoOrigin at h
-    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil] at h
-    try dsimp only at h
-    split at h
-    · split at h
-      · obtain rfl := Option.some.inj h
-        refine ⟨_, List.mem_append_right _ (List.mem_singleton_self _), ?_⟩
-        dsimp only at hp
-        split at hp
-        · cases hp
-          rfl
-        · cases hp
-      · exact keep h hp
-    · cases h
-    · split at h
-      · cases h
-      · split at h
-        · split at h
-          · cases h
-          · obtain ⟨o0, -, rfl⟩ := Option.map_eq_some_iff.mp h
-            exact absurd hp (by simp)
-        · exact keep h hp
-    · exact keep h hp
-
 end TcpLayerTopOpenGoRowRecords

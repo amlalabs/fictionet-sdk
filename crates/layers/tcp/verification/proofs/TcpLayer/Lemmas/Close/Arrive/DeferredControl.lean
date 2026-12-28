@@ -18,7 +18,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Calls.TakeSegSpec
-import TcpLayer.Lemmas.Close.Arrive.Closing.Due.Close.ClosingTickClosesIff
+import TcpLayer.Lemmas.Close.Arrive.Due.TickCloses
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags

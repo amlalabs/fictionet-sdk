@@ -608,7 +608,7 @@ theorem listenRow_slotWf {mem : memory.Memory M Bf Rn Rw Ow}
       recv_ring := ringWf_clear _ _ a1
       send_ring := ringWf_clear _ _ a2
       flight := FlightSlotWf.of_cleared _ _ _ _ _ _
-      unconnected_empty := fun _ => rfl
+      unconnected_empty := fun _ => ⟨rfl, rfl⟩
       deferred_first := fun put => nomatch put
       early_runs := TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.early _ _ _ rfl
       challenge_le := Nat.zero_le _
@@ -623,9 +623,8 @@ theorem rmi_cold_changed {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} (cm : U8) (ch : Bool)
     (h : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
-    RowMatchesInc deviceMtu lwB lwE l nm { row with incarnation.cold_mask := cm, changed := ch } inc := by
-  cases h
-  constructor <;> assumption
+    RowMatchesInc deviceMtu lwB lwE l nm { row with incarnation.cold_mask := cm, changed := ch } inc :=
+  { h with window_probe_sync := h.window_probe_sync.row_frame (fun four up => ⟨four, up⟩) rfl rfl }
 
 /-- `SlotWf` of a LISTEN row holds with any `cold_mask` and `changed`: a LISTEN
 row's facts read neither. -/

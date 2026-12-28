@@ -134,8 +134,8 @@ theorem loss_detected_burst_ok {Secret : Type}
         (fun i hi => ⟨fun x m h hi' => False.elim ((htail1.1 i hi).1 x m h hi'),
                       fun t0 c0 h hc => False.elim ((htail1.1 i hi).2 t0 c0 h hc)⟩)
         (fun i t0 ic hi h h1 h2 h3 => False.elim (htail1.2.1 i t0 ic hi h h1 h2 h3))
-        htail1.2.2.1 htail1.2.2.2.1 htail1.2.2.2.2.1
-        (fun i t0 hi h hexp => False.elim (htail1.2.2.2.2.2 i t0 hi h hexp))
+        htail1.2.2.1 htail1.2.2.2.1 htail1.2.2.2.2.1 htail1.2.2.2.2.2.1
+        (fun i t0 hi h hexp => False.elim (htail1.2.2.2.2.2.2 i t0 hi h hexp))
         (fun _ _ h => by cases h)
         (fun t0 c0 hc0 => by
           obtain ⟨rfl, rfl⟩ := Entry.congestion.inj hc0
@@ -205,7 +205,8 @@ theorem loss_detected_burst_ok {Secret : Type}
       rw [← htr2_eq] at htail2
       refine endpointTraceUntimed_snoc_cwndReduced htr2 htime2 (proj_time_le_of_all htime2)
         (by rw [hproj2]; exact eventOk_cwndReduced_of_open htr.2.2.2.2.1 hend hrst hab hla htw)
-        htail2.1 htail2.2.1 htail2.2.2.1 htail2.2.2.2.1 htail2.2.2.2.2.1 htail2.2.2.2.2.2 ?_
+        htail2.1 htail2.2.1 htail2.2.2.1 htail2.2.2.2.1 htail2.2.2.2.2.1 htail2.2.2.2.2.2.1
+        htail2.2.2.2.2.2.2 ?_
       refine ⟨tr.length, by rw [htr2_eq]; simp, ?_, Or.inr (Or.inr (Or.inl ⟨t, y, by rw [htr2_eq]; simp⟩))⟩
       intro k hk1 hk2 t' hk
       rw [htr2_eq] at hk2 hk
@@ -264,8 +265,8 @@ theorem proc_rx_rtt_trace_ok {Secret : Type}
     (fun i hi => ⟨fun x0 m0 h hr => False.elim ((htail.1 i hi).1 x0 m0 h hr),
                   fun t0 c0 h hc => False.elim ((htail.1 i hi).2 t0 c0 h hc)⟩)
     (fun i t0 ic hi h h1 h2 h3 => False.elim (htail.2.1 i t0 ic hi h h1 h2 h3))
-    htail.2.2.1 htail.2.2.2.1 htail.2.2.2.2.1
-    (fun i t0 hi h hexp => False.elim (htail.2.2.2.2.2 i t0 hi h hexp))
+    htail.2.2.1 htail.2.2.2.1 htail.2.2.2.2.1 htail.2.2.2.2.2.1
+    (fun i t0 hi h hexp => False.elim (htail.2.2.2.2.2.2 i t0 hi h hexp))
     (fun t0 r0 hr0 => by
       obtain ⟨rfl, rfl⟩ := Entry.rtt.inj hr0
       obtain ⟨hacks, evidence⟩ := sample
@@ -444,26 +445,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
   have hproj1 : proj tr1 = proj tr ++ [Event.received x] := proj_snoc_received tr x m
   have htime1 : ∀ y ∈ tr1, y.time ≤ x.t := time_le_append_const htime (by simp [Entry.time])
   -- Helper: tail obligations on `tr ++ .received x m :: rs0`
-  have htail_of : ∀ (rs0 : List (Entry Message)), (∀ e ∈ rs0, e.isReaction = true) →
-      let tr0 := tr ++ Entry.received x m :: rs0
-      (∀ i, i + 1 = tr0.length →
-        (∀ x0 m0, tr0[i]? = some (.received x0 m0) → x0.d.action = .reset → False) ∧
-        (∀ t0 c0, tr0[i]? = some (.wire (.closed t0 c0)) → (c0 = .finished ∨ c0 = .timeWaitDone ∨ c0 = .handOff) → False)) ∧
-      (∀ i t0 ic, i + 1 = tr0.length → tr0[i]? = some (.icmp t0 ic) →
-        ic.soft = true → ic.seqInFlight a (proj (tr0.take i)) = true →
-        reportsOn cfg (tr0.take i) = true → False) ∧
-      (∀ i t0, i + 1 = tr0.length → tr0[i]? = some (.timerExpired t0) →
-        ∀ y, earliestRtoPosition a (tr0.take i) = some y →
-        ∀ r2, (thresholds cfg a (tr0.take i) y).2 = some r2 →
-        r2ReachedAtTimeout a (tr0.take i) y t0 r2 = true → probesAnswered a (proj (tr0.take i)) = false → False) ∧
-      (∀ i t0, tr0[i]? = some (.user t0 .close) →
-        connectionLive a (tr0.take i) reopened = true →
-        (phase a (proj (tr0.take i)) = .start ∨ phase a (proj (tr0.take i)) = .synSent) →
-        i + 1 < tr0.length ∧ (0 < queued a (tr0.take i) → i + 2 < tr0.length)) ∧
-      (∀ i t0, tr0[i]? = some (.timerExpired t0) →
-        userTimeoutExpiredAt a (tr0.take i) t0 = true → i + 2 < tr0.length) ∧
-      (∀ i t0, i + 1 = tr0.length → tr0[i]? = some (.wire (.closed t0 .timeout)) →
-        userTimeoutExpiredAt a (tr0.take i) t0 = true → False) := fun rs0 hrs0 =>
+  have htail_of := fun (rs0 : List (Entry Message)) (hrs0 : ∀ e ∈ rs0, e.isReaction = true) =>
     burst_tail_obligations (head := Entry.received x m) (rs := rs0) hnp hrs0
       (fun x0 m0 h => by obtain ⟨rfl, rfl⟩ := Entry.received.inj h; exact hne_rst)
       (fun _ _ h => by cases h) (fun _ _ h => by cases h)
@@ -515,8 +497,8 @@ theorem proc_rx_react_burst_ok {Secret : Type}
         (fun i hi => ⟨fun x0 m0 h hr => False.elim ((htail2.1 i hi).1 x0 m0 h hr),
                       fun t0 c0 h hc => False.elim ((htail2.1 i hi).2 t0 c0 h hc)⟩)
         (fun i t0 ic hi h h1 h2 h3 => False.elim (htail2.2.1 i t0 ic hi h h1 h2 h3))
-        htail2.2.2.1 htail2.2.2.2.1 htail2.2.2.2.2.1
-        (fun i t0 hi h hexp => False.elim (htail2.2.2.2.2.2 i t0 hi h hexp))
+        htail2.2.2.1 htail2.2.2.2.1 htail2.2.2.2.2.1 htail2.2.2.2.2.2.1
+        (fun i t0 hi h hexp => False.elim (htail2.2.2.2.2.2.2 i t0 hi h hexp))
         (fun _ _ h => by cases h) (fun _ _ h => by cases h)
         (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
         (fun _ _ _ _ h => by cases h)
@@ -579,8 +561,8 @@ theorem proc_rx_react_burst_ok {Secret : Type}
         (fun i hi => ⟨fun x0 m0 h hr => False.elim ((htail3.1 i hi).1 x0 m0 h hr),
                       fun t0 c0 h hc => False.elim ((htail3.1 i hi).2 t0 c0 h hc)⟩)
         (fun i t0 ic hi h h1 h2 h3 => False.elim (htail3.2.1 i t0 ic hi h h1 h2 h3))
-        htail3.2.2.1 htail3.2.2.2.1 htail3.2.2.2.2.1
-        (fun i t0 hi h hexp => False.elim (htail3.2.2.2.2.2 i t0 hi h hexp))
+        htail3.2.2.1 htail3.2.2.2.1 htail3.2.2.2.2.1 htail3.2.2.2.2.2.1
+        (fun i t0 hi h hexp => False.elim (htail3.2.2.2.2.2.2 i t0 hi h hexp))
         (fun _ _ h => by cases h)
         (fun t0 c0 hc0 => by
           obtain ⟨rfl, rfl⟩ := Entry.congestion.inj hc0
@@ -633,7 +615,8 @@ theorem proc_rx_react_burst_ok {Secret : Type}
           rw [hproj4]
           exact eventOk_cwndReduced_of_rx hValid' hend1 hrst1 hab1
             hla1)
-        htail4.1 htail4.2.1 htail4.2.2.1 htail4.2.2.2.1 htail4.2.2.2.2.1 htail4.2.2.2.2.2 ?_
+        htail4.1 htail4.2.1 htail4.2.2.1 htail4.2.2.2.1 htail4.2.2.2.2.1 htail4.2.2.2.2.2.1
+        htail4.2.2.2.2.2.2 ?_
       rcases hwhy with ⟨c, pc, hc_opt, hpc, hcw_lt, hndef⟩ | ⟨hece, hecn, hred⟩
       · have htr4_c : tr4 = tr3 ++ [Entry.congestion x.t c] := by simp [tr4, hc_opt]
         refine ⟨tr3.length, by rw [htr4_c]; simp, fun k hk1 hk2 => by rw [htr4_c] at hk2; simp at hk2; omega,

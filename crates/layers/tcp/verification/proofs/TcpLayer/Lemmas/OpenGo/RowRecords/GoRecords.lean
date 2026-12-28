@@ -29,7 +29,7 @@ import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Stages.AckStall
 import TcpLayer.Lemmas.Close.Arrive.CcSpec.CubicKMsTotalSpec
 import TcpLayer.Lemmas.Close.Arrive.CcSpec.InitRecoveryBudgetValueSpec
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.SelectedTickPlusReceipt
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.States
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.DupCaps.ClearLimitedTransmitTotal
 import TcpLayer.Lemmas.Close.Call.Lists
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Inputs.EstAdvCubicSync
@@ -371,7 +371,9 @@ omit hrel hNB hDue hrun in
 /-- **`RowReads` of the final row** against the new log, field by field. -/
 theorem go_rowReads
     (st' : HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived)
-    (k : TailKeep c2 c') (hsyn : arv.segment.header.flags.syn = false)
+    (k : TailKeep c2 c') (segment : SegRel sg arv.segment)
+    (hsyn : arv.segment.header.flags.syn = false)
+    (ackFlag : arv.segment.header.flags.ack = true)
     (gk : TcpLayerTopOpenGoReads.GoKeeps c c') (hrc : RowRecovery c' inc')
     (hrfs : RecvFinState c') (hfa : FinAckOwed c') (hra : RtoArmed c') (hcnt : ClosingNoText c')
     (hsa : SynAckAckOwed c' inc') (hfc : Fw1SynCong c' inc')
@@ -398,7 +400,8 @@ theorem go_rowReads
   case fast_recover_lt_ru => exact go_fastRecoverLtRu hR hRows hslot hst hcs hm hrec henv hack k hred
   case tw_no_handoff => exact go_twNoHandoff hrc
   case challenge_sync => exact go_challengeSync hst hrec henv hout x es hlog gk
-  case probe_sync => exact go_probeSync hst hrec henv hout x es hlog hes gk
+  case probe_sync =>
+    exact go_probeSync hR hcs hm hrec henv hack hout x hx es hlog hes k gk segment hsyn ackFlag
   case fin_ack_owed => exact hfa
   case syn_unseen => exact go_synUnseen hst hrec henv gk
   case synack_head => exact go_synackHead hst hrec henv hout x es hlog hes
@@ -952,8 +955,8 @@ theorem go_records {net : TcpProtoSpec.Network}
     hverd hact hbytes st' k
   have hcte := go_closingTwEarly hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact
     hbytes
-  refine ⟨⟨hrc, go_rowReads hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes st' k
-    hflags.2.1 gk hrc hrfs hfa hra hcnt hsa hfc hred hres hfsa hcte, ?_, ?_⟩,
+  refine ⟨⟨hrc, go_rowReads hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes st' k hseg
+    hflags.2.1 hflags.2.2 gk hrc hrfs hfa hra hcnt hsa hfc hred hres hfsa hcte, ?_, ?_⟩,
       go_orphan_deadline hst hm henv hack hout x hx es hlog hes closingTimer k.rtt⟩
   · obtain ⟨pm, cm, ag⟩ := go_path_keep henv hack k
     exact hrec.2.2.1.of_append

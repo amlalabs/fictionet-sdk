@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Close.Arrive.Fin.LastAckUnacked
 import TcpLayer.Lemmas.Data.General.Rx.PacedChallenge
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -130,6 +131,7 @@ theorem lastAck_finAckedLog_of_run
     (cs : Nat → List (Inc Msg)) (inc : Inc Msg)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hact : ActiveRowInc deviceMtu mem laws s cs l i row inc)
+    (late : row.retrans.probe_owed = .Owed → 0 < row.now.val)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network)
@@ -159,7 +161,7 @@ theorem lastAck_finAckedLog_of_run
     ⟨⟨proto0, hb_eq0⟩, haddr0, hnet0, hbytes0, hdec0, hseg0⟩
   obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ :=
     decodedArrival_unique harrival0 harrival
-  obtain ⟨cs0, _, hRows0, _, _⟩ := rel.witness
+  obtain ⟨cs0, reads0, hRows0, _, _⟩ := rel.witness
   have h4t : HasFourTuple row.state := by rw [state]; trivial
   have hrmi := hact.2.2.2
   have hinc_last := hact.2.2.1
@@ -256,7 +258,7 @@ theorem lastAck_finAckedLog_of_run
         (by have := (hwf0.connected h4t).una_le_next; have := (hwf0.connected h4t).next_le_max; omega)
         (hwf0.connected h4t).send_room.1 hmax_buf (hwf0.connected h4t).fin_sent }
   obtain ⟨ackState, env⟩ := TcpLayerTopDataGeneralEnv.openEnv_of_slot hRows0 hslot hst6 hrmi henv_tr
-    (Nat.lt_of_le_of_lt (rel.clock_inv.row_now_le i row hslot) rel.clock_inv.clock_lt_far)
+    (Nat.lt_of_le_of_lt (rel.clock_inv.row_now_le i row hslot) rel.clock_inv.clock_lt_far) late
   let row0 : conn.Conn Bf Rn := { row with now := now1 }
   have env0 : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) row0 inc.agreed inc.proto ackState :=
     openEnv_now env hle
@@ -280,7 +282,8 @@ theorem lastAck_finAckedLog_of_run
     row0 sg0 bytes0 _ _ _ reply final row0 hrun hrst hunsent0 hchecks
     (TcpLayerTopDataGeneralOpenBranch.post_syn_of_no_syn _ _ _ _ row0 sg0 hsyn) hack_flag
   obtain ⟨hdrop, -, -, hclose0⟩ := TcpLayerTopCloseArriveLastAckRow.lastAck_close_row_fin_acked
-    laws config hwf_now env0 state hreset (now1 := now1) (le_refl _) hack hlift ⟨hin.low, hin.high⟩ hfin
+    laws config hwf_now env0 state hreset (now1 := now1) (le_refl _) hack hlift ⟨hin.low, hin.high⟩
+    (TcpLayerTopCloseArriveFinAckRfc.lastAck_unacked (row := row) reads0 hRows0 hslot state) hfin
   have hnotgo : step ≠ .Go := by rw [hdrop]; exact arrive.Step.noConfusion
   obtain ⟨-, hframe⟩ := hstop hnotgo
   have hfinal_closed : final.state = .Closed := by

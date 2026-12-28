@@ -249,18 +249,6 @@ theorem peerFinSeq_snoc_tw {a : Agreed} {p : List Event} {rs : ReceiveState} {x 
 
 /-! ## Section 2: `RowMatchesInc` and `SlotWf` for `TIME-WAIT` Stay -/
 
-theorem keepAlive_snoc_process (a : Agreed) (p : List Event) (x : Rx)
-    (hp : x.d.action = .process) :
-    keepAlivesUnanswered a (p ++ [.received x]) = 0 ∧
-    lastKeepAliveTime a (p ++ [.received x]) = none := by
-  constructor
-  · unfold keepAlivesUnanswered
-    rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    simp [hp]
-  · unfold lastKeepAliveTime
-    rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    simp [hp]
-
 /-- The credit after an arrival: one more, or one after an ACK; a withheld reply gives none. -/
 theorem ackAllowance_snoc_received (a : Agreed) (p : List Event) (x : Rx) :
     ackAllowance a (p ++ [.received x]) =

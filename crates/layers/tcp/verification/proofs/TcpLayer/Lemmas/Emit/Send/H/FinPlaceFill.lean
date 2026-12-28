@@ -1,4 +1,4 @@
-import TcpLayer.Lemmas.Emit.Plan.FinPlace
+import TcpLayer.Lemmas.Emit.Plan.PreparedFin
 import TcpLayer.Lemmas.Row.Edge.Inside
 import TcpLayer.Lemmas.Emit.Send.Ctx
 
@@ -49,38 +49,17 @@ theorem fin_place_of_ctx
     rw [noSyn, C.hseq, C.hdlen]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [← UInt32.ofNat_add]
-  have occupies : (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 := by
-    intro clear
-    have := TcpLayerTopEmitPlanFinPlace.bit0_of_no_syn_fin clear
-    rw [this] at bit
-    cases bit
-  obtain ⟨source, same, -, planned⟩ := C.ready.plan_source (.inr occupies)
-  have sameSend : source.incarnation.send = row.incarnation.send := by
-    have read := congrArg (fun c : conn.Conn Bf Rn => c.incarnation.send) same
-    exact read
-  have limits := wf.send_window_limit
-  have maxLimit := wf.max_lt_limit
-  have unaNext := wf.una_le_next
-  have nextMax := wf.next_le_max
-  have place := TcpLayerTopEmitPlanFinPlace.plan_fin_place _ _ _ _
-    (c := source) ⟨by
-      rw [sameSend]
-      have := seq.LIMIT_val
-      simp only [conn.Conn.send] at limits maxLimit unaNext nextMax
-      scalar_tac, by
-      rw [sameSend]
-      have := seq.LIMIT_val
-      simp only [conn.Conn.send] at limits maxLimit unaNext nextMax
-      scalar_tac⟩ (by rw [sameSend]; exact nextMax) planned bit
-  unfold TcpLayerTopEmitPlanFinPlace.FinPlace at place
-  rw [sameSend] at place
+  obtain ⟨place, notTimeWait⟩ := TcpLayerTopEmitPlanFinPlace.prepared_fin_place C.ready wf
+    (fun state => (C.hRows.syn_una_iss_sync at_ row C.hslot C.hft).1 (.inr state)) bit
   have startsAt : row.send.una.val ≤ s'.built.plan.seq.val := starts
-  refine ⟨position, by omega, place, C.ready.occupied_not_time_wait (.inr occupies), limits, ?_⟩
+  refine ⟨position, by omega, place, notTimeWait, wf.send_window_limit, ?_⟩
   have issUna : row.send.iss.val ≤ row.send.una.val := wf.iss_le_una
+  have unaNext : row.send.una.val ≤ row.send.next.val := wf.una_le_next
+  have nextMax : row.send.next.val ≤ row.send.max.val := wf.next_le_max
   by_contra none
   have atIss : row.send.next = row.send.iss := UScalar.eq_of_val_eq (by omega)
   have maxIss : row.send.max = row.send.iss := UScalar.eq_of_val_eq (by omega)
-  have syn := C.ready.unsent_syn atIss maxIss (C.ready.occupied_not_time_wait (.inr occupies))
+  have syn := C.ready.unsent_syn atIss maxIss notTimeWait
   rw [synClear] at syn
   cases syn
 

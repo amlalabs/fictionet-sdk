@@ -7,6 +7,8 @@ import TcpLayer.Lemmas.Close.User.Rfc.ValidTraceUntimedSnocAbortRst
 import TcpLayer.Lemmas.Close.User.Rfc2.RangeFilterSnoc
 import TcpLayer.Lemmas.Handshake.Reclaim.EndpointTraceUntimedAndNoPendingSnocReclaimOrAbort
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
+import TcpLayer.Lemmas.Stream.R1
+import TcpLayer.Lemmas.Close.User.Rfc2.EndpointSnocAbortSentNoPending
 import TcpLayer.Lemmas.Recoverable.ReportSound
 
 open TcpProtoSpec TcpProtoSpec.HostForm
@@ -69,6 +71,9 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     unfold newOctets; simp [hss_false]
   have hka_false : keepAliveForm (sndState a (proj tr)) tx.seg = false := by
     unfold keepAliveForm; simp [hack]
+  -- The RST has ACK clear, so it is not in keep-alive form (`hka_false`): no window probe.
+  have hnprobe : isWindowProbe a tr tx.seg = false := by
+    unfold isWindowProbe; rw [hka_false, Bool.and_false, Bool.false_and]
   have hba_false : bareAck a (proj tr) tx.seg = false := by
     unfold bareAck; simp [hack]
   have hret_false : ∀ y, retransmits a (proj tr) tx.seg y = false := by
@@ -85,7 +90,8 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     hSendData, hSendAfter, hFinAfter, hAbortCall, hRecvData,
     hAbortClose, hRefused, hCloseCall, hLossDet, hSynReq, hUserTim, hRepSound,
     hTsOffer, hChallenge, hIsn⟩ := htr
-  obtain ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2, hNoLoss1, hNoRepairs,
+  have hno' := noPending_snoc_abort_sent cfg a pre reopened t tx more hno
+  obtain ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2, hNoProbe, hNoLoss1, hNoRepairs,
     hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩ := hno
   -- Timestamps: every element of `tr` has time ≤ `t` (since last element is `.user t .abort`)
   have htime_le : ∀ x ∈ tr, x.time ≤ t := by
@@ -119,6 +125,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
   have hne_user : ∀ ti c, (Entry.sent tx more : Entry M) ≠ .user ti c := fun _ _ h => by cases h
   have hne_ref : ∀ ti c er, (Entry.sent tx more : Entry M) ≠ .refused ti c er := fun _ _ _ h => by cases h
   have hne_tim : ∀ ti, (Entry.sent tx more : Entry M) ≠ .timerExpired ti := fun _ h => by cases h
+  have hne_probe : ∀ ti, (Entry.sent tx more : Entry M) ≠ .probeExpired ti := fun _ h => by cases h
   have hne_rtt : ∀ ti r, (Entry.sent tx more : Entry M) ≠ .rtt ti r := fun _ _ h => by cases h
   have hne_cong : ∀ ti c, (Entry.sent tx more : Entry M) ≠ .congestion ti c := fun _ _ h => by cases h
   have hne_cwnd : ∀ ti, (Entry.sent tx more : Entry M) ≠ .wire (.cwndReduced ti) := fun _ h => by cases h
@@ -212,62 +219,57 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
     have hjpre := hlt_pre j (.received x m) hjlt hj (by intro h; cases h)
     exact ⟨k, hik, by rwa [hre_eq j hjpre], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
-  -- R1Ok
-  · intro i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid
-    by_cases hjlt : j < tr.length
-    · have hilt : i < tr.length := by omega
-      rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
-      rw [take_snoc_le tr _ (by omega)] at hss1
-      rw [take_snoc_le tr _ (by omega)] at hss2 hnsa hreach hpa
-      have hmid' : ∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
-          streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false :=
-        fun k hik hkj w o hk hsw =>
-          hmid k hik hkj w o (by rwa [getElem?_snoc_lt (by omega)])
-            (by rwa [take_snoc_le tr _ (by omega)])
-      obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ :=
-        hR1 i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid'
-      refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_snoc_lt (by omega)]⟩, r1Report_of_take_eq (take_snoc_le tr _ (Nat.le_of_lt hjlt)).symm hrep⟩
-    · have hjeq : j = tr.length := by
-        have := (List.getElem?_eq_some_iff.mp hj).1; simp [tr'] at this; omega
-      subst hjeq
-      have hzn : (Entry.sent tx more : Entry M) = .sent z n := Option.some.inj (by simpa [tr'] using hj)
-      cases hzn
-      rw [take_snoc_le tr _ (le_refl _), List.take_length, hss_false] at hss2; cases hss2
+  -- R1Ok: the RST is no stream send (`hss_false`) and no window probe (`hnprobe`).
+  · refine TcpLayerTopStreamR1.r1Ok_snoc_sent cfg a tr tx more hR1 ?_ ?_
+    · intro _ _ _ _ _ _ _ hss2
+      rw [hss_false] at hss2
+      cases hss2
+    · intro _ _ _ _ _ hp2
+      rw [hnprobe] at hp2
+      cases hp2
   -- R2Ok
-  · apply hR2.snoc_nonStream _ hNoR2
-    intro z n same
-    cases same
-    exact hss_false
+  · refine hR2.snoc_nonStream ?_ ?_ ⟨hNoR2, hNoProbe⟩
+    · intro z n same
+      cases same
+      exact hss_false
+    · intro z n same
+      cases same
+      exact hnprobe
   -- TimeoutCloseOk
   · intro i ti c hc hi
     have hilt := lt_of_getElem?_snoc_ne hi (hne_cl ti c).symm
     rw [getElem?_snoc_lt hilt] at hi
     rw [take_snoc_le tr _ (by omega)]
     rcases hTimCl i ti c hc hi with
-      ⟨j, te, y, r2, hir, hj, hpa, heo, hr2, hreach, hsyn⟩ | h2 | h3
+      ⟨j, te, y, r2, hir, hj, hpa, heo, hr2, hreach, hsyn⟩ |
+        ⟨hct, j, te, r2, hir, hj, hww, hpa, hr2, hreach⟩ | h3
     · have hjlt : j < i := lt_of_inResponse' hir
       left
       refine ⟨j, te, y, r2, by rwa [inResponse_snoc_le tr _ (by omega)],
         by rwa [getElem?_snoc_lt (by omega)], ?_⟩
       rw [take_snoc_le tr _ (by omega)]
       exact ⟨hpa, heo, hr2, hreach, hsyn⟩
-    · exact Or.inr (Or.inl h2)
+    · have hjlt : j < i := lt_of_inResponse' hir
+      refine Or.inr (Or.inl ⟨hct, j, te, r2, by rwa [inResponse_snoc_le tr _ (by omega)],
+        (probeTimedOut_append (by omega)).mpr hj, ?_⟩)
+      rw [take_snoc_le tr _ (by omega)]
+      exact ⟨hww, hpa, hr2, hreach⟩
     · exact Or.inr (Or.inr h3)
   -- KeepAliveOk
   · refine forall_prefixes_snoc hKeepA ?_
     intro hka; rw [hka_false] at hka; cases hka
   -- CongestionRecordsOk
   · refine ⟨forall_prefixes_snoc hCongRec.1 trivial,
-      fun i ti hi hest hcs heo hprobe j x m hij hj hss hdata => ?_,
+      fun i ti hi hest hcs heo j x m hij hj hss hdata => ?_,
       fun i x m hi hacks hrec hlep pc hpc j s n hij hj hss hdata => ?_,
       fun i ti lim hi pc hpc hcap j s n hij hj hss hdata => ?_⟩
     · by_cases hjlt : j < tr.length
       · have hilt : i < tr.length := by omega
         rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
-        rw [take_snoc_le tr _ (by omega)] at hest hcs heo hprobe
+        rw [take_snoc_le tr _ (by omega)] at hest hcs heo
         rw [take_snoc_le tr _ (by omega)] at hss
         obtain ⟨k, tk, cv, hik, hkj, hk, hcwnd, hss2⟩ :=
-          hCongRec.2.1 i ti hi hest hcs heo hprobe j x m hij hj hss hdata
+          hCongRec.2.1 i ti hi hest hcs heo j x m hij hj hss hdata
         exact ⟨k, tk, cv, hik, hkj, by rwa [getElem?_snoc_lt (by omega)], hcwnd,
           fun hnr0 => by rw [take_snoc_le tr _ (by omega)] at hnr0 ⊢; exact hss2 hnr0⟩
       · have hjeq : j = tr.length := by
@@ -385,7 +387,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
       exact absurd htxf.2.2.2.2.2.2.2.2 hne_data
   -- CwndReducedOk
   · refine ⟨fun i ti cv pc hi hcv hlt hrec hect j x m hij hj hnsyn hnd hnp => ?_,
-      fun i ti hi hest hect hflight hprobe j x m hij hj hnsyn hnd hnp => ?_,
+      fun i ti hi hest hect hflight j x m hij hj hnsyn hnd hnp => ?_,
       fun i x m pc hi hact hece hest hmay hect hcv hcwnd hred j s n hij hj hnsyn hnd hnp => ?_,
       fun i ti hi => ?_⟩
     · by_cases hjlt : j < tr.length
@@ -400,22 +402,22 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
         subst hjeq
         have hxm : (Entry.sent tx more : Entry M) = .sent x m := Option.some.inj (by simpa [tr'] using hj)
         cases hxm
-        rw [take_snoc_le tr _ (le_refl _), List.take_length] at hnd
-        unfold newData at hnd; simp [hrst] at hnd
+        rw [take_snoc_le tr _ (le_refl _), List.take_length] at hnd hnp
+        unfold newData at hnd; simp [hrst] at hnd hnp
     · by_cases hjlt : j < tr.length
       · have hilt : i < tr.length := by omega
         rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
-        rw [take_snoc_le tr _ (by omega)] at hest hect hflight hprobe
+        rw [take_snoc_le tr _ (by omega)] at hest hect hflight
         rw [take_snoc_le tr _ (by omega)] at hnd hnp
-        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect hflight hprobe j x m hij hj hnsyn hnd hnp
+        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect hflight j x m hij hj hnsyn hnd hnp
         exact ⟨k, tk, hik, hkj, by rwa [getElem?_snoc_lt (by omega)]⟩
       · have hjeq : j = tr.length := by
           have := (List.getElem?_eq_some_iff.mp hj).1; simp [tr'] at this; omega
         subst hjeq
         have hxm : (Entry.sent tx more : Entry M) = .sent x m := Option.some.inj (by simpa [tr'] using hj)
         cases hxm
-        rw [take_snoc_le tr _ (le_refl _), List.take_length] at hnd
-        unfold newData at hnd; simp [hrst] at hnd
+        rw [take_snoc_le tr _ (le_refl _), List.take_length] at hnd hnp
+        unfold newData at hnd; simp [hrst] at hnd hnp
     · by_cases hjlt : j < tr.length
       · have hilt : i < tr.length := by omega
         rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
@@ -429,8 +431,8 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
         subst hjeq
         have hsn : (Entry.sent tx more : Entry M) = .sent s n := Option.some.inj (by simpa [tr'] using hj)
         cases hsn
-        rw [take_snoc_le tr _ (le_refl _), List.take_length] at hnd
-        unfold newData at hnd; simp [hrst] at hnd
+        rw [take_snoc_le tr _ (le_refl _), List.take_length] at hnd hnp
+        unfold newData at hnd; simp [hrst] at hnd hnp
     · have hilt := lt_of_getElem?_snoc_ne hi (hne_cwnd ti).symm
       rw [getElem?_snoc_lt hilt] at hi
       obtain ⟨j, hji, hmid, hdisj⟩ := hCwndRed.2.2.2 i ti hi
@@ -787,7 +789,10 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     cases initial
   -- UserTimeoutOk
   · refine ⟨fun i ti hi hexp => ?_, fun i ti hi hexp _ => ?_⟩
-    · have hilt := lt_of_getElem?_snoc_ne hi (hne_tim ti).symm
+    · have hilt : i < tr.length := by
+        rcases hi with hi | hi
+        · exact lt_of_getElem?_snoc_ne hi (hne_tim ti).symm
+        · exact lt_of_getElem?_snoc_ne hi (hne_probe ti).symm
       rw [getElem?_snoc_lt hilt] at hi
       rw [take_snoc_le tr _ (by omega)] at hexp
       have hi2 := hNoUtExp i ti hi hexp
@@ -824,101 +829,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     rw [hsyn] at syn
     cases syn
   -- NoPendingEndpointObligations
-  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · intro i x m hi hact
-      have hilt := lt_of_getElem?_snoc_ne hi (hne_recv x m).symm
-      rw [getElem?_snoc_lt hilt] at hi
-      have := hNoReset i x m hi hact
-      simp only [tr', List.length_append, List.length_singleton]; omega
-    · intro i ti cl hi hfin'
-      have hilt := lt_of_getElem?_snoc_ne hi (hne_cl ti cl).symm
-      rw [getElem?_snoc_lt hilt] at hi
-      have := hNoClosed i ti cl hi hfin'
-      simp only [tr', List.length_append, List.length_singleton]; omega
-    · intro i x m hi hact
-      dsimp only
-      intro hest hfin' uOff huo hcu hup
-      have hilt := lt_of_getElem?_snoc_ne hi (hne_recv x m).symm
-      rw [getElem?_snoc_lt hilt] at hi
-      rw [take_snoc_le tr _ (by omega)] at hest hfin' huo hcu hup ⊢
-      obtain ⟨k, tk, n, hik, hkre, hk, hn⟩ := hNoUrg i x m hi hact hest hfin' uOff huo hcu hup
-      have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      have hipre := hlt_pre i (.received x m) hilt hi (by intro h; cases h)
-      exact ⟨k, tk, n, hik, by rwa [hre_eq i hipre], by rwa [getElem?_snoc_lt hklt], hn⟩
-    · intro i ti ie hi hsoft hinf hron
-      have hilt := lt_of_getElem?_snoc_ne hi (hne_icmp ti ie).symm
-      rw [getElem?_snoc_lt hilt] at hi
-      rw [take_snoc_le tr _ (by omega)] at hinf hron
-      have := hNoIcmp i ti ie hi hsoft hinf hron
-      simp only [tr', List.length_append, List.length_singleton]; omega
-    · intro i ti hi hlv hph
-      have hilt := lt_of_getElem?_snoc_ne hi (hne_user ti .close).symm
-      rw [getElem?_snoc_lt hilt] at hi
-      rw [take_snoc_le tr _ (by omega)] at hlv hph ⊢
-      obtain ⟨h1, h2⟩ := hNoClose i ti hi hlv hph
-      simp only [tr', tr, List.length_append, List.length_singleton] at h1 ⊢
-      exact ⟨by omega, fun hq => by have h2' := h2 hq; simp only [tr, List.length_append, List.length_singleton] at h2'; omega⟩
-    · intro i ti hi y heo r2 hr2 hreach hpa
-      have hilt := lt_of_getElem?_snoc_ne hi (hne_tim ti).symm
-      rw [getElem?_snoc_lt hilt] at hi
-      rw [take_snoc_le tr _ (by omega)] at heo hr2 hreach hpa
-      have := hNoR2 i ti hi y heo r2 hr2 hreach hpa
-      simp only [tr', List.length_append, List.length_singleton]; omega
-    · intro i ti y hi hep
-      have hilt := lt_of_getElem?_snoc_ne hi (hne_loss ti y).symm
-      rw [getElem?_snoc_lt hilt] at hi
-      rw [take_snoc_le tr _ (by omega)] at hep ⊢
-      obtain ⟨k, tk, cv, hik, hkre, hk, hle⟩ := hNoLoss1 i ti y hi hep
-      have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      have hipre := hlt_pre i (.lossDetected ti y) hilt hi (by intro h; cases h)
-      exact ⟨k, tk, cv, hik, by rwa [hre_eq i hipre], by rwa [getElem?_snoc_lt hklt], hle⟩
-    · intro i x m hi hrep
-      have hilt := lt_of_getElem?_snoc_ne hi (hne_recv x m).symm
-      rw [getElem?_snoc_lt hilt] at hi
-      rw [take_snoc_le tr _ (by omega)] at hrep
-      obtain ⟨k, tk, cv, hik, hkre, hk, hle⟩ := hNoRepairs i x m hi hrep
-      have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      have hipre := hlt_pre i (.received x m) hilt hi (by intro h; cases h)
-      exact ⟨k, tk, cv, hik, by rwa [hre_eq i hipre], by rwa [getElem?_snoc_lt hklt], hle⟩
-    · intro i ti y hi
-      dsimp only
-      intro hdisj
-      have hilt := lt_of_getElem?_snoc_ne hi (hne_loss ti y).symm
-      rw [getElem?_snoc_lt hilt] at hi
-      rw [take_snoc_le tr _ (by omega)] at hdisj ⊢
-      obtain ⟨k, tk, cv, pc, hik, hkre, hk, hpc, h1, h2, h3, h4⟩ := hNoLoss2 i ti y hi hdisj
-      have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      have hipre := hlt_pre i (.lossDetected ti y) hilt hi (by intro h; cases h)
-      exact ⟨k, tk, cv, pc, hik, by rwa [hre_eq i hipre], by rwa [getElem?_snoc_lt hklt],
-        hpc, h1, h2, h3, h4⟩
-    · intro i j s n x m hij hi hj hck hss honce hout hsampling
-      have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x m).symm
-      have hilt : i < tr.length := by omega
-      rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
-      rw [take_snoc_le tr _ (by omega)] at hss honce
-      rw [take_snoc_le tr _ (by omega), take_snoc_le tr _ (by omega)] at hout
-      have hsamp := (rttSamplingPossible_append a tr [.sent tx more] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
-      have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      have hjpre := hlt_pre j (.received x m) hjlt hj (by intro h; cases h)
-      exact ⟨k, hik, by rwa [hre_eq j hjpre], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
-    · intro i ti hi hexp
-      have hilt := lt_of_getElem?_snoc_ne hi (hne_tim ti).symm
-      rw [getElem?_snoc_lt hilt] at hi
-      rw [take_snoc_le tr _ (by omega)] at hexp
-      have h0 := hNoUtExp i ti hi hexp
-      simp only [tr', tr, List.length_append, List.length_singleton] at h0 ⊢; omega
-    · intro i ti hi hexp
-      have hilt := lt_of_getElem?_snoc_ne hi (hne_cl ti .timeout).symm
-      rw [getElem?_snoc_lt hilt] at hi
-      rw [take_snoc_le tr _ (by omega)] at hexp
-      obtain ⟨k, tk, hk, hdisj⟩ := hNoUtClose i ti hi hexp
-      have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      refine ⟨k, tk, by rwa [getElem?_snoc_lt hklt], ?_⟩
-      rcases hdisj with hir | ⟨j, te, hji, hj, hir1, hir2⟩
-      · exact Or.inl (by rwa [inResponse_snoc_le tr _ (by omega)])
-      · exact Or.inr ⟨j, te, hji, by rwa [getElem?_snoc_lt (by omega)],
-          by rwa [inResponse_snoc_le tr _ (by omega)], by rwa [inResponse_snoc_le tr _ (by omega)]⟩
+  · exact hno'
 
 #print axioms TcpLayerTopCloseUserRfc2.endpoint_snoc_abort_sent
 end TcpLayerTopCloseUserRfc2

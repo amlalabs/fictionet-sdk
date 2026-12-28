@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.ProbeOwedLate
 import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRouteQuiet
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -267,6 +268,7 @@ theorem peerFin_arrival_quiet_plus
       hlast hmatch hco)
     (Nat.lt_of_le_of_lt (rel1b.clock_inv.row_now_le i row0 hslot1b)
       rel1b.clock_inv.clock_lt_far)
+    (TcpLayerTopTimersWaits.probe_owed_late_of_slot rel1b.clock_inv hR hRows hDue hslot1b hst6 hlast hmatch le_rfl)
   obtain ⟨hdp_eq, hsp_eq, hnet_m⟩ := find_for_conn_ends mem s net decoded.fields.source_port
     decoded.fields.destination_port i row hfind hslot h4t
   have hnet_m_sym : NetMatches net row.ends.network := by

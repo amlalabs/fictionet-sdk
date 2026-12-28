@@ -209,7 +209,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
     have ka : l.flatMap CallsEv.above = tookAbove tcpReading [] h := hRel.kept.above
     have kup : List.Forall₂ tcpReading.up (ups h) (l.flatMap CallsEv.up) := hRel.kept.up
     have kdn : List.Forall₂ tcpReading.down (downs h) (l.flatMap CallsEv.down) := hRel.kept.down
-    refine ⟨⟨by rwa [hthl], by rw [host'_eq]; exact ⟨ost', rfl⟩, by rwa [hrep_eq], hnd',
+    refine ⟨⟨allowedReading_append ha1 rfl, by rw [host'_eq]; exact ⟨ost', rfl⟩, by rwa [hrep_eq], hnd',
       unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 (by simp [ev_fl]),
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
       pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2 (by simp [ev_fl, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
@@ -281,7 +281,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
               exact { hwf with
                   closed := (fun _ => ⟨rfl, hcl_old.2.1, hcl_old.2.2⟩)
                   listener := (fun h => by cases h)
-                  unconnected_empty := fun _ => hwf.unconnected_empty.closed hcl
+                  unconnected_empty := fun _ => hwf.unconnected_empty (by rw [hcl]; exact id)
                   connected := (fun h => False.elim h) }
             · have hwf := hrows.slot_wf j rj hsj
               refine { hwf with
@@ -476,7 +476,8 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
           idle_deadlines_exact := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · have h0 := hnb.idle_deadlines_exact at_ row hslot
-              simpa [row_fl, keepAliveDeadline, userTimeoutDeadline, KaOwedDue, TcpEffect.KeepAliveEligible, hcl] using h0
+              simpa [row_fl, keepAliveDeadline, userTimeoutDeadline, KaOwedDue, TcpEffect.KeepAliveReady,
+                TcpEffect.KeepAliveEligible, hcl] using h0
             · exact hnb.idle_deadlines_exact j rj hsj
           rtt_min_floor := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩

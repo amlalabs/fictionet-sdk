@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.OurSynsWs
 import TcpLayer.Lemmas.Frame.DeviceMssSync
+import TcpLayer.Inv.TopInv.RowDefs.WindowProbeSync
 import RfcFormTcpUniq
 import TcpProtoSpec.Progress
 import FictionetLayerTcp
@@ -66,6 +67,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Log.KeepAliveNoSegment
 import TcpLayer.Lemmas.Log.ReleasedIn
 import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.Cookie.Tag
@@ -168,6 +170,7 @@ theorem close_sync_rowMatch
         | exact htm_ack
         | exact htm_rto
         | rfl
+        | exact ⟨rfl, id⟩
         | exact ⟨rfl, rfl⟩
         | exact ⟨rfl, rfl, rfl⟩
         | exact ⟨rfl, rfl, rfl, rfl⟩
@@ -689,8 +692,11 @@ theorem close_sync_rowMatch
   case alive_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .alive_sync
     exact fun _ => by
-      rw [hinc1_proto, keepAlivesUnanswered_snoc_closeRequested, rxs_snoc_closeRequested,
-        lastKeepAliveTime_snoc_closeRequested, probesAnswered_snoc_closeRequested, hr1_eq']
+      have quiet : TcpLayerTopLogKeepAlive.NoSegment (Entry.user (Message := Msg) t .close) :=
+        ⟨fun _ _ => nofun, fun _ _ => nofun⟩
+      have last := TcpLayerTopLogKeepAlive.lastKeepAliveTime_snoc_noSegment inc.agreed (entries inc.log) _ quiet
+      rw [show inc1.agreed = inc.agreed from rfl, hinc1_ent, hinc1_proto, TcpLayerTopLogKeepAlive.keepAlivesUnanswered_snoc_noSegment _ _ _ quiet,
+        rxs_snoc_closeRequested, last, probesAnswered_snoc_closeRequested, hr1_eq']
       obtain ⟨count, clocks, answered, lkaL, rests⟩ := hm.alive_sync hft_r
       have live : r.state ≠ .TimeWait := by rcases hsync_st with h | h | h <;> simp [h]
       refine ⟨count, clocks, fun _ => answered live, fun _ => lkaL live, fun eligible => ?_⟩
@@ -700,8 +706,7 @@ theorem close_sync_rowMatch
         · rw [h] at eligible; rcases eligible with e | e | e <;> cases e
         · rw [h] at eligible; rcases eligible with e | e | e <;> cases e
         · exact .inr (.inl h)
-      exact rests.append hinc1_ent
-        (by rw [hinc1_ent, proj_snoc_close_user, lastKeepAliveTime_snoc_closeRequested]; rfl) before
+      exact rests.append rfl last before
   case ack_allowance_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .ack_allowance_sync
     exact fun _ _ => by
@@ -775,19 +780,18 @@ theorem close_sync_rowMatch
             (fun _ => stalledSince_snoc_close _ _ _ _ hout0) hss,
         by rw [hinc1_ent, List.take_append_of_le_length (Nat.le_of_lt hklt)]; exact hreach,
         by rw [hinc1_ent, List.getElem?_append_left hklt]; exact hgetk⟩
-  case probe_at_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .probe_at_sync
+  case window_probe_sync =>
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .window_probe_sync
+    have live : r.state ≠ .TimeWait := by rcases hsync_st with h | h | h <;> simp [h]
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
-    rw [hinc1_proto, hr1_eq']
-    exact TcpLayerTopFrame.probeAt_same hm.probe_at_sync hft_r
-      (by rcases hsync_st with hst | hst | hst <;> simp [hst])
-      rfl rfl (Nat.le_refl _)
-      (by rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst])
-      (fun e => by
-        rcases hsync_st with hst | hst | hst <;>
-          simp [TcpLayerTopCloseSpec.finQueuedState, hst] at e ⊢)
-      (TcpLayerTopInv.probeLatched_snoc_of _ _ _ (fun _ h0 => by cases h0)
-        (fun _ h0 => by cases h0) (fun _ _ h0 => by cases h0))
+    rw [hinc1_ent, hr1_eq']
+    -- the FIN waits now, so a row that asked for a probe still does
+    exact hm.window_probe_sync.quiet trivial
+      (fun shut => by simpa only [Shut, zeroWindowRegime, adoptedZero, effectiveWindow, earliestOutstanding,
+        proj_snoc_close_user, sndState_snoc_closeRequested] using shut)
+      (fun _ on => (reportsOn_snoc_close _ _ _).symm.trans on) (fun _ _ => ⟨hft_r, live⟩) fun _ probing =>
+        have ⟨window, max, acked, _⟩ := TcpEffect.probing_iff.mp probing
+        TcpEffect.probing_iff.mpr ⟨window, max, acked, Bool.or_true _⟩
   case rto_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .rto_sync
     exact fun _ => by

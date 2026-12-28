@@ -101,9 +101,7 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
     TxChecksumAndMtuOk c' ∧ CongestionWf c'.congestion c'.cc.cubic ∧
     (c'.send.next.val - c'.send.una.val < c'.send_buffer.len.val → c'.owes = true) ∧
     (RowReadyOrDeferred c → RowReadyOrDeferred c') ∧
-    (c'.probe_answered = c.probe_answered ∨
-      (c'.probe_answered = .Yes ∧ c.retrans.probe_seen = true)) ∧
-    (c'.send.window = 0#u64 → c.retrans.probe_seen = true → c'.probe_answered = .Yes) ∧
+    (c.send.una = c.send.iss → TcpEffect.AckProbes c c') ∧
     (c.idle = .Off → c'.probes_unanswered = c.probes_unanswered) ∧
     (c.idle = .On →
       c'.probes_unanswered = 0#u8 ∧ c'.last_heard = c.now ∧ c'.keep_alive_from = c.now) ∧
@@ -178,16 +176,6 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   have hrow := TcpLayerTopHandshakeSynRecvGoTail.synRecv_ack_row c state wf sg sack sack_len
     w mw wl1 ack0 cm advancing hin2 mask run'
-  have answer := TcpLayerTopCloseArriveAckSyncSpec.accept_ack_probe_answer_spec
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) (runsLaw laws) opened sg sack sack_len ack0 inRange
-      (by rcases openedState with e | f
-          · exact Or.inl e
-          · exact Or.inr (Or.inl f))
-      mask sendRing
-      (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
-      (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight run'
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo'.symm.trans run'))
   subst sameNext
   -- The RTT state after the ACK of our SYN (RFC 6298 sections 2 and 5.7).
@@ -410,7 +398,7 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
     by rw [e_send, mwA]; exact max_le maxWindow hprod,
     by rw [e_rcfg, rcfg2]; rfl, by rw [e_rtt]; exact rtt2,
     by unfold TxChecksumAndMtuOk; rw [e_ends, e_sum, e_len, ends2, sum2, len2]; exact txOk,
-    by rw [e_cong, e_cc]; exact cong2, ?_, ?_, ?_, ?_, ?_, ?_, ackOwed2, ?_, ?_, ?_⟩
+    by rw [e_cong, e_cc]; exact cong2, ?_, ?_, ?_, ?_, ?_, ackOwed2, ?_, ?_, ?_⟩
   · rw [hc']
     exact ⟨fun hcold => mask6.1 hcold, mask6.2⟩
   · rw [e_early, e_recv, e_rb]
@@ -459,20 +447,8 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
     rintro (h | h)
     · exact Or.inl (howes' h)
     · exact Or.inr (by rw [hdef']; exact h)
-  · -- the probe answer: the ACK stage's, kept by the receive tail
-    have e_pa : c'.probe_answered = c2.probe_answered := by rw [hc', hfr, hc5s]
-    rw [e_pa]; exact answer.1
-  · intro w0 seen
-    have e_pa : c'.probe_answered = c2.probe_answered := by rw [hc', hfr, hc5s]
-    have hissu : c2.send.iss.val < c2.send.una.val := by
-      rw [iss2, una2]
-      have hadv' : opened.send.una.val < ack0.val := advancing
-      simp only [hadv', ↓reduceIte]
-      have : c.send.iss.val ≤ c.send.una.val := issUna
-      have : c.send.una.val < ack0.val := advancing
-      change c.send.iss.val < ack0.val
-      omega
-    rw [e_pa]; exact answer.2 hissu (by rw [← e_send]; exact w0) seen
+  · exact fun same => (TcpEffect.arrive_ack_with_probes hgo (fun waits => nomatch hst.symm.trans waits) fun _ => same).congr
+      e_send (by rw [hc', hfr, hc5s]) (by rw [hc', hfr, hc5s])
   · -- `heard` with idle off leaves the row as the ACK stage left it
     intro hoff
     have hoff2 : c2.idle = .Off := idle2.trans hoff
@@ -590,7 +566,7 @@ theorem synRecv_go_alive_sync {M Rw Ow : Type}
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst past hack (fun _ => hfin0) hverd hrfin
     hnoKept hbytes hgo hrun
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    r_pa1, r_pa2, r_off, r_on, -, -⟩ :=
+    probes, r_off, r_on, -, -⟩ :=
     synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst past hack (fun _ => hfin0) hverd hrfin
       hnoKept hbytes hgo hrun
   have o_iff := wf.idle_off_iff
@@ -607,8 +583,9 @@ theorem synRecv_go_alive_sync {M Rw Ow : Type}
     have := k.una_gt; have := congrArg UScalar.val k.iss; have := congrArg UScalar.val hui
     omega
   have hwnd' := TcpLayerTopDataArriveQuietInputs.adoptedZero_of_snd_sync hsnd0 hft' hntw hiu' k.una_le
-  have hzwp := TcpLayerTopDataGeneralGoProcProbe.zwp_of_probeSync hreads.probe_sync hft r_pa1 r_pa2
-    hwnd'
+  have probes := probes hui
+  have hzwp := TcpLayerTopDataGeneralGoProcProbe.zwp_of_probeSync hreads.probe_sync hft
+    (by rw [hst]; exact conn.State.noConfusion) probes.answered (fun shut => (probes.shut hiu' shut).answered) hwnd'
   have hprobes : c'.probes_unanswered = 0#u8 := by
     cases hid : c.idle with
     | On => exact (r_on hid).1
@@ -717,7 +694,7 @@ theorem synRecv_go_ack_armed {M Rw Ow : Type}
     exact hm.ack_timer_unacked hft hnss
   obtain ⟨a_owed, a_arm⟩ := armX hU5
   -- What the run before the text keeps.
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     owed2, -⟩ :=
     synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst past hack (fun _ => hfin0) hverd hrfin
       hnoKept hbytes hgo hrun

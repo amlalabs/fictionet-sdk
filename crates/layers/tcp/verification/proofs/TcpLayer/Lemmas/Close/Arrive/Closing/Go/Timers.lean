@@ -49,7 +49,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Lemmas.Timers.Waited
+import TcpLayer.Lemmas.Timers.WindowTaken
 
 /-! # Timer clauses of the processed CLOSING or LAST-ACK row (`TcpLayerTopCloseArriveClosingGoTimers`)
 
@@ -362,8 +362,8 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     ⟨(t_on a1 a2 a3 a4 a5 a6).1, (t_on a1 a2 a3 a4 a5 a6).2.1, (t_on a1 a2 a3 a4 a5 a6).2.2,
       hon' a1 a2 a3 a4 a5 a6⟩
   have kNow : c'.now = c.now := k_now.trans hnow2
-  have waited (same : c2 = r) : PersistWaited c c' :=
-    r_pers.frame rfl (hpersT.trans (by rw [same])) (by rw [k_rtt, same]) (by rw [k_now, same])
+  have waited (same : c2 = r) : PersistAcked c c' :=
+    r_pers.frame rfl rfl (hpersT.trans (by rw [same])) (by rw [k_send, same]) (by rw [k_rtt, same]) (by rw [k_now, same])
       (by rw [k_send, same]) (by rw [k_send, same]) (by rw [k_send, same])
   -- The RTO range of the ACK stage's row.
   have rRange : 1000 ≤ r.rtt.rto.val ∧ r.rtt.rto.val ≤ 60000 := by
@@ -508,7 +508,7 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     intro finite
     rcases hcase with h | ⟨tm, h, -, -, hpF, -⟩
     · exact (waited h).floor (by rw [kNow]) (by rw [k_rtt, hcr.1]; have := rRange.1; omega)
-        (hNB.persist_floor at_ c inc hact) finite
+        env.probe_late (hNB.persist_floor at_ c inc hact) finite
     · exact absurd (hpersT.trans (by rw [h]; exact hpF)) finite
   case twExact =>
     intro tw

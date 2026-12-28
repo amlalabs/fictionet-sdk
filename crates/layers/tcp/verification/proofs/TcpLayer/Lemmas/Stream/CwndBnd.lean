@@ -60,8 +60,7 @@ sent in window. So each octet needs only its offset from SND.UNA below cwnd
 
 The offset below cwnd comes from where the segment was planned (`plan_cwnd_walk` on the row the
 plan was made on, `PreparedRowReady.plan_source`, with the same cwnd): new text within the
-send window and cwnd, a persist probe of one octet with nothing outstanding (`pos`: cwnd is not
-zero then), the segment owed again (`plan_first_room`: within cwnd past SND.UNA; at SND.UNA
+send window and cwnd, the segment owed again (`plan_first_room`: within cwnd past SND.UNA; at SND.UNA
 outside fast recovery `floor` gives cwnd >= SMSS >= the text), or a lost segment within cwnd
 (`plan_lost_room`). -/
 
@@ -100,7 +99,7 @@ theorem octet_of_cwnd (a : Agreed) (tr : List (Entry Msg)) (s : Segment) (c : Co
     (hak : ak = (sndState a (proj tr)).una)
     (hwin : let y := s.firstDataSeq + UInt32.ofNat i
       let off := (y - ak).toNat
-      off < w ∨ (w = 0 ∧ off = 0) ∨
+      off < w ∨ (w = 0 ∧ off = 0 ∧ sentBefore a (proj tr) y = true) ∨
       (sentBefore a (proj tr) y = true ∧ OrigInWindow a (proj tr) y ∧
         (sendCount a (proj tr) y = 1 ∨
           (if off < w then 0 else if lt32 y ak then (ak - y).toNat else off - w + 1) <
@@ -123,7 +122,7 @@ theorem octet_of_limited (a : Agreed) (tr : List (Entry Msg)) (s : Segment) (c :
     (hak : ak = (sndState a (proj tr)).una)
     (hwin : let y := s.firstDataSeq + UInt32.ofNat i
       let off := (y - ak).toNat
-      off < w ∨ (w = 0 ∧ off = 0) ∨
+      off < w ∨ (w = 0 ∧ off = 0 ∧ sentBefore a (proj tr) y = true) ∨
       (sentBefore a (proj tr) y = true ∧ OrigInWindow a (proj tr) y ∧
         (sendCount a (proj tr) y = 1 ∨
           (if off < w then 0 else if lt32 y ak then (ak - y).toNat else off - w + 1) <
@@ -358,8 +357,7 @@ theorem row_initial_count {nm : Nat} {x : Tx}
       omega
 
 /-- **`EmitStreamOblResidual.cwndBnd_new` at the emit**, from the row's facts: `floor` (a resend
-owed outside fast recovery has cwnd >= SMSS), `pos` (cwnd is not zero outside fast recovery or
-with nothing outstanding), `hlt` (Limited Transmit credit means Limited Transmit is allowed) and `hiw` (the initial
+owed outside fast recovery has cwnd >= SMSS), `pos` (cwnd is not zero outside fast recovery), `hlt` (Limited Transmit credit means Limited Transmit is allowed) and `hiw` (the initial
 window's segment count). The octets outstanding within the send queue are held by the log
 (`held`, from `RowMatchesInc.sent_before`). -/
 theorem row_cwndBnd_new {nm : Nat} {x : Tx}
@@ -381,9 +379,7 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
     (hsyn : x.seg.header.flags.syn = built.plan.flags.val.testBit 1)
     (floor : row.congestion.recovery ≠ .Fast → row.incarnation.resend ≠ .No →
       row.congestion.mss.val ≤ row.congestion.cwnd.val)
-    (pos : row.send.iss.val < row.send.max.val →
-      row.congestion.recovery ≠ .Fast ∨ row.send.max = row.send.una →
-      0 < row.congestion.cwnd.val)
+    (pos : row.congestion.recovery ≠ .Fast → 0 < row.congestion.cwnd.val)
     (htw_data : row.state = .TimeWait → x.seg.data = [])
     (hlt : row.state ≠ .TimeWait → established inc.agreed inc.proto = true →
       row.send_cold.limited_credit ≠ 0#u8 →
@@ -432,7 +428,6 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
     rw [hf] at hest
     simp at hest
   obtain ⟨_, huna, hnxt, hsynAcked, _⟩ := hrm.snd_sync four hissMax
-  have pos := pos hissMax
   have live : row.state ≠ .TimeWait := fun t => hd (htw_data t)
   have hlt := hlt live hest
   have hiw := hiw hest
@@ -485,7 +480,7 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
     rw [hev]; omega
   -- the text is at most one SMSS
   have hlen : built.plan.text.val ≤ row.incarnation.agreed.send_mss.val := by
-    rcases hpo with ⟨-, h0 | ⟨-, h1⟩ | ⟨h1, -, -, hm⟩ | ⟨-, -, -, -, -, h1, -⟩⟩ | ⟨-, h0⟩ |
+    rcases hpo with ⟨-, h0 | ⟨-, h1⟩ | ⟨-, -, -, -, -, h1, -⟩⟩ | ⟨-, h0⟩ |
         ⟨-, -, h1, -⟩ | ⟨-, h0, -⟩
     all_goals omega
   refine ⟨c, hc, ?_, hiw c hc, ?_⟩
@@ -565,7 +560,7 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
       · rw [hlt credit, pipeRoom]; rfl
       · omega
     rcases hwalk with ⟨hnew, _⟩ | ⟨hres, hfirstP⟩ | ⟨hres, hlostP⟩ | ⟨_, _, hretryP⟩
-    · -- new text, a persist probe, or Limited Transmit
+    · -- new text, text the persist timer lets go, or Limited Transmit
       obtain ⟨atNext, kind⟩ := hnew (Or.inl htext)
       have seqNext : built.plan.seq.val = row.incarnation.send.next.val := by
         rw [atNext, esend]
@@ -579,15 +574,10 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
         apply byCwnd
         have := Nat.min_le_right (TcpEffect.openWindow row.incarnation.send) src.incarnation.congestion.cwnd.val
         omega
-      rcases kind with syn | ⟨-, room⟩ | ⟨ht0, -, -⟩ | ⟨-, hmu, probe | room⟩ | ⟨lim, pipeRoom, -⟩
+      rcases kind with syn | ⟨-, room⟩ | ⟨ht0, -, -⟩ | ⟨-, -, room⟩ | ⟨lim, pipeRoom, -⟩
       · rw [TcpLayerTopTimersRowEmitActive.synMask_testBit, hnosyn] at syn; cases syn
       · exact cwndRoom room
       · rw [ht0] at htext; exact absurd htext (Nat.lt_irrefl 0)
-      · -- a persist probe of one octet: nothing outstanding
-        have hmuv : row.incarnation.send.max.val = row.incarnation.send.una.val := by rw [hmu]
-        have cwPos := pos (Or.inr hmu)
-        clear hpo
-        apply byCwnd; omega
       · exact cwndRoom room
       · clear hpo
         obtain ⟨atMax, credit, -, -, -, -, -, twoSeg, -⟩ := lim
@@ -603,7 +593,7 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
       have resendOwed : row.incarnation.resend ≠ .No := by
         rw [← eresend, hres]; intro h; cases h
       rcases room with ⟨-, -, notFast, hseqU, ht1, -⟩ | ⟨hle, -, hmssT, hcwRoom⟩
-      · have cwPos := pos (Or.inl notFast)
+      · have cwPos := pos notFast
         have hsv : built.plan.seq.val = row.incarnation.send.una.val := by rw [hseqU]
         apply byCwnd; omega
       · by_cases hgt : row.incarnation.send.una.val < built.plan.seq.val

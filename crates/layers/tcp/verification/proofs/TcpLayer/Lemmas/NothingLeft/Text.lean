@@ -1,3 +1,4 @@
+import RfcFormTcpUniqAccepted
 import TcpLayer.Lemmas.Late.SameSegments
 import TcpLayer.Lemmas.NothingLeft.AllAcked
 import TcpLayer.Lemmas.NothingLeft.SameScale
@@ -40,17 +41,28 @@ theorem all_sent_is_acked {net : Network} {cfg : LocalConfig} {a : Agreed} {tr :
     change 0 = _ at gap
     omega
 
-/-- Two readings with the same events, sends and Window Scale have the same text queued, once all sent is acknowledged. -/
+/-- The octets acknowledged are the same in two readings. -/
+theorem ackedStreamOffset_protoRel (a₁ a₂ : Agreed) {p₁ p₂ : List Event} (rel : Uniq.ProtoRel p₁ p₂) :
+    ackedStreamOffset a₁ p₁ = ackedStreamOffset a₂ p₂ := by
+  refine Uniq.foldl_withPrefix_congr rel.length (fun k e₁ e₂ at₁ at₂ acc => ?_) 0
+  obtain ⟨iss, una, -, acked⟩ := Uniq.sndState_core_eq a₁ a₂ (rel.take k)
+  have after := Uniq.sndState_core_eq a₁ a₂ (rel.take (k + 1))
+  rw [Uniq.withPrefix_take_snoc p₁ at₁, Uniq.withPrefix_take_snoc p₂ at₂, ZeroWindow.sndState_append,
+    ZeroWindow.sndState_append] at after
+  dsimp only
+  rw [iss, una, acked, after.2.1, after.2.2.2]
+
+/-- Two readings with the same sends have the same text queued, once all sent is acknowledged. -/
 theorem queued_same {net₁ net₂ : Network} {cfg₁ cfg₂ : LocalConfig} {a₁ a₂ : Agreed} {tr₁ tr₂ : List (Entry Msg)}
     (shape₁ : ShapeOk tr₁) (shape₂ : ShapeOk tr₂) (events₁ : ∀ pe ∈ withPrefix (proj tr₁), EventOk net₁ cfg₁ a₁ pe)
-    (events₂ : ∀ pe ∈ withPrefix (proj tr₂), EventOk net₂ cfg₂ a₂ pe) (same : proj tr₁ = proj tr₂)
-    (scale : windowScaleSeen (proj tr₁) = true → a₁.sndShift = a₂.sndShift) (sends : sendStream tr₁ = sendStream tr₂)
+    (events₂ : ∀ pe ∈ withPrefix (proj tr₂), EventOk net₂ cfg₂ a₂ pe) (rel : Uniq.ProtoRel (proj tr₁) (proj tr₂))
+    (sends : sendStream tr₁ = sendStream tr₂)
     (acked : (sndState a₂ (proj tr₂)).synAcked = true)
     (idle : (sndState a₂ (proj tr₂)).una = (sndState a₂ (proj tr₂)).nxt) : queued a₁ tr₁ = queued a₂ tr₂ := by
   have there := all_sent_is_acked shape₂ events₂ acked idle
-  rw [← same, ← sndState_same_shift scale] at acked idle
-  have here := all_sent_is_acked shape₁ events₁ acked idle
-  rw [(TcpLayerLate.SameProto.of_scale scale).acked, same] at here
+  obtain ⟨-, una, nxt, synAcked⟩ := Uniq.sndState_core_eq a₁ a₂ rel
+  have here := all_sent_is_acked shape₁ events₁ (synAcked.trans acked) ((una.trans idle).trans nxt.symm)
+  rw [ackedStreamOffset_protoRel a₁ a₂ rel, Uniq.ourFinSeq_protoRel rel] at here
   unfold queued written
   rw [sends]
   omega

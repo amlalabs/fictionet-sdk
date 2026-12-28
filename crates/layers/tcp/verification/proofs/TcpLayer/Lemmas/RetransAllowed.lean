@@ -90,7 +90,7 @@ theorem retransmission_allowed_spec {B E : Type}
     let zwp : Bool := !syn && (row.incarnation.send.window == 0#u64)
     let zwpAnswered : Prop :=
       row.incarnation.send.una ≠ row.incarnation.send.iss ∧ row.incarnation.send.window = 0#u64 ∧
-        row.incarnation.probe_answered = conn.Answered.Yes
+        TcpEffect.resendAnswered row = true
     let since : U64 :=
       if zwp then row.incarnation.retrans.probe_since else row.incarnation.retrans.retry_since
     let r2 : U64 := if syn then row.incarnation.retrans.r2_syn_ms else row.settings.r2_ms

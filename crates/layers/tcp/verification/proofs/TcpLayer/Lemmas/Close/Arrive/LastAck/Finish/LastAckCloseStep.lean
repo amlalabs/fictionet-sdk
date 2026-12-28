@@ -623,6 +623,7 @@ theorem lastAck_close_step
       (paws := hRows.paws_used.last hnames_sub hcs_eq hcs'_nm (fun n ne _ => hcs'_ne n ne) rfl)
       (sends := hRows.sends_covered.quiet hnames_sub hcs_eq hcs'_nm (fun n ne _ => hcs'_ne n ne) rfl
         (hincF_proto.trans (List.append_assoc _ _ _)))
+      (kept := hRows.timers_kept.records_key currentFrame |>.append)
       (firsts := hRows.first_values.last hnames_sub hcs_eq hcs'_nm (fun n ne _ => hcs'_ne n ne) fun old => by
         rw [hincF_proto, List.append_assoc]
         refine old.grow fun none_ => ?_
@@ -793,7 +794,7 @@ theorem lastAck_close_step
     have hes_split : es = [CallsEv.host (HostEv.conn nmId x1)] ++
         ((qs.map reactTag).map fun y => CallsEv.host (HostEv.conn nmId y)) ++
         [.queueReport nmId x.t .closedNormally] := rfl
-    refine ⟨⟨⟨cs', hR'⟩, ⟨_, hQ'.owed_match.choose_spec.1⟩,
+    refine ⟨⟨⟨cs', hR', hRows'.timers_kept⟩, ⟨_, hQ'.owed_match.choose_spec.1⟩,
         ⟨_, hQ'.pending_reports_match.choose_spec.1⟩, hClk'.non_decreasing, unmatched,
         TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
       pathAndReceiveOk_append hrel.kept.allowed.2.2.2.2.2.2 quietEs receiveEs⟩, ?_, ?_, ?_, ?_⟩

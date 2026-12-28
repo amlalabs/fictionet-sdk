@@ -11,6 +11,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Log.ProbeTimedOut
 
 /-! # Pure `TcpProtoSpec` burst-tail, `lastTrigger`, and `CongestionStepOk` helpers (`TcpLayerTopDataProcTail`)
 
@@ -111,6 +112,8 @@ private theorem react_ne_timer {e : Entry Message} (hr : e.isReaction = true) (t
     e ≠ .timerExpired t := by intro h; subst h; simp [Entry.isReaction] at hr
 private theorem react_ne_user {e : Entry Message} (hr : e.isReaction = true) (t : Nat) (c : UserCall) :
     e ≠ .user t c := by intro h; subst h; simp [Entry.isReaction] at hr
+private theorem react_ne_probe {e : Entry Message} (hr : e.isReaction = true) (t : Nat) :
+    e ≠ .probeExpired t := by intro h; subst h; simp [Entry.isReaction] at hr
 
 private theorem index_lt_tr_of_ne_head_not_react {tr : List (Entry Message)} {head : Entry Message}
     {rs : List (Entry Message)} {i : Nat} {e0 : Entry Message}
@@ -129,10 +132,11 @@ private theorem index_lt_tr_of_ne_head_not_react {tr : List (Entry Message)} {he
     rw [hd, List.getElem?_cons_succ] at hi
     exact hne_rs e0 (List.mem_of_getElem? hi) rfl
 
-/-- All 6 tail-obligation hypotheses needed by `endpointTraceUntimed_snoc_nonWireReact`
+/-- All 7 tail-obligation hypotheses needed by `endpointTraceUntimed_snoc_nonWireReact`
 and `endpointTraceUntimed_snoc_cwndReduced` hold automatically on `tr ++ head :: rs`
 when `tr` has `NoPendingEndpointObligations`, every entry in `rs` is a reaction,
-and `head` creates no pending close/ICMP/R2/userTimeout-close obligation. -/
+and `head` creates no pending close/ICMP/R2/userTimeout-close obligation and is no
+expiry of the probes' timer. -/
 theorem burst_tail_obligations {cookie : Bool} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool}
     {head : Entry Message} {rs : List (Entry Message)}
@@ -146,7 +150,9 @@ theorem burst_tail_obligations {cookie : Bool} {cfg : EndpointConfig} {a : Agree
       ∀ y, earliestRtoPosition a tr = some y →
       ∀ r2, (thresholds cfg a tr y).2 = some r2 →
       r2ReachedAtTimeout a tr y t r2 = true → probesAnswered a (proj tr) = false → False)
-    (hhead_no_ut : ∀ t, head = .timerExpired t → userTimeoutExpiredAt a tr t = false) :
+    (hhead_no_ut : ∀ t, head = .timerExpired t → userTimeoutExpiredAt a tr t = false)
+    (hhead_no_probe : ∀ t, ¬ probeTimedOut a (tr ++ [head]) tr.length t := by simp [probeTimedOut])
+    (hhead_no_expiry : ∀ t, head ≠ .probeExpired t := by exact nofun) :
     let tr1 := tr ++ head :: rs
     (∀ i, i + 1 = tr1.length →
       (∀ x m, tr1[i]? = some (.received x m) → x.d.action = .reset → False) ∧
@@ -158,22 +164,25 @@ theorem burst_tail_obligations {cookie : Bool} {cfg : EndpointConfig} {a : Agree
       ∀ y, earliestRtoPosition a (tr1.take i) = some y →
       ∀ r2, (thresholds cfg a (tr1.take i) y).2 = some r2 →
       r2ReachedAtTimeout a (tr1.take i) y t0 r2 = true → probesAnswered a (proj (tr1.take i)) = false → False) ∧
+    (∀ i t0, i + 1 = tr1.length → probeTimedOut a tr1 i t0 →
+      ∀ r2, (windowThresholds cfg (tr1.take i)).2 = some r2 →
+      windowProbesReached a (tr1.take (i + 1)) t0 r2 = true → windowProbesAnswered a (tr1.take i) = false → False) ∧
     (∀ i t0, tr1[i]? = some (.user t0 .close) →
       connectionLive a (tr1.take i) reopened = true →
       (phase a (proj (tr1.take i)) = .start ∨ phase a (proj (tr1.take i)) = .synSent) →
       i + 1 < tr1.length ∧ (0 < queued a (tr1.take i) → i + 2 < tr1.length)) ∧
-    (∀ i t0, tr1[i]? = some (.timerExpired t0) →
+    (∀ i t0, (tr1[i]? = some (.timerExpired t0) ∨ tr1[i]? = some (.probeExpired t0)) →
       userTimeoutExpiredAt a (tr1.take i) t0 = true → i + 2 < tr1.length) ∧
     (∀ i t0, i + 1 = tr1.length → tr1[i]? = some (.wire (.closed t0 .timeout)) →
       userTimeoutExpiredAt a (tr1.take i) t0 = true → False) := by
   dsimp only
-  rcases hnp with ⟨h1, h2, _, h4, h5, h6, _, _, _, _, h11, _⟩
+  rcases hnp with ⟨h1, h2, _, h4, h5, h6, _, _, _, _, _, h12, _⟩
   have hlen1 : (tr ++ head :: rs).length = tr.length + 1 + rs.length := by simp; omega
   have hget_lt : ∀ {i}, i < tr.length → (tr ++ head :: rs)[i]? = tr[i]? :=
     fun hi => List.getElem?_append_left hi
   have htake_le : ∀ {i}, i ≤ tr.length → (tr ++ head :: rs).take i = tr.take i :=
     fun hi => List.take_append_of_le_length hi
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i hi_end
     refine ⟨?_, ?_⟩
     · intro x m hi hact
@@ -207,6 +216,19 @@ theorem burst_tail_obligations {cookie : Bool} {cfg : EndpointConfig} {a : Agree
       have hhead : head = .timerExpired t0 := Option.some.inj hi
       rw [htake_le (Nat.le_refl _), List.take_length] at heo hr2 hreach hpa
       exact hhead_no_r2 t0 hhead y heo r2 hr2 hreach hpa
+  · intro i t0 hi_end hi _ _ _ _
+    by_cases hlt : i < tr.length
+    · omega
+    obtain rfl : i = tr.length := by
+      by_contra hne
+      have past : (tr ++ head :: rs)[i]? = rs[i - (tr.length + 1)]? := by
+        rw [List.getElem?_append_right (by omega), show i - tr.length = i - (tr.length + 1) + 1 by omega,
+          List.getElem?_cons_succ]
+      rcases hi.expired with hi | hi <;> rw [past] at hi
+      · exact react_ne_timer (hreact _ (List.mem_of_getElem? hi)) t0 rfl
+      · exact react_ne_probe (hreact _ (List.mem_of_getElem? hi)) t0 rfl
+    refine hhead_no_probe t0 (probeTimedOut_of_take_eq ?_ hi)
+    simp [List.take_append]
   · intro i t0 hi hlive hph
     have hlt : i < tr.length := index_lt_tr_of_ne_head_not_react hi
       (fun h => hhead_no_user t0 .close h.symm)
@@ -219,9 +241,13 @@ theorem burst_tail_obligations {cookie : Bool} {cfg : EndpointConfig} {a : Agree
     by_cases hlt : i < tr.length
     · rw [hget_lt hlt] at hi
       rw [htake_le (Nat.le_of_lt hlt)] at hexp
-      have := h11 i t0 hi hexp
+      have := h12 i t0 hi hexp
       omega
-    · have heq : i = tr.length := by
+    · rcases hi with hi | hi
+      swap
+      · exact absurd (index_lt_tr_of_ne_head_not_react hi (fun h => hhead_no_expiry t0 h.symm)
+          (fun r hr => (react_ne_probe (hreact r hr) t0).symm)) hlt
+      have heq : i = tr.length := by
         by_contra hne
         have hlen := (List.getElem?_eq_some_iff.mp hi).1; simp at hlen
         rw [List.getElem?_append_right (by omega)] at hi

@@ -24,7 +24,7 @@ private theorem TextTimed.of_called (timed : TextTimed mem s)
   .of_rows rel' fun off i row slot rests => by
     obtain ⟨old, prior, kept⟩ := kept.back i row slot
     obtain ⟨time, before⟩ := kept (una_ordered rel prior) rests
-    refine (before off).symm.imp (fun runs _ far _ => (runs far).elim) fun before => ?_
+    refine (before off).symm.imp (fun runs _ _ _ far _ => (runs far).elim) fun before => ?_
     exact (time _ (timed (Bool.eq_false_iff.mpr fun on => nomatch off.symm.trans (mark on)) i old prior before)).later
       (clock_grows rel rel')
 

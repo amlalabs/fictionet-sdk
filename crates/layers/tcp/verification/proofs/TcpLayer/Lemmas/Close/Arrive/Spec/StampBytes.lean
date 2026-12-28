@@ -98,7 +98,8 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
           incarnation.idle := TcpLayerSettleIdle.idleOf c.settings,
           incarnation.retrans := { c.incarnation.retrans with
             una_since := c.now, retry_since := c.now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
-            r1_advised := false, probe_at := seq.FAR, negative_advice_owed := false },
+            r1_advised := false, probe_ms := 0#u64, probe_owed := conn.Probe.No,
+            negative_advice_owed := false },
           incarnation.karn := conn.KarnRtt.OFF,
           incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
           incarnation.send_cold := conn.SendCold.EMPTY,
@@ -171,7 +172,8 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
     incarnation.idle := TcpLayerSettleIdle.idleOf c.settings,
     incarnation.retrans := { c.incarnation.retrans with
       una_since := c.now, retry_since := c.now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
-      r1_advised := false, probe_at := seq.FAR, negative_advice_owed := false },
+      r1_advised := false, probe_ms := 0#u64, probe_owed := conn.Probe.No,
+            negative_advice_owed := false },
     incarnation.karn := conn.KarnRtt.OFF,
     incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
     incarnation.send_cold := conn.SendCold.EMPTY,
@@ -182,7 +184,7 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
     incarnation.recv_cold := conn.RecvCold.EMPTY,
     incarnation.cc := { cubic := congestion.Cubic.INITIAL } }
   obtain ⟨idl0, w0, harm0, hidl0v, hw0v⟩ := arm_idle_general_spec iR iM eR eM c_pre_idle
-  have hka0 : keepAliveVal c_pre_idle = seq.FAR := by simp [keepAliveVal, TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.eligibleFlag, c_pre_idle, hclosed]
+  have hka0 : keepAliveVal c_pre_idle = seq.FAR := by simp [keepAliveVal, TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.readyFlag, TcpEffect.eligibleFlag, c_pre_idle, hclosed]
   have hut0 : userTimeoutVal c_pre_idle = seq.FAR := by
     unfold userTimeoutVal TcpEffect.userTimeoutAt TcpEffect.inactive
     simp [c_pre_idle, hclosed]

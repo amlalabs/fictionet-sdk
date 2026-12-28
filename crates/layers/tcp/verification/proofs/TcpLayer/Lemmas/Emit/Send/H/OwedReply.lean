@@ -46,6 +46,7 @@ open TcpLayerTopEmitSendCtx
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
+open TcpLayerTopTimersRowEmitResidual (fin_bit_of_no_syn_fin and_fin_of_no_syn_fin)
 
 namespace TcpLayerTopEmitSendHOwedReply
 
@@ -104,17 +105,6 @@ theorem syn_no_fin_data
   apply List.eq_nil_of_length_eq_zero
   rw [C.hdlen, htext]
   rfl
-
-/-- The FIN bit is clear when neither SYN nor FIN is set. -/
-theorem fin_bit_of_no_syn_fin {f : U8} (h : (f &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) :
-    f.val.testBit 0 = false := by
-  have hv := congrArg UScalar.val h
-  rw [UScalar.val_and, UScalar.val_or] at hv
-  have hs : arrive.SYN.val = 2 := arrive.SYN_val
-  have hf : arrive.FIN.val = 1 := arrive.FIN_val
-  rw [hs, hf] at hv
-  have := congrArg (fun n => Nat.testBit n 0) hv
-  simpa [Nat.testBit_and] using this
 
 /-- Before the log has an ISS, a non-SYN segment carries no FIN and no text: the row's SYN
 has not gone (`snd_sync`), so SND.NXT = SND.MAX = ISS, where a row outside TIME-WAIT plans
@@ -224,25 +214,11 @@ theorem syn_ack_of_owed_ack
         apply C.hrm0.no_owed_rst o
         rw [how, ho]; simp
 
-/-- The FIN bit masked alone is clear when neither SYN nor FIN is set. -/
-theorem and_fin_of_no_syn_fin {f : U8} (h : (f &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) :
-    (f &&& arrive.FIN) = 0#u8 := by
-  have hb := fin_bit_of_no_syn_fin h
-  apply UScalar.eq_of_val_eq
-  rw [UScalar.val_and]
-  have hf : arrive.FIN.val = 1 := arrive.FIN_val
-  rw [hf, Nat.and_one_is_mod]
-  rw [Nat.testBit_zero] at hb
-  have h0 : (0#u8).val = 0 := rfl
-  rw [h0]
-  simp only [decide_eq_false_iff_not] at hb
-  omega
-
 /-- An `.ackData` owed is answered at SND.NXT of the log without SYN (`ReplyOk` `.ackData`).
 Owed, it means SND.NXT = SND.MAX = SND.UNA past ISS and no resend owed (`owed_sync`).
 The plan is no SYN: a SYN goes only at SND.NXT = ISS. A plan with
-text, SYN or FIN starts at SND.NXT (`plan_start`, no resend owed); any other is no keep-alive,
-which goes only with no ACK owed (`ka_exact`), so it starts at or above SND.NXT and at or below
+text, SYN or FIN starts at SND.NXT (`plan_start`, no resend owed); any other asks for no answer,
+which goes only with no ACK owed (`askDue`), so it starts at or above SND.NXT and at or below
 SND.MAX (`seq_le_max`). Either way at SND.MAX, the log's SND.NXT (`snd_sync`). -/
 theorem ack_data_of_owed
     (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
@@ -287,8 +263,8 @@ theorem ack_data_of_owed
           change s'.built.plan.seq.val < row.send.next.val; omega
         have belowUna : s'.built.plan.seq.val < row.incarnation.send.una.val := by
           change s'.built.plan.seq.val < row.send.una.val; omega
-        have hk := (C.ready.plan_facts.ka_exact belowNext belowUna htext (and_fin_of_no_syn_fin hsf)).2.2
-        change row.ack_owed = false at hk
+        have hk : row.ack_owed = false := TcpEffect.ack_not_owed_of_askDue
+          (C.ready.plan_facts.asks belowNext belowUna htext (and_fin_of_no_syn_fin hsf)).1
         rw [hao] at hk; cases hk
     refine ⟨hackF, hsynF, C.hno_rst, ?_, hRcv⟩
     rw [hnxt, C.hseq, hseqmax]

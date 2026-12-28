@@ -77,7 +77,7 @@ theorem rowRecovery_of_open_tail (lwB : PoolProofs.Lawful iR iM)
     (fastGate : TcpLayerTopRowRecovery.FastGate c5 inc → TcpLayerTopRowRecovery.FastGate c6 inc)
     (resend : c6.incarnation.resend = c5.incarnation.resend)
     (settings : c6.settings.reports = c5.settings.reports := by rr_keep)
-    (answered : c6.probe_answered = c5.probe_answered := by rr_keep)
+    (answered : TcpEffect.resendAnswered c6 = TcpEffect.resendAnswered c5 := by rr_keep)
     (iwRow : TcpLayerTopRowIwCount.IwCount c5 inc → TcpLayerTopRowIwCount.IwCount c6 inc := by iw_row)
     (ltRow : TcpLayerTopRowIwCount.LtCredit c5 inc → TcpLayerTopRowIwCount.LtCredit c6 inc := by lt_row) :
     TcpLayerTopRowRecovery.RowRecovery c6 inc := by

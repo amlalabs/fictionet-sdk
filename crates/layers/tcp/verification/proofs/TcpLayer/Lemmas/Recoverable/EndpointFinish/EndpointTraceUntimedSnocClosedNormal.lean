@@ -80,7 +80,7 @@ theorem endpointTraceUntimed_snoc_closed_normal
      hAbortCall, hRecvData, hAbortClose, hRefused, hCloseCall,
      hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer, hChallenge, hIsn⟩
   rcases hno with
-    ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
+    ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2, hNoProbe,
      hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
   refine ⟨?_, ?_, hCfgV, hTsEq, hvalid',
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
@@ -140,35 +140,40 @@ theorem endpointTraceUntimed_snoc_closed_normal
     have hklt := (List.getElem?_eq_some_iff.mp hk).1
     exact ⟨k, hik, by rwa [reactionEnd_snoc_nonReaction tr e hnr hjlt], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
   · exact r1Ok_snoc_nonSend cfg a tr e (by intro x m; simp [e]) hR1
-  · exact hR2.snoc_nonSend (by intro x m; simp [e]) hNoR2
+  · exact hR2.snoc_nonSend (by intro x m; simp [e]) ⟨hNoR2, hNoProbe⟩
   · intro i ti c hct hi
     have hilt := lt_of_getElem?_snoc_ne hi (hne_to ti c hct).symm
     rw [getElem?_snoc_lt hilt] at hi
     rw [take_snoc_le tr e (by omega)]
     rcases hTimClose i ti c hct hi with
-      ⟨j, te, y, r2, hir, hj, hpa, heo, hr2, hreach, hsyn⟩ | h2 | h3
+      ⟨j, te, y, r2, hir, hj, hpa, heo, hr2, hreach, hsyn⟩ |
+        ⟨hct', j, te, r2, hir, hj, hww, hpa, hr2, hreach⟩ | h3
     · have hjlt := lt_of_inResponse hir
       left
       refine ⟨j, te, y, r2, by rwa [inResponse_snoc_le tr e (by omega)],
         by rwa [getElem?_snoc_lt (by omega)], ?_⟩
       rw [take_snoc_le tr e (by omega)]
       exact ⟨hpa, heo, hr2, hreach, hsyn⟩
-    · exact Or.inr (Or.inl h2)
+    · have hjlt := lt_of_inResponse hir
+      refine Or.inr (Or.inl ⟨hct', j, te, r2, by rwa [inResponse_snoc_le tr e (by omega)],
+        (probeTimedOut_append (by omega)).mpr hj, ?_⟩)
+      rw [take_snoc_le tr e (by omega)]
+      exact ⟨hww, hpa, hr2, hreach⟩
     · exact Or.inr (Or.inr h3)
   · intro pe hpe; rw [prefixes_snoc, List.mem_append, List.mem_singleton] at hpe
     rcases hpe with h | rfl; exact hKeepAlive pe h; trivial
   · refine ⟨fun pe hpe => by
       rw [prefixes_snoc, List.mem_append, List.mem_singleton] at hpe
       rcases hpe with h | rfl; exact hCongRec.1 pe h; trivial,
-      fun i ti hi hest hcs heo hprobe j x m hij hj hss hdata => ?_,
+      fun i ti hi hest hcs heo j x m hij hj hss hdata => ?_,
       fun i x m hi hacks hrec hlep pc hpc j s n hij hj hss hdata => ?_,
       fun i ti lim hi pc hpc hcap j s n hij hj hss hdata => ?_⟩
     · have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
       rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hjlt] at hj
-      rw [take_snoc_le tr e (by omega)] at hest hcs heo hprobe
+      rw [take_snoc_le tr e (by omega)] at hest hcs heo
       rw [take_snoc_le tr e (by omega)] at hss
       obtain ⟨k, tk, cv, hik, hkj, hk, hcwnd, hss2⟩ :=
-        hCongRec.2.1 i ti hi hest hcs heo hprobe j x m hij hj hss hdata
+        hCongRec.2.1 i ti hi hest hcs heo j x m hij hj hss hdata
       exact ⟨k, tk, cv, hik, hkj, by rwa [getElem?_snoc_lt (by omega)], hcwnd,
         fun hnr0 => by rw [take_snoc_le tr e (by omega)] at hnr0 ⊢; exact hss2 hnr0⟩
     · have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
@@ -239,7 +244,7 @@ theorem endpointTraceUntimed_snoc_closed_normal
     exact ⟨k, tk, cv, hik, hkj, by rwa [getElem?_snoc_lt (by omega)],
       by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)]⟩
   · refine ⟨fun i ti cv pc hi hcv hlt hrec hect j x m hij hj hnsyn hnd hnp => ?_,
-      fun i ti hi hest hect hflight hprobe j x m hij hj hnsyn hnd hnp => ?_,
+      fun i ti hi hest hect hflight j x m hij hj hnsyn hnd hnp => ?_,
       fun i x m pc hi hact hece hest hmay hect hcv hcwnd hred j s n hij hj hnsyn hnd hnp => ?_,
       fun i ti hi => ?_⟩
     · have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
@@ -250,9 +255,9 @@ theorem endpointTraceUntimed_snoc_closed_normal
       exact ⟨k, tk, hik, hkj, by rwa [getElem?_snoc_lt (by omega)]⟩
     · have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
       rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hjlt] at hj
-      rw [take_snoc_le tr e (by omega)] at hest hect hflight hprobe
+      rw [take_snoc_le tr e (by omega)] at hest hect hflight
       rw [take_snoc_le tr e (by omega)] at hnd hnp
-      obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect hflight hprobe j x m hij hj hnsyn hnd hnp
+      obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect hflight j x m hij hj hnsyn hnd hnp
       exact ⟨k, tk, hik, hkj, by rwa [getElem?_snoc_lt (by omega)]⟩
     · have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
       rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hjlt] at hj
@@ -509,7 +514,10 @@ theorem endpointTraceUntimed_snoc_closed_normal
   · intro pe hpe; rw [prefixes_snoc, List.mem_append, List.mem_singleton] at hpe
     rcases hpe with h | rfl; exact hSynReq pe h; trivial
   · refine ⟨fun i ti hi hexp => ?_, fun i ti hi hexp _ => ?_⟩
-    · have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
+    · have hilt : i < tr.length := by
+        rcases hi with hi | hi
+        · exact lt_of_getElem?_snoc_ne hi (by simp [e])
+        · exact lt_of_getElem?_snoc_ne hi (by simp [e])
       rw [getElem?_snoc_lt hilt] at hi; rw [take_snoc_le tr e (by omega)] at hexp
       have hi2 := hNoUtExp i ti hi hexp
       refine ⟨fun _ => ?_, fun _ => ?_⟩

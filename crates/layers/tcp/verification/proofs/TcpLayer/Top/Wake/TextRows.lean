@@ -49,14 +49,22 @@ private theorem textCounts (rel : TcpRel mem laws config key cookieKey deviceMtu
   obtain ⟨-, -, last, matched⟩ := id active
   have whole := rows.rows.slot_wf i row slot
   have wf := whole.connected four
+  have row_reads := rows.reads slot last
+  have notFast := TcpLayerTopTimersOfferRow.notFast_of_idle reads last matched four wf rests.una waits.1
+  have quiet : ¬ Probes row := fun probes =>
+    rests.window (TcpEffect.probing_iff.mp ((matched.window_probe_sync.asks four live).probing probes)).1
   exact {
     from_ with
     counted := (due.window_waits i row inc active).counted live ⟨waits.1, waits.2.1⟩
     sack := whole.sack_board
     mss := wf.congestion_wf.1
     retry_end := whole.flight.bounds.retry_end_le
-    not_fast := TcpLayerTopTimersOfferRow.notFast_of_idle reads last matched four wf rests.una waits.1
-    mss_pos := ((rows.reads slot last).mss_pos four).trans_le (matched.smss_le_send_mss four)
+    not_fast := notFast
+    smss_pos := row_reads.mss_pos four
+    cwnd_pos := (row_reads.mss_pos four).trans_le ((row_reads.cwnd_floor four).2 notFast)
+    unprobed := (no_probe quiet).1
+    unowed := (no_probe quiet).2
+    mss_pos := (row_reads.mss_pos four).trans_le (matched.smss_le_send_mss four)
     initial := whole.initial_none }
 
 /-- Rows that keep it so rest as before. -/

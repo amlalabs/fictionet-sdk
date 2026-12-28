@@ -182,7 +182,7 @@ theorem arrive_ack_with_karn_kept
     exact Nat.lt_irrefl _ synAcked
   obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
     iR iM eR eM c seg sack sack_len ack lifted inside notSynReceived
-  obtain ⟨step, actual, accepted, _, _, _, _, _, _, _, _, _, _, _, _, _, kept, _⟩ :=
+  obtain ⟨step, actual, accepted, _, _, _, _, _, _, _, _, _, _, _, kept, _⟩ :=
     accept_ack_sync_detail_spec iR iM eR eM lwB lwE c seg sack sack_len ack hir
       hstate hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge
       huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
@@ -230,7 +230,7 @@ theorem arrive_ack_with_karn_kept_syn
   obtain ⟨wnd, hwnd, -⟩ :=
     TcpEffect.offered_by_val iR iM eR eM c seg hsh
   obtain ⟨cm, -, -, hcms1, hrun⟩ := initial ⟨synEdge, advancing⟩ wnd pos hpos hwnd
-  obtain ⟨step, actual, accepted, _, _, _, _, _, _, _, _, _, _, _, _, _, kept, _⟩ :=
+  obtain ⟨step, actual, accepted, _, _, _, _, _, _, _, _, _, _, _, kept, _⟩ :=
     accept_ack_sync_detail_spec iR iM eR eM lwB lwE
       { c with incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := TcpEffect.ackOfSynSend c.send wnd pos ack }
       seg sack sack_len ack ⟨Nat.le_trans (Nat.sub_le _ _) (Nat.le_of_lt advancing), hack_le⟩

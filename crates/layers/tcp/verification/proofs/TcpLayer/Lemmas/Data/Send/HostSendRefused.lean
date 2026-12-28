@@ -233,6 +233,7 @@ theorem send_refused_live_step
       (fun p _ => by
         cases p <;> first
           | exact hnow_mono
+          | exact ⟨rfl, id⟩
           | repeat' constructor)
       TcpLayerTopDataUserKept.dataUserKept
       (TcpLayerTopDataUserKept.dataUser_log_kept (tcpNameId nm) l last hent_du
@@ -343,11 +344,10 @@ theorem send_refused_live_step
       h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq]) (by rw [hrow'_eq])
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
-      (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
+      (by rw [hrow'_eq]) (by rw [hrow'_eq]) (.of_same (by rw [hrow'_eq]) (by rw [hrow'_eq]) fun x => by rw [hrow'_eq]; exact x) (by rw [hrow'_eq])
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq]; exact hnow_le)
       (by rw [hrow'_eq])
       (fun x => by rw [hrow'_eq]; exact x) (fun x => by rw [hrow'_eq]; exact x)
-      (fun x => by rw [hrow'_eq]; exact x)
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
       (by rw [hrow'_eq]) (by rw [hrow'_eq])
       (by

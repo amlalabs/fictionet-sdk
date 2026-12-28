@@ -98,8 +98,11 @@ theorem endpointTrace_abandoned_report {Secret : Type}
       obtain rfl := tailIndex hi
       rw [tail] at found
       cases found
+    · intro i _ hi found
+      obtain rfl := tailIndex hi
+      rcases found with ⟨found, -⟩ | ⟨found, -⟩ <;> rw [tail] at found <;> cases found
     · exact noPending.2.2.2.2.1
-    · exact noPending.2.2.2.2.2.2.2.2.2.2.1
+    · exact noPending.2.2.2.2.2.2.2.2.2.2.2.1
     · intro i _ hi found
       obtain rfl := tailIndex hi
       rw [tail] at found
@@ -208,8 +211,11 @@ theorem endpointTrace_abandoned_wire_report {Secret : Type}
     exact ((lastNotInput i hi).2.2.1 ti ie found).elim
   · intro i te hi found
     exact ((lastNotInput i hi).2.2.2 te found).elim
+  · intro i tp hi found r2 threshold reached unanswered
+    have := noPending.2.2.2.2.2.2.1 i tp found r2 threshold reached unanswered
+    omega
   · exact noPending.2.2.2.2.1
-  · exact noPending.2.2.2.2.2.2.2.2.2.2.1
+  · exact noPending.2.2.2.2.2.2.2.2.2.2.2.1
   · intro i tc hi found
     exact ((lastNotInput i hi).2.1 tc .timeout found).2.2.elim rfl
   · intro _ _ impossible; cases impossible
@@ -410,9 +416,6 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
       rto_armed := fun t0 h => by
         rw [hproto] at h
         simp [earliestOutstanding, sndState, withPrefix, withPrefixAux, SndState.init] at h,
-      zwp_armed := fun b h => by
-        rw [hproto] at h
-        simp [peerAckWindow, sndState, withPrefix, withPrefixAux, SndState.init] at h,
       fin_progress := (fun h => by cases h),
       unsent_progress := fun h => absurd h hnft }
   · exact incReopens_end_next inc (endInc inc x m) (listenNext inc x m) init hrec.2.2.2.1 hnres rfl

@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Handshake.Cookie.Shape
 import TcpLayer.Lemmas.Data.HostBurst.InternalConnEvFlatMapEmpty
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
+import TcpLayer.Lemmas.Handshake.TimersKept
 
 /-!
 # The calls-log events of a seated cookie confirmation
@@ -15,6 +16,7 @@ These are the facts the host groups of `TcpTopRel` read from the new events:
 
 * `quiet_open`: every host event is a non-OPEN event of `nm` at `y.t`;
 * `time_open`, `at_open`: every event is at `y.t`;
+* `open_keeps_none`: no event is a refused segment that is kept;
 * `owedState_append_open`: the owed-reply state is unchanged;
 * `pendingReports_append_open`, `pendingReports_append_open_reports`: the
   pending reports change only by the reaction's report events;
@@ -105,6 +107,12 @@ theorem at_open {receiveBytes : Usize} {key : Std.Array U8 32#usize} {t : Nat}
   simp only [tcpHostForm, HostCalls.form] at time
   rw [time_open synAt synAckAt hrest e member, Option.some.injEq] at time
   rw [← time, hxt]
+
+/-- No event is a refused segment that is kept. -/
+theorem open_keeps_none (hrest : ∀ e ∈ rest, IsInternalConnEv nm y.t e) (nm' : Nat) (pair : Pair Address) (tx : Tx)
+    (more : SendMore) (reason : IpRefusal) :
+    .unsentSeg nm' pair tx more reason false ∉ openEvs nm p r rm s sm y ym ++ rest := fun member =>
+  internal_keeps_none hrest _ _ _ _ _ (by simpa [openEvs, rebuiltRxEv, rebuiltTxEv, procEv] using member)
 
 /-- The rebuilt pair leaves the owed-reply state as it was. -/
 theorem owedState_append_rebuilt (l : List (CallsEv Msg)) :

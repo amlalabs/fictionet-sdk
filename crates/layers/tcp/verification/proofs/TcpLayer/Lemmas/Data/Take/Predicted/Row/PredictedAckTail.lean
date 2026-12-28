@@ -326,7 +326,7 @@ theorem predicted_data_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
     show (tsAfter y seg.stamps).reports = row.reports
     rw [tsAfter_reports, hyeq, hc1]
   · have still := tsAfter_waited (TcpLayerTopInv.update_window_waited _ _ _ _ windowed) seg.stamps
-    refine owing_waited (TcpLayerTopInv.waitedRow_still still ?_ ?_ ?_ ?_ ?_ persist) u <;> rw [hc2eq]
+    refine owing_waited (TcpLayerTopInv.waitedRow_still still ?_ ?_ ?_ ?_ ?_ ?_ ?_ persist) u <;> rw [hc2eq]
   -- the predicted path's run
   have hoff' : core.convert.num.FromU64U16.from window <<< a.send_shift = ok off := by
     rw [← hseg_w, ha]; rw [hc1] at hoff; exact hoff

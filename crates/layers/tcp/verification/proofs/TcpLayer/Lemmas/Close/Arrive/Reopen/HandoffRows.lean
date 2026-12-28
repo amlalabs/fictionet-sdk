@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.Close.Arrive.Reopen.TakeGeneralAcceptedHandoff
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffRecords
 import TcpLayer.Lemmas.Close.Log
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.TimersKept
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopRecoverable
@@ -218,6 +219,7 @@ theorem handoff_rows_inv
     (receipt : HostHandoffAtOffset (toHostLog lf) after (slotRecordId listener accepted)
       (total listenerPre) opened)
     (boundary : receipt.index = (toHostLog l).length)
+    (grows : TimerRunsWhileKept after l → TimerRunsWhileKept after lf)
     (donorFloor : UInt32.ofNat ((accepted.reopen.prev_max.val - 1) % 4294967296) =
       (sndState receipt.previous.agreed (proj (entries receipt.previousLog))).nxt - 1) :
     RowsInv mem laws config tcpKey cookieKey deviceMtu final after lf ∧
@@ -343,9 +345,22 @@ theorem handoff_rows_inv
           exact Or.inr openedFirst
       · rw [frame.other_records nd nl] at member
         exact Or.inl ⟨n, old, c, member, rfl, rfl⟩)
+  have apart : listenerId ≠ donorId := fun same =>
+    run.distinct (congrArg fictionet_interface_streams.tcp.TcpName.row (tcpNameId_inj same))
+  -- first the donor's record closes, then the listener's opens
+  have timers : TimerRunsWhileKept after l :=
+    (rows.timers_kept.last (cs' := Function.update cs donorId (donorPre ++ [retired])) donorRecord
+        (Function.update_self ..) (TcpLayerTopRecoverable.subLog_length_last reads donorNamed donorRecord) rfl rfl
+        (fun _ _ => rfl) fun n ne _ => Function.update_of_ne ne ..).of_listen
+      ((Function.update_of_ne apart ..).trans listenerRecord) listenerAfter
+      (TcpLayerTopRecoverable.subLog_length_last reads listenerNamed listenerRecord) quiet (by rw [openedEq])
+      (by rw [openedEq]) fun n ne _ => by
+        by_cases same : n = donorId
+        · rw [same, Function.update_self, donorRecordFinal]
+        · rw [Function.update_of_ne same, frame.other_records same ne]
   have finalRows : RowsInv mem laws config tcpKey cookieKey deviceMtu final after lf := by
     refine rows.keep (fun _ => handoff_old_name frame donorNamed listenerNamed) body
-      (gen := by rw [run.host_frame]) (paws := paws) (sends := sends) (firsts := firsts)
+      (gen := by rw [run.host_frame]) (kept := grows timers) (paws := paws) (sends := sends) (firsts := firsts)
       (grown := ⟨_, frame.log_append⟩)
       (complete := by
         have pairedLog : toHostLog frame.receiveCalls = log ++ [.conn donorId close, .conn listenerId receive] := by

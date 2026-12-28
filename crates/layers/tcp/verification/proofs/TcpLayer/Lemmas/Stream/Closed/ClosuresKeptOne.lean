@@ -31,19 +31,19 @@ namespace TcpLayerTopStreamClosed
 
 /-- **An RTO backoff's entries keep `StreamClosed`** when its congestion record is followed by
 `.cwndReduced` whenever ECT was sent (`hcr`), and an expiry the closures count (ESTABLISHED,
-something outstanding, not the lone zero-window probe) logs its cut to at most SMSS (`htim`)
-and, once ECT was sent, its `.cwndReduced` (`hcwt`) (`rtoEntries`: both need no persist probe;
-the record needs ESTABLISHED, the CWR record ECT sent). -/
+something outstanding) logs its cut to at most SMSS (`htim`)
+and, once ECT was sent, its `.cwndReduced` (`hcwt`) (`rtoEntries`: the
+record needs ESTABLISHED, the CWR record ECT sent). -/
 theorem _root_.TcpLayerTopInv.StreamClosed.backoff {net? : Option Network} {a : Agreed}
     {tr : List (Entry Msg)} {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool}
     (h : StreamClosed deviceMtu net? a tr) (hcr : cong.isSome = true → ectEver (proj tr) = true → cr = true)
     (htim : established a (proj tr) = true → (congestionNow tr).isSome = true →
-      earliestOutstanding a (proj tr) ≠ none → onlyZeroWindowProbeOutstanding a (proj tr) = false →
+      earliestOutstanding a (proj tr) ≠ none →
       ∃ c, cong = some c ∧ c.cwnd ≤ c.smss ∧
         (resentByTimer a tr = false →
           c.ssthresh ≤ lossThresholdFor (cubicOn tr) (flightSize a (proj tr)) c.smss))
     (hcwt : established a (proj tr) = true → ectEver (proj tr) = true →
-      earliestOutstanding a (proj tr) ≠ none → onlyZeroWindowProbeOutstanding a (proj tr) = false →
+      earliestOutstanding a (proj tr) ≠ none →
       cr = true) :
     StreamClosed deviceMtu net? a (tr ++ TcpLayerTopTimersRtoRfc.rtoBackoffEntries t cong cr na rep) := by
   have hp : proj (tr ++ [Entry.timerExpired t]) = proj tr := by
@@ -73,12 +73,12 @@ theorem _root_.TcpLayerTopInv.StreamClosed.backoff {net? : Option Network} {a : 
       cases cong <;> simp at hj <;> exact hj.symm
     subst he
     right; right; right; right; right
-    refine ⟨t, rfl, fun hest hcs heo hz => ?_, fun hest hect heo hz => ?_⟩
-    · simp only [take_len_add, List.take_zero, List.append_nil] at hest hcs heo hz ⊢
-      obtain ⟨c, rfl, hcw, hss⟩ := htim hest hcs heo hz
+    refine ⟨t, rfl, fun hest hcs heo => ?_, fun hest hect heo => ?_⟩
+    · simp only [take_len_add, List.take_zero, List.append_nil] at hest hcs heo ⊢
+      obtain ⟨c, rfl, hcw, hss⟩ := htim hest hcs heo
       exact ⟨1, t, c, by omega, by simp, hcw, hss⟩
-    · simp only [take_len_add, List.take_zero, List.append_nil] at hest hect heo hz
-      have hc := hcwt hest hect heo hz
+    · simp only [take_len_add, List.take_zero, List.append_nil] at hest hect heo
+      have hc := hcwt hest hect heo
       subst hc
       cases cong
       · exact ⟨1, t, by omega, by simp⟩

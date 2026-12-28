@@ -22,13 +22,13 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Challenge.Count
 import TcpLayer.Lemmas.Close.Arrival.Route.ArriveCloseTransport
-import TcpLayer.Lemmas.Close.Arrive.Closing.Due.Close.ClosingTickClosesIff
+import TcpLayer.Lemmas.Close.Arrive.Due.TickCloses
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.CloseRun
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Inputs
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Step
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.DeferredControl
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.LastRecordsCloseOpenRtoBackoff
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.PublicTake
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Data.Arrive.Prep.TargetsRowDispatchTcb
@@ -150,7 +150,7 @@ import TcpLayer.Lemmas.Timers.Tick.Calm
 import TcpLayer.Lemmas.Timers.Tick.Close.Log
 import TcpLayer.Lemmas.Timers.Tick.Early
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Rel
-import TcpLayer.Lemmas.Timers.Tick.HeldFuture.TickRowOutHeldFutureWithLast
+import TcpLayer.Lemmas.Timers.Tick.HeldFuture.Rel
 import TcpLayer.Lemmas.Timers.Tick.Host.TickLoopDone
 import TcpLayer.Lemmas.Timers.Tick.Now
 import TcpLayer.Lemmas.Timers.Tick.Rel.Calm
@@ -251,7 +251,7 @@ import TcpLayer.Step.RowsInvPlus.Arrive.Closing.LastAckDueArrivePlus
 import TcpLayer.Step.RowsInvPlus.Arrive.Matched
 import TcpLayer.Step.RowsInvPlus.Arrive.SynRecvJoin
 import TcpLayer.Step.RowsInvPlus.Arrive.SynSent.ArriveSynSentPlus
-import TcpLayer.Step.RowsInvPlus.ConnRstRowsInvPlusAfter
+import TcpLayer.Step.RowsInvPlus.StartAndSlot
 import TcpLayer.Step.RowsInvPlus.PreparePhase4
 import TcpLayer.Step.RowsInvPlus.Host.Active
 import TcpLayer.Step.RowsInvPlus.Host.Passive
@@ -298,7 +298,6 @@ open TcpLayerTopRowsInvPlusArrive (arrive_probe_due_plus arrive_transport_of_dec
 open TcpLayerTopHandshakeArriveBase (netSwap netOf decodeErrorOf)
 open TcpLayerTopHandshakeArriveListenSyn (ListenSynMssUsable)
 open TcpLayerTopAssembly
-open TcpLayerTopCloseArriveDuePlus (TickDeferredPlusReceipt)
 open TcpLayerTopRowsInvPlusArriveClosing (closing_due_arrive_plus lastAck_due_arrive_plus)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
@@ -549,7 +548,6 @@ theorem arriveMatchedLeaves_of_producers
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s'))
     (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus (mem := mem) laws config key cookieKey deviceMtu
       TcpLayerTopTimersTickRtoOk.TickDeferredDue)
-    (deferredPlus : TickDeferredPlusReceipt laws config key cookieKey deviceMtu)
     (quietGo : (TcpLayerTopDataArriveQuietInputs.DataQuietGoPlusStep cookieKey deviceMtu))
     (peerFinGo : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinGoPlusStep cookieKey deviceMtu))
     (heldExpiry : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey deviceMtu
@@ -578,7 +576,7 @@ theorem arriveMatchedLeaves_of_producers
       openData := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
           hslot hst v6ev =>
         TcpLayerTopRowsInvPlusArriveOpenData.arrive_openData_plus (v6ev := v6ev)
-          ⟨(@TcpLayerTopOpenGoRowRecords.openGoRowRecords cookieKey deviceMtu)⟩ prepareTotalPlus deferredPlus quietGo
+          ⟨(@TcpLayerTopOpenGoRowRecords.openGoRowRecords cookieKey deviceMtu)⟩ prepareTotalPlus tickDeferred quietGo
           peerFinGo now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8 hslot
           hst
       closing := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
@@ -614,8 +612,8 @@ theorem arriveMatchedLeaves_of_producers
               mem now H.toRel pos (prepareTotalPlus now H))
               TcpLayerTopCloseArriveClosingGoInputs.closeGoInputs_holds _ H
             (TcpLayerTopCloseArrivalRoute.selectedCloseArrival H.toRel target four) closing
-            (fun _ => deferredPlus)
-            (fun hdef _ _ =>
+            (fun _ => tickDeferred)
+            (fun hdef _ =>
               TcpLayerTopCloseArriveDeferredControl.fourTuple_deferred_controlOnly_of_plus
                 reads rowsPlus
                 (fun selected _ last =>

@@ -21,7 +21,6 @@ import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.SameEnds
 import TcpLayer.Effect.Tcp.ListenSynWouldOweReset
-import TcpLayer.Effect.Conn.IncarnationFlightBeyondProbe
 import TcpLayer.Effect.Conn.SendingDataEnd
 import TcpLayer.Effect.Conn.RetransLimitsDefault
 import TcpLayer.Effect.Conn.TimeWaitDue
@@ -60,29 +59,6 @@ Formally proves Tier-1 Gaps 1–6 of `crates/layers/tcp` directly against `TcpPr
    §3.6.1 MAY-2, `ChallengeOk`, `ReopenOk`, `ReopenIsnOk`): per-second
    challenge-ACK throttling, TIME-WAIT SYN reuse predicate, and the monotonic
    initial sequence number for a listener receiving a TIME-WAIT handoff. -/
-
-/-- The octets at SND.UNA first sent as a persist probe: one when the
-recorded probe position is SND.UNA, else none. -/
-def probeOctets (inc : conn.Incarnation) : Nat :=
-  if inc.retrans.probe_at = inc.send.una then 1 else 0
-
-/-- `conn.Incarnation.flight_beyond_probe`: something in flight beyond the
-octet at SND.UNA first sent as a persist probe. -/
-def flightBeyondProbe (inc : conn.Incarnation) : Bool :=
-  decide (probeOctets inc < inc.send.max.val - inc.send.una.val)
-
-theorem flight_beyond_probe_ok (inc : conn.Incarnation) :
-    conn.Incarnation.flight_beyond_probe inc = ok (flightBeyondProbe inc) := by
-  have hs : (core.num.U64.saturating_sub inc.send.max inc.send.una).val =
-      inc.send.max.val - inc.send.una.val := by
-    simp only [core.num.U64.saturating_sub, UScalar.saturating_sub]
-    have ha := inc.send.max.hBounds
-    simp only [UScalar.val, BitVec.toNat_ofNat] at *
-    simp only [UScalarTy.numBits] at *
-    omega
-  rewrite [conn.Incarnation.flight_beyond_probe_eq]; unfold flightBeyondProbe probeOctets; simp only [TcpEffect.sub0_eq]
-  by_cases hp : inc.retrans.probe_at = inc.send.una <;> simp only [hp, ↓reduceIte, bind_ok] <;>
-    congr 1 <;> apply decide_eq_decide.mpr <;> rw [gt_iff_lt, UScalar.lt_equiv, hs] <;> rfl
 
 /-- The retransmission deadline ends ECN pacing and records the current data end. -/
 def releasedEcn {B E : Type} (row : conn.Conn B E) : conn.EcnState :=

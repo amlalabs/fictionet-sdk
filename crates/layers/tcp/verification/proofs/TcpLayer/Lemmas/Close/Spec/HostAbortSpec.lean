@@ -30,6 +30,7 @@ import TcpLayer.Effect.Conn.TakeReport
 import TcpLayer.Effect.Conn.TimeWaitDue
 import TcpLayer.Effect.Conn.TxTsval
 import TcpLayer.Effect.Output.Tick
+import TcpLayer.Effect.Output.UnsentSpec
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -113,10 +114,6 @@ def finQueuedState (st : conn.State) : conn.State :=
   | .Established => .FinWait1
   | s => s
 
-/-- The text of row `c` not yet sent: `Conn::unsent`. -/
-def unsentNat (c : conn.Conn B E) : Nat :=
-  c.send_buffer.len.val - (c.send.next.val - c.send.una.val)
-
 /-- `cold_mask` once CLOSE has run on row `c` without closing it: `COLD_IW`
 cleared when no text is unsent (`Conn::close`). -/
 def closeIwMask (c : conn.Conn B E) : U8 :=
@@ -173,11 +170,6 @@ theorem mask_meets_one (m a b : U8) (h : (m &&& (a ||| b)) ≠ 0#u8) (ha : (m &&
     congr 1
     exact bv_and_or _ _ _
   rw [e, ha, hb]; rfl
-
-/-- `Conn::unsent`. -/
-theorem unsent_spec (c : conn.Conn B E) :
-    ∃ u : U64, conn.Conn.unsent iR iM eR eM c = ok u ∧ u.val = unsentNat c := by
-  exact ⟨_, conn.Conn.unsent_eq iR iM eR eM c, TcpEffect.unsent_val _⟩
 
 /-- The end of `Conn::close` once the state's work is done: `COLD_IW`
 cleared when no text is unsent. -/

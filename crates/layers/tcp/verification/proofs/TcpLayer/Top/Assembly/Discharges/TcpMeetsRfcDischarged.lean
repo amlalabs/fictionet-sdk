@@ -20,11 +20,11 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Challenge.Count
 import TcpLayer.Lemmas.Close.Arrival.Route.ArriveCloseTransport
-import TcpLayer.Lemmas.Close.Arrive.Closing.Due.Close.ClosingTickClosesIff
+import TcpLayer.Lemmas.Close.Arrive.Due.TickCloses
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Inputs
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Step
 import TcpLayer.Lemmas.Close.Arrive.DeferredControl
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.LastRecordsCloseOpenRtoBackoff
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.PublicTake
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Due.PeerFinKeptArm
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
@@ -115,7 +115,7 @@ open TcpLayerTopRowsInvPlusArrive (arrive_probe_due_plus arrive_transport_of_dec
 open TcpLayerTopHandshakeArriveBase (netSwap netOf decodeErrorOf)
 open TcpLayerTopHandshakeArriveListenSyn (ListenSynMssUsable)
 open TcpLayerTopAssembly
-open TcpLayerTopCloseArriveDuePlus (TickDeferredPlusReceipt peerFin_arrival_plus_of_residuals)
+open TcpLayerTopCloseArriveDuePlus (peerFin_arrival_plus_of_residuals)
 open TcpLayerTopRowsInvPlusArriveClosing (closing_due_arrive_plus lastAck_due_arrive_plus)
 open TcpLayerTopCloseArrivePeerFinResidual (peerFinGoInputsResidual_holds)
 open TcpLayerTopDataArriveQuietResidual (dataQuietGoPlusStep_of_arms)
@@ -146,7 +146,7 @@ theorem closeInputs_plus_of_duePlus
     (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
-    (deferredPlus : TickDeferredPlusReceipt (mem := mem) laws config key cookieKey deviceMtu) :
+    (deferredPlus : TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
@@ -181,7 +181,7 @@ theorem closeInputs_plus_of_duePlus
         exact closing_due_arrive_plus (v6ev := v6ev) hprep
           TcpLayerTopCloseArriveClosingGoInputs.closeGoInputs_holds b hRelPlus sel (.inl hcl)
           (fun _ => deferredPlus)
-          (fun hdef _ _ =>
+          (fun hdef _ =>
             TcpLayerTopCloseArriveDeferredControl.fourTuple_deferred_controlOnly_of_plus
               (h := h) reads rowsPlus
               (fun selected _ last =>
@@ -195,7 +195,7 @@ theorem closeInputs_plus_of_duePlus
           TcpLayerTopCloseArrivePeerFinUntaken.peerFinUntakenStep_holds
           TcpLayerTopCloseArrivePeerFinKeptJoinStep.peerFinKeptJoinStep_holds
           (by
-            intro _ _ h' _ _ _ _ input selected openRow defDue _ _
+            intro _ _ h' _ _ _ _ input selected openRow defDue _
             obtain ⟨cs, reads, rowsPlus, nb, due⟩ := input.witness
             exact TcpLayerTopCloseArriveDeferredControl.fourTuple_deferred_controlOnly_of_plus
               (h := h') reads rowsPlus
@@ -227,7 +227,6 @@ theorem prepare_total {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List
 /-- Every arrival a related host meets, by the kind of segment. -/
 theorem arriveMatchedLeaves : ArriveMatchedLeaves mem laws config key cookieKey deviceMtu :=
   arriveMatchedLeaves_of_producers prepare_total selectedDeferredTickReceiptsPlus.1
-    (tickDeferredPlusReceipt_of_prepare tickDeferredReceiptPlus)
     (dataQuietGoPlusStep_of_arms
       TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_holds
       TcpLayerTopDataArriveOtherGoCloseWait.otherGoCloseWaitStep_holds

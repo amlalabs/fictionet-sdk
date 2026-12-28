@@ -59,7 +59,7 @@ theorem deferredWaits {chosen next : Tcp M Bf Rn Rw Ow} {now : U64} {hd : fictio
       omega)] at deferred
     obtain rfl := Library.ok_inj deferred
     exact congrArg ok (or_ne_zero _ (by rw [DEFERRED_OWED_val]; decide))
-  · obtain ⟨armed, arm, -⟩ := arm_deferred_first_fields _ _ _ _ row _ (effNow _ now)
+  · obtain ⟨armed, arm, -⟩ := TcpEffect.arm_deferred_first_cases _ _ _ _ row _ (effNow _ now)
     obtain ⟨_, _, run, -⟩ := deferred_chosen_row mem laws.rows _ now i row armed count chose counted inside found arm
     obtain rfl := Library.ok_inj (run.symm.trans deferred)
     exact congrArg ok (or_ne_zero _ (by rw [DEFERRED_ROWS_val]; decide))

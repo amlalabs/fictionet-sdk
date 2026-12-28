@@ -27,9 +27,7 @@ import TcpLayer.Lemmas.Scoreboard
 `row_cwndBnd_new` takes four facts of the row a stream send is planned on:
 
 * `floor_of_row`: outside fast recovery cwnd is at least one SMSS (`CwndFloor`);
-* `pos_of_row`: cwnd is not zero outside fast recovery (`CwndFloor`, `MssPos`) or with nothing
-  outstanding (fast recovery with SND.UNA = SND.MAX contradicts `FastUnaLe` and the NewReno
-  recovery end of `RowRecovery.newreno_sync`), once our SYN is sent;
+* `pos_of_row`: cwnd is not zero outside fast recovery (`CwndFloor`, `MssPos`);
 * `hlt_of_row`: a Limited Transmit credit only while Limited Transmit is allowed
   (`RowRecovery.lt_credit`), outside TIME-WAIT on an established connection;
 * `hiw_of_row`: the initial window's segment count (RFC 5681 section 3.1) from
@@ -58,33 +56,13 @@ theorem floor_of_row {row : conn.Conn Bf Rn}
     (cf : TcpLayerTopRowReads.CwndFloor row) (four : HasFourTuple row.state) :
     row.congestion.recovery ≠ .Fast → row.incarnation.resend ≠ .No →
       row.congestion.mss.val ≤ row.congestion.cwnd.val :=
-  fun hF _ => (cf four).2.1 (Or.inl hF)
+  fun hF _ => (cf four).2 hF
 
-/-- `pos`: cwnd is not zero outside fast recovery or with nothing outstanding. -/
-theorem pos_of_row {row : conn.Conn Bf Rn} {inc : Inc Msg}
+/-- `pos`: cwnd is not zero outside fast recovery. -/
+theorem pos_of_row {row : conn.Conn Bf Rn}
     (cf : TcpLayerTopRowReads.CwndFloor row) (mp : TcpLayerTopRowReads.MssPos row)
-    (fu : TcpLayerTopRowReads.FastUnaLe row) (rr : TcpLayerTopRowRecovery.RowRecovery row inc)
-    (four : HasFourTuple row.state) (sent : row.send.iss.val < row.send.max.val) :
-    row.congestion.recovery ≠ .Fast ∨ row.send.max = row.send.una →
-      0 < row.congestion.cwnd.val := by
-  intro h
-  by_cases hF : row.congestion.recovery = .Fast
-  · rcases h with h | idle
-    · exact absurd hF h
-    · exfalso
-      have iv : row.send.max.val = row.send.una.val := congrArg UScalar.val idle
-      have le := fu four hF
-      obtain ⟨some_, none_⟩ := rr.newreno_sync four sent
-      cases e : newRenoRecoveryEnd inc.agreed (entries inc.log) with
-      | none => have := none_ e; omega
-      | some v =>
-        obtain ⟨-, -, h3⟩ := some_ v e
-        rcases h3 with h3 | ⟨-, -, nf⟩
-        · omega
-        · exact nf hF
-  · have := (cf four).2.1 (Or.inl hF)
-    have := mp four
-    omega
+    (four : HasFourTuple row.state) (slow : row.congestion.recovery ≠ .Fast) : 0 < row.congestion.cwnd.val :=
+  (mp four).trans_le ((cf four).2 slow)
 
 /-- `hlt`: a Limited Transmit credit only while Limited Transmit is allowed. -/
 theorem hlt_of_row {row : conn.Conn Bf Rn} {inc : Inc Msg}

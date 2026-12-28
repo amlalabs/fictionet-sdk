@@ -220,8 +220,7 @@ theorem allowed_neutral_of_last {l : List (CallsEv Msg)} {e : CallsEv Msg} {t : 
   have hp := pendingReports_neutral he l []
   simp only [List.append_nil] at hh ho hp
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · show (HostForm.form Msg _ key 0 tcpEndpointConfig (tcpCookieTags cookieKey)).Allowed (toHostLog (l ++ [e]))
-    rw [hh]; exact h1
+  · exact allowedReading_append h1 he.1 (quiet_keeps_none (List.forall_mem_singleton.mpr he.2.2.2.2))
   · rw [ho]; exact h2
   · rw [hp]; exact h3
   · have := nonDecreasing_insert (l := l) (m := []) (e := e) (t := t) (by simpa using h4) het
@@ -255,7 +254,7 @@ theorem finished_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
     (h : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Finished (l ++ m))
     (quiet : e.receiveQuiet = true := by rfl) :
     (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Finished (l ++ [e] ++ m) := by
-  obtain ⟨⟨cs, hr, hack, hlive⟩, ho, hp, hnd, hi, ht⟩ := h
+  obtain ⟨⟨cs, hr, runs, hack, hlive⟩, ho, hp, hnd, hi, ht⟩ := h
   have sub : ∀ t nm, CallsEv.deferred t nm ∈ l ++ m →
       CallsEv.deferred t nm ∈ l ++ [e] ++ m := by
     intro t nm hx
@@ -263,7 +262,8 @@ theorem finished_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
     · exact List.mem_append_left _ (List.mem_append_left _ hx)
     · exact List.mem_append_right _ hx
   have hh := toHostLog_neutral he l m
-  refine ⟨⟨cs, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨cs, ?_, (TimerRunsWhileKept.insert_hostless he.1 (CallsEv.not_kept_of_quiet he.2.2.2.2)).mpr runs, ?_, ?_⟩,
+    ?_, ?_, ?_, ?_, ?_⟩
   · rw [hh]; exact hr
   · rw [hh]
     intro nm hnm c hc
@@ -285,7 +285,7 @@ theorem finished_drop_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg}
     (he : Neutral e) (hnd : ∀ t nm, e ≠ CallsEv.deferred t nm)
     (h : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Finished (l ++ [e] ++ m)) :
     (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Finished (l ++ m) := by
-  obtain ⟨⟨cs, hr, hack, hlive⟩, ho, hp, hnd', hi, ht⟩ := h
+  obtain ⟨⟨cs, hr, runs, hack, hlive⟩, ho, hp, hnd', hi, ht⟩ := h
   have sub : ∀ t nm, CallsEv.deferred t nm ∈ l ++ [e] ++ m →
       CallsEv.deferred t nm ∈ l ++ m := by
     intro t nm hx
@@ -296,7 +296,8 @@ theorem finished_drop_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg}
         exact absurd hx.symm (hnd t nm)
     · exact List.mem_append_right _ hx
   have hh := toHostLog_neutral he l m
-  refine ⟨⟨cs, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨cs, ?_, (TimerRunsWhileKept.insert_hostless he.1 (CallsEv.not_kept_of_quiet he.2.2.2.2)).mp runs, ?_, ?_⟩,
+    ?_, ?_, ?_, ?_, ?_⟩
   · rw [← hh]; exact hr
   · rw [← hh]
     intro nm hnm c hc

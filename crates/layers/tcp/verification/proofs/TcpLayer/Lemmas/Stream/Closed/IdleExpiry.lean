@@ -242,7 +242,7 @@ def PmtuClosed (deviceMtu : Aeneas.Std.U32) (net? : Option Network) (a : Agreed)
     ∃ k t' c, j < k ∧ sfx[k]? = some (.congestion t' c)
 
 /-- An appended retransmission-timer expiry that closes its own `tim` and `cwndTim` triggers:
-in ESTABLISHED, something outstanding and not the lone zero-window probe, a congestion record
+in ESTABLISHED, something outstanding, a congestion record
 with cwnd at most SMSS (and ssthresh at most the loss threshold on a first timeout) follows it
 in the suffix, and so does `.cwndReduced` once ECT was sent. -/
 def TimClosed (a : Agreed) (tr sfx : List (Entry Msg)) (j : Nat) (e : Entry Msg) : Prop :=
@@ -250,7 +250,6 @@ def TimClosed (a : Agreed) (tr sfx : List (Entry Msg)) (j : Nat) (e : Entry Msg)
     (established a (proj ((tr ++ sfx).take (tr.length + j))) = true →
       (congestionNow ((tr ++ sfx).take (tr.length + j))).isSome = true →
       earliestOutstanding a (proj ((tr ++ sfx).take (tr.length + j))) ≠ none →
-      onlyZeroWindowProbeOutstanding a (proj ((tr ++ sfx).take (tr.length + j))) = false →
       ∃ k t' c, j < k ∧ sfx[k]? = some (.congestion t' c) ∧ c.cwnd ≤ c.smss ∧
         (resentByTimer a ((tr ++ sfx).take (tr.length + j)) = false →
           c.ssthresh ≤ lossThresholdFor (cubicOn ((tr ++ sfx).take (tr.length + j)))
@@ -258,7 +257,6 @@ def TimClosed (a : Agreed) (tr sfx : List (Entry Msg)) (j : Nat) (e : Entry Msg)
     (established a (proj ((tr ++ sfx).take (tr.length + j))) = true →
       ectEver (proj ((tr ++ sfx).take (tr.length + j))) = true →
       earliestOutstanding a (proj ((tr ++ sfx).take (tr.length + j))) ≠ none →
-      onlyZeroWindowProbeOutstanding a (proj ((tr ++ sfx).take (tr.length + j))) = false →
       ∃ k t', j < k ∧ sfx[k]? = some (.wire (.cwndReduced t')))
 
 /-- An appended entry that is no open trigger: logged while no congestion state is in force
@@ -412,10 +410,10 @@ theorem _root_.TcpLayerTopInv.StreamClosed.append_ok {net? : Option Network} {a 
         exact ⟨tr.length + k, t', by omega, hkl, hk'⟩
       · cases he
       · cases he
-  · intro i t hi hest hcs heo hzwp
+  · intro i t hi hest hcs heo
     rcases split_getElem hi with ⟨hlt, hi'⟩ | ⟨hle, hj⟩
-    · rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hest hcs heo hzwp ⊢
-      obtain ⟨k, t', c, hik, hkl, hk, h1, h2⟩ := h.tim i t hi' hest hcs heo hzwp
+    · rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hest hcs heo ⊢
+      obtain ⟨k, t', c, hik, hkl, hk, h1, h2⟩ := h.tim i t hi' hest hcs heo
       obtain ⟨hkl', hk'⟩ := old_record (sfx := sfx) hkl hk
       exact ⟨k, t', c, hik, hkl', hk', h1, h2⟩
     · have hi2 : tr.length + (i - tr.length) = i := Nat.add_sub_cancel' hle
@@ -428,13 +426,13 @@ theorem _root_.TcpLayerTopInv.StreamClosed.append_ok {net? : Option Network} {a 
       · cases he
       · cases he
         rw [hi2] at hcl
-        obtain ⟨k, t', c, hjk, hk, h1, h2⟩ := hcl hest hcs heo hzwp
+        obtain ⟨k, t', c, hjk, hk, h1, h2⟩ := hcl hest hcs heo
         obtain ⟨hkl, hk'⟩ := lift_sfx (tr := tr) hk
         exact ⟨tr.length + k, t', c, by omega, hkl, hk', h1, h2⟩
-  · intro i t hi hest hect heo hzwp
+  · intro i t hi hest hect heo
     rcases split_getElem hi with ⟨hlt, hi'⟩ | ⟨hle, hj⟩
-    · rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hest hect heo hzwp
-      obtain ⟨k, t', hik, hkl, hk⟩ := h.cwndTim i t hi' hest hect heo hzwp
+    · rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hest hect heo
+      obtain ⟨k, t', hik, hkl, hk⟩ := h.cwndTim i t hi' hest hect heo
       obtain ⟨hkl', hk'⟩ := old_record (sfx := sfx) hkl hk
       exact ⟨k, t', hik, hkl', hk'⟩
     · have hi2 : tr.length + (i - tr.length) = i := Nat.add_sub_cancel' hle
@@ -447,7 +445,7 @@ theorem _root_.TcpLayerTopInv.StreamClosed.append_ok {net? : Option Network} {a 
       · cases he
       · cases he
         rw [hi2] at hcl
-        obtain ⟨k, t', hjk, hk⟩ := hcl hest hect heo hzwp
+        obtain ⟨k, t', hjk, hk⟩ := hcl hest hect heo
         obtain ⟨hkl, hk'⟩ := lift_sfx (tr := tr) hk
         exact ⟨tr.length + k, t', by omega, hkl, hk'⟩
 
@@ -624,7 +622,7 @@ theorem _root_.TcpLayerTopInv.StreamClosed.idle_expiry {net? : Option Network} {
   · simp only [List.getElem?_cons_zero, Option.some.injEq] at hj
     subst hj
     right; right; right; right; right
-    refine ⟨t, rfl, fun hest _ heo _ => ?_, fun hest _ heo _ => ?_⟩ <;>
+    refine ⟨t, rfl, fun hest _ heo => ?_, fun hest _ heo => ?_⟩ <;>
       (simp only [take_len_add, List.take_zero, List.append_nil] at hest heo
        exact absurd (hno hest) heo)
   · simp at hj

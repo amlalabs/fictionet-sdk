@@ -681,7 +681,7 @@ theorem onTime_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
     OnTime (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)) l [.pullReport t nm r] t t := by
   intro hrec
   obtain ⟨ext, hown, hfrom, hfin⟩ := hrec
-  obtain ⟨⟨cs, hreads, hack, hlive⟩, howed, hpend, hndLog, hicmp, hthrottle, hpath⟩ := hfin
+  obtain ⟨⟨cs, hreads, runs, hack, hlive⟩, howed, hpend, hndLog, hicmp, hthrottle, hpath⟩ := hfin
   have hpendExt : pendingReportsFrom prs ext = some [] := by
     unfold pendingReports at hprs hpend
     rw [pendingReportsFrom_append, hprs] at hpend
@@ -734,7 +734,8 @@ theorem onTime_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
       subst e
       cases owned
   simp only [List.append_assoc] at hlogEq hdefSub hndIns howedEq hpendEq ⊢
-  refine ⟨⟨cs, ?_, ?_, ?_⟩, howedEq, hpendEq, hndIns, hicmp', ?_, ?_⟩
+  refine ⟨⟨cs, ?_, runs.of_prefix.append (own_keeps_none (List.forall_mem_cons.mpr
+    ⟨⟨rfl, rfl⟩, fun e inside => hown e (hsub.subset inside)⟩)), ?_, ?_⟩, howedEq, hpendEq, hndIns, hicmp', ?_, ?_⟩
   · rw [hlogEq]; exact hreads
   · rw [hlogEq]
     intro n hn c hc

@@ -46,6 +46,7 @@ theorem deferredRtoOrigin_none_of (a : Agreed) (tr : List (Entry Msg))
   subst hacc
   cases e with
   | lowerDeferred t q b => exact absurd rfl (h _ hel t q b)
+  | sent x m => dsimp only; split <;> rfl
   | received r m =>
     dsimp only
     split

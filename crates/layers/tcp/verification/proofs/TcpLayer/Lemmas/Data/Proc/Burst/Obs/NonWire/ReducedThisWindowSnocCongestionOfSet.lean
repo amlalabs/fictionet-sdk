@@ -41,7 +41,7 @@ theorem congestion_specific_obs (a : Agreed) (tr : List (Entry Message)) (t : Na
                  | some off => !(decide (ackedStreamOffset a (proj (tr.take j)) < off ∨
                      sentNew a (tr.take j) ≤ off))
                  | none => true)
-            | some (j, .timerExpired _) => !onlyZeroWindowProbeOutstanding a (proj (tr.take j))
+            | some (_, .timerExpired _) => true
             | _ => false)
          if strictDrop || floorEce then some (sentNew a tr) else lastReductionOffset a tr
        | none => lastReductionOffset a tr) := by

@@ -570,7 +570,9 @@ theorem retrans_rto_snoc_dataUser {Message : Type}
     dsimp only; rw [hproj, hout]
     rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> simp
   · intro y hout
-    refine TcpLayerTopInv.rtoProbeSince_snoc_keep a tr e y ?_ ?_ ?_ ?_
+    refine TcpLayerTopInv.rtoProbeSince_snoc_keep a tr e y ?_ ?_ ?_ ?_ ?_
+    · rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
+        intro _ _ h <;> cases h
     · rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
         intro _ _ h <;> cases h
     · rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>

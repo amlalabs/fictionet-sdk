@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Close.Spec.Unread
+import TcpLayer.Lemmas.Timers.Rto.Rfc.SndStateWnd
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 
 /-! # `RowEnd` of a slot's row that a step closes
@@ -30,46 +31,6 @@ theorem ended_snoc_sent {p : List Event} {x : Tx} (live : ended p = false)
   unfold ended at live ⊢
   rw [withPrefix_snoc_inv, List.any_append, live]
   simp [quiet]
-
-/-- Our SYN is not acknowledged while none was sent. -/
-theorem synAcked_of_iss_none (a : Agreed) (p : List Event) :
-    (sndState a p).iss = none → (sndState a p).synAcked = false := by
-  induction p using List.reverseRecOn with
-  | nil => intro _; rfl
-  | append_singleton p e ih =>
-    have step : sndState a (p ++ [e]) = sndStep a (sndState a p) (p, e) := by
-      unfold sndState
-      rw [withPrefix_snoc_inv, List.foldl_append]
-      rfl
-    rw [step]
-    intro none_
-    cases before : (sndState a p).iss with
-    | none =>
-      have old := ih before
-      unfold sndStep at none_ ⊢
-      cases e with
-      | sent x =>
-        dsimp only at none_ ⊢
-        split at none_ <;> rename_i form
-        · simp_all
-        · by_cases syn : x.seg.isSyn = true <;> simp_all
-      | received r => dsimp only; split <;> simp_all
-      | _ => simp_all
-    | some iss =>
-      exfalso
-      unfold sndStep at none_
-      cases e with
-      | sent x =>
-        dsimp only at none_
-        split at none_
-        · simp_all
-        · split at none_ <;> simp_all
-      | received r =>
-        dsimp only at none_
-        split at none_
-        · simp_all
-        · split at none_ <;> simp_all
-      | _ => simp_all
 
 section
 

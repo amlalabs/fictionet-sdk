@@ -2,6 +2,7 @@ import FictionetLayerTcp
 import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
 import TcpLayer.Lemmas.Segment.Out.PlanOk
 import TcpLayer.Lemmas.Flight.Query
+import TcpLayer.Effect.Output.PlanAsk
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
@@ -149,9 +150,9 @@ theorem plan_ecn_hold_no_syn (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     | .bare_fin .. =>
       have e := output.Planned.Segment.inj heq; subst e
       exact noSyn_of_zero _ rfl
-    | .keep_alive .. =>
+    | .ask (ask_ok := hk) .. =>
       have e := output.Planned.Segment.inj heq; subst e
-      exact noSyn_of_zero _ rfl
+      exact noSyn_of_zero _ (by rw [(TcpEffect.plan_ask_some iR iM eR eM hk).2.2.1]; rfl)
     | .ack (ack_ok := ho) .. =>
       have e := output.Planned.Segment.inj heq; subst e
       exact plan_ack_no_syn iR iM eR eM c _ ho
@@ -169,12 +170,12 @@ theorem plan_new_tx_no_syn (c : conn.Conn B E) (u : U64) (counted : Bool) (pl : 
       out = .Segment pl → NoSynText pl := by
     intro mss tsRoom epHolds out htail heq
     match htail with
-    | .persist_probe .. =>
+    | .persist_text .. =>
       have e := output.Planned.Segment.inj heq; subst e
-      exact noSyn_of_bit _ (by split <;> exact bit1_ack_psh)
-    | .keep_alive .. =>
+      exact noSyn_of_bit _ bit1_ack_psh
+    | .ask (ask_ok := hk) .. =>
       have e := output.Planned.Segment.inj heq; subst e
-      exact noSyn_of_zero _ rfl
+      exact noSyn_of_zero _ (by rw [(TcpEffect.plan_ask_some iR iM eR eM hk).2.2.1]; rfl)
     | .ack (ack_ok := ho) .. =>
       have e := output.Planned.Segment.inj heq; subst e
       exact plan_ack_no_syn iR iM eR eM c _ ho

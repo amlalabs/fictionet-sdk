@@ -667,7 +667,7 @@ theorem arrive_synSent_synAck_urgFinIn
       show offered.now.val = _
       rw [clock, hf.now]
       exact nativeAt)
-    (TcpEffect.arrive_syn_sent_timer arrival una bound.una_le_next bound.next_le_max).at_now
+    (TcpEffect.arrive_syn_sent_timer arrival state una bound.una_le_next bound.next_le_max).at_now
     (frame.deferred.trans hf.cold_deferred) repNone repSome
     (frame.advice.trans (by
       show offered.incarnation.retrans.negative_advice_owed = _

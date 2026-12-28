@@ -44,7 +44,8 @@ namespace TcpLayerTopHandshakeSynSentAgreedRttRules
 variable {Message : Type} (a a' : Agreed)
 
 open TcpLayerTopHandshakeSynSentAgreedUserTimers (transmissions_noProc stalledSince_noProc
-  effectiveTransmissions_noProc reached_noProc thresholds_noProc userTimeoutExpiredAt_noProc)
+  effectiveTransmissions_noProc reached_noProc thresholds_noProc userTimeoutExpiredAt_noProc isWindowProbe_noProc
+  windowProbes_noProc windowProbesAnswered_noProc windowProbesReached_noProc sameProbeStall_noProc)
 
 theorem r2ReachedAtTimeout_noProc {q : List (Entry Message)} (h : NoProc (proj q))
     (y : UInt32) (now : Nat) (threshold : Threshold) :
@@ -110,12 +111,33 @@ theorem take_probesAnswered (n : Nat) :
   probesAnswered_noProc a a' (noProc_take h n)
 
 theorem take_keepAlivesUnanswered (n : Nat) :
-    keepAlivesUnanswered a (proj (tr.take n)) = keepAlivesUnanswered a' (proj (tr.take n)) :=
+    keepAlivesUnanswered a (tr.take n) = keepAlivesUnanswered a' (tr.take n) :=
   keepAlivesUnanswered_noProc a a' (noProc_take h n)
 
 theorem take_lastKeepAliveTime (n : Nat) :
-    lastKeepAliveTime a (proj (tr.take n)) = lastKeepAliveTime a' (proj (tr.take n)) :=
+    lastKeepAliveTime a (tr.take n) = lastKeepAliveTime a' (tr.take n) :=
   lastKeepAliveTime_noProc a a' (noProc_take h n)
+
+theorem take_isWindowProbe (n : Nat) (s : Segment) :
+    isWindowProbe a (tr.take n) s = isWindowProbe a' (tr.take n) s :=
+  isWindowProbe_noProc a a' (noProc_take h n) s
+
+theorem take_windowProbesReached (n now : Nat) (th : Threshold) :
+    windowProbesReached a (tr.take n) now th = windowProbesReached a' (tr.take n) now th :=
+  windowProbesReached_noProc a a' (noProc_take h n) now th
+
+theorem take_windowProbesAnswered (n : Nat) :
+    windowProbesAnswered a (tr.take n) = windowProbesAnswered a' (tr.take n) :=
+  windowProbesAnswered_noProc a a' (noProc_take h n)
+
+theorem take_windowProbes (n : Nat) :
+    windowProbes a (tr.take n) = windowProbes a' (tr.take n) :=
+  windowProbes_noProc a a' (noProc_take h n)
+
+theorem take_windowWaits (n : Nat) :
+    windowWaits a (tr.take n) = windowWaits a' (tr.take n) := by
+  rw [TcpLayerTopHandshakeSynSentAgreedUserTimers.windowWaits_noProc a (noProc_take h n),
+    TcpLayerTopHandshakeSynSentAgreedUserTimers.windowWaits_noProc a' (noProc_take h n)]
 
 theorem take_rtoAfter (p : RtoProfile) (n : Nat) :
     rtoAfter p a (tr.take n) = rtoAfter p a' (tr.take n) :=
@@ -304,17 +326,23 @@ theorem r1Ok_agreed_noProc (cfg : EndpointConfig) {tr : List (Entry Message)}
     (h : NoProc (proj tr)) (H : R1Ok cfg a tr) : R1Ok cfg a' tr := by
   unfold R1Ok at H ⊢
   simpa only [take_streamSend a a' h, take_sndState a a' h, take_reached a a' h,
-    take_thresholds a a' h, take_probesAnswered a a' h, sameR1Stall_noProc a a' h] using H
+    take_thresholds a a' h, take_probesAnswered a a' h, sameR1Stall_noProc a a' h,
+    take_isWindowProbe a a' h, take_windowProbesReached a a' h, take_windowProbesAnswered a a' h,
+    sameProbeStall_noProc a a' h,
+    TcpLayerTopHandshakeSynSentAgreedUserTimers.probeTimedOut_noProc a a' h] using H
 
 /-- RFC 9293 §3.8.3 (c): no transmission past R2, and the close when the
 timer next expires, for any `Agreed` before a segment is processed. -/
 theorem r2Ok_agreed_noProc (cfg : EndpointConfig) {tr : List (Entry Message)}
     (h : NoProc (proj tr)) (H : R2Ok cfg a tr) : R2Ok cfg a' tr := by
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · simpa only [take_streamSend a a' h, take_sndState a a' h, take_thresholds a a' h,
-      take_effectiveTransmissions a a' h, take_reached a a' h, take_probesAnswered a a' h] using H.1
+      take_effectiveTransmissions a a' h, take_reached a a' h, take_probesAnswered a a' h,
+      take_isWindowProbe a a' h, take_windowProbesReached a a' h,
+      take_windowProbesAnswered a a' h] using H.1
   · simpa only [take_earliestRtoPosition a a' h, take_thresholds a a' h,
       take_r2ReachedAtTimeout a a' h, take_probesAnswered a a' h,
+      take_isWindowProbe a a' h, take_windowProbesReached a a' h, take_windowProbesAnswered a a' h,
       TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a'] using H.2.1
   · intro pe member
     have prior := noProc_pe1 h member
@@ -323,6 +351,9 @@ theorem r2Ok_agreed_noProc (cfg : EndpointConfig) {tr : List (Entry Message)}
     | sent tx more =>
       simp [RetryAckThresholdOk, Replies.retryAckForm_of_no_received (receiveState_none_of_noProc a' (proj before) prior)]
     | _ => trivial
+  · simpa only [take_isWindowProbe a a' h, take_windowProbesReached a a' h,
+      take_windowProbesAnswered a a' h, take_windowProbes a a' h,
+      TcpLayerTopHandshakeSynSentAgreedUserTimers.probeTimedOut_noProc a a' h] using H.2.2.2
 
 /-- RFC 9293 §§3.8.3, 3.8.4, 3.9.1.1: a timeout closes the connection only for
 R2, the user timeout or keep-alives, for any `Agreed` before a segment is
@@ -335,6 +366,9 @@ theorem timeoutCloseOk_agreed_noProc (cfg : EndpointConfig) {tr : List (Entry Me
     take_earliestRtoPosition a a' h, take_rtoStallSince a a' h, take_ordinaryRtoStallSince a a' h,
     take_stalledSince a a' h, take_keepAlivesUnanswered a a' h,
     take_lastKeepAliveTime a a' h, take_rtoAfter a a' h,
+    take_windowWaits a a' h, take_windowProbesAnswered a a' h, take_windowProbesReached a a' h,
+    take_windowProbes a a' h, take_isWindowProbe a a' h,
+    TcpLayerTopHandshakeSynSentAgreedUserTimers.probeTimedOut_noProc a a' h,
     TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a',
     fun n y => TcpLayerTopHandshakeSynSentAgreedUserTimers.retransmissionTimeouts_noProc a a'
       (noProc_take h n) y] using H
@@ -351,7 +385,7 @@ theorem keepAliveOk_agreed_noProc (cfg : EndpointConfig) {tr : List (Entry Messa
   cases e <;> first
     | trivial
     | simpa only [sndState_agreed_noProc a a' (proj r) h1, lastKeepAliveTime_noProc a a' h1,
-        rtoAfter_noProc a a' cfg.rto h1] using H'
+        isWindowProbe_noProc a a' h1, rtoAfter_noProc a a' cfg.rto h1] using H'
 
 /-- RFC 9293 §3.10.8: the user timeout aborts the connection and reports it,
 for any `Agreed` before a segment is processed. -/

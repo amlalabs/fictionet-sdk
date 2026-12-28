@@ -37,9 +37,8 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Sent.CursorSteps.SentIdleFacts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cold.Keep
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupCursor
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupleKept
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk.Prefix
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
@@ -156,10 +155,6 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-open TcpLayerTopTimersBurstSent (sentTupStep tupToConn sentAfterTuple sent_walk_prefix_karn
-  sent_tail_shape)
-open TcpLayerScoreboard (ok_inj bind_ok_inv)
-
 /-! ## `Conn::sent` and the `COLD_IW` bit
 
 As `sent_limBit` (`TcpLayerTopRowEmitRecordsFastGate`), for the initial window's bit: `sent_cold`
@@ -168,171 +163,20 @@ only counts under it, and `refresh_cold_mask` keeps it. -/
 /-- The `COLD_IW` bit of a row's cold mask. -/
 abbrev iwBit {B E : Type} (x : conn.Conn B E) : Nat := x.cold_mask.val &&& conn.COLD_IW.val
 
-/-- `refresh_cold_mask` keeps the `COLD_IW` bit and every other field. -/
-theorem refresh_iw (x d : conn.Conn B E)
-    (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) :
-    ∃ m : U8, d = { x with incarnation.cold_mask := m } ∧ iwBit d = iwBit x := by
-  obtain ⟨m, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM x d h
-  have kept := TcpLayerTopCloseArriveAckOfSynSpec.refresh_cold_mask_kept iR iM eR eM x m h
-  refine ⟨m, rfl, ?_⟩
-  have kv := congrArg UScalar.val kept
-  rw [UScalar.val_and, UScalar.val_and] at kv
-  have eight : ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED).val &&&
-      conn.COLD_IW.val = conn.COLD_IW.val := by
-    rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_LIMITED_eq]; decide
-  change m.val &&& conn.COLD_IW.val = x.incarnation.cold_mask.val &&& conn.COLD_IW.val
-  rw [← eight, ← Nat.and_assoc, ← Nat.and_assoc, kv]
-/-- The cold tail of `Conn::sent_cold` keeps the `COLD_IW` bit (`refresh_cold_mask` keeps
-it). -/
-private theorem coldTail_iw (row row' : conn.Conn B E) (plan : output.Plan)
-    (pm endSeq now : U64)
-    (h : TcpLayerTopTimersEmitSent.sentColdTail iR iM eR eM row plan pm endSeq now = ok row') :
-    iwBit row' = iwBit row := by
-  unfold TcpLayerTopTimersEmitSent.sentColdTail at h
-  obtain ⟨self1, h1, h⟩ := bind_ok_inv h
-  have k1 : iwBit self1 = iwBit row := by
-    split at h1
-    · rw [TcpLayerTopTimersEmitSent.sent_zwp_spec] at h1
-      obtain rfl := ok_inj h1
-      split
-      · rfl
-      · dsimp only
-        split <;> rfl
-    · obtain rfl := ok_inj h1; rfl
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨self2, h2, h⟩ := bind_ok_inv h
-  have k2 : iwBit self2 = iwBit self1 := by
-    split at h2
-    · obtain ⟨_, _, hb⟩ := refresh_iw iR iM eR eM _ _ h2
-      exact hb
-    · obtain rfl := ok_inj h2; rfl
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have k5 : iwBit row' = iwBit self2 := by
-    split at h
-    · split at h
-      · obtain rfl := ok_inj h; rfl
-      · obtain rfl := ok_inj h; rfl
-    · obtain rfl := ok_inj h; rfl
-  rw [k5, k2, k1]
-
-/-- `Conn::sent_cold` keeps the `COLD_IW` bit. -/
-private theorem sentCold_iw (row row' : conn.Conn B E) (plan : output.Plan)
-    (pm endSeq now : U64)
-    (h : output.Conn.sent_cold iR iM eR eM row plan pm endSeq now = ok row') :
-    iwBit row' = iwBit row := by
-  obtain ⟨_, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted iR iM eR eM h
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq iR iM eR eM row plan pm endSeq now hcnt] at h
-  split at h
-  · split at h
-    · obtain rfl := ok_inj h; rfl
-    · have k := coldTail_iw iR iM eR eM _ _ _ _ _ _ h
-      exact k
-  · have k := coldTail_iw iR iM eR eM _ _ _ _ _ _ h
-    exact k
-
-/-- The retry block of `Conn::sent` keeps the `COLD_IW` bit. -/
-private theorem tup_iw (self5 : conn.Conn B E) (plan : output.Plan)
-    (end1 prev_max now : U64) (tc : Bool) (tup : TcpLayerTopTimersBurstSent.SentTup B E)
-    (run : sentTupStep iR iM eR eM self5 plan end1 prev_max now tc = ok tup) :
-    iwBit (tupToConn tup) = iwBit self5 := by
-  unfold sentTupStep at run
-  split at run
-  · obtain ⟨_, _, run⟩ := bind_ok_inv run
-    obtain ⟨tup2, htup2, run⟩ := bind_ok_inv run
-    have htup2_c : iwBit (tupToConn tup2) = iwBit self5 := by as_aux_lemma =>
-      split at htup2
-      · obtain ⟨largest, _, htup2⟩ := bind_ok_inv htup2
-        simp only [lift, bind_ok] at htup2
-        obtain ⟨self6_t, hs6_t, htup2⟩ := bind_ok_inv htup2
-        obtain ⟨⟨_, _⟩, _, htup2⟩ := bind_ok_inv htup2; simp only [uncurry_apply_pair] at htup2
-        obtain rfl := ok_inj htup2
-        dsimp only [tupToConn]
-        split at hs6_t
-        · have k := sentCold_iw iR iM eR eM _ _ _ _ _ _ hs6_t
-          exact k
-        · obtain rfl := ok_inj hs6_t; rfl
-      · obtain rfl := ok_inj htup2; rfl
-    have hcold : (tupToConn tup).incarnation.cold_mask =
-        (tupToConn tup2).incarnation.cold_mask := by as_aux_lemma =>
-      rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
-      simp only [uncurry_apply_pair] at run
-      obtain ⟨⟨_, _, _, _, _⟩, _, run⟩ := bind_ok_inv run; simp only [uncurry_apply_pair] at run
-      obtain rfl := ok_inj run
-      dsimp only [tupToConn]
-    exact (congrArg (fun m : U8 => m.val &&& conn.COLD_IW.val) hcold).trans htup2_c
-  · obtain rfl := ok_inj run
-    rfl
-
-/-- The steps of `Conn::sent` after the retry block keep the `COLD_IW` bit. -/
-private theorem after_tuple_iw (before sent : conn.Conn B E) (plan : output.Plan)
-    (synFin : U8) (prevMax endSeq now : U64) (idle timerChanged : Bool)
-    (remainder : sentAfterTuple iR iM eR eM before plan synFin prevMax endSeq now idle
-      timerChanged = ok sent) :
-    iwBit sent = iwBit before := by
-  unfold sentAfterTuple at remainder
-  obtain ⟨coldRow, coldRun, tail⟩ := bind_ok_inv remainder
-  have coldKept : iwBit coldRow = iwBit before := by
-    split at coldRun
-    · split at coldRun
-      · split at coldRun
-        · exact sentCold_iw iR iM eR eM _ _ _ _ _ _ coldRun
-        · obtain rfl := ok_inj coldRun; rfl
-      · obtain rfl := ok_inj coldRun; rfl
-    · obtain rfl := ok_inj coldRun; rfl
-  obtain ⟨unsent, _, tail⟩ := bind_ok_inv tail
-  obtain ⟨⟨persist, tc2⟩, _, tail⟩ := bind_ok_inv tail
-  simp only [uncurry_apply_pair] at tail
-  obtain ⟨self6, idleRun, tail⟩ := bind_ok_inv tail
-  obtain ⟨self7, settleRun, tail⟩ := bind_ok_inv tail
-  obtain ⟨⟨self8, more⟩, queuedRun, tail⟩ := bind_ok_inv tail
-  simp only [uncurry_apply_pair] at tail
-  have tailShape := sent_tail_shape self6 self7 self8 sent tc2 more unsent settleRun queuedRun tail
-  let beforeIdle := { coldRow with incarnation.timers.persist := persist }
-  have idleRun' : (if idle then alive.Conn.arm_idle iR iM eR eM beforeIdle else ok beforeIdle) =
-      ok self6 := idleRun
-  have idleKept : self6.incarnation.cold_mask = coldRow.incarnation.cold_mask := by
-    cases idle with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at idleRun'
-      obtain rfl := ok_inj idleRun'
-      rfl
-    | true =>
-      simp only [↓reduceIte] at idleRun'
-      obtain ⟨_, _, _, _, executed, _⟩ :=
-        TcpLayerTopHandshakeConnSpecs.arm_idle_spec iR iM eR eM beforeIdle
-      rw [idleRun'] at executed
-      obtain rfl := ok_inj executed
-      rfl
-  have sentMask : sent.incarnation.cold_mask = coldRow.incarnation.cold_mask := by
-    rw [tailShape.1, tailShape.2.1]
-    exact idleKept
-  exact (congrArg (fun m : U8 => m.val &&& conn.COLD_IW.val) sentMask).trans coldKept
-
 /-- **`Conn::sent` keeps the `COLD_IW` bit.** -/
 theorem sent_iwBit (now : U64) (old sent : conn.Conn B E) (built : output.Built)
     (run : output.Conn.sent iR iM eR eM old built now = ok sent) :
     iwBit sent = iwBit old := by
-  apply sent_walk_prefix_karn iR iM eR eM now old sent built run
-  intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
-    _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
-    remainder _cold1 _karn _keep _cwnd5
-  have mask5 : self5.incarnation.cold_mask = old.incarnation.cold_mask := by
-    rw [shape5, shape4, shape3, shape2, shape1]
-  have T := tup_iw iR iM eR eM self5 built.plan end1 old.incarnation.send.max now tc1 tuple
-    tupleRun
-  have A := after_tuple_iw iR iM eR eM _ sent built.plan _ _ _ _ _ _ remainder
-  exact A.trans (T.trans (congrArg (fun m : U8 => m.val &&& conn.COLD_IW.val) mask5))
+  have kept := congrArg UScalar.val
+    (TcpLayerTopTimersBurstSent.sent_keep iR iM eR eM now old sent built run).mask
+  rw [UScalar.val_and, UScalar.val_and] at kept
+  have initial : TcpLayerTopTimersBurstSent.keptMask.val &&& conn.COLD_IW.val =
+      conn.COLD_IW.val := by
+    unfold TcpLayerTopTimersBurstSent.keptMask
+    rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_LIMITED_eq]; decide
+  change sent.incarnation.cold_mask.val &&& conn.COLD_IW.val =
+    old.incarnation.cold_mask.val &&& conn.COLD_IW.val
+  rw [← initial, ← Nat.and_assoc, ← Nat.and_assoc, kept]
 
 end IwNative
 

@@ -311,35 +311,6 @@ theorem rep_of_decode_received {net : fictionet_proto_tcp.segment.Network} {byte
   rw [← optionsTolerated_unique htol1 htol2]
   exact hrep
 
-section ZeroCongTrace
-
-variable {Message : Type}
-
-/-! ## `EndpointTraceUntimed` snoc for `.congestion t ⟨0, 0, 0⟩` -/
-
-theorem nwr_ne_sent {e : Entry Message} (he : IsNonWireReactEntry e) (s : Tx) (n : SendMore) :
-    e ≠ .sent s n := by rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> intro h <;> cases h
-
-theorem nwr_ne_received {e : Entry Message} (he : IsNonWireReactEntry e) (x : Rx) (m : RecvMore) :
-    e ≠ .received x m := by rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> intro h <;> cases h
-
-theorem nwr_ne_timer {e : Entry Message} (he : IsNonWireReactEntry e) (t : Nat) :
-    e ≠ .timerExpired t := by rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> intro h <;> cases h
-
-theorem nwr_ne_wire {e : Entry Message} (he : IsNonWireReactEntry e) (ev : Event) :
-    e ≠ .wire ev := by rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> intro h <;> cases h
-
-theorem nwr_ne_icmp {e : Entry Message} (he : IsNonWireReactEntry e) (t : Nat) (ic : IcmpError Message) :
-    e ≠ .icmp t ic := by rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> intro h <;> cases h
-
-theorem nwr_ne_loss {e : Entry Message} (he : IsNonWireReactEntry e) (t : Nat) (y : UInt32) :
-    e ≠ .lossDetected t y := by rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> intro h <;> cases h
-
-theorem nwr_ne_user {e : Entry Message} (he : IsNonWireReactEntry e) (t : Nat) (c : UserCall) :
-    e ≠ .user t c := by rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> intro h <;> cases h
-
-end ZeroCongTrace
-
 /-! ## Canonical reaction witnesses for an advancing ACK closing LAST-ACK -/
 
 open Classical in

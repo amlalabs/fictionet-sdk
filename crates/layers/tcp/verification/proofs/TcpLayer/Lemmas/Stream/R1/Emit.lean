@@ -176,7 +176,7 @@ theorem row_r1_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (wireAck : x.seg.header.flags.ack = built.plan.flags.val.testBit 4)
     (textAcked : 0 < built.plan.text.val → row.send.iss.val < row.send.una.val)
     (before : R1Ok tcpEndpointConfig inc.agreed (entries inc.log))
-    (r1 : R1Row row inc) :
+    (r1 : R1Row row inc) (stream : streamSend inc.agreed inc.proto x.seg = true) :
     R1Ok tcpEndpointConfig inc.agreed (entries inc.log ++ [.sent x m]) := by
   have issUna := ((rows.slot_wf at_ row slot).connected four).iss_le_una
   have unaNext := ((rows.slot_wf at_ row slot).connected four).una_le_next
@@ -203,7 +203,7 @@ theorem row_r1_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     dsimp only [conn.Conn.send] at *
     exact ⟨by omega, Ne.symm nonempty, sequence⟩
   refine r1Ok_snoc_sent _ _ _ x m before (r1AtSend_of_row four recovery matched issUna unaMax
-    r1 ?_ ?_)
+    r1 ?_ ?_) fun _ _ _ _ _ probe => nomatch (isWindowProbe_false_of_streamSend stream).symm.trans probe
   · intro occupied reached
     have positive : 0 < retransmissionTimeouts inc.agreed (entries inc.log) (r1Pos row) :=
       Nat.lt_of_lt_of_le (by decide : 0 < 3) reached

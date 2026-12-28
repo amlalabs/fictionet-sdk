@@ -48,12 +48,12 @@ theorem no_wait_answer {A : Type} {handled : Result (A × conn.Conn B E)} {answe
     TcpEffect.thenWaits handled = ok (answer, row) := by
   rw [run, TcpEffect.thenWaits_ok, no_wait_row text fin]
 
-/-- As the row an ACK leaves whose window it did not close. -/
-theorem no_wait_taken {row taken : conn.Conn B E}
-    (open_ : row.incarnation.send.window ≠ 0#u64 → taken.incarnation.send.window ≠ 0#u64)
+/-- As the row an ACK leaves that starts no wait in a closed window. -/
+theorem no_wait_taken {una ack : U64} {row taken : conn.Conn B E}
+    (still : ¬ TcpEffect.WindowClosed una ack row taken)
     (text : taken.send_buffer.len = 0#usize) (fin : FinSent taken) :
-    TcpEffect.waitedRow (TcpEffect.closedSince row taken) = taken := by
-  rw [TcpEffect.closedSince_open open_, no_wait_row text fin]
+    TcpEffect.waitedRow (TcpEffect.closedSince una ack row taken) = taken := by
+  rw [TcpEffect.closedSince_of_not still, no_wait_row text fin]
 
 #print axioms no_wait_row
 #print axioms no_wait_answer

@@ -569,7 +569,7 @@ theorem noLoss_before_establishment {cookie : Bool}    {lcfg : LocalConfig} {p :
   have noEpisode : (lossEpisode a (tr.take i)).1 = none :=
     lossEpisode_none_append a [] (tr.take i) rfl noEarlier
   obtain ⟨k, _, _, _, _, atRecord, _⟩ :=
-    pending.2.2.2.2.2.2.1 i time position firstLoss noEpisode
+    pending.2.2.2.2.2.2.2.1 i time position firstLoss noEpisode
   have noRecord := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
     records unestablished (k + 1)
   rw [List.take_add_one, atRecord] at noRecord

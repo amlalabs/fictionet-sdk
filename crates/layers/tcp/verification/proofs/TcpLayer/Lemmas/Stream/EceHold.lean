@@ -42,6 +42,8 @@ import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.PlanNewTx
+import TcpLayer.Effect.Output.PlanAsk
+import TcpLayer.Effect.Output.PlanEcnHold
 import TcpLayer.Effect.Output.PlanNewCold
 import TcpLayer.Effect.Output.PlanNewInitial
 import TcpLayer.Effect.Output.PlanNoResend
@@ -103,72 +105,44 @@ theorem withinMax_of_quiet (c : conn.Conn B E) (pl : output.Plan) (h : PlanQuiet
 /-- The ECN timer hold's planner: text only from SND.NXT up to SND.MAX, otherwise no text. -/
 theorem ecn_hold_within (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     (h : output.Conn.plan_ecn_hold iR iM eR eM c u = ok (.Segment pl)) : WithinMax c pl := by
-  rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨room, hroom, h⟩ := bind_ok_inv h
-  obtain ⟨r0, hr0, hv⟩ := ok_of_spec
-    (TcpLayerAcceptable.sub0_spec c.incarnation.send.max c.incarnation.send.next)
-  have hroomv : room.val = c.incarnation.send.max.val - c.incarnation.send.next.val := by
-    rw [ok_inj (hroom.symm.trans hr0), hv]
-  split at h
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-    obtain ⟨text, htext, h⟩ := bind_ok_inv h
-    have hi1v := TcpEffect.min64_val hi1
-    have htv := TcpEffect.min64_val htext
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      have within : WithinMax c { seq := c.incarnation.send.next, text := text, flags := 0#u8 } := by
-        unfold WithinMax
-        rcases Nat.eq_zero_or_pos text.val with h0 | _
-        · exact Or.inl h0
-        · right
-          change c.incarnation.send.next.val + text.val ≤ c.incarnation.send.max.val
-          have h1 : i1.val ≤ room.val := by rw [hi1v]; exact Nat.min_le_right _ _
-          have h2 : text.val ≤ i1.val := by rw [htv]; exact Nat.min_le_left _ _
-          omega
-      split at h
-      · obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        exact within
-      · obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        exact within
-    ·
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        exact Or.inl rfl
-      · obtain ⟨_, -, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨_, -, h⟩ := bind_ok_inv h
-          obtain rfl := output.Planned.Segment.inj (ok_inj h)
-          exact Or.inl rfl
-        · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-          cases o with
-          | none => rw [TcpEffect.held_or_nothing_eq] at h; exact absurd (ok_inj h) TcpEffect.held_or_nothing_ne_segment
-          | some p =>
-            obtain rfl := output.Planned.Segment.inj (ok_inj h)
-            exact withinMax_of_quiet c p (planQuiet_of_ack iR iM eR eM c p ho)
-  ·
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain rfl := output.Planned.Segment.inj (ok_inj h)
+  have tail : ∀ {out}, TcpEffect.PlanEcnHoldTail iR iM eR eM c u out → out = .Segment pl →
+      WithinMax c pl := by
+    intro out htail heq
+    match htail with
+    | .bare_fin .. =>
+      obtain rfl := output.Planned.Segment.inj heq
       exact Or.inl rfl
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        exact Or.inl rfl
-      · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-        cases o with
-        | none => rw [TcpEffect.held_or_nothing_eq] at h; exact absurd (ok_inj h) TcpEffect.held_or_nothing_ne_segment
-        | some p =>
-          obtain rfl := output.Planned.Segment.inj (ok_inj h)
-          exact withinMax_of_quiet c p (planQuiet_of_ack iR iM eR eM c p ho)
+    | .ask (ask_ok := hk) .. =>
+      obtain rfl := output.Planned.Segment.inj heq
+      exact Or.inl (by rw [(TcpEffect.plan_ask_some iR iM eR eM hk).2.2.1]; rfl)
+    | .ack (ack_ok := ho) .. =>
+      obtain rfl := output.Planned.Segment.inj heq
+      exact withinMax_of_quiet c _ (planQuiet_of_ack iR iM eR eM c _ ho)
+    | .no_ack .. => exact absurd heq TcpEffect.held_or_nothing_ne_segment
+  have go : ∀ out, TcpEffect.PlanEcnHoldRun iR iM eR eM c u out → out = .Segment pl →
+      WithinMax c pl := by
+    intro out run heq
+    match run with
+    | .data (retransmitRoom := room) (smin := i1) (text := text) (room_ok := hroom)
+        (min1_ok := hi1) (min2_ok := htext) .. =>
+      obtain rfl := output.Planned.Segment.inj heq
+      obtain ⟨r0, hr0, hv⟩ := ok_of_spec
+        (TcpLayerAcceptable.sub0_spec c.incarnation.send.max c.incarnation.send.next)
+      have hroomv : room.val = c.incarnation.send.max.val - c.incarnation.send.next.val := by
+        rw [ok_inj (hroom.symm.trans hr0), hv]
+      have hi1v := TcpEffect.min64_val hi1
+      have htv := TcpEffect.min64_val htext
+      unfold WithinMax
+      rcases Nat.eq_zero_or_pos text.val with h0 | _
+      · exact Or.inl h0
+      · right
+        change c.incarnation.send.next.val + text.val ≤ c.incarnation.send.max.val
+        have h1 : i1.val ≤ room.val := by rw [hi1v]; exact Nat.min_le_right _ _
+        have h2 : text.val ≤ i1.val := by rw [htv]; exact Nat.min_le_left _ _
+        omega
+    | .zero_text (tail_run := ht) .. => exact tail ht heq
+    | .no_room (tail_run := ht) .. => exact tail ht heq
+  exact go _ ((TcpEffect.plan_ecn_hold_effect iR iM eR eM c u (.Segment pl)).mp h) rfl
 
 /-- `plan_new_tx` under the hold runs the hold's planner. -/
 theorem new_tx_within (c : conn.Conn B E) (u : U64) (counted : Bool) (pl : output.Plan)

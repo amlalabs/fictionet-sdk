@@ -24,11 +24,7 @@ namespace TcpLayerTopRowReads
 the field of that name. -/
 structure SynRecvGoReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   ka_off_probes  : HasFourTuple row.state → row.keep_alive_ms = seq.FAR → row.probes_unanswered = 0#u8
-  probe_sync     : HasFourTuple row.state →
-                     (row.retrans.probe_seen = true ↔
-                       ((withPrefix inc.proto).any fun pe => match pe.2 with
-                         | .sent x => isEffProbe inc.agreed pe.1 x.seg | _ => false) = true) ∧
-                     (row.probe_answered = conn.Answered.Yes → row.retrans.probe_seen = true)
+  probe_sync     : TcpLayerTopDataGeneralGoProcProbe.ProbeSync row inc
   synrecv_max : SynRecvMaxLe row
   first_syn_ack : FirstSynAckOwed row inc
 

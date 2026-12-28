@@ -60,20 +60,19 @@ theorem rttPerRtt_seat (a : Agreed) (clean : ∀ e ∈ tr, ListenEntry e) (sh : 
 
 theorem r1_seat (cfg : EndpointConfig) (a : Agreed) (clean : ∀ e ∈ tr, ListenEntry e) :
     R1Ok cfg a (tr ++ [Entry.received r rm, .sent s sm]) := by
-  intro i j x m z n w hij hx hz
+  refine ⟨fun i j x m z n w hij hx hz => ?_, fun i j x m z n hij hx hz => ?_⟩ <;>
   rcases get2 hx with ⟨_, hp⟩ | ⟨_, hp⟩ | ⟨hi, hp⟩
-  · exact absurd (listen_get clean hp) (by simp [ListenEntry])
-  · cases hp
-  · rcases get2 hz with ⟨hj, hq⟩ | ⟨hj, hq⟩ | ⟨hj, hq⟩
-    · omega
-    · omega
-    · omega
+  all_goals first
+    | exact absurd (listen_get clean hp) (by simp [ListenEntry])
+    | (cases hp; done)
+    | (rcases get2 hz with ⟨hj, hq⟩ | ⟨hj, hq⟩ | ⟨hj, hq⟩ <;> omega)
 
 theorem r2_seat (cfg : EndpointConfig) (a : Agreed) (clean : ∀ e ∈ tr, ListenEntry e)
     (sh : Shape r s y) (old : R2Ok cfg a tr) :
     R2Ok cfg a (tr ++ [Entry.received r rm, .sent s sm]) := by
-  obtain ⟨-, -, old3⟩ := old
-  refine ⟨fun j z n hz _ w _ hout => ?_, fun i t h => ?_, ?_⟩
+  obtain ⟨-, -, old3, -, -⟩ := old
+  refine ⟨fun j z n hz _ w _ hout => ?_, fun i t h => ?_, ?_, fun j z n hz hprobe => ?_,
+    fun i t h => ?_⟩
   · rcases get2 hz with ⟨_, hp⟩ | ⟨_, hp⟩ | ⟨rfl, hp⟩
     · exact absurd (listen_get clean hp) (by simp [ListenEntry])
     · cases hp
@@ -88,6 +87,13 @@ theorem r2_seat (cfg : EndpointConfig) (a : Agreed) (clean : ∀ e ∈ tr, Liste
     intro hform
     rw [retryAckForm_syn _ _ (s_syn sh)] at hform
     cases hform
+  · rcases get2 hz with ⟨_, hp⟩ | ⟨_, hp⟩ | ⟨rfl, hp⟩
+    · exact absurd (listen_get clean hp) (by simp [ListenEntry])
+    · cases hp
+    · cases hp
+      rw [take2_b] at hprobe
+      simp [isWindowProbe, proj_r clean r rm, sndState_r, keepAliveForm_init] at hprobe
+  · rcases h with ⟨h, -⟩ | ⟨h, -⟩ <;> split2 h using clean
 
 theorem timeoutClose_seat (cfg : EndpointConfig) (a : Agreed) (clean : ∀ e ∈ tr, ListenEntry e) :
     TimeoutCloseOk cfg a (tr ++ [Entry.received r rm, .sent s sm]) := by
@@ -107,7 +113,9 @@ theorem keepAlive_seat (cfg : EndpointConfig) (a : Agreed) (clean : ∀ e ∈ tr
 theorem userTimeout_seat (a : Agreed) (clean : ∀ e ∈ tr, ListenEntry e) :
     UserTimeoutOk a (tr ++ [Entry.received r rm, .sent s sm]) := by
   refine ⟨fun i t h => ?_, fun i t h => ?_⟩
-  · split2 h using clean
+  · rcases h with h | h
+    · split2 h using clean
+    · split2 h using clean
   · split2 h using clean
 
 theorem orphanClose_seat (cfg : EndpointConfig) (a : Agreed) (clean : ∀ e ∈ tr, ListenEntry e) :

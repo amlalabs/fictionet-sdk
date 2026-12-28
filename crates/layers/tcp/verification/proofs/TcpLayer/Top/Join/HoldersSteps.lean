@@ -165,9 +165,9 @@ theorem RunsKept.of_deferred (laws : TcpStorageLaws mem) {now : U64}
   (RowsRel.of_deferred laws run).mono fun _ old _ => by
     rintro (rfl | ⟨_, _, armed, rfl⟩)
     · exact .refl _
-    · obtain ⟨_, again, shape⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields _ _ _ _ old _ _
+    · obtain ⟨_, again, shape⟩ := TcpEffect.arm_deferred_first_cases _ _ _ _ old _ _
       obtain rfl := Library.ok_inj (again.symm.trans armed)
-      rcases shape with rfl | ⟨_, _, _, _, rfl, _⟩ <;> exact ⟨.of_eq rfl, le_rfl⟩
+      rcases shape with rfl | ⟨_, rfl⟩ <;> exact ⟨.of_eq rfl, le_rfl⟩
 
 theorem RunsKept.of_unsent (laws : TcpStorageLaws mem) {now : U64}
     {why : fictionet_interface_datagrams.SendRefusal}

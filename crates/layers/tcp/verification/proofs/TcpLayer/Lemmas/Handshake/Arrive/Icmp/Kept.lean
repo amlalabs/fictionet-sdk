@@ -18,6 +18,8 @@ import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Trans
+import TcpLayer.Lemmas.Frame.WindowProbesKept
+import TcpLayer.Lemmas.Log.KeepAliveNoSegment
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.Observers
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
@@ -50,7 +52,7 @@ namespace TcpLayerTopHandshakeArriveIcmp
 def icmpKept : List Obs :=
   [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns, .stateFlags, .snd,
    .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance,
-   .settingsRead, .ackSince, .probeLatch, .newest, .closures, .cubicCa]
+   .settingsRead, .ackSince, .windowProbes, .newest, .closures, .cubicCa]
 
 /-- An ICMP error entry of the record keeps every group of `icmpKept`, given the obligations of
 the extended log. -/
@@ -113,13 +115,19 @@ theorem icmp_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t : N
   case sentAcks => exact ⟨trivial, fun _ _ _ h => h⟩
   case ts => exact ⟨id, fun state hstate => ⟨state, hstate, rfl, rfl, rfl, rfl⟩⟩
   case rxProc => simp
-  case alive => simp
+  case alive =>
+    have none : TcpLayerTopLogKeepAlive.NoSegment (Entry.icmp t err : Entry Msg) := ⟨fun _ _ => nofun, fun _ _ => nofun⟩
+    simp [TcpLayerTopLogKeepAlive.keepAlivesUnanswered_snoc_noSegment _ _ _ none,
+      TcpLayerTopLogKeepAlive.lastKeepAliveTime_snoc_noSegment _ _ _ none]
+  case windowProbes =>
+    exact TcpLayerTopFrame.windowProbes_keptTo_of_silent [.icmp t err] rfl htr
+      (List.forall_mem_singleton.mpr ⟨fun _ _ => nofun, fun _ _ => nofun, fun _ => nofun, fun _ => nofun⟩)
   case rto => exact ⟨rtoAfter_snoc_icmp _ _ _ t err,
       TcpLayerRtoWhole.wholeRto_same (rtoAfter_snoc_icmp _ _ _ t err) (by simp [Entry.isRtt]), fun y => lastSend_snoc_icmp _ _ _ t err y⟩
   case stall =>
     refine ⟨by rw [hproj], fun y hout => ⟨stalledSince_snoc_icmp _ _ t err y hout, ?_, ?_⟩⟩
-    · exact rtoProbeSince_snoc_keep _ _ _ _ (fun _ _ h => by cases h) (fun _ _ _ h => by cases h)
-        (fun _ _ h => by cases h) (probeTransmissions_snoc_icmp _ _ t err y hout)
+    · exact rtoProbeSince_snoc_keep _ _ _ _ (fun _ _ => nofun) (fun _ _ => nofun) (fun _ _ _ => nofun)
+        (fun _ _ => nofun) (probeTransmissions_snoc_icmp _ _ t err y hout)
     · exact fun k hk => TcpLayerTopRowRecovery.sameR1Stall_append_quiet _ _ [_] _ _
         (fun _ he => by
           rw [List.mem_singleton] at he

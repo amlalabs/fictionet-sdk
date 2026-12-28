@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Emit.Retrans.Fresh
 import TcpLayer.Lemmas.Emit.Retrans.StallIdle
 import TcpLayer.Lemmas.Emit.Send.Ctx
 import TcpLayer.Lemmas.Emit.Sent.StallNative
+import TcpLayer.Lemmas.Row.Recovery.ProbeApart
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Row.Recovery.Base.DeferredOriginRowInv
 import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
@@ -139,7 +140,8 @@ theorem rto_position_after
   have hua := una_after C hmu hlt'
   unfold earliestRtoPosition
   have hp : proj (entries inc.log) = inc.proto := rfl
-  rw [TcpProtoSpec.deferredRtoOrigin_snoc_sent, ho, TcpLayerTopEmitRetransStallIdle.proj_snoc_sent,
+  rw [TcpProtoSpec.deferredRtoOrigin_snoc_plain _ _ _ _
+      (isWindowProbe_false_of_streamSend (TcpLayerTopEmitRetransFresh.stream_occupies C hmu hlt').2.2.1), ho, TcpLayerTopEmitRetransStallIdle.proj_snoc_sent,
     hp, Option.map_some, hos]
   unfold earliestOutstanding
   dsimp only
@@ -193,7 +195,7 @@ theorem fresh_r1
   rw [hent] at hrep
   rw [hent, hag, huna']
   obtain ⟨advReset, advKeep⟩ :=
-    TcpLayerTopRowEmitRecords.sent_advised_cases _ _ _ _ s'.clock row row' s'.built C.hsent
+    TcpLayerTopRowEmitRecords.sent_advised_cases _ _ _ _ s'.clock row row' s'.built C.hsent (C.hrecRow.probe_apart C.hrm0 C.hft)
   have heq : row.incarnation.send.max = row.incarnation.send.una := UScalar.eq_of_val_eq hmu
   have heq' : row.send.una = row.send.max := UScalar.eq_of_val_eq hmu.symm
   have hr1' : row'.incarnation.retrans.r1_advised = true := hr1
@@ -226,7 +228,7 @@ theorem fresh_r1
     rw [off] at hr1'
     cases hr1'
   | Deferred =>
-    have keep := advKeep (Or.inr hfh)
+    have keep := advKeep (.inl hlt') (Or.inr hfh)
     have hrep0 : reportsOn tcpEndpointConfig (entries inc.log) = true := by
       unfold reportsOn settingsNow at hrep ⊢
       rw [Settings.read_append, Settings.read_of_noSettings _ _ (by simp [Entry.setting])] at hrep

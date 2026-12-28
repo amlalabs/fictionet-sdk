@@ -58,15 +58,14 @@ private theorem take_window_clocks {x d : conn.Conn B E} {p u a w : U64}
         exact ⟨una, max, fun nonzero => absurd rfl nonzero, fun unacked => absurd acked (Nat.not_lt.mpr unacked)⟩
   constructor
   · intro nonzero
-    change (TcpEffect.closedSince x taken).retrans = _
-    rw [TcpEffect.closedSince_open (self := x) (taken := taken) fun _ => nonzero]
+    change (TcpEffect.closedSince u a x taken).retrans = _
+    rw [TcpEffect.closedSince_open (self := x) (taken := taken) nonzero]
     exact kept nonzero
   · intro flight unacked
-    have since : TcpEffect.closedSince x taken = taken := by
-      unfold TcpEffect.closedSince
-      rw [ite_eq_right fun closed => flight.ne (congrArg UScalar.val
-        (takenUna.symm.trans (closed.2.2.symm.trans takenMax)))]
-    change { (TcpEffect.closedSince x taken).retrans with probe_since := seq.FAR } = _
+    have since : TcpEffect.closedSince u a x taken = taken :=
+      TcpEffect.closedSince_of_not fun closed => flight.ne (congrArg UScalar.val
+        (takenUna.symm.trans (closed.2.2.symm.trans takenMax)))
+    change { (TcpEffect.closedSince u a x taken).retrans with probe_since := seq.FAR } = _
     rw [since]
     exact early unacked
 

@@ -82,8 +82,7 @@ Discharges `closingDueSurvive` and `lastAckDueSurvive` in
    discharging all arrival arms (`reset`, `nonProc`, `Go`, and `LAST-ACK` ACK of
    our FIN).
 3. The native tick and `closingDue_kept` discharge `tickOut` and `kept` from
-   `timerTickRecordInputs`, `timerTickDeferredReceipt`, and
-   `¬ ClosingTickCloses row (effNow s now)`.
+   the record inputs of a tick that does not close the row.
 4. `closingDueSurvive_live` & `lastAckDueSurvive_live`: direct plug-in
    discharges for `closingDueSurvive` and `lastAckDueSurvive` in
    `TcpLayerTopAssemblyDischarges`.

@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Log
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Arrive.AckProbes
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -104,11 +105,6 @@ structure SynRecvGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) (hasFin : Bool)
   /-- The SMSS is kept: neither the ACK stage nor the receive tail writes it
   (`accept_ack_sync_mss_kept`). -/
   mss : c'.congestion.mss = c.congestion.mss
-  /-- The probe mark is kept (`accept_ack` and the receive tail do not touch it). -/
-  probe_seen : c'.retrans.probe_seen = c.retrans.probe_seen
-  /-- The recorded persist probe is kept (`arrive_ack_with_go_probe_at`; the receive tail does
-  not touch it). -/
-  probe_at : c'.retrans.probe_at = c.retrans.probe_at
   /-- A peer FIN taken owes its ACK (`arrive_text_open_frame`). -/
   fin_ack : c'.recv.fin = true → c'.ack_owed = true
   /-- A peer FIN taken in FIN-WAIT-1 empties the held runs on entering CLOSING
@@ -568,7 +564,7 @@ def synRecvGoChanged : List Part :=
     .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed, .nagle, .ccAlgorithm,
     .retransLimits, .retransState, .userTimeoutMs, .keepAliveMs, .reportsEnabled, .tos, .hopLimit,
     .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .idle, .lastHeard,
-    .keepAliveFrom, .keepAliveOwed, .probeAnswered, .retrySince, .rtt, .karn, .settingsRead,
+    .keepAliveFrom, .keepAliveOwed, .probeAnswered, .probes, .retrySince, .rtt, .karn, .settingsRead,
     .crossing, .resend, .recvColdLast, .recvColdInvalidAck]
 
 end Match

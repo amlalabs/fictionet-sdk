@@ -156,17 +156,19 @@ theorem rcvUpOffset_snoc_nonProcess (a : Agreed) (p : List Event) (x : Rx) (hne 
   have h1 : (x.d.action == .process) = false := beq_false_of_ne hne
   simp [h1]
 
-theorem keepAlivesUnanswered_snoc_nonProcess (a : Agreed) (p : List Event) (x : Rx) (hne : x.d.action ≠ .process) :
-    keepAlivesUnanswered a (p ++ [.received x]) = keepAlivesUnanswered a p := by
+theorem keepAlivesUnanswered_snoc_nonProcess {Message : Type} (a : Agreed) (tr : List (Entry Message))
+    (x : Rx) {m : RecvMore} (hne : x.d.action ≠ .process) :
+    keepAlivesUnanswered a (tr ++ [.received x m]) = keepAlivesUnanswered a tr := by
   unfold keepAlivesUnanswered
-  rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
   have h1 : (x.d.action == .process) = false := beq_false_of_ne hne
   simp [h1]
 
-theorem lastKeepAliveTime_snoc_nonProcess (a : Agreed) (p : List Event) (x : Rx) (hne : x.d.action ≠ .process) :
-    lastKeepAliveTime a (p ++ [.received x]) = lastKeepAliveTime a p := by
+theorem lastKeepAliveTime_snoc_nonProcess {Message : Type} (a : Agreed) (tr : List (Entry Message))
+    (x : Rx) {m : RecvMore} (hne : x.d.action ≠ .process) :
+    lastKeepAliveTime a (tr ++ [.received x m]) = lastKeepAliveTime a tr := by
   unfold lastKeepAliveTime
-  rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
   have h1 : (x.d.action == .process) = false := beq_false_of_ne hne
   simp [h1]
 
@@ -204,8 +206,8 @@ theorem probesAnswered_snoc_nonProcess (a : Agreed) (p : List Event) (x : Rx) (h
         exact hlen_aux [] p
       rw [hlen_wp]; simpa using h1'
     dsimp only
-    rw [List.drop_append_of_le_length hlen_le, List.any_append]
-    simp [h1]
+    rw [List.drop_append_of_le_length hlen_le, List.any_append, List.any_append]
+    simp [h1, opensWindow]
 
 theorem urgentEndOffset_snoc_rx {Message : Type} (tr : List (Entry Message)) (x : Rx) (m : RecvMore) :
     urgentEndOffset (tr ++ [.received x m]) = urgentEndOffset tr := by

@@ -160,9 +160,11 @@ theorem go_tail_keep {B E : Type}
       c2.send.iss.val ≤ c2.send.una.val → c2.retrans.retry_since.val ≤ c2.now.val →
       c'.keep_alive_owed = .No ∧ c'.keep_alive_from = c2.now ∧ c'.last_heard = c2.now ∧
       IdleClauses c') ∧
-    c'.has_rx_ack_window = c2.has_rx_ack_window ∧ c'.last_rx_ack_window = c2.last_rx_ack_window := by
+    c'.has_rx_ack_window = c2.has_rx_ack_window ∧ c'.last_rx_ack_window = c2.last_rx_ack_window ∧
+    c'.probe_answered = c2.probe_answered := by
   let sender := fun row : conn.Conn B E =>
-    (ackView row, row.karn, row.has_rx_ack_window, row.last_rx_ack_window)
+    (ackView row, row.karn, row.has_rx_ack_window, row.last_rx_ack_window,
+      row.probe_answered)
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
     exact this
@@ -405,7 +407,8 @@ theorem go_tail_keep {B E : Type}
     senderText.trans (h54.2.2.2.2.2.trans (h43.2.2.2.2.2.trans senderHeard))
   obtain ⟨view, retained⟩ := Prod.mk.inj senderFinal
   obtain ⟨karn, retainedWindow⟩ := Prod.mk.inj retained
-  obtain ⟨hasAckWindow, lastAckWindow⟩ := Prod.mk.inj retainedWindow
+  obtain ⟨hasAckWindow, retainedLast⟩ := Prod.mk.inj retainedWindow
+  obtain ⟨lastAckWindow, answered⟩ := Prod.mk.inj retainedLast
   have stateFinal : c6.state = c2.state := v.state.trans h3state
   have stateAfterAck : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c2.state :=
     h5st.trans_eq (stateFinal.symm.trans h6st)
@@ -418,7 +421,7 @@ theorem go_tail_keep {B E : Type}
     ⟨rowSettings.agreed, rowSettings.generation, rowSettings.ends, rowSettings.reset,
       rowSettings.settings, rowSettings.syn_retry_limit, rowSettings.timestamp_offset,
       rowSettings.user_settings, rowSettings.repair, rowSettings.mss⟩, fun hoff => ?_,
-    (fun hon hka hut hnb hiss hos => ?_), hasAckWindow, lastAckWindow⟩
+    (fun hon hka hut hnb hiss hos => ?_), hasAckWindow, lastAckWindow, answered⟩
   · show c6.timers.persist = _
     rw [h6per, h54.2.1, h43.2.1]
     exact h3per
@@ -456,7 +459,8 @@ theorem go_tail_keep {B E : Type}
     exact ⟨v.keep_alive_owed.trans k1, v.keep_alive_from.trans k2, v.last_heard.trans k3,
       hcl.congr v hki63 (Or.inl (by
         rw [h3state]
-        rcases stateAfterAck.takesText hest with h | h | h <;> rw [h] <;> nofun))⟩
+        rcases stateAfterAck.takesText hest with h | h | h <;> rw [h] <;> nofun))
+        (congrArg (·.1.1.2.len) (senderFinal.trans senderHeard.symm))⟩
 
 /-- A normal ACK and its receive tail keep the release recorded before the arrival. -/
 theorem orphan_release_after_open_ack {M Bf Rn Rw Ow : Type}

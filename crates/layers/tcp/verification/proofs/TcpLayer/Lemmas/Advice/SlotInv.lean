@@ -90,7 +90,6 @@ theorem slotInv_snoc_advice {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv
     ack_deadline_armed := ?_
     unacked_rto_armed := ?_
     unacked_retransmit_armed := fun c ha => h.unacked_retransmit_armed inc (back c ha).2
-    zwp_armed := ?_
     window_waits := fun c ha => by
       rw [(back c ha).1, show entries inc'.log = entries inc.log ++ [.negativeAdvice t] by
         change entries (inc.carried ++ (inc.own ++ _)) = _
@@ -104,7 +103,7 @@ theorem slotInv_snoc_advice {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv
     resend_kept := fun c ha => by
       obtain ⟨rfl, old⟩ := back c ha
       exact (h.resend_kept inc old).of_frame id
-        (blocked := fun held => .inr (held.frame_fields rfl rfl rfl rfl rfl rfl rfl rfl rfl))
+        (blocked := fun held => .inr (held.frame_fields rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl))
         (answered := TcpLayerLetGo.answered_kept (entries_snoc_advice inc t) (by simp)
           (by rw [hproto]; exact fun _ => id))
     unsent_progress := fun c ha => h.unsent_progress inc (back c ha).2
@@ -145,10 +144,6 @@ theorem slotInv_snoc_advice {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv
     obtain ⟨rfl, old⟩ := back c ha
     rw [hproto] at outstanding
     exact h.unacked_rto_armed inc t0 old outstanding
-  · intro c b ha window
-    obtain ⟨rfl, old⟩ := back c ha
-    rw [hproto] at window
-    exact h.zwp_armed inc b old window
 
 #print axioms slotInv_snoc_advice
 

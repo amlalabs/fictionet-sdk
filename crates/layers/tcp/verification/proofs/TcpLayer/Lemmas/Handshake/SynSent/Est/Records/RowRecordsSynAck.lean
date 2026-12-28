@@ -469,12 +469,10 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       · exact ⟨by rw [hc0cw]; omega, hss⟩
     case cwnd_floor =>
       -- the SYN,ACK opens ssthresh at the largest window and cwnd at the initial window, or
-      -- one SMSS after a lost SYN; SND.UNA moves to ISS + 1 and the probe position is kept
+      -- one SMSS after a lost SYN
       intro _
-      obtain ⟨-, -, ord0⟩ := oldReads.cwnd_floor fourC
-      have hpa : after.retrans.probe_at = c.retrans.probe_at := by show after.incarnation.retrans.probe_at = _; rw [h.retrans]
       have hiw := TcpLayerTopRowReads.le_initialWindow smss.val
-      refine ⟨?_, fun _ => ?_, ?_⟩
+      refine ⟨?_, fun _ => ?_⟩
       · show after.incarnation.congestion.mss.val ≤ after.incarnation.congestion.ssthresh.val
         rw [h.congestion]
         split
@@ -485,10 +483,6 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         split
         · show cg'.mss.val ≤ smss.val; rw [hc0m]
         · show cg'.mss.val ≤ cg'.cwnd.val; rw [hc0m, hc0cw]; exact hiw
-      · rw [hpa]
-        rcases ord0 with o | o
-        · exact Or.inl o
-        · exfalso; rw [huna] at o; exact Nat.lt_irrefl _ o.1
     case ka_off_probes =>
       intro _ hka
       have hka' : c.keep_alive_ms = seq.FAR := by
@@ -525,22 +519,14 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         rw [hch]
         omega
     case probe_sync =>
-      intro _
-      have hps : after.retrans.probe_seen = c.retrans.probe_seen := by
-        show after.incarnation.retrans.probe_seen = _
-        rw [h.retrans]
-      have hpa : after.probe_answered = c.probe_answered := h.probe_answered
-      obtain ⟨hiff, hans⟩ := oldReads.probe_sync fourC
-      have hold0 := effProbeAny_noProc inc.agreed hnp
-      have hnew0 := effProbeAny_snoc_rx a' hnp x
-      unfold TcpLayerTopRowReads.effProbeAny at hold0 hnew0
-      rw [hold0] at hiff
-      refine ⟨?_, fun hy => ?_⟩
-      · rw [hps, TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto,
-          TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed]
-        exact hiff.trans (Iff.of_eq (congrArg (· = true) hnew0.symm))
-      · rw [hps]
-        exact hans (hpa ▸ hy)
+      -- before our SYN is acknowledged no probe was seen, and the log holds none
+      have unseen : c.retrans.probe_seen = false := oldReads.syn_unseen ntwC fourC huna
+      refine TcpLayerTopRowReads.probeSync_of_fresh ?_ (fun yes => ?_) ?_
+      · change after.incarnation.retrans.probe_seen = _
+        rw [h.retrans]; exact unseen
+      · exact nomatch unseen.symm.trans ((oldReads.probe_sync fourC ntwC).2 (h.probe_answered.symm.trans yes))
+      · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto, TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed]
+        exact effProbeSent_snoc_rx a' hnp x
     case fin_ack_owed =>
       exact TcpLayerTopRowReads.finAckOwed_of_not_fin hfinR
     case syn_unseen =>

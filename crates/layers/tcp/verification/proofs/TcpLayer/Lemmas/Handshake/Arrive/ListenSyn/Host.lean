@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.TimersKept
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: Kept, ClockInv, HostQueueInv, HostReads, At and OnTime -/
 
@@ -299,7 +300,13 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
             rfl
   have hkept' : Kept r tcpReading (l ++ [.host he]) (h ++ xs) := by
     obtain ⟨_, h2, h3, _, unmatched, _, pathOk⟩ := hRel.kept.allowed
-    refine ⟨⟨⟨cs', hreads'⟩, by rwa [howed_eq], by rwa [hrep_eq], hnd',
+    have timers : TimerRunsWhileKept cs' (l ++ [.host he]) :=
+      (hrows.timers_kept.of_listen hcs_nm
+        (inc' := { inc with
+          pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] }) (ite_eq_left rfl)
+        (TcpLayerTopRecoverable.subLog_length_last hreads hrm_old.in_names hcs_nm) hclean.1 rfl rfl
+        fun n ne member => (ite_eq_right ne).trans (ite_eq_left member)).append
+    refine ⟨⟨⟨cs', hreads', timers⟩, by rwa [howed_eq], by rwa [hrep_eq], hnd',
       unmatchedIcmpOk_append unmatched (by simp [he]),
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
       pathAndReceiveOk_append pathOk (by simp [he, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩

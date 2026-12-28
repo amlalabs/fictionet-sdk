@@ -83,7 +83,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     (hack_mono : row.ack_owed = true → row'.ack_owed = true)
     (reply : (row'.send.next = row.send.next ∧ (x.d.action = .replyAck →
       passiveSynRetry inc.agreed inc.proto x = false ∧ row'.ack_owed = true ∧ row.state ≠ .SynSent)) ∨
-      Fld.owed_sync.holds deviceMtu lwB lwE l nm row' (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.received x m)]))
+      row.send.una = row.send.iss ∧ Fld.owed_sync.holds deviceMtu lwB lwE l nm row' (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.received x m)]))
     (hrow : ∀ p, p ∉ quietRxParts → p.Same row row')
     (hecn_kept : row'.ecn.cwr_owed = row.ecn.cwr_owed ∧
       row'.ecn.reduced_until = row.ecn.reduced_until ∧ row'.ecn.timer_hold = row.ecn.timer_hold ∧
@@ -329,7 +329,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     exact he9 hntw i x0 m0 hi hpr hece hmay hred c hc hcw
       (fun j hij hjlt e' hj => hnote j hij (by simp; omega) e' (by rw [getElem?_snoc_lt hjlt]; exact hj))
   case owed_sync =>
-    obtain ⟨cursor, ordinary⟩ | tracked := reply
+    obtain ⟨cursor, ordinary⟩ | ⟨-, tracked⟩ := reply
     · dsimp only [Fld.holds, appendOwn_agreed]
       intro _ r hr
       have hrN : row'.recv.next = row.recv.next := same .recvNext
@@ -387,6 +387,16 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     intro _
     rw [hp1]
     exact hinv_sync'
+  case window_probe_sync =>
+    have probing : TcpEffect.probing row' = TcpEffect.probing row := by
+      obtain ⟨cursor, -⟩ | ⟨unacked, -⟩ := reply
+      · exact TcpEffect.probing_congr (same .sendWindow) (same .sendMax) (same .sendUna) (same .sendIss) cursor
+          (same .sendFin) (same .sendBuffer)
+      · have before := (congrArg UScalar.val unacked).le
+        rw [TcpEffect.probing_of_una_le_iss before,
+          TcpEffect.probing_of_una_le_iss (by rw [same .sendUna, same .sendIss]; exact before)]
+    exact TcpLayerTopFrame.rxQuiet_kept (l := l) hx .windowProbes (by decide) _ _ _ _ _ _ _ _ row'
+      (hm.window_probe_sync.row_frame (fun four up => ⟨hstate ▸ four, hstate ▸ up⟩) (same .probes).1 probing (same .probes).2)
 
 #print axioms rowMatchesInc_snoc_nonProcess_open
 

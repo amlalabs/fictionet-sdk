@@ -150,7 +150,7 @@ theorem TcpEventMtuOpenRel.step_open_active
       hr'_tw, hr'_cd⟩ := rowFacts
   obtain ⟨hcms', hr'_rep, hr'_rep_cl, hr'_rc_val, hr'_rcfg_eq, hr'_rt_bnd, hr'_rto_eq, hr'_sst,
       hr'_kaf, hr'_os, hr'_lh, hr'_ti, hr'_cgwf, hr'_ss0, hr'_stamps_off, hr'_kow, hr'_ftw, hr'_twf,
-      hr'_ps, hr'_hrx, hr'_urg, hr'_prb, hr'_pa, hr'_karn, hr'_rmss_ok, hr'_ag_ecn, hr'_set, hr'_pfar⟩ :=
+      hr'_ps, hr'_hrx, hr'_urg, hr'_prb, hr'_pa, hr'_karn, hr'_rmss_ok, hr'_ag_ecn, hr'_set⟩ :=
     TcpLayerTopHandshakeOpenMtu.open_active_mtu_extra_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -158,7 +158,7 @@ theorem TcpEventMtuOpenRel.step_open_active
   have hMssFields := (tcp_open_active_reads_new_device_mtu (s := s) (s' := s) (newMtu := curMtu)
     (now := now) (rowIdx := at_) (localAddr := la) (remoteAddr := ra) (localPort := lp) (remotePort := rp)
     (tcp_set_device_mtu_eq.mpr (tcp_with_device_mtu_self rel.clock_inv.device_mtu_eq).symm)).2 hoa
-  obtain ⟨-, hr'_first, -, -, hr'_path_far, -, -, -, -, -, -, -, hr'_active_ts, -⟩ :=
+  obtain ⟨-, hr'_first, -, hr'_path_far, -, -, -, -, -, -, -, hr'_active_ts, -⟩ :=
     TcpLayerTopHandshakeOpenMtu.open_active_mtu_records_fields
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -262,6 +262,7 @@ theorem TcpEventMtuOpenRel.step_open_active
      (fun i _ _ hi => by cases i <;> simp at hi),
      (fun i _ hi => by cases i <;> simp at hi),
      (fun i _ hi => by cases i <;> simp at hi),
+     (fun i _ hi => by cases i <;> simp [probeTimedOut] at hi),
      (fun i _ _ hi => by cases i <;> simp at hi),
      (fun i _ _ hi => by cases i <;> simp at hi),
      (fun i _ _ hi => by cases i <;> simp at hi),
@@ -525,7 +526,7 @@ theorem TcpEventMtuOpenRel.step_open_active
               (fun h0 => by rw [hr'_st] at h0; cases h0),
               (fun _ => ?_),
               (FlightSlotWf.of_cleared (runsLaw laws) _ _ _ _ _).of_eq
-                sending.1, fun _ => sending.2, fun _ => hr'_sbl, fun put => by rw [hr'_first] at put; cases put⟩
+                sending.1, fun _ => sending.2, fun _ => ⟨hr'_sbl, hr'_first⟩, fun put => by rw [hr'_first] at put; cases put⟩
             · exact ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
                 fun hp => by rw [hr'_rbst]; exact hp, fun _ => ⟨by simp [hr'_rbst], by simp [hr'_rbl]⟩⟩
             · exact ⟨by rw [hr'_sbs]; exact hwf.send_ring.1, by rw [hr'_sbl]; exact Nat.zero_le _,

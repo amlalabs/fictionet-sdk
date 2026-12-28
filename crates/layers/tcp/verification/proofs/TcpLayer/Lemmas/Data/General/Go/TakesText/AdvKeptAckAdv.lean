@@ -29,7 +29,7 @@ import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.RtoMs
-import TcpLayer.Lemmas.Timers.Waited
+import TcpLayer.Lemmas.Timers.WindowTaken
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -150,7 +150,7 @@ theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
 
 /-- **An ACK on an `AdvKept` row**: the ACK check's advancing clauses (Karn and the RTT
 observation, the retransmission deadline at SND.MAX, the advancing timers) and what it may do to
-the persist timer (`PersistWaited`) hold of the row it leaves, on FIN-WAIT-1 as on ESTABLISHED: `after_ack` leaves the ACK stage's
+the persist timer (`PersistAcked`) hold of the row it leaves, on FIN-WAIT-1 as on ESTABLISHED: `after_ack` leaves the ACK stage's
 row as it is when our FIN is not acknowledged (`arrive_ack_with_stage_detail_spec`). -/
 theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
@@ -168,13 +168,13 @@ theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       FullAckHeldTimer c c2) ∧
     (c.send.una.val < ack.val →
       AckAdvancingTimers c c2 ack) ∧
-    TcpLayerTopInv.PersistWaited c c2 := by
+    TcpLayerTopInv.PersistAcked c c2 := by
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   rcases hk.1 with h1 | h1
-  · obtain ⟨ack', step, c', hrun, hlift', -, -, -, -, -, -, -, -, -, obs, persist, -⟩ :=
+  · obtain ⟨ack', step, c', hrun, hlift', -, -, -, persist, -, -, -, -, -, obs, -⟩ :=
       arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE
         c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
         (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
@@ -187,7 +187,7 @@ theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     rw [hlift] at hlift'
     obtain rfl := TcpLayerArrive.ok_inj hlift'
     refine ⟨fun hsa hadv => obs h1 hsa hadv rfl, fun hadv full hold => ?_, fun hadv => ?_,
-      persist h1⟩
+      persist⟩
     · exact arrive_ack_with_full_held_deadline iR iM eR eM lwB lwE c sg sack sack_len ack (TcpEffect.inside_of_go iR iM eR eM hgo hlift)
         env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
         (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)

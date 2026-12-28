@@ -363,10 +363,12 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
   have hrm_iff : ∀ inc, RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row2) row2 inc ↔
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row inc := fun inc =>
     ⟨fun hrm => { hrm with
+        window_probe_sync := hrm.window_probe_sync.row_frame (fun four up => ⟨four, up⟩) rfl (TcpEffect.probing_frame rfl rfl)
         sent_le_now := fun _ _ => by rw [(hrm.listen_sync hlis).2.2.1]; rfl
         ts_sync := fun hf => by simp [HasFourTuple, hlis] at hf
         ka_owed_rxs_due := fun hf => by simp [HasFourTuple, hlis] at hf },
      fun hrm => { hrm with
+        window_probe_sync := hrm.window_probe_sync.row_frame (fun four up => ⟨four, up⟩) rfl (TcpEffect.probing_frame rfl rfl)
         sent_le_now := fun _ _ => by rw [(hrm.listen_sync hlis).2.2.1]; rfl
         ts_sync := fun hf => False.elim (noPair hf)
         ka_owed_rxs_due := fun hf => False.elim (noPair hf) }⟩

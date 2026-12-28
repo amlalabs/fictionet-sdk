@@ -18,7 +18,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Close.Arrival.Route.ArriveCloseTransport
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.LastRecordsCloseOpenRtoBackoff
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.PublicTake
 import TcpLayer.Lemmas.Close.Tw.Stay
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Timestamps
 import TcpLayer.Lemmas.Row.EmitRecords.Ctx.EmitRecCtx
@@ -76,7 +76,6 @@ open TcpLayerTopRowsInvPlusPrepare (TimerProgressPlus RowEmitPlusResidual RowEmi
   heldFuturePlus offerRowPlusInputs_of_residual)
 open TcpLayerTopHandshakeArriveBase (netSwap netOf decodeErrorOf)
 open TcpLayerTopAssembly
-open TcpLayerTopCloseArriveDuePlus (TickDeferredPlusReceipt)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
@@ -203,34 +202,7 @@ theorem rowEmitPlusResidual_of_minimal :
 
 end Phase4Minimal
 
-section CloseDuePlusWire
-
-variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
-
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-
-/-! ## Section 2: Phase-3 `TcpTopInvPlus` Due-Arrival Wiring (`TcpLayerTopCloseArriveDuePlus` & `PeerFinResidual`) -/
-
-/-- From `TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus` to
-`TcpLayerTopCloseArriveDuePlus.TickDeferredPlusReceipt` (sharing `unheld` and `heldExpiry`
-between Phase 3 and Phase 4). -/
-theorem tickDeferredPlusReceipt_of_prepare
-    (receipt : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu) :
-    TickDeferredPlusReceipt (mem := mem) laws config key cookieKey deviceMtu where
-  unheld s after cs l h slot row closed rel reads rows notBefore due present guard tick :=
-    have ⟨out, es, kept, timed, made, rest⟩ :=
-      receipt.unheld s after cs l h slot row closed rel reads rows notBefore due present guard tick
-    ⟨out, es, kept, timed, own_of_timerMade made, rest⟩
-  heldExpiry s after cs l h slot row closed rel reads rows notBefore due present guard tick :=
-    have ⟨out, es, kept, timed, made, rest⟩ :=
-      receipt.heldExpiry s after cs l h slot row closed rel reads rows notBefore due present guard tick
-    ⟨out, es, kept, timed, own_of_timerMade made, rest⟩
-
-end CloseDuePlusWire
-
 #print axioms listenerTimestamp_of_rowMatchesInc
 #print axioms twRowFacts_of_tcpTopInvPlus
 #print axioms rowEmitPlusResidual_of_minimal
-#print axioms tickDeferredPlusReceipt_of_prepare
 end TcpLayerTopAssemblyDischarges

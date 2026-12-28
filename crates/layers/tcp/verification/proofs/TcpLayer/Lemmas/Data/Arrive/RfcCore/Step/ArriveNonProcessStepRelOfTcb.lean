@@ -193,10 +193,11 @@ theorem arrive_nonProcess_step_rel_of_tcb
       htos hhop hopened hcong hkarn
       (by rw [(TimersWaited.of_waited row').others, htimers])
       ((PersistWaited.of_waited row').frame (by rw [htimers]) rfl rfl rfl rfl rfl rfl)
-      (fun wake => (wake.of_frame (by rw [← htimers]) hsend (by rw [hsendBuf])).waited) (Started.of_waited row')
+      (fun wake => (wake.of_frame (by rw [← htimers]) hsend (by rw [hsendBuf])).waited)
+      (fun shut => (TcpEffect.waitTimers_starts (row := row') shut).imp_left (·.trans (congrArg (·.persist) htimers))) (Started.of_waited row')
       ((TcpLayerRowTimers.RowTimers.of_inv hNB hslot).kept hstate hsend hsettings hretrans hut_ms hka_ms
         hut_at hka_at hka_owed hidle hprobes hprobe_ans hopened htimers hrtt hka_from hlast_ka hout_since
-        (congrArg Prod.fst idleClocks) (congrArg Prod.snd idleClocks) hnow_ge hdef' howes_mono).waited
+        (congrArg Prod.fst idleClocks) (congrArg Prod.snd idleClocks) hnow_ge hdef' howes_mono (by rw [hsendBuf])).waited
       hreset htw_at_far hreopen hrtt hrtt_cfg hack_delay
       htx_base htx_max hka_from hlast_ka hout_since (congrArg Prod.fst idleClocks) hoffer_ts hecn_en hhas_rxw hlast_rxw
       hecn_cwr hecn_red hecn_hold hchal hnow' hnow_ge hdef' hcold' howes_mono hack_mono hreply_owes

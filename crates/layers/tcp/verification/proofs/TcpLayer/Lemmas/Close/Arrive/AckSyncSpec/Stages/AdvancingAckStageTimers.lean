@@ -133,7 +133,7 @@ theorem ack_stage_spec
     self3.settings.algorithm = c.settings.algorithm ∧ self3.offer_timestamps = c.offer_timestamps ∧
     self3.settings = c.settings ∧ self3.settings.r2_ms = c.settings.r2_ms ∧
     self3.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
-    self3.retrans.probe_seen = c.retrans.probe_seen ∧
+    self3.retrans.probe_owed = c.retrans.probe_owed ∧
     self3.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧
     self3.send_cold.urgent = c.send_cold.urgent ∧ self3.send_cold.path_mss = c.send_cold.path_mss ∧
     self3.send_cold.ts_bytes_at = c.send_cold.ts_bytes_at ∧

@@ -493,7 +493,11 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
     show proj (entries (listenCarried inc.agreed inc.log ++ [])) = []
     rw [List.append_nil]
     exact listenProto
+  have sized : ∀ e ∈ logs, e.sizeQuiet = true := fun e member => by
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp member
+    exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _
   have rel' := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_input_records
+    (none_ := quiet_keeps_none sized)
     (ie := cE) (cn := d)
     (timer := .none (passiveHardIcmpEntries_noTimer _ _ _ _ _))
     (paws := have used := rows.paws_used.of_last matched.in_names prior; ⟨used, used⟩)
@@ -515,8 +519,7 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
       slotInv, recordClosed, finalLive, notClosed⟩
     (fun n c old named present clean listen consistent time =>
       closed_record_of_post_icmp_readback old postReads named present clean listen consistent time)
-    noUnmatched (pathAndReceiveOk_append rel.kept.allowed.2.2.2.2.2.2
-      (fun x hx => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
+    noUnmatched (pathAndReceiveOk_append rel.kept.allowed.2.2.2.2.2.2 sized
       (fun x hx => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx; exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _))
     (passive_hard_icmp_kept rel.kept nm s.clock.val inc.pair ie reported
       (passiveHardIcmpAbandon row) lower)

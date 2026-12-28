@@ -204,7 +204,7 @@ theorem general_row_takes_data (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
     have still : ∀ o, TcpEffect.waitedRow { T with owes := o } = { T with owes := o } := by
       subst hT
       intro o
-      refine waitedRow_still (waitedRow_twice _) ?_ ?_ ?_ ?_ ?_ (TcpEffect.textTaken_persist _) <;>
+      refine waitedRow_still (waitedRow_twice _) ?_ ?_ ?_ ?_ ?_ ?_ ?_ (TcpEffect.textTaken_persist _) <;>
         rw [TcpEffect.textTaken_frame]
     simp only [conn.Conn.unsent_eq, bind_ok]
     generalize hr : T.incarnation.resend = rs

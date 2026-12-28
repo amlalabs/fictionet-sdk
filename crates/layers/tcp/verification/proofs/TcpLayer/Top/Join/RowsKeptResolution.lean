@@ -72,7 +72,7 @@ theorem RowsKept.of_deferred_chosen (laws : TcpStorageLaws mem) {now : U64}
     (run : Tcp.deferred_chosen mem before now = ok after) : RowsKept mem origin after := by
   rcases chosen with reset | ⟨i, row, selected, count, counted, inside, observed⟩
   · exact held.of_same_rows (deferred_chosen_reset_frame mem before now reset run).1
-  · obtain ⟨armed, arm, shaped⟩ := arm_deferred_first_fields
+  · obtain ⟨armed, arm, shaped⟩ := TcpEffect.arm_deferred_first_cases
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row before.built.plan (effNow before now)
@@ -82,7 +82,7 @@ theorem RowsKept.of_deferred_chosen (laws : TcpStorageLaws mem) {now : U64}
     have tableEq : after.rows = table :=
       congrArg (fun t : Tcp M Bf Rn Rw Ow => t.rows) (Library.ok_inj (run.symm.trans native))
     have kept : TcpEffect.Keeps (deferRow armed) row := by
-      rcases shaped with shape | ⟨_, _, _, _, shape, _, _⟩ <;> (rw [shape]; keeps_row)
+      rcases shaped with shape | ⟨_, shape⟩ <;> (rw [shape]; keeps_row)
     refine held.trans (.of_reads (by rw [tableEq, countAfter, counted]) fun j => ?_)
     rw [tableEq, readBack j]
     by_cases here : j = i

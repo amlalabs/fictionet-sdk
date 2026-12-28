@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
+import TcpLayer.Lemmas.Close.Arrive.Fin.LastAckUnacked
 import TcpLayer.Lemmas.Close.Arrive.LastAck.Burst
 import TcpLayer.Lemmas.Close.Arrive.LastAck.Finish.LastAckCloseStep
 import TcpLayer.Lemmas.Close.Arrive.LastAck.Finish.LastAckCloseTakeGeneralFromSource
@@ -105,6 +106,7 @@ theorem openEnv_now {B E : Type}
     TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwE { c with now := n } a p rs :=
   { env with
     clock_far := hfar
+    probe_late := fun owed => (env.probe_late owed).trans_le hle
     ts_sync := fun on tc htc => by
       obtain ⟨h1, h2, h3, h4⟩ := env.ts_sync on tc htc
       refine ⟨h1, h2, h3, fun hv => ?_⟩
@@ -345,7 +347,8 @@ theorem lastAck_close_take_general_ticked
     decoded.fields.destination_port ce ends hwf0 (openEnv_now env hle
       (by rw [hnow1_clk]; exact Nat.max_lt.mpr ⟨TcpLayerStepClock.callTime_lt_far now,
             by rw [← hrel.clock_inv.clock_eq]; exact hrel.clock_inv.clock_lt_far⟩)) hla hreset hwake0 hends
-    hrst hchecks hsyn hack_flag hlift ⟨hin.low, hin.high⟩ hfin reply c' run
+    hrst hchecks hsyn hack_flag hlift ⟨hin.low, hin.high⟩
+    (TcpLayerTopCloseArriveFinAckRfc.lastAck_unacked (row := row) hR hRows hact.1 hla) hfin reply c' run
   have hclose : LastAckCloseRel laws config deviceMtu i row c' now1 := lastAckCloseRel_untick hclose0
   obtain ⟨rows_final, htake, hcount0, hrow, hother0, -, -⟩ :=
     take_general_lastAck_closed_ticked mem laws config s0 net bytes sy ce now1 now1 hdec hseg hign

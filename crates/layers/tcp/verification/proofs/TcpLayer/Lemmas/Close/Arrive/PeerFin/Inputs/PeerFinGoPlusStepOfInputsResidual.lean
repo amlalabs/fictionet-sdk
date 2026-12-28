@@ -724,7 +724,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual cooki
       (TcpLayerTopDataGeneralGoRttInputs.entries_time_le_now hrel hR hmatch0 hcs_nm hnow)
       (s_una ack hlift) hrtt
     exact ⟨ce && ecnOn c, q, samp, _, _, optUrg,
-      TcpLayerTopDataGeneralGoAdvReact.procOut_of_adv (step := TcpEffect.arrive_open_general_with_timer hrun env.syn_una)
+      TcpLayerTopDataGeneralGoAdvReact.procOut_of_adv (taken := by rfl) (step := TcpEffect.arrive_open_general_with_timer hrun env.syn_una)
         (hloss := hloss) (hsettle := fun off cl act a cov => Or.inl (hsettle off cl act a cov)) (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
         (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl (.of_no_syn hsyn) hfresh hrs
         hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok hest⟩

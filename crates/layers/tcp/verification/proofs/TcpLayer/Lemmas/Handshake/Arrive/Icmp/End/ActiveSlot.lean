@@ -112,7 +112,7 @@ theorem active_hard_icmp_slot_inv {M B E W O : Type}
     (hflight := by rw [shape]; rfl) (hfin_none := by rw [shape]; rfl)
     (hiss_kept := by rw [shape]; rfl)
     (hinitial := by rw [shape]; exact old.slot_wf.initial_none)
-    (hdeferred := by rw [shape]; exact fun put => nomatch put) (hempty := by rw [shape]; rfl) old tuple
+    (hhandoff := by rw [shape]; rfl) (hempty := by rw [shape]; rfl) old tuple
     (by rw [shape]; rfl) (by rw [shape]; exact old.row_now_le) report advice sound
     (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl)
     (by rw [shape]; exact recv)
@@ -272,7 +272,11 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
   have firsts := TcpLayerTopTimersTickReads.takesFirst_extendMany
     (rows.first_values.of_last matched.in_names oldRecord)
     (openingHardIcmpEntries_sends s.clock.val ie false reported)
+  have sized : ∀ e ∈ logs, e.sizeQuiet = true := fun e member => by
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp member
+    exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _
   have rel' := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_input_records
+    (none_ := quiet_keeps_none sized)
     (ie := cE) (cn := cE)
     (paws := have used := rows.paws_used.of_last matched.in_names oldRecord; ⟨used, used⟩)
     (sends := ⟨covers, covers⟩)
@@ -289,8 +293,7 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
       recordClosed, fun live => (live closed).elim, fun _ => recordClosed⟩
     (fun n c old named present clean listen consistent time =>
       closed_record_of_post_icmp_readback old postReads named present clean listen consistent time)
-    noUnmatched (pathAndReceiveOk_append rel.kept.allowed.2.2.2.2.2.2
-      (fun x hx => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
+    noUnmatched (pathAndReceiveOk_append rel.kept.allowed.2.2.2.2.2.2 sized
       (fun x hx => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx; exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _))
     (opening_hard_icmp_kept rel.kept nm s.clock.val inc.pair ie false reported lower)
   obtain ⟨postRel, readback, postRows, postNotBefore, postDue, otherRecords⟩ := rel'

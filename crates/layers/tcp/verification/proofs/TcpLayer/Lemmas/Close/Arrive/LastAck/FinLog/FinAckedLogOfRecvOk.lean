@@ -40,7 +40,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 
-import TcpLayer.Lemmas.Close.Arrive.LastAck.FinLog.FinAckedLogOfRecvOk.NonWireReact
+import TcpLayer.Lemmas.Data.Rfc.React.Trace.EndpointTraceUntimedSnocNonWireReact
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
@@ -558,13 +558,13 @@ theorem finAckedLog_of_recvOk {B E : Type}
       rw [← htr2_eq] at htail2
       obtain ⟨hrecord, hca, hlrec4, hlrec5⟩ := hcong_ok c hc_opt
       rw [← htr2_eq] at hrecord hca hlrec4 hlrec5
-      exact endpointTraceUntimed_snoc_nonWireReact_full (e := Entry.congestion x.t c)
+      exact endpointTraceUntimed_snoc_nonWireReact (e := Entry.congestion x.t c)
         (Or.inr (Or.inl ⟨x.t, c, rfl⟩)) htr2 (by simpa [Entry.time] using htime2)
         (fun i hi => ⟨fun x0 m0 h hr => False.elim ((htail2.1 i hi).1 x0 m0 h hr),
                       fun t0 c0 h hc => False.elim ((htail2.1 i hi).2 t0 c0 h hc)⟩)
         (fun i t0 ic hi h h1 h2 h3 => False.elim (htail2.2.1 i t0 ic hi h h1 h2 h3))
-        htail2.2.2.1 htail2.2.2.2.1 htail2.2.2.2.2.1
-        (fun i t0 hi h hexp => False.elim (htail2.2.2.2.2.2 i t0 hi h hexp))
+        htail2.2.2.1 htail2.2.2.2.1 htail2.2.2.2.2.1 htail2.2.2.2.2.2.1
+        (fun i t0 hi h hexp => False.elim (htail2.2.2.2.2.2.2 i t0 hi h hexp))
         (fun _ _ h => by cases h)
         (fun _ c0 hc0 => by obtain ⟨rfl, rfl⟩ := Entry.congestion.inj hc0; exact hrecord)
         (fun _ c0 hc0 => by obtain ⟨rfl, rfl⟩ := Entry.congestion.inj hc0; exact hca)

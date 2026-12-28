@@ -207,7 +207,6 @@ theorem synRecv_go_keep {M Rw Ow : Type}
   have htos2 := inRangeFacts.tos_kept
   have hhop2 := inRangeFacts.hop_limit_kept
   have hset2 := inRangeFacts.settings_kept
-  have hps2 := inRangeFacts.probe_seen_kept
   have hnao2 := inRangeFacts.negative_advice_kept
   have hhas2 := inRangeFacts.has_rx_ack_window
   have hlast2 := inRangeFacts.last_rx_ack_window
@@ -392,10 +391,6 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       negative_advice_owed := kNao.trans hnao2
       repair := by rw [hc', frame, hc5s]; exact ackRepair
       mss := by rw [hc', frame, hc5s]; exact ackMss
-      probe_seen := by rw [hc', frame, hc5s]; exact hps2
-      probe_at := by
-        rw [hc', frame, hc5s]
-        exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hgo
       fin_ack := hfinAck
       closing_early := hclosingEarly }
 

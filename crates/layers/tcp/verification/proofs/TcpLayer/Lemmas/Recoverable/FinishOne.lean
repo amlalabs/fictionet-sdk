@@ -50,17 +50,16 @@ open TcpLayerTopHandshakeUserTrace TcpLayerTopHandshakeReclaim
 
 variable {settled : Nat → Nat → Prop}
 
-/-- `c'` is the connection log `c` once it is finished: it has ended, and it is `c` or continues it
-to an end that opens no LISTEN. -/
+/-- `c'` is the connection log `c` once it is finished: it goes on from `c` and has ended, and an end it adds opens no
+LISTEN. -/
 def Finishes (c c' : Inc Msg) : Prop :=
-  ended c'.proto = true ∧ (c' = c ∨
-    c'.start = c.start ∧ c'.carried = c.carried ∧ nextStart c'.toConn ≠ .listen)
+  ended c'.proto = true ∧ (∃ more, c' = { c with own := c.own ++ more }) ∧ (c' = c ∨ nextStart c'.toConn ≠ .listen)
 
 theorem Finishes.of_closed {c c' : Inc Msg} {p : List Event} {t : Nat} {cause : CloseCause}
     (proto : c'.proto = p ++ [.closed t cause])
-    (own : cause = .finished ∨ cause = .timeWaitDone ∨ cause = .abort)
-    (start : c'.start = c.start) (carried : c'.carried = c.carried) : Finishes c c' := by
-  refine ⟨by rw [proto]; exact ended_snoc_closed _ _ _, .inr ⟨start, carried, ?_⟩⟩
+    (own : cause = .finished ∨ cause = .timeWaitDone ∨ cause = .abort) (more : List (Ev Msg))
+    (goes_on : c' = { c with own := c.own ++ more }) : Finishes c c' := by
+  refine ⟨by rw [proto]; exact ended_snoc_closed _ _ _, ⟨more, goes_on⟩, .inr ?_⟩
   have last : c'.toConn.proto.getLast? = some (.closed t cause) := by
     show c'.proto.getLast? = _
     rw [proto]
@@ -179,7 +178,7 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
         exact pendingAbort_snoc_closed _ _ _ _
     exact ⟨net', hnet', htr', hack', how', hpab', hfinAck', fun _ => hend', hno',
       fun _ => Or.inr hend', fun _ => hend', fun _ _ _ _ _ => Or.inr (Or.inr hend'),
-      fun _ _ _ _ _ _ _ => Or.inr hend'⟩
+      fun _ _ _ => Or.inr (Or.inr hend'), fun _ _ _ _ _ _ _ => Or.inr hend'⟩
   -- Helper for Cases 1 & 2 (`cause = .finished` or `cause = .timeWaitDone`)!
   have hcase_normal : ∀ (cause : CloseCause), (cause = .finished ∨ cause = .timeWaitDone) →
       (lastAck c.agreed c.proto = true → ourFinAcked c.agreed c.proto = true → cause = .finished) →
@@ -316,7 +315,8 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
           (by rw [hproto2]; exact finishedAckOkCalls_append_right hfinAck1) hno2 ⟨t, cause, Or.inl hproto2⟩
       · rw [hhost_ext]
         exact ⟨TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne complete1 (fun _ same => nomatch same),
-          .of_closed hproto2 (hc.imp_right .inl) rfl rfl⟩
+          .of_closed hproto2 (hc.imp_right .inl) [closeEv t cause, .entry (.report t .closedNormally)]
+            (by simp [c2, c1, extendLast])⟩
   -- Now split into the 4 exhaustive cases!
   by_cases hla : lastAck c.agreed c.proto = true ∧ ourFinAcked c.agreed c.proto = true
   · exact hcase_normal .finished (Or.inl rfl) (fun _ _ => rfl)
@@ -508,7 +508,8 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
               (by rw [hent3]; exact_flag hstep3.2) ⟨t, .abort, Or.inr ⟨tx, hproto3'⟩⟩
           · rw [hhost_ext]
             exact ⟨TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne complete2 ordinary,
-              .of_closed hproto3 (.inr (.inr rfl)) rfl rfl⟩
+              .of_closed hproto3 (.inr (.inr rfl)) [.entry (.reclaimed t), .entry (.sent tx m), closeEv t .abort]
+                (by simp [c3, c2, c1, extendLast])⟩
       · -- Case 3: `abortMayRst = false` -> `[reclaimed t, closed t .abort]`!
         have hno_ab : abortMayRst c.agreed c.proto = false := Bool.eq_false_iff.mpr hab
         have ⟨hR1, hno1⟩ := hostReads_snoc_reclaimed hR hnm hcs ht_h hne hno_obl complete
@@ -630,7 +631,8 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
               (by rw [hent2]; exact_flag hstep2.2) ⟨t, .abort, Or.inl hproto2⟩
           · rw [hhost_ext]
             exact ⟨TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne complete1 ordinary,
-              .of_closed hproto2 (.inr (.inr rfl)) rfl rfl⟩
+              .of_closed hproto2 (.inr (.inr rfl)) [.entry (.reclaimed t), closeEv t .abort]
+                (by simp [c2, c1, extendLast])⟩
 
 end FinishRecords
 

@@ -50,7 +50,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
-import TcpLayer.Lemmas.Timers.Waited
+import TcpLayer.Lemmas.Timers.WindowTaken
 
 /-! # Timer clauses of the processed SYN-RECEIVED row (`TcpLayerTopHandshakeSynRecvGoTimers`)
 
@@ -113,6 +113,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
         min (t_arm + 1000) seq.FAR.val ≤ c.ecn.hold_end.val)
     (old_persist_floor : c.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c.timers.persist.val)
+    (old_unowed : c.retrans.probe_owed = .No)
     (old_tw_only : c.timers.time_wait = seq.FAR ∧ c.incarnation.tw_at_far = false)
     (old_idle : c.timers.idle.val = min c.keep_alive_at.val c.user_timeout_at.val ∧
       (c.keep_alive_ms = seq.FAR → c.keep_alive_owed = conn.KeepAlive.No) ∧
@@ -466,15 +467,15 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
       rw [kTm, t_rt', h5rt]; exact hcr.2.2.2.2.2.1
     have kPer : c'.timers.persist = r.timers.persist := by
       rw [kTm, t_per', h5per]; exact hcr.2.2.2.2.2.2.1
-    have waited : PersistWaited c c' := by
+    have waited : PersistAcked c c' := by
       have stage : c2.send = r.send ∧ c2.now = r.now := by
         rcases hcase with h | h | ⟨-, idl, w', h, -⟩ <;> rw [h] <;>
           first
           | exact ⟨rfl, rfl⟩
           | simp only [armed, TcpEffect.armedFinWait2]; split <;> exact ⟨rfl, rfl⟩
       have send : c'.send = r.send := kSend5.trans (send52.trans stage.1)
-      exact r_pers.frame rfl kPer (by rw [kRtt]) (kNow5.trans (n52.trans stage.2)) (by rw [send])
-        (by rw [send]) (by rw [send])
+      exact r_pers.frame rfl rfl kPer (by rw [send]) (by rw [kRtt]) (kNow5.trans (n52.trans stage.2))
+        (by rw [send]) (by rw [send]) (by rw [send])
     -- The idle clauses.
     have c2IdleOff : c.idle = .Off →
         c2.timers.idle = seq.FAR ∧ c2.keep_alive_at = seq.FAR ∧ c2.user_timeout_at = seq.FAR := by
@@ -558,7 +559,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
                 Prod.ext kLh5 (by rw [hc', frame6]), kKa6.trans kKa56, kUt6.trans kUt56, kNow5, by rw [kTm]; exact t_idle6,
                 by rw [kTm]; exact t_rt', kReopen5, kRetrans5, kSc5, kLka5⟩
             exact hcl.congr v (by rw [hc', frame6]) (Or.inl (by
-              rw [h5st]; rcases h2st with h | h | h <;> rw [h] <;> nofun))
+              rw [h5st]; rcases h2st with h | h | h <;> rw [h] <;> nofun)) (by rw [hc', frame6])
           · rw [idle52, hon2] at hoff5; cases hoff5
           · -- a peer FIN taken on an idle row: the deadlines re-armed for the new state
             have hft' : HasFourTuple c'.state := by
@@ -606,7 +607,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     case persistFloor =>
       intro finite
       exact waited.floor (by rw [kNow]) (by rw [kRtt, ← hcr.1]; have := synRange.1; omega)
-        old_persist_floor finite
+        (fun owed => nomatch old_unowed.symm.trans owed) old_persist_floor finite
     case twOnly =>
       intro inactive
       have before : c2.state ≠ .FinWait2 ∨ c2.orphaned = false := by

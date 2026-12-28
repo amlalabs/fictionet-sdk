@@ -474,7 +474,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
           rw [hostPlain] at this
           exact (sizeRefusalOk_congr fun nm => subLog_insert_non_conn nm _ _ he hnc).mpr this
   have hrec_back : r.Recoverable (l ++ [.host he]) (r.latest (l ++ [.host he])) → r.Recoverable l (r.latest l) := by
-    rintro ⟨tail, hown, hfrom, ⟨cs_t, hreads_t, hack_t, hfin_t⟩, hf2, hf3, hf4⟩
+    rintro ⟨tail, hown, hfrom, ⟨cs_t, hreads_t, runs, hack_t, hfin_t⟩, hf2, hf3, hf4⟩
     rw [toHostLog_append, hthl] at hreads_t hack_t hfin_t
     simp only [hostStaleOffer_insert_non_conn cs_t _ _ he hnc,
       hostHandedOff_insert_non_conn _ _ cs_t he hnc hrows.handOffs_complete] at hfin_t
@@ -491,7 +491,8 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       · cases heq
       · exact ⟨td, List.mem_append_right _ ht, h1, h2⟩
     refine ⟨tail, hown, fun e he' ta hta => Nat.le_trans (by rw [hlat_eq]; exact hle_lat) (hfrom e he' ta hta),
-      ⟨cs_t, by rw [toHostLog_append]; exact hreads_drop, ?_, ?_⟩, ?_, ?_, ?_⟩
+      ⟨cs_t, by rw [toHostLog_append]; exact hreads_drop,
+        runs.of_prefix.of_prefix.append (own_keeps_none hown), ?_, ?_⟩, ?_, ?_, ?_⟩
     · intro nm hnm c hc i j rx hij hi hna hj
       rw [toHostLog_append] at hnm
       rw [← names_insert_non_conn _ _ he hnc] at hnm
@@ -539,7 +540,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
         fun a ha b hb ta tb hta htb => times.2.2 a (List.mem_append_left _ ha) b hb ta tb hta htb⟩
   have hAllow' : r.Allowed (l ++ [.host he]) := by
     obtain ⟨_, hq_some, hpr_some, _, unmatched, throttle, path⟩ := hRel.kept.allowed
-    refine ⟨⟨cs, hreads'⟩, ?_, ?_, hnd', icmpAppend unmatched, ?_, ?_⟩
+    refine ⟨⟨cs, hreads', hrows.timers_kept.append⟩, ?_, ?_, hnd', icmpAppend unmatched, ?_, ?_⟩
     · rw [howed_eq]; exact hq_some
     · rw [hrep_eq]; exact hpr_some
     · have safe := (throttleInsert [] (by simp [toHostLog])).mpr
@@ -686,7 +687,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       obtain ⟨ce, hce, htce⟩ := mem_toHostLog_of_own_time hown hb htb
       exact hfrom ce hce tb htce
     refine ⟨tail, hown, hfrom, ?_, ?_, ?_, ?_⟩
-    · obtain ⟨cs_t, hreads_t, hack_t, hfin_t⟩ := hf1
+    · obtain ⟨cs_t, hreads_t, runs, hack_t, hfin_t⟩ := hf1
       rw [toHostLog_append] at hreads_t hack_t hfin_t
       have hreads_ins := hostReads_insert (toHostLog tail) cs_t hreads_t postTime
       have hsub : ∀ e, e ∈ l ++ tail → e ∈ (l ++ [.host he]) ++ tail := fun e he' => by
@@ -694,7 +695,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
         · exact List.mem_append_left _ (List.mem_append_left _ h1)
         · exact List.mem_append_right _ h2
       rw [toHostLog_append, hthl]
-      refine ⟨cs_t, hreads_ins, ?_, ?_⟩
+      refine ⟨cs_t, hreads_ins, runs.of_prefix.append.append (own_keeps_none hown), ?_, ?_⟩
       · intro nm hnm c hc
         rw [names_insert_non_conn _ _ he hnc] at hnm
         exact ackDeadlinesOkCalls_mono hsub (hack_t nm hnm c hc)

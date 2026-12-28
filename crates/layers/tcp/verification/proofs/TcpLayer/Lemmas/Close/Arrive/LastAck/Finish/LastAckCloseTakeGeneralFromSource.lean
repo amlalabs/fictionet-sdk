@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Arrive.ArriveRfc
 import TcpLayer.Lemmas.Calls.MatchesRowOk
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
+import TcpLayer.Lemmas.Close.Arrive.Fin.LastAckUnacked
 import TcpLayer.Lemmas.Close.Arrive.LastAck.Burst
 import TcpLayer.Lemmas.Close.Arrive.LastAck.Finish.LastAckCloseStep
 import TcpLayer.Lemmas.Close.Arrive.LastAck.Finish.TakeGeneralLastAckClosed
@@ -86,7 +87,7 @@ theorem lastAck_arrive_row_closed
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
     (hack_flag : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
     (hlift : seq.lift_seq row.send.una sg.ack = ok ack)
-    (hin : TcpEffect.AckInside row ack)
+    (hin : TcpEffect.AckInside row ack) (unacked : row.send.una.val < row.send.max.val)
     (hfin : ∃ at' : U64, row.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val)) :
     let useWith : Bool :=
@@ -124,7 +125,7 @@ theorem lastAck_arrive_row_closed
     row sg bytes sack sack_len ce' reply final row run hrst hunsent hchecks
     (TcpLayerTopDataGeneralOpenBranch.post_syn_of_no_syn _ _ _ _ row sg hsyn) hack_flag
   obtain ⟨hdrop, -, -, hclose⟩ := TcpLayerTopCloseArriveLastAckRow.lastAck_close_row_fin_acked
-    laws config hwf env hla hreset (now1 := row.now) (le_refl _) hack hlift hin hfin
+    laws config hwf env hla hreset (now1 := row.now) (le_refl _) hack hlift hin unacked hfin
   have hnotgo : step ≠ .Go := by rw [hdrop]; exact arrive.Step.noConfusion
   obtain ⟨hreply, hframe⟩ := hstop hnotgo
   have hnone : reply = .None := by
@@ -254,7 +255,8 @@ theorem lastAck_close_take_general
   obtain ⟨-, -, -, hclose⟩ := TcpLayerTopCloseArriveLastAckRow.lastAck_close_row_fin_acked laws config
     (hRows.slot_wf i row hact.1) env hla
     (hRows.live_no_reset i row hact.1 (by rw [hla]; exact conn.State.noConfusion))
-    (now1 := row.now) (le_refl _) hack hlift hin hfin
+    (now1 := row.now) (le_refl _) hack hlift hin
+    (TcpLayerTopCloseArriveFinAckRfc.lastAck_unacked hR hRows hact.1 hla) hfin
   rw [← hclosed] at hclose
   obtain ⟨rows_final, htake, hcount, hrow, hother, -, -⟩ :=
     take_general_lastAck_closed mem laws config s net bytes sy ce now hdec hseg hign hfind
@@ -380,7 +382,8 @@ theorem lastAck_close_take_general_from_source
   obtain ⟨ackRow, hack, -, hframe, harr, -⟩ := lastAck_arrive_row_closed laws config
     row s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
     ce ends (hRows.slot_wf i row hact.1) env hla hreset hwake hends
-    hrst hchecks hsyn hack_flag hlift hin hfin reply c' run
+    hrst hchecks hsyn hack_flag hlift hin
+    (TcpLayerTopCloseArriveFinAckRfc.lastAck_unacked hR hRows hact.1 hla) hfin reply c' run
   exact lastAck_close_take_general mem laws config key now b hrel
     hR hRows hNb hDue hact hcs_eq hla hclk_le hnow1_clk hb_eq haddr hnet hbytes
     hrem_a hloc_a hloc_port hrem_port hnet_pair

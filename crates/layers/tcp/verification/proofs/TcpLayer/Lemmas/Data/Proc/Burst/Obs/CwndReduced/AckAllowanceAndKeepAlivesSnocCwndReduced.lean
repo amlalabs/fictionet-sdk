@@ -134,14 +134,17 @@ theorem cwndReduced_proto_obs (a : Agreed) (p : List Event) (t : Nat) :
   exact ⟨hrs, hpfin, hrcvd, hro, hpo, hab, hrup, hts, hsa, how, har, hpa,
     hpss, hcs, hcas, hac, hest, htw, hcl, hla, hofa, hect, hecn, hece, hcwr, hsb, haso⟩
 
+/-- A `cwndReduced` event keeps the delayed-ACK credit, and the count and time of the
+unanswered keep-alives (read on the endpoint log). -/
 theorem ackAllowance_and_keepAlives_snoc_cwndReduced (a : Agreed) (p : List Event) (t : Nat) :
     ackAllowance a (p ++ [.cwndReduced t]) = ackAllowance a p ∧
-    keepAlivesUnanswered a (p ++ [.cwndReduced t]) = keepAlivesUnanswered a p ∧
-    lastKeepAliveTime a (p ++ [.cwndReduced t]) = lastKeepAliveTime a p := by
-  refine ⟨?_, ?_, ?_⟩
+    ∀ {M : Type} (tr : List (Entry M)),
+      keepAlivesUnanswered a (tr ++ [.wire (.cwndReduced t)]) = keepAlivesUnanswered a tr ∧
+      lastKeepAliveTime a (tr ++ [.wire (.cwndReduced t)]) = lastKeepAliveTime a tr := by
+  refine ⟨?_, fun tr => ⟨?_, ?_⟩⟩
   · unfold ackAllowance; rw [withPrefix_snoc, List.foldl_append]; rfl
-  · unfold keepAlivesUnanswered; rw [withPrefix_snoc, List.foldl_append]; rfl
-  · unfold lastKeepAliveTime; rw [withPrefix_snoc, List.foldl_append]; rfl
+  · unfold keepAlivesUnanswered; rw [prefixes_append_singleton, List.foldl_append]; rfl
+  · unfold lastKeepAliveTime; rw [prefixes_append_singleton, List.foldl_append]; rfl
 
 #print axioms cwndReduced_proto_obs
 

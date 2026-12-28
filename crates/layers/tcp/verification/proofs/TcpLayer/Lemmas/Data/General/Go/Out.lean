@@ -167,6 +167,7 @@ structure ProcOut (mem : memory.Memory M Bf Rn Rw Ow)
     (x : Rx) (m : RecvMore) (rest : List (CallsEv Msg)) (inc' : Inc Msg) (urg : Option Nat) :
     Prop where
   time : x.t = t
+  taken : x.d.action = .process
   rest_internal : ∀ e ∈ rest, IsInternalConnEv (slotRecordId at_ row) x.t e
   rest_reports : ∀ e ∈ rest, ∀ r, e = .queueReport (slotRecordId at_ row) x.t r →
     ∃ n, urg = some n ∧ r = .urgent n
@@ -527,7 +528,7 @@ theorem arrive_process_step_rel_of_out
     (pawsKept := procOut_paws hRows hft hcs_nm hmatch0 hout hss)
     (agreedKept := fun seen => by
       rw [hout.agreed seen]; exact TcpLayerTopAgreedSameBase.same_refl _ _)
-    (takesFirst := hout.takesFirst)
+    (takesFirst := hout.takesFirst) (refused := fun other => absurd hout.taken other)
     (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev) (cs' :=
       Function.update cs (slotRecordId at_ row) (init ++ [inc'])) (init := init) (urg := urg)
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hout.time hb hout.rest_internal ?_ hout.rest_urgent

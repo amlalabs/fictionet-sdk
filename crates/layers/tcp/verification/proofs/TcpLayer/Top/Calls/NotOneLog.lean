@@ -72,7 +72,7 @@ private theorem TcpRel.add_aside (rel : TcpRel mem laws config key cookieKey dev
   obtain ⟨rel', reads', rows', notBefore', due'⟩ := TcpLayerTopCloseFrame.frame_with laws config inv.toRel reads
     rows notBefore due still
     ⟨sameHost, sameOwed, sameReports, fun _ _ member => List.mem_append_left _ member, allowed.2.2.2.1,
-      by cases aside <;> owed_resets_kept⟩
+      by cases aside <;> owed_resets_kept, fun _ kept => kept.append (by cases aside <;> simp)⟩
     (by
       rw [TcpLayerTopCloseLog.latest_append, TcpLayerTopCloseLog.latest_single, time, ← clock]
       exact (Nat.max_self _).symm)

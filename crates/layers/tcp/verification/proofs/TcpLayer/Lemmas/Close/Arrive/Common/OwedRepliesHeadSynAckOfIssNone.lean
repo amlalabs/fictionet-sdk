@@ -34,6 +34,7 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Conn.Unsent
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Output.TickTailNoProbe
 import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
@@ -423,7 +424,8 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
     (hnot_idle : ¬ (c.incarnation.timers.idle.val < seq.FAR.val ∧ c.incarnation.timers.idle.val ≤ now1.val))
     (hidle_ut : c.incarnation.timers.idle = c.incarnation.user_timeout_at)
     (hka_far : c.incarnation.keep_alive_at = seq.FAR)
-    (hUnarmed : c.incarnation.timers.retransmit = seq.FAR) :
+    (hUnarmed : c.incarnation.timers.retransmit = seq.FAR)
+    (noProbe : TcpEffect.probing c = false) :
     ∃ c1, output.Conn.tick iR iM eR eM { c with now := now1 } now1 = ok c1 ∧
       TwPreserved c c1 now1 ∧
       c1.incarnation.keep_alive_at = seq.FAR ∧
@@ -489,7 +491,8 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
       (TcpEffect.tick_effect iR iM eR eM { c with now := now1 } now1 _).mpr
         (.timers htw_due (TcpEffect.tickWakeDue_iff.mpr (Or.inl ⟨hwake.2, hwake.1⟩))
           (by simp [TcpEffect.isFinWait2Due, TcpEffect.finWait2State, htw]) hidle_due (.not_due hNotRto)
-          (.mk hack_due hpersist_due hu hw))
+          (.of_no_probe hack_due hpersist_due
+            (fun _ => (TcpEffect.probing_frame (row := c) rfl rfl).trans noProbe) hu hw))
     refine ⟨_, htick,
       htp2.trans (TwPreserved.tick_tail htw htp2.now rfl rfl
         (tickAck_inactive s2.incarnation.ack_owed s2.incarnation.timers.ack now1)),
@@ -529,6 +532,7 @@ theorem tick_row_for_take_timeWait_live_spec
     (hidle_ut : row.incarnation.timers.idle = row.incarnation.user_timeout_at)
     (hka_far : row.incarnation.keep_alive_at = seq.FAR)
     (hUnarmed : row.incarnation.timers.retransmit = seq.FAR)
+    (noProbe : TcpEffect.probing row = false)
     (hrep_sound : row.reports.pending = true → s.reports_owed = true)
     (hadv_sound : row.retrans.negative_advice_owed = true → s.advice_owed = true) :
     ∃ row1 rows1,
@@ -586,7 +590,7 @@ theorem tick_row_for_take_timeWait_live_spec
         mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row now1 htw hnot_tw hnot_idle hidle_ut hka_far hUnarmed
+        row now1 htw hnot_tw hnot_idle hidle_ut hka_far hUnarmed noProbe
       refine ⟨row1, ?_, rest⟩
       rw [TcpLayerTickRowForTake.tickRun_due _ _ _ _ row now1 row1 (Or.inl hw), clock]
       exact hr1

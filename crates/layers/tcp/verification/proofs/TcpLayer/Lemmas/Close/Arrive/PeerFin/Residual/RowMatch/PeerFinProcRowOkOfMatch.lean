@@ -314,7 +314,7 @@ def peerFinChanged : List TcpLayerTopFrame.Part :=
     .recvColdFin, .sendColdTs, .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent,
     .lastAckSent, .ackOwed, .retransState, .congestion, .cubic, .repair, .timersAck,
     .timersRetransmit, .probesUnanswered, .idle, .lastHeard, .keepAliveFrom, .keepAliveOwed,
-    .probeAnswered, .retrySince, .rtt, .karn, .crossing, .resend, .recvColdLast]
+    .probeAnswered, .probes, .retrySince, .rtt, .karn, .crossing, .resend, .recvColdLast]
 
 /-- The groups of log observers a peer-`<FIN>` arrival keeps: the record names and
 the bytes sent (an arrival and its reactions send nothing). -/
@@ -690,7 +690,6 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         · have e := congrArg UScalar.val (hmatch'.tw_una_max htw)
           omega
         · exact (hrtx htw hlt).imp_right Or.inl
-      zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl hreadyR, fun _ => Or.inl hreadyR⟩
       fin_queued_progress := fun _ => Or.inl hreadyR
       fin_queued_ready := fun _ _ _ _ => .inl hreadyR
       text_kept := .of_ready hreadyR

@@ -288,7 +288,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       f ≠ .agreed_sync → f ≠ .rto_sync →
       f ≠ .settings_sync → f ≠ .urgent_sync → f ≠ .last_send_rto →
       f ≠ .kept_fin_backed → f ≠ .early_fin_below_edge → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
-      f ≠ .syn_recv_crossing_offer → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
+      f ≠ .syn_recv_crossing_offer → f ≠ .unacked_rx_le → f ≠ .window_probe_sync →
       f ≠ .early_last_newest → f ≠ .orphan_release → f ≠ .passive_binding_sync → f ≠ .release_orphaned →
       f ≠ .ka_owed_rxs_due →
       f ≠ .invalid_ack_sync →
@@ -433,7 +433,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       (HasFourTuple c'.state → c'.send.una = c'.send.iss → c'.probe_answered = conn.Answered.No)) := by
     by_cases hui : c.send.una = c.send.iss
     · -- no zero-window probe was seen at SND.UNA = ISS (`RowReads.syn_unseen`), so the ACK
-      -- answers none (`arrive_ack_with_probe_answer_spec`)
+      -- answers none (`AckProbes.unanswered`)
       refine Or.inr ⟨hui, hiss_max, fun _ _ => ?_⟩
       have hntw : c.state ≠ .TimeWait := by
         rcases hest with e | e | e <;> rw [e] <;> intro h0 <;> cases h0
@@ -443,25 +443,12 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       have wle := (hwf.connected hft).next_le_edge
       have wedge := (hwf.connected hft).edge_lt_limit
       have wroom := (hwf.connected hft).window_storage
-      have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
-        rw [UScalarTy.Usize_numBits_eq]
-        have := env.flight_le
-        rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-      obtain ⟨hans2, -, -⟩ :=
-        TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_probe_answer_spec _ _ _ _
-          (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
-          env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
-          env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
-          (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-          env.cong env.rtt_valid env.rtt_bounded hflight hgo
       obtain ⟨-, -, -, t_pa, -, -⟩ :=
         est_tail_alive_fields (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
           hwf.early_runs wroom wle (Nat.lt_of_lt_of_le wedge (Nat.sub_le _ _)) hseg hrst hsyn
           hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
       rw [t_pa]
-      rcases hans2 with h0 | ⟨-, h0⟩
-      · rw [h0, hno]
-      · rw [hunseen] at h0; cases h0
+      exact (TcpEffect.open_ack_probes env.state hgo).unanswered hunseen hno
     · refine Or.inl (TcpLayerTopDataGeneralGoTakesText.TextIss.of_lt ?_)
       have hne : c.send.una.val ≠ c.send.iss.val := fun e => hui (UScalar.eq_of_val_eq e)
       have := env.iss_le_una
@@ -481,8 +468,9 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have hl1 : l' = (l ++ [procEv (slotRecordId at_ c) inc.pair x m]) ++ rest := by
     rw [hl']; simp
   have hmatch_fields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync → f ≠ .edge_sync →
-      f ≠ .orphan_release → f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
-    intro f hts hack_timer hsnd hedge_f _
+      f ≠ .orphan_release → f ≠ .window_probe_sync →
+      f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+    intro f hts hack_timer hsnd hedge_f _ hprobe
     by_cases ho : f = .no_pending_obl
     · subst f; exact hnp'
     by_cases hka_rxs : f = .ka_owed_rxs_due
@@ -515,7 +503,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           (fun e he => Or.inl (hrs e he)))
     rw [hsplit, hl1]
     exact react_frame f h6 (fun o hor => hkept o (reads_kept f h1 h2 h7 h6 hls hlc ho hcubic hsc hpbs o hor))
-      (hfields1 f hts hack_timer hsnd hedge_f ho h1 h2 h3 h4 h5 h6 h7 h8 hcubic hsc hka_rxs)
+      (hfields1 f hts hack_timer hsnd hedge_f ho h1 h2 h3 h4 h5 h6 h7 h8 hcubic hsc hka_rxs hprobe)
   have h_pre_sync_clean : (c'.state = .Closed →
         c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
       (c'.state = .Listen →
@@ -577,8 +565,8 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have persistFloor : c'.timers.persist ≠ seq.FAR →
       ∃ t, t ≤ c'.now.val ∧ min (t + 1) seq.FAR.val ≤ c'.timers.persist.val := by
     intro finite
-    exact (persist.resolve_right finite).floor (le_of_eq (by rw [nowEq])) (by have := rtoRange.1; omega)
-      (hNB.persist_floor at_ c inc hactive) finite
+    exact persist.floor (le_of_eq (by rw [nowEq])) (by have := rtoRange.1; omega)
+      env.probe_late (hNB.persist_floor at_ c inc hactive) finite
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, sendSpace⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_slot_rest hRows hslot hmatch0 env hseg hrst hsyn hack
       hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
@@ -631,7 +619,6 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         (by rw [configEq]; exact hNB.rtt_min_floor at_ c hslot)⟩
       sendSpace h_slot_wf h_owed_conn_replies hclk hnow'
         (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) keepHold hready
-      (fun _ _ hlen he => Or.inl (Or.inl (t_len (by rw [he]; omega))))
       (fun hq => Or.inl (Or.inl (t_fin (by rw [hq]; intro hh; cases hh))))
       (fun hq _ _ _ => Or.inl (t_fin (by rw [hq]; intro hh; cases hh)))
       (fun _ _ he hlen _ _ _ => .inl (Or.inl (t_len (by

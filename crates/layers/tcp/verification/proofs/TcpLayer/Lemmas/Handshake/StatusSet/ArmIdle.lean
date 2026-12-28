@@ -116,7 +116,7 @@ theorem arm_idle_full_spec {B E : Type}
     exact ⟨hka_f, howed, hst, hmax, (htimes hft).1, later⟩
   have hut_post : c.idle = conn.Idle.On → ut ≠ seq.FAR →
       c.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c.state ∧
-      ¬ (c.send.window = 0#u64 ∧ c.probe_answered = conn.Answered.Yes ∧ c.send.una ≠ c.send.iss) ∧
+      ¬ (c.send.window = 0#u64 ∧ TcpEffect.resendAnswered c = true ∧ c.send.una ≠ c.send.iss) ∧
       (TcpEffect.undelivered c = true ∨ (c.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c.probes_unanswered.val)) ∧
       ∃ t_ut, t_ut ≤ c.now.val ∧ t_ut < ut.val := by
     intro hid hut_ne

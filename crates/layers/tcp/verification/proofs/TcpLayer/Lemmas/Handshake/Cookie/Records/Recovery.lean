@@ -157,7 +157,7 @@ theorem seated_final_rowRecovery_of_karn
   have oldL : TcpLayerTopAckStageGate.LimitedMask c := fun credit => by
     rw [cold] at credit
     simp [conn.SendCold.EMPTY_eq] at credit
-  obtain ⟨handoffN, resentN, -, farN, limN, creditZero, firstBit, zeroN, heldN⟩ :=
+  obtain ⟨handoffN, resentN, -, farN, limN, creditZero, firstBit, heldN⟩ :=
     TcpLayerTopRowsInvPlusArriveSynRecvGoRecovery.synRecv_go_recovery_native g.state g.wf
       g.recv.hlo g.recv.hwnd g.recv.hruns g.recv.hroom g.recv.hnot op.ackSeg g.rst (TcpLayerOldSyn.past_of_no_syn g.syn) g.ack
       (fun _ => g.recv.hfin0) g.goVerdict g.recv.hrfin g.recv.hnoKept hbytes g.go hrun f.una
@@ -285,11 +285,9 @@ theorem seated_final_rowRecovery_of_karn
               (fun e he => noLow e (hpre.sublist.subset he))] at ho
             cases ho
           idle_probe_sync := fun _ _ hd => by rw [hnone'] at hd; cases hd
-          idle_probe_far := fun _ _ hcase => by
-            rcases hcase with ⟨w0, -⟩ | atIss
-            · exact zeroN w0
-            · have := congrArg UScalar.val atIss
-              omega }
+          idle_probe_far := fun _ _ atIss => by
+            have := congrArg UScalar.val atIss
+            omega }
       timer_start := .of_idle idle hnone'
       hold_start := .of_free (fun _ => by
           rw [hlog, trB]

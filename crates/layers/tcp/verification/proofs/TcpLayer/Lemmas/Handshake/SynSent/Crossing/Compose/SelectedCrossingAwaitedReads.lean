@@ -31,7 +31,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Arrive.CrossingHostReads
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Compose.CrossingShiftNative
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row.Ok.CrossingHrow
-import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row.Ok.CrossingProbeAt
+import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row.Ok.CrossingRowMatchesInc
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Sync.CrossingSyncNative
 import TcpLayer.Lemmas.Handshake.SynSent.Drop.Step.PhaseSynSentOfRow

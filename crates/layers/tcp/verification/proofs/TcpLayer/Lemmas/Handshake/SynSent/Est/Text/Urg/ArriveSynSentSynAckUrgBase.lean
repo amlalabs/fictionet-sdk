@@ -331,6 +331,7 @@ theorem synAck_urgProcOut
       urg := by
   exact {
     time := hxt
+    taken := hact
     rest_internal := by
       intro e he
       rcases List.mem_append.mp he with he | he

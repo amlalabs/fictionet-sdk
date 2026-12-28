@@ -249,8 +249,7 @@ theorem kept_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#usiz
       rw [toHostLog_append]; simp [ev, toHostLog]
     refine ⟨?_, ⟨st0, owedState_snoc_hostRefused t _ why hst0⟩,
       ⟨prs0, pendingReports_snoc_hostRefused t _ why hprs0⟩, hnd, ?_, ?_⟩
-    · show (HostForm.form Msg _ key 0 tcpEndpointConfig (tcpCookieTags cookieKey)).Allowed (toHostLog (l ++ [ev]))
-      rw [hto]; exact hk.allowed.1
+    · exact allowedReading_append hk.allowed.1 rfl
     · exact unmatchedIcmpOk_append hk.allowed.2.2.2.2.1 (by
         intro x hx ti e
         rw [List.mem_singleton] at hx
@@ -434,7 +433,7 @@ theorem onTime_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#us
   intro r t hrec
   obtain ⟨ext, hown, hfrom, hfin⟩ := hrec
   refine ⟨ext, hown, hfrom, ?_⟩
-  rcases hfin with ⟨⟨cs, hreads, hack, hlive⟩, howed, hprs, hnd, hicmp, hchallenge⟩
+  rcases hfin with ⟨⟨cs, hreads, runs, hack, hlive⟩, howed, hprs, hnd, hicmp, hchallenge⟩
   have hsub : ∀ e ∈ l ++ ext, e ∈ l ++ [.hostRefused t ask why] ++ ext := by
     intro e he
     rcases List.mem_append.mp he with hl | hext
@@ -445,7 +444,7 @@ theorem onTime_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#us
     simp [toHostLog]
   refine ⟨?_, ?_, ?_, ?_, unmatchedIcmpOk_insert_refusal t ask why hicmp, ?_⟩
   · rw [hto]
-    refine ⟨cs, hreads,
+    refine ⟨cs, hreads, (TimerRunsWhileKept.insert_hostless (e := .hostRefused t ask why) rfl (fun _ _ _ _ _ => nofun)).mpr runs,
       fun nm hnm c hc => ackDeadlinesOkCalls_mono hsub (hack nm hnm c hc),
       fun nm hnm => TcpLayerTopHandshakeSpecs.incLive_mono
         (fun _ => incFinishedCalls_mono hsub) _ (hlive nm hnm)⟩

@@ -7,6 +7,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Effect.Tcp.RowReusable
 import TcpLayer.Effect.User.OpenPassiveRefusal
 import TcpLayer.Top.Join.ResolutionHost.HostOpen
+import TcpLayer.Inv.TopInv.RowDefs.WindowProbeSync
 
 /-! Passive OPEN under `TcpEventMtuOpenRel`:
 `TcpEventMtuOpenRel.step_open_passive` runs native `Tcp.host_call ... (.OpenPassive ...)`
@@ -252,10 +253,6 @@ theorem TcpEventMtuOpenRel.step_open_passive
       simp [tsOfferSetting, challengeLimitNow, challengeIntervalNow,
         lastCall, tcpEndpointConfig, hr'_set, conn.Settings.DEFAULT_eq,
         conn.DEFAULT_CHALLENGE_LIMIT_eq, conn.DEFAULT_CHALLENGE_INTERVAL_MS_eq, conn.TCP_FIN_TIMEOUT_MS]
-    case probe_at_sync =>
-      exact TcpLayerTopFrame.probeAt_far
-        ((congrArg conn.RetransLimits.probe_at hr'_ret).trans (by rewrite [conn.RetransLimits.DEFAULT_eq]; rfl))
-        (fun hf _ => by rw [hr'_st] at hf; exact hf.elim)
     case stream_closed =>
       exact StreamClosed.of_noCongEntries (by rw [hinc_log]; simp) (by rw [hinc_log]; simp)
     case passive_binding_sync =>
@@ -397,7 +394,8 @@ theorem TcpEventMtuOpenRel.step_open_passive
             (fun _ => ⟨by simp [hr'_tm, conn.Timers.NONE_eq], inc, by simp [cs'], hrm_new, by omega⟩),
             (fun hft => by rw [hr'_st] at hft; exact False.elim hft),
             (by rw [hr'_flight]; exact FlightSlotWf.of_cleared _ _ _ _ _ _),
-            hwf.initial_none.of_frame hr'_iss hr'_sent.2 (by rw [hr'_smax]), fun _ => hr'_sbl,
+            hwf.initial_none.of_frame hr'_iss hr'_sent.2 (by rw [hr'_smax]), fun _ =>
+              ⟨hr'_sbl, by rw [hr'_ret, conn.RetransLimits.DEFAULT_eq]⟩,
             fun put => by rw [hr'_ret, conn.RetransLimits.DEFAULT_eq] at put; cases put⟩
           · exact ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
               fun hp => by rw [hr'_rbst]; exact hp, fun _ => ⟨by simp [hr'_rbst], by simp [hr'_rbl]⟩⟩

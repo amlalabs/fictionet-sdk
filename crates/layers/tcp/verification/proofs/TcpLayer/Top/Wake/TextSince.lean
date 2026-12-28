@@ -49,7 +49,7 @@ theorem text_row {l : List (CallsEv Msg)} {h : List LayerEv}
       HasFourTuple row.state ∧ TextWaits inc₀.agreed (entries inc₀.log) ∧
       ∀ {k e}, StoodFrom (TextWaits inc.agreed) (entries inc.log) (k + 1) → (entries inc.log)[k]? = some e →
         ∃ j, StoodFrom (TextWaits inc₀.agreed) (entries inc₀.log) (j + 1) ∧ (entries inc₀.log)[j]? = some e := by
-  obtain ⟨i, row, inc₀, active, called, four, -, front₁, front₂, tail, log₁, log₂, one, along⟩ :=
+  obtain ⟨i, row, inc₀, active, called, four, -, front₁, front₂, tail, log₁, log₂, one, -, along⟩ :=
     TcpLayerLate.row_of_wait rel reads₀ rows reads named member live first took waits.1
   have alike (n : Nat) (there : TextWaits inc.agreed (front₂ ++ tail.take n)) :
       TextWaits inc₀.agreed (front₁ ++ tail.take n) :=

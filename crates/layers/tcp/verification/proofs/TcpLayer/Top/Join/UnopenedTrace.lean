@@ -112,9 +112,22 @@ theorem owed_of_noSegments (quiet : NoSegments p) : owedReplies a p = [] :=
   fold_noSegments quiet _ _ fun _ w none_ => by
     cases w <;> first | rfl | exact (none_ (.inl ⟨_, rfl⟩)).elim | exact (none_ (.inr ⟨_, rfl⟩)).elim
 
-theorem keepAlives_of_noSegments (quiet : NoSegments p) : keepAlivesUnanswered a p = 0 :=
-  fold_noSegments quiet _ _ fun _ w none_ => by
-    cases w <;> first | rfl | exact (none_ (.inl ⟨_, rfl⟩)).elim | exact (none_ (.inr ⟨_, rfl⟩)).elim
+theorem keepAlives_of_idle (idle : ∀ e ∈ tr, Idle e) : keepAlivesUnanswered a tr = 0 := by
+  induction tr using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton tr e ih =>
+    have before := ih fun e there => idle e (List.mem_append_left _ there)
+    have here := idle e (by simp)
+    unfold keepAlivesUnanswered at before ⊢
+    rw [prefixes_append_singleton, List.foldl_append, before]
+    cases e with
+    | sent | received => cases here
+    | _ => rfl
+
+/-- No window is known before our SYN is acknowledged, so none is closed. -/
+theorem windowWaits_of_idle (idle : ∀ e ∈ tr, Idle e) : windowWaits a tr = false := by
+  simp [windowWaits, zeroWindowRegime,
+    (Uniq.sndState_synAcked_of_txs_nil a _ (txs_of_noSegments (noSegments_of_idle idle))).2]
 
 theorem rcvdData_of_noSegments (quiet : NoSegments p) : rcvdData a p = 0 := by
   unfold rcvdData
@@ -141,7 +154,18 @@ theorem stall_of_idle (idle : ∀ e ∈ tr, Idle e) {y : UInt32} {f : Nat}
       | lowerDeferred t seq syn =>
         dsimp only at found
         split at found
-        · cases found; exact ⟨seq, syn, .inl (by simp)⟩
+        · next origin was =>
+          cases found
+          obtain ⟨seq, syn, inside | ⟨r, m, inside⟩⟩ := ih origin was
+          · exact ⟨seq, syn, .inl (by simp [inside])⟩
+          · exact ⟨seq, syn, .inr ⟨r, m, by simp [inside]⟩⟩
+        · split at found
+          · cases found; exact ⟨seq, syn, .inl (by simp)⟩
+          · cases found
+      | sent x more =>
+        dsimp only at found
+        split at found
+        · cases found
         · obtain ⟨seq, syn, inside | ⟨r, m, inside⟩⟩ := ih d found
           · exact ⟨seq, syn, .inl (by simp [inside])⟩
           · exact ⟨seq, syn, .inr ⟨r, m, by simp [inside]⟩⟩
@@ -294,16 +318,21 @@ theorem no_close_of_idle
     have rule : TimeoutCloseOk tcpEndpointConfig a (pre ++ .wire (.closed t c) :: post) := by
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rule, _⟩ := trace; exact rule
     rcases rule pre.length t c cause here with
-      ⟨j, te, y, r2, response, expired, _, _, limit, hit, _⟩ | ⟨_, _, _, _, _, set_, _⟩ | ⟨_, _, _, two, _⟩
+      ⟨j, te, y, r2, response, expired, _, _, limit, hit, _⟩ | ⟨_, j, _, _, response, _, waits, _⟩ |
+      ⟨_, _, _, _, _, set_, _⟩ | ⟨_, waits, _⟩ | ⟨_, _, _, _, two, _⟩
     · have before := lt_of_inResponse response
       rw [cutAt before] at limit hit
       obtain ⟨f, seq, syn, inside, late⟩ := r2_of_idle (idleAt (j + 1)) limit hit
       exact absurd (near f seq syn te (List.mem_of_mem_take inside) (old before expired)) (by omega)
+    · rw [cutAt (lt_of_inResponse response), windowWaits_of_idle (idleAt (j + 1))] at waits
+      cases waits
     · rw [cut] at set_
       unfold userTimeoutNow at set_
       rw [settings_of_idle idle] at set_
       cases set_
-    · rw [cut, keepAlives_of_noSegments (noSegments_of_idle idle)] at two; omega
+    · rw [cut, windowWaits_of_idle idle] at waits
+      cases waits
+    · rw [cut, keepAlives_of_idle idle] at two; omega
   cases c with
   | timeout => exact timeout (.inl rfl)
   | toListenTimeout => exact timeout (.inr rfl)
@@ -340,7 +369,7 @@ theorem no_close_of_idle
     · rw [cut, rcvdData_of_noSegments (noSegments_of_idle idle)] at less; omega
     · exact idle _ (old inside found)
     · exact idle _ (old (lt_of_inResponse response) found)
-    · rw [cutAt (lt_of_inResponse response).le, keepAlives_of_noSegments (noSegments_of_idle (idleAt j))] at two; omega
+    · rw [cutAt (lt_of_inResponse response).le, keepAlives_of_idle (idleAt j)] at two; omega
 
 end step
 

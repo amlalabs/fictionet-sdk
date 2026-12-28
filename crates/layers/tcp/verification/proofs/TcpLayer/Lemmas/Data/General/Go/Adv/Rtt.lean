@@ -599,10 +599,10 @@ theorem probeTransmissions_received_react (a : Agreed) (tr : List (Entry Msg)) (
 /-- A reaction entry is no received segment, lower-layer deferral or close, so
 it keeps the deferred origin. -/
 theorem reactEntry_keeps_origin {e : Entry Msg} (he : ReactEntry e) :
-    (∀ x m, e ≠ .received x m) ∧ (∀ t y s, e ≠ .lowerDeferred t y s) ∧
+    (∀ x m, e ≠ .sent x m) ∧ (∀ x m, e ≠ .received x m) ∧ (∀ t y s, e ≠ .lowerDeferred t y s) ∧
       (∀ t c, e ≠ .wire (.closed t c)) := by
   rcases he with ⟨t, r, rfl⟩ | ⟨t, n, rfl⟩ | ⟨t, c, rfl⟩ | ⟨t, rfl⟩ | ⟨t, z, rfl⟩ <;>
-    exact ⟨fun _ _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
+    exact ⟨fun _ _ => nofun, fun _ _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
 
 /-- After a processed ACK while the peer's effective window was or became
 zero, and reaction entries, the probe clock is off: the ACK restarts the

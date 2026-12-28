@@ -22,6 +22,8 @@ import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Trans
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
+import TcpLayer.Lemmas.Frame.WindowProbesKept
+import TcpLayer.Lemmas.Log.KeepAliveNoSegment
 import TcpLayer.Lemmas.Row.Recovery.R1.Log
 import TcpLayer.Lemmas.RowsInvPlus.Kit
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
@@ -53,7 +55,7 @@ namespace TcpLayerTopDataUserKept
 def dataUserKept : List Obs :=
   [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns, .stateFlags, .snd,
    .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance,
-   .settingsRead, .ackSince, .probeLatch, .newest, .closures, .cubicCa, .invalidAckAt]
+   .settingsRead, .ackSince, .windowProbes, .newest, .closures, .cubicCa, .invalidAckAt]
 
 /-- A SEND or RECEIVE call of the record keeps every group of `dataUserKept`, given the
 obligations of the extended log. -/
@@ -88,6 +90,9 @@ theorem dataUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) {e
   have hnt : ∀ t, e ≠ .timerExpired t := by
     rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
       intro _ h <;> cases h
+  have notSent : ∀ x m, e ≠ .sent x m := by
+    rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
+      intro _ _ h <;> cases h
   have hset : e.setting = false := by
     rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl
   have hack : AckSend e = false := by
@@ -133,7 +138,13 @@ theorem dataUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) {e
   case sentAcks => exact ⟨trivial, fun _ _ _ h => h⟩
   case ts => exact ⟨id, fun state hstate => ⟨state, hstate, rfl, rfl, rfl, rfl⟩⟩
   case rxProc => simp
-  case alive => simp
+  case alive =>
+    exact ⟨TcpLayerTopLogKeepAlive.keepAlivesUnanswered_snoc_noSegment _ _ _ ⟨notSent, hnr⟩,
+      TcpLayerTopLogKeepAlive.lastKeepAliveTime_snoc_noSegment _ _ _ ⟨notSent, hnr⟩, trivial⟩
+  case windowProbes =>
+    exact TcpLayerTopFrame.windowProbes_kept_snoc
+      (by rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> trivial)
+      (by rw [hproj]; rfl) hreports
   case rto => exact ⟨hrr.2.2.2.1, TcpLayerRtoWhole.wholeRto_same hrr.2.2.2.1 (by
       rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
         simp [Entry.isRtt]), hrr.2.2.2.2⟩

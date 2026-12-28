@@ -87,6 +87,8 @@ theorem endpointTraceUntimed_and_noPending_est_rx
   have hsuf_eq : suf = .received x m :: estTail M x.t rtt cg urg := estBurst_eq_cons M x m rtt cg urg
   have hnr0 : (Entry.received x m : Entry M).isReaction = false := rfl
   have hmisc := estBurst_not_mem_misc (M := M) x m rtt cg urg
+  have hmisc_probe : ∀ ti, Entry.probeExpired ti ∉ suf := fun ti => by
+    cases rtt <;> cases urg <;> simp [suf, estBurst]
   have hproj' : proj tr' = proj tr ++ [.received x] := estBurst_proj tr x m rtt cg urg
   have hre_eq : ∀ j, j < tr.length → reactionEnd tr' j = reactionEnd tr j := fun j hj => by
     dsimp only [tr']; rw [hsuf_eq]
@@ -148,7 +150,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
      hAbortCall, hRecvData, hAbortClose, hRefused, hCloseCall,
      hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer, hThrottle, hIsn⟩
   rcases hno with
-    ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
+    ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2, hNoProbe,
      hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
   have hno_cong := congestionNow_none_of_not_established hCongRec hnest
   have hcg_idx : ∀ k tk cv, tr'[k]? = some (.congestion tk cv) →
@@ -409,22 +411,20 @@ theorem endpointTraceUntimed_and_noPending_est_rx
           rw [htk_tr1, proj_snoc_rx] at hout
           exact hrtt_none hrtt_eq i s n hij hi hck hss honce (hsamp_rx i hsampling) hout
     -- R1Ok
-    · intro i j s ms z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid
-      have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 z n)
-      have hilt : i < tr.length := by omega
-      rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
-      rw [take_append_le tr suf (by omega)] at hss1
-      rw [take_append_le tr suf (by omega)] at hss2 hnsa hreach hpa
-      have hmid' : ∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
-          streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false :=
-        fun k hik hkj w o hk hsw =>
-          hmid k hik hkj w o (by rwa [getElem?_append_lt (by omega)])
-            (by rwa [take_append_le tr suf (by omega)])
-      obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ := hR1 i j s ms z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid'
-      refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_append_lt (by omega)]⟩, r1Report_of_take_eq (take_append_le tr suf (Nat.le_of_lt hjlt)).symm hrep⟩
+    · have keep : ∀ ys : List (Entry M), (∀ s n, Entry.sent s n ∉ ys) → R1Ok cfg a (tr ++ ys) := by
+        intro ys
+        induction ys using List.reverseRecOn with
+        | nil => intro _; simpa using hR1
+        | append_singleton ys e ih =>
+          intro noSend
+          rw [← List.append_assoc]
+          exact r1Ok_snoc_nonSend cfg a _ e (fun s n h => noSend s n (by simp [h]))
+            (ih fun s n h => noSend s n (by simp [h]))
+      exact keep suf hmisc.1
     -- R2Ok
     · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_,
-        fun i ti hi _ y heo r2 hr2 hreach hpa => ?_, ?_⟩
+        fun i ti hi _ y heo r2 hr2 hreach hpa => ?_, ?_,
+        fun j z n hj hwp r2 hr2 => ?_, fun i ti hi _ r2 hr2 hreach hpa => ?_⟩
       · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 z n)
         rw [getElem?_append_lt hjlt] at hj
         rw [take_append_le tr suf (by omega)] at hss hout hsa hr2 ⊢
@@ -441,23 +441,44 @@ theorem endpointTraceUntimed_and_noPending_est_rx
           exact ⟨k, tk, by rwa [inResponse_append_le tr suf (by omega)],
             Or.inr ⟨by rwa [take_append_le tr suf (by omega)],
               by rwa [getElem?_append_lt hklt]⟩⟩
-      · exact htriv_suf hR2.2.2 (fun _ => trivial) (fun _ _ _ => trivial)
+      · exact htriv_suf hR2.2.2.1 (fun _ => trivial) (fun _ _ _ => trivial)
           (fun _ => trivial) (fun _ _ _ => trivial)
+      · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 z n)
+        rw [getElem?_append_lt hjlt] at hj
+        rw [take_append_le tr suf (by omega)] at hwp hr2 ⊢
+        exact hR2.2.2.2.1 j z n hj hwp r2 hr2
+      · have hilt := hi.expired.elim (lt_of_getElem?_append_not_mem · (hmisc.2.2.2.2.1 ti))
+          (lt_of_getElem?_append_not_mem · (hmisc_probe ti))
+        replace hi := (probeTimedOut_append hilt).mp hi
+        rw [take_append_le tr suf (by omega)] at hr2 hpa
+        rw [take_append_le tr suf (by omega)] at hreach
+        have hi1 : i + 1 < tr.length := hNoProbe i ti hi r2 hr2 hreach hpa
+        obtain ⟨k, tk, hir, hk⟩ := hR2.2.2.2.2 i ti hi hi1 r2 hr2 hreach hpa
+        have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
+        exact ⟨k, tk, by rwa [inResponse_append_le tr suf (by omega)],
+          by rwa [getElem?_append_lt hklt]⟩
     -- TimeoutCloseOk
     · intro i ti c hc hi
       have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.2.2.2.2.2 ti c)
       rw [getElem?_append_lt hilt] at hi
       rw [take_append_le tr suf (by omega)]
       rcases hTimClose i ti c hc hi with
-        ⟨j, te, y, r2, hir, hj, hpa, heo, hr2, hreach, hsyn⟩ | h2 | h3
+        ⟨j, te, y, r2, hir, hj, hpa, heo, hr2, hreach, hsyn⟩ |
+          ⟨hct, j, te, r2, hir, hj, hww, hwa, hr2, hreach⟩ | h2 | hW | h3
       · have hjlt : j < i := lt_of_inResponse hir
         left
         refine ⟨j, te, y, r2, by rwa [inResponse_append_le tr suf (by omega)],
           by rwa [getElem?_append_lt (by omega)], ?_⟩
         rw [take_append_le tr suf (by omega)]
         exact ⟨hpa, heo, hr2, hreach, hsyn⟩
-      · exact Or.inr (Or.inl h2)
-      · exact Or.inr (Or.inr h3)
+      · have hjlt : j < i := lt_of_inResponse hir
+        refine Or.inr (Or.inl ⟨hct, j, te, r2, by rwa [inResponse_append_le tr suf (by omega)],
+          (probeTimedOut_append (by omega)).mpr hj, ?_⟩)
+        rw [take_append_le tr suf (by omega)]
+        exact ⟨hww, hwa, hr2, hreach⟩
+      · exact Or.inr (Or.inr (Or.inl h2))
+      · exact Or.inr (Or.inr (Or.inr (Or.inl hW)))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr h3)))
     -- KeepAliveOk
     · exact htriv_suf hKeepAlive (fun _ => trivial) (fun _ _ _ => trivial) (fun _ => trivial) (fun _ _ _ => trivial)
     -- CongestionRecordsOk
@@ -568,7 +589,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
         by rwa [take_append_le tr suf (by omega)], by rwa [take_append_le tr suf (by omega)]⟩
     -- CwndReducedOk
     · refine ⟨fun i ti cv pc hi hcv hlt hrec hect j s ms hij hj hnsyn hnd hnp => ?_,
-        fun i ti hi hest hect hflight hprobe j s ms hij hj hnsyn hnd hnp => ?_,
+        fun i ti hi hest hect hflight j s ms hij hj hnsyn hnd hnp => ?_,
         fun i x0 m0 pc hi hact hece hest hmay hect hcv hcwnd hred j s n hij hj hnsyn hnd hnp => ?_,
         fun i ti hi => ?_⟩
       · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 s ms)
@@ -581,9 +602,9 @@ theorem endpointTraceUntimed_and_noPending_est_rx
       · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 s ms)
         have hilt : i < tr.length := by omega
         rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
-        rw [take_append_le tr suf (by omega)] at hest hect hflight hprobe
+        rw [take_append_le tr suf (by omega)] at hest hect hflight
         rw [take_append_le tr suf (by omega)] at hnd hnp
-        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect hflight hprobe j s ms hij hj hnsyn hnd hnp
+        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect hflight j s ms hij hj hnsyn hnd hnp
         exact ⟨k, tk, hik, hkj, by rwa [getElem?_append_lt (by omega)]⟩
       · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 s n)
         have hilt : i < tr.length := by omega

@@ -97,6 +97,7 @@ structure LogStep (l l' : List (CallsEv Msg)) :
   sub : ∀ t nm, CallsEv.deferred t nm ∈ l → CallsEv.deferred t nm ∈ l'
   nd : NonDecreasing l'
   dated : OwedResets l → OwedResets l'
+  timers : ∀ cs, TimerRunsWhileKept cs l → TimerRunsWhileKept cs l'
 
 section rows
 
@@ -136,6 +137,7 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
     RowMatchesInc deviceMtu lwB lwE l' nm { r with now := x } inc :=
   { h with
     in_names := by rw [hl]; exact h.in_names
+    window_probe_sync := h.window_probe_sync.row_frame (fun four up => ⟨four, up⟩) rfl rfl
     sent_le_now := fun t ht => by
       rw [h.sent_le_now t (Nat.le_trans hx ht), h.sent_le_now x.val hx]
     listen_sync := by rw [hl]; exact h.listen_sync
@@ -335,7 +337,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
         exact ⟨i, r, hsl0, hid, hin⟩
   · -- RowsInv
-    refine hrows.keep_of_host_append (suffix := []) (fun _ hnm => by rwa [hl.host] at hnm)
+    refine hrows.keep_of_host_append (suffix := []) (kept := hl.timers cs hrows.timers_kept) (fun _ hnm => by rwa [hl.host] at hnm)
       { count_ok := ?_
         rows := ?_
         reopen_no_syn_data := by rw [hl.host]; exact hrows.reopen_no_syn_data

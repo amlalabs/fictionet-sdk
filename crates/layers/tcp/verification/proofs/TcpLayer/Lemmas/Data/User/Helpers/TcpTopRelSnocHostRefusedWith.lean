@@ -367,7 +367,6 @@ theorem tcpTopRel_snoc_hostRefused_with
       fun i row' inc t0 hact heo => ?_,
       fun i row' inc hact hlt => (hdue.unacked_retransmit_armed i row' inc ((hact_iff i row' inc).mp hact)
         hlt).imp_right (fun h => h.imp_left (fun c => c.clock_mono clockLe)),
-      fun i row' inc b hact hpw hpos => ?_,
       fun i row' inc hact => hdue.window_waits i row' inc ((hact_iff i row' inc).mp hact),
       fun i row' inc hact hfq => ?_,
       fun i row' inc hact => hdue.fin_queued_ready i row' inc ((hact_iff i row' inc).mp hact),
@@ -389,17 +388,6 @@ theorem tcpTopRel_snoc_hostRefused_with
       · exact Or.inl a
       · exact Or.inr (Or.inl b)
       · exact Or.inr (Or.inr (c.clock_mono clockLe))
-    · obtain ⟨ha, hb⟩ := hdue.zwp_armed i row' inc b ((hact_iff i row' inc).mp hact) hpw hpos
-      refine ⟨fun heq => ?_, fun hlt => ?_⟩
-      · rcases ha heq with x | y | hrt_zwp | z
-        · exact Or.inl x
-        · exact Or.inr (Or.inl y)
-        · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-        · exact Or.inr (Or.inr (Or.inr (z.clock_mono clockLe)))
-      · rcases hb hlt with x | y | z
-        · exact Or.inl x
-        · exact Or.inr (Or.inl y)
-        · exact Or.inr (Or.inr (z.clock_mono clockLe))
     · rcases hdue.fin_queued_progress i row' inc ((hact_iff i row' inc).mp hact) hfq with a | b | c | d
       · exact Or.inl a
       · exact Or.inr (Or.inl b)

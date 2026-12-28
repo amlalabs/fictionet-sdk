@@ -162,10 +162,16 @@ theorem seat_host_and_ontime_of_reads {mem : memory.Memory M Bf Rn Rw Ow}
       · rfl
       · rfl
       rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
+  obtain ⟨-, _, -, matched, -⟩ := (hrows.slot_wf at_ row hslot).listener hlis
+  have timers : TimerRunsWhileKept cs' (l ++ evs) :=
+    (hrows.timers_kept.of_listen (inc' := inc') hcs (ite_eq_left rfl)
+      (TcpLayerTopRecoverable.subLog_length_last hreads matched.in_names hcs) hclean.1 rfl
+      (List.append_assoc ..) fun n ne member => (ite_eq_right ne).trans (ite_eq_left member)).append
+        (TcpLayerCookieInv.open_keeps_none hrest)
   have hall : R.Allowed (l ++ evs) := by
     obtain ⟨ost, host, -⟩ := hq'.owed_match
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
-    exact ⟨⟨cs', hR'⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hclk'.non_decreasing, unmatched,
+    exact ⟨⟨cs', hR', timers⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hclk'.non_decreasing, unmatched,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
       pathOk⟩
   have hsplit : evs = [rebuiltRxEv nm p r rm, rebuiltTxEv nm p sx sm] ++

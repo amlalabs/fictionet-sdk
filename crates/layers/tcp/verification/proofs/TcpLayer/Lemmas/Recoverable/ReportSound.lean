@@ -66,12 +66,15 @@ def SoundAt (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (i t
       e.ipv6 = ipv6 ∧ e.type = typ ∧ e.code = code ∧
       e.sourceQuench = false ∧ e.seqInFlight a (proj (tr.take j)) = true
   | .excessiveRetransmission =>
-    ∃ y, (outstanding (sndState a (proj (tr.take i))) y = true ∨
+    (∃ y, (outstanding (sndState a (proj (tr.take i))) y = true ∨
           earliestRtoPosition a (tr.take i) = some y) ∧
       reached a (tr.take i) y t (thresholds cfg a (tr.take i) y).1 = true ∧
-      probesAnswered a (proj (tr.take i)) = false
+      probesAnswered a (proj (tr.take i)) = false) ∨
+    (windowWaits a (tr.take i) = true ∧ windowProbesAnswered a (tr.take i) = false ∧
+      windowProbesReached a (tr.take i) t (windowThresholds cfg (tr.take i)).1 = true)
   | .userTimeout =>
-    (∃ j te, inResponse tr j i = true ∧ tr[j]? = some (.timerExpired te) ∧
+    (∃ j te, inResponse tr j i = true ∧
+      (tr[j]? = some (.timerExpired te) ∨ tr[j]? = some (.probeExpired te)) ∧
       userTimeoutExpiredAt a (tr.take j) te = true) ∨
     (∃ j tc, inResponse tr j i = true ∧ tr[j]? = some (.wire (.closed tc .timeout)) ∧
       userTimeoutExpiredAt a (tr.take j) tc = true)
@@ -99,6 +102,8 @@ theorem append {more : List (Entry Message)} {i t : Nat} {r : Report} (sound : S
   have start {j : Nat} (h : j ≤ i) : (tr ++ more).take j = tr.take j :=
     List.take_append_of_le_length (by omega)
   have reaction {j : Nat} (h : j < i) := reactionEnd_le more (tr := tr) (j := j) (by omega)
-  cases r <;> simp only [SoundAt, response] at sound ⊢ <;> grind
+  cases r <;> simp only [SoundAt, response, start (Nat.le_refl i)] at sound ⊢
+  case excessiveRetransmission => exact sound
+  all_goals grind
 
 end TcpLayerReportSound

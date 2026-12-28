@@ -67,7 +67,7 @@ theorem nothing_left_fin (rel : TcpRel mem laws config key cookieKey deviceMtu s
   have acked : (sndState c.agreed c.proto).synAcked = true := ((Bool.and_eq_true _ _).mp open_).2
   obtain ⟨_, _, _, trace₀⟩ := (reads₀.1 _ named).2.2.2.2.2.2.2.2 inc₀ (List.mem_of_getLast? active.2.2.1)
   obtain ⟨_, _, _, trace⟩ := (reads.1 _ named).2.2.2.2.2.2.2.2 c member
-  have text := (queued_same trace₀.1 trace.1 trace₀.events_ok trace.events_ok same scale sends acked idle).trans noText
+  have text := (queued_same trace₀.1 trace.1 trace₀.events_ok trace.events_ok (.inl same) sends acked idle).trans noText
   rw [← same] at idle noFin offered ahead acked
   rw [← state] at idle ahead acked
   rw [← edge] at ahead
@@ -76,7 +76,7 @@ theorem nothing_left_fin (rel : TcpRel mem laws config key cookieKey deviceMtu s
   cases hold : row.ecn.timer_hold with
   | true =>
     exact TcpLayerLate.put_off_or_held inv.toRel run later reads₀ plus notBefore reads active named member live tcb
-      tcb₀ same scale four (not_timeWait_of_no_fin active four noFin)
+      tcb₀ same scale sends four (not_timeWait_of_no_fin active four noFin)
       (all_acked rows active four acked idle).2.1 hold
   | false =>
     obtain ⟨owes, fin, all⟩ :=

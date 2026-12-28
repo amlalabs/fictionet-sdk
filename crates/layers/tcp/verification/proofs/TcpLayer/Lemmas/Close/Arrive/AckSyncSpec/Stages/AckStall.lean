@@ -698,15 +698,6 @@ def FullAckHeldTimer (before after : conn.Conn B E) : Prop :=
     after.timers.retransmit = before.ecn.hold_end) ∨
   (core.num.U64.saturating_add after.now (TcpEffect.rtoMs after)).val ≤ after.timers.retransmit.val
 
-/-- The zero-window probe answer across the ACK stage (RFC 9293 section 3.8.6.1): the row
-keeps `probe_answered`, or `zwp_acked` set it to `Yes` on a row that had seen a probe; and
-when the send window after the stage is zero and a probe was seen, it is `Yes`. -/
-def AckProbeAnswer (before after : conn.Conn B E) : Prop :=
-  (after.probe_answered = before.probe_answered ∨
-    (after.probe_answered = conn.Answered.Yes ∧ before.retrans.probe_seen = true)) ∧
-  (after.send.iss.val < after.send.una.val → after.send.window = 0#u64 → before.retrans.probe_seen = true →
-    after.probe_answered = conn.Answered.Yes)
-
 /-- The retransmission stall clock and count after an in-range ACK. A
 non-advancing ACK resets both only after the SYN has been acknowledged and
 the send window was or becomes zero. -/

@@ -27,7 +27,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Calls.TakeSegSpec
-import TcpLayer.Lemmas.Close.Arrive.Closing.Due.Close.ClosingTickClosesIff
+import TcpLayer.Lemmas.Close.Arrive.Due.TickCloses
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.Due.ArriveTimeWaitDueRoom
 import TcpLayer.Lemmas.Close.Arrive.Due.ArriveTimeWaitDueRst
@@ -70,14 +70,13 @@ open TcpLayerTopAssembly TcpLayerTopCloseArriveUntaken
 open TcpLayerTickRowForTake TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
 open TcpLayerTopCloseArriveCommon TcpLayerTopHandshakeArriveBase
 open TcpLayerTopTimersTickRow (idleUtAtFar)
-open TcpLayerTopTimersTickReturnRun (R2Hit)
 open TcpLayerTopTimersTickRtoOk (TickDeferredDue TickHeldDeferred DeferredDeadlineDue)
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
-open TcpLayerTopCloseArriveClosingDueClose (ClosingTickCloses ClosingDeferredDue)
+open TcpLayerTopCloseArriveClosingDueClose (ClosingDeferredDue)
 
 namespace TcpLayerTopCloseArriveOpenDueClose
 
@@ -293,7 +292,7 @@ theorem finish_open_after_closing_tick
         cases impossible
 
 /-- `ArriveObl` for an arrival on an open data row whose tick at the arrival
-closed the row: the cause from `open_tick_closes` gives `controlOnly` for a
+closed the row: the cause from `tick_closes` gives `controlOnly` for a
 full reset ring (an idle close by `idle_close_control_guard`, an outstanding R2
 abort by `SND.UNA < SND.MAX`, a deferred first send's R2 abort by
 `deferredControl`), and `finish_open_after_closing_tick` dispatches the second
@@ -343,8 +342,8 @@ theorem arrive_open_tick_closed
     (onTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val)
+    (finPast : TcpLayerTopRowReads.FinPastIss row)
     (deferredControl : ClosingDeferredDue row (effNow s now) →
-      R2Hit row (effNow s now) →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
       (∀ proto dg net bytes decoded seg,
         b = .Upward (.Transport proto dg) →
@@ -372,28 +371,32 @@ theorem arrive_open_tick_closed
     unfold SlotSome
     rw [show (stepped start now).rows = start.rows from sameRows]
     exact startSlot
-  have closes := open_tick_closes steppedRel steppedSlot openRow tick rfl
+  have notTw : row.state ≠ .TimeWait := fun waiting => by rw [waiting] at openRow; exact openRow
+  have closes := TcpLayerTopCloseArriveClosingDueClose.tick_closes steppedRel
+    (stepped_clock start now) steppedSlot four notTw tick
   refine finish_open_after_closing_tick (v6ev := v6b) rel prepare offerRead four unicast startRel observed
     startTarget publicRun step tick frame currentSlot closed kept atTime onTime ?_
   intro proto' dg' src' dst' decoded' seg' input' addr' net' data' dec' segOf' full noRst'
   have sameDecoded : selectedDecode = decoded' := by
     injection (Result.ok_injective (dec0.symm.trans dec'))
   subst decoded'
-  have control := fun guard => open_due_controlOnly (h := h) (proto := proto') startRel four guard
+  have control := fun guard => due_controlOnly (h := h) (proto := proto') startRel four guard
     addr' net' data' dec0 segOf' startFind startSlot noRst'
-  rcases closes with orphan | ⟨_, idle | ⟨_, _, outstanding, _⟩ | ⟨defDue, reached⟩⟩
+  rcases closes with orphan | idle | outstanding | defDue | unanswered
   · obtain ⟨owner, waiting, _⟩ := TcpEffect.isFinWait2Due_iff.mp orphan
-    exact control (Or.inr ⟨owner, waiting⟩)
-  · rcases TcpLayerTopCloseArriveClosingDueClose.idle_close_control_guard startRel startSlot idle with
-      outstanding | waiting | keepAlive
+    exact control (.inr (.inl ⟨owner, waiting⟩))
+  · rcases TcpLayerTopCloseArriveClosingDueClose.idle_close_control_guard startRel startSlot four notTw idle with
+      outstanding | waiting | keepAlive | unanswered
     · exact control (.inl (.inl outstanding))
     · exact TcpLayerTopCloseArriveDeferredControl.fourTuple_handoff_controlOnly
         startReads startRecords startTarget four waiting proto' dg' net bytes selectedDecode seg'
         input' data' dec' segOf' noRst'
     · exact control (.inl (.inr keepAlive))
+    · exact control (.inr (.inr ⟨unanswered, notTw, finPast⟩))
   · exact control (Or.inl (Or.inl outstanding))
-  · exact deferredControl defDue reached full proto' dg' net bytes selectedDecode seg'
+  · exact deferredControl defDue full proto' dg' net bytes selectedDecode seg'
       input' data' dec' segOf' noRst'
+  · exact control (Or.inr (Or.inr ⟨unanswered, notTw, finPast⟩))
 
 #print axioms finish_open_after_closing_tick
 #print axioms arrive_open_tick_closed

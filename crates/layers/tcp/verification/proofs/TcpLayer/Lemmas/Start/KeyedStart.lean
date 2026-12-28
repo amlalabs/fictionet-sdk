@@ -1,5 +1,5 @@
 import TcpLayer.Lemmas.Start.SetCookieKey
-import TcpLayer.Step.RowsInvPlus.ConnRstRowsInvPlusAfter
+import TcpLayer.Step.RowsInvPlus.StartAndSlot
 import TcpLayer.Effect.Cookie.SentAt
 import TcpLayer.Effect.Tcp.SetDeviceMtu
 

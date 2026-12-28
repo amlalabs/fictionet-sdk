@@ -159,10 +159,7 @@ theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       ok (reply, c')) :
     c2.ack_owed = c.ack_owed ∧ c2.probes_unanswered = c.probes_unanswered ∧
     c2.idle = c.idle ∧ c2.now = c.now ∧
-    (c'.probe_answered = c.probe_answered ∨
-      (c'.probe_answered = .Yes ∧ c.retrans.probe_seen = true)) ∧
-    (c'.send.iss.val < c'.send.una.val →
-      c'.send.window = 0#u64 → c.retrans.probe_seen = true → c'.probe_answered = .Yes) ∧
+    c'.probe_answered = c2.probe_answered ∧ TcpEffect.AckProbes c c2 ∧
     c'.send = c2.send := by
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin
@@ -173,13 +170,6 @@ theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  obtain ⟨hans, hzero, -⟩ :=
-    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_probe_answer_spec _ _ _ _
-      lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
-      env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
-      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
-      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-      env.cong env.rtt_valid env.rtt_bounded hflight hgo
   obtain ⟨ack, step', c2', hstep', -, hout, hin2, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
       lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
@@ -209,10 +199,7 @@ theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       · exact ((hT hfa).2.1 h).2.2.2.1
       · obtain ⟨hdrop, -⟩ := (hT hfa).2.2.1 h
         cases hdrop
-  have hpa : c'.probe_answered = c2.probe_answered := by rw [hshape]
-  refine ⟨a_owed, a_pu, a_idle, a_now, by rw [hpa]; exact hans, fun acked hw hps => ?_, hsend⟩
-  rw [hpa]
-  exact hzero rfl (by rw [← hsend]; exact acked) (by rw [← hsend]; exact hw) hps
+  exact ⟨a_owed, a_pu, a_idle, a_now, by rw [hshape], TcpEffect.open_ack_probes env.state hgo, hsend⟩
 
 #print axioms close_go_stage
 
@@ -491,7 +478,7 @@ theorem close_go_syn_probe_unanswered (lwB : PoolProofs.Lawful iR iM)
   have k := TcpLayerTopCloseArriveClosingGoMatch.close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst
     hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
-  obtain ⟨-, -, -, -, hans, -⟩ := close_go_stage lwB lwE env hst hrfin hseg hrst hsyn hack hverd
+  obtain ⟨-, -, -, -, hpa, probes, -⟩ := close_go_stage lwB lwE env hst hrfin hseg hrst hsyn hack hverd
     hgo hrun
   dsimp only [Fld.holds]
   intro _ hui'
@@ -501,9 +488,7 @@ theorem close_go_syn_probe_unanswered (lwB : PoolProofs.Lawful iR iM)
     have := k.una_ge
     have := env.iss_le_una
     exact UScalar.eq_of_val_eq (by omega)
-  rcases hans with same | ⟨-, seen⟩
-  · rw [same]; exact hm.syn_probe_unanswered hft hui
-  · rw [hunseen hui] at seen; cases seen
+  exact hpa.trans (probes.unanswered (hunseen hui) (hm.syn_probe_unanswered hft hui))
 
 #print axioms close_go_syn_probe_unanswered
 
@@ -595,7 +580,7 @@ theorem close_go_alive_sync {mem : memory.Memory M Bf Rn Rw Ow}
   have o_lh := (hwf.connected hft).last_heard
   have o_iff := hwf.idle_off_iff
   -- the ACK stage and the tail
-  obtain ⟨-, a_pu, a_idle, a_now, hans, hzero, hsend⟩ := close_go_stage (bufLaw laws) (runsLaw laws)
+  obtain ⟨-, a_pu, a_idle, a_now, hpa, probes, hsend⟩ := close_go_stage (bufLaw laws) (runsLaw laws)
     env hst hrfin hseg hrst hsyn hack hverd hgo hrun
   obtain ⟨t_on, t_off⟩ := close_tail_heard (bufLaw laws) (runsLaw laws) env hst hrfin hseg hrst
     hsyn hack hverd hgo hrun
@@ -613,6 +598,7 @@ theorem close_go_alive_sync {mem : memory.Memory M Bf Rn Rw Ow}
     exact ⟨hlh.trans a_now, hkaf.trans a_now⟩
   -- the probe answer
   have hps : ProbeSync c inc := hreads.probe_sync
+  have hlive : c.state ≠ .TimeWait := by rcases hst with h | h | h <;> rw [h] <;> exact conn.State.noConfusion
   have hzwp : c'.state ≠ .TimeWait →
       ((c'.send.window = 0#u64 ∧ c'.probe_answered = .Yes) ↔
         (TcpProtoSpec.adoptedZero inc.agreed (inc.proto ++ [.received x]) &&
@@ -645,7 +631,9 @@ theorem close_go_alive_sync {mem : memory.Memory M Bf Rn Rw Ow}
             hack hxa hact hgo hsend hes0 hadv
       have hwnd := TcpLayerTopDataArriveQuietInputs.adoptedZero_of_snd_sync hsnd1 hft' hntw hsa'
         k.una_le
-      exact zwp_of_probeSync hps hft hans (hzero hsa') hwnd hntw
+      exact zwp_of_probeSync hps hft hlive
+        (fun yes => probes.answered (hpa ▸ yes))
+        (fun shut seen => hpa.trans ((probes.shut (hsend ▸ hsa') (hsend ▸ shut)).answered seen)) hwnd hntw
     · have hui : c.send.una = c.send.iss := by
         have := congrArg UScalar.val k.iss
         have := k.una_ge
@@ -655,14 +643,12 @@ theorem close_go_alive_sync {mem : memory.Memory M Bf Rn Rw Ow}
       have hnone : TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc.agreed inc.proto = false := by
         cases he : TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc.agreed inc.proto
         · rfl
-        · have := (hps hft).1.mpr he
+        · have := (hps hft hlive).1.mpr he
           rw [hseen] at this; cases this
       rw [hnone, Bool.and_false]
       constructor
       · rintro ⟨-, hy⟩
-        rcases hans with same | ⟨-, seen⟩
-        · rw [same, hmatch0.syn_probe_unanswered hft hui] at hy; cases hy
-        · rw [hseen] at seen; cases seen
+        rw [hpa, probes.unanswered hseen (hmatch0.syn_probe_unanswered hft hui)] at hy; cases hy
       · intro h; cases h
   have hack_x : x.seg.header.flags.ack = true := by
     show x.arrival.segment.header.flags.ack = true

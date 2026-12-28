@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Frame.Trans
 import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Row.Fields.FSndSync
 import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Row.Log
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Fields.CrossingOurFinSeqNone
+import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Fields.CrossingWindowProbe
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.ClosuresKeptOne
@@ -169,7 +170,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
   rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl
   · exact f_no_owed_rst L hm
   · exact f_syn_recv_passive hm F.state (isNonProcessReply_ne_process L.nonProc)
   · exact f_syn_recv_reopen_log hm F.state (isNonProcessReply_ne_process L.nonProc)
@@ -200,30 +201,10 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   · exact f_ack_allowance_sync L hm
   · exact f_ack_owed_read L
   · exact f_retrans_sync L hm (Nat.le_of_eq (by rw [F.una])) hspan
-  · have hk : (finalRow row eff k).retrans.probe_at = row.retrans.probe_at :=
-      finalRow_parts row eff k F.now .probeAt (by decide)
-    have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync
-      (Or.inr (show row.state = .SynReceived from F.state))
-    exact TcpLayerTopFrame.probeAt_far (hk.trans hfar) (fun _ _ => by
-      rw [crossingInc_agreed, crossingInc_proto]
-      have hsa0 : (sndState a' inc.proto).synAcked = false := by
-        have hph := hm.phase_eq
-        rw [rowPhase, F.state] at hph
-        have hps : (peerSyn inc.proto).isSome = true := by
-          unfold phase at hph
-          cases hp : (peerSyn inc.proto).isSome with
-          | true => rfl
-          | false =>
-            simp only [hest, hp, Bool.false_and, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at hph
-            split at hph <;> cases hph
-        have hsa1 : (sndState inc.agreed inc.proto).synAcked = false := by
-          unfold established at hest
-          rw [hps, Bool.true_and] at hest
-          exact hest
-        rw [← TcpLayerTopAgreedSameBase.sndState_agreed_same inc.agreed a' inc.proto L.same]
-        exact hsa1
-      exact TcpLayerTopInv.probeLatched_snoc_received_of_false _ _ _
-        (TcpLayerTopInv.probeLatched_eq_false_of_not_synAcked _ _ hsa0))
+  · refine TcpLayerTopHandshakeSynSentCrossingFields.crossing_window_probe_sync hm (by rw [F.state]; trivial)
+      (by rw [F.state]; nofun) F.una ⟨rfl, id⟩ ?_
+    rw [L.snd', (hm.snd_sync (by rw [F.state]; trivial) F.sent).2.2.2.1, F.una]
+    exact decide_eq_false (Nat.lt_irrefl _)
   · exact f_last_send_rto L hest
   · exact f_karn_sync L hm F
   · exact f_crossing_offers L hm F hest

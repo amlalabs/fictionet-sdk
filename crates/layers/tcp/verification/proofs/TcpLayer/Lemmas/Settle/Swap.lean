@@ -208,7 +208,7 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
               (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.1),
               (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.2),
               by simp [facts.idle, facts.keep_alive_ms, facts.user_timeout_ms], ?_, ?_, ?_, facts.flight_wf.slot,
-              fun _ => facts.sending.2.2, (fun _ => facts.no_text),
+              fun _ => facts.sending.2.2, (fun _ => ⟨facts.no_text, by rw [facts.retrans, conn.RetransLimits.DEFAULT_eq]⟩),
               fun put => by rw [facts.retrans] at put; simp [conn.RetransLimits.DEFAULT_eq] at put⟩
             · rw [facts.ack_delay]; decide
             · rw [facts.default_settings.1, facts.default_settings.2]

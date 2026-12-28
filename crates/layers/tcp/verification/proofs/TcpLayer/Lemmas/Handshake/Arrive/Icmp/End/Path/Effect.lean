@@ -199,7 +199,7 @@ theorem path_reduction_congestion_trace {Secret M : Type}
     exact (TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong tr (.icmp t ie)
       (fun _ _ h => by cases h) (fun _ _ h => by cases h)).trans before
   refine ⟨?_, TcpLayerTopDataGeneralGoReactCong.noPending_snoc_reaction pending rfl⟩
-  rcases pending with ⟨reset, close, _, report, closeCall, r2, _, _, _, _, userTo, _⟩
+  rcases pending with ⟨reset, close, _, report, closeCall, r2, probe, _, _, _, _, userTo, _⟩
   apply TcpLayerTopDataRfcReactTrace.endpointTraceUntimed_snoc_nonWireReact
     (e := .congestion t current)
   · exact Or.inr (Or.inl ⟨t, current, rfl⟩)
@@ -218,6 +218,9 @@ theorem path_reduction_congestion_trace {Secret M : Type}
     omega
   · intro i time last found y earliest retries bound reached unanswered
     have := r2 i time found y earliest retries bound reached unanswered
+    omega
+  · intro i time last found bound threshold reached unanswered
+    have := probe i time found bound threshold reached unanswered
     omega
   · exact closeCall
   · exact userTo

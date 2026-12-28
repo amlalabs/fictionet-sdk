@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Row.Reads.SynUnseenOfSame
 import TcpLayer.Lemmas.RowsInvPlus.Kit
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.RowsInvPlus.Steps
+import TcpLayer.Lemmas.Timers.UserTimeoutMask
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.PathRetry.Kept
@@ -219,7 +220,7 @@ theorem receive_taken
     obtain ⟨hsync_set, hsync_cong, hsync_ecn, hsync_karn⟩ :=
       dataUser_preserves_sync (bufLaw laws) (runsLaw laws) hent_du hmatch0
         hr_state hr_ends hr_agreed
-        (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_timers
+        (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
         (by rw [hr_send]) (by rw [hr_send]) (by rw [hr_send]) (by rw [hr_send])
         (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_reports
         (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
@@ -488,84 +489,20 @@ theorem receive_taken
       now now1 nm row row1 init last ent hent_du hnow1_val rfl hslot owned.1 hcl hsplit_c hmatch0
       h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
       h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq]) (by rw [hrow'_eq])
-      hr_state hr_gen hr_ends hr_bound hr_agreed (by rw [hrow'_eq]) hr_timers
+      hr_state hr_gen hr_ends hr_bound hr_agreed (by rw [hrow'_eq]) (by rw [hrow'_eq])
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_reset hr_reports
-      (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
-      (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
+      (by rw [hrow'_eq]) (by rw [hrow'_eq]) (.of_same (by rw [hrow'_eq]) hr_timers
+      (fun eligible => by rw [hrow'_eq]; exact eligible))
+      (by rw [hrow'_eq]) (by rw [hrow'_eq])
       (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq]; exact hnow_le) hdef'
       howes_mono hack_mono
-      (fun hel => by
-        have hund : TcpEffect.undelivered row1 = TcpEffect.undelivered row := by
-          have hsd : row1.incarnation.send = row.incarnation.send := hr_send
-          have hrt0 : row1.incarnation.retrans = row.incarnation.retrans := by rw [hrow'_eq]
-          unfold TcpEffect.undelivered
-          rw [hsd, hrt0]
-        unfold IdleEligibleOrUserTimeoutActive at hel ⊢
-        rw [show row1.idle = row.idle from by rw [hrow'_eq],
-            show row1.keep_alive_at = row.keep_alive_at from by rw [hrow'_eq],
-            show row1.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq],
-            show row1.keep_alive_owed = row.keep_alive_owed from by rw [hrow'_eq],
-            hr_state, hr_send, hund,
-            show row1.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq],
-            show row1.user_timeout_ms = row.user_timeout_ms from by rw [hrow'_eq],
-            show row1.probe_answered = row.probe_answered from by rw [hrow'_eq],
-            show row1.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq]]
-        exact hel)
       (by rw [hr_send]) (by rw [hr_send]) (by rw [hr_send]) (by rw [hr_send])
       (by rw [hr_send]) hr_rto
       (by
-        obtain ⟨e1, e2, e3, e4, -⟩ := hnb.idle_deadlines_exact nm.row row hslot
-        refine ⟨by rw [hr_timers, show row1.keep_alive_at = row.keep_alive_at from by rw [hrow'_eq],
-            show row1.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq]]; exact e1,
-          (fun far => by
-            rw [show row1.keep_alive_owed = row.keep_alive_owed from by rw [hrow'_eq]]
-            exact e2 (by rw [← show row1.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq]]; exact far)),
-          (fun off => by
-            rw [show row1.keep_alive_at = row.keep_alive_at from by rw [hrow'_eq],
-              show row1.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq],
-              show row1.keep_alive_owed = row.keep_alive_owed from by rw [hrow'_eq]]
-            exact e3 (by rw [← show row1.idle = row.idle from by rw [hrow'_eq]]; exact off)),
-          fun hon => ?_⟩
-        obtain ⟨ek, eu⟩ := e4 (by rw [← show row1.idle = row.idle from by rw [hrow'_eq]]; exact hon)
-        refine ⟨?_, ?_⟩
-        · unfold keepAliveDeadline at ek ⊢
-          rw [show row1.keep_alive_at = row.keep_alive_at from by rw [hrow'_eq], hr_state,
-              show row1.keep_alive_owed = row.keep_alive_owed from by rw [hrow'_eq],
-              show row1.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq], hr_send,
-              show row1.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq],
-              show row1.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq], hr_rto,
-              show row1.last_keep_alive = row.last_keep_alive from by rw [hrow'_eq],
-              show row1.last_heard = row.last_heard from by rw [hrow'_eq],
-              show row1.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms from by rw [hrow'_eq]]; exact ek
-        · have hho_eq : TcpEffect.halfOpenPassive row1 = TcpEffect.halfOpenPassive row := by
-            unfold TcpEffect.halfOpenPassive TcpEffect.inSynReceived
-              TcpLayerReturnsToListen.returnsToListen TcpLayerReturnsToListen.openedPassive
-              TcpLayerReturnsToListen.noFin
-            have hs_st : row1.incarnation.state = row.incarnation.state := hr_state
-            have hs_op : row1.incarnation.opened = row.incarnation.opened := by rw [hrow'_eq]
-            have hs_fn : row1.incarnation.send.fin = row.incarnation.send.fin := congrArg conn.Sending.fin hr_send
-            rw [hs_st, hs_op, hs_fn]
-          have hrt_eq : row1.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions := by rw [hrow'_eq]
-          have hleft_eq : TcpEffect.resendLeft row1 = TcpEffect.resendLeft row :=
-            TcpEffect.resendLeft_congr (congrArg conn.Sending.una hr_send) (congrArg conn.Sending.next hr_send) hdef'
-          have htm_eq : TcpEffect.resendUntil row1 = TcpEffect.resendUntil row :=
-            TcpEffect.resendUntil_congr (by rw [hrow'_eq]) (by rw [hrow'_eq])
-          have hund : TcpEffect.undelivered row1 = TcpEffect.undelivered row := by
-            have hsd : row1.incarnation.send = row.incarnation.send := hr_send
-            have hrt0 : row1.incarnation.retrans = row.incarnation.retrans := by rw [hrow'_eq]
-            unfold TcpEffect.undelivered
-            rw [hsd, hrt0]
-          unfold userTimeoutDeadline at eu ⊢
-          rw [show row1.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq], hr_state,
-              show row1.probe_answered = row.probe_answered from by rw [hrow'_eq],
-              show row1.user_timeout_ms = row.user_timeout_ms from by rw [hrow'_eq], hr_send, hund,
-              show row1.retrans.retry_since = row.retrans.retry_since from by rw [hrow'_eq],
-              TcpEffect.undeliveredSince_congr hr_send (show row1.incarnation.retrans = row.incarnation.retrans from by rw [hrow'_eq]),
-              show row1.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq],
-              show row1.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq],
-              show row1.incarnation.idle_timeout_from = row.incarnation.idle_timeout_from from by rw [hrow'_eq],
-              show row1.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq], hr_rto,
-              hho_eq, hrt_eq, htm_eq, hleft_eq]; exact eu)
+        obtain ⟨first, unasked, off, on, -⟩ := hnb.idle_deadlines_exact nm.row row hslot
+        have mark := TcpLayerTopInv.userTimeoutDeadline_mask row hdef'
+        rw [hrow'_eq]
+        exact ⟨first, unasked, off, fun is => ⟨(on is).1, (on is).2.trans mark.symm⟩⟩)
       (by rw [show row1.rtt_config = row.rtt_config from by rw [hrow'_eq]]; exact hnb.rtt_min_floor nm.row row hslot)
       (by rw [hr_sbuf])
       (fun x => Or.inl (by rw [hr_sbuf] at x; exact x))
@@ -710,22 +647,21 @@ theorem receive_taken
     have fresh : (row.state = .SynSent → TcpLayerTopRowReads.SynSentFresh row last) →
         row1.state = .SynSent → TcpLayerTopRowReads.SynSentFresh row1 last' := by
       intro oldFresh st
-      obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho, ef, bz, so, pf, os, ae, op, ri, hs, nf, ut, rt, lc⟩ := oldFresh (hr_state ▸ st)
-      refine ⟨by rw [hr_timers]; exact a, by rw [show row1.recv = row.recv from by rw [hrow'_eq]]; exact u,
-        hurg0 g, by rw [hr_rnext, hr_redge, marker]; exact f, by rw [hproto']; exact o,
-        by rw [hsc]; exact tb, by rw [hsc, hr_now]; exact Nat.le_trans ta hnow_mono,
-        by rw [hsc]; exact pl, by rw [hecn]; exact ec, by rw [hecn]; exact ho,
-        by rw [marker]; exact ef, by rw [hproto']; exact bz, by rw [hr_agreed]; exact so,
-        by rw [show row1.retrans = row.retrans from by rw [hrow'_eq]]; exact pf,
-        by rw [hproto']; exact TcpLayerTopRowReads.ourSynIss_of_send os hr_send,
-        by rw [hr_agreed]; exact ae,
-        by rw [show row1.opened = row.opened from by rw [hrow'_eq]]; exact op,
-        by rw [show row1.congestion = row.congestion from by rw [hrow'_eq], hr_send]; exact ri,
-        by rw [show row1.retrans = row.retrans from by rw [hrow'_eq], hr_send]; exact hs,
-        by rw [show row1.congestion = row.congestion from by rw [hrow'_eq]]; exact nf,
-        by rw [hsc, hr_send]; exact ut,
-        by rw [show row1.congestion = row.congestion from by rw [hrow'_eq], hr_send]; exact rt,
-        by rw [hsc]; exact lc⟩
+      have g := (oldFresh (hr_state ▸ st)).urgent_clear
+      exact TcpLayerTopRowReads.synSent_of_same
+       
+       
+        oldFresh (fun h0 => by rw [hsc]; exact h0) (fun h0 => by rw [show row1.congestion = row.congestion from by rw [hrow'_eq], hr_send]; exact h0)
+        (by rw [hr_state]) (by rw [hr_timers]) (by rw [show row1.recv = row.recv from by rw [hrow'_eq]])
+        ((hurg0 g).trans g.symm) (by rw [hr_rnext]) (by rw [hr_redge]) (by rw [marker])
+        (fun h0 => by rw [hproto']; exact h0) (by rw [hsc]) (by rw [hsc])
+        (by rw [hr_now]; exact hnow_mono) (by rw [hsc]) (by rw [hecn]) (by rw [hecn])
+        (fun h0 => by rw [hproto']; exact h0) (by rw [hr_agreed]) (by rw [(show row1.retrans = row.retrans from by rw [hrow'_eq])])
+        (fun os => by rw [hproto']; exact TcpLayerTopRowReads.ourSynIss_of_send os hr_send)
+        (by rw [hr_agreed]) (by rw [show row1.opened = row.opened from by rw [hrow'_eq]])
+        (fun h0 => by rw [show row1.congestion = row.congestion from by rw [hrow'_eq], hr_send]; exact h0)
+        (fun h0 => by rw [(show row1.retrans = row.retrans from by rw [hrow'_eq]), hr_send]; exact h0)
+        (fun h0 => by rw [show row1.congestion = row.congestion from by rw [hrow'_eq]]; exact h0) (fun _ h0 => by rw [hsc, hr_send]; exact h0) st
     have key : ∀ L, L = init ++ [last'] → TcpLayerTopRowsInvPlus.LastRecords deviceMtu (runsLaw laws) row1 L := by
       intro L hL
       subst hL

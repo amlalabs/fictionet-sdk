@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Close.Log
 import TcpLayer.Lemmas.Close.Reopen.HostReadsEntriesEndsMatchPair
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Close.Spec.HostCloseSpec
+import TcpLayer.Lemmas.Data.User.Helpers.IdleWaiting
 import TcpLayer.Lemmas.Close.Stale
 import TcpLayer.Lemmas.Close.User.Rfc.EndpointSnocClosedAfterAbort
 import TcpLayer.Lemmas.Close.User.Rfc.ValidTraceUntimedSnocAbortRst
@@ -83,6 +84,7 @@ open TcpLayerTopCloseLog TcpLayerTopCloseFrame TcpLayerTopCloseStale
 open TcpLayerTopCloseUserRfc TcpLayerTopCloseReopen
 open TcpLayerTopCloseHelpers
 open TcpLayerTopHandshakeReclaim
+open TcpLayerTopDataUser (IdleLater IdleExact idle_of_waiting)
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -122,10 +124,8 @@ theorem queued_synReceived_on {B E : Type} {c r : conn.Conn B E}
           user_timeout_at := (TcpEffect.armed (TcpEffect.finQueued c)).user_timeout_at,
           send := { c.send with fin := conn.Fin.Queued } } } := by
     have hst' : c.incarnation.state = .SynReceived := hs
-    have hka_far : TcpEffect.keepAliveAt (TcpEffect.finQueued c) = seq.FAR := by
-      unfold TcpEffect.keepAliveAt TcpEffect.keepAliveDue TcpEffect.eligibleFlag
-      dsimp only [TcpEffect.finQueued]
-      cases c.incarnation.keep_alive_owed <;> simp [hst']
+    have hka_far : TcpEffect.keepAliveAt (TcpEffect.finQueued c) = seq.FAR :=
+      TcpEffect.keepAliveAt_ineligible (by change TcpEffect.eligibleFlag c.incarnation.state = _; rw [hst']; rfl)
     rw [hka_far]
     unfold TcpLayerTopInv.keepAliveDeadline
     dsimp only [conn.Conn.state]
@@ -176,6 +176,31 @@ theorem queued_synReceived_on {B E : Type} {c r : conn.Conn B E}
     conn.Conn.send, conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered, hst, hms,
     ↓reduceIte] at hut_ne
   split_ifs at hut_ne <;> first | exact hut_ne rfl | (rename_i hka; have hlt := hka_no hka.1; change c.incarnation.probes_unanswered.val < 2 at hlt; omega)
+
+/-- The FIN queued in CLOSE-WAIT: it may start to wait for a closed window, whose probes take over from the
+keep-alives. -/
+theorem queued_closeWait {B E : Type} {c r : conn.Conn B E} (hs : c.state = .CloseWait)
+    (hr : r = { c with
+      owes := true,
+      changed := true,
+      incarnation := { c.incarnation with
+        cold_mask := closeIwMask c,
+        timers := (queuedIdle c).timers,
+        keep_alive_at := (queuedIdle c).keep_alive_at,
+        user_timeout_at := (queuedIdle c).user_timeout_at,
+        send := { c.send with fin := conn.Fin.Queued } } })
+    (positive : c.user_timeout_ms ≠ seq.FAR → 1 ≤ c.user_timeout_ms.val)
+    (past : c.send.iss.val ≤ c.send.una.val) (before : IdleExact c) : IdleLater c r ∧ IdleExact r := by
+  rw [queuedIdle_closeWait c hs] at hr
+  refine idle_of_waiting (held := c.send_buffer) (fin := .Queued) hr
+    (by simp only [TcpEffect.halfOpenPassive, TcpEffect.inSynReceived, show c.incarnation.state = .CloseWait from hs, Bool.false_and])
+    id (fun kept on => ?_)
+    (closeIwMask_bits c _ (.inr (.inr rfl))) (by rw [hs]; trivial) positive past before
+  have quiet : TcpEffect.probing (TcpEffect.finQueued c) = false := by
+    simpa [TcpEffect.takesOver, TcpLayerIdleOn.idleOn, TcpEffect.finQueued, show c.incarnation.idle = .On from on] using kept
+  refine quiet.trans (Bool.eq_false_iff.mpr fun probing => ?_).symm
+  obtain ⟨window, max, acked, -⟩ := TcpEffect.probing_iff.mp probing
+  exact nomatch quiet.symm.trans (TcpEffect.probing_iff.mpr ⟨window, max, acked, Bool.or_true _⟩)
 
 end TcpLayerTopCloseSpec
 
@@ -293,6 +318,10 @@ theorem close_sync_invariants
       mem.coreconvertAsMutSelf_RunsSliceRunInst { r with now := X }
   rw [closed] at hc_cl'
   obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective hc_cl')
+  have hcw (hst : r.state = .CloseWait) : IdleLater { r with now := X } r1 ∧ IdleExact r1 :=
+    TcpLayerTopCloseSpec.queued_closeWait hst (hsr_cw_sp hfin_none (.inr hst)).2
+      (hwfI.user_timeout_ms_ok.resolve_left · |>.1) b2_iss_le
+      (have ⟨first, unasked, off, on, _⟩ := hnb.idle_deadlines_exact nm.row r hslI; ⟨first, unasked, off, on⟩)
   have hst1_cases : r1.state = .SynReceived ∨ r1.state = .FinWait1 ∨ r1.state = .CloseWait := by
     rw [hr1_eq']; rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst]
   have hst1_ne_cl : r1.state ≠ .Closed := by rcases hst1_cases with h0 | h0 | h0 <;> simp [h0]
@@ -446,7 +475,7 @@ theorem close_sync_invariants
             · cases hi : r.idle with
               | Off =>
                 have h0 := (hsr_cw_sp hfin_none (Or.inl hst)).2
-                rw [TcpLayerTopCloseSpec.queuedIdle_of_off { r with now := X } hi] at h0
+                rw [TcpLayerTopCloseSpec.queuedIdle_of_off { r with now := X } hst hi] at h0
                 have hut_eq : r'.user_timeout_at = r.user_timeout_at := by rw [h0]
                 rw [hut_eq] at hut_ne
                 obtain ⟨h1, _, h3⟩ := hnb.user_timeout_valid nm.row r hslI hut_ne
@@ -468,17 +497,11 @@ theorem close_sync_invariants
                 have hne_fut : TcpLayerTopCloseSpec.finWait1UserTimeout r ≠ seq.FAR := by rwa [← hut_eq]
                 have clocks := (hrows.connected hslI hft_r)
                 have hnb_fw := arm_idle_finWait1_notBefore hi hwfI.user_timeout_ms_ok
-                  (Nat.le_trans clocks.retry_since hX.1)
                   (Nat.le_trans clocks.keep_alive_from hX.1) b2_iss_le hne_fut
                 rcases hnb_fw.1.2 with ⟨hka_ne, _⟩ | ⟨_, hms_ne, _, _, hdisj⟩
                 · exact absurd rfl hka_ne
                 · exact ⟨by rw [hr1_eq']; exact hms_ne, hft1, by rw [hr1_eq']; exact hdisj⟩
-            · have h0 := (hsr_cw_sp hfin_none (Or.inr hst)).2
-              rw [TcpLayerTopCloseSpec.queuedIdle_of_ne { r with now := X }
-                (by change r.state ≠ _; rw [hst]; nofun)] at h0
-              have hut_eq : r'.user_timeout_at = r.user_timeout_at := by rw [h0]
-              rw [hut_eq] at hut_ne
-              obtain ⟨h1, _, h3⟩ := hnb.user_timeout_valid nm.row r hslI hut_ne
+            · obtain ⟨h1, _, h3⟩ := hnb.user_timeout_valid nm.row r hslI ((hcw hst).1.user_timeout hut_ne)
               exact ⟨by rw [hr1_eq']; exact h1, hft1, by rw [hr1_eq']; exact h3⟩
           · exact hnb.user_timeout_valid j r' hsl0 hut_ne
         idle_positive_and_eligible := fun j r' hsl hne0 => by
@@ -494,7 +517,7 @@ theorem close_sync_invariants
             · have hr1_s := (hsr_cw_sp hfin_none (Or.inl hst)).2
               cases hi : r.idle with
               | Off =>
-                rw [TcpLayerTopCloseSpec.queuedIdle_of_off { r with now := X } hi] at hr1_s
+                rw [TcpLayerTopCloseSpec.queuedIdle_of_off { r with now := X } hst hi] at hr1_s
                 rw [hr1_s]
                 exact ⟨hmin0, hka_far0, fun _ => hoff0 hi, (fun h => by rw [hi] at h; cases h),
                   KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1
@@ -533,26 +556,11 @@ theorem close_sync_invariants
                   KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1
                   (ready := fun _ _ => .inl rfl)⟩
                 · unfold keepAliveDeadline; simp
-                · exact finWait1UserTimeout_val_eq_userTimeoutDeadline r _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl b2_iss_le
-            · have hr1_s := (hsr_cw_sp hfin_none (Or.inr hst)).2
-              rw [TcpLayerTopCloseSpec.queuedIdle_of_ne { r with now := X }
-                (by change r.state ≠ _; rw [hst]; nofun)] at hr1_s
-              rw [hr1_s]
-              have hho_cw : ∀ y : conn.Conn Bf Rn, y.incarnation.state = .CloseWait →
-                  TcpEffect.halfOpenPassive y = false := fun y hy => by
-                unfold TcpEffect.halfOpenPassive TcpEffect.inSynReceived
-                simp [hy]
-              have hho_r : TcpEffect.halfOpenPassive r = false := hho_cw r hst
-              exact ⟨hmin0, hka_far0, hoff0, (fun hi => by
-                obtain ⟨hka0, hut0⟩ := hon0 hi
-                refine ⟨by rw [hka0]; rfl, ?_⟩
-                rw [hut0]; unfold userTimeoutDeadline; dsimp only
-                simp only [conn.Conn.state, conn.Conn.user_timeout_ms, conn.Conn.send,
-                  conn.Conn.probe_answered, conn.Conn.retrans, conn.Conn.keep_alive_ms,
-                  conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from,
-                  conn.Conn.rtt, conn.Conn.timers, hst, hho_r, hho_cw _ hst, Bool.false_eq_true, ↓reduceIte]; rfl),
-                KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1
-                  (ready := fun _ _ => .inl rfl)⟩
+                · exact finWait1UserTimeout_val_eq_userTimeoutDeadline r b2_iss_le
+            · obtain ⟨first, unasked, off, on⟩ := (hcw hst).2
+              refine ⟨first, unasked, off, on, ?_⟩
+              rw [(hsr_cw_sp hfin_none (Or.inr hst)).2]
+              exact KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1 (ready := fun _ _ => .inl rfl)
           · exact hnb.idle_deadlines_exact j r' hsl0
         rtt_min_floor := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
@@ -607,9 +615,18 @@ theorem close_sync_invariants
               (fun e added => by
                 rw [List.mem_singleton.mp added]
                 exact ((((hwfI.connected hft_r).una_since.trans hX.1).trans clocked).trans called))
+              (fun _ timed => .append (segments := by simp [NoSegment]) <| timed.frame rfl {
+                ready := fun _ => .inl rfl
+                now := hX.1
+                hold := .inl ⟨fun on => ⟨on, (congrArg UScalar.val htm_rto).ge⟩, .inl (congrArg UScalar.val htm_rto).ge⟩
+                persist := .inl htm_per
+                put_off := .of_same rfl rfl (congrArg UScalar.val htm_rto).le })
               (now := hX.1) (persist := htm_per)
-              (held := fun held => .inl (held.of_frame rfl (congrArg UScalar.val htm_rto).ge (congrArg UScalar.val htm_per).le))
+              (held := fun held => .inl (held.of_frame (fun on => ⟨on, (congrArg UScalar.val htm_rto).ge⟩) (congrArg UScalar.val htm_per).le))
               (over := fun over => by rcases hsync_st with state | state | state <;> cases state.symm.trans over)
+              (opening := fun opening => by
+                change TcpLayerTopCloseSpec.finQueuedState r.state = _ at opening
+                rcases hsync_st with state | state | state <;> rw [state] at opening <;> cases opening)
           · have kept := hdue.resend_kept nm.row r inc ha0
             have answered := TcpLayerLetGo.answered_kept (inc := inc) hinc1_ent (by simp) fun y out => by
               rwa [hinc1_proto, sndState_snoc_closeRequested] at out
@@ -618,7 +635,7 @@ theorem close_sync_invariants
                 change TcpLayerTopCloseSpec.finQueuedState r.state = _ at received
                 refine hsync_st.resolve_right ?_
                 rintro (is | is) <;> rw [is] at received <;> cases received)
-              (blocked := fun held => .inr (held.frame_fields rfl rfl rfl rfl rfl rfl rfl rfl rfl))
+              (blocked := fun held => .inr (held.frame_fields rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl))
               (answered := answered) (over := fun early => early.trans_le hX.1)
               (stamps := fun behind => ⟨fun _ => (behind.come hft_r).trans hX.1, fun flight runs => by
                 dsimp only [conn.Conn.timers] at runs ⊢

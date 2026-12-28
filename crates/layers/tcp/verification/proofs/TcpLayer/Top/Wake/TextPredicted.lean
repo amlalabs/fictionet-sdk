@@ -43,12 +43,12 @@ private theorem after_ack_still {iR iM eR eM} {row next : conn.Conn Bf Rn} {step
     rw [arm_idle_eq] at idle
     obtain rfl := Library.ok_inj idle
     unfold armedFinWait2
-    split <;> exact .inl (waitedRow_still still rfl rfl rfl rfl rfl rfl)
+    split <;> exact .inl (waitedRow_still still rfl rfl rfl rfl rfl rfl rfl rfl)
   | fin_wait_1_idle_off _ _ arm _ =>
     rw [arm_fin_wait_2_eq] at arm
     obtain rfl := Library.ok_inj arm
     unfold armedFinWait2
-    split <;> exact .inl (waitedRow_still still rfl rfl rfl rfl rfl rfl)
+    split <;> exact .inl (waitedRow_still still rfl rfl rfl rfl rfl rfl rfl rfl)
   | closing _ _ enter =>
     obtain ⟨_, entered, -⟩ := TcpLayerTopDataArriveAck.conn_enter_time_wait_spec iR iM eR eM row row.now
     obtain rfl := Library.ok_inj (entered.symm.trans enter)
@@ -79,7 +79,7 @@ private theorem state_ack_predicted (laws : TcpStorageLaws mem)
   | taken_other _ _ read _ _ _ _ _ inside _ _ _ _ _ _ _ window after_ =>
     refine written read ⟨.of_ack inside, ?_⟩
     rcases after_ack_still (take_window_waited _ _ _ _ window) after_ with still | gone
-    · exact .of_waited (waitedRow_still still rfl rfl rfl rfl rfl rfl)
+    · exact .of_waited (waitedRow_still still rfl rfl rfl rfl rfl rfl rfl rfl)
     · exact (Resting.of_not (by exact gone)).carried
 
 /-- `text_taken` keeps what `start_wait` reads. -/
@@ -89,7 +89,7 @@ private theorem text_taken_still {iR iM eR eM} {row next : conn.Conn Bf Rn} (sti
   obtain rfl := Library.ok_inj run
   unfold textTaken
   dsimp only
-  split <;> (try split) <;> exact waitedRow_still still rfl rfl rfl rfl rfl rfl
+  split <;> (try split) <;> exact waitedRow_still still rfl rfl rfl rfl rfl rfl rfl rfl
 
 theorem predicted_rows (laws : TcpStorageLaws mem) {seq ack w3 w4 offset header flags window}
     (run : Tcp.take_predicted mem before i bytes seq ack w3 w4 offset header flags window now = ok (some answer, after)) :
@@ -119,7 +119,7 @@ theorem predicted_rows (laws : TcpStorageLaws mem) {seq ack w3 w4 offset header 
            first
            | (have window := ‹arrive.Conn.take_window _ _ _ _ _ _ _ _ _ = ok _›
               refine ⟨.of_ack (by simpa using ‹(decide (_ < _) && decide (_ ≤ _)) = true›), .of_waited ?_⟩
-              exact waitedRow_still (take_window_waited _ _ _ _ window) rfl rfl rfl rfl rfl rfl)
+              exact waitedRow_still (take_window_waited _ _ _ _ window) rfl rfl rfl rfl rfl rfl rfl rfl)
            | (have update := ‹arrive.Conn.update_window_scaled _ _ _ _ _ _ _ _ = ok _›
               have take := ‹arrive.Conn.text_taken _ _ _ _ _ = ok _›
               refine ⟨.of_text update take ⟨rfl, ?_⟩ ⟨rfl, ?_⟩ ⟨rfl, ?_⟩, .of_waited ?_⟩
@@ -128,8 +128,8 @@ theorem predicted_rows (laws : TcpStorageLaws mem) {seq ack w3 w4 offset header 
               · exact fun _ from_ => from_.of_frame fun ready => by first | exact ready | exact .inl rfl
               · rw [update_window_scaled_eq] at update
                 have still := Library.ok_inj update ▸ waitedRow_twice _
-                refine waitedRow_still (text_taken_still (waitedRow_still still ?_ ?_ ?_ ?_ ?_ ?_) take)
-                  ?_ ?_ ?_ ?_ ?_ ?_ <;> rfl)
+                refine waitedRow_still (text_taken_still (waitedRow_still still ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_) take)
+                  ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> rfl)
            | exact .of_same { kept := fun _ from_ => from_.of_frame id })
       | (have predicted := state_ack_predicted laws run
          refine RowsRel.comp (R := fun _ => SameSend) ?_ predicted fun _ _ _ _ same predicted =>

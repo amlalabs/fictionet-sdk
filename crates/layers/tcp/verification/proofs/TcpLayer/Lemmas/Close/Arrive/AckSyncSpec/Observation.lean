@@ -125,10 +125,10 @@ theorem accept_ack_advancing_karn_spec
       -, -, -, -, -, -, -, -, -,
       -, -, -, -, -, -, -, -, -, -,
       -, -, -, -, -, -, -, -, -, -,
-      -, -, -, -, -, -, -, -, -, -,
+      -, -, -, -, -, -, -, -, -,
       -, -, -, -,
       -,
-      -, -, -, karn, -⟩ :=
+      -, -, karn, -⟩ :=
       accept_ack_stage_core iR iM eR eM lwB lwE c seg
     sack sack_len ack hir hstate hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim
     huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize

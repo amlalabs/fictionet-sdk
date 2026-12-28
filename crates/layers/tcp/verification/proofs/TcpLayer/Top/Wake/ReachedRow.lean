@@ -19,6 +19,7 @@ theorem row_sound {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {la
   refine ⟨fun syn => ?_, (TcpLayerTopTimersQuiet.quietRowWf_of_rel rel slot).waits_open,
     TcpLayerTopTimersOfferRow.send_text_fits rows slot,
     TcpLayerTopTimersOfferRow.send_edge_fits reads rows notBefore slot,
+    TcpLayerTopTimersOfferRow.open_edge_fits rows slot,
     fun off => ((rows.slot_wf i row slot).idle_off_iff.mp off).2⟩
   have wf := (rows.slot_wf i row slot).connected (by
     change HasFourTuple row.incarnation.state

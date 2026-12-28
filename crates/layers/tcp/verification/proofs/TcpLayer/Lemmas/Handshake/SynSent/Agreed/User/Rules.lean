@@ -185,11 +185,11 @@ theorem abortCloseOk_noProc {lcfg : TcpProtoSpec.LocalConfig} (net : Network) (a
   have heo : ∀ j, earliestOutstanding a (proj (tr.take j)) =
       earliestOutstanding a' (proj (tr.take j)) :=
     fun j => earliestOutstanding_noProc a a' (noProc_take h j)
-  have hku : ∀ j, keepAlivesUnanswered a (proj (tr.take j)) =
-      keepAlivesUnanswered a' (proj (tr.take j)) :=
+  have hku : ∀ j, keepAlivesUnanswered a (tr.take j) =
+      keepAlivesUnanswered a' (tr.take j) :=
     fun j => TcpLayerTopHandshakeSynSentAgreedRttFns.keepAlivesUnanswered_noProc a a' (noProc_take h j)
-  have hlk : ∀ j, lastKeepAliveTime a (proj (tr.take j)) =
-      lastKeepAliveTime a' (proj (tr.take j)) :=
+  have hlk : ∀ j, lastKeepAliveTime a (tr.take j) =
+      lastKeepAliveTime a' (tr.take j) :=
     fun j => TcpLayerTopHandshakeSynSentAgreedRttFns.lastKeepAliveTime_noProc a a' (noProc_take h j)
   have hrto : ∀ (p : RtoProfile) j, rtoAfter p a (tr.take j) = rtoAfter p a' (tr.take j) :=
     fun p j => TcpLayerTopHandshakeSynSentAgreedRttFns.rtoAfter_noProc a a' p (noProc_take h j)
@@ -254,7 +254,10 @@ theorem reportSoundOk_noProc (cfg : EndpointConfig) (a a' : Agreed) {tr : List (
   | urgent _ =>
     obtain ⟨j, x, m, _, _, hj, hproc, _⟩ := this
     exact absurd hproc (action_ne_process h hj)
-  | _ => simpa only [hp, hw, hq, hs, hst, hre, hth, hpa, hu, he] using this
+  | _ => simpa only [hp, hw, hq, hs, hst, hre, hth, hpa, hu, he,
+      TcpLayerTopHandshakeSynSentAgreedRttRules.take_windowWaits a a' h,
+      TcpLayerTopHandshakeSynSentAgreedRttRules.take_windowProbesAnswered a a' h,
+      TcpLayerTopHandshakeSynSentAgreedRttRules.take_windowProbesReached a a' h] using this
 
 /-! ## No pending obligations -/
 
@@ -263,7 +266,7 @@ theorem noPendingEndpointObligations_noProc {cookie : Bool}(cfg : EndpointConfig
     (hR : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
     NoPendingEndpointObligations cfg a' tr reopened (cookie := cookie) := by
   unfold NoPendingEndpointObligations at hR ⊢
-  obtain ⟨c1, c2, _, c4, c5, c6, c7, c8, c9, c10, c11, c12⟩ := hR
+  obtain ⟨c1, c2, _, c4, c5, c6, cw, c7, c8, c9, c10, c11, c12⟩ := hR
   have hs : ∀ j (e : IcmpError Message),
       e.seqInFlight a (proj (tr.take j)) = e.seqInFlight a' (proj (tr.take j)) :=
     fun j e => seqInFlight_noProc a a' (noProc_take h j) e
@@ -294,13 +297,16 @@ theorem noPendingEndpointObligations_noProc {cookie : Bool}(cfg : EndpointConfig
     fun j => sndState_agreed_noProc a a' _ (noProc_take h j)
   have hu : ∀ j t, userTimeoutExpiredAt a (tr.take j) t = userTimeoutExpiredAt a' (tr.take j) t :=
     fun j t => userTimeoutExpiredAt_noProc a a' (noProc_take h j) t
-  refine ⟨c1, c2, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨c1, c2, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i x m hi hproc
     exact absurd hproc (action_ne_process h hi)
   · simpa only [hs] using c4
   · simpa only [hl, hp, hq] using c5
   · simpa only [he, hth, hre, hpa,
       TcpLayerTopHandshakeSynSentAgreedRttRules.take_r2ReachedAtTimeout a a' h] using c6
+  · simpa only [TcpLayerTopHandshakeSynSentAgreedRttRules.take_windowProbesReached a a' h,
+      TcpLayerTopHandshakeSynSentAgreedRttRules.take_windowProbesAnswered a a' h,
+      TcpLayerTopHandshakeSynSentAgreedUserTimers.probeTimedOut_noProc a a' h] using cw
   · simpa only [hle, hf] using c7
   · intro i x m hi hrep
     exact c8 i x m hi (by rwa [repairs_noProc a a' (noProc_take_received h hi)])

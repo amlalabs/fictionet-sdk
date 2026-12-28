@@ -1,10 +1,12 @@
-import TcpLayer.Lemmas.RowsInvPlus.Host.Steps
+import TcpLayer.Effect.Output.ProbingFinNotSent
 import TcpLayer.Effect.Conn.MatchesName
+import TcpLayer.Lemmas.Data.Send.IdleHeld
 import TcpLayer.Lemmas.Data.Send.SendDataIwKept
 import TcpLayer.Lemmas.Data.User.Helpers.DataUserPreservesSync
 import TcpLayer.Lemmas.Data.User.Helpers.LiveDataUserStepInvs
 import TcpLayer.Lemmas.Data.User.Kept
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
+import TcpLayer.Lemmas.RowsInvPlus.Host.Steps
 import TcpLayer.Lemmas.RowsInvPlus.Steps
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Inv.TopInv.RowDefs.FlightSlotWfUna
@@ -168,7 +170,8 @@ theorem send_written_live_step
   have hr_gen : row0'.generation = row.generation := by rw [hrow'_eq]
   have hr_ends : row0'.ends = row.ends := by rw [hrow'_eq]
   have hr_bound : row0'.bound = row.bound := by rw [hrow'_eq]
-  have hr_timers : row0'.timers = row.timers := by rw [hrow'_eq]
+  have hr_timers : row0'.timers = { row.timers with idle := row0'.timers.idle, wake := row0'.timers.wake } := by
+    rw [hrow'_eq]
   have hr_reset : row0'.reset = row.reset := by rw [hrow'_eq]
   have hr_reports : row0'.reports = row.reports := by rw [hrow'_eq]
   have hr_now : row0'.now = at_ := by rw [hrow'_eq]
@@ -228,6 +231,11 @@ theorem send_written_live_step
       (TcpLayerTopDataUserKept.dataUser_log_kept (tcpNameId nm) l last hent_du
         (noPending_snoc_dataUser hent_du hmatch0.no_pending_obl)) ?_
     frame_rest
+    case window_probe_sync =>
+      exact TcpLayerTopDataUserKept.dataUser_log_kept (tcpNameId nm) l last hent_du
+        (noPending_snoc_dataUser hent_du hmatch0.no_pending_obl) .windowProbes (by decide) _ _ _ _ _ _ _ _ _
+        (windowProbeSync_of_send hrow'_eq (by omega)
+          (hmatch0.window_probe_sync.row_frame (after := row0) (fun four up => ⟨four, up⟩) rfl rfl))
     case listen_sync =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0' last' .listen_sync
       exact fun hst => by rw [hr_state] at hst; exact False.elim (by rcases hst_ok with h | h | h | h <;> rw [show row.state = _ from h] at hst <;> cases hst)
@@ -442,6 +450,9 @@ theorem send_written_live_step
         rw [hproto_eq, hent_eq, hr_recv, hr_rcold,
             receivedStream_snoc_nonReceive _ (fun _ _ h => by dsimp only [ent] at h; cases h)]
         exact hmatch0.rx_urgent_floor hft (hr_state ▸ hne) (hr_recv ▸ hnf)
+  have hidle := idle_of_send hrow'_eq hdef' hlen'0 hft
+    (fun on => (hwf0.user_timeout_ms_ok.resolve_left on).1) hfw.iss_le_una
+    (have ⟨first, unasked, off, on, _⟩ := hnb.idle_deadlines_exact nm.row row hslot; ⟨first, unasked, off, on⟩)
   obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
     live_dataUser_step_invs (hr_window := by rw [hrow'_eq]) (hr_answered := by rw [hrow'_eq]) (hr_rxt := by rw [hrow'_eq])
       (hr_resend := by rw [hrow'_eq]) (hr_room := .inr ⟨hft, hfin_none⟩)
@@ -463,77 +474,10 @@ theorem send_written_live_step
       h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq]) (by rw [hrow'_eq])
       hr_state hr_gen hr_ends hr_bound hr_agreed (by rw [hrow'_eq]) hr_timers
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_reset hr_reports
-      (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq]; exact hnow_le) hdef'
+      (by rw [hrow'_eq]) (by rw [hrow'_eq]) ⟨hidle.1.user_timeout, hidle.1.later, hidle.1.eligible, hidle.1.wake⟩ (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq]; exact hnow_le) hdef'
       hr_owes (fun x => by rw [hr_ack]; exact x)
-      (fun hel => by
-        have hund : TcpEffect.undelivered row0' = TcpEffect.undelivered row := by
-          unfold TcpEffect.undelivered
-          rw [show row0'.incarnation.send.max = row.incarnation.send.max from hr_max,
-              show row0'.incarnation.send.una = row.incarnation.send.una from hr_una,
-              show row0'.incarnation.retrans.first_handoff = row.incarnation.retrans.first_handoff from by rw [hrow'_eq]]
-        unfold IdleEligibleOrUserTimeoutActive at hel ⊢
-        rw [show row0'.idle = row.idle from by rw [hrow'_eq],
-            show row0'.keep_alive_at = row.keep_alive_at from by rw [hrow'_eq],
-            show row0'.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq],
-            show row0'.keep_alive_owed = row.keep_alive_owed from by rw [hrow'_eq],
-            hr_state, hr_max, hr_una, hr_iss, hund,
-            show row0'.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq],
-            show row0'.user_timeout_ms = row.user_timeout_ms from by rw [hrow'_eq],
-            show row0'.send.window = row.send.window from by rw [hrow'_eq],
-            show row0'.probe_answered = row.probe_answered from by rw [hrow'_eq],
-            show row0'.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq]]
-        exact hel)
       hr_iss hr_una hr_next hr_max hr_fin hr_rto
-      (by
-        obtain ⟨e1, e1b, e2, e3, -⟩ := hnb.idle_deadlines_exact nm.row row hslot
-        refine ⟨by rw [hr_timers, show row0'.keep_alive_at = row.keep_alive_at from by rw [hrow'_eq],
-            show row0'.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq]]; exact e1,
-          fun hka => by rw [show row0'.keep_alive_owed = row.keep_alive_owed from by rw [hrow'_eq]]; exact e1b (by rw [← show row0'.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq]]; exact hka),
-          fun hoff => by rw [show row0'.keep_alive_at = row.keep_alive_at from by rw [hrow'_eq],
-            show row0'.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq],
-            show row0'.keep_alive_owed = row.keep_alive_owed from by rw [hrow'_eq]]; exact e2 (by rw [← show row0'.idle = row.idle from by rw [hrow'_eq]]; exact hoff),
-          fun hon => ?_⟩
-        obtain ⟨ek, eu⟩ := e3 (by rw [← show row0'.idle = row.idle from by rw [hrow'_eq]]; exact hon)
-        refine ⟨?_, ?_⟩
-        · unfold keepAliveDeadline at ek ⊢
-          rw [show row0'.keep_alive_at = row.keep_alive_at from by rw [hrow'_eq], hr_state,
-              show row0'.keep_alive_owed = row.keep_alive_owed from by rw [hrow'_eq],
-              show row0'.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq], hr_max, hr_una,
-              show row0'.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq],
-              show row0'.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq], hr_rto,
-              show row0'.last_keep_alive = row.last_keep_alive from by rw [hrow'_eq],
-              show row0'.last_heard = row.last_heard from by rw [hrow'_eq],
-              show row0'.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms from by rw [hrow'_eq]]; exact ek
-        · have hho_eq : TcpEffect.halfOpenPassive row0' = TcpEffect.halfOpenPassive row := by
-            unfold TcpEffect.halfOpenPassive TcpEffect.inSynReceived
-              TcpLayerReturnsToListen.returnsToListen TcpLayerReturnsToListen.openedPassive
-              TcpLayerReturnsToListen.noFin
-            have hs_st : row0'.incarnation.state = row.incarnation.state := hr_state
-            have hs_op : row0'.incarnation.opened = row.incarnation.opened := by rw [hrow'_eq]
-            have hs_fn : row0'.incarnation.send.fin = row.incarnation.send.fin := by rw [hrow'_eq]
-            rw [hs_st, hs_op, hs_fn]
-          have hrt_eq : row0'.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions := by rw [hrow'_eq]
-          have hleft_eq : TcpEffect.resendLeft row0' = TcpEffect.resendLeft row :=
-            TcpEffect.resendLeft_congr hr_una (by rw [hrow'_eq]) hdef'
-          have htm_eq : TcpEffect.resendUntil row0' = TcpEffect.resendUntil row :=
-            TcpEffect.resendUntil_congr (by rw [hrow'_eq]) (by rw [hrow'_eq])
-          have hund : TcpEffect.undelivered row0' = TcpEffect.undelivered row := by
-            unfold TcpEffect.undelivered
-            rw [show row0'.incarnation.send.max = row.incarnation.send.max from hr_max,
-                show row0'.incarnation.send.una = row.incarnation.send.una from hr_una,
-                show row0'.incarnation.retrans.first_handoff = row.incarnation.retrans.first_handoff from by rw [hrow'_eq]]
-          unfold userTimeoutDeadline at eu ⊢
-          rw [show row0'.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq], hr_state,
-              show row0'.probe_answered = row.probe_answered from by rw [hrow'_eq],
-              show row0'.user_timeout_ms = row.user_timeout_ms from by rw [hrow'_eq],
-              show row0'.send.window = row.send.window from by rw [hrow'_eq], hr_iss, hr_una, hund,
-              show row0'.retrans.retry_since = row.retrans.retry_since from by rw [hrow'_eq],
-              show TcpEffect.undeliveredSince row0' = TcpEffect.undeliveredSince row from by rw [hrow'_eq]; rfl,
-              show row0'.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq],
-              show row0'.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq],
-              show row0'.incarnation.idle_timeout_from = row.incarnation.idle_timeout_from from by rw [hrow'_eq],
-              show row0'.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq], hr_rto,
-              hho_eq, hrt_eq, htm_eq, hleft_eq]; exact eu)
+      ⟨hidle.2.first, hidle.2.unasked, hidle.2.off, hidle.2.on⟩
       (by rw [show row0'.rtt_config = row.rtt_config from by rw [hrow'_eq]]; exact hnb.rtt_min_floor nm.row row hslot)
       (by rw [hlen', show row0.send_buffer.len = row.send_buffer.len from rfl]; omega)
       (fun hpos => by

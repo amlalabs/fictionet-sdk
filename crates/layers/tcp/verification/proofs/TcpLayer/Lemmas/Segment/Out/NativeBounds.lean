@@ -62,9 +62,10 @@ local notation "board⟦" rows ", " len "⟧" =>
 segment carrying the planned position, RCV.NXT when ACK is set, and the
 send buffer's text from that position, of one of the plan's kinds
 (`PlanOk`): text from the point the row sends from within the send window,
-cwnd and Eff.snd.MSS or the persist probe, an ACK alone at SND.NXT, a
+cwnd and Eff.snd.MSS, an ACK alone at SND.NXT, a
 retransmission of text sent before (a fast retransmit from SND.UNA, or a
-lost segment of the SACK scoreboard, RFC 6675), or a keep-alive.
+lost segment of the SACK scoreboard, RFC 6675), or an empty ACK at SND.NXT - 1
+(a keep-alive or a closed window's probe).
 `segment_written_rfc` is the written octets for any plan. The text is
 copied and summed in one pass by `Internet::copy` (`CodecMeaning.copy_spec`),
 and the header is the proved `segment::begin` and `seal` (`begin_seal_rfc`). -/
@@ -296,9 +297,7 @@ theorem initial_window_segments_val (mss limit : U64)
 
 * at SND.NXT as the row resends from (`send.next`: new text, the SYN or
   SYN,ACK, the FIN, a retransmission after a timeout), no text, or text the
-  send window, cwnd and one segment allow, or the one-octet probe of an
-  expired persist timer (RFC 9293 section 3.8.6.1) with nothing outstanding (SND.MAX =
-  SND.UNA), or fresh Limited Transmit
+  send window, cwnd and one segment allow, or fresh Limited Transmit
   text (RFC 5681 section 3.2);
 * an acknowledgment alone, with no text, at the highest position sent
   (rfc/tcp's SND.NXT, `send.max`);
@@ -307,15 +306,14 @@ theorem initial_window_segments_val (mss limit : U64)
   3.2) from SND.UNA, a partial acknowledgment's retransmission, or a lost
   segment of the SACK scoreboard (RFC 6675 section 4, `NextSeg` rule 1),
   which ends at or below the highest position sent;
-* a keep-alive (RFC 9293 section 3.8.4), no text, at SND.NXT - 1, with
-  nothing outstanding. -/
+* an empty ACK at SND.NXT - 1 with nothing outstanding: a keep-alive (RFC
+  9293 section 3.8.4) or a closed window's probe (section 3.8.6.1), sent
+  empty at SND.UNA - 1 as Linux sends it. -/
 def PlanOk (c : conn.Conn B E) (pl : output.Plan) : Prop :=
   (pl.seq = c.incarnation.send.next ∧
     (pl.text.val = 0 ∨
       (c.incarnation.send.next.val + pl.text.val ≤ c.incarnation.send.una.val + min (TcpEffect.openWindow c.incarnation.send) c.incarnation.congestion.cwnd.val ∧
         pl.text.val ≤ c.incarnation.agreed.send_mss.val ∧ pl.text.val ≤ unsentLength c) ∨
-      (pl.text.val = 1 ∧ seq.reached c.timers.persist c.now = ok true ∧
-        c.incarnation.send.max = c.incarnation.send.una ∧ 0 < c.incarnation.agreed.send_mss.val) ∨
       LimitedTransmitPlan c pl)) ∨
   (pl.seq = TcpEffect.emptySeqOf c.incarnation.send ∧ pl.text.val = 0) ∨
   (c.incarnation.send.una.val ≤ pl.seq.val ∧ pl.text.val ≤ c.incarnation.send.max.val - pl.seq.val ∧
@@ -717,11 +715,10 @@ theorem PlanOk.native_bounds {B E : Type} (c : conn.Conn B E) (pl : output.Plan)
     · rw [e]; omega
     · omega
     · omega
-  · rcases hpo with ⟨-, h0 | ⟨-, -, unsent⟩ | ⟨one, -⟩ | limited⟩ |
+  · rcases hpo with ⟨-, h0 | ⟨-, -, unsent⟩ | limited⟩ |
       ⟨-, h0⟩ | ⟨low, sent, -, -⟩ | ⟨-, h0, -⟩
     · omega
     · unfold unsentLength at unsent; omega
-    · omega
     · obtain ⟨_, _, _, _, _, _, window, _, _⟩ := limited
       omega
     all_goals omega

@@ -35,7 +35,7 @@ gives:
 
 open TcpProtoSpec
 open TcpLayerTopHandshakeSynSentAgreedBase
-open TcpLayerTopHandshakeSynSentAgreedUserTimers (earliestRtoPosition_noProc deferredRtoOrigin_noProc)
+open TcpLayerTopHandshakeSynSentAgreedUserTimers (earliestRtoPosition_noProc deferredRtoOrigin_noProc isWindowProbe_noProc)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -198,23 +198,23 @@ theorem probesAnswered_noProc {p : List Event} (h : NoProc p) :
     probesAnswered a p = probesAnswered a' p := by
   exact TcpLayerTopHandshakeSynSentAgreedUserTimers.probesAnswered_noProc a a' h
 
-theorem keepAlivesUnanswered_noProc {p : List Event} (h : NoProc p) :
-    keepAlivesUnanswered a p = keepAlivesUnanswered a' p := by
+theorem keepAlivesUnanswered_noProc {tr : List (Entry Message)} (h : NoProc (proj tr)) :
+    keepAlivesUnanswered a tr = keepAlivesUnanswered a' tr := by
   unfold keepAlivesUnanswered
   apply foldl_congr_mem
   intro pe hpe acc
   obtain ⟨q, e⟩ := pe
-  have hq : NoProc q := noProc_withPrefix h hpe
-  cases e <;> simp only [sndState_agreed_noProc a a' q hq]
+  have hq : NoProc (proj q) := noProc_pe1 h hpe
+  cases e <;> simp only [sndState_agreed_noProc a a' (proj q) hq, isWindowProbe_noProc a a' hq]
 
-theorem lastKeepAliveTime_noProc {p : List Event} (h : NoProc p) :
-    lastKeepAliveTime a p = lastKeepAliveTime a' p := by
+theorem lastKeepAliveTime_noProc {tr : List (Entry Message)} (h : NoProc (proj tr)) :
+    lastKeepAliveTime a tr = lastKeepAliveTime a' tr := by
   unfold lastKeepAliveTime
   apply foldl_congr_mem
   intro pe hpe acc
   obtain ⟨q, e⟩ := pe
-  have hq : NoProc q := noProc_withPrefix h hpe
-  cases e <;> simp only [sndState_agreed_noProc a a' q hq]
+  have hq : NoProc (proj q) := noProc_pe1 h hpe
+  cases e <;> simp only [sndState_agreed_noProc a a' (proj q) hq, isWindowProbe_noProc a a' hq]
 
 /-! ## RFC 6298: the RTO -/
 

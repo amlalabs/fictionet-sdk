@@ -717,7 +717,7 @@ theorem arrive_synSent_unsent_crossing_taken
       rowSeat nativeClock decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted sg bytes rowSeat.agreed.receive_shift v noAck noRst synSet
       roomSeat positive shiftBound sb.state_eq after arrival) (l' := (l ++ prelude) ++ es) (a' := a') (x := x) (m := m)
-    (hstampsX := hstampsX) (hprobeAt := hrow .probeAt (by decide))
+    (hstampsX := hstampsX)
     matchedSeat sb.state_eq unaSeat sb.max_iss stateAfter noProc noSyns hfin0 phaseStart openCall
     rfl specAckOff specRstOff specSyn hinit rfl hrcv fresh0.no_owed hsa0 hrs hpass hreo hstart hup0
     hv hnoNew issAfter unaAfter maxAfter finAfter hbuf (nextAfter.trans issAfter.symm) hirs
@@ -755,6 +755,7 @@ theorem arrive_synSent_unsent_crossing_taken
       show UInt32.ofNat after.incarnation.send.wl2.val = x.seg.header.ack
       rw [xHeader, specAck, wl2After, hcyc]
       apply UInt32.toNat_inj.mp; simp only [UInt32.toNat_ofNat']; omega)
+    (hrow .probes (by decide))
   have hoff : ackedStreamOffset a' (inc.proto ++ [.received x]) =
       ackedStreamOffset inc.agreed inc.proto := by
     rw [TcpLayerTopTimersOfferRowInputs.ackedStreamOffset_eq_zero_of_ourSyns_nil a' _
@@ -859,7 +860,7 @@ theorem arrive_synSent_unsent_crossing_taken
       (count.trans sb.count_eq.symm)
       (fun j ne => (other j ne).trans (sb.other_eq j ne).symm)
       atRow genAfter endsAfter stateAfter (by rw [nowAfter])
-      (TcpEffect.arrive_syn_sent_timer arrival unaSeat boundSeat.una_le_next boundSeat.next_le_max).at_now deferredAfter
+      (TcpEffect.arrive_syn_sent_timer arrival sb.state_eq unaSeat boundSeat.una_le_next boundSeat.next_le_max).at_now deferredAfter
       reportsAfter adviceAfter rowClauses hrecStep
       (TcpLayerTopHandshakeSynSentCrossingRetry.crossing_retry noAck noRst synSet roomSeat positive
         shiftBound sb.state_eq arrival (sb.rows.slot_wf at_ rowSeat sb.slot).flight unaSeat

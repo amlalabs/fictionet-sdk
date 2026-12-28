@@ -63,8 +63,7 @@ variable {B E : Type}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
 /-- **The retransmission timer of the processed CLOSE-WAIT row with data
-outstanding** (the second half of `unacked_rto_armed` and the retransmission
-half of `zwp_armed`, where CLOSE-WAIT does not raise `owes`). On an ACK of new
+outstanding** (the second half of `unacked_rto_armed`, where CLOSE-WAIT does not raise `owes`). On an ACK of new
 data short of SND.MAX the ACK check leaves the timer armed (`AckRtoArmed`,
 RFC 6298 section 5.3: "restart it so that it will expire after RTO seconds"),
 which the host clock reads through the old row's `EcnHoldClock`

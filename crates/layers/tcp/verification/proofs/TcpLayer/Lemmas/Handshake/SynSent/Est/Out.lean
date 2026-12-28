@@ -122,6 +122,7 @@ theorem synAck_procOut
       (synAckRest (slotRecordId at_ row) x.t rtt cg) (synAckInc inc a' x m rtt cg none) none := by
   exact {
     time := hxt
+    taken := hact
     rest_internal := by
       intro e he
       obtain ⟨en, hen, rfl⟩ := List.mem_map.mp he

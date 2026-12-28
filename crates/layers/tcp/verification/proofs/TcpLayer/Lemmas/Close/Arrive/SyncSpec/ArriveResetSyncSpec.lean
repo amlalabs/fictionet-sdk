@@ -37,7 +37,6 @@ import TcpLayer.Effect.Seq.Le32
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Conn.ReceiveWindow
 import TcpLayer.Effect.Conn.Unsent
-import TcpLayer.Effect.Conn.OweChallengeAck
 import TcpLayer.Effect.Arrive.Reset
 import TcpLayer.Effect.Arrive.ArriveOpenSyn
 import TcpLayer.Effect.Arrive.OfferedBy
@@ -433,11 +432,14 @@ theorem zwp_acked_spec (c : conn.Conn B E)
   exact ⟨cm, (TcpEffect.zwp_acked_effect iR iM eR eM c _).mpr (.afterSyn acked hcm),
     hdef, hsound⟩
 
-/-- Both zero-window ACK branches keep the same row apart from stall bookkeeping. -/
+/-- Both zero-window ACK branches keep the same row apart from stall bookkeeping and, when the
+window opened, the persist timer and the wake time. -/
 theorem zwp_acked_frame_spec (c : conn.Conn B E) :
     ∃ d, alive.Conn.zwp_acked iR iM eR eM c = ok d ∧
       d = { c with
         incarnation.cold_mask := d.cold_mask
+        incarnation.timers.persist := d.timers.persist
+        incarnation.timers.wake := d.timers.wake
         incarnation.probe_answered := d.probe_answered
         incarnation.retrans := d.retrans } ∧
       (d.cold_mask.val &&& conn.COLD_DEFERRED.val) =
@@ -446,7 +448,9 @@ theorem zwp_acked_frame_spec (c : conn.Conn B E) :
       ColdMaskSound d := by
   by_cases acked : c.send.iss.val < c.send.una.val
   · obtain ⟨cm, run, deferred, sound⟩ := zwp_acked_spec iR iM eR eM c acked
-    exact ⟨_, run, rfl, deferred, rfl, sound⟩
+    refine ⟨_, run, ?_, deferred, rfl, sound⟩
+    by_cases hw : c.incarnation.send.window > 0#u64 <;>
+      simp only [TcpEffect.zwpAckedAfterSyn, hw, ↓reduceIte]
   · obtain ⟨cm, run, deferred, sound⟩ :=
       zwp_acked_before_syn_ack iR iM eR eM c (Nat.le_of_not_gt acked)
     exact ⟨_, run, rfl, deferred, rfl, sound⟩

@@ -19,12 +19,12 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Close.Arrival.Route.ArriveCloseTransport
-import TcpLayer.Lemmas.Close.Arrive.Closing.Due.Close.ClosingTickClosesIff
+import TcpLayer.Lemmas.Close.Arrive.Due.TickCloses
 import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.LastRecordsCloseOpenRtoBackoff
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.PublicTake
 import TcpLayer.Lemmas.Close.Arrive.DuePlus.PeerFinDueTickPlus
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.SelectedTickPlusReceipt
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.States
 import TcpLayer.Lemmas.Close.Arrive.Open.DueClose.ArriveOpenTickClosed
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Due.PeerFinKeptArm
 import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.ListenerDispatch
@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Timers.Tick.Return.Run
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.RowsInvPlus.FinPast
 import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
@@ -52,7 +53,6 @@ open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopTimersTickRtoOk
-open TcpLayerTopTimersTickHeldFuture (tick_row_out_held_future_with_last)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
@@ -68,8 +68,7 @@ open TcpLayerTopCloseArrivalRoute
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock DecodedArrival sackUsed)
 open TcpLayerTopCloseArriveClosingGo (CloseGoStep close_state_closing close_state_ne
   takeSeg_facts runSack runSackLen below_of_dgArrival)
-open TcpLayerTopCloseArriveClosingDueClose (ClosingDeferredDue ClosingTickCloses lastAck_una_lt_max
-  idle_close_control_guard closing_due_controlOnly closing_tick_closes_iff)
+open TcpLayerTopCloseArriveClosingDueClose (lastAck_una_lt_max)
 open TcpLayerTopCloseArrivePeerFin (open_data_has_four_tuple open_data_state_ne
   open_data_sync_state open_data_open_with_state open_data_state6 open_data_rowPhase
   open_data_ack_always_go fin_bit_u8_of_nat flags_fin_of_u8)
@@ -105,7 +104,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Due `LAST-ACK` arrival tick over `TcpTopInvPlus`:**
-requires no `TickDeferredPlusReceipt`, since
+requires no `TickDeferredReceiptPlus`, since
 `lastAck_una_lt_max` rules out `¬ (row.send.una < row.send.max)` unconditionally. -/
 theorem lastAck_due_tick_plus
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -219,7 +218,7 @@ theorem peerFin_due_arrive_plus
     (openRow : IsOpenDataState row.state)
     (due : row.timers.wake.val ≤ (arrivalClock s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (deferred : ¬ row.send.una.val < row.send.max.val →
-      TickDeferredPlusReceipt laws config key cookieKey deviceMtu)
+      TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key cookieKey deviceMtu)
     (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
   have rel := relPlus.toRel
@@ -247,7 +246,8 @@ theorem peerFin_due_arrive_plus
     exact TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed (v6ev := v6ev) rel prepare offerRead openRow
       unicast startRel reads startRowsPlus observed startTarget publicRunMtu step tick frame currentSlot (isClosed.mp rfl)
       keptPlus.toRel atTime onTime
-      (fun defDue reached full => deferredControl now b relPlus selected openRow defDue reached full)
+      (startRowsPlus.finPast startSlot)
+      (fun defDue full => deferredControl now b relPlus selected openRow defDue full)
   | false =>
     have notClosed : current.state ≠ .Closed := fun hc => Bool.false_ne_true (isClosed.mpr hc)
     have sameState : current.state = row.state := stateOf.resolve_right notClosed

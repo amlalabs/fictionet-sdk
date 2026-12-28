@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.ListenRules
 import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Row.Path.SizeRefusal.Kept.Frames
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
@@ -272,10 +273,9 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
           rcases member with rfl | rfl <;> rfl)).trans awaits
     have rowClock : row.now.val ≤ s'.clock.val := oldSlotInv.row_now_le.trans hclock
     let altered := { row with now := s'.clock, reports := report }
-    have alteredMatch : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm altered inc := by
-      have bumped := TcpLayerTopTimersTickRfc.rmi_now_bump matched rowClock
-      cases bumped
-      constructor <;> assumption
+    have alteredMatch : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm altered inc :=
+      TcpLayerSizeRefusal.RowMatchesInc.sendFields (TcpLayerTopTimersTickRfc.rmi_now_bump matched rowClock)
+        { reports := some report }
     have baseMatch := listenRow_match alteredMatch state passive x m rs newName awaitsAfter
       (tcpLocalConfigOf config.receive_bytes deviceMtu) key net rfl valid localAddress
     have listenerMatch : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) nm listener next :=

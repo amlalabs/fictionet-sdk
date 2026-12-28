@@ -3,6 +3,7 @@ import RfcFormTcpHost.Facts4
 import TcpLayer.Lemmas.AckStay
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Recoverable.ReportSound
+import TcpLayer.Lemmas.Log.ProbeTimedOut
 
 open TcpProtoSpec
 
@@ -74,7 +75,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
      hAbortCall, hRecvData, hAbortClose, hRefused, hCloseCall,
      hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer, hChallenge, hIsn, hOrphan⟩
   rcases hno with
-    ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
+    ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2, hNoProbe,
      hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
   constructor
   · refine ⟨?_, ?_, hCfgV, hTsEq, by rw [hproj']; exact hValidU,
@@ -152,21 +153,26 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
     -- R1Ok
     · exact r1Ok_snoc_nonSend cfg a tr e (by intro x m; simp [e]) hR1
     -- R2Ok
-    · exact hR2.snoc_nonSend (by intro x m; simp [e]) hNoR2
+    · exact hR2.snoc_nonSend (by intro x m; simp [e]) ⟨hNoR2, hNoProbe⟩
     -- TimeoutCloseOk
     · intro i ti c hc hi
       have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
       rw [getElem?_snoc_lt hilt] at hi
       rw [take_snoc_le tr e (by omega)]
       rcases hTimClose i ti c hc hi with
-        ⟨j, te, y, r2, hir, hj, hpa, heo, hr2, hreach, hsyn⟩ | h2 | h3
+        ⟨j, te, y, r2, hir, hj, hpa, heo, hr2, hreach, hsyn⟩ |
+          ⟨hct, j, te, r2, hir, hj, hww, hpa, hr2, hreach⟩ | h3
       · have hjlt : j < i := lt_of_inResponse hir
         left
         refine ⟨j, te, y, r2, by rwa [inResponse_snoc_le tr e (by omega)],
           by rwa [getElem?_snoc_lt (by omega)], ?_⟩
         rw [take_snoc_le tr e (by omega)]
         exact ⟨hpa, heo, hr2, hreach, hsyn⟩
-      · exact Or.inr (Or.inl h2)
+      · have hjlt : j < i := lt_of_inResponse hir
+        refine Or.inr (Or.inl ⟨hct, j, te, r2, by rwa [inResponse_snoc_le tr e (by omega)],
+          (probeTimedOut_append (by omega)).mpr hj, ?_⟩)
+        rw [take_snoc_le tr e (by omega)]
+        exact ⟨hww, hpa, hr2, hreach⟩
       · exact Or.inr (Or.inr h3)
     -- KeepAliveOk
     · exact forall_prefixes_snoc hKeepAlive trivial
@@ -233,7 +239,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
         by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)]⟩
     -- CwndReducedOk
     · refine ⟨fun i ti cv pc hi hcv hlt hrec hect j x m hij hj hnsyn hnd hnp => ?_,
-        fun i ti hi hest hect hflight hprobe j x m hij hj hnsyn hnd hnp => ?_,
+        fun i ti hi hest hect hflight j x m hij hj hnsyn hnd hnp => ?_,
         fun i x m pc hi hact hece hest hmay hect hcv hcwnd hred j s n hij hj hnsyn hnd hnp => ?_,
         fun i ti hi => ?_⟩
       · have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
@@ -246,9 +252,9 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
       · have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
         have hilt : i < tr.length := by omega
         rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
-        rw [take_snoc_le tr e (by omega)] at hest hect hflight hprobe
+        rw [take_snoc_le tr e (by omega)] at hest hect hflight
         rw [take_snoc_le tr e (by omega)] at hnd hnp
-        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect hflight hprobe j x m hij hj hnsyn hnd hnp
+        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect hflight j x m hij hj hnsyn hnd hnp
         exact ⟨k, tk, hik, hkj, by rwa [getElem?_snoc_lt (by omega)]⟩
       · have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
         have hilt : i < tr.length := by omega
@@ -557,7 +563,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
     · exact forall_prefixes_snoc hSynReq trivial
     -- UserTimeoutOk
     · refine ⟨fun i ti hi hexp => ?_, fun i ti hi hexp _ => ?_⟩
-      · have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
+      · have hilt : i < tr.length := by
+          rcases hi with hi | hi <;> exact lt_of_getElem?_snoc_ne hi (by simp [e])
         rw [getElem?_snoc_lt hilt] at hi
         rw [take_snoc_le tr e (by omega)] at hexp
         have hi2 : i + 2 < tr.length := hNoUtExp i ti hi hexp
@@ -591,7 +598,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
     · exact hIsn.snoc_nonSend (fun _ _ h => nomatch h)
     · exact hOrphan.snoc (fun _ same => nomatch same)
   -- NoPendingEndpointObligations
-  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i x m hi hact
       have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
       rw [getElem?_snoc_lt hilt] at hi
@@ -631,6 +638,14 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
       rw [take_snoc_le tr e (by omega)] at heo hr2 hreach hpa
       have := hNoR2 i ti hi y heo r2 hr2 hreach hpa
       simp only [tr', List.length_append, List.length_singleton]; omega
+    · intro i ti hi r2 hr2 hreach hpa
+      have hilt := hi.expired.elim (fun hi => lt_of_getElem?_snoc_ne hi (by simp [e]))
+        fun hi => lt_of_getElem?_snoc_ne hi (by simp [e])
+      rw [probeTimedOut_append hilt] at hi
+      rw [take_snoc_le tr e (by omega)] at hr2 hpa
+      rw [take_snoc_le tr e (by omega)] at hreach
+      have := hNoProbe i ti hi r2 hr2 hreach hpa
+      simp only [tr', List.length_append, List.length_singleton]; omega
     · intro i ti y hi hep
       have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
       rw [getElem?_snoc_lt hilt] at hi
@@ -669,7 +684,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_snoc_user tr t c hjlt], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
     · intro i ti hi hexp
-      have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
+      have hilt : i < tr.length := by
+        rcases hi with hi | hi <;> exact lt_of_getElem?_snoc_ne hi (by simp [e])
       rw [getElem?_snoc_lt hilt] at hi
       rw [take_snoc_le tr e (by omega)] at hexp
       have := hNoUtExp i ti hi hexp

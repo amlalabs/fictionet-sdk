@@ -36,7 +36,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Compose.SelectedCrossingRecove
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.ProcRow.CrossingNative
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row.Ok.CrossingHrow
-import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row.Ok.CrossingProbeAt
+import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row.Ok.CrossingRowMatchesInc
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Sync.CrossingSyncNative
 import TcpLayer.Lemmas.Handshake.SynSent.Drop.Spec.ReducedThisWindowSnocNp
@@ -257,7 +257,7 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
       (after.user_timeout_at ≠ seq.FAR →
         after.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple after.state ∧
         (TcpEffect.undelivered after = true ∨
-          (after.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ after.probes_unanswered.val))) ∧
+        (after.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ after.probes_unanswered.val))) ∧
       (after.timers.idle ≠ seq.FAR →
         IdleEligibleOrUserTimeoutActive after ∧
         ∃ t_arm, t_arm ≤ after.now.val ∧ t_arm < after.timers.idle.val) ∧
@@ -439,7 +439,6 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
       have h1 := congrArg UScalar.val huna_A
       have h2 := congrArg UScalar.val hmax_A
       omega
-    zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl (Or.inl hA_owes), fun _ => Or.inl (Or.inl hA_owes)⟩
     fin_queued_progress := fun _ => Or.inl (Or.inl hA_owes)
     fin_queued_ready := fun _ _ _ _ => .inl (Or.inl hA_owes)
     text_kept := .of_ready (Or.inl hA_owes)
@@ -591,15 +590,10 @@ theorem crossing_row_reads_unsent {B E : Type}
       (Nat.le_trans opened.2.2.2.2.2.2.1 (by decide))
       (by rw [opened.2.2.2.2.2.1]; decide)
   case cwnd_floor =>
-    -- the crossing opens ssthresh at the largest window and cwnd at least SMSS; SND.UNA and the
-    -- probe position are kept
+    -- the crossing opens ssthresh at the largest window and cwnd at least SMSS
     intro _
-    obtain ⟨-, -, ord0⟩ := old.cwnd_floor four
-    refine ⟨?_, fun _ => opened.2.2.2.2.2.2.2.2, ?_⟩
-    · rw [opened.2.2.2.2.2.1]; have := opened.2.2.2.2.2.2.1; omega
-    · rw [TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_probe_at bR bM eR eM row clock
-        oldClock mss ws sack seg bytes shift v noAck noRst syn room positive shiftBound after run, una, iss]
-      exact ord0
+    refine ⟨?_, fun _ => opened.2.2.2.2.2.2.2.2⟩
+    rw [opened.2.2.2.2.2.1]; have := opened.2.2.2.2.2.2.1; omega
   case ka_off_probes =>
     intro _ off
     cases hid : row.idle
@@ -625,19 +619,16 @@ theorem crossing_row_reads_unsent {B E : Type}
       _ _ _ _ noProc] at zeroBound
     exact zeroBound.trans (Nat.zero_le _)
   case probe_sync =>
-    intro _
-    obtain ⟨oldSeen, oldAnswered⟩ := old.probe_sync four
-    have same : TcpLayerTopRowReads.effProbeAny a (inc.proto ++ [.received x]) =
-        TcpLayerTopRowReads.effProbeAny inc.agreed inc.proto :=
-      (TcpLayerTopHandshakeSynSentCrossingCompose.effProbeAny_crossing a (x := x) noProc).2.trans
-        (TcpLayerTopHandshakeSynSentCrossingCompose.effProbeAny_crossing inc.agreed (x := x)
+    intro _ _
+    have same : TcpLayerTopDataGeneralGoProcAlive.effProbeSent a (inc.proto ++ [.received x]) =
+        TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc.agreed inc.proto :=
+      (TcpLayerTopHandshakeSynSentCrossingCompose.effProbeSent_crossing a (x := x) noProc).2.trans
+        (TcpLayerTopHandshakeSynSentCrossingCompose.effProbeSent_crossing inc.agreed (x := x)
           noProc).1.symm
     rw [seen, probeAnswered, TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto]
-    refine ⟨?_, oldAnswered⟩
-    change (row.retrans.probe_seen = true ↔
-      TcpLayerTopRowReads.effProbeAny a (inc.proto ++ [.received x]) = true)
+    change (_ ↔ TcpLayerTopDataGeneralGoProcAlive.effProbeSent a (inc.proto ++ [.received x]) = true) ∧ _
     rw [same]
-    exact oldSeen
+    exact old.probe_sync four (by rw [state]; exact conn.State.noConfusion)
   case crossing_taken =>
     exact TcpLayerTopRowReads.crossingTaken_of_no_initialSyn (by
       simp [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto,

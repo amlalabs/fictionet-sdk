@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff.ConflictsAndChallenge
 import TcpLayer.Effect.User.SynUnsent
+import TcpLayer.Effect.Output.Probing
 import TcpLayer.Effect.Output.ResumeWait
 
 open Aeneas Aeneas.Std Result
@@ -465,7 +466,7 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
             exact keptIss
       all_goals
         split at h_plan
-        · simp only [lift, bind_ok] at h_plan
+        · simp only [lift, bind_ok, TcpEffect.probing_eq] at h_plan
           split at h_plan
           · obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
             split at h_plan

@@ -233,15 +233,15 @@ theorem bytesSent_snoc_quiet (t0 : Nat) : bytesSent (p ++ [.sent x]) t0 = bytesS
   rw [txs_snoc_sent, List.filter_append, List.map_append, List.sum_append]
   by_cases hle : x.t ≤ t0 <;> simp [hle, hq.data]
 
-theorem keepAlive_observers_snoc_quiet :
-    keepAlivesUnanswered a (p ++ [.sent x]) = keepAlivesUnanswered a p ∧
-    lastKeepAliveTime a (p ++ [.sent x]) = lastKeepAliveTime a p := by
+theorem keepAlive_observers_snoc_quiet {M : Type} (tr : List (Entry M)) (m : SendMore) :
+    keepAlivesUnanswered a (tr ++ [.sent x m]) = keepAlivesUnanswered a tr ∧
+    lastKeepAliveTime a (tr ++ [.sent x m]) = lastKeepAliveTime a tr := by
   constructor
   · unfold keepAlivesUnanswered
-    rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
     simp [keepAliveForm_quiet x hq]
   · unfold lastKeepAliveTime
-    rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
     simp [keepAliveForm_quiet x hq]
 
 theorem ackedStreamOffset_snoc_quiet : ackedStreamOffset a (p ++ [.sent x]) = ackedStreamOffset a p := by
@@ -311,7 +311,7 @@ theorem probesAnswered_snoc_quiet (a : Agreed) (p : List Event) (x : Tx) (hq : Q
   have hpw : adoptedZero a (p ++ [.sent x]) = adoptedZero a p := by
     unfold adoptedZero effectiveWindow; rw [sndState_snoc_quiet a p x hq]
   rw [hpw, withPrefix_snoc, List.filter_append]
-  have notProbe : isEffProbe a p x.seg = false := by simp [isEffProbe, hq.data]
+  have notProbe : isEffProbe a p x.seg = false := by simp [isEffProbe, hq.data, hq.fin]
   simp only [List.filter_cons, List.filter_nil, notProbe, Bool.false_eq_true,
     ↓reduceIte, List.append_nil]
   congr 1
@@ -326,7 +326,7 @@ theorem probesAnswered_snoc_quiet (a : Agreed) (p : List Event) (x : Tx) (hq : Q
     have hlt := mem_withPrefix_length hmem
     have hle : last.1.length + 1 ≤ (withPrefix p).length := by rw [length_withPrefix]; omega
     dsimp only
-    rw [List.drop_append_of_le_length hle, List.any_append]
-    simp
+    rw [List.drop_append_of_le_length hle, List.any_append, List.any_append]
+    simp [opensWindow]
 
 end TcpLayerTopHandshakeSynRecvRstObs

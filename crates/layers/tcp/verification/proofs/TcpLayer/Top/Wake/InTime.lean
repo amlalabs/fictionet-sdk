@@ -17,9 +17,10 @@ Under every reading of the log, of a connection that has not ended:
 * RFC 9293 3.10.8: after an expiry of that timer which no segment answered the wake is at once, with the same
   exception, unless R2 stopped the segment that waits (`StoppedByR2`).
 * RFC 9293 3.6.1: TIME-WAIT is not over before the wake.
-* RFC 9293 3.8.4: the first keep-alive of an established connection with nothing outstanding is due
+* RFC 9293 3.8.4: the first keep-alive of an established connection with nothing outstanding or queued is due
   at most a millisecond before the wake, with the same exception. `t` is no earlier than any segment or user call of
-  the connection.
+  the connection. The reading takes the host's value of a repeated Window Scale option here, too, for the windows
+  tell a keep-alive from a window probe.
 
 `last_ack_ends` says that a connection that was not the first to close, and has the peer's FIN, has none of
 its own acknowledged, so it never waits to be ended. -/
@@ -117,8 +118,13 @@ theorem wake_by_keep_alive (rel : TcpRel mem laws config key cookieKey deviceMtu
     (on : (keepAliveNow tcpEndpointConfig (entries log)).1 = true)
     (up : established c.agreed (proj (entries log)) = true)
     (idle : (sndState c.agreed (proj (entries log))).una = (sndState c.agreed (proj (entries log))).nxt)
-    (open_ : (entries log).any Entry.closeCall = false)
-    (first : keepAlivesUnanswered c.agreed (proj (entries log)) = 0) {t : Nat}
+    (noText : queued c.agreed (entries log) = 0) (open_ : (entries log).any Entry.closeCall = false)
+    (unanswered : keepAlivesUnanswered c.agreed (entries log) = 0)
+    {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
+    (took : ∀ syn rest, peerSyns (proj (entries log)) = syn :: rest → syn.wsValues ≠ [] →
+      c.agreed.sndShift = effectiveShift (option syn.wsValues) ∨
+        (c.agreed.sndShift = 0 ∧ (ourSyns (proj (entries log))).any (·.wsValues.isEmpty) = true))
+    {t : Nat}
     (sent : ∀ x more, .sent x more ∈ entries log → x.t ≤ t)
     (received : ∀ x more, .received x more ∈ entries log → x.t ≤ t)
     (called : ∀ at_ call, .user at_ call ∈ entries log → at_ ≤ t) :
@@ -126,7 +132,7 @@ theorem wake_by_keep_alive (rel : TcpRel mem laws config key cookieKey deviceMtu
       PutOff mem s nm := by
   obtain ⟨-, _, inv, -⟩ := rel
   obtain ⟨member, rfl⟩ := open_now reads named now_
-  refine wake_before_keep_alive inv.toRel run reads named member live on up idle open_ first
+  refine wake_before_keep_alive inv.toRel run reads named member live on up idle noText open_ unanswered first took
     fun e there moves => ?_
   cases e with
   | sent x more => exact sent x more there

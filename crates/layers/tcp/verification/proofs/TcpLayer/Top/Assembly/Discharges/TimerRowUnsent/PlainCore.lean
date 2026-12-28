@@ -45,7 +45,7 @@ import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk.Kept
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
@@ -117,7 +117,6 @@ open TcpLayerTopRowsInvPlusPrepare (TimerProgressPlus TimerRowUnsentPlus RowEmit
   heldFuturePlus offerRowPlusInputs_of_residual)
 open TcpLayerTopHandshakeArriveBase (netSwap netOf decodeErrorOf)
 open TcpLayerTopAssembly
-open TcpLayerTopCloseArriveDuePlus (TickDeferredPlusReceipt)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
@@ -146,6 +145,22 @@ variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+
+/-- A row that probes has nothing in flight, so a refusal leaves its SND.NXT; the persist timer stays or stops. -/
+private theorem probePast_unsent {B E : Type} {at_ : U64} {sent : conn.Conn B E} {occ : Bool} (past : ProbePast at_ sent)
+    (order : sent.send.una.val ≤ sent.send.next.val ∧ sent.send.next.val ≤ sent.send.max.val) :
+    ProbePast at_ (TcpLayerTopTimersBurst.unsentAfterSent occ sent) := by
+  refine (TcpLayerTopTimersBurst.unsentAfterSent_persist order.2).elim (fun same => ?_) (.of_far ·.1)
+  refine past.frame rfl (fun on => (TcpEffect.probing_congr
+    (row' := sent) (row := TcpLayerTopTimersBurst.unsentAfterSent occ sent) rfl rfl rfl rfl ?_ rfl rfl).trans on)
+    rfl rfl rfl (.inl same)
+  have rest : sent.send.max = sent.send.una := (TcpEffect.probing_iff.mp on).2.1
+  have still : sent.send.next = sent.send.max := UScalar.eq_of_val_eq (by rw [rest] at order ⊢; omega)
+  unfold TcpLayerTopTimersBurst.unsentAfterSent
+  dsimp only
+  split
+  · exact still
+  · rfl
 
 /-- The invariants after the plain step, but the calls kept. -/
 structure PlainOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -753,10 +768,10 @@ theorem plain_unsent_core
         rw [cursor.max_val]
         exact Nat.le_max_right _ _)
       (TcpLayerTopRowSackFirstEmit.sent_first_facts _ _ _ _ s'.clock row after s'.built seg
-        inc.agreed _ hsent ready0.rto_ge ready0.plan_facts.seq_le_max hcm_eq hdlen hsyn hfin)
+        inc.agreed _ hsent ready0.plan_facts.seq_le_max hcm_eq hdlen hsyn hfin)
       (fun hocc _ hf => by
         obtain ⟨_, _, hflags, htext⟩ := TcpLayerTopTimersBurstSent.sent_first_kept _ _ _ _
-          s'.clock row after s'.built hsent ready0.rto_ge hf
+          s'.clock row after s'.built hsent hf
         have h0 : TcpLayerTopTimersBurst.planOccupies s'.built.plan = false := by
           unfold TcpLayerTopTimersBurst.planOccupies
           rw [hflags, htext]
@@ -833,7 +848,9 @@ theorem plain_unsent_core
         · subst j; subst r0
           rw [show (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
               (row.cold_mask.val &&& conn.COLD_DEFERRED.val) from hcore.deferred_bit_eq] at hbit
-          exact ((hcore_after.timersPast hsent ready0 starts hci.clock_lt_far (C.twLive row hslot)).frame (row' := row') rfl rfl rfl).mono
+          exact ((hcore_after.timersPast hsent ready0 starts (fun cap is => hwf_ft.rto_max.trans (hwf_ft.config_valid.2.2.2 cap is).1)
+            hci.clock_lt_far (C.twLive row hslot)).frame (row' := row') rfl rfl rfl
+              (probe := (probePast_unsent · sendBounds))).mono
             (hq.put_off_le hci hslot hlive0 hbit)
         · deferred_tw (hq.deferred_timers j r0 hs_old hst0 hbit)
       deferred_owed_imp := hq.deferred_owed_imp

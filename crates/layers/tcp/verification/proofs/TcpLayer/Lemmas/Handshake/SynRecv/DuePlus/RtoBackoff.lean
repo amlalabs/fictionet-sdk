@@ -113,18 +113,13 @@ private theorem synAckHeadLog_cw (cr : Bool) (t : Nat) (a : Agreed) (p : List Ev
     show TcpLayerTopRowSynUnacked.SynAckHeadLog a (p ++ [Event.cwndReduced t])
     exact TcpLayerTopRowSynUnacked.head_snoc_quiet rfl rfl (fun _ _ => nofun) old
 
-private theorem effProbeAny_cw (cr : Bool) (t : Nat) (a : Agreed) (p : List Event) :
-    TcpLayerTopRowReads.effProbeAny a (cwOpt cr t p) = TcpLayerTopRowReads.effProbeAny a p := by
+private theorem effProbeSent_cw (cr : Bool) (t : Nat) (a : Agreed) (p : List Event) :
+    TcpLayerTopDataGeneralGoProcAlive.effProbeSent a (cwOpt cr t p) = TcpLayerTopDataGeneralGoProcAlive.effProbeSent a p := by
   cases cr with
   | false => rfl
   | true =>
-    unfold cwOpt TcpLayerTopRowReads.effProbeAny
-    have hw : withPrefix (p ++ [.cwndReduced t]) =
-        withPrefix p ++ [(p, Event.cwndReduced t)] := by
-      simpa [withPrefix, withPrefixAux] using
-        TcpProtoSpec.Progress.withPrefixAux_append_list [] p [.cwndReduced t]
-    rw [hw, List.any_append]
-    simp
+    unfold cwOpt
+    exact TcpLayerTopDataGeneralGoProcAlive.effProbeSent_snoc_quiet a p _ rfl rfl
 
 private theorem crossingAckSeen_cw (cr : Bool) (t : Nat) (p : List Event) :
     crossingAckSeen (cwOpt cr t p) = crossingAckSeen p := by
@@ -158,7 +153,6 @@ private theorem rto_backoff_extra_fields
       row1.incarnation.last_send = row.incarnation.last_send ∧
       row1.reopen = row.reopen ∧
       row1.retrans.first_handoff = row.retrans.first_handoff ∧
-      row1.retrans.probe_at = row.retrans.probe_at ∧
       row1.send_cold.first_syn_ack = row.send_cold.first_syn_ack := by
   have ⟨_, hwk, _, _, hlt, noR2, _⟩ := hbr
   have hcl := hinv.slot_wf.closed
@@ -209,7 +203,7 @@ private theorem rto_backoff_extra_fields
     rcases hho_simp _ with hho | hho <;> rw [hho] <;>
     exact ⟨congrArg (·.path_mss) hI_eqs.1, congrArg (·.crossing) hI_eqs.1,
       congrArg (·.probe_seen) keptIdleFields.retrans, hI_eqs.2.1, hI_eqs.2.2, congrArg (·.first_handoff) keptIdleFields.retrans,
-      congrArg (·.probe_at) keptIdleFields.retrans, congrArg (·.first_syn_ack) hI_eqs.1⟩
+      congrArg (·.first_syn_ack) hI_eqs.1⟩
 
 /-- **`RowRecords` across an RTO backoff on a `SYN-RECEIVED` row** (unconditional:
 supports both `ectEver = false` and `ectEver = true`, with zero `recovery ≠ .Fast`
@@ -264,7 +258,7 @@ theorem rowRecords_synRecv_rto_backoff
   have fields := backoffRun.effects.host
   have hack_or_owed := backoffRun.effects.ack_handled
   have keptParts := backoffRun.effects.preserved
-  obtain ⟨hpath_mss, hcrossing, hprobe_seen, hlast_send, hreopen, hfirst_handoff, hprobe_at, hfsa⟩ :=
+  obtain ⟨hpath_mss, hcrossing, hprobe_seen, hlast_send, hreopen, hfirst_handoff, hfsa⟩ :=
     rto_backoff_extra_fields hinv hbr hk hstep hrow1
   have hstate : row1.state = row.state := keptParts .state (by decide)
   have hstSr : row1.state = .SynReceived := hstate.trans hsr
@@ -278,11 +272,11 @@ theorem rowRecords_synRecv_rto_backoff
   have hentries : entries afterInc.log = entries inc.log ++ es := by
     rw [appendOwn_entries, entries_map_entry]
   have hagreed : afterInc.agreed = inc.agreed := appendOwn_agreed _ _
-  let cr : Bool := !TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto
+  let cr : Bool := ectEver inc.proto
   have hproto_cw : afterInc.proto = cwOpt cr clk.val inc.proto := by
     change proj (entries afterInc.log) = cwOpt cr clk.val (proj (entries inc.log))
     rw [hentries]
-    exact proj_backoff (entries inc.log) clk.val (rtoCong inc row row1.congestion) cr
+    exact proj_backoff (entries inc.log) clk.val (rtoCong inc row1.congestion) cr
       (rtoR1Hit row clk) (rtoR1Report row clk)
   -- 1. `RowRecovery row1 afterInc`
   have hRec1 : RowRecovery row1 afterInc := by
@@ -297,7 +291,7 @@ theorem rowRecords_synRecv_rto_backoff
         min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired clk.val])
           (UInt32.ofNat row.send.una.val)) U8.max := by
       rw [fields.counted_expiry]; exact retry.1
-    let esRest : List (Entry Msg) := backoffRest clk.val (rtoCong inc row row1.congestion)
+    let esRest : List (Entry Msg) := backoffRest clk.val (rtoCong inc row1.congestion)
       cr (rtoR1Hit row clk) (rtoR1Report row clk)
     have hlog_cons : entries afterInc.log = entries inc.log ++ .timerExpired clk.val :: esRest := by
       rw [hentries]
@@ -398,15 +392,9 @@ theorem rowRecords_synRecv_rto_backoff
       exact TcpLayerTopRowReads.finPastIss_of_same old.2.1.fin_past_iss (fun f => hstate ▸ f)
         (keptParts .sendFin (by decide)) hiss hsmax
     case iss_guard =>
-      cases hp : TcpLayerTopTimersTickRtoShape.rtoProbe row with
-      | false =>
-        exact TcpLayerTopRowReads.issGuard_of_max hecn.2.1
-          (Nat.le_of_eq (by simp [hecn.2.2.2, hp, hsmax]))
-          (by rw [huna, hsmax]; exact houtstanding)
-      | true =>
-        intro _ hu
-        rw [huna, hiss] at hu
-        simp [TcpLayerTopTimersTickRtoShape.rtoProbe, hu] at hp
+      exact TcpLayerTopRowReads.issGuard_of_max hecn.2.1
+        (Nat.le_of_eq (by rw [hecn.2.2.2, hsmax]))
+        (by rw [huna, hsmax]; exact houtstanding)
     case fast_recover_lt_ru =>
       exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
@@ -423,13 +411,11 @@ theorem rowRecords_synRecv_rto_backoff
       exact fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.le_largest hcong
         (old.2.1.cwnd_le_largest hft).1 (old.2.1.cwnd_le_largest hft).2 cw0.1 (span_of_room fl0)
     case cwnd_floor =>
-      -- the RTO keeps ssthresh and cwnd at least SMSS (`backoff_floor`), SND.UNA and the probe
+      -- the RTO keeps ssthresh at least SMSS and sets cwnd to SMSS (`backoff_floor`)
       intro _
-      obtain ⟨ss0, cw0, ord0⟩ := old.2.1.cwnd_floor hft
-      obtain ⟨s1, c1⟩ := TcpLayerTopCongFloor.backoff_floor hcong ss0 cw0
-        (TcpLayerTopCongFloor.fast_una_lt_max old.1 old.2.1 hft
-          (by rw [← hunaEqIss]; exact houtstanding))
-      exact ⟨s1, fun _ => c1, by rw [hprobe_at, huna, hiss]; exact ord0⟩
+      obtain ⟨ss0, -⟩ := old.2.1.cwnd_floor hft
+      obtain ⟨s1, c1⟩ := TcpLayerTopCongFloor.backoff_floor hcong ss0
+      exact ⟨s1, fun _ => c1⟩
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes hstate
         (keptParts .keepAliveMs (by decide)) (keptParts .probesUnanswered (by decide))
@@ -451,7 +437,7 @@ theorem rowRecords_synRecv_rto_backoff
     case probe_sync =>
       exact TcpLayerTopRowReads.probeSync_of_same old.2.1.probe_sync hstate
         hprobe_seen (keptParts .probeAnswered (by decide))
-        (by rw [hagreed, hproto_cw, effProbeAny_cw])
+        (by rw [hagreed, hproto_cw, effProbeSent_cw])
     case crossing_taken =>
       exact TcpLayerTopRowReads.crossingTaken_of_same old.2.1.crossing_taken
         hstate hcrossing (by rw [hproto_cw, ourSyns_cw])

@@ -76,7 +76,7 @@ def goSliceChanged : List TcpLayerTopFrame.Part :=
     .nagle, .userTimeoutMs, .keepAliveMs, .tos, .hopLimit, .retransState, .congestion, .cubic,
     .timersAck, .timersRetransmit, .probesUnanswered, .idle, .lastHeard, .keepAliveFrom,
     .keepAliveOwed, .probeAnswered, .retrySince, .rtt, .karn, .crossing, .resend, .recvColdLast,
-    .recvColdInvalidAck]
+    .recvColdInvalidAck, .probes]
 
 /-- The groups of log observers a same-ACK receive keeps: the record names and the bytes
 sent. -/
@@ -108,7 +108,6 @@ theorem goSlice_parts_same {Bf Rn : Type} {c c' : conn.Conn Bf Rn}
     (fin : c'.send.fin = c.send.fin) (settings : c'.settings = c.settings)
     (owner : c'.orphaned = c.orphaned)
     (repair : c'.congestion.repair = c.congestion.repair)
-    (probeAt : c'.retrans.probe_at = c.retrans.probe_at)
     (lport : c'.listener_port = c.listener_port)
     (ended : c'.incarnation.ended = c.incarnation.ended) :
     ∀ p, p ∉ goSliceChanged → p.Same c c' := by
@@ -117,7 +116,7 @@ theorem goSlice_parts_same {Bf Rn : Type} {c c' : conn.Conn Bf Rn}
   all_goals first
     | exact (hp (by decide)).elim
     | simp only [TcpLayerTopFrame.Part.Same, st, ends, now, agr, iss, max, fin, settings, repair,
-        probeAt, owner, lport, ended, Nat.le_refl, and_self]
+        owner, lport, ended, Nat.le_refl, and_self]
 
 #print axioms goSlice_parts_same
 
@@ -151,10 +150,11 @@ theorem goSlice_fld_exhaust (f : Fld)
     (h61 : f ≠ .crossing_offers) (h62 : f ≠ .syn_recv_crossing_offer) (hcubic : f ≠ .cubic_sync)
     (h63 : f ≠ .syn_unacked_fin_sent) (h64 : f ≠ .early_fin_below_edge)
     (h65 : f ≠ .syn_unacked_syn_acks) (h66 : f ≠ .syn_ack_ts_stamps) (h67 : f ≠ .syn_sent_edge)
-    (h68 : f ≠ .syn_ack_ts_offer) (h69 : f ≠ .unacked_rx_le) (h70 : f ≠ .ack_owed_read) (h71 : f ≠ .stream_closed) (h72 : f ≠ .probe_at_sync)
+    (h68 : f ≠ .syn_ack_ts_offer) (h69 : f ≠ .unacked_rx_le) (h70 : f ≠ .ack_owed_read) (h71 : f ≠ .stream_closed)
     (h73 : f ≠ .early_last_newest) (release : f ≠ .orphan_release) (h74 : f ≠ .ka_owed_rxs_due)
     (h75 : f ≠ .passive_binding_sync) (h76 : f ≠ .release_orphaned)
-    (h77 : f ≠ .smss_le_send_mss) (h78 : f ≠ .invalid_ack_sync) :
+    (h77 : f ≠ .smss_le_send_mss) (h78 : f ≠ .invalid_ack_sync)
+    (h79 : f ≠ .window_probe_sync) :
     False := by
   cases f <;> first
     | exact absurd htouched (by decide)

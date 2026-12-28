@@ -35,7 +35,10 @@ theorem TextTimed.of_rows (rel : TcpRel mem laws config key cookieKey deviceMtu 
   obtain ⟨own, -, whole, -, due⟩ := inv.witness
   obtain ⟨inc, active, four, live, waits⟩ := rests_waits whole.rows slot rests
   have clock := inv.toRel.clock_inv.row_now_le i row slot
-  have from_ := ((due.window_waits i row inc active).now live waits).elim id fun ⟨first, far, owes⟩ => timed first far owes
+  have ⟨unprobed, unowed⟩ := no_probe fun probes : Probes row =>
+    rests.window (TcpEffect.probing_iff.mp ((active.matched.window_probe_sync.asks four live).probing probes)).1
+  have from_ := ((due.window_waits i row inc active).now live waits).elim id fun ⟨first, far, owes⟩ =>
+    timed first unprobed unowed far owes
   exact ⟨((whole.rows.slot_wf i row slot).connected four).una_since.trans clock, from_.later clock⟩
 
 /-- A new host has no connection. -/

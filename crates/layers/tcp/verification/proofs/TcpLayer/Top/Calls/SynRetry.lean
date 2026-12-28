@@ -41,11 +41,11 @@ private theorem synExpiryOfReading {cs : Nat → List (Inc Msg)} {nm : Nat} {inc
   obtain ⟨_, _, _, trace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 inc member
   obtain ⟨_, _, waits⟩ := TcpLayerLate.syn_waits trace.events_ok young sent syn
   have tcb := TcpLayerLate.holds_of_waits inv.toRel readOwn rows.rows reads named member live waits
-  obtain ⟨i, row, localInc, active, rfl, four, localTcb, same, scale, _⟩ :=
+  obtain ⟨i, row, localInc, active, rfl, four, localTcb, same, scale, sends, -⟩ :=
     TcpLayerLate.row_same_events inv.toRel readOwn rows.rows reads named member live tcb first took
   obtain ⟨front₁, front₂, tail, log₁, log₂, frontLocal, frontOther, along⟩ :=
     TcpLayerLate.log_alike_of_row inv.toRel readOwn rows.rows reads named member live tcb
-      active rfl localTcb same scale
+      active rfl localTcb same scale sends
   have noInput : rxs localInc.proto = [] := (congrArg rxs same).trans (TcpLayerSynExpiry.unheard trace.1 silent)
   have quietLocal : ∀ rx more, .received rx more ∉ entries localInc.log := by
     intro rx more came

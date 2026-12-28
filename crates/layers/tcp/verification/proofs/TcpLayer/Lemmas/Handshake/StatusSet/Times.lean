@@ -104,56 +104,52 @@ theorem mem_rxs_event {p : List Event} {r : Rx} (hr : r ∈ rxs p) :
   cases ev <;> simp [Event.rx?] at hfev
   subst hfev; exact hev
 
-theorem lastKeepAliveTime_mem {a : Agreed} {p : List Event} {t0 : Nat}
-    (h : lastKeepAliveTime a p = some t0) :
-    ∃ x : Tx, Event.sent x ∈ p ∧ x.t = t0 := by
-  have hgen : ∀ (xs : List (List Event × Event)) (acc : Option Nat),
-      (xs.foldl (fun t pe => match pe.2 with
-        | .sent x => if keepAliveForm (sndState a pe.1) x.seg then some x.t else t
-        | .received r => if r.d.action == .process then none else t
-        | _ => t) acc) = some t0 →
-      (∃ t1, acc = some t1 ∧ t1 = t0) ∨ ∃ (pre : List Event) (x : Tx), (pre, Event.sent x) ∈ xs ∧ x.t = t0 := by
-    intro xs
-    induction xs with
-    | nil => intro acc hf; exact Or.inl ⟨t0, hf, rfl⟩
-    | cons hd tl ih =>
-      intro acc hf
-      simp only [List.foldl_cons] at hf
-      let acc1 := match hd.2 with
-        | .sent x => if keepAliveForm (sndState a hd.1) x.seg then some x.t else acc
-        | .received r => if r.d.action == RxAction.process then none else acc
-        | _ => acc
-      rcases ih acc1 (by simpa [acc1] using hf) with ⟨t1, hacc1, rfl⟩ | ⟨pre, x, hmem, hxt⟩
-      · cases hhd : hd.2 with
-        | sent x =>
-          simp only [acc1, hhd] at hacc1
-          split at hacc1
-          · exact Or.inr ⟨hd.1, x, by rw [← hhd]; exact List.mem_cons_self, Option.some.inj hacc1⟩
-          · exact Or.inl ⟨t1, hacc1, rfl⟩
-        | received r =>
-          simp only [acc1, hhd] at hacc1
-          split at hacc1
-          · cases hacc1
-          · exact Or.inl ⟨t1, hacc1, rfl⟩
-        | _ =>
-          simp only [acc1, hhd] at hacc1
-          exact Or.inl ⟨t1, hacc1, rfl⟩
-      · exact Or.inr ⟨pre, x, List.mem_cons_of_mem _ hmem, hxt⟩
-  have hwp_mem : ∀ (l acc : List Event) (pre : List Event) (e : Event),
-      (pre, e) ∈ withPrefixAux acc l → e ∈ l := by
-    intro l
-    induction l with
-    | nil => intro acc pre e hm; simp [withPrefixAux] at hm
-    | cons x rest ih =>
-      intro acc pre e hm
-      simp only [withPrefixAux, List.mem_cons] at hm
-      rcases hm with heq | hr
-      · obtain ⟨_, rfl⟩ := Prod.mk.inj heq; exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (ih _ _ _ hr)
+/-- A fold that keeps its value, clears it, or sets it to a value tied to the
+element it reads ends at its start or at such a value. -/
+private theorem foldl_option_tied {β : Type} (f : Option Nat → β → Option Nat)
+    (Q : β → Nat → Prop) :
+    ∀ (xs : List β) (acc : Option Nat) (t0 : Nat),
+      (∀ t b, b ∈ xs → f t b = t ∨ f t b = none ∨ ∃ n, f t b = some n ∧ Q b n) →
+      xs.foldl f acc = some t0 → acc = some t0 ∨ ∃ b ∈ xs, Q b t0 := by
+  intro xs
+  induction xs with
+  | nil => intro acc t0 _ h; exact Or.inl h
+  | cons hd tl ih =>
+    intro acc t0 hf h
+    simp only [List.foldl_cons] at h
+    rcases ih (f acc hd) t0 (fun t b hb => hf t b (List.mem_cons_of_mem _ hb)) h with h1 | ⟨b, hb, hq⟩
+    · rcases hf acc hd List.mem_cons_self with he | he | ⟨n, he, hq⟩
+      · exact Or.inl (he ▸ h1)
+      · rw [he] at h1; cases h1
+      · rw [he] at h1; cases h1; exact Or.inr ⟨hd, List.mem_cons_self, hq⟩
+    · exact Or.inr ⟨b, List.mem_cons_of_mem _ hb, hq⟩
+
+theorem lastKeepAliveTime_mem {Message : Type} {a : Agreed} {tr : List (Entry Message)} {t0 : Nat}
+    (h : lastKeepAliveTime a tr = some t0) :
+    ∃ x : Tx, Event.sent x ∈ proj tr ∧ x.t = t0 := by
   unfold lastKeepAliveTime at h
-  rcases hgen (withPrefix p) none h with ⟨_, hc, _⟩ | ⟨pre, x, hmem, hxt⟩
+  rcases foldl_option_tied _ (fun pe n => ∃ (x : Tx) (m : SendMore), pe.2 = .sent x m ∧ x.t = n)
+      _ none t0 (fun t pe _ => by
+        rcases pe with ⟨pre, e⟩
+        cases e with
+        | sent x m =>
+          dsimp only
+          split
+          · exact Or.inr (Or.inr ⟨x.t, rfl, x, m, rfl, rfl⟩)
+          · exact Or.inl rfl
+        | received r m =>
+          dsimp only
+          split
+          · exact Or.inr (Or.inl rfl)
+          · exact Or.inl rfl
+        | _ => exact Or.inl rfl) h with hc | ⟨⟨pre, e⟩, hmem, x, m, he, hxt⟩
   · cases hc
-  · exact ⟨x, hwp_mem p [] pre (.sent x) hmem, hxt⟩
+  · dsimp only at he; subst he
+    obtain ⟨rest, hrest⟩ := SendStream.prefixes_split hmem
+    refine ⟨x, ?_, hxt⟩
+    rw [hrest]
+    unfold proj
+    simp [Entry.event?]
 
 theorem mem_inc_entries_time_le {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}

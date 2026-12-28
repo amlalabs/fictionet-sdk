@@ -122,7 +122,7 @@ theorem cookie_open_noPending (cfg : EndpointConfig) (a : Agreed) (tr : List (En
     rw [List.take_length]
     exact hm
   refine ⟨fun i x m h hreset => ?_, fun i t c h => ?_, fun i x m h hact => ?_,
-    fun i t e h => ?_, fun i t h => ?_, fun i t h => ?_, fun i t z h => ?_,
+    fun i t e h => ?_, fun i t h => ?_, fun i t h => ?_, fun i t h => ?_, fun i t z h => ?_,
     fun i x m h hrep => ?_, fun i t z h => ?_, fun i j s' n x m hij hs hx hck => ?_,
     fun i t h => ?_, fun i t h => ?_⟩
   · -- A reset owed: `r` and `y` were taken.
@@ -169,6 +169,10 @@ theorem cookie_open_noPending (cfg : EndpointConfig) (a : Agreed) (tr : List (En
   · rcases get_openE react h with ⟨_, hp⟩ | ⟨rfl, ⟨⟩⟩ | ⟨rfl, ⟨⟩⟩ | ⟨rfl, ⟨⟩⟩ |
         ⟨_, ⟨_, _, ⟨⟩⟩ | ⟨_, _, ⟨⟩⟩⟩
     exact absurd (listen_get clean hp) (by simp [ListenEntry])
+  · rcases h with ⟨h, -⟩ | ⟨h, -⟩ <;>
+    · rcases get_openE react h with ⟨_, hp⟩ | ⟨rfl, ⟨⟩⟩ | ⟨rfl, ⟨⟩⟩ | ⟨rfl, ⟨⟩⟩ |
+            ⟨_, ⟨_, _, ⟨⟩⟩ | ⟨_, _, ⟨⟩⟩⟩
+      exact absurd (listen_get clean hp) (by simp [ListenEntry])
   · exact absurd h (noLossAt i t z)
   · -- No loss detected: no repair owed.
     rw [repairs_false a _ x (noLoss i)] at hrep
@@ -181,9 +185,10 @@ theorem cookie_open_noPending (cfg : EndpointConfig) (a : Agreed) (tr : List (En
     · rcases hck with hck | hck
       · cases hck
       · rw [synAckSyn] at hck; cases hck
-  · rcases get_openE react h with ⟨_, hp⟩ | ⟨rfl, ⟨⟩⟩ | ⟨rfl, ⟨⟩⟩ | ⟨rfl, ⟨⟩⟩ |
-        ⟨_, ⟨_, _, ⟨⟩⟩ | ⟨_, _, ⟨⟩⟩⟩
-    exact absurd (listen_get clean hp) (by simp [ListenEntry])
+  · rcases h with h | h <;>
+    · rcases get_openE react h with ⟨_, hp⟩ | ⟨rfl, ⟨⟩⟩ | ⟨rfl, ⟨⟩⟩ | ⟨rfl, ⟨⟩⟩ |
+          ⟨_, ⟨_, _, ⟨⟩⟩ | ⟨_, _, ⟨⟩⟩⟩
+      exact absurd (listen_get clean hp) (by simp [ListenEntry])
   · rcases get_openE react h with ⟨_, hp⟩ | ⟨rfl, ⟨⟩⟩ | ⟨rfl, ⟨⟩⟩ | ⟨rfl, ⟨⟩⟩ |
         ⟨_, ⟨_, _, ⟨⟩⟩ | ⟨_, _, ⟨⟩⟩⟩
     exact absurd (listen_get clean hp) (by simp [ListenEntry])

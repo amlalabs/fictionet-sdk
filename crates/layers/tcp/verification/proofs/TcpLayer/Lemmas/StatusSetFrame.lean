@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.CongestionHistory
 import TcpLayer.Lemmas.Frame.Events
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -20,6 +21,8 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Frame.Trans
+import TcpLayer.Lemmas.Frame.WindowProbesNonTxRx
+import TcpLayer.Lemmas.Log.KeepAliveNoSegment
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.StatusSet.Observers
 import TcpLayer.Lemmas.Handshake.StatusSet.RowStep
@@ -61,68 +64,7 @@ open TcpLayerTopHandshakeStatusSet
 def statusSetKept : List Obs :=
   [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .syns, .stateFlags, .snd, .streams,
    .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance, .ackSince,
-   .probeLatch, .newest, .closures, .cubicCa, .karnF, .congF, .ecnF, .invalidAckAt]
-
-private theorem quietUser_congestion_history {B E : Type} {row : conn.Conn B E}
-    (inc : Inc Msg) (t : Nat) (uc : UserCall)
-    (history : rowCongestionHistory row inc) :
-    rowCongestionHistory row (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.user t uc)]) := by
-  let extended := TcpLayerTopFrame.Inc.appendOwn inc [.entry (.user t uc)]
-  have entriesEq : entries extended.log = entries inc.log ++ [.user t uc] :=
-    TcpLayerTopFrame.appendOwn_entries inc _
-  change rowCongestionHistory row extended
-  unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at history ⊢
-  obtain ⟨previous, avoids, repair⟩ := history
-  have repair' : rowRepairHistory row extended :=
-    TcpLayerTopInv.rowRepairHistory_append [Entry.user t uc] repair entriesEq rfl
-      (Nat.le_refl _) (Nat.le_refl _) (Or.inl rfl) (Nat.le_refl _) (Nat.le_refl _) id
-      (fun j x m hj => by cases j <;> simp at hj)
-      (fun j t' cv pc hj => by cases j <;> simp at hj)
-  rw [entriesEq]
-  refine ⟨by rw [lossEpisode_snoc_user]; exact previous, ?_, repair'⟩
-  intro tr idx s0 n0 hidx hget hss y hy1 hy2 hocc hstay caSum
-  dsimp only [tr] at hidx hget hss hstay
-  have hilt : idx < (entries inc.log).length :=
-    TcpLayerTopHandshakeUserTrace.lt_of_getElem?_snoc_ne hget (by simp)
-  rw [List.getElem?_append_left hilt] at hget
-  rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
-  have prior := avoids idx s0 n0 hilt hget hss y hy1 hy2 hocc (stay_of_prefix (by simp) hstay)
-  have hca_eq : caSum =
-      (((List.range (entries inc.log).length).filter
-          (fun k => idx < k ∧ k ≤ (entries inc.log).length - 1)).map
-        fun k => match (entries inc.log)[k]?, congestionNow ((entries inc.log).take k) with
-          | some (Entry.congestion _ c), some pc =>
-            if cubicOn ((entries inc.log).take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
-               caGrowth inc.agreed ((entries inc.log).take k) = true
-            then c.cwnd - pc.cwnd else 0
-          | _, _ => 0).sum := by
-    dsimp only [caSum, tr]
-    rw [List.length_append, List.length_singleton, List.range_succ, List.filter_append,
-        List.map_append, List.sum_append]
-    have hcond_last : decide (idx < (entries inc.log).length ∧
-        (entries inc.log).length ≤ (entries inc.log).length + 1 - 1) = true := by simp; omega
-    have hget_last : (entries inc.log ++ [Entry.user t uc])[(entries inc.log).length]? =
-        some (Entry.user t uc) := by simp
-    simp only [List.filter_cons, hcond_last, ↓reduceIte, List.filter_nil, List.map_cons,
-      List.map_nil, hget_last, List.sum_cons, List.sum_nil, Nat.add_zero]
-    have hfeq : (List.range (entries inc.log).length).filter
-          (fun k => decide (idx < k ∧ k ≤ (entries inc.log).length + 1 - 1)) =
-        (List.range (entries inc.log).length).filter
-          (fun k => decide (idx < k ∧ k ≤ (entries inc.log).length - 1)) := by
-      apply List.filter_congr; intro k hk
-      have hklt := List.mem_range.mp hk
-      simp only [decide_eq_decide]; omega
-    rw [hfeq]
-    congr 1
-    apply List.map_congr_left; intro k hk
-    have hklt := List.mem_range.mp (List.mem_filter.mp hk).1
-    rw [List.getElem?_append_left hklt, List.take_append_of_le_length (Nat.le_of_lt hklt)]
-    cases (entries inc.log)[k]? with
-    | none => rfl
-    | some ek => cases ek <;> rfl
-  rw [hca_eq, show maxSmssInRange tr idx (tr.length - 1) = maxSmssInRange (entries inc.log) idx ((entries inc.log).length - 1) from
-    TcpLayerTopHandshakeStatusSet.maxSmssInRange_snoc_user_pub _ _ _ idx hilt]
-  exact prior
+   .newest, .closures, .cubicCa, .karnF, .congF, .ecnF, .invalidAckAt]
 
 /-- A status, setting or release entry keeps the observers shared by these calls. -/
 theorem quietUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t : Nat)
@@ -157,7 +99,8 @@ theorem quietUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (
     rw [htr, hproto, congestionNow_snoc_user, dupAcks_snoc_user, inRecovery_snoc_user,
       lossEpisode_snoc_user, rtoRecoveryPoint_snoc_user]
     refine ⟨c1, c2, c3, c4, c5, c6, c7, ?_, c9, c10, c11,
-      quietUser_congestion_history inc t uc history⟩
+      TcpLayerTopFrame.congestion_history_snoc inc (.user t uc) (lossEpisode_snoc_user _ _ t uc)
+        (fun _ _ => nofun) (fun _ _ => nofun) (fun _ _ => nofun) history⟩
     intro episode found
     obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := c8 episode found
     exact ⟨e1, e2, e3, e4, e5, TcpLayerTopInv.round_part_append (es := [Entry.user t uc])
@@ -226,14 +169,17 @@ theorem quietUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (
   case sentAcks => exact ⟨trivial, fun _ _ _ h => h⟩
   case ts => exact ⟨id, fun state hstate => ⟨state, hstate, rfl, rfl, rfl, rfl⟩⟩
   case rxProc => simp
-  case alive => simp
-  case rto =>
-    have kept := rtoAfter_snoc_user tcpEndpointConfig.rto inc.agreed (entries inc.log) t uc hnc
-    exact ⟨kept, TcpLayerRtoWhole.wholeRto_same kept (by simp [Entry.isRtt]), fun y => lastSend_snoc_user _ _ _ y t uc⟩
+  case alive =>
+    have none : TcpLayerTopLogKeepAlive.NoSegment (Entry.user t uc : Entry Msg) :=
+      ⟨fun _ _ => nofun, fun _ _ => nofun⟩
+    simp [TcpLayerTopLogKeepAlive.keepAlivesUnanswered_snoc_noSegment _ _ _ none,
+      TcpLayerTopLogKeepAlive.lastKeepAliveTime_snoc_noSegment _ _ _ none]
+  case rto => exact ⟨rtoAfter_snoc_user _ _ _ t uc hnc,
+      TcpLayerRtoWhole.wholeRto_same (rtoAfter_snoc_user _ _ _ t uc hnc) (by simp [Entry.isRtt]), fun y => lastSend_snoc_user _ _ _ y t uc⟩
   case stall =>
     refine ⟨by rw [hproj], fun y hout => ⟨stalledSince_snoc_user _ _ y t uc hnc hout, ?_, ?_⟩⟩
-    · exact rtoProbeSince_snoc_keep _ _ _ _ (fun _ _ h => by cases h) (fun _ _ _ h => by cases h)
-        (fun _ _ h => by cases h) (probeTransmissions_snoc_user _ _ y t uc hnc hout)
+    · exact rtoProbeSince_snoc_keep _ _ _ _ (fun _ _ => nofun) (fun _ _ => nofun) (fun _ _ _ => nofun)
+        (fun _ _ => nofun) (probeTransmissions_snoc_user _ _ y t uc hnc hout)
     · exact fun k hk => TcpLayerTopRowRecovery.sameR1Stall_append_quiet _ _ [_] _ _
         (fun _ he => by rw [List.mem_singleton] at he; subst he; exact hquiet) hk
   case pfx => exact ⟨_, rfl⟩
@@ -245,18 +191,19 @@ theorem quietUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (
     rw [cubicCaBounds_snoc_quiet _ _ (.user t uc) (fun _ _ eq => by cases eq)
       (fun _ _ eq => by cases eq) (fun _ eq => by cases eq)]
 
-/-- Releasing a name leaves the tracked calls and setting reads unchanged. -/
+/-- Releasing a name leaves the tracked calls, the setting reads and the closed window's probes
+unchanged. -/
 theorem release_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t : Nat)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.user t .release]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
-    ∀ o ∈ .calls :: .settingsRead :: statusSetKept,
+    ∀ o ∈ .calls :: .settingsRead :: .windowProbes :: statusSetKept,
       o.Kept deviceMtu nm l inc (l ++ [.release t nm false]) [.entry (.user t .release)] := by
   intro o member
   simp only [List.mem_cons] at member
   have nextEntries : entries (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.user t .release)]).log =
       entries inc.log ++ [.user t .release] :=
     TcpLayerTopFrame.appendOwn_entries inc _
-  rcases member with rfl | rfl | kept
+  rcases member with rfl | rfl | rfl | kept
   · simp only [TcpLayerTopFrame.Obs.Kept, TcpLayerTopFrame.keptOf, nextEntries]
     have protocol := TcpLayerTopHandshakeUserTrace.proj_snoc_user (entries inc.log) t .release
       (by intro h; cases h)
@@ -270,6 +217,11 @@ theorem release_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t 
       diffservNow, ttlNow, openedPassively, settingsNow, Settings.read, lastCall]
   · simp only [TcpLayerTopFrame.Obs.Kept, TcpLayerTopFrame.keptOf, nextEntries]
     exact settingsReads_append_noSettings _ _ _ _ _ _ (by simp [Entry.setting, UserCall.isSetting])
+  · intro _ _ _ _ _ _ _ _ row old
+    dsimp only [TcpLayerTopFrame.Fld.holds] at old ⊢
+    rw [nextEntries]
+    exact TcpLayerTopFrame.windowProbes_snoc_nonTxRx ⟨fun _ _ => nofun, fun _ _ => nofun, fun _ => nofun, fun _ => nofun⟩
+      trivial (by simp [reportsOn, lastCall]) old
   · exact quietUser_log_kept nm l inc t (Or.inr rfl) rfl obligations o kept
 
 /-- The row parts a STATUS or setting call can change (`RowStepOk`): the settings and what
@@ -312,6 +264,7 @@ theorem statusSet_parts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Na
     | exact False.elim (hp (by decide))
     | exact hnow_ge
     | exact hpres.resend
+    | exact ⟨hpres.retrans_probes, hpres.retrans_r1_adv⟩
     | exact hpres.orphaned
     | exact hstep.karn_eq
     | exact ⟨hstep.has_rx_ack, hstep.last_rx_ack⟩
@@ -319,7 +272,7 @@ theorem statusSet_parts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Na
     | (simp only [Part.Same, hpres.state, hpres.ends, hpres.bound, hpres.agreed, hpres.send,
         hpres.timer_ack, hpres.recv, hpres.recv_cold, hpres.opened, hpres.congestion,
         hstep.probe_ans_eq, hpres.reopen, hpres.ack_owed, hpres.last_ack_sent, hpres.send_buffer,
-        hpres.recv_buffer, hpres.timer_retx, hpres.rtt, hpres.retrans_probe_at, hpres.early, hpres.listener_port, hpres.ended,
+        hpres.recv_buffer, hpres.timer_retx, hpres.rtt, hpres.early, hpres.listener_port, hpres.ended,
         hpres.ts_recent, c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, and_self])
 
 end TcpLayerTopStatusSetFrame

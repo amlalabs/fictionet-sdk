@@ -328,7 +328,7 @@ theorem close_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
         (TcpLayerTopRowIwCount.LtLogKept.rfl _) ntw2)
       four2 hst' keep timer
       (fun o => o.of_tailKeep (fun _ => four2) (by rw [hst']) keep (by rw [hshape]) bitLim)
-      (by rw [hshape]) (by rw [hshape]) (by rw [hshape]), st'.1,
+      (by rw [hshape]) (by rw [hshape]) (by rw [hshape]; rfl), st'.1,
     st'.2.1, st'.2.2, (fun ntw => ⟨?_, fun h2 => ntw (hst'.trans h2)⟩), ?_⟩
   rotate_right
   · intro waiting
@@ -486,7 +486,7 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (fun o => o.of_tailKeep (fun _ => four2) (by rw [g.state]) g.keep (by rw [shape])
       (fun hb => by
         change TcpLayerTopAckStageGate.limBit c5 ≠ 0
-        rw [bit5.1]; exact hb)) (by rw [shape]) (by rw [shape]) (by rw [shape])
+        rw [bit5.1]; exact hb)) (by rw [shape]) (by rw [shape]) (by rw [shape]; rfl)
   have ns6 : c6.state ≠ .SynSent ∧ c5.state ≠ .SynSent := by
     have n5 : c5.state ≠ .SynSent := by
       rw [g.state]; rcases h2st with e | e | e <;> rw [e] <;> intro h <;> cases h
@@ -519,7 +519,7 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       lwB lwE env hgo g.state
       g.keep.send r5 four5 step.state k6 step.timer fg6 (by have f := step.frame; unfold TailFrame at f; rw [f])
       (by have f := step.frame; unfold TailFrame at f; rw [f])
-      (by have f := step.frame; unfold TailFrame at f; rw [f])
+      (by have f := step.frame; unfold TailFrame at f; rw [f]; rfl)
   exact r6.of_tail_state
     (iwRow := fun h => by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e] <;> exact h)
     (ltRow := fun h => by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e] <;> exact h)
@@ -529,7 +529,7 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e] <;> exact id))
       (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e])
       (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e])
-      (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e])
+      (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e] <;> rfl)
 
 #print axioms open_tail_facts
 

@@ -22,7 +22,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Calls.TakeSegSpec
-import TcpLayer.Lemmas.Close.Arrive.Closing.Due.Close.ClosingTickClosesIff
+import TcpLayer.Lemmas.Close.Arrive.Due.TickCloses
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
@@ -44,9 +44,11 @@ import TcpLayer.Lemmas.Timers.Tick.Host.TickLoopDone
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Return.Run
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Lemmas.Timers.Tick.Row.FirstProbe
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Lemmas.Timers.Tick.Row.WindowWaitsOfProbing
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Slot
@@ -64,15 +66,12 @@ open TcpLayerStepClock
 open TcpLayerTopAssembly TcpLayerTopCloseArriveUntaken
 open TcpLayerTickRowForTake TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
 open TcpLayerTopCloseArriveCommon TcpLayerTopHandshakeArriveBase
-open TcpLayerTopTimersTickRow (idleUtAtFar)
-open TcpLayerTopTimersTickReturnRun (R2Hit)
-open TcpLayerTopTimersTickRtoOk (TickDeferredDue TickHeldDeferred DeferredDeadlineDue)
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
-open TcpLayerTopCloseArriveClosingDueClose (ClosingTickCloses ClosingDeferredDue)
+open TcpLayerTopCloseArriveClosingDueClose (ProbesUnanswered)
 
 namespace TcpLayerTopCloseArriveOpenDueClose
 
@@ -83,8 +82,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 A segment targets a selected open data row (`ESTABLISHED`, `FIN-WAIT-1`,
 `FIN-WAIT-2`, `CLOSE-WAIT`) at slot `i` whose wake timer is due at the arrival.
 `Tcp.take_general` ticks the row first (`Tcp.tick_row_for_take`). When that tick
-closes the row (`closed = true`: the user timeout or keep-alive expiry in
-`alive.Conn.idle_due`, or the R2 abort of `output.Conn.retransmit_timeout`),
+closes the row (`closed = true`),
 `Tcp.take_general` looks the segment up again on the post-tick host, as for a
 due `CLOSING` or `LAST-ACK` row (`TcpLayerTopCloseArriveClosingDueClose`):
 
@@ -94,16 +92,13 @@ due `CLOSING` or `LAST-ACK` row (`TcpLayerTopCloseArriveClosingDueClose`):
 3. `finish_open_after_closing_tick`: every listener arm and every closed-port
    arm discharges `ArriveObl`, given the tick's records and `controlOnly` for a
    full reset ring.
-4. `open_tick_closes`: on a related open data row a closing tick is one of the
-   three `ClosingTickCloses` causes (idle close, outstanding R2, deferred R2).
-5. `open_due_controlOnly`: a non-reset segment for the row is `controlOnly` on
-   the pre-arrival log when `SND.UNA < SND.MAX` or both the user timeout and
-   keep-alive are configured.
+4. `due_controlOnly`: a non-reset segment for the row is `controlOnly` on the
+   pre-arrival log when `SND.UNA < SND.MAX`, both the user timeout and
+   keep-alive are configured, the row is a released FIN-WAIT-2 row, or its
+   probes of the closed window go unanswered (`TickCloses` gives the cause).
 
-The statements carry `HasFourTuple` or `IsOpenDataState` where the `CLOSING`
-and `LAST-ACK` versions carry the state; the proofs follow
-`TcpLayerTopCloseArriveClosingDueClose` step for step. Every statement is
-generic in `hasFin`, so the Phase 2 data arrival can use it as well.
+`due_controlOnly` asks only for a connection's state, so the `CLOSING` and
+`LAST-ACK` arrival uses it too. Every statement is generic in `hasFin`, so the Phase 2 data arrival can use it as well.
 -/
 
 variable {M Bf Rn Rw Ow : Type}
@@ -120,10 +115,6 @@ private theorem slot_row_eq
 
 theorem open_four {st : conn.State} (h : IsOpenDataState st) : HasFourTuple st := by
   cases st <;> trivial
-
-private theorem open_ne {st : conn.State} (h : IsOpenDataState st) :
-    st ≠ .Closed ∧ st ≠ .TimeWait ∧ st ≠ .SynReceived := by
-  cases st <;> first | exact ⟨conn.State.noConfusion, conn.State.noConfusion, conn.State.noConfusion⟩ | exact False.elim h
 
 /-- A second `find_for` match after the selected connection row
 closes is a listener at a different slot: any matching connection at an
@@ -197,9 +188,10 @@ theorem open_next_listener
   · exact listen.1.1
 
 /-- A non-reset segment targeting a connection row is `controlOnly`
-on the pre-arrival log when outstanding data, idle settings, or a released
-FIN-WAIT-2 row allow a timeout to close the connection. -/
-theorem open_due_controlOnly
+on the pre-arrival log when outstanding data, idle settings, a released
+FIN-WAIT-2 row, or unanswered probes of the closed window allow a timeout to
+close the connection. -/
+theorem due_controlOnly
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -208,7 +200,8 @@ theorem open_due_controlOnly
     (four : HasFourTuple row.state)
     (guard : (row.send.una.val < row.send.max.val ∨
       ((row.user_timeout_ms ≠ seq.FAR ∨ 2 ≤ row.probes_unanswered.val) ∧ row.keep_alive_ms ≠ seq.FAR)) ∨
-      (row.orphaned = true ∧ row.state = .FinWait2))
+      (row.orphaned = true ∧ row.state = .FinWait2) ∨
+      (ProbesUnanswered row ∧ row.state ≠ .TimeWait ∧ TcpLayerTopRowReads.FinPastIss row))
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
@@ -285,11 +278,13 @@ theorem open_due_controlOnly
        timeWait inc.agreed (proj (entries inc.log)) = true ∨
        (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true ∨
        (((userTimeoutNow (entries inc.log)).isSome = true ∨
-         2 ≤ keepAlivesUnanswered inc.agreed (proj (entries inc.log))) ∧
+         2 ≤ keepAlivesUnanswered inc.agreed (entries inc.log)) ∧
         (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true) ∨
        (finWait2 inc.agreed (proj (entries inc.log)) = true ∧
-        ∃ t, Entry.user t .release ∈ entries inc.log)) := by
-    rcases guard with (hlt | ⟨hut, hka⟩) | ⟨owner, waiting⟩
+        ∃ t, Entry.user t .release ∈ entries inc.log) ∨
+       (windowWaits inc.agreed (entries inc.log) = true ∧
+        (windowProbes inc.agreed (entries inc.log)).2.2.isSome = true)) := by
+    rcases guard with (hlt | ⟨hut, hka⟩) | ⟨owner, waiting⟩ | ⟨⟨probing, began⟩, notTw, finPast⟩
     · have heo := TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched four
         hiss_le_una (Nat.le_trans huna_le_nxt hnxt_le_max) (span_of_room hflight)
       change earliestOutstanding inc.agreed (proj (entries inc.log)) =
@@ -297,11 +292,11 @@ theorem open_due_controlOnly
       rw [ite_eq_left hlt] at heo
       exact Or.inr (Or.inr (Or.inl (by unfold earliestRtoPosition; rw [heo]; rfl)))
     · have hut_or_ka : (userTimeoutNow (entries inc.log)).isSome = true ∨
-          2 ≤ keepAlivesUnanswered inc.agreed (proj (entries inc.log)) := by
+          2 ≤ keepAlivesUnanswered inc.agreed (entries inc.log) := by
         rcases hut with hut | hprobes
         · exact .inl (by rw [matched.settings_sync.2.2.2.1, ite_eq_right hut]; rfl)
         · have hcounts := (matched.alive_sync four).1
-          change row.probes_unanswered.val ≤ keepAlivesUnanswered inc.agreed inc.proto at hcounts
+          change row.probes_unanswered.val ≤ keepAlivesUnanswered inc.agreed (entries inc.log) at hcounts
           exact .inr (Nat.le_trans hprobes hcounts)
       have hka_true : (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true := by
         rw [matched.settings_sync.2.2.2.2.1]
@@ -310,9 +305,18 @@ theorem open_due_controlOnly
     · have notTw : row.state ≠ .TimeWait := by rw [waiting]; intro impossible; cases impossible
       obtain ⟨_, t, released, _⟩ := matched.orphan_release four notTw
         (matched.fin_in_closing (Or.inr (Or.inl waiting))) owner
-      exact Or.inr (Or.inr (Or.inr (Or.inr
+      exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
         ⟨(TcpLayerTopDataGeneralGoTakesText.finWait2_record matched waiting).1,
-          t, List.mem_of_getElem? released⟩)))
+          t, List.mem_of_getElem? released⟩))))
+    · have wf := (rows.slot_wf i row selected).connected four
+      have noFin := TcpEffect.fin_not_sent_of_probing probing
+        (fun at' sent => (finPast four at' sent).2)
+        (fun at' sent => (wf.fin_sent at' sent).2) wf.una_le_next
+      have waits := TcpLayerTopTimersTickRow.windowWaits_true_of_probing matched four notTw
+        ⟨wf.una_le_next, wf.next_le_max⟩ probing noFin
+      have first := TcpLayerTopTimersTickRow.first_probe matched four notTw probing waits
+      exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+        ⟨waits, by rw [first, ite_eq_right began]; rfl⟩))))
   rw [belowEq]
   exact ⟨cs, reads, Or.inr (Or.inr ⟨by rw [headerEq]; exact rstFalse,
     nm, matched.in_names, inc, inc.log, currentRow, matched.not_ended,
@@ -408,264 +412,7 @@ theorem open_after_closing_tick_lookup
         s steppedHost after net bytes sy ce now clock deviceMtu decoded seg i step decode segment
         keepSegment findBefore tick noMatch rst
 
-private theorem ite_incarnation_state {Bf Rn : Type} {P : Prop} {inst : Decidable P}
-    {a b : conn.Conn Bf Rn} {s : conn.State}
-    (ha : a.incarnation.state = s) (hb : b.incarnation.state = s) :
-    (@ite _ P inst a b).incarnation.state = s := by
-  cases inst with
-  | isFalse _ => exact hb
-  | isTrue _ => exact ha
-
-private theorem retransmit_timeout_not_r2_state {Bf Rn : Type}
-    (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
-    (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
-    (rowI row2 : conn.Conn Bf Rn) (eff : U64)
-    (una : rowI.send.una.val ≤ rowI.send.max.val)
-    (flight : rowI.send.max.val - rowI.send.una.val ≤ 1073741826)
-    (mss : rowI.congestion.mss.val ≤ 65535)
-    (cfg : rowI.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64,
-                               minimum := 1000#u64, maximum := some 60000#u64 })
-    (valid : (RttProofs.config rowI.rtt_config).Valid)
-    (bounded : (RttProofs.tcp rowI.rtt).Bounded)
-    (floor : 1000 ≤ rowI.rtt.rto.val) (cap : rowI.rtt.rto.val ≤ 60000)
-    (notR2 : ¬ R2Hit rowI eff)
-    (run : output.Conn.retransmit_timeout bR bM eR eM rowI eff = ok row2) :
-    row2.state = rowI.state := by
-  dsimp only [R2Hit] at notR2
-  obtain ⟨row2', hok2, _, hBackoff⟩ :=
-    TcpLayerTopTimersTickRto.retransmit_timeout_spec bR bM eR eM rowI eff
-      una flight mss cfg valid bounded floor cap
-  obtain rfl := ok_inj (run.symm.trans hok2)
-  change row2.incarnation.state = rowI.incarnation.state
-  rcases hBackoff notR2 with ⟨_, _, _, _, _, _, _, _, _, waitingShape⟩ | ⟨_, sent⟩
-  · rcases waitingShape with ⟨_, afterEq⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, afterEq⟩ <;>
-      rw [afterEq] <;> exact ite_incarnation_state rfl rfl
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterEq, _⟩ := sent
-    have hho_cases : ∀ r : conn.Conn Bf Rn,
-        TcpLayerTopTimersTickRto.halfOpenArmed r = TcpEffect.armed r ∨
-        TcpLayerTopTimersTickRto.halfOpenArmed r = r := fun r => by
-      unfold TcpLayerTopTimersTickRto.halfOpenArmed
-      cases (TcpEffect.halfOpenPassive r && TcpLayerIdleOn.idleOn r) <;> simp
-    rw [afterEq]
-    rcases hho_cases _ with h | h <;> rw [h]
-    · unfold TcpEffect.armed; exact ite_incarnation_state rfl rfl
-    · exact ite_incarnation_state rfl rfl
-
-/-- A closing tick on an open data row found an orphan deadline or a close from
-the idle or retransmit clocks. -/
-theorem open_tick_closes
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
-    {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {i : Usize} {row : conn.Conn Bf Rn} {eff : U64} {closed : Bool}
-    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (slot : SlotSome mem s i row)
-    (openRow : IsOpenDataState row.state)
-    (tick : Tcp.tick_row_for_take mem s i eff = ok (closed, after)) :
-    closed = true → (TcpEffect.isFinWait2Due row eff = true ∨ ClosingTickCloses row eff) := by
-  obtain ⟨_, _, rows, notBefore, dueBefore⟩ := rel.witness
-  have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore slot
-  have four : HasFourTuple row.state := open_four openRow
-  have notClosed : row.state ≠ .Closed := (open_ne openRow).1
-  have notTw : row.state ≠ .TimeWait := (open_ne openRow).2.1
-  have notSynRecv : row.state ≠ .SynReceived := (open_ne openRow).2.2
-  intro isClosed
-  by_cases orphanDue : TcpEffect.isFinWait2Due row eff = true
-  · exact Or.inl orphanDue
-  apply Or.inr
-  have notFar : ¬ (eff = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
-    intro reached
-    by_cases waiting : row.state = .FinWait2
-    · cases owner : row.orphaned
-      · exact Bool.noConfusion
-          ((notBefore.time_wait_only i row slot ⟨notTw, Or.inr owner⟩).2.symm.trans reached.2)
-      · exact orphanDue (TcpEffect.isFinWait2Due_iff.mpr ⟨owner, waiting, Or.inr reached⟩)
-    · exact Bool.noConfusion
-        ((notBefore.time_wait_only i row slot ⟨notTw, Or.inl waiting⟩).2.symm.trans reached.2)
-  have notTwDue : ¬ TcpLayerTopTimersTickReturnRun.TwDue row eff := fun tw => notTw tw.1
-  obtain ⟨_, back, read, readMut⟩ := laws.rows.1 s.rows i
-  have ⟨_, _, _, slotRead⟩ := slot
-  rw [slotRead] at read
-  obtain rfl := ok_inj read
-  obtain ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩ :=
-    TcpLayerTopTimersTickCloseRow.tick_premises inv four
-  obtain ⟨row', htick, _, _, _, hwk⟩ := TcpLayerTopTimersTickRto.output_tick_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row eff p1 p2 p3 p4 p5 p6 p7 p8 p9 p10
-  have bumped := (TcpLayerTopTimersTickHost.output_tick_bumped
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row eff).trans htick
-  have wake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake.val < seq.FAR.val := by
-    by_contra notWake
-    let row0 : conn.Conn Bf Rn := { row with now := if eff > row.now then eff else row.now }
-    have run0 : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row eff row0 := by
-      unfold TickRun
-      rw [ite_eq_right (fun d => d.elim notWake notFar)]
-    have spec0 := tick_row_for_take_spec mem s i eff row row0 back readMut run0
-    have closedEq := isClosed.symm.trans (Prod.mk.inj (ok_inj (tick.symm.trans spec0))).1
-    exact notClosed ((stateClosed_iff row0.state).mp closedEq.symm)
-  have run1 : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row eff row' := by
-    unfold TickRun
-    rw [ite_eq_left (Or.inl wake)]
-    exact bumped
-  have spec1 := tick_row_for_take_spec mem s i eff row row' back readMut run1
-  have row'Closed : row'.state = .Closed :=
-    (stateClosed_iff row'.state).mp
-      ((Prod.mk.inj (ok_inj (tick.symm.trans spec1))).1.symm.trans isClosed)
-  refine ⟨wake, ?_⟩
-  by_cases idle : ((row.user_timeout_at.val ≤ eff.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
-      idleUtAtFar row eff) ∨ TcpLayerTopTimersTickRow.KeepAliveAbortDue row eff
-  · exact .inl idle
-  · right
-    have noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff :=
-      TcpLayerTopTimersTickCalmIdle.IdleNoClose.of_not_due idle
-    obtain ⟨closedIdle, rowI, hidl, _, hcf⟩ := hwk ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl wake), notTwDue, orphanDue⟩
-    obtain ⟨closedIdle', rowI', hI, hct', hcf'⟩ := TcpLayerTopTimersTickRow.idle_due_spec
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { ({ row with now := if row.now.val < eff.val then eff else row.now } : conn.Conn Bf Rn) with
-        owes := true } eff p1 p10
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hidl.symm.trans hI))
-    have hcf0 : closedIdle = false := by
-      cases hc : closedIdle
-      · rfl
-      · exfalso
-        obtain ⟨hreach, _⟩ := hct' hc
-        rcases hreach with ⟨hru | hfar, _⟩ | ⟨hka, _⟩
-        · exact noIdle.1 ⟨hru.2.1, hru.2.2.1⟩
-        · exact noIdle.2.1 hfar
-        · exact noIdle.2.2 hka
-    obtain ⟨_, hshape⟩ := hcf' hcf0
-    obtain ⟨_, _, _, _, _, -, hIeq⟩ := TcpLayerTopTimersTickCloseR2Row.idle_kept_shape hshape
-    obtain ⟨row2, hrow2_spec, _, _, _, _, _, _, _, hrow'⟩ := hcf hcf0
-    have row2Closed : row2.state = .Closed := by
-      have stEq : row'.state = row2.state := by rw [hrow']
-      exact stEq.symm.trans row'Closed
-    have rowI_notClosed : rowI.state ≠ .Closed := by
-      rw [hIeq]
-      exact notClosed
-    have retransmitI : rowI.incarnation.timers.retransmit.val ≤ eff.val ∧
-        rowI.incarnation.timers.retransmit.val < seq.FAR.val := by
-      by_contra notRet
-      rw [ite_eq_right notRet] at hrow2_spec
-      exact rowI_notClosed (hrow2_spec ▸ row2Closed)
-    have retransmit : row.timers.retransmit.val ≤ eff.val ∧ row.timers.retransmit.val < seq.FAR.val := by
-      simpa [hIeq] using retransmitI
-    rw [ite_eq_left retransmitI] at hrow2_spec
-    by_cases hold : (decide (rowI.send.max = rowI.send.una) && rowI.incarnation.ecn.timer_hold) = true
-    · rw [ite_eq_left hold] at hrow2_spec
-      have holdParts := Bool.and_eq_true_iff.mp hold
-      have maxEqI : rowI.send.max = rowI.send.una := of_decide_eq_true holdParts.1
-      have maxEq : row.send.max = row.send.una := by rwa [hIeq] at maxEqI
-      have notOut : ¬ row.send.una.val < row.send.max.val := by
-        rw [maxEq]
-        exact Nat.lt_irrefl _
-      have holdRow : row.ecn.timer_hold = true := by
-        have hI := holdParts.2
-        rwa [hIeq] at hI
-      cases hfh : row.retrans.first_handoff with
-      | None =>
-        have hfhI : rowI.retrans.first_handoff = .None := by rw [hIeq]; exact hfh
-        rw [TcpLayerTopTimersTickRto.tickEcnRelease_no_handoff
-          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          rowI eff hfhI] at hrow2_spec
-        obtain ⟨mask, hmask, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec
-          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          { rowI with
-            incarnation.timers.retransmit := seq.FAR,
-            incarnation.ecn := TcpLayerTier1.releasedEcn rowI }
-        have sameRow2 := ok_inj (hrow2_spec.symm.trans hmask)
-        have stEq : row2.state = rowI.state := by rw [sameRow2]
-        exact False.elim (rowI_notClosed (stEq.symm.trans row2Closed))
-      | Deferred =>
-        have hfhI : rowI.retrans.first_handoff = .Deferred := by rw [hIeq]; exact hfh
-        obtain ⟨mask, deadline, hdead, hrel⟩ :=
-          TcpLayerTopTimersTickRto.tickEcnRelease_deferred
-            mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-            mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-            rowI eff hfhI
-        rw [hrel] at hrow2_spec
-        let ready : conn.Conn Bf Rn := { rowI with
-          incarnation.ecn := TcpLayerTopTimersTickRto.deferredReleaseEcn rowI deadline eff,
-          incarnation.timers.retransmit := deadline,
-          incarnation.cold_mask := mask }
-        have dueDead : deadline.val ≤ eff.val ∧ deadline.val < seq.FAR.val := by
-          by_contra notDue
-          rw [ite_eq_right notDue] at hrow2_spec
-          have sameRow2 : row2 = ready := ok_inj hrow2_spec.symm
-          have stEq : row2.state = rowI.state := by rw [sameRow2]
-          exact rowI_notClosed (stEq.symm.trans row2Closed)
-        rw [ite_eq_left dueDead] at hrow2_spec
-        have readyNotClosed : ready.state ≠ .Closed := rowI_notClosed
-        have hr2Ready : R2Hit ready eff := by
-          by_contra notR2
-          have stEq := retransmit_timeout_not_r2_state
-            mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-            mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-            ready row2 eff
-            (by dsimp only [ready]; rw [hIeq]; exact p2)
-            (by dsimp only [ready]; rw [hIeq]; exact p3)
-            (by dsimp only [ready]; rw [hIeq]; exact p4)
-            (by dsimp only [ready]; rw [hIeq]; exact p5)
-            (by dsimp only [ready]; rw [hIeq]; exact p6)
-            (by dsimp only [ready]; rw [hIeq]; exact p7)
-            (by dsimp only [ready]; rw [hIeq]; exact p8)
-            (by dsimp only [ready]; rw [hIeq]; exact p9)
-            notR2 hrow2_spec
-          exact readyNotClosed (stEq.symm.trans row2Closed)
-        have hr2 : R2Hit row eff := by
-          change R2Hit rowI eff at hr2Ready
-          rw [hIeq] at hr2Ready
-          exact hr2Ready
-        have hdeadRow : deadline.val = min (row.retrans.retry_since.val + row.rtt.rto.val) seq.FAR.val := by
-          rw [hIeq] at hdead
-          exact hdead
-        have defDead : DeferredDeadlineDue row eff := by
-          unfold DeferredDeadlineDue
-          omega
-        have release : TcpLayerTopTimersTickEcnShape.TickEcnRelease row eff :=
-          { time_wait_not_due := notTwDue, wake_due := wake, idle_kept := noIdle,
-            retransmit_due := retransmit, no_outstanding := notOut, timer_held := holdRow,
-            orphan_not_due := orphanDue }
-        exact .inr ⟨.inr ⟨⟨release, hfh⟩, defDead⟩, hr2⟩
-    · rw [ite_eq_right hold] at hrow2_spec
-      have hr2I : R2Hit rowI eff := by
-        by_contra notR2
-        have stEq := retransmit_timeout_not_r2_state
-          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          rowI row2 eff (by rw [hIeq]; exact p2) (by rw [hIeq]; exact p3) (by rw [hIeq]; exact p4)
-          (by rw [hIeq]; exact p5) (by rw [hIeq]; exact p6) (by rw [hIeq]; exact p7)
-          (by rw [hIeq]; exact p8) (by rw [hIeq]; exact p9) notR2 hrow2_spec
-        exact rowI_notClosed (stEq.symm.trans row2Closed)
-      have hr2 : R2Hit row eff := by rw [hIeq] at hr2I; exact hr2I
-      by_cases outstanding : row.send.una.val < row.send.max.val
-      · exact .inl ⟨noIdle, retransmit, outstanding, hr2⟩
-      · have unaEq : row.send.max = row.send.una :=
-          UScalar.eq_of_val_eq (by omega)
-        have noHold : row.ecn.timer_hold = false := by
-          cases hhold : row.ecn.timer_hold
-          · rfl
-          · exfalso
-            apply hold
-            rw [hIeq]
-            change (decide (row.send.max = row.send.una) && row.ecn.timer_hold) = true
-            simp [unaEq, hhold]
-        have unheld : TcpLayerTopTimersTickRtoOk.TickDeferredDue row eff :=
-          { time_wait_not_due := notTwDue, wake_due := wake, idle_kept := noIdle, orphan_not_due := orphanDue,
-            retransmit_due := retransmit, no_outstanding := outstanding, timer_unheld := noHold }
-        exact .inr ⟨.inl unheld, hr2⟩
-
 #print axioms open_next_listener
-#print axioms open_due_controlOnly
+#print axioms due_controlOnly
 #print axioms open_after_closing_tick_lookup
-#print axioms open_tick_closes
 end TcpLayerTopCloseArriveOpenDueClose

@@ -190,6 +190,7 @@ theorem finalRow_parts (row : conn.Conn Bf Rn) (eff : U64) (k : Took) (hnow : ro
   all_goals first
     | exact absurd (by decide) hp
     | exact hnow
+    | exact ⟨rfl, id⟩
     | exact ⟨rfl, rfl⟩
     | exact ⟨rfl, rfl, rfl⟩
     | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -206,7 +207,7 @@ theorem crossingNeeds_eq :
         .agreed_sack_sync, .repair_sack_sync, .snd_sync, .unsent_syn_no_syns, .agreed_sync, .our_syns_ws,
         .ts_sync, .cong_sync, .cubic_sync, .ecn_sync,
         .owed_sync, .receive_mss_ok, .device_mss_sync, .smss_le_send_mss, .syn_ack_peer_sync, .ecn_setup_syn_ack,
-        .ack_allowance_sync, .ack_owed_read, .retrans_sync, .probe_at_sync, .last_send_rto, .karn_sync, .crossing_offers,
+        .ack_allowance_sync, .ack_owed_read, .retrans_sync, .window_probe_sync, .last_send_rto, .karn_sync, .crossing_offers,
         .syn_recv_crossing_offer, .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer,
         .unacked_rx_le, .stream_closed, .invalid_ack_sync] := by
   decide

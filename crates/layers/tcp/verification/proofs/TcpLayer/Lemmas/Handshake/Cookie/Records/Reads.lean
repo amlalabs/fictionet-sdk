@@ -111,7 +111,7 @@ theorem seated_final_rowReads
     rw [show c.state = .SynReceived from g.state]; intro e; cases e
   have hnssE : c.state ≠ .SynSent := by
     rw [show c.state = .SynReceived from g.state]; intro e; cases e
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, hch, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hpa, -,
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, hch, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, probes,
     hidleOff, hidleOn, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_tail_rows g.state g.wf g.recv.hlo g.recv.hwnd
       g.recv.hruns g.recv.hroom g.recv.hnot op.ackSeg g.rst (TcpLayerOldSyn.past_of_no_syn g.syn) g.ack (fun _ => g.recv.hfin0)
@@ -130,8 +130,7 @@ theorem seated_final_rowReads
       now := k.now
       iss := k.iss
       una_le := Nat.le_of_lt k.una_gt
-      probe_seen := k.probe_seen
-      answered := hpa
+      probes := probes f.una
       ece := TcpLayerTopHandshakeSynRecvGoOpen.synRecv_go_ece_off k.settled ecnN.1 }
   have hcw := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
   refine TcpLayerTopRowReads.RowReads.of_states _ hstates ?_
@@ -157,20 +156,8 @@ theorem seated_final_rowReads
     exact Nat.le_trans (hcount rb key)
       (TcpLayerTopDataRfcRx.challengeCountSince_le_append _ _ _ _ _)
   case probe_sync =>
-    intro _
-    have h : (c.retrans.probe_seen = true ↔ TcpLayerTopRowReads.effProbeAny incB.agreed incB.proto = true) ∧
-        (c.probe_answered = conn.Answered.Yes → c.retrans.probe_seen = true) :=
-      seated_probe_sync run op.toSeating hftE
-    have eff : TcpLayerTopRowReads.effProbeAny inc'.agreed inc'.proto = TcpLayerTopRowReads.effProbeAny incB.agreed incB.proto := by
-      rw [hag, hproto]
-      exact TcpLayerTopOpenGoReads.eff_received_cwnd hcw
-    show (c'.retrans.probe_seen = true ↔ TcpLayerTopRowReads.effProbeAny inc'.agreed inc'.proto = true) ∧
-      (c'.probe_answered = conn.Answered.Yes → c'.retrans.probe_seen = true)
-    rw [gk.probe_seen, eff]
-    refine ⟨h.1, fun ya => ?_⟩
-    rcases gk.answered with e | ⟨-, seen⟩
-    · rw [e] at ya; exact h.2 ya
-    · exact seen
+    exact TcpLayerTopOpenGoReads.reads_probeSync_of_unseen gk hftE hntwE
+      (seated_probe_sync run op.toSeating) (seated_syn_unseen run hntwE hftE f.una) hag hproto hcw
   case rto_armed => exact TcpLayerTopRowReads.rtoArmed_of_idle hidle
   case fin_past_iss => exact TcpLayerTopRowReads.finPastIss_of_not_sent hfinNS
   case fast_una_le => exact TcpLayerTopRowReads.fastUnaLe_of_not_fast cg.not_fast
@@ -180,14 +167,13 @@ theorem seated_final_rowReads
     exact ⟨Nat.le_trans cg.cwnd_le h1, cg.ssthresh_le⟩
   case cwnd_floor =>
     intro _
-    obtain ⟨-, fcw, -⟩ := seated_cwnd_floor run hftE
-    have hcw' : c.congestion.mss.val ≤ c.congestion.cwnd.val := fcw (Or.inl notFast)
+    obtain ⟨-, fcw⟩ := seated_cwnd_floor run hftE
+    have hcw' : c.congestion.mss.val ≤ c.congestion.cwnd.val := fcw notFast
     obtain ⟨m', cw', ss'⟩ := TcpLayerTopRowIwAck.synRecv_go_floor g.state g.wf g.recv.hlo
       g.recv.hwnd g.recv.hruns g.recv.hroom g.recv.hnot op.ackSeg g.rst (TcpLayerOldSyn.past_of_no_syn g.syn) g.ack g.goVerdict
       g.recv.hrfin g.recv.hnoKept hbytes g.go hrun notFast f.prevLoss f.una (Nat.le_of_eq f.max)
       hcw'
-    have hpa' : c'.retrans.probe_at = seq.FAR := by rw [k.probe_at]; exact f.probeAt
-    refine ⟨?_, fun _ => ?_, Or.inl hpa'⟩
+    refine ⟨?_, fun _ => ?_⟩
     · rw [m']; exact ss'
     · rw [m']; exact cw'
   case mss_pos =>

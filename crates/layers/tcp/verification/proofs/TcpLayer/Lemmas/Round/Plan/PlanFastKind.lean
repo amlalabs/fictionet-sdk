@@ -94,14 +94,14 @@ theorem new_tx_kind (c : conn.Conn B E) (u : U64) (counted : Bool) (pl : output.
       out = .Segment pl → NewPlanKind c pl := by
     intro mss tsRoom epHolds out hepholds htail heq
     match htail with
-    | .persist_probe (persist_guard := hpg) .. =>
+    | .persist_text (persist_guard := hpg) .. =>
       obtain rfl := output.Planned.Segment.inj heq
       rw [TcpLayerSegmentOut.ep_holds_new_spec] at hepholds
       have hhold_eq := (ok_inj hepholds).symm
       unfold TcpEffect.planNewTxPersistGuard TcpEffect.planNewTxInFast at hpg
       rw [F.fast] at hpg
       simp only [Bool.true_and, Bool.and_eq_true, Bool.not_eq_true'] at hpg
-      obtain ⟨⟨⟨⟨⟨hep_false, _⟩, _⟩, _⟩, _⟩, _⟩ := hpg
+      obtain ⟨⟨hep_false, _⟩, _⟩ := hpg
       have hlt : c.incarnation.send_cold.ep_seg_sent.val <
           c.incarnation.send_cold.ep_seg_budget.val := by
         have hn2 : ¬ (c.incarnation.send_cold.ep_seg_sent ≥
@@ -116,9 +116,9 @@ theorem new_tx_kind (c : conn.Conn B E) (u : U64) (counted : Bool) (pl : output.
         rw [hhold_eq, on, Bool.or_true] at hep_false
         cases hep_false
       exact Or.inr ⟨hlt, hnot_rep, rfl⟩
-    | .keep_alive .. =>
+    | .ask (ask_ok := hk) .. =>
       obtain rfl := output.Planned.Segment.inj heq
-      exact Or.inl (planQuiet_ka _)
+      exact Or.inl (TcpLayerTopTimersRowEmitResidual.planQuiet_ask iR iM eR eM c _ hk)
     | .ack (ack_ok := hack) .. =>
       obtain rfl := output.Planned.Segment.inj heq
       exact Or.inl (planQuiet_of_ack iR iM eR eM c _ hack)

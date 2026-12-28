@@ -72,6 +72,24 @@ theorem not_dataWaits (same : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw law
   · exact flight all.symm
   · exact not_established_of_opening same (.inr opening) stands
 
+/-- What waits on the row at rest waits in the log. A FIN that went lies below SND.MAX. -/
+theorem dataWaits_of_waits (same : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
+    (four : HasFourTuple row.state) (wf : ConnectedRowWfWith laws matched row) (rested : Rested inc.agreed (entries inc.log))
+    (went : ∀ at_ : U64, row.send.fin = .Sent at_ → at_.val < row.send.max.val) (waits : TcpLayerTopTimersWaits.Waits row) :
+    DataWaits inc.agreed (entries inc.log) := by
+  obtain ⟨-, all, held⟩ := row_acked same four wf (Bool.and_eq_true_iff.mp rested.1).2 rested.2
+  refine ⟨rested.1, rested.2, waits.imp (fun text => ?_) fun fin => ?_⟩
+  · rw [held]
+    exact Nat.lt_of_lt_of_le text (Nat.sub_le _ _)
+  · unfold TcpEffect.finUnsent at fin
+    cases state : row.incarnation.send.fin with
+    | None => rw [state] at fin; cases fin
+    | Queued => exact ⟨(same.fin_called_iff four).mp (by simp [state]), (same.fin_sent_iff four).2 (.inr state)⟩
+    | Sent at_ =>
+      rw [state] at fin
+      have next := of_decide_eq_true fin
+      exact absurd (((went at_ state).trans_eq (congrArg UScalar.val all).symm).trans_le (wf.una_le_next.trans next)) (Nat.lt_irrefl _)
+
 theorem not_timeWait (same : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (four : HasFourTuple row.state) (noFin : ourFinSeq inc.proto = none) : row.state ≠ .TimeWait := fun waits => by
   have over := (same.state_sync four).2.2.2
@@ -91,10 +109,11 @@ theorem not_dataWaits_timeWait (same : RowMatchesInc deviceMtu (bufLaw laws) (ru
 /-- With something in flight nothing waits for the window, whatever a step makes of the row. -/
 theorem _root_.TcpLayerTopInv.WindowWaits.of_flight
     (same : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc) (four : HasFourTuple row.state)
-    (wf : ConnectedRowWfWith laws matched row) (flight : row.send.una.val < row.send.max.val) {after : conn.Conn Bf Rn} :
+    (wf : ConnectedRowWfWith laws matched row) (flight : row.send.una.val < row.send.max.val) {after : conn.Conn Bf Rn}
+    (opening : after.state = .SynSent → after.timers.persist = seq.FAR) :
     WindowWaits after inc.agreed (entries inc.log) :=
   .of_idle (fun rested => Nat.ne_of_lt flight
-    (congrArg UScalar.val (row_acked same four wf (Bool.and_eq_true_iff.mp rested.1).2 rested.2).2.1))
+    (congrArg UScalar.val (row_acked same four wf (Bool.and_eq_true_iff.mp rested.1).2 rested.2).2.1)) opening
 
 /-- In TIME-WAIT with no text left the clause says nothing. -/
 theorem _root_.TcpLayerTopInv.WindowWaits.of_timeWait
@@ -104,11 +123,14 @@ theorem _root_.TcpLayerTopInv.WindowWaits.of_timeWait
   have none_ := not_dataWaits_timeWait same four wf over empty
   { since := fun live => absurd over live
     counted := fun live => absurd over live
-    closed := fun waits => absurd waits.1 none_
+    closed := fun live => absurd over live
+    asked := fun live => absurd over live
+    calm := fun live => absurd over live
     text := fun _ _ _ stood _ => absurd stood.now.1 none_
     retried := fun live => absurd over live
     put_off := fun live => absurd over live
-    timed := fun live => absurd over live }
+    timed := fun live => absurd over live
+    opening := fun opens => nomatch over.symm.trans opens }
 
 /-- With nothing that waits the row keeps the clause, if it keeps its persist timer or stops it. -/
 theorem _root_.TcpLayerTopInv.WindowWaits.unwaited {before after : conn.Conn Bf Rn} {a : Agreed} {log : List (Entry Msg)}
@@ -121,10 +143,19 @@ theorem _root_.TcpLayerTopInv.WindowWaits.unwaited {before after : conn.Conn Bf 
     (over : before.state = .TimeWait → after.state = .TimeWait := by exact id)
     (persist : after.timers.persist = seq.FAR ∨ (after.timers.persist = before.timers.persist ∧
       after.ecn.timer_hold = before.ecn.timer_hold ∧ before.timers.retransmit.val ≤ after.timers.retransmit.val) := by
-        exact .inr ⟨rfl, rfl, le_rfl⟩) : WindowWaits after a log where
+        exact .inr ⟨rfl, rfl, le_rfl⟩)
+    (ms : after.retrans.probe_ms = before.retrans.probe_ms := by rfl)
+    (owed : after.retrans.probe_owed = before.retrans.probe_owed := by rfl)
+    (opening : after.state = .SynSent → before.state = .SynSent := by exact id)
+    (uncounted : RestedWith true a log → CountsPutOff after → CountsPutOff before := by exact fun _ => id) :
+    WindowWaits after a log where
   since live shut k e stood at_ := una_since ▸ kept.since (live ∘ over) shut k e stood at_
   counted live rested := by rw [counted, una_since]; exact kept.counted (live ∘ over) rested
-  closed waits := absurd waits.1 none_
+  closed _ waits := absurd waits.1 none_
+  asked live := by unfold EarlierProbes; rw [una_since]; exact kept.asked (live ∘ over)
+  calm live rested _ :=
+    have was := kept.calm (live ∘ over) rested none_
+    ⟨persist.elim id (·.1.trans was.persist), owed.trans was.owed, ms.trans was.ms, was.uncounted ∘ uncounted rested⟩
   text _ _ _ stood _ := absurd stood.now.1 none_
   retried live rested put := by rw [retry]; exact (kept.retried (live ∘ over) rested (first.symm.trans put)).trans now
   put_off _ waits := absurd waits.1 none_
@@ -135,7 +166,8 @@ theorem _root_.TcpLayerTopInv.WindowWaits.unwaited {before after : conn.Conn Bf 
       (fun waits => ?_) same
     rcases waits with due | held | put_off
     · exact .inl (same ▸ due.trans (max_le_max now (Nat.add_le_add_right now _)))
-    · exact .inr (.inl (held.of_frame hold retransmit same.le))
+    · exact .inr (.inl (held.of_frame (fun on => ⟨hold.trans on, retransmit⟩) same.le))
     · exact nomatch (first.symm.trans new).symm.trans put_off.1
+  opening opens := persist.elim id (·.1.trans (kept.opening (opening opens)))
 
 end TcpLayerNothingLeft

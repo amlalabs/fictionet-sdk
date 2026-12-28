@@ -24,11 +24,13 @@ import TcpLayer.Lemmas.Emit.Retrans.StallIdle
 import TcpLayer.Lemmas.Emit.Send.Ctx
 import TcpLayer.Lemmas.Emit.Sent.ClocksNative
 import TcpLayer.Lemmas.Emit.Sent.StallNative
+import TcpLayer.Lemmas.Row.Recovery.ProbeApart
 import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.Frame.Trans
 import TcpLayer.Lemmas.Row.Recovery.Base.DeferredOriginRowInv
+import TcpLayer.Lemmas.Row.Reads.ProbeClockAtIss
 import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
 import TcpLayer.Lemmas.Row.Recovery.KarnOnce.OutstandingWitness
 import TcpLayer.Lemmas.Scoreboard
@@ -110,20 +112,14 @@ theorem iss_lt_max
 /-! ## Data outstanding before the send -/
 
 /-- `Conn::sent` keeps the wire clock `retrans.una_since` when data was outstanding before the
-send: it writes `una_since` only under `prev_max == SND.UNA` (`output.rs`, the `rearm` branch).
-Donor: `TcpLayerTopRowEmitRecords.sent_stall_cases` walks the same branch for `retry_since`
-(`tup_stall_cases`, `after_tuple_stall` carry `una_since` through the tail). -/
+send: it writes `una_since` only with nothing outstanding (`output.rs`, the `rearm` branch and
+the first probe of a closed window). -/
 theorem una_since_kept
     (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hlt0 : row.send.una.val < row.send.max.val) :
-    row'.retrans.una_since = row.retrans.una_since := by
-  have hne : row.incarnation.send.max ≠ row.incarnation.send.una := by
-    intro e
-    have h : row.incarnation.send.una.val < row.incarnation.send.max.val := hlt0
-    rw [e] at h
-    exact Nat.lt_irrefl _ h
-  exact (TcpLayerTopEmitSentClocksNative.sent_wire_cases _ _ _ _ s'.clock row row' s'.built
-    C.ready.plan_facts.seq_le_max C.hsent).1 hne
+    row'.retrans.una_since = row.retrans.una_since :=
+  (TcpLayerTopEmitSentClocksNative.sent_wire_cases _ _ _ _ s'.clock row row' s'.built
+    C.ready.plan_facts.seq_le_max C.hsent).1 hlt0
 
 /-- `Conn::sent` on the zero-window probe clock against the specification's probe count, with a
 zero send window: a non-SYN stream segment covering SND.UNA in the zero-window regime starts the
@@ -133,7 +129,7 @@ clock at `now` when it was off (`sent_zwp`), and nothing else moves it. The nati
 (`EmitSendCtx.hclock_far`). -/
 theorem probe_since_step
     (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
-    (_hlt0 : row.send.una.val < row.send.max.val) (hw0 : row.send.window = 0#u64) :
+    (hlt0 : row.send.una.val < row.send.max.val) (hw0 : row.send.window = 0#u64) :
     ((zeroWindowRegime inc.agreed inc.proto && !(emitTx s' row inc hd out' seg).seg.header.flags.syn &&
         streamSend inc.agreed inc.proto (emitTx s' row inc hd out' seg).seg &&
         occupies (emitTx s' row inc hd out' seg).seg (UInt32.ofNat row.send.una.val)) = true →
@@ -143,17 +139,19 @@ theorem probe_since_step
         streamSend inc.agreed inc.proto (emitTx s' row inc hd out' seg).seg &&
         occupies (emitTx s' row inc hd out' seg).seg (UInt32.ofNat row.send.una.val)) = false →
       row'.retrans.probe_since = row.retrans.probe_since) := by
-  have hs := TcpLayerTopEmitRetransProbe.probe_since_sent C
+  have hs := TcpLayerTopEmitRetransProbe.probe_since_sent C (TcpLayerTopEmitRetransProbe.left_of_left C hlt0)
   have hiff := TcpLayerTopEmitRetransProbe.probe_cond_iff C hw0
   have hnow : row.now ≠ seq.FAR := fun e => by
     have h := C.hclock_far
     rw [← C.hnow, e] at h
     exact Nat.lt_irrefl _ h
+  have open_ : row.state ≠ .TimeWait := fun closing => hlt0.ne (congrArg UScalar.val (C.hrm0.tw_una_max closing))
+  have unprobed := TcpLayerTopRowReads.probe_ms_zero_of_flight C.hrm0 C.hft open_ hlt0
   refine ⟨fun hc => ⟨fun hf => ⟨?_, hnow⟩, fun hf => ?_⟩, fun hc => ?_⟩
   · obtain ⟨h1, h2, h3, h4⟩ := hiff.mp hc
-    rw [hs, ite_eq_left ⟨hw0, h1, h2, h3, h4, hf⟩]
+    rw [hs, ite_eq_left ⟨hw0, h1, h2, h3, h4, .inl hf⟩]
   · rw [hs]
-    exact ite_eq_right fun h => hf h.2.2.2.2.2
+    exact ite_eq_right fun h => h.2.2.2.2.2.elim hf (absurd unprobed)
   · rw [hs]
     refine ite_eq_right fun h => ?_
     have e := hiff.mpr ⟨h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1⟩
@@ -194,8 +192,8 @@ theorem running
     (fun hmu _ => absurd hmu (by omega))
     (fun _ hw0 => ⟨(probe_since_step C hlt0 hw0).1, (probe_since_step C hlt0 hw0).2,
       fun hmu => absurd hmu (by omega)⟩)
-    ((TcpLayerTopRowEmitRecords.sent_advised_cases _ _ _ _ s'.clock row row' s'.built C.hsent).2
-      (Or.inl hne))
+    ((TcpLayerTopRowEmitRecords.sent_advised_cases _ _ _ _ s'.clock row row' s'.built C.hsent (C.hrecRow.probe_apart C.hrm0 C.hft)).2
+      (.inl (C.hcore.send_una_eq ▸ hlt0.trans_le ((Nat.le_max_right _ _).trans_eq C.hcur.max_val.symm))) (Or.inl hne))
     (fun hmu => absurd hmu (by omega))
     C.ready.una_max
     (iss_lt_max C)
@@ -207,7 +205,7 @@ theorem running
 `Conn::sent` sets `una_since = now` under `prev_max == SND.UNA && end > prev_max`, with or
 without a deferred first handoff. Donor: `TcpLayerTopRowEmitRecords.sent_stall_cases` proves
 this for `FirstHandoff::None` with the timer stopped or held; the deferred case walks the same
-branch (`tup_stall_cases`). -/
+branch (`SentClocks.una_since`). -/
 theorem sent_una_since_fresh
     (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hmu : row.send.max.val = row.send.una.val) (hlt' : row'.send.una.val < row'.send.max.val) :
@@ -285,26 +283,6 @@ theorem fresh_stalled
     show proj (entries inc.log) = inc.proto from rfl]
   simp only [hss, hocc, Bool.and_true, ↓reduceIte, hnone, Option.none_or, hus, ht]
 
-/-- **Clause 2, fresh stall**: the zero-window probe clock. With nothing outstanding and no
-deferred first segment the probe clock is off before the send (the ACK that emptied the flight
-cleared it) and this send starts it when it is a probe; a first segment the layer below deferred
-carries the clock `arm_deferred_first` started (`deferredRtoOrigin`). The off clock is
-`RowRecovery`'s deferred-origin clause `idle_probe_far`
-(`TcpLayerTopEmitRetransFreshProbe.fresh_probe_of_idle_far`). -/
-theorem fresh_probe
-    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
-    (hmu : row.send.max.val = row.send.una.val) :
-    row'.send.window = 0#u64 →
-      rtoProbeSince
-          (Inc.appendOwn inc
-            [.entry (.sent (emitTx s' row inc hd out' seg) (rowSendMore row inc.pair))]).agreed
-          (entries (Inc.appendOwn inc
-            [.entry (.sent (emitTx s' row inc hd out' seg) (rowSendMore row inc.pair))]).log)
-          (UInt32.ofNat row'.send.una.val) =
-        (if row'.retrans.probe_since = seq.FAR then none else some row'.retrans.probe_since.val) :=
-  TcpLayerTopEmitRetransFreshProbe.fresh_probe_of_idle_far C hmu
-    ((C.hrecRow.deferred_origin C.hft).idle_probe_far C.hft)
-
 /-- **Clause 3, fresh stall**: the R1 mark. With no deferred first handoff `Conn::sent` clears
 the mark (`sent_advised_cases`, first half: the timer is stopped or held with nothing
 outstanding), so the clause is vacuous. Under `FirstHandoff::Deferred` the mark is kept
@@ -352,7 +330,7 @@ theorem fresh
       .retrans_sync := by
   dsimp only [Fld.holds]
   intro _ hlt'
-  exact ⟨fresh_stalled C hmu hlt', fresh_probe C hmu,
+  exact ⟨fresh_stalled C hmu hlt', TcpLayerTopEmitRetransFreshProbe.fresh_probe C hmu hlt',
     fresh_r1 C hmu hlt'⟩
 
 /-! ## The field -/

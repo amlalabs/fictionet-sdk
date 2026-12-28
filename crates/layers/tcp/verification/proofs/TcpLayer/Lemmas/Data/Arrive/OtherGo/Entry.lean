@@ -202,7 +202,7 @@ theorem otherGoEstAdvEntryStep_holds : (OtherGoEstAdvEntryStep cookieKey deviceM
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   -- the receive tail keeps the ACK check's send side, congestion, RTT and ECN steps
   obtain ⟨hrt', -, -, -, tSend, -, tState, tRtt, -, -, -, -, -, -, -, tAgr, tCold, tView, -,
-      tState2, -, -, -, tWin, tLast⟩ :=
+      tState2, -, -, -, tWin, tLast, -⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
       hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun0 ht hk.kept hrfin geom (hfin.untaken) hverd
       hbytes

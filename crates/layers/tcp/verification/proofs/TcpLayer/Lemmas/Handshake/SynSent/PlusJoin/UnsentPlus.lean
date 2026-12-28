@@ -327,8 +327,8 @@ private theorem arrive_synSent_unsent_due_plus
       TcpLayerTopHandshakeOpening.opening_idle_close_tick s0Rel steppedReads s0RowsPlus s0NB s0Due hslot_s0
         (.inl hss) wakeS0 timeout
     have marker : row.retrans.first_handoff = .Deferred :=
-      (TcpEffect.undelivered_iff.mp (TcpLayerTopHandshakeOpening.opening_timeout_undelivered s0RowsPlus s0NB
-        hslot_s0 (.inl hss) timeout)).resolve_left (by change ¬ row.send.una.val < row.send.max.val; rw [unaMax]; exact Nat.lt_irrefl _)
+      (TcpLayerTopHandshakeOpening.opening_timeout_waits s0RowsPlus s0NB
+        hslot_s0 (.inl hss) timeout).resolve_left (by rw [unaMax]; exact Nat.lt_irrefl _)
     rw [hs0_clk_eq] at htick atTick onTimeTick
     rw [← clockTimeS] at atClock onTimeClock
     exact TcpLayerTopRowsInvPlusArriveSynSent.finish_synSent_due_closed_plus (v6ev := v6ev)
@@ -494,7 +494,8 @@ private theorem arrive_synSent_unsent_due_plus
   · -- Calm tick (`¬ retry`): stays `.SynSent` with `[]` tick events.
     have hcalm : TcpLayerTopTimersTickCalm.TickCalm
         { row with now := if s0.clock > row.now then s0.clock else row.now } s0.clock :=
-      { timeWait := noTw, timers := fun _ => ⟨noIdle.1, noIdle.2.1, noIdle.2.2, retry⟩, orphan := noOrphan }
+      { timeWait := noTw, timers := fun _ => ⟨noIdle.1, noIdle.2.1, noIdle.2.2, retry⟩, orphan := noOrphan,
+        quiet := fun _ _ probe => Nat.ne_of_lt probe.2.2.1 (congrArg UScalar.val unaIss.symm) }
     obtain ⟨out, kept, rowsPlusAfter, nbAfter, dueAfter⟩ :=
       TcpLayerTopRowsInvPlusPrepare.tick_row_out_calm_plus s0Rel steppedReads s0RowsPlus s0NB
         s0Due rfl hslot_s0 (Or.inl wakeS0) hcalm htick_ex
@@ -552,7 +553,8 @@ private theorem arrive_synSent_unsent_due_plus
         exact hstep
       subst row2
       have reads := TcpLayerTopHandshakeOpening.idleKept_timeoutReads (at_ := s0.clock.val) hk
-      rw [htail]
+      have quiet : rowI.send.una.val ≤ rowI.send.iss.val := by rw [f10]; exact (congrArg UScalar.val unaIss).le
+      rw [htail.1 fun _ => TcpEffect.probing_of_una_le_iss quiet]
       exact ⟨f14, f10, f3, idleKeep, ⟨reads.reads, reads.idle, reads.resend⟩, hnoRtoI⟩
     obtain ⟨hclF, hafter_clk0, current, hslot_after, hss1, hnowEq0, hsendEq, hendsEq,
         ⟨hsetEq, hscEq, hagreedEq⟩, hnotWake0, htwFar1⟩ :=

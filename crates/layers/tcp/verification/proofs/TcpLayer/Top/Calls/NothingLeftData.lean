@@ -93,7 +93,7 @@ theorem nothing_left_data_but_text_left (rel : TcpRel mem laws config key cookie
   have acked : (sndState c.agreed c.proto).synAcked = true := ((Bool.and_eq_true _ _).mp open_).2
   obtain ⟨net₀, on₀, _, trace₀⟩ := (reads₀.1 _ named).2.2.2.2.2.2.2.2 inc₀ (List.mem_of_getLast? active.2.2.1)
   obtain ⟨net₁, on₁, _, trace⟩ := (reads.1 _ named).2.2.2.2.2.2.2.2 c member
-  have count := queued_same trace₀.1 trace.1 trace₀.events_ok trace.events_ok same scale sends acked idle
+  have count := queued_same trace₀.1 trace.1 trace₀.events_ok trace.events_ok (.inl same) sends acked idle
   have open₀ : established inc₀.agreed inc₀.proto = true := by
     unfold established at open_ ⊢; rwa [state, same]
   -- The host's own reading has the same ends and the same send MSS.
@@ -132,7 +132,7 @@ theorem nothing_left_data_but_text_left (rel : TcpRel mem laws config key cookie
   | true =>
     obtain ⟨-, all, len⟩ := all_acked rows active four acked idle
     exact (TcpLayerLate.put_off_or_held inv.toRel run later reads₀ plus notBefore reads active named member live tcb
-      tcb₀ same scale four (not_timeWait_of_text reads₀ rows notBefore active (len ▸ some₀)) all
+      tcb₀ same scale sends four (not_timeWait_of_text reads₀ rows notBefore active (len ▸ some₀)) all
       hold).imp_right .ecnHold
   | false =>
     obtain ⟨past, all, some_, may, edge⟩ := text_of_log reads₀ rows notBefore active four notSyn acked idle some₀

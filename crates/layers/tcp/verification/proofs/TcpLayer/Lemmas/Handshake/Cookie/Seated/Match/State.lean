@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Row.Edge.Offer
+import TcpLayer.Lemmas.Row.Reads.KeepAliveSynAcked
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Match.Ctx
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Env.Log
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Helpers
@@ -19,6 +20,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv TcpLayerTopFrame
+open TcpLayerTopRowReads (lastKeepAliveTime_of_synAcked_false)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -86,17 +88,15 @@ theorem seat_edge_sync (h : SEAT) :
 theorem seat_alive_sync (h : SEAT) :
     SeatFld deviceMtu laws l nm accepted ackOwed start sent eff inc p a r rm s sm .alive_sync := by
   intro _
-  have hsr : sndState (seatInc inc p a r rm s sm).agreed [Event.received r] = SndState.init :=
-    TcpLayerCookieTrace.sndState_r _ r
-  have hka : lastKeepAliveTime (seatInc inc p a r rm s sm).agreed (seatInc inc p a r rm s sm).proto =
-      none := by
+  have hka : lastKeepAliveTime (seatInc inc p a r rm s sm).agreed (entries (seatInc inc p a r rm s sm).log) = none := by
+    refine lastKeepAliveTime_of_synAcked_false _ _ ?_
+    change (sndState _ (seatInc inc p a r rm s sm).proto).synAcked = false
     rw [h.op.proto]
-    simp [lastKeepAliveTime, TcpLayerCookieTrace.withPrefix_rs, h.op.synTaken, keepAliveForm, hsr,
-      SndState.init]
+    exact (TcpLayerCookieTrace.sndState_rs _ h.op.shape).2.2.2
   have hpa : probesAnswered (seatInc inc p a r rm s sm).agreed (seatInc inc p a r rm s sm).proto =
       false := by
     rw [h.op.proto]
-    simp [probesAnswered, TcpLayerCookieTrace.withPrefix_rs, isEffProbe, h.op.shape.s_data]
+    simp [probesAnswered, TcpLayerCookieTrace.withPrefix_rs, isEffProbe, h.op.shape.s_data, h.op.shape.s_flags, Cookie.synAckOnly]
   have hrt : r.t = eff.val := h.op.synAt.trans h.op.ackAt
   refine ⟨?_, fun _ => ⟨?_, ?_, ?_⟩, fun _ => ?_, fun _ t0 ht0 => ?_,
     .of_ineligible (by rw [h.state]; rfl)⟩

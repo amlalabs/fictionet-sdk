@@ -99,7 +99,7 @@ theorem opening_after_deferred_retry
       (retry.elim (·.wake_due) (·.1.1.wake_due)) (retry.elim (·.idle_kept) (·.1.1.idle_kept)).1
       (fun run => by
         obtain ⟨now, send, ends, reads, timer⟩ :=
-          TcpLayerTopTimersTickDeferredReceipt.deferred_retry_waiting_fields inv rfl retry notR2 run
+          TcpLayerTopTimersTickDeferredReceipt.deferred_retry_waiting_fields inv rfl opening retry notR2 run
         exact ⟨now, send, ends, trivial, reads, timer⟩)
       tick out rows' nb'
   exact ⟨kept, clock, current, occupied, state, now, send, ends, quiet, far⟩

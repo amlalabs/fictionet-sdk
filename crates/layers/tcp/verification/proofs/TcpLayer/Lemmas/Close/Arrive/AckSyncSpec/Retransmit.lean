@@ -75,7 +75,7 @@ theorem accept_ack_sync_retransmit_spec
       (c.send.una.val < ack.val → ack.val < c.send.max.val →
         c'.state ≠ .Closed → c'.state ≠ .TimeWait →
         AckRtoArmed c c') ∧
-      (PersistWaited c c' ∨ c'.timers.persist = seq.FAR) ∧
+      PersistAcked c c' ∧
       -- In-range ACK: SND.WND, SND.WL1, SND.WL2 after `take_window` (taken from the
       -- segment when SND.UNA ≤ SEG.ACK and it is newer than the last update; else
       -- SND.WL1 and SND.WL2 unchanged and SND.WND shrunk by the octets acknowledged
@@ -112,7 +112,7 @@ theorem accept_ack_sync_retransmit_spec
                 max c.send.una.val (c.send.iss.val + 1)) + k)) ∧
         (¬ c.send.una.val < ack.val → c'.send_buffer = c.send_buffer)) ∧
       c'.congestion.repair = c.congestion.repair := by
-  obtain ⟨step, final, run, facts, armed, persist, _, _, window, _, _, _, _, _, _, _, _, _, repair, _⟩ :=
+  obtain ⟨step, final, run, facts, armed, persist, _, _, window, _, _, _, _, _, _, _, repair, _⟩ :=
     accept_ack_sync_detail_spec iR iM eR eM lwB lwE c seg sack sack_len ack hir
       hstate hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim
       huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
@@ -143,7 +143,7 @@ theorem accept_ack_sync_hold_source
       arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c') ∧
       (c.send.una.val < ack.val → c'.state ≠ .Closed → c'.state ≠ .TimeWait →
         AckHoldSource c c') := by
-  obtain ⟨step, final, run, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hold, _⟩ :=
+  obtain ⟨step, final, run, _, _, _, _, _, _, _, _, _, _, _, _, hold, _⟩ :=
     accept_ack_sync_detail_spec iR iM eR eM lwB lwE c seg sack sack_len ack hir
       hstate hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim
       huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
@@ -174,7 +174,7 @@ theorem accept_ack_sync_hold_source_any
     ∃ (step : arrive.Step) (c' : conn.Conn B E),
       arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c') ∧
       (c'.state ≠ .Closed → c'.state ≠ .TimeWait → AckHoldSource c c') := by
-  obtain ⟨step, final, run, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hold, _⟩ :=
+  obtain ⟨step, final, run, _, _, _, _, _, _, _, _, _, _, _, _, hold, _⟩ :=
     accept_ack_sync_detail_spec iR iM eR eM lwB lwE c seg sack sack_len ack hir
       hstate hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim
       huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
@@ -204,7 +204,7 @@ theorem accept_ack_sync_persist_spec
       arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c') ∧
       -- Core invariants and exact post-`after_ack` transitions
       (AckInRange iR iM eR eM lwB lwE c c' seg ack step) ∧
-      (PersistWaited c c' ∨ c'.timers.persist = seq.FAR) ∧
+      PersistAcked c c' ∧
       -- In-range ACK: SND.WND, SND.WL1, SND.WL2 after `update_window` (taken from the
       -- segment when SND.UNA ≤ SEG.ACK and it is newer than the last update, else
       -- unchanged), and the send buffer after `advance_una_inner`.

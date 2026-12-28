@@ -61,12 +61,9 @@ theorem put_off_step {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h :
       isnChosenAt := emitIsnChosenAt row seg }
   have due : LossesDue _ := .of_crossed (crossed := []) rfl H'.kept (by simpa only [List.append_nil] using kept.kept) (by simp)
   obtain ⟨kept, atRefusal, onRefusal⟩ := refused_kept kept (why := f) (nm := slotRecordId at_ row) (tx := tx) rfl
-    down rfl fun _ reads => by
-      have runs := or_iff_not_imp_left.mpr fun occupies : tx.seg.segLen ≠ 0 =>
-        timerRuns_put_off H' chosen (planOccupies_of_segLen text syn fin occupies) run kept reads
-      rcases waits.2 with rfl | rfl
-      · exact ⟨.inr rfl, runs⟩
-      · exact ⟨.inl rfl, runs⟩
+    down rfl (fun _ _ => by rcases waits.2 with rfl | rfl <;> simp [sizeRefusalOk, tcpRefusalOf, tcpIpRefusalOf]) fun _ reads rows =>
+      have ⟨named, runs⟩ := timerRuns_put_off H' chosen run reads rows
+      ⟨named, or_iff_not_imp_left.mpr fun occupies => runs (planOccupies_of_segLen text syn fin occupies)⟩
   have atCall : s''.clock.val = r.clock (l ++ es) now := by
     rw [clock]; exact TcpLayerTopTimersReset.effNow_eq_clock now H'.clock_inv
   rw [atCall] at atRefusal onRefusal

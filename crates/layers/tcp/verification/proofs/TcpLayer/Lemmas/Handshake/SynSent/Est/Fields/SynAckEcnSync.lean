@@ -284,7 +284,7 @@ theorem synAck_alive_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
   simp only [Fld.holds, synAckInc_agreed, synAckInc_proto]
   intro _
   refine ⟨?_, fun hon => ?_, fun _ => ?_,
-    fun _ t0 h0 => (by rw [lastKeepAliveTime_snoc_proc _ _ _ hact] at h0; cases h0),
+    fun _ t0 h0 => (by rw [synAckInc_entries, lastKeepAliveTime_estBurst _ _ _ hact] at h0; cases h0),
     .of_moved h.last_keep_alive fun hon => ?_⟩
   rotate_left 3
   · have on : c.incarnation.idle = .On := by rw [← h.idle]; exact hon
@@ -292,7 +292,7 @@ theorem synAck_alive_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     rw [synAckInc_entries]
     exact ⟨.received x m, List.mem_append_right _ (by simp [TcpLayerTopHandshakeEstRxTrace.estBurst]), trivial,
       le_of_eq ((congrArg UScalar.val started).trans hxt.symm)⟩
-  · rw [keepAlivesUnanswered_snoc_proc _ _ _ hact]
+  · rw [synAckInc_entries, keepAlivesUnanswered_estBurst _ _ _ hact]
     show row.incarnation.probes_unanswered.val ≤ 0
     cases hi : c.incarnation.idle with
     | Off =>
@@ -309,7 +309,8 @@ theorem synAck_alive_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       simp
   · have hi : c.incarnation.idle = .On := by rw [← h.idle]; exact hon
     obtain ⟨hlh, -, -, hkf, -⟩ := h.idle_on hi
-    rw [TcpLayerTopHandshakePreEstRxTrace.rxs_snoc_rx, lastKeepAliveTime_snoc_proc _ _ _ hact]
+    rw [TcpLayerTopHandshakePreEstRxTrace.rxs_snoc_rx, TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
+      lastKeepAliveTime_estBurst _ _ _ hact]
     have hmem : ∀ r ∈ (rxs inc.proto ++ [x]).filter (fun r => r.d.action == .process), r = x := by
       intro r hr
       rw [List.filter_append, List.mem_append] at hr

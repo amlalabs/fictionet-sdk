@@ -35,7 +35,7 @@ theorem held_text_waits_timed {now : U64} (run : Tcp.held_text_waits mem s now =
 private theorem timed_heldRow {key : Array U8 32#usize} {micros clock : U64} {row next : conn.Conn Bf Rn}
     (held : TcpEffect.HeldRow mem key micros clock row next) (rests : TextRests next) : Timed next := by
   cases held with
-  | still quiet => exact fun _ _ owes => nomatch quiet.symm.trans owes
+  | still quiet => exact fun _ _ _ _ owes => nomatch quiet.symm.trans owes
   | waits => exact .of_waited (waitedRow_twice _) rests
   | opens _ _ seat => exact .of_waited (TcpEffect.waitedRow_seated seat) rests
 

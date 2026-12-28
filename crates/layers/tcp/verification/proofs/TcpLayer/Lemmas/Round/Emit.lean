@@ -43,7 +43,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk.Kept
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.OfferRow.BuiltLengthTotal
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
@@ -405,7 +405,7 @@ theorem specRound_after_emit {built : output.Built} {now end1 : U64} {len : Usiz
           TcpLayerTopTimersOfferRow.prepared_owed_ack_of_empty_with_flight bR bM eR eM lwE
             ready unaNext flight text control
         exact TcpLayerTopTimersBurstSent.sent_owed_ack_keeps_first_fast bR bM eR eM
-          now row row' built hrun hrto state hfast first text flags sequence owed
+          now row row' built hrun state hfast first text flags sequence owed
       refine ⟨hnl' hrep hnl, fun hny hz => keepFirst (hny0 (hpart.symm.trans hny) (by omega)), ?_⟩
       rw [huna, hbudv, hpart]
       exact PartialRounds.snoc_uncounted hPR (fun hc => hlen hc.2) hfirst_of (fun x => x)

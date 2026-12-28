@@ -55,7 +55,7 @@ theorem timerRowWaiting_plus
       ∀ i row, i ≠ at_ → (SlotSome mem deferred i row ↔ SlotSome mem s' i row) := by
   obtain ⟨sameTime, row, slot, live, rowClock, seated, _⟩ :=
     TcpLayerTopTimersRowDeferred.prepare_row_deferred_facts before.toRel prepared selected
-  obtain ⟨chosen, chosenSlot, chosenReady, _, span, _⟩ :=
+  obtain ⟨chosen, chosenSlot, chosenReady, finOk, span, _⟩ :=
     TcpLayerTopTimersRowEmit.prepare_row_origin_spec now hd at_ before.toRel prepared selected planReady.toRel
   have sameRow : chosen = row := by
     obtain ⟨_, _, _, chosenRead⟩ := chosenSlot
@@ -97,8 +97,8 @@ theorem timerRowWaiting_plus
       host_queue := queue }
   obtain ⟨deferred, deferredCall, kept, atTime, onTime⟩ :=
     TcpLayerTopRowsInvPlusPrepare.deferred_row_plus now at_ row' markedRel selected newSlot
-      live rowClock sameTime (closing'.frame rfl rfl rfl) seated { flags with } span
-  obtain ⟨armed, arm, armedShape⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields
+      live rowClock sameTime (closing'.frame rfl rfl rfl) seated { flags with } span finOk
+  obtain ⟨armed, arm, armedShape⟩ := TcpEffect.arm_deferred_first_cases
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row' marked.built.plan (effNow marked now)
@@ -115,9 +115,9 @@ theorem timerRowWaiting_plus
     · rw [tableRead]
       exact countAfter
     · rw [tableRead, rowsAfter, ite_eq_left rfl]
-    · rcases armedShape with shape | ⟨_, _, _, _, shape, _, _⟩ <;> (rw [shape]; rfl)
+    · rcases armedShape with shape | ⟨_, shape⟩ <;> (rw [shape]; rfl)
     · have sameId : slotRecordId at_ (TcpLayerTopTimersChosen.deferRow armed) = slotRecordId at_ row' := by
-        rcases armedShape with shape | ⟨_, _, _, _, shape, _, _⟩ <;> (rw [shape]; rfl)
+        rcases armedShape with shape | ⟨_, shape⟩ <;> (rw [shape]; rfl)
       rw [sameId]
       exact List.mem_cons_self
   have countAfterRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count deferred.rows =

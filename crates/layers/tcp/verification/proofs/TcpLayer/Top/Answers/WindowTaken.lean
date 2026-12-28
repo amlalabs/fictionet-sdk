@@ -59,26 +59,26 @@ private theorem FinSent.taken (fin : FinSent row) : FinSent (windowTaken row pos
 theorem take_window_newer (newer : updateWindowNewer row position ack = true)
     (room : ack.val + offered.val ≤ row.incarnation.send.edge.val)
     (narrows : offered.val ≤ row.incarnation.send.window.val)
-    (opened : row.incarnation.send.window ≠ 0#u64 → offered ≠ 0#u64)
+    (opened : row.incarnation.send.window ≠ 0#u64 ∨ ack ≠ una → offered ≠ 0#u64)
     (text : row.send_buffer.len = 0#usize) (fin : FinSent row) :
     arrive.Conn.take_window iR iM eR eM row position una ack offered = ok (windowTaken row position ack offered) := by
   have window : (windowTaken row position ack offered).incarnation.send.window = offered := by
     unfold windowTaken; rw [ite_eq_left newer]
   refine (take_window_effect iR iM eR eM _ _ _ _ _ _).mpr
     ⟨.matched ((record_window_eq iR iM eR eM _ _ _ _).trans (congrArg ok (record_newer newer room narrows))) ?_ ?_,
-      (no_wait_taken (taken := windowTaken row position ack offered) (by rwa [window]) text fin.taken).symm⟩ <;>
+      (no_wait_taken (taken := windowTaken row position ack offered) (fun closed => opened closed.1 (window ▸ closed.2.1)) text fin.taken).symm⟩ <;>
   · unfold windowTaken; rw [ite_eq_left newer]
 
 /-- A segment that says again what the newest one said changes nothing. -/
 theorem take_window_again (position_ : row.incarnation.send.wl1 = position) (ack_ : row.incarnation.send.wl2 = ack)
     (same : row.incarnation.send.window = offered) (taken : row.incarnation.send.taken = offered)
-    (room : ack.val + offered.val ≤ row.incarnation.send.edge.val)
+    (room : ack.val + offered.val ≤ row.incarnation.send.edge.val) (still : ack ≠ una → offered ≠ 0#u64)
     (text : row.send_buffer.len = 0#usize) (fin : FinSent row) :
     arrive.Conn.take_window iR iM eR eM row position una ack offered = ok row := by
   have newer : updateWindowNewer row position ack = true := by
     rw [updateWindowNewer_iff, position_, ack_]
     exact .inl ⟨rfl, by omega⟩
-  rw [take_window_newer iR iM eR eM newer room (by rw [same]) (fun open_ => same ▸ open_) text fin]
+  rw [take_window_newer iR iM eR eM newer room (by rw [same]) (fun moved => moved.elim (same ▸ ·) still) text fin]
   subst position_ ack_ same
   unfold windowTaken
   rw [ite_eq_left newer]
@@ -106,7 +106,7 @@ theorem take_window_rest (left : row.incarnation.send.window.val = offered.val +
   exact (take_window_effect iR iM eR eM _ _ _ _ _ _).mpr
     ⟨.shrunk_nonzero ((record_window_eq iR iM eR eM _ _ _ _).trans (congrArg ok (record_older newer room))) stale
         minus rest opened,
-      (no_wait_taken (taken := takeWindowWithWindow row offered) (fun _ => opened) text fin).symm⟩
+      (no_wait_taken (taken := takeWindowWithWindow row offered) (fun closed => opened closed.2.1) text fin).symm⟩
 
 /-- As `Conn::update_window_scaled` leaves it, for a segment that offers the window there is. -/
 theorem update_window_scaled_same (same : row.incarnation.send.window = offered)

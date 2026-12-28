@@ -7,6 +7,7 @@ import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.Frame.Trans
+import TcpLayer.Lemmas.Frame.WindowProbesNonTxRx
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.Helpers
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.Observers
 import TcpLayer.Lemmas.Recoverable.Recoverable
@@ -71,11 +72,37 @@ theorem arrive_icmp_report_on_row_match
   refine TcpLayerTopFrame.rowMatchesInc_frame hrm
     (TcpLayerTopFrame.rowBounds_of_rowsInv hrows hslot) []
     (fun p _ => by
-      cases p <;> repeat' constructor)
-    (.pfx :: TcpLayerTopFrame.protoKept) (fun o ho => by
+      cases p <;> first | exact ⟨rfl, id⟩ | repeat' constructor)
+    (.pfx :: .windowProbes :: TcpLayerTopFrame.protoKept) (fun o ho => by
       rcases List.mem_cons.mp ho with rfl | ho
       · simp only [TcpLayerTopFrame.Obs.Kept, TcpLayerTopFrame.keptOf]
         exact ⟨_, TcpLayerTopFrame.appendOwn_entries _ _⟩
+      rcases List.mem_cons.mp ho with rfl | ho
+      · simp only [TcpLayerTopFrame.Obs.Kept, TcpLayerTopFrame.keptOf]
+        have hent : entries (TcpLayerTopFrame.Inc.appendOwn inc [x1.ev, x2.ev]).log =
+            entries inc.log ++ [.icmp t ie] ++ [.report t rep] := by
+          rw [TcpLayerTopFrame.appendOwn_entries, List.append_assoc]; rfl
+        have nonIcmp : TcpLayerTopTimersUserTimeout.IsNonWireTxRx (Entry.icmp t ie : Entry Msg) :=
+          ⟨fun _ _ => nofun, fun _ _ => nofun, fun _ => nofun, fun _ => nofun⟩
+        have nonReport : TcpLayerTopTimersUserTimeout.IsNonWireTxRx (Entry.report t rep : Entry Msg) :=
+          ⟨fun _ _ => nofun, fun _ _ => nofun, fun _ => nofun, fun _ => nofun⟩
+        have p1 : proj (entries inc.log ++ [.icmp t ie]) = proj (entries inc.log) :=
+          proj_snoc_icmp _ t ie
+        have p2 : proj (entries inc.log ++ [.icmp t ie] ++ [.report t rep]) =
+            proj (entries inc.log ++ [.icmp t ie]) := by
+          unfold proj; rw [List.filterMap_append]; exact List.append_nil _
+        have r1 : reportsOn tcpEndpointConfig (entries inc.log ++ [.icmp t ie]) =
+            reportsOn tcpEndpointConfig (entries inc.log) := by
+          simp only [reportsOn, lastCall_snoc_icmp]
+        have r2 : reportsOn tcpEndpointConfig (entries inc.log ++ [.icmp t ie] ++ [.report t rep]) =
+            reportsOn tcpEndpointConfig (entries inc.log ++ [.icmp t ie]) := by
+          simp only [reportsOn, List.append_assoc, List.singleton_append,
+            lastCall_append2_icmp_report, lastCall_snoc_icmp]
+        intro _ _ _ _ _ _ _ _ row old
+        dsimp only [TcpLayerTopFrame.Fld.holds] at old ⊢
+        simp only [TcpLayerTopFrame.appendOwn_agreed, hent]
+        exact TcpLayerTopFrame.windowProbes_snoc_nonTxRx nonReport trivial r2
+          (TcpLayerTopFrame.windowProbes_snoc_nonTxRx nonIcmp trivial r1 old)
       · exact TcpLayerTopFrame.protoKept_kept rfl o ho) ?_
   frame_rest
   case in_names =>
@@ -270,9 +297,9 @@ theorem arrive_icmp_report_on_row_match
       obtain ⟨r1, r3, r4⟩ := hrm.retrans_sync hft0 hlt
       refine ⟨by rw [hinc'_ent, stalledSince_append2_icmp_report _ _ _ _ _ _ hout]; exact r1,
         fun hw0 => by
-          rw [hinc'_ent, TcpLayerTopInv.rtoProbeSince_append2_keep _ _ _ _ _
-            ⟨(fun _ _ h => by cases h), (fun _ _ _ h => by cases h), (fun _ _ h => by cases h)⟩
-            ⟨(fun _ _ h => by cases h), (fun _ _ _ h => by cases h), (fun _ _ h => by cases h)⟩
+          rw [hinc'_ent, TcpLayerTopInv.rtoProbeSince_append2_keep _ _ (.icmp t ie) (.report t rep) _
+            ⟨fun _ _ => nofun, fun _ _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
+            ⟨fun _ _ => nofun, fun _ _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
             (probeTransmissions_append2_icmp_report _ _ _ _ _ _ hout)]
           exact r3 hw0,
         fun hr1 hron => by

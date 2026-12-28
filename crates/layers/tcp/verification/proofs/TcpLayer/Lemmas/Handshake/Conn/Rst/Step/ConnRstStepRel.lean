@@ -380,7 +380,7 @@ theorem connRst_step_rel_rstTx_of_tcb
       (by rw [hproto2']; exact howed2) (by rw [hproto2']; exact hsnd2.trans hsnd1)
       (TcpLayerTopFrameHostDue.noNewAck_snoc_unprocessed (x := x) (tx := tx) rfl
         (by rw [hproto2']; simp) hne) hn (rstInc_entries ..) (by simp)
-      (.of_opening hmatch'' (.inr hst)))
+      (fun before => .of_opening hmatch'' (.inr hst) before.opening))
   -- `Allowed` and `Kept`.
   have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ [ev]) (tcpCookieTags cookieKey) := by
@@ -393,7 +393,7 @@ theorem connRst_step_rel_rstTx_of_tcb
   have hall_exact : r.Allowed (l ++ [ev]) := by
     obtain ⟨ost', host', -⟩ := hq'.owed_match
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
-    exact ⟨⟨cs', hR'⟩, ⟨ost', host'⟩, ⟨prs, hprs⟩, hnd', unmatched,
+    exact ⟨⟨cs', hR', hRows'.timers_kept⟩, ⟨ost', host'⟩, ⟨prs, hprs⟩, hnd', unmatched,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
       pathAndReceiveOk_append hrel.kept.allowed.2.2.2.2.2.2 (by intro x hx; simp_all [CallsEv.sizeQuiet])⟩
   have hkept' : Kept r tcpReading (l ++ [ev]) (h ++ [.below b]) :=

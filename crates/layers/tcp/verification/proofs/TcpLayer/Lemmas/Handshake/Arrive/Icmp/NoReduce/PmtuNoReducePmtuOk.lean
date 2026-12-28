@@ -581,9 +581,10 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       rw [cwndEq, mssEq]
       exact lost hs⟩
   refine ⟨?_, ?_, hpath', ?_⟩
-  · exact recovery.append_quiet (iwRow := keepIw) (holdStart := by rw [hshape]; hold_keep) (by rw [hshape]; exact id) (by rw [hshape]) (by rw [hshape])
+  · exact recovery.append_quiet (iwRow := keepIw) (holdStart := by rw [hshape]; hold_keep)
+      (answered := by rw [hshape]; rfl) (by rw [hshape]; exact id) (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
-      (by rw [hshape]) (by rw [hshape])
+      (by rw [hshape]) (fun _ => by rw [hshape])
       (by rw [hshape]) hag hlog quiet (by rw [hshape]; exact id) (by rw [hshape])
       (fun old => TcpLayerTopRowRecovery.karnUnsampled_snoc (flag := flag) old (by rw [hshape]; exact id)
         (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) hag hlog
@@ -699,8 +700,8 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       have o := reads.cwnd_floor
       rw [hshape]
       intro four'
-      obtain ⟨ss0, cw0, ord0⟩ := o four'
-      refine ⟨Nat.le_trans hcmle ss0, fun hp => ?_, ord0⟩
+      obtain ⟨ss0, cw0⟩ := o four'
+      refine ⟨Nat.le_trans hcmle ss0, fun hp => ?_⟩
       have c0 : row.congestion.mss.val ≤ row.congestion.cwnd.val := cw0 hp
       show cmss.val ≤ cwnd.val
       exact hwin.mss_le_cwnd hcmle c0

@@ -100,18 +100,20 @@ private local instance : DecidableEq conn.State := fun a b => by
 /-! ## The tick of an open row -/
 
 /-- A keep-alive deadline before `FAR` is only armed in ESTABLISHED,
-CLOSE-WAIT and FIN-WAIT-2 with nothing in flight. -/
+CLOSE-WAIT and FIN-WAIT-2 with nothing in flight and no closed window probed. -/
 theorem keepAlive_eligible (r : conn.Conn B E) (h : keepAliveDeadline r < seq.FAR.val) :
-    (r.state = .Established ∨ r.state = .CloseWait ∨ r.state = .FinWait2) ∧
-    r.send.max = r.send.una := by
+    TcpEffect.KeepAliveReady r := by
   unfold keepAliveDeadline at h
-  refine ⟨?_, ?_⟩
-  · cases hs : r.state <;> simp [hs] at h ⊢
+  refine ⟨?_, ?_, ?_⟩
+  · change r.state = _ ∨ r.state = _ ∨ r.state = _
+    cases hs : r.state <;> simp [hs] at h ⊢
   · by_contra hne
-    simp [hne] at h
+    simp [show r.send.max ≠ r.send.una from hne] at h
+  · by_contra probing
+    simp [Bool.eq_true_of_not_eq_false probing] at h
 
 /-- **`idle_due` on a row whose keep-alive deadline is reached owes the
-probe.** In ESTABLISHED, CLOSE-WAIT or FIN-WAIT-2 with nothing in flight and
+probe.** Ready for a keep-alive (`KeepAliveReady`) and
 the user timeout not due, `alive.Conn.idle_due` sets `keep_alive_owed` and
 re-arms the idle deadlines (`alive.rs` `keep_alive_due`, `arm_idle`). -/
 theorem idle_due_ka_owed (row : conn.Conn B E) (now : U64)
@@ -126,9 +128,7 @@ theorem idle_due_ka_owed (row : conn.Conn B E) (now : U64)
     (hka_r : row.incarnation.keep_alive_at.val ≤ now.val ∧ row.incarnation.keep_alive_at.val < seq.FAR.val)
     (hut_any : ¬ ((row.incarnation.user_timeout_at.val ≤ now.val ∧
         row.incarnation.user_timeout_at.val < seq.FAR.val) ∨ idleUtAtFar row now))
-    (hst : row.incarnation.state = .Established ∨ row.incarnation.state = .CloseWait ∨
-      row.incarnation.state = .FinWait2)
-    (hmax : row.incarnation.send.max = row.incarnation.send.una)
+    (ready : TcpEffect.KeepAliveReady row)
     (hno_abort : ¬ TcpEffect.KeepAliveAbortCond row) :
     ∃ (ackOwed : Bool) (ackAt ka ut idle_t wake_t : U64),
       alive.Conn.idle_due bR bM eR eM row now = ok (false,
@@ -163,7 +163,7 @@ theorem idle_due_ka_owed (row : conn.Conn B E) (now : U64)
       (TcpEffect.idle_due_effect bR bM eR eM row now _).mpr
         (.rearm gapCall userTimeoutReached (by rw [TcpLayerTier1.seq_reached_eq, decide_eq_true hidle_r]) notAtFar
           (.keepAlive (by rw [TcpLayerTier1.seq_reached_eq, decide_eq_true hka_r])
-            (TcpEffect.keep_alive_due_owed_eq bR bM eR eM row now hst hmax hno_abort hack) harm)),
+            (TcpEffect.keep_alive_due_owed_eq bR bM eR eM row now ready hno_abort hack) harm)),
       hka1, hut1, hidle1, hwake1⟩
   · have hsettle := TcpEffect.settle_eq { row.incarnation.timers with ack := seq.FAR }
     obtain ⟨ka, ut, idle_t, wake_t, harm, hka1, hut1, hidle1, hwake1⟩ :=
@@ -173,7 +173,7 @@ theorem idle_due_ka_owed (row : conn.Conn B E) (now : U64)
       (TcpEffect.idle_due_effect bR bM eR eM row now _).mpr
         (.rearm gapCall userTimeoutReached (by rw [TcpLayerTier1.seq_reached_eq, decide_eq_true hidle_r]) notAtFar
           (.keepAlive (by rw [TcpLayerTier1.seq_reached_eq, decide_eq_true hka_r])
-            (TcpEffect.keep_alive_due_owed_ack_eq bR bM eR eM row now hst hmax hno_abort hack hsettle) harm)),
+            (TcpEffect.keep_alive_due_owed_ack_eq bR bM eR eM row now ready hno_abort hack hsettle) harm)),
       hka1, hut1, hidle1, hwake1⟩
 
 #print axioms idle_due_ka_owed

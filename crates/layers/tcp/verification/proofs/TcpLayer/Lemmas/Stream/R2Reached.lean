@@ -1,4 +1,5 @@
 import TcpLayer.Inv.TopInv.SynAckHeld
+import TcpLayer.Lemmas.Row.Reads.ProbeClockAtIss
 import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
 import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
 import TcpLayer.Lemmas.Timers.Rto.Rfc.SynRetryHistoryAfterBackoff
@@ -61,7 +62,8 @@ theorem r2_reached_of_blocked (held : R2Blocked row now) (matched : RowMatchesIn
     exact ⟨_, since, ((Nat.le_sub_iff_add_le' come).mp elapsed).trans later⟩
   · refine Bool.eq_false_iff.mpr fun answered => ?_
     obtain ⟨shut, yes⟩ := ((matched.alive_sync four).2.2.1 open_).mpr answered
-    refine unanswered ⟨fun syn => ?_, shut, yes⟩
+    refine unanswered ⟨fun syn => ?_, shut, TcpEffect.resendAnswered_iff.mpr
+      ⟨yes, fun flat => flight.ne (congrArg UScalar.val flat).symm⟩⟩
     rw [matched.syn_probe_unanswered four syn] at yes
     cases yes
 

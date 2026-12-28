@@ -12,7 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
-import TcpLayer.Lemmas.Timers.Waited
+import TcpLayer.Lemmas.Timers.WindowTaken
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -82,8 +82,7 @@ variable {B E : Type}
 /-- What the slice's run keeps of the row when SEG.ACK = SND.UNA, for the
 timer clauses of `ProcRowOk`: the RTT configuration, SND.UNA and SND.NXT
 (the ACK acknowledges nothing new), the clock and the state, and the
-persist timer as it was, started by the wait (`PersistWaited`) or stopped
-(`arrive_ack_with` may start or stop it, RFC 9293 section 3.8.6.1; `heard`, `note_timestamp`, the ECN steps, `arrive_text` and
+persist timer as `arrive_ack_with` moves it (`PersistAcked`, RFC 9293 section 3.8.6.1; `heard`, `note_timestamp`, the ECN steps, `arrive_text` and
 the final `owes` keep it), the TIME-WAIT timer and its far flag as they were,
 and the wake time exact or the timers as they were. Also the send side
 `arrive_ack_with` left (ISS, SND.MAX, the send buffer and the FIN as they
@@ -126,7 +125,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       (c.keep_alive_ms = seq.FAR ∧ c.user_timeout_ms = seq.FAR))
     (hos : c.retrans.retry_since.val ≤ c.now.val) :
     c'.rtt_config = c.rtt_config ∧
-    (PersistWaited c c' ∨ c'.timers.persist = seq.FAR) ∧
+    PersistAcked c c' ∧
     c'.send.una = c.send.una ∧ c'.send.next = c.send.next ∧
     c'.now = c.now ∧ c'.state = c.state ∧
     c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
@@ -373,9 +372,34 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
         hcl.congr v (by
           show c6.settings.keep_alive_intvl_ms = c3.settings.keep_alive_intvl_ms
           rw [hki_65, hki_54, hki_43]) (Or.inl (by
-          have same : c3.state = c.state := by rw [hc3eq]; exact h2st
-          rw [same]
-          rcases hest with h | h | h <;> rw [h] <;> nofun))⟩
+          rw [show c3.state = c2.state by rw [hc3eq], ← h52]
+          rcases h5st.takesText hest with h | h | h <;> rw [h] <;> nofun)) (by
+          show c6.send_buffer.len = c3.send_buffer.len
+          have buf_43 : c4.send_buffer = c3.send_buffer := by
+            rcases stage_ts_any hc4a hc4b with h43e | ⟨_, -, hc4n⟩
+            · rw [h43e]
+            · obtain ⟨c4', hc4', hform⟩ :=
+                TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec (iR := iR) (iM := iM) (eR := eR)
+                  (eM := eM) c3 sg (by change c3.recv.next.val < seq.LIMIT.val
+                                       rw [h3.2.2.2]; exact env.next_lim)
+              rw [hc4n] at hc4'
+              obtain rfl := TcpLayerArrive.ok_inj hc4'
+              revert hform
+              cases sg.stamps with
+              | none => intro hform; rw [hform]
+              | some q0 =>
+                rcases q0 with ⟨_, _⟩
+                rintro ⟨_, -, hform⟩
+                rw [hform]; split <;> rfl
+          have buf_54 : c5.send_buffer = c4.send_buffer := by
+            rcases stage_ecn_any hc5a hc5b with ⟨-, _, _, hc5r⟩ | ⟨_, h54e⟩
+            · obtain ⟨mask, hm5, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM
+                { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } }
+              rw [hc5r] at hm5
+              obtain rfl := TcpLayerArrive.ok_inj hm5; rfl
+            · rw [h54e]
+          have buf_65 : c6.send_buffer = c5.send_buffer := by rw [heq]
+          rw [buf_65, buf_54, buf_43])⟩
     · show c6.agreed = c.agreed
       rw [heq]
       exact h5agreed
@@ -386,9 +410,9 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       exact (congrArg (·.persist) (h54.2.1.trans h43.2.1)).trans h3per
     have rtt : c6.rtt = c2.rtt := (((h43.2.2.2.2.2.trans h54.2.2.2.2).trans v56).rtt).trans v3.1
     have sent : c6.send = c2.send := e6.2.1.trans (h54.2.2.1.trans (h43.2.2.1.trans h3.2.1))
-    exact hpersist.imp (fun waited => waited.frame rfl persist (by show c6.rtt.rto = _; rw [rtt])
-      (by show c6.now = _; rw [e6.2.2, h5now, h2now]) (by show c6.send.max = _; rw [sent])
-      (by show c6.send.una = _; rw [sent]) (by show c6.send.iss = _; rw [sent])) persist.trans
+    exact hpersist.frame rfl rfl persist (by show c6.send.window = _; rw [sent])
+      (by show c6.rtt.rto = _; rw [rtt]) (by show c6.now = _; rw [e6.2.2, h5now, h2now]) (by show c6.send.max = _; rw [sent])
+      (by show c6.send.una = _; rw [sent]) (by show c6.send.iss = _; rw [sent])
   · show c6.send.una = _
     rw [e6.2.1, h54.2.2.1, h43.2.2.1, h3.2.1, h2una']
   · show c6.send.next = _

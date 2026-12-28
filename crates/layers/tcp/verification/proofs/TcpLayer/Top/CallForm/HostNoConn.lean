@@ -56,6 +56,13 @@ private theorem hostNoConnOk_take {hl : List (TcpProtoSpec.HostForm.HostEv Msg)}
     (h : HostNoConnOk hl) (i : Nat) : HostNoConnOk (hl.take i) :=
   fun e he => h e (List.mem_of_mem_take he)
 
+theorem names_take_nil_of_noConn {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
+    (closed : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l)) (i : Nat) :
+    TcpProtoSpec.HostForm.names (TcpProtoSpec.HostCalls.toHostLog (l.take i)) = [] := by
+  refine names_nil_of_noConn fun event member => closed event ?_
+  rw [← List.take_append_drop i l, TcpProtoSpec.HostCalls.toHostLog_append]
+  exact List.mem_append_left _ member
+
 theorem unmatchedIcmp_of_noConn {Secret : Type}
     {cfgOf : Secret → TcpProtoSpec.LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : TcpProtoSpec.EndpointConfig} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
@@ -63,12 +70,7 @@ theorem unmatchedIcmp_of_noConn {Secret : Type}
     (closed : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l)) :
     TcpProtoSpec.HostCalls.UnmatchedIcmpOk cfgOf secret tolPpm cfg l cookies := by
   intro i _ _ _ _ pair _ cs _
-  have closedPrefix : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog (l.take i)) := by
-    intro event member
-    apply closed event
-    rw [← List.take_append_drop i l, TcpProtoSpec.HostCalls.toHostLog_append]
-    exact List.mem_append_left _ member
-  simp [TcpProtoSpec.HostForm.held, names_nil_of_noConn closedPrefix]
+  simp [TcpProtoSpec.HostForm.held, names_take_nil_of_noConn closed i]
 
 theorem hostThrottle_of_noConn {Secret : Type}
     {cfgOf : Secret → TcpProtoSpec.LocalConfig} {secret : Secret} {tolPpm : Nat}

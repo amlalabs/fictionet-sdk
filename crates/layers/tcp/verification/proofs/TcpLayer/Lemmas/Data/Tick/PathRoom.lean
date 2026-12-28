@@ -52,7 +52,7 @@ private theorem PathRoom.of_keep_alive {out : Bool × conn.Conn B E}
     (run : alive.Conn.keep_alive_due iR iM eR eM row now = ok out) (room : PathRoom row) :
     PathRoom out.2 := by
   cases (keep_alive_due_effect iR iM eR eM row now out).mp run with
-  | abort _ _ _ queue delete =>
+  | abort _ _ queue delete =>
     obtain ⟨_, _, _, _, _, _, close⟩ := (delete_timed_out_effect iR iM eR eM _ _ _).mp delete
     have room := PathRoom.of_queue queue room
     exact .of_close close room
@@ -89,18 +89,22 @@ private theorem PathRoom.of_owe
     PathRoom out := by
   cases (owe_keep_alive_effect iR iM eR eM row now out).mp run <;> exact room
 
+private theorem PathRoom.of_listen
+    (run : arrive.Conn.passive_back_to_listen iR iM eR eM row = ok out) (room : PathRoom row) :
+    PathRoom out := by
+  obtain ⟨again⟩ := (TcpLayerPassiveBackToListen.passive_back_to_listen_effect iR iM eR eM _ _).mp run
+  rw [listen_again_eq] at again
+  obtain rfl := Library.ok_inj again
+  unfold TcpLayerPassiveBackToListen.abandon
+  split <;> exact room
+
 private theorem PathRoom.of_timeout
     (run : output.Conn.retransmit_timeout iR iM eR eM row now = ok out) (room : PathRoom row) :
     PathRoom out := by
   cases (TcpLayerRetransmitTimeout.retransmit_timeout_effect iR iM eR eM row now out).mp run with
   | listen clear _ _ _ _ listen =>
     have room := PathRoom.of_clear clear room
-    cases (TcpLayerPassiveBackToListen.passive_back_to_listen_effect iR iM eR eM _ _).mp listen with
-    | mk again =>
-      rw [listen_again_eq] at again
-      obtain rfl := Library.ok_inj again
-      unfold TcpLayerPassiveBackToListen.abandon
-      split <;> exact room
+    exact .of_listen listen room
   | close clear _ _ _ _ _ _ _ close =>
     have room := PathRoom.of_clear clear room
     exact .of_close close room
@@ -110,7 +114,7 @@ private theorem PathRoom.of_timeout
     | idle_off => exact room
     | idle_quiet _ _ _ arm => exact .of_arm arm room
     | idle_keep_alive _ _ _ first _ owe second => exact .of_arm second (.of_owe owe (.of_arm first room))
-  | retransmit clear _ _ _ _ _ _ _ refresh _ _ _ rearm =>
+  | retransmit clear _ _ _ _ _ _ refresh _ _ _ rearm =>
     have room := PathRoom.of_clear clear room
     have room := PathRoom.of_refresh refresh room
     cases rearm with
@@ -127,6 +131,21 @@ private theorem PathRoom.of_retrans (run : TickRetransRun iR iM eR eM row now ou
     have room := PathRoom.of_refresh refresh room
     exact .of_timeout timeout room
 
+private theorem PathRoom.of_probe (run : ProbingTail iR iM eR eM row now out)
+    (probes : probing row = true) (room : PathRoom row) : PathRoom out := by
+  cases run with
+  | early => exact room
+  | ended _ timeout =>
+    obtain ⟨-, -, ended⟩ | ⟨goesOn, -⟩ := probe_timeout_cases probes timeout
+    · cases ended with
+      | listen _ _ _ _ listen => exact .of_listen listen room
+      | close _ _ _ _ _ _ _ close => exact .of_close close room
+    · cases goesOn
+  | owed _ timeout =>
+    obtain ⟨ended, -⟩ | ⟨-, -, rfl⟩ := probe_timeout_cases probes timeout
+    · cases ended
+    · exact room
+
 theorem PathRoom.of_tick
     (run : output.Conn.tick iR iM eR eM row now = ok out) (room : PathRoom row) :
     PathRoom out := by
@@ -138,9 +157,9 @@ theorem PathRoom.of_tick
     exact .of_close delete room
   | idle_closed _ _ _ idle => exact .of_idle idle room
   | timers _ _ _ idle retrans tail =>
-    cases tail
-    have room := PathRoom.of_idle idle room
-    have room := PathRoom.of_retrans retrans room
-    exact room
+    have room := PathRoom.of_retrans retrans (.of_idle idle room)
+    cases tail with
+    | not_due | persist_due => exact room
+    | probing _ _ probes tail => exact .of_probe tail probes room
 
 end TcpEffect

@@ -42,6 +42,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Lemmas.Close.Arrive.CcSpec.DuplicateCases
+import TcpLayer.Lemmas.Timers.WindowTaken
 
 /-! # TcpLayerTopCloseArriveAckSyncSpec: accept_ack_stage_core: the ACK stage of accept_ack on a synchronized row -/
 
@@ -89,7 +90,7 @@ theorem accept_ack_stage_core
       (arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c') ∧
       r.state = c.state ∧ r.now = c.now ∧ AcceptAckFlightPost lwE c r c' ack ∧ r.ack_owed = c.ack_owed ∧
       r.reports = c.reports ∧ r.send.fin = c.send.fin ∧ r.keep_alive_owed = c.keep_alive_owed ∧
-      r.timers.ack = c.timers.ack ∧ PersistWaited c r ∧
+      r.timers.ack = c.timers.ack ∧ PersistAcked c r ∧
       (r.timers.time_wait = c.timers.time_wait ∧ r.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
         (r.timers.wake.val = min r.timers.retransmit.val
           (min r.timers.ack.val (min r.timers.time_wait.val
@@ -194,7 +195,6 @@ theorem accept_ack_stage_core
       r.offer_timestamps = c.offer_timestamps ∧
       r.settings = c.settings ∧ r.settings.r2_ms = c.settings.r2_ms ∧
       r.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
-      r.retrans.probe_seen = c.retrans.probe_seen ∧
       r.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧
       r.send_cold.urgent = c.send_cold.urgent ∧ r.send_cold.path_mss = c.send_cold.path_mss ∧
       r.send_cold.ts_bytes_at = c.send_cold.ts_bytes_at ∧
@@ -233,7 +233,6 @@ theorem accept_ack_stage_core
         (¬ c.send.una.val < ack.val → r.send_buffer = c.send_buffer)) ∧
       (c.send.una.val < ack.val → ack.val < c.send.max.val →
         AckRtoArmed c r) ∧
-      AckProbeAnswer c r ∧
       (c.send.una.val < ack.val → AckKarnKept c r ack) ∧
       (c.send.una.val < ack.val → AckAdvancingKarn c r ack) ∧
       r.recv_buffer = c.recv_buffer ∧ r.early = c.early ∧
@@ -367,10 +366,10 @@ theorem accept_ack_stage_core
       h3_las, h3_ls, h3_ad, h3_en, h3_tbs, h3_tml, h3_ag, h3_iss, h3_una, h3_nxt,
       h3_max, h3_mw, h3_fin, h3_rcv, h3_op, h3_isn, h3_pu, h3_bnd, h3_rst,
       h3_kam, h3_utm, h3_lh, h3_kaf, h3_se, h3_gen, h3_tos, h3_hl, h3_rep, h3_ch,
-      h3_rcold, h3_alg, h3_ots, h3_r1m, h3_r2m, h3_r2sm, h3_ps, h3_nao,
+      h3_rcold, h3_alg, h3_ots, h3_r1m, h3_r2m, h3_r2sm, h3_owed, h3_nao,
       ackedUrgent, ackedPath, ackedBytesAt, ackedBytes, ackedOffset, h3_e1, h3_e2, h3_persist, h3_ack,
       h3_tw, h3_twf, h3_wake,
-      h3_win, h3_wl1, ⟨h3_wl2, h3_taken⟩, h3_buf_adv, h3_buf_keep, h3_same, ackedDuplicate, h3_deadline, h3_pa, ackedRepair, ackedMss,
+      h3_win, h3_wl1, ⟨h3_wl2, h3_taken⟩, h3_buf_adv, h3_buf_keep, h3_same, ackedDuplicate, h3_deadline, -, ackedRepair, ackedMss,
       h3_hold, h3_stop, h3_prune, h3_skkeep, h3_ecnAdv, h3_dupRun, h3_owner⟩ :=
       ack_stage_spec iR iM eR eM lwB lwE c seg ack mw' ece_on learned
         (((sack_len > 0#u8) && sack_on) ||
@@ -422,26 +421,27 @@ theorem accept_ack_stage_core
     let self4 : conn.Conn B E := TcpEffect.resendIntoClosed windowed
     -- Step 5: zwp_acked (refreshes cold_mask whenever self3.window = 0 || w4 = 0!)
     have hs5 := accept_ack_step5_zwp_acked iR iM eR eM c self3 seg w4 wl1_4 wl2_4 tk4 ed4 cm4 pa4 ret4 owes4 tm4
-      h3_cms h3_def h3_now h3_r2sm h3_ps h3_nao h4_zwp ret4_before_syn clocks4
-    obtain ⟨cm5, pa5, ret5, hs5_ok, h5_def, h5_cms, h5_r2sm, h5_ps, h5_nao,
-      h5_us, h5_prs, h5_r1, h5_probe, h5_pa, h5_zero, windowStall⟩ := hs5
-    let self5 : conn.Conn B E := { self4 with incarnation.cold_mask := cm5, incarnation.probe_answered := pa5, incarnation.retrans := ret5 }
+      h3_cms h3_def h3_now h3_r2sm h3_nao h4_zwp ret4_before_syn clocks4 (waited.frame rfl rfl rfl rfl rfl rfl rfl rfl)
+    obtain ⟨cm5, tm5, pa5, ret5, hs5_ok, h5_def, h5_cms, acks, h5_r2sm, h5_nao,
+      h5_us, h5_prs, h5_r1, h5_probe, windowStall⟩ := hs5
+    let self5 : conn.Conn B E := { self4 with
+      incarnation.cold_mask := cm5, incarnation.timers := tm5, incarnation.probe_answered := pa5, incarnation.retrans := ret5 }
     -- Step 6: arm_idle if idle_on
     have hs6 := accept_ack_step6_arm_idle iR iM eR eM self5
     obtain ⟨b5, tm6, ka6, ut6, hb5_ok, hs6_ok, h6_persist, h6_ack, h6_tw, h6_wake,
       h6_rt, h6_off, h6_on⟩ := hs6
-    have h6_ack : tm6.ack = self3.timers.ack := h6_ack.trans waited.ack
-    have h6_tw : tm6.time_wait = self3.timers.time_wait := h6_tw.trans waited.time_wait
-    have h6_rt : tm6.retransmit = self3.timers.retransmit := h6_rt.trans waited.retransmit
+    have h6_ack : tm6.ack = self3.timers.ack := h6_ack.trans acks.ack
+    have h6_tw : tm6.time_wait = self3.timers.time_wait := h6_tw.trans acks.time_wait
+    have h6_rt : tm6.retransmit = self3.timers.retransmit := h6_rt.trans acks.retransmit
     have h6_wake : (tm6.wake.val = min tm6.retransmit.val
           (min tm6.ack.val (min tm6.time_wait.val (min tm6.persist.val tm6.idle.val))) ∨
         tm6 = self3.timers) := by
       rcases h6_wake with h | rfl
       · exact .inl h
-      · exact waited.settled.symm.imp (fun h => (congrArg UScalar.val h).trans (TcpEffect.wakeOf_val _)) id
+      · exact acks.settled.symm.imp (fun h => (congrArg UScalar.val h).trans (TcpEffect.wakeOf_val _)) id
     have h6_off (off : self5.idle = .Off) :
         tm6.idle = self3.timers.idle ∧ ka6 = self5.keep_alive_at ∧ ut6 = self5.user_timeout_at :=
-      ⟨(congrArg (·.idle) (h6_off off).1).trans waited.idle, (h6_off off).2⟩
+      ⟨(congrArg (·.idle) (h6_off off).1).trans acks.idle, (h6_off off).2⟩
     let self6 : conn.Conn B E := { self5 with incarnation.timers := tm6, incarnation.keep_alive_at := ka6, incarnation.user_timeout_at := ut6 }
     have recvStorage : self6.recv_buffer = c.recv_buffer ∧ self6.early = c.early := by
       obtain ⟨stepped, hs3_plain, steppedTo⟩ := TcpEffect.start_ece_hold_choice_inv hs3_ok
@@ -535,8 +535,8 @@ theorem accept_ack_stage_core
       | None => simp
       | Queued => simp
       | Sent at' => simpa [hf] using h1
-    have basePersist : PersistWaited c self6 :=
-      waited.persist.frame h3_persist.symm h6_persist rfl rfl rfl rfl rfl
+    have basePersist : PersistAcked c self6 :=
+      acks.persist.frame h3_persist.symm h3_owed.symm h6_persist rfl rfl rfl rfl rfl rfl
     have baseAck : self6.timers.ack = c.timers.ack := h6_ack.trans h3_ack
     have baseTw : self6.timers.time_wait = c.timers.time_wait := h6_tw.trans h3_tw
     have baseWake : (tm6.wake.val = min tm6.retransmit.val
@@ -791,11 +791,6 @@ theorem accept_ack_stage_core
       · obtain ⟨s_tm, _, _, _, _, _, _, _, s_hold⟩ := h3_same adv
         exact Or.inl (eceHoldSource (s_hold.symm.trans held)
           ((congrArg conn.Timers.retransmit s_tm).symm.trans far))
-    have stageProbe : AckProbeAnswer c self6 := by
-      refine ⟨?_, fun acked hw hs => h5_zero acked hw hs⟩
-      rcases h5_pa with h | h
-      · exact Or.inl (h.trans h3_pa)
-      · exact Or.inr h
     have stageSyn (synEdge : c.incarnation.send.una = c.incarnation.send.iss)
         (adv : c.send.una.val < ack.val) :
         ∃ (x : conn.Conn B E) (valid : (RttProofs.config x.incarnation.rtt_config).Valid),
@@ -1057,11 +1052,11 @@ theorem accept_ack_stage_core
       h3_rcv, h3_now, h3_en, h3_ag, h3_tbs, h3_tml, h3_na, h3_id, h3_tsr,
       h3_las, h3_ls, h3_ad, h3_op, h3_isn, h3_pu, h3_bnd, h3_rst, h3_kam, h3_utm,
       h3_lh, h3_kaf, h3_se, h3_gen, h3_tos, h3_hl, h3_ch, h3_rcold, h3_alg, h3_ots,
-      h3_r1m, h3_r2m, h5_r2sm, h5_ps, h5_nao, h3_scu, h3_scpm, h3_sctba, h3_sctb, h3_scto,
+      h3_r1m, h3_r2m, h5_r2sm, h5_nao, h3_scu, h3_scpm, h3_sctba, h3_sctb, h3_scto,
       keptEnabled.trans h3_e1, keptEceOwed.trans h3_e2, rfl, rfl,
       ⟨fun hle => h4_upd hle, fun hlt => h4_low hlt, fun hadv => h3_buf_adv hadv,
         fun hn => h3_buf_keep hn⟩,
-      stageArmed, stageProbe, stageKept, fun adv => (advanceStage adv).2.1,
+      stageArmed, stageKept, fun adv => (advanceStage adv).2.1,
       recvStorage.1, recvStorage.2, stageHold, repair, mss,
       ⟨fun held => timerHoldKept.trans (h3_hold.trans (h2_mono held)),
         fun zero => h5_probe (Or.inr zero), stageRearm, stageStop,

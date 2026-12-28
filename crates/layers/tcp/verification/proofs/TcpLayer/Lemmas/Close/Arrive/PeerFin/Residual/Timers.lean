@@ -56,7 +56,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Lemmas.Timers.Waited
+import TcpLayer.Lemmas.Timers.WindowTaken
 
 /-! # TcpLayerTopCloseArrivePeerFinResidual: the timer and clock clauses (NotBeforeInv, ColdMaskSound, slot_wf timers) after the ACK stage -/
 
@@ -248,11 +248,9 @@ theorem peerFin_ack_stage_timers {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
       · rw [armed]; exact ⟨c.now.val, le_rfl, rtoFloorOf_deadline hrtt2 o_rlo (le_of_eq rfl)⟩
     case persFw2 =>
       intro finite
-      rcases hpers_tot with waited | hpers2
-      · obtain ⟨armedAt, before, floor⟩ := waited.floor (by rw [hnow2]) (by rw [hrtt2]; omega)
-          (hNB.persist_floor at_ c inc hact) finite
-        exact ⟨armedAt, by rwa [hnow2] at before, floor⟩
-      · exact absurd hpers2 finite
+      obtain ⟨armedAt, before, floor⟩ := hpers_tot.floor (by rw [hnow2]) (by rw [hrtt2]; omega)
+        env.probe_late (hNB.persist_floor at_ c inc hact) finite
+      exact ⟨armedAt, by rwa [hnow2] at before, floor⟩
     case idleOffFw2 =>
       intro hoff0
       obtain ⟨d_min, -, d_off, -⟩ := hNB.idle_deadlines_exact at_ c hslot
@@ -336,14 +334,14 @@ theorem peerFin_ack_stage_timers {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
       | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       | simp only [armed, TcpEffect.armedFinWait2]; split <;>
           exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have waited : PersistWaited c c2 := by
+  have waited : PersistAcked c c2 := by
     have stage : c2.send = r.send ∧ c2.now = r.now := by
       rcases hcase with h | ⟨_, ⟨_, h⟩ | ⟨_, _, _, h, _, _⟩⟩ <;> rw [h] <;>
         first
         | exact ⟨rfl, rfl⟩
         | simp only [armed, TcpEffect.armedFinWait2]; split <;> exact ⟨rfl, rfl⟩
-    exact r_pers.frame rfl hcr.2.2.2.2.2.2.1 (by rw [hcr.1]) stage.2 (by rw [stage.1]) (by rw [stage.1])
-      (by rw [stage.1])
+    exact r_pers.frame rfl rfl hcr.2.2.2.2.2.2.1 (by rw [stage.1]) (by rw [hcr.1]) stage.2 (by rw [stage.1])
+      (by rw [stage.1]) (by rw [stage.1])
   obtain ⟨old_tw, old_far⟩ := hNB.time_wait_only at_ c hslot ⟨hntw, Or.inl hfw2⟩
   have inactiveTimer (inactive : c2.state ≠ .FinWait2 ∨ c2.orphaned = false) :
       c2.timers.time_wait = seq.FAR ∧ c2.incarnation.tw_at_far = false := by
@@ -430,7 +428,7 @@ theorem peerFin_ack_stage_timers {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
   case persF =>
     intro finite
     obtain ⟨armedAt, before, floor⟩ := waited.floor (by rw [hnow2])
-      (by rw [hcr.1]; have := rRange.1; omega) (hNB.persist_floor at_ c inc hact) finite
+      (by rw [hcr.1]; have := rRange.1; omega) env.probe_late (hNB.persist_floor at_ c inc hact) finite
     exact ⟨armedAt, by rwa [hnow2] at before, floor⟩
   case wake =>
     rcases hcase with h | ⟨_, ⟨_, h⟩ | ⟨_, idl, w, h, _, hwv⟩⟩

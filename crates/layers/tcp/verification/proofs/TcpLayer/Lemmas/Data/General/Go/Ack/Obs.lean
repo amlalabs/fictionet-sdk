@@ -337,30 +337,30 @@ theorem kaOwedRxsDue_of_alive_sync {Bf Rn : Type}
       (procInc inc (Entry.received x m :: es)) := by
   intro hft _ _ hpos
   have h1 := (halive hft).1
-  have hcw := cwndOnly_proj hes
   have h0 : keepAlivesUnanswered (procInc inc (Entry.received x m :: es)).agreed
-      (procInc inc (Entry.received x m :: es)).proto = 0 := by
-    rw [proto_procInc]
-    have step1 : keepAlivesUnanswered (procInc inc (Entry.received x m :: es)).agreed
-        (inc.proto ++ [.received x]) = 0 := by
+      (entries (procInc inc (Entry.received x m :: es)).log) = 0 := by
+    rw [procInc_entries]
+    have base : keepAlivesUnanswered (procInc inc (Entry.received x m :: es)).agreed
+        (entries inc.log ++ [Entry.received x m]) = 0 := by
       unfold keepAlivesUnanswered
-      rw [withPrefix_snoc, List.foldl_append]
+      rw [prefixes_append_singleton, List.foldl_append]
       simp [hact]
-    have aux : ∀ p, CwndOnly p →
+    have aux : ∀ p : List (Entry Msg), (∀ e ∈ p, ReactEntry e) →
         keepAlivesUnanswered (procInc inc (Entry.received x m :: es)).agreed
-          ((inc.proto ++ [.received x]) ++ p) = 0 := by
+          ((entries inc.log ++ [Entry.received x m]) ++ p) = 0 := by
       intro p hp
       induction p using List.reverseRecOn with
       | nil => rwa [List.append_nil]
       | append_singleton w e ih =>
-        have hw : CwndOnly w := fun u hu => hp u (List.mem_append_left [e] hu)
-        obtain ⟨t, rfl⟩ := hp e (List.mem_append_right _ List.mem_cons_self)
+        have hw : ∀ u ∈ w, ReactEntry u := fun u hu => hp u (List.mem_append_left [e] hu)
+        have he := hp e (List.mem_append_right _ List.mem_cons_self)
         rw [← List.append_assoc]
         have := ih hw
         unfold keepAlivesUnanswered at this ⊢
-        rw [withPrefix_snoc, List.foldl_append]
-        exact this
-    exact aux (proj es) hcw
+        rw [prefixes_append_singleton, List.foldl_append]
+        rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
+          simpa using this
+    simpa using aux es hes
   rw [h0] at h1
   omega
 

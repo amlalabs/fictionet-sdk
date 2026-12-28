@@ -19,12 +19,14 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Data.General.Go.Proc.Alive
 import TcpLayer.Lemmas.Handshake.EstRxTrace.AnyAbortCallEstBurst
 import TcpLayer.Lemmas.Handshake.PreEstRxTrace.ValidTraceUntimedSnocRx
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Cong.Fns
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Rtt.Fns
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Facts.ArmIdleResult
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Facts.SynAckOfferedRowFacts
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Kept
@@ -38,7 +40,6 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Congestion.Constants
 import TcpLayer.Effect.Congestion.InitialWindow
 import TcpLayer.Effect.Congestion.Opened
-import TcpLayer.Effect.Arrive.ReceiveMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -349,38 +350,54 @@ theorem wnd_synAcked_noProc (a : Agreed) :
 
 /-- No keep-alive is unanswered while no segment is processed: a keep-alive
 is sent only once our SYN is acknowledged (`keepAliveForm`). -/
-theorem keepAlivesUnanswered_noProc_zero (a : Agreed) {p : List Event} (hnp : NoProc p) :
-    keepAlivesUnanswered a p = 0 := by
+theorem keepAlivesUnanswered_noProc_zero {M : Type} (a : Agreed) {tr : List (Entry M)}
+    (hnp : NoProc (proj tr)) : keepAlivesUnanswered a tr = 0 := by
   unfold keepAlivesUnanswered
   apply TcpLayerTopHandshakeSynSentEstKept.foldl_keep
   intro pe hpe acc
+  have hq := TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_pe1 hnp hpe
+  have hmem : pe.2 ∈ tr :=
+    (TcpLayerTopHandshakeSynSentAgreedRttFns.prefix_of_mem_prefixes hpe).subset
+      (List.mem_append_right _ (List.mem_singleton_self _))
   obtain ⟨q, e⟩ := pe
-  have hq : NoProc q :=
-    TcpLayerTopHandshakeSynSentAgreedEventCommon.noProc_fst_of_mem_withPrefix hnp hpe
-  have hqe : NoProc (q ++ [e]) :=
-    TcpLayerTopHandshakeSynSentAgreedEventCommon.noProc_of_mem_withPrefix hnp hpe
   cases e with
-  | sent s =>
-    have hf : keepAliveForm (sndState a q) s.seg = false := by
+  | sent s _ =>
+    have hf : keepAliveForm (sndState a (proj q)) s.seg = false := by
       unfold keepAliveForm
-      simp [(wnd_synAcked_noProc a q hq).2]
+      simp [(wnd_synAcked_noProc a (proj q) hq).2]
     simp [hf]
-  | received r =>
-    have hb : (r.d.action == .process) = false := beq_false_of_ne (noProc_snoc_received hqe)
+  | received r _ =>
+    have hb : (r.d.action == .process) = false :=
+      beq_false_of_ne (TcpLayerTopHandshakeSynSentAgreedRttFns.received_not_process hnp hmem)
     simp [hb]
   | _ => rfl
 
-theorem keepAlivesUnanswered_snoc_proc (a : Agreed) (p : List Event) (x : Rx)
-    (hact : x.d.action = .process) : keepAlivesUnanswered a (p ++ [.received x]) = 0 := by
-  unfold keepAlivesUnanswered
-  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
-  simp [hact]
+/-- No keep-alive is unanswered just after a processed arrival. -/
+theorem keepAlivesUnanswered_snoc_proc (a : Agreed) (tr : List (Entry Msg)) (x : Rx) {m : RecvMore}
+    (hact : x.d.action = .process) : keepAlivesUnanswered a (tr ++ [.received x m]) = 0 :=
+  TcpLayerTopDataGeneralGoProcAlive.keepAlivesUnanswered_proc a tr [] x m hact (fun _ h => by cases h)
 
-theorem lastKeepAliveTime_snoc_proc (a : Agreed) (p : List Event) (x : Rx)
-    (hact : x.d.action = .process) : lastKeepAliveTime a (p ++ [.received x]) = none := by
-  unfold lastKeepAliveTime
-  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
-  simp [hact]
+/-- No keep-alive time is left just after a processed arrival. -/
+theorem lastKeepAliveTime_snoc_proc (a : Agreed) (tr : List (Entry Msg)) (x : Rx) {m : RecvMore}
+    (hact : x.d.action = .process) : lastKeepAliveTime a (tr ++ [.received x m]) = none :=
+  TcpLayerTopDataGeneralGoProcAlive.lastKeepAliveTime_proc a tr [] x m hact (fun _ h => by cases h)
+
+/-- No keep-alive is unanswered once the SYN,ACK is processed: the burst it adds is the
+processed arrival followed by entries that are not segments. -/
+theorem keepAlivesUnanswered_estBurst (a : Agreed) (tr : List (Entry Msg)) (x : Rx)
+    {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
+    (hact : x.d.action = .process) :
+    keepAlivesUnanswered a (tr ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg urg) = 0 :=
+  TcpLayerTopDataGeneralGoProcAlive.keepAlivesUnanswered_proc a tr _ x m hact
+    (by intro e he; cases rtt <;> cases urg <;> simp [proj, Entry.event?] at he)
+
+/-- The SYN,ACK, once processed, leaves no keep-alive time: same burst as above. -/
+theorem lastKeepAliveTime_estBurst (a : Agreed) (tr : List (Entry Msg)) (x : Rx)
+    {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
+    (hact : x.d.action = .process) :
+    lastKeepAliveTime a (tr ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg urg) = none :=
+  TcpLayerTopDataGeneralGoProcAlive.lastKeepAliveTime_proc a tr _ x m hact
+    (by intro e he; cases rtt <;> cases urg <;> simp [proj, Entry.event?] at he)
 
 /-- No zero-window probe has been sent before any segment is processed (no
 window adopted, so none is zero), so none is answered. -/

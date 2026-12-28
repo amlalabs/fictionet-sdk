@@ -89,7 +89,7 @@ theorem accept_ack_stage_detail_spec
       arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c') ∧
       r.state = c.state ∧ r.now = c.now ∧ AcceptAckFlightPost lwE c r c' ack ∧ r.ack_owed = c.ack_owed ∧
       r.reports = c.reports ∧ r.send.fin = c.send.fin ∧ r.keep_alive_owed = c.keep_alive_owed ∧
-      r.timers.ack = c.timers.ack ∧ PersistWaited c r ∧
+      r.timers.ack = c.timers.ack ∧ PersistAcked c r ∧
       (r.timers.time_wait = c.timers.time_wait ∧ r.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
         (r.timers.wake.val = min r.timers.retransmit.val
           (min r.timers.ack.val (min r.timers.time_wait.val
@@ -195,7 +195,7 @@ theorem arrive_ack_with_stage_detail_spec
       arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c') ∧
       r.state = c.state ∧ r.now = c.now ∧ AcceptAckFlightPost lwE c r c' ack ∧ r.ack_owed = c.ack_owed ∧
       r.reports = c.reports ∧ r.send.fin = c.send.fin ∧ r.keep_alive_owed = c.keep_alive_owed ∧
-      r.timers.ack = c.timers.ack ∧ PersistWaited c r ∧
+      r.timers.ack = c.timers.ack ∧ PersistAcked c r ∧
       (r.timers.time_wait = c.timers.time_wait ∧ r.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
         (r.timers.wake.val = min r.timers.retransmit.val
           (min r.timers.ack.val (min r.timers.time_wait.val
@@ -420,7 +420,7 @@ theorem arrive_ack_with_nonadvancing_resend_spec
     iR iM eR eM c seg sack sack_len ack lifted inside notSynReceived
   have synAck : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) :=
     fun h => notAdvancing h.2
-  obtain ⟨step, c', r, ⟨hacc, -⟩, after, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, frame⟩ :=
+  obtain ⟨step, c', r, ⟨hacc, -⟩, after, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, frame⟩ :=
     accept_ack_stage_core iR iM eR eM lwB lwE c seg sack sack_len ack hir hstate hcms
       hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf
       hvalid hbound hflight_usize

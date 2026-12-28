@@ -45,7 +45,6 @@ structure SeatedFacts (c : conn.Conn Bf Rn) : Prop where
   sendFin : c.send.fin = .None
   recvFin : c.recv.fin = false
   probeSeen : c.retrans.probe_seen = false
-  probeAt : c.retrans.probe_at = seq.FAR
   probeAnswered : c.probe_answered = .No
   probes : c.probes_unanswered = 0#u8
   firstSynAck : c.send_cold.first_syn_ack = .Gone
@@ -173,7 +172,6 @@ theorem Run.seatedFacts
       sendFin := acc.fin
       recvFin := acc.rfin
       probeSeen := acc.probeSeen
-      probeAt := acc.probeAt
       probeAnswered := acc.probeAnswered
       probes := acc.probes
       firstSynAck := by

@@ -5,6 +5,7 @@ import RfcFormTcpHost.Facts4
 import TcpLayer.Lemmas.AckStay
 import TcpLayer.Lemmas.Handshake.Icmp.Trace.ValidTraceUntimedSnocClosedAbort
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
+import TcpLayer.Lemmas.Log.ProbeTimedOut
 
 open TcpProtoSpec
 open TcpLayerTopHandshakeUserTrace
@@ -46,6 +47,8 @@ theorem noPending_append2_icmp
     ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> (intro h; cases h))⟩
   have hne_timer : ∀ ti, e1 ≠ .timerExpired ti ∧ e2 ≠ .timerExpired ti := fun ti =>
     ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> (intro h; cases h))⟩
+  have hne_probe : ∀ ti, e1 ≠ .probeExpired ti ∧ e2 ≠ .probeExpired ti := fun ti =>
+    ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> (intro h; cases h))⟩
   have hne_loss : ∀ ti y, e1 ≠ .lossDetected ti y ∧ e2 ≠ .lossDetected ti y := fun ti y =>
     ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> (intro h; cases h))⟩
   have hne_rtt : ∀ ti r, e1 ≠ .rtt ti r ∧ e2 ≠ .rtt ti r := fun ti r =>
@@ -70,9 +73,9 @@ theorem noPending_append2_icmp
       · rcases hc with rfl | rfl <;> (intro h; cases h)
       · rcases hc with rfl | rfl <;> (intro h; cases h))⟩
   rcases hno with
-    ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
+    ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2, hNoProbe,
      hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i x m hi hact
     have hilt := lt_of_getElem?_append2_ne hi (hne_recv x m).1.symm (hne_recv x m).2.symm
     rw [getElem?_append2_lt hilt] at hi
@@ -119,6 +122,13 @@ theorem noPending_append2_icmp
     rw [take_append2_le tr e1 e2 (by omega)] at heo hr2 hreach hpa
     have := hNoR2 i ti hi y heo r2 hr2 hreach hpa
     simp only [tr', List.length_append, List.length_cons, List.length_nil]; omega
+  · intro i ti hi r2 hr2 hreach hpa
+    have hilt := hi.expired.elim (fun hi => lt_of_getElem?_append2_ne hi (hne_timer ti).1.symm (hne_timer ti).2.symm)
+      fun hi => lt_of_getElem?_append2_ne hi (hne_probe ti).1.symm (hne_probe ti).2.symm
+    rw [probeTimedOut_append hilt] at hi
+    rw [take_append2_le tr e1 e2 (by omega)] at hr2 hreach hpa
+    have := hNoProbe i ti hi r2 hr2 hreach hpa
+    simp only [tr', List.length_append, List.length_cons, List.length_nil]; omega
   · intro i ti y hi hep
     have hilt := lt_of_getElem?_append2_ne hi (hne_loss ti y).1.symm (hne_loss ti y).2.symm
     rw [getElem?_append2_lt hilt] at hi
@@ -158,7 +168,10 @@ theorem noPending_append2_icmp
     exact ⟨k, hik, by rwa [reactionEnd_append2_nonReaction tr e1 e2 hnr1 hjlt], tk, r,
       by rwa [getElem?_append2_lt hklt]⟩
   · intro i ti hi hexp
-    have hilt := lt_of_getElem?_append2_ne hi (hne_timer ti).1.symm (hne_timer ti).2.symm
+    have hilt : i < tr.length := by
+      rcases hi with hi | hi
+      · exact lt_of_getElem?_append2_ne hi (hne_timer ti).1.symm (hne_timer ti).2.symm
+      · exact lt_of_getElem?_append2_ne hi (hne_probe ti).1.symm (hne_probe ti).2.symm
     rw [getElem?_append2_lt hilt] at hi
     rw [take_append2_le tr e1 e2 (by omega)] at hexp
     have := hNoUtExp i ti hi hexp

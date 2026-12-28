@@ -284,7 +284,9 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
     dsimp only at matched; rw [pairEq] at matched
     obtain ⟨hproto', hinc'_ok, hrm_new⟩ := matched
     have takenMatches : RowMatchesInc curMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm taken inc' :=
-      { hrm_new with }
+      { hrm_new with
+        window_probe_sync := hrm_new.window_probe_sync.row_frame (fun four up => ⟨four, up⟩) rfl
+          (TcpEffect.probing_frame rfl rfl) }
     have lastNew : (init ++ [inc']).getLast? = some inc' := by simp
     have takenFrame := mtu_accepted_syn_row_frame hrows0 hnb0 hslot hlis hacc
       (by rw [← rel.clock_inv.key_eq]; exact htsOffset) lastNew takenMatches

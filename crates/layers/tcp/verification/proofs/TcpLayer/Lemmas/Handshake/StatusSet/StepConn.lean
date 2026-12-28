@@ -81,8 +81,9 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
         (slotRecordId i row) (sameStateUserRow uc shape) next ∧
       OrphanReleaseRecorded (sameStateUserRow uc shape) (entries next.log))
     (hretry : shape.retrans.retry_since = row.retrans.retry_since)
-    (hr2 : TcpLayerTopStreamResendGate.R2Blocked row eff → shape.owes = true ∨
-      TcpLayerTopStreamResendGate.R2Blocked shape eff := by exact fun held => .inr held)
+    (hr2 : ∀ clock : U64, shape.now.val ≤ clock.val → clock.val ≤ eff.val →
+      TcpLayerTopStreamResendGate.R2Blocked row clock → shape.owes = true ∨
+        TcpLayerTopStreamResendGate.R2Blocked shape clock := by exact fun _ _ _ => .inr)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
@@ -213,45 +214,6 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
   have quietEv : ev.sizeQuiet = true := by
     show CallsEv.sizeQuiet (if uc = .release then .release t nm false else .host he) = true
     split <;> rfl
-  have hAllow' : r.Allowed (l ++ [ev]) := by
-    obtain ⟨_, hq, hp, _, hicmp, _⟩ := hRel.kept.allowed
-    refine ⟨⟨cs', hreads'⟩, by rwa [howed_eq], by rwa [hrep_eq], hnd', ?_, ?_, ?_⟩
-    · exact unmatchedIcmpOk_append hicmp (by
-        intro x hx ti error
-        rw [List.mem_singleton] at hx
-        subst x
-        exact noIcmp ti error)
-    · exact TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl
-    · exact pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2
-        (fun x hx => by rw [List.mem_singleton] at hx; subst hx; exact quietEv)
-        (fun x hx => by
-          rw [List.mem_singleton] at hx; subst hx
-          show CallsEv.receiveQuiet (if uc = .release then .release t nm false else .host he) = true
-          split <;> rfl)
-  have hKept' : Kept r tcpReading (l ++ [ev]) (h ++ xs) := by
-    have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := hRel.kept.below
-    have ka : l.flatMap CallsEv.above = tookAbove tcpReading [] h := hRel.kept.above
-    refine ⟨hAllow', ?_, ?_, ?_, ?_⟩
-    · show (l ++ [ev]).flatMap CallsEv.below = tookBelow tcpReading [] (h ++ xs)
-      rw [List.flatMap_append, kb, tookBelow_append, List.nil_append, hbelow]
-      by_cases eq : uc = .release <;>
-        simp [ev, eq, he, tg, CallsEv.below, HostEv.below, Tagged.below, TcpProtoSpec.Ev.below]
-    · show (l ++ [ev]).flatMap CallsEv.above = tookAbove tcpReading [] (h ++ xs)
-      rw [List.flatMap_append, ka, tookAbove_append, List.nil_append, habove]
-      by_cases eq : uc = .release
-      · subst uc; rfl
-      · simp [ev, eq, he, tg, nm, CallsEv.above, HostEv.above, Tagged.above, TcpProtoSpec.Ev.above]
-    · show List.Forall₂ tcpReading.up (ups (h ++ xs)) ((l ++ [ev]).flatMap CallsEv.up)
-      rw [ups_append, List.flatMap_append]
-      apply forall₂_append hRel.kept.up
-      by_cases eq : uc = .release
-      · subst uc; exact hup
-      · simpa [ev, eq, CallsEv.up] using hup
-    · show List.Forall₂ tcpReading.down (downs (h ++ xs)) ((l ++ [ev]).flatMap CallsEv.down)
-      rw [downs_append, List.flatMap_append, hdown]
-      apply forall₂_append hRel.kept.down
-      by_cases eq : uc = .release <;>
-        simp [ev, eq, he, tg, CallsEv.down, HostEv.down, Tagged.down, TcpProtoSpec.Ev.down]
   have hslot_cases : ∀ j rj, SlotSome mem s' j rj ↔
       (i = j ∧ row' = rj) ∨ (j ≠ i ∧ SlotSome mem s j rj) := by
     intro j rj
@@ -478,6 +440,8 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
       (sends := hrows.sends_covered.quiet (inc' := inc') (added := []) (fun n => (hnames_iff n).mp) hcs_nm
         (by simp [cs']) (fun n ne _ => by simp [cs', ne]) rfl
         (by rw [hinc'_proto, List.append_nil]))
+      (kept := hrows.timers_kept.records_key currentFrame |>.append
+        (quiet_keeps_none (List.forall_mem_singleton.mpr quietEv)))
       (firsts := hrows.first_values.sends (inc' := inc') (added := []) (fun n => (hnames_iff n).mp) hcs_nm
         (by simp [cs']) (fun n ne _ => by simp [cs', ne]) rfl
         (by rw [hinc'_proto, List.append_nil])) (fun _ hmem => (hnames_iff _).mp hmem)
@@ -532,8 +496,8 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
               hwf_i.initial_none.of_frame (by rw [hpres.send])
                 (by have same := congrArg conn.SendCold.iw_sent hpres.send_cold; exact same) (by rw [hpres.send]),
               by
-                change UnconnectedEmpty shape.state shape.send_buffer.len
-                rw [hpres.state, hpres.send_buffer]; exact hwf_i.unconnected_empty,
+                change UnconnectedEmpty shape.state shape.send_buffer.len shape.retrans.first_handoff
+                rw [hpres.state, hpres.send_buffer, hpres.retrans_first]; exact hwf_i.unconnected_empty,
               by
                 change DeferredFirst shape.retrans.first_handoff shape.send.una shape.send.max
                 rw [hpres.retrans_first, hpres.send]; exact hwf_i.deferred_first⟩
@@ -653,6 +617,45 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
           · have hne_id := hslot_ne_nm j rj hji ha0.1
             have hre := hrows.reopen_saved_sync j rj c0 ha0 hftw
             simpa [cs', hne_id] using hre })
+  have hAllow' : r.Allowed (l ++ [ev]) := by
+    obtain ⟨_, hq, hp, _, hicmp, _⟩ := hRel.kept.allowed
+    refine ⟨⟨cs', hreads', hrows'.timers_kept⟩, by rwa [howed_eq], by rwa [hrep_eq], hnd', ?_, ?_, ?_⟩
+    · exact unmatchedIcmpOk_append hicmp (by
+        intro x hx ti error
+        rw [List.mem_singleton] at hx
+        subst x
+        exact noIcmp ti error)
+    · exact TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl
+    · exact pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2
+        (fun x hx => by rw [List.mem_singleton] at hx; subst hx; exact quietEv)
+        (fun x hx => by
+          rw [List.mem_singleton] at hx; subst hx
+          show CallsEv.receiveQuiet (if uc = .release then .release t nm false else .host he) = true
+          split <;> rfl)
+  have hKept' : Kept r tcpReading (l ++ [ev]) (h ++ xs) := by
+    have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := hRel.kept.below
+    have ka : l.flatMap CallsEv.above = tookAbove tcpReading [] h := hRel.kept.above
+    refine ⟨hAllow', ?_, ?_, ?_, ?_⟩
+    · show (l ++ [ev]).flatMap CallsEv.below = tookBelow tcpReading [] (h ++ xs)
+      rw [List.flatMap_append, kb, tookBelow_append, List.nil_append, hbelow]
+      by_cases eq : uc = .release <;>
+        simp [ev, eq, he, tg, CallsEv.below, HostEv.below, Tagged.below, TcpProtoSpec.Ev.below]
+    · show (l ++ [ev]).flatMap CallsEv.above = tookAbove tcpReading [] (h ++ xs)
+      rw [List.flatMap_append, ka, tookAbove_append, List.nil_append, habove]
+      by_cases eq : uc = .release
+      · subst uc; rfl
+      · simp [ev, eq, he, tg, nm, CallsEv.above, HostEv.above, Tagged.above, TcpProtoSpec.Ev.above]
+    · show List.Forall₂ tcpReading.up (ups (h ++ xs)) ((l ++ [ev]).flatMap CallsEv.up)
+      rw [ups_append, List.flatMap_append]
+      apply forall₂_append hRel.kept.up
+      by_cases eq : uc = .release
+      · subst uc; exact hup
+      · simpa [ev, eq, CallsEv.up] using hup
+    · show List.Forall₂ tcpReading.down (downs (h ++ xs)) ((l ++ [ev]).flatMap CallsEv.down)
+      rw [downs_append, List.flatMap_append, hdown]
+      apply forall₂_append hRel.kept.down
+      by_cases eq : uc = .release <;>
+        simp [ev, eq, he, tg, CallsEv.down, HostEv.down, Tagged.down, TcpProtoSpec.Ev.down]
   have timerInv : NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev]) ∧
       DueInv deviceMtu mem laws s' cs' (l ++ [ev]) := by as_aux_lemma =>
     constructor
@@ -743,10 +746,10 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
             · exact .inl (hpres.changedDue hretry hdue ⟨hslot, hne_cl, hinc_last, hrm⟩ (by rw [hf_clk]; exact hclk_le)
                   (fun _ _ => List.mem_append_left _) rfl hinc'_proto (by
                     rw [hinc'_entries]
-                    exact hpres.window_waits (((hdue.window_waits i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).host hrows
+                    exact hpres.window_waits (hr2 _ (Nat.le_refl _) hnow_le) (((hdue.window_waits i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).host hrows
                       (hRel.clock_inv.row_now_le i row hslot) ⟨hslot, hne_cl, hinc_last, hrm⟩ (es := [.user t uc])
                       (by simpa using waitQuiet_user huc) (by simpa [Entry.time, ht_eq_eff] using hclk_le)).of_frame id (now := hnow_ge)))
-                  (by rw [hf_clk]; exact (hdue.resend_kept i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_setting hpres hclk_le hnow_ge hr2
+                  (by rw [hf_clk]; exact (hdue.resend_kept i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_setting hpres hclk_le hnow_ge (hr2 _ hnow_le (Nat.le_refl _))
                         (TcpLayerLetGo.answered_kept hinc'_entries (by simp) (by rw [hinc'_proto]; exact fun _ => id))))
             · exact .inr ha0)
           (fun j rj hsj hne => by
@@ -799,7 +802,11 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · have past := hRel.host_queue.deferred_timers i row hslot
                   (by rwa [← hpres.state]) (hpres.deferred_back hcd)
-                refine ⟨?_, fun tw => past.closing.frame hpres.state (closingTw tw).1 (closingTw tw).2 tw⟩
+                refine ⟨?_, fun tw => past.closing.frame hpres.state (closingTw tw).1 (closingTw tw).2 tw,
+                  past.probe.frame hpres.state
+                    (TcpEffect.probing_frame hpres.send (congrArg (·.len) hpres.send_buffer)).symm.trans
+                    (Prod.mk.inj hpres.retrans_probes).1 hpres.retrans_una (TcpEffect.rtoMs_congr hpres.rtt)
+                    (.inl hpres.timer_persist)⟩
                 change shape.send.una.val < shape.send.max.val ∨ shape.retrans.first_handoff = .Deferred →
                   _ < shape.timers.retransmit.val
                 rw [hpres.send, hpres.retrans_first, hpres.timer_retx]

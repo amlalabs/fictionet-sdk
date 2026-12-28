@@ -1,6 +1,9 @@
+import TcpLayer.Lemmas.OpenGo.Reads.ProbeAfterAck
 import TcpLayer.Lemmas.Row.Edge.GoEdge
 import TcpLayer.Lemmas.OurSynsWs
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Arrive.AckProbes
+import TcpLayer.Inv.TopInv.RowDefs.WindowProbeSync
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -225,7 +228,7 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
       f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
       f ≠ .ack_allowance_sync → f ≠ .sent_before → f ≠ .rto_sync →
       f ≠ .retrans_timer_ge_lastSend → f ≠ .retrans_sync → f ≠ .urgent_sync →
-      f ≠ .last_send_rto → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
+      f ≠ .last_send_rto → f ≠ .unacked_rx_le → f ≠ .window_probe_sync →
       f ≠ .early_last_newest → f ≠ .ka_owed_rxs_due → f ≠ .invalid_ack_sync →
       f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- the other clauses of `ProcRowOk`
@@ -325,7 +328,8 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
   have a_sfin : c2.send.fin = c.send.fin := a_after.fin
   have a_una' : c2.send.una = ack := by rw [a_una]; simp [hadv]
   obtain ⟨t_rt, -, -, t_wake, t_send, t_now, t_st, t_rtt, t_cfg, t_retrans, t_os, t_reopen,
-    t_idle, t_kam, t_utm, -, t_cold, ackTail, -, -, storageFrame, t_off, t_on, -, -⟩ :=
+    t_idle, t_kam, t_utm, -, t_cold, ackTail, -, -, storageFrame, t_off, t_on, -, -,
+    t_ans⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
       hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept
       hrfin hgeometry hfin hverd hbytes
@@ -451,9 +455,6 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hagreed, hproto, o_up]
   have hph1 : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized := by
     unfold phase; simp [t_est']
-  have hProbeAt : c'.retrans.probe_at = c.retrans.probe_at := by
-    rw [t_retrans]
-    exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hgo
   obtain ⟨⟨owner, sameEnd, _⟩, release⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.orphan_release_after_open_ack (l' := l') (nm' := slotRecordId at_ c')
       env hmatch0 hft hgo ackTail (by rw [hentries, List.append_assoc])
@@ -468,7 +469,7 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
         | exact (hps rfl).elim
         | simp only [TcpLayerTopFrame.Part.Same, t_ends, k_now, t_agr, k_iss, k_max,
             k_sfin, k_idle, k_kam, k_utm, storageFrame.repair, hNagle, hCubic, hR2,
-            hReports, hTos, hHop, hOpened, hProbeAt, owner, sameEnd, hLport, Nat.le_refl]
+            hReports, hTos, hHop, hOpened, owner, sameEnd, hLport, Nat.le_refl]
     have hlog : ∀ o ∈ advRowKept, o.Kept deviceMtu (slotRecordId at_ c) l inc l'
         ((Entry.received x m :: es).map Ev.entry) := by
       intro o ho
@@ -487,6 +488,11 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
       (by rcases ht' with e | e | e <;> rw [e] <;> nofun)
       (by rcases ht' with e | e | e <;> rw [e] <;> nofun)
       (by rw [hx]; rfl) hact_x (by rw [hx]; rfl) (by rw [hx]; rfl) m hes
+    have probes := TcpLayerTopOpenGoReads.probe_fields_after_ack env hmatch0 hiss_max0
+      (by rw [hx]; exact hseg) (by rw [hx]; exact hack) hact_x hgo
+      ⟨t_send, congrArg (·.1.2) ackTail, t_retrans, t_ans⟩
+      (hinc' ▸ hsnd) hes
+    rw [← hinc'] at probes
     have hrest : ∀ f : Fld, f.Touched advRowChanged advRowKept = true →
         f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
       frame_rest
@@ -504,33 +510,7 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
             · exact (hissRow hia).shift
             · exact hshift_of hia)
           hseg hack (by rw [hx]; rfl) hact_x hgo t_send hes
-      case probe_at_sync =>
-        have hntw : c.state ≠ .TimeWait := by
-          intro h0; have h1 := hest.takesText; rw [h0] at h1; rcases h1 with e | e | e <;> cases e
-        refine TcpLayerTopFrame.probeAt_advance hmatch0.probe_at_sync hft hntw hProbeAt
-          (by rw [k_una]; exact hadv)
-          (by intro h0; rw [h0] at ht'; rcases ht' with e | e | e <;> cases e)
-          (fun e => by rcases ht' with e' | e' | e' <;> rw [e'] at e <;> rcases e with e | e <;> cases e) ?_
-        rw [hagreed, hproto,
-          TcpLayerTopDataGeneralGoAdvRow.cwnd_list (TcpLayerTopInv.probeLatched inc.agreed)
-            (fun q t => TcpLayerTopInv.probeLatched_snoc_of _ q _
-              (fun _ h0 => by cases h0) (fun _ h0 => by cases h0) (fun _ _ h0 => by cases h0)) _ _ hws]
-        refine TcpLayerTopInv.probeLatched_snoc_received_false _ _ _ ?_
-        have hft' : HasFourTuple c'.state := by
-          rcases ht' with e | e | e <;> rw [e] <;> trivial
-        have hlt_max : c'.send.iss.val < c'.send.max.val := by
-          rw [k_iss, k_max]; exact hiss_max0
-        have hs1 := (hsnd hft' hlt_max).2.1
-        rw [hagreed, hproto,
-          (TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x (proj es) hws).1,
-          ← TcpLayerTopDataUserHelpers.sndState_snoc] at hs1
-        rw [hs1, env.snd_una, k_una]
-        intro heq
-        have hto := congrArg UInt32.toNat heq
-        simp only [UInt32.toNat_ofNat'] at hto
-        have hsr := ((hRows.slot_wf at_ c hslot).connected hft).send_room.1
-        have hle_max : ack.val ≤ c.send.max.val := hrange.2
-        omega
+      case window_probe_sync => exact probes
       case written_eq =>
         rw [hinc']; exact hsend_fields.1
       case send_buf_bytes =>

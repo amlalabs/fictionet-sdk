@@ -115,7 +115,7 @@ theorem dialledRow_of_open (rel : TcpRel mem laws config key cookieKey deviceMtu
   have openFirst := let ⟨_, _, base, _⟩ := rel; base.opened.first (tcpNameId nm)
   obtain ⟨cs, z, own, rows, last, now_⟩ := dial_last rel opened
   have named := mem_names_of_conn_mem opened
-  obtain ⟨c, active, -⟩ := TcpLayerAcceptance.active_of_open rows slot open_
+  obtain ⟨c, active, -⟩ := TcpLayerTopInv.active_of_open rows slot open_
   have is : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [same]
   obtain rfl : c = z := Option.some.inj ((is ▸ active.2.2.1).symm.trans last)
   have going := active.2.2.2.not_ended

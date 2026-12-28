@@ -120,9 +120,17 @@ private theorem deferredProbe_none_of_no_regime (a : Agreed) {tr : List (Entry M
   have hz := noRegime (q, e) hpe
   cases e with
   | lowerDeferred t s syn =>
+    cases acc with
+    | some origin => simpa [hz] using hacc
+    | none =>
+      dsimp only
+      split
+      · simp [hz]
+      · rfl
+  | sent x n =>
     dsimp only
     split
-    · simp [hz]
+    · rfl
     · exact hacc
   | wire w =>
     cases w <;> first | rfl | exact hacc
@@ -325,7 +333,7 @@ theorem crossing_alive_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
   simp only [Fld.holds] at hold hpu
   have hp0 : row.probe_answered = conn.Answered.No := hpu hft huna0
   have hk0 := TcpLayerTopHandshakeSynSentEstFields.keepAlivesUnanswered_noProc_zero inc.agreed hnp
-  simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
+  simp only [Fld.holds, crossingInc_agreed, crossingInc_proto, TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries]
   intro _
   refine ⟨?_, fun hi => ?_, fun _ => ?_, fun _ t0 h0 => (by
     rw [TcpLayerTopHandshakeSynSentEstFields.lastKeepAliveTime_snoc_proc _ _ _ hact] at h0; cases h0),

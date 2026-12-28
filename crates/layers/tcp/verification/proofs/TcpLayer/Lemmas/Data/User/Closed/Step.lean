@@ -208,11 +208,6 @@ theorem closed_dataUser_step
     rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl
   obtain ⟨ost, host, hlen_o, hrep_o, hnod_o, hab_l, hab_r⟩ := hqueue.owed_match
   obtain ⟨prs, hprs, hnod_p, hpend_p, hmem_p⟩ := hqueue.pending_reports_match
-  have hallowed : r.Allowed (l ++ [ev]) :=
-    ⟨⟨cs', hreads'⟩, ⟨ost, owedState_snoc_host host hnod_hev⟩,
-     ⟨prs, pendingReports_snoc_host hprs⟩, hnd', unmatchedIcmpOk_append unmatched (by simp [ev]),
-     TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathAndReceiveOk_append pathOk (by simp [ev, CallsEv.sizeQuiet])⟩
   have hslot_rel : ∀ i r0, SlotSome mem s' i r0 →
       (i = nm.row ∧ row' = r0) ∨ (i ≠ nm.row ∧ SlotSome mem s i r0) := by
     intro i r0 hs'
@@ -388,8 +383,7 @@ theorem closed_dataUser_step
       rw [hda]
       rcases hslot_rel i r0 hs' with ⟨hieq, hreq⟩ | ⟨_, hs⟩
       · subst hieq; subst hreq
-        exact (hqueue.deferred_timers nm.row row hslot (hr_state ▸ hne) (hr_def ▸ hdef)).frame
-          hr_state (by rw [hr_timers]) hr_tw_at_far (by rw [hr_timers]) (by rw [shape]; exact id)
+        exact absurd (hr_state.trans closed) hne
       · exact hqueue.deferred_timers i r0 hs hne hdef
     · intro hrf i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hieq, hreq⟩ | ⟨_, hs⟩
@@ -472,6 +466,7 @@ theorem closed_dataUser_step
       (sends := hrows.sends_covered.quiet (inc' := last') (added := []) (fun n => (hnames_eq n).mp) hcs_nm
         (by simp [cs', last', withEntry]) (fun n ne _ => by simp [cs', ne]) rfl
         (by rw [hproto_last', List.append_nil]))
+      (kept := hrows.timers_kept.records_key currentFrame |>.append)
       (firsts := hrows.first_values.sends (inc' := last') (added := []) (fun n => (hnames_eq n).mp) hcs_nm
         (by simp [cs', last', withEntry]) (fun n ne _ => by simp [cs', ne]) rfl
         (by rw [hproto_last', List.append_nil]))
@@ -525,6 +520,11 @@ theorem closed_dataUser_step
         · rw [closed'] at hf2; exact hf2.elim
         · exact hrows.unique_tcb i j r1 r2 hne h1 h2 hf1 hf2
     · exact fun i r0 inc' active => (hall i r0 active.1).reopen_saved_sync inc' active.2
+  have hallowed : r.Allowed (l ++ [ev]) :=
+    ⟨⟨cs', hreads', hrows'.timers_kept⟩, ⟨ost, owedState_snoc_host host hnod_hev⟩,
+     ⟨prs, pendingReports_snoc_host hprs⟩, hnd', unmatchedIcmpOk_append unmatched (by simp [ev]),
+     TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
+      pathAndReceiveOk_append pathOk (by simp [ev, CallsEv.sizeQuiet])⟩
   have hnb' : NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev]) :=
     { rto_floor := fun j r inc ha => (hall j r ha.1).rto_floor inc ha.2
       persist_floor := fun j r inc ha => (hall j r ha.1).persist_floor inc ha.2

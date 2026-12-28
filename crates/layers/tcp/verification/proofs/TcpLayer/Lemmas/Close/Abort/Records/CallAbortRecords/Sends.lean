@@ -298,6 +298,7 @@ theorem call_abort_sends_finish
       (l ++ [.abortOwe ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (slotRecordId nm.row r) inc.pair tx more]))
     (hls' : ∀ n ∈ names (toHostLog (l ++ [.abortOwe ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (slotRecordId nm.row r) inc.pair tx more])),
       ∀ c ∈ cs' n, nextStart c.toConn = .listen → proj (entries (startPrefix c.agreed c.log)) = [])
+    (timers : TimerRunsWhileKept cs' l)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete
       (toHostLog (l ++ [.abortOwe ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (slotRecordId nm.row r) inc.pair tx more])))
     (recipient : ∀ j rr c, ActiveRowInc deviceMtu mem laws { s with clock := now1, rows := t_rows, reports_owed := b } cs'
@@ -317,7 +318,7 @@ theorem call_abort_sends_finish
   have hst1 : r1.state = .Closed := by rw [hr1_eq]
   have htim1 : r1.timers = conn.Timers.NONE := by rw [hr1_eq]
   have hrows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) :=
-    (hrows.keep (complete := complete) (recipient := recipient) (floor := floor)
+    (hrows.keep (complete := complete) (recipient := recipient) (floor := floor) (kept := timers.append)
       (paws := hrows.paws_used.last (names_back_of_conns hhost_eq hm.in_names) hcs_eq hcs'_nm
         (fun n ne _ => hcs'_ne n ne) hinc3_agreed)
       (sends := TcpLayerTopFrameSends.sendsCovered_step (added := [.sent tx, .closed t .abort])

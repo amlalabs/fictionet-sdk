@@ -68,42 +68,21 @@ theorem open_ack_floor {c c' : congestion.Congestion} {bytes una next : U64}
       · show _ ≤ (TcpEffect.Congestion.grown c _).val
         rw [grownVal]; omega
 
-/-- A timeout keeps ssthresh at least SMSS and leaves cwnd at least SMSS: one SMSS, or, for a
-zero-window probe timeout, the cwnd it had, which is at least SMSS outside fast recovery and,
-in fast recovery, at the probe (`rtoProbe` there means only the probe at SND.UNA is out). -/
+/-- A timeout keeps ssthresh at least SMSS and leaves cwnd at one SMSS: every timeout cuts,
+in an open or a closed window. -/
 theorem backoff_floor {B E : Type} {row : conn.Conn B E} {after : congestion.Congestion}
     (h : TcpLayerTopTimersTickRtoShape.CongestionBackoff row after)
-    (ss : row.congestion.mss.val ≤ row.congestion.ssthresh.val)
-    (cw : row.congestion.recovery ≠ .Fast ∨ row.retrans.probe_at = row.send.una →
-      row.congestion.mss.val ≤ row.congestion.cwnd.val)
-    (fastOut : row.congestion.recovery = .Fast → row.send.una.val < row.send.max.val) :
+    (ss : row.congestion.mss.val ≤ row.congestion.ssthresh.val) :
     after.mss.val ≤ after.ssthresh.val ∧ after.mss.val ≤ after.cwnd.val := by
   dsimp only [TcpLayerTopTimersTickRtoShape.CongestionBackoff] at h
-  obtain ⟨hm, -, -, -, -, hz, hnz⟩ := h
+  obtain ⟨hm, -, -, -, -, hc, hs⟩ := h
   rw [hm]
-  cases hzwp : TcpLayerTopTimersTickRtoShape.rtoProbe row
-  · obtain ⟨hc, hs⟩ := hnz hzwp
-    refine ⟨?_, by rw [hc]⟩
-    rw [hs]
-    split
-    · exact ss
-    · cases row.settings.algorithm <;>
-        simp only [TcpProtoSpec.lossThresholdFor, TcpProtoSpec.lossThreshold, ↓reduceIte, Bool.false_eq_true] <;> omega
-  · obtain ⟨hc, hs⟩ := hz hzwp
-    rw [hc, hs]
-    refine ⟨ss, cw ?_⟩
-    by_cases hf : row.congestion.recovery = .Fast
-    · right
-      have lt := fastOut hf
-      unfold TcpLayerTopTimersTickRtoShape.rtoProbe at hzwp
-      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hzwp
-      have nb := hzwp.2
-      unfold TcpLayerTier1.flightBeyondProbe TcpLayerTier1.probeOctets at nb
-      by_contra hne
-      simp only [hne, ↓reduceIte] at nb
-      have nb' : ¬ (0 < row.send.max.val - row.send.una.val) := by simpa using nb
-      omega
-    · exact Or.inl hf
+  refine ⟨?_, by rw [hc]⟩
+  rw [hs]
+  split
+  · exact ss
+  · cases row.settings.algorithm <;>
+      simp only [TcpProtoSpec.lossThresholdFor, TcpProtoSpec.lossThreshold, ↓reduceIte, Bool.false_eq_true] <;> omega
 
 /-- In fast recovery something is outstanding: SND.UNA is at most `recover` (`fast_una_le`) and
 `recover` is below SND.MAX (`newreno_sync`). -/

@@ -30,7 +30,7 @@ import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Far
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.HoldSack
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Stages.AckStall
 import TcpLayer.Lemmas.Close.Arrive.CcSpec.CubicKMsTotalSpec
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.SelectedTickPlusReceipt
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.States
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.DupCaps.ClearLimitedTransmitTotal
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaTimers
 import TcpLayer.Lemmas.Data.General.Classify
@@ -289,7 +289,7 @@ theorem ack_handoff (k : TailKeep c2 c')
       rw [origin', rxOrigin, old2 none2]
       split <;> rfl
 
-omit hNB hDue hrun in
+omit hrel hNB hDue hrun in
 /-- The deferred first-handoff record after the ACK stage. The hand-off is kept
 (`arrive_ack_with_go_sender_kept`); a row the stage moves (FIN-WAIT-1 to FIN-WAIT-2, CLOSING to
 TIME-WAIT, `ack_go_facts`) had our FIN acknowledged, so data was in flight (`close_fin_flight`)
@@ -301,9 +301,7 @@ across the arrival and the reactions: `syn_prefix_sync_snoc_received`,
 restarted with no probe clock by a processed ACK in the zero-window regime, where the native
 probe clock is off whenever the window is zero; otherwise it is kept, and outside the regime
 before and after (`zeroWindowRegime_nonadvancing_go`) the old typed clause reads no probe clock
-on either row; a probe clock at `seq.FAR` in the log is the time of a log entry
-(`deferredRtoOrigin_probe_time`), so the clock is at `seq.FAR`, where every deadline the stage
-arms is `seq.FAR` (`arrive_ack_with_retransmit_at_far`) and the probe clock is kept or cleared. -/
+on either row. -/
 theorem ack_origin
     (segment : SegRel sg arv.segment) (notSyn : arv.segment.header.flags.syn = false)
     (ackFlag : arv.segment.header.flags.ack = true) :
@@ -364,7 +362,7 @@ theorem ack_origin
         have := henv.una_le_max
         omega
   refine ⟨fun _ _ _ idle2 armed free => ?_, fun flight2 => ?_, fun nl => ?_, fun fw2 => ?_, ?_,
-    fun _ idle2 def2 o ho => ?_, fun _ idle2 case2 => ?_⟩
+    fun _ idle2 def2 o ho => ?_, fun _ idle2 atIss => ?_⟩
   · -- unheld_deferred
     by_cases adv : c.send.una.val < ack.val
     · exfalso
@@ -466,7 +464,6 @@ theorem ack_origin
       rw [hz] at ho
       simp only [↓reduceIte] at ho
       obtain ⟨o0, -, rfl⟩ := Option.map_eq_some_iff.mp ho
-      left
       split_ifs with h1 h2
       · rfl
       · exact absurd (zprobe h1.2) h2
@@ -493,61 +490,23 @@ theorem ack_origin
         have := henv.iss_le_una
         omega
       rw [ite_eq_right off2]
-      rcases old.idle_probe_sync hst.four idle0 def0 o ho with typed | ⟨farP, farS, farR⟩
-      · rw [ite_eq_right off0] at typed
-        exact Or.inl typed
-      · -- a probe clock at `seq.FAR`: the clock is at `seq.FAR`
-        right
-        refine ⟨farP, ?_, ?_⟩
-        · rcases probeKept adv with kept | far
-          · rw [kept]; exact farS
-          · exact far
-        · have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t := by
-            intro ev hev te hte
-            have h1 := hrel.clock_inv.host_time_le ev hev te hte
-            have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
-              rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
-            rw [hx, hout.time]
-            omega
-          have htime : ∀ y ∈ entries inc.log, y.time ≤ x.t :=
-            TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc
-              (by rw [hcs]; simp)
-          obtain ⟨e, he, het⟩ := deferredRtoOrigin_probe_time inc.agreed (entries inc.log) o ho _ farP
-          have hxt : x.t = c.now.val := by rw [hx]; rfl
-          have le := htime e he
-          have far : c.now = seq.FAR := by
-            apply UScalar.eq_of_val_eq
-            have nowLe := TcpLayerTopTimersTickRow.u64_val_le_far c.now
-            rw [hxt, het] at le
-            omega
-          obtain ⟨-, atFar⟩ :=
-            TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_retransmit_at_far _ _ _ _
-              (bufLaw laws) (runsLaw laws) c sg sack sack_len ack lifted inside henv.state
-              henv.cold henv.send_buf henv.flight.planning henv.sacked henv.iss_lo issLimit henv.iss_le_una
-              henv.una_le_max (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift
-              henv.cong henv.rtt_valid henv.rtt_bounded width hack
-          rcases atFar far with h | ⟨-, h⟩ | ⟨new, -⟩
-          · exact h
-          · rw [h]; exact farR
-          · exact absurd new adv
-  · -- idle_probe_far: a processed ACK leaving a zero window clears the clock; at our SYN the
-    -- ACK moved nothing and the old row's clock was off
-    rcases case2 with ⟨w0, -⟩ | atIss
-    · exact zprobe w0
-    · have adv : ¬ c.send.una.val < ack.val := by
-        intro a
-        have u2 : c2.send.una = ack := by rw [una]; simp [a]
-        have e1 := congrArg UScalar.val atIss
-        have e2 := congrArg UScalar.val iss2
-        have e4 := congrArg UScalar.val u2
-        have := henv.iss_le_una
-        omega
-      have u2 : c2.send.una = c.send.una := by rw [una]; simp [adv]
-      have idle0 : c.send.una = c.send.max := by rw [← u2, idle2, smax]
-      rcases probeKept adv with kept | far
-      · rw [kept]
-        exact old.idle_probe_far hst.four idle0 (Or.inr (by rw [← u2, atIss, iss2]))
-      · exact far
+      have typed := old.idle_probe_sync hst.four idle0 def0 o ho
+      rwa [ite_eq_right off0] at typed
+  · -- idle_probe_far: at our SYN the ACK moved nothing and the old row's clock was off
+    have adv : ¬ c.send.una.val < ack.val := by
+      intro a
+      have u2 : c2.send.una = ack := by rw [una]; simp [a]
+      have e1 := congrArg UScalar.val atIss
+      have e2 := congrArg UScalar.val iss2
+      have e4 := congrArg UScalar.val u2
+      have := henv.iss_le_una
+      omega
+    have u2 : c2.send.una = c.send.una := by rw [una]; simp [adv]
+    have idle0 : c.send.una = c.send.max := by rw [← u2, idle2, smax]
+    rcases probeKept adv with kept | far
+    · rw [kept]
+      exact old.idle_probe_far hst.four idle0 (by rw [← u2, atIss, iss2])
+    · exact far
 
 /-! ### The composition -/
 

@@ -20,6 +20,7 @@ import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Frame.Trans
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Handshake.EstRxTrace.AnyAbortCallEstBurst
@@ -467,7 +468,7 @@ def swapFields : List Fld :=
   [.no_pending_obl, .agreed_scaling_sync, .agreed_sack_sync, .snd_sync, .edge_sync,
     .rx_ack_window_sync,
     .agreed_sync, .ts_sync,
-    .cong_sync, .ecn_sync, .receive_mss_ok, .device_mss_sync, .smss_le_send_mss, .alive_sync, .retrans_sync, .probe_at_sync, .rto_sync,
+    .cong_sync, .ecn_sync, .receive_mss_ok, .device_mss_sync, .smss_le_send_mss, .alive_sync, .retrans_sync, .window_probe_sync, .rto_sync,
     .retrans_timer_ge_lastSend, .karn_sync, .sent_before, .written_eq, .send_buf_bytes,
     .repair_sack_sync]
 
@@ -487,12 +488,13 @@ theorem fld_closeWait_of_est {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.L
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact h
-  all_goals
-    simp only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
-      rowRepairHistory, textStart] at h ⊢
-    try unfold ProbeAtSync at h ⊢
-    rw [hst] at h
-    simpa [HasFourTuple, KeepAliveRests, TcpEffect.KeepAliveEligible] using h
+  all_goals first
+    | exact WindowProbeSync.row_frame h (fun _ _ => by rw [hst]; exact ⟨trivial, nofun⟩) rfl
+        (TcpEffect.probing_frame rfl rfl)
+    | (simp only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
+        rowRepairHistory, textStart] at h ⊢
+       rw [hst] at h
+       simpa [HasFourTuple, KeepAliveRests, TcpEffect.KeepAliveEligible] using h)
 
 /-- `ts_sync` carries to a row in CLOSE-WAIT that keeps every part it reads
 but RCV.NXT and the state, from an ESTABLISHED row, RCV.NXT only grown. -/

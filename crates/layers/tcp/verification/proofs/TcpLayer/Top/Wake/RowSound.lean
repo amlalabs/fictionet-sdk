@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Output.Plan
 import TcpLayer.Lemmas.Timers.Quiet.WaitsOpen
 
 /-! # What every row of a reached host satisfies (`RowSound`, given by `row_sound`)
@@ -18,7 +19,10 @@ structure RowSound {B E : Type} (row : conn.Conn B E) : Prop where
       row.incarnation.send.next.val ≤ row.incarnation.send.max.val
   waits : TcpLayerTopTimersQuiet.WaitsOpen row
   room : 2 * row.send_buffer.len.val ≤ U64.max
-  edge : row.owes = true → row.reset = .None → row.send_buffer.len ≠ 0#usize →
+  edge : row.owes = true → row.reset = .None → row.incarnation.retrans.first_handoff = .Deferred →
+    (row.incarnation.send.next = row.incarnation.send.una ∧ row.send_buffer.len = 0#usize) ∨
+      row.incarnation.send.una.val + max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max
+  open_edge : TcpEffect.Opened row.incarnation.state →
     row.incarnation.send.una.val + max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max
   untimed : row.incarnation.idle = .Off → row.settings.user_timeout_ms = seq.FAR
 
@@ -29,7 +33,8 @@ theorem RowSound.frame {B E : Type} {row next : conn.Conn B E} (sound : RowSound
     (state : next.incarnation.state = row.incarnation.state := by rfl)
     (send : next.incarnation.send = row.incarnation.send := by rfl)
     (idle : next.incarnation.idle = row.incarnation.idle := by rfl)
-    (settings : next.settings = row.settings := by rfl) : RowSound next where
+    (settings : next.settings = row.settings := by rfl)
+    (handoff : next.incarnation.retrans.first_handoff = row.incarnation.retrans.first_handoff := by rfl) : RowSound next where
   order := by rw [state, send]; exact sound.order
   waits :=
     { closed := by
@@ -40,7 +45,8 @@ theorem RowSound.frame {B E : Type} {row next : conn.Conn B E} (sound : RowSound
         exact fun live past waits => sound.waits.opened live past
           (waits.of_frame (by rw [buffer]) (by rw [send]) (by rw [send]) (by rw [send])) }
   room := by rw [buffer]; exact sound.room
-  edge := by rw [reset, buffer, send]; exact fun owed => sound.edge (owes owed)
+  edge := by rw [reset, buffer, send, handoff]; exact fun owed => sound.edge (owes owed)
+  open_edge := by rw [state, send]; exact sound.open_edge
   untimed := by rw [idle, settings]; exact sound.untimed
 
 end TcpTop

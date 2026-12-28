@@ -714,7 +714,7 @@ theorem procOut_of_adv {mem : memory.Memory M Bf Rn Rw Ow}
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hnow : c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
-    (hxt : x.t = c.now.val) (kept : HandshakeKept inc.agreed inc.proto x)
+    (hxt : x.t = c.now.val) (taken : x.d.action = .process) (kept : HandshakeKept inc.agreed inc.proto x)
     (hfresh : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) →
       ∀ idx r, inc.proto[idx]? = some (.received r) →
@@ -803,6 +803,7 @@ theorem procOut_of_adv {mem : memory.Memory M Bf Rn Rw Ow}
     simp
   refine
     { time := hxt.trans hnow
+      taken := taken
       rest_internal := ?_
       rest_reports := ?_
       rest_urgent := ?_

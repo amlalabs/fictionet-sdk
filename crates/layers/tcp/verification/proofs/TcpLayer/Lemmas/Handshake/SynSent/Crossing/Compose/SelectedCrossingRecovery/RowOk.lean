@@ -55,7 +55,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Crossing.ProcRow.CrossingNative
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.ProcRow.CrossingProcRowOk
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row.Ok.CrossingHrow
-import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row.Ok.CrossingProbeAt
+import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row.Ok.CrossingRowMatchesInc
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Sync.CrossingRetransSync
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Sync.CrossingSyncNative
@@ -879,7 +879,8 @@ theorem crossingRowOk_of
       exact matched.receive_mss_ok fourTuple)
     (hopen.trans openedActive) (htw.trans fromTw) hecn
     hscale hshiftX htsX hsack repair hsm rfl rfl rfl rfl hTs hEcn hAlive hKarn hRetrans hstamps
-    (sameOf .offerTs (by decide)) (sameOf .probeAt (by decide))
+    (sameOf .offerTs (by decide))
+    (sameOf .probes (by decide))
   -- The kept log reads.
   have hlisten : listens inc.log = false := (matched.live_sync fourTuple).2 state
   have hkept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_fieldKept (deviceMtu := deviceMtu)

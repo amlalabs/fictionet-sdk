@@ -280,8 +280,7 @@ theorem alive_idle_due_spec {B E : Type}
         (by rw [hr0]) (by rw [hr0]) (by rw [hr0])
       exact ⟨false, c2, .noKeepAlive (by rw [TcpLayerTier1.reached_eq_le_lt, hk]) harm,
         fun h => absurd h (by decide), fun _ => kept⟩
-    · by_cases owed : TcpEffect.KeepAliveEligible r0.incarnation.state ∧
-          r0.incarnation.send.max = r0.incarnation.send.una
+    · by_cases owed : TcpEffect.KeepAliveReady r0
       · by_cases habort : TcpEffect.KeepAliveAbortCond r0
         · obtain ⟨sequence, stamp, _, _, queue⟩ :=
             TcpLayerTopCloseSpec.queue_active_reset_spec bR bM eR eM r0
@@ -297,7 +296,7 @@ theorem alive_idle_due_spec {B E : Type}
               (by change RingWf lwB r0.recv_buffer; rw [hr0]; exact hwf_rx)
           have delete : alive.Conn.delete_timed_out bR bM eR eM queued .Aborted = ok closed := discard
           have run := TcpEffect.keep_alive_due_of_run bR bM eR eM
-            (now := now) (.abort owed.1 owed.2 habort queue delete)
+            (now := now) (.abort owed habort queue delete)
           refine ⟨true, closed, .keepAliveClosed (by rw [TcpLayerTier1.reached_eq_le_lt, hk]) run,
             fun _ => ?_, fun impossible => by cases impossible⟩
           unfold reported queued at frame
@@ -308,7 +307,7 @@ theorem alive_idle_due_spec {B E : Type}
               (by rw [hr0]) (.kept (by rw [hr0]) (by rw [hr0]))
               (by rw [hr0]) (by rw [hr0]) (by rw [hr0])
             exact ⟨false, c2, .keepAlive (by rw [TcpLayerTier1.reached_eq_le_lt, hk])
-              (TcpEffect.keep_alive_due_owed_eq bR bM eR eM r0 now owed.1 owed.2 habort hack) harm,
+              (TcpEffect.keep_alive_due_owed_eq bR bM eR eM r0 now owed habort hack) harm,
               fun h => absurd h (by decide), fun _ => kept⟩
           · have hsettle := TcpEffect.settle_eq { r0.incarnation.timers with ack := seq.FAR }
             have hst0 : r0.incarnation.state = c.incarnation.state := by rw [hr0]
@@ -317,12 +316,12 @@ theorem alive_idle_due_spec {B E : Type}
             obtain ⟨c2, harm, kept⟩ := armed
               (TcpEffect.owedAckRow r0 (TcpEffect.wakeOf { r0.incarnation.timers with ack := seq.FAR }))
               (by unfold TcpEffect.owedAckRow; rw [hr0])
-              (.owedNow (hst0 ▸ owed.1) (hsend0 ▸ owed.2) (hack0 ▸ hack) rfl rfl)
+              (.owedNow (hst0 ▸ owed.1) (hsend0 ▸ owed.2.1) (hack0 ▸ hack) rfl rfl)
               (by unfold TcpEffect.owedAckRow; rw [hr0])
               (by unfold TcpEffect.owedAckRow; rw [hr0])
               (by unfold TcpEffect.owedAckRow; rw [hr0])
             exact ⟨false, c2, .keepAlive (by rw [TcpLayerTier1.reached_eq_le_lt, hk])
-              (TcpEffect.keep_alive_due_owed_ack_eq bR bM eR eM r0 now owed.1 owed.2 habort hack hsettle) harm,
+              (TcpEffect.keep_alive_due_owed_ack_eq bR bM eR eM r0 now owed habort hack hsettle) harm,
               fun h => absurd h (by decide), fun _ => kept⟩
       · obtain ⟨c2, harm, kept⟩ := armed { r0 with incarnation.keep_alive_from := now }
           (by rw [hr0]) (.kept (by rw [hr0]) (by rw [hr0]))

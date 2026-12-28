@@ -98,7 +98,7 @@ theorem slotInv_closed_user {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
           connected := fun four => absurd four no4
           flight := h.slot_wf.flight
           deferred_first := h.slot_wf.deferred_first
-          unconnected_empty := fun _ => h.slot_wf.unconnected_empty.closed closed }
+          unconnected_empty := h.slot_wf.unconnected_empty }
       reopen_saved_sync := fun _ active => absurd active inactive
       rto_floor := fun _ active => absurd active inactive
       persist_floor := fun _ active => absurd active inactive
@@ -114,14 +114,13 @@ theorem slotInv_closed_user {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
         have same := (none_ row closed).trans (none_ (closedRead row now buffer cold mask) is).symm
         exact ⟨d1, d2, d3, fun on => ⟨(d4 on).1, (d4 on).2.trans same⟩,
           KaOwedDue.frame d5 rfl rfl rfl rfl rfl rfl rfl later (ready := fun _ eligible => by
-            have eligible : TcpEffect.KeepAliveEligible row.state := eligible
+            have eligible : TcpEffect.KeepAliveEligible row.state := eligible.1
             rw [closed] at eligible; rcases eligible with h | h | h <;> cases h)⟩
       owed_conn_replies := fun _ active => absurd active inactive
       active_open_syn_due := fun _ active => absurd active inactive
       ack_deadline_armed := fun _ _ _ active => absurd active inactive
       unacked_rto_armed := fun _ _ active => absurd active inactive
       unacked_retransmit_armed := fun _ active => absurd active inactive
-      zwp_armed := fun _ _ active => absurd active inactive
       window_waits := fun _ active => absurd active inactive
       fin_queued_progress := fun _ active => absurd active inactive
       fin_queued_ready := fun _ active => absurd active inactive

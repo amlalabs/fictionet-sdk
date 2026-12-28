@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Data.Arrive.RfcCore.Lists.RecvOctetsHeldSubsetQueued
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
+import TcpLayer.Lemmas.Log.ProbeTimedOut
 
 /-! # TcpLayerTopDataArriveRfcCore: endpoint-level observers of Entry.received and pending endpoint obligations -/
 
@@ -223,8 +224,8 @@ theorem noPendingEndpointObligations_snoc_nonProcessReply {cookie : Bool} {Messa
   have hne := isNonProcessReply_ne_process h
   have hne_rst : x.d.action ≠ .reset := by rcases h with h | h <;> simp [h]
   have hnr : (Entry.received x m : Entry Message).isReaction = false := rfl
-  rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h6p, h7, h8, h9, h10, h11, h12⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i x' m' hi hact
     obtain ⟨hlen, _⟩ := List.getElem?_eq_some_iff.mp hi
     have hle : i ≤ tr.length := by simp at hlen; omega
@@ -265,6 +266,13 @@ theorem noPendingEndpointObligations_snoc_nonProcessReply {cookie : Bool} {Messa
     rw [getElem?_snoc_lt hlt] at hi
     rw [take_snoc_of_le (Nat.le_of_lt hlt)] at heo hr2 hreach hpa
     have := h6 i t hi y heo r2 hr2 hreach hpa; simp; omega
+  · intro i t hi r2 hr2 hreach hpa
+    have hlt := hi.expired.elim (fun hi => (lt_length_of_getElem?_snoc_ne hi (by intro heq; cases heq)).1)
+      fun hi => (lt_length_of_getElem?_snoc_ne hi (by intro heq; cases heq)).1
+    rw [probeTimedOut_append hlt] at hi
+    rw [take_snoc_of_le (Nat.le_of_lt hlt)] at hr2 hpa
+    rw [take_snoc_of_le (Nat.succ_le_of_lt hlt)] at hreach
+    have := h6p i t hi r2 hr2 hreach hpa; simp; omega
   · intro i t y hi hnone
     have hlt := (lt_length_of_getElem?_snoc_ne hi (by intro heq; cases heq)).1
     rw [getElem?_snoc_lt hlt] at hi
@@ -318,7 +326,9 @@ theorem noPendingEndpointObligations_snoc_nonProcessReply {cookie : Bool} {Messa
       obtain ⟨y, _, hout_y, hlt_y⟩ := hout
       exact False.elim (outstanding_lt32_una_false _ y hflt hout_y hlt_y)
   · intro i t hi hut
-    have hlt := (lt_length_of_getElem?_snoc_ne hi (by intro heq; cases heq)).1
+    have hlt : i < tr.length := by
+      rcases hi with hi | hi <;>
+        exact (lt_length_of_getElem?_snoc_ne hi (by intro heq; cases heq)).1
     rw [getElem?_snoc_lt hlt] at hi
     rw [take_snoc_of_le (Nat.le_of_lt hlt)] at hut
     have := h11 i t hi hut; simp; omega

@@ -273,21 +273,57 @@ section frames
 
 /-! ## What the ACK check's steps leave of the receiving side -/
 
-abbrev ackReceiveStorage {B E : Type} (full : Bool) (row : conn.Conn B E) :=
+/-- The fields of the zero-window probe clock and its answer. On the ACK path only
+`zwp_acked` writes them. -/
+abbrev ackProbe {B E : Type} (row : conn.Conn B E) : Bool × U64 × conn.Probe × conn.Answered :=
+  (row.incarnation.retrans.probe_seen, row.incarnation.retrans.probe_ms,
+    row.incarnation.retrans.probe_owed, row.incarnation.probe_answered)
+
+/-- What the ACK check keeps of `row`, with `p` in place of its probe fields. -/
+abbrev ackReceiveStorageAt {B E : Type} (full : Bool) (row : conn.Conn B E)
+    (p : Bool × U64 × conn.Probe × conn.Answered) :=
   (row.incarnation.recv_cold.early_fin, row.recv_buffer, row.early,
-    (row.incarnation.retrans.first_handoff, row.incarnation.retrans.probe_at,
-      row.incarnation.send_cold.first_syn_ack, row.incarnation.agreed.stamps, row.incarnation.send_cold.ts_bytes_at,
-      row.now),
+    (row.incarnation.retrans.first_handoff, row.incarnation.send_cold.first_syn_ack,
+      row.incarnation.agreed.stamps, row.incarnation.send_cold.ts_bytes_at, row.now),
     row.incarnation.send_cold.timer_resent,
     row.incarnation.send.fin, row.incarnation.send.max,
-    bif full then 0#u64 else row.incarnation.send_cold.largest_flight_segment)
+    bif full then 0#u64 else row.incarnation.send_cold.largest_flight_segment, p)
+
+abbrev ackReceiveStorage {B E : Type} (full : Bool) (row : conn.Conn B E) :=
+  ackReceiveStorageAt full row (ackProbe row)
+
+/-- A step keeps everything `ackReceiveStorage` reads except the probe fields. -/
+abbrev AckKeptButProbe {B E : Type} (full : Bool) (before after : conn.Conn B E) : Prop :=
+  ackReceiveStorage full after = ackReceiveStorageAt full before (ackProbe after)
+
+theorem ackKeptButProbe_of_eq {B E : Type} {full : Bool} {x d : conn.Conn B E}
+    (h : ackReceiveStorage full d = ackReceiveStorage full x) : AckKeptButProbe full x d := by
+  simp only [AckKeptButProbe, ackReceiveStorage, ackReceiveStorageAt, Prod.mk.injEq] at h ⊢
+  obtain ⟨e1, e2, e3, e4, e6, e7, e8, e9, -⟩ := h
+  exact ⟨e1, e2, e3, e4, e6, e7, e8, e9, trivial⟩
+
+theorem AckKeptButProbe.trans {B E : Type} {full : Bool} {x y d : conn.Conn B E}
+    (first : AckKeptButProbe full x y) (second : AckKeptButProbe full y d) :
+    AckKeptButProbe full x d := by
+  simp only [AckKeptButProbe, ackReceiveStorage, ackReceiveStorageAt, Prod.mk.injEq] at first second ⊢
+  obtain ⟨e1, e2, e3, ⟨e4, e5, e10, e11, e12⟩, e6, e7, e8, e9, -⟩ := first
+  obtain ⟨f1, f2, f3, ⟨f4, f5, f10, f11, f12⟩, f6, f7, f8, f9, -⟩ := second
+  exact ⟨f1.trans e1, f2.trans e2, f3.trans e3,
+    ⟨f4.trans e4, f5.trans e5, f10.trans e10, f11.trans e11, f12.trans e12⟩, f6.trans e6,
+    f7.trans e7, f8.trans e8, f9.trans e9, trivial⟩
+
+theorem AckKeptButProbe.trans_eq {B E : Type} {full : Bool} {x y d : conn.Conn B E}
+    (first : AckKeptButProbe full x y) (second : ackReceiveStorage full d = ackReceiveStorage full y) :
+    AckKeptButProbe full x d :=
+  first.trans (ackKeptButProbe_of_eq second)
 /-- Storage and cursor fields read before and after ACK accounting. -/
 structure AckStorageReadback (B E : Type) where
   recv : conn.Receiving
   state : conn.State
   send : conn.Sending
   receiveStorage : U64 × ring.Ring B × assemble.Runs E ×
-    (conn.FirstHandoff × U64 × conn.FirstSynAck × conn.Stamps × U64 × U64) × assemble.Run × conn.Fin × U64 × U64
+    (conn.FirstHandoff × conn.FirstSynAck × conn.Stamps × U64 × U64) × assemble.Run × conn.Fin × U64 × U64 ×
+    (Bool × U64 × conn.Probe × conn.Answered)
   sendBuffer : ring.Ring B
   flight : flight.Flight E
   owes : Bool

@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.SynAckOfferedReady
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.TakeGeneralSynSentSynAckText
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Deadlines
 import TcpLayer.Lemmas.Recoverable.Host.Lists
+import TcpLayer.Lemmas.Row.Reads.ProbeClockAtIss
 import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
@@ -45,12 +46,13 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Inv.TopInv.RowDefs.FlightSlotWfUna
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckWindowProbe
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopFrame
+open TcpLayerTopInv
 open TcpLayerTopDataGeneralProcRow
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
 open TcpLayerTopHandshakeEstRxTrace (estBurst estTail)
@@ -415,6 +417,10 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         TcpLayerTopHandshakeSynSentEstProcRow.userTimeoutDeadline_syn_acked (before := row) hum
           (by rw [show offered.retrans = _ from hf.retrans])
           (hRows.slot_wf at_ row hslot).deferred_first sent pr'
+          (by
+            rw [show offered.retrans = _ from hf.retrans]
+            exact TcpLayerTopRowReads.probe_ms_zero_of_una_le_iss (row := row) hm hft (by rw [hst]; nofun)
+              (congrArg UScalar.val ((hRows.syn_una_iss_sync at_ row hslot hft).1 (.inl hst))).le)
       have ut' : offered.user_timeout_at = seq.FAR := UScalar.eq_of_val_eq (ut_exact.trans hut_far)
       have e_idle' : offered.timers.idle.val =
           min offered.keep_alive_at.val offered.user_timeout_at.val := e_idle
@@ -548,10 +554,11 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     rw [e_congestion, e_cc]; exact hcwfO
   -- The idle clauses carry over: the same deadlines, read the same in CLOSE-WAIT.
   have hka_dl : keepAliveDeadline after = keepAliveDeadline offered :=
-    keepAliveDeadline_open hO_st hA_st e_kao e_kam e_send e_kaf e_probes e_rtt e_lka e_lh
+    keepAliveDeadline_open hO_st hA_st e_kao e_kam e_send e_kaf e_probes e_rtt
+      e_lka (by rw [e_sbuf]) e_lh
       (congrArg conn.Settings.keep_alive_intvl_ms e_settings)
   have hut_dl : userTimeoutDeadline after = userTimeoutDeadline offered :=
-    userTimeoutDeadline_open hO_st hA_st e_utm e_send e_pans e_retrans e_kam e_probes timeoutClock e_kaf e_rtt
+    userTimeoutDeadline_open hO_st hA_st e_utm e_send e_pans e_retrans e_kam e_probes timeoutClock e_kaf e_rtt (by rw [e_sbuf])
   obtain ⟨⟨i_kaf, i_lh⟩, i_ut, i_pos, i_min, i_owed, i_off, i_on⟩ := hidleO
   -- The receive side: RCV.NXT moved up over the text taken, the edge stays.
   have hv_edge : after.recv.edge.val = offered.recv.edge.val := by rw [aft.edge]
@@ -775,7 +782,6 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       rw [heo] at ht0
       cases ht0
     unacked_retransmit_armed := fun hlt => absurd hlt (by omega)
-    zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl (Or.inl hA_owes), fun _ => Or.inl (Or.inl hA_owes)⟩
     fin_queued_progress := fun _ => Or.inl (Or.inl hA_owes)
     fin_queued_ready := fun _ _ _ _ => .inl (Or.inl hA_owes)
     text_kept := .of_ready (Or.inl hA_owes)

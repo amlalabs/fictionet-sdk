@@ -472,8 +472,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
         have hlt := (h.unacked_rto_armed inc t0 (hback inc active) hout).1
         omega
       unacked_retransmit_armed := fun _ _ hlt => absurd hlt (Nat.lt_irrefl _)
-      zwp_armed := fun inc _ ha _ _ => ⟨fun _ => Or.inl (rdOf inc ha), fun _ => Or.inl (rdOf inc ha)⟩
-      window_waits := fun _ active => .of_opening active.2.2 (.inr (.inl hState))
+      window_waits := fun inc active => .of_opening active.2.2 (.inr (.inl hState)) (h.window_waits inc (hback inc active)).opening
       fin_queued_progress := fun inc ha _ => Or.inl (rdOf inc ha)
       fin_queued_ready := fun inc ha _ _ _ _ => .inl (rdOf inc ha)
       text_kept := fun inc ha => .of_ready (rdOf inc ha)
@@ -527,7 +526,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
   · obtain ⟨i1, i2, i3, i4, i5⟩ := h.idle_deadlines_exact
     refine ⟨i1, i2, i3, fun hon => ?_,
       KaOwedDue.frame_send i5 rfl (fun _ => by rw [hMaxIss, hUnaIss]) rfl rfl rfl rfl (le_refl _)
-        (ready := fun _ eligible => by
+        (ready := fun _ ⟨eligible, _⟩ => by
               change TcpEffect.KeepAliveEligible row.state at eligible
               rw [hState] at eligible
               rcases eligible with is | is | is <;> cases is)⟩

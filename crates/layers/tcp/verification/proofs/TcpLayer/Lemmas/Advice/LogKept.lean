@@ -1,5 +1,7 @@
 import TcpLayer.Lemmas.Frame.Events
 import TcpLayer.Lemmas.Frame.Trans
+import TcpLayer.Lemmas.Frame.WindowProbesNonTxRx
+import TcpLayer.Lemmas.Log.KeepAliveNoSegment
 import TcpLayer.Lemmas.Data.Rfc.Tick.RecReadsSnocLastTimerOrAdvice
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
@@ -125,17 +127,17 @@ theorem streamClosed_snoc_advice {net? : Option Network} {a : Agreed} {tr : List
     rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hest hmay hect hpc hred
     obtain ⟨k, t', hik, hkl, hk⟩ := h.cwndEce i r m' pc hi hact hece hest htw0 hmay hect hpc hcw hred
     exact ⟨k, t', hik, (keep hk).1, (keep hk).2⟩
-  · intro i t0 hi hest hcs heo hzwp
+  · intro i t0 hi hest hcs heo
     have hlt := lt_of_snoc_ne hi (by intro h0; cases h0)
     rw [List.getElem?_append_left hlt] at hi
-    rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hest hcs heo hzwp ⊢
-    obtain ⟨k, t', c, hik, hkl, hk, h1, h2⟩ := h.tim i t0 hi hest hcs heo hzwp
+    rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hest hcs heo ⊢
+    obtain ⟨k, t', c, hik, hkl, hk, h1, h2⟩ := h.tim i t0 hi hest hcs heo
     exact ⟨k, t', c, hik, (keep hk).1, (keep hk).2, h1, h2⟩
-  · intro i t0 hi hest hect heo hzwp
+  · intro i t0 hi hest hect heo
     have hlt := lt_of_snoc_ne hi (by intro h0; cases h0)
     rw [List.getElem?_append_left hlt] at hi
-    rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hest hect heo hzwp
-    obtain ⟨k, t', hik, hkl, hk⟩ := h.cwndTim i t0 hi hest hect heo hzwp
+    rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hest hect heo
+    obtain ⟨k, t', hik, hkl, hk⟩ := h.cwndTim i t0 hi hest hect heo
     exact ⟨k, t', hik, (keep hk).1, (keep hk).2⟩
 
 /-- The log observers a negative-advice entry keeps. Not kept: the congestion, CUBIC and ECN
@@ -143,7 +145,7 @@ fields and the LISTEN log; the step proves the fields reading them. -/
 def adviceKept : List Obs :=
   [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns, .stateFlags, .snd,
    .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance,
-   .settingsRead, .ackSince, .probeLatch, .newest, .invalidAckAt, .karnF, .listenCarried,
+   .settingsRead, .ackSince, .windowProbes, .newest, .invalidAckAt, .karnF, .listenCarried,
    .closures]
 
 theorem advice_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t : Nat)
@@ -219,7 +221,17 @@ theorem advice_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t :
   case sentAcks => exact ⟨trivial, fun _ _ _ h => h⟩
   case ts => exact ⟨id, fun state hstate => ⟨state, hstate, rfl, rfl, rfl, rfl⟩⟩
   case rxProc => simp
-  case alive => simp
+  case alive =>
+    have none : TcpLayerTopLogKeepAlive.NoSegment (Entry.negativeAdvice t : Entry Msg) :=
+      ⟨fun _ _ => nofun, fun _ _ => nofun⟩
+    simp [TcpLayerTopLogKeepAlive.keepAlivesUnanswered_snoc_noSegment _ _ _ none,
+      TcpLayerTopLogKeepAlive.lastKeepAliveTime_snoc_noSegment _ _ _ none]
+  case windowProbes =>
+    intro _ _ _ _ _ _ _ _ row old
+    dsimp only [TcpLayerTopFrame.Fld.holds] at old ⊢
+    simp only [TcpLayerTopFrame.appendOwn_agreed, htr]
+    exact TcpLayerTopFrame.windowProbes_snoc_nonTxRx ⟨fun _ _ => nofun, fun _ _ => nofun, fun _ => nofun, fun _ => nofun⟩
+      trivial (by simp only [reportsOn, hlc_call]) old
   case rto =>
     refine ⟨?_, ?_, fun y => ?_⟩
     · exact rtoAfter_snoc _ _ _ t

@@ -65,7 +65,7 @@ private theorem r2Ok_open_call {M : Type} (cfg : EndpointConfig) (a : Agreed)
     (t : Nat) (call : UserCall) : R2Ok cfg a ([.user t call] : List (Entry M)) := by
   have empty : R2Ok cfg a ([] : List (Entry M)) := by simp [R2Ok, prefixes, prefixesAux]
   exact empty.snoc_nonSend (e := .user t call) (fun _ _ impossible => nomatch impossible)
-    (fun _ _ impossible => nomatch impossible)
+    ⟨fun _ _ hi => by simp at hi, fun _ _ hi => by rcases hi with ⟨hi, -⟩ | ⟨hi, -⟩ <;> simp at hi⟩
 
 /-! ## `tcpEndpointConfig.Valid` and `open_active_refusal` facts -/
 
@@ -166,18 +166,6 @@ theorem validFinishedTrace_nil (receiveBytes : Usize) (key : Std.Array U8 32#usi
 
 /-! ## `EndpointTraceUntimed` and `EndpointFinished` for fresh OPEN logs -/
 
-private theorem r2Ok_user_singleton {M : Type} (cfg : EndpointConfig) (a : Agreed)
-    (t : Nat) (call : UserCall) : R2Ok cfg a ([Entry.user t call] : List (Entry M)) := by
-  refine ⟨?_, ?_, ?_⟩
-  · intro j x m atSend
-    cases j <;> simp at atSend
-  · intro i t' atTimer
-    cases i <;> simp at atTimer
-  · intro pair member
-    simp only [prefixes, prefixesAux, List.mem_singleton] at member
-    subst pair
-    trivial
-
 /-- Fresh passive OPEN `[.user t (.openPassive la)]` is immediately
 `EndpointFinished` (and hence `EndpointTraceUntimed` and `AckDeadlinesOk`). -/
 theorem endpointFinished_openPassive_singleton {M : Type}
@@ -205,7 +193,8 @@ theorem endpointFinished_openPassive_singleton {M : Type}
     · intro i j t' _ hi; cases i <;> simp at hi
     · intro k t' r hk; cases k <;> simp at hk
     · intro i j s n x m _ _ hi; cases i <;> simp at hi
-    · intro i j x m z n y _ hi; cases i <;> simp at hi
+    · exact ⟨fun i j x m z n y _ hi => by cases i <;> simp at hi,
+        fun i j x m z n _ hi => by cases i <;> simp at hi⟩
     · exact r2Ok_open_call _ _ _ _
     · intro i t' c _ hi; cases i <;> simp at hi
     · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
@@ -279,13 +268,14 @@ theorem endpointFinished_openPassive_singleton {M : Type}
         fun i x m hi => by cases i <;> simp at hi,
         fun _ _ _ pe hpe => by simp [prefixes, prefixesAux] at hpe; subst pe; trivial,
         fun i _ close => by cases i <;> cases close⟩
-  refine ⟨htr, by rw [hproj]; exact hvft, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨htr, by rw [hproj]; exact hvft, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · refine ⟨fun i x m hi => by cases i <;> simp at hi,
       fun i t' c hi => by cases i <;> simp at hi,
       fun i x m hi => by cases i <;> simp at hi,
       fun i t' e hi => by cases i <;> simp at hi,
       fun i t' hi => by cases i <;> simp at hi,
       fun i t' hi => by cases i <;> simp at hi,
+      fun i t' hi => by rcases hi with ⟨hi, -⟩ | ⟨hi, -⟩ <;> cases i <;> simp at hi,
       fun i t' y hi => by cases i <;> simp at hi,
       fun i x m hi => by cases i <;> simp at hi,
       fun i t' y hi => by cases i <;> simp at hi,
@@ -295,6 +285,7 @@ theorem endpointFinished_openPassive_singleton {M : Type}
   · intro h; simp [Entry.closeCall] at h
   · intro h; simp [Entry.abortCall] at h
   · intro i t' y hi; cases i <;> simp at hi
+  · intro i t' hi; cases i <;> simp at hi
   · intro i t' l r hi; cases i <;> simp at hi
 
 theorem endpointTraceUntimed_openPassive_singleton {M : Type}
@@ -331,7 +322,8 @@ theorem endpointTraceUntimed_openActive_singleton {M : Type}
   · intro i j t' _ hi; cases i <;> simp at hi
   · intro k t' r hk; cases k <;> simp at hk
   · intro i j s n x m _ _ hi; cases i <;> simp at hi
-  · intro i j x m z n y _ hi; cases i <;> simp at hi
+  · exact ⟨fun i j x m z n y _ hi => by cases i <;> simp at hi,
+      fun i j x m z n _ hi => by cases i <;> simp at hi⟩
   · exact r2Ok_open_call _ _ _ _
   · intro i t' c _ hi; cases i <;> simp at hi
   · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial

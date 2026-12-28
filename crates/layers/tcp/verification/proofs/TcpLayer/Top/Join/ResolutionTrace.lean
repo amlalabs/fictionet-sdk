@@ -115,7 +115,7 @@ private theorem record_waiting
     (s' := s) (cs := cs) witness rfl (fun _ _ => Iff.rfl) sameHost (Nat.le_refl _)
     (fun _ _ => List.mem_append_left _)
     (TcpLayerTopCloseLog.recoverable_drop_neutral config.receive_bytes key neutral
-      (fun _ _ h => nomatch h) (Nat.le_of_eq sameLatest.symm))
+      (fun _ _ h => nomatch h) (Nat.le_of_eq sameLatest.symm)) witness.2.1.1.timers_kept.append
   exact ⟨kept, clock, queue, ⟨cs, after⟩, sameHost.symm ▸ related.only_logged, sameHost.symm ▸ related.opened⟩
 
 /-- Register the actual output that deferred. Only a connection row can
@@ -222,7 +222,7 @@ theorem waiting_v6_extends_resolution_trace
       rw [owedFrom_append]
       cases owedFrom OwedState.empty (log ++ events) <;> rfl
     have replay := recoverable_of_report_queue (kept_strict after.1.kept after.2.1.refused).allowed clockAfter sameHost sameOwed
-      (fun _ _ member => List.mem_append_left _ member) recoverable
+      (fun _ _ member => List.mem_append_left _ member) (fun _ runs => runs.append) recoverable
     obtain ⟨_, _, _, trace', _⟩ := after
     simpa only [List.append_assoc, openResolutionForm] using recoverable_with_resolution trace' replay
   cases selected : offered.prepared with

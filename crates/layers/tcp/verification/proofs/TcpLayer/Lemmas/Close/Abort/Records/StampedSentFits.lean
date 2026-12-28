@@ -197,20 +197,33 @@ theorem foldl_sndStep_synAcked_mono (a : Agreed)
   | nil => exact h
   | cons pe rest ih => exact ih _ (sndStep_synAcked_mono a st pe h)
 
-theorem keepAlivesUnanswered_pos_synAcked {a : Agreed} {p : List TcpProtoSpec.Event}
-    (h : 0 < TcpProtoSpec.keepAlivesUnanswered a p) :
-    (TcpProtoSpec.sndState a p).synAcked = true := by
-  have hex : ∃ p1 x, (p1, TcpProtoSpec.Event.sent x) ∈ TcpProtoSpec.withPrefix p ∧
-      TcpProtoSpec.keepAliveForm (TcpProtoSpec.sndState a p1) x.seg = true := by
+private theorem mem_prefixesAux_split {α : Type} :
+    ∀ (acc l q : List α) (e : α), (q, e) ∈ TcpProtoSpec.prefixesAux acc l →
+      ∃ rest, acc ++ l = q ++ e :: rest
+  | acc, [], q, e, h => by simp [TcpProtoSpec.prefixesAux] at h
+  | acc, x :: xs, q, e, h => by
+      simp only [TcpProtoSpec.prefixesAux, List.mem_cons, Prod.mk.injEq] at h
+      rcases h with ⟨rfl, rfl⟩ | h
+      · exact ⟨xs, rfl⟩
+      · obtain ⟨rest, hr⟩ := mem_prefixesAux_split (acc ++ [x]) xs q e h
+        exact ⟨rest, by simpa [List.append_assoc] using hr⟩
+
+theorem keepAlivesUnanswered_pos_synAcked {a : Agreed} {M : Type} {tr : List (Entry M)}
+    (h : 0 < TcpProtoSpec.keepAlivesUnanswered a tr) :
+    (TcpProtoSpec.sndState a (proj tr)).synAcked = true := by
+  have hex : ∃ q x m, (q, Entry.sent x m) ∈ TcpProtoSpec.prefixes tr ∧
+      TcpProtoSpec.keepAliveForm (TcpProtoSpec.sndState a (proj q)) x.seg = true := by
     unfold TcpProtoSpec.keepAlivesUnanswered at h
-    suffices hsuf : ∀ (L : List (List TcpProtoSpec.Event × TcpProtoSpec.Event)) (n : Nat),
+    suffices hsuf : ∀ (L : List (List (Entry M) × Entry M)) (n : Nat),
         0 < L.foldl (fun n pe => match pe.2 with
-          | .sent x => if TcpProtoSpec.keepAliveForm (TcpProtoSpec.sndState a pe.1) x.seg then n + 1 else n
-          | .received r => if r.d.action == .process then 0 else n
+          | .sent x _ =>
+            if TcpProtoSpec.keepAliveForm (TcpProtoSpec.sndState a (proj pe.1)) x.seg &&
+              !TcpProtoSpec.isWindowProbe a pe.1 x.seg then n + 1 else n
+          | .received r _ => if r.d.action == .process then 0 else n
           | _ => n) n →
-        0 < n ∨ ∃ p1 x, (p1, TcpProtoSpec.Event.sent x) ∈ L ∧
-          TcpProtoSpec.keepAliveForm (TcpProtoSpec.sndState a p1) x.seg = true by
-      rcases hsuf (TcpProtoSpec.withPrefix p) 0 h with h0 | h1
+        0 < n ∨ ∃ q x m, (q, Entry.sent x m) ∈ L ∧
+          TcpProtoSpec.keepAliveForm (TcpProtoSpec.sndState a (proj q)) x.seg = true by
+      rcases hsuf (TcpProtoSpec.prefixes tr) 0 h with h0 | h1
       · omega
       · exact h1
     intro L
@@ -218,28 +231,32 @@ theorem keepAlivesUnanswered_pos_synAcked {a : Agreed} {p : List TcpProtoSpec.Ev
     | nil => intro n hn; exact Or.inl hn
     | cons pe rest ih =>
       intro n hn
-      rcases ih _ hn with hstep | ⟨p1, x, hmem, hka⟩
-      · cases hev : pe.2 with
-        | sent x =>
-          simp only [hev] at hstep
-          by_cases hka : TcpProtoSpec.keepAliveForm (TcpProtoSpec.sndState a pe.1) x.seg = true
-          · exact Or.inr ⟨pe.1, x, by cases pe; simp at hev; subst hev; exact List.mem_cons_self, hka⟩
-          · simp only [hka] at hstep; exact Or.inl hstep
-        | received r =>
-          simp only [hev] at hstep
+      rcases ih _ hn with hstep | ⟨q, x, m, hmem, hka⟩
+      · obtain ⟨q, e⟩ := pe
+        cases e with
+        | sent x m =>
+          by_cases hka : TcpProtoSpec.keepAliveForm (TcpProtoSpec.sndState a (proj q)) x.seg = true
+          · exact Or.inr ⟨q, x, m, List.mem_cons_self, hka⟩
+          · simp only [hka, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hstep
+            exact Or.inl hstep
+        | received r m =>
+          simp only at hstep
           split_ifs at hstep
           · omega
           · exact Or.inl hstep
-        | _ => simp only [hev] at hstep; exact Or.inl hstep
-      · exact Or.inr ⟨p1, x, List.mem_cons_of_mem _ hmem, hka⟩
-  obtain ⟨p1, x, hmem, hka⟩ := hex
-  have hsyn1 : (TcpProtoSpec.sndState a p1).synAcked = true := by
+        | _ => exact Or.inl hstep
+      · exact Or.inr ⟨q, x, m, List.mem_cons_of_mem _ hmem, hka⟩
+  obtain ⟨q, x, m, hmem, hka⟩ := hex
+  have hsyn1 : (TcpProtoSpec.sndState a (proj q)).synAcked = true := by
     unfold TcpProtoSpec.keepAliveForm at hka
     simp only [Bool.and_eq_true] at hka
     exact hka.1.1.1.1.1.1.1.1
-  obtain ⟨suf, hsuf⟩ := withPrefixAux_split [] p p1 (.sent x) hmem
-  simp only [List.nil_append] at hsuf
-  rw [hsuf]
+  obtain ⟨rest, hrest⟩ := mem_prefixesAux_split [] tr q (Entry.sent x m) hmem
+  have hp : proj tr = proj q ++ TcpProtoSpec.Event.sent x :: proj rest := by
+    rw [List.nil_append] at hrest
+    rw [hrest, TcpProtoSpec.SendStream.proj_append]
+    rfl
+  rw [hp]
   unfold TcpProtoSpec.sndState TcpProtoSpec.withPrefix
   rw [withPrefixAux_append, List.foldl_append]
   exact foldl_sndStep_synAcked_mono a _ _ hsyn1

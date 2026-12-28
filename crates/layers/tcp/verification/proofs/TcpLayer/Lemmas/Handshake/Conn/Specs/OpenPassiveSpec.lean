@@ -156,7 +156,7 @@ theorem arm_idle_spec {B E : Type}
   · rintro (hcl | hcl)
     · have hka : TcpEffect.keepAliveAt c = seq.FAR := by
         cases hko : c.incarnation.keep_alive_owed <;>
-          simp [TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.eligibleFlag, hcl, hko]
+          simp [TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.readyFlag, TcpEffect.eligibleFlag, hcl, hko]
       have hut : TcpEffect.userTimeoutAt c = seq.FAR := by
         simp [TcpEffect.userTimeoutAt, TcpEffect.inactive, hcl]
       have hidle : TcpEffect.idleAt c = seq.FAR := by
@@ -165,7 +165,7 @@ theorem arm_idle_spec {B E : Type}
       exact ⟨hka, hut, hidle⟩
     · have hka : TcpEffect.keepAliveAt c = seq.FAR := by
         cases hko : c.incarnation.keep_alive_owed <;>
-          simp [TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.eligibleFlag, hcl, hko]
+          simp [TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.readyFlag, TcpEffect.eligibleFlag, hcl, hko]
       have hut : TcpEffect.userTimeoutAt c = seq.FAR := by
         simp [TcpEffect.userTimeoutAt, TcpEffect.inactive, hcl]
       have hidle : TcpEffect.idleAt c = seq.FAR := by

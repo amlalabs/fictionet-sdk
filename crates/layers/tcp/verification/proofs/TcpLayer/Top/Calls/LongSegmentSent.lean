@@ -85,7 +85,7 @@ theorem long_segment_sent (rel : TcpRel mem laws config key cookieKey deviceMtu 
       (TcpLayerTopTimersRowEmit.ChosenRow.of_prepare now hd at_ base.toRel run selected base'.toRel row slot).span text
     -- So the row has octets queued, and its connection log a SEND that gave some.
     obtain ⟨cs, own, rows, -⟩ := base'.witness
-    obtain ⟨inc, active, positive⟩ := TcpLayerAcceptance.active_of_open rows.rows slot open_
+    obtain ⟨inc, active, positive⟩ := TcpLayerTopInv.active_of_open rows.rows slot open_
     have matched := active.2.2.2
     have stream : sendStream (entries inc.log) ≠ [] := fun none_ => by
       have length := (matched.send_buf_bytes four).1

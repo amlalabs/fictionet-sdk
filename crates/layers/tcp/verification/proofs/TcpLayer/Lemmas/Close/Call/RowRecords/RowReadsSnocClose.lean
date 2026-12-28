@@ -126,10 +126,10 @@ private theorem crossingAckSeen_snoc_closeRequested (p : List Event) (t : Nat) :
     crossingAckSeen (p ++ [Event.closeRequested t]) = crossingAckSeen p :=
   TcpProtoSpec.Progress.crossingAckSeen_snoc_other p _ rfl rfl
 
-private theorem effProbeAny_snoc_closeRequested (a : Agreed) (p : List Event) (t : Nat) :
-    TcpLayerTopRowReads.effProbeAny a (p ++ [Event.closeRequested t]) =
-      TcpLayerTopRowReads.effProbeAny a p := by
-  unfold TcpLayerTopRowReads.effProbeAny; rw [withPrefix_snoc, List.any_append]; simp
+private theorem effProbeSent_snoc_closeRequested (a : Agreed) (p : List Event) (t : Nat) :
+    TcpLayerTopDataGeneralGoProcAlive.effProbeSent a (p ++ [Event.closeRequested t]) =
+      TcpLayerTopDataGeneralGoProcAlive.effProbeSent a p :=
+  TcpLayerTopDataGeneralGoProcAlive.effProbeSent_snoc_quiet a p _ rfl rfl
 
 /-- What the state change of a live CLOSE keeps: the queued state is SYN-RECEIVED,
 FIN-WAIT-1 or CLOSE-WAIT, with a four-tuple, and SYN-RECEIVED only from SYN-RECEIVED. -/
@@ -171,8 +171,8 @@ private theorem deferredOrigin_snoc_close {row row' : conn.Conn Bf Rn} {inc inc'
       fin_acked_no_handoff := fun hfw => ?_
       syn_prefix_sync := ?_
       idle_probe_sync := fun _ idle held o ho => ?_
-      idle_probe_far := h.idle_probe_far.of_same (fun _ => four0) una smax iss window
-        (by rw [retrans]) (by rw [retrans]) }
+      idle_probe_far := h.idle_probe_far.of_same (fun _ => four0) una smax iss
+        (by rw [retrans]) }
   · rw [una, smax] at idle
     rw [retransmit] at armed
     rw [hold] at hold0
@@ -199,7 +199,7 @@ private theorem deferredOrigin_snoc_close {row row' : conn.Conn Bf Rn} {inc inc'
   · rw [agreed, log, deferredRtoOrigin_snoc_close] at ho
     rw [una, smax] at idle
     rw [retrans] at held
-    rw [una, iss, window, retrans, retransmit]
+    rw [una, iss, window, retrans]
     exact h.idle_probe_sync four0 idle held o ho
 
 /-- **The recovery records over a live CLOSE.** -/
@@ -228,7 +228,7 @@ theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (roundCold : TcpLayerTopRowRecovery.RoundColdKept row row')
     (holdEnd : row'.ecn.hold_end = row.ecn.hold_end := by rr_keep)
     (settings : row'.settings.reports = row.settings.reports := by rr_keep)
-    (answered : row'.probe_answered = row.probe_answered := by rr_keep)
+    (answered : TcpEffect.resendAnswered row' = TcpEffect.resendAnswered row := by rr_keep)
     (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc')
     (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc')
     (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
@@ -269,7 +269,7 @@ theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     h.r1.append_calm four iss una smax next (by rw [congestion]) (by rw [congestion])
       (by rw [retrans]) (by rw [retrans]) settings
       (fun c => c.of_same four iss una smax (by rw [retrans]) window (by rw [retrans]) answered
-        (by rw [retrans])) agreed log
+        (fun _ => by rw [retrans])) agreed log
       (TcpLayerTopRowRecovery.Calm.single
         (by rw [proj_snoc_close_user, sndState_snoc_closeRequested])
         (fun _ _ impossible => by cases impossible) (deferredRtoOrigin_snoc_close _ _ _)
@@ -286,7 +286,7 @@ theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     h.hold_start.of_append agreed log (·.quiet (by simp)) (by simp [Entry.ecnHoldExpiry?])
       (by simp [List.takeWhile, Entry.isReaction])
       (fun f => ⟨four f.1, by rcases sync with e | e | e <;> rw [e] <;> exact fun c => nomatch c⟩)
-      ⟨hold, holdEnd⟩ (by rw [una, smax]; exact fun idle => ⟨idle, retransmit⟩)
+      ⟨hold, holdEnd⟩ (by rw [una, smax]; exact fun idle => ⟨idle, fun _ => retransmit⟩)
       (by rw [retrans, rtt]; exact fun _ put => ⟨put, rfl⟩)⟩
   · intro hf hsyn
     rw [agreed, log, newRenoRecoveryEnd_snoc_close, una, smax, congestion]
@@ -411,16 +411,9 @@ theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t
       Nat.le_trans (count rb key)
         (TcpLayerTopDataRfcRx.challengeCountSince_le_append _ _ _ [.user t .close] _)⟩
   case probe_sync =>
-    intro _
-    have hp : (row.retrans.probe_seen = true ↔
-        TcpLayerTopRowReads.effProbeAny inc.agreed inc.proto = true) ∧
-        (row.probe_answered = conn.Answered.Yes → row.retrans.probe_seen = true) :=
-      old.probe_sync four0
-    show (row'.retrans.probe_seen = true ↔
-        TcpLayerTopRowReads.effProbeAny inc'.agreed inc'.proto = true) ∧
-      (row'.probe_answered = conn.Answered.Yes → row'.retrans.probe_seen = true)
-    rw [retrans, answered, hproto, agreed, effProbeAny_snoc_closeRequested]
-    exact hp
+    intro _ _
+    rw [retrans, answered, hproto, agreed, effProbeSent_snoc_closeRequested]
+    exact old.probe_sync four0 tw0
   case crossing_taken =>
     intro st sent ne
     rw [hproto, ourSyns_snoc_closeRequested] at sent
@@ -642,7 +635,7 @@ theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t
   case cwnd_floor =>
     -- CLOSE keeps the congestion state, SND.UNA and the probe position
     exact TcpLayerTopRowReads.cwndFloor_of_kept old.cwnd_floor (fun _ => four0) (by rw [congestion])
-      (by rw [congestion]) (by rw [congestion]) (by rw [congestion]) una iss (by rw [retrans])
+      (by rw [congestion]) (by rw [congestion]) (by rw [congestion])
   case first_syn_ack =>
     -- CLOSE keeps the send sequence and `send_cold`, and appends a call that owes nothing
     intro _

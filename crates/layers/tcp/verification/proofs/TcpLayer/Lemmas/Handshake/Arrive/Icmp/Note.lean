@@ -137,7 +137,7 @@ theorem rowRecords_of_icmp_note {Bf Rn : Type}
       (by rw [hag, hproto]; exact id) rfl rfl (Nat.le_refl _) rfl rfl rfl (by rw [hproto]; exact id)
       rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_same o rfl rfl (by rw [hproto])) rfl rfl
       id id id (fun _ => id) st)
-    rfl rfl (by unfold TcpLayerTopRowReads.effProbeAny; rw [hag, hproto])
+    rfl rfl (by rw [hag, hproto])
     (fun old => TcpLayerTopRowReads.crossingTaken_of_same old rfl rfl (by rw [hproto])
       (by rw [hproto]; exact id))
     (fun old => TcpLayerTopRowReads.crossingAwaited_of_same old rfl rfl (by rw [hproto])

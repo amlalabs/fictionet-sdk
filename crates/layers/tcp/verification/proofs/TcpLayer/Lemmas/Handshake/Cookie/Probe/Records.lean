@@ -97,7 +97,7 @@ private theorem accept_syn_with_mtu_retry_since {B E : Type}
 private theorem seatedFacts_ackOwed_false {B E : Type} {c : conn.Conn B E}
     (f : SeatedFacts c) : SeatedFacts { c with incarnation.ack_owed := false } :=
   { state := f.state, una := f.una, max := f.max, isn := f.isn, sendFin := f.sendFin,
-    recvFin := f.recvFin, probeSeen := f.probeSeen, probeAt := f.probeAt,
+    recvFin := f.recvFin, probeSeen := f.probeSeen,
     probeAnswered := f.probeAnswered, probes := f.probes, firstSynAck := f.firstSynAck,
     crossing := f.crossing, prevLoss := f.prevLoss, timerHold := f.timerHold,
     eceOwed := f.eceOwed, ecn := f.ecn, timerAck := f.timerAck, timerPersist := f.timerPersist,

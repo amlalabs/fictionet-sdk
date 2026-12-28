@@ -1,6 +1,7 @@
-import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
+import TcpLayer.Lemmas.Close.Arrive.TimeWait.NotWaits
 import TcpLayer.Lemmas.Data.Arrive.Prep.TcpTopRelClockStepCore
 import TcpLayer.Lemmas.RowsInvPlus.TwRecords.LiveTick
+import TcpLayer.Lemmas.Timers.Tick.Calm.Main
 import TcpLayer.Lemmas.Timers.Tick.Calm.Rel
 import TcpLayer.Lemmas.Timers.Tick.Host.TickLoopDone
 import TcpLayer.Effect.Tcp.TickRowForTake
@@ -107,10 +108,15 @@ theorem live_timeWait_tick_with_records
     exact TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_not_eligible
       (fun h => by rcases h with h | h | h <;> exact conn.State.noConfusion (state.symm.trans h))
       ⟨idleMin, inactive, idleOnDeadlines⟩
+  obtain ⟨inc, last, matched, _⟩ := ((startRows.slot_wf i row startSlot).connected four).matched
+  have notClosed : row.state ≠ .Closed := by rw [state]; exact conn.State.noConfusion
   have calm : TcpLayerTopTimersTickCalm.TickCalm
       { row with now := if eff > row.now then eff else row.now } eff := by
-    refine ⟨fun due => timeWaitNotDue due.2, fun _ => ⟨?_, ?_, notKaAbort, ?_⟩,
-      TcpEffect.not_fin_wait_2_due_of_state (by change row.state ≠ .FinWait2; rw [state]; exact conn.State.noConfusion)⟩
+    refine ⟨⟨fun due => timeWaitNotDue due.2, fun _ => ⟨?_, ?_, notKaAbort, ?_⟩,
+        TcpEffect.not_fin_wait_2_due_of_state
+          (by change row.state ≠ .FinWait2; rw [state]; exact conn.State.noConfusion)⟩,
+      fun _ _ probes => timeWait_not_waits reads1 startRows startNb ⟨startSlot, notClosed, last, matched⟩ state
+        probes.2.2.2⟩
     · exact fun due => notIdle ⟨due.2, due.1⟩
     · intro due
       exact due.2.2.2.1 state
@@ -134,8 +140,9 @@ theorem live_timeWait_tick_with_records
     by_cases fires : (row.timers.wake.val ≤ eff.val ∧ row.timers.wake.val < seq.FAR.val) ∨
         (eff = seq.FAR ∧ row.incarnation.tw_at_far = true)
     · simp only [fires, ↓reduceIte] at tick
-      exact TcpLayerTopTimersTickCalmRel.tick_row_calm_rel startRel reads1 startRows startNb startDue
-        rfl startSlot mutate four calm tick
+      exact TcpLayerTopTimersTickCalmRel.plain_main_rel startRel reads1 startRows startNb startDue rfl startSlot
+        mutate four (TcpLayerTopTimersTickCalm.tick_calm_main startSlotInv four rfl (calm.withNow row.now)
+          ((TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ row eff).symm.trans tick))
     · simp only [fires, ↓reduceIte] at tick
       subst tick
       exact TcpLayerTopTimersTickHost.tick_row_quiet_rel_with_records startRel reads1 startRows startNb
@@ -226,7 +233,7 @@ theorem live_timeWait_before_handoff
   obtain ⟨ticked, rowStorage, tick, kept, _, _, _, _, _, _, _, countAfter, readAfter, _,
     back, write, storage, run⟩ :=
     tick_row_for_take_timeWait_live_spec mem laws clocked i row clock read state rowLe
-      notDue idleFuture idleEq keepAlive farRto reports advice
+      notDue idleFuture idleEq keepAlive farRto (timeWait_not_probing reads rows notBefore active state) reports advice
   subst rowStorage
   let stepped : Tcp M Bf Rn Rw Ow := { clocked with rows := back (some ticked) }
   obtain ⟨related, afterReads, afterRows, afterNotBefore, afterDue, afterRecords, atTime, onTime⟩ :=

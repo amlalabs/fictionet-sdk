@@ -35,6 +35,7 @@ structure SeatedTimers (c : conn.Conn Bf Rn) : Prop where
         minimum := 1000#u64, maximum := some 60000#u64 }
   old_persist_floor : c.timers.persist ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ c.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c.timers.persist.val
+  old_unowed : c.retrans.probe_owed = .No
   old_tw_only : c.timers.time_wait = seq.FAR ∧ c.incarnation.tw_at_far = false
   old_idle : c.timers.idle.val = min c.keep_alive_at.val c.user_timeout_at.val ∧
     (c.keep_alive_ms = seq.FAR → c.keep_alive_owed = conn.KeepAlive.No) ∧
@@ -81,6 +82,7 @@ theorem seated_timers
         omega
       old_cfg := ⟨t13, t14⟩
       old_persist_floor := fun h => absurd t2 h
+      old_unowed := acc.probeOwed
       old_tw_only := ⟨t3, t9⟩
       old_idle := by
         refine ⟨?_, fun _ => t8, fun _ => ⟨t6, t7, t8⟩⟩

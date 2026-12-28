@@ -369,12 +369,12 @@ theorem crossingKept_keptTo (F : CrossingLogFacts inc a' x rs) :
     exact ⟨rxs_process_snoc_nonProcess _ _ hne, rxs_process_ack_snoc_nonProcess _ _ hne⟩
   · -- alive
     simp only [Obs.KeptTo, keptOf]
-    show keepAlivesUnanswered a' (crossingInc inc a' x m).proto =
-      keepAlivesUnanswered inc.agreed inc.proto ∧ _
-    rw [crossingInc_agreed, hpro, keepAlivesUnanswered_snoc_nonProcess a' _ x hne,
+    show keepAlivesUnanswered a' (entries (crossingInc inc a' x m).log) =
+      keepAlivesUnanswered inc.agreed (entries inc.log) ∧ _
+    rw [crossingInc_agreed, hent, hpro, keepAlivesUnanswered_snoc_nonProcess a' _ x hne,
       lastKeepAliveTime_snoc_nonProcess a' _ x hne, probesAnswered_snoc_nonProcess a' _ x hne,
-      ← TcpLayerTopAgreedSameRttFns.keepAlivesUnanswered_same _ _ hS,
-      ← TcpLayerTopAgreedSameRttFns.lastKeepAliveTime_same _ _ hS,
+      ← TcpLayerTopAgreedSameRttFns.keepAlivesUnanswered_same _ _ F.same_entries,
+      ← TcpLayerTopAgreedSameRttFns.lastKeepAliveTime_same _ _ F.same_entries,
       ← TcpLayerTopAgreedSameRttFns.probesAnswered_same _ _ hS]
     exact ⟨rfl, rfl, rfl⟩
   · -- rto

@@ -38,7 +38,7 @@ theorem cookie_seat_noPending {Message : Type} (cfg : EndpointConfig) (a : Agree
     NoPendingEndpointObligations cfg a (tr ++ [.received r rm, .sent s sm]) false := by
   have lc : ∀ e ∈ tr, ListenEntry e := fun e member => listenEntry_of_listenEntryOk (clean e member)
   refine ⟨fun i x m h hreset => ?_, fun i t c h => ?_, fun i x m h _ => ?_, fun i t e h => ?_,
-    fun i t h => ?_, fun i t h => ?_, fun i t z h => ?_, fun i x m h hrep => ?_, fun i t z h => ?_,
+    fun i t h => ?_, fun i t h => ?_, fun i t h => ?_, fun i t z h => ?_, fun i x m h hrep => ?_, fun i t z h => ?_,
     fun i j s' n x m hij hs hx => ?_, fun i t h => ?_, fun i t h => ?_⟩
   · rcases get2 h with ⟨_, hp⟩ | ⟨_, hp⟩ | ⟨_, hp⟩
     · exact absurd (listen_get lc hp) (by simp [ListenEntry])
@@ -57,6 +57,7 @@ theorem cookie_seat_noPending {Message : Type} (cfg : EndpointConfig) (a : Agree
   · split2 h using lc
   · split2 h using lc
   · split2 h using lc
+  · rcases h with ⟨h, -⟩ | ⟨h, -⟩ <;> split2 h using lc
   · split2 h using lc
   · rw [repairs_false a _ x (noLoss_take2 lc r rm s sm i)] at hrep
     cases hrep
@@ -65,7 +66,7 @@ theorem cookie_seat_noPending {Message : Type} (cfg : EndpointConfig) (a : Agree
     · exact absurd (listen_get lc hp) (by simp [ListenEntry])
     · cases hp
     · rcases get2 hx with ⟨hj, _⟩ | ⟨hj, _⟩ | ⟨hj, _⟩ <;> omega
-  · split2 h using lc
+  · rcases h with h | h <;> split2 h using lc
   · split2 h using lc
 
 end TcpLayerCookieTrace

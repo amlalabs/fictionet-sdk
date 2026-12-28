@@ -33,7 +33,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopFrame
+open TcpLayerTopInv
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
 open TcpLayerArrive (bind_ok_inv ok_inj)
 

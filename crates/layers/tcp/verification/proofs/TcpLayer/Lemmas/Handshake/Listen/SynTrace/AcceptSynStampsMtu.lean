@@ -338,7 +338,7 @@ theorem accept_syn_with_mtu_estimator_spec {B E : Type}
     have same := ok_inj run
     subst actual
     exact empty
-  obtain ⟨hs1_facts, s1_settings, s1_far, _, initialMarker, _, _, initialEpoch, _⟩ :=
+  obtain ⟨hs1_facts, s1_settings, s1_far, _, initialMarker, _, _, initialEpoch⟩ :=
     start_sending_listen_readback bR bM eR eM lw prepared s1 hlis hs1
   obtain ⟨s1_rv, s1_rb, s1_rlo, s1_rhi, s1_rmin, s1_iss, s1_ends, s1_now, _,
       s1_rbs, s1_rbl, s1_kaf, s1_unas, s1_outs, s1_lh, s1_idl, s1_kaa, s1_uta, s1_kao, s1_prb,
@@ -581,7 +581,7 @@ theorem accept_syn_with_mtu_estimator_spec {B E : Type}
     exact ⟨congMss.trans ha_mss.symm, congRecovery, congWindow notResent, congSs⟩
   · change s2.cc.cubic.epoch_active = false
     rw [s2_cc]
-    exact initialEpoch
+    exact initialEpoch.1
 
 /-- At any device MTU `mtu`: the row an accepted SYN makes. -/
 theorem accept_syn_with_mtu_listen_spec {B E : Type}
@@ -669,7 +669,7 @@ theorem accept_syn_with_mtu_listen_spec {B E : Type}
        | .No => conn.Sack.Off) := by
   exact (accept_syn_with_mtu_estimator_spec bR bM eR eM lw c c' mss ws sack_perm seg ends now mtu hlis h).1
 
-/-- An accepted SYN starts without a probe mark or first handoff and uses
+/-- An accepted SYN starts without a probe mark, probe clock or first handoff and uses
 SACK repair only when SACK was negotiated. -/
 theorem accept_syn_with_mtu_retrans_and_repair {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -679,12 +679,12 @@ theorem accept_syn_with_mtu_retrans_and_repair {B E : Type}
     (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends)
     (now : U64) (mtu : U32) (listen : c.state = .Listen)
     (run : user.Conn.accept_syn_with_mtu bR bM eR eM c mss ws sack seg ends now mtu = ok c') :
-    c'.retrans.probe_seen = false ∧ c'.retrans.probe_at = seq.FAR ∧ c'.retrans.first_handoff = .None ∧
-    (c'.congestion.repair = .Sack → c'.agreed.sack = .On) := by
+    c'.retrans.probe_seen = false ∧ c'.retrans.probe_ms = 0#u64 ∧ c'.retrans.first_handoff = .None ∧
+    (c'.congestion.repair = .Sack → c'.agreed.sack = .On) ∧ c'.retrans.probe_owed = .No := by
   simp only [TcpEffect.accept_syn_with_mtu_eq, TcpEffect.synRow, TcpEffect.irsRowMtu, TcpEffect.synReceivedRow] at run
   iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
   obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
-  obtain ⟨facts, _, _, _, _, cleared, handoff, _, probeAt⟩ :=
+  obtain ⟨facts, _, _, _, _, cleared, handoff, _, clock, owed⟩ :=
     start_sending_listen_readback bR bM eR eM lw _ initial (by exact listen) initialRun
   obtain ⟨_, _, _, _, _, iss, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, karn, urgent, _⟩ := facts
@@ -729,13 +729,14 @@ theorem accept_syn_with_mtu_retrans_and_repair {B E : Type}
   obtain rfl := ok_inj run
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ masked maskRun
   obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ offered offerRun
-  change agreed.retrans.probe_seen = false ∧ agreed.retrans.probe_at = seq.FAR ∧
+  change agreed.retrans.probe_seen = false ∧ agreed.retrans.probe_ms = 0#u64 ∧
     agreed.retrans.first_handoff = .None ∧
-    (agreed.congestion.repair = .Sack → negotiated.sack = .On)
+    (agreed.congestion.repair = .Sack → negotiated.sack = .On) ∧ agreed.retrans.probe_owed = .No
   have sackKept : negotiated.sack = agreed.agreed.sack := by
     dsimp only [negotiated]; split <;> rfl
   rw [sackKept]
-  exact ⟨by rw [retrans]; exact cleared, by rw [retrans]; exact probeAt, by rw [retrans], repair⟩
+  exact ⟨by rw [retrans]; exact cleared, by rw [retrans]; exact clock, by rw [retrans], repair,
+    by rw [retrans]; exact owed⟩
 
 /-- At any device MTU `mtu`: An accepted SYN agrees Timestamps exactly when the listener's setting offers them and the
 SYN carried the option (RFC 7323 section 3.2; `agree` reads `syn_timestamp_offer`, the

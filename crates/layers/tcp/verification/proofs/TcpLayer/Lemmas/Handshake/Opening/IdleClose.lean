@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Handshake.Opening.IdleAhead
+import TcpLayer.Lemmas.Row.Reads.ProbeClockAtIss
 import TcpLayer.Lemmas.RowsInvPlus.Timers.TickRowOutReturnListenWithTimingPlus
 import TcpLayer.Lemmas.Timers.Tick.Close.Idle.TickRowOutCloseWithTiming
 import TcpLayer.Lemmas.Timers.Tick.RecordInputs
@@ -27,12 +28,17 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {l : List (CallsEv Msg)} {h : List LayerEv} {slot : Usize} {row : conn.Conn Bf Rn}
 
 /-- A user timeout that has come is one of a SYN that went or waits to go. -/
-theorem opening_timeout_undelivered {now : U64}
+theorem opening_timeout_waits {now : U64}
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (nb : NotBeforeInv deviceMtu mem laws s cs l) (selected : SlotSome mem s slot row)
     (opening : row.state = .SynSent ∨ row.state = .SynReceived)
     (timeout : (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
-      TcpLayerTopTimersTickRow.idleUtAtFar row now) : TcpEffect.undelivered row = true := by
+      TcpLayerTopTimersTickRow.idleUtAtFar row now) : TcpLayerTopTimersTickRow.SegmentWaits row := by
+  have four : HasFourTuple row.state := by rcases opening with is | is <;> rw [is] <;> trivial
+  obtain ⟨_, _, matched, _⟩ := ((rows.1.slot_wf slot row selected).connected four).matched
+  refine (TcpLayerTopTimersTickRow.undelivered_iff_waits.mp ?_).resolve_right (absurd
+    (TcpLayerTopRowReads.probe_ms_zero_of_una_le_iss matched four (by rcases opening with is | is <;> rw [is] <;> nofun)
+      (congrArg UScalar.val ((rows.1.syn_una_iss_sync slot row selected four).1 opening)).le))
   rcases timeout with reached | ⟨_, _, _, _, _, _, waits, _⟩
   · exact opening_undelivered rows nb selected opening fun far => by
       rw [far] at reached

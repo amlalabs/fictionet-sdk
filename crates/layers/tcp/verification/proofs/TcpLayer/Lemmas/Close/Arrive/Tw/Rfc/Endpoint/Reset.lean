@@ -159,7 +159,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
      hLocAddr1, hRetRoute1, hSendData1, hSendAfter1, hFinAfter1,
      hAbortCall1, hRecvData1, hAbortClose1, hRefused1, hCloseCall1,
      hLossDet1, hSynReq1, hUserTim1, hRepSound1, hTsOffer1, hChallenge1, hIsn1⟩
-  rcases hno with ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2, hNoLoss1,
+  rcases hno with ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2, hNoProbe, hNoLoss1,
     hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtCl⟩
   -- For any `j < tr1.length` that is NOT `tr.length`, `j < tr.length` so `reactionEnd tr2 j = reactionEnd tr1 j`!
   have hre_tr1 : ∀ j, j < tr.length → reactionEnd (tr1 ++ [er]) j = reactionEnd tr1 j := fun j hj => by
@@ -293,26 +293,12 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
       rw [getElem?_snoc_lt_tw hklt]; exact hk
     · exact r1Ok_snoc_nonSend cfg a tr1 er hne_r_sent hR1_1
     · -- R2Ok
-      refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_, ?_⟩
-      · have hjlt := lt_of_getElem?_snoc_ne_tw hj (hne_r_sent z n).symm
-        rw [getElem?_snoc_lt_tw hjlt] at hj
-        rw [take_snoc_le_tw tr1 er (by omega)] at hss hout hsa hr2 ⊢
-        exact hR2_1.1 j z n hj hss y hocc hout hsa r2 hr2
-      · have hilt1 := lt_of_getElem?_snoc_ne_tw hi (hne_r_tim ti).symm
-        rw [getElem?_snoc_lt_tw hilt1] at hi
-        have hilt := hlt_tr_of_not_recv i (.timerExpired ti) hi (fun _ _ h => by cases h)
-        rw [take_snoc_le_tw tr1 er (by omega)] at heo hr2 hreach hpa
-        have hi1 : i + 1 < tr1.length := by rw [htr1_len]; omega
-        obtain ⟨k, tk, hir, hk⟩ := hR2_1.2.1 i ti hi hi1 y heo r2 hr2 hreach hpa
-        rcases hk with hk | ⟨hph, hk⟩
-        · have hklt : k < tr1.length := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
-            Or.inl (by rwa [getElem?_snoc_lt_tw hklt])⟩
-        · have hklt : k < tr1.length := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
-            Or.inr ⟨by rwa [take_snoc_le_tw tr1 er (by omega)],
-              by rwa [getElem?_snoc_lt_tw hklt]⟩⟩
-      · exact forall_prefixes_snoc_tw hR2_1.2.2 trivial
+      refine hR2_1.snoc_nonSend hne_r_sent ⟨fun i ti hi _ _ _ _ _ _ => ?_, fun i ti hi _ _ _ _ => ?_⟩
+      · have := hlt_tr_of_not_recv i _ hi (fun _ _ h => by cases h)
+        rw [htr1_len]; omega
+      · have := hi.expired.elim (hlt_tr_of_not_recv i _ · (fun _ _ h => by cases h))
+          (hlt_tr_of_not_recv i _ · (fun _ _ h => by cases h))
+        rw [htr1_len]; omega
     · intro i ti c' hc' hi
       have hilt1 := lt_of_getElem?_snoc_ne_tw hi (hne_r_wire (.closed ti c')).symm
       rw [getElem?_snoc_lt_tw hilt1] at hi; exact False.elim (hno_closed_tr1 i ti c' hi)
@@ -389,7 +375,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
         by rwa [take_snoc_le_tw tr1 er (by omega)], by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
     · -- CwndReducedOk
       refine ⟨fun i ti cv pc hi hcv hlt hrec hect j s ms hij hj hnsyn hnd hnp => ?_,
-        fun i ti hi hest hect hflight hprobe j s ms hij hj hnsyn hnd hnp => ?_,
+        fun i ti hi hest hect hflight j s ms hij hj hnsyn hnd hnp => ?_,
         fun i xr mr pc hi hact hece hest hmay hect hcv hcwnd hred j s n hij hj hnsyn hnd hnp => ?_,
         fun i ti hi => ?_⟩
       · have hjlt1 := lt_of_getElem?_snoc_ne_tw hj (hne_r_sent s ms).symm
@@ -402,9 +388,9 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
       · have hjlt1 := lt_of_getElem?_snoc_ne_tw hj (hne_r_sent s ms).symm
         have hilt1 : i < tr1.length := by omega
         rw [getElem?_snoc_lt_tw hilt1] at hi; rw [getElem?_snoc_lt_tw hjlt1] at hj
-        rw [take_snoc_le_tw tr1 er (by omega)] at hest hect hflight hprobe
+        rw [take_snoc_le_tw tr1 er (by omega)] at hest hect hflight
         rw [take_snoc_le_tw tr1 er (by omega)] at hnd hnp
-        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed1.2.1 i ti hi hest hect hflight hprobe j s ms hij hj hnsyn hnd hnp
+        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed1.2.1 i ti hi hest hect hflight j s ms hij hj hnsyn hnd hnp
         exact ⟨k, tk, hik, hkj, by rwa [getElem?_snoc_lt_tw (by omega)]⟩
       · have hjlt1 := lt_of_getElem?_snoc_ne_tw hj (hne_r_sent s n).symm
         have hilt1 : i < tr1.length := by omega
@@ -680,9 +666,12 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
     · exact forall_prefixes_snoc_tw hSynReq1 trivial
     · -- UserTimeoutOk
       refine ⟨fun i ti hi hexp => ?_, fun i ti hi hexp _ => ?_⟩
-      · have hilt1 := lt_of_getElem?_snoc_ne_tw hi (hne_r_tim ti).symm
+      · have hilt1 : i < tr1.length := by
+          rcases hi with hi | hi <;>
+            exact lt_of_getElem?_snoc_ne_tw hi (fun h => by dsimp only [er] at h; cases h)
         rw [getElem?_snoc_lt_tw hilt1] at hi
-        have hilt := hlt_tr_of_not_recv i (.timerExpired ti) hi (fun _ _ h => by cases h)
+        have hilt : i < tr.length := by
+          rcases hi with hi | hi <;> exact hlt_tr_of_not_recv i _ hi (fun _ _ h => by cases h)
         rw [take_snoc_le_tw tr1 er (by omega)] at hexp
         have hi2 : i + 2 < tr1.length := by
           rw [getElem?_snoc_lt_tw hilt] at hi
@@ -727,7 +716,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
   -- Prove `NoPendingEndpointObligations` on `tr2`
   have hno2 : NoPendingEndpointObligations cfg a tr2 reopened cookie := by
     rw [htr2_eq]
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i xr mr hi _
       have hilt1 := lt_of_getElem?_snoc_ne_tw hi (hne_r_recv xr mr).symm
       simp; omega
@@ -751,6 +740,10 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
       have hilt := hlt_tr_of_not_recv i (.user ti .close) hi (fun _ _ h => by cases h)
       exact ⟨by simp; omega, fun _ => by simp [htr1_len]; omega⟩
     · intro i ti hi _ _ _ _ _ _; have hilt1 := lt_of_getElem?_snoc_ne_tw hi (hne_r_tim ti).symm; simp; omega
+    · intro i ti hi _ _ _ _
+      have hilt1 := hi.expired.elim (lt_of_getElem?_snoc_ne_tw · (hne_r_tim ti).symm)
+        (lt_of_getElem?_snoc_ne_tw · (fun h => by dsimp only [er] at h; cases h))
+      simp; omega
     · intro i ti y hi hep
       have hilt1 := lt_of_getElem?_snoc_ne_tw hi (hne_r_loss ti y).symm
       rw [getElem?_snoc_lt_tw hilt1] at hi
@@ -803,9 +796,12 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
       show (tr ++ [Entry.received x m])[k]? = _
       rw [getElem?_snoc_lt_tw hklt]; exact hk
     · intro i ti hi hexp
-      have hilt1 := lt_of_getElem?_snoc_ne_tw hi (hne_r_tim ti).symm
+      have hilt1 : i < tr1.length := by
+        rcases hi with hi | hi <;>
+          exact lt_of_getElem?_snoc_ne_tw hi (fun h => by dsimp only [er] at h; cases h)
       rw [getElem?_snoc_lt_tw hilt1] at hi
-      have hilt := hlt_tr_of_not_recv i (.timerExpired ti) hi (fun _ _ h => by cases h)
+      have hilt : i < tr.length := by
+        rcases hi with hi | hi <;> exact hlt_tr_of_not_recv i _ hi (fun _ _ h => by cases h)
       rw [getElem?_snoc_lt_tw hilt] at hi
       rw [take_snoc_le_tw tr1 er (by omega), take_snoc_le_tw tr (.received x m) (by omega)] at hexp
       have := hNoUtExp i ti hi hexp; simp [htr1_len]; omega

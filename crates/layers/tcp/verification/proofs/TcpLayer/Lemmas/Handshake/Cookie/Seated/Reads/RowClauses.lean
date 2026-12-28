@@ -144,7 +144,7 @@ theorem timer_resend_cursor : TimeoutResendCursor c :=
 
 theorem cwnd_floor : CwndFloor c := fun _ =>
   ⟨by rw [f.ssthresh]; have := f.mssLe; have := f.receiveMssLt; omega,
-    fun _ => by rw [f.cwnd]; exact le_initialWindow _, Or.inl f.probeAt⟩
+    fun _ => by rw [f.cwnd]; exact le_initialWindow _⟩
 
 theorem closing_tw_early : ClosingTwEarly c := fun h =>
   (h.elim (f.not_state (by intro h; cases h)) (f.not_state (by intro h; cases h))).elim

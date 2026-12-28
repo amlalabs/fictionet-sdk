@@ -15,6 +15,8 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Data.General.Go.Log
 import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Log.KeepAliveNoSegment
+import TcpLayer.Lemmas.Row.Reads.ProbeSync
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 
@@ -53,7 +55,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv
+open TcpLayerTopInv TcpLayerTopLogKeepAlive
 open TcpLayerTopFrame (Fld)
 open TcpLayerTopDataGeneralGoLog (procInc procInc_entries)
 
@@ -64,43 +66,6 @@ variable {deviceMtu : Aeneas.Std.U32}
 namespace TcpLayerTopDataGeneralGoProcAlive
 
 /-! ## The observers on the log -/
-
-theorem withPrefixAux_length (acc l : List Event) : (withPrefixAux acc l).length = l.length := by
-  induction l generalizing acc with
-  | nil => rfl
-  | cons e r ih => simp only [withPrefixAux, List.length_cons, ih]
-
-theorem withPrefix_length (p : List Event) : (withPrefix p).length = p.length :=
-  withPrefixAux_length [] p
-
-theorem withPrefixAux_fst_length (acc l : List Event) :
-    ∀ pe ∈ withPrefixAux acc l, pe.1.length < acc.length + l.length := by
-  induction l generalizing acc with
-  | nil => intro pe h; cases h
-  | cons e r ih =>
-    intro pe h
-    simp only [withPrefixAux, List.mem_cons] at h
-    rcases h with rfl | h
-    · simp
-    · have := ih (acc ++ [e]) pe h
-      simp only [List.length_append, List.length_cons, List.length_nil] at this ⊢
-      omega
-
-theorem withPrefix_fst_length {p : List Event} {pe : List Event × Event}
-    (h : pe ∈ withPrefix p) : pe.1.length < p.length := by
-  have := withPrefixAux_fst_length [] p pe h
-  simpa using this
-
-/-- The entry `pe` of `withPrefix` is an effective zero-window probe
-(`isEffProbe`, RFC 9293 section 3.8.6.1) sent after the entries before it. -/
-def isEffProbeEv (a : Agreed) (pe : List Event × Event) : Bool :=
-  match pe.2 with
-  | .sent x => isEffProbe a pe.1 x.seg
-  | _ => false
-
-/-- Some effective zero-window probe was sent on `p`. -/
-def effProbeSent (a : Agreed) (p : List Event) : Bool :=
-  (withPrefix p).any (isEffProbeEv a)
 
 /-- Protocol events that are all `cwndReduced`
 (`TcpLayerTopDataGeneralGoAckObs.CwndOnly`, stated here by its body). -/
@@ -123,39 +88,39 @@ theorem of_cwnd {β : Type} (f : List Event → β)
     obtain ⟨t, rfl⟩ := hws e (List.mem_append_right _ List.mem_cons_self)
     rw [← List.append_assoc, hf, ih hw]
 
-theorem keepAlivesUnanswered_snoc_cwnd (a : Agreed) (p : List Event) (t : Nat) :
-    keepAlivesUnanswered a (p ++ [.cwndReduced t]) = keepAlivesUnanswered a p := by
-  unfold keepAlivesUnanswered
-  rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.foldl_append]
-  simp only [List.foldl_cons, List.foldl_nil]
-
-theorem lastKeepAliveTime_snoc_cwnd (a : Agreed) (p : List Event) (t : Nat) :
-    lastKeepAliveTime a (p ++ [.cwndReduced t]) = lastKeepAliveTime a p := by
-  unfold lastKeepAliveTime
-  rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.foldl_append]
-  simp only [List.foldl_cons, List.foldl_nil]
+/-- Entries whose protocol events are all `cwndReduced` carry no segment. -/
+theorem noSegment_of_cwndOnly {es : List (Entry Msg)} (hws : CwndOnly (proj es)) :
+    ∀ e ∈ es, NoSegment e := by
+  intro e he
+  refine ⟨fun y m h => ?_, fun r m h => ?_⟩ <;> subst h
+  · obtain ⟨t, ht⟩ := hws (.sent y) (List.mem_filterMap.mpr ⟨_, he, rfl⟩)
+    cases ht
+  · obtain ⟨t, ht⟩ := hws (.received r) (List.mem_filterMap.mpr ⟨_, he, rfl⟩)
+    cases ht
 
 theorem probesAnswered_snoc_cwnd (a : Agreed) (p : List Event) (t : Nat) :
     probesAnswered a (p ++ [.cwndReduced t]) = probesAnswered a p :=
   TcpLayerTopTimersUserTimeout.probesAnswered_snoc_nonTxRx a p (.cwndReduced t)
     (fun _ eq => by cases eq) (fun _ eq => by cases eq)
 
-theorem keepAlivesUnanswered_proc (a : Agreed) (p ws : List Event) (x : Rx)
-    (hact : x.d.action = .process) (hws : CwndOnly ws) :
-    keepAlivesUnanswered a (p ++ [.received x] ++ ws) = 0 := by
-  rw [of_cwnd (keepAlivesUnanswered a)
-    (keepAlivesUnanswered_snoc_cwnd a) _ ws hws]
+theorem keepAlivesUnanswered_proc (a : Agreed) (p es : List (Entry Msg)) (x : Rx) (m : RecvMore)
+    (hact : x.d.action = .process) (hws : CwndOnly (proj es)) :
+    keepAlivesUnanswered a (p ++ Entry.received x m :: es) = 0 := by
+  rw [← List.singleton_append, ← List.append_assoc,
+    of_noSegment (keepAlivesUnanswered a) (keepAlivesUnanswered_snoc_noSegment a) _ es
+      (noSegment_of_cwndOnly hws)]
   unfold keepAlivesUnanswered
-  rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.foldl_append]
+  rw [prefixes_append_singleton, List.foldl_append]
   simp [hact]
 
-theorem lastKeepAliveTime_proc (a : Agreed) (p ws : List Event) (x : Rx)
-    (hact : x.d.action = .process) (hws : CwndOnly ws) :
-    lastKeepAliveTime a (p ++ [.received x] ++ ws) = none := by
-  rw [of_cwnd (lastKeepAliveTime a)
-    (lastKeepAliveTime_snoc_cwnd a) _ ws hws]
+theorem lastKeepAliveTime_proc (a : Agreed) (p es : List (Entry Msg)) (x : Rx) (m : RecvMore)
+    (hact : x.d.action = .process) (hws : CwndOnly (proj es)) :
+    lastKeepAliveTime a (p ++ Entry.received x m :: es) = none := by
+  rw [← List.singleton_append, ← List.append_assoc,
+    of_noSegment (lastKeepAliveTime a) (lastKeepAliveTime_snoc_noSegment a) _ es
+      (noSegment_of_cwndOnly hws)]
   unfold lastKeepAliveTime
-  rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.foldl_append]
+  rw [prefixes_append_singleton, List.foldl_append]
   simp [hact]
 
 theorem probesAnswered_snoc_proc (a : Agreed) (p : List Event) (x : Rx)
@@ -165,28 +130,25 @@ theorem probesAnswered_snoc_proc (a : Agreed) (p : List Event) (x : Rx)
   unfold probesAnswered
   rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.filter_append]
   simp only [List.filter_cons, List.filter_nil, Bool.false_eq_true, ↓reduceIte, List.append_nil]
-  congr 1
+  cases hz : adoptedZero a (p ++ [.received x])
+  · rfl
+  have hopen : opensWindow a p (.received x) = false := by simp [opensWindow, hz]
+  simp only [Bool.true_and]
+  unfold effProbeSent
   split
-  · next heq =>
-    rw [List.getLast?_eq_none_iff, List.filter_eq_nil_iff] at heq
-    symm
-    rw [Bool.eq_false_iff]
-    intro h
-    obtain ⟨⟨q, e⟩, hmem, he⟩ := List.any_eq_true.mp h
-    have hno := heq _ hmem
-    cases e <;> simp_all [isEffProbeEv]
-  · next last heq =>
-    have hmem := List.mem_of_getLast? heq
-    rw [List.mem_filter] at hmem
-    obtain ⟨hin, hpred⟩ := hmem
+  · next empty =>
+    have mine : ((withPrefix p).filter (isEffProbeEv a)).getLast? = none := empty
+    rw [mine]
+  · next last found =>
+    have mine : ((withPrefix p).filter (isEffProbeEv a)).getLast? = some last := found
+    have hin := (List.mem_filter.mp (List.mem_of_getLast? mine)).1
     have hlen : last.1.length + 1 ≤ (withPrefix p).length := by
       rw [withPrefix_length]
       exact withPrefix_fst_length hin
-    have hE : effProbeSent a p = true := List.any_eq_true.mpr ⟨last, hin, by
-      rcases last with ⟨q, e⟩
-      cases e <;> simp_all [isEffProbeEv]⟩
-    rw [List.drop_append_of_le_length hlen, List.any_append, hE]
-    simp [hack, hact]
+    rw [mine]
+    dsimp only
+    rw [List.drop_append_of_le_length hlen, List.any_append, List.any_append]
+    simp [hack, hact, hopen]
 
 theorem probesAnswered_proc (a : Agreed) (p ws : List Event) (x : Rx)
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true) (hws : CwndOnly ws) :
@@ -252,15 +214,15 @@ theorem alive_sync_proc {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   have hagreed : (procInc inc (Entry.received x m :: es)).agreed = inc.agreed := rfl
   dsimp only [Fld.holds] at hold ⊢
   intro _
-  rw [hproto, hagreed]
+  rw [hproto, hagreed, procInc_entries]
   obtain ⟨-, hold2, -⟩ := hold hft
   refine ⟨?_, fun hon => ?_, fun htw => ?_, fun _ t0 h0 => ?_, .of_moved hforgot fun hon => ?_⟩
-  · rw [keepAlivesUnanswered_proc _ _ _ x hact hws, hprobes]
+  · rw [keepAlivesUnanswered_proc _ _ _ x m hact hws, hprobes]
     simp
   · obtain ⟨hlh, hkf⟩ := hheard hon
     have hon0 : c.idle = .On := hidle ▸ hon
     obtain ⟨o1, o2, -⟩ := hold2 hon0
-    rw [rxs_proc _ _ x hws, lastKeepAliveTime_proc _ _ _ x hact hws, hlh, hkf]
+    rw [rxs_proc _ _ x hws, lastKeepAliveTime_proc _ _ _ x m hact hws, hlh, hkf]
     refine ⟨fun r hr => ?_, fun r hr => ?_, fun t0 h0 => by cases h0⟩
     · rw [List.filter_append, List.mem_append] at hr
       rcases hr with hr | hr
@@ -272,8 +234,8 @@ theorem alive_sync_proc {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
       · rw [List.mem_singleton.mp (List.mem_of_mem_filter hr), hxt]
   · rw [probesAnswered_proc _ _ _ x hact hack hws]
     exact hzwp htw
-  · rw [lastKeepAliveTime_proc _ _ _ x hact hws] at h0; cases h0
-  · rw [(hheard hon).2, procInc_entries, ← hxt]
+  · rw [lastKeepAliveTime_proc _ _ _ x m hact hws] at h0; cases h0
+  · rw [(hheard hon).2, ← hxt]
     exact ⟨_, List.mem_append_right _ List.mem_cons_self, trivial, Nat.le_refl _⟩
 
 #print axioms alive_sync_proc

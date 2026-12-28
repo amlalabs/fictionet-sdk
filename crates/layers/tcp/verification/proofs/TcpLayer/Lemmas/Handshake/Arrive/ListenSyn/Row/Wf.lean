@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynOffer
+import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynStampsMtu
 import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
@@ -258,20 +259,10 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
   have hlim : seq.CYCLE.val < seq.LIMIT.val := by simp [seq.CYCLE_eq, seq.LIMIT_eq]
   have hkad : keepAliveDeadline row' = seq.FAR.val := by
     unfold keepAliveDeadline; simp [h1_st]
-  have hfh : row'.incarnation.retrans.first_handoff = .None := by
-    match (TcpEffect.accept_syn_with_mtu_effect _ _ _ _ _ _ _ _ _ _ _ _ _).mp hacc with
-    | .accepted (agree := agree) (refreshColdMask := masking) (offerSynWindow := offer) .. =>
-      obtain ⟨_, mask, -⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec _ _ _ _ _
-      cases Library.ok_inj (masking.symm.trans mask)
-      cases (TcpEffect.offer_syn_window_effect _ _ _ _ _ _).mp offer with
-      | offer _ _ _ =>
-        cases (TcpEffect.agree_effect _ _ _ _ _ _ _ _ _ _ _).mp agree with
-        | agreed _ _ _ _ href =>
-          obtain ⟨_, mask', -⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec _ _ _ _ _
-          cases Library.ok_inj (href.symm.trans mask')
-          rfl
+  obtain ⟨_, unprobed, hfh, _⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_retrans_and_repair
+    _ _ _ _ (bufLaw laws) { row with now := eff } row' mss ws sack_perm sg ends eff deviceMtu hlis hacc
   have hund : TcpEffect.undelivered row' = false :=
-    TcpEffect.undelivered_none (h1_max.trans h1_una.symm) hfh
+    TcpEffect.undelivered_none (h1_max.trans h1_una.symm) hfh unprobed
   have hutd : userTimeoutDeadline row' = seq.FAR.val := by
     unfold userTimeoutDeadline; simp [h1_st, h1_una, h1_max, hprb, hund]
   refine ⟨hcms, h1_st, h1_gen, keepReset, h1_rep,

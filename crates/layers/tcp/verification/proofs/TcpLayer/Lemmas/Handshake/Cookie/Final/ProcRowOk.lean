@@ -186,7 +186,7 @@ theorem seated_final_procRowOk
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, hrtoL, hrto1, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses st0 wf
       (fun hold => by rw [(run.seatedFacts).timerHold] at hold; cases hold)
-      timers.old_persist_floor
+      timers.old_persist_floor timers.old_unowed
       timers.old_tw_only timers.old_idle timers.old_wake timers.old_kam timers.old_utm
       timers.old_iff timers.old_kaf timers.old_os timers.old_lh timers.old_ps
       recv.hlo recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst (TcpLayerOldSyn.past_of_no_syn hsyn) hack
@@ -206,7 +206,7 @@ theorem seated_final_procRowOk
     (by rw [hproto]; exact logs.hshift) timers.old_smb (seated_goReads run op)
     (seated_rowClauses run) timers.old_cfg
     (fun hold => by rw [(run.seatedFacts).timerHold] at hold; cases hold)
-    timers.old_persist_floor
+    timers.old_persist_floor timers.old_unowed
     timers.old_tw_only timers.old_idle timers.old_wake timers.old_kam timers.old_utm timers.old_iff
     timers.old_kaf timers.old_os timers.old_lh timers.old_ps (logs.old_owed _)
     (by rw [hid, hproto]; exact logs.old_armed _)

@@ -49,7 +49,7 @@ def synAckChanged : List Part :=
     .recvNext, .recvEdge, .recvIrs, .recvUrgent, .recvColdUrgent, .recvColdTs,
     .tsRecent, .lastAckSent, .ackOwed, .rxAckWindow, .congestion, .repair, .karn, .rtt,
     .retransState, .timersRetransmit, .lastHeard, .probesUnanswered, .keepAliveOwed,
-    .keepAliveFrom]
+    .keepAliveFrom, .probes]
 
 /-- With text, URG or FIN the receive side moves too. -/
 def synAckTextChanged : List Part :=
@@ -74,7 +74,8 @@ theorem synAckNeeds_bare :
         .repair_sack_sync, .live_sync, .snd_sync, .edge_sync,
         .rcv_sync, .rx_ack_window_sync, .rx_urgent_sync, .agreed_sync, .ts_sync, .cong_sync,
         .cubic_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .device_mss_sync, .smss_le_send_mss, .alive_sync, .ack_allowance_sync,
-        .ack_owed_read, .ack_timer_unacked, .retrans_sync, .probe_at_sync, .rto_sync, .retrans_timer_ge_lastSend,
+        .ack_owed_read, .ack_timer_unacked, .retrans_sync, .window_probe_sync,
+        .rto_sync, .retrans_timer_ge_lastSend,
         .last_send_rto, .karn_sync, .sent_before, .written_eq, .send_buf_bytes,
         .recv_buf_bytes, .recv_early_bytes, .early_above_next, .kept_fin_backed,
         .rx_urgent_floor, .crossing_offers, .early_fin_below_edge, .syn_ack_ts_stamps,

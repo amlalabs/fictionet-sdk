@@ -200,9 +200,9 @@ private theorem listen_refusal_allowed {log : List (CallsEv Msg)} {before : List
   obtain ⟨-, listening_, silent, -⟩ := matched.listen_sync listens
   have user : IsDataUserEntry (.refused (form.clock log 0#u64) (.receive []) .insufficientResources : Entry Msg) :=
     .inr (.inr (.inr ⟨_, [], _, rfl⟩))
-  have goesOn : ({ last with own := last.own ++
-      [.entry (.refused (form.clock log 0#u64) (.receive []) .insufficientResources)] } : Inc Msg).Ok
-      (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  let last' : Inc Msg := { last with own := last.own ++
+    [.entry (.refused (form.clock log 0#u64) (.receive []) .insufficientResources)] }
+  have goesOn : last'.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog log) cs (tcpNameId nm) last)
         (hostHandedOff (toHostLog log) cs (tcpNameId nm) last) := by
     obtain ⟨net, known, shape, -⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 last (by rw [split]; simp)
@@ -210,8 +210,7 @@ private theorem listen_refusal_allowed {log : List (CallsEv Msg)} {before : List
     · rcases List.mem_append.mp member with old | new
       · exact shape e old
       · obtain rfl := List.mem_singleton.mp new; trivial
-    · unfold Conn.log
-      dsimp only
+    · dsimp only [Conn.log, last']
       rw [← List.append_assoc, entries_snoc_entry]
       exact (endpointTraceUntimed_snoc_dataUser user (trace net known) matched.no_pending_obl time trivial trivial
         trivial ⟨connectionLive_of_listening listening_, by
@@ -221,10 +220,13 @@ private theorem listen_refusal_allowed {log : List (CallsEv Msg)} {before : List
       t ≤ form.clock log 0#u64 :=
     Nat.le_trans (related.clock_inv.host_time_le e member t at_)
       (related.clock_inv.clock_eq ▸ latest_le_clock log 0#u64)
-  refine ⟨⟨_, by
+  refine ⟨⟨fun n => if n = tcpNameId nm then init ++ [last'] else cs n, by
       rw [toHostLog_append]
       exact hostReads_snoc_conn_dataUser user reads matched.in_names split (fun e member => past member)
-        (fun over => by rw [matched.not_ended] at over; cases over) goesOn rows.handOffs_complete⟩,
+        (fun over => by rw [matched.not_ended] at over; cases over) goesOn rows.handOffs_complete,
+      (rows.timers_kept.last (inc' := last') split (ite_eq_left rfl)
+        (TcpLayerTopRecoverable.subLog_length_last reads matched.in_names split) rfl rfl (fun _ _ => rfl)
+        fun _ other _ => ite_eq_right other).append⟩,
     ⟨_, owedState_snoc_host owed rfl⟩, ⟨_, pendingReports_snoc_host reports⟩,
     nonDecreasing_snoc ordered (fun e member t at_ => time_le_clock_of_mem 0#u64 member at_)
       (fun _ at_ => (Option.some.inj at_).symm),

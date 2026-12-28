@@ -345,27 +345,6 @@ theorem sameStall_snoc_user {M : Type} {a : Agreed} {tr : List (Entry M)} {y : U
     rw [take_snoc_le tr (.user t c) (by omega), take_snoc_le tr (.user t c) (by omega)]
     exact hrx l r m hkl hlt_tr hget hack hproc
 
-theorem maxSmssInRange_snoc_user_pub {M : Type} (tr : List (Entry M)) (t : Nat) (c : UserCall)
-    (i : Nat) (hi : i < tr.length) :
-    maxSmssInRange (tr ++ [Entry.user t c]) i ((tr ++ [Entry.user t c]).length - 1) =
-      maxSmssInRange tr i (tr.length - 1) := by
-  have hlen : (tr ++ [Entry.user t c]).length = tr.length + 1 := by simp
-  unfold maxSmssInRange
-  rw [hlen, List.range_succ, List.filter_append, List.filterMap_append]
-  have hcond_last : decide (i < tr.length ∧ tr.length ≤ tr.length + 1 - 1) = true := by simp; omega
-  have hget_last : (tr ++ [Entry.user t c])[tr.length]? = some (Entry.user t c) := by simp
-  simp only [List.filter_cons, hcond_last, ↓reduceIte, List.filter_nil, List.filterMap_cons,
-    List.filterMap_nil, hget_last, List.append_nil]
-  have hfeq : (List.range tr.length).filter (fun k => decide (i < k ∧ k ≤ tr.length + 1 - 1)) =
-      (List.range tr.length).filter (fun k => decide (i < k ∧ k ≤ tr.length - 1)) := by
-    apply List.filter_congr; intro k hk
-    have hklt := List.mem_range.mp hk
-    simp only [decide_eq_decide]; omega
-  rw [hfeq]
-  congr 1
-  apply List.filterMap_congr; intro k hk
-  rw [getElem?_snoc_lt (List.mem_range.mp (List.mem_filter.mp hk).1)]
-
 private theorem proj_entries_resumedOwn_snoc_user {M : Type} (rest : List (Conn M)) (c : Conn M)
     (t : Nat) (u : UserCall) (hnc : u ≠ .close) :
     proj (entries (resumedOwn (rest ++ [{ c with own := c.own ++ [.entry (.user t u)] }]))) =

@@ -28,7 +28,6 @@ import TcpLayer.Lemmas.Data.Take.Predicted.HostAckState
 import TcpLayer.Lemmas.Data.Take.Predicted.Obs
 import TcpLayer.Lemmas.Data.Take.Predicted.Row.TakeWindowReports
 import TcpLayer.Lemmas.Data.Take.Predicted.Row.PredictedAckTail
-import TcpLayer.Effect.Tcp.TakePredictedStateAck
 import TcpLayer.Lemmas.Data.Take.Predicted.Row.AckStateTail
 import TcpLayer.Lemmas.Data.Take.Predicted.Row.AckStateTailInv
 import TcpLayer.Lemmas.Handshake.DiscardedHelpers.PredictedOptionsSpec
@@ -282,7 +281,7 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
   have hwaited : TcpEffect.waitedRow X = X := by
     rcases hX with ⟨-, u, -, rfl⟩ | ⟨⟨-, rfl⟩, -⟩
     · exact owedAfter_waited (TcpLayerTopDataTakePredictedRow.tsAfter_waited hstill _) u
-    · exact waitedRow_still hstill rfl rfl rfl rfl rfl rfl
+    · exact waitedRow_still hstill rfl rfl rfl rfl rfl rfl rfl rfl
   have hrep : rep = .None := by
     rcases hres with ⟨_, _, _, hgen'⟩ | ⟨_, hgen'⟩ <;>
       exact (Prod.mk.inj (ok_inj (hgen.symm.trans hgen'))).1

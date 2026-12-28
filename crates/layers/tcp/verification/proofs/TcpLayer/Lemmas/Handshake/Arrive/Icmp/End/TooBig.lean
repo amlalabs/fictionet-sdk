@@ -419,6 +419,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       case congestion => exact (kept (by simp)).elim
       case now => exact Nat.le_refl _
       case offerTs => rfl
+      case probes => exact ⟨rfl, id⟩
       all_goals simp only [TcpLayerTopFrame.Part.Same, eq_self, and_self]
     have congestionWellFormed : CongestionWf row1.congestion row1.cc.cubic := by
       have oldCongestion := hf_i.congestion_wf
@@ -649,7 +650,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         (flooredLimit (reported.val - TcpLayerTopRowPathNative.rowIpHeader row)) incPath.pair current
       change (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Allowed
         (l ++ reductionTailCalls reported current)
-      refine ⟨⟨csNext, nextReads⟩,
+      refine ⟨⟨csNext, nextReads, postRows.timers_kept⟩,
         by rw [owedLog]; exact hRel.kept.allowed.2.1,
         by rw [reportLog]; exact hRel.kept.allowed.2.2.1,
         postClock.non_decreasing,

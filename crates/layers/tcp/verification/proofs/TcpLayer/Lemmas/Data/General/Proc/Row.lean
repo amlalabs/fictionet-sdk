@@ -127,15 +127,6 @@ structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
   unacked_retransmit_armed : row'.send.una.val < row'.send.max.val →
     row'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row' s'.clock ∨
       row'.state = .Listen
-  zwp_armed : ∀ b, TcpProtoSpec.peerAckWindow inc'.agreed inc'.proto = some (b, 0) →
-    0 < row'.send_buffer.len.val →
-    (row'.send.una = row'.send.next →
-      RowReadyOrDeferred row' ∨ row'.timers.persist ≠ seq.FAR ∨
-        (row'.send.una.val < row'.send.max.val ∧ row'.timers.retransmit ≠ seq.FAR) ∨
-        RtoProgressClock row' s'.clock) ∧
-    (row'.send.una.val < row'.send.next.val →
-      RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨
-        RtoProgressClock row' s'.clock)
   fin_queued_progress : row'.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row' ∨
     row'.send.una.val < row'.send.max.val ∨

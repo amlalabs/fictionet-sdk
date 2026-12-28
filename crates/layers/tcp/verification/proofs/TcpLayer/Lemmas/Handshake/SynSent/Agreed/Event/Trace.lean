@@ -174,8 +174,9 @@ theorem maxOfferedEdge_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
 
 theorem offeredEdgeOk_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (s : Segment) :
     OfferedEdgeOk a p s = OfferedEdgeOk a' p s := by
-  unfold OfferedEdgeOk isEffProbe adoptedZero effectiveWindow
-  simp only [sndState_agreed_noProc a a' p h, maxOfferedEdge_agreed a a' h, peerAckWindow_agreed a a' h]
+  unfold OfferedEdgeOk adoptedZero effectiveWindow
+  simp only [sndState_agreed_noProc a a' p h, maxOfferedEdge_agreed a a' h, peerAckWindow_agreed a a' h,
+    finSends_agreed a a' h]
 
 theorem emptySeq_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
     emptySeq a p = emptySeq a' p := by

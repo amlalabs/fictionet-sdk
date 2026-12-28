@@ -12,10 +12,12 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Arrive.AckProbes
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Arrive.ArriveAckWithGoSenderKept
 import TcpLayer.Lemmas.Challenge.Count
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.IngestSackBlocksTotalSpec
@@ -56,7 +58,8 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopDataGeneralClassify (OpenEnv)
 open TcpLayerTopDataGeneralGo (tailEcn ecnB IdleView)
 open TcpLayerTopRowRecovery (RowRecovery TailKeep)
-open TcpLayerTopRowReads (RowReads effProbeAny)
+open TcpLayerTopRowReads (RowReads)
+open TcpLayerTopDataGeneralGoProcAlive (effProbeSent)
 open TcpLayerTopCloseArriveTextSpec (TailFrame)
 open TcpLayerTopHandshakeSynRecvGoTail (GoVerdict)
 
@@ -77,16 +80,16 @@ step keeps of the fields the row reads read:
   machinery is on and keeps the row when it is off; the ACK stage keeps the
   count (`ack_keeps`, `open_tail_keeps`, `close_tail_keeps`);
 * the challenge-ACK state and the clock are kept (RFC 5961 section 7);
-* ISS and the probe mark are kept, SND.UNA only rises;
-* the zero-window probe answer is kept or set on a row that had seen a probe
-  (RFC 9293 section 3.8.6.1);
+* ISS is kept, SND.UNA only rises;
+* the probes of a closed window go on, their answers marked, or end with the window open
+  (`TcpEffect.AckProbes`, RFC 9293 section 3.8.6.1);
 * with ECN off after the step, an ECN-Echo owed was owed before with ECN off
   (`<CWR>` only clears it, a CE mark sets it only with ECN on, RFC 3168
   section 6.1.3; an old SYN,ACK that turns ECN off clears it).
 
 From these and the old row's reads, the `RowReads` fields that only read them:
 `reads_probes_zero`, `reads_ecnOffQuiet`, `reads_challengeSync`,
-`reads_probeSync`, `reads_twNoHandoff`, `reads_synUnseen`, `reads_synackHead`;
+`reads_probeSync_of_unseen`, `reads_twNoHandoff`, `reads_synUnseen`, `reads_synackHead`;
 and `recv_fin_state` from the peer's FIN across the tail (`open_tail_fin`,
 `close_tail_recvFinState`, `reads_recvFinState_open`).
 -/
@@ -100,9 +103,7 @@ structure GoKeeps {B E : Type} (c c' : conn.Conn B E) : Prop where
   now : c'.now = c.now
   iss : c'.send.iss = c.send.iss
   una_le : c.send.una.val ≤ c'.send.una.val
-  probe_seen : c'.retrans.probe_seen = c.retrans.probe_seen
-  answered : c'.probe_answered = c.probe_answered ∨
-    (c'.probe_answered = .Yes ∧ c.retrans.probe_seen = true)
+  probes : TcpEffect.AckProbes c c'
   ece : c'.agreed.ecn = .Off → c'.ecn.ece_owed = true → c.agreed.ecn = .Off ∧ c.ecn.ece_owed = true
 
 section Steps
@@ -137,28 +138,20 @@ theorem ece_of_tail {c2 : conn.Conn B E} {sg : arrive.Seg} {b : Bool} {ece : Boo
 
 /-- **What the ACK stage keeps** (RFC 9293 section 3.10.7.4, fifth check;
 `arrive_ack_with_sync_total_spec` for an in-range ACK, which `Go` implies, and
-`arrive_ack_with_probe_answer_spec`). -/
+`TcpEffect.open_ack_probes` for the probe fields). -/
 theorem ack_keeps (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) :
     c2.probes_unanswered = c.probes_unanswered ∧ c2.idle = c.idle ∧ c2.now = c.now ∧
-      c2.challenge = c.challenge ∧ c2.retrans.probe_seen = c.retrans.probe_seen ∧
+      c2.challenge = c.challenge ∧
       c2.ecn.ece_owed = c.ecn.ece_owed ∧ c.send.una.val ≤ c2.send.una.val ∧
-      (c2.probe_answered = c.probe_answered ∨
-        (c2.probe_answered = .Yes ∧ c.retrans.probe_seen = true)) := by
+      TcpEffect.AckProbes c c2 := by
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  obtain ⟨hans, -⟩ :=
-    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_probe_answer_spec _ _ _ _
-      lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
-      env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
-      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
-      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-      env.cong env.rtt_valid env.rtt_bounded hflight hgo
   obtain ⟨ack, step', c2', hstep', -, hout, hin⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec iR iM eR eM lwB lwE
       c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
@@ -177,9 +170,9 @@ theorem ack_keeps (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM
   have hidle := inRangeFacts.idle_kept
   have hpu := inRangeFacts.probes_unanswered_kept
   have hch := inRangeFacts.challenge_kept
-  have hps := inRangeFacts.probe_seen_kept
   have hece := inRangeFacts.ece_owed_kept
-  refine ⟨hpu, hidle, hnow, hch, hps, hece, ?_, hans⟩
+  refine ⟨hpu, hidle, hnow, hch, hece, ?_,
+    TcpEffect.open_ack_probes env.state hgo⟩
   rw [hu]
   by_cases h : c.send.una.val < ack.val
   · simp only [h, ↓reduceIte]; omega
@@ -187,7 +180,7 @@ theorem ack_keeps (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM
 
 #print axioms ack_keeps
 
-/-- **The ACK stage keeps SMSS** (`arrive_ack_with_probe_answer_spec`: `open_ack`,
+/-- **The ACK stage keeps SMSS** (`arrive_ack_with_mss_spec`: `open_ack`,
 `duplicate`, `enter_sack_recovery`, `handle_ece` write cwnd, ssthresh and the
 recovery state, never `mss`). -/
 theorem ack_mss (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -200,12 +193,12 @@ theorem ack_mss (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  exact (TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_probe_answer_spec _ _ _ _
+  exact TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_mss_spec _ _ _ _
       lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-      env.cong env.rtt_valid env.rtt_bounded hflight hgo).2.2
+      env.cong env.rtt_valid env.rtt_bounded hflight hgo
 
 #print axioms ack_mss
 
@@ -412,16 +405,15 @@ theorem goKeeps_of (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR e
       (c'.ecn.ece_owed = true → c2.ecn.ece_owed = true ∨ c2.agreed.ecn = .On)) :
     GoKeeps c c' := by
   obtain ⟨t_on, t_off, t_ch, t_now, t_pa, t_ece⟩ := t
-  obtain ⟨a_pu, a_idle, a_now, a_ch, a_ps, a_ece, a_una, a_pa⟩ := ack_keeps lwB lwE env hgo
+  obtain ⟨a_pu, a_idle, a_now, a_ch, a_ece, a_una, a_probe⟩ := ack_keeps lwB lwE env hgo
   obtain ⟨-, -, -, a_ag, -, -, a_iss, -⟩ := TcpLayerTopOpenGoTail.ack_go_facts lwB lwE env hgo
   refine ⟨fun hon => t_on (a_idle.trans hon), fun hoff => (t_off (a_idle.trans hoff)).trans a_pu,
     t_ch.trans a_ch, t_now.trans a_now, by rw [k.send, a_iss],
-    by rw [k.send]; exact a_una, by rw [k.retrans, a_ps], ?_, fun off h => ?_⟩
-  · rw [t_pa]; exact a_pa
-  · rw [k.agreed] at off
-    rcases t_ece h with e | e
-    · exact ⟨by rw [← a_ag]; exact off, by rw [← a_ece]; exact e⟩
-    · rw [e] at off; cases off
+    by rw [k.send]; exact a_una, a_probe.congr k.send k.retrans t_pa, fun off h => ?_⟩
+  rw [k.agreed] at off
+  rcases t_ece h with e | e
+  · exact ⟨by rw [← a_ag]; exact off, by rw [← a_ece]; exact e⟩
+  · rw [e] at off; cases off
 
 #print axioms goKeeps_of
 
@@ -449,7 +441,8 @@ theorem ack_buffer_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) :
     c2.send_buffer.len.val ≤ c.send_buffer.len.val ∧
-      (c2.send.una = c.send.una → c2.send_buffer = c.send_buffer) := by
+      (c2.send.una = c.send.una →
+        c2.send_buffer = c.send_buffer ∧ c2.send.next = c.send.next) := by
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -467,6 +460,7 @@ theorem ack_buffer_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have hrangeInside : TcpEffect.AckInside c ack :=
     TcpEffect.AckInside.of_out hout (by intro h; cases h)
   have a_una := (hin2 hrangeInside).una_after
+  have a_next := (hin2 hrangeInside).next_after
   obtain ⟨_, _, drop, keep⟩ := hwin hrangeInside
   by_cases advances : c.send.una.val < ack.val
   · refine ⟨by rw [(drop advances).1]; exact Nat.sub_le _ _, fun una => ?_⟩
@@ -474,7 +468,8 @@ theorem ack_buffer_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     rw [una] at advances
     omega
   · have same := keep advances
-    exact ⟨by rw [same], fun _ => same⟩
+    rw [ite_eq_right advances] at a_next
+    exact ⟨by rw [same], fun _ => ⟨same, a_next⟩⟩
 
 theorem ack_buffer_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState} {sg : arrive.Seg}
@@ -482,7 +477,7 @@ theorem ack_buffer_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hu : c2.send.una = c.send.una) : c2.send_buffer = c.send_buffer :=
-  (ack_buffer_frame lwB lwE env hgo).2 hu
+  ((ack_buffer_frame lwB lwE env hgo).2 hu).1
 
 #print axioms ack_buffer_kept
 
@@ -543,7 +538,7 @@ theorem reads_closingNoText (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (old : TcpLayerTopRowReads.ClosingNoText c) : TcpLayerTopRowReads.ClosingNoText c' := by
   intro cl hu
   obtain ⟨-, -, -, -, -, -, hiss, -, -⟩ := TcpLayerTopOpenGoTail.ack_go_facts lwB lwE env hgo
-  obtain ⟨-, -, -, -, -, -, hle, -⟩ := ack_keeps lwB lwE env hgo
+  obtain ⟨-, -, -, -, -, hle, -⟩ := ack_keeps lwB lwE env hgo
   rw [hsend] at hu
   have hv : c2.send.una.val = c.send.una.val := by
     have h1 := congrArg UScalar.val hu
@@ -606,28 +601,32 @@ theorem reads_challengeSync (gk : GoKeeps c c') (four : HasFourTuple c.state)
   exact Nat.le_trans (hcount rb key)
     (TcpLayerTopDataRfcRx.challengeCountSince_le_append _ _ _ _ _)
 
-/-- **The probe marks against the effective probes sent** (`probe_sync`): the
-probe mark is kept, the effective probes of the log are kept (`eff`), and the
-probe answer is kept or set on a row that had seen a probe. -/
-theorem reads_probeSync (gk : GoKeeps c c') (four : HasFourTuple c.state)
-    (old : RowReads deviceMtu c inc)
-    (eff : effProbeAny inc'.agreed inc'.proto = effProbeAny inc.agreed inc.proto) :
-    HasFourTuple c'.state →
-      (c'.retrans.probe_seen = true ↔
-        ((withPrefix inc'.proto).any fun pe => match pe.2 with
-          | .sent x => isEffProbe inc'.agreed pe.1 x.seg | _ => false) = true) ∧
-      (c'.probe_answered = conn.Answered.Yes → c'.retrans.probe_seen = true) := by
-  intro _
-  have h : (c.retrans.probe_seen = true ↔ effProbeAny inc.agreed inc.proto = true) ∧
-      (c.probe_answered = conn.Answered.Yes → c.retrans.probe_seen = true) :=
-    old.probe_sync four
-  show (c'.retrans.probe_seen = true ↔ effProbeAny inc'.agreed inc'.proto = true) ∧
-    (c'.probe_answered = conn.Answered.Yes → c'.retrans.probe_seen = true)
-  rw [gk.probe_seen, eff]
-  refine ⟨h.1, fun ya => ?_⟩
-  rcases gk.answered with e | ⟨-, seen⟩
-  · rw [e] at ya; exact h.2 ya
-  · exact seen
+/-- **The effective probe of the log after a processed arrival**: the arrival and `cwndReduced` reactions send nothing, and
+an arrival that opens the window answers the last effective probe. -/
+theorem eff_received_cwnd {a : Agreed} {p : List Event} {x : Rx} {ws : List Event}
+    (hcw : TcpLayerTopDataGeneralGoAckObs.CwndOnly ws) :
+    effProbeSent a (p ++ [.received x] ++ ws) =
+      (!opensWindow a p (.received x) && effProbeSent a p) := by
+  rw [TcpLayerTopDataGeneralGoProcAlive.effProbeSent_append_quiet a (p ++ [Event.received x]) ws
+      (fun e he => by obtain ⟨t, rfl⟩ := hcw e he; simp),
+    TcpLayerTopDataGeneralGoProcAlive.effProbeSent_snoc]
+  simp [TcpLayerTopDataGeneralGoProcAlive.isEffProbeEv]
+
+/-- **`probe_sync` across an ACK on a row that had seen no probe** (before our SYN is
+acknowledged): the ACK leaves no mark, and the log holds no effective probe. -/
+theorem reads_probeSync_of_unseen (gk : GoKeeps c c') (four : HasFourTuple c.state) (live : c.state ≠ .TimeWait)
+    (old : TcpLayerTopDataGeneralGoProcProbe.ProbeSync c inc)
+    (unseen : c.retrans.probe_seen = false) (hag : inc'.agreed = inc.agreed)
+    {x : Rx} {ws : List Event} (hp : inc'.proto = inc.proto ++ [.received x] ++ ws)
+    (cwnd : TcpLayerTopDataGeneralGoAckObs.CwndOnly ws) :
+    TcpLayerTopDataGeneralGoProcProbe.ProbeSync c' inc' := by
+  obtain ⟨marked, answered⟩ := old four live
+  have quiet : effProbeSent inc.agreed inc.proto = false :=
+    Bool.eq_false_iff.mpr fun sent => nomatch unseen.symm.trans (marked.mpr sent)
+  refine TcpLayerTopRowReads.probeSync_of_fresh
+    (gk.probes.step.elim (·.seen.trans unseen) fun ended => congrArg (·.1) ended.2)
+    (fun yes => (gk.probes.answered yes).elim (nomatch unseen.symm.trans <| answered ·) (nomatch unseen.symm.trans ·)) ?_
+  rw [hag, hp, eff_received_cwnd cwnd, quiet, Bool.and_false]
 
 /-- **TIME-WAIT has no hand-off pending** (`tw_no_handoff`), from the recovery
 record of the final row (`DeferredOriginRowInv.non_live_no_handoff`). -/
@@ -636,7 +635,7 @@ theorem reads_twNoHandoff (hrc : RowRecovery c' inc') :
   (hrc.deferred_origin (TcpLayerTopRowReads.four_of_timeWait tw)).non_live_no_handoff
     (Or.inr (Or.inr tw))
 
-/-- **SND.UNA = ISS: no probe seen** (`syn_unseen`): the probe mark and ISS are
+/-- **SND.UNA = ISS: no probe seen** (`syn_unseen`): an ACK sets no probe mark, ISS is
 kept, and SND.UNA only rises from at least ISS, so SND.UNA = ISS after the step
 only where it was before. -/
 theorem reads_synUnseen (gk : GoKeeps c c') (four : HasFourTuple c.state)
@@ -645,7 +644,8 @@ theorem reads_synUnseen (gk : GoKeeps c c') (four : HasFourTuple c.state)
     c'.state ≠ .TimeWait → TcpLayerTopRowSynUnacked.SynUnackedUnseen c' := by
   intro _
   refine TcpLayerTopRowSynUnacked.unseen_of_step (old.syn_unseen ntw) (fun _ => four)
-    (fun hui => ?_) (fun hp => by rw [← gk.probe_seen]; exact hp)
+    (fun hui => ?_) (fun seen => gk.probes.step.elim (·.seen.symm.trans seen)
+      fun ended => nomatch (congrArg (·.1) ended.2).symm.trans seen)
   apply UScalar.eq_of_val_eq
   have h1 := congrArg UScalar.val hui
   have h2 := congrArg UScalar.val gk.iss
@@ -686,14 +686,5 @@ theorem reads_recvFinState_open {Bf Rn : Type} {c2 c' : conn.Conn Bf Rn}
     rcases h2st with e | e | e <;> rw [e] <;> intro h <;> cases h
   · refine TcpLayerTopRowReads.recvFinState_of_fin fin ?_
     rcases st with e | e | e <;> rw [e] <;> intro h <;> cases h
-
-/-- **The effective probes of the log after a processed arrival** (`eff` of
-`reads_probeSync`): the arrival and `cwndReduced` reactions send nothing. -/
-theorem eff_received_cwnd {a : Agreed} {p : List Event} {x : Rx} {ws : List Event}
-    (hcw : TcpLayerTopDataGeneralGoAckObs.CwndOnly ws) :
-    effProbeAny a (p ++ [.received x] ++ ws) = effProbeAny a p := by
-  exact (TcpLayerTopRowReads.effProbeAny_append_no_sent a (p ++ [Event.received x]) ws
-      (fun e he => by obtain ⟨t, rfl⟩ := hcw e he; trivial)).trans
-    (TcpLayerTopRowsInvPlusClose.effProbeAny_snoc_received a p x)
 
 end TcpLayerTopOpenGoReads

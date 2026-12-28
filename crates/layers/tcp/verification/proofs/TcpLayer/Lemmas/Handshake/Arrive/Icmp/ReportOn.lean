@@ -355,28 +355,6 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
     unfold pendingReports at hprs_eq ⊢
     rw [pendingReportsFrom_append, hprs_eq]
     rfl
-  have hKept' : Kept r tcpReading (l ++ es) (h ++ xs) := by
-    refine ⟨⟨⟨cs', hreads'⟩, by rw [howed_eq]; exact hRel.kept.allowed.2.1,
-      ⟨prs', hprs'_eq⟩, hnd',
-      unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 (by simp [es, ev1, ev2]),
-      hostChallengeThrottleOk_without_host_limit rfl,
-      pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2 (by simp [es, ev1, ev2, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
-    · rw [List.flatMap_append, hRel.kept.below, tookBelow_append, List.nil_append]
-      simp [r, tcpHostForm, HostCalls.form, es, ev1, ev2, x1, xs, ie, CallsEv.below, HostEv.below,
-        Tagged.below, TcpProtoSpec.Ev.below, hostBelowToCalls, tookBelow, tcpReading]
-    · rw [List.flatMap_append, hRel.kept.above, tookAbove_append, List.nil_append]
-      simp [r, tcpHostForm, HostCalls.form, es, ev1, ev2, x1, xs, CallsEv.above, HostEv.above,
-        Tagged.above, TcpProtoSpec.Ev.above, tookAbove]
-    · change List.Forall₂ tcpReading.up (ups (h ++ xs)) ((l ++ es).flatMap CallsEv.up)
-      rw [ups_append, List.flatMap_append]
-      exact forall₂_append hRel.kept.up (by
-        simp [es, ev1, ev2, x1, xs, ups, Calls.Ev.asUp, CallsEv.up, HostEv.up, Tagged.up,
-          TcpProtoSpec.Ev.up, TcpProtoSpec.Ev.isOpen])
-    · change List.Forall₂ tcpReading.down (downs (h ++ xs)) ((l ++ es).flatMap CallsEv.down)
-      rw [downs_append, List.flatMap_append]
-      exact forall₂_append hRel.kept.down (by
-        simp [es, ev1, ev2, x1, xs, downs, Calls.Ev.asDown, CallsEv.down, HostEv.down, Tagged.down,
-          TcpProtoSpec.Ev.down])
   have hslot_cases : ∀ j rj, SlotSome mem s' j rj ↔
       (at_ = j ∧ row' = rj) ∨ (j ≠ at_ ∧ SlotSome mem s j rj) := by
     intro j rj; constructor
@@ -647,6 +625,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
       (sends := hrows.sends_covered.quiet (inc' := inc') (added := []) (fun n => (hnames_iff n).mp) hcs_nm
         (by simp [cs']) (fun n ne _ => by simp [cs', ne]) rfl
         (by rw [hinc'_proto, List.append_nil]))
+      (kept := hrows.timers_kept.records_key currentFrame |>.append)
       (firsts := hrows.first_values.sends (inc' := inc') (added := []) (fun n => (hnames_iff n).mp) hcs_nm
         (by simp [cs']) (fun n ne _ => by simp [cs', ne]) rfl
         (by rw [hinc'_proto, List.append_nil])) (fun _ hmem => (hnames_iff _).mp hmem)
@@ -789,6 +768,28 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
         · exact hrows.reopen_saved_sync at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hftw
         · exact hrows.reopen_saved_sync j rj c0 ha0 hftw })
+  have hKept' : Kept r tcpReading (l ++ es) (h ++ xs) := by
+    refine ⟨⟨⟨cs', hreads', hRows'.timers_kept⟩, by rw [howed_eq]; exact hRel.kept.allowed.2.1,
+      ⟨prs', hprs'_eq⟩, hnd',
+      unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 (by simp [es, ev1, ev2]),
+      hostChallengeThrottleOk_without_host_limit rfl,
+      pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2 (by simp [es, ev1, ev2, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
+    · rw [List.flatMap_append, hRel.kept.below, tookBelow_append, List.nil_append]
+      simp [r, tcpHostForm, HostCalls.form, es, ev1, ev2, x1, xs, ie, CallsEv.below, HostEv.below,
+        Tagged.below, TcpProtoSpec.Ev.below, hostBelowToCalls, tookBelow, tcpReading]
+    · rw [List.flatMap_append, hRel.kept.above, tookAbove_append, List.nil_append]
+      simp [r, tcpHostForm, HostCalls.form, es, ev1, ev2, x1, xs, CallsEv.above, HostEv.above,
+        Tagged.above, TcpProtoSpec.Ev.above, tookAbove]
+    · change List.Forall₂ tcpReading.up (ups (h ++ xs)) ((l ++ es).flatMap CallsEv.up)
+      rw [ups_append, List.flatMap_append]
+      exact forall₂_append hRel.kept.up (by
+        simp [es, ev1, ev2, x1, xs, ups, Calls.Ev.asUp, CallsEv.up, HostEv.up, Tagged.up,
+          TcpProtoSpec.Ev.up, TcpProtoSpec.Ev.isOpen])
+    · change List.Forall₂ tcpReading.down (downs (h ++ xs)) ((l ++ es).flatMap CallsEv.down)
+      rw [downs_append, List.flatMap_append]
+      exact forall₂_append hRel.kept.down (by
+        simp [es, ev1, ev2, x1, xs, downs, Calls.Ev.asDown, CallsEv.down, HostEv.down, Tagged.down,
+          TcpProtoSpec.Ev.down])
   have hNb' : NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) :=
     { rto_floor := fun j rj c0 ha hne => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩

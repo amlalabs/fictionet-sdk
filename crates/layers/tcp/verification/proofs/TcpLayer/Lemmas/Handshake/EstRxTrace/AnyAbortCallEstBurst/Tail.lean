@@ -9,6 +9,7 @@ import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Handshake.EstRxTrace.AnyAbortCallEstBurst.Defs
 import TcpLayer.Lemmas.Recoverable.ReportSound
+import TcpLayer.Lemmas.Log.ProbeTimedOut
 
 open TcpProtoSpec
 open TcpLayerTopHandshakeUserTrace
@@ -92,6 +93,13 @@ theorem endpointTraceUntimed_and_noPending_est_rx_tail
   have hsuf_eq : suf = .received x m :: estTail M x.t rtt cg urg := estBurst_eq_cons M x m rtt cg urg
   have hnr0 : (Entry.received x m : Entry M).isReaction = false := rfl
   have hmisc := estBurst_not_mem_misc (M := M) x m rtt cg urg
+  have hmisc_probe : ∀ ti, Entry.probeExpired ti ∉ suf := fun ti => by
+    cases rtt <;> cases urg <;> simp [suf, estBurst]
+  have hlt_ut : ∀ i ti, (tr'[i]? = some (.timerExpired ti) ∨ tr'[i]? = some (.probeExpired ti)) →
+      i < tr.length := fun i ti hi => by
+    rcases hi with hi | hi
+    · exact lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.2.1 ti)
+    · exact lt_of_getElem?_append_not_mem hi (hmisc_probe ti)
   have hproj' : proj tr' = proj tr ++ [.received x] := estBurst_proj tr x m rtt cg urg
   have hre_eq : ∀ j, j < tr.length → reactionEnd tr' j = reactionEnd tr j := fun j hj => by
     dsimp only [tr']; rw [hsuf_eq]
@@ -149,7 +157,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx_tail
      hAbortCall, hRecvData, hAbortClose, hRefused, hCloseCall,
      hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer, hThrottle, hIsn⟩
   rcases hno with
-    ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
+    ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2, hNoProbe,
      hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
   have hno_cong := congestionNow_none_of_not_established hCongRec hnest
   have hcg_idx : ∀ k tk cv, tr'[k]? = some (.congestion tk cv) →
@@ -353,7 +361,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx_tail
         (fun _ _ _ => trivial) (fun _ => trivial) (fun _ _ _ => trivial) pe.2 hmem hne_rec
     -- UserTimeoutOk
     · refine ⟨fun i ti hi hexp => ?_, fun i ti hi hexp _ => ?_⟩
-      · have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.2.1 ti)
+      · have hilt := hlt_ut i ti hi
         rw [getElem?_append_lt hilt] at hi
         rw [take_append_le tr suf (by omega)] at hexp
         have hi2 : i + 2 < tr.length := hNoUtExp i ti hi hexp
@@ -457,7 +465,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx_tail
             prior.2.1.snoc_nonReceive noReceive, prior.2.2.1.snoc_nonSend noSend,
             prior.2.2.2.snoc (fun _ same => by subst e; cases reaction)⟩)
   -- NoPendingEndpointObligations
-  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     -- 1. reset recv
     · intro i x0 m0 hi hact0
       rcases hrx_idx i x0 m0 hi with hilt | ⟨rfl, rfl, rfl⟩
@@ -522,6 +530,15 @@ theorem endpointTraceUntimed_and_noPending_est_rx_tail
       rw [take_append_le tr suf (by omega)] at heo hr2 hreach hpa
       have := hNoR2 i ti hi y heo r2 hr2 hreach hpa
       simp only [tr', List.length_append]; omega
+    -- 6b. window probes expired
+    · intro i ti hi r2 hr2 hreach hpa
+      have hilt := hi.expired.elim (fun hi => lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.2.1 ti))
+        fun hi => lt_of_getElem?_append_not_mem hi (hmisc_probe ti)
+      rw [probeTimedOut_append hilt] at hi
+      rw [take_append_le tr suf (by omega)] at hr2 hpa
+      rw [take_append_le tr suf (by omega)] at hreach
+      have := hNoProbe i ti hi r2 hr2 hreach hpa
+      simp only [tr', List.length_append]; omega
     -- 7. lossDetected 1
     · intro i ti y hi _
       have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.2.2.1 ti y)
@@ -565,7 +582,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx_tail
           exact hrtt_none hrtt_eq i s n hij hi hck hss honce (hsamp_rx i hsampling) hout
     -- 11. userTimeout timerExpired
     · intro i ti hi hexp
-      have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.2.1 ti)
+      have hilt := hlt_ut i ti hi
       rw [getElem?_append_lt hilt] at hi
       rw [take_append_le tr suf (by omega)] at hexp
       have := hNoUtExp i ti hi hexp

@@ -158,18 +158,20 @@ theorem rtoAfter_snoc_timerExpired_est (p : RtoProfile) (a : Agreed)
   rfl
 
 /-- A processed arrival gives one delayed-ACK credit, unless the pacing withheld
-its reply (`Rx.replyWithheld`), and ends the count of unanswered probes. -/
+its reply (`Rx.replyWithheld`), and ends the count of unanswered keep-alives
+(read on the endpoint log). -/
 theorem ackAllowance_and_keepAlives_snoc_received (a : Agreed) (p : List Event) (x : Rx)
     (hact : x.d.action = .process) :
     ackAllowance a (p ++ [.received x]) =
       (if x.replyWithheld then ackAllowance a p
        else if (ackAllowance a p).2 then (1, false) else ((ackAllowance a p).1 + 1, false)) ∧
-    keepAlivesUnanswered a (p ++ [.received x]) = 0 ∧
-    lastKeepAliveTime a (p ++ [.received x]) = none := by
-  refine ⟨?_, ?_, ?_⟩
+    ∀ {M : Type} (tr : List (Entry M)) (m : RecvMore),
+      keepAlivesUnanswered a (tr ++ [.received x m]) = 0 ∧
+      lastKeepAliveTime a (tr ++ [.received x m]) = none := by
+  refine ⟨?_, fun tr m => ⟨?_, ?_⟩⟩
   · unfold ackAllowance; rw [withPrefix_snoc, List.foldl_append]; rfl
-  · unfold keepAlivesUnanswered; rw [withPrefix_snoc, List.foldl_append]; simp [hact]
-  · unfold lastKeepAliveTime; rw [withPrefix_snoc, List.foldl_append]; simp [hact]
+  · unfold keepAlivesUnanswered; rw [prefixes_snoc, List.foldl_append]; simp [hact]
+  · unfold lastKeepAliveTime; rw [prefixes_snoc, List.foldl_append]; simp [hact]
 
 #print axioms rtoAfter_snoc_unchanged_est
 

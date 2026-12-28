@@ -457,7 +457,7 @@ private theorem keep_alive_due_reset {B E : Type}
       ∃ seqNo hop tsP tsV tsE,
         out.2.reset = .Owed row.incarnation.ends seqNo (rowTos row) hop tsP tsV tsE) := by
   cases (TcpEffect.keep_alive_due_effect iR iM eR eM row now out).mp run with
-  | @abort queued closed elig _ _ queue delete =>
+  | @abort queued closed elig _ queue delete =>
     obtain ⟨_, _, _, _, _, _, close⟩ := (TcpEffect.delete_timed_out_effect iR iM eR eM _ _ _).mp delete
     obtain ⟨hReset, hClosed⟩ := close_row_reset close
     have hQ : ∃ seqNo hop tsP tsV tsE,
@@ -546,6 +546,15 @@ theorem tick_reset_step {B E : Type}
     rw [conn.Conn.clear_limited_transmit_eq] at h
     obtain rfl := Library.ok_inj h
     exact ⟨rfl, rfl, rfl, rfl⟩
+  have listenReset : ∀ {a b : conn.Conn B E}, arrive.Conn.passive_back_to_listen iR iM eR eM a = ok b →
+      b.reset = a.reset ∧ b.incarnation.state = .Listen := by
+    intro a b h
+    cases (TcpLayerPassiveBackToListen.passive_back_to_listen_effect iR iM eR eM _ _).mp h with
+    | mk again =>
+      rw [TcpEffect.listen_again_eq] at again
+      obtain rfl := Library.ok_inj again
+      unfold TcpLayerPassiveBackToListen.abandon
+      split <;> exact ⟨rfl, rfl⟩
   have timeoutReset : ∀ {a b : conn.Conn B E},
       output.Conn.retransmit_timeout iR iM eR eM a now = ok b →
       b.reset = a.reset ∧ (HasFourTuple b.incarnation.state →
@@ -554,13 +563,8 @@ theorem tick_reset_step {B E : Type}
     intro a b h
     cases (TcpLayerRetransmitTimeout.retransmit_timeout_effect iR iM eR eM a now b).mp h with
     | listen clear _ _ _ _ listen =>
-      obtain ⟨hCR, -⟩ := clearReset clear
-      cases (TcpLayerPassiveBackToListen.passive_back_to_listen_effect iR iM eR eM _ _).mp listen with
-      | mk lRun =>
-        rw [TcpEffect.listen_again_eq] at lRun
-        obtain rfl := Library.ok_inj lRun
-        unfold TcpLayerPassiveBackToListen.abandon
-        split <;> exact ⟨hCR, fun hF => hF.elim⟩
+      obtain ⟨hLR, hLS⟩ := listenReset listen
+      exact ⟨hLR.trans (clearReset clear).1, fun hF => by rw [hLS] at hF; exact hF.elim⟩
     | close clear _ _ _ _ _ _ _ close =>
       obtain ⟨hCR, -⟩ := clearReset clear
       obtain ⟨hClR, hClS⟩ := close_row_reset close
@@ -584,7 +588,7 @@ theorem tick_reset_step {B E : Type}
           fun hF => ⟨hCS ▸ hA1S ▸ hOS ▸ hA2S ▸ hF,
             hA2E.trans (hOE.trans (hA1E.trans hCE)),
             hA2T.trans (hOT.trans (hA1T.trans hCT))⟩⟩
-    | retransmit clear _ _ _ _ _ _ _ refresh _ _ _ rearm =>
+    | retransmit clear _ _ _ _ _ _ refresh _ _ _ rearm =>
       obtain ⟨hCR, hCS, hCE, hCT⟩ := clearReset clear
       obtain ⟨hRR, hRS, hRE, hRT⟩ := refreshReset refresh
       cases rearm with
@@ -607,6 +611,26 @@ theorem tick_reset_step {B E : Type}
       obtain ⟨hRR, hRS, hRE, hRT⟩ := refreshReset refresh
       obtain ⟨hTR, hTE⟩ := timeoutReset timeout
       exact ⟨hTR.trans hRR, fun h => let ⟨hF, hE, hT⟩ := hTE h; ⟨hRS ▸ hF, hE.trans hRE, hT.trans hRT⟩⟩
+  have tailReset : ∀ {a b : conn.Conn B E}, TcpEffect.TickTailRun iR iM eR eM a now b →
+      b.reset = a.reset ∧ (HasFourTuple b.incarnation.state →
+        HasFourTuple a.incarnation.state ∧ b.incarnation.ends = a.incarnation.ends ∧
+          rowTos b = rowTos a) := by
+    intro a b hT
+    cases hT with
+    | not_due | persist_due => exact ⟨rfl, fun h => ⟨h, rfl, rfl⟩⟩
+    | probing _ _ probes tail =>
+      cases tail with
+      | early => exact ⟨rfl, fun h => ⟨h, rfl, rfl⟩⟩
+      | ended _ timeout | owed _ timeout =>
+        rcases TcpEffect.probe_timeout_cases probes timeout with ⟨-, -, count⟩ | ⟨-, -, rfl⟩
+        · cases count with
+          | listen _ _ _ _ listen =>
+            obtain ⟨hLR, hLS⟩ := listenReset listen
+            exact ⟨hLR, fun hF => ((congrArg HasFourTuple hLS).mp hF).elim⟩
+          | close _ _ _ _ _ _ _ close =>
+            obtain ⟨hClR, hClS⟩ := close_row_reset close
+            exact ⟨hClR, fun hF => ((congrArg HasFourTuple hClS).mp hF).elim⟩
+        · exact ⟨rfl, fun h => ⟨h, rfl, rfl⟩⟩
   have wakeLe : TcpEffect.tickWakeDue row now = true → row.incarnation.timers.wake.val ≤ now.val := fun hW => by
     rcases TcpEffect.tickWakeDue_iff.mp hW with ⟨hLe, _⟩ | ⟨rfl, _⟩
     · exact hLe
@@ -625,11 +649,12 @@ theorem tick_reset_step {B E : Type}
     · exact .inl hSame
     · exact .inr ⟨wakeLe wakeDue, hFour, hOpen, hClosed, hOwed⟩
   | timers _ _ _ idle retrans tail =>
-    cases tail
+    obtain ⟨hTR, hTE⟩ := tailReset tail
+    obtain ⟨hRR, hRE⟩ := retransReset retrans
     rcases idle_due_reset idle with ⟨hIR, hIE⟩ | ⟨hT, -⟩
-    · obtain ⟨hRR, hRE⟩ := retransReset retrans
-      exact .inl ⟨hRR.trans hIR, fun h =>
-        let ⟨hF1, hE1, hT1⟩ := hRE h; let ⟨hF0, hE0, hT0⟩ := hIE hF1; ⟨hF0, hE1.trans hE0, hT1.trans hT0⟩⟩
+    · exact .inl ⟨hTR.trans (hRR.trans hIR), fun h =>
+        let ⟨hF2, hE2, hT2⟩ := hTE h; let ⟨hF1, hE1, hT1⟩ := hRE hF2; let ⟨hF0, hE0, hT0⟩ := hIE hF1
+        ⟨hF0, hE2.trans (hE1.trans hE0), hT2.trans (hT1.trans hT0)⟩⟩
     · cases hT
 
 theorem plan_row_reset_ends {B E : Type}
@@ -644,7 +669,8 @@ theorem plan_row_reset_ends {B E : Type}
       (if plan.seq < cur.incarnation.send.max then do
         let i3 ← lift (arrive.SYN ||| arrive.FIN)
         let i4 ← lift (plan.flags &&& i3)
-        if (plan.text > 0#u64) || (i4 != 0#u8) then do
+        let b1 ← output.Conn.probing iR iM eR eM cur
+        if (plan.text > 0#u64) || (i4 != 0#u8) || b1 then do
           let b2 ← arrive.Conn.retransmission_allowed iR iM eR eM cur plan.flags now
           if b2 then do
             let o ← output.Conn.build iR iM eR eM cur plan
@@ -678,6 +704,7 @@ theorem plan_row_reset_ends {B E : Type}
     intro cur plan hSeg
     split at hSeg
     · obtain ⟨_, _, hSeg⟩ := Library.bind_ok_inv hSeg
+      obtain ⟨_, _, hSeg⟩ := Library.bind_ok_inv hSeg
       obtain ⟨_, _, hSeg⟩ := Library.bind_ok_inv hSeg
       split at hSeg
       · obtain ⟨_, _, hSeg⟩ := Library.bind_ok_inv hSeg
@@ -802,11 +829,13 @@ theorem sent_reset_eq {B E : Type}
       | cold _ _ _ hRun => exact chilled hRun
     have h8 : out.reset = s7.reset := by
       match tail with
-      | .mk (self8 := s8) (self9 := s9) (moreText := more) _ _ armed settled _ =>
+      | .mk (unsent := unsent) (self8 := s8) (self9 := s9) (moreText := more) _ armed settled _ =>
+        have timed {changed} : (TcpEffect.sentPersist s7 built.plan unsent now changed).1.reset = s7.reset := by
+          unfold TcpEffect.sentPersist; split_ifs <;> rfl
         have a8 : s8.reset = s7.reset := by
           cases armed with
-          | off _ => rfl
-          | on _ hRun => exact reset_trans_left (arm_idle_reset hRun).1
+          | off _ => exact timed
+          | on _ hRun => exact (reset_trans_left (arm_idle_reset hRun).1).trans timed
         have a9 : s9.reset = s8.reset := by cases settled <;> rfl
         have a10 : (TcpEffect.sentFinalRow s9 more).reset = s9.reset := by
           unfold TcpEffect.sentFinalRow; split <;> rfl
@@ -825,12 +854,8 @@ theorem arm_deferred_first_reset_eq {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {row out : conn.Conn B E} {plan : output.Plan} {now : U64}
     (run : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok out) : out.reset = row.reset := by
-  cases (TcpEffect.arm_deferred_first_effect iR iM eR eM row plan now out).mp run with
-  | unchanged => rfl
-  | armed _ _ setOk =>
-    rw [conn.Conn.set_retransmit_eq] at setOk
-    obtain rfl := Library.ok_inj setOk
-    unfold TcpEffect.rearmed TcpEffect.withMark
-    rfl
+  rw [TcpEffect.arm_deferred_first_eq] at run
+  obtain rfl := Library.ok_inj run
+  split <;> exact rfl
 
 end TcpLayerTopEmptyOwed

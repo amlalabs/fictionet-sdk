@@ -32,7 +32,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Conn.TimersNone
-import TcpLayer.Lemmas.Timers.Waited
+import TcpLayer.Lemmas.Timers.WindowTaken
 
 /-! # In-range TCP acknowledgment facts and their producer -/
 
@@ -106,7 +106,6 @@ structure AckInRange (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   orphaned_kept : c'.orphaned = c.orphaned
   r2_ms_kept : c'.settings.r2_ms = c.settings.r2_ms
   r2_syn_ms_kept : c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms
-  probe_seen_kept : c'.retrans.probe_seen = c.retrans.probe_seen
   negative_advice_kept : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed
   urgent_send_kept : c'.send_cold.urgent = c.send_cold.urgent
   path_mss_kept : c'.send_cold.path_mss = c.send_cold.path_mss
@@ -215,7 +214,7 @@ theorem accept_ack_sync_detail_spec
       (c.send.una.val < ack.val → ack.val < c.send.max.val →
         c'.state ≠ .Closed → c'.state ≠ .TimeWait →
         AckRtoArmed c c') ∧
-      (PersistWaited c c' ∨ c'.timers.persist = seq.FAR) ∧
+      PersistAcked c c' ∧
       -- The delayed-ACK timer: kept, except where CLOSING and LAST-ACK clear it above.
       (c.state ≠ .Closing → c.state ≠ .LastAck → c'.timers.ack = c.timers.ack) ∧
       -- The closing deadline is preserved unless this ACK moves the state and arms or clears it.
@@ -317,8 +316,6 @@ theorem accept_ack_sync_detail_spec
         FullAckHeldTimer c c') ∧
       (c.state = .Established → c.send.una.val < ack.val →
         AckAdvancingTimers c c' ack) ∧
-      (c.state = .Established → PersistWaited c c') ∧
-      AckProbeAnswer c c' ∧
       (c.send.una.val < ack.val → AckKarnKept c c' ack) ∧
       (c'.state ≠ .Closed → c'.state ≠ .TimeWait →
         AckHoldSource c c') ∧
@@ -331,10 +328,10 @@ theorem accept_ack_sync_detail_spec
       h3_rcv, h3_now, h3_en, h3_ag, h3_tbs, h3_tml, h3_na, h3_id, h3_tsr,
       h3_las, h3_ls, h3_ad, h3_op, h3_isn, h3_pu, h3_bnd, h3_rst, h3_kam, h3_utm,
       h3_lh, h3_kaf, h3_se, h3_gen, h3_tos, h3_hl, h3_ch, h3_rcold, h3_alg, h3_ots,
-      h3_r1m, h3_r2m, h5_r2sm, h5_ps, h5_nao, h3_scu, h3_scpm, h3_sctba, h3_sctb, h3_scto,
+      h3_r1m, h3_r2m, h5_r2sm, h5_nao, h3_scu, h3_scpm, h3_sctba, h3_sctb, h3_scto,
       h3_e1, h3_e2, h_rx1, h_rx2,
       ⟨h4_upd, h4_low, h3_buf_adv, h3_buf_keep⟩,
-      stageArmed, stageProbe, stageKept, -, bufferStorage, earlyStorage, stageHold, stageRepair, stageMss,
+      stageArmed, stageKept, -, bufferStorage, earlyStorage, stageHold, stageRepair, stageMss,
       -⟩ :=
       accept_ack_stage_core iR iM eR eM lwB lwE c seg sack sack_len ack hir hstate hcms hsend_buf
         flightWf hsacked hiss_lo hiss_hi huna_ge _huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound
@@ -354,7 +351,7 @@ theorem accept_ack_sync_detail_spec
     have hfa_iff : (match r.send.fin with | .Sent at' => decide (r.send.una.val > at'.val) | _ => false) =
         (match c.send.fin with | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val) | _ => false) := by
       rw [h3_fin, h6_una_val]
-    have persists : PersistWaited c c' ∨ c'.timers.persist = seq.FAR := by
+    have persists : PersistAcked c c' := by
       by_cases fin : (match r.send.fin with
           | .Sent at' => r.send.una.val > at'.val | _ => false)
       · obtain ⟨wait, closing, last, other⟩ := hfa fin
@@ -363,20 +360,20 @@ theorem accept_ack_sync_detail_spec
           cases idle : r.idle with
           | Off =>
             have same := idleOff idle
-            exact Or.inl (by rw [same]; unfold TcpEffect.armedFinWait2; split <;> exact basePersist)
+            rw [same]; unfold TcpEffect.armedFinWait2; split <;> exact basePersist
           | On =>
             obtain ⟨timer, wake, same, _, _⟩ := idleOn idle
-            exact Or.inl (by rw [same]; unfold TcpEffect.armedFinWait2; split <;> exact basePersist)
+            rw [same]; unfold TcpEffect.armedFinWait2; split <;> exact basePersist
         · by_cases isClosing : r.state = .Closing
           · obtain ⟨_, timers, same, _, _, cleared, _⟩ := closing isClosing
-            exact Or.inr (by rw [same]; exact cleared)
+            exact .inr (.inl (by rw [same]; exact cleared))
           · by_cases isLast : r.state = .LastAck
             · obtain ⟨_, same⟩ := last isLast
-              exact Or.inr (by rw [same]; change conn.Timers.NONE.persist = seq.FAR; rw [conn.Timers.NONE_eq])
+              exact .inr (.inl (by rw [same]; change conn.Timers.NONE.persist = seq.FAR; rw [conn.Timers.NONE_eq]))
             · obtain ⟨_, same⟩ := other isWait isClosing isLast
-              exact Or.inl (by rw [same]; exact basePersist)
+              rw [same]; exact basePersist
       · obtain ⟨_, same⟩ := hna fin
-        exact Or.inl (by rw [same]; exact basePersist)
+        rw [same]; exact basePersist
     have ackKept : c.state ≠ .Closing → c.state ≠ .LastAck → c'.timers.ack = c.timers.ack := by
       intro hnc hnl
       by_cases fin : (match r.send.fin with
@@ -446,11 +443,6 @@ theorem accept_ack_sync_detail_spec
     -- LAST-ACK to CLOSED, and every other row is kept; none of them writes the marker.
     have karnSame : c'.karn = r.karn :=
       (after_ack_sender_frame iR iM eR eM r haa).1
-    have establishedPersist (established : c.state = .Established) :
-        PersistWaited c c' := by
-      rw [ordinaryAfterAckRow (by simp [established]) (by simp [established])
-        (by simp [established])]
-      exact basePersist
     have establishedRow (established : c.state = .Established) : c' = r :=
       ordinaryAfterAckRow (by simp [established]) (by simp [established]) (by simp [established])
     have sendAfter := after_ack_send_frame iR iM eR eM r haa
@@ -466,37 +458,28 @@ theorem accept_ack_sync_detail_spec
         AckHoldSource c c' := by
       obtain ⟨timer, clock, rtt, hold, holdEnd⟩ := after_ack_retransmit_frame iR iM eR eM r haa notClosed notWait
       exact stageHold.of_same timer clock rtt hold holdEnd
-    have afterAckFields : c'.probe_answered = r.probe_answered ∧
-        c'.congestion.repair = r.congestion.repair ∧ c'.congestion.mss = r.congestion.mss := by
+    have afterAckFields : c'.congestion.repair = r.congestion.repair ∧ c'.congestion.mss = r.congestion.mss := by
       by_cases fin : (match r.send.fin with
           | .Sent at' => r.send.una.val > at'.val | _ => false)
       · obtain ⟨wait, closing, last, other⟩ := hfa fin
         by_cases isWait : r.state = .FinWait1
         · obtain ⟨_, idleOff, idleOn⟩ := wait isWait
           cases idle : r.idle with
-          | Off => rw [idleOff idle]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl⟩
+          | Off => rw [idleOff idle]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl⟩
           | On =>
             obtain ⟨_, _, same, _, _⟩ := idleOn idle
-            rw [same]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl⟩
+            rw [same]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl⟩
         · by_cases isClosing : r.state = .Closing
           · obtain ⟨_, _, same, _⟩ := closing isClosing
-            rw [same]; exact ⟨rfl, rfl, rfl⟩
+            rw [same]; exact ⟨rfl, rfl⟩
           · by_cases isLast : r.state = .LastAck
             · obtain ⟨_, same⟩ := last isLast
-              rw [same]; exact ⟨rfl, rfl, rfl⟩
+              rw [same]; exact ⟨rfl, rfl⟩
             · obtain ⟨_, same⟩ := other isWait isClosing isLast
-              rw [same]; exact ⟨rfl, rfl, rfl⟩
+              rw [same]; exact ⟨rfl, rfl⟩
       · obtain ⟨_, same⟩ := hna fin
-        rw [same]; exact ⟨rfl, rfl, rfl⟩
-    obtain ⟨probeAfter, repairAfter, mssAfter⟩ := afterAckFields
-    have probeAnswer : AckProbeAnswer c c' := by
-      obtain ⟨kept, zero⟩ := stageProbe
-      refine ⟨?_, fun acked hw hs => ?_⟩
-      · rw [probeAfter]; exact kept
-      · obtain ⟨_, same⟩ := sendAfter.1
-        rw [same] at acked hw
-        rw [probeAfter]
-        exact zero acked hw hs
+        rw [same]; exact ⟨rfl, rfl⟩
+    obtain ⟨repairAfter, mssAfter⟩ := afterAckFields
     obtain ⟨⟨_, hs'⟩, hb'⟩ := sendAfter
     refine ⟨step, c', hrun_all, ?_, armedFinal, persists, ackKept, twKept,
       ⟨fun hle => ?winUp, fun hlt => ?winLow, fun hadv => ?bufAdv, fun hn => ?bufKeep⟩,
@@ -506,7 +489,6 @@ theorem accept_ack_sync_detail_spec
       (fun established adv full hold => by
         rw [establishedRow established] at hold ⊢; exact stageHeld adv full hold),
       (fun established adv => by rw [establishedRow established]; exact stageTimers adv),
-      establishedPersist, probeAnswer,
       (fun adv off active below => by
         rw [karnSame]; exact stageKept adv off active below), holdFinal, repairAfter.trans stageRepair,
       mssAfter.trans stageMss⟩
@@ -547,7 +529,7 @@ theorem accept_ack_sync_detail_spec
         soft_error_kept := h3_se, generation_kept := h3_gen, tos_kept := h3_tos, hop_limit_kept := h3_hl
         challenge_kept := h3_ch, recv_cold_kept := h3_rcold, algorithm_kept := h3_alg
         offer_timestamps_kept := h3_ots, settings_kept := h3_r1m, orphaned_kept := keptOwner, r2_ms_kept := h3_r2m
-        r2_syn_ms_kept := h5_r2sm, probe_seen_kept := h5_ps, negative_advice_kept := h5_nao
+        r2_syn_ms_kept := h5_r2sm, negative_advice_kept := h5_nao
         urgent_send_kept := h3_scu, path_mss_kept := h3_scpm, ts_bytes_at_kept := h3_sctba
         ts_bytes_kept := h3_sctb, ts_bytes_offset_kept := h3_scto, ecn_enabled_kept := h3_e1
         ece_owed_kept := h3_e2, has_rx_ack_window := h_rx1, last_rx_ack_window := h_rx2
@@ -588,7 +570,7 @@ theorem accept_ack_sync_detail_spec
           keep_alive_from_kept := h3_kaf, soft_error_kept := h3_se, generation_kept := h3_gen
           tos_kept := h3_tos, hop_limit_kept := h3_hl, challenge_kept := h3_ch, recv_cold_kept := h3_rcold
           algorithm_kept := h3_alg, offer_timestamps_kept := h3_ots, settings_kept := h3_r1m, orphaned_kept := keptOwner
-          r2_ms_kept := h3_r2m, r2_syn_ms_kept := h5_r2sm, probe_seen_kept := h5_ps
+          r2_ms_kept := h3_r2m, r2_syn_ms_kept := h5_r2sm
           negative_advice_kept := h5_nao, urgent_send_kept := h3_scu, path_mss_kept := h3_scpm
           ts_bytes_at_kept := h3_sctba, ts_bytes_kept := h3_sctb, ts_bytes_offset_kept := h3_scto
           ecn_enabled_kept := h3_e1, ece_owed_kept := h3_e2, has_rx_ack_window := h_rx1
@@ -660,7 +642,6 @@ theorem accept_ack_sync_detail_spec
           offer_timestamps_kept := (by rw [hc'_eq]; exact h3_ots)
           settings_kept := (by rw [hc'_eq]; exact h3_r1m), orphaned_kept := keptOwner, r2_ms_kept := (by rw [hc'_eq]; exact h3_r2m)
           r2_syn_ms_kept := (by rw [hc'_eq]; exact h5_r2sm)
-          probe_seen_kept := (by rw [hc'_eq]; exact h5_ps)
           negative_advice_kept := (by rw [hc'_eq]; exact h5_nao)
           urgent_send_kept := (by rw [hc'_eq]; exact h3_scu)
           path_mss_kept := (by rw [hc'_eq]; exact h3_scpm)
@@ -721,7 +702,6 @@ theorem accept_ack_sync_detail_spec
           offer_timestamps_kept := (by rw [hc'_eq]; exact h3_ots)
           settings_kept := (by rw [hc'_eq]; exact h3_r1m), orphaned_kept := keptOwner, r2_ms_kept := (by rw [hc'_eq]; exact h3_r2m)
           r2_syn_ms_kept := (by rw [hc'_eq]; exact h5_r2sm)
-          probe_seen_kept := (by rw [hc'_eq]; exact h5_ps)
           negative_advice_kept := (by rw [hc'_eq]; exact h5_nao)
           urgent_send_kept := (by rw [hc'_eq]; exact h3_scu)
           path_mss_kept := (by rw [hc'_eq]; exact h3_scpm)
@@ -806,7 +786,6 @@ theorem accept_ack_sync_detail_spec
           offer_timestamps_kept := (by rw [hc'_eq]; exact h3_ots)
           settings_kept := (by rw [hc'_eq]; exact h3_r1m), orphaned_kept := keptOwner, r2_ms_kept := (by rw [hc'_eq]; exact h3_r2m)
           r2_syn_ms_kept := (by rw [hc'_eq]; exact h5_r2sm)
-          probe_seen_kept := (by rw [hc'_eq]; exact h5_ps)
           negative_advice_kept := (by rw [hc'_eq]; exact h5_nao)
           urgent_send_kept := (by rw [hc'_eq]; exact h3_scu)
           path_mss_kept := (by rw [hc'_eq]; exact h3_scpm)

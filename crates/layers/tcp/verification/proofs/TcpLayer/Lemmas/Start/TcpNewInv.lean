@@ -201,6 +201,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
         paws_used := PawsUsed.of_no_names rfl
         sends_covered := SendsCovered.of_no_names rfl
         first_values := FirstValues.of_no_names rfl
+        timers_kept := .nil
         slot_wf := fun i row hslot => by
           have facts := hrow_facts i row _ hslot rfl
           refine ⟨facts.recv_ring, facts.send_ring, facts.recv_capacity, facts.send_capacity,
@@ -209,7 +210,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
             (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.1),
             (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.2),
             by simp [facts.idle, facts.keep_alive_ms, facts.user_timeout_ms], ?_, ?_, ?_, facts.flight_wf.slot,
-              fun _ => facts.sending.2.2, (fun _ => facts.no_text),
+              fun _ => facts.sending.2.2, (fun _ => ⟨facts.no_text, by rw [facts.retrans, conn.RetransLimits.DEFAULT_eq]⟩),
               fun put => by rw [facts.retrans] at put; simp [conn.RetransLimits.DEFAULT_eq] at put⟩
           · rw [facts.ack_delay]; decide
           · rw [facts.default_settings.1, facts.default_settings.2]

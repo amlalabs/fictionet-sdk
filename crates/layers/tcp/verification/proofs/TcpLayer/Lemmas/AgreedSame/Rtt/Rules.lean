@@ -117,12 +117,30 @@ theorem take_probesAnswered (n : Nat) :
   probesAnswered_same a a' (same_take h n)
 
 theorem take_keepAlivesUnanswered (n : Nat) :
-    keepAlivesUnanswered a (proj (tr.take n)) = keepAlivesUnanswered a' (proj (tr.take n)) :=
-  keepAlivesUnanswered_same a a' (same_take h n)
+    keepAlivesUnanswered a (tr.take n) = keepAlivesUnanswered a' (tr.take n) :=
+  keepAlivesUnanswered_same (a := a) (a' := a') (same_take h n)
 
 theorem take_lastKeepAliveTime (n : Nat) :
-    lastKeepAliveTime a (proj (tr.take n)) = lastKeepAliveTime a' (proj (tr.take n)) :=
-  lastKeepAliveTime_same a a' (same_take h n)
+    lastKeepAliveTime a (tr.take n) = lastKeepAliveTime a' (tr.take n) :=
+  lastKeepAliveTime_same (a := a) (a' := a') (same_take h n)
+
+theorem take_windowWaits (n : Nat) : windowWaits a (tr.take n) = windowWaits a' (tr.take n) :=
+  TcpLayerTopAgreedSameUserTimers.windowWaits_same a a' (same_take h n)
+
+theorem take_isWindowProbe (n : Nat) (s : Segment) :
+    isWindowProbe a (tr.take n) s = isWindowProbe a' (tr.take n) s :=
+  TcpLayerTopAgreedSameUserTimers.isWindowProbe_same a a' (same_take h n) s
+
+theorem take_windowProbes (n : Nat) : windowProbes a (tr.take n) = windowProbes a' (tr.take n) :=
+  TcpLayerTopAgreedSameUserTimers.windowProbes_same a a' (same_take h n)
+
+theorem take_windowProbesAnswered (n : Nat) :
+    windowProbesAnswered a (tr.take n) = windowProbesAnswered a' (tr.take n) :=
+  TcpLayerTopAgreedSameUserTimers.windowProbesAnswered_same a a' (same_take h n)
+
+theorem take_windowProbesReached (n : Nat) (now : Nat) (th : Threshold) :
+    windowProbesReached a (tr.take n) now th = windowProbesReached a' (tr.take n) now th :=
+  TcpLayerTopAgreedSameUserTimers.windowProbesReached_same a a' (same_take h n) now th
 
 theorem take_rtoAfter (p : RtoProfile) (n : Nat) :
     rtoAfter p a (tr.take n) = rtoAfter p a' (tr.take n) :=
@@ -304,7 +322,10 @@ theorem r1Ok_agreed_same (cfg : EndpointConfig) {tr : List (Entry Message)}
     (h : Same a a' (proj tr)) (H : R1Ok cfg a tr) : R1Ok cfg a' tr := by
   unfold R1Ok at H ⊢
   simpa only [take_streamSend a a' h, take_sndState a a' h, take_reached a a' h,
-    take_thresholds a a' h, take_probesAnswered a a' h, sameR1Stall_same a a' h] using H
+    take_thresholds a a' h, take_probesAnswered a a' h, sameR1Stall_same a a' h,
+    take_isWindowProbe a a' h, take_windowProbesReached a a' h, take_windowProbesAnswered a a' h,
+    TcpLayerTopAgreedSameUserTimers.sameProbeStall_same a a' h,
+    TcpLayerTopAgreedSameUserTimers.probeTimedOut_same a a' h] using H
 
 /-- RFC 9293 §3.8.3 (c): no transmission past R2, and the close when the
 timer next expires, under `a'` on a log `a` and `a'` read the same. -/
@@ -324,7 +345,7 @@ theorem r2Ok_agreed_same (cfg : EndpointConfig) {tr : List (Entry Message)}
           TcpLayerTopAgreedSameUserTimers.earliestRtoPosition_same a a' hp, thresholds_same cfg a a' hp,
           reached_same a a' hp, probesAnswered_same a a' hp]
         exact id
-  refine ⟨?_, ?_, fun pe member => retry pe member (H.2.2 pe member)⟩
+  refine ⟨?_, ?_, fun pe member => retry pe member (H.2.2.1 pe member), ?_, ?_⟩
   · simpa only [take_streamSend a a' h, take_sndState a a' h, take_thresholds a a' h,
     take_effectiveTransmissions a a' h, take_reached a a' h, take_r2ReachedAtTimeout a a' h,
     take_probesAnswered a a' h, take_earliestRtoPosition a a' h,
@@ -335,6 +356,10 @@ theorem r2Ok_agreed_same (cfg : EndpointConfig) {tr : List (Entry Message)}
       take_probesAnswered a a' h, take_earliestRtoPosition a a' h,
       TcpLayerTopDataAgreedIndep.phase_agreed_indep a a',
       TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a'] using H.2.1
+  · simpa only [take_isWindowProbe a a' h, take_windowProbes a a' h, take_windowProbesReached a a' h,
+      take_windowProbesAnswered a a' h] using H.2.2.2.1
+  · simpa only [take_windowProbesReached a a' h, take_windowProbesAnswered a a' h,
+      TcpLayerTopAgreedSameUserTimers.probeTimedOut_same a a' h] using H.2.2.2.2
 
 /-- RFC 9293 §§3.8.3, 3.8.4, 3.9.1.1: a timeout closes the connection only for
 R2, the user timeout or keep-alives, under `a'` on a log `a` and `a'` read the
@@ -346,7 +371,9 @@ theorem timeoutCloseOk_agreed_same (cfg : EndpointConfig) {tr : List (Entry Mess
     take_thresholds a a' h, take_reached a a' h, take_awaitingSynAck a a' h,
     take_earliestRtoPosition a a' h, take_rtoStallSince a a' h, take_ordinaryRtoStallSince a a' h,
     take_stalledSince a a' h, take_keepAlivesUnanswered a a' h,
-    take_lastKeepAliveTime a a' h, take_rtoAfter a a' h,
+    take_lastKeepAliveTime a a' h, take_rtoAfter a a' h, take_windowWaits a a' h,
+    take_windowProbesAnswered a a' h, take_windowProbesReached a a' h,
+    take_windowProbes a a' h, TcpLayerTopAgreedSameUserTimers.probeTimedOut_same a a' h,
     TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a',
     fun n y => TcpLayerTopAgreedSameUserTimers.retransmissionTimeouts_same a a'
       (same_take h n) y] using H
@@ -362,7 +389,9 @@ theorem keepAliveOk_agreed_same (cfg : EndpointConfig) {tr : List (Entry Message
   have h1 : Same a a' (proj r) := same_pe1 h hpe
   cases e <;> first
     | trivial
-    | simpa only [sndState_agreed_same a a' (proj r) h1, lastKeepAliveTime_same a a' h1,
+    | simpa only [sndState_agreed_same a a' (proj r) h1,
+        lastKeepAliveTime_same (a := a) (a' := a') h1,
+        TcpLayerTopAgreedSameUserTimers.isWindowProbe_same a a' h1,
         rtoAfter_same a a' cfg.rto h1] using H'
 
 /-- RFC 9293 §3.10.8: the user timeout aborts the connection and reports it,

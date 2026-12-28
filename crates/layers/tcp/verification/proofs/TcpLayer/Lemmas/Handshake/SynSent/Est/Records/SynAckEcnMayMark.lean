@@ -135,26 +135,22 @@ theorem challengeCountSince_noProc (lcfg : LocalConfig) (a : Agreed) {tr : List 
       cases e <;> simp [challengeAnswered_noProc lcfg a hq]
 
 /-- No effective zero-window probe is sent before the peer's window is known. -/
-theorem effProbeAny_noProc (a : Agreed) {p : List Event} (h : NoProc p) :
-    TcpLayerTopRowReads.effProbeAny a p = false := by
-  unfold TcpLayerTopRowReads.effProbeAny
-  apply Bool.eq_false_iff.mpr
-  intro hb
-  obtain ⟨⟨q, e⟩, hpe, hx⟩ := List.any_eq_true.mp hb
+theorem effProbeSent_noProc (a : Agreed) {p : List Event} (h : NoProc p) :
+    TcpLayerTopDataGeneralGoProcAlive.effProbeSent a p = false := by
+  apply TcpLayerTopDataGeneralGoProcAlive.effProbeSent_of_none
+  rintro ⟨q, e⟩ hpe
   have hq : NoProc q :=
     TcpLayerTopHandshakeSynSentAgreedEventCommon.noProc_fst_of_mem_withPrefix h hpe
   cases e with
   | sent s =>
-    simp [isEffProbe, adoptedZero, effectiveWindow,
-      (TcpLayerTopHandshakeSynSentEstFields.wnd_synAcked_noProc a q hq).1] at hx
-  | _ => simp at hx
+    simp [TcpLayerTopDataGeneralGoProcAlive.isEffProbeEv, isEffProbe, adoptedZero, effectiveWindow,
+      (TcpLayerTopHandshakeSynSentEstFields.wnd_synAcked_noProc a q hq).1]
+  | _ => rfl
 
-theorem effProbeAny_snoc_rx (a : Agreed) {p : List Event} (h : NoProc p) (x : Rx) :
-    TcpLayerTopRowReads.effProbeAny a (p ++ [.received x]) = false := by
-  have h0 := effProbeAny_noProc a h
-  unfold TcpLayerTopRowReads.effProbeAny at h0 ⊢
-  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.any_append, h0]
-  simp
+theorem effProbeSent_snoc_rx (a : Agreed) {p : List Event} (h : NoProc p) (x : Rx) :
+    TcpLayerTopDataGeneralGoProcAlive.effProbeSent a (p ++ [.received x]) = false := by
+  rw [TcpLayerTopDataGeneralGoProcAlive.effProbeSent_snoc, effProbeSent_noProc a h]
+  simp [TcpLayerTopDataGeneralGoProcAlive.isEffProbeEv]
 
 /-! ## The new log -/
 
@@ -354,5 +350,5 @@ end TcpLayerTopHandshakeSynSentEstRecords
 
 #print axioms TcpLayerTopHandshakeSynSentEstRecords.newRenoRecoveryEnd_eqA
 #print axioms TcpLayerTopHandshakeSynSentEstRecords.challengeCountSince_noProc
-#print axioms TcpLayerTopHandshakeSynSentEstRecords.effProbeAny_noProc
+#print axioms TcpLayerTopHandshakeSynSentEstRecords.effProbeSent_noProc
 #print axioms TcpLayerTopHandshakeSynSentEstRecords.synAck_ecnMayMark

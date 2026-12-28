@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Data.Rfc.React.Trace.EndpointTraceUntimedSnocNonWireReact
 import TcpLayer.Lemmas.Data.Proc.Burst.DuplicateLossObservations
 import TcpLayer.Lemmas.Data.Proc.Tail
 import TcpLayer.Lemmas.Handshake.Cookie.TraceBase
+import TcpLayer.Lemmas.Log.ProbeTimedOut
 
 /-!
 # The reaction entries of a cookie connection's confirming <ACK>
@@ -69,10 +70,12 @@ theorem last_cases {tr rs : List (Entry Message)} {head e : Entry Message} {i : 
     exact Or.inr (List.mem_of_getElem? he)
 
 /-- A cookie connection's log before the <ACK>'s reactions has no CLOSE call,
-no timer expiry, no congestion record and no idle restart. -/
+no timer expiry, no expiry of the probes' timer, no congestion record and no
+idle restart. -/
 structure Quiet (tr : List (Entry Message)) : Prop where
   no_close : ∀ e ∈ tr, ∀ t, e ≠ .user t .close
   no_timer : ∀ e ∈ tr, ∀ t, e ≠ .timerExpired t
+  no_probe : ∀ e ∈ tr, ∀ t, e ≠ .probeExpired t
   no_cong : ∀ e ∈ tr, ∀ t c, e ≠ .congestion t c
   no_idle : ∀ e ∈ tr, ∀ t c, e ≠ .idleRestart t c
 
@@ -80,12 +83,14 @@ theorem Quiet.append {tr tr' : List (Entry Message)} (h : Quiet tr) (h' : Quiet 
     Quiet (tr ++ tr') where
   no_close e he := (List.mem_append.mp he).elim (h.no_close e) (h'.no_close e)
   no_timer e he := (List.mem_append.mp he).elim (h.no_timer e) (h'.no_timer e)
+  no_probe e he := (List.mem_append.mp he).elim (h.no_probe e) (h'.no_probe e)
   no_cong e he := (List.mem_append.mp he).elim (h.no_cong e) (h'.no_cong e)
   no_idle e he := (List.mem_append.mp he).elim (h.no_idle e) (h'.no_idle e)
 
 theorem Quiet.take {tr : List (Entry Message)} (h : Quiet tr) (k : Nat) : Quiet (tr.take k) where
   no_close e he := h.no_close e (List.mem_of_mem_take he)
   no_timer e he := h.no_timer e (List.mem_of_mem_take he)
+  no_probe e he := h.no_probe e (List.mem_of_mem_take he)
   no_cong e he := h.no_cong e (List.mem_of_mem_take he)
   no_idle e he := h.no_idle e (List.mem_of_mem_take he)
 
@@ -94,6 +99,7 @@ theorem quiet_listen {tr : List (Entry Message)} (clean : ∀ e ∈ tr, TcpLayer
   no_close e he t eq := by
     subst eq; have := clean _ he; simp [TcpLayerCookieTrace.ListenEntry, UserCall.isSetting] at this
   no_timer e he t eq := by subst eq; exact clean _ he
+  no_probe e he t eq := by subst eq; exact clean _ he
   no_cong e he t c eq := by subst eq; exact clean _ he
   no_idle e he t c eq := by subst eq; exact clean _ he
 
@@ -103,6 +109,8 @@ theorem quiet_of_forall {tr : List (Entry Message)}
   no_close e he t eq := by
     subst eq; rcases h _ he with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
   no_timer e he t eq := by
+    subst eq; rcases h _ he with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+  no_probe e he t eq := by
     subst eq; rcases h _ he with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
   no_cong e he t c eq := by
     subst eq; rcases h _ he with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
@@ -177,8 +185,12 @@ theorem snoc_react {tr rs : List (Entry Message)} {x : Rx} {m : RecvMore} {e : E
   refine endpointTraceUntimed_snoc_nonWireReact he htr htime
     (fun i hi => ⟨fun x0 m0 h hr => ?_, fun t0 c0 h _ => ?_⟩)
     (fun i t0 ic hi h _ _ _ => ?_) (fun i t0 hi h => ?_)
+    (fun i t0 _ h => h.expired.elim (fun h' => (quietT.no_timer _ (List.mem_of_getElem? h') t0 rfl).elim)
+      fun h' => (quietT.no_probe _ (List.mem_of_getElem? h') t0 rfl).elim)
     (fun i t0 h => absurd h (fun h' => quietT.no_close _ (List.mem_of_getElem? h') t0 rfl))
-    (fun i t0 h => absurd h (fun h' => quietT.no_timer _ (List.mem_of_getElem? h') t0 rfl))
+    (fun i t0 h => absurd h (fun h' => h'.elim
+      (fun h' => quietT.no_timer _ (List.mem_of_getElem? h') t0 rfl)
+      (fun h' => quietT.no_probe _ (List.mem_of_getElem? h') t0 rfl)))
     (fun i t0 hi h => ?_)
     (fun t r h => absurd h (hnot_rtt t r))
     hcong_new ?_ ?_ ?_

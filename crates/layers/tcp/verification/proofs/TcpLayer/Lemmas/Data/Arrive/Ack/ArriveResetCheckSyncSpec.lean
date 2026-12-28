@@ -220,6 +220,8 @@ theorem alive_zwp_acked_spec {B E : Type}
     ∃ c', alive.Conn.zwp_acked bR bM eR eM c = ok c' ∧
       c' = { c with
         incarnation.cold_mask := c'.incarnation.cold_mask
+        incarnation.timers.persist := c'.incarnation.timers.persist
+        incarnation.timers.wake := c'.incarnation.timers.wake
         incarnation.probe_answered := c'.incarnation.probe_answered
         incarnation.retrans := c'.incarnation.retrans } ∧
       (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =

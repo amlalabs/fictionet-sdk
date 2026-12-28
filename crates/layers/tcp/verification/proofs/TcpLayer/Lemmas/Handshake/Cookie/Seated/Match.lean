@@ -9,6 +9,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Seated.Match.Ecn
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Match.Retrans
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Match.Karn
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Reads.Facts
+import TcpLayer.Inv.TopInv.RowDefs.WindowProbeSync
 
 /-!
 # The seated row against the seated log: every field but `karn_sync`
@@ -141,7 +142,12 @@ theorem seat_field (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :
   case tw_retransmit_clear => exact off _ (by rw [h.state]; rfl)
   case settings_reads => exact seat_settings_reads h
   case retrans_sync => exact seat_retrans_sync h r1
-  case probe_at_sync => exact seat_probe_at_sync h
+  case window_probe_sync =>
+    exact .of_not_synAcked (by
+      show (TcpProtoSpec.sndState _ (seatInc inc p a r rm s sm).proto).synAcked = false
+      rw [h.op.proto]
+      simp only [sndState, withPrefix, withPrefixAux, List.foldl_cons, List.foldl_nil, sndStep, SndState.init]
+      split_ifs <;> rfl) h.acc.probeMs h.acc.probeOwed
   case rto_sync => exact seat_rto_sync h
   case retrans_timer_ge_lastSend => exact seat_retrans_timer_ge_lastSend h
   case last_send_rto => exact seat_last_send_rto h

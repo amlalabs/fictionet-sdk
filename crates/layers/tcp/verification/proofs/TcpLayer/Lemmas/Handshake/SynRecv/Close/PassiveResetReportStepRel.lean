@@ -229,7 +229,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     (sends := ⟨endedCovers, nextCovers⟩)
     (firsts := ⟨endedFirst, nextFirst⟩)
     (xs := tags) (es := es) (next := h ++ [.below b]) (cs' := cs') (ie := endedInc) (cn := nextInc)
-    (hdtw := fun _ _ hb => (hb deferred).elim) rel reads rows notBefore due oldSlot update clk latest
+    (hdtw := fun _ _ hb => (hb deferred).elim) (none_ := by simp [es, endEv]) rel reads rows notBefore due oldSlot update clk latest
     (by rw [arrivalClock]; exact rel.clock_inv.call_max_lt_far now)
     (fun _ => flag) adviceFlag generation ends bound reset (by rw [state]; trivial)
     (settled.imp_right Or.inr) (fun _ impossible => (impossible deferred).elim) rfl

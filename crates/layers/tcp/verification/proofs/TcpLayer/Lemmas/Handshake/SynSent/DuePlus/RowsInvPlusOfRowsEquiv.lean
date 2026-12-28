@@ -264,7 +264,7 @@ theorem synSent_backoff_proto_eq {Bf Rn : Type}
       rw [hecn_off] at hon; cases hon
   refine ⟨hest, hect, ?_⟩
   change proj (entries (Inc.appendOwn inc ((rtoEntries inc row c' clk).map Ev.entry)).log) = inc.proto
-  rw [appendOwn_entries, entries_map_entry, rtoEntries, proj_backoff, hect, Bool.and_false]
+  rw [appendOwn_entries, entries_map_entry, rtoEntries, proj_backoff, hect]
   rfl
 
 #print axioms recordsInv_of_rowsEquiv

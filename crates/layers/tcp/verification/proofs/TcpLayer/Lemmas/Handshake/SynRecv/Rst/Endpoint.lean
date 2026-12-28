@@ -9,6 +9,7 @@ import Pool
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Rfc.ValidTraceUntimedSnocReplyRst
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
+import TcpLayer.Lemmas.Stream.R1
 
 /-! # The endpoint obligations of the reset a bad ACK owes
 
@@ -111,34 +112,21 @@ section snoc
 
 variable {M : Type}
 
-/-- `R1Ok` survives appending a `.sent` entry that is no stream send. -/
+/-- `R1Ok` survives appending a `.sent` entry that is no stream send, given the probe
+instance of the appended send (`R1ProbeAtSend`): a send that is no stream send may still be
+the probe of a closed window. -/
 theorem r1Ok_snoc_nonStream (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M))
     (x : Tx) (m : SendMore) (hns : streamSend a (proj tr) x.seg = false)
-    (hR1 : R1Ok cfg a tr) :
-    R1Ok cfg a (tr ++ [Entry.sent x m]) := by
-  intro i j s ms z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid
-  have hjle : j < tr.length + 1 := by
-    have := (List.getElem?_eq_some_iff.mp hj).1; simpa using this
-  by_cases hjeq : j = tr.length
-  · subst hjeq
-    rw [List.getElem?_append_right (Nat.le_refl _)] at hj
-    simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq, Entry.sent.injEq] at hj
-    obtain ⟨rfl, rfl⟩ := hj
-    rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length, hns] at hss2
-    cases hss2
-  · have hjlt : j < tr.length := by omega
-    have hilt : i < tr.length := by omega
-    rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
-    rw [List.take_append_of_le_length (by omega)] at hss1
-    rw [List.take_append_of_le_length (by omega)] at hss2 hnsa hreach hpa
-    have hmid' : ∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
-        streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false :=
-      fun k hik hkj w o hk hsw =>
-        hmid k hik hkj w o (by rwa [List.getElem?_append_left (by omega)])
-          (by rwa [List.take_append_of_le_length (by omega)])
-    obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ :=
-      hR1 i j s ms z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid'
-    refine ⟨⟨k1, t1, h1a, h1b, by rwa [List.getElem?_append_left (by omega)]⟩, r1Report_of_take_eq (List.take_append_of_le_length (l₁ := tr) (l₂ := [Entry.sent x m]) (Nat.le_of_lt hjlt)).symm hrep⟩
+    (hR1 : R1Ok cfg a tr) (hprobe : TcpLayerTopStreamR1.R1ProbeAtSend cfg a tr x) :
+    R1Ok cfg a (tr ++ [Entry.sent x m]) :=
+  TcpLayerTopStreamR1.r1Ok_snoc_sent cfg a tr x m hR1
+    (fun _ _ _ _ _ _ _ hss2 => by rw [hns] at hss2; cases hss2) hprobe
+
+/-- The probe instance of `R1Ok` holds for an appended send that is no window probe. -/
+theorem r1ProbeAtSend_of_not_probe (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M))
+    (x : Tx) (hnp : isWindowProbe a tr x.seg = false) :
+    TcpLayerTopStreamR1.R1ProbeAtSend cfg a tr x :=
+  fun _ _ _ _ _ hp2 => by rw [hnp] at hp2; cases hp2
 
 /-- The seventh `LossRecoveryOk` rule (RFC 6675 / RFC 9293 rate of repairs
 per round trip) survives appending a `.sent` entry that is no stream send. -/
@@ -170,6 +158,109 @@ theorem lossRec7_snoc_nonStream (a : Agreed) (tr : List (Entry M)) (x : Tx) (m :
       cases h; exact hns)]
     exact h7 i s n ep r hi hss hep hmin hlen7
 
+/-! ## `SentEndpointObl` of a send that is no stream send -/
+
+/-- **Builder of `SentEndpointObl` for a send that is no stream send** (a reset, a bare ACK, a
+keep-alive, a window probe). Every rule about stream data, SYNs and FINs is vacuous; the caller
+states the rules such a send can still meet or break: the probe instances of `R1Ok` and `R2Ok`
+(`R1ProbeAtSend`, `R2ProbeAtSend`; for a send that is no window probe,
+`r1ProbeAtSend_of_not_probe` and `r2ProbeAtSend_of_not_probe`), the keep-alive, window-update
+and urgent rules, and the facts about the `SendMore` it logs. -/
+theorem sentEndpointObl_nonStream {reopened : Bool} (net : Network) (lcfg : LocalConfig)
+    (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) (x : Tx) (m : SendMore)
+    (hns : streamSend a (proj tr) x.seg = false)
+    (hsyn : x.seg.header.flags.syn = false) (hfin : x.seg.header.flags.fin = false)
+    (hnd : newData a (proj tr) x.seg = false)
+    (hR1 : R1Ok cfg a tr) (hprobe : TcpLayerTopStreamR1.R1ProbeAtSend cfg a tr x)
+    (hr2probe : TcpLayerTopTimersSendEndpoint.R2ProbeAtSend cfg a tr x)
+    (hLR : LossRecoveryOk a tr cfg.rto)
+    (hloc : m.localAddress = net.localAddress)
+    (hipf : m.ttl = ttlNow cfg tr ∧
+      match userRoute tr with
+      | some r => m.sourceRoute = some r
+      | none =>
+        openedPassively tr = true → returnRoutes tr ≠ [] →
+          ∃ r ∈ returnRoutes tr, m.sourceRoute = some r)
+    (hlocAddr : (∀ i y n, i < tr.length → tr[i]? = some (.sent y n) →
+        m.localAddress = n.localAddress) ∧
+      (∀ i y n, i < tr.length → tr[i]? = some (.received y n) →
+        m.localAddress = n.localAddress))
+    (hka : let p := proj tr
+      keepAliveForm (sndState a p) x.seg = true → isWindowProbe a tr x.seg = false →
+        (keepAliveNow cfg tr).1 = true ∧
+        (∀ r, ((rxs p).filter (fun r => r.d.action == .process)).getLast? = some r →
+          r.t + (keepAliveNow cfg tr).2 ≤ x.t) ∧
+        ∀ tk, lastKeepAliveTime a tr = some tk →
+          (tk : Rat) + (rtoAfter cfg.rto a tr).rto ≤ (x.t : Rat))
+    (hwu : let p := proj tr
+      bareAck a p x.seg = true → windowUpdate a p x.seg = true →
+      (ackAllowance a p).1 = 0 →
+      ∀ j t n, j < tr.length → tr[j]? = some (.sent t n) →
+        t.seg.header.flags.ack = true → t.seg.header.flags.syn = false →
+        t.seg.header.flags.rst = false →
+        (∀ k, j < k → k < tr.length → ∀ y o, tr[k]? = some (.sent y o) →
+          !(y.seg.header.flags.ack && !y.seg.header.flags.syn && !y.seg.header.flags.rst)) →
+        (receivedStream (tr.take j)).length < (receivedStream tr).length)
+    (hurg : let p := proj tr
+      let st := sndState a p
+      x.seg.header.flags.rst = false → x.seg.header.flags.syn = false →
+      keepAliveForm st x.seg = false →
+      ∀ iss, st.iss = some iss →
+        match urgentEndOffset tr with
+        | none => x.loc.sndUp = none
+        | some off =>
+          let segOff := segStreamOffset a p x.seg.header.seq
+          if ackedStreamOffset a p < off ∧ segOff < off then
+            if off - segOff < 2 ^ 31 then x.loc.sndUp = some (iss + 1 + UInt32.ofNat off)
+            else
+              ∃ up, x.loc.sndUp = some up ∧
+                lt32 x.seg.header.seq up = true ∧ 65536 ≤ (up - x.seg.header.seq).toNat
+          else x.loc.sndUp = none) :
+    TcpLayerTopTimersSendEndpoint.SentEndpointObl net lcfg cfg a tr x m reopened := by
+  have hno : newOctets a (proj tr) x.seg = 0 := by
+    unfold newOctets
+    rw [hns]
+    rfl
+  have hret : ∀ y, retransmits a (proj tr) x.seg y = false := by
+    intro y
+    unfold retransmits
+    rw [hns]
+    rfl
+  have hinit : x.seg.isInitialSyn = false := by
+    simp [Segment.isInitialSyn, hsyn]
+  exact
+    { retxTim_new := fun _ y hr => by rw [hret y] at hr; cases hr
+      timResend_new := fun _ _ _ _ _ _ _ _ _ hr => by rw [hret _] at hr; cases hr
+      r1_ok := r1Ok_snoc_nonStream cfg a tr x m hns hR1 hprobe
+      r2_new := fun hs => by rw [hns] at hs; cases hs
+      r2Probe_new := hr2probe
+      retry_ack_threshold := Replies.retryAckThreshold_of_nonStream hns
+      keepAlive_new := hka
+      congRec_new_tim := fun _ _ _ _ _ _ _ hs => by rw [hns] at hs; cases hs
+      congRec_new_ack := fun _ _ _ _ _ _ _ _ _ _ hs => by rw [hns] at hs; cases hs
+      congRec_new_pmtu := fun _ _ _ _ _ _ _ _ hs => by rw [hns] at hs; cases hs
+      cwndBnd_new := fun hs => by rw [hns] at hs; cases hs
+      eceTim_new := fun _ _ _ _ _ _ _ _ _ _ _ _ hpos => by rw [hno] at hpos; omega
+      ecnResp_new := fun _ _ _ _ _ _ _ _ _ _ _ _ hs => by rw [hns] at hs; cases hs
+      cwndRed_new_cong := fun _ _ _ _ _ _ _ _ _ _ _ hn => by rw [hnd] at hn; cases hn
+      cwndRed_new_tim := fun _ _ _ _ _ _ _ _ hn => by rw [hnd] at hn; cases hn
+      cwndRed_new_ece := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hn => by rw [hnd] at hn; cases hn
+      sendUrg_new := hurg
+      winUpd_new := hwu
+      open_local_addr := hloc
+      open_source_sel := fun _ _ _ _ _ _ _ _ hs => by rw [hsyn] at hs; cases hs
+      open_refused := fun _ _ _ _ _ _ _ _ _ hi => by rw [hinit] at hi; cases hi
+      push_new := fun _ hpos => by rw [hno] at hpos; omega
+      ipFields_new := hipf
+      recovery_round_ok := recoveryRoundOk_snoc_noStreamSend hLR.2.1 (fun y n h => by
+        obtain ⟨rfl, _⟩ := Entry.sent.inj h.symm
+        exact hns)
+      lossRec7_ok := lossRec7_snoc_nonStream a tr x m hns hLR.2.2.2.2.2.2
+      locAddr_new := hlocAddr
+      sendData_new := fun hs => by rw [hns] at hs; cases hs
+      isn_new := fun _ syn => by rw [hsyn] at syn; cases syn
+      finAfter_new := fun hf => by rw [hfin] at hf; cases hf }
+
 end snoc
 
 /-! ## `SentEndpointObl` for the reset -/
@@ -194,54 +285,19 @@ theorem sentEndpointObl_replyRst {M : Type} {reopened : Bool} (net : Network) (l
         m.localAddress = n.localAddress)) :
     TcpLayerTopTimersSendEndpoint.SentEndpointObl net lcfg cfg a tr (replyRstTx net sIn t stamp held) m reopened := by
   have hss := streamSend_replyRst net sIn t stamp held a
-  have hno := newOctets_replyRst net sIn t stamp held a
   have hnd := newData_replyRst net sIn t stamp held a
   have hka := keepAliveForm_replyRst net sIn t stamp held
   have hba := bareAck_replyRst net sIn t stamp held a
-  have hret := retransmits_replyRst net sIn t stamp held a
-  obtain ⟨hrst, hsyn, hackf, hfin, -, -, -, -⟩ := replyRstTx_flags net sIn t stamp held
-  have hdata : (replyRstTx net sIn t stamp held).seg.data = [] :=
-    (replyRstTx_fields net sIn t stamp held).2.2.2.2.2.2.2.2
-  have hinit : (replyRstTx net sIn t stamp held).seg.isInitialSyn = false := by
-    simp [Segment.isInitialSyn, hsyn]
-  refine
-    { retxTim_new := ?_
-      timResend_new := ?_
-      r1_ok := r1Ok_snoc_nonStream cfg a tr _ m (hss _) hR1
-      r2_new := ?_
-      retry_ack_threshold := Replies.retryAckThreshold_of_nonStream (hss _)
-      keepAlive_new := ?_
-      congRec_new_tim := ?_
-      congRec_new_ack := ?_
-      congRec_new_pmtu := ?_
-      cwndBnd_new := ?_
-      eceTim_new := ?_
-      ecnResp_new := ?_
-      cwndRed_new_cong := ?_
-      cwndRed_new_tim := ?_
-      cwndRed_new_ece := ?_
-      sendUrg_new := ?_
-      winUpd_new := ?_
-      open_local_addr := hloc
-      open_source_sel := ?_
-      open_refused := ?_
-      push_new := ?_
-      ipFields_new := hipf
-      recovery_round_ok := recoveryRoundOk_snoc_noStreamSend hLR.2.1 (fun y n h => by
-        obtain ⟨rfl, _⟩ := Entry.sent.inj h.symm
-        exact hss _)
-      lossRec7_ok := lossRec7_snoc_nonStream a tr _ m (hss _) hLR.2.2.2.2.2.2
-      locAddr_new := hlocAddr
-      sendData_new := ?_
-      isn_new := fun _ syn => by simp [hsyn] at syn
-      finAfter_new := ?_ }
-  all_goals clear hR1 hLR hipf hlocAddr hloc
-  all_goals try unfold TcpLayerTopTimersSendEndpoint.RetxTimingAtSend
-  all_goals try unfold RetransmitTimingAtSend
-  all_goals intros
-  all_goals simp_all only [hss, hno, hnd, hka, hba, hret, hrst, hsyn, hfin, hinit, hdata,
-    Bool.false_eq_true, Bool.true_eq_false, ne_eq, not_true_eq_false, Nat.lt_irrefl,
-    Bool.and_false, Bool.false_and]
+  obtain ⟨hrst, hsyn, -, hfin, -, -, -, -⟩ := replyRstTx_flags net sIn t stamp held
+  have notProbe : isWindowProbe a tr (replyRstTx net sIn t stamp held).seg = false := by
+    unfold isWindowProbe; rw [hka _, Bool.and_false, Bool.false_and]
+  exact sentEndpointObl_nonStream net lcfg cfg a tr _ m (hss _) hsyn hfin (hnd _) hR1
+    (r1ProbeAtSend_of_not_probe cfg a tr _ notProbe)
+    (TcpLayerTopTimersSendEndpoint.r2ProbeAtSend_of_not_probe cfg a tr _ notProbe)
+    hLR hloc hipf hlocAddr
+    (fun keep => by rw [hka _] at keep; cases keep)
+    (fun bare => by rw [hba _] at bare; cases bare)
+    (fun norst => by rw [hrst] at norst; cases norst)
 
 /-- Every per-segment endpoint obligation of the reset `rstTx`, either form. The
 caller supplies the facts about the `SendMore` it logs (`hloc`, `hipf`,
@@ -264,54 +320,18 @@ theorem sentEndpointObl_rstTx {M : Type} {reopened : Bool} (net : Network) (lcfg
         m.localAddress = n.localAddress)) :
     TcpLayerTopTimersSendEndpoint.SentEndpointObl net lcfg cfg a tr (rstTx net sIn t stamp held (tsval := tsval)) m reopened := by
   have hss := streamSend_rstTx net sIn t stamp held (tsval := tsval) a
-  have hno := newOctets_rstTx net sIn t stamp held (tsval := tsval) a
   have hnd := newData_rstTx net sIn t stamp held (tsval := tsval) a
   have hka := keepAliveForm_rstTx net sIn t stamp held (tsval := tsval)
   have hba := bareAck_rstTx net sIn t stamp held (tsval := tsval) a
-  have hret := retransmits_rstTx net sIn t stamp held (tsval := tsval) a
-  obtain ⟨hrst, hsyn, hackf, hfin, -, -, -, -⟩ := rstTx_flags net sIn t stamp held (tsval := tsval)
-  have hdata : (rstTx net sIn t stamp held (tsval := tsval)).seg.data = [] :=
-    (rstTx_fields net sIn t stamp held (tsval := tsval)).2.2.2.2.2
-  have hinit : (rstTx net sIn t stamp held (tsval := tsval)).seg.isInitialSyn = false := by
-    simp [Segment.isInitialSyn, hsyn]
-  refine
-    { retxTim_new := ?_
-      timResend_new := ?_
-      r1_ok := r1Ok_snoc_nonStream cfg a tr _ m (hss _) hR1
-      r2_new := ?_
-      retry_ack_threshold := Replies.retryAckThreshold_of_nonStream (hss _)
-      keepAlive_new := ?_
-      congRec_new_tim := ?_
-      congRec_new_ack := ?_
-      congRec_new_pmtu := ?_
-      cwndBnd_new := ?_
-      eceTim_new := ?_
-      ecnResp_new := ?_
-      cwndRed_new_cong := ?_
-      cwndRed_new_tim := ?_
-      cwndRed_new_ece := ?_
-      sendUrg_new := ?_
-      winUpd_new := ?_
-      open_local_addr := hloc
-      open_source_sel := ?_
-      open_refused := ?_
-      push_new := ?_
-      ipFields_new := hipf
-      recovery_round_ok := recoveryRoundOk_snoc_noStreamSend hLR.2.1 (fun y n h => by
-        obtain ⟨rfl, _⟩ := Entry.sent.inj h.symm
-        exact hss _)
-      lossRec7_ok := lossRec7_snoc_nonStream a tr _ m (hss _) hLR.2.2.2.2.2.2
-      locAddr_new := hlocAddr
-      sendData_new := ?_
-      isn_new := fun _ syn => by simp [hsyn] at syn
-      finAfter_new := ?_ }
-  all_goals clear hR1 hLR hipf hlocAddr hloc
-  all_goals try unfold TcpLayerTopTimersSendEndpoint.RetxTimingAtSend
-  all_goals try unfold RetransmitTimingAtSend
-  all_goals intros
-  all_goals simp_all only [hss, hno, hnd, hka, hba, hret, hrst, hsyn, hfin, hinit, hdata,
-    Bool.false_eq_true, Bool.true_eq_false, ne_eq, not_true_eq_false, Nat.lt_irrefl,
-    Bool.and_false, Bool.false_and]
-
+  obtain ⟨hrst, hsyn, -, hfin, -, -, -, -⟩ := rstTx_flags net sIn t stamp held (tsval := tsval)
+  have notProbe : isWindowProbe a tr (rstTx net sIn t stamp held (tsval := tsval)).seg = false := by
+    unfold isWindowProbe; rw [hka _, Bool.and_false, Bool.false_and]
+  exact sentEndpointObl_nonStream net lcfg cfg a tr _ m (hss _) hsyn hfin (hnd _) hR1
+    (r1ProbeAtSend_of_not_probe cfg a tr _ notProbe)
+    (TcpLayerTopTimersSendEndpoint.r2ProbeAtSend_of_not_probe cfg a tr _ notProbe)
+    hLR hloc hipf hlocAddr
+    (fun keep => by rw [hka _] at keep; cases keep)
+    (fun bare => by rw [hba _] at bare; cases bare)
+    (fun norst => by rw [hrst] at norst; cases norst)
 
 end TcpLayerTopHandshakeSynRecvRstEndpoint

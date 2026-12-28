@@ -26,7 +26,8 @@ theorem selectedDeferredTickReceiptsPlus :
         TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row now) :=
   selectedDeferredTickReceiptsPlus_of_native fun _ reads rows _ _ _ _ selected _ last =>
     ⟨rows.recovery selected last,
-      TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus reads rows selected last⟩
+      TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus reads rows selected last,
+      ((rows.2.records _ _ selected).last _ last).2.1.fin_past_iss⟩
 
 theorem tickDeferredReceiptPlus :
     TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu where

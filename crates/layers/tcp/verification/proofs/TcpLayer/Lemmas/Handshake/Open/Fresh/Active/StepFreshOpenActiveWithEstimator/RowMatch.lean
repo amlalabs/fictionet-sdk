@@ -21,6 +21,7 @@ import TcpLayer.Effect.Conn.SettingsDefault
 import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.Facts
 import TcpLayer.Lemmas.Frame.SmssLeSendMss
 import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.CongestionMss
+import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.ProbeOwed
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -75,7 +76,7 @@ theorem step_fresh_open_active_row_match
   subst row0
   obtain ⟨_, _, _, _, _, _, hr'_rto_eq, hr'_sst,
       _, _, _, _, _, _, hr'_stamps_off, _, _, _,
-      _, hr'_hrx, hr'_urg, hr'_prb, hr'_pa, hr'_karn, hr'_rmss_ok, hr'_ag_ecn, hr'_set, hr'_pfar⟩ :=
+      _, hr'_hrx, hr'_urg, hr'_prb, hr'_pa, hr'_karn, hr'_rmss_ok, hr'_ag_ecn, hr'_set⟩ :=
     TcpLayerTopHandshakeOpenMtu.open_active_mtu_extra_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -220,9 +221,7 @@ theorem step_fresh_open_active_row_match
         ⟨by rw [hr'_prb]; exact Nat.zero_le _,
          (fun h => by rw [hr'_idl] at h; cases h),
          fun _ => by rw [hinc_proto, hr'_pa]; simp [probesAnswered, withPrefix, withPrefixAux],
-         fun _ t0 ht0 => by
-           rw [hinc_proto] at ht0
-           simp [lastKeepAliveTime, withPrefix, withPrefixAux, keepAliveForm] at ht0,
+         (fun _ t0 ht0 => by rw [hinc_log] at ht0; exact nomatch (show none = some t0 from ht0)),
          .of_ineligible (by rw [hr'_st]; rfl)⟩
   case ack_allowance_sync =>
     exact fun _ hns => False.elim (hns hr'_st)
@@ -240,8 +239,9 @@ theorem step_fresh_open_active_row_match
       conn.DEFAULT_CHALLENGE_INTERVAL_MS_eq, conn.TCP_FIN_TIMEOUT_MS_eq]
   case retrans_sync =>
     exact fun _ hlt => by rw [hr'_una, hr'_max] at hlt; omega
-  case probe_at_sync =>
-    exact TcpLayerTopFrame.probeAt_far hr'_pfar (fun _ _ => by rw [hinc_proto]; rfl)
+  case window_probe_sync =>
+    exact .of_not_synAcked (congrArg (fun p => (sndState inc.agreed p).synAcked) hinc_proto) (TcpLayerTopHandshakeOpenMtu.open_active_mtu_probe_off _ _ _ _ hoa).2.1
+      (TcpLayerTopHandshakeOpenMtu.open_active_mtu_probe_off _ _ _ _ hoa).1
   case rto_sync =>
     exact fun _ => by
         rw [hinc_log, hinc_agreed]

@@ -186,13 +186,13 @@ theorem owing_waited {c : conn.Conn B E} (still : TcpEffect.waitedRow c = c) (u 
     TcpEffect.waitedRow (Owing c u) = Owing c u := by
   unfold Owing
   split
-  · exact TcpLayerTopInv.waitedRow_still still rfl rfl rfl rfl rfl rfl
+  · exact TcpLayerTopInv.waitedRow_still still rfl rfl rfl rfl rfl rfl rfl rfl
   · exact still
 
 theorem tsAfter_waited {x : conn.Conn B E} (still : TcpEffect.waitedRow x = x) (st : Option (U32 × U32)) :
     TcpEffect.waitedRow (tsAfter x st) = tsAfter x st := by
   rw [tsAfter_frame]
-  exact TcpLayerTopInv.waitedRow_still still rfl rfl rfl rfl rfl rfl
+  exact TcpLayerTopInv.waitedRow_still still rfl rfl rfl rfl rfl rfl rfl rfl
 
 end reports
 

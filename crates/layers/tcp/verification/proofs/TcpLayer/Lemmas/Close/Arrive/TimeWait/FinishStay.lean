@@ -476,7 +476,8 @@ theorem finish_tw_stay
         have hda : s.deferred_at.val ≤ x.t := by
           rw [hxt]
           exact (hQ.put_off_le hClk hslot (by rw [htw]; nofun) (by rwa [← hstay.cold_def_eq])).trans hclk_le
-        refine ⟨fun waits => ?_, TcpLayerTopInv.TwLive.of_exact hstay.tw_exact ?_⟩
+        refine ⟨fun waits => ?_, TcpLayerTopInv.TwLive.of_exact hstay.tw_exact ?_,
+          fun _ notTw => absurd hstay.state notTw⟩
         · obtain flight | put := waits
           · rw [hstay.send_una, hstay.send_max, (timeWait_send_clean hR hRows hNb hact htw).1] at flight
             exact absurd flight (Nat.lt_irrefl _)
@@ -727,7 +728,7 @@ theorem finish_tw_stay
   -- `Kept`
   have hkept' : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l' (h ++ [.below b]) := by
     obtain ⟨hal, hbe, hab, hu, hd⟩ := hrel.kept
-    refine ⟨⟨⟨cs', hR'⟩, ⟨_, hQ'.owed_match.choose_spec.1⟩,
+    refine ⟨⟨⟨cs', hR', hRows'.timers_kept⟩, ⟨_, hQ'.owed_match.choose_spec.1⟩,
         ⟨_, hQ'.pending_reports_match.choose_spec.1⟩, hClk'.non_decreasing, hIcmp', hThrottle', hPath'⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, hbe, tookBelow_append]; congr 1
       rw [hb_eq]

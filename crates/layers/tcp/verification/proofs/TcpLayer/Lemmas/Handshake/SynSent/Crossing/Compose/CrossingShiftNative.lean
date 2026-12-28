@@ -38,7 +38,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Timers
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Fields.CrossingOurFinSeqNone
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row
-import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row.Ok.CrossingProbeAt
+import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row.Ok.CrossingRowMatchesInc
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Sync.CrossingRetransSync
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Facts.SynAckOfferedRowFacts
@@ -416,24 +416,19 @@ theorem crossing_awaited_fresh_receipt {B E : Type}
 
 #print axioms crossing_awaited_fresh_receipt
 
-theorem effProbeAny_crossing (a : Agreed) {p : List Event} {x : Rx}
+theorem effProbeSent_crossing (a : Agreed) {p : List Event} {x : Rx}
     (hnp : NoProc p) :
-    TcpLayerTopRowReads.effProbeAny a p = false ∧
-      TcpLayerTopRowReads.effProbeAny a (p ++ [.received x]) = false := by
-  have before : ∀ pe ∈ withPrefix p, (match pe.2 with
-      | .sent t => isEffProbe a pe.1 t.seg
-      | _ => false) = false := by
+    TcpLayerTopDataGeneralGoProcAlive.effProbeSent a p = false ∧
+      TcpLayerTopDataGeneralGoProcAlive.effProbeSent a (p ++ [.received x]) = false := by
+  have h : TcpLayerTopDataGeneralGoProcAlive.effProbeSent a p = false := by
+    apply TcpLayerTopDataGeneralGoProcAlive.effProbeSent_of_none
     rintro ⟨q, e⟩ mem
     have hnq := TcpLayerTopHandshakeSynSentAgreedEventCommon.noProc_fst_of_mem_withPrefix hnp mem
-    cases e <;> simp [isEffProbe, adoptedZero, effectiveWindow,
-      (TcpLayerTopHandshakeSynSentEstFields.wnd_synAcked_noProc a q hnq).1]
-  have h : TcpLayerTopRowReads.effProbeAny a p = false := by
-    unfold TcpLayerTopRowReads.effProbeAny
-    exact List.any_eq_false.mpr (fun pe hm hit => Bool.noConfusion ((before pe hm).symm.trans hit))
+    cases e <;> simp [TcpLayerTopDataGeneralGoProcAlive.isEffProbeEv, isEffProbe, adoptedZero,
+      effectiveWindow, (TcpLayerTopHandshakeSynSentEstFields.wnd_synAcked_noProc a q hnq).1]
   refine ⟨h, ?_⟩
-  unfold TcpLayerTopRowReads.effProbeAny at h ⊢
-  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.any_append, h]
-  rfl
+  rw [TcpLayerTopDataGeneralGoProcAlive.effProbeSent_snoc, h]
+  simp [TcpLayerTopDataGeneralGoProcAlive.isEffProbeEv]
 
 /-- With no segment processed, the timer-resent observer reads nothing the
 agreed options set. -/
@@ -622,24 +617,12 @@ theorem crossing_newreno_log {inc : Inc Msg} {a : Agreed} {x : Rx} {more : RecvM
       newRenoRecoveryEnd inc.agreed (entries inc.log) := by
   let tr := entries inc.log
   change NoProc (proj tr) at noProc
-  have deferred : ∀ q : List (Entry Msg), NoProc (proj q) →
-      deferredRtoOrigin a q = deferredRtoOrigin inc.agreed q := by
-    intro q hq
-    unfold deferredRtoOrigin
-    apply TcpLayerTopHandshakeSynSentAgreedEventCommon.foldl_congr_mem
-    intro previous pe' hm
-    obtain ⟨q', e⟩ := pe'
-    obtain ⟨b, c⟩ := TcpLayerTopHandshakeSynSentAgreedUserCommon.noProc_mem_prefixes hq hm
-    cases e <;> simp only [TcpLayerTopHandshakeSynSentAgreedCongFns.earliestOutstanding_eqA a inc.agreed b,
-      TcpLayerTopHandshakeSynSentAgreedCongFns.earliestOutstanding_eqA a inc.agreed c,
-      TcpLayerTopHandshakeSynSentAgreedBase.zeroWindowRegime_agreed_noProc a inc.agreed b,
-      TcpLayerTopHandshakeSynSentAgreedBase.zeroWindowRegime_agreed_noProc a inc.agreed c]
   have agreed : newRenoRecoveryEnd a tr = newRenoRecoveryEnd inc.agreed tr := by
     unfold newRenoRecoveryEnd
     apply TcpLayerTopHandshakeSynSentAgreedEventCommon.foldl_congr_mem
     intro acc pe member
     have before := TcpLayerTopHandshakeSynSentAgreedCongFns.np_prefixes noProc member
-    simp only [deferred pe.1 before,
+    simp only [TcpLayerTopHandshakeSynSentAgreedUserTimers.deferredRtoOrigin_noProc a inc.agreed before,
       TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc a inc.agreed _ before,
       TcpLayerTopHandshakeSynSentAgreedCongFns.earliestOutstanding_eqA a inc.agreed before,
       TcpLayerTopHandshakeSynSentAgreedCongFns.acksNew_eqA a inc.agreed before,

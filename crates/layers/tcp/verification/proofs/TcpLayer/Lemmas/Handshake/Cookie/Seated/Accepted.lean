@@ -2,7 +2,6 @@ import TcpLayer.Lemmas.Handshake.Conn.Ops.StartSendingEdge
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Run
 import TcpLayer.Lemmas.Handshake.DeviceMss
 import TcpLayer.Lemmas.Frame.Outer.UserConnAcceptSynWithMtu
-import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynProbeAt
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynZeroOfHeader
 
 /-!
@@ -107,7 +106,8 @@ structure Accepted {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws me
   wl1 : a.send.wl1 = a.recv.irs
   wl2 : a.send.wl2 = a.send.iss
   probeSeen : a.retrans.probe_seen = false
-  probeAt : a.retrans.probe_at = seq.FAR
+  probeMs : a.retrans.probe_ms = 0#u64
+  probeOwed : a.retrans.probe_owed = .No
   firstHandoff : a.retrans.first_handoff = .None
   repair : a.congestion.repair = .Sack → a.agreed.sack = .On
   invalidAck : a.recv_cold.invalid_ack_at = seq.FAR
@@ -159,7 +159,7 @@ theorem Run.acceptedFacts
   have rowFacts := run.rowFacts
   obtain ⟨maxw, wl1, wl2⟩ := TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_send_sync _ _ _ _ (bufLaw laws)
     _ _ _ _ _ _ _ _ _ acc
-  obtain ⟨probeSeen, probeAt, handoff, repair⟩ :=
+  obtain ⟨probeSeen, probeMs, handoff, repair, probeOwed⟩ :=
     TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_retrans_and_repair _ _ _ _ (bufLaw laws)
       _ _ _ _ _ _ _ _ _ run.listening acc
   have binding : TcpLayerOuter.Has row.bound row.listener_port none row.send_cold.iw_sent a1 :=
@@ -243,7 +243,8 @@ theorem Run.acceptedFacts
     wl1 := wl1
     wl2 := wl2
     probeSeen := probeSeen
-    probeAt := probeAt
+    probeMs := probeMs
+    probeOwed := probeOwed
     firstHandoff := handoff
     repair := repair
     invalidAck := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_invalid_ack_at _ _ _ _ _ _ _ _ _ _ _ _ _

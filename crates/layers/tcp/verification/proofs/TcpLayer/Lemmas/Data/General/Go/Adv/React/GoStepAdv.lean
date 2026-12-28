@@ -393,7 +393,7 @@ theorem goStep_adv_react {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hfinal]
     exact postmask.trans hk.2.2.2.2.2.2.2.2.2.1
   refine ⟨hrecvx, hnp, fun hok est => ?_⟩
-  exact procOut_of_adv (step := TcpEffect.arrive_open_general_with_timer hrun env.syn_una) (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
+  exact procOut_of_adv (taken := by rfl) (step := TcpEffect.arrive_open_general_with_timer hrun env.syn_una) (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
     (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl (.of_no_syn hsyn) hfresh hrs
     hreads gen ends (by rcases state.takesText hest.takesText with e | e | e <;> rw [e] <;> intro h <;> cases h)
     (by rcases state.takesText hest.takesText with e | e | e <;> rw [e] <;> intro h <;> cases h) clk defbit
@@ -561,7 +561,7 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
         f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
         f ≠ .no_pending_obl → f ≠ .ack_allowance_sync → f ≠ .sent_before →
         f ≠ .rto_sync → f ≠ .retrans_timer_ge_lastSend → f ≠ .retrans_sync → f ≠ .urgent_sync →
-        f ≠ .last_send_rto → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
+        f ≠ .last_send_rto → f ≠ .unacked_rx_le → f ≠ .window_probe_sync →
         f ≠ .early_last_newest → f ≠ .ka_owed_rxs_due → f ≠ .invalid_ack_sync →
         f ≠ .passive_binding_sync → f ≠ .release_orphaned →
         f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') →

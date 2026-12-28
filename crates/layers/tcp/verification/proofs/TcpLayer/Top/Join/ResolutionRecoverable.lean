@@ -68,10 +68,11 @@ theorem recoverable_of_report_queue
     (clock : (form Msg cfgOf secret tolPpm cfg cookies settled).latest next ≤ t)
     (sameHost : toHostLog next = toHostLog l) (sameOwed : owedState next = owedState l)
     (sameDeferred : ∀ time nm, CallsEv.deferred time nm ∈ l → CallsEv.deferred time nm ∈ next)
+    (sameKept : ∀ cs, TimerRunsWhileKept cs l → TimerRunsWhileKept cs next)
     (before : (form Msg cfgOf secret tolPpm cfg cookies settled).Recoverable l t) :
     (form Msg cfgOf secret tolPpm cfg cookies settled).Recoverable next t := by
   let r := form Msg cfgOf secret tolPpm cfg cookies settled
-  obtain ⟨suffix, own, future, ⟨⟨cs, reads, ack, live⟩, owed, _, ordered, _, throttle, _⟩⟩ := before
+  obtain ⟨suffix, own, future, ⟨⟨cs, reads, runs, ack, live⟩, owed, _, ordered, _, throttle, _⟩⟩ := before
   obtain ⟨kept, sub, host, keptOwed, keptDeferred, total⟩ := report_free_suffix suffix
   obtain ⟨pending, reports⟩ := allowed.2.2.1
   obtain ⟨after, nextReports⟩ := total pending
@@ -111,7 +112,7 @@ theorem recoverable_of_report_queue
       (Nat.le_trans (latest_ge_of_mem (cfgOf := cfgOf) (secret := secret)
         (tolPpm := tolPpm) (cfg := cfg) (cookies := cookies) ha hta) clock)
       (future b (sub.subset hb) tb htb)
-  refine ⟨⟨cs, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨cs, ?_, (sameKept cs runs.of_prefix).append (own_keeps_none owned), ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rwa [nextHost]
   · rw [nextHost]
     intro nm listed c hc

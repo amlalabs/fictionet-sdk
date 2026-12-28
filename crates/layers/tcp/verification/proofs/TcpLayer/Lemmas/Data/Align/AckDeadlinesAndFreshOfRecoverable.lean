@@ -47,7 +47,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {cookies : Option TcpProtoSpec.Coo
       (∃ k tx, i < k ∧ k < last_l.proto.length ∧ last_l.proto[k]? = some (.sent tx) ∧
         tx.t < r.t + ackDelayMs ∧ acksRx last_l.agreed (last_l.proto.take i) r tx = true) ∨
       AckDeferredBelow l nm r := by
-  obtain ⟨ext, hown, hfrom, ⟨⟨cs_fin, hreads_fin, hack_fin, hlive_fin⟩, -, -, -⟩⟩ := hrec
+  obtain ⟨ext, hown, hfrom, ⟨⟨cs_fin, hreads_fin, -, hack_fin, hlive_fin⟩, -, -, -⟩⟩ := hrec
   have hnm_fin : nm ∈ names (toHostLog (l ++ ext)) := by
     rw [toHostLog_append, names_append]; exact List.mem_append_left _ hnm
   have hrec_l := hreads.1 nm hnm
@@ -356,7 +356,7 @@ theorem closed_inc_ackDeadlines_and_finished_of_recoverable {cookies : Option Tc
     (hproto_le : ∀ e ∈ inc.proto, e.time ≤ t) :
     AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧
     FinishedAckOkCalls l nm inc.agreed inc.proto := by
-  obtain ⟨ext, hown, hfrom, ⟨⟨cs_fin, hreads_fin, hack_fin, -⟩, -, -, -⟩⟩ := hrec
+  obtain ⟨ext, hown, hfrom, ⟨⟨cs_fin, hreads_fin, -, hack_fin, -⟩, -, -, -⟩⟩ := hrec
   have hnm_fin : nm ∈ names (toHostLog (l ++ ext)) := by
     rw [toHostLog_append, names_append]; exact List.mem_append_left _ hnm
   have hrec_l := hreads.1 nm hnm

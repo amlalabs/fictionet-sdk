@@ -497,20 +497,6 @@ theorem mtu_listen_syn_notBefore_due {mem : memory.Memory M Bf Rn Rw Ow}
             · exact Or.inl d1
             · exact Or.inr (Or.inl (d2.clock_mono hclk_le))
             · exact Or.inr (Or.inr d3)
-        zwp_armed := fun j rj c0 b ha hpw hlen => by
-          rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-          · exact ⟨fun _ => Or.inl (Or.inl hr'_owes), fun _ => Or.inl (Or.inl hr'_owes)⟩
-          · obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b ha0 hpw hlen
-            refine ⟨fun heq => ?_, fun hlt => ?_⟩
-            · rcases h1 heq with d1 | d2 | hrt_zwp | d3
-              · exact Or.inl d1
-              · exact Or.inr (Or.inl d2)
-              · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-              · exact Or.inr (Or.inr (Or.inr (d3.clock_mono hclk_le)))
-            · rcases h2 hlt with d1 | d2 | d3
-              · exact Or.inl d1
-              · exact Or.inr (Or.inl d2)
-              · exact Or.inr (Or.inr (d3.clock_mono hclk_le))
         fin_queued_progress := fun j rj c0 ha hq => by
           rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
           · exact Or.inl (Or.inl hr'_owes)

@@ -127,7 +127,7 @@ theorem endNext_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
   have hall : r.Allowed (l ++ [ev]) := by
     obtain ⟨ost, host, -⟩ := hq'.owed_match
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
-    exact ⟨⟨endCs cs nm init inc x m d, hR'⟩, ⟨ost, host⟩, ⟨prs, hprs⟩,
+    exact ⟨⟨endCs cs nm init inc x m d, hR', hRows'.timers_kept⟩, ⟨ost, host⟩, ⟨prs, hprs⟩,
       hclk'.non_decreasing, hicmp,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
       pathAndReceiveOk_append hrel.kept.allowed.2.2.2.2.2.2

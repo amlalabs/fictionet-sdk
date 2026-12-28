@@ -22,6 +22,8 @@ import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsEquivSteps
+import TcpLayer.Lemmas.Row.Reads.KeepAliveSynAcked
+import TcpLayer.Lemmas.Row.Reads.ProbeClockAtIss
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Receipts
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
@@ -97,8 +99,14 @@ theorem synRecv_unsent_deferred_retry_guard
       TcpLayerTopTimersTickRow.idleUtAtFar row eff)) :
     TickDeferredDue row eff ∨ (TickHeldDeferred row eff ∧ DeferredDeadlineDue row eff) := by
   have four : HasFourTuple row.state := by rw [state]; trivial
-  have empty : row.send.una = row.send.max :=
-    ((rows.syn_una_iss_sync slot row selected four).1 (Or.inr state)).trans maxIss.symm
+  have unaIss : row.send.una = row.send.iss :=
+    (rows.syn_una_iss_sync slot row selected four).1 (Or.inr state)
+  have empty : row.send.una = row.send.max := unaIss.trans maxIss.symm
+  obtain ⟨_, _, matched, _⟩ :=
+    TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows selected four
+  have clockOff : row.retrans.probe_ms = 0#u64 :=
+    TcpLayerTopRowReads.probe_ms_zero_of_una_le_iss matched four (by rw [state]; nofun)
+      (Nat.le_of_eq (congrArg UScalar.val unaIss))
   have noFlight : ¬ row.send.una.val < row.send.max.val := by
     rw [empty]
     exact Nat.lt_irrefl _

@@ -15,6 +15,7 @@ import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
 import TcpLayer.Lemmas.Segment.Out.BeginEstablishedTotal
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Segment.Out.PlanOk
+import TcpLayer.Effect.Output.PlanAsk
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
@@ -98,21 +99,16 @@ theorem plan_no_resend_fin_span (c : conn.Conn B E) (pl : output.Plan)
       out = .Segment pl → FinOk c pl ∧ PlanTextSpan c pl := by
     intro u mss tsRoom epHolds out huv htail heq
     match htail with
-    | .persist_probe (fits := fits) (persist_guard := hguard) (fits_ok := rawRun) (min_ok := textRun) .. =>
+    | .persist_text (fits := fits) (fits_ok := rawRun) (min_ok := textRun) .. =>
       have e := output.Planned.Segment.inj heq; subst e
-      have available : 0 < u.val := by
-        simp only [TcpEffect.planNewTxPersistGuard, Bool.and_eq_true, decide_eq_true_eq] at hguard
-        exact hguard.1.1.2
       have rawBound := (TcpLayerSegmentOut.fits_bounds iR iM eR eM c u mss _ rawRun).2.2
       have textVal := TcpEffect.min64_val textRun
-      split
-      · exact ⟨finOk_of_bit0 c _ bit0_ack_psh,
-          next_text_span c u fits _ hN huv (by omega) bit1_ack_psh⟩
-      · exact ⟨finOk_of_bit0 c _ bit0_ack_psh,
-          next_text_span c u 1#u64 _ hN huv (by change 1 ≤ u.val; omega) bit1_ack_psh⟩
-    | .keep_alive .. =>
+      exact ⟨finOk_of_bit0 c _ bit0_ack_psh,
+        next_text_span c u fits _ hN huv (by omega) bit1_ack_psh⟩
+    | .ask (ask_ok := hk) .. =>
       have e := output.Planned.Segment.inj heq; subst e
-      exact ⟨finOk_of_bit0 c _ bit0_ack, no_text_span c _ rfl⟩
+      obtain ⟨-, -, ht, hf⟩ := TcpEffect.plan_ask_some iR iM eR eM hk
+      exact ⟨finOk_of_bit0 c _ (by rw [hf]; exact bit0_ack), no_text_span c _ (by rw [ht]; rfl)⟩
     | .ack (ack_ok := ho) .. =>
       have e := output.Planned.Segment.inj heq; subst e
       obtain rfl := TcpEffect.plan_ack_some _ _ _ _ ho
@@ -180,19 +176,12 @@ theorem plan_no_resend_fin_span (c : conn.Conn B E) (pl : output.Plan)
       | .segment (fg := fg) (fin_ok := hfg) .. =>
         have e := output.Planned.Segment.inj heq; subst e
         exact handle_seg_flags u t fg (TcpEffect.planNewTextFlags u t fg) huv textBound hfg rfl
-      | .persist (persist_guard := guard) (fits_ok := textRun) .. =>
+      | .persist (fits_ok := textRun) .. =>
         have e := output.Planned.Segment.inj heq; subst e
-        have available : 0 < u.val := by
-          simp only [TcpEffect.planNewTextPersistGuard, Bool.and_eq_true, decide_eq_true_eq] at guard
-          obtain ⟨⟨_, available⟩, _⟩ := guard
-          exact available
         have fits := (TcpLayerSegmentOut.fits_bounds iR iM eR eM c
           u c.incarnation.agreed.send_mss _ textRun).2.2
-        split
-        · exact ⟨finOk_of_bit0 c _ bit0_ack_psh,
-            next_text_span c u _ _ hN huv fits bit1_ack_psh⟩
-        · exact ⟨finOk_of_bit0 c _ bit0_ack_psh,
-            next_text_span c u 1#u64 _ hN huv (by change 1 ≤ u.val; omega) bit1_ack_psh⟩
+        exact ⟨finOk_of_bit0 c _ bit0_ack_psh,
+          next_text_span c u _ _ hN huv fits bit1_ack_psh⟩
       | .keep_alive .. =>
         have e := output.Planned.Segment.inj heq; subst e
         exact ⟨finOk_of_bit0 c _ bit0_ack, no_text_span c _ rfl⟩

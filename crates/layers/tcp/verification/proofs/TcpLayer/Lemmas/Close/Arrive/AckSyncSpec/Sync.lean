@@ -111,7 +111,7 @@ private theorem arrive_ack_with_sync_take_spec
       (c.send.una.val < ack.val → ack.val < c.send.max.val →
         c'.state ≠ .Closed → c'.state ≠ .TimeWait →
         AckRtoArmed c c') ∧
-      (PersistWaited c c' ∨ c'.timers.persist = seq.FAR) ∧
+      PersistAcked c c' ∧
       (c.state ≠ .Closing → c.state ≠ .LastAck → c'.timers.ack = c.timers.ack) ∧
       -- A retained closing timer keeps its flag and exact wake time.
       (c.state ≠ .Closing → c.state ≠ .LastAck →
@@ -159,8 +159,7 @@ private theorem arrive_ack_with_sync_take_spec
                 | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val) -
                 max c.send.una.val (c.send.iss.val + 1)) + k)) ∧
         (¬ c.send.una.val < ack.val → c'.send_buffer = c.send_buffer)) ∧
-      (c.state = .Established → PersistWaited c c') ∧
-      AckProbeAnswer c c' ∧ c'.congestion.repair = c.congestion.repair ∧
+      c'.congestion.repair = c.congestion.repair ∧
       c'.congestion.mss = c.congestion.mss := by
   have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have hns : c.state ≠ .SynReceived := by
@@ -186,8 +185,8 @@ private theorem arrive_ack_with_sync_take_spec
       (decide (UInt32.ofNat pos.val = UInt32.ofNat pos.val) &&
        TcpProtoSpec.le32 (UInt32.ofNat ack.val) (UInt32.ofNat ack.val))) = true := by
     simp [TcpProtoSpec.le32]
-  obtain ⟨step, c', hacc, hin', harmed, hpers, hAck, hTimeWait, hwin, _, _, _, _, _, hExactPersist,
-      hProbe, _, _, repair, mss⟩ :=
+  obtain ⟨step, c', hacc, hin', harmed, hpers, hAck, hTimeWait, hwin, _, _, _, _, _,
+      _, _, repair, mss⟩ :=
     accept_ack_sync_detail_spec iR iM eR eM lwB lwE
     { c with incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
     seg sack sack_len ack hir1 hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
@@ -278,7 +277,6 @@ private theorem arrive_ack_with_sync_take_spec
       orphaned_kept := hin'.orphaned_kept
       r2_ms_kept := hin'.r2_ms_kept
       r2_syn_ms_kept := hin'.r2_syn_ms_kept
-      probe_seen_kept := hin'.probe_seen_kept
       negative_advice_kept := hin'.negative_advice_kept
       urgent_send_kept := hin'.urgent_send_kept
       path_mss_kept := hin'.path_mss_kept
@@ -295,7 +293,7 @@ private theorem arrive_ack_with_sync_take_spec
       receive_storage := hin'.receive_storage
       fin_transition := hin'.fin_transition
     }, harmed, hpers, hAck, hTimeWait,
-    ⟨hwin', fun hlt => absurd hlt hnot_low, hbadv, hbkeep⟩, hExactPersist, hProbe, repair, mss⟩
+    ⟨hwin', fun hlt => absurd hlt hnot_low, hbadv, hbkeep⟩, repair, mss⟩
 
 /-- Total spec for `arrive.Conn.arrive_ack_with` on any non-`TimeWait`
 synchronized state (`Established`, `FinWait1`, `FinWait2`, `CloseWait`,
@@ -332,7 +330,7 @@ theorem arrive_ack_with_sync_total_detail_spec
       (c.send.una.val < ack.val → ack.val < c.send.max.val →
         c'.state ≠ .Closed → c'.state ≠ .TimeWait →
         AckRtoArmed c c') ∧
-      (PersistWaited c c' ∨ c'.timers.persist = seq.FAR) ∧
+      PersistAcked c c' ∧
       (c.state ≠ .Closing → c.state ≠ .LastAck → c'.timers.ack = c.timers.ack) ∧
       -- A retained closing timer keeps its flag and exact wake time.
       (c.state ≠ .Closing → c.state ≠ .LastAck →
@@ -432,7 +430,6 @@ theorem arrive_ack_with_sync_total_detail_spec
       (c.state = .Established → c.send.iss.val < c.send.una.val →
         c.send.una.val < ack.val → step = .Go → AckAdvancingKarn c c' ack ∧
           AckRttObservation iR iM eR eM c seg.stamps c.incarnation.send.una ack c'.rtt hvalid) ∧
-      (c.state = .Established → PersistWaited c c') ∧
       c'.congestion.repair = c.congestion.repair := by
   have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨ack, hack, _⟩ := ok_of_spec (lift_seq_spec c.send.una seg.ack (by omega))
@@ -445,11 +442,11 @@ theorem arrive_ack_with_sync_total_detail_spec
     refine ⟨ack, .Drop, TcpEffect.dropBadAckRow c seg, ?_, hack,
       fun _ => ⟨rfl, rfl⟩, (fun h => absurd h hoor),
       (fun advancing sent => absurd (.of_advancing huna_ge advancing (Nat.le_of_lt sent)) hoor),
-      Or.inl (.of_eq (by rw [hframe])), (fun _ _ => by rw [hframe]),
+      .inl (.inl (.of_eq (by rw [hframe]))), (fun _ _ => by rw [hframe]),
       (fun _ _ => ⟨fun _ => ⟨by rw [hframe], by rw [hframe]⟩, Or.inr (by rw [hframe])⟩),
       (fun h => absurd h hoor),
       (fun _ _ _ h _ => absurd h hoor), (fun _ _ _ h _ => absurd h hoor),
-      (fun _ _ _ go => by cases go), (fun _ => .of_eq (by rw [hframe])), by rw [hframe]⟩
+      (fun _ _ _ go => by cases go), by rw [hframe]⟩
     exact (TcpEffect.arrive_ack_with_effect iR iM eR eM c seg sack sack_len _).mpr (.drop hack hoor fun _ => by
       show c.send.iss.val + 1 < _; omega)
   · have hin : TcpEffect.AckInside c ack := Classical.not_not.mp hoor
@@ -457,7 +454,7 @@ theorem arrive_ack_with_sync_total_detail_spec
       ⟨Nat.le_trans hlowWin hin.low, hin.high⟩
     by_cases ht : c.send.una = c.send.iss ∧ c.send.una.val < ack.val
     · -- The ACK of our SYN: `ack_of_syn` takes the window, then `accept_ack`.
-      obtain ⟨step, c', hrun, hbig, harmed, hpers, hAck, hTimeWait, hwin, hExactPersist, _, repair, _⟩ :=
+      obtain ⟨step, c', hrun, hbig, harmed, hpers, hAck, hTimeWait, hwin, repair, _⟩ :=
         arrive_ack_with_sync_take_spec iR iM eR eM
         lwB lwE c seg sack sack_len ack hack hin hir ht hstate hsend_buf flightWf hsacked
         hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound
@@ -465,7 +462,7 @@ theorem arrive_ack_with_sync_total_detail_spec
       exact ⟨ack, step, c', hrun, hack, (fun h => absurd hin h), fun _ => hbig, harmed, hpers,
         hAck, hTimeWait, (fun _ => hwin),
         (fun _ _ _ _ e => absurd ht.2 e), (fun _ _ _ _ e => absurd ht.2 e),
-        (fun _ data _ _ => by rw [ht.1] at data; exact (Nat.lt_irrefl _ data).elim), hExactPersist, repair⟩
+        (fun _ data _ _ => by rw [ht.1] at data; exact (Nat.lt_irrefl _ data).elim), repair⟩
     · -- Any other ACK: `accept_ack` on the row as it is.
       have hns : c.state ≠ .SynReceived := by
         rcases hstate with h | h | h | h | h | h <;> rw [h] <;> intro e <;> cases e
@@ -473,7 +470,7 @@ theorem arrive_ack_with_sync_total_detail_spec
         TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec iR iM eR eM c seg sack
           sack_len ack hack hin hns
       obtain ⟨step, c', hacc, hin', harmed, hpers, hAck, hTimeWait, hwin, hSame, hDuplicate, hKarn,
-          _, _, hExactPersist, _, _, _, repair, _⟩ :=
+          _, _, _, _, repair, _⟩ :=
         accept_ack_sync_detail_spec iR iM eR eM lwB lwE
         c seg sack sack_len ack hir hstate hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
@@ -482,52 +479,12 @@ theorem arrive_ack_with_sync_total_detail_spec
         fun _ => hin', harmed, hpers, hAck, hTimeWait,
         (fun _ => ⟨fun hle => ?_, hlow', hbadv, hbkeep⟩),
         (fun a b d _ e => hSame a b d e), (fun a b d _ e => hDuplicate a b d e),
-        (fun established data advancing _ => hKarn established data advancing), hExactPersist, repair⟩
+        (fun established data advancing _ => hKarn established data advancing), repair⟩
       obtain ⟨pos, hpos, hT, hF⟩ := hup hle
       exact ⟨pos, hpos, fun h => hT (h.resolve_left ht), fun _ hf => hF hf⟩
 
-/-- **The probe answer of `accept_ack`** (RFC 9293 section 3.8.6.1), on an in-range ACK of a
-non-`TimeWait` synchronized row (the row `ack_of_syn` leaves from SYN-RECEIVED included): the
-stage keeps `probe_answered` or sets it to `Yes` on a row that had seen a zero-window probe,
-and with the send window zero after it on such a row the probes are answered. -/
-theorem accept_ack_probe_answer_spec
-    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    (c : conn.Conn B E) (seg : arrive.Seg)
-    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
-    (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
-    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
-              c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
-    (hcms : ColdMaskSound c)
-    (hsend_buf : RingWf lwB c.send_buffer)
-    (flightWf : PlanningFlightWf lwE c)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
-    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
-    (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
-    (hmax_lim : c.send.max.val ≤ seq.LIMIT.val) (huna_lim : c.send.una.val < seq.LIMIT.val)
-    (hrx_lim : c.recv.next.val < seq.LIMIT.val)
-    (hsh : c.agreed.send_shift.val ≤ 14)
-    (hwf : CongestionWf c.congestion c.cc.cubic)
-    (hvalid : (RttProofs.config c.rtt_config).Valid)
-    (hbound : (RttProofs.tcp c.rtt).Bounded)
-    (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits)
-    {step : arrive.Step} {c' : conn.Conn B E}
-    (hrun : arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c')) :
-    AckProbeAnswer c c' := by
-  obtain ⟨step', c'', hacc, _, _, _, _, _, _, _, _, _, _, _, _, hP, _⟩ :=
-    accept_ack_sync_detail_spec iR iM eR eM lwB lwE
-    c seg sack sack_len ack hir hstate hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge
-    huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hrun.symm.trans hacc))
-  exact hP
-
-#print axioms accept_ack_probe_answer_spec
-
-/-- **The probe answer of `arrive_ack_with`** (RFC 9293 section 3.8.6.1). On any
-non-`TimeWait` synchronized row, the ACK stage keeps `probe_answered` or sets it to `Yes`
-(`zwp_acked`) on a row that had seen a zero-window probe; and when it goes on (`Go`, an
-in-range ACK) with the send window zero after it on a row that had seen a probe, the probes
-are answered. -/
-theorem arrive_ack_with_probe_answer_spec
+/-- An acknowledgment keeps the segment size. -/
+theorem arrive_ack_with_mss_spec
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
@@ -548,11 +505,6 @@ theorem arrive_ack_with_probe_answer_spec
     (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits)
     {step : arrive.Step} {c' : conn.Conn B E}
     (hrun : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c')) :
-    (c'.probe_answered = c.probe_answered ∨
-      (c'.probe_answered = conn.Answered.Yes ∧ c.retrans.probe_seen = true)) ∧
-    (step = .Go → c'.send.iss.val < c'.send.una.val →
-      c'.send.window = 0#u64 → c.retrans.probe_seen = true →
-      c'.probe_answered = conn.Answered.Yes) ∧
     c'.congestion.mss = c.congestion.mss := by
   have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨ack, hack, _⟩ := ok_of_spec (lift_seq_spec c.send.una seg.ack (by omega))
@@ -563,30 +515,30 @@ theorem arrive_ack_with_probe_answer_spec
       show c.send.iss.val + 1 < _; omega)
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hrun.symm.trans hdrop))
     have hframe := TcpEffect.dropBadAckRow_frame c seg
-    exact ⟨Or.inl (by rw [hframe]), (fun h => by cases h), by rw [hframe]⟩
+    rw [hframe]
   · have hin : TcpEffect.AckInside c ack := Classical.not_not.mp hoor
     have hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
       ⟨Nat.le_trans (TcpEffect.window_low_le_ackLow c) hin.low, hin.high⟩
     by_cases ht : c.send.una = c.send.iss ∧ c.send.una.val < ack.val
-    · obtain ⟨step', c'', hrun', _, _, _, _, _, _, _, hP, _, hM⟩ := arrive_ack_with_sync_take_spec iR iM eR eM
+    · obtain ⟨step', c'', hrun', _, _, _, _, _, _, _, hM⟩ := arrive_ack_with_sync_take_spec iR iM eR eM
         lwB lwE c seg sack sack_len ack hack hin hir ht hstate hsend_buf flightWf hsacked
         hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound
         hflight_usize
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hrun.symm.trans hrun'))
-      exact ⟨hP.1, fun _ => hP.2, hM⟩
+      exact hM
     · have hns : c.state ≠ .SynReceived := by
         rcases hstate with h | h | h | h | h | h <;> rw [h] <;> intro e <;> cases e
       obtain ⟨hnt_run, -⟩ :=
         TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec iR iM eR eM c seg sack
           sack_len ack hack hin hns
-      obtain ⟨step', c'', hacc, _, _, _, _, _, _, _, _, _, _, _, _, hP, _, _, _, hM⟩ :=
+      obtain ⟨step', c'', hacc, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hM⟩ :=
         accept_ack_sync_detail_spec iR iM eR eM lwB lwE
         c seg sack sack_len ack hir hstate hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hrun.symm.trans ((hnt_run ht).trans hacc)))
-      exact ⟨hP.1, fun _ => hP.2, hM⟩
+      exact hM
 
-#print axioms arrive_ack_with_probe_answer_spec
+#print axioms arrive_ack_with_mss_spec
 
 theorem arrive_ack_with_sync_total_retransmit_spec
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -619,7 +571,7 @@ theorem arrive_ack_with_sync_total_retransmit_spec
       (c.send.una.val < ack.val → ack.val < c.send.max.val →
         c'.state ≠ .Closed → c'.state ≠ .TimeWait →
         AckRtoArmed c c') ∧
-      (PersistWaited c c' ∨ c'.timers.persist = seq.FAR) ∧
+      PersistAcked c c' ∧
       -- In-range ACK: SND.WND, SND.WL1, SND.WL2 (taken from the segment when the ACK
       -- acknowledges our SYN, SND.UNA = ISS < SEG.ACK, as RFC 9293 section 3.10.7.4
       -- SYN-RECEIVED says, or when SND.UNA ≤ SEG.ACK and it is newer than the last
@@ -690,7 +642,7 @@ theorem arrive_ack_with_sync_total_persist_spec
       -- In-range ACK: core invariants and exact post-`after_ack` transitions
       (TcpEffect.AckInside c ack →
         AckInRange iR iM eR eM lwB lwE c c' seg ack step) ∧
-      (PersistWaited c c' ∨ c'.timers.persist = seq.FAR) ∧
+      PersistAcked c c' ∧
       -- In-range ACK: SND.WND, SND.WL1, SND.WL2 (taken from the segment when the ACK
       -- acknowledges our SYN, SND.UNA = ISS < SEG.ACK, as RFC 9293 section 3.10.7.4
       -- SYN-RECEIVED says, or when SND.UNA ≤ SEG.ACK and it is newer than the last

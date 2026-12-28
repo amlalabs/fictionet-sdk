@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Handshake.EstRxTrace.AnyAbortCallEstBurst
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Facts.ArmIdleResult
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Facts.SynAckOfferedRowFacts
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckWindowProbe
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Kept
 import TcpLayer.Lemmas.Handshake.SynSent.Est.ProcRow.NothingWaits
 import TcpLayer.Lemmas.Handshake.SynSent.Est.ProcRow.OfferWindowRoom
@@ -39,6 +40,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.SynAckOfferedReady
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.TakeGeneralSynSentSynAckText
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Deadlines
 import TcpLayer.Lemmas.Recoverable.Host.Lists
+import TcpLayer.Lemmas.Row.Reads.ProbeClockAtIss
 import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
@@ -420,6 +422,10 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         userTimeoutDeadline_syn_acked (before := row) hum
           (by rw [show after.retrans = _ from hf.retrans])
           (hRows.slot_wf at_ row hslot).deferred_first sent pr'
+          (by
+            rw [show after.retrans = _ from hf.retrans]
+            exact TcpLayerTopRowReads.probe_ms_zero_of_una_le_iss (row := row) hm hft (by rw [hst]; nofun)
+              (congrArg UScalar.val ((hRows.syn_una_iss_sync at_ row hslot hft).1 (.inl hst))).le)
       have ut' : after.user_timeout_at = seq.FAR := UScalar.eq_of_val_eq (ut_exact.trans hut_far)
       have e_idle' : after.timers.idle.val = min after.keep_alive_at.val after.user_timeout_at.val :=
         e_idle
@@ -621,7 +627,6 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       rw [heo] at ht0
       cases ht0
     unacked_retransmit_armed := fun hlt => absurd hlt (by omega)
-    zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl (Or.inl hA_owes), fun _ => Or.inl (Or.inl hA_owes)⟩
     fin_queued_progress := fun _ => Or.inl (Or.inl hA_owes)
     fin_queued_ready := fun _ _ _ _ => .inl (Or.inl hA_owes)
     text_kept := .of_ready (Or.inl hA_owes)

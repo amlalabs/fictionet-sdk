@@ -54,9 +54,6 @@ theorem synAck_parts_kept {B E : Type}
     ∀ p, p ∉ TcpLayerTopHandshakeSynSentEstStep.synAckTextChanged → p.Same c row := by
   intro p hp
   cases p <;> try (exact absurd (by decide) hp)
-  case probeAt =>
-    show row.incarnation.retrans.probe_at = c.incarnation.retrans.probe_at
-    rw [h.retrans]
   case listenerPort => exact h.listener_port
   case recvColdInvalidAck =>
     show row.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at

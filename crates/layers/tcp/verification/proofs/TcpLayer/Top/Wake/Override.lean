@@ -44,7 +44,7 @@ private theorem wake_or_put_off (rel : TcpRel mem laws config key cookieKey devi
   obtain ⟨member, rfl⟩ := open_now reads named now_
   have host := inv.toRel
   obtain ⟨own, reads₀, rows, notBefore, -⟩ := inv.witness
-  obtain ⟨i, row, inc, active, rfl, four, waits, front₁, front₂, tail, log₁, log₂, one, along⟩ :=
+  obtain ⟨i, row, inc, active, rfl, four, waits, front₁, front₂, tail, log₁, log₂, one, -, along⟩ :=
     TcpLayerLate.row_of_wait host reads₀ rows.rows reads named member live first took waits
   obtain ⟨j, _, slot, called, counted⟩ := from_
   obtain rfl : j = i := UScalar.eq_of_val_eq (by rw [← slotRecordId_row j, called, slotRecordId_row])

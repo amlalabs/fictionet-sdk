@@ -464,7 +464,7 @@ theorem take_window_gate (x d : conn.Conn B E) (position una ack window : U64)
     (h : arrive.Conn.take_window iR iM eR eM x position una ack window = ok d) :
     SideKeep x d := by
   obtain @⟨taken, window, rfl⟩ := (TcpEffect.take_window_effect _ _ _ _ _ _ _ _ _ _).mp h
-  have last : SideKeep taken (TcpEffect.waitedRow (TcpEffect.closedSince x taken)) := {
+  have last : SideKeep taken (TcpEffect.waitedRow (TcpEffect.closedSince una ack x taken)) := {
       send_next := rfl, resend := rfl,
       send_cold := rfl, limited_bit := rfl,
       congestion := rfl, initial_window_bit := rfl }

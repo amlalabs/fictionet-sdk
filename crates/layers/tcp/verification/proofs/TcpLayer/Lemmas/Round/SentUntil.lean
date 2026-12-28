@@ -24,18 +24,18 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
 import TcpLayer.Lemmas.Timers.Burst.Sent.CursorSteps.SentIdleFacts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupCursor
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupleKept
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tail
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk.Prefix
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Sent.SentCong
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
-import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Output.RoundSent
+import TcpLayer.Effect.Output.Sent.ArmFields
+import TcpLayer.Effect.Output.SentCold
 import CoreProofs.Effect.Rtt.Rto
 
 /-! # TcpLayerTopRoundSentUntil: what `Conn::sent` writes to `ep_round_until`
@@ -160,8 +160,6 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-open TcpLayerTopTimersBurstSent (sentTupStep tupToConn sentAfterTuple sent_tail_shape)
-
 /-- The smoothed-RTT end `Conn::sent_cold` writes on `row` for a send of `plan` ending at
 `endSeq` at `now`: in fast recovery, a send that occupies sequence space raises it to `now`
 plus the round RTT of the row's estimator. -/
@@ -193,224 +191,119 @@ private theorem tx_in_cold (m : U8) (h : (m &&& conn.COLD_TX) ≠ 0#u8) :
   rw [← k, ← Nat.and_assoc, hv]
   decide
 
+private theorem fast_iff (r : congestion.Recovery) :
+    TcpEffect.sentColdIsFast r = true ↔ r = .Fast := by
+  cases r <;> simp [TcpEffect.sentColdIsFast]
+
+variable {iR iM eR eM} {old self5 self6 self7 row sent : conn.Conn B E} {plan : output.Plan}
+  {prevMax endSeq now : U64} {changed changed' : Bool}
+
 /-- The cold tail of `Conn::sent_cold` writes `UntilCold`. -/
-private theorem coldTail_until (row row' : conn.Conn B E) (plan : output.Plan)
-    (pm endSeq now : U64)
-    (h : TcpLayerTopTimersEmitSent.sentColdTail iR iM eR eM row plan pm endSeq now = ok row') :
-    UntilCold row row' plan endSeq now := by
-  unfold TcpLayerTopTimersEmitSent.sentColdTail at h
-  obtain ⟨self1, h1, h⟩ := bind_ok_inv h
-  have k1 : self1.incarnation.send_cold = row.incarnation.send_cold ∧
+private theorem coldTail_until
+    (run : TcpEffect.SentColdTxRun iR iM eR eM row plan prevMax endSeq now sent) :
+    UntilCold row sent plan endSeq now := by
+  obtain ⟨zwp, ecn, timeout, round⟩ := run
+  rename_i self1 self2 sc sc1
+  have kept1 : self1.incarnation.send_cold = row.incarnation.send_cold ∧
       self1.incarnation.rtt = row.incarnation.rtt ∧
       self1.incarnation.congestion = row.incarnation.congestion := by
-    split at h1
-    · rw [TcpLayerTopTimersEmitSent.sent_zwp_spec] at h1
-      obtain rfl := ok_inj h1
-      split
-      · exact ⟨rfl, rfl, rfl⟩
-      · dsimp only
-        split <;> exact ⟨rfl, rfl, rfl⟩
-    · obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl⟩
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨self2, h2, h⟩ := bind_ok_inv h
-  have k2 : self2.incarnation.send_cold = self1.incarnation.send_cold ∧
+    cases zwp with
+    | probe _ ran =>
+      rw [TcpEffect.sent_zwp_eq] at ran
+      obtain rfl := ok_inj ran
+      unfold TcpEffect.sentZwpRow
+      split <;> exact ⟨rfl, rfl, rfl⟩
+    | open_win _ => exact ⟨rfl, rfl, rfl⟩
+  have kept2 : self2.incarnation.send_cold = self1.incarnation.send_cold ∧
       self2.incarnation.rtt = self1.incarnation.rtt ∧
       self2.incarnation.congestion = self1.incarnation.congestion := by
-    split at h2
-    · obtain ⟨hrow, _⟩ := TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM _ _ h2
-      rw [hrow]; exact ⟨rfl, rfl, rfl⟩
-    · obtain rfl := ok_inj h2; exact ⟨rfl, rfl, rfl⟩
-  have cold2 : self2.incarnation.send_cold = row.incarnation.send_cold := k2.1.trans k1.1
-  have rtt2 : self2.incarnation.rtt = row.incarnation.rtt := k2.2.1.trans k1.2.1
-  have cong2 : self2.incarnation.congestion = row.incarnation.congestion := k2.2.2.trans k1.2.2
-  obtain ⟨⟨r, b1⟩, hr, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have hr_eq : r = row.incarnation.congestion.recovery := by
-    rw [← cong2]
-    cases hc : self2.incarnation.congestion.recovery <;> rw [hc] at hr <;>
-      exact (Prod.mk.inj (ok_inj hr)).1.symm
-  obtain ⟨sc, hsc, h⟩ := bind_ok_inv h
-  have k3 : sc = { self2.incarnation.send_cold with timer_resent := sc.timer_resent } := by
-    split at hsc
-    · obtain ⟨_, _, hsc⟩ := bind_ok_inv hsc
-      obtain ⟨_, _, hsc⟩ := bind_ok_inv hsc
-      obtain rfl := ok_inj hsc; rfl
-    · obtain rfl := ok_inj hsc; rfl
-  obtain ⟨b2, hb2, h⟩ := bind_ok_inv h
-  have hb2_iff : b2 = true ↔ row.incarnation.congestion.recovery = .Fast := by
-    rw [← hr_eq]
-    cases r <;> obtain rfl := ok_inj hb2 <;> simp
-  obtain ⟨sc1, hsc1, h⟩ := bind_ok_inv h
-  have k4 : (row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val) →
-      ∃ rr, RoundRr row.incarnation.rtt rr ∧
-        sc1.ep_round_until = TcpEffect.greater row.incarnation.send_cold.ep_round_until
-          (core.num.U64.saturating_add now (TcpEffect.greater rr 1#u64)) := by
-    intro hy
-    split at hsc1
-    · obtain ⟨rr, hrr, hu⟩ := round_sent_rr hsc1
-      refine ⟨rr, by rw [← rtt2]; exact hrr, ?_⟩
-      rw [hu, k3, cold2]
-    · rename_i hg
-      exfalso
-      apply hg
-      simp only [Bool.and_eq_true, decide_eq_true_eq]
-      exact ⟨hb2_iff.mpr hy.1, (u64_lt_iff _ _).mpr hy.2⟩
-  obtain ⟨b3, hb3, h⟩ := bind_ok_inv h
-  obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have hfinal : row'.incarnation.send_cold =
-      { sc1 with
-        prev_loss_end := i4,
-        ts_bytes := row'.incarnation.send_cold.ts_bytes,
-        ts_bytes_at := row'.incarnation.send_cold.ts_bytes_at } := by
-    split at h
-    · split at h
-      · obtain rfl := ok_inj h; rfl
-      · obtain rfl := ok_inj h; rfl
-    · obtain rfl := ok_inj h; rfl
-  intro hy
-  obtain ⟨rr, hrr, hu⟩ := k4 hy
-  exact ⟨rr, hrr, by rw [hfinal]; exact hu⟩
+    cases ecn with
+    | clear_cwr _ refreshed =>
+      obtain ⟨same, _⟩ := TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM _ _ refreshed
+      rw [same]
+      exact ⟨rfl, rfl, rfl⟩
+    | keep _ => exact ⟨rfl, rfl, rfl⟩
+  rintro ⟨fast, new⟩
+  rw [← kept1.2.2, ← kept2.2.2] at fast
+  cases round with
+  | skip none_ =>
+    rw [Bool.and_eq_false_iff, decide_eq_false_iff_not] at none_
+    exact absurd none_ (not_or.mpr ⟨(nomatch ((fast_iff _).mpr fast).symm.trans ·),
+      not_not.mpr ((u64_lt_iff _ _).mpr new)⟩)
+  | fast _ _ ran =>
+    obtain ⟨rr, measured, until_⟩ := round_sent_rr ran
+    refine ⟨rr, kept1.2.1 ▸ kept2.2.1 ▸ measured, ?_⟩
+    rw [← kept1.1, ← kept2.1]
+    have final : (TcpEffect.sentColdFinalRow self2 sc1 plan now).incarnation.send_cold.ep_round_until =
+        sc1.ep_round_until := by
+      simp only [TcpEffect.sentColdFinalRow, TcpEffect.sentColdFinalCold]
+      split
+      · split <;> rfl
+      · rfl
+    rw [final, until_]
+    cases timeout <;> rfl
 
 /-- `Conn::sent_cold` with `COLD_TX` set writes `UntilCold`. -/
-private theorem sentCold_until (row row' : conn.Conn B E) (plan : output.Plan)
-    (pm endSeq now : U64)
-    (h : output.Conn.sent_cold iR iM eR eM row plan pm endSeq now = ok row')
-    (htx : (row.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8) :
-    UntilCold row row' plan endSeq now := by
-  obtain ⟨_, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted iR iM eR eM h
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq iR iM eR eM row plan pm endSeq now hcnt] at h
-  split at h
-  · have := coldTail_until iR iM eR eM _ _ _ _ _ _ h
-    exact this
-  · have := coldTail_until iR iM eR eM _ _ _ _ _ _ h
-    exact this
+private theorem sentCold_until
+    (run : output.Conn.sent_cold iR iM eR eM row plan prevMax endSeq now = ok sent)
+    (tx : (row.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8) :
+    UntilCold row sent plan endSeq now := by
+  cases (TcpEffect.sent_cold_effect iR iM eR eM row plan prevMax endSeq now sent).mp run with
+  | iw_only _ _ clear => exact absurd clear tx
+  | iw_and_tx _ _ _ tail =>
+    have raised := coldTail_until tail
+    exact raised
+  | no_iw _ _ tail =>
+    have raised := coldTail_until tail
+    exact raised
 
 /-- The retry block of `Conn::sent`: without text it keeps the send bookkeeping, the congestion
 state, the cold mask and the estimator; with text and `COLD_TX` set it writes `UntilCold`. -/
-private theorem tup_until (self5 : conn.Conn B E) (plan : output.Plan)
-    (end1 prev_max now : U64) (tc : Bool) (tup : TcpLayerTopTimersBurstSent.SentTup B E)
-    (run : sentTupStep iR iM eR eM self5 plan end1 prev_max now tc = ok tup) :
-    (¬ 0 < plan.text.val → (tupToConn tup).incarnation.send_cold = self5.incarnation.send_cold ∧
-      (tupToConn tup).incarnation.congestion = self5.incarnation.congestion ∧
-      (tupToConn tup).incarnation.cold_mask = self5.incarnation.cold_mask ∧
-      (tupToConn tup).incarnation.rtt = self5.incarnation.rtt) ∧
+private theorem retrans_until
+    (run : TcpEffect.SentRetransRun iR iM eR eM old self5 plan endSeq now changed self6 changed') :
+    (¬ 0 < plan.text.val → self6.incarnation.send_cold = self5.incarnation.send_cold ∧
+      self6.incarnation.congestion = self5.incarnation.congestion ∧
+      self6.incarnation.cold_mask = self5.incarnation.cold_mask ∧
+      self6.incarnation.rtt = self5.incarnation.rtt) ∧
     (0 < plan.text.val → (self5.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8 →
-      UntilCold self5 (tupToConn tup) plan end1 now) := by
-  unfold sentTupStep at run
-  split at run
-  · obtain ⟨_, _, run⟩ := bind_ok_inv run
-    obtain ⟨tup2, htup2, run⟩ := bind_ok_inv run
-    have hfields : (tupToConn tup).incarnation.send_cold =
-          (tupToConn tup2).incarnation.send_cold ∧
-        (tupToConn tup).incarnation.congestion = (tupToConn tup2).incarnation.congestion ∧
-        (tupToConn tup).incarnation.cold_mask = (tupToConn tup2).incarnation.cold_mask ∧
-        (tupToConn tup).incarnation.rtt = (tupToConn tup2).incarnation.rtt := by
-          as_aux_lemma =>
-      rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _⟩
-      simp only [uncurry_apply_pair] at run
-      obtain ⟨⟨_, _, _, _, _⟩, _, run⟩ := bind_ok_inv run; simp only [uncurry_apply_pair] at run
-      obtain rfl := ok_inj run
-      dsimp only [tupToConn]
-      exact ⟨rfl, rfl, rfl, rfl⟩
-    have hcold := hfields.1
-    have huntil : UntilCold self5 (tupToConn tup) plan end1 now ↔
-        UntilCold self5 (tupToConn tup2) plan end1 now := by
-      unfold UntilCold; rw [hcold]
-    rw [huntil, hcold, hfields.2.1, hfields.2.2.1, hfields.2.2.2]
-    split at htup2
-    · rename_i hpos
-      obtain ⟨largest, _, htup2⟩ := bind_ok_inv htup2
-      simp only [lift, bind_ok] at htup2
-      obtain ⟨self6_t, hs6_t, htup2⟩ := bind_ok_inv htup2
-      obtain ⟨⟨_, _⟩, _, htup2⟩ := bind_ok_inv htup2; simp only [uncurry_apply_pair] at htup2
-      obtain rfl := ok_inj htup2
-      have hpos' : 0 < plan.text.val := by
-        simpa [TcpLayerTopTimersTickRow.uscalar_gt_iff] using hpos
-      refine ⟨fun hn => absurd hpos' hn, fun _ htx => ?_⟩
-      dsimp only [tupToConn]
-      split at hs6_t
-      · have := sentCold_until iR iM eR eM _ _ _ _ _ _ hs6_t htx
-        exact this
-      · rename_i hmask
-        exact absurd (bne_iff_ne.mpr (tx_in_cold _ htx)) hmask
-    · rename_i hnpos
-      have hnpos' : ¬ 0 < plan.text.val := by
-        simpa [TcpLayerTopTimersTickRow.uscalar_gt_iff] using hnpos
-      obtain rfl := ok_inj htup2
-      exact ⟨fun _ => ⟨rfl, rfl, rfl, rfl⟩, fun hp => absurd hp hnpos'⟩
-  · rename_i hno
-    have hnpos : ¬ 0 < plan.text.val := fun hp =>
-      hno (by simp [TcpLayerTopTimersTickRow.uscalar_gt_iff, hp])
-    obtain rfl := ok_inj run
-    exact ⟨fun _ => ⟨rfl, rfl, rfl, rfl⟩, fun hp => absurd hp hnpos⟩
+      UntilCold self5 self6 plan endSeq now) := by
+  have waits (text : 0 < plan.text.val) : plan.text > 0#u64 := by scalar_tac
+  cases run with
+  | skip none =>
+    refine ⟨fun _ => ⟨rfl, rfl, rfl, rfl⟩, fun text => ?_⟩
+    have needs := (TcpEffect.sentNeedsRetrans_iff old self5 plan endSeq).mpr (.inl (waits text))
+    rw [none] at needs
+    cases needs
+  | empty _ noText _ =>
+    exact ⟨fun _ => ⟨rfl, rfl, rfl, rfl⟩, fun text => absurd (waits text) noText⟩
+  | text_hot text _ _ hot =>
+    exact ⟨fun noText => absurd ((u64_lt_iff _ _).mp text) noText,
+      fun _ tx => absurd hot (tx_in_cold _ tx)⟩
+  | text_cold text _ _ _ ran =>
+    refine ⟨fun noText => absurd ((u64_lt_iff _ _).mp text) noText, fun _ tx live => ?_⟩
+    obtain ⟨rr, read, raised⟩ := sentCold_until ran tx live
+    exact ⟨rr, read, raised⟩
 
-/-- The steps of `Conn::sent` after the retry block: a send of SYN or FIN without text while
-`COLD_TX` is set writes `UntilCold`; any other keeps the send bookkeeping. -/
-private theorem after_tuple_until (before sent : conn.Conn B E) (plan : output.Plan)
-    (synFin : U8) (prevMax endSeq now : U64) (idle timerChanged : Bool)
-    (remainder : sentAfterTuple iR iM eR eM before plan synFin prevMax endSeq now idle
-      timerChanged = ok sent) :
-    (¬ (synFin ≠ 0#u8 ∧ plan.text = 0#u64) →
-      sent.incarnation.send_cold = before.incarnation.send_cold) ∧
-    (synFin ≠ 0#u8 → plan.text = 0#u64 →
-      (before.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8 →
-        UntilCold before sent plan endSeq now) := by
-  unfold sentAfterTuple at remainder
-  obtain ⟨coldRow, coldRun, tail⟩ := bind_ok_inv remainder
-  obtain ⟨unsent, _, tail⟩ := bind_ok_inv tail
-  obtain ⟨⟨persist, tc2⟩, _, tail⟩ := bind_ok_inv tail
-  simp only [uncurry_apply_pair] at tail
-  obtain ⟨self6, idleRun, tail⟩ := bind_ok_inv tail
-  obtain ⟨self7, settleRun, tail⟩ := bind_ok_inv tail
-  obtain ⟨⟨self8, more⟩, queuedRun, tail⟩ := bind_ok_inv tail
-  simp only [uncurry_apply_pair] at tail
-  have tailShape := sent_tail_shape self6 self7 self8 sent tc2 more unsent settleRun queuedRun tail
-  let beforeIdle := { coldRow with incarnation.timers.persist := persist }
-  have idleRun' : (if idle then alive.Conn.arm_idle iR iM eR eM beforeIdle else ok beforeIdle) =
-      ok self6 := idleRun
-  have idleKept : self6.incarnation.send_cold = coldRow.incarnation.send_cold := by
-    cases idle with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at idleRun'
-      obtain rfl := ok_inj idleRun'
-      rfl
-    | true =>
-      simp only [↓reduceIte] at idleRun'
-      obtain ⟨_, _, _, _, executed, _⟩ :=
-        TcpLayerTopHandshakeConnSpecs.arm_idle_spec iR iM eR eM beforeIdle
-      rw [idleRun'] at executed
-      obtain rfl := ok_inj executed
-      rfl
-  have sentCold : sent.incarnation.send_cold = coldRow.incarnation.send_cold := by
-    rw [tailShape.1, tailShape.2.1]
-    exact idleKept
-  split at coldRun
-  · rename_i hsf
-    have hsf' : synFin ≠ 0#u8 := by simpa using hsf
-    split at coldRun
-    · rename_i ht
-      split at coldRun
-      · have sc := sentCold_until iR iM eR eM _ _ _ _ _ _ coldRun
-        refine ⟨fun hn => absurd ⟨hsf', ht⟩ hn, fun _ _ htx => ?_⟩
-        have u := sc htx
-        unfold UntilCold at u ⊢
-        rw [sentCold]
-        exact u
-      · rename_i htx
-        obtain rfl := ok_inj coldRun
-        exact ⟨fun hn => absurd ⟨hsf', ht⟩ hn,
-          fun _ _ hne => absurd (bne_iff_ne.mpr hne) htx⟩
-    · rename_i ht
-      obtain rfl := ok_inj coldRun
-      exact ⟨fun _ => sentCold, fun _ h0 => absurd h0 ht⟩
-  · rename_i hsf
-    obtain rfl := ok_inj coldRun
-    exact ⟨fun _ => sentCold,
-      fun hne => absurd (Classical.not_not.mp (fun h => hsf (bne_iff_ne.mpr h))) hne⟩
+/-- `Conn::sent_cold` on a send of SYN or FIN without text while `COLD_TX` is set writes
+`UntilCold`; any other send keeps the send bookkeeping after the retry block. -/
+private theorem control_until
+    (run : TcpEffect.SentSynFinColdRun iR iM eR eM self6 plan prevMax endSeq now self7) :
+    (¬ ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 ∧ plan.text = 0#u64) →
+      self7.incarnation.send_cold = self6.incarnation.send_cold) ∧
+    ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 → plan.text = 0#u64 →
+      (self6.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8 →
+        UntilCold self6 self7 plan endSeq now) := by
+  cases run with
+  | cold control noText _ ran =>
+    exact ⟨fun other => absurd ⟨control, noText⟩ other, fun _ _ tx => sentCold_until ran tx⟩
+  | skip skipped =>
+    refine ⟨fun _ => rfl, fun control noText tx => ?_⟩
+    rcases skipped with none | text | clear
+    · exact absurd none control
+    · exact absurd noText text
+    · exact absurd clear tx
+
+variable (iR iM eR eM)
 
 /-- **`Conn::sent` and the round's smoothed-RTT end.** In fast recovery a send that occupies
 sequence space (`e1` is the end of its sequence space) raises `ep_round_until` to the clock
@@ -430,10 +323,10 @@ theorem sent_until_rr (now : U64) (old sent : conn.Conn B E) (built : output.Bui
         TcpEffect.greater old.incarnation.send_cold.ep_round_until
           (core.num.U64.saturating_add now (TcpEffect.greater rr 1#u64)) := by
   apply TcpLayerTopTimersBurstSent.sent_walk_prefix_karn iR iM eR eM now old sent built run
-  intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
+  intro self1 self2 self3 self4 self5 self6 self7 idle tc1 tc2 end1 next1 max1
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
-    _newState _reopen _established _finState hend hendNe _next hmax _acked _unacked tupleRun
-    remainder _cold1 _karn keep _cwnd5
+    _newState _reopen _established _finState hend hendNe _next hmax _acked _unacked
+    retransRun controlRun tailRun _cold1 _karn keep _cwnd5
   have cold5 : self5.incarnation.send_cold = { self1.incarnation.send_cold with
       first_syn_ack := self5.incarnation.send_cold.first_syn_ack } := by
     rw [shape5, shape4, shape3, shape2]
@@ -465,16 +358,17 @@ theorem sent_until_rr (now : U64) (old sent : conn.Conn B E) (built : output.Bui
     simp only [conn.Conn.congestion] at hrec
     rw [fast] at hrec
     cases hrec
-  have T := tup_until iR iM eR eM self5 built.plan end1 old.incarnation.send.max now tc1 tuple
-    tupleRun
-  have A := after_tuple_until iR iM eR eM _ sent built.plan _ _ _ _ _ _ remainder
+  have T := retrans_until retransRun
+  have A := control_until controlRun
+  have tail : sent.incarnation.send_cold = self7.incarnation.send_cold :=
+    congrArg (·.incarnation.send_cold) (TcpLayerTopTimersBurstSent.sent_tail_frame tailRun)
   have fast5 : self5.incarnation.congestion.recovery = .Fast := by rw [cong5]; exact fast
   by_cases ht : 0 < built.plan.text.val
   · have ht0 : built.plan.text ≠ 0#u64 := fun h0 => by rw [h0] at ht; exact absurd ht (by decide)
     have same := A.1 (fun c => ht0 c.2)
     obtain ⟨rr, hrr, hu⟩ := (T.2 ht) (by rw [mask5]; exact htx) ⟨fast5, occ5⟩
     refine ⟨rr, by rw [← rtt5]; exact hrr, ?_⟩
-    rw [same, hu, cold5]
+    rw [tail, same, hu, cold5]
     dsimp only
     rw [k7b]
   · obtain ⟨tc, tg, tm, tr⟩ := T.1 ht
@@ -487,7 +381,7 @@ theorem sent_until_rr (now : U64) (old sent : conn.Conn B E) (built : output.Bui
     obtain ⟨rr, hrr, hu⟩ := A.2 hsf ht0 (by rw [tm, mask5]; exact htx)
       ⟨by rw [tg]; exact fast5, occ5⟩
     refine ⟨rr, by rw [← rtt5, ← tr]; exact hrr, ?_⟩
-    rw [hu, tc, cold5]
+    rw [tail, hu, tc, cold5]
     dsimp only
     rw [k7b]
 
