@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.TcpPullQuiet
 import UdpLayer.Top.NamedSource
 import UdpLayer.Top.Pull
 import StackProofs.Effect.Time.MaxInstantMs
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Borrowed bare-IP loopback UDP sender selection and pull phases
 
@@ -20,7 +21,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 private abbrev borrowUdpMem := borrowUdpMemory .Off
 private abbrev borrowUdpSockMem := borrowUdpSocketsMemory .Off

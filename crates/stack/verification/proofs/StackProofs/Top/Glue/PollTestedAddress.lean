@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollDeadlineLink
 import StackProofs.Top.Glue.PollIpIdle
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollNativeIpv6OnlyConfigure
+import StackProofs.Lemmas.StandardMessages
 
 /-! # An Ethernet interface given its first IPv6 address
 
@@ -126,8 +127,8 @@ theorem tested_set_ip_addrs {s next : iface.InterfaceOf R MB} {answer : Bool} {c
 
 /-- A new interface over that device at time 0. -/
 theorem tested_interface (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) :
-    ∃ s : iface.InterfaceOf 7172#usize 6000#usize,
-      iface.InterfaceOf.new 7172#usize 6000#usize testedDevice (some testedStation) sources ports ipv4Ids () ⟨0#i64⟩ =
+    ∃ s : iface.InterfaceOf 7172#usize standardMessages,
+      iface.InterfaceOf.new 7172#usize standardMessages testedDevice (some testedStation) sources ports ipv4Ids () ⟨0#i64⟩ =
         ok (some s, ()) ∧
       s.stack.last_now = 0#u64 ∧ s.stack.link.medium = .Ethernet ∧ s.stack.link.device_mtu = 1500#u32 ∧
       s.cx.device_ip_mtu = 1500#u32 ∧ s.stack.link.nd.own_len = 0#usize ∧

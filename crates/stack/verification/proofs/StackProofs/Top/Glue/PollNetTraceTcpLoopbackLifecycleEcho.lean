@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycle
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFourthFifthReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerApplication
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Six octets there and back, as one trace
 
@@ -45,7 +46,7 @@ theorem data_octets {frame : Slice U8} {datagram : FictionetSpec.Ip.Ipv4Datagram
 
 section
 
-variable {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets} {setServer setClient : Net.TcpTable}
+variable {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets} {setServer setClient : Net.TcpTable}
   {server client : sockets.TcpHandle} {extra : Option LoopbackTcpRow}
   {serverRow clientRow ackRow ackPeer appRow appPeer replyRow replyPeer : LoopbackTcpRow}
   {clientPort serverPort : U16} {clientSeq serverSeq replySeq replyAck serverEnd : U64} {scratch out : Slice U8}

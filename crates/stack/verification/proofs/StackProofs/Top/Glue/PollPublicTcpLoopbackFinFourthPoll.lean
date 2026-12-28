@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReverseIngress
 import TcpLayer.Effect.Tcp.Settle
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Actual fourth close poll and the TimeWait client's final ACK -/
 
@@ -11,7 +12,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 local notation:max "wireBytes" l:max => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 private abbrev bRef := vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst

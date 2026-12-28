@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAcceptRearmed
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll4Ack
+import StackProofs.Lemmas.StandardMessages
 
 /-! Native socket identity of the original loopback entries. -/
 
@@ -144,7 +145,7 @@ theorem BareIpLoopbackThreeHandshake.entry_identity
 the original first and second entries from the actual public handshake. -/
 theorem LoopbackReachedListenerContinuity.entry_identity
     {handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort}
-    {after : AppVecState 7172#usize 6000#usize BareIpLoopbackState} {listening : LoopbackTcpRow}
+    {after : AppVecState 7172#usize standardMessages BareIpLoopbackState} {listening : LoopbackTcpRow}
     (continuity : LoopbackReachedListenerContinuity handshake after listening)
     {first second third : sockets.TcpEntry}
     (entries : after.sockets.tcp.entries.slice.val = [first, second, third]) :

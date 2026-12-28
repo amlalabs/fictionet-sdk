@@ -7,6 +7,7 @@ import UdpLayer.Lemmas.Rfc.RangeMut
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Tx.TcpFirst
 import StackProofs.Effect.Tx.SendUdpIp
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Routed bare-IP loopback: UDP egress step and egress loop
 
@@ -25,7 +26,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 private abbrev udpMemory := vecUdpSocketsMemory .Off
 private abbrev mem := vecUdpMemory .Off

@@ -3,6 +3,7 @@ import Ipv4Write
 import CallTime
 import AddressOctets
 import IpLayer.Effect.Host.CacheHop4
+import StackProofs.Lemmas.StandardMessages
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackEffect.Tx (ipMem)
@@ -17,7 +18,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 private abbrev mem := ipMem R0 MB0
 private abbrev addr := bareIpLoopbackCidr.address

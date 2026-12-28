@@ -19,6 +19,7 @@ import StackProofs.Effect.Stack.SocketSetNew
 import StackProofs.Top.Glue.PollInitialSockets
 import StackProofs.Top.Glue.PollRowsReadInjectiveVec
 import UdpLayer.Top.NewOnClosed
+import StackProofs.Lemmas.StandardMessages
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
@@ -526,8 +527,8 @@ theorem standard_owned_interface_and_sockets
     (capabilities : driver.capabilities dev = ok caps)
     (linkConfig : iface.link_of caps address = ok (some (medium, mac, 1500#usize)))
     (valid : LinkEffect.isInvalidEthAddress medium mac = false) :
-    ∃ (s : iface.InterfaceOf 7172#usize 6000#usize) (ss : AppVecSockets),
-      iface.InterfaceOf.new 7172#usize 6000#usize driver address sources ports ipv4Ids dev now =
+    ∃ (s : iface.InterfaceOf 7172#usize standardMessages) (ss : AppVecSockets),
+      iface.InterfaceOf.new 7172#usize standardMessages driver address sources ports ipv4Ids dev now =
         ok (some s, dev) ∧ s.cx.device_ip_mtu = 1500#u32 ∧
       StandardOwnedSocketStart id tcpKey udpKey s.cx.device_ip_mtu ss := by
   obtain ⟨s, makesInterface, mtu⟩ :=

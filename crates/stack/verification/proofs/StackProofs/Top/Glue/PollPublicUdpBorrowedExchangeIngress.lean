@@ -10,6 +10,7 @@ import StackProofs.Effect.Iface.PollResultOf
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Tx.TcpFirst
 import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Poll 2: Borrowed bare-IP loopback UDP ingress and idle egress
 
@@ -30,7 +31,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 local notation:max "wire" l:max => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
 
 private abbrev borrowUdpMem := borrowUdpMemory .Off

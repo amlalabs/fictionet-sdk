@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollRoutedLoopbackHops
 import StackProofs.Top.Glue.LowerDrain
 import StackProofs.Effect.Tx.PrepareIp
 import IpLayer.Top.LaterClock
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Routed bare-IP loopback: the polled interface
 
@@ -19,7 +20,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 /-- The routed loopback interface after its first poll: the IP clock is at
 `callNow last_now` and nothing else has moved. -/

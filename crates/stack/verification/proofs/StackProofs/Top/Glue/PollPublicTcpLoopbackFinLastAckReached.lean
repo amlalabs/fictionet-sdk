@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackFinLastAckReady
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAfterEcho
 import TcpLayer.Effect.Conn.ReportsEmpty
 import TcpLayer.Effect.Conn.IcmpReportNone
+import StackProofs.Lemmas.StandardMessages
 
 /-! # The actual echo and first peer FIN give the released server input -/
 
@@ -53,7 +54,7 @@ private theorem released_server_cold_sound (receiver : LoopbackTcpRow)
 /-- The released queued server preserves the actual server's drained ring,
 flight, SACK, congestion, RTT and prediction fields through peer FIN input. -/
 theorem LoopbackTcpEchoFirstTwoClose.released_server_last_ack_before_fin
-    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets} {packet : Slice U8}
     {sent : LoopbackTcpRow} {extra : Option LoopbackTcpRow} {handle : sockets.TcpHandle}
     {out : Slice U8} {serverPort clientPort : U16} {serverSeq serverEnd clientNext : U64}
     {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent extra handle out serverEnd}
@@ -134,7 +135,7 @@ theorem LoopbackTcpEchoFirstTwoClose.released_server_last_ack_before_fin
 /-- The actual opened, echoed, and released server has no report to drain
 before the final ACK queues its native Normal close report. -/
 theorem LoopbackTcpEchoFirstTwoClose.released_server_last_ack_before_fin_actual
-    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets} {packet : Slice U8}
     {sent : LoopbackTcpRow} {extra : Option LoopbackTcpRow} {handle : sockets.TcpHandle}
     {out : Slice U8} {serverPort clientPort : U16} {serverSeq serverEnd clientNext : U64}
     {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent extra handle out serverEnd}

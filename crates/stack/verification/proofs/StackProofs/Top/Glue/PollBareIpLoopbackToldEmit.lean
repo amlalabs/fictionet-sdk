@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollBareIpLoopbackFirstPoll
 import StackProofs.Top.Glue.PollBareIpLoopbackReady
 import StackProofs.Top.Glue.PollBareIpLoopbackToldSend
 import StackProofs.Top.Glue.PollBareIpLoopbackTransmit
+import StackProofs.Lemmas.StandardMessages
 
 /-! # The poll that sends the datagram
 
@@ -57,12 +58,12 @@ private theorem sync_link_due_after_ip {R MB : Usize} (s : Stack R MB) (ip : Sta
     simp only [early, ↓reduceIte] at fixed ⊢
     exact congrArg (fun st : Stack R MB => ok { st with ip, turn }) (Result.ok_injective fixed)
 
-theorem bare_ip_loopback_told_emit {s : iface.InterfaceOf 7172#usize 6000#usize} {stamp : time.Instant}
+theorem bare_ip_loopback_told_emit {s : iface.InterfaceOf 7172#usize standardMessages} {stamp : time.Instant}
     (ready : LoopbackReady s stamp) (ip : BareIpLoopbackIpv4Ready s.stack.ip.host) {bound told queued : AppVecSockets}
     {a b : sockets.UdpHandle} {portA portB : U16} {data : Slice U8} {rowA rowB : Row} {m : Meta} {met : Slice Meta}
     {pay : Slice U8} (sent : LoopbackSent s bound told queued a b portA portB data rowA rowB m met pay)
     (fits : data.length ≤ 1452) :
-    ∃ (next : iface.InterfaceOf 7172#usize 6000#usize) (emitted : AppVecSockets) (sender : Row) (frame : Slice U8)
+    ∃ (next : iface.InterfaceOf 7172#usize standardMessages) (emitted : AppVecSockets) (sender : Row) (frame : Slice U8)
       (packet : Ipv4Datagram),
       iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp ⟨[], none⟩ queued =
         ok (.SocketStateChanged, next, ⟨[frame], none⟩, emitted) ∧

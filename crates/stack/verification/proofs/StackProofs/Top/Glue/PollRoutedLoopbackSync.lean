@@ -10,6 +10,7 @@ import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Effect.Iface.PollResultOf
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Tx.TcpFirst
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Routed bare-IP loopback: socket synchronization and frame cycle
 
@@ -26,7 +27,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 private abbrev udpMem := vecUdpMemory .Off
 private abbrev udpSockMem := vecUdpSocketsMemory .Off

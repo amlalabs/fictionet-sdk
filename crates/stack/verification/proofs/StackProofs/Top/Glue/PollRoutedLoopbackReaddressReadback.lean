@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollRoutedLoopbackFirstPoll
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Routed bare-IP loopback: the unused UDP storage after the first poll
 
@@ -15,7 +16,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 /-- The unused UDP storage of the standard owned socket set: two free handle
 entries and two equal unbound rows with empty queues. -/

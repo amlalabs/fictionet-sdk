@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollReceiveLoop
 import StackProofs.Top.Glue.PollReceivePrepBootstrap
 import StackProofs.Effect.Time.TotalMicros
 import StackProofs.Top.Glue.PollReceivePrep
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Routed bare-IP loopback: a poll after the addressing changed
 
@@ -24,7 +25,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 

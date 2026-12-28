@@ -3,12 +3,13 @@ import StackProofs.Lemmas.IpLayerNew
 import StackProofs.Effect.Stack.New
 import StackProofs.Top.Glue.PollInterfaceConstructor
 import StackProofs.Top.Glue.PollStandardArenas
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Standard-arena constructors, handle reuse and negative checks
 
 Provides concrete, non-vacuous witnesses and explicit negative checks for the
 public TCP socket lifecycle layer:
-1. Standard-arena (`R = 7172#usize`, `MB = 6000#usize`) `arena_mtu` and
+1. Standard-arena (`R = 7172#usize`, `MB = standardMessages`) `arena_mtu` and
    `ip_layer` constructor witnesses, plus explicit rejection of 1024-byte
    arenas (`arena_mtu = 132`, `ip_layer = ok none`, and impossibility of
    `InterfaceOf.new 1024#usize 1024#usize ... = ok (some s, dev')`).
@@ -40,27 +41,27 @@ section StandardArenaConstructors
 /-- Standard arenas (`7172` reassembly bytes, `6000` ICMP message bytes) yield
 `arena_mtu = 1500`. -/
 theorem standard_arena_mtu_eq :
-    arena_mtu 7172#usize 6000#usize = ok 1500#usize :=
+    arena_mtu 7172#usize standardMessages = ok 1500#usize :=
   compile_time_applications_standard_arenas.1
 
 /-- At standard arenas (`7172 / 6000`) and MTU `1500`, `ip_layer` succeeds and
 matches `payload_limits 1500`. -/
 theorem standard_arena_ip_layer_some (ipv4Key : Std.Array U8 32#usize) :
-    ∃ (ip : StackEffect.StackIp 7172#usize 6000#usize) (p : U32 × U32),
-      ip_layer 7172#usize 6000#usize 1500#usize ipv4Key = ok (some ip) ∧
+    ∃ (ip : StackEffect.StackIp 7172#usize standardMessages) (p : U32 × U32),
+      ip_layer 7172#usize standardMessages 1500#usize ipv4Key = ok (some ip) ∧
       fictionet_layer_ip.payload_limits 1500#usize = ok p ∧
       ip.host.payload_max = p := by
   obtain ⟨limits, hLim, hValid⟩ := StackDifftest.standard_limits_valid
-  exact StackDifftest.ip_layer_some_of_limits_valid 7172#usize 6000#usize 1500#usize
+  exact StackDifftest.ip_layer_some_of_limits_valid 7172#usize standardMessages 1500#usize
     1500#usize 1480#usize limits StackDifftest.standard_message StackDifftest.standard_data
     hLim hValid (by decide) ipv4Key
 
-/-- Any `InterfaceOf.new 7172#usize 6000#usize` caps `device_ip_mtu` at `1500`. -/
+/-- Any `InterfaceOf.new 7172#usize standardMessages` caps `device_ip_mtu` at `1500`. -/
 theorem standard_arena_interface_new_mtu_le {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
-    {s : iface.InterfaceOf 7172#usize 6000#usize}
-    (ifaceNew : iface.InterfaceOf.new 7172#usize 6000#usize driver address linkSources ports ipv4Ids dev now =
+    {s : iface.InterfaceOf 7172#usize standardMessages}
+    (ifaceNew : iface.InterfaceOf.new 7172#usize standardMessages driver address linkSources ports ipv4Ids dev now =
       ok (some s, dev')) :
     s.cx.device_ip_mtu.val ≤ 1500 := by
   obtain ⟨_, _, _, _, _, mtu⟩ := interface_new_some ifaceNew

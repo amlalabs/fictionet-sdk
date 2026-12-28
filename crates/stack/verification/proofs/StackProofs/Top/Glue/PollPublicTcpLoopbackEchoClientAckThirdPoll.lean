@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoThirdPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckTake
+import StackProofs.Lemmas.StandardMessages
 
 /-! # The third public echo poll with the client's ACK take produced
 
@@ -17,7 +18,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 /-- `bare_ip_loopback_tcp_echo_third_poll_from_take` with its client receive
 produced by the native row-1 take: its input take, the host that take returns

@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoReplyReceive
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerFinalAckTake
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckFields
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerReceive
+import StackProofs.Lemmas.StandardMessages
 
 /-! The actual third reply drives the client's receive, fourth public ACK,
 native receive-slice, and fifth public quiet poll. -/
@@ -19,7 +20,7 @@ namespace StackGlue.Poll
 /-- The actual fourth and fifth echo calls, with the same reached client
 application output and native rows. -/
 structure LoopbackTcpEchoFourthFifth
-    (ifc : iface.InterfaceOf 7172#usize 6000#usize) (ss : AppVecSockets) (packet : Slice U8)
+    (ifc : iface.InterfaceOf 7172#usize standardMessages) (ss : AppVecSockets) (packet : Slice U8)
     (serverSent : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (clientHandle : sockets.TcpHandle) (out : Slice U8) (serverEnd : U64) where
   receiver : LoopbackTcpRow
@@ -77,7 +78,7 @@ structure LoopbackTcpEchoFourthFifth
 /-- Run the actual fourth/fifth public echo continuation. The only input
 frames are the third reply itself and the fourth poll's resulting ACK. -/
 theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
-    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets} {packet : Slice U8}
     {previousRx : AppVecTcpHost} {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {serverPort clientPort : U16} {serverSeq clientSeq : U64}
     (third : LoopbackTcpEchoThirdPoll ifc ss packet previousRx server client extra
@@ -274,7 +275,7 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
 /-- Keep the state and the original owned client handle from the earlier
 public polls and the exact reached server application. -/
 theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_reached_application
-    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets}
+    {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets}
     {clientHandle accepted : sockets.TcpHandle} {scratch : Slice U8}
     {server client clientAcked : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {serverPort clientPort : U16} {serverSeq clientSeq : U64} {host : AppVecTcpHost}
@@ -331,7 +332,7 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_reached_application
 /-- Close the same owned client socket and emit the initial FIN after
 the actual fifth echo poll has drained both send queues. -/
 theorem LoopbackTcpEchoFourthFifth.firstClose
-    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets} {packet : Slice U8}
     {serverSent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {clientHandle : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
     (result : LoopbackTcpEchoFourthFifth ifc ss packet serverSent extra clientHandle out serverEnd) :

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollOwnedUdpNativeAdd
 import StackProofs.Top.Glue.PollStandardOwnedSocketConstructor
+import StackProofs.Lemmas.StandardMessages
 
 open Aeneas Aeneas.Std Result fictionet_stack
 open StackEffect.StorageSliceVec
@@ -76,8 +77,8 @@ theorem standard_owned_interface_and_udp_pair
     (capabilities : driver.capabilities dev = ok caps)
     (linkConfig : iface.link_of caps address = ok (some (medium, mac, 1500#usize)))
     (valid : LinkEffect.isInvalidEthAddress medium mac = false) :
-    ∃ (s : iface.InterfaceOf 7172#usize 6000#usize) (ss s₁ s₂ : AppVecSockets) (a b : sockets.UdpHandle),
-      iface.InterfaceOf.new 7172#usize 6000#usize driver address sources ports ipv4Ids dev now =
+    ∃ (s : iface.InterfaceOf 7172#usize standardMessages) (ss s₁ s₂ : AppVecSockets) (a b : sockets.UdpHandle),
+      iface.InterfaceOf.new 7172#usize standardMessages driver address sources ports ipv4Ids dev now =
         ok (some s, dev) ∧ s.cx.device_ip_mtu = 1500#u32 ∧
       StandardOwnedSocketStart id tcpKey udpKey s.cx.device_ip_mtu ss ∧
       StandardOwnedUdpPair ss s₁ s₂ a b := by

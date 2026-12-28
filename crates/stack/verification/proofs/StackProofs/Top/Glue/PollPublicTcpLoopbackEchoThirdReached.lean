@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerApplicationReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckThirdPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckReached
+import StackProofs.Lemmas.StandardMessages
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpEffect
@@ -12,7 +13,7 @@ namespace StackGlue.Poll
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 /-- The actual advancing client ACK and the public poll emitting the reply. -/
 private theorem loopback_echo_third_poll_from_reached_application_with_reply_fields_core
@@ -301,7 +302,7 @@ theorem bare_ip_loopback_tcp_echo_third_after_rearm_with_reply_fields
     (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
     (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length) :
-    ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
+    ∃ (after : AppVecState 7172#usize standardMessages BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =
@@ -389,7 +390,7 @@ theorem bare_ip_loopback_tcp_echo_third_after_rearm
     (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
     (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length) :
-    ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
+    ∃ (after : AppVecState 7172#usize standardMessages BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =

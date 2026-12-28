@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleHandshake
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll4Ack
 import StackProofs.Top.Glue.PollPublicTcpLoopbackListenerHandoff
+import StackProofs.Lemmas.StandardMessages
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackEffect.StorageSliceVec
@@ -26,7 +27,7 @@ theorem bare_ip_loopback_tcp_accept_full_with_allocation
           ∃ second : BareIpLoopbackPoll2SynAckOutcome distinct first,
             ∃ third : BareIpLoopbackPoll3AckOutcome second,
               ∃ established : BareIpLoopbackTcpEstablishedOutcome third,
-                let before : AppVecState 7172#usize 6000#usize BareIpLoopbackState :=
+                let before : AppVecState 7172#usize standardMessages BareIpLoopbackState :=
                   ⟨third.iface3, ⟨[], none⟩, established.polled.ss4⟩
                 let listener : sockets.listener.Listening :=
                   ⟨some fixture.server, ⟨none, serverPort⟩, options⟩
@@ -49,7 +50,7 @@ theorem bare_ip_loopback_tcp_accept_full_with_allocation
     ((TcpTop.row_state_some (by rw [established.rows]; exact loopbackTcpRowsOf_row0 _ _ none)).trans
       (by rw [established.serverState]; rfl))
   obtain ⟨accept, same⟩ := bare_ip_loopback_tcp_listener_handoff_full
-    (⟨third.iface3, ⟨[], none⟩, established.polled.ss4⟩ : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
+    (⟨third.iface3, ⟨[], none⟩, established.polled.ss4⟩ : AppVecState 7172#usize standardMessages BareIpLoopbackState)
     ⟨some fixture.server, ⟨none, serverPort⟩, options⟩ fixture.server
     established.server third.ackTx.clientQuiet serverEntry clientEntry rfl ⟨serverNonzero, hopLimit⟩
     (by rw [fixture.serverEq]) (by rw [tag, fixture.serverEq])
@@ -74,7 +75,7 @@ theorem bare_ip_loopback_tcp_accept_full
           ∃ second : BareIpLoopbackPoll2SynAckOutcome distinct first,
             ∃ third : BareIpLoopbackPoll3AckOutcome second,
               ∃ established : BareIpLoopbackTcpEstablishedOutcome third,
-                let before : AppVecState 7172#usize 6000#usize BareIpLoopbackState :=
+                let before : AppVecState 7172#usize standardMessages BareIpLoopbackState :=
                   ⟨third.iface3, ⟨[], none⟩, established.polled.ss4⟩
                 let listener : sockets.listener.Listening :=
                   ⟨some fixture.server, ⟨none, serverPort⟩, options⟩

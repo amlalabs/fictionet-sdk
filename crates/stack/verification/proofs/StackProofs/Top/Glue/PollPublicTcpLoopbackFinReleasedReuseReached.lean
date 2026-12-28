@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedFourthReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedTerminal
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedLastAckPull
+import StackProofs.Lemmas.StandardMessages
 
 /-! Bind the final close poll and native slot reuse to the reached socket table. -/
 
@@ -12,7 +13,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 /-- The original server release and fourth poll determine the terminal
 Leaving slot, its generation and the unchanged client and spare entries. -/

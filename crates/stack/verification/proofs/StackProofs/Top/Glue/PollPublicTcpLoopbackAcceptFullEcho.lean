@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAcceptFull
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFirstReached
+import StackProofs.Lemmas.StandardMessages
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackEffect.StorageSliceVec
@@ -24,7 +25,7 @@ theorem bare_ip_loopback_tcp_accept_full_then_first_echo
           ∃ second : BareIpLoopbackPoll2SynAckOutcome distinct first,
             ∃ third : BareIpLoopbackPoll3AckOutcome second,
               ∃ established : BareIpLoopbackTcpEstablishedOutcome third,
-                let before : AppVecState 7172#usize 6000#usize BareIpLoopbackState :=
+                let before : AppVecState 7172#usize standardMessages BareIpLoopbackState :=
                   ⟨third.iface3, ⟨[], none⟩, established.polled.ss4⟩
                 let listener : sockets.listener.Listening :=
                   ⟨some fixture.server, ⟨none, serverPort⟩, options⟩

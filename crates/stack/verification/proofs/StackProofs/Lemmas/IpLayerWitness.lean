@@ -2,6 +2,7 @@ import FictionetStack
 import IpLayer.Top.DataIn
 import IpLayer.Top.LimitsNew
 import StackProofs.Lemmas.EffectSupport
+import StackProofs.Lemmas.StandardMessages
 
 /-! # A configuration `limits_valid` accepts
 
@@ -19,9 +20,9 @@ set_option autoImplicit false
 namespace StackDifftest
 
 theorem standard_message :
-    (6000#usize : Usize) / fictionet_layer_ip.icmp.QUEUE = ok 1500#usize := by
+    (standardMessages : Usize) / fictionet_layer_ip.icmp.QUEUE = ok 1500#usize := by
   unfold fictionet_layer_ip.icmp.QUEUE fictionet_layer_ip.reasm.SLOTS
-  obtain ⟨q, hq, hqv⟩ := ok_of_spec (Usize.div_spec (x := 6000#usize) (y := 4#usize) (by decide))
+  obtain ⟨q, hq, hqv⟩ := ok_of_spec (Usize.div_spec (x := standardMessages) (y := 4#usize) (by decide))
   rw [hq]; congr 1; scalar_tac
 
 theorem standard_data :

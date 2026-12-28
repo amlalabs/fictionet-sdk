@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleHandshake
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll4Three
 import StackProofs.Top.Glue.PollPublicTcpLoopbackListenerHandoff
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Four actual bare-IP TCP polls followed by native listener rearm -/
 
@@ -48,7 +49,7 @@ theorem bare_ip_loopback_three_tcp_established
 
 def BareIpLoopbackThreeHandshake.state
     (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort) :
-    AppVecState 7172#usize 6000#usize BareIpLoopbackState :=
+    AppVecState 7172#usize standardMessages BareIpLoopbackState :=
   ⟨handshake.third.iface3, ⟨[], none⟩, handshake.established.polled.ss4⟩
 
 def BareIpLoopbackThreeHandshake.listener
@@ -96,7 +97,7 @@ private theorem three_open_client_entry_tag
 
 private theorem rearmed_accept_added_handle
     {handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort}
-    {after : AppVecState 7172#usize 6000#usize BareIpLoopbackState} {fresh : sockets.TcpHandle}
+    {after : AppVecState 7172#usize standardMessages BareIpLoopbackState} {fresh : sockets.TcpHandle}
     (accepted : sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
       handshake.listener =
       ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }))
@@ -123,7 +124,7 @@ two complete socket entries retained from the native open and a quiet fresh
 listener. -/
 structure LoopbackReachedListenerContinuity
     (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
-    (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState) (listening : LoopbackTcpRow) : Prop where
+    (after : AppVecState 7172#usize standardMessages BareIpLoopbackState) (listening : LoopbackTcpRow) : Prop where
   native : LoopbackListenerRearmContinuity handshake.state after handshake.fixture.closedRow listening
   firstEntry : after.sockets.tcp.entries.slice.val[0]? = handshake.opened.ssConnect.tcp.entries.slice.val[0]?
   secondEntry : after.sockets.tcp.entries.slice.val[1]? = handshake.opened.ssConnect.tcp.entries.slice.val[1]?
@@ -147,7 +148,7 @@ client rows, and exposes the new listener's native status. -/
 theorem bare_ip_loopback_three_tcp_rearm_with_continuity
     (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) :
-    ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState) (fresh : sockets.TcpHandle)
+    ∃ (after : AppVecState 7172#usize standardMessages BareIpLoopbackState) (fresh : sockets.TcpHandle)
       (listening : LoopbackTcpRow) (status : sockets.tcp.TcpStatus) (first second : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =
@@ -237,7 +238,7 @@ client rows, and exposes the new listener's native status. -/
 theorem bare_ip_loopback_three_tcp_rearm
     (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) :
-    ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState) (fresh : sockets.TcpHandle)
+    ∃ (after : AppVecState 7172#usize standardMessages BareIpLoopbackState) (fresh : sockets.TcpHandle)
       (listening : LoopbackTcpRow) (status : sockets.tcp.TcpStatus) (first second : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =
@@ -273,7 +274,7 @@ theorem bare_ip_loopback_tcp_accept_rearmed_with_continuity
     (serverNonzero : serverPort ≠ 0#u16) (clientNonzero : clientPort ≠ 0#u16)
     (distinct : serverPort ≠ clientPort) :
     ∃ (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
-      (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState) (fresh : sockets.TcpHandle)
+      (after : AppVecState 7172#usize standardMessages BareIpLoopbackState) (fresh : sockets.TcpHandle)
       (listening : LoopbackTcpRow) (status : sockets.tcp.TcpStatus),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =
@@ -304,7 +305,7 @@ theorem bare_ip_loopback_tcp_accept_rearmed
     (serverNonzero : serverPort ≠ 0#u16) (clientNonzero : clientPort ≠ 0#u16)
     (distinct : serverPort ≠ clientPort) :
     ∃ (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
-      (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState) (fresh : sockets.TcpHandle)
+      (after : AppVecState 7172#usize standardMessages BareIpLoopbackState) (fresh : sockets.TcpHandle)
       (listening : LoopbackTcpRow) (status : sockets.tcp.TcpStatus),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =

@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNetTraceConcreteProfile
 import StackProofs.Top.Glue.PollBareIpLoopbackAddress
 import StackProofs.Top.Glue.PollBareIpLoopbackDevice
+import StackProofs.Lemmas.StandardMessages
 
 /-! # One TCP connection over owned storage, call by call
 
@@ -23,7 +24,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll.TcpLoopback
 
 /-- Owned storage over the bare-IP loopback. -/
-abbrev Net : PublicProfile := .owned 7172#usize 6000#usize bareIpLoopbackDevice .Off
+abbrev Net : PublicProfile := .owned 7172#usize standardMessages bareIpLoopbackDevice .Off
 
 /-- The octets of the loopback interface's address. -/
 abbrev home : Std.Array U8 4#usize := core.num.U32.to_be_bytes bareIpLoopbackCidr.address

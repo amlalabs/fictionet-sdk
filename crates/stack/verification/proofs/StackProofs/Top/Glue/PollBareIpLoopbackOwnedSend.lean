@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackToldReceive
 import StackProofs.Top.Glue.PollStandardOwnedUdpReceive
+import StackProofs.Lemmas.StandardMessages
 
 /-! # One datagram between two owned sockets of the bare-IP loopback
 
@@ -21,11 +22,11 @@ theorem bare_ip_loopback_owned_exchange
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) (portA portB : U16) (nonzeroA : portA ≠ 0#u16)
     (nonzeroB : portB ≠ 0#u16) (apart : portA ≠ portB) (data : Slice U8) (fits : data.length ≤ 1452) (mtu : U32) :
-    ∃ (fresh s next : iface.InterfaceOf 7172#usize 6000#usize)
+    ∃ (fresh s next : iface.InterfaceOf 7172#usize standardMessages)
       (ss s₁ s₂ s₃ s₄ told queued emitted delivered : AppVecSockets) (a b : sockets.UdpHandle)
       (rowA rowB sender receiver : Row) (m m' : Meta) (met met' : Slice Meta) (pay pay' frame : Slice U8)
       (packet : Ipv4Datagram),
-      iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
+      iface.InterfaceOf.new 7172#usize standardMessages bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
         ok (some fresh, ⟨[], none⟩) ∧
       iface.InterfaceOf.give_ip_addrs fresh bareIpLoopbackCidrs = ok (true, s) ∧
       s.stack.ip.host.v4_len.val ≤ 4 ∧
@@ -82,10 +83,10 @@ theorem bare_ip_loopback_owned_udp_exchange
     (differentPorts : portA ≠ portB)
     (data : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452)
     (initialTcpMtu : U32 := 1500#u32) :
-    ∃ (fresh configured polled : iface.InterfaceOf 7172#usize 6000#usize)
+    ∃ (fresh configured polled : iface.InterfaceOf 7172#usize standardMessages)
       (ss one two firstBound bothBound told queued sent received : AppVecSockets)
       (a b : sockets.UdpHandle) (frame : Slice U8),
-      iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
+      iface.InterfaceOf.new 7172#usize standardMessages bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
         ok (some fresh, ⟨[], none⟩) ∧
       StandardOwnedSocketStart id tcpKey udpKey initialTcpMtu ss ∧
       (initialTcpMtu = 0#u32 → StandardOwnedSocketStartBeforeSync id tcpKey udpKey ss) ∧

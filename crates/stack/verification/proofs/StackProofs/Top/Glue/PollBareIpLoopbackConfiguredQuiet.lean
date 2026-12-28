@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import FictionetStack.Groups.Stack_configure_loop0
 import StackProofs.Effect.Stack.FreshIp
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Quiet bare-IP loopback stack invariant for poll execution
 
@@ -23,7 +24,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Result β} {target : Result β}
     (first : run = ok a) (rest : f a = target) :
@@ -198,8 +199,8 @@ theorem clock_micros_zero {R MB : Usize} {ifc : iface.InterfaceOf R MB} (now : i
 interface construction, independently of the size of its socket arena. -/
 theorem bare_ip_loopback_configured_interface_quiet
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (stamp : time.Instant) (before after : iface.InterfaceOf 7172#usize 6000#usize)
-    (newCall : iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ipv4Ids
+    (stamp : time.Instant) (before after : iface.InterfaceOf 7172#usize standardMessages)
+    (newCall : iface.InterfaceOf.new 7172#usize standardMessages bareIpLoopbackDevice none sources ports ipv4Ids
       ⟨[], none⟩ stamp = ok (some before, ⟨[], none⟩))
     (setIpAddrsCall : iface.InterfaceOf.give_ip_addrs before bareIpLoopbackCidrs = ok (true, after))
     (deviceMtu : after.cx.device_ip_mtu = 1500#u32)

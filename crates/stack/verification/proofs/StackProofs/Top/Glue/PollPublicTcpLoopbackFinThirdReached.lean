@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckIngress
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckQuiet
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Native scheduling of the reverse FIN after the first ACK's writeback -/
 
@@ -11,7 +12,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
 /-- The real first pass clears the owed marker in the acknowledged client

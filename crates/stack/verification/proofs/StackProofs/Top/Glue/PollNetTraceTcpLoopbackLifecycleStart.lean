@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollBareIpLoopbackConfiguredQuiet
 import StackProofs.Top.Glue.PollNetTraceStepAddTcp
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePollOps
 import StackProofs.Top.Glue.PollToldSockets
+import StackProofs.Lemmas.StandardMessages
 
 /-! # The constructors, the two sockets, the listen and the connect
 
@@ -72,7 +73,7 @@ structure Began (rows : Usize) (sources : fictionet_layer_link.Sources) (ports :
     iface.InterfaceOf.poll Net.driver Net.tcp Net.udp iface1 ⟨0#i64⟩ ⟨[], none⟩ { added₂ with tcp := connecting }
 
 /-- The word of the address leaves the table of a connect that had the MTU: it is marked already. -/
-private theorem connected_synced {i : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets}
+private theorem connected_synced {i : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets}
     (quiet : BareIpLoopbackStackQuiet i.stack) (deviceMtu : i.cx.device_ip_mtu = 1500#u32)
     (hostMtu : ss.tcp.host.device_mtu = 1500#u32) (cold : ss.tcp.host.deferred_mask = 0#u8)
     (due : ss.tcp.due_at = 0#u64) (input : ss.tcp.input = true) (touched : ss.tcp.touched = true)
@@ -87,11 +88,11 @@ private theorem connected_synced {i : iface.InterfaceOf 7172#usize 6000#usize} {
 /-- The runs of a fixture, which has the MTU in TCP from the start, give the public ones. -/
 private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Std.Array U8 32#usize} {serverPort clientPort : U16} {server client : sockets.TcpHandle}
-    {iface0 iface1 : iface.InterfaceOf 7172#usize 6000#usize} {tcp0 tcp1 : AppVecTcpHost} {udp0 : AppVecUdpState}
+    {iface0 iface1 : iface.InterfaceOf 7172#usize standardMessages} {tcp0 tcp1 : AppVecTcpHost} {udp0 : AppVecUdpState}
     {ss0 ss1 ss2 ssListen ssConnect : AppVecSockets} {cfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas} {entries : alloc.vec.Vec sockets.TcpEntry}
     (sized : cfg.connections = rows ∧ cfg.receive_bytes = 8192#usize ∧ cfg.send_bytes = 8192#usize)
-    (ifaceNew : iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ipv4Ids
+    (ifaceNew : iface.InterfaceOf.new 7172#usize standardMessages bareIpLoopbackDevice none sources ports ipv4Ids
       ⟨[], none⟩ loopbackZeroInstant = ok (some iface0, ⟨[], none⟩))
     (setIpAddrs : iface.InterfaceOf.give_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1))
     (tcpNew : fictionet_layer_tcp.Tcp.new vecTcpMemory cfg tcpArenas tcpKey = ok (some tcp0))

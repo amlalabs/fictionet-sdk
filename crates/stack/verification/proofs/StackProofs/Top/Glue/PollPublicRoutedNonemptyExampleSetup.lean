@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Effect.Stack.InstallRoutes
 import StackProofs.Top.Glue.PollRoutedLoopbackFresh
 import StackProofs.Effect.Stack.FreshIp
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Routed bare-IP loopback fixture: builder and configure with static routes
 
@@ -24,7 +25,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 /-- The peer `198.51.100.7`, inside every example prefix. -/
 def routedPeer4 : U32 := 3325256711#u32

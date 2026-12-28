@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerFinalAckFields
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoThirdPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerReceive
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll4Three
+import StackProofs.Lemmas.StandardMessages
 
 /-! Reached server fields for taking the fourth echo frame's advancing ACK. -/
 
@@ -16,7 +17,7 @@ namespace StackGlue.Poll
 consume and third public send. The real receive edge has 8186 bytes left
 after the six-byte request; the send window remained 8192 before the later ACK. -/
 theorem loopback_echo_third_sent_server_final_ack_fields
-    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets} {packet : Slice U8}
     {host : AppVecTcpHost} {base client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {serverPort clientPort : U16} {serverSeq clientNext : U64}
     (quiet : LoopbackFinalAckServerQuiet base)
@@ -140,7 +141,7 @@ theorem loopback_echo_third_sent_server_final_ack_fields
     exact ordinary.reply.rttBounded
 
 private theorem server_final_ack_from_third
-    {firstIfc thirdIfc : iface.InterfaceOf 7172#usize 6000#usize}
+    {firstIfc thirdIfc : iface.InterfaceOf 7172#usize standardMessages}
     {firstSockets thirdSockets : AppVecSockets} {clientHandle : sockets.TcpHandle} {packet : Slice U8}
     {host : AppVecTcpHost} {base client clientAcked : LoopbackTcpRow}
     {extra : Option LoopbackTcpRow} {serverPort clientPort : U16}
@@ -188,7 +189,7 @@ theorem bare_ip_loopback_third_echo_server_final_ack_fields
     {p2 : BareIpLoopbackPoll2SynAckOutcome distinct p1}
     {p3 : BareIpLoopbackPoll3AckOutcome p2}
     (p4 : BareIpLoopbackTcpEstablishedOutcome p3)
-    {firstIfc thirdIfc : iface.InterfaceOf 7172#usize 6000#usize}
+    {firstIfc thirdIfc : iface.InterfaceOf 7172#usize standardMessages}
     {firstSockets thirdSockets : AppVecSockets} {packet : Slice U8}
     {host : AppVecTcpHost} {client clientAcked : LoopbackTcpRow}
     (first : LoopbackTcpEchoFirstPoll firstIfc firstSockets f.client
@@ -217,7 +218,7 @@ theorem bare_ip_loopback_three_third_echo_server_final_ack_fields
     {p3 : BareIpLoopbackThreePoll3Outcome p2}
     (p4 : BareIpLoopbackThreeTcpEstablishedOutcome p3)
     (timers : LoopbackFinalAckServerTimers p4.server serverPort clientPort)
-    {firstIfc thirdIfc : iface.InterfaceOf 7172#usize 6000#usize}
+    {firstIfc thirdIfc : iface.InterfaceOf 7172#usize standardMessages}
     {firstSockets thirdSockets : AppVecSockets} {packet : Slice U8}
     {host : AppVecTcpHost} {client clientAcked spare : LoopbackTcpRow}
     (first : LoopbackTcpEchoFirstPoll firstIfc firstSockets f.client

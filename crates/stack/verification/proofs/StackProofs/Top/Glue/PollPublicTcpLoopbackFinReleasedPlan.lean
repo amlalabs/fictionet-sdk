@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleaseReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReverseReady
+import StackProofs.Lemmas.StandardMessages
 
 /-! Original socket entries and reverse FIN planning on the released server. -/
 
@@ -10,7 +11,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 /-- The received CloseWait row supplies the reverse FIN plan. The actual
 accepted release table still contains the original client and optional listener. -/

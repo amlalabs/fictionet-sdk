@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientApplication
+import StackProofs.Lemmas.StandardMessages
 
 /-! # The last public echo poll consumes the client ACK with quiet egress -/
 
@@ -10,7 +11,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
 /-- The real final ACK poll drains the incoming device without emitting a packet. -/

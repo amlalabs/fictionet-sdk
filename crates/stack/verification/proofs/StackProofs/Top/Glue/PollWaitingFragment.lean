@@ -11,6 +11,7 @@ import StackProofs.Top.Glue.PollPublicIngressSingleRun
 import StackProofs.Top.Glue.PollReturnsLoopback
 import StackProofs.Top.Glue.PollRoutedLoopbackSync
 import StackProofs.Top.Glue.PollToldSockets
+import StackProofs.Lemmas.StandardMessages
 
 /-! # A network whose IP waits for the rest of a datagram
 
@@ -25,7 +26,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-private abbrev Lo : PublicProfile := .owned 7172#usize 6000#usize bareIpLoopbackDevice .Off
+private abbrev Lo : PublicProfile := .owned 7172#usize standardMessages bareIpLoopbackDevice .Off
 
 /-- The device with the fragment. -/
 def loopedDevice : BareIpLoopbackState := ⟨[IpLayerTop.loopedFragment], none⟩
@@ -98,8 +99,8 @@ private structure SyncedIdle (row : RoutedUdpRow) (ss : AppVecSockets) : Prop wh
 theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     {tcpKey udpKey : Std.Array U8 32#usize} {ss : AppVecSockets}
     (set : StandardOwnedSocketStart 0#u32 tcpKey udpKey 0#u32 ss) :
-    ∃ (fresh next : iface.InterfaceOf 7172#usize 6000#usize) (told : AppVecSockets),
-      iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ipv4Ids loopedDevice ⟨0#i64⟩ =
+    ∃ (fresh next : iface.InterfaceOf 7172#usize standardMessages) (told : AppVecSockets),
+      iface.InterfaceOf.new 7172#usize standardMessages bareIpLoopbackDevice none sources ports ipv4Ids loopedDevice ⟨0#i64⟩ =
         ok (some fresh, loopedDevice) ∧
       iface.InterfaceOf.set_ip_addrs Lo.tcp Lo.udp fresh bareIpLoopbackCidrs ss = ok (true, next, told) ∧
       ∀ m, PublicReached Lo ⟨next, loopedDevice, told⟩ m → ∃ (answer : iface.PollIngressSingleResult) (out : Lo.State),
@@ -132,8 +133,8 @@ theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : e
     (Machines.callNow next.stack.last_now) .Unicast
   have here := bare_ip_loopback_classify_ipv4 next.stack.ip.host one head (by rw [ready.config]; rfl)
   rw [← fragment.arrive (by rw [from_, dest]; exact here)] at taken
-  obtain ⟨ip, kept, clock, six, waits⟩ : ∃ ip : StackEffect.StackIp 7172#usize 6000#usize,
-      v4.arrive (ipMem 7172#usize 6000#usize) next.stack.ip (Machines.callNow next.stack.last_now) .Unicast
+  obtain ⟨ip, kept, clock, six, waits⟩ : ∃ ip : StackEffect.StackIp 7172#usize standardMessages,
+      v4.arrive (ipMem 7172#usize standardMessages) next.stack.ip (Machines.callNow next.stack.last_now) .Unicast
         IpLayerTop.loopedFragment = ok (.Done, ip) ∧
       ip.host.now = 0#u64 ∧ ip.host.six = next.stack.ip.host.six ∧ ip.reasm.earliest ≠ core.num.U64.MAX := by
     obtain ⟨_, kept, waits⟩ := taken

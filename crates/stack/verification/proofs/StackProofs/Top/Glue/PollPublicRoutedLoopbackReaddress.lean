@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollRoutedLoopbackReaddressReadback
 import StackProofs.Top.Glue.PollRoutedLoopbackRestack
 import StackProofs.Top.Glue.PollStackConfigGen
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Routed bare-IP loopback: reversing the equal-prefix rows
 
@@ -26,7 +27,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Result β} {target : Result β}
     (first : run = ok a) (rest : f a = target) :

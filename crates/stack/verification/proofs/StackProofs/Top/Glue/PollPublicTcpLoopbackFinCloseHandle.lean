@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinSecondPoll
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoAnchor
+import StackProofs.Lemmas.StandardMessages
 
 /-! Native accepted-handle metadata survives client close and the first two polls. -/
 
@@ -14,7 +15,7 @@ namespace StackGlue.Poll
 /-- Client close updates only the client entry. The actual accepted server's
 entry and tag and successful native lookup therefore survive close poll two. -/
 theorem loopback_second_close_server_handle
-    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets}
+    {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets}
     {clientHandle serverHandle : sockets.TcpHandle}
     {server client receiver : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (first : LoopbackTcpFirstClosePoll ifc ss clientHandle server client extra)
@@ -39,7 +40,7 @@ theorem loopback_second_close_server_handle
 /-- Native client close changes only room on the selected client entry of
 the same physical two- or three-slot arena. -/
 theorem LoopbackTcpFirstClosePoll.entries_of_list
-    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets} {handle : sockets.TcpHandle}
+    {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets} {handle : sockets.TcpHandle}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (first : LoopbackTcpFirstClosePoll ifc ss handle server client extra)
     (serverEntry clientEntry : sockets.TcpEntry) (extraEntry : Option sockets.TcpEntry)

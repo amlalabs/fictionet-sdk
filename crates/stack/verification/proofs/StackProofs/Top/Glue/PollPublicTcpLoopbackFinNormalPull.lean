@@ -2,6 +2,7 @@ import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinNormalReport
 import TcpLayer.Effect.Tcp.TakesPull
 import TcpLayer.Effect.Tcp.PullReportAt
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Public pull-phase retention of the actual native close report -/
 
@@ -19,7 +20,7 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
 
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 local notation "pullTcp" => Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
 

@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAfterEcho
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinCloseHandle
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinServerRelease
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoOptionsPair
+import StackProofs.Lemmas.StandardMessages
 
 /-! Native status, close and release of the original accepted socket after echo. -/
 
@@ -13,7 +14,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 /-- The accepted entry read at the real fifth echo output also belongs to the
 receiving CloseWait row after the second close. -/

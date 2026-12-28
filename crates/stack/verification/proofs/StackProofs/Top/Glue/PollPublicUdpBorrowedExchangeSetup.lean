@@ -6,12 +6,13 @@ import StackProofs.Top.Glue.PollPublicUdpCheckedBindOwnedRows
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeRecv
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Effect.Stack.SocketSetNew
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Borrowed-storage UDP standard-arena pair setup and omitted-poll check
 
 Constructs the 2-row borrowed-slice `SocketSet` (`borrowTcpSocketsMemory`,
 `borrowUdpSocketsMemory .Off`) at the standard 1500-byte MTU arenas
-(`R = 7172#usize, MB = 6000#usize`), executes actual `add_udp` x 2,
+(`R = 7172#usize, MB = standardMessages`), executes actual `add_udp` x 2,
 `UdpSockets.bind` x 2, and `UdpSockets.send_slice` with any nonempty payload
 (`0 < data.length ≤ 1452`), and proves `WouldBlock` on both handles when
 `InterfaceOf.poll` is omitted. -/
@@ -51,7 +52,7 @@ private theorem concreteUdpEntries_len : concreteUdpEntries.len = 2#usize := by
   apply UScalar.eq_of_val_eq
   simpa [Slice.len, Slice.length] using concreteUdpEntries_length
 
-/-- Exact field readbacks of the standard-arena (`R = 7172#usize, MB = 6000#usize`,
+/-- Exact field readbacks of the standard-arena (`R = 7172#usize, MB = standardMessages`,
 MTU 1500) borrowed-slice `SocketSet` produced by `Tcp.new`, `Tcp.set_device_mtu`,
 `Udp.new`, and `SocketSet.new`. -/
 structure StandardBorrowedSocketStart (tcpHost : AppBorrowTcpHost)
@@ -97,7 +98,7 @@ structure StandardBorrowedSocketStart (tcpHost : AppBorrowTcpHost)
   udpSource6 : ss.udp.udp.source6 = 0#u128
 
 /-- Constructive witness of `StandardBorrowedSocketStart` at the standard
-1500-byte MTU arenas (`R = 7172#usize, MB = 6000#usize`). -/
+1500-byte MTU arenas (`R = 7172#usize, MB = standardMessages`). -/
 theorem standard_borrowed_socket_start :
     ∃ tcpHost udpState ss, StandardBorrowedSocketStart tcpHost udpState ss := by
   obtain ⟨_, _, tcp₀, tcpHost, udpState, ss, hTcp0, hTcpMtu, hUdp, hSock, _⟩ :=

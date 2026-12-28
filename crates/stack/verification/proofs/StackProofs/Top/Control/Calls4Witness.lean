@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpAnyIp
 import StackProofs.Top.Glue.PollNativeUnifiedIpHeader4
 import StackProofs.Top.Glue.PollNativeUnifiedIpSetting
 import StackProofs.Top.Glue.PollNativeUnifiedIpTimeoutSet
+import StackProofs.Lemmas.StandardMessages
 
 /-! # The calls from above on a new interface, and records no such call leaves
 
@@ -29,7 +30,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 /-- Every event of the record is explained, from the state the constructor made. -/
 private def Explains (c₀ : Config) (ctor : Whole.State → Prop) (l : List IpNativeRoutedEv) : Prop :=

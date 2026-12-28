@@ -11,11 +11,12 @@ import StackProofs.Effect.Stack.SocketSetNew
 import TcpLayer.Top.Calls.NewNoConnections
 import StackProofs.Top.Glue.PollStandardArenas
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Non-vacuous concrete UDP lifecycle setup and standard-arena constructor witness
 
 Provides concrete, non-vacuous witnesses at the standard 1500-byte MTU IP
-arenas (`R = 7172#usize`, `MB = 6000#usize`):
+arenas (`R = 7172#usize`, `MB = standardMessages`):
 1. Standard arena admission (`arena_mtu = 1500#usize` and actual `ip_layer`
    construction) paired with constructive `Tcp.new`, `Tcp.set_device_mtu`,
    `Udp.new` (at `MIN_RECEIVE_BUFFER = 1452`), and `SocketSet.new` successes
@@ -37,7 +38,7 @@ namespace StackGlue.Poll
 section ConcreteSocketWitness
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 theorem usize_max_ge_6000 : 6000 ≤ Usize.max := by
   cases System.Platform.numBits_eq with
@@ -235,7 +236,7 @@ theorem concrete_tcp_new (key : Std.Array U8 32#usize) :
     noRows rfl (by omega) one.ge (by omega)
 
 /-- Non-vacuous constructive witness at the standard 1500-byte MTU arenas
-(`R = 7172#usize, MB = 6000#usize`): proves `arena_mtu = 1500#usize`, actual
+(`R = 7172#usize, MB = standardMessages`): proves `arena_mtu = 1500#usize`, actual
 `ip_layer` construction, actual `Tcp.new` + `Tcp.set_device_mtu`, actual
 `Udp.new` (at `MIN_RECEIVE_BUFFER = 1452`), actual `SocketSet.new`, and
 `UdpSocketTableInv` on the resulting 2-row socket set. -/

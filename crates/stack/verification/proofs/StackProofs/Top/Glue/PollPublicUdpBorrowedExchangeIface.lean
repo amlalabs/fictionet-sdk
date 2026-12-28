@@ -1,10 +1,11 @@
 import LinkLayer.Top.HasIpv4Broadcasts
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Effect.Stack.FreshIp
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Full field readback for the configured bare-IP loopback interface
 
-Composes `bare_ip_loopback_interface` (`InterfaceOf.new` at `7172#usize / 6000#usize`
+Composes `bare_ip_loopback_interface` (`InterfaceOf.new` at `7172#usize / standardMessages`
 with `bareIpLoopbackDevice`) and `InterfaceOf.give_ip_addrs` installing `192.0.2.1/32`
 (`bareIpLoopbackCidrs`, made into `bareIpLoopbackAddressing`), exposing every link, IP, clock, address, size, and
 generation field needed to execute actual `InterfaceOf.poll` egress and ingress. -/
@@ -17,7 +18,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Result β} {target : Result β}
     (first : run = ok a) (rest : f a = target) :

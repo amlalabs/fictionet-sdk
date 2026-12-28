@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinNormalPull
+import StackProofs.Lemmas.StandardMessages
 
 /-! # The poll that takes the last ACK under a live handle
 
@@ -13,7 +14,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
 /-- The sockets after the last ACK, its report, and a poll that found nothing to send. -/

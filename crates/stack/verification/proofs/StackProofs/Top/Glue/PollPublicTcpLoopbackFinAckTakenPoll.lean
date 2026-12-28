@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinThirdReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackQuietEgress
+import StackProofs.Lemmas.StandardMessages
 
 /-! # The public poll in which the client takes the ACK of its FIN and nothing is sent
 
@@ -14,7 +15,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
 /-- From the ingress of the ACK, which left the client in FIN-WAIT-2. The scan clears the mark

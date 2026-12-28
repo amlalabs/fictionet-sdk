@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerApplication
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoAckWire
+import StackProofs.Lemmas.StandardMessages
 
 /-! # The public echo reply after the native ACK advances the client's send sequence -/
 
@@ -12,7 +13,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
 /-- Actual reply egress, with the exact first-window segment and the unchanged

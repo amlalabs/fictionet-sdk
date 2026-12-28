@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAfterEcho
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoThirdReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFourthFifthReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerFinalAckReached
+import StackProofs.Lemmas.StandardMessages
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec
@@ -274,7 +275,7 @@ theorem bare_ip_loopback_tcp_echo_exchange_after_rearm_with_release_plan
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
     (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length)
     (out : Slice U8) (outFits : 6 ≤ out.length) :
-    ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
+    ∃ (after : AppVecState 7172#usize standardMessages BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =
@@ -406,7 +407,7 @@ theorem bare_ip_loopback_tcp_echo_exchange_after_rearm_with_release
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
     (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length)
     (out : Slice U8) (outFits : 6 ≤ out.length) :
-    ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
+    ∃ (after : AppVecState 7172#usize standardMessages BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =
@@ -455,7 +456,7 @@ theorem bare_ip_loopback_tcp_echo_exchange_after_rearm_with_close_pair
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
     (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length)
     (out : Slice U8) (outFits : 6 ≤ out.length) :
-    ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
+    ∃ (after : AppVecState 7172#usize standardMessages BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =
@@ -504,7 +505,7 @@ theorem bare_ip_loopback_tcp_echo_exchange_after_rearm
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
     (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length)
     (out : Slice U8) (outFits : 6 ≤ out.length) :
-    ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
+    ∃ (after : AppVecState 7172#usize standardMessages BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =

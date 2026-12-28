@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollRoutedLoopbackRepoll
 import StackProofs.Top.Glue.PollBareIpLoopbackFirstPoll
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Routed bare-IP loopback: builder, configure and first poll
 
@@ -21,7 +22,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 /-- Everything the routed loopback's builder, configure and first poll
 return: the actual constructor, the standard owned socket set, the configure

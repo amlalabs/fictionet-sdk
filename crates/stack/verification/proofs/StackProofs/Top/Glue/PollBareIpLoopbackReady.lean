@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Top.Glue.PollBareIpLoopbackLowerIdle
+import StackProofs.Lemmas.StandardMessages
 
 /-! # An interface on the bare-IP loopback between two polls
 
@@ -12,7 +13,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-structure LoopbackReady (s : iface.InterfaceOf 7172#usize 6000#usize) (stamp : time.Instant) : Prop where
+structure LoopbackReady (s : iface.InterfaceOf 7172#usize standardMessages) (stamp : time.Instant) : Prop where
   now : s.now = stamp
   unchanged : s.changed = false
   medium : s.stack.link.medium = .Ip
@@ -29,8 +30,8 @@ structure LoopbackReady (s : iface.InterfaceOf 7172#usize 6000#usize) (stamp : t
 /-- The constructor and the first addresses make such an interface. -/
 theorem bare_ip_loopback_ready (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
     (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant) :
-    ∃ fresh s : iface.InterfaceOf 7172#usize 6000#usize,
-      iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
+    ∃ fresh s : iface.InterfaceOf 7172#usize standardMessages,
+      iface.InterfaceOf.new 7172#usize standardMessages bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
         ok (some fresh, ⟨[], none⟩) ∧
       iface.InterfaceOf.give_ip_addrs fresh bareIpLoopbackCidrs = ok (true, s) ∧
       s.stack.sources = (bareIpLoopbackCidr.address, 0#u128) ∧ s.stack.sizes = (1480#usize, 1460#usize) ∧

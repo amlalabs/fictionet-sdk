@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackFinThirdReleasedPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinLastAckIngress
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataSent
 import TcpLayer.Lemmas.Flight.FinHistory
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Exact final ACK prerequisites from the actual released server FIN -/
 
@@ -126,7 +127,7 @@ theorem loopback_last_ack_server_inputs_of_native_fin
 
 /-- Apply the readback directly to the actual third released close poll. -/
 theorem LoopbackTcpThirdReleasedPoll.final_ack_server_inputs
-    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets} {packet : Slice U8}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (third : LoopbackTcpThirdReleasedPoll ifc ss packet server client extra)
     (ready : LoopbackReverseFinReady server) (invariant : LoopbackLastAckBeforeFin server)

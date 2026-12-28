@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoSecondPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFirstReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoReceiveSeqBounds
+import StackProofs.Lemmas.StandardMessages
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpLayerTopInv TcpLayerTopDataRing
@@ -60,7 +61,7 @@ theorem loopback_echo_server_receive_fields
 /-- Decode the exact emitted public IPv4 frame, then execute the native
 server's six-byte receive and ready path on that payload. -/
 theorem loopback_echo_server_take_first
-    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets} {clientHandle : sockets.TcpHandle}
+    {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets} {clientHandle : sockets.TcpHandle}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow} {clientPort serverPort : U16}
     {clientSeq serverSeq : U64}
     (first : LoopbackTcpEchoFirstPoll ifc ss clientHandle server client extra clientPort serverPort clientSeq serverSeq)
@@ -114,7 +115,7 @@ theorem loopback_echo_server_take_first
 
 /-- Native reception of the payload emitted by the first public echo poll. -/
 structure LoopbackTcpEchoServerReceive
-    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets} {clientHandle : sockets.TcpHandle}
+    {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets} {clientHandle : sockets.TcpHandle}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow} {clientPort serverPort : U16}
     {clientSeq serverSeq : U64}
     (first : LoopbackTcpEchoFirstPoll ifc ss clientHandle server client extra clientPort serverPort clientSeq serverSeq) where
@@ -144,7 +145,7 @@ structure LoopbackTcpEchoServerReceive
       (loopbackEchoReceivedRow server rx next line) = ok (loopbackEchoPayload, empty)
 
 theorem LoopbackTcpEchoServerReceive.of_first
-    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets} {clientHandle : sockets.TcpHandle}
+    {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets} {clientHandle : sockets.TcpHandle}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow} {clientPort serverPort : U16}
     {clientSeq serverSeq : U64}
     (first : LoopbackTcpEchoFirstPoll ifc ss clientHandle server client extra clientPort serverPort clientSeq serverSeq)

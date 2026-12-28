@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedReuseReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinConcreteBounds
+import StackProofs.Lemmas.StandardMessages
 
 /-! The complete native close and slot reuse after the actual accepted release. -/
 
@@ -11,7 +12,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 /-- The five native public close calls share the original server/client,
 released table and optional listener. The fifth call settles the original

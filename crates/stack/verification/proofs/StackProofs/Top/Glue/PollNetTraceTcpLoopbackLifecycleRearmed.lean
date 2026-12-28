@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleNamed
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAcceptRearmedEcho
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAcceptedIdentity
+import StackProofs.Lemmas.StandardMessages
 
 /-! # The options calls on the table whose listener listens again
 
@@ -17,7 +18,7 @@ namespace StackGlue.Poll.TcpLoopback
 variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {id : U32}
   {tcpKey udpKey : Std.Array U8 32#usize} {serverPort clientPort : U16}
 
-private theorem accepts_alike {before one two_ : AppVecState 7172#usize 6000#usize BareIpLoopbackState}
+private theorem accepts_alike {before one two_ : AppVecState 7172#usize standardMessages BareIpLoopbackState}
     {server fresh₁ fresh₂ : sockets.TcpHandle} {listener : sockets.listener.Listening}
     (first : sockets.listener.SocketSet.accept vecTcpSocketsMemory (vecUdpSocketsMemory .Off) before.sockets listener =
       ok (.Ok (some server), one.sockets, { listener with row := some fresh₁ }))
@@ -29,7 +30,7 @@ private theorem accepts_alike {before one two_ : AppVecState 7172#usize 6000#usi
 
 /-- The entries that the options calls found, with the rows as the rearm left them. -/
 theorem rearmed_options (h : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
-    (serverNonzero : serverPort ≠ 0#u16) {after : AppVecState 7172#usize 6000#usize BareIpLoopbackState}
+    (serverNonzero : serverPort ≠ 0#u16) {after : AppVecState 7172#usize standardMessages BareIpLoopbackState}
     {fresh : sockets.TcpHandle} {listening : LoopbackTcpRow} {serverEntry : sockets.TcpEntry}
     (accept : sockets.listener.SocketSet.accept vecTcpSocketsMemory (vecUdpSocketsMemory .Off) h.state.sockets
       h.listener = ok (.Ok (some h.fixture.server), after.sockets, { h.listener with row := some fresh }))

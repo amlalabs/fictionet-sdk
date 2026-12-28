@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinCloseHandle
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinServerClose
 import StackProofs.Top.Glue.PollPublicTcpLoopbackCloseSpec
+import StackProofs.Lemmas.StandardMessages
 
 /-! The accepted server is closed and released before the reverse FIN poll. -/
 
@@ -72,7 +73,7 @@ structure LoopbackTcpServerCloseRelease (ss : AppVecSockets)
 /-- Release the exact native accepted handle before the third public poll.
 The FIN stays queued, with only row zero orphaned and its entry marked Leaving. -/
 theorem loopback_native_server_close_release_after_second
-    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets} {packet : Slice U8}
     {receiver client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (second : LoopbackTcpSecondClosePoll ifc ss packet receiver client extra)
     (handle : sockets.TcpHandle) (entry : sockets.TcpEntry)

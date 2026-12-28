@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackIngress
 import StackProofs.Top.Glue.PollBareIpLoopbackReceiveFinish
 import StackProofs.Top.Glue.PollBareIpLoopbackToldEmit
+import StackProofs.Lemmas.StandardMessages
 
 /-! # The poll that takes the datagram back
 
@@ -33,7 +34,7 @@ structure LoopbackDelivered (queued delivered : AppVecSockets) (portA : U16) (da
   entry : ∃ src check, m.entry = .Datagram src check 0#usize
   octets : UdpQueue.octetsOf pay.val m = data.val
 
-theorem bare_ip_loopback_told_receive {s next : iface.InterfaceOf 7172#usize 6000#usize} {stamp : time.Instant}
+theorem bare_ip_loopback_told_receive {s next : iface.InterfaceOf 7172#usize standardMessages} {stamp : time.Instant}
     (ready : LoopbackReady next stamp) (same_ : next.stack.config_gen = s.stack.config_gen)
     (clock : next.stack.last_now = s.stack.last_now) (read : next.now = s.now)
     {bound told queued emitted : AppVecSockets}

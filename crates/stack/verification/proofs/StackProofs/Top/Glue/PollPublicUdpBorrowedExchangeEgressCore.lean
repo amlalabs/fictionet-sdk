@@ -7,6 +7,7 @@ import Ipv4Write
 import StackProofs.Effect.Time.MaxInstantMs
 import StackProofs.Effect.Time.TotalMicros
 import IpLayer.Effect.Host.CacheHop4
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Borrowed bare-IP loopback egress primitives
 
@@ -25,7 +26,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 local notation:max "wire" l:max => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
 
 private abbrev borrowUdpMem := borrowUdpMemory .Off

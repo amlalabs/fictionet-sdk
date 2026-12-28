@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoReceiveTable
 import TcpLayer.Lemmas.Flow.TakeByFindFor
 import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Effect.Tcp.TakeWithCe
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Native predicted receipt of the final close ACK on the released server -/
 
@@ -15,7 +16,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 private abbrev tcpRows := vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 

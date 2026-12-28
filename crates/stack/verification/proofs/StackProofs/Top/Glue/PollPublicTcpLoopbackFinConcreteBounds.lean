@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFourthFifthReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAcceptRearmed
+import StackProofs.Lemmas.StandardMessages
 
 /-! Concrete sequence and socket port bounds for native loopback close. -/
 
@@ -12,7 +13,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 private theorem LoopbackTcpEchoThirdPoll.fin_end_below_limit
     {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {packet : Slice U8}

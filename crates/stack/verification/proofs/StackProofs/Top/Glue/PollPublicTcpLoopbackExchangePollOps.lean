@@ -12,6 +12,7 @@ import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Stack.Sizes
 import StackProofs.Effect.Stack.Sources
 import IpLayer.Effect.Host.CacheHop4
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Bare-IP loopback poll operations: sync, pull, lower drain, and IPv4 wrap
 
@@ -32,7 +33,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 local notation "wireBytes" l => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
 
 private abbrev udpMem := vecUdpMemory .Off

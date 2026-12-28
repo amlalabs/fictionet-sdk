@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollNetTraceConcreteProfile
 import StackProofs.Top.Glue.PollBareIpLoopbackOwnedSend
 import StackProofs.Top.Glue.PollStandardOwnedPublicBind
 import StackProofs.Top.Glue.ClockedSocketsSelf
+import StackProofs.Lemmas.StandardMessages
 
 /-! # A public trace over owned storage: one datagram from socket to socket
 
@@ -29,7 +30,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- Owned storage over the bare-IP loopback. -/
-abbrev OwnedLoopbackNet : PublicProfile := .owned 7172#usize 6000#usize bareIpLoopbackDevice .Off
+abbrev OwnedLoopbackNet : PublicProfile := .owned 7172#usize standardMessages bareIpLoopbackDevice .Off
 
 private abbrev udpMemory := vecUdpSocketsMemory .Off
 private abbrev metaRead := (vecUdpMemory .Off).coreconvertAsRefSelf_MetaSliceMetaInst

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollLoopbackStorage
 import StackProofs.Top.Glue.PollInterfaceConstructor
+import StackProofs.Lemmas.StandardMessages
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -75,8 +76,8 @@ theorem bare_ip_loopback_transmit (now : time.Instant) (len : Usize) :
 loopback device used for the exact round trip. -/
 theorem bare_ip_loopback_interface (sources : fictionet_layer_link.Sources)
     (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant) :
-    ∃ (s : iface.InterfaceOf 7172#usize 6000#usize),
-      iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ipv4Ids
+    ∃ (s : iface.InterfaceOf 7172#usize standardMessages),
+      iface.InterfaceOf.new 7172#usize standardMessages bareIpLoopbackDevice none sources ports ipv4Ids
         ⟨[], none⟩ now = ok (some s, ⟨[], none⟩) ∧ s.cx.device_ip_mtu = 1500#u32 :=
   standard_bare_ip_interface_constructor bareIpLoopbackDevice ⟨[], none⟩ true sources ports ipv4Ids now rfl
 

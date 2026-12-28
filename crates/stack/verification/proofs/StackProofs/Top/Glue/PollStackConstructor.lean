@@ -9,6 +9,7 @@ import StackProofs.Lemmas.IpLayerAnswers
 import IpLayer.Lemmas.Pmtu
 import IpLayer.Top.NoAddresses
 import IpLayer.Lemmas.Host.IsDirect4Loop
+import StackProofs.Lemmas.StandardMessages
 
 /-! # When `Stack::new` makes a stack
 
@@ -232,10 +233,10 @@ of 68 to 1500 octets, with a hardware address a station may have. -/
 theorem standard_stack_constructor (medium : fictionet_layer_link.Medium) (address : Array U8 6#usize)
     {mtu : Usize} (low : 68 ≤ mtu.val) (high : mtu.val ≤ 1500) (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : U64)
     (valid : LinkEffect.isInvalidEthAddress medium address = false) :
-    ∃ stack, Stack.new 7172#usize 6000#usize medium address mtu sources ipv4Ids now = ok (some stack) := by
-  have message : (6000#usize : Usize).val / 4 = 1500 := by decide
+    ∃ stack, Stack.new 7172#usize standardMessages medium address mtu sources ipv4Ids now = ok (some stack) := by
+  have message : (standardMessages : Usize).val / 4 = 1500 := by decide
   have data : IpEffect.dataIn (7172#usize : Usize).val = 1480 := by decide
-  obtain ⟨made, run, suits⟩ := stack_new_answers 7172#usize 6000#usize medium address mtu sources ipv4Ids now
+  obtain ⟨made, run, suits⟩ := stack_new_answers 7172#usize standardMessages medium address mtu sources ipv4Ids now
   rw [message, data] at suits
   obtain ⟨stack, rfl⟩ := Option.isSome_iff_exists.mp
     (suits.mpr ⟨low, valid, high, by decide, by omega, fun _ => by decide⟩)

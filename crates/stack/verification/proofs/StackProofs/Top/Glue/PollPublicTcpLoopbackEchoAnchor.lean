@@ -7,6 +7,7 @@ import FictionetStack.Groups.sockets_upper_SocketSet_finish_egress_poll
 import FictionetStack.Groups.sockets_tcp_TcpSockets_any_leaving_loop
 import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 import StackProofs.Top.Glue.TcpPullQuiet
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Bare-IP loopback post-handshake anchor and `finish_egress_poll` helpers
 
@@ -27,7 +28,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 

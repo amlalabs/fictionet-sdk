@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeAckTx
 import StackProofs.Top.Glue.PollPublicTcpLoopbackWaitKept
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Bare-IP loopback TCP third poll: SYN-ACK ingress and bare ACK egress
 
@@ -19,7 +20,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 local notation:max "wireBytes" l:max => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
 
 private abbrev bRef := vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst

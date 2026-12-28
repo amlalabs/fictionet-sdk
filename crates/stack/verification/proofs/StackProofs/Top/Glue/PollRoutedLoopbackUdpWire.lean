@@ -5,6 +5,7 @@ import UdpLayer.Lemmas.Sim.Ready
 import Ipv4Write
 import CallTime
 import IpLayer.Effect.Host.CacheHop4
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Routed bare-IP loopback: UDP emit and IPv4 wrap
 
@@ -27,7 +28,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 private abbrev mem := vecUdpMemory .Off
 private abbrev Row := Socket (alloc.vec.Vec Meta) (alloc.vec.Vec U8)

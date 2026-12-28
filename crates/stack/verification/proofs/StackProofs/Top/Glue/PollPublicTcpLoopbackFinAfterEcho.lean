@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFourthFifthReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerFinFieldsReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinSecondReached
+import StackProofs.Lemmas.StandardMessages
 
 /-! The actual client FIN and the server's public ACK after the complete echo. -/
 
@@ -12,7 +13,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 /-- The two public close polls share the socket set, interface and first FIN
 frame produced by the actual fifth echo. -/

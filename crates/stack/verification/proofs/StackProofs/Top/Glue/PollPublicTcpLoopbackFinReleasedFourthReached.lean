@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackFinClientReverseReady
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReverseIngress
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReverseAckReady
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinFourthPoll
+import StackProofs.Lemmas.StandardMessages
 
 /-! The server's reverse FIN reaches the original client on the released table. -/
 
@@ -14,7 +15,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 /-- The actual FIN from the third public poll enters the client row left by
 the earlier ACK. Its ACK covers exactly the client's one-byte FIN. -/

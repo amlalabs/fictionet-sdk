@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAcceptRearmed
 import StackProofs.Top.Glue.PollPublicTcpLoopbackCloseSpec
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Native sweep and reuse with a wildcard rearmed listener -/
 
@@ -11,7 +12,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-local notation "LoopbackState" => (AppVecState 7172#usize 6000#usize BareIpLoopbackState)
+local notation "LoopbackState" => (AppVecState 7172#usize standardMessages BareIpLoopbackState)
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 private abbrev tcpRows := vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 

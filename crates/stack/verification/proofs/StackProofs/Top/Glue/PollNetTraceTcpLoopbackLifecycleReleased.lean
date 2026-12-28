@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedComplete
 import StackProofs.Top.Glue.PollPublicTcpLifecycleServer
 import StackProofs.Top.Glue.ClockedSocketsSelf
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollWhole
+import StackProofs.Lemmas.StandardMessages
 
 /-! # The end with the accepted socket released
 
@@ -55,7 +56,7 @@ private theorem no_free_row {ss : AppVecSockets} {server client : LoopbackTcpRow
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj view)
     rfl
 
-variable {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets} {packet : Slice U8}
+variable {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets} {packet : Slice U8}
   {sent : LoopbackTcpRow} {spare : Option (LoopbackTcpRow × sockets.TcpEntry)}
   {client : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
   {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent (spare.map Prod.fst) client out serverEnd}

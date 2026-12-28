@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFourthFifthReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckPredictedTake
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckQuietReadback
 import TcpLayer.Lemmas.Flight.FinHistory
+import StackProofs.Lemmas.StandardMessages
 
 /-! The actual first FIN sender holds the native advancing-ACK inputs. -/
 
@@ -86,7 +87,7 @@ structure LoopbackFirstFinClientAckFields (sent : LoopbackTcpRow) : Prop where
 /-- The exact reached first FIN sends one control sequence number from the
 same drained client, with its retained ring, flight, scoreboard and clocks. -/
 theorem LoopbackTcpEchoFourthFifth.first_fin_client_ack_fields
-    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets} {packet out : Slice U8}
+    {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets} {packet out : Slice U8}
     {sentServer : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {clientHandle : sockets.TcpHandle} {serverEnd : U64}
     (echo : LoopbackTcpEchoFourthFifth ifc ss packet sentServer extra clientHandle out serverEnd)

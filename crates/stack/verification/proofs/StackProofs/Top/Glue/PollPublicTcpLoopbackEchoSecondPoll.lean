@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoAckPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataReceive
+import StackProofs.Lemmas.StandardMessages
 
 /-! # The public server ACK poll from the exact first data frame and reached native row -/
 
@@ -11,7 +12,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 /-- The exact native receive row has an owed ACK and retains the old right edge.
 Its smaller receive window follows from advancing RCV.NXT by six. -/

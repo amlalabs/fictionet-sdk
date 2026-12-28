@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAcceptRearmed
 import StackProofs.Top.Glue.PollPublicTcpLoopbackInitialReports
+import StackProofs.Lemmas.StandardMessages
 
 /-! Report state of the actual rearmed listener on the reached three-slot table. -/
 
@@ -14,7 +15,7 @@ namespace StackGlue.Poll
 variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
 variable {id : U32} {tcpKey udpKey : Array U8 32#usize} {serverPort clientPort : U16}
 variable {handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort}
-variable {after : AppVecState 7172#usize 6000#usize BareIpLoopbackState} {listening : LoopbackTcpRow}
+variable {after : AppVecState 7172#usize standardMessages BareIpLoopbackState} {listening : LoopbackTcpRow}
 
 /-- The rearm's actual native LISTEN and ACK-delay configuration preserve
 the spare row's constructor-initialized report buffer. -/

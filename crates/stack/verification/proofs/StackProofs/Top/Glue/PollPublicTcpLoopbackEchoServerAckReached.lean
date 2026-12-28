@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAcceptRearmedEcho
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckHotMask
+import StackProofs.Lemmas.StandardMessages
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpLayerTopInv TcpLayerTopDataRing
@@ -11,7 +12,7 @@ namespace StackGlue.Poll
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 /-- Six received octets advance the server's ACK while retaining the right edge. -/
 theorem loopback_echo_reached_server_ack_fields
@@ -170,7 +171,7 @@ variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {
 theorem bare_ip_loopback_tcp_echo_second_after_rearm_with_server_name
     (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort) :
-    ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
+    ∃ (after : AppVecState 7172#usize standardMessages BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =
@@ -227,7 +228,7 @@ theorem bare_ip_loopback_tcp_echo_second_after_rearm_with_server_name
 theorem bare_ip_loopback_tcp_echo_second_after_rearm
     (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort) :
-    ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
+    ∃ (after : AppVecState 7172#usize standardMessages BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =

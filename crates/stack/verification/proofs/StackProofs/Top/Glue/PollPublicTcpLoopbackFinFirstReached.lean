@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinEchoReadback
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoOptionsPair
 import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
+import StackProofs.Lemmas.StandardMessages
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpEffect
@@ -10,7 +11,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 /-- Recover the actual entry read by successful native handle lookup. -/
 private theorem entry_of_loopback_client_lookup

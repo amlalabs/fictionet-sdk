@@ -6,6 +6,7 @@ import TcpLayer.Top.Calls.Sizes
 import UdpLayer.Top.New
 import TcpLayer.Top.Calls.InUse
 import StackProofs.Effect.Stack.SocketSetNew
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Constructive two-row owned TCP `SocketSet` and pair-addition fixture
 
@@ -189,8 +190,8 @@ distinct server (`row = 0`) and client (`row = 1`) handles. -/
 structure BareIpLoopbackTcpPairFixture
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) where
-  iface0 : iface.InterfaceOf 7172#usize 6000#usize
-  iface1 : iface.InterfaceOf 7172#usize 6000#usize
+  iface0 : iface.InterfaceOf 7172#usize standardMessages
+  iface1 : iface.InterfaceOf 7172#usize standardMessages
   closedRow : LoopbackTcpRow
   tcp0 : AppVecTcpHost
   tcp1 : AppVecTcpHost
@@ -202,7 +203,7 @@ structure BareIpLoopbackTcpPairFixture
   client : sockets.TcpHandle
   tag : U64
   ifaceNew :
-    iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ipv4Ids
+    iface.InterfaceOf.new 7172#usize standardMessages bareIpLoopbackDevice none sources ports ipv4Ids
       ⟨[], none⟩ stamp = ok (some iface0, ⟨[], none⟩)
   ifaceSetIpAddrs : iface.InterfaceOf.give_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1)
   addressing : iface1.cx.addressing = bareIpLoopbackAddressing
@@ -450,8 +451,8 @@ distinct server (`row = 0`) and client (`row = 1`) handles. -/
 structure BareIpLoopbackTcpThreeFixture
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) where
-  iface0 : iface.InterfaceOf 7172#usize 6000#usize
-  iface1 : iface.InterfaceOf 7172#usize 6000#usize
+  iface0 : iface.InterfaceOf 7172#usize standardMessages
+  iface1 : iface.InterfaceOf 7172#usize standardMessages
   closedRow : LoopbackTcpRow
   tcp0 : AppVecTcpHost
   tcp1 : AppVecTcpHost
@@ -463,7 +464,7 @@ structure BareIpLoopbackTcpThreeFixture
   client : sockets.TcpHandle
   tag : U64
   ifaceNew :
-    iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ipv4Ids
+    iface.InterfaceOf.new 7172#usize standardMessages bareIpLoopbackDevice none sources ports ipv4Ids
       ⟨[], none⟩ stamp = ok (some iface0, ⟨[], none⟩)
   ifaceSetIpAddrs : iface.InterfaceOf.give_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1)
   addressing : iface1.cx.addressing = bareIpLoopbackAddressing

@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollNetTraceConcreteProfile
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeCold
 import StackProofs.Top.Glue.PollToldSockets
 import StackProofs.Top.Glue.PollUdpSizesUnread
+import StackProofs.Lemmas.StandardMessages
 
 /-! # A public trace that a network really runs: one datagram from socket to socket
 
@@ -26,7 +27,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- Borrowed storage over the bare-IP loopback. -/
-abbrev LoopbackNet : PublicProfile := .borrowed 7172#usize 6000#usize bareIpLoopbackDevice .Off
+abbrev LoopbackNet : PublicProfile := .borrowed 7172#usize standardMessages bareIpLoopbackDevice .Off
 
 local notation:max "wire" l:max => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
 

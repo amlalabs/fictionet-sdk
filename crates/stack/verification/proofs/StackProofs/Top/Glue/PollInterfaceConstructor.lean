@@ -2,6 +2,7 @@ import CodecMeaning
 import LinkLayer.Top.StationAddressRead
 import StackProofs.Top.Glue.PollStackConstructor
 import StackProofs.Top.Glue.PollReceivePrep
+import StackProofs.Lemmas.StandardMessages
 
 /-! # When `InterfaceOf::new` makes an interface
 
@@ -157,7 +158,7 @@ theorem interface_new_some {D : Type} {R MB : Usize} {driver : device.Device D} 
   exact ⟨caps, capable, suits.mp rfl, rfl, starts, mtu⟩
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 /-- Successful device capability readback and a valid 1500-byte link
 configuration give an actual public interface at the standard arenas. -/

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerFinalAckReached
+import StackProofs.Lemmas.StandardMessages
 
 /-! Preserved native FIN receive inputs at the server's third echo poll. -/
 
@@ -31,7 +32,7 @@ structure LoopbackEchoServerFinBeforeAck (row : LoopbackTcpRow) : Prop where
 /-- Carry the ordinary server fields through the exact receive, consume and
 third native send, and bound the resulting positions using the handshake. -/
 theorem loopback_echo_third_sent_server_fin_fields
-    {firstIfc thirdIfc : iface.InterfaceOf 7172#usize 6000#usize}
+    {firstIfc thirdIfc : iface.InterfaceOf 7172#usize standardMessages}
     {firstSockets thirdSockets : AppVecSockets} {clientHandle : sockets.TcpHandle} {packet : Slice U8}
     {host : AppVecTcpHost} {base client clientAcked : LoopbackTcpRow}
     {extra : Option LoopbackTcpRow} {serverPort clientPort : U16}
@@ -111,7 +112,7 @@ theorem bare_ip_loopback_third_echo_server_fin_fields
     {p2 : BareIpLoopbackPoll2SynAckOutcome distinct p1}
     {p3 : BareIpLoopbackPoll3AckOutcome p2}
     (p4 : BareIpLoopbackTcpEstablishedOutcome p3)
-    {firstIfc thirdIfc : iface.InterfaceOf 7172#usize 6000#usize}
+    {firstIfc thirdIfc : iface.InterfaceOf 7172#usize standardMessages}
     {firstSockets thirdSockets : AppVecSockets} {packet : Slice U8}
     {host : AppVecTcpHost} {client clientAcked : LoopbackTcpRow}
     (first : LoopbackTcpEchoFirstPoll firstIfc firstSockets f.client
@@ -138,7 +139,7 @@ theorem bare_ip_loopback_three_third_echo_server_fin_fields
     {p3 : BareIpLoopbackThreePoll3Outcome p2}
     (p4 : BareIpLoopbackThreeTcpEstablishedOutcome p3)
     (timers : LoopbackFinalAckServerTimers p4.server serverPort clientPort)
-    {firstIfc thirdIfc : iface.InterfaceOf 7172#usize 6000#usize}
+    {firstIfc thirdIfc : iface.InterfaceOf 7172#usize standardMessages}
     {firstSockets thirdSockets : AppVecSockets} {packet : Slice U8}
     {host : AppVecTcpHost} {client clientAcked spare : LoopbackTcpRow}
     (first : LoopbackTcpEchoFirstPoll firstIfc firstSockets f.client

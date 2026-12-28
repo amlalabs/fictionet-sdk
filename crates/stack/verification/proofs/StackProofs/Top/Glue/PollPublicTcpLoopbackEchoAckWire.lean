@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoAckPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckWire
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Native raw ACK words read from the exact emitted echo ACK frame -/
 
@@ -11,7 +12,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 /-- Decode the actual public echo ACK's IPv4 payload with the native raw word
 reads used by the advancing ACK path. -/

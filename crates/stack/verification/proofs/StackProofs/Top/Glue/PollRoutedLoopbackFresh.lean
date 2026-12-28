@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Routed bare-IP loopback: the freshly built stack
 
@@ -13,7 +14,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 /-- The readbacks of the freshly built bare-IP loopback stack that configure uses. -/
 structure RoutedFreshStack (s : Stack R0 MB0) : Prop where

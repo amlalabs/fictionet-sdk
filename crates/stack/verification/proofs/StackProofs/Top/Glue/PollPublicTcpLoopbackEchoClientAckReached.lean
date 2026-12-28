@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckFields
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFirstPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll3Ack
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll3Three
+import StackProofs.Lemmas.StandardMessages
 
 /-! The native handshake and first public data send supply the row used by
 the client's advancing ACK. -/
@@ -17,7 +18,7 @@ namespace StackGlue.Poll
 native sequence, storage, timer and congestion state read by the incoming
 advancing ACK. The prior pure ACK's field record comes from the handshake. -/
 theorem loopback_echo_first_sent_client_ack_fields
-    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
+    {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
     {server quiet : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {clientPort serverPort : U16} {cliIss cliNext srvIss srvNext srvEdge : U64}
     (opened : LoopbackClientQuietEstabFields quiet serverPort clientPort
@@ -185,7 +186,7 @@ theorem bare_ip_loopback_three_first_echo_client_ack_fields
 /-- The first data send's actual retransmit deadline is finite. The other
 reply prerequisites come from the same native handshake row and sent frame. -/
 theorem loopback_echo_first_sent_client_reply_before_ack
-    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
+    {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
     {server quiet : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {clientPort serverPort : U16} {cliIss cliNext srvIss srvNext srvEdge sentSeq : U64}
     (opened : LoopbackClientQuietEstabFields quiet serverPort clientPort

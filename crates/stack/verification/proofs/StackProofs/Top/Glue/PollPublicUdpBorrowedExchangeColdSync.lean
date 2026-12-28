@@ -7,6 +7,7 @@ import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Stack.Sizes
 import StackProofs.Effect.Stack.Sources
+import StackProofs.Lemmas.StandardMessages
 
 /-! # The word of the loopback's address, on borrowed sockets
 
@@ -23,7 +24,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 
 private abbrev borrowUdpMem := borrowUdpMemory .Off
 private abbrev borrowUdpSockMem := borrowUdpSocketsMemory .Off

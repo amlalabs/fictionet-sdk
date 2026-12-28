@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackLift
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedThirdReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinLastAckReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinNormalPull
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Exact fourth-wire receipt and native close report pull -/
 
@@ -13,7 +14,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (6000#usize)
+local notation "MB0" => (standardMessages)
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
 def loopbackLastAckReceivedHost (before : AppVecTcpHost) (closed receiver : LoopbackTcpRow)

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerAckReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerApplication
+import StackProofs.Lemmas.StandardMessages
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpLayerTopInv
@@ -69,7 +70,7 @@ theorem loopback_echo_reached_server_initial_fields
 /-- Native server peek, too-large consume refusal, send and exact consume
 operate on the same second-poll socket set and retained six-byte receive. -/
 theorem loopback_echo_server_application_from_reached_ack
-    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
+    {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
     {row client : LoopbackTcpRow} {extra : Option LoopbackTcpRow} {clientPort serverPort : U16}
     {clientSeq serverSeq : U64}
     (first : LoopbackTcpEchoFirstPoll ifc ss hClient { row with settings.ack_delay_ms := 0#u64 }
@@ -161,7 +162,7 @@ theorem bare_ip_loopback_tcp_echo_server_app_after_rearm
     (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
     (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length) :
-    ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
+    ∃ (after : AppVecState 7172#usize standardMessages BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =

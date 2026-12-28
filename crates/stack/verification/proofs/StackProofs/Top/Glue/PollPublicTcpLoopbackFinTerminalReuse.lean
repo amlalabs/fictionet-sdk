@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackCloseSpec
 import StackProofs.Top.Glue.PollPublicNetListenerAdd
+import StackProofs.Lemmas.StandardMessages
 
 /-! Native terminal sweep and same-slot reuse in either reached TCP arena. -/
 
@@ -226,7 +227,7 @@ def loopbackTerminalFinishInput (postPull : AppVecSockets) : AppVecSockets :=
 /-- The fifth actual close poll returns the swept sockets. The subsequent
 native allocation consumes precisely that poll result. -/
 structure LoopbackTcpFifthCloseReuse
-    (ifc : iface.InterfaceOf 7172#usize 6000#usize) (ss postPull : AppVecSockets)
+    (ifc : iface.InterfaceOf 7172#usize standardMessages) (ss postPull : AppVecSockets)
     (packet : Slice U8) (old client : sockets.TcpHandle)
     (spare : Option (LoopbackTcpRow × sockets.TcpEntry))
     (start : LoopbackTcpTerminalPreSweep (loopbackTerminalFinishInput postPull) old client spare) where
@@ -238,7 +239,7 @@ structure LoopbackTcpFifthCloseReuse
 /-- Assemble the fifth public poll from its exact native receive/pull,
 quiescent scheduler, and the same native terminal finish and allocation. -/
 theorem bare_ip_loopback_tcp_fifth_close_poll_and_reuse
-    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss received postPull : AppVecSockets}
+    {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss received postPull : AppVecSockets}
     {packet : Slice U8} {old client : sockets.TcpHandle}
     {spare : Option (LoopbackTcpRow × sockets.TcpEntry)}
     (prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem ifc
