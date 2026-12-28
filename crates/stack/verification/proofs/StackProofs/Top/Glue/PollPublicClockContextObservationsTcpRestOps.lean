@@ -382,25 +382,22 @@ theorem TcpHostIdle.held_text_waits (law : RowsLawful rowOps) {host next : Tcp T
     let at_ (rows : C) : Tcp TM B G C O :=
       { host with text_untimed := false, clock := TcpLayerStepClock.effNow host now, rows }
     suffices ∀ {n i : Usize} {rows last : C},
-        Loop.LoopFold n (TcpEffect.HeldTextStep mem (TcpLayerStepClock.effNow host now)) i rows last →
+        Loop.LoopFold n (TcpEffect.HeldTextStep mem host.key host.micros (TcpLayerStepClock.effNow host now)) i rows last →
         (rowOps).count rows = ok n → TcpHostIdle mem (at_ rows) → TcpHostIdle mem (at_ last) from
       this walk counted (idle.of_rows mem (.refl mem _) rfl rfl id high below)
     intro n i rows last walk counted idle
     induction walk with
     | done => exact idle
-    | @step i _ rows _ _ inside one _ _ rest =>
-      obtain @⟨slot, back, borrowed⟩ := one
-      have reported : TcpRowsReported mem rows
-          (back (slot.map (TcpEffect.heldRow (TcpLayerStepClock.effNow host now)))) := by
-        refine (reported_write law borrowed ?_).1
-        cases slot with
-        | none => exact .inl ⟨rfl, rfl⟩
-        | some row =>
+    | @step i _ rows turned _ inside one _ _ rest =>
+      have reported : TcpRowsReported mem rows turned := by
+        cases one with
+        | vacant borrowed => exact (reported_write law borrowed (.inl ⟨rfl, rfl⟩)).1
+        | @row row _ _ borrowed held =>
           obtain ⟨_, _, read, again⟩ := law.1 rows i
           obtain ⟨rfl, -⟩ := Library.ok_pair_inj (borrowed.symm.trans again)
-          obtain ⟨_, held⟩ := TcpTop.heldRow_quiet mem (idle.sound.row i row read)
-            (idle.rest.rows n i row counted inside read).1.owes (TcpLayerStepClock.effNow host now)
-          exact .inr ⟨row, _, rfl, rfl, held ▸ .clocked _⟩
+          obtain ⟨_, rfl⟩ := TcpTop.heldRow_quiet mem (idle.sound.row i row read)
+            (idle.rest.rows n i row counted inside read).1.owes held
+          exact (reported_write law borrowed (.inr ⟨row, _, rfl, rfl, .clocked _⟩)).1
       exact rest (reported.count.trans counted) (idle.of_rows mem reported rfl rfl id .rfl idle.sound.clock)
 
 end Operations

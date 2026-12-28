@@ -1,4 +1,5 @@
 import StackProofs.Effect.Sockets.EndEgressPoll
+import StackProofs.Effect.Sockets.FinishPoll
 import StackProofs.Top.Glue.LoopBegun
 import StackProofs.Top.Glue.PollNetTraceIpPollsRan
 import StackProofs.Top.Glue.PollNetTraceWriteProducerMedium
@@ -41,6 +42,10 @@ structure IntakeKept (p : PublicProfile) (Entered Synced Held : Stack p.R p.MB �
   acquiring : ∀ {a b ss active}, Held a ss → Stack.set_acquiring4 a active = ok b → Held b ss
   frame : ∀ {a b ss after octets}, Held a ss → Stack.deliver_frame (socketUpper p.tcp p.udp) a ss octets = ok (b, after) →
     Held b after
+  /-- Where TCP is asked for no more, its text waits. -/
+  textWaits : ∀ {a ss host}, Held a ss →
+    fictionet_layer_tcp.Tcp.held_text_waits p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host a.last_now = ok host →
+    Held a { ss with tcp := { ss.tcp with host } }
   finish : ∀ {a ss after swept}, Held a ss →
     sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp ss = ok (swept, after) → Held a after
   /-- The table around TCP may change. -/
@@ -67,10 +72,7 @@ structure PollKept (p : PublicProfile) (medium : fictionet_layer_link.Medium) (R
   /-- At the end of a phase the lookups have their turn. -/
   lookups : ∀ {s next : p.State}, LookupsTurn p.tcp p.udp s next → Held s.ifaceState.stack s.sockets →
     Held next.ifaceState.stack next.sockets
-  /-- At a full device TCP's text waits, and its timers run. -/
-  textWaits : ∀ {a ss host}, Held a ss →
-    fictionet_layer_tcp.Tcp.held_text_waits p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host a.last_now = ok host →
-    Held a { ss with tcp := { ss.tcp with host } }
+  /-- At a full device TCP's timers run. -/
   runTimers : ∀ {a ss host}, Held a ss →
     fictionet_layer_tcp.Tcp.run_timers p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host a.last_now = ok host →
     Held a { ss with tcp := { ss.tcp with host } }
@@ -156,9 +158,9 @@ theorem poll_ingress_single {answer : iface.PollIngressSingleResult}
       exact kept.again.prepare (kept.pull (kept.entry clocked (.acquiring other boot prepare)) pull) again
   have finished {a : Stack p.R p.MB} {ss last : p.Sockets} {swept : Bool} (held : Held a ss)
       (finish : sockets.upper.SocketSet.finish_poll p.tcp p.udp ss a.last_now = ok (swept, last)) : Held a last := by
-    unfold sockets.upper.SocketSet.finish_poll at finish
-    refine kept.finish ?_ finish
-    exact kept.table held rfl
+    obtain ⟨host, waits, sweep⟩ := StackEffect.socketSet_finish_poll_iff.mp finish
+    have waited := kept.table (next := { ss.tcp with host, now := a.last_now }) (kept.textWaits held waits) rfl
+    exact kept.finish waited sweep
   cases receive with
   | empty _ _ finish => exact kept.mark (finished first finish)
   | @frame _ _ _ opened delivered closed _ _ _ _ _ _ _ _ _ _ enter deliver leave _ pull finish _ =>

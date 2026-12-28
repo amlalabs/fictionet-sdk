@@ -48,6 +48,9 @@ structure WaitsIntake (p : PublicProfile) (Before Waits : Stack p.R p.MB → p.S
     Waits a after
   pull : ∀ {a ss after}, Before a ss →
     sockets.upper.SocketSet.pull_transports p.tcp p.udp ss a.last_now = ok after → Waits a after
+  textWaits : ∀ {a ss host}, Waits a ss →
+    fictionet_layer_tcp.Tcp.held_text_waits p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host a.last_now = ok host →
+    Waits a { ss with tcp := { ss.tcp with host } }
   finish : ∀ {a ss after swept}, Waits a ss →
     sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp ss = ok (swept, after) → Waits a after
 
@@ -56,9 +59,6 @@ structure WaitsKept (p : PublicProfile) (Before Waits : Stack p.R p.MB → p.Soc
     extends WaitsIntake p Before Waits where
   pulled : ∀ {s : p.State} {set}, Waits s.ifaceState.stack s.sockets → udpPulled p.udp s = ok set →
     Waits s.ifaceState.stack set
-  textWaits : ∀ {a ss host}, Waits a ss →
-    fictionet_layer_tcp.Tcp.held_text_waits p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host a.last_now = ok host →
-    Waits a { ss with tcp := { ss.tcp with host } }
   runTimers : ∀ {a ss host}, Waits a ss →
     fictionet_layer_tcp.Tcp.run_timers p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host a.last_now = ok host →
     Waits a { ss with tcp := { ss.tcp with host } }
@@ -192,6 +192,7 @@ theorem intake : IntakeKept p (WaitsEntered Before) (WaitsInStep Before) (WaitsI
   acquiring held run := ⟨held.same (set_acquiring4_keeps_config_gen run) rfl, kept.untold held.waits (.set_acquiring4 run)⟩
   frame held run := ⟨held.same (deliver_frame_keeps_config_gen _ run).1 (deliver_frame_upper_run run).keeps_config_gen,
     kept.frame held.waits run⟩
+  textWaits held run := ⟨held.same rfl rfl, kept.textWaits held.waits run⟩
   finish held run := ⟨held.same rfl (finish_egress_poll_keeps_config_gen run), kept.finish held.waits run⟩
 
 end WaitsIntake
@@ -213,7 +214,6 @@ theorem WaitsKept.polls (kept : WaitsKept p Before Waits) (medium : fictionet_la
     cases turned with
     | turn _ stays => exact ⟨held.same rfl rfl, kept.untold held.waits ⟨.refl _, .refl _, rfl, stays, rfl, id⟩⟩
     | told _ _ told => exact ⟨held.same rfl (unblocked_keeps_config_gen told), kept.told held.waits told _⟩
-  textWaits held run := ⟨held.same rfl rfl, kept.textWaits held.waits run⟩
   runTimers held run := ⟨held.same rfl rfl, kept.runTimers held.waits run⟩
   reported held run := ⟨held.same rfl (by obtain ⟨_, _, _, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp run; rfl),
     kept.reported held.waits run⟩

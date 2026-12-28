@@ -167,7 +167,7 @@ theorem step (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {befo
   | sync_sockets ran => exact frame.entry.polled.phase.sync_sockets ran start
   | @poll _ _ _ _ s dev _ _ _ ran => exact frame.entry.polled.poll (start := ⟨s, dev, before⟩) ran start
   | @poll_ingress_single _ _ _ _ s dev _ _ _ ran =>
-    exact frame.entry.polled.phase.poll_ingress_single frame.entry.polled.finish_egress_poll (start := ⟨s, dev, before⟩) ran start
+    exact frame.entry.polled.phase.poll_ingress_single frame.entry.polled.finish_poll (start := ⟨s, dev, before⟩) ran start
   | @poll_egress _ _ _ _ s dev _ _ _ ran =>
     exact frame.entry.polled.poll_egress (start := ⟨s, dev, before⟩) ran start
   | poll_maintenance ran => exact frame.entry.polled.phase.poll_maintenance ran start

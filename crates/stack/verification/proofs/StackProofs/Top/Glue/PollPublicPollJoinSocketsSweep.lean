@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinSocketsRan
 import StackProofs.Top.Glue.PollPublicPollJoinReportsTcp
 import StackProofs.Top.Glue.PollPublicPollJoinArrivalMark
 
-/-! # The laws of the sweep and of the end of `poll_ingress_single` -/
+/-! # The law of the sweep -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -114,14 +114,14 @@ theorem public_sweep_law (p : PublicProfile) : PublicSweepLaw p := by
     exact now_.trans clocked
   · exact sweep run clocked
 
-/-- The clock the TCP table keeps is no part of the layer. -/
-theorem public_finish_poll_law (p : PublicProfile) : PublicFinishPollLaw p := by
-  intro before tick swept next run clocked m at_ synced
-  unfold sockets.upper.SocketSet.finish_poll at run
+/-- The sweep with the TCP table set to the clock of the stack. That clock is no part of the layer. -/
+theorem public_clocked_sweep_ran {before : p.State} {swept : Bool} {next : p.Sockets}
+    (run : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp { before.sockets with
+      tcp := { before.sockets.tcp with now := before.ifaceState.stack.last_now } } = ok (swept, next)) :
+    PublicSyncedStep p PublicBookStill before (before.withSockets next) (swept = true) := by
+  intro m at_ synced
   obtain ⟨frame, _, ran, quiet, told, reports⟩ := finish_egress_poll_ran m.base.mtu run
   rw [frame]
-  change TcpHostRan _ _ _ _ tick _ _ _ at ran
-  rw [clocked] at ran
   exact ((at_.tcpRan (next := next.tcp) synced ran quiet told reports).weaken (fun _ h => h)
     fun _ _ _ h => ⟨h.1, h.2.1⟩).arrivalMark false
 
@@ -137,7 +137,7 @@ theorem public_swept_reached {p : PublicProfile} {before : p.State} {swept : Boo
   exact ⟨last, base, PublicPollAt.arrivalMark there false, mtu⟩
 
 #print axioms public_sweep_law
-#print axioms public_finish_poll_law
+#print axioms public_clocked_sweep_ran
 #print axioms public_swept_reached
 
 end StackGlue.Poll

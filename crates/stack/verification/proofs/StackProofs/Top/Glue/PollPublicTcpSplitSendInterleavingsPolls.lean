@@ -7,10 +7,8 @@ import StackProofs.Top.Glue.PollPublicTcpSplitSendClockedFrame
 
 /-! # The three poll calls and a room that stands
 
-`poll` and `poll_egress` always end with `finish_egress_poll`, and `poll_ingress_single`
-with `finish_poll` when the device had a frame. The room stood, so both marks are set when
-that step runs, and it moves the poll count past the room's. With no frame
-`poll_ingress_single` ends before that step, and the room stands after it. -/
+Each ends with the sweep `finish_egress_poll`, `poll_ingress_single` with or without a frame.
+The room stood, so both marks are set when that step runs, and it moves the poll count past the room's. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Storage
@@ -41,9 +39,9 @@ theorem poll_maintenance_frame (laws : TcpStorageLaws TcpMem) (entries : SliceLa
 
 /-- The end of a poll, over a table whose marks are those of a room that stood. -/
 theorem TcpRoomStands.over_by_finish {laws : TcpStorageLaws TcpMem} (law : SliceLawful EntriesRef EntriesMut)
-    {loan : TcpRoomLoan} {start : TcpSocks} {before after : Socks} {moment : U64} {changed : Bool}
+    {loan : TcpRoomLoan} {start : TcpSocks} {before after : Socks} {changed : Bool}
     (stands : TcpRoomStands tcp laws loan start) (marks : TcpSlotMarks tcp loan.slot start before.tcp)
-    (ran : sockets.upper.SocketSet.finish_poll tcp udp before moment = ok (changed, after)) :
+    (ran : sockets.upper.SocketSet.finish_egress_poll tcp udp before = ok (changed, after)) :
     TcpRoomOver tcp loan after.tcp := by
   obtain ⟨entry, selected, _, _, count⟩ := stands.entry
   obtain ⟨entries, read, at_⟩ := selected.read
@@ -52,7 +50,7 @@ theorem TcpRoomStands.over_by_finish {laws : TcpStorageLaws TcpMem} (law : Slice
     ⟨tcpSockets_row_of_ok_iff.mpr ⟨entries', entry', read',
       UScalar.eq_of_val_eq (selected.row.trans (u32_cast_usize_val _).symm), at', tag.trans selected.tag⟩,
       selected.row, ⟨entries', read', at'⟩, tag.trans selected.tag⟩
-  obtain ⟨epoch, rooms, _⟩ := socketSet_finish_poll_rooms law ran
+  obtain ⟨epoch, rooms, _⟩ := socketSet_finish_egress_poll_rooms law ran
   obtain ⟨_, last, _, same⟩ := rooms.selects selected'
   refine .pollEnded last (same.trans (count'.trans count)) ?_
   rw [epoch]
@@ -64,13 +62,13 @@ theorem TcpRoomStands.over_by_finish {laws : TcpStorageLaws TcpMem} (law : Slice
 marks stay. -/
 def TcpSlotPolled (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (slot : Usize) (before after : TcpSocks) : Prop :=
-  ∃ (last : Socks) (moment : U64) (changed : Bool) (ended : Socks), TcpSlotMarks tcp slot before last.tcp ∧
-    sockets.upper.SocketSet.finish_poll tcp udp last moment = ok (changed, ended) ∧ ended.tcp = after
+  ∃ (last : Socks) (changed : Bool) (ended : Socks), TcpSlotMarks tcp slot before last.tcp ∧
+    sockets.upper.SocketSet.finish_egress_poll tcp udp last = ok (changed, ended) ∧ ended.tcp = after
 
 theorem TcpRoomStands.over_by_polled {laws : TcpStorageLaws TcpMem} (law : SliceLawful EntriesRef EntriesMut)
     {loan : TcpRoomLoan} {before after : TcpSocks} (stands : TcpRoomStands tcp laws loan before)
     (polled : TcpSlotPolled tcp udp loan.slot before after) : TcpRoomOver tcp loan after := by
-  obtain ⟨_, _, _, _, marks, ran, rfl⟩ := polled
+  obtain ⟨_, _, _, marks, ran, rfl⟩ := polled
   exact stands.over_by_finish law marks ran
 
 /-- After a finished poll the room at the place is older than the poll count. -/
@@ -82,9 +80,9 @@ theorem TcpSlotPolled.old (law : SliceLawful EntriesRef EntriesMut) {slot : Usiz
       before.touched = true ∧ before.room_given = true) :
     ∃ entries' entry', (EntriesRef).as_ref after.entries = ok entries' ∧ entries'[slot]? = some entry' ∧
       (entry'.room ≠ 0#usize → entry'.room_epoch.val < after.epoch.val) := by
-  obtain ⟨last, _, _, _, marks, ran, rfl⟩ := polled
+  obtain ⟨last, _, _, marks, ran, rfl⟩ := polled
   obtain ⟨entries₁, entry₁, read₁, at₁, room₁, count₁, -, -⟩ := marks.entry entries entry read at_
-  obtain ⟨epoch, rooms, -⟩ := socketSet_finish_poll_rooms law ran
+  obtain ⟨epoch, rooms, -⟩ := socketSet_finish_egress_poll_rooms law ran
   obtain ⟨entries', read', length, same⟩ := rooms entries₁ read₁
   have inside : slot.val < entries'.val.length :=
     Nat.lt_of_lt_of_eq (List.getElem?_eq_some_iff.mp at₁).1 length.symm
@@ -192,7 +190,16 @@ private theorem TcpSlotPolled.ended (laws : TcpStorageLaws TcpMem) (law : SliceL
   let ⟨told, kept, sweep⟩ := StackEffect.socketSet_end_egress_poll_keeps run
     (I := fun told => TcpSlotMarks tcp slot before told.tcp) marks
     fun tell => marks.trans (socketSet_pull_tcp_frame laws law slot tell).toTcpSlotMarks
-  ⟨told, told.tcp.now, _, _, kept, sweep, rfl⟩
+  ⟨told, _, _, kept, sweep, rfl⟩
+
+/-- The end of a poll for one frame: the walk of the rows that wait keeps the marks, and the sweep ends the poll. -/
+private theorem TcpSlotPolled.finished {slot : Usize} {before : TcpSocks} {mid after : Socks} {now : U64} {swept : Bool}
+    (marks : TcpSlotMarks tcp slot before mid.tcp)
+    (run : sockets.upper.SocketSet.finish_poll tcp udp mid now = ok (swept, after)) :
+    TcpSlotPolled tcp udp slot before after.tcp := by
+  obtain ⟨_, _, sweep⟩ := StackEffect.socketSet_finish_poll_iff.mp run
+  refine ⟨_, _, _, ?_, sweep, rfl⟩
+  exact marks.trans (TcpRoomMarksSame.marks ⟨rfl, rfl, rfl, id⟩)
 
 theorem tcpSlotPolled_poll (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut)
     (slot : Usize) {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}
@@ -282,11 +289,14 @@ theorem tcpSlotPolled_poll_ingress_single (laws : TcpStorageLaws TcpMem) (law : 
         (prepare_sockets_bootstrap_frame laws slot prepare)).trans
         (pull_phase_frame laws law slot pull)).trans (prepare_sockets_bootstrap_frame laws slot again)
   cases received with
-  | empty _ _ finish _ => exact ⟨_, _, _, _, kept.toTcpSlotMarks, finish, rfl⟩
+  | empty _ _ finish _ =>
+    have ended := TcpSlotPolled.finished kept.toTcpSlotMarks finish
+    exact ended
   | frame _ _ _ deliver _ _ pull finish _ =>
     have arrived : TcpSlotMarks tcp slot ready.sockets.tcp _ := (deliver_frame_marks deliver).marks
-    exact ⟨_, _, _, _, (kept.toTcpSlotMarks.trans arrived).trans
-      (pull_phase_frame laws law slot pull).toTcpSlotMarks, finish, rfl⟩
+    have ended := TcpSlotPolled.finished ((kept.toTcpSlotMarks.trans arrived).trans
+      (pull_phase_frame laws law slot pull).toTcpSlotMarks) finish
+    exact ended
 
 /-- `poll_ingress_single` ends the room, with or without a frame. -/
 theorem TcpRoomStands.over_by_poll_ingress_single {laws : TcpStorageLaws TcpMem}

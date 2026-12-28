@@ -48,6 +48,7 @@ mod neighbour_given_up;
 mod ninth_lookup;
 mod no_neighbour_place_free;
 mod no_poll_alloc;
+mod number_of_a_dial;
 mod odd_packets;
 mod one_refused_one_sent;
 mod owed_messages_after_poll;

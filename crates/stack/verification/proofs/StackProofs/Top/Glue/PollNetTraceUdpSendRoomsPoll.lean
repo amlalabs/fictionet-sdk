@@ -64,9 +64,7 @@ theorem UdpRoomsMade.sweep {before next : Socks} (rooms : UdpRoomsMade udp befor
 theorem UdpRoomsMade.finishPoll {before next : Socks} (rooms : UdpRoomsMade udp before.udp) {tick : U64} {swept : Bool}
     (ran : sockets.upper.SocketSet.finish_poll tcp udp before tick = ok (swept, next)) :
     UdpRoomsMade udp next.udp := by
-  unfold sockets.upper.SocketSet.finish_poll at ran
-  have same_ := udpFinishEgress_same ran
-  rw [same_]
+  rw [udpFinishPoll_same ran]
   exact rooms
 
 #print axioms UdpRoomsMade.slowSync

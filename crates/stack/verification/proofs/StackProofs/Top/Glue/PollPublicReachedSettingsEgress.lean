@@ -1,5 +1,6 @@
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Sockets.EndEgressPoll
+import StackProofs.Effect.Sockets.FinishPoll
 import StackProofs.Top.Glue.PollPublicReachedSettingsTable
 import StackProofs.Top.Glue.PollEgressPhase
 import StackProofs.Top.Glue.PollTcpTurn
@@ -254,6 +255,12 @@ theorem finish_egress_poll (frame : TcpPollFrame tcp I) {ss after : Socks} {swep
     · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
       exact frame.same mid ⟨rfl, rfl, rfl⟩
   · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact frame.same start ⟨rfl, rfl, rfl⟩
+
+/-- The end of a poll that takes one frame. -/
+theorem finish_poll (frame : TcpPollFrame tcp I) {ss after : Socks} {swept : Bool} {now : U64}
+    (run : sockets.upper.SocketSet.finish_poll tcp udp ss now = ok (swept, after)) (start : I ss.tcp) : I after.tcp :=
+  let ⟨_, _, sweep⟩ := StackEffect.socketSet_finish_poll_iff.mp run
+  frame.finish_egress_poll sweep (frame.same start ⟨rfl, rfl, rfl⟩)
 
 /-- The end of a poll that sends: TCP's reports, then the sweep. -/
 theorem end_egress_poll (frame : TcpPollFrame tcp I) {ss after : Socks} {swept : Bool} {now : U64}

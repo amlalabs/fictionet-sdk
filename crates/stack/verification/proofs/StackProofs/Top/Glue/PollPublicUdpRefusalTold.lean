@@ -72,8 +72,7 @@ theorem poll_ingress_single_told {answer : iface.PollIngressSingleResult}
   cases calls.receive with
   | empty _ _ finish _ =>
     have entered := calls.entry
-    unfold sockets.upper.SocketSet.finish_poll at finish
-    rw [udpFinishEgress_same finish]
+    rw [udpFinishPoll_same finish]
     change ready.sockets.udp.udp.send_error = none
     generalize ready.ifaceState = s at entered
     generalize ready.sockets = ss at entered ⊢
@@ -81,10 +80,8 @@ theorem poll_ingress_single_told {answer : iface.PollIngressSingleResult}
     | matched _ pull | regular _ _ _ pull => exact pull_phase_told pull
     | acquiring _ _ _ pull again => exact prepare_bootstrap_told again (pull_phase_told pull)
   | frame _ _ _ _ _ _ pull finish _ =>
-    unfold sockets.upper.SocketSet.finish_poll at finish
-    have told := pull_phase_told pull
-    rw [udpFinishEgress_same finish]
-    exact told
+    rw [udpFinishPoll_same finish]
+    exact pull_phase_told pull
 
 #print axioms poll_told
 #print axioms poll_egress_told

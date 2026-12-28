@@ -27,6 +27,6 @@ theorem set_micros (micros : U64) : Tcp.set_micros mem s micros = ok { s with mi
 theorem TcpRel.withMicros (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) (micros : U64) :
     TcpRel mem laws config key cookieKey deviceMtu { s with micros } log h := by
   obtain ⟨kept, base, inv, names, waits, trace, agrees, accounted, held, due⟩ := rel
-  exact ⟨kept, base, inv.with_unread _ _ micros, { names with }, waits, trace, agrees, accounted, { held with }, due⟩
+  exact ⟨kept, base, inv.with_unread _ _ micros _, { names with }, waits, trace, agrees, accounted, { held with }, due⟩
 
 end TcpTop

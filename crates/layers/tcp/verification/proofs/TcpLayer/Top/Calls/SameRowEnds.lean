@@ -707,10 +707,8 @@ theorem SameRowEnds.of_held_text_waits (laws : TcpStorageLaws mem) {now : U64}
     obtain rfl := Library.ok_inj (((TcpEffect.held_text_waits_effect mem).mpr (.timed untimed)).symm.trans run)
     exact .refl s
   | true =>
-    exact sameRowEnds_of_rowsRel ((held_text_waits_walked laws untimed run).mono fun _ old _ hEq => by
-      subst hEq
-      obtain ⟨_, _, _, -, shape, -⟩ := TcpEffect.heldRow_shape (effNow s now) old
-      rw [shape]
+    exact sameRowEnds_of_rowsRel ((held_text_waits_walked laws untimed run).mono fun _ _ _ held => by
+      obtain ⟨_, _, _, _, _, _, _, _, -, -, rfl⟩ := held.frame
       exact .of_same)
 
 theorem SameRowEnds.of_run_timers (laws : TcpStorageLaws mem) {now : U64}

@@ -442,14 +442,12 @@ theorem QuietUnput.of_held_text_waits (laws : TcpStorageLaws mem) (quiet : Quiet
       | timed h => exact nomatch untimed.symm.trans h
       | walk => rw [effNow_val]; exact Nat.max_le.mpr ⟨by_, quiet.1⟩
     refine ⟨clockBound, fun row slot gen open_ => ?_⟩
-    obtain ⟨old, prior, rfl⟩ := rel.back nm.row row slot
-    obtain ⟨_, _, _, -, shape, -⟩ := TcpEffect.heldRow_shape (effNow s now) old
-    have genOld : old.generation = nm.generation := by rw [shape] at gen; exact gen
-    have openOld : old.incarnation.state ≠ .Closed := by rw [shape] at open_; exact open_
-    have ⟨owes, clear, wake⟩ := quiet.2 old prior genOld openOld
-    have same : TcpEffect.heldRow (effNow s now) old = old := by simp [TcpEffect.heldRow, owes]
-    rw [same]
-    exact ⟨owes, clear, wake⟩
+    obtain ⟨old, prior, held⟩ := rel.back nm.row row slot
+    have unput := quiet.2 old prior
+    obtain ⟨_, _, _, _, _, _, _, _, -, -, shape⟩ := held.frame
+    cases held with
+    | still => exact unput gen open_
+    | _ owes => rw [shape] at gen open_; exact nomatch (unput gen open_).1.symm.trans owes
 
 /-- Running timers at a time up to `t` leaves a quiet row untouched or closes a timed-out half-open row. -/
 theorem QuietUnput.of_run_timers (laws : TcpStorageLaws mem) (quiet : QuietUnput mem t nm s)

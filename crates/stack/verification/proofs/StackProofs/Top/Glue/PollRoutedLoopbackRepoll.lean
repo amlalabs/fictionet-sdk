@@ -142,8 +142,7 @@ theorem routed_readdress_poll_synced (s reconfigured : iface.InterfaceOf R0 MB0)
     settled.udpError settled.reports settled.tcpDeferred ready.noNotices ready.linkLater ready.sixCurrent
   have pulled2 := bare_ip_loopback_pull_after_receive reconfigured { synced with udp_quiet := true } x x rowsVal empty empty
     settled.udpError settled.reports settled.tcpDeferred ready.noNotices ready.linkLater ready.sixCurrent
-  have syncedIdle : OwnedTcpIdle synced.tcp.host :=
-    ⟨settled.idle.row, settled.idle.count, settled.idle.owed, settled.idle.deferred, settled.idle.prepared⟩
+  have syncedIdle : OwnedTcpIdle synced.tcp.host := { settled.idle with }
   have finish := routed_finish reconfigured r0 r1 { synced with udp_quiet := true } stamp ready syncedIdle
     rfl rfl settled.pending settled.room settled.called settled.reported settled.reports
   have quiet : ({ synced with udp_quiet := true } : AppVecSockets).arrived_changed = false := settled.arrival

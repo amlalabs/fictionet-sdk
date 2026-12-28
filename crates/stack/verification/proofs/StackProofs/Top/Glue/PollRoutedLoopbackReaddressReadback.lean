@@ -71,7 +71,7 @@ theorem routed_first_poll_unused_udp {r0 r1 : routes.Route4} {sources : fictione
     idle.udpError idle.tcpReports idle.tcpDeferred ready.noNotices ready.linkLater ready.sixCurrent
   simp only [pulled, pulled2, Std.bind_ok, Std.uncurry_apply_pair] at pollRun
   have finish := routed_finish configured r0 r1 { synced with udp_quiet := true } stamp ready
-    ⟨idle.tcpIdle.row, idle.tcpIdle.count, idle.tcpIdle.owed, idle.tcpIdle.deferred, idle.tcpIdle.prepared⟩
+    { idle.tcpIdle with }
     rfl rfl idle.tcpFacade.1 idle.tcpFacade.2 fields.tcpCalled fields.tcpReported idle.tcpReports
   have same := Library.ok_inj (polled.symm.trans (pollRun.trans finish))
   have outEq := congrArg (fun answer => answer.2.2.2) same

@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Host.ActiveFields
 import TcpLayer.Lemmas.RowsInvPlus.Host.Common
 import TcpLayer.Lemmas.RowsInvPlus.Host.Fresh.Splice
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.RowsInvPlus.WithUnread
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.HostOpenActive
@@ -101,7 +102,7 @@ theorem step_fresh_open_active_plus
       ev = openedActive { row := at_, generation := g } la lp ra rp t ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu
         { s_in with rows := back (some row'),
-                    generation := g }
+                    generation := g, text_untimed := true }
         (l ++ [ev])
         (h ++ [.above (.call (.OpenActive at_ la lp ra rp, data)),
                .up (.answer (.Named { row := at_, generation := g }, []))]) ∧
@@ -292,7 +293,7 @@ theorem step_fresh_open_active_plus
     exact ⟨inc', hcs_eq, hR_comb,
       (rowRecords_of_open_active_mtu (lwB := bufLaw laws) (lwE := runsLaw laws) (ends := ends) (mtu := deviceMtu) hpos hcl (hRows.next_rtt_default at_ row ⟨n_cnt, hcnt_s, hat_lt0, hrow_s⟩) href hoa hcar hown).1⟩
   exact ⟨g, row', back, ev, hg, hmut, hoa,
-    hev_eq.trans (by simp only [slotRecordId, hrow'_facts.2.2]; rfl), hev_eq ▸ hPlus', hOT⟩
+    hev_eq.trans (by simp only [slotRecordId, hrow'_facts.2.2]; rfl), hev_eq ▸ hPlus'.with_unread _ _ _ true, hOT⟩
 
 end OpenCalls
 

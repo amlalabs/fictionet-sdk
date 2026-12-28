@@ -108,12 +108,9 @@ theorem PublicReached.poll_ingress_single_polled (reached : PublicReached p befo
         (prepare_sockets_bootstrap_tcp_polled rows again), clock⟩
   cases receive with
   | empty _ _ finish _ =>
-    unfold sockets.upper.SocketSet.finish_poll at finish
     dsimp only
-    rw [clock]
-    refine .swept ?_ finish
-    exact polled.trans (.of_host rfl rfl rfl (fun _ => .refl _) (fun _ => clock) id
-      fun _ same => ⟨same, .refl _⟩)
+    rw [clock] at finish ⊢
+    exact .finished rows bound polled finish
   | frame _ _ enter deliver leave _ pull finish _ =>
     have acquired : ∀ {a b : Stack p.R p.MB} {active : Bool}, (if acquiring then Stack.set_acquiring4 a active
         else ok a) = ok b → b.last_now = a.last_now := by
@@ -128,12 +125,9 @@ theorem PublicReached.poll_ingress_single_polled (reached : PublicReached p befo
     obtain ⟨pulled, final⟩ := pull_phase_tcp_polled (reads := cfg.stack.last_now) rows p.storage.tcpEntries (by
       dsimp only; rw [before_]; exact bound) pull
     have final := final.trans before_
-    unfold sockets.upper.SocketSet.finish_poll at finish
     dsimp only
-    rw [final]
-    refine .swept ?_ finish
-    exact ((polled.trans arrived).trans pulled).trans (.of_host rfl rfl rfl (fun _ => .refl _) (fun _ => final) id
-      fun _ same => ⟨same, .refl _⟩)
+    rw [final] at finish ⊢
+    exact .finished rows bound ((polled.trans arrived).trans pulled) finish
 
 private theorem sync_sockets_tcp_polled {s : p.Iface} {set next : p.Sockets} {reads : U64}
     (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp s set = ok next) : TcpSocketsPolled p.tcp reads set.tcp next.tcp := by

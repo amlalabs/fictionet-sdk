@@ -96,8 +96,7 @@ theorem routed_first_poll_ready (r0 r1 : routes.Route4)
     idle.udpError idle.tcpReports idle.tcpDeferred ready.noNotices ready.linkLater ready.sixCurrent
   have pulled2 := bare_ip_loopback_pull_after_receive configured { synced with udp_quiet := true } _ _ syncedRows empty empty
     idle.udpError idle.tcpReports idle.tcpDeferred ready.noNotices ready.linkLater ready.sixCurrent
-  have syncedIdle : OwnedTcpIdle synced.tcp.host :=
-    ⟨idle.tcpIdle.row, idle.tcpIdle.count, idle.tcpIdle.owed, idle.tcpIdle.deferred, idle.tcpIdle.prepared⟩
+  have syncedIdle : OwnedTcpIdle synced.tcp.host := { idle.tcpIdle with }
   have finish := routed_finish configured r0 r1 { synced with udp_quiet := true } stamp ready syncedIdle
     rfl rfl idle.tcpFacade.1 idle.tcpFacade.2 fields.tcpCalled fields.tcpReported idle.tcpReports
   have quiet : ({ synced with udp_quiet := true } : AppVecSockets).arrived_changed = false := fields.arrivedChanged

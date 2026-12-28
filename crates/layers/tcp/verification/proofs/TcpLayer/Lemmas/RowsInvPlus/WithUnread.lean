@@ -1,10 +1,11 @@
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 
-/-! # `TcpTopInvPlus` reads neither `prepared`, `owed_behind` nor `micros`
+/-! # `TcpTopInvPlus` reads none of `prepared`, `owed_behind`, `micros` and `text_untimed`
 
 The `prepared` slot only names what `emit` sends next. `owed_behind` only names the reply the next
 choice starts from. The microseconds of the clock only choose the
-next initial sequence number. -/
+next initial sequence number, and the mark says only that a call left
+something for the next poll to time. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -22,9 +23,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 theorem TcpTopInvPlus.with_unread {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (p : Prepared) (owed_behind : Usize)
-    (micros : U64) :
-    TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with prepared := p, owed_behind, micros } l h := by
+    (p : Prepared) (owed_behind : Usize) (micros : U64) (untimed : Bool) :
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu
+      { s with prepared := p, owed_behind, micros, text_untimed := untimed } l h := by
   obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness
   exact
     { kept := H.kept

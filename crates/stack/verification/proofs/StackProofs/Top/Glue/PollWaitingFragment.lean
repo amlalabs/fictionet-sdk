@@ -1,4 +1,5 @@
 import StackProofs.Effect.Iface.New
+import StackProofs.Effect.Sockets.FinishPoll
 import IpLayer.Top.RouteEnds
 import IpLayer.Top.LoopedFragment
 import LinkLayer.Top.WakeClock
@@ -185,7 +186,9 @@ theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : e
         empty empty idle.udpError idle.tcpReports idle.tcpDeferred noNotices linkLater (by rw [six]; exact sixCurrent)
       obtain ⟨rfl, same⟩ := Library.ok_pair_inj (pulled.symm.trans again)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
-      unfold sockets.upper.SocketSet.finish_poll sockets.upper.SocketSet.finish_egress_poll at finish
+      obtain ⟨_, held, finish⟩ := StackEffect.socketSet_finish_poll_iff.mp finish
+      obtain rfl := Library.ok_inj (((TcpEffect.held_text_waits_effect _).mpr (.timed idle.tcpIdle.timed)).symm.trans held)
+      unfold sockets.upper.SocketSet.finish_egress_poll at finish
       simp only [idle.tcpFacade.1, idle.tcpFacade.2, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair] at finish
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj finish
       refine ⟨clock, waits, ?_, ?_, idle.udpCount⟩

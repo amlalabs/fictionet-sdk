@@ -388,9 +388,10 @@ pub struct Tcp<M: Memory> {
     /// Timestamp `now` at which outputs were deferred by the layer below.
     pub(crate) deferred_at: u64,
     /// A SEND left text on a connection with nothing in flight and no persist
-    /// timer, and [`Tcp::held_text_waits`] has not run since. While it is
-    /// false, the text a connection holds back has its timer, or was put off
-    /// by the layer below.
+    /// timer, or an active OPEN left a SYN with no number, and
+    /// [`Tcp::held_text_waits`] has not run since. While it is false, the text
+    /// a connection holds back has its timer, or was put off by the layer
+    /// below.
     pub(crate) text_untimed: bool,
     /// Host-wide monotonic clock (maximum `now` seen across all host entries),
     /// matching `Rfc.clock l now = max (latest l) now`.
@@ -2882,10 +2883,13 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// Text held back for a larger window waits from `now` at the latest: the
-    /// override timeout of RFC 9293 section 3.8.6.2.1 runs although nothing
-    /// below asks for a segment. For a poll that ends before every connection
-    /// was asked.
+    /// What the application's calls left waits from `now` at the latest, since
+    /// a call may come long after the time it is given. A SYN owed has its
+    /// number chosen: the clock of RFC 9293 section 3.4.1 is read when the
+    /// connection is opened (section 3.10.1), not when the segment finds room.
+    /// For text held back for a larger window the override timeout of section
+    /// 3.8.6.2.1 runs, although nothing below asks for a segment. For a poll
+    /// that ends before every connection was asked.
     #[cold]
     #[inline(never)]
     pub fn held_text_waits(&mut self, now: u64) {
@@ -2902,6 +2906,9 @@ impl<M: Memory> Tcp<M> {
             {
                 if now > row.now {
                     row.now = now;
+                }
+                if row.syn_unsent() {
+                    seat_syn_iss(row, &self.key, self.micros, now);
                 }
                 row.start_wait();
             }
@@ -3014,6 +3021,7 @@ impl<M: Memory> Tcp<M> {
         match c.open_active_on_device(ends, now, generation, mtu) {
             Ok(()) => {
                 self.generation = generation;
+                self.text_untimed = true;
                 TcpHostAnswer::Named(TcpName { row, generation })
             }
             Err(e) => TcpHostAnswer::Refused(tcp_error_of(e)),

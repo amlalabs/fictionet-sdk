@@ -39,7 +39,7 @@ theorem tcp_aged {before after : p.State} (call : PublicCall p before after)
   cases call with
   | poll _ _ _ ran => exact frame.poll ran start
   | pollEgress _ _ _ ran => exact frame.poll_egress ran start
-  | pollIngressSingle _ _ _ ran => exact frame.phase.poll_ingress_single frame.finish_egress_poll ran start
+  | pollIngressSingle _ _ _ ran => exact frame.phase.poll_ingress_single frame.finish_poll ran start
   | pollMaintenance _ _ _ ran => exact frame.phase.poll_maintenance ran start
   | _ => cases isPoll
 

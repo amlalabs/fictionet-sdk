@@ -410,6 +410,15 @@ theorem plan_nothing_not_initial_syn (row : conn.Conn Bf Rn)
       cases ok_inj seg
     | ack past _ _ _ => exact past initial
 
+/-- A row that owes a SYN plans it, so a row with nothing to plan has no number to choose. -/
+theorem numbered_of_plan_nothing {row : conn.Conn Bf Rn} (sound : TcpTop.RowSound row)
+    (nothing : planOf mem row = ok .Nothing) : TcpEffect.synUnsent row = false := by
+  by_contra due
+  obtain ⟨_, syn, unsent⟩ := (TcpEffect.synUnsent_true row).mp (Bool.eq_true_of_not_eq_false due)
+  obtain ⟨issNext, nextMax⟩ := sound.order syn
+  rw [unsent] at nextMax
+  exact plan_nothing_not_initial_syn mem row nothing syn (UScalar.eq_of_val_eq (Nat.le_antisymm nextMax issNext))
+
 /-- A pull of a sound row with nothing to plan settles it: the row owes nothing, and only its clock moves,
 not at all when it is at the call's time. -/
 theorem plan_row_nothing_spec {row : conn.Conn Bf Rn} (sound : TcpTop.RowSound row) (owes : row.owes = true)
@@ -418,17 +427,9 @@ theorem plan_row_nothing_spec {row : conn.Conn Bf Rn} (sound : TcpTop.RowSound r
     ∃ time, (row.now = now → time = row.now) ∧
       plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row key micros built now = ok (0#u8, { row with owes := false, now := time }, built) := by
-  have seated : TcpEffect.synUnsent row = false := by
-    classical
-    by_contra due
-    rw [Bool.not_eq_false, TcpEffect.synUnsent_eq_decide, decide_eq_true_eq] at due
-    obtain ⟨_, syn, unsent⟩ := due
-    obtain ⟨issNext, nextMax⟩ := sound.order syn
-    rw [unsent] at nextMax
-    exact plan_nothing_not_initial_syn mem row nothing syn (UScalar.eq_of_val_eq (Nat.le_antisymm nextMax issNext))
-  exact TcpLayerTopTimersPlan.plan_row_nothing_any_time (key := key) (built := built) now
-    ((TcpEffect.syn_unsent_eq ..).trans (congrArg ok seated))
+        row key micros built now = ok (0#u8, { row with owes := false, now := time }, built) :=
+  TcpLayerTopTimersPlan.plan_row_nothing_any_time (key := key) (built := built) now
+    ((TcpEffect.syn_unsent_eq ..).trans (congrArg ok (numbered_of_plan_nothing mem sound nothing)))
     (TcpLayerTopTimersOfferRow.resume_wait_of_plan_nothing mem sound owes noReset nothing) nothing
 
 #print axioms plan_row_nothing_spec

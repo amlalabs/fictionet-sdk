@@ -96,10 +96,12 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
         self.finish_egress_poll()
     }
 
-    /// The end of a poll that takes one frame at most.
+    /// The end of a poll that takes one frame at most. No connection is asked
+    /// for a segment, so what the application's calls left waits from here.
     #[inline]
     pub(crate) fn finish_poll(&mut self, now: u64) -> bool {
         self.tcp.now = now;
+        self.tcp.host.held_text_waits(now);
         self.finish_egress_poll()
     }
 

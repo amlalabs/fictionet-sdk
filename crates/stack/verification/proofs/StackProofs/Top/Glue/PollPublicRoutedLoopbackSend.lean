@@ -174,7 +174,7 @@ private theorem routed_send (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U3
     simp [Udp.sendable, show held.entry = .Outbound portA .Held 0#u8 none .Want from rfl, fit]
   have sizedIdle : OwnedTcpIdle synced.tcp.host := by
     rw [syncedTcp]
-    exact ⟨idle.tcpIdle.row, idle.tcpIdle.count, idle.tcpIdle.owed, idle.tcpIdle.deferred, idle.tcpIdle.prepared⟩
+    exact { idle.tcpIdle with }
   have maintenance := bare_ip_loopback_pull_phase configured synced rowA rowB held met' pay syncedRows names
     empty syncedView named sendable noError noDeferred (reports.trans idle.tcpReports) sizedIdle.deferred
     ready.noNotices ready.linkLater ready.sixCurrent

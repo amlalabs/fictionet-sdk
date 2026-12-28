@@ -125,7 +125,7 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus
       empty Ready initial clocked cleared advance
   cases header with
   | none =>
-    exact ⟨none, _, events, run, kept.with_unread _ _ _, timed, onTime, fun _ impossible => nomatch impossible⟩
+    exact ⟨none, _, events, run, kept.with_unread _ _ _ _, timed, onTime, fun _ impossible => nomatch impossible⟩
   | some hd =>
     exact ⟨some hd, after, events, run, kept, timed, onTime, fun _ same =>
       by cases (Option.some.inj same); exact selected hd.len rfl⟩

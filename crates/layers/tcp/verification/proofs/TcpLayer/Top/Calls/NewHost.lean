@@ -5,7 +5,7 @@ import TcpLayer.Effect.Conn.TimersNone
 
 `new_host`: when the arenas fit the configuration, `Tcp::new` gives a host. Its table has as many
 places as the one it was given, every connection in it is closed with nothing owed and no timer
-set, and the host has no reset, report, offer or lesson waiting. `new_refuses`: when they do not
+set, and the host has no reset, report, offer or lesson waiting, and no text without its time. `new_refuses`: when they do not
 fit, it answers `None`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -29,6 +29,7 @@ structure NewHost (mem : memory.Memory M Bf Rn Rw Ow) (before : Rw) (s : Tcp M B
   prepared : s.prepared = .Nothing
   reports_owed : s.reports_owed = false
   too_big : s.too_big = none
+  text_untimed : s.text_untimed = false
 
 theorem new_host {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpLayerTopInv.TcpStorageLaws mem)
     (counts : Counts mem) {config : memory.Config} {arenas : memory.Arenas M Bf Rn Rw Ow}
@@ -43,7 +44,8 @@ theorem new_host {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpLayerTopInv.TcpS
   refine
     { count := after.trans counted.symm
       rows := fun i row present => ?_
-      owed_len := rfl, deferred_mask := rfl, prepared := rfl, reports_owed := rfl, too_big := rfl }
+      owed_len := rfl, deferred_mask := rfl, prepared := rfl, reports_owed := rfl, too_big := rfl
+      text_untimed := rfl }
   by_cases inside : i.val < n.val
   swap
   · cases Library.ok_inj (present.symm.trans (laws.rows.2.2.1 table n i after (by omega)))

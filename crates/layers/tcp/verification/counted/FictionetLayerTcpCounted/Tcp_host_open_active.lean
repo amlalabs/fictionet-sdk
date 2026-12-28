@@ -120,7 +120,11 @@ def Tcp.host_open_active
                       let t := row_mut_back (some c1)
                       _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Named
                         { row, generation },
-                        { self1 with rows := t, generation })
+                        {
+                          self1
+                            with
+                            rows := t, generation, text_untimed := true
+                        })
                     | core.result.Result.Err e =>
                       let te ← tcp_error_of e
                       let t := row_mut_back (some c1)
@@ -215,7 +219,11 @@ def Tcp.host_open_active
                           _root_.Counted.C.pure
                             (fictionet_interface_streams.tcp.TcpHostAnswer.Named
                             { row, generation },
-                            { self1 with rows := t, generation })
+                            {
+                              self1
+                                with
+                                rows := t, generation, text_untimed := true
+                            })
                         | core.result.Result.Err e =>
                           let te ← tcp_error_of e
                           let t := row_mut_back (some c2)

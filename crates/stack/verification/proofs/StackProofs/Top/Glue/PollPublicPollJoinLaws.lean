@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinRxFrame
 import StackProofs.Top.Glue.PollPublicPollJoinPullPhase
 import StackProofs.Top.Glue.PollPublicPollJoinLookups
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsBootstrapRead
+import StackProofs.Top.Glue.PollPublicPollJoinSocketsFinish
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsFull
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsPull
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsSlowSync

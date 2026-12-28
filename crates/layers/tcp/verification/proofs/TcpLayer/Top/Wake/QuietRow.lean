@@ -1,6 +1,7 @@
 import TcpLayer.Effect.Tcp.HeldTextWaits
 import TcpLayer.Lemmas.Timers.OfferRow.ResumeNothing
 import TcpLayer.Lemmas.Timers.Plan.PlanNothingAnyTime
+import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 
 /-! # A row with nothing to send, at a later time
 
@@ -21,16 +22,17 @@ local notation "plan" => output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8
 theorem plan_nothing_later (now : U64) (nothing : plan row = ok .Nothing) : plan { row with now } = ok .Nothing :=
   TcpLayerTopTimersPlan.plan_nothing_any_time now nothing
 
-theorem heldRow_quiet (sound : RowSound row)
-    (quiet : row.owes = true → row.reset = .None ∧ plan row = ok .Nothing) (clock : U64) :
-    ∃ now, TcpEffect.heldRow clock row = { row with now } := by
-  unfold TcpEffect.heldRow
-  split
-  · rename_i owes
+theorem heldRow_quiet {key : Array U8 32#usize} {micros clock : U64} {next : conn.Conn Bf Rn} (sound : RowSound row)
+    (quiet : row.owes = true → row.reset = .None ∧ plan row = ok .Nothing)
+    (held : TcpEffect.HeldRow mem key micros clock row next) : ∃ now, next = { row with now } := by
+  cases held with
+  | still => exact ⟨row.now, rfl⟩
+  | waits owes =>
     obtain ⟨noReset, nothing⟩ := quiet owes
     exact ⟨_, TcpLayerTopTimersOfferRow.waitedRow_of_plan_nothing mem (sound.frame id) owes noReset
       (plan_nothing_later mem _ nothing)⟩
-  · exact ⟨row.now, rfl⟩
+  | opens owes due =>
+    exact nomatch (TcpLayerTopTimersProgress.numbered_of_plan_nothing mem sound (quiet owes).2).symm.trans due
 
 #print axioms plan_nothing_later
 #print axioms heldRow_quiet

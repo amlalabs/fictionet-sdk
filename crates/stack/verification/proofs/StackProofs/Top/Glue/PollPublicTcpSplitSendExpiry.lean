@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendWritten
 import StackProofs.Top.Glue.PollPublicTcpSplitSendSettle
 import StackProofs.Top.Glue.PollPublicNetListenerHandles
-import FictionetStack.Groups.sockets_upper_SocketSet_finish_poll
+import StackProofs.Effect.Sockets.FinishPoll
 import StackProofs.Effect.Sockets.Close
 import StackProofs.Effect.Sockets.RoomsEnded
 
@@ -34,14 +34,13 @@ def tcpEpochAfterPoll (table : TcpSocks) : U64 :=
 def tcpRoomAfterPoll (table : TcpSocks) (room : Usize) : Usize :=
   if (table.touched && table.room_given) = true ∧ tcpEpochAfterPoll table = 0#u64 then 0#usize else room
 
-/-- The literal end of a poll, over a table with or without sockets that are leaving. -/
-theorem socketSet_finish_poll_rooms (law : SliceLawful EntriesRef EntriesMut) {before after : Sockets}
-    {moment : U64} {changed : Bool}
-    (ran : sockets.upper.SocketSet.finish_poll tcp udp before moment = ok (changed, after)) :
+/-- The closing sweep of a poll, over a table with or without sockets that are leaving. -/
+theorem socketSet_finish_egress_poll_rooms (law : SliceLawful EntriesRef EntriesMut) {before after : Sockets}
+    {changed : Bool} (ran : sockets.upper.SocketSet.finish_egress_poll tcp udp before = ok (changed, after)) :
     after.tcp.epoch = tcpEpochAfterPoll before.tcp ∧
       TcpEntriesRooms tcp (tcpRoomAfterPoll before.tcp) before.tcp after.tcp ∧
       (before.tcp.touched = true → after.tcp.room_given = false) := by
-  unfold sockets.upper.SocketSet.finish_poll sockets.upper.SocketSet.finish_egress_poll at ran
+  unfold sockets.upper.SocketSet.finish_egress_poll at ran
   cases touched : before.tcp.touched with
   | false =>
     simp only [touched, Bool.false_eq_true, ↓reduceIte] at ran
@@ -158,8 +157,9 @@ theorem tcpSockets_room_expired_by_poll (law : SliceLawful EntriesRef EntriesMut
     (ran : sockets.upper.SocketSet.finish_poll tcp udp before moment = ok (changed, after)) :
     ∃ last, sockets.tcp_data.TcpSockets.send_written tcp after.tcp handle count =
       ok (.Err .InvalidCount, last) := by
-  obtain ⟨epoch, rooms, _⟩ := socketSet_finish_poll_rooms law ran
-  obtain ⟨entry', selected', _, same⟩ := rooms.selects selected
+  obtain ⟨_, _, sweep⟩ := StackEffect.socketSet_finish_poll_iff.mp ran
+  obtain ⟨epoch, rooms, _⟩ := socketSet_finish_egress_poll_rooms law sweep
+  obtain ⟨entry', selected', _, same⟩ := rooms.selects (.of_entries (by rfl) selected)
   obtain ⟨last, refused, _⟩ := tcpSockets_send_written_invalid_count law selected' positive
     (.inl (by
       rw [same, current, epoch]

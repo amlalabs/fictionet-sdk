@@ -96,10 +96,10 @@ theorem ingress_entry (frame : TcpPhaseFrame tcp I) {cfg final : iface.Interface
     exact frame.prepare_sockets_bootstrap again
       (frame.pull_phase pull (frame.prepare_sockets_bootstrap prepare held))
 
-/-- `poll_ingress_single` has no loop, so only its sweep is asked besides. -/
+/-- `poll_ingress_single` has no loop, so only its end is asked besides. -/
 theorem poll_ingress_single (frame : TcpPhaseFrame tcp I)
-    (sweep : ∀ {ss after : Socks} {swept : Bool},
-      sockets.upper.SocketSet.finish_egress_poll tcp udp ss = ok (swept, after) → I ss.tcp → I after.tcp)
+    (ends : ∀ {ss after : Socks} {now : U64} {swept : Bool},
+      sockets.upper.SocketSet.finish_poll tcp udp ss now = ok (swept, after) → I ss.tcp → I after.tcp)
     {start out : State} {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
     (run : iface.ingress.InterfaceOf.poll_ingress_single driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) (held : I start.sockets.tcp) : I out.sockets.tcp := by
@@ -107,13 +107,8 @@ theorem poll_ingress_single (frame : TcpPhaseFrame tcp I)
   have asked := frame.ingress_entry entry
     (frame.clocked timed.stack.last_now timed.clockMicros held)
   cases receive with
-  | empty _ _ finish _ =>
-    unfold sockets.upper.SocketSet.finish_poll at finish
-    exact frame.same (sweep finish (frame.same asked ⟨rfl, rfl, rfl⟩ rfl rfl)) ⟨rfl, rfl, rfl⟩ rfl rfl
-  | frame _ _ _ deliver _ _ pull finish _ =>
-    have pulled := frame.pull_phase pull (frame.deliver_frame deliver asked)
-    unfold sockets.upper.SocketSet.finish_poll at finish
-    exact sweep finish (frame.same pulled ⟨rfl, rfl, rfl⟩ rfl rfl)
+  | empty _ _ finish _ => have ended := ends finish asked; exact ended
+  | frame _ _ _ deliver _ _ pull finish _ => exact ends finish (frame.pull_phase pull (frame.deliver_frame deliver asked))
 
 theorem poll_maintenance (frame : TcpPhaseFrame tcp I) {s s' : iface.InterfaceOf R MB} {ss after : Socks}
     {timestamp : time.Instant} (run : iface.InterfaceOf.poll_maintenance tcp udp s timestamp ss = ok (s', after))

@@ -141,6 +141,7 @@ theorem lookups_over_intake (p : PublicProfile) :
   pull over ran := (pulled ran).trans over
   acquiring over ran := (set_acquiring4_keeps_lookups ran).trans over
   frame over ran := (deliver_frame_keeps_config_gen _ ran).2.trans over
+  textWaits over _ := over
   finish over _ := over
   table over _ := over
   mark := id

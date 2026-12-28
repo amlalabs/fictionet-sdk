@@ -300,7 +300,8 @@ theorem fresh_open_hostQueueInv {mem : memory.Memory M Bf Rn Rw Ow}
     {row row' : conn.Conn Bf Rn} {g : U64} {back : Option (conn.Conn Bf Rn) → Rw}
     (hq : HostQueueInv mem laws s l)
     (heq_in : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s_in { s with clock := s'.clock })
-    (hs'_eq : s' = { s_in with rows := back (some row'), generation := g })
+    {untimed : Bool}
+    (hs'_eq : s' = { s_in with rows := back (some row'), generation := g, text_untimed := untimed })
     (hslot : SlotSome mem s at_ row)
     (hslot_cases : ∀ j rj, SlotSome mem s' j rj ↔ (at_ = j ∧ row' = rj) ∨ (j ≠ at_ ∧ SlotSome mem s j rj))
     (howed_eq : owedState (l ++ [ev]) = owedState l)
@@ -391,7 +392,8 @@ theorem fresh_open_dynamicClockInv {mem : memory.Memory M Bf Rn Rw Ow}
     (clk : DynamicClockInv mem laws config key cookieKey curMtu s l)
     (heff : eff.val = max s.clock.val (callTime now))
     (heq_in : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s_in { s with clock := eff })
-    (hs'_eq : s' = { s_in with rows := back (some row'), generation := g })
+    {untimed : Bool}
+    (hs'_eq : s' = { s_in with rows := back (some row'), generation := g, text_untimed := untimed })
     (hcnt' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hslot_cases : ∀ j rj, SlotSome mem s' j rj ↔ (at_ = j ∧ row' = rj) ∨ (j ≠ at_ ∧ SlotSome mem s j rj))

@@ -338,9 +338,9 @@ theorem OwedFromPutOff.of_held_text_waits (laws : TcpStorageLaws mem) (kept : Ow
     refine ⟨kept.far, (hQ.of_held_text_waits laws by_ run).1, counted_of_sameCount kept rel.count,
       openRows_step kept (fun _ => SameRowEnds.of_held_text_waits laws run)
         (fun _ h => h.of_held_text_waits laws by_ run),
-      rowResets_of_rowsRel kept rel (fun _ old row hEq => by
-        obtain ⟨_, _, _, -, hShape, -⟩ := TcpEffect.heldRow_shape (effNow s now) old
-        rw [hEq, hShape]; exact .inl rfl),
+      rowResets_of_rowsRel kept rel (fun _ old row held => by
+        obtain ⟨_, _, _, _, _, _, _, _, -, -, rfl⟩ := held.frame
+        exact .inl rfl),
       ring⟩
 
 theorem OwedFromPutOff.of_run_timers (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P s)

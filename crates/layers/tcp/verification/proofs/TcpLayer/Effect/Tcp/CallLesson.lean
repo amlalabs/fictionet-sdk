@@ -16,7 +16,8 @@ import TcpLayer.Effect.Tcp.TakeGeneralLesson
 
 /-! # The calls of the application preserve the pending path lesson
 
-Every host call, the write in the send room and `Tcp::settle` leave `aside` as they found it, but for the mark that a SEND sets. -/
+Every host call, the write in the send room and `Tcp::settle` leave `aside` as they found it, but for the mark that a SEND
+and an active OPEN set. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
@@ -50,16 +51,20 @@ theorem send_room_keeps_aside {room : Option (Slice U8 × Slice U8)}
   cases (send_room_effect mem s who room back).mp run with
   | missing named | live named _ => exact named_mut_keeps_aside mem named _
 
+/-- A dial sets the mark: the next poll chooses its number. -/
 private theorem open_active_keeps_aside {slot : Usize} {here there : fictionet_core.addresses.Address × U16}
-    {mtu : U32} (run : Tcp.host_open_active mem s now slot here there mtu = ok (answer, t)) :
-    aside t = aside s := by
+    {mtu : U32} (run : Tcp.host_open_active mem s now slot here there mtu = ok (answer, t)) : AsideKept s t := by
   obtain ⟨_, _⟩ := here
   obtain ⟨_, _⟩ := there
   rw [Tcp.host_open_active_eq] at run
   walk_lesson with_reducible (first
-    | lesson_return
+    | (have result := Library.ok_pair_inj run
+       obtain ⟨-, rfl⟩ := result
+       first
+         | exact ⟨rfl, id⟩
+         | exact ⟨rfl, fun _ => rfl⟩)
     | (have bound := Library.bind_ok_inv run; obtain ⟨_, call, run⟩ := bound
-       rw [← flush_resets_first_keeps_aside mem call]))
+       refine (AsideKept.of_eq (flush_resets_first_keeps_aside mem call)).trans ?_))
 
 private theorem open_passive_keeps_aside {slot : Usize} {port : U16}
     {bound : fictionet_interface_streams.tcp.TcpBound}
@@ -119,11 +124,9 @@ theorem host_call_keeps_aside {call : fictionet_interface_streams.tcp.TcpHostCal
   have clocked := step_clock_keeps_aside mem clock
   have quiet (same : aside t = aside stepped) : AsideKept s t := .of_eq (same.trans clocked)
   cases call
-  case OpenActive => exact quiet (open_active_keeps_aside mem run)
+  case OpenActive => exact (AsideKept.of_eq clocked).trans (open_active_keeps_aside mem run)
   case OpenPassive => exact quiet (open_passive_keeps_aside mem run)
-  case SendWritten =>
-    have ⟨lesson, mark⟩ := send_keeps_aside mem run
-    exact ⟨lesson.trans (congrArg Prod.fst clocked), mark ∘ (AsideKept.of_eq clocked).2⟩
+  case SendWritten => exact (AsideKept.of_eq clocked).trans (send_keeps_aside mem run)
   case ReceiveRead => exact quiet (receive_keeps_aside mem run)
   case Close => exact quiet (close_keeps_aside mem run)
   case Release => exact quiet (release_keeps_aside mem run)

@@ -1,4 +1,5 @@
 import StackProofs.Effect.Sockets.EndEgressPoll
+import StackProofs.Effect.Sockets.FinishPoll
 import StackProofs.Top.Glue.PollPublicPollJoinCalls
 import StackProofs.Top.Glue.PollReturnsFailedLookup
 import StackProofs.Top.Glue.PollReturnsFrame
@@ -6,6 +7,7 @@ import StackProofs.Top.Glue.PollReturnsPullPhase
 import StackProofs.Top.Glue.PollReturnsSweep
 import StackProofs.Top.Glue.PollReturnsUdpPull
 import StackProofs.Effect.Stack.ConfigGen
+import TcpLayer.Top.Calls.HeldTextWaits
 
 /-! # The steps of a poll from one live state to the next
 
@@ -138,18 +140,18 @@ theorem PollLive.sweep {s : p.State} (live : PollLive b s) : ∃ swept next,
   obtain ⟨after, same, there, mtu⟩ := public_swept_reached run reached synced
   exact ⟨swept, next, StackEffect.socketSet_end_egress_poll_iff.mpr ⟨mid, told, run⟩, after, same.trans base, there, mtu⟩
 
-theorem PollLive.finish {s : p.State} (live : PollLive b s) (tick : U64) : ∃ swept next,
-    sockets.upper.SocketSet.finish_poll p.tcp p.udp s.sockets tick = ok (swept, next) ∧ PollLive b (s.withSockets next) := by
+theorem PollLive.finish {s : p.State} (live : PollLive b s) : ∃ swept next,
+    sockets.upper.SocketSet.finish_poll p.tcp p.udp s.sockets s.ifaceState.stack.last_now = ok (swept, next) ∧
+      PollLive b (s.withSockets next) := by
   obtain ⟨m, base, reached, synced⟩ := live
-  obtain ⟨swept, next, run⟩ := sweep_returns p (ss := { s.sockets with tcp := { s.sockets.tcp with now := tick } })
-    ⟨reached.pollTables.tcp.of_host rfl, reached.pollTables.udp⟩
-  have clocked : PublicPollAt p (s.withSockets { s.sockets with tcp := { s.sockets.tcp with now := tick } }) m :=
-    reached.clocked tick s.sockets.tcp.host.micros
-  obtain ⟨after, same, there, mtu⟩ := public_swept_reached
-    (before := s.withSockets { s.sockets with tcp := { s.sockets.tcp with now := tick } }) run clocked synced
-  have run : sockets.upper.SocketSet.finish_poll p.tcp p.udp s.sockets tick = ok (swept, next) := by
-    unfold sockets.upper.SocketSet.finish_poll; exact run
-  exact ⟨swept, next, run, after, same.trans base, there, mtu⟩
+  let tick := s.ifaceState.stack.last_now
+  obtain ⟨host, _, waits, -⟩ := TcpTop.held_text_waits_step (PublicPollAt.tcpLive reached synced).1 tick
+  obtain ⟨m, base, reached, synced⟩ := live_after base (public_poll_step_laws p |>.textWaits waits m reached synced)
+  let ready := { s.sockets with tcp := { s.sockets.tcp with host, now := tick } }
+  have clocked : PublicPollAt p (s.withSockets ready) m := reached.clocked tick host.micros
+  obtain ⟨swept, next, run⟩ := sweep_returns p (ss := ready) clocked.pollTables
+  obtain ⟨after, same, there, mtu⟩ := public_swept_reached (before := s.withSockets ready) run clocked synced
+  exact ⟨swept, next, StackEffect.socketSet_finish_poll_iff.mpr ⟨host, waits, run⟩, after, same.trans base, there, mtu⟩
 
 /-- The octets all UDP sockets hold. -/
 theorem PollLive.rx_total {s : p.State} (live : PollLive b s) :

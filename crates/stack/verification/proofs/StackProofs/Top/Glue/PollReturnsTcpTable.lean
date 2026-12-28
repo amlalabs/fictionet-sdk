@@ -249,7 +249,7 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
       entries p.storage.tcpLayer numbered (frame.polled.poll ran start)
   | pollIngressSingle _ _ _ ran =>
     exact (reached.poll_ingress_single_polled ran).from_start.rows_numbered entries p.storage.tcpLayer numbered
-      (frame.polled.phase.poll_ingress_single frame.polled.finish_egress_poll ran start)
+      (frame.polled.phase.poll_ingress_single frame.polled.finish_poll ran start)
   | pollEgress _ _ _ ran =>
     exact (reached.poll_egress_polled ran).from_start.rows_numbered entries p.storage.tcpLayer numbered
       (frame.polled.poll_egress ran start)

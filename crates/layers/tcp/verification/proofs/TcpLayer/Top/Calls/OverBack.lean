@@ -70,9 +70,9 @@ theorem OverBack.of_pull (laws : TcpStorageLaws mem) {now : U64} {up}
 theorem OverBack.of_held_text_waits (laws : TcpStorageLaws mem) {now : U64}
     (run : Tcp.held_text_waits mem before now = ok after) : OverBack mem before after :=
   .of_rel (held_text_waits_rows laws (R := fun _ old row => RowOver row → RowOver old) (fun _ _ => id)
-    (fun _ row over => by
-      obtain ⟨_, _, _, -, shape, -⟩ := TcpEffect.heldRow_shape (TcpLayerStepClock.effNow before now) row
-      rwa [shape] at over) run) fun _ _ _ back => back
+    (fun _ _ _ held over => by
+      obtain ⟨_, _, _, _, _, _, _, _, -, -, rfl⟩ := held.frame
+      exact over) run) fun _ _ _ back => back
 
 #print axioms OverBack.of_failed
 #print axioms OverBack.of_pull

@@ -395,10 +395,8 @@ private theorem single_frames (reached : PublicReached p start m) {timestamp eff
     obtain ⟨_, at3, synced3⟩ := at2.frame synced2 take deliver release
     refine ⟨_, _, .frame at2 synced2 deliver (.over at3 synced3 (.acquiring leave (.pull pull (.last (now := eff)
       (fun _ reached synced => .quiet (PublicPollRan.madeNone reached (laws.finishPoll
-        (before := ⟨final, released, pulled⟩) finish rfl _ reached synced))) fun _ => ⟨final.stack.last_now, ?_⟩))))⟩
-    unfold sockets.upper.SocketSet.finish_poll at finish
-    refine .swept ?_ finish
-    exact .of_host rfl rfl rfl (fun _ => .refl _) (fun _ => rfl) id fun _ same => ⟨same, .refl _⟩
+        (before := ⟨final, released, pulled⟩) finish rfl _ reached synced))) fun bound =>
+        ⟨final.stack.last_now, .finished p.storage.tcpLayer.rows bound (.refl _) finish⟩))))⟩
 
 /-- **A finished poll that read frames** delivered them one after the other. -/
 theorem frames_read {call : PublicCall p start after} (reached : PublicReached p start m) {step : Step}

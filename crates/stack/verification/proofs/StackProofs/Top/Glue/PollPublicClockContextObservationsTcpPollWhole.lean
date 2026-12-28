@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.ClockedSocketsSelf
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollPull
 import StackProofs.Effect.Sockets.EndEgressPoll
+import StackProofs.Effect.Sockets.FinishPoll
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpTable
 import StackProofs.Top.Glue.PollConfiguredNativeHooks
 import StackProofs.Top.Glue.PollPublicRun
@@ -134,6 +135,20 @@ theorem TcpTablePolled.ended
     (I := fun told => TcpSocketsPolled tcp reads before told.tcp) kept
     fun tell => kept.trans (pull_tcp_tcp_polled tcpRows tcpEntries bound tell)
   .swept kept sweep
+
+/-- The end of a poll that takes one frame: what TCP holds back waits from here, and then the sweep. -/
+theorem TcpTablePolled.finished
+    (tcpRows : RowsLawful
+      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    {reads : U64} {before : sockets.tcp.TcpSockets TM TE B G C O} {mid last after : Socks} {swept : Bool}
+    (bound : reads ≤ facade.MAX_INSTANT_MS) (kept : TcpSocketsPolled tcp reads before mid.tcp)
+    (run : sockets.upper.SocketSet.finish_poll tcp udp mid reads = ok (swept, last))
+    (same : after.tcp = last.tcp := by rfl) : TcpTablePolled tcp udp reads before after :=
+  let ⟨host, waits, sweep⟩ := StackEffect.socketSet_finish_poll_iff.mp run
+  .swept (kept.trans (.of_host (before := mid.tcp) (after := { mid.tcp with host, now := reads }) rfl rfl rfl
+    (.of_held_text_waits · waits) (fun _ => rfl)
+    (fun idle => idle.held_text_waits tcpRows (stack_time_low bound) waits)
+    fun laws same => ⟨same, .of_held_text_waits laws waits⟩)) sweep same
 
 /-- The clock step that begins a poll is one of its phases. -/
 theorem TcpTablePolled.from_start {reads : U64} {ss after : Socks}

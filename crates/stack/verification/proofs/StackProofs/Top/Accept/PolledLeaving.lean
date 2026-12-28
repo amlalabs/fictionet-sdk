@@ -24,8 +24,7 @@ variable {p : PublicProfile} {before after : p.State}
 /-- A finished poll leaves no mark of a touched table. -/
 theorem _root_.StackGlue.Poll.TcpSlotPolled.untouched {slot : Usize} {before after : p.TcpTable}
     (polled : TcpSlotPolled p.tcp p.udp slot before after) : after.touched = false := by
-  obtain ⟨_, _, _, _, -, finish, rfl⟩ := polled
-  unfold sockets.upper.SocketSet.finish_poll at finish
+  obtain ⟨_, _, _, -, finish, rfl⟩ := polled
   exact (finish_egress_poll_bookkeeping p.storage.tcpLayer.rows finish).touchedFalse
 
 variable {call : PublicCall p before after} {s : Settings} {n : Nat} {m next : PublicModel p}

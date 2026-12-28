@@ -177,6 +177,7 @@ structure OwnedTcpIdle (tcp : AppVecTcpHost) : Prop where
   owed : tcp.owed_len = 0#usize
   deferred : tcp.deferred_mask = 0#u8
   prepared : tcp.prepared = .Nothing
+  timed : tcp.text_untimed = false
 
 /-- Preparing the unused native TCP host leaves the reset row and host unchanged. -/
 theorem OwnedTcpIdle.prepare {tcp : AppVecTcpHost} (idle : OwnedTcpIdle tcp) (now : U64) :
@@ -219,7 +220,7 @@ private theorem owned_tcp_constructor (key : Array U8 32#usize) :
   obtain ⟨closed, noOwed, far⟩ := new.rows 0#usize next present
   exact ⟨row, tcp, made, count,
     ⟨⟨next, same, closed, noOwed, far, present⟩, count, new.owed_len, new.deferred_mask,
-      new.prepared⟩, new.reports_owed⟩
+      new.prepared, new.text_untimed⟩, new.reports_owed⟩
 
 end Tcp
 
@@ -469,7 +470,7 @@ theorem standard_owned_socket_constructor_at_mtu (id : U32) (tcpKey udpKey : Arr
     ⟨nativeTcp ▸ (show sized.deferred_mask = 0#u8 from tcpIdle.deferred),
       nativeTcp ▸ (show sized.reports_owed = false from tcpReports),
       nativeUdp ▸ udpDeferred, nativeUdp ▸ udpError, generation,
-      nativeTcp ▸ (show OwnedTcpIdle sized from ⟨tcpIdle.row, tcpIdle.count, tcpIdle.owed, tcpIdle.deferred, tcpIdle.prepared⟩), ⟨pending, room⟩⟩⟩
+      nativeTcp ▸ (show OwnedTcpIdle sized from { tcpIdle with }), ⟨pending, room⟩⟩⟩
 
 /-- The standard owned TCP and UDP allocations construct a socket set at MTU 1500. -/
 theorem standard_owned_socket_constructor (id : U32) (tcpKey udpKey : Array U8 32#usize) :

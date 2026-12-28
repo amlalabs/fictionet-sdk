@@ -63,11 +63,12 @@ private theorem covers_kept {ss next : p.Sockets} {clock : U64}
   exact covers.imp_right fun idle => (kept (I := (TcpTop.IdleUntil _ · ss.tcp.due_at))
     (fun idle pull => idle.pull p.storage.tcpLayer pull) (fun idle settle => idle.settle p.storage.tcpLayer settle) idle).1
 
-private theorem sweep_covers {ss next : p.Sockets} {swept : Bool} {clock : U64}
-    (run : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp ss = ok (swept, next))
+private theorem finish_covers {ss next : p.Sockets} {swept : Bool} {now clock : U64}
+    (run : sockets.upper.SocketSet.finish_poll p.tcp p.udp ss now = ok (swept, next))
     (covers : TcpDueCovers p ss.tcp clock) : TcpDueCovers p next.tcp clock :=
-  covers_kept (fun pull settle held => let ⟨held, due, _⟩ := finish_egress_poll_keeps pull settle run held; ⟨held, due⟩)
-    covers
+  let ⟨_, waits, sweep⟩ := StackEffect.socketSet_finish_poll_iff.mp run
+  covers_kept (fun pull settle held => let ⟨held, due, _⟩ := finish_egress_poll_keeps pull settle sweep held; ⟨held, due⟩)
+    (covers.imp_right fun idle => idle.held_text_waits p.storage.tcpLayer waits)
 
 /-- The loop of a sending poll and its sweep. -/
 private theorem loop_covers {start mid : p.State} {next : p.Sockets} {now : time.Instant}
@@ -173,7 +174,7 @@ theorem TcpDueKept.poll_ingress_single (kept : TcpDueKept before) (reached : Pub
       before.sockets = ok (answer, after.toTuple)) : TcpDueKept after := by
   have later := last_now_later reached there (.pollIngressSingle _ _ _ ran)
   exact .of_poll (reached.poll_ingress_single_sets_tcp_clock ran) (covers_later
-    ((tcp_due_covers_frame _).poll_ingress_single sweep_covers ran kept.covers) (kept.behind.trans later))
+    ((tcp_due_covers_frame _).poll_ingress_single finish_covers ran kept.covers) (kept.behind.trans later))
 
 /-- **`poll_maintenance`.** -/
 theorem TcpDueKept.poll_maintenance (kept : TcpDueKept before) (reached : PublicReached p before m) {next : p.Iface}

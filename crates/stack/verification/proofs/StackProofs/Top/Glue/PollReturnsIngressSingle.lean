@@ -69,7 +69,7 @@ theorem PollLive.socket_ingress {Holds : p.D → Prop} {waiting : p.D → Nat} (
       exact ⟨next, active, by simp only [↓reduceIte, run, Std.bind_ok, Std.uncurry_apply_pair], live⟩
   obtain ⟨total, counts⟩ := live.rx_total
   obtain ⟨received, next, taken, live⟩ := live.receive_frame device premises now acquiring active holds
-  obtain ⟨swept, last, finish, live⟩ := live.finish next.ifaceState.stack.last_now
+  obtain ⟨swept, last, finish, live⟩ := live.finish
   obtain ⟨total', counts'⟩ := live.rx_total
   dsimp only [EgressState.withSockets, EgressState.toTuple] at counts taken counts'
   unfold iface.ingress.InterfaceOf.socket_ingress

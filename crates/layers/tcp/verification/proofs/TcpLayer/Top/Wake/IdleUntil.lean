@@ -1,5 +1,6 @@
 import TcpLayer.Top.Calls.FailedV6
 import TcpLayer.Top.Calls.SingleRowIdleWake
+import TcpLayer.Top.Join.InPlace.HeldTextWaits
 import TcpLayer.Top.Wake.Rests
 
 /-! # A host with nothing to do before a saved wake
@@ -141,10 +142,30 @@ theorem IdleUntil.failed_v6 (laws : TcpStorageLaws mem) (idle : IdleUntil mem s 
     obtain rfl := Option.some.inj (Library.ok_inj found)
     refine ⟨?_, ?_, ?_⟩ <;> dsimp only <;> split <;> rfl
 
+/-- The walk that lets held text wait leaves a row that owes nothing. -/
+theorem IdleUntil.held_text_waits (laws : TcpStorageLaws mem) (idle : IdleUntil mem s wake) {now : U64}
+    (run : Tcp.held_text_waits mem s now = ok next) : IdleUntil mem next wake := by
+  cases untimed : s.text_untimed with
+  | false =>
+    obtain rfl := Library.ok_inj (((TcpEffect.held_text_waits_effect mem).mpr (.timed untimed)).symm.trans run)
+    exact idle
+  | true =>
+    have rows := held_text_waits_walked laws untimed run
+    cases (TcpEffect.held_text_waits_effect mem).mp run with
+    | timed timed => exact idle
+    | walk =>
+      refine idle.frame (count := rows.count) (rows := fun i row slot => .inl ?_)
+      obtain ⟨old, prior, held⟩ := rows.back i row slot
+      have rests := idle.rows i old prior
+      cases held with
+      | still => exact rests
+      | waits owes | opens owes => exact nomatch rests.1.symm.trans owes
+
 #print axioms RestsAt.idle_until
 #print axioms quick_wake_idle
 #print axioms IdleUntil.settle
 #print axioms IdleUntil.pull
 #print axioms IdleUntil.failed_v6
+#print axioms IdleUntil.held_text_waits
 
 end TcpTop

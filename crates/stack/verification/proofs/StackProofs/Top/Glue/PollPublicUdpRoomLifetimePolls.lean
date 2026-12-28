@@ -1,5 +1,6 @@
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Sockets.EndEgressPoll
+import StackProofs.Effect.Sockets.FinishPoll
 import StackProofs.Top.Glue.PollPublicPollEquations
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimePhases
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeReceive
@@ -46,6 +47,12 @@ theorem udpEndEgress_same {before after : Socks} {swept : Bool} {now : U64}
   obtain ⟨_, told, sweep⟩ := StackEffect.socketSet_end_egress_poll_keeps run (I := (·.udp = before.udp)) rfl
     fun tell => by obtain ⟨_, _, _, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp tell; rfl
   exact (udpFinishEgress_same sweep).trans told
+
+/-- And the end of a poll that takes one frame. -/
+theorem udpFinishPoll_same {before after : Socks} {swept : Bool} {now : U64}
+    (run : sockets.upper.SocketSet.finish_poll tcp udp before now = ok (swept, after)) : after.udp = before.udp :=
+  let ⟨_, _, sweep⟩ := StackEffect.socketSet_finish_poll_iff.mp run
+  (udpFinishEgress_same sweep).trans rfl
 
 theorem udpBootstrapRead_same {before after : Socks} {active : Bool}
     (run : sockets.upper.SocketSet.refresh_ipv4_bootstrap tcp udp before = ok (active, after)) :
@@ -151,17 +158,13 @@ theorem public_poll_ingress_single_udp_aged (storage : UdpStorageLaws (memOf udp
   refine start.trans ?_
   cases run.receive with
   | empty _ _ finish _ =>
-    unfold sockets.upper.SocketSet.finish_poll at finish
     dsimp only
-    rw [udpFinishEgress_same finish]
+    rw [udpFinishPoll_same finish]
     exact .refl _
   | frame _ _ _ deliver _ _ pull finish _ =>
     have delivered := udpDeliverFrame_aged storage entriesLaw deliver
     have pulled := udpPullPhase_aged storage entriesLaw pull
-    unfold sockets.upper.SocketSet.finish_poll at finish
-    have swept := udpFinishEgress_same finish
-    have whole := delivered.trans pulled
-    rw [swept]
-    exact whole
+    rw [udpFinishPoll_same finish]
+    exact delivered.trans pulled
 
 end StackGlue.Poll

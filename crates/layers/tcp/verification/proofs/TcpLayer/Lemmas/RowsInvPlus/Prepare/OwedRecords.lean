@@ -35,7 +35,7 @@ private theorem next_owed_plus (H : TcpTopInvPlus mem laws config key cookieKey 
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l h := by
   obtain ⟨answer, s', run⟩ := TcpEffect.Tcp.next_owed_total H.clock_inv.owed_ring
   refine ⟨answer, s', run, ?_⟩
-  cases TcpEffect.Tcp.next_owed_run run <;> exact ⟨rfl, H.with_unread _ _ _⟩
+  cases TcpEffect.Tcp.next_owed_run run <;> exact ⟨rfl, H.with_unread _ _ _ _⟩
 
 /-- What `choose_len` answers is what `prepare` leaves. -/
 private theorem prepare_of_choose_len (now : U64)
@@ -108,11 +108,11 @@ theorem prepare_records_of_owed_plus
             fun recoverable => by
               simpa only [List.append_assoc] using onTime (priorOnTime recoverable)
           exact ⟨length, next, run, ⟨_, kept, made', onTime'⟩,
-            fun _ _ _ => ⟨_, kept.with_unread _ _ _, made', onTime'⟩, fun _ _ _ _ => trivial⟩)
+            fun _ _ _ => ⟨_, kept.with_unread _ _ _ _, made', onTime'⟩, fun _ _ _ _ => trivial⟩)
     rw [scan, bind_ok] at native
     simp only [uncurry_apply_pair] at native
     cases choice with
-    | some => exact finish native ⟨events, kept₄.with_unread _ _ _, made, onTime⟩
+    | some => exact finish native ⟨events, kept₄.with_unread _ _ _ _, made, onTime⟩
     | none =>
       obtain ⟨_, _, last, -, kept₅⟩ := next_owed_plus kept₄
       exact finish (native.trans last) ⟨events, kept₅, made, onTime⟩

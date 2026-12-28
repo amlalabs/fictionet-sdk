@@ -5,6 +5,8 @@ public import FictionetLayerTcp.Groups.output_Conn_start_wait
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Tcp_step_clock
+public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
+public import FictionetLayerTcp.Groups.seat_syn_iss
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,7 +32,8 @@ def Tcp.held_text_waits_loop
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows)
-  (now : Std.U64) (count : Std.Usize) («at» : Std.Usize) :
+  (a : Array Std.U8 32#usize) (i : Std.U64) (now : Std.U64) (count : Std.Usize)
+  («at» : Std.Usize) :
   Result Clause0_Rows
   := do
   if «at» < count
@@ -45,20 +48,36 @@ def Tcp.held_text_waits_loop
         if row.owes
         then
           do
-          let i ← if now > row.now
-                    then ok now
-                    else ok row.now
-          let row1 ←
-            output.Conn.start_wait
+          let i1 ← if now > row.now
+                     then ok now
+                     else ok row.now
+          let b ←
+            user.Conn.syn_unsent
               memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
               memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-              { row with now := i }
-          ok (row_mut_back (some row1))
+              { row with now := i1 }
+          let row1 ←
+            if b
+            then
+              seat_syn_iss
+                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                { row with now := i1 } a i now
+            else ok { row with now := i1 }
+          let row2 ←
+            output.Conn.start_wait
+              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
+          ok (row_mut_back (some row2))
         else ok (row_mut_back o)
     let at1 ← «at» + 1#usize
-    Tcp.held_text_waits_loop memoryMemoryInst t1 now count at1
+    Tcp.held_text_waits_loop memoryMemoryInst t1 a i now count at1
   else ok t
 partial_fixpoint
 
@@ -81,7 +100,8 @@ def Tcp.held_text_waits
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
         self1.rows
     let t ←
-      Tcp.held_text_waits_loop memoryMemoryInst self1.rows now1 count 0#usize
+      Tcp.held_text_waits_loop memoryMemoryInst self1.rows self1.key
+        self1.micros now1 count 0#usize
     ok { self1 with rows := t }
   else ok self
 

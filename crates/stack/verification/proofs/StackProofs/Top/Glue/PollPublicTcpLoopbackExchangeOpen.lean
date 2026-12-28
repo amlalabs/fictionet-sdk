@@ -393,7 +393,7 @@ theorem bare_ip_loopback_tcp_open_pair
   have hHostAct : fictionet_layer_tcp.Tcp.host_call vecTcpMemory hostL 0#u64
       (.OpenActive 1#usize loopbackIpv4Addr clientPort loopbackIpv4Addr serverPort) =
       ok (.Named ⟨1#usize, 2#u64⟩,
-        { hostL with rows := loopbackTwoTcpRows listenRow rowC0, generation := 2#u64 }) := by
+        { hostL with rows := loopbackTwoTcpRows listenRow rowC0, generation := 2#u64, text_untimed := true }) := by
     rw [TcpEffect.Tcp.host_call_eq, loopback_step_clock_zero hostL hHostLClk,
       Std.bind_ok, Std.uncurry_apply_pair]
     dsimp only
@@ -498,7 +498,7 @@ theorem bare_ip_loopback_tcp_open_pair
     change ok (fictionet_interface_streams.tcp.TcpHostAnswer.Named ⟨1#usize, 2#u64⟩,
       { hostL with
         rows := alloc.vec.Vec.mk ((loopbackTwoTcpRows listenRow f.closedRow).slice.set_opt 1#usize (some rowC0)),
-        generation := 2#u64 }) = _
+        generation := 2#u64, text_untimed := true }) = _
     have hSetRow1 : alloc.vec.Vec.mk ((loopbackTwoTcpRows listenRow f.closedRow).slice.set_opt
         1#usize (some rowC0)) = loopbackTwoTcpRows listenRow rowC0 := by
       apply congrArg alloc.vec.Vec.mk
@@ -507,7 +507,7 @@ theorem bare_ip_loopback_tcp_open_pair
     rw [hSetRow1, hHostLMtu, hHostLOwed]
   let synSentRow : LoopbackTcpRow := { rowC0 with settings.ack_delay_ms := 10#u64 }
   let hostC0 : AppVecTcpHost :=
-    { hostL with rows := loopbackTwoTcpRows listenRow rowC0, generation := 2#u64 }
+    { hostL with rows := loopbackTwoTcpRows listenRow rowC0, generation := 2#u64, text_untimed := true }
   let hostC : AppVecTcpHost :=
     { hostC0 with rows := loopbackTwoTcpRows listenRow synSentRow }
   let eC1 : sockets.TcpEntry :=

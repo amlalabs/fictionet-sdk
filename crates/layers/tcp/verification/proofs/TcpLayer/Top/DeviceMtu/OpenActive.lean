@@ -168,7 +168,7 @@ theorem TcpEventMtuOpenRel.step_open_active
     · rw [hr'_stamps_off] at on; cases on
     · simp only [TcpLayerUser.connSynTimestampOffer, conn.Conn.offer_timestamps, hr'_active_ts, hr'_set] at offer
       simp [conn.Settings.DEFAULT] at offer
-  let s' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'), generation := g }
+  let s' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'), generation := g, text_untimed := true }
   let nm : Nat := slotRecordId at_ row'
   obtain ⟨hcnt1, hrow1⟩ := laws.rows.2.1 s_fl.rows at_ row back hmut row'
   have hcnt' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
