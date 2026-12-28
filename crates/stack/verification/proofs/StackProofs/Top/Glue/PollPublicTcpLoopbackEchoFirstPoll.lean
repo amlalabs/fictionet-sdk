@@ -187,6 +187,7 @@ theorem bare_ip_loopback_tcp_echo_send_poll
   obtain ⟨tx, sendNative, _, txOrigin, txLen, txCap, txWf, txBytes⟩ :=
     bare_ip_loopback_tcp_echo_client_queue_of_row ss hClient server client extra rows lookup room
       fields.sent.state fields.sent.sendFin owned origin empty capacity sendBound
+      (fun closed => absurd fields.windowRoom (by rw [closed]; decide))
   rw [tcpCallClock, effNow_idle (by rw [tcpNow, clock])] at sendNative
   let clientQ : LoopbackTcpRow := { client with owes := true, send_buffer := tx }
   let hostQ : AppVecTcpHost := { ss.tcp.host with

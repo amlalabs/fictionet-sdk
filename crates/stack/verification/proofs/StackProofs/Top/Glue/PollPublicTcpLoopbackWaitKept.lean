@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynRows
 import StackProofs.Top.Glue.PollTcpUnsentEmpty
+import TcpLayer.Effect.Output.DataMss
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Output.ResumeWait
 import TcpLayer.Effect.Output.SendableUnsent
 import TcpLayer.Effect.Tcp.PlanRow
 
@@ -24,23 +26,52 @@ private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
 variable {row : LoopbackTcpRow}
 
-/-- With no text left, and an open window or no FIN to go, the row stays as it is. -/
+/-- A row whose planner reads no cold field reads none for its MSS either. -/
+theorem loopback_tx_warm (warm : row.incarnation.cold_mask &&& TcpEffect.planNewColdMask = 0#u8) :
+    row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8 := by
+  apply UScalar.eq_of_val_eq
+  have hot := congrArg UScalar.val warm
+  rw [UScalar.val_and, TcpEffect.planNewColdMask_eq] at hot
+  rw [UScalar.val_and, conn.COLD_TX_val]
+  change row.incarnation.cold_mask.val &&& 25 = 0 at hot
+  change row.incarnation.cold_mask.val &&& (25 &&& 1) = 0
+  rw [← Nat.and_assoc, hot]
+  rfl
+
+/-- With no text left, and no FIN to go or one that the open window takes, the row stays as it is. -/
 theorem loopback_wait_kept (empty : row.send_buffer.len = 0#usize)
-    (still : row.incarnation.send.window ≠ 0#u64 ∨ TcpEffect.finUnsent row = false) :
+    (drained : row.incarnation.send.next = row.incarnation.send.una)
+    (warm : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8)
+    (still : (row.incarnation.send.window ≠ 0#u64 ∧ TcpEffect.finGoesValue row 0#u64 0#u64 = true) ∨
+      TcpEffect.finUnsent row = false) :
     output.Conn.resume_wait bRef bMut eRef eMut row = ok row := by
-  unfold output.Conn.resume_wait
-  split
-  case isTrue closed =>
-    have fin : output.Conn.fin_unsent bRef bMut eRef eMut row = ok false := by
-      have gone := still.resolve_left (fun opened => opened closed)
-      unfold TcpEffect.finUnsent at gone
-      unfold output.Conn.fin_unsent
-      cases sent : row.incarnation.send.fin <;> simp_all
-    unfold output.Conn.wait_from output.Conn.waits
-    simp [tcp_unsent_empty bRef bMut eRef eMut empty, fin]
-  case isFalse =>
-    cases handoff : row.incarnation.retrans.first_handoff <;> simp only [Std.bind_ok, Std.uncurry_apply_pair] <;>
-      rw [← handoff] <;> simp [tcp_unsent_empty bRef bMut eRef eMut empty]
+  have unsent : TcpEffect.unsentOf row = 0#u64 :=
+    Library.ok_inj ((conn.Conn.unsent_eq bRef bMut eRef eMut row).symm.trans (tcp_unsent_empty bRef bMut eRef eMut empty))
+  have kept (since : U64) (gone : TcpEffect.finUnsent row = false) : TcpEffect.waitedFrom row since = row := by
+    have none_ : TcpEffect.waitsWith row (TcpEffect.unsentOf row) = false :=
+      (TcpEffect.waitsWith_eq_false).2 ⟨unsent, gone⟩
+    unfold TcpEffect.waitedFrom TcpEffect.waitTimersFrom
+    rw [ite_eq_right (by simp [none_])]
+  refine (TcpEffect.resume_wait_effect bRef bMut eRef eMut row row).2 ?_
+  cases handoff : row.incarnation.retrans.first_handoff
+  · by_cases window : row.incarnation.send.window = 0#u64
+    · have run := TcpEffect.ResumeWaitRun.closed (iR := bRef) (iM := bMut) (eR := eRef) (eM := eMut) window handoff
+      rwa [kept _ (still.resolve_left fun opened => opened.1 window)] at run
+    · exact .nothing window handoff
+  · have mss := TcpEffect.data_mss_hot bRef bMut eRef eMut row warm
+    have count : output.Conn.sendable_unsent bRef bMut eRef eMut row (TcpEffect.unsentOf row)
+        row.incarnation.agreed.send_mss = ok 0#u64 := by
+      rw [unsent]
+      have least (a b : U64) (zero : min a.val b.val = 0) : seq.min64 a b = ok 0#u64 :=
+        (TcpEffect.min64_eq a b).trans (congrArg ok (UScalar.eq_of_val_eq ((TcpEffect.lesser_val a b).trans zero)))
+      exact (TcpEffect.sendable_unsent_effect bRef bMut eRef eMut _ _ _ _).2
+        (.fast (by simp [TcpEffect.sendableFastGuard, drained]) (least _ _ (Nat.min_zero _)) (least _ _ (Nat.zero_min _)))
+    rcases still with ⟨-, goes⟩ | gone
+    · exact .fits handoff mss count fun _ => unsent ▸ goes
+    · by_cases goes : TcpEffect.finGoesValue row 0#u64 (TcpEffect.unsentOf row) = true
+      · exact .fits handoff mss count fun _ => goes
+      · have run := TcpEffect.ResumeWaitRun.held handoff mss count (Bool.eq_false_of_not_eq_true goes)
+        rwa [kept _ gone] at run
 
 /-- Six octets queued with nothing unacknowledged are all unsent. -/
 theorem loopback_six_unsent (length : row.send_buffer.len = 6#usize)
@@ -74,13 +105,12 @@ theorem loopback_six_wait_kept (length : row.send_buffer.len = 6#usize)
     intro closed
     rw [closed] at window
     exact absurd window (by decide)
-  have whole : output.Conn.data_mss bRef bMut eRef eMut row = ok row.incarnation.agreed.send_mss := by
-    unfold output.Conn.data_mss
-    simp only [lift, Std.bind_ok, warm, ↓reduceIte]
-  unfold output.Conn.resume_wait
-  rw [ite_eq_right opened]
-  cases handoff : row.incarnation.retrans.first_handoff <;> simp only [Std.bind_ok, Std.uncurry_apply_pair] <;>
-    rw [← handoff] <;>
-    simp [loopback_six_unsent length drained, whole, loopback_six_sendable drained window cwnd mss]
+  have unsent : TcpEffect.unsentOf row = 6#u64 :=
+    Library.ok_inj ((conn.Conn.unsent_eq bRef bMut eRef eMut row).symm.trans (loopback_six_unsent length drained))
+  refine (TcpEffect.resume_wait_effect bRef bMut eRef eMut row row).2 ?_
+  cases handoff : row.incarnation.retrans.first_handoff
+  · exact .nothing opened handoff
+  · exact .fits handoff (TcpEffect.data_mss_hot bRef bMut eRef eMut row warm)
+      (unsent ▸ loopback_six_sendable drained window cwnd mss) (fun none_ => absurd (unsent.symm.trans none_) (by decide))
 
 end StackGlue.Poll

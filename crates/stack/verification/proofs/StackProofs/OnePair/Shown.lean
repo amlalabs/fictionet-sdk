@@ -43,7 +43,7 @@ theorem OnRecord.shown_log {e : Side} {ran : Ran shows (callsOf run e)} {host : 
   simp only [Records.and, List.append_assoc] at after
   have before := kept_of_replay (on.replay i (Nat.le_of_lt within))
   obtain ⟨-, above, up, -⟩ := before.step after
-  obtain ⟨_, reads⟩ := after.allowed.1.1.1
+  obtain ⟨_, reads, -⟩ := after.allowed.1.1.1
   rw [project_append, toHostLog_append] at reads
   -- The calls that crossed are that RECEIVE alone.
   have crossed : ∀ x ∈ more.tcpEvents ++ [.above (.call (.inl (.ReceiveRead c.nm count, data))), .up (.answer (.inl (.Received count, out)))],

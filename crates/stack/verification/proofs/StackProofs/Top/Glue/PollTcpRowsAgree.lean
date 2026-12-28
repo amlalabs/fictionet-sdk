@@ -77,7 +77,7 @@ theorem tcpTopInvPlus_of_rowsAgree
       exact host6 i row ends seqNo tos hop ts_p ts_v ts_e ((hslot i row).mp hs) hr
   obtain ⟨cs, hw⟩ := H.witness
   have hw' := TcpLayerTopRowsInvPlusHost.rowsWitnessAt_of_same_rows_same_hostLog
-    (s := s) (s' := s') hw hAgree.count hslot rfl (Nat.le_refl _) (fun _ _ hm => hm) id rfl
+    (s := s) (s' := s') hw hAgree.count hslot rfl (Nat.le_refl _) (fun _ _ hm => hm) id hw.2.1.1.timers_kept
   exact { H with clock_inv := hClock, host_queue := hQueue, witness := ⟨cs, hw'⟩ }
 
 /-- Row-agreement transfer of `OpenResolutionRelOf`. -/

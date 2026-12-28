@@ -62,8 +62,7 @@ theorem tcp_write_ran {mem : memory.Memory TM B G C O} (laws : TcpLayerTopInv.Tc
     TcpHostRan mem laws mtu opens now host
       [(.inl (.SendWritten ⟨at_, row.generation⟩ (Slice.len (tcpTakenOctets data count)) false,
         tcpTakenOctets data count), .inl (.Taken, []))]
-      (writtenHost host now (back (some { row with owes := true, send_buffer := buffer }))
-        { row with owes := true, send_buffer := buffer }) := by
+      (writtenHost host now (back (some (TcpEffect.plainRow row count buffer))) (TcpEffect.plainRow row count buffer)) := by
   have law := laws.rows
   obtain ⟨_, _, _, _, mid, commit, size⟩ := ring_write_pos_eq_free_runs_commit (bufLaw laws) exact_ wf some_ written
   rw [mid] at commit
@@ -74,7 +73,7 @@ theorem tcp_write_ran {mem : memory.Memory TM B G C O} (laws : TcpLayerTopInv.Tc
     ring_write_spec (bufLaw laws) row.send_buffer data wf
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (again.symm.trans written)
   let rowMid : conn.Conn B G := { row with send_buffer := { row.send_buffer with storage := buffer'.storage } }
-  let rowFinal : conn.Conn B G := { row with owes := true, send_buffer := buffer' }
+  let rowFinal : conn.Conn B G := TcpEffect.plainRow row taken buffer'
   have counted (len : Usize) (is : len.val = row.send_buffer.len.val + taken.val) :
       ({ rowMid.send_buffer with len } : ring.Ring B) = buffer' := by
     have lens : len = buffer'.len := UScalar.eq_of_val_eq (is.trans length.symm)
@@ -157,13 +156,7 @@ theorem tcp_write_ran {mem : memory.Memory TM B G C O} (laws : TcpLayerTopInv.Tc
     have commit' : ring.Ring.commit mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst rowMid.send_buffer taken = ok buffer' := commit
     rw [size]
-    unfold user.Conn.send_written_urgent
-    rw [openMid, Std.bind_ok, withinMid, Std.bind_ok, ite_eq_right (by decide), roomRun, Std.bind_ok,
-      ite_eq_right roomEnough, commit', Std.bind_ok, ite_eq_right (by decide)]
-    have owes : (rowMid.owes || decide (taken > 0#usize)) = true := by
-      simp [show taken > 0#usize from some_]
-    simp only [owes]
-    rfl
+    exact TcpEffect.send_written_urgent_of_run _ _ _ _ (.taken openMid withinMid roomRun roomEnough commit')
   have midBytes : ringBytes (bufLaw laws) rowMid.send_buffer = ringBytes (bufLaw laws) row.send_buffer := by
     have cut := TcpLayerTopDataSendRoom.ringSlice_take ((bufLaw laws).view buffer'.storage).val buffer'.start.val
       row.send_buffer.len.val buffer'.len.val (by omega)

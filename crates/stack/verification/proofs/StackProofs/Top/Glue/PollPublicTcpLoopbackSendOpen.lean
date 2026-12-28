@@ -78,6 +78,17 @@ theorem fin_due {row : conn.Conn B E} (opened : LoopbackSendOpen row.incarnation
   rw [decide_eq_true inWindow, decide_eq_true inEdge]
   rfl
 
+/-- The FIN of a drained row goes with no text before it. -/
+theorem fin_goes {row : conn.Conn B E} (opened : LoopbackSendOpen row.incarnation.send)
+    (window : row.incarnation.send.window ≠ 0#u64) (fin : row.incarnation.send.fin = .Queued)
+    (drained : row.incarnation.send.una = row.incarnation.send.next) :
+    TcpEffect.finGoesValue row 0#u64 0#u64 = true := by
+  have place : core.num.U64.saturating_add row.incarnation.send.next 0#u64 = row.incarnation.send.una := by
+    refine UScalar.eq_of_val_eq ?_
+    rw [Library.u64_saturating_add_val, drained]
+    exact Nat.min_eq_right (by have := row.incarnation.send.next.hBounds; scalar_tac)
+  simp only [TcpEffect.finGoesValue, fin, place, opened.fin_due window, decide_true, Bool.and_self]
+
 end LoopbackSendOpen
 
 /-- The highest edge after an offer is at or after the right edge of that offer. -/

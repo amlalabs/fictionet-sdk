@@ -105,7 +105,7 @@ theorem heard_le_upwards (before : PublicReached p state m) (after : PublicReach
       (handedUp (PublicObservation.ips seen)).countP isUp := by
   have kept := after.crossed.tcp
   rw [follows.base, follows.tcpLog, follows.tcpEvents] at kept
-  obtain ⟨_, reads⟩ := kept.allowed.1.1.1
+  obtain ⟨_, reads, -⟩ := kept.allowed.1.1.1
   refine (heard_le_took fun x inside => named_of_heard reads (by
     rw [TcpLayerTopJoin.project_append, toHostLog_append]
     exact List.mem_append_right _ (Uniq.mem_subLog inside))).trans ?_

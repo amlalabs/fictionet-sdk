@@ -52,7 +52,8 @@ theorem TcpTableLive.write_send_at (live : TcpTableLive p m one) (now : U64) (at
       split
       · exact ⟨_, rfl⟩
       · split
-        · simp only [TcpEffect.text_untimed_eq, TcpLayerStepClock.step_clock_eq, Std.bind_ok, uncurry_apply_pair]
+        · simp only [TcpEffect.text_held_eq, TcpEffect.text_untimed_eq, TcpLayerStepClock.step_clock_eq, Std.bind_ok,
+            uncurry_apply_pair]
           exact ⟨_, rfl⟩
         · exact ⟨_, rfl⟩
 

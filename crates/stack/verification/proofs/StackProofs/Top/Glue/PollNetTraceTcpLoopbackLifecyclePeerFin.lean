@@ -136,8 +136,7 @@ theorem peer_fin_runs : PeerFinRuns := by
       second.owed
     second.deferred (by change (second.socketsAfter.tcp.host.reports_owed || after.reports.pending) = false
                         rw [second.reports, ack.noReports]; rfl) second.prepared
-    ⟨quiet.state, quiet.sent, quiet.empty, quiet.drained, quiet.past, quiet.ack, quiet.resend, quiet.keepAlive,
-      quiet.noPathRetry, quiet.warm, quiet.reset, quiet.wake, quiet.now⟩
+    { quiet with }
     serverAfter.wake serverAfter.owes spareQuiet second.quiet second.pending second.room second.now second.changed
     second.config second.hostMicros
         (by rw [second.udp, first.udp]; exact t.udpError) (by rw [second.udp, first.udp]; exact t.udpCount)

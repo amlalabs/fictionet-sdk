@@ -28,6 +28,7 @@ structure LoopbackFinWaitTwoQuietFields (row : LoopbackTcpRow) : Prop where
   noPathRetry : row.flight.retry_end = 0#u64
   warm : row.incarnation.cold_mask &&& TcpEffect.planNewColdMask = 0#u8
   reset : row.reset = .None
+  persist : row.incarnation.timers.persist = seq.FAR
   wake : 0#u64 < row.incarnation.timers.wake
   now : row.now = 0#u64
 
@@ -53,13 +54,12 @@ theorem loopback_native_fin_wait_two_plan_none (row : LoopbackTcpRow)
   have ack : output.Conn.plan_ack bRef bMut eRef eMut row = ok none :=
     (TcpEffect.plan_ack_effect bRef bMut eRef eMut row _).2
       (.quiet (fun impossible => by rw [fields.ack] at impossible; cases impossible))
-  obtain ⟨reached, reaches⟩ := TcpLayerTier1.reached_ok row.incarnation.timers.persist row.now
-  have noPersist : planNewTextPersistGuard row 0#u64 reached = false := by
-    simp [planNewTextPersistGuard]
+  have waits : seq.reached row.incarnation.timers.persist row.now = ok false := by
+    rw [fields.persist]; exact TcpLayerTier1.reached_far _
   have noKeepAlive : planNewTextKeepAliveGuard row = false := by simp [planNewTextKeepAliveGuard, fields.keepAlive]
   have noText : output.Conn.plan_new_text bRef bMut eRef eMut row 0#u64 0#u64 = ok .Nothing := by
     have run := (TcpEffect.plan_new_text_effect bRef bMut eRef eMut row 0#u64 0#u64 _).2
-      (.no_ack fin (by decide) reaches noPersist noKeepAlive ack)
+      (.no_ack fin (by decide) waits (.inl rfl) noKeepAlive ack)
     rw [TcpEffect.waitsWith_eq_false.mpr ⟨rfl, fields.finGone⟩, ite_eq_right (by decide)] at run
     exact run
   have cannotAckOnly : ¬ (row.incarnation.send.fin = .None ∧ row.incarnation.keep_alive_owed = .No) := by
@@ -99,7 +99,8 @@ theorem loopback_native_fin_wait_two_skip (host : AppVecTcpHost) (server client 
   have planned : plan_row bRef bMut eRef eMut client host.key host.micros host.built 0#u64 =
       ok (0#u8, quiet, host.built) := by
     rw [TcpEffect.plan_row_eq, loopback_clock_kept fields.now, Std.bind_ok, ready, Std.bind_ok]
-    simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, loopback_wait_kept fields.empty (.inr fields.finGone), plan, quiet]
+    have kept := loopback_wait_kept fields.empty fields.drained (loopback_tx_warm fields.warm) (.inr fields.finGone)
+    simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, kept, plan, quiet]
   have positive : ¬ client.incarnation.timers.wake ≤ 0#u64 := not_le_of_gt fields.wake
   have notAgain : (0#u8 : U8) ≠ PLAN_AGAIN := by unfold PLAN_AGAIN; decide
   rw [Tcp.offer_eq, mutable, Std.bind_ok, Std.uncurry_apply_pair]

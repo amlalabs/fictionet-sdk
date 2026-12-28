@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendState
+import TcpLayer.Effect.User.SendWrittenUrgent
 import TcpLayer.Lemmas.Data.Send.SendRoomWrite
 
 /-! # The octets of a split send, where they lie
@@ -63,14 +64,12 @@ structure TcpHostRoomFilled (laws : TcpStorageLaws mem) (before after : Host) (s
     (RowsOps).row after.rows slot = ok (some { conn with send_buffer := sendBuffer }) ∧
     TcpRoomFilled (bufLaw laws) conn.send_buffer sendBuffer written
 
-/-- The row after a taken SEND of `count` octets at the moment `now`: no storage
-changes, and the count goes over the octets that lie past the held ones. -/
+/-- The row after a taken SEND of `count` octets at the moment `now` is the one TCP's SEND leaves
+(`TcpEffect.plainRow`): no storage changes, and the count goes over the octets that lie past the held ones. -/
 structure TcpConnTaken (laws : TcpStorageLaws mem) (before after : conn.Conn B G) (now : U64)
     (count : Usize) : Prop where
-  conn : after = { before with
-    now := if now > before.now then now else before.now
-    owes := before.owes || decide (count > 0#usize)
-    send_buffer := { before.send_buffer with len := after.send_buffer.len } }
+  conn : after = TcpEffect.plainRow { before with now := if now > before.now then now else before.now } count
+    { before.send_buffer with len := after.send_buffer.len }
   room : count.val ≤ ((bufLaw laws).view before.send_buffer.storage).length - before.send_buffer.len.val
   len : after.send_buffer.len.val = before.send_buffer.len.val + count.val
   accepted : ringBytes (bufLaw laws) after.send_buffer =

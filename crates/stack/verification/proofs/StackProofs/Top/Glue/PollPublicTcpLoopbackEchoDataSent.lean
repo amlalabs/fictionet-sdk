@@ -158,12 +158,11 @@ private theorem echo_sent_preserved_after (row queued karn : LoopbackTcpRow)
       else core.num.U64.saturating_add pre.incarnation.send_cold.iw_sent 1#u64
     let payloadRow := sentColdBaseRow largestRow limSent limCredit iwSent
     let mid := sentTextRow payloadRow 0#u64
-    let midChanged := sentTextTimerChanged payloadRow (sentAckTimerChanged karn false)
+    let midChanged := sentAckTimerChanged karn false
     let sent6 := sentArmRow queued pre mid plan endSeq 0#u64 rto midChanged
     let changed := (sentArmFields queued pre mid plan endSeq 0#u64 rto midChanged).timerChanged
-    let sent8 := { sent6 with incarnation := { sent6.incarnation with
-      timers := { sent6.incarnation.timers with persist := sentPersistNoArm sent6 0#u64 } } }
-    let changed3 := sentPersistNoArmChanged sent6 0#u64 changed
+    let sent8 := probesEnded (withPersist sent6 seq.FAR)
+    let changed3 := (sent6.incarnation.timers.persist != seq.FAR) || changed
     let settled := { sent8 with incarnation := { sent8.incarnation with
       timers := { sent8.incarnation.timers with wake := wakeOf sent8.incarnation.timers } } }
     let sent9 := if changed3 then settled else sent8
@@ -323,7 +322,7 @@ theorem loopback_echo_six_bytes_sent_window_readback
   have existsRtx : ∃ limSent limCredit,
       let payloadRow := sentColdBaseRow largestRow limSent limCredit iwSent
       let mid := sentTextRow payloadRow 0#u64
-      let midChanged := sentTextTimerChanged payloadRow (sentAckTimerChanged karn false)
+      let midChanged := sentAckTimerChanged karn false
       let sent6 := sentArmRow queued pre mid plan endSeq 0#u64 rto midChanged
       let changed := (sentArmFields queued pre mid plan endSeq 0#u64 rto midChanged).timerChanged
       SentRetransRun bRef bMut eRef eMut queued pre plan endSeq 0#u64
@@ -429,7 +428,7 @@ theorem loopback_echo_six_bytes_sent_window_readback
   obtain ⟨limSent, limCredit, nativeRtx⟩ := existsRtx
   let payloadRow := sentColdBaseRow largestRow limSent limCredit iwSent
   let mid := sentTextRow payloadRow 0#u64
-  let midChanged := sentTextTimerChanged payloadRow (sentAckTimerChanged karn false)
+  let midChanged := sentAckTimerChanged karn false
   let sent6 := sentArmRow queued pre mid plan endSeq 0#u64 rto midChanged
   let changed := (sentArmFields queued pre mid plan endSeq 0#u64 rto midChanged).timerChanged
   have unsentOf (reached : LoopbackTcpRow) (n : reached.incarnation.send.next = endSeq)
@@ -445,14 +444,12 @@ theorem loopback_echo_six_bytes_sent_window_readback
     rw [n, u, b, TcpEffect.sub0_eq, Std.bind_ok, cast, lift, Std.bind_ok, TcpEffect.sub0_eq, delta, zero]
   have noUnsent : conn.Conn.unsent bRef bMut eRef eMut sent6 = ok 0#u64 :=
     unsentOf sent6 preNext preUna (by change karn.send_buffer.len = _; rw [karnBuffer, len])
-  have noPersist : sentNeedsPersistArm sent6 0#u64 = false := by
-    refine sentNeedsPersistArm_of_done (finUnsent_none _ ?_)
+  have persistStep := sentPersist_of_done (finUnsent_none sent6 (by
     change karn.incarnation.send.fin = _
     rw [karnInc]
-    exact est.sendFin
-  let sent8 := { sent6 with incarnation := { sent6.incarnation with
-    timers := { sent6.incarnation.timers with persist := sentPersistNoArm sent6 0#u64 } } }
-  let changed3 := sentPersistNoArmChanged sent6 0#u64 changed
+    exact est.sendFin)) plan 0#u64 changed
+  let sent8 := probesEnded (withPersist sent6 seq.FAR)
+  let changed3 := (sent6.incarnation.timers.persist != seq.FAR) || changed
   let settled := { sent8 with incarnation := { sent8.incarnation with
     timers := { sent8.incarnation.timers with wake := wakeOf sent8.incarnation.timers } } }
   let sent9 := if changed3 then settled else sent8
@@ -465,8 +462,9 @@ theorem loopback_echo_six_bytes_sent_window_readback
       have outcome : sent9 = sent8 := by change (if changed3 = true then settled else sent8) = _; rw [ite_eq_right same]
       rw [outcome]
       exact .unchanged falseChanged
-  have nativeTail : SentTailRun bRef bMut eRef eMut sent6 0#u64 false changed (sentFinalRow sent9 false) :=
-    .mk noUnsent (.no_arm noPersist) (.off rfl) settleRun (.no_unsent (by decide))
+  have nativeTail : SentTailRun bRef bMut eRef eMut sent6 plan 0#u64 false changed (sentFinalRow sent9 false) :=
+    .mk (self8 := sent8) noUnsent (by rw [persistStep]; exact .off rfl) (by rw [persistStep]; exact settleRun)
+      (.no_unsent (by decide))
   have noSynFin : sentSynFin plan = 0#u8 := by unfold sentSynFin; dsimp only [plan]; unfold arrive.SYN arrive.FIN arrive.ACK arrive.PSH; decide
   have ackRun : SentAckRun bRef bMut eRef eMut karn plan window endSeq
       queued.incarnation.send.max table false pre (sentAckTimerChanged karn false) := by
@@ -506,17 +504,6 @@ theorem loopback_echo_six_bytes_sent_window_readback
     rw [h]
   refine ⟨endSeq, sentFinalRow sent9 false, sentRun, endVal, ?_⟩
   have ackFar : sent6.incarnation.timers.ack = seq.FAR := rfl
-  have sent6Persist : sent6.incarnation.timers.persist = seq.FAR := by
-    change sentTextPersist (sentWithLargest pre largest) = _
-    have old : (sentWithLargest pre largest).incarnation.timers.persist = seq.FAR := by
-      change karn.incarnation.timers.persist = _
-      rw [karnInc]
-      exact est.persistFar
-    unfold sentTextPersist
-    rw [old]
-    simp
-  have persistFar : sentPersistNoArm sent6 0#u64 = seq.FAR := by
-    simp [sentPersistNoArm, sent6Persist]
   have fields : ∀ s : LoopbackTcpRow,
       s.incarnation.send = pre.incarnation.send →
       s.incarnation.state = pre.incarnation.state →
@@ -586,7 +573,7 @@ theorem loopback_echo_six_bytes_sent_window_readback
       sent9.incarnation.timers.persist = seq.FAR ∧ sent9.flight = table ∧ sent9.send_buffer = tx ∧
       sent9.incarnation.timers.retransmit = sent6.incarnation.timers.retransmit := by
     dsimp only [sent9]
-    split <;> exact ⟨rfl, rfl, rfl, rfl, ackFar, persistFar, rfl, karnBuffer, rfl⟩
+    split <;> exact ⟨rfl, rfl, rfl, rfl, ackFar, rfl, rfl, karnBuffer, rfl⟩
   obtain ⟨send9, state9, ackOwed9, last9, ack9, persist9, flight9, buffer9, retrans9⟩ := sent9Fields
   have controls : sent9.incarnation.resend = .No ∧ sent9.incarnation.keep_alive_owed = .No ∧
       sent9.reset = .None ∧ sent9.incarnation.send.fin = .None ∧
@@ -654,7 +641,7 @@ theorem loopback_echo_six_bytes_sent_window_readback
       change 0 < (wakeOf sent8.incarnation.timers).val
       rw [wakeOf_val, timeWait8, idle8]
       have ack8 : sent8.incarnation.timers.ack = seq.FAR := ackFar
-      have persist8 : sent8.incarnation.timers.persist = seq.FAR := persistFar
+      have persist8 : sent8.incarnation.timers.persist = seq.FAR := rfl
       rw [ack8, persist8]
       change 0 < sent8.incarnation.timers.retransmit.val at retransmit8
       change 0 < row.incarnation.timers.time_wait.val at timeWait

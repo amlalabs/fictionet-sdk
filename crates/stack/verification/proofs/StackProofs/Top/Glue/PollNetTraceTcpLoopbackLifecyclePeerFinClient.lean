@@ -270,7 +270,7 @@ theorem RowBetween.fin_wait_two {offered : U16} (ack : LoopbackFinWaitTwoAckRead
   stamps := by change after.incarnation.agreed.stamps = _; rw [ack.agreed, frame.row]; exact r.stamps
   ecn := by change after.incarnation.agreed.ecn = _; rw [ack.agreed, frame.row]; exact r.ecn
   retransmitTimer := ack.settled.retransmitTimer
-  persistTimer := ack.persist
+  persistTimer := ack.quiet.persist
   ackTimer := ack.ackTimer
   idleTimer := ack.idleTimer
   wake := ack.quiet.wake

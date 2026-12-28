@@ -48,7 +48,13 @@ theorem after_r2 (now : Nat) (over : 16500 ≤ now) : StoppedByR2 agreed putOff 
     have since : rtoStallSince agreed putOff 1001 = some 1000 := by decide +kernel
     simp only [reached, since, Option.any_some, Bool.and_eq_true, decide_eq_true_eq]
     omega
-  · refine ⟨?_, fun i t expired => absurd (List.mem_of_getElem? expired) (by simp [putOff, text])⟩
+  · have noProbe (i : Nat) (short : i < 12) : probePutOff agreed (putOff.take i) = false := by
+      revert i; decide +kernel
+    refine ⟨?_, fun i t timedOut => ?_⟩
+    rotate_left
+    · rcases timedOut with ⟨expired, -⟩ | ⟨expired, off⟩
+      · exact absurd (List.mem_of_getElem? expired) (by simp [putOff, text])
+      · rw [noProbe i (List.getElem?_eq_some_iff.mp expired).1] at off; cases off
     intro i t expired y waits r2 chosen hit _
     have short : i < 12 := (List.getElem?_eq_some_iff.mp expired).1
     by_contra last

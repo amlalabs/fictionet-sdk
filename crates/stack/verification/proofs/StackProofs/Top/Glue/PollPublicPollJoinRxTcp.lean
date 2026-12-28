@@ -45,7 +45,7 @@ theorem tcp_lookup_waiting_grows {s selected : Tcp M Bf Rn Rw Ow} {priorLog log 
     tcp_resolution_waiting_with_settle tcp_prepare_keeps token nonzero ⟨_, before.1.1⟩ prepared related.1.1
   ⟨marked, next, es, waits, defers, ⟨related.1.passes after (by simp [StackAccept.PlainItem]),
     (related.2.trans related.1.1 (.of_call (fun rel' timed => timed.of_waiting related.1.1 waits defers rel')
-      fun _ _ from_ => from_.of_waiting related.1.1 waits defers)).later es⟩, timed⟩
+      fun rel' waited from_ => from_.of_waiting related.1.1 waits defers rel' waited)).later es⟩, timed⟩
 
 #print axioms tcp_lookup_failed_grows
 #print axioms tcp_lookup_waiting_grows

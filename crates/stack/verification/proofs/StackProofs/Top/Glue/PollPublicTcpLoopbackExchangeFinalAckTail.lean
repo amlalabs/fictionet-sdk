@@ -73,7 +73,7 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
     (noSyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
     (seqEq : seg.seq = pre.cliAck32)
     (ackEq : UInt32.ofNat seg.ack.val = UInt32.ofNat pre.srvNext64.val)
-    (noStamps : seg.stamps = none) :
+    (noStamps : seg.stamps = none) (opened : seg.window ≠ 0#u16) :
     ∃ (opening advanced finalRow : LoopbackTcpRow) (unsent : U64),
       seq.lift_seq pre.serverAfter.incarnation.send.una seg.ack =
         ok pre.srvNext64 ∧
@@ -138,7 +138,9 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
   have takeWindow := TcpLayerAnswers.take_window_again bRef bMut eRef eMut (row := advanced)
     (una := opening.incarnation.send.una) (advWl1.trans (wl1.trans advRecvNext.symm)) (advWl2.trans wl2) (advWin.1.trans sendWindow.1)
     taken (by rw [Library.u64_saturating_add_val, Nat.min_eq_right fits] at offered; exact offered)
-    (UScalar.eq_of_val_eq empty) (.of_none advFin)
+    (fun _ zero => absurd (congrArg UScalar.val zero) (by
+      rw [TcpLayerTopDataTakePredictedRow.from_u16, loopback_window_val]
+      exact fun none_ => opened (UScalar.eq_of_val_eq none_))) (UScalar.eq_of_val_eq empty) (.of_none advFin)
   have afterAck : arrive.Conn.after_ack bRef bMut eRef eMut advanced = ok (.Go, advanced) :=
     TcpEffect.after_ack_not_acked_eq bRef bMut eRef eMut (by
       rintro ⟨finAt, e, _⟩

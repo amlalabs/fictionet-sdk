@@ -41,7 +41,7 @@ theorem arrive_row_with_K_le (R E F S V L : Nat) :
   all_goals omega
 
 /-- The row step of an arrival, with the device's MTU. -/
-theorem arrive_row_with_mtu_bounded {B E' : Type _}
+theorem arrive_row_with_mtu_bounded {B E' : Type}
     (i1 : core.convert.AsRef B (Slice Std.U8)) (i2 : core.convert.AsMut B (Slice Std.U8))
     (i3 : core.convert.AsRef E' (Slice fictionet_layer_tcp.assemble.Run))
     (i4 : core.convert.AsMut E' (Slice fictionet_layer_tcp.assemble.Run)) (row : fictionet_layer_tcp.conn.Conn B E')
@@ -57,7 +57,7 @@ theorem arrive_row_with_mtu_bounded {B E' : Type _}
     hL).mono (arrive_row_with_mtu_K_le R E F S V L)
 
 /-- The row step of an arrival. -/
-theorem arrive_row_with_bounded {B E' : Type _}
+theorem arrive_row_with_bounded {B E' : Type}
     (i1 : core.convert.AsRef B (Slice Std.U8)) (i2 : core.convert.AsMut B (Slice Std.U8))
     (i3 : core.convert.AsRef E' (Slice fictionet_layer_tcp.assemble.Run))
     (i4 : core.convert.AsMut E' (Slice fictionet_layer_tcp.assemble.Run)) (row : fictionet_layer_tcp.conn.Conn B E')

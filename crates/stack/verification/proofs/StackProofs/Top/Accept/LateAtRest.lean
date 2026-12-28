@@ -59,8 +59,9 @@ theorem not_late_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtR
       exact late_again_put_off stood rest ⟨cs, c, log, named, reads, now_, took, live, y, waits, over⟩
     | expired not_ y waits may =>
       exact late_expired_put_off stood rest ⟨cs, c, log, named, reads, now_, took, live, not_, y, waits, may⟩
-    | probe since stands over _ free =>
-      exact late_probe_put_off stood rest ⟨cs, c, log, named, reads, now_, took, live, since, stands, over, free⟩
+    | probe since stands over spaced may free =>
+      exact late_probe_put_off stood rest
+        ⟨cs, c, log, named, reads, now_, took, live, since, stands, over, spaced, may, free⟩
     | override since k long stands from_ over free =>
       refine late_override_put_off stood rest
         ⟨cs, c, log, named, reads, now_, took, live, since, k, long, stands, ?_, over, free⟩

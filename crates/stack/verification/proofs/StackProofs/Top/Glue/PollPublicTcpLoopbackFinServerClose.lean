@@ -38,7 +38,7 @@ def loopbackServerCloseSockets (ss : AppVecSockets) (server client : LoopbackTcp
     touched := true
     called := true } }
 
-/-- Execute close on the accepted server handle in either exact arena.
+/-- Execute close on the accepted server handle in either exact arena, with the peer's window open.
 Only the selected row, its room field and the native close flags change. -/
 theorem loopback_native_server_close
     (ss : AppVecSockets) (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
@@ -47,7 +47,7 @@ theorem loopback_native_server_close
     (entryAt : ss.tcp.entries.val[0]? = some entry)
     (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp handle = ok (.Ok 0#usize))
     (closeWait : server.incarnation.state = .CloseWait) (owned : server.orphaned = false)
-    (noFin : server.incarnation.send.fin = .None)
+    (opened : server.incarnation.send.window ≠ 0#u64) (noFin : server.incarnation.send.fin = .None)
     (empty : server.send_buffer.len = 0#usize) (noReports : server.reports.pending = false)
     (clock : ss.tcp.host.clock = 0#u64) (now : ss.tcp.now = 0#u64) (rowNow : server.now = 0#u64) :
     sockets.tcp_calls.TcpSockets.close vecTcpSocketsMemory ss.tcp handle =
@@ -68,14 +68,16 @@ theorem loopback_native_server_close
       rw [entryAt]
     rw [entryMut, Std.bind_ok, Std.uncurry_apply_pair]
   have userClose : user.Conn.close bRef bMut eRef eMut server = ok (.Ok (), closed) := by
-    unfold user.Conn.close user.Conn.close_refusal
-    simp only [noFin, closeWait, ↓reduceIte, Std.bind_ok]
-    have unsent {row : LoopbackTcpRow} (rowEmpty : row.send_buffer.len = 0#usize) :
-        conn.Conn.unsent bRef bMut eRef eMut row = ok 0#u64 := by
-      exact tcp_unsent_empty _ _ _ _ rowEmpty
-    rw [unsent]
-    · simp only [Std.bind_ok, ↓reduceIte, lift, closed, loopbackServerCloseRow]
-    · exact empty
+    have still : takesOver (finQueued server) = false := by
+      simp [takesOver, probing, finQueued, opened]
+    have left : closed = { rearmedIf (takesOver (finQueued server)) (finQueued server) with
+        incarnation.cold_mask := server.incarnation.cold_mask &&& (~~~conn.COLD_IW), changed := true } := by
+      rw [still]
+      simp only [finQueued, closed, loopbackServerCloseRow, closeWait, Bool.false_eq_true, ↓reduceIte]
+    rw [left]
+    exact (close_effect bRef bMut eRef eMut server _).mpr (.closed (unsent := 0#u64)
+      (by unfold user.Conn.close_refusal; simp only [noFin, closeWait, Std.bind_ok, ↓reduceIte])
+      (by unfold closePrepared; rw [closeWait]) (tcp_unsent_empty _ _ _ _ empty))
   obtain ⟨put, nativeRow, restore⟩ := loopbackTcpRowsOf_row_mut0 server client extra
   have mutable : tcpRows.row_mut ss.tcp.host.rows 0#usize = ok (some server, put) := by rw [rows]; exact nativeRow
   have closer : stream.Tcp.close_at vecTcpMemory ss.tcp.host ss.tcp.now 0#usize =

@@ -26,7 +26,7 @@ private def ackBookkept (row : LoopbackTcpRow) : LoopbackTcpRow :=
 /-- The entire native row after sending an ordinary ACK at the already
 advertised receive edge, with no other transmission owed. -/
 def loopbackPureAckSentRow (row : LoopbackTcpRow) : LoopbackTcpRow :=
-  { ackBookkept row with owes := false }
+  { TcpEffect.probesEnded (ackBookkept row) with owes := false }
 
 /-- Exact native send bookkeeping for the same zero-length SND.MAX ACK
 selected by the planner. The already advertised window edge, send and
@@ -114,18 +114,17 @@ theorem loopback_native_pure_ack_sent_with_fin_state
     simp [TcpEffect.sentNeedsRetrans, textZero, seqEq]
   have unsent : conn.Conn.unsent bRef bMut eRef eMut (ackBookkept row) = ok 0#u64 :=
     tcp_unsent_empty _ _ _ _ empty
-  have noPersist : TcpEffect.sentNeedsPersistArm (ackBookkept row) 0#u64 = false :=
-    TcpEffect.sentNeedsPersistArm_of_done fin
-  have persistEq : TcpEffect.sentPersistNoArm (ackBookkept row) 0#u64 =
-      (ackBookkept row).incarnation.timers.persist := by
-    simp [TcpEffect.sentPersistNoArm, ackBookkept, persistTimer]
-  have persistSame : TcpEffect.sentPersistNoArmChanged (ackBookkept row) 0#u64 false = false := by
-    simp [TcpEffect.sentPersistNoArmChanged, ackBookkept, persistTimer]
-  have clears : TcpEffect.sentClearsOwes (ackBookkept row) false = true := by
-    have kept : TcpEffect.finUnsent (ackBookkept row) = false := fin
+  have off : (ackBookkept row).incarnation.timers.persist = seq.FAR := persistTimer
+  have still : TcpEffect.withPersist (ackBookkept row) seq.FAR = ackBookkept row := by rw [← off]
+  have persist : TcpEffect.sentPersist (ackBookkept row) built.plan 0#u64 now false =
+      (TcpEffect.probesEnded (ackBookkept row), false) := by
+    rw [TcpEffect.sentPersist_of_done (show TcpEffect.finUnsent (ackBookkept row) = false from fin), still]
+    simp [off]
+  have clears : TcpEffect.sentClearsOwes (TcpEffect.probesEnded (ackBookkept row)) false = true := by
+    have kept : TcpEffect.finUnsent (TcpEffect.probesEnded (ackBookkept row)) = false := fin
     rw [TcpEffect.sentClearsOwes, kept]
-    simp [ackBookkept, retry, resend, keepAlive, reset, past]
-  have final : TcpEffect.sentFinalRow (ackBookkept row) false = loopbackPureAckSentRow row := by
+    simp [TcpEffect.probesEnded, ackBookkept, retry, resend, keepAlive, reset, past]
+  have final : TcpEffect.sentFinalRow (TcpEffect.probesEnded (ackBookkept row)) false = loopbackPureAckSentRow row := by
     simp [TcpEffect.sentFinalRow, clears, loopbackPureAckSentRow]
   rw [← final, TcpEffect.sent_effect]
   refine .mk (.skip (by rw [seqEq]; exact fun repair => (lt_irrefl pos) repair.1))
@@ -135,9 +134,7 @@ theorem loopback_native_pure_ack_sent_with_fin_state
     (.ack ackBit (by rw [noSynFin, arrive.SYN_eq]; decide) offer)
     (by rw [noTimerChange]; exact .skip noRetrans)
     (.skip (Or.inl noSynFin)) ?_
-  refine .mk unsent (.no_arm noPersist) ?_ (.unchanged persistSame) (.no_unsent (by decide))
-  rw [persistEq]
-  exact .off rfl
+  exact .mk unsent (by rw [persist]; exact .off rfl) (by rw [persist]; exact .unchanged rfl) (.no_unsent (by decide))
 
 /-- Exact native send bookkeeping for the same zero-length SND.MAX ACK
 selected by the planner. The already advertised window edge, send and

@@ -70,7 +70,7 @@ private theorem plan_reads_no_report (row : conn.Conn B G) (reports : conn.Repor
   rfl
 
 theorem TcpRowReported.rest {deferred deferred' : Bool} {row next : conn.Conn B G}
-    (reported : TcpRowReported row next) (fewer : deferred' = true → deferred = true)
+    (reported : TcpRowReported row next) (sound : TcpTop.RowSound row) (fewer : deferred' = true → deferred = true)
     (rest : TcpRowRest mem deferred row) : TcpRowRest mem deferred' next := by
   cases reported with
   | same => exact ⟨rest.wake, fun h => rest.mark (fewer h), rest.owes⟩
@@ -79,7 +79,7 @@ theorem TcpRowReported.rest {deferred deferred' : Bool} {row next : conn.Conn B 
       ⟨(rest.owes owes).1, (plan_reads_no_report mem row reports changed wait soft).trans (rest.owes owes).2⟩⟩
   | clocked now =>
     exact ⟨rest.wake, fun h => rest.mark (fewer h), fun owes =>
-      ⟨(rest.owes owes).1, TcpTop.plan_nothing_later mem now (rest.owes owes).2⟩⟩
+      ⟨(rest.owes owes).1, TcpTop.plan_nothing_later mem sound now (rest.owes owes).2⟩⟩
   | settled now => exact ⟨rest.wake, fun h => rest.mark (fewer h), fun owes => by cases owes⟩
 
 theorem TcpRowReported.row_settled {row next : conn.Conn B G} (reported : TcpRowReported row next)
@@ -118,7 +118,7 @@ theorem TcpHostIdle.of_rows {host next : Tcp TM B G C O} (idle : TcpHostIdle mem
       fun i row readRow => ?_, fun count i row read lt readRow => ?_⟩, untimed⟩
   · obtain ⟨old, oldRead, reported⟩ := rows.row i row readRow
     obtain ⟨rest, settled⟩ := idle.rest.rows count i old (rows.count.symm.trans read) lt oldRead
-    exact ⟨reported.rest mem fewer rest, fun h => reported.row_settled (settled (high.mp h))⟩
+    exact ⟨reported.rest mem (idle.sound.row i old oldRead) fewer rest, fun h => reported.row_settled (settled (high.mp h))⟩
   · obtain ⟨old, oldRead, reported⟩ := rows.row i row readRow
     have sound := idle.sound.row i old oldRead
     cases reported with

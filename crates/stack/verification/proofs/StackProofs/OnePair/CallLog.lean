@@ -100,7 +100,7 @@ theorem OnRecord.call_streams (on : OnRecord o run e ran host) (has : host.Has r
   obtain ⟨-, above, up, -⟩ := before.step after
   have grown : host.tcp (i + 1) = host.tcp i ++ toHostLog (project more.tcpLog) := by
     simp only [Host.tcp, is, Records.and, project_append, toHostLog_append]
-  obtain ⟨_, now_⟩ := after.allowed.1.1.1
+  obtain ⟨_, now_, -⟩ := after.allowed.1.1.1
   rw [show toHostLog (project _) = host.tcp i ++ toHostLog (project more.tcpLog) by
     simp only [Host.tcp, Records.and, project_append, toHostLog_append]] at now_
   have reads := on.reads

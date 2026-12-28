@@ -160,7 +160,8 @@ private theorem plan_fin_row (host : AppVecTcpHost) (row : LoopbackTcpRow) {wind
     exact lt_irrefl _
   have sameTime : ¬ (0#u64 : U64) > row.now := by rw [fields.now]; exact lt_irrefl _
   rw [plan_row_eq, ite_eq_right sameTime, Std.bind_ok, syn, Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
-    loopback_wait_kept fields.sendEmpty (.inl fields.sendOpen.1), Std.bind_ok, plan, Std.bind_ok]
+    loopback_wait_kept fields.sendEmpty fields.drainedUna.symm fields.coldClear
+      (.inl ⟨fields.sendOpen.1, fields.sendOpen.2.fin_goes fields.sendOpen.1 fields.queued fields.drainedUna⟩), Std.bind_ok, plan, Std.bind_ok]
   dsimp only
   rw [ite_eq_right zero, ite_eq_right fresh, build, Std.bind_ok]
 
@@ -247,18 +248,7 @@ theorem loopback_native_client_fin_host_of_choice (host : AppVecTcpHost) (server
   have clientAt : host.rows.slice.val[(1#usize).val]? = some client := by
     rw [rows]
     cases extra <;> rfl
-  have coldClear : client.incarnation.cold_mask &&& conn.COLD_TX = 0#u8 := by
-    apply UScalar.eq_of_val_eq
-    have hot := congrArg UScalar.val fields.planWarm
-    rw [UScalar.val_and, TcpEffect.planNewColdMask_eq] at hot
-    rw [UScalar.val_and, conn.COLD_TX_val]
-    change client.incarnation.cold_mask.val &&& 25 = 0 at hot
-    change client.incarnation.cold_mask.val &&& 1 = 0
-    calc
-      _ = (client.incarnation.cold_mask.val &&& 25) &&& 1 := by
-        rw [Nat.and_assoc]
-        rfl
-      _ = 0 := by rw [hot]; rfl
+  have coldClear := loopback_tx_warm fields.planWarm
   have notSyn : (arrive.ACK ||| arrive.FIN) &&& arrive.SYN = 0#u8 := by
     rw [arrive.ACK_eq, arrive.FIN_eq, arrive.SYN_eq]
     decide

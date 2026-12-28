@@ -137,6 +137,7 @@ theorem bare_ip_loopback_tcp_predict_final_ack_with_timers
     state, una, max, recv, noReport, quiet, wakeFar, retainedKeepAlive, data⟩ :=
     bare_ip_loopback_tcp_server_final_ack_tail_timer_frame pre fields
       storage wire.seg noSyn wire.segSequence (by rw [wire.segAck]; exact ackEq) wire.segStamps
+      (by rw [wire.segWindow]; decide)
   have hClock : ({ row with now := if (0#u64 : U64) > row.now then 0#u64 else row.now } :
       LoopbackTcpRow) = row := by
     rw [ite_eq_right (by change ¬ (0#u64 : U64) > pre.serverAfter.now; rw [fields.now]; decide)]

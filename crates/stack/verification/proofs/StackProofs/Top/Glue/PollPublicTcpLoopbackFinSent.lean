@@ -293,15 +293,12 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
     apply empty_unsent
     change karn.send_buffer.len = _
     rcases karnShape with h | h <;> rw [h] <;> exact empty
-  have unacknowledged : (sent6.incarnation.send.max != sent6.incarnation.send.una) = true := by
-    change (pre.incarnation.send.max != pre.incarnation.send.una) = true
-    rw [preMax, preUna, drainedUna]
-    exact bne_iff_ne.mpr endNe
-  have noPersist : sentNeedsPersistArm sent6 0#u64 = false := by
-    rw [sentNeedsPersistArm, unacknowledged, Bool.or_true]
-    rfl
-  let sent8 := { sent6 with incarnation.timers.persist := sentPersistNoArm sent6 0#u64 }
-  let changed := sentPersistNoArmChanged sent6 0#u64 timer2
+  have unacknowledged : sent6.incarnation.send.max ≠ sent6.incarnation.send.una := by
+    change pre.incarnation.send.max ≠ pre.incarnation.send.una
+    rwa [preMax, preUna, drainedUna]
+  have persistStep := sentPersist_of_flight unacknowledged plan 0#u64 0#u64 timer2
+  let sent8 := probesEnded (withPersist sent6 seq.FAR)
+  let changed := (sent6.incarnation.timers.persist != seq.FAR) || timer2
   let settled := { sent8 with incarnation.timers.wake := wakeOf sent8.incarnation.timers }
   let sent9 := if changed then settled else sent8
   have settleRun : SentSettleRun sent8 changed sent9 := by
@@ -312,8 +309,9 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
     · have eq : sent9 = sent8 := ite_eq_right h
       rw [eq]
       exact .unchanged (Bool.eq_false_of_not_eq_true h)
-  have tailRun : SentTailRun bRef bMut eRef eMut sent6 0#u64 false timer2 (sentFinalRow sent9 false) :=
-    .mk noUnsent (.no_arm noPersist) (.off rfl) settleRun (.no_unsent (by decide))
+  have tailRun : SentTailRun bRef bMut eRef eMut sent6 plan 0#u64 false timer2 (sentFinalRow sent9 false) :=
+    .mk (self8 := sent8) noUnsent (by rw [persistStep]; exact .off rfl) (by rw [persistStep]; exact settleRun)
+      (.no_unsent (by decide))
   have sendRun : output.Conn.sent bRef bMut eRef eMut row built 0#u64 = ok (sentFinalRow sent9 false) := by
     apply (sent_effect bRef bMut eRef eMut row built 0#u64 _).2
     refine .mk (f0 := row.flight) (f1 := karn.flight) (self1 := cleared) (self2 := cleared)
@@ -439,13 +437,9 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
       rw [karnInc]
     have ack8 : sent8.incarnation.timers.ack = seq.FAR := rfl
     have persist8 : 0#u64 < sent8.incarnation.timers.persist := by
-      change 0#u64 < sentPersistNoArm sent6 0#u64
-      unfold sentPersistNoArm
-      have far : 0#u64 < seq.FAR := by
-        change 0 < seq.FAR.val
-        rw [seq.FAR_val]
-        decide
-      by_cases h : sent6.incarnation.timers.persist = seq.FAR <;> simp [h, far, unacknowledged]
+      change 0 < seq.FAR.val
+      rw [seq.FAR_val]
+      decide
     have settledWake : 0#u64 < settled.incarnation.timers.wake := by
       change 0 < (wakeOf sent8.incarnation.timers).val
       rw [wakeOf_val, timeWait8, idle8, ack8]
@@ -483,7 +477,7 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
       idleTimer := ?_ }
     · dsimp only [sent9]
       split <;> rcases karnShape with h | h <;>
-        simp only [settled, sent8, sent6, pre, h, stateRow, flagRow, cleared]
+        simp only [settled, sent8, probesEnded, sent6, pre, h, stateRow, flagRow, cleared]
     · have arm : (sentArmFields row pre pre plan endSeq 0#u64 rto timer1).retrans.r1_advised =
           pre.incarnation.retrans.r1_advised ∨
         (sentArmFields row pre pre plan endSeq 0#u64 rto timer1).retrans.r1_advised = false := by
@@ -508,11 +502,8 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
       rw [keep] at arm
       dsimp only [sent9]
       split <;> exact arm
-    · have persist : sentPersistNoArm sent6 0#u64 = seq.FAR := by
-        unfold sentPersistNoArm
-        by_cases h : sent6.incarnation.timers.persist = seq.FAR <;> simp [h, unacknowledged]
-      dsimp only [sent9]
-      split <;> exact persist
+    · dsimp only [sent9]
+      split <;> rfl
     · have keep : karn.incarnation.timers.time_wait = row.incarnation.timers.time_wait := by rw [karnInc]
       dsimp only [sent9]
       split <;> exact keep

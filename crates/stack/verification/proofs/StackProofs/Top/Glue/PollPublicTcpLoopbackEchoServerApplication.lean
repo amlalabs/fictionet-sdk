@@ -77,6 +77,7 @@ theorem bare_ip_loopback_tcp_echo_server_application
     (txOrigin : server.send_buffer.start = 0#usize) (txEmpty : server.send_buffer.len = 0#usize)
     (txCap : server.send_buffer.storage.val.length = 8192)
     (sendBound : server.incarnation.send.una.val + 8192 + 4 + seq.CYCLE.val < seq.LIMIT.val)
+    (opened : server.incarnation.send.window ≠ 0#u64)
     (rxOrigin : server.recv_buffer.start = 0#usize) (rxLen : server.recv_buffer.len = 6#usize)
     (rxCap : ((bufLaw vecTcpStorageLaws).view server.recv_buffer.storage).length = 8192)
     (rxWf : RingWf (bufLaw vecTcpStorageLaws) server.recv_buffer)
@@ -122,7 +123,7 @@ theorem bare_ip_loopback_tcp_echo_server_application
       decide))
   obtain ⟨tx, sentNative, sentRow, txStart, txLength, txCapacity, txWf, txPayload⟩ :=
     bare_ip_loopback_tcp_echo_queue_of_row shown hAccepted true client server extra rows lookupShown room state fin
-      owned txOrigin txEmpty txCap sendBound
+      owned txOrigin txEmpty txCap sendBound opened
   have idle : ss.tcp.now ≤ ss.tcp.host.clock := by rw [now, clock]
   rw [tcpCallClock, effNow_idle (show shown.tcp.now ≤ shown.tcp.host.clock from idle)] at sentNative
   let queued := { server with owes := true, send_buffer := tx }
@@ -257,7 +258,9 @@ theorem bare_ip_loopback_tcp_echo_server_application_after_ack
     (row_of_of_same_entries prev.readback.tcpEntries lookup) (recv_name_of_same_entries prev.readback.tcpEntries named)
     (fresh.of_same prev.readback.tcpEntries)
     prev.readback.room prev.clock prev.readback.tcpNow fields.now owned fields.sent.state fields.sent.sendFin
-    txOrigin txEmpty txCap bound rxOrigin rxLen rxCap rxWf rxBytes early cold edge
+    txOrigin txEmpty txCap bound
+    (fun closed => absurd fields.windowRoom (by rw [show server.incarnation.send.window = 0#u64 from closed]; decide))
+    rxOrigin rxLen rxCap rxWf rxBytes early cold edge
 
 #print axioms loopback_echo_server_reply_fields
 #print axioms bare_ip_loopback_tcp_echo_server_application_after_ack

@@ -88,7 +88,6 @@ structure LoopbackFinWaitTwoAckReadback (before after : LoopbackTcpRow) (window 
   owned : after.orphaned = false
   generation : after.generation = before.generation
   ackTimer : after.incarnation.timers.ack = seq.FAR
-  persist : after.incarnation.timers.persist = seq.FAR
   timeWait : after.incarnation.timers.time_wait = seq.FAR
   idleTimer : after.incarnation.timers.idle = seq.FAR
   settled : LoopbackFinAckSettled before after
@@ -372,6 +371,7 @@ theorem loopback_native_first_fin_ack_quiet (row : LoopbackTcpRow) (seg : arrive
       noPathRetry := by rw [shape]; exact actual.retry
       warm := by rw [shape]; exact actual.warm
       reset := by rw [shape]; exact actual.reset
+      persist := by rw [shape]; exact actual.persist
       wake := by rw [shape]; exact actual.wake
       now := by rw [shape]; exact actual.now.trans before.now }
     sendUna := afterUna
@@ -401,7 +401,6 @@ theorem loopback_native_first_fin_ack_quiet (row : LoopbackTcpRow) (seg : arrive
     owned := by rw [shape]; exact actual.owned
     generation := by rw [shape]; exact actual.generation
     ackTimer := by rw [shape]; exact actual.ackTimer
-    persist := by rw [shape]; exact actual.persist
     timeWait := by rw [shape]; exact actual.timeWait
     idleTimer := by rw [shape]; exact actual.idleTimer
     settled := {

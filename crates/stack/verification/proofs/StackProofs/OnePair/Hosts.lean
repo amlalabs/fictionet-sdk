@@ -30,7 +30,7 @@ theorem reads_of_replay {steps : List Step} {g : Program} {r : Records} (replay 
   | nil =>
     show (TcpProtoSpec.HostForm.form _ (tcpHost o s) s.tcpKey 0 tcpEndpointConfig (s.cookieKey.map o.cookie)).Allowed []
     exact TcpProtoSpec.HostForm.form_allowed_nil
-  | next _ _ _ _ _ hold => exact hold.crossed.tcp.allowed.1.1.1
+  | next _ _ _ _ _ hold => exact hold.crossed.tcp.allowed.1.1.1.imp fun _ => And.left
 
 /-- The states of a replay: what the program knows and the records, before the first call and after each one. -/
 structure Trail (o : Offsets) (s : Settings) (steps : List Step) (states : List (Program × Records)) : Prop where

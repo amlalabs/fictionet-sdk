@@ -68,7 +68,7 @@ theorem LoopbackTcpEchoFirstTwoClose.releaseAccepted
       receiverOwned sendEmpty recvEmpty
   obtain ⟨release⟩ := loopback_native_server_close_release_after_second two.second server entry
     entryAt lookup tagNonzero entryOpened two.received.state receiverOwned
-    (two.readback.fin.trans two.peer.fin) sendEmpty two.noReports
+    (by rw [two.received.window.1]; decide) (two.readback.fin.trans two.peer.fin) sendEmpty two.noReports
     (two.readback.arrival.now.trans two.peer.now)
   exact ⟨⟨entry, entryBefore, entryAt, tag, lookup, status, statusCall, state, mayRecv, sendQueue, recvQueue, release⟩⟩
 

@@ -40,16 +40,7 @@ theorem loopback_native_fin_plan (row : LoopbackTcpRow)
     rw [Library.u64_saturating_sub_val]
     simp
   have go : output.Conn.fin_goes bRef bMut eRef eMut row 0#u64 0#u64 = ok true := by
-    have place : core.num.U64.saturating_add row.incarnation.send.next 0#u64 = row.incarnation.send.una := by
-      refine UScalar.eq_of_val_eq ?_
-      rw [Library.u64_saturating_add_val, drained]
-      have small := row.incarnation.send.next.hBounds
-      have top := U64.max_eq
-      have none : (0#u64 : U64).val = 0 := rfl
-      rw [none]
-      scalar_tac
-    rw [TcpEffect.fin_goes_eq]
-    simp only [TcpEffect.finGoesValue, fin, place, sendOpen.2.fin_due sendOpen.1, decide_true, Bool.and_self]
+    rw [TcpEffect.fin_goes_eq, sendOpen.2.fin_goes sendOpen.1 fin drained]
   let plan : output.Plan :=
     { seq := row.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }
   have text : output.Conn.plan_new_text bRef bMut eRef eMut row 0#u64 0#u64 =

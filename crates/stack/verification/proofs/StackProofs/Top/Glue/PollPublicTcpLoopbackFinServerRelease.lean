@@ -81,6 +81,7 @@ theorem loopback_native_server_close_release_after_second
     (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory second.socketsAfter.tcp handle = ok (.Ok 0#usize))
     (tagNonzero : handle.tag ≠ 0#u64) (opened : entry.opened = some receiver.generation)
     (state : receiver.incarnation.state = .CloseWait) (owned : receiver.orphaned = false)
+    (window : receiver.incarnation.send.window ≠ 0#u64)
     (noFin : receiver.incarnation.send.fin = .None) (empty : receiver.send_buffer.len = 0#usize)
     (reports : receiver.reports.pending = false) (rowNow : receiver.now = 0#u64) :
     Nonempty (LoopbackTcpServerCloseRelease second.socketsAfter handle entry
@@ -91,7 +92,7 @@ theorem loopback_native_server_close_release_after_second
   let closed := loopbackServerCloseSockets before server client extra entry
   let closedEntry : sockets.TcpEntry := { entry with room := 0#usize }
   have close := loopback_native_server_close before server client extra handle entry second.rows
-    entryAt lookup state owned noFin empty reports second.clock second.tcpNow rowNow
+    entryAt lookup state owned window noFin empty reports second.clock second.tcpNow rowNow
   have afterCloseAt : closed.tcp.entries.slice[0#usize]? = some closedEntry :=
     slice_set_opt_some_getElem?_self before.tcp.entries.slice 0#usize closedEntry
       ((List.getElem?_eq_some_iff.mp entryAt).1)

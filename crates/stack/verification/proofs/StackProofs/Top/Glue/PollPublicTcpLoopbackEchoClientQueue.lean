@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoAnchor
-import TcpLayer.Effect.Output.TextUntimed
+import TcpLayer.Effect.Stream.WriteSendAt
+import TcpLayer.Effect.User.PlainRowOpen
 
 /-! # Native client send before the first loopback echo frame -/
 
@@ -33,7 +34,8 @@ theorem bare_ip_loopback_tcp_echo_queue_of_row
     (owned : client.orphaned = false)
     (origin : client.send_buffer.start = 0#usize) (ringEmpty : client.send_buffer.len = 0#usize)
     (capacityActual : client.send_buffer.storage.val.length = 8192)
-    (sendBound : client.incarnation.send.una.val + 8192 + 4 + seq.CYCLE.val < seq.LIMIT.val) :
+    (sendBound : client.incarnation.send.una.val + 8192 + 4 + seq.CYCLE.val < seq.LIMIT.val)
+    (opened : client.incarnation.send.window ≠ 0#u64) :
     ∃ tx,
       let row := { client with owes := true, send_buffer := tx }
       let after := { ss.tcp with
@@ -66,9 +68,8 @@ theorem bare_ip_loopback_tcp_echo_queue_of_row
   have below : client.incarnation.send.una.val + (law.view before.storage).length + 4 +
       seq.CYCLE.val < seq.LIMIT.val := by
     rwa [capacity]
-  have notRefused : user.Conn.send_refusal client = ok none := by
-    unfold user.Conn.send_refusal
-    simp [state, fin]
+  have accepts : TcpEffect.sendRefusal client = none := by
+    simp [TcpEffect.sendRefusal, state, fin]
   obtain ⟨past, limitRead, limitIff⟩ :=
     TcpLayerTopDataUser.user_send_past_limit_spec
       vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
@@ -111,16 +112,10 @@ theorem bare_ip_loopback_tcp_echo_queue_of_row
           text_untimed := ss.tcp.host.text_untimed || TcpEffect.textUntimed row
           clock := tcpCallClock ss.tcp
           rows := loopbackEchoQueueRows serverSends server row extra }) := by
-    unfold stream.Tcp.write_send_at
-    rw [rowMut, Std.bind_ok, Std.uncurry_apply_pair]
-    dsimp only
-    rw [ite_eq_right (Bool.eq_false_iff.mp owned), notRefused, Std.bind_ok]
-    dsimp only
-    rw [limitRead, Std.bind_ok]
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [write, Std.bind_ok, Std.uncurry_apply_pair, ite_eq_left (by decide : (6#usize : Usize) > 0#usize)]
-    rw [putRow row, TcpEffect.text_untimed_eq, Std.bind_ok, TcpLayerStepClock.step_clock_eq, Std.bind_ok,
-      Std.uncurry_apply_pair, TcpLayerStepClock.stepped_eq]
+    have plain : TcpEffect.plainRow client 6#usize tx = row := by
+      rw [TcpEffect.plainRow_open opened, show TcpEffect.sendOwes client 6#usize = true by simp [TcpEffect.sendOwes]]
+    rw [TcpEffect.write_send_at_taken vecTcpMemory ss.tcp.host ss.tcp.now _ _ rowMut owned accepts limitRead write, plain,
+      putRow row]
     rfl
   unfold sockets.tcp_data.TcpSockets.send_slice
   rw [lookup, Std.bind_ok]
@@ -150,7 +145,8 @@ theorem bare_ip_loopback_tcp_echo_client_queue_of_row
     (owned : client.orphaned = false)
     (origin : client.send_buffer.start = 0#usize) (ringEmpty : client.send_buffer.len = 0#usize)
     (capacityActual : client.send_buffer.storage.val.length = 8192)
-    (sendBound : client.incarnation.send.una.val + 8192 + 4 + seq.CYCLE.val < seq.LIMIT.val) :
+    (sendBound : client.incarnation.send.una.val + 8192 + 4 + seq.CYCLE.val < seq.LIMIT.val)
+    (opened : client.incarnation.send.window ≠ 0#u64) :
     ∃ tx,
       let row := { client with owes := true, send_buffer := tx }
       let after := { ss.tcp with
@@ -167,7 +163,7 @@ theorem bare_ip_loopback_tcp_echo_client_queue_of_row
       RingWf (bufLaw vecTcpStorageLaws) tx ∧
       ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val :=
   bare_ip_loopback_tcp_echo_queue_of_row ss hClient false server client extra layout lookup roomGiven state fin
-    owned origin ringEmpty capacityActual sendBound
+    owned origin ringEmpty capacityActual sendBound opened
 
 #print axioms bare_ip_loopback_tcp_echo_queue_of_row
 #print axioms bare_ip_loopback_tcp_echo_client_queue_of_row

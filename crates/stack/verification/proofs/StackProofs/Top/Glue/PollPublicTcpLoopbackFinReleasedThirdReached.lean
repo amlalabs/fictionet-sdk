@@ -65,10 +65,7 @@ theorem LoopbackReleasedFirstAck.thirdPoll
     change (two.second.socketsAfter.tcp.host.reports_owed || ack.after.reports.pending) = false
     rw [two.second.reports, ack.readback.noReports]
     rfl
-  have quiet := ack.readback.quiet
-  have owedQuiet : LoopbackFinWaitTwoQuietFields clientOwes :=
-    ⟨quiet.state, quiet.sent, quiet.empty, quiet.drained, quiet.past, quiet.ack,
-      quiet.resend, quiet.keepAlive, quiet.noPathRetry, quiet.warm, quiet.reset, quiet.wake, quiet.now⟩
+  have owedQuiet : LoopbackFinWaitTwoQuietFields clientOwes := { ack.readback.quiet with }
   have normalize := loopback_fin_ack_prepare_normalize receivedHost serverRow clientOwes extra rfl
     clock rfl owed deferred turn owedQuiet
   have udp : closed.udp = echo.fifth.socketsAfter.udp :=

@@ -102,10 +102,8 @@ theorem tcp_send_written_rows (laws : TcpStorageLaws TcpMem) {host next : Tcp TM
   | taken _ _ _ _ commit =>
     obtain ⟨_, room, _, _, buffer, len, _⟩ := accepted rfl
     obtain ⟨said', next'⟩ := Library.ok_pair_inj ran
-    refine whole _ _ said' next' (.inl ⟨rfl, ⟨?_, room, len, ?_⟩⟩)
-    · dsimp only [TcpEffect.plainRow] at buffer ⊢
-      rw [← buffer]
-    · exact ringBytes_counted (bufLaw laws) (by rw [buffer]) (by rw [buffer]) len
+    exact whole _ _ said' next' (.inl ⟨rfl, congrArg (TcpEffect.plainRow row count) buffer, room, len,
+      ringBytes_counted (bufLaw laws) (by rw [buffer]) (by rw [buffer]) len⟩)
   | refused _ | pastLimit _ _ | noRoom _ _ _ _ =>
     obtain ⟨e, _, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨said', next'⟩ := Library.ok_pair_inj ran

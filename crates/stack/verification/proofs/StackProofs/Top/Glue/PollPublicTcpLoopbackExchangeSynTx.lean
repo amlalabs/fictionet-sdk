@@ -339,6 +339,7 @@ theorem bare_ip_loopback_native_syn_tx
           have hIssSeated : rowSeated.incarnation.send.iss = iss64 := by rw [hSeatedEq]
           rw [hIssSeated])
     rw [loopback_wait_kept (by rw [hSeatedEq]; exact hS.sendBufLen)
+      (by rw [hSeatedEq]) (by rw [hSeatedEq]; exact hS.coldTxClear)
       (.inr (TcpEffect.finUnsent_none _ (by rw [hSeatedEq]; exact hS.sendFin))), Std.bind_ok, hPlan, Std.bind_ok]
     simp only [synPlan, show ¬ ((0#u64 : U64) > 0#u64) by decide,
       show ¬ (iss64 < rowSeated.incarnation.send.max) by rw [hSeatedEq]; exact lt_irrefl _,
@@ -482,12 +483,9 @@ theorem bare_ip_loopback_native_syn_tx
       rw [Library.u64_saturating_sub_val]
       have h0 : (0#u64 : U64).val = 0 := rfl
       omega)
-  have hNoPersist : TcpEffect.sentNeedsPersistArm self6 0#u64 = false := by
-    refine TcpEffect.sentNeedsPersistArm_of_done (TcpEffect.finUnsent_none _ ?_)
-    change rowSeated.incarnation.send.fin = _; rw [hSeatedEq]; exact hS.sendFin
-  let self8 : LoopbackTcpRow :=
-    { self6 with incarnation := { self6.incarnation with
-      timers := { self6.incarnation.timers with persist := TcpEffect.sentPersistNoArm self6 0#u64 } } }
+  have hPersist := TcpEffect.sentPersist_of_done (TcpEffect.finUnsent_none self6 (by
+    change rowSeated.incarnation.send.fin = _; rw [hSeatedEq]; exact hS.sendFin)) synPlan 0#u64 tc2
+  let self8 : LoopbackTcpRow := TcpEffect.probesEnded (TcpEffect.withPersist self6 seq.FAR)
   obtain ⟨wake64, hSettleEq, hWakeVal⟩ := TcpEffect.settle_exists self8.incarnation.timers
   have hWake1000 : wake64 = 1000#u64 := by
     apply UScalar.eq_of_val_eq
@@ -508,11 +506,7 @@ theorem bare_ip_loopback_native_syn_tx
       change rowSeated.incarnation.timers.time_wait = _; rw [hSeatedEq, hS.timers]; unfold conn.Timers.NONE; rfl
     have hIdleFar : self8.incarnation.timers.idle = seq.FAR := by
       change rowSeated.incarnation.timers.idle = _; rw [hSeatedEq, hS.timers]; unfold conn.Timers.NONE; rfl
-    have hPersFar0 : self6.incarnation.timers.persist = seq.FAR := by
-      change rowSeated.incarnation.timers.persist = _; rw [hSeatedEq, hS.timers]; unfold conn.Timers.NONE; rfl
-    have hPersFar : self8.incarnation.timers.persist = seq.FAR := by
-      change TcpEffect.sentPersistNoArm self6 0#u64 = seq.FAR
-      unfold TcpEffect.sentPersistNoArm; simp [hPersFar0]
+    have hPersFar : self8.incarnation.timers.persist = seq.FAR := rfl
     rw [hWakeVal, hRet1000, hAckFar, hTwFar, hPersFar, hIdleFar]
     have h1000 : (1000#u64 : U64).val = 1000 := rfl
     have hFarVal : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR core.num.U64.MAX U64.rMax; decide
@@ -542,10 +536,8 @@ theorem bare_ip_loopback_native_syn_tx
       (.no_ack (by change synPlan.flags &&& arrive.ACK = 0#u8; dsimp only [synPlan]; unfold arrive.SYN arrive.ACK; decide))
       (.empty hNeedsRetrans (by dsimp only [synBuilt, synPlan]; decide) hRto)
       (.skip (Or.inr (Or.inr hColdClear)))
-      (.mk hUnsent0 (.no_arm hNoPersist) (.off rfl)
-        (.settle (by
-          change TcpEffect.sentPersistNoArmChanged self6 0#u64 tc2 = true
-          unfold TcpEffect.sentPersistNoArmChanged; simp [hTc2]) hSettleEq)
+      (.mk (self8 := self8) hUnsent0 (by rw [hPersist]; exact .off rfl)
+        (by rw [hPersist]; exact .settle (by simp [hTc2]) hSettleEq)
         (.no_unsent (by decide)))
   have hAfterOwes : rowAfter.owes = false := by
     unfold rowAfter TcpEffect.sentFinalRow

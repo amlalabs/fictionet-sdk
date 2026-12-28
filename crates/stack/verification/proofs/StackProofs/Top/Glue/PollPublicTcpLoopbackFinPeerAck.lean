@@ -184,7 +184,7 @@ theorem loopback_fin_ack_host_with_plan (host : AppVecTcpHost) (row : LoopbackTc
     fields.edge fields.sendMss fields.receiveShift (by unfold arrive.ACK arrive.SYN; decide) fits small
   have build := loopback_native_pure_ack_build row window field fields.coldClear fields.stamps
   have selected := select_peer_fin_ack host row slot fields clock lookup (plan_peer_fin_ack host row window syn
-    (loopback_wait_kept fields.empty (.inr fields.fin)) plan fields.allAcked fields.now build)
+    (loopback_wait_kept fields.empty fields.drained fields.coldClear (.inr fields.fin)) plan fields.allAcked fields.now build)
   have request : send_of_with row.incarnation.ends.network 20#usize 0#u8 none = ok loopbackHdr20IpSend := by
     rw [fields.network]
     simpa [loopbackAckIpSend, loopbackSynIpSend, loopbackHdr20IpSend, PROTOCOL_eq] using loopback_send_of_with_ack

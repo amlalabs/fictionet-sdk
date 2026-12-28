@@ -57,13 +57,15 @@ theorem late_keep_alive_put_off (stood : Stood codeOffsets s n state m g r) (res
           queued c.agreed (entries log) = 0) ∧
         (((entries log).any fun | .user _ .close => true | _ => false) = false ∧
           peerFinSeq c.agreed (proj (entries log)) = none) ∧
-        keepAlivesUnanswered c.agreed (proj (entries log)) = 0 ∧
+        keepAlivesUnanswered c.agreed (entries log) = 0 ∧
         lastMoved (entries log) + (keepAliveNow tcpEndpointConfig (entries log)).2 + 2 ≤ t) :
     TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu state.sockets.tcp.host m.base.mtu)
       (tcpNameId nm) := by
-  refine not_due_at_rest stood rest late fun {_ _ _ log} run named reads now_ _ ⟨live, on, up, idle, ends, first, over⟩ => ?_
+  refine not_due_at_rest stood rest late fun {_ _ _ log} run named reads now_ took
+    ⟨live, on, up, idle, ends, unanswered, over⟩ => ?_
   refine (TcpTop.wake_by_keep_alive stood.with_.reached.tcp.1 run reads named now_ live on up idle.1
-    (closeCall_eq ▸ ends.1) first (fun _ _ => sent_le_lastMoved) (fun _ _ => received_le_lastMoved)
+    idle.2 (closeCall_eq ▸ ends.1) unanswered (option := codeOffsets.option) (fun _ _ => rfl)
+    (fun syn others came => (took syn others came).2) (fun _ _ => sent_le_lastMoved) (fun _ _ => received_le_lastMoved)
     (fun _ _ => user_le_lastMoved)).imp_left fun by_ => ?_
   obtain ⟨sent, received, called, -⟩ := TcpTop.log_by_clock stood.with_.reached.tcp.1 reads named now_
   have moved : lastMoved (entries log) ≤ state.sockets.tcp.host.clock.val := lastMoved_le sent received called

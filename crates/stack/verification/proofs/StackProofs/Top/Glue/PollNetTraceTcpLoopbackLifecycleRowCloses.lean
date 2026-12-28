@@ -51,7 +51,7 @@ theorem row_closes_runs : RowClosesRuns := by
   have clientReports : a.clientRow.reports.pending = false := a.client.reports
   -- the close
   have close := loopback_native_server_close ss a.serverRow a.clientRow (spare.map Prod.fst) server a.serverEntry
-    table.rows entryAt lookup a.server.state a.server.owned a.serverFin.1 a.server.sendEmpty noReports
+    table.rows entryAt lookup a.server.state a.server.owned a.serverReady.sendOpen.1 a.serverFin.1 a.server.sendEmpty noReports
     table.clock table.tableNow a.server.now
   let closedSockets := loopbackServerCloseSockets ss a.serverRow a.clientRow (spare.map Prod.fst) a.serverEntry
   -- the FIN

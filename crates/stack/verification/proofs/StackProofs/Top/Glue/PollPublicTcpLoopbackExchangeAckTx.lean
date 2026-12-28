@@ -454,17 +454,10 @@ theorem loopback_conn_ack_tx_and_mask (clientEstab : LoopbackTcpRow)
         (core.num.U64.saturating_sub self5.incarnation.send.next self5.incarnation.send.una) = 0#u64 :=
       UScalar.eq_of_val_eq (by rw [Library.u64_saturating_sub_val]; have h0 : (0#u64 : U64).val = 0 := rfl; omega)
     rw [hSat0]
-  have hNoPersist : TcpEffect.sentNeedsPersistArm self5 0#u64 = false :=
-    TcpEffect.sentNeedsPersistArm_of_done (TcpEffect.finUnsent_none _ hE.sendFin)
-  let self8 : LoopbackTcpRow :=
-    { self5 with incarnation := { self5.incarnation with
-      timers := { self5.incarnation.timers with persist := TcpEffect.sentPersistNoArm self5 0#u64 } } }
+  have hPersist := TcpEffect.sentPersist_of_done (TcpEffect.finUnsent_none self5 hE.sendFin) ackPlan 0#u64 false
+  let self8 : LoopbackTcpRow := TcpEffect.probesEnded (TcpEffect.withPersist self5 seq.FAR)
   have hP0Far : self5.incarnation.timers.persist = seq.FAR := by
     dsimp only [self5, preOffered, TcpEffect.sentPreOffered]; rw [hE.timers]; unfold conn.Timers.NONE; rfl
-  have hPersFar : TcpEffect.sentPersistNoArm self5 0#u64 = seq.FAR := by
-    unfold TcpEffect.sentPersistNoArm; simp [hP0Far]
-  have hTc3F : TcpEffect.sentPersistNoArmChanged self5 0#u64 false = false := by
-    unfold TcpEffect.sentPersistNoArmChanged; simp [hP0Far]
   let clientQuiet : LoopbackTcpRow := TcpEffect.sentFinalRow self8 false
   have hRetransRun : TcpEffect.SentRetransRun bRef bMut eRef eMut clientEstab self5 ackPlan
       cliNext64 0#u64 (TcpEffect.sentAckTimerChanged clientEstab false) self5 false := by
@@ -484,10 +477,9 @@ theorem loopback_conn_ack_tx_and_mask (clientEstab : LoopbackTcpRow)
         (by rw [hSynFin0]; unfold arrive.SYN; decide) hOffered)
       hRetransRun
       (.skip (Or.inl hSynFin0))
-      (.mk hUnsent5 (.no_arm hNoPersist) (.off rfl) (.unchanged hTc3F) (.no_unsent (by decide)))
+      (.mk (self8 := self8) hUnsent5 (by rw [hPersist]; exact .off rfl)
+        (by rw [hPersist]; exact .unchanged (by simp [hP0Far])) (.no_unsent (by decide)))
   have hTimers8 : self8.incarnation.timers = conn.Timers.NONE := by
-    change { self5.incarnation.timers with persist := TcpEffect.sentPersistNoArm self5 0#u64 } = conn.Timers.NONE
-    rw [hPersFar]
     change (conn.Timers.mk clientEstab.incarnation.timers.retransmit seq.FAR
       clientEstab.incarnation.timers.time_wait seq.FAR
       clientEstab.incarnation.timers.idle clientEstab.incarnation.timers.wake) = conn.Timers.NONE
@@ -515,7 +507,7 @@ theorem loopback_conn_ack_tx_and_mask (clientEstab : LoopbackTcpRow)
     simp [hAckO, hNxtNe, hRet0, hResNo, hKaNo, hRstN, hFinU]
   have hQuietEq : clientQuiet = { self8 with owes := false } := by
     unfold clientQuiet TcpEffect.sentFinalRow; simp [hClearsOwes]
-  refine ⟨srvAck32, clientQuiet, hSrvAckWire, hSrvAckVal, hPlan, hBuild, hWrite, hSent, ?_, by rw [hQuietEq]⟩
+  refine ⟨srvAck32, clientQuiet, hSrvAckWire, hSrvAckVal, hPlan, hBuild, hWrite, hSent, ?_, by rw [hQuietEq]; rfl⟩
   rw [hQuietEq]
   exact {
     state := hE.state, ends := hE.ends, sendIss := hE.sendIss, sendUna := hE.sendUna,
