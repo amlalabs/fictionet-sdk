@@ -20,6 +20,14 @@ struct LoggedKeys {
 struct AlertKeyLog {
     inner: Arc<dyn KeyLog>,
     keys: Arc<Mutex<LoggedKeys>>,
+    handshake_label: &'static str,
+    traffic_label: &'static str,
+}
+
+impl AlertKeyLog {
+    fn logs_tls13(&self, label: &str) -> bool {
+        label == self.handshake_label || label == self.traffic_label
+    }
 }
 
 impl fmt::Debug for AlertKeyLog {
@@ -36,24 +44,17 @@ impl KeyLog for AlertKeyLog {
         let Ok(mut state) = self.keys.lock() else {
             return;
         };
-        match label {
-            "SERVER_HANDSHAKE_TRAFFIC_SECRET" | "SERVER_TRAFFIC_SECRET_0" => {
-                state.tls13_secrets.push_back(secret.to_vec());
-            }
-            "CLIENT_RANDOM" => {
-                if let Ok(cr) = <[u8; 32]>::try_from(client_random) {
-                    state.tls12_master = Some((cr, secret.to_vec()));
-                }
-            }
-            _ => {}
+        if self.logs_tls13(label) {
+            state.tls13_secrets.push_back(secret.to_vec());
+        } else if label == "CLIENT_RANDOM"
+            && let Ok(cr) = <[u8; 32]>::try_from(client_random)
+        {
+            state.tls12_master = Some((cr, secret.to_vec()));
         }
     }
 
     fn will_log(&self, label: &str) -> bool {
-        matches!(
-            label,
-            "SERVER_HANDSHAKE_TRAFFIC_SECRET" | "SERVER_TRAFFIC_SECRET_0" | "CLIENT_RANDOM"
-        ) || self.inner.will_log(label)
+        self.logs_tls13(label) || label == "CLIENT_RANDOM" || self.inner.will_log(label)
     }
 }
 
@@ -158,6 +159,7 @@ struct Tls12Key {
 impl Tls12Key {
     fn derive(
         suite: &Tls12CipherSuite,
+        server: bool,
         client_random: &[u8; 32],
         server_random: &[u8; 32],
         master: &[u8],
@@ -171,16 +173,17 @@ impl Tls12Key {
         suite
             .prf_provider
             .for_secret(&mut block, master, b"key expansion", &seed);
-        let key_start = shape.enc_key_len;
+        let side = usize::from(server);
+        let key_start = side * shape.enc_key_len;
         let key_end = key_start + shape.enc_key_len;
-        let iv_start = key_end + shape.fixed_iv_len;
+        let iv_start = 2 * shape.enc_key_len + side * shape.fixed_iv_len;
         let iv_end = iv_start + shape.fixed_iv_len;
-        let server_key = block.get(key_start..key_end)?;
-        let server_iv = block.get(iv_start..iv_end)?.to_vec();
-        let aead = AeadCipher::for_suite(suite.common.suite, server_key)?;
+        let key = block.get(key_start..key_end)?;
+        let iv = block.get(iv_start..iv_end)?.to_vec();
+        let aead = AeadCipher::for_suite(suite.common.suite, key)?;
         Some(Self {
             aead,
-            iv: server_iv,
+            iv,
             explicit_nonce_len: shape.explicit_nonce_len,
             seq: 0,
         })
@@ -228,59 +231,95 @@ impl Tls12Key {
     }
 }
 
+#[derive(Default)]
+struct Records(Vec<u8>);
+
+impl Records {
+    fn take(&mut self) -> Option<([u8; 5], Vec<u8>)> {
+        let header: [u8; 5] = self.0.get(..5)?.try_into().ok()?;
+        let total = 5 + usize::from(u16::from_be_bytes([header[3], header[4]]));
+        let payload = self.0.get(5..total)?.to_vec();
+        self.0.drain(..total);
+        Some((header, payload))
+    }
+}
+
+const SERVER_HELLO_RANDOM_END: usize = 38;
+
 pub struct OutboundAlertTracker {
-    buf: Vec<u8>,
+    server: bool,
+    records: Records,
+    peer: Records,
+    server_hello: Vec<u8>,
     keys: Arc<Mutex<LoggedKeys>>,
     pending_tls13: VecDeque<Vec<u8>>,
     tls13_active: Option<Tls13Key>,
-    tls12_server_random: Option<[u8; 32]>,
     tls12_encrypted: bool,
     tls12_active: Option<Tls12Key>,
     last_fatal_alert: Option<u8>,
 }
 
 impl OutboundAlertTracker {
-    pub fn install(config: &rustls::ServerConfig) -> (Arc<rustls::ServerConfig>, Self) {
+    pub fn install(key_log: &mut Arc<dyn KeyLog>, server: bool) -> Self {
         let keys = Arc::new(Mutex::new(LoggedKeys::default()));
-        let mut cloned = config.clone();
-        cloned.key_log = Arc::new(AlertKeyLog {
-            inner: Arc::clone(&cloned.key_log),
+        let (handshake_label, traffic_label) = if server {
+            ("SERVER_HANDSHAKE_TRAFFIC_SECRET", "SERVER_TRAFFIC_SECRET_0")
+        } else {
+            ("CLIENT_HANDSHAKE_TRAFFIC_SECRET", "CLIENT_TRAFFIC_SECRET_0")
+        };
+        *key_log = Arc::new(AlertKeyLog {
+            inner: Arc::clone(key_log),
             keys: Arc::clone(&keys),
+            handshake_label,
+            traffic_label,
         });
-        let tracker = Self {
-            buf: Vec::new(),
+        Self {
+            server,
+            records: Records::default(),
+            peer: Records::default(),
+            server_hello: Vec::new(),
             keys,
             pending_tls13: VecDeque::new(),
             tls13_active: None,
-            tls12_server_random: None,
             tls12_encrypted: false,
             tls12_active: None,
             last_fatal_alert: None,
-        };
-        (Arc::new(cloned), tracker)
+        }
     }
 
     pub fn feed(&mut self, bytes: &[u8], suite: Option<SupportedCipherSuite>) {
-        self.buf.extend_from_slice(bytes);
-        while self.buf.len() >= 5 {
-            let content_type = self.buf[0];
-            let ver = [self.buf[1], self.buf[2]];
-            let payload_len = usize::from(u16::from_be_bytes([self.buf[3], self.buf[4]]));
-            let total = 5 + payload_len;
-            if self.buf.len() < total {
-                break;
-            }
-            let header = [
-                self.buf[0],
-                self.buf[1],
-                self.buf[2],
-                self.buf[3],
-                self.buf[4],
-            ];
-            let payload = self.buf[5..total].to_vec();
-            self.buf.drain(..total);
-            self.inspect_record(content_type, ver, header, &payload, suite);
+        self.records.0.extend_from_slice(bytes);
+        while let Some((header, payload)) = self.records.take() {
+            self.inspect_record(header[0], [header[1], header[2]], header, &payload, suite);
         }
+    }
+
+    /// The client receives `ServerHello` before it can observe its own TLS 1.2
+    /// alerts. Keep only the prefix through the random, across record cuts.
+    pub fn feed_peer(&mut self, bytes: &[u8]) {
+        if self.server_hello.len() == SERVER_HELLO_RANDOM_END {
+            return;
+        }
+        self.peer.0.extend_from_slice(bytes);
+        while let Some((header, payload)) = self.peer.take() {
+            if header[0] == 0x16 {
+                self.read_server_hello(&payload);
+                if self.server_hello.len() == SERVER_HELLO_RANDOM_END {
+                    self.peer = Records::default();
+                    break;
+                }
+            }
+        }
+    }
+
+    fn read_server_hello(&mut self, payload: &[u8]) {
+        if self.server_hello.is_empty() && payload.first() != Some(&0x02) {
+            return;
+        }
+        let count = payload
+            .len()
+            .min(SERVER_HELLO_RANDOM_END - self.server_hello.len());
+        self.server_hello.extend_from_slice(&payload[..count]);
     }
 
     pub const fn take_fatal_alert(&mut self) -> Option<u8> {
@@ -300,12 +339,8 @@ impl OutboundAlertTracker {
                 self.record_alert_payload(payload);
                 return;
             }
-            if content_type == 0x16 && payload.first() == Some(&0x02) {
-                if let Some(rand_slice) = payload.get(6..38)
-                    && let Ok(sr) = <[u8; 32]>::try_from(rand_slice)
-                {
-                    self.tls12_server_random = Some(sr);
-                }
+            if content_type == 0x16 && self.server {
+                self.read_server_hello(payload);
                 return;
             }
             if content_type == 0x14 {
@@ -389,12 +424,17 @@ impl OutboundAlertTracker {
         payload: &[u8],
     ) -> Option<Vec<u8>> {
         if self.tls12_active.is_none() {
-            let server_random = self.tls12_server_random?;
+            let server_random = self
+                .server_hello
+                .get(6..SERVER_HELLO_RANDOM_END)?
+                .try_into()
+                .ok()?;
             let (client_random, master) = {
                 let guard = self.keys.lock().ok()?;
                 guard.tls12_master.clone()?
             };
-            self.tls12_active = Tls12Key::derive(suite, &client_random, &server_random, &master);
+            self.tls12_active =
+                Tls12Key::derive(suite, self.server, &client_random, server_random, &master);
         }
         self.tls12_active
             .as_mut()?

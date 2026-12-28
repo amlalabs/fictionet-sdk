@@ -1,7 +1,9 @@
 # fictionet-tls-rustls
 
-The server side of TLS, by [rustls](https://github.com/rustls/rustls), as a
-state machine without I/O: encrypted bytes on one side, plain bytes on the
-other. `fictionet` has it as `fictionet::tls_rustls` with the feature `rustls`.
+TLS client and server state machines backed by [rustls](https://github.com/rustls/rustls).
+`TlsClient` and `TlsServer` exchange encrypted and plaintext bytes over the
+same byte-stream interface. `fictionet` has them as `fictionet::tls_rustls` with
+the feature `rustls`.
 
-[`tests/`](tests/) has an HTTPS server over the stack. No proof here covers TLS.
+[`tests/`](tests/) joins the client and server and runs an HTTPS server over the stack.
+No proof here covers TLS.

@@ -21,7 +21,7 @@ use fictionet_proto_http1::{
     http1 as proto,
     http1::{BodyKind, Field, Limits, Version},
 };
-use fictionet_tls_rustls::{Config, TlsServer};
+use fictionet_tls_rustls::{Config, TlsClient, TlsServer, TlsStream};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName, UnixTime};
 use rustls::{
@@ -201,10 +201,16 @@ fn test_provider() -> Arc<rustls::crypto::CryptoProvider> {
 }
 
 fn tls_configs() -> (Arc<ServerConfig>, Arc<ClientConfig>) {
+    tls_configs_for(rustls::DEFAULT_VERSIONS)
+}
+
+fn tls_configs_for(
+    versions: &[&'static rustls::SupportedProtocolVersion],
+) -> (Arc<ServerConfig>, Arc<ClientConfig>) {
     let provider = test_provider();
     let (cert, key) = test_cert_and_key();
     let mut server = ServerConfig::builder_with_provider(Arc::clone(&provider))
-        .with_safe_default_protocol_versions()
+        .with_protocol_versions(versions)
         .expect("protocol versions")
         .with_no_client_auth()
         .with_single_cert(vec![cert], key)
@@ -212,7 +218,7 @@ fn tls_configs() -> (Arc<ServerConfig>, Arc<ClientConfig>) {
     server.alpn_protocols = vec![b"http/1.1".to_vec()];
 
     let mut client = ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
+        .with_protocol_versions(versions)
         .expect("protocol versions")
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(AcceptAnyCert))
@@ -230,6 +236,183 @@ fn make_pair(config: Config) -> (TlsServer<Vec<u8>, VecMake>, ClientConnection) 
     .expect("client conn");
     let tls = TlsServer::new(&server_cfg, config, VecMake).expect("valid config");
     (tls, client_conn)
+}
+
+fn relay<const FROM_SERVER: bool, const TO_SERVER: bool>(
+    from: &mut TlsStream<Vec<u8>, VecMake, FROM_SERVER>,
+    to: &mut TlsStream<Vec<u8>, VecMake, TO_SERVER>,
+) -> bool {
+    let mut moved = false;
+    while to.event_room() {
+        let Some(command) = from.give_command() else {
+            break;
+        };
+        moved = true;
+        match command {
+            Command::Write { span } => assert!(to.take_event(Event::Data { span }).is_ok()),
+            Command::FinishWrite | Command::Close => {
+                assert!(to.take_event(Event::Ended(ReceiveEnd::Normal)).is_ok());
+                assert!(from.take_event(Event::WriteFinished).is_ok());
+                if matches!(command, Command::Close) {
+                    assert!(from.take_event(Event::Closed).is_ok());
+                }
+            }
+            Command::Abort => panic!("unexpected abort"),
+        }
+    }
+    moved
+}
+
+#[test]
+fn client_reports_the_alert_it_sends_when_the_certificate_is_untrusted() {
+    let (server_config, _) = tls_configs_for(&[&rustls::version::TLS13]);
+    let client_config = ClientConfig::builder_with_provider(test_provider())
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .expect("protocol versions")
+        .with_root_certificates(rustls::RootCertStore::empty())
+        .with_no_client_auth();
+    let config = Config {
+        segment: 37,
+        ..default_config()
+    };
+    let name = ServerName::try_from("example.test").expect("server name");
+    let mut client = TlsClient::new(&client_config, name, config, VecMake).expect("client");
+    let mut server = TlsServer::new(&server_config, config, VecMake).expect("server");
+    client.pump();
+    assert!(relay(&mut client, &mut server));
+    assert!(relay(&mut server, &mut client));
+    assert!(matches!(
+        client.give_event(),
+        Some(Event::Failed(Failure { code })) if code == u64::from(u8::from(AlertDescription::UnknownCA))
+    ));
+    assert!(client.session().is_none());
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Received {
+    bytes: Vec<u8>,
+    ended: bool,
+    finished: bool,
+    closed: bool,
+}
+
+impl Received {
+    fn drain<const SERVER: bool>(&mut self, side: &mut TlsStream<Vec<u8>, VecMake, SERVER>) {
+        while let Some(event) = side.give_event() {
+            match event {
+                Event::Data { span } => {
+                    assert!(!self.ended);
+                    self.bytes.extend_from_slice(span.bytes());
+                }
+                Event::Ended(ReceiveEnd::Normal) => {
+                    assert!(!self.ended);
+                    self.ended = true;
+                }
+                Event::WriteFinished => {
+                    assert!(!self.finished);
+                    self.finished = true;
+                }
+                Event::Closed => {
+                    assert!(self.finished && !self.closed);
+                    self.closed = true;
+                }
+                _ => panic!("unexpected stream event"),
+            }
+        }
+    }
+}
+
+fn settle_pair(
+    client: &mut TlsClient<Vec<u8>, VecMake>,
+    server: &mut TlsServer<Vec<u8>, VecMake>,
+) -> (Received, Received) {
+    let mut client_events = Received::default();
+    let mut server_events = Received::default();
+    for _ in 0..64 {
+        client.pump();
+        server.pump();
+        let moved = relay(client, server) | relay(server, client);
+        client_events.drain(client);
+        server_events.drain(server);
+        if !moved && !client.has_work() && !server.has_work() {
+            return (client_events, server_events);
+        }
+    }
+    panic!("the streams did not reach rest");
+}
+
+fn write_before_handshake<const SERVER: bool>(
+    side: &mut TlsStream<Vec<u8>, VecMake, SERVER>,
+    bytes: &[u8],
+    end: Command<Vec<u8>>,
+) {
+    assert!(side.session().is_none());
+    assert!(
+        side.take_command(Command::Write {
+            span: Octets::new(bytes.to_vec())
+        })
+        .is_ok()
+    );
+    assert!(side.take_command(end).is_ok());
+}
+
+#[test]
+fn client_and_server_preserve_writes_when_the_handshake_is_still_running() {
+    for (version, close) in [
+        (&rustls::version::TLS12, false),
+        (&rustls::version::TLS12, true),
+        (&rustls::version::TLS13, false),
+        (&rustls::version::TLS13, true),
+    ] {
+        let (server_cfg, client_cfg) = tls_configs_for(&[version]);
+        let config = Config {
+            segment: 37,
+            ..default_config()
+        };
+        let name = ServerName::try_from("example.test").expect("server name");
+        let mut client = TlsClient::new(&client_cfg, name, config, VecMake).expect("client");
+        let mut server = TlsServer::new(&server_cfg, config, VecMake).expect("server");
+        let request = b"client write before handshake";
+        let reply = b"server write before handshake";
+        let end = if close {
+            Command::Close
+        } else {
+            Command::FinishWrite
+        };
+        write_before_handshake(&mut client, request, end);
+        if !close {
+            write_before_handshake(&mut server, reply, Command::FinishWrite);
+        }
+
+        let (client_events, server_events) = settle_pair(&mut client, &mut server);
+        assert_eq!(
+            server.session().expect("server session").server_name(),
+            Some("example.test")
+        );
+        assert_eq!(
+            client.session().expect("client session").alpn_protocol(),
+            Some(&b"http/1.1"[..])
+        );
+
+        assert_eq!(
+            server_events,
+            Received {
+                bytes: request.to_vec(),
+                ended: true,
+                finished: !close,
+                closed: false,
+            },
+        );
+        assert_eq!(
+            client_events,
+            Received {
+                bytes: if close { Vec::new() } else { reply.to_vec() },
+                ended: !close,
+                finished: true,
+                closed: close,
+            },
+        );
+    }
 }
 
 const fn default_config() -> Config {

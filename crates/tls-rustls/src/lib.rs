@@ -1,11 +1,8 @@
-//! Two-sided byte-stream TLS server provider backed by `rustls::ServerConnection`.
+//! Byte-stream TLS client and server backed by rustls.
 //!
-//! [`TlsServer`] consumes a lower byte stream of TLS records (`Event<B>` in
-//! with [`TlsServer::take_event`], `Command<B>` out with
-//! [`TlsServer::give_command`]) and provides an upper byte stream of decrypted
-//! plaintext (`Command<B>` and `Control` in with [`TlsServer::take_command`]
-//! and [`TlsServer::take_control`], `Event<B>` out with
-//! [`TlsServer::give_event`]). Each call takes or gives one item.
+//! [`TlsClient`] and [`TlsServer`] exchange TLS records with the lower
+//! stream and plaintext with the upper stream. Each call takes or gives
+//! one command, control or event.
 
 use std::collections::VecDeque;
 use std::io::{self, Cursor, Read, Write};
@@ -18,7 +15,7 @@ pub use rustls;
 mod alerts;
 use alerts::OutboundAlertTracker;
 
-/// Bounds for one [`TlsServer`] byte-stream instance.
+/// Bounds for one [`TlsStream`] instance.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
     /// Maximum decrypted plaintext octets buffered for the upper consumer.
@@ -44,7 +41,7 @@ impl Config {
 
 /// Negotiated TLS session facts available once the handshake completes.
 pub struct Session<'a> {
-    conn: &'a rustls::ServerConnection,
+    conn: &'a rustls::Connection,
 }
 
 impl<'a> Session<'a> {
@@ -54,10 +51,13 @@ impl<'a> Session<'a> {
         self.conn.alpn_protocol()
     }
 
-    /// Server Name Indication hostname sent by the client, if any.
+    /// Server Name Indication hostname received by a server, if any.
     #[must_use]
     pub fn server_name(&self) -> Option<&'a str> {
-        self.conn.server_name()
+        match self.conn {
+            rustls::Connection::Server(conn) => conn.server_name(),
+            rustls::Connection::Client(_) => None,
+        }
     }
 
     /// Negotiated cipher suite.
@@ -143,8 +143,15 @@ struct Reports {
 }
 
 /// One server-side TLS byte-stream provider backed by `rustls::ServerConnection`.
-pub struct TlsServer<B, M> {
-    conn: rustls::ServerConnection,
+/// A TLS stream in the server role.
+pub type TlsServer<B, M> = TlsStream<B, M, true>;
+
+/// A TLS stream in the client role.
+pub type TlsClient<B, M> = TlsStream<B, M, false>;
+
+/// The byte-stream engine shared by [`TlsServer`] and [`TlsClient`].
+pub struct TlsStream<B, M, const SERVER: bool> {
+    conn: rustls::Connection,
     alerts: OutboundAlertTracker,
     pending_tls_error: Option<rustls::Error>,
     config: Config,
@@ -164,7 +171,7 @@ pub struct TlsServer<B, M> {
     reports: Reports,
 }
 
-impl<B, M> TlsServer<B, M>
+impl<B, M> TlsStream<B, M, true>
 where
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
     M: MakeBuffer<B>,
@@ -176,11 +183,57 @@ where
     /// `tls_config`.
     #[must_use]
     pub fn new(tls_config: &rustls::ServerConfig, config: Config, make: M) -> Option<Self> {
+        Self::open(config, make, || {
+            let mut tls = tls_config.clone();
+            let alerts = OutboundAlertTracker::install(&mut tls.key_log, true);
+            let conn = rustls::ServerConnection::new(tls.into()).ok()?;
+            Some((rustls::Connection::Server(conn), alerts))
+        })
+    }
+}
+
+impl<B, M> TlsStream<B, M, false>
+where
+    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
+    M: MakeBuffer<B>,
+{
+    /// Creates a new TLS client byte stream from `tls_config`.
+    ///
+    /// Rustls uses `name` to verify the server's identity and, for a DNS
+    /// name, to send SNI when enabled in `tls_config`.
+    ///
+    /// Returns `None` if the stream bounds are invalid or rustls rejects
+    /// `tls_config`.
+    #[must_use]
+    pub fn new(
+        tls_config: &rustls::ClientConfig,
+        name: rustls::pki_types::ServerName<'static>,
+        config: Config,
+        make: M,
+    ) -> Option<Self> {
+        Self::open(config, make, || {
+            let mut tls = tls_config.clone();
+            let alerts = OutboundAlertTracker::install(&mut tls.key_log, false);
+            let conn = rustls::ClientConnection::new(tls.into(), name).ok()?;
+            Some((rustls::Connection::Client(conn), alerts))
+        })
+    }
+}
+
+impl<B, M, const SERVER: bool> TlsStream<B, M, SERVER>
+where
+    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
+    M: MakeBuffer<B>,
+{
+    fn open(
+        config: Config,
+        make: M,
+        connection: impl FnOnce() -> Option<(rustls::Connection, OutboundAlertTracker)>,
+    ) -> Option<Self> {
         if !config.is_valid() {
             return None;
         }
-        let (wrapped, alerts) = OutboundAlertTracker::install(tls_config);
-        let conn = rustls::ServerConnection::new(wrapped).ok()?;
+        let (conn, alerts) = connection()?;
         Some(Self {
             conn,
             alerts,
@@ -539,6 +592,9 @@ where
                 true
             }
             Ok(n) => {
+                if !SERVER {
+                    self.alerts.feed_peer(&span.bytes()[..n]);
+                }
                 if n < span.len() {
                     self.pending_cipher = Some(span.part(n, span.len()));
                 }
@@ -776,7 +832,7 @@ where
 }
 
 /// Writes at most `dst.len()` ciphertext bytes from `conn` into `dst`.
-fn write_tls_chunk(conn: &mut rustls::ServerConnection, dst: &mut [u8]) -> usize {
+fn write_tls_chunk(conn: &mut rustls::Connection, dst: &mut [u8]) -> usize {
     struct SliceWriter<'a> {
         dst: &'a mut [u8],
         written: usize,
@@ -819,12 +875,12 @@ fn failure_when_no_alert_sent(err: &rustls::Error) -> Failure {
     }
 }
 
-impl<B, M> TlsServer<B, M>
+impl<B, M, const SERVER: bool> TlsStream<B, M, SERVER>
 where
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
     M: MakeBuffer<B>,
 {
-    /// Whether the server has work it does with no new input: a [`pump`]
+    /// Whether the stream has work it does with no new input: a [`pump`]
     /// now does something.
     ///
     /// [`pump`]: Self::pump
@@ -858,7 +914,7 @@ where
 
     /// One command from above, then the work it enables. The command comes
     /// back, and nothing is taken, when there is no room for it. A write
-    /// with room that the server still refuses fails the stream (code 3).
+    /// with room that the engine still refuses fails the stream (code 3).
     ///
     /// # Errors
     ///
