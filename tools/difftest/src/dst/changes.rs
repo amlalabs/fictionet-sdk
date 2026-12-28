@@ -285,6 +285,18 @@ fn heard(c: &Conn, out: &Outcome, way: Direction) -> Vec<Item> {
     items
 }
 
+/// The sizes, and when, of each Packet Too Big about connection `c` that the
+/// stack under test was told.
+pub(super) fn too_bigs(c: &Conn, out: &Outcome) -> Vec<(i64, usize)> {
+    heard(c, out, Direction::Out)
+        .iter()
+        .filter_map(|item| match item {
+            Item::TooBig(at, mtu) => Some((*at, *mtu)),
+            Item::Seg(_) => None,
+        })
+        .collect()
+}
+
 /// `a - b` as a sequence distance.
 const fn past(a: u32, b: u32) -> i32 {
     a.wrapping_sub(b) as i32

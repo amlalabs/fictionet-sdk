@@ -646,11 +646,35 @@ fn mss_rules(s: &Scenario, i: usize, segs: &[Seg], found: &mut Vec<Finding>) {
 /// repaired, the octets outstanding are at most the initial window, plus
 /// that for each ACK of new data, plus one SMSS per duplicate ACK (RFC 3042
 /// limited transmit, the RFC 5681 3.2 inflation).
+///
+/// With SACK a duplicate ACK adds nothing. Past cwnd new data goes only while
+/// "(cwnd - pipe) >= 1 SMSS", and pipe leaves out what is `SACKed` (RFC 6675
+/// 4 `SetPipe`, 5 step 3), on an ACK that moves SND.UNA too (500100000003).
+/// The SMSS here is a full segment beside the options this one carries.
+///
+/// A Packet Too Big cuts the initial window "by the ratio of the old segment
+/// size to the new segment size" (RFC 5681 3.1), and what was too large goes
+/// again without a loss (500100002864).
+///
+/// The wire does not show cwnd, so this is its upper bound: a sender with
+/// less (an initial window it did not fill, congestion avoidance, an echo of
+/// congestion, a later Packet Too Big it reduces cwnd for as well, or one
+/// about another connection to that host, 500100003163) can be over its own
+/// cwnd by that much unseen. Nothing is seen after the first loss repaired, a
+/// timeout's included: an ACK of the original may give the old cwnd back
+/// (RFC 3522; 500100005047, 16 octets).
 #[allow(
     clippy::too_many_lines,
     reason = "the sender's view, segment by segment"
 )]
-fn cwnd_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<Finding>) {
+fn cwnd_rules(
+    s: &Scenario,
+    out: &Outcome,
+    i: usize,
+    segs: &[Seg],
+    a: Agreed,
+    found: &mut Vec<Finding>,
+) {
     let c = &s.conns[i];
     // The sender's SMSS is at most the peer's MSS, or the largest segment
     // it sent where a floor (Linux's 48 octets, `MIN_SND_MSS`) lifts it.
@@ -664,10 +688,27 @@ fn cwnd_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<F
     let mut grown = 0u64;
     let mut dups = 0u64;
     let mut first_flight = 0u64;
+    let mut sacked: Vec<(u32, u32)> = Vec::new();
+    let since = segs.first().map_or(0, |g| g.at);
+    let mut cuts = super::changes::too_bigs(c, out)
+        .into_iter()
+        .filter(|(at, _)| *at >= since)
+        .peekable();
+    // The size a Packet Too Big told, until this side goes by it.
+    let mut told: Option<u64> = None;
+    // From then: the bound that was left, and up to where text went again.
+    let mut cut: Option<(u64, u32)> = None;
+    let mut acknowledged = false;
     // How far this side has acknowledged the peer's text.
     let mut acked_in: Option<u32> = None;
     for g in segs {
         let t = &g.t;
+        while let Some((_, mtu)) = cuts.next_if(|(at, _)| *at <= g.at) {
+            // Below these a sender keeps its size and the path cuts it
+            // (Linux `ip_rt_min_pmtu`; RFC 8200 5).
+            let least = if c.v6 { 1280 } else { 552 };
+            told = Some((mtu as u64).max(least) - ip_header(c.v6) - 20);
+        }
         if !g.out {
             if t.has(flag::SYN) && t.has(flag::ACK) && una.is_none() {
                 una = Some(t.ack);
@@ -685,16 +726,20 @@ fn cwnd_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<F
             match (una, nxt) {
                 (Some(u), Some(n)) if lt(u, t.ack) && !lt(n, t.ack) => {
                     una = Some(t.ack);
+                    acknowledged = true;
                     acks += 1;
                     grown += u64::from(t.ack.wrapping_sub(u));
                 }
                 (Some(u), Some(n))
                     if u == t.ack && lt(u, n) && t.payload.is_empty() && !t.has(flag::FIN) =>
                 {
-                    dups += 1;
+                    dups += u64::from(!a.sack);
                 }
                 (None, Some(n)) if t.ack == n => una = Some(t.ack),
                 _ => {}
+            }
+            if let (true, Some(u), Some(n)) = (a.sack, una, nxt) {
+                crate::monitor::mark_sacked(&mut sacked, u, n, &t.options.sack);
             }
             continue;
         }
@@ -717,31 +762,59 @@ fn cwnd_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<F
         let end = t.seq.wrapping_add(len);
         let data_end = t.seq.wrapping_add(t.payload.len() as u32);
         let Some(n) = nxt else { continue };
+        let payload = t.payload.len() as u64;
+        smss = smss.max(payload);
+        let iw = crate::monitor::initial_window_max(1, smss).max(first_flight);
+        let base = cut.map_or(iw, |(base, _)| base);
+        let bound = base + grown.min(smss * acks) + smss * dups;
         if lt(t.seq, n) {
-            // A retransmission: recovery's own rules from here on.
-            return;
+            if let Some(new) = told.filter(|new| payload <= *new && *new < smss)
+                && una == Some(t.seq)
+            {
+                let left = if acknowledged {
+                    bound
+                } else {
+                    (bound * new).div_ceil(smss)
+                };
+                cut = Some((left, t.seq));
+                (told, smss, acks, grown, dups) = (None, new, 0, 0, 0);
+            }
+            match &mut cut {
+                Some((_, again)) if !lt(t.seq, *again) => {
+                    *again = end;
+                    nxt = Some(if lt(n, end) { end } else { n });
+                    continue;
+                }
+                // A retransmission: recovery's own rules from here on.
+                _ => return,
+            }
         }
         nxt = Some(end);
-        smss = smss.max(t.payload.len() as u64);
         let Some(u) = una else { continue };
         // RFC 5681 2, 3.1: FlightSize and cwnd bound data octets, not the
         // control sequence number consumed by a FIN.
+        let held: u32 = sacked
+            .iter()
+            .map(|&(l, r)| r.wrapping_sub(if lt(l, u) { u } else { l }))
+            .sum();
         let flight = u64::from(data_end.wrapping_sub(u));
-        if acks == 0 {
-            first_flight = first_flight.max(flight);
+        // Octets passed over count as sent (500100003861, smoltcp).
+        let pipe = u64::from(t.seq.wrapping_sub(u)) - u64::from(held);
+        if cut.is_none() && acks == 0 {
+            first_flight = first_flight.max(pipe + payload);
             continue;
         }
-        let iw = crate::monitor::initial_window_max(1, smss).max(first_flight);
-        let bound = iw + grown.min(smss * acks) + smss * dups;
-        if flight > bound {
+        let full = smss.saturating_sub(t.options_len as u64).max(payload);
+        // A FIN on its own takes no room from cwnd (500100004803).
+        if payload > 0 && flight > bound && pipe + full > bound {
             push(
                 found,
                 "cwnd-growth",
-                "RFC 5681 3.1 (slow start: cwnd grows by at most SMSS per ACK of new data; equation 2); RFC 9438 4.4, 4.5",
+                "RFC 5681 3.1 (slow start: cwnd grows by at most SMSS per ACK of new data; equation 2); RFC 9438 4.4, 4.5; RFC 6675 5 (3.3)",
                 Level::Should,
                 i,
                 format!(
-                    "at {} us: {flight} octets outstanding with no loss repaired, after {acks} ACKs of new data acknowledging {grown} octets and {dups} duplicate ACKs: over the initial window {iw}, plus those octets or SMSS {smss} an ACK if less, plus SMSS each duplicate = {bound}",
+                    "at {} us: {flight} octets outstanding, pipe {pipe} before this segment (a full one {full}), with no loss repaired, after {acks} ACKs of new data acknowledging {grown} octets and {dups} duplicate ACKs: over the initial window (or what a Packet Too Big left) {base}, plus those octets or SMSS {smss} an ACK if less, plus SMSS each duplicate = {bound}",
                     g.at
                 ),
             );
@@ -1626,7 +1699,7 @@ pub fn round14_rules(s: &Scenario, out: &Outcome) -> Vec<Finding> {
                 pmtu6_rules(s, i, inc, a, &mut found);
             }
             if !rewritten {
-                cwnd_rules(s, i, inc, a, &mut found);
+                cwnd_rules(s, out, i, inc, a, &mut found);
                 ack_rules(s, out, i, inc, a, &mut found);
                 // A link that duplicates frames makes copies of an ACK
                 // that no sender can tell from duplicate ACKs (19004019).
@@ -2197,6 +2270,96 @@ mod tests {
         send(&mut allowed, 6000, 1 + 5 * 1460, 2);
         assert!(!forged(allowed));
         assert!(forged(ev), "control: a flight past the allowance");
+    }
+
+    /// 500100000003 (ours>ours): an ACK moves SND.UNA by a segment and
+    /// `SACKs` one more, so cwnd is 5 * 1460 at most and pipe 2 * 1460.
+    #[test]
+    fn with_sack_new_data_past_cwnd_less_pipe_is_cwnd_growth() {
+        let s = plain();
+        let run = |permitted: bool, sacked: u32, segments: std::ops::Range<u32>| {
+            let on: &[u8] = if permitted { &[1, 1, 4, 2] } else { &[] };
+            let mss = [&[2, 4, 5, 180], on].concat();
+            let mut block = vec![1, 1, 5, 10];
+            block.extend_from_slice(&2921u32.to_be_bytes());
+            block.extend_from_slice(&(2921 + sacked).to_be_bytes());
+            let data = |at, k: u32| seg(&s, at, true, 1 + k * 1460, 1001, A, 64_000, 1460, None);
+            let mut ev = vec![
+                seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &mss),
+                seg_opts(&s, 100, false, 1000, 1, S | A, 60_000, 0, &mss),
+                seg(&s, 100, true, 1, 1001, A, 64_000, 0, None),
+            ];
+            ev.extend((0..3).map(|k| data(200, k)));
+            ev.push(seg_opts(&s, 5000, false, 1001, 1461, A, 60_000, 0, &block));
+            let end = 1 + segments.end * 1460;
+            ev.extend(segments.map(|k| data(5000, k)));
+            // The FIN takes no room from cwnd.
+            ev.push(seg(
+                &s,
+                5000,
+                true,
+                end,
+                1001,
+                A | flag::FIN,
+                64_000,
+                0,
+                None,
+            ));
+            found(&s, ev).contains(&"cwnd-growth")
+        };
+        assert!(!run(true, 1460, 3..6), "cwnd less pipe is three segments");
+        assert!(run(true, 1460, 3..7), "control: a fourth");
+        assert!(
+            run(true, 1000, 3..6),
+            "control: 460 octets short of a third"
+        );
+        assert!(run(true, 1460, 7..8), "control: past octets never sent");
+    }
+
+    /// 500100002864, 500100005047: a Packet Too Big cuts the initial window
+    /// of three segments, all of it goes again in segments that fit, and the
+    /// first new block lets one more go only where cwnd, now three of those,
+    /// has room for it.
+    #[test]
+    fn after_a_packet_too_big_cwnd_is_that_many_smaller_segments() {
+        let s = plain();
+        let mss = [2, 4, 5, 180, 1, 1, 4, 2];
+        let run = |told: bool, sacked: u32| {
+            let data = |at, from: u32, len: u32| {
+                seg(&s, at, true, from, 1001, A, 64_000, len as usize, None)
+            };
+            let mut ev = vec![
+                seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &mss),
+                seg_opts(&s, 100, false, 1000, 1, S | A, 60_000, 0, &mss),
+                seg(&s, 100, true, 1, 1001, A, 64_000, 0, None),
+            ];
+            ev.extend((0..3).map(|k| data(200, 1 + k * 1460, 1460)));
+            if told {
+                let mut cut = ev[3].clone();
+                let packet = frames::icmp_error(
+                    peer_ip(false),
+                    subject_ip(false),
+                    (3, 4),
+                    1400,
+                    &cut.frame[14..],
+                );
+                cut.frame.truncate(14);
+                cut.frame.extend_from_slice(&packet);
+                (cut.time_us, cut.sent, cut.direction) = (201, false, Direction::In);
+                ev.push(cut);
+                ev.extend((0..3).map(|k| data(201, 1 + k * 1360, 1360)));
+                ev.push(data(201, 4081, 300));
+            }
+            let mut block = vec![1, 1, 5, 10];
+            block.extend_from_slice(&1361u32.to_be_bytes());
+            block.extend_from_slice(&(1361 + sacked).to_be_bytes());
+            ev.push(seg_opts(&s, 5000, false, 1001, 1, A, 60_000, 0, &block));
+            ev.push(data(5000, 4381, 1360));
+            found(&s, ev).contains(&"cwnd-growth")
+        };
+        assert!(!run(true, 1660), "4080 - 2720 is one segment");
+        assert!(run(true, 1659), "control: an octet less");
+        assert!(!run(false, 1659), "no cut, no ACK of new data: not judged");
     }
 
     #[test]

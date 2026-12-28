@@ -835,28 +835,36 @@ fn refresh_recent(side: &mut Side, now: i64, rcv_nxt: Option<u32>, t: &Tcp) {
 }
 
 /// Whether SACK `blocks` delivered to `side` tell of octets it sent that are
-/// "previously unacknowledged and un-SACKed" (RFC 6675 2). A block of octets
-/// never sent, or whose end is not past its start, tells nothing.
+/// "previously unacknowledged and un-SACKed" (RFC 6675 2).
 fn new_octets_sacked(side: &mut Side, blocks: &[(u32, u32)]) -> bool {
     let (Some(una), Some(max)) = (side.heard_una, side.snd_max) else {
         return false;
     };
-    side.heard_sacked.retain(|(_, r)| seq_lt(una, *r));
+    mark_sacked(&mut side.heard_sacked, una, max, blocks)
+}
+
+/// Adds `blocks` to `sacked`, the runs `SACKed` between SND.UNA and SND.MAX
+/// (RFC 6675 3, `Update`), and says whether they held octets new to it. A
+/// block of octets never sent, or whose end is not past its start, tells
+/// nothing.
+pub(crate) fn mark_sacked(
+    sacked: &mut Vec<(u32, u32)>,
+    una: u32,
+    max: u32,
+    blocks: &[(u32, u32)],
+) -> bool {
+    sacked.retain(|(_, r)| seq_lt(una, *r));
     let mut new = false;
     for &(l, r) in blocks {
         if !seq_lt(l, r) || !seq_lt(una, r) || seq_lt(max, r) {
             continue;
         }
         let (mut l, mut r) = (if seq_lt(l, una) { una } else { l }, r);
-        if side
-            .heard_sacked
-            .iter()
-            .any(|(a, b)| seq_le(*a, l) && seq_le(r, *b))
-        {
+        if sacked.iter().any(|(a, b)| seq_le(*a, l) && seq_le(r, *b)) {
             continue;
         }
         new = true;
-        side.heard_sacked.retain(|&(a, b)| {
+        sacked.retain(|&(a, b)| {
             let apart = seq_lt(b, l) || seq_lt(r, a);
             if !apart {
                 l = if seq_lt(a, l) { a } else { l };
@@ -864,7 +872,7 @@ fn new_octets_sacked(side: &mut Side, blocks: &[(u32, u32)]) -> bool {
             }
             apart
         });
-        side.heard_sacked.push((l, r));
+        sacked.push((l, r));
     }
     new
 }
