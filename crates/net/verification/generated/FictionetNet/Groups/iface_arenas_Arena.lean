@@ -41,6 +41,7 @@ inductive iface.arenas.Arena where
 inductive error.BuildError where
 | Layout : fictionet_stack.sockets.layout.LayoutError → error.BuildError
 | TooSmall : iface.arenas.Arena → error.BuildError
+| Allocation : error.BuildError
 | ArenasRefused : error.BuildError
 | Device : error.BuildError
 

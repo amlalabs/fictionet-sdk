@@ -28,8 +28,8 @@ def
   net.NetBorrowTcpBorrowUdp0FalseMutSliceTcpEntryMutSliceU8MutSliceRunMutSliceConnMutSliceU8MutSliceRunMutSliceOwedMutSliceUdpEntryMutSliceMetaMutSliceU8MutSliceSocketMutSliceMetaMutSliceU8AddressesArrayU324ArrayU128471726080.builder
   (hardware : wire.HardwareAddress) (secrets : net.secrets.Secrets)
   (limits : net.limits.Limits) :
-  Result (net.builder.Builder false 7172#usize 6080#usize)
+  Result (net.builder.Builder alloc.alloc.Global false 7172#usize 6080#usize)
   := do
-  net.builder.BuilderFalse71726080.new hardware secrets limits
+  net.builder.BuilderGlobalFalse71726080.new hardware secrets limits
 
 end fictionet_net

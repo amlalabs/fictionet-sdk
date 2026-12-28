@@ -19,12 +19,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<ACQUIRE, R, MB>}::with_types]:
+/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<A, ACQUIRE, R, MB>}::with_types]:
     Source: 'crates/net/src/net/builder.rs' -/
 def net.builder.Builder.with_types
-  {ACQUIRE : Bool} {R : Std.Usize} {MB : Std.Usize} (A2 : Bool) (R2 :
-  Std.Usize) (MB2 : Std.Usize) (self : net.builder.Builder ACQUIRE R MB) :
-  Result (net.builder.Builder A2 R2 MB2)
+  {A : Type _} {ACQUIRE : Bool} {R : Std.Usize} {MB : Std.Usize} (A2 : Bool)
+  (R2 : Std.Usize) (MB2 : Std.Usize)
+  (self : net.builder.Builder A ACQUIRE R MB) :
+  Result (net.builder.Builder A A2 R2 MB2)
   := do
   ok
     {
@@ -32,7 +33,8 @@ def net.builder.Builder.with_types
       secrets := self.secrets,
       limits := self.limits,
       cookie_key := self.cookie_key,
-      receive_limit := self.receive_limit
+      receive_limit := self.receive_limit,
+      allocator := self.allocator
     }
 
 end fictionet_net

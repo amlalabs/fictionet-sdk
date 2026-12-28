@@ -20,13 +20,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<ACQUIRE, R, MB>}::syn_cookies]:
+/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<A, ACQUIRE, R, MB>}::syn_cookies]:
     Source: 'crates/net/src/net/builder.rs'
     Visibility: public -/
 def net.builder.Builder.syn_cookies
-  {ACQUIRE : Bool} {R : Std.Usize} {MB : Std.Usize}
-  (self : net.builder.Builder ACQUIRE R MB) (key : Array Std.U8 32#usize) :
-  Result (net.builder.Builder ACQUIRE R MB)
+  {A : Type _} {ACQUIRE : Bool} {R : Std.Usize} {MB : Std.Usize}
+  (self : net.builder.Builder A ACQUIRE R MB) (key : Array Std.U8 32#usize) :
+  Result (net.builder.Builder A ACQUIRE R MB)
   := do
   let ck ← fictionet_core.entropy.CookieKey.new key
   ok { self with cookie_key := (some ck) }

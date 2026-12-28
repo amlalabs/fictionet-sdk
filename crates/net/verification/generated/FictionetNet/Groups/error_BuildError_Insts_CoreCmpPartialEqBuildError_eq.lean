@@ -37,6 +37,7 @@ def error.BuildError.Insts.CoreCmpPartialEqBuildError.eq
         fictionet_stack.sockets.layout.LayoutError.Insts.CoreCmpPartialEqLayoutError.eq
           __self_0 __arg1_0
       | error.BuildError.TooSmall _ => ok true
+      | error.BuildError.Allocation => ok true
       | error.BuildError.ArenasRefused => ok true
       | error.BuildError.Device => ok true
     | error.BuildError.TooSmall __self_0 =>
@@ -44,8 +45,10 @@ def error.BuildError.Insts.CoreCmpPartialEqBuildError.eq
       | error.BuildError.Layout _ => ok true
       | error.BuildError.TooSmall __arg1_0 =>
         iface.arenas.Arena.Insts.CoreCmpPartialEqArena.eq __self_0 __arg1_0
+      | error.BuildError.Allocation => ok true
       | error.BuildError.ArenasRefused => ok true
       | error.BuildError.Device => ok true
+    | error.BuildError.Allocation => ok true
     | error.BuildError.ArenasRefused => ok true
     | error.BuildError.Device => ok true
   else ok false

@@ -39,6 +39,7 @@ def iface.arenas.InitError.Insts.CoreCmpPartialEqInitError.eq
         fictionet_stack.sockets.layout.LayoutError.Insts.CoreCmpPartialEqLayoutError.eq
           __self_0 __arg1_0
       | iface.arenas.InitError.TooSmall _ _ _ => ok true
+      | iface.arenas.InitError.Allocation => ok true
       | iface.arenas.InitError.Refused => ok true
     | iface.arenas.InitError.TooSmall __self_0 __self_1 __self_2 =>
       match other with
@@ -53,7 +54,9 @@ def iface.arenas.InitError.Insts.CoreCmpPartialEqInitError.eq
           then lift (core.cmp.impls.PartialEqUsize.eq __self_2 __arg1_2)
           else ok false
         else ok false
+      | iface.arenas.InitError.Allocation => ok true
       | iface.arenas.InitError.Refused => ok true
+    | iface.arenas.InitError.Allocation => ok true
     | iface.arenas.InitError.Refused => ok true
   else ok false
 

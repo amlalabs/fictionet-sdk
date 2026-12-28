@@ -75,6 +75,7 @@ def net.error.Error.Insts.CoreCmpPartialEqError.eq
         fictionet_stack.sockets.layout.LayoutError.Insts.CoreCmpPartialEqLayoutError.eq
           __self_0 __arg1_0
       | net.error.Error.TooSmall _ => ok true
+      | net.error.Error.Allocation => ok true
       | net.error.Error.ArenasRefused => ok true
       | net.error.Error.Device => ok true
       | net.error.Error.HardwareAddress => ok true
@@ -106,6 +107,7 @@ def net.error.Error.Insts.CoreCmpPartialEqError.eq
       | net.error.Error.Layout _ => ok true
       | net.error.Error.TooSmall __arg1_0 =>
         iface.arenas.Arena.Insts.CoreCmpPartialEqArena.eq __self_0 __arg1_0
+      | net.error.Error.Allocation => ok true
       | net.error.Error.ArenasRefused => ok true
       | net.error.Error.Device => ok true
       | net.error.Error.HardwareAddress => ok true
@@ -113,6 +115,7 @@ def net.error.Error.Insts.CoreCmpPartialEqError.eq
       | net.error.Error.RouteTableFull => ok true
       | net.error.Error.Group => ok true
       | net.error.Error.PrefixTooLong => ok true
+    | net.error.Error.Allocation => ok true
     | net.error.Error.ArenasRefused => ok true
     | net.error.Error.Device => ok true
     | net.error.Error.HardwareAddress => ok true

@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.entropy_CookieKey
 public import FictionetLayerTcp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.memory_Config
+public import NetModels.DefaultAllocator
 public import FictionetNet.Groups.wire_EthernetAddress
 public import FictionetNet.Groups.net_secrets_Secrets
 public section
@@ -33,28 +34,31 @@ structure net.limits.Limits where
 /-- [fictionet_net::net::builder::Builder]
     Source: 'crates/net/src/net/builder.rs'
     Visibility: public -/
-structure net.builder.Builder (ACQUIRE : Bool) (R : Std.Usize) (MB : Std.Usize)
-  where
+structure net.builder.Builder (A : Type _) (ACQUIRE : Bool) (R : Std.Usize) (MB
+  : Std.Usize) where
   hardware : wire.HardwareAddress
   secrets : net.secrets.Secrets
   limits : net.limits.Limits
   cookie_key : Option fictionet_core.entropy.CookieKey
   receive_limit : Std.Usize
+  allocator : A
 
-/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<false, 7172usize, 6080usize>}::new]:
+/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<alloc::alloc::Global, false, 7172usize, 6080usize>}::new]:
     Source: 'crates/net/src/net/builder.rs' -/
-def net.builder.BuilderFalse71726080.new
+def net.builder.BuilderGlobalFalse71726080.new
   (hardware : wire.HardwareAddress) (secrets : net.secrets.Secrets)
   (limits : net.limits.Limits) :
-  Result (net.builder.Builder false 7172#usize 6080#usize)
+  Result (net.builder.Builder alloc.alloc.Global false 7172#usize 6080#usize)
   := do
+  let g ← memory.DEFAULT_ALLOCATOR
   ok
     {
       hardware,
       secrets,
       limits,
       cookie_key := none,
-      receive_limit := core.num.Usize.MAX
+      receive_limit := core.num.Usize.MAX,
+      allocator := g
     }
 
 end fictionet_net

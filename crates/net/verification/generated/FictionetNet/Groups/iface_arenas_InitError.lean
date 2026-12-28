@@ -33,6 +33,7 @@ inductive iface.arenas.InitError where
   Std.Usize →
   Std.Usize →
   iface.arenas.InitError
+| Allocation : iface.arenas.InitError
 | Refused : iface.arenas.InitError
 
 /-- [fictionet_net::error::{impl core::convert::From<fictionet_net::iface::arenas::InitError> for fictionet_net::error::BuildError}::from]:
@@ -44,6 +45,7 @@ def error.BuildError.Insts.CoreConvertFromInitError.from
   | iface.arenas.InitError.Layout e1 => ok (error.BuildError.Layout e1)
   | iface.arenas.InitError.TooSmall arena _ _ =>
     ok (error.BuildError.TooSmall arena)
+  | iface.arenas.InitError.Allocation => ok error.BuildError.Allocation
   | iface.arenas.InitError.Refused => ok error.BuildError.ArenasRefused
 
 /-- Trait implementation: [fictionet_net::error::{impl core::convert::From<fictionet_net::iface::arenas::InitError> for fictionet_net::error::BuildError}]

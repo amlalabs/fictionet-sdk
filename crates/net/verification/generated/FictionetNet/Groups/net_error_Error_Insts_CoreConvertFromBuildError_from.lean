@@ -28,6 +28,7 @@ def net.error.Error.Insts.CoreConvertFromBuildError.from
   match e with
   | error.BuildError.Layout e1 => ok (net.error.Error.Layout e1)
   | error.BuildError.TooSmall arena => ok (net.error.Error.TooSmall arena)
+  | error.BuildError.Allocation => ok net.error.Error.Allocation
   | error.BuildError.ArenasRefused => ok net.error.Error.ArenasRefused
   | error.BuildError.Device => ok net.error.Error.Device
 

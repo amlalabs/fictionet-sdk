@@ -30,12 +30,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<ACQUIRE, R, MB>}::interface]:
+/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<A, ACQUIRE, R, MB>}::interface]:
     Source: 'crates/net/src/net/builder.rs' -/
 def net.builder.Builder.interface
-  {D : Type _} {ACQUIRE : Bool} {R : Std.Usize} {MB : Std.Usize}
+  {A : Type _} {D : Type _} {ACQUIRE : Bool} {R : Std.Usize} {MB : Std.Usize}
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : net.builder.Builder ACQUIRE R MB) (device : D)
+  (self : net.builder.Builder A ACQUIRE R MB) (device : D)
   (now : fictionet_stack.time.Instant) :
   Result ((core.result.Result ((iface.InterfaceOf R MB) × iface.build.SetKeys)
     error.BuildError) × D)

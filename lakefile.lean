@@ -258,6 +258,16 @@ input_file coreAcceptancePins where
   globs := #[`PzAttr, .submodules `Pz, `PzProofs, `PzBe, `PzBits, `PzVar]
   plugins := #[`@fictionet/lintPlugin]
 
+-- What the translation of `block` takes from models written by hand.
+@[default_target] lean_lib blockModels where
+  srcDir := "crates/base/block/verification/proofs"
+  roots := #[`BlockModels]
+  globs := #[.submodules `BlockModels]
+  plugins := #[`@fictionet/lintPlugin]
+
+@[default_target] lean_lib FictionetBlock where
+  srcDir := "crates/base/block/verification/generated"
+
 @[default_target] lean_lib FictionetSimd where
   srcDir := "crates/base/simd/verification/generated"
 

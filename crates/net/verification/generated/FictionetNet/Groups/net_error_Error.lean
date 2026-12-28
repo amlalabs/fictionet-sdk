@@ -46,6 +46,7 @@ inductive net.error.Error where
 | NotAcquiring : net.error.Error
 | Layout : fictionet_stack.sockets.layout.LayoutError → net.error.Error
 | TooSmall : iface.arenas.Arena → net.error.Error
+| Allocation : net.error.Error
 | ArenasRefused : net.error.Error
 | Device : net.error.Error
 | HardwareAddress : net.error.Error

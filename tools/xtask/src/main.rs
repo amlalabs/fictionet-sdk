@@ -876,6 +876,13 @@ fn left_out(name: &str) -> Vec<String> {
         items.push(format!("{krate}::room::borrowed"));
         items.push(format!("{krate}::rules::function"));
     }
+    if name == "block" {
+        // They ask an allocator, whose answers no translation has.
+        items.push(format!("{krate}::room::_::new"));
+        items.push(format!("{krate}::block::_::new"));
+        items.push(format!("{krate}::block::_::repeat"));
+        items.push(format!("{{impl core::clone::Clone for {krate}}}"));
+    }
     let compared = match name {
         "core" => "fictionet_core::addresses",
         "stack" => "fictionet_stack::sockets::Endpoint",
@@ -888,6 +895,11 @@ fn left_out(name: &str) -> Vec<String> {
     if name == "net" {
         items.push(format!("{krate}::iface::fixed"));
         items.push(format!("{krate}::net::builder::_::build_in"));
+        items.push(format!("{krate}::net::builder::_::build"));
+        items.push(format!("{krate}::iface::heap::HeapOf"));
+        items.push(format!(
+            "{{impl {krate}::iface::heap::Heap<_> for {krate}::iface::heap::HeapOf<_>}}"
+        ));
         items.push(format!("{krate}::phy::loopback"));
         let route = "iface::types::Route";
         items.push(format!(
@@ -986,6 +998,13 @@ fn charon_command(run: &Run<'_>, output: &Path, translation: &Translation, llbc:
     if !TRANSLATED_AS_CORE.contains(&name.as_str()) {
         extract.args(["--opaque", "core::cmp"]);
     }
+    // These have models written by hand (`MODELED`).
+    if name == "block" || uses.iter().any(|used| used == "block") {
+        extract.args(["--opaque", "fictionet_block::room"]);
+    }
+    if name == "net" {
+        extract.args(["--opaque", "fictionet_net::memory::DEFAULT_ALLOCATOR"]);
+    }
     for item in left_out(name) {
         extract.args(["--exclude", &item]);
     }
@@ -1035,19 +1054,22 @@ const TRANSLATED_AS_CORE: [&str; 6] = [
     "interface-byte-stream",
 ];
 
-/// The items of the standard library that Aeneas has no model of and a crate's
-/// translation takes from a model written by hand: the crate, the item, and
-/// the Lean module with the model, in the crate's `verification` folder.
-const MODELED: [(&str, &str, &str); 2] = [
+/// The items a translation takes from a model written by hand, since Aeneas
+/// does not take their code: the crate, the item, and the Lean module with
+/// the model, in the crate's `verification` folder.
+const MODELED: [(&str, &str, &str); 9] = [
+    ("block", "room.Room", "BlockModels.Room"),
+    ("block", "room.Room.places", "BlockModels.Room"),
+    ("block", "room.Room.len", "BlockModels.Room"),
+    ("block", "room.Room.push", "BlockModels.Room"),
+    ("block", "room.Room.close", "BlockModels.Room"),
+    ("block", "room.Values", "BlockModels.Room"),
+    ("block", "room.Values.get", "BlockModels.Room"),
+    ("block", "room.Values.get_mut", "BlockModels.Room"),
     (
         "net",
-        "alloc.collections.TryReserveError",
-        "NetModels.TryReserveExact",
-    ),
-    (
-        "net",
-        "alloc.vec.Vec.try_reserve_exact",
-        "NetModels.TryReserveExact",
+        "memory.DEFAULT_ALLOCATOR",
+        "NetModels.DefaultAllocator",
     ),
 ];
 

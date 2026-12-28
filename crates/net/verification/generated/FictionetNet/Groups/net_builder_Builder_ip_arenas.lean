@@ -20,13 +20,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<ACQUIRE, R, MB>}::ip_arenas]:
+/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<A, ACQUIRE, R, MB>}::ip_arenas]:
     Source: 'crates/net/src/net/builder.rs'
     Visibility: public -/
 def net.builder.Builder.ip_arenas
-  {ACQUIRE : Bool} {R : Std.Usize} {MB : Std.Usize} (R2 : Std.Usize) (MB2 :
-  Std.Usize) (self : net.builder.Builder ACQUIRE R MB) :
-  Result (net.builder.Builder ACQUIRE R2 MB2)
+  {A : Type _} {ACQUIRE : Bool} {R : Std.Usize} {MB : Std.Usize} (R2 :
+  Std.Usize) (MB2 : Std.Usize) (self : net.builder.Builder A ACQUIRE R MB) :
+  Result (net.builder.Builder A ACQUIRE R2 MB2)
   := do
   net.builder.Builder.with_types ACQUIRE R2 MB2 self
 
