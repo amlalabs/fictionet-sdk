@@ -237,7 +237,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// of new sequence numbers that may be emitted by a TCP implementation
     /// lies between SND.NXT and SND.UNA + SND.WND - 1" (RFC 9293 section 4),
     /// and the FIN takes a sequence number (section 3.4). At SND.UNA it has
-    /// one in a zero window too, as the probe (section 3.8.6.1).
+    /// one in a zero window too: the peer then closed its window after the
+    /// FIN went, and the retransmission timer sends it again.
     #[inline]
     const fn fin_fits(&self, at: u64) -> bool {
         let s = &self.incarnation.send;
@@ -246,8 +247,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Whether the FIN goes on a segment at SND.NXT carrying `text`
     /// octets: CLOSE was called, the text is the last, and the window has a
-    /// place for the FIN after it. Into a zero window a first FIN is the
-    /// probe, and goes when the persist timer has run out.
+    /// place for the FIN after it. A first FIN waits for a window that is
+    /// not closed.
     #[inline]
     const fn fin_goes(&self, text: u64, unsent: u64) -> bool {
         let s = &self.incarnation.send;
@@ -257,8 +258,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             Fin::Queued => {
                 // Before our SYN is acknowledged the window of the peer's
                 // SYN is all there is.
-                ((at < s.una.saturating_add(s.taken)) & ((at < s.edge) | (s.una == s.iss)))
-                    | ((at == s.una) & reached(self.incarnation.timers.persist, self.now))
+                (at < s.una.saturating_add(s.taken)) & ((at < s.edge) | (s.una == s.iss))
             }
             Fin::Sent(sent) => (s.next <= sent) & self.fin_fits(at),
         };
@@ -280,6 +280,30 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline]
     const fn waits(&self) -> bool {
         (self.unsent() > 0) || self.fin_unsent()
+    }
+
+    /// Whether this end probes the peer's window: it is closed, text or the
+    /// FIN waits for it, and nothing is outstanding whose retransmission
+    /// would ask the peer (RFC 9293 section 3.8.6.1).
+    #[inline]
+    pub(crate) const fn probing(&self) -> bool {
+        let s = &self.incarnation.send;
+        (s.window == 0) & (s.max == s.una) & (s.una > s.iss) && self.waits()
+    }
+
+    /// When the next probe of the closed window is due: the first one when the
+    /// window has been closed for the retransmission timeout (RFC 9293 section
+    /// 3.8.6.1, SHLD-29), whatever the persist timer runs for until then, and
+    /// from then on when that timer runs out.
+    const fn probe_at(&self) -> u64 {
+        if self.incarnation.retrans.probe_ms == 0 {
+            self.incarnation
+                .retrans
+                .una_since
+                .saturating_add(self.rto_ms())
+        } else {
+            self.incarnation.timers.persist
+        }
     }
 
     /// What a pull sends now, if anything.
@@ -368,9 +392,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// the SYN,ACK first in FIN-WAIT-1 entered from SYN-RECEIVED while it
     /// is not yet sent or is due again (section 3.10.4), and a fast
     /// retransmit before new text. When the persist timer has run out with
-    /// text held, the text goes anyway: as much as fits, or one octet into
-    /// a zero window, or the FIN when it is all that is left (sections
-    /// 3.8.6.1 and 3.8.6.2.1, the override timeout).
+    /// text held, as much as fits goes anyway (section 3.8.6.2.1, the
+    /// override timeout), and into a zero window the probe (section
+    /// 3.8.6.1).
     #[allow(
         clippy::inline_always,
         reason = "keeps the plan fused in the row's segment builder"
@@ -606,15 +630,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         if reached(self.incarnation.timers.persist, self.now)
             & (self.incarnation.send.max == self.incarnation.send.una)
-            & (unsent > 0)
-            & (self.incarnation.agreed.send_mss > 0)
         {
             let fits = self.fits(unsent, self.incarnation.agreed.send_mss);
-            return Planned::Segment(Plan {
-                flags: ACK | PSH,
-                seq: self.incarnation.send.next,
-                text: if fits > 0 { fits } else { 1 },
-            });
+            if fits > 0 {
+                return Planned::Segment(Plan {
+                    flags: ACK | PSH,
+                    seq: self.incarnation.send.next,
+                    text: fits,
+                });
+            }
         }
         let owed = self.incarnation.keep_alive_owed;
         // An owed acknowledgment goes first, at SND.NXT: the peer drops a
@@ -868,27 +892,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if !ep_capped
             & reached(self.incarnation.timers.persist, self.now)
             & (self.incarnation.send.max == self.incarnation.send.una)
-            & (unsent > 0)
-            & (mss > 0)
-            & (ts_room > 0)
         {
             let fits = min64(self.fits(unsent, mss), ts_room);
-            return Planned::Segment(Plan {
-                flags: ACK | PSH,
-                seq: self.incarnation.send.next,
-                text: if fits > 0 { fits } else { 1 },
-            });
+            if fits > 0 {
+                return Planned::Segment(Plan {
+                    flags: ACK | PSH,
+                    seq: self.incarnation.send.next,
+                    text: fits,
+                });
+            }
         }
-        let owed = self.incarnation.keep_alive_owed;
-        if matches!(owed, crate::conn::KeepAlive::Owed)
-            & (self.incarnation.send.max == self.incarnation.send.una)
-            & !self.incarnation.ack_owed
-        {
-            return Planned::Segment(Plan {
-                flags: ACK,
-                seq: self.incarnation.send.next - 1,
-                text: 0,
-            });
+        if let Some(plan) = self.plan_ask() {
+            return Planned::Segment(plan);
         }
         match self.plan_ack() {
             Some(p) => Planned::Segment(p),
@@ -902,11 +917,39 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
+    /// The empty segment before SND.UNA that asks the peer for an ACK: the
+    /// probe of a closed window (section 3.8.6.1), or a keep-alive (section
+    /// 3.8.4). An owed acknowledgment goes first, from SND.UNA on: the peer
+    /// drops this segment's ACK field and window unprocessed (section
+    /// 3.10.7.4, first check).
+    const fn plan_ask(&self) -> Option<Plan> {
+        let s = &self.incarnation.send;
+        let owed = if self.probing() {
+            matches!(
+                self.incarnation.retrans.probe_owed,
+                crate::conn::Probe::Owed
+            ) | reached(self.probe_at(), self.now)
+        } else {
+            matches!(
+                self.incarnation.keep_alive_owed,
+                crate::conn::KeepAlive::Owed
+            ) & (s.max == s.una)
+        };
+        if owed & !self.incarnation.ack_owed {
+            return Some(Plan {
+                flags: ACK,
+                seq: s.next - 1,
+                text: 0,
+            });
+        }
+        None
+    }
+
     /// Plans output while `ecn.timer_hold` suppresses new data until RTO
     /// expires (RFC 3168 section 6.1.2, `EceTimerOk`), outlined off the fast
     /// path. Retransmissions in `[SND.UNA, SND.MAX)` and pure FINs carry zero
-    /// new data octets and are never held. Zero-window probes can still
-    /// use the persist timer.
+    /// new data octets and are never held, nor is an empty segment: an
+    /// acknowledgment, a keep-alive or a probe.
     #[cold]
     #[inline(never)]
     const fn plan_ecn_hold(&self, unsent: u64) -> Planned {
@@ -939,16 +982,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 text: 0,
             });
         }
-        let owed = self.incarnation.keep_alive_owed;
-        if matches!(owed, crate::conn::KeepAlive::Owed)
-            & (self.incarnation.send.max == self.incarnation.send.una)
-            & !self.incarnation.ack_owed
-        {
-            return Planned::Segment(Plan {
-                flags: ACK,
-                seq: self.incarnation.send.next - 1,
-                text: 0,
-            });
+        if let Some(plan) = self.plan_ask() {
+            return Planned::Segment(plan);
         }
         match self.plan_ack() {
             Some(p) => Planned::Segment(p),
@@ -1486,7 +1521,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
         }
         if self.incarnation.send.window == 0 {
-            self.sent_zwp(plan, prev_max, end, now);
+            self.sent_zwp(plan, end, now);
         }
         let row = &mut self.incarnation;
         if row.ecn.cwr_owed
@@ -1537,37 +1572,65 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// Cold post-send zero-window probe accounting (RFC 9293 §3.8.6.1 MUST-37):
-    /// tracks `probe_since` (first unanswered transmission covering SND.UNA
-    /// after the last zero-window ACK) and `probe_answered`/`probe_seen`
-    /// unconditionally regardless of `idle_on()`.
+    /// The segment that just went into a closed window sent text or the FIN
+    /// again (RFC 9293 section 3.8.6.1, MUST-37): tracks `probe_since` (first
+    /// unanswered transmission covering SND.UNA after the last zero-window
+    /// ACK) and `probe_answered`/`probe_seen` unconditionally regardless of
+    /// `idle_on()`. Text and a FIN alone are alike: only an ACK after the
+    /// resend answers it, whatever answered an earlier one. After empty
+    /// probes ([`sent_probe`](Self::sent_probe)) it starts its own wait.
     #[cold]
     #[inline(never)]
-    const fn sent_zwp(&mut self, plan: &Plan, prev_max: u64, end: u64, now: u64) {
+    const fn sent_zwp(&mut self, plan: &Plan, end: u64, now: u64) {
         if (plan.flags & SYN) != 0 {
             return;
         }
         if (end > plan.seq)
             & (plan.seq <= self.incarnation.send.una)
             & (end > self.incarnation.send.una)
-            & (self.incarnation.retrans.probe_since == FAR)
+            & ((self.incarnation.retrans.probe_since == FAR)
+                | (self.incarnation.retrans.probe_ms != 0))
         {
             self.incarnation.retrans.probe_since = now;
         }
-        // One octet at SND.UNA is a probe. Longer text goes here only before
-        // a right edge that an older segment offered.
-        if (plan.text == 1) & (plan.seq == self.incarnation.send.una) {
+        // Text or a FIN at SND.UNA asks as a probe does, whatever its length.
+        if (plan.seq == self.incarnation.send.una) & ((plan.text > 0) | ((plan.flags & FIN) != 0)) {
             self.incarnation.probe_answered = Answered::No;
             self.incarnation.retrans.probe_seen = true;
         }
-        // A probe with nothing else outstanding: one octet at SND.UNA, no FIN.
-        if (prev_max == self.incarnation.send.una)
-            & (plan.seq == prev_max)
-            & (plan.text == 1)
-            & ((plan.flags & FIN) == 0)
-        {
-            self.incarnation.retrans.probe_at = prev_max;
+    }
+
+    /// The probe of a closed window went at `now` (RFC 9293 section 3.8.6.1):
+    /// the next one waits one RTO, and from then on twice as long as the last
+    /// (SHLD-30), up to the RTO's ceiling.
+    #[cold]
+    #[inline(never)]
+    const fn sent_probe(&mut self, now: u64) {
+        let rto = self.rto_ms();
+        let row = &mut self.incarnation;
+        if row.retrans.probe_ms == 0 {
+            row.retrans.probe_ms = rto;
+            // Text the link put off waits for the window now, and its retry
+            // timer ends. Under the ECN hold the timer is the hold's.
+            row.retrans.first_handoff = FirstHandoff::None;
+            if !row.ecn.timer_hold {
+                row.timers.retransmit = FAR;
+            }
+        } else {
+            let doubled = row.retrans.probe_ms.saturating_add(row.retrans.probe_ms);
+            row.retrans.probe_ms = match row.rtt_config.parameters().3 {
+                Some(ceiling) => min64(doubled, ceiling),
+                None => doubled,
+            };
         }
+        // The count runs on from the time a probe was first put off.
+        if row.retrans.probe_since == FAR {
+            row.retrans.probe_since = now;
+            row.retrans.retransmissions = 0;
+            row.retrans.r1_advised = false;
+        }
+        row.retrans.probe_owed = crate::conn::Probe::No;
+        row.timers.persist = now.saturating_add(row.retrans.probe_ms);
     }
 
     /// Updates Karn's own-clock RTT tracking on an occupying segment.
@@ -1742,10 +1805,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     self.sent_cold(plan, prev_max, end, now);
                 }
                 self.incarnation.last_send = now;
-                if self.incarnation.timers.persist != FAR {
-                    self.incarnation.timers.persist = FAR;
-                    timer_changed = true;
-                }
             }
             if rearm {
                 // A lower-layer handoff starts retry accounting. Wire accounting
@@ -1799,10 +1858,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let unsent = self.unsent();
         let waits = (unsent > 0) || self.fin_unsent();
         if !waits | (self.incarnation.send.max != self.incarnation.send.una) {
+            self.end_probes();
             if self.incarnation.timers.persist != FAR {
                 self.incarnation.timers.persist = FAR;
                 timer_changed = true;
             }
+        } else if (self.incarnation.send.window == 0) & (plan.seq < self.incarnation.send.una) {
+            self.sent_probe(now);
+            timer_changed = true;
         } else if self.incarnation.timers.persist == FAR {
             self.incarnation.timers.persist = now.saturating_add(self.persist_ms());
             timer_changed = true;
@@ -1896,24 +1959,34 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// 3.8.6.2.1).
     #[inline]
     pub(crate) const fn resume_wait(&mut self) {
-        if self.incarnation.send.window == 0 {
-            self.wait_from(self.incarnation.retrans.una_since);
-        } else if matches!(
+        let closed = self.incarnation.send.window == 0;
+        if matches!(
             self.incarnation.retrans.first_handoff,
             FirstHandoff::Deferred
-        ) && (self.unsent() > 0)
-            && (self.sendable_unsent(self.unsent(), self.data_mss()) == 0)
-        {
-            self.wait_from(self.incarnation.retrans.retry_since);
+        ) {
+            let unsent = self.unsent();
+            let text = self.sendable_unsent(unsent, self.data_mss());
+            if (text == 0) && !self.fin_goes(0, unsent) {
+                self.wait_from(if closed {
+                    self.incarnation.retrans.una_since
+                } else {
+                    self.incarnation.retrans.retry_since
+                });
+            }
+        } else if closed {
+            self.wait_from(self.incarnation.retrans.una_since);
         }
     }
 
     /// Text or the FIN that waits with nothing unacknowledged does so from
     /// `since`: the persist timer runs out no later than its time after
-    /// `since`.
+    /// `since`. A probe that is owed waits for no timer, and once one has gone
+    /// the next one keeps its own time ([`sent_probe`](Self::sent_probe)).
     #[inline]
     const fn wait_from(&mut self, since: u64) {
         if (self.incarnation.send.max == self.incarnation.send.una)
+            && (self.incarnation.retrans.probe_ms == 0)
+            && matches!(self.incarnation.retrans.probe_owed, crate::conn::Probe::No)
             && (self.incarnation.send.una > self.incarnation.send.iss)
             && self.waits()
         {
@@ -1941,8 +2014,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// A pull found text held at `now` and nothing to send: the persist
     /// timer starts. The per-millisecond timestamp byte cap can schedule a
-    /// retry at `now + 1` in the same deadline slot. While data is outstanding
-    /// that retry cannot send a persist probe.
+    /// retry at `now + 1` in the same deadline slot; the probe of a closed
+    /// window keeps its own time ([`probe_at`](Self::probe_at)).
     pub(crate) const fn hold(&mut self, now: u64) {
         self.arm_persist(now);
         if matches!(self.incarnation.agreed.stamps, Stamps::On)
@@ -1957,42 +2030,84 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.timers.settle();
     }
 
-    /// Starts the retransmission timer for a first segment waiting for the
-    /// link. A callback can arrive after this offer was acknowledged or cancelled.
+    /// The link put off a first segment, or a probe of the closed window. A
+    /// callback can arrive after this offer was acknowledged or cancelled.
+    ///
+    /// The retransmission timer starts, but not while a probe is unanswered or
+    /// the next one is not yet due: the probes' timer runs then. With the
+    /// timer of text put off before the window closed still running, the first
+    /// probe put off starts its count only.
     pub(crate) const fn arm_deferred_first(&mut self, plan: &Plan, now: u64) {
-        if self.incarnation.send.max == self.incarnation.send.una
-            && self.incarnation.timers.retransmit == FAR
-            && matches!(self.incarnation.retrans.first_handoff, FirstHandoff::None)
-            && plan.seq == self.incarnation.send.una
-            && !matches!(
+        if self.incarnation.send.max != self.incarnation.send.una
+            || matches!(
                 self.incarnation.state,
                 State::Closed | State::Listen | State::TimeWait
             )
-            && ((plan.text != 0) | ((plan.flags & (SYN | FIN)) != 0))
         {
-            self.incarnation.retrans.first_handoff = FirstHandoff::Deferred;
-            self.incarnation.retrans.retry_since = now;
-            self.incarnation.retrans.r1_advised = false;
-            self.incarnation.retrans.retransmissions = 0;
-            if self.incarnation.send.una != self.incarnation.send.iss
-                && self.incarnation.send.window == 0
-            {
-                self.incarnation.retrans.probe_since = now;
+            return;
+        }
+        let waits = if plan.seq == self.incarnation.send.una {
+            (plan.text != 0) | ((plan.flags & (SYN | FIN)) != 0)
+        } else {
+            self.probing()
+        };
+        let retrans = &self.incarnation.retrans;
+        let uncounted = retrans.probe_since == FAR;
+        match retrans.first_handoff {
+            FirstHandoff::None => {
+                let owed = matches!(retrans.probe_owed, crate::conn::Probe::Owed);
+                if waits
+                    & (self.incarnation.timers.retransmit == FAR)
+                    & ((retrans.probe_ms == 0) | (owed & uncounted))
+                {
+                    self.start_put_off(now);
+                }
             }
-            // Text offered before the persist timer ran out needs no timer
-            // of its own to go again.
-            if !reached(self.incarnation.timers.persist, now) {
-                self.incarnation.timers.persist = FAR;
+            FirstHandoff::Deferred => {
+                if waits & self.shut() & uncounted {
+                    self.count_put_off(now);
+                }
             }
-            let deadline = now.saturating_add(self.rto_ms());
-            self.set_retransmit(if self.incarnation.ecn.timer_hold {
-                self.incarnation.timers.retransmit
-            } else {
-                deadline
-            });
-            if self.idle_on() {
-                self.arm_idle();
-            }
+        }
+    }
+
+    /// The peer has acknowledged our SYN and its window is closed.
+    const fn shut(&self) -> bool {
+        (self.incarnation.send.una != self.incarnation.send.iss)
+            & (self.incarnation.send.window == 0)
+    }
+
+    /// Starts the retransmission timer for what the link put off at `now`.
+    const fn start_put_off(&mut self, now: u64) {
+        // What the probes waited for waits for the link now.
+        self.incarnation.retrans.probe_ms = 0;
+        self.incarnation.retrans.first_handoff = FirstHandoff::Deferred;
+        self.incarnation.retrans.retry_since = now;
+        // Text offered before the persist timer ran out needs no timer of its
+        // own to go again.
+        if !reached(self.incarnation.timers.persist, now) {
+            self.incarnation.timers.persist = FAR;
+        }
+        if !self.incarnation.ecn.timer_hold {
+            self.incarnation.timers.retransmit = now.saturating_add(self.rto_ms());
+        }
+        self.count_put_off(now);
+    }
+
+    /// Starts the count to R1 and R2 of what the link put off at `now`, and
+    /// with the window closed also that of its probes and the user timeout
+    /// (RFC 9293 sections 3.8.3 and 3.10.8). The retransmission timer alone
+    /// runs for a probe that was put off.
+    const fn count_put_off(&mut self, now: u64) {
+        self.incarnation.retrans.r1_advised = false;
+        self.incarnation.retrans.retransmissions = 0;
+        if self.shut() {
+            self.incarnation.retrans.probe_since = now;
+            self.incarnation.timers.persist = FAR;
+        }
+        self.incarnation.timers.settle();
+        if self.idle_on() {
+            self.arm_idle();
         }
     }
 
@@ -2056,31 +2171,52 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.ack_owed = true;
             self.incarnation.timers.ack = FAR;
         }
-        if reached(self.incarnation.timers.persist, now)
-            & (!self.waits()
+        if reached(self.incarnation.timers.persist, now) {
+            if self.probing() {
+                self.incarnation.timers.persist = self.probe_at();
+                if reached(self.incarnation.timers.persist, now) && self.probe_timeout(now) {
+                    return;
+                }
+            } else if !self.waits()
                 | (self.incarnation.send.max != self.incarnation.send.una)
-                | matches!(self.incarnation.state, State::SynSent | State::SynReceived))
-        {
-            self.incarnation.timers.persist = FAR;
+                | matches!(self.incarnation.state, State::SynSent | State::SynReceived)
+            {
+                self.incarnation.timers.persist = FAR;
+            }
         }
         self.incarnation.timers.settle();
     }
 
-    /// The retransmission timer expired (RFC 6298 5.4 to 5.7, RFC 5681
-    /// section 3.1, RFC 9293 section 3.8.3 R1/R2, RFC 2018 section 5.1,
-    /// RFC 3168 section 6.1.2, RFC 9438 section 4.8): checks R1/R2
-    /// thresholds, clears `SACKed` ranges and Karn RTT, releases any ECN
-    /// timer hold, backs off the RTO, and lowers cwnd to 1 SMSS.
+    /// The persist timer ran out with the peer's window closed (RFC 9293
+    /// section 3.8.6.1): a probe is owed. With one unanswered the timeout counts
+    /// to R1 and R2; answers whether R2 closed the row. A delayed ACK still waiting
+    /// is owed now, as before a keep-alive
+    /// ([`owe_keep_alive`](Self::owe_keep_alive)).
     #[cold]
     #[inline(never)]
-    #[allow(
-        clippy::too_many_lines,
-        reason = "single cold RTO handler keeping R1/R2, ECN, SACK, CC, and backoff together"
-    )]
-    fn retransmit_timeout(&mut self, now: u64) {
-        self.flight.cancel_retry();
-        self.clear_limited_transmit();
-        let syn = self.incarnation.send.una == self.incarnation.send.iss;
+    const fn probe_timeout(&mut self, now: u64) -> bool {
+        // The retransmission timer counts what the link put off.
+        if matches!(self.incarnation.retrans.first_handoff, FirstHandoff::None)
+            && self.timeout_counted(now, false)
+        {
+            return true;
+        }
+        if self.incarnation.timers.ack != FAR {
+            self.incarnation.ack_owed = true;
+            self.incarnation.timers.ack = FAR;
+        }
+        self.incarnation.retrans.probe_owed = crate::conn::Probe::Owed;
+        self.incarnation.timers.persist = now.saturating_add(self.rto_ms());
+        false
+    }
+
+    /// Counts a timeout at `now` to R1 and R2 (RFC 9293 section 3.8.3), or
+    /// none while the peer answers in a closed window (section 3.8.6.1,
+    /// MUST-37). `syn`: our SYN is not acknowledged. Answers whether R2
+    /// ended the connection.
+    #[cold]
+    #[inline(never)]
+    const fn timeout_counted(&mut self, now: u64, syn: bool) -> bool {
         let zwp = !syn & (self.incarnation.send.window == 0);
         let since = if zwp {
             self.incarnation.retrans.probe_since
@@ -2094,8 +2230,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             self.settings.r2_ms
         };
-        let answered = self.incarnation.probe_answered;
-        let zwp_answered = zwp & matches!(answered, Answered::Yes);
+        let zwp_answered = zwp & self.resend_answered();
         if has_since & !zwp_answered {
             self.incarnation.retrans.retransmissions =
                 self.incarnation.retrans.retransmissions.saturating_add(1);
@@ -2123,11 +2258,33 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if has_since & r2_count & (r2 < FAR) & (elapsed >= r2) & !zwp_answered {
             if matches!(self.incarnation.state, State::SynReceived) & self.returns_to_listen() {
                 self.passive_back_to_listen();
-                return;
+                return true;
             }
             self.delete_timed_out(CloseReport::Aborted);
+            return true;
+        }
+        false
+    }
+
+    /// The retransmission timer expired (RFC 6298 5.4 to 5.7, RFC 5681
+    /// section 3.1, RFC 9293 section 3.8.3 R1/R2, RFC 2018 section 5.1,
+    /// RFC 3168 section 6.1.2, RFC 9438 section 4.8): checks R1/R2
+    /// thresholds, clears `SACKed` ranges and Karn RTT, releases any ECN
+    /// timer hold, backs off the RTO, and lowers cwnd to 1 SMSS.
+    #[cold]
+    #[inline(never)]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "single cold RTO handler keeping R1/R2, ECN, SACK, CC, and backoff together"
+    )]
+    fn retransmit_timeout(&mut self, now: u64) {
+        self.flight.cancel_retry();
+        self.clear_limited_transmit();
+        let syn = self.incarnation.send.una == self.incarnation.send.iss;
+        if self.timeout_counted(now, syn) {
             return;
         }
+        let zwp = !syn & (self.incarnation.send.window == 0);
         if self.incarnation.send.max == self.incarnation.send.una {
             self.backoff_waiting_first(now, syn);
             return;
@@ -2154,54 +2311,44 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         {
             self.incarnation.rto_max = self.incarnation.send.max;
         }
-        if zwp & !self.incarnation.flight_beyond_probe() {
-            // Only the persist probe is outstanding: probing a closed window
-            // is not loss (RFC 9293 section 3.8.6.1).
+        // A timeout that cuts is a reduction: an ECN-Echo for the window
+        // sent before it asks no second one (RFC 3168 section 6.1.2).
+        self.incarnation.ecn.reduced_until = self.incarnation.send.max;
+        if matches!(self.incarnation.agreed.ecn, Ecn::On) {
+            self.incarnation.ecn.cwr_owed = true;
+        }
+        let flight = congestion::flight(self.incarnation.send.una, self.incarnation.send.max);
+        let resent = self.incarnation.send_cold.timer_resent;
+        let una_resent =
+            (resent.start <= self.incarnation.send.una) & (self.incarnation.send.una < resent.end);
+        let algo = self.settings.algorithm;
+        match algo {
+            Algorithm::Reno => {
+                self.incarnation.congestion = congestion::timeout(
+                    self.incarnation.congestion,
+                    flight,
+                    self.incarnation.send.max,
+                    una_resent,
+                );
+            }
+            #[cfg(feature = "cubic")]
+            Algorithm::Cubic => {
+                let (c, cb) = congestion::cubic_timeout(
+                    self.incarnation.congestion,
+                    self.incarnation.cc.cubic,
+                    flight,
+                    self.incarnation.send.max,
+                    una_resent,
+                );
+                self.incarnation.congestion = c;
+                self.incarnation.cc.cubic = cb;
+            }
+        }
+        if zwp {
+            // Ordinary text outstanding in a closed window: the loss cut
+            // above (RFC 5681 section 3.1), but no timer-resend
+            // accounting while the window stays closed.
             self.incarnation.congestion.recovery = congestion::Recovery::None;
-            self.incarnation.congestion.duplicate_acks = 0;
-            self.incarnation.congestion.recover = sub0(self.incarnation.send.max, 1);
-        } else {
-            // A timeout that cuts is a reduction: an ECN-Echo for the window
-            // sent before it asks no second one (RFC 3168 section 6.1.2).
-            // A probe's expiry cuts nothing and is none, as Linux's
-            // `tcp_probe_timer` enters no CWR and moves no `high_seq`.
-            self.incarnation.ecn.reduced_until = self.incarnation.send.max;
-            if matches!(self.incarnation.agreed.ecn, Ecn::On) {
-                self.incarnation.ecn.cwr_owed = true;
-            }
-            let flight = congestion::flight(self.incarnation.send.una, self.incarnation.send.max);
-            let resent = self.incarnation.send_cold.timer_resent;
-            let una_resent = (resent.start <= self.incarnation.send.una)
-                & (self.incarnation.send.una < resent.end);
-            let algo = self.settings.algorithm;
-            match algo {
-                Algorithm::Reno => {
-                    self.incarnation.congestion = congestion::timeout(
-                        self.incarnation.congestion,
-                        flight,
-                        self.incarnation.send.max,
-                        una_resent,
-                    );
-                }
-                #[cfg(feature = "cubic")]
-                Algorithm::Cubic => {
-                    let (c, cb) = congestion::cubic_timeout(
-                        self.incarnation.congestion,
-                        self.incarnation.cc.cubic,
-                        flight,
-                        self.incarnation.send.max,
-                        una_resent,
-                    );
-                    self.incarnation.congestion = c;
-                    self.incarnation.cc.cubic = cb;
-                }
-            }
-            if zwp {
-                // Ordinary text outstanding in a closed window: the loss cut
-                // above (RFC 5681 section 3.1), but no timer-resend
-                // accounting while the window stays closed.
-                self.incarnation.congestion.recovery = congestion::Recovery::None;
-            }
         }
         self.refresh_cold_mask();
         self.incarnation.rtt =

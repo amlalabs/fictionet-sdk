@@ -225,7 +225,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.retrans.una_since = self.now;
         self.incarnation.retrans.retry_since = self.now;
         self.incarnation.retrans.probe_since = FAR;
-        self.incarnation.retrans.probe_at = FAR;
+        self.incarnation.retrans.probe_ms = 0;
+        self.incarnation.retrans.probe_owed = crate::conn::Probe::No;
         self.incarnation.retrans.probe_seen = false;
         self.incarnation.retrans.r1_advised = false;
         self.incarnation.retrans.retransmissions = 0;
@@ -732,7 +733,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             // CLOSE-WAIT: the FIN is queued, and LAST-ACK follows it.
             _ => {
                 self.incarnation.send.fin = Fin::Queued;
-                self.owes = true;
+                self.text_held();
             }
         }
         // No text can be queued after CLOSE: with none left unsent, the
@@ -818,6 +819,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
+    /// A SEND held new octets, or a CLOSE in CLOSE-WAIT the FIN: the
+    /// connection owes a segment. If they wait for a closed window, its
+    /// probes take over from the keep-alives, whose deadlines end here.
+    #[inline]
+    pub(crate) const fn text_held(&mut self) {
+        self.owes = true;
+        if self.idle_on() && self.probing() {
+            self.arm_idle();
+        }
+    }
+
     /// SEND of `count` octets the user wrote in place, in the send buffer's
     /// free room, with the URGENT flag (RFC 9293 section 3.8.5 MUST-30/31,
     /// section 3.10.2): held for sending. The connection owes a segment when
@@ -845,8 +857,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if count > self.send_buffer.room() {
             return Err(CallError::InsufficientResources);
         }
-        self.owes |= count > 0;
         self.send_buffer.commit(count);
+        if count > 0 {
+            self.text_held();
+        }
         if urgent {
             let text_start = crate::seq::max64(
                 self.incarnation.send.una,

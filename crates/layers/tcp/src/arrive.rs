@@ -2152,9 +2152,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         let syn = self.incarnation.send.una == self.incarnation.send.iss;
         let zwp = !syn & (self.incarnation.send.window == 0);
-        let zwp_answered =
-            zwp & matches!(self.incarnation.probe_answered, crate::conn::Answered::Yes);
-        if zwp_answered {
+        if zwp & self.resend_answered() {
             return true;
         }
         let since = if zwp {
@@ -2381,11 +2379,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.zwp_acked();
             }
         }
-        if (before != 0)
+        if ((before != 0) | (ack != una))
             & (self.incarnation.send.window == 0)
             & (self.incarnation.send.max == self.incarnation.send.una)
         {
+            // The first probe waits from here (section 3.8.6.1), not from the
+            // override timeout of the window that was open, nor from a retry
+            // set while the text now acknowledged was in flight.
             self.incarnation.retrans.una_since = self.now;
+            self.incarnation.timers.persist = FAR;
+            self.incarnation.timers.settle();
         }
         self.start_wait();
     }

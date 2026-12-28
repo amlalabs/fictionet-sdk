@@ -250,6 +250,16 @@ pub enum KeepAlive {
     Owed,
 }
 
+/// Whether the persist timer ran out in a closed window and its probe is
+/// still to go (section 3.8.6.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Probe {
+    /// None owed.
+    No,
+    /// One owed.
+    Owed,
+}
+
 /// Whether an acknowledgment arrived since the last zero-window probe went
 /// (section 3.8.6.1, MUST-37).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -709,9 +719,9 @@ pub struct RetransLimits {
     /// Text put off so that then no longer fits the window waits for its
     /// override timeout from here (section 3.8.6.2.1).
     pub(crate) retry_since: u64,
-    /// Time of the first unanswered transmission of SND.UNA since the last
-    /// processed ACK while `send.window == 0`, or `FAR` if none (RFC 9293
-    /// section 3.8.6.1 MUST-37, `probeTransmissions`). R2 and the user
+    /// Time of the first unanswered probe, or transmission of SND.UNA, since
+    /// the last processed ACK while `send.window == 0`, or `FAR` if none (RFC
+    /// 9293 section 3.8.6.1 MUST-37, `probeTransmissions`). R2 and the user
     /// timeout run from it then.
     pub(crate) probe_since: u64,
     /// Retransmission timeouts of the current SND.UNA or unanswered
@@ -722,13 +732,14 @@ pub struct RetransLimits {
     pub(crate) first_handoff: FirstHandoff,
     /// Whether R1 negative advice was already raised for the current SND.UNA.
     pub(crate) r1_advised: bool,
-    /// Whether at least one zero-window probe has been sent in this incarnation
+    /// Whether text or a FIN went again as a probe of the closed window
     /// (`probesAnswered`).
     pub(crate) probe_seen: bool,
-    /// SND.UNA when the octet there was first sent as a one-octet persist
-    /// probe with nothing else outstanding (RFC 9293 section 3.8.6.1), or
-    /// `FAR`. Once SND.UNA moves on it no longer names the oldest octet.
-    pub(crate) probe_at: u64,
+    /// How long the next probe of the closed window waits after the last one
+    /// (RFC 9293 section 3.8.6.1), 0 when none went since the window closed.
+    pub(crate) probe_ms: u64,
+    /// The probe the persist timer owes.
+    pub(crate) probe_owed: Probe,
     /// Negative advice owed to IP (RFC 9293 section 3.8.3 (b)).
     pub(crate) negative_advice_owed: bool,
 }
@@ -744,7 +755,8 @@ impl RetransLimits {
         first_handoff: FirstHandoff::None,
         r1_advised: false,
         probe_seen: false,
-        probe_at: FAR,
+        probe_ms: 0,
+        probe_owed: Probe::No,
         negative_advice_owed: false,
     };
 }
@@ -1011,8 +1023,8 @@ pub struct Incarnation {
     pub(crate) isn: Isn,
     /// Keep-alives sent since a segment last arrived.
     pub(crate) probes_unanswered: u8,
-    /// An acknowledgment arrived since the last zero-window probe went
-    /// (section 3.8.6.1, MUST-37).
+    /// An acknowledgment arrived since text or a FIN last went again as a
+    /// probe of the closed window (section 3.8.6.1, MUST-37).
     pub(crate) probe_answered: Answered,
     /// Whether the closing deadline equals `FAR` exactly.
     pub(crate) tw_at_far: bool,
@@ -1313,17 +1325,6 @@ impl Receiving {
 }
 
 impl Incarnation {
-    /// Whether more than a persist probe's octet is in flight: anything
-    /// outstanding beyond the one octet at SND.UNA first sent as a probe.
-    pub(crate) const fn flight_beyond_probe(&self) -> bool {
-        let probe = if self.retrans.probe_at == self.send.una {
-            1
-        } else {
-            0
-        };
-        sub0(self.send.max, self.send.una) > probe
-    }
-
     pub(crate) const EMPTY: Self = Self {
         state: State::Closed,
         ack_owed: false,

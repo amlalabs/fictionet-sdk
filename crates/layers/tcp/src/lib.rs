@@ -3757,8 +3757,11 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     let mut chosen_seq = plan.seq;
     let mut chosen_text = plan.text;
     let mut chosen_flags = plan.flags;
+    // A window probe (empty, at SND.UNA - 1) is held to R2 when it goes,
+    // as a resend is: the expiry that owed it may lie before R2's time and
+    // the pull that sends it after (RFC 9293 section 3.8.3 (c)).
     if (plan.seq < row.incarnation.send.max)
-        && ((plan.text > 0) | ((plan.flags & (SYN | FIN)) != 0))
+        && ((plan.text > 0) | ((plan.flags & (SYN | FIN)) != 0) | row.probing())
         && !row.retransmission_allowed(plan.flags, now)
     {
         if reached(row.incarnation.timers.persist, now) {

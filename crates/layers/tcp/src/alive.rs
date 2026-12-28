@@ -121,12 +121,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.last_keep_alive = FAR;
     }
 
-    /// A synchronized connection can probe once all its text and FIN are acknowledged.
+    /// A synchronized connection sends keep-alives once all its text and FIN
+    /// are acknowledged. While text or the FIN waits for a closed window it
+    /// sends the window's probes instead, the same segment (RFC 9293 section
+    /// 3.8.6.1), as Linux's `tcp_keepalive_timer` leaves a connection with
+    /// text to send alone.
     const fn keep_alive_eligible(&self) -> bool {
         matches!(
             self.incarnation.state,
             State::Established | State::CloseWait | State::FinWait2
         ) & (self.incarnation.send.max == self.incarnation.send.una)
+            && !self.probing()
     }
 
     /// The idle timer from the keep-alive and user timeout deadlines,
@@ -188,8 +193,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return FAR;
         }
         let synchronized = self.incarnation.send.una > self.incarnation.send.iss;
-        let answered = self.incarnation.probe_answered;
-        if (self.incarnation.send.window == 0) & matches!(answered, Answered::Yes) & synchronized {
+        if (self.incarnation.send.window == 0) & self.resend_answered() & synchronized {
             return FAR;
         }
         if self.undelivered() {
@@ -200,7 +204,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 .undelivered_since()
                 .saturating_add(self.settings.user_timeout_ms);
         }
-        if (self.settings.keep_alive_ms != FAR) & (self.incarnation.probes_unanswered >= 2) {
+        // While text or the FIN waits for a closed window, its probes take
+        // over from the keep-alives (Linux's `tcp_keepalive_timer` leaves a
+        // connection with text to send alone): their silence closes nothing.
+        if (self.settings.keep_alive_ms != FAR)
+            & (self.incarnation.probes_unanswered >= 2)
+            & !self.probing()
+        {
             let by_idle = self
                 .incarnation
                 .idle_timeout_from
@@ -212,6 +222,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return max64(by_idle, by_rto);
         }
         FAR
+    }
+
+    /// Whether the peer answered text or a FIN that last went again into its
+    /// closed window and is still outstanding. With nothing outstanding
+    /// `probe_since` alone tells whether it answers.
+    pub(crate) const fn resend_answered(&self) -> bool {
+        matches!(self.incarnation.probe_answered, Answered::Yes)
+            & (self.incarnation.send.max != self.incarnation.send.una)
     }
 
     /// Since when the user timeout of what is undelivered runs, the clock R2
@@ -227,14 +245,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// Whether a SYN, text or a FIN waits for its acknowledgment, or for the
-    /// layer below to take it for the first time.
+    /// Whether a SYN, text or a FIN waits for its acknowledgment, for the
+    /// layer below to take it for the first time, or for a closed window that
+    /// has been probed.
     const fn undelivered(&self) -> bool {
         (self.incarnation.send.max > self.incarnation.send.una)
             | matches!(
                 self.incarnation.retrans.first_handoff,
                 FirstHandoff::Deferred
             )
+            | (self.incarnation.retrans.probe_ms != 0)
     }
 
     /// A connection in SYN-RECEIVED from a passive OPEN that goes back to
@@ -368,11 +388,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     pub(crate) const fn idle_sent(&mut self, plan: &Plan, now: u64) {
-        // Below SND.UNA nothing else goes: an acknowledgment into a closed
-        // window goes at SND.UNA itself.
+        // Below SND.UNA only a keep-alive or a closed window's probe goes: an
+        // acknowledgment into a closed window goes at SND.UNA itself.
         let keep_alive = (plan.seq < self.incarnation.send.una)
             & (plan.text == 0)
-            & (plan.flags & crate::arrive::FIN == 0);
+            & (plan.flags & crate::arrive::FIN == 0)
+            & !self.probing();
         if keep_alive {
             // A keep-alive (SND.NXT-1).
             self.incarnation.keep_alive_owed = KeepAlive::No;
@@ -388,7 +409,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// (`retry_since`, with its R1 advice), resets the zero-window probe stall
     /// clock (`probe_since`) and, once a probe has been sent, marks
     /// probes answered unconditionally regardless of `idle_on()`. With nothing
-    /// outstanding `una_since` stays the time the window closed. Only once
+    /// outstanding `una_since` stays the time the window closed. Once the
+    /// window is open the probes end, and text still held back waits for the
+    /// override timeout (section 3.8.6.2.1), not their timer. Only once
     /// our SYN is acknowledged (SND.UNA > ISS): before that no zero-window
     /// regime exists, and an ACK that moves nothing leaves the stall as it
     /// was, so a peer repeating the same ACK cannot hold the row past R2.
@@ -412,16 +435,40 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.retrans.r1_advised = false;
         self.incarnation.retrans.probe_since = FAR;
         self.incarnation.retrans.retransmissions = 0;
+        if self.incarnation.send.window > 0 {
+            // The probes end with their answers: a window that closes again
+            // is answered only by an ACK after a probe or resend into it.
+            self.incarnation.retrans.probe_seen = false;
+            self.incarnation.probe_answered = Answered::No;
+            // What waited as long as a probe does goes at once. Else the timer
+            // no longer runs for the next probe, backed off.
+            if matches!(
+                self.incarnation.retrans.probe_owed,
+                crate::conn::Probe::Owed
+            ) {
+                self.incarnation.timers.persist = self.now;
+            } else if self.incarnation.retrans.probe_ms != 0 {
+                self.incarnation.timers.persist = FAR;
+            }
+            self.incarnation.timers.settle();
+            self.end_probes();
+        }
         self.refresh_cold_mask();
+    }
+
+    /// The window opened, or text went into it: no probe is owed, and the
+    /// next one is a first one again.
+    pub(crate) const fn end_probes(&mut self) {
+        self.incarnation.retrans.probe_ms = 0;
+        self.incarnation.retrans.probe_owed = crate::conn::Probe::No;
     }
 
     /// Whether the idle timer expired by `now` and deleted the connection
     /// for the user timeout.
     pub(crate) const fn idle_due(&mut self, now: u64) -> bool {
         let synchronized = self.incarnation.send.una > self.incarnation.send.iss;
-        let answered = self.incarnation.probe_answered;
         let zwp_answered =
-            (self.incarnation.send.window == 0) & matches!(answered, Answered::Yes) & synchronized;
+            (self.incarnation.send.window == 0) & self.resend_answered() & synchronized;
         let ut_at_far = (now == FAR)
             & (self.settings.user_timeout_ms < FAR)
             & !matches!(

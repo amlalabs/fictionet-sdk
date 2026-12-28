@@ -257,7 +257,7 @@ impl<M: Memory> Tcp<M> {
         }
         let count = row.send_buffer.write(data);
         if count > 0 {
-            row.owes = true;
+            row.text_held();
             self.text_untimed |= row.text_untimed();
             self.step_clock(now);
         }
