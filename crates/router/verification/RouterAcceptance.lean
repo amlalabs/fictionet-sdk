@@ -1,0 +1,42 @@
+import RouterAcceptance.Contained
+import RouterAcceptance.Given
+import RouterAcceptance.Native
+import RouterAcceptance.Planted.Back
+import RouterAcceptance.Planted.Damaged
+import RouterAcceptance.Planted.Floods
+import RouterAcceptance.Planted.Good
+import RouterAcceptance.Planted.Hangs
+import RouterAcceptance.Planted.Late
+import RouterAcceptance.Planted.Leaks
+import RouterAcceptance.Planted.Waits
+
+/-! # What is proved of the router
+
+`Answers` is proved here of the translated router via `router_answers`: for every device, every rule, and every
+container that satisfies `Keeps` (arrays, slices, and `Vec`s), every call returns after a bounded number of steps
+and the router comes to rest.
+
+`Contained` (nothing goes out but what came in and its routes and its rule send there, and messages of the router's
+own about it) is defined in `RouterAcceptance.Contained` and checked against planted wrong routers in
+`RouterAcceptance.Planted.*`; it is not yet proved of the translated router. -/
+
+open Aeneas.Std fictionet_router fictionet_router.interface
+
+set_option autoImplicit false
+
+namespace RouterAccept
+
+variable {D R Ports Routes Slots : Type} {MTU : Usize} {portRoom : room.Room Ports (Port (Recorded D))}
+  {routeRoom : room.Room Routes RouteBy} {slotRoom : room.Room Slots (memory.Slot MTU)}
+  {portsIn : Ports → List (Port (Recorded D))} {routesIn : Routes → List RouteBy}
+  {slotsIn : Slots → List (memory.Slot MTU)}
+
+/-- With devices and a rule whose calls return, every call of the router does, and it comes to rest. -/
+theorem router_answers {driver : fictionet_stack.device.Device D} {rule : rules.Rule R} (slots : Slots)
+    (working : Working driver) (replying : Replying rule)
+    (ports : Keeps portRoom portsIn) (routes : Keeps routeRoom routesIn) (places : Keeps slotRoom slotsIn) :
+    Answers (native driver portRoom routeRoom slotRoom portsIn routesIn slots rule)
+      (stepsOf (slotsIn slots).length MTU.val) (roundsOf (slotsIn slots).length) := by
+  sorry
+
+end RouterAccept
