@@ -481,8 +481,7 @@ theorem peerFin_fw1_iss_adv_reaction {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
-    (hlo : c.send.una.val - c.send.max_window.val ≤ ack.val) (hack_le : ack.val ≤ c.send.max.val)
-    (hadv : c.send.una.val < ack.val)
+    (hack_le : ack.val ≤ c.send.max.val) (hadv : c.send.una.val < ack.val)
     (htv : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
@@ -502,7 +501,7 @@ theorem peerFin_fw1_iss_adv_reaction {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hnl)
   obtain ⟨hmax2, hmss2, -, hnf2, -, -, -, hcwnd⟩ :=
-    peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 hui hgo hlift hpos hlo hack_le hadv
+    peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 hui hgo hlift hpos hack_le hadv
   obtain ⟨hpc, hpr, -⟩ := (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg)
     (t := c.now.val)).2.1 hadv (fun hE => hnf2 hE.1)
   rw [hpc, hpr]
@@ -685,7 +684,7 @@ theorem peerFin_finWait1_bare_adv_reaction :
       (TcpLayerTopDataGeneralGo.segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep).2.1
       hchecks hgo hrun htaken
   exact peerFin_fw1_iss_adv_reaction hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hsyn
-    hack hnet hdst hsrc hrr hfw1 hui hfresh hgo hlift hlo hack_le hadv htv htk.congestion hready
+    hack hnet hdst hsrc hrr hfw1 hui hfresh hgo hlift hack_le hadv htv htk.congestion hready
 
 #print axioms peerFin_finWait1_bare_adv_reaction
 

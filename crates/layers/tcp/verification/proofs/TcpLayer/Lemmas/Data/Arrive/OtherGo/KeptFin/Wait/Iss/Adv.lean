@@ -458,12 +458,12 @@ theorem fw1_iss_kept_adv_procRowOk
       omega
   have n_rec : c2.congestion.recover = c.congestion.recover :=
     (TcpLayerTopCloseArrivePeerFinResidual.peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 hui
-      hgo hlift hpos hlo0 hhi0 hadv).2.2.2.2.2.1
+      hgo hlift hpos hhi0 hadv).2.2.2.2.2.1
   obtain ⟨n_mss, n_dup, n_nf, n_prev, -, n_ep⟩ :=
     TcpLayerTopCloseArriveClosingGoClassS.closing_iss_ack_cong (bufLaw laws) (runsLaw laws) hgo
       (Or.inl hfw1) hui env.sacked env.send_buf env.flight.planning.bounds env.cong env.iss_lo env.max_lim env.send_shift
       env.rtt_valid env.rtt_bounded hflI hcong0I.not_fast hcong0I.prev_loss_zero hmax2I hlift hpos
-      hlo0 hhi0 hadv hcover
+      hhi0 hadv hcover
   -- no ECN-Echo cut at SND.UNA = ISS (RFC 3168 section 6.1.1), no SACK entry (no fast recovery)
   have hnc : ¬ eceCut c sg := TcpLayerTopDataGeneralGoSameAckFields.not_eceCut_of_una_iss huiv
   have hnEn : ¬ advEntered c c2 ack := fun h0 => n_nf h0.1
@@ -533,7 +533,7 @@ theorem fw1_iss_kept_adv_procRowOk
   obtain ⟨_step2, c2', hrun2, synObs⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_syn_observation_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sack_len ack hlift
-      (TcpEffect.AckInside.of_window_unacked hui hlo0 hhi0) env.state env.cold
+      (TcpEffect.AckInside.of_una_le (Nat.le_of_lt hadv) hhi0) env.state env.cold
       env.send_buf env.flight.planning env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)

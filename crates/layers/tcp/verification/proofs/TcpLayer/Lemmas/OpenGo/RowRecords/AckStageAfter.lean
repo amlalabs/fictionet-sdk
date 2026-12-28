@@ -508,7 +508,7 @@ ACK keeps it: past SND.UNA = ISS by `same_ack_quiet_cong`'s `ColdFrame`; at SND.
 (FIN-WAIT-1 or CLOSING, where no duplicate is counted) by `fw1_iss_dup_cong`. Witness:
 the native test `ack_limited_nonadv` (`ack_stage_records.rs`). -/
 theorem ack_limited_nonadv {ack : U64} (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
-    (lo : c.send.una.val - c.send.max_window.val ≤ ack.val) (nadv : ack.val ≤ c.send.una.val)
+    (nadv : ack.val ≤ c.send.una.val)
     (noDup : ¬ TcpLayerTopCloseArriveAckSyncSpec.DuplicateAckEntry c sg ack)
     (recovery : c2.congestion.recovery = c.congestion.recovery) :
     c.send_cold.limited_sent.val ≤ c2.send_cold.limited_sent.val := by
@@ -554,7 +554,7 @@ theorem ack_limited_nonadv {ack : U64} (lifted : seq.lift_seq c.send.una sg.ack 
       · have h0 := hrec.2.2.2.sack_dups_idle hst.four (by rw [same]; omega)
         rw [h0]; decide
     obtain ⟨-, -, -, -, kept, -⟩ := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong (runsLaw laws)
-      hack closeRow same henv.sacked henv.cong henv.max_lim henv.una_le_max max2 lifted lo nadv hsd
+      hack closeRow same henv.sacked henv.cong henv.max_lim henv.una_le_max max2 lifted nadv hsd
     exact Nat.le_of_eq (congrArg UScalar.val kept).symm
 
 omit hrel hR hRows hNB hDue hslot hst hcs hm hrec henv hack hrun x hx es hlog hes in

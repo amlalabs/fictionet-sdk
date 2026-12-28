@@ -74,8 +74,8 @@ theorem queued_of_active
   change _ = _ - ackedStreamOffset inc.agreed inc.proto
   rw [wrote]
   by_cases past : row.send.iss.val < row.send.una.val
-  · rw [TcpLayerTopDataGeneralEnvTrace.acked_of_match (bufLaw laws) (runsLaw laws) trace matched four first
-      below wf.send_room.1 (rows.send_max_le_buf i row active.1 four) wf.fin_sent past]
+  · rw [TcpLayerTopDataGeneralEnvTrace.acked_of_match (bufLaw laws) (runsLaw laws) trace matched four
+      (by omega) first below wf.send_room.1 (rows.send_max_le_buf i row active.1 four) wf.fin_sent]
     have start : textStart row = row.send.una.val := by unfold textStart; omega
     rw [start]
     cases fin : row.send.fin with

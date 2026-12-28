@@ -59,9 +59,8 @@ structure EnvTrace {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : cor
     effectiveRcvWnd a p x = rxRcvWnd row
   rcv_shift : rcvShiftNow a p = row.agreed.receive_shift.val
   iss_lt_max : row.send.iss.val < row.send.max.val
-  /-- Once our SYN is acknowledged, the log counts SND.UNA - ISS - 1 octets acknowledged after it. -/
-  acked : row.send.iss.val < row.send.una.val →
-    ackedStreamOffset a p = row.send.una.val - (row.send.iss.val + 1)
+  /-- The log counts SND.UNA - ISS - 1 octets acknowledged after our SYN, none before the SYN is. -/
+  acked : ackedStreamOffset a p = row.send.una.val - (row.send.iss.val + 1)
 
 private theorem phase_sync_of {Bf Rn : Type} {row : conn.Conn Bf Rn}
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨

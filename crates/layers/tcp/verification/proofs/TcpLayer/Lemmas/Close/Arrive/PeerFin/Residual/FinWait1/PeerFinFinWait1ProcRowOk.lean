@@ -733,10 +733,10 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       have hnclK : c.state ≠ .Closing := by rw [hfw1]; intro h0; cases h0
       have hnssK : c.state ≠ .SynSent := by rw [hfw1]; intro h0; cases h0
       have hss0K := hmatch0.snd_sync hft hiss_max
-      obtain ⟨ack0, hlift0, hlo0, hhi0⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
+      obtain ⟨ack0, hlift0, -, hhi0⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
       rw [hlift] at hlift0
       have hack_eq : ack0 = ack := (TcpLayerArrive.ok_inj hlift0).symm
-      rw [hack_eq] at hlo0 hhi0
+      rw [hack_eq] at hhi0
       rcases hsa with hiuK | huiK
       · have hestK : established inc.agreed inc.proto = true := by
           unfold established; rw [env.peer_syn, hss0K.2.2.2.1, decide_eq_true hiuK]; rfl
@@ -765,7 +765,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         · -- the ACK of our SYN: no SACK entry (`peerFin_fw1_iss_ack`), no ECN-Echo cut at
           -- SND.UNA = ISS, so the burst's one record (`sc_burst_noCong`)
           have hnEn : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack := fun hE =>
-            (peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 huiK hgo hlift hpos hlo0 hhi0
+            (peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 huiK hgo hlift hpos hhi0
               hadv).2.2.2.1 hE.1
           have hnc : ¬ TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg :=
             TcpLayerTopDataGeneralGoSameAckFields.not_eceCut_of_una_iss (congrArg UScalar.val huiK)

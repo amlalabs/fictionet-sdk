@@ -307,10 +307,10 @@ theorem peerFin_fw1_adv_rto {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
       (hrel.clock_inv.row_ecn_hold_clock at_ c hslot)
   obtain ⟨-, -, -, -, -, g_iss, g_max, _, _, _, -, -, -, -, -, -, -, g_agr, _, _, _, _⟩ :=
     peerFin_slot_rows hRows hslot hopen env hgo htk had_eq hch_eq hsum_eq hlen_eq
-  obtain ⟨ack1, hlift1, hlo1, hhi1⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
+  obtain ⟨ack1, hlift1, -, hhi1⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
   rw [hlift] at hlift1
   have hack1 : ack1 = ack := (TcpLayerArrive.ok_inj hlift1).symm
-  rw [hack1] at hlo1 hhi1
+  rw [hack1] at hhi1
   have hun2' := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
       (hRows.cold_mask_sound _ _ hslot) hlift hgo).una_after
   have huna_syn : c.send.una.val < ack.val → c'.send.una = ack := fun hadv => by
@@ -340,7 +340,7 @@ theorem peerFin_fw1_adv_rto {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     have hestAfter : established inc.agreed (inc.proto ++ [.received x]) = true :=
       hestAfterOf (fun h => h.2 hadv)
     obtain ⟨-, -, -, hnf2, -, -⟩ :=
-      peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 hui hgo hlift hpos hlo1 hhi1 hadv
+      peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 hui hgo hlift hpos hhi1 hadv
     obtain ⟨-, -, hor⟩ := hpin hadv (fun hE => hnf2 hE.1)
     let es2 : List (Entry Msg) :=
       TcpLayerTopDataProcBurst.optEntry (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
@@ -371,7 +371,7 @@ theorem peerFin_fw1_adv_rto {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
         TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_syn_observation_spec _ _ _ _
           (bufLaw laws) (runsLaw laws) c sg (runSack c decoded sg arv.ce)
           (runSackLen c decoded sg arv.ce) ack hlift
-          (TcpEffect.AckInside.of_window_unacked hui hlo1 hhi1) env.state env.cold
+          (TcpEffect.AckInside.of_una_le (Nat.le_of_lt hadv) hhi1) env.state env.cold
           env.send_buf env.flight.planning env.sacked env.iss_lo
           (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
           env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
@@ -432,7 +432,7 @@ theorem peerFin_fw1_adv_rto {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
         TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_advancing_karn_spec _ _ _ _
           (bufLaw laws) (runsLaw laws) c sg (runSack c decoded sg arv.ce)
           (runSackLen c decoded sg arv.ce) ack hlift
-          (TcpEffect.AckInside.of_window_unacked hui hlo1 hhi1) env.state env.cold
+          (TcpEffect.AckInside.of_una_le (Nat.le_of_lt hadv) hhi1) env.state env.cold
           env.send_buf env.flight.planning env.sacked env.iss_lo
           (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
           env.iss_le_una env.una_le_max (le_of_lt env.max_lim)

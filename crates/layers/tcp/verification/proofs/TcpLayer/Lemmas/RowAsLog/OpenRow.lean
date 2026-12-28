@@ -125,8 +125,8 @@ theorem queued_and_acked
   have finAcked := (matched.state_sync four).2.2.2
   by_cases past : row.send.iss.val < row.send.una.val
   · have start : textStart row = row.send.una.val := by unfold textStart; omega
-    have acked := TcpLayerTopDataGeneralEnvTrace.acked_of_match (bufLaw laws) (runsLaw laws) trace matched four first
-      below wf.send_room.1 bound wf.fin_sent past
+    have acked := TcpLayerTopDataGeneralEnvTrace.acked_of_match (bufLaw laws) (runsLaw laws) trace matched four
+      (by omega) first below wf.send_room.1 bound wf.fin_sent
     rw [start] at wrote
     cases over : ourFinAcked inc.agreed inc.proto with
     | true =>

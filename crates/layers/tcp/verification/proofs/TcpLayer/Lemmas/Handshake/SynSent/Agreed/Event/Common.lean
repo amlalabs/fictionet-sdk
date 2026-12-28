@@ -144,6 +144,15 @@ theorem phase_noProc (a : Agreed) {p : List Event} (h : NoProc p) :
 theorem phase_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) : phase a p = phase a' p := by
   rw [phase_noProc a h, phase_noProc a' h]
 
+/-- The ACK check's reach reads the send state only while no segment is processed. -/
+theorem ackReach_agreed_noProc (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
+    (h : NoProc p) : ackReach cfg a p = ackReach cfg a' p := by
+  have before : (phase a' p == .synchronized) = false := by
+    rw [phase_noProc a' h]; split <;> rfl
+  unfold ackReach
+  simp only [sndState_agreed_noProc a a' p h, synAcked_noProc a' p h, phase_agreed a a' h, before,
+    Bool.or_self, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+
 /-- Before the peer's SYN is processed, the log cannot contain an answered challenge. -/
 theorem challengeCountSince_noProc {M : Type} (lcfg : LocalConfig) (a : Agreed)
     (tr : List (Entry M)) (start : Nat) (quiet : NoProc (proj tr)) :

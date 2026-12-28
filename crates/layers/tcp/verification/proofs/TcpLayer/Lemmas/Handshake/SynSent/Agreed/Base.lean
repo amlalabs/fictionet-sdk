@@ -84,13 +84,6 @@ theorem synAcked_noProc (a : Agreed) :
       all_goals simp [ih']
     all_goals (simp only [sndStep]; exact ih')
 
-/-- The ACK check's reach reads the send state only while no segment is processed. -/
-theorem ackReach_agreed_noProc (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
-    (h : NoProc p) : ackReach cfg a p = ackReach cfg a' p := by
-  unfold ackReach
-  simp only [sndState_agreed_noProc a a' p h, synAcked_noProc a' p h, Bool.and_false,
-    Bool.false_eq_true, ↓reduceIte]
-
 /-- The zero-window regime reads the send state only. -/
 theorem zeroWindowRegime_agreed_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) :
     zeroWindowRegime a p = zeroWindowRegime a' p := by

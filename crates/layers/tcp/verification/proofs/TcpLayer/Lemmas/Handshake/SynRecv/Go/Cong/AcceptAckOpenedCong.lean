@@ -732,15 +732,14 @@ and does not raise cwnd (`accept_ack_iss_dup_cong`). The non-advancing twin of `
 theorem fw1_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn Bf Rn} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    {ack : U64} {st : arrive.Step}
-    (hgo : arrive.Conn.arrive_ack_with bR bM eR eM c sg sack sack_len = ok (st, c2))
+    {ack : U64}
+    (hgo : arrive.Conn.arrive_ack_with bR bM eR eM c sg sack sack_len = ok (.Go, c2))
     (hst : c.state = .FinWait1 ∨ c.state = .Closing) (hui : c.send.una = c.send.iss)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hwfc : CongestionWf c.congestion c.cc.cubic)
     (hmax_lt : c.send.max.val < seq.LIMIT.val) (hle : c.send.una.val ≤ c.send.max.val)
     (hmax2 : c.send.max.val ≤ c.send.iss.val + 2)
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
-    (hin1 : c.send.una.val - c.send.max_window.val ≤ ack.val)
     (hnadv : ack.val ≤ c.send.una.val)
     (hsd : c.send_cold.sack_dups.val < 3) :
     c2.congestion.mss = c.congestion.mss ∧ c2.congestion.recovery = c.congestion.recovery ∧
@@ -757,7 +756,7 @@ theorem fw1_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
       c2.congestion = c.congestion ∧ c2.ecn = c.ecn := by
   have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
   have inside : TcpEffect.AckInside c ack :=
-    TcpEffect.AckInside.of_window_unacked hui hin1 (Nat.le_trans hnadv hle)
+    TcpEffect.inside_of_go bR bM eR eM hgo hlift
   have hns : c.incarnation.state ≠ .SynReceived := by
     intro e
     rcases hst with h | h <;> rw [show c.incarnation.state = _ from h] at e <;> cases e

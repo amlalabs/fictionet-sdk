@@ -260,7 +260,8 @@ theorem place_can_send
     have := ((rows.rows.syn_una_iss_sync slot row place) four).2 (UScalar.eq_of_val_eq same.symm)
     rcases open_ with h | h <;> simp [h] at this
   have acked := TcpLayerTopDataGeneralEnvTrace.acked_of_slot rows.rows reads place
-    (by rcases open_ with h | h <;> simp [h]) last matched past
+    (by rcases open_ with h | h <;> simp [h]) last matched
+    (Nat.lt_of_lt_of_le past (Nat.le_trans (wf.connected four).una_le_next (wf.connected four).next_le_max))
   have sent := (matched.send_buf_bytes four).1
   rw [fin] at sent
   have sent : written (entries inc.log) =

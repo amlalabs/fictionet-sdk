@@ -48,6 +48,19 @@ def arrive.Conn.arrive_ack_with
   Result (arrive.Step × (conn.Conn B E))
   := do
   let ack ← seq.lift_seq self.incarnation.send.una seg.ack
+  let (s, syn_received) ←
+    match self.incarnation.state with
+    | conn.State.Closed => ok (conn.State.Closed, false)
+    | conn.State.Listen => ok (conn.State.Listen, false)
+    | conn.State.SynSent => ok (conn.State.SynSent, false)
+    | conn.State.SynReceived => ok (conn.State.SynReceived, true)
+    | conn.State.Established => ok (conn.State.Established, false)
+    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+    | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+    | conn.State.Closing => ok (conn.State.Closing, false)
+    | conn.State.LastAck => ok (conn.State.LastAck, false)
+    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
   let low ←
     if self.incarnation.send.una > self.incarnation.send.iss
     then
@@ -56,7 +69,10 @@ def arrive.Conn.arrive_ack_with
         seq.sub0 self.incarnation.send.una self.incarnation.send.max_window
       let i1 ← self.incarnation.send.iss + 1#u64
       seq.max64 i i1
-    else seq.sub0 self.incarnation.send.una self.incarnation.send.max_window
+    else
+      if syn_received
+      then seq.sub0 self.incarnation.send.una self.incarnation.send.max_window
+      else ok self.incarnation.send.una
   if (ack < low) || (ack > self.incarnation.send.max)
   then
     let b ← arrive.has seg.flags arrive.SYN
@@ -64,12 +80,19 @@ def arrive.Conn.arrive_ack_with
     if ((seg.text > 0#usize) || b) || b1
     then
       ok (arrive.Step.Drop,
-        { self with incarnation := { self.incarnation with ack_owed := true } })
+        {
+          self
+            with
+            incarnation :=
+              { self.incarnation with state := s, ack_owed := true }
+        })
     else
       let (b2, self1) ←
         conn.Conn.invalid_ack_paced coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self 0#u64
+          coreconvertAsMutESliceRunInst
+          { self with incarnation := { self.incarnation with state := s } }
+          0#u64
       if b2
       then ok (arrive.Step.Drop, self1)
       else
@@ -80,19 +103,6 @@ def arrive.Conn.arrive_ack_with
               incarnation := { self1.incarnation with ack_owed := true }
           })
   else
-    let (s, syn_received) ←
-      match self.incarnation.state with
-      | conn.State.Closed => ok (conn.State.Closed, false)
-      | conn.State.Listen => ok (conn.State.Listen, false)
-      | conn.State.SynSent => ok (conn.State.SynSent, false)
-      | conn.State.SynReceived => ok (conn.State.SynReceived, true)
-      | conn.State.Established => ok (conn.State.Established, false)
-      | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-      | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-      | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-      | conn.State.Closing => ok (conn.State.Closing, false)
-      | conn.State.LastAck => ok (conn.State.LastAck, false)
-      | conn.State.TimeWait => ok (conn.State.TimeWait, false)
     if syn_received && (ack <= self.incarnation.send.una)
     then
       ok (arrive.Step.Reset (arrive.Reply.Reset seg.ack),

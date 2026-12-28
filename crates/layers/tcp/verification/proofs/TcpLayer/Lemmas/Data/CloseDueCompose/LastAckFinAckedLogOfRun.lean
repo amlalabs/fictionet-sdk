@@ -252,7 +252,7 @@ theorem lastAck_finAckedLog_of_run
       rcv_shift := hsettled_ag.1.trans hag_rcv
       iss_lt_max := hiss_lt_max
       acked := TcpLayerTopDataGeneralEnvTrace.acked_of_match (bufLaw laws) (runsLaw laws) hev_inc hrmi h4t
-        (hwf0.connected h4t).iss_le_una
+        hiss_lt_max (hwf0.connected h4t).iss_le_una
         (by have := (hwf0.connected h4t).una_le_next; have := (hwf0.connected h4t).next_le_max; omega)
         (hwf0.connected h4t).send_room.1 hmax_buf (hwf0.connected h4t).fin_sent }
   obtain ⟨ackState, env⟩ := TcpLayerTopDataGeneralEnv.openEnv_of_slot hRows0 hslot hst6 hrmi henv_tr

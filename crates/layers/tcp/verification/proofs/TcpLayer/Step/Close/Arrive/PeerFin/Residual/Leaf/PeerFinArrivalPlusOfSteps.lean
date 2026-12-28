@@ -414,7 +414,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey device
             have := env.next_lim; have : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
             omega))
         obtain ⟨-, -, -, hnf2, -, -⟩ :=
-          peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 hui hgo hlift hpos hlo hack_le hadv
+          peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 hui hgo hlift hpos hack_le hadv
         have hpr : pinReaction c c2 c' ack sg c.now.val = [] :=
           ((pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg)
             (t := c.now.val)).2.1 hadv (fun hE => hnf2 hE.1)).2.2

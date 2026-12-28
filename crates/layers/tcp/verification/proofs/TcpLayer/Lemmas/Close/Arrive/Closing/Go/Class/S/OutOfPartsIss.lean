@@ -175,7 +175,7 @@ theorem closing_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
     (hmax2 : c.send.max.val ≤ c.send.iss.val + 2)
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (hpos : seq.lift_seq c.recv.next sg.seq = ok pos)
-    (hin1 : c.send.una.val - c.send.max_window.val ≤ ack.val) (hin2 : ack.val ≤ c.send.max.val)
+    (hin2 : ack.val ≤ c.send.max.val)
     (hadv : c.send.una.val < ack.val)
     (hcover : ack.val ≤ c.send.iss.val + 1 ∨
       ∃ at' : U64, c.send.fin = .Sent at' ∧ at'.val ≤ c.send.iss.val + 1) :
@@ -185,7 +185,7 @@ theorem closing_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
       (c2.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true) := by
   have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
   have inside : TcpEffect.AckInside c ack :=
-    TcpEffect.AckInside.of_window_unacked hui hin1 hin2
+    TcpEffect.AckInside.of_una_le (Nat.le_of_lt hadv) hin2
   have hns : c.incarnation.state ≠ .SynReceived := by
     intro e
     rcases hst with h | h <;> rw [show c.incarnation.state = _ from h] at e <;> cases e
@@ -335,7 +335,7 @@ theorem classS_stage (H : CTX) (hS : ClassS c c2 sg ack) :
   · obtain ⟨n_mss, n_dup, n_nf, n_prev, n_cwnd, n_ep⟩ :=
       closing_iss_ack_cong (bufLaw laws) (runsLaw laws) H.go (Or.inr hcl) hS H.env.sacked H.env.send_buf
         H.env.flight.planning.bounds H.env.cong H.env.iss_lo H.env.max_lim H.env.send_shift H.env.rtt_valid H.env.rtt_bounded
-        hfl hcong0.not_fast hcong0.prev_loss_zero hmax2 H.lift hpos hrng.1 hrng.2 hadv
+        hfl hcong0.not_fast hcong0.prev_loss_zero hmax2 H.lift hpos hrng.2 hadv
         (classS_ack_cover H hS a0.val hrng.2)
     obtain ⟨_step, c3, r, hrun3, -, stage, -, -, -, -, hcr, -⟩ :=
       TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sack_stage_spec _ _ _ _
@@ -368,7 +368,7 @@ theorem classS_stage (H : CTX) (hS : ClassS c c2 sg ack) :
         rw [h0]; decide
     obtain ⟨d_mss, d_rec, d_cwnd, d_prev, -, -, d_ep, -⟩ :=
       TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong (runsLaw laws) H.go (Or.inr hcl) hS
-        H.env.sacked H.env.cong H.env.max_lim H.env.una_le_max hmax2 H.lift hrng.1
+        H.env.sacked H.env.cong H.env.max_lim H.env.una_le_max hmax2 H.lift
         (Nat.le_of_not_lt hadv) hsd
     exact ⟨hrng.1, hrng.2, d_mss, by rw [d_rec]; exact hcong0.not_fast, d_cwnd, d_prev, d_ep,
       fun h0 => absurd h0 hadv, fun _ => d_rec⟩

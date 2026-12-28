@@ -4,7 +4,9 @@
 //! (SEG.ACK = ISS), then in-order text fills the gap and the text stage takes the FIN
 //! (RFC 9293 section 3.10.7.4, eighth check, FIN-WAIT-1 STATE).
 //!
-//! * SEG.ACK below or at ISS: nothing new acknowledged; the row enters CLOSING at SND.UNA = ISS.
+//! * SEG.ACK below ISS: an ACK of octets that were never sent; the text is not taken, and the FIN
+//!   stays held (RFC 5961 section 5.2; Linux `tcp_ack`, `min(max_window, bytes_acked)`).
+//! * SEG.ACK = ISS: nothing new acknowledged; the row enters CLOSING at SND.UNA = ISS.
 //! * SEG.ACK = ISS + 1: our SYN acknowledged, our FIN not; the row enters CLOSING.
 //! * SEG.ACK = ISS + 2: our SYN and FIN acknowledged; FIN-WAIT-2, then TIME-WAIT.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
@@ -116,8 +118,17 @@ fn fw1_iss_text_joining_a_kept_fin() {
                 let seg = to_b(&b, 0, ack, F_ACK, &[3u8; 10]);
                 let _ = b.take(&A_TO_B, &seg, fictionet_layer_tcp::Syns::Taken, now);
                 let r = b.rows[0].incarnation;
+                reached.insert(at);
+                if at == 0 {
+                    assert_eq!(r.state, State::FinWait1, "{l}: state");
+                    assert_eq!(r.send.una, iss, "{l}: SND.UNA");
+                    assert_eq!(r.recv.next, next, "{l}: nothing taken");
+                    assert!(!r.recv.fin, "{l}: FIN not taken");
+                    assert!(r.ack_owed, "{l}: answered with an ACK");
+                    continue;
+                }
                 let (st, una) = match at {
-                    0 | 1 => (State::Closing, iss),
+                    1 => (State::Closing, iss),
                     2 => (State::Closing, iss + 1),
                     _ => (State::TimeWait, iss + 2),
                 };
@@ -126,7 +137,6 @@ fn fw1_iss_text_joining_a_kept_fin() {
                 assert!(r.recv.fin, "{l}: the kept FIN taken");
                 assert_eq!(r.recv.next, next + 21, "{l}: RCV.NXT past the FIN");
                 assert_eq!(received(&b).len(), 20, "{l}: all text delivered");
-                reached.insert(at);
             }
         }
     }

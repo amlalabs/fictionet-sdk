@@ -220,7 +220,7 @@ theorem ack_cases (hcong : c'.congestion = c2.congestion)
   have processed : x.d.action = .process := by rw [hx]; rfl
   have time : x.t = c.now.val := by rw [hx]; rfl
   obtain ⟨_, _, _, _, _, sent⟩ := ack_snd_before hR hRows hslot hst hcs hm henv
-  obtain ⟨logUna, _, _, _, max, _, ack, lifted, una, lo, high, newLog, sameWire, stall, row, cong,
+  obtain ⟨logUna, _, _, _, max, _, ack, lifted, una, -, high, newLog, sameWire, stall, row, cong,
     stage⟩ :=
     TcpLayerTopDataGeneralGoAckSndRow.go_ack_sender_log (bufLaw laws) (runsLaw laws)
       henv hm sent decoded processed isAck hack
@@ -364,7 +364,7 @@ theorem ack_cases (hcong : c'.congestion = c2.congestion)
             rw [cong]
             exact recoveryKept
           refine Or.inr (Or.inl ⟨oldAck, noEntry, recover, recovery, ?_,
-            Or.inl (ack_limited_nonadv hRows hslot hst hm hrec henv hack lifted lo (Nat.le_of_not_lt adv) duplicate recovery), ?_⟩)
+            Or.inl (ack_limited_nonadv hRows hslot hst hm hrec henv hack lifted (Nat.le_of_not_lt adv) duplicate recovery), ?_⟩)
           · intro e'
             left
             rw [estEq, oldAck, Bool.or_false] at e'

@@ -338,10 +338,10 @@ theorem peerFin_fw1_ecn_cong_epoch {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
   have hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →
       c.send.una.val ≤ at'.val → at'.val + 1 = c.send.max.val := fun at' hs _ => (hflight at' hs).2
   obtain ⟨hfin', -, -⟩ := peerFin_send_max_le_buf_and_fin_wf hRows hslot hopen env hgo htk hfin_flight
-  obtain ⟨ack1, hlift1, hlo1, hhi1⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
+  obtain ⟨ack1, hlift1, -, hhi1⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
   rw [hlift] at hlift1
   have hack1 : ack1 = ack := (TcpLayerArrive.ok_inj hlift1).symm
-  rw [hack1] at hlo1 hhi1
+  rw [hack1] at hhi1
   have hun2' := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
       (hRows.cold_mask_sound _ _ hslot) hlift hgo).una_after
   have huna_syn : c.send.una.val < ack.val → c'.send.una = ack := fun hadv => by
@@ -419,7 +419,7 @@ theorem peerFin_fw1_ecn_cong_epoch {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
               exact TcpLayerTopDataArriveQuietInputs.est_adv_saved_loss_flight hR hcs_nm hmatch0 hft
                 (by unfold established; rw [env.peer_syn, hss0.2.2.2.1, decide_eq_true hiu]; rfl) hF
             · exact absurd hent.1 (peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 hui hgo hlift
-                hpos hlo1 hhi1 hadv).2.2.2.1)
+                hpos hhi1 hadv).2.2.2.1)
       · obtain ⟨hoc, hoe, hor⟩ := hpin hadv hent
         have hes_eq : es = TcpLayerTopDataGeneralGoAdvCong.headEs x.t optRtt (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) ++
             [Entry.congestion x.t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
@@ -512,7 +512,7 @@ theorem peerFin_fw1_ecn_cong_epoch {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
       cases hestI
     have hss0 := hmatch0.snd_sync hft hiss_max
     obtain ⟨-, hmss2, hdup2, hnf2, hprev2, hrecover2, -⟩ :=
-      peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 hui hgo hlift hpos hlo1 hhi1 hadv
+      peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 hui hgo hlift hpos hhi1 hadv
     obtain ⟨hoc, hoe, hor⟩ := hpin hadv (fun hE => hnf2 hE.1)
     have hes_eq : es = TcpLayerTopDataGeneralGoAdvCong.headEs x.t optRtt (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) ++
         [Entry.congestion x.t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
@@ -578,7 +578,7 @@ theorem peerFin_fw1_ecn_cong_epoch {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
         omega
       by_cases hai : ack.val ≤ c.send.iss.val + 1
       · obtain ⟨-, -, -, -, -, -, epoch, -⟩ :=
-          peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 hui hgo hlift hpos hlo1 hhi1 hadv
+          peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 hui hgo hlift hpos hhi1 hadv
         have c2Active : c2.cc.cubic.epoch_active = true := by rwa [htk.cc] at active
         have sync := hmatch0.cubic_sync (by rw [hfw1]; trivial) (by rw [hfw1]; exact nofun)
           (epoch hai c2Active)

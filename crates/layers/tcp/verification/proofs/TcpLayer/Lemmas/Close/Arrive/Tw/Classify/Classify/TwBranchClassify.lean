@@ -203,12 +203,13 @@ theorem tw_branch_classify
     have hofa : ourFinAcked inc.agreed inc.proto = true := by
       have := (hrmi.state_sync h4t).2.2.2; rw [htw] at this; exact this
     exact ourFinAcked_implies_ourSyns_ne_nil hvu0 hofa hns
-  obtain ⟨hsnd_iss, hsnd_una, hsnd_nxt, hsnd_sa, hsnd_mw, -⟩ := hrmi.snd_sync h4t hiss_lt
+  obtain ⟨hsnd_iss, hsnd_una, hsnd_nxt, -, hsnd_mw, -⟩ := hrmi.snd_sync h4t hiss_lt
   have hreach : ackReach (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto =
       row.send.una.val - TcpEffect.ackLow row :=
-    TcpLayerAckReach.ackReach_eq config.receive_bytes key _ _ row hsnd_mw hsnd_sa
+    TcpLayerAckReach.ackReach_eq config.receive_bytes key _ _ row hph_sync
+      (by change row.state ≠ _; rw [htw]; exact conn.State.noConfusion) hsnd_mw
       (TcpLayerTopDataGeneralEnvTrace.acked_of_match (bufLaw laws) (runsLaw laws) het0 hrmi h4t
-        hiss_una (by omega) (hwf0.connected h4t).send_room.1 (hRows.send_max_le_buf i row hslot h4t)
+        hiss_lt hiss_una (by omega) (hwf0.connected h4t).send_room.1 (hRows.send_max_le_buf i row hslot h4t)
         (hwf0.connected h4t).fin_sent)
       (by
         show row.send.max_window.val ≤ row.send.una.val

@@ -67,12 +67,12 @@ theorem rttmOk_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed) {p : L
   simp only [tsOkNow_agreed a a' hx, sndState_agreed_same a a' p h,
     sndState_agreed_same a a' _ hx]
 
-/-- The ACK check's reach reads the send state and the octets acknowledged, which `a` and
+/-- The ACK check's reach reads the send state, the phase and the octets acknowledged, which `a` and
 `a'` read alike. -/
 theorem ackReach_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
     (h : Same a a' p) : ackReach cfg a p = ackReach cfg a' p := by
   unfold ackReach
-  simp only [sndState_agreed_same a a' p h,
+  simp only [sndState_agreed_same a a' p h, phase_agreed a a' h,
     TcpLayerTopAgreedSameUserCommon.ackedStreamOffset_same a a' h]
 
 theorem rstEchoAccepted_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}

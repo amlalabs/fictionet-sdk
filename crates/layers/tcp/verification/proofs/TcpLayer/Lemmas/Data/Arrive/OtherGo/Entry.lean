@@ -150,7 +150,7 @@ theorem otherGoEstAdvEntryStep_holds : (OtherGoEstAdvEntryStep cookieKey deviceM
   obtain ⟨hk, hfk, hverdCase, hadv, hent⟩ := hcase
   -- at SND.UNA = ISS the ACK of our SYN takes no SACK entry (`peerFin_fw1_iss_ack`)
   have hni : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg := fun hi => by
-    obtain ⟨ack0, hl0, hlo, hhi⟩ := open_go_ack_lift env hgo
+    obtain ⟨ack0, hl0, -, hhi⟩ := open_go_ack_lift env hgo
     rw [hlift] at hl0
     obtain rfl := TcpLayerArrive.ok_inj hl0
     have hlt62 : c.recv.next.val < 2 ^ 62 := by
@@ -159,7 +159,7 @@ theorem otherGoEstAdvEntryStep_holds : (OtherGoEstAdvEntryStep cookieKey deviceM
     obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec
       (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hlt62)
     exact (TcpLayerTopCloseArrivePeerFinResidual.peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env
-      hi.1 hi.2.1 hgo hlift hpos hlo hhi (hi.adv hlift)).2.2.2.1 hent.1
+      hi.1 hi.2.1 hgo hlift hpos hhi (hi.adv hlift)).2.2.2.1 hent.1
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := hk.textIss_of hni
   have ht : TcpLayerTopDataGeneralGoTakesText.TakesText c.state := hk.takesText
   have hft : HasFourTuple c.state := ht.hasFourTuple

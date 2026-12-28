@@ -597,10 +597,11 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           omega
         have hverdict : verdict = .accept := (paws_accept_gen ts s tsVal _).mpr ⟨hinW, hno_paws⟩
         have hsr_f : synReceived = false := by simp [synReceived, hst_est]
-        have hack_proc : TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c⟧ s.header.ack = .process := by
+        have hack_proc : TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c, synReceived⟧ s.header.ack = .process := by
           rw [hsr_f]
           have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
-          rw [hack, ackAction_sync _ _ _ _ hU hN hN2 (ArriveRfcInternal.reach_lt c hM) hw, ArriveRfcInternal.una_sub_reach c hU hM]
+          rw [hack, ackAction_sync _ _ _ _ hU hN hN2 (ArriveRfcInternal.reach_lt c hM) hw,
+            ArriveRfcInternal.una_sub_reach c hU hM hsr_f.symm]
           have hlft : lifted c.incarnation.send.una.val sg.ack.val = c.incarnation.send.una.val := by
             have := at_next c.incarnation.send.una.val sg.ack.val hU hw
             exact this.mpr (by rw [hack_eq, hi7v])
@@ -701,10 +702,11 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
             omega
         have hverdict : verdict = .accept := (paws_accept_gen ts s tsVal _).mpr ⟨hinW, hno_paws⟩
         have hsr_f : synReceived = false := by simp [synReceived, hst_est]
-        have hack_proc : TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c⟧ s.header.ack = .process := by
+        have hack_proc : TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c, synReceived⟧ s.header.ack = .process := by
           rw [hsr_f]
           have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
-          rw [hack, ackAction_sync _ _ _ _ hU hN hN2 (ArriveRfcInternal.reach_lt c hM) hw, ArriveRfcInternal.una_sub_reach c hU hM]
+          rw [hack, ackAction_sync _ _ _ _ hU hN hN2 (ArriveRfcInternal.reach_lt c hM) hw,
+            ArriveRfcInternal.una_sub_reach c hU hM hsr_f.symm]
           have h1 : TcpEffect.ackLow c ≤ lifted c.incarnation.send.una.val sg.ack.val :=
             Nat.le_trans (TcpEffect.ackLow_le_una c) huna_lt.le
           simp [h1, hack_le]

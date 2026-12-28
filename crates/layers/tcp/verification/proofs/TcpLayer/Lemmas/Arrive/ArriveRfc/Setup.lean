@@ -40,30 +40,36 @@ set_option linter.unreachableTactic false
 
 namespace TcpLayerArrive
 
-/-- How far below SND.UNA the row's ACK check reaches: MAX.SND.WND, capped once our SYN is
-acknowledged at the octets after it (`TcpEffect.ackLow`). Written out by a macro, so the
-statements checked by `#rfc_acceptance` name no package definition. -/
-local macro "reachOf⟦" c:term "⟧" : term =>
+/-- How far below SND.UNA the row's ACK check reaches (`TcpEffect.ackLow`): MAX.SND.WND, capped at
+the octets acknowledged after our SYN, but for a SYN-RECEIVED row (`received`) whose SYN is not
+acknowledged. Written out by a macro, so the statements checked by `#rfc_acceptance` name no
+package definition. -/
+local macro "reachOf⟦" c:term ", " received:term "⟧" : term =>
   `(if (conn.Incarnation.send (conn.Conn.incarnation $c)).iss.val <
       (conn.Incarnation.send (conn.Conn.incarnation $c)).una.val
     then min (conn.Incarnation.send (conn.Conn.incarnation $c)).max_window.val
       ((conn.Incarnation.send (conn.Conn.incarnation $c)).una.val -
         ((conn.Incarnation.send (conn.Conn.incarnation $c)).iss.val + 1))
-    else (conn.Incarnation.send (conn.Conn.incarnation $c)).max_window.val)
+    else if $received then (conn.Incarnation.send (conn.Conn.incarnation $c)).max_window.val
+    else 0)
 
 
 namespace ArriveRfcInternal
 
-theorem reach_lt {B E : Type} (c : conn.Conn B E)
-    (hM : c.incarnation.send.max_window.val < 1073741824) : reachOf⟦c⟧ < 1073741824 := by
-  split <;> omega
+theorem reach_lt {B E : Type} (c : conn.Conn B E) {received : Bool}
+    (hM : c.incarnation.send.max_window.val < 1073741824) : reachOf⟦c, received⟧ < 1073741824 := by
+  repeat' split
+  all_goals omega
 
-theorem una_sub_reach {B E : Type} (c : conn.Conn B E)
+theorem una_sub_reach {B E : Type} (c : conn.Conn B E) {received : Bool}
     (hU : 4294967296 ≤ c.incarnation.send.una.val)
-    (hM : c.incarnation.send.max_window.val < 1073741824) :
-    c.incarnation.send.una.val - reachOf⟦c⟧ = TcpEffect.ackLow c := by
+    (hM : c.incarnation.send.max_window.val < 1073741824)
+    (state : received = TcpEffect.isSynReceived c) :
+    c.incarnation.send.una.val - reachOf⟦c, received⟧ = TcpEffect.ackLow c := by
+  subst state
   unfold TcpEffect.ackLow
-  split <;> omega
+  repeat' split
+  all_goals omega
 
 
 end ArriveRfcInternal

@@ -234,9 +234,9 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf cookieKey deviceMt
     exact env.next_lim
   obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hlt62)
-  obtain ⟨ackL0, hliftL0, hlo0, hhi0⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
+  obtain ⟨ackL0, hliftL0, -, hhi0⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
   have hackE0 : ackL0 = ack := by rw [hlift] at hliftL0; exact (TcpLayerArrive.ok_inj hliftL0).symm
-  rw [hackE0] at hlo0 hhi0
+  rw [hackE0] at hhi0
   have hcover : ack.val ≤ c.send.iss.val + 1 ∨
       ∃ at' : U64, c.send.fin = .Sent at' ∧ at'.val ≤ c.send.iss.val + 1 := by
     have hlen := hmatch0.syn_unacked_no_text hft hui hfw1
@@ -262,7 +262,7 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf cookieKey deviceMt
     TcpLayerTopCloseArriveClosingGoClassS.closing_iss_ack_cong (bufLaw laws) (runsLaw laws) hgo
       (Or.inl hfw1) hui env.sacked env.send_buf env.flight.planning.bounds env.cong env.iss_lo env.max_lim env.send_shift
       env.rtt_valid env.rtt_bounded hflI hcong0I.not_fast hcong0I.prev_loss_zero hmax2I hlift hpos
-      hlo0 hhi0 hadv hcover
+      hhi0 hadv hcover
   have hnc : ¬ eceCut c sg := TcpLayerTopDataGeneralGoSameAckFields.not_eceCut_of_una_iss huiv
   have hnEn : ¬ advEntered c c2 ack := fun h0 => n_nf h0.1
   obtain ⟨hpinC, hpinR, hpinX⟩ := hpins.2.1 hadv hnEn

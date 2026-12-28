@@ -100,7 +100,7 @@ theorem seat_ack_recvOk
   have hproc : RxAction.process = ackAction true true (sndState a [.received r, .sent s]).una
       (sndState a [.received r, .sent s]).nxt
       (ackReach (tcpLocalConfigOf config.receive_bytes deviceMtu key) a [.received r, .sent s]) y.seg.header.ack := by
-    rw [TcpLayerTopDataGeneralClassify.ackReach_of_unacked config.receive_bytes key a _ hsa,
+    rw [TcpLayerTopDataGeneralClassify.ackReach_of_synReceived config.receive_bytes key a _ env.phase hsa,
       env.snd_max_wnd, hu, hn, hseq]
     show RxAction.process = ackAction true true (x.header.ack - 1) (x.header.ack - 1 + 1)
       c.send.max_window.val x.header.ack

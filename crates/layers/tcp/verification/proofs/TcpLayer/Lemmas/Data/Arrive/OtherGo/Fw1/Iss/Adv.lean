@@ -342,12 +342,12 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey deviceMtu) 
   have ackKept := hi0 ackInside
   have n_rec : c2.congestion.recover = c.congestion.recover :=
     (TcpLayerTopCloseArrivePeerFinResidual.peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 hui
-      hgo hlift hpos hlo hhi hadv).2.2.2.2.2.1
+      hgo hlift hpos hhi hadv).2.2.2.2.2.1
   obtain ⟨n_mss, n_dup, n_nf, n_prev, n_cwnd, n_ep⟩ :=
     TcpLayerTopCloseArriveClosingGoClassS.closing_iss_ack_cong (bufLaw laws) (runsLaw laws) hgo
       (Or.inl hfw1) hui env.sacked env.send_buf env.flight.planning.bounds env.cong env.iss_lo env.max_lim env.send_shift
       env.rtt_valid env.rtt_bounded hfl hcong0.not_fast hcong0.prev_loss_zero hmax2 hlift hpos
-      hlo hhi hadv hcover
+      hhi hadv hcover
   -- at SND.UNA = ISS there is no ECN-Echo cut (`handle_ece`'s guard, RFC 3168 section 6.1.1)
   have hnc : ¬ eceCut c sg :=
     TcpLayerTopDataGeneralGoSameAckFields.not_eceCut_of_una_iss huiv
@@ -540,7 +540,7 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey deviceMtu) 
       obtain ⟨_step2, c2', hrun2, syn⟩ :=
         TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_syn_observation_spec _ _ _ _
           (bufLaw laws) (runsLaw laws) c sg sack sack_len ack hlift
-          (TcpEffect.AckInside.of_window_unacked hui hlo hhi) env.state env.cold
+          (TcpEffect.AckInside.of_una_le (Nat.le_of_lt hadv) hhi) env.state env.cold
           env.send_buf env.flight.planning env.sacked env.iss_lo
           (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
           env.iss_le_una env.una_le_max (le_of_lt env.max_lim)

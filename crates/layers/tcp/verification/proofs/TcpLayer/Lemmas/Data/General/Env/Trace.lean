@@ -294,13 +294,14 @@ theorem envTrace_of_slot_of_crossingOffers
     (hco : CrossingOffers row inc.agreed inc.proto) :
     TcpLayerTopDataGeneralEnv.EnvTrace (bufLaw laws) row inc.agreed inc.proto :=
   have hts := ts_now_rcv_shift_of_slot_of_crossingOffers hRows hR hslot hst hlast hm hco
+  have sent := iss_lt_max_of_slot hRows hR hslot hst hlast hm
   { ts_now := hts.1
     lr_le := lr_le_of_slot hR hst hlast hm
     in_window := in_window_of_slot hst hm
     eff_wnd := eff_wnd_of_slot hst hm
     rcv_shift := hts.2
-    iss_lt_max := iss_lt_max_of_slot hRows hR hslot hst hlast hm
-    acked := acked_of_slot hRows hR hslot hst hlast hm }
+    iss_lt_max := sent
+    acked := acked_of_slot hRows hR hslot hst hlast hm sent }
 
 #print axioms iss_lt_max_of_slot
 #print axioms lr_le_of_slot

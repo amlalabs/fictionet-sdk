@@ -285,7 +285,7 @@ ISS + 2, and `accept_ack` alone runs (`fw1_iss_dup_cong`). -/
 theorem iss_recovery_kept (notAdv : c2.send.una = c.send.una)
     (same : c.send.una = c.send.iss) :
     c2.congestion.recovery = c.congestion.recovery := by
-  obtain ⟨ack, lifted, lo, -, -, -, -, una, -, -⟩ :=
+  obtain ⟨ack, lifted, -, -, -, -, -, una, -, -⟩ :=
     ack_stage henv hack
   have nadv : ack.val ≤ c.send.una.val := by
     refine Nat.le_of_not_lt fun adv => ?_
@@ -316,7 +316,7 @@ theorem iss_recovery_kept (notAdv : c2.send.una = c.send.una)
       rw [h0]; decide
   -- `accept_ack` alone runs there and keeps the recovery state (`fw1_iss_dup_cong`)
   obtain ⟨-, kept, -, -⟩ := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong (runsLaw laws) hack
-    closeRow same henv.sacked henv.cong henv.max_lim henv.una_le_max max2 lifted lo nadv hsd
+    closeRow same henv.sacked henv.cong henv.max_lim henv.una_le_max max2 lifted nadv hsd
   exact kept
 
 omit hrel hR hNB hDue hcs hrun hout x hx es hlog hes in
@@ -341,7 +341,7 @@ theorem ack_issGuardCore (notAdv : c2.send.una = c.send.una)
     c2.ecn.timer_hold = false ∧
       (c2.congestion.cwnd.val ≤ c2.congestion.mss.val →
         (TcpLayerTier1.eceDataEnd c.send).val ≤ c2.ecn.reduced_until.val) := by
-  obtain ⟨ack, lifted, lo, -, -, -, -, una, -, -⟩ :=
+  obtain ⟨ack, lifted, -, -, -, -, -, una, -, -⟩ :=
     ack_stage henv hack
   have nadv : ack.val ≤ c.send.una.val := by
     refine Nat.le_of_not_lt fun adv => ?_
@@ -371,7 +371,7 @@ theorem ack_issGuardCore (notAdv : c2.send.una = c.send.una)
       rw [h0]; decide
   obtain ⟨-, -, -, -, -, guard, -⟩ := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong
     (runsLaw laws) hack closeRow same henv.sacked henv.cong henv.max_lim henv.una_le_max max2
-    lifted lo nadv hsd
+    lifted nadv hsd
   have old := hrec.2.1.iss_guard (by
     rcases closeRow with e | e
     · exact Or.inr (Or.inr (Or.inl e))

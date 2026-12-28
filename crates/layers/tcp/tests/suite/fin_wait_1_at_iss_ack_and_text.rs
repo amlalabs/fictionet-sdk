@@ -6,7 +6,9 @@
 //!
 //! Sub-cases, each reached on every option set (Timestamps, ECN, SACK, Reno/CUBIC on B),
 //! with and without a retransmission timeout before the arrival, with and without ECN-Echo:
-//! * SEG.ACK below or at SND.UNA = ISS: nothing new; the row stays FIN-WAIT-1 at ISS.
+//! * SEG.ACK below ISS: an ACK of octets that were never sent. It is answered with an ACK, and its
+//!   text is not taken (RFC 5961 section 5.2; Linux `tcp_ack`, `min(max_window, bytes_acked)`).
+//! * SEG.ACK = SND.UNA = ISS: nothing new; the row stays FIN-WAIT-1 at ISS.
 //! * SEG.ACK = ISS + 1: our SYN acknowledged, our FIN not; the row stays FIN-WAIT-1
 //!   (SND.UNA = ISS + 1).
 //! * SEG.ACK = ISS + 2: our SYN and FIN acknowledged; the row enters FIN-WAIT-2.
@@ -165,7 +167,10 @@ fn fw1_iss_text_sub_cases() {
                             };
                             assert_eq!(r.state, st, "{l}: state");
                             assert_eq!(r.send.una, una, "{l}: SND.UNA");
-                            if zero {
+                            if at == AckAt::Below {
+                                assert!(r.ack_owed, "{l}: answered with an ACK");
+                            }
+                            if zero || at == AckAt::Below {
                                 assert_eq!(r.recv.next, before.recv.next, "{l}: nothing taken");
                                 assert_eq!(received(&b).len(), held, "{l}: nothing taken");
                             } else {

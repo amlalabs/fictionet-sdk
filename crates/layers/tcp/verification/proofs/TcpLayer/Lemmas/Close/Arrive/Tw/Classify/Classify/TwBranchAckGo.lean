@@ -308,7 +308,8 @@ theorem tw_branch_ack_go
     TcpEffect.window_low_le_ackLow row
   have hlow_eq : TcpEffect.ackLow c1 = TcpEffect.ackLow row := by
     have hsend : c1.incarnation.send = row.incarnation.send := env.hc1_pres.send
-    unfold TcpEffect.ackLow; rw [hsend]
+    simp only [TcpEffect.ackLow, hsend,
+      show row.incarnation.send.iss.val < row.incarnation.send.una.val from env.hiss_lt_una, ↓reduceIte]
   have hack_act_eq : ackAction true false (sndState inc.agreed inc.proto).una
       (sndState inc.agreed inc.proto).nxt (row.send.una.val - TcpEffect.ackLow row) segSpec.header.ack =
       if (ack.val < TcpEffect.ackLow row ∨ ack.val > row.send.una.val)

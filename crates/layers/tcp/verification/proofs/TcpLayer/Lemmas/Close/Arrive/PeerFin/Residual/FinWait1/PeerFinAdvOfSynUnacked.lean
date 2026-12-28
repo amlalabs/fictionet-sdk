@@ -298,7 +298,7 @@ theorem peerFin_fw1_iss_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (hpos : seq.lift_seq c.recv.next sg.seq = ok pos)
-    (hlo : c.send.una.val - c.send.max_window.val ≤ ack.val) (hhi : ack.val ≤ c.send.max.val)
+    (hhi : ack.val ≤ c.send.max.val)
     (hadv : c.send.una.val < ack.val) :
     c.send.max.val ≤ c.send.iss.val + 2 ∧
     c2.congestion.mss = c.congestion.mss ∧ c2.congestion.duplicate_acks = 0#u64 ∧
@@ -336,7 +336,7 @@ theorem peerFin_fw1_iss_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
   obtain ⟨_step, c3, r, hrun3, -, stage, -, -, -, -, hcr, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sack_stage_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift
-      (TcpEffect.AckInside.of_window_unacked hui hlo hhi) env.state env.cold
+      (TcpEffect.AckInside.of_una_le (Nat.le_of_lt hadv) hhi) env.state env.cold
       env.send_buf env.flight.planning env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)

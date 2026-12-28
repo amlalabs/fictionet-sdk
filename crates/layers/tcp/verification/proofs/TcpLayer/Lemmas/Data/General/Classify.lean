@@ -108,9 +108,8 @@ structure OpenEnv (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful iR iM) (
   snd_nxt : (sndState a p).nxt = UInt32.ofNat c.send.max.val
   snd_max_wnd : (sndState a p).maxWnd = c.send.max_window.val
   syn_acked : (sndState a p).synAcked = decide (c.send.iss.val < c.send.una.val)
-  /-- Once our SYN is acknowledged, the log counts SND.UNA - ISS - 1 octets acknowledged after it. -/
-  acked : c.send.iss.val < c.send.una.val →
-    ackedStreamOffset a p = c.send.una.val - (c.send.iss.val + 1)
+  /-- The log counts SND.UNA - ISS - 1 octets acknowledged after our SYN, none before the SYN is. -/
+  acked : ackedStreamOffset a p = c.send.una.val - (c.send.iss.val + 1)
   our_syns : (ourSyns p).isEmpty = false
   invalid_ack_sync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
     match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) a p with
@@ -129,19 +128,20 @@ theorem OpenEnv.syn_una {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful
   have open_ := env.state
   simp [received] at open_
 
-/-- While our SYN is not acknowledged the fifth check reaches back MAX.SND.WND. -/
-theorem ackReach_of_unacked (rb : Usize) (key : Std.Array U8 32#usize) (a : Agreed) (p : List Event)
-    (h : (sndState a p).synAcked = false) :
+/-- In SYN-RECEIVED, while our SYN is not acknowledged, the fifth check reaches back MAX.SND.WND. -/
+theorem ackReach_of_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (a : Agreed) (p : List Event)
+    (received : phase a p = .synReceived) (h : (sndState a p).synAcked = false) :
     ackReach (tcpLocalConfigOf rb deviceMtu key) a p = (sndState a p).maxWnd := by
   unfold ackReach
-  simp [tcpLocalConfigOf, h]
+  simp [tcpLocalConfigOf, received, h]
 
 /-- The fifth check's reach on an open row is SND.UNA less the row's low edge. -/
 theorem OpenEnv.ackReach_eq {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : OpenEnv deviceMtu lwB lwE c a p rs) (rb : Usize) (key : Std.Array U8 32#usize) :
     ackReach (tcpLocalConfigOf rb deviceMtu key) a p = c.send.una.val - TcpEffect.ackLow c :=
-  TcpLayerAckReach.ackReach_eq rb key a p c env.snd_max_wnd env.syn_acked env.acked
+  TcpLayerAckReach.ackReach_eq rb key a p c env.phase
+    (fun received => by have open_ := env.state; simp [received] at open_) env.snd_max_wnd env.acked
     (by
       have h := env.iss_lo; have h2 := env.iss_le_una; have h3 := env.max_window_le
       rw [seq.CYCLE_val] at h

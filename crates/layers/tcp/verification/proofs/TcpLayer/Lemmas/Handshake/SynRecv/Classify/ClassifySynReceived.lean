@@ -141,8 +141,8 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
         (if c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val then
           (if c.send.una.val < ack.val then .process else .replyRst)
          else .replyAck) := by
-      rw [TcpLayerTopDataGeneralClassify.ackReach_of_unacked rb key a p env.syn_unacked, env.snd_una, env.snd_nxt, env.snd_max_wnd,
-        hseg.ack, hackv]
+      rw [TcpLayerTopDataGeneralClassify.ackReach_of_synReceived rb key a p env.phase env.syn_unacked, env.snd_una,
+        env.snd_nxt, env.snd_max_wnd, hseg.ack, hackv]
       exact ackAction_sr _ _ _ _ hU hun hspan hmw hw
     by_cases hrange : c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ ack.val ∧
         ack.val ≤ c.incarnation.send.max.val
@@ -161,7 +161,7 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
         rw [haa, ite_eq_left_of_eq_true _ _ (eq_true hrange),
           ite_eq_left_of_eq_true _ _ (eq_true hpast)]
       · -- At or below SND.UNA: the reset <SEQ=SEG.ACK><CTL=RST>.
-        have hrst_eq := hrst (TcpEffect.AckInside.of_window_unacked env.una_iss hrange.1 hrange.2)
+        have hrst_eq := hrst (TcpEffect.AckInside.of_synReceived env.state env.una_iss hrange.1 hrange.2)
           (Nat.le_of_not_gt hpast)
         rw [hrst_eq] at hstep
         obtain ⟨e1, e2⟩ := ok_pair_inj hstep

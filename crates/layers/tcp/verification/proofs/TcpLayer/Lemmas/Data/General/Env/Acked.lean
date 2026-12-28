@@ -35,8 +35,8 @@ variable {M Bf Rn Rw Ow : Type}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
-/-- **Once our SYN is acknowledged, the log counts SND.UNA - ISS - 1 octets
-acknowledged**, from the row's match with its log and its send bounds. -/
+/-- **The log counts SND.UNA - ISS - 1 octets acknowledged after our SYN** (none before the
+SYN is), from the row's match with its log and its send bounds. -/
 theorem acked_of_match {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -47,6 +47,7 @@ theorem acked_of_match {Bf Rn : Type}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handedOff cookie)
     (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (sent : row.send.iss.val < row.send.max.val)
     (hiss_una : row.send.iss.val ≤ row.send.una.val)
     (huna_max : row.send.una.val ≤ row.send.max.val)
     (hroom : row.send.max.val - row.send.una.val + finRoom row.send.fin ≤ 1073741826)
@@ -55,10 +56,8 @@ theorem acked_of_match {Bf Rn : Type}
     (hfinpos : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
       (row.send.una.val ≤ at'.val → at'.val = textStart row + row.send_buffer.len.val) ∧
       (at'.val < row.send.una.val → row.send_buffer.len.val = 0)) :
-    row.send.iss.val < row.send.una.val →
-      ackedStreamOffset inc.agreed inc.proto = row.send.una.val - (row.send.iss.val + 1) := by
-  intro hiu
-  refine TcpLayerTopDataSend.ackedStreamOffset_eq_una lwB lwE htr hm hft (by omega) hiss_una
+    ackedStreamOffset inc.agreed inc.proto = row.send.una.val - (row.send.iss.val + 1) := by
+  refine TcpLayerTopDataSend.ackedStreamOffset_eq_una lwB lwE htr hm hft sent hiss_una
     huna_max (by omega) hsmb hfinpos ?_
   intro at' hsent hua
   have hof : ourFinSeq inc.proto = some (UInt32.ofNat at'.val) := (hm.fin_sent_iff hft).1 at' hsent
@@ -70,7 +69,7 @@ theorem acked_of_match {Bf Rn : Type}
   | true =>
     exfalso
     have hsnd_una : (sndState inc.agreed inc.proto).una = UInt32.ofNat row.send.una.val :=
-      (hm.snd_sync hft (by omega)).2.1
+      (hm.snd_sync hft sent).2.1
     have hwr_le := TcpLayerTopCloseArriveCommon.written_le_sentNew_of_endpoint htr hof
     have hwr_eq := hm.written_eq hft
     have htext_le : textStart row + row.send_buffer.len.val ≤
@@ -84,7 +83,7 @@ theorem acked_of_match {Bf Rn : Type}
     unfold ourFinAcked at hofa
     rw [hof, hsnd_una] at hofa; dsimp only at hofa; rw [hlt_false] at hofa; cases hofa
 
-/-- **Once our SYN is acknowledged, the log counts SND.UNA - ISS - 1 octets acknowledged.** -/
+/-- **The log counts SND.UNA - ISS - 1 octets acknowledged after our SYN.** -/
 theorem acked_of_slot
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
@@ -92,9 +91,9 @@ theorem acked_of_slot
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
     (hlast : (cs (slotRecordId i row)).getLast? = some inc)
-    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc) :
-    row.send.iss.val < row.send.una.val →
-      ackedStreamOffset inc.agreed inc.proto = row.send.una.val - (row.send.iss.val + 1) := by
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (sent : row.send.iss.val < row.send.max.val) :
+    ackedStreamOffset inc.agreed inc.proto = row.send.una.val - (row.send.iss.val + 1) := by
   have hft : HasFourTuple row.state := by
     rcases hst with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hinc_mem : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? hlast
@@ -102,7 +101,7 @@ theorem acked_of_slot
   have w := (hRows.slot_wf i row hslot).connected hft
   have w_una_next := w.una_le_next
   have w_next_max := w.next_le_max
-  exact acked_of_match (bufLaw laws) (runsLaw laws) htr hm hft w.iss_le_una (by omega) w.send_room.1
+  exact acked_of_match (bufLaw laws) (runsLaw laws) htr hm hft sent w.iss_le_una (by omega) w.send_room.1
     (hRows.send_max_le_buf i row hslot hft) w.fin_sent
 
 end TcpLayerTopDataGeneralEnvTrace

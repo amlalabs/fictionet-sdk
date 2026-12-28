@@ -836,7 +836,7 @@ theorem fw1_iss_quiet_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  obtain ⟨ack0, step', c2', hstep', hl0, hout, -, -⟩ :=
+  obtain ⟨ack0, step', c2', hstep', hl0, -, -, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
@@ -847,8 +847,6 @@ theorem fw1_iss_quiet_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   rw [lifted] at hl0
   obtain rfl := TcpLayerArrive.ok_inj hl0
-  have hlo : c.send.una.val - c.send.max_window.val ≤ ack.val :=
-    (TcpEffect.AckInside.of_out hout (by intro h; cases h)).window_low
   have hsd : c.send_cold.sack_dups.val < 3 := by
     have hnsyn : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := by
       change (sndState inc.agreed inc.proto).synAcked = false
@@ -858,7 +856,7 @@ theorem fw1_iss_quiet_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     omega
   obtain ⟨-, d_rec, -, -, -, -, d_ep⟩ :=
     TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong (runsLaw laws) hgo (Or.inl hfw1) hui
-      env.sacked env.cong env.max_lim env.una_le_max hmax2 lifted hlo unadvanced hsd
+      env.sacked env.cong env.max_lim env.una_le_max hmax2 lifted unadvanced hsd
   exact ⟨hfw1, hissMax, hmax2, hnf, d_rec, d_ep.1⟩
 
 end DischargedSubObligations
