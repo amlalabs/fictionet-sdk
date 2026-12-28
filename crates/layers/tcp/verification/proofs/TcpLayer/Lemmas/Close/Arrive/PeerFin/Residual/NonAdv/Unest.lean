@@ -173,7 +173,7 @@ theorem nonAdv_rto_last_karn_urgent_unest {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
   have huna' : c'.send.una = c.send.una := by rw [htk.send, huna2]; simp [hnadv]
   have hmax' : c'.send.max = c.send.max := by rw [htk.send, hmax2]
   have hagr' : c'.agreed = c.agreed := htk.agreed.trans hagr2
-  have hkarn' : c'.karn = c.karn := by rw [htk.karn]; exact hnonadv_c2.2.2.2
+  obtain ⟨hkseq', hksent', hkact'⟩ := htk.karn.symm ▸ hnonadv_c2.2.2.2
   have hlog : entries inc'.log = (entries inc.log ++ [Entry.received x m]) ++ es := by
     rw [procInc_entries]; simp
   have hproto : inc'.proto = inc.proto ++ [.received x] ++ proj es := proto_procInc inc x m es
@@ -246,7 +246,7 @@ theorem nonAdv_rto_last_karn_urgent_unest {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
   · -- `karn_sync`
     intro _
     obtain ⟨hk1, hk2⟩ := hmatch0.karn_sync hft
-    rw [hkarn', huna', hmax', hagr']
+    rw [hkseq', hksent', hkact', huna', hmax', hagr']
     have hlen_old : (entries inc.log).length ≤ (entries inc'.log).length := by rw [hlog]; simp
     have hget_old : ∀ i, i < (entries inc.log).length →
         (entries inc'.log)[i]? = (entries inc.log)[i]? := by

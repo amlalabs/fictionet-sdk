@@ -117,7 +117,8 @@ theorem RowRetry.sendFields {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
   intro four inc last
   have old := h four inc last
   exact ⟨FlightAtWireCut.sendFields old.history fields, old.marked,
-    fun armed => ArmedCut.sendFields (old.armed armed) fields, old.pending⟩
+    fun armed => ArmedCut.sendFields (old.armed armed) fields, old.pending,
+    old.once.of_row rfl rfl rfl⟩
 
 theorem orphanDeadlineStep_sendFields {row : conn.Conn Bf Rn} {inc : Inc Msg} (fields : SendFields) :
     OrphanDeadlineStep row (fields.row row) inc inc := fun h => h

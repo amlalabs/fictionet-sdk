@@ -1,7 +1,7 @@
 import TcpLayer.Effect.Flight.RetriesFin
 import FictionetLayerTcp.Groups.output_Conn_resend_waits
 import TcpLayer.Effect.Flight.HasRetry
-import TcpLayer.Effect.Flight.SmallestMss
+import TcpLayer.Effect.Seq.Max64
 import Library
 import FictionetLayerTcp.Groups.output_Conn_sent
 
@@ -57,21 +57,21 @@ inductive SentRepairRun (self : conn.Conn B E) (plan : output.Plan) : flight.Fli
   | skip (no_retx : ¬ (plan.seq < self.incarnation.send.max ∧ plan.text > 0#u64)) :
       SentRepairRun self plan self.flight
 
-/-- Stage 5 of `Conn::sent`: recording a newly-sent segment's packet size in the flight table. -/
-inductive SentFlightRecordRun (self self4 : conn.Conn B E) (plan : output.Plan) (dataEnd endSeq : U64) : flight.Flight E → Prop
-  | no_advance (le : ¬ (endSeq > self4.incarnation.send.max)) :
-      SentFlightRecordRun self self4 plan dataEnd endSeq self4.flight
-  | small_text (gt : endSeq > self4.incarnation.send.max) (small : ¬ (plan.text > 16#u64)) :
-      SentFlightRecordRun self self4 plan dataEnd endSeq self4.flight
-  | record_packet {f : flight.Flight E} (gt : endSeq > self4.incarnation.send.max)
-      (big : plan.text > 16#u64) (fresh : plan.seq ≥ self.incarnation.send.max)
-      (rec_ok : flight.Flight.record_packet eR eM self4.flight plan.seq dataEnd
-        self4.incarnation.send.una plan.text = ok f) :
-      SentFlightRecordRun self self4 plan dataEnd endSeq f
-  | record_overlap {f : flight.Flight E} (gt : endSeq > self4.incarnation.send.max)
-      (big : plan.text > 16#u64) (overlap : ¬ (plan.seq ≥ self.incarnation.send.max))
-      (rec_ok : flight.Flight.record eR eM self4.flight self.incarnation.send.max dataEnd
-        self4.incarnation.send.una = ok f) :
-      SentFlightRecordRun self self4 plan dataEnd endSeq f
+/-- The send time a segment is recorded with: `now` for one sent for the first time, `RESENT` for
+one that starts below the old `SND.MAX`. -/
+def sentOnceAt (self : conn.Conn B E) (plan : output.Plan) (now : U64) : U64 :=
+  if plan.seq < self.incarnation.send.max then flight.RESENT else now
+
+/-- Stage 5 of `Conn::sent`: recording the text past the old `SND.MAX` in the flight table. -/
+inductive SentFlightRecordRun (self self4 : conn.Conn B E) (plan : output.Plan)
+    (dataEnd endSeq now : U64) : flight.Flight E → Prop
+  | kept (none : ¬ (endSeq > self4.incarnation.send.max ∧
+      dataEnd > greater plan.seq self.incarnation.send.max)) :
+      SentFlightRecordRun self self4 plan dataEnd endSeq now self4.flight
+  | recorded {f : flight.Flight E} (advances : endSeq > self4.incarnation.send.max)
+      (fresh : dataEnd > greater plan.seq self.incarnation.send.max)
+      (rec_ok : flight.Flight.record eR eM self4.flight (greater plan.seq self.incarnation.send.max)
+        dataEnd self4.incarnation.send.una (sentOnceAt self plan now) = ok f) :
+      SentFlightRecordRun self self4 plan dataEnd endSeq now f
 
 end TcpEffect

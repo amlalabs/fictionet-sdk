@@ -109,20 +109,20 @@ set_option hygiene false in
 local notation "OUT" => Out mem laws config key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
-local notation "X" => xOf c bts arv sg ack tv
+local notation "X" => xOf (runsLaw laws) c bts arv sg ack tv
 
 set_option hygiene false in
 local notation "NM" => slotRecordId at_ c
 
 /-- Class S: SND.UNA = ISS (CLOSING entered from SYN-RECEIVED; the ACK of our SYN). -/
 theorem classS_out (H : CTX) (hS : ClassS c c2 sg ack) :
-    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
+    ∃ optCong emit rr, OUT (rttOf (runsLaw laws) c sg.stamps ack tv) optCong emit rr :=
   TcpLayerTopCloseArriveClosingGoClassS.classS_any_out H hS
 
 /-- Class B, an ACK of nothing new (SEG.ACK ≤ SND.UNA) in fast recovery. -/
 theorem classB_nonadv_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hf : c.congestion.recovery = .Fast) (hle : ack.val ≤ c.send.una.val) :
-    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
+    ∃ optCong emit rr, OUT (rttOf (runsLaw laws) c sg.stamps ack tv) optCong emit rr :=
   TcpLayerTopCloseArriveClosingGoClassBNonadv.classB_nonadv_out H hiu hf hle
 
 /-- An advancing ACK that takes the SACK entry (`advEntered`: from outside fast recovery, class C,
@@ -130,44 +130,44 @@ or after a full ACK in it, class B); `rr` is the entry's loss reaction `entryRea
 theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hadv : c.send.una.val < ack.val) (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack)
     (hsack : SackArg c decoded sack sack_len) :
-    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
+    ∃ optCong emit rr, OUT (rttOf (runsLaw laws) c sg.stamps ack tv) optCong emit rr :=
   TcpLayerTopCloseArriveClosingGoEntry.entry_out H hiu hadv hent hsack
 
 /-- Class C: an advancing ACK entering fast recovery (the SACK entry). -/
 theorem classC_out (H : CTX) (hC : ClassC c c2 sg ack) (hsack : SackArg c decoded sack sack_len) :
-    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
+    ∃ optCong emit rr, OUT (rttOf (runsLaw laws) c sg.stamps ack tv) optCong emit rr :=
   entry_out H hC.1 hC.2.2.2 ⟨hC.2.2.1, fun h0 => hC.2.1 h0.1⟩ hsack
 
 /-- Class B: in fast recovery, by the ACK: advancing without a SACK entry (`classB_adv_out`; an
 ECN-Echo is no cut in fast recovery, `not_eceCut_of_fast`), advancing into a SACK entry after a
 full ACK (`entry_out`), or of nothing new (`classB_nonadv_out`). -/
 theorem classB_out (H : CTX) (hB : ClassB c c2 sg ack) (hsack : SackArg c decoded sack sack_len) :
-    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
+    ∃ optCong emit rr, OUT (rttOf (runsLaw laws) c sg.stamps ack tv) optCong emit rr := by
   by_cases hadv : c.send.una.val < ack.val
   · by_cases hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack
     · exact entry_out H hB.1 hadv hent hsack
     have hft : HasFourTuple c.state := by rcases H.st with h0 | h0 | h0 <;> rw [h0] <;> trivial
     exact classB_adv_out H hB.1 (close_go_retransmit_armed H) hB.2 hadv hent
-      (TcpLayerTopReducedWindowCut.not_eceCut_of_fast H.recs.2.1 hft hB.2)
+      (TcpLayerTopReducedWindowCut.not_eceCut_of_fast H.recs.records.2.1 hft hB.2)
   · exact classB_nonadv_out H hB.1 hB.2 (Nat.le_of_not_lt hadv)
 
 /-- Class E3: an ACK of nothing new entering fast recovery, at the third duplicate ACK or at a
 SACK entry. -/
 theorem classE3_out (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hsack : SackArg c decoded sack sack_len) :
-    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
+    ∃ optCong emit rr, OUT (rttOf (runsLaw laws) c sg.stamps ack tv) optCong emit rr := by
   rcases Classical.em (Third c sg ack) with hT | hT
   · exact classE3_third_out H hE3 hT (close_go_retransmit_armed H)
   · exact classE3_sack_out H hE3 hT hsack (close_go_retransmit_armed H)
 
 /-- Class D: the ECN-Echo cut outside fast recovery. -/
 theorem classD_out (H : CTX) (hD : ClassD c c2 sg ack) :
-    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
+    ∃ optCong emit rr, OUT (rttOf (runsLaw laws) c sg.stamps ack tv) optCong emit rr :=
   TcpLayerTopCloseArriveClosingGoClassD.classD_out H hD
 
 /-! ### The case split -/
 
 /-- **`Out` by ACK class** on a CLOSE-WAIT, CLOSING or LAST-ACK row (see the module comment). -/
-theorem out_holds (H : CTX) (hsack : SackArg c decoded sack sack_len) : ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
+theorem out_holds (H : CTX) (hsack : SackArg c decoded sack sack_len) : ∃ optCong emit rr, OUT (rttOf (runsLaw laws) c sg.stamps ack tv) optCong emit rr := by
   by_cases hS : c.send.una = c.send.iss
   · exact classS_out H hS
   have hiu : c.send.iss.val < c.send.una.val := by
@@ -212,7 +212,7 @@ theorem closeGoInputs_holds : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs
   have H : Ctx mem laws config key cookieKey deviceMtu s s' cs l h now at_ c c2 c' init inc rs net bts arv m sg bytes
       netR decoded sack sack_len ce ack tv :=
     ⟨hrel, hR, hRowsP.1, hNB, hDue, hslot, Or.inr hst, hcs_nm, hmatch0,
-      (hRowsP.2.records at_ c hslot).last inc (by rw [hcs_nm]; simp), env, hnow, hrecv, hdec, hsg, hbts,
+      (hRowsP.2.records at_ c hslot).live (by rw [hcs_nm]; simp), env, hnow, hrecv, hdec, hsg, hbts,
       hrep, hdisc, hnc, hce, hce_back, hnet, hloc, hdst, hsrc, hret, hv1, hv2, hrst, hsyn, hack, hingress,
       hact, hgo, hrun, hclk, howed, hstart, hlen, hkey, hturn, hrepo, hadvo, hdm, hda, hcnt, hother,
       hat, hlift, htv⟩

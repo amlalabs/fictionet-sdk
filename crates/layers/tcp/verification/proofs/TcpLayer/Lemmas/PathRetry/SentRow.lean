@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.PathRetry.SentTable
+import TcpLayer.Lemmas.PathRetry.SentOnce
 
 /-! # The path retry across `Conn::sent`
 
@@ -50,7 +51,6 @@ theorem RowPathRetry.after_sent_run {law : PoolProofs.Lawful eR eM}
       before.send.max.val textBound)
     (maxInRange : before.send.max.val < seq.LIMIT.val)
     (room : before.send.max.val - before.send.una.val ≤ 1073741826)
-    (textLimit : textBound < seq.LIMIT.val)
     (seqLe : built.plan.seq.val ≤ before.send.max.val)
     (fits : built.plan.text.val ≤ before.agreed.send_mss.val)
     (small : built.plan.text.val ≤ 65535)
@@ -61,6 +61,11 @@ theorem RowPathRetry.after_sent_run {law : PoolProofs.Lawful eR eM}
       output.Conn.plan_path_retry bR bM eR eM before = ok (some built.plan))
     (run : output.Conn.sent bR bM eR eM before built now = ok after)
     -- The segment on the wire.
+    (time : packet.t = now.val)
+    (wireSeq : packet.seg.header.seq = UInt32.ofNat built.plan.seq.val)
+    (wireLen : 0 < built.plan.text.val →
+      packet.seg.segLen = built.plan.text.val + (sentHasFin built.plan).val)
+    (finOne : (sentHasFin built.plan).val ≤ 1)
     (wireSend : 0 < packet.seg.segLen → streamSend agreed (proj tr) packet.seg = true)
     (coverage : ∀ pos, before.send.una.val ≤ pos →
       pos < max before.send.max.val (built.plan.seq.val + built.plan.text.val +
@@ -72,6 +77,11 @@ theorem RowPathRetry.after_sent_run {law : PoolProofs.Lawful eR eM}
       built.plan.text.val + flightDataHeaderLen agreed ≤ packet.bytes.length)
     (finBytes : sentHasFin built.plan ≠ 0#u64 →
       built.plan.text.val + built.header.val = packet.bytes.length)
+    -- The log before the segment has the row's SND.UNA and SND.MAX.
+    (unaMax : before.send.una.val ≤ before.send.max.val)
+    (sync : before.send.iss.val < before.send.max.val →
+      (sndState agreed (proj tr)).una = UInt32.ofNat before.send.una.val ∧
+      (sndState agreed (proj tr)).nxt = UInt32.ofNat before.send.max.val)
     -- The log after the segment has every position below the new SND.MAX outstanding.
     (outstanding : ∀ pos, after.send.una.val ≤ pos → pos < after.send.max.val →
       TcpProtoSpec.outstanding (sndState agreed (proj (tr ++ [.sent packet mark])))
@@ -88,11 +98,14 @@ theorem RowPathRetry.after_sent_run {law : PoolProofs.Lawful eR eM}
       at_.val < before.send.max.val ∧
         (sentHasFin built.plan = 0#u64 → at_.val < built.plan.seq.val ∨
           built.plan.seq.val + built.plan.text.val + (sentHasSyn built.plan).val +
-            (sentHasFin built.plan).val ≤ at_.val)) :
+            (sentHasFin built.plan).val ≤ at_.val))
+    -- A FIN goes again at its own position.
+    (finSame : sentHasFin built.plan ≠ 0#u64 → ∀ at_ : U64, before.send.fin = .Sent at_ →
+      before.send.una.val ≤ at_.val → at_.val = built.plan.seq.val + built.plan.text.val) :
     RowPathRetry law after agreed (tr ++ [.sent packet mark]) := by
   have trace := sent_flight_trace bR bM eR eM run
   obtain ⟨dataEnd, endSeq, added, endValue, maxAfter, finAfter, table⟩ :=
-    sent_table wf retry.pending retry.marked maxInRange room textLimit seqLe fits small
+    sent_table wf retry.pending retry.marked maxInRange fits small
       dataBound textPastIss retryPlan trace
   have dataValue : dataEnd.val = built.plan.seq.val + built.plan.text.val := Library.add_val added
   have una : after.send.una = before.send.una := trace.una
@@ -184,7 +197,10 @@ theorem RowPathRetry.after_sent_run {law : PoolProofs.Lawful eR eM}
   have pendingAfter : PendingWf law after.flight after.send.max.val := by
     have sameMax : before.incarnation.send.max.val = before.send.max.val := rfl
     exact table.pending.mono (by omega)
-  refine retry.after_sent history table.keeps pendingAfter una mss ?_ ?_
+  have once := retry.once.after_sent (mark := mark) wf room seqLe small textPastIss dataValue una
+    unaMax finAfter table.packets sync time wireSeq wireLen finOne wireSend
+    (fun pos low below outside => unoccupied pos low below (by omega)) flagsClear finPlace finSame
+  refine retry.after_sent history table.keeps pendingAfter once una mss ?_ ?_
   · intro pos low outside selectable
     have below := selectable.below wf
     refine unoccupied pos low below ?_

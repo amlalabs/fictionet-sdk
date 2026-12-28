@@ -92,11 +92,11 @@ open TcpLayerTopDataGeneralGoSameAckCong (quietReaction)
 open TcpLayerTopDataGeneralGoSameAckReact (QuietReact quietReact_reaction quietReact_react
   quietReaction_quiet lossSuffix_quiet react_kept react_frame procInc_cons_split reads_kept
   QuietEntry quietEntry_react urgent_quiet_entries)
-open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf open_rtt_inputs w_rtt_native_of)
+open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf open_ts_sample w_rtt_native_of)
 open TcpLayerTopDataGeneralGoReactInputs (no_further_reactions)
 open TcpLayerTopDataProcBurst (optEntry optCwnd ReceiveRttWitness)
 open TcpLayerTopCloseArrivePeerFin (open_data_has_four_tuple)
-open TcpLayerTopRowsInvPlus (RowRecords)
+open TcpLayerTopRowsInvPlus (RowRecords LiveRecords)
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (boardSeqs)
 open TcpLayerTopDataArriveQuietInputs
@@ -343,11 +343,10 @@ theorem adv_cut_reaction_ok_any
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hnow : c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hseg : SegRel sg arv.segment)
-    (hrst : arv.segment.header.flags.rst = false)
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hnet : network inc.pair = some net)
@@ -367,10 +366,10 @@ theorem adv_cut_reaction_ok_any
     (hno_ent : ¬ advEntered c c2 ack)
     (hcut : eceCut c sg)
     (hlast : lastAck inc.agreed (inc.proto ++ [.received
-      (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv))]) = false) :
+      (openRx c c.now.val bts arv .process ceHon q (sampOf (runsLaw laws) c sg.stamps ack tv))]) = false) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
-      (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv))
-      m (rttOf c sg.stamps ack tv) optUrg
+      (openRx c c.now.val bts arv .process ceHon q (sampOf (runsLaw laws) c sg.stamps ack tv))
+      m (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg
       (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
       (decide (eceCut c sg)) (inc.own.any Ev.isRebuilt) := by
   have hft : HasFourTuple c.state := by
@@ -380,19 +379,19 @@ theorem adv_cut_reaction_ok_any
   have hnsr : c.state ≠ .SynReceived := by
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
   obtain ⟨hestL, -, -, hnew, hrtt, hcap, honce⟩ := adv_base_any (net := net) (m := m) ceHon q hrel
-    hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo htailSend
+    hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hsyn hack hnet hdst hsrc hrr hgo htailSend
     hiu hlift hadv htv
   obtain ⟨cmss, css, ccw, cround, -, -⟩ :=
     est_adv_cut_congestion env hgo hlift hadv hnf hno_ent hcut
   have initial := adv_cut_reaction_ok_core (config := config) (key := key) (net := net) (m := m)
-    (optRtt := rttOf c sg.stamps ack tv) (optUrg := optUrg) hmatch0 env hft hiu hestL hnf
+    (optRtt := rttOf (runsLaw laws) c sg.stamps ack tv) (optUrg := optUrg) hmatch0 env hft hiu hestL hnf
     (by rw [htailCong]; exact cmss) (by rw [htailCong]; exact css) (by rw [htailCong]; exact ccw)
     (by rw [htailCong]; exact cround) hnew (hcap optUrg) hrtt honce
   refine TcpLayerTopEceCutReaction.adv_reaction_ece_cut initial (fun hc => ?_)
   obtain ⟨net', -, -, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
     (by rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _))
   obtain ⟨hece, hmay, hred⟩ := TcpLayerTopEceCutReaction.eceCut_facts (seg := arv.segment)
-    hmatch0 hrec.2.1 hft hnss
+    hmatch0 hrec.records.2.1 hft hnss
     (TcpLayerTopRowReads.ecnMayMarkReady_of_not_synRecv hnsr)
     rfl rfl rfl
     (TcpLayerTopReducedWindowCut.sentNew_le_of_trace (net := net') htr hmatch0 hft
@@ -449,11 +448,10 @@ theorem est_adv_cut_reaction_ok
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hnow : c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hseg : SegRel sg arv.segment)
-    (hrst : arv.segment.header.flags.rst = false)
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hnet : network inc.pair = some net)
@@ -481,8 +479,8 @@ theorem est_adv_cut_reaction_ok
     (hcut : eceCut c sg) :
     ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
-        (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
-        m (rttOf c sg.stamps ack tv) optUrg
+        (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf (runsLaw laws) c sg.stamps ack tv))
+        m (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
         (decide (eceCut c sg)) (inc.own.any Ev.isRebuilt) := by
   have hni : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg := fun hi =>
@@ -490,7 +488,7 @@ theorem est_adv_cut_reaction_ok
   intro q optUrg
   have hiu : c.send.iss.val < c.send.una.val :=
     TcpLayerTopDataArriveQuietResidual.advKept_iss_lt_una hRows hslot env hk hni
-  exact adv_cut_reaction_ok_any optUrg hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst
+  exact adv_cut_reaction_ok_any optUrg hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg
     hsyn hack hnet hdst hsrc hrr hgo htailCong htailSend hiu hlift hadv htv hnf hno_ent hcut
     (lastAck_takesText_receive hmatch0 hk.takesText hrfin)
 

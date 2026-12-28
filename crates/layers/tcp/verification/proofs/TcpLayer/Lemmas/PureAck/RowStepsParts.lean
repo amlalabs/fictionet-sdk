@@ -74,11 +74,11 @@ theorem finish_keeps {x d : conn.Conn B E} {ack : U64}
   obtain ⟨_, rfl, _⟩ := TcpLayerArrive.finish_fast_recovery_result iR iM eR eM x d ack run
   exact ⟨rfl, id⟩
 
-theorem sample_keeps {x d : conn.Conn B E} {stamps : Option (U32 × U32)} {ack : U64}
-    (run : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) : RowKeeps d x := by
+theorem sample_keeps {x d : conn.Conn B E} {stamps : Option (U32 × U32)} {una ack : U64}
+    (run : arrive.Conn.sample_from_ack iR iM eR eM x stamps una ack = ok d) : RowKeeps d x := by
   refine ⟨congrArg conn.SendCold.iw_sent
-    (TcpLayerTopAckStageGate.sample_from_ack_keeps iR iM eR eM x d stamps ack run).cold, fun h => ?_⟩
-  obtain ⟨p, r, same⟩ := TcpEffect.sample_from_ack_congestion iR iM eR eM x d stamps ack run
+    (TcpLayerTopAckStageGate.sample_from_ack_keeps iR iM eR eM x d stamps _ ack run).cold, fun h => ?_⟩
+  obtain ⟨p, r, same⟩ := TcpEffect.sample_from_ack_congestion iR iM eR eM x d stamps _ ack run
   obtain ⟨frame, slow⟩ :=
     TcpEffect.hyAcked_frame x.incarnation.congestion ack x.incarnation.send.max p r
   rw [same, frame]
@@ -220,9 +220,8 @@ theorem advance_tail {x d : conn.Conn B E} {ack : U64}
         d.incarnation.timers.retransmit = (if ack = x.incarnation.send.max then seq.FAR
           else core.num.U64.saturating_add d.now (TcpEffect.rtoMs d)) ∧
         d.incarnation.timers.wake = TcpEffect.wakeOf d.incarnation.timers) := by
-  have edgeKept {issNext : U64} {ring : ring.Ring B} {tracked : Bool × flight.Flight E}
-      {y : conn.Conn B E} (edge : TcpEffect.AdvanceUnaHandshake iR iM eR eM
-        (TcpEffect.advanceUnaFlight x tracked) issNext ack ring y) : RowKeeps y x := by
+  have edgeKept {issNext : U64} {ring : ring.Ring B} {y : conn.Conn B E}
+      (edge : TcpEffect.AdvanceUnaHandshake iR iM eR eM x issNext ack ring y) : RowKeeps y x := by
     cases edge with
     | left_edge _ edge =>
       have kept := TcpLayerTopAckStageGate.left_handshake_gate iR iM eR eM _ _ _ _ edge
@@ -230,7 +229,7 @@ theorem advance_tail {x d : conn.Conn B E} {ack : U64}
         rw [show y.incarnation.congestion = x.incarnation.congestion from kept.2.2.2.1]; exact h⟩
     | past_edge _ => exact ⟨rfl, id⟩
   cases TcpEffect.advance_una_inner_to_run iR iM eR eM run with
-  | all_acked _ _ _ _ _ _ edge cong reached timer =>
+  | all_acked _ _ _ _ _ edge cong _ reached timer =>
     have kept := (congestion_keeps iR iM eR eM cong).trans (edgeKept edge)
     cases timer with
     | set set =>
@@ -246,7 +245,7 @@ theorem advance_tail {x d : conn.Conn B E} {ack : U64}
       exact ⟨kept, fun _ => rfl, fun off => ⟨by
         rw [ite_eq_left full]
         exact TcpEffect.allAckedDue_free ((congrArg conn.EcnState.timer_hold ecn).trans off), rfl⟩⟩
-  | in_flight _ _ _ _ _ _ edge cong below rto timer =>
+  | in_flight _ _ _ _ _ edge cong _ below rto timer =>
     have kept := (congestion_keeps iR iM eR eM cong).trans (edgeKept edge)
     rw [TcpEffect.rto_ms_eq] at rto
     obtain rfl := ok_inj rto

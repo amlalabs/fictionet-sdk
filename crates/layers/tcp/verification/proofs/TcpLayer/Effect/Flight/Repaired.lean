@@ -35,65 +35,13 @@ inductive RepairedUpdate {E : Type _}
       (packet_ok : flight.PacketRun.packet group start = ok packet)
       (outside : ¬ (packet.start ≤ start ∧ «end» ≤ packet.end)) :
       RepairedUpdate eR eM self una start «end» offset { self with retry_at := «end» }
-  /-- Within `packet`, full (`start ≤ packet.start`, `¬ end < packet.end`), and `> SMALLEST_MSS`. -/
-  | keep_groups {group : flight.PacketRun} {packet : assemble.Run} {diff min_mss : U64}
+  /-- Within `packet`: its boundaries are replaced. -/
+  | replaced {group : flight.PacketRun} {packet : assemble.Run} {self1 : flight.Flight E}
       (lt : offset < self.len)
       (group_ok : flight.Flight.group eR eM { self with retry_at := «end» } offset = ok group)
       (packet_ok : flight.PacketRun.packet group start = ok packet)
       (in_start : packet.start ≤ start)
       (in_end : «end» ≤ packet.end)
-      (not_shifted : ¬ start > packet.start)
-      (full_end : ¬ «end» < packet.end)
-      (sub_ok : «end» - start = ok diff)
-      (min_ok : flight.SMALLEST_MSS = ok min_mss)
-      (not_small : ¬ diff ≤ min_mss) :
-      RepairedUpdate eR eM self una start «end» offset
-        { self with
-          retry_at := «end»,
-          pending_packet_end := if «end» = packet.end then 0#u64 else packet.end }
-  /-- Within `packet`, shifted (`start > packet.start`). -/
-  | replace_shifted {group : flight.PacketRun} {packet : assemble.Run} {self1 : flight.Flight E}
-      (lt : offset < self.len)
-      (group_ok : flight.Flight.group eR eM { self with retry_at := «end» } offset = ok group)
-      (packet_ok : flight.PacketRun.packet group start = ok packet)
-      (in_start : packet.start ≤ start)
-      (in_end : «end» ≤ packet.end)
-      (shifted : start > packet.start)
-      (replace_ok : flight.Flight.replace_packet eR eM
-        { self with
-          retry_at := «end»,
-          pending_packet_end := if «end» = packet.end then 0#u64 else packet.end }
-        offset group packet { start := start, «end» := «end» } una = ok self1) :
-      RepairedUpdate eR eM self una start «end» offset self1
-  /-- Within `packet`, aligned (`¬ start > packet.start`), and partial (`end < packet.end`). -/
-  | replace_partial {group : flight.PacketRun} {packet : assemble.Run}
-      {self1 : flight.Flight E}
-      (lt : offset < self.len)
-      (group_ok : flight.Flight.group eR eM { self with retry_at := «end» } offset = ok group)
-      (packet_ok : flight.PacketRun.packet group start = ok packet)
-      (in_start : packet.start ≤ start)
-      (in_end : «end» ≤ packet.end)
-      (not_shifted : ¬ start > packet.start)
-      (partial_end : «end» < packet.end)
-      (replace_ok : flight.Flight.replace_packet eR eM
-        { self with
-          retry_at := «end»,
-          pending_packet_end := if «end» = packet.end then 0#u64 else packet.end }
-        offset group packet { start := start, «end» := «end» } una = ok self1) :
-      RepairedUpdate eR eM self una start «end» offset self1
-  /-- Within `packet`, aligned (`¬ start > packet.start`), full (`¬ end < packet.end`), and `≤ SMALLEST_MSS`. -/
-  | replace_small {group : flight.PacketRun} {packet : assemble.Run}
-      {diff min_mss : U64} {self1 : flight.Flight E}
-      (lt : offset < self.len)
-      (group_ok : flight.Flight.group eR eM { self with retry_at := «end» } offset = ok group)
-      (packet_ok : flight.PacketRun.packet group start = ok packet)
-      (in_start : packet.start ≤ start)
-      (in_end : «end» ≤ packet.end)
-      (not_shifted : ¬ start > packet.start)
-      (full_end : ¬ «end» < packet.end)
-      (sub_ok : «end» - start = ok diff)
-      (min_ok : flight.SMALLEST_MSS = ok min_mss)
-      (small : diff ≤ min_mss)
       (replace_ok : flight.Flight.replace_packet eR eM
         { self with
           retry_at := «end»,
@@ -157,22 +105,7 @@ theorem flight_repaired_effect {E : Type _}
               · simp only [heq, ↓reduceIte] at hpend ⊢
                 exact (Library.ok_inj hpend).symm
             subst hpendEq
-            by_cases hsh : start > packet.start
-            · simp only [hsh, ↓reduceIte] at hupd
-              exact .replace_shifted hlt hgrp hpkt hps hpe hsh hupd
-            · simp only [hsh, ↓reduceIte] at hupd
-              by_cases hltp : «end» < packet.end
-              · simp only [hltp, ↓reduceIte] at hupd
-                exact .replace_partial hlt hgrp hpkt hps hpe hsh hltp hupd
-              · simp only [hltp, ↓reduceIte] at hupd
-                obtain ⟨diff, hsub, hupd⟩ := Library.bind_ok_inv hupd
-                obtain ⟨mm, hmin, hupd⟩ := Library.bind_ok_inv hupd
-                by_cases hsm : diff ≤ mm
-                · simp only [hsm, ↓reduceIte] at hupd
-                  exact .replace_small hlt hgrp hpkt hps hpe hsh hltp hsub hmin hsm hupd
-                · simp only [hsm, ↓reduceIte] at hupd
-                  cases Library.ok_inj hupd
-                  exact .keep_groups hlt hgrp hpkt hps hpe hsh hltp hsub hmin hsm
+            exact .replaced hlt hgrp hpkt hps hpe hupd
           · simp only [hpe, ↓reduceIte] at hupd
             cases Library.ok_inj hupd
             exact .outside_packet hlt hgrp hpkt (fun ⟨_, h2⟩ => hpe h2)
@@ -207,23 +140,9 @@ theorem flight_repaired_effect {E : Type _}
           if packet.start ≤ start then
             if «end» ≤ packet.end then
               let i ← if «end» = packet.end then ok 0#u64 else ok packet.end
-              if start > packet.start then
-                flight.Flight.replace_packet eR eM
-                  { self with retry_at := «end», pending_packet_end := i }
-                  offset group packet { start := start, «end» := «end» } una
-              else
-                if «end» < packet.end then
-                  flight.Flight.replace_packet eR eM
-                    { self with retry_at := «end», pending_packet_end := i }
-                    offset group packet { start := start, «end» := «end» } una
-                else
-                  let i1 ← «end» - start
-                  let i2 ← flight.SMALLEST_MSS
-                  if i1 ≤ i2 then
-                    flight.Flight.replace_packet eR eM
-                      { self with retry_at := «end», pending_packet_end := i }
-                      offset group packet { start := start, «end» := «end» } una
-                  else ok { self with retry_at := «end», pending_packet_end := i }
+              flight.Flight.replace_packet eR eM
+                { self with retry_at := «end», pending_packet_end := i }
+                offset group packet { start := start, «end» := «end» } una
             else ok { self with retry_at := «end» }
           else ok { self with retry_at := «end» }
         else ok { self with retry_at := «end» }) = ok self1 := by
@@ -240,28 +159,10 @@ theorem flight_repaired_effect {E : Type _}
         · have hpe : ¬ «end» ≤ packet.end := fun h => hout ⟨hps, h⟩
           simp only [hps, hpe, ↓reduceIte]
         · simp only [hps, ↓reduceIte]
-      | .keep_groups (lt := hlt) (group_ok := hgrp) (packet_ok := hpkt)
-          (in_start := hps) (in_end := hpe) (not_shifted := hsh) (full_end := hltp)
-          (sub_ok := hsub) (min_ok := hmin) (not_small := hnsm) =>
-        rw [ite_eq_left hlt, hgrp, bind_ok, hpkt, bind_ok, ite_eq_left hps, ite_eq_left hpe, hite, bind_ok,
-          ite_eq_right hsh, ite_eq_right hltp, hsub, bind_ok, hmin, bind_ok, ite_eq_right hnsm]
-      | .replace_shifted (lt := hlt) (group_ok := hgrp) (packet_ok := hpkt)
-          (in_start := hps) (in_end := hpe) (shifted := hsh) (replace_ok := hrep) =>
-        rw [ite_eq_left hlt, hgrp, bind_ok, hpkt, bind_ok, ite_eq_left hps, ite_eq_left hpe, hite, bind_ok,
-          ite_eq_left hsh]
-        exact hrep
-      | .replace_partial (lt := hlt) (group_ok := hgrp) (packet_ok := hpkt)
-          (in_start := hps) (in_end := hpe) (not_shifted := hsh)
-          (partial_end := hltp) (replace_ok := hrep) =>
-        rw [ite_eq_left hlt, hgrp, bind_ok, hpkt, bind_ok, ite_eq_left hps, ite_eq_left hpe, hite, bind_ok,
-          ite_eq_right hsh, ite_eq_left hltp]
-        exact hrep
-      | .replace_small (lt := hlt) (group_ok := hgrp) (packet_ok := hpkt)
-          (in_start := hps) (in_end := hpe) (not_shifted := hsh)
-          (full_end := hltp) (sub_ok := hsub) (min_ok := hmin) (small := hsm)
-          (replace_ok := hrep) =>
-        rw [ite_eq_left hlt, hgrp, bind_ok, hpkt, bind_ok, ite_eq_left hps, ite_eq_left hpe, hite, bind_ok,
-          ite_eq_right hsh, ite_eq_right hltp, hsub, bind_ok, hmin, bind_ok, ite_eq_left hsm]
+      | .replaced (lt := hlt) (group_ok := hgrp) (packet_ok := hpkt)
+          (in_start := hps) (in_end := hpe) (replace_ok := hrep) =>
+        rw [ite_eq_left hlt, hgrp, bind_ok, hpkt, bind_ok, ite_eq_left hps, ite_eq_left hpe, hite,
+          bind_ok]
         exact hrep
     match run with
     | .done (first_ok := hfirst) (update := hu) (no_fin := fin) (oversized_none := hover)

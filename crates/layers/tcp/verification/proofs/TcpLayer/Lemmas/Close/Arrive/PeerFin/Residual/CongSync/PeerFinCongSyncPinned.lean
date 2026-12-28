@@ -110,7 +110,7 @@ open TcpLayerTopCloseArrivePeerFinInputs
 open TcpLayerTopCloseArriveFinLog (FinInOrder)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
-open TcpLayerTopRowsInvPlus (RowRecords TcpTopInvPlus)
+open TcpLayerTopRowsInvPlus (RowRecords LiveRecords TcpTopInvPlus)
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -164,7 +164,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hopen : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hiu : c.send.iss.val < c.send.una.val)
@@ -468,7 +468,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
       · rw [htkCold, hxk]; exact e9
       · rw [htkCold, hxk]; exact e10
       · have hb := TcpLayerTopDataArriveQuietResidual.adv_entry_budget (rest := hs1) (m := m) (bufLaw laws)
-          (runsLaw laws) env hmatch0 hrec.1.flight_cover hft hnsr hntw hiu hgo hlift hadv hsaved
+          (runsLaw laws) env hmatch0 hrec.records.1.flight_cover hft hnsr hntw hiu hgo hlift hadv hsaved
           huna' hprojH1 htkCold hent
         rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
         exact hb
@@ -602,7 +602,7 @@ theorem peerFin_adv_cong_sync_pinned
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hopen : IsOpenDataState c.state) (hiu : c.send.iss.val < c.send.una.val)
     (hseg : SegRel sg arv.segment)
@@ -657,7 +657,7 @@ theorem peerFin_cong_sync_pinned
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hopen : IsOpenDataState c.state) (hiu : c.send.iss.val < c.send.una.val)
     (hseg : SegRel sg arv.segment)
@@ -670,22 +670,22 @@ theorem peerFin_cong_sync_pinned
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (htk : TcpLayerTopCloseArrivePeerFinInputs.FinTailKeep c2 c')
     (hft' : HasFourTuple c'.state) (optUrg : Option Nat) :
-    let x := openRx c c.now.val bts arv .process ceHon [] (sampOf c sg.stamps ack tv)
+    let x := openRx c c.now.val bts arv .process ceHon [] (sampOf (runsLaw laws) c sg.stamps ack tv)
     Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
-      (procInc inc (Entry.received x m :: (burstEs x.t (rttOf c sg.stamps ack tv) optUrg
+      (procInc inc (Entry.received x m :: (burstEs x.t (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg
         (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) ++ pinReaction c c2 c' ack sg c.now.val))) := by
   intro x
   by_cases hadv : c.send.una.val < ack.val
   · exact peerFin_adv_cong_sync_pinned (l' := l') (nm' := nm') (m := m) (bts := bts)
       (ceHon := ceHon) hR hcs_nm hmatch0 hrec env hopen hiu hseg hsyn hack hgo hlift hadv htk hft'
       optUrg
-  · have hsn : sampOf c sg.stamps ack tv = none := by simp [sampOf, hadv]
-    have hrn : rttOf c sg.stamps ack tv = none := by simp [rttOf, hadv]
+  · have hsn : sampOf (runsLaw laws) c sg.stamps ack tv = none := by simp [sampOf, hadv]
+    have hrn : rttOf (runsLaw laws) c sg.stamps ack tv = none := by simp [rttOf, hadv]
     obtain ⟨hpc, hpr⟩ :=
       (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg) (t := c.now.val)).2.2.2 hadv
     show Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received (openRx c c.now.val bts arv .process ceHon []
-        (sampOf c sg.stamps ack tv)) m :: (burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg
+        (sampOf (runsLaw laws) c sg.stamps ack tv)) m :: (burstEs c.now.val (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg
         (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) ++ pinReaction c c2 c' ack sg c.now.val)))
     rw [hsn, hrn, hpc, hpr]
     exact peerFin_est_bare_nonAdv_cong_sync (l' := l') (nm' := nm') (m := m) (bts := bts)

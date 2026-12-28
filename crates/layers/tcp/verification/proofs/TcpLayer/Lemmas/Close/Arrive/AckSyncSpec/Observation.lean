@@ -79,10 +79,8 @@ theorem accept_ack_syn_observation_spec
         ∃ (x : conn.Conn B E) (valid : (RttProofs.config x.incarnation.rtt_config).Valid),
           x.incarnation.rtt_config = c.incarnation.rtt_config ∧
           fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok x.incarnation.rtt ∧
-          AckRttObservation iR iM eR eM x seg.stamps ack c'.incarnation.rtt valid ∧
-          x.now = c.now ∧ x.incarnation.karn = c.incarnation.karn ∧
-          x.incarnation.agreed = c.incarnation.agreed ∧
-          x.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset) := by
+          AckRttObservation iR iM eR eM x seg.stamps c.incarnation.send.una ack c'.incarnation.rtt valid ∧
+          SameSampleInputs x c) := by
   obtain ⟨step, c', r, ⟨run, -⟩, haa, -, syn, -⟩ := accept_ack_stage_core iR iM eR eM lwB lwE c seg
     sack sack_len ack hir hstate hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge _huna_le_max hmax_lim
     huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
@@ -180,10 +178,8 @@ theorem arrive_ack_with_syn_observation_spec
         ∃ (x : conn.Conn B E) (valid : (RttProofs.config x.incarnation.rtt_config).Valid),
           x.incarnation.rtt_config = c.incarnation.rtt_config ∧
           fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok x.incarnation.rtt ∧
-          AckRttObservation iR iM eR eM x seg.stamps ack c'.incarnation.rtt valid ∧
-          x.now = c.now ∧ x.incarnation.karn = c.incarnation.karn ∧
-          x.incarnation.agreed = c.incarnation.agreed ∧
-          x.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset) := by
+          AckRttObservation iR iM eR eM x seg.stamps c.incarnation.send.una ack c'.incarnation.rtt valid ∧
+          SameSampleInputs x c) := by
   have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have inside := inRange
   have hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
@@ -207,7 +203,9 @@ theorem arrive_ack_with_syn_observation_spec
         { c with incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
         seg sack sack_len ack hir1 hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
-    exact ⟨step, c', hrun.trans hacc, syn⟩
+    refine ⟨step, c', hrun.trans hacc, fun edge adv => ?_⟩
+    obtain ⟨x, valid, config, begun, observed, same⟩ := syn edge adv
+    exact ⟨x, valid, config, begun, observed, { same with }⟩
   · obtain ⟨step, c', hacc, -⟩ :=
       accept_ack_syn_observation_spec iR iM eR eM lwB lwE c seg sack sack_len ack hir hstate hcms
         hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf

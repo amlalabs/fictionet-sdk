@@ -2,9 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.flight_PacketRun
-public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.seq_min64
-public import FictionetLayerTcp.Groups.flight_PacketRun_packet
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,24 +19,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::flight::{fictionet_layer_tcp::flight::PacketRun}::pack]:
+/-- [fictionet_layer_tcp::flight::RESENT]
+    Source: 'crates/layers/tcp/src/flight.rs'
+    Visibility: public -/
+@[global_simps, irreducible] def flight.RESENT : Std.U64 := core.num.U64.MAX
+
+/-- [fictionet_layer_tcp::flight::{fictionet_layer_tcp::flight::PacketRun}::EMPTY]
     Source: 'crates/layers/tcp/src/flight.rs' -/
-def flight.PacketRun.pack
-  (self : flight.PacketRun) (una : Std.U64) : Result assemble.Run := do
-  let i ← self.end - self.start
-  let i1 ← lift (UScalar.cast .U64 core.num.U32.MAX)
-  let start ←
-    if i > i1
-    then
-      do
-      let i2 ← self.end - 1#u64
-      let i3 ← seq.min64 una i2
-      let r ← flight.PacketRun.packet self i3
-      ok r.start
-    else ok self.start
-  let i2 ← self.end - start
-  let i3 ← i2 <<< 32#i32
-  let i4 ← lift (i3 ||| self.packet_len)
-  ok { start, «end» := i4 }
+@[global_simps, irreducible]
+def flight.PacketRun.EMPTY : flight.PacketRun :=
+  {
+    start := 0#u64,
+    «end» := 0#u64,
+    packet_len := 0#u64,
+    sent_at := flight.RESENT
+  }
 
 end fictionet_layer_tcp

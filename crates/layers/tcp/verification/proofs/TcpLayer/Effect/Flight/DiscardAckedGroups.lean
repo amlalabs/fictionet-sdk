@@ -1,4 +1,3 @@
-import FictionetLayerTcp.Groups.flight_PacketRun_unpack
 import CoreProofs.Lemmas.Loop.While
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
@@ -25,10 +24,9 @@ namespace TcpEffect
 /-- One step of `discard_acked_groups_loop` advancing `(head, len)`. -/
 inductive DiscardAckedStep (capacity : Usize) (una : U64) (groups : Slice assemble.Run) :
     (Usize × Usize) → (Usize × Usize) → Prop
-  | pop {head len head1 len1 : Usize} {slot : assemble.Run} {pr : flight.PacketRun}
+  | pop {head len head1 len1 : Usize} {pr : flight.PacketRun}
       (gt_one : len > 1#usize)
-      (read_ok : Slice.index_usize groups head = ok slot)
-      (unpack_ok : flight.PacketRun.unpack slot = ok pr)
+      (load_ok : flight.load groups head = ok pr)
       (acked : pr.end ≤ una)
       (next_head_ok : flight.index head capacity 1#usize = ok head1)
       (next_len_ok : len - 1#usize = ok len1) :
@@ -41,10 +39,9 @@ inductive DiscardAckedDone (una : U64) (groups : Slice assemble.Run) :
   | le_one {head len : Usize} (le_one : ¬ len > 1#usize) :
       DiscardAckedDone una groups (head, len) (head, len)
   /-- Head group extends past `una`. -/
-  | unacked {head len : Usize} {slot : assemble.Run} {pr : flight.PacketRun}
+  | unacked {head len : Usize} {pr : flight.PacketRun}
       (gt_one : len > 1#usize)
-      (read_ok : Slice.index_usize groups head = ok slot)
-      (unpack_ok : flight.PacketRun.unpack slot = ok pr)
+      (load_ok : flight.load groups head = ok pr)
       (unacked : ¬ pr.end ≤ una) :
       DiscardAckedDone una groups (head, len) (head, len)
 
@@ -89,16 +86,15 @@ private theorem discard_loop_to_run (capacity : Usize) (una : U64) (groups : Sli
     · intro loop ih head len out h
       by_cases hgt : len > 1#usize
       · simp only [hgt, ↓reduceIte] at h
-        obtain ⟨slot, hread, h⟩ := Library.bind_ok_inv h
-        obtain ⟨pr, hunpack, h⟩ := Library.bind_ok_inv h
+        obtain ⟨pr, hload, h⟩ := Library.bind_ok_inv h
         by_cases hack : pr.end ≤ una
         · simp only [hack, ↓reduceIte] at h
           obtain ⟨h1, hidx, h⟩ := Library.bind_ok_inv h
           obtain ⟨l1, hsub, hrest⟩ := Library.bind_ok_inv h
-          exact .step (.pop hgt hread hunpack hack hidx hsub) (ih h1 l1 out hrest)
+          exact .step (.pop hgt hload hack hidx hsub) (ih h1 l1 out hrest)
         · simp only [hack, ↓reduceIte] at h
           cases Library.ok_inj h
-          exact .done (.unacked hgt hread hunpack hack)
+          exact .done (.unacked hgt hload hack)
       · simp only [hgt, ↓reduceIte] at h
         cases Library.ok_inj h
         exact .done (.le_one hgt)
@@ -116,15 +112,15 @@ private theorem discard_loop_of_run (capacity : Usize) (una : U64) (groups : Sli
     unfold flight.Flight.discard_acked_groups_loop
     match d with
     | .le_one (le_one := hle) => simp only [hle, ↓reduceIte]
-    | .unacked (gt_one := hgt) (read_ok := hread) (unpack_ok := hunpack) (unacked := hun) =>
-      simp only [hgt, ↓reduceIte, hread, bind_ok, hunpack, hun]
+    | .unacked (gt_one := hgt) (load_ok := hload) (unacked := hun) =>
+      simp only [hgt, ↓reduceIte, hload, bind_ok, hun]
   | step st _ ih =>
     subst hp
     unfold flight.Flight.discard_acked_groups_loop
     match st with
-    | .pop (gt_one := hgt) (read_ok := hread) (unpack_ok := hunpack) (acked := hack)
+    | .pop (gt_one := hgt) (load_ok := hload) (acked := hack)
         (next_head_ok := hidx) (next_len_ok := hsub) =>
-      simp only [hgt, ↓reduceIte, hread, bind_ok, hunpack, hack, hidx, hsub]
+      simp only [hgt, ↓reduceIte, hload, bind_ok, hack, hidx, hsub]
       exact ih rfl
 
 /-- The effect lemma of `Flight::discard_acked_groups`, the only proof that unfolds it. -/
@@ -164,20 +160,5 @@ theorem flight_discard_acked_groups_effect {E : Type _}
     | .trim (tail_live := htail) (is_some := ha) (as_ref_ok := href) (loop_run := hloop) =>
       simp only [htail, ↓reduceIte, ha, href, bind_ok,
         discard_loop_of_run self.capacity una _ hloop, uncurry_apply_pair]
-
-/-- Discarding acknowledged payload retains the separately stored FIN length. -/
-theorem flight_discard_acked_groups_fin_length {E : Type _}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {before after : flight.Flight E} {una : U64}
-    (run : flight.Flight.discard_acked_groups eR eM before una = ok after) :
-    after.fin_packet_len = before.fin_packet_len := by
-  cases (flight_discard_acked_groups_effect eR eM before una after).mp run with
-  | clear _ cleared =>
-    rw [flight_clear_groups_eq] at cleared
-    obtain rfl := Library.ok_inj cleared
-    rfl
-  | no_arena => rfl
-  | trim => rfl
 
 end TcpEffect

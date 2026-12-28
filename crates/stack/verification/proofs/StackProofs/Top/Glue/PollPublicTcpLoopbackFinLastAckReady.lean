@@ -16,7 +16,7 @@ namespace StackGlue.Poll
 structure LoopbackLastAckBeforeFin (row : LoopbackTcpRow) : Prop where
   cold : ColdMaskSound row
   sendRing : RingWf (bufLaw vecTcpStorageLaws) row.send_buffer
-  emptyFlight : ∀ iss una top text, FlightWf (runsLaw vecTcpStorageLaws) row.flight iss una top text
+  flight : RowFlightWf (runsLaw vecTcpStorageLaws) row
   sackedEmpty : row.sacked.len = 0#usize
   issCycle : seq.CYCLE.val ≤ row.incarnation.send.iss.val
   sendLimit : row.incarnation.send.next.val + 1 ≤ seq.LIMIT.val
@@ -75,13 +75,7 @@ theorem loopback_last_ack_server_inputs_of_native_fin
     have kept := congrArg (fun row : LoopbackTcpRow => row.incarnation.recv.next) frame.row
     exact kept
   have sackLen : sent.sacked.len = 0#usize := by rw [frame.row]; exact invariant.sackedEmpty
-  have flight : RowFlightWf (runsLaw vecTcpStorageLaws) sent := by
-    have prior : FlightWf (runsLaw vecTcpStorageLaws) before.flight sent.incarnation.send.iss.val
-        sent.incarnation.send.una.val sent.incarnation.send.max.val
-        (textStart sent + sent.send_buffer.len.val) := invariant.emptyFlight _ _ _ _
-    obtain ⟨tracked, record, valid⟩ := TcpLayerFlight.flight_record_fin_total 20#u64 false prior
-    rw [Result.ok_injective (record.symm.trans frame.flightCall)] at valid
-    exact valid
+  have flight := frame.flight_wf invariant.flight ready.drainedMax
   exact {
     advancing := {
       state := .inr (by rw [frame.state, ready.state])

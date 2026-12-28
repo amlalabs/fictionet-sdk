@@ -63,13 +63,13 @@ private theorem flight_first_after_loop_to_run {E : Type _}
     (self : flight.Flight E) (position : U64) :
     ∀ low high out,
       flight.Flight.first_after_loop eR eM self.arena self.capacity self.head self.len
-        self.tail self.retry_at self.retry_end self.pending_packet_end self.fin_packet_len self.retry_fin
+        self.tail self.retry_at self.retry_end self.pending_packet_end self.fin_packet_len self.fin_resent self.retry_fin
           position low high = ok out →
       FirstAfterRun eR eM self position low high out := by
   intro low high out h
   have hind : ∀ low high out,
       flight.Flight.first_after_loop eR eM self.arena self.capacity self.head self.len
-        self.tail self.retry_at self.retry_end self.pending_packet_end self.fin_packet_len self.retry_fin
+        self.tail self.retry_at self.retry_end self.pending_packet_end self.fin_packet_len self.fin_resent self.retry_fin
           position low high = ok out →
       FirstAfterRun eR eM self position low high out := by
     apply flight.Flight.first_after_loop.fixpoint_induct
@@ -100,12 +100,12 @@ private theorem flight_first_after_loop_of_run {E : Type _}
     (self : flight.Flight E) (position : U64) {low high out : Usize}
     (run : FirstAfterRun eR eM self position low high out) :
     flight.Flight.first_after_loop eR eM self.arena self.capacity self.head self.len
-      self.tail self.retry_at self.retry_end self.pending_packet_end self.fin_packet_len self.retry_fin
+      self.tail self.retry_at self.retry_end self.pending_packet_end self.fin_packet_len self.fin_resent self.retry_fin
           position low high = ok out := by
   have hind : ∀ {p : Usize × Usize},
       Loop.LoopWhile (FirstAfterStep eR eM self position) FirstAfterDone p out →
       flight.Flight.first_after_loop eR eM self.arena self.capacity self.head self.len
-        self.tail self.retry_at self.retry_end self.pending_packet_end self.fin_packet_len self.retry_fin
+        self.tail self.retry_at self.retry_end self.pending_packet_end self.fin_packet_len self.fin_resent self.retry_fin
           position p.1 p.2 = ok out := by
     intro p hrun
     clear run

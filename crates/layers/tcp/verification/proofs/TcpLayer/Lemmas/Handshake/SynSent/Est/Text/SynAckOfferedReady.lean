@@ -137,10 +137,10 @@ theorem heard_recv_cold {B E : Type} (iR : core.convert.AsRef B (Slice U8))
 private theorem sample_from_ack_recv_cold {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E)
-    (stamps : Option (U32 × U32)) (ack : U64)
-    (h : arrive.Conn.sample_from_ack iR iM eR eM c stamps ack = ok c') :
+    (stamps : Option (U32 × U32)) (una ack : U64)
+    (h : arrive.Conn.sample_from_ack iR iM eR eM c stamps una ack = ok c') :
     c'.incarnation.recv_cold = c.incarnation.recv_cold := by
-  obtain ⟨_, _, _, e⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM c c' stamps ack h
+  obtain ⟨_, _, _, e⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM c c' stamps _ ack h
   rw [e]
 
 /-- `arrive.Conn.syn_acked` keeps the receive record's cold half and leaves a
@@ -157,7 +157,7 @@ theorem syn_acked_ready {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   obtain ⟨s1b, hs1b, h⟩ := bind_ok_inv h
   obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
   obtain ⟨b, _, h⟩ := bind_ok_inv h
-  have r1 := sample_from_ack_recv_cold iR iM eR eM _ s1 _ _ hs1
+  have r1 := sample_from_ack_recv_cold iR iM eR eM _ s1 _ _ _ hs1
   obtain ⟨mask, hmeq⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ s1b hs1b
   have sound1b : ColdMaskSound s1b := by
     rw [hmeq] at hs1b ⊢

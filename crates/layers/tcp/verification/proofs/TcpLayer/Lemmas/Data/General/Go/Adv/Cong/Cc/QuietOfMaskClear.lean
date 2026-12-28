@@ -370,8 +370,6 @@ theorem advance_una_inner_ece_with_epoch {x d : conn.Conn B E} {ack : U64}
   obtain ⟨acked, _, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨y, hy, h⟩ := bind_ok_inv h
   have hy1 : CcKeep x y ∧ y.settings = x.settings ∧ y.send.max = x.send.max := by
@@ -399,6 +397,8 @@ theorem advance_una_inner_ece_with_epoch {x d : conn.Conn B E} {ack : U64}
     · rename_i hcond
       simp at hcond
   obtain ⟨pass, r, hc1, hk1, epoch⟩ := h1
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   let frame := fun row : conn.Conn B E =>
     row.congestion = x1.congestion ∧ ColdKeep x1 row ∧ row.ecn = x1.ecn ∧ row.cc.cubic = x1.cc.cubic
   have retime {before after : conn.Conn B E} {at_ : U64}

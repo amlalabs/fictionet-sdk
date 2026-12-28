@@ -36,7 +36,7 @@ theorem syn_acked_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
     (run : arrive.Conn.syn_acked iR iM eR eM row seg = ok next) : Keeps next row := by
   cases (syn_acked_effect iR iM eR eM row seg next).mp run with
   | drained _ sample refresh _ retransmit idle | armed _ sample refresh _ _ retransmit idle =>
-    have sampled := Keeps.of_frame (TcpLayerArrive.sample_from_ack_storage_frame iR iM eR eM true _ _ _ _ sample)
+    have sampled := Keeps.of_frame (TcpLayerArrive.sample_from_ack_storage_frame iR iM eR eM true _ _ _ _ _ sample)
     have refreshed := refresh_cold_mask_waiter refresh
     have armed := Keeps.of_frame (TcpLayerArrive.set_retransmit_storage_frame iR iM eR eM true _ _ _ retransmit)
     have prior := armed.trans (refreshed.trans sampled)

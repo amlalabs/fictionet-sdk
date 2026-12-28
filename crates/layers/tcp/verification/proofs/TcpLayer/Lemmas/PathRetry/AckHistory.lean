@@ -16,7 +16,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec
 open TcpLayerTopInv
-open TcpLayerFlight (FlightAcknowledgeOrigin)
+open TcpLayerFlight (FlightAcknowledgeOrigin groupAt_of_run)
 open TcpLayerTopHandshakeIcmpSpecs (FlightAtWireCut)
 
 set_option autoImplicit false
@@ -84,7 +84,7 @@ theorem FlightAtWireCut.of_acknowledge {law : PoolProofs.Lawful eR eM}
   · intro i pos indexed current
     dsimp only
     intro low high
-    obtain ⟨old, oldIndex, sameGroup⟩ := origin.groups i indexed
+    obtain ⟨old, oldIndex, sameGroup⟩ := groupAt_of_run origin.groups i indexed
     rw [sameGroup] at low high ⊢
     rw [lastTxOf_append_unsent agreed tr es _ unsent]
     exact history.dataLast old pos oldIndex (una.trans current) low high

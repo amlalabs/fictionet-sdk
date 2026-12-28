@@ -24,25 +24,25 @@ namespace TcpEffect
 /-- One left-shift step of `shift_groups_loop0` at index `at_`. -/
 inductive ShiftLeftStep (head capacity shift : Usize) :
     Usize → Slice assemble.Run → Slice assemble.Run → Prop
-  | mk {at_ src dst_off dst : Usize} {groups groups' : Slice assemble.Run} {r : assemble.Run}
+  | mk {at_ src dst_off dst : Usize} {groups groups' : Slice assemble.Run} {r : flight.PacketRun}
       (src_ok : flight.index head capacity at_ = ok src)
-      (read_ok : Slice.index_usize groups src = ok r)
+      (load_ok : flight.load groups src = ok r)
       (sub_ok : at_ - shift = ok dst_off)
       (dst_ok : flight.index head capacity dst_off = ok dst)
-      (upd_ok : Slice.update groups dst r = ok groups') :
+      (store_ok : flight.store groups dst r = ok groups') :
       ShiftLeftStep head capacity shift at_ groups groups'
 
 /-- One right-shift step of `shift_groups_loop1` from `(groups, at_)` to `(groups', at1)`. -/
 inductive ShiftRightStep (head capacity after_ shift : Usize) :
     (Slice assemble.Run × Usize) → (Slice assemble.Run × Usize) → Prop
-  | mk {at_ at1 src dst_off dst : Usize} {groups groups' : Slice assemble.Run} {r : assemble.Run}
+  | mk {at_ at1 src dst_off dst : Usize} {groups groups' : Slice assemble.Run} {r : flight.PacketRun}
       (gt : at_ > after_)
       (dec_ok : at_ - 1#usize = ok at1)
       (src_ok : flight.index head capacity at1 = ok src)
-      (read_ok : Slice.index_usize groups src = ok r)
+      (load_ok : flight.load groups src = ok r)
       (add_ok : at1 + shift = ok dst_off)
       (dst_ok : flight.index head capacity dst_off = ok dst)
-      (upd_ok : Slice.update groups dst r = ok groups') :
+      (store_ok : flight.store groups dst r = ok groups') :
       ShiftRightStep head capacity after_ shift (groups, at_) (groups', at1)
 
 /-- Termination of `shift_groups_loop1` when `¬ at_ > after_`. -/
@@ -102,8 +102,8 @@ private theorem shift_loop0_iff (head capacity len shift : Usize) :
       conv_lhs => unfold flight.shift_groups_loop0
       simp only [ha, ↓reduceIte]
       match hst with
-      | .mk (src_ok := hsrc) (read_ok := hread) (sub_ok := hsub)
-          (dst_ok := hdst) (upd_ok := hupd) =>
+      | .mk (src_ok := hsrc) (load_ok := hread) (sub_ok := hsub)
+          (dst_ok := hdst) (store_ok := hupd) =>
         simp only [hsrc, bind_ok, hread, hsub, hdst, hupd, ha1, hk]
 
 private theorem shift_loop1_to_run (head capacity after_ shift : Usize) :
@@ -152,8 +152,8 @@ private theorem shift_loop1_of_run (head capacity after_ shift : Usize)
     subst hp
     unfold flight.shift_groups_loop1
     match st with
-    | .mk (gt := hgt) (dec_ok := hdec) (src_ok := hsrc) (read_ok := hread)
-        (add_ok := hadd) (dst_ok := hdst) (upd_ok := hupd) =>
+    | .mk (gt := hgt) (dec_ok := hdec) (src_ok := hsrc) (load_ok := hread)
+        (add_ok := hadd) (dst_ok := hdst) (store_ok := hupd) =>
       simp only [hgt, ↓reduceIte, hdec, bind_ok, hsrc, hread, hadd, hdst, hupd]
       exact ih rfl
 

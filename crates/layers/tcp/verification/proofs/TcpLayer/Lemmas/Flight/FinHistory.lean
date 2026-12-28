@@ -10,43 +10,16 @@ set_option autoImplicit false
 
 namespace TcpLayerFlight
 
-/-- A committed FIN replaces its previous packet length and consumes the
-pending FIN. The selective FIN write also clears the current retry interval. -/
-structure RecordedFin {E : Type _} (after : flight.Flight E) (packetLen : U64)
-    (repaired : Bool) : Prop where
-  packetLength : after.fin_packet_len = packetLen
-  finConsumed : after.retry_fin = false
-  repairFinished : repaired = true → after.retry_end = 0#u64
-
-theorem flight_record_fin_history {E : Type _}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)} {before after : flight.Flight E}
-    {packetLen : U64} {repaired : Bool}
-    (run : flight.Flight.record_fin eR eM before packetLen repaired = ok after)
-    (configured : after.capacity ≠ 0#usize) : RecordedFin after packetLen repaired := by
-  cases (flight_record_fin_effect eR eM before packetLen repaired after).mp run with
-  | @mk ready _ =>
-    by_cases empty : ready.capacity = 0#usize
-    · rw [flight_recorded_fin_without_capacity ready packetLen repaired empty] at configured
-      exact (configured empty).elim
-    · cases repaired with
-      | false =>
-        rw [flight_recorded_fin_with_capacity ready packetLen empty]
-        exact ⟨rfl, rfl, fun impossible => nomatch impossible⟩
-      | true =>
-        rw [flight_recorded_fin_after_repair ready packetLen empty]
-        exact ⟨rfl, rfl, fun _ => rfl⟩
-
 private theorem flight_recorded_fin_preserves_wf {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lw : PoolProofs.Lawful eR eM} {ready : flight.Flight E}
-    (packetLen : U64) (repaired : Bool) {iss una maxBound textBound : Nat}
+    (packetLen : U64) (repaired : Bool) (resent : Bool) {iss una maxBound textBound : Nat}
     (prior : FlightWf lw ready iss una maxBound textBound)
-    (actual : ∀ arena, ready.arena = some arena → ready.capacity.val = (lw.view arena).length) :
-    FlightWf lw (flightRecordedFin ready packetLen repaired) iss una maxBound textBound := by
+    (actual : ∀ arena, ready.arena = some arena → ready.capacity.val = (lw.view arena).length / 2) :
+    FlightWf lw (flightRecordedFin ready packetLen repaired resent) iss una maxBound textBound := by
   by_cases configured : ready.capacity = 0#usize
-  · rw [flight_recorded_fin_without_capacity ready packetLen repaired configured]
+  · rw [flight_recorded_fin_without_capacity ready packetLen repaired resent configured]
     exact prior
   · have stored : FlightStoresFin lw ready := by
       have cap := prior.cap.cap_ok
@@ -57,42 +30,44 @@ private theorem flight_recorded_fin_preserves_wf {E : Type _}
         exact (configured (UScalar.eq_of_val_eq empty)).elim
       | some runs =>
         simp only [FlightStoresFin, arena]
-        rw [← actual runs arena]
-        exact Nat.pos_of_ne_zero (fun empty => configured (UScalar.eq_of_val_eq empty))
+        have half := actual runs arena
+        have some_place : ready.capacity.val ≠ 0 := fun empty =>
+          configured (UScalar.eq_of_val_eq empty)
+        omega
     have changed (retryFin : Bool) :
-        FlightWf lw { ready with fin_packet_len := packetLen, retry_fin := retryFin }
+        FlightWf lw { ready with fin_packet_len := packetLen, fin_resent := resent, retry_fin := retryFin }
           iss una maxBound textBound :=
         prior.of_marks prior.retry_end_le prior.retry_after_syn fun _ => stored
     cases repaired with
     | false =>
-      rw [flight_recorded_fin_with_capacity ready packetLen configured]
+      rw [flight_recorded_fin_with_capacity ready packetLen resent configured]
       exact changed false
     | true =>
-      rw [flight_recorded_fin_after_repair ready packetLen configured]
+      rw [flight_recorded_fin_after_repair ready packetLen resent configured]
       exact (changed ready.retry_fin).of_cancel_retry
 
 theorem flight_record_fin_total {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lw : PoolProofs.Lawful eR eM} {before : flight.Flight E}
-    (packetLen : U64) (repaired : Bool) {iss una maxBound textBound : Nat}
+    (packetLen : U64) (repaired : Bool) (resent : Bool) {iss una maxBound textBound : Nat}
     (prior : FlightWf lw before iss una maxBound textBound) :
-    ∃ after, flight.Flight.record_fin eR eM before packetLen repaired = ok after ∧
+    ∃ after, flight.Flight.record_fin eR eM before packetLen repaired resent = ok after ∧
       FlightWf lw after iss una maxBound textBound := by
   obtain ⟨ready, ensured, readyWf, _, _, _, _, _, _, _, _, actual⟩ := flight_ensure_capacity_total prior
-  refine ⟨flightRecordedFin ready packetLen repaired, ?_,
-    flight_recorded_fin_preserves_wf packetLen repaired readyWf actual⟩
-  exact (flight_record_fin_effect eR eM before packetLen repaired _).mpr (.mk ensured)
+  refine ⟨flightRecordedFin ready packetLen repaired resent, ?_,
+    flight_recorded_fin_preserves_wf packetLen repaired resent readyWf actual⟩
+  exact (flight_record_fin_effect eR eM before packetLen repaired resent _).mpr (.mk ensured)
 
 theorem flight_record_fin_capacity_of_storage {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lw : PoolProofs.Lawful eR eM} {before after : flight.Flight E}
-    {packetLen : U64} {repaired : Bool}
+    {packetLen : U64} {repaired resent : Bool}
     (prior : FlightCapWf lw before) (stored : FlightStoresFin lw before)
-    (run : flight.Flight.record_fin eR eM before packetLen repaired = ok after) :
+    (run : flight.Flight.record_fin eR eM before packetLen repaired resent = ok after) :
     after.capacity ≠ 0#usize := by
-  cases (flight_record_fin_effect eR eM before packetLen repaired after).mp run with
+  cases (flight_record_fin_effect eR eM before packetLen repaired resent after).mp run with
   | @mk ready capacity =>
     have configured : ready.capacity ≠ 0#usize := by
       cases capacity with
@@ -100,34 +75,25 @@ theorem flight_record_fin_capacity_of_storage {E : Type _}
       | init _ resolved =>
         cases (flight_initialize_capacity_effect eR eM before _).mp resolved with
         | no_arena arena => simp [FlightStoresFin, arena] at stored
-        | @with_arena arena bytes present observed =>
+        | @with_arena arena bytes half present observed halved =>
           have same := Library.ok_inj (observed.symm.trans (lw.as_ref arena))
           subst bytes
           simp only [FlightStoresFin, present] at stored
           intro empty
-          have value := congrArg UScalar.val empty
-          change (Slice.len (lw.view arena)).val = 0 at value
-          have length : (Slice.len (lw.view arena)).val = (lw.view arena).length := by
-            simp [Slice.len, Slice.length]
+          have value : half.val = 0 := congrArg UScalar.val empty
+          obtain ⟨whole, divides, divided⟩ :=
+            UScalar.div_spec (x := Slice.len (lw.view arena)) (y := 2#usize) (by decide)
+          obtain rfl := Library.ok_inj (halved.symm.trans divides)
+          have length : half.val = (lw.view arena).length / 2 := by
+            simpa [Slice.len, Slice.length] using divided
           omega
     cases repaired with
     | false =>
-      rw [flight_recorded_fin_with_capacity ready packetLen configured]
+      rw [flight_recorded_fin_with_capacity ready packetLen resent configured]
       exact configured
     | true =>
-      rw [flight_recorded_fin_after_repair ready packetLen configured]
+      rw [flight_recorded_fin_after_repair ready packetLen resent configured]
       exact configured
-
-/-- Sending the FIN in a nonempty selective retry strictly reduces the
-remaining interval, including when it contained no data to repair. -/
-theorem RecordedFin.repairShrinks {E : Type _} {before after : flight.Flight E} {packetLen : U64}
-    (committed : RecordedFin after packetLen true)
-    (outstanding : before.retry_at.val < before.retry_end.val) :
-    after.retry_end.val - after.retry_at.val < before.retry_end.val - before.retry_at.val := by
-  rw [committed.repairFinished rfl]
-  change 0 - after.retry_at.val < before.retry_end.val - before.retry_at.val
-  rw [Nat.zero_sub]
-  exact Nat.sub_pos_of_lt outstanding
 
 /-- Remaining bytes come first, with one final unit for an owed FIN repair. -/
 def flightRetryWork {E : Type _} (f : flight.Flight E) : Nat :=
@@ -165,12 +131,12 @@ It also clears the byte interval when the send finishes a selective repair. -/
 theorem flight_record_fin_retry_work {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)} {before after : flight.Flight E}
-    {packetLen : U64} {repaired : Bool}
-    (run : flight.Flight.record_fin eR eM before packetLen repaired = ok after) :
+    {packetLen : U64} {repaired resent : Bool}
+    (run : flight.Flight.record_fin eR eM before packetLen repaired resent = ok after) :
     flightRetryWork after ≤ flightRetryWork before ∧
       (after.capacity ≠ 0#usize → before.retry_fin = true →
         flightRetryWork after < flightRetryWork before) := by
-  cases (flight_record_fin_effect eR eM before packetLen repaired after).mp run with
+  cases (flight_record_fin_effect eR eM before packetLen repaired resent after).mp run with
   | @mk ready capacity =>
     obtain ⟨upper, cursor, fin⟩ := capacity.retry_fields
     have work : flightRetryWork ready = flightRetryWork before := by
@@ -178,15 +144,15 @@ theorem flight_record_fin_retry_work {E : Type _}
       rw [upper, cursor, fin]
     rw [← work]
     by_cases configured : ready.capacity = 0#usize
-    · rw [flight_recorded_fin_without_capacity ready packetLen repaired configured]
+    · rw [flight_recorded_fin_without_capacity ready packetLen repaired resent configured]
       exact ⟨Nat.le_refl _, fun positive _ => (positive configured).elim⟩
     · cases repaired with
       | false =>
-        rw [flight_recorded_fin_with_capacity ready packetLen configured]
+        rw [flight_recorded_fin_with_capacity ready packetLen resent configured]
         simp only [flightRetryWork, Bool.false_eq_true, ↓reduceIte, Nat.add_zero, ← fin]
         cases ready.retry_fin <;> simp
       | true =>
-        rw [flight_recorded_fin_after_repair ready packetLen configured]
+        rw [flight_recorded_fin_after_repair ready packetLen resent configured]
         simp only [flightRetryWork, Bool.false_eq_true, ↓reduceIte, Nat.add_zero, ← fin]
         simp only [show (0#u64 : U64).val = 0 from rfl, Nat.zero_sub, Nat.mul_zero]
         change 0 ≤ _ ∧ (_ → _)

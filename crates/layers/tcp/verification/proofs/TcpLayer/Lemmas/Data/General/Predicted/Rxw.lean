@@ -114,15 +114,26 @@ theorem sample_rxw (x d : conn.Conn B E) (echo : U32) (r : U64) (a : Bool) (b : 
     exact (TcpEffect.sample_effect iR iM eR eM _ _ echo r).mpr
       (.observed clock fresh (observe_rtt_rxw iR iM eR eM _ _ _ r a b observe))
 
-theorem sample_karn_rxw (x d : conn.Conn B E) (r : U64) (a : Bool) (b : U16)
-    (h : arrive.Conn.sample_karn iR iM eR eM x = ok (r, d)) :
-    arrive.Conn.sample_karn iR iM eR eM (rxw a b x) = ok (r, rxw a b d) := by
-  cases (TcpEffect.sample_karn_effect iR iM eR eM x d r).mp h with
-  | early before =>
-    exact (TcpEffect.sample_karn_effect iR iM eR eM _ _ _).mpr (.early before)
+theorem sample_sent_rxw (x d : conn.Conn B E) (sentAt r : U64) (a : Bool) (b : U16)
+    (h : arrive.Conn.sample_sent iR iM eR eM x sentAt = ok (r, d)) :
+    arrive.Conn.sample_sent iR iM eR eM (rxw a b x) sentAt = ok (r, rxw a b d) := by
+  cases (TcpEffect.sample_sent_effect iR iM eR eM x d sentAt r).mp h with
+  | early before => exact (TcpEffect.sample_sent_effect iR iM eR eM _ _ sentAt _).mpr (.early before)
   | observed after observe =>
-    exact (TcpEffect.sample_karn_effect iR iM eR eM _ _ r).mpr
+    exact (TcpEffect.sample_sent_effect iR iM eR eM _ _ sentAt r).mpr
       (.observed after (observe_rtt_rxw iR iM eR eM _ _ _ r a b observe))
+
+theorem sample_own_clock_rxw (x d : conn.Conn B E) (una ack r : U64) (a : Bool) (b : U16)
+    (h : arrive.Conn.sample_own_clock iR iM eR eM x una ack = ok (r, d)) :
+    arrive.Conn.sample_own_clock iR iM eR eM (rxw a b x) una ack = ok (r, rxw a b d) := by
+  refine (TcpEffect.sample_own_clock_effect iR iM eR eM _ _ una ack r).mpr ?_
+  cases (TcpEffect.sample_own_clock_effect iR iM eR eM x d una ack r).mp h with
+  | timed active reached sample =>
+    exact .timed active reached (sample_sent_rxw iR iM eR eM (TcpEffect.unkarned x) d _ r a b sample)
+  | passed skip old => exact .passed skip old
+  | resent skip new once => exact .resent skip new once
+  | fresh skip new once known sample =>
+    exact .fresh skip new once known (sample_sent_rxw iR iM eR eM x d _ r a b sample)
 
 private theorem rxw_rounded (x : conn.Conn B E) (ack : U64) (pass : Bool) (a : Bool) (b : U16) :
     rxw a b (TcpEffect.rounded x ack pass) = TcpEffect.rounded (rxw a b x) ack pass := by
@@ -132,25 +143,19 @@ private theorem rxw_sampled (x : conn.Conn B E) (pass : Bool) (r : U64) (a : Boo
     rxw a b (TcpEffect.sampled x pass r) = TcpEffect.sampled (rxw a b x) pass r := by
   unfold TcpEffect.sampled; split <;> rfl
 
-theorem sample_from_ack_rxw (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
+theorem sample_from_ack_rxw (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (una ack : U64)
     (a : Bool) (b : U16)
-    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
-    arrive.Conn.sample_from_ack iR iM eR eM (rxw a b x) stamps ack = ok (rxw a b d) := by
-  cases (TcpEffect.sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
-  | @echoed _ r _ _ _ first skip on carried sample =>
+    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps una ack = ok d) :
+    arrive.Conn.sample_from_ack iR iM eR eM (rxw a b x) stamps una ack = ok (rxw a b d) := by
+  refine (TcpEffect.sample_from_ack_effect iR iM eR eM _ _ stamps una ack).mpr ?_
+  cases (TcpEffect.sample_from_ack_effect iR iM eR eM x d stamps una ack).mp h with
+  | own first sample done =>
     rw [rxw_sampled]
-    exact (TcpEffect.sample_from_ack_effect iR iM eR eM _ _ stamps ack).mpr
-      (.echoed first skip on carried (rxw_rounded x ack _ a b ▸ sample_rxw iR iM eR eM _ _ _ r a b sample))
-  | unechoed first skip on none =>
-    rw [rxw_rounded]
-    exact (TcpEffect.sample_from_ack_effect iR iM eR eM _ _ stamps ack).mpr (.unechoed first skip on none)
-  | @timed _ r _ first active reached sample =>
+    exact .own first (rxw_rounded x ack _ a b ▸ sample_own_clock_rxw iR iM eR eM _ _ una ack _ a b sample) done
+  | echoed first none on carried sample =>
     rw [rxw_sampled]
-    exact (TcpEffect.sample_from_ack_effect iR iM eR eM _ _ stamps ack).mpr
-      (.timed first active reached (rxw_rounded x ack _ a b ▸ sample_karn_rxw iR iM eR eM _ _ r a b sample))
-  | untimed first skip off =>
-    rw [rxw_rounded]
-    exact (TcpEffect.sample_from_ack_effect iR iM eR eM _ _ stamps ack).mpr (.untimed first skip off)
+    exact .echoed first (rxw_rounded x ack _ a b ▸ sample_own_clock_rxw iR iM eR eM _ _ una ack _ a b none)
+      on carried (sample_rxw iR iM eR eM _ _ _ _ a b sample)
 
 theorem refresh_cold_mask_rxw (x d : conn.Conn B E) (a : Bool) (b : U16)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) :
@@ -381,7 +386,7 @@ theorem advance_una_cold_rxw (x d : conn.Conn B E) (una ack acked : U64)
   obtain ⟨r, hr, h⟩ := bind_ok_inv h
   refine bind_ok_step hr ?_
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  refine bind_ok_step (sample_from_ack_rxw iR iM eR eM _ _ _ _ a b hx1) ?_
+  refine bind_ok_step (sample_from_ack_rxw iR iM eR eM _ _ _ _ _ a b hx1) ?_
   dsimp only [rxw]
   obtain ⟨⟨r1, fast⟩, hr1, h⟩ := bind_ok_inv h
   refine bind_ok_step hr1 ?_
@@ -481,7 +486,7 @@ theorem advance_una_inner_rxw (x d : conn.Conn B E) (ack : U64) (stamps : Option
     arrive.Conn.advance_una_inner iR iM eR eM (rxw a b x) ack stamps ece = ok (rxw a b d) := by
   unfold arrive.Conn.advance_una_inner at h ⊢
   dsimp only [rxw]
-  obtain ⟨⟨f, fa⟩, hf, h⟩ := bind_ok_inv h
+  obtain ⟨fa, hf, h⟩ := bind_ok_inv h
   refine bind_ok_step hf ?_
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
   refine bind_ok_step hi ?_
@@ -494,10 +499,6 @@ theorem advance_una_inner_rxw (x d : conn.Conn B E) (ack : U64) (stamps : Option
   simp only [lift, bind_ok] at h ⊢
   obtain ⟨r, hr, h⟩ := bind_ok_inv h
   refine bind_ok_step hr ?_
-  obtain ⟨⟨fb, f1⟩, hfl, h⟩ := bind_ok_inv h
-  refine bind_ok_step hfl ?_
-  obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-  refine bind_ok_step hb1 ?_
   obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
   refine bind_ok_step hi2 ?_
   obtain ⟨x0, hx0, h⟩ := bind_ok_inv h
@@ -520,7 +521,7 @@ theorem advance_una_inner_rxw (x d : conn.Conn B E) (ack : U64) (stamps : Option
     · rename_i hc
       simp only [hc, Bool.false_eq_true, ↓reduceIte]
       obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
-      refine bind_ok_step (sample_from_ack_rxw iR iM eR eM _ _ _ _ a b hx2) ?_
+      refine bind_ok_step (sample_from_ack_rxw iR iM eR eM _ _ _ _ _ a b hx2) ?_
       dsimp only [rxw]
       obtain ⟨⟨r1, bb⟩, hr1, hx1⟩ := bind_ok_inv hx1
       refine bind_ok_step hr1 ?_
@@ -535,6 +536,10 @@ theorem advance_una_inner_rxw (x d : conn.Conn B E) (ack : U64) (stamps : Option
       · simp only [↓reduceIte] at hx1 ⊢
         exact recovery_ack_rxw iR iM eR eM _ _ _ _ a b hx1
   · dsimp only [rxw]
+    obtain ⟨⟨fb, f1⟩, hfl, h⟩ := bind_ok_inv h
+    refine bind_ok_step hfl ?_
+    obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
+    refine bind_ok_step hb1 ?_
     simp only [TcpEffect.allAckedDue_eq, TcpEffect.inFlightDue_eq, bind_ok, uncurry_apply_pair] at h ⊢
     split at h
     · rename_i hg

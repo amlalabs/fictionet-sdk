@@ -62,6 +62,8 @@ import TcpLayer.Effect.Output.Options
 import Library
 import TcpLayer.Effect.Arrive.ObserveRtt
 import TcpLayer.Effect.Arrive.SampleKarn
+import TcpLayer.Effect.Arrive.SampleOwnClock
+import TcpLayer.Effect.Conn.SendingFinAt
 import TcpLayer.Effect.Arrive.SampleFromAck
 import TcpLayer.Effect.Arrive.Reset
 
@@ -353,7 +355,7 @@ theorem arm_idle_update {B E : Type}
 
 /-- RFC 6298 §3 and RFC 9293 §3.8.1 (MUST-18, `RttSamplesOk`):
 - `sent_karn`: clears `karn.active` on any retransmission (`seq < prev_max`);
-  arms `{ seq := end, sent_at := now, active := true }` on a fresh segment when
+  arms it (`seq := end`, `sent_at := now`) on a fresh segment when
   no Karn measurement is active and Timestamps are `Off`.
 - `sample_karn`: clears `karn.active`; when `now ≥ sent_at`, passes a
   non-retransmitted, non-timestamp-disambiguated `TcpSample` (with RTT
@@ -361,20 +363,27 @@ theorem arm_idle_update {B E : Type}
   leaves `rtt` unchanged when `now < sent_at`.
 - `sample_from_ack`: when `agreed.stamps = .Off` and `karn.active = true` and
   `ack ≥ karn.seq`, invokes `sample_karn` and clears `karn.active`; when
-  `agreed.stamps = .Off` and `karn.active = false` (e.g. after a retransmission
-  cleared it), leaves the connection untouched so retransmitted segments never
-  produce RTT samples. In both, the congestion state alone may differ: HyStart++
-  ends its round there when the ACK passes it (RFC 9406 §4.2). -/
+  `agreed.stamps = .Off` and no timed segment is covered (e.g. after a
+  retransmission cleared `karn.active`), samples the segment that the packet
+  table shows to have gone once (`flight.sent_once`). It takes no sample only
+  when the ACK does not pass what was sent by the last sample, when
+  `flight.sent_once` gives no time, or when that time is ahead of `now`.
+  `TcpLayerFlight.sent_once_rfc` says exactly when it gives a time, and
+  `TcpLayerFlight.sent_once_history_rfc` that the time is that of a segment
+  sent once. So retransmitted segments never produce RTT samples. A segment
+  sent once may give none: a full table lets small packets go. The congestion state may
+  differ too: HyStart++ ends its round when the ACK passes it (RFC 9406 §4.2). -/
 theorem karn_rtt_rfc {B E : Type} {Message : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c_sent c_karn c_ack : conn.Conn B E)
-    (s e prev_max now ack rtt : U64) (stamps : Option (U32 × U32))
+    (s e prev_max now una ack rtt : U64) (stamps : Option (U32 × U32))
     (h_sent : output.Conn.sent_karn iR iM eR eM c s e prev_max now = ok c_sent)
     (h_karn : arrive.Conn.sample_karn iR iM eR eM c = ok (rtt, c_karn))
-    (h_ack : arrive.Conn.sample_from_ack iR iM eR eM c stamps ack = ok c_ack) :
+    (h_ack : arrive.Conn.sample_from_ack iR iM eR eM c stamps una ack = ok c_ack) :
     (s.val < prev_max.val → c_sent.incarnation.karn.active = false) ∧
     (prev_max.val ≤ s.val → c.incarnation.karn.active = false → c.incarnation.agreed.stamps = .Off →
-      c_sent.incarnation.karn = { seq := e, sent_at := now, active := true }) ∧
+      c_sent.incarnation.karn =
+        { c.incarnation.karn with seq := e, sent_at := now, active := true }) ∧
     (c_karn.incarnation.karn.active = false ∧
       (c.now.val < c.incarnation.karn.sent_at.val → c_karn.incarnation.rtt = c.incarnation.rtt) ∧
       (c.incarnation.karn.sent_at.val ≤ c.now.val →
@@ -387,7 +396,28 @@ theorem karn_rtt_rfc {B E : Type} {Message : Type}
       c_ack = { c_karn with incarnation.congestion := c_ack.incarnation.congestion } ∧
         c_ack.incarnation.karn.active = false) ∧
     (c.incarnation.agreed.stamps = .Off → (c.incarnation.karn.active = false ∨ ack.val < c.incarnation.karn.seq.val) →
-      c_ack = { c with incarnation.congestion := c_ack.incarnation.congestion }) := by
+      ∃ fin_at, conn.Sending.fin_at c.incarnation.send = ok fin_at ∧
+      ((ack.val ≤ c.incarnation.karn.measured.val ∨
+          (∃ sent_at, flight.Flight.sent_once eR eM c.flight una ack fin_at = ok sent_at ∧
+            (sent_at = flight.RESENT ∨ c.now.val < sent_at.val))) ∧
+        c_ack = { c with incarnation.congestion := c_ack.incarnation.congestion } ∨
+      ∃ sent_at, c.incarnation.karn.measured.val < ack.val ∧
+        flight.Flight.sent_once eR eM c.flight una ack fin_at = ok sent_at ∧
+        sent_at ≠ flight.RESENT ∧ sent_at.val ≤ c.now.val ∧
+        fictionet_core.rtt.Tcp.observe c.incarnation.rtt_config c.incarnation.rtt
+          { sent_at, acknowledged_at := c.now, retransmitted := false,
+            timestamp_disambiguated := false } = ok c_ack.incarnation.rtt ∧
+        c_ack = { c with
+          incarnation.congestion := c_ack.incarnation.congestion,
+          incarnation.rtt := c_ack.incarnation.rtt,
+          incarnation.min_rtt_sample := c_ack.incarnation.min_rtt_sample,
+          incarnation.karn.measured := c.incarnation.send.max })) := by
+  have asked (hoff : c.incarnation.agreed.stamps = .Off) : ∃ pass r y,
+      arrive.Conn.sample_own_clock iR iM eR eM (TcpEffect.rounded c ack pass) una ack = ok (r, y) ∧
+      c_ack = TcpEffect.sampled y pass r := by
+    cases (TcpEffect.sample_from_ack_effect iR iM eR eM c c_ack stamps una ack).mp h_ack with
+    | own _ sample => exact ⟨_, _, _, sample, rfl⟩
+    | echoed _ _ on => rw [hoff] at on; cases on
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro hlt
     rw [TcpEffect.sent_karn_retransmit_eq iR iM eR eM c s e prev_max now hlt] at h_sent
@@ -407,14 +437,13 @@ theorem karn_rtt_rfc {B E : Type} {Message : Type}
       cases (TcpEffect.observe_rtt_effect iR iM eR eM _ _ _ _).mp observe with
       | run _ ht => exact ⟨rfl, fun hlt' => by omega, fun _ => ⟨ht, rfl⟩⟩
   · intro hoff hact hge
-    cases (TcpEffect.sample_from_ack_effect iR iM eR eM c c_ack stamps ack).mp h_ack with
-    | echoed _ _ on => rw [hoff] at on; cases on
-    | unechoed _ _ on => rw [hoff] at on; cases on
-    | untimed _ skip _ =>
-      rcases skip with s | s
-      · rw [hact] at s; cases s
-      · have : ack.val < c.incarnation.karn.seq.val := s; omega
-    | timed _ _ _ sample =>
+    obtain ⟨_, _, _, own, rfl⟩ := asked hoff
+    cases (TcpEffect.sample_own_clock_effect iR iM eR eM _ _ una ack _).mp own with
+    | passed skip | resent skip | fresh skip =>
+      rcases skip with idle | short
+      · exact absurd (hact.symm.trans idle) (by decide)
+      · exact absurd hge (Nat.not_le.mpr short)
+    | timed _ _ sample =>
       cases (TcpEffect.sample_karn_effect iR iM eR eM _ _ _).mp sample with
       | early before =>
         cases (TcpEffect.sample_karn_effect iR iM eR eM c c_karn rtt).mp h_karn with
@@ -437,16 +466,29 @@ theorem karn_rtt_rfc {B E : Type} {Message : Type}
               unfold TcpEffect.sampled TcpEffect.rounded
               split <;> split <;> exact ⟨rfl, rfl⟩
   · intro hoff hor
-    cases (TcpEffect.sample_from_ack_effect iR iM eR eM c c_ack stamps ack).mp h_ack with
-    | echoed _ _ on => rw [hoff] at on; cases on
-    | unechoed _ _ on => rw [hoff] at on; cases on
-    | timed _ active reached =>
-      rcases hor with s | s
-      · rw [active] at s; cases s
-      · have : c.incarnation.karn.seq.val ≤ ack.val := reached; omega
-    | untimed =>
-      unfold TcpEffect.rounded
-      split <;> rfl
+    obtain ⟨_, _, _, own, rfl⟩ := asked hoff
+    refine ⟨_, TcpEffect.sending_fin_at_eq _, ?_⟩
+    cases (TcpEffect.sample_own_clock_effect iR iM eR eM _ _ una ack _).mp own with
+    | timed active reached =>
+      rcases hor with idle | short
+      · exact absurd (active.symm.trans idle) (by decide)
+      · exact absurd reached (Nat.not_le.mpr short)
+    | passed _ old => exact .inl ⟨.inl old, by unfold TcpEffect.sampled; split <;> rfl⟩
+    | resent _ _ once =>
+      exact .inl ⟨.inr ⟨_, once, .inl rfl⟩, by unfold TcpEffect.sampled; split <;> rfl⟩
+    | fresh _ new once known sample =>
+      cases (TcpEffect.sample_sent_effect iR iM eR eM _ _ _ _).mp sample with
+      | early before =>
+        exact .inl ⟨.inr ⟨_, once, .inr before⟩, by unfold TcpEffect.sampled; split <;> rfl⟩
+      | observed after observe =>
+        cases (TcpEffect.observe_rtt_effect iR iM eR eM _ _ _ _).mp observe with
+        | run _ taken =>
+          refine .inr ⟨_, Nat.not_le.mp new, once, known,
+            Nat.not_lt.mp after, ?_, ?_⟩ <;> unfold TcpEffect.sampled <;> split
+          · exact taken
+          · exact taken
+          · rfl
+          · rfl
 
 /-! ## Gap 3: IP fields — Diffserv/TOS and TTL/Hop Limit -/
 

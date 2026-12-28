@@ -74,7 +74,7 @@ def arrive.Conn.advance_una_cold
             },
           reopen := { self1.reopen with from_tw := false },
           sacked := r
-      } stamps ack
+      } stamps una ack
   let (r1, was_fast) ←
     match self2.incarnation.congestion.recovery with
     | congestion.Recovery.None => _root_.Counted.C.pure (congestion.Recovery.None, false)

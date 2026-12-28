@@ -191,6 +191,7 @@ theorem seated_final_procRowOk
       timers.old_iff timers.old_kaf timers.old_os timers.old_lh timers.old_ps
       recv.hlo recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst (TcpLayerOldSyn.past_of_no_syn hsyn) hack
       (fun _ => recv.hfin0) hverd recv.hrfin recv.hnoKept hbytes hgo hrun timers.old_cfg.2
+      (by rw [now0]; exact hclock)
   have hecn : EcnHoldClock c' s'.clock :=
     TcpLayerTopHandshakeSynRecvGoOpen.synRecv_go_ecn_hold_clock st0 wf recv.hfin0 recv.hlo
       recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst (TcpLayerOldSyn.past_of_no_syn hsyn) hack hverd recv.hrfin

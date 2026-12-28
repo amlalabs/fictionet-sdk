@@ -162,7 +162,7 @@ theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
     (hiu : c.state = .Established → c.send.iss.val < c.send.una.val) :
     (c.send.iss.val < c.send.una.val → c.send.una.val < ack.val →
-      AckAdvancingKarn c c2 ack ∧ AckRttObservation iR iM eR eM c sg.stamps ack c2.rtt env.rtt_valid) ∧
+      AckAdvancingKarn c c2 ack ∧ AckRttObservation iR iM eR eM c sg.stamps c.incarnation.send.una ack c2.rtt env.rtt_valid) ∧
     (c.send.una.val < ack.val → ack = c.send.max →
       (c.ecn.timer_hold = true ∨ c2.ecn.timer_hold = true) →
       FullAckHeldTimer c c2) ∧

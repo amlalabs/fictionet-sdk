@@ -35,7 +35,7 @@ open TcpLayerTopFrame (Fld)
 open TcpLayerTopDataGeneralProcEvs
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
-open TcpLayerTopRowsInvPlus (RowRecords TcpTopInvPlus)
+open TcpLayerTopRowsInvPlus (RowRecords LiveRecords TcpTopInvPlus)
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -60,13 +60,13 @@ theorem peerFin_hpr_off {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c)
-    (four : HasFourTuple c.state) (hrec : RowRecords deviceMtu (runsLaw laws) c inc) :
+    (four : HasFourTuple c.state) (hrec : LiveRecords deviceMtu (runsLaw laws) c inc) :
     c.idle = .Off → c.probes_unanswered = 0#u8 := by
   intro hid
   have wf0 := slotWf_of_rowsInv hRows hslot
   unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
   have o_iff := wf0.idle_off_iff
-  exact hrec.2.1.ka_off_probes four (o_iff.mp hid).1
+  exact hrec.records.2.1.ka_off_probes four (o_iff.mp hid).1
 
 end LeafResidual
 

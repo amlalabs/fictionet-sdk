@@ -49,7 +49,7 @@ theorem flight_oversized_total {E : Type _}
   set cursor := greater from_ una_
   have hcur_ok : seq.max64 from_ una_ = ok cursor := max64_eq from_ una_
   have hcurv : cursor.val = max from_.val una_.val := greater_val from_ una_
-  obtain ⟨off0, hoff0, hoff0_le, _, hoff0_gt⟩ := flight_first_after_total hwf hlim cursor
+  obtain ⟨off0, hoff0, hoff0_le, _, hoff0_gt⟩ := flight_first_after_total hwf cursor
   suffices hloop : ∀ (d : Nat) (offset : Usize), f.len.val - offset.val ≤ d →
       offset.val ≤ f.len.val →
       (∀ i, offset.val ≤ i → i < f.len.val → cursor.val < (flightGroupAt lw f i).2.1) →
@@ -73,7 +73,7 @@ theorem flight_oversized_total {E : Type _}
     intro offset hd hle hgt_all
     by_cases hlt : offset < f.len
     · have hltv : offset.val < f.len.val := hlt
-      obtain ⟨g, hgrp, hgv⟩ := flight_group_total hwf hlim offset hltv
+      obtain ⟨g, hgrp, hgv⟩ := flight_group_total hwf offset hltv
       have hgw := hwf.groups_wf offset.val hltv
       rw [← hgv] at hgw
       dsimp only [PacketGroupWf] at hgw

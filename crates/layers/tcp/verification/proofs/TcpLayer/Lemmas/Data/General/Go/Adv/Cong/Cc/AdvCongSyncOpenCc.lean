@@ -87,7 +87,7 @@ theorem advance_una_inner_cc {x d : conn.Conn B E} {ack : U64}
       (∀ at' : U64, x.send.fin = .Sent at' →
         bytes.val ≤ at'.val - max x.send.una.val (x.send.iss.val + 1)) := by
   unfold arrive.Conn.advance_una_inner at h
-  obtain ⟨⟨f, fa⟩, hfa, h⟩ := bind_ok_inv h
+  rw [TcpEffect.sending_fin_at_eq, bind_ok] at h
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
   obtain ⟨ts, hts, h⟩ := bind_ok_inv h
   obtain ⟨te, hte, h⟩ := bind_ok_inv h
@@ -106,24 +106,18 @@ theorem advance_una_inner_cc {x d : conn.Conn B E} {ack : U64}
   have hbytesFin : ∀ at' : U64, x.send.fin = .Sent at' →
       acked.val ≤ at'.val - max x.send.una.val (x.send.iss.val + 1) := by
     intro at' hs
-    have hs' : x.incarnation.send.fin = .Sent at' := hs
-    rw [hs'] at hfa
-    simp only [Result.ok.injEq, Prod.mk.injEq] at hfa
-    have hfa' : fa = at' := hfa.2.symm
-    subst hfa'
+    rw [show x.incarnation.send.fin = .Sent at' from hs] at hte
     have e := UScalar.add_equiv x.incarnation.send.iss 1#u64
     rw [hi] at e
     simp only [Result.match.ok] at e
     have hiv : i.val = x.incarnation.send.iss.val + (1#u64 : U64).val := e.2.1
     have h1 : (1#u64 : U64).val = 1 := rfl
     have hts' := TcpEffect.max64_val hts
-    have hte' := TcpEffect.min64_val hte
+    have hte' : te.val = min ack.val at'.val := TcpEffect.min64_val hte
     have hac := TcpLayerScoreboard.sub0_val hacked
-    show acked.val ≤ fa.val - max x.incarnation.send.una.val (x.incarnation.send.iss.val + 1)
+    show acked.val ≤ at'.val - max x.incarnation.send.una.val (x.incarnation.send.iss.val + 1)
     omega
   simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨y, hy, h⟩ := bind_ok_inv h
@@ -193,6 +187,8 @@ theorem advance_una_inner_cc {x d : conn.Conn B E} {ack : U64}
       · rw [hreno] at hcub
         cases hcub
   obtain ⟨pass, r, cg, hcg, hc1, hk1, he1, hz1, hcall1, reno1⟩ := h1
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   refine ⟨acked, pass, r, cg, hcg, ?_⟩
   let frame := fun row : conn.Conn B E =>
     row.congestion = x1.congestion ∧ ColdKeep x1 row ∧ row.ecn = x1.ecn ∧ row.cc = x1.cc

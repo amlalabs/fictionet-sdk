@@ -39,7 +39,18 @@ def arrive.Conn.observe_rtt
       self
         with
         incarnation :=
-          { self.incarnation with rtt := t, min_rtt_sample := (some i) }
+          {
+            self.incarnation
+              with
+              rtt := t,
+              min_rtt_sample := (some i),
+              karn :=
+                {
+                  self.incarnation.karn
+                    with
+                    measured := self.incarnation.send.max
+                }
+          }
     })
 
 theorem arrive.Conn.observe_rtt.up

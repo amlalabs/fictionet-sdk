@@ -3,7 +3,7 @@ module
 public import FictionetLayerTcp.Groups.arrive_Conn_sample_from_ack
 import all FictionetLayerTcp.Groups.arrive_Conn_sample_from_ack
 public import FictionetLayerTcpCounted.arrive_Conn_sample
-public import FictionetLayerTcpCounted.arrive_Conn_sample_karn
+public import FictionetLayerTcpCounted.arrive_Conn_sample_own_clock
 public import FictionetLayerTcpCounted.congestion_CSS_ROUNDS
 public import FictionetLayerTcpCounted.congestion_MIN_RTT_THRESH
 public import CoreProofs.Lemmas.CountedBound
@@ -24,7 +24,7 @@ def arrive.Conn.sample_from_ack
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (stamps : Option (Std.U32 × Std.U32))
-  (ack : Std.U64) :
+  (una : Std.U64) (ack : Std.U64) :
   C (conn.Conn B E)
   := counted_do
   _root_.Counted.tick.{0}
@@ -35,76 +35,68 @@ def arrive.Conn.sample_from_ack
       congestion.hystart_round self.incarnation.congestion ack
         self.incarnation.send.max
     else _root_.Counted.C.pure self.incarnation.congestion
-  let (self1, rtt) ←
-    if self.incarnation.karn.active && (ack >= self.incarnation.karn.seq)
+  let (rtt, self1) ←
+    arrive.Conn.sample_own_clock coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
+      { self with incarnation := { self.incarnation with congestion := c } }
+      una ack
+  let (s, b) ←
+    match self1.incarnation.agreed.stamps with
+    | conn.Stamps.Off => _root_.Counted.C.pure (conn.Stamps.Off, false)
+    | conn.Stamps.On => _root_.Counted.C.pure (conn.Stamps.On, true)
+  let (self2, rtt1) ←
+    if (rtt = congestion.NO_RTT) && b
     then
-      counted_do
-      let (rtt1, self2) ←
-        arrive.Conn.sample_karn coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          { self with incarnation := { self.incarnation with congestion := c }
-          }
-      _root_.Counted.C.pure (self2, rtt1)
-    else
-      counted_do
-      let (s, b) ←
-        match self.incarnation.agreed.stamps with
-        | conn.Stamps.Off => _root_.Counted.C.pure (conn.Stamps.Off, false)
-        | conn.Stamps.On => _root_.Counted.C.pure (conn.Stamps.On, true)
-      if b
-      then
-        match stamps with
-        | none =>
-          _root_.Counted.C.pure
-            ({
-               self
-                 with
-                 incarnation :=
-                   {
-                     self.incarnation
-                       with
-                       agreed := { self.incarnation.agreed with stamps := s },
-                       congestion := c
-                   }
-             }, congestion.NO_RTT)
-        | some p =>
-          let (_, echo) := p
-          let (rtt1, self2) ←
-            arrive.Conn.sample coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              {
-                self
-                  with
-                  incarnation :=
-                    {
-                      self.incarnation
-                        with
-                        agreed := { self.incarnation.agreed with stamps := s },
-                        congestion := c
-                    }
-              } echo
-          _root_.Counted.C.pure (self2, rtt1)
-      else
+      match stamps with
+      | none =>
         _root_.Counted.C.pure
           ({
-             self
+             self1
                with
                incarnation :=
                  {
-                   self.incarnation
+                   self1.incarnation
                      with
-                     agreed := { self.incarnation.agreed with stamps := s },
-                     congestion := c
+                     agreed := { self1.incarnation.agreed with stamps := s }
                  }
-           }, congestion.NO_RTT)
-  if (ack > i) && (rtt != congestion.NO_RTT)
+           }, rtt)
+      | some p =>
+        counted_do
+        let (_, echo) := p
+        let (rtt2, self3) ←
+          arrive.Conn.sample coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self1
+                with
+                incarnation :=
+                  {
+                    self1.incarnation
+                      with
+                      agreed := { self1.incarnation.agreed with stamps := s }
+                  }
+            } echo
+        _root_.Counted.C.pure (self3, rtt2)
+    else
+      _root_.Counted.C.pure
+        ({
+           self1
+             with
+             incarnation :=
+               {
+                 self1.incarnation
+                   with
+                   agreed := { self1.incarnation.agreed with stamps := s }
+               }
+         }, rtt)
+  if (ack > i) && (rtt1 != congestion.NO_RTT)
   then
-    let c1 ← congestion.hystart_sample self1.incarnation.congestion rtt
+    let c1 ← congestion.hystart_sample self2.incarnation.congestion rtt1
     _root_.Counted.C.pure
-      { self1 with incarnation := { self1.incarnation with congestion := c1 } }
-  else _root_.Counted.C.pure self1
+      { self2 with incarnation := { self2.incarnation with congestion := c1 } }
+  else _root_.Counted.C.pure self2
 
 theorem arrive.Conn.sample_from_ack.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -112,10 +104,10 @@ theorem arrive.Conn.sample_from_ack.up
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (stamps : Option (Std.U32 × Std.U32))
-  (ack : Std.U64)  :
-    Up (fictionet_layer_tcp.arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self stamps ack) (arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self stamps ack) := by
+  (una : Std.U64) (ack : Std.U64)  :
+    Up (fictionet_layer_tcp.arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self stamps una ack) (arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self stamps una ack) := by
   have := @fictionet_layer_tcp.Counted.congestion.hystart_round.up
-  have := @fictionet_layer_tcp.Counted.arrive.Conn.sample_karn.up
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.sample_own_clock.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.sample.up
   have := @fictionet_layer_tcp.Counted.congestion.hystart_sample.up
   unfold fictionet_layer_tcp.arrive.Conn.sample_from_ack arrive.Conn.sample_from_ack
@@ -127,10 +119,10 @@ theorem arrive.Conn.sample_from_ack.down
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (stamps : Option (Std.U32 × Std.U32))
-  (ack : Std.U64)  :
-    Down (fictionet_layer_tcp.arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self stamps ack) (arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self stamps ack) := by
+  (una : Std.U64) (ack : Std.U64)  :
+    Down (fictionet_layer_tcp.arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self stamps una ack) (arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self stamps una ack) := by
   have := @fictionet_layer_tcp.Counted.congestion.hystart_round.down
-  have := @fictionet_layer_tcp.Counted.arrive.Conn.sample_karn.down
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.sample_own_clock.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.sample.down
   have := @fictionet_layer_tcp.Counted.congestion.hystart_sample.down
   unfold fictionet_layer_tcp.arrive.Conn.sample_from_ack arrive.Conn.sample_from_ack
@@ -142,10 +134,8 @@ theorem arrive.Conn.sample_from_ack.erase
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (stamps : Option (Std.U32 × Std.U32))
-  (ack : Std.U64)  :
-    Erases (fictionet_layer_tcp.arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self stamps ack) (arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self stamps ack) :=
-  Erases.of (arrive.Conn.sample_from_ack.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self stamps ack) (arrive.Conn.sample_from_ack.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self stamps ack)
+  (una : Std.U64) (ack : Std.U64)  :
+    Erases (fictionet_layer_tcp.arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self stamps una ack) (arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self stamps una ack) :=
+  Erases.of (arrive.Conn.sample_from_ack.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self stamps una ack) (arrive.Conn.sample_from_ack.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self stamps una ack)
 
 end fictionet_layer_tcp.Counted
-
-counted_cost fictionet_layer_tcp.Counted.arrive.Conn.sample_from_ack

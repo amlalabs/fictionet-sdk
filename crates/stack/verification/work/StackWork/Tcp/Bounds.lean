@@ -32,12 +32,13 @@ and `R + 4`. Each term:
 * `1353 * E`: the text taken in order joins the held early runs and holds
   out-of-order text among them, `165` a run in each arm, `33` in a SYN-SENT
   arrival;
-* `144 * F`: the acknowledged flight groups discarded, `18` a group in each
-  arm;
+* `1599 * F`: the acknowledged flight groups discarded, `18` a group in each
+  arm, and the flight table read for the time a segment went, once, `180` a
+  group in each arm and `15` in a SYN-SENT arrival;
 * `303 * L` and `82 * E * L`: the segment's text written into the receive
   buffer, around each early run it overlaps (one copy of at most `L` octets
   for each run, and one more);
-* `57956`: the fixed steps, the sizes' growth (`E + 1`, `R + 4`) included,
+* `68389`: the fixed steps, the sizes' growth (`E + 1`, `R + 4`) included,
   the floor a peer's MSS option is raised to (`conn::floored_send_mss`), the
   pacing of the reply to an empty segment past a closed window, CUBIC's
   one cut of a window of data and its application-limited time, the ECN
@@ -51,13 +52,13 @@ and `R + 4`. Each term:
 The buffers' sizes (`S`, `V`) do not enter: the step copies only the
 segment's text. -/
 def arriveRowBound (R E F _S _V L : Nat) : Nat :=
-  57956 + 3112 * R + 1353 * E + 144 * F + 303 * L + 82 * E * L
+  68389 + 3112 * R + 1353 * E + 1599 * F + 303 * L + 82 * E * L
 
 /-! ## Arrive-host lane -/
 
 /-- SND.UNA's advance on a row (`arrive.Conn.advance_una`): walks of its `R`
 scoreboard runs and its `F` flight groups. -/
-def advanceUnaBound (R F : Nat) : Nat := 324 + 29 * R + 3 * F
+def advanceUnaBound (R F : Nat) : Nat := 507 + 29 * R + 33 * F
 
 /-- Each row-level step of an arrival: the row step (`arriveRowBound`),
 SND.UNA's advance on the header-predicted path (`advanceUnaBound`), and a SYN
@@ -163,15 +164,15 @@ reset, or the row's segment with its SACK blocks (the `E` early runs) and its
 text copied from the send buffer, then the row updated as sent: a
 retransmission or repair in the flight table (its `F` groups), a resend
 checked against the scoreboard (its `R` runs), the new text recorded. -/
-def emitBound (F R E L : Nat) : Nat := 21000 + 30 * F + 3 * R + 8 * E + 100 * L
+def emitBound (F R E L : Nat) : Nat := 21000 + 42 * F + 3 * R + 8 * E + 100 * L
 
 /-- `unsent`: the segment `prepare` chose dropped: an owed reset, or the row
 updated as if sent (its `F` flight groups, its `R` SACKed runs) and refused. -/
-def unsentBound (F R : Nat) : Nat := 10000 + 30 * F + 3 * R
+def unsentBound (F R : Nat) : Nat := 10000 + 42 * F + 3 * R
 
 /-- `Tcp.too_large_chosen`: the chosen row's segment size lowered to the
 path's, then, unless that shrank it, the segment dropped as unsent. -/
-def tooLargeChosenBound (F R : Nat) : Nat := 10000 + 30 * F + 3 * R
+def tooLargeChosenBound (F R : Nat) : Nat := 10000 + 42 * F + 3 * R
 
 /-! ## Prepare lane -/
 

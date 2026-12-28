@@ -193,6 +193,21 @@ structure LastRecords (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type}
   retry : RowRetry lwE row L := by retry_kept
   expiry : LastExpiry row L := by expiry_kept
 
+/-- What a step reads of a live row against its last log: the row records and the path retry. -/
+structure LiveRecords (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
+  records : RowRecords deviceMtu lwE row inc
+  retry : HasFourTuple row.state →
+    TcpLayerPathRetry.RowPathRetry lwE row inc.agreed (entries inc.log)
+
+theorem LastRecords.live {deviceMtu : Aeneas.Std.U32} {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {L : List (Inc Msg)} {inc : Inc Msg}
+    (held : LastRecords deviceMtu lwE row L) (last : L.getLast? = some inc) :
+    LiveRecords deviceMtu lwE row inc :=
+  ⟨held.last inc last, fun four => held.retry four inc last⟩
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Every row in a slot has its records against its record, and a CLOSED row says how the

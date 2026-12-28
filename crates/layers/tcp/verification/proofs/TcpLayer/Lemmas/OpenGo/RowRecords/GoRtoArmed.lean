@@ -427,11 +427,11 @@ theorem ack_karnUnsampled (k : TailKeep c2 c')
   obtain ⟨-, -, -, hag2, -, -, -, smax, -⟩ :=
     TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack
   have stamps : c2.agreed.stamps = c.agreed.stamps := by rw [hag2]
-  obtain ⟨karnKeep, unaLe⟩ := ack_karn hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
+  obtain ⟨karnSeq, unaLe⟩ := ack_karn hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
   have old := hrec.1.karn_unsampled
   by_cases act : c.karn.active = true
   · by_cases act2 : c2.karn.active = true
-    · exact karnUnsampled_frame (flag := hout.own_rebuilt) old (fun _ => hst.four) stamps (fun _ => karnKeep act2) unaLe
+    · exact karnUnsampled_frame (flag := hout.own_rebuilt) old (fun _ => hst.four) stamps (fun _ => ⟨act2, karnSeq⟩) unaLe
         (Nat.le_of_eq (by rw [smax])) hagreed hlog nosend
     · intro f off
       have off' : c'.agreed.stamps = .Off := by rw [k.agreed]; exact off

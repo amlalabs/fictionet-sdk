@@ -386,9 +386,9 @@ theorem closing_due_kept_plus
   have hwf1 := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv rows1 curSlot
   obtain ⟨inc, hlast, hmatch, _⟩ := ((rows1.slot_wf i cT0 curSlot).connected h4t1).matched
   obtain ⟨init, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
-  have hrec1 : RowRecords deviceMtu (runsLaw laws) cT0 inc := (rowsPlus1.2.records i cT0 curSlot).last inc hlast
+  have hrec1 : LiveRecords deviceMtu (runsLaw laws) cT0 inc := (rowsPlus1.2.records i cT0 curSlot).live hlast
   have hcnt_bound := TcpLayerTopChallengeWire.challengeCount_of_rowReads
-    config.receive_bytes key hrec1.2.1 h4t1
+    config.receive_bytes key hrec1.records.2.1 h4t1
   have hst6 : cT0.state = .Established ∨ cT0.state = .FinWait1 ∨ cT0.state = .FinWait2 ∨
       cT0.state = .CloseWait ∨ cT0.state = .Closing ∨ cT0.state = .LastAck :=
     state1.elim (fun hcl => .inr (.inr (.inr (.inr (.inl hcl)))))
@@ -788,13 +788,14 @@ theorem closing_due_kept_plus
         (by rw [hclk1]; exact (TcpLayerStepClock.max_callTime_self _).symm) rfl rfl rfl rfl rfl hrep'
         rfl rfl rfl ecount' hother' hat'
         (fun oldRec => goRecords (net := netSwap (TcpSegmentRfc.netOf net)) (netR := net) (decoded := decoded)
-          rel1 reads1 rows1 nb1 due1 curSlot (IsCloseOrOpenState.of_closing state1) hcs_eq hmatch oldRec
+          rel1 reads1 rows1 nb1 due1 curSlot (IsCloseOrOpenState.of_closing state1) hcs_eq hmatch
+          ⟨oldRec, hrec1.retry⟩
           (fun hn _ => hrtoFar1 (hnow1.symm.trans hn)) env hgo hrun hsr hflags hverd (by rw [hnow1]; exact hact) (by omega)
           hrep (TcpLayerTopCloseArriveClosingGo.runSack_arg cT0 decoded sg (dgCeBit dg) (by
             have h1 := TcpLayerArrive.has_ack sg.flags
             rw [TcpLayerHas.has_eq] at h1
             exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hsr.flags]; exact hflags.2.2))) hout)
-        (TcpLayerTopOpenGoRetry.open_go_retry rows1 curSlot h4t1 hmatch hrec1 env hgo hrun hsr hflags
+        (TcpLayerTopOpenGoRetry.open_go_retry rows1 curSlot h4t1 hmatch hrec1.records env hgo hrun hsr hflags
           hverd (by rw [hnow1]; exact hact) (by omega) hout)
       exact finish (TcpTopInvPlus mem laws config key cookieKey deviceMtu) TcpLayerFlow.tcpTopInvPlus_of_flowsObs afterP esP htake
         (TcpLayerTopDataArriveQuietInputs.tcpTopInvPlus_of_obsEq hobs'

@@ -27,7 +27,10 @@ def conn.KarnRtt.Insts.CoreCmpPartialEqKarnRtt.eq
   if self.seq = other.seq
   then
     if self.sent_at = other.sent_at
-    then ok (self.active = other.active)
+    then
+      if self.active = other.active
+      then ok (self.measured = other.measured)
+      else ok false
     else ok false
   else ok false
 

@@ -45,10 +45,11 @@ inductive ReplacePacketRun {E : Type _}
           { group with «end» := packet.start },
           prefix_tail,
           sent,
-          ({ start := repaired.end, «end» := packet.end, packet_len := pend_len } :
+          ({ start := repaired.end, «end» := packet.end, packet_len := pend_len,
+             sent_at := flight.RESENT } :
             flight.PacketRun),
           { group with start := packet.end }
-        ])) una = ok out) :
+        ])) = ok out) :
       ReplacePacketRun eR eM self offset group packet repaired una out
 
 /-- The effect lemma of `Flight::replace_packet`, the only proof that unfolds it. -/

@@ -157,7 +157,7 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
       (by rw [retrans]) rfl (List.append_nil _).symm (fun _ hm => nomatch hm)
       (fun st => absurd st notSS) (by rw [congestion])
       (fun ku => TcpLayerTopRowRecovery.karnUnsampled_frame ku (fun _ => four)
-        (by rw [agreed]) (fun _ => karn) (Nat.le_of_eq (by rw [send]))
+        (by rw [agreed]) (fun act => by rw [karn]; exact ⟨act, rfl⟩) (Nat.le_of_eq (by rw [send]))
         (Nat.le_of_eq (by rw [send])) rfl (List.append_nil _).symm (fun _ h => nomatch h))
       (fun re _ => by rw [rtt]; exact re four)
       (fun ls _ t0 ht => by rw [lastSend]; exact ls four t0 ht)

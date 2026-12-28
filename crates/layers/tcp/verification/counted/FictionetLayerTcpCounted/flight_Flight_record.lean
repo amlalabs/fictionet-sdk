@@ -2,8 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.flight_Flight_record
 import all FictionetLayerTcp.Groups.flight_Flight_record
-public import FictionetLayerTcpCounted.flight_Flight_record_packet
-public import FictionetLayerTcpCounted.icmp_MTU_MIN_V4
+public import FictionetLayerTcpCounted.flight_Flight_append_group
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -20,26 +19,37 @@ def flight.Flight.record
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : flight.Flight E) (start : Std.U64) («end» : Std.U64)
-  (una : Std.U64) :
+  (una : Std.U64) (sent_at : Std.U64) :
   C (flight.Flight E)
   := counted_do
   _root_.Counted.tick.{0}
-  let packet_len ← _root_.Counted.lift (lift (core.num.U64.saturating_sub «end» start))
-  let i ← flight.SMALLEST_MSS
-  if packet_len > i
+  let i ← _root_.Counted.lift («end» - start)
+  if self.tail.end = start
   then
-    flight.Flight.record_packet coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self start «end» una packet_len
-  else _root_.Counted.C.pure self
+    if self.tail.packet_len = i
+    then
+      if self.tail.sent_at = sent_at
+      then _root_.Counted.C.pure { self with tail := { self.tail with «end» } }
+      else
+        flight.Flight.append_group coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self
+          { start, «end», packet_len := i, sent_at } una
+    else
+      flight.Flight.append_group coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+        { start, «end», packet_len := i, sent_at } una
+  else
+    flight.Flight.append_group coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
+      { start, «end», packet_len := i, sent_at } una
 
 theorem flight.Flight.record.up
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : flight.Flight E) (start : Std.U64) («end» : Std.U64)
-  (una : Std.U64)  :
-    Up (fictionet_layer_tcp.flight.Flight.record coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start «end» una) (flight.Flight.record coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start «end» una) := by
-  have := @fictionet_layer_tcp.Counted.flight.SMALLEST_MSS.up
-  have := @fictionet_layer_tcp.Counted.flight.Flight.record_packet.up
+  (una : Std.U64) (sent_at : Std.U64)  :
+    Up (fictionet_layer_tcp.flight.Flight.record coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start «end» una sent_at) (flight.Flight.record coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start «end» una sent_at) := by
+  have := @fictionet_layer_tcp.Counted.flight.Flight.append_group.up
   unfold fictionet_layer_tcp.flight.Flight.record flight.Flight.record
   count_walk
 
@@ -47,10 +57,9 @@ theorem flight.Flight.record.down
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : flight.Flight E) (start : Std.U64) («end» : Std.U64)
-  (una : Std.U64)  :
-    Down (fictionet_layer_tcp.flight.Flight.record coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start «end» una) (flight.Flight.record coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start «end» una) := by
-  have := @fictionet_layer_tcp.Counted.flight.SMALLEST_MSS.down
-  have := @fictionet_layer_tcp.Counted.flight.Flight.record_packet.down
+  (una : Std.U64) (sent_at : Std.U64)  :
+    Down (fictionet_layer_tcp.flight.Flight.record coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start «end» una sent_at) (flight.Flight.record coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start «end» una sent_at) := by
+  have := @fictionet_layer_tcp.Counted.flight.Flight.append_group.down
   unfold fictionet_layer_tcp.flight.Flight.record flight.Flight.record
   count_walk
 
@@ -58,8 +67,8 @@ theorem flight.Flight.record.erase
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : flight.Flight E) (start : Std.U64) («end» : Std.U64)
-  (una : Std.U64)  :
-    Erases (fictionet_layer_tcp.flight.Flight.record coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start «end» una) (flight.Flight.record coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start «end» una) :=
-  Erases.of (flight.Flight.record.up coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start «end» una) (flight.Flight.record.down coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start «end» una)
+  (una : Std.U64) (sent_at : Std.U64)  :
+    Erases (fictionet_layer_tcp.flight.Flight.record coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start «end» una sent_at) (flight.Flight.record coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start «end» una sent_at) :=
+  Erases.of (flight.Flight.record.up coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start «end» una sent_at) (flight.Flight.record.down coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start «end» una sent_at)
 
 end fictionet_layer_tcp.Counted

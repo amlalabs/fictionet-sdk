@@ -241,10 +241,10 @@ theorem enter_sack_recovery_hold {x d : conn.Conn B E} {ece : Bool}
     split <;> rfl
 
 /-- `sample_from_ack` keeps the retransmission timer. -/
-theorem sample_from_ack_timer {x d : conn.Conn B E} {stamps : Option (U32 × U32)} {ack : U64}
-    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
+theorem sample_from_ack_timer {x d : conn.Conn B E} {stamps : Option (U32 × U32)} {una ack : U64}
+    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps una ack = ok d) :
     d.timers.retransmit = x.timers.retransmit := by
-  obtain ⟨_, _, _, hd⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM x d stamps ack h
+  obtain ⟨_, _, _, hd⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM x d stamps _ ack h
   rw [hd]
 
 /-- `recovery_ack` (an ACK of new data in fast recovery, RFC 6582 section

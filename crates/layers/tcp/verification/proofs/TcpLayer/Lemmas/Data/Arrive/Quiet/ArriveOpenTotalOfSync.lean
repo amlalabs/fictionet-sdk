@@ -638,7 +638,7 @@ def DataQuietGoInputs (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.
         conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
-        optRtt = TcpLayerTopDataGeneralGoRttInputs.rttOf c sg.stamps ack tv) ∧
+        optRtt = TcpLayerTopDataGeneralGoRttInputs.rttOf (runsLaw laws) c sg.stamps ack tv) ∧
       ReceiveQueueOk inc.agreed inc.proto x ∧
       (∀ sample, samp = some sample →
         tsOkNow inc.agreed inc.proto = true ∧ acksNew inc.agreed inc.proto x = true ∧
@@ -757,11 +757,11 @@ theorem dataQuietGoStep_of_inputs (inputs : (DataQuietGoInputs cookieKey deviceM
   have hpass :=
     TcpLayerTopDataArriveQuietResidual.open_go_checksPass (config := config)
       (key := key) env c.now.val (arv.ce && ecnOn c) q samp hseg hv1 hv2 hrst hsyn hack (hact _ _ _)
-  obtain ⟨s_agr, s_una⟩ := TcpLayerTopOpenGoSettle.open_go_una_agreed (bufLaw laws) (runsLaw laws)
+  obtain ⟨-, s_una⟩ := TcpLayerTopOpenGoSettle.open_go_una_agreed (bufLaw laws) (runsLaw laws)
     env hst hsg_rst hpass hsg_syn hsg_ack hgo hrun hnc'
   have hsettle := TcpLayerTopDataGeneralGoRttInputs.settle_of_rttOf hmatch0 hft
     (TcpLayerTopDataGeneralGoRttInputs.entries_time_le_now hrel hR hmatch0 hcs_nm hnow)
-    (by rw [s_agr]) (s_una ack hlift) (hlink ack tv hlift htv)
+    (s_una ack hlift) (hlink ack tv hlift htv)
   exact ⟨arv.ce && ecnOn c, q, samp, _, _, optUrg,
     procOut_of_adv (step := TcpEffect.arrive_open_general_with_timer hrun env.syn_una) (hloss := hloss) (hsettle := fun off cl act a cov => Or.inl (hsettle off cl act a cov)) (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
       (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl (.of_no_syn hsyn) hfresh hrs

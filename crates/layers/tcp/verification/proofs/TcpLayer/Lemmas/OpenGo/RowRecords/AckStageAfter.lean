@@ -345,12 +345,12 @@ theorem ack_snd_after
   exact ⟨una, iss, nxt, nativeIss, nativeMax⟩
 
 omit hrel hNB hDue hrec hrun hout es hlog hes in
-/-- The Karn marker after the ACK stage is the old one while it is active, and SND.UNA
+/-- The ACK stage keeps the end of the segment the Karn marker times, and SND.UNA
 does not go down (`arrive_ack_with_advancing_karn_spec`,
 `arrive_ack_with_nonadvancing_karn_spec`). -/
 theorem ack_karn
     (segment : SegRel sg arv.segment) (ackFlag : arv.segment.header.flags.ack = true) :
-    (c2.karn.active = true → c2.karn = c.karn) ∧ c.send.una.val ≤ c2.send.una.val := by
+    c2.karn.seq = c.karn.seq ∧ c.send.una.val ≤ c2.send.una.val := by
   obtain ⟨_, _, _, _, _, synSent⟩ := ack_snd_before hR hRows hslot hst hcs hm henv
   obtain ⟨_, _, _, _, _, _, ack, lifted, una, -, -, -⟩ :=
     TcpLayerTopDataGeneralGoAckSndRow.go_ack_sender_log (x := x) (bufLaw laws) (runsLaw laws)
@@ -368,32 +368,26 @@ theorem ack_karn
     rw [una]
     split <;> omega
   have inside := TcpEffect.inside_of_go _ _ _ _ hack lifted
-  have kept : c2.karn.seq = c.karn.seq ∧ c2.karn.sent_at = c.karn.sent_at ∧
-      (c2.karn.active = true → c.karn.active = true) := by
-    by_cases adv : c.send.una.val < ack.val
-    · obtain ⟨step, final, run, s, t, a⟩ :=
-        TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_advancing_karn_spec _ _ _ _
-          (bufLaw laws) (runsLaw laws) c sg sack sack_len ack lifted inside henv.state
-          henv.cold henv.send_buf henv.flight.planning henv.sacked henv.iss_lo issLimit henv.iss_le_una
-          henv.una_le_max (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift
-          henv.cong henv.rtt_valid henv.rtt_bounded width adv
-      rw [hack] at run
-      obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
-      exact ⟨s, t, fun h => (a h).1⟩
-    · obtain ⟨step, final, run, kept⟩ :=
-        TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_nonadvancing_karn_spec _ _ _ _
-          (bufLaw laws) (runsLaw laws) c sg sack sack_len ack lifted inside henv.state
-          henv.cold henv.send_buf henv.flight.planning henv.sacked henv.iss_lo issLimit henv.iss_le_una
-          henv.una_le_max (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift
-          henv.cong henv.rtt_valid henv.rtt_bounded width adv
-      rw [hack] at run
-      obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
-      exact kept
-  obtain ⟨s, t, a⟩ := kept
-  refine ⟨fun h => ?_, mono⟩
-  show (⟨c2.karn.seq, c2.karn.sent_at, c2.karn.active⟩ : conn.KarnRtt) =
-    ⟨c.karn.seq, c.karn.sent_at, c.karn.active⟩
-  rw [s, t, h, a h]
+  refine ⟨?_, mono⟩
+  by_cases adv : c.send.una.val < ack.val
+  · obtain ⟨step, final, run, kept, -⟩ :=
+      TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_advancing_karn_spec _ _ _ _
+        (bufLaw laws) (runsLaw laws) c sg sack sack_len ack lifted inside henv.state
+        henv.cold henv.send_buf henv.flight.planning henv.sacked henv.iss_lo issLimit henv.iss_le_una
+        henv.una_le_max (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift
+        henv.cong henv.rtt_valid henv.rtt_bounded width adv
+    rw [hack] at run
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
+    exact kept
+  · obtain ⟨step, final, run, kept, -⟩ :=
+      TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_nonadvancing_karn_spec _ _ _ _
+        (bufLaw laws) (runsLaw laws) c sg sack sack_len ack lifted inside henv.state
+        henv.cold henv.send_buf henv.flight.planning henv.sacked henv.iss_lo issLimit henv.iss_le_una
+        henv.una_le_max (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift
+        henv.cong henv.rtt_valid henv.rtt_bounded width adv
+    rw [hack] at run
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
+    exact kept
 
 /-! ### The ACK stage: the native arms -/
 

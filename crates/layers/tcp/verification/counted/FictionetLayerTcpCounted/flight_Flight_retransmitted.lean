@@ -102,7 +102,7 @@ def flight.Flight.retransmitted
             ])))
       flight.Flight.replace_groups coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst { self2 with pending_packet_end := i1 }
-        first after1 s una
+        first after1 s
 
 theorem flight.Flight.retransmitted.up
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice

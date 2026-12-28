@@ -359,7 +359,7 @@ theorem karnUnsampled_frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     {es : List (Entry Msg)} (old : KarnUnsampled row inc)
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (stamps : row'.agreed.stamps = row.agreed.stamps)
-    (karn : row.karn.active = true → row'.karn = row.karn)
+    (karn : row.karn.active = true → row'.karn.active = true ∧ row'.karn.seq = row.karn.seq)
     (una : row.send.una.val ≤ row'.send.una.val) (smax : row'.send.max.val ≤ row.send.max.val)
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
     (hes : ∀ e ∈ es, ∀ z m, e ≠ .sent z m)
@@ -373,9 +373,9 @@ theorem karnUnsampled_frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
   rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
   rw [sentOnce_append_iff hes hilt] at hsoi
   obtain ⟨act, hy⟩ := old (four f) off i s n his (by rw [flag]; exact hck) hss hsoi hlen (fun e => hne (e.append es))
-  have hk := karn act
-  refine ⟨by rw [hk]; exact act, fun y hy1 hy2 hyocc hlt => ?_⟩
-  rw [hk] at hlt ⊢
+  obtain ⟨active, same⟩ := karn act
+  refine ⟨active, fun y hy1 hy2 hyocc hlt => ?_⟩
+  rw [same] at hlt ⊢
   exact hy y (Nat.le_trans una hy1) (Nat.lt_of_lt_of_le hy2 smax) hyocc hlt
 
 #print axioms karnUnsampled_frame

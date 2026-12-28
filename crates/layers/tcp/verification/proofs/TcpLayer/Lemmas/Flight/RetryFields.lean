@@ -5,8 +5,8 @@ import TcpLayer.CoreProofs.SentFlight
 import TcpLayer.Effect.Flight.ReplacePacket
 import TcpLayer.Effect.Flight.Repaired
 import TcpLayer.Effect.Flight.Retransmitted
-import TcpLayer.Effect.Flight.RecordPacket
 import TcpLayer.Effect.Flight.Record
+import TcpLayer.Effect.Flight.DropSmall
 import Library
 import TcpLayer.Lemmas.Flight.Repair
 import TcpLayer.Lemmas.Flight.Retransmit
@@ -14,8 +14,8 @@ import TcpLayer.Lemmas.Flight.Retransmit
 /-! # What the flight writers do to the retry cursor
 
 The retry fields (`retry_at`, `retry_end`, `retry_fin`) across
-`replace_groups`, `replace_packet`, `repaired`, `retransmitted`, `record` and
-`record_packet`, and the repair work a sent path retry uses up. -/
+`replace_groups`, `replace_packet`, `repaired`, `retransmitted` and `record`,
+and the repair work a sent path retry uses up. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -41,18 +41,16 @@ private theorem discard_acked_retry_fields {E : Type _}
 theorem flight_replace_groups_retry_fields {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {f out : flight.Flight E} {first after_ : Usize} {parts : Slice flight.PacketRun} {una : U64}
-    (h : flight.Flight.replace_groups eR eM f first after_ parts una = ok out) :
+    {f out : flight.Flight E} {first after_ : Usize} {parts : Slice flight.PacketRun}
+    (h : flight.Flight.replace_groups eR eM f first after_ parts = ok out) :
     (out.retry_end = f.retry_end ∧ out.retry_at = f.retry_at) ∨ out.retry_end = 0#u64 := by
-  match (flight_replace_groups_effect eR eM f first after_ parts una out).mp h with
-  | .overflow (cancel_ok := hcan) .. =>
-    rw [flight_cancel_retry_eq, Result.ok.injEq] at hcan
-    rw [← hcan]; exact Or.inr rfl
-  | .no_arena .. => exact Or.inl ⟨rfl, rfl⟩
-  | .to_empty (clear_ok := hcl) .. =>
-    rw [flight_clear_groups_eq, Result.ok.injEq] at hcl
-    rw [← hcl]; exact Or.inl ⟨rfl, rfl⟩
-  | .updated .. => exact Or.inl ⟨rfl, rfl⟩
+  obtain ⟨_, _, _, _, free, _, _, _, written⟩ :=
+    (flight_replace_groups_effect eR eM f first after_ parts out).mp h
+  have kept := free.retry_fields
+  cases written with
+  | overflow => exact Or.inr rfl
+  | no_arena => exact Or.inl ⟨kept.upper, kept.cursor⟩
+  | written _ _ _ _ _ _ _ reload => cases reload <;> exact Or.inl ⟨kept.upper, kept.cursor⟩
 
 theorem flight_replace_packet_retry_fields {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
@@ -76,10 +74,7 @@ theorem flight_repaired_retry_fields {E : Type _}
     match hu with
     | .past_end .. => exact Or.inl ⟨rfl, rfl⟩
     | .outside_packet .. => exact Or.inl ⟨rfl, rfl⟩
-    | .keep_groups .. => exact Or.inl ⟨rfl, rfl⟩
-    | .replace_shifted (replace_ok := hrep) .. => exact flight_replace_packet_retry_fields hrep
-    | .replace_partial (replace_ok := hrep) .. => exact flight_replace_packet_retry_fields hrep
-    | .replace_small (replace_ok := hrep) .. => exact flight_replace_packet_retry_fields hrep
+    | .replaced (replace_ok := hrep) .. => exact flight_replace_packet_retry_fields hrep
   match (flight_repaired_effect eR eM f una start «end» mss out).mp h with
   | .done (cancel_ok := hcan) .. =>
     rw [flight_cancel_retry_eq, Result.ok.injEq] at hcan
@@ -143,7 +138,6 @@ theorem sent_path_retry_packet_origin {B E : Type}
     {textBound : Nat}
     (wf : FlightWf law row.flight row.send.iss.val row.send.una.val row.send.max.val textBound)
     (maxInRange : row.send.max.val < seq.LIMIT.val)
-    (room : row.send.max.val - row.send.una.val ≤ 2147483647)
     (noResend : row.incarnation.resend = .No)
     (chosen : output.Conn.plan_path_retry bR bM eR eM row = ok (some plan))
     (positive : 0 < plan.text.val) (sent : SentRepairRun eR eM row plan tracked) :
@@ -152,7 +146,7 @@ theorem sent_path_retry_packet_origin {B E : Type}
   have endValue : end_.val = plan.seq.val + plan.text.val := Library.add_val endOk
   have selected := plan_path_retry_data_in_packet wf maxInRange chosen positive
   rw [← endValue] at selected ⊢
-  exact flight_repaired_packet_origin wf maxInRange room (by omega) selected repair
+  exact flight_repaired_packet_origin wf maxInRange (by omega) selected repair
 
 /-- A payload repair removes byte positions ahead of any pending FIN. -/
 theorem sent_path_retry_consumes_work {B E : Type}
@@ -185,45 +179,44 @@ theorem flight_retransmitted_retry_fields {E : Type _}
     · exact Or.inl ⟨h1.trans (hde.trans hce), h2.trans (hda.trans hca)⟩
     · exact Or.inr h0
 
-theorem flight_record_packet_retry_fields {E : Type _}
+private theorem drop_small_retry_fields {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {f out : flight.Flight E} {start «end» una plen : U64}
-    (h : flight.Flight.record_packet eR eM f start «end» una plen = ok out) :
-    FlightRetryFields f out := by
-  match (flight_record_packet_effect eR eM f start «end» una plen out).mp h with
-  | .extend .. => exact ⟨rfl, rfl, rfl⟩
-  | .append (append_ok := happ) .. =>
-    match (flight_append_group_effect eR eM f start «end» plen una out).mp happ with
-    | .full (cap_step := capacity) (discard_ok := discard) ..
-    | .into_empty (cap_step := capacity) (discard_ok := discard) ..
-    | .no_arena (cap_step := capacity) (discard_ok := discard) ..
-    | .spilled (cap_step := capacity) (discard_ok := discard) .. =>
-      have kept := capacity.retry_fields.trans (discard_acked_retry_fields discard)
-      exact ⟨kept.upper, kept.cursor, kept.fin⟩
+    {f : flight.Flight E} {count first after_ : Usize} {out : Usize × flight.Flight E}
+    (h : flight.Flight.drop_small eR eM f count first after_ = ok out) :
+    FlightRetryFields f out.2 := by
+  cases (flight_drop_small_effect eR eM f count first after_ out).mp h <;> exact ⟨rfl, rfl, rfl⟩
 
 theorem flight_record_retry_fields {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {f out : flight.Flight E} {start «end» una : U64}
-    (h : flight.Flight.record eR eM f start «end» una = ok out) :
+    {f out : flight.Flight E} {start «end» una sentAt : U64}
+    (h : flight.Flight.record eR eM f start «end» una sentAt = ok out) :
     FlightRetryFields f out := by
-  match (flight_record_effect eR eM f start «end» una out).mp h with
-  | .small .. => exact ⟨rfl, rfl, rfl⟩
-  | .kept (record_ok := hrec) .. => exact flight_record_packet_retry_fields hrec
+  have room {g g' : flight.Flight E} {packet : flight.PacketRun}
+      (run : MakeRoom eR eM g packet g') : FlightRetryFields g g' := by
+    cases run with
+    | drop _ dropped => exact drop_small_retry_fields dropped
+    | keep => exact ⟨rfl, rfl, rfl⟩
+  cases (flight_record_effect eR eM f start «end» una sentAt out).mp h with
+  | extend => exact ⟨rfl, rfl, rfl⟩
+  | append _ _ appended =>
+    cases (flight_append_group_effect eR eM f _ una out).mp appended with
+    | full capacity discard made | added capacity discard made =>
+      have kept := (capacity.retry_fields.trans (discard_acked_retry_fields discard)).trans (room made)
+      exact ⟨kept.upper, kept.cursor, kept.fin⟩
 
 /-- The data history written after a send keeps the path repair work. -/
 theorem sent_flight_record_keeps_work {B E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {row midway : conn.Conn B E} {plan : output.Plan} {dataEnd endSeq : U64} {f : flight.Flight E}
-    (run : SentFlightRecordRun eR eM row midway plan dataEnd endSeq f) :
+    {row midway : conn.Conn B E} {plan : output.Plan} {dataEnd endSeq now : U64}
+    {f : flight.Flight E} (run : SentFlightRecordRun eR eM row midway plan dataEnd endSeq now f) :
     flightRetryWork f = flightRetryWork midway.flight := by
   have reads : FlightRetryFields midway.flight f := by
     match run with
-    | .no_advance .. | .small_text .. => exact ⟨rfl, rfl, rfl⟩
-    | .record_packet (rec_ok := record) .. => exact flight_record_packet_retry_fields record
-    | .record_overlap (rec_ok := record) .. => exact flight_record_retry_fields record
+    | .kept .. => exact ⟨rfl, rfl, rfl⟩
+    | .recorded (rec_ok := record) .. => exact flight_record_retry_fields record
   exact flightRetryWork_congr reads.upper reads.cursor reads.fin
 
 end TcpLayerFlight

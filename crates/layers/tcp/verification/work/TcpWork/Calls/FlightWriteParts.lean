@@ -11,8 +11,8 @@ set_option autoImplicit false
 namespace fictionet_layer_tcp.Counted
 
 theorem flight.write_parts.work (groups : Slice assemble.Run) (head capacity first : Std.Usize)
-    (parts : Slice flight.PacketRun) (una : Std.U64) :
-    Bounded (flight.write_parts groups head capacity first parts una) (1 + 5 * parts.length) := by
+    (parts : Slice flight.PacketRun) :
+    Bounded (flight.write_parts groups head capacity first parts) (1 + 5 * parts.length) := by
   unfold flight.write_parts
   bound_done
 

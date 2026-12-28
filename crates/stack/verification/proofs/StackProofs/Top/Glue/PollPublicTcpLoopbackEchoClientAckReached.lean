@@ -65,7 +65,7 @@ theorem loopback_echo_first_sent_client_ack_fields
     resend := fields.resend.trans opened.resend
     keepAliveOwed := fields.keepAliveOwed.trans opened.keepAliveOwed
     owes := first.sentQuiet.2
-    noPathRetry := ?_
+    noPathRetry := first.sentFlight.2
     ackTimer := first.sentAckTimer
     persistTimer := first.sentPersist
     timeWaitTimer := ?_
@@ -76,7 +76,7 @@ theorem loopback_echo_first_sent_client_ack_fields
     congNone := ?_
     cold := fields.postColdSound opened.coldSound
     sendRing := first.sentTxWf
-    flight := ?_
+    flight := first.sentFlight.1
     sacked := ?_
     congestion := ?_
     rttConfig := ?_
@@ -112,8 +112,6 @@ theorem loopback_echo_first_sent_client_ack_fields
     exact loopback_tcp_buf_len
   · rw [fields.early]
     exact opened.earlyLen
-  · rw [first.sentFlight]
-    exact opened.retryEnd
   · rw [fields.timeWait]
     change quiet.incarnation.timers.time_wait = _
     rw [timers]
@@ -129,9 +127,6 @@ theorem loopback_echo_first_sent_client_ack_fields
     exact hot
   · rw [fields.congestion]
     exact opened.congestionRecovery
-  · unfold RowFlightWf
-    rw [first.sentFlight]
-    exact opened.emptyFlight _ _ _ _
   · refine ⟨?_, ?_, ?_⟩ <;>
       simp [TcpLayerSackInv.boardOf, sackEmpty, TcpProtoSpec.SackRecovery.Apart]
   · unfold CongestionWf
@@ -215,7 +210,6 @@ theorem loopback_echo_first_sent_client_reply_before_ack
     recvFin := kept.receiveFin.trans opened.recvFin
     agreedEcn := by rw [kept.agreed]; exact opened.agreedEcn
     twAtFar := kept.twAtFar.trans opened.twAtFar
-    emptyFlight := by rw [first.sentFlight]; exact opened.emptyFlight
     first := by
       rw [kept.sendIss]
       change _ ≤ quiet.incarnation.send.iss.val + 1

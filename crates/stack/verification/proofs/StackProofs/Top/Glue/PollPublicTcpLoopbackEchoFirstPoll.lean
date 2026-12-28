@@ -91,7 +91,7 @@ structure LoopbackTcpEchoFirstPoll
   sentMax : sent.incarnation.send.max = endSeq
   sentUna : sent.incarnation.send.una = clientSeq
   sentState : sent.incarnation.state = .Established
-  sentFlight : sent.flight = client.flight
+  sentFlight : RowFlightWf (runsLaw vecTcpStorageLaws) sent ∧ sent.flight.retry_end = 0#u64
   sentRing : sent.send_buffer = tx
   sentTxOrigin : sent.send_buffer.start = 0#usize
   sentTxLen : sent.send_buffer.len = 6#usize

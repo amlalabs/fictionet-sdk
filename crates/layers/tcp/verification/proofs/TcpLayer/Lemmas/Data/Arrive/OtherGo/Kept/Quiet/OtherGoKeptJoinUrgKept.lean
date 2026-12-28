@@ -15,7 +15,7 @@ open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk burstEs advRest)
 open TcpLayerTopDataGeneralGoAdvCongCc (advEntered)
 open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
-open TcpLayerTopRowsInvPlus (RowRecords)
+open TcpLayerTopRowsInvPlus (RowRecords LiveRecords)
 open TcpLayerTopDataArriveQuietResidual (KeptJoinQuietSlice KeptJoinUrgSlice OtherGoKeptStepOf KeptFinStepOk KeptJoinCase
   OtherGoKeptJoinStep otherGoKeptStepOf_or3 other_go_procOut_of_procRowOk)
 open TcpLayerTopDataGeneralGoSameAckCong (quietReaction)
@@ -64,7 +64,7 @@ theorem kept_urg_report_log
     (hslot : SlotSome mem s at_ c)
     (_hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (_hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (_hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (_hnow : c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (_hrecv : Received net bts (.accept arv.segment))
@@ -160,7 +160,7 @@ theorem kept_urg_adv_procRowOk
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hnow : c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hrecv : Received net bts (.accept arv.segment))
@@ -196,15 +196,15 @@ theorem kept_urg_adv_procRowOk
     (hcls : c.send.una.val < ack.val)
     (hstep : ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++
-        Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) [] (sampOf c sg.stamps ack tv)) m ::
-        burstEs c.now.val (rttOf c sg.stamps ack tv) (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
+        Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) [] (sampOf (runsLaw laws) c sg.stamps ack tv)) m ::
+        burstEs c.now.val (rttOf (runsLaw laws) c sg.stamps ack tv) (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
           (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg))
       (pinReaction c c2 c' ack sg c.now.val)) :
-    let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] (sampOf c sg.stamps ack tv)
+    let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] (sampOf (runsLaw laws) c sg.stamps ack tv)
     let u := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg
-    let es := burstEs x.t (rttOf c sg.stamps ack tv) u (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) ++
+    let es := burstEs x.t (rttOf (runsLaw laws) c sg.stamps ack tv) u (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) ++
       pinReaction c c2 c' ack sg c.now.val
-    let rest := advRest (slotRecordId at_ c) x.t (rttOf c sg.stamps ack tv) u (pinCong c c2 c' ack)
+    let rest := advRest (slotRecordId at_ c) x.t (rttOf (runsLaw laws) c sg.stamps ack tv) u (pinCong c c2 c' ack)
       (pinCwndRed c c2 ack sg) (pinReaction c c2 c' ack sg c.now.val)
     ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
@@ -212,7 +212,7 @@ theorem kept_urg_adv_procRowOk
   intro x u es rest
   obtain ⟨hurg_ok, hurg_new⟩ := kept_urg_report_log (s' := s') (m := m) (tv := tv) hrel hR hRows
     hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet
-    hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv hslice hclk [] (sampOf c sg.stamps ack tv)
+    hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv hslice hclk [] (sampOf (runsLaw laws) c sg.stamps ack tv)
   have hreact := kept_urg_adv_reaction_ok (s' := s') (bts := bts) (m := m) (tv := tv) hrel hR
     hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back
     hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv hslice hclk hcls
@@ -239,7 +239,7 @@ theorem kept_urg_quiet_procRowOk
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hnow : c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hrecv : Received net bts (.accept arv.segment))
@@ -381,22 +381,22 @@ theorem otherGoKeptJoinUrg_kept : OtherGoKeptStepOf cookieKey deviceMtu @KeptJoi
         ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
           (entries inc.log ++
             Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q
-              (sampOf c sg.stamps ack tv)) m ::
-            burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg (pinCong c c2 c' ack)
+              (sampOf (runsLaw laws) c sg.stamps ack tv)) m ::
+            burstEs c.now.val (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg (pinCong c c2 c' ack)
               (pinCwndRed c c2 ack sg))
           (pinReaction c c2 c' ack sg c.now.val) := fun q optUrg =>
-      peerFin_est_bare_adv_reaction_step (optRtt := rttOf c sg.stamps ack tv) (q := q)
+      peerFin_est_bare_adv_reaction_step (optRtt := rttOf (runsLaw laws) c sg.stamps ack tv) (q := q)
         (optUrg := optUrg) hR hcs_nm hmatch0 hrec env (Or.inl hest) hiu hseg hsyn hack hgo hlift
         hcls hack_le tailSend tailCong (by rw [tailState]; trivial) hrep hsack
         (fun at' h0 => by rw [hfinN] at h0; cases h0) htime
         (by simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
-          hrb.smss_cap hestL hrr (ce && ecnOn c) (sampOf c sg.stamps ack tv) none none q)
+          hrb.smss_cap hestL hrr (ce && ecnOn c) (sampOf (runsLaw laws) c sg.stamps ack tv) none none q)
     obtain ⟨hok, hestR⟩ := kept_urg_adv_procRowOk (s' := s') (m := m) (tv := tv) hrel hR hRows hNB hDue
       hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst
       hsrc hrr hrst hsyn hack (hfin) hact hgo hrun hlift htv hslice hclk hcls
       (hstep [] (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg))
-    obtain ⟨hurg_ok, hurg_new⟩ := hlog [] (sampOf c sg.stamps ack tv)
-    exact ⟨ce && ecnOn c, [], sampOf c sg.stamps ack tv, _, _,
+    obtain ⟨hurg_ok, hurg_new⟩ := hlog [] (sampOf (runsLaw laws) c sg.stamps ack tv)
+    exact ⟨ce && ecnOn c, [], sampOf (runsLaw laws) c sg.stamps ack tv, _, _,
       TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg,
       other_go_procOut_of_procRowOk (hloss :=
         TcpLayerTopCloseArrivePeerFinResidual.pinReaction_loss_una c c2 c' ack sg c.now.val)
@@ -413,8 +413,8 @@ theorem otherGoKeptJoinUrg_kept : OtherGoKeptStepOf cookieKey deviceMtu @KeptJoi
         (hstep [] (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg))
         hnone' hsome hok (by rw [hcw']; trivial) hestR⟩
   · have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hcls
-    have hs0 : sampOf c sg.stamps ack tv = none := by unfold sampOf; simp [hnadv]
-    have hr0 : rttOf c sg.stamps ack tv = none := by unfold rttOf; simp [hnadv]
+    have hs0 : sampOf (runsLaw laws) c sg.stamps ack tv = none := by unfold sampOf; simp [hnadv]
+    have hr0 : rttOf (runsLaw laws) c sg.stamps ack tv = none := by unfold rttOf; simp [hnadv]
     have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]
     have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
     have hne_iss := peerFin_una_ne_iss_of_not_finWait1 hRows hslot hopen
@@ -439,9 +439,9 @@ theorem otherGoKeptJoinUrg_kept : OtherGoKeptStepOf cookieKey deviceMtu @KeptJoi
       hmatch0 hrec env hnow hseg hnet hrr hsyn hack hgo hlift
       (TcpLayerTopDataArriveOtherGoKeptFin.keptJoinText_of_urg hslice) hcls hrep hsack htk tecn hrt_k
       hc2est (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
-    obtain ⟨hurg_ok, hurg_new⟩ := hlog [] (sampOf c sg.stamps ack tv)
+    obtain ⟨hurg_ok, hurg_new⟩ := hlog [] (sampOf (runsLaw laws) c sg.stamps ack tv)
     subst hbts
-    exact ⟨ce && ecnOn c, [], sampOf c sg.stamps ack tv, _, _,
+    exact ⟨ce && ecnOn c, [], sampOf (runsLaw laws) c sg.stamps ack tv, _, _,
       TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg,
       other_go_procOut_of_procRowOk (hloss := fun t y h => by
         have tailUna := (TcpLayerTopDataArriveOtherGoKeptFinWaitSync.ack_go_fin_una

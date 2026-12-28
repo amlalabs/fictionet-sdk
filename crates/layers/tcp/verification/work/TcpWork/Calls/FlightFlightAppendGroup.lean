@@ -1,13 +1,13 @@
 import TcpWork.Calls.FlightFlightDiscardAckedGroups
+import TcpWork.Calls.FlightFlightDropSmall
 import FictionetLayerTcp.Groups.flight_Flight_append_group
-import FictionetLayerTcp.Groups.flight_PacketRun_pack
 import FictionetLayerTcpCounted.flight_Flight_append_group
-import FictionetLayerTcpCounted.flight_PacketRun_pack
 
 /-! # Work of `flight.Flight.append_group`
 
-The acknowledged groups dropped (`discard_acked_groups`), then one group
-written: the table grows by at most one group. -/
+The acknowledged groups dropped (`discard_acked_groups`), a small one of a
+full table (`drop_small`), then one group written: the table grows by at most
+one group. -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -19,20 +19,23 @@ section
 variable {E : Type _}
     (i1 : core.convert.AsRef E (Slice assemble.Run)) (i2 : core.convert.AsMut E (Slice assemble.Run))
 
-theorem flight.Flight.append_group.work (self : flight.Flight E) (start «end» packet_len una : Std.U64) :
-    Bounded (flight.Flight.append_group i1 i2 self start «end» packet_len una)
-      (4 + flight.Flight.initialize_capacity.cost + flight.PacketRun.pack.cost +
-        flight.index.cost + 3 * self.len.val) := by
+theorem flight.Flight.append_group.work (self : flight.Flight E) (packet : flight.PacketRun)
+    (una : Std.U64) :
+    Bounded (flight.Flight.append_group i1 i2 self packet una)
+      (17 + flight.Flight.initialize_capacity.cost + 9 * self.len.val) := by
   have initialized := @flight.Flight.initialize_capacity_len E i1 i2
+  have discarded := @flight.Flight.discard_acked_groups_len E i1 i2
   unfold flight.Flight.append_group
   bound_done_split
 
-theorem flight.Flight.append_group_len (self : flight.Flight E) (start «end» packet_len una : Std.U64)
+theorem flight.Flight.append_group_len (self : flight.Flight E) (packet : flight.PacketRun)
+    (una : Std.U64)
     {r : flight.Flight E} {c : Nat}
-    (h : (flight.Flight.append_group i1 i2 self start «end» packet_len una).run = ok (r, c)) :
+    (h : (flight.Flight.append_group i1 i2 self packet una).run = ok (r, c)) :
     r.len.val ≤ self.len.val + 1 := by
   have initialized := @flight.Flight.initialize_capacity_len E i1 i2
   have discarded := @flight.Flight.discard_acked_groups_len E i1 i2
+  have dropped := @flight.Flight.drop_small_len E i1 i2
   have lifted := @Counted.result_monadLift_ok
   unfold flight.Flight.append_group at h
   run_walk_split h

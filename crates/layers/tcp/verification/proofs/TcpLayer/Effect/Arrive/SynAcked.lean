@@ -7,7 +7,7 @@ import Library
 
 1. Moves the RTT estimator into its data phase via
    `fictionet_core.rtt.Tcp.begin_data` and takes an ACK RTT sample via
-   `arrive.Conn.sample_from_ack` from `seg.stamps` at `self.incarnation.send.una`.
+   `arrive.Conn.sample_from_ack` from `seg.stamps`, over `SND.ISS` up to `SND.UNA`.
 2. Sets `conn.COLD_IW` in `cold_mask`, sets `retrans.probe_since` to `seq.FAR`,
    clears `retrans.retransmissions` and `retrans.r1_advised`, records
    `una_since` as `now`, and refreshes the cold mask via
@@ -96,7 +96,7 @@ inductive SynAckedRun (self : conn.Conn B E) (seg : arrive.Seg) :
       (begin_ok : fictionet_core.rtt.Tcp.begin_data self.incarnation.rtt = ok t)
       (sample_ok : arrive.Conn.sample_from_ack iR iM eR eM
         { self with incarnation := { self.incarnation with rtt := t } }
-        seg.stamps self.incarnation.send.una = ok self1)
+        seg.stamps self.incarnation.send.iss self.incarnation.send.una = ok self1)
       (refresh_ok : conn.Conn.refresh_cold_mask iR iM eR eM
         (synAckedPreRefresh self1) = ok self2)
       (drained : self2.incarnation.send.max ≤ self2.incarnation.send.una)
@@ -110,7 +110,7 @@ inductive SynAckedRun (self : conn.Conn B E) (seg : arrive.Seg) :
       (begin_ok : fictionet_core.rtt.Tcp.begin_data self.incarnation.rtt = ok t)
       (sample_ok : arrive.Conn.sample_from_ack iR iM eR eM
         { self with incarnation := { self.incarnation with rtt := t } }
-        seg.stamps self.incarnation.send.una = ok self1)
+        seg.stamps self.incarnation.send.iss self.incarnation.send.una = ok self1)
       (refresh_ok : conn.Conn.refresh_cold_mask iR iM eR eM
         (synAckedPreRefresh self1) = ok self2)
       (outstanding : self2.incarnation.send.una < self2.incarnation.send.max)
@@ -234,7 +234,7 @@ theorem syn_acked_drained_eq {self self1 self2 self3 out : conn.Conn B E}
     (begin_ok : fictionet_core.rtt.Tcp.begin_data self.incarnation.rtt = ok t)
     (sample_ok : arrive.Conn.sample_from_ack iR iM eR eM
       { self with incarnation := { self.incarnation with rtt := t } }
-      seg.stamps self.incarnation.send.una = ok self1)
+      seg.stamps self.incarnation.send.iss self.incarnation.send.una = ok self1)
     (refresh_ok : conn.Conn.refresh_cold_mask iR iM eR eM
       (synAckedPreRefresh self1) = ok self2)
     (drained : self2.incarnation.send.max ≤ self2.incarnation.send.una)
@@ -250,7 +250,7 @@ theorem syn_acked_armed_eq {self self1 self2 self3 out : conn.Conn B E}
     (begin_ok : fictionet_core.rtt.Tcp.begin_data self.incarnation.rtt = ok t)
     (sample_ok : arrive.Conn.sample_from_ack iR iM eR eM
       { self with incarnation := { self.incarnation with rtt := t } }
-      seg.stamps self.incarnation.send.una = ok self1)
+      seg.stamps self.incarnation.send.iss self.incarnation.send.una = ok self1)
     (refresh_ok : conn.Conn.refresh_cold_mask iR iM eR eM
       (synAckedPreRefresh self1) = ok self2)
     (outstanding : self2.incarnation.send.una < self2.incarnation.send.max)

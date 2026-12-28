@@ -80,35 +80,6 @@ theorem arm_idle_result {B E : Type}
   rw [harm] at h
   exact ⟨ka, ut, idle1, w, (ok_inj h).symm, hidle, hw, hka, hut⟩
 
-/-- The estimator `sample_from_ack` leaves is bounded. -/
-theorem sample_from_ack_bounded {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (x r : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
-    (hvalid : (RttProofs.config x.incarnation.rtt_config).Valid)
-    (hbnd : (RttProofs.tcp x.incarnation.rtt).Bounded)
-    (h : arrive.Conn.sample_from_ack bR bM eR eM x stamps ack = ok r) :
-    (RttProofs.tcp r.incarnation.rtt).Bounded := by
-  have hiss : x.incarnation.send.iss.val + 1 ≤ U64.max := by
-    have first : ∃ i, x.incarnation.send.iss + 1#u64 = ok i := by
-      cases (TcpEffect.sample_from_ack_effect bR bM eR eM x r stamps ack).mp h with
-      | timed first _ _ _ => exact ⟨_, first⟩
-      | echoed first _ _ _ _ => exact ⟨_, first⟩
-      | unechoed first _ _ _ => exact ⟨_, first⟩
-      | untimed first _ _ => exact ⟨_, first⟩
-    obtain ⟨i, hi⟩ := first
-    have e := UScalar.add_equiv x.incarnation.send.iss 1#u64
-    rw [hi] at e
-    simp only [Result.match.ok] at e
-    have h1 : (1#u64 : U64).val = 1 := rfl
-    have hmax : i.val ≤ U64.max := by scalar_tac
-    omega
-  obtain ⟨rtt', m, kact, _, _, h2, -, hb, -⟩ :=
-    TcpLayerTopCloseArriveAckSpec.sample_from_ack_total_spec bR bM eR eM x stamps ack hvalid hbnd hiss
-  rw [h2] at h
-  obtain rfl := ok_inj h
-  exact hb
-
 /-- Whether `agree` turns Timestamps on: our SYN offered them and the
 segment carries a TSopt (RFC 7323 section 3.2). -/
 def stampedBy {B E : Type} (c : conn.Conn B E) (seg : arrive.Seg) : Bool :=

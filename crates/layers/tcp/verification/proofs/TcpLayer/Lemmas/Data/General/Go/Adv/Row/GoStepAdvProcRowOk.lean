@@ -201,7 +201,8 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (w_rtt_native : ∀ tv : U32, conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
-      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample c sg.stamps ack tv).map
+      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg.stamps
+          c.incarnation.send.una ack tv).map
         fun sample => sample.acknowledged_at.val - sample.sent_at.val)
     -- the old log's entries are no later than the row's clock
     (htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val)
@@ -456,8 +457,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     have hsent : c.karn.sent_at.val ≤ c.now.val := by
       rw [← hst]; exact htime _ (List.mem_of_getElem? hent)
     have hsome := w_rtt_native tv htv
-    simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, hact_k, hcov, hsent, and_self,
-      ↓reduceIte, Option.map_some] at hsome
+    rw [TcpLayerTopCloseArriveAckSpec.ackRttSample_of_karn _ _ hact_k hcov hsent, Option.map_some] at hsome
     rw [hes_split, hsome]
     exact ⟨0, c.now.val, _, rfl⟩
   have hkarn : Fld.karn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
@@ -543,7 +543,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       hverd hbytes hlift hadv (hsa_of hia)
     have hrto := TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_rto_sync (l' := l')
       (nm' := slotRecordId at_ c') (m := m) (t := c.now.val) hmatch0 hft (hest_old_of hia) t_est' hes2
-      hes2_rtt hobs htv (w_rtt_native tv htv) (hNB.rtt_min_floor at_ c hslot).2 w_rtt_contained
+      hes2_rtt hobs env.clock_far htv (w_rtt_native tv htv) (hNB.rtt_min_floor at_ c hslot).2 w_rtt_contained
     rw [hinc', hes_split]; exact hrto
   have hss_old := TcpLayerTopDataGeneralGoAckSeq.snd_una_nxt hmatch0 hft hiss_max0
   have hrto_field : Fld.rto_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'

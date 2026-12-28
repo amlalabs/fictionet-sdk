@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.IngestSackBlocksTotalSpec
+import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.SampleFromAck
 import TcpLayer.Lemmas.Close.Arrive.CcSpec.InitRecoveryBudgetValueSpec
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Cold
@@ -29,6 +30,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Conn.SendingFinAt
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
@@ -143,16 +145,14 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
         c'.incarnation.timers.retransmit = c.incarnation.ecn.hold_end) ∧
       c'.incarnation.karn.seq = c.incarnation.karn.seq ∧ c'.incarnation.karn.sent_at = c.incarnation.karn.sent_at ∧
       (c'.incarnation.karn.active = true ↔ c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val) ∧
-      (c.incarnation.send.iss.val < c.incarnation.send.una.val → AckRttObservation iR iM eR eM c stamps ack c'.incarnation.rtt hvalid) ∧
+      (c.incarnation.send.iss.val < c.incarnation.send.una.val → AckRttObservation iR iM eR eM c stamps c.incarnation.send.una ack c'.incarnation.rtt hvalid) ∧
       AdvanceUnaTimers c c' ack ∧
       (c.incarnation.send.una = c.incarnation.send.iss →
         ∃ (x : conn.Conn B E) (valid : (RttProofs.config x.incarnation.rtt_config).Valid),
           x.incarnation.rtt_config = c.incarnation.rtt_config ∧
           fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok x.incarnation.rtt ∧
-          AckRttObservation iR iM eR eM x stamps ack c'.incarnation.rtt valid ∧
-          x.now = c.now ∧ x.incarnation.karn = c.incarnation.karn ∧
-          x.incarnation.agreed = c.incarnation.agreed ∧
-          x.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset) ∧
+          AckRttObservation iR iM eR eM x stamps c.incarnation.send.una ack c'.incarnation.rtt valid ∧
+          SameSampleInputs x c) ∧
       (ack = c.incarnation.send.max → c.incarnation.ecn.timer_hold = false →
         c'.incarnation.timers.retransmit = seq.FAR) ∧
       (assemble.Runs.prune_below eR eM c.sacked ack = ok c'.sacked ∨
@@ -163,7 +163,8 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
           (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c'))) := by
   intro finAt ackedNat
   unfold arrive.Conn.advance_una_inner
-  set fin_at : U64 := match c.incarnation.send.fin with | .None => seq.FAR | .Queued => seq.FAR | .Sent at' => at'
+  set fin_at : U64 := TcpEffect.sendingFinAt c.incarnation.send.fin
+  have fin_ok : conn.Sending.fin_at c.incarnation.send = ok fin_at := TcpEffect.sending_fin_at_eq _
   have hfin_v : fin_at.val = finAt := by dsimp only [fin_at, finAt]; cases c.incarnation.send.fin <;> rfl
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have h1_64 : (1#u64).val = 1 := rfl
@@ -202,11 +203,6 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
           have heq_idx : k + min (UScalar.cast .Usize acked).val c.send_buffer.len.val = ackedNat + k := by omega
           rw [← heq_idx]; exact hb⟩
   obtain ⟨r, hbuf_ok, hwf_r, hcap_r, hlen_r, hbyte_r⟩ := hbuf
-  obtain ⟨pending, tracked, flightAck, _⟩ :=
-    TcpLayerFlight.flight_acknowledge_total flightWf hmax_lim ack
-  let flightBase := TcpEffect.advanceUnaFlight c (pending, tracked)
-  have debt : (if pending then ok true else ok c.owes) = ok flightBase.owes := by
-    cases pending <;> rfl
   set nxt' : U64 := if c.incarnation.send.next < ack then ack else c.incarnation.send.next
   have hnxt_m : (if c.incarnation.send.next < ack then ok ack else ok c.incarnation.send.next) = ok nxt' := by
     dsimp only [nxt']; split <;> rfl
@@ -229,10 +225,10 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
   have hedge : ∃ (t : fictionet_core.rtt.Tcp) (cm0 : U8),
       (if c.incarnation.send.una ≤ iss1 then
           arrive.Conn.left_handshake_edge iR iM eR eM
-            { flightBase with incarnation.send := { c.incarnation.send with una := ack, next := nxt', fin := c.incarnation.send.fin }, incarnation.retrans.una_since := c.now, send_buffer := r }
+            { c with incarnation.send := { c.incarnation.send with una := ack, next := nxt', fin := c.incarnation.send.fin }, incarnation.retrans.una_since := c.now, send_buffer := r }
             c.incarnation.send.una ack
-        else ok { flightBase with incarnation.send := { c.incarnation.send with una := ack, next := nxt', fin := c.incarnation.send.fin }, incarnation.retrans.una_since := c.now, send_buffer := r }) =
-        ok { flightBase with incarnation.send := { c.incarnation.send with una := ack, next := nxt', fin := c.incarnation.send.fin }, incarnation.retrans.una_since := c.now, send_buffer := r, incarnation.rtt := t, incarnation.cold_mask := cm0 } ∧
+        else ok { c with incarnation.send := { c.incarnation.send with una := ack, next := nxt', fin := c.incarnation.send.fin }, incarnation.retrans.una_since := c.now, send_buffer := r }) =
+        ok { c with incarnation.send := { c.incarnation.send with una := ack, next := nxt', fin := c.incarnation.send.fin }, incarnation.retrans.una_since := c.now, send_buffer := r, incarnation.rtt := t, incarnation.cold_mask := cm0 } ∧
       (RttProofs.tcp t).Bounded ∧
       (cm0 &&& (conn.COLD_RX ||| conn.COLD_LIMITED)) =
         (c.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED)) ∧
@@ -293,18 +289,19 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
       rwa [UScalar.val_and, UScalar.val_and] at this
     exact ⟨fun h => by dsimp only; rw [hcm0_tx]; exact hcms.1 h,
       fun h => by dsimp only; rw [hrxv]; exact hcms.2 h⟩
-  let c1 : conn.Conn B E := { flightBase with
+  let c1 : conn.Conn B E := { c with
     incarnation.send := { c.incarnation.send with una := ack, next := nxt', fin := c.incarnation.send.fin }, incarnation.retrans.una_since := c.now, send_buffer := r, incarnation.rtt := t, incarnation.cold_mask := cm0 }
+  have table : TableAnswers eR eM c c.incarnation.send.una ack := .of_wf flightWf hmax_lim _ _
   have hs1 : ∃ (self1 : conn.Conn B E),
       ((((c.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED)) != 0#u8) || ece_block) = true →
         arrive.Conn.advance_una_cold iR iM eR eM c1 c.incarnation.send.una ack acked stamps ece_block = ok self1) ∧
       ((((c.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED)) != 0#u8) || ece_block) = false →
-        ∃ (rtt' : fictionet_core.rtt.Tcp) (minRtt : Option U64) (ka : Bool) (cgS cg : congestion.Congestion),
-          arrive.Conn.sample_from_ack iR iM eR eM c1 stamps ack =
+        ∃ (rtt' : fictionet_core.rtt.Tcp) (minRtt : Option U64) (ka : Bool) (km : U64) (cgS cg : congestion.Congestion),
+          arrive.Conn.sample_from_ack iR iM eR eM c1 stamps c.incarnation.send.una ack =
             ok { c1 with
               incarnation.rtt := rtt'
               incarnation.min_rtt_sample := minRtt
-              incarnation.karn := { c1.incarnation.karn with active := ka }
+              incarnation.karn := { c1.incarnation.karn with active := ka, measured := km }
               incarnation.congestion := cgS } ∧
           cgS.recovery = c.incarnation.congestion.recovery ∧
           c.incarnation.congestion.recovery ≠ congestion.Recovery.Fast ∧
@@ -312,9 +309,9 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
           self1 = { c1 with
             incarnation.rtt := rtt'
             incarnation.min_rtt_sample := minRtt
-            incarnation.karn := { c1.incarnation.karn with active := ka }
+            incarnation.karn := { c1.incarnation.karn with active := ka, measured := km }
             incarnation.congestion := cg }) ∧
-      self1.incarnation.state = c.incarnation.state ∧ self1.owes = flightBase.owes ∧ self1.incarnation.ack_owed = c.incarnation.ack_owed ∧
+      self1.incarnation.state = c.incarnation.state ∧ self1.flight = c.flight ∧ self1.incarnation.ack_owed = c.incarnation.ack_owed ∧
       self1.nagle = c.nagle ∧ self1.incarnation.idle = c.incarnation.idle ∧ self1.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧
       self1.incarnation.ts_recent = c.incarnation.ts_recent ∧
       (self1.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -351,7 +348,7 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
       self1.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset ∧
       self1.incarnation.karn.seq = c.incarnation.karn.seq ∧ self1.incarnation.karn.sent_at = c.incarnation.karn.sent_at ∧
       (self1.incarnation.karn.active = true ↔ c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val) ∧
-      AckRttObservation iR iM eR eM c1 stamps ack self1.incarnation.rtt hvalid ∧
+      AckRttObservation iR iM eR eM c1 stamps c.incarnation.send.una ack self1.incarnation.rtt hvalid ∧
       (self1.retrans.una_since = c.now ∧ self1.retrans.retry_since = c.retrans.retry_since) ∧
       self1.incarnation.retrans.probe_since = c.incarnation.retrans.probe_since ∧
       self1.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since ∧
@@ -363,17 +360,18 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
       (assemble.Runs.prune_below eR eM c.sacked ack = ok self1.sacked ∨
         (self1.sacked = c.sacked ∧ c.sacked.len.val = 0)) := by
     by_cases hcold : ((c.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED)) != 0#u8) || ece_block
-    · obtain ⟨cm, rs, cg, rtt', minRtt, ka, reop, sc, sk, cb, hrun, hwf', hbd', hsk', hcap', hdef',
+    · obtain ⟨cm, rs, cg, rtt', minRtt, ka, km, reop, sc, sk, cb, hrun, hwf', hbd', hsk', hcap', hdef',
         hftw, htwf, hact, hu, hua, hrxt, hpm, htba, htb, hto, hsound, keepsActive, observed, repair, recover, mss,
         pruned⟩ :=
         advance_una_cold_total_keep iR iM eR eM lwE c1 c.incarnation.send.una ack acked stamps ece_block
           rfl hsacked (by omega) hack_le hmax_lim
           (by have := seq.LIMIT_val; show c.incarnation.send.iss.val + 1 ≤ U64.max; scalar_tac) hwf hvalid hbound_t
+          table
       refine ⟨{ c1 with
           incarnation.cold_mask := cm, incarnation.resend := rs, incarnation.congestion := cg, incarnation.rtt := rtt',
           incarnation.min_rtt_sample := minRtt,
           incarnation.retrans := { c1.incarnation.retrans with r1_advised := false, retransmissions := 0#u8 },
-          incarnation.karn := { c1.incarnation.karn with active := ka },
+          incarnation.karn := { c1.incarnation.karn with active := ka, measured := km },
           reopen := reop, incarnation.send_cold := sc, sacked := sk,
           incarnation.cc := { c1.incarnation.cc with cubic := cb } },
         (fun _ => hrun), (fun hf => by rw [hcold] at hf; cases hf),
@@ -404,9 +402,9 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
         hcrx.1.1.1.1.1.1.1.1.2
       have hsk_inv : TcpLayerSackInv.RunsInv lwE c.sacked (ack.val + 1) c.incarnation.send.max.val :=
         ⟨hsacked.len_le, hsacked.apart, fun x hx => by simp [TcpLayerSackInv.boardOf, hsk0] at hx⟩
-      obtain ⟨rtt', minRtt, ka, pass, rs, hsamp, -, hbd', on, off, observed⟩ :=
-        sample_from_ack_observation_spec iR iM eR eM c1 stamps ack hvalid hbound_t
-          (by have := seq.LIMIT_val; show c.incarnation.send.iss.val + 1 ≤ U64.max; scalar_tac)
+      obtain ⟨rtt', minRtt, ka, km, pass, rs, hsamp, -, hbd', keepsActive, observed⟩ :=
+        sample_from_ack_observation_spec iR iM eR eM c1 stamps c.incarnation.send.una ack hvalid hbound_t
+          (by have := seq.LIMIT_val; show c.incarnation.send.iss.val + 1 ≤ U64.max; scalar_tac) table
       obtain ⟨cgS, hcgS⟩ : ∃ cgS : congestion.Congestion,
           TcpEffect.hyAcked c1.incarnation.congestion ack c1.incarnation.send.max pass rs = cgS := ⟨_, rfl⟩
       rw [hcgS] at hsamp
@@ -416,13 +414,10 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
       have hrepS : cgS.repair = c.congestion.repair := by rw [hS]
       have hrecoverS : cgS.recover = c.congestion.recover := by rw [hS]
       have hmssS : cgS.mss = c.congestion.mss := by rw [hS]
-      have keepsActive : ka = true ↔ c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val :=
-        active_karn_after_sample_iff (c := c1) (ack := ack) (fun covered => (on covered).1)
-          (fun later => (off later).1)
       let s2 : conn.Conn B E := { c1 with
         incarnation.rtt := rtt'
         incarnation.min_rtt_sample := minRtt
-        incarnation.karn := { c.incarnation.karn with active := ka }
+        incarnation.karn := { c.incarnation.karn with active := ka, measured := km }
         incarnation.congestion := cgS }
       cases hrec : c.incarnation.congestion.recovery with
       | Fast => simp [hrec] at hnot_fast
@@ -447,15 +442,15 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
             rfl rfl rfl rfl rfl rfl id rfl rfl id
         refine ⟨{ s2 with incarnation.congestion := cg },
           (fun ht => absurd ht hcold),
-          (fun _ => ⟨rtt', minRtt, ka, cgS, cg, hsamp, hrecovS.trans hrec, (by intro h; cases h), (by rw [← hrec]; exact hcg), rfl⟩),
+          (fun _ => ⟨rtt', minRtt, ka, km, cgS, cg, hsamp, hrecovS.trans hrec, (by intro h; cases h), (by rw [← hrec]; exact hcg), rfl⟩),
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcm0_def, hsound, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, hwf', hbd', ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           hftw0, rfl, rfl, hsk_inv, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, keepsActive, observed,
-          ⟨rfl, rfl⟩, rfl, rfl, (by dsimp only [s2, c1, flightBase]; simp [hua0]), rfl, repair.trans hrepS, hrec_eq.trans hrecoverS, hm_eq.trans hmssS,
+          ⟨rfl, rfl⟩, rfl, rfl, (by dsimp only [s2, c1]; simp [hua0]), rfl, repair.trans hrepS, hrec_eq.trans hrecoverS, hm_eq.trans hmssS,
           Or.inr ⟨rfl, hsk0⟩⟩
   obtain ⟨self1, hs1_t, hs1_f,
-    h_st, _, h_ao, h_na, h_id, h_kao, h_tsr, h_def, h_cms1,
+    h_st, h_flight, h_ao, h_na, h_id, h_kao, h_tsr, h_def, h_cms1,
     h_hrx, h_lrx, h_now, h_las, h_ls, h_ad, h_en, h_tbs, h_tml, h_ag,
     h_tm, h_snd, h_rcv, h_wf1, h_bd1, ⟨h_rcfg, h_nrtt, h_owner⟩, h_op, h_isn, h_pu, h_pa,
     h_bnd, h_rst, h_kam, h_utm, h_lh, h_kaf, h_kaa, h_uta, h_se, h_gen,
@@ -464,11 +459,17 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
     h_scu, h_scr, h_scpm, h_sctba, h_sctb, h_scto, karnSeq, karnTime, karnActive, observed,
     s1_us, s1_ps, s1_os, s1_ua, h_buffer, repair, recover, mss1, sackRun⟩ := hs1
   have hs1_max : self1.incarnation.send.max = c.incarnation.send.max := by rw [h_snd]
+  obtain ⟨pending, tracked, flightAck, _⟩ := TcpLayerFlight.flight_acknowledge_total flightWf ack
+  let owed : Bool := if pending then true else self1.owes
+  have debt : (if pending then ok true else ok self1.owes) = ok owed := by
+    dsimp only [owed]; cases pending <;> rfl
   let fullAck := { self1 with
+    flight := tracked, owes := owed,
     incarnation.resend := conn.Resend.No,
     incarnation.retrans := { self1.incarnation.retrans with probe_since := seq.FAR },
     incarnation.send_cold := { self1.incarnation.send_cold with largest_flight_segment := 0#u64 } }
   let partialAck := { self1 with
+    flight := tracked, owes := owed,
     incarnation.retrans := { self1.incarnation.retrans with
       retry_since := self1.now, retransmissions := 0#u8, r1_advised := false } }
   let tailCold :=
@@ -502,6 +503,7 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
         ok { self2 with changed := true }) = ok c' ∧
       ∃ (tm : conn.Timers) (ret : conn.RetransLimits),
         c' = { self1 with
+          flight := tracked, owes := owed,
           changed := true, incarnation.timers := tm, incarnation.retrans := ret, incarnation.send_cold := tailCold, incarnation.resend := tailResend } ∧
         tm.ack = self1.incarnation.timers.ack ∧ tm.time_wait = self1.incarnation.timers.time_wait ∧
         tm.persist = self1.incarnation.timers.persist ∧ tm.idle = self1.incarnation.timers.idle ∧
@@ -642,9 +644,7 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
       (by dsimp only [tailCold, fullAck]; split <;> exact id)
   have hrun_all : arrive.Conn.advance_una_inner iR iM eR eM c ack stamps ece_block = ok c' := by
     unfold arrive.Conn.advance_una_inner
-    refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.incarnation.send.fin, fin_at))).trans ?_
-    · dsimp only [fin_at]; cases c.incarnation.send.fin <;> rfl
-    simp only [bind_ok, uncurry_apply_pair, hiss1, hts, hte, hacked, lift, hbuf_ok, flightAck, debt, hnxt_m]
+    simp only [fin_ok, bind_ok, hiss1, hts, hte, hacked, lift, hbuf_ok, hnxt_m]
     rw [hedge_ok, bind_ok]
     simp only [hcm0_guard]
     refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok self1)).trans ?_
@@ -654,7 +654,7 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
         exact hs1_t hcold
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
-        obtain ⟨rtt', minRtt, ka, cgS, cg, hsamp, hrecovS, hnf, hcg, hself1_eq⟩ := hs1_f hcold
+        obtain ⟨rtt', minRtt, ka, km, cgS, cg, hsamp, hrecovS, hnf, hcg, hself1_eq⟩ := hs1_f hcold
         rw [hsamp, bind_ok]
         refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.incarnation.congestion.recovery, false))).trans ?_
         · dsimp only
@@ -665,7 +665,8 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
         simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
         change Std.bind (congestion.open_ack { cgS with recovery := c.incarnation.congestion.recovery } acked c.incarnation.send.una c.incarnation.send.max) _ = _
         rw [hcg, bind_ok, hself1_eq]
-    rw [bind_ok]
+    rw [bind_ok, h_flight, flightAck, bind_ok]
+    simp only [uncurry_apply_pair, debt, bind_ok]
     simpa only [fullAck, partialAck, lift, bind_ok, TcpEffect.allAckedDue_eq,
       TcpEffect.inFlightDue_eq, uncurry_apply_pair] using htail_ok
   have partialStall (partialAck : ack.val < c.send.max.val) :
@@ -746,7 +747,7 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
           exact ⟨by rw [← h_now]; exact u, r, fun _ => u.trans h_now⟩
         · exact coldActive.trans s1_ua
       · intro synEdge
-        exact ⟨c1, hvalid, rfl, synRtt synEdge, observed, rfl, rfl, rfl, rfl⟩
+        exact ⟨c1, hvalid, rfl, synRtt synEdge, observed, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
       · intro full free
         exact t_far (by rw [hs1_max]; exact full) (by rw [h_ecn]; exact free)
       · refine ⟨sackRun, h_nrtt, h_owner, fun part => ?_⟩

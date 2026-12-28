@@ -225,10 +225,10 @@ theorem advance_una_inner_sack_dups_zero {x d : conn.Conn B E}
     (hcond : ece = true ∨ (coldRx x = true → (x.cold_mask.val &&& conn.COLD_RX.val) ≠ 0)) :
     d.send_cold.sack_dups = 0#u8 := by
   unfold arrive.Conn.advance_una_inner at h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  iterate 5 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
   simp only [lift, bind_ok] at h
-  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨y, hy, h⟩ := bind_ok_inv h
   have hy1 : y.congestion = x.congestion ∧ y.send_cold = x.send_cold ∧
       y.cold_mask.val &&& 18 = x.cold_mask.val &&& 18 := by
@@ -273,6 +273,8 @@ theorem advance_una_inner_sack_dups_zero {x d : conn.Conn B E}
       · exact recovery_ack_sack_dups hx1 hsd2
       · obtain ⟨_, _, hx1⟩ := bind_ok_inv hx1
         rw [← ok_inj hx1]; exact hsd2
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   have htail : d.send_cold.sack_dups = x1.send_cold.sack_dups := by
     simp only [TcpEffect.allAckedDue_eq, TcpEffect.inFlightDue_eq, bind_ok, uncurry_apply_pair] at h
     split at h

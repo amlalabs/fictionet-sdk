@@ -26,7 +26,8 @@ def flight.Flight.initialize_capacity
   | some arena =>
     let s ← _root_.Counted.storage (coreconvertAsRefESliceRunInst.as_ref arena)
     let i := Slice.len s
-    _root_.Counted.C.pure { self with capacity := i }
+    let i1 ← _root_.Counted.lift (i / 2#usize)
+    _root_.Counted.C.pure { self with capacity := i1 }
 
 theorem flight.Flight.initialize_capacity.up
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice

@@ -111,7 +111,7 @@ theorem loopback_echo_data_host_readback
       seq.wire sendSeq = ok pos ∧ seq.wire recvNext = ok ack ∧
       endSeq.val = sendSeq.val + 6 ∧ sent.incarnation.send.next = endSeq ∧
       sent.incarnation.send.max = endSeq ∧ sent.incarnation.send.una = sendSeq ∧
-      sent.incarnation.state = .Established ∧ sent.flight = row.flight ∧ sent.send_buffer = tx ∧
+      sent.incarnation.state = .Established ∧ (RowFlightWf (runsLaw vecTcpStorageLaws) sent ∧ sent.flight.retry_end = 0#u64) ∧ sent.send_buffer = tx ∧
       sent.incarnation.ack_owed = false ∧ sent.incarnation.last_send = 0#u64 ∧
       sent.incarnation.timers.ack = seq.FAR ∧ sent.incarnation.timers.persist = seq.FAR ∧
       sent.incarnation.timers.retransmit = (if row.incarnation.ecn.timer_hold then seq.FAR else rtoMs row) ∧
@@ -199,7 +199,7 @@ theorem loopback_echo_initial_data_host_readback
       seq.wire sendSeq = ok pos ∧ seq.wire recvNext = ok ack ∧
       endSeq.val = sendSeq.val + 6 ∧ sent.incarnation.send.next = endSeq ∧
       sent.incarnation.send.max = endSeq ∧ sent.incarnation.send.una = sendSeq ∧
-      sent.incarnation.state = .Established ∧ sent.flight = row.flight ∧ sent.send_buffer = tx ∧
+      sent.incarnation.state = .Established ∧ (RowFlightWf (runsLaw vecTcpStorageLaws) sent ∧ sent.flight.retry_end = 0#u64) ∧ sent.send_buffer = tx ∧
       sent.incarnation.ack_owed = false ∧ sent.incarnation.last_send = 0#u64 ∧
       sent.incarnation.timers.ack = seq.FAR ∧ sent.incarnation.timers.persist = seq.FAR ∧
       sent.incarnation.timers.retransmit = (if row.incarnation.ecn.timer_hold then seq.FAR else rtoMs row) ∧
@@ -219,212 +219,7 @@ theorem loopback_echo_initial_data_host_readback
     fields.toLoopbackTcpEchoSendFields tx start len capacity wf bytes (fields.planned tx len)
     (fun _ => ⟨fields.initial, fields.txWarm, fields.cwnd, fields.issBound⟩) build clock increment lookup choose
 
-/-- Exact native data preparation, emission and reached wake. -/
-theorem loopback_echo_initial_data_host_window_and_wake
-    (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot next : Usize)
-    (localPort remotePort : U16) (sendSeq recvNext : U64)
-    (window : U16) (fields : LoopbackTcpEchoInitialFields row localPort remotePort sendSeq recvNext window)
-    (tx : ring.Ring (alloc.vec.Vec U8)) (start : tx.start = 0#usize) (len : tx.len = 6#usize)
-    (capacity : ((bufLaw vecTcpStorageLaws).view tx.storage).length = 8192)
-    (wf : RingWf (bufLaw vecTcpStorageLaws) tx)
-    (bytes : ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val)
-    (build : let queued := { row with owes := true, send_buffer := tx }
-      let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
-      output.Conn.build bRef bMut eRef eMut queued plan =
-        ok (some { plan := plan, header := 20#usize, window := window }))
-    (clock : host.clock = 0#u64) (increment : slot + 1#usize = ok next)
-    (lookup : host.rows.slice.val[slot.val]? = some { row with owes := true, send_buffer := tx })
-    (choose : let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
-      let chosen : AppVecTcpHost := { host with
-        prepared := .Row slot
-        built := { plan := plan, header := 20#usize, window := window } }
-      Tcp.offer vecTcpMemory host slot 0#u64 = ok (some 26#usize, chosen) →
-      Tcp.choose_len vecTcpMemory host 0#u64 = ok (some 26#usize, chosen)) :
-    let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
-    let chosen : AppVecTcpHost := { host with
-      prepared := .Row slot
-      built := { plan := plan, header := 20#usize, window := window } }
-    ∃ endSeq sent pos ack,
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
-        ok (some { len := 26#usize, requested := loopbackData26IpSend, least := 0#usize }, chosen) ∧
-      seq.wire sendSeq = ok pos ∧ seq.wire recvNext = ok ack ∧
-      endSeq.val = sendSeq.val + 6 ∧ sent.incarnation.send.next = endSeq ∧
-      sent.incarnation.send.max = endSeq ∧ sent.incarnation.send.una = sendSeq ∧
-      sent.incarnation.state = .Established ∧ sent.flight = row.flight ∧ sent.send_buffer = tx ∧
-      sent.incarnation.ack_owed = false ∧ sent.incarnation.last_send = 0#u64 ∧
-      sent.incarnation.timers.ack = seq.FAR ∧ sent.incarnation.timers.persist = seq.FAR ∧
-      sent.incarnation.timers.retransmit = (if row.incarnation.ecn.timer_hold then seq.FAR else rtoMs row) ∧
-      sent.owes = decide (endSeq = row.incarnation.send.iss) ∧
-      (0#u64 < row.incarnation.timers.time_wait → 0#u64 < row.incarnation.timers.idle →
-        0#u64 < row.incarnation.timers.wake → 0#u64 < rtoMs row → 0#u64 < sent.incarnation.timers.wake) ∧
-      ∀ (out : Slice U8), out.length = 26 → ∃ out' : Slice U8,
-        let rows := alloc.vec.Vec.mk (host.rows.slice.set_opt slot (some sent))
-        let turn := if next < rows.slice.len then next else 0#usize
-        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory chosen 0#u64 out =
-          ok ({ chosen with rows := rows, turn := turn, prepared := .Nothing }, out') ∧
-        out'.length = 26 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
-          (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
-          (TcpSegmentRfc.segOf (loopbackEchoDataOutgoingWindow localPort remotePort pos ack window) [] loopbackEchoPayload.val) := by
-  obtain ⟨endSeq, sent, pos, ack, prepare, posRun, ackRun, endVal, sentNext, sentMax, sentUna,
-    sentState, sentTable, sentRing, sentAckOwed, sentClock, sentAck, sentPersist, sentRetrans, sentOwes, wake, _, emit⟩ :=
-      loopback_echo_initial_data_host_readback host row slot next localPort remotePort sendSeq recvNext
-        window fields tx start len capacity wf bytes build clock increment lookup choose
-  exact ⟨endSeq, sent, pos, ack, prepare, posRun, ackRun, endVal, sentNext, sentMax, sentUna,
-    sentState, sentTable, sentRing, sentAckOwed, sentClock, sentAck, sentPersist, sentRetrans, sentOwes, wake, emit⟩
-
-/-- Exact native data preparation and emission for the advertised window. -/
-theorem loopback_echo_initial_data_host_window
-    (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot next : Usize)
-    (localPort remotePort : U16) (sendSeq recvNext : U64)
-    (window : U16) (fields : LoopbackTcpEchoInitialFields row localPort remotePort sendSeq recvNext window)
-    (tx : ring.Ring (alloc.vec.Vec U8)) (start : tx.start = 0#usize) (len : tx.len = 6#usize)
-    (capacity : ((bufLaw vecTcpStorageLaws).view tx.storage).length = 8192)
-    (wf : RingWf (bufLaw vecTcpStorageLaws) tx)
-    (bytes : ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val)
-    (build : let queued := { row with owes := true, send_buffer := tx }
-      let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
-      output.Conn.build bRef bMut eRef eMut queued plan =
-        ok (some { plan := plan, header := 20#usize, window := window }))
-    (clock : host.clock = 0#u64) (increment : slot + 1#usize = ok next)
-    (lookup : host.rows.slice.val[slot.val]? = some { row with owes := true, send_buffer := tx })
-    (choose : let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
-      let chosen : AppVecTcpHost := { host with
-        prepared := .Row slot
-        built := { plan := plan, header := 20#usize, window := window } }
-      Tcp.offer vecTcpMemory host slot 0#u64 = ok (some 26#usize, chosen) →
-      Tcp.choose_len vecTcpMemory host 0#u64 = ok (some 26#usize, chosen)) :
-    let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
-    let chosen : AppVecTcpHost := { host with
-      prepared := .Row slot
-      built := { plan := plan, header := 20#usize, window := window } }
-    ∃ endSeq sent pos ack,
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
-        ok (some { len := 26#usize, requested := loopbackData26IpSend, least := 0#usize }, chosen) ∧
-      seq.wire sendSeq = ok pos ∧ seq.wire recvNext = ok ack ∧
-      endSeq.val = sendSeq.val + 6 ∧ sent.incarnation.send.next = endSeq ∧
-      sent.incarnation.send.max = endSeq ∧ sent.incarnation.send.una = sendSeq ∧
-      sent.incarnation.state = .Established ∧ sent.flight = row.flight ∧ sent.send_buffer = tx ∧
-      sent.incarnation.ack_owed = false ∧ sent.incarnation.last_send = 0#u64 ∧
-      sent.incarnation.timers.ack = seq.FAR ∧ sent.incarnation.timers.persist = seq.FAR ∧
-      sent.incarnation.timers.retransmit = (if row.incarnation.ecn.timer_hold then seq.FAR else rtoMs row) ∧
-      sent.owes = decide (endSeq = row.incarnation.send.iss) ∧
-      ∀ (out : Slice U8), out.length = 26 → ∃ out' : Slice U8,
-        let rows := alloc.vec.Vec.mk (host.rows.slice.set_opt slot (some sent))
-        let turn := if next < rows.slice.len then next else 0#usize
-        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory chosen 0#u64 out =
-          ok ({ chosen with rows := rows, turn := turn, prepared := .Nothing }, out') ∧
-        out'.length = 26 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
-          (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
-          (TcpSegmentRfc.segOf (loopbackEchoDataOutgoingWindow localPort remotePort pos ack window) [] loopbackEchoPayload.val) := by
-  obtain ⟨endSeq, sent, pos, ack, prepare, posRun, ackRun, endVal, sentNext, sentMax, sentUna,
-    sentState, sentTable, sentRing, sentAckOwed, sentClock, sentAck, sentPersist, sentRetrans, sentOwes, _, emit⟩ :=
-      loopback_echo_initial_data_host_window_and_wake host row slot next localPort remotePort sendSeq recvNext
-        window fields tx start len capacity wf bytes build clock increment lookup choose
-  exact ⟨endSeq, sent, pos, ack, prepare, posRun, ackRun, endVal, sentNext, sentMax, sentUna,
-    sentState, sentTable, sentRing, sentAckOwed, sentClock, sentAck, sentPersist, sentRetrans, sentOwes, emit⟩
-
-/-- The first data send from the pristine client advertises 8192 bytes. -/
-theorem loopback_echo_initial_data_host
-    (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot next : Usize)
-    (localPort remotePort : U16) (sendSeq recvNext : U64)
-    (fields : LoopbackTcpEchoInitialFields row localPort remotePort sendSeq recvNext)
-    (tx : ring.Ring (alloc.vec.Vec U8)) (start : tx.start = 0#usize) (len : tx.len = 6#usize)
-    (capacity : ((bufLaw vecTcpStorageLaws).view tx.storage).length = 8192)
-    (wf : RingWf (bufLaw vecTcpStorageLaws) tx)
-    (bytes : ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val)
-    (clock : host.clock = 0#u64) (increment : slot + 1#usize = ok next)
-    (lookup : host.rows.slice.val[slot.val]? = some { row with owes := true, send_buffer := tx })
-    (choose : let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
-      let chosen : AppVecTcpHost := { host with
-        prepared := .Row slot
-        built := { plan := plan, header := 20#usize, window := 8192#u16 } }
-      Tcp.offer vecTcpMemory host slot 0#u64 = ok (some 26#usize, chosen) →
-      Tcp.choose_len vecTcpMemory host 0#u64 = ok (some 26#usize, chosen)) :
-    let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
-    let chosen : AppVecTcpHost := { host with
-      prepared := .Row slot
-      built := { plan := plan, header := 20#usize, window := 8192#u16 } }
-    ∃ endSeq sent pos ack,
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
-        ok (some { len := 26#usize, requested := loopbackData26IpSend, least := 0#usize }, chosen) ∧
-      seq.wire sendSeq = ok pos ∧ seq.wire recvNext = ok ack ∧
-      endSeq.val = sendSeq.val + 6 ∧ sent.incarnation.send.next = endSeq ∧
-      sent.incarnation.send.max = endSeq ∧ sent.incarnation.send.una = sendSeq ∧
-      sent.incarnation.state = .Established ∧ sent.flight = row.flight ∧ sent.send_buffer = tx ∧
-      sent.incarnation.ack_owed = false ∧ sent.incarnation.last_send = 0#u64 ∧
-      sent.incarnation.timers.ack = seq.FAR ∧ sent.incarnation.timers.persist = seq.FAR ∧
-      sent.incarnation.timers.retransmit = (if row.incarnation.ecn.timer_hold then seq.FAR else rtoMs row) ∧
-      sent.owes = decide (endSeq = row.incarnation.send.iss) ∧
-      ∀ (out : Slice U8), out.length = 26 → ∃ out' : Slice U8,
-        let rows := alloc.vec.Vec.mk (host.rows.slice.set_opt slot (some sent))
-        let turn := if next < rows.slice.len then next else 0#usize
-        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory chosen 0#u64 out =
-          ok ({ chosen with rows := rows, turn := turn, prepared := .Nothing }, out') ∧
-        out'.length = 26 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
-          (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
-          (TcpSegmentRfc.segOf (loopbackEchoDataOutgoing localPort remotePort pos ack) [] loopbackEchoPayload.val) := by
-  have built := loopback_echo_six_bytes_build_fast (sendSeq := sendSeq) fields.recvCap fields.recvLen
-    fields.sent.recvEdge fields.sent.recvNextEq fields.sent.receiveShift fields.stampsOff fields.txWarm tx
-  exact loopback_echo_initial_data_host_window host row slot next localPort remotePort sendSeq recvNext
-    8192#u16 fields tx start len capacity wf bytes built clock increment lookup choose
-
-/-- The server's echo reply preserves the retained 8186-byte native receive window. -/
-theorem loopback_echo_reply_data_host
-    (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot next : Usize)
-    (localPort remotePort : U16) (sendSeq recvNext : U64)
-    (fields : LoopbackTcpEchoInitialFields row localPort remotePort sendSeq recvNext 8186#u16)
-    (tx : ring.Ring (alloc.vec.Vec U8)) (start : tx.start = 0#usize) (len : tx.len = 6#usize)
-    (capacity : ((bufLaw vecTcpStorageLaws).view tx.storage).length = 8192)
-    (wf : RingWf (bufLaw vecTcpStorageLaws) tx)
-    (bytes : ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val)
-    (clock : host.clock = 0#u64) (increment : slot + 1#usize = ok next)
-    (lookup : host.rows.slice.val[slot.val]? = some { row with owes := true, send_buffer := tx })
-    (choose : let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
-      let chosen : AppVecTcpHost := { host with
-        prepared := .Row slot
-        built := { plan := plan, header := 20#usize, window := 8186#u16 } }
-      Tcp.offer vecTcpMemory host slot 0#u64 = ok (some 26#usize, chosen) →
-      Tcp.choose_len vecTcpMemory host 0#u64 = ok (some 26#usize, chosen)) :
-    let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
-    let chosen : AppVecTcpHost := { host with
-      prepared := .Row slot
-      built := { plan := plan, header := 20#usize, window := 8186#u16 } }
-    ∃ endSeq sent pos ack,
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
-        ok (some { len := 26#usize, requested := loopbackData26IpSend, least := 0#usize }, chosen) ∧
-      seq.wire sendSeq = ok pos ∧ seq.wire recvNext = ok ack ∧
-      endSeq.val = sendSeq.val + 6 ∧ sent.incarnation.send.next = endSeq ∧
-      sent.incarnation.send.max = endSeq ∧ sent.incarnation.send.una = sendSeq ∧
-      sent.incarnation.state = .Established ∧ sent.flight = row.flight ∧ sent.send_buffer = tx ∧
-      sent.incarnation.ack_owed = false ∧ sent.incarnation.last_send = 0#u64 ∧
-      sent.incarnation.timers.ack = seq.FAR ∧ sent.incarnation.timers.persist = seq.FAR ∧
-      sent.incarnation.timers.retransmit = (if row.incarnation.ecn.timer_hold then seq.FAR else rtoMs row) ∧
-      sent.owes = decide (endSeq = row.incarnation.send.iss) ∧
-      ∀ (out : Slice U8), out.length = 26 → ∃ out' : Slice U8,
-        let rows := alloc.vec.Vec.mk (host.rows.slice.set_opt slot (some sent))
-        let turn := if next < rows.slice.len then next else 0#usize
-        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory chosen 0#u64 out =
-          ok ({ chosen with rows := rows, turn := turn, prepared := .Nothing }, out') ∧
-        out'.length = 26 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
-          (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
-          (TcpSegmentRfc.segOf (loopbackEchoDataOutgoingWindow localPort remotePort pos ack 8186#u16) [] loopbackEchoPayload.val) :=
-  have edge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + 8186 := by
-    rw [fields.sent.recvNextEq]
-    exact fields.sent.recvEdge
-  have window := loopback_echo_receive_window_field_8186
-    { row with owes := true, send_buffer := tx } (arrive.ACK ||| arrive.PSH) fields.recvCap
-    (Or.inl fields.recvLen) edge fields.sendMss fields.sent.receiveShift
-    (by unfold arrive.ACK arrive.PSH arrive.SYN; decide)
-  loopback_echo_initial_data_host_window host row slot next localPort remotePort sendSeq recvNext
-    8186#u16 fields tx start len capacity wf bytes
-    (loopback_echo_six_bytes_build_window 8186#u16 sendSeq fields.stampsOff fields.txWarm tx window)
-    clock increment lookup choose
-
 #print axioms loopback_echo_data_host_readback
 #print axioms loopback_echo_initial_data_host_readback
-#print axioms loopback_echo_initial_data_host_window_and_wake
-#print axioms loopback_echo_initial_data_host_window
-#print axioms loopback_echo_initial_data_host
-#print axioms loopback_echo_reply_data_host
 
 end StackGlue.Poll

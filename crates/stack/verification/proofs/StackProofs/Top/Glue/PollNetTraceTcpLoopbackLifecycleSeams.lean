@@ -58,7 +58,7 @@ structure RowBetween (row : LoopbackTcpRow) (state : conn.State) (localPort remo
   sendEmpty : row.send_buffer.len = 0#usize
   sendRing : RingWf (bufLaw vecTcpStorageLaws) row.send_buffer
   retry : row.flight.retry_end = 0#u64
-  emptyFlight : ∀ iss una top text, FlightWf (runsLaw vecTcpStorageLaws) row.flight iss una top text
+  flight : RowFlightWf (runsLaw vecTcpStorageLaws) row
   sackedEmpty : row.sacked.len = 0#usize
   congestion : CongestionWf row.incarnation.congestion row.incarnation.cc.cubic
   rttConfig : (RttProofs.config row.incarnation.rtt_config).Valid

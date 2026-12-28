@@ -56,7 +56,12 @@ def output.Conn.sent_karn
               {
                 self.incarnation
                   with
-                  karn := { seq := «end», sent_at := now, active := true }
+                  karn :=
+                    {
+                      self.incarnation.karn
+                        with
+                        seq := «end», sent_at := now, active := true
+                    }
               }
         }
 

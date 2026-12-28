@@ -33,7 +33,7 @@ theorem RowPathRetry.of_empty {law : PoolProofs.Lawful eR eM} {row : conn.Conn B
     ⟨fun pos low high => by rw [closed] at low; omega,
       fun i _ indexed => by omega,
       fun at_ sent => (unsentFin at_ sent).elim⟩
-    idle whole
+    idle whole (.of_empty empty)
 
 /-- The seat of a SYN on a row whose SYN is not sent: the table is kept and
 empty and idle (`EmptyFlightBeforeSyn`), and the seated row has SND.UNA at

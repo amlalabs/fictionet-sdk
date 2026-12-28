@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Flight.NoText
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckRx
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.PlanOpen
@@ -475,10 +476,10 @@ theorem loopback_conn_ack_tx_and_mask (clientEstab : LoopbackTcpRow)
       (.no_resend hE.resend)
       (.off (by unfold alive.Conn.idle_on; rw [hE.idle]))
       (by show TcpEffect.SentEndRun bRef bMut eRef eMut cleared ackPlan 20#usize
-            (TcpEffect.sentRepairsFin clientEstab ackPlan) cleared cliNext64 cliNext64
+            (TcpEffect.sentRepairsFin clientEstab ackPlan) _ cleared cliNext64 cliNext64
           rw [hRepFinF]; exact .plain hSynFin0 hAdd0)
       (.skip rfl)
-      (.no_advance (by rw [hE.sendMax]; exact lt_irrefl _))
+      .no_text
       (.ack (by dsimp only [ackBuilt, ackPlan]; unfold arrive.ACK; decide)
         (by rw [hSynFin0]; unfold arrive.SYN; decide) hOffered)
       hRetransRun

@@ -24,7 +24,7 @@ theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit.w
     (now : Std.U64) (out : Slice Std.U8) :
     Bounded (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem self now out)
       (20001 + Tcp.step_clock.cost + Tcp.take_owed.cost + ring.Ring.run_at.cost +
-        30 * F + 3 * R + 8 * E + 100 * out.length) := by
+        42 * F + 3 * R + 8 * E + 100 * out.length) := by
   have chosen := Tcp.write_chosen.work mem law self hF hR hE now out
   unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
   bound_done

@@ -138,7 +138,7 @@ set_option hygiene false in
 local notation "OUT" => Out mem laws config key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
-local notation "X" => xOf c bts arv sg ack tv
+local notation "X" => xOf (runsLaw laws) c bts arv sg ack tv
 
 set_option hygiene false in
 local notation "NM" => slotRecordId at_ c
@@ -169,10 +169,10 @@ theorem nonadv_cong_rq (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       c'.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧
       c'.congestion.ssthresh.val ≤ c.congestion.ssthresh.val) :
     Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
-      (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false rq) NM c'
-      (incOf inc X m (rttOf c sg.stamps ack tv) none false rq) := by
+      (logOf l NM inc X m (rttOf (runsLaw laws) c sg.stamps ack tv) none false rq) NM c'
+      (incOf inc X m (rttOf (runsLaw laws) c sg.stamps ack tv) none false rq) := by
   have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hle
-  have hr : rttOf c sg.stamps ack tv = none := by
+  have hr : rttOf (runsLaw laws) c sg.stamps ack tv = none := by
     unfold TcpLayerTopDataGeneralGoRttInputs.rttOf; simp [hnadv]
   rw [hr]
   obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
@@ -398,8 +398,8 @@ theorem nonadv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hle : ack.val ≤ c.send.una.val) (hnf : c.congestion.recovery ≠ .Fast)
     (hnf2 : c2.congestion.recovery ≠ .Fast) (hnc : ¬ eceCut c sg) :
     Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
-      (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false []) NM c'
-      (incOf inc X m (rttOf c sg.stamps ack tv) none false []) := by
+      (logOf l NM inc X m (rttOf (runsLaw laws) c sg.stamps ack tv) none false []) NM c'
+      (incOf inc X m (rttOf (runsLaw laws) c sg.stamps ack tv) none false []) := by
   obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
     (by rw [← H.bts_eq]; exact H.recv) H.rep
   have hst3 : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := H.st
@@ -427,15 +427,15 @@ theorem nonadv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
 /-- `cong_sync` of the processed row, class E. -/
 theorem classE_cong (H : CTX) (hE : ClassE c c2 sg ack) :
     Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
-      (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false []) NM c'
-      (incOf inc X m (rttOf c sg.stamps ack tv) none false []) :=
+      (logOf l NM inc X m (rttOf (runsLaw laws) c sg.stamps ack tv) none false []) NM c'
+      (incOf inc X m (rttOf (runsLaw laws) c sg.stamps ack tv) none false []) :=
   nonadv_cong H hE.1 (Nat.le_of_eq hE.2.2.2.2) hE.2.1 hE.2.2.1 hE.2.2.2.1
 
 /-- `cong_sync` of the processed row, class F. -/
 theorem classF_cong (H : CTX) (hF : ClassF c c2 sg ack) :
     Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
-      (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false []) NM c'
-      (incOf inc X m (rttOf c sg.stamps ack tv) none false []) :=
+      (logOf l NM inc X m (rttOf (runsLaw laws) c sg.stamps ack tv) none false []) NM c'
+      (incOf inc X m (rttOf (runsLaw laws) c sg.stamps ack tv) none false []) :=
   nonadv_cong H hF.1 (Nat.le_of_lt hF.2.2.2.2) hF.2.1 hF.2.2.1 hF.2.2.2.1
 
 open TcpLayerTopDataGeneralGoReact (lossSuffix) in
@@ -450,7 +450,7 @@ acknowledged nor TIME-WAIT. As `go_slice_third_duplicate_step` on ESTABLISHED. -
 theorem classE3_third_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg ack) :
     ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received X m ::
-        burstEs c.now.val (rttOf c sg.stamps ack tv) none none false)
+        burstEs c.now.val (rttOf (runsLaw laws) c sg.stamps ack tv) none none false)
       (lossSuffix c c2 c.now.val (ecnOn c)) := by
   obtain ⟨hiu, hnf, -, -⟩ := hE3
   have hak := ack_wire_una H hT.1
@@ -459,7 +459,7 @@ theorem classE3_third_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
   have hfinS : arv.segment.header.flags.fin = false := fin_flag_false hseg hT.2.2.1
   obtain ⟨hak0, ht, hfinB, hfl, hgd⟩ := hT
   have hnadv : ¬ c.send.una.val < ack.val := by rw [hak0]; exact Nat.lt_irrefl _
-  have hr : rttOf c sg.stamps ack tv = none := by
+  have hr : rttOf (runsLaw laws) c sg.stamps ack tv = none := by
     unfold TcpLayerTopDataGeneralGoRttInputs.rttOf; simp [hnadv]
   rw [hr]
   change ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
@@ -556,7 +556,7 @@ theorem classE3_third_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
     rw [hseg.window]
     exact congrArg (fun w : U16 => UInt16.ofNat w.val) hgd.2.1.symm
   -- the old record's recovery facts
-  have hrec : TcpLayerTopRowsInvPlus.RowRecords deviceMtu (runsLaw laws) c inc :=
+  have hrec : TcpLayerTopRowsInvPlus.LiveRecords deviceMtu (runsLaw laws) c inc :=
     H.recs
   have hrb := TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := c.now) (bts := bts)
     (arv := arv) (m := m) (sg := sg) H.rel H.reads H.rows H.slot (H.st.imp_left fun hcw => by rw [hcw]; trivial) H.cs_nm
@@ -579,7 +579,7 @@ theorem classE3_third_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
         (entries inc.log ++ [Entry.received X m]) := by
     simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
       hrb.smss_cap hestL H.ret (arv.ce && rxInWin c arv.segment && ecnOn c)
-        (sampOf c sg.stamps ack tv) none none []
+        (sampOf (runsLaw laws) c sg.stamps ack tv) none none []
   have hls : lossSuffix c c2 (X).t (ecnOn c) = lossSuffix c r (X).t (ecnOn c) := by
     unfold lossSuffix; rw [hc2]
   rw [hls]
@@ -603,9 +603,9 @@ and the episode's budget; the receive tail keeps the ACK check's congestion and 
 `same_ack_cong_sync_slice_third` and `same_ack_third_budget` on ESTABLISHED. -/
 theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg ack) :
     Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
-      (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false
+      (logOf l NM inc X m (rttOf (runsLaw laws) c sg.stamps ack tv) none false
         (lossSuffix c c2 c.now.val (ecnOn c))) NM c'
-      (incOf inc X m (rttOf c sg.stamps ack tv) none false
+      (incOf inc X m (rttOf (runsLaw laws) c sg.stamps ack tv) none false
         (lossSuffix c c2 c.now.val (ecnOn c))) := by
   obtain ⟨hiu, hnf, -, -⟩ := hE3
   have hak := ack_wire_una H hT.1
@@ -614,7 +614,7 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
   have hfinS : arv.segment.header.flags.fin = false := fin_flag_false hseg hT.2.2.1
   obtain ⟨hak0, ht, hfinB, hfl, hgd⟩ := hT
   have hnadv : ¬ c.send.una.val < ack.val := by rw [hak0]; exact Nat.lt_irrefl _
-  have hr : rttOf c sg.stamps ack tv = none := by
+  have hr : rttOf (runsLaw laws) c sg.stamps ack tv = none := by
     unfold TcpLayerTopDataGeneralGoRttInputs.rttOf; simp [hnadv]
   rw [hr]
   have hft : HasFourTuple c.state := by rcases H.st with h0 | h0 | h0 <;> rw [h0] <;> trivial
@@ -719,7 +719,7 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
       rw [d7] at hne; cases hne
   have hc'cong : c'.congestion = self3.congestion := by rw [vcong, hc2cong.1, h43]
   have hc'cold : c'.send_cold = { self3.send_cold with sack_dups := dups4 } := by rw [vcold, hc2cold, h43]
-  have hrec : TcpLayerTopRowsInvPlus.RowRecords deviceMtu (runsLaw laws) c inc :=
+  have hrec : TcpLayerTopRowsInvPlus.LiveRecords deviceMtu (runsLaw laws) c inc :=
     H.recs
   -- the episode's budget against the log's outstanding segments
   have hbudget : c'.send_cold.ep_seg_budget.val ≤
@@ -737,7 +737,7 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
         (Nat.lt_of_lt_of_le hiu H.env.una_le_max)).1, Option.isSome_some]
     have hcov := TcpLayerTopDataArriveQuietResidual.flight_le_outstandingSegments
       (tr := entries inc.log) (u := c.send.una)
-      hrec.1.flight_cover hft ⟨[], (List.append_nil _).symm⟩ hissSome H.env.snd_una H.env.snd_nxt
+      hrec.records.1.flight_cover hft ⟨[], (List.append_nil _).symm⟩ hissSome H.env.snd_una H.env.snd_nxt
       le_rfl (by have := H.env.flight_le; omega) H.env.iss_le_una
     rw [TcpLayerTopDataArriveQuietResidual.outstandingSegments_snoc_received_at_una inc.agreed
       (entries inc.log) X m hack_una]
@@ -774,14 +774,14 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
 (`TcpLayerTopCloseArriveClosingGoStep.close_go_procOut_of_parts`; the row's `ShiftOff` and the
 peer's FIN of a CLOSE-WAIT row from its `RowReads`). -/
 theorem procOut_of_out (H : CTX) {optCong : Option CongestionVars}
-    {emit : Bool} {rr : List (Entry Msg)} (hout : OUT (rttOf c sg.stamps ack tv) optCong emit rr) :
+    {emit : Bool} {rr : List (Entry Msg)} (hout : OUT (rttOf (runsLaw laws) c sg.stamps ack tv) optCong emit rr) :
     ∃ ceHon q samp rest inc' urg,
       TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey deviceMtu s' cs l
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
         (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg := by
   obtain ⟨hrs, hstep, hreact, hok, est, hloss⟩ := hout
   exact TcpLayerTopCloseArriveClosingGoStep.close_go_procOut_of_parts H.rel H.reads H.rows
-    H.recs.2.1.shift_off H.slot H.st (fun _ => ctx_recv_fin H) H.cs_nm H.match0 H.env H.now_eq
+    H.recs.records.2.1.shift_off H.slot H.st (fun _ => ctx_recv_fin H) H.cs_nm H.match0 H.env H.now_eq
     H.recv H.dec H.seg_of H.bts_eq H.rep H.disc H.net_eq H.loc H.dst H.src H.ret H.v1 H.v2 H.rst
     H.syn H.ackf H.ingress H.act H.go H.run H.lift H.tsval _ optCong emit rr rfl hrs hloss hstep hreact
     hok est

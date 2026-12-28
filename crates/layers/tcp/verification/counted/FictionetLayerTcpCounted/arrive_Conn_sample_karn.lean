@@ -2,7 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.arrive_Conn_sample_karn
 import all FictionetLayerTcp.Groups.arrive_Conn_sample_karn
-public import FictionetLayerTcpCounted.arrive_Conn_observe_rtt
+public import FictionetLayerTcpCounted.arrive_Conn_sample_sent
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,39 +24,19 @@ def arrive.Conn.sample_karn
   C (Std.U64 × (conn.Conn B E))
   := counted_do
   _root_.Counted.tick.{0}
-  if self.now < self.incarnation.karn.sent_at
-  then
-    _root_.Counted.C.pure (congestion.NO_RTT,
-      {
-        self
-          with
-          incarnation :=
-            {
-              self.incarnation
-                with
-                karn := { self.incarnation.karn with active := false }
-            }
-      })
-  else
-    arrive.Conn.observe_rtt coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
-      {
-        self
-          with
-          incarnation :=
-            {
-              self.incarnation
-                with
-                karn := { self.incarnation.karn with active := false }
-            }
-      }
-      {
-        sent_at := self.incarnation.karn.sent_at,
-        acknowledged_at := self.now,
-        retransmitted := false,
-        timestamp_disambiguated := false
-      }
+  arrive.Conn.sample_sent coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+    coreconvertAsMutESliceRunInst
+    {
+      self
+        with
+        incarnation :=
+          {
+            self.incarnation
+              with
+              karn := { self.incarnation.karn with active := false }
+          }
+    } self.incarnation.karn.sent_at
 
 theorem arrive.Conn.sample_karn.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -65,7 +45,7 @@ theorem arrive.Conn.sample_karn.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)  :
     Up (fictionet_layer_tcp.arrive.Conn.sample_karn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (arrive.Conn.sample_karn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
-  have := @fictionet_layer_tcp.Counted.arrive.Conn.observe_rtt.up
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.sample_sent.up
   unfold fictionet_layer_tcp.arrive.Conn.sample_karn arrive.Conn.sample_karn
   count_walk
 
@@ -76,7 +56,7 @@ theorem arrive.Conn.sample_karn.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)  :
     Down (fictionet_layer_tcp.arrive.Conn.sample_karn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (arrive.Conn.sample_karn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
-  have := @fictionet_layer_tcp.Counted.arrive.Conn.observe_rtt.down
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.sample_sent.down
   unfold fictionet_layer_tcp.arrive.Conn.sample_karn arrive.Conn.sample_karn
   count_walk
 

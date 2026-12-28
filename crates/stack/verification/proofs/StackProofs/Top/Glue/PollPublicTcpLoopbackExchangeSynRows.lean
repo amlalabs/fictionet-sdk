@@ -469,7 +469,7 @@ theorem loopback_syn_sent_row_ready_fields_from_open
           unfold flight.Flight.cancel_retry at hs2
           rw [← Result.ok_injective hs2]
         idle := by rw [hRefrEq]; change started.incarnation.idle = _; rw [hStartEq, hIdleEq, hSettleEq]; exact hIdleOff
-        karnActive := by rw [hRefrEq]; change started.incarnation.karn.active = _; rw [hStartEq, hIdleEq, hSettleEq]; rfl
+        karnActive := by rw [hRefrEq]; change started.incarnation.karn.active = _; rw [hStartEq, hIdleEq, hSettleEq]; exact congrArg conn.KarnRtt.active conn.KarnRtt.OFF_eq
         stamps := by rw [hRefrEq]; change started.incarnation.agreed.stamps = _; rw [hStartEq, hIdleEq, hSettleEq]; rfl
         scaling := by rw [hRefrEq]; change started.incarnation.agreed.scaling = _; rw [hStartEq, hIdleEq, hSettleEq]; rfl
         sack := by rw [hRefrEq]; change started.incarnation.agreed.sack = _; rw [hStartEq, hIdleEq, hSettleEq]; rfl

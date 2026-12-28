@@ -11,8 +11,8 @@ use crate::assemble::Run;
 use crate::congestion::Congestion;
 use crate::conn::{
     Bound, COLD_DEFERRED, COLD_IW, COLD_RX, Cc, ChallengeLimit, CloseReport, Conn, DEFAULT_MSS_V4,
-    DEFAULT_MSS_V6, Ecn, EcnState, Ends, Fin, FirstHandoff, IcmpReport, Idle, Isn, Nagle, Opened,
-    RecvCold, Reset, RetransLimits, Sack, SendCold, Stamps, State, Timers, device_mss,
+    DEFAULT_MSS_V6, Ecn, EcnState, Ends, Fin, FirstHandoff, IcmpReport, Idle, Isn, KarnRtt, Nagle,
+    Opened, RecvCold, Reset, RetransLimits, Sack, SendCold, Stamps, State, Timers, device_mss,
 };
 use crate::output::shift_for;
 use crate::seq::{CYCLE, FAR};
@@ -231,7 +231,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.retrans.r1_advised = false;
         self.incarnation.retrans.retransmissions = 0;
         self.incarnation.retrans.negative_advice_owed = false;
-        self.incarnation.karn.active = false;
+        self.incarnation.karn = KarnRtt::OFF;
         self.incarnation.ecn = EcnState {
             enabled: self.settings.offer_ecn,
             ..EcnState::OFF

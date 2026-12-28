@@ -113,13 +113,8 @@ theorem LoopbackTcpEchoFourthFifth.first_fin_client_ack_fields
     exact kept
   have cold : ColdMaskSound first.sent :=
     loopback_cold_sound_first_fin frame rfl (loopback_cold_sound_client_close client fields.state native.cold)
-  have flight : RowFlightWf (runsLaw vecTcpStorageLaws) first.sent := by
-    have prior : FlightWf (runsLaw vecTcpStorageLaws) queued.flight first.sent.incarnation.send.iss.val
-        first.sent.incarnation.send.una.val first.sent.incarnation.send.max.val
-        (textStart first.sent + first.sent.send_buffer.len.val) := native.emptyFlight _ _ _ _
-    obtain ⟨tracked, record, valid⟩ := TcpLayerFlight.flight_record_fin_total 20#u64 false prior
-    rw [Result.ok_injective (record.symm.trans frame.flightCall)] at valid
-    exact valid
+  have flight : RowFlightWf (runsLaw vecTcpStorageLaws) first.sent :=
+    frame.flight_wf native.flight echo.receiverMax
   have sackLen : first.sent.sacked.len = 0#usize := by rw [frame.row]; exact native.sackedEmpty
   have mask : first.sent.incarnation.cold_mask = queued.incarnation.cold_mask := by
     have kept := congrArg (fun row : LoopbackTcpRow => row.incarnation.cold_mask) frame.row

@@ -25,10 +25,9 @@ variable {E : Type _}
 
 theorem flight.Flight.repaired.work (self : flight.Flight E) (una start «end» mss : Std.U64) :
     Bounded (flight.Flight.repaired i1 i2 self una start «end» mss)
-      (160 + flight.Flight.group.cost + flight.PacketRun.packet.cost + flight.SMALLEST_MSS.cost +
+      (182 + flight.Flight.group.cost + flight.PacketRun.packet.cost + flight.SMALLEST_MSS.cost +
         seq.max64.cost + 2 * flight.PacketRun.single.cost + flight.Flight.clear_groups.cost +
-        2 * flight.Flight.cancel_retry.cost + flight.PacketRun.pack.cost + 2 * flight.index.cost +
-        flight.PacketRun.unpack.cost + 25 * self.len.val) := by
+        2 * flight.Flight.cancel_retry.cost + 33 * self.len.val) := by
   have hlog := Nat.log2_le_self self.len.val
   have replaced := flight.Flight.replace_packet_len i1 i2
   have replaced_log : ∀ (f : flight.Flight E) (offset : Std.Usize) (group : flight.PacketRun)

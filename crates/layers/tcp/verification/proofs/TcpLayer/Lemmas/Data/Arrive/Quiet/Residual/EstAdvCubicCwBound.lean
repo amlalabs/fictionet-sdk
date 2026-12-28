@@ -111,7 +111,7 @@ open TcpLayerTopDataGeneralGoSameAckCong (quietReaction)
 open TcpLayerTopDataGeneralGoSameAckReact (QuietReact quietReact_reaction quietReact_react
   quietReaction_quiet lossSuffix_quiet react_kept react_frame procInc_cons_split reads_kept
   QuietEntry quietEntry_react urgent_quiet_entries)
-open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf open_rtt_inputs w_rtt_native_of)
+open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf open_ts_sample w_rtt_native_of)
 open TcpLayerTopDataGeneralGoReactInputs (routes_of_rel hcap_open adv_reaction_rest_open
   adv_reaction_ok_open_all no_further_reactions)
 open TcpLayerTopDataProcBurst (optEntry optCwnd ReceiveRttWitness)
@@ -129,7 +129,7 @@ open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopRowsInvPlus
-  (RowRecords LastRecords RecordsInv RowsInvPlus TcpTopInvPlus)
+  (RowRecords LiveRecords LastRecords RecordsInv RowsInvPlus TcpTopInvPlus)
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (boardSeqs)
 open TcpLayerTopDataArriveQuietInputs
@@ -277,7 +277,7 @@ theorem adv_honce_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hnow : c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hseg : SegRel sg arv.segment)
@@ -292,10 +292,10 @@ theorem adv_honce_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hunaq : (sndState inc.agreed (inc.proto ++ [.received
-      (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv))])).una =
+      (openRx c c.now.val bts arv .process ceHon q (sampOf (runsLaw laws) c sg.stamps ack tv))])).una =
         UInt32.ofNat ack.val) :
     ∀ i s0 n,
-      let xq := openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)
+      let xq := openRx c c.now.val bts arv .process ceHon q (sampOf (runsLaw laws) c sg.stamps ack tv)
       i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s0 n) →
       (inc.own.any Ev.isRebuilt = false ∨ s0.seg.header.flags.syn = false) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s0.seg = true →
@@ -306,7 +306,7 @@ theorem adv_honce_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       RttSamplingPossible inc.agreed (entries inc.log ++ [.received xq m]) i
         (entries inc.log).length →
       (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
-        ∃ r, rttOf c sg.stamps ack tv = some r := by
+        ∃ r, rttOf (runsLaw laws) c sg.stamps ack tv = some r := by
   have hft : HasFourTuple c.state := by
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
@@ -323,7 +323,7 @@ theorem adv_honce_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   obtain ⟨ack', hlift', _, hack_le⟩ := open_go_ack_lift env hgo
   rw [hlift] at hlift'
   obtain rfl := TcpLayerArrive.ok_inj hlift'
-  let xq := openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)
+  let xq := openRx c c.now.val bts arv .process ceHon q (sampOf (runsLaw laws) c sg.stamps ack tv)
   have hsynx : xq.seg.header.flags.syn = false := hsyn
   have hsyn' : xq.seg.isSyn = false := by simpa [Segment.isSyn] using hsynx
   have tsAfter : tsOkNow inc.agreed (inc.proto ++ [.received xq]) = tsOkNow inc.agreed inc.proto := by
@@ -335,7 +335,7 @@ theorem adv_honce_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   have hports := connectionPortsOk_snoc_rx (x := xq) hR hmatch0.in_names hmem ⟨hdst, hsrc⟩
   unfold ConnectionPortsOk at hports
   dsimp only at hports
-  exact TcpLayerTopDataGeneralGoRttInputs.honce_open (x := xq) (m := m) hmatch0 hrec.1 hft htr
+  exact TcpLayerTopDataGeneralGoRttInputs.honce_open (x := xq) (m := m) hmatch0 hrec.records.1 hft htr
     env.ts_now tsAfter env.snd_una env.snd_nxt env.una_le_max (by have := env.flight_le; omega)
     hadv hack_le hunaq htime hseg rfl
     (TcpLayerTopDataGeneralGoRttInputs.ts_offset_of_pair hRows hslot hft (hmatch0.pair_eq hft)
@@ -803,7 +803,7 @@ theorem fw1_iss_quiet_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (hui : c.send.una = c.send.iss)
@@ -853,7 +853,7 @@ theorem fw1_iss_quiet_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     have hnsyn : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := by
       change (sndState inc.agreed inc.proto).synAcked = false
       rw [(hmatch0.snd_sync hft hissMax).2.2.2.1, hui]; simp
-    have hle := hrec.2.2.2.sack_dups_le hft
+    have hle := hrec.records.2.2.2.sack_dups_le hft
     rw [TcpLayerTopHandshakeSynRecvGoCong.sackDupAcks_zero_of_not_synAcked _ _ hnsyn] at hle
     omega
   obtain ⟨-, d_rec, -, -, -, -, d_ep⟩ :=

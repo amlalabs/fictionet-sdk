@@ -73,7 +73,7 @@ theorem loopback_echo_third_sent_server_final_ack_fields
     resend := before.resend.trans ordinary.ordinary.resend
     keepAliveOwed := before.keepAliveOwed.trans ordinary.ordinary.keepAlive
     owes := third.sentQuiet.2
-    noPathRetry := ?_
+    noPathRetry := third.sentFlight.2
     ackTimer := third.sentAckTimer
     persistTimer := third.sentPersist
     timeWaitTimer := before.timeWait.trans ordinary.reply.timeWait
@@ -84,12 +84,11 @@ theorem loopback_echo_third_sent_server_final_ack_fields
     congNone := ?_
     cold := before.postColdSound ordinary.reply.coldSound
     sendRing := third.sentTxWf
-    sentSegments := ?_
+    sentSegments := third.sentFlight.1
     sacked := ?_
     congestion := ?_
     rttConfig := ?_
     rtt := ?_
-    emptyFlight := by rw [third.sentFlight]; exact ordinary.reply.emptyFlight
     noFar := before.twAtFar.trans quiet.twAtFar
     reports := before.reports.trans ordinary.reports }
   · rw [before.sendIss]
@@ -120,8 +119,6 @@ theorem loopback_echo_third_sent_server_final_ack_fields
     exact capacity
   · rw [before.early]
     exact ordinary.earlyLen
-  · rw [third.sentFlight]
-    exact ordinary.ordinary.retryEnd
   · apply UScalar.eq_of_val_eq
     rw [UScalar.val_and, UScalar.val_or, before.coldMask, conn.COLD_RX_val, conn.COLD_LIMITED_val]
     change base.incarnation.cold_mask.val &&& 18 = 0
@@ -132,9 +129,6 @@ theorem loopback_echo_third_sent_server_final_ack_fields
     rw [← projection, allHot, Nat.zero_and]
   · rw [before.congestion]
     exact ordinary.reply.recovery
-  · unfold RowFlightWf
-    rw [third.sentFlight]
-    exact ordinary.reply.emptyFlight _ _ _ _
   · refine ⟨?_, ?_, ?_⟩ <;>
       simp [TcpLayerSackInv.boardOf, sackEmpty, TcpProtoSpec.SackRecovery.Apart]
   · unfold CongestionWf

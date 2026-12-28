@@ -1,4 +1,4 @@
-import TcpLayer.Inv.TopInv.RowDefs.FlightWf
+import TcpLayer.Lemmas.Flight.Table
 import TcpLayer.Effect.Flight.CancelRetry
 
 /-! # Where the groups come from after a resend
@@ -6,9 +6,9 @@ import TcpLayer.Effect.Flight.CancelRetry
 `Flight::repaired` and `Flight::retransmitted` replace the packet boundaries
 across a resent range `[start, finish)`. `CutOrigin` says where each group of
 the new table comes from: an old group kept or cut at one of its packet
-boundaries, a piece of one old packet beside the resent range, the resent
-range itself, or an old group kept whole around a resent packet of its own
-length. `RepairedCut` adds where `Flight::repaired` leaves the pending mark. -/
+boundaries, a piece of one old packet beside the resent range, or the resent
+range itself. `OnceKept` says which groups still have a send time. `RepairedCut`
+adds where `Flight::repaired` leaves the pending mark. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -66,11 +66,29 @@ def CutOrigin {E : Type _}
         ((flightGroupAt law after i).2.1 ≤ start ∧ start < b))) ∨
     -- The resent range.
     (start ≤ (flightGroupAt law after i).1 ∧ (flightGroupAt law after i).2.1 ≤ finish ∧
-      (flightGroupAt law after i).2.2 ≤ finish - start) ∨
-    -- An old group kept whole around a resent packet of its own length; no
-    -- mark is left.
-    (∃ k, k < before.len.val ∧ flightGroupAt law after i = flightGroupAt law before k ∧
-      (flightGroupAt law after i).2.2 ≤ finish - start ∧ after.pending_packet_end.val = 0)
+      (flightGroupAt law after i).2.2 ≤ finish - start)
+
+/-- A group `g` with a send time, cut out of `table` beside the resent range: an old group with
+that time, whole or cut at packet boundaries. -/
+def OncePart {E : Type _}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (law : PoolProofs.Lawful eR eM) (table : flight.Flight E) (start finish : Nat)
+    (g : flight.PacketRun) : Prop :=
+  g.sent_at ≠ flight.RESENT →
+    ∃ old ∈ flightGroups law table, g.sent_at = old.sent_at ∧ g.packet_len = old.packet_len ∧
+      old.start.val ≤ g.start.val ∧ g.end.val ≤ old.end.val ∧
+      old.packet_len.val ∣ g.start.val - old.start.val ∧
+      (g.end.val ≤ start ∨ finish ≤ g.start.val)
+
+/-- Once `[start, finish)` was resent out of `before`, only packets clear of the range have a
+send time in `after`, and it is their old one. -/
+def OnceKept {E : Type _}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (law : PoolProofs.Lawful eR eM) (before after : flight.Flight E) (start finish : Nat) :
+    Prop :=
+  ∀ g ∈ flightGroups law after, OncePart law before start finish g
 
 /-- After replacing a packet, bytes in the sent range have a fresh recorded
 length. The remaining groups refer to earlier packets on either side. -/
@@ -98,14 +116,10 @@ theorem CutOrigin.packetOrigin {E : Type _}
   dsimp only
   intro low high
   rcases cut i present with ⟨k, old, _, _, len, _, _⟩ |
-    ⟨k, a, b, old, _, _, _, _, _, _, len, _⟩ | ⟨_, _, len⟩ | ⟨k, old, whole, len, _⟩
+    ⟨k, a, b, old, _, _, _, _, _, _, len, _⟩ | ⟨_, _, len⟩
   · exact Or.inr ⟨by omega, k, old, by omega, by omega, len.le⟩
   · exact Or.inr ⟨by omega, k, old, by omega, by omega, len⟩
   · exact Or.inl ⟨by omega, by omega, len⟩
-  · by_cases inside : start ≤ pos ∧ pos < finish
-    · exact Or.inl ⟨inside.1, inside.2, len⟩
-    · rw [whole] at low high ⊢
-      exact Or.inr ⟨by omega, k, old, low, high, Nat.le_refl _⟩
 
 /-- The table after `Flight::repaired` resent `[start, finish)` out of one
 stored packet: the origin of its groups, and the pending mark, which is
@@ -116,6 +130,7 @@ structure RepairedCut {E : Type _}
     (law : PoolProofs.Lawful eR eM) (before after : flight.Flight E) (start finish : Nat) :
     Prop where
   groups : CutOrigin law before after start finish
+  once : OnceKept law before after start finish
   mark : after.pending_packet_end = 0#u64 ∨
     ∃ k a b, k < before.len.val ∧ after.pending_packet_end.val = b ∧ finish < b ∧
       (flightGroupAt law before k).1 ≤ a ∧ a ≤ start ∧ b ≤ (flightGroupAt law before k).2.1 ∧
@@ -132,6 +147,7 @@ structure RetransmittedCut {E : Type _}
     (law : PoolProofs.Lawful eR eM) (before after : flight.Flight E) (start finish : Nat) :
     Prop where
   groups : CutOrigin law before after start finish
+  once : OnceKept law before after start finish
   mark : after.pending_packet_end = 0#u64 ∨
     (after.pending_packet_end = before.pending_packet_end ∧
       ¬ (start < before.pending_packet_end.val ∧ before.pending_packet_end.val ≤ finish))
@@ -147,6 +163,15 @@ variable {E : Type _}
   {start finish ps pe pl gs ge gl a b k i : Nat}
 
 /-- A group kept whole. -/
+theorem OncePart.of_resent {g : flight.PacketRun} (resent : g.sent_at = flight.RESENT) :
+    OncePart law table start finish g :=
+  fun once => (once resent).elim
+
+theorem OncePart.whole {g : flight.PacketRun} (member : g ∈ flightGroups law table)
+    (clear : g.end.val ≤ start ∨ finish ≤ g.start.val) : OncePart law table start finish g :=
+  fun _ => ⟨g, member, rfl, rfl, Nat.le_refl _, Nat.le_refl _,
+    by rw [Nat.sub_self]; exact Nat.dvd_zero _, clear⟩
+
 theorem PartOrigin.whole (present : k < table.len.val)
     (lo : (flightGroupAt law table k).1 ≤ ps) (hi : pe = (flightGroupAt law table k).2.1)
     (len : pl = (flightGroupAt law table k).2.2) (side : pe ≤ start ∨ finish ≤ ps) :
@@ -241,7 +266,7 @@ theorem CutOrigin.of_parts
   rcases groups i present with (kept | piece) | sent
   · exact Or.inl kept
   · exact Or.inr (Or.inl piece)
-  · exact Or.inr (Or.inr (Or.inl sent))
+  · exact Or.inr (Or.inr sent)
 
 end Parts
 
@@ -251,13 +276,7 @@ theorem RepairedCut.cancelled {E : Type _}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     {law : PoolProofs.Lawful eR eM} {before after : flight.Flight E} {start finish : Nat}
     (cut : RepairedCut law before after start finish) :
-    RepairedCut law before (TcpEffect.flightCancelled after) start finish := by
-  refine ⟨?_, Or.inl rfl, Or.inr ⟨rfl, rfl⟩⟩
-  intro i present
-  rcases cut.groups i present with kept | piece | sent | ⟨k, old, whole, len, _⟩
-  · exact Or.inl kept
-  · exact Or.inr (Or.inl piece)
-  · exact Or.inr (Or.inr (Or.inl sent))
-  · exact Or.inr (Or.inr (Or.inr ⟨k, old, whole, len, rfl⟩))
+    RepairedCut law before (TcpEffect.flightCancelled after) start finish :=
+  ⟨cut.groups, cut.once, Or.inl rfl, Or.inr ⟨rfl, rfl⟩⟩
 
 end TcpLayerFlight

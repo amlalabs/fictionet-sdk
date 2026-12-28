@@ -12,7 +12,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec
 open TcpLayerTopInv
-open TcpLayerFlight (FlightAcknowledgeOrigin)
+open TcpLayerFlight (FlightAcknowledgeOrigin groupAt_of_run)
 open TcpLayerTopHandshakeIcmpSpecs (FlightAtWireCut)
 
 set_option autoImplicit false
@@ -27,7 +27,7 @@ theorem Selectable.of_ack {law : PoolProofs.Lawful eR eM} {before after : flight
     {ack : U64} {mss pos : Nat} (origin : FlightAcknowledgeOrigin law before after ack)
     (selectable : Selectable law after mss pos) : Selectable law before mss pos := by
   obtain ⟨i, present, start, stop, why⟩ := selectable
-  obtain ⟨k, old, same⟩ := origin.groups i present
+  obtain ⟨k, old, same⟩ := groupAt_of_run origin.groups i present
   rw [same] at start stop why
   refine ⟨k, old, start, stop, ?_⟩
   rcases why with large | ⟨markSet, afterStart, beforeEnd, belowMark⟩
@@ -65,7 +65,7 @@ theorem RowPathRetry.after_ack {law : PoolProofs.Lawful eR eM} {before after : c
     (una : before.send.una.val ≤ after.send.una.val)
     (max : before.send.max.val ≤ after.send.max.val)
     (mss : after.agreed.send_mss = before.agreed.send_mss)
-    (fin : ∀ at_ : U64, after.send.fin = .Sent at_ → before.send.fin = .Sent at_)
+    (fin : ∀ at_ : U64, after.send.fin = .Sent at_ ↔ before.send.fin = .Sent at_)
     (unsent : ∀ e ∈ es, ∀ z m, e ≠ .sent z m)
     (unconfirmed : ∀ e ∈ es, ∀ t n, e ≠ .wire (.pathMtuConfirmed t n)) :
     RowPathRetry law after agreed (tr ++ es) := by
@@ -76,7 +76,8 @@ theorem RowPathRetry.after_ack {law : PoolProofs.Lawful eR eM} {before after : c
     · exact Or.inr whole
     · exact Or.inr whole
     · exact Or.inl samePending
-  refine ⟨history, ?_, ?_, retry.pending.of_groups max mark origin.groups⟩
+  refine ⟨history, ?_, ?_, retry.pending.of_groups max mark (groupAt_of_run origin.groups),
+    retry.once.frame (.of_groups origin.groups) una origin.finResent fin (.of_unsent unsent)⟩
   · intro partial_
     rcases origin.retry with ⟨unchanged, _⟩ | ⟨_, whole⟩ | ⟨sameEnd, _, whole | ⟨_, samePending⟩⟩
     · rw [unchanged] at partial_ ⊢
@@ -103,6 +104,6 @@ theorem RowPathRetry.after_ack {law : PoolProofs.Lawful eR eM} {before after : c
       rw [mss] at selectable
       exact (armed.data pos (una.trans low) (selectable.of_ack origin)).append inside.le unsent
     · intro pending at_ sent low
-      exact (armed.fin (retryFin pending) at_ (fin at_ sent) (una.trans low)).append inside.le unsent
+      exact (armed.fin (retryFin pending) at_ ((fin at_).mp sent) (una.trans low)).append inside.le unsent
 
 end TcpLayerPathRetry

@@ -33,6 +33,6 @@ def flight.Flight.clear
   let self1 ←
     flight.Flight.clear_groups { self with capacity := i, head := 0#usize }
   let self2 ← flight.Flight.cancel_retry self1
-  ok { self2 with fin_packet_len := 0#u64 }
+  ok { self2 with fin_packet_len := 0#u64, fin_resent := false }
 
 end fictionet_layer_tcp

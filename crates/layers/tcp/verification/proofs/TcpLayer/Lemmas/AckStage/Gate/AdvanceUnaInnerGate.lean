@@ -121,7 +121,7 @@ theorem advance_una_cold_gate (y d : conn.Conn B E) (una ack acked : U64)
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨r, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  have k1 := sample_from_ack_keeps iR iM eR eM _ x1 stamps ack hx1
+  have k1 := sample_from_ack_keeps iR iM eR eM _ x1 stamps _ ack hx1
   have x1send : x1.send = y.send := k1.send.trans c1
   have x1resend : x1.incarnation.resend = y.incarnation.resend := k1.resend.trans c2
   have x1cong : TcpLayerCongestionHyStartOnly.HyStartOnly y.congestion x1.congestion :=
@@ -259,11 +259,9 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
         d.congestion.recovery = .Fast → FastAcked x d ∧ RoundFeedback x d ack) ∧
       (LimitedMask x → d.send_cold.limited_credit = 0#u8) ∧
       (x.send.una.val < ack.val → ack.val = x.send.iss.val + 1 → iwBit d = conn.COLD_IW.val) := by
-  have finish {issNext acked : U64} {sendBuf : ring.Ring B}
-      {flight : Bool × flight.Flight E} {y x1 : conn.Conn B E}
+  have finish {issNext acked : U64} {sendBuf : ring.Ring B} {y x1 : conn.Conn B E}
       (edgeRun : x.incarnation.send.iss + 1#u64 = ok issNext)
-      (edge : TcpEffect.AdvanceUnaHandshake iR iM eR eM
-        (TcpEffect.advanceUnaFlight x flight) issNext ack sendBuf y)
+      (edge : TcpEffect.AdvanceUnaHandshake iR iM eR eM x issNext ack sendBuf y)
       (congStep : TcpEffect.AdvanceUnaCongestion iR iM eR eM x y ack acked stamps ece x1)
       (tail : GateFields x1 d ack) :
       d.send.next = (if x.send.next < ack then ack else x.send.next) ∧ CB x d ∧
@@ -313,12 +311,12 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
       | cold _ run =>
         exact advance_una_cold_gate iR iM eR eM y _ _ ack _ stamps ece run
       | open_ack maskZero _ sample notFast openRun =>
-        have kept := sample_from_ack_keeps iR iM eR eM y _ stamps ack sample
+        have kept := sample_from_ack_keeps iR iM eR eM y _ stamps _ ack sample
         refine ⟨kept.send, kept.cb.trans (CB.of_keep rfl rfl), fun fast _ _ => ?_,
           kept.cb.zero ∘ creditZero maskZero, congrArg (fun mask : U8 => mask.val &&& conn.COLD_IW.val) kept.mask⟩
         exact (notFast ((congrArg congestion.Congestion.recovery kept.cong).trans fast)).elim
       | fast maskZero _ sample _ run =>
-        have kept := sample_from_ack_keeps iR iM eR eM y _ stamps ack sample
+        have kept := sample_from_ack_keeps iR iM eR eM y _ stamps _ ack sample
         obtain ⟨send, credit, keptFast, iw⟩ := recovery_ack_gate iR iM eR eM _ _ _ ack run
         refine ⟨send.trans kept.send, kept.cb.trans credit, fun _ notOver fast => ?_,
           (kept.cb.trans credit).zero ∘ creditZero maskZero,
@@ -351,20 +349,23 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
       rw [tail.mask]
       exact s1Iw.trans (yIw advances initial)
   match TcpEffect.advance_una_inner_to_run iR iM eR eM h with
-  | .all_acked (self2 := row) (iss_next_ok := edgeRun)
+  | .all_acked (self2 := row) (acknowledged := acknowledged) (iss_next_ok := edgeRun)
       (edge_step := edge) (cong_step := cong) (reached_max := reached) (timer_step := timer) .. =>
     refine finish edgeRun edge cong ?_
-    have before : GateFields row (TcpEffect.advanceUnaAllAcked row) ack :=
+    have before : GateFields row
+        (TcpEffect.advanceUnaAllAcked (TcpEffect.advanceUnaFlight row acknowledged)) ack :=
       ⟨rfl, by simp only [show row.send.max.val ≤ ack.val from reached, ↓reduceIte]; rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩⟩
     match timer with
     | .set (self3 := timed) (set_ok := run) .. =>
       have flipChanged : Keeps timed { timed with changed := true } := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
       exact before.keeps ((set_retransmit_keeps iR iM eR eM _ _ _ run).trans flipChanged)
-  | .in_flight (self2 := row) (iss_next_ok := edgeRun)
+  | .in_flight (self2 := row) (acknowledged := acknowledged) (iss_next_ok := edgeRun)
       (edge_step := edge) (cong_step := cong) (below_max := below) (timer_step := timer) .. =>
     refine finish edgeRun edge cong ?_
-    have before : Keeps row (TcpEffect.advanceUnaInFlight row) := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    have before : Keeps row
+        (TcpEffect.advanceUnaInFlight (TcpEffect.advanceUnaFlight row acknowledged)) :=
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     match timer with
     | .set (self3 := timed) (set_ok := run) .. =>
       have flipChanged : Keeps timed { timed with changed := true } := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩

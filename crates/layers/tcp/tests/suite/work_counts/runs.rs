@@ -191,7 +191,7 @@ fn retry_hole_walks_one_round_a_packet() {
         let edge = una + 1000 * packets;
         let mut flights = Flight::new(Some(vec![Run::EMPTY; 8]));
         for k in 0..packets {
-            flights.record(una + 1000 * k, una + 1000 * (k + 1), una);
+            flights.record(una + 1000 * k, una + 1000 * (k + 1), una, 0);
         }
         flights.begin_retry(una, edge, 512, false);
         let mut sacked = Runs::new(Rows(vec![Run::EMPTY; 4], tally.clone()));

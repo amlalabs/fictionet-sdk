@@ -4,20 +4,19 @@ import TcpLayer.Effect.Flight.CancelRetry
 import TcpLayer.Effect.Flight.ClearGroups
 import TcpLayer.Effect.Flight.DiscardAckedGroups
 import TcpLayer.Effect.Flight.AppendGroup
+import TcpLayer.Effect.Flight.DropSmall
 import TcpLayer.Effect.Flight.InitializeCapacity
 import TcpLayer.Effect.Flight.Repaired
 import TcpLayer.Effect.Flight.Retransmitted
-import TcpLayer.Effect.Flight.RecordPacket
 import TcpLayer.Effect.Flight.Record
 import TcpLayer.CoreProofs.SentFlight
 import Library
 
 /-! # What the data writers do to the FIN fields
 
-`Flight::repaired`, `Flight::retransmitted`, `Flight::record_packet` and
-`Flight::record` write data groups. None of them changes the stored length of
-the last FIN packet, and none of them makes a FIN repair pending: they keep
-`retry_fin` or cancel the retry. -/
+`Flight::repaired`, `Flight::retransmitted` and `Flight::record` write data groups.
+None of them changes the stored length or send time of the last FIN packet, and none
+of them makes a FIN repair pending: they keep `retry_fin` or cancel the retry. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -30,60 +29,65 @@ namespace TcpLayerFlight
 variable {E : Type _}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
-/-- The FIN fields across a data write: the stored FIN packet length is kept,
+/-- The FIN fields across a data write: the stored FIN packet's length and whether it went again are kept,
 and a FIN repair pending afterwards was pending before. -/
 structure FlightFinFields (before after : flight.Flight E) : Prop where
   length : after.fin_packet_len = before.fin_packet_len
+  resent : after.fin_resent = before.fin_resent
   pending : after.retry_fin = true → before.retry_fin = true
 
 theorem FlightFinFields.refl (table : flight.Flight E) : FlightFinFields table table :=
-  ⟨rfl, id⟩
+  ⟨rfl, rfl, id⟩
 
 theorem FlightFinFields.trans {before middle after : flight.Flight E}
     (first : FlightFinFields before middle) (last : FlightFinFields middle after) :
     FlightFinFields before after :=
-  ⟨last.length.trans first.length, fun pending => first.pending (last.pending pending)⟩
+  ⟨last.length.trans first.length, last.resent.trans first.resent,
+    fun pending => first.pending (last.pending pending)⟩
 
 /-- A cancelled retry has no FIN repair pending. -/
 theorem FlightFinFields.cancelled (table : flight.Flight E) :
     FlightFinFields table (flightCancelled table) :=
-  ⟨rfl, fun pending => nomatch pending⟩
+  ⟨rfl, rfl, fun pending => nomatch pending⟩
 
 private theorem ensure_fin_fields {before after : flight.Flight E}
     (run : EnsureCapacity eR eM before after) : FlightFinFields before after := by
   cases run with
   | ready => exact .refl _
   | init _ resolved =>
-    cases (flight_initialize_capacity_effect eR eM _ _).mp resolved <;> exact ⟨rfl, id⟩
+    cases (flight_initialize_capacity_effect eR eM _ _).mp resolved <;> exact ⟨rfl, rfl, id⟩
 
-private theorem discard_fin_fields {before after : flight.Flight E} {una : U64}
+theorem flight_discard_fin_fields {before after : flight.Flight E} {una : U64}
     (run : flight.Flight.discard_acked_groups eR eM before una = ok after) :
     FlightFinFields before after := by
   cases (flight_discard_acked_groups_effect eR eM before una after).mp run with
   | clear _ cleared =>
     rw [flight_clear_groups_eq] at cleared
     obtain rfl := Library.ok_inj cleared
-    exact ⟨rfl, id⟩
-  | no_arena => exact ⟨rfl, id⟩
-  | trim => exact ⟨rfl, id⟩
+    exact ⟨rfl, rfl, id⟩
+  | no_arena => exact ⟨rfl, rfl, id⟩
+  | trim => exact ⟨rfl, rfl, id⟩
+
+private theorem free_fin_fields {before after : flight.Flight E} {first after_ size first1 : Usize}
+    (free : FreeRoom eR eM before first after_ size (after, first1)) :
+    FlightFinFields before after := by
+  cases free with
+  | drop _ _ dropped =>
+    cases (flight_drop_small_effect eR eM before _ first after_ _).mp dropped <;>
+      exact ⟨rfl, rfl, id⟩
+  | keep => exact .refl _
 
 theorem flight_replace_groups_fin_fields {before after : flight.Flight E} {first after_ : Usize}
-    {parts : Slice flight.PacketRun} {una : U64}
-    (run : flight.Flight.replace_groups eR eM before first after_ parts una = ok after) :
+    {parts : Slice flight.PacketRun}
+    (run : flight.Flight.replace_groups eR eM before first after_ parts = ok after) :
     FlightFinFields before after := by
-  match (flight_replace_groups_effect eR eM before first after_ parts una after).mp run with
-  | .overflow (clear_ok := cleared) (cancel_ok := cancelled) .. =>
-    rw [flight_clear_groups_eq] at cleared
-    obtain rfl := Library.ok_inj cleared
-    rw [flight_cancel_retry_eq] at cancelled
-    obtain rfl := Library.ok_inj cancelled
-    exact ⟨rfl, fun pending => nomatch pending⟩
-  | .no_arena .. => exact ⟨rfl, id⟩
-  | .to_empty (clear_ok := cleared) .. =>
-    rw [flight_clear_groups_eq] at cleared
-    obtain rfl := Library.ok_inj cleared
-    exact ⟨rfl, id⟩
-  | .updated .. => exact ⟨rfl, id⟩
+  obtain ⟨_, _, _, _, free, _, _, _, written⟩ :=
+    (flight_replace_groups_effect eR eM before first after_ parts after).mp run
+  refine (free_fin_fields free).trans ?_
+  cases written with
+  | overflow => exact ⟨rfl, rfl, fun pending => nomatch pending⟩
+  | no_arena => exact .refl _
+  | written _ _ _ _ _ _ _ reload => cases reload <;> exact ⟨rfl, rfl, id⟩
 
 theorem flight_replace_packet_fin_fields {before after : flight.Flight E} {offset : Usize}
     {group : flight.PacketRun} {packet repaired : assemble.Run} {una : U64}
@@ -100,18 +104,11 @@ theorem flight_repaired_fin_fields {before after : flight.Flight E} {una start f
       FlightFinFields before middle := by
     intro offset middle update
     match update with
-    | .past_end .. => exact ⟨rfl, id⟩
-    | .outside_packet .. => exact ⟨rfl, id⟩
-    | .keep_groups .. => exact ⟨rfl, id⟩
-    | .replace_shifted (replace_ok := replaced) .. =>
+    | .past_end .. => exact ⟨rfl, rfl, id⟩
+    | .outside_packet .. => exact ⟨rfl, rfl, id⟩
+    | .replaced (replace_ok := replaced) .. =>
       have step := flight_replace_packet_fin_fields replaced
-      exact ⟨step.length, step.pending⟩
-    | .replace_partial (replace_ok := replaced) .. =>
-      have step := flight_replace_packet_fin_fields replaced
-      exact ⟨step.length, step.pending⟩
-    | .replace_small (replace_ok := replaced) .. =>
-      have step := flight_replace_packet_fin_fields replaced
-      exact ⟨step.length, step.pending⟩
+      exact ⟨step.length, step.resent, step.pending⟩
   match (flight_repaired_effect eR eM before una start finish mss after).mp run with
   | .done (update := update) (cancel_ok := cancelled) .. =>
     rw [flight_cancel_retry_eq] at cancelled
@@ -131,35 +128,31 @@ theorem flight_retransmitted_fin_fields {before after : flight.Flight E} {start 
     obtain rfl := Library.ok_inj cleared
     rw [flight_cancel_retry_eq] at cancelled
     obtain rfl := Library.ok_inj cancelled
-    exact (ensure_fin_fields capacity).trans ⟨rfl, fun pending => nomatch pending⟩
+    exact (ensure_fin_fields capacity).trans ⟨rfl, rfl, fun pending => nomatch pending⟩
   | .replaced (cap_step := capacity) (discard_ok := discard) (replace_ok := replaced) .. =>
     have step := flight_replace_groups_fin_fields replaced
-    exact ((ensure_fin_fields capacity).trans (discard_fin_fields discard)).trans
-      ⟨step.length, step.pending⟩
-
-/-- `Flight::record_packet` keeps the FIN fields. -/
-theorem flight_record_packet_fin_fields {before after : flight.Flight E}
-    {start finish una packetLen : U64}
-    (run : flight.Flight.record_packet eR eM before start finish una packetLen = ok after) :
-    FlightFinFields before after := by
-  match (flight_record_packet_effect eR eM before start finish una packetLen after).mp run with
-  | .extend .. => exact ⟨rfl, id⟩
-  | .append (append_ok := appended) .. =>
-    match (flight_append_group_effect eR eM before start finish packetLen una after).mp appended with
-    | .full (cap_step := capacity) (discard_ok := discard) ..
-    | .into_empty (cap_step := capacity) (discard_ok := discard) ..
-    | .no_arena (cap_step := capacity) (discard_ok := discard) ..
-    | .spilled (cap_step := capacity) (discard_ok := discard) .. =>
-      have kept := (ensure_fin_fields capacity).trans (discard_fin_fields discard)
-      exact ⟨kept.length, kept.pending⟩
+    exact ((ensure_fin_fields capacity).trans (flight_discard_fin_fields discard)).trans
+      ⟨step.length, step.resent, step.pending⟩
 
 /-- `Flight::record` keeps the FIN fields. -/
-theorem flight_record_fin_fields {before after : flight.Flight E} {start finish una : U64}
-    (run : flight.Flight.record eR eM before start finish una = ok after) :
+theorem flight_record_fin_fields {before after : flight.Flight E} {start finish una sentAt : U64}
+    (run : flight.Flight.record eR eM before start finish una sentAt = ok after) :
     FlightFinFields before after := by
-  match (flight_record_effect eR eM before start finish una after).mp run with
-  | .small .. => exact .refl _
-  | .kept (record_ok := recorded) .. => exact flight_record_packet_fin_fields recorded
+  cases (flight_record_effect eR eM before start finish una sentAt after).mp run with
+  | extend => exact ⟨rfl, rfl, id⟩
+  | append _ _ appended =>
+    have grown {middle final : flight.Flight E} {packet : flight.PacketRun}
+        (room : MakeRoom eR eM middle packet final) : FlightFinFields middle final := by
+      cases room with
+      | drop _ dropped =>
+        cases (flight_drop_small_effect eR eM middle _ _ _ _).mp dropped <;> exact ⟨rfl, rfl, id⟩
+      | keep => exact .refl _
+    cases (flight_append_group_effect eR eM before _ una after).mp appended with
+    | full capacity discard room =>
+      exact ((ensure_fin_fields capacity).trans (flight_discard_fin_fields discard)).trans (grown room)
+    | added capacity discard room =>
+      have kept := ((ensure_fin_fields capacity).trans (flight_discard_fin_fields discard)).trans (grown room)
+      exact ⟨kept.length, kept.resent, kept.pending⟩
 
 /-- The repair or resend stage of `Conn::sent` keeps the FIN fields. -/
 theorem sent_repair_fin_fields {B : Type} {E : Type}
@@ -174,13 +167,12 @@ theorem sent_repair_fin_fields {B : Type} {E : Type}
 /-- The record stage of `Conn::sent` keeps the FIN fields. -/
 theorem sent_record_fin_fields {B : Type} {E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {row midway : conn.Conn B E} {plan : output.Plan} {dataEnd endSeq : U64}
+    {row midway : conn.Conn B E} {plan : output.Plan} {dataEnd endSeq now : U64}
     {tracked : flight.Flight E}
-    (run : SentFlightRecordRun eR eM row midway plan dataEnd endSeq tracked) :
+    (run : SentFlightRecordRun eR eM row midway plan dataEnd endSeq now tracked) :
     FlightFinFields midway.flight tracked := by
-  match run with
-  | .no_advance .. | .small_text .. => exact .refl _
-  | .record_packet (rec_ok := recorded) .. => exact flight_record_packet_fin_fields recorded
-  | .record_overlap (rec_ok := recorded) .. => exact flight_record_fin_fields recorded
+  cases run with
+  | kept => exact .refl _
+  | recorded _ _ recorded => exact flight_record_fin_fields recorded
 
 end TcpLayerFlight

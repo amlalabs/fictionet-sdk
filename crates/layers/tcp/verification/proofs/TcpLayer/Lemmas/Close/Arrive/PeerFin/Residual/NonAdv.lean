@@ -219,7 +219,9 @@ theorem peerFin_nonAdv_c2_kept {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : R
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hnadv : ¬ c.send.una.val < ack.val) :
     c2.rtt = c.rtt ∧ c2.send_cold.urgent = c.send_cold.urgent ∧
-      c2.send_cold.urgent_active = c.send_cold.urgent_active ∧ c2.karn = c.karn := by
+      c2.send_cold.urgent_active = c.send_cold.urgent_active ∧
+      c2.karn.seq = c.karn.seq ∧ c2.karn.sent_at = c.karn.sent_at ∧
+      c2.karn.active = c.karn.active := by
   have hfl : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]; have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
@@ -280,12 +282,10 @@ theorem peerFin_nonAdv_c2_kept {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : R
         (¬ ((sg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
         (before.send.una > before.send.iss)) ≠ true := by
       rcases hskip with hskip | hskip <;> simp [hskip]
-    have hka : r.karn.active = before.karn.active := hkact (Or.inl hnodup)
-    have hrk : r.karn = before.karn := by
-      cases hrk0 : r.karn; cases hbk0 : before.karn
-      rw [hrk0, hbk0] at hkseq hksent hka; simp only at hkseq hksent hka; congr
-    exact ⟨hcr.1.trans (r_same hnadv).1, hcr.2.1.trans (r_same hnadv).2.2.1.1,
-      hcr.2.2.1.trans (r_same hnadv).2.2.1.2, hcr.2.2.2.trans (hrk.trans hbkarn)⟩
+    refine ⟨hcr.1.trans (r_same hnadv).1, hcr.2.1.trans (r_same hnadv).2.2.1.1,
+      hcr.2.2.1.trans (r_same hnadv).2.2.1.2, ?_⟩
+    rw [hcr.2.2.2, ← hbkarn]
+    exact ⟨hkseq, hksent, hkact (Or.inl hnodup)⟩
   · have hns2 : c.state ≠ .Closing := by
       rcases (open_data_state6 hst) with h0 | h0 | h0 | h0 | h0 | h0 <;>
         try (rw [h0]; intro e; cases e)
@@ -301,11 +301,8 @@ theorem peerFin_nonAdv_c2_kept {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : R
         (¬ ((sg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
         (before.send.una > before.send.iss)) ≠ true := by
       rcases hskip with hskip | hskip <;> simp [hskip]
-    have hka : c2.karn.active = before.karn.active := hkact (Or.inl hnodup)
-    have hrk : c2.karn = before.karn := by
-      cases hrk0 : c2.karn; cases hbk0 : before.karn
-      rw [hrk0, hbk0] at hkseq hksent hka; simp only at hkseq hksent hka; congr
-    exact ⟨hrtt2, hurgs2.1, hurgs2.2, hrk.trans hbkarn⟩
+    rw [← hbkarn]
+    exact ⟨hrtt2, hurgs2.1, hurgs2.2, hkseq, hksent, hkact (Or.inl hnodup)⟩
 
 #print axioms peerFin_nonAdv_c2_kept
 
@@ -374,7 +371,7 @@ theorem peerFin_nonAdv_rto_last_karn_urgent_gen {s : Tcp M Bf Rn Rw Ow} {cs : Na
   have huna' : c'.send.una = c.send.una := by rw [htk.send, huna2]; simp [hnadv]
   have hmax' : c'.send.max = c.send.max := by rw [htk.send, hmax2]
   have hagr' : c'.agreed = c.agreed := htk.agreed.trans hagr2
-  have hkarn' : c'.karn = c.karn := by rw [htk.karn]; exact hnonadv_c2.2.2.2
+  obtain ⟨hkseq', hksent', hkact'⟩ := htk.karn.symm ▸ hnonadv_c2.2.2.2
   have hlog : entries inc'.log = (entries inc.log ++ [Entry.received x m]) ++ es := by
     rw [procInc_entries]; simp
   have hproto : inc'.proto = inc.proto ++ [.received x] ++ proj es := proto_procInc inc x m es
@@ -474,7 +471,7 @@ theorem peerFin_nonAdv_rto_last_karn_urgent_gen {s : Tcp M Bf Rn Rw Ow} {cs : Na
   · -- `karn_sync`
     intro _
     obtain ⟨hk1, hk2⟩ := hmatch0.karn_sync hft
-    rw [hkarn', huna', hmax', hagr']
+    rw [hkseq', hksent', hkact', huna', hmax', hagr']
     have hlen_old : (entries inc.log).length ≤ (entries inc'.log).length := by rw [hlog]; simp
     have hget_old : ∀ i, i < (entries inc.log).length →
         (entries inc'.log)[i]? = (entries inc.log)[i]? := by

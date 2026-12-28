@@ -32,7 +32,11 @@ theorem RowPathRetry.cancelled {law : PoolProofs.Lawful eR eM} {before after : c
     (una : after.send.una = before.send.una) (max : after.send.max = before.send.max)
     (fin : after.incarnation.send.fin = before.incarnation.send.fin) :
     RowPathRetry law after agreed tr := by
-  refine RowPathRetry.of_idle ⟨?_, ?_, ?_⟩ (by rw [tracked]) (by rw [tracked])
+  have once := retry.once.frame (after := after) (es := [])
+    (fun packet => by rw [tracked] at packet; exact packet) (by rw [una]) (by rw [tracked])
+    (fun _ => by rw [show after.send.fin = before.send.fin from fin]) Inert.nil
+  rw [List.append_nil] at once
+  refine RowPathRetry.of_idle ⟨?_, ?_, ?_⟩ (by rw [tracked]) (by rw [tracked]) once
   · rw [una, max]
     exact retry.history.outstanding
   · rw [tracked, una]

@@ -32,7 +32,7 @@ def sentKarnValue (self : conn.Conn B E) (seqNo endSeq prevMax now : U64) : conn
   else if self.incarnation.karn.active then self
   else
     { self with incarnation := { self.incarnation with
-      karn := { seq := endSeq, sent_at := now, active := true } } }
+      karn := { self.incarnation.karn with seq := endSeq, sent_at := now, active := true } } }
 
 /-- The effect lemma of `sent_karn`, the only proof that unfolds it. -/
 theorem sent_karn_eq (self : conn.Conn B E) (seqNo endSeq prevMax now : U64) :
@@ -61,7 +61,7 @@ theorem sent_karn_arm_any (self : conn.Conn B E) (seqNo endSeq prevMax now : U64
     (hinactive : self.incarnation.karn.active = false) :
     output.Conn.sent_karn iR iM eR eM self seqNo endSeq prevMax now =
       ok { self with incarnation := { self.incarnation with
-        karn := { seq := endSeq, sent_at := now, active := true } } } := by
+        karn := { self.incarnation.karn with seq := endSeq, sent_at := now, active := true } } } := by
   rw [sent_karn_eq]
   have hnot : ¬ (seqNo < prevMax) := by simpa [UScalar.lt_equiv] using Nat.not_lt.mpr hge
   simp [sentKarnValue, hnot, hinactive]
@@ -74,7 +74,7 @@ theorem sent_karn_arm_eq (self : conn.Conn B E) (seqNo endSeq prevMax now : U64)
     (hinactive : self.incarnation.karn.active = false) :
     output.Conn.sent_karn iR iM eR eM self seqNo endSeq prevMax now =
       ok { self with incarnation := { self.incarnation with
-        karn := { seq := endSeq, sent_at := now, active := true } } } :=
+        karn := { self.incarnation.karn with seq := endSeq, sent_at := now, active := true } } } :=
   sent_karn_arm_any iR iM eR eM self seqNo endSeq prevMax now hge hinactive
 
 /-- When `prevMax.val ≤ seqNo.val` and `karn.active = true`, `sent_karn` leaves

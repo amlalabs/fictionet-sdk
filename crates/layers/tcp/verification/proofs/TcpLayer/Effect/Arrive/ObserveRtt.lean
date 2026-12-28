@@ -6,11 +6,12 @@ import TcpLayer.Effect.Seq.Min64
 
 An RTT observation (RFC 6298 section 2) of `elapsed` ms, the time from the
 observation's sending to its acknowledgment: the least sample so far takes
-it (`leastSample`) and the estimator observes it; the run answers `elapsed`,
+it (`leastSample`), the estimator observes it, and Karn's measurement notes
+how far this end had sent (`karn.measured`); the run answers `elapsed`,
 which the caller hands to HyStart++ (RFC 9406 section 4.2).
 `observe_rtt_effect` states a run as `ObserveRttRun`; it is the only proof
 that unfolds `arrive.Conn.observe_rtt`. `observe_rtt_frame` is the row as a
-frame: only the estimator and the least sample change.
+frame: only the estimator, the least sample and that mark change.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -33,7 +34,8 @@ def leastSample (previous : Option U64) (elapsed : U64) : U64 :=
 /-- The row after an observation of `elapsed` ms that left the estimator at `t`. -/
 def observed (x : conn.Conn B E) (elapsed : U64) (t : fictionet_core.rtt.Tcp) : conn.Conn B E :=
   { x with incarnation := { x.incarnation with
-      rtt := t, min_rtt_sample := some (leastSample x.incarnation.min_rtt_sample elapsed) } }
+      rtt := t, min_rtt_sample := some (leastSample x.incarnation.min_rtt_sample elapsed),
+      karn := { x.incarnation.karn with measured := x.incarnation.send.max } } }
 
 /-- A run of `observe_rtt`. -/
 inductive ObserveRttRun (x : conn.Conn B E) (ob : fictionet_core.rtt.TcpSample) :
@@ -72,18 +74,18 @@ theorem observe_rtt_effect (x d : conn.Conn B E) (ob : fictionet_core.rtt.TcpSam
       | some p =>
         simp only [min64_eq, bind_ok, observe]
 
-/-- What an observation changes: the estimator, the least sample and the
-HyStart++ state. -/
+/-- What an observation changes: the estimator, the least sample and the mark of the
+last measurement. -/
 theorem observe_rtt_frame (x d : conn.Conn B E) (ob : fictionet_core.rtt.TcpSample) (r : U64)
     (h : arrive.Conn.observe_rtt iR iM eR eM x ob = ok (r, d)) :
-    ∃ t m s, d = { x with
+    ∃ t m k, d = { x with
       incarnation.rtt := t, incarnation.min_rtt_sample := m,
-      incarnation.congestion.hystart := s } := by
+      incarnation.karn.measured := k } := by
   cases (observe_rtt_effect iR iM eR eM x d ob r).mp h with
   | run elapsedOf observe =>
     rename_i t
     exact ⟨t, some (leastSample x.incarnation.min_rtt_sample r),
-      x.incarnation.congestion.hystart, rfl⟩
+      x.incarnation.send.max, rfl⟩
 
 /-- An observation leaves the congestion state alone. -/
 theorem observe_rtt_congestion (x d : conn.Conn B E) (ob : fictionet_core.rtt.TcpSample) (r : U64)

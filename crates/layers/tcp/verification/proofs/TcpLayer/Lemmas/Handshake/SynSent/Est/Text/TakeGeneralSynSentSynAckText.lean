@@ -79,6 +79,7 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
     (shiftOk : shift.val ≤ 14)
     (hvalid : (RttProofs.config c.rtt_config).Valid)
     (hbnd : (RttProofs.tcp c.rtt).Bounded)
+    (table : ∀ una ack, TcpLayerTopCloseArriveAckSpec.TableAnswers eR eM c una ack)
     (bufLe : c.recv_buffer.len.val ≤ (lw.view c.recv_buffer.storage).length) :
     ∃ (heardRow agreedRow masked acked offered : conn.Conn B E) (irs nxt : U64),
       alive.Conn.heard bR bM eR eM { c with owes := true } c.now = ok heardRow ∧
@@ -199,6 +200,14 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
       show synRow.incarnation.send.iss.val + 1 ≤ U64.max
       show agreedRow.incarnation.send.iss.val + 1 ≤ U64.max
       rw [sendEq]; omega)
+    (by
+      have agreedTable : agreedRow.flight = heardRow.flight :=
+        (agree_flight bR bM eR eM _ _ _ _ _ _ _ hagree :)
+      have heardTable : heardRow.flight = c.flight := (heard_flight bR bM eR eM _ _ _ hheard :)
+      change ∃ sentAt, flight.Flight.sent_once eR eM agreedRow.flight _ _
+        (TcpEffect.sendingFinAt agreedRow.incarnation.send.fin) = ok sentAt
+      rw [agreedTable, heardTable, sendEq]
+      exact table _ _)
   have k3 := syn_acked_kept bR bM eR eM _ _ seg hacked
   have recvA : acked.incarnation.recv = { c.incarnation.recv with
       next := nxt, edge := nxt, irs := irs, urgent := nxt } := by
@@ -639,6 +648,8 @@ theorem take_general_synSent_synAck_text
     (shiftOk : row.agreed.receive_shift.val ≤ 14)
     (hvalid : (RttProofs.config row.rtt_config).Valid)
     (hbnd : (RttProofs.tcp row.rtt).Bounded)
+    (table : ∀ una ack, TcpLayerTopCloseArriveAckSpec.TableAnswers
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row una ack)
     (hfin0 : row.incarnation.recv.fin = false) (hearly : row.early.len = 0#usize)
     (far : row.incarnation.recv_cold.early_fin = seq.FAR)
     (hwf : RingWf lw row.recv_buffer)
@@ -668,7 +679,7 @@ theorem take_general_synSent_synAck_text
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst lw { row with now := clock } decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted sg bytes row.agreed.receive_shift
-      ack v ackSet lifted good echoOk accepts noRst synSet mssv nonzero shiftOk hvalid hbnd hwf.2.1
+      ack v ackSet lifted good echoOk accepts noRst synSet mssv nonzero shiftOk hvalid hbnd table hwf.2.1
   obtain ⟨-, edge, o_st, -, o_recv, o_ackow, -, -, -, -, -, -, -, -, -, o_early, o_rbuf, -⟩ :=
     synAck_offered_facts mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

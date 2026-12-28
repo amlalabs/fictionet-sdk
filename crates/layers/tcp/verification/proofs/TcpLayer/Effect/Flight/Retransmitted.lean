@@ -98,7 +98,7 @@ inductive RetransmittedRun {E : Type _}
       (replace_ok : flight.Flight.replace_groups eR eM
         { self2 with pending_packet_end := retransPendingEnd self2.pending_packet_end start «end» }
         first after_
-        (Array.to_slice (Array.make 5#usize [pref, pref_tail, sent, suff_head, suff])) una =
+        (Array.to_slice (Array.make 5#usize [pref, pref_tail, sent, suff_head, suff])) =
         ok out) :
       RetransmittedRun eR eM self start «end» una out
 

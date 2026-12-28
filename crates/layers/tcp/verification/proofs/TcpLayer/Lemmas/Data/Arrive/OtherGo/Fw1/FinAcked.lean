@@ -83,7 +83,7 @@ open TcpLayerTopDataGeneralGo (ProcOut segRel_of_take)
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 open TcpLayerTopDataGeneralGoAdvCongCc (advEntered)
 open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
-open TcpLayerTopRowsInvPlus (RowRecords)
+open TcpLayerTopRowsInvPlus (RowRecords LiveRecords)
 open TcpLayerTopDataArriveQuietInputs
 open TcpLayerTopDataArriveQuietResidual
 
@@ -155,9 +155,9 @@ theorem otherGoFw1FinAckedMarkStep_holds : (OtherGoFw1FinAckedMarkStep cookieKey
   have hcut : eceCut c sg := hmark.resolve_left hno_ent
   -- the ECN-Echo cut (`est_adv_procOut_cut`)
   have hrfin : c.recv.fin = false := TcpLayerTopDataGeneralGoTakesText.takesText_recv_fin hRows hslot
-    hmatch0 hrec.2.1.recv_fin_state ht
+    hmatch0 hrec.records.2.1.recv_fin_state ht
   have hnf : c.congestion.recovery ≠ .Fast := fun hfast =>
-    TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrec.2.1 hft hfast hcut
+    TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrec.records.2.1 hft hfast hcut
   obtain ⟨net0, -, -, het0⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
     (by rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _))
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
@@ -175,7 +175,7 @@ theorem otherGoFw1FinAckedMarkStep_holds : (OtherGoFw1FinAckedMarkStep cookieKey
   obtain ⟨tailCong, tailSend, tailFour⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
     hseg hrst hsyn hack hgo hrun0 hk hrfin geom hfin.untaken hverd hbytes
   have hreact := TcpLayerTopDataArriveOtherGoEceCut.est_adv_cut_reaction_ok (bts := bts) (m := m)
-    (tv := tv) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc
+    (tv := tv) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hsyn hack hnet hdst hsrc
     hrr hgo hrun0 hk hrfin tailCong tailSend tailFour
     (TcpLayerTopDataGeneralGoTakesText.KeptFinOk.of_untaken hfin.untaken) hverd hbytes hlift hadv htv hnf hno_ent
     hcut

@@ -13,6 +13,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Inv.PathRetry.Frame
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -45,6 +46,7 @@ open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 open TcpLayerTopCloseArriveAckSpec (ackRttSample)
 open TcpLayerTopDataProcBurst (ReceiveRttWitness)
+open TcpLayerPathRetry (RowPathRetry)
 open TcpLayerAcceptable (lifted)
 
 set_option autoImplicit false
@@ -103,10 +105,8 @@ than a reset this end sent less than 2^31 ms before (`TsEchoRecent`) is sampled 
 that TSval is the clock at its send (`sent_tsval_clock`), so the run's `tx_tsval() - TSecr`
 is the time since, below 2^31 (`arrive.rs` `sample`). -/
 theorem echo_rtt_open {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
-    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
+    {lwE : PoolProofs.Lawful eR eM} {c : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {sg : arrive.Seg} {ack : U64} {tv : U32} {reopened : Bool} {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
-    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (four : HasFourTuple c.state)
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig inc.agreed
       (entries inc.log) reopened staleOffer handedOff cookie)
     (tsNow : tsOkNow inc.agreed inc.proto = rxTsOn c)
@@ -119,11 +119,10 @@ theorem echo_rtt_open {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
         | _ => none),
       y = (x.seg.header.dstPort, x.seg.header.srcPort))
     (tsval : conn.Conn.tx_tsval iR iM eR eM c = ok tv)
-    (hadv : c.send.una.val < ack.val)
-    (htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val) :
+    (hadv : c.send.una.val < ack.val) :
     tsOkNow inc.agreed inc.proto = true →
       TsEchoRecent (entries inc.log ++ [.received x m]) (entries inc.log).length →
-      ∃ r, rttOf c sg.stamps ack tv = some r := by
+      ∃ r, rttOf lwE c sg.stamps ack tv = some r := by
   intro negotiated echo
   have enabled : c.agreed.stamps = .On := by
     cases hst : c.agreed.stamps with
@@ -192,16 +191,11 @@ theorem echo_rtt_open {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
       rw [core.num.U32.wrapping_sub_val_eq, period, nowNat, echoNat, offset (Or.inl enabled), ← clock]
       omega
     rw [rttOf_of_advancing hadv]
-    by_cases hka : c.incarnation.karn.active = true ∧ c.incarnation.karn.seq.val ≤ ack.val
-    · have hsent : c.incarnation.karn.sent_at.val ≤ c.now.val := by
-        obtain ⟨-, -, i0, s0, n0, -, hent0, hst0, -⟩ := (hm.karn_sync four).1 hka.1
-        rw [← hst0]
-        exact htime _ (List.mem_of_getElem? hent0)
-      simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, hka.1, hka.2, hsent, and_self,
-        ↓reduceIte, Option.map_some]
-      exact ⟨_, rfl⟩
-    · simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, hka, enabled, hstamps, age,
-        ↓reduceIte, Option.map_some]
+    unfold ackRttSample
+    cases TcpLayerTopCloseArriveAckSpec.ownSentAt eR eM c c.incarnation.send.una ack with
+    | some sentAt => exact ⟨_, rfl⟩
+    | none =>
+      simp only [enabled, hstamps, age, ↓reduceIte]
       exact ⟨_, rfl⟩
 
 #print axioms echo_rtt_open
@@ -243,11 +237,11 @@ theorem honce_open {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
         lt32 y (sndState inc.agreed (proj (entries inc.log) ++ [Event.received x])).una = true) →
       RttSamplingPossible inc.agreed (entries inc.log ++ [.received x m]) i (entries inc.log).length →
       (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
-        ∃ r, rttOf c sg.stamps ack tv = some r :=
+        ∃ r, rttOf lwE c sg.stamps ack tv = some r :=
   once_rtt_open hm hrec four tsNow tsAfter hU hN hle flight hadv ackMax postUna
     (karn_sample_of_covered hm four hadv htime)
-    (echo_rtt_open (iR := iR) (iM := iM) (eR := eR) (eM := eM) (m := m) hm four htr tsNow decode clock
-      offset ports tsval hadv htime)
+    (echo_rtt_open (iR := iR) (iM := iM) (eR := eR) (eM := eM) (m := m) htr tsNow decode clock
+      offset ports tsval hadv)
 
 #print axioms honce_open
 
@@ -285,11 +279,40 @@ theorem ts_offset_of_pair {mem : memory.Memory M Bf Rn Rw Ow}
 
 #print axioms ts_offset_of_pair
 
-/-- **The RTT inputs on an open row** (ESTABLISHED for `goStep_adv`, CLOSING
-and LAST-ACK for `CloseGoInputs`): `samp := sampOf c sg.stamps ack tv` with
-its timestamp witness, and `optRtt := rttOf c sg.stamps ack tv` with its RTT
-witness, from the run's ACK check (`arrive_ack_with` answers `Go`). -/
-theorem open_rtt_inputs {mem : memory.Memory M Bf Rn Rw Ow}
+/-- An ACK the open row's check passes (`arrive_ack_with` answers `Go`) is at most SND.MAX. -/
+theorem open_ack_le {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM} {c c2 : conn.Conn B E}
+    {a : Agreed} {p : List Event} {rs : ReceiveState} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hlift : seq.lift_seq c.send.una sg.ack = ok ack) : ack.val ≤ c.send.max.val := by
+  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+  obtain ⟨ack', step', c2', hstep', hlift', hout, -⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
+      lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
+      env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight
+  rw [hgo] at hstep'
+  obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
+  subst hs1 hs2
+  rw [hlift] at hlift'
+  obtain rfl := TcpLayerArrive.ok_inj hlift'
+  by_contra hr
+  cases (hout (fun h => hr h.high)).1
+
+/-- **The timestamp witness on an open row** (ESTABLISHED for `goStep_adv`, CLOSING
+and LAST-ACK for `CloseGoInputs`) of the decision's sample `sampOf`, from the run's ACK
+check (`arrive_ack_with` answers `Go`). -/
+theorem open_ts_sample {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
@@ -311,55 +334,55 @@ theorem open_rtt_inputs {mem : memory.Memory M Bf Rn Rw Ow}
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (htv : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv) :
-    (∀ (bytes : Bytes) (ceHon : Bool) (queued : List UInt32) sample,
-      sampOf c sg.stamps ack tv = some sample →
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
+    (bytes : Bytes) (ceHon : Bool) (queued : List UInt32) :
+    ∀ sample, sampOf (runsLaw laws) c sg.stamps ack tv = some sample →
       tsOkNow inc.agreed inc.proto = true ∧
-      acksNew inc.agreed inc.proto
-        (openRx c c.now.val bytes arv .process ceHon queued (sampOf c sg.stamps ack tv)) = true ∧
+      acksNew inc.agreed inc.proto (openRx c c.now.val bytes arv .process ceHon queued
+        (sampOf (runsLaw laws) c sg.stamps ack tv)) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
         sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net
-          arv.segment.header.dstPort arv.segment.header.srcPort c.now.val - v.2) ∧
-    (∀ (bytes : Bytes) (ceHon : Bool) (queued : List UInt32) r,
-      rttOf c sg.stamps ack tv = some r →
-      ReceiveRttWitness inc.agreed (entries inc.log)
-        (openRx c c.now.val bytes arv .process ceHon queued (sampOf c sg.stamps ack tv)) r) := by
+          arv.segment.header.dstPort arv.segment.header.srcPort c.now.val - v.2 := by
   have four : HasFourTuple c.state := by
     rcases env.state with h | h | h | h | h | h <;> rw [h] <;> trivial
-  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
-    rw [UScalarTy.Usize_numBits_eq]
-    have := env.flight_le
-    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  obtain ⟨ack', step', c2', hstep', hlift', hout, -⟩ :=
-    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
-      env.iss_lo
-      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
-      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
-      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-      env.cong env.rtt_valid env.rtt_bounded hflight
-  rw [hgo] at hstep'
-  obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
-  subst hs1 hs2
-  rw [hlift] at hlift'
-  obtain rfl := TcpLayerArrive.ok_inj hlift'
-  have inRange : c.send.una.val < ack.val → ack.val ≤ c.send.max.val := by
-    intro _
-    by_contra hr
-    have dropped := (hout (fun h => hr h.high)).1
-    cases dropped
-  have core := rtt_inputs_core config.receive_bytes key net hmatch0 four env.iss_lo env.iss_le_una
+  exact ts_inputs_core config.receive_bytes key net hmatch0 four env.iss_lo env.iss_le_una
     env.una_le_max env.max_lim env.flight_le env.ts_now hseg
     (fun x same _ => (HandshakeKept.of_no_syn (by
       rw [show x.seg = arv.segment from congrArg (·.segment) same]; exact hsyn)).stamps) hrst hack
     (ts_offset_of_pair hRows hslot four (hmatch0.pair_eq four) hnet hdst hsrc)
-    hlift inRange htv
-  exact ⟨fun bytes ceHon queued =>
-      (core (openRx c c.now.val bytes arv .process ceHon queued _) rfl rfl rfl rfl).1,
-    fun bytes ceHon queued =>
-      (core (openRx c c.now.val bytes arv .process ceHon queued _) rfl rfl rfl rfl).2⟩
+    hlift (fun _ => open_ack_le env hgo hlift) htv
+    (openRx c c.now.val bytes arv .process ceHon queued _) rfl rfl
 
-#print axioms open_rtt_inputs
+#print axioms open_ts_sample
+
+/-- **The RTT witness on an open row** of the receive's reaction `rttOf`, from the run's ACK
+check, the row's packet table and its path retry. -/
+theorem open_rtt_witness {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {l : List (CallsEv Msg)}
+    {at_ : Usize} {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
+    {arv : Arrival} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {ack : U64} {tv : U32}
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (retry : HasFourTuple c.state → RowPathRetry (runsLaw laws) c inc.agreed (entries inc.log))
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hseg : SegRel sg arv.segment) (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
+    (bytes : Bytes) (ceHon : Bool) (queued : List UInt32) :
+    ∀ r, rttOf (runsLaw laws) c sg.stamps ack tv = some r →
+      ReceiveRttWitness inc.agreed (entries inc.log) (openRx c c.now.val bytes arv .process ceHon queued
+        (sampOf (runsLaw laws) c sg.stamps ack tv)) r := by
+  have four : HasFourTuple c.state := by
+    rcases env.state with h | h | h | h | h | h <;> rw [h] <;> trivial
+  exact rtt_witness_core hmatch0 four env.flight.planning.bounds (retry four) env.iss_lo
+    env.iss_le_una env.una_le_max env.max_lim env.flight_le env.ts_now hseg hack hlift
+    (fun _ => open_ack_le env hgo hlift) (openRx c c.now.val bytes arv .process ceHon queued _)
+    rfl rfl rfl rfl
+
+#print axioms open_rtt_witness
 
 /-- **The RTT inputs on the SYN-RECEIVED row after its clock step**
 (`SynRecvGoInputs`): `samp := sampOf c sg.stamps ack tv` and `optRtt :=
@@ -371,6 +394,7 @@ theorem synRecv_rtt_inputs {mem : memory.Memory M Bf Rn Rw Ow}
     {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {arv : Arrival} {sg : arrive.Seg} {ack : U64} {tv : U32}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ row)
+    (retry : RowPathRetry (runsLaw laws) row inc.agreed (entries inc.log))
     (hm1 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row)
       ({ row with now := eff } : conn.Conn Bf Rn) inc)
     (env : TcpLayerTopHandshakeSynRecvClassifyEnv.SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws)
@@ -390,13 +414,13 @@ theorem synRecv_rtt_inputs {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst ({ row with now := eff } : conn.Conn Bf Rn) = ok tv) :
     let c : conn.Conn Bf Rn := { row with now := eff }
     ∀ x : Rx, x.arrival = arv → x.d.action = .process → x.t = eff.val →
-      x.d.rttSampleTicks = sampOf c sg.stamps ack tv →
-      (∀ sample, sampOf c sg.stamps ack tv = some sample →
+      x.d.rttSampleTicks = sampOf (runsLaw laws) c sg.stamps ack tv →
+      (∀ sample, sampOf (runsLaw laws) c sg.stamps ack tv = some sample →
         tsOkNow inc.agreed inc.proto = true ∧ acksNew inc.agreed inc.proto x = true ∧
         ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
           sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net
             arv.segment.header.dstPort arv.segment.header.srcPort eff.val - v.2) ∧
-      (∀ r, rttOf c sg.stamps ack tv = some r →
+      (∀ r, rttOf (runsLaw laws) c sg.stamps ack tv = some r →
         ReceiveRttWitness inc.agreed (entries inc.log) x r) := by
   intro c
   have fourRow : HasFourTuple row.state := by
@@ -406,9 +430,14 @@ theorem synRecv_rtt_inputs {mem : memory.Memory M Bf Rn Rw Ow}
   have offset : TsMay c → c.send_cold.ts_offset.val =
       tcpTsOffset key net arv.segment.header.dstPort arv.segment.header.srcPort % 4294967296 :=
     ts_offset_of_pair (c := row) hRows hslot fourRow (hm1.pair_eq four) hnet hdst hsrc
-  exact rtt_inputs_core config.receive_bytes key net hm1 four env.send_cycle env.send_iss_una
-    (Nat.le_trans env.send_una_nxt env.send_nxt_max) env.send_max_lim env.send_span env.ts_now
-    hseg kept hrst hack offset hlift (fun _ => hle) htv
+  intro x same taken clock ticks
+  have unaMax := Nat.le_trans env.send_una_nxt env.send_nxt_max
+  exact ⟨ts_inputs_core config.receive_bytes key net hm1 four env.send_cycle env.send_iss_una unaMax
+      env.send_max_lim env.send_span env.ts_now hseg kept hrst hack offset hlift (fun _ => hle) htv x
+      same taken,
+    rtt_witness_core hm1 four (hRows.slot_wf at_ row hslot).planning.bounds
+      (retry.of_row rfl rfl rfl rfl rfl) env.send_cycle env.send_iss_una unaMax env.send_max_lim
+      env.send_span env.ts_now hseg hack hlift (fun _ => hle) x same taken clock ticks⟩
 
 #print axioms synRecv_rtt_inputs
 

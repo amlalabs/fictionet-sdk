@@ -1,4 +1,4 @@
-import TcpLayer.Lemmas.Flight.Mutate
+import TcpLayer.Lemmas.Flight.DropSmall
 import TcpLayer.Effect.Flight.Single
 import TcpLayer.Effect.Flight.CountNonEmpty
 import TcpLayer.Effect.Flight.ShiftGroups
@@ -7,14 +7,11 @@ import TcpLayer.Effect.Flight.ReplaceGroups
 import Library
 import TcpLayer.Effect.Flight.PacketRunEmpty
 
-/-! # Totality and `FlightWf` preservation for flight group replacement
+/-! # `Flight::replace_groups`
 
-Proves totality and `FlightWf` preservation for:
-- `flight.PacketRun.single`
-- `flight.count_non_empty`, `flight.shift_groups`, `flight.write_parts`
-- `flight.Flight.replace_groups`
-
-All proofs read translated functions exclusively through `TcpLayer.Effect.Flight.*`. -/
+The non-empty parts take the place of the groups from `first` up to `after_`. A full table
+drops groups of small packets for them; when that is not enough, all groups and the retry
+go. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -24,48 +21,26 @@ set_option autoImplicit false
 
 namespace TcpLayerFlight
 
-private def zeroRun : assemble.Run := { start := 0#u64, «end» := 0#u64 }
-
 /-- Non-empty `PacketRun` elements of a list (`start < end`). -/
 def nonEmptyParts (L : List flight.PacketRun) : List flight.PacketRun :=
   L.filter (fun p => decide (p.start < p.end))
 
-private theorem list_getD_set_self {α : Type _} (L : List α) (i : Nat) (v d : α) (hi : i < L.length) :
-    (L.set i v).getD i d = v := by
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [List.length_set]; exact hi),
-    Option.getD_some, List.getElem_set_self]
-
-private theorem list_getD_set_ne {α : Type _} (L : List α) (i j : Nat) (v d : α)
-    (hj : j < L.length) (hne : i ≠ j) :
-    (L.set i v).getD j d = L.getD j d := by
-  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-    List.getElem?_eq_getElem (by rw [List.length_set]; exact hj),
-    List.getElem?_eq_getElem hj, Option.getD_some, Option.getD_some,
-    List.getElem_set_ne hne]
-
 theorem packet_run_single_total (start end_ : U64) {maxBound textBound : Nat}
     (hle : start.val ≤ end_.val) (hspan : end_.val - start.val ≤ 1073741826)
     (hmax : end_.val ≤ maxBound) (htext : end_.val ≤ textBound) :
-    ∃ g : flight.PacketRun, flight.PacketRun.single start end_ = ok g ∧
+    ∃ g : flight.PacketRun, flight.PacketRun.single start end_ = ok g ∧ g.sent_at = flight.RESENT ∧
       (g.start.val < g.end.val →
         g.start = start ∧ g.end = end_ ∧
-        PacketGroupWf (g.start.val, g.end.val, g.packet_len.val) maxBound textBound) ∧
-      (¬ g.start.val < g.end.val → g = flight.PacketRun.EMPTY) := by
+        PacketGroupWf (g.start.val, g.end.val, g.packet_len.val) maxBound textBound) := by
   obtain ⟨plen, hsub, hplenv⟩ := Library.sub_ok end_ start hle
   have hmin := flight_smallest_mss_eq
   by_cases hsm : plen ≤ 16#u64
-  · refine ⟨flight.PacketRun.EMPTY,
-      (packet_run_single_effect start end_ _).mpr (.small hsub hmin hsm),
-      fun h => by simp [flight.PacketRun.EMPTY_eq] at h, fun _ => rfl⟩
-  · have h16 : (16#u64).val = 16 := rfl
-    have hgt : 16 < plen.val := by change ¬ plen.val ≤ (16#u64).val at hsm; omega
-    refine ⟨{ start := start, «end» := end_, packet_len := plen },
-      (packet_run_single_effect start end_ _).mpr (.kept hsub hmin hsm),
-      fun _ => ⟨rfl, rfl, by
-        dsimp only [PacketGroupWf]
-        refine ⟨by omega, by omega, by omega, ?_, hmax, htext⟩
-        rw [hplenv]⟩,
-      fun h => by dsimp only at h; omega⟩
+  · exact ⟨flight.PacketRun.EMPTY, (packet_run_single_effect start end_ _).mpr (.small hsub hmin hsm),
+      by rw [flight.PacketRun.EMPTY_eq], fun h => by simp [flight.PacketRun.EMPTY_eq] at h⟩
+  · have hgt : 16 < plen.val := Nat.lt_of_not_le hsm
+    exact ⟨_, (packet_run_single_effect start end_ _).mpr (.kept hsub hmin hsm), rfl,
+      fun _ => ⟨rfl, rfl, by dsimp only; omega, by dsimp only; omega, by dsimp only; omega,
+        hplenv ▸ Nat.dvd_refl _, hmax, htext⟩⟩
 
 private theorem flight_count_non_empty_total (parts : Slice flight.PacketRun) :
     ∃ cnt : Usize, flight.count_non_empty parts = ok cnt ∧
@@ -112,337 +87,253 @@ private theorem flight_count_non_empty_total (parts : Slice flight.PacketRun) :
       have hdrop : parts.val.drop i.val = [] := List.drop_eq_nil_of_le hge
       exact ⟨acc, .done hlt, by simp [nonEmptyParts, hdrop]⟩
 
-private theorem flight_shift_groups_total (groups : Slice assemble.Run)
-    (head capacity len after_ count removed : Usize)
-    (hcap_pos : 0 < capacity.val) (hcap_len : capacity.val = groups.val.length)
-    (hhead : head.val < capacity.val)
-    (hafter_le : after_.val ≤ len.val) (hlen_le : len.val ≤ capacity.val)
-    (hrem_le : removed.val ≤ after_.val)
-    (hnew_le : len.val - removed.val + count.val ≤ capacity.val) :
-    ∃ groups' : Slice assemble.Run,
-      flight.shift_groups groups head capacity len after_ count removed = ok groups' ∧
-      groups'.val.length = groups.val.length ∧
-      (∀ k, k < after_.val - removed.val →
-        groups'.val.getD ((head.val + k) % capacity.val) zeroRun =
-          groups.val.getD ((head.val + k) % capacity.val) zeroRun) ∧
-      (∀ k, k < len.val - after_.val →
-        groups'.val.getD ((head.val + (after_.val - removed.val + count.val + k)) % capacity.val) zeroRun =
-          groups.val.getD ((head.val + (after_.val + k)) % capacity.val) zeroRun) := by
-  have h1u : (1#usize).val = 1 := rfl
-  have hcap_u := usize_le_max capacity
-  by_cases hlt : count < removed
-  · have hltv : count.val < removed.val := hlt
-    obtain ⟨shift, hsub, hshiftv⟩ := Library.sub_ok removed count (by omega)
-    suffices hloop : ∀ (d : Nat) (at_ : Usize) (g : Slice assemble.Run),
-        len.val - at_.val ≤ d → after_.val ≤ at_.val → at_.val ≤ len.val →
-        g.val.length = groups.val.length →
-        (∀ k, k < after_.val - removed.val →
-          g.val.getD ((head.val + k) % capacity.val) zeroRun =
-            groups.val.getD ((head.val + k) % capacity.val) zeroRun) →
-        (∀ k, at_.val ≤ k → k < len.val →
-          g.val.getD ((head.val + k) % capacity.val) zeroRun =
-            groups.val.getD ((head.val + k) % capacity.val) zeroRun) →
-        (∀ k, k < at_.val - after_.val →
-          g.val.getD ((head.val + (after_.val - shift.val + k)) % capacity.val) zeroRun =
-            groups.val.getD ((head.val + (after_.val + k)) % capacity.val) zeroRun) →
-        ∃ out : Slice assemble.Run,
-          Loop.LoopFold len (ShiftLeftStep head capacity shift) at_ g out ∧
-          out.val.length = groups.val.length ∧
-          (∀ k, k < after_.val - removed.val →
-            out.val.getD ((head.val + k) % capacity.val) zeroRun =
-              groups.val.getD ((head.val + k) % capacity.val) zeroRun) ∧
-          (∀ k, k < len.val - after_.val →
-            out.val.getD ((head.val + (after_.val - shift.val + k)) % capacity.val) zeroRun =
-              groups.val.getD ((head.val + (after_.val + k)) % capacity.val) zeroRun) by
-      obtain ⟨out, hrun, hlen', hpre, hsuf⟩ := hloop len.val after_ groups (by omega) (le_refl _)
-        hafter_le rfl (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ hk => by omega)
-      refine ⟨out, (flight_shift_groups_effect groups head capacity len after_ count removed out).mpr
-        (.left hlt hsub hrun), hlen', hpre, fun k hk => ?_⟩
-      have heq : after_.val - removed.val + count.val + k = after_.val - shift.val + k := by omega
-      rw [heq]; exact hsuf k hk
-    intro d
-    induction d with
-    | zero =>
-      intro at_ g hd hge hle hgl hpre hrem hdone
-      have hng : ¬ at_ < len := by change ¬ at_.val < len.val; omega
-      exact ⟨g, .done hng, hgl, hpre, fun k hk => hdone k (by omega)⟩
-    | succ d ih =>
-      intro at_ g hd hge hle hgl hpre hrem hdone
-      by_cases hat : at_ < len
-      · have hatv : at_.val < len.val := hat
-        obtain ⟨src, hsrc, hsrcv, hsrc_lt⟩ := flight_index_total head capacity at_ hhead (by omega)
-        have hsrc_len : src.val < g.val.length := by omega
-        obtain ⟨r, hread, hr_eq⟩ := Library.ok_of_spec (Slice.index_usize_spec g src hsrc_len)
-        have hr_get : r = groups.val.getD ((head.val + at_.val) % capacity.val) zeroRun := by
-          rw [← hrem at_.val (le_refl _) hatv, ← hsrcv, List.getD_eq_getElem?_getD,
-            List.getElem?_eq_getElem hsrc_len, Option.getD_some, hr_eq]
-        obtain ⟨doff, hdoff, hdoffv⟩ := Library.sub_ok at_ shift (by omega)
-        obtain ⟨dst, hdst, hdstv, hdst_lt⟩ := flight_index_total head capacity doff hhead (by omega)
-        have hdst_len : dst.val < g.val.length := by omega
-        obtain ⟨g1, hupd, hg1_set⟩ := Library.ok_of_spec (Slice.update_spec g dst r hdst_len)
-        have hg1_eq : g1.val = g.val.set dst.val r := by rw [hg1_set]; exact Slice.set_val_eq _ _ _
-        obtain ⟨at1, hat1, hat1v⟩ := Library.usize_add_ok at_ 1#usize (by omega)
-        have hg1_len : g1.val.length = groups.val.length := by rw [hg1_eq, List.length_set]; exact hgl
-        have hpre1 : ∀ k, k < after_.val - removed.val →
-            g1.val.getD ((head.val + k) % capacity.val) zeroRun =
-              groups.val.getD ((head.val + k) % capacity.val) zeroRun := by
-          intro k hk
-          have hne : dst.val ≠ (head.val + k) % capacity.val := by
-            rw [hdstv]; intro heq; have := ring_idx_inj hcap_pos (by omega) (by omega) heq; omega
-          have hlt_g : (head.val + k) % capacity.val < g.val.length := by
-            have := Nat.mod_lt (head.val + k) hcap_pos; omega
-          rw [hg1_eq, list_getD_set_ne _ _ _ _ _ hlt_g hne]; exact hpre k hk
-        have hrem1 : ∀ k, at1.val ≤ k → k < len.val →
-            g1.val.getD ((head.val + k) % capacity.val) zeroRun =
-              groups.val.getD ((head.val + k) % capacity.val) zeroRun := by
-          intro k hk1 hk2
-          have hne : dst.val ≠ (head.val + k) % capacity.val := by
-            rw [hdstv]; intro heq; have := ring_idx_inj hcap_pos (by omega) (by omega) heq; omega
-          have hlt_g : (head.val + k) % capacity.val < g.val.length := by
-            have := Nat.mod_lt (head.val + k) hcap_pos; omega
-          rw [hg1_eq, list_getD_set_ne _ _ _ _ _ hlt_g hne]; exact hrem k (by omega) hk2
-        have hdone1 : ∀ k, k < at1.val - after_.val →
-            g1.val.getD ((head.val + (after_.val - shift.val + k)) % capacity.val) zeroRun =
-              groups.val.getD ((head.val + (after_.val + k)) % capacity.val) zeroRun := by
-          intro k hk
-          by_cases hlast : k = at_.val - after_.val
-          · have heq_off : after_.val - shift.val + k = doff.val := by omega
-            have heq_src : after_.val + k = at_.val := by omega
-            rw [heq_off, ← hdstv, heq_src, hg1_eq, list_getD_set_self _ _ _ _ hdst_len, hr_get]
-          · have hne : dst.val ≠ (head.val + (after_.val - shift.val + k)) % capacity.val := by
-              rw [hdstv]; intro heq; have := ring_idx_inj hcap_pos (by omega) (by omega) heq; omega
-            have hlt_g : (head.val + (after_.val - shift.val + k)) % capacity.val < g.val.length := by
-              have := Nat.mod_lt (head.val + (after_.val - shift.val + k)) hcap_pos; omega
-            rw [hg1_eq, list_getD_set_ne _ _ _ _ _ hlt_g hne]; exact hdone k (by omega)
-        obtain ⟨out, hrest, h1, h2, h3⟩ := ih at1 g1 (by omega) (by omega) (by omega) hg1_len hpre1 hrem1 hdone1
-        exact ⟨out, .step hat (.mk hsrc hread hdoff hdst hupd) hat1 hrest, h1, h2, h3⟩
-      · exact ⟨g, .done hat, hgl, hpre, fun k hk => hdone k (by
-          change ¬ at_.val < len.val at hat; omega)⟩
-  · by_cases hgt : count > removed
-    · have hgtv : removed.val < count.val := hgt
-      obtain ⟨shift, hsub, hshiftv⟩ := Library.sub_ok count removed (by omega)
-      suffices hloop : ∀ (d : Nat) (at_ : Usize) (g : Slice assemble.Run),
-          at_.val - after_.val ≤ d → after_.val ≤ at_.val → at_.val ≤ len.val →
-          g.val.length = groups.val.length →
-          (∀ k, k < at_.val →
-            g.val.getD ((head.val + k) % capacity.val) zeroRun =
-              groups.val.getD ((head.val + k) % capacity.val) zeroRun) →
-          (∀ k, at_.val ≤ k → k < len.val →
-            g.val.getD ((head.val + (k + shift.val)) % capacity.val) zeroRun =
-              groups.val.getD ((head.val + k) % capacity.val) zeroRun) →
-          ∃ out : Slice assemble.Run,
-            Loop.LoopWhile (ShiftRightStep head capacity after_ shift) (ShiftRightDone after_)
-              (g, at_) out ∧
-            out.val.length = groups.val.length ∧
-            (∀ k, k < after_.val - removed.val →
-              out.val.getD ((head.val + k) % capacity.val) zeroRun =
-                groups.val.getD ((head.val + k) % capacity.val) zeroRun) ∧
-            (∀ k, k < len.val - after_.val →
-              out.val.getD ((head.val + (after_.val + k + shift.val)) % capacity.val) zeroRun =
-                groups.val.getD ((head.val + (after_.val + k)) % capacity.val) zeroRun) by
-        obtain ⟨out, hrun, hlen', hpre, hsuf⟩ := hloop len.val len groups (by omega) hafter_le
-          (le_refl _) rfl (fun _ _ => rfl) (fun _ hk1 hk2 => by omega)
-        refine ⟨out, (flight_shift_groups_effect groups head capacity len after_ count removed out).mpr
-          (.right hlt hgt hsub hrun), hlen', hpre, fun k hk => ?_⟩
-        have heq : after_.val - removed.val + count.val + k = after_.val + k + shift.val := by omega
-        rw [heq]; exact hsuf k hk
-      intro d
-      induction d with
-      | zero =>
-        intro at_ g hd hge hle hgl hpre hdone
-        have hng : ¬ at_ > after_ := by change ¬ after_.val < at_.val; omega
-        exact ⟨g, .done (.mk hng), hgl, fun k hk => hpre k (by omega),
-          fun k hk => hdone (after_.val + k) (by omega) (by omega)⟩
-      | succ d ih =>
-        intro at_ g hd hge hle hgl hpre hdone
-        by_cases hat : at_ > after_
-        · have hatv : after_.val < at_.val := hat
-          obtain ⟨at1, hdec, hat1v⟩ := Library.sub_ok at_ 1#usize (by omega)
-          obtain ⟨src, hsrc, hsrcv, hsrc_lt⟩ := flight_index_total head capacity at1 hhead (by omega)
-          have hsrc_len : src.val < g.val.length := by omega
-          obtain ⟨r, hread, hr_eq⟩ := Library.ok_of_spec (Slice.index_usize_spec g src hsrc_len)
-          have hr_get : r = groups.val.getD ((head.val + at1.val) % capacity.val) zeroRun := by
-            rw [← hpre at1.val (by omega), ← hsrcv, List.getD_eq_getElem?_getD,
-              List.getElem?_eq_getElem hsrc_len, Option.getD_some, hr_eq]
-          obtain ⟨doff, hdoff, hdoffv⟩ := Library.usize_add_ok at1 shift (by omega)
-          obtain ⟨dst, hdst, hdstv, hdst_lt⟩ := flight_index_total head capacity doff hhead (by omega)
-          have hdst_len : dst.val < g.val.length := by omega
-          obtain ⟨g1, hupd, hg1_set⟩ := Library.ok_of_spec (Slice.update_spec g dst r hdst_len)
-          have hg1_eq : g1.val = g.val.set dst.val r := by rw [hg1_set]; exact Slice.set_val_eq _ _ _
-          have hg1_len : g1.val.length = groups.val.length := by rw [hg1_eq, List.length_set]; exact hgl
-          have hpre1 : ∀ k, k < at1.val →
-              g1.val.getD ((head.val + k) % capacity.val) zeroRun =
-                groups.val.getD ((head.val + k) % capacity.val) zeroRun := by
-            intro k hk
-            have hne : dst.val ≠ (head.val + k) % capacity.val := by
-              rw [hdstv]; intro heq; have := ring_idx_inj hcap_pos (by omega) (by omega) heq; omega
-            have hlt_g : (head.val + k) % capacity.val < g.val.length := by
-              have := Nat.mod_lt (head.val + k) hcap_pos; omega
-            rw [hg1_eq, list_getD_set_ne _ _ _ _ _ hlt_g hne]; exact hpre k (by omega)
-          have hdone1 : ∀ k, at1.val ≤ k → k < len.val →
-              g1.val.getD ((head.val + (k + shift.val)) % capacity.val) zeroRun =
-                groups.val.getD ((head.val + k) % capacity.val) zeroRun := by
-            intro k hk1 hk2
-            by_cases hcur : k = at1.val
-            · subst hcur
-              have heq_off : at1.val + shift.val = doff.val := by omega
-              rw [heq_off, ← hdstv, hg1_eq, list_getD_set_self _ _ _ _ hdst_len, hr_get]
-            · have hne : dst.val ≠ (head.val + (k + shift.val)) % capacity.val := by
-                rw [hdstv]; intro heq; have := ring_idx_inj hcap_pos (by omega) (by omega) heq; omega
-              have hlt_g : (head.val + (k + shift.val)) % capacity.val < g.val.length := by
-                have := Nat.mod_lt (head.val + (k + shift.val)) hcap_pos; omega
-              rw [hg1_eq, list_getD_set_ne _ _ _ _ _ hlt_g hne]; exact hdone k (by omega) hk2
-          obtain ⟨out, hrest, h1, h2, h3⟩ := ih at1 g1 (by omega) (by omega) (by omega) hg1_len hpre1 hdone1
-          exact ⟨out, .step (.mk hat hdec hsrc hread hdoff hdst hupd) hrest, h1, h2, h3⟩
-        · exact ⟨g, .done (.mk hat), hgl, fun k hk => hpre k (by omega), fun k hk => by
-            have hat_eq : at_.val = after_.val := by change ¬ after_.val < at_.val at hat; omega
-            exact hdone (after_.val + k) (by omega) (by omega)⟩
-    · have heq : count.val = removed.val := by
-        change ¬ count.val < removed.val at hlt
-        change ¬ removed.val < count.val at hgt
-        omega
-      refine ⟨groups, (flight_shift_groups_effect groups head capacity len after_ count removed groups).mpr
-        (.same hlt hgt), rfl, fun _ _ => rfl, fun k _ => ?_⟩
-      have heq2 : after_.val - removed.val + count.val + k = after_.val + k := by omega
-      rw [heq2]
-
-private theorem flight_write_parts_total (groups : Slice assemble.Run)
-    (head capacity first : Usize) (parts : Slice flight.PacketRun) (una : U64)
-    {maxBound textBound : Nat}
-    (hcap_pos : 0 < capacity.val) (hcap_len : capacity.val = groups.val.length)
-    (hhead : head.val < capacity.val)
-    (hfit : first.val + (nonEmptyParts parts.val).length ≤ capacity.val)
-    (hroom : maxBound - una.val ≤ 2147483647) (hlim : maxBound < seq.LIMIT.val)
-    (hparts_wf : ∀ p ∈ nonEmptyParts parts.val,
-      PacketGroupWf (p.start.val, p.end.val, p.packet_len.val) maxBound textBound) :
-    ∃ groups' : Slice assemble.Run,
-      flight.write_parts groups head capacity first parts una = ok groups' ∧
-      groups'.val.length = groups.val.length ∧
-      (∀ (k : Nat) (hk : k < (nonEmptyParts parts.val).length),
-        let p := (nonEmptyParts parts.val)[k]
-        let u := flightSlotUnpack (groups'.val.getD ((head.val + (first.val + k)) % capacity.val) zeroRun)
-        PacketGroupWf u maxBound textBound ∧ p.start.val ≤ u.1 ∧ u.2.1 = p.end.val ∧ u.2.2 = p.packet_len.val) ∧
-      (∀ off, off < capacity.val →
-        (off < first.val ∨ first.val + (nonEmptyParts parts.val).length ≤ off) →
-        groups'.val.getD ((head.val + off) % capacity.val) zeroRun =
-          groups.val.getD ((head.val + off) % capacity.val) zeroRun) := by
-  have h1u : (1#usize).val = 1 := rfl
-  have hcap_u := usize_le_max capacity
-  have hplen_max : parts.val.length ≤ Usize.max := by scalar_tac
-  suffices hloop : ∀ (d : Nat) (j at_ : Usize) (g : Slice assemble.Run),
-      parts.val.length - j.val ≤ d → j.val ≤ parts.val.length →
-      at_.val + (nonEmptyParts (parts.val.drop j.val)).length ≤ capacity.val →
-      g.val.length = groups.val.length →
-      ∃ out : Slice assemble.Run, ∃ at' : Usize,
-        Loop.LoopFold (Slice.len parts) (WritePartsStep head capacity parts una) j (g, at_) (out, at') ∧
-        out.val.length = groups.val.length ∧
-        (∀ (k : Nat) (hk : k < (nonEmptyParts (parts.val.drop j.val)).length),
-          let p := (nonEmptyParts (parts.val.drop j.val))[k]
-          let u := flightSlotUnpack (out.val.getD ((head.val + (at_.val + k)) % capacity.val) zeroRun)
-          PacketGroupWf u maxBound textBound ∧ p.start.val ≤ u.1 ∧ u.2.1 = p.end.val ∧ u.2.2 = p.packet_len.val) ∧
-        (∀ off, off < capacity.val →
-          (off < at_.val ∨ at_.val + (nonEmptyParts (parts.val.drop j.val)).length ≤ off) →
-          out.val.getD ((head.val + off) % capacity.val) zeroRun =
-            g.val.getD ((head.val + off) % capacity.val) zeroRun) by
-    obtain ⟨out, at', hrun, hlen', hmid, hout⟩ := hloop parts.val.length 0#usize first groups
-      (by simp) (by simp) (by simpa using hfit) rfl
-    exact ⟨out, (flight_write_parts_effect groups head capacity first parts una out).mpr ⟨at', hrun⟩,
-      hlen', by simpa using hmid, by simpa using hout⟩
+/-- The groups after `after_` move left by `shift`: from `at_` on none has moved. -/
+private theorem shift_left_rounds {head capacity len after_ shift : Usize}
+    {runs0 : Slice assemble.Run} (hhead : head.val < capacity.val)
+    (room : 2 * capacity.val ≤ runs0.length) (fits : len.val ≤ capacity.val)
+    (left : shift.val ≤ after_.val) (some_shift : 0 < shift.val) (ring : List flight.PacketRun)
+    (full : ring.length = capacity.val) :
+    ∀ (d : Nat) (at_ : Usize) (runs : Slice assemble.Run), len.val - at_.val ≤ d →
+      after_.val ≤ at_.val → at_.val ≤ len.val → runs.length = runs0.length →
+      (∀ k, k + shift.val < at_.val ∨ at_.val ≤ k →
+        (ringOf runs head.val capacity.val)[k]? =
+          if after_.val ≤ k + shift.val ∧ k + shift.val < at_.val then ring[k + shift.val]?
+          else ring[k]?) →
+      ∃ runs' : Slice assemble.Run,
+        Loop.LoopFold len (ShiftLeftStep head capacity shift) at_ runs runs' ∧
+        runs'.length = runs0.length ∧
+        (∀ k, k + shift.val < len.val →
+          (ringOf runs' head.val capacity.val)[k]? =
+            if after_.val ≤ k + shift.val then ring[k + shift.val]? else ring[k]?) := by
   intro d
   induction d with
   | zero =>
-    intro j at_ g hd hj hfit_j hgl
-    have hge : ¬ j < Slice.len parts := by
-      change ¬ j.val < (Slice.len parts).val; simp [Slice.len]; omega
-    have hdrop : parts.val.drop j.val = [] := List.drop_eq_nil_of_le (by omega)
-    exact ⟨g, at_, .done hge, hgl, fun k hk => by simp [nonEmptyParts, hdrop] at hk, fun _ _ _ => rfl⟩
+    intro at_ runs hd ge le size moved
+    refine ⟨runs, .done (show ¬ at_.val < len.val by omega), size, fun k hk => ?_⟩
+    rw [moved k (by omega)]
+    by_cases h : after_.val ≤ k + shift.val
+    · rw [ite_eq_left h, ite_eq_left ⟨h, by omega⟩]
+    · rw [ite_eq_right h, ite_eq_right (fun h' => h h'.1)]
   | succ d ih =>
-    intro j at_ g hd hj hfit_j hgl
-    by_cases hlt : j < Slice.len parts
-    · have hltv : j.val < parts.val.length := by simpa [Slice.len, Slice.length] using hlt
-      obtain ⟨part, hread, hpart_eq⟩ := Library.ok_of_spec (Slice.index_usize_spec parts j hltv)
-      obtain ⟨j1, hj1, hj1v⟩ := Library.usize_add_ok j 1#usize (by omega)
-      have hj1_eq : j1.val = j.val + 1 := by omega
-      have hdrop : parts.val.drop j.val = part :: parts.val.drop j1.val := by
-        rw [hj1_eq, List.drop_eq_getElem_cons hltv, hpart_eq]
-      by_cases hne : part.start < part.end
-      · have hne_drop : nonEmptyParts (parts.val.drop j.val) =
-            part :: nonEmptyParts (parts.val.drop j1.val) := by
-          rw [hdrop]; simp only [nonEmptyParts, List.filter_cons, decide_eq_true hne, ↓reduceIte]
-        have hpart_mem : part ∈ nonEmptyParts parts.val := by
-          simp only [nonEmptyParts, List.mem_filter, decide_eq_true hne, and_true]
-          rw [hpart_eq]; exact List.getElem_mem hltv
-        have hpwf := hparts_wf part hpart_mem
-        obtain ⟨packed, hpack, hpack_wf, hpack_st, hpack_en, hpack_pl⟩ :=
-          packet_run_pack_total part una hpwf hroom hlim
-        have hat_lt : at_.val < capacity.val := by
-          rw [hne_drop, List.length_cons] at hfit_j; omega
-        obtain ⟨idx, hidx, hidxv, hidx_lt⟩ := flight_index_total head capacity at_ hhead hat_lt
-        have hidx_len : idx.val < g.val.length := by omega
-        obtain ⟨g1, hupd, hg1_set⟩ := Library.ok_of_spec (Slice.update_spec g idx packed hidx_len)
-        have hg1_eq : g1.val = g.val.set idx.val packed := by rw [hg1_set]; exact Slice.set_val_eq _ _ _
-        obtain ⟨at1, hat1, hat1v⟩ := Library.usize_add_ok at_ 1#usize (by omega)
-        have hg1_len : g1.val.length = groups.val.length := by rw [hg1_eq, List.length_set]; exact hgl
-        have hfit1 : at1.val + (nonEmptyParts (parts.val.drop j1.val)).length ≤ capacity.val := by
-          rw [hne_drop, List.length_cons] at hfit_j; omega
-        obtain ⟨out, at', hrest, hlen', hmid1, hout1⟩ := ih j1 at1 g1 (by omega) (by omega) hfit1 hg1_len
-        refine ⟨out, at', .step hlt (.write hread hne hpack hidx hupd hat1) hj1 hrest, hlen', ?_, ?_⟩
-        · intro k hk
-          cases k with
-          | zero =>
-            have hout_at := hout1 at_.val hat_lt (Or.inl (by omega))
-            have h0 : at_.val + 0 = at_.val := by omega
-            have hget_g1 : g1.val.getD ((head.val + at_.val) % capacity.val) zeroRun = packed := by
-              rw [← hidxv, hg1_eq, list_getD_set_self _ _ _ _ hidx_len]
-            dsimp only
-            simp only [hne_drop, List.getElem_cons_zero]
-            rw [h0, hout_at, hget_g1]
-            exact ⟨hpack_wf, hpack_st, hpack_en, hpack_pl⟩
-          | succ k' =>
-            have hk' : k' < (nonEmptyParts (parts.val.drop j1.val)).length := by
-              rw [hne_drop, List.length_cons] at hk; omega
-            have hrec := hmid1 k' hk'
-            dsimp only at hrec ⊢
-            have heq_p : (nonEmptyParts (parts.val.drop j.val))[k' + 1]'hk =
-                (nonEmptyParts (parts.val.drop j1.val))[k']'hk' := by
-              simp [hne_drop]
-            have heq_off : at_.val + (k' + 1) = at1.val + k' := by omega
-            rw [heq_p, heq_off]; exact hrec
-        · intro off hoff hside
-          have hside1 : off < at1.val ∨ at1.val + (nonEmptyParts (parts.val.drop j1.val)).length ≤ off := by
-            rw [hne_drop, List.length_cons] at hside; omega
-          rw [hout1 off hoff hside1]
-          have hne_idx : idx.val ≠ (head.val + off) % capacity.val := by
-            rw [hidxv]; intro heq
-            have := ring_idx_inj hcap_pos hat_lt hoff heq
-            rw [hne_drop, List.length_cons] at hside; omega
-          have hoff_len : (head.val + off) % capacity.val < g.val.length := by
-            have := Nat.mod_lt (head.val + off) hcap_pos; omega
-          rw [hg1_eq, list_getD_set_ne _ _ _ _ _ hoff_len hne_idx]
-      · have hne_drop : nonEmptyParts (parts.val.drop j.val) = nonEmptyParts (parts.val.drop j1.val) := by
-          rw [hdrop]; simp only [nonEmptyParts, List.filter_cons, decide_eq_false hne, Bool.false_eq_true, ↓reduceIte]
-        have hfit1 : at_.val + (nonEmptyParts (parts.val.drop j1.val)).length ≤ capacity.val := by
-          rw [← hne_drop]; exact hfit_j
-        obtain ⟨out, at', hrest, hlen', hmid1, hout1⟩ := ih j1 at_ g (by omega) (by omega) hfit1 hgl
-        refine ⟨out, at', .step hlt (.skip hread hne) hj1 hrest, hlen', ?_, ?_⟩
-        · intro k hk
-          have hk' : k < (nonEmptyParts (parts.val.drop j1.val)).length := by rw [← hne_drop]; exact hk
-          have hrec := hmid1 k hk'
-          have heq_p : (nonEmptyParts (parts.val.drop j.val))[k]'hk =
-              (nonEmptyParts (parts.val.drop j1.val))[k]'hk' := by simp [hne_drop]
-          simpa only [heq_p] using hrec
-        · intro off hoff hside
-          rw [hne_drop] at hside; exact hout1 off hoff hside
-    · have hge : parts.val.length ≤ j.val := by
-        change ¬ j.val < (Slice.len parts).val at hlt; simp [Slice.len] at hlt; omega
-      have hdrop : parts.val.drop j.val = [] := List.drop_eq_nil_of_le hge
-      exact ⟨g, at_, .done hlt, hgl, fun k hk => by simp [nonEmptyParts, hdrop] at hk, fun _ _ _ => rfl⟩
+    intro at_ runs hd ge le size moved
+    by_cases more : at_ < len
+    · have lt : at_.val < len.val := more
+      have bound := usize_le_max len
+      obtain ⟨src, hsrc, hload⟩ := ring_load (runs := runs) (offset := at_) hhead
+        (by omega) (by omega)
+      have inRing : at_.val < (ringOf runs head.val capacity.val).length := by simp; omega
+      have read : ring[at_.val]? = some (ringOf runs head.val capacity.val)[at_.val] := by
+        rw [← List.getElem?_eq_getElem inRing, moved at_.val (Or.inr (Nat.le_refl _)),
+          ite_eq_right (by omega)]
+      obtain ⟨doff, hdoff, vdoff⟩ := Library.sub_ok at_ shift (by omega)
+      obtain ⟨dst, runs1, hdst, hstore, size1, ring1⟩ := ring_store (runs := runs) (offset := doff)
+        (ringOf runs head.val capacity.val)[at_.val] hhead (by omega) (by omega)
+      obtain ⟨next, hnext, vnext⟩ := Library.usize_add_ok at_ 1#usize (by simp; omega)
+      have vnext' : next.val = at_.val + 1 := by simpa using vnext
+      obtain ⟨runs', rounds, rest⟩ := ih next runs1 (by omega) (by omega) (by omega)
+        (size1.trans size) (fun k hk => by
+          rw [ring1, List.getElem?_set]
+          by_cases here : doff.val = k
+          · have back : k + shift.val = at_.val := by omega
+            rw [ite_eq_left here, ite_eq_left (by simp; omega), ite_eq_left (by omega), back, read]
+          · rw [ite_eq_right here, moved k (by omega)]
+            by_cases h : after_.val ≤ k + shift.val ∧ k + shift.val < at_.val
+            · rw [ite_eq_left h, ite_eq_left (by omega)]
+            · rw [ite_eq_right h, ite_eq_right (by omega)])
+      exact ⟨runs', .step more (.mk hsrc hload hdoff hdst hstore) hnext rounds, rest⟩
+    · exact ih at_ runs (by change ¬ at_.val < len.val at more; omega) ge le size moved
 
-/-- How every group of `f'` after `replace_groups` originates from `f` or `parts`,
-or else `replace_groups` overflowed the arena and cleared both groups and retry. -/
+/-- The groups after `after_` move right by `shift`: up to `at_` none has moved. -/
+private theorem shift_right_rounds {head capacity len after_ shift : Usize}
+    {runs0 : Slice assemble.Run} (hhead : head.val < capacity.val)
+    (room : 2 * capacity.val ≤ runs0.length) (fits : len.val + shift.val ≤ capacity.val)
+    (ring : List flight.PacketRun) (full : ring.length = capacity.val) :
+    ∀ (d : Nat) (at_ : Usize) (runs : Slice assemble.Run), at_.val - after_.val ≤ d →
+      after_.val ≤ at_.val → at_.val ≤ len.val → runs.length = runs0.length →
+      (∀ k, k < at_.val ∨ at_.val + shift.val ≤ k ∧ k < len.val + shift.val →
+        (ringOf runs head.val capacity.val)[k]? =
+          if k < at_.val then ring[k]? else ring[k - shift.val]?) →
+      ∃ runs' : Slice assemble.Run,
+        Loop.LoopWhile (ShiftRightStep head capacity after_ shift) (ShiftRightDone after_)
+          (runs, at_) runs' ∧
+        runs'.length = runs0.length ∧
+        (∀ k, k < after_.val ∨ after_.val + shift.val ≤ k ∧ k < len.val + shift.val →
+          (ringOf runs' head.val capacity.val)[k]? =
+            if k < after_.val then ring[k]? else ring[k - shift.val]?) := by
+  intro d
+  induction d with
+  | zero =>
+    intro at_ runs hd ge le size moved
+    have same : at_.val = after_.val := by omega
+    exact ⟨runs, .done (.mk (show ¬ after_.val < at_.val by omega)), size, same ▸ moved⟩
+  | succ d ih =>
+    intro at_ runs hd ge le size moved
+    by_cases more : at_ > after_
+    · have lt : after_.val < at_.val := more
+      have bound := usize_le_max capacity
+      obtain ⟨at1, hat1, vat1⟩ := Library.sub_ok at_ 1#usize (by simp; omega)
+      have vat1' : at1.val = at_.val - 1 := by simpa using vat1
+      obtain ⟨src, hsrc, hload⟩ := ring_load (runs := runs) (offset := at1) hhead
+        (by omega) (by omega)
+      have inRing : at1.val < (ringOf runs head.val capacity.val).length := by simp; omega
+      have read : ring[at1.val]? = some (ringOf runs head.val capacity.val)[at1.val] := by
+        rw [← List.getElem?_eq_getElem inRing, moved at1.val (Or.inl (by omega)),
+          ite_eq_left (by omega)]
+      obtain ⟨doff, hdoff, vdoff⟩ := Library.usize_add_ok at1 shift (by omega)
+      obtain ⟨dst, runs1, hdst, hstore, size1, ring1⟩ := ring_store (runs := runs) (offset := doff)
+        (ringOf runs head.val capacity.val)[at1.val] hhead (by omega) (by omega)
+      obtain ⟨runs', rounds, rest⟩ := ih at1 runs1 (by omega) (by omega) (by omega)
+        (size1.trans size) (fun k hk => by
+          rw [ring1, List.getElem?_set]
+          by_cases here : doff.val = k
+          · have back : k - shift.val = at1.val := by omega
+            rw [ite_eq_left here, ite_eq_left (by simp; omega), ← read]
+            split
+            · rw [show k = at1.val by omega]
+            · rw [back]
+          · rw [ite_eq_right here, moved k (by omega)]
+            by_cases h : k < at1.val
+            · rw [ite_eq_left h, ite_eq_left (by omega)]
+            · rw [ite_eq_right h, ite_eq_right (by omega)])
+      exact ⟨runs', .step (.mk more hat1 hsrc hload hdoff hdst hstore) rounds, rest⟩
+    · exact ih at_ runs (by change ¬ after_.val < at_.val at more; omega) ge le size moved
+
+/-- `shift_groups` keeps the groups before the ones replaced, and puts those after them where
+`count` parts end. -/
+private theorem flight_shift_groups_total {runs : Slice assemble.Run}
+    {head capacity len after_ count removed : Usize} (hhead : head.val < capacity.val)
+    (room : 2 * capacity.val ≤ runs.length) (fits : len.val ≤ capacity.val)
+    (hafter : after_.val ≤ len.val) (hremoved : removed.val ≤ after_.val)
+    (new_fits : len.val - removed.val + count.val ≤ capacity.val) :
+    ∃ runs' : Slice assemble.Run,
+      flight.shift_groups runs head capacity len after_ count removed = ok runs' ∧
+      runs'.length = runs.length ∧
+      (ringOf runs' head.val capacity.val).take (after_.val - removed.val) =
+        (ringOf runs head.val capacity.val).take (after_.val - removed.val) ∧
+      ((ringOf runs' head.val capacity.val).drop (after_.val - removed.val + count.val)).take
+          (len.val - after_.val) =
+        ((ringOf runs head.val capacity.val).drop after_.val).take (len.val - after_.val) := by
+  suffices moved : ∃ runs' : Slice assemble.Run,
+      ShiftGroupsRun runs head capacity len after_ count removed runs' ∧
+      runs'.length = runs.length ∧
+      (∀ k, k < after_.val - removed.val → (ringOf runs' head.val capacity.val)[k]? =
+        (ringOf runs head.val capacity.val)[k]?) ∧
+      (∀ k, k < len.val - after_.val →
+        (ringOf runs' head.val capacity.val)[after_.val - removed.val + count.val + k]? =
+          (ringOf runs head.val capacity.val)[after_.val + k]?) by
+    obtain ⟨runs', run, size, front, back⟩ := moved
+    refine ⟨runs', (flight_shift_groups_effect _ _ _ _ _ _ _ _).mpr run, size, ?_, ?_⟩
+    · apply List.ext_getElem?
+      intro k
+      simp only [List.getElem?_take]
+      split
+      · next h => exact front k h
+      · rfl
+    · apply List.ext_getElem?
+      intro k
+      simp only [List.getElem?_take, List.getElem?_drop]
+      split
+      · next h => exact back k h
+      · rfl
+  by_cases fewer : count < removed
+  · have lt : count.val < removed.val := fewer
+    obtain ⟨shift, hshift, vshift⟩ := Library.sub_ok removed count (by omega)
+    obtain ⟨runs', rounds, size, moved⟩ := shift_left_rounds (len := len) (after_ := after_)
+      (shift := shift) hhead room fits (by omega) (by omega) _ (ringOf_length runs _ _) len.val
+      after_ runs (by omega) (Nat.le_refl _) hafter rfl
+      (fun k hk => by rw [ite_eq_right (by omega)])
+    refine ⟨runs', .left fewer hshift rounds, size, fun k hk => ?_, fun k hk => ?_⟩
+    · rw [moved k (by omega), ite_eq_right (by omega)]
+    · rw [moved _ (by omega), ite_eq_left (by omega)]
+      congr 1; omega
+  · have ge : removed.val ≤ count.val := Nat.le_of_not_lt fewer
+    by_cases more : count > removed
+    · obtain ⟨shift, hshift, vshift⟩ := Library.sub_ok count removed ge
+      obtain ⟨runs', rounds, size, moved⟩ := shift_right_rounds (len := len) (after_ := after_)
+        (shift := shift) hhead room (by omega) _ (ringOf_length runs _ _) len.val
+        len runs (by omega) hafter (Nat.le_refl _) rfl
+        (fun k hk => by rw [ite_eq_left (by omega)])
+      refine ⟨runs', .right fewer more hshift rounds, size, fun k hk => ?_, fun k hk => ?_⟩
+      · rw [moved k (by omega), ite_eq_left (by omega)]
+      · rw [moved _ (by omega), ite_eq_right (by omega)]
+        congr 1; omega
+    · have same : count.val = removed.val := by
+        change ¬ removed.val < count.val at more; omega
+      refine ⟨runs, .same fewer more, rfl, fun _ _ => rfl, fun k _ => ?_⟩
+      congr 1; omega
+
+/-- `write_parts` puts the non-empty parts in the ring from `first` on. -/
+private theorem flight_write_parts_total {runs : Slice assemble.Run} {head capacity first : Usize}
+    {parts : Slice flight.PacketRun} (hhead : head.val < capacity.val)
+    (room : 2 * capacity.val ≤ runs.length)
+    (fits : first.val + (nonEmptyParts parts.val).length ≤ capacity.val) :
+    ∃ runs' : Slice assemble.Run,
+      flight.write_parts runs head capacity first parts = ok runs' ∧ runs'.length = runs.length ∧
+      ringOf runs' head.val capacity.val =
+        (ringOf runs head.val capacity.val).take first.val ++ nonEmptyParts parts.val ++
+          (ringOf runs head.val capacity.val).drop
+            (first.val + (nonEmptyParts parts.val).length) := by
+  have small := usize_le_max (Slice.len parts)
+  have size0 : (Slice.len parts).val = parts.val.length := by simp [Slice.len]
+  suffices rounds : ∀ (d : Nat) (j at_ : Usize) (runs1 : Slice assemble.Run),
+      parts.val.length - j.val ≤ d → runs1.length = runs.length →
+      at_.val + (nonEmptyParts (parts.val.drop j.val)).length ≤ capacity.val →
+      ∃ (runs' : Slice assemble.Run) (at' : Usize),
+        Loop.LoopFold (Slice.len parts) (WritePartsStep head capacity parts) j (runs1, at_)
+          (runs', at') ∧ runs'.length = runs.length ∧
+        ringOf runs' head.val capacity.val =
+          (ringOf runs1 head.val capacity.val).take at_.val ++
+            nonEmptyParts (parts.val.drop j.val) ++
+            (ringOf runs1 head.val capacity.val).drop
+              (at_.val + (nonEmptyParts (parts.val.drop j.val)).length) by
+    obtain ⟨runs', at', run, size, ring⟩ := rounds parts.val.length 0#usize first runs (by simp) rfl
+      (by simpa using fits)
+    exact ⟨runs', (flight_write_parts_effect _ _ _ _ _ _).mpr ⟨at', run⟩, size, by simpa using ring⟩
+  intro d
+  induction d with
+  | zero =>
+    intro j at_ runs1 hd size _
+    have ended : parts.val.drop j.val = [] := List.drop_eq_nil_of_le (by omega)
+    exact ⟨runs1, at_, .done (show ¬ j.val < (Slice.len parts).val by omega), size,
+      by simp [ended, nonEmptyParts]⟩
+  | succ d ih =>
+    intro j at_ runs1 hd size fits1
+    by_cases more : j < Slice.len parts
+    · have lt : j.val < parts.val.length := size0 ▸ more
+      obtain ⟨part, hread, vpart⟩ := Library.ok_of_spec (Slice.index_usize_spec parts j lt)
+      obtain ⟨next, hnext, vnext⟩ := Library.usize_add_ok j 1#usize (by simp; omega)
+      have vnext' : next.val = j.val + 1 := by simpa using vnext
+      have split : parts.val.drop j.val = part :: parts.val.drop next.val := by
+        rw [vnext', List.drop_eq_getElem_cons lt, vpart]
+      by_cases some_part : part.start < part.end
+      · have here : nonEmptyParts (parts.val.drop j.val) =
+            part :: nonEmptyParts (parts.val.drop next.val) := by
+          rw [split]; simp [nonEmptyParts, show part.start.val < part.end.val from some_part]
+        rw [here, List.length_cons] at fits1
+        have bound := usize_le_max capacity
+        obtain ⟨place, runs2, hplace, hstore, size2, ring2⟩ := ring_store (runs := runs1)
+          (offset := at_) part hhead (by omega) (by omega)
+        obtain ⟨at1, hat1, vat1⟩ := Library.usize_add_ok at_ 1#usize (by simp; omega)
+        have vat1' : at1.val = at_.val + 1 := by simpa using vat1
+        obtain ⟨runs', at', run, size', ring⟩ := ih next at1 runs2 (by omega) (size2.trans size)
+          (by omega)
+        refine ⟨runs', at', .step more (.write hread some_part hplace hstore hat1) hnext run,
+          size', ?_⟩
+        rw [ring, here, ring2, vat1', List.take_succ_eq_append_getElem (by simp; omega),
+          List.getElem_set_self, List.take_set_of_le (Nat.le_refl _), List.drop_set,
+          ite_eq_left (by omega), List.length_cons]
+        simp [Nat.add_assoc, Nat.add_comm 1]
+      · have here : nonEmptyParts (parts.val.drop j.val) = nonEmptyParts (parts.val.drop next.val) := by
+          rw [split]; simp [nonEmptyParts, show ¬ part.start.val < part.end.val from some_part]
+        rw [here] at fits1 ⊢
+        obtain ⟨runs', at', run, rest⟩ := ih next at_ runs1 (by omega) size fits1
+        exact ⟨runs', at', .step more (.skip hread some_part) hnext run, rest⟩
+    · exact ih j at_ runs1 (by change ¬ j.val < (Slice.len parts).val at more; omega) size fits1
+
+/-- How every group of `f'` after `replace_groups` originates from `f` or `parts`, or else
+`replace_groups` had no place for them and cleared both groups and retry. -/
 def ReplaceGroupsOrigin {E : Type _}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lw : PoolProofs.Lawful eR eM) (f f' : flight.Flight E)
     (first after_ : Usize) (parts : Slice flight.PacketRun) : Prop :=
   (f'.len.val = 0 ∧ f'.retry_end = 0#u64 ∧ f'.pending_packet_end = 0#u64) ∨
@@ -450,25 +341,121 @@ def ReplaceGroupsOrigin {E : Type _}
    f'.pending_packet_end = f.pending_packet_end ∧
    ∀ i, i < f'.len.val →
      (∃ k, (k < first.val ∨ (after_.val ≤ k ∧ k < f.len.val)) ∧
-       (flightGroupAt lw f k).1 ≤ (flightGroupAt lw f' i).1 ∧
-       (flightGroupAt lw f' i).2.1 = (flightGroupAt lw f k).2.1 ∧
-       (flightGroupAt lw f' i).2.2 = (flightGroupAt lw f k).2.2) ∨
-     (∃ p ∈ nonEmptyParts parts.val,
-       p.start.val ≤ (flightGroupAt lw f' i).1 ∧
-       (flightGroupAt lw f' i).2.1 = p.end.val ∧
-       (flightGroupAt lw f' i).2.2 = p.packet_len.val))
+       flightRunAt lw f' i = flightRunAt lw f k) ∨
+     flightRunAt lw f' i ∈ nonEmptyParts parts.val)
 
-theorem flight_replace_groups_total {E : Type _}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {lw : PoolProofs.Lawful eR eM} {f : flight.Flight E}
-    {iss una maxBound textBound : Nat}
-    (hwf : FlightWf lw f iss una maxBound textBound)
-    (hcap_pos : ∀ a, f.arena = some a → f.capacity.val = (lw.view a).length ∧ 0 < f.capacity.val)
-    (hlim : maxBound < seq.LIMIT.val)
-    (first after_ : Usize) (parts : Slice flight.PacketRun) (una_ : U64)
-    (hroom : maxBound - una_.val ≤ 2147483647)
+section
+variable {E : Type _}
+  {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+  {lw : PoolProofs.Lawful eR eM}
+
+/-- The numbers of a group by its origin. -/
+theorem replaced_numbers {f f' : flight.Flight E} {first after_ : Usize}
+    {parts : Slice flight.PacketRun} {i : Nat}
+    (h : (∃ k, (k < first.val ∨ (after_.val ≤ k ∧ k < f.len.val)) ∧
+        flightRunAt lw f' i = flightRunAt lw f k) ∨
+      flightRunAt lw f' i ∈ nonEmptyParts parts.val) :
+    (∃ k, (k < first.val ∨ (after_.val ≤ k ∧ k < f.len.val)) ∧
+      (flightGroupAt lw f k).1 ≤ (flightGroupAt lw f' i).1 ∧
+      (flightGroupAt lw f' i).2.1 = (flightGroupAt lw f k).2.1 ∧
+      (flightGroupAt lw f' i).2.2 = (flightGroupAt lw f k).2.2) ∨
+    (∃ p ∈ nonEmptyParts parts.val, p.start.val ≤ (flightGroupAt lw f' i).1 ∧
+      (flightGroupAt lw f' i).2.1 = p.end.val ∧ (flightGroupAt lw f' i).2.2 = p.packet_len.val) :=
+  h.imp (fun ⟨k, side, same⟩ => ⟨k, side, by simp only [flightGroupAt, same, Nat.le_refl, and_self]⟩)
+    fun part => ⟨_, part, Nat.le_refl _, rfl, rfl⟩
+
+/-- `tail` at its place among the runs. -/
+private theorem spill_runs {f : flight.Flight E} {arena : E} (is_some : f.arena = some arena)
+    (hhead : f.head.val < f.capacity.val) (room : 2 * f.capacity.val ≤ (lw.view arena).length)
+    (fits : f.len.val ≤ f.capacity.val) :
+    ∃ runs, SpillRuns f (lw.view arena) runs ∧ runs.length = (lw.view arena).length ∧
+      flightGroups lw f = (ringOf runs f.head.val f.capacity.val).take f.len.val := by
+  by_cases none : f.len = 0#usize
+  · exact ⟨_, .skip none, rfl, by simp [flightGroups, none]⟩
+  · have pos : 0 < f.len.val := Nat.pos_of_ne_zero fun zero => none (UScalar.eq_of_val_eq zero)
+    obtain ⟨lastOff, hsub, vsub⟩ := Library.sub_ok f.len 1#usize (by simp; omega)
+    have vsub' : lastOff.val = f.len.val - 1 := by simpa using vsub
+    obtain ⟨last, runs, hlast, hstore, size, ring⟩ := ring_store (runs := lw.view arena)
+      (offset := lastOff) f.tail hhead room (by omega)
+    exact ⟨runs, .write none hsub hlast hstore, size, by
+      rw [flightGroups_spilled is_some fits, ring, vsub']⟩
+
+/-- The last of the `newLen` groups taken out into `tail`. -/
+private theorem reload_tail {f : flight.Flight E} {arena : E} (is_some : f.arena = some arena)
+    (half : f.capacity.val = (lw.view arena).length / 2) (hhead : f.head.val < f.capacity.val)
+    (newLen : Usize) (fits : newLen.val ≤ f.capacity.val) :
+    ∃ f', ReloadTail f (lw.view arena) newLen f' ∧ FlightCapWf lw f' ∧
+      (f'.len.val = 0 → f'.tail.packet_len.val = 0) ∧ f'.arena = f.arena ∧
+      f'.retry_at = f.retry_at ∧ f'.retry_end = f.retry_end ∧
+      f'.pending_packet_end = f.pending_packet_end ∧
+      flightGroups lw f' =
+        (ringOf (lw.view arena) f.head.val f.capacity.val).take newLen.val := by
+  by_cases none : newLen = 0#usize
+  · exact ⟨_, .empty none, .of_room is_some half hhead (by simp), fun _ => rfl, rfl, rfl, rfl, rfl,
+      by simp [flightGroups, none]⟩
+  · have pos : 0 < newLen.val := Nat.pos_of_ne_zero fun zero => none (UScalar.eq_of_val_eq zero)
+    obtain ⟨lastOff, hsub, vsub⟩ := Library.sub_ok newLen 1#usize (by simp; omega)
+    have vsub' : lastOff.val = newLen.val - 1 := by simpa using vsub
+    obtain ⟨last, hlast, hload⟩ := ring_load (runs := lw.view arena) (offset := lastOff) hhead
+      (by omega) (by omega)
+    refine ⟨_, .last none hsub hlast hload, .of_room is_some half hhead fits,
+      fun zero => by dsimp only at zero; omega, rfl, rfl, rfl, rfl, ?_⟩
+    refine (flightGroups_spilled (f := { f with len := newLen, tail := _ }) is_some fits).trans ?_
+    simp only [← vsub', List.set_getElem_self]
+
+/-- The parts in the place of the groups `first..after_`, where they have one. -/
+private theorem replace_written {f : flight.Flight E} {arena : E} (is_some : f.arena = some arena)
+    (half : f.capacity.val = (lw.view arena).length / 2) (hhead : f.head.val < f.capacity.val)
+    (fits : f.len.val ≤ f.capacity.val) {first after_ count removed base room : Usize}
+    {parts : Slice flight.PacketRun} (vcount : count.val = (nonEmptyParts parts.val).length)
+    (hafter : after_.val ≤ f.len.val) (vafter : after_.val = first.val + removed.val)
+    (vbase : base.val = f.len.val - removed.val) (vroom : room.val = f.capacity.val - base.val) :
+    ∃ f', ReplaceWritten eM f first after_ count removed base room parts f' ∧
+      FlightCapWf lw f' ∧ (f'.len.val = 0 → f'.tail.packet_len.val = 0) ∧
+      1 < (lw.view arena).length ∧ (∃ arena', f'.arena = some arena' ∧
+        (lw.view arena').length = (lw.view arena).length) ∧
+      ((f'.len.val = 0 ∧ f'.retry_end = 0#u64 ∧ f'.pending_packet_end = 0#u64) ∨
+        (f'.retry_at = f.retry_at ∧ f'.retry_end = f.retry_end ∧
+          f'.pending_packet_end = f.pending_packet_end ∧
+          flightGroups lw f' = (flightGroups lw f).take first.val ++ nonEmptyParts parts.val ++
+            (flightGroups lw f).drop after_.val)) := by
+  have some_place : 1 < (lw.view arena).length := by omega
+  by_cases over : count > room
+  · exact ⟨_, .overflow over, .of_room is_some half hhead (by simp), fun _ => rfl, some_place,
+      ⟨arena, is_some, rfl⟩, Or.inl ⟨rfl, rfl, rfl⟩⟩
+  · have enough : count.val ≤ room.val := Nat.le_of_not_lt over
+    have bound := usize_le_max f.capacity
+    obtain ⟨newLen, hnew, vnew⟩ := Library.usize_add_ok base count (by omega)
+    obtain ⟨back, hmut, hback⟩ := lw.as_mut arena
+    obtain ⟨runs1, spill, size1, groups⟩ := spill_runs (lw := lw) is_some hhead (by omega) fits
+    obtain ⟨runs2, hshift, size2, front, behind⟩ := flight_shift_groups_total (runs := runs1)
+      (len := f.len) (after_ := after_) (count := count) (removed := removed) hhead (by omega) fits
+      hafter (by omega) (by omega)
+    obtain ⟨runs3, hwrite, size3, ring3⟩ := flight_write_parts_total (runs := runs2)
+      (first := first) (parts := parts) hhead (by omega) (by omega)
+    have view3 := hback runs3 (by omega)
+    obtain ⟨f', reload, cap', empty', arena', at', end', pend', groups'⟩ :=
+      reload_tail (lw := lw) (f := { f with arena := some (back runs3) }) (arena := back runs3) rfl
+        (by dsimp only; rw [view3]; omega) hhead newLen (by dsimp only; omega)
+    rw [view3] at reload groups'
+    refine ⟨f', .written over hnew is_some hmut spill hshift hwrite reload, cap', empty', some_place,
+      ⟨_, arena', by rw [view3]; omega⟩, Or.inr ⟨at', end', pend', ?_⟩⟩
+    have vfirst : after_.val - removed.val = first.val := by omega
+    rw [vfirst] at front behind
+    have long : ((ringOf runs2 f.head.val f.capacity.val).take first.val ++
+        nonEmptyParts parts.val).length = first.val + count.val := by simp; omega
+    rw [groups', ring3, groups, List.take_append, long,
+      List.take_of_length_le (by omega), front, List.take_take, Nat.min_eq_left (by omega),
+      ← vcount, show newLen.val - (first.val + count.val) = f.len.val - after_.val by omega, behind,
+      List.drop_take]
+
+theorem flight_replace_groups_total {f : flight.Flight E} {iss una maxBound textBound : Nat}
+    (hwf : FlightWf lw f iss una maxBound textBound) (some_place : f.capacity ≠ 0#usize)
+    (half : ∀ a, f.arena = some a → f.capacity.val = (lw.view a).length / 2)
+    (first after_ : Usize) (parts : Slice flight.PacketRun)
     (hfa : first.val ≤ after_.val) (haf : after_.val ≤ f.len.val)
+    (few : parts.val.length ≤ 5)
+    (alone : f.len.val = 0 → (nonEmptyParts parts.val).length ≤ 1)
     (hparts_wf : ∀ p ∈ nonEmptyParts parts.val,
       PacketGroupWf (p.start.val, p.end.val, p.packet_len.val) maxBound textBound)
     (hparts_sorted : (nonEmptyParts parts.val).Pairwise (fun a b => a.end.val ≤ b.start.val))
@@ -478,295 +465,128 @@ theorem flight_replace_groups_total {E : Type _}
     (hright : ∀ j p, after_.val ≤ j → j < f.len.val → p ∈ nonEmptyParts parts.val →
       p.end.val ≤ (flightGroupAt lw f j).1) :
     ∃ f' : flight.Flight E,
-      flight.Flight.replace_groups eR eM f first after_ parts una_ = ok f' ∧
+      flight.Flight.replace_groups eR eM f first after_ parts = ok f' ∧
       FlightWf lw f' iss una maxBound textBound ∧
       ReplaceGroupsOrigin lw f f' first after_ parts := by
-  have h1u : (1#usize).val = 1 := rfl
-  have hlim64 : seq.LIMIT.val ≤ UScalar.max .U64 := by rw [seq.LIMIT_val, u64_max_eq]; omega
-  obtain ⟨count, hcnt, hcntv⟩ := flight_count_non_empty_total parts
-  obtain ⟨removed, hrem, hremv⟩ := Library.sub_ok after_ first hfa
-  obtain ⟨base, hbase, hbasev⟩ := Library.sub_ok f.len removed (by omega)
-  have hlen_le_cap := hwf.cap.len_le_cap
-  obtain ⟨room, hroom_u, hroomv⟩ := Library.sub_ok f.capacity base (by omega)
-  by_cases hover : count > room
-  · let f1 : flight.Flight E := { f with len := 0#usize, tail := { f.tail with packet_len := 0#u64 } }
-    let f2 := flightCancelled f1
-    have hwf1 : FlightWf lw f1 iss una maxBound textBound :=
-      hwf.of_clear_groups
-    exact ⟨f2, (flight_replace_groups_effect eR eM f first after_ parts una_ f2).mpr
-      (.overflow hcnt hrem hbase hroom_u hover (flight_clear_groups_eq f) (flight_cancel_retry_eq f1)),
-      hwf1.of_cancel_retry, Or.inl ⟨rfl, rfl, rfl⟩⟩
-  · have hfits : count.val ≤ room.val := by change ¬ room.val < count.val at hover; omega
-    have hcap_u := usize_le_max f.capacity
-    obtain ⟨new_len, hnl, hnlv⟩ := Library.usize_add_ok base count (by omega)
+  have pos : 0 < f.capacity.val :=
+    Nat.pos_of_ne_zero fun zero => some_place (UScalar.eq_of_val_eq zero)
+  have fits := hwf.cap.len_le_cap
+  obtain ⟨arena, is_some, hhead⟩ : ∃ a, f.arena = some a ∧ f.head.val < f.capacity.val := by
+    have cap := hwf.cap.cap_ok
     cases ha : f.arena with
-    | none =>
-      have hlen0 : f.len.val = 0 := by have hc := hwf.cap.cap_ok; rw [ha] at hc; exact hc.2.2
-      exact ⟨f, (flight_replace_groups_effect eR eM f first after_ parts una_ f).mpr
-        (.no_arena hcnt hrem hbase hroom_u hover hnl ha), hwf,
-        Or.inr ⟨rfl, rfl, rfl, fun _ hi => by omega⟩⟩
+    | none => rw [ha] at cap; omega
     | some a =>
-      obtain ⟨hcap_len, hcap_gt⟩ := hcap_pos a ha
-      have hhead_lt : f.head.val < f.capacity.val := by
-        have hc := hwf.cap.cap_ok; rw [ha] at hc
-        rcases hc with ⟨_, hhd, _⟩ | ⟨_, _, hgt⟩
-        · omega
-        · exact (hgt hcap_gt).1
-      obtain ⟨back, hmut, hview_back⟩ := lw.as_mut a
-      have hspill_ex : ∃ g1 : Slice assemble.Run,
-          SpillTail f una_ (lw.view a) g1 ∧
-          g1.val.length = (lw.view a).val.length ∧
-          (∀ i, i < f.len.val →
-            let u := flightSlotUnpack (g1.val.getD ((f.head.val + i) % f.capacity.val) zeroRun)
-            PacketGroupWf u maxBound textBound ∧
-            (flightGroupAt lw f i).1 ≤ u.1 ∧ u.2.1 = (flightGroupAt lw f i).2.1 ∧
-            u.2.2 = (flightGroupAt lw f i).2.2) := by
-        by_cases he : f.len = 0#usize
-        · have hf0 : f.len.val = 0 := by rw [he]; rfl
-          exact ⟨lw.view a, .skip he, rfl, fun i hi => by omega⟩
-        · have hf_pos : 0 < f.len.val := by
-            by_contra hle; exact he (UScalar.eq_of_val_eq (by change f.len.val = 0; omega))
-          have htail_wf : PacketGroupWf (f.tail.start.val, f.tail.end.val, f.tail.packet_len.val)
-              maxBound textBound := by
-            have h := hwf.groups_wf (f.len.val - 1) (by omega)
-            have hlast : f.len.val - 1 + 1 = f.len.val := by omega
-            simpa [flightGroupAt, hlast] using h
-          obtain ⟨packed, hpack, hpack_wf, hpack_st, hpack_en, hpack_pl⟩ :=
-            packet_run_pack_total f.tail una_ htail_wf hroom hlim
-          obtain ⟨loff, hloff, hloffv⟩ := Library.sub_ok f.len 1#usize (by omega)
-          obtain ⟨idx, hidx, hidxv, hidx_lt⟩ := flight_index_total f.head f.capacity loff hhead_lt (by omega)
-          have hidx_len : idx.val < (lw.view a).val.length := by
-            simpa [Slice.length] using hidx_lt.trans_eq hcap_len
-          obtain ⟨g1, hupd, hg1_set⟩ := Library.ok_of_spec (Slice.update_spec (lw.view a) idx packed hidx_len)
-          have hg1_eq : g1.val = (lw.view a).val.set idx.val packed := by
-            rw [hg1_set]; exact Slice.set_val_eq _ _ _
-          refine ⟨g1, .write he hpack hloff hidx hupd, by rw [hg1_eq, List.length_set], fun i hi => ?_⟩
-          by_cases hlast : i + 1 = f.len.val
-          · have heq_idx : (f.head.val + i) % f.capacity.val = idx.val := by rw [hidxv]; congr 1; omega
-            dsimp only
-            rw [heq_idx, hg1_eq, list_getD_set_self _ _ _ _ hidx_len]
-            simp only [flightGroupAt, hlast, ↓reduceIte]
-            exact ⟨hpack_wf, hpack_st, hpack_en, hpack_pl⟩
-          · have hne_idx : idx.val ≠ (f.head.val + i) % f.capacity.val := by
-              rw [hidxv]; intro heq
-              have := ring_idx_inj hcap_gt (by omega) (by omega) heq; omega
-            have hi_len : (f.head.val + i) % f.capacity.val < (lw.view a).val.length := by
-              have := Nat.mod_lt (f.head.val + i) hcap_gt; simpa [Slice.length] using this.trans_eq hcap_len
-            dsimp only
-            rw [hg1_eq, list_getD_set_ne _ _ _ _ _ hi_len hne_idx]
-            have hgw := hwf.groups_wf i hi
-            simp only [flightGroupAt, hlast, ↓reduceIte, ha] at hgw ⊢
-            exact ⟨hgw, le_refl _, rfl, rfl⟩
-      obtain ⟨g1, hspill, hg1_len, hg1_slots⟩ := hspill_ex
-      have hcap_g1 : f.capacity.val = g1.val.length := by rw [hg1_len]; exact hcap_len
-      obtain ⟨g2, hshift, hg2_len, hg2_pre, hg2_suf⟩ :=
-        flight_shift_groups_total g1 f.head f.capacity f.len after_ count removed
-          hcap_gt hcap_g1 hhead_lt haf hlen_le_cap (by omega) (by omega)
-      have hcap_g2 : f.capacity.val = g2.val.length := by rw [hg2_len]; exact hcap_g1
-      obtain ⟨g3, hwrite, hg3_len, hg3_mid, hg3_out⟩ :=
-        flight_write_parts_total g2 f.head f.capacity first parts una_
-          hcap_gt hcap_g2 hhead_lt (by omega) hroom hlim hparts_wf
-      have hg3_len_a : g3.length = (lw.view a).length := by
-        show g3.val.length = (lw.view a).val.length; omega
-      have hvb : lw.view (back g3) = g3 := hview_back g3 hg3_len_a
-      have hslot_g3 : ∀ i, i < new_len.val →
-          PacketGroupWf (flightSlotUnpack (g3.val.getD ((f.head.val + i) % f.capacity.val) zeroRun))
-            maxBound textBound := by
-        intro i hi
-        by_cases h1 : i < first.val
-        · have hout := hg3_out i (by omega) (Or.inl h1)
-          have hpre := hg2_pre i (by omega)
-          rw [hout, hpre]; exact (hg1_slots i (by omega)).1
-        · by_cases h2 : i < first.val + count.val
-          · have hk : i - first.val < (nonEmptyParts parts.val).length := by omega
-            have heq : first.val + (i - first.val) = i := by omega
-            have hmid := hg3_mid (i - first.val) hk
-            rw [heq] at hmid; exact hmid.1
-          · have hout := hg3_out i (by omega) (Or.inr (by omega))
-            have hk : i - (first.val + count.val) < f.len.val - after_.val := by omega
-            have heq : after_.val - removed.val + count.val + (i - (first.val + count.val)) = i := by omega
-            have hsuf := hg2_suf (i - (first.val + count.val)) hk
-            rw [heq] at hsuf
-            rw [hout, hsuf]; exact (hg1_slots (after_.val + (i - (first.val + count.val))) (by omega)).1
-      have hslot_sorted : ∀ i j, i < j → j < new_len.val →
-          (flightSlotUnpack (g3.val.getD ((f.head.val + i) % f.capacity.val) zeroRun)).2.1 ≤
-            (flightSlotUnpack (g3.val.getD ((f.head.val + j) % f.capacity.val) zeroRun)).1 := by
-        intro i j hij hj
-        have hpre_val : ∀ x, x < first.val →
-            let u := flightSlotUnpack (g3.val.getD ((f.head.val + x) % f.capacity.val) zeroRun)
-            (flightGroupAt lw f x).1 ≤ u.1 ∧ u.2.1 = (flightGroupAt lw f x).2.1 := by
-          intro x hx
-          have hout := hg3_out x (by omega) (Or.inl hx)
-          have hpre := hg2_pre x (by omega)
-          have h := hg1_slots x (by omega)
-          dsimp only at h ⊢; rw [hout, hpre]; exact ⟨h.2.1, h.2.2.1⟩
-        have hmid_val : ∀ (x : Nat) (hx1 : first.val ≤ x) (hx2 : x < first.val + count.val),
-            let k := x - first.val
-            have hk : k < (nonEmptyParts parts.val).length := by omega
-            let p := (nonEmptyParts parts.val)[k]'hk
-            let u := flightSlotUnpack (g3.val.getD ((f.head.val + x) % f.capacity.val) zeroRun)
-            p.start.val ≤ u.1 ∧ u.2.1 = p.end.val := by
-          intro x hx1 hx2
-          have hk : x - first.val < (nonEmptyParts parts.val).length := by omega
-          have heq : first.val + (x - first.val) = x := by omega
-          have h := hg3_mid (x - first.val) hk
-          dsimp only at h ⊢; rw [heq] at h; exact ⟨h.2.1, h.2.2.1⟩
-        have hsuf_val : ∀ x, first.val + count.val ≤ x → x < new_len.val →
-            let orig := after_.val + (x - (first.val + count.val))
-            let u := flightSlotUnpack (g3.val.getD ((f.head.val + x) % f.capacity.val) zeroRun)
-            (flightGroupAt lw f orig).1 ≤ u.1 ∧ u.2.1 = (flightGroupAt lw f orig).2.1 := by
-          intro x hx1 hx2
-          have hout := hg3_out x (by omega) (Or.inr (by omega))
-          have hk : x - (first.val + count.val) < f.len.val - after_.val := by omega
-          have heq : after_.val - removed.val + count.val + (x - (first.val + count.val)) = x := by omega
-          have hsuf := hg2_suf (x - (first.val + count.val)) hk
-          rw [heq] at hsuf
-          have h := hg1_slots (after_.val + (x - (first.val + count.val))) (by omega)
-          dsimp only at h ⊢; rw [hout, hsuf]; exact ⟨h.2.1, h.2.2.1⟩
-        by_cases hi1 : i < first.val
-        · have hi_v := hpre_val i hi1
-          by_cases hj1 : j < first.val
-          · have hj_v := hpre_val j hj1
-            have hs := hwf.groups_sorted i j hij (by omega); omega
-          · by_cases hj2 : j < first.val + count.val
-            · have hj_v := hmid_val j (by omega) hj2
-              have hkj : j - first.val < (nonEmptyParts parts.val).length := by omega
-              have hmem := List.getElem_mem hkj
-              have hl := hleft i _ hi1 hmem; omega
-            · have hj_v := hsuf_val j (by omega) hj
-              have hs := hwf.groups_sorted i (after_.val + (j - (first.val + count.val))) (by omega) (by omega)
-              omega
-        · by_cases hi2 : i < first.val + count.val
-          · have hi_v := hmid_val i (by omega) hi2
-            have hki : i - first.val < (nonEmptyParts parts.val).length := by omega
-            by_cases hj2 : j < first.val + count.val
-            · have hj_v := hmid_val j (by omega) hj2
-              have hkj : j - first.val < (nonEmptyParts parts.val).length := by omega
-              have hpw := List.pairwise_iff_getElem.mp hparts_sorted (i - first.val) (j - first.val) hki hkj (by omega)
-              omega
-            · have hj_v := hsuf_val j (by omega) hj
-              have hr := hright (after_.val + (j - (first.val + count.val))) _ (by omega) (by omega)
-                (List.getElem_mem hki)
-              omega
-          · have hi_v := hsuf_val i (by omega) (by omega)
-            have hj_v := hsuf_val j (by omega) hj
-            have hs := hwf.groups_sorted (after_.val + (i - (first.val + count.val)))
-              (after_.val + (j - (first.val + count.val))) (by omega) (by omega)
-            omega
-      have hslot_iss : ∀ i, i < new_len.val →
-          iss < (flightSlotUnpack (g3.val.getD ((f.head.val + i) % f.capacity.val) zeroRun)).1 := by
-        intro i hi
-        by_cases h1 : i < first.val
-        · have hout := hg3_out i (by omega) (Or.inl h1)
-          have hpre := hg2_pre i (by omega)
-          rw [hout, hpre]
-          exact Nat.lt_of_lt_of_le (hwf.groups_past_iss i (by omega)) (hg1_slots i (by omega)).2.1
-        · by_cases h2 : i < first.val + count.val
-          · have hk : i - first.val < (nonEmptyParts parts.val).length := by omega
-            have heq : first.val + (i - first.val) = i := by omega
-            have hmid := hg3_mid (i - first.val) hk
-            rw [heq] at hmid
-            exact Nat.lt_of_lt_of_le (hparts_iss _ (List.getElem_mem hk)) hmid.2.1
-          · have hout := hg3_out i (by omega) (Or.inr (by omega))
-            have hk : i - (first.val + count.val) < f.len.val - after_.val := by omega
-            have heq : after_.val - removed.val + count.val + (i - (first.val + count.val)) = i := by omega
-            have hsuf := hg2_suf (i - (first.val + count.val)) hk
-            rw [heq] at hsuf
-            rw [hout, hsuf]
-            exact Nat.lt_of_lt_of_le (hwf.groups_past_iss _ (by omega))
-              (hg1_slots (after_.val + (i - (first.val + count.val))) (by omega)).2.1
-      by_cases hnz : new_len = 0#usize
-      · let f_mid : flight.Flight E := { f with arena := some (back g3) }
-        let f' : flight.Flight E := { f_mid with len := 0#usize, tail := { f_mid.tail with packet_len := 0#u64 } }
-        have hcap_mid : FlightCapWf lw f_mid := by
-          refine ⟨?_⟩; show (f.capacity = core.num.Usize.MAX ∧ _) ∨ _
-          right; refine ⟨by rw [hvb, hg3_len_a]; exact hcap_len, fun hz => by dsimp only [f_mid] at hz; omega,
-            fun _ => ⟨hhead_lt, hlen_le_cap⟩⟩
-        have hwf' : FlightWf lw f' iss una maxBound textBound :=
-          hwf.of_groups_from hcap_mid.of_clear_groups (fun _ => by simp [f']) id
-            (fun _ hi => by simp [f'] at hi) (fun _ _ _ hj => by simp [f'] at hj)
-            (fun _ hi => by simp [f'] at hi) hwf.retry_end_le hwf.retry_after_syn
-            (fun _ => by
-              change 0 < (lw.view (back g3)).length
-              rw [hvb, hg3_len_a, ← hcap_len]
-              exact hcap_gt)
-        exact ⟨f', (flight_replace_groups_effect eR eM f first after_ parts una_ f').mpr
-          (.to_empty hcnt hrem hbase hroom_u hover hnl ha hmut hspill hshift hwrite hnz
-            (flight_clear_groups_eq f_mid)), hwf',
-          Or.inr ⟨rfl, rfl, rfl, fun _ hi => by simp [f'] at hi⟩⟩
-      · have hnl_pos : 0 < new_len.val := by
-          by_contra hle; exact hnz (UScalar.eq_of_val_eq (by change new_len.val = 0; omega))
-        obtain ⟨loff, hloff, hloffv⟩ := Library.sub_ok new_len 1#usize (by omega)
-        obtain ⟨idx, hidx, hidxv, hidx_lt⟩ := flight_index_total f.head f.capacity loff hhead_lt (by omega)
-        have hidx_len : idx.val < g3.val.length := by omega
-        obtain ⟨slot, hread, hslot_eq⟩ := Library.ok_of_spec (Slice.index_usize_spec g3 idx hidx_len)
-        have hslot_get : g3.val.getD ((f.head.val + loff.val) % f.capacity.val) zeroRun = slot := by
-          rw [← hidxv, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx_len, Option.getD_some, hslot_eq]
-        have hlast_wf := hslot_g3 loff.val (by omega)
-        rw [hslot_get] at hlast_wf
-        dsimp only [PacketGroupWf, flightSlotUnpack] at hlast_wf
-        obtain ⟨tail', hunpack, hts, hte, htp⟩ := packet_run_unpack_total slot (by omega)
-        let f' : flight.Flight E := { f with arena := some (back g3), len := new_len, tail := tail' }
-        have hgrp_eq : ∀ i, i < new_len.val →
-            flightGroupAt lw f' i =
-              flightSlotUnpack (g3.val.getD ((f.head.val + i) % f.capacity.val) zeroRun) := by
-          intro i hi
-          by_cases hlast : i + 1 = new_len.val
-          · have hil : i = loff.val := by omega
-            subst hil
-            simp only [flightGroupAt, hlast, ↓reduceIte, f']
-            rw [hslot_get, flightSlotUnpack, hts, hte, htp]
-          · simp only [flightGroupAt, hlast, ↓reduceIte, f', hvb, zeroRun]
-        have hcap' : FlightCapWf lw f' := by
-          refine ⟨?_⟩; show (f.capacity = core.num.Usize.MAX ∧ _) ∨ _
-          right; refine ⟨by rw [hvb, hg3_len_a]; exact hcap_len, fun hz => by dsimp only [f'] at hz; omega,
-            fun _ => ⟨hhead_lt, by simp [f']; omega⟩⟩
-        have hwf' : FlightWf lw f' iss una maxBound textBound :=
-          { cap := hcap'
-            empty_tail := fun hz => by simp [f'] at hz; omega
-            groups_wf := fun i hi => by rw [hgrp_eq i hi]; exact hslot_g3 i hi
-            groups_sorted := fun i j hij hj => by
-              dsimp only [f'] at hj
-              rw [hgrp_eq i (by omega), hgrp_eq j hj]; exact hslot_sorted i j hij hj
-            groups_past_iss := fun i hi => by rw [hgrp_eq i hi]; exact hslot_iss i hi
-            retry_end_le := hwf.retry_end_le
-            retry_after_syn := hwf.retry_after_syn
-            fin_storage := fun _ => by
-              change 0 < (lw.view (back g3)).length
-              rw [hvb, hg3_len_a, ← hcap_len]
-              exact hcap_gt }
-        have horig : ReplaceGroupsOrigin lw f f' first after_ parts := by
-          right
-          refine ⟨rfl, rfl, rfl, fun i hi => ?_⟩
-          have hi' : i < new_len.val := hi
-          rw [hgrp_eq i hi']
-          by_cases h1 : i < first.val
-          · have hout := hg3_out i (by omega) (Or.inl h1)
-            have hpre := hg2_pre i (by omega)
-            obtain ⟨_, slotStart, slotEnd, packetLength⟩ := hg1_slots i (by omega)
-            rw [hout, hpre]
-            exact Or.inl ⟨i, Or.inl h1, slotStart, slotEnd, packetLength⟩
-          · by_cases h2 : i < first.val + count.val
-            · have hk : i - first.val < (nonEmptyParts parts.val).length := by omega
-              have heq : first.val + (i - first.val) = i := by omega
-              have hmid := hg3_mid (i - first.val) hk
-              rw [heq] at hmid
-              obtain ⟨_, slotStart, slotEnd, packetLength⟩ := hmid
-              exact Or.inr ⟨(nonEmptyParts parts.val)[i - first.val]'hk, List.getElem_mem hk,
-                slotStart, slotEnd, packetLength⟩
-            · have hout := hg3_out i (by omega) (Or.inr (by omega))
-              have hk : i - (first.val + count.val) < f.len.val - after_.val := by omega
-              have heq : after_.val - removed.val + count.val + (i - (first.val + count.val)) = i := by omega
-              have hsuf := hg2_suf (i - (first.val + count.val)) hk
-              rw [heq] at hsuf
-              obtain ⟨_, slotStart, slotEnd, packetLength⟩ :=
-                hg1_slots (after_.val + (i - (first.val + count.val))) (by omega)
-              rw [hout, hsuf]
-              exact Or.inl ⟨after_.val + (i - (first.val + count.val)), Or.inr ⟨by omega, by omega⟩,
-                slotStart, slotEnd, packetLength⟩
-        exact ⟨f', (flight_replace_groups_effect eR eM f first after_ parts una_ f').mpr
-          (.updated hcnt hrem hbase hroom_u hover hnl ha hmut hspill hshift hwrite hnz
-            hloff hidx hread hunpack), hwf', horig⟩
+      rw [ha] at cap
+      refine ⟨a, rfl, ?_⟩
+      rcases cap with ⟨_, zero, _⟩ | ⟨_, _, room⟩
+      · omega
+      · exact (room pos).1
+  have half' := half arena is_some
+  have wide : (lw.view arena).length ≤ Usize.max := by scalar_tac
+  have large : 5 ≤ Usize.max / 2 := by scalar_tac
+  obtain ⟨count, hcount, vcount⟩ := flight_count_non_empty_total parts
+  have few' : count.val ≤ 5 := vcount ▸ (List.length_filter_le _ _).trans few
+  obtain ⟨removed, hremoved, vremoved⟩ := Library.sub_ok after_ first hfa
+  obtain ⟨rest, hrest, vrest⟩ := Library.sub_ok f.len removed (by omega)
+  obtain ⟨size, hsize, vsize⟩ := Library.usize_add_ok rest count (by omega)
+  obtain ⟨f1, first1, arena1, free, is_some1, size1, fits1, same, kept⟩ :
+      ∃ (f1 : flight.Flight E) (first1 : Usize) (arena1 : E),
+        FreeRoom eR eM f first after_ size (f1, first1) ∧ f1.arena = some arena1 ∧
+        (lw.view arena1).length = (lw.view arena).length ∧ f1.len.val ≤ f.capacity.val ∧
+        (f1.head = f.head ∧ f1.capacity = f.capacity ∧ f1.retry_at = f.retry_at ∧
+          f1.retry_end = f.retry_end ∧ f1.pending_packet_end = f.pending_packet_end) ∧
+        ∃ low high, low.Sublist ((flightGroups lw f).take first.val) ∧
+          high.Sublist ((flightGroups lw f).drop after_.val) ∧ low.length = first1.val ∧
+          flightGroups lw f1 =
+            low ++ ((flightGroups lw f).take after_.val).drop first.val ++ high := by
+    by_cases over : size > f.capacity
+    · have gt : f.capacity.val < size.val := over
+      obtain ⟨excess, hexcess, _⟩ := Library.sub_ok size f.capacity (by omega)
+      obtain ⟨before, len, arena1, tail, hdrop, size1, less, low, high, hlow, hhigh, groups, count1⟩ :=
+        flight_drop_small_total (eR := eR) (eM := eM) is_some half' hhead (by omega) fits excess
+          first after_ hfa
+      rw [flightGroups_length] at count1
+      obtain ⟨first1, hfirst1, vfirst1⟩ := Library.sub_ok first before (by omega)
+      exact ⟨_, first1, arena1, .drop over hexcess hdrop hfirst1, rfl, size1,
+        by dsimp only; omega, ⟨rfl, rfl, rfl, rfl, rfl⟩, low, high, hlow, hhigh, by omega, groups⟩
+    · refine ⟨f, first, arena, .keep over, is_some, rfl, fits, ⟨rfl, rfl, rfl, rfl, rfl⟩,
+        _, _, List.Sublist.refl _, List.Sublist.refl _, by simp; omega, ?_⟩
+      conv_lhs => rw [← List.take_append_drop after_.val (flightGroups lw f),
+        ← List.take_append_drop first.val ((flightGroups lw f).take after_.val), List.take_take,
+        Nat.min_eq_left hfa]
+  obtain ⟨head1, cap1, at1, end1, pend1⟩ := same
+  obtain ⟨low, high, hlow, hhigh, vlow, groups1⟩ := kept
+  have mid : (((flightGroups lw f).take after_.val).drop first.val).length = removed.val := by
+    simp; omega
+  have len1 : f1.len.val = first1.val + removed.val + high.length := by
+    have := congrArg List.length groups1
+    simpa only [flightGroups_length, List.length_append, vlow, mid] using this
+  have bound := usize_le_max f.capacity
+  obtain ⟨after1, hafter1, vafter1⟩ := Library.usize_add_ok first1 removed (by omega)
+  obtain ⟨base, hbase, vbase⟩ := Library.sub_ok f1.len removed (by omega)
+  obtain ⟨room, hroom, vroom⟩ := Library.sub_ok f1.capacity base (by rw [cap1]; omega)
+  obtain ⟨f', written, cap', empty', wide', ⟨arena', is_some', size'⟩, result⟩ :=
+    replace_written (eM := eM) (parts := parts) is_some1 (by rw [cap1, size1]; exact half')
+      (by rw [head1, cap1]; exact hhead) (by rw [cap1]; exact fits1) vcount (by omega) vafter1
+      vbase vroom
+  have stores : FlightStoresFin lw f' := by
+    simp only [FlightStoresFin, is_some']; omega
+  refine ⟨f', (flight_replace_groups_effect eR eM f first after_ parts f').mpr
+    ⟨hcount, hremoved, hrest, hsize, free, hafter1, hbase, hroom, written⟩, ?_⟩
+  rcases result with cleared | ⟨at', end', pend', groups'⟩
+  · have none : flightGroups lw f' = [] := List.length_eq_zero_iff.mp (by simpa using cleared.1)
+    exact ⟨.of_groups cap' empty' (by simp [none]) (by simp [none]) (by rw [cleared.2.1]; simp)
+      (by rw [cleared.2.1]; simp) (fun _ => stores), Or.inl cleared⟩
+  · have before : (low ++ ((flightGroups lw f).take after_.val).drop first.val ++ high).take
+        first1.val = low := by
+      rw [List.append_assoc, ← vlow, List.take_left]
+    have behind : (low ++ ((flightGroups lw f).take after_.val).drop first.val ++ high).drop
+        after1.val = high := by
+      rw [show after1.val =
+        (low ++ ((flightGroups lw f).take after_.val).drop first.val).length by
+          rw [List.length_append, vlow, mid, vafter1], List.drop_left]
+    rw [groups1, before, behind] at groups'
+    have fromLow {g : flight.PacketRun} (h : g ∈ low) :
+        ∃ k, k < first.val ∧ flightRunAt lw f k = g := by
+      obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp (hlow.subset h)
+      exact ⟨k, by simp at hk; omega, by simp [flightGroups]⟩
+    have fromHigh {g : flight.PacketRun} (h : g ∈ high) :
+        ∃ k, after_.val ≤ k ∧ k < f.len.val ∧ flightRunAt lw f k = g := by
+      obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp (hhigh.subset h)
+      exact ⟨after_.val + k, by omega, by simp at hk; omega, by simp [flightGroups]⟩
+    refine ⟨.of_groups cap' empty' (fun g h => ?_) ?_ (by rw [end', end1]; exact hwf.retry_end_le)
+      (by rw [end', end1]; exact hwf.retry_after_syn) (fun _ => stores),
+      Or.inr ⟨at'.trans at1, end'.trans end1, pend'.trans pend1, fun i hi => ?_⟩⟩
+    · rw [groups', List.mem_append, List.mem_append] at h
+      rcases h with (old | new) | old
+      · obtain ⟨k, hk, rfl⟩ := fromLow old
+        exact ⟨hwf.groups_wf k (by omega), hwf.groups_past_iss k (by omega)⟩
+      · exact ⟨hparts_wf g new, hparts_iss g new⟩
+      · obtain ⟨k, _, hk, rfl⟩ := fromHigh old
+        exact ⟨hwf.groups_wf k hk, hwf.groups_past_iss k hk⟩
+    · rw [groups']
+      refine List.pairwise_append.mpr ⟨List.pairwise_append.mpr
+        ⟨(hwf.ordered.sublist (List.take_sublist _ _)).sublist hlow, hparts_sorted, ?_⟩,
+        (hwf.ordered.sublist (List.drop_sublist _ _)).sublist hhigh, ?_⟩
+      · intro g old p new
+        obtain ⟨k, hk, rfl⟩ := fromLow old
+        exact hleft k p hk new
+      · intro g h g' old'
+        obtain ⟨j, hj, hj', rfl⟩ := fromHigh old'
+        rcases List.mem_append.mp h with old | new
+        · obtain ⟨k, hk, rfl⟩ := fromLow old
+          exact hwf.groups_sorted k j (by omega) hj'
+        · exact hright j g hj hj' new
+    · have h : flightRunAt lw f' i ∈ flightGroups lw f' := mem_flightGroups.mpr ⟨i, hi, rfl⟩
+      rw [groups', List.mem_append, List.mem_append] at h
+      rcases h with (old | new) | old
+      · obtain ⟨k, hk, same⟩ := fromLow old
+        exact Or.inl ⟨k, Or.inl hk, same.symm⟩
+      · exact Or.inr new
+      · obtain ⟨k, ge, hk, same⟩ := fromHigh old
+        exact Or.inl ⟨k, Or.inr ⟨ge, hk⟩, same.symm⟩
+
+end
 
 /-- Parts ordered where both are non-empty stay ordered once the empty ones are dropped. -/
 theorem pairwise_nonEmptyParts {L : List flight.PacketRun}

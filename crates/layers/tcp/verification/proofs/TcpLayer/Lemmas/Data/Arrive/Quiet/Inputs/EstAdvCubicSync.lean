@@ -92,7 +92,7 @@ open TcpLayerTopDataGeneralGoSameAckCong (quietReaction)
 open TcpLayerTopDataGeneralGoSameAckReact (QuietReact quietReact_reaction quietReact_react
   quietReaction_quiet lossSuffix_quiet react_kept react_frame procInc_cons_split reads_kept
   QuietEntry quietEntry_react urgent_quiet_entries)
-open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf open_rtt_inputs w_rtt_native_of)
+open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf open_ts_sample w_rtt_native_of)
 open TcpLayerTopDataGeneralGoReactInputs (routes_of_rel hcap_open adv_reaction_rest_open
   adv_reaction_ok_open_all no_further_reactions)
 open TcpLayerTopDataGeneralGoAckInputs (old_ack_deadlines)
@@ -113,7 +113,7 @@ open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopRowsInvPlus
-  (RowRecords LastRecords RecordsInv RowsInvPlus TcpTopInvPlus)
+  (RowRecords LiveRecords LastRecords RecordsInv RowsInvPlus TcpTopInvPlus)
 open TcpLayerSackInv (boardOf)
 open TcpLayerTopDataRunsMem (boardSeqs)
 
@@ -252,7 +252,7 @@ theorem open_go_records_bundle {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
     (hst : IsOpenDataState c.state ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (hnet : network inc.pair = some net)
     (hsyn : arv.segment.header.flags.syn = false) :
     OpenGoRecordsBundle deviceMtu (config := config) (key := key) (cookieKey := cookieKey)
@@ -268,26 +268,26 @@ theorem open_go_records_bundle {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
     all_goals (rw [h0]; simp)
   have hroutes := routes_of_rel hrel hR hcs_nm hmatch0
   refine
-    { w_rtt_contained := hrec.1.rto_est_sync hft
-      ecn_off_quiet := hrec.2.1.ecn_off_quiet hft
+    { w_rtt_contained := hrec.records.1.rto_est_sync hft
+      ecn_off_quiet := hrec.records.2.1.ecn_off_quiet hft
       ecn_may_mark := fun hcut => by
         have hon : c.agreed.ecn = .On := by
           have hb := hcut.1
           unfold eceBlock ecnOn at hb
           cases he : c.agreed.ecn <;> simp [he] at hb
           rfl
-        exact hrec.2.1.ecn_may_mark hft hne.2.2.2.2
+        exact hrec.records.2.1.ecn_may_mark hft hne.2.2.2.2
           (TcpLayerTopRowReads.ecnMayMarkReady_of_not_synRecv hne.2.2.2.1) hon
-      ka_off_probes := hrec.2.1.ka_off_probes hft
-      probe_sync := hrec.2.1.probe_sync
+      ka_off_probes := hrec.records.2.1.ka_off_probes hft
+      probe_sync := hrec.records.2.1.probe_sync
       routes_empty := hroutes
       smss_cap := fun hestL hrr ceHon samp optRtt optUrg q =>
         hcap_open config.receive_bytes key net
           (xOf := fun q0 => openRx c c.now.val bts arv .process ceHon q0 samp)
-          m optRtt hmatch0 hrec.2.2.1 hroutes hft hne.2.1 hne.2.2.2.2 hestL hnet
+          m optRtt hmatch0 hrec.records.2.2.1 hroutes hft hne.2.1 hne.2.2.2.2 hestL hnet
           (fun _ => hsyn) (fun _ => hrr) q optUrg
-      newreno := hrec.1.newreno hft
-      limited := hrec.1.limited_sync hft
+      newreno := hrec.records.1.newreno hft
+      limited := hrec.records.1.limited_sync hft
       old_deadlines := old_ack_deadlines hrel hR hRows hslot hne.1 hcs_nm hmatch0 }
 
 /-- Outside `FinWait1` (`Established`, `FinWait2`, `CloseWait`), `SND.UNA = ISS` is
@@ -599,7 +599,7 @@ def DataQuietGoPlusStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.St
     IsOpenDataState c.state →
     cs (slotRecordId at_ c) = init ++ [inc] →
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
-    RowRecords deviceMtu (runsLaw laws) c inc →
+    LiveRecords deviceMtu (runsLaw laws) c inc →
     OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
     c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now →
     Received net bts (.accept arv.segment) →

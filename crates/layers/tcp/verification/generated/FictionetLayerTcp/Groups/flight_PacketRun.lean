@@ -24,6 +24,7 @@ structure flight.PacketRun where
   start : Std.U64
   «end» : Std.U64
   packet_len : Std.U64
+  sent_at : Std.U64
 
 /-- [fictionet_layer_tcp::flight::Flight]
     Source: 'crates/layers/tcp/src/flight.rs'
@@ -38,6 +39,7 @@ structure flight.Flight (E : Type _) where
   retry_end : Std.U64
   pending_packet_end : Std.U64
   fin_packet_len : Std.U64
+  fin_resent : Bool
   retry_fin : Bool
 
 end fictionet_layer_tcp

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Flight.FinFields
 import TcpLayer.Lemmas.Flight.Query
 import TcpLayer.Lemmas.Flight.Mutate
 import Library
@@ -79,7 +80,7 @@ theorem flight_oversized_packet_witness {E : Type _}
     have hcurv : cursor.val = max from_.val una_.val := by
       have h1 := max64_eq from_ una_
       rw [h1] at hcur; cases ok_inj hcur; exact greater_val from_ una_
-    obtain ⟨off0', hfirst', hoff0_le, _, hoff0_gt⟩ := flight_first_after_total hwf hlim cursor
+    obtain ⟨off0', hfirst', hoff0_le, _, hoff0_gt⟩ := flight_first_after_total hwf cursor
     rw [hfirst'] at hfirst; cases ok_inj hfirst
     have hinv : ∀ {off : Usize} {out : Option assemble.Run},
         Loop.LoopWhile (OversizedStep eR eM f una_ mss cursor)
@@ -106,7 +107,7 @@ theorem flight_oversized_packet_witness {E : Type _}
             end_ok start_ok gt_cursor gt_start sub_ok over out_start_ok =>
           cases hp
           have hltv : _ < f.len.val := lt
-          obtain ⟨g, hgrp, hgv⟩ := flight_group_total hwf hlim _ hltv
+          obtain ⟨g, hgrp, hgv⟩ := flight_group_total hwf _ hltv
           rw [hgrp] at group_ok
           have groupEq := (ok_inj group_ok).symm
           subst original
@@ -146,7 +147,7 @@ theorem flight_oversized_packet_witness {E : Type _}
             end_ok start_ok gt_cursor gt_start _ _ pending out_start_ok =>
           cases hp
           have hltv : _ < f.len.val := lt
-          obtain ⟨g, hgrp, hgv⟩ := flight_group_total hwf hlim _ hltv
+          obtain ⟨g, hgrp, hgv⟩ := flight_group_total hwf _ hltv
           rw [hgrp] at group_ok
           have groupEq := (ok_inj group_ok).symm
           subst original
@@ -180,7 +181,7 @@ theorem flight_oversized_packet_witness {E : Type _}
             packet_ok end_ok _ gt_cursor _ _ _ _ has_next next_hi_ok next_cap_ok next_end_ok next_over =>
           cases hp
           have hltv : _ < f.len.val := lt
-          obtain ⟨g, hgrp, hgv⟩ := flight_group_total hwf hlim _ hltv
+          obtain ⟨g, hgrp, hgv⟩ := flight_group_total hwf _ hltv
           rw [hgrp] at group_ok
           have groupEq := (ok_inj group_ok).symm
           subst original
@@ -223,7 +224,7 @@ theorem flight_oversized_packet_witness {E : Type _}
             packet_ok end_ok _ gt_cursor _ _ _ _ has_next next_hi_ok next_cap_ok next_end_ok _ next_gt next_pending =>
           cases hp
           have hltv : _ < f.len.val := lt
-          obtain ⟨g, hgrp, hgv⟩ := flight_group_total hwf hlim _ hltv
+          obtain ⟨g, hgrp, hgv⟩ := flight_group_total hwf _ hltv
           rw [hgrp] at group_ok
           have groupEq := (ok_inj group_ok).symm
           subst original
@@ -481,33 +482,32 @@ theorem flight_begin_retry_origin {E : Type _}
     {lw : PoolProofs.Lawful eR eM} {f f' : flight.Flight E}
     {iss una maxBound textBound : Nat}
     (hwf : FlightWf lw f iss una maxBound textBound)
-    (hlim : maxBound < seq.LIMIT.val)
     {una_ max_ mss : U64} {retryFin : Bool}
     (h : flight.Flight.begin_retry eR eM f una_ max_ mss retryFin = ok f') :
-    (∀ i, i < f'.len.val → ∃ k, k < f.len.val ∧ flightGroupAt lw f' i = flightGroupAt lw f k) ∧
+    (∀ i, i < f'.len.val → ∃ k, k < f.len.val ∧ flightRunAt lw f' i = flightRunAt lw f k) ∧
     ((f'.retry_end = 0#u64 ∧ f'.pending_packet_end = 0#u64) ∨
      (f'.retry_at = una_ ∧ f'.retry_end = max_ ∧ f'.pending_packet_end = f.pending_packet_end)) := by
   obtain ⟨f1, hdisc, _, _, _, _, _, hpend1, hlen1, hgrp1⟩ :=
-    flight_discard_acked_groups_total hwf (Nat.le_of_lt hlim) una_
+    flight_discard_acked_groups_total hwf una_
   match (flight_begin_retry_effect eR eM f una_ max_ mss retryFin f').mp h with
   | .none_oversized (discard_ok := hd) (cancel_ok := hcan) .. =>
     rw [hdisc] at hd; cases ok_inj hd
     rw [flight_cancel_retry_eq] at hcan; cases ok_inj hcan
     refine ⟨fun i hi => ⟨f.len.val - f1.len.val + i, by change i < f1.len.val at hi; omega, ?_⟩, Or.inl ⟨rfl, rfl⟩⟩
-    simpa [flightGroupAt] using hgrp1 i hi
+    exact hgrp1 i hi
   | .active (discard_ok := hd) .. | .fin (discard_ok := hd) .. =>
     rw [hdisc] at hd; cases ok_inj hd
     refine ⟨fun i hi => ⟨f.len.val - f1.len.val + i, by change i < f1.len.val at hi; omega, ?_⟩,
       Or.inr ⟨rfl, rfl, hpend1⟩⟩
-    simpa [flightGroupAt] using hgrp1 i hi
+    exact hgrp1 i hi
 
-/-- The packet groups and FIN length still present after an ACK. -/
+/-- The packet groups and the FIN packet still present after an ACK. -/
 structure FlightAcknowledgeOrigin {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     (law : PoolProofs.Lawful eR eM) (before after : flight.Flight E) (una : U64) : Prop where
   groups : ∀ i, i < after.len.val → ∃ k, k < before.len.val ∧
-    flightGroupAt law after i = flightGroupAt law before k
+    flightRunAt law after i = flightRunAt law before k
   retry :
     (after = before ∧ before.retry_end = 0#u64) ∨
     (after.retry_end = 0#u64 ∧ after.pending_packet_end = 0#u64) ∨
@@ -515,6 +515,7 @@ structure FlightAcknowledgeOrigin {E : Type _}
       (after.pending_packet_end = 0#u64 ∨
        (una.val < before.pending_packet_end.val ∧ after.pending_packet_end = before.pending_packet_end)))
   finLength : after.fin_packet_len = before.fin_packet_len
+  finResent : after.fin_resent = before.fin_resent
 
 /-- Group origin for `Flight::acknowledge`. -/
 theorem flight_acknowledge_origin {E : Type _}
@@ -523,7 +524,6 @@ theorem flight_acknowledge_origin {E : Type _}
     {lw : PoolProofs.Lawful eR eM} {f f' : flight.Flight E}
     {iss una maxBound textBound : Nat}
     (hwf : FlightWf lw f iss una maxBound textBound)
-    (hlim : maxBound ≤ seq.LIMIT.val)
     {una_ : U64} {active : Bool}
     (h : flight.Flight.acknowledge eR eM f una_ = ok (active, f')) :
     FlightAcknowledgeOrigin lw f f' una_ := by
@@ -531,37 +531,37 @@ theorem flight_acknowledge_origin {E : Type _}
   | .inactive (has_retry_ok := hhr) =>
     rw [flight_has_retry_eq] at hhr
     have h0 : f.retry_end = 0#u64 := bne_eq_false_iff_eq.mp (ok_inj hhr)
-    exact ⟨fun i hi => ⟨i, hi, rfl⟩, Or.inl ⟨rfl, h0⟩, rfl⟩
+    exact ⟨fun i hi => ⟨i, hi, rfl⟩, Or.inl ⟨rfl, h0⟩, rfl, rfl⟩
   | .active (retry_ok := har) .. =>
     obtain ⟨f1, hdisc, _, _, _, hrat1, hre1, hpend1, hlen1, hgrp1⟩ :=
-      flight_discard_acked_groups_total hwf hlim una_
-    have finLength := flight_discard_acked_groups_fin_length hdisc
+      flight_discard_acked_groups_total hwf una_
+    have fin := flight_discard_fin_fields hdisc
     match (flight_acknowledge_retry_effect eR eM f una_ (active, f')).mp har with
     | .empty (discard_ok := hd) (cancel_ok := hcan) .. =>
       rw [hdisc] at hd; cases ok_inj hd
       rw [flight_cancel_retry_eq] at hcan; cases ok_inj hcan
       refine ⟨fun i hi => ⟨f.len.val - f1.len.val + i, by change i < f1.len.val at hi; omega, ?_⟩,
-        Or.inr (Or.inl ⟨rfl, rfl⟩), finLength⟩
-      simpa [flightGroupAt] using hgrp1 i hi
+        Or.inr (Or.inl ⟨rfl, rfl⟩), fin.length, fin.resent⟩
+      exact hgrp1 i hi
     | .past_end (discard_ok := hd) (cancel_ok := hcan) .. =>
       rw [hdisc] at hd; cases ok_inj hd
       rw [flight_cancel_retry_eq] at hcan; cases ok_inj hcan
       refine ⟨fun i hi => ⟨f.len.val - f1.len.val + i, by change i < f1.len.val at hi; omega, ?_⟩,
-        Or.inr (Or.inl ⟨rfl, rfl⟩), finLength⟩
-      simpa [flightGroupAt] using hgrp1 i hi
+        Or.inr (Or.inl ⟨rfl, rfl⟩), fin.length, fin.resent⟩
+      exact hgrp1 i hi
     | .active_clear_pending (discard_ok := hd) (max_ok := hmax) .. =>
       rw [hdisc] at hd; cases ok_inj hd
       rw [max64_eq] at hmax; cases ok_inj hmax
       refine ⟨fun i hi => ⟨f.len.val - f1.len.val + i, by change i < f1.len.val at hi; omega, ?_⟩,
-        Or.inr (Or.inr ⟨hre1, by rw [greater_val, hrat1], Or.inl rfl⟩), finLength⟩
-      simpa [flightGroupAt] using hgrp1 i hi
+        Or.inr (Or.inr ⟨hre1, by rw [greater_val, hrat1], Or.inl rfl⟩), fin.length, fin.resent⟩
+      exact hgrp1 i hi
     | .active_keep_pending (discard_ok := hd) (max_ok := hmax) (pending_live := hkp) .. =>
       rw [hdisc] at hd; cases ok_inj hd
       rw [max64_eq] at hmax; cases ok_inj hmax
       have hgt : una_.val < f.pending_packet_end.val := by
         rw [hpend1] at hkp; change ¬ f.pending_packet_end.val ≤ una_.val at hkp; omega
       refine ⟨fun i hi => ⟨f.len.val - f1.len.val + i, by change i < f1.len.val at hi; omega, ?_⟩,
-        Or.inr (Or.inr ⟨hre1, by rw [greater_val, hrat1], Or.inr ⟨hgt, hpend1⟩⟩), finLength⟩
-      simpa [flightGroupAt] using hgrp1 i hi
+        Or.inr (Or.inr ⟨hre1, by rw [greater_val, hrat1], Or.inr ⟨hgt, hpend1⟩⟩), fin.length, fin.resent⟩
+      exact hgrp1 i hi
 
 end TcpLayerFlight

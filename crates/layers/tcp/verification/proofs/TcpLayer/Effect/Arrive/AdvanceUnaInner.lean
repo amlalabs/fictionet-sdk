@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.congestion_icbrt_loop
 import Library
 import TcpLayer.Effect.Arrive.HoldEnd
+import TcpLayer.Effect.Conn.SendingFinAt
 import FictionetLayerTcp.Groups.arrive_Conn_advance_una_cold
 import FictionetLayerTcp.Groups.arrive_Conn_advance_una_inner
 
@@ -11,7 +12,7 @@ import FictionetLayerTcp.Groups.arrive_Conn_advance_una_inner
 
 1. Computes payload acknowledged past `max(SND.UNA, SND.ISS + 1)` up to
    `min(ack, finAt)`, where `finAt` is the sequence number of a sent FIN or
-   `seq.FAR` (`advanceUnaFinAt`), and clears or consumes `send_buffer`
+   `seq.FAR` (`sendingFinAt`), and clears or consumes `send_buffer`
    (`AdvanceUnaBuffer`).
 2. Updates `send.una := ack` and `send.next := max(send.next, ack)`
    (`advanceUnaBase`) and runs `left_handshake_edge` when prior
@@ -20,7 +21,9 @@ import FictionetLayerTcp.Groups.arrive_Conn_advance_una_inner
    `advance_una_cold`; otherwise samples RTT via `sample_from_ack` and runs
    `recovery_ack` in `Fast` recovery or `congestion.open_ack` otherwise
    (`AdvanceUnaCongestion`).
-4. Updates retransmission and idle state:
+4. The packet table takes the ACK (`flight.acknowledge`, `advanceUnaFlight`),
+   after the sample, which reads the segments the ACK covers.
+5. Updates retransmission and idle state:
    - `all_acked` (`SND.MAX ≤ ack`): clears `probe_since` to `seq.FAR` and
      zeros `largest_flight_segment`, then disarms retransmission at `seq.FAR`,
      or leaves the end of the hold under `COLD_RX` and `ecn.timer_hold`
@@ -44,13 +47,6 @@ namespace TcpEffect
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-
-/-- Sequence bound for payload acknowledged up to `ack`: `at` when a FIN has
-already been sent, or `seq.FAR` otherwise. -/
-def advanceUnaFinAt : conn.Fin → U64
-  | .None => seq.FAR
-  | .Queued => seq.FAR
-  | .Sent «at» => «at»
 
 /-- The ACK's flight update can leave path-MTU retry work ready to send. -/
 abbrev advanceUnaFlight (self : conn.Conn B E) : Bool × flight.Flight E → conn.Conn B E
@@ -145,7 +141,7 @@ inductive AdvanceUnaCongestion (self self1 : conn.Conn B E) (ack acked : U64)
   | fast {self3 self2 : conn.Conn B E}
       (not_cold : (self1.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED)) = 0#u8)
       (no_ece : eceBlock = false)
-      (sample_ok : arrive.Conn.sample_from_ack iR iM eR eM self1 stamps ack = ok self3)
+      (sample_ok : arrive.Conn.sample_from_ack iR iM eR eM self1 stamps self.incarnation.send.una ack = ok self3)
       (is_fast : self3.incarnation.congestion.recovery = congestion.Recovery.Fast)
       (recovery_ok : arrive.Conn.recovery_ack iR iM eR eM self3 acked ack = ok self2) :
       AdvanceUnaCongestion self self1 ack acked stamps eceBlock self2
@@ -154,7 +150,7 @@ inductive AdvanceUnaCongestion (self self1 : conn.Conn B E) (ack acked : U64)
   | open_ack {self3 : conn.Conn B E} {c : congestion.Congestion}
       (not_cold : (self1.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED)) = 0#u8)
       (no_ece : eceBlock = false)
-      (sample_ok : arrive.Conn.sample_from_ack iR iM eR eM self1 stamps ack = ok self3)
+      (sample_ok : arrive.Conn.sample_from_ack iR iM eR eM self1 stamps self.incarnation.send.una ack = ok self3)
       (not_fast : self3.incarnation.congestion.recovery ≠ congestion.Recovery.Fast)
       (open_ok : congestion.open_ack self3.incarnation.congestion acked
         self.incarnation.send.una self3.incarnation.send.max = ok c) :
@@ -244,15 +240,14 @@ inductive AdvanceUnaInnerRun (self : conn.Conn B E) (ack : U64)
       {self1 self2 out : conn.Conn B E} {acknowledged : Bool × flight.Flight E}
       (iss_next_ok : self.incarnation.send.iss + 1#u64 = ok issNext)
       (text_start_ok : seq.max64 self.incarnation.send.una issNext = ok textStart)
-      (text_end_ok : seq.min64 ack (advanceUnaFinAt self.incarnation.send.fin) = ok textEnd)
+      (text_end_ok : seq.min64 ack (sendingFinAt self.incarnation.send.fin) = ok textEnd)
       (acked_ok : seq.sub0 textEnd textStart = ok acked)
       (buf_step : AdvanceUnaBuffer iR iM self acked sendBuf)
-      (flight_ack : flight.Flight.acknowledge eR eM self.flight ack = ok acknowledged)
-      (edge_step : AdvanceUnaHandshake iR iM eR eM
-        (advanceUnaFlight self acknowledged) issNext ack sendBuf self1)
+      (edge_step : AdvanceUnaHandshake iR iM eR eM self issNext ack sendBuf self1)
       (cong_step : AdvanceUnaCongestion iR iM eR eM self self1 ack acked stamps eceBlock self2)
+      (flight_ack : flight.Flight.acknowledge eR eM self2.flight ack = ok acknowledged)
       (reached_max : self2.incarnation.send.max ≤ ack)
-      (timer_step : AdvanceUnaAllAckedTimer iR iM eR eM self2 out) :
+      (timer_step : AdvanceUnaAllAckedTimer iR iM eR eM (advanceUnaFlight self2 acknowledged) out) :
       AdvanceUnaInnerRun self ack stamps eceBlock out
   /-- Data remains in flight (`ack < SND.MAX`): updates the send buffer,
   handshake edge, and congestion state, resets retransmission tracking, and runs
@@ -261,16 +256,16 @@ inductive AdvanceUnaInnerRun (self : conn.Conn B E) (ack : U64)
       {self1 self2 out : conn.Conn B E} {acknowledged : Bool × flight.Flight E}
       (iss_next_ok : self.incarnation.send.iss + 1#u64 = ok issNext)
       (text_start_ok : seq.max64 self.incarnation.send.una issNext = ok textStart)
-      (text_end_ok : seq.min64 ack (advanceUnaFinAt self.incarnation.send.fin) = ok textEnd)
+      (text_end_ok : seq.min64 ack (sendingFinAt self.incarnation.send.fin) = ok textEnd)
       (acked_ok : seq.sub0 textEnd textStart = ok acked)
       (buf_step : AdvanceUnaBuffer iR iM self acked sendBuf)
-      (flight_ack : flight.Flight.acknowledge eR eM self.flight ack = ok acknowledged)
-      (edge_step : AdvanceUnaHandshake iR iM eR eM
-        (advanceUnaFlight self acknowledged) issNext ack sendBuf self1)
+      (edge_step : AdvanceUnaHandshake iR iM eR eM self issNext ack sendBuf self1)
       (cong_step : AdvanceUnaCongestion iR iM eR eM self self1 ack acked stamps eceBlock self2)
+      (flight_ack : flight.Flight.acknowledge eR eM self2.flight ack = ok acknowledged)
       (below_max : ack < self2.incarnation.send.max)
-      (rto_ok : conn.Conn.rto_ms iR iM eR eM (advanceUnaInFlight self2) = ok rto)
-      (timer_step : AdvanceUnaInFlightTimer iR iM eR eM self2
+      (rto_ok : conn.Conn.rto_ms iR iM eR eM
+        (advanceUnaInFlight (advanceUnaFlight self2 acknowledged)) = ok rto)
+      (timer_step : AdvanceUnaInFlightTimer iR iM eR eM (advanceUnaFlight self2 acknowledged)
         (core.num.U64.saturating_add self2.now rto) out) :
       AdvanceUnaInnerRun self ack stamps eceBlock out
 
@@ -360,7 +355,7 @@ private def congBody (self self1 : conn.Conn B E) (ack acked : U64)
     arrive.Conn.advance_una_cold iR iM eR eM self1 self.incarnation.send.una ack acked
       stamps eceBlock
   else do
-    let self3 ← arrive.Conn.sample_from_ack iR iM eR eM self1 stamps ack
+    let self3 ← arrive.Conn.sample_from_ack iR iM eR eM self1 stamps self.incarnation.send.una ack
     if isFastRecovery self3.incarnation.congestion.recovery then
       arrive.Conn.recovery_ack iR iM eR eM self3 acked ack
     else do
@@ -409,50 +404,42 @@ private def body (self : conn.Conn B E) (ack : U64)
     (stamps : Option (U32 × U32)) (eceBlock : Bool) : Result (conn.Conn B E) := do
   let issNext ← self.incarnation.send.iss + 1#u64
   let textStart ← seq.max64 self.incarnation.send.una issNext
-  let textEnd ← seq.min64 ack (advanceUnaFinAt self.incarnation.send.fin)
+  let textEnd ← seq.min64 ack (sendingFinAt self.incarnation.send.fin)
   let acked ← seq.sub0 textEnd textStart
   let sendBuf ← bufBody iR iM self acked
-  let acknowledged ← flight.Flight.acknowledge eR eM self.flight ack
-  let self1 ← edgeBody iR iM eR eM (advanceUnaFlight self acknowledged) issNext ack sendBuf
+  let self1 ← edgeBody iR iM eR eM self issNext ack sendBuf
   let self2 ← congBody iR iM eR eM self self1 ack acked stamps eceBlock
+  let acknowledged ← flight.Flight.acknowledge eR eM self2.flight ack
   if ack >= self2.incarnation.send.max then
-    allAckedTimerBody iR iM eR eM self2
+    allAckedTimerBody iR iM eR eM (advanceUnaFlight self2 acknowledged)
   else do
-    let rto ← conn.Conn.rto_ms iR iM eR eM (advanceUnaInFlight self2)
-    inFlightTimerBody iR iM eR eM self2 (core.num.U64.saturating_add self2.now rto)
+    let rto ← conn.Conn.rto_ms iR iM eR eM (advanceUnaInFlight (advanceUnaFlight self2 acknowledged))
+    inFlightTimerBody iR iM eR eM (advanceUnaFlight self2 acknowledged)
+      (core.num.U64.saturating_add self2.now rto)
 
 private theorem advance_una_inner_body (self : conn.Conn B E) (ack : U64)
     (stamps : Option (U32 × U32)) (eceBlock : Bool) :
     arrive.Conn.advance_una_inner iR iM eR eM self ack stamps eceBlock =
       body iR iM eR eM self ack stamps eceBlock := by
   unfold arrive.Conn.advance_una_inner body
-  refine (congrArg (fun m => Std.bind m _)
-    (?_ : _ = ok (self.incarnation.send.fin, advanceUnaFinAt self.incarnation.send.fin))).trans ?_
-  · cases self.incarnation.send.fin <;> rfl
-  simp only [lift, bind_ok, uncurry_apply_pair]
+  rw [sending_fin_at_eq]
+  simp only [lift, bind_ok]
   refine congrArg (fun k => Std.bind (self.incarnation.send.iss + 1#u64) k) (funext fun issNext => ?_)
   refine congrArg (fun k => Std.bind (seq.max64 self.incarnation.send.una issNext) k)
     (funext fun textStart => ?_)
-  refine congrArg (fun k => Std.bind (seq.min64 ack (advanceUnaFinAt self.incarnation.send.fin)) k)
+  refine congrArg (fun k => Std.bind (seq.min64 ack (sendingFinAt self.incarnation.send.fin)) k)
     (funext fun textEnd => ?_)
   refine congrArg (fun k => Std.bind (seq.sub0 textEnd textStart) k) (funext fun acked => ?_)
   refine (congrArg (fun m => Std.bind m _) (?_ : _ = bufBody iR iM self acked)).trans ?_
   · unfold bufBody; rfl
   refine congrArg (fun k => Std.bind (bufBody iR iM self acked) k) (funext fun sendBuf => ?_)
-  refine congrArg (fun k => Std.bind (flight.Flight.acknowledge eR eM self.flight ack) k)
-    (funext fun acknowledged => ?_)
-  obtain ⟨pending, tracked⟩ := acknowledged
-  simp only [uncurry_apply_pair]
-  have owed : (if pending then ok true else ok self.owes) =
-      ok (advanceUnaFlight self (pending, tracked)).owes := by
-    cases pending <;> simp
-  rw [owed, bind_ok, next_if_eq self.incarnation.send.next ack, bind_ok]
+  rw [next_if_eq self.incarnation.send.next ack, bind_ok]
   refine (congrArg (fun m => Std.bind m _)
-    (?_ : _ = edgeBody iR iM eR eM (advanceUnaFlight self (pending, tracked)) issNext ack sendBuf)).trans ?_
+    (?_ : _ = edgeBody iR iM eR eM self issNext ack sendBuf)).trans ?_
   · unfold edgeBody advanceUnaBase; rfl
   refine congrArg
     (fun k => Std.bind
-      (edgeBody iR iM eR eM (advanceUnaFlight self (pending, tracked)) issNext ack sendBuf) k)
+      (edgeBody iR iM eR eM self issNext ack sendBuf) k)
     (funext fun self1 => ?_)
   refine (congrArg (fun m => Std.bind m _)
     (?_ : _ = congBody iR iM eR eM self self1 ack acked stamps eceBlock)).trans ?_
@@ -463,7 +450,7 @@ private theorem advance_una_inner_body (self : conn.Conn B E) (ack : U64)
     · simp only [hc, ↓reduceIte]
     · simp only [hc]
       refine congrArg
-        (fun k => Std.bind (arrive.Conn.sample_from_ack iR iM eR eM self1 stamps ack) k)
+        (fun k => Std.bind (arrive.Conn.sample_from_ack iR iM eR eM self1 stamps self.incarnation.send.una ack) k)
         (funext fun self3 => ?_)
       refine (congrArg (fun m => Std.bind m _)
         (?_ : _ = ok (self3.incarnation.congestion.recovery,
@@ -472,13 +459,21 @@ private theorem advance_una_inner_body (self : conn.Conn B E) (ack : U64)
       simp only [bind_ok, uncurry_apply_pair]
   refine congrArg (fun k => Std.bind (congBody iR iM eR eM self self1 ack acked stamps eceBlock) k)
     (funext fun self2 => ?_)
+  refine congrArg (fun k => Std.bind (flight.Flight.acknowledge eR eM self2.flight ack) k)
+    (funext fun acknowledged => ?_)
+  obtain ⟨pending, tracked⟩ := acknowledged
+  have owed : (if pending then ok true else ok self2.owes) =
+      ok (advanceUnaFlight self2 (pending, tracked)).owes := by
+    cases pending <;> simp
+  rw [uncurry_apply_pair, owed, bind_ok]
   by_cases hmax : ack >= self2.incarnation.send.max
   · simp only [hmax, ↓reduceIte]
     rw [allAckedDue_eq, bind_ok]
     unfold allAckedTimerBody; rfl
   · simp only [hmax, ↓reduceIte]
     refine congrArg
-      (fun k => Std.bind (conn.Conn.rto_ms iR iM eR eM (advanceUnaInFlight self2)) k)
+      (fun k => Std.bind (conn.Conn.rto_ms iR iM eR eM
+        (advanceUnaInFlight (advanceUnaFlight self2 (pending, tracked)))) k)
       (funext fun rto => ?_)
     rw [inFlightDue_eq, bind_ok]
     unfold inFlightTimerBody; rfl
@@ -595,17 +590,14 @@ private theorem prefix_det {self : conn.Conn B E} {ack : U64}
     (hi2 : self.incarnation.send.iss + 1#u64 = ok iss2)
     (hts1 : seq.max64 self.incarnation.send.una iss1 = ok ts1)
     (hts2 : seq.max64 self.incarnation.send.una iss2 = ok ts2)
-    (hte1 : seq.min64 ack (advanceUnaFinAt self.incarnation.send.fin) = ok te1)
-    (hte2 : seq.min64 ack (advanceUnaFinAt self.incarnation.send.fin) = ok te2)
+    (hte1 : seq.min64 ack (sendingFinAt self.incarnation.send.fin) = ok te1)
+    (hte2 : seq.min64 ack (sendingFinAt self.incarnation.send.fin) = ok te2)
     (ha1 : seq.sub0 te1 ts1 = ok acked1)
     (ha2 : seq.sub0 te2 ts2 = ok acked2)
     (hb1 : AdvanceUnaBuffer iR iM self acked1 buf1)
     (hb2 : AdvanceUnaBuffer iR iM self acked2 buf2)
-    {a1 a2 : Bool × flight.Flight E}
-    (hf1 : flight.Flight.acknowledge eR eM self.flight ack = ok a1)
-    (hf2 : flight.Flight.acknowledge eR eM self.flight ack = ok a2)
-    (he1 : AdvanceUnaHandshake iR iM eR eM (advanceUnaFlight self a1) iss1 ack buf1 s1_1)
-    (he2 : AdvanceUnaHandshake iR iM eR eM (advanceUnaFlight self a2) iss2 ack buf2 s1_2)
+    (he1 : AdvanceUnaHandshake iR iM eR eM self iss1 ack buf1 s1_1)
+    (he2 : AdvanceUnaHandshake iR iM eR eM self iss2 ack buf2 s1_2)
     (hc1 : AdvanceUnaCongestion iR iM eR eM self s1_1 ack acked1 stamps eceBlock s2_1)
     (hc2 : AdvanceUnaCongestion iR iM eR eM self s1_2 ack acked2 stamps eceBlock s2_2) :
     s2_1 = s2_2 := by
@@ -614,7 +606,6 @@ private theorem prefix_det {self : conn.Conn B E} {ack : U64}
   cases ok_inj (hte1.symm.trans hte2)
   cases ok_inj (ha1.symm.trans ha2)
   cases AdvanceUnaBuffer.det iR iM hb1 hb2
-  cases ok_inj (hf1.symm.trans hf2)
   cases AdvanceUnaHandshake.det iR iM eR eM he1 he2
   exact AdvanceUnaCongestion.det iR iM eR eM hc1 hc2
 
@@ -625,32 +616,34 @@ theorem AdvanceUnaInnerRun.det {self : conn.Conn B E} {ack : U64}
     (h2 : AdvanceUnaInnerRun iR iM eR eM self ack stamps eceBlock r2) : r1 = r2 := by
   match h1 with
   | .all_acked (iss_next_ok := hi1) (text_start_ok := hts1) (text_end_ok := hte1)
-      (acked_ok := ha1) (buf_step := hb1) (flight_ack := hf1) (edge_step := he1) (cong_step := hc1)
+      (acked_ok := ha1) (buf_step := hb1) (edge_step := he1) (cong_step := hc1) (flight_ack := hf1)
       (reached_max := hmax1) (timer_step := ht1) =>
     match h2 with
     | .all_acked (iss_next_ok := hi2) (text_start_ok := hts2) (text_end_ok := hte2)
-        (acked_ok := ha2) (buf_step := hb2) (flight_ack := hf2) (edge_step := he2) (cong_step := hc2)
+        (acked_ok := ha2) (buf_step := hb2) (edge_step := he2) (cong_step := hc2) (flight_ack := hf2)
         (timer_step := ht2) .. =>
-      cases prefix_det iR iM eR eM hi1 hi2 hts1 hts2 hte1 hte2 ha1 ha2 hb1 hb2 hf1 hf2 he1 he2 hc1 hc2
+      cases prefix_det iR iM eR eM hi1 hi2 hts1 hts2 hte1 hte2 ha1 ha2 hb1 hb2 he1 he2 hc1 hc2
+      cases ok_inj (hf1.symm.trans hf2)
       exact AdvanceUnaAllAckedTimer.det iR iM eR eM ht1 ht2
     | .in_flight (iss_next_ok := hi2) (text_start_ok := hts2) (text_end_ok := hte2)
-        (acked_ok := ha2) (buf_step := hb2) (flight_ack := hf2) (edge_step := he2) (cong_step := hc2)
+        (acked_ok := ha2) (buf_step := hb2) (edge_step := he2) (cong_step := hc2) (flight_ack := hf2)
         (below_max := hbelow2) .. =>
-      cases prefix_det iR iM eR eM hi1 hi2 hts1 hts2 hte1 hte2 ha1 ha2 hb1 hb2 hf1 hf2 he1 he2 hc1 hc2
+      cases prefix_det iR iM eR eM hi1 hi2 hts1 hts2 hte1 hte2 ha1 ha2 hb1 hb2 he1 he2 hc1 hc2
       exact absurd hbelow2 (Nat.not_lt_of_le hmax1)
   | .in_flight (iss_next_ok := hi1) (text_start_ok := hts1) (text_end_ok := hte1)
-      (acked_ok := ha1) (buf_step := hb1) (flight_ack := hf1) (edge_step := he1) (cong_step := hc1)
+      (acked_ok := ha1) (buf_step := hb1) (edge_step := he1) (cong_step := hc1) (flight_ack := hf1)
       (below_max := hbelow1) (rto_ok := hrto1) (timer_step := ht1) =>
     match h2 with
     | .all_acked (iss_next_ok := hi2) (text_start_ok := hts2) (text_end_ok := hte2)
-        (acked_ok := ha2) (buf_step := hb2) (flight_ack := hf2) (edge_step := he2) (cong_step := hc2)
+        (acked_ok := ha2) (buf_step := hb2) (edge_step := he2) (cong_step := hc2) (flight_ack := hf2)
         (reached_max := hmax2) .. =>
-      cases prefix_det iR iM eR eM hi1 hi2 hts1 hts2 hte1 hte2 ha1 ha2 hb1 hb2 hf1 hf2 he1 he2 hc1 hc2
+      cases prefix_det iR iM eR eM hi1 hi2 hts1 hts2 hte1 hte2 ha1 ha2 hb1 hb2 he1 he2 hc1 hc2
       exact absurd hbelow1 (Nat.not_lt_of_le hmax2)
     | .in_flight (iss_next_ok := hi2) (text_start_ok := hts2) (text_end_ok := hte2)
-        (acked_ok := ha2) (buf_step := hb2) (flight_ack := hf2) (edge_step := he2) (cong_step := hc2)
+        (acked_ok := ha2) (buf_step := hb2) (edge_step := he2) (cong_step := hc2) (flight_ack := hf2)
         (rto_ok := hrto2) (timer_step := ht2) .. =>
-      cases prefix_det iR iM eR eM hi1 hi2 hts1 hts2 hte1 hte2 ha1 ha2 hb1 hb2 hf1 hf2 he1 he2 hc1 hc2
+      cases prefix_det iR iM eR eM hi1 hi2 hts1 hts2 hte1 hte2 ha1 ha2 hb1 hb2 he1 he2 hc1 hc2
+      cases ok_inj (hf1.symm.trans hf2)
       cases ok_inj (hrto1.symm.trans hrto2)
       exact AdvanceUnaInFlightTimer.det iR iM eR eM ht1 ht2
 
@@ -690,22 +683,22 @@ theorem advance_una_inner_to_run {self out : conn.Conn B E} {ack : U64}
   obtain ⟨textEnd, hte, h⟩ := bind_ok_inv h
   obtain ⟨acked, hacked, h⟩ := bind_ok_inv h
   obtain ⟨sendBuf, hbuf, h⟩ := bind_ok_inv h
-  obtain ⟨acknowledged, flightAck, h⟩ := bind_ok_inv h
   obtain ⟨self1, hedge, h⟩ := bind_ok_inv h
   obtain ⟨self2, hcong, h⟩ := bind_ok_inv h
+  obtain ⟨acknowledged, flightAck, h⟩ := bind_ok_inv h
   have bufStep := (bufBody_iff iR iM self acked sendBuf).mp hbuf
   have edgeStep :=
-    (edgeBody_iff iR iM eR eM (advanceUnaFlight self acknowledged) issNext ack sendBuf self1).mp hedge
+    (edgeBody_iff iR iM eR eM self issNext ack sendBuf self1).mp hedge
   have congStep :=
     (congBody_iff iR iM eR eM self self1 ack acked stamps eceBlock self2).mp hcong
   by_cases hmax : ack >= self2.incarnation.send.max
   · simp only [hmax, ↓reduceIte] at h
-    exact .all_acked hiss hts hte hacked bufStep flightAck edgeStep congStep hmax
-      ((allAckedTimerBody_iff iR iM eR eM self2 out).mp h)
+    exact .all_acked hiss hts hte hacked bufStep edgeStep congStep flightAck hmax
+      ((allAckedTimerBody_iff iR iM eR eM (advanceUnaFlight self2 acknowledged) out).mp h)
   · simp only [hmax, ↓reduceIte] at h
     obtain ⟨rto, hrto, h⟩ := bind_ok_inv h
-    exact .in_flight hiss hts hte hacked bufStep flightAck edgeStep congStep (Nat.lt_of_not_le hmax) hrto
-      ((inFlightTimerBody_iff iR iM eR eM self2
+    exact .in_flight hiss hts hte hacked bufStep edgeStep congStep flightAck (Nat.lt_of_not_le hmax) hrto
+      ((inFlightTimerBody_iff iR iM eR eM (advanceUnaFlight self2 acknowledged)
         (core.num.U64.saturating_add self2.now rto) out).mp h)
 
 /-- Executing `arrive.Conn.advance_una_inner` from a run. -/
@@ -725,12 +718,12 @@ theorem advance_una_inner_of_run {self out : conn.Conn B E} {ack : U64}
     have hge : ack >= self2.incarnation.send.max := hmax
     rw [hiss, bind_ok, hts, bind_ok, hte, bind_ok, hacked, bind_ok]
     rw [(bufBody_iff iR iM self acked sendBuf).mpr hbuf, bind_ok]
-    rw [flightAck, bind_ok]
-    rw [(edgeBody_iff iR iM eR eM (advanceUnaFlight self acknowledged) issNext ack sendBuf self1).mpr
+    rw [(edgeBody_iff iR iM eR eM self issNext ack sendBuf self1).mpr
       hedge, bind_ok]
-    rw [(congBody_iff iR iM eR eM self self1 ack acked stamps eceBlock self2).mpr hcong, bind_ok]
+    rw [(congBody_iff iR iM eR eM self self1 ack acked stamps eceBlock self2).mpr hcong, bind_ok, flightAck,
+      bind_ok]
     simp only [hge, ↓reduceIte]
-    exact (allAckedTimerBody_iff iR iM eR eM self2 out).mpr htimer
+    exact (allAckedTimerBody_iff iR iM eR eM (advanceUnaFlight self2 acknowledged) out).mpr htimer
   | .in_flight (issNext := issNext) (acked := acked) (rto := rto) (sendBuf := sendBuf)
       (self1 := self1) (self2 := self2)
       (iss_next_ok := hiss) (text_start_ok := hts) (text_end_ok := hte)
@@ -740,12 +733,12 @@ theorem advance_una_inner_of_run {self out : conn.Conn B E} {ack : U64}
     have hnot : ¬ (ack >= self2.incarnation.send.max) := Nat.not_le_of_gt hbelow
     rw [hiss, bind_ok, hts, bind_ok, hte, bind_ok, hacked, bind_ok]
     rw [(bufBody_iff iR iM self acked sendBuf).mpr hbuf, bind_ok]
-    rw [flightAck, bind_ok]
-    rw [(edgeBody_iff iR iM eR eM (advanceUnaFlight self acknowledged) issNext ack sendBuf self1).mpr
+    rw [(edgeBody_iff iR iM eR eM self issNext ack sendBuf self1).mpr
       hedge, bind_ok]
-    rw [(congBody_iff iR iM eR eM self self1 ack acked stamps eceBlock self2).mpr hcong, bind_ok]
+    rw [(congBody_iff iR iM eR eM self self1 ack acked stamps eceBlock self2).mpr hcong, bind_ok, flightAck,
+      bind_ok]
     simp only [hnot, ↓reduceIte, hrto, bind_ok]
-    exact (inFlightTimerBody_iff iR iM eR eM self2 (core.num.U64.saturating_add self2.now rto) out).mpr htimer
+    exact (inFlightTimerBody_iff iR iM eR eM (advanceUnaFlight self2 acknowledged) (core.num.U64.saturating_add self2.now rto) out).mpr htimer
 
 /-- The effect lemma of `Conn::advance_una_inner`. -/
 theorem advance_una_inner_effect (self : conn.Conn B E) (ack : U64)

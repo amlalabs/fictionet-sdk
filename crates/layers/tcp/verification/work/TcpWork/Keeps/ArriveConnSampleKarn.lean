@@ -1,6 +1,5 @@
 import TcpWork.Explore.Tactic
-import FictionetLayerTcpCounted.arrive_Conn_observe_rtt
-import TcpWork.Keeps.ArriveConnObserveRtt
+import TcpWork.Keeps.ArriveConnSampleSent
 import FictionetLayerTcpCounted.arrive_Conn_sample_karn
 
 /-! # What `arrive.Conn.sample_karn` keeps of the row's tables -/

@@ -23,7 +23,8 @@ abbrev flightCleared {E : Type _} (self : flight.Flight E) : flight.Flight E :=
     head := 0#usize,
     len := 0#usize,
     tail := { self.tail with packet_len := 0#u64 },
-    fin_packet_len := 0#u64 }
+    fin_packet_len := 0#u64,
+    fin_resent := false }
 
 /-- The effect lemma of `Flight::clear`, the only proof that unfolds it. -/
 theorem flight_clear_eq {E : Type _} (self : flight.Flight E) :

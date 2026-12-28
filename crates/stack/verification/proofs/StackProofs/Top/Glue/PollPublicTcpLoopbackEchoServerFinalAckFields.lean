@@ -77,7 +77,6 @@ structure LoopbackEchoFinalAckFields (row : LoopbackTcpRow)
   congestion : CongestionWf row.incarnation.congestion row.incarnation.cc.cubic
   rttConfig : (RttProofs.config row.incarnation.rtt_config).Valid
   rtt : (RttProofs.tcp row.incarnation.rtt).Bounded
-  emptyFlight : ∀ iss una top text, FlightWf (runsLaw vecTcpStorageLaws) row.flight iss una top text
   noFar : row.incarnation.tw_at_far = false
 
 /-- The reached server row after its six-byte reply, whose send window is still the whole buffer. -/
@@ -118,7 +117,7 @@ structure LoopbackEchoServerAckReadback (before after : LoopbackTcpRow) (window 
   warm : before.incarnation.cold_mask.val &&& conn.COLD_TX.val = 0 → coldTx after = false
   cold : ColdMaskSound after
   sendRing : RingWf (bufLaw vecTcpStorageLaws) after.send_buffer
-  emptyFlight : ∀ iss una top text, FlightWf (runsLaw vecTcpStorageLaws) after.flight iss una top text
+  flight : RowFlightWf (runsLaw vecTcpStorageLaws) after
   sackedEmpty : after.sacked.len = 0#usize
   congestion : CongestionWf after.incarnation.congestion after.incarnation.cc.cubic
   rttConfig : (RttProofs.config after.incarnation.rtt_config).Valid

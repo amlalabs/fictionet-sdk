@@ -1,8 +1,11 @@
+import TcpLayer.Lemmas.Flight.NoText
 import StackProofs.Top.Glue.PollTcpUnsentEmpty
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinWire
 import TcpLayer.Effect.Output.Sent
 import TcpLayer.Effect.Output.AfterFinSent
 import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Lemmas.Flight.FinHistory
+import TcpLayer.Inv.TopInv.RowDefs.PlanningFlightWf
 
 /-! # Native FIN send commit for a drained loopback row -/
 
@@ -19,7 +22,7 @@ private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
 private theorem fin_record_native (f : flight.Flight (alloc.vec.Vec assemble.Run)) :
-    ∃ after, flight.Flight.record_fin eRef eMut f 20#u64 false = ok after ∧
+    ∃ after, flight.Flight.record_fin eRef eMut f 20#u64 false false = ok after ∧
       after.retry_end = f.retry_end ∧
       (after.capacity ≠ 0#usize → after.fin_packet_len = 20#u64 ∧ after.retry_fin = false) := by
   have cap : ∃ ready, EnsureCapacity eRef eMut f ready := by
@@ -28,23 +31,23 @@ private theorem fin_record_native (f : flight.Flight (alloc.vec.Vec assemble.Run
       | none =>
         exact ⟨f, .init marker ((flight_initialize_capacity_effect eRef eMut f f).2 (.no_arena h))⟩
       | some arena =>
-        let ready := { f with capacity := arena.slice.len }
-        exact ⟨ready, .init marker ((flight_initialize_capacity_effect eRef eMut f ready).2
-          (.with_arena h (rfl : eRef.as_ref arena = ok arena.slice)))⟩
+        obtain ⟨half, div, _⟩ := UScalar.div_spec (x := arena.slice.len) (y := 2#usize) (by decide)
+        exact ⟨{ f with capacity := half }, .init marker ((flight_initialize_capacity_effect eRef eMut f _).2
+          (.with_arena h (rfl : eRef.as_ref arena = ok arena.slice) div))⟩
     · exact ⟨f, .ready marker⟩
   obtain ⟨ready, run⟩ := cap
-  refine ⟨flightRecordedFin ready 20#u64 false, (flight_record_fin_effect eRef eMut _ _ _ _).2
+  refine ⟨flightRecordedFin ready 20#u64 false false, (flight_record_fin_effect eRef eMut _ _ _ _ _).2
     (.mk run), ?_, ?_⟩
   · by_cases zero : ready.capacity = 0#usize
-    · rw [flight_recorded_fin_without_capacity _ _ _ zero]
+    · rw [flight_recorded_fin_without_capacity _ _ _ _ zero]
       exact run.retry_fields.upper
-    · rw [flight_recorded_fin_with_capacity _ _ zero]
+    · rw [flight_recorded_fin_with_capacity _ _ _ zero]
       exact run.retry_fields.upper
   · intro configured
     by_cases zero : ready.capacity = 0#usize
-    · rw [flight_recorded_fin_without_capacity _ _ _ zero] at configured
+    · rw [flight_recorded_fin_without_capacity _ _ _ _ zero] at configured
       exact (configured zero).elim
-    · rw [flight_recorded_fin_with_capacity _ _ zero]
+    · rw [flight_recorded_fin_with_capacity _ _ _ zero]
       exact ⟨rfl, rfl⟩
 
 private theorem empty_unsent (row : LoopbackTcpRow) (empty : row.send_buffer.len = 0#usize) :
@@ -111,7 +114,7 @@ structure LoopbackFinSentReadback (before after : LoopbackTcpRow) : Prop where
   nextMax : after.incarnation.send.next = after.incarnation.send.max
   una : after.incarnation.send.una = before.incarnation.send.una
   fin : after.incarnation.send.fin = .Sent before.incarnation.send.next
-  flightCall : flight.Flight.record_fin eRef eMut before.flight 20#u64 false = ok after.flight
+  flightCall : flight.Flight.record_fin eRef eMut before.flight 20#u64 false false = ok after.flight
   retry : after.flight.retry_end = before.flight.retry_end
   r1 : after.incarnation.retrans.r1_advised = before.incarnation.retrans.r1_advised ∨
     after.incarnation.retrans.r1_advised = false
@@ -119,6 +122,26 @@ structure LoopbackFinSentReadback (before after : LoopbackTcpRow) : Prop where
   persist : after.incarnation.timers.persist = seq.FAR
   timeWait : after.incarnation.timers.time_wait = before.incarnation.timers.time_wait
   idleTimer : after.incarnation.timers.idle = before.incarnation.timers.idle
+
+/-- The FIN a drained row sends leaves its packet table well formed. -/
+theorem LoopbackFinSentReadback.flight_wf {before after : LoopbackTcpRow}
+    (frame : LoopbackFinSentReadback before after)
+    (table : TcpLayerTopInv.RowFlightWf (TcpLayerTopInv.runsLaw vecTcpStorageLaws) before)
+    (drained : before.incarnation.send.max = before.incarnation.send.next) :
+    TcpLayerTopInv.RowFlightWf (TcpLayerTopInv.runsLaw vecTcpStorageLaws) after := by
+  have iss : after.send.iss = before.send.iss := by rw [frame.row]
+  have una : after.send.una = before.send.una := frame.una
+  have len : after.send_buffer.len = before.send_buffer.len := by rw [frame.row]
+  have max : before.send.max.val ≤ after.send.max.val := by
+    have step := frame.step
+    rw [← drained] at step
+    exact Nat.le_of_lt (Nat.lt_of_succ_le step.ge)
+  obtain ⟨_, record, valid⟩ := TcpLayerFlight.flight_record_fin_total 20#u64 false false
+    (table.mono max (Nat.le_refl _) id)
+  rw [Result.ok_injective (record.symm.trans frame.flightCall)] at valid
+  unfold TcpLayerTopInv.RowFlightWf TcpLayerTopInv.textStart
+  rw [iss, una, len]
+  exact valid
 
 /-- Commit a native FIN transmission at time zero. The FIN occupies one
 sequence number even though its transmitted text is empty. -/
@@ -206,7 +229,7 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
     rw [after_fin_sent_spec]
     rcases state with h | h <;> simp [cleared, flagRow, stateRow, nextState, h]
   have endStage : SentEndRun bRef bMut eRef eMut cleared plan built.header (sentRepairsFin row plan)
-      stateRow seqNo endSeq := by
+      (decide (plan.seq < row.incarnation.send.max)) stateRow seqNo endSeq := by
     have packet : plan.text + UScalar.cast .U64 built.header = ok 20#u64 := by
       have castLen : UScalar.cast .U64 (20#usize : Usize) = 20#u64 :=
         UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)
@@ -215,12 +238,15 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
       obtain ⟨v, run, val⟩ := Library.ok_of_spec (U64.add_spec (x := 0#u64) (y := 20#u64) (by scalar_tac))
       rwa [show v = 20#u64 from UScalar.eq_of_val_eq (by rw [val]; rfl)] at run
     refine .with_fin (synEnd := seqNo) finFlags (by rw [hasFin]; decide) addZero packet ?_ advanceState ?_ ?_
-    · rw [noRepair]; exact flightRun
+    · rw [noRepair, drainedMax, show decide (plan.seq < row.incarnation.send.next) = false from
+        decide_eq_false (lt_irrefl seqNo.val)]
+      exact flightRun
     · rwa [noSyn]
     · rwa [hasFin]
   let karn := sentKarnValue stateRow plan.seq endSeq row.incarnation.send.max 0#u64
   have karnShape : karn = stateRow ∨ karn =
-      { stateRow with incarnation.karn := { seq := endSeq, sent_at := 0#u64, active := true } } := by
+      { stateRow with incarnation.karn := { stateRow.incarnation.karn with
+          seq := endSeq, sent_at := 0#u64, active := true } } := by
     unfold karn sentKarnValue
     rw [drainedMax, show plan.seq = seqNo from rfl, ite_eq_right (lt_irrefl _)]
     split <;> simp
@@ -296,7 +322,7 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
       (.skip (fun h => (by decide : ¬ ((0#u64 : U64) > 0#u64)) h.2))
       (.no_resend resend) (.off (by unfold alive.Conn.idle_on; rw [idle])) endStage
       (.karn endNe (sent_karn_eq bRef bMut eRef eMut stateRow plan.seq endSeq row.incarnation.send.max 0#u64))
-      (.small_text (by rw [karnMax]; exact endGt) (by change ¬ ((0#u64 : U64) > 16#u64); decide)) ackStage retrans
+      .no_text ackStage retrans
       (.skip (Or.inr (Or.inr warm6))) tailRun
   have preserve9 :
       sent9.incarnation.send = pre.incarnation.send ∧
@@ -443,7 +469,7 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
       una := by rw [send9]; exact preUna
       fin := fin9
       flightCall := by
-        change flight.Flight.record_fin eRef eMut row.flight 20#u64 false = ok sent9.flight
+        change flight.Flight.record_fin eRef eMut row.flight 20#u64 false false = ok sent9.flight
         rw [flight9, karnFlight]
         exact flightRun
       retry := by

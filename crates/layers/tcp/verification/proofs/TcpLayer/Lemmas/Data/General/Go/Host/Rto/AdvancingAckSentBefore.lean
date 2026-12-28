@@ -76,7 +76,8 @@ open TcpLayerTopCloseArriveAckSpec TcpLayerTopDataGeneralGoAckObs
 open TcpLayerTopDataGeneralGoLog TcpLayerTopDataProcBurst TcpLayerTopDataProcBurstObs
   TcpLayerTopFrame in
 
-private theorem observed_rto_range (before after : fictionet_core.rtt.Tcp)
+/-- An observation's timeout stays within the configured minimum and maximum. -/
+theorem observed_rto_range (before after : fictionet_core.rtt.Tcp)
     (cfg : fictionet_core.rtt.TcpConfig) (valid : (RttProofs.config cfg).Valid)
     (sample : RttSpec.Tcp.Sample)
     (config : cfg =
@@ -101,17 +102,18 @@ open TcpLayerTopCloseArriveAckSpec in
 theorem rto_range_of_ack_observation {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {c row : conn.Conn B E} {sg : arrive.Seg} {ack : U64}
+    {c row : conn.Conn B E} {sg : arrive.Seg} {una ack : U64}
     {valid : (RttProofs.config c.rtt_config).Valid}
-    (observation : AckRttObservation iR iM eR eM c sg.stamps ack row.rtt valid)
+    (observation : AckRttObservation iR iM eR eM c sg.stamps una ack row.rtt valid)
+    (clock : c.now.val < seq.FAR.val)
     (config : c.rtt_config =
       { granularity := 1#u64, initial_rto := 1000#u64,
         minimum := 1000#u64, maximum := some 60000#u64 })
     (floor : 1000 ≤ c.rtt.rto.val) (cap : c.rtt.rto.val ≤ 60000) :
     1000 ≤ row.rtt.rto.val ∧ row.rtt.rto.val ≤ 60000 := by
   obtain ⟨tv, native, _⟩ := TcpLayerTopCloseSpec.tx_tsval_spec iR iM eR eM c
-  have sample := observation tv native
-  cases chosen : ackRttSample c sg.stamps ack tv with
+  have sample := observation clock tv native
+  cases chosen : ackRttSample eR eM c sg.stamps una ack tv with
   | none =>
     simp only [chosen] at sample
     rw [sample]
@@ -181,7 +183,7 @@ theorem go_slice_rto_range {B E : Type}
       hkf1.adv_state lift hest advancing
     have observation := ((TcpLayerTopDataGeneralGoTakesText.advKept_ack_adv lwB lwE env hgo
       ⟨hstate, hkf1⟩ lift range (fun _ => synAcked)).1 synAcked advancing).2
-    exact rto_range_of_ack_observation (sg := sg) observation config floor cap
+    exact rto_range_of_ack_observation (sg := sg) observation env.clock_far config floor cap
   · rw [(TcpLayerTopDataGeneralGoTakesText.takesText_ack_same lwB lwE env hest hgo hkf1 lift
       advancing).1.1]
     exact ⟨floor, cap⟩
@@ -205,16 +207,16 @@ theorem advancing_ack_rto_sync_without_sample {B E : Type}
     (beforeEstablished : established inc.agreed inc.proto = true)
     (afterEstablished : established inc.agreed (inc.proto ++ [.received x]) = true)
     (reaction : ∀ e ∈ es, ReactEntry e) (noSamples : ∀ e ∈ es, e.isRtt = false)
-    (observation : AckRttObservation iR iM eR eM c stamps ack row.rtt valid)
-    (tsval : conn.Conn.tx_tsval iR iM eR eM c = ok tv)
-    (selected : ackRttSample c stamps ack tv = none)
+    (observation : AckRttObservation iR iM eR eM c stamps c.incarnation.send.una ack row.rtt valid)
+    (clock : c.now.val < seq.FAR.val) (tsval : conn.Conn.tx_tsval iR iM eR eM c = ok tv)
+    (selected : ackRttSample eR eM c stamps c.incarnation.send.una ack tv = none)
     (contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate) :
     let logged := procInc inc (.received x m :: es)
     Fld.holds deviceMtu lwB lwE l' nm' row logged .rto_sync ∧
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto logged.agreed (entries logged.log)).estimate := by
-  have native := observation tv tsval
+  have native := observation clock tv tsval
   rw [selected] at native
   exact rto_sync_receive_react_no_sample matched four beforeEstablished afterEstablished
     reaction noSamples native contained

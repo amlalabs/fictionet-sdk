@@ -3,8 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.congestion_NO_RTT
-public import FictionetLayerTcp.Groups.arrive_Conn_observe_rtt
+public import FictionetLayerTcp.Groups.arrive_Conn_sample_sent
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,38 +31,18 @@ def arrive.Conn.sample_karn
   assemble.Run)) (self : conn.Conn B E) :
   Result (Std.U64 × (conn.Conn B E))
   := do
-  if self.now < self.incarnation.karn.sent_at
-  then
-    ok (congestion.NO_RTT,
-      {
-        self
-          with
-          incarnation :=
-            {
-              self.incarnation
-                with
-                karn := { self.incarnation.karn with active := false }
-            }
-      })
-  else
-    arrive.Conn.observe_rtt coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
-      {
-        self
-          with
-          incarnation :=
-            {
-              self.incarnation
-                with
-                karn := { self.incarnation.karn with active := false }
-            }
-      }
-      {
-        sent_at := self.incarnation.karn.sent_at,
-        acknowledged_at := self.now,
-        retransmitted := false,
-        timestamp_disambiguated := false
-      }
+  arrive.Conn.sample_sent coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+    coreconvertAsMutESliceRunInst
+    {
+      self
+        with
+        incarnation :=
+          {
+            self.incarnation
+              with
+              karn := { self.incarnation.karn with active := false }
+          }
+    } self.incarnation.karn.sent_at
 
 end fictionet_layer_tcp

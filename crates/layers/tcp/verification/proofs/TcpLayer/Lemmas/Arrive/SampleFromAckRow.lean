@@ -27,54 +27,55 @@ theorem sampled_karn (y : conn.Conn B E) (pass : Bool) (r : U64) :
   unfold TcpEffect.sampled
   split <;> rfl
 
+/-- Karn's record after this end's own clock was asked: `measured` may move, and the timer stays
+on exactly when it was on, past SEG.ACK. -/
+theorem sample_own_clock_karn (x d : conn.Conn B E) (una ack r : U64)
+    (h : arrive.Conn.sample_own_clock iR iM eR eM x una ack = ok (r, d)) :
+    ∃ kact k, d.incarnation.karn = { x.incarnation.karn with active := kact, measured := k } ∧
+      (kact = true ↔ x.incarnation.karn.active = true ∧ ack.val < x.incarnation.karn.seq.val) := by
+  have skipped (skip : TcpEffect.KarnSkips x ack) :
+      x.incarnation.karn.active = true ↔
+        x.incarnation.karn.active = true ∧ ack.val < x.incarnation.karn.seq.val :=
+    ⟨fun active => ⟨active, skip.resolve_left (by rw [active]; exact Bool.noConfusion)⟩, fun h => h.1⟩
+  cases (TcpEffect.sample_own_clock_effect iR iM eR eM x d una ack r).mp h with
+  | timed _ reached sample =>
+    obtain ⟨_, _, k, rfl⟩ := ((TcpEffect.sample_karn_effect iR iM eR eM x d r).mp sample).changes
+    exact ⟨false, k, rfl, ⟨nofun, fun h => absurd h.2 (Nat.not_lt.mpr reached)⟩⟩
+  | passed skip | resent skip => exact ⟨_, _, rfl, skipped skip⟩
+  | fresh skip _ _ _ sample =>
+    obtain ⟨_, _, k, rfl⟩ := ((TcpEffect.sample_sent_effect iR iM eR eM x d _ r).mp sample).changes
+    exact ⟨_, k, rfl, skipped skip⟩
+
 /-- The row after `sample_from_ack`: the estimator, the least sample, Karn's
-flag and the congestion state (`hyAcked`) change; Karn's flag stays on exactly
+record and the congestion state (`hyAcked`) change; Karn's flag stays on exactly
 when it was on, past SEG.ACK. -/
-theorem sample_from_ack_row (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
-    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
-    ∃ (t : fictionet_core.rtt.Tcp) (m : Option U64) (kact : Bool) (p : Bool) (r : Option U64),
+theorem sample_from_ack_row (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (una ack : U64)
+    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps una ack = ok d) :
+    ∃ (t : fictionet_core.rtt.Tcp) (m : Option U64) (kact : Bool) (k : U64) (p : Bool) (r : Option U64),
       d = { x with
         incarnation.rtt := t, incarnation.min_rtt_sample := m,
-        incarnation.karn := { x.incarnation.karn with active := kact },
+        incarnation.karn := { x.incarnation.karn with active := kact, measured := k },
         incarnation.congestion :=
           TcpEffect.hyAcked x.incarnation.congestion ack x.incarnation.send.max p r } ∧
       (kact = true ↔ x.incarnation.karn.active = true ∧ ack.val < x.incarnation.karn.seq.val) := by
-  obtain ⟨p, r, hr⟩ := TcpEffect.sample_from_ack_congestion iR iM eR eM x d stamps ack h
-  refine ⟨d.incarnation.rtt, d.incarnation.min_rtt_sample, d.incarnation.karn.active, p, r, ?_, ?_⟩
-  · rw [← hr]
-    cases (TcpEffect.sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
-    | echoed _ _ _ _ sample =>
-      obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_changes iR iM eR eM _ _ _ _ sample
-      unfold TcpEffect.sampled
-      split <;> rfl
-    | unechoed => rfl
-    | timed _ _ _ sample =>
-      obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_karn_changes iR iM eR eM _ _ _ sample
-      unfold TcpEffect.sampled
-      split <;> rfl
-    | untimed => rfl
-  · have skipped : (x.incarnation.karn.active = false ∨ ack < x.incarnation.karn.seq) →
-        (x.incarnation.karn.active = true ↔
-          x.incarnation.karn.active = true ∧ ack.val < x.incarnation.karn.seq.val) := by
-      intro skip
-      refine ⟨fun k => ⟨k, ?_⟩, fun h => h.1⟩
-      rcases skip with s | s
-      · rw [k] at s; cases s
-      · exact s
-    cases (TcpEffect.sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
-    | echoed _ skip _ _ sample =>
-      obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_changes iR iM eR eM _ _ _ _ sample
-      rw [sampled_karn]; exact skipped skip
-    | unechoed _ skip _ _ => exact skipped skip
-    | timed _ _ reached sample =>
-      obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_karn_changes iR iM eR eM _ _ _ sample
+  obtain ⟨p, r, congestion⟩ := TcpEffect.sample_from_ack_congestion iR iM eR eM x d stamps una ack h
+  obtain ⟨t, m, _, row⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM x d stamps una ack h
+  have ⟨kact, k, karn, kept⟩ : ∃ kact k,
+      d.incarnation.karn = { x.incarnation.karn with active := kact, measured := k } ∧
+      (kact = true ↔ x.incarnation.karn.active = true ∧ ack.val < x.incarnation.karn.seq.val) := by
+    cases (TcpEffect.sample_from_ack_effect iR iM eR eM x d stamps una ack).mp h with
+    | own _ sample =>
       rw [sampled_karn]
-      constructor
-      · intro k; cases k
-      · intro h
-        have : x.incarnation.karn.seq.val ≤ ack.val := reached
-        have := h.2
-        omega
-    | untimed _ skip _ => exact skipped skip
+      exact sample_own_clock_karn iR iM eR eM (TcpEffect.rounded x ack _) _ una ack _ sample
+    | echoed _ none _ _ sample =>
+      obtain ⟨kact, _, karn, kept⟩ :=
+        sample_own_clock_karn iR iM eR eM (TcpEffect.rounded x ack _) _ una ack _ none
+      obtain ⟨_, _, k, rfl⟩ := TcpEffect.sample_changes iR iM eR eM _ _ _ _ sample
+      rw [sampled_karn]
+      exact ⟨kact, k, by simp only [karn]; rfl, kept⟩
+  refine ⟨t, m, kact, k, p, r, ?_, kept⟩
+  rw [← karn, ← congestion]
+  conv_lhs => rw [row]
+  rw [row]
 
 end TcpLayerArriveSample

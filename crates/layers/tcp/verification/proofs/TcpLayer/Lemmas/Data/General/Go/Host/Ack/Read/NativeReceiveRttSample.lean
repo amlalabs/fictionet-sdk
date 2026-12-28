@@ -84,7 +84,7 @@ theorem advancing_ack_send_readback {B E : Type}
     (c.send.iss.val < c.send.una.val →
       TcpLayerTopCloseArriveAckSyncSpec.AckAdvancingKarn c after ack ∧
         TcpLayerTopCloseArriveAckSpec.AckRttObservation iR iM eR eM
-          c seg.stamps ack after.rtt env.rtt_valid) := by
+          c seg.stamps c.incarnation.send.una ack after.rtt env.rtt_valid) := by
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le

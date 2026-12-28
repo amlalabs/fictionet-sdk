@@ -2,8 +2,8 @@
 module
 public import FictionetLayerTcp.Groups.flight_write_parts_loop
 import all FictionetLayerTcp.Groups.flight_write_parts_loop
-public import FictionetLayerTcpCounted.flight_PacketRun_pack
 public import FictionetLayerTcpCounted.flight_index
+public import FictionetLayerTcpCounted.flight_store
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -18,8 +18,7 @@ namespace fictionet_layer_tcp.Counted
 
 def flight.write_parts_loop
   (groups : Slice assemble.Run) (head : Std.Usize) (capacity : Std.Usize)
-  (parts : Slice flight.PacketRun) (una : Std.U64) («at» : Std.Usize)
-  (j : Std.Usize) :
+  (parts : Slice flight.PacketRun) («at» : Std.Usize) (j : Std.Usize) :
   C (Slice assemble.Run)
   := counted_do
   let i := Slice.len parts
@@ -31,36 +30,34 @@ def flight.write_parts_loop
       if part.start < part.end
       then
         counted_do
-        let r ← flight.PacketRun.pack part una
         let i1 ← flight.index head capacity «at»
-        let s ← _root_.Counted.lift (Slice.update groups i1 r)
+        let groups2 ← flight.store groups i1 part
         let at2 ← _root_.Counted.lift («at» + 1#usize)
-        _root_.Counted.C.pure (s, at2)
+        _root_.Counted.C.pure (groups2, at2)
       else _root_.Counted.C.pure (groups, «at»)
     let j1 ← _root_.Counted.lift (j + 1#usize)
-    flight.write_parts_loop groups1 head capacity parts una at1 j1
+    flight.write_parts_loop groups1 head capacity parts at1 j1
   else _root_.Counted.C.pure groups
 partial_fixpoint
 
 def flight.write_parts
   (groups : Slice assemble.Run) (head : Std.Usize) (capacity : Std.Usize)
-  (first : Std.Usize) (parts : Slice flight.PacketRun) (una : Std.U64) :
+  (first : Std.Usize) (parts : Slice flight.PacketRun) :
   C (Slice assemble.Run)
   := counted_do
   _root_.Counted.tick.{0}
-  flight.write_parts_loop groups head capacity parts una first 0#usize
+  flight.write_parts_loop groups head capacity parts first 0#usize
 
 theorem flight.write_parts_loop.up
   (groups : Slice assemble.Run) (head : Std.Usize) (capacity : Std.Usize)
-  (parts : Slice flight.PacketRun) (una : Std.U64) («at» : Std.Usize)
-  (j : Std.Usize)  :
-    Up (fictionet_layer_tcp.flight.write_parts_loop groups head capacity parts una «at» j) (flight.write_parts_loop groups head capacity parts una «at» j) := by
-  have := @fictionet_layer_tcp.Counted.flight.PacketRun.pack.up
+  (parts : Slice flight.PacketRun) («at» : Std.Usize) (j : Std.Usize)  :
+    Up (fictionet_layer_tcp.flight.write_parts_loop groups head capacity parts «at» j) (flight.write_parts_loop groups head capacity parts «at» j) := by
   have := @fictionet_layer_tcp.Counted.flight.index.up
+  have := @fictionet_layer_tcp.Counted.flight.store.up
   apply (up_iff_okThen _ _).mpr
   revert groups «at» j
   apply fictionet_layer_tcp.flight.write_parts_loop.fixpoint_induct (motive := fun countedF => ∀ groups «at» j,
-    OkThen (countedF groups «at» j) (fun countedR => ∃ countedC, (flight.write_parts_loop groups head capacity parts una «at» j).run = ok (countedR, countedC)))
+    OkThen (countedF groups «at» j) (fun countedR => ∃ countedC, (flight.write_parts_loop groups head capacity parts «at» j).run = ok (countedR, countedC)))
   · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -73,15 +70,14 @@ theorem flight.write_parts_loop.up
 
 theorem flight.write_parts_loop.down
   (groups : Slice assemble.Run) (head : Std.Usize) (capacity : Std.Usize)
-  (parts : Slice flight.PacketRun) (una : Std.U64) («at» : Std.Usize)
-  (j : Std.Usize)  :
-    Down (fictionet_layer_tcp.flight.write_parts_loop groups head capacity parts una «at» j) (flight.write_parts_loop groups head capacity parts una «at» j) := by
-  have := @fictionet_layer_tcp.Counted.flight.PacketRun.pack.down
+  (parts : Slice flight.PacketRun) («at» : Std.Usize) (j : Std.Usize)  :
+    Down (fictionet_layer_tcp.flight.write_parts_loop groups head capacity parts «at» j) (flight.write_parts_loop groups head capacity parts «at» j) := by
   have := @fictionet_layer_tcp.Counted.flight.index.down
+  have := @fictionet_layer_tcp.Counted.flight.store.down
   apply (down_iff_okThen _ _).mpr
   revert groups «at» j
   apply flight.write_parts_loop.fixpoint_induct (motive := fun countedG => ∀ groups «at» j,
-    OkThen (countedG groups «at» j).run (fun countedP => fictionet_layer_tcp.flight.write_parts_loop groups head capacity parts una «at» j = ok countedP.1))
+    OkThen (countedG groups «at» j).run (fun countedP => fictionet_layer_tcp.flight.write_parts_loop groups head capacity parts «at» j = ok countedP.1))
   · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -94,31 +90,30 @@ theorem flight.write_parts_loop.down
 
 theorem flight.write_parts_loop.erase
   (groups : Slice assemble.Run) (head : Std.Usize) (capacity : Std.Usize)
-  (parts : Slice flight.PacketRun) (una : Std.U64) («at» : Std.Usize)
-  (j : Std.Usize)  :
-    Erases (fictionet_layer_tcp.flight.write_parts_loop groups head capacity parts una «at» j) (flight.write_parts_loop groups head capacity parts una «at» j) :=
-  Erases.of (flight.write_parts_loop.up groups head capacity parts una «at» j) (flight.write_parts_loop.down groups head capacity parts una «at» j)
+  (parts : Slice flight.PacketRun) («at» : Std.Usize) (j : Std.Usize)  :
+    Erases (fictionet_layer_tcp.flight.write_parts_loop groups head capacity parts «at» j) (flight.write_parts_loop groups head capacity parts «at» j) :=
+  Erases.of (flight.write_parts_loop.up groups head capacity parts «at» j) (flight.write_parts_loop.down groups head capacity parts «at» j)
 
 theorem flight.write_parts.up
   (groups : Slice assemble.Run) (head : Std.Usize) (capacity : Std.Usize)
-  (first : Std.Usize) (parts : Slice flight.PacketRun) (una : Std.U64)  :
-    Up (fictionet_layer_tcp.flight.write_parts groups head capacity first parts una) (flight.write_parts groups head capacity first parts una) := by
+  (first : Std.Usize) (parts : Slice flight.PacketRun)  :
+    Up (fictionet_layer_tcp.flight.write_parts groups head capacity first parts) (flight.write_parts groups head capacity first parts) := by
   have := @fictionet_layer_tcp.Counted.flight.write_parts_loop.up
   unfold fictionet_layer_tcp.flight.write_parts flight.write_parts
   count_walk
 
 theorem flight.write_parts.down
   (groups : Slice assemble.Run) (head : Std.Usize) (capacity : Std.Usize)
-  (first : Std.Usize) (parts : Slice flight.PacketRun) (una : Std.U64)  :
-    Down (fictionet_layer_tcp.flight.write_parts groups head capacity first parts una) (flight.write_parts groups head capacity first parts una) := by
+  (first : Std.Usize) (parts : Slice flight.PacketRun)  :
+    Down (fictionet_layer_tcp.flight.write_parts groups head capacity first parts) (flight.write_parts groups head capacity first parts) := by
   have := @fictionet_layer_tcp.Counted.flight.write_parts_loop.down
   unfold fictionet_layer_tcp.flight.write_parts flight.write_parts
   count_walk
 
 theorem flight.write_parts.erase
   (groups : Slice assemble.Run) (head : Std.Usize) (capacity : Std.Usize)
-  (first : Std.Usize) (parts : Slice flight.PacketRun) (una : Std.U64)  :
-    Erases (fictionet_layer_tcp.flight.write_parts groups head capacity first parts una) (flight.write_parts groups head capacity first parts una) :=
-  Erases.of (flight.write_parts.up groups head capacity first parts una) (flight.write_parts.down groups head capacity first parts una)
+  (first : Std.Usize) (parts : Slice flight.PacketRun)  :
+    Erases (fictionet_layer_tcp.flight.write_parts groups head capacity first parts) (flight.write_parts groups head capacity first parts) :=
+  Erases.of (flight.write_parts.up groups head capacity first parts) (flight.write_parts.down groups head capacity first parts)
 
 end fictionet_layer_tcp.Counted

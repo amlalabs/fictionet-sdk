@@ -66,24 +66,14 @@ theorem set_retransmit_keeps (x d : conn.Conn B E) (t : U64)
   rewrite [conn.Conn.set_retransmit_eq] at h
   rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-theorem sample_keeps (x d : conn.Conn B E) (echo : U32) (r : U64)
-    (h : arrive.Conn.sample iR iM eR eM x echo = ok (r, d)) : Keeps d x := by
-  obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_changes iR iM eR eM _ _ _ _ h
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
 theorem refresh_cold_mask_keeps (c d : conn.Conn B E)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM c = ok d) : Keeps d c := by
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM c d h
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-theorem sample_karn_keeps (x d : conn.Conn B E) (r : U64)
-    (h : arrive.Conn.sample_karn iR iM eR eM x = ok (r, d)) : Keeps d x := by
-  obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_karn_changes iR iM eR eM _ _ _ h
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-theorem sample_from_ack_keeps (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
-    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) : Keeps d x := by
-  obtain ⟨_, _, _, e⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM x d stamps ack h
+theorem sample_from_ack_keeps (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (una ack : U64)
+    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps una ack = ok d) : Keeps d x := by
+  obtain ⟨_, _, _, e⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM x d stamps _ ack h
   rw [e]
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -131,7 +121,7 @@ theorem advance_una_cold_keeps (x d : conn.Conn B E) (una ack acked : U64)
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  have sampleKeeps := sample_from_ack_keeps iR iM eR eM _ _ _ _ hx1
+  have sampleKeeps := sample_from_ack_keeps iR iM eR eM _ _ _ _ _ hx1
   obtain ⟨⟨r1, fast⟩, _, h⟩ := bind_ok_inv h
   dsimp only at h
   obtain ⟨ep, epRun, h⟩ := bind_ok_inv h
@@ -186,49 +176,30 @@ theorem left_handshake_edge_keeps (x d : conn.Conn B E) (una ack : U64)
 theorem advance_una_inner_full_keeps (x d : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32))
     (ece : Bool) (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps ece = ok d) :
     Keeps d x := by
-  unfold arrive.Conn.advance_una_inner at h
-  obtain ⟨⟨f, fa⟩, hf, h⟩ := bind_ok_inv h
-  have hf_eq : f = x.send.fin := by
-    cases hx : x.send.fin <;> simp only [hx] at hf <;> obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hf) <;>
-      rfl
-  subst hf_eq
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨x0, hx0, h⟩ := bind_ok_inv h
-  have h0 : Keeps x0 x := by
-    split at hx0
-    · exact (left_handshake_edge_keeps iR iM eR eM _ _ _ _ hx0).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · rw [← ok_inj hx0]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  have h1 : Keeps x1 x := by
-    refine Keeps.trans ?_ h0
-    split at hx1
-    · exact (advance_una_cold_keeps iR iM eR eM _ _ _ _ _ _ _ hx1 :)
-    · obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
-      have r := sample_from_ack_keeps iR iM eR eM _ _ _ _ hx2
-      obtain ⟨⟨_, _⟩, _, hx1⟩ := bind_ok_inv hx1
-      simp only [uncurry_apply_pair] at hx1
-      split at hx1
-      · exact (recovery_ack_keeps iR iM eR eM _ _ _ _ hx1).trans r
-      · obtain ⟨_, _, hx1⟩ := bind_ok_inv hx1
-        rw [← ok_inj hx1]; exact r
-  simp only [TcpEffect.allAckedDue_eq, TcpEffect.inFlightDue_eq, bind_ok, uncurry_apply_pair] at h
-  split at h
-  · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-    have r := set_retransmit_keeps iR iM eR eM _ _ _ hx2
-    rw [← ok_inj h]; exact r.trans h1
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-    have h2 : Keeps x2 x := by
-      exact (set_retransmit_keeps iR iM eR eM _ _ _ hx2).trans h1
-    rw [← ok_inj h]; exact h2
+  have edge {issNext : U64} {sendBuf : ring.Ring B} {entered : conn.Conn B E}
+      (step : TcpEffect.AdvanceUnaHandshake iR iM eR eM x issNext ack sendBuf entered) :
+      Keeps entered x := by
+    cases step with
+    | left_edge _ run =>
+      exact (left_handshake_edge_keeps iR iM eR eM _ _ _ _ run).trans
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    | past_edge _ => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have congestion {entered out : conn.Conn B E} {acked : U64}
+      (step : TcpEffect.AdvanceUnaCongestion iR iM eR eM x entered ack acked stamps ece out) :
+      Keeps out entered := by
+    cases step with
+    | cold _ run => exact advance_una_cold_keeps iR iM eR eM _ _ _ _ _ _ _ run
+    | fast _ _ sample _ run =>
+      exact (recovery_ack_keeps iR iM eR eM _ _ _ _ run).trans
+        (sample_from_ack_keeps iR iM eR eM _ _ _ _ _ sample)
+    | open_ack _ _ sample _ _ => exact (sample_from_ack_keeps iR iM eR eM _ _ _ _ _ sample :)
+  cases (TcpEffect.advance_una_inner_effect iR iM eR eM x ack stamps ece d).mp h with
+  | all_acked _ _ _ _ _ entered counted _ _ timer =>
+    obtain ⟨set⟩ := timer
+    exact (set_retransmit_keeps iR iM eR eM _ _ _ set).trans ((congestion counted).trans (edge entered))
+  | in_flight _ _ _ _ _ entered counted _ _ _ timer =>
+    obtain ⟨set⟩ := timer
+    exact (set_retransmit_keeps iR iM eR eM _ _ _ set).trans ((congestion counted).trans (edge entered))
 
 theorem advance_una_inner_keeps (x d : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32))
     (ece : Bool) (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps ece = ok d) :

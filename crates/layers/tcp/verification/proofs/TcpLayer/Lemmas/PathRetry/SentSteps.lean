@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.PathRetry.Record
+import TcpLayer.Lemmas.PathRetry.SentPackets
 import TcpLayer.Lemmas.PathRetry.Resent
 import TcpLayer.Lemmas.PathRetry.RecordFin
 import TcpLayer.Lemmas.Flight.SentTrace
@@ -6,8 +7,6 @@ import TcpLayer.Lemmas.Flight.Groups
 import TcpLayer.Lemmas.Flight.Repair
 import TcpLayer.Lemmas.Flight.Retransmit
 import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Flight.Record
-import TcpLayer.Effect.Flight.SmallestMss
 
 /-! # The three table writes of a sent segment, one at a time
 
@@ -15,13 +14,13 @@ import TcpLayer.Effect.Flight.SmallestMss
 the repair or resend of data below SND.MAX, the FIN packet, and the record
 of data at or past SND.MAX. For each stage this file gives what the path
 retry reads: `SentKeeps`, the origin of every group
-(`PacketReplacementOrigin`), the pending mark and the table's
-well-formedness. `TcpLayer.Lemmas.PathRetry.SentTable` joins them. -/
+(`PacketReplacementOrigin`), the pending mark, the table's
+well-formedness and the packets with a send time. `TcpLayer.Lemmas.PathRetry.SentTable` joins them. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpEffect TcpLayerTopInv
-open TcpLayerFlight (FlightRecordPost PacketReplacementOrigin SentFinWrite)
+open TcpLayerFlight (FlightRecordPost HasPacket PacketReplacementOrigin SentFinWrite mem_flightGroups)
 
 set_option autoImplicit false
 
@@ -99,24 +98,23 @@ theorem origin_join {law : PoolProofs.Lawful eR eM} {before between after : flig
     · exact Or.inr ⟨gap k pos old oldLow oldHigh out1 out2, k, old, oldLow, oldHigh,
         midLen.trans oldLen⟩
 
-/-- The origin of the groups after a recorded packet `[start, finish)` at or
-past every stored group. -/
+/-- The origin of the groups after a recorded packet at or past every stored group. -/
 theorem FlightRecordPost.packetOrigin {law : PoolProofs.Lawful eR eM}
-    {before after : flight.Flight E} {start finish packetLen : Nat}
-    (post : FlightRecordPost law before after start finish packetLen)
-    (ends : ∀ k, k < before.len.val → (flightGroupAt law before k).2.1 ≤ start)
-    (length : packetLen ≤ finish - start) :
-    PacketReplacementOrigin law before after start finish := by
+    {before after : flight.Flight E} {packet : flight.PacketRun}
+    (post : FlightRecordPost law before after packet)
+    (ends : ∀ k, k < before.len.val → (flightGroupAt law before k).2.1 ≤ packet.start.val)
+    (length : packet.packet_len.val ≤ packet.end.val - packet.start.val) :
+    PacketReplacementOrigin law before after packet.start.val packet.end.val := by
   intro i pos present
   dsimp only
   intro low high
   have origin := post.group_origin i present
   dsimp only at origin
-  rcases origin with ⟨k, old, lo, sameEnd, sameLen⟩ |
-    ⟨k, old, sameStart, priorEnd, groupEnd, sameLen, isLen⟩ | whole
-  · have stop := ends k old
-    exact Or.inr ⟨by omega, k, old, by omega, by omega, by omega⟩
-  · by_cases earlier : pos < start
+  rcases origin with ⟨k, old, same⟩ | ⟨k, old, sameStart, priorEnd, groupEnd, sameLen, isLen⟩ | whole
+  · rw [same] at low high ⊢
+    have stop := ends k old
+    exact Or.inr ⟨by omega, k, old, low, high, Nat.le_refl _⟩
+  · by_cases earlier : pos < packet.start.val
     · exact Or.inr ⟨Or.inl earlier, k, old, by omega, by omega, by omega⟩
     · exact Or.inl ⟨by omega, by omega, by omega⟩
   · rw [whole] at low high ⊢
@@ -133,7 +131,6 @@ theorem sent_repair_table {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E}
     (pending : PendingWf law row.flight row.incarnation.send.max.val)
     (marked : row.flight.pending_packet_end ≠ 0#u64 → row.flight.retry_end ≠ 0#u64)
     (maxInRange : row.incarnation.send.max.val < seq.LIMIT.val)
-    (room : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826)
     (added : plan.seq + plan.text = ok dataEnd)
     (fits : plan.text.val ≤ row.incarnation.agreed.send_mss.val)
     (small : plan.text.val ≤ 65535)
@@ -149,7 +146,9 @@ theorem sent_repair_table {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E}
         (min dataEnd.val row.incarnation.send.max.val) ∧
       PendingWf law stored row.incarnation.send.max.val ∧
       FlightWf law stored row.incarnation.send.iss.val row.incarnation.send.una.val
-        row.incarnation.send.max.val textBound := by
+        row.incarnation.send.max.val textBound ∧
+      PacketsKept law row.flight stored plan.seq.val
+        (min dataEnd.val row.incarnation.send.max.val) := by
   have dataValue : dataEnd.val = plan.seq.val + plan.text.val := Library.add_val added
   match run with
   | .skip (no_retx := skipped) .. =>
@@ -161,7 +160,8 @@ theorem sent_repair_table {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E}
         omega
       · omega
     refine ⟨.unwritten marked (fun pos _ selectable => outside pos (selectable.below wf)),
-      origin_unwritten (fun i pos present _ high => outside pos ?_), pending, wf⟩
+      origin_unwritten (fun i pos present _ high => outside pos ?_), pending, wf,
+      fun packet => ⟨packet, fun pos _ high => outside pos (high.trans_le (packet.bounds wf).2.2.1)⟩⟩
     obtain ⟨_, _, _, _, groupEnd, _⟩ := wf.groups_wf i present
     omega
   | .repaired (repEnd := repEnd) (cond := cond) (end_ok := endOk) (repaired_ok := repaired) .. =>
@@ -177,8 +177,7 @@ theorem sent_repair_table {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E}
     have finishEq : min dataEnd.val row.incarnation.send.max.val = dataEnd.val := by omega
     rw [finishEq]
     obtain ⟨result, actual, resultWf, _, cutOf⟩ := TcpLayerFlight.flight_repaired_total wf maxInRange
-      row.incarnation.send.una plan.seq dataEnd row.incarnation.agreed.send_mss
-      (by omega) (by omega)
+      row.incarnation.send.una plan.seq dataEnd row.incarnation.agreed.send_mss (by omega)
     have sameTable : stored = result := Library.ok_inj (repaired.symm.trans actual)
     subst sameTable
     have selected := TcpLayerFlight.plan_path_retry_data_in_packet wf maxInRange chosen positive
@@ -191,7 +190,7 @@ theorem sent_repair_table {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E}
     obtain ⟨keeps, pendingAfter⟩ := RepairedCut.sentKeeps (una := row.incarnation.send.una.val)
       (mss := row.incarnation.agreed.send_mss.val) cut wf pending (by omega) (by omega) running
       ⟨i, present, groupStart, by omega, by rw [dataValue]; exact why⟩
-    exact ⟨keeps, cut.groups.packetOrigin, pendingAfter, resultWf⟩
+    exact ⟨keeps, cut.groups.packetOrigin, pendingAfter, resultWf, PacketsKept.of_once cut.once⟩
   | .retransmitted (repEnd := repEnd) (retxEnd := retxEnd) (before_max := beforeMax)
       (has_text := hasText) (end_ok := endOk) (min_ok := minOk) (retrans_ok := resent) .. =>
     have same : dataEnd = repEnd := Library.ok_inj (added.symm.trans endOk)
@@ -206,7 +205,7 @@ theorem sent_repair_table {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E}
     rw [← stop]
     have bound := dataBound positive
     obtain ⟨result, actual, resultWf, cutOf⟩ := TcpLayerFlight.flight_retransmitted_total wf
-      maxInRange plan.seq retxEnd row.incarnation.send.una (by omega) (by omega) (by omega)
+      maxInRange plan.seq retxEnd row.incarnation.send.una (by omega) (by omega)
       (by omega) (textPastIss positive)
     have sameTable : stored = result := Library.ok_inj (resent.symm.trans actual)
     subst sameTable
@@ -214,40 +213,46 @@ theorem sent_repair_table {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E}
     obtain ⟨keeps, pendingAfter⟩ := RetransmittedCut.sentKeeps
       (una := row.incarnation.send.una.val) (mss := row.incarnation.agreed.send_mss.val) cut
       pending (by omega) marked
-    exact ⟨keeps, cut.groups.packetOrigin, pendingAfter, resultWf⟩
+    exact ⟨keeps, cut.groups.packetOrigin, pendingAfter, resultWf, PacketsKept.of_once cut.once⟩
 
 /-- **The FIN stage.** `at_` is any position: the stage writes no data. With
-FIN, no FIN repair is pending afterwards, and the stored FIN length is the
-packet's or the table has no storage. -/
+FIN, no FIN repair is pending afterwards, the stored FIN length is the
+packet's or the table has no storage, and `fin_resent` is `again` unless the
+table is empty. -/
 theorem sent_fin_table {law : PoolProofs.Lawful eR eM} {stored finished : flight.Flight E}
-    {plan : output.Plan} {header : Usize} {repairs : Bool}
+    {plan : output.Plan} {header : Usize} {repairs again : Bool}
     {una mss at_ iss sndUna maxBound textBound : Nat}
     (wf : FlightWf law stored iss sndUna maxBound textBound)
     (pending : PendingWf law stored maxBound)
     (marked : stored.pending_packet_end ≠ 0#u64 → stored.retry_end ≠ 0#u64)
-    (write : SentFinWrite eR eM plan header repairs stored finished) :
+    (write : SentFinWrite eR eM plan header repairs again stored finished) :
     SentKeeps law stored finished una mss at_ at_ ∧
       PacketReplacementOrigin law stored finished at_ at_ ∧
       PendingWf law finished maxBound ∧
       FlightWf law finished iss sndUna maxBound textBound ∧
+      (∀ {sentAt : U64} {first last : Nat}, HasPacket law finished sentAt first last →
+        HasPacket law stored sentAt first last) ∧
       (sentHasFin plan = 0#u64 → finished = stored) ∧
       (sentHasFin plan ≠ 0#u64 → finished.retry_fin = false ∧
+        (finished.fin_resent = again ∨ finished.len.val = 0) ∧
         ∃ packetLen : U64, plan.text + UScalar.cast .U64 header = ok packetLen ∧
           (finished.fin_packet_len = packetLen ∨
             (finished.fin_packet_len = 0#u64 ∧ stored.fin_packet_len = 0#u64))) := by
   match write with
   | .none noFin =>
     exact ⟨.unwritten marked (fun pos _ _ => Nat.lt_or_ge pos at_),
-      origin_unwritten (fun _ pos _ _ _ => Nat.lt_or_ge pos at_), pending, wf, fun _ => rfl,
+      origin_unwritten (fun _ pos _ _ _ => Nat.lt_or_ge pos at_), pending, wf, id, fun _ => rfl,
       fun hasFin => (hasFin noFin).elim⟩
   | .recorded (packetLen := packetLen) hasFin length run =>
     have table := flight_record_fin_table wf run
     obtain ⟨result, actual, resultWf⟩ :=
-      TcpLayerFlight.flight_record_fin_total packetLen repairs wf
+      TcpLayerFlight.flight_record_fin_total packetLen repairs again wf
     have sameTable : finished = result := Library.ok_inj (run.symm.trans actual)
     subst sameTable
     refine ⟨table.sentKeeps marked, ?_, table.pending pending, resultWf,
-      fun noFin => (hasFin noFin).elim, fun _ => ⟨table.noRepair, packetLen, length, table.stored⟩⟩
+      .of_groups fun i present => ⟨i, table.len ▸ present, table.runs i present⟩,
+      fun noFin => (hasFin noFin).elim,
+      fun _ => ⟨table.noRepair, table.again, packetLen, length, table.stored⟩⟩
     intro i pos present
     dsimp only
     intro low high
@@ -257,105 +262,60 @@ theorem sent_fin_table {law : PoolProofs.Lawful eR eM} {stored finished : flight
 /-- **The record stage.** New data at or past SND.MAX, over
 `[max plan.seq SND.MAX, dataEnd)`. -/
 theorem sent_record_table {law : PoolProofs.Lawful eR eM} {row mid : conn.Conn B E}
-    {plan : output.Plan} {dataEnd endSeq : U64} {final : flight.Flight E} {textBound mss : Nat}
+    {plan : output.Plan} {dataEnd endSeq now : U64} {final : flight.Flight E} {textBound mss : Nat}
     (wf : FlightWf law mid.flight row.incarnation.send.iss.val row.incarnation.send.una.val
       row.incarnation.send.max.val textBound)
     (pending : PendingWf law mid.flight row.incarnation.send.max.val)
     (marked : mid.flight.pending_packet_end ≠ 0#u64 → mid.flight.retry_end ≠ 0#u64)
-    (midUna : mid.incarnation.send.una = row.incarnation.send.una)
-    (room : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826)
     (added : plan.seq + plan.text = ok dataEnd)
     (fits : plan.text.val ≤ mss)
     (small : plan.text.val ≤ 65535)
     (dataBound : 0 < plan.text.val → dataEnd.val ≤ textBound)
     (textPastIss : 0 < plan.text.val → row.incarnation.send.iss.val < plan.seq.val)
-    (seqLe : plan.seq.val ≤ row.incarnation.send.max.val)
-    (textLimit : textBound < seq.LIMIT.val)
-    (maxInRange : row.incarnation.send.max.val < seq.LIMIT.val)
-    (run : SentFlightRecordRun eR eM row mid plan dataEnd endSeq final) :
+    (run : SentFlightRecordRun eR eM row mid plan dataEnd endSeq now final) :
     SentKeeps law mid.flight final row.incarnation.send.una.val mss
         (max plan.seq.val row.incarnation.send.max.val) dataEnd.val ∧
       PacketReplacementOrigin law mid.flight final
         (max plan.seq.val row.incarnation.send.max.val) dataEnd.val ∧
       PendingWf law final (max row.incarnation.send.max.val dataEnd.val) ∧
-      FlightWf law final row.incarnation.send.iss.val row.incarnation.send.una.val
-        (max row.incarnation.send.max.val dataEnd.val) textBound := by
+      ∀ {sentAt : U64} {first last : Nat}, HasPacket law final sentAt first last →
+        HasPacket law mid.flight sentAt first last ∨ NewPacket row plan now sentAt first last := by
   have dataValue : dataEnd.val = plan.seq.val + plan.text.val := Library.add_val added
   have ends : ∀ k, k < mid.flight.len.val →
       (flightGroupAt law mid.flight k).2.1 ≤ row.incarnation.send.max.val := by
     intro k old
     obtain ⟨_, _, _, _, groupEnd, _⟩ := wf.groups_wf k old
     exact groupEnd
-  have keepFlight : FlightWf law mid.flight row.incarnation.send.iss.val
-      row.incarnation.send.una.val (max row.incarnation.send.max.val dataEnd.val) textBound :=
-    wf.mono (Nat.le_max_left _ _) (Nat.le_refl _) id
-  have unwritten : SentKeeps law mid.flight mid.flight row.incarnation.send.una.val mss
-        (max plan.seq.val row.incarnation.send.max.val) dataEnd.val ∧
-      PacketReplacementOrigin law mid.flight mid.flight
-        (max plan.seq.val row.incarnation.send.max.val) dataEnd.val ∧
-      PendingWf law mid.flight (max row.incarnation.send.max.val dataEnd.val) ∧
-      FlightWf law mid.flight row.incarnation.send.iss.val row.incarnation.send.una.val
-        (max row.incarnation.send.max.val dataEnd.val) textBound := by
+  match run with
+  | .kept _ =>
     refine ⟨.unwritten marked (fun pos _ selectable => ?_),
-      origin_unwritten (fun k pos old _ high => ?_), pending.mono (Nat.le_max_left _ _), keepFlight⟩
+      origin_unwritten (fun k pos old _ high => ?_), pending.mono (Nat.le_max_left _ _), .inl⟩
     · have below := selectable.below wf
       omega
     · have stop := ends k old
       omega
-  -- A packet `[start, dataEnd)` of length `packetLen` recorded at or past SND.MAX.
-  have recorded : ∀ (start packetLen : U64),
-      row.incarnation.send.max.val ≤ start.val → start.val < dataEnd.val →
-      packetLen.val = dataEnd.val - start.val → 16 < packetLen.val →
-      start.val = max plan.seq.val row.incarnation.send.max.val →
-      flight.Flight.record_packet eR eM mid.flight start dataEnd mid.incarnation.send.una
-        packetLen = ok final →
-      SentKeeps law mid.flight final row.incarnation.send.una.val mss
-          (max plan.seq.val row.incarnation.send.max.val) dataEnd.val ∧
-        PacketReplacementOrigin law mid.flight final
-          (max plan.seq.val row.incarnation.send.max.val) dataEnd.val ∧
-        PendingWf law final (max row.incarnation.send.max.val dataEnd.val) ∧
-        FlightWf law final row.incarnation.send.iss.val row.incarnation.send.una.val
-          (max row.incarnation.send.max.val dataEnd.val) textBound := by
-    intro start packetLen atMax ordered length long place native
+  | .recorded _ fresh native =>
+    have start := greater_val plan.seq row.incarnation.send.max
+    have some_text : (greater plan.seq row.incarnation.send.max).val < dataEnd.val := fresh
     have positive : 0 < plan.text.val := by omega
-    have bound := dataBound positive
-    have after : ∀ k, k < mid.flight.len.val → (flightGroupAt law mid.flight k).2.1 ≤ start.val :=
-      fun k old => (ends k old).trans atMax
-    have group : PacketGroupWf (start.val, dataEnd.val, packetLen.val)
-        (max row.incarnation.send.max.val dataEnd.val) textBound := by
-      dsimp only [PacketGroupWf]
-      exact ⟨by omega, by omega, ordered, ⟨1, by omega⟩, Nat.le_max_right _ _, bound⟩
-    obtain ⟨result, actual, resultWf, post⟩ := TcpLayerFlight.flight_record_packet_total keepFlight
-      (by omega) start dataEnd mid.incarnation.send.una packetLen (by rw [midUna]; omega) group after
+    have after : ∀ k, k < mid.flight.len.val →
+        (flightGroupAt law mid.flight k).2.1 ≤ (greater plan.seq row.incarnation.send.max).val :=
+      fun k old => (ends k old).trans (by omega)
+    obtain ⟨len, result, length, actual, _, post⟩ := TcpLayerFlight.flight_record_total wf
+      (Nat.le_max_left _ dataEnd.val) (Nat.le_refl _) (greater plan.seq row.incarnation.send.max)
+      dataEnd mid.incarnation.send.una (sentOnceAt row plan now)
+      (fun g held => by
+        obtain ⟨k, old, rfl⟩ := mem_flightGroups.mp held
+        exact after k old)
+      some_text (Nat.le_max_right _ _) (dataBound positive) (by omega)
       (by have := textPastIss positive; omega)
-    have sameTable : final = result := Library.ok_inj (native.symm.trans actual)
-    subst sameTable
-    rw [← place]
-    exact ⟨FlightRecordPost.sentKeeps post pending atMax after (by omega) marked,
-      FlightRecordPost.packetOrigin post after (by omega),
-      FlightRecordPost.pending post pending atMax (Nat.le_max_left _ _) ordered.le
-        ⟨1, by omega⟩,
-      resultWf⟩
-  match run with
-  | .no_advance .. => exact unwritten
-  | .small_text .. => exact unwritten
-  | .record_packet (big := big) (fresh := fresh) (rec_ok := native) .. =>
-    have long : 16 < plan.text.val := big
-    have atMax : row.incarnation.send.max.val ≤ plan.seq.val := fresh
-    exact recorded plan.seq plan.text atMax (by omega) (by omega) long (by omega) native
-  | .record_overlap (overlap := overlap) (rec_ok := native) .. =>
-    have below : plan.seq.val < row.incarnation.send.max.val := Nat.lt_of_not_ge overlap
-    match (flight_record_effect eR eM _ _ _ _ _).mp native with
-    | .small .. => exact unwritten
-    | .kept (min_mss := smallest) (min_ok := minOk) (gt := longer) (record_ok := packet) .. =>
-      have least : (16#u64 : U64) = smallest :=
-        Library.ok_inj (flight_smallest_mss_eq.symm.trans minOk)
-      subst least
-      have length := Library.u64_saturating_sub_val dataEnd row.incarnation.send.max
-      have long : (16#u64 : U64).val <
-          (core.num.U64.saturating_sub dataEnd row.incarnation.send.max).val := longer
-      have sixteen : (16#u64 : U64).val = 16 := rfl
-      exact recorded row.incarnation.send.max _ (Nat.le_refl _) (by omega) length (by omega)
-        (by omega) packet
+    obtain rfl := Library.ok_inj (native.symm.trans actual)
+    rw [← start]
+    exact ⟨FlightRecordPost.sentKeeps post pending (by dsimp only; omega) after
+        (by dsimp only; omega) marked,
+      FlightRecordPost.packetOrigin post after (by dsimp only; omega),
+      FlightRecordPost.pending post pending (by dsimp only; omega) (Nat.le_max_left _ _)
+        some_text.le ⟨1, by dsimp only; omega⟩,
+      FlightRecordPost.newPacket post wf dataValue some_text length⟩
 
 end TcpLayerPathRetry

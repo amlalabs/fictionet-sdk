@@ -120,6 +120,18 @@ theorem loopback_echo_ack_cold_mask {before after : U64} (row : LoopbackTcpRow) 
   have rx : coldRx finished = coldRx row := rfl
   exact ⟨fun active => cold.1 (tx ▸ active), fun active => cold.2 (rx ▸ active)⟩
 
+/-- An ACK of new data leaves the row's packet table well formed. -/
+theorem loopback_ack_keeps_flight {row acked : LoopbackTcpRow} {ack : U64} {stamps : Option (U32 × U32)}
+    {ece : Bool} (table : RowFlightWf (runsLaw vecTcpStorageLaws) row)
+    (iss : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
+    (advances : row.incarnation.send.una.val < ack.val) (inFlight : ack.val ≤ row.incarnation.send.max.val)
+    (range : row.incarnation.send.max.val ≤ seq.LIMIT.val)
+    (run : arrive.Conn.advance_una_inner bRef bMut eRef eMut row ack stamps ece = ok acked) :
+    RowFlightWf (runsLaw vecTcpStorageLaws) acked :=
+  (TcpLayerArrive.advance_una_inner_preserves_planning_flight bRef bMut eRef eMut
+    ⟨table, fun unsent => absurd (congrArg UScalar.val unsent)
+      (Nat.ne_of_gt (iss.trans_lt (advances.trans_le inFlight)))⟩ iss advances inFlight range run).bounds
+
 theorem loopback_echo_client_predict_ack_with_reply_fields
     {localPort remotePort : U16} {sendSeq endSeq recvNext : U64} (pre : LoopbackTcpRow)
     (cf : LoopbackEchoClientAckRowFields pre localPort remotePort sendSeq endSeq recvNext)
@@ -349,6 +361,7 @@ theorem loopback_echo_client_predict_ack_with_reply_fields
     have same := Prod.mk.inj (Library.ok_inj acknowledged)
     cases same.1
     exact ⟨owes.trans cf.owes, same.2.symm⟩
+  have table := loopback_ack_keeps_flight (row := c) cf.flight unaGe unaLt ackLe maxLim advInner
   have far : adv.incarnation.timers.retransmit = seq.FAR := by
     obtain ⟨row, rowRun, _, _, _, retransmit, _⟩ :=
       TcpLayerTopCloseArriveUnaSpec.advance_una_inner_keeps_recovery_point bRef bMut eRef eMut
@@ -435,7 +448,7 @@ theorem loopback_echo_client_predict_ack_with_reply_fields
         unfold fictionet_core.rtt.TcpConfig.DEFAULT
         rfl
       have sampled := TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := wire.seg)
-        (row := observed) actual config before.rtoFloor before.rtoCap
+        (row := observed) actual (by change pre.now.val < _; rw [cf.now, seq.FAR_val]; decide) config before.rtoFloor before.rtoCap
       rw [same]
       exact sampled
     have recovery : adv.incarnation.congestion.recovery = .None :=
@@ -503,8 +516,7 @@ theorem loopback_echo_client_predict_ack_with_reply_fields
       finFields := {
         cold := cold
         sendRing := advRing
-        emptyFlight := by change ∀ iss una top text, FlightWf _ adv.flight iss una top text
-                          rw [control.2]; exact before.emptyFlight
+        flight := RowFlightWf.of_frame table rfl rfl advUna.symm rfl rfl
         sackedEmpty := sackLen
         issCycle := by change seq.CYCLE.val ≤ adv.incarnation.send.iss.val; rw [advIss]; exact cf.issCycle
         congestion := advCongestion

@@ -33,6 +33,7 @@ import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.User.AcceptSyn
 import TcpLayer.Effect.User.StartSending
 import TcpLayer.Effect.Conn.EcnStateOff
+import TcpLayer.Effect.Conn.KarnRttOff
 import TcpLayer.Effect.Conn.RecvColdEmpty
 import TcpLayer.Effect.Conn.SendColdEmpty
 import TcpLayer.Effect.Arrive.Reset
@@ -172,7 +173,7 @@ theorem start_sending_listen_readback {B E : Type}
     hstart_eq, rfl, rfl, hsh_le, rfl, rfl,
     rfl, rfl, rfl, rfl, hidle, hka, hut, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, (by simp [conn.EcnState.OFF_eq]), (by simp [conn.EcnState.OFF_eq]),
-    (by simp [conn.EcnState.OFF_eq]), (by simp [conn.EcnState.OFF_eq]), rfl,
+    (by simp [conn.EcnState.OFF_eq]), (by simp [conn.EcnState.OFF_eq]), (by simp [conn.KarnRtt.OFF_eq]),
     (by simp [conn.RecvCold.EMPTY_eq]), rfl, rfl, rfl, rfl, rfl,
     fun hnext => (hdef_facts hnext).2.2.2.2.2.1,
     fun hnext => (hdef_facts hnext).2.2.2.2.2.2,

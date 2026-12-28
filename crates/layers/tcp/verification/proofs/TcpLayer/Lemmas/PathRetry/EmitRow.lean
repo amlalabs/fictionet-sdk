@@ -95,6 +95,7 @@ theorem RowRetry.after_emit_row
     (afterFour : HasFourTuple after.state)
     (afterIssUna : after.send.iss.val ≤ after.send.una.val)
     (afterRoom : after.send.max.val - after.send.una.val ≤ 1073741826)
+    (time : tx.t = now.val)
     (rst : tx.seg.header.flags.rst = false)
     (seqEq : tx.seg.header.seq = UInt32.ofNat built.plan.seq.val)
     (dataLen : tx.seg.data.length = built.plan.text.val)
@@ -144,12 +145,6 @@ theorem RowRetry.after_emit_row
     rw [← sentHasSyn_mask, ← sentHasFin_mask] at endVal
     have maxVal : after.send.max.val = max endSeq.val row.send.max.val := cursor.max_val
     have unaEq : after.send.una.val = row.send.una.val := congrArg UScalar.val cursor.una
-    omega
-  have textLimit : textStart row + row.send_buffer.len.val < seq.LIMIT.val := by
-    have limit := connected.send_room.2
-    have below : textStart row + row.send_buffer.len.val ≤ sendEnd row := by
-      unfold sendEnd
-      omega
     omega
   -- The text of the plan fits the MSS (`PlanOk`).
   have fits : built.plan.text.val ≤ row.agreed.send_mss.val := by
@@ -243,6 +238,21 @@ theorem RowRetry.after_emit_row
   have finSent : ∀ at_ : U64, row.send.fin = .Sent at_ → row.send.una.val ≤ at_.val →
       at_.val = textStart row + row.send_buffer.len.val ∧ at_.val < row.send.max.val :=
     fun at0 sent low => ⟨(connected.fin_sent at0 sent).1 low, (reads.fin_past_iss four at0 sent).2⟩
+  -- A FIN that goes again goes at its own position, the end of the queue.
+  have finSame : built.plan.flags.val.testBit 0 = true → ∀ at_ : U64, row.send.fin = .Sent at_ →
+      row.send.una.val ≤ at_.val → at_.val = built.plan.seq.val + built.plan.text.val := by
+    intro fin at0 sent low
+    rcases flags.fin_sent_at_ge fin at0 sent with same | past
+    · exact same.symm
+    rcases flags.fin_sent_fresh fin at0 sent with same | ⟨atNext, _⟩
+    · exact same.symm
+    have atEnd := (finSent at0 sent low).1
+    have queued := finQueued fin
+    have seqVal := congrArg UScalar.val atNext
+    have start : row.send.una.val ≤ textStart row := Nat.le_max_left _ _
+    have last := (finOk fin).2.2.2.2
+    change _ → _ ≤ row.send.una.val + _ at last
+    omega
   -- A segment with text carries the Timestamps option when Timestamps are agreed.
   have header : 0 < built.plan.text.val → flightDataHeaderLen inc.agreed ≤ built.header.val := by
     intro text
@@ -300,7 +310,7 @@ theorem RowRetry.after_emit_row
     obtain ⟨iss, una, nxt, _⟩ := state
     exact TcpLayerTopDataProcPos.outstanding_of_lifted iss una nxt (by omega) low high
   rw [log]
-  exact old.after_emit wf ready span room roomAfter textLimit fits seqLo synAt textAcked finQueued
-    finSent run rst seqEq dataLen synBit finBit bytes header sync unsentSyn outstanding
+  exact old.after_emit wf ready span room roomAfter fits seqLo synAt textAcked finQueued
+    finSent finSame run time rst seqEq dataLen synBit finBit bytes header sync unsentSyn outstanding
 
 end TcpLayerPathRetry

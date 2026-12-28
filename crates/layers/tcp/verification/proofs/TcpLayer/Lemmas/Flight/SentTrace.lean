@@ -8,7 +8,7 @@ import TcpLayer.Effect.Output.Resent
 `Conn::sent` writes the flight table at most three times: the repair or
 resend of data below SND.MAX (`Flight::repaired` or `Flight::retransmitted`),
 the FIN packet (`Flight::record_fin`), and new data at or past SND.MAX
-(`Flight::record_packet` or `Flight::record`). Every other stage keeps the
+(`Flight::record`). Every other stage keeps the
 table, the send positions and the agreed options. `sent_flight_trace` reads
 those writes, in order, from a run. -/
 
@@ -26,19 +26,20 @@ variable {B E : Type}
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
 /-- The FIN write of one `Conn::sent`: none without FIN, `Flight::record_fin`
-with the packet's length otherwise. -/
-inductive SentFinWrite (plan : output.Plan) (header : Usize) (repairs : Bool)
+with the packet's length and whether it goes again otherwise. -/
+inductive SentFinWrite (plan : output.Plan) (header : Usize) (repairs again : Bool)
     (before : flight.Flight E) : flight.Flight E → Prop
-  | none (noFin : sentHasFin plan = 0#u64) : SentFinWrite plan header repairs before before
+  | none (noFin : sentHasFin plan = 0#u64) : SentFinWrite plan header repairs again before before
   | recorded {packetLen : U64} {after : flight.Flight E} (fin : sentHasFin plan ≠ 0#u64)
       (length : plan.text + UScalar.cast .U64 header = ok packetLen)
-      (run : flight.Flight.record_fin eR eM before packetLen repairs = ok after) :
-      SentFinWrite plan header repairs before after
+      (run : flight.Flight.record_fin eR eM before packetLen repairs again = ok after) :
+      SentFinWrite plan header repairs again before after
 
 /-- What one `Conn::sent` does to the table and the send positions. `stored`
 is the table after the repair or resend of old data, `finished` after the FIN
 write, and `mid` the row the record of new data reads. -/
-structure SentFlightTrace (before after : conn.Conn B E) (built : output.Built) : Prop where
+structure SentFlightTrace (before after : conn.Conn B E) (built : output.Built) (now : U64) :
+    Prop where
   una : after.incarnation.send.una = before.incarnation.send.una
   iss : after.incarnation.send.iss = before.incarnation.send.iss
   agreed : after.incarnation.agreed = before.incarnation.agreed
@@ -46,11 +47,12 @@ structure SentFlightTrace (before after : conn.Conn B E) (built : output.Built) 
     built.plan.seq + built.plan.text = ok dataEnd ∧
     endSeq.val = dataEnd.val + (sentHasSyn built.plan).val + (sentHasFin built.plan).val ∧
     SentRepairRun eR eM before built.plan stored ∧
-    SentFinWrite eR eM built.plan built.header (sentRepairsFin before built.plan) stored finished ∧
+    SentFinWrite eR eM built.plan built.header (sentRepairsFin before built.plan)
+      (decide (built.plan.seq < before.incarnation.send.max)) stored finished ∧
     mid.flight = finished ∧
     mid.incarnation.send.una = before.incarnation.send.una ∧
     mid.incarnation.send.max = before.incarnation.send.max ∧
-    SentFlightRecordRun eR eM before mid built.plan dataEnd endSeq after.flight ∧
+    SentFlightRecordRun eR eM before mid built.plan dataEnd endSeq now after.flight ∧
     after.incarnation.send.max = sentMaxSeq mid endSeq ∧
     after.incarnation.send.fin =
       (if sentHasFin built.plan = 0#u64 then before.incarnation.send.fin else .Sent dataEnd)
@@ -97,7 +99,7 @@ private theorem hasSyn_of_none {plan : output.Plan} (none : sentSynFin plan = 0#
 /-- **The table writes of a run of `Conn::sent`.** -/
 theorem sent_flight_trace {before after : conn.Conn B E} {built : output.Built} {now : U64}
     (run : output.Conn.sent iR iM eR eM before built now = ok after) :
-    SentFlightTrace eR eM before after built := by
+    SentFlightTrace eR eM before after built now := by
   match (sent_effect iR iM eR eM before built now after).mp run with
   | .mk (f0 := f0) (f1 := f1) (self1 := self1) (self2 := self2) (self3 := self3)
       (self4 := self4) (self5 := self5) (self6 := self6) (self7 := self7)
@@ -121,7 +123,8 @@ theorem sent_flight_trace {before after : conn.Conn B E} {built : output.Built} 
     have stage3 : built.plan.seq + built.plan.text = ok dataEnd ∧
         endSeq.val = dataEnd.val + (sentHasSyn built.plan).val + (sentHasFin built.plan).val ∧
         ∃ finished, SentFinWrite eR eM built.plan built.header
-            (sentRepairsFin before built.plan) f0 finished ∧
+            (sentRepairsFin before built.plan)
+            (decide (built.plan.seq < before.incarnation.send.max)) f0 finished ∧
           self3.flight = finished ∧
           self3.incarnation.send.una = before.incarnation.send.una ∧
           self3.incarnation.send.iss = before.incarnation.send.iss ∧

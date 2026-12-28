@@ -84,6 +84,9 @@ theorem synAck_rtt_on
     (hdata : fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok dataRtt)
     (valid : (RttProofs.config c.incarnation.rtt_config).Valid)
     (bounded : (RttProofs.tcp c.incarnation.rtt).Bounded)
+    (clock : c.now.val < seq.FAR.val)
+    (silent : ∀ ack finAt, flight.Flight.sent_once eR eM c.flight c.send.iss ack finAt =
+      ok flight.RESENT)
     (hon : stampedBy c seg = true)
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
     (hackw : x.seg.header.ack = UInt32.ofNat ack.val)
@@ -134,6 +137,7 @@ theorem synAck_rtt_on
       (by rw [hs.iss, hs.una]) (by rw [hs.nxt, hs.una])
       (by rw [hackw, hs.una, hackv, TcpLayerTopHandshakeSynSentEstFields.ofNat_succ])
   have hts : tsOkNow a' (proj (entries inc.log) ++ [.received x]) = true := htsOk.trans hon
+  obtain ⟨hsome, hnone⟩ := synAck_sample h hdata valid bounded clock silent hissAck htv
   by_cases hka : c.incarnation.karn.active = true
   · have four : HasFourTuple c.state := by rw [hst]; trivial
     obtain ⟨-, hk2, i0, s0, n0, -, hget0, ht0, -, -, -⟩ := (hm.karn_sync four).1 hka
@@ -141,25 +145,25 @@ theorem synAck_rtt_on
     simp only [Entry.time] at hle
     have sel : KarnSelected c ack := ⟨hka, by show c.karn.seq.val ≤ ack.val; omega,
       by show c.karn.sent_at.val ≤ c.now.val; rw [← htime, ← ht0]; exact hle⟩
-    have hsome := synAck_sample_karn h hdata valid bounded sel
     refine ⟨some (c.now.val - c.incarnation.karn.sent_at.val),
       Or.inr ⟨c.now.val - c.incarnation.karn.sent_at.val,
         RttProofs.sample
           { sent_at := c.incarnation.karn.sent_at, acknowledged_at := c.now,
             retransmitted := false, timestamp_disambiguated := false },
-        valid, rfl, ⟨sel.2.2, Or.inl rfl⟩, rfl, hsome⟩, fun r hr => ?_, (fun hn => by cases hn),
+        valid, rfl, ⟨sel.2.2, Or.inl rfl⟩, rfl, hsome sel⟩, fun r hr => ?_, (fun hn => by cases hn),
         (fun hn => by cases hn)⟩
     obtain rfl := (Option.some.inj hr).symm
     obtain ⟨hacks, i, s, n, hi, hget, hss, hcov, hdt, honce⟩ :=
       synAck_karn_witness (a' := a') hm hst sent maxBound una noProc hact hackf hackw hackv htime sel
     exact ⟨hacks, Or.inl ⟨i, s, n, hi, hget, hss, hcov, hdt, honce⟩⟩
   · have hina : c.incarnation.karn.active = false := by cases hk : c.incarnation.karn.active <;> simp_all
-    obtain ⟨hsome, hnone⟩ := synAck_sample_on h hdata valid bounded hon hina htv
     have hstamps : seg.stamps.isSome = true := by
       unfold stampedBy at hon
       simp only [Bool.and_eq_true] at hon
       exact hon.2
     obtain ⟨⟨v, echo⟩, hst'⟩ := Option.isSome_iff_exists.mp hstamps
+    have echoed := hnone fun sel => hka sel.1
+    simp only [hon, hst'] at echoed
     by_cases hlt : (core.num.U32.wrapping_sub tv echo).val < 2147483648
     · have hticks : x.d.rttSampleTicks =
           some (UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val) := by
@@ -175,16 +179,13 @@ theorem synAck_rtt_on
             { sent_at := 0#u64,
               acknowledged_at := core.convert.num.FromU64U32.from (core.num.U32.wrapping_sub tv echo),
               retransmitted := false, timestamp_disambiguated := true },
-          valid, rfl, ⟨Nat.zero_le _, Or.inl rfl⟩, ?_, hsome v echo hst' hlt⟩,
+          valid, rfl, ⟨Nat.zero_le _, Or.inl rfl⟩, ?_, by rw [ite_eq_left hlt] at echoed; exact echoed⟩,
         fun r hr => ?_, (fun hn => by cases hn), (fun hn => by cases hn)⟩
       · change (core.num.U32.wrapping_sub tv echo).val - 0 = _
         rw [Nat.sub_zero]
       · obtain rfl := (Option.some.inj hr).symm
         exact ⟨hacks, Or.inr ⟨hts, _, hticks, by rw [hval]; exact hlt, hval.symm⟩⟩
-    · have hnoS : synAckSample c seg tv = none := by
-        unfold synAckSample
-        simp only [hon, hina, Bool.not_false, Bool.and_true, hst', hlt, ↓reduceIte]
-      refine ⟨none, Or.inl ⟨rfl, hnone hnoS⟩, fun r hr => (by cases hr), fun _ => ?_,
+    · refine ⟨none, Or.inl ⟨rfl, by rw [ite_eq_right hlt] at echoed; exact echoed⟩, fun r hr => (by cases hr), fun _ => ?_,
         fun _ hoff => by rw [hon] at hoff; cases hoff⟩
       dsimp only
       intro _ _ _ _ _ _ _ _ hposs _
@@ -225,6 +226,9 @@ theorem synAck_rtt
     (hdata : fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok dataRtt)
     (valid : (RttProofs.config c.incarnation.rtt_config).Valid)
     (bounded : (RttProofs.tcp c.incarnation.rtt).Bounded)
+    (clock : c.now.val < seq.FAR.val)
+    (silent : ∀ ack finAt, flight.Flight.sent_once eR eM c.flight c.send.iss ack finAt =
+      ok flight.RESENT)
     (ha : a' = TcpLayerTopHandshakeSynSentEstFields.synAckSpecAgreed c mss ws shift seg)
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
     (hackw : x.seg.header.ack = UInt32.ofNat ack.val) (htime : x.t = c.now.val)
@@ -264,10 +268,10 @@ theorem synAck_rtt
             lt32 y (sndState a' (proj tr ++ [.received x])).una = true)) ∧
       (rtt = none → stampedBy c seg = false → ¬ KarnSelected c ack) := by
   rcases Bool.eq_false_or_eq_true (stampedBy c seg) with hon | hon
-  · exact synAck_rtt_on (m := m) hm hst sent maxBound una noProc good h hdata valid bounded hon hact hackf
+  · exact synAck_rtt_on (m := m) hm hst sent maxBound una noProc good h hdata valid bounded clock silent hon hact hackf
       hackw htime ht htv hsamp htsOk (hecho hon)
   · exact synAck_rtt_off (m := m) hm hst sent maxBound una stampsOff noProc htr good h hdata valid bounded
-      hon ha hact hackf hackw htime ht
+      clock silent hon ha hact hackf hackw htime ht
 
 end RttOn
 
@@ -290,11 +294,11 @@ theorem synAck_bare_react {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} :
     SynAckBareReact deviceMtu mem laws config key cookieKey (fun r inc => RowRecords deviceMtu (runsLaw laws) r inc) := by
   intro _ _ c _ _ net _ x m _ _ _ seg _ ack _ _ _ _ _ _ _ _ _ _ _ _ records hm hst sent maxBound una _ noProc htr hnet hroute _ _ good hf valid
-    bounded hdata ha hact hackf hsyn hrr hackw htime htsHead htv hsamp htsOk ht offset ports
+    bounded table limit clock hdata ha hact hackf hsyn hrr hackw htime htsHead htv hsamp htsOk ht offset ports
   have stampsOff : c.agreed.stamps = .Off := (records.2.1.syn_sent hst).stamps_off
   obtain ⟨rtt, hobs, hsome, hnone, hsel⟩ :=
     synAck_rtt (m := m) hm hst sent maxBound una stampsOff noProc htr good hf hdata valid bounded
-      ha hact hackf hackw htime ht htv hsamp htsOk
+      clock (TcpLayerFlight.flight_sent_once_syn table limit (Nat.le_refl _)) ha hact hackf hackw htime ht htv hsamp htsOk
       (fun hon _ _ hst' recent => synAck_echo htr (offset (by
         simp only [stampedBy, Bool.and_eq_true] at hon; exact hon.1)) ports hst' htsHead htime recent)
   -- An active marker on the SYN-SENT row times our SYN: SEG.ACK reaches it and it was set by a

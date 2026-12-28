@@ -71,7 +71,7 @@ open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
 open TcpLayerTopDataGeneralGo (ProcOut segRel_of_take)
-open TcpLayerTopRowsInvPlus (RowRecords)
+open TcpLayerTopRowsInvPlus (RowRecords LiveRecords)
 open TcpLayerTopDataArriveQuietInputs
 open TcpLayerTopDataArriveQuietResidual
 open TcpLayerTopCloseArrivePeerFinInputs (PeerFinKeptJoinStep PeerFinKeptJoinCase)
@@ -133,11 +133,11 @@ theorem peerFinKeptJoinStep_holds : (PeerFinKeptJoinStep cookieKey deviceMtu) :=
   · by_cases hiu0 : c.send.iss.val < c.send.una.val
     · exact call _ TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet.otherGoKeptJoinFw1Quiet_kept
         (TcpLayerTopDataArriveOtherGoKeptGeom.fw1JoinGeomCase_holds hmatch0 env hseg hsyn hfw1 hiu0
-          hacc (hrec.2.1.recv_fin_state.2 hfw1) htg)
+          hacc (hrec.records.2.1.recv_fin_state.2 hfw1) htg)
     · exact call _ TcpLayerTopDataArriveOtherGoKeptFinWaitIssStep.otherGoKeptJoinFw1Iss_kept
         (TcpLayerTopDataArriveOtherGoKeptGeom.fw1IssJoinGeomCase_holds hmatch0 env hseg hsyn hfw1
           (UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)) hacc
-          (hrec.2.1.recv_fin_state.2 hfw1) htg)
+          (hrec.records.2.1.recv_fin_state.2 hfw1) htg)
   · exact call _ TcpLayerTopDataArriveOtherGoKeptFinWait2.otherGoKeptJoinFw2_kept
       (TcpLayerTopDataArriveOtherGoKeptGeom.fw2JoinGeomCase_holds hmatch0 env hseg hsyn hfw2 hacc htg)
 

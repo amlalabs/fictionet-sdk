@@ -52,7 +52,7 @@ theorem loopback_echo_initial_client_fields
     refine {
       sent := ⟨sendSeqBound, row.sendNext, row.sendMax, row.sendUna, row.recvNext, ?_,
         row.receiveShift, row.resend, row.idle, ?_, ?_, row.state, row.keepAliveOwed,
-        row.reset, row.sendFin, row.retryEnd⟩
+        row.reset, row.sendFin, row.retryEnd, earlier, row.sendBufLen, row.emptyFlight _ _ _ _⟩
       now := row.now
       wake := ?_
       ends := row.ends

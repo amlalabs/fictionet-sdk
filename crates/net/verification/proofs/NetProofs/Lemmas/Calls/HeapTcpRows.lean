@@ -20,8 +20,8 @@ structure TcpRowGiven (cfg : fictionet_layer_tcp.memory.Config) : Prop where
   send : Gives U8 cfg.send_bytes
   early : Gives fictionet_layer_tcp.assemble.Run cfg.early_runs
   sacked : Gives fictionet_layer_tcp.assemble.Run cfg.runs
-  /-- The boundaries of the packets sent: one for each 17 octets of the send buffer, and two more. -/
-  flights : ∀ runs : Usize, runs.val = cfg.send_bytes.val / 17 + 2 → Gives fictionet_layer_tcp.assemble.Run runs
+  /-- The boundaries of the packets sent: two for each 17 octets of the send buffer, and four more. -/
+  flights : ∀ runs : Usize, runs.val = 2 * (cfg.send_bytes.val / 17 + 2) → Gives fictionet_layer_tcp.assemble.Run runs
 
 /-- The allocator gives the TCP rows: the table, and each row's vectors when there is a row. -/
 structure TcpRowsGiven (cfg : fictionet_layer_tcp.memory.Config) : Prop where

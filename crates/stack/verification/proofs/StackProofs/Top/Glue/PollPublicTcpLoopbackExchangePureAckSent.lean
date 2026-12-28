@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Flight.NoText
 import StackProofs.Top.Glue.PollTcpUnsentEmpty
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePureAck
 import TcpLayer.Effect.Output.Sent
@@ -130,7 +131,7 @@ theorem loopback_native_pure_ack_sent_with_fin_state
   refine .mk (.skip (by rw [seqEq]; exact fun repair => (lt_irrefl pos) repair.1))
     (.no_resend resend) (.off (by unfold alive.Conn.idle_on; rw [idle]))
     (.plain noSynFin textEnd)
-    (.skip seqEq.symm) (.no_advance (lt_irrefl pos))
+    (.skip seqEq.symm) (by rw [← seqEq]; exact .no_text)
     (.ack ackBit (by rw [noSynFin, arrive.SYN_eq]; decide) offer)
     (by rw [noTimerChange]; exact .skip noRetrans)
     (.skip (Or.inl noSynFin)) ?_

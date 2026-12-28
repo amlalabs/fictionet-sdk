@@ -152,7 +152,7 @@ theorem go_ack_rtt_observation {B E : Type}
     (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
     (advancing : c.send.una.val < ack.val) (synAcked : c.send.iss.val < c.send.una.val)
     (frame : ackView row = ackView c2) (sameRtt : row.rtt = c2.rtt) :
-    AckRttObservation iR iM eR eM c sg.stamps ack row.rtt env.rtt_valid := by
+    AckRttObservation iR iM eR eM c sg.stamps c.incarnation.send.una ack row.rtt env.rtt_valid := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, observations⟩ :=
     advancing_ack_send_readback lwB lwE env hest hgo lifted advancing frame
   rw [sameRtt]
@@ -192,7 +192,7 @@ theorem go_slice_advancing_rtt_observation {B E : Type}
     {ack : U64} (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
     (advancing : c.send.una.val < ack.val)
     (synAcked : c.send.iss.val < c.send.una.val) :
-    AckRttObservation iR iM eR eM c sg.stamps ack c'.rtt env.rtt_valid := by
+    AckRttObservation iR iM eR eM c sg.stamps c.incarnation.send.una ack c'.rtt env.rtt_valid := by
   obtain ⟨frame, sameRtt, _⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes

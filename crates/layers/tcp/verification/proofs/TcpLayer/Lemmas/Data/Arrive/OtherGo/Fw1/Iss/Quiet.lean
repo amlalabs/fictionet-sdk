@@ -85,7 +85,7 @@ open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep reactCall)
 open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
 open TcpLayerTopDataGeneralGoSameAckReact (quietEntry_react urgent_quiet_entries quietReaction_quiet)
 open TcpLayerTopDataProcBurst (optEntry)
-open TcpLayerTopRowsInvPlus (RowRecords)
+open TcpLayerTopRowsInvPlus (RowRecords LiveRecords)
 open TcpLayerTopDataArriveQuietInputs
 open TcpLayerTopDataArriveQuietResidual
 
@@ -117,7 +117,7 @@ theorem otherGoFw1IssQuietStep_holds : (OtherGoFw1IssQuietStep cookieKey deviceM
   have hft : HasFourTuple c.state := ht.hasFourTuple
   have hrfin : c.recv.fin = false :=
     TcpLayerTopDataGeneralGoTakesText.takesText_recv_fin hRows hslot hmatch0
-      hrec.2.1.recv_fin_state ht
+      hrec.records.2.1.recv_fin_state ht
   have hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg :=
     TcpLayerTopDataGeneralGoTakesText.textAckKept_of_not_advancing hR hRows hslot hcs_nm hmatch0
       (fun a ha => by

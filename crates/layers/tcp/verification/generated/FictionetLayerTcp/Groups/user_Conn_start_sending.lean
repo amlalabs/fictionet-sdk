@@ -26,6 +26,7 @@ public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
 public import FictionetLayerTcp.Groups.conn_SendCold_EMPTY
 public import FictionetLayerTcp.Groups.conn_RecvCold_EMPTY
+public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
 public import FictionetLayerTcp.Groups.conn_EcnState_OFF
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.output_shift_for_loop
@@ -146,7 +147,7 @@ def user.Conn.start_sending
                       probe_at := seq.FAR,
                       negative_advice_owed := false
                   },
-                karn := { self1.incarnation.karn with active := false },
+                karn := conn.KarnRtt.OFF,
                 ecn :=
                   { conn.EcnState.OFF with enabled := self1.settings.offer_ecn
                   },

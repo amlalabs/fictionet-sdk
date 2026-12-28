@@ -20,7 +20,7 @@ def flight.Flight.first_after_loop
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (o : Option E) (i : Std.Usize) (i1 : Std.Usize)
   (high : Std.Usize) (pr : flight.PacketRun) (i2 : Std.U64) (i3 : Std.U64)
-  (i4 : Std.U64) (i5 : Std.U64) (b : Bool) (position : Std.U64)
+  (i4 : Std.U64) (i5 : Std.U64) (b : Bool) (b1 : Bool) (position : Std.U64)
   (low : Std.Usize) (high1 : Std.Usize) :
   C Std.Usize
   := counted_do
@@ -43,18 +43,19 @@ def flight.Flight.first_after_loop
           retry_end := i3,
           pending_packet_end := i4,
           fin_packet_len := i5,
-          retry_fin := b
+          fin_resent := b,
+          retry_fin := b1
         } mid
     if pr1.end <= position
     then
       let low1 ← _root_.Counted.lift (mid + 1#usize)
       flight.Flight.first_after_loop coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b position
+        coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b b1 position
         low1 high1
     else
       flight.Flight.first_after_loop coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b position low
-        mid
+        coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b b1 position
+        low mid
   else _root_.Counted.C.pure low
 partial_fixpoint
 
@@ -68,21 +69,22 @@ def flight.Flight.first_after
   flight.Flight.first_after_loop coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst self.arena self.capacity self.head 
     self.len self.tail self.retry_at self.retry_end self.pending_packet_end
-    self.fin_packet_len self.retry_fin position 0#usize self.len
+    self.fin_packet_len self.fin_resent self.retry_fin position 0#usize
+    self.len
 
 theorem flight.Flight.first_after_loop.up
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (o : Option E) (i : Std.Usize) (i1 : Std.Usize)
   (high : Std.Usize) (pr : flight.PacketRun) (i2 : Std.U64) (i3 : Std.U64)
-  (i4 : Std.U64) (i5 : Std.U64) (b : Bool) (position : Std.U64)
+  (i4 : Std.U64) (i5 : Std.U64) (b : Bool) (b1 : Bool) (position : Std.U64)
   (low : Std.Usize) (high1 : Std.Usize)  :
-    Up (fictionet_layer_tcp.flight.Flight.first_after_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b position low high1) (flight.Flight.first_after_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b position low high1) := by
+    Up (fictionet_layer_tcp.flight.Flight.first_after_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b b1 position low high1) (flight.Flight.first_after_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b b1 position low high1) := by
   have := @fictionet_layer_tcp.Counted.flight.Flight.group.up
   apply (up_iff_okThen _ _).mpr
   revert low high1
   apply fictionet_layer_tcp.flight.Flight.first_after_loop.fixpoint_induct (motive := fun countedF => ∀ low high1,
-    OkThen (countedF low high1) (fun countedR => ∃ countedC, (flight.Flight.first_after_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b position low high1).run = ok (countedR, countedC)))
+    OkThen (countedF low high1) (fun countedR => ∃ countedC, (flight.Flight.first_after_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b b1 position low high1).run = ok (countedR, countedC)))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -98,14 +100,14 @@ theorem flight.Flight.first_after_loop.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (o : Option E) (i : Std.Usize) (i1 : Std.Usize)
   (high : Std.Usize) (pr : flight.PacketRun) (i2 : Std.U64) (i3 : Std.U64)
-  (i4 : Std.U64) (i5 : Std.U64) (b : Bool) (position : Std.U64)
+  (i4 : Std.U64) (i5 : Std.U64) (b : Bool) (b1 : Bool) (position : Std.U64)
   (low : Std.Usize) (high1 : Std.Usize)  :
-    Down (fictionet_layer_tcp.flight.Flight.first_after_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b position low high1) (flight.Flight.first_after_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b position low high1) := by
+    Down (fictionet_layer_tcp.flight.Flight.first_after_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b b1 position low high1) (flight.Flight.first_after_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b b1 position low high1) := by
   have := @fictionet_layer_tcp.Counted.flight.Flight.group.down
   apply (down_iff_okThen _ _).mpr
   revert low high1
   apply flight.Flight.first_after_loop.fixpoint_induct (motive := fun countedG => ∀ low high1,
-    OkThen (countedG low high1).run (fun countedP => fictionet_layer_tcp.flight.Flight.first_after_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b position low high1 = ok countedP.1))
+    OkThen (countedG low high1).run (fun countedP => fictionet_layer_tcp.flight.Flight.first_after_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b b1 position low high1 = ok countedP.1))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -121,10 +123,10 @@ theorem flight.Flight.first_after_loop.erase
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (o : Option E) (i : Std.Usize) (i1 : Std.Usize)
   (high : Std.Usize) (pr : flight.PacketRun) (i2 : Std.U64) (i3 : Std.U64)
-  (i4 : Std.U64) (i5 : Std.U64) (b : Bool) (position : Std.U64)
+  (i4 : Std.U64) (i5 : Std.U64) (b : Bool) (b1 : Bool) (position : Std.U64)
   (low : Std.Usize) (high1 : Std.Usize)  :
-    Erases (fictionet_layer_tcp.flight.Flight.first_after_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b position low high1) (flight.Flight.first_after_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b position low high1) :=
-  Erases.of (flight.Flight.first_after_loop.up coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b position low high1) (flight.Flight.first_after_loop.down coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b position low high1)
+    Erases (fictionet_layer_tcp.flight.Flight.first_after_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b b1 position low high1) (flight.Flight.first_after_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b b1 position low high1) :=
+  Erases.of (flight.Flight.first_after_loop.up coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b b1 position low high1) (flight.Flight.first_after_loop.down coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b b1 position low high1)
 
 theorem flight.Flight.first_after.up
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice

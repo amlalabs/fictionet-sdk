@@ -98,11 +98,6 @@ omit r in
 private theorem sent_mask : sent.incarnation.cold_mask = row.incarnation.cold_mask &&& ~~~conn.COLD_IW := by
   rw [frame.row]; rfl
 
-private theorem sent_flight : ∀ iss una top text, FlightWf (runsLaw vecTcpStorageLaws) sent.flight iss una top text := by
-  intro iss una top text
-  obtain ⟨tracked, record, valid⟩ := TcpLayerFlight.flight_record_fin_total 20#u64 false (r.emptyFlight iss una top text)
-  rwa [Result.ok_injective (record.symm.trans frame.flightCall)] at valid
-
 private theorem sent_cold : ColdMaskSound sent :=
   loopback_cold_sound_first_fin frame rfl (loopback_cold_sound_client_close row r.state r.cold)
 
@@ -115,7 +110,7 @@ theorem RowBetween.advancing (bound : una.val < 2 ^ 34) (recvBound : recvNext.va
   sendNext := frame.nextMax
   coldMask := sent_cold r frame
   sendRing := by rw [frame.row]; exact r.sendRing
-  flight := ⟨sent_flight r frame _ _ _ _, by
+  flight := ⟨frame.flight_wf r.flight (r.sendMax.trans r.sendNext.symm), by
     intro same
     have order := r.pastIss
     change row.incarnation.send.iss.val < row.incarnation.send.una.val at order
@@ -240,10 +235,7 @@ theorem RowBetween.fin_wait_two {offered : U16} (ack : LoopbackFinWaitTwoAckRead
   sendEmpty := ack.quiet.empty
   sendRing := ack.sendRing
   retry := ack.quiet.noPathRetry
-  emptyFlight := by
-    change ∀ iss una top text, FlightWf (runsLaw vecTcpStorageLaws) after.flight iss una top text
-    rw [ack.settled.flight]
-    exact sent_flight r frame
+  flight := ack.settled.flight
   sackedEmpty := ack.settled.sackedEmpty
   congestion := ack.settled.congestion
   rttConfig := by

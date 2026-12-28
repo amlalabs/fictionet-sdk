@@ -5,7 +5,7 @@ public import FictionetLayerTcp.Groups.flight_PacketRun
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.flight_Flight_clear_groups
 public import FictionetLayerTcp.Groups.flight_index
-public import FictionetLayerTcp.Groups.flight_PacketRun_unpack
+public import FictionetLayerTcp.Groups.flight_load
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,8 +33,7 @@ def flight.Flight.discard_acked_groups_loop
   := do
   if i2 > 1#usize
   then
-    let r ← Slice.index_usize groups i1
-    let pr ← flight.PacketRun.unpack r
+    let pr ← flight.load groups i1
     if pr.end <= una
     then
       let i3 ← flight.index i1 i 1#usize

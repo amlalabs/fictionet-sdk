@@ -93,7 +93,7 @@ open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopRowsInvPlus
-  (RowRecords LastRecords RecordsInv RowsInvPlus TcpTopInvPlus)
+  (RowRecords LiveRecords LastRecords RecordsInv RowsInvPlus TcpTopInvPlus)
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (boardSeqs)
 open TcpLayerTopDataArriveQuietInputs
@@ -358,7 +358,7 @@ def OtherGoKeptStepOf (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.
       IsOpenDataState c.state →
       cs (slotRecordId at_ c) = init ++ [inc] →
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
-      RowRecords deviceMtu (runsLaw laws) c inc →
+      LiveRecords deviceMtu (runsLaw laws) c inc →
       OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
       c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now →
       Received net bts (.accept arv.segment) →

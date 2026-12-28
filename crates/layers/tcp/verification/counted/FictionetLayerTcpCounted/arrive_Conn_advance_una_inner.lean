@@ -9,6 +9,7 @@ public import FictionetLayerTcpCounted.arrive_Conn_sample_from_ack
 public import FictionetLayerTcpCounted.congestion_open_ack
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
 public import FictionetLayerTcpCounted.conn_Conn_set_retransmit
+public import FictionetLayerTcpCounted.conn_Sending_fin_at
 public import FictionetLayerTcpCounted.flight_Flight_acknowledge
 public import FictionetLayerTcpCounted.ring_Ring_clear
 public import FictionetLayerTcpCounted.ring_Ring_consume
@@ -37,11 +38,7 @@ def arrive.Conn.advance_una_inner
   C (conn.Conn B E)
   := counted_do
   _root_.Counted.tick.{0}
-  let (f, fin_at) ←
-    match self.incarnation.send.fin with
-    | conn.Fin.None => _root_.Counted.C.pure (conn.Fin.None, seq.FAR)
-    | conn.Fin.Queued => _root_.Counted.C.pure (conn.Fin.Queued, seq.FAR)
-    | conn.Fin.Sent «at» => _root_.Counted.C.pure (self.incarnation.send.fin, «at»)
+  let fin_at ← conn.Sending.fin_at self.incarnation.send
   let i ← _root_.Counted.lift (self.incarnation.send.iss + 1#u64)
   let text_start ← seq.max64 self.incarnation.send.una i
   let text_end ← seq.min64 ack fin_at
@@ -57,12 +54,6 @@ def arrive.Conn.advance_una_inner
       let i2 ← _root_.Counted.lift (lift (UScalar.cast .Usize acked))
       ring.Ring.consume coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst self.send_buffer i2
-  let (b, f1) ←
-    flight.Flight.acknowledge coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self.flight ack
-  let b1 ← if b
-             then _root_.Counted.C.pure true
-             else _root_.Counted.C.pure self.owes
   let i2 ←
     if self.incarnation.send.next < ack
     then _root_.Counted.C.pure ack
@@ -80,17 +71,10 @@ def arrive.Conn.advance_una_inner
               {
                 self.incarnation
                   with
-                  send :=
-                    {
-                      self.incarnation.send
-                        with
-                        una := ack, next := i2, fin := f
-                    },
+                  send := { self.incarnation.send with una := ack, next := i2 },
                   retrans :=
                     { self.incarnation.retrans with una_since := self.now }
               },
-            owes := b1,
-            flight := f1,
             send_buffer := r
         } self.incarnation.send.una ack
     else
@@ -102,17 +86,10 @@ def arrive.Conn.advance_una_inner
               {
                 self.incarnation
                   with
-                  send :=
-                    {
-                      self.incarnation.send
-                        with
-                        una := ack, next := i2, fin := f
-                    },
+                  send := { self.incarnation.send with una := ack, next := i2 },
                   retrans :=
                     { self.incarnation.retrans with una_since := self.now }
               },
-            owes := b1,
-            flight := f1,
             send_buffer := r
         }
   let i3 ← _root_.Counted.lift (lift (conn.COLD_RX ||| conn.COLD_LIMITED))
@@ -129,14 +106,15 @@ def arrive.Conn.advance_una_inner
       let self3 ←
         arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self1 stamps ack
-      let (r1, b2) ←
+          coreconvertAsMutESliceRunInst self1 stamps self.incarnation.send.una
+          ack
+      let (r1, b) ←
         match self3.incarnation.congestion.recovery with
         | congestion.Recovery.None => _root_.Counted.C.pure (congestion.Recovery.None, false)
         | congestion.Recovery.Fast => _root_.Counted.C.pure (congestion.Recovery.Fast, true)
         | congestion.Recovery.Timeout =>
           _root_.Counted.C.pure (congestion.Recovery.Timeout, false)
-      if b2
+      if b
       then
         arrive.Conn.recovery_ack coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -163,6 +141,12 @@ def arrive.Conn.advance_una_inner
               with
               incarnation := { self3.incarnation with congestion := c }
           }
+  let (b, f) ←
+    flight.Flight.acknowledge coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self2.flight ack
+  let b1 ← if b
+             then _root_.Counted.C.pure true
+             else _root_.Counted.C.pure self2.owes
   if ack >= self2.incarnation.send.max
   then
     let i5 ← _root_.Counted.lift (lift (self2.incarnation.cold_mask &&& conn.COLD_RX))
@@ -197,7 +181,9 @@ def arrive.Conn.advance_una_inner
                         with
                         largest_flight_segment := 0#u64
                     }
-              }
+              },
+            owes := b1,
+            flight := f
         } «at»
     _root_.Counted.C.pure { self3 with changed := true }
   else
@@ -220,7 +206,9 @@ def arrive.Conn.advance_una_inner
                         retransmissions := 0#u8,
                         r1_advised := false
                     }
-              }
+              },
+            owes := b1,
+            flight := f
         }
     let «at» ← _root_.Counted.lift (lift (core.num.U64.saturating_add self2.now i5))
     let i6 ← _root_.Counted.lift (lift (self2.incarnation.cold_mask &&& conn.COLD_RX))
@@ -254,7 +242,9 @@ def arrive.Conn.advance_una_inner
                         r1_advised := false
                     },
                   ecn := es
-              }
+              },
+            owes := b1,
+            flight := f
         } due
     _root_.Counted.C.pure { self3 with changed := true }
 
@@ -266,17 +256,18 @@ theorem arrive.Conn.advance_una_inner.up
   assemble.Run)) (self : conn.Conn B E) (ack : Std.U64)
   (stamps : Option (Std.U32 × Std.U32)) (ece_block : Bool)  :
     Up (fictionet_layer_tcp.arrive.Conn.advance_una_inner coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ack stamps ece_block) (arrive.Conn.advance_una_inner coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ack stamps ece_block) := by
+  have := @fictionet_layer_tcp.Counted.conn.Sending.fin_at.up
   have := @fictionet_layer_tcp.Counted.seq.max64.up
   have := @fictionet_layer_tcp.Counted.seq.min64.up
   have := @fictionet_layer_tcp.Counted.seq.sub0.up
   have := @fictionet_layer_tcp.Counted.ring.Ring.clear.up
   have := @fictionet_layer_tcp.Counted.ring.Ring.consume.up
-  have := @fictionet_layer_tcp.Counted.flight.Flight.acknowledge.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.left_handshake_edge.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.advance_una_cold.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.sample_from_ack.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.recovery_ack.up
   have := @fictionet_layer_tcp.Counted.congestion.open_ack.up
+  have := @fictionet_layer_tcp.Counted.flight.Flight.acknowledge.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.set_retransmit.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.up
   unfold fictionet_layer_tcp.arrive.Conn.advance_una_inner arrive.Conn.advance_una_inner
@@ -290,17 +281,18 @@ theorem arrive.Conn.advance_una_inner.down
   assemble.Run)) (self : conn.Conn B E) (ack : Std.U64)
   (stamps : Option (Std.U32 × Std.U32)) (ece_block : Bool)  :
     Down (fictionet_layer_tcp.arrive.Conn.advance_una_inner coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ack stamps ece_block) (arrive.Conn.advance_una_inner coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ack stamps ece_block) := by
+  have := @fictionet_layer_tcp.Counted.conn.Sending.fin_at.down
   have := @fictionet_layer_tcp.Counted.seq.max64.down
   have := @fictionet_layer_tcp.Counted.seq.min64.down
   have := @fictionet_layer_tcp.Counted.seq.sub0.down
   have := @fictionet_layer_tcp.Counted.ring.Ring.clear.down
   have := @fictionet_layer_tcp.Counted.ring.Ring.consume.down
-  have := @fictionet_layer_tcp.Counted.flight.Flight.acknowledge.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.left_handshake_edge.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.advance_una_cold.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.sample_from_ack.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.recovery_ack.down
   have := @fictionet_layer_tcp.Counted.congestion.open_ack.down
+  have := @fictionet_layer_tcp.Counted.flight.Flight.acknowledge.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.set_retransmit.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.down
   unfold fictionet_layer_tcp.arrive.Conn.advance_una_inner arrive.Conn.advance_una_inner

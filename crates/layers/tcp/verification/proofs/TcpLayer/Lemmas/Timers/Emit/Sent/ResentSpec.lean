@@ -164,7 +164,7 @@ theorem sent_karn_spec {B E : Type}
       ok (if seqNo.val < prev_max.val
           then { row with incarnation.karn := { row.incarnation.karn with active := false } }
           else if row.incarnation.karn.active = false
-          then { row with incarnation.karn := { seq := endSeq, sent_at := now, active := true } }
+          then { row with incarnation.karn := { row.incarnation.karn with seq := endSeq, sent_at := now, active := true } }
           else row) := by
   rw [TcpEffect.sent_karn_eq]
   unfold TcpEffect.sentKarnValue

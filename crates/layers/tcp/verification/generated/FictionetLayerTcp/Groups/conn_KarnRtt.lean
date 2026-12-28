@@ -25,5 +25,6 @@ structure conn.KarnRtt where
   seq : Std.U64
   sent_at : Std.U64
   active : Bool
+  measured : Std.U64
 
 end fictionet_layer_tcp

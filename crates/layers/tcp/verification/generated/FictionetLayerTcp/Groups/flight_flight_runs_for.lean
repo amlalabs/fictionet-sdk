@@ -27,6 +27,7 @@ def flight.flight_runs_for (bytes : Std.Usize) : Result Std.Usize := do
   let i1 ← lift (UScalar.cast .Usize i)
   let i2 ← i1 + 1#usize
   let i3 ← bytes / i2
-  i3 + 2#usize
+  let i4 ← i3 + 2#usize
+  2#usize * i4
 
 end fictionet_layer_tcp

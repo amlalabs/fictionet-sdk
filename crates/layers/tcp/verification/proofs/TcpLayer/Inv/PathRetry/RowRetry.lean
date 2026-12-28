@@ -112,7 +112,9 @@ theorem RowPathRetry.quiet {B E Message : Type}
     (unconfirmed : ∀ e ∈ es, ∀ t n, e ≠ .wire (.pathMtuConfirmed t n)) :
     RowPathRetry law after agreed (tr ++ es) := by
   refine ⟨⟨outstanding, ?_, ?_⟩, by rw [tracked]; exact retry.marked, ?_,
-    by rw [tracked, max]; exact retry.pending⟩
+    by rw [tracked, max]; exact retry.pending,
+    retry.once.kept tracked una (fun _ => by rw [show after.send.fin = before.send.fin from fin])
+      (.of_unsent unsent)⟩
   · intro i pos indexed fromUna
     rw [tracked] at indexed ⊢
     rw [una] at fromUna

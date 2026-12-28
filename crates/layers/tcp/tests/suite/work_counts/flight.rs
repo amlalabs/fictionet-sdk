@@ -87,10 +87,10 @@ impl AsMut<[u8]> for CountBytes {
 // ---- flight ----------------------------------------------------------
 
 /// `n` groups of one packet each, lengths alternating so no two join, in
-/// a table of `places` counting into `tally`.
+/// a table of `places` groups, two runs each, counting into `tally`.
 fn flight(n: usize, places: usize, packet: u64, tally: &Tally) -> (Flight<CountRuns>, Vec<u64>) {
     let mut f = Flight::new(Some(CountRuns {
-        runs: vec![Run::EMPTY; places],
+        runs: vec![Run::EMPTY; 2 * places],
         counts: Some(tally.clone()),
     }));
     let mut starts = Vec::new();
@@ -98,7 +98,7 @@ fn flight(n: usize, places: usize, packet: u64, tally: &Tally) -> (Flight<CountR
     for k in 0..n {
         let len = packet + (k % 2) as u64;
         starts.push(at);
-        f.record(at, at + len, 1_000);
+        f.record(at, at + len, 1_000, 0);
         at += len;
     }
     starts.push(at);

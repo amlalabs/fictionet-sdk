@@ -5,8 +5,10 @@ public import FictionetLayerTcp.Groups.flight_PacketRun
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.flight_index
 public import FictionetLayerTcp.Groups.flight_Flight_discard_acked_groups_loop
-public import FictionetLayerTcp.Groups.flight_PacketRun_pack
+public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4
+public import FictionetLayerTcp.Groups.flight_store
 public import FictionetLayerTcp.Groups.flight_Flight_initialize_capacity
+public import FictionetLayerTcp.Groups.flight_Flight_drop_small_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,8 +31,8 @@ namespace fictionet_layer_tcp
 def flight.Flight.append_group
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : flight.Flight E) (start : Std.U64) («end» : Std.U64)
-  (packet_len : Std.U64) (una : Std.U64) :
+  assemble.Run)) (self : flight.Flight E) (packet : flight.PacketRun)
+  (una : Std.U64) :
   Result (flight.Flight E)
   := do
   let self1 ←
@@ -42,27 +44,35 @@ def flight.Flight.append_group
   let self2 ←
     flight.Flight.discard_acked_groups coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self1 una
-  if self2.len = self2.capacity
-  then ok self2
+  let i ← flight.SMALLEST_MSS
+  let self3 ←
+    if ((self2.len = self2.capacity) && (self2.capacity != 0#usize)) &&
+      (packet.packet_len > i)
+    then
+      do
+      let (_, self4) ←
+        flight.Flight.drop_small coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self2 1#usize self2.len self2.len
+      ok self4
+    else ok self2
+  if self3.len = self3.capacity
+  then ok self3
   else
     let o ←
-      if self2.len != 0#usize
+      if self3.len != 0#usize
       then
-        match self2.arena with
+        match self3.arena with
         | none => ok none
         | some arena =>
           do
-          let r ← flight.PacketRun.pack self2.tail una
+          let i1 ← self3.len - 1#usize
+          let last ← flight.index self3.head self3.capacity i1
           let (s, as_mut_back) ← coreconvertAsMutESliceRunInst.as_mut arena
-          let i ← self2.len - 1#usize
-          let i1 ← flight.index self2.head self2.capacity i
-          let s1 ← Slice.update s i1 r
-          let t := as_mut_back s1
-          ok (some t)
-      else ok self2.arena
-    let i ← self2.len + 1#usize
-    ok
-      { self2 with arena := o, len := i, tail := { start, «end», packet_len }
-      }
+          let s1 ← flight.store s last self3.tail
+          let arena1 := as_mut_back s1
+          ok (some arena1)
+      else ok self3.arena
+    let i1 ← self3.len + 1#usize
+    ok { self3 with arena := o, len := i1, tail := packet }
 
 end fictionet_layer_tcp

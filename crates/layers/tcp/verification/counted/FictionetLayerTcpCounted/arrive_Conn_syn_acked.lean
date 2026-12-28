@@ -36,7 +36,7 @@ def arrive.Conn.syn_acked
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst
       { self with incarnation := { self.incarnation with rtt := t } }
-      seg.stamps self.incarnation.send.una
+      seg.stamps self.incarnation.send.iss self.incarnation.send.una
   let i ← _root_.Counted.lift (lift (self1.incarnation.cold_mask ||| conn.COLD_IW))
   let self2 ←
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
@@ -155,5 +155,3 @@ theorem arrive.Conn.syn_acked.erase
   Erases.of (arrive.Conn.syn_acked.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg) (arrive.Conn.syn_acked.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg)
 
 end fictionet_layer_tcp.Counted
-
-counted_cost fictionet_layer_tcp.Counted.arrive.Conn.syn_acked

@@ -807,7 +807,6 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
     have retainedRetry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [incPath]) →
         TcpLayerPathRetry.RowRetry (runsLaw laws) row1 (init ++ [next]) := fun old =>
       path_reduction_row_retry old written frame retry (hrows.slot_wf at_ row hslot).flight.bounds
-        hf_i.max_lt_limit
         (fun arms => (armed_path_facts pathReads pathRows.1 selectedPath selected matchedPath
           pathCong hft livePath path written arms).1)
         agreementRead entriesRead sndRead

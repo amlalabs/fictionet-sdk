@@ -249,7 +249,7 @@ theorem advance_una_inner_retransmit_karn (lwB : PoolProofs.Lawful iR iM) (lwE :
       row.incarnation.karn.seq = c.incarnation.karn.seq ∧ row.incarnation.karn.sent_at = c.incarnation.karn.sent_at ∧
       (row.incarnation.karn.active = true → c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val) ∧
       (c.incarnation.send.iss.val < c.incarnation.send.una.val →
-        AckRttObservation iR iM eR eM c stamps ack row.incarnation.rtt hvalid) ∧
+        AckRttObservation iR iM eR eM c stamps c.incarnation.send.una ack row.incarnation.rtt hvalid) ∧
       (row.ecn.timer_hold = true → row.timers.retransmit = seq.FAR →
         (c.ecn.timer_hold = true ∧ c.ecn.hold_end = seq.FAR) ∨
           seq.FAR.val ≤ row.now.val + max 1000 row.rtt.rto.val) := by
@@ -331,10 +331,8 @@ theorem advance_una_inner_syn_observation (lwB : PoolProofs.Lawful iR iM) (lwE :
         ∃ (x : conn.Conn B E) (valid : (RttProofs.config x.incarnation.rtt_config).Valid),
           x.incarnation.rtt_config = c.incarnation.rtt_config ∧
           fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok x.incarnation.rtt ∧
-          AckRttObservation iR iM eR eM x stamps ack row.incarnation.rtt valid ∧
-          x.now = c.now ∧ x.incarnation.karn = c.incarnation.karn ∧
-          x.incarnation.agreed = c.incarnation.agreed ∧
-          x.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset) := by
+          AckRttObservation iR iM eR eM x stamps c.incarnation.send.una ack row.incarnation.rtt valid ∧
+          SameSampleInputs x c) := by
   obtain ⟨row, -, facts, _, _, _, _, _, _, _, syn, -⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
       hcms hsend_buf flightWf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
   exact ⟨row, facts.1, syn⟩

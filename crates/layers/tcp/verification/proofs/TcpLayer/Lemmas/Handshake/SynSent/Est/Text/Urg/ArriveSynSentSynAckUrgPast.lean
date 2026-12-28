@@ -277,7 +277,9 @@ theorem arrive_synSent_synAck_urgPast
     TcpLayerTopHandshakeSynSentEstText.take_general_synSent_synAck_text mem laws (bufLaw laws)
       (runsLaw laws) base net bytes sy ce effective decode segment notIgnored nativeFind slot state
       sent clockAtMax oldClock quietAtClock far unaLimit ackSet lifted good echoOk accepts noRst synSet room
-      positive shiftBound rttValid rttBounded rfin0 early0 fx.early_far hwf hlt hfit textual
+      positive shiftBound rttValid rttBounded
+      (.of_wf (rows.slot_wf at_ row slot).planning.bounds maxLimit.le)
+      rfin0 early0 fx.early_far hwf hlt hfit textual
   -- The SYN-SENT row facts and log facts.
   have fxc : SynSentFacts c inc :=
     { ack_far := fx.ack_far, unacked_zero := fx.unacked_zero, urgent_clear := fx.urgent_clear,
@@ -526,7 +528,10 @@ theorem arrive_synSent_synAck_urgPast
       (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rowR) matchedC state
       sent maxBound una fxc noProc traceOld pairNetwork
       (TcpLayerTopDataGeneralGoReactInputs.routes_of_rel baseRel reads list matched) ackSet lifted
-      good hf rttValid rttBounded hdata rfl rfl specAckOn specSynOn rfl hackw nativeAt.symm htsHead
+      good hf rttValid rttBounded (rows.slot_wf at_ row slot).planning.bounds
+      maxLimit.le
+      (clockAtMax.trans_lt (Nat.max_lt.mpr
+        ⟨TcpLayerStepClock.callTime_lt_far _, baseRel.clock_inv.clock_lt_far⟩)) hdata rfl rfl specAckOn specSynOn rfl hackw nativeAt.symm htsHead
       htv rfl htsOk entryTimes offset hports
   have hrttK : after.rtt = offered.rtt := hrttA
   have hcongK : after.congestion = offered.congestion := hcongA

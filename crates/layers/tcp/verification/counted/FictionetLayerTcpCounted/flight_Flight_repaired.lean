@@ -8,7 +8,6 @@ public import FictionetLayerTcpCounted.flight_Flight_group
 public import FictionetLayerTcpCounted.flight_Flight_oversized_loop
 public import FictionetLayerTcpCounted.flight_Flight_replace_packet
 public import FictionetLayerTcpCounted.flight_PacketRun_packet
-public import FictionetLayerTcpCounted.icmp_MTU_MIN_V4
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -48,30 +47,10 @@ def flight.Flight.repaired
           let i ← if «end» = packet.end
                     then _root_.Counted.C.pure 0#u64
                     else _root_.Counted.C.pure packet.end
-          if start > packet.start
-          then
-            flight.Flight.replace_packet coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              { self with retry_at := «end», pending_packet_end := i } offset
-              group packet { start, «end» } una
-          else
-            if «end» < packet.end
-            then
-              flight.Flight.replace_packet coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst
-                { self with retry_at := «end», pending_packet_end := i }
-                offset group packet { start, «end» } una
-            else
-              let i1 ← _root_.Counted.lift («end» - start)
-              let i2 ← flight.SMALLEST_MSS
-              if i1 <= i2
-              then
-                flight.Flight.replace_packet coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst
-                  { self with retry_at := «end», pending_packet_end := i }
-                  offset group packet { start, «end» } una
-              else
-                _root_.Counted.C.pure { self with retry_at := «end», pending_packet_end := i }
+          flight.Flight.replace_packet coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            { self with retry_at := «end», pending_packet_end := i } offset
+            group packet { start, «end» } una
         else _root_.Counted.C.pure { self with retry_at := «end» }
       else _root_.Counted.C.pure { self with retry_at := «end» }
     else _root_.Counted.C.pure { self with retry_at := «end» }
@@ -96,7 +75,6 @@ theorem flight.Flight.repaired.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.group.up
   have := @fictionet_layer_tcp.Counted.flight.PacketRun.packet.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.replace_packet.up
-  have := @fictionet_layer_tcp.Counted.flight.SMALLEST_MSS.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.oversized.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.cancel_retry.up
   unfold fictionet_layer_tcp.flight.Flight.repaired flight.Flight.repaired
@@ -112,7 +90,6 @@ theorem flight.Flight.repaired.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.group.down
   have := @fictionet_layer_tcp.Counted.flight.PacketRun.packet.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.replace_packet.down
-  have := @fictionet_layer_tcp.Counted.flight.SMALLEST_MSS.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.oversized.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.cancel_retry.down
   unfold fictionet_layer_tcp.flight.Flight.repaired flight.Flight.repaired

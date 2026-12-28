@@ -2,7 +2,7 @@ import FictionetLayerTcp
 import Library
 import TcpLayer.Effect.Congestion.HystartRound
 import TcpLayer.Effect.Arrive.Sample
-import TcpLayer.Effect.Arrive.SampleKarn
+import TcpLayer.Effect.Arrive.SampleOwnClock
 import TcpLayer.Effect.Congestion.HystartSample
 
 /-! # `Conn::sample_from_ack`, the one place proofs read it
@@ -10,12 +10,10 @@ import TcpLayer.Effect.Congestion.HystartSample
 The RTT sample of an ACK up to `ack` that advances SND.UNA. HyStart++ (RFC
 9406 section 4.2) counts only ACKs past ISS + 1, the SYN (`passes`): such an
 ACK first ends HyStart++'s round when it passes the round (`rounded`,
-`hyRound`). Then, when the timed segment is covered (`karn.active` and `ack ≥
-karn.seq`) and it was never resent, Karn's own-clock sample is taken (`timed`,
-RFC 6298 section 3), even when Timestamps were agreed. Only otherwise, with
-Timestamps agreed (RFC 7323 section 4.1), the echoed timestamp is sampled
-(`echoed`) when the ACK carries one (`unechoed` when not), and nothing is
-sampled without Timestamps (`untimed`). Last, a sample taken on an ACK past
+`hyRound`). Then this end's own clock is asked (`sample_own_clock`), even when
+Timestamps were agreed. When it gives a sample, or there is no echo to read,
+that is all (`own`); else, with Timestamps agreed (RFC 7323 section 4.1), the
+echoed timestamp is sampled (`echoed`). Last, a sample taken on an ACK past
 ISS + 1 is counted in HyStart++'s round (`sampled`, `hySampled`).
 
 `sample_from_ack_effect` states a run as `SampleFromAckRun`; it is the only
@@ -49,35 +47,24 @@ def sampled (y : conn.Conn B E) (pass : Bool) (r : U64) : conn.Conn B E :=
 
 /-- A run of `sample_from_ack`. `i` is ISS + 1: the ACK counts for HyStart++ when it passes
 `i`. -/
-inductive SampleFromAckRun (x : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64) :
+inductive SampleFromAckRun (x : conn.Conn B E) (stamps : Option (U32 × U32)) (una ack : U64) :
     conn.Conn B E → Prop
-  /-- Covered once-sent segment: Karn's own-clock sample. -/
-  | timed {i r : U64} {y : conn.Conn B E}
+  /-- This end's own clock gives the sample, or the ACK carries no echo to read. -/
+  | own {i r : U64} {y : conn.Conn B E}
       (first : x.incarnation.send.iss + 1#u64 = ok i)
-      (active : x.incarnation.karn.active = true)
-      (reached : x.incarnation.karn.seq ≤ ack)
-      (sample : arrive.Conn.sample_karn iR iM eR eM (rounded x ack (decide (ack > i))) = ok (r, y)) :
-      SampleFromAckRun x stamps ack (sampled y (decide (ack > i)) r)
-  /-- No covered Karn marker, Timestamps agreed, and an echo carried: the echo is sampled. -/
-  | echoed {i r : U64} {value echo : U32} {y : conn.Conn B E}
+      (sample : arrive.Conn.sample_own_clock iR iM eR eM (rounded x ack (decide (ack > i))) una ack
+        = ok (r, y))
+      (done : r ≠ congestion.NO_RTT ∨ x.incarnation.agreed.stamps = .Off ∨ stamps = none) :
+      SampleFromAckRun x stamps una ack (sampled y (decide (ack > i)) r)
+  /-- It gives none, Timestamps were agreed and the ACK carries an echo: that is sampled. -/
+  | echoed {i r : U64} {value echo : U32} {y z : conn.Conn B E}
       (first : x.incarnation.send.iss + 1#u64 = ok i)
-      (skip : x.incarnation.karn.active = false ∨ ack < x.incarnation.karn.seq)
+      (none : arrive.Conn.sample_own_clock iR iM eR eM (rounded x ack (decide (ack > i))) una ack
+        = ok (congestion.NO_RTT, y))
       (on : x.incarnation.agreed.stamps = .On)
       (carried : stamps = some (value, echo))
-      (sample : arrive.Conn.sample iR iM eR eM (rounded x ack (decide (ack > i))) echo = ok (r, y)) :
-      SampleFromAckRun x stamps ack (sampled y (decide (ack > i)) r)
-  /-- No covered Karn marker, Timestamps agreed, and no echo: no sample. -/
-  | unechoed {i : U64}
-      (first : x.incarnation.send.iss + 1#u64 = ok i)
-      (skip : x.incarnation.karn.active = false ∨ ack < x.incarnation.karn.seq)
-      (on : x.incarnation.agreed.stamps = .On) (none : stamps = none) :
-      SampleFromAckRun x stamps ack (rounded x ack (decide (ack > i)))
-  /-- No covered Karn marker and no Timestamps: no sample. -/
-  | untimed {i : U64}
-      (first : x.incarnation.send.iss + 1#u64 = ok i)
-      (skip : x.incarnation.karn.active = false ∨ ack < x.incarnation.karn.seq)
-      (off : x.incarnation.agreed.stamps = .Off) :
-      SampleFromAckRun x stamps ack (rounded x ack (decide (ack > i)))
+      (sample : arrive.Conn.sample iR iM eR eM y echo = ok (r, z)) :
+      SampleFromAckRun x stamps una ack (sampled z (decide (ack > i)) r)
 
 /-- The round step of `sample_from_ack`. -/
 theorem round_step (x : conn.Conn B E) (ack i : U64) :
@@ -106,130 +93,108 @@ theorem sampled_step (y : conn.Conn B E) (pass : Bool) (r : U64) :
   · rw [Congestion.hystart_sample_eq, bind_ok]
   · rfl
 
-/-- No sample: HyStart++ counts nothing. -/
-theorem sampled_none (y : conn.Conn B E) (pass : Bool) : sampled y pass congestion.NO_RTT = y := by
-  unfold sampled
-  simp
+/-- What follows this end's own clock, which gave `r` and the row `y`: the echo when `r` is no
+sample, and HyStart++'s count. -/
+private def echoStep (pass : Bool) (stamps : Option (U32 × U32)) (r : U64) (y : conn.Conn B E) :
+    Result (conn.Conn B E) :=
+  match y.incarnation.agreed.stamps, stamps with
+  | .On, some (_, echo) =>
+    if r = congestion.NO_RTT then do
+      let p ← arrive.Conn.sample iR iM eR eM y echo
+      ok (sampled p.2 pass p.1)
+    else ok (sampled y pass r)
+  | _, _ => ok (sampled y pass r)
 
-/-- The row the stamps step leaves, on the rounded row, is the rounded row. -/
-theorem stamped_row (x : conn.Conn B E) (ack : U64) (pass : Bool) (st : conn.Stamps)
-    (h : x.incarnation.agreed.stamps = st) :
-    ({ x with incarnation := { x.incarnation with
-        agreed := { x.incarnation.agreed with stamps := st },
-        congestion := (rounded x ack pass).incarnation.congestion } } : conn.Conn B E) =
-      rounded x ack pass := by
-  subst h
-  rfl
+/-- What the translation computes: HyStart++'s round, this end's own clock, and the echo when
+that gave no sample. -/
+private theorem sample_from_ack_eq (x : conn.Conn B E) (stamps : Option (U32 × U32)) (una ack : U64) :
+    arrive.Conn.sample_from_ack iR iM eR eM x stamps una ack = (do
+      let i ← x.incarnation.send.iss + 1#u64
+      let p ← arrive.Conn.sample_own_clock iR iM eR eM (rounded x ack (decide (ack > i))) una ack
+      echoStep iR iM eR eM (decide (ack > i)) stamps p.1 p.2) := by
+  unfold arrive.Conn.sample_from_ack
+  refine congrArg (fun k => Std.bind (x.incarnation.send.iss + 1#u64) k) (funext fun i => ?_)
+  rw [round_step, bind_ok, rounded_row]
+  refine congrArg (fun k => Std.bind
+    (arrive.Conn.sample_own_clock iR iM eR eM (rounded x ack (decide (ack > i))) una ack) k)
+    (funext fun ⟨r, y⟩ => ?_)
+  have same {st : conn.Stamps} (h : y.incarnation.agreed.stamps = st) :
+      ({ y with incarnation := { y.incarnation with
+          agreed := { y.incarnation.agreed with stamps := st } } } : conn.Conn B E) = y := by
+    subst h; rfl
+  simp only [uncurry_apply_pair, echoStep]
+  cases on : y.incarnation.agreed.stamps with
+  | Off =>
+    simp only [bind_ok, uncurry_apply_pair, Bool.and_false, Bool.false_eq_true, ↓reduceIte, same on,
+      sampled_step]
+  | On =>
+    cases stamps with
+    | none =>
+      simp only [bind_ok, uncurry_apply_pair, same on, ite_self, sampled_step]
+    | some p =>
+      by_cases none : r = congestion.NO_RTT
+      · obtain ⟨_, echo⟩ := p
+        simp only [bind_ok, uncurry_apply_pair, none, decide_true, Bool.and_true, ↓reduceIte, same on]
+        simp only [sampled_step]
+        exact (Aeneas.Std.bind_assoc _ _ _).trans
+          (congrArg (fun k => Std.bind (arrive.Conn.sample iR iM eR eM y echo) k)
+            (funext fun ⟨_, _⟩ => by rw [uncurry_apply_pair, bind_ok, uncurry_apply_pair]))
+      · simp only [bind_ok, uncurry_apply_pair, none, decide_false, Bool.and_true,
+          Bool.false_eq_true, ↓reduceIte, same on, sampled_step]
 
 /-- The effect lemma of `Conn::sample_from_ack`. -/
-theorem sample_from_ack_effect (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64) :
-    arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d ↔
-      SampleFromAckRun iR iM eR eM x stamps ack d := by
-  unfold arrive.Conn.sample_from_ack
+theorem sample_from_ack_effect (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (una ack : U64) :
+    arrive.Conn.sample_from_ack iR iM eR eM x stamps una ack = ok d ↔
+      SampleFromAckRun iR iM eR eM x stamps una ack d := by
+  have agreed {pass : Bool} {r : U64} {y : conn.Conn B E}
+      (h : arrive.Conn.sample_own_clock iR iM eR eM (rounded x ack pass) una ack = ok (r, y)) :
+      y.incarnation.agreed.stamps = x.incarnation.agreed.stamps := by
+    obtain ⟨_, _, _, rfl⟩ := sample_own_clock_changes iR iM eR eM _ _ _ _ _ h
+    rfl
+  rw [sample_from_ack_eq]
   constructor
   · intro h
     obtain ⟨i, first, h⟩ := Library.bind_ok_inv h
-    rw [round_step, bind_ok, rounded_row] at h
-    obtain ⟨⟨y, r⟩, hs, h⟩ := Library.bind_ok_inv h
-    change (if (decide (ack > i) && (r != congestion.NO_RTT)) = true then _ else _) = ok d at h
-    rw [sampled_step] at h
-    obtain rfl := Library.ok_inj h
-    by_cases go : (x.incarnation.karn.active && (ack >= x.incarnation.karn.seq)) = true
-    · simp only [go, ↓reduceIte] at hs
-      obtain ⟨⟨r1, y1⟩, hk, hs⟩ := Library.bind_ok_inv hs
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hs)
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at go
-      exact .timed first go.1 go.2 hk
-    · have go' := go
-      simp only [Bool.not_eq_true] at go'
-      simp only [go', Bool.false_eq_true, ↓reduceIte] at hs
-      have skip : x.incarnation.karn.active = false ∨ ack < x.incarnation.karn.seq := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq, not_and] at go
-        cases ha : x.incarnation.karn.active
-        · exact Or.inl rfl
-        · right
-          have h1 := go ha
-          have : ¬ x.incarnation.karn.seq.val ≤ ack.val := h1
-          show ack.val < x.incarnation.karn.seq.val
-          omega
-      cases hst : x.incarnation.agreed.stamps with
-      | On =>
-        simp only [hst, bind_ok] at hs
-        cases stamps with
-        | none =>
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hs)
-          rw [sampled_none, stamped_row x ack _ .On hst]
-          exact .unechoed first skip hst rfl
-        | some p =>
-          obtain ⟨value, echo⟩ := p
-          dsimp only at hs
-          obtain ⟨⟨r1, y1⟩, hk, hs⟩ := Library.bind_ok_inv hs
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hs)
-          rw [stamped_row x ack _ .On hst] at hk
-          exact .echoed first skip hst rfl hk
-      | Off =>
-        simp only [hst, bind_ok] at hs
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hs)
-        rw [sampled_none, stamped_row x ack _ .Off hst]
-        exact .untimed first skip hst
+    obtain ⟨⟨r, y⟩, own, h⟩ := Library.bind_ok_inv h
+    dsimp only [echoStep] at h
+    rw [agreed own] at h
+    cases on : x.incarnation.agreed.stamps with
+    | Off =>
+      rw [on] at h
+      cases Library.ok_inj h
+      exact .own first own (.inr (.inl on))
+    | On =>
+      rw [on] at h
+      cases stamps with
+      | none =>
+        cases Library.ok_inj h
+        exact .own first own (.inr (.inr rfl))
+      | some carried =>
+        dsimp only at h
+        split at h
+        · rename_i none
+          obtain ⟨⟨r', z⟩, sample, h⟩ := Library.bind_ok_inv h
+          cases Library.ok_inj h
+          exact .echoed first (none ▸ own) on rfl sample
+        · rename_i some
+          cases Library.ok_inj h
+          exact .own first own (.inl some)
   · intro run
-    have notTimed : ∀ (skip : x.incarnation.karn.active = false ∨ ack < x.incarnation.karn.seq),
-        ¬ (x.incarnation.karn.active && (ack >= x.incarnation.karn.seq)) = true := by
-      intro skip go
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at go
-      rcases skip with s | s
-      · rw [go.1] at s; cases s
-      · have : ack.val < x.incarnation.karn.seq.val := s
-        have : x.incarnation.karn.seq.val ≤ ack.val := go.2
-        omega
-    have step : ∀ {α β : Type} {m : Result α} {f : α → Result β} {v : α} {w : β},
-        m = ok v → f v = ok w → (do let a ← m; f a) = ok w := by
-      intro α β m f v w hm hf
-      rw [hm, bind_ok]
-      exact hf
     cases run with
-    | @timed i r y first active reached sample =>
-      have go : (x.incarnation.karn.active && (ack >= x.incarnation.karn.seq)) = true := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq]
-        exact ⟨active, reached⟩
-      refine step first (step (round_step x ack i) (step (v := (y, r)) ?_ ?_))
-      · simp only [go, ↓reduceIte]
-        exact step sample rfl
-      · exact sampled_step y (decide (ack > i)) r
-    | @echoed i r value echo y first skip on carried sample =>
+    | own first sample done =>
+      rw [first, bind_ok, sample, bind_ok]
+      dsimp only [echoStep]
+      rw [agreed sample]
+      split
+      · rename_i on
+        rw [ite_eq_right (done.resolve_right (by simp [on]))]
+      · rfl
+    | echoed first none on carried sample =>
       subst carried
-      have go := notTimed skip
-      simp only [Bool.not_eq_true] at go
-      refine step first (step (round_step x ack i) (step (v := (y, r)) ?_ ?_))
-      · simp only [go, Bool.false_eq_true, ↓reduceIte]
-        refine step (v := (conn.Stamps.On, true)) (by rw [on]) ?_
-        show (do let (rtt1, self2) ← arrive.Conn.sample iR iM eR eM _ echo; ok (self2, rtt1)) = _
-        exact step ((congrArg (fun z => arrive.Conn.sample iR iM eR eM z echo)
-          (stamped_row x ack (decide (ack > i)) .On on)).trans sample) rfl
-      · exact sampled_step y (decide (ack > i)) r
-    | @unechoed i first skip on none =>
-      subst none
-      have go := notTimed skip
-      simp only [Bool.not_eq_true] at go
-      refine step first (step (round_step x ack i)
-        (step (v := (rounded x ack (decide (ack > i)), congestion.NO_RTT)) ?_ ?_))
-      · simp only [go, Bool.false_eq_true, ↓reduceIte]
-        refine step (v := (conn.Stamps.On, true)) (by rw [on]) ?_
-        exact congrArg (fun z => (ok (z, congestion.NO_RTT) : Result (conn.Conn B E × U64)))
-          (stamped_row x ack (decide (ack > i)) .On on)
-      · exact (sampled_step (rounded x ack (decide (ack > i))) (decide (ack > i))
-          congestion.NO_RTT).trans (by rw [sampled_none])
-    | @untimed i first skip off =>
-      have go := notTimed skip
-      simp only [Bool.not_eq_true] at go
-      refine step first (step (round_step x ack i)
-        (step (v := (rounded x ack (decide (ack > i)), congestion.NO_RTT)) ?_ ?_))
-      · simp only [go, Bool.false_eq_true, ↓reduceIte]
-        refine step (v := (conn.Stamps.Off, false)) (by rw [off]) ?_
-        exact congrArg (fun z => (ok (z, congestion.NO_RTT) : Result (conn.Conn B E × U64)))
-          (stamped_row x ack (decide (ack > i)) .Off off)
-      · exact (sampled_step (rounded x ack (decide (ack > i))) (decide (ack > i))
-          congestion.NO_RTT).trans (by rw [sampled_none])
+      rw [first, bind_ok, none, bind_ok]
+      dsimp only [echoStep]
+      rw [agreed none, on]
+      simp only [↓reduceIte, sample, bind_ok]
 
 /-- The congestion state after an ACK up to `ack`, with SND.NXT at `next`: unchanged when the
 ACK does not count (`pass` false); else HyStart++'s round, then the ACK's RTT sample `r` of
@@ -242,50 +207,30 @@ def hyAcked (c : congestion.Congestion) (ack next : U64) (pass : Bool) (r : Opti
     | some elapsed => Congestion.hySampled (Congestion.hyRound c ack next) elapsed
   else c
 
-/-- What a run does to the row `y` a sample left on the rounded row: the congestion state is
-`hyAcked`. -/
-theorem sampled_congestion (x y : conn.Conn B E) (ack : U64) (pass : Bool) (r : U64)
-    (kept : y.incarnation.congestion = (rounded x ack pass).incarnation.congestion) :
-    ∃ p q, (sampled y pass r).incarnation.congestion =
-      hyAcked x.incarnation.congestion ack x.incarnation.send.max p q := by
-  unfold sampled
-  cases pass with
-  | false =>
-    refine ⟨false, none, ?_⟩
-    simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    rw [kept]
-    rfl
-  | true =>
-    by_cases taken : (r != congestion.NO_RTT) = true
-    · refine ⟨true, some r, ?_⟩
-      simp only [taken, Bool.true_and, ↓reduceIte]
-      show Congestion.hySampled y.incarnation.congestion r = _
-      rw [kept]
-      rfl
-    · refine ⟨true, none, ?_⟩
-      simp only [taken, Bool.true_and, Bool.false_eq_true, ↓reduceIte]
-      rw [kept]
-      rfl
-
-/-- The congestion state of the rounded row is `hyAcked`. -/
-theorem rounded_congestion (x : conn.Conn B E) (ack : U64) (pass : Bool) :
-    ∃ p q, (rounded x ack pass).incarnation.congestion =
-      hyAcked x.incarnation.congestion ack x.incarnation.send.max p q := by
-  have := sampled_congestion x (rounded x ack pass) ack pass congestion.NO_RTT rfl
-  rwa [sampled_none] at this
-
 /-- What a run does to the congestion state: nothing when the ACK does not pass ISS + 1;
 else HyStart++'s round, then the sample if one was taken. -/
-theorem sample_from_ack_congestion (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
-    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
+theorem sample_from_ack_congestion (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (una ack : U64)
+    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps una ack = ok d) :
     ∃ p r, d.incarnation.congestion =
       hyAcked x.incarnation.congestion ack x.incarnation.send.max p r := by
-  cases (sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
-  | timed _ _ _ sample =>
-    exact sampled_congestion x _ ack _ _ (sample_karn_congestion iR iM eR eM _ _ _ sample)
-  | echoed _ _ _ _ sample =>
-    exact sampled_congestion x _ ack _ _ (sample_congestion iR iM eR eM _ _ _ _ sample)
-  | unechoed | untimed => exact rounded_congestion x ack _
+  have counted {y : conn.Conn B E} (pass : Bool) (r : U64)
+      (kept : y.incarnation.congestion = (rounded x ack pass).incarnation.congestion) :
+      ∃ p q, (sampled y pass r).incarnation.congestion =
+        hyAcked x.incarnation.congestion ack x.incarnation.send.max p q := by
+    unfold sampled
+    split
+    · rename_i taken
+      rw [Bool.and_eq_true] at taken
+      exact ⟨true, some r, by rw [kept, taken.1]; rfl⟩
+    · exact ⟨pass, none, by rw [kept]; cases pass <;> rfl⟩
+  cases (sample_from_ack_effect iR iM eR eM x d stamps una ack).mp h with
+  | own _ sample =>
+    obtain ⟨_, _, _, rfl⟩ := sample_own_clock_changes iR iM eR eM _ _ _ _ _ sample
+    exact counted _ _ rfl
+  | echoed _ none _ _ sample =>
+    obtain ⟨_, _, _, rfl⟩ := sample_own_clock_changes iR iM eR eM _ _ _ _ _ none
+    obtain ⟨_, _, _, rfl⟩ := sample_changes iR iM eR eM _ _ _ _ sample
+    exact counted _ _ rfl
 
 /-- Only ssthresh and the HyStart++ state change, ssthresh never rises, and
 when it changes HyStart++ has ended in congestion avoidance at cwnd. -/
@@ -318,22 +263,21 @@ theorem hyAcked_frame (c : congestion.Congestion) (ack next : U64) (pass : Bool)
 /-- What `sample_from_ack` changes: the RTT estimator, the least sample, Karn's timer, and
 the congestion state, of which HyStart++ changes ssthresh and its own state only
 (`hyAcked_frame`). -/
-theorem sample_from_ack_changes (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
-    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
+theorem sample_from_ack_changes (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (una ack : U64)
+    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps una ack = ok d) :
     ∃ t m k, d = { x with
       incarnation.rtt := t, incarnation.min_rtt_sample := m, incarnation.karn := k,
       incarnation.congestion := d.incarnation.congestion } := by
-  cases (sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
-  | timed _ _ _ sample =>
-    obtain ⟨t, m, s, rfl⟩ := sample_karn_changes iR iM eR eM _ _ _ sample
+  cases (sample_from_ack_effect iR iM eR eM x d stamps una ack).mp h with
+  | own _ sample =>
+    obtain ⟨t, m, k, rfl⟩ := sample_own_clock_changes iR iM eR eM _ _ _ _ _ sample
+    unfold sampled
+    split <;> exact ⟨t, m, k, rfl⟩
+  | echoed _ none _ _ sample =>
+    obtain ⟨_, _, _, rfl⟩ := sample_own_clock_changes iR iM eR eM _ _ _ _ _ none
+    obtain ⟨t, m, _, rfl⟩ := sample_changes iR iM eR eM _ _ _ _ sample
     unfold sampled
     split <;> exact ⟨t, m, _, rfl⟩
-  | echoed _ _ _ _ sample =>
-    obtain ⟨t, m, s, rfl⟩ := sample_changes iR iM eR eM _ _ _ _ sample
-    unfold sampled
-    split <;> exact ⟨t, m, _, rfl⟩
-  | unechoed => exact ⟨_, _, _, rfl⟩
-  | untimed => exact ⟨_, _, _, rfl⟩
 
 /-- While HyStart++ is off, `hyAcked` changes nothing. -/
 theorem hyAcked_of_off (c : congestion.Congestion) (ack next : U64) (pass : Bool) (r : Option U64)

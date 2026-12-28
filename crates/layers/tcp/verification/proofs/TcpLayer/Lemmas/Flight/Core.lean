@@ -1,8 +1,6 @@
 import TcpLayer.Inv.TopInv.RowDefs.FlightWf
 import TcpLayer.Effect.Flight.Index
 import TcpLayer.Effect.Flight.Packet
-import TcpLayer.Effect.Flight.Pack
-import TcpLayer.Effect.Flight.Unpack
 import TcpLayer.Effect.Flight.Group
 import TcpLayer.Effect.Flight.FirstAfter
 import TcpLayer.Effect.Seq.Min64
@@ -14,7 +12,7 @@ import Library
 Proves totality and exact natural-number semantics for:
 - `flight.index`
 - `flight.PacketRun.packet`
-- `flight.PacketRun.pack` and `flight.PacketRun.unpack`
+- `flight::load` and `flight::store`, on the ring as a list of groups
 - `flight.Flight.group`
 - `flight.Flight.first_after`
 
@@ -30,9 +28,6 @@ namespace TcpLayerFlight
 
 theorem u64_max_eq : UScalar.max .U64 = 2 ^ 64 - 1 := by
   rw [UScalar.max_def]; decide
-
-theorem u32_max_val : core.num.U32.MAX.val = 2 ^ 32 - 1 := by
-  unfold core.num.U32.MAX; decide
 
 theorem usize_le_max (x : Usize) : x.val ≤ Usize.max := by
   scalar_tac
@@ -64,7 +59,7 @@ theorem packet_run_packet_total (g : flight.PacketRun) (position : U64)
     (hplen_le : g.packet_len.val ≤ 1073741826)
     (hstart_lt : g.start.val < g.end.val)
     (hdiv_len : g.packet_len.val ∣ (g.end.val - g.start.val))
-    (hend_le : g.end.val < seq.LIMIT.val)
+    (hend_le : g.end.val ≤ seq.LIMIT.val)
     (hpos_lt : position.val < g.end.val) :
     ∃ pkt : assemble.Run, flight.PacketRun.packet g position = ok pkt ∧
       g.start.val ≤ pkt.start.val ∧
@@ -130,125 +125,84 @@ theorem packet_run_packet_total (g : flight.PacketRun) (position : U64)
   · dsimp only; exact hdiv_right
   · dsimp only; rw [Nat.add_mul, Nat.one_mul] at hlt_rem; omega
 
-theorem packet_run_unpack_total (slot : assemble.Run)
-    (hno_wrap : slot.start.val + slot.end.val / 2 ^ 32 ≤ UScalar.max .U64) :
-    ∃ g : flight.PacketRun, flight.PacketRun.unpack slot = ok g ∧
-      g.start.val = slot.start.val ∧
-      g.end.val = slot.start.val + slot.end.val / 2 ^ 32 ∧
-      g.packet_len.val = slot.end.val % 2 ^ 32 := by
-  obtain ⟨width, hsh, hshv⟩ := Library.ok_of_spec
-    (UScalar.ShiftRight_IScalar_spec (x := slot.end) (y := 32#i32) (by decide) (by decide))
-  have h32 : (32#i32).toNat = 32 := by decide
-  have hwv : width.val = slot.end.val / 2 ^ 32 := by
-    rw [hshv.1, h32, Nat.shiftRight_eq_div_pow]
-  obtain ⟨en, hen, henv⟩ := Library.add_ok slot.start width (by omega)
-  have hmask : (slot.end &&& core.convert.num.FromU64U32.from core.num.U32.MAX).val =
-      slot.end.val % 2 ^ 32 := by
-    have hfrom : (core.convert.num.FromU64U32.from core.num.U32.MAX).val = 2 ^ 32 - 1 := by
-      change (UScalar.cast .U64 core.num.U32.MAX).val = 2 ^ 32 - 1
-      rw [UScalar.cast_val_eq, u32_max_val]; decide
-    have hland : (slot.end &&& core.convert.num.FromU64U32.from core.num.U32.MAX).val =
-        slot.end.val &&& (core.convert.num.FromU64U32.from core.num.U32.MAX).val := by
-      change (slot.end.bv &&& (core.convert.num.FromU64U32.from core.num.U32.MAX).bv).toNat =
-        slot.end.bv.toNat &&& (core.convert.num.FromU64U32.from core.num.U32.MAX).bv.toNat
-      exact BitVec.toNat_and _ _
-    rw [hland, hfrom, Nat.and_two_pow_sub_one_eq_mod]
-  refine ⟨_, (packet_run_unpack_effect slot _).mpr (.mk hsh hen), rfl, ?_, hmask⟩
-  dsimp only; omega
+/-- The `capacity` groups of a ring that starts at `head`. -/
+def ringOf (runs : Slice assemble.Run) (head capacity : Nat) : List flight.PacketRun :=
+  (List.range capacity).map fun k => flightSlot runs.val ((head + k) % capacity)
 
-theorem packet_run_pack_total (g : flight.PacketRun) (una : U64)
-    {maxBound textBound : Nat}
-    (hwf : PacketGroupWf (g.start.val, g.end.val, g.packet_len.val) maxBound textBound)
-    (hroom : maxBound - una.val ≤ 2147483647)
-    (hlim : maxBound < seq.LIMIT.val) :
-    ∃ slot : assemble.Run, flight.PacketRun.pack g una = ok slot ∧
-      PacketGroupWf (flightSlotUnpack slot) maxBound textBound ∧
-      g.start.val ≤ (flightSlotUnpack slot).1 ∧
-      (flightSlotUnpack slot).2.1 = g.end.val ∧
-      (flightSlotUnpack slot).2.2 = g.packet_len.val := by
-  dsimp only [PacketGroupWf] at hwf
-  obtain ⟨hplen_pos, hplen_le, hstart_lt, hdiv_len, hend_le, htext_le⟩ := hwf
-  obtain ⟨span, hspan, hspanv⟩ := Library.sub_ok g.end g.start (by omega)
-  have hmax32 : (UScalar.cast .U64 core.num.U32.MAX).val = 2 ^ 32 - 1 := by
-    rw [UScalar.cast_val_eq, u32_max_val]; decide
-  have hlim64 : seq.LIMIT.val < 2 ^ 64 - 1 - 2147483647 := by rw [seq.LIMIT_val]; omega
-  have hfinish : ∀ (st : U64), g.start.val ≤ st.val → st.val < g.end.val →
-      g.end.val - st.val < 2 ^ 32 →
-      ∃ width shifted : U64, g.end - st = ok width ∧ width <<< 32#i32 = ok shifted ∧
-        let slot : assemble.Run := { start := st, «end» := shifted ||| g.packet_len }
-        flightSlotUnpack slot = (st.val, g.end.val, g.packet_len.val) := by
-    intro st hge hlt hsmall
-    obtain ⟨width, hwidth, hwidthv⟩ := Library.sub_ok g.end st (by omega)
-    obtain ⟨shifted, hsh, hshv⟩ := Library.ok_of_spec
-      (UScalar.ShiftLeft_IScalar_spec width 32#i32 (UScalar.size .U64) (by decide) (by decide) rfl)
-    have h32 : (32#i32).toNat = 32 := by decide
-    have hsz : UScalar.size UScalarTy.U64 = 2 ^ 64 := by
-      rw [UScalar.size_def]; simp [UScalarTy.numBits]
-    have hshval : shifted.val = width.val * 2 ^ 32 := by
-      have h1 : shifted.val = (width.val <<< 32) % 2 ^ 64 := by
-        simpa [h32, hsz] using hshv.1
-      rw [h1, Nat.shiftLeft_eq, Nat.mod_eq_of_lt (by omega)]
-    have hor_val : (shifted ||| g.packet_len).val = (width.val * 2 ^ 32) ||| g.packet_len.val := by
-      rw [UScalar.val_or, hshval]
-    have hlt32 : g.packet_len.val < 2 ^ 32 := by omega
-    have hdiv : ((width.val * 2 ^ 32) ||| g.packet_len.val) / 2 ^ 32 = width.val := by
-      apply Nat.eq_of_testBit_eq; intro i
-      rw [← Nat.shiftRight_eq_div_pow, Nat.testBit_shiftRight, Nat.testBit_or, ← Nat.shiftLeft_eq,
-        Nat.testBit_shiftLeft]
-      have hge : 32 ≤ 32 + i := by omega
-      have hb0 : g.packet_len.val.testBit (32 + i) = false :=
-        Nat.testBit_lt_two_pow (lt_of_lt_of_le hlt32 (Nat.pow_le_pow_right (by decide) hge))
-      simp [hge, hb0]
-    have hmod : ((width.val * 2 ^ 32) ||| g.packet_len.val) % 2 ^ 32 = g.packet_len.val := by
-      apply Nat.eq_of_testBit_eq; intro i
-      rw [Nat.testBit_mod_two_pow, Nat.testBit_or, ← Nat.shiftLeft_eq, Nat.testBit_shiftLeft]
-      by_cases hi : i < 32
-      · have hnge : ¬ (32 ≤ i) := by omega
-        simp [hi, hnge]
-      · have hge : 32 ≤ i := by omega
-        have hb0 : g.packet_len.val.testBit i = false :=
-          Nat.testBit_lt_two_pow (lt_of_lt_of_le hlt32 (Nat.pow_le_pow_right (by decide) hge))
-        simp [hi, hb0]
-    refine ⟨width, shifted, hwidth, hsh, ?_⟩
-    unfold flightSlotUnpack
-    simp only [hor_val, hdiv, hmod]
-    exact Prod.ext rfl (Prod.ext (by dsimp only; omega) rfl)
-  by_cases hgt : span > UScalar.cast .U64 core.num.U32.MAX
-  · have hgtv : 2 ^ 32 - 1 < span.val := by
-      change (UScalar.cast .U64 core.num.U32.MAX).val < span.val at hgt; omega
-    have h1u64 : (1#u64).val = 1 := rfl
-    obtain ⟨end1, hend1, hend1v⟩ := Library.sub_ok g.end 1#u64 (by omega)
-    have hpos : seq.min64 una end1 = ok (lesser una end1) := min64_eq una end1
-    have hposv : (lesser una end1).val = min una.val end1.val := lesser_val una end1
-    have hpos_ge : g.start.val ≤ (lesser una end1).val := by omega
-    have hpos_lt : (lesser una end1).val < g.end.val := by omega
-    obtain ⟨pkt, hpkt, hpkt_ge, hpkt_lt, hpkt_end, hpkt_len, hpkt_divl, hpkt_divr, hpkt_cov⟩ :=
-      packet_run_packet_total g (lesser una end1) hplen_pos hplen_le hstart_lt
-        hdiv_len (by omega) hpos_lt
-    have hpos_in := hpkt_cov hpos_ge
-    have hdiff_small : g.end.val - pkt.start.val < 2 ^ 32 := by omega
-    have hdiv_new : g.packet_len.val ∣ (g.end.val - pkt.start.val) := by
-      obtain ⟨k, hk⟩ := hpkt_divr
-      refine ⟨k + 1, ?_⟩
-      rw [Nat.mul_add, Nat.mul_one]; omega
-    obtain ⟨width, shifted, hwidth, hsh, hunpack⟩ := hfinish pkt.start hpkt_ge (by omega) hdiff_small
-    have hpack : flight.PacketRun.pack g una = ok { start := pkt.start, «end» := shifted ||| g.packet_len } :=
-      (packet_run_pack_effect g una _).mpr (.trimmed hspan hgt hend1 hpos hpkt hwidth hsh)
-    refine ⟨_, hpack, ?_, ?_, ?_, ?_⟩
-    · rw [hunpack]; dsimp only [PacketGroupWf]; exact ⟨hplen_pos, hplen_le, by omega, hdiv_new, hend_le, htext_le⟩
-    · rw [hunpack]; exact hpkt_ge
-    · rw [hunpack]
-    · rw [hunpack]
-  · have hlev : span.val ≤ 2 ^ 32 - 1 := by
-      change ¬ (UScalar.cast .U64 core.num.U32.MAX).val < span.val at hgt; omega
-    obtain ⟨width, shifted, hwidth, hsh, hunpack⟩ := hfinish g.start (le_refl _) hstart_lt (by omega)
-    have hpack : flight.PacketRun.pack g una = ok { start := g.start, «end» := shifted ||| g.packet_len } :=
-      (packet_run_pack_effect g una _).mpr (.direct hspan hgt hwidth hsh)
-    refine ⟨_, hpack, ?_, ?_, ?_, ?_⟩
-    · rw [hunpack]; exact ⟨hplen_pos, hplen_le, hstart_lt, hdiv_len, hend_le, htext_le⟩
-    · rw [hunpack]
-    · rw [hunpack]
-    · rw [hunpack]
+@[simp] theorem ringOf_length (runs : Slice assemble.Run) (head capacity : Nat) :
+    (ringOf runs head capacity).length = capacity := by
+  simp [ringOf]
+
+theorem ringOf_getElem (runs : Slice assemble.Run) (head capacity k : Nat)
+    (h : k < (ringOf runs head capacity).length) :
+    (ringOf runs head capacity)[k] = flightSlot runs.val ((head + k) % capacity) := by
+  simp [ringOf]
+
+theorem ring_idx_inj {h cap i j : Nat} (hi : i < cap) (hj : j < cap)
+    (heq : (h + i) % cap = (h + j) % cap) : i = j := by
+  have same : i % cap = j % cap := Nat.ModEq.add_left_cancel' h heq
+  rwa [Nat.mod_eq_of_lt hi, Nat.mod_eq_of_lt hj] at same
+
+/-- `flight::load` reads an element of the ring. -/
+theorem ring_load {runs : Slice assemble.Run} {head capacity offset : Usize}
+    (hhead : head.val < capacity.val) (room : 2 * capacity.val ≤ runs.length)
+    (hoff : offset.val < capacity.val) :
+    ∃ place : Usize, flight.index head capacity offset = ok place ∧
+      flight.load runs place =
+        ok ((ringOf runs head.val capacity.val)[offset.val]'(by simpa using hoff)) := by
+  obtain ⟨place, hplace, vplace, lt⟩ := flight_index_total head capacity offset hhead hoff
+  exact ⟨place, hplace, (flight_load_effect runs place _).mpr
+    ⟨by omega, by rw [ringOf_getElem, vplace]⟩⟩
+
+/-- `flight::store` sets an element of the ring. -/
+theorem ring_store {runs : Slice assemble.Run} {head capacity offset : Usize}
+    (group : flight.PacketRun)
+    (hhead : head.val < capacity.val) (room : 2 * capacity.val ≤ runs.length)
+    (hoff : offset.val < capacity.val) :
+    ∃ (place : Usize) (runs' : Slice assemble.Run),
+      flight.index head capacity offset = ok place ∧ flight.store runs place group = ok runs' ∧
+      runs'.length = runs.length ∧
+      ringOf runs' head.val capacity.val =
+        (ringOf runs head.val capacity.val).set offset.val group := by
+  obtain ⟨place, hplace, vplace, lt⟩ := flight_index_total head capacity offset hhead hoff
+  have fits : 2 * place.val + 1 < runs.length := by omega
+  obtain ⟨runs', hstore⟩ := flight_store_total group fits
+  obtain ⟨_, stored⟩ := (flight_store_effect runs place group runs').mp hstore
+  refine ⟨place, runs', hplace, hstore, by simp [Slice.length, stored], ?_⟩
+  apply List.ext_getElem (by simp)
+  intro k h1 h2
+  have hk : k < capacity.val := by simpa using h1
+  rw [ringOf_getElem, List.getElem_set, stored]
+  split
+  · next same => rw [← same, ← vplace, flightSlot_stored_self group fits]
+  · next other =>
+    rw [ringOf_getElem, flightSlot_stored_of_ne]
+    rw [vplace]
+    exact fun same => other (ring_idx_inj hoff hk same.symm)
+
+/-- `Flight::group` answers the group at `offset`. -/
+theorem flight_group_ok {E : Type _}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lw : PoolProofs.Lawful eR eM} {f : flight.Flight E}
+    (cap : FlightCapWf lw f) (offset : Usize) (hlt : offset.val < f.len.val) :
+    flight.Flight.group eR eM f offset = ok (flightRunAt lw f offset.val) := by
+  have h1u : (1#usize).val = 1 := rfl
+  have hflen := usize_le_max f.len
+  obtain ⟨next, hadd, haddv⟩ := Library.usize_add_ok offset 1#usize (by omega)
+  rw [flight_group_effect]
+  by_cases hlast : next = f.len
+  · have hEq : offset.val + 1 = f.len.val := by rw [← hlast]; omega
+    rw [flightRunAt, ite_eq_left hEq]
+    exact .tail hadd hlast
+  · have hne : offset.val + 1 ≠ f.len.val := by
+      intro heq; apply hlast; apply UScalar.eq_of_val_eq; omega
+    obtain ⟨a, ha, half, _, hhead_lt, hlen_le⟩ := cap.arena_of_pos (by omega)
+    obtain ⟨place, hplace, hload⟩ := ring_load (runs := lw.view a) (offset := offset)
+      hhead_lt (by omega) (by omega)
+    rw [ringOf_getElem] at hload
+    simp only [flightRunAt, hne, ↓reduceIte, ha]
+    exact .from_arena hadd hlast ha (lw.as_ref a) hplace hload
 
 theorem flight_group_total {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
@@ -256,44 +210,17 @@ theorem flight_group_total {E : Type _}
     {lw : PoolProofs.Lawful eR eM} {f : flight.Flight E}
     {iss una maxBound textBound : Nat}
     (hwf : FlightWf lw f iss una maxBound textBound)
-    (hlim : maxBound < seq.LIMIT.val)
     (offset : Usize) (hlt : offset.val < f.len.val) :
     ∃ g : flight.PacketRun, flight.Flight.group eR eM f offset = ok g ∧
-      (g.start.val, g.end.val, g.packet_len.val) = flightGroupAt lw f offset.val := by
-  have h1u : (1#usize).val = 1 := rfl
-  have hlim64 : seq.LIMIT.val ≤ UScalar.max .U64 := by rw [seq.LIMIT_val, u64_max_eq]; omega
-  have hflen := usize_le_max f.len
-  obtain ⟨next, hadd, haddv⟩ := Library.usize_add_ok offset 1#usize (by omega)
-  by_cases hlast : next = f.len
-  · have hEq : offset.val + 1 = f.len.val := by rw [← hlast]; omega
-    exact ⟨f.tail, (flight_group_effect eR eM f offset f.tail).mpr (.tail hadd hlast),
-      by simp [flightGroupAt, hEq]⟩
-  · have hne : offset.val + 1 ≠ f.len.val := by
-      intro heq; apply hlast; apply UScalar.eq_of_val_eq; omega
-    obtain ⟨a, ha, hcap_len, hcap_pos, hhead_lt, hlen_le⟩ := hwf.cap.arena_of_pos (by omega)
-    have href : eR.as_ref a = ok (lw.view a) := lw.as_ref a
-    obtain ⟨idx, hidx, hidxv, hidx_lt⟩ := flight_index_total f.head f.capacity offset hhead_lt (by omega)
-    have hidx_len : idx.val < (lw.view a).val.length := by
-      simpa [Slice.length] using hidx_lt.trans_eq hcap_len
-    obtain ⟨slot, hread, hslot_eq⟩ := Library.ok_of_spec (Slice.index_usize_spec (lw.view a) idx (by omega))
-    have hgetD : (lw.view a).val.getD ((f.head.val + offset.val) % f.capacity.val)
-        { start := 0#u64, «end» := 0#u64 } = slot := by
-      rw [← hidxv, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx_len, Option.getD_some]
-      exact hslot_eq.symm
-    have hgw := hwf.groups_wf offset.val hlt
-    simp only [flightGroupAt, hne, ↓reduceIte, ha, hgetD, PacketGroupWf, flightSlotUnpack] at hgw
-    obtain ⟨g, hunpack, hgs, hge, hgp⟩ := packet_run_unpack_total slot (by omega)
-    refine ⟨g, (flight_group_effect eR eM f offset g).mpr
-      (.from_arena hadd hlast ha href hidx hread hunpack), ?_⟩
-    simp only [flightGroupAt, hne, ↓reduceIte, ha, hgetD, flightSlotUnpack, hgs, hge, hgp]
+      (g.start.val, g.end.val, g.packet_len.val) = flightGroupAt lw f offset.val :=
+  ⟨_, flight_group_ok hwf.cap offset hlt, rfl⟩
 
 theorem flight_first_after_total {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lw : PoolProofs.Lawful eR eM} {f : flight.Flight E}
     {iss una maxBound textBound : Nat}
-    (hwf : FlightWf lw f iss una maxBound textBound)
-    (hlim : maxBound < seq.LIMIT.val) (position : U64) :
+    (hwf : FlightWf lw f iss una maxBound textBound) (position : U64) :
     ∃ off : Usize, flight.Flight.first_after eR eM f position = ok off ∧
       off.val ≤ f.len.val ∧
       (∀ i, i < off.val → (flightGroupAt lw f i).2.1 ≤ position.val) ∧
@@ -326,11 +253,9 @@ theorem flight_first_after_total {E : Type _}
       have hhalfv' : half.val = span.val / 2 := by simpa using hhalfv
       obtain ⟨mid, hmid, hmidv⟩ := Library.usize_add_ok low half (by omega)
       have hmid_lt : mid.val < f.len.val := by omega
-      obtain ⟨g, hgrp, hgv⟩ := flight_group_total hwf hlim mid hmid_lt
-      have hg_end : (flightGroupAt lw f mid.val).2.1 = g.end.val := by rw [← hgv]
-      by_cases hle : g.end ≤ position
-      · have hlev : (flightGroupAt lw f mid.val).2.1 ≤ position.val := by
-          rw [hg_end]; exact hle
+      have hgrp := flight_group_ok hwf.cap mid hmid_lt
+      by_cases hle : (flightRunAt lw f mid.val).end ≤ position
+      · have hlev : (flightGroupAt lw f mid.val).2.1 ≤ position.val := hle
         obtain ⟨low1, hnext, hlow1v⟩ := Library.usize_add_ok mid 1#usize (by omega)
         have hlo1 : ∀ i, i < low1.val → (flightGroupAt lw f i).2.1 ≤ position.val := by
           intro i hi
@@ -343,8 +268,7 @@ theorem flight_first_after_total {E : Type _}
             omega
         obtain ⟨off, hrest, h1, h2, h3⟩ := ih low1 high (by omega) (by omega) hhi hlo1 hup
         exact ⟨off, .step (.upper hlt hsub hdiv hmid hgrp hle hnext) hrest, h1, h2, h3⟩
-      · have hgtv : position.val < (flightGroupAt lw f mid.val).2.1 := by
-          rw [hg_end]; change ¬ g.end.val ≤ position.val at hle; omega
+      · have hgtv : position.val < (flightGroupAt lw f mid.val).2.1 := Nat.lt_of_not_le hle
         have hup1 : ∀ i, mid.val ≤ i → i < f.len.val → position.val < (flightGroupAt lw f i).2.1 := by
           intro i hi hlti
           by_cases him : i = mid.val

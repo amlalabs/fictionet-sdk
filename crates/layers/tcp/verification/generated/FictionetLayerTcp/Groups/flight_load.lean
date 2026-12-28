@@ -20,14 +20,22 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::flight::{fictionet_layer_tcp::flight::PacketRun}::unpack]:
+/-- [fictionet_layer_tcp::flight::load]:
     Source: 'crates/layers/tcp/src/flight.rs' -/
-def flight.PacketRun.unpack
-  (slot : assemble.Run) : Result flight.PacketRun := do
-  let i ← slot.end >>> 32#i32
-  let i1 ← slot.start + i
-  let i2 ← lift (core.convert.num.FromU64U32.from core.num.U32.MAX)
-  let i3 ← lift (slot.end &&& i2)
-  ok { start := slot.start, «end» := i1, packet_len := i3 }
+def flight.load
+  (groups : Slice assemble.Run) (place : Std.Usize) :
+  Result flight.PacketRun
+  := do
+  let i ← 2#usize * place
+  let range ← Slice.index_usize groups i
+  let i1 ← i + 1#usize
+  let packets ← Slice.index_usize groups i1
+  ok
+    {
+      start := range.start,
+      «end» := range.end,
+      packet_len := packets.start,
+      sent_at := packets.end
+    }
 
 end fictionet_layer_tcp

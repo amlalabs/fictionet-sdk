@@ -632,7 +632,7 @@ theorem karnUnsampled_snoc {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [e])
     (he : ∀ z m, e ≠ .sent z m)
     (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) : KarnUnsampled row' inc' :=
-  karnUnsampled_frame old four stamps (fun _ => karn) (Nat.le_of_eq (by rw [una]))
+  karnUnsampled_frame old four stamps (fun act => by rw [karn]; exact ⟨act, rfl⟩) (Nat.le_of_eq (by rw [una]))
     (Nat.le_of_eq (by rw [smax])) agreed log (flag := flag) (fun e' he' => by
       rw [List.mem_singleton] at he'
       rw [he']

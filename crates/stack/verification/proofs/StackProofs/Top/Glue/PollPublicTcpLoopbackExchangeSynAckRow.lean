@@ -317,10 +317,10 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
   have hObsRttBnd : (RttProofs.tcp unkarnRow.incarnation.rtt).Bounded := hRtt1Bnd
   obtain ⟨rtt2, hObsRtt, hObsRttEq⟩ := Library.ok_of_spec
     (RttProofs.tcp_observe_spec unkarnRow.incarnation.rtt_config unkarnRow.incarnation.rtt
-      (TcpEffect.karnSample roundedRow) hObsCfgValid hObsRttBnd)
+      (TcpEffect.sentSample unkarnRow roundedRow.incarnation.karn.sent_at) hObsCfgValid hObsRttBnd)
   have hRtt2Bnd : (RttProofs.tcp rtt2).Bounded := by
     rw [hObsRttEq]
-    have hRep : (RttProofs.sample (TcpEffect.karnSample roundedRow)).Representable := by
+    have hRep : (RttProofs.sample (TcpEffect.sentSample unkarnRow roundedRow.incarnation.karn.sent_at)).Representable := by
       simp only [RttProofs.sample, RttSpec.Tcp.Sample.Representable, RttSpec.clockLimit]
       constructor <;> scalar_tac
     exact RttSpec.FiniteTcp.observe_bounded ⟨RttProofs.config unkarnRow.incarnation.rtt_config, hObsCfgValid⟩
@@ -330,7 +330,7 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
     rwa [show v = 0#u64 from UScalar.eq_of_val_eq (by simpa using hvv)] at hv
   let sampledRow : LoopbackTcpRow := TcpEffect.observed unkarnRow 0#u64 rtt2
   have hSampleOk : arrive.Conn.sample_from_ack bRef bMut eRef eMut postBegin
-      seg.stamps synAckedIn.incarnation.send.una = ok sampledRow := by
+      seg.stamps synAckedIn.incarnation.send.iss synAckedIn.incarnation.send.una = ok sampledRow := by
     have hIssNext : postBegin.incarnation.send.iss + 1#u64 = ok cliNext64 := by
       change clientRow.incarnation.send.iss + 1#u64 = ok cliNext64; rw [hC.sendIss]
       obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec (U64.add_spec (x := cliIss64) (y := 1#u64) (by scalar_tac))
@@ -343,9 +343,12 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
       refine (TcpEffect.sample_karn_effect bRef bMut eRef eMut roundedRow sampledRow 0#u64).mpr
         (.observed (by change ¬ (clientRow.now < clientRow.incarnation.karn.sent_at); rw [hC.now, hC.karnSentAt]; decide)
           ((TcpEffect.observe_rtt_effect bRef bMut eRef eMut unkarnRow sampledRow _ 0#u64).mpr
-            (.run (by unfold TcpEffect.karnSample; change (clientRow.now - clientRow.incarnation.karn.sent_at : Result U64) = ok 0#u64; rw [hC.now, hC.karnSentAt]; exact hSub0) hObsRtt)))
+            (.run (by unfold TcpEffect.sentSample; change (clientRow.now - clientRow.incarnation.karn.sent_at : Result U64) = ok 0#u64; rw [hC.now, hC.karnSentAt]; exact hSub0) hObsRtt)))
     have hRun := (TcpEffect.sample_from_ack_effect bRef bMut eRef eMut postBegin _ seg.stamps
-      synAckedIn.incarnation.send.una).mpr (.timed hIssNext hC.karnActive (by change clientRow.incarnation.karn.seq ≤ cliNext64; rw [hC.karnSeq]) hKarn)
+      synAckedIn.incarnation.send.iss synAckedIn.incarnation.send.una).mpr (.own hIssNext
+        ((TcpEffect.sample_own_clock_effect bRef bMut eRef eMut _ _ _ _ _).mpr
+          (.timed hC.karnActive (by change clientRow.incarnation.karn.seq ≤ cliNext64; rw [hC.karnSeq]) hKarn))
+        (.inl (by rw [congestion.NO_RTT_eq]; decide)))
     rw [hPassFalse] at hRun; exact hRun
   let preRefr5 : LoopbackTcpRow := TcpEffect.synAckedPreRefresh sampledRow
   obtain ⟨m5, hRefr5⟩ := TcpLayerTier1.refresh_cold_mask_eq bRef bMut eRef eMut preRefr5

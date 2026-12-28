@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.flight_PacketRun
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
-public import FictionetLayerTcp.Groups.flight_PacketRun_EMPTY
+public import FictionetLayerTcp.Groups.flight_RESENT
 public import FictionetLayerTcp.Groups.flight_PacketRun_single
 public import FictionetLayerTcp.Groups.flight_Flight_replace_groups
 public section
@@ -46,10 +46,14 @@ def flight.Flight.replace_packet
     lift (Array.to_slice
       (Array.make 5#usize [
         { group with «end» := packet.start }, prefix_tail, sent,
-        ({ start := repaired.end, «end» := packet.end, packet_len := i } :
-        flight.PacketRun), { group with start := packet.end }
+        ({
+           start := repaired.end,
+           «end» := packet.end,
+           packet_len := i,
+           sent_at := flight.RESENT
+         } : flight.PacketRun), { group with start := packet.end }
         ]))
   flight.Flight.replace_groups coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst self offset i1 s una
+    coreconvertAsMutESliceRunInst self offset i1 s
 
 end fictionet_layer_tcp

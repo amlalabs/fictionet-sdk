@@ -10,11 +10,17 @@ pub const SMALLEST_MSS: u64 = crate::icmp::MTU_MIN_V4 as u64
     - fictionet_proto_tcp::segment::FIXED_LEN as u64
     - crate::arrive::TIMESTAMPS_LEN;
 
+/// The send time of a packet of which an octet went more than once: Karn's
+/// algorithm takes no round trip from it (RFC 6298 section 3).
+pub const RESENT: u64 = u64::MAX;
+
+/// Adjacent packets of one length, sent in the same millisecond.
 #[derive(Clone, Copy)]
 struct PacketRun {
     start: u64,
     end: u64,
     packet_len: u64,
+    sent_at: u64,
 }
 
 impl PacketRun {
@@ -22,8 +28,10 @@ impl PacketRun {
         start: 0,
         end: 0,
         packet_len: 0,
+        sent_at: RESENT,
     };
 
+    /// What a retransmission leaves of a packet, or the packet it sends.
     const fn single(start: u64, end: u64) -> Self {
         let packet_len = end - start;
         if packet_len <= SMALLEST_MSS {
@@ -33,6 +41,7 @@ impl PacketRun {
             start,
             end,
             packet_len,
+            sent_at: RESENT,
         }
     }
 
@@ -44,29 +53,30 @@ impl PacketRun {
             end: start + self.packet_len,
         }
     }
+}
 
-    // Use one caller slot per group. An equal-sized run can span several
-    // sequence cycles as ACKs advance. Drop its acknowledged prefix when
-    // necessary to pack the remaining flight, which is less than a cycle.
-    const fn pack(self, una: u64) -> Run {
-        let start = if self.end - self.start > u32::MAX as u64 {
-            self.packet(min64(una, self.end - 1)).start
-        } else {
-            self.start
-        };
-        Run {
-            start,
-            end: ((self.end - start) << 32) | self.packet_len,
-        }
+/// The group at `place`. A group takes two of the caller's runs: its range,
+/// then its packet length and its send time.
+const fn load(groups: &[Run], place: usize) -> PacketRun {
+    let range = groups[2 * place];
+    let packets = groups[2 * place + 1];
+    PacketRun {
+        start: range.start,
+        end: range.end,
+        packet_len: packets.start,
+        sent_at: packets.end,
     }
+}
 
-    fn unpack(slot: Run) -> Self {
-        Self {
-            start: slot.start,
-            end: slot.start + (slot.end >> 32),
-            packet_len: slot.end & u64::from(u32::MAX),
-        }
-    }
+const fn store(groups: &mut [Run], place: usize, group: PacketRun) {
+    groups[2 * place] = Run {
+        start: group.start,
+        end: group.end,
+    };
+    groups[2 * place + 1] = Run {
+        start: group.packet_len,
+        end: group.sent_at,
+    };
 }
 
 pub struct Flight<E> {
@@ -81,6 +91,7 @@ pub struct Flight<E> {
     retry_end: u64,
     pending_packet_end: u64,
     fin_packet_len: u64,
+    fin_resent: bool,
     retry_fin: bool,
 }
 
@@ -99,6 +110,7 @@ impl<E: Clone> Clone for Flight<E> {
             retry_end: self.retry_end,
             pending_packet_end: self.pending_packet_end,
             fin_packet_len: self.fin_packet_len,
+            fin_resent: self.fin_resent,
             retry_fin: self.retry_fin,
         }
     }
@@ -117,6 +129,7 @@ impl<E> Flight<E> {
             retry_end: 0,
             pending_packet_end: 0,
             fin_packet_len: 0,
+            fin_resent: false,
             retry_fin: false,
         }
     }
@@ -127,6 +140,7 @@ impl<E> Flight<E> {
         self.clear_groups();
         self.cancel_retry();
         self.fin_packet_len = 0;
+        self.fin_resent = false;
     }
 
     const fn clear_groups(&mut self) {
@@ -195,7 +209,8 @@ const fn shift_groups(
         let shift = removed - count;
         let mut at = after;
         while at < len {
-            groups[index(head, capacity, at - shift)] = groups[index(head, capacity, at)];
+            let group = load(groups, index(head, capacity, at));
+            store(groups, index(head, capacity, at - shift), group);
             at += 1;
         }
     } else if count > removed {
@@ -203,7 +218,8 @@ const fn shift_groups(
         let mut at = len;
         while at > after {
             at -= 1;
-            groups[index(head, capacity, at + shift)] = groups[index(head, capacity, at)];
+            let group = load(groups, index(head, capacity, at));
+            store(groups, index(head, capacity, at + shift), group);
         }
     }
 }
@@ -214,14 +230,13 @@ const fn write_parts(
     capacity: usize,
     first: usize,
     parts: &[PacketRun],
-    una: u64,
 ) {
     let mut at = first;
     let mut j = 0;
     while j < parts.len() {
         let part = parts[j];
         if part.start < part.end {
-            groups[index(head, capacity, at)] = part.pack(una);
+            store(groups, index(head, capacity, at), part);
             at += 1;
         }
         j += 1;
@@ -233,16 +248,17 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
     #[inline(never)]
     fn initialize_capacity(&mut self) {
         if let Some(arena) = &self.arena {
-            self.capacity = arena.as_ref().len();
+            self.capacity = arena.as_ref().len() / 2;
         }
     }
 
-    pub fn record_fin(&mut self, packet_len: u64, repaired: bool) {
+    pub fn record_fin(&mut self, packet_len: u64, repaired: bool, resent: bool) {
         if self.capacity == usize::MAX {
             self.initialize_capacity();
         }
         if self.capacity != 0 {
             self.fin_packet_len = packet_len;
+            self.fin_resent = resent;
             if repaired {
                 self.cancel_retry();
             } else {
@@ -251,44 +267,84 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
         }
     }
 
+    /// Keeps the octets `start..end`, sent at `sent_at` in one packet.
     #[inline]
-    pub fn record(&mut self, start: u64, end: u64, una: u64) {
-        let packet_len = end.saturating_sub(start);
-        if packet_len > SMALLEST_MSS {
-            self.record_packet(start, end, una, packet_len);
-        }
-    }
-
-    #[inline]
-    pub(crate) fn record_packet(&mut self, start: u64, end: u64, una: u64, packet_len: u64) {
-        if self.tail.end == start && self.tail.packet_len == packet_len {
+    pub fn record(&mut self, start: u64, end: u64, una: u64, sent_at: u64) {
+        let packet = PacketRun {
+            start,
+            end,
+            packet_len: end - start,
+            sent_at,
+        };
+        if self.tail.end == start
+            && self.tail.packet_len == packet.packet_len
+            && self.tail.sent_at == sent_at
+        {
             self.tail.end = end;
         } else {
-            self.append_group(start, end, packet_len, una);
+            self.append_group(packet, una);
         }
     }
 
+    /// In a full table, a packet that a smaller path MTU can make too large
+    /// takes the place of one that always fits.
     #[cold]
     #[inline(never)]
-    fn append_group(&mut self, start: u64, end: u64, packet_len: u64, una: u64) {
+    fn append_group(&mut self, packet: PacketRun, una: u64) {
         if self.capacity == usize::MAX {
             self.initialize_capacity();
         }
         self.discard_acked_groups(una);
+        if (self.len == self.capacity) & (self.capacity != 0) & (packet.packet_len > SMALLEST_MSS) {
+            self.drop_small(1, self.len, self.len);
+        }
         if self.len == self.capacity {
             return;
         }
         if self.len != 0
             && let Some(arena) = &mut self.arena
         {
-            arena.as_mut()[index(self.head, self.capacity, self.len - 1)] = self.tail.pack(una);
+            let last = index(self.head, self.capacity, self.len - 1);
+            store(arena.as_mut(), last, self.tail);
         }
-        self.tail = PacketRun {
-            start,
-            end,
-            packet_len,
-        };
+        self.tail = packet;
         self.len += 1;
+    }
+
+    /// Drops the oldest `count` groups of packets that fit every path, or all
+    /// there are, outside the groups `first..after` and but for the suffix a
+    /// path retry still has to send. Answers how many of them were before
+    /// `first`.
+    fn drop_small(&mut self, count: usize, first: usize, after: usize) -> usize {
+        let mut kept = 0;
+        let mut before = 0;
+        if let Some(arena) = &mut self.arena {
+            let groups = arena.as_mut();
+            store(
+                groups,
+                index(self.head, self.capacity, self.len - 1),
+                self.tail,
+            );
+            let mut at = 0;
+            while at < self.len {
+                let group = load(groups, index(self.head, self.capacity, at));
+                let outside = (at < first) | (after <= at);
+                let small =
+                    (group.packet_len <= SMALLEST_MSS) & (group.end != self.pending_packet_end);
+                if (at - kept < count) & outside & small {
+                    if at < first {
+                        before += 1;
+                    }
+                } else {
+                    store(groups, index(self.head, self.capacity, kept), group);
+                    self.tail = group;
+                    kept += 1;
+                }
+                at += 1;
+            }
+        }
+        self.len = kept;
+        before
     }
 
     #[inline]
@@ -318,7 +374,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
             self.clear_groups();
         } else if let Some(arena) = &self.arena {
             let groups = arena.as_ref();
-            while self.len > 1 && PacketRun::unpack(groups[self.head]).end <= una {
+            while self.len > 1 && load(groups, self.head).end <= una {
                 self.head = index(self.head, self.capacity, 1);
                 self.len -= 1;
             }
@@ -339,7 +395,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
         if offset + 1 == self.len {
             self.tail
         } else if let Some(arena) = &self.arena {
-            PacketRun::unpack(arena.as_ref()[index(self.head, self.capacity, offset)])
+            load(arena.as_ref(), index(self.head, self.capacity, offset))
         } else {
             PacketRun::EMPTY
         }
@@ -357,6 +413,53 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
             }
         }
         low
+    }
+
+    /// Whether the groups from `offset` on hold every octet of `at..end`, each
+    /// sent once.
+    fn went_once(&self, offset: usize, at: u64, end: u64) -> bool {
+        let mut offset = offset;
+        let mut at = at;
+        while at < end {
+            if offset >= self.len {
+                return false;
+            }
+            let group = self.group(offset);
+            if (group.start > at) | (group.sent_at == RESENT) {
+                return false;
+            }
+            at = group.end;
+            offset += 1;
+        }
+        true
+    }
+
+    /// When the first packet of text that an ACK from `una` to `ack`
+    /// acknowledges whole was sent, or [`RESENT`] if the table does not hold
+    /// every octet of text that the ACK covers or one of them went more than
+    /// once. The FIN takes the octet at `fin_at`: it may have gone with the
+    /// last text, so an ACK of all the text takes no time once the FIN went
+    /// again. Linux too takes no round trip from an ACK that also covers an
+    /// octet sent again (`tcp_clean_rtx_queue`).
+    ///
+    /// `RESENT` does not mean that a segment went more than once: a full
+    /// table lets small packets go, and an octet it does not hold may have
+    /// been sent once.
+    pub fn sent_once(&self, una: u64, ack: u64, fin_at: u64) -> u64 {
+        let end = min64(ack, fin_at);
+        if una >= end || (ack >= fin_at && self.fin_resent) {
+            return RESENT;
+        }
+        let first = self.first_after(una);
+        if !self.went_once(first, una, end) {
+            return RESENT;
+        }
+        let group = self.group(first);
+        if group.packet(una).end <= end {
+            group.sent_at
+        } else {
+            RESENT
+        }
     }
 
     pub fn oversized(&self, from: u64, una: u64, mss: u64) -> Option<Run> {
@@ -405,9 +508,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
             let packet = group.packet(start);
             if packet.start <= start && end <= packet.end {
                 self.pending_packet_end = if end == packet.end { 0 } else { packet.end };
-                if start > packet.start || end < packet.end || end - start <= SMALLEST_MSS {
-                    self.replace_packet(offset, group, packet, Run { start, end }, una);
-                }
+                self.replace_packet(offset, group, packet, Run { start, end }, una);
             }
         }
         if !self.retry_fin && self.oversized(end, una, mss).is_none() {
@@ -441,6 +542,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
             start: repaired.end,
             end: packet.end,
             packet_len: packet.end - repaired.end,
+            sent_at: RESENT,
         };
         let suffix = PacketRun {
             start: packet.end,
@@ -450,7 +552,6 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
             offset,
             offset + 1,
             &[prefix, prefix_tail, sent, pending, suffix],
-            una,
         );
     }
 
@@ -511,13 +612,18 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
             first,
             after,
             &[prefix, prefix_tail, sent, suffix_head, suffix],
-            una,
         );
     }
 
-    fn replace_groups(&mut self, first: usize, after: usize, parts: &[PacketRun], una: u64) {
+    fn replace_groups(&mut self, first: usize, after: usize, parts: &[PacketRun]) {
         let count = count_non_empty(parts);
         let removed = after - first;
+        let mut first = first;
+        if self.len - removed + count > self.capacity {
+            let excess = self.len - removed + count - self.capacity;
+            first -= self.drop_small(excess, first, after);
+        }
+        let after = first + removed;
         let base = self.len - removed;
         if count > self.capacity - base {
             self.clear_groups();
@@ -530,25 +636,31 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
             let head = self.head;
             let capacity = self.capacity;
             if self.len != 0 {
-                groups[index(head, capacity, self.len - 1)] = self.tail.pack(una);
+                store(groups, index(head, capacity, self.len - 1), self.tail);
             }
             shift_groups(groups, head, capacity, self.len, after, count, removed);
-            write_parts(groups, head, capacity, first, parts, una);
+            write_parts(groups, head, capacity, first, parts);
             if new_len == 0 {
                 self.clear_groups();
             } else {
                 self.len = new_len;
-                self.tail = PacketRun::unpack(groups[index(head, capacity, new_len - 1)]);
+                self.tail = load(groups, index(head, capacity, new_len - 1));
             }
         }
     }
 }
 
-/// Slots for the flight of a send buffer of `bytes` octets, including a
-/// partially acknowledged first packet and a pending retransmission suffix.
+/// Runs for the packets in flight from a send buffer of `bytes` octets.
+///
+/// A packet takes two runs, 32 octets, and there are places for each packet of
+/// more than [`SMALLEST_MSS`] octets that the buffer can hold, for a partially
+/// acknowledged first packet and for a pending retransmission suffix: about
+/// two octets for each octet of the buffer. More packets than that can be out
+/// only when some are smaller; the round trip of one without a place is not
+/// measured after a retransmission.
 #[must_use]
 pub const fn flight_runs_for(bytes: usize) -> usize {
-    bytes / (SMALLEST_MSS as usize + 1) + 2
+    2 * (bytes / (SMALLEST_MSS as usize + 1) + 2)
 }
 
 #[cfg(test)]
@@ -563,7 +675,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
             None => assert!(self.capacity == 0 && self.head == 0 && self.len == 0),
             Some(arena) => {
                 let lazy = self.capacity == usize::MAX && self.head == 0 && self.len == 0;
-                let real = self.capacity == arena.as_ref().len()
+                let real = self.capacity == arena.as_ref().len() / 2
                     && (self.capacity != 0 || (self.head == 0 && self.len == 0))
                     && (self.capacity == 0
                         || (self.head < self.capacity && self.len <= self.capacity));
@@ -605,7 +717,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
             assert!(
                 self.arena
                     .as_ref()
-                    .is_some_and(|arena| !arena.as_ref().is_empty()),
+                    .is_some_and(|arena| arena.as_ref().len() > 1),
                 "FIN history without storage"
             );
         }
@@ -629,9 +741,9 @@ mod tests {
 
     #[test]
     fn partial_ack_skips_the_fitting_packet_inside_a_run() {
-        let mut flight = Flight::new(Some([Run::EMPTY; 8]));
+        let mut flight = Flight::new(Some([Run::EMPTY; 16]));
         for start in [100, 1100, 2100] {
-            flight.record(start, start + 1000, 100);
+            flight.record(start, start + 1000, 100, 0);
         }
         assert_eq!(flight.len, 1);
 
@@ -673,10 +785,10 @@ mod tests {
 
     #[test]
     fn timer_resend_replaces_boundaries_and_keeps_the_neighboring_octets() {
-        let mut flight = Flight::new(Some([Run::EMPTY; 4]));
-        flight.record(100, 1600, 100);
-        flight.record(1600, 3100, 100);
-        flight.record(3100, 4100, 100);
+        let mut flight = Flight::new(Some([Run::EMPTY; 8]));
+        flight.record(100, 1600, 100, 0);
+        flight.record(1600, 3100, 100, 0);
+        flight.record(3100, 4100, 100, 0);
 
         flight.retransmitted(1000, 2400, 100);
         flight.begin_retry(100, 4100, 512, false);
@@ -687,14 +799,14 @@ mod tests {
 
     #[test]
     fn spilling_a_long_run_keeps_its_partially_acked_packet() {
-        let mut flight = Flight::new(Some([Run::EMPTY; 2]));
+        let mut flight = Flight::new(Some([Run::EMPTY; 4]));
         let start = 1 << 32;
         let end = start + (1 << 33);
-        flight.record(start, start + 1024, start);
+        flight.record(start, start + 1024, start, 0);
         flight.tail.end = end;
         let una = end - 2000;
-        flight.record(end, end + 1024, una);
-        flight.record(end + 1024, end + 2048 + 1024, una);
+        flight.record(end, end + 1024, una, 0);
+        flight.record(end + 1024, end + 2048 + 1024, una, 0);
 
         flight.begin_retry(una, end + 2048 + 1024, 512, false);
         assert_eq!(
@@ -708,13 +820,80 @@ mod tests {
     }
 
     #[test]
+    fn a_whole_packet_resent_in_a_path_retry_gives_no_send_time() {
+        let mut flight = Flight::new(Some([Run::EMPTY; 8]));
+        flight.record(100, 1500, 100, 7);
+        flight.record(1500, 2900, 100, 7);
+        assert_eq!(flight.sent_once(100, 1500, u64::MAX), 7);
+
+        flight.begin_retry(100, 2900, 560, false);
+        flight.repaired(100, 100, 1500, 560);
+        assert_eq!(flight.sent_once(100, 1500, u64::MAX), RESENT);
+        assert_eq!(flight.sent_once(1500, 2900, u64::MAX), 7);
+    }
+
+    #[test]
+    fn text_gives_no_send_time_once_its_fin_was_resent() {
+        let mut flight = Flight::new(Some([Run::EMPTY; 8]));
+        flight.record_fin(1440, false, false);
+        flight.record(100, 1500, 100, 7);
+        assert_eq!(flight.sent_once(100, 1500, 1500), 7);
+        assert_eq!(flight.sent_once(100, 1501, 1500), 7);
+
+        flight.record_fin(40, false, true);
+        assert_eq!(flight.sent_once(100, 1500, 1500), RESENT);
+        assert_eq!(flight.sent_once(100, 1501, 1500), RESENT);
+    }
+
+    #[test]
+    fn a_fin_gives_no_send_time_once_the_text_it_went_with_was_resent() {
+        let mut flight = Flight::new(Some([Run::EMPTY; 8]));
+        flight.record_fin(1440, false, false);
+        flight.record(100, 1500, 100, 7);
+        flight.retransmitted(100, 800, 100);
+        flight.acknowledge(1500);
+        assert_eq!(flight.sent_once(1500, 1501, 1500), RESENT);
+    }
+
+    #[test]
+    fn a_full_table_gives_no_send_time_for_the_small_packet_it_has_no_place_for() {
+        let mut flight = Flight::new(Some([Run::EMPTY; 6]));
+        flight.record(100, 101, 100, 1);
+        flight.record(101, 103, 100, 2);
+        flight.record(103, 106, 100, 3);
+        flight.record(106, 110, 100, 4);
+        assert_eq!(flight.sent_once(100, 101, u64::MAX), 1);
+        assert_eq!(flight.sent_once(101, 103, u64::MAX), 2);
+        assert_eq!(flight.sent_once(103, 106, u64::MAX), 3);
+        assert_eq!(flight.sent_once(106, 110, u64::MAX), RESENT);
+    }
+
+    #[test]
+    fn an_ack_that_also_covers_a_resent_packet_takes_no_send_time() {
+        let mut flight = Flight::new(Some([Run::EMPTY; 8]));
+        flight.record(100, 1500, 100, 7);
+        flight.record(1500, 2900, 100, 8);
+        flight.retransmitted(1500, 2900, 100);
+        assert_eq!(flight.sent_once(100, 1500, u64::MAX), 7);
+        assert_eq!(flight.sent_once(100, 2900, u64::MAX), RESENT);
+    }
+
+    #[test]
+    fn an_ack_that_ends_inside_a_packet_takes_no_send_time() {
+        let mut flight = Flight::new(Some([Run::EMPTY; 8]));
+        flight.record(100, 1500, 100, 7);
+        assert_eq!(flight.sent_once(100, 1000, u64::MAX), RESENT);
+        assert_eq!(flight.sent_once(100, 1500, u64::MAX), 7);
+    }
+
+    #[test]
     fn appending_to_a_full_table_reuses_acked_storage() {
-        let mut flight = Flight::new(Some([Run::EMPTY; 2]));
-        flight.record(100, 800, 100);
-        flight.record(800, 1700, 100);
+        let mut flight = Flight::new(Some([Run::EMPTY; 4]));
+        flight.record(100, 800, 100, 0);
+        flight.record(800, 1700, 100, 0);
 
         assert!(!flight.acknowledge(800));
-        flight.record(1700, 2700, 800);
+        flight.record(1700, 2700, 800, 0);
         flight.begin_retry(800, 2700, 512, false);
         assert_eq!(
             flight.oversized(800, 800, 512),
@@ -734,9 +913,9 @@ mod tests {
 
     #[test]
     fn repaired_after_sack_hole_preserves_both_sides_and_updates_repaired_size() {
-        let mut flight = Flight::new(Some([Run::EMPTY; 8]));
-        flight.record(100, 1500, 100);
-        flight.record(1500, 2900, 100);
+        let mut flight = Flight::new(Some([Run::EMPTY; 16]));
+        flight.record(100, 1500, 100, 0);
+        flight.record(1500, 2900, 100, 0);
         assert_eq!(flight.len, 1);
 
         flight.begin_retry(100, 2900, 600, false);
@@ -775,10 +954,10 @@ mod tests {
 
     #[test]
     fn replace_groups_overflow_discards_unusable_retry_and_keeps_recovery_safe() {
-        let mut flight = Flight::new(Some([Run::EMPTY; 2]));
-        flight.record(100, 1500, 100);
-        flight.record(1500, 2900, 100);
-        flight.record(2900, 3900, 100);
+        let mut flight = Flight::new(Some([Run::EMPTY; 4]));
+        flight.record(100, 1500, 100, 0);
+        flight.record(1500, 2900, 100, 0);
+        flight.record(2900, 3900, 100, 0);
         assert_eq!(flight.len, 2);
 
         flight.begin_retry(100, 3900, 560, false);
@@ -789,7 +968,7 @@ mod tests {
         assert_eq!(flight.len, 0);
 
         // Subsequent sends record and retry cleanly without resurrecting stale entries.
-        flight.record(3900, 5300, 100);
+        flight.record(3900, 5300, 100, 0);
         flight.begin_retry(100, 5300, 560, false);
         assert_eq!(
             flight.oversized(100, 100, 560),
@@ -800,10 +979,10 @@ mod tests {
         );
 
         // Exact overflow in retransmitted also clears stale oversized groups.
-        let mut flight2 = Flight::new(Some([Run::EMPTY; 2]));
-        flight2.record(100, 1500, 100);
-        flight2.record(1500, 2900, 100);
-        flight2.record(2900, 3900, 100);
+        let mut flight2 = Flight::new(Some([Run::EMPTY; 4]));
+        flight2.record(100, 1500, 100, 0);
+        flight2.record(1500, 2900, 100, 0);
+        flight2.record(2900, 3900, 100, 0);
         assert_eq!(flight2.len, 2);
         flight2.retransmitted(500, 1000, 100);
         assert!(!flight2.has_retry());
@@ -812,8 +991,8 @@ mod tests {
 
     #[test]
     fn retransmitted_covering_pending_packet_end_clears_pending_marker() {
-        let mut flight = Flight::new(Some([Run::EMPTY; 8]));
-        flight.record(100, 1100, 100);
+        let mut flight = Flight::new(Some([Run::EMPTY; 16]));
+        flight.record(100, 1100, 100, 0);
 
         flight.begin_retry(100, 1100, 500, false);
         // Half-repair [100, 1100): [100, 600) sent, leaving [600, 1100) pending (pending_packet_end = 1100).
@@ -982,7 +1161,7 @@ mod tests {
             let groups = self.groups();
             let pending = self.flight.pending_packet_end;
             let repaired = had_retry && next(2) == 0;
-            self.flight.record_fin(40 + next(self.mss), repaired);
+            self.flight.record_fin(40 + next(self.mss), repaired, false);
             assert_eq!(groups, self.groups(), "a FIN packet changed the groups");
             assert!(!self.flight.retries_fin());
             assert!(
@@ -1014,8 +1193,7 @@ mod tests {
             let before = selectable(&self.flight, self.una, self.mss);
             let had_retry = self.flight.has_retry();
             if len > SMALLEST_MSS {
-                self.flight
-                    .record_packet(self.max, self.max + len, self.una, len);
+                self.flight.record(self.max, self.max + len, self.una, 0);
             }
             sent_keeps(
                 &before,

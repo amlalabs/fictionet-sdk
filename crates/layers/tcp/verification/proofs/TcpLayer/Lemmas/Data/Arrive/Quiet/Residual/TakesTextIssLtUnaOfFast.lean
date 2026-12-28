@@ -107,7 +107,7 @@ open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopRowsInvPlus
-  (RowRecords LastRecords RecordsInv RowsInvPlus TcpTopInvPlus)
+  (RowRecords LiveRecords LastRecords RecordsInv RowsInvPlus TcpTopInvPlus)
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (boardSeqs)
 open TcpLayerTopDataArriveQuietInputs
@@ -138,7 +138,7 @@ theorem takesText_iss_lt_una_of_fast {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List 
     {rs0 : ReceiveState}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (ht : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (hfast : c.congestion.recovery = .Fast) :
     c.send.iss.val < c.send.una.val := by
@@ -148,7 +148,7 @@ theorem takesText_iss_lt_una_of_fast {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List 
   have hfw1 : c.state = .FinWait1 := by
     rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 heq with h0 | h0 | h0 | h0 <;>
       rcases ht with e | e | e <;> rw [e] at h0 <;> first | exact e | cases h0
-  exact (hrec.2.1.fw1_syn_cong (Or.inl hfw1) heq).1.not_fast hfast
+  exact (hrec.records.2.1.fw1_syn_cong (Or.inl hfw1) heq).1.not_fast hfast
 
 #print axioms takesText_iss_lt_una_of_fast
 

@@ -143,7 +143,7 @@ set_option hygiene false in
 local notation "OUT" => Out mem laws config key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
-local notation "X" => xOf c bts arv sg ack tv
+local notation "X" => xOf (runsLaw laws) c bts arv sg ack tv
 
 set_option hygiene false in
 local notation "NM" => slotRecordId at_ c
@@ -186,7 +186,7 @@ theorem enters_false (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     · have := o7 hr
       simp [hep'] at this
     · simp [hep'] at hr
-  have hrec : c.congestion.recover.val + 1 < c.send.una.val := H.recs.1.newrenoNone hft issMax hnr'
+  have hrec : c.congestion.recover.val + 1 < c.send.una.val := H.recs.records.1.newrenoNone hft issMax hnr'
   -- the native duplicate test
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt H.env.una_le_max H.env.max_lim
   have hge : 4294967296 ≤ c.send.una.val := by
@@ -356,10 +356,10 @@ rows outside fast recovery. The reaction is the cut's congestion record and `cwn
 `eceCut_facts`); `cong_sync` is `nonadv_cong_rq` with that record; `ecn_sync` the cut arm of
 `same_ack_ecn_sync_open`. -/
 theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤ c.send.una.val) :
-    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
+    ∃ optCong emit rr, OUT (rttOf (runsLaw laws) c sg.stamps ack tv) optCong emit rr := by
   obtain ⟨hiu, hnf, hnf2, hcut⟩ := hD
   have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hle
-  have hr : rttOf c sg.stamps ack tv = none := by
+  have hr : rttOf (runsLaw laws) c sg.stamps ack tv = none := by
     unfold TcpLayerTopDataGeneralGoRttInputs.rttOf; simp [hnadv]
   obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
     (by rw [← H.bts_eq]; exact H.recv) H.rep
@@ -376,7 +376,7 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
     rcases H.st with h0 | h0 | h0 <;> simp [h0]
   have hcwfin : c.state = .CloseWait → ∀ at' : U64, c.send.fin ≠ .Sent at' := ctx_cw_fin H
   have hrfin := ctx_recv_fin H
-  have hreads := H.recs.2.1
+  have hreads := H.recs.records.2.1
   have hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →
       c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val := by
     rcases H.st with h0 | h0 | h0
@@ -439,7 +439,7 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
         (entries inc.log ++ [Entry.received X m]) := by
     simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
       hrb.smss_cap hestL H.ret (arv.ce && rxInWin c arv.segment && ecnOn c)
-        (sampOf c sg.stamps ack tv) none none []
+        (sampOf (runsLaw laws) c sg.stamps ack tv) none none []
   obtain ⟨⟨pc, hpc, hpcw, hpss, hpsm⟩, -⟩ := H.match0.cong_sync hft hestL
   have hpc' : congestionNow (entries inc.log) =
       some ⟨c.congestion.cwnd.val, c.congestion.ssthresh.val, c.congestion.mss.val⟩ := by
@@ -557,8 +557,8 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
     have vcong := tail_cong H
     rw [hqr, TcpLayerTopDataProcBurst.optCwnd_true]
     refine sc_rx_cut H hiu hle hcut _
-      (k := (burstEs (X).t (rttOf c sg.stamps ack tv) none none false).length)
-      (k' := (burstEs (X).t (rttOf c sg.stamps ack tv) none none false).length + 1)
+      (k := (burstEs (X).t (rttOf (runsLaw laws) c sg.stamps ack tv) none none false).length)
+      (k' := (burstEs (X).t (rttOf (runsLaw laws) c sg.stamps ack tv) none none false).length + 1)
       (t := c.now.val) (t' := c.now.val)
       ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩ ?_
       (by rw [vcong]; exact ⟨rfl, rfl, rfl⟩) ?_
@@ -570,13 +570,13 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
 /-! ### An advancing ACK with a cut -/
 
 theorem classD_adv_out (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.val < ack.val) :
-    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
+    ∃ optCong emit rr, OUT (rttOf (runsLaw laws) c sg.stamps ack tv) optCong emit rr :=
   TcpLayerTopCloseArriveClosingGoClassDAdv.classD_adv_out H hD hadv
 
 /-- **Class D**: the ECN-Echo cut outside fast recovery, on an advancing ACK or one of nothing
 new. -/
 theorem classD_out (H : CTX) (hD : ClassD c c2 sg ack) :
-    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
+    ∃ optCong emit rr, OUT (rttOf (runsLaw laws) c sg.stamps ack tv) optCong emit rr := by
   by_cases hadv : c.send.una.val < ack.val
   · exact classD_adv_out H hD hadv
   · exact classD_nonadv_out H hD (Nat.le_of_not_lt hadv)

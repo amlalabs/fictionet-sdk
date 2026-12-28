@@ -1,5 +1,5 @@
 import TcpLayer.Lemmas.Frame.Outer.Run
-import TcpLayer.Lemmas.Frame.Outer.ArriveConnObserveRtt
+import TcpLayer.Lemmas.Frame.Outer.ArriveConnSampleSent
 
 /-! # `arrive.Conn.sample_karn` keeps the row's bound address and listener port
 
@@ -24,6 +24,6 @@ theorem arrive_Conn_sample_karn_out
     {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
     Out b l m n (arrive.Conn.sample_karn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) Prod.snd := by
   unfold arrive.Conn.sample_karn
-  outer_run [arrive_Conn_observe_rtt_out]
+  outer_run [arrive_Conn_sample_sent_out]
 
 end TcpLayerOuter

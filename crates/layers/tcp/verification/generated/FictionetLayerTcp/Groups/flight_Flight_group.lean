@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.flight_PacketRun
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.flight_index
-public import FictionetLayerTcp.Groups.flight_PacketRun_unpack
-public import FictionetLayerTcp.Groups.flight_PacketRun_EMPTY
+public import FictionetLayerTcp.Groups.flight_load
+public import FictionetLayerTcp.Groups.flight_RESENT
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,7 +40,6 @@ def flight.Flight.group
     | some arena =>
       let s ← coreconvertAsRefESliceRunInst.as_ref arena
       let i1 ← flight.index self.head self.capacity offset
-      let r ← Slice.index_usize s i1
-      flight.PacketRun.unpack r
+      flight.load s i1
 
 end fictionet_layer_tcp

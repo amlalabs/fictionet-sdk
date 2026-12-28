@@ -125,9 +125,9 @@ theorem sample_karn_kc (x d : conn.Conn B E) (r : U64)
   obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_karn_changes iR iM eR eM _ _ _ h
   rfl
 
-theorem sample_from_ack_kc (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
-    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) : Kc d = Kc x := by
-  obtain ⟨_, _, _, e⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM x d stamps ack h
+theorem sample_from_ack_kc (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (una ack : U64)
+    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps una ack = ok d) : Kc d = Kc x := by
+  obtain ⟨_, _, _, e⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM x d stamps _ ack h
   rw [e]
 
 theorem advance_una_cubic_kc (x d : conn.Conn B E) (ack acked next : U64)
@@ -177,7 +177,7 @@ theorem advance_una_cold_kc (x d : conn.Conn B E) (una ack acked : U64)
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  have sampleFin := sample_from_ack_kc iR iM eR eM _ _ _ _ hx1
+  have sampleFin := sample_from_ack_kc iR iM eR eM _ _ _ _ _ hx1
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   dsimp only at h
   obtain ⟨ep, epRun, h⟩ := bind_ok_inv h

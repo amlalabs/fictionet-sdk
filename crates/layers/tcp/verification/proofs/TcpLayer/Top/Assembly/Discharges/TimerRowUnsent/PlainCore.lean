@@ -774,7 +774,7 @@ theorem plain_unsent_core
           C.plan.flags
           ready0 hfinOk0 hspan0 hsent
           hrm_emit hft_after bounds.iss_le_una (TcpLayerTopInv.span_of_room bounds.send_room)
-          hno_rst hseq hdlen hsyn hfin
+          rfl hno_rst hseq hdlen hsyn hfin
           (TcpLayerTopEmitSendWireLen.emit_len_eq _ _ _ _ (bufLaw laws) row s'.built hd.len out0 out'
             ready0 (hRows.slot_wf at_ row hslot).send_ring hspan0 hwr)
           old)

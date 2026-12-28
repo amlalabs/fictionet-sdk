@@ -4,6 +4,7 @@ import TcpLayer.Effect.Flight.ClearGroups
 import TcpLayer.Effect.Flight.CancelRetry
 import TcpLayer.Effect.Flight.New
 import TcpLayer.Effect.Flight.PacketRunEmpty
+import TcpLayer.Effect.Flight.Slot
 
 /-! # Flight table well-formedness (`FlightCapWf`, `FlightWf`)
 
@@ -12,7 +13,7 @@ Tracks the structural invariants of `flight.Flight E` across connection rows:
 - `FlightCapWf lw f` holds in every row state (including `Closed` and `Listen`):
   `f.arena = none` keeps `capacity = head = len = 0`, and `f.arena = some a` keeps
   either the lazy-init sentinel (`capacity = Usize.MAX, head = 0, len = 0`) or a
-  valid ring (`capacity = (lw.view a).length`, `head < capacity`, `len ≤ capacity`).
+  valid ring (`capacity = (lw.view a).length / 2`, `head < capacity`, `len ≤ capacity`).
 - `FlightWf lw f iss una maxBound textBound` holds on every connected row:
   every stored group has `0 < packet_len ≤ 1073741826`, `start < end ≤ min maxBound textBound`,
   groups are ordered (`g_i.end ≤ g_j.start`), an empty table has `tail.packet_len = 0`,
@@ -25,24 +26,24 @@ set_option autoImplicit false
 
 namespace TcpLayerTopInv
 
-/-- Unpack an `assemble.Run` ring slot into `(start, end, packet_len)` as natural numbers. -/
-def flightSlotUnpack (slot : assemble.Run) : Nat × Nat × Nat :=
-  (slot.start.val, slot.start.val + slot.end.val / 2 ^ 32, slot.end.val % 2 ^ 32)
+/-- The packet group at `offset < f.len` in a `Flight` table. -/
+noncomputable def flightRunAt {E : Type _}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lw : PoolProofs.Lawful eR eM) (f : flight.Flight E) (offset : Nat) : flight.PacketRun :=
+  if offset + 1 = f.len.val then f.tail
+  else
+    match f.arena with
+    | none => flight.PacketRun.EMPTY
+    | some a => TcpEffect.flightSlot (lw.view a).val ((f.head.val + offset) % f.capacity.val)
 
-/-- Logical group `(start, end, packet_len)` at `offset < f.len` in a `Flight` table. -/
+/-- The group at `offset` as `(start, end, packet_len)`. -/
 noncomputable def flightGroupAt {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lw : PoolProofs.Lawful eR eM) (f : flight.Flight E) (offset : Nat) : Nat × Nat × Nat :=
-  if offset + 1 = f.len.val then
-    (f.tail.start.val, f.tail.end.val, f.tail.packet_len.val)
-  else
-    match f.arena with
-    | none => (0, 0, 0)
-    | some a =>
-      flightSlotUnpack
-        ((lw.view a).val.getD ((f.head.val + offset) % f.capacity.val)
-          { start := 0#u64, «end» := 0#u64 })
+  ((flightRunAt lw f offset).start.val, (flightRunAt lw f offset).end.val,
+    (flightRunAt lw f offset).packet_len.val)
 
 /-- Well-formedness of a single logical packet group `(start, end, packet_len)`. -/
 def PacketGroupWf (g : Nat × Nat × Nat) (maxBound textBound : Nat) : Prop :=
@@ -58,11 +59,11 @@ structure FlightCapWf {E : Type _}
     | none => f.capacity.val = 0 ∧ f.head.val = 0 ∧ f.len.val = 0
     | some a =>
       (f.capacity = core.num.Usize.MAX ∧ f.head.val = 0 ∧ f.len.val = 0) ∨
-      (f.capacity.val = (lw.view a).length ∧
+      (f.capacity.val = (lw.view a).length / 2 ∧
         (f.capacity.val = 0 → f.head.val = 0 ∧ f.len.val = 0) ∧
         (0 < f.capacity.val → f.head.val < f.capacity.val ∧ f.len.val ≤ f.capacity.val))
 
-/-- An arena contains actual storage for FIN history, including while its
+/-- An arena contains actual storage for one group and FIN history, including while its
 capacity is still represented by the lazy initializer marker. -/
 def FlightStoresFin {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
@@ -70,7 +71,7 @@ def FlightStoresFin {E : Type _}
     (lw : PoolProofs.Lawful eR eM) (f : flight.Flight E) : Prop :=
   match f.arena with
   | none => False
-  | some arena => 0 < (lw.view arena).length
+  | some arena => 1 < (lw.view arena).length
 
 /-- Full well-formedness for a connected row's `Flight` table. -/
 structure FlightWf {E : Type _}
@@ -101,13 +102,13 @@ theorem FlightCapWf.capacity_of_fin_storage {E : Type _}
   | none => simp [FlightStoresFin, arena] at storage
   | some runs =>
     rw [arena] at cap
-    have positive : 0 < (lw.view runs).length := by simpa only [FlightStoresFin, arena] using storage
+    have positive : 1 < (lw.view runs).length := by simpa only [FlightStoresFin, arena] using storage
     rcases cap with ⟨lazyCount, _, _⟩ | ⟨actualCount, _⟩
     · rw [lazyCount]
       scalar_tac
     · intro zero
       rw [zero] at actualCount
-      change 0 = _ at actualCount
+      change 0 = _ / 2 at actualCount
       omega
 
 theorem FlightCapWf.len_le_cap {E : Type _}
@@ -131,7 +132,7 @@ theorem FlightCapWf.arena_of_pos {E : Type _}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lw : PoolProofs.Lawful eR eM} {f : flight.Flight E} (h : FlightCapWf lw f)
     (hpos : 0 < f.len.val) :
-    ∃ a, f.arena = some a ∧ f.capacity.val = (lw.view a).length ∧
+    ∃ a, f.arena = some a ∧ f.capacity.val = (lw.view a).length / 2 ∧
       0 < f.capacity.val ∧ f.head.val < f.capacity.val ∧ f.len.val ≤ f.capacity.val := by
   have hc := h.cap_ok
   cases ha : f.arena with
@@ -252,11 +253,11 @@ theorem FlightWf.of_cancel_retry {E : Type _}
   cap := h.cap.of_cancel_retry
   empty_tail := h.empty_tail
   groups_wf := fun off hlt => by
-    simpa [flightGroupAt] using h.groups_wf off hlt
+    simpa [flightGroupAt, flightRunAt] using h.groups_wf off hlt
   groups_sorted := fun i j hij hlt => by
-    simpa [flightGroupAt] using h.groups_sorted i j hij hlt
+    simpa [flightGroupAt, flightRunAt] using h.groups_sorted i j hij hlt
   groups_past_iss := fun off hlt => by
-    simpa [flightGroupAt] using h.groups_past_iss off hlt
+    simpa [flightGroupAt, flightRunAt] using h.groups_past_iss off hlt
   retry_end_le := by simp
   retry_after_syn := fun hne => by simp at hne
   fin_storage := fun tracked => by
@@ -331,7 +332,7 @@ theorem FlightWf.of_marks {E : Type _}
     (harena : f'.arena = f.arena := by rfl) :
     FlightWf lw f' iss una maxBound textBound :=
   have same : ∀ i, flightGroupAt lw f' i = flightGroupAt lw f i := fun i => by
-    simp only [flightGroupAt, hlen, htail, harena, hhead, hcapacity]
+    simp only [flightGroupAt, flightRunAt, hlen, htail, harena, hhead, hcapacity]
   h.of_groups_from
     ⟨by have c := h.cap.cap_ok; rw [harena, hcapacity, hhead, hlen]; exact c⟩
     (fun z => by rw [htail]; exact h.empty_tail (by rw [← hlen]; exact z))

@@ -26,6 +26,7 @@ import TcpSegmentCheck
 import LayerTcpAcceptance.Segments
 import LayerTcpAcceptance.Congestion
 import LayerTcpAcceptance.Reopen
+import LayerTcpAcceptance.SentOnce
 import LayerTcpAcceptance.Tier1
 
 /-! # RFC acceptance: the TCP Tier-1 gaps
@@ -68,9 +69,11 @@ namespace TcpLayerAcceptance
 
 
 #rfc_acceptance TcpLayerTier1.karn_rtt_rfc
-  (witness := ⟨Slice U8, Slice assemble.Run, Unit, asRef, asMut, asRefRuns, asMutRuns, karnRow, karnRow, karnRow, karnRow,
-    0#u64, 10#u64, 10#u64, 50#u64, 5#u64, congestion.NO_RTT, none,
-    sent_karn_wit, sample_karn_wit, sample_from_ack_wit, trivial⟩)
+  (witness := by
+    obtain ⟨after, sampled, -⟩ := sample_taken_wit
+    exact ⟨Slice U8, Slice assemble.Run, Unit, asRef, asMut, asRefRuns, asMutRuns, fourRow 20#u64,
+      fourRow 20#u64, fourRow 20#u64, after, 0#u64, 10#u64, 10#u64, 50#u64, 4294968297#u64,
+      4294968301#u64, congestion.NO_RTT, none, fourRow_sent_karn, fourRow_sample_karn, sampled, trivial⟩)
   (mutant output.Conn.sent_karn := fun _ _ _ _ c _ _ _ _ => ok c)
   (refutes := fun claim => by
     let actRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
@@ -79,27 +82,14 @@ namespace TcpLayerAcceptance
     have hsk : arrive.Conn.sample_karn asRef asMut asRefRuns asMutRuns actRow = ok (congestion.NO_RTT, karnRow) :=
       (TcpEffect.sample_karn_effect asRef asMut asRefRuns asMutRuns actRow karnRow _).mpr
         (.early (show (50#u64 : U64) < 100#u64 from by decide))
-    have hsa : arrive.Conn.sample_from_ack asRef asMut asRefRuns asMutRuns actRow none 5#u64 = ok actRow := by
-      have off : TcpEffect.Congestion.hyStartOn actRow.incarnation.congestion = false := by decide
-      have kept : ∀ pass, TcpEffect.rounded actRow 5#u64 pass = actRow := by
-        intro pass
-        unfold TcpEffect.rounded
-        cases pass
-        · rfl
-        · simp only [↓reduceIte]
-          rw [TcpEffect.Congestion.hyRound_of_off _ _ _ off]
-      obtain ⟨i, first, -⟩ := TcpLayerAcceptable.ok_of_spec
-        (UScalar.add_spec (x := actRow.incarnation.send.iss) (y := 1#u64) (by simp [actRow, karnRow, row]; scalar_tac))
-      have run := TcpEffect.SampleFromAckRun.untimed (iR := asRef) (iM := asMut) (eR := asRefRuns)
-        (eM := asMutRuns) (x := actRow) (stamps := none) (ack := 5#u64) first
-        (Or.inr (show (5#u64 : U64) < 10#u64 from by decide)) rfl
-      rw [kept] at run
-      exact (TcpEffect.sample_from_ack_effect asRef asMut asRefRuns asMutRuns actRow actRow none
-        5#u64).mpr run
+    have hsa : arrive.Conn.sample_from_ack asRef asMut asRefRuns asMutRuns actRow none 0#u64 5#u64 = ok actRow := by
+      obtain ⟨_, first⟩ := karnRow_first
+      exact sample_from_ack_quiet actRow _ _ first (by decide)
+        (.inr (show (5#u64 : U64) < 10#u64 from by decide)) (Nat.le_refl _)
     have h := (claim (Message := Unit) asRef asMut asRefRuns asMutRuns actRow actRow karnRow actRow
-      0#u64 10#u64 10#u64 50#u64 5#u64 congestion.NO_RTT none rfl hsk hsa).1 (by decide)
+      0#u64 10#u64 10#u64 50#u64 0#u64 5#u64 congestion.NO_RTT none rfl hsk hsa).1 (by decide)
     simp [actRow] at h)
-  (pin := 9377900280035381543)
+  (pin := 325984218663757074)
 
 
 #rfc_acceptance TcpLayerTier1.ip_fields_rfc

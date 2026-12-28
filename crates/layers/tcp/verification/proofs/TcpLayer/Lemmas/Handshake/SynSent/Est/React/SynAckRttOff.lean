@@ -95,7 +95,7 @@ neither an RTT sample nor a loss precedes the `<SYN,ACK>`.
 `synAck_rtt_on`: the same when the `<SYN,ACK>` agrees Timestamps. The
 decision carries the native sample (`synAckSample`: TSval(now) less the TSecr,
 when that age is below 2^31, RFC 7323 section 4.1), the native estimator
-observes it (`synAck_sample_on`), and the log's RTT entry is the decision's
+observes it (`synAck_sample`), and the log's RTT entry is the decision's
 own sample. With no sample the TSecr is 2^31 or more before the clock, so an
 echo of a TSval sent less than 2^31 ms before (`synAck_echo`: the TSval of a
 segment this end sent is its clock at the send plus the row's offset, read
@@ -304,135 +304,74 @@ def KarnSelected (c : conn.Conn Bf Rn) (ack : U64) : Prop :=
   c.incarnation.karn.active = true ∧ c.incarnation.karn.seq.val ≤ ack.val ∧
     c.incarnation.karn.sent_at.val ≤ c.now.val
 
-/-- The native estimator after any `<SYN,ACK>` when Karn selects a sample:
-the data-phase estimator observed with Karn's own-clock sample regardless of
-Timestamps agreement (RFC 6298 sections 2 and 3). -/
-theorem synAck_sample_karn
+/-- The native estimator after a `<SYN,ACK>`: the data-phase estimator with Karn's sample when Karn
+selects one (RFC 6298 sections 2 and 3); else, when the `<SYN,ACK>` agrees Timestamps, with the TSval
+`tv` less the TSecr when that is below 2^31 (RFC 7323 section 4.1); else unchanged. The packet table
+holds no packet at our SYN (`silent`), so it gives no sample. -/
+theorem synAck_sample
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {shift : U8} {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
-    {rtt' dataRtt : fictionet_core.rtt.Tcp} {kact : Bool}
+    {rtt' dataRtt : fictionet_core.rtt.Tcp} {kact : Bool} {tv : U32}
     (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
       irs nxt ours smss cg' rtt' kact after)
     (hdata : fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok dataRtt)
     (valid : (RttProofs.config c.incarnation.rtt_config).Valid)
     (bounded : (RttProofs.tcp c.incarnation.rtt).Bounded)
-    (sel : KarnSelected c ack) :
-    RttProofs.tcp after.incarnation.rtt = RttSpec.FiniteTcp.observe
-      ⟨RttProofs.config c.incarnation.rtt_config, valid⟩ (RttProofs.tcp dataRtt)
-      (RttProofs.sample
-        { sent_at := c.incarnation.karn.sent_at, acknowledged_at := c.now,
-          retransmitted := false, timestamp_disambiguated := false }) := by
-  obtain ⟨pre, kact', run, preRtt, preCfg, preNow, _, preSeq, preSent, preAct, -⟩ :=
+    (clock : c.now.val < seq.FAR.val)
+    (silent : ∀ ack finAt, flight.Flight.sent_once eR eM c.flight c.send.iss ack finAt =
+      ok flight.RESENT)
+    (fresh : c.send.iss.val < ack.val)
+    (htv : conn.Conn.tx_tsval bR bM eR eM c = ok tv) :
+    let observed (o : fictionet_core.rtt.TcpSample) := RttProofs.tcp after.incarnation.rtt =
+      RttSpec.FiniteTcp.observe ⟨RttProofs.config c.incarnation.rtt_config, valid⟩
+        (RttProofs.tcp dataRtt) (RttProofs.sample o)
+    (KarnSelected c ack → observed (TcpEffect.sentSample c c.karn.sent_at)) ∧
+    (¬ KarnSelected c ack →
+      match stampedBy c seg, seg.stamps with
+      | true, some (_, echo) =>
+        if (core.num.U32.wrapping_sub tv echo).val < 2147483648 then
+          observed { sent_at := 0#u64,
+                     acknowledged_at := core.convert.num.FromU64U32.from (core.num.U32.wrapping_sub tv echo),
+                     retransmitted := false, timestamp_disambiguated := true }
+        else after.incarnation.rtt = dataRtt
+      | _, _ => after.incarnation.rtt = dataRtt) := by
+  obtain ⟨pre, sampled, run, sameRtt, preRtt, preCfg, preNow, preStamps, preKarn, preCold, preFlight, preIss⟩ :=
     h.sample_run
-  have preRtt' : pre.incarnation.rtt = dataRtt := preRtt dataRtt hdata
-  have validP : (RttProofs.config pre.incarnation.rtt_config).Valid := by rw [preCfg]; exact valid
-  have dataB : (RttProofs.tcp dataRtt).Bounded := by
-    obtain ⟨rtt1, hbd1, hbdv⟩ :=
-      TcpLayerAcceptable.ok_of_spec (RttProofs.tcp_begin_data_spec c.incarnation.rtt)
-    rw [hbd1] at hdata
-    obtain rfl := TcpLayerArrive.ok_inj hdata
-    rw [hbdv]
-    exact RttSpec.FiniteTcp.beginData_bounded (RttProofs.tcp c.incarnation.rtt) bounded
-  have preB : (RttProofs.tcp pre.incarnation.rtt).Bounded := by rw [preRtt']; exact dataB
-  have preIss : pre.incarnation.send.iss.val + 1 ≤ U64.max := by
-    have run' := run
-    unfold arrive.Conn.sample_from_ack at run'
-    obtain ⟨i, hi, -⟩ := TcpLayerArrive.bind_ok_inv run'
-    have e := UScalar.add_equiv pre.incarnation.send.iss 1#u64
-    rw [hi] at e
-    simp only [Result.match.ok] at e
-    have h1 : (1#u64 : U64).val = 1 := rfl
-    have hmax : i.val ≤ U64.max := by scalar_tac
-    omega
-  obtain ⟨r2, _, k2, _, _, run2, -, -, -, -, obs⟩ :=
-    TcpLayerTopCloseArriveAckSpec.sample_from_ack_observation_spec bR bM eR eM pre seg.stamps ack
-      validP preB preIss
-  rw [run2] at run
-  have hr2 : r2 = after.incarnation.rtt :=
-    congrArg (fun r : conn.Conn Bf Rn => r.incarnation.rtt) (TcpLayerArrive.ok_inj run)
-  obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec bR bM eR eM pre
-  have o := obs tv htv
-  unfold TcpLayerTopCloseArriveAckSpec.ackRttSample at o
-  have selP : pre.incarnation.karn.active = true ∧
-      pre.incarnation.karn.seq.val ≤ ack.val ∧ pre.incarnation.karn.sent_at.val ≤ pre.now.val := by
-    rw [preAct, preSeq, preSent, preNow]; exact sel
-  simp only [selP, and_self, ↓reduceIte] at o
-  rw [preRtt', preSent, preNow] at o
-  have cfgEq : ∀ (S : RttSpec.FiniteTcp.State) (O : RttSpec.Tcp.Sample),
-      RttSpec.FiniteTcp.observe ⟨RttProofs.config pre.incarnation.rtt_config, validP⟩ S O =
-        RttSpec.FiniteTcp.observe ⟨RttProofs.config c.incarnation.rtt_config, valid⟩ S O := by
-    intro S O
-    have key : ∀ k (hk : k = c.incarnation.rtt_config) (v : (RttProofs.config k).Valid),
-        RttSpec.FiniteTcp.observe ⟨RttProofs.config k, v⟩ S O =
-          RttSpec.FiniteTcp.observe ⟨RttProofs.config c.incarnation.rtt_config, valid⟩ S O := by
-      intro k hk v; subst hk; rfl
-    exact key _ preCfg validP
-  exact (congrArg RttProofs.tcp hr2.symm).trans (o.trans (cfgEq _ _))
-
-/-- The native estimator after a `<SYN,ACK>` that does not agree Timestamps:
-the data-phase estimator observed with Karn's sample when Karn selects one
-(RFC 6298 sections 2 and 3), unchanged otherwise. -/
-theorem synAck_sample_off
-    {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
-    {seg : arrive.Seg} {shift : U8} {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
-    {rtt' dataRtt : fictionet_core.rtt.Tcp} {kact : Bool}
-    (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
-      irs nxt ours smss cg' rtt' kact after)
-    (hdata : fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok dataRtt)
-    (valid : (RttProofs.config c.incarnation.rtt_config).Valid)
-    (bounded : (RttProofs.tcp c.incarnation.rtt).Bounded)
-    (hoff : stampedBy c seg = false) :
-    (KarnSelected c ack →
-      RttProofs.tcp after.incarnation.rtt = RttSpec.FiniteTcp.observe
-        ⟨RttProofs.config c.incarnation.rtt_config, valid⟩ (RttProofs.tcp dataRtt)
-        (RttProofs.sample
-          { sent_at := c.incarnation.karn.sent_at, acknowledged_at := c.now,
-            retransmitted := false, timestamp_disambiguated := false })) ∧
-    (¬ KarnSelected c ack → after.incarnation.rtt = dataRtt) := by
-  refine ⟨synAck_sample_karn h hdata valid bounded, fun sel => ?_⟩
-  obtain ⟨pre, kact', run, preRtt, preCfg, preNow, preStamps, preSeq, preSent, preAct, -⟩ :=
-    h.sample_run
-  have preOff : pre.incarnation.agreed.stamps = .Off := by rw [preStamps, hoff]; rfl
-  have preRtt' : pre.incarnation.rtt = dataRtt := preRtt dataRtt hdata
-  have validP : (RttProofs.config pre.incarnation.rtt_config).Valid := by rw [preCfg]; exact valid
-  have dataB : (RttProofs.tcp dataRtt).Bounded := by
-    obtain ⟨rtt1, hbd1, hbdv⟩ :=
-      TcpLayerAcceptable.ok_of_spec (RttProofs.tcp_begin_data_spec c.incarnation.rtt)
-    rw [hbd1] at hdata
-    obtain rfl := TcpLayerArrive.ok_inj hdata
-    rw [hbdv]
-    exact RttSpec.FiniteTcp.beginData_bounded (RttProofs.tcp c.incarnation.rtt) bounded
-  have preB : (RttProofs.tcp pre.incarnation.rtt).Bounded := by rw [preRtt']; exact dataB
-  have preIss : pre.incarnation.send.iss.val + 1 ≤ U64.max := by
-    have run' := run
-    unfold arrive.Conn.sample_from_ack at run'
-    obtain ⟨i, hi, -⟩ := TcpLayerArrive.bind_ok_inv run'
-    have e := UScalar.add_equiv pre.incarnation.send.iss 1#u64
-    rw [hi] at e
-    simp only [Result.match.ok] at e
-    have h1 : (1#u64 : U64).val = 1 := rfl
-    have hmax : i.val ≤ U64.max := by scalar_tac
-    omega
-  obtain ⟨r2, _, k2, _, _, run2, -, -, -, -, obs⟩ :=
-    TcpLayerTopCloseArriveAckSpec.sample_from_ack_observation_spec bR bM eR eM pre seg.stamps ack
-      validP preB preIss
-  rw [run2] at run
-  have hr2 : r2 = after.incarnation.rtt :=
-    congrArg (fun r : conn.Conn Bf Rn => r.incarnation.rtt) (TcpLayerArrive.ok_inj run)
-  obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec bR bM eR eM pre
-  have o := obs tv htv
-  unfold TcpLayerTopCloseArriveAckSpec.ackRttSample at o
-  have hsel : KarnSelected c ack ↔ (pre.incarnation.karn.active = true ∧
-      pre.incarnation.karn.seq.val ≤ ack.val ∧ pre.incarnation.karn.sent_at.val ≤ pre.now.val) := by
-    unfold KarnSelected; rw [preAct, preSeq, preSent, preNow]
-  have selP : ¬ (pre.incarnation.karn.active = true ∧ pre.incarnation.karn.seq.val ≤ ack.val ∧
-      pre.incarnation.karn.sent_at.val ≤ pre.now.val) := fun hp => sel (hsel.mpr hp)
-  by_cases hka : pre.incarnation.karn.active = true ∧ pre.incarnation.karn.seq.val ≤ ack.val
-  · have hlate : ¬ pre.incarnation.karn.sent_at.val ≤ pre.now.val := fun hs => selP ⟨hka.1, hka.2, hs⟩
-    simp only [hka, hlate, preOff, ↓reduceIte] at o
-    exact hr2.symm.trans (o.trans preRtt')
-  · simp only [hka, preOff, ↓reduceIte] at o
-    exact hr2.symm.trans (o.trans preRtt')
+  have entered := preRtt dataRtt hdata
+  obtain ⟨_, began, dataBounded⟩ :=
+    TcpLayerTopCloseArriveUnaSpec.begin_data_total c.incarnation.rtt bounded
+  obtain rfl := TcpLayerArrive.ok_inj (began.symm.trans hdata)
+  have once : flight.Flight.sent_once eR eM pre.flight c.incarnation.send.iss ack
+      (TcpEffect.sendingFinAt pre.send.fin) = ok flight.RESENT := by
+    rw [preFlight]; exact silent _ _
+  obtain ⟨_, _, _, _, _, _, again, -, -, -, observation⟩ :=
+    TcpLayerTopCloseArriveAckSpec.sample_from_ack_observation_spec bR bM eR eM pre seg.stamps
+      c.incarnation.send.iss ack (by rw [preCfg]; exact valid) (by rw [entered]; exact dataBounded)
+      (by
+        have top : ack.val ≤ U64.max := by scalar_tac
+        have fresh : c.incarnation.send.iss.val < ack.val := fresh
+        rw [preIss]; omega)
+      ⟨_, once⟩
+  obtain rfl := TcpLayerArrive.ok_inj (again.symm.trans run)
+  have sampleOf := observation (by rw [preNow]; exact clock) tv (by
+    rw [conn.Conn.tx_tsval_eq] at htv ⊢
+    rw [preNow, preCold]
+    exact htv)
+  unfold TcpLayerTopCloseArriveAckSpec.ackRttSample at sampleOf
+  rw [TcpLayerTopCloseArriveAckSpec.ownSentAt_of_resent eR eM once] at sampleOf
+  simp only [preKarn, preNow, preStamps, preCfg, entered, TcpEffect.sentSample] at sampleOf
+  rw [← sameRtt]
+  refine ⟨fun selected => ?_, fun idle => ?_⟩
+  · unfold KarnSelected at selected
+    rw [ite_eq_left selected] at sampleOf
+    exact sampleOf
+  · unfold KarnSelected at idle
+    rw [ite_eq_right idle] at sampleOf
+    cases stamped : stampedBy c seg <;> cases carried : seg.stamps <;>
+      simp only [stamped, carried, Bool.false_eq_true, ↓reduceIte] at sampleOf ⊢
+    all_goals first
+      | exact sampleOf
+      | (split <;> rename_i young <;> simp only [young, ↓reduceIte] at sampleOf <;> exact sampleOf)
 
 /-- The send variables of the SYN-SENT log after a `<SYN,ACK>` that
 acknowledges our SYN, under any agreement: SND.UNA is SEG.ACK. -/
@@ -559,7 +498,7 @@ theorem synAck_karn_none (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst 
 
 /-- The RTT inputs of `SynAckReactOk` for a `<SYN,ACK>` that does not agree
 Timestamps: the RTT value of the burst, the native estimator after it
-(`synAck_sample_off`), its Karn witness in the log (`synAck_karn_witness`),
+(`synAck_sample`), its Karn witness in the log (`synAck_karn_witness`),
 and with no sample, no once-sent segment the ACK covers for which Karn's
 algorithm allows one (`synAck_karn_none`, RFC 6298 section 3). -/
 theorem synAck_rtt_off
@@ -581,6 +520,9 @@ theorem synAck_rtt_off
     (hdata : fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok dataRtt)
     (valid : (RttProofs.config c.incarnation.rtt_config).Valid)
     (bounded : (RttProofs.tcp c.incarnation.rtt).Bounded)
+    (clock : c.now.val < seq.FAR.val)
+    (silent : ∀ ack finAt, flight.Flight.sent_once eR eM c.flight c.send.iss ack finAt =
+      ok flight.RESENT)
     (hoff : stampedBy c seg = false)
     (ha : a' = TcpLayerTopHandshakeSynSentEstFields.synAckSpecAgreed c mss ws shift seg)
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
@@ -622,7 +564,9 @@ theorem synAck_rtt_off
     intro q
     subst ha
     simp [tsOkNow, TcpLayerTopHandshakeSynSentEstFields.synAckSpecAgreed, hoff]
-  obtain ⟨hsome, hnone⟩ := synAck_sample_off h hdata valid bounded hoff
+  obtain ⟨_, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec bR bM eR eM c
+  obtain ⟨hsome, hnone⟩ := synAck_sample h hdata valid bounded clock silent hissAck htv
+  simp only [hoff] at hnone
   by_cases sel : KarnSelected c ack
   · refine ⟨some (c.now.val - c.incarnation.karn.sent_at.val),
       Or.inr ⟨c.now.val - c.incarnation.karn.sent_at.val,
@@ -640,134 +584,6 @@ theorem synAck_rtt_off
       fun _ _ => sel⟩
 
 end RttOff
-
-section RttOn
-
-variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
-
-open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
-open TcpLayerTopHandshakeSynSentEstFacts (stampedBy)
-open TcpLayerTopHandshakeSynSentEstArrive (synAckSample)
-
-variable {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {c after : conn.Conn Bf Rn} {inc : Inc Msg}
-
-/-- The native estimator after a `<SYN,ACK>` that agrees Timestamps: the
-data-phase estimator observed with the timestamp sample when `synAckSample`
-takes one (the TSval `tv` less the TSecr, RFC 7323 section 4.1, RFC 6298
-section 2), unchanged otherwise. -/
-theorem synAck_sample_on
-    {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
-    {seg : arrive.Seg} {shift : U8} {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
-    {rtt' dataRtt : fictionet_core.rtt.Tcp} {kact : Bool} {tv : U32}
-    (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
-      irs nxt ours smss cg' rtt' kact after)
-    (hdata : fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok dataRtt)
-    (valid : (RttProofs.config c.incarnation.rtt_config).Valid)
-    (bounded : (RttProofs.tcp c.incarnation.rtt).Bounded)
-    (hon : stampedBy c seg = true)
-    (hina : c.incarnation.karn.active = false)
-    (htv : conn.Conn.tx_tsval bR bM eR eM c = ok tv) :
-    (∀ v echo, seg.stamps = some (v, echo) →
-      (core.num.U32.wrapping_sub tv echo).val < 2147483648 →
-      RttProofs.tcp after.incarnation.rtt = RttSpec.FiniteTcp.observe
-        ⟨RttProofs.config c.incarnation.rtt_config, valid⟩ (RttProofs.tcp dataRtt)
-        (RttProofs.sample
-          { sent_at := 0#u64,
-            acknowledged_at := core.convert.num.FromU64U32.from (core.num.U32.wrapping_sub tv echo),
-            retransmitted := false, timestamp_disambiguated := true })) ∧
-    (synAckSample c seg tv = none → after.incarnation.rtt = dataRtt) := by
-  obtain ⟨pre, kact', run, preRtt, preCfg, preNow, preStamps, -, -, preAct, preCold⟩ := h.sample_run
-  have preOn : pre.incarnation.agreed.stamps = .On := by rw [preStamps, hon]; rfl
-  have preInact : pre.incarnation.karn.active = false := preAct.trans hina
-  have preNokarn : ¬ (pre.incarnation.karn.active = true ∧ pre.incarnation.karn.seq.val ≤ ack.val) := by
-    intro hk; rw [preInact] at hk; cases hk.1
-  have preRtt' : pre.incarnation.rtt = dataRtt := preRtt dataRtt hdata
-  have validP : (RttProofs.config pre.incarnation.rtt_config).Valid := by rw [preCfg]; exact valid
-  have dataB : (RttProofs.tcp dataRtt).Bounded := by
-    obtain ⟨rtt1, hbd1, hbdv⟩ :=
-      TcpLayerAcceptable.ok_of_spec (RttProofs.tcp_begin_data_spec c.incarnation.rtt)
-    rw [hbd1] at hdata
-    obtain rfl := TcpLayerArrive.ok_inj hdata
-    rw [hbdv]
-    exact RttSpec.FiniteTcp.beginData_bounded (RttProofs.tcp c.incarnation.rtt) bounded
-  have preB : (RttProofs.tcp pre.incarnation.rtt).Bounded := by rw [preRtt']; exact dataB
-  have preIss : pre.incarnation.send.iss.val + 1 ≤ U64.max := by
-    have run' := run
-    unfold arrive.Conn.sample_from_ack at run'
-    obtain ⟨i, hi, -⟩ := TcpLayerArrive.bind_ok_inv run'
-    have e := UScalar.add_equiv pre.incarnation.send.iss 1#u64
-    rw [hi] at e
-    simp only [Result.match.ok] at e
-    have h1 : (1#u64 : U64).val = 1 := rfl
-    have hmax : i.val ≤ U64.max := by scalar_tac
-    omega
-  obtain ⟨r2, _, k2, _, _, run2, -, -, -, -, obs⟩ :=
-    TcpLayerTopCloseArriveAckSpec.sample_from_ack_observation_spec bR bM eR eM pre seg.stamps ack
-      validP preB preIss
-  rw [run2] at run
-  have hr2 : r2 = after.incarnation.rtt :=
-    congrArg (fun r : conn.Conn Bf Rn => r.incarnation.rtt) (TcpLayerArrive.ok_inj run)
-  -- the TSval on `pre` is the one on `c`: same clock, same offset
-  obtain ⟨tvp, htvp, encp⟩ := TcpLayerTopCloseSpec.tx_tsval_spec bR bM eR eM pre
-  obtain ⟨tvc, htvc, encc⟩ := TcpLayerTopCloseSpec.tx_tsval_spec bR bM eR eM c
-  rw [htv] at htvc
-  have etv : tv = tvc := TcpLayerArrive.ok_inj htvc
-  rw [← etv] at encc
-  have same : tvp = tv := by
-    have hp : pre.send_cold.ts_offset = c.send_cold.ts_offset := by
-      show pre.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset
-      rw [preCold]
-    rw [preNow, hp, ← encc] at encp
-    apply UScalar.eq_of_val_eq
-    have e := congrArg UInt32.toNat encp
-    have b1 : tvp.val < 4294967296 := tvp.hBounds
-    have b2 : tv.val < 4294967296 := tv.hBounds
-    rw [UInt32.toNat_ofNat_of_lt' b1, UInt32.toNat_ofNat_of_lt' b2] at e
-    exact e
-  rw [same] at htvp
-  have o := obs tv htvp
-  unfold TcpLayerTopCloseArriveAckSpec.ackRttSample at o
-  simp only [preNokarn, ↓reduceIte, preOn] at o
-  have cfgEq : ∀ (S : RttSpec.FiniteTcp.State) (O : RttSpec.Tcp.Sample),
-      RttSpec.FiniteTcp.observe ⟨RttProofs.config pre.incarnation.rtt_config, validP⟩ S O =
-        RttSpec.FiniteTcp.observe ⟨RttProofs.config c.incarnation.rtt_config, valid⟩ S O := by
-    intro S O
-    have key : ∀ k (hk : k = c.incarnation.rtt_config) (v : (RttProofs.config k).Valid),
-        RttSpec.FiniteTcp.observe ⟨RttProofs.config k, v⟩ S O =
-          RttSpec.FiniteTcp.observe ⟨RttProofs.config c.incarnation.rtt_config, valid⟩ S O := by
-      intro k hk v
-      subst hk
-      rfl
-    exact key _ preCfg validP
-  constructor
-  · intro v echo hst hlt
-    rw [hst] at o
-    dsimp only at o
-    simp only [hlt, ↓reduceIte] at o
-    rw [preRtt'] at o
-    exact (congrArg RttProofs.tcp hr2.symm).trans (o.trans (cfgEq _ _))
-  · intro hnone
-    unfold synAckSample at hnone
-    simp only [hon, hina, Bool.not_false, Bool.and_true, ↓reduceIte] at hnone
-    cases hst : seg.stamps with
-    | none =>
-      rw [hst] at o
-      exact hr2.symm.trans (o.trans preRtt')
-    | some q =>
-      obtain ⟨v, echo⟩ := q
-      rw [hst] at hnone o
-      dsimp only at hnone o
-      by_cases hlt : (core.num.U32.wrapping_sub tv echo).val < 2147483648
-      · simp only [hlt, ↓reduceIte] at hnone
-        cases hnone
-      · simp only [hlt, ↓reduceIte] at o
-        exact hr2.symm.trans (o.trans preRtt')
-
-end RttOn
 
 section BareRecords
 
@@ -862,10 +678,9 @@ end TcpLayerTopHandshakeSynSentEstReact
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synSentFacts_of_records
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synSentFacts_of_rowsInvPlus
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_smss_le_cap
-#print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_sample_off
+#print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_sample
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_una_any
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_karn_witness
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_karn_none
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_rtt_off
-#print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_sample_on
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_echo

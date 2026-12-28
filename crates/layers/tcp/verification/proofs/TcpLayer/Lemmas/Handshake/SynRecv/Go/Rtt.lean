@@ -82,7 +82,7 @@ open TcpLayerTopDataGeneralGoLog (procInc procInc_entries)
 open TcpLayerTopFrame (Fld)
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (inBoard)
-open TcpLayerTopCloseArriveAckSpec (ackRttSample AckRttObservation)
+open TcpLayerTopCloseArriveAckSpec (ackRttSample AckRttObservation SameSampleInputs)
 
 set_option autoImplicit false
 
@@ -93,27 +93,6 @@ namespace TcpLayerTopHandshakeSynRecvGoRtt
 section Rtt
 
 variable {B E : Type}
-
-/-- The sample `ackRttSample` selects and the timestamp `tx_tsval` sends read only the
-clock, the Karn marker, the Agreed and the timestamp offset. -/
-theorem ackRttSample_congr (stamps : Option (U32 × U32)) (ack : U64) (tv : U32)
-    {c d : conn.Conn B E} (hnow : d.now = c.now)
-    (hkarn : d.incarnation.karn = c.incarnation.karn)
-    (hagr : d.incarnation.agreed = c.incarnation.agreed) :
-    ackRttSample d stamps ack tv = ackRttSample c stamps ack tv := by
-  unfold ackRttSample
-  rw [hnow, hkarn, hagr]
-
-theorem tx_tsval_congr (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    {c d : conn.Conn B E} (hnow : d.now = c.now)
-    (hoff : d.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset) :
-    conn.Conn.tx_tsval iR iM eR eM d = conn.Conn.tx_tsval iR iM eR eM c := by
-  simp only [conn.Conn.tx_tsval_eq]
-  rw [hnow, hoff]
-
-#print axioms ackRttSample_congr
-#print axioms tx_tsval_congr
 
 open TcpLayerTopDataProcBurstObs TcpLayerTopDataGeneralGoAdvRtt in
 /-- **`RowMatchesInc.rto_sync` and the estimator containment after an arrival that
@@ -136,9 +115,10 @@ theorem establishing_ack_rto_sync
     (reaction : ∀ e ∈ es2, ReactEntry e) (noSamples : ∀ e ∈ es2, e.isRtt = false)
     (began : fictionet_core.rtt.Tcp.begin_data c.rtt = ok xr.rtt)
     (sameConfig : xr.rtt_config = c.rtt_config)
-    (observation : AckRttObservation iR iM eR eM xr stamps ack row.rtt valid)
-    (tsval : conn.Conn.tx_tsval iR iM eR eM xr = ok tv)
-    (native : optRtt = (ackRttSample xr stamps ack tv).map
+    (clock : c.now.val < seq.FAR.val) (same : SameSampleInputs xr c)
+    (observation : AckRttObservation iR iM eR eM xr stamps c.incarnation.send.una ack row.rtt valid)
+    (tsval : conn.Conn.tx_tsval iR iM eR eM c = ok tv)
+    (native : optRtt = (ackRttSample eR eM c stamps c.incarnation.send.una ack tv).map
       fun s => s.acknowledged_at.val - s.sent_at.val)
     (config : c.rtt_config =
       { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64,
@@ -182,14 +162,16 @@ theorem establishing_ack_rto_sync
   have r3' : (rtoAfter tcpEndpointConfig.rto inc.agreed received).shortSyn = false := r3
   have agreement : (procInc inc (.received x m ::
       (optEntry optRtt (Entry.rtt t) ++ es2))).agreed = inc.agreed := rfl
-  cases hs : ackRttSample xr stamps ack tv with
+  have update := observation (by rw [same.now]; exact clock) tv
+    ((same.tx_tsval iR iM eR eM).trans tsval)
+  rw [same.ackRttSample] at update
+  cases hs : ackRttSample eR eM c stamps c.incarnation.send.una ack tv with
   | none =>
     simp only [hs, Option.map] at native
     subst native
     have update : row.rtt = xr.rtt := by
-      have u := observation tv tsval
-      rw [hs] at u
-      exact u
+      rw [hs] at update
+      exact update
     have logEq : entries (procInc inc (.received x m ::
         (optEntry (none : Option Nat) (Entry.rtt t) ++ es2))).log = received ++ es2 := by
       rw [procInc_entries]
@@ -227,7 +209,6 @@ theorem establishing_ack_rto_sync
     · rw [logEq, agreement, suffix, update, r2', hdest]
       exact contained
   | some sample =>
-    have update := observation tv tsval
     rw [hs] at native update
     simp only [Option.map_some] at native
     subst native
@@ -249,7 +230,7 @@ theorem establishing_ack_rto_sync
       (RttProofs.tcp xr.rtt) (RttProofs.tcp row.rtt) (RttProofs.sample sample)
       establishedReceived rfl rfl (by dsimp; rw [sameConfig, config]; rfl)
       (by dsimp; rw [sameConfig, config]; rfl) (by dsimp; rw [sameConfig, config]; rfl)
-      hcont hshort (ackRttSample_eligible xr stamps ack tv hs) rfl update horizon
+      hcont hshort (ackRttSample_eligible hs) rfl update horizon
     have sampleReact : ∀ e ∈ [Entry.rtt (Message := Msg) t r], ReactEntry e := by
       intro e he
       rw [List.mem_singleton] at he
@@ -279,14 +260,14 @@ against the record's new last log `procInc inc (.received x m :: (optEntry optRt
 `snd_sync`) and the arrival establishes it (`synRecv_go_established`, from the
 processed row's `snd_sync`, `hsnd'`); the native run ends the handshake's RTT state
 and observes the ACK's sample (`synRecv_go_tail_rows`), and that sample is the one
-`ackRttSample` selects on the old row (`ackRttSample_congr`, `tx_tsval_congr`),
+`ackRttSample` selects on the old row (`SameSampleInputs`),
 which `w_rtt_native` logs as `optRtt`. `config` is `NotBeforeInv.rtt_min_floor`
 and `contained` the old row's `RowRecovery.rto_est_sync`. -/
 theorem synRecv_go_rto_sync {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
-    (state : c.incarnation.state = .SynReceived)
+    (state : c.incarnation.state = .SynReceived) (clock : c.now.val < seq.FAR.val)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
@@ -323,7 +304,8 @@ theorem synRecv_go_rto_sync {M Rw Ow : Type}
       conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
-      optRtt = (ackRttSample c sg.stamps ack tv).map
+      optRtt = (ackRttSample mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst c sg.stamps c.incarnation.send.una ack tv).map
         fun sample => sample.acknowledged_at.val - sample.sent_at.val)
     (rttConfig : c.rtt_config =
       { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64,
@@ -346,7 +328,7 @@ theorem synRecv_go_rto_sync {M Rw Ow : Type}
     -, -, r_rtt, -⟩ :=
     synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst past hack (fun _ => hfin0) hverd hrfin
       hnoKept hbytes hgo hrun
-  obtain ⟨ack, xr, valid, hlift, hadv, cfg, began, obs, xnow, xkarn, xagr, xoff⟩ := r_rtt hui
+  obtain ⟨ack, xr, valid, hlift, hadv, cfg, began, obs, same⟩ := r_rtt hui
   -- the old log is not established: our SYN is not acknowledged (SND.UNA = ISS)
   have hiss_max : c.send.iss.val < c.send.max.val := by
     have := k.una_gt; have := k.una_le; have := congrArg UScalar.val k.max
@@ -371,16 +353,8 @@ theorem synRecv_go_rto_sync {M Rw Ow : Type}
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
-  have htvx : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst xr = ok tv := by
-    rw [tx_tsval_congr _ _ _ _ xnow xoff]; exact htv
-  have hnative : optRtt = (ackRttSample xr sg.stamps ack tv).map
-      fun sample => sample.acknowledged_at.val - sample.sent_at.val := by
-    rw [ackRttSample_congr sg.stamps ack tv xnow xkarn xagr]
-    exact w_rtt_native ack hlift hadv tv htv
-  exact establishing_ack_rto_sync hm hft hnest hest hes2 hes2_rtt began cfg obs htvx hnative
-    rttConfig contained
+  exact establishing_ack_rto_sync hm hft hnest hest hes2 hes2_rtt began cfg clock same obs htv
+    (w_rtt_native ack hlift hadv tv htv) rttConfig contained
 
 #print axioms synRecv_go_rto_sync
 
