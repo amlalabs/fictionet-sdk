@@ -11,17 +11,19 @@ set_option linter.unreachableTactic false
 
 namespace TcpLayerArrive
 
-/-- How far below SND.UNA the row's ACK check reaches: MAX.SND.WND, capped once our SYN is
-acknowledged at the octets after it (`TcpEffect.ackLow`). Written out by a macro, so the
-statements checked by `#rfc_acceptance` name no package definition. -/
+/-- How far below SND.UNA the row's ACK check reaches (`TcpEffect.ackLow`): MAX.SND.WND, capped at
+the octets acknowledged after our SYN, but for a SYN-RECEIVED row (`received`) whose SYN is not
+acknowledged. Written out by a macro, so the statements checked by `#rfc_acceptance` name no
+package definition. -/
 
-local macro "reachOf⟦" c:term "⟧" : term =>
+local macro "reachOf⟦" c:term ", " received:term "⟧" : term =>
   `(if (conn.Incarnation.send (conn.Conn.incarnation $c)).iss.val <
       (conn.Incarnation.send (conn.Conn.incarnation $c)).una.val
     then min (conn.Incarnation.send (conn.Conn.incarnation $c)).max_window.val
       ((conn.Incarnation.send (conn.Conn.incarnation $c)).una.val -
         ((conn.Incarnation.send (conn.Conn.incarnation $c)).iss.val + 1))
-    else (conn.Incarnation.send (conn.Conn.incarnation $c)).max_window.val)
+    else if $received then (conn.Incarnation.send (conn.Conn.incarnation $c)).max_window.val
+    else 0)
 
 
 open TcpLayerAcceptable (lifted dist at_next in_win layerOk layerOk_eq and_low sub0_spec
@@ -227,7 +229,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     (verdict = .accept → f.rst = false → oldSyn → f.ack = false →
       (firstSyn → synAckAgain) ∧ (¬ firstSyn → reply = .None ∧ c' = c)) ∧
     (verdict = .accept → f.rst = false → (f.syn = false ∨ oldSyn) → f.ack = true →
-      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c⟧ s.header.ack = .replyAck →
+      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c, synReceived⟧ s.header.ack = .replyAck →
       reply = .None ∧
         c' = if ackPaced then
           { cPacedAck with owes := cPacedAck.incarnation.ack_owed || cPacedAck.owes }
@@ -235,13 +237,13 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
           { cPacedAck with incarnation.ack_owed := true, owes := true }) ∧
     (verdict = .accept → f.rst = false → (f.syn = false ∨ oldSyn) → f.ack = true →
       c.incarnation.state = .SynReceived →
-      TcpProtoSpec.ackAction true true una nxt reachOf⟦c⟧ s.header.ack = .replyRst →
+      TcpProtoSpec.ackAction true true una nxt reachOf⟦c, true⟧ s.header.ack = .replyRst →
       (∃ a, reply = .Reset a ∧ UInt32.ofNat a.val = s.header.ack) ∧
         c' = { c with owes := c.incarnation.ack_owed || c.owes }) ∧
     (verdict = .accept → f.rst = false → (f.syn = false ∨ oldSyn) → f.ack = true →
       (c.incarnation.state = .SynReceived ∨ c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
         c.incarnation.state = .FinWait2) →
-      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c⟧ s.header.ack = .process →
+      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c, synReceived⟧ s.header.ack = .process →
       TcpProtoSpec.le32 s.header.seq rcvNxt = true → skip < s.data.length →
       ∃ st, iR.as_ref c.recv_buffer.storage = ok st ∧
         ∀ y : U64, y.val = c.incarnation.recv.next.val +
@@ -428,7 +430,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (verdict = .accept → f.rst = false → oldSyn → f.ack = false →
       (firstSyn → synAckAgain) ∧ (¬ firstSyn → reply = .None ∧ c' = c)) ∧
     (verdict = .accept → f.rst = false → (f.syn = false ∨ oldSyn) → f.ack = true →
-      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c⟧ s.header.ack = .replyAck →
+      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c, synReceived⟧ s.header.ack = .replyAck →
       reply = .None ∧
         c' = if ackPaced then
           { cPacedAck with owes := cPacedAck.incarnation.ack_owed || cPacedAck.owes }
@@ -436,13 +438,13 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           { cPacedAck with incarnation.ack_owed := true, owes := true }) ∧
     (verdict = .accept → f.rst = false → (f.syn = false ∨ oldSyn) → f.ack = true →
       c.incarnation.state = .SynReceived →
-      TcpProtoSpec.ackAction true true una nxt reachOf⟦c⟧ s.header.ack = .replyRst →
+      TcpProtoSpec.ackAction true true una nxt reachOf⟦c, true⟧ s.header.ack = .replyRst →
       (∃ a, reply = .Reset a ∧ UInt32.ofNat a.val = s.header.ack) ∧
         c' = { c with owes := c.incarnation.ack_owed || c.owes }) ∧
     (verdict = .accept → f.rst = false → (f.syn = false ∨ oldSyn) → f.ack = true →
       (c.incarnation.state = .SynReceived ∨ c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
         c.incarnation.state = .FinWait2) →
-      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c⟧ s.header.ack = .process →
+      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c, synReceived⟧ s.header.ack = .process →
       TcpProtoSpec.le32 s.header.seq rcvNxt = true → skip < s.data.length →
       ∃ st, iR.as_ref c.recv_buffer.storage = ok st ∧
         ∀ y : U64, y.val = c.incarnation.recv.next.val +
