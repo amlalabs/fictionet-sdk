@@ -118,7 +118,7 @@ def output.Conn.sent_cold
                             iw_sent := i4
                         }
                   }
-            } plan prev_max «end» now
+            } plan «end» now
         else
           ok
             {
@@ -298,7 +298,7 @@ def output.Conn.sent_cold
                           limited_sent := i1, limited_credit := i2
                       }
                 }
-          } plan prev_max «end» now
+          } plan «end» now
       else
         ok
           {

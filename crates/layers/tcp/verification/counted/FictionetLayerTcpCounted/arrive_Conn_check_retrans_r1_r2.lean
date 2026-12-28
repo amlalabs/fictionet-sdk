@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.arrive_Conn_check_retrans_r1_r2
 import all FictionetLayerTcp.Groups.arrive_Conn_check_retrans_r1_r2
+public import FictionetLayerTcpCounted.alive_Conn_resend_answered
 public import FictionetLayerTcpCounted.seq_sub0
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -28,9 +29,9 @@ def arrive.Conn.check_retrans_r1_r2
   then _root_.Counted.C.pure true
   else
     let b ←
-      match self.incarnation.probe_answered with
-      | conn.Answered.No => _root_.Counted.C.pure false
-      | conn.Answered.Yes => _root_.Counted.C.pure true
+      alive.Conn.resend_answered coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
     if ((¬ (self.incarnation.send.una = self.incarnation.send.iss)) &&
       (self.incarnation.send.window = 0#u64)) && b
     then _root_.Counted.C.pure true
@@ -58,6 +59,7 @@ theorem arrive.Conn.check_retrans_r1_r2.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64)  :
     Up (fictionet_layer_tcp.arrive.Conn.check_retrans_r1_r2 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now) (arrive.Conn.check_retrans_r1_r2 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now) := by
+  have := @fictionet_layer_tcp.Counted.alive.Conn.resend_answered.up
   have := @fictionet_layer_tcp.Counted.seq.sub0.up
   unfold fictionet_layer_tcp.arrive.Conn.check_retrans_r1_r2 arrive.Conn.check_retrans_r1_r2
   count_walk
@@ -69,6 +71,7 @@ theorem arrive.Conn.check_retrans_r1_r2.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64)  :
     Down (fictionet_layer_tcp.arrive.Conn.check_retrans_r1_r2 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now) (arrive.Conn.check_retrans_r1_r2 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now) := by
+  have := @fictionet_layer_tcp.Counted.alive.Conn.resend_answered.down
   have := @fictionet_layer_tcp.Counted.seq.sub0.down
   unfold fictionet_layer_tcp.arrive.Conn.check_retrans_r1_r2 arrive.Conn.check_retrans_r1_r2
   count_walk

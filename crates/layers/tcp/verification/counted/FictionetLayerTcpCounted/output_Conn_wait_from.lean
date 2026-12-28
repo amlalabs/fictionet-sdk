@@ -28,27 +28,119 @@ def output.Conn.wait_from
   _root_.Counted.tick.{0}
   if self.incarnation.send.max = self.incarnation.send.una
   then
-    if self.incarnation.send.una > self.incarnation.send.iss
+    if self.incarnation.retrans.probe_ms = 0#u64
     then
-      let b ←
-        output.Conn.waits coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self
+      let (p, b) ←
+        match self.incarnation.retrans.probe_owed with
+        | conn.Probe.No => _root_.Counted.C.pure (conn.Probe.No, true)
+        | conn.Probe.Owed => _root_.Counted.C.pure (conn.Probe.Owed, false)
       if b
       then
-        let i ←
-          output.Conn.persist_ms coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self
-        let «at» ← _root_.Counted.lift (lift (core.num.U64.saturating_add since i))
-        if «at» < self.incarnation.timers.persist
+        if self.incarnation.send.una > self.incarnation.send.iss
         then
-          let t ←
-            conn.Timers.settle
-              { self.incarnation.timers with persist := «at» }
-          _root_.Counted.C.pure { self with incarnation := { self.incarnation with timers := t } }
-        else _root_.Counted.C.pure self
-      else _root_.Counted.C.pure self
+          let b1 ←
+            output.Conn.waits coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              {
+                self
+                  with
+                  incarnation :=
+                    {
+                      self.incarnation
+                        with
+                        retrans :=
+                          { self.incarnation.retrans with probe_owed := p }
+                    }
+              }
+          if b1
+          then
+            let i ←
+              output.Conn.persist_ms coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
+                {
+                  self
+                    with
+                    incarnation :=
+                      {
+                        self.incarnation
+                          with
+                          retrans :=
+                            { self.incarnation.retrans with probe_owed := p }
+                      }
+                }
+            let «at» ← _root_.Counted.lift (lift (core.num.U64.saturating_add since i))
+            if «at» < self.incarnation.timers.persist
+            then
+              let t ←
+                conn.Timers.settle
+                  { self.incarnation.timers with persist := «at» }
+              _root_.Counted.C.pure
+                {
+                  self
+                    with
+                    incarnation :=
+                      {
+                        self.incarnation
+                          with
+                          timers := t,
+                          retrans :=
+                            { self.incarnation.retrans with probe_owed := p }
+                      }
+                }
+            else
+              _root_.Counted.C.pure
+                {
+                  self
+                    with
+                    incarnation :=
+                      {
+                        self.incarnation
+                          with
+                          retrans :=
+                            { self.incarnation.retrans with probe_owed := p }
+                      }
+                }
+          else
+            _root_.Counted.C.pure
+              {
+                self
+                  with
+                  incarnation :=
+                    {
+                      self.incarnation
+                        with
+                        retrans :=
+                          { self.incarnation.retrans with probe_owed := p }
+                    }
+              }
+        else
+          _root_.Counted.C.pure
+            {
+              self
+                with
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      retrans :=
+                        { self.incarnation.retrans with probe_owed := p }
+                  }
+            }
+      else
+        _root_.Counted.C.pure
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    retrans :=
+                      { self.incarnation.retrans with probe_owed := p }
+                }
+          }
     else _root_.Counted.C.pure self
   else _root_.Counted.C.pure self
 

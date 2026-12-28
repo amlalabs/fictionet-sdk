@@ -122,7 +122,8 @@ def user.Conn.start_sending
                       retransmissions := 0#u8,
                       r1_advised := false,
                       probe_seen := false,
-                      probe_at := seq.FAR,
+                      probe_ms := 0#u64,
+                      probe_owed := conn.Probe.No,
                       negative_advice_owed := false
                   },
                 karn := conn.KarnRtt.OFF,

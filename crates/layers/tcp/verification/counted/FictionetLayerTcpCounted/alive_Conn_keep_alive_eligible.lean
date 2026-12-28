@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_eligible
 import all FictionetLayerTcp.Groups.alive_Conn_keep_alive_eligible
+public import FictionetLayerTcpCounted.output_Conn_probing
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -23,20 +24,28 @@ def alive.Conn.keep_alive_eligible
   C Bool
   := counted_do
   _root_.Counted.tick.{0}
-  let b ←
+  let (s, b) ←
     match self.incarnation.state with
-    | conn.State.Closed => _root_.Counted.C.pure false
-    | conn.State.Listen => _root_.Counted.C.pure false
-    | conn.State.SynSent => _root_.Counted.C.pure false
-    | conn.State.SynReceived => _root_.Counted.C.pure false
-    | conn.State.Established => _root_.Counted.C.pure true
-    | conn.State.FinWait1 => _root_.Counted.C.pure false
-    | conn.State.FinWait2 => _root_.Counted.C.pure true
-    | conn.State.CloseWait => _root_.Counted.C.pure true
-    | conn.State.Closing => _root_.Counted.C.pure false
-    | conn.State.LastAck => _root_.Counted.C.pure false
-    | conn.State.TimeWait => _root_.Counted.C.pure false
-  _root_.Counted.C.pure (b && (self.incarnation.send.max = self.incarnation.send.una))
+    | conn.State.Closed => _root_.Counted.C.pure (conn.State.Closed, false)
+    | conn.State.Listen => _root_.Counted.C.pure (conn.State.Listen, false)
+    | conn.State.SynSent => _root_.Counted.C.pure (conn.State.SynSent, false)
+    | conn.State.SynReceived => _root_.Counted.C.pure (conn.State.SynReceived, false)
+    | conn.State.Established => _root_.Counted.C.pure (conn.State.Established, true)
+    | conn.State.FinWait1 => _root_.Counted.C.pure (conn.State.FinWait1, false)
+    | conn.State.FinWait2 => _root_.Counted.C.pure (conn.State.FinWait2, true)
+    | conn.State.CloseWait => _root_.Counted.C.pure (conn.State.CloseWait, true)
+    | conn.State.Closing => _root_.Counted.C.pure (conn.State.Closing, false)
+    | conn.State.LastAck => _root_.Counted.C.pure (conn.State.LastAck, false)
+    | conn.State.TimeWait => _root_.Counted.C.pure (conn.State.TimeWait, false)
+  if b && (self.incarnation.send.max = self.incarnation.send.una)
+  then
+    let b1 ←
+      output.Conn.probing coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        { self with incarnation := { self.incarnation with state := s } }
+    _root_.Counted.C.pure (Bool.not b1)
+  else _root_.Counted.C.pure false
 
 theorem alive.Conn.keep_alive_eligible.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -45,6 +54,7 @@ theorem alive.Conn.keep_alive_eligible.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)  :
     Up (fictionet_layer_tcp.alive.Conn.keep_alive_eligible coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (alive.Conn.keep_alive_eligible coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
+  have := @fictionet_layer_tcp.Counted.output.Conn.probing.up
   unfold fictionet_layer_tcp.alive.Conn.keep_alive_eligible alive.Conn.keep_alive_eligible
   count_walk
 
@@ -55,6 +65,7 @@ theorem alive.Conn.keep_alive_eligible.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)  :
     Down (fictionet_layer_tcp.alive.Conn.keep_alive_eligible coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (alive.Conn.keep_alive_eligible coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
+  have := @fictionet_layer_tcp.Counted.output.Conn.probing.down
   unfold fictionet_layer_tcp.alive.Conn.keep_alive_eligible alive.Conn.keep_alive_eligible
   count_walk
 

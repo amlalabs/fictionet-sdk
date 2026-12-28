@@ -11,6 +11,7 @@ public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.arrive_SYN
@@ -29,7 +30,6 @@ public import FictionetLayerTcp.Groups.ring_Ring_write
 public import FictionetLayerTcp.Groups.conn_Conn_room
 public import FictionetLayerTcp.Groups.arrive_Conn_text_taken
 public import FictionetLayerTcp.Groups.arrive_Conn_reset
-public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.arrive_Conn_take_window
 public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields

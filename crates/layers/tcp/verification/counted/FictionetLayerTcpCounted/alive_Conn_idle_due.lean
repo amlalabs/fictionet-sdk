@@ -6,6 +6,7 @@ public import FictionetLayerTcpCounted.alive_Conn_arm_idle
 public import FictionetLayerTcpCounted.alive_Conn_delete_timed_out
 public import FictionetLayerTcpCounted.alive_Conn_half_open_passive
 public import FictionetLayerTcpCounted.alive_Conn_keep_alive_due
+public import FictionetLayerTcpCounted.alive_Conn_resend_answered
 public import FictionetLayerTcpCounted.alive_Conn_undelivered
 public import FictionetLayerTcpCounted.alive_Conn_undelivered_since
 public import FictionetLayerTcpCounted.seq_reached
@@ -32,9 +33,9 @@ def alive.Conn.idle_due
   := counted_do
   _root_.Counted.tick.{0}
   let b ←
-    match self.incarnation.probe_answered with
-    | conn.Answered.No => _root_.Counted.C.pure false
-    | conn.Answered.Yes => _root_.Counted.C.pure true
+    alive.Conn.resend_answered coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
   let (s, b1) ←
     match self.incarnation.state with
     | conn.State.Closed => _root_.Counted.C.pure (conn.State.Closed, true)
@@ -237,6 +238,7 @@ theorem alive.Conn.idle_due.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64)  :
     Up (fictionet_layer_tcp.alive.Conn.idle_due coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now) (alive.Conn.idle_due coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now) := by
+  have := @fictionet_layer_tcp.Counted.alive.Conn.resend_answered.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.half_open_passive.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.undelivered.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.undelivered_since.up
@@ -255,6 +257,7 @@ theorem alive.Conn.idle_due.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64)  :
     Down (fictionet_layer_tcp.alive.Conn.idle_due coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now) (alive.Conn.idle_due coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now) := by
+  have := @fictionet_layer_tcp.Counted.alive.Conn.resend_answered.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.half_open_passive.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.undelivered.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.undelivered_since.down

@@ -27,7 +27,8 @@ def alive.Conn.undelivered
     match self.incarnation.retrans.first_handoff with
     | conn.FirstHandoff.None => _root_.Counted.C.pure false
     | conn.FirstHandoff.Deferred => _root_.Counted.C.pure true
-  _root_.Counted.C.pure ((self.incarnation.send.max > self.incarnation.send.una) || b)
+  _root_.Counted.C.pure (((self.incarnation.send.max > self.incarnation.send.una) || b) ||
+    (self.incarnation.retrans.probe_ms != 0#u64))
 
 theorem alive.Conn.undelivered.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef

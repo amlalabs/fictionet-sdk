@@ -8,6 +8,7 @@ public import FictionetLayerTcpCounted.ring_Ring_write
 public import FictionetLayerTcpCounted.tcp_error_of
 public import FictionetLayerTcpCounted.user_Conn_send_past_limit
 public import FictionetLayerTcpCounted.user_Conn_send_refusal
+public import FictionetLayerTcpCounted.user_Conn_text_held
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -71,15 +72,20 @@ def stream.Tcp.write_send_at
               row.send_buffer data
           if count > 0#usize
           then
+            let row1 ←
+              user.Conn.text_held
+                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                { row with send_buffer := r }
             let b1 ←
               output.Conn.text_untimed
                 memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                 memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                 memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                { row with owes := true, send_buffer := r }
-            let t :=
-              row_mut_back (some { row with owes := true, send_buffer := r })
+                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
+            let t := row_mut_back (some row1)
             let (_, self1) ←
               Tcp.step_clock memoryMemoryInst
                 {
@@ -106,6 +112,7 @@ theorem stream.Tcp.write_send_at.up
   have := @fictionet_layer_tcp.Counted.user.Conn.send_refusal.up
   have := @fictionet_layer_tcp.Counted.user.Conn.send_past_limit.up
   have := @fictionet_layer_tcp.Counted.ring.Ring.write.up
+  have := @fictionet_layer_tcp.Counted.user.Conn.text_held.up
   have := @fictionet_layer_tcp.Counted.output.Conn.text_untimed.up
   have := @fictionet_layer_tcp.Counted.Tcp.step_clock.up
   have := @fictionet_layer_tcp.Counted.tcp_error_of.up
@@ -122,6 +129,7 @@ theorem stream.Tcp.write_send_at.down
   have := @fictionet_layer_tcp.Counted.user.Conn.send_refusal.down
   have := @fictionet_layer_tcp.Counted.user.Conn.send_past_limit.down
   have := @fictionet_layer_tcp.Counted.ring.Ring.write.down
+  have := @fictionet_layer_tcp.Counted.user.Conn.text_held.down
   have := @fictionet_layer_tcp.Counted.output.Conn.text_untimed.down
   have := @fictionet_layer_tcp.Counted.Tcp.step_clock.down
   have := @fictionet_layer_tcp.Counted.tcp_error_of.down

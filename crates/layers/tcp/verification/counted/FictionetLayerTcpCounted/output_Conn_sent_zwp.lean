@@ -20,7 +20,7 @@ def output.Conn.sent_zwp
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (plan : output.Plan)
-  (prev_max : Std.U64) («end» : Std.U64) (now : Std.U64) :
+  («end» : Std.U64) (now : Std.U64) :
   C (conn.Conn B E)
   := counted_do
   _root_.Counted.tick.{0}
@@ -31,18 +31,13 @@ def output.Conn.sent_zwp
     let i1 ←
       if (((«end» > plan.seq) && (plan.seq <= self.incarnation.send.una)) &&
         («end» > self.incarnation.send.una)) &&
-        (self.incarnation.retrans.probe_since = seq.FAR)
+        ((self.incarnation.retrans.probe_since = seq.FAR) ||
+        (self.incarnation.retrans.probe_ms != 0#u64))
       then _root_.Counted.C.pure now
       else _root_.Counted.C.pure self.incarnation.retrans.probe_since
-    let (a, b) ←
-      if (plan.text = 1#u64) && (plan.seq = self.incarnation.send.una)
-      then _root_.Counted.C.pure (conn.Answered.No, true)
-      else
-        _root_.Counted.C.pure (self.incarnation.probe_answered,
-          self.incarnation.retrans.probe_seen)
     let i2 ← _root_.Counted.lift (lift (plan.flags &&& arrive.FIN))
-    if (((prev_max = self.incarnation.send.una) && (plan.seq = prev_max)) &&
-      (plan.text = 1#u64)) && (i2 = 0#u8)
+    if (plan.seq = self.incarnation.send.una) && ((plan.text > 0#u64) || (i2 !=
+      0#u8))
     then
       _root_.Counted.C.pure
         {
@@ -52,14 +47,12 @@ def output.Conn.sent_zwp
               {
                 self.incarnation
                   with
-                  probe_answered := a,
+                  probe_answered := conn.Answered.No,
                   retrans :=
                     {
                       self.incarnation.retrans
                         with
-                        probe_since := i1,
-                        probe_seen := b,
-                        probe_at := prev_max
+                        probe_since := i1, probe_seen := true
                     }
               }
         }
@@ -72,13 +65,8 @@ def output.Conn.sent_zwp
               {
                 self.incarnation
                   with
-                  probe_answered := a,
                   retrans :=
-                    {
-                      self.incarnation.retrans
-                        with
-                        probe_since := i1, probe_seen := b
-                    }
+                    { self.incarnation.retrans with probe_since := i1 }
               }
         }
 
@@ -88,8 +76,8 @@ theorem output.Conn.sent_zwp.up
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (plan : output.Plan)
-  (prev_max : Std.U64) («end» : Std.U64) (now : Std.U64)  :
-    Up (fictionet_layer_tcp.output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan prev_max «end» now) (output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan prev_max «end» now) := by
+  («end» : Std.U64) (now : Std.U64)  :
+    Up (fictionet_layer_tcp.output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan «end» now) (output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan «end» now) := by
   unfold fictionet_layer_tcp.output.Conn.sent_zwp output.Conn.sent_zwp
   count_walk
 
@@ -99,8 +87,8 @@ theorem output.Conn.sent_zwp.down
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (plan : output.Plan)
-  (prev_max : Std.U64) («end» : Std.U64) (now : Std.U64)  :
-    Down (fictionet_layer_tcp.output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan prev_max «end» now) (output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan prev_max «end» now) := by
+  («end» : Std.U64) (now : Std.U64)  :
+    Down (fictionet_layer_tcp.output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan «end» now) (output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan «end» now) := by
   unfold fictionet_layer_tcp.output.Conn.sent_zwp output.Conn.sent_zwp
   count_walk
 
@@ -110,9 +98,9 @@ theorem output.Conn.sent_zwp.erase
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (plan : output.Plan)
-  (prev_max : Std.U64) («end» : Std.U64) (now : Std.U64)  :
-    Erases (fictionet_layer_tcp.output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan prev_max «end» now) (output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan prev_max «end» now) :=
-  Erases.of (output.Conn.sent_zwp.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan prev_max «end» now) (output.Conn.sent_zwp.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan prev_max «end» now)
+  («end» : Std.U64) (now : Std.U64)  :
+    Erases (fictionet_layer_tcp.output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan «end» now) (output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan «end» now) :=
+  Erases.of (output.Conn.sent_zwp.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan «end» now) (output.Conn.sent_zwp.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan «end» now)
 
 end fictionet_layer_tcp.Counted
 

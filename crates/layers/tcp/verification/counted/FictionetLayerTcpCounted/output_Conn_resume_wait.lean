@@ -4,6 +4,7 @@ public import FictionetLayerTcp.Groups.output_Conn_resume_wait
 import all FictionetLayerTcp.Groups.output_Conn_resume_wait
 public import FictionetLayerTcpCounted.conn_Conn_unsent
 public import FictionetLayerTcpCounted.output_Conn_data_mss
+public import FictionetLayerTcpCounted.output_Conn_fin_goes
 public import FictionetLayerTcpCounted.output_Conn_sendable_unsent
 public import FictionetLayerTcpCounted.output_Conn_wait_from
 public import CoreProofs.Lemmas.CountedBound
@@ -27,20 +28,61 @@ def output.Conn.resume_wait
   C (conn.Conn B E)
   := counted_do
   _root_.Counted.tick.{0}
-  if self.incarnation.send.window = 0#u64
+  let (fh, b) ←
+    match self.incarnation.retrans.first_handoff with
+    | conn.FirstHandoff.None => _root_.Counted.C.pure (conn.FirstHandoff.None, false)
+    | conn.FirstHandoff.Deferred => _root_.Counted.C.pure (conn.FirstHandoff.Deferred, true)
+  if b
   then
-    output.Conn.wait_from coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self self.incarnation.retrans.una_since
-  else
-    let (fh, b) ←
-      match self.incarnation.retrans.first_handoff with
-      | conn.FirstHandoff.None => _root_.Counted.C.pure (conn.FirstHandoff.None, false)
-      | conn.FirstHandoff.Deferred => _root_.Counted.C.pure (conn.FirstHandoff.Deferred, true)
-    if b
+    let unsent ←
+      conn.Conn.unsent coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  retrans :=
+                    { self.incarnation.retrans with first_handoff := fh }
+              }
+        }
+    let i ←
+      output.Conn.data_mss coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  retrans :=
+                    { self.incarnation.retrans with first_handoff := fh }
+              }
+        }
+    let text ←
+      output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  retrans :=
+                    { self.incarnation.retrans with first_handoff := fh }
+              }
+        } unsent i
+    if text = 0#u64
     then
-      let i ←
-        conn.Conn.unsent coreconvertAsRefBSliceU8Inst
+      let b1 ←
+        output.Conn.fin_goes coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           {
@@ -53,40 +95,23 @@ def output.Conn.resume_wait
                     retrans :=
                       { self.incarnation.retrans with first_handoff := fh }
                 }
-          }
-      if i > 0#u64
+          } 0#u64 unsent
+      if b1
       then
-        let i1 ←
-          output.Conn.data_mss coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self
-                with
-                incarnation :=
-                  {
-                    self.incarnation
-                      with
-                      retrans :=
-                        { self.incarnation.retrans with first_handoff := fh }
-                  }
-            }
-        let i2 ←
-          output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self
-                with
-                incarnation :=
-                  {
-                    self.incarnation
-                      with
-                      retrans :=
-                        { self.incarnation.retrans with first_handoff := fh }
-                  }
-            } i i1
-        if i2 = 0#u64
+        _root_.Counted.C.pure
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    retrans :=
+                      { self.incarnation.retrans with first_handoff := fh }
+                }
+          }
+      else
+        if self.incarnation.send.window = 0#u64
         then
           output.Conn.wait_from coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -101,9 +126,11 @@ def output.Conn.resume_wait
                       retrans :=
                         { self.incarnation.retrans with first_handoff := fh }
                   }
-            } self.incarnation.retrans.retry_since
+            } self.incarnation.retrans.una_since
         else
-          _root_.Counted.C.pure
+          output.Conn.wait_from coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
             {
               self
                 with
@@ -114,20 +141,37 @@ def output.Conn.resume_wait
                       retrans :=
                         { self.incarnation.retrans with first_handoff := fh }
                   }
-            }
-      else
-        _root_.Counted.C.pure
-          {
-            self
-              with
-              incarnation :=
-                {
-                  self.incarnation
-                    with
-                    retrans :=
-                      { self.incarnation.retrans with first_handoff := fh }
-                }
-          }
+            } self.incarnation.retrans.retry_since
+    else
+      _root_.Counted.C.pure
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  retrans :=
+                    { self.incarnation.retrans with first_handoff := fh }
+              }
+        }
+  else
+    if self.incarnation.send.window = 0#u64
+    then
+      output.Conn.wait_from coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  retrans :=
+                    { self.incarnation.retrans with first_handoff := fh }
+              }
+        } self.incarnation.retrans.una_since
     else
       _root_.Counted.C.pure
         {
@@ -149,10 +193,11 @@ theorem output.Conn.resume_wait.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)  :
     Up (fictionet_layer_tcp.output.Conn.resume_wait coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (output.Conn.resume_wait coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
-  have := @fictionet_layer_tcp.Counted.output.Conn.wait_from.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.unsent.up
   have := @fictionet_layer_tcp.Counted.output.Conn.data_mss.up
   have := @fictionet_layer_tcp.Counted.output.Conn.sendable_unsent.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.fin_goes.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.wait_from.up
   unfold fictionet_layer_tcp.output.Conn.resume_wait output.Conn.resume_wait
   count_walk
 
@@ -163,10 +208,11 @@ theorem output.Conn.resume_wait.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)  :
     Down (fictionet_layer_tcp.output.Conn.resume_wait coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (output.Conn.resume_wait coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
-  have := @fictionet_layer_tcp.Counted.output.Conn.wait_from.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.unsent.down
   have := @fictionet_layer_tcp.Counted.output.Conn.data_mss.down
   have := @fictionet_layer_tcp.Counted.output.Conn.sendable_unsent.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.fin_goes.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.wait_from.down
   unfold fictionet_layer_tcp.output.Conn.resume_wait output.Conn.resume_wait
   count_walk
 

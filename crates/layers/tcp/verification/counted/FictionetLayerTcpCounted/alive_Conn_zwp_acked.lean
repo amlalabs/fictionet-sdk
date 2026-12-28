@@ -2,7 +2,9 @@
 module
 public import FictionetLayerTcp.Groups.alive_Conn_zwp_acked
 import all FictionetLayerTcp.Groups.alive_Conn_zwp_acked
+public import FictionetLayerTcpCounted.alive_Conn_end_probes
 public import FictionetLayerTcpCounted.conn_COLD_LIMITED
+public import FictionetLayerTcpCounted.conn_Timers_settle
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -49,29 +51,73 @@ def alive.Conn.zwp_acked
       if self.incarnation.send.max != self.incarnation.send.una
       then _root_.Counted.C.pure self.now
       else _root_.Counted.C.pure self.incarnation.retrans.una_since
+    let self1 ←
+      if self.incarnation.send.window > 0#u64
+      then
+        counted_do
+        let (p, b) ←
+          match self.incarnation.retrans.probe_owed with
+          | conn.Probe.No => _root_.Counted.C.pure (conn.Probe.No, false)
+          | conn.Probe.Owed => _root_.Counted.C.pure (conn.Probe.Owed, true)
+        let t ←
+          if b
+          then _root_.Counted.C.pure { self.incarnation.timers with persist := self.now }
+          else
+            if self.incarnation.retrans.probe_ms != 0#u64
+            then _root_.Counted.C.pure { self.incarnation.timers with persist := seq.FAR }
+            else _root_.Counted.C.pure self.incarnation.timers
+        let t1 ← conn.Timers.settle t
+        alive.Conn.end_probes coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    timers := t1,
+                    probe_answered := conn.Answered.No,
+                    retrans :=
+                      {
+                        self.incarnation.retrans
+                          with
+                          una_since := i,
+                          retry_since := self.now,
+                          probe_since := seq.FAR,
+                          retransmissions := 0#u8,
+                          r1_advised := false,
+                          probe_seen := false,
+                          probe_owed := p
+                      }
+                }
+          }
+      else
+        _root_.Counted.C.pure
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    probe_answered := a,
+                    retrans :=
+                      {
+                        self.incarnation.retrans
+                          with
+                          una_since := i,
+                          retry_since := self.now,
+                          probe_since := seq.FAR,
+                          retransmissions := 0#u8,
+                          r1_advised := false
+                      }
+                }
+          }
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
-      {
-        self
-          with
-          incarnation :=
-            {
-              self.incarnation
-                with
-                probe_answered := a,
-                retrans :=
-                  {
-                    self.incarnation.retrans
-                      with
-                      una_since := i,
-                      retry_since := self.now,
-                      probe_since := seq.FAR,
-                      retransmissions := 0#u8,
-                      r1_advised := false
-                  }
-            }
-      }
+      coreconvertAsMutESliceRunInst self1
 
 theorem alive.Conn.zwp_acked.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -81,6 +127,8 @@ theorem alive.Conn.zwp_acked.up
   assemble.Run)) (self : conn.Conn B E)  :
     Up (fictionet_layer_tcp.alive.Conn.zwp_acked coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (alive.Conn.zwp_acked coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.up
+  have := @fictionet_layer_tcp.Counted.conn.Timers.settle.up
+  have := @fictionet_layer_tcp.Counted.alive.Conn.end_probes.up
   unfold fictionet_layer_tcp.alive.Conn.zwp_acked alive.Conn.zwp_acked
   count_walk
 
@@ -92,6 +140,8 @@ theorem alive.Conn.zwp_acked.down
   assemble.Run)) (self : conn.Conn B E)  :
     Down (fictionet_layer_tcp.alive.Conn.zwp_acked coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (alive.Conn.zwp_acked coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.down
+  have := @fictionet_layer_tcp.Counted.conn.Timers.settle.down
+  have := @fictionet_layer_tcp.Counted.alive.Conn.end_probes.down
   unfold fictionet_layer_tcp.alive.Conn.zwp_acked alive.Conn.zwp_acked
   count_walk
 

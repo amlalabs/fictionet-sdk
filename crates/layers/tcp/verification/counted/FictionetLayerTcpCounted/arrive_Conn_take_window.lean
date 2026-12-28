@@ -4,6 +4,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_take_window
 import all FictionetLayerTcp.Groups.arrive_Conn_take_window
 public import FictionetLayerTcpCounted.alive_Conn_zwp_acked
 public import FictionetLayerTcpCounted.arrive_Conn_record_window
+public import FictionetLayerTcpCounted.conn_Timers_settle
 public import FictionetLayerTcpCounted.output_Conn_start_wait
 public import FictionetLayerTcpCounted.seq_sub0
 public import CoreProofs.Lemmas.CountedBound
@@ -67,16 +68,24 @@ def arrive.Conn.take_window
                 }
           }
     else _root_.Counted.C.pure self1
-  let rl ←
-    if ((self.incarnation.send.window != 0#u64) &&
+  let (t, rl) ←
+    if (((self.incarnation.send.window != 0#u64) || (ack != una)) &&
       (self2.incarnation.send.window = 0#u64)) && (self2.incarnation.send.max =
       self2.incarnation.send.una)
-    then _root_.Counted.C.pure { self2.incarnation.retrans with una_since := self2.now }
-    else _root_.Counted.C.pure self2.incarnation.retrans
+    then
+      counted_do
+      let t1 ←
+        conn.Timers.settle { self2.incarnation.timers with persist := seq.FAR }
+      _root_.Counted.C.pure (t1, { self2.incarnation.retrans with una_since := self2.now })
+    else _root_.Counted.C.pure (self2.incarnation.timers, self2.incarnation.retrans)
   output.Conn.start_wait coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst
-    { self2 with incarnation := { self2.incarnation with retrans := rl } }
+    {
+      self2
+        with
+        incarnation := { self2.incarnation with timers := t, retrans := rl }
+    }
 
 theorem arrive.Conn.take_window.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -89,6 +98,7 @@ theorem arrive.Conn.take_window.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.record_window.up
   have := @fictionet_layer_tcp.Counted.seq.sub0.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.zwp_acked.up
+  have := @fictionet_layer_tcp.Counted.conn.Timers.settle.up
   have := @fictionet_layer_tcp.Counted.output.Conn.start_wait.up
   unfold fictionet_layer_tcp.arrive.Conn.take_window arrive.Conn.take_window
   count_walk
@@ -104,6 +114,7 @@ theorem arrive.Conn.take_window.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.record_window.down
   have := @fictionet_layer_tcp.Counted.seq.sub0.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.zwp_acked.down
+  have := @fictionet_layer_tcp.Counted.conn.Timers.settle.down
   have := @fictionet_layer_tcp.Counted.output.Conn.start_wait.down
   unfold fictionet_layer_tcp.arrive.Conn.take_window arrive.Conn.take_window
   count_walk

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_FirstHandoff
+public import FictionetLayerTcp.Groups.conn_Probe
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,7 +39,8 @@ def conn.RetransLimits.DEFAULT : conn.RetransLimits :=
     first_handoff := conn.FirstHandoff.None,
     r1_advised := false,
     probe_seen := false,
-    probe_at := seq.FAR,
+    probe_ms := 0#u64,
+    probe_owed := conn.Probe.No,
     negative_advice_owed := false
   }
 

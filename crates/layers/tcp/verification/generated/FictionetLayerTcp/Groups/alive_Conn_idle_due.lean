@@ -3,15 +3,15 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.assemble_Runs
+public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.alive_Conn_half_open_passive
 public import FictionetLayerTcp.Groups.alive_Conn_undelivered
 public import FictionetLayerTcp.Groups.alive_Conn_undelivered_since
+public import FictionetLayerTcp.Groups.alive_Conn_resend_answered
 public import FictionetLayerTcp.Groups.alive_Conn_arm_idle
-public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.alive_Conn_delete_timed_out
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_due
@@ -43,9 +43,9 @@ def alive.Conn.idle_due
   Result (Bool × (conn.Conn B E))
   := do
   let b ←
-    match self.incarnation.probe_answered with
-    | conn.Answered.No => ok false
-    | conn.Answered.Yes => ok true
+    alive.Conn.resend_answered coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
   let (s, b1) ←
     match self.incarnation.state with
     | conn.State.Closed => ok (conn.State.Closed, true)

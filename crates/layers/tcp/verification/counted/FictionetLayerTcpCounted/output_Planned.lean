@@ -6,6 +6,7 @@ public import FictionetLayerTcpCounted.output_Conn_data_mss_cold
 public import FictionetLayerTcpCounted.output_Conn_fin_goes
 public import FictionetLayerTcpCounted.output_Conn_fin_unsent
 public import FictionetLayerTcpCounted.output_Conn_plan_ack
+public import FictionetLayerTcpCounted.output_Conn_plan_ask
 public import FictionetLayerTcpCounted.output_Conn_sendable_unsent
 public import FictionetLayerTcpCounted.output_Conn_ts_byte_room
 public import FictionetLayerTcpCounted.seq_min64
@@ -111,18 +112,23 @@ def output.Conn.plan_ecn_hold
         _root_.Counted.C.pure (output.Planned.Segment
           { seq := self.incarnation.send.next, text := 0#u64, flags := i2 })
       else
-        let b1 ←
-          match self.incarnation.keep_alive_owed with
-          | conn.KeepAlive.No => _root_.Counted.C.pure false
-          | conn.KeepAlive.Owed => _root_.Counted.C.pure true
-        if (b1 && (self.incarnation.send.max = self.incarnation.send.una)) &&
-          (¬ self.incarnation.ack_owed)
-        then
-          let i2 ← _root_.Counted.lift (self.incarnation.send.next - 1#u64)
-          _root_.Counted.C.pure (output.Planned.Segment
-            { seq := i2, text := 0#u64, flags := arrive.ACK })
-        else
-          let o ←
+        let o ←
+          output.Conn.plan_ask coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      send := { self.incarnation.send with fin := f }
+                  }
+            }
+        match o with
+        | none =>
+          let o1 ←
             output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
@@ -136,12 +142,12 @@ def output.Conn.plan_ecn_hold
                         send := { self.incarnation.send with fin := f }
                     }
               }
-          match o with
+          match o1 with
           | none =>
             if unsent > 0#u64
             then _root_.Counted.C.pure output.Planned.Held
             else
-              let b2 ←
+              let b1 ←
                 output.Conn.fin_unsent coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                   coreconvertAsMutESliceRunInst
@@ -155,10 +161,11 @@ def output.Conn.plan_ecn_hold
                             send := { self.incarnation.send with fin := f }
                         }
                   }
-              if b2
+              if b1
               then _root_.Counted.C.pure output.Planned.Held
               else _root_.Counted.C.pure output.Planned.Nothing
           | some p => _root_.Counted.C.pure (output.Planned.Segment p)
+        | some plan => _root_.Counted.C.pure (output.Planned.Segment plan)
   else
     let b ←
       output.Conn.fin_goes coreconvertAsRefBSliceU8Inst
@@ -180,18 +187,23 @@ def output.Conn.plan_ecn_hold
       _root_.Counted.C.pure (output.Planned.Segment
         { seq := self.incarnation.send.next, text := 0#u64, flags := i })
     else
-      let b1 ←
-        match self.incarnation.keep_alive_owed with
-        | conn.KeepAlive.No => _root_.Counted.C.pure false
-        | conn.KeepAlive.Owed => _root_.Counted.C.pure true
-      if (b1 && (self.incarnation.send.max = self.incarnation.send.una)) && (¬
-        self.incarnation.ack_owed)
-      then
-        let i ← _root_.Counted.lift (self.incarnation.send.next - 1#u64)
-        _root_.Counted.C.pure (output.Planned.Segment
-          { seq := i, text := 0#u64, flags := arrive.ACK })
-      else
-        let o ←
+      let o ←
+        output.Conn.plan_ask coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    send := { self.incarnation.send with fin := f }
+                }
+          }
+      match o with
+      | none =>
+        let o1 ←
           output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
@@ -205,12 +217,12 @@ def output.Conn.plan_ecn_hold
                       send := { self.incarnation.send with fin := f }
                   }
             }
-        match o with
+        match o1 with
         | none =>
           if unsent > 0#u64
           then _root_.Counted.C.pure output.Planned.Held
           else
-            let b2 ←
+            let b1 ←
               output.Conn.fin_unsent coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                 coreconvertAsMutESliceRunInst
@@ -224,10 +236,11 @@ def output.Conn.plan_ecn_hold
                           send := { self.incarnation.send with fin := f }
                       }
                 }
-            if b2
+            if b1
             then _root_.Counted.C.pure output.Planned.Held
             else _root_.Counted.C.pure output.Planned.Nothing
         | some p => _root_.Counted.C.pure (output.Planned.Segment p)
+      | some plan => _root_.Counted.C.pure (output.Planned.Segment plan)
 
 theorem output.Conn.plan_ecn_hold.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -242,6 +255,7 @@ theorem output.Conn.plan_ecn_hold.up
   have := @fictionet_layer_tcp.Counted.output.Conn.sendable_unsent.up
   have := @fictionet_layer_tcp.Counted.seq.min64.up
   have := @fictionet_layer_tcp.Counted.output.Conn.fin_goes.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.plan_ask.up
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_ack.up
   have := @fictionet_layer_tcp.Counted.output.Conn.fin_unsent.up
   unfold fictionet_layer_tcp.output.Conn.plan_ecn_hold output.Conn.plan_ecn_hold
@@ -260,6 +274,7 @@ theorem output.Conn.plan_ecn_hold.down
   have := @fictionet_layer_tcp.Counted.output.Conn.sendable_unsent.down
   have := @fictionet_layer_tcp.Counted.seq.min64.down
   have := @fictionet_layer_tcp.Counted.output.Conn.fin_goes.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.plan_ask.down
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_ack.down
   have := @fictionet_layer_tcp.Counted.output.Conn.fin_unsent.down
   unfold fictionet_layer_tcp.output.Conn.plan_ecn_hold output.Conn.plan_ecn_hold

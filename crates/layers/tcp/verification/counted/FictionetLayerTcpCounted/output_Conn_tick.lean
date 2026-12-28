@@ -10,6 +10,9 @@ public import FictionetLayerTcpCounted.conn_Conn_rto_ms
 public import FictionetLayerTcpCounted.conn_Conn_time_wait_due
 public import FictionetLayerTcpCounted.conn_Sending_data_end
 public import FictionetLayerTcpCounted.conn_Timers_settle
+public import FictionetLayerTcpCounted.output_Conn_probe_at
+public import FictionetLayerTcpCounted.output_Conn_probe_timeout
+public import FictionetLayerTcpCounted.output_Conn_probing
 public import FictionetLayerTcpCounted.output_Conn_retransmit_timeout
 public import FictionetLayerTcpCounted.output_Conn_waits
 public import FictionetLayerTcpCounted.seq_reached
@@ -192,53 +195,144 @@ def output.Conn.tick
             then _root_.Counted.C.pure (true, seq.FAR)
             else _root_.Counted.C.pure (self2.incarnation.ack_owed, self2.incarnation.timers.ack)
           let b7 ← seq.reached self2.incarnation.timers.persist now
-          let b8 ←
-            output.Conn.waits coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
+          if b7
+          then
+            let b8 ←
+              output.Conn.probing coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
+                {
+                  self2
+                    with
+                    incarnation :=
+                      {
+                        self2.incarnation
+                          with
+                          ack_owed := b6,
+                          timers := { self2.incarnation.timers with ack := i1 }
+                      }
+                }
+            if b8
+            then
+              let i2 ←
+                output.Conn.probe_at coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
+                  {
+                    self2
+                      with
+                      incarnation :=
+                        {
+                          self2.incarnation
+                            with
+                            ack_owed := b6,
+                            timers :=
+                              { self2.incarnation.timers with ack := i1 }
+                        }
+                  }
+              let b9 ← seq.reached i2 now
+              if b9
+              then
+                let (b10, self3) ←
+                  output.Conn.probe_timeout coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst
+                    {
+                      self2
+                        with
+                        incarnation :=
+                          {
+                            self2.incarnation
+                              with
+                              ack_owed := b6,
+                              timers :=
+                                {
+                                  self2.incarnation.timers
+                                    with
+                                    persist := i2, ack := i1
+                                }
+                          }
+                    } now
+                if b10
+                then _root_.Counted.C.pure self3
+                else
+                  let t ← conn.Timers.settle self3.incarnation.timers
+                  _root_.Counted.C.pure
+                    {
+                      self3
+                        with
+                        incarnation := { self3.incarnation with timers := t }
+                    }
+              else
+                let t ←
+                  conn.Timers.settle
+                    { self2.incarnation.timers with persist := i2, ack := i1 }
+                _root_.Counted.C.pure
+                  {
+                    self2
+                      with
+                      incarnation :=
+                        { self2.incarnation with ack_owed := b6, timers := t }
+                  }
+            else
+              let b9 ←
+                output.Conn.waits coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
+                  {
+                    self2
+                      with
+                      incarnation :=
+                        {
+                          self2.incarnation
+                            with
+                            ack_owed := b6,
+                            timers :=
+                              { self2.incarnation.timers with ack := i1 }
+                        }
+                  }
+              let (s1, b10) ←
+                match self2.incarnation.state with
+                | conn.State.Closed => _root_.Counted.C.pure (conn.State.Closed, false)
+                | conn.State.Listen => _root_.Counted.C.pure (conn.State.Listen, false)
+                | conn.State.SynSent => _root_.Counted.C.pure (conn.State.SynSent, true)
+                | conn.State.SynReceived => _root_.Counted.C.pure (conn.State.SynReceived, true)
+                | conn.State.Established => _root_.Counted.C.pure (conn.State.Established, false)
+                | conn.State.FinWait1 => _root_.Counted.C.pure (conn.State.FinWait1, false)
+                | conn.State.FinWait2 => _root_.Counted.C.pure (conn.State.FinWait2, false)
+                | conn.State.CloseWait => _root_.Counted.C.pure (conn.State.CloseWait, false)
+                | conn.State.Closing => _root_.Counted.C.pure (conn.State.Closing, false)
+                | conn.State.LastAck => _root_.Counted.C.pure (conn.State.LastAck, false)
+                | conn.State.TimeWait => _root_.Counted.C.pure (conn.State.TimeWait, false)
+              let i2 ←
+                if ((¬ b9) || (self2.incarnation.send.max !=
+                  self2.incarnation.send.una)) || b10
+                then _root_.Counted.C.pure seq.FAR
+                else _root_.Counted.C.pure self2.incarnation.timers.persist
+              let t ←
+                conn.Timers.settle
+                  { self2.incarnation.timers with persist := i2, ack := i1 }
+              _root_.Counted.C.pure
+                {
+                  self2
+                    with
+                    incarnation :=
+                      {
+                        self2.incarnation
+                          with
+                          state := s1, ack_owed := b6, timers := t
+                      }
+                }
+          else
+            let t ←
+              conn.Timers.settle { self2.incarnation.timers with ack := i1 }
+            _root_.Counted.C.pure
               {
                 self2
                   with
                   incarnation :=
-                    {
-                      self2.incarnation
-                        with
-                        ack_owed := b6,
-                        timers := { self2.incarnation.timers with ack := i1 }
-                    }
+                    { self2.incarnation with ack_owed := b6, timers := t }
               }
-          let (s1, b9) ←
-            match self2.incarnation.state with
-            | conn.State.Closed => _root_.Counted.C.pure (conn.State.Closed, false)
-            | conn.State.Listen => _root_.Counted.C.pure (conn.State.Listen, false)
-            | conn.State.SynSent => _root_.Counted.C.pure (conn.State.SynSent, true)
-            | conn.State.SynReceived => _root_.Counted.C.pure (conn.State.SynReceived, true)
-            | conn.State.Established => _root_.Counted.C.pure (conn.State.Established, false)
-            | conn.State.FinWait1 => _root_.Counted.C.pure (conn.State.FinWait1, false)
-            | conn.State.FinWait2 => _root_.Counted.C.pure (conn.State.FinWait2, false)
-            | conn.State.CloseWait => _root_.Counted.C.pure (conn.State.CloseWait, false)
-            | conn.State.Closing => _root_.Counted.C.pure (conn.State.Closing, false)
-            | conn.State.LastAck => _root_.Counted.C.pure (conn.State.LastAck, false)
-            | conn.State.TimeWait => _root_.Counted.C.pure (conn.State.TimeWait, false)
-          let i2 ←
-            if b7 && (((¬ b8) || (self2.incarnation.send.max !=
-              self2.incarnation.send.una)) || b9)
-            then _root_.Counted.C.pure seq.FAR
-            else _root_.Counted.C.pure self2.incarnation.timers.persist
-          let t ←
-            conn.Timers.settle
-              { self2.incarnation.timers with persist := i2, ack := i1 }
-          _root_.Counted.C.pure
-            {
-              self2
-                with
-                incarnation :=
-                  {
-                    self2.incarnation
-                      with
-                      state := s1, ack_owed := b6, timers := t
-                  }
-            }
   else _root_.Counted.C.pure { self with now := i }
 
 theorem output.Conn.tick.up
@@ -257,8 +351,11 @@ theorem output.Conn.tick.up
   have := @fictionet_layer_tcp.Counted.conn.Sending.data_end.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.up
   have := @fictionet_layer_tcp.Counted.output.Conn.retransmit_timeout.up
-  have := @fictionet_layer_tcp.Counted.output.Conn.waits.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.probing.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.probe_at.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.probe_timeout.up
   have := @fictionet_layer_tcp.Counted.conn.Timers.settle.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.waits.up
   unfold fictionet_layer_tcp.output.Conn.tick output.Conn.tick
   count_walk
 
@@ -278,8 +375,11 @@ theorem output.Conn.tick.down
   have := @fictionet_layer_tcp.Counted.conn.Sending.data_end.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.down
   have := @fictionet_layer_tcp.Counted.output.Conn.retransmit_timeout.down
-  have := @fictionet_layer_tcp.Counted.output.Conn.waits.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.probing.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.probe_at.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.probe_timeout.down
   have := @fictionet_layer_tcp.Counted.conn.Timers.settle.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.waits.down
   unfold fictionet_layer_tcp.output.Conn.tick output.Conn.tick
   count_walk
 

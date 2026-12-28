@@ -8,6 +8,7 @@ public import FictionetLayerTcpCounted.assemble_Runs
 public import FictionetLayerTcpCounted.conn_Conn_unsent
 public import FictionetLayerTcpCounted.ring_Ring_clear
 public import FictionetLayerTcpCounted.user_Conn_close_refusal
+public import FictionetLayerTcpCounted.user_Conn_text_held
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,7 +36,9 @@ def user.Conn.close
     let self1 ←
       match self.incarnation.state with
       | conn.State.Closed =>
-        _root_.Counted.C.pure
+        user.Conn.text_held coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           {
             self
               with
@@ -45,8 +48,7 @@ def user.Conn.close
                     with
                     send :=
                       { self.incarnation.send with fin := conn.Fin.Queued }
-                },
-              owes := true
+                }
           }
       | conn.State.Listen =>
         arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
@@ -173,7 +175,9 @@ def user.Conn.close
                 owes := true
             }
       | conn.State.FinWait1 =>
-        _root_.Counted.C.pure
+        user.Conn.text_held coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           {
             self
               with
@@ -183,11 +187,12 @@ def user.Conn.close
                     with
                     send :=
                       { self.incarnation.send with fin := conn.Fin.Queued }
-                },
-              owes := true
+                }
           }
       | conn.State.FinWait2 =>
-        _root_.Counted.C.pure
+        user.Conn.text_held coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           {
             self
               with
@@ -197,11 +202,12 @@ def user.Conn.close
                     with
                     send :=
                       { self.incarnation.send with fin := conn.Fin.Queued }
-                },
-              owes := true
+                }
           }
       | conn.State.CloseWait =>
-        _root_.Counted.C.pure
+        user.Conn.text_held coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           {
             self
               with
@@ -211,11 +217,12 @@ def user.Conn.close
                     with
                     send :=
                       { self.incarnation.send with fin := conn.Fin.Queued }
-                },
-              owes := true
+                }
           }
       | conn.State.Closing =>
-        _root_.Counted.C.pure
+        user.Conn.text_held coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           {
             self
               with
@@ -225,11 +232,12 @@ def user.Conn.close
                     with
                     send :=
                       { self.incarnation.send with fin := conn.Fin.Queued }
-                },
-              owes := true
+                }
           }
       | conn.State.LastAck =>
-        _root_.Counted.C.pure
+        user.Conn.text_held coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           {
             self
               with
@@ -239,11 +247,12 @@ def user.Conn.close
                     with
                     send :=
                       { self.incarnation.send with fin := conn.Fin.Queued }
-                },
-              owes := true
+                }
           }
       | conn.State.TimeWait =>
-        _root_.Counted.C.pure
+        user.Conn.text_held coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           {
             self
               with
@@ -253,8 +262,7 @@ def user.Conn.close
                     with
                     send :=
                       { self.incarnation.send with fin := conn.Fin.Queued }
-                },
-              owes := true
+                }
           }
     let i ←
       conn.Conn.unsent coreconvertAsRefBSliceU8Inst
@@ -282,6 +290,7 @@ theorem user.Conn.close.up
   assemble.Run)) (self : conn.Conn B E)  :
     Up (fictionet_layer_tcp.user.Conn.close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (user.Conn.close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
   have := @fictionet_layer_tcp.Counted.user.Conn.close_refusal.up
+  have := @fictionet_layer_tcp.Counted.user.Conn.text_held.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.close_row.up
   have := @fictionet_layer_tcp.Counted.ring.Ring.clear.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.idle_on.up
@@ -298,6 +307,7 @@ theorem user.Conn.close.down
   assemble.Run)) (self : conn.Conn B E)  :
     Down (fictionet_layer_tcp.user.Conn.close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (user.Conn.close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
   have := @fictionet_layer_tcp.Counted.user.Conn.close_refusal.down
+  have := @fictionet_layer_tcp.Counted.user.Conn.text_held.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.close_row.down
   have := @fictionet_layer_tcp.Counted.ring.Ring.clear.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.idle_on.down

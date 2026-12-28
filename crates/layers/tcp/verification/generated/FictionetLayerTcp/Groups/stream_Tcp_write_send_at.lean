@@ -7,6 +7,7 @@ public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.tcp_error_of
+public import FictionetLayerTcp.Groups.user_Conn_text_held
 public import FictionetLayerTcp.Groups.user_Conn_send_past_limit
 public import FictionetLayerTcp.Groups.user_Conn_send_refusal
 public import FictionetLayerTcp.Groups.output_Conn_text_untimed
@@ -80,15 +81,20 @@ def stream.Tcp.write_send_at
               row.send_buffer data
           if count > 0#usize
           then
+            let row1 ←
+              user.Conn.text_held
+                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                { row with send_buffer := r }
             let b1 ←
               output.Conn.text_untimed
                 memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                 memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                 memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                { row with owes := true, send_buffer := r }
-            let t :=
-              row_mut_back (some { row with owes := true, send_buffer := r })
+                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
+            let t := row_mut_back (some row1)
             let (_, self1) ←
               Tcp.step_clock memoryMemoryInst
                 {

@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.arrive_FIN
 import all FictionetLayerTcp.Groups.arrive_FIN
+public import FictionetLayerTcpCounted.output_Conn_probing
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,8 +25,12 @@ def alive.Conn.idle_sent
   := counted_do
   _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (lift (plan.flags &&& arrive.FIN))
-  if ((plan.seq < self.incarnation.send.una) && (plan.text = 0#u64)) && (i =
-    0#u8)
+  let b ←
+    output.Conn.probing coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
+  if (((plan.seq < self.incarnation.send.una) && (plan.text = 0#u64)) && (i =
+    0#u8)) && (¬ b)
   then
     let i1 ←
       _root_.Counted.lift (lift (core.num.U8.saturating_add self.incarnation.probes_unanswered 1#u8))
@@ -52,6 +57,7 @@ theorem alive.Conn.idle_sent.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (plan : output.Plan) (now : Std.U64)  :
     Up (fictionet_layer_tcp.alive.Conn.idle_sent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan now) (alive.Conn.idle_sent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan now) := by
+  have := @fictionet_layer_tcp.Counted.output.Conn.probing.up
   unfold fictionet_layer_tcp.alive.Conn.idle_sent alive.Conn.idle_sent
   count_walk
 
@@ -62,6 +68,7 @@ theorem alive.Conn.idle_sent.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (plan : output.Plan) (now : Std.U64)  :
     Down (fictionet_layer_tcp.alive.Conn.idle_sent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan now) (alive.Conn.idle_sent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan now) := by
+  have := @fictionet_layer_tcp.Counted.output.Conn.probing.down
   unfold fictionet_layer_tcp.alive.Conn.idle_sent alive.Conn.idle_sent
   count_walk
 

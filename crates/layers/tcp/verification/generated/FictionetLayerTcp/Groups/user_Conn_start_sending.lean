@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp_new
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Ecn
+public import FictionetLayerTcp.Groups.conn_Probe
 public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Sack
 public import FictionetLayerTcp.Groups.conn_Stamps
@@ -144,7 +145,8 @@ def user.Conn.start_sending
                       retransmissions := 0#u8,
                       r1_advised := false,
                       probe_seen := false,
-                      probe_at := seq.FAR,
+                      probe_ms := 0#u64,
+                      probe_owed := conn.Probe.No,
                       negative_advice_owed := false
                   },
                 karn := conn.KarnRtt.OFF,

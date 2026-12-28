@@ -13,7 +13,7 @@ public import FictionetLayerTcp.Groups.congestion_Cubic
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_ChallengeLimit
 public import FictionetLayerTcp.Groups.conn_KarnRtt
-public import FictionetLayerTcp.Groups.conn_FirstHandoff
+public import FictionetLayerTcp.Groups.conn_Probe
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Fin

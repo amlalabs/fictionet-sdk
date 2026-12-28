@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
+public import FictionetLayerTcp.Groups.output_Conn_probing
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,19 +32,27 @@ def alive.Conn.keep_alive_eligible
   assemble.Run)) (self : conn.Conn B E) :
   Result Bool
   := do
-  let b ←
+  let (s, b) ←
     match self.incarnation.state with
-    | conn.State.Closed => ok false
-    | conn.State.Listen => ok false
-    | conn.State.SynSent => ok false
-    | conn.State.SynReceived => ok false
-    | conn.State.Established => ok true
-    | conn.State.FinWait1 => ok false
-    | conn.State.FinWait2 => ok true
-    | conn.State.CloseWait => ok true
-    | conn.State.Closing => ok false
-    | conn.State.LastAck => ok false
-    | conn.State.TimeWait => ok false
-  ok (b && (self.incarnation.send.max = self.incarnation.send.una))
+    | conn.State.Closed => ok (conn.State.Closed, false)
+    | conn.State.Listen => ok (conn.State.Listen, false)
+    | conn.State.SynSent => ok (conn.State.SynSent, false)
+    | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+    | conn.State.Established => ok (conn.State.Established, true)
+    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+    | conn.State.FinWait2 => ok (conn.State.FinWait2, true)
+    | conn.State.CloseWait => ok (conn.State.CloseWait, true)
+    | conn.State.Closing => ok (conn.State.Closing, false)
+    | conn.State.LastAck => ok (conn.State.LastAck, false)
+    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+  if b && (self.incarnation.send.max = self.incarnation.send.una)
+  then
+    let b1 ←
+      output.Conn.probing coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        { self with incarnation := { self.incarnation with state := s } }
+    ok (¬ b1)
+  else ok false
 
 end fictionet_layer_tcp

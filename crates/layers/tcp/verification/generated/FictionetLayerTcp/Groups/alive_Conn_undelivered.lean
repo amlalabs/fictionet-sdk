@@ -35,6 +35,7 @@ def alive.Conn.undelivered
     match self.incarnation.retrans.first_handoff with
     | conn.FirstHandoff.None => ok false
     | conn.FirstHandoff.Deferred => ok true
-  ok ((self.incarnation.send.max > self.incarnation.send.una) || b)
+  ok (((self.incarnation.send.max > self.incarnation.send.una) || b) ||
+    (self.incarnation.retrans.probe_ms != 0#u64))
 
 end fictionet_layer_tcp

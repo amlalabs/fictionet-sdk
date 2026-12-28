@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
 public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
+public import FictionetLayerTcp.Groups.alive_Conn_resend_answered
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,9 +38,9 @@ def arrive.Conn.check_retrans_r1_r2
   then ok true
   else
     let b ←
-      match self.incarnation.probe_answered with
-      | conn.Answered.No => ok false
-      | conn.Answered.Yes => ok true
+      alive.Conn.resend_answered coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
     if ((¬ (self.incarnation.send.una = self.incarnation.send.iss)) &&
       (self.incarnation.send.window = 0#u64)) && b
     then ok true

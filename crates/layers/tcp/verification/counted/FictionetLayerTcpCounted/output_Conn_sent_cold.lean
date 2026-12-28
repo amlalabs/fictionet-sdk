@@ -104,7 +104,7 @@ def output.Conn.sent_cold
                             iw_sent := i4
                         }
                   }
-            } plan prev_max «end» now
+            } plan «end» now
         else
           _root_.Counted.C.pure
             {
@@ -284,7 +284,7 @@ def output.Conn.sent_cold
                           limited_sent := i1, limited_credit := i2
                       }
                 }
-          } plan prev_max «end» now
+          } plan «end» now
       else
         _root_.Counted.C.pure
           {

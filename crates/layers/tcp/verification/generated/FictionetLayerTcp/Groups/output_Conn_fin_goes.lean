@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.output_Conn_fin_fits
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,10 +40,9 @@ def output.Conn.fin_goes
     let i ←
       lift (core.num.U64.saturating_add self.incarnation.send.una
         self.incarnation.send.taken)
-    let b ← seq.reached self.incarnation.timers.persist self.now
-    ok ((((«at» < i) && ((«at» < self.incarnation.send.edge) ||
-      (self.incarnation.send.una = self.incarnation.send.iss))) || ((«at» =
-      self.incarnation.send.una) && b)) && (text = unsent))
+    ok (((«at» < i) && ((«at» < self.incarnation.send.edge) ||
+      (self.incarnation.send.una = self.incarnation.send.iss))) && (text =
+      unsent))
   | conn.Fin.Sent sent =>
     let b ←
       output.Conn.fin_fits coreconvertAsRefBSliceU8Inst

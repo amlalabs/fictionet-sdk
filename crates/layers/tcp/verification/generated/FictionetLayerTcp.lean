@@ -11,6 +11,7 @@ public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_ChallengeLimit
 public import FictionetLayerTcp.Groups.conn_KarnRtt
 public import FictionetLayerTcp.Groups.conn_FirstHandoff
+public import FictionetLayerTcp.Groups.conn_Probe
 public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Sack
 public import FictionetLayerTcp.Groups.conn_Stamps
@@ -49,6 +50,11 @@ public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.conn_Timers_settle
+public import FictionetLayerTcp.Groups.output_Conn_fin_unsent
+public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.conn_Conn_unsent
+public import FictionetLayerTcp.Groups.output_Conn_waits
+public import FictionetLayerTcp.Groups.output_Conn_probing
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
 public import FictionetLayerTcp.Groups.alive_Conn_half_open_user_timeout_deadline
@@ -56,13 +62,13 @@ public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
 public import FictionetLayerTcp.Groups.alive_Conn_half_open_passive
 public import FictionetLayerTcp.Groups.alive_Conn_undelivered
 public import FictionetLayerTcp.Groups.alive_Conn_undelivered_since
+public import FictionetLayerTcp.Groups.alive_Conn_resend_answered
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_eligible
 public import FictionetLayerTcp.Groups.alive_Conn_arm_idle
 public import FictionetLayerTcp.Groups.alive_Conn_start_idle
 public import FictionetLayerTcp.Groups.alive_Conn_forget_keep_alive
 public import FictionetLayerTcp.Groups.alive_Conn_heard
-public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.seq_CYCLE
@@ -82,6 +88,7 @@ public import FictionetLayerTcp.Groups.alive_Conn_set_user_timeout
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
+public import FictionetLayerTcp.Groups.alive_Conn_end_probes
 public import FictionetLayerTcp.Groups.alive_Conn_zwp_acked
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.seq_wire
@@ -200,13 +207,10 @@ public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcp.Groups.arrive_Conn_time_wait_syn_freshness
 public import FictionetLayerTcp.Groups.arrive_Conn_may_hand_off_time_wait
 public import FictionetLayerTcp.Groups.user_Conn_syn_ack_unsent
-public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_INVALID_RATELIMIT_MS
 public import FictionetLayerTcp.Groups.arrive_Conn_ack_of_syn
 public import FictionetLayerTcp.Groups.arrive_Conn_offered_by
 public import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS
-public import FictionetLayerTcp.Groups.output_Conn_fin_unsent
-public import FictionetLayerTcp.Groups.output_Conn_waits
 public import FictionetLayerTcp.Groups.output_Conn_wait_from
 public import FictionetLayerTcp.Groups.output_Conn_start_wait
 public import FictionetLayerTcp.Groups.seq_le32
@@ -389,6 +393,9 @@ public import FictionetLayerTcp.Groups.conn_Reset_Insts_CoreCmpPartialEqReset_eq
 public import FictionetLayerTcp.Groups.conn_KeepAlive_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.conn_KeepAlive_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.conn_KeepAlive_Insts_CoreCmpPartialEqKeepAlive_eq
+public import FictionetLayerTcp.Groups.conn_Probe_Insts_CoreCloneClone_clone
+public import FictionetLayerTcp.Groups.conn_Probe_Insts_CoreMarkerStructuralPartialEq
+public import FictionetLayerTcp.Groups.conn_Probe_Insts_CoreCmpPartialEqProbe_eq
 public import FictionetLayerTcp.Groups.conn_Answered_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.conn_Answered_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.conn_Answered_Insts_CoreCmpPartialEqAnswered_eq
@@ -500,7 +507,6 @@ public import FictionetLayerTcp.Groups.conn_MSS_V6
 public import FictionetLayerTcp.Groups.conn_NO_ENDS
 public import FictionetLayerTcp.Groups.conn_Sending_EMPTY
 public import FictionetLayerTcp.Groups.conn_Receiving_EMPTY
-public import FictionetLayerTcp.Groups.conn_Incarnation_flight_beyond_probe
 public import FictionetLayerTcp.Groups.conn_Incarnation_EMPTY
 public import FictionetLayerTcp.Groups.conn_Conn_matches_name
 public import FictionetLayerTcp.Groups.ring_Ring_new
@@ -675,7 +681,10 @@ public import FictionetLayerTcp.Groups.Tcp_report
 public import FictionetLayerTcp.Groups.Tcp_owe_with_ts
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
+public import FictionetLayerTcp.Groups.output_Conn_timeout_counted
 public import FictionetLayerTcp.Groups.output_Conn_retransmit_timeout
+public import FictionetLayerTcp.Groups.output_Conn_probe_timeout
+public import FictionetLayerTcp.Groups.output_Conn_probe_at
 public import FictionetLayerTcp.Groups.output_Conn_tick
 public import FictionetLayerTcp.Groups.user_Conn_accept_syn
 public import FictionetLayerTcp.Groups.listen_with_mtu
@@ -703,6 +712,8 @@ public import FictionetLayerTcp.Groups.output_Built_length
 public import FictionetLayerTcp.Groups.output_Conn_arm_persist
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
 public import FictionetLayerTcp.Groups.output_Conn_hold
+public import FictionetLayerTcp.Groups.output_Conn_fin_fits
+public import FictionetLayerTcp.Groups.output_Conn_fin_goes
 public import FictionetLayerTcp.Groups.output_Conn_sack_blocks_cap
 public import FictionetLayerTcp.Groups.output_Conn_data_mss_cold
 public import FictionetLayerTcp.Groups.output_Conn_data_mss
@@ -719,8 +730,7 @@ public import FictionetLayerTcp.Groups.output_Conn_needs_full_header
 public import FictionetLayerTcp.Groups.output_Conn_window_field
 public import FictionetLayerTcp.Groups.output_Conn_build
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
-public import FictionetLayerTcp.Groups.output_Conn_fin_fits
-public import FictionetLayerTcp.Groups.output_Conn_fin_goes
+public import FictionetLayerTcp.Groups.output_Conn_plan_ask
 public import FictionetLayerTcp.Groups.output_Planned
 public import FictionetLayerTcp.Groups.output_Conn_ep_repairing
 public import FictionetLayerTcp.Groups.output_Conn_ep_holds_new
@@ -764,6 +774,7 @@ public import FictionetLayerTcp.Groups.Tcp_run_timers_loop
 public import FictionetLayerTcp.Groups.Tcp_waits_below
 public import FictionetLayerTcp.Groups.output_Conn_after_fin_sent
 public import FictionetLayerTcp.Groups.output_Conn_sent_karn
+public import FictionetLayerTcp.Groups.output_Conn_sent_probe
 public import FictionetLayerTcp.Groups.output_round_sent
 public import FictionetLayerTcp.Groups.output_timer_resent
 public import FictionetLayerTcp.Groups.output_Conn_sent_zwp
@@ -781,6 +792,9 @@ public import FictionetLayerTcp.Groups.Tcp_write_chosen
 public import FictionetLayerTcp.Groups.output_Conn_refused_after_sent
 public import FictionetLayerTcp.Groups.Tcp_unsent_chosen
 public import FictionetLayerTcp.Groups.Tcp_too_large_chosen
+public import FictionetLayerTcp.Groups.output_Conn_shut
+public import FictionetLayerTcp.Groups.output_Conn_count_put_off
+public import FictionetLayerTcp.Groups.output_Conn_start_put_off
 public import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
 public import FictionetLayerTcp.Groups.Tcp_deferred_chosen
 public import FictionetLayerTcp.Groups.Tcp_earliest_near_max_loop
@@ -804,6 +818,7 @@ public import FictionetLayerTcp.Groups.user_Conn_abort_refusal
 public import FictionetLayerTcp.Groups.user_Conn_abort
 public import FictionetLayerTcp.Groups.tcp_error_of
 public import FictionetLayerTcp.Groups.Tcp_host_abort
+public import FictionetLayerTcp.Groups.user_Conn_text_held
 public import FictionetLayerTcp.Groups.user_Conn_close_refusal
 public import FictionetLayerTcp.Groups.user_Conn_close
 public import FictionetLayerTcp.Groups.user_Conn_release_application

@@ -3,16 +3,17 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.seq_full_limit
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
+public import FictionetLayerTcp.Groups.output_Conn_probing
 public import FictionetLayerTcp.Groups.alive_Conn_half_open_user_timeout_deadline
 public import FictionetLayerTcp.Groups.alive_Conn_half_open_passive
 public import FictionetLayerTcp.Groups.alive_Conn_undelivered
 public import FictionetLayerTcp.Groups.alive_Conn_undelivered_since
+public import FictionetLayerTcp.Groups.alive_Conn_resend_answered
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -60,9 +61,9 @@ def alive.Conn.user_timeout_deadline
     then ok seq.FAR
     else
       let b1 ←
-        match self.incarnation.probe_answered with
-        | conn.Answered.No => ok false
-        | conn.Answered.Yes => ok true
+        alive.Conn.resend_answered coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self
       if ((self.incarnation.send.window = 0#u64) && b1) &&
         (self.incarnation.send.una > self.incarnation.send.iss)
       then ok seq.FAR
@@ -89,8 +90,12 @@ def alive.Conn.user_timeout_deadline
                 coreconvertAsMutESliceRunInst self
             ok (core.num.U64.saturating_add i self.settings.user_timeout_ms)
         else
-          if (self.settings.keep_alive_ms != seq.FAR) &&
-            (self.incarnation.probes_unanswered >= 2#u8)
+          let b3 ←
+            output.Conn.probing coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self
+          if ((self.settings.keep_alive_ms != seq.FAR) &&
+            (self.incarnation.probes_unanswered >= 2#u8)) && (¬ b3)
           then
             let by_idle ←
               lift (core.num.U64.saturating_add

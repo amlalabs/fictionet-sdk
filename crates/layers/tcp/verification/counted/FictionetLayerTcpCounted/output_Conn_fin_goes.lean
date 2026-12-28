@@ -3,7 +3,6 @@ module
 public import FictionetLayerTcp.Groups.output_Conn_fin_goes
 import all FictionetLayerTcp.Groups.output_Conn_fin_goes
 public import FictionetLayerTcpCounted.output_Conn_fin_fits
-public import FictionetLayerTcpCounted.seq_reached
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,10 +32,9 @@ def output.Conn.fin_goes
     let i ←
       _root_.Counted.lift (lift (core.num.U64.saturating_add self.incarnation.send.una
         self.incarnation.send.taken))
-    let b ← seq.reached self.incarnation.timers.persist self.now
-    _root_.Counted.C.pure ((((«at» < i) && ((«at» < self.incarnation.send.edge) ||
-      (self.incarnation.send.una = self.incarnation.send.iss))) || ((«at» =
-      self.incarnation.send.una) && b)) && (text = unsent))
+    _root_.Counted.C.pure (((«at» < i) && ((«at» < self.incarnation.send.edge) ||
+      (self.incarnation.send.una = self.incarnation.send.iss))) && (text =
+      unsent))
   | conn.Fin.Sent sent =>
     let b ←
       output.Conn.fin_fits coreconvertAsRefBSliceU8Inst
@@ -51,7 +49,6 @@ theorem output.Conn.fin_goes.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (text : Std.U64) (unsent : Std.U64)  :
     Up (fictionet_layer_tcp.output.Conn.fin_goes coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self text unsent) (output.Conn.fin_goes coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self text unsent) := by
-  have := @fictionet_layer_tcp.Counted.seq.reached.up
   have := @fictionet_layer_tcp.Counted.output.Conn.fin_fits.up
   unfold fictionet_layer_tcp.output.Conn.fin_goes output.Conn.fin_goes
   count_walk
@@ -63,7 +60,6 @@ theorem output.Conn.fin_goes.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (text : Std.U64) (unsent : Std.U64)  :
     Down (fictionet_layer_tcp.output.Conn.fin_goes coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self text unsent) (output.Conn.fin_goes coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self text unsent) := by
-  have := @fictionet_layer_tcp.Counted.seq.reached.down
   have := @fictionet_layer_tcp.Counted.output.Conn.fin_fits.down
   unfold fictionet_layer_tcp.output.Conn.fin_goes output.Conn.fin_goes
   count_walk

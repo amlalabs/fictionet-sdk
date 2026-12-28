@@ -48,22 +48,47 @@ def output.Conn.plan_new_text
         { seq := self.incarnation.send.next, text, flags })
   else
     let b ← seq.reached self.incarnation.timers.persist self.now
-    if ((b && (self.incarnation.send.max = self.incarnation.send.una)) &&
-      (unsent > 0#u64)) && (self.incarnation.agreed.send_mss > 0#u64)
+    if b && (self.incarnation.send.max = self.incarnation.send.una)
     then
       let fits ←
         output.Conn.fits coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self unsent
           self.incarnation.agreed.send_mss
-      let i ← _root_.Counted.lift (lift (arrive.ACK ||| arrive.PSH))
       if fits > 0#u64
       then
+        let i ← _root_.Counted.lift (lift (arrive.ACK ||| arrive.PSH))
         _root_.Counted.C.pure (output.Planned.Segment
           { seq := self.incarnation.send.next, text := fits, flags := i })
       else
-        _root_.Counted.C.pure (output.Planned.Segment
-          { seq := self.incarnation.send.next, text := 1#u64, flags := i })
+        let b1 ←
+          match self.incarnation.keep_alive_owed with
+          | conn.KeepAlive.No => _root_.Counted.C.pure false
+          | conn.KeepAlive.Owed => _root_.Counted.C.pure true
+        if (b1 && (self.incarnation.send.max = self.incarnation.send.una)) &&
+          (¬ self.incarnation.ack_owed)
+        then
+          let i ← _root_.Counted.lift (self.incarnation.send.next - 1#u64)
+          _root_.Counted.C.pure (output.Planned.Segment
+            { seq := i, text := 0#u64, flags := arrive.ACK })
+        else
+          let o ←
+            output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self
+          match o with
+          | none =>
+            if unsent > 0#u64
+            then _root_.Counted.C.pure output.Planned.Held
+            else
+              let b2 ←
+                output.Conn.fin_unsent coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst self
+              if b2
+              then _root_.Counted.C.pure output.Planned.Held
+              else _root_.Counted.C.pure output.Planned.Nothing
+          | some p => _root_.Counted.C.pure (output.Planned.Segment p)
     else
       let b1 ←
         match self.incarnation.keep_alive_owed with

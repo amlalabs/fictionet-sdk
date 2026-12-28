@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.assemble_Runs
+public import FictionetLayerTcp.Groups.output_Conn_probing
 public import FictionetLayerTcp.Groups.output_Plan
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -38,8 +39,12 @@ def alive.Conn.idle_sent
   Result (conn.Conn B E)
   := do
   let i ← lift (plan.flags &&& arrive.FIN)
-  if ((plan.seq < self.incarnation.send.una) && (plan.text = 0#u64)) && (i =
-    0#u8)
+  let b ←
+    output.Conn.probing coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
+  if (((plan.seq < self.incarnation.send.una) && (plan.text = 0#u64)) && (i =
+    0#u8)) && (¬ b)
   then
     let i1 ←
       lift (core.num.U8.saturating_add self.incarnation.probes_unanswered 1#u8)

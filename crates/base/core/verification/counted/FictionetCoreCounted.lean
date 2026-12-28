@@ -42,6 +42,7 @@ public import FictionetCoreCounted.piece_Piece_skip
 public import FictionetCoreCounted.piece_Piece_take_byte
 public import FictionetCoreCounted.rtt_FAST_MS
 public import FictionetCoreCounted.rtt_FAST_SCALED
+public import FictionetCoreCounted.rtt_TcpConfig_parameters
 public import FictionetCoreCounted.rtt_TcpSample
 public import FictionetCoreCounted.rtt_Tcp_begin_data
 public import FictionetCoreCounted.rtt_Tcp_expire

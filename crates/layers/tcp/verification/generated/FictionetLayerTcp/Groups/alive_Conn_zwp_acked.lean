@@ -2,10 +2,13 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.conn_Probe
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.assemble_Runs
+public import FictionetLayerTcp.Groups.conn_Timers_settle
 public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
+public import FictionetLayerTcp.Groups.alive_Conn_end_probes
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -58,28 +61,72 @@ def alive.Conn.zwp_acked
       if self.incarnation.send.max != self.incarnation.send.una
       then ok self.now
       else ok self.incarnation.retrans.una_since
+    let self1 ←
+      if self.incarnation.send.window > 0#u64
+      then
+        do
+        let (p, b) ←
+          match self.incarnation.retrans.probe_owed with
+          | conn.Probe.No => ok (conn.Probe.No, false)
+          | conn.Probe.Owed => ok (conn.Probe.Owed, true)
+        let t ←
+          if b
+          then ok { self.incarnation.timers with persist := self.now }
+          else
+            if self.incarnation.retrans.probe_ms != 0#u64
+            then ok { self.incarnation.timers with persist := seq.FAR }
+            else ok self.incarnation.timers
+        let t1 ← conn.Timers.settle t
+        alive.Conn.end_probes coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    timers := t1,
+                    probe_answered := conn.Answered.No,
+                    retrans :=
+                      {
+                        self.incarnation.retrans
+                          with
+                          una_since := i,
+                          retry_since := self.now,
+                          probe_since := seq.FAR,
+                          retransmissions := 0#u8,
+                          r1_advised := false,
+                          probe_seen := false,
+                          probe_owed := p
+                      }
+                }
+          }
+      else
+        ok
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    probe_answered := a,
+                    retrans :=
+                      {
+                        self.incarnation.retrans
+                          with
+                          una_since := i,
+                          retry_since := self.now,
+                          probe_since := seq.FAR,
+                          retransmissions := 0#u8,
+                          r1_advised := false
+                      }
+                }
+          }
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
-      {
-        self
-          with
-          incarnation :=
-            {
-              self.incarnation
-                with
-                probe_answered := a,
-                retrans :=
-                  {
-                    self.incarnation.retrans
-                      with
-                      una_since := i,
-                      retry_since := self.now,
-                      probe_since := seq.FAR,
-                      retransmissions := 0#u8,
-                      r1_advised := false
-                  }
-            }
-      }
+      coreconvertAsMutESliceRunInst self1
 
 end fictionet_layer_tcp

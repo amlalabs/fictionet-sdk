@@ -7,6 +7,7 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 public import FictionetLayerTcp.Groups.ring_Ring_room
+public import FictionetLayerTcp.Groups.user_Conn_text_held
 public import FictionetLayerTcp.Groups.user_Conn_send_past_limit
 public import FictionetLayerTcp.Groups.user_Conn_send_refusal
 public import FictionetLayerTcp.Groups.ring_Ring_commit
@@ -57,58 +58,55 @@ def user.Conn.send_written_urgent
         let r ←
           ring.Ring.commit coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst self.send_buffer count
+        let self1 ←
+          if count > 0#usize
+          then
+            user.Conn.text_held coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst { self with send_buffer := r }
+          else ok { self with send_buffer := r }
         if urgent
         then
           let i1 ←
-            lift (core.num.U64.saturating_add self.incarnation.send.iss 1#u64)
-          let text_start ← seq.max64 self.incarnation.send.una i1
-          let i2 ← lift (UScalar.cast .U64 r.len)
+            lift (core.num.U64.saturating_add self1.incarnation.send.iss 1#u64)
+          let text_start ← seq.max64 self1.incarnation.send.una i1
+          let i2 ← lift (UScalar.cast .U64 self1.send_buffer.len)
           let «end» ← lift (core.num.U64.saturating_add text_start i2)
-          let self1 ←
+          let self2 ←
             conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
               {
-                self
+                self1
                   with
                   incarnation :=
                     {
-                      self.incarnation
+                      self1.incarnation
                         with
                         send_cold :=
                           {
-                            self.incarnation.send_cold
+                            self1.incarnation.send_cold
                               with
                               urgent := «end»,
-                              urgent_active := (r.len > 0#usize)
+                              urgent_active :=
+                                (self1.send_buffer.len > 0#usize)
                           }
                     },
                   owes :=
-                    ((self.owes
-                      ||
-                      (count
-                      >
-                      0#usize))
+                    (self1.owes
                       ||
                       ((«end»
                       !=
-                      self.incarnation.send_cold.urgent)
+                      self1.incarnation.send_cold.urgent)
                       ||
-                      ((r.len
+                      ((self1.send_buffer.len
                       >
                       0#usize)
                       !=
-                      self.incarnation.send_cold.urgent_active))),
-                  send_buffer := r
+                      self1.incarnation.send_cold.urgent_active)))
               }
-          ok (core.result.Result.Ok (), self1)
-        else
-          ok (core.result.Result.Ok (),
-            {
-              self
-                with
-                owes := (self.owes || (count > 0#usize)), send_buffer := r
-            })
+          ok (core.result.Result.Ok (), self2)
+        else ok (core.result.Result.Ok (), self1)
   | some e => ok (core.result.Result.Err e, self)
 
 end fictionet_layer_tcp
