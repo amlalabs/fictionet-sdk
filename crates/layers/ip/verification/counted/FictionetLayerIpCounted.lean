@@ -196,6 +196,7 @@ public import FictionetLayerIpCounted.routes_earliest_expiry4_loop
 public import FictionetLayerIpCounted.routes_earliest_expiry6_loop
 public import FictionetLayerIpCounted.routes_is_unicast4
 public import FictionetLayerIpCounted.routes_is_unicast6
+public import FictionetLayerIpCounted.routes_label6
 public import FictionetLayerIpCounted.routes_listed6_loop
 public import FictionetLayerIpCounted.routes_lookup4_loop
 public import FictionetLayerIpCounted.routes_lookup6_loop

@@ -590,7 +590,7 @@ theorem any_ip_ours6_rfc
     | some gw =>
       exact (Bool.eq_iff_iff.mp (held gw)).mpr ((any_address6 _ gw).mpr (routed.routes_own gw.bv longest))
 
-/-! ## RFC 6724 IPv6 Source Address Selection (Rules 1, 2, and 8) -/
+/-! ## RFC 6724 IPv6 Source Address Selection (Rules 1, 2, 3, 6, and 8) -/
 
 private theorem scope6_spec (a : U128) :
     routes.scope6 a ⦃ r => r.val = rfc6724Scope6 a.bv ⦄ := by
@@ -635,6 +635,39 @@ private theorem scope6_spec (a : U128) :
         simp only [hsl, hsl', ↓reduceIte, WP.spec_ok]; rfl
       · have hsl' : a.val / 2 ^ 118 ≠ 1019 := fun e => hsl (heqsl.mpr e)
         simp only [hsl, hsl', ↓reduceIte, WP.spec_ok]; rfl
+
+private theorem ite_label {p q : Prop} [Decidable p] [Decidable q] (same : p ↔ q)
+    {x y : Result U8} {m n : Nat} (yes : x ⦃ r => r.val = m ⦄) (no : y ⦃ r => r.val = n ⦄) :
+    (if p then x else y) ⦃ r => r.val = if q then m else n ⦄ := by
+  by_cases h : p
+  · rw [ite_eq_left h, ite_eq_left (same.mp h)]; exact yes
+  · rw [ite_eq_right h, ite_eq_right (mt same.mpr h)]; exact no
+
+private theorem label6_spec (a : U128) :
+    routes.label6 a ⦃ r => r.val = rfc6724Label6 a.bv ⦄ := by
+  have literal : ∀ {i k : U128} {n : Nat}, i.val = n → (i = k ↔ n = k.val) := fun is =>
+    ⟨fun e => by rw [← is, e], fun e => UScalar.eq_of_val_eq (is.trans e)⟩
+  have loop : a = 1#u128 ↔ a.bv = 1#128 :=
+    ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq (congrArg BitVec.toNat h)⟩
+  unfold routes.label6 rfc6724Label6
+  refine ite_label loop (by simp only [WP.spec_ok]; rfl) ?_
+  step as ⟨top96, is96⟩
+  rw [Nat.shiftRight_eq_div_pow] at is96
+  refine ite_label (literal is96) (by simp only [WP.spec_ok]; rfl) ?_
+  refine ite_label (literal is96) (by simp only [WP.spec_ok]; rfl) ?_
+  step as ⟨top32, is32⟩
+  rw [Nat.shiftRight_eq_div_pow] at is32
+  refine ite_label (literal is32) (by simp only [WP.spec_ok]; rfl) ?_
+  step as ⟨top16, is16⟩
+  rw [Nat.shiftRight_eq_div_pow] at is16
+  refine ite_label (literal is16) (by simp only [WP.spec_ok]; rfl) ?_
+  refine ite_label (literal is16) (by simp only [WP.spec_ok]; rfl) ?_
+  step as ⟨top10, is10⟩
+  rw [Nat.shiftRight_eq_div_pow] at is10
+  refine ite_label (literal is10) (by simp only [WP.spec_ok]; rfl) ?_
+  step as ⟨top7, is7⟩
+  rw [Nat.shiftRight_eq_div_pow] at is7
+  exact ite_label (literal is7) (by simp only [WP.spec_ok]; rfl) (by simp only [WP.spec_ok]; rfl)
 
 private theorem cpl6_loop_spec (src dst : U128) (lim : U8) (hlim : lim.val ≤ 128) :
     ∀ (fuel : Nat) (n : U8),
@@ -758,16 +791,30 @@ theorem prefer6_avoiding_spec (sa : Cidr6) (da : Bool) (sb : Cidr6) (db : Bool) 
             have hn1 : ¬ (da = true ∧ da = false) := by cases da <;> simp
             have hn2 : ¬ (da = true ∧ da = false) := hn1
             simp only [hn1, ↓reduceIte]
-            step with common_prefix_len6_spec sa.address sa.«prefix» dst as ⟨ca, hca⟩
-            step with common_prefix_len6_spec sb.address sb.«prefix» dst as ⟨cb, hcb⟩
-            simp only [decide_eq_true_eq]
-            rw [← hca, ← hcb]
-            constructor <;> intro h <;> scalar_tac
+            step with label6_spec dst as ⟨ld, hld⟩
+            step with label6_spec sa.address as ⟨la, hla⟩
+            step with label6_spec sb.address as ⟨lb, hlb⟩
+            have sameA : rfc6724Label6 sa.address.bv = rfc6724Label6 dst.bv ↔ la = ld := by
+              rw [← hla, ← hld]; exact ⟨UScalar.eq_of_val_eq, congrArg _⟩
+            have sameB : rfc6724Label6 sb.address.bv = rfc6724Label6 dst.bv ↔ lb = ld := by
+              rw [← hlb, ← hld]; exact ⟨UScalar.eq_of_val_eq, congrArg _⟩
+            simp only [ne_eq, sameA, sameB]
+            by_cases matches_ : (la = ld ↔ lb = ld)
+            · have equal : (decide (la = ld) != decide (lb = ld)) = false := by simp [matches_]
+              have noA : ¬ (la = ld ∧ ¬ lb = ld) := fun h => h.2 (matches_.mp h.1)
+              have noB : ¬ (lb = ld ∧ ¬ la = ld) := fun h => h.2 (matches_.mpr h.1)
+              simp only [equal, noA, noB, Bool.false_eq_true, ↓reduceIte]
+              step with common_prefix_len6_spec sa.address sa.«prefix» dst as ⟨ca, hca⟩
+              step with common_prefix_len6_spec sb.address sb.«prefix» dst as ⟨cb, hcb⟩
+              simp only [decide_eq_true_eq]
+              rw [← hca, ← hcb]
+              constructor <;> intro h <;> scalar_tac
+            · by_cases hA : la = ld <;> by_cases hB : lb = ld <;> simp_all [WP.spec_ok]
           · have hne : (da != db) = true := by simpa using hd
             simp only [hne, ↓reduceIte, WP.spec_ok]
             cases da <;> cases db <;> simp_all
 
-/-- Rules 1, 2 and 8 with neither candidate deprecated. -/
+/-- Rules 1, 2, 6 and 8 with neither candidate deprecated. -/
 theorem prefer6_spec (sa sb : Cidr6) (dst : U128) :
     routes.prefer6 sa sb dst ⦃ b =>
       b = true ↔ Rfc6724Prefer6 ⟨sa.address.bv, sa.«prefix».val, false⟩
@@ -775,10 +822,11 @@ theorem prefer6_spec (sa sb : Cidr6) (dst : U128) :
   unfold routes.prefer6
   exact prefer6_avoiding_spec sa false sb false dst
 
-/-- Ranking key for RFC 6724 §5 Rules 1, 2, 3, 8: a larger 5-tuple means strictly
+/-- Ranking key for RFC 6724 §5 Rules 1, 2, 3, 6, 8: a larger tuple means strictly
 preferred, so `Rfc6724Prefer6` is a strict weak order (transitive + irreflexive). -/
-private def rfc6724Key (dst : BitVec 128) (c : Ip6Candidate) : Nat × Nat × Int × Nat × Nat :=
-  if c.address = dst then (1, 0, 0, 0, 0)
+private def rfc6724Key (dst : BitVec 128) (c : Ip6Candidate) :
+    Nat × Nat × Int × Nat × Nat × Nat :=
+  if c.address = dst then (1, 0, 0, 0, 0, 0)
   else
     let sc := rfc6724Scope6 c.address
     let scD := rfc6724Scope6 dst
@@ -786,14 +834,16 @@ private def rfc6724Key (dst : BitVec 128) (c : Ip6Candidate) : Nat × Nat × Int
      if scD ≤ sc then 1 else 0,
      if scD ≤ sc then -(sc : Int) else (sc : Int),
      if c.deprecated then 0 else 1,
+     if rfc6724Label6 c.address = rfc6724Label6 dst then 1 else 0,
      rfc6724CommonPrefixLen6 c.address c.prefixLen dst)
 
-private def keyLt (a b : Nat × Nat × Int × Nat × Nat) : Prop :=
+private def keyLt (a b : Nat × Nat × Int × Nat × Nat × Nat) : Prop :=
   a.1 < b.1 ∨
   (a.1 = b.1 ∧ (a.2.1 < b.2.1 ∨
     (a.2.1 = b.2.1 ∧ (a.2.2.1 < b.2.2.1 ∨
       (a.2.2.1 = b.2.2.1 ∧ (a.2.2.2.1 < b.2.2.2.1 ∨
-        (a.2.2.2.1 = b.2.2.2.1 ∧ a.2.2.2.2 < b.2.2.2.2)))))))
+        (a.2.2.2.1 = b.2.2.2.1 ∧ (a.2.2.2.2.1 < b.2.2.2.2.1 ∨
+          (a.2.2.2.2.1 = b.2.2.2.2.1 ∧ a.2.2.2.2.2 < b.2.2.2.2.2)))))))))
 
 private theorem prefer6_iff_keyLt (sa sb : Ip6Candidate) (dst : BitVec 128) :
     Rfc6724Prefer6 sa sb dst ↔ keyLt (rfc6724Key dst sb) (rfc6724Key dst sa) := by
@@ -806,10 +856,12 @@ private theorem prefer6_iff_keyLt (sa sb : Ip6Candidate) (dst : BitVec 128) :
     set scA := rfc6724Scope6 sa.address
     set scB := rfc6724Scope6 sb.address
     set scD := rfc6724Scope6 dst
-    by_cases hA : scD ≤ scA <;> by_cases hB : scD ≤ scB <;>
+    by_cases lA : rfc6724Label6 sa.address = rfc6724Label6 dst <;>
+      by_cases lB : rfc6724Label6 sb.address = rfc6724Label6 dst <;>
+      by_cases hA : scD ≤ scA <;> by_cases hB : scD ≤ scB <;>
       by_cases h1 : scA < scB <;> by_cases h2 : scB < scA <;>
       cases sa.deprecated <;> cases sb.deprecated <;>
-      simp [hA, hB, h1, h2] <;> omega
+      simp [lA, lB, hA, hB, h1, h2] <;> omega
 
 theorem prefer6_trans {a b c : Ip6Candidate} {dst : BitVec 128}
     (hab : Rfc6724Prefer6 a b dst) (hbc : Rfc6724Prefer6 b c dst) :

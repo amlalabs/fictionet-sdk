@@ -604,6 +604,23 @@ theorem rfc6724Prefer6_neg_rule3_deprecated_not_preferred :
   unfold Rfc6724Prefer6 rfc6724Scope6 cand6GlobalB cand6GlobalADeprecated dst6GlobalPeer
   decide
 
+/-- Positive witness (Rule 6): the address with the destination's label beats
+the 6to4 address, though the 6to4 one has the longer common prefix (Rule 8 comes
+after Rule 6). -/
+theorem rfc6724Prefer6_pos_rule6_matching_label :
+    rfc6724CommonPrefixLen6 cand6SixToFour.address 64 dst6Label1 >
+      rfc6724CommonPrefixLen6 cand6Native.address 64 dst6Label1 ∧
+    Rfc6724Prefer6 cand6Native cand6SixToFour dst6Label1 := by
+  unfold Rfc6724Prefer6 cand6Native cand6SixToFour dst6Label1
+  decide
+
+/-- Negative witness (Rule 6): the 6to4 address is not preferred for a
+destination with another label. -/
+theorem rfc6724Prefer6_neg_rule6_other_label :
+    ¬ Rfc6724Prefer6 cand6SixToFour cand6Native dst6Label1 := by
+  unfold Rfc6724Prefer6 cand6Native cand6SixToFour dst6Label1
+  decide
+
 /-- Negative witness: `Rfc6724Prefer6` is irreflexive (`¬ Prefer sa sa dst`). -/
 theorem rfc6724Prefer6_neg_irreflexive :
     ¬ Rfc6724Prefer6 cand6GlobalA cand6GlobalA dst6GlobalPeer := by
@@ -637,6 +654,27 @@ theorem rfc6724SourceSelect6_neg_link_local_rejected :
   · exact hmax cand6GlobalA (by simp) rfc6724CandidateValid6_pos_global
       rfc6724Prefer6_pos_rule2_sufficient_scope
   · exact absurd haddr (by decide)
+
+/-- Positive witness (Rule 6): of 2001:db8::1 and 2002::1, the source for
+2003::1 is 2001:db8::1. -/
+theorem rfc6724SourceSelect6_pos_matching_label :
+    Rfc6724SourceSelect6 [cand6Native, cand6SixToFour] dst6Label1 (some cand6Native.address) := by
+  refine ⟨cand6Native, by simp, by unfold rfc6724CandidateValid6 cand6Native; decide, rfl, ?_⟩
+  intro c hc _
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+  rcases hc with rfl | rfl
+  · unfold Rfc6724Prefer6 cand6Native dst6Label1; decide
+  · exact rfc6724Prefer6_neg_rule6_other_label
+
+/-- Negative witness (Rule 6): 2002::1 is not the source for 2003::1. -/
+theorem rfc6724SourceSelect6_neg_other_label :
+    ¬ Rfc6724SourceSelect6 [cand6Native, cand6SixToFour] dst6Label1 (some cand6SixToFour.address) := by
+  rintro ⟨s, hs, _, haddr, hmax⟩
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
+  rcases hs with rfl | rfl
+  · exact absurd haddr (by decide)
+  · exact hmax cand6Native (by simp) (by unfold rfc6724CandidateValid6 cand6Native; decide)
+      rfc6724Prefer6_pos_rule6_matching_label.2
 
 /-- Positive witness: returns `none` when no candidate is valid under RFC 6724 §4. -/
 theorem rfc6724SourceSelect6_pos_none_when_no_valid :

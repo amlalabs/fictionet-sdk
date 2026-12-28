@@ -282,7 +282,7 @@ private def firstValid6 (dst : U128) (cs : List Cidr6) : Option U128 :=
   | some c => some c.address
   | none => valid.head?.map (·.address)
 
--- RFC 6724 §5 (Rules 1, 2, 8): IPv6 source address selection.
+-- RFC 6724 §5 (Rules 1, 2, 6, 8): IPv6 source address selection.
 -- Refutes skip-Rule-2 mutant on `[fe80::1/64, 2001:db8::1/64]` for global
 -- destination `2001:db8::2`, where Rule 2 requires preferring global `2001:db8::1`
 -- over link-local `fe80::1`.
@@ -307,7 +307,7 @@ private def firstValid6 (dst : U128) (cs : List Cidr6) : Option U128 :=
       unfold FictionetSpec.Ip.Rfc6724Prefer6
       decide
     · revert hca; decide)
-  (pin := 12265479331533535784)
+  (pin := 8775816149339895798)
 
 -- Behavioral mutant 6: validates IPv4 candidates and checks exact match, but
 -- skips connected-prefix matching and returns the first valid unicast address.

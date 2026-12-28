@@ -1920,3 +1920,31 @@ fn ipv6_options_limits_and_padding_are_enforced() {
         }
     }
 }
+
+/// RFC 6724 section 5, rule 6: "Prefer matching label", before rule 8 looks at
+/// the common prefix. In each row the first source has the destination's label
+/// in the RFC's default table, and the second a longer common prefix.
+#[test]
+fn a_source_with_the_label_of_the_destination_is_chosen() {
+    const NATIVE: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0001;
+    for (other, destination) in [
+        (0x2002 << 112 | 1, 0x2003 << 112 | 1),         // 6to4
+        (0x2001_0000 << 96 | 1, 0x2001_0001 << 96 | 1), // Teredo
+        (0x3ffe << 112 | 1, 0x3fff << 112 | 1),         // 6bone
+        (0xfd00 << 112 | 1, 0xff0e << 112 | 0x99),      // unique local
+    ] {
+        for own in [[NATIVE, other], [other, NATIVE]] {
+            let mut w = World::new(Medium::Ip);
+            w.a.set_ip_addrs(&own.map(|a| IpCidr::new(v6(a), 64).unwrap()))
+                .unwrap();
+            assert_eq!(
+                w.a.source_address(v6(destination)),
+                Some(v6(NATIVE)),
+                "{} of {own:x?}",
+                v6(destination)
+            );
+            // The other is still the choice for its own kind.
+            assert_eq!(w.a.source_address(v6(other + 1)), Some(v6(other)));
+        }
+    }
+}

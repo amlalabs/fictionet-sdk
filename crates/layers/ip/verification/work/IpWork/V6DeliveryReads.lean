@@ -31,10 +31,10 @@ theorem v6.echo_capacity_work
   (request : fictionet_proto_ip.icmp.Echo) (p : Slice Std.U8) :
     Bounded (v6.echo memoryMemoryInst host h «at» request p)
       (10000 + 100 * p.length + v6.reportBound host.icmp.size.val host.v6_len.val host.routes6_len.val) := by
-  have hSource : ∀ own dst, Bounded (Host.source_for6 memoryMemoryInst own dst) (12 + 272 * own.v6_len.val) := by
+  have hSource : ∀ own dst, Bounded (Host.source_for6 memoryMemoryInst own dst) (12 + 275 * own.v6_len.val) := by
     intro own dst
     refine (Host.source_for6_work memoryMemoryInst own dst Usize.max (fun s _ => by scalar_tac)).mono ?_
-    have fewer : Nat.min own.v6_len.val Usize.max * 272 ≤ own.v6_len.val * 272 :=
+    have fewer : Nat.min own.v6_len.val Usize.max * 275 ≤ own.v6_len.val * 275 :=
       Nat.mul_le_mul_right _ (Nat.min_le_left _ _)
     omega
   unfold v6.echo

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.routes_common_prefix_len6_loop
+public import FictionetLayerIp.Groups.routes_label6
 public import FictionetLayerIp.Groups.routes_scope6
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -47,10 +48,16 @@ def routes.prefer6_avoiding
           if deprecated_a != deprecated_b
           then ok deprecated_b
           else
-            let cpl_a ←
-              routes.common_prefix_len6 sa.address sa.prefix destination
-            let cpl_b ←
-              routes.common_prefix_len6 sb.address sb.prefix destination
-            ok (cpl_a > cpl_b)
+            let label_d ← routes.label6 destination
+            let i ← routes.label6 sa.address
+            let i1 ← routes.label6 sb.address
+            if (i = label_d) != (i1 = label_d)
+            then ok (i = label_d)
+            else
+              let cpl_a ←
+                routes.common_prefix_len6 sa.address sa.prefix destination
+              let cpl_b ←
+                routes.common_prefix_len6 sb.address sb.prefix destination
+              ok (cpl_a > cpl_b)
 
 end fictionet_layer_ip

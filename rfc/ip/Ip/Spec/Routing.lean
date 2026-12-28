@@ -12,7 +12,7 @@ Formal RFC specifications for:
 * Static CIDR longest-prefix match and route expiry (RFC 1812 §5.2.4.3, RFC 4632 §5.1).
 * Non-local routed unicast acceptance (`any_ip`, preserving RFC 1122 §3.2.1.3 / §3.3.6
   and RFC 4291 §2.5.3 / §2.7 unicast/source/link-broadcast guards).
-* IPv6 Default Source Address Selection Rules 1, 2, and 8 (RFC 6724 §§2.2, 3.1, 4, 5)
+* IPv6 Default Source Address Selection Rules 1, 2, 3, 6 and 8 (RFC 6724 §§2.1, 2.2, 3.1, 4, 5)
   and multi-homed IPv4 source selection (RFC 1122 §3.3.4.2).
 -/
 
@@ -158,7 +158,7 @@ def AnyIpAccepts6 (anyIp : Bool) (ownAddrs : List (BitVec 128))
     (∀ gw, LongestPrefixRoute6 routes dst now (some gw) → gw ∈ ownAddrs) →
     accepted = true)
 
-/-! ## RFC 6724 IPv6 Default Source Address Selection (Rules 1, 2, 8) -/
+/-! ## RFC 6724 IPv6 Default Source Address Selection (Rules 1, 2, 3, 6, 8) -/
 
 /- RFC text (verbatim):
 RFC 6724 3.1:
@@ -236,6 +236,42 @@ def rfc6724CandidateValid6 (c : Ip6Candidate) : Prop :=
   c.address ≠ 0#128 ∧ c.address.toNat / 2 ^ 120 ≠ 0xff
 
 /- RFC text (verbatim):
+RFC 6724 2.1:
+  The policy table is a longest-matching-prefix lookup table, much like
+  a routing table.  Given an address A, a lookup in the policy table
+  produces two values: a precedence value denoted Precedence(A) and a
+  classification or label denoted Label(A).
+
+  If an implementation is not configurable or has not been configured,
+  then it SHOULD operate according to the algorithms specified here in
+  conjunction with the following default policy table:
+
+     Prefix        Precedence Label
+     ::1/128               50     0
+     ::/0                  40     1
+     ::ffff:0:0/96         35     4
+     2002::/16             30     2
+     2001::/32              5     5
+     fc00::/7               3    13
+     ::/96                  1     3
+     fec0::/10              1    11
+     3ffe::/16              1    12
+-/
+/-- `Label(A)` of RFC 6724 §2.1 in the default policy table, the longest prefix
+first. A program cannot change the table (DEVIATIONS.md, "The IPv6 address
+policy table is fixed"). -/
+def rfc6724Label6 (addr : BitVec 128) : Nat :=
+  if addr = 1#128 then 0
+  else if addr.toNat / 2 ^ 32 = 0xffff then 4
+  else if addr.toNat / 2 ^ 32 = 0 then 3
+  else if addr.toNat / 2 ^ 96 = 0x20010000 then 5
+  else if addr.toNat / 2 ^ 112 = 0x2002 then 2
+  else if addr.toNat / 2 ^ 112 = 0x3ffe then 12
+  else if addr.toNat / 2 ^ 118 = 0x3fb then 11
+  else if addr.toNat / 2 ^ 121 = 0x7e then 13
+  else 1
+
+/- RFC text (verbatim):
 RFC 6724 5:
   Rule 1: Prefer same address.
   If SA = D, then prefer SA.  Similarly, if SB = D, then prefer SB.
@@ -250,13 +286,21 @@ RFC 6724 5:
   "deprecated" (in the RFC 4862 sense), then prefer the one that is
   "preferred".
 
+  Rule 6: Prefer matching label.
+  If Label(SA) = Label(D) and Label(SB) <> Label(D), then prefer SA.
+  Similarly, if Label(SB) = Label(D) and Label(SA) <> Label(D), then
+  prefer SB.
+
   Rule 8: Use longest matching prefix.
   If CommonPrefixLen(SA, D) > CommonPrefixLen(SB, D), then prefer SA.
   Similarly, if CommonPrefixLen(SB, D) > CommonPrefixLen(SA, D), then
   prefer SB.
 -/
-/-- RFC 6724 §5 Rules 1, 2, 3, and 8 strict pairwise preference: `sa` is
-strictly preferred over `sb` for destination `dst`. -/
+/-- RFC 6724 §5 Rules 1, 2, 3, 6 and 8 strict pairwise preference: `sa` is
+strictly preferred over `sb` for destination `dst`. The other rules never
+decide here: the host has no home addresses (Rule 4), one interface (Rule 5),
+no record of which router advertised a prefix (Rule 5.5, which then does not
+apply) and no temporary addresses (Rule 7). -/
 def Rfc6724Prefer6 (sa sb : Ip6Candidate) (dst : BitVec 128) : Prop :=
   if sa.address = dst then sb.address ≠ dst
   else if sb.address = dst then False
@@ -264,19 +308,24 @@ def Rfc6724Prefer6 (sa sb : Ip6Candidate) (dst : BitVec 128) : Prop :=
     let scA := rfc6724Scope6 sa.address
     let scB := rfc6724Scope6 sb.address
     let scD := rfc6724Scope6 dst
+    let labelA := rfc6724Label6 sa.address
+    let labelB := rfc6724Label6 sb.address
+    let labelD := rfc6724Label6 dst
     if scA < scB then scD ≤ scA
     else if scB < scA then scB < scD
     else if sa.deprecated = true ∧ sb.deprecated = false then False
     else if sb.deprecated = true ∧ sa.deprecated = false then True
+    else if labelA = labelD ∧ labelB ≠ labelD then True
+    else if labelB = labelD ∧ labelA ≠ labelD then False
     else rfc6724CommonPrefixLen6 sa.address sa.prefixLen dst >
          rfc6724CommonPrefixLen6 sb.address sb.prefixLen dst
 
-/-- RFC 6724 §5 (Rules 1, 2, 3, 8) IPv6 Source Address Selection over candidate
+/-- RFC 6724 §5 (Rules 1, 2, 3, 6, 8) IPv6 Source Address Selection over candidate
 list `cands`:
 * `none` iff no candidate in `cands` is valid (RFC 6724 §4);
 * `some addr` iff some valid candidate `s ∈ cands` has `s.address = addr` and
   no valid candidate `c ∈ cands` is strictly preferred over `s` under Rules 1,
-  2, 3, and 8. -/
+  2, 3, 6 and 8. -/
 def Rfc6724SourceSelect6 (cands : List Ip6Candidate) (dst : BitVec 128)
     (res : Option (BitVec 128)) : Prop :=
   match res with
@@ -397,6 +446,14 @@ def cand6Multicast : Ip6Candidate :=
 
 def dst6GlobalPeer : BitVec 128 := 0x20010db8000100000000000000000009#128
 def dst6LinkLocalPeer : BitVec 128 := 0xfe800000000000000000000000000009#128
+/-- 2001:db8::1/64, label 1. -/
+def cand6Native : Ip6Candidate :=
+  { address := 0x20010db8000000000000000000000001#128, prefixLen := 64, deprecated := false }
+/-- 2002::1/64 (6to4), label 2. -/
+def cand6SixToFour : Ip6Candidate :=
+  { address := 0x20020000000000000000000000000001#128, prefixLen := 64, deprecated := false }
+/-- 2003::1, label 1, with more leading bits in common with 2002::1. -/
+def dst6Label1 : BitVec 128 := 0x20030000000000000000000000000001#128
 
 /-! ### 14. `ip4PrefixMatches` witnesses -/
 
