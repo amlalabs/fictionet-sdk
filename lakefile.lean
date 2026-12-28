@@ -1541,7 +1541,9 @@ input_file protoX509AcceptancePins where
     `TcpProtoSpec.PassiveRetryResendWitnesses, `TcpProtoSpec.OldSynWitnesses,
     `TcpProtoSpec.EcnRefusedWitnesses,
     `TcpProtoSpec.SizeRefusalInputWitnesses, `TcpProtoSpec.SizeRefusalLostWitnesses,
-    `TcpProtoSpec.ReceiveAfterEndWitnesses, `TcpProtoSpec.FullWindowsWitnesses]
+    `TcpProtoSpec.ReceiveAfterEndWitnesses, `TcpProtoSpec.FullWindowsWitnesses,
+    `TcpTwoEnds.Rules, `TcpTwoEnds.Receiver, `TcpTwoEnds.Sender, `TcpTwoEnds.OnWire, `TcpTwoEnds.Pair,
+    `TcpTwoEnds.Between, `TcpTwoEnds.Delivered, `TcpTwoEnds.ByCalls, `TcpTwoEnds.StrayAck]
   plugins := #[`@fictionet/lintPlugin]
 
 @[default_target] lean_lib rfcTimers where
