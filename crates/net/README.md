@@ -22,7 +22,9 @@ beside the router and the protocols.
 - **Memory.** `Limits` says how many sockets there are and how large their
   buffers. `Net::builder(hardware, secrets, limits).build(..)` allocates them
   once. `.build_in(..)` takes memory you declare with `net_storage!`. Nothing is
-  allocated after that, and no table grows.
+  allocated after that, and no table grows. That `build` makes the network you
+  asked for is proved; for `build_in` it is tested
+  ([heap or declared memory](https://github.com/amlalabs/fictionet-sdk/blob/main/docs/proofs.md#heap-or-declared-memory)).
 
 ## What you get
 

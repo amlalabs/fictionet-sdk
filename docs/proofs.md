@@ -74,13 +74,13 @@ stack does not use, has none.
 **The calls of `fictionet::net`.** The theorem is about the calls of the `stack`
 crate, which these pass on. That they do is proved, in
 [`NetProofs`](../crates/net/verification/proofs/NetProofs/), for the calls that open,
-use and close sockets, and so is that `Builder::build` makes the network you
-asked for. For the polls and the calls on addresses, routes and groups it is
-stated, and not yet proved as a whole. Nor is it proved what a refused `listen` or
-`connect` leaves behind. A `connect` to an IPv4 address with no route is taken and
-waits, where its documentation says it is refused. `Builder::build_in`,
-`phy::Loopback` and the calls that take a closure to write (`send_with`) are not
-translated, so nothing is proved of them.
+use and close sockets. For the polls and the calls on addresses, routes and groups
+it is stated, and not yet proved as a whole. Nor is it proved what a refused
+`listen` or `connect` leaves behind. A `connect` to an IPv4 address with no route is
+taken and waits, where its documentation says it is refused. `phy::Loopback` and the
+calls that take a closure to write (`send_with`) are not translated, so nothing is
+proved of them. For the calls that make a network, see
+[heap or declared memory](#heap-or-declared-memory).
 
 **What the statement leaves open.**
 [WholeStack.lean](../crates/stack/verification/proofs/StackProofs/Acceptance/WholeStack.lean)
@@ -88,6 +88,19 @@ lists it under "What it does not say". Three points are not in that list. If IP
 refuses one TCP segment and sends another, a stack that mixed up the two would not
 be caught. Nothing is said of how much work a poll takes. And an attacker can fill
 the places for new connections and for fragments, though never use more memory.
+
+## Heap or declared memory
+
+The final theorem holds for any memory that reads back what was written to it.
+Arrays, slices and `Vec` are proved to be such memory. The two ways to make a
+network differ in what is proved of the making:
+
+- **`Builder::build`** allocates the memory. It is proved to make the network you
+  asked for. A run in which the allocator grants a request and later refuses the
+  same one is not covered.
+- **`Builder::build_in`** takes memory you declare. How it cuts that memory into
+  buffers is tested, not proved. That the pieces it borrows are memory of the kind
+  above is by reading, not by proof.
 
 ## What it rests on
 
@@ -97,12 +110,8 @@ the places for new connections and for fragments, though never use more memory.
   `propext`, `Classical.choice` and `Quot.sound`. The translated UDP and IP code
   declares four more, for comparing pairs, `mem::take` and `Option::default`, and
   the theorem uses none of them.
-- Aeneas's model of the Rust standard library is right about slices and `Vec`.
-  The theorem holds for all memory that reads back what was written to it. This
-  is proved for arrays, slices and `Vec` from that model. That the types
-  `build_in` borrows are such memory is by reading, not by proof.
-- Memory allocation answers equal requests equally. A run in which the
-  allocator grants a request and later refuses the same one is not covered.
+- Aeneas's model of the Rust standard library is right about arrays, slices and
+  `Vec`.
 - The rules in Lean say what the RFCs say. People have to judge that, and the
   next section is for them.
 
