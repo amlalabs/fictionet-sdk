@@ -25,12 +25,12 @@ def onUdpSocket : ProgramCall → Bool
 theorem _root_.StackGlue.Poll.PublicCall.Saw.udp_noTcp (saw : call.Saw m next seen)
     (on : onUdpSocket (shownBy call) = true) :
     PublicObservation.tcpSteps seen = [] ∧ PublicObservation.tcps seen = [] := by
-  have noPoll : call.isPoll = false := by cases call <;> first | rfl | exact nomatch on
+  have still : call.handsUp = false := by cases call <;> first | rfl | exact nomatch on
   have ran (run items) : PublicObservation.tcpSteps (udpRanSeen (p := p) run items) = [] ∧
       PublicObservation.tcps (udpRanSeen (p := p) run items) = [] := by
     obtain ⟨-, -, -, -, log, events, -⟩ := udpRan_seen_others (p := p) run items
     exact ⟨log, events⟩
-  rcases saw.cases noPoll with ⟨_, rfl, _⟩ | ⟨_, _, named, _⟩ | ⟨record, named, _, rfl⟩ | set | made
+  rcases saw.cases still with ⟨_, rfl, _⟩ | ⟨_, _, named, _⟩ | ⟨record, named, _, rfl⟩ | set | made
   · exact ⟨rfl, rfl⟩
   · cases call <;> first | exact (named : False).elim | exact nomatch on
   · cases record <;> exact ran _ _

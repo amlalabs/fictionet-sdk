@@ -18,20 +18,20 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {T : U64} {told : Prop}
 
-/-- IP was not called: it is at the same point, its log is as it was, and no transport gave it a
-unit. Nor did Link give a place away but for a neighbor heard of. -/
+/-- IP was not called: it is at the same point, its log is as it was, and no transport asked it
+to send. Nor did Link give a place away but for a neighbor heard of. -/
 structure PublicBookStill (m next : PublicModel p) : Prop where
   base : next.base = m.base
   owed : next.owed = m.owed
   ipLog : next.ipLog = m.ipLog
-  units : next.transportUnits = m.transportUnits
+  unasked : PublicUnasked m next
   placed : LinkPlaced m next.linkLog
 
 /-- Neither IP nor Link was called. -/
 theorem PublicBookStill.same {m next : PublicModel p} (base : next.base = m.base := by rfl) (owed : next.owed = m.owed := by rfl)
-    (ipLog : next.ipLog = m.ipLog := by rfl) (units : next.transportUnits = m.transportUnits := by rfl)
+    (ipLog : next.ipLog = m.ipLog := by rfl) (ipEvents : next.ipEvents = m.ipEvents := by rfl)
     (linkLog : next.linkLog = m.linkLog := by rfl) : PublicBookStill m next :=
-  ⟨base, owed, ipLog, units, .same linkLog⟩
+  ⟨base, owed, ipLog, .same ipEvents, .same linkLog⟩
 
 /-- IP sent no message it owed. -/
 def PublicSentStill (m next : PublicModel p) : Prop := ipOwedOutputs next.ipLog = ipOwedOutputs m.ipLog
@@ -51,10 +51,10 @@ theorem PublicPollRan.tells {a b : p.State} {m : PublicModel p} {d : List (Publi
   let ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, here⟩ := ran
   ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet.tells tells, timed, there, here⟩
 
-/-- IP sent no message it owed, and no transport gave it a unit. -/
+/-- IP sent no message it owed, and no transport asked it to send. -/
 structure PublicNoneSent (m next : PublicModel p) : Prop where
   sent : PublicSentStill m next
-  units : next.transportUnits = m.transportUnits
+  unasked : PublicUnasked m next
 
 /-- What a step leaves before a poll sends. IP sent nothing, and Link gave a place away only for a neighbor heard of. -/
 structure PublicReceived (m next : PublicModel p) : Prop extends PublicNoneSent m next where
@@ -77,7 +77,7 @@ theorem PublicPollRan.alone {a b : p.State} {m : PublicModel p} {d : List (Publi
 
 /-- A step that did not call IP sent no message IP owed. -/
 theorem PublicBookStill.sent {m next : PublicModel p} (still : PublicBookStill m next) : PublicNoneSent m next := by
-  refine ⟨?_, still.units⟩
+  refine ⟨?_, still.unasked⟩
   unfold PublicSentStill
   rw [still.ipLog]
 

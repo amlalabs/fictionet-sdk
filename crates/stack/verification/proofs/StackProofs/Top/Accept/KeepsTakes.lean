@@ -35,11 +35,11 @@ private theorem keeps_reports {n : Nat} {m : PublicModel p} {g : Program} {r : R
       (({ g with icmp := put g.icmp handle icmp', abandoned := put g.abandoned handle count } : Program).after
         o s step (r.and {}) {} tcpNow) (r.and {}) := by
   obtain ⟨now, ran, at_, -⟩ := shown.device
-  have quiet : step.noPoll ∧ step.givesNothing ∧ polls step.call = false ∧
+  have quiet : step.noPoll ∧ step.givesNothing ∧ setsTcpClock step.call = false ∧
       ∀ (g' : Program) (R : Records) (t : Nat), (g'.after o s step R {} t).limit = g'.limit ∧
         (g'.after o s step R {} t).anyIp = g'.anyIp ∧ (g'.after o s step R {} t).settledAt = none := by
     rcases said with ⟨h, a, call⟩ | ⟨h, a, call⟩ <;>
-      simp [Step.noPoll, Step.givesNothing, polls, Program.after, call]
+      simp [Step.noPoll, Step.givesNothing, setsTcpClock, polls, Program.after, call]
   obtain ⟨noPoll, nothing, unpolled, fields⟩ := quiet
   obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, unpolled] using clock
   rw [Records.and_nothing]
@@ -80,7 +80,7 @@ theorem keepsProgram_takeTcpIcmpError (handle : sockets.TcpHandle) (minted : han
   | invalid refused =>
     have same : g = told := told_.2.2.symm
     subst same
-    have t : tcpNow = g.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
+    have t : tcpNow = g.tcpNow := by simpa [TcpClock, setsTcpClock, said, shownBy, polls] using clock
     subst t
     obtain ⟨_, _, _, program, _⟩ := stands.standsAt.same_state ⟨now, nowRan, at_⟩ shown.addressing
       (by simp [Step.noPoll, said, shownBy]) device (by simp [said, shownBy]) (by simp [said, shownBy])
@@ -122,7 +122,7 @@ theorem keepsProgram_takeAbandoned (handle : sockets.TcpHandle) (minted : handle
   | invalid refused =>
     have same : g = told := told_.2.2.symm
     subst same
-    have t : tcpNow = g.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
+    have t : tcpNow = g.tcpNow := by simpa [TcpClock, setsTcpClock, said, shownBy, polls] using clock
     subst t
     obtain ⟨_, _, _, program, _⟩ := stands.standsAt.same_state ⟨now, nowRan, at_⟩ shown.addressing
       (by simp [Step.noPoll, said, shownBy]) device (by simp [said, shownBy]) (by simp [said, shownBy])

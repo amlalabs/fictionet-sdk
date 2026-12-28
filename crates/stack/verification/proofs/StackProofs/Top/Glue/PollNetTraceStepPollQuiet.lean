@@ -1,13 +1,13 @@
 import StackProofs.Top.Glue.PollPublicPollJoinSingle
 import StackProofs.Top.Glue.PollPublicPollJoinLaws
 
-/-! # The step of each of the four public poll calls: quiet for Link and IP, on the clock for TCP
+/-! # The step of each of the three public poll calls: quiet for Link and IP, on the clock for TCP
 
 One law per call, with ONE step: the clauses of the whole-stack text are all asked of the same step.
 What it added to TCP's log is on the clock the stack has after the call (`PublicOnClock`): a poll moves
 the clock once, at its start, and every call it then makes of TCP is at that clock.
 
-Each of `poll`, `pollEgress`, `pollIngressSingle`, and `pollMaintenance` emits
+Each of `poll`, `pollEgress` and `pollIngressSingle` emits
 no IP setting event and only normal Link events, and every IP configuration
 commit it emits comes from a deferred `routes_due` call. -/
 
@@ -68,24 +68,8 @@ theorem PublicCall.pollIngressSingle_shows {before : p.State} {model : PublicMod
     PublicPollMade.shows_all reached (PublicCall.pollIngressSingle_made (public_poll_step_laws p) reached ran)
   ⟨after, seen, valid, there, quiet, timed⟩
 
-theorem PublicCall.pollMaintenance_shows {before : p.State} {model : PublicModel p}
-    (reached : PublicReached p before model)
-    {timestamp : time.Instant} {next : p.Iface} {nextSockets : p.Sockets}
-    (ran : iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets =
-      ok (next, nextSockets)) :
-    ∃ after seen,
-      (PublicCall.pollMaintenance (p := p) (before := before) timestamp next nextSockets ran :
-        PublicCall p before ((before.withIface next).withSockets nextSockets)).Valid p model after seen ∧
-      PublicReached p ((before.withIface next).withSockets nextSockets) after ∧
-      PublicPollKept before ((before.withIface next).withSockets nextSockets) seen model ∧
-      PublicOnClock next.stack model after next.stack.last_now :=
-  let ⟨after, seen, valid, there, quiet, timed, _⟩ :=
-    PublicPollMade.shows_all reached (PublicCall.pollMaintenance_made (public_poll_step_laws p) reached ran)
-  ⟨after, seen, valid, there, quiet, timed⟩
-
 #print axioms PublicCall.poll_shows
 #print axioms PublicCall.pollEgress_shows
 #print axioms PublicCall.pollIngressSingle_shows
-#print axioms PublicCall.pollMaintenance_shows
 
 end StackGlue.Poll

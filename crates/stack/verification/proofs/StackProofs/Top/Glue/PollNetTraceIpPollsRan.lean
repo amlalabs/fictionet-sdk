@@ -124,19 +124,16 @@ theorem poll_ingress_single_steps {start out : p.State} {timestamp : time.Instan
   rw [← advance_ip native.advance]
   exact (ran₁.steps ran₂).steps ran₃
 
-theorem poll_maintenance_steps {start out : p.Iface} {timestamp : time.Instant} {ss ss' : p.Sockets}
-    (run : iface.InterfaceOf.poll_maintenance p.tcp p.udp start timestamp ss = ok (out, ss')) :
-    ∃ steps, PollMaintenanceSteps p start ss timestamp steps ∧ IpCallsRan (ipCallsOf steps) start.stack.ip out.stack.ip := by
-  obtain ⟨eff, timed, cfg, synced, _, advance, owed, told, pull⟩ := poll_maintenance_ran run
-  obtain ⟨_, routes, ran₁⟩ := routes_steps owed
-  obtain ⟨_, made, ran₂⟩ := pull_phase_steps pull
-  refine ⟨_, ⟨eff, timed, cfg, synced, _, _, advance, owed, told, routes, made, rfl⟩, ?_⟩
-  rw [← advance_ip advance]
-  exact ran₁.steps ran₂
+theorem tell_ip_addrs_steps {start out : p.Iface} {ss ss' : p.Sockets}
+    (run : iface.InterfaceOf.tell_ip_addrs p.tcp p.udp start ss = ok (out, ss')) :
+    ∃ steps, TellSteps p start ss steps ∧ IpCallsRan (ipCallsOf steps) start.stack.ip out.stack.ip := by
+  obtain ⟨synced, _, told, pull⟩ := tell_ip_addrs_ran run
+  obtain ⟨_, made, ran⟩ := pull_phase_steps pull
+  exact ⟨_, ⟨synced, told, made⟩, ran⟩
 
 #print axioms poll_steps
 #print axioms poll_egress_steps
 #print axioms poll_ingress_single_steps
-#print axioms poll_maintenance_steps
+#print axioms tell_ip_addrs_steps
 
 end StackGlue.Poll

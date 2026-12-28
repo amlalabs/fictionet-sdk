@@ -57,9 +57,7 @@ theorem configured (idle : Idle s) (run : Ip.configured mem s = ok out) : Idle o
   rw [run.outEq]
   exact { idle with }
 
-theorem configure6 (idle : Idle s) {now : U64} {addrs : Slice Cidr6} {gateway : U128}
-    (run : Ip.configure6 mem s now addrs gateway = ok out) : Idle out := by
-  obtain ⟨_, _, _, run⟩ := (IpLayerSix.configure6_stages mem).mp run
+theorem apply6 (idle : Idle s) {now : U64} (run : Ip.apply6 mem s now = ok out) : Idle out := by
   obtain ⟨preferred, installed, rechecked, prefers, installs, recheck, rfl⟩ := (IpLayerSix.apply6_stages mem).mp run
   have first := IpLayerDropTo.native_hold6_address_frame mem prefers
   have second := IpLayerDropTo.native_hold6_address_frame mem installs
@@ -67,6 +65,12 @@ theorem configure6 (idle : Idle s) {now : U64} {addrs : Slice Cidr6} {gateway : 
   have empty : installed.icmp.len = 0#usize := by rw [second]; exact idle.icmp
   simp only [empty, ↓reduceIte] at recheck
   rw [recheck, second]
+  exact { idle with }
+
+theorem configure6 (idle : Idle s) {now : U64} {addrs : Slice Cidr6} {gateway : U128}
+    (run : Ip.configure6 mem s now addrs gateway = ok out) : Idle out := by
+  obtain ⟨_, _, _, run⟩ := (IpLayerSix.configure6_stages mem).mp run
+  refine apply6 ?_ run
   exact { idle with }
 
 end Idle

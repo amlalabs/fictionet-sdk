@@ -14,20 +14,28 @@ variable {R MB : Usize} {TM TE B G C O UM UE U P D A : Type} {tcp : sockets.TcpM
   {udp : sockets.UdpMemory UM UE U P D A} {s next : iface.InterfaceOf R MB}
   {ss told : sockets.SocketSet TM UM TE B G C O UE U P D A}
 
-/-- The interface takes the list, and then `sync_sockets` runs. A refused list tells the sockets nothing. -/
+/-- The interface takes the list, and then `tell_ip_addrs` runs. A refused list tells the sockets nothing. -/
 theorem set_ip_addrs_ran {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool}
     (ran : iface.InterfaceOf.set_ip_addrs tcp udp s cidrs ss = ok (answer, next, told)) :
-    iface.InterfaceOf.give_ip_addrs s cidrs = ok (answer, next) ∧
-      ((answer = false ∧ told = ss) ∨
-        (answer = true ∧ iface.InterfaceOf.sync_sockets tcp udp next ss = ok told)) := by
+    ∃ given, iface.InterfaceOf.give_ip_addrs s cidrs = ok (answer, given) ∧
+      ((answer = false ∧ next = given ∧ told = ss) ∨
+        (answer = true ∧ iface.InterfaceOf.tell_ip_addrs tcp udp given ss = ok (next, told))) := by
   unfold iface.InterfaceOf.set_ip_addrs at ran
   obtain ⟨⟨taken, given⟩, gives, ran⟩ := Library.bind_ok_inv ran
   cases taken with
-  | false => cases Library.ok_inj ran; exact ⟨gives, .inl ⟨rfl, rfl⟩⟩
+  | false => cases Library.ok_inj ran; exact ⟨_, gives, .inl ⟨rfl, rfl, rfl⟩⟩
   | true =>
-    obtain ⟨_, syncs, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨⟨_, _⟩, tells, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
-    exact ⟨gives, .inr ⟨rfl, syncs⟩⟩
+    exact ⟨_, gives, .inr ⟨rfl, tells⟩⟩
+
+theorem set_ip_addrs_taken {cidrs : Slice fictionet_core.addresses.Cidr}
+    (ran : iface.InterfaceOf.set_ip_addrs tcp udp s cidrs ss = ok (true, next, told)) :
+    ∃ given, iface.InterfaceOf.give_ip_addrs s cidrs = ok (true, given) ∧
+      iface.InterfaceOf.tell_ip_addrs tcp udp given ss = ok (next, told) := by
+  obtain ⟨_, gives, ⟨no, -⟩ | ⟨-, tells⟩⟩ := set_ip_addrs_ran ran
+  · cases no
+  · exact ⟨_, gives, tells⟩
 
 /-- The stack is set, and then `sync_sockets` runs. -/
 theorem set_any_ip_ran {on : Bool} (ran : iface.InterfaceOf.set_any_ip tcp udp s on ss = ok (next, told)) :
@@ -40,6 +48,7 @@ theorem set_any_ip_ran {on : Bool} (ran : iface.InterfaceOf.set_any_ip tcp udp s
   exact ⟨sets, rfl, syncs⟩
 
 #print axioms set_ip_addrs_ran
+#print axioms set_ip_addrs_taken
 #print axioms set_any_ip_ran
 
 end StackEffect

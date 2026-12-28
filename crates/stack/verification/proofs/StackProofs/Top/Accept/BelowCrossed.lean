@@ -1,8 +1,11 @@
 import LinkLayer.Top.Mtu.Ipv6Up
 import StackProofs.Lemmas.TookMem
+import StackProofs.Top.Glue.PollNetTraceIpUnit
 import StackProofs.Top.Glue.PollNetTraceReached
 
-/-! # What IP takes from below in a call, Link handed up in it -/
+/-! # What IP takes in a call
+
+What it takes from below, Link handed up in the call, and a request it takes is one a transport made in it. -/
 
 open Machines.Calls StackGlue.Poll IpLayerTop LinkLayerForm FictionetSpec.Ip.Host
 
@@ -35,5 +38,31 @@ theorem below_crossed (before_ : PublicReached p before m) (after_ : PublicReach
   rw [(before_.crossed.ip.step ip).1] at took
   obtain ⟨x, came_, sent, is⟩ := (mem_tookBelow took).resolve_right (by rintro ⟨_, no | no | no⟩ <;> cases no)
   exact ⟨x, sent, is, LinkMtu.forall₂_mem_left gave (List.append_cancel_left linked ▸ List.mem_map_of_mem came_)⟩
+
+/-- **Where no transport asked IP to send**, no event of IP's rules is a request to send. -/
+theorem no_request_above (before_ : PublicReached p before m) (after_ : PublicReached p after next)
+    (follows : m.Follows seen next) (unasked : PublicUnasked m next) {e : IpLayerTop.IpNativeRoutedEv}
+    (here : e ∈ PublicObservation.ipSteps seen) {request : Whole.SendRequest} :
+    .request request ∉ ipNativeRoutedAbove m.base.ipCfg e := by
+  intro asked
+  obtain ⟨more, events, none_⟩ := unasked
+  have ip := after_.crossed.ip
+  rw [follows.base, follows.ipLog, events] at ip
+  have took : _ ∈ (PublicObservation.ipSteps seen).flatMap (ipNativeRoutedAbove m.base.ipCfg) :=
+    List.mem_flatMap.mpr ⟨e, here, asked⟩
+  change _ ∈ (PublicObservation.ipSteps seen).flatMap
+    (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix).above at took
+  rw [(before_.crossed.ip.step ip).2.1] at took
+  obtain ⟨x, above, _, is⟩ := (mem_tookAbove took).resolve_right nofun
+  cases x with
+  | request => exact none_.2 _ (mem_aboves.mp above)
+  | unit => cases is
+  | call asked => cases asked <;> cases is
+  | refusal why =>
+    cases why with
+    | Refused => cases is
+    | Neither up => cases up with
+      | Upward up => cases up <;> cases is
+      | ProbeDue => cases is
 
 end StackAcceptJoin

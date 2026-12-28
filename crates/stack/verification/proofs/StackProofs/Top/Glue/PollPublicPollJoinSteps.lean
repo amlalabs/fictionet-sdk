@@ -206,11 +206,11 @@ theorem PublicSyncedStep.then {p : PublicProfile} {kept : PublicModel p → Publ
 
 theorem PublicBookStill.trans {p : PublicProfile} {x y z : PublicModel p} (a : PublicBookStill x y)
     (b : PublicBookStill y z) : PublicBookStill x z :=
-  ⟨b.base.trans a.base, b.owed.trans a.owed, b.ipLog.trans a.ipLog, b.units.trans a.units, a.placed.trans a.base b.placed⟩
+  ⟨b.base.trans a.base, b.owed.trans a.owed, b.ipLog.trans a.ipLog, a.unasked.trans b.unasked, a.placed.trans a.base b.placed⟩
 
 theorem PublicNoneSent.trans {p : PublicProfile} {x y z : PublicModel p} (a : PublicNoneSent x y)
     (b : PublicNoneSent y z) : PublicNoneSent x z :=
-  ⟨Eq.trans b.sent a.sent, b.units.trans a.units⟩
+  ⟨Eq.trans b.sent a.sent, a.unasked.trans b.unasked⟩
 
 theorem PublicReceived.trans {p : PublicProfile} {x y z : PublicModel p} (a : PublicReceived x y)
     (b : PublicReceived y z) : PublicReceived x z :=

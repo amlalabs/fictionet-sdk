@@ -1,9 +1,11 @@
 import LinkLayer.Top.StateReads
 import LinkLayer.Top.ToldAll
 import StackProofs.Effect.Iface.TellsSockets
+import StackProofs.Top.Glue.PollNetTraceAddressesGiven
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNetTraceStepPollAt
 import StackProofs.Top.Glue.PollNetTraceStepPollDelay
+import StackProofs.Top.Glue.PollPublicPollJoinCalls
 import StackProofs.Top.Glue.PollPublicPollJoinGroups
 import StackProofs.Top.Glue.PollPublicPollJoinLaws
 import StackProofs.Top.Glue.PollPublicPollJoinSingle
@@ -22,6 +24,30 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {p : PublicProfile} {before after : p.State} {m : PublicModel p}
+
+/-- Taking a list of addresses leaves Link with none. -/
+theorem PublicReached.given_owes_no_report (reached : PublicReached p before m) (ethernet : m.base.medium = .Ethernet)
+    (none_ : ∀ a, ¬ AssignedOwed before.ifaceState.stack.link a) {cidrs : Slice fictionet_core.addresses.Cidr}
+    {answer : Bool} {given : p.Iface} (gives : iface.InterfaceOf.give_ip_addrs before.ifaceState cidrs = ok (answer, given)) :
+    ∀ a, ¬ AssignedOwed given.stack.link a := by
+  have told : ToldAll before.ifaceState.stack.link :=
+    ⟨reached.lower.called, reached.lower.medium.trans ethernet, none_⟩
+  have still {next : Stack p.R p.MB} (same : next.link = before.ifaceState.stack.link) (a : U128) :
+      ¬ AssignedOwed next.link a := same ▸ none_ a
+  rcases set_ip_addrs_made gives with ⟨-, -, rfl⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, takes, rfl⟩
+  · exact none_
+  rcases takes with ⟨-, rfl, rfl⟩ | ⟨-, configured⟩
+  · exact none_
+  unfold iface.InterfaceOf.configure at configured
+  obtain ⟨⟨applied, _⟩, stack, made⟩ := Library.bind_ok_inv configured
+  cases applied with
+  | false =>
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj made
+    exact still (congrArg (·.link) (stack_configure_native_refused stack).1)
+  | true =>
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj made
+    exact (stack_configure_keeps_link (P := ToldAll) .address4 .set_ipv4_broadcasts (fun plain told => told.request plain)
+      stack told).none_owed
 
 /-- **Every public call leaves Link with no report for IP that an address is assigned**, on Ethernet. -/
 theorem PublicCall.owes_no_report (call : PublicCall p before after) (reached : PublicReached p before m)
@@ -53,27 +79,15 @@ theorem PublicCall.owes_no_report (call : PublicCall p before after) (reached : 
   case pollIngressSingle ran =>
     obtain ⟨_, _, _, _, _, at_, _⟩ := PublicCall.pollIngressSingle_made (public_poll_step_laws p) reached ran
     exact rests (pulled_ at_)
-  case pollMaintenance ran =>
-    obtain ⟨_, _, _, _, _, ⟨-, at_⟩, _⟩ := PublicCall.pollMaintenance_made (public_poll_step_laws p) reached ran
-    exact rests (pulled_ at_)
   case pollAt ran => exact still (congrArg (·.stack.link) (PollAtRead.of_run ran).2)
   case pollDelay ran => exact still (congrArg (·.stack.link) (PollDelayRead.of_run ran).2)
   case setRoutes ran => exact still (congrArg (·.link) (set_routes_frame ran).1)
   case setIpAddrs ran =>
-    rcases set_ip_addrs_made (StackEffect.set_ip_addrs_ran ran).1 with ⟨-, -, rfl⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, takes, rfl⟩
-    · exact none_
-    rcases takes with ⟨-, rfl, rfl⟩ | ⟨-, configured⟩
-    · exact none_
-    unfold iface.InterfaceOf.configure at configured
-    obtain ⟨⟨applied, _⟩, stack, made⟩ := Library.bind_ok_inv configured
-    cases applied with
-    | false =>
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj made
-      exact still (congrArg (·.link) (stack_configure_native_refused stack).1)
-    | true =>
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj made
-      exact (stack_configure_keeps_link (P := ToldAll) .address4 .set_ipv4_broadcasts (fun plain told => told.request plain)
-        stack told).none_owed
+    obtain ⟨_, gives, ⟨-, rfl, -⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran
+    · exact reached.given_owes_no_report ethernet none_ gives
+    · obtain ⟨_, there⟩ := reached.given gives
+      obtain ⟨_, _, _, _, _, ⟨⟨-, at_⟩, -⟩, _⟩ := public_told_ran (public_poll_step_laws p) there tells
+      exact rests (pulled_ at_)
   case setAnyIp ran =>
     obtain ⟨_, _, ran⟩ := Library.bind_ok_inv (StackEffect.set_any_ip_ran ran).1
     exact still (copied_preserves_layers ran).1

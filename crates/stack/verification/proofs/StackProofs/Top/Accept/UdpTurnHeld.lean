@@ -40,12 +40,17 @@ private theorem polled_of_turn (shown : call.LowerShown seen) {steps : List (IpS
     (made : call.IpSteps steps) {turn : p.TransportTurn} {calls : List (IpCallAt p.R p.MB)}
     (here : ⟨.udp turn, calls⟩ ∈ steps) : ∃ prior, PublicPollQuiet before after seen prior call.Tells := by
   cases call with
-  | poll | pollEgress | pollIngressSingle | pollMaintenance => exact shown
+  | poll | pollEgress | pollIngressSingle => exact shown
   | setIpAddrs =>
-    rcases made with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩
-    · cases here
-    · cases here
-    · simp at here
+    obtain ⟨_, _, _, -, takes, tells, rfl⟩ := made
+    rcases List.mem_append.mp here with here | here
+    · rcases takes with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩
+      · cases here
+      · cases here
+      · simp at here
+    · rcases tells with ⟨-, rfl⟩ | ⟨-, _, -, _, -, rfl⟩
+      · cases here
+      · simp at here
   | _ =>
     first
     | (obtain rfl : steps = [] := made; cases here)

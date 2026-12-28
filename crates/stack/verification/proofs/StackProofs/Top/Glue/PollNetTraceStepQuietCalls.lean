@@ -10,12 +10,12 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- A public call that is no poll, not `setIpAddrs`, and none of the nine calls that have a law of their own
-for what they add at Link and at IP (`syncSockets`, `setAnyIp`, the four group calls, `setReassemblyTimeout`,
+/-- A public call that is no poll, not `setIpAddrs`, and none of the eight calls that have a law of their own
+for what they add at Link and at IP (`setAnyIp`, the four group calls, `setReassemblyTimeout`,
 `setHardwareAddr`, `learnNeighbour4`). -/
 def PublicCall.IsQuietLower {p : PublicProfile} {before after : p.State} : PublicCall p before after → Prop
-  | .poll .. | .pollIngressSingle .. | .pollEgress .. | .pollMaintenance ..
-  | .syncSockets .. | .setIpAddrs .. | .setAnyIp ..
+  | .poll .. | .pollIngressSingle .. | .pollEgress ..
+  | .setIpAddrs .. | .setAnyIp ..
   | .joinGroup4 .. | .joinGroup6 .. | .leaveGroup4 .. | .leaveGroup6 ..
   | .setReassemblyTimeout .. | .setHardwareAddr .. | .learnNeighbour4 .. => False
   | _ => True
@@ -25,8 +25,8 @@ theorem PublicCall.Saw.no_lower {p : PublicProfile} {before after : p.State} {ca
     {m next : PublicModel p} {seen : List (PublicObservation p)} (saw : call.Saw m next seen)
     (quiet : call.IsQuietLower) :
     PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen = [] := by
-  have noPoll : call.isPoll = false := by cases call <;> first | rfl | exact (quiet : False).elim
-  rcases saw.cases noPoll with ⟨_, rfl, _⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨record, _, _, rfl⟩ | set | made
+  have still : call.handsUp = false := by cases call <;> first | rfl | exact (quiet : False).elim
+  rcases saw.cases still with ⟨_, rfl, _⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨record, _, _, rfl⟩ | set | made
   · exact ⟨rfl, rfl⟩
   · exact tcpRanSeen_lower _ _
   · cases record <;> exact ⟨(udpRan_seen_others _ _).1, (udpRan_seen_others _ _).2.2.1⟩

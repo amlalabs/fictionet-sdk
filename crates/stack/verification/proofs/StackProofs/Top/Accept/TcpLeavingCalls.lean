@@ -173,23 +173,23 @@ theorem _root_.StackGlue.Poll.PublicReached.leaving_kept (reached : PublicReache
       TcpLeavingKept p.tcp after.sockets.tcp :=
     moved.leaving_kept entries laws (reached.tcpTableKept table call).seated
       (fun off _ _ slot => TcpTop.reports_none later.tcp.1 off slot) kept
-  cases isPoll : polls (shownBy call) with
-  | true => exact moved (reached.tcp_polled call isPoll).choose_spec
+  cases up : setsTcpClock (shownBy call) with
+  | true => exact moved (reached.tcp_polled call up).choose_spec
   | false =>
-    have marks := (StackAcceptJoin.tcpTable_kept call isPoll).marks
+    have marks := (StackAcceptJoin.tcpTable_kept call up).marks
     have on {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64)
         (same : TcpCallKept p.tcp handle before.sockets.tcp after.sockets.tcp)
         (frame : ∀ slot, (∀ at_, sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_) →
           slot ≠ at_) → TcpSlotFrame p.tcp slot before.sockets.tcp after.sockets.tcp) :=
       kept.call table.seated table.ready.entries minted entries same marks frame
     cases call with
-    | poll | pollIngressSingle | pollEgress | pollMaintenance => cases isPoll
-    | syncSockets _ ran => exact moved (sync_sockets_polled ran)
+    | poll | pollIngressSingle | pollEgress => cases up
     | setAnyIp _ _ _ ran => exact moved (sync_sockets_polled (StackEffect.set_any_ip_ran ran).2.2)
-    | setIpAddrs _ _ _ _ ran =>
-      obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
+    | setIpAddrs _ answer _ _ ran =>
+      obtain rfl : answer = false := up
+      obtain ⟨_, -, ⟨-, -, rfl⟩ | ⟨no, -⟩⟩ := StackEffect.set_ip_addrs_ran ran
       · exact kept
-      · exact moved (sync_sockets_polled syncs)
+      · cases no
     | learnNeighbour4 _ _ _ _ ran => exact moved (unblocked_polled (interface_learn_neighbour4_told ran))
     | addTcp _ _ ran => exact kept.add_tcp entries ran
     | removeTcp _ _ _ _ ran => exact kept.remove_tcp ran

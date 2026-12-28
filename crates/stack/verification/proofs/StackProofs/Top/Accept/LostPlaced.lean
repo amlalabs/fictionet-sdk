@@ -247,6 +247,27 @@ private theorem refused_by_rule (c : CallRan o s n call m next seen entries call
   obtain ⟨_, _, _, _, step⟩ := LinkMtu.runs_mem runs (List.mem_append_right _ there)
   exact ⟨_, (refusable step asked told device).1⟩
 
+/-- Where IP has a segment as refused in a call that hands up what the layers owe, the call is a poll: in a list of
+addresses that is taken no transport asks IP to send. -/
+private theorem poll_of_refused (saw : call.Saw m next seen) (there : PublicReached p after next) (up : call.handsUp = true)
+    {why : StackBoundary.SendRefusal} {pair : Lookup.Pair HostForm.Address} {hop : List UInt8}
+    (refused : IpRefused m.base.ipCfg (PublicObservation.ipSteps seen) why pair hop) : call.isPoll = true := by
+  obtain ⟨e, here, _, _, _, asked, -⟩ := refused
+  cases call with
+  | poll | pollEgress | pollIngressSingle => rfl
+  | setIpAddrs =>
+    obtain ⟨_, _, _, _, gives, gave, rfl, ⟨rfl, -⟩ | ⟨rfl, told⟩⟩ := saw.addresses
+    · cases up
+    rw [PublicObservation.ipSteps_append] at here
+    rcases List.mem_append.mp here with here | here
+    · rcases gave.ipShown gives with ⟨-, none_⟩ | ⟨-, _, _, one⟩
+      · rw [none_] at here; cases here
+      · rw [one] at here; simp only [commitEvents, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at here
+        rcases here with rfl | rfl <;> cases asked
+    · rw [← gave.follows.base] at asked
+      exact (no_request_above told.reached there told.follows told.unasked here asked).elim
+  | _ => cases up
+
 /-- **Every call keeps it.** -/
 theorem CallRan.lostPlaced (c : CallRan o s n call m next seen entries calls items g r step) (placed : LostPlaced s r) :
     LostPlaced s (r.and (recordsSeen seen items)) := by
@@ -258,42 +279,38 @@ theorem CallRan.lostPlaced (c : CallRan o s n call m next seen entries calls ite
     rcases split here with old | new
     · obtain ⟨hop, ip, cooled⟩ := placed.away nm pair tx more old
       exact ⟨hop, ip.mono (List.subset_append_left ..), cooled.more _⟩
-    cases polls : call.isPoll with
-    | false => exact nomatch c.saw.onlyAborts polls _ new
+    cases up : call.handsUp with
+    | false => exact nomatch c.saw.onlyAborts up _ new
     | true =>
-      obtain ⟨kept, -⟩ := c.saw.poll_kept polls
-      obtain ⟨hop, _, ip, link⟩ := kept.placed.refused nm pair tx more true _ _ new rfl (.inl rfl)
+      obtain ⟨hop, _, ip, link⟩ := (c.saw.handed_up up).1.placed.refused nm pair tx more true _ _ new rfl (.inl rfl)
+      obtain ⟨kept, -⟩ := c.saw.poll_kept (poll_of_refused c.saw c.there up ip)
       refine ⟨hop, c.stood.with_.holds.ip ▸ ip.mono (List.subset_append_right ..), ?_⟩
       cases remote : pair.remoteSocket.address with
       | v4 =>
         obtain ⟨some_, four⟩ := asked_with_address c kept.addressing ip remote
         exact refused_in_poll c kept.linkNormal four some_ link
       | v6 =>
-        have quiet : ∀ e ∈ PublicObservation.linkSteps seen, e.request6 = none := fun e here => by
-          obtain ⟨own, rfl⟩ := kept.linkNormal e here
-          have plain := c.there.link_own_sets_nothing (own := own)
-            (c.ordered.valid.follows.linkLog ▸ List.mem_append_right _ here)
-          cases own <;> first | rfl | exact (plain (by simp)).elim
+        have quiet : ∀ e ∈ PublicObservation.linkSteps seen, e.request6 = none := fun e here =>
+          request6_of_normal c.there c.ordered.valid.follows here (kept.linkNormal e here)
         exact refused_in_poll6 c kept.linkNormal quiet (c.hop6 ip remote)
           (asked_with_address6 c kept.addressing quiet ip remote) link
   · intro e here pair tx large
     rcases split here with old | new
     · exact placed.large e old pair tx large
-    cases polls : call.isPoll with
+    cases up : call.handsUp with
     | false =>
       rcases large with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ <;>
-        exact nomatch c.saw.onlyAborts polls _ new
+        exact nomatch c.saw.onlyAborts up _ new
     | true =>
-      obtain ⟨kept, -⟩ := c.saw.poll_kept polls
-      exact c.stood.with_.holds.ip ▸ kept.placed.large e new pair tx large
+      exact c.stood.with_.holds.ip ▸ (c.saw.handed_up up).1.placed.large e new pair tx large
   · intro nm pair tx more why lost here unreachable
     rcases split here with old | new
     · exact placed.reached nm pair tx more why lost old unreachable
-    cases polls : call.isPoll with
-    | false => exact nomatch c.saw.onlyAborts polls _ new
+    cases up : call.handsUp with
+    | false => exact nomatch c.saw.onlyAborts up _ new
     | true =>
-      obtain ⟨kept, -⟩ := c.saw.poll_kept polls
-      obtain ⟨_, _, -, link⟩ := kept.placed.refused nm pair tx more lost why _ new unreachable (.inr rfl)
+      obtain ⟨_, _, ip, link⟩ := (c.saw.handed_up up).1.placed.refused nm pair tx more lost why _ new unreachable (.inr rfl)
+      obtain ⟨kept, -⟩ := c.saw.poll_kept (poll_of_refused c.saw c.there up ip)
       obtain ⟨_, refused⟩ := refused_by_rule c kept.linkNormal link
       exact never_unreachable refused
 

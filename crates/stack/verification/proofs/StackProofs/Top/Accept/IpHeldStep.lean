@@ -21,9 +21,9 @@ open StackGlue.Poll
 
 variable {p : PublicProfile}
 
-/-- After an accepted `set_ip_addrs` IP has only addresses the interface shows. When the interface held the addressing
+/-- When the interface has taken a list of addresses, IP has only addresses the interface shows. When the interface held the addressing
 already, IP had only those before (`held`). -/
-private theorem set_ip_addrs_held {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
+theorem set_ip_addrs_held {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {cidrs : Slice fictionet_core.addresses.Cidr} {next : p.Iface}
     (ran : iface.InterfaceOf.give_ip_addrs before.ifaceState cidrs = ok (true, next))
     (held : InterfaceHolds before.ifaceState next.cx.addressing →
@@ -54,17 +54,13 @@ theorem PublicCall.commits_held {before after : p.State} (call : PublicCall p be
     rw [same, ← quiet.addressing] at held
     exact held.commit
   cases call with
-  | poll | pollEgress | pollIngressSingle | pollMaintenance => exact polled shown
-  | setIpAddrs _ answer _ _ ran =>
-    obtain ⟨-, -, refused, accepted⟩ := shown
-    cases answer with
-    | false => rw [(refused rfl).2] at here; cases here
-    | true =>
-      rcases accepted rfl with ⟨-, -, none_⟩ | ⟨other, _, _, one⟩
-      · rw [none_] at here; cases here
-      rw [one] at here
-      obtain rfl : change = _ := by simpa [commitEvents] using here
-      exact (set_ip_addrs_held reached (StackEffect.set_ip_addrs_ran ran).1 fun holds => absurd holds other).commit
+  | poll | pollEgress | pollIngressSingle => exact polled shown
+  | setIpAddrs =>
+    obtain ⟨_, gives, context, other, rfl⟩ := PublicCall.commit_given shown here
+    have held := (set_ip_addrs_held reached gives fun holds => absurd holds other).commit
+      (before := clocked before.ifaceState.stack)
+    rw [← context] at held
+    exact held
   | setHardwareAddr | learnNeighbour4 => obtain ⟨ip, -⟩ := shown; rw [ip] at here; cases here
   | _ => obtain ⟨-, ip⟩ := shown; rw [ip] at here; simp at here
 
@@ -73,21 +69,25 @@ theorem HeldIn.step {before after : p.State} {call : PublicCall p before after} 
     {seen : List (PublicObservation p)}
     (held : HeldIn before.ifaceState.stack.ip (heldBy before.ifaceState.cx.addressing))
     (reached : PublicReached p before m) (addresses : AddressesHeld before.ifaceState.cx)
-    (valid : call.Valid p m next seen) (there : PublicReached p after next) (shown : call.LowerShown seen) :
+    (valid : call.Valid p m next seen) (there : PublicReached p after next) (saw : call.Saw m next seen) :
     HeldIn after.ifaceState.stack.ip (heldBy after.ifaceState.cx.addressing) := by
   by_cases gave : ∃ asked, shownBy call = .addresses asked true
   · obtain ⟨asked, gave⟩ := gave
     cases call <;> simp only [shownBy, ProgramCall.addresses.injEq, reduceCtorEq] at gave
-    case setIpAddrs answer next _ ran =>
+    case setIpAddrs =>
       obtain ⟨-, rfl⟩ := gave
-      exact set_ip_addrs_held reached (StackEffect.set_ip_addrs_ran ran).1 fun _ => held
+      obtain ⟨_, _, _, _, gives, -, -, ⟨no, -⟩ | ⟨-, told⟩⟩ := saw.addresses
+      · cases no
+      rw [told.kept.addressing]
+      exact (set_ip_addrs_held reached gives fun _ => held).carried told.reached there told.follows.base told.follows.ipLog
+        fun change here => nomatch (give_ip_addrs_applies gives).symm.trans (told.kept.commitOfRoutes change here).1
   · have same : heldBy after.ifaceState.cx.addressing = heldBy before.ifaceState.cx.addressing := by
       funext v6
       rw [call.addresses_after addresses v6]
       split
       · exact absurd ⟨_, ‹_›⟩ gave
       · rfl
-    have commits := PublicCall.commits_held call reached shown
+    have commits := PublicCall.commits_held call reached saw.lowerShown
     rw [same] at commits ⊢
     exact held.carried reached there valid.follows.base valid.follows.ipLog commits
 

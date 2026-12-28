@@ -64,14 +64,14 @@ theorem before_egress_ip_along {start : State} (along : IpAlong tcp udp start.if
   cases rest with
   | regular firstPull rx pull =>
     obtain ⟨frames, trace, there⟩ := receive_frames_along along ((receive_frames_loop_iff ..).1 rx) ((pull_phase_keeps_medium tcp udp firstPull).trans on)
-      (fun _ => branch) ((pull_phase_keeps_ip_property (along.quiet _) tcp udp firstPull).1 configured)
-    exact ⟨frames, trace, (pull_phase_keeps_ip_property (along.quiet _) tcp udp pull).1 there⟩
+      (fun _ => branch) ((pull_phase_keeps_ip_property (along.quiet _).toIpPullKeeper tcp udp firstPull).1 configured)
+    exact ⟨frames, trace, (pull_phase_keeps_ip_property (along.quiet _).toIpPullKeeper tcp udp pull).1 there⟩
   | bootstrap _ firstPull _ acquire rx clear lastPull _ =>
     obtain ⟨frames, trace, there⟩ := receive_frames_along along ((receive_frames_loop_iff ..).1 rx)
       ((set_acquiring4_keeps_medium acquire).trans ((pull_phase_keeps_medium tcp udp firstPull).trans on)) nofun
       (set_acquiring4_keeps_ip_property (along.quiet _) acquire
-        ((pull_phase_keeps_ip_property (along.quiet _) tcp udp firstPull).1 configured))
-    exact ⟨frames, trace, (pull_phase_keeps_ip_property (along.quiet _) tcp udp lastPull).1
+        ((pull_phase_keeps_ip_property (along.quiet _).toIpPullKeeper tcp udp firstPull).1 configured))
+    exact ⟨frames, trace, (pull_phase_keeps_ip_property (along.quiet _).toIpPullKeeper tcp udp lastPull).1
       (set_acquiring4_keeps_ip_property (along.quiet _) clear there)⟩
 
 /-- **`poll` goes along the frames it read.** -/
@@ -106,12 +106,12 @@ theorem poll_ingress_single_ip_along {start out : State} (along : IpAlong tcp ud
   have first : I read asked.ifaceState.stack.ip ∧ asked.ifaceState.stack.link.medium = start.ifaceState.stack.link.medium := by
     cases entry with
     | matched _ pull | regular _ _ _ pull | acquiring _ _ _ pull _ =>
-      exact ⟨(pull_phase_keeps_ip_property (along.quiet _) tcp udp pull).1 configured,
+      exact ⟨(pull_phase_keeps_ip_property (along.quiet _).toIpPullKeeper tcp udp pull).1 configured,
         (pull_phase_keeps_medium tcp udp pull).trans on⟩
   cases receive with
   | empty _ => simpa using first.1
   | @frame _ _ _ entered delivered cleared _ _ _ _ _ _ _ _ _ _ enter deliver leave _ pull _ _ =>
-    refine (pull_phase_keeps_ip_property (along.quiet _) tcp udp pull).1 ?_
+    refine (pull_phase_keeps_ip_property (along.quiet _).toIpPullKeeper tcp udp pull).1 ?_
     change I _ cleared.ip
     have into : I read entered.ip ∧ entered.link.medium = start.ifaceState.stack.link.medium := by
       split at enter

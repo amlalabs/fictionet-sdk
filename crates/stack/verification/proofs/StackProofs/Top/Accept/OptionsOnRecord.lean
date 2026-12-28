@@ -95,9 +95,9 @@ end Given
 variable {p : PublicProfile} {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
   {seen : List (PublicObservation p)}
 
-/-- The host calls of a call that is no poll, on TCP's record. After a SET come only SETs, and a connection that refused
+/-- The host calls of a call in which the layers hand nothing up, on TCP's record. After a SET come only SETs, and a connection that refused
 one is over after the call. -/
-theorem _root_.StackGlue.Poll.PublicCall.Saw.madeCalls (saw : call.Saw m next seen) (noPoll : call.isPoll = false)
+theorem _root_.StackGlue.Poll.PublicCall.Saw.madeCalls (saw : call.Saw m next seen) (still : call.handsUp = false)
     (reached : PublicReached p before m) (kept : PublicTcpTableKept p before.sockets.tcp) :
     ∃ made, PublicObservation.tcps seen = tcpHostEvents made ∧
       CallsOnRecord m.tcpLog made (PublicObservation.tcpSteps seen) ∧ SetsLast made ∧
@@ -112,7 +112,8 @@ theorem _root_.StackGlue.Poll.PublicCall.Saw.madeCalls (saw : call.Saw m next se
   have whole := saw
   cases saw with
   | nothing | receiveLimit => exact none_ rfl rfl
-  | poll _ polls => cases noPoll.symm.trans polls
+  | poll _ polls => exact nomatch still.symm.trans (PublicCall.handsUp_of_poll polls)
+  | taken => cases still
   | tcp _ made named steps _ _ onRecord _ ran =>
     have last := named.sets_last kept
     refine ⟨made, congrArg Records.tcpEvents (recordsSeen_tcpRanSeen steps made), by rwa [tcpRanSeen_tcpSteps], last, ?_⟩
@@ -126,33 +127,27 @@ theorem _root_.StackGlue.Poll.PublicCall.Saw.madeCalls (saw : call.Saw m next se
     have quiet := whole.udp_noTcp (by cases call <;> first | rfl | exact (named : False).elim)
     exact none_ quiet.1 quiet.2
   | setting _ _ _ _ named =>
-    have quiet := quiet_of_saw (by cases call <;> first | rfl | exact (named : False).elim) whole
-    exact none_ quiet.tcpSteps quiet.tcps
+    exact none_ named.quiet.tcpSteps named.quiet.tcps
 
-/-- A poll makes no call of TCP's user. -/
-theorem _root_.StackGlue.Poll.PublicCall.Saw.noTcpCall (saw : call.Saw m next seen) (polled : call.isPoll = true) :
-    NoTcpCall (PublicObservation.tcps seen) := by
-  cases saw with
-  | poll _ _ _ _ _ kept =>
-    exact ⟨fun _ here => kept.noUserCall _ here trivial, fun _ here => kept.noUserCall _ here trivial⟩
-  | receiveLimit => exact nomatch (show false = true from polled)
-  | nothing _ free => cases call <;> first | exact nomatch (show false = true from polled) | exact nomatch (show false = true from free)
-  | tcp _ _ named | udp _ _ _ named | made _ _ _ _ named | setting _ _ _ _ named =>
-    cases call <;> first | exact (named : False).elim | exact nomatch (show false = true from polled)
+/-- Where the layers hand up what they owe, TCP's user makes no call. -/
+theorem _root_.StackGlue.Poll.PublicCall.Saw.noTcpCall (saw : call.Saw m next seen) (up : call.handsUp = true) :
+    NoTcpCall (PublicObservation.tcps seen) :=
+  have kept := (saw.handed_up up).1
+  ⟨fun _ here => kept.noUserCall _ here trivial, fun _ here => kept.noUserCall _ here trivial⟩
 
 variable {s : Settings} {n : Nat} {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)}
   {items : List UdpItem} {g : Program} {r : Records} {step : Step}
 
 /-- So it puts nothing on record as given to a connection. -/
-theorem CallRan.poll_gives_nothing (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
-    (polled : call.isPoll = true) (nm : Nat) : TcpTop.givenOn (recordOf (recordsSeen seen items) nm) = [] :=
+theorem CallRan.handing_up_gives_nothing (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
+    (up : call.handsUp = true) (nm : Nat) : TcpTop.givenOn (recordOf (recordsSeen seen items) nm) = [] :=
   have with_ := c.stood.with_
   TcpTop.no_given_entry (tcpRel_of_reached with_.reached with_.records with_.holds)
-    (tcpRel_of_reached c.there c.records c.holds) (c.saw.noTcpCall polled).calls nm
+    (tcpRel_of_reached c.there c.records c.holds) (c.saw.noTcpCall up).calls nm
 
 #print axioms given_goes_on
 #print axioms PublicCall.Saw.madeCalls
 #print axioms PublicCall.Saw.noTcpCall
-#print axioms CallRan.poll_gives_nothing
+#print axioms CallRan.handing_up_gives_nothing
 
 end StackAccept

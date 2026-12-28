@@ -58,10 +58,13 @@ structure LowerAlone (lhe : List PollLinkEv) (ihe : List IpEv) : Prop where
   ups : ups (unlesson ipLessonCall ipLessonAnswer ihe) = []
   aboves : aboves (unlesson ipLessonCall ipLessonAnswer ihe) = []
 
-/-- No transport gave IP a unit in it. -/
-theorem LowerAlone.units {m next : PublicModel p} {lhe : List PollLinkEv} {ihe : List IpEv} (alone : LowerAlone lhe ihe)
-    (events : next.ipEvents = m.ipEvents ++ ihe) : next.transportUnits = m.transportUnits :=
-  PublicModel.units_of_events events (by unfold writtenUnitsAbove; rw [alone.aboves]; rfl)
+/-- No transport asked IP to send in it. -/
+theorem LowerAlone.unasked {m next : PublicModel p} {lhe : List PollLinkEv} {ihe : List IpEv} (alone : LowerAlone lhe ihe)
+    (events : next.ipEvents = m.ipEvents ++ ihe) : PublicUnasked m next := by
+  have none_ {asked} (plain : lessonEv ipLessonCall ipLessonAnswer (.above asked : IpEv) = false) : .above asked ∉ ihe :=
+    fun here => List.not_mem_nil (alone.aboves ▸
+      List.mem_filterMap.mpr ⟨_, List.mem_filter.mpr ⟨here, by rw [plain]; rfl⟩, rfl⟩ : asked ∈ [])
+  exact ⟨ihe, events, fun _ _ => none_ rfl, fun _ => none_ rfl⟩
 
 theorem PublicCrossed.lowerWent {s : p.Iface} {m : PublicModel p} {applied : iface.Addressing} {target : U64}
     {le : List LinkConfigEv} {lhe : List PollLinkEv} {ie : List IpNativeRoutedEv} {ihe : List IpEv}

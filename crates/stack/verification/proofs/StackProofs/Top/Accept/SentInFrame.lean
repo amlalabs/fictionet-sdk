@@ -3,6 +3,7 @@ import StackProofs.Top.Accept.SegmentInFrame
 import StackProofs.Top.Accept.StepsWrote
 import StackProofs.Top.Accept.TcpUnits
 import StackProofs.Top.Accept.WrotePacket
+import StackProofs.Top.Glue.PollNetTraceHandsUp
 import StackProofs.Top.Glue.PollNetTraceWriteProducerUnits
 
 /-! # What came of a segment that a call put on TCP's record
@@ -110,7 +111,7 @@ theorem went_of_sent_event (reached : PublicReached p before m) (there : PublicR
     {pair : Lookup.Pair HostForm.Address}
     (entry : .conn nm x ∈ toHostLog (project (PublicObservation.tcpSteps seen)))
     (sent : x.ev = .entry (.sent tx more)) (ends : x.pair = some pair) :
-    (TcpSettleEv.base (.host (.conn nm x)) ∈ PublicObservation.tcpSteps seen ∧ call.isPoll = true ∧
+    (TcpSettleEv.base (.host (.conn nm x)) ∈ PublicObservation.tcpSteps seen ∧ call.handsUp = true ∧
       ∃ frame ∈ step.wrote, ∃ request octets, UnitOf pair request octets tx.bytes ∧
         CarriesUnit m.base.medium request octets frame) ∨
       Withheld nm pair tx (PublicObservation.tcpSteps seen) := by
@@ -120,11 +121,11 @@ theorem went_of_sent_event (reached : PublicReached p before m) (there : PublicR
       cases step <;> simp_all [TcpSettleEv.toBase]
     obtain ⟨_, _, ev⟩ := x
     cases sent; cases ends
-    cases polls : call.isPoll with
-    | false => exact nomatch saw.onlyAborts polls _ here
+    cases up : call.handsUp with
+    | false => exact nomatch saw.onlyAborts up _ here
     | true =>
       obtain ⟨request, octets, crossed, source, destination, protocol, -, -, -, -, -, octets⟩ :=
-        (saw.poll_kept polls).1.placed.gave _ here _ (List.mem_singleton_self _)
+        (saw.handed_up up).1.placed.gave _ here _ (List.mem_singleton_self _)
       obtain ⟨frame, wrote, carries⟩ := frame_of_unit reached there ordered ran crossed
       exact .inl ⟨event, rfl, frame, wrote, request, _, ⟨protocol, source, destination, octets⟩, carries⟩
   · exact .inr back

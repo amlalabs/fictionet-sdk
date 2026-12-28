@@ -6,7 +6,7 @@ import LinkLayer.Top.Learn
 
 /-! # The public neighbour call needs no premise at any state of an interface
 
-`InterfaceStep` lists the public calls on an interface. A sequence of them is
+`InterfaceStep` lists the public calls on an interface but `set_ip_addrs`. A sequence of them is
 the transitive closure, and each poll brings its own sockets, device and time.
 After any sequence from `InterfaceOf.new`, on Ethernet or bare IP,
 `learn_neighbour4` returns and does what `LinkLearn.Learned` says. -/
@@ -20,10 +20,8 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- One public call on an interface. -/
+/-- One public call on an interface but `set_ip_addrs`, which configures and then tells the sockets. -/
 inductive InterfaceStep (before : iface.InterfaceOf R MB) : iface.InterfaceOf R MB → Prop where
-  | configure {after : iface.InterfaceOf R MB} {addressing applied}
-      (ran : iface.InterfaceOf.configure before addressing = ok (applied, after)) : InterfaceStep before after
   /-- A call that goes to the stack. -/
   | stack {stack : Stack R MB} (call : StackStep before.stack stack) : InterfaceStep before { before with stack }
   /-- Any other call that leaves the link: the reads. -/
@@ -47,17 +45,10 @@ inductive InterfaceStep (before : iface.InterfaceOf R MB) : iface.InterfaceOf R 
       {answer : iface.PollResult} {out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
       (ran : iface.egress.InterfaceOf.poll_egress driver tcp udp before timestamp dev set =
         ok (answer, out.toTuple)) : InterfaceStep before out.ifaceState
-  | poll_maintenance {TM UM TE UE B G C O U P Rows Addr : Type}
-      {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-      {after : iface.InterfaceOf R MB} {timestamp : time.Instant}
-      {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-      (ran : iface.InterfaceOf.poll_maintenance tcp udp before timestamp set = ok (after, set')) :
-      InterfaceStep before after
 
 theorem InterfaceStep.keeps_linkCalled {before after : iface.InterfaceOf R MB} (step : InterfaceStep before after)
     (ready : IfaceLinkCalled before) : IfaceLinkCalled after := by
   cases step with
-  | configure ran => exact iface_configure_linkCalled ran ready
   | stack call => exact call.keeps_linkCalled ready
   | untouched same => unfold IfaceLinkCalled; rw [same]; exact ready
   | @poll _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ dev set _ _ ran =>
@@ -66,7 +57,6 @@ theorem InterfaceStep.keeps_linkCalled {before after : iface.InterfaceOf R MB} (
     exact poll_ingress_single_linkCalled (start := ⟨before, dev, set⟩) ran ready
   | @poll_egress _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ dev set _ _ ran =>
     exact poll_egress_linkCalled (start := ⟨before, dev, set⟩) ran ready
-  | poll_maintenance ran => exact poll_maintenance_linkCalled ran ready
 
 /-- Any sequence of public calls on a new interface is a sequence of calls on its link. -/
 theorem interface_history_linkCalled {D : Type} {driver : device.Device D} {address sources ports ipv4Ids}

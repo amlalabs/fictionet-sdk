@@ -67,7 +67,7 @@ theorem commits_asked {before after : p.State} {call : PublicCall p before after
   rw [← Library.ok_inj shown.addressing]
   have low := saw.lowerShown
   cases call <;> simp only [PublicCall.LowerShown] at low
-  case poll | pollEgress | pollIngressSingle | pollMaintenance =>
+  case poll | pollEgress | pollIngressSingle =>
     obtain ⟨_, low⟩ := low
     obtain ⟨-, timed, _, _, at_, due, same, -, rfl⟩ := low.commitOfRoutes change here
     obtain ⟨accepted, run⟩ := native_interface_routes_due_of_run due
@@ -75,21 +75,15 @@ theorem commits_asked {before after : p.State} {call : PublicCall p before after
     obtain ⟨rfl, -⟩ := held.routes_due at_.lower.tablesReady run
     have asked := at_.lower.commitAsked held.shown.2.four run.native
     rwa [same.trans low.addressing.symm] at asked
-  case setIpAddrs cidrs answer next _ ran =>
-    cases answer with
-    | false => rw [(low.2.2.1 rfl).2] at here; cases here
-    | true =>
-      rcases low.2.2.2 rfl with ⟨-, -, none_⟩ | ⟨other, _, _, one⟩
-      · rw [none_] at here; cases here
-      rw [one] at here
-      obtain rfl : change = _ := by simpa [commitEvents] using here
-      have gives := (StackEffect.set_ip_addrs_ran ran).1
-      rcases set_ip_addrs_made gives with ⟨-, no, -⟩ | ⟨_, _, _, _, _, _, _, listed, split, fits, routed, -, -⟩
-      · cases no
-      obtain ⟨shown, native⟩ := set_ip_addrs_shown gives listed split routed
-      change CommitAsked next.cx.addressing _
-      rw [shown] at other ⊢
-      exact reached.lower.commitAsked fits.1 (native other)
+  case setIpAddrs next _ _ =>
+    obtain ⟨_, gives, context, other, rfl⟩ := PublicCall.commit_given saw.lowerShown here
+    rcases set_ip_addrs_made gives with ⟨-, no, -⟩ | ⟨_, _, _, _, _, _, _, listed, split, fits, routed, -, -⟩
+    · cases no
+    obtain ⟨shown, native⟩ := set_ip_addrs_shown gives listed split routed
+    change CommitAsked next.cx.addressing _
+    rw [context, shown]
+    rw [shown] at other
+    exact reached.lower.commitAsked fits.1 (native other)
   case setHardwareAddr | learnNeighbour4 => rw [low.1] at here; cases here
   all_goals
     rw [low.2] at here

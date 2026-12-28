@@ -110,10 +110,10 @@ theorem poll_ingress_single (frame : TcpPhaseFrame tcp I)
   | empty _ _ finish _ => have ended := ends finish asked; exact ended
   | frame _ _ _ deliver _ _ pull finish _ => exact ends finish (frame.pull_phase pull (frame.deliver_frame deliver asked))
 
-theorem poll_maintenance (frame : TcpPhaseFrame tcp I) {s s' : iface.InterfaceOf R MB} {ss after : Socks}
-    {timestamp : time.Instant} (run : iface.InterfaceOf.poll_maintenance tcp udp s timestamp ss = ok (s', after))
+theorem tell_ip_addrs (frame : TcpPhaseFrame tcp I) {s s' : iface.InterfaceOf R MB} {ss after : Socks}
+    (run : iface.InterfaceOf.tell_ip_addrs tcp udp s ss = ok (s', after))
     (held : I ss.tcp) : I after.tcp := by
-  obtain ⟨_, _, _, _, _, -, -, told, pull⟩ := poll_maintenance_ran run
+  obtain ⟨_, _, told, pull⟩ := tell_ip_addrs_ran run
   exact frame.pull_phase pull (frame.sync_sockets told (frame.clocked _ _ held))
 
 end TcpPhaseFrame
@@ -144,6 +144,6 @@ end TcpPollFrame
 #print axioms TcpPollFrame.poll
 #print axioms TcpPollFrame.poll_egress
 #print axioms TcpPhaseFrame.poll_ingress_single
-#print axioms TcpPhaseFrame.poll_maintenance
+#print axioms TcpPhaseFrame.tell_ip_addrs
 
 end StackGlue.Poll

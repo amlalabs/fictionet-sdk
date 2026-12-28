@@ -172,17 +172,19 @@ theorem _root_.StackGlue.Poll.PublicCall.keeps_lookups_over {m : PublicModel p} 
     obtain ⟨_, _, _, _, _, _, _, _, _, run⟩ := (standalone_egress_run_iff ..).mp ran
     rw [run.final]; exact run.loop.lookups_over
   case pollIngressSingle ran => exact (lookups_over_intake p).poll_ingress_single (lookups_over_entered over) ran
-  case pollMaintenance ran => exact (lookups_over_intake p).poll_maintenance (lookups_over_entered over) ran
-  case syncSockets => exact over
   case setIpAddrs ran =>
-    obtain ⟨gives, -⟩ := StackEffect.set_ip_addrs_ran ran
-    rcases set_ip_addrs_made gives with ⟨-, -, rfl⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, ⟨-, rfl, rfl⟩ | ⟨-, takes⟩, rfl⟩
-    · exact over
-    · exact over
-    · unfold iface.InterfaceOf.configure at takes
-      obtain ⟨⟨applied, _⟩, ran, made⟩ := Library.bind_ok_inv takes
-      have same := configured ran
-      cases applied <;> cases Library.ok_inj made <;> exact same.trans over
+    obtain ⟨given, gives, told⟩ := StackEffect.set_ip_addrs_ran ran
+    have taken : given.stack.lookups = .Last := by
+      rcases set_ip_addrs_made gives with ⟨-, -, rfl⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, ⟨-, rfl, rfl⟩ | ⟨-, takes⟩, rfl⟩
+      · exact over
+      · exact over
+      · unfold iface.InterfaceOf.configure at takes
+        obtain ⟨⟨applied, _⟩, ran, made⟩ := Library.bind_ok_inv takes
+        have same := configured ran
+        cases applied <;> cases Library.ok_inj made <;> exact same.trans over
+    rcases told with ⟨-, rfl, -⟩ | ⟨-, tells⟩
+    · exact taken
+    · exact (lookups_over_intake p).tell_ip_addrs taken tells
   case setAnyIp ran =>
     obtain ⟨sets, -, -⟩ := StackEffect.set_any_ip_ran ran
     unfold Stack.set_any_ip at sets

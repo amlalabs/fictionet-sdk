@@ -5,8 +5,8 @@ import StackProofs.Top.Glue.PollPublicPollJoinParts
 
 /-! # Quiet Link and IP event predicate for public poll steps
 
-Every step inside a poll (`poll`, `pollEgress`, `pollIngressSingle`,
-`pollMaintenance`) leaves `cx.addressing` unchanged, never turns a clean
+Every step inside a poll (`poll`, `pollEgress`, `pollIngressSingle`), or in
+what new addresses tell the sockets and IP, leaves `cx.addressing` unchanged, never turns a clean
 `changed = false` interface dirty, emits no IP setting event and only normal Link
 events, and attributes every IP configuration commit to a deferred `routes_due` call.
 Such a configuration has the addresses Link holds, so it sets nothing there.

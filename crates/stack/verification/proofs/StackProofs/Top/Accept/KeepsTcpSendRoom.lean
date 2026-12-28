@@ -95,7 +95,7 @@ theorem keepsProgram_tcpSendRoom_ok (handle : sockets.TcpHandle) (minted : handl
   have told_ := tells.1
   rw [said] at told_
   obtain rfl : told = { g with room := put g.room handle written.val } := told_.2.2.2.2
-  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
+  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, setsTcpClock, said, shownBy, polls] using clock
   have call : TcpSendRoomCall p.tcp before.sockets.tcp handle written (.Ok lent) (back (.Ok written)) :=
     .of_run p.storage.tcpEntries ran
   obtain ⟨_, _, _, _, _, _, _, _, rowsHeld⟩ := call.filled p.storage.tcpLayer
@@ -159,7 +159,7 @@ theorem keepsProgram_tcpSendRoom_refused (handle : sockets.TcpHandle) (minted : 
   have told_ := tells.1
   rw [said] at told_
   obtain rfl : told = { g with room := put g.room handle [] } := told_.2.1
-  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
+  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, setsTcpClock, said, shownBy, polls] using clock
   have call := TcpSendRoomCall.of_run p.storage.tcpEntries (written := written) ran
   have none_ : g.room handle = [] := by
     by_contra some_

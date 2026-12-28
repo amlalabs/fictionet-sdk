@@ -86,8 +86,9 @@ structure WaitsForRest (s : Lo.State) : Prop where
   udp : s.sockets.udp.count = 0#usize
 
 /-- The sockets told of the address: still none, and nothing owed. -/
-private structure SyncedIdle (row : RoutedUdpRow) (ss : AppVecSockets) : Prop where
+structure ToldIdle (row : RoutedUdpRow) (ss : AppVecSockets) : Prop where
   rows : ss.udp.udp.rows.slice.val = [row, row]
+  empty : row.tx.len = 0#usize
   tcpDeferred : ss.tcp.host.deferred_mask = 0#u8
   tcpReports : ss.tcp.host.reports_owed = false
   udpDeferred : ss.udp.udp.deferred_at = core.num.U64.MAX
@@ -95,6 +96,30 @@ private structure SyncedIdle (row : RoutedUdpRow) (ss : AppVecSockets) : Prop wh
   tcpIdle : OwnedTcpIdle ss.tcp.host
   tcpFacade : ss.tcp.pending = false ∧ ss.tcp.room_given = false
   udpCount : ss.udp.count = 0#usize
+
+/-- `set_ip_addrs` that gives a new interface the loopback's address leaves new sockets with nothing to do. -/
+theorem StandardOwnedSocketStart.set_ip_addrs {fresh next : iface.InterfaceOf 7172#usize standardMessages} {id : U32}
+    {tcpKey udpKey : Std.Array U8 32#usize} {mtu : U32} {ss : AppVecSockets}
+    (set : StandardOwnedSocketStart id tcpKey udpKey mtu ss)
+    (gives : iface.InterfaceOf.give_ip_addrs fresh bareIpLoopbackCidrs = ok (true, next))
+    (source : next.stack.sources = (bareIpLoopbackCidr.address, 0#u128)) (sizes : next.stack.sizes = (1480#usize, 1460#usize))
+    (generation : StackConfigGenMarked next.stack.config_gen) (noNotices : next.stack.link.owed_up_len = 0#usize)
+    (linkLater : next.stack.last_now < next.stack.link_due)
+    (sixCurrent : next.stack.ip.host.six.changes = next.stack.generation) :
+    ∃ told row, iface.InterfaceOf.set_ip_addrs Lo.tcp Lo.udp fresh bareIpLoopbackCidrs ss = ok (true, next, told) ∧
+      told.config_gen = next.stack.config_gen ∧ ToldIdle row told := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, udpCount, _, _, _, _, udpRowsEq, _, _, still⟩ := set
+  obtain ⟨x, rowsNow, addr, empty⟩ : ∃ x : RoutedUdpRow,
+      ss.udp.udp.rows.slice.val = [x, x] ∧ x.address = none ∧ x.tx.len = 0#usize := by
+    rw [udpRowsEq]; exact ⟨_, rfl, rfl, rfl⟩
+  obtain ⟨checked, marked, sync, _, rows⟩ := routed_sync_rows next (clockedSockets ss next.stack.last_now next.clockMicros) x source
+    sizes still.tcpDeferred (by simp [still.generation]) still.udpDeferred rowsNow addr empty
+  have pull := bare_ip_loopback_pull_after_receive next
+    (loopbackTold next (clockedSockets ss next.stack.last_now next.clockMicros) checked marked) _ _ rows empty empty
+    still.udpError still.tcpReports still.tcpDeferred noNotices linkLater sixCurrent
+  exact ⟨_, _, set_ip_addrs_first gives still.generation generation ⟨_, _, sync, pull⟩,
+    (first_sync_current (ss := clockedSockets ss next.stack.last_now next.clockMicros) still.generation generation sync).1, rows, empty, still.tcpDeferred,
+    still.tcpReports, still.udpDeferred, still.udpError, { still.tcpIdle with }, still.tcpFacade, udpCount⟩
 
 /-- The interface gets its address, and then one call takes the fragment in. -/
 theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
@@ -115,19 +140,9 @@ theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : e
   obtain ⟨idle, table⟩ := set_ip_addrs_ip_idle configured (iface_new_given_routes make) made.ip_idle
   have free : 0 < next.stack.ip.reasm.count.val := by rw [table, made.ip_slots]; decide
   -- the sockets, told of the address
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, udpCount, _, _, _, _, udpRowsEq, _, _, still⟩ := set
-  obtain ⟨x, rowsNow, addr, empty⟩ : ∃ x : RoutedUdpRow,
-      ss.udp.udp.rows.slice.val = [x, x] ∧ x.address = none ∧ x.tx.len = 0#usize := by
-    rw [udpRowsEq]; exact ⟨_, rfl, rfl, rfl⟩
-  obtain ⟨told, sync, quietSockets⟩ : ∃ told, iface.InterfaceOf.sync_sockets_slow Lo.tcp Lo.udp next ss = ok told ∧
-      SyncedIdle (routedCheckedRow x) told := by
-    obtain ⟨_, _, sync, _, rows⟩ := routed_sync_rows next ss x source sizes still.tcpDeferred
-      (by rw [still.generation]; decide) still.udpDeferred rowsNow addr empty
-    exact ⟨_, sync, rows, still.tcpDeferred, still.tcpReports, still.udpDeferred, still.udpError, { still.tcpIdle with },
-      still.tcpFacade, udpCount⟩
-  have current := (first_sync_current still.generation generation sync).1
-  refine ⟨fresh, next, told, loopback_new_any loopedDevice make,
-    set_ip_addrs_first configured still.generation generation sync, fun m reached => ?_⟩
+  obtain ⟨told, row, given, current, quietSockets⟩ := set.set_ip_addrs configured source sizes generation noNotices linkLater
+    sixCurrent
+  refine ⟨fresh, next, told, loopback_new_any loopedDevice make, given, fun m reached => ?_⟩
   -- the fragment is for this host, and is kept
   obtain ⟨header, data, fragment, length, from_, dest⟩ := IpLayerTop.looped_fragment
   have taken := reached.ipRel.1.takes_fragment idle free fragment (by rw [length]; decide)
@@ -163,9 +178,9 @@ theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : e
   | regular apart | acquiring apart => exact absurd current apart
   | matched _ pull =>
     generalize clocked : clockedSockets told next.stack.last_now next.clockMicros = synced at pull
-    have idle : SyncedIdle (routedCheckedRow x) synced := by
+    have idle : ToldIdle row synced := by
       rw [← clocked]; exact { quietSockets with tcpIdle := { quietSockets.tcpIdle with } }
-    have pulled := bare_ip_loopback_pull_after_receive next synced _ _ idle.rows empty empty idle.udpError idle.tcpReports idle.tcpDeferred
+    have pulled := bare_ip_loopback_pull_after_receive next synced _ _ idle.rows idle.empty idle.empty idle.udpError idle.tcpReports idle.tcpDeferred
       noNotices linkLater sixCurrent
     obtain ⟨rfl, same⟩ := Library.ok_pair_inj (pulled.symm.trans pull)
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
@@ -183,7 +198,7 @@ theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : e
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (delivered.symm.trans deliver)
       have pulled := bare_ip_loopback_pull_after_receive { next with stack := { next.stack with ip } }
         { synced with udp_quiet := true, tcp := { synced.tcp with due_at := 0#u64, input := true, touched := true } } _ _ idle.rows
-        empty empty idle.udpError idle.tcpReports idle.tcpDeferred noNotices linkLater (by rw [six]; exact sixCurrent)
+        idle.empty idle.empty idle.udpError idle.tcpReports idle.tcpDeferred noNotices linkLater (by rw [six]; exact sixCurrent)
       obtain ⟨rfl, same⟩ := Library.ok_pair_inj (pulled.symm.trans again)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
       obtain ⟨_, held, finish⟩ := StackEffect.socketSet_finish_poll_iff.mp finish
@@ -196,6 +211,7 @@ theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : e
           (by rw [quiet.linkNow]; decide)
       · exact { idle.tcpIdle with }
 
+#print axioms StandardOwnedSocketStart.set_ip_addrs
 #print axioms looped_fragment_poll
 
 end StackGlue.Poll

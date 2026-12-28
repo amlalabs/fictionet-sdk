@@ -15,7 +15,6 @@ import FictionetStack.Groups.sockets_SocketSet_add_udp
 import FictionetStack.Groups.sockets_udp_UdpSockets_add_loop
 import FictionetStack.Groups.sockets_SocketSet_remove_udp
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_close
-import FictionetStack.Groups.iface_InterfaceOf_poll_maintenance
 import FictionetStack.Groups.iface_InterfaceOf_poll
 import FictionetStack.Groups.iface_ingress_InterfaceOf_poll_ingress_single
 import FictionetStack.Groups.iface_egress_InterfaceOf_poll_egress
@@ -87,12 +86,6 @@ inductive NativeUdpRoomCall (driver : device.Device D) (tcp : sockets.TcpMemory 
   | pollIngress (timestamp : time.Instant) (answer : iface.PollIngressSingleResult)
       (ran : iface.ingress.InterfaceOf.poll_ingress_single driver tcp udp before.ifaceState timestamp before.dev
         before.sockets = ok (answer, after.toTuple))
-  | sync (ran : iface.InterfaceOf.sync_sockets tcp udp before.ifaceState before.sockets = ok after.sockets)
-      (rest : after = { before with sockets := after.sockets })
-  | maintenance (timestamp : time.Instant)
-      (ran : iface.InterfaceOf.poll_maintenance tcp udp before.ifaceState timestamp before.sockets =
-        ok (after.ifaceState, after.sockets))
-      (rest : after = { before with ifaceState := after.ifaceState, sockets := after.sockets })
   | beside (same_ : after.sockets.udp = before.sockets.udp)
 
 /-- The handle a call was given. -/
@@ -139,15 +132,15 @@ def NativeUdpRoomCall.handle {before after : State} (call : NativeUdpRoomCall dr
   | .table call _ => call.handle
   | .permit handle _ _ _ => some handle
   | .endPermit handle _ _ _ => some handle
-  | .read .. | .poll .. | .pollEgress .. | .pollIngress .. | .sync .. | .maintenance .. | .beside .. => none
+  | .read .. | .poll .. | .pollEgress .. | .pollIngress .. | .beside .. => none
 
 /-- The call gave `handle` a room, and its caller left `written` in it. -/
 def NativeUdpRoomCall.Gives {before after : State} (call : NativeUdpRoomCall driver tcp udp before after) (handle : sockets.UdpHandle)
     (written : Slice U8) : Prop :=
   match call with
   | .splitSend call => UdpSplitSendGives call handle written
-  | .table .. | .permit .. | .endPermit .. | .read .. | .poll .. | .pollEgress .. | .pollIngress .. | .sync ..
-  | .maintenance .. | .beside .. => False
+  | .table .. | .permit .. | .endPermit .. | .read .. | .poll .. | .pollEgress .. | .pollIngress ..
+  | .beside .. => False
 
 /-- The call ended the room of `handle`, read from its own arguments: `send_written` and `send_slice` whatever
 they answered, and a close. No poll, sync, bind, read or added socket does, nor a permission given or ended, and
@@ -157,7 +150,7 @@ def NativeUdpRoomCall.Ends {before after : State} (call : NativeUdpRoomCall driv
   match call with
   | .splitSend call => UdpSplitSendEnds call handle
   | .table call _ => call.Ends handle
-  | .permit .. | .endPermit .. | .read .. | .poll .. | .pollEgress .. | .pollIngress .. | .sync .. | .maintenance ..
+  | .permit .. | .endPermit .. | .read .. | .poll .. | .pollEgress .. | .pollIngress ..
   | .beside .. => False
 
 /-- The handle was one `add` gave: its tag is not zero. Rust callers have no other. -/

@@ -195,7 +195,7 @@ theorem PublicReached.routes_due_returns (reached : PublicReached p before m) :
 /-- An interface takes or refuses any list from every reached state: `of`, `split` and `routing`
 return on every list (IP's I1, I8, I9), and the `configure` after them returns
 (`stack_configure_returns`). -/
-private theorem PublicReached.give_ip_addrs_returns (reached : PublicReached p before m)
+theorem PublicReached.give_ip_addrs_returns (reached : PublicReached p before m)
     (cidrs : Slice fictionet_core.addresses.Cidr) :
     ∃ answer next, iface.InterfaceOf.give_ip_addrs before.ifaceState cidrs = ok (answer, next) := by
   obtain ⟨given, listed⟩ : ∃ given, fictionet_layer_ip.given.GivenAddrs.of cidrs = ok given := by
@@ -224,21 +224,7 @@ private theorem PublicReached.give_ip_addrs_returns (reached : PublicReached p b
       · exact ⟨_, _, set_ip_addrs_of_takes listed split fits routed (.inl ⟨holds, rfl, rfl⟩)⟩
       · exact ⟨b, _, set_ip_addrs_of_takes listed split fits routed (.inr ⟨holds, configured⟩)⟩
 
-/-- `set_ip_addrs` returns: the interface answers, and then the sockets take what it holds. -/
-theorem PublicReached.setIpAddrs_returns (reached : PublicReached p before m) (set : AddressesSet p)
-    (cidrs : Slice fictionet_core.addresses.Cidr) :
-    (PublicAsk.setIpAddrs cidrs : PublicAsk p).Returns before := by
-  change ∃ answer next told, iface.InterfaceOf.set_ip_addrs p.tcp p.udp before.ifaceState cidrs before.sockets =
-    ok (answer, next, told)
-  obtain ⟨answer, next, gives⟩ := reached.give_ip_addrs_returns cidrs
-  obtain ⟨told, syncs⟩ := reached.pollTables.sync_sockets set next
-  unfold iface.InterfaceOf.set_ip_addrs
-  rw [gives, Std.bind_ok, uncurry_apply_pair]
-  cases answer with
-  | false => exact ⟨_, _, _, rfl⟩
-  | true => simp only [reduceIte, syncs, Std.bind_ok]; exact ⟨_, _, _, rfl⟩
-
-#print axioms PublicReached.setIpAddrs_returns
+#print axioms PublicReached.give_ip_addrs_returns
 #print axioms PublicReached.routes_due_returns
 
 end StackGlue.Poll

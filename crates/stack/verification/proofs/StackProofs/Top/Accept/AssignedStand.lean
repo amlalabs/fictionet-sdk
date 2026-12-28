@@ -47,34 +47,35 @@ private theorem report_crossed (before_ : PublicReached p before m) (after_ : Pu
     exact made
   | _ => cases is
 
-/-- A `set_ip_addrs` marks no address: IP takes no report in it. -/
-private theorem marked_before {call : PublicCall p before after} (shown : call.LowerShown seen)
-    (accepted : ∃ asked, shownBy call = .addresses asked true) {st st' : IpEvolvedState}
-    (runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep m.base.ipCfg) (PublicObservation.ipSteps seen) st')
+variable {given : p.Iface} {mid : PublicModel p} {taking : List (PublicObservation p)}
+  {cidrs : Slice fictionet_core.addresses.Cidr}
+
+/-- Taking a list of addresses marks none: IP takes no report in it. -/
+private theorem marked_before (gave : AddressesGiven before.ifaceState cidrs true given m mid taking)
+    (gives : iface.InterfaceOf.give_ip_addrs before.ifaceState cidrs = ok (true, given)) {st st' : IpEvolvedState}
+    (runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep m.base.ipCfg) (PublicObservation.ipSteps taking) st')
     {a : List UInt8} (marked : Marked st'.q.six a) : Marked st.q.six a := by
   refine (marked_of_runs runs marked).resolve_right fun told => ?_
-  obtain ⟨_, accepted⟩ := accepted
-  cases call <;> simp only [shownBy, ProgramCall.addresses.injEq, reduceCtorEq] at accepted
-  obtain ⟨-, rfl⟩ := accepted
-  rcases shown.2.2.2 rfl with ⟨-, -, none_⟩ | ⟨-, _, _, one⟩
+  rcases gave.ipShown gives with ⟨-, none_⟩ | ⟨-, _, _, one⟩
   · rw [none_] at told; cases told
   · rw [one] at told; exact nomatch (show _ ∈ ([] : List FictionetSpec.Ip.Host.Whole.Below) from told)
 
-/-- No event that Link logs in a call is a request about an address that IP has marked after it. -/
-private theorem spares_marked {call : PublicCall p before after} (stand : AssignedStand before m)
-    (reached : PublicReached p before m) (there : PublicReached p after next) (follows : m.Follows seen next)
-    (saw : call.Saw m next seen) (held : HeldIn after.ifaceState.stack.ip (heldBy after.ifaceState.cx.addressing))
-    {st : IpEvolvedState} (runs : IpNativeRoutedRuns m.base.ipCfg [] [] [] publicInitialSix next.ipLog st)
-    (marked : Marked st.q.six (natBytes 16 a.val)) : ∀ e ∈ PublicObservation.linkSteps seen, Spares (ip6Of a) e := by
+/-- No event that Link logs when a list is taken is a request about an address that IP has marked after it. -/
+private theorem spares_marked (stand : AssignedStand before m) (reached : PublicReached p before m)
+    (there : PublicReached p (before.withIface given) mid)
+    (gave : AddressesGiven before.ifaceState cidrs true given m mid taking)
+    (gives : iface.InterfaceOf.give_ip_addrs before.ifaceState cidrs = ok (true, given))
+    (held : HeldIn given.stack.ip (heldBy given.cx.addressing)) {st : IpEvolvedState}
+    (runs : IpNativeRoutedRuns m.base.ipCfg [] [] [] publicInitialSix mid.ipLog st)
+    (marked : Marked st.q.six (natBytes 16 a.val)) : ∀ e ∈ PublicObservation.linkSteps taking, Spares (ip6Of a) e := by
+  have follows := gave.follows
   intro e here asked is
   cases e with
-  | normal own =>
-    cases own <;> cases is
-    exact (there.link_own_sets_nothing (follows.linkLog ▸ List.mem_append_right _ here) (by simp)).elim
+  | normal own => exact nomatch (request6_of_normal there follows here ⟨own, rfl⟩).symm.trans is
   | directRequest6 =>
     cases is
-    obtain ⟨accepted, -, _, _, _, logged, adds, -⟩ := address_event_given there follows saw here trivial
-    have there_ : a ∈ (requested6 after.ifaceState.cx.addressing).map (·.address) := by
+    obtain ⟨_, _, _, logged, adds, -⟩ := gave.adds gives here
+    have there_ : a ∈ (requested6 given.cx.addressing).map (·.address) := by
       have now := (reached_ip there).in_force (by rw [follows.base]; exact runs)
       obtain ⟨entry, inside, named, -⟩ := marked
       obtain ⟨e, same, shown⟩ := ((heldIn_rules now.addresses4 now.addresses6).1 held).sixes _ (List.mem_map_of_mem inside)
@@ -84,7 +85,7 @@ private theorem spares_marked {call : PublicCall p before after} (stand : Assign
     have held_ : a ∈ heldAddrs6 before.ifaceState.stack.link := by
       rw [follows.ipLog] at runs
       obtain ⟨_, was, more⟩ := LinkLayerProgress.runs_split_append runs
-      obtain ⟨own, inside, same, -⟩ := stand.assigned _ was a (marked_before saw.lowerShown accepted more marked)
+      obtain ⟨own, inside, same, -⟩ := stand.assigned _ was a (marked_before gave gives more marked)
       exact List.mem_map.mpr ⟨own, inside, same⟩
     obtain ⟨b, ⟨rfl, -, absent⟩ | ⟨rfl, left, -⟩⟩ := adds.requests6 reached.lower.called logged
     · exact ⟨fun same => absent (bytes16_inj (same.trans (ip6Of_toList a)) ▸ held_), rfl⟩
@@ -135,15 +136,45 @@ theorem AssignedStand.carried (stand : AssignedStand before m) (reached : Public
     rw [_root_.Link.Calls.NdState.assigned, ← same.own_eq]
     exact (reads.assigned6 a).mpr (stand.assigned _ was a marked)
 
+/-- Taking a list of addresses keeps it. -/
+private theorem AssignedStand.taken (stand : AssignedStand before m) (reached : PublicReached p before m)
+    (there : PublicReached p (before.withIface given) mid)
+    (gave : AddressesGiven before.ifaceState cidrs true given m mid taking)
+    (gives : iface.InterfaceOf.give_ip_addrs before.ifaceState cidrs = ok (true, given))
+    (held : HeldIn given.stack.ip (heldBy given.cx.addressing)) (ethernet : m.base.medium = .Ethernet) :
+    AssignedStand (before.withIface given) mid where
+  told := reached.given_owes_no_report ethernet stand.told gives
+  assigned st runs a marked := by
+    have follows := gave.follows
+    rw [follows.base] at runs
+    exact stand.carried reached there follows ethernet (List.append_nil _).symm (follows.ipLog ▸ runs) marked
+      (spares_marked stand reached there gave gives held runs marked)
+
 theorem AssignedStand.step {call : PublicCall p before after} (stand : AssignedStand before m)
     (reached : PublicReached p before m) (there : PublicReached p after next) (follows : m.Follows seen next)
-    (saw : call.Saw m next seen) (held : HeldIn after.ifaceState.stack.ip (heldBy after.ifaceState.cx.addressing))
+    (saw : call.Saw m next seen) (held : HeldIn before.ifaceState.stack.ip (heldBy before.ifaceState.cx.addressing))
     (ethernet : m.base.medium = .Ethernet) : AssignedStand after next where
   told := call.owes_no_report reached ethernet stand.told
   assigned st runs a marked := by
-    rw [follows.base] at runs
-    have spares := spares_marked stand reached there follows saw held runs marked
-    exact stand.carried reached there follows ethernet (List.append_nil _).symm (follows.ipLog ▸ runs) marked spares
+    by_cases accepted : ∃ asked, shownBy call = .addresses asked true
+    · obtain ⟨_, accepted⟩ := accepted
+      cases call <;> simp only [shownBy, ProgramCall.addresses.injEq, reduceCtorEq] at accepted
+      obtain ⟨-, rfl⟩ := accepted
+      obtain ⟨_, _, _, _, gives, gave, rfl, ⟨no, -⟩ | ⟨-, told⟩⟩ := saw.addresses
+      · cases no
+      have stand := stand.taken reached told.reached gave gives (set_ip_addrs_held reached gives fun _ => held) ethernet
+      have follows := told.follows
+      rw [follows.base] at runs
+      exact stand.carried told.reached there follows (gave.follows.base ▸ ethernet) (List.append_nil _).symm
+        (follows.ipLog ▸ runs) marked fun e here asked is =>
+          nomatch (request6_of_normal there follows here (told.kept.linkNormal e here)).symm.trans is
+    · rw [follows.base] at runs
+      refine stand.carried reached there follows ethernet (List.append_nil _).symm (follows.ipLog ▸ runs) marked
+        fun e here asked is => ?_
+      cases e with
+      | normal own => exact nomatch (request6_of_normal there follows here ⟨own, rfl⟩).symm.trans is
+      | directRequest6 => exact (accepted (address_event_given there follows saw here trivial).1).elim
+      | _ => cases is
 
 /-- An IPv6 address that the host of the rules holds is one that IP has marked as assigned. -/
 theorem marked_of_own6 (reached : PublicReached p before m) {st : IpEvolvedState}

@@ -41,7 +41,7 @@ theorem MessagesStand.step {before after : p.State} {next : PublicModel p} {call
     (ordered : call.Ordered m next seen entries calls) (there : PublicReached p after next) (ran : RunStepOf call step)
     (tells : Tells o s r more g told step) : MessagesStand after next (told.after o s step r' more tcpNow) where
   ring := by rw [ordered.valid.follows.base]; exact stand.ring
-  changed := stand.changed.step reached ran.shown tells
+  changed := stand.changed.step ran.shown tells
   frames := stand.frames.step reached ordered there ran tells
 
 /-- It does not read the device: it moves to any device of any type. -/

@@ -63,7 +63,7 @@ private theorem public_deferral_ran (at_ : PublicPollAt p state m) (offered : Fr
   refine .lower_alone (next := state.ifaceState) (applied := m.applied) (target := m.linkTarget) (owed := m.owed)
     (le := [.normal (.deferred state.ifaceState.stack.link.now.val)]) (ie := []) at_ ?_ alone rfl rfl rfl rfl (List.forall_mem_nil _)
     (fun _ member => ⟨_, List.mem_singleton.mp member⟩) ⟨_, rfl, ?_, ?_⟩ (by rw [List.append_nil]; exact .refl _ _)
-    (by simp) ⟨⟨by rw [← time]; exact ahead, by rw [← time]; rfl⟩, rfl, rfl, List.append_nil _, alone.units rfl,
+    (by simp) ⟨⟨by rw [← time]; exact ahead, by rw [← time]; rfl⟩, rfl, rfl, List.append_nil _, alone.unasked rfl,
       .quiet (es := [_]) (by simp [LinkLayerState.KeepsPlaces]) rfl⟩
   · have ip := at_.lower.lower.ip
     have ipClock := at_.lower.lower.elim (·.clock) (·.clock)

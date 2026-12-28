@@ -25,23 +25,30 @@ abbrev PublicTransportUnit := fictionet_interface_datagrams.IpSend U32 Unit × L
 def PublicModel.transportUnits (m : PublicModel p) : List PublicTransportUnit :=
   writtenUnitsAbove (unlesson ipLessonCall ipLessonAnswer m.ipEvents)
 
-/-- What passed at IP that gave it no unit from above leaves the list. -/
-theorem PublicModel.units_of_events {m next : PublicModel p} {more : List IpEv}
-    (events : next.ipEvents = m.ipEvents ++ more)
-    (none_ : writtenUnitsAbove (unlesson ipLessonCall ipLessonAnswer more) = []) :
+/-- No transport asked IP to send anything between `m` and `next`, whether it was sent or refused. -/
+def PublicUnasked (m next : PublicModel p) : Prop :=
+  ∃ more, next.ipEvents = m.ipEvents ++ more ∧ NoUnitAbove more
+
+theorem PublicUnasked.same {m next : PublicModel p} (events : next.ipEvents = m.ipEvents) : PublicUnasked m next :=
+  ⟨[], events.trans (List.append_nil _).symm, .nil⟩
+
+theorem PublicUnasked.trans {a b c : PublicModel p} (first : PublicUnasked a b) (later : PublicUnasked b c) :
+    PublicUnasked a c := by
+  obtain ⟨_, events, none_⟩ := first
+  obtain ⟨_, events', none'⟩ := later
+  exact ⟨_, by rw [events', events, List.append_assoc], none_.append none'⟩
+
+/-- So no transport gave IP a unit. -/
+theorem PublicUnasked.units {m next : PublicModel p} (unasked : PublicUnasked m next) :
     next.transportUnits = m.transportUnits := by
+  obtain ⟨more, events, none_⟩ := unasked
+  have written : writtenUnitsAbove (unlesson ipLessonCall ipLessonAnswer more) = [] := NoUnitAbove.written
+    ⟨fun asked octets here => none_.1 asked octets (List.mem_of_mem_filter here),
+      fun asked here => none_.2 asked (List.mem_of_mem_filter here)⟩
   unfold PublicModel.transportUnits
   rw [events, unlesson_append]
-  unfold writtenUnitsAbove at none_ ⊢
-  rw [aboves_append, List.filterMap_append, none_, List.append_nil]
-
-/-- The same where no unit came from above at all. -/
-theorem PublicModel.units_of_none {m next : PublicModel p} {more : List IpEv}
-    (events : next.ipEvents = m.ipEvents ++ more) (none_ : NoUnitAbove more) :
-    next.transportUnits = m.transportUnits :=
-  PublicModel.units_of_events events (NoUnitAbove.written
-    ⟨fun asked octets here => none_.1 asked octets (List.mem_of_mem_filter here),
-      fun asked here => none_.2 asked (List.mem_of_mem_filter here)⟩)
+  unfold writtenUnitsAbove at written ⊢
+  rw [aboves_append, List.filterMap_append, written, List.append_nil]
 
 /-- The calls of IP that come with a frame written. -/
 def IpOp.writes : IpOp → Bool

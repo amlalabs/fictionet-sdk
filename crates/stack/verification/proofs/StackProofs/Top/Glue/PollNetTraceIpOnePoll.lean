@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollNetTraceIpPoll
 import StackProofs.Top.Glue.PollNetTraceIpOne
 
-/-! # One native run has one list of steps: the four polls
+/-! # One native run has one list of steps: the three polls
 
 The steps of a poll are fixed by the state it began in and its timestamp. A list that leaves a
 call out, adds one, swaps two or puts one under another step is therefore refused, also where
@@ -178,19 +178,16 @@ theorem PollIngressSingleSteps.one {s : p.State} {timestamp : time.Instant} {a b
     rfl
   rw [routes.one routes', pull.one pull', single.one single']
 
-theorem PollMaintenanceSteps.one {s : p.Iface} {set : p.Sockets} {timestamp : time.Instant}
-    {a b : List (IpStepMade p.R p.MB p.TransportTurn)}
-    (x : PollMaintenanceSteps p s set timestamp a) (y : PollMaintenanceSteps p s set timestamp b) : a = b := by
-  obtain ⟨_, _, _, _, _, _, advance, owed, told, routes, pull, rfl⟩ := x
-  obtain ⟨_, _, _, _, _, _, advance', owed', told', routes', pull', rfl⟩ := y
-  obtain ⟨_, rfl⟩ := Library.ok_pair_inj (advance.symm.trans advance')
-  obtain rfl := Library.ok_inj (owed.symm.trans owed')
+theorem TellSteps.one {s : p.Iface} {set : p.Sockets} {a b : List (IpStepMade p.R p.MB p.TransportTurn)}
+    (x : TellSteps p s set a) (y : TellSteps p s set b) : a = b := by
+  obtain ⟨_, told, pull⟩ := x
+  obtain ⟨_, told', pull'⟩ := y
   obtain rfl := Library.ok_inj (told.symm.trans told')
-  rw [routes.one routes', pull.one pull']
+  exact pull.one pull'
 
 #print axioms PollSteps.one
 #print axioms PollEgressSteps.one
 #print axioms PollIngressSingleSteps.one
-#print axioms PollMaintenanceSteps.one
+#print axioms TellSteps.one
 
 end StackGlue.Poll

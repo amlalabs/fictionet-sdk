@@ -44,6 +44,7 @@ theorem udpBind_made {after : p.State} {call : PublicCall p before after}
   | nothing _ free => cases call <;> cases bind; cases free
   | receiveLimit => cases bind
   | poll _ polls => cases call <;> cases bind; cases polls
+  | taken => cases bind
   | tcp _ _ named | setting _ _ _ _ named | udp _ _ _ named => cases call <;> cases bind; exact (named : False).elim
 
 theorem _root_.StackGlue.Poll.PublicCall.Saw.bind_items

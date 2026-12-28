@@ -50,10 +50,14 @@ refused by itself. A bind and a datagram that was queued are `made`: the step
 THE SETTINGS (`setting`): the call made the step `PublicCall.SettingOf` names (PollNetTraceSettingCalls.lean):
 the model after and what was shown. Each is a function of the call's arguments, its answer and the native
 states before and after for: `setAnyIp`, `joinGroup4`, `joinGroup6`, `leaveGroup4`,
-`leaveGroup6`, `setReassemblyTimeout`, `setHardwareAddr`. For `learnNeighbour4`, `setIpAddrs` and `syncSockets`
-it names the calls the code made and what each logged, but some of it is NOT FIXED: that file says what.
+`leaveGroup6`, `setReassemblyTimeout`, `setHardwareAddr`. For `learnNeighbour4` it names the calls the code made and what
+each logged, but some of it is NOT FIXED: that file says what.
 
-THE FOUR POLLS (`poll`): the step is quiet for Link and IP (`PublicPollQuiet`: no setting, no commit but
+A LIST OF ADDRESSES THAT IS TAKEN (`taken`): the interface took it (`AddressesGiven`), and then the sockets and IP heard of it
+(`PublicTold`): each layer handed up what it owed, as in a poll, and no transport asked IP to send. One that is refused is a
+setting.
+
+THE THREE POLLS (`poll`): the step is quiet for Link and IP (`PublicPollQuiet`: no setting, no commit but
 from a configuration that was due), what UDP logged reads as what crossed its sides in the call, and TCP's own
 events are on the clock the stack has after the call (`PublicOnClock`). Each socket's entry holds what TCP and UDP
 handed up for it (`TcpReportsKept`, `UdpErrorsKept`), and text that waited through the poll counts its wait as before
@@ -84,7 +88,7 @@ def PublicCall.layerFree {before after : p.State} : PublicCall p before after �
   | .udpStatus .. | .udpOptions .. | .udpPeek .. | .udpPeekOptions .. | .udpPeekSlice .. => true
   | _ => false
 
-/-- What the answer of a poll tells: a socket changed, or no frame was read. `poll_maintenance` has none. -/
+/-- What the answer of a poll tells: a socket changed, or no frame was read. -/
 def PublicCall.Tells {before after : p.State} : PublicCall p before after → Prop
   | .poll _ answer .. | .pollEgress _ answer .. => answer ≠ .None
   | .pollIngressSingle _ answer .. => answer ≠ .PacketProcessed
@@ -94,6 +98,14 @@ def PublicCall.Tells {before after : p.State} : PublicCall p before after → Pr
 def PublicCall.sendsFrames {before after : p.State} : PublicCall p before after → Bool
   | .poll .. | .pollEgress .. => true
   | _ => false
+
+/-- What the sockets and IP heard at an interface that took a list of addresses. -/
+structure PublicTold (before after : p.State) (m next : PublicModel p) (seen : List (PublicObservation p)) : Prop where
+  reached : PublicReached p before m
+  follows : m.Follows seen next
+  kept : PublicPollKept before after seen m True
+  timed : PublicOnClock after.ifaceState.stack m next before.ifaceState.stack.last_now
+  unasked : PublicUnasked m next
 
 /-- What the native code of the call did to the model, and what it showed. -/
 inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → PublicCall p before after →
@@ -132,6 +144,15 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
   /-- A settings call made the step `SettingOf` names, and no other. -/
   | setting {before after : p.State} (call : PublicCall p before after) (model next : PublicModel p)
       (seen : List (PublicObservation p)) (named : call.SettingOf model next seen) : PublicCall.Saw call model next seen
+  /-- A list of addresses that is taken: the interface took it, and then the sockets and IP heard of it. -/
+  | taken {before : p.State} (cidrs : Slice fictionet_core.addresses.Cidr) {took next : p.Iface} {told : p.Sockets}
+      (ran : iface.InterfaceOf.set_ip_addrs p.tcp p.udp before.ifaceState cidrs before.sockets = ok (true, next, told))
+      (gives : iface.InterfaceOf.give_ip_addrs before.ifaceState cidrs = ok (true, took))
+      {model mid last : PublicModel p} {taking telling : List (PublicObservation p)}
+      (gave : AddressesGiven before.ifaceState cidrs true took model mid taking)
+      (tells : PublicTold (before.withIface took) ((before.withIface next).withSockets told) mid last telling) :
+      PublicCall.Saw (PublicCall.setIpAddrs (p := p) (before := before) cidrs true next told ran) model last
+        (taking ++ telling)
 
 /-- The law of one call at one reached state, with the step its native code made. -/
 def PublicCall.StepsSaw {before after : p.State} (call : PublicCall p before after) (start : PublicModel p) :

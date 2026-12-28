@@ -30,12 +30,13 @@ def onUdpRecord : ProgramCall → Bool
 
 /-- Such a call added the record its native reads name, or it is a bind. -/
 theorem _root_.StackGlue.Poll.PublicCall.Saw.udp_record (saw : call.Saw m next seen)
-    (noPoll : call.isPoll = false) (on : onUdpRecord (shownBy call) = true) :
+    (still : call.handsUp = false) (on : onUdpRecord (shownBy call) = true) :
     (∃ record, call.UdpCallsOf m record ∧ seen = record.seen) ∨ call.UdpMadeOf m next seen := by
   cases saw with
   | udp _ _ record named => exact .inl ⟨record, named, rfl⟩
   | made _ _ _ _ made => exact .inr made
-  | poll _ polls => exact nomatch noPoll.symm.trans polls
+  | poll _ polls => exact nomatch still.symm.trans (PublicCall.handsUp_of_poll polls)
+  | taken => cases still
   | receiveLimit => exact nomatch on
   | nothing _ free => cases call <;> first | (cases free; done) | cases on
   | tcp _ _ named | setting _ _ _ _ named =>
@@ -57,7 +58,7 @@ theorem StandsWith.keeps_udp (stands : StandsWith o s n before m g r) (saw : cal
   obtain ⟨_, ran, at_, onDevice⟩ := shown.device
   have noFrame : step.read = [] := by cases call <;> first | exact onDevice.1 | exact nomatch on
   rw [← shown.said] at on
-  have quiet : step.noPoll ∧ polls step.call = false ∧
+  have quiet : step.noPoll ∧ setsTcpClock step.call = false ∧
       (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow).settledAt = none := by
     unfold Step.noPoll
     simp only [Program.after]

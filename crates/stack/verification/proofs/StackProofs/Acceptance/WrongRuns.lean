@@ -1,12 +1,11 @@
 import StackProofs.Acceptance.NotAsked
 import StackProofs.Acceptance.WrongPeer
-import StackProofs.Top.Glue.PollToldTcpAdd
 import StackProofs.Lemmas.StandardMessages
 
 /-! # Reading a run of a wrong stack
 
 A wrong stack is the one that runs, but for what it shows of a call (`changed`). In the runs here a
-program gives the interface one address, adds a socket and dials on it; `dialled` says what the
+program adds a socket, gives the interface one address and dials on the socket; `dialled` says what the
 statement then makes the program know, and `polled` what a poll adds. On bare IP, with the peer on
 the interface's own network, a SYN that did not go has no excuse (`no_excuse`). -/
 
@@ -223,34 +222,34 @@ structure Dialled (g : Program) (h : sockets.TcpHandle) (at_ : sockets.ListenEnd
   short : g.udpRows = [] ∧ g.leaving = [] ∧ ∀ h, g.gave h = []
 
 open Classical in
-/-- After the address, the socket and the dial. -/
+/-- After the socket, the address and the dial. -/
 theorem dialled {o : Offsets} {s : Settings} {a b c : Step} {g : Program} {r : Records} {h : sockets.TcpHandle}
     {at_ : sockets.ListenEndpoint} (replay : Replay o s [a, b, c] g r) (zero : s.started = 0) (limit : s.receiveLimit = 1514#usize)
-    (callA : a.call = .addresses hereCidrs.val true) (callB : b.call = .tcpAdd (.Ok h))
+    (callA : a.call = .tcpAdd (.Ok h)) (callB : b.call = .addresses hereCidrs.val true)
     (callC : c.call = .tcpConnect h there at_ (.Ok ())) (stillA : Still a) (stillB : Still b) (stillC : Still c)
     (named : ∀ a, at_.address = some a → a = here) : ∃ d, Dialled g h at_ d := by
   obtain ⟨g₂, r₂, more₃, told₃, n₃, before₂, -, rfl, -, shown₃, tells₃, -⟩ := Replay.last (steps := [a, b]) replay
   obtain ⟨g₁, r₁, more₂, told₂, n₂, before₁, -, rfl, -, shown₂, tells₂, -⟩ := Replay.last (steps := [a]) before₂
   obtain ⟨g₀, r₀, more₁, told₁, n₁, before₀, -, rfl, -, shown₁, tells₁, -⟩ := Replay.last (steps := []) before₁
   obtain ⟨rfl, rfl⟩ := replay_nil before₀
-  have same₁ : told₁ = _ := tells₁.2.2 (by rw [callA]; rfl)
-  subst same₁
-  have fresh₁ : Fresh (Program.after o s { limit := s.receiveLimit, now := s.started } a (Records.and {} more₁) more₁ n₁) := by
+  have tcp₁ := tells₁.1
+  rw [callA] at tcp₁
+  obtain ⟨_, _, _, _, is₁⟩ := tcp₁
+  have same₂ : told₂ = _ := tells₂.2.2 (by rw [callB]; rfl)
+  have fresh₂ : Fresh (Program.after o s told₂ b (r₁.and more₂) more₂ n₂) := by
     refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · have clock := shown₁.clock
-      unfold Clocked at clock
-      rw [callA] at clock
-      exact clock.trans zero
-    · show [] ++ a.wrote.map _ = []; rw [stillA.2]; rfl
-    · show [] ++ a.read.map _ = []; rw [stillA.1]; rfl
-    · show [] ++ a.read.map _ = []; rw [stillA.1]; rfl
-    · have held := shown₁.settings.addresses false
-      rw [callA] at held
+    · have clockA := shown₁.clock
+      have clockB := shown₂.clock
+      unfold Clocked at clockA clockB
+      rw [callA] at clockA
+      rw [callB] at clockB
+      exact clockB.trans (clockA.trans zero)
+    · show told₂.sent ++ b.wrote.map _ = []; rw [same₂, stillB.2]; show (told₁.sent ++ a.wrote.map _) ++ [] = []; rw [is₁, stillA.2]; rfl
+    · show told₂.got ++ b.read.map _ = []; rw [same₂, stillB.1]; show (told₁.got ++ a.read.map _) ++ [] = []; rw [is₁, stillA.1]; rfl
+    · show told₂.under ++ b.read.map _ = []; rw [same₂, stillB.1]; show (told₁.under ++ a.read.map _) ++ [] = []; rw [is₁, stillA.1]; rfl
+    · have held := shown₂.settings.addresses false
+      rw [callB] at held
       exact held.trans asked_here
-  have tcp₂ := tells₂.1
-  rw [callB] at tcp₂
-  obtain ⟨_, _, _, _, is₂⟩ := tcp₂
-  have fresh₂ := fresh₁.next (told := told₂) shown₂ stillB (by rw [is₂]; rfl) (by rw [is₂]; rfl) (by rw [is₂]; rfl) (by rw [callB]; rfl)
   have tcp₃ := tells₃.1
   rw [callC] at tcp₃
   obtain ⟨has, call, nm, source, port, _, ⟨_, address, port', ports, addr, family, some_, fixed⟩, _, ⟨_, is⟩, is₃, _⟩ := tcp₃
@@ -286,9 +285,9 @@ theorem dialled {o : Offsets} {s : Settings} {a b c : Step} {g : Program} {r : R
   · show told₃.nm h = _; rw [is₃]; simp [Program.opened, put]
   · show told₃.dials = _; rw [is₃]; simp only [Program.opened]
     show List.filter _ (told₂.dials) ++ _ = _
-    rw [is₂]; rfl
-  · show told₃.options h = _; rw [is₃]; show told₂.options h = _; rw [is₂]; simp [Program.withoutTcp, put]
-  · show told₃.timeout h = _; rw [is₃]; simp only [Program.opened, put]; rw [is₂]; simp [Program.after, Program.withoutTcp, put, newTcpOptions]
+    rw [same₂, is₁]; rfl
+  · show told₃.options h = _; rw [is₃]; show told₂.options h = _; rw [same₂, is₁]; simp [Program.after, Program.withoutTcp, put]
+  · show told₃.timeout h = _; rw [is₃]; simp only [Program.opened, put]; rw [same₂, is₁]; simp [Program.after, Program.withoutTcp, put, newTcpOptions]
   · show (if _ then _ else told₃.over h) = _; rw [ite_eq_right noFrame.1, is₃]; simp [Program.opened, put]
   · show (if _ then _ else told₃.shown h) = _; rw [ite_eq_right noFrame.2, is₃]; simp [Program.opened, put]
   · intro a which
@@ -296,13 +295,13 @@ theorem dialled {o : Offsets} {s : Settings} {a b c : Step} {g : Program} {r : R
     exact addr
   · show (Program.after o s told₂ _ _ _ _).sent.length = 0; rw [fresh₂.sent]; rfl
   · show (Program.after o s told₂ _ _ _ _).got.length = 0; rw [fresh₂.got]; rfl
-  · simp only [Program.after, callC, is₃, Program.opened, callB, is₂, Program.withoutTcp, callA]
+  · simp only [Program.after, callC, is₃, Program.opened, callB, same₂, is₁, Program.withoutTcp, callA]
     exact limit
-  · simp only [Program.after, callC, is₃, Program.opened, callB, is₂, Program.withoutTcp, callA]
+  · simp only [Program.after, callC, is₃, Program.opened, callB, same₂, is₁, Program.withoutTcp, callA]
   · refine ⟨?_, ?_, fun k => ?_⟩
-    · simp only [Program.after, is₃, Program.opened, is₂, Program.withoutTcp]
-    · simp [Program.after, callC, is₃, Program.opened, callB, is₂, Program.withoutTcp, callA]
-    · simp [Program.after, is₃, Program.opened, is₂, Program.withoutTcp, put]
+    · simp only [Program.after, is₃, Program.opened, same₂, is₁, Program.withoutTcp]
+    · simp [Program.after, callC, is₃, Program.opened, callB, same₂, is₁, Program.withoutTcp, callA]
+    · simp [Program.after, is₃, Program.opened, same₂, is₁, Program.withoutTcp, put]
 
 /-! ## Polls -/
 
@@ -435,7 +434,7 @@ structure Obliges (change : Step → Step) : Prop where
     (change step).call = .tcpConnect h remote from_ (.Ok ())
   still : ∀ {step}, sends step.call = false → Still step → Still (change step)
 
-/-- With the device `dev`, a program sets the address, adds a socket and dials. -/
+/-- With the device `dev`, a program adds a socket, sets the address and dials. -/
 theorem dial_run_on {D : Type} (driver : device.Device D) (dev : D) (address : Option (Std.Array U8 6#usize))
     (makes : ∀ sources ports ipv4Ids now, ∃ fresh, iface.InterfaceOf.new 7172#usize standardMessages driver address sources ports ipv4Ids dev now =
       ok (some fresh, dev))
@@ -449,15 +448,17 @@ theorem dial_run_on {D : Type} (driver : device.Device D) (dev : D) (address : O
     (Std.Array.repeat 32#usize 0#u8) 80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
   obtain ⟨fresh, made⟩ := makes old.linkSources old.ports old.ipv4Ids old.now
   let start := onNet old dev address made
-  obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _ _)
-  obtain ⟨added, ranAdd⟩ := (told_adds_tcp Net.storage.tcpLayer ranSet).mpr
-    ((told_adds_tcp Net.storage.tcpLayer run.setIpAddrs).mp ⟨_, run.addServer⟩)
-  let add : PublicTrace (OnNet driver) _ _ :=
-    .cons (.setIpAddrs hereCidrs taken set told ranSet) <| .cons (.addTcp (p := OnNet driver) (.Ok run.server) added ranAdd) <| .nil _
-  obtain ⟨opened, table, context, ranDial⟩ := public_net_calls_return start add
+  obtain ⟨added, ranAdd⟩ := run.adds
+  let add : PublicTrace (OnNet driver) (atNet (withReceiveLimit fresh 1514#usize) dev ss) _ :=
+    .cons (.addTcp (p := OnNet driver) (.Ok run.server) added ranAdd) <| .nil _
+  obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start add (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _ _)
+  let addressed : PublicTrace (OnNet driver) (atNet (withReceiveLimit fresh 1514#usize) dev ss) _ :=
+    .cons (.addTcp (p := OnNet driver) (.Ok run.server) added ranAdd) <|
+    .cons (.setIpAddrs hereCidrs taken set told ranSet) <| .nil _
+  obtain ⟨opened, table, context, ranDial⟩ := public_net_calls_return start addressed
     (.connect run.server run.mintedServer there at_) (fun zero => absurd zero port)
   refine ⟨_, _, start, run.server, run.mintedServer,
-    .cons (.setIpAddrs hereCidrs taken set told ranSet) <| .cons (.addTcp (p := OnNet driver) (.Ok run.server) added ranAdd) <|
+    .cons (.addTcp (p := OnNet driver) (.Ok run.server) added ranAdd) <| .cons (.setIpAddrs hereCidrs taken set told ranSet) <|
     .cons (.connect run.server run.mintedServer there at_ opened table context ranDial) <| .nil _, rfl, rfl, rfl, ?_⟩
   intro change ob o s asked
   have zero : s.started = 0 := by rw [asked.started]; show old.now.micros.val = 0; rw [began.now]; rfl
@@ -467,7 +468,7 @@ theorem dial_run_on {D : Type} (driver : device.Device D) (dev : D) (address : O
   obtain ⟨_, _, rfl, ⟨b, isB, rfl⟩, all₂⟩ := steps_cons all₁
   obtain ⟨_, _, rfl, ⟨c, isC, rfl⟩, all₃⟩ := steps_cons all₂
   obtain rfl := steps_nil all₃
-  refine dialled replay zero asked.receiveLimit (ob.addresses isA.said) (ob.add isB.said) (ob.connect isC.said)
+  refine dialled replay zero asked.receiveLimit (ob.add isA.said) (ob.addresses isB.said) (ob.connect isC.said)
     (ob.still (congrArg sends isA.said) ?_) (ob.still (congrArg sends isB.said) ?_) (ob.still (congrArg sends isC.said) ?_) named
   · obtain ⟨_, _, _, device⟩ := isA.device; exact ⟨device.1, device.2.2⟩
   · obtain ⟨_, _, _, device⟩ := isB.device; exact ⟨device.1, device.2.2⟩

@@ -66,6 +66,12 @@ theorem WaitsCarried.told_all (kept : WaitsCarried p Waits) {s : p.Iface} {ss to
 theorem WaitsInStep.stand {a : Stack p.R p.MB} {ss : p.Sockets} (held : WaitsInStep Waits a ss) : WaitsStand Waits a ss :=
   ⟨held.marked, held.waits, .inl held.has⟩
 
+/-- The sockets are given the time of the stack. -/
+theorem WaitsEntered.clocked (kept : WaitsIntake p Before Waits) {a : Stack p.R p.MB} {ss : p.Sockets} {now micros : U64}
+    (entered : WaitsEntered Waits a ss) : WaitsEntered Before a (clockedSockets ss now micros) :=
+  have clocked {b} (waits : Waits b ss) := kept.first.clock (now := now) (micros := micros) (kept.before waits)
+  ⟨entered.marked, entered.held.imp fun _ => clocked, entered.now_.imp_left clocked⟩
+
 /-- **The clock and the routes are set.** -/
 theorem WaitsIntake.entered (kept : WaitsIntake p Before Waits) {s timed cfg : p.Iface} {ss : p.Sockets}
     {timestamp eff : time.Instant} (stands : WaitsStand Waits s.stack ss) (ready : LowerStackReady s.stack)

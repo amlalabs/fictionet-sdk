@@ -29,14 +29,14 @@ theorem CallRan.went_at (c : CallRan codeOffsets s n call m next seen entries ca
         CarriesUnit s.medium request octets frame ∧ tx.t = msOf step.now) ∨
       Withheld nm pair tx (PublicObservation.tcpSteps seen) := by
   rcases went_of_sent_event c.stood.with_.reached c.there c.saw c.ordered c.ran entry sent ends with
-    ⟨event, poll, frame, wrote, _, _, unit, carries⟩ | back
+    ⟨event, up, frame, wrote, _, _, unit, carries⟩ | back
   · have before := c.stood.tcp_clock
     have grows := last_now_grows c.stood.with_.reached call
     have maxTime : after.ifaceState.stack.last_now.val = msOf step.now :=
       (last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead).trans
         (congrArg msOf c.ran.shown.clock_after.symm)
     have stamp := c.tcpOnClock.at
-    rw [c.ran.shown.said, polls_shownBy, poll, ite_eq_left rfl, c.tcpRules_eq,
+    rw [c.ran.shown.said, setsTcpClock_shownBy, up, ite_eq_left rfl, c.tcpRules_eq,
       c.stood.with_.records.tcpLog, TcpTop.latest_eq_host_clock c.stood.with_.reached.tcp.1,
       Nat.max_eq_left (maxTime ▸ before.trans grows)] at stamp
     have exactTime : tx.t = msOf step.now := stamp _ event _ (by

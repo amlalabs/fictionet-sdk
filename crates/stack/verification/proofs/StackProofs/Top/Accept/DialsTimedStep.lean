@@ -39,9 +39,9 @@ theorem CallRan.dialsTimed (c : CallRan codeOffsets s n call m next seen entries
   · have old := (dial_was_or_new c.stood.with_.reached c.there c.ordered.valid.follows c.stood.with_.records tells
       dialled).resolve_right fun ⟨_, _, none_⟩ => by rw [none_] at past; cases past
     exact (timed d old).2 x past e is starts
-  cases polled : call.isPoll with
+  cases up : call.handsUp with
   | false =>
-    obtain ⟨y, t, there, aborted⟩ := (c.saw.onlyAborts polled).aborted (Uniq.mem_subLog now)
+    obtain ⟨y, t, there, aborted⟩ := (c.saw.onlyAborts up).aborted (Uniq.mem_subLog now)
       (by rw [is]; cases e <;> first | rfl | exact starts.elim)
     refine (notLeft d dialled y ?_ (aborted ▸ .inr (.inr (.inl rfl)))).elim
     rw [recordOf_and]
@@ -49,7 +49,7 @@ theorem CallRan.dialsTimed (c : CallRan codeOffsets s n call m next seen entries
   | true =>
     obtain ⟨ev, there, t, time, le⟩ := TcpTop.wait_dated c.there.tcp.1 c.ordered.valid.follows.tcpLog now is starts
     have at_ := c.tcpOnClock.at _ there t time
-    rw [c.ran.shown.said, StackAcceptJoin.polls_shownBy, polled, ite_eq_left rfl] at at_
+    rw [c.ran.shown.said, StackAcceptJoin.setsTcpClock_shownBy, up, ite_eq_left rfl] at at_
     have := msOf_mono by_
     omega
 

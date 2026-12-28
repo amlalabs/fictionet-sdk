@@ -37,13 +37,18 @@ theorem PublicCall.steps_listed {before after : p.State} (call : PublicCall p be
   | poll _ _ _ ran => exact (poll_steps ran).imp fun _ made => made.1
   | pollEgress _ _ _ ran => exact (poll_egress_steps ran).imp fun _ made => made.1
   | pollIngressSingle _ _ _ ran => exact (poll_ingress_single_steps ran).imp fun _ made => made.1
-  | pollMaintenance _ _ _ ran => exact (poll_maintenance_steps ran).imp fun _ made => made.1
-  | setIpAddrs _ _ _ _ ran =>
-    rcases set_ip_addrs_made (StackEffect.set_ip_addrs_ran ran).1 with ⟨refused, -, -⟩ | ⟨addrs, v4, n4, v6, n6, routing, _, listed, split, fits, routed, taken, -⟩
-    · exact ⟨[], Or.inl ⟨refused, rfl⟩⟩
-    · rcases taken with ⟨holds, -, -⟩ | ⟨other, -⟩
+  | setIpAddrs cidrs answer _ _ ran =>
+    obtain ⟨given, gives, tells⟩ := StackEffect.set_ip_addrs_ran ran
+    obtain ⟨taking, made⟩ : ∃ steps, AddressSteps before.ifaceState cidrs answer given steps := by
+      rcases set_ip_addrs_made gives with ⟨refused, -, -⟩ |
+        ⟨addrs, v4, n4, v6, n6, routing, _, listed, split, fits, routed, ⟨holds, -, -⟩ | ⟨other, -⟩, -⟩
+      · exact ⟨[], Or.inl ⟨refused, rfl⟩⟩
       · exact ⟨[], Or.inr ⟨addrs, v4, n4, v6, n6, routing, listed, split, fits, routed, .inl ⟨holds, rfl⟩⟩⟩
       · exact ⟨_, Or.inr ⟨addrs, v4, n4, v6, n6, routing, listed, split, fits, routed, .inr ⟨other, rfl⟩⟩⟩
+    rcases tells with ⟨refused, -, -⟩ | ⟨accepted, tells⟩
+    · exact ⟨_, given, taking, [], gives, made, .inl ⟨refused, rfl⟩, rfl⟩
+    · obtain ⟨telling, told, -⟩ := tell_ip_addrs_steps tells
+      exact ⟨_, given, taking, telling, gives, made, .inr ⟨accepted, told⟩, rfl⟩
   | _ => exact ⟨_, rfl⟩
 
 /-- Every trace walks. This asks for no law and no reached state. -/

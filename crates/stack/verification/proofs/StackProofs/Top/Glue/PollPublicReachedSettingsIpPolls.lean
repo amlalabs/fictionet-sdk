@@ -105,7 +105,7 @@ theorem egress_entry_keeps_ip_property (keep : IpQuietKeeper P)
   have on := begun_medium advance routes
   cases entered with
   | matched _ pull | regular _ _ _ pull | acquiring _ _ _ _ _ pull _ =>
-    exact ⟨(pull_phase_keeps_ip_property keep tcp udp pull).1 configured, (pull_phase_keeps_medium tcp udp pull).trans on⟩
+    exact ⟨(pull_phase_keeps_ip_property keep.toIpPullKeeper tcp udp pull).1 configured, (pull_phase_keeps_medium tcp udp pull).trans on⟩
 
 theorem poll_egress_keeps_ip_property (keep : IpQuietKeeper P)
     {start out : State} (deferral : DeferralKeeps start.ifaceState.stack.link.medium P) {timestamp : time.Instant}
@@ -119,14 +119,14 @@ theorem poll_egress_keeps_ip_property (keep : IpQuietKeeper P)
   obtain ⟨holds, on⟩ := egress_entry_keeps_ip_property keep advance routes entered begun
   exact (egress_loop_keeps_ip_property keep (on ▸ deferral) loop).1 holds
 
-theorem poll_maintenance_keeps_ip_property (keep : IpQuietKeeper P)
-    {before after : iface.InterfaceOf R MB} {timestamp : time.Instant} {ss ss' : Socks}
-    (run : iface.InterfaceOf.poll_maintenance tcp udp before timestamp ss = ok (after, ss'))
-    (begun : BegunWith before timestamp P) : P after.stack.ip := by
-  obtain ⟨_, _, _, _, _, advance, routes, -, pull⟩ := poll_maintenance_ran run
-  exact (pull_phase_keeps_ip_property keep tcp udp pull).1 (begun advance routes)
+theorem tell_ip_addrs_keeps_ip_property (keep : IpPullKeeper P)
+    {before after : iface.InterfaceOf R MB} {ss ss' : Socks}
+    (run : iface.InterfaceOf.tell_ip_addrs tcp udp before ss = ok (after, ss'))
+    (held : P before.stack.ip) : P after.stack.ip := by
+  obtain ⟨_, _, -, pull⟩ := tell_ip_addrs_ran run
+  exact (pull_phase_keeps_ip_property keep tcp udp pull).1 held
 
 #print axioms poll_egress_keeps_ip_property
-#print axioms poll_maintenance_keeps_ip_property
+#print axioms tell_ip_addrs_keeps_ip_property
 
 end StackGlue.Poll

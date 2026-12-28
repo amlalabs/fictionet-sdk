@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.ProgramCall
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.Stack.SetReceiveLimit
+import StackProofs.Top.Glue.PollNetTraceAddressesGiven
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollLimitKeptPolls
 import StackProofs.Top.Glue.PollNetTraceLimitAfterWake
@@ -41,10 +42,13 @@ theorem PublicCall.limit_after {before after : p.State} {m : PublicModel p}
   case poll ran => exact PublicCall.poll_limit reached ran
   case pollEgress ran => exact PublicCall.pollEgress_limit reached ran
   case pollIngressSingle ran => exact PublicCall.pollIngressSingle_limit reached ran
-  case pollMaintenance ran => exact PublicCall.pollMaintenance_limit reached ran
   case pollAt ran => exact PublicCall.pollAt_limit ran
   case pollDelay ran => exact PublicCall.pollDelay_limit ran
-  case setIpAddrs ran => exact PublicCall.setIpAddrs_limit (StackEffect.set_ip_addrs_ran ran).1
+  case setIpAddrs ran =>
+    obtain ⟨_, gives, ⟨-, rfl, -⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran
+    · exact PublicCall.setIpAddrs_limit gives
+    · obtain ⟨_, there⟩ := reached.given gives
+      exact (there.tell_ip_addrs_limit tells).trans (PublicCall.setIpAddrs_limit gives)
   case setRoutes ran => exact PublicCall.setRoutes_limit ran
   case setAnyIp ran => exact PublicCall.setAnyIp_limit (StackEffect.set_any_ip_ran ran).1
   case joinGroup4 ran =>

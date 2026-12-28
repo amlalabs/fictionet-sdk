@@ -4,10 +4,10 @@ import StackProofs.Top.GivenTime.IpClock
 import StackProofs.Top.Glue.PollNetTraceIpClockedPolls
 import StackProofs.Top.Glue.PollNetTraceIpPollsRan
 import StackProofs.Top.Glue.PollNetTraceReached
-import StackProofs.Top.Glue.PollPublicConfigureReachedFields
-import StackProofs.Top.Glue.PollNativeGivenSetters
-import StackProofs.Top.Glue.PollNativePublicConfigure
+import StackProofs.Top.Glue.PollPublicMaintenanceFields
+import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
 import StackProofs.Top.Glue.PollPublicSetsStack
+import StackProofs.Top.Glue.PollSetIpAddrsClock
 import StackProofs.Top.Glue.PollPublicWakeReads
 import StackProofs.Effect.Facade.Clock
 
@@ -92,13 +92,6 @@ theorem call_clock {before after : p.State} (call : PublicCall p before after) {
       exact (congrArg (·.val) (calls one here)).trans (poll_clock reached.lower advance)
     · obtain ⟨eff, timed, advance, _, final⟩ := PollIngressSingleSteps.clocked listed ready
       exact (congrArg (·.val) (final answer _ ran)).trans (poll_clock reached.lower advance)
-  | pollMaintenance timestamp next nextSockets ran =>
-    obtain ⟨_, listed, _⟩ := poll_maintenance_steps (p := p) ran
-    refine ⟨fun steps made one here => ?_, ?_⟩
-    · obtain ⟨eff, timed, advance, calls, _⟩ := PollMaintenanceSteps.clocked made ready
-      exact (congrArg (·.val) (calls one here)).trans (poll_clock reached.lower advance)
-    · obtain ⟨eff, timed, advance, _, final⟩ := PollMaintenanceSteps.clocked listed ready
-      exact (congrArg (·.val) (final _ _ _ ran)).trans (poll_clock reached.lower advance)
   | pollAt timestamp answer next ran =>
     obtain ⟨_, rfl⟩ := PollAtRead.of_run ran
     exact ⟨fun steps made => no_steps made _, rfl⟩
@@ -108,19 +101,16 @@ theorem call_clock {before after : p.State} (call : PublicCall p before after) {
   | setRoutes routes answer next ran =>
     exact ⟨fun steps made => no_steps made _, congrArg (·.last_now.val) (set_routes_frame ran).1⟩
   | setIpAddrs cidrs answer next _ ran =>
-    have clock : next.stack.last_now = before.ifaceState.stack.last_now := by
-      rcases set_ip_addrs_made (StackEffect.set_ip_addrs_ran ran).1 with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, mid, _, _, _, _, ⟨_, rfl, rfl⟩ | ⟨_, configured⟩, rfl⟩
-      · rfl
-      · rfl
-      · have fields := (native_interface_configure_of_run configured).reached_fields ready
-          ⟨reached.lower.maxTime, reached.lower.timeRead, ready.linkDue⟩ reached.lower.installed
-        rw [← fields.clock]
-        split <;> rfl
-    refine ⟨fun steps made => ?_, congrArg (·.val) clock⟩
-    rcases made with ⟨_, none_⟩ | ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, none_⟩ | ⟨_, own⟩⟩
-    · exact no_steps none_ _
-    · exact no_steps none_ _
-    · exact own_step own
+    refine ⟨fun steps made => ?_,
+      congrArg (·.val) (same_clock reached.lower reached'.lower (set_ip_addrs_now ran))⟩
+    obtain ⟨_, taken, heard, gives, taking, telling, rfl⟩ := made
+    have first : IpCallsAt before.ifaceState.stack.last_now (ipCallsOf taken) := by
+      rcases taking with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ <;> simp [IpCallsAt, ipCallsOf, stackCall]
+    have later : IpCallsAt before.ifaceState.stack.last_now (ipCallsOf heard) := by
+      rcases telling with ⟨_, rfl⟩ | ⟨_, _, _, pull⟩
+      · simp [IpCallsAt, ipCallsOf]
+      · exact reached.give_ip_addrs_clock gives ▸ pull.clocked
+    exact fun one here => congrArg (·.val) (first.steps later one here)
   | setAnyIp _ _ _ ran =>
     have now := congrArg (·.now) (StackEffect.set_any_ip_ran ran).2.1
     exact ⟨fun steps made => own_step made, congrArg (·.val) (same_clock reached.lower reached'.lower now)⟩

@@ -1,8 +1,8 @@
 import StackProofs.Top.Glue.PollReturnsConfigure
+import StackProofs.Top.Glue.PollReturnsSetIpAddrs
 import StackProofs.Top.Glue.PollReturnsDrawPort
 import StackProofs.Top.Glue.PollReturnsGroups
 import StackProofs.Top.Glue.PollReturnsInterface
-import StackProofs.Top.Glue.PollReturnsPollMaintenance
 import StackProofs.Top.Glue.PollReturnsNeighbour
 import StackProofs.Top.Glue.PollReturnsSyncSockets
 import StackProofs.Top.Glue.PollReturnsTcpAdd
@@ -27,8 +27,8 @@ import StackProofs.Top.Glue.PollReturnsTcpAccept
 /-! # Every public call that moves no frame returns
 
 From every reached state, for any arguments. `PublicAsk.Needs` names what a call asks of its
-caller: a drawn port asks for four octets left in the port stream, and `sync_sockets`, `set_ip_addrs`,
-`set_any_ip` and `poll_maintenance`, which run it, and a bind of a UDP socket ask for a memory that takes a list of addresses, which the crate's own memories do.
+caller: a drawn port asks for four octets left in the port stream, and `set_ip_addrs` and
+`set_any_ip`, which tell the sockets, and a bind of a UDP socket ask for a memory that takes a list of addresses, which the crate's own memories do.
 
 `PublicTablesKept` holds at the start and is kept by every call, so it asks nothing of a caller. -/
 
@@ -48,7 +48,7 @@ def PublicAsk.movesFrames : PublicAsk p → Bool
 /-- What a call that moves no frame asks of its caller. -/
 def PublicAsk.Needs (before : p.State) : PublicAsk p → Prop
   | .connect _ _ _ endpoint => endpoint.port = 0#u16 → PortsLeft before.ifaceState.cx
-  | .syncSockets | .setIpAddrs _ | .setAnyIp _ | .pollMaintenance _ | .bindUdp .. => AddressesSet p
+  | .setIpAddrs _ | .setAnyIp _ | .bindUdp .. => AddressesSet p
   | _ => True
 
 /-- What the tables hold after every call, beside what `PublicReached` says. -/
@@ -68,8 +68,6 @@ theorem PublicReached.other_calls_return (reached : PublicReached p before m) (k
     (ask : PublicAsk p) (still : ask.movesFrames = false) (needs : ask.Needs before) : ask.Returns before := by
   cases ask with
   | poll | pollIngressSingle | pollEgress => cases still
-  | pollMaintenance timestamp => exact reached.pollMaintenance_returns (fun reached => reached.routes_due_returns) needs timestamp
-  | syncSockets => exact reached.syncSockets_returns needs
   | connect handle minted remote endpoint => exact reached.connect_returns handle minted remote endpoint needs
   | learnNeighbour4 address link => exact PublicAsk.learnNeighbour4_returns reached kept.link address link
   | addTcp => exact reached.addTcp_returns kept.tcp.ready.entries

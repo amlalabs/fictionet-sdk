@@ -7,7 +7,7 @@ import StackProofs.Top.Glue.PollTcpTableAged
 
 /-! # What the program knows of its TCP sockets, after a poll
 
-Each of the four polls leaves the TCP entries aged (`TcpEntryAged`): it writes reports, and makes an entry free that
+Each of the three polls, and a list of addresses that is taken, leaves the TCP entries aged (`TcpEntryAged`): it writes reports, and makes an entry free that
 its socket left. It keeps the number of TCP's rows (`TcpTablePolled.rows`). So these parts of `ProgramOf` hold after it
 with the ledger as it was: `tcps`, `tcpRows`, `tcpPlaces`, and of a socket (`TcpSocketOf`) `named`, `nm`, `listens` and
 `options`. For `over` and `shown` see `PolledRecords`.
@@ -31,7 +31,7 @@ open StackGlue.Poll
 variable {p : PublicProfile}
 
 theorem tcp_aged {before after : p.State} (call : PublicCall p before after)
-    (isPoll : polls (shownBy call) = true) :
+    (up : setsTcpClock (shownBy call) = true) :
     TcpEntriesRel p.tcp TcpEntryAged before.sockets.tcp after.sockets.tcp := by
   have frame := TcpPollFrame.aged p.storage.tcpEntries before.sockets.tcp
   have start : TcpEntriesRel p.tcp TcpEntryAged before.sockets.tcp before.sockets.tcp := fun es read =>
@@ -40,12 +40,15 @@ theorem tcp_aged {before after : p.State} (call : PublicCall p before after)
   | poll _ _ _ ran => exact frame.poll ran start
   | pollEgress _ _ _ ran => exact frame.poll_egress ran start
   | pollIngressSingle _ _ _ ran => exact frame.phase.poll_ingress_single frame.finish_poll ran start
-  | pollMaintenance _ _ _ ran => exact frame.phase.poll_maintenance ran start
-  | _ => cases isPoll
+  | setIpAddrs _ answer _ _ ran =>
+    obtain rfl : answer = true := up
+    obtain ⟨_, -, tells⟩ := StackEffect.set_ip_addrs_taken ran
+    exact frame.phase.tell_ip_addrs tells start
+  | _ => cases up
 
-/-- Each of the four polls moves the TCP table as a poll does. -/
+/-- Each of the three polls, and a list of addresses that is taken, moves the TCP table as a poll does. -/
 theorem _root_.StackGlue.Poll.PublicReached.tcp_polled {before after : p.State} {m : PublicModel p}
-    (reached : PublicReached p before m) (call : PublicCall p before after) (isPoll : polls (shownBy call) = true) :
+    (reached : PublicReached p before m) (call : PublicCall p before after) (up : setsTcpClock (shownBy call) = true) :
     ∃ reads, TcpTablePolled p.tcp p.udp reads before.sockets.tcp after.sockets := by
   cases call with
   | poll _ _ _ ran =>
@@ -53,8 +56,12 @@ theorem _root_.StackGlue.Poll.PublicReached.tcp_polled {before after : p.State} 
       reached.lower.timeRead ran).from_start⟩
   | pollEgress _ _ _ ran => exact ⟨_, (reached.poll_egress_polled ran).from_start⟩
   | pollIngressSingle _ _ _ ran => exact ⟨_, (reached.poll_ingress_single_polled ran).from_start⟩
-  | pollMaintenance _ _ _ ran => exact ⟨_, (reached.poll_maintenance_polled ran).from_start⟩
-  | _ => cases isPoll
+  | setIpAddrs _ answer _ _ ran =>
+    obtain rfl : answer = true := up
+    obtain ⟨_, gives, tells⟩ := StackEffect.set_ip_addrs_taken ran
+    obtain ⟨_, there⟩ := reached.given gives
+    exact ⟨_, (there.tell_ip_addrs_polled tells).from_start⟩
+  | _ => cases up
 
 variable {R : sockets.TcpEntry → sockets.TcpEntry → Prop} {set set' : p.Sockets} {row : U32}
 
@@ -106,11 +113,11 @@ theorem ProgramOf.tcpRows_polled (before : ProgramOf o s state g r)
 
 /-- `ProgramOf.tcpPlaces` after a poll. -/
 theorem ProgramOf.tcpPlaces_polled {after : p.State} {m : PublicModel p} (before : ProgramOf o s state g r)
-    (reached : PublicReached p state m) (call : PublicCall p state after) (isPoll : polls (shownBy call) = true) :
+    (reached : PublicReached p state m) (call : PublicCall p state after) (up : setsTcpClock (shownBy call) = true) :
     TcpPlaces s after.sockets.tcp := by
   obtain ⟨⟨n, count, places⟩, ⟨es, read, length⟩, bound⟩ := before.tcpPlaces
-  obtain ⟨_, moved⟩ := reached.tcp_polled call isPoll
-  obtain ⟨es', read', same, -⟩ := tcp_aged call isPoll es read
+  obtain ⟨_, moved⟩ := reached.tcp_polled call up
+  obtain ⟨es', read', same, -⟩ := tcp_aged call up es read
   exact ⟨⟨n, (moved.rows p.storage.tcpLayer p.storage.tcpEntries).trans count, places⟩,
     ⟨es', read', same.trans length⟩, bound⟩
 

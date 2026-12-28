@@ -230,11 +230,13 @@ theorem PublicCall.IpSteps.turn_starts {before after : p.State} {call : PublicCa
   | pollIngressSingle =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, -, -, routes, pull, single, rfl⟩ := listed
     exact (never ((routes.no_turns.append pull.no_turns).append single.no_turns)).elim
-  | pollMaintenance =>
-    obtain ⟨_, _, _, _, _, _, -, -, -, routes, pull, rfl⟩ := listed
-    exact (never (routes.no_turns.append pull.no_turns)).elim
   | setIpAddrs =>
-    rcases listed with ⟨-, rfl⟩ | ⟨_, _, _, _, _, _, -, -, -, -, ⟨-, rfl⟩ | ⟨-, rfl⟩⟩ <;> exact (never (by simp [NoTurns])).elim
+    obtain ⟨_, _, _, -, taking, telling, rfl⟩ := listed
+    refine (never (NoTurns.append ?_ ?_)).elim
+    · rcases taking with ⟨-, rfl⟩ | ⟨_, _, _, _, _, _, -, -, -, -, ⟨-, rfl⟩ | ⟨-, rfl⟩⟩ <;> simp [NoTurns]
+    · rcases telling with ⟨-, rfl⟩ | ⟨-, _, -, pull⟩
+      · simp [NoTurns]
+      · exact pull.no_turns
   | _ => cases listed; exact (never (by simp [NoTurns])).elim
 
 end StackGlue.Poll

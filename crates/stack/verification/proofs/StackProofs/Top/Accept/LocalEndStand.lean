@@ -150,7 +150,7 @@ private theorem Tells.connects_local {step : Step} (tells : Tells o s r more g t
     · obtain ⟨-, _, _, once, listens, -⟩ := tcp
       exact once.no_dial_local listens
     · exact fun c inside => (tcp.1 c inside).no_dial_local
-  case sync | other =>
+  case other =>
     change userCalls more.tcpEvents = [] at tcp
     simp [tcp]
   all_goals
@@ -169,6 +169,7 @@ private theorem answered_or_none_local {step : Step} (saw : call.Saw m next seen
   | nothing | receiveLimit => exact .inr rfl
   | tcp _ calls _ steps _ _ _ _ ran =>
     exact .inl ((congrArg Records.tcpEvents (recordsSeen_tcpRanSeen (p := p) steps calls)) ▸ ran.1.answered)
+  | taken => exact .inr told_
   | poll _ polls => exact .inr (by cases call <;> first | exact told_ | cases polls)
   | udp _ _ _ named | setting _ _ _ _ named | made _ _ _ _ named =>
     exact .inr (by cases call <;> first | exact told_ | exact (named : False).elim)

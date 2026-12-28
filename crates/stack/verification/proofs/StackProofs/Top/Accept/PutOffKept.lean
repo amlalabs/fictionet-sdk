@@ -54,20 +54,24 @@ theorem PublicCall.keeps_put_off {before after : p.State} {m : PublicModel p} (c
   case poll ran => exact (polls.poll (PutOffWaits.entered held · ·) rfl reached ran).mono over
   case pollEgress ran => exact (polls.poll_egress (PutOffWaits.entered held · ·) rfl reached ran).mono over
   case pollIngressSingle ran => exact (polls.poll_ingress_single (PutOffWaits.entered held · ·) ran).mono over
-  case pollMaintenance ran => exact (polls.poll_maintenance (PutOffWaits.entered held · ·) ran).mono over
   case pollAt ran => exact still (congrArg (·.stack) (PollAtRead.of_run ran).2)
   case pollDelay ran => exact still (congrArg (·.stack) (PollDelayRead.of_run ran).2)
   case setRoutes ran => exact still (set_routes_frame ran).1
   case setIpAddrs ran =>
-    rcases set_ip_addrs_made (StackEffect.set_ip_addrs_ran ran).1 with ⟨-, -, same⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, takes, same⟩
-    · exact still (congrArg (·.stack) same)
-    rcases takes with ⟨-, rfl, rfl⟩ | ⟨-, configured⟩
-    · subst same; exact held
-    · unfold iface.InterfaceOf.configure at configured
-      obtain ⟨⟨applied, _⟩, configured, made⟩ := Library.bind_ok_inv configured
-      have kept := held.configure configured
-      subst same
-      cases applied <;> (obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj made; exact kept)
+    obtain ⟨given, gives, told⟩ := StackEffect.set_ip_addrs_ran ran
+    have taken : PutOffWaits m.base.medium given.stack.link given.stack.ip := by
+      rcases set_ip_addrs_made gives with ⟨-, -, same⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, takes, same⟩
+      · exact still (congrArg (·.stack) same)
+      rcases takes with ⟨-, rfl, rfl⟩ | ⟨-, configured⟩
+      · subst same; exact held
+      · unfold iface.InterfaceOf.configure at configured
+        obtain ⟨⟨applied, _⟩, configured, made⟩ := Library.bind_ok_inv configured
+        have kept := held.configure configured
+        subst same
+        cases applied <;> (obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj made; exact kept)
+    rcases told with ⟨-, rfl, -⟩ | ⟨-, tells⟩
+    · exact taken
+    · exact (polls.tell_ip_addrs (taken.mono False.elim) tells).mono over
   case setAnyIp ran =>
     obtain ⟨_, set, ran⟩ := Library.bind_ok_inv (StackEffect.set_any_ip_ran ran).1
     obtain ⟨link, ip, -⟩ := copied_preserves_layers ran

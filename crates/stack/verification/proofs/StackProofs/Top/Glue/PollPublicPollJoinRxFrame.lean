@@ -111,7 +111,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       (by simp [PublicObservation.ofDevice]) rfl frames.symm (by simp) (.inr quiet)
       (by simpa [PublicObservation.framesRead] using fits) (by simp [PublicObservation.framesOverLimit])).weaken
         (fun _ h => h) fun _ base _ ⟨same, sent, ⟨_, events, _, none_⟩, _, placed⟩ =>
-          ⟨same, ⟨sent, PublicModel.units_of_none events none_⟩, base, placed trivial⟩
+          ⟨same, ⟨sent, _, events, none_⟩, base, placed trivial⟩
   · have rested : PublicJoinedSince m (tcpAtMtu before.sockets.tcp.host m.base.mtu) before.ifaceState.stack.last_now
         (PublicAtMost p before.ifaceState.stack.last_now) False True (publicView after initControl) [] := by
       obtain ⟨link, from_, rel, ipRel⟩ : ∃ link, PublicLinkFrom m before link ∧
@@ -154,7 +154,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       (by simp [PublicObservation.ofDevice]) rfl rfl (by simp) (.inl rfl)
       (by simp [PublicObservation.framesRead]) (by simpa [PublicObservation.framesOverLimit] using long)).weaken
         (fun _ h => h) fun _ base _ ⟨same, sent, ⟨_, events, _, none_⟩, _, placed⟩ =>
-          ⟨same, ⟨sent, PublicModel.units_of_none events none_⟩, base, placed trivial⟩
+          ⟨same, ⟨sent, _, events, none_⟩, base, placed trivial⟩
 
 #print axioms public_frame_law
 

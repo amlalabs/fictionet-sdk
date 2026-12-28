@@ -39,18 +39,18 @@ theorem StandsWith.program_finished (stands : StandsWith codeOffsets s n before 
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
   have shown := ran.shown
-  have isPoll := finished.polls
+  have up := finished.setsTcpClock
   obtain ⟨limit, anyIp, now, addrs, given, clocked⟩ :=
-    interface_polled stands.reached stands.settings isPoll shown tells clock
+    interface_polled stands.reached stands.settings up shown tells clock
   have ends : FinishesPoll step.call := shown.said ▸ finished
   obtain rfl := tells.of_finished shown finished
-  have kept := (saw.poll_kept (StackAcceptJoin.polls_shownBy call ▸ isPoll)).1
-  have onTcp := stands.tcpTable_polled (step := step) (tcpNow := tcpNow) isPoll valid reached read kept
-    (fun h e named => stands.program.tcp_room_polled stands.lent (tcp_aged call isPoll)
+  have kept := (saw.handed_up (StackAcceptJoin.setsTcpClock_shownBy call ▸ up)).1
+  have onTcp := stands.tcpTable_polled (step := step) (tcpNow := tcpNow) up valid reached read kept
+    (fun h e named => stands.program.tcp_room_polled stands.lent (tcp_aged call up)
       (tcp_slot_polled call _ finished) named (by
         unfold Program.after; revert ends; cases step.call <;> simp [FinishesPoll]))
     (fun row e at_ leaves => by
-      obtain ⟨x, held, waits, place⟩ := stands.leaving_polled isPoll
+      obtain ⟨x, held, waits, place⟩ := stands.leaving_polled up
         (tcp_slot_polled call 0#usize finished).untouched valid reached read at_ leaves
       refine ⟨x, ?_, place⟩
       unfold Program.after; revert ends; cases step.call <;> simp [FinishesPoll, held, waits])
@@ -58,7 +58,7 @@ theorem StandsWith.program_finished (stands : StandsWith codeOffsets s n before 
       obtain rfl := Option.some.inj ((stands.dials.each d dialled).nm.symm.trans (is ▸ has))
       exact stands.reset_polled finished valid reached ran read dialled came)
     (fun _ ⟨_, dialled, is, came⟩ => is ▸ stands.octets_polled finished valid reached ran read dialled came)
-  have onUdp := stands.udpTable_polled (step := step) (tcpNow := tcpNow) isPoll read kept
+  have onUdp := stands.udpTable_polled (step := step) (tcpNow := tcpNow) up read kept
   exact { onTcp, onUdp with limit, anyIp, now, addrs, given, tcpNow := clocked, settled }
 
 #print axioms StandsWith.program_finished

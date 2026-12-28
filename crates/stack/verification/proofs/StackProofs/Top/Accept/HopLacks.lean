@@ -34,9 +34,7 @@ private theorem CallRan.spares (c : CallRan codeOffsets s n call m next seen ent
   have follows := c.ordered.valid.follows
   intro e here asked is
   cases e with
-  | normal own =>
-    cases own <;> cases is
-    exact (c.there.link_own_sets_nothing (follows.linkLog ▸ List.mem_append_right _ here) (by simp)).elim
+  | normal own => exact nomatch (request6_of_normal c.there follows here ⟨own, rfl⟩).symm.trans is
   | directRequest6 =>
     obtain ⟨⟨_, set⟩, -⟩ := address_event_given c.there follows c.saw here trivial
     rw [c.ran.shown.said, set] at sending

@@ -101,18 +101,20 @@ theorem PublicCall.frames_after {before after : p.State} {m : PublicModel p} (ca
     rw [shown [] writes events, List.map_nil, List.append_nil]
     exact poll_egress_keeps_ip_property (along.quiet read) (bare ▸ bare_deferral_keeps _) ran
       ((frames_tell_configure read).begun held)
-  case pollMaintenance ran =>
-    rw [silent device, List.map_nil, List.append_nil]
-    exact poll_maintenance_keeps_ip_property (along.quiet read) ran ((frames_tell_configure read).begun held)
   case setIpAddrs ran =>
     rw [silent device, List.map_nil, List.append_nil]
     change FramesTell read _
-    rcases set_ip_addrs_made (StackEffect.set_ip_addrs_ran ran).1 with ⟨-, -, same⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, ⟨-, rfl, rfl⟩ | ⟨-, configured⟩, same⟩
-    · rw [same]; exact held
-    · rw [same]; exact held
-    · have kept := (frames_tell_configure read).interface configured held
-      rw [same]
-      split <;> exact kept
+    obtain ⟨given, gives, told⟩ := StackEffect.set_ip_addrs_ran ran
+    have taken : FramesTell read given.stack.ip := by
+      rcases set_ip_addrs_made gives with ⟨-, -, same⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, ⟨-, rfl, rfl⟩ | ⟨-, configured⟩, same⟩
+      · rw [same]; exact held
+      · rw [same]; exact held
+      · have kept := (frames_tell_configure read).interface configured held
+        rw [same]
+        split <;> exact kept
+    rcases told with ⟨-, rfl, -⟩ | ⟨-, tells⟩
+    · exact taken
+    · exact tell_ip_addrs_keeps_ip_property (along.quiet read).toIpPullKeeper tells taken
   all_goals exact still (silent device) left
 
 /-- The frames that the ledger says came tell of IP, on bare IP. -/

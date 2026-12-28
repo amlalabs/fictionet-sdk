@@ -207,7 +207,7 @@ theorem starts (c : CallRan o s n call m next seen entries calls items g r step)
   c.stood.starts.step (last_now_grows c.stood.with_.reached call) c.ordered.valid.follows (taught_late_of_shown c.low _)
 
 /-- The time TCP has after the call, as `TcpClock` fixes it. -/
-def tcpNow (g : Program) (step : Step) : Nat := if polls step.call then msOf step.now else g.tcpNow
+def tcpNow (g : Program) (step : Step) : Nat := if setsTcpClock step.call then msOf step.now else g.tcpNow
 
 end CallRan
 

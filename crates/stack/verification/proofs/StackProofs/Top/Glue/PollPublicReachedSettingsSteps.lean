@@ -103,8 +103,8 @@ inductive SocketSetStep (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.U
       {out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
       (ran : iface.egress.InterfaceOf.poll_egress driver tcp udp s timestamp dev before =
         ok (answer, out.toTuple)) : SocketSetStep tcp udp before out.sockets
-  | poll_maintenance {R MB : Usize} {s next : iface.InterfaceOf R MB} {timestamp : time.Instant} {after : Socks}
-      (ran : iface.InterfaceOf.poll_maintenance tcp udp s timestamp before = ok (next, after)) :
+  | tell_ip_addrs {R MB : Usize} {s next : iface.InterfaceOf R MB} {after : Socks}
+      (ran : iface.InterfaceOf.tell_ip_addrs tcp udp s before = ok (next, after)) :
       SocketSetStep tcp udp before after
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -170,7 +170,7 @@ theorem step (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {befo
     exact frame.entry.polled.phase.poll_ingress_single frame.entry.polled.finish_poll (start := ⟨s, dev, before⟩) ran start
   | @poll_egress _ _ _ _ s dev _ _ _ ran =>
     exact frame.entry.polled.poll_egress (start := ⟨s, dev, before⟩) ran start
-  | poll_maintenance ran => exact frame.entry.polled.phase.poll_maintenance ran start
+  | tell_ip_addrs ran => exact frame.entry.polled.phase.tell_ip_addrs ran start
 
 theorem history (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {start reached : Socks}
     (steps : Relation.ReflTransGen (SocketSetStep tcp udp) start reached) (held : I start.tcp) : I reached.tcp := by

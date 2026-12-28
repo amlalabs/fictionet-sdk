@@ -28,12 +28,12 @@ local notation "EntriesRef" => tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
 local notation "EntriesMut" => tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 
-/-- `poll_maintenance` tells and pulls, but ends no room: the slot keeps its entry's room and its row's send buffer. -/
-theorem poll_maintenance_frame (laws : TcpStorageLaws TcpMem) (entries : SliceLawful EntriesRef EntriesMut) (slot : Usize)
-    {s s' : iface.InterfaceOf R MB} {before after : Socks} {timestamp : time.Instant}
-    (ran : iface.InterfaceOf.poll_maintenance tcp udp s timestamp before = ok (s', after)) :
+/-- `tell_ip_addrs` tells and pulls, but ends no room: the slot keeps its entry's room and its row's send buffer. -/
+theorem tell_ip_addrs_frame (laws : TcpStorageLaws TcpMem) (entries : SliceLawful EntriesRef EntriesMut) (slot : Usize)
+    {s s' : iface.InterfaceOf R MB} {before after : Socks}
+    (ran : iface.InterfaceOf.tell_ip_addrs tcp udp s before = ok (s', after)) :
     TcpSlotFrame tcp slot before.tcp after.tcp := by
-  obtain ⟨_, _, _, _, _, -, -, told, pull⟩ := poll_maintenance_ran ran
+  obtain ⟨_, _, told, pull⟩ := tell_ip_addrs_ran ran
   exact ((TcpSlotFrame.clocked slot before _ _).trans (sync_sockets_frame laws slot told)).trans
     (pull_phase_frame laws entries slot pull)
 

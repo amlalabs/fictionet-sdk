@@ -22,13 +22,13 @@ variable {p : PublicProfile} {o : Offsets} {s : Settings}
 private theorem tcp_call_shown {before after : p.State} {call : PublicCall p before after} (tcp : call.TcpCallsOf [])
     {step : Step} (shown : StepOf call step) :
     step.noPoll ∧ (∀ asked, step.call ≠ .receiveLimit asked) ∧ (∀ on, step.call ≠ .anyIp on) ∧ step.givesNothing ∧
-      polls step.call = false ∧ step.read = [] := by
+      setsTcpClock step.call = false ∧ step.read = [] := by
   have said := shown.said
   obtain ⟨_, -, -, device⟩ := shown.device
   cases call <;> first
     | exact tcp.elim
     | exact ⟨by simp [Step.noPoll, said, shownBy], by simp [said, shownBy], by simp [said, shownBy],
-        by simp [Step.givesNothing, said, shownBy], by simp [polls, said, shownBy], device.1⟩
+        by simp [Step.givesNothing, said, shownBy], by simp [setsTcpClock, polls, said, shownBy], device.1⟩
 
 /-- `keeps`: whatever the call told, the ledger it told is true of the state. -/
 theorem keepsProgram_no_call {before after : p.State} {call : PublicCall p before after} (same : after = before)

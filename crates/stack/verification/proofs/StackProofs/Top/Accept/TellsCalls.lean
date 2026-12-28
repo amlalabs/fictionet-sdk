@@ -17,8 +17,8 @@ call. Its premises are those of `KeepsProgram`, which the join has at every stat
 Here it is proved for
 
 * the calls that call no layer and are on no socket (the reads, `pollAt`, `pollDelay`, `setRoutes`,
-  `udpMaxSizes`), and the calls that set the interface, `syncSockets` among them;
-* the four polls: they put no call of the program and no accepted datagram on record;
+  `udpMaxSizes`), and the calls that set the interface;
+* the three polls, and a list of addresses that is taken: they put no call of the program and no accepted datagram on record;
 * `addTcp`, `setTcpOptions`, `takeTcpIcmpError` and `takeAbandoned`, whatever they answer;
 * `removeTcp`, `releaseTcp` and `abortTcp` answering `Err`, and `listen`, `connect`, `accept` and `closeTcp` on
   a handle that names no socket, `listen` and `accept` on port 0 (`accept` where its row is CLOSED).
@@ -96,10 +96,10 @@ theorem tellsCall_setting (call : PublicCall p before after) (sets : setsInterfa
     obtain rfl := quiet.no_items read
     exact ⟨congrArg userCalls quiet.tcps, rfl, rfl⟩
 
-/-- The four polls. -/
-theorem tellsCall_poll (call : PublicCall p before after) (polls : call.isPoll = true) : TellsCall o s call :=
-  tellsCall_onInterface (by cases call <;> first | rfl | exact nomatch polls) fun saw read => by
-    have quiet := (saw.of_poll polls).1
+/-- The calls in which the layers hand up what they owe. -/
+theorem tellsCall_handsUp (call : PublicCall p before after) (up : call.handsUp = true) : TellsCall o s call :=
+  tellsCall_onInterface (by cases call <;> first | rfl | exact nomatch up) fun saw read => by
+    have quiet := (saw.handed_up up).1
     have noTcp : NoTcpCall _ :=
       ⟨fun _ here => quiet.noUserCall _ here trivial, fun _ here => quiet.noUserCall _ here trivial⟩
     have noUdp : NoUdpCall _ :=
@@ -262,7 +262,6 @@ theorem tellsCall_close_unknown {handle : sockets.TcpHandle} {minted : handle.ta
 
 #print axioms tellsCall_interface
 #print axioms tellsCall_setting
-#print axioms tellsCall_poll
 #print axioms tellsCall_addTcp
 #print axioms tellsCall_takeTcpIcmpError
 #print axioms tellsCall_takeAbandoned

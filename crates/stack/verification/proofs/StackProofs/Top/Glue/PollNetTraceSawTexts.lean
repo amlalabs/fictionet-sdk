@@ -1,15 +1,18 @@
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollNetTraceStepAddTcp
 import StackProofs.Top.Glue.PollNetTraceStepLearnNeighbour4
-import StackProofs.Top.Glue.PollNetTraceStepSyncSockets
+import StackProofs.Top.Glue.PollNetTraceHandsUp
 import StackProofs.Top.Glue.PollPublicTcpReportReadsAgain
+import StackProofs.Top.Glue.PollPublicPollJoinSocketsSlowSync
+import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
 import StackProofs.Top.Glue.PollReturnsTcpTable
 import StackProofs.Top.Glue.PublicCallSets
 
 /-! # Text that waited through a call counts its wait as before
 
-For every public call (`PublicCall.Saw.texts`). A poll and a call on the TCP table say so themselves. Of the others,
-`sync_sockets` and `learn_neighbour4` tell TCP that it may send, and the rest leave TCP's host alone. -/
+For every public call (`PublicCall.Saw.texts`). A poll, a list of addresses that is taken and a call on the TCP table say so
+themselves. Of the others,
+`set_any_ip` and `learn_neighbour4` tell TCP that it may send, and the rest leave TCP's host alone. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -84,14 +87,16 @@ private theorem PublicCall.texts (reached : PublicReached p before m)
     (other : call.layerFree = true ∨ (∃ record, call.UdpCallsOf m record) ∨ call.UdpMadeOf m next seen ∨
       call.SettingOf m next seen) : PublicTextStood m before.sockets.tcp.host after.sockets.tcp.host steps := by
   cases call with
-  | syncSockets _ ran => exact sync_texts reached reached.lower.deviceMtu ran
   | setAnyIp _ _ _ ran =>
     obtain ⟨-, same, syncs⟩ := StackEffect.set_any_ip_ran ran
     exact sync_texts reached ((congrArg (·.cx.device_ip_mtu) same).trans reached.lower.deviceMtu) syncs
-  | setIpAddrs _ _ _ _ ran =>
-    obtain ⟨gives, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
-    · exact .same rfl
-    · exact sync_texts reached ((set_ip_addrs_keeps_device_mtu gives).trans reached.lower.deviceMtu) syncs
+  | setIpAddrs _ answer _ _ ran =>
+    cases answer with
+    | true => simp [PublicCall.layerFree, PublicCall.UdpCallsOf, PublicCall.UdpMadeOf, PublicCall.SettingOf] at other
+    | false =>
+      obtain ⟨_, -, ⟨-, -, rfl⟩ | ⟨no, -⟩⟩ := StackEffect.set_ip_addrs_ran ran
+      · exact .same rfl
+      · cases no
   | learnNeighbour4 _ _ _ _ ran => exact unblocked_texts reached (interface_learn_neighbour4_told ran)
   | _ => first
     | exact .same (PublicCall.host_kept other rfl)
@@ -106,7 +111,7 @@ theorem PublicCall.Saw.tcp_or_kept (saw : call.Saw m next seen) (still : call.se
   cases saw with
   | tcp _ calls named _ _ _ _ _ ran => exact .inl ⟨calls, _, named, ran⟩
   | poll _ polls => cases call <;> first | exact nomatch (show false = true from polls) | exact nomatch (show true = false from still)
-  | receiveLimit => cases still
+  | receiveLimit | taken => cases still
   | nothing _ free => exact .inr (PublicCall.host_kept (m := m) (next := m) (seen := []) (.inl free) still)
   | udp _ _ record named =>
     exact .inr (PublicCall.host_kept (m := m) (next := m) (seen := []) (.inr (.inl ⟨record, named⟩)) still)
@@ -119,6 +124,7 @@ theorem PublicCall.Saw.texts (saw : call.Saw m next seen) (reached : PublicReach
   cases saw with
   | tcp _ calls _ steps _ _ _ _ _ texts => rwa [tcpRanSeen_tcpSteps steps calls]
   | poll _ _ _ _ _ kept => exact kept.texts
+  | taken _ _ _ gave tells => exact (gave.transports tells.kept.transports).texts
   | receiveLimit => exact .same rfl
   | nothing _ free => exact PublicCall.texts (next := m) (seen := []) reached (.inl free)
   | udp _ _ record named => exact PublicCall.texts (next := m) (seen := []) reached (.inr (.inl ⟨record, named⟩))

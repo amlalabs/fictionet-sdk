@@ -56,6 +56,7 @@ private theorem _root_.StackGlue.Poll.PublicCall.Saw.tcp_calls (saw : call.Saw m
       (calls.flatMap (TcpTop.sentBy (tcpNameId nm))).flatten) ∨ onTcp (shownBy call) = false := by
   cases saw with
   | nothing | receiveLimit => exact .inl ⟨[], rfl, fun _ => rfl⟩
+  | taken => exact .inr rfl
   | tcp _ calls _ steps _ _ onRecord =>
     exact .inl ⟨calls, tcpRanSeen_tcps steps calls, fun nm => by
       rw [sentLogged, tcpRanSeen_tcpSteps, onRecord.sent]⟩

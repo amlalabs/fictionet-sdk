@@ -12,11 +12,12 @@ import TcpLayer.Top.Join.HoldersSteps
 
 /-! # The step law for the calls that set the interface
 
-`KeepsProgram` for `setIpAddrs`, `setRoutes`, `setAnyIp`, the four group calls, `setReassemblyTimeout`,
-`setReceiveLimit`, `setHardwareAddr`, `learnNeighbour4` and `syncSockets`. They show nothing of TCP, and
+`KeepsProgram` for `setRoutes`, `setAnyIp`, the four group calls, `setReassemblyTimeout`,
+`setReceiveLimit`, `setHardwareAddr` and `learnNeighbour4`. They show nothing of TCP, and
 nothing passes UDP's sides (`QuietTransports`). What the program set is held after every call
-(`SettingsHeld.step`); the sockets' part comes from `ProgramOf.frame_entries`, since only `setIpAddrs`,
-`setAnyIp`, `learnNeighbour4` and `syncSockets` touch the socket set, and they leave the entries. The native runs are `crates/stack/tests/accept_interface.rs`.
+(`SettingsHeld.step`); the sockets' part comes from `ProgramOf.frame_entries`, since only
+`setAnyIp` and `learnNeighbour4` touch the socket set, and they leave the entries. The native runs are
+`crates/stack/tests/accept_interface.rs`.
 
 Calls of the step law, not a clause of the whole-stack statement. -/
 
@@ -38,7 +39,7 @@ private theorem keeps_interface {g told : Program} {r : Records} {step : Step} {
     (read : UdpItemsOf (PublicObservation.udps seen) items)
     (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
     (clock : TcpClock g step tcpNow) (entries : SameEntries before.sockets after.sockets) (noFrame : step.read = [])
-    (onIface : onInterface step.call = true) (unpolled : polls step.call = false) (noPoll : step.noPoll)
+    (onIface : onInterface step.call = true) (unclocked : setsTcpClock step.call = false) (noPoll : step.noPoll)
     (settled : ∀ polled,
       (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow).settledAt = some polled →
       polled = after.ifaceState.now.micros.val ∧
@@ -51,7 +52,7 @@ private theorem keeps_interface {g told : Program} {r : Records} {step : Step} {
     .step stands.reached stands.settings shown tells
   obtain rfl := quiet.no_items read
   obtain rfl : g = told := (tells.2.2 onIface).symm
-  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, unpolled] using clock
+  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, unclocked] using clock
   obtain ⟨now, ran, at_, _⟩ := shown.device
   have same := Program.after_unnoted o s g step (r.and (recordsSeen seen [])) (recordsSeen seen []) g.tcpNow
     noPoll noFrame quiet.tcps fun _ _ => rfl
@@ -60,7 +61,7 @@ private theorem keeps_interface {g told : Program} {r : Records} {step : Step} {
     held.givenOf clocked settled).and_silent quiet.tcpSteps quiet.tcps rfl
 
 /-- A call that sets the interface and leaves the entries of the sockets. -/
-private theorem keeps_setting (call : PublicCall p before after) (sets : setsInterface (shownBy call) = true)
+theorem keeps_setting (call : PublicCall p before after) (sets : setsInterface (shownBy call) = true)
     (entries : SameEntries before.sockets after.sockets) : KeepsProgram o s call := by
   intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   have quiet := quiet_of_saw sets saw
@@ -68,10 +69,10 @@ private theorem keeps_setting (call : PublicCall p before after) (sets : setsInt
     obtain ⟨_, _, _, onDevice⟩ := shown.device
     cases call <;> first | exact onDevice.1 | exact nomatch sets
   rw [← shown.said] at sets
-  have call_ : onInterface step.call = true ∧ polls step.call = false ∧ step.noPoll := by
+  have call_ : onInterface step.call = true ∧ setsTcpClock step.call = false ∧ step.noPoll := by
     unfold Step.noPoll
     generalize step.call = c at sets ⊢
-    cases c <;> first | exact ⟨rfl, rfl, trivial⟩ | exact nomatch sets
+    cases c <;> first | exact ⟨rfl, rfl, trivial⟩ | exact ⟨rfl, (Bool.not_eq_true' _).mp sets, trivial⟩ | exact nomatch sets
   have unsettled : (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow).settledAt =
       none := by
     simp only [Program.after]
@@ -95,15 +96,6 @@ private theorem sameEntries_synced {face : p.Iface} {set synced : p.Sockets}
         now := by rw [done.fields]
         udp := by rw [done.fields]
         queues := (public_sync_udp_aged p.storage.udpLayer ran).rows }
-
-theorem keepsProgram_setIpAddrs (cidrs : Slice fictionet_core.addresses.Cidr) (answer : Bool) (next : p.Iface)
-    (told : p.Sockets)
-    (ran : iface.InterfaceOf.set_ip_addrs p.tcp p.udp before.ifaceState cidrs before.sockets = ok (answer, next, told)) :
-    KeepsProgram o s (PublicCall.setIpAddrs (p := p) (before := before) cidrs answer next told ran) := by
-  refine keeps_setting (.setIpAddrs cidrs answer next told ran) rfl ?_
-  obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
-  · exact .refl _
-  · exact sameEntries_synced syncs
 
 theorem keepsProgram_setRoutes (routes : Slice fictionet_layer_ip.given.GivenRoute) (answer : Bool) (next : p.Iface)
     (ran : iface.InterfaceOf.set_routes before.ifaceState routes = ok (answer, next)) :
@@ -170,12 +162,6 @@ theorem keepsProgram_learnNeighbour4 (address : U32) (link : Std.Array U8 6#usiz
   keeps_setting (.learnNeighbour4 address link next told ran) rfl
     (sameEntries_unblocked (interface_learn_neighbour4_told ran))
 
-theorem keepsProgram_syncSockets (next : p.Sockets)
-    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok next) :
-    KeepsProgram o s (PublicCall.syncSockets (p := p) (before := before) next ran) :=
-  keeps_setting (.syncSockets next ran) rfl (sameEntries_synced ran)
-
-#print axioms keepsProgram_setIpAddrs
 #print axioms keepsProgram_setRoutes
 #print axioms keepsProgram_setAnyIp
 #print axioms keepsProgram_joinGroup4
@@ -186,6 +172,5 @@ theorem keepsProgram_syncSockets (next : p.Sockets)
 #print axioms keepsProgram_setReceiveLimit
 #print axioms keepsProgram_setHardwareAddr
 #print axioms keepsProgram_learnNeighbour4
-#print axioms keepsProgram_syncSockets
 
 end StackAccept

@@ -137,7 +137,7 @@ theorem places_carried (medium : fictionet_layer_link.Medium) {isIp : Bool} {now
   again _ held pulled := ⟨pull_phase_keeps_lookups pulled ▸ held.turn,
     pull_phase_keeps_link (Kept := fun now link => now = clock ∧ PlacesKept now start link)
       (fun kept ran => ⟨kept.1, kept.2.pull ran⟩) pulled held.link,
-    (pull_phase_keeps_ip_property NonePutOff.keeper.toIpQuietKeeper _ _ pulled).1 held.ip⟩
+    (pull_phase_keeps_ip_property NonePutOff.keeper.toIpPullKeeper _ _ pulled).1 held.ip⟩
 
 #print axioms places_carried
 

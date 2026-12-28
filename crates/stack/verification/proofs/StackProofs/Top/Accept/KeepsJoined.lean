@@ -1,8 +1,8 @@
 import StackProofs.Top.Accept.EndTcpCalls
-import StackProofs.Top.Accept.KeepsMaintenance
 import StackProofs.Top.Accept.KeepsPeeks
 import StackProofs.Top.Accept.KeepsPollOne
 import StackProofs.Top.Accept.KeepsPollSends
+import StackProofs.Top.Accept.KeepsSetIpAddrs
 import StackProofs.Top.Accept.KeepsSetters
 import StackProofs.Top.Accept.KeepsTakes
 import StackProofs.Top.Accept.KeepsTcpAccept
@@ -36,8 +36,6 @@ theorem keepsProgram {p : PublicProfile} {before after : p.State} {s : Settings}
   cases call with
   | poll | pollEgress => exact keepsProgram_poll_sends _ rfl
   | pollIngressSingle => apply keepsProgram_pollIngressSingle
-  | pollMaintenance => apply keepsProgram_pollMaintenance
-  | syncSockets => apply keepsProgram_syncSockets
   | pollAt => apply keepsProgram_pollAt
   | pollDelay => apply keepsProgram_pollDelay
   | setIpAddrs => apply keepsProgram_setIpAddrs

@@ -81,10 +81,10 @@ theorem ipOnClock (c : CallRan codeOffsets s n call m next seen entries calls it
   · exact on.at
   · exact ip_onTime_duties rel on.onTime
 
-/-- `CallShows.tcp`: the time of the step after a poll, and TCP's own time after any other call. -/
+/-- `CallShows.tcp`: the time of the step where the call sets TCP's clock, and TCP's own time after any other. -/
 theorem tcpOnClock (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     OnClock (tcpRules codeOffsets s) r.tcpLog (recordsSeen seen items).tcpLog
-      (if polls step.call then msOf step.now else g.tcpNow) := by
+      (if setsTcpClock step.call then msOf step.now else g.tcpNow) := by
   have clock : callTime before.sockets.tcp.now = g.tcpNow := by
     rw [callTime, ← c.stood.with_.program.tcpNow]
     exact Nat.min_eq_left (c.stood.tcp.inTime.clock.trans (Nat.min_le_right _ _))

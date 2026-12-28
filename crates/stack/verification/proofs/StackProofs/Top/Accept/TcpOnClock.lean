@@ -4,7 +4,7 @@ import StackProofs.Top.Accept.CountsFrom
 import StackProofs.Top.Accept.RecordsOf
 import StackProofs.Top.Accept.TcpRulesOfCode
 import StackProofs.Top.Accept.BaseAsAsked
-import StackProofs.Top.Glue.PollNetTraceSawOne
+import StackProofs.Top.Glue.PollNetTraceHandsUp
 
 /-! # `OnClock` of TCP's events at the step a call saw
 
@@ -62,25 +62,29 @@ theorem callTime_before (reached : PublicReached p before m) (other : call.isPol
 theorem polls_shownBy (call : PublicCall p before after) : polls (shownBy call) = call.isPoll := by
   cases call <;> rfl
 
-/-- **TCP's events of a poll are on its clock**, at every step the poll saw. -/
-theorem tcp_onClock_poll (o : Offsets) {s : Settings} (settings : tcpRules o s = m.tcpRules)
-    (saw : call.Saw m next seen) (polled : call.isPoll = true) (valid : call.Valid p m next seen)
+theorem setsTcpClock_shownBy (call : PublicCall p before after) : setsTcpClock (shownBy call) = call.handsUp := by
+  cases call <;> rfl
+
+/-- **TCP's events of a call that sets its clock are on that clock**, at every step the call saw. -/
+theorem tcp_onClock_set (o : Offsets) {s : Settings} (settings : tcpRules o s = m.tcpRules)
+    (saw : call.Saw m next seen) (up : call.handsUp = true) (valid : call.Valid p m next seen)
     (there : PublicReached p after next) {r : Records} (logs : r.tcpLog = m.tcpLog) (items : List UdpItem)
     {step : Step} (shown : StepOf call step) :
     OnClock (tcpRules o s) r.tcpLog (recordsSeen seen items).tcpLog (msOf step.now) := by
   rw [logs, settings]
-  exact onClock_of_stamped (callTime_after there shown) (saw.of_poll polled).2.tcp valid.follows.tcpLog
+  exact onClock_of_stamped (callTime_after there shown) (saw.handed_up up).2 valid.follows.tcpLog
 
 /-- **TCP's events of any other call are on the clock of the TCP table**, at every step the call saw. -/
 theorem tcp_onClock_other (o : Offsets) {s : Settings} (settings : tcpRules o s = m.tcpRules)
-    (saw : call.Saw m next seen) (other : call.isPoll = false) (valid : call.Valid p m next seen)
+    (saw : call.Saw m next seen) (other : call.handsUp = false) (valid : call.Valid p m next seen)
     {r : Records} (logs : r.tcpLog = m.tcpLog) (items : List UdpItem) {time : Nat}
     (clock : callTime before.sockets.tcp.now = time) :
     OnClock (tcpRules o s) r.tcpLog (recordsSeen seen items).tcpLog time := by
   rw [logs, settings]
   refine onClock_of_stamped clock ?_ valid.follows.tcpLog
   cases saw with
-  | poll _ polls => rw [other] at polls; cases polls
+  | poll _ polls => exact nomatch other.symm.trans (PublicCall.handsUp_of_poll polls)
+  | taken => cases other
   | nothing | receiveLimit => exact .refl _ _
   | tcp _ _ _ _ _ _ _ stamped _ => exact stamped
   | udp _ _ record _ => cases record <;> exact .refl _ _
@@ -94,10 +98,10 @@ theorem tcp_onClock (o : Offsets) {s : Settings} (settings : tcpRules o s = m.tc
     {r : Records} (logs : r.tcpLog = m.tcpLog) (items : List UdpItem) {step : Step} (shown : StepOf call step)
     {g : Program} (clock : callTime before.sockets.tcp.now = g.tcpNow) :
     OnClock (tcpRules o s) r.tcpLog (recordsSeen seen items).tcpLog
-      (if polls step.call then msOf step.now else g.tcpNow) := by
-  rw [shown.said, polls_shownBy]
-  cases kind : call.isPoll with
-  | true => exact tcp_onClock_poll o settings saw kind valid there logs items shown
+      (if setsTcpClock step.call then msOf step.now else g.tcpNow) := by
+  rw [shown.said, setsTcpClock_shownBy]
+  cases kind : call.handsUp with
+  | true => exact tcp_onClock_set o settings saw kind valid there logs items shown
   | false => exact tcp_onClock_other o settings saw kind valid logs items clock
 
 /-- The settings of the network that was asked for are those of every model of its start. -/
@@ -108,7 +112,7 @@ theorem _root_.StackAccept.MadeAsAsked.tcpRules_base {initial : p.State} {start 
   unfold PublicModel.tcpRules
   rw [tcpRules_code, tcp, tcpKey, cookieKey, asked.base_mtu made]
 
-#print axioms tcp_onClock_poll
+#print axioms tcp_onClock_set
 #print axioms tcp_onClock
 #print axioms StackAccept.MadeAsAsked.tcpRules_base
 

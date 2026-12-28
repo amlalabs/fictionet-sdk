@@ -51,6 +51,7 @@ theorem SetsNamed.step {o : Offsets} {s : Settings} {n : Nat} {r : Records} {ste
   | poll _ polls =>
     refine (userCalls_ne_nil new ?_).elim
     cases call <;> first | exact told_ | cases polls
+  | taken => exact (userCalls_ne_nil new told_).elim
   | udp _ _ _ named | setting _ _ _ _ named | made _ _ _ _ named =>
     refine (userCalls_ne_nil new ?_).elim
     cases call <;> first | exact told_ | exact (named : False).elim

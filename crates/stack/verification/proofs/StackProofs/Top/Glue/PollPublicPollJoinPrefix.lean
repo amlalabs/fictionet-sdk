@@ -32,6 +32,13 @@ theorem PublicPollAt.synced_of_settled {state : p.State} {m : PublicModel p} (at
 abbrev PublicPulled (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop :=
   PublicSynced p state m ∧ LinkPulled state.ifaceState
 
+/-- The pull of a poll neither sends nor gives IP a unit. -/
+theorem PullSteps.idle {s : Stack p.R p.MB} {set : p.Sockets} {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
+    (made : PullSteps p s set steps) : ∀ call ∈ ipCallsOf steps, call.Idle := by
+  obtain ⟨calls, pulled, rfl⟩ := made
+  rw [ipCallsOf_one]
+  exact pulled.still
+
 variable (laws : PublicPollStepLaws p)
 
 include laws
@@ -118,10 +125,7 @@ theorem public_pull_phase_ran {state : p.State} {quiet : Bool} {next : p.Iface} 
     PublicQuiet p state ⟨next, state.dev, set⟩ m (PullSteps p state.ifaceState.stack state.sockets)
       (PublicSynced p ⟨next, state.dev, set⟩) := by
   obtain ⟨steps, made, chain⟩ := pull_phase_steps run
-  refine PublicPollRan.still_ at_ (laws.pullPhase run m at_ synced) chain ?_ made (fun _ _ h => h) made.others
-  obtain ⟨calls, pulled, rfl⟩ := made
-  rw [ipCallsOf_one]
-  exact pulled.still
+  exact PublicPollRan.still_ at_ (laws.pullPhase run m at_ synced) chain made.idle made (fun _ _ h => h) made.others
 
 theorem public_last_pull_ran {state : p.State} {quiet : Bool} {next : p.Iface} {set : p.Sockets}
     (run : iface.InterfaceOf.pull_phase p.tcp p.udp state.ifaceState state.sockets = ok (quiet, next, set))

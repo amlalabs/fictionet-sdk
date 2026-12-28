@@ -60,7 +60,7 @@ theorem NativeUdpRoomCall.given (storage : UdpStorageLaws (memOf udp)) (entriesL
       udpTxPlace (memOf udp) row.tx pending.len = ok (some pending.place) := by
   have some_ : 0 < Usize.max := by scalar_tac
   cases call with
-  | table | read | permit | endPermit | poll | pollEgress | pollIngress | sync | maintenance | beside =>
+  | table | read | permit | endPermit | poll | pollEgress | pollIngress | beside =>
     exact gives.elim
   | splitSend call =>
     have seen := call.observed storage entriesLaw
@@ -106,7 +106,7 @@ theorem NativeUdpRoomCall.step (storage : UdpStorageLaws (memOf udp)) (entriesLa
       fun h gives => gives.elim (no h))
   cases call with
   | splitSend call => exact call.step
-  | table | read | permit | endPermit | poll | pollEgress | pollIngress | sync | maintenance | beside =>
+  | table | read | permit | endPermit | poll | pollEgress | pollIngress | beside =>
     exact other fun _ _ h => h
 
 /-- The room a handle has after a history, read from the calls in order. -/

@@ -25,9 +25,9 @@ theorem PublicReached.sockets_told {p : PublicProfile} {before : p.State} {model
     exact ⟨model, [], .inl ⟨test, rfl, rfl⟩, .nothing rfl rfl, reached⟩
   | true =>
     obtain ⟨after, seen, valid, there, _, _, _, _, alone, shown, silent⟩ := PublicPollMade.shows_all
-      (call := .syncSockets next ran) reached (((PublicPollRan.madeNone reached
+      (device := (· = [])) (steps := (· = [])) reached ((PublicPollRan.madeNone reached
         ((public_poll_step_laws p |>.slowSync sync model reached).weaken (fun _ h => h)
-          fun _ _ _ h => ⟨h.2.2, h.2.1⟩)).weaken (fun _ h => h.1) fun _ _ _ h => h).map fun _ h => h)
+          fun _ _ _ h => ⟨h.2.2, h.2.1⟩)).weaken (fun _ h => h.1) fun _ _ _ h => h)
     exact ⟨after, seen, .inr ⟨test, .of_logged valid.follows alone shown silent⟩, valid, there⟩
 
 #print axioms PublicReached.sockets_told

@@ -72,9 +72,6 @@ theorem PublicCall.poll_clears_routes {before after : p.State} (call : PublicCal
     | empty _ => exact readyCleared
     | frame _ _ _ _ _ _ pull _ _ =>
       exact (pull_phase_keeps_installed_routes p.tcp p.udp pull).2.2.trans readyCleared
-  | pollMaintenance _ _ _ ran =>
-    obtain ⟨_, _, _, _, _, -, routes, -, pull⟩ := poll_maintenance_ran ran
-    exact (pull_phase_keeps_installed_routes p.tcp p.udp pull).2.2.trans (routes_clear routes)
   | _ => cases polls
 
 /-- The returned interface and its installed routes read the same addressing. -/

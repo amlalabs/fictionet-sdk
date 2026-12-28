@@ -69,8 +69,12 @@ theorem tellsCall_joined {p : PublicProfile} {before after : p.State} {s : Setti
   | udpRecvSlice => exact tellsCall_udpRecvSlice ..
   | permitBootstrap => exact tellsCall_permitBootstrap ..
   | endBootstrap => exact tellsCall_endBootstrap ..
+  | setIpAddrs _ answer =>
+    match answer with
+    | false => exact tellsCall_setting _ rfl
+    | true => exact tellsCall_handsUp _ rfl
   | _ => first
-    | exact tellsCall_poll _ rfl
+    | exact tellsCall_handsUp _ rfl
     | exact tellsCall_interface _ rfl rfl
     | exact tellsCall_setting _ rfl
 

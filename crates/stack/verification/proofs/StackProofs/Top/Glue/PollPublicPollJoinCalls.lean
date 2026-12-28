@@ -21,13 +21,14 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {T : U64} {told : Prop}
 
-/-- A run that made the device calls of the public call and its list of the steps of IP is its
+/-- A run that made the device calls and the list of the steps of IP of a public call is its
 law: the book went on by the calls of that very list. The one step it gives is quiet, and its TCP
 events are on the clock of the run. -/
-theorem PublicPollMade.shows_all {before after : p.State} {call : PublicCall p before after} {m : PublicModel p}
+theorem PublicPollMade.shows_all {before after : p.State} {device : List (PublicDeviceEvent p.D) → Prop}
+    {steps : List (IpStepMade p.R p.MB p.TransportTurn) → Prop} {m : PublicModel p}
     {extra : PublicModel p → Prop} (reached : PublicReached p before m)
-    (ran : PublicPollMade (T := T) (told := told) p before after m call.DeviceCalls call.IpSteps extra) :
-    ∃ next seen, call.Valid p m next seen ∧ PublicReached p after next ∧
+    (ran : PublicPollMade (T := T) (told := told) p before after m device steps extra) :
+    ∃ next seen, PublicStepValid p before device steps m next seen ∧ PublicReached p after next ∧
       PublicPollKept before after seen m told ∧ PublicOnClock after.ifaceState.stack m next T ∧
       extra next := by
   obtain ⟨rows, next, seen, made, saw, here, steps⟩ := ran
@@ -203,36 +204,38 @@ theorem PublicCall.pollEgress_joins {before : p.State} {model : PublicModel p} (
       PublicCall p before next).Steps model :=
   PublicPollMade.steps reached (PublicCall.pollEgress_made laws reached ran)
 
-/-- The native steps of `poll_maintenance`, with its device calls and its list of the steps of IP. -/
-theorem PublicCall.pollMaintenance_made {before : p.State} {model : PublicModel p}
-    (reached : PublicReached p before model) {timestamp : time.Instant} {next : p.Iface} {nextSockets : p.Sockets}
-    (ran : iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets =
-      ok (next, nextSockets)) :
-    PublicPollMade (T := next.stack.last_now) p before ((before.withIface next).withSockets nextSockets) model
-      (PublicCall.pollMaintenance (p := p) (before := before) timestamp next nextSockets ran :
-        PublicCall p before ((before.withIface next).withSockets nextSockets)).DeviceCalls
-      (PublicCall.pollMaintenance (p := p) (before := before) timestamp next nextSockets ran :
-        PublicCall p before ((before.withIface next).withSockets nextSockets)).IpSteps
-      (PublicPulled p ((before.withIface next).withSockets nextSockets)) := by
-  obtain ⟨_, _, cfg, synced, _, advance, owed, told, pull⟩ := poll_maintenance_ran ran
-  obtain ⟨_, test, sync⟩ := public_sync_sockets_of_run told
-  have made := ((public_poll_clock_ran laws advance owed reached).thenNone
-    fun _ _ at_ _ => public_sync_ran laws (state := (before.withIface cfg).withSockets _) test sync at_).then
-      (made := PollMaintenanceSteps p before.ifaceState before.sockets timestamp)
-      (fun _ _ at_ synced_ => public_last_pull_ran laws (state := (before.withIface cfg).withSockets synced) pull at_ synced_)
-      fun _ _ a b => ⟨_, _, _, _, _, _, advance, owed, told, a, b, rfl⟩
-  exact made.atEnd.weaken (fun _ none_ => none_.1) fun _ _ _ pulled => pulled
-
-theorem PublicCall.pollMaintenance_joins {before : p.State} {model : PublicModel p}
-    (reached : PublicReached p before model) {timestamp : time.Instant} {next : p.Iface} {nextSockets : p.Sockets}
-    (ran : iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets =
-      ok (next, nextSockets)) :
-    (PublicCall.pollMaintenance (p := p) (before := before) timestamp next nextSockets ran :
-      PublicCall p before ((before.withIface next).withSockets nextSockets)).Steps model :=
-  PublicPollMade.steps reached (PublicCall.pollMaintenance_made laws reached ran)
+/-- The native steps of `tell_ip_addrs`: TCP is given the interface's clock, the sockets sync, and each layer hands up
+what it owes. No transport asks IP to send in them. -/
+theorem public_told_ran {before : p.State} {m : PublicModel p} (at_ : PublicPollAt p before m) {next : p.Iface}
+    {told : p.Sockets}
+    (ran : iface.InterfaceOf.tell_ip_addrs p.tcp p.udp before.ifaceState before.sockets = ok (next, told)) :
+    PublicPollMade p before ((before.withIface next).withSockets told) m
+      (PublicNoDevice before ((before.withIface next).withSockets told)) (TellSteps p before.ifaceState before.sockets)
+      fun last => PublicPulled p ((before.withIface next).withSockets told) last ∧ PublicUnasked m last := by
+  obtain ⟨synced, _, syncs, pull⟩ := tell_ip_addrs_ran ran
+  obtain ⟨needs, test, sync⟩ := public_sync_sockets_of_run syncs
+  obtain ⟨steps, made, chain⟩ := pull_phase_steps pull
+  have device {a b c : p.State} : ∀ x y, PublicNoDevice a b x → PublicNoDevice b c y → PublicNoDevice a c (x ++ y) :=
+    fun _ _ ⟨x, d⟩ ⟨y, e⟩ => ⟨by simp [x, y], e.trans d⟩
+  have heard : PublicPollRan p before (before.withSockets synced) m (PublicNoDevice before (before.withSockets synced))
+      fun last => PublicSynced p (before.withSockets synced) last ∧ PublicBookStill m last := by
+    refine (laws.clock (before := before) (advance_time_still rfl) m at_).then (fun m' at' still => ?_) device
+    cases needs with
+    | false =>
+      obtain rfl := Library.ok_inj sync
+      exact .still at' ⟨at'.synced_of_settled (.inl test), still⟩
+    | true =>
+      exact (laws.slowSync (before := before.withSockets
+        (clockedSockets before.sockets before.ifaceState.stack.last_now before.ifaceState.clockMicros)) sync m' at').weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, still.trans h.2.1⟩
+  have pulled := heard.then (e₂ := fun last => (PublicPulled p ((before.withIface next).withSockets told) last ∧
+      PublicUnasked m last) ∧ PublicReceived m last)
+    (fun m' at' here => (laws.pullPhase pull m' at' here.1).weaken (fun _ h => h) fun _ _ _ h =>
+      have all := here.2.received.trans h.2
+      ⟨⟨⟨h.1, at'.pull_phase_places pull⟩, all.unasked⟩, all⟩) device
+  exact PublicPollRan.still_ at_ pulled chain made.idle ⟨synced, syncs, made⟩ (fun _ _ h => h) made.others
 
 #print axioms PublicCall.poll_joins
 #print axioms PublicCall.pollEgress_joins
-#print axioms PublicCall.pollMaintenance_joins
+#print axioms public_told_ran
 
 end StackGlue.Poll

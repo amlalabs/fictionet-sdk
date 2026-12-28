@@ -134,7 +134,7 @@ theorem keepsProgram_reads {o : Offsets} {s : Settings} {before after : p.State}
   obtain ⟨rfl, rfl⟩ := saw.of_free free
   obtain rfl := no_items read rfl
   obtain rfl : g = told := (tells.2.2 (by rw [shown.said, reads]; rfl)).symm
-  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, shown.said, reads, polls] using clock
+  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, setsTcpClock, shown.said, reads, polls] using clock
   obtain ⟨_, _, _, program, _⟩ := stands.standsAt.reads call shown reads
   exact program
 

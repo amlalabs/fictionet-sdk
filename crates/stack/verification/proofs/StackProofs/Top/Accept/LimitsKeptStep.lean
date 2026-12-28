@@ -57,13 +57,13 @@ theorem CallRan.limitsKept (c : CallRan codeOffsets s n call m next seen entries
     rw [recordOf_and, untilClosed_append_closed closed]
     exact (limits d was quiet).onRecord.trans (congrArg (fun limit => limitAsked (limitOf limit)) same.symm)
   have opens : ∀ x ∈ recordOf r (tcpNameId d.nm), ¬ TcpTop.Closes x.ev := fun x there is => closed ⟨x, there, is⟩
-  cases polled : call.isPoll with
+  cases up : call.handsUp with
   | true =>
-    have none_ := c.poll_gives_nothing polled (tcpNameId d.nm)
+    have none_ := c.handing_up_gives_nothing up (tcpNameId d.nm)
     obtain rfl : told = g := by
       obtain ⟨-, -, same⟩ := tells
       rw [c.ran.shown.said] at same
-      cases call <;> first | exact same rfl | cases polled
+      cases call <;> first | exact same rfl | cases up
     have old := limits d dialled quiet
     refine ⟨?_, fun _ => old.option opens, fun _ => ?_⟩
     · have none_ : TcpTop.limitsOf (untilClosed (recordOf (recordsSeen seen items) (tcpNameId d.nm))) = [] :=
@@ -85,7 +85,7 @@ theorem CallRan.limitsKept (c : CallRan codeOffsets s n call m next seen entries
       rw [recordOf_and] at there
       rcases List.mem_append.mp there with old | now
       · exact opens x old closes
-      obtain ⟨y, _, there, aborted⟩ := (c.saw.onlyAborts polled).aborted (Uniq.mem_subLog now) (by rw [is]; rfl)
+      obtain ⟨y, _, there, aborted⟩ := (c.saw.onlyAborts up).aborted (Uniq.mem_subLog now) (by rw [is]; rfl)
       refine stands.notLeft d dialled y ?_ (aborted ▸ .inr (.inr (.inl rfl)))
       rw [recordOf_and]
       exact List.mem_append_right _ (TcpTop.mem_subLog_of_entry there)
@@ -94,7 +94,7 @@ theorem CallRan.limitsKept (c : CallRan codeOffsets s n call m next seen entries
       · rw [same, options]; exact (limits d was quiet).option opens
       · exact settled fun is => let ⟨x, there, is⟩ := over.mp is; opens' x there is
       · exact settled
-    obtain ⟨made, events, onRecord, last, -⟩ := c.saw.madeCalls polled with_.reached with_.table
+    obtain ⟨made, events, onRecord, last, -⟩ := c.saw.madeCalls up with_.reached with_.table
     have came : d ∈ g.dials ∨ ∃ row, .opened (.OpenActive row d.source d.port d.remote.address d.remote.port) d.nm ∈
         userCalls (PublicObservation.tcps seen) :=
       (tells.dials.2.2.2 d dialled).imp_right fun ⟨_, _, _, _, opened⟩ => ⟨_, opened⟩

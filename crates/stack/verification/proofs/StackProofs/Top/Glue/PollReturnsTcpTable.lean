@@ -2,6 +2,7 @@ import StackProofs.Effect.AddUdp
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 import StackProofs.Top.Glue.PollPublicUdpBindTable
+import StackProofs.Top.Glue.PollNetTraceAddressesGiven
 import StackProofs.Top.Glue.PollReturnsTcpTablePolls
 import StackProofs.Top.Glue.PollPublicClockContextObservationsSequence
 import StackProofs.Top.Glue.PollPublicClockContextObservationsReached
@@ -55,12 +56,11 @@ theorem PublicCall.socket_step (call : PublicCall p before after) :
   | poll _ _ _ ran => exact .poll ran
   | pollIngressSingle _ _ _ ran => exact .poll_ingress_single ran
   | pollEgress _ _ _ ran => exact .poll_egress ran
-  | syncSockets _ ran => exact .sync_sockets ran
   | setAnyIp _ _ _ ran => exact .sync_sockets (StackEffect.set_any_ip_ran ran).2.2
   | setIpAddrs _ _ _ _ ran =>
-    obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
+    obtain ⟨_, -, ⟨-, -, rfl⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran
     · exact .untouched rfl
-    · exact .sync_sockets syncs
+    · exact .tell_ip_addrs tells
   | learnNeighbour4 _ _ _ _ ran => exact .unblocked (interface_learn_neighbour4_told ran)
   | addTcp _ _ ran => exact .add_tcp ran
   | removeTcp _ _ _ _ ran => exact .remove_tcp ran
@@ -90,7 +90,6 @@ theorem PublicCall.socket_step (call : PublicCall p before after) :
   | bindUdp _ _ _ _ _ ran => exact .untouched (public_bind_tcp ran)
   | permitBootstrap _ _ _ _ ran => exact .untouched (permit_ipv4_bootstrap_tcp ran)
   | endBootstrap _ _ _ _ ran => exact .untouched (end_ipv4_bootstrap_tcp ran)
-  | pollMaintenance _ _ _ ran => exact .poll_maintenance ran
   | _ => exact .untouched rfl
 
 /-- One entry written over one that keeps its naming. -/
@@ -181,13 +180,12 @@ private theorem PublicReached.ready_kept (reached : PublicReached p before m)
     exact (reached.poll_ingress_single_polled ran).from_start.ready rows entries reached.tcp_host_sound ready
   | pollEgress _ _ _ ran =>
     exact (reached.poll_egress_polled ran).from_start.ready rows entries reached.tcp_host_sound ready
-  | syncSockets _ ran =>
-    exact (sync_sockets_polled ran).ready rows entries reached.tcp_host_sound ready
   | setAnyIp _ _ _ ran => exact (sync_sockets_polled (StackEffect.set_any_ip_ran ran).2.2).ready rows entries reached.tcp_host_sound ready
   | setIpAddrs _ _ _ _ ran =>
-    obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
+    obtain ⟨_, gives, ⟨-, -, rfl⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran
     · exact ready
-    · exact (sync_sockets_polled syncs).ready rows entries reached.tcp_host_sound ready
+    · obtain ⟨_, there⟩ := reached.given gives
+      exact (there.tell_ip_addrs_polled tells).from_start.ready rows entries reached.tcp_host_sound ready
   | learnNeighbour4 _ _ _ _ ran =>
     exact (unblocked_polled (interface_learn_neighbour4_told ran)).ready rows entries reached.tcp_host_sound ready
   | addTcp _ _ ran => exact ready.add_tcp entries ran
@@ -218,8 +216,6 @@ private theorem PublicReached.ready_kept (reached : PublicReached p before m)
   | bindUdp _ _ _ _ _ ran => rw [public_bind_tcp ran]; exact ready
   | permitBootstrap _ _ _ _ ran => rw [permit_ipv4_bootstrap_tcp ran]; exact ready
   | endBootstrap _ _ _ _ ran => rw [end_ipv4_bootstrap_tcp ran]; exact ready
-  | pollMaintenance _ _ _ ran =>
-    exact (reached.poll_maintenance_polled ran).from_start.ready rows entries reached.tcp_host_sound ready
   | _ => exact ready
 
 /-- `remove_udp` leaves the TCP table. -/
@@ -253,18 +249,16 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
   | pollEgress _ _ _ ran =>
     exact (reached.poll_egress_polled ran).from_start.rows_numbered entries p.storage.tcpLayer numbered
       (frame.polled.poll_egress ran start)
-  | syncSockets _ ran =>
-    exact (sync_sockets_polled ran).rows_numbered entries p.storage.tcpLayer numbered
-      (frame.polled.phase.sync_sockets ran start)
   | setAnyIp _ _ _ ran =>
     have told := (StackEffect.set_any_ip_ran ran).2.2
     exact (sync_sockets_polled told).rows_numbered entries p.storage.tcpLayer numbered
       (frame.polled.phase.sync_sockets told start)
   | setIpAddrs _ _ _ _ ran =>
-    obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
+    obtain ⟨_, gives, ⟨-, -, rfl⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran
     · exact numbered
-    · exact (sync_sockets_polled syncs).rows_numbered entries p.storage.tcpLayer numbered
-        (frame.polled.phase.sync_sockets syncs start)
+    · obtain ⟨_, there⟩ := reached.given gives
+      exact (there.tell_ip_addrs_polled tells).from_start.rows_numbered entries p.storage.tcpLayer numbered
+        (frame.polled.phase.tell_ip_addrs tells start)
   | learnNeighbour4 _ _ _ _ ran =>
     have told := interface_learn_neighbour4_told ran
     exact (unblocked_polled told).rows_numbered entries p.storage.tcpLayer numbered
@@ -329,9 +323,6 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
   | bindUdp _ _ _ _ _ ran => rw [public_bind_tcp ran]; exact numbered
   | permitBootstrap _ _ _ _ ran => rw [permit_ipv4_bootstrap_tcp ran]; exact numbered
   | endBootstrap _ _ _ _ ran => rw [end_ipv4_bootstrap_tcp ran]; exact numbered
-  | pollMaintenance _ _ _ ran =>
-    exact (reached.poll_maintenance_polled ran).from_start.rows_numbered entries p.storage.tcpLayer numbered
-      (frame.polled.phase.poll_maintenance ran start)
   | _ => exact numbered
 
 /-- Every public call keeps the table. -/

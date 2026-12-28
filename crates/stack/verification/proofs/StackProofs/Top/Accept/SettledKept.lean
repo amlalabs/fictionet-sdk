@@ -112,7 +112,7 @@ theorem keepsProgram_pollAt {o : Offsets} {s : Settings} {before : p.State}
   obtain rfl := no_items read rfl
   have said := shown.said
   obtain rfl : g = told := (tells.2.2 (by rw [said]; rfl)).symm
-  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
+  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, setsTcpClock, said, shownBy, polls] using clock
   obtain ⟨-, same⟩ := PollAtRead.of_run ran
   subst same
   obtain ⟨now, nowRan, at_, onDevice⟩ := shown.device
@@ -133,7 +133,7 @@ theorem keepsProgram_pollDelay {o : Offsets} {s : Settings} {before : p.State}
   obtain rfl := no_items read rfl
   have said := shown.said
   obtain rfl : g = told := (tells.2.2 (by rw [said]; rfl)).symm
-  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
+  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, setsTcpClock, said, shownBy, polls] using clock
   obtain ⟨-, same⟩ := PollDelayRead.of_run ran
   subst same
   obtain ⟨now, nowRan, at_, onDevice⟩ := shown.device

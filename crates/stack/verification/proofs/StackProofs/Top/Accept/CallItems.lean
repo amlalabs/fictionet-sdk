@@ -1,5 +1,5 @@
 import StackProofs.Top.Accept.UdpItemsCrossed
-import StackProofs.Top.Glue.PollNetTraceSaw
+import StackProofs.Top.Glue.PollNetTraceHandsUp
 
 /-! # The items of what UDP logged in one call
 
@@ -39,6 +39,10 @@ theorem call_items {p : PublicProfile} {before after : p.State} {call : PublicCa
   | tcp => exact ⟨[], by rw [tcpRanSeen_udps]; exact .nil⟩
   | poll _ _ _ _ _ quiet =>
     obtain ⟨_, crossed⟩ := quiet.udpCrossed
+    obtain ⟨items, read, _⟩ := UdpItemsOf.of_crossing crossed
+    exact ⟨items, read⟩
+  | taken _ _ _ gave tells =>
+    obtain ⟨_, crossed, _⟩ := (gave.transports tells.kept.transports).udpErrors
     obtain ⟨items, read, _⟩ := UdpItemsOf.of_crossing crossed
     exact ⟨items, read⟩
   | udp _ _ record => cases record <;> exact ⟨_, .of_ran _ _⟩

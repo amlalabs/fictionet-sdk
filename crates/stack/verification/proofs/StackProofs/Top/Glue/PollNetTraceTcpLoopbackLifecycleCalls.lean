@@ -58,6 +58,8 @@ structure Opening (serverPort clientPort : U16) (iface0 : Net.Iface) (ss : Net.S
   (syn synAck ack : Slice U8)
   accepted : sockets.tcp.TcpStatus
   setIpAddrs : iface.InterfaceOf.set_ip_addrs Net.tcp Net.udp iface0 bareIpLoopbackCidrs ss = ok (true, iface1, told)
+  /-- A socket may as well be added before the address is given. -/
+  adds : ∃ next, sockets.SocketSet.add_tcp Net.tcp Net.udp ss = ok (.Ok server, next)
   addServer : sockets.SocketSet.add_tcp Net.tcp Net.udp told = ok (.Ok server, added₁)
   addClient : sockets.SocketSet.add_tcp Net.tcp Net.udp added₁ = ok (.Ok client, added₂)
   listen : sockets.tcp_calls.TcpSockets.listen Net.tcp added₂.tcp server ⟨none, serverPort⟩ =

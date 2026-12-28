@@ -7,7 +7,7 @@ import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
 
 /-! # What the polls move of the TCP table
 
-`poll`, `poll_ingress_single`, `poll_egress` and `poll_maintenance` name no socket and let none go (`TcpTablePolled`), so
+`poll`, `poll_ingress_single`, `poll_egress` and `tell_ip_addrs` name no socket and let none go (`TcpTablePolled`), so
 the table still counts its named sockets, and rests when it has none (`TcpTablePolled.ready`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -143,17 +143,15 @@ theorem sync_sockets_polled {s : p.Iface} {set next : p.Sockets}
     TcpTablePolled p.tcp p.udp set.tcp.now set.tcp next :=
   .polled (sync_sockets_tcp_polled ran)
 
-theorem PublicReached.poll_maintenance_polled (reached : PublicReached p before m) {next : p.Iface} {nextSockets : p.Sockets}
-    (ran : iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets = ok (next, nextSockets)) :
+theorem PublicReached.tell_ip_addrs_polled (reached : PublicReached p before m) {next : p.Iface} {nextSockets : p.Sockets}
+    (ran : iface.InterfaceOf.tell_ip_addrs p.tcp p.udp before.ifaceState before.sockets = ok (next, nextSockets)) :
     TcpTablePolled p.tcp p.udp next.stack.last_now (tableClocked before.sockets next.stack.last_now).tcp nextSockets := by
-  obtain ⟨_, timed, ready, _, _, advance, routes, told, pull⟩ := poll_maintenance_ran ran
-  obtain ⟨same, bound⟩ := reached.poll_clock advance routes
-  rw [same] at told
-  obtain ⟨pulled, clock⟩ := pull_phase_tcp_polled (reads := ready.stack.last_now) p.storage.tcpLayer.rows
-    p.storage.tcpEntries bound pull
+  obtain ⟨_, _, told, pull⟩ := tell_ip_addrs_ran ran
+  obtain ⟨pulled, clock⟩ := pull_phase_tcp_polled (reads := before.ifaceState.stack.last_now) p.storage.tcpLayer.rows
+    p.storage.tcpEntries reached.lower.maxTime pull
   rw [clock]
-  exact .polled (((TcpSocketsPolled.clocked (tableClocked before.sockets ready.stack.last_now) timed.clockMicros).trans
-    (sync_sockets_tcp_polled told)).trans pulled)
+  exact .polled (((TcpSocketsPolled.clocked (tableClocked before.sockets before.ifaceState.stack.last_now)
+    before.ifaceState.clockMicros).trans (sync_sockets_tcp_polled told)).trans pulled)
 
 /-- The transports told that they may send: the neighbour call. -/
 theorem unblocked_polled {next : p.Sockets}

@@ -45,7 +45,7 @@ theorem public_acquiring_law (p : PublicProfile) : PublicAcquiringLaw p := by
     (fun e he => by obtain rfl := List.mem_singleton.mp he; exact ipEvQuiet_of_normal _)
     (fun _ h => nomatch h) (by rw [List.append_nil]; exact .refl _ _)
     (at_.lower.lower.ip.calledInTime reached (ipNativeRouted_at_untimed rfl _)).stamped (fun _ h => nomatch h)
-    ⟨synced, ⟨(ipOwedOutputs_append _ _).trans (List.append_nil _), alone.units rfl⟩, rfl, .same (List.append_nil _)⟩
+    ⟨synced, ⟨(ipOwedOutputs_append _ _).trans (List.append_nil _), alone.unasked rfl⟩, rfl, .same (List.append_nil _)⟩
   refine { at_.lower with
     lower := ?_, ready, sources := { at_.lower.sources with }, anyIpCopied := at_.lower.anyIpCopied.trans (by rw [fields])
     installed := at_.lower.installed.of_same routes, owed := ⟨rfl⟩

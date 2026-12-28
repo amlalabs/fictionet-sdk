@@ -25,34 +25,40 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {before after : p.State}
 
-/-- Every public call is a step of the interface, up to the lists `setIpAddrs` keeps beside the stack. -/
-private theorem PublicCall.interface_step (call : PublicCall p before after) :
-    ∃ mid, InterfaceStep before.ifaceState mid ∧ mid.stack = after.ifaceState.stack := by
+/-- Every public call is a sequence of calls on the link. -/
+theorem PublicCall.keeps_linkCalled (call : PublicCall p before after) (called : IfaceLinkCalled before.ifaceState) :
+    IfaceLinkCalled after.ifaceState := by
   cases call with
-  | poll _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .poll ran
-  | pollIngressSingle _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .poll_ingress_single ran
-  | pollEgress _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .poll_egress ran
-  | pollMaintenance _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .poll_maintenance ran
+  | poll _ _ _ ran => refine InterfaceStep.keeps_linkCalled ?_ called; exact .poll ran
+  | pollIngressSingle _ _ _ ran => refine InterfaceStep.keeps_linkCalled ?_ called; exact .poll_ingress_single ran
+  | pollEgress _ _ _ ran => refine InterfaceStep.keeps_linkCalled ?_ called; exact .poll_egress ran
   | learnNeighbour4 _ _ _ _ ran =>
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
-    refine ⟨_, ?_, rfl⟩
+    refine InterfaceStep.keeps_linkCalled ?_ called
     exact .stack (.learn took)
   | pollAt _ _ _ ran =>
-    refine ⟨_, ?_, rfl⟩
+    refine InterfaceStep.keeps_linkCalled ?_ called
     obtain ⟨_, rfl⟩ := PollAtRead.of_run ran; exact .untouched rfl
   | pollDelay _ _ _ ran =>
-    refine ⟨_, ?_, rfl⟩
+    refine InterfaceStep.keeps_linkCalled ?_ called
     obtain ⟨_, rfl⟩ := PollDelayRead.of_run ran; exact .untouched rfl
   | setIpAddrs _ answer _ _ ran =>
-    rcases set_ip_addrs_made (StackEffect.set_ip_addrs_ran ran).1 with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, mid, _, _, _, _, ⟨_, rfl, rfl⟩ | ⟨_, configured⟩, rfl⟩
-    · exact ⟨before.ifaceState, .untouched rfl, rfl⟩
-    · exact ⟨before.ifaceState, .untouched rfl, rfl⟩
-    · exact ⟨mid, .configure configured, by cases answer <;> rfl⟩
+    obtain ⟨given, gives, heard⟩ := StackEffect.set_ip_addrs_ran ran
+    have taken : IfaceLinkCalled given := by
+      rcases set_ip_addrs_made gives with
+        ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, ⟨_, rfl, rfl⟩ | ⟨_, configured⟩, rfl⟩
+      · exact called
+      · exact called
+      · have kept := iface_configure_linkCalled configured called
+        cases answer <;> exact kept
+    rcases heard with ⟨-, rfl, -⟩ | ⟨-, tells⟩
+    · exact taken
+    · exact tell_ip_addrs_linkCalled tells taken
   | setRoutes _ _ _ ran =>
-    refine ⟨_, ?_, rfl⟩
+    refine InterfaceStep.keeps_linkCalled ?_ called
     exact .untouched (congrArg (·.link) (set_routes_frame ran).1)
   | setAnyIp _ _ _ ran =>
-    refine ⟨_, ?_, rfl⟩
+    refine InterfaceStep.keeps_linkCalled ?_ called
     replace ran := (StackEffect.set_any_ip_ran ran).1
     unfold Stack.set_any_ip fictionet_layer_ip.Ip.set_any_ip at ran
     obtain ⟨_, passes, ran⟩ := Library.bind_ok_inv ran
@@ -62,7 +68,7 @@ private theorem PublicCall.interface_step (call : PublicCall p before after) :
     exact .untouched (copied_preserves_layers ran).1
   | joinGroup4 _ _ _ ran =>
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group4_iff.mp ran
-    refine ⟨_, ?_, rfl⟩
+    refine InterfaceStep.keeps_linkCalled ?_ called
     unfold Stack.join_group4 at took
     obtain ⟨⟨_, _⟩, _, took⟩ := Library.bind_ok_inv took
     simp only [uncurry_apply_pair] at took
@@ -72,7 +78,7 @@ private theorem PublicCall.interface_step (call : PublicCall p before after) :
     · obtain ⟨_, rfl⟩ := Library.ok_pair_inj took; exact .untouched rfl
   | joinGroup6 _ _ _ ran =>
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group6_iff.mp ran
-    refine ⟨_, ?_, rfl⟩
+    refine InterfaceStep.keeps_linkCalled ?_ called
     unfold Stack.join_group6 at took
     obtain ⟨⟨_, _⟩, _, took⟩ := Library.bind_ok_inv took
     simp only [uncurry_apply_pair] at took
@@ -82,7 +88,7 @@ private theorem PublicCall.interface_step (call : PublicCall p before after) :
     · obtain ⟨_, rfl⟩ := Library.ok_pair_inj took; exact .untouched rfl
   | leaveGroup4 _ _ _ ran =>
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group4_iff.mp ran
-    refine ⟨_, ?_, rfl⟩
+    refine InterfaceStep.keeps_linkCalled ?_ called
     unfold Stack.leave_group4 at took
     obtain ⟨⟨_, _⟩, _, took⟩ := Library.bind_ok_inv took
     simp only [uncurry_apply_pair] at took
@@ -92,7 +98,7 @@ private theorem PublicCall.interface_step (call : PublicCall p before after) :
     · obtain ⟨_, rfl⟩ := Library.ok_pair_inj took; exact .untouched rfl
   | leaveGroup6 _ _ _ ran =>
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group6_iff.mp ran
-    refine ⟨_, ?_, rfl⟩
+    refine InterfaceStep.keeps_linkCalled ?_ called
     unfold Stack.leave_group6 at took
     obtain ⟨⟨_, _⟩, _, took⟩ := Library.bind_ok_inv took
     simp only [uncurry_apply_pair] at took
@@ -102,28 +108,21 @@ private theorem PublicCall.interface_step (call : PublicCall p before after) :
     · obtain ⟨_, rfl⟩ := Library.ok_pair_inj took; exact .untouched rfl
   | setReceiveLimit _ _ ran =>
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_receive_limit_iff.mp ran
-    refine ⟨_, ?_, rfl⟩
+    refine InterfaceStep.keeps_linkCalled ?_ called
     exact .stack (.set_receive_limit took)
   | setReassemblyTimeout _ _ _ ran =>
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_reassembly_timeout_iff.mp ran
-    refine ⟨_, ?_, rfl⟩
+    refine InterfaceStep.keeps_linkCalled ?_ called
     rcases StackEffect.set_reassembly_timeout_cases took with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ <;>
       exact .untouched rfl
   | setHardwareAddr _ _ _ ran =>
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_hardware_addr_iff.mp ran
-    refine ⟨_, ?_, rfl⟩
+    refine InterfaceStep.keeps_linkCalled ?_ called
     exact .stack (.set_hardware_addr took)
   | connect _ _ _ _ _ _ _ ran =>
-    refine ⟨_, ?_, rfl⟩
+    refine InterfaceStep.keeps_linkCalled ?_ called
     exact .untouched (congrArg (·.stack.link) (StackEffect.tcpSockets_connect_frame ran))
-  | _ => refine ⟨_, ?_, rfl⟩; exact .untouched rfl
-
-/-- Every public call is a sequence of calls on the link. -/
-theorem PublicCall.keeps_linkCalled (call : PublicCall p before after)
-    (called : LinkCalled .DEFAULT False before.ifaceState.stack.link) : LinkCalled .DEFAULT False after.ifaceState.stack.link := by
-  obtain ⟨_, step, same⟩ := call.interface_step
-  rw [← same]
-  exact step.keeps_linkCalled called
+  | _ => exact called
 
 /-- Link learns, IP's `unblocked` always returns, and the sockets' does on the tables of a reached state. -/
 theorem PublicAsk.learnNeighbour4_returns {m : PublicModel p} (reached : PublicReached p before m)

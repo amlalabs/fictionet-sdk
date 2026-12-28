@@ -4,14 +4,16 @@ import StackProofs.Effect.Sockets.Unblocked
 import StackProofs.Effect.Time.TotalMicros
 import StackProofs.Top.Glue.ClockedSocketsSelf
 import StackProofs.Top.Glue.PollConfigGenCount
+import StackProofs.Top.Glue.PollPublicPollEquations
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
 import StackProofs.Top.Glue.PollReceivePrep
+import StackProofs.Top.Glue.PollUdpSizesUnread
 import StackProofs.Top.Glue.SocketSync
 
 /-! # Sockets told of the addresses before a poll
 
-`set_ip_addrs` runs the sync that a poll of untold sockets would run first (`set_ip_addrs_first`), so a poll of
-the told sockets goes on as that poll does after its sync (`poll_after_sync`). -/
+`set_ip_addrs` runs the sync and the pull that a poll of untold sockets would run first (`set_ip_addrs_first`), and a
+poll of untold sockets is the poll of the set that its sync makes (`poll_after_sync`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -61,33 +63,43 @@ theorem sync_other_table (sync : iface.InterfaceOf.sync_sockets_slow tcp udp s s
   obtain ⟨_, -, -, -, other⟩ := sync_writes sync
   exact other (tcp_unblocked_idle cold)
 
-/-- `set_ip_addrs` neither reads nor writes the clock of TCP's table. -/
-theorem set_ip_addrs_other_clock {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool}
-    (ran : iface.InterfaceOf.set_ip_addrs tcp udp s cidrs ss = ok (answer, next, told)) (now : U64) :
-    iface.InterfaceOf.set_ip_addrs tcp udp s cidrs { ss with tcp := { ss.tcp with now } } =
-      ok (answer, next, { told with tcp := { told.tcp with now } }) := by
-  obtain ⟨gives, ⟨rfl, rfl⟩ | ⟨rfl, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
-  · unfold iface.InterfaceOf.set_ip_addrs
-    simp [gives]
-  · obtain ⟨needs, test, sync⟩ := public_sync_sockets_of_run syncs
-    unfold iface.InterfaceOf.set_ip_addrs iface.InterfaceOf.sync_sockets
-    cases needs with
-    | false =>
-      cases Library.ok_inj sync
-      simp [gives, StackEffect.config_gen_eq, test]
-    | true =>
-      obtain ⟨host, clears, wrote, -, other⟩ := sync_writes sync
-      simp [gives, StackEffect.config_gen_eq, test, other (ts := { ss.tcp with now }) clears, wrote]
+/-- `set_ip_addrs` that takes the list does not read the clock of TCP's table. -/
+theorem set_ip_addrs_other_clock {cidrs : Slice fictionet_core.addresses.Cidr}
+    (ran : iface.InterfaceOf.set_ip_addrs tcp udp s cidrs ss = ok (true, next, told)) (now : U64) :
+    iface.InterfaceOf.set_ip_addrs tcp udp s cidrs { ss with tcp := { ss.tcp with now } } = ok (true, next, told) := by
+  obtain ⟨given, gives, tells⟩ := StackEffect.set_ip_addrs_taken ran
+  rw [tell_ip_addrs_eq] at tells
+  have again : iface.InterfaceOf.tell_ip_addrs tcp udp given { ss with tcp := { ss.tcp with now } } = ok (next, told) :=
+    (tell_ip_addrs_eq ..).trans tells
+  unfold iface.InterfaceOf.set_ip_addrs
+  simp [gives, again]
 
-/-- The first addresses a socket set is told of: the list is taken and the sync runs. -/
+/-- What `set_ip_addrs` does to sockets that were told nothing: TCP's clocks, the sync, and a pull that leaves the
+interface `s`, which has the addresses already. -/
+def TellsFirst (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (s : iface.InterfaceOf R MB) (ss told : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) : Prop :=
+  ∃ synced quiet, iface.InterfaceOf.sync_sockets_slow tcp udp s (clockedSockets ss s.stack.last_now s.clockMicros) =
+      ok synced ∧ iface.InterfaceOf.pull_phase tcp udp s synced = ok (quiet, s, told)
+
+/-- The sizes UDP had before are not read. -/
+theorem TellsFirst.sized (tells : TellsFirst tcp udp s ss told) (sizes : Usize × Usize) :
+    TellsFirst tcp udp s { ss with udp := StackGlue.Poll.sized ss.udp sizes } told := by
+  obtain ⟨synced, quiet, sync, pull⟩ := tells
+  exact ⟨synced, quiet, (sync_sockets_slow_sized s _ sizes).trans sync, pull⟩
+
+/-- The first addresses a socket set is told of. -/
 theorem set_ip_addrs_first {cidrs : Slice fictionet_core.addresses.Cidr}
     (gives : iface.InterfaceOf.give_ip_addrs s cidrs = ok (true, next)) (fresh : ss.config_gen = 0#u64)
-    (marked : StackConfigGenMarked next.stack.config_gen)
-    (sync : iface.InterfaceOf.sync_sockets_slow tcp udp next ss = ok told) :
+    (marked : StackConfigGenMarked next.stack.config_gen) (tells : TellsFirst tcp udp next ss told) :
     iface.InterfaceOf.set_ip_addrs tcp udp s cidrs ss = ok (true, next, told) := by
-  unfold iface.InterfaceOf.set_ip_addrs iface.InterfaceOf.sync_sockets facade.needs_config_sync
+  obtain ⟨synced, quiet, sync, pull⟩ := tells
   have changed : next.stack.config_gen.val ≠ 0 := fun zero => marked.1 (UScalar.eq_of_val_eq zero)
-  simp [gives, fresh, aux_gen_bit_ok, lift, StackEffect.config_gen_eq, changed, sync]
+  have syncs : iface.InterfaceOf.sync_sockets tcp udp next
+      (clockedSockets ss next.stack.last_now next.clockMicros) = ok synced := by
+    unfold iface.InterfaceOf.sync_sockets facade.needs_config_sync
+    simp [fresh, aux_gen_bit_ok, lift, StackEffect.config_gen_eq, changed, sync]
+  unfold iface.InterfaceOf.set_ip_addrs
+  simp [gives, tell_ip_addrs_eq, syncs, pull]
 
 /-- The first sync leaves the set with the interface's generation, and leaves TCP's clock. -/
 theorem first_sync_current (fresh : ss.config_gen = 0#u64) (marked : StackConfigGenMarked s.stack.config_gen)
@@ -103,12 +115,6 @@ theorem first_sync_current (fresh : ss.config_gen = 0#u64) (marked : StackConfig
   obtain rfl := Library.ok_inj (keeps.symm.trans parts.keeps)
   exact ⟨(config_gen_eq_iff marked.2).2 ⟨needs_config_sync_aux_gen_self false marked.2 parts.keeps, off⟩, rfl,
     (TcpTop.unblocked_keeps_reports _ unblocks).2.2⟩
-
-/-- At the time the interface has, its clock stays. -/
-theorem advance_time_still {now : time.Instant} (clock : s.now = now) :
-    iface.InterfaceOf.advance_time s now = ok (now, s) := by
-  unfold iface.InterfaceOf.advance_time
-  simp [clock, StackTime.total_micros_eq]
 
 /-- A poll of sockets that were told nothing is the poll of the set that its sync makes. -/
 theorem poll_after_sync {dev : device.Device D} {now : time.Instant} {d : D} (clock : s.now = now) (unchanged : s.changed = false)

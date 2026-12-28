@@ -33,10 +33,20 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-/-- The four calls that poll. -/
+/-- The three calls that poll. -/
 def PublicCall.isPoll {before after : p.State} : PublicCall p before after → Bool
-  | .poll .. | .pollEgress .. | .pollIngressSingle .. | .pollMaintenance .. => true
+  | .poll .. | .pollEgress .. | .pollIngressSingle .. => true
   | _ => false
+
+/-- The calls in which each layer hands up what it owes: the polls, and a list of addresses that is taken. -/
+def PublicCall.handsUp {before after : p.State} : PublicCall p before after → Bool
+  | .poll .. | .pollEgress .. | .pollIngressSingle .. => true
+  | .setIpAddrs _ answer .. => answer
+  | _ => false
+
+theorem PublicCall.handsUp_of_poll {before after : p.State} {call : PublicCall p before after} (polls : call.isPoll = true) :
+    call.handsUp = true := by
+  cases call <;> first | rfl | cases polls
 
 /-- What a call on the UDP table added: steps of the model and items at UDP's upper side, and for a
 new permission what becomes of every queued entry. -/

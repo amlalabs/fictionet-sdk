@@ -105,6 +105,7 @@ theorem NamesCounted.step {step : Step} (counted : NamesCounted r) (reached : Pu
       congrArg (r.tcpEvents ++ ·) is, userCalls_append_tcpHostEvents, List.countP_append, List.countP_append]
     exact Nat.add_le_add counted (names_of_calls ran.1.named_by_opens)
   | poll _ polls => exact quiet (by cases call <;> first | exact told_ | cases polls)
+  | taken => exact quiet told_
   | udp _ _ _ named | setting _ _ _ _ named | made _ _ _ _ named =>
     exact quiet (by cases call <;> first | exact told_ | exact (named : False).elim)
 

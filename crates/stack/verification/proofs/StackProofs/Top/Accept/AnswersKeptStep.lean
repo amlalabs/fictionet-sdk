@@ -51,12 +51,12 @@ private theorem CallRan.sends (c : CallRan codeOffsets s n call m next seen entr
     (dialled : d ∈ g.dials) {window : Nat} (answered : told.answered d.handle = some window) :
     OnlySends (recordOf (recordsSeen seen items) (tcpNameId d.nm)) := by
   have with_ := c.stood.with_
-  cases polled : call.isPoll with
+  cases up : call.handsUp with
   | true =>
-    rw [OnlySends, c.poll_gives_nothing polled]
+    rw [OnlySends, c.handing_up_gives_nothing up]
     nofun
   | false =>
-    obtain ⟨made, events, onRecord, -⟩ := c.saw.madeCalls polled with_.reached with_.table
+    obtain ⟨made, events, onRecord, -⟩ := c.saw.madeCalls up with_.reached with_.table
     rw [OnlySends, recordOf, show (recordsSeen seen items).tcpLog = PublicObservation.tcpSteps seen from rfl,
       onRecord.given]
     refine only_sends fun setting set => ?_

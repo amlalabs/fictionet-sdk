@@ -46,7 +46,8 @@ theorem bare_ip_loopback_owned_exchange
   obtain ⟨ss, start⟩ := standard_owned_socket_constructor_at_mtu id tcpKey udpKey mtu
   obtain ⟨a, b, s₁, s₂, pair⟩ := standard_owned_add_udp_pair start
   obtain ⟨s₃, s₄, told, queued, rowA, rowB, m, met, pay, bindA, bindB, sent⟩ :=
-    bare_ip_loopback_told_send source sizes ready.generation start pair portA portB nonzeroA nonzeroB apart data fits
+    bare_ip_loopback_told_send source sizes ready.generation ready.lower.noNotices ready.lower.linkLater ready.sixCurrent
+      start pair portA portB nonzeroA nonzeroB apart data fits
   obtain ⟨next, emitted, sender, frame, packet, first, ready', generation, clock, wire, went⟩ :=
     bare_ip_loopback_told_emit ready ip sent fits
   obtain ⟨delivered, receiver, m', met', pay', second, got⟩ :=
@@ -121,7 +122,7 @@ theorem bare_ip_loopback_owned_udp_exchange
       differentPorts data fits initialTcpMtu
   refine ⟨fresh, s, next, ss, s₁, s₂, s₃, s₄, told, queued, emitted, delivered, a, b, frame, make, start,
     fun mtu => (mtu ▸ start).before_sync, pair.first, pair.second, pair.distinct, bindA, bindB,
-    set_ip_addrs_first gives sent.idle.generation ready.generation sent.sync, sent.send, addresses, picked, first,
+    set_ip_addrs_first gives sent.idle.generation ready.generation sent.tells, sent.send, addresses, picked, first,
     by rw [went.tcp, sent.tcp], second, sent.early, fun output room => ⟨?_, ?_⟩⟩
   · have read := owned_udp_recv_observed delivered b 1#usize receiver m [] met pay output
       ((got.lookup b).trans sent.lookupB) (by rw [got.rows]; rfl) got.view got.entry

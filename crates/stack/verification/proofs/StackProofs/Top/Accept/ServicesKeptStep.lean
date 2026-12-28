@@ -34,13 +34,13 @@ theorem CallRan.servicesKept (c : CallRan codeOffsets s n call m next seen entri
         subLog_ne_nil _ (with_.sets nm setting data there) none_ : NoSetOn nm (userCalls r.tcpEvents)).settingNow]
       rfl
   rw [recordOf_and, TcpTop.servicesOf, TcpTop.givenOn_append]
-  cases polled : call.isPoll with
+  cases up : call.handsUp with
   | true =>
-    rw [c.poll_gives_nothing polled, List.append_nil, serviceNow, show (r.and (recordsSeen seen items)).tcpEvents =
-      r.tcpEvents ++ PublicObservation.tcps seen from rfl, (c.saw.noTcpCall polled).userCalls_append]
+    rw [c.handing_up_gives_nothing up, List.append_nil, serviceNow, show (r.and (recordsSeen seen items)).tcpEvents =
+      r.tcpEvents ++ PublicObservation.tcps seen from rfl, (c.saw.noTcpCall up).userCalls_append]
     exact past
   | false =>
-    obtain ⟨made, events, onRecord, -, over⟩ := c.saw.madeCalls polled with_.reached with_.table
+    obtain ⟨made, events, onRecord, -, over⟩ := c.saw.madeCalls up with_.reached with_.table
     rw [serviceNow, show (r.and (recordsSeen seen items)).tcpEvents = r.tcpEvents ++ PublicObservation.tcps seen from rfl,
       events, Nat.mul_comm]
     refine congrArg (· * 4) (?_ : _ = _)

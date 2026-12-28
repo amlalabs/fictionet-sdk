@@ -53,17 +53,21 @@ theorem PublicCall.program_set_after {before after : p.State} {m : PublicModel p
   case poll ran => exact poll_keeps_ip_property keep deferral ran (configure.begun rfl)
   case pollEgress ran => exact poll_egress_keeps_ip_property keep.toIpQuietKeeper deferral ran (configure.begun rfl)
   case pollIngressSingle ran => exact poll_ingress_single_keeps_ip_property keep ran (configure.begun rfl)
-  case pollMaintenance ran => exact poll_maintenance_keeps_ip_property keep.toIpQuietKeeper ran (configure.begun rfl)
   case pollAt ran => exact congrArg (fun i : p.Iface => programSet i.stack.ip.host) (PollAtRead.of_run ran).2
   case pollDelay ran => exact congrArg (fun i : p.Iface => programSet i.stack.ip.host) (PollDelayRead.of_run ran).2
   case setIpAddrs ran =>
     change programSet _ = programSet _
-    rcases set_ip_addrs_made (StackEffect.set_ip_addrs_ran ran).1 with ⟨-, -, same⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, ⟨-, rfl, rfl⟩ | ⟨-, configured⟩, same⟩
-    · rw [same]
-    · rw [same]; rfl
-    · have kept := configure.interface configured rfl
-      rw [same]
-      split <;> exact kept
+    obtain ⟨given, gives, told⟩ := StackEffect.set_ip_addrs_ran ran
+    have taken : programSet given.stack.ip.host = programSet before.ifaceState.stack.ip.host := by
+      rcases set_ip_addrs_made gives with ⟨-, -, same⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, ⟨-, rfl, rfl⟩ | ⟨-, configured⟩, same⟩
+      · rw [same]
+      · rw [same]; rfl
+      · have kept := configure.interface configured rfl
+        rw [same]
+        split <;> exact kept
+    rcases told with ⟨-, rfl, -⟩ | ⟨-, tells⟩
+    · exact taken
+    · exact tell_ip_addrs_keeps_ip_property keep.toIpPullKeeper tells taken
   case setRoutes ran => exact congrArg (fun s : Stack p.R p.MB => programSet s.ip.host) (set_routes_frame ran).1
   case setAnyIp ran => exact (stack_set_any_ip_six_fit (StackEffect.set_any_ip_ran ran).1).settled.programSet_eq
   case joinGroup4 => exact absurd rfl (other _ _)

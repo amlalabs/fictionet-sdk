@@ -39,6 +39,6 @@ theorem StandsWith.reset_polled (stands : StandsWith codeOffsets s n before m g 
   obtain ⟨_, moved⟩ := rest.moved
   refine connectionNow_of_log ((TcpTop.unheld_connectionLog (tcpRel_of_reached reached (stands.records.step valid read)
     (stands.holds.follows valid.follows)) (named_after rfl (stands.records.tcpLog ▸ on.named))
-    ((stands.name_since finished.polls (stands.dials.each d dialled).nm moved).closed closed)).mono fun _ _ => Or.inl)
+    ((stands.name_since finished.setsTcpClock (stands.dials.each d dialled).nm moved).closed closed)).mono fun _ _ => Or.inl)
 
 end StackAccept

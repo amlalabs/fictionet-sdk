@@ -38,7 +38,7 @@ theorem egress_loop_keeps_ip_property (keep : IpQuietKeeper P) {isIp udpEmpty : 
         same ▸ ⟨on, kept.trans (heard.elim (· ▸ .refl _) keep.unblocked), cx, mark⟩
       expire := fun ran ⟨on, kept, cx, mark⟩ => ⟨on, kept.trans (keep.expire ran), cx, mark⟩ }
   exact (steps.loop (fun ran ⟨on, kept, cx, mark⟩ =>
-    have ⟨kept', cx', mark'⟩ := pull_phase_keeps_ip_property keep tcp udp ran
+    have ⟨kept', cx', mark'⟩ := pull_phase_keeps_ip_property keep.toIpPullKeeper tcp udp ran
     ⟨(pull_phase_keeps_medium tcp udp ran).trans on, kept.trans kept', cx'.trans cx, mark'.trans mark⟩) run ⟨rfl, .refl _, rfl, rfl⟩).2
 
 end StackGlue.Poll

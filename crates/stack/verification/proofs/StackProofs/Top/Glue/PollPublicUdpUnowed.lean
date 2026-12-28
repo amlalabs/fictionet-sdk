@@ -62,15 +62,12 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
   | poll _ _ _ ran => exact poll_told ran
   | pollIngressSingle _ _ _ ran => exact poll_ingress_single_told ran
   | pollEgress _ _ _ ran => exact poll_egress_told ran
-  | pollMaintenance _ _ _ ran =>
-    obtain ⟨_, _, _, _, _, -, -, -, pull⟩ := poll_maintenance_ran ran
-    exact pull_phase_told pull
-  | syncSockets _ ran => exact synced_unowed unowed ran
   | setAnyIp _ _ _ ran => exact synced_unowed unowed (StackEffect.set_any_ip_ran ran).2.2
   | setIpAddrs _ _ _ _ ran =>
-    obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
+    obtain ⟨_, -, ⟨-, -, rfl⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran
     · exact unowed
-    · exact synced_unowed unowed syncs
+    · obtain ⟨_, _, -, pull⟩ := tell_ip_addrs_ran tells
+      exact pull_phase_told pull
   | learnNeighbour4 _ _ _ _ ran =>
     obtain ⟨_, _, _, unblocks, rfl⟩ := StackEffect.socket_unblocked_ran (interface_learn_neighbour4_told ran)
     exact kept (udp_unblock_told unblocks)

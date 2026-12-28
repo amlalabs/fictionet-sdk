@@ -32,10 +32,10 @@ variable {call : PublicCall p before after} {s : Settings} {n : Nat} {m next : P
 
 /-- A row that is left after a poll was left before it, and its name still fits. -/
 theorem StandsWith.left_before (stands : StandsWith codeOffsets s n before m g r)
-    (isPoll : polls (shownBy call) = true) {row : U32} {e : sockets.TcpEntry}
+    (up : setsTcpClock (shownBy call) = true) {row : U32} {e : sockets.TcpEntry}
     (at_ : TcpEntryAt after.sockets row e) (leaves : e.state = .Leaving) :
     ∃ x ∈ g.leaving, x.1 = row ∧ LeftRow after.sockets.tcp x := by
-  obtain ⟨_, moved⟩ := stands.reached.tcp_polled call isPoll
+  obtain ⟨_, moved⟩ := stands.reached.tcp_polled call up
   obtain ⟨es, held, here⟩ := at_
   have slotVal := handleRow_val row
   obtain ⟨was, rows⟩ := moved.leaving_rows p.storage.tcpEntries p.storage.tcpLayer (UScalar.cast .Usize row)
@@ -49,14 +49,14 @@ theorem StandsWith.left_before (stands : StandsWith codeOffsets s n before m g r
 
 /-- `ProgramOf.leaving` after a poll that ends with its sweep. -/
 theorem StandsWith.leaving_polled (stands : StandsWith codeOffsets s n before m g r)
-    (isPoll : polls (shownBy call) = true) (untouched : after.sockets.tcp.touched = false)
+    (up : setsTcpClock (shownBy call) = true) (untouched : after.sockets.tcp.touched = false)
     (valid : call.Valid p m next seen) (reached : PublicReached p after next)
     (read : UdpItemsOf (PublicObservation.udps seen) items) {row : U32} {e : sockets.TcpEntry}
     (at_ : TcpEntryAt after.sockets row e) (leaves : e.state = .Leaving) :
     ∃ x ∈ g.leaving, ¬ (Over codeOffsets s (r.and (recordsSeen seen items)) x.2 ∧
         ¬ OwesReset (r.and (recordsSeen seen items))) ∧ x.1 = row ∧ LeftRow after.sockets.tcp x := by
   have rel := tcpRel_of_reached reached (stands.records.step valid read) (stands.holds.follows valid.follows)
-  obtain ⟨x, member, rfl, place, number⟩ := stands.left_before isPoll at_ leaves
+  obtain ⟨x, member, rfl, place, number⟩ := stands.left_before up at_ leaves
   obtain ⟨es, held, here⟩ := at_
   replace here : es[UScalar.cast .Usize x.1]? = some e := by rw [slice_getElem?_eq_val, handleRow_val]; exact here
   refine ⟨x, member, ?_, rfl, place, number⟩

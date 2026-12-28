@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceIpClockedEgress
 import StackProofs.Top.Glue.PollNetTraceIpPoll
 import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
-import StackProofs.Top.Glue.PollPublicMaintenanceFields
 
 /-! # The time a poll gives IP
 
@@ -247,28 +246,8 @@ theorem PollIngressSingleSteps.clocked {start : p.State} {timestamp : time.Insta
     rw [← whole]
     exact (run.receive.keeps_clock r2).trans (c2.trans c1)
 
-/-- **`poll_maintenance`**, the same. -/
-theorem PollMaintenanceSteps.clocked {start : p.Iface} {set : p.Sockets} {timestamp : time.Instant} {steps : Steps}
-    (made : PollMaintenanceSteps p start set timestamp steps) (ready : LowerStackReady start.stack) :
-    ∃ eff timed, iface.InterfaceOf.advance_time start timestamp = ok (eff, timed) ∧
-      IpCallsAt timed.stack.last_now (ipCallsOf steps) ∧
-      ∀ (out : p.Iface) (ss ss' : p.Sockets),
-        iface.InterfaceOf.poll_maintenance p.tcp p.udp start timestamp ss = ok (out, ss') →
-          out.stack.last_now = timed.stack.last_now := by
-  obtain ⟨eff, timed, cfg, _, routes, pull, advance, owed, -, a, b, rfl⟩ := made
-  obtain ⟨r0, _, _⟩ := advance_time_keeps_ready advance ready
-  obtain ⟨r1, c1⟩ := routes_keep_clock owed r0
-  refine ⟨eff, timed, advance, .steps a.clocked ?_, ?_⟩
-  · rw [← c1]; exact b.clocked
-  · intro out ss ss' run
-    obtain ⟨_, _, _, _, _, again, routed, -, last⟩ := poll_maintenance_ran run
-    obtain ⟨_, rfl⟩ := Library.ok_pair_inj (advance.symm.trans again)
-    obtain rfl := Library.ok_inj (owed.symm.trans routed)
-    exact (pull_phase_keeps_ready _ _ last r1).2.1.trans c1
-
 #print axioms PollSteps.clocked
 #print axioms PollEgressSteps.clocked
 #print axioms PollIngressSingleSteps.clocked
-#print axioms PollMaintenanceSteps.clocked
 
 end StackGlue.Poll

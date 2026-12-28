@@ -107,6 +107,28 @@ theorem RestsAt.idle_until {t : Nat} (rests : RestsAt mem s t)
     obtain rfl := Library.ok_inj (counted.symm.trans counted')
     exact upTo.trans (below.2.1 i row (Nat.zero_le _) inside found)
 
+/-- A host with nothing to do at any time never asks to be woken, but near the end of time. -/
+theorem IdleUntil.wake_far (idle : IdleUntil mem s seq.FAR)
+    (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) (early : s.clock.val < seq.FAR.val / 2) :
+    (tcpTakes mem).LayerInst.wake s = ok seq.FAR := by
+  obtain ⟨_, _, base⟩ := rel
+  obtain ⟨_, _, rows, _, _⟩ := base.1.toRel.witness
+  obtain ⟨count, counted, _⟩ := rows.count_ok
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = _
+  rw [TcpEffect.Tcp.layer_wake_eq, TcpLayerTopTimersChosen.earliest_spec mem s count idle.owed idle.mask counted]
+  rcases TcpLayerTopTimersWake.earliest_loop_spec mem laws.rows s count.val count 0#usize seq.FAR (by simp)
+      (fun _ _ _ inside found _ => TcpLayerTopTimersPlan.planOf_total mem laws config key rows
+        ⟨count, counted, inside, found⟩) with
+    ⟨⟨j, row, _, _, inside, found, _, owes, _⟩, _⟩ | ⟨_, least, ⟨_, _, met⟩, ends⟩
+  · exact absurd ((idle.rows j row ⟨count, counted, inside, found⟩).1.symm.trans owes) nofun
+  · obtain rfl : least = seq.FAR := met.elim id fun ⟨j, row, _, inside, found, same⟩ => UScalar.eq_of_val_eq <| by
+      have later := (idle.rows j row ⟨count, counted, inside, found⟩).2.2
+      rw [← same] at later
+      have := seq.FAR_val
+      scalar_tac
+    rw [ends]
+    exact ite_eq_right fun late => by omega
+
 /-- The host is idle until a quick wake that is not 0. -/
 theorem quick_wake_idle (rel : TcpRel mem laws config key cookieKey deviceMtu s log h)
     (run : Tcp.single_row_idle_wake mem s = ok wake) (nonzero : wake ≠ 0#u64) : IdleUntil mem s wake := by
@@ -162,6 +184,7 @@ theorem IdleUntil.held_text_waits (laws : TcpStorageLaws mem) (idle : IdleUntil 
       | waits owes | opens owes => exact nomatch rests.1.symm.trans owes
 
 #print axioms RestsAt.idle_until
+#print axioms IdleUntil.wake_far
 #print axioms quick_wake_idle
 #print axioms IdleUntil.settle
 #print axioms IdleUntil.pull

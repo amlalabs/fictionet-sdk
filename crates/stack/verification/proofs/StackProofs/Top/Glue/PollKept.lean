@@ -10,7 +10,7 @@ import StackProofs.Top.Glue.TurnKept
 
 /-! # What a poll keeps
 
-One walk through the four polls, for a fact of the stack and its sockets. `Entered` holds once the clock and the routes
+One walk through the polls, for a fact of the stack and its sockets. `Entered` holds once the clock and the routes
 are set; the sockets may still lack the stack's latest configuration. `Synced` holds once they have it, and `Held` from
 the first pull to the end of the poll. A turn of the transports starts where the layers below have nothing more to send
 (`Rest`). -/
@@ -123,26 +123,26 @@ private theorem received {isIp acquiring received : Bool} {s s' : p.Iface} {now 
       exact ih (by rwa [(deliver_frame_keeps_fields _ delivered).2.2]) (kept.frame held delivered)
   exact loop ((receive_frames_loop_iff isIp acquiring p.driver p.tcp p.udp now s dev ss false _).mp ran) kind held
 
-variable {before after : p.State} {timestamp : time.Instant}
-  (entered : ∀ {eff timed cfg}, iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (eff, timed) →
-    (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg →
-    Entered cfg.stack (clockedSockets before.sockets timed.stack.last_now timed.clockMicros))
-
-include entered
-
-/-- **`poll_maintenance`.** -/
-theorem poll_maintenance {next : p.Iface} {told : p.Sockets}
-    (ran : iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets = ok (next, told)) :
-    Held next.stack told := by
-  obtain ⟨_, _, _, _, _, advance, routes, sync, pull⟩ := poll_maintenance_ran ran
+/-- **`tell_ip_addrs`.** -/
+theorem tell_ip_addrs {s next : p.Iface} {ss told : p.Sockets}
+    (entered : Entered s.stack (clockedSockets ss s.stack.last_now s.clockMicros))
+    (ran : iface.InterfaceOf.tell_ip_addrs p.tcp p.udp s ss = ok (next, told)) : Held next.stack told := by
+  obtain ⟨_, _, sync, pull⟩ := tell_ip_addrs_ran ran
   refine kept.pull ?_ pull
   unfold iface.InterfaceOf.sync_sockets at sync
   obtain ⟨_, gen, sync⟩ := Library.bind_ok_inv sync
   cases Library.ok_inj gen
   obtain ⟨needs, read, sync⟩ := Library.bind_ok_inv sync
   cases needs with
-  | false => cases Library.ok_inj sync; exact kept.first.current (entered advance routes) (.inr read)
-  | true => exact kept.first.sync (entered advance routes) sync
+  | false => cases Library.ok_inj sync; exact kept.first.current entered (.inr read)
+  | true => exact kept.first.sync entered sync
+
+variable {before after : p.State} {timestamp : time.Instant}
+  (entered : ∀ {eff timed cfg}, iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (eff, timed) →
+    (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg →
+    Entered cfg.stack (clockedSockets before.sockets timed.stack.last_now timed.clockMicros))
+
+include entered
 
 /-- **`poll_ingress_single`.** -/
 theorem poll_ingress_single {answer : iface.PollIngressSingleResult}
@@ -199,7 +199,7 @@ theorem loop_begun {isIp udpEmpty received : Bool} {now : time.Instant} {start :
 
 #print axioms loop_begun
 #print axioms poll_ingress_single
-#print axioms poll_maintenance
+#print axioms tell_ip_addrs
 
 end IntakeKept
 

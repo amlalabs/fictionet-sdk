@@ -2,8 +2,6 @@ import StackProofs.Top.Glue.PollNetTraceStepPoll
 import StackProofs.Top.Glue.PollNetTraceStepAccept
 import StackProofs.Top.Glue.PollNetTraceStepPollIngressSingle
 import StackProofs.Top.Glue.PollNetTraceStepPollEgress
-import StackProofs.Top.Glue.PollNetTraceStepPollMaintenance
-import StackProofs.Top.Glue.PollNetTraceStepSyncSockets
 import StackProofs.Top.Glue.PollNetTraceStepPollAt
 import StackProofs.Top.Glue.PollNetTraceStepPollDelay
 import StackProofs.Top.Glue.PollNetTraceStepSetIpAddrs
@@ -88,8 +86,6 @@ theorem public_call_stepsSaw {p : PublicProfile} {before after : p.State} (call 
   | poll _ _ _ ran => exact PublicCall.poll_steps reached ran
   | pollIngressSingle _ _ _ ran => exact PublicCall.pollIngressSingle_steps reached ran
   | pollEgress _ _ _ ran => exact PublicCall.pollEgress_steps reached ran
-  | pollMaintenance _ _ _ ran => exact PublicCall.pollMaintenance_steps reached ran
-  | syncSockets _ ran => exact PublicCall.syncSockets_steps reached ran
   | setIpAddrs _ _ _ _ ran => exact PublicCall.setIpAddrs_steps reached ran
   | learnNeighbour4 _ _ _ _ ran => exact PublicCall.learnNeighbour4_steps reached ran
   | pollAt _ _ _ ran => exact PublicCall.pollAt_steps reached ran

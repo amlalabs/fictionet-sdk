@@ -3,10 +3,11 @@ import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.Sockets.SocketSetKept
 import StackProofs.Top.Glue.PollPublicUdpBindTable
 
-/-! # No call but a poll moves TCP's clock or takes a mark back
+/-! # No call but a poll and a list of addresses moves TCP's clock or takes a mark back
 
 `sockets.tcp.now` is the time the TCP table gives the TCP layer in every socket call
-(`crates/stack/src/sockets/tcp.rs`). The four polls write it (`TcpClock.lean`). Here: every other public call
+(`crates/stack/src/sockets/tcp.rs`). The three polls and a list of addresses that is
+taken write it (`TcpClock.lean`). Here: every other public call
 gives back a state whose TCP table keeps the one it had (`TableKept`), its clock with it.
 
 The calls that give back the sockets, or the TCP table, are read from `SocketSetKept` and
@@ -20,17 +21,17 @@ set_option autoImplicit false
 
 namespace StackAcceptJoin
 
-/-- What a public call that is not a poll keeps of the TCP table. -/
+/-- What a public call that does not set TCP's clock keeps of the TCP table. -/
 theorem tcpTable_kept {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
-    (other : polls (shownBy call) = false) : TableKept p.tcp before.sockets.tcp after.sockets.tcp := by
+    (other : setsTcpClock (shownBy call) = false) : TableKept p.tcp before.sockets.tcp after.sockets.tcp := by
   cases call with
-  | poll | pollIngressSingle | pollEgress | pollMaintenance => simp [polls, shownBy] at other
-  | syncSockets _ ran => exact (sync_sockets_leaves (.refl _)).of_run ran
+  | poll | pollIngressSingle | pollEgress => cases other
   | setAnyIp _ _ _ ran => exact (sync_sockets_leaves (.refl _)).of_run (StackEffect.set_any_ip_ran ran).2.2
-  | setIpAddrs _ _ _ _ ran =>
-    obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
+  | setIpAddrs _ answer _ _ ran =>
+    obtain rfl : answer = false := other
+    obtain ⟨_, -, ⟨-, -, rfl⟩ | ⟨no, -⟩⟩ := StackEffect.set_ip_addrs_ran ran
     · exact .refl _
-    · exact (sync_sockets_leaves (.refl _)).of_run syncs
+    · cases no
   | learnNeighbour4 _ _ _ _ ran =>
     let ⟨_, took, _⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
     exact learn_neighbour4_leaves took
@@ -63,9 +64,9 @@ theorem tcpTable_kept {p : PublicProfile} {before after : p.State} (call : Publi
   | takeUdpError | udpSendSlice | udpSendRoom | udpSendWritten | giveUpUdpRoom | udpRecv | udpRecvSlice | udpStatus
   | udpOptions | udpPeek | udpPeekOptions | udpPeekSlice => exact .refl _
 
-/-- A public call that is not a poll leaves the clock of the TCP table where it was. -/
+/-- A public call that does not set the clock of TCP leaves the clock of the TCP table where it was. -/
 theorem tcpClock_kept {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
-    (other : polls (shownBy call) = false) : after.sockets.tcp.now = before.sockets.tcp.now :=
+    (other : setsTcpClock (shownBy call) = false) : after.sockets.tcp.now = before.sockets.tcp.now :=
   (tcpTable_kept call other).clock
 
 end StackAcceptJoin

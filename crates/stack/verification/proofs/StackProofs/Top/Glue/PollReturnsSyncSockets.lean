@@ -182,12 +182,8 @@ theorem PollTables.sync_sockets {ss : p.Sockets} (tables : PollTables p m ss) (s
     exact ⟨next, run⟩
   · exact ⟨_, rfl⟩
 
-theorem PublicReached.syncSockets_returns (reached : PublicReached p before m) (set : AddressesSet p) :
-    (PublicAsk.syncSockets : PublicAsk p).Returns before :=
-  reached.pollTables.sync_sockets set before.ifaceState
-
 #print axioms tcp_unblocked_at_mtu
 #print axioms PollTables.sync_sockets_slow
-#print axioms PublicReached.syncSockets_returns
+#print axioms PollTables.sync_sockets
 
 end StackGlue.Poll

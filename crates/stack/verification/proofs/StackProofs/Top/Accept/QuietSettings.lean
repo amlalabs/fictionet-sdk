@@ -19,10 +19,11 @@ open StackGlue.Poll LinkLayerForm IpLayerTop
 variable {p : PublicProfile} {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
   {seen : List (PublicObservation p)}
 
-/-- The calls that set the interface, and the one that gives the sockets what was set. -/
+/-- The calls that set the interface, but for a list of addresses that is taken, which the sockets and IP hear of too. -/
 def setsInterface : ProgramCall → Bool
-  | .addresses .. | .routes .. | .anyIp .. | .group .. | .reassemblyTimeout .. | .receiveLimit .. | .hardware ..
-  | .learn4 .. | .sync => true
+  | .addresses _ answer => !answer
+  | .routes .. | .anyIp .. | .group .. | .reassemblyTimeout .. | .receiveLimit .. | .hardware ..
+  | .learn4 .. => true
   | _ => false
 
 /-- A step that shows nothing of TCP, and nothing past UDP's sides. -/
@@ -44,8 +45,11 @@ theorem QuietTransports.nil : QuietTransports (p := p) [] := .of_nothing rfl rfl
 
 theorem quiet_of_saw (sets : setsInterface (shownBy call) = true) (saw : call.Saw m next seen) :
     QuietTransports seen := by
-  have noPoll : call.isPoll = false := by cases call <;> first | rfl | exact nomatch sets
-  rcases saw.cases noPoll with ⟨_, rfl, _⟩ | ⟨_, _, named, _⟩ | ⟨_, named, _⟩ | named | named
+  have still : call.handsUp = false := by
+    cases call with
+    | setIpAddrs _ answer => cases answer with | false => rfl | true => exact nomatch sets
+    | _ => first | rfl | exact nomatch sets
+  rcases saw.cases still with ⟨_, rfl, _⟩ | ⟨_, _, named, _⟩ | ⟨_, named, _⟩ | named | named
   · exact .nil
   · cases call <;> first | exact (named : False).elim | exact nomatch sets
   · cases call <;> first | exact (named : False).elim | exact nomatch sets

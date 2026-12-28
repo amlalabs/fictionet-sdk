@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollNetTraceStepLowerShown
+import StackProofs.Top.Glue.PollPublicPollJoinTimed
 import StackProofs.Top.Glue.PollPublicSettingsStamped
+import StackProofs.Top.Glue.PollSetIpAddrsClock
 
 /-! # What a call that is no poll logs at Link and at IP is on the stack's clock
 
@@ -14,9 +16,10 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-/-- Link's events are settings at the clock of the call, and IP's are at IP's, or have no time of their own. -/
+/-- Where the layers hand nothing up, Link's events are settings at the clock of the call, and IP's are at IP's, or have no
+time of their own. -/
 theorem PublicCall.Saw.lower_settings {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
-    {seen : List (PublicObservation p)} (saw : call.Saw m next seen) (noPoll : call.isPoll = false)
+    {seen : List (PublicObservation p)} (saw : call.Saw m next seen) (still : call.handsUp = false)
     (reached : PublicReached p before m) :
     (∀ e ∈ PublicObservation.linkSteps seen,
       SettingAt (m.linkRules.clock m.linkLog before.ifaceState.stack.last_now) e) ∧
@@ -26,17 +29,11 @@ theorem PublicCall.Saw.lower_settings {before after : p.State} {call : PublicCal
       m.linkLog (PublicObservation.linkSteps seen) := by
   have shown := saw.lowerShown
   cases call with
-  | poll | pollEgress | pollIngressSingle | pollMaintenance => exact nomatch noPoll
+  | poll | pollEgress | pollIngressSingle => exact nomatch still
   | setIpAddrs =>
-    obtain ⟨_, _, gave, links, ips⟩ := (saw.of_setting rfl).addresses
-    rw [links, ips]
-    rcases gave with ⟨_, _, _, rfl⟩ |
-      ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, _, rfl⟩ | ⟨_, link, ip, adds, _, rfl⟩⟩
-    · exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no), requestsPutOff_of_no_request6 (fun _ _ _ _ no => nomatch no)⟩
-    · exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no), requestsPutOff_of_no_request6 (fun _ _ _ _ no => nomatch no)⟩
-    · obtain ⟨linkRead, ipRead, _⟩ := configurationSeen_reads (p := p) link ip
-      rw [linkRead, ipRead]
-      exact ⟨adds.settingAt, adds.ipTime, adds.requestsPutOff⟩
+    obtain ⟨link, ip⟩ := shown.2.2.1 still
+    rw [link, ip]
+    exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no), requestsPutOff_of_no_request6 (by simp)⟩
   | learnNeighbour4 _ _ _ _ _ =>
     obtain ⟨ip, link⟩ := shown
     rw [ip]
@@ -71,9 +68,27 @@ theorem PublicCall.Saw.lowerStamped {before after : p.State} {call : PublicCall 
     {seen : List (PublicObservation p)} (saw : call.Saw m next seen) (noPoll : call.isPoll = false)
     (follows : m.Follows seen next) (reached : PublicReached p before m) (there : PublicReached p after next) :
     Stamped m.linkRules m.linkLog before.ifaceState.stack.last_now next.linkLog ∧
-      Stamped m.ipRules m.ipLog before.ifaceState.stack.last_now next.ipLog :=
-  let ⟨link, ip, starts⟩ := saw.lower_settings noPoll reached
-  reached.lower.settings_stamped there.lower follows.base follows.linkLog follows.ipLog link starts ip
+      Stamped m.ipRules m.ipLog before.ifaceState.stack.last_now next.ipLog := by
+  cases up : call.handsUp with
+  | false =>
+    obtain ⟨link, ip, starts⟩ := saw.lower_settings up reached
+    exact reached.lower.settings_stamped there.lower follows.base follows.linkLog follows.ipLog link starts ip
+  | true =>
+    cases call with
+    | setIpAddrs _ answer _ _ ran =>
+      obtain rfl : answer = true := up
+      obtain ⟨_, _, _, _, gives, gave, _, ⟨no, -⟩ | ⟨-, told⟩⟩ := saw.addresses
+      · cases no
+      obtain ⟨link, ip⟩ := gave.stamped reached told.reached
+      have timed := told.timed
+      rw [show (before.withIface _).ifaceState.stack.last_now = _ from reached.give_ip_addrs_clock gives] at timed
+      have link' := timed.link
+      have ip' := timed.ip
+      rw [PublicModel.linkRules, gave.follows.base] at link'
+      rw [PublicModel.ipRules, gave.follows.base] at ip'
+      exact ⟨link.trans link', ip.trans ip'⟩
+    | poll | pollEgress | pollIngressSingle => cases noPoll
+    | _ => cases up
 
 #print axioms PublicCall.Saw.lowerStamped
 

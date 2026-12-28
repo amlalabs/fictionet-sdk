@@ -46,8 +46,9 @@ theorem setting_clock_le {before after : p.State} {call : PublicCall p before af
     {e : IpNativeRoutedEv} (here : e ∈ PublicObservation.ipSteps seen) {t : U64} (clock : e.settingClock = some t) :
     t.val ≤ after.ifaceState.stack.last_now.val := by
   have grows : _ ≤ after.ifaceState.stack.last_now.val := last_now_grows reached call
+  have shown := low
   cases call <;> simp only [PublicCall.LowerShown] at low
-  case poll | pollEgress | pollIngressSingle | pollMaintenance =>
+  case poll | pollEgress | pollIngressSingle =>
     obtain ⟨_, low⟩ := low
     cases e with
     | evolved e =>
@@ -59,18 +60,17 @@ theorem setting_clock_le {before after : p.State} {call : PublicCall p before af
       | setting ev => exact absurd rfl (low.noIpSetting _ here ev)
       | _ => cases clock
     | _ => cases clock
-  case setIpAddrs answer _ _ _ =>
-    cases answer with
-    | false => rw [(low.2.2.1 rfl).2] at here; cases here
-    | true =>
-      rcases low.2.2.2 rfl with ⟨-, -, none_⟩ | ⟨-, _, _, one⟩
-      · rw [none_] at here; cases here
-      rw [one] at here
-      rcases List.mem_cons.mp here with rfl | here
-      · cases clock
-      cases List.mem_singleton.mp here
-      cases clock
-      exact (clocked_later_clock reached).trans grows
+  case setIpAddrs =>
+    cases e with
+    | evolved e =>
+      cases e with
+      | commit change =>
+        obtain ⟨_, -, -, -, rfl⟩ := PublicCall.commit_given shown here
+        cases clock
+        exact (clocked_later_clock reached).trans grows
+      | setting ev => exact absurd rfl (low.1 _ here ev)
+      | _ => cases clock
+    | _ => cases clock
   case setAnyIp =>
     rw [low.2] at here
     cases List.mem_singleton.mp here

@@ -118,7 +118,7 @@ theorem PublicPollRan.idle_ {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
   PublicPollRan.booked (w := fun next => e next ∧ next.transportUnits = m.transportUnits) at_
     (ran.weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, by
       unfold PublicSentBy; rw [ipCallsSent_still fun call here => (idle call here).1, List.append_nil]; exact h.2.sent,
-      h.1, h.2.units⟩) chain listed (fun next owed h => ⟨keep next owed h.1, keep next owed h.1, h.2.2⟩)
+      h.1, h.2.unasked.units⟩) chain listed (fun next owed h => ⟨keep next owed h.1, keep next owed h.1, h.2.2⟩)
     fun saw ⟨here, units⟩ => rows saw here (by
       rw [units, ipCallsUnits_none fun call here => (idle call here).2, List.append_nil])
       (at_.none_sent saw.there saw.follows units)
@@ -146,8 +146,8 @@ theorem PublicPollRan.madeNone (at_ : PublicPollAt p a m)
   obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, here, still⟩ := ran
   exact ⟨[], next, seen, rfl, ⟨follows, dev, frames, bypass, read, over, limit, quiet, timed, there⟩, here,
     by rw [still.owed]; exact .none _, .done follows (came.unread dev frames) still.placed,
-    .none (by rw [still.units]; exact (List.append_nil _).symm) (by rw [follows.ended]; exact List.prefix_append ..)
-      (at_.accepted_grows there follows) (at_.none_sent there follows still.units) (by simp)⟩
+    .none (by rw [still.unasked.units]; exact (List.append_nil _).symm) (by rw [follows.ended]; exact List.prefix_append ..)
+      (at_.accepted_grows there follows) (at_.none_sent there follows still.unasked.units) (by simp)⟩
 
 theorem PublicPollMade.still (at_ : PublicPollAt p a m) (extra : e m) :
     PublicPollMade p a a m (PublicNoDevice a a) (PublicNoSteps p) e :=

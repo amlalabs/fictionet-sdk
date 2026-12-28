@@ -39,10 +39,10 @@ theorem tcpUntil (c : CallRan codeOffsets s n call m next seen entries calls ite
 theorem tcpOnPoll (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (sending : sends step.call = true) :
     OnClock (tcpRules codeOffsets s) r.tcpLog (recordsSeen seen items).tcpLog (msOf step.now) := by
-  have polled : polls step.call = true := by
+  have sets : setsTcpClock step.call = true := by
     generalize step.call = call at sending ⊢
     cases call <;> first | rfl | cases sending
-  simpa only [polled, ↓reduceIte] using c.tcpOnClock
+  simpa only [sets, ↓reduceIte] using c.tcpOnClock
 
 /-- After a poll that sends, the clock of the native host is not past the poll's. -/
 theorem tcp_clock (c : CallRan codeOffsets s n call m next seen entries calls items g r step)

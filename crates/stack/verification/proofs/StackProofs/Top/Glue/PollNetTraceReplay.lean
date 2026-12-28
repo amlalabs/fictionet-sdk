@@ -85,23 +85,22 @@ abbrev PublicCall.Valid (p : PublicProfile) {before after : p.State} (call : Pub
     (start next : PublicModel p) (seen : List (PublicObservation p)) : Prop :=
   PublicStepValid p before call.DeviceCalls call.IpSteps start next seen
 
-/-- A run that took nothing from the device, and then one that did not either and made no step of IP. -/
-theorem PublicStepValid.then_quiet {p : PublicProfile} {before mid : p.State}
-    {onIp : List (IpStepMade p.R p.MB p.TransportTurn) → Prop} {start middle next : PublicModel p}
-    {first later : List (PublicObservation p)} (one : PublicStepValid p before (· = []) onIp start middle first)
-    (two : PublicStepValid p mid (· = []) (· = []) middle next later) :
+/-- A run that took nothing from the device, and then one that did not either. -/
+theorem PublicStepValid.then_still {p : PublicProfile} {before mid : p.State}
+    {onIp onIp₁ onIp₂ : List (IpStepMade p.R p.MB p.TransportTurn) → Prop} {start middle next : PublicModel p}
+    {first later : List (PublicObservation p)} (one : PublicStepValid p before (· = []) onIp₁ start middle first)
+    (two : PublicStepValid p mid (· = []) onIp₂ middle next later) (steps : ∀ a b, onIp₁ a → onIp₂ b → onIp (a ++ b)) :
     PublicStepValid p before (· = []) onIp start next (first ++ later) := by
   have silent : PublicObservation.device later = [] := two.device
   have untouched := List.filterMap_eq_nil_iff.mp silent
   have untouched₁ := List.filterMap_eq_nil_iff.mp (show PublicObservation.device first = [] from one.device)
   have none_ {o : PublicObservation p} (here : o ∈ first ++ later) := (List.mem_append.mp here).elim (untouched₁ o) (untouched o)
   obtain ⟨rows, made, ran⟩ := one.ipSteps
-  obtain ⟨_, nothing, ran'⟩ := two.ipSteps
-  obtain rfl := List.map_eq_nil_iff.mp nothing
+  obtain ⟨rows', made', ran'⟩ := two.ipSteps
   exact {
     follows := one.follows.trans two.follows
     device := List.filterMap_eq_nil_iff.mpr fun _ here => none_ here
-    ipSteps := ⟨rows, made, by simpa only [List.append_nil] using ran.trans ran'⟩
+    ipSteps := ⟨rows ++ rows', by rw [List.map_append]; exact steps _ _ made made', ran.trans ran'⟩
     frames := by simp only [PublicObservation.links_append, linkDeviceFrames_append,
       PublicObservation.deviceLinkFrames_append, one.frames, two.frames]
     bypass := fun _ here => nomatch none_ here

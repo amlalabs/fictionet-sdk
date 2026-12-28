@@ -31,7 +31,7 @@ theorem keepsProgram_addTcp (answer : core.result.Result sockets.TcpHandle socke
   have device : step.read = [] := onDevice.1
   have told_ := tells.1
   rw [said] at told_
-  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
+  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, setsTcpClock, said, shownBy, polls] using clock
   have quiet : step.noPoll ∧ step.givesNothing ∧
       ∀ (g' : Program) (R : Records) (t : Nat), (g'.after o s step R {} t).limit = g'.limit ∧
         (g'.after o s step R {} t).anyIp = g'.anyIp ∧ (g'.after o s step R {} t).settledAt = none := by

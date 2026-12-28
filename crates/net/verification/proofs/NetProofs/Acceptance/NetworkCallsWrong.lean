@@ -293,8 +293,7 @@ theorem refuses_refuted : ¬ NetworkCallsMeet refuses := by
   have run := meets.2.1.setIpAddrs Lo { iface := { core := iface0 }, sockets := e.bound₂ } bareIpLoopbackCidrs
   rw [show iface.InterfaceOf.set_ip_addrs Lo.tcp Lo.udp iface0 bareIpLoopbackCidrs e.bound₂ = _ from e.setIpAddrs,
     Std.bind_ok] at run
-  obtain ⟨_, _, told⟩ := Library.bind_ok_inv (show _ = _ from run.symm)
-  cases (Prod.mk.inj (Result.ok_injective told)).1
+  simp [refuses, refusal] at run
 
 def anyAddress : addresses.Address := .V4 (Array.repeat 4#usize 0#u8)
 
@@ -327,13 +326,14 @@ theorem forgets_refuted : ¬ NetworkCallsMeet forgets := by
   obtain ⟨_, _, _, ⟨e⟩⟩ := some_exchange
   obtain ⟨held, read, told⟩ := meets.2.1.ipAddrs Lo (queuedNet e)
   have holds : held.val = bareIpLoopbackCidrs.val := by
-    rcases set_ip_addrs_made (StackEffect.set_ip_addrs_ran e.setIpAddrs).1 with ⟨_, no, _⟩ | ⟨addrs, _, _, _, _, _, mid, listed, _, _, _, _, next⟩
+    obtain ⟨_, gives, context⟩ := set_ip_addrs_context e.setIpAddrs
+    rcases set_ip_addrs_made gives with ⟨_, no, _⟩ | ⟨addrs, _, _, _, _, _, mid, listed, _, _, _, _, next⟩
     · cases no
     · obtain ⟨given, made, _, list⟩ := (IpGiven.given_addrs_of_spec bareIpLoopbackCidrs).2 (by simp [bareIpLoopbackCidrs])
       obtain rfl := Option.some.inj (Library.ok_inj (made.symm.trans listed))
       obtain ⟨s, slice, is⟩ := IpGiven.given_addrs_as_slice given
       have at_ : (queuedNet e).iface.core.cx.given_addrs = given :=
-        (congrArg (fun i : Lo.Iface => i.cx.given_addrs) next).trans rfl
+        (congrArg (·.given_addrs) context).trans (congrArg (fun i : Lo.Iface => i.cx.given_addrs) next)
       unfold iface.InterfaceOf.ip_addrs at read
       rw [at_] at read
       obtain rfl := Library.ok_inj (slice.symm.trans read)
@@ -414,9 +414,10 @@ theorem late_refuted : ¬ NetworkCallsMeet late := by
     have taken : iface.InterfaceOf.set_ip_addrs Lo.tcp Lo.udp n.iface.core bareIpLoopbackCidrs n.sockets = _ :=
       set_ip_addrs_other_clock e.setIpAddrs now
     have run := meets.2.1.setIpAddrs Lo n bareIpLoopbackCidrs
-    rw [taken, Std.bind_ok, show late.setIpAddrs Lo n bareIpLoopbackCidrs = _ from
-      congrArg (· >>= _) ((set_ip_addrs_eq n bareIpLoopbackCidrs).trans (congrArg (· >>= _) taken)), Std.bind_ok,
-      Std.bind_ok] at run
+    have made : late.setIpAddrs Lo n bareIpLoopbackCidrs = _ :=
+      (congrArg (· >>= _) ((set_ip_addrs_eq n _).trans ((congrArg (· >>= _) taken).trans (Std.bind_ok _ _)))).trans
+        (Std.bind_ok _ _)
+    rw [taken, Std.bind_ok, made] at run
     exact (congrArg (·.sockets.tcp.now) (Prod.mk.inj (Library.ok_inj run)).2).symm
   cases (at_ 1#u64).symm.trans (at_ 2#u64)
 
@@ -425,7 +426,7 @@ theorem leavesRecord_refuted : ¬ NetworkCallsMeet leavesRecord := by
   obtain ⟨iface0, ss, start, ⟨e⟩⟩ := some_exchange
   let n : NetOf Lo := { iface := { core := iface0 }, sockets := e.bound₂ }
   have run : nativeNetwork.setIpAddrs Lo n bareIpLoopbackCidrs = _ :=
-    (set_ip_addrs_eq n bareIpLoopbackCidrs).trans (congrArg (· >>= _) e.setIpAddrs)
+    (set_ip_addrs_eq n _).trans ((congrArg (· >>= _) e.setIpAddrs).trans (Std.bind_ok _ _))
   cases meets.2.2.2.2.1.told Lo n _ bareIpLoopbackCidrs ⟨_, _, ⟨start⟩, ⟨e.bind (.nil _)⟩⟩
     ((congrArg (· >>= _) run).trans (Std.bind_ok _ _))
 

@@ -90,13 +90,11 @@ theorem TcpRoomStands.kept_or_over (stands : TcpRoomStands p.tcp p.storage.tcpLa
   | poll _ _ _ ran => exact .inr (stands.over_by_poll entries ran)
   | pollEgress _ _ _ ran => exact .inr (stands.over_by_poll_egress entries ran)
   | pollIngressSingle _ _ _ ran => exact .inr (stands.over_by_poll_ingress_single entries ran)
-  | pollMaintenance _ _ _ ran => exact keep (poll_maintenance_frame laws entries loan.slot ran)
-  | syncSockets _ ran => exact keep (sync_sockets_frame loan.slot ran)
   | setAnyIp _ _ _ ran => exact keep (sync_sockets_frame loan.slot (StackEffect.set_any_ip_ran ran).2.2)
   | setIpAddrs _ _ _ _ ran =>
-    obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
+    obtain ⟨_, -, ⟨-, -, rfl⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran
     · exact .inl stands
-    · exact keep (sync_sockets_frame loan.slot syncs)
+    · exact keep (tell_ip_addrs_frame laws entries loan.slot tells)
   | learnNeighbour4 _ _ _ _ ran =>
     exact keep (socketSet_unblocked_frame laws loan.slot (interface_learn_neighbour4_told ran))
   | addTcp answer next ran => exact keep (add_frame stands ran fun named is => fresh named next (is ▸ ran))

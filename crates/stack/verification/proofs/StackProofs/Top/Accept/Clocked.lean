@@ -1,12 +1,10 @@
-import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Accept.ClockedPolls
-import StackProofs.Top.Glue.PollNativeGivenSetters
+import StackProofs.Top.Glue.PollSetIpAddrsClock
 import StackProofs.Top.Glue.PollPublicWakeReads
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Effect.Iface.ImplNow
 import StackProofs.Effect.Sockets.TcpConnect
 import StackProofs.Top.Glue.PollPublicSetsStack
-import StackProofs.Effect.Iface.ConfigureClock
 
 /-! # The clause `Clocked` of the whole-stack statement
 
@@ -41,7 +39,7 @@ theorem _root_.StackAccept.StepOf.clock_after {p : PublicProfile} {before after 
 theorem now_after {p : PublicProfile} {before after : p.State} {m : PublicModel p}
     (reached : PublicReached p before m) (call : PublicCall p before after) :
     after.ifaceState.now.micros.val = match shownBy call with
-      | .poll asked _ | .pollEgress asked _ | .pollOne asked _ | .maintenance asked =>
+      | .poll asked _ | .pollEgress asked _ | .pollOne asked _ =>
         max before.ifaceState.now.micros.val asked.micros.val
       | _ => before.ifaceState.now.micros.val := by
   have ready := reached.lower.ready
@@ -52,16 +50,9 @@ theorem now_after {p : PublicProfile} {before after : p.State} {m : PublicModel 
   | poll _ _ _ ran => exact poll_now ready most timeRead ran
   | pollEgress _ _ _ ran => exact poll_egress_now ready most timeRead ran
   | pollIngressSingle _ _ _ ran => exact poll_ingress_single_now ready most timeRead ran
-  | pollMaintenance _ _ _ ran => exact poll_maintenance_now most timeRead ran
   | pollAt _ _ _ ran => obtain ⟨-, rfl⟩ := PollAtRead.of_run ran; rfl
   | pollDelay _ _ _ ran => obtain ⟨-, rfl⟩ := PollDelayRead.of_run ran; rfl
-  | setIpAddrs _ _ _ _ ran =>
-    rcases set_ip_addrs_run (StackEffect.set_ip_addrs_ran ran).1 with
-      ⟨-, rfl⟩ | ⟨-, _, configured⟩ | ⟨-, _, _, _, configured, -, rfl⟩ | ⟨-, -, _, rfl⟩
-    · rfl
-    · exact congrArg (·.micros.val) (StackEffect.iface_configure_keeps_now configured)
-    · exact congrArg (·.micros.val) (StackEffect.iface_configure_keeps_now configured)
-    · rfl
+  | setIpAddrs _ _ _ _ ran => exact congrArg (·.micros.val) (set_ip_addrs_now ran)
   | setAnyIp _ _ _ ran => exact congrArg (·.now.micros.val) (StackEffect.set_any_ip_ran ran).2.1
   | setRoutes _ _ _ ran => exact congrArg (·.micros.val) (set_routes_frame ran).2.1
   | connect _ _ _ _ _ _ _ ran => exact congrArg (·.now.micros.val) (StackEffect.tcpSockets_connect_frame ran)

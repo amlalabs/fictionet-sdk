@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.ClockedSockets
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpSizes
 import StackProofs.Top.Glue.PollReceivePrepBootstrap
 
@@ -36,6 +37,12 @@ abbrev loopbackTold {R MB : Usize} {TM UM TE B G C O UE U P Rows : Type} (s : if
       size4_max := 1480#usize
       size6_max := 1460#usize } }
     config_gen := generation }
+
+/-- `ss` after `set_ip_addrs` gave the interface `s` the loopback's address: told of it, at its time, and pulled. -/
+abbrev loopbackAddressed {R MB : Usize} {TM UM TE B G C O UE U P Rows : Type} (s : iface.InterfaceOf R MB)
+    (ss : sockets.SocketSet TM UM TE B G C O UE U P Rows UdpAddresses) (rows : Rows) (generation : U64) :
+    sockets.SocketSet TM UM TE B G C O UE U P Rows UdpAddresses :=
+  { loopbackTold s (clockedSockets ss s.stack.last_now s.clockMicros) rows generation with udp_quiet := true }
 
 /-- Word that the way is free, to owned sockets with nothing deferred: TCP's next turn runs. -/
 theorem owned_unblocked_cold (ss : AppVecSockets)

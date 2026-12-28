@@ -30,8 +30,7 @@ open StackGlue.Poll
 
 /-- The time a call gives the network. A setting, a send or a read gives none. -/
 def givenTime {p : PublicProfile} {before after : p.State} : PublicCall p before after → Option time.Instant
-  | .poll timestamp .. | .pollIngressSingle timestamp .. | .pollEgress timestamp .. | .pollMaintenance timestamp .. =>
-    some timestamp
+  | .poll timestamp .. | .pollIngressSingle timestamp .. | .pollEgress timestamp .. => some timestamp
   | _ => none
 
 /-- Whole milliseconds, which IP counts in. A time before zero counts as zero. -/

@@ -76,7 +76,7 @@ theorem keepsProgram_udpMaxSizes (source remote : fictionet_core.addresses.Addre
   obtain rfl := no_items read rfl
   have said := shown.said
   obtain rfl : g = told := (tells.2.2 (by rw [said]; rfl)).symm
-  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
+  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, setsTcpClock, said, shownBy, polls] using clock
   obtain ⟨_, _, _, onDevice⟩ := shown.device
   have device : step.read = [] := onDevice.1
   exact keeps_same rfl stands.reached stands.records stands.table stands.program shown device
@@ -100,7 +100,7 @@ private theorem keeps_tcpShown {next : p.TcpTable} {call : PublicCall p before (
   obtain ⟨rfl, rfl⟩ := saw.of_free free
   obtain rfl := no_items read rfl
   have said : step.call = .tcpShown h most answer := shown.said.trans names
-  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, said, polls] using clock
+  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, setsTcpClock, said, polls] using clock
   have told_ := tells.1
   rw [said, show recordsSeen ([] : List (PublicObservation p)) [] = {} from rfl, Records.and_nothing] at told_
   have quiet : step.noPoll ∧ (∀ asked, step.call ≠ .receiveLimit asked) ∧ (∀ on, step.call ≠ .anyIp on) ∧
@@ -148,7 +148,7 @@ private theorem keeps_tcpShown {next : p.TcpTable} {call : PublicCall p before (
 private theorem keeps_udpRead {call : PublicCall p before before} (free : call.layerFree = true)
     {h : sockets.UdpHandle} (minted : h.tag ≠ 0#u64)
     (quiet : ∀ step : Step, step.call = shownBy call → step.noPoll ∧ (∀ asked, step.call ≠ .receiveLimit asked) ∧
-      (∀ on, step.call ≠ .anyIp on) ∧ step.givesNothing ∧ polls step.call = false)
+      (∀ on, step.call ≠ .anyIp on) ∧ step.givesNothing ∧ setsTcpClock step.call = false)
     (tells_ : ∀ {n m g told r addressing}, StandsWith o s n before m g r →
       TellsUdp s r addressing [] [] g told (shownBy call) → told = g ∨ ∃ d options more,
         UdpHeadIs before.sockets.udp h d options ∧ NextDatagram.Of more d.1 options d.2 ∧
@@ -179,7 +179,7 @@ private theorem keeps_udpShown {call : PublicCall p before before} (free : call.
     (minted : h.tag ≠ 0#u64)
     (head : ∀ m, PublicReached p before m → ∀ d, answer = .Ok d → ∃ options, UdpHeadIs before.sockets.udp h d options)
     (quietDevice : ∀ step, StepOf call step → step.read = []) : KeepsProgram o s call := by
-  refine keeps_udpRead free minted (fun step is => by simp [Step.noPoll, Step.givesNothing, polls, is.trans names])
+  refine keeps_udpRead free minted (fun step is => by simp [Step.noPoll, Step.givesNothing, setsTcpClock, polls, is.trans names])
     (@fun _ _ g _ _ _ stands told_ => ?_) quietDevice
   rw [names] at told_
   cases answer with
@@ -256,7 +256,7 @@ theorem keepsProgram_udpPeekOptions (handle : sockets.UdpHandle) (minted : handl
     (answer : core.result.Result (Slice U8) sockets.udp.UdpRecvError)
     (ran : sockets.udp_calls.UdpSockets.peek_options p.udp before.sockets.udp handle = ok answer) :
     KeepsProgram o s (PublicCall.udpPeekOptions (p := p) (before := before) handle minted answer ran) := by
-  refine keeps_udpRead rfl minted (fun step is => by simp [Step.noPoll, Step.givesNothing, polls, is, shownBy])
+  refine keeps_udpRead rfl minted (fun step is => by simp [Step.noPoll, Step.givesNothing, setsTcpClock, polls, is, shownBy])
     (@fun _ _ g _ _ _ stands told_ => ?_) fun _ shown => ?_
   · cases answer with
     | Err _ => exact .inl told_.2.2.1

@@ -61,13 +61,22 @@ theorem public_poll_ingress_single_keeps_context {start out : State} {timestamp 
   | empty _ => rfl
   | frame _ _ _ _ _ _ pull _ _ => have kept := pull_phase_keeps_context pull; exact kept
 
-/-- `poll_maintenance` keeps the context. -/
-theorem public_poll_maintenance_keeps_context {before after : iface.InterfaceOf R MB} {timestamp : time.Instant}
+/-- What the sockets and IP hear of new addresses leaves the context. -/
+theorem tell_ip_addrs_keeps_context {before after : iface.InterfaceOf R MB}
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (run : iface.InterfaceOf.poll_maintenance tcp udp before timestamp ss = ok (after, ss')) :
+    (run : iface.InterfaceOf.tell_ip_addrs tcp udp before ss = ok (after, ss')) :
     after.cx = before.cx := by
-  obtain ⟨_, _, _, _, _, advance, routes, -, pull⟩ := poll_maintenance_ran run
-  exact (pull_phase_keeps_context pull).trans (prelude_keeps_context advance routes)
+  obtain ⟨_, _, -, pull⟩ := tell_ip_addrs_ran run
+  exact pull_phase_keeps_context pull
+
+/-- The context after `set_ip_addrs` is the one the interface has when it took or refused the list. -/
+theorem set_ip_addrs_context {before after : iface.InterfaceOf R MB} {cidrs : Slice fictionet_core.addresses.Cidr}
+    {answer : Bool} {ss told : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    (run : iface.InterfaceOf.set_ip_addrs tcp udp before cidrs ss = ok (answer, after, told)) :
+    ∃ given, iface.InterfaceOf.give_ip_addrs before cidrs = ok (answer, given) ∧ after.cx = given.cx := by
+  obtain ⟨given, gives, ⟨-, rfl, -⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran run
+  · exact ⟨_, gives, rfl⟩
+  · exact ⟨_, gives, tell_ip_addrs_keeps_context tells⟩
 
 /-- **The context over one public call.** `set_ip_addrs` and `set_routes` aside, a call moves the ports at most, and
 only `connect` moves those. -/
@@ -82,7 +91,6 @@ theorem PublicCall.context_kept {p : PublicProfile} {before after : p.State} (ca
   | poll _ _ _ ran => exact public_poll_keeps_context ran
   | pollIngressSingle _ _ _ ran => exact public_poll_ingress_single_keeps_context ran
   | pollEgress _ _ _ ran => exact public_poll_egress_keeps_context ran
-  | pollMaintenance _ _ _ ran => exact public_poll_maintenance_keeps_context ran
   | pollAt _ _ _ ran => exact congrArg (·.cx) (StackEffect.poll_at_keeps_iface ran)
   | pollDelay _ _ _ ran => exact congrArg (·.cx) (StackEffect.poll_delay_keeps_iface ran)
   | connect _ _ _ _ _ _ _ ran => exact congrArg (·.cx) (StackEffect.tcpSockets_connect_frame ran)

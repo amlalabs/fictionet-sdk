@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollPublicSetsStack
 import StackProofs.Top.Glue.PollAppliesSettings
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollNetTraceStart
+import StackProofs.Top.Glue.PollSetIpAddrsShown
 import StackProofs.Top.Glue.PollPublicClockContextObservationsInstalled
 
 /-! # The program knows when routes wait for a poll
@@ -29,10 +30,9 @@ variable {p : PublicProfile}
 
 /-- **The mark after a public call.** Routes given are the one case it leaves open: they wait for a poll only when they
 make another addressing. -/
-theorem PublicCall.changed_after {before after : p.State} {m : PublicModel p} (call : PublicCall p before after)
-    (reached : PublicReached p before m) :
+theorem PublicCall.changed_after {before after : p.State} (call : PublicCall p before after) :
     after.ifaceState.changed = match shownBy call with
-      | .poll .. | .pollEgress .. | .pollOne .. | .maintenance .. | .addresses _ true => false
+      | .poll .. | .pollEgress .. | .pollOne .. | .addresses _ true => false
       | .routes _ true => after.ifaceState.changed
       | _ => before.ifaceState.changed := by
   have sets := call.sets_stack
@@ -40,21 +40,17 @@ theorem PublicCall.changed_after {before after : p.State} {m : PublicModel p} (c
   case poll ran => exact (public_poll_route_commit_and_keep ran).2.1
   case pollEgress ran => exact public_poll_egress_applies ran
   case pollIngressSingle ran => exact public_poll_ingress_single_applies ran
-  case pollMaintenance ran => exact public_poll_maintenance_applies ran
   case pollAt ran => exact congrArg (·.changed) (StackEffect.poll_at_keeps_iface ran)
   case pollDelay ran => exact congrArg (·.changed) (StackEffect.poll_delay_keeps_iface ran)
   case setIpAddrs answer next _ ran =>
     change next.changed = _
-    rcases set_ip_addrs_made (StackEffect.set_ip_addrs_ran ran).1 with ⟨-, rfl, same⟩ | ⟨_, _, _, _, _, _, mid, -, -, -, -, taken, same⟩
-    · exact congrArg (·.changed) same
-    rcases taken with ⟨⟨clear, -⟩, rfl, rfl⟩ | ⟨-, set⟩
-    · exact (congrArg (·.changed) same).trans clear
-    subst same
-    cases answer with
-    | false => exact congrArg (·.changed) (public_configure_refused set)
-    | true =>
-      obtain ⟨bounds, _, owed⟩ := ipNativeUnifiedRel_commitReadback reached.lower.lower.ip
-      exact congrArg (·.changed) (iface_configure_accepted_readback bounds owed set).2.1
+    obtain ⟨_, gives, ⟨rfl, rfl, -⟩ | ⟨rfl, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran
+    · rcases set_ip_addrs_made gives with ⟨-, -, same⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, ⟨-, no, -⟩ | ⟨-, set⟩, same⟩
+      · exact congrArg (·.changed) same
+      · cases no
+      · exact congrArg (·.changed) (same.trans (public_configure_refused set))
+    · obtain ⟨_, _, -, pull⟩ := tell_ip_addrs_ran tells
+      exact (pull_phase_keeps_installed_routes p.tcp p.udp pull).2.2.trans (give_ip_addrs_applies gives)
   case setAnyIp ran => exact congrArg (·.changed) (StackEffect.set_any_ip_ran ran).2.1
   case setRoutes answer next ran =>
     change next.changed = _
@@ -78,11 +74,11 @@ theorem ChangedHeld.start {state : p.State} (start : PublicNetStart p state) {g 
   exact ⟨by simp [none_], by simp [settled], by simp [idle]⟩
 
 /-- **Every public call keeps it.** -/
-theorem ChangedHeld.step {before after : p.State} {m : PublicModel p} {call : PublicCall p before after} {o : Offsets}
+theorem ChangedHeld.step {before after : p.State} {call : PublicCall p before after} {o : Offsets}
     {s : Settings} {r r' more : Records} {g told : Program} {step : Step} {tcpNow : Nat}
-    (held : ChangedHeld before.ifaceState g) (reached : PublicReached p before m) (shown : StepOf call step)
+    (held : ChangedHeld before.ifaceState g) (shown : StepOf call step)
     (tells : Tells o s r more g told step) : ChangedHeld after.ifaceState (told.after o s step r' more tcpNow) := by
-  have mark := PublicCall.changed_after call reached
+  have mark := PublicCall.changed_after call
   rw [← shown.said] at mark
   have routes : told.routesSet = g.routesSet := congrArg (·.2.2.2.2.2.2.1) tells.settings
   have settled : told.settledAt = g.settledAt := congrArg (·.2.2.2.2.2.2.2.1) tells.settings

@@ -42,13 +42,13 @@ theorem saw_tcp_records (saw : call.Saw m next seen) (has : call.TcpCallsOf call
 
 /-- A call on the TCP table is no poll, takes nothing from the device, and leaves no poll settled. -/
 private theorem tcp_step_quiet (has : call.TcpCallsOf calls) (shown : StepOf call step) :
-    step.noPoll ∧ polls step.call = false ∧ step.read = [] ∧
+    step.noPoll ∧ setsTcpClock step.call = false ∧ step.read = [] ∧
       ∀ (g : Program) (r more : Records) (t : Nat), (g.after o s step r more t).settledAt = none := by
   have said := shown.said
   obtain ⟨_, -, -, device⟩ := shown.device
   cases call <;> first
     | exact (has : False).elim
-    | exact ⟨by simp [Step.noPoll, said, shownBy], by simp [polls, said, shownBy], device.1,
+    | exact ⟨by simp [Step.noPoll, said, shownBy], by simp [setsTcpClock, polls, said, shownBy], device.1,
         fun _ _ _ _ => by simp [Program.after, said, shownBy]⟩
 
 /-! ## The host calls -/

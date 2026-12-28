@@ -218,7 +218,7 @@ theorem receive_frames_keeps_ip_property (keep : IpKeeper P) (isIp acquiring : B
       exact ⟨hDel.trans ih.1, ih.2.1, ih.2.2⟩
   exact hAux hRun
 
-theorem drain_link_up_keeps_ip_property (keep : IpQuietKeeper P) {U : Type} (upperInst : Upper U)
+theorem drain_link_up_keeps_ip_property (keep : IpPullKeeper P) {U : Type} (upperInst : Upper U)
     {st st' : Stack R MB} {u u' : U}
     (hDrain : Stack.drain_link_up upperInst st u = ok (st', u')) :
     IpKept P st.ip st'.ip := by
@@ -243,7 +243,7 @@ theorem drain_link_up_keeps_ip_property (keep : IpQuietKeeper P) {U : Type} (upp
   exact hLoop hRun
 
 /-- The maintenance every poll runs, with or without transports. -/
-theorem stack_poll_maintenance_now_keeps_ip_property (keep : IpQuietKeeper P) {U : Type} (upper : Upper U)
+theorem stack_poll_maintenance_now_keeps_ip_property (keep : IpPullKeeper P) {U : Type} (upper : Upper U)
     {before after : Stack R MB} {u u' : U} {changed : Bool}
     (hMaint : Stack.poll_maintenance_now upper before u = ok (changed, after, u')) :
     IpKept P before.ip after.ip := by
@@ -269,7 +269,7 @@ theorem stack_poll_maintenance_now_keeps_ip_property (keep : IpQuietKeeper P) {U
     rw [(copied_preserves_layers hcop).2.1]
     exact hLow
 
-theorem pull_phase_keeps_ip_property (keep : IpQuietKeeper P)
+theorem pull_phase_keeps_ip_property (keep : IpPullKeeper P)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P' Rows Addr)
     {s s' : iface.InterfaceOf R MB} {ss ss' : Socks} {udpEmpty : Bool}
     (hPull : iface.InterfaceOf.pull_phase tcp udp s ss = ok (udpEmpty, s', ss')) :

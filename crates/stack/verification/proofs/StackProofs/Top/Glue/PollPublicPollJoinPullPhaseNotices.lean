@@ -158,7 +158,7 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
       (.inl quiet.came)
       (fun _ no => nomatch no) fun _ no => nomatch no).weaken (fun _ h => h) 
         fun _ base _ ⟨same, sent, ⟨_, events, _, none_⟩, _, placed⟩ =>
-          ⟨same, ⟨sent, PublicModel.units_of_none events none_⟩, base, placed trivial⟩
+          ⟨same, ⟨sent, _, events, none_⟩, base, placed trivial⟩
   rcases from_ with rfl | ⟨target, staged, reached, rfl⟩
   · exact whole nativeFree
   · rcases m.base.linkClock.pull_bridge staged reached with idle | advances

@@ -363,15 +363,15 @@ theorem poll_ingress_single_linkCalled {start out : State} {timestamp : time.Ins
     · rw [acquiring_link leave]; exact got
     · cases Library.ok_inj leave; exact got
 
-theorem poll_maintenance_linkCalled {before after : iface.InterfaceOf R MB} {timestamp : time.Instant}
-    {ss ss' : Socks} (run : iface.InterfaceOf.poll_maintenance tcp udp before timestamp ss = ok (after, ss'))
+theorem tell_ip_addrs_linkCalled {before after : iface.InterfaceOf R MB}
+    {ss ss' : Socks} (run : iface.InterfaceOf.tell_ip_addrs tcp udp before ss = ok (after, ss'))
     (ready : IfaceLinkCalled before) : IfaceLinkCalled after := by
-  obtain ⟨_, _, _, _, _, advance, routes, -, pull⟩ := poll_maintenance_ran run
-  exact pull_phase_keeps_link linkCalled_keeps.pull pull (cfg_ready advance routes ready)
+  obtain ⟨_, _, -, pull⟩ := tell_ip_addrs_ran run
+  exact pull_phase_keeps_link linkCalled_keeps.pull pull ready
 
 #print axioms poll_linkCalled
 #print axioms poll_egress_linkCalled
 #print axioms poll_ingress_single_linkCalled
-#print axioms poll_maintenance_linkCalled
+#print axioms tell_ip_addrs_linkCalled
 
 end StackGlue.Poll

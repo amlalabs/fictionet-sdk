@@ -78,6 +78,7 @@ private theorem accepted_sources {call : PublicCall p before after}
   cases saw with
   | nothing | receiveLimit => cases inside
   | tcp => rw [tcpRanSeen_udps] at inside; cases inside
+  | taken _ _ _ gave tells => rw [(gave.transports tells.kept.transports).noSend] at inside; cases inside
   | poll _ _ _ _ _ kept => rw [kept.noSend] at inside; cases inside
   | udp _ _ record _ =>
     cases record <;> rw [UdpRecord.seen, ran_no_send] at inside <;> cases inside

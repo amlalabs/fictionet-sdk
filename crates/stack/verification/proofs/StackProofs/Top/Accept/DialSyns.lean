@@ -88,6 +88,7 @@ private theorem opened_quiet {step : Step} (saw : call.Saw m next seen) (shown :
     obtain ⟨_, -, -, device⟩ := shown.device
     cases call <;> first | exact (named : False).elim | exact device.2.2
   | poll _ polls => cases call <;> first | exact (none_ told_).elim | cases polls
+  | taken => exact (none_ told_).elim
   | udp _ _ _ named | setting _ _ _ _ named | made _ _ _ _ named =>
     cases call <;> first | exact (none_ told_).elim | exact (named : False).elim
 

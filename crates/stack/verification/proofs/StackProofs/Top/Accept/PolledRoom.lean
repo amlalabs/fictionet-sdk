@@ -19,12 +19,12 @@ open StackGlue.Poll
 
 variable {p : PublicProfile} {o : Offsets} {s : Settings} {state after : p.State} {g told : Program} {r : Records}
 
-/-- Every poll but `poll_maintenance` ends the rooms and looks for the sockets that are over. -/
+/-- Every poll ends the rooms and looks for the sockets that are over. -/
 def FinishesPoll : ProgramCall → Prop
   | .poll .. | .pollEgress .. | .pollOne .. => True
   | _ => False
 
-theorem FinishesPoll.polls {call : ProgramCall} (finished : FinishesPoll call) : polls call = true := by
+theorem FinishesPoll.setsTcpClock {call : ProgramCall} (finished : FinishesPoll call) : setsTcpClock call = true := by
   cases call <;> first | rfl | exact finished.elim
 
 theorem tcp_slot_polled (call : PublicCall p state after) (slot : Usize) (finished : FinishesPoll (shownBy call)) :

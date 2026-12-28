@@ -52,6 +52,12 @@ theorem advance_time_gives_now {self timed : iface.InterfaceOf R MB} {timestamp 
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     rfl
 
+/-- At the time the interface has, its clock stays. -/
+theorem advance_time_still {s : iface.InterfaceOf R MB} {now : time.Instant} (clock : s.now = now) :
+    iface.InterfaceOf.advance_time s now = ok (now, s) := by
+  unfold iface.InterfaceOf.advance_time
+  simp [clock, StackTime.total_micros_eq]
+
 /-- `advance_clocks` is `advance_time` and then the socket set at the stack's clock. -/
 theorem advance_clocks_eq (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (self : iface.InterfaceOf R MB)

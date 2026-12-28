@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeColdSync
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangePoll1
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeIngress
 import StackProofs.Lemmas.StandardMessages
+import StackProofs.Top.Glue.PollToldSockets
 
 /-! # One datagram between two borrowed sockets of the bare-IP loopback
 
@@ -57,10 +58,10 @@ theorem borrowed_udp_told_poll1_egress
     (hPort : m.port = portB) (hLen : m.len = data.len) (hEnt : m.entry = .Outbound portA .Held 0#u8 none .Want)
     (hOct : UdpQueue.octetsOf pay.val m = data.val) (hFit : data.length ≤ 1452) :
     ∃ iface2 s₆ pkt udpOut d, s₆.tcp.host.device_mtu = iface1.cx.device_ip_mtu ∧
-      Poll1EgressOut iface1 iface2 (loopbackTold iface1 s₄
+      Poll1EgressOut iface1 iface2 (loopbackAddressed iface1 s₄
         (mkSlice [{ borrowedBoundRow portA .Held with tx := qTx }, borrowedBoundRow portB .Held] (by simp))
         iface1.stack.config_gen) s₆ pkt udpOut data portA portB d := by
-  let queued := loopbackTold iface1 s₄
+  let queued := loopbackAddressed iface1 s₄
     (mkSlice [{ borrowedBoundRow portA .Held with tx := qTx }, borrowedBoundRow portB .Held] (by simp))
     iface1.stack.config_gen
   let set := clockedSockets queued iface1.stack.last_now iface1.clockMicros
@@ -171,7 +172,7 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
       StandardBorrowedSocketStartBeforeSync id tcpKey udpKey tcpHost udpState ss ∧
       BorrowedBoundPair ss s₁ s₂ s₃ s₄ hA hB portA portB ∧
       -- The word of the address.
-      iface.InterfaceOf.sync_sockets_slow borrowTcpSocketsMemory borrowUdpSockMem iface1 s₄ = ok told ∧
+      TellsFirst borrowTcpSocketsMemory borrowUdpSockMem iface1 s₄ told ∧
       (∀ (RS MS : Std.Usize) (i : iface.InterfaceOf RS MS), i.stack.ip.host.v4_len.val ≤ 4 →
         UdpSourceFor i.stack (.V4 borrowedBareIpLoopbackOctets) (some (.V4 borrowedBareIpLoopbackOctets)) → data.length ≤ (udpLimits i.stack).1.val →
         borrowedUdpSend told i hA data ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
@@ -215,11 +216,19 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
   obtain ⟨s₁, s₂, s₃, s₄, hA, hB, pair⟩ :=
     standard_borrowed_cold_udp_pair_bind start portA portB nonzeroA nonzeroB distinctPorts
   have tcp : s₄.tcp = ss.tcp := (congrArg sockets.SocketSet.tcp pair.rest).trans rfl
-  have sync := borrow_cold_sync_sockets_slow cfg (s := s₄) (portA := portA) (portB := portB) (by rw [pair.udp₄])
+  have sync := borrow_cold_sync_sockets_slow cfg (s := clockedSockets s₄ iface1.stack.last_now iface1.clockMicros)
+    (portA := portA) (portB := portB) (by change s₄.udp.udp.rows = _; rw [pair.udp₄])
     ((congrArg sockets.SocketSet.config_gen pair.rest).trans start.configGen)
-    (by rw [pair.udp₄]; exact start.udpDeferredAt) (by rw [tcp]; exact start.tcpDeferredMask)
+    (by change s₄.udp.udp.deferred_at = _; rw [pair.udp₄]; exact start.udpDeferredAt)
+    (by change s₄.tcp.host.deferred_mask = _; rw [tcp]; exact start.tcpDeferredMask)
+  have pull := borrow_pull_phase_empty (rowA := borrowedBoundRow portA .Held) (rowB := borrowedBoundRow portB .Held)
+    (ss := loopbackTold iface1 (clockedSockets s₄ iface1.stack.last_now iface1.clockMicros) _ iface1.stack.config_gen)
+    cfg.linkOwedUpLen cfg.stackLinkDue cfg.lastNowLeMax cfg.generationEq
+    (by change s₄.tcp.host.reports_owed = _; rw [tcp]; exact start.tcpReportsOwed)
+    (by change s₄.tcp.host.deferred_mask = _; rw [tcp]; exact start.tcpDeferredMask) rfl
+    (by change s₄.udp.udp.send_error = _; rw [pair.udp₄]; exact start.udpSendErr) rfl rfl
   obtain ⟨qTx, m, met, pay, send, view, loc, remote, port, len, entry, octets⟩ :=
-    borrowed_first_send (s := loopbackTold iface1 s₄ _ iface1.stack.config_gen) (a := hA) (portA := portA) (check4 := .Held)
+    borrowed_first_send (s := loopbackAddressed iface1 s₄ _ iface1.stack.config_gen) (a := hA) (portA := portA) (check4 := .Held)
       pair.entries pair.lookupA rfl nonzeroA borrowedBareIpLoopbackOctets borrowedBareIpLoopbackOctets
       (by rw [borrowedBareIpLoopbackOctets_from_be_bytes]; decide) portB nonzeroB data nonempty fits
       (ite_eq_left borrowedBareIpLoopbackOctets_from_be_bytes) (by simp)
@@ -252,7 +261,7 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
   rw [hMRxRem, hMRxPort, hMRxLoc] at hRecvB7 hObsB7
   rw [hMRxOct] at hCountEq hPrefix hObsB7
   exact ⟨iface0, iface1, iface2, iface3, tcpHost, udpState, ss, s₁, s₂, s₃, s₄, _, _, s₆, s₇, s₈, hA, hB, pkt, udpOut, buf,
-    count, d, cfg, start, pair, sync, send, by rw [cfg.ipV4Len]; decide,
+    count, d, cfg, start, pair, ⟨_, _, sync, pull⟩, send, by rw [cfg.ipV4Len]; decide,
     borrowedBareIpLoopbackOctets_to_be_bytes ▸ bare_ip_loopback_picks_own cfg.ipV4Len cfg.ipV4Head _,
     borrowed_udp_recv_empty _ hA 0#usize _ out pair.lookupA (by simp [mkSlice_val]; rfl) rfl,
     borrowed_udp_recv_empty _ hB 1#usize _ out pair.lookupB (by simp [mkSlice_val]; rfl) rfl,

@@ -45,9 +45,9 @@ theorem tellsCall_udp {call : PublicCall p before after} (on : onUdpRecord (show
   have socket : onUdpSocket (shownBy call) = true := by
     generalize shownBy call = c at on ⊢
     cases c <;> first | rfl | exact nomatch on
-  have noPoll : call.isPoll = false := by cases call <;> first | rfl | exact nomatch socket
+  have still : call.handsUp = false := by cases call <;> first | rfl | exact nomatch socket
   have none_ : acceptedIn items = [] := by
-    rcases saw.udp_record noPoll on with ⟨record, _, rfl⟩ | made
+    rcases saw.udp_record still on with ⟨record, _, rfl⟩ | made
     · cases record <;> · rw [items_of_ran read]; simp [acceptedIn]
     · cases call <;> first
         | exact (made : False).elim

@@ -18,7 +18,8 @@ theorem PublicCall.setAnyIp_steps {p : PublicProfile} {before : p.State} {model 
   obtain ⟨valid, there⟩ := reached.any_ip_set sets
   rw [show before.withStack next.stack = before.withIface next from congrArg before.withIface same.symm] at there
   obtain ⟨_, _, heard, quiet, last⟩ := there.sockets_told syncs
-  exact .setting (valid.then_quiet quiet) last ⟨_, _, _, ⟨rfl, rfl⟩, heard, rfl⟩
+  exact .setting (valid.then_still quiet fun _ _ one none_ => by rw [none_, List.append_nil]; exact one) last
+    ⟨_, _, _, ⟨rfl, rfl⟩, heard, rfl⟩
 
 #print axioms PublicCall.setAnyIp_steps
 

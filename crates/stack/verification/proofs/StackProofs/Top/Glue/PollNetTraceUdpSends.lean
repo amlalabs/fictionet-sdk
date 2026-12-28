@@ -107,7 +107,7 @@ theorem UdpBindStep.udpRan {table : p.UdpTable} {handle : sockets.UdpHandle} {en
   · exact ⟨rfl, [], [], rfl⟩
   · exact ⟨rfl, _, _, rfl⟩
 
-theorem PublicCall.UdpMadeOf.no_poll (made : call.UdpMadeOf m next seen) : call.isPoll = false := by
+theorem PublicCall.UdpMadeOf.hands_nothing_up (made : call.UdpMadeOf m next seen) : call.handsUp = false := by
   cases call <;> first | rfl | exact (made : False).elim
 
 /-- UDP took the interface's settings and then a bind, or a datagram was queued. -/

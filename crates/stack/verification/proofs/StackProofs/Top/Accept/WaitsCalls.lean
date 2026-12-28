@@ -59,15 +59,13 @@ theorem _root_.StackGlue.Poll.WaitsKept.public_call (kept : WaitsKept p Before W
   case poll ran => exact (polls.poll entered rfl reached ran).stand
   case pollEgress ran => exact (polls.poll_egress entered rfl reached ran).stand
   case pollIngressSingle ran => exact (kept.intake.poll_ingress_single entered ran).stand
-  case pollMaintenance ran => exact (kept.intake.poll_maintenance entered ran).stand
-  case syncSockets ran => exact (carried.told_all stands.same ran).stand
   case setIpAddrs ran =>
-    obtain ⟨gives, told⟩ := StackEffect.set_ip_addrs_ran ran
+    obtain ⟨_, gives, told⟩ := StackEffect.set_ip_addrs_ran ran
     have given := given_addrs_entered stands gives
-    rcases told with ⟨rfl, rfl⟩ | ⟨rfl, syncs⟩
+    rcases told with ⟨rfl, rfl, rfl⟩ | ⟨rfl, tells⟩
     · exact stands.untold carried (.copy (congrArg (·.link) given) (congrArg (·.ip) given)
         (congrArg (·.last_now) given) (congrArg (·.lookups) given)) (congrArg (·.config_gen) given)
-    · exact (carried.told_all given syncs).stand
+    · exact (kept.intake.tell_ip_addrs (WaitsEntered.clocked kept.toWaitsIntake given) tells).stand
   case setAnyIp ran =>
     obtain ⟨sets, -, syncs⟩ := StackEffect.set_any_ip_ran ran
     unfold Stack.set_any_ip at sets

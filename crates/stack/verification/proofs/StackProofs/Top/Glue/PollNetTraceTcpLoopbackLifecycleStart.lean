@@ -4,6 +4,8 @@ import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycle
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleMtu
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeOpenThree
 import StackProofs.Top.Glue.PollBareIpLoopbackConfiguredQuiet
+import StackProofs.Top.Glue.PollBareIpLoopbackFirstPoll
+import StackProofs.Top.Glue.PollInitialSockets
 import StackProofs.Top.Glue.PollNetTraceStepAddTcp
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePollOps
 import StackProofs.Top.Glue.PollToldSockets
@@ -12,8 +14,8 @@ import StackProofs.Lemmas.StandardMessages
 /-! # The constructors, the two sockets, the listen and the connect
 
 The loopback fixtures write the interface's MTU into TCP before they make the socket set, and tell the sockets of the
-address in the first poll. Here `set_ip_addrs` does both, before the sockets are added. Both ways reach the same table
-once it has connected, and the first poll is the same. -/
+address in the first poll. Here `set_ip_addrs` does both and pulls, before the sockets are added. Both ways reach the same
+table once it has connected, and the first poll is the same. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackEffect.StorageSliceVec
@@ -63,6 +65,7 @@ structure Began (rows : Usize) (sources : fictionet_layer_link.Sources) (ports :
   start : PublicNetStart Net (rest iface0 ss)
   started : Started rows sources ports ipv4Ids id tcpKey start
   setIpAddrs : iface.InterfaceOf.set_ip_addrs Net.tcp Net.udp iface0 bareIpLoopbackCidrs ss = ok (true, iface1, told)
+  adds : ∃ next, sockets.SocketSet.add_tcp Net.tcp Net.udp ss = ok (.Ok server, next)
   addServer : sockets.SocketSet.add_tcp Net.tcp Net.udp told = ok (.Ok server, added₁)
   addClient : sockets.SocketSet.add_tcp Net.tcp Net.udp added₁ = ok (.Ok client, added₂)
   listen : sockets.tcp_calls.TcpSockets.listen Net.tcp added₂.tcp server ⟨none, serverPort⟩ =
@@ -80,10 +83,10 @@ private theorem connected_synced {i : iface.InterfaceOf 7172#usize standardMessa
     (fresh : ss.config_gen = 0#u64) (noError : ss.udp.udp.send_error = none)
     (udpCold : ss.udp.udp.deferred_at = core.num.U64.MAX) (rows : ss.udp.udp.rows = loopbackUdpArenas.rows) :
     ∃ synced, iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory (vecUdpSocketsMemory .Off) i ss = ok synced ∧
-      synced.tcp = ss.tcp := by
-  obtain ⟨_, sync, -, -, -⟩ := bare_ip_loopback_sync_sockets_slow_empty_udp i ss quiet deviceMtu hostMtu cold
+      synced.tcp = ss.tcp ∧ synced.udp.count = ss.udp.count ∧ synced.udp.udp.send_error = none := by
+  obtain ⟨_, sync, count, error, -⟩ := bare_ip_loopback_sync_sockets_slow_empty_udp i ss quiet deviceMtu hostMtu cold
     (by rw [fresh]; decide) noError udpCold rows
-  exact ⟨_, sync, by rw [← due]; cases table : ss.tcp; simp_all⟩
+  exact ⟨_, sync, by rw [← due]; cases table : ss.tcp; simp_all, count, error⟩
 
 /-- The runs of a fixture, which has the MTU in TCP from the start, give the public ones. -/
 private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
@@ -108,8 +111,10 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
       ⟨some loopbackIpv4Addr, clientPort⟩ = ok (.Ok (), ssConnect, iface1))
     (quiet : BareIpLoopbackStackQuiet iface1.stack ∧ iface1.now = loopbackZeroInstant ∧ iface1.changed = false)
     (synced : ∃ synced, iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory (vecUdpSocketsMemory .Off) iface1
-      ssConnect = ok synced ∧ synced.tcp = ssConnect.tcp)
-    (cold : ss2.tcp.host.deferred_mask = 0#u8) (fresh : ssConnect.config_gen = 0#u64)
+      ssConnect = ok synced ∧ synced.tcp = ssConnect.tcp ∧ synced.udp.count = ssConnect.udp.count ∧
+      synced.udp.udp.send_error = none)
+    (cold : ss2.tcp.host.deferred_mask = 0#u8) (noReports : ss2.tcp.host.reports_owed = false)
+    (newFine : ss2.tcp.host.micros = 0#u64) (silent : ssConnect.tcp.host.reports_owed = false) (fresh : ssConnect.config_gen = 0#u64)
     (clock : ssConnect.tcp.now = 0#u64) (fine : ssConnect.tcp.host.micros = 0#u64) :
     Nonempty (Began rows sources ports ipv4Ids id tcpKey serverPort clientPort server client iface1 ssConnect) := by
   have same_ : tcp0 = { tcp1 with device_mtu := tcp0.device_mtu } := by
@@ -117,20 +122,24 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
   obtain ⟨listenRun, listened⟩ := listen_run listen
   obtain ⟨connectRun, connected⟩ := connect_run connect
   obtain ⟨quiet, zero, unchanged⟩ := quiet
-  obtain ⟨synced, sync, keeps⟩ := synced
+  obtain ⟨synced, sync, keeps, udpCount, udpError⟩ := synced
   obtain ⟨one, host₁⟩ := add_tcp_keeps_host (p := Net) addServer
   obtain ⟨two, host₂⟩ := add_tcp_keeps_host (p := Net) addClient
   have whole : ssConnect = { ss0 with tcp := ssConnect.tcp } := by rw [connected, listened, two, one]
   have marked : StackConfigGenMarked iface1.stack.config_gen :=
     ⟨quiet.configGenNz, tcp_loopback_has_aux_flag_false_of_clear _ quiet.configGenNoAux⟩
+  have fields := socket_set_new_fields sockNew
+  replace udpCount : synced.udp.count = 0#usize := by rw [udpCount, whole]; exact fields.udpCount
+  have stamp : iface1.clockMicros = 0#u64 := clock_micros_zero zero
+  have current := (first_sync_current fresh marked sync).1
   have made := socket_set_new_at_mtu sockNew tcp0.device_mtu
   rw [← same_] at made
   let mtu := iface1.cx.device_ip_mtu
   refine ⟨{
     iface0, ss := { ss0 with tcp := tableAtMtu ss0.tcp tcp0.device_mtu }
-    told := { synced with tcp := toldTable ss0.tcp mtu }
-    added₁ := { synced with tcp := toldTable ss1.tcp mtu }
-    added₂ := { synced with tcp := toldTable ss2.tcp mtu }
+    told := { synced with tcp := toldTable ss0.tcp mtu, udp_quiet := true }
+    added₁ := { synced with tcp := toldTable ss1.tcp mtu, udp_quiet := true }
+    added₂ := { synced with tcp := toldTable ss2.tcp mtu, udp_quiet := true }
     listening := toldTable ssListen.tcp mtu
     connecting := ssConnect.tcp
     start := {
@@ -141,13 +150,19 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
       udp := udp0, udpEntries := loopbackUdpEntriesTwo, caps := loopbackSocketCapacities
       ifaceNew, limited := interface_set_receive_limit _ _, tcpNew, installed := rfl, udpNew, socketsNew := made }
     started := ⟨rfl, rfl, rfl, rfl, rfl, rfl, sized.1, sized.2.1, sized.2.2⟩
-    setIpAddrs := set_ip_addrs_first setIpAddrs (whole ▸ fresh :) marked ?_
-    addServer := add_tcp_told addServer _ _
-    addClient := add_tcp_told addClient _ _
+    setIpAddrs := set_ip_addrs_first setIpAddrs (whole ▸ fresh :) marked ⟨_, _, ?_,
+      bare_ip_loopback_pull_phase_quiet iface1 { synced with tcp := toldTable ss0.tcp mtu } quiet
+        (by rw [← noReports, host₂, host₁]) udpError udpCount⟩
+    adds := adds_tcp_of_same (ss := ss0) rfl rfl rfl rfl ⟨_, addServer⟩
+    addServer := add_tcp_told addServer { synced with udp_quiet := true } _
+    addClient := add_tcp_told addClient { synced with udp_quiet := true } _
     listen := tcp_listen_told listenRun _
     connect := ?_
     first := ?_ }⟩
-  · rw [whole] at sync
+  · rw [quiet.lastNow, stamp]
+    refine (congrArg (iface.InterfaceOf.sync_sockets_slow Net.tcp Net.udp iface1) (clockedSockets_self _ fields.tcpNow
+      (by rw [← newFine, host₂, host₁]))).trans ?_
+    rw [whole] at sync
     exact sync_other_table sync (ts := tableAtMtu ss0.tcp tcp0.device_mtu) (by rw [← cold, host₂, host₁])
   · have run := tcp_connect_at_mtu connectRun mtu
     unfold loopbackIpv4Addr at run
@@ -155,10 +170,16 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
     rw [tcp_listen_marks listenRun]
     exact run
   · refine (poll_after_sync (told := synced) zero unchanged fresh marked ?_).trans ?_
-    · rw [quiet.lastNow, clockedSockets_self _ clock (fine.trans (clock_micros_zero zero).symm)]
+    · rw [quiet.lastNow, clockedSockets_self _ clock (fine.trans stamp.symm)]
       exact sync
-    · rw [← keeps]
-      rfl
+    · have pulls (udp_quiet : Bool) := bare_ip_loopback_pull_phase_quiet iface1
+        (clockedSockets { synced with udp_quiet } iface1.stack.last_now iface1.clockMicros) quiet
+        (by change synced.tcp.host.reports_owed = false; rw [keeps]; exact silent) udpError udpCount
+      have polls (udp_quiet : Bool) := bare_ip_loopback_told_poll iface1 { synced with udp_quiet } _ zero unchanged
+        quiet.medium current
+      rw [← keeps]
+      refine (polls synced.udp_quiet).trans (.trans ?_ (polls true).symm)
+      exact (congrArg (· >>= _) (pulls synced.udp_quiet)).trans (congrArg (· >>= _) (pulls true)).symm
 
 /-- Two rows. -/
 theorem began_two {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {id : U32}
@@ -173,7 +194,8 @@ theorem began_two {sources : fictionet_layer_link.Sources} {ports : entropy.Port
     (connected_synced quiet.1 f.deviceMtu o.hostDeviceMtu o.hostDeferredMask o.tcpDueAt o.tcpInput o.tcpTouched
       o.configGenEq (by rw [o.udpEq]; exact f.udpSendErr) (by rw [o.udpEq]; exact f.udpDeferredAt)
       (by rw [o.udpEq]; exact f.udpRowsEq))
-    (by rw [f.tcpHostEq]; exact f.tcpDeferredMask) o.configGenEq o.tcpNow o.hostMicros
+    (by rw [f.tcpHostEq]; exact f.tcpDeferredMask) (by rw [f.tcpHostEq]; exact f.tcpReportsOwed) f.host_start.2
+    o.hostReportsOwed o.configGenEq o.tcpNow o.hostMicros
 
 /-- Three rows. -/
 theorem began_three {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {id : U32}
@@ -188,7 +210,8 @@ theorem began_three {sources : fictionet_layer_link.Sources} {ports : entropy.Po
     (connected_synced quiet.1 f.deviceMtu o.hostDeviceMtu o.hostDeferredMask o.tcpDueAt o.tcpInput o.tcpTouched
       o.configGenEq (by rw [o.udpEq]; exact f.udpSendErr) (by rw [o.udpEq]; exact f.udpDeferredAt)
       (by rw [o.udpEq]; exact f.udpRowsEq))
-    (by rw [f.tcpHostEq]; exact f.tcpDeferredMask) o.configGenEq o.tcpNow o.hostMicros
+    (by rw [f.tcpHostEq]; exact f.tcpDeferredMask) (by rw [f.tcpHostEq]; exact f.tcpReportsOwed) f.host_start.2
+    o.hostReportsOwed o.configGenEq o.tcpNow o.hostMicros
 
 #print axioms began_two
 #print axioms began_three

@@ -47,7 +47,7 @@ theorem _root_.StackGlue.Poll.PublicCall.Saw.send_seen (saw : call.Saw m next se
   cases saw with
   | made _ _ _ _ named => exact .inr named
   | nothing _ free => cases call <;> first | (cases send; done) | cases free
-  | receiveLimit => exact nomatch send
+  | receiveLimit | taken => exact nomatch send
   | tcp _ _ named => cases call <;> first | exact (named : False).elim | exact nomatch send
   | poll _ polls => cases call <;> first | (cases send; done) | cases polls
   | setting _ _ _ _ named => cases call <;> first | exact (named : False).elim | exact nomatch send

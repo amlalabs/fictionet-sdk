@@ -169,7 +169,7 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
             (by decide) (by decide) }
         ⟨portA.val, portB.val, wire data.val⟩ (wire udpOut.val) := by
   obtain ⟨iface0, iface1, iface2, iface3, tcpHost, udpState, ss, s₁, s₂, s₃, s₄, told, queued, s₆, s₇, s₈, hA, hB, pkt,
-    udpOut, buf, count, d, cfg, start, pair, sync, send, addresses, picked, earlyA, earlyB, poll1, _, encodes, src, dst,
+    udpOut, buf, count, d, cfg, start, pair, tells, send, addresses, picked, earlyA, earlyB, poll1, _, encodes, src, dst,
     proto, payload, _, _, udpEncodes, poll2, lateA, _, got, total, octets, _, againB⟩ :=
     standard_borrowed_cold_udp_bare_ip_loopback_exchange sources ports ipv4Ids stamp id tcpKey udpKey portA portB nonzeroA
       nonzeroB distinctPorts data out nonempty fits outFits
@@ -207,8 +207,7 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
       bindA := bind_udp_unsourced (borrowUdpLayerRfcLawfulMeta .Off) rfl (fun _ _ => rfl) unaddressed cold₂ nonzeroA bindA
       bindB := bind_udp_unsourced (next := sized _ iface0.stack.sizes) (borrowUdpLayerRfcLawfulMeta .Off) rfl
         (fun _ _ => rfl) unaddressed (cold₃.sized _) nonzeroB (bind_sized _ nonzeroB bindB)
-      setIpAddrs := set_ip_addrs_first cfg.ifaceSetIpAddrs fresh marked
-        ((sync_sockets_slow_sized iface1 _ iface0.stack.sizes).trans sync)
+      setIpAddrs := set_ip_addrs_first cfg.ifaceSetIpAddrs fresh marked (tells.sized _)
       send := sent, earlyA := recv_same earlyA, earlyB := recv_same earlyB, firstPoll := poll1, secondPoll := poll2
       lateA := recv_same lateA, recvB, againB := recv_same againB },
     udpOut, d, pair.distinct, total, octets, encodes, src, dst, proto, payload, udpEncodes⟩

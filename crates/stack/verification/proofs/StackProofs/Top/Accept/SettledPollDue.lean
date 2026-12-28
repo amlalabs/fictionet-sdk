@@ -9,6 +9,8 @@ import StackProofs.Top.Glue.PollPublicPollJoinLaws
 import StackProofs.Top.Glue.PollPublicPollJoinCalls
 import StackProofs.Top.Glue.PollPublicReachedSettingsPolls
 import StackProofs.Top.Glue.PollPublicTcpClock
+import StackProofs.Top.Glue.PollSetIpAddrsClock
+import StackProofs.Top.Glue.PollToldIdle
 import TcpLayer.Top.Wake.Far
 
 /-! # The deadline TCP saved, between two public calls
@@ -38,17 +40,9 @@ private theorem covers_later {table : p.TcpTable} {clock next : U64} (covers : T
 /-- A new network has nothing to do for TCP, at any time. -/
 theorem TcpDueKept.start (start : PublicNetStart p after) (reached : PublicReached p after m) : TcpDueKept after := by
   have made := socket_set_new_fields start.socketsNew
-  have synced : after.sockets.tcp.host = start.tcpHost := made.tcpHostEq
-  obtain ⟨_, _, _, _, owed, mask, _, count, counted, rows⟩ :=
-    tcp_new_initial_fields (tcp := p.tcp) p.storage.tcpLayer.rows start.tcpNew start.installed rfl
   refine ⟨.inr ?_, by rw [made.tcpNow]; exact Nat.zero_le _⟩
-  have idle := TcpTop.TcpRel.idle_until (wake := after.sockets.tcp.due_at) reached.tcp.1
-    (by rw [synced]; exact owed) (by rw [synced]; exact mask) fun i row ⟨n, some_, inside, read⟩ => by
-      rw [synced] at some_ read
-      obtain rfl := Library.ok_inj (counted.symm.trans some_)
-      obtain ⟨owes, far⟩ := rows i row inside read
-      exact ⟨owes, by rw [far, TcpLayerTop.far_eq, made.tcpDueAt]⟩
-  exact idle.frame (rows := fun _ row slot => .inr ⟨row, slot, rfl, rfl, rfl⟩)
+  rw [made.tcpDueAt, ← TcpLayerTop.far_eq]
+  exact (new_tcp_idle start reached).1
 
 /-- An end of a poll that keeps the deadline of the table, and a host idle until it, keeps the cover. -/
 private theorem covers_kept {ss next : p.Sockets} {clock : U64}
@@ -176,20 +170,19 @@ theorem TcpDueKept.poll_ingress_single (kept : TcpDueKept before) (reached : Pub
   exact .of_poll (reached.poll_ingress_single_sets_tcp_clock ran) (covers_later
     ((tcp_due_covers_frame _).poll_ingress_single finish_covers ran kept.covers) (kept.behind.trans later))
 
-/-- **`poll_maintenance`.** -/
-theorem TcpDueKept.poll_maintenance (kept : TcpDueKept before) (reached : PublicReached p before m) {next : p.Iface}
-    {nextSockets : p.Sockets} (there : PublicReached p ((before.withIface next).withSockets nextSockets) n)
-    (ran : iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets =
+/-- **What the sockets hear of new addresses**, at a clock that did not go back. -/
+theorem TcpDueKept.tell_ip_addrs (kept : TcpDueKept before) (reached : PublicReached p before m) {next : p.Iface}
+    {nextSockets : p.Sockets} (later : before.ifaceState.stack.last_now.val ≤ next.stack.last_now.val)
+    (ran : iface.InterfaceOf.tell_ip_addrs p.tcp p.udp before.ifaceState before.sockets =
       ok (next, nextSockets)) : TcpDueKept ((before.withIface next).withSockets nextSockets) := by
-  have later := last_now_later reached there (.pollMaintenance _ _ _ ran)
-  refine .of_poll (reached.poll_maintenance_sets_tcp_clock ran) (covers_later ?_ (kept.behind.trans later))
-  obtain ⟨_, _, _, _, _, -, -, told, pull⟩ := poll_maintenance_ran ran
+  refine .of_poll (reached.tell_ip_addrs_sets_tcp_clock ran) (covers_later ?_ (kept.behind.trans later))
+  obtain ⟨_, _, told, pull⟩ := tell_ip_addrs_ran ran
   exact (tcp_due_covers_frame _).pull_phase pull ((tcp_due_covers_frame _).sync_sockets told
     ((tcp_due_covers_frame _).clocked _ _ kept.covers))
 
-/-- A call that does not poll marks the table due, or leaves TCP as idle as it was. -/
-private theorem TcpDueKept.no_poll (kept : TcpDueKept before) (reached : PublicReached p before m)
-    (there : PublicReached p after n) (call : PublicCall p before after) (other : polls (shownBy call) = false) :
+/-- A call that leaves the clock of TCP marks the table due, or leaves TCP as idle as it was. -/
+private theorem TcpDueKept.unclocked (kept : TcpDueKept before) (reached : PublicReached p before m)
+    (there : PublicReached p after n) (call : PublicCall p before after) (other : setsTcpClock (shownBy call) = false) :
     TcpDueKept after := by
   have table := StackAcceptJoin.tcpTable_kept call other
   refine ⟨?_, by rw [table.clock]; exact kept.behind.trans (last_now_later reached there call)⟩
@@ -204,14 +197,21 @@ private theorem TcpDueKept.no_poll (kept : TcpDueKept before) (reached : PublicR
 /-- **Every public call** keeps the deadline. -/
 theorem TcpDueKept.step (kept : TcpDueKept before) (reached : PublicReached p before m)
     (there : PublicReached p after n) (call : PublicCall p before after) : TcpDueKept after := by
-  cases other : polls (shownBy call) with
-  | false => exact kept.no_poll reached there call other
+  have later := last_now_later reached there call
+  cases other : setsTcpClock (shownBy call) with
+  | false => exact kept.unclocked reached there call other
   | true =>
     cases call with
     | poll _ _ _ ran => exact kept.poll reached there ran
     | pollEgress _ _ _ ran => exact kept.poll_egress reached there ran
     | pollIngressSingle _ _ _ ran => exact kept.poll_ingress_single reached there ran
-    | pollMaintenance _ _ _ ran => exact kept.poll_maintenance reached there ran
+    | setIpAddrs _ answer _ _ ran =>
+      obtain rfl : answer = true := other
+      obtain ⟨given, gives, tells⟩ := StackEffect.set_ip_addrs_taken ran
+      obtain ⟨_, taken⟩ := reached.given gives
+      have clock := congrArg (·.val) (reached.give_ip_addrs_clock gives)
+      have kept : TcpDueKept (before.withIface given) := ⟨kept.covers, kept.behind.trans_eq clock.symm⟩
+      exact kept.tell_ip_addrs taken (clock.trans_le later) tells
     | _ => cases other
 
 end StackAccept

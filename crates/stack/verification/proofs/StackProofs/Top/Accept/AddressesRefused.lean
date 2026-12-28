@@ -42,7 +42,8 @@ theorem addressesRefused {s : Settings} {before after : p.State} (call : PublicC
   rename_i cidrs answer next _ ran
   obtain ⟨rfl, rfl⟩ := said
   have lengths := askedOf_lengths cidrs.val
-  rcases set_ip_addrs_made (StackEffect.set_ip_addrs_ran ran).1 with
+  obtain ⟨_, gives, -⟩ := StackEffect.set_ip_addrs_ran ran
+  rcases set_ip_addrs_made gives with
     ⟨refused, -, -⟩ | ⟨addrs, v4, n4, v6, n6, routing, mid, listed, split, -, -, ⟨-, no, -⟩ | ⟨-, configured⟩, -⟩
   · rcases refused with none | ⟨addrs, v4, n4, v6, n6, listed, split, past⟩
     · have long : 8 < cidrs.val.length := by

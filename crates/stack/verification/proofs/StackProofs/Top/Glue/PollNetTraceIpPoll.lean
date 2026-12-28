@@ -112,12 +112,10 @@ def PollIngressSingleSteps (start : p.State) (timestamp : time.Instant) (steps :
     RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack first pull ∧ SingleFrameSteps p acquiring active eff ready single ∧
     steps = routes ++ pull ++ single
 
-/-- `poll_maintenance`: the pull of every poll, with the sockets synced before it. -/
-def PollMaintenanceSteps (start : p.Iface) (sockets_ : p.Sockets) (timestamp : time.Instant) (steps : Steps) : Prop :=
-  ∃ eff timed cfg synced routes pull, iface.InterfaceOf.advance_time start timestamp = ok (eff, timed) ∧
-    (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg ∧
-    iface.InterfaceOf.sync_sockets p.tcp p.udp cfg (clockedSockets sockets_ timed.stack.last_now timed.clockMicros) =
-        ok synced ∧
-    RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack synced pull ∧ steps = routes ++ pull
+/-- `tell_ip_addrs`: the pull of every poll, with the sockets synced before it. -/
+def TellSteps (start : p.Iface) (sockets_ : p.Sockets) (steps : Steps) : Prop :=
+  ∃ synced, iface.InterfaceOf.sync_sockets p.tcp p.udp start
+      (clockedSockets sockets_ start.stack.last_now start.clockMicros) = ok synced ∧
+    PullSteps p start.stack synced steps
 
 end StackGlue.Poll

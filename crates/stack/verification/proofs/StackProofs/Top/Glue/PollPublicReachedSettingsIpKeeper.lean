@@ -29,13 +29,19 @@ structure IpSendKeeper (P : StackEffect.StackIp R MB → Prop) : Prop extends Ip
     (_ : (ipTakes R MB).LayerInst.wrap s now rq out = ok (s', out')),
     IpKept P s s'
 
-/-- Every IP call the stack makes outside a configuration keeps `P`, but for the arrival of a packet and the two
-that give IP a refused datagram back. Only a frame makes those. -/
-structure IpQuietKeeper (P : StackEffect.StackIp R MB → Prop) : Prop extends IpSendKeeper P where
+/-- Every IP call a pull makes keeps `P`: what Link reports, and the failure IP then tells the transports. -/
+structure IpPullKeeper (P : StackEffect.StackIp R MB → Prop) : Prop where
   notice : ∀ {ip ip' : StackEffect.StackIp R MB} {now : U64}
     {below : fictionet_interface_packets.ToIp (Slice U8)} {a} (_ : LinkEffect.UpNotice below)
     (_ : (ipTakes R MB).arrive ip now below = ok (a, ip')),
     IpKept P ip ip'
+  take_failed_v6 : ∀ {ip ip' : StackEffect.StackIp R MB} {failure : Option U128}
+    (_ : (ipTakes R MB).LayerInst.take_failed_v6 ip = ok (failure, ip')),
+    IpKept P ip ip'
+
+/-- Every IP call the stack makes outside a configuration keeps `P`, but for the arrival of a packet and the two
+that give IP a refused datagram back. Only a frame makes those. -/
+structure IpQuietKeeper (P : StackEffect.StackIp R MB → Prop) : Prop extends IpSendKeeper P, IpPullKeeper P where
   unblocked : ∀ {s s' : StackEffect.StackIp R MB}
     (_ : (ipTakes R MB).LayerInst.unblocked s = ok s'),
     IpKept P s s'
@@ -45,9 +51,6 @@ structure IpQuietKeeper (P : StackEffect.StackIp R MB → Prop) : Prop extends I
   path_too_big : ∀ {ip ip' : StackEffect.StackIp R MB} {now : U64}
     {t : fictionet_interface_datagrams.TooBig}
     (_ : Ip.path_too_big (ipMem R MB) ip now t = ok ip'),
-    IpKept P ip ip'
-  take_failed_v6 : ∀ {ip ip' : StackEffect.StackIp R MB} {failure : Option U128}
-    (_ : (ipTakes R MB).LayerInst.take_failed_v6 ip = ok (failure, ip')),
     IpKept P ip ip'
   expire : ∀ {ip ip' : StackEffect.StackIp R MB} {now : U64}
     (_ : Ip.expire (ipMem R MB) ip now = ok ip'),

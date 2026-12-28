@@ -1,16 +1,22 @@
 import IpLayer.Top.Given.Routing
 import IpLayer.Top.Given.Split
+import IpLayer.Top.IdleNotice
 import LinkLayer.Top.ReceiveLimit
+import LinkLayer.Top.TestsPulled
 import StackProofs.Top.Glue.PollDeadlineLink
 import StackProofs.Top.Glue.PollIpIdle
 import StackProofs.Top.Glue.PollNativeGivenSetters
+import StackProofs.Top.Glue.PollNetTraceLinkHeld
 import StackProofs.Top.Glue.PollNativeIpv6OnlyConfigure
 import StackProofs.Lemmas.StandardMessages
+import StackProofs.Top.Glue.PollPublicReachedSettingsIpPolls
+import StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls
 
 /-! # An Ethernet interface given its first IPv6 address
 
 `testedDevice` is an Ethernet device with nothing to receive. Given `fe80::1/64`, a new interface over
-it tests the address, and its IP has nothing to wait for (`tested_set_ip_addrs`). -/
+it tests the address, and its IP has nothing to wait for (`tested_set_ip_addrs`). The pull that follows at time 0
+leaves both so (`PublicReached.told_tested`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls LinkLayerForm
@@ -125,6 +131,31 @@ theorem tested_set_ip_addrs {s next : iface.InterfaceOf R MB} {answer : Bool} {c
       (fun eq => by have := congrArg UScalar.val eq; rw [held_value] at this; exact absurd this (by decide))
       (by rw [held_value]; decide), stages.ip_idle { idle with }, last, link.1, rfl⟩
 
+private theorem idle_keeper : IpPullKeeper (R := R) (MB := MB) IpLayerTop.Idle where
+  notice up ran idle := idle.notice (fun _ is => by subst is; exact up) ran
+  take_failed_v6 ran idle := idle.take_failed_v6 (mem := StackEffect.Tx.ipMem R MB) ran
+
+/-- The word of new addresses at time 0 ends no test and gives IP nothing to wait for. -/
+theorem PublicReached.told_tested {p : PublicProfile} {state : p.State} {m : PublicModel p} {next : p.Iface}
+    {told : p.Sockets} (reached : PublicReached p state m)
+    (tells : iface.InterfaceOf.tell_ip_addrs p.tcp p.udp state.ifaceState state.sockets = ok (next, told))
+    (zero : state.ifaceState.stack.last_now = 0#u64) (tests : TestsAddress state.ifaceState.stack.link)
+    (idle : IpLayerTop.Idle state.ifaceState.stack.ip) :
+    TestsAddress next.stack.link ∧ IpLayerTop.Idle next.stack.ip ∧ next.stack.last_now = 0#u64 ∧
+      next.stack.link.medium = state.ifaceState.stack.link.medium ∧ next.cx = state.ifaceState.cx := by
+  obtain ⟨_, _, -, pull⟩ := tell_ip_addrs_ran tells
+  obtain ⟨_, ⟨low, early⟩, -⟩ := reached.link_log_held
+  have clock : LinkLayerTop.callClock 0#u64 state.ifaceState.stack.link = 0 := by
+    have : state.ifaceState.stack.last_now.val = 0 := congrArg UScalar.val zero
+    simp only [LinkLayerTop.callClock]
+    scalar_tac
+  obtain ⟨at_, -, still⟩ := pull_phase_keeps_link
+    (Kept := fun now link => now = 0#u64 ∧ LinkLayerTop.TestsRest now True link ∧ TestsAddress link)
+    (fun ⟨at_, rests, tests⟩ ran => ⟨at_, rests.pull ran, rests.still_tests ran tests⟩) pull
+    ⟨zero, by rw [zero]; exact .at_zero reached.lower.called.ready.1 clock, tests⟩
+  obtain ⟨kept, context, -⟩ := pull_phase_keeps_ip_property idle_keeper _ _ pull
+  exact ⟨still, kept idle, at_, pull_phase_keeps_medium _ _ pull, context⟩
+
 /-- A new interface over that device at time 0. -/
 theorem tested_interface (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) :
     ∃ s : iface.InterfaceOf 7172#usize standardMessages,
@@ -154,6 +185,7 @@ theorem tested_interface (sources : fictionet_layer_link.Sources) (ports : entro
     made.ip_idle⟩
 
 #print axioms tested_set_ip_addrs
+#print axioms PublicReached.told_tested
 #print axioms tested_interface
 
 end StackGlue.Poll

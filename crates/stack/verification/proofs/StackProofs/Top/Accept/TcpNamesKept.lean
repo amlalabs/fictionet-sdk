@@ -56,17 +56,17 @@ theorem PublicReached.name_kept (reached : PublicReached p before m) (call : Pub
     obtain same | ⟨_, _, _, wrote, _⟩ := took
     · rw [same]; exact .refl _
     · rw [wrote.frame]; exact .refl _
-  cases isPoll : StackAccept.polls (StackAccept.shownBy call) with
-  | true => exact moved (reached.tcp_polled call isPoll).choose_spec
+  cases up : StackAccept.setsTcpClock (StackAccept.shownBy call) with
+  | true => exact moved (reached.tcp_polled call up).choose_spec
   | false =>
     cases call with
-    | poll | pollIngressSingle | pollEgress | pollMaintenance => cases isPoll
-    | syncSockets _ ran => exact moved (sync_sockets_polled ran)
+    | poll | pollIngressSingle | pollEgress => cases up
     | setAnyIp _ _ _ ran => exact moved (sync_sockets_polled (StackEffect.set_any_ip_ran ran).2.2)
-    | setIpAddrs _ _ _ _ ran =>
-      obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
+    | setIpAddrs _ answer _ _ ran =>
+      obtain rfl : answer = false := up
+      obtain ⟨_, -, ⟨-, -, rfl⟩ | ⟨no, -⟩⟩ := StackEffect.set_ip_addrs_ran ran
       · exact .refl _
-      · exact moved (sync_sockets_polled syncs)
+      · cases no
     | learnNeighbour4 _ _ _ _ ran => exact moved (unblocked_polled (interface_learn_neighbour4_told ran))
     | addTcp _ _ ran => exact made (public_tcp_add_calls ran).ran
     | removeTcp _ _ _ _ ran => exact made (public_tcp_remove_ran rows ran)

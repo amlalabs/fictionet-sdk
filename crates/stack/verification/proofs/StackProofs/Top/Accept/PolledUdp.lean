@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollPublicUdpRoomLifetimePolls
 
 /-! # What the program knows of its UDP sockets, after a poll
 
-Each of the four polls leaves the UDP table aged (`UdpTableAged`): it writes an error in an entry and nothing else, and
+Each of the three polls, and a list of addresses that is taken, leaves the UDP table aged (`UdpTableAged`): it writes an error in an entry and nothing else, and
 arrivals go behind the datagrams that wait. So the rows are the same (`SameUdpRows`, which gives `udps`, `udpRows` and
 `next` of `ProgramOf`), and of a socket (`UdpSocketOf`)
 `named`, `options`, `slot`, `placed` and `draft` hold after it with the ledger as it was.
@@ -24,13 +24,16 @@ open StackGlue.Poll
 variable {p : PublicProfile}
 
 theorem udp_aged {before after : p.State} (call : PublicCall p before after)
-    (isPoll : polls (shownBy call) = true) : UdpTableAged p.udp before.sockets.udp after.sockets.udp := by
+    (up : setsTcpClock (shownBy call) = true) : UdpTableAged p.udp before.sockets.udp after.sockets.udp := by
   cases call with
   | poll _ _ _ ran => exact public_poll_udp_aged p.storage.udpLayer p.storage.udpEntries ran
   | pollEgress _ _ _ ran => exact public_poll_egress_udp_aged p.storage.udpLayer p.storage.udpEntries ran
   | pollIngressSingle _ _ _ ran => exact public_poll_ingress_single_udp_aged p.storage.udpLayer p.storage.udpEntries ran
-  | pollMaintenance _ _ _ ran => exact public_poll_maintenance_udp_aged p.storage.udpLayer p.storage.udpEntries ran
-  | _ => cases isPoll
+  | setIpAddrs _ answer _ _ ran =>
+    obtain rfl : answer = true := up
+    obtain ⟨_, -, tells⟩ := StackEffect.set_ip_addrs_taken ran
+    exact tell_ip_addrs_udp_aged p.storage.udpLayer p.storage.udpEntries tells
+  | _ => cases up
 
 variable {set set' : p.Sockets} {row : U32}
 

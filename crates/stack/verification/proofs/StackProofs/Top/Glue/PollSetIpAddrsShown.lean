@@ -30,6 +30,16 @@ theorem set_ip_addrs_shown {R MB : Usize} {before next : iface.InterfaceOf R MB}
   have run := native_interface_configure_of_run configured
   exact ⟨congrArg (·.cx.addressing) run.returned, fun _ => run.native⟩
 
+/-- A list that is taken leaves no routes that wait for a poll. -/
+theorem give_ip_addrs_applies {R MB : Usize} {before next : iface.InterfaceOf R MB}
+    {cidrs : Slice fictionet_core.addresses.Cidr}
+    (ran : iface.InterfaceOf.give_ip_addrs before cidrs = ok (true, next)) : next.changed = false := by
+  rcases set_ip_addrs_made ran with ⟨-, no, -⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, ⟨⟨clear, -⟩, -, rfl⟩ | ⟨-, configured⟩, rfl⟩
+  · cases no
+  · exact clear
+  · exact congrArg (·.changed) (native_interface_configure_of_run configured).returned
+
 #print axioms set_ip_addrs_shown
+#print axioms give_ip_addrs_applies
 
 end StackGlue.Poll

@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinLaws
 
 /-! # The polls keep the receive limit of Link
 
-Each of the four polls returns a stack whose Link holds the receive limit it held before the call.
+Each of the three polls returns a stack whose Link holds the receive limit it held before the call.
 The fact is the field `limit` of the `PublicPollSeen` inside the `PublicPollMade` of the call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -41,12 +41,12 @@ theorem PublicCall.pollIngressSingle_limit {before : p.State} {model : PublicMod
   have kept := congrArg ok (PublicCall.pollIngressSingle_made (public_poll_step_laws p) reached ran).limit
   exact kept
 
-theorem PublicCall.pollMaintenance_limit {before : p.State} {model : PublicModel p}
-    (reached : PublicReached p before model) {timestamp : time.Instant} {next : p.Iface} {nextSockets : p.Sockets}
-    (ran : iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets =
-      ok (next, nextSockets)) :
+/-- So does the interface that tells its sockets of new addresses. -/
+theorem PublicReached.tell_ip_addrs_limit {before : p.State} {model : PublicModel p}
+    (reached : PublicReached p before model) {next : p.Iface} {told : p.Sockets}
+    (ran : iface.InterfaceOf.tell_ip_addrs p.tcp p.udp before.ifaceState before.sockets = ok (next, told)) :
     Stack.receive_limit next.stack = Stack.receive_limit before.ifaceState.stack := by
-  have kept := congrArg ok (PublicCall.pollMaintenance_made (public_poll_step_laws p) reached ran).limit
+  have kept := congrArg ok (public_told_ran (public_poll_step_laws p) reached ran).limit
   exact kept
 
 end StackGlue.Poll

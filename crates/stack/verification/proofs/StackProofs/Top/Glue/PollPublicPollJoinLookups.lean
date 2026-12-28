@@ -40,7 +40,7 @@ private theorem ip_told {ip : StackEffect.StackIp p.R p.MB} (lookups : Lookups)
   refine .lower_alone (owed := ⟨ip⟩) (applied := m.applied) (target := m.linkTarget) (le := []) (ie := []) at_ ?_ alone
     rfl rfl rfl rfl (List.forall_mem_nil _) (List.forall_mem_nil _)
     (by rw [List.append_nil]; exact .refl _ _) (by rw [List.append_nil]; exact .refl _ _) nofun
-    ⟨synced, (ipOwedOutputs_append _ _).trans (List.append_nil _), alone.units rfl⟩
+    ⟨synced, (ipOwedOutputs_append _ _).trans (List.append_nil _), alone.unasked rfl⟩
   have ready := at_.lower.ready
   refine { at_.lower with
     lower := ?_

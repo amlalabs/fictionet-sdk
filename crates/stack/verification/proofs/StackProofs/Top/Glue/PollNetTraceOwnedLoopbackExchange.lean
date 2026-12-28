@@ -217,8 +217,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
     { iface1 := s, iface2 := next, iface3 := next, added₁ := s₁, added₂ := s₂, bound₁ := _, bound₂ := _, told, emitted
       delivered, queued := table, taken, handleA := a, handleB := b, mintedA, mintedB, pkt := frame, filled, count := total
       addA := pair.first, addB := pair.second, bindA := publicA, bindB := publicB
-      setIpAddrs := set_ip_addrs_first gives sent.idle.generation ready.generation
-        ((sync_sockets_slow_sized s _ fresh.stack.sizes).trans sent.sync)
+      setIpAddrs := set_ip_addrs_first gives sent.idle.generation ready.generation (sent.tells.sized _)
       send, earlyA := recv_same (sent.early out).1, earlyB := recv_same (sent.early out).2
       firstPoll := ready.now.symm ▸ first, secondPoll := ready'.now.symm ▸ second
       lateA := recv_same (owned_udp_recv_empty delivered a 0#usize sender out ((got.lookup a).trans sent.lookupA)

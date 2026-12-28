@@ -156,14 +156,18 @@ theorem PublicCall.walked {before after : p.State} (call : PublicCall p before a
   | pollIngressSingle _ _ _ ran =>
     obtain ⟨now, timed, advance, run⟩ := poll_ingress_single_walked ran made
     exact whole run (fun _ again => again) ⟨timed, advance⟩
-  | pollMaintenance =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, routes, pull, rfl⟩ := made
-    exact still rfl rfl fun dev now => (routes.no_device dev now).append (pull.no_device dev now)
   | setIpAddrs =>
-    rcases made with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩
-    · exact still rfl rfl StillSteps.nil
-    · exact still rfl rfl StillSteps.nil
-    · exact still rfl rfl (StillSteps.one (.inl rfl) rfl)
+    obtain ⟨_, taken, heard, -, taking, telling, rfl⟩ := made
+    have first : StillSteps taken := by
+      rcases taking with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩
+      · exact StillSteps.nil
+      · exact StillSteps.nil
+      · exact StillSteps.one (.inl rfl) rfl
+    have later : StillSteps heard := by
+      rcases telling with ⟨-, rfl⟩ | ⟨-, _, -, pull⟩
+      · exact StillSteps.nil
+      · exact pull.no_device
+    exact still rfl rfl fun dev now => (first dev now).append (later dev now)
   | _ =>
     first
     | (obtain rfl : steps = [] := made; exact still rfl rfl StillSteps.nil)

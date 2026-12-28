@@ -2,11 +2,13 @@ import NetProofs.Acceptance.WakeTimeStart
 import NetProofs.Acceptance.WakeTimeWithout
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollCachedGuardsCache
-import StackProofs.Top.Glue.PollReturnsConfigure
+import StackProofs.Top.Glue.PollReturnsSetIpAddrs
 import StackProofs.Top.Glue.PollTestedAddress
 import StackProofs.Top.Glue.PollToldIdle
+import StackProofs.Top.Glue.PollPublicUdpRoomLifetimePolls
 import TcpLayer.Top.Wake.Far
 import StackProofs.Lemmas.StandardMessages
+import TcpLayer.Top.Wake.Reads
 
 /-! # A network that leaves out Link's timers does not meet the statement
 
@@ -43,21 +45,31 @@ theorem testing : ∃ (initial : Eth.State) (n : NetOf Eth) (dev : Eth.D) (_ : P
       iface.InterfaceOf.set_ip_addrs Eth.tcp Eth.udp fresh testedCidrs ss = ok (answer, next, told) :=
     reached.setIpAddrs_returns (addressesSet_owned _ _ _ _) testedCidrs
   obtain ⟨none_, -, given⟩ := StackEffect.iface_new_addresses make
+  obtain ⟨sent, gives, told_⟩ := StackEffect.set_ip_addrs_ran ran
   obtain ⟨rfl, tested, idle, last, medium, kept⟩ :=
-    tested_set_ip_addrs (StackEffect.set_ip_addrs_ran ran).1 (by rw [linkMtu]; decide) rel
-    none_ (zero.trans low.symm) noOwn given idle
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, count, idle_⟩ := set.before_sync
-  obtain ⟨tcpIdle, udpCount⟩ := idle_.tcpIdle.told ran
+    tested_set_ip_addrs gives (by rw [linkMtu]; decide) rel none_ (zero.trans low.symm) noOwn given idle
+  replace last := last.trans zero
+  have tells := (told_.resolve_left fun no => nomatch no.1).2
+  obtain ⟨_, taken⟩ := reached.given gives
+  obtain ⟨tested, idle, now, same, context⟩ := taken.told_tested tells last tested idle
+  obtain ⟨tcpIdle, clock⟩ := new_tcp_idle start reached
+  obtain ⟨tcpIdle, still⟩ := tell_ip_addrs_tcp_idle tells last tcpIdle
   have calls : PublicTrace Eth ⟨fresh, (), ss⟩ ⟨next, (), told⟩ :=
     .cons (.setIpAddrs testedCidrs true next told (by exact ran)) (.nil _)
   obtain ⟨_, m', _, _, _, _, _, _, there, _⟩ := public_net_trace_correspondence Eth start calls
   refine ⟨_, { iface := { core := next }, sockets := told }, (), start, calls, fun m reached => ?_, idle.wake, ?_, ?_⟩
-  · obtain ⟨now, t, late⟩ := reached.link_deadline (last.trans zero) (medium.trans ethernet)
-      (by change 1280 ≤ next.cx.device_ip_mtu.val; rw [kept, mtu]; decide) tested
+  · obtain ⟨now, t, late⟩ := reached.link_deadline now (same.trans (medium.trans ethernet))
+      (by change 1280 ≤ next.cx.device_ip_mtu.val; rw [context, kept, mtu]; decide) tested
     exact ⟨t, now, late⟩
-  · exact tcpIdle.wake.trans (congrArg ok TcpLayerTop.far_eq)
+  · have far := (tcpIdle.frame (next := tcpAtMtu told.tcp.host m'.base.mtu)
+      (rows := fun _ row slot => .inr ⟨row, slot, rfl, rfl, rfl⟩)).wake_far there.tcp.1 (by
+        change told.tcp.host.clock.val < _
+        rw [still, clock]; have := fictionet_layer_tcp.seq.FAR_val; scalar_tac)
+    exact ((TcpLayerTop.wake_mtu _ _).symm.trans far).trans (congrArg ok TcpLayerTop.far_eq)
   · exact udp_idle_wake_of_no_named_empty Eth.udp Eth.storage.udpLayer.rows there.udp.carrier.table.rowCount
-      there.udp.carrier.table.toUdpNoNamedEmpty (udpCount.trans count)
+      there.udp.carrier.table.toUdpNoNamedEmpty
+      ((tell_ip_addrs_udp_aged Eth.storage.udpLayer Eth.storage.udpEntries tells).count.trans
+        (socket_set_new_fields start.socketsNew).udpCount)
 
 theorem withoutLink_refuted : ¬ WakesMeet withoutLink := by
   intro meets

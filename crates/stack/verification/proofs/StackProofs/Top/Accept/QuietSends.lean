@@ -16,7 +16,7 @@ namespace StackAccept
 variable {p : PublicProfile} {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
   {seen : List (PublicObservation p)}
 
-theorem _root_.StackGlue.Poll.PublicCall.Saw.onlyAborts (saw : call.Saw m next seen) (noPoll : call.isPoll = false) :
+theorem _root_.StackGlue.Poll.PublicCall.Saw.onlyAborts (saw : call.Saw m next seen) (still : call.handsUp = false) :
     TcpLayerTopRowsInvPlus.OnlyAborts (project (PublicObservation.tcpSteps seen)) := by
   have silent (none_ : PublicObservation.tcpSteps seen = []) :
       TcpLayerTopRowsInvPlus.OnlyAborts (project (PublicObservation.tcpSteps seen)) := by
@@ -24,12 +24,13 @@ theorem _root_.StackGlue.Poll.PublicCall.Saw.onlyAborts (saw : call.Saw m next s
   have whole := saw
   cases saw with
   | nothing | receiveLimit => exact silent rfl
-  | poll _ polls => cases noPoll.symm.trans polls
+  | poll _ polls => exact nomatch still.symm.trans (PublicCall.handsUp_of_poll polls)
+  | taken => cases still
   | tcp _ calls _ steps _ _ onRecord => rw [tcpRanSeen_tcpSteps]; exact onRecord.sends
   | udp _ _ _ named | made _ _ _ _ named =>
     exact silent (whole.udp_noTcp (by cases call <;> first | rfl | exact (named : False).elim)).1
   | setting _ _ _ _ named =>
-    exact silent (quiet_of_saw (by cases call <;> first | rfl | exact (named : False).elim) whole).tcpSteps
+    exact silent (named.quiet.tcpSteps)
 
 #print axioms PublicCall.Saw.onlyAborts
 

@@ -1,6 +1,6 @@
 import StackProofs.Acceptance.ProgramCall
 import StackProofs.Top.Glue.PollNetTraceBootstrapKept
-import StackProofs.Top.Glue.PollNetTraceSaw
+import StackProofs.Top.Glue.PollNetTraceHandsUp
 
 /-! # Only the calls on the permission to send from 0.0.0.0 log one
 
@@ -90,14 +90,17 @@ private theorem made_asked (made : call.UdpMadeOf m next seen) :
 
 private theorem asked_of_saw (saw : call.Saw m next seen) :
     ∀ item ∈ (PublicObservation.udps seen).model, AskedBy (shownBy call) item := by
+  have unasked (none_ : ∀ item ∈ (PublicObservation.udps seen).model, ¬ UdpUserEvent item) :
+      ∀ item ∈ (PublicObservation.udps seen).model, AskedBy (shownBy call) item := by
+    intro item here
+    have none_ := none_ item here
+    unfold AskedBy
+    split <;> first | exact (none_ trivial).elim | trivial
   cases saw with
   | nothing | receiveLimit => exact fun _ h => nomatch h
   | tcp => simp [tcpRanSeen, PublicObservation.udps, PublicUdpLog.model, List.filterMap_map]
-  | poll _ _ _ _ _ quiet =>
-    intro item here
-    have none_ := quiet.noUdpCall item here
-    unfold AskedBy
-    split <;> first | exact (none_ trivial).elim | trivial
+  | poll _ _ _ _ _ quiet => exact unasked quiet.noUdpCall
+  | taken _ _ _ gave tells => exact unasked (gave.transports tells.kept.transports).noUdpCall
   | udp _ _ _ named => exact record_asked named
   | made _ _ _ _ made => exact made_asked made
   | setting _ _ _ _ named =>

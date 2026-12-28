@@ -22,13 +22,14 @@ address that is neither zero nor a group; nothing in every other case). The mode
 layer the call left (`owed`).
 
 `learnNeighbour4` (the pair in Link's log, or nothing where the call changed no row; on Ethernet time passes in
-Link's log first), `syncSockets` (`SocketsTold`: nothing when the sockets hold the stack's generation, else what one slow sync logs,
-`SlowSyncRun`, with nothing past UDP's sides, `UdpSilentLog`), `setAnyIp` (one event of IP's log, then `SocketsTold`) and `setIpAddrs` (`AddressesGiven`: a refused list or a refused configuration logs nothing; an accepted one logs IP's
-one commit and, in Link's log, one event for each call the native loops made on Link, `ConfigurationAdds`; then
-`SocketsTold` unless it was refused).
+Link's log first), `setAnyIp` (one event of IP's log, then `SocketsTold`: nothing when the sockets hold the stack's
+generation, else what one slow sync logs, `SlowSyncRun`, with nothing past UDP's sides, `UdpSilentLog`) and `setIpAddrs` of a
+list that is refused (`AddressesGiven`, which logs nothing then). `AddressesGiven` also names what a list that is taken
+logs before the sockets and IP hear of it: IP's one commit and, in Link's log, one event for each call the native loops
+made on Link, `ConfigurationAdds`. What they hear is in PollNetTraceSaw.lean.
 
-NOT FIXED: which ARP entries are dropped as time passes in Link's log (`learnNeighbour4` and `setIpAddrs` on
-Ethernet), what Link's rules say an IPv6 request leaves (`setIpAddrs`), and, of a slow sync (`setIpAddrs`, `setAnyIp`, `syncSockets`), which sources
+NOT FIXED: which ARP entries are dropped as time passes in Link's log (`learnNeighbour4` and a list that is taken, on
+Ethernet), what Link's rules say an IPv6 request leaves (a list that is taken), and, of a slow sync (`setAnyIp`), which sources
 UDP checks and the model after it, but for the logs of Link, IP and TCP. So the step is one
 (`SettingOf.unique`) for the other six only (`oneSetting`).
 
@@ -114,16 +115,13 @@ def PublicCall.SettingOf {before after : p.State} :
       n = { m with
         linkTarget := linkCallClock before.ifaceState.stack, linkLog := m.linkLog ++ events, owed := ⟨next.stack.ip⟩ } ∧
       seen = events.map .linkStep
-  | .setIpAddrs cidrs answer next _ _, m, n, seen => ∃ k given told,
-    AddressesGiven before.ifaceState cidrs answer next m k given ∧
-      ((answer = false ∧ n = k ∧ told = []) ∨ (answer = true ∧ SocketsTold next.stack before k n told)) ∧
-      seen = given ++ told
-  | .syncSockets _ _, m, n, seen => SocketsTold before.ifaceState.stack before m n seen
+  | .setIpAddrs cidrs answer next _ _, m, n, seen =>
+    answer = false ∧ AddressesGiven before.ifaceState cidrs answer next m n seen
   | _, _, _, _ => False
 
 /-- The settings calls whose step is one. -/
 def PublicCall.oneSetting {before after : p.State} : PublicCall p before after → Bool
-  | .learnNeighbour4 .. | .setIpAddrs .. | .setAnyIp .. | .syncSockets .. => false
+  | .learnNeighbour4 .. | .setIpAddrs .. | .setAnyIp .. => false
   | _ => true
 
 variable {before after : p.State} {call : PublicCall p before after} {m a b : PublicModel p}
@@ -133,7 +131,7 @@ variable {before after : p.State} {call : PublicCall p before after} {m a b : Pu
 theorem PublicCall.SettingOf.unique (one : call.oneSetting = true) (x : call.SettingOf m a seen)
     (y : call.SettingOf m b seen') : seen = seen' ∧ a = b := by
   cases call with
-  | learnNeighbour4 | setIpAddrs | setAnyIp | syncSockets => exact nomatch one
+  | learnNeighbour4 | setIpAddrs | setAnyIp => exact nomatch one
   | setHardwareAddr address _ _ _ =>
     rcases x with ⟨station, valid, given, medium, _, rfl, rfl⟩ | ⟨refused, rfl, rfl⟩ <;>
       rcases y with ⟨station', valid', given', medium', _, rfl, rfl⟩ | ⟨refused', rfl, rfl⟩
@@ -189,16 +187,6 @@ theorem SocketsTold.quiet {stack : Stack p.R p.MB} {before : p.State} (told : So
   · exact ⟨.none, rfl, rfl⟩
   · exact ⟨⟨tcpLog, tcpSteps, tcps, silent⟩, link, ip⟩
 
-/-- Link and IP log what taking the list of `setIpAddrs` logs, and nothing when the sockets hear of it. -/
-theorem PublicCall.SettingOf.addresses {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool} {next : p.Iface}
-    {told : p.Sockets} {ran} (named : (PublicCall.setIpAddrs (before := before) cidrs answer next told ran).SettingOf m a seen) :
-    ∃ k given, AddressesGiven before.ifaceState cidrs answer next m k given ∧
-      PublicObservation.linkSteps seen = PublicObservation.linkSteps given ∧
-      PublicObservation.ipSteps seen = PublicObservation.ipSteps given := by
-  obtain ⟨k, given, _, gave, ⟨-, -, rfl⟩ | ⟨-, heard⟩, rfl⟩ := named
-  · exact ⟨k, given, gave, by simp, by simp⟩
-  · exact ⟨k, given, gave, by simp [heard.quiet.2.1], by simp [heard.quiet.2.2]⟩
-
 /-- A settings call is quiet. -/
 theorem PublicCall.SettingOf.quiet (named : call.SettingOf m a seen) : SettingQuiet m a seen := by
   have configured {owed} (link ip) :
@@ -215,11 +203,7 @@ theorem PublicCall.SettingOf.quiet (named : call.SettingOf m a seen) : SettingQu
     obtain ⟨rfl, rfl⟩ := named
     refine .of_nothing rfl ?_ ?_ ?_ <;>
       simp [lowerSeen, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udps, List.filterMap_map]
-  | setIpAddrs =>
-    obtain ⟨_, _, _, given, ⟨_, rfl, rfl⟩ | ⟨_, told⟩, rfl⟩ := named
-    · exact given.quiet.trans .none
-    · exact given.quiet.trans told.quiet.1
-  | syncSockets => exact (SocketsTold.quiet named).1
+  | setIpAddrs => exact named.2.quiet
   | setAnyIp =>
     obtain ⟨_, _, _, ⟨rfl, rfl⟩, told, rfl⟩ := named
     exact (configured _ _).trans told.quiet.1

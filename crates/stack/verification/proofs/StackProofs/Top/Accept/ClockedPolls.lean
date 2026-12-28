@@ -1,15 +1,14 @@
 import StackProofs.Top.Accept.ClockedAdvance
 import StackProofs.Top.Accept.DeviceClock
 import StackProofs.Top.Glue.PollNetTraceIpBeforeRan
-import StackProofs.Top.Glue.PollPublicPollJoinPullPhaseNative
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
 
-/-! # The clock after each of the four polls (for the clause `Clocked` of the whole-stack statement)
+/-! # The clock after each of the three polls (for the clause `Clocked` of the whole-stack statement)
 
 Each poll writes the interface's clock once, in `advance_time`, and nothing after that in the
-same run writes it again (`poll_clock`, `poll_egress_clock`, `poll_one_clock` of `DeviceClock`). So after `poll`, `poll_egress`, `poll_ingress_single` and
-`poll_maintenance` the clock is the later of the clock before and the time asked. -/
+same run writes it again (`poll_clock`, `poll_egress_clock`, `poll_one_clock` of `DeviceClock`). So the clock is then the
+later of the clock before and the time asked. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -69,19 +68,5 @@ theorem poll_ingress_single_now {driver : device.Device D} {tcp : sockets.TcpMem
   obtain ⟨-, -, timedNow⟩ := advance_time_keeps_ready native.advance ready
   rw [StackAccept.poll_one_clock ready run native.advance, ← timedNow]
   exact advance_time_now most timeRead native.advance
-
-/-- **`poll_maintenance`.** -/
-theorem poll_maintenance_now {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {before after : iface.InterfaceOf R MB} {timestamp : time.Instant}
-    {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (most : before.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (timeRead : fictionet_core.clock.micros_to_ms before.now.micros = ok before.stack.last_now)
-    (run : iface.InterfaceOf.poll_maintenance tcp udp before timestamp ss = ok (after, ss')) :
-    after.now.micros.val = max before.now.micros.val timestamp.micros.val := by
-  obtain ⟨_, timed, ready, _, _, advance, routes, -, pull⟩ := poll_maintenance_ran run
-  obtain ⟨_, _, _, _, _, calls⟩ := pull_phase_calls pull
-  have routed : ready.now = timed.now := by cases maintenanceRoutes_iff.mp routes <;> rfl
-  rw [calls.returned]
-  exact (congrArg (·.micros.val) routed).trans (advance_time_now most timeRead advance)
 
 end StackAcceptJoin

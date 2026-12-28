@@ -52,7 +52,7 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
   have with_ := c.stood.with_.step (keepsProgram call) c.saw c.ordered c.low c.there c.ran c.items tells placed
     (tcpClock g step)
   have tcp := c.stood.tcp.step shows tells
-  have ipHeld := c.stood.ipHeld.step c.stood.with_.reached c.stood.settings.addresses c.ordered.valid c.there c.low
+  have ipHeld := c.stood.ipHeld.step c.stood.with_.reached c.stood.settings.addresses c.ordered.valid c.there c.saw
   { with_
     settings := c.stood.settings.step c.stood.with_.reached c.stood.with_.settings c.ran.shown tells
     sizes := c.stood.sizes.step c.stood.with_.reached call
@@ -75,7 +75,7 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
     ipHeld
     assigned := fun ethernet =>
       have ethernet := (congrArg (·.medium) c.ordered.valid.follows.base).symm.trans ethernet
-      (c.stood.assigned ethernet).step c.stood.with_.reached c.there c.ordered.valid.follows c.saw ipHeld ethernet
+      (c.stood.assigned ethernet).step c.stood.with_.reached c.there c.ordered.valid.follows c.saw c.stood.ipHeld ethernet
     routers := c.routersStand
     stations := c.stood.stations.step c.stood.with_.reached (clocked_of_stands c.stood.with_.standsAt call c.ran.shown)
       c.stood.with_.settings.limit c.ordered c.there c.low c.ran c.ipTimes tells
