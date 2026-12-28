@@ -44,7 +44,7 @@ reads `HostForm.form` for a layer of calls:
   `below = [reason.below]`. Without `lost`, for want of a route or of the
   source address, it is not logged: it was not sent, SND.NXT stays (RFC 9293
   §3.8) and it is still to be sent when the host has a way for it again. The
-  retransmission timer runs meanwhile (`sizeRefusalOk`), from a `.lowerDeferred`
+  retransmission timer runs meanwhile (`TimerRunsWhileKept`), from a `.lowerDeferred`
   if from nothing else, so R2 ends a connection that never gets a way (RFC 9293
   §3.8.3 (c)).
 * `pathLimited`: IP refused a connection segment's SEND as larger than it
@@ -814,15 +814,20 @@ def timerRuns (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) (n
 the path reduction exactly when its limit lowers the connection's path
 limit. A segment IP refused is not lost only when the host had no route for it,
 or refused its arguments, as it does while it does not send from the source
-address: both can change at any time. The retransmission timer runs meanwhile
-(an ACK alone needs none), so R2 ends a connection for which nothing changes. -/
+address: both can change at any time. -/
 def sizeRefusalOk (lcfg : LocalConfig) (cs : Nat → List (Inc Message))
     (pre : List (HostEv Message)) : CallsEv Message → Prop
   | .pathLimited nm pair _ limit _ _ _ => lowersPath lcfg cs pre nm pair limit = true
   | .unsentSeg nm pair _ _ (.tooLarge limit) lost => lost = true ∧ lowersPath lcfg cs pre nm pair limit = false
-  | .unsentSeg nm _ tx _ reason false =>
-      (reason = .refused .noRoute ∨ reason = .refused .arguments) ∧ (tx.seg.segLen = 0 ∨ timerRuns cs pre nm)
+  | .unsentSeg _ _ _ _ reason false => reason = .refused .noRoute ∨ reason = .refused .arguments
   | _ => True
+
+/-- A segment that IP refuses and the host keeps to be sent later is of a connection of the log, and that
+connection's retransmission timer runs, so R2 ends a connection for which nothing changes (RFC 9293 §3.8.3). An ACK
+alone needs no timer. -/
+def TimerRunsWhileKept (cs : Nat → List (Inc Message)) (log : List (CallsEv Message)) : Prop :=
+  ∀ (i nm : Nat) pair tx more reason, log[i]? = some (.unsentSeg nm pair tx more reason false) →
+    nm ∈ names (toHostLog (log.take i)) ∧ (tx.seg.segLen = 0 ∨ timerRuns cs (toHostLog (log.take i)) nm = true)
 
 /-- RFC 1191 §6.4 ("The TCP layer must track the PMTU for the destination
 of a connection"), RFC 8201 §5.4, RFC 9293 §3.7.1 (MMS_S), RFC 1122 §3.3.3: a
@@ -872,11 +877,14 @@ def HostReceiveRefusedOk (log : List (CallsEv Message)) (settled : Nat → Nat �
       (settled i nm ∨ NameGivenUp (log.take i) nm)
 
 /-- `rfc/tcp` read as core's `Rfc` for a whole TCP host in the call form:
-* `Allowed` projects directly to `HostForm.form.Allowed (toHostLog log)` (100%
-  unchanged safety rules), keeps two-stage pending resets (`owedState`) and
-  pending upward reports (`pendingReports`) exact, has non-decreasing times,
-  and loses no received octets behind a refusal (`HostReceiveRefusedOk`).
-* `Finished` holds when every live incarnation satisfies `IncFinishedCalls`
+* `Allowed` asks for one reading of the whole log that `HostForm.form` allows
+  and in which the timer of each kept segment runs (`TimerRunsWhileKept`). A
+  peer whose SYN names two Window Scales leaves open which one the host took,
+  so not every reading need have the window that the host saw. `Allowed` keeps
+  two-stage pending resets (`owedState`) and pending upward reports
+  (`pendingReports`) exact, has non-decreasing times, and loses no received
+  octets behind a refusal (`HostReceiveRefusedOk`).
+* `Finished` holds when in one such reading every live incarnation satisfies `IncFinishedCalls`
   (requiring every `needsAck` arrival acked within 500 ms unless witnessed by
   `AckDeferredBelow`), every owed reply and abort reset has been drained
   (`owedState log = some OwedState.empty`), and every queued upward report has
@@ -891,7 +899,7 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
     (settled : Nat → Nat → Prop := fun _ _ => False) :
     Rfc (CallsEv Message) (CallsBelow Message) Up Above Down where
   Allowed log :=
-    (HostForm.form Message cfgOf secret tolPpm cfg cookies).Allowed (toHostLog log) ∧
+    (∃ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies ∧ TimerRunsWhileKept cs log) ∧
     (∃ st, owedState log = some st) ∧
     (∃ prs, pendingReports log = some prs) ∧
     NonDecreasing log ∧
@@ -900,7 +908,7 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
     PathLimitOk cfgOf secret tolPpm cfg log cookies ∧
     HostReceiveRefusedOk log settled
   Finished log :=
-    (∃ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies ∧
+    (∃ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies ∧ TimerRunsWhileKept cs log ∧
       (∀ nm ∈ names (toHostLog log), ∀ c ∈ cs nm,
         AckDeadlinesOkCalls log nm c.agreed c.proto) ∧
       ∀ nm ∈ names (toHostLog log),
