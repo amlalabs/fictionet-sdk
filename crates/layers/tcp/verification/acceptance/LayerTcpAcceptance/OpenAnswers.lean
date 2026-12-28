@@ -228,6 +228,7 @@ theorem active_answer {la ra : fictionet_core.addresses.Address} {lp rp : U16}
       network ⟨⟨tcpToAddr la, UInt16.ofNat lp.val⟩, ⟨tcpToAddr ra, UInt16.ofNat rp.val⟩⟩ = some (netOf net) :=
     pair one ▸ (network_of_facts lp rp one).2.2.1
   cases said with
+  | localPort zero => exact .localPort (by rw [zero]; rfl)
   | versions mixed =>
     refine .versions ?_
     cases la <;> cases ra <;> first | rfl | simp [TcpEffect.network_of_eq, lift, bind_ok] at mixed
@@ -247,12 +248,13 @@ theorem active_answer {la ra : fictionet_core.addresses.Address} {lp rp : U16}
     · exact .connected ((place_iff rel reads read).2.mpr four)
   | busy read no => exact .room (by rw [seen read]; exact (noRoom_iff rel read taken).mpr no)
   | reset one queued => exact .reply (pair one ▸ (replyWaits_iff rel _).mpr queued)
-  | @named net row g one read closed refusal can free quiet =>
+  | @named net row g localPort one read closed refusal can free quiet =>
     refine ⟨rfl, fun why cause => ?_⟩
     obtain ⟨-, port, valid⟩ := TcpLayerTopHandshakeTrace.open_active_refusal_none_facts row ⟨net, lp, rp⟩
       (by rw [TcpEffect.open_active_refusal_eq, refusal])
     rw [Network.remoteInvalid, Bool.or_eq_false_iff] at valid
     cases cause with
+    | localPort zero => exact localPort ((TcpLayerDispatch.u16_ofNat_inj lp 0#u16).mp zero)
     | port none_ => exact port ((TcpLayerDispatch.u16_ofNat_inj rp 0#u16).mp none_)
     | address none_ =>
       obtain ⟨_, same, none_⟩ := none_

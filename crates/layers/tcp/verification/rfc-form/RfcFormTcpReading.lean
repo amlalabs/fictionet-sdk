@@ -170,6 +170,7 @@ def tcpErrorMatches : fictionet_interface_streams.tcp.TcpError → CallError →
   | .ConnectionAlreadyExists, .connectionAlreadyExists => True
   | .RemoteSocketUnspecified, .remoteSocketUnspecified => True
   | .InvalidRemote, .invalidRemote => True
+  | .ConnectionIllegal, .connectionIllegal => True
   | .InsufficientResources, .insufficientResources => True
   | .ConnectionReset, .connectionReset => True
   | .ConnectionRefused, .connectionRefused => True

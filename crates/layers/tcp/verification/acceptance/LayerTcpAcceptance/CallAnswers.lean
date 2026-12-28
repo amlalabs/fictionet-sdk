@@ -164,10 +164,12 @@ def ReplyWaits (l : List TcpSettleEv) (p : Lookup.Pair Address) : Prop :=
   ∃ owed, owedState (project l) = some owed ∧ ∃ r ∈ owed.replies, replyPair r = p
 
 /-- The causes to refuse an active OPEN of the pair `p` in the place `slot` (RFC 9293 3.10.1,
-3.9.1.1). In LISTEN it is refused, where the RFC changes the connection from passive to active
+3.9.1.1). TCP chooses no local port: an OPEN from port 0 is refused (`rfc/tcp/DEVIATIONS.md`, the
+entry on it). In LISTEN it is refused, where the RFC changes the connection from passive to active
 (`rfc/tcp/DEVIATIONS.md`, the entry on an active OPEN and a listener). -/
 inductive ActiveCause (cs : Nat → List (Inc Msg)) (filled : Bool) (ring : Nat)
     (l : List TcpSettleEv) (slot : Nat) (p : Lookup.Pair Address) : TcpError → Prop where
+  | localPort (none_ : p.localSocket.port = 0) : ActiveCause cs filled ring l slot p .ConnectionIllegal
   | port (none_ : p.remoteSocket.port = 0) : ActiveCause cs filled ring l slot p .RemoteSocketUnspecified
   | address (none_ : ∃ net, network p = some net ∧ net.remoteUnspecified = true) :
       ActiveCause cs filled ring l slot p .RemoteSocketUnspecified
@@ -198,6 +200,18 @@ def OpenAnswer (slot : Usize) (cause : TcpError → Prop) : TcpHostAnswer → Pr
   | .Named who => who.row = slot ∧ ∀ why, ¬ cause why
   | .Refused why => cause why
   | _ => False
+
+/-- An active OPEN from port 0 is not named: it has a cause to be refused. -/
+theorem open_from_port_zero_refused {cs : Nat → List (Inc Msg)} {filled : Bool} {ring : Nat}
+    {l : List TcpSettleEv} {slot : Usize} {p : Lookup.Pair Address} {who} (none_ : p.localSocket.port = 0) :
+    ¬ OpenAnswer slot (ActiveCause cs filled ring l slot.val p) (.Named who) :=
+  fun named => named.2 _ (.localPort none_)
+
+/-- From any other port the OPEN is not "illegal for this process". -/
+theorem open_from_a_port_legal {cs : Nat → List (Inc Msg)} {filled : Bool} {ring : Nat}
+    {l : List TcpSettleEv} {slot : Usize} {p : Lookup.Pair Address} (some_ : p.localSocket.port ≠ 0) :
+    ¬ OpenAnswer slot (ActiveCause cs filled ring l slot.val p) (.Refused .ConnectionIllegal) :=
+  fun cause => by cases cause; exact some_ ‹_›
 
 /-! ## The statement -/
 

@@ -536,6 +536,9 @@ inductive CallError where
   call for an invalid remote IP address (e.g., a broadcast or multicast
   address) (MUST-46)." The RFC gives the error no wording. -/
   | invalidRemote
+  /-- "error: connection illegal for this process" (§3.10.1): an active OPEN
+  from local port 0, which no process has. -/
+  | connectionIllegal
   /-- "any outstanding RECEIVEs and SEND should receive "reset" responses"
   (§3.10.7.4): a RECEIVE after the last octet of a connection that was reset. -/
   | connectionReset

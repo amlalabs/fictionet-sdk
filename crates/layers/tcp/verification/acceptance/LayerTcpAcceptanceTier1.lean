@@ -107,7 +107,7 @@ namespace TcpLayerAcceptance
       { row with settings := { row.settings with hop_limit := some 0#u8 } } c_tos
       true (some 0#u8) 0#u8 v4 20#usize ip rfl htos hip).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 9852220985251123116)
+  (pin := 1904029269165087936)
 
 
 #rfc_acceptance TcpLayerTier1.send_urgent_rfc
@@ -214,7 +214,7 @@ section SeveralListeners
       (fun x => ⟨x, fun y => y, rfl, rfl, fun _ _ => rfl⟩)
       rfl pair_reusable pair_ring
     simp [pairMem, pairRows, pairHost, listenRow80] at h)
-  (pin := 17539380832399416585)
+  (pin := 17178589973167095237)
 
 /-- Of the two like listeners on port 80 the one in row 0 comes first. -/
 private theorem twoListeners_first (j : Nat) (r : conn.Conn (Slice U8) (Slice assemble.Run)) (other : j ≠ (0#usize : Usize).val)

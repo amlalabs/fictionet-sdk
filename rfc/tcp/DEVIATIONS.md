@@ -1046,6 +1046,19 @@ Kinds:
   `connect` on a listening socket fails (`EISCONN`, `__inet_stream_connect`, Linux 6.12).
 - **Goes away:** no.
 
+## An active OPEN from port 0 is refused
+
+- **Does:** TCP refuses an active OPEN whose local port is 0 with "error:
+  connection illegal for this process". It chooses no port itself: the stack
+  above it takes an ephemeral one (RFC 6056) and hands it down.
+- **RFC 9293 3.10.1:** "If the caller does not have access to the local
+  socket specified, return "error: connection illegal for this process"."
+- **Kind:** Chooses. The RFC does not name port 0. IANA reserves it, so no
+  process has access to a socket with it.
+- **Why:** Linux sends no SYN from port 0 either: `connect` on a socket with no
+  port takes an ephemeral one first (`tcp_v4_connect`, `inet_hash_connect`).
+- **Goes away:** no.
+
 ## A row is not opened again while it owes a report or a reset
 
 - **Does:** an OPEN in a closed row is answered "insufficient resources" while
