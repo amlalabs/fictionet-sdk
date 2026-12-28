@@ -46,7 +46,7 @@ private theorem unicast_of_named {place : Usize} {la ra : fictionet_core.address
     {nm : TcpName} (said : ActiveSays laws s place la ra lp rp (.Named nm)) : Unicast4 (tcpToAddr ra) := by
   intro a there
   cases said with
-  | @named net row _ one _ closed refusal =>
+  | @named net row _ _ one _ closed refusal =>
     cases ra <;> cases there
     cases la <;> simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq, reduceCtorEq] at one
     subst one

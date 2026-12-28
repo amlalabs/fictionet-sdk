@@ -123,7 +123,9 @@ theorem host_open_active_returns (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw
       simp only [Bool.false_eq_true, ↓reduceIte]
       by_cases hzero : TcpEffect.deviceMss net mtu = 0#u64
       · simp only [hzero, ↓reduceIte]; exact ⟨_, rfl⟩
-      simp only [hzero, ↓reduceIte]
+      by_cases hport : lp = 0#u16
+      · simp only [hzero, hport, ↓reduceIte]; exact ⟨_, rfl⟩
+      simp only [hzero, hport, ↓reduceIte]
       obtain ⟨s_fl, hfl⟩ := flush_row_reset_returns laws s row hcap_pos hcap_ok hstart
         (fun r hr hne => by
           rw [hc0] at hr; obtain rfl := Option.some.inj (ok_inj hr); exact hroom hne)

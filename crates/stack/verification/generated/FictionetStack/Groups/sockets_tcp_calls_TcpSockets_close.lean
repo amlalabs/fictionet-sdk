@@ -113,6 +113,11 @@ def sockets.tcp_calls.TcpSockets.close
             sockets.tcp.TcpSockets.mark_input TcpMemoryInst
               { self1 with host := t }
           ok (core.result.Result.Ok (), { self2 with called := true })
+        | fictionet_interface_streams.tcp.TcpError.ConnectionIllegal =>
+          let self2 ←
+            sockets.tcp.TcpSockets.mark_input TcpMemoryInst
+              { self1 with host := t }
+          ok (core.result.Result.Ok (), { self2 with called := true })
   | core.result.Result.Err _ =>
     ok (core.result.Result.Err sockets.tcp.CloseError.InvalidHandle, self)
 

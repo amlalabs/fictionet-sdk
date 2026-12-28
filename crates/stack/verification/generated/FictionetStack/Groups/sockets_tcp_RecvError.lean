@@ -60,5 +60,7 @@ def sockets.tcp_data.recv_error
     ok sockets.tcp.RecvError.TimedOut
   | fictionet_interface_streams.tcp.TcpError.PortInUse =>
     ok sockets.tcp.RecvError.InvalidState
+  | fictionet_interface_streams.tcp.TcpError.ConnectionIllegal =>
+    ok sockets.tcp.RecvError.InvalidState
 
 end fictionet_stack

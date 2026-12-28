@@ -48,6 +48,7 @@ theorem TcpEventMtuOpenRel.step_open_active
     (ra : addresses.Address) (rp : U16)
     (data : Slice U8) (net : fictionet_proto_tcp.segment.Network) (row : conn.Conn Bf Rn)
     (hnet : network_of la ra = ok (some net))
+    (hport : lp ≠ 0#u16)
     (hv6 : TcpEffect.V6Device net (effectiveMtu initMtu dynLog))
     (hpos : 0 < (TcpEffect.deviceMss net (effectiveMtu initMtu dynLog)).val)
     (hslot : SlotSome mem s at_ row)
@@ -199,7 +200,7 @@ theorem TcpEventMtuOpenRel.step_open_active
     rw [hc_cl_eq, href, bind_ok]; dsimp only
     rw [hreus1, bind_ok]; simp only [↓reduceIte]
     rw [howed1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-    simp only [hzero, ↓reduceIte]
+    simp only [hzero, hport, ↓reduceIte]
     rw [hfl, bind_ok, hg, bind_ok, hmut, bind_ok]; simp only [uncurry_apply_pair]
     rw [TcpEffect.open_active_on_device_eq, hoa, bind_ok]; rfl
   have hcall : Tcp.host_call mem s now (.OpenActive at_ la lp ra rp) =

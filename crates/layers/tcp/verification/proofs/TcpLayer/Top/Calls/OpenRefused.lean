@@ -150,11 +150,13 @@ theorem open_active_refused (rel : TcpRel mem laws config key cookieKey deviceMt
     (closed : RowStands mem s issued nm .Closed) (none_ : e = .InsufficientResources → NoReports mem s)
     (run : Tcp.host_call mem s now (.OpenActive nm.row la lp ra rp) = ok (.Refused e, s')) :
     e = .ConnectionAlreadyExists ∧ TakenElsewhere mem s nm.row ⟨net, lp, rp⟩ ∨
-      e = .InsufficientResources ∧ (issued = core.num.U64.MAX ∨ OwesResets mem s) := by
+      e = .InsufficientResources ∧ (issued = core.num.U64.MAX ∨ OwesResets mem s) ∨
+      e = .ConnectionIllegal ∧ lp = 0#u16 := by
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨-, row, slot, -, -, state⟩ := id closed
   have read := slot.choose_spec.2.2
   cases (call_open_active_says base.toRel run).1 with
+  | localPort zero => exact .inr (.inr ⟨rfl, zero⟩)
   | versions mixed => cases Library.ok_inj (mixed.symm.trans one)
   | vacant vacant => cases Library.ok_inj (vacant.symm.trans read)
   | taken one' elsewhere =>
@@ -169,11 +171,11 @@ theorem open_active_refused (rel : TcpRel mem laws config key cookieKey deviceMt
     obtain ⟨port, unspecified, invalid⟩ := valid
     simp [TcpEffect.openActiveRefusal, state, port, unspecified, invalid] at refusal
   | busy read' no =>
-    exact .inr ⟨rfl, (reset_of_busy closed (none_ rfl) read' no).imp_right fun ⟨_, late, _, owes, _⟩ =>
-      .inr ⟨_, _, late, owes⟩⟩
+    exact .inr (.inl ⟨rfl, (reset_of_busy closed (none_ rfl) read' no).imp_right fun ⟨_, late, _, owes, _⟩ =>
+      .inr ⟨_, _, late, owes⟩⟩)
   | reset _ queued =>
     obtain ⟨_, inside, -⟩ := queued
-    exact .inr ⟨rfl, .inr (.inl (Nat.zero_lt_of_lt inside))⟩
+    exact .inr (.inl ⟨rfl, .inr (.inl (Nat.zero_lt_of_lt inside))⟩)
 
 #print axioms RowStands.of_abort
 #print axioms ResetHeld.on_record

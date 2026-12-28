@@ -33,6 +33,7 @@ inductive tcp.TcpError where
 | ConnectionRefused : tcp.TcpError
 | ConnectionTimedOut : tcp.TcpError
 | PortInUse : tcp.TcpError
+| ConnectionIllegal : tcp.TcpError
 
 /-- [fictionet_interface_streams::tcp::{impl core::clone::Clone for fictionet_interface_streams::tcp::TcpError}::clone]:
     Source: 'crates/interfaces/streams/src/tcp.rs'

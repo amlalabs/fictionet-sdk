@@ -101,6 +101,7 @@ def ResetQueued (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (ends : conn
 /-- The answer of an active OPEN between `la`, `lp` and `ra`, `rp` in the place `at_`, with its cause. -/
 inductive ActiveSays (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
     (la ra : fictionet_core.addresses.Address) (lp rp : U16) : TcpHostAnswer → Prop
+  | localPort (zero : lp = 0#u16) : ActiveSays laws s at_ la ra lp rp (.Refused .ConnectionIllegal)
   | versions (mixed : network_of la ra = ok none) : ActiveSays laws s at_ la ra lp rp (.Refused .InvalidRemote)
   | vacant
       (none_ : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok none) :
@@ -123,7 +124,7 @@ inductive ActiveSays (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ : 
       (queued : ResetQueued laws s ⟨net, lp, rp⟩) :
       ActiveSays laws s at_ la ra lp rp (.Refused .InsufficientResources)
   | named {net : fictionet_proto_tcp.segment.Network} {row : conn.Conn Bf Rn} {g : U64}
-      (one : network_of la ra = ok (some net))
+      (port : lp ≠ 0#u16) (one : network_of la ra = ok (some net))
       (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
       (closed : row.state = .Closed) (refusal : TcpEffect.openActiveRefusal row ⟨net, lp, rp⟩ = none)
       (can : CanReopen laws s row) (free : ¬ TakenElsewhere mem s at_ ⟨net, lp, rp⟩)
@@ -218,6 +219,11 @@ theorem open_active_says (laws : TcpStorageLaws mem) {now : U64}
     have segment : TcpEffect.deviceMss net mtu ≠ 0#u64 := fun zero =>
       absurd (carries net) (by rw [zero]; decide)
     simp only [Bool.false_eq_true, segment, ↓reduceIte] at run
+    by_cases port : lp = 0#u16
+    · rw [ite_eq_left port] at run
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+      exact ⟨.localPort port, fun _ _ => rfl, nofun⟩
+    rw [ite_eq_right port] at run
     obtain ⟨s1, row1, flush, read1, closed, sameGen⟩ :=
       TcpLayerTier1.flush_closed_row laws s at_ row read state startLt capOk can.2.2
     obtain ⟨g, next, -⟩ := TcpLayerTopHandshakeOpen.next_generation_spec (g := s1.generation)
@@ -235,7 +241,7 @@ theorem open_active_says (laws : TcpStorageLaws mem) {now : U64}
     simp only [uncurry_apply_pair] at run
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     have quiet : ¬ ResetQueued laws s ⟨net, lp, rp⟩ := fun there => nomatch queuedIff.mpr there
-    exact ⟨.named one read state refusal can free quiet, nofun, fun _ _ => ⟨net, one,
+    exact ⟨.named port one read state refusal can free quiet, nofun, fun _ _ => ⟨net, one,
       NoSynFor.of_flush (s' := s1) startLt capOk
         (fun _ read' => Option.some.inj (ok_inj (read.symm.trans read')) ▸ can.2.2) quiet flush⟩⟩
   | _ =>
@@ -265,6 +271,7 @@ theorem ActiveSays.of_clock {laws : TcpStorageLaws mem}
     (said : ActiveSays laws { s with clock := clock } at_ la ra lp rp answer) :
     ActiveSays laws s at_ la ra lp rp answer := by
   cases said with
+  | localPort zero => exact .localPort zero
   | versions mixed => exact .versions mixed
   | vacant none_ => exact .vacant none_
   | taken one elsewhere => exact .taken one elsewhere
@@ -272,6 +279,6 @@ theorem ActiveSays.of_clock {laws : TcpStorageLaws mem}
   | refused one read refusal error => exact .refused one read refusal error
   | busy read no => exact .busy read no
   | reset one queued => exact .reset one queued
-  | named one read closed refusal can free quiet => exact .named one read closed refusal can free quiet
+  | named port one read closed refusal can free quiet => exact .named port one read closed refusal can free quiet
 
 end TcpLayerAnswers

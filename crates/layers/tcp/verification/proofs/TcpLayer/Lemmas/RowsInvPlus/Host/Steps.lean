@@ -23,6 +23,7 @@ def refusalOf : TcpError → Option CallError
   | .ConnectionDoesNotExist => some .connectionDoesNotExist
   | .ConnectionClosing => some .connectionClosing
   | .ConnectionAlreadyExists => some .connectionAlreadyExists
+  | .ConnectionIllegal => some .connectionIllegal
   | .RemoteSocketUnspecified => some .remoteSocketUnspecified
   | .InvalidRemote => some .invalidRemote
   | .InsufficientResources => some .insufficientResources

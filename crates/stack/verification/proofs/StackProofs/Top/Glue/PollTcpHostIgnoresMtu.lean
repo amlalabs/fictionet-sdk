@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.PullReport
 import TcpLayer.Effect.Tcp.PullReportAt
@@ -201,14 +202,50 @@ theorem tcp_host_call_ignores_mtu (now : U64) (call : fictionet_interface_stream
     same_text
   | Set nm setting => exact (step_clock_ignores now).andThen (fun now => host_set_ignores now nm setting) host mtu
 
-private theorem host_open_active_ignores (now : U64) (at_ : Usize) (here there) (read : U32) :
-    IgnoresMtu fun host => Tcp.host_open_active mem host now at_ here there read := by
-  intro host mtu
+private theorem flush_keeps_mtu {host next : Tcp TM B G C O} {at_ : Usize}
+    (run : Tcp.flush_row_reset mem host at_ = ok next) : next.device_mtu = host.device_mtu := by
+  have kept := flush_row_reset_at (mem := mem) host host.device_mtu at_
+  change Tcp.flush_row_reset mem host at_ = _ at kept
+  rw [run, Std.bind_ok] at kept
+  have same : next = { next with device_mtu := host.device_mtu } := Library.ok_inj kept
+  have field := congrArg (fun row : Tcp TM B G C O => row.device_mtu) same
+  exact field
+
+private def ResultKeepsMtu {α : Type} (mtu : U32) (run : Result (α × Tcp TM B G C O)) : Prop :=
+  ∀ {answer next}, run = ok (answer, next) → next.device_mtu = mtu
+
+private theorem ResultKeepsMtu.ok {α : Type} {mtu : U32} {answer : α} {next : Tcp TM B G C O}
+    (kept : next.device_mtu = mtu) : ResultKeepsMtu mtu (.ok (answer, next)) := by
+  intro _ _ ran
+  cases Library.ok_inj ran
+  exact kept
+
+private theorem ResultKeepsMtu.bind {α β : Type} {mtu : U32} {first : Result α}
+    {rest : α → Result (β × Tcp TM B G C O)}
+    (kept : ∀ a, first = .ok a → ResultKeepsMtu mtu (rest a)) :
+    ResultKeepsMtu mtu (first >>= rest) := by
+  intro _ _ ran
+  obtain ⟨a, took, ran⟩ := Library.bind_ok_inv ran
+  exact kept a took ran
+
+private theorem host_open_active_keeps_mtu {host : Tcp TM B G C O} (now : U64) (at_ : Usize)
+    (here there) (read : U32) :
+    ResultKeepsMtu host.device_mtu (Tcp.host_open_active mem host now at_ here there read) := by
   obtain ⟨_, _⟩ := here
   obtain ⟨_, _⟩ := there
-  unfold Tcp.host_open_active
-  dsimp only
-  same_text_flushed
+  rw [TcpEffect.Tcp.host_open_active_eq]
+  repeat' first
+    | exact ResultKeepsMtu.ok rfl
+    | simp only [Std.uncurry_apply_pair, core.option.Option.is_none, Option.isNone,
+        Bool.false_eq_true, ↓reduceIte]
+    | (apply ResultKeepsMtu.bind
+       intro _ flushed
+       have kept := flush_keeps_mtu flushed
+       rw [← kept])
+    | (apply ResultKeepsMtu.bind
+       intro value _
+       try (guard_hyp value :~ _ × _; rcases value with ⟨_, _⟩))
+    | split
 
 /-- An active open reads the device MTU and leaves it as it was. -/
 theorem tcp_host_call_keeps_mtu {host next : Tcp TM B G C O} {now : U64}
@@ -218,8 +255,11 @@ theorem tcp_host_call_keeps_mtu {host next : Tcp TM B G C O} {now : U64}
   · exact (tcp_host_call_ignores_mtu now call passive).keeps ran
   · push Not at passive
     obtain ⟨row, here, port, there, remote, rfl⟩ := passive
-    exact ((step_clock_ignores now).andThen fun now =>
-      host_open_active_ignores now row (here, port) (there, remote) host.device_mtu).keeps ran
+    rw [TcpEffect.Tcp.host_call_eq] at ran
+    obtain ⟨⟨clock, middle⟩, stepped, ran⟩ := Library.bind_ok_inv ran
+    dsimp only at ran
+    exact (host_open_active_keeps_mtu (mem := mem) (host := middle) clock row (here, port) (there, remote)
+      host.device_mtu ran).trans ((step_clock_ignores now).keeps stepped)
 
 theorem tcp_close_at_ignores_mtu (now : U64) (at_ : Usize) : IgnoresMtu fun host => stream.Tcp.close_at mem host now at_ := by
   intro host mtu

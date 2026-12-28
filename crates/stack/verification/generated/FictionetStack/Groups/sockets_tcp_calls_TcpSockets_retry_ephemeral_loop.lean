@@ -76,6 +76,8 @@ def sockets.tcp_calls.TcpSockets.retry_ephemeral_loop
           | fictionet_interface_streams.tcp.TcpError.ConnectionTimedOut =>
             ok false
           | fictionet_interface_streams.tcp.TcpError.PortInUse => ok false
+          | fictionet_interface_streams.tcp.TcpError.ConnectionIllegal =>
+            ok false
         ok (self1, r, b1)
     if b
     then

@@ -4,6 +4,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common::{Host, Opens, bytes_of, made_rows as made, with_flags};
+use fictionet_interface_streams::tcp::TcpError;
 use fictionet_layer_tcp::{Arrived, Bound, Ends, RESETS, State, Syns};
 use fictionet_proto_tcp::segment::{self, Decoded, Network, Outgoing, Summary};
 
@@ -34,6 +35,15 @@ fn drain(h: &mut Host, now: u64) -> Vec<(Decoded, usize)> {
         }
     }
     got
+}
+
+#[test]
+fn active_open_does_not_send_from_port_zero() {
+    let mut host = made(1, 65536, 7);
+    let mut ends = a_ends();
+    ends.local_port = 0;
+    assert_eq!(host.connect(0, ends, 1), Err(TcpError::ConnectionIllegal));
+    assert!(drain(&mut host, 1).is_empty());
 }
 
 /// A, active from port 10000 to B:80, has sent its SYN at `now`; answers

@@ -47,6 +47,8 @@ pub enum TcpError {
     /// A local port already in use. The TCP layer never answers it: several
     /// passive OPENs may listen on one local port (RFC 793 section 2.7).
     PortInUse,
+    /// "error: connection illegal for this process" when an active OPEN uses local port zero (section 3.10.1).
+    ConnectionIllegal,
 }
 
 /// What TCP tells the application asynchronously (RFC 9293 sections 3.6,

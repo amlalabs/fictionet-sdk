@@ -109,7 +109,16 @@ theorem tcp_connect_refused (device : cx.device_ip_mtu = mtu)
     | Err why =>
       obtain ⟨is, rfl⟩ := ended
       cases said.trans is
-      have cause := asks.open_active_refused may drew.2.1 open_
+      have localPort : port ≠ 0#u16 := by
+        intro zero
+        by_cases draw : drawn = true
+        · have ephemeral := drew.2.1 draw
+          rw [zero] at ephemeral
+          exact (by unfold Ephemeral; decide : ¬ Ephemeral 0#u16) ephemeral
+        · have undrawn := Bool.eq_false_iff.mpr draw
+          have asked : from_.port = 0#u16 := (drew.2.2 undrawn).symm.trans zero
+          simp [undrawn, asked] at drew
+      have cause := asks.open_active_refused may localPort drew.2.1 open_
       refine ⟨?_, drew.1, cause.imp (fun ⟨_, taken⟩ => ⟨net, may.addresses, fun other asked => taken other ?_⟩) (·.2)⟩
       · rcases cause with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rfl
       · cases drawn with

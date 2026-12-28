@@ -58,6 +58,7 @@ def sockets.tcp_calls.TcpSockets.open_refused
     | fictionet_interface_streams.tcp.TcpError.ConnectionRefused => ok false
     | fictionet_interface_streams.tcp.TcpError.ConnectionTimedOut => ok false
     | fictionet_interface_streams.tcp.TcpError.PortInUse => ok false
+    | fictionet_interface_streams.tcp.TcpError.ConnectionIllegal => ok false
   if b
   then
     let (b1, self1) ←

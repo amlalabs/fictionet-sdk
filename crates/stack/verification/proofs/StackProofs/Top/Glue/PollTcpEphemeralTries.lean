@@ -75,7 +75,7 @@ structure Asks (laws : TcpLayerTopInv.TcpStorageLaws TcpMem) (config : fictionet
   closed : TcpTop.RowStands TcpMem ts.host issued nm .Closed
 
 theorem Asks.refused (asks : Asks laws config key cookieKey mtu issued nm ts)
-    (may : MayConnect mtu ends.local.address ends.remote net)
+    (may : MayConnect mtu ends.local.address ends.remote net) (localPort : ends.local.port ≠ 0#u16)
     (run : sockets.tcp_calls.TcpSockets.open_active_once tcp ts nm.row ends = ok (.Err e, next)) :
     Asks laws config key cookieKey mtu issued nm next ∧ TcpTop.OpenKeeps TcpMem ts.host next.host ∧
       (e = .ConnectionAlreadyExists ∧ TakenElsewhere TcpMem next.host nm.row ⟨net, ends.local.port, ends.remote.port⟩ ∨
@@ -94,9 +94,11 @@ theorem Asks.refused (asks : Asks laws config key cookieKey mtu issued nm ts)
     may.wide
   obtain ⟨_, there⟩ := ran.1.related rel
   refine ⟨⟨⟨_, _, there⟩, ran.ran.mtu_set set, (closed.of_keeps first).of_keeps second⟩, first.trans second, ?_⟩
-  exact (TcpTop.open_active_refused rel' may.addresses ⟨may.port, may.specified, may.valid⟩ (closed.of_keeps first)
-    none_ last).imp (.imp_right fun taken => TcpTop.TakenElsewhere.of_keeps taken second)
-      (.imp_right (.imp_right (·.of_keeps second)))
+  rcases TcpTop.open_active_refused rel' may.addresses ⟨may.port, may.specified, may.valid⟩
+      (closed.of_keeps first) none_ last with taken | busy | ⟨_, zero⟩
+  · exact .inl (taken.imp_right fun taken => TcpTop.TakenElsewhere.of_keeps taken second)
+  · exact .inr (busy.imp_right (.imp_right (·.of_keeps second)))
+  · exact (localPort zero).elim
 
 /-- After `tries` tries from the port of `ends`, the ports of the tries left are taken, or no name is left, or a
 reset has not gone. -/
@@ -116,15 +118,28 @@ theorem Asks.tries_refused {tries : U32} {answer} (asks : Asks laws config key c
     obtain rfl := Library.ok_inj (is.symm.trans counted)
     rw [UScalar.lt_equiv, value]
     omega
-  | last _ _ _ _ opened free =>
+  | @last ts next ends tries _ port _ _ _ _ drawn _ opened free =>
     subst refused
-    obtain ⟨-, kept, cause⟩ := asks.refused (by exact may) opened
+    have value := next_ephemeral_val first drawn
+    have nonzero : port ≠ 0#u16 := by
+      intro zero
+      have atZero : (0 : Nat) = 49152 + (ends.local.port.val - 49152 + 1) % 16384 := by
+        simpa only [zero, show (0#u16 : U16).val = 0 by decide] using value
+      omega
+    obtain ⟨-, kept, cause⟩ :=
+      asks.refused (ends := { ends with «local» := { ends.local with port } }) may nonzero opened
     refine ⟨kept, .inr (cause.resolve_left ?_)⟩
     rintro ⟨rfl, -⟩
     cases free
   | @more ts mid _ ends tries _ port left _ _ _ drawn add opened _ ih =>
-    obtain ⟨asks, kept, cause⟩ := asks.refused (by exact may) opened
     have at_ := next_ephemeral_val first drawn
+    have nonzero : port ≠ 0#u16 := by
+      intro zero
+      have atZero : (0 : Nat) = 49152 + (ends.local.port.val - 49152 + 1) % 16384 := by
+        simpa only [zero, show (0#u16 : U16).val = 0 by decide] using at_
+      omega
+    obtain ⟨asks, kept, cause⟩ :=
+      asks.refused (ends := { ends with «local» := { ends.local with port } }) may nonzero opened
     obtain ⟨later, found⟩ := ih asks may (by omega : 49152 ≤ port.val) refused
     refine ⟨kept.trans later, found.imp_left fun ⟨is, all⟩ => ⟨is, fun other more inside value => ?_⟩⟩
     rcases port_after_next at_ value with same | ⟨less, rfl, later'⟩
@@ -138,19 +153,20 @@ theorem Asks.tries_refused {tries : U32} {answer} (asks : Asks laws config key c
 
 /-- The ports of the ends are the one asked for, or, where it was drawn, every ephemeral one. -/
 theorem Asks.open_active_refused {drawn : Bool} (asks : Asks laws config key cookieKey mtu issued nm ts)
-    (may : MayConnect mtu ends.local.address ends.remote net) (first : drawn = true → 49152 ≤ ends.local.port.val)
+    (may : MayConnect mtu ends.local.address ends.remote net) (localPort : ends.local.port ≠ 0#u16)
+    (first : drawn = true → 49152 ≤ ends.local.port.val)
     (run : sockets.tcp_calls.TcpSockets.open_active tcp ts nm.row ends drawn = ok (.Err e, next)) :
     e = .ConnectionAlreadyExists ∧ (∀ port : U16, (if drawn then 49152 ≤ port.val else port = ends.local.port) →
         TakenElsewhere TcpMem next.host nm.row ⟨net, port, ends.remote.port⟩) ∨
       e = .InsufficientResources ∧ (issued = core.num.U64.MAX ∨ TcpTop.OwesResets TcpMem next.host) := by
   obtain ⟨_, _, once, rest⟩ := StackEffect.tcpSockets_open_active_ran run
   rcases rest with ⟨no, rfl, rfl⟩ | ⟨rfl, rfl, tries⟩
-  · refine (asks.refused may once).2.2.imp_left fun ⟨is, taken⟩ => ⟨is, fun port asked => ?_⟩
+  · refine (asks.refused may localPort once).2.2.imp_left fun ⟨is, taken⟩ => ⟨is, fun port asked => ?_⟩
     subst is
     cases drawn with
     | true => cases no
     | false => cases asked; exact taken
-  · obtain ⟨asks, -, cause⟩ := asks.refused may once
+  · obtain ⟨asks, -, cause⟩ := asks.refused may localPort once
     obtain ⟨later, found⟩ := asks.tries_refused may (first rfl) tries rfl
     refine found.imp_left fun ⟨is, all⟩ => ⟨is, fun port ephemeral => ?_⟩
     have ephemeral : 49152 ≤ port.val := ephemeral

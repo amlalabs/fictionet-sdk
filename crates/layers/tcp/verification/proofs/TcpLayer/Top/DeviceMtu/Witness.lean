@@ -31,6 +31,7 @@ theorem TcpEventMtuOpenRel.step_open_active_ipv4_1500_to_576
     (reports : fresh.reports.pending = false)
     {la ra : addresses.Address} {lp rp : U16} {now : U64} {data : Slice U8}
     (network : network_of la ra = ok (some (.V4 src dst)))
+    (port : lp ≠ 0#u16)
     (conflicts : Tcp.connect_conflicts mem configured newSlot
       { network := .V4 src dst, local_port := lp, remote_port := rp } = ok false)
     (refusal : user.Conn.open_active_refusal fresh
@@ -57,7 +58,7 @@ theorem TcpEventMtuOpenRel.step_open_active_ipv4_1500_to_576
       (dynLog ++ [.setDeviceMtu 576#u32]))).val := by rw [current, mss576]; decide
   have newSeated := (tcp_set_device_mtu_slotSome_iff write newSlot fresh).2 freshSeated
   obtain ⟨g, newRow, next, ev, native, mtu, seated, syn, _, mss, _, _, _, preserved, recorded, _⟩ :=
-    changed.step_open_active now newSlot la lp ra rp data (.V4 src dst) fresh network trivial positive
+    changed.step_open_active now newSlot la lp ra rp data (.V4 src dst) fresh network port trivial positive
       newSeated closed noReset generation reports conflicts refusal owed
   have oldKept := (preserved oldSlot oldRow distinct).2 ((tcp_set_device_mtu_slotSome_iff write oldSlot oldRow).2 oldSeated)
   refine ⟨?_, g, newRow, next, ev, native, mtu.trans current, oldKept, oldLive, oldMss,

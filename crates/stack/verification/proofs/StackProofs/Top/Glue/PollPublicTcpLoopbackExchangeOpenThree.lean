@@ -463,7 +463,7 @@ theorem bare_ip_loopback_tcp_open_three
     rw [hReus1, Std.bind_ok, ite_eq_left rfl,
       hOwed0, Std.bind_ok, ite_eq_right (by decide), hHostLMtu,
       ite_eq_right (by intro h; have : (TcpEffect.deviceMss ends.network 1500#u32).val = 0 := congrArg UScalar.val h; omega),
-      hFlush1, Std.bind_ok, show hostL.generation = 1#u64 from rfl, hGen2, Std.bind_ok,
+      ite_eq_right hC, hFlush1, Std.bind_ok, show hostL.generation = 1#u64 from rfl, hGen2, Std.bind_ok,
       show hostL.rows = loopbackThreeTcpRows listenRow f.closedRow f.closedRow from rfl, loopback_vec_row_mut,
       Std.bind_ok, Std.uncurry_apply_pair]
     change (do

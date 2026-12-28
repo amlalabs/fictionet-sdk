@@ -69,5 +69,7 @@ def sockets.tcp_calls.TcpSockets.open_active
     | fictionet_interface_streams.tcp.TcpError.ConnectionTimedOut =>
       ok (r, self1)
     | fictionet_interface_streams.tcp.TcpError.PortInUse => ok (r, self1)
+    | fictionet_interface_streams.tcp.TcpError.ConnectionIllegal =>
+      ok (r, self1)
 
 end fictionet_stack

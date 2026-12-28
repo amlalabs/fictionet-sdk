@@ -2881,6 +2881,9 @@ impl<M: Memory> Tcp<M> {
         if device_mss(&network, mtu) == 0 {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);
         }
+        if local_port == 0 {
+            return TcpHostAnswer::Refused(TcpError::ConnectionIllegal);
+        }
         self.flush_row_reset(row);
         let generation = self.generation + 1;
         let Some(c) = self.rows.row_mut(row) else {

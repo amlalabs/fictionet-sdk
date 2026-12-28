@@ -326,10 +326,16 @@ theorem call_open_active_fresh_plus
   have howed1 : Tcp.owed_matches_ends mem s1 ends = ok false := by simpa [TcpEffect.Tcp.owed_matches_ends_eq, s1] using howed
   have hc_cl_eq : ({ c with incarnation.state := conn.State.Closed } : conn.Conn Bf Rn) = c := by
     rw [← show c.incarnation.state = .Closed from hcl]
-  -- `Tcp::host_open_active` refuses the OPEN when the device leaves no MSS
-  by_cases hzero : TcpEffect.deviceMss net deviceMtu = 0#u64
-  · have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
-        ok ((.Refused .InsufficientResources, []), s1) :=
+  by_cases stopped : TcpEffect.deviceMss net deviceMtu = 0#u64 ∨ lp = 0#u16
+  · let te : fictionet_interface_streams.tcp.TcpError :=
+      if TcpEffect.deviceMss net deviceMtu = 0#u64 then .InsufficientResources else .ConnectionIllegal
+    let err : CallError :=
+      if TcpEffect.deviceMss net deviceMtu = 0#u64 then .insufficientResources else .connectionIllegal
+    have matched : tcpErrorMatches te err := by
+      by_cases zero : TcpEffect.deviceMss net deviceMtu = 0#u64 <;>
+        simp [te, err, zero, tcpErrorMatches]
+    have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
+        ok ((.Refused te, []), s1) :=
       TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
         simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
         have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
@@ -345,10 +351,15 @@ theorem call_open_active_fresh_plus
         rw [hc_cl_eq, href, bind_ok]; dsimp only
         rw [hreus1, bind_ok]; simp only [↓reduceIte]
         rw [howed1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-        simp only [hzero, ↓reduceIte])
+        by_cases zero : TcpEffect.deviceMss net deviceMtu = 0#u64
+        · simp only [te, zero, ↓reduceIte]
+        · have localZero := stopped.resolve_left zero
+          simp only [te, zero, localZero, ↓reduceIte])
     exact callSteps_of_refused now eff (.OpenActive row la lp ra rp) data
-      .InsufficientResources .insufficientResources H heff hcall
-      (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
+      te err H heff hcall
+      (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) matched
+  have hzero : TcpEffect.deviceMss net deviceMtu ≠ 0#u64 := fun zero => stopped (.inl zero)
+  have hport : lp ≠ 0#u16 := fun zero => stopped (.inr zero)
   have hpos : 0 < (TcpEffect.deviceMss net deviceMtu).val := by
     rcases Nat.eq_zero_or_pos (TcpEffect.deviceMss net deviceMtu).val with h0 | h0
     · exact absurd (UScalar.eq_of_val_eq (by rw [h0]; rfl)) hzero
@@ -377,7 +388,7 @@ theorem call_open_active_fresh_plus
       rw [hc_cl_eq, href, bind_ok]; dsimp only
       rw [hreus1, bind_ok]; simp only [↓reduceIte]
       rw [howed1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-      simp only [hzero, ↓reduceIte]
+      simp only [hzero, hport, ↓reduceIte]
       rw [hfl, bind_ok, hg, bind_ok, hmut, bind_ok]
       simp only [uncurry_apply_pair]
       rw [TcpEffect.open_active_on_device_eq, hoa, bind_ok]

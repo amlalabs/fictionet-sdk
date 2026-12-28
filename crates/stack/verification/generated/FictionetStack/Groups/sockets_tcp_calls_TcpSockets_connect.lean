@@ -152,6 +152,9 @@ def sockets.tcp_calls.TcpSockets.connect
           | fictionet_interface_streams.tcp.TcpError.PortInUse =>
             ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable,
               self2, cx1)
+          | fictionet_interface_streams.tcp.TcpError.ConnectionIllegal =>
+            ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable,
+              self2, cx1)
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

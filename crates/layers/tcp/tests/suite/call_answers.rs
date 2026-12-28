@@ -157,6 +157,9 @@ fn open_of(places: &[Place], b: &Seen, call: TcpHostCall) -> Open {
                 unreachable!("the driver opens IPv4")
             };
             let r = u32::from_be_bytes(r);
+            if local_port == 0 {
+                causes.push(TcpError::ConnectionIllegal);
+            }
             if r == 0 || remote_port == 0 {
                 causes.push(TcpError::RemoteSocketUnspecified);
             }
