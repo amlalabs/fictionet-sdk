@@ -53,19 +53,23 @@ theorem asked_of_setting (setting : fictionet_interface_streams.tcp.TcpSetting) 
   | KeepAliveMs ms => by_cases off : ms.val = U64.max <;> simp only [tcpSettingAsk, off, ↓reduceIte]
   | _ => trivial
 
+/-- An OPEN is the first event of the record of its name. -/
+theorem TcpRel.open_first (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {id k : Nat} {x : Tagged Msg}
+    (at_ : (subLog id (toHostLog (project l)))[k]? = some x) (opened : x.ev.isOpen = true) : k = 0 := by
+  obtain ⟨-, _, base, -⟩ := rel
+  obtain ⟨cs, own, -⟩ := base.witness
+  exact Uniq.open_index_zero (own.1 _ (mem_names_of_conn_mem (Uniq.mem_subLog (List.mem_of_getElem? at_))))
+    (base.opened.first _) (Uniq.passiveFirst_of_hostRules own.2 _) at_ opened
+
 theorem TcpRel.record_starts (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') {id : Nat}
     {x : Tagged Msg} (member : x ∈ subLog id (toHostLog (project es))) (opened : x.ev.isOpen = true) :
     subLog id (toHostLog (project l)) = [] := by
-  obtain ⟨-, _, base, -⟩ := rel'
-  obtain ⟨cs, own, -⟩ := base.witness
   obtain ⟨j, at_⟩ := List.mem_iff_getElem?.mp member
   have whole :
       (subLog id (toHostLog (project (l ++ es))))[(subLog id (toHostLog (project l))).length + j]? = some x := by
     rw [project_append, subLog_hostLog_append, List.getElem?_append_right (Nat.le_add_right ..),
       Nat.add_sub_cancel_left, at_]
-  have first := Uniq.open_index_zero (own.1 _ (mem_names_of_conn_mem (Uniq.mem_subLog (List.mem_of_getElem? whole))))
-    (base.opened.first _) (Uniq.passiveFirst_of_hostRules own.2 _) whole opened
-  exact List.length_eq_zero_iff.mp (Nat.eq_zero_of_add_eq_zero_right first)
+  exact List.length_eq_zero_iff.mp (Nat.eq_zero_of_add_eq_zero_right (rel'.open_first whole opened))
 
 theorem TcpRel.given_of_named (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs)) {out : List U8}
