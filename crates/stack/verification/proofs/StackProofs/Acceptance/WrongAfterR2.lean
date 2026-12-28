@@ -48,7 +48,8 @@ theorem after_r2 (now : Nat) (over : 16500 ≤ now) : StoppedByR2 agreed putOff 
     have since : rtoStallSince agreed putOff 1001 = some 1000 := by decide +kernel
     simp only [reached, since, Option.any_some, Bool.and_eq_true, decide_eq_true_eq]
     omega
-  · intro i t expired y waits r2 chosen hit _
+  · refine ⟨?_, fun i t expired => absurd (List.mem_of_getElem? expired) (by simp [putOff, text])⟩
+    intro i t expired y waits r2 chosen hit _
     have short : i < 12 := (List.getElem?_eq_some_iff.mp expired).1
     by_contra last
     obtain rfl : i = 11 := by change ¬ i + 1 < 12 at last; omega
@@ -78,7 +79,7 @@ theorem outlivesR2_refuted (is : c.agreed = agreed) (now : Nat) : TcpLate seen c
   · exact not_again (y := 1001) 11 16000 rfl (by decide +kernel) (by decide +kernel) (by decide +kernel)
   · rintro ⟨-, -, -, -, closed⟩
     have before : (putOff ++ [Entry.timerExpired 32000]).take 12 = putOff := List.take_left' rfl
-    have now_ := closed 12 32000 rfl
+    have now_ := closed.1 12 32000 rfl
     rw [before] at now_
     exact absurd (now_ 1001 (by decide +kernel) _ r2_is (by decide +kernel) (by decide +kernel)) (by decide)
 

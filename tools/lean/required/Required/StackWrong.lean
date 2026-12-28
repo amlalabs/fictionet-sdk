@@ -2,6 +2,7 @@ import RestsOnFoundations
 import StackProofs.Acceptance.LateWrong
 import StackProofs.Acceptance.EchoWrong
 import StackProofs.Acceptance.WrongAfterR2
+import StackProofs.Acceptance.ProbeWrongAfterR2
 import StackProofs.Acceptance.LinkHandsNoFailure
 import StackProofs.Acceptance.OnePairRight
 import StackProofs.Acceptance.OnePairWrong
