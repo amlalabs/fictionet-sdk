@@ -6,7 +6,7 @@ use fictionet_net::socket::tcp;
 use fictionet_net::socket::{Endpoint, ListenEndpoint};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, Ipv4Address, Ipv6Address};
-use fictionet_net::{Error, Net};
+use fictionet_net::{Error, Limits, Net};
 
 use super::memory::net_tcp_only;
 
@@ -169,4 +169,26 @@ fn active_open_rejects_the_ipv6_loopback_address() {
         net.connect(remote, (own, 10000)).map(|_| ()),
         Err(Error::Unaddressable)
     );
+}
+
+/// Port 0 names no port, in any call that takes one.
+#[test]
+fn a_local_port_of_zero_is_refused() {
+    let mut device = Loopback::new(Medium::Ip);
+    let mut net = Net::builder(
+        HardwareAddress::Ip,
+        super::secrets_of(1, 1),
+        Limits::new().tcp_sockets(1).udp_sockets(1),
+    )
+    .build(&mut device, Instant::from_millis(0))
+    .unwrap();
+    let own = Ipv4Address::new(10, 0, 0, 1);
+    net.set_ip_addrs(&[Cidr::new(Address::from(own), 24).unwrap()])
+        .unwrap();
+    let remote = (Ipv4Address::new(10, 0, 0, 2), 80);
+    assert_eq!(net.listen(0).err(), Some(Error::Unaddressable));
+    assert_eq!(net.connect(remote, 0).err(), Some(Error::Unaddressable));
+    assert_eq!(net.connect(remote, (own, 0)).err(), Some(Error::Unaddressable));
+    assert_eq!(net.bind_udp(0).err(), Some(Error::Unaddressable));
+    assert_eq!(net.bind_udp((own, 0)).err(), Some(Error::Unaddressable));
 }
