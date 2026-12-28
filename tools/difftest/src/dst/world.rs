@@ -2046,8 +2046,8 @@ fn run_within(
         }
     }
     out.no_hangs = no_hangs.counts;
-    for i in 0..scenario.conns.len() {
-        out.peer[i] = peer.report(i);
+    for (i, report) in out.peer.iter_mut().enumerate().take(scenario.conns.len()) {
+        *report = peer.report(i);
     }
     for i in 0..scenario.udp.len() {
         if let Udp::Outbound { .. } = scenario.udp[i].udp {
@@ -2139,9 +2139,9 @@ impl Outcome {
                 continue;
             };
             let dport = u16::from_be_bytes([p[0], p[1]]);
-            for i in 0..scenario.udp.len() {
+            for (i, udp) in self.udp.iter_mut().enumerate().take(scenario.udp.len()) {
                 if udp_port(scenario, i) == dport {
-                    self.udp[i].port_unreachable = true;
+                    udp.port_unreachable = true;
                 }
             }
         }

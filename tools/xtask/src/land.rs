@@ -317,7 +317,7 @@ fn waiting(queue: &Path) -> io::Result<Vec<Request>> {
         }
         let stalls = fs::read_to_string(file.with_extension("noverdict")).unwrap_or_default();
         batch.push(Request {
-            file: Some(file.clone()),
+            file: Some(file),
             worktree: PathBuf::from(worktree),
             head: head.to_owned(),
             stalls: stalls.lines().map(str::to_owned).collect(),

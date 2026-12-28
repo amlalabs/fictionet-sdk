@@ -1471,7 +1471,7 @@ mod tests {
             // 1220 octets of TCP in pieces of 256: 5, and the overlap.
             assert_eq!(out.len(), 6, "{src} {same}");
             let again = edge.carry_in(6, frame.clone());
-            assert_eq!(again, vec![frame.clone()], "the same segment once only");
+            assert_eq!(again, vec![frame], "the same segment once only");
             let log = &edge.logs()[0];
             if src.is_ipv6() {
                 assert_eq!(log.overlap6, vec![(5, 7, 7 + 1200)]);

@@ -39,9 +39,7 @@ theorem Tcp.row_reusable_eq
             memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
               self.owed
           let i := Slice.len s
-          if (¬ b) && (self.owed_len >= i)
-          then ok false
-          else ok true
+          ok (b || (self.owed_len < i))
       ) : Result Bool) := rfl
 
 end TcpEffect

@@ -1813,14 +1813,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if timer_changed {
             self.incarnation.timers.settle();
         }
-        let more_text = if unsent > 0 {
-            (unsent >= self.incarnation.agreed.send_mss)
+        let more_text = unsent > 0
+            && ((unsent >= self.incarnation.agreed.send_mss)
                 | matches!(self.settings.nagle, Nagle::Off)
                 | (self.incarnation.send.next == self.incarnation.send.una)
-                | reached(self.incarnation.timers.persist, self.now)
-        } else {
-            false
-        };
+                | reached(self.incarnation.timers.persist, self.now));
         if !more_text
             && !self.incarnation.ack_owed
                 & !self.flight.has_retry()

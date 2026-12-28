@@ -963,7 +963,7 @@ fn hoist_line(line: &str, names: &mut Vec<(String, String)>) -> String {
             n.clone()
         } else {
             let n = format!("countedLength{lit}");
-            names.push((lit.clone(), n.clone()));
+            names.push((lit, n.clone()));
             n
         };
         out += &rest[..s];

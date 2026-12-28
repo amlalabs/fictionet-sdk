@@ -136,8 +136,8 @@ pub const fn row_reset(ends: Ends) -> Reset {
 fn deferred_resets(h: &mut Host) {
     listening_owing_due(h);
     let n = h.rows.0.len();
-    for at in 0..n {
-        h.rows.0[at].as_mut().expect("a row").reset = row_reset(owed_reset(at).ends);
+    for (at, row) in h.rows.0.iter_mut().enumerate() {
+        row.as_mut().expect("a row").reset = row_reset(owed_reset(at).ends);
     }
     h.owed.0[0] = owed_reset(n);
     h.owed_start = 0;

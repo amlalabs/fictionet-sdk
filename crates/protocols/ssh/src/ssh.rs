@@ -437,7 +437,7 @@ pub const fn check_utf8(data: &[u8]) -> Result<(), Error> {
     let mut at = 0usize;
     while at < data.len() {
         let whole = state.left == 0;
-        let ascii = if whole { ascii8(data, at) } else { false };
+        let ascii = whole && ascii8(data, at);
         if ascii {
             // Eight ASCII octets at once: each is a whole character.
             at += 8;

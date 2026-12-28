@@ -14,7 +14,7 @@ A computer-checked proof shows that the stack follows its RFCs.
 fictionet = { git = "https://github.com/amlalabs/fictionet-sdk" }
 ```
 
-It needs Rust 1.99 or later. This program is a TCP server and its client on
+It needs Rust 1.100 or later. This program is a TCP server and its client on
 one network, joined by a loopback device:
 
 ```rust

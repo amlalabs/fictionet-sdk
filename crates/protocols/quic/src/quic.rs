@@ -2706,7 +2706,7 @@ mod tests {
                     assert!(Packet::read(&wire[..cut], 0).is_err());
                 }
                 if version == VERSION_1 {
-                    let mut copy = wire.clone();
+                    let mut copy = wire;
                     let other =
                         quiche::Header::from_slice(&mut copy, 0).map_err(|_| Error::Length)?;
                     assert!(other.version == version && other.ty == quiche::Type::Initial);

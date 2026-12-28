@@ -469,8 +469,7 @@ private theorem third_open_passive (host : AppVecTcpHost) (server client spare :
       ↓reduceIte]
     have readOwed : vecTcpMemory.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref host.owed =
         ok host.owed.slice := rfl
-    simp only [readOwed, Std.bind_ok, not_true_eq_false, decide_false, Bool.false_and,
-      Bool.false_eq_true, ↓reduceIte]
+    simp only [readOwed, Std.bind_ok, Bool.true_or]
   have next : host.generation + 1#u64 = ok 3#u64 := by
     rw [generation]
     obtain ⟨g, run, val⟩ := Library.ok_of_spec (U64.add_spec (x := 2#u64) (y := 1#u64) (by scalar_tac))

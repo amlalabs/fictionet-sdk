@@ -49,9 +49,7 @@ def arrive.Conn.check_retrans_r1_r2
           if self.incarnation.send.una = self.incarnation.send.iss
           then _root_.Counted.C.pure self.incarnation.retrans.r2_syn_ms
           else _root_.Counted.C.pure self.settings.r2_ms
-        if (r2 < seq.FAR) && (elapsed >= r2)
-        then _root_.Counted.C.pure false
-        else _root_.Counted.C.pure true
+        _root_.Counted.C.pure ((r2 = seq.FAR) || (elapsed < r2))
 
 theorem arrive.Conn.check_retrans_r1_r2.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef

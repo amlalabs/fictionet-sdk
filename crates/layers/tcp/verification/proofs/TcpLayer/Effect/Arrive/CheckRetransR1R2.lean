@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.arrive_Conn_check_retrans_r1_r2
 import Library
+import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Sub0
 
 /-! # `Conn::check_retrans_r1_r2`, the one place proofs read it
@@ -101,12 +102,18 @@ theorem check_retrans_r1_r2_eq (self : conn.Conn B E) (now : U64) :
       then ok self.incarnation.retrans.r2_syn_ms else ok self.settings.r2_ms) =
       ok (retransR2 self) := by
     unfold retransR2; split <;> rfl
+  have reached (elapsed : U64) : (decide (retransR2 self = seq.FAR) || decide (elapsed < retransR2 self)) =
+      !decide (retransR2 self < seq.FAR ∧ retransR2 self ≤ elapsed) := by
+    have := seq.FAR_val
+    rw [← decide_not, ← Bool.decide_or, decide_eq_decide]
+    scalar_tac
   unfold arrive.Conn.check_retrans_r1_r2 resendAllowed
   simp only [show (decide (¬ self.incarnation.send.una = self.incarnation.send.iss) &&
     decide (self.incarnation.send.window = 0#u64)) = isZeroWindowProbe self from rfl, since, r2,
-    bind_ok, sub0_eq]
-  clear since r2
-  cases self.incarnation.probe_answered <;> simp only [] <;> split_ifs <;> simp_all <;> grind
+    bind_ok, sub0_eq, reached]
+  clear since r2 reached
+  cases self.incarnation.probe_answered <;> simp only [] <;> split_ifs <;> simp_all
+  grind
 
 /-- `arrive.Conn.check_retrans_r1_r2` answers `out` iff `CheckRetransR1R2Run` holds. -/
 theorem check_retrans_r1_r2_effect (self : conn.Conn B E) (now : U64) (out : Bool) :

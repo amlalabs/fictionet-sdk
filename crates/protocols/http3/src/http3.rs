@@ -2422,7 +2422,7 @@ mod tests {
             };
             let wire = check::<StreamHeader>(&value, &[])?;
             assert_eq!(read(StreamHeader::parser(), &wire, 3)?, Some(value));
-            let mut joined = wire.clone();
+            let mut joined = wire;
             joined.extend_from_slice(b"stream");
             let mut piece = Piece::new(joined);
             let mut reader = StreamHeader::parser();

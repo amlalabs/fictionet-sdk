@@ -300,32 +300,8 @@ theorem row_reusable_spec {mem : memory.Memory M Bf Rn Rw Ow}
       have hok_gr : s.generation ≠ core.num.U64.MAX ∧ row.reports.pending = false := by
         simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, Bool.not_eq_true] at hbad
         exact hbad
-      have has_o := (owedLaw laws).as_ref s.owed
-      cases hrst : row.reset with
-      | None =>
-        simp only [bind_ok, has_o, not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨true, rfl, by
-          simp only [true_iff]
-          exact ⟨row, rfl, hok_gr.1, hok_gr.2, fun h => False.elim (h hrst)⟩⟩
-      | Owed _ _ _ _ =>
-        simp only [bind_ok, has_o, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.true_and]
-        by_cases hfull : s.owed_len >= Slice.len ((owedLaw laws).view s.owed)
-        · simp only [hfull, decide_true, ↓reduceIte]
-          have hge : ((owedLaw laws).view s.owed).length ≤ s.owed_len.val := by
-            have : (Slice.len ((owedLaw laws).view s.owed)).val ≤ s.owed_len.val := hfull
-            rwa [Slice.len_val] at this
-          refine ⟨false, rfl, ?_⟩
-          simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
-          intro r' hr' _ _ hlt
-          obtain rfl := Option.some.inj (ok_inj hr')
-          have := hlt (by simp [hrst]); omega
-        · simp only [hfull, decide_false, Bool.false_eq_true, ↓reduceIte]
-          have hlt : s.owed_len.val < ((owedLaw laws).view s.owed).length := by
-            have : ¬ ((Slice.len ((owedLaw laws).view s.owed)).val ≤ s.owed_len.val) := hfull
-            rw [Slice.len_val] at this; omega
-          exact ⟨true, rfl, by
-            simp only [true_iff]
-            exact ⟨row, rfl, hok_gr.1, hok_gr.2, fun _ => hlt⟩⟩
+      cases hrst : row.reset <;> simp only [bind_ok, (owedLaw laws).as_ref s.owed] <;>
+        exact ⟨_, rfl, by simp [hrst, hok_gr, UScalar.lt_equiv, Slice.len_val]⟩
 
 /-- One of the `count` places of `places` from the place `at_` on, around the end, owes a SYN,ACK
 to `ends`. -/

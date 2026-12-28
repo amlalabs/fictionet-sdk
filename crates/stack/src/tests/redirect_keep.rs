@@ -340,8 +340,8 @@ impl Counts {
             "total {} agree {} disagree {} native-kept {} | first false:",
             self.total, self.agree, self.disagree, self.native_kept
         );
-        for i in 0..7 {
-            write!(s, " [{}] {}", i, self.first_false[i]).expect("a String takes any text");
+        for (i, count) in self.first_false.iter().enumerate() {
+            write!(s, " [{i}] {count}").expect("a String takes any text");
         }
         write!(
             s,

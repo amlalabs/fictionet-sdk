@@ -931,900 +931,6 @@ choice!(Value);
 choice!(Time);
 choice!(GeneralName);
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::drive::{Tree, same_in_any_room};
-    use fictionet_codec::view;
-    use std::vec::Vec;
-    fn tlv(tag: u8, contents: &[u8]) -> Vec<u8> {
-        let mut bytes = vec![tag];
-        if let Ok(length @ 0..=127) = u8::try_from(contents.len()) {
-            bytes.push(length);
-        } else {
-            let length = contents.len().to_be_bytes();
-            let digits: Vec<_> = length.into_iter().skip_while(|b| *b == 0).collect();
-            let digit_count =
-                u8::try_from(digits.len()).expect("the byte width of usize fits in u8");
-            bytes.push(128 | digit_count);
-            bytes.extend(digits);
-        }
-        bytes.extend_from_slice(contents);
-        bytes
-    }
-    fn sequence(parts: &[&[u8]]) -> Vec<u8> {
-        tlv(48, &parts.concat())
-    }
-    fn id(oid: &[u8]) -> Vec<u8> {
-        tlv(6, oid)
-    }
-    fn alg(oid: &[u8], parameters: &[u8]) -> Vec<u8> {
-        sequence(&[&id(oid), parameters])
-    }
-    fn text(value: &[u8]) -> Vec<u8> {
-        tlv(12, value)
-    }
-    fn attribute(oid: &[u8], value: &[u8]) -> Vec<u8> {
-        sequence(&[&id(oid), &text(value)])
-    }
-    fn name(value: &[u8]) -> Vec<u8> {
-        sequence(&[&tlv(49, &attribute(oid::COMMON_NAME, value))])
-    }
-    fn time() -> Vec<u8> {
-        tlv(23, b"250101000000Z")
-    }
-    fn validity() -> Vec<u8> {
-        sequence(&[&time(), &tlv(23, b"350101000000Z")])
-    }
-    fn spki() -> Vec<u8> {
-        sequence(&[
-            &alg(oid::ED25519, &[]),
-            &tlv(3, &[&[0][..], &[9; 32]].concat()),
-        ])
-    }
-    fn extension(oid: &[u8], critical: bool, value: &[u8]) -> Vec<u8> {
-        sequence(&[
-            &id(oid),
-            if critical { &[1, 1, 255] } else { &[] },
-            &tlv(4, value),
-        ])
-    }
-    fn tbs(version: u8, subject: &[u8], extensions: &[u8]) -> Vec<u8> {
-        let version = if version == 0 {
-            Vec::new()
-        } else {
-            tlv(160, &tlv(2, &[version]))
-        };
-        sequence(&[
-            &version,
-            &tlv(2, &[1]),
-            &alg(oid::ED25519, &[]),
-            &name(b"issuer"),
-            &validity(),
-            subject,
-            &spki(),
-            extensions,
-        ])
-    }
-    fn read(kind: Kind, bytes: &[u8], chunks: &[&[u8]]) -> Result<Vec<Fed<Event>>, Error> {
-        let mut parser = Get::new(kind);
-        let mut events = Vec::new();
-        for chunk in chunks {
-            let mut piece = Piece::new(*chunk);
-            loop {
-                if parser.done {
-                    if !piece.is_empty() {
-                        return Err(Error::Shape);
-                    }
-                    break;
-                }
-                let progress = parser.feed(&mut piece);
-                let mut output = false;
-                while let Some(out) = parser.next() {
-                    output = true;
-
-                    let out = out?;
-                    parser.check(bytes)?;
-                    events.push(out);
-                }
-                if !progress && !output {
-                    break;
-                }
-            }
-        }
-        parser.end()?;
-        Ok(events)
-    }
-    fn cuts(kind: Kind, bytes: &[u8]) -> Result<(), Error> {
-        let whole = read(kind, bytes, &[bytes])?;
-        for cut in 0..=bytes.len() {
-            let chunks = bytes.split_at(cut);
-            assert_eq!(read(kind, bytes, &<[&[u8]; 2]>::from(chunks))?, whole);
-        }
-        let chunks: Vec<_> = bytes.chunks(1).collect();
-        assert_eq!(read(kind, bytes, &chunks)?, whole);
-        Ok(())
-    }
-    fn refused(kind: Kind, bytes: &[u8]) {
-        let whole = read(kind, bytes, &[bytes]);
-        assert!(whole.is_err(), "{kind:?} accepted a malformed value");
-        for cut in 0..=bytes.len() {
-            let chunks = bytes.split_at(cut);
-            assert_eq!(read(kind, bytes, &<[&[u8]; 2]>::from(chunks)), whole);
-        }
-    }
-    #[test]
-    fn signature_algorithms_must_match_including_parameters_and_lengths() -> Result<(), Error> {
-        for (inner, outer) in [
-            (alg(oid::ED25519, &[]), alg(oid::ECDSA_WITH_SHA256, &[])),
-            (
-                alg(&[42, 3], &tlv(4, &[1, 2, 3])),
-                alg(&[42, 3], &tlv(4, &[1, 2, 4])),
-            ),
-            (
-                alg(&[42, 3], &tlv(4, &[1, 2, 3])),
-                alg(&[42, 3], &tlv(4, &[1, 2])),
-            ),
-            (alg(&[42, 3], &[]), alg(&[42, 3], &tlv(5, &[]))),
-        ] {
-            let tbs = sequence(&[
-                &tlv(2, &[1]),
-                &inner,
-                &name(b"issuer"),
-                &validity(),
-                &name(b"subject"),
-                &spki(),
-            ]);
-            let valid = sequence(&[&tbs, &inner, &tlv(3, &[0, 7])]);
-            cuts(Kind::Certificate, &valid)?;
-            let invalid = sequence(&[&tbs, &outer, &tlv(3, &[0, 7])]);
-            refused(Kind::Certificate, &invalid);
-            assert!(matches!(
-                read(Kind::Certificate, &invalid, &[&invalid]),
-                Err(Error::SignatureMismatch)
-            ));
-            let crl_tbs = sequence(&[&inner, &name(b"issuer"), &time()]);
-            refused(Kind::Crl, &sequence(&[&crl_tbs, &outer, &tlv(3, &[0, 7])]));
-            cuts(Kind::Crl, &sequence(&[&crl_tbs, &inner, &tlv(3, &[0, 7])]))?;
-        }
-        Ok(())
-    }
-    #[test]
-    fn issuer_is_nonempty_and_empty_subject_needs_critical_alternative_names() -> Result<(), Error>
-    {
-        let a = alg(oid::ED25519, &[]);
-        refused(
-            Kind::TbsCertificate,
-            &sequence(&[
-                &tlv(2, &[1]),
-                &a,
-                &sequence(&[]),
-                &validity(),
-                &name(b"subject"),
-                &spki(),
-            ]),
-        );
-        refused(Kind::TbsCertificate, &tbs(0, &sequence(&[]), &[]));
-        for critical in [false, true] {
-            let extensions = tlv(
-                163,
-                &sequence(&[&extension(
-                    oid::SUBJECT_ALT_NAME,
-                    critical,
-                    &sequence(&[&tlv(130, b"example.com")]),
-                )]),
-            );
-            let bytes = tbs(2, &sequence(&[]), &extensions);
-            if critical {
-                cuts(Kind::TbsCertificate, &bytes)?;
-            } else {
-                refused(Kind::TbsCertificate, &bytes);
-            }
-        }
-        Ok(())
-    }
-    #[test]
-    fn certificates_and_crls_roundtrip_with_independent_decoders_and_views() -> Result<(), Error> {
-        for version in 0..=2 {
-            let wire = sequence(&[
-                &tbs(version, &name(b"subject"), &[]),
-                &alg(oid::ED25519, &[]),
-                &tlv(3, &[0, 7]),
-            ]);
-            cuts(Kind::Certificate, &wire)?;
-            let events = read(Kind::Certificate, &wire, &[&wire])?;
-            let event = events.last().copied().ok_or(Error::Shape)?.found();
-            let value = Certificate::found(event).ok_or(Error::Shape)?;
-            let emitter = value.emitter(&wire)?;
-            let encoded = same_in_any_room(|| emitter.clone());
-            let (_, independent) =
-                x509_parser::parse_x509_certificate(&encoded).map_err(|_| Error::Value)?;
-            assert_eq!(
-                independent.tbs_certificate.as_ref(),
-                value.tbs.of(&wire).ok_or(Error::Shape)?
-            );
-            let mut tree = Tree::default();
-            assert_eq!(
-                view::read(&mut Certificate::parser(), &wire, 0, &mut tree)?,
-                wire.len()
-            );
-            tree.closed();
-            tree.covers(Span {
-                start: 0,
-                end: wire.len(),
-            });
-        }
-        let wire = sequence(&[
-            &sequence(&[&alg(oid::ED25519, &[]), &name(b"issuer"), &time()]),
-            &alg(oid::ED25519, &[]),
-            &tlv(3, &[0, 7]),
-        ]);
-        cuts(Kind::Crl, &wire)?;
-        assert!(x509_parser::parse_x509_crl(&wire).is_ok());
-        Ok(())
-    }
-    fn pem(bytes: &[u8], chunks: &[&[u8]]) -> Result<Vec<Fed<PemEvent>>, Error> {
-        let mut parser = PemBlocks::new();
-        let mut events = Vec::new();
-        for chunk in chunks {
-            let mut piece = Piece::new(*chunk);
-            loop {
-                let progress = parser.feed(&mut piece);
-                let mut output = false;
-                while let Some(out) = parser.next() {
-                    output = true;
-
-                    events.push(out?);
-                    parser.check(bytes)?;
-                }
-                if !progress && !output {
-                    break;
-                }
-            }
-        }
-        parser.end()?;
-        Ok(events)
-    }
-    #[test]
-    fn pem_labels_padding_boundaries_and_truncation_are_checked() {
-        for bad in [
-            b"-----BEGIN CERTIFICATE-----\nYQ=\n-----END CERTIFICATE-----".as_slice(),
-            b"-----BEGIN CERTIFICATE-----\nYQ==YQ==\n-----END CERTIFICATE-----",
-            b"-----BEGIN CERTIFICATE-----\nYQ==\n-----END X509 CRL-----",
-            b"-----BEGIN CERTIFICATE-----\nYQ==\n-----END CERTIFICATE----",
-            b"-----BEGIN CERTIFICATE-----\n?AAA\n-----END CERTIFICATE-----",
-        ] {
-            for cut in 0..=bad.len() {
-                let chunks = bad.split_at(cut);
-                assert!(pem(bad, &<[&[u8]; 2]>::from(chunks)).is_err());
-            }
-        }
-        for label in [b" leading".as_slice(), b"trailing ", b"A--B", b"A  B"] {
-            assert!(PemBlock { label, data: &[] }.emitter().is_err());
-        }
-    }
-    #[test]
-    fn pem_decoding_preserves_input_data_and_is_independent_of_cuts() -> Result<(), Error> {
-        for label in [
-            b"CERTIFICATE".as_slice(),
-            b"X509 CRL",
-            b"PRIVATE KEY",
-            b"A-B C",
-            b"A B-C",
-            &[b'A'; 65],
-            &[b'A'; 300],
-            b"",
-        ] {
-            for length in [0_u8, 1, 2, 3, 47, 48, 49, 128] {
-                let data: Vec<_> = (0..length).collect();
-                let emitter = PemBlock { label, data: &data }.emitter()?;
-                let wire = same_in_any_room(|| emitter.clone());
-                let whole = pem(&wire, &[&wire])?;
-                for cut in 0..=wire.len() {
-                    let chunks = wire.split_at(cut);
-                    assert_eq!(pem(&wire, &<[&[u8]; 2]>::from(chunks))?, whole);
-                }
-                let chunks: Vec<_> = wire.chunks(1).collect();
-                assert_eq!(pem(&wire, &chunks)?, whole);
-                let mut decoded = Vec::new();
-                for event in whole {
-                    match event.found() {
-                        PemEvent::Data { bytes, len } => {
-                            decoded.extend_from_slice(bytes.get(..len).ok_or(Error::Pem)?);
-                        }
-                        PemEvent::Begin { label: span } | PemEvent::End { label: span } => {
-                            assert_eq!(span.of(&wire), Some(label));
-                        }
-                    }
-                }
-                assert_eq!(decoded, data);
-                if !label.is_empty() {
-                    let (_, independent) =
-                        x509_parser::pem::parse_x509_pem(&wire).map_err(|_| Error::Pem)?;
-                    assert_eq!(independent.contents, data);
-                }
-            }
-        }
-        // RFC 7468 3: base64finl ends with eol even when it holds no characters.
-        let emitter = PemBlock {
-            label: b"CERTIFICATE",
-            data: &[],
-        }
-        .emitter()?;
-        assert_eq!(
-            same_in_any_room(|| emitter.clone()),
-            b"-----BEGIN CERTIFICATE-----\n\n-----END CERTIFICATE-----\n"
-        );
-        let plain = b"text\r\n-----BEGIN CERTIFICATE-----\rYQ==\r\n-----END CERTIFICATE-----";
-        let whole = pem(plain, &[plain])?;
-        for cut in 0..=plain.len() {
-            let chunks = plain.split_at(cut);
-            assert_eq!(pem(plain, &<[&[u8]; 2]>::from(chunks))?, whole);
-        }
-        Ok(())
-    }
-    #[test]
-    fn length_bounds_truncation_and_arbitrary_inputs_are_checked() -> Result<(), Error> {
-        let wire = name(b"test");
-        for cut in 1..wire.len() {
-            let prefix = wire.get(..cut).ok_or(Error::Shape)?;
-            assert!(read(Kind::Name, prefix, &[prefix]).is_err());
-        }
-        refused(Kind::Name, &[48, 128, 0, 0]);
-        refused(Kind::Name, &[48, 129, 0]);
-        refused(
-            Kind::Attribute,
-            &sequence(&[&id(oid::COMMON_NAME), &text(b"test"), &text(b"extra")]),
-        );
-        assert!(
-            Name {
-                rdns: Span {
-                    start: 1,
-                    end: usize::MAX
-                }
-            }
-            .emitter(&wire)
-            .is_err()
-        );
-        let oversized = sequence(&[&vec![7; MAX_CERT]]);
-        assert!(matches!(
-            read(Kind::Certificate, &oversized, &[&oversized]),
-            Err(Error::Limit)
-        ));
-        assert!(
-            PemBlock {
-                label: b"CERTIFICATE",
-                data: &vec![7; MAX_PEM_DATA + 1]
-            }
-            .emitter()
-            .is_err()
-        );
-        let long = vec![b'a'; MAX_PEM_LINE + 1];
-        assert!(matches!(pem(&long, &[&long]), Err(Error::Limit)));
-        let mut seed = 71u32;
-        for length in 0..128 {
-            let mut bytes = Vec::new();
-            for _ in 0..length {
-                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                bytes.push((seed >> 24) as u8);
-            }
-            for kind in [
-                Kind::Certificate,
-                Kind::Crl,
-                Kind::Value,
-                Kind::GeneralName,
-                Kind::BasicConstraints,
-            ] {
-                let whole = read(kind, &bytes, &[&bytes]);
-                for cut in 0..=bytes.len() {
-                    let chunks = bytes.split_at(cut);
-                    assert_eq!(read(kind, &bytes, &<[&[u8]; 2]>::from(chunks)), whole);
-                }
-            }
-        }
-        Ok(())
-    }
-    #[test]
-    fn lists_accept_their_limit_and_reject_an_additional_item() -> Result<(), Error> {
-        for (kind, tag, item, limit) in [
-            (
-                Kind::Name,
-                48,
-                tlv(49, &attribute(oid::COMMON_NAME, b"a")),
-                MAX_RDNS,
-            ),
-            (
-                Kind::Rdn,
-                49,
-                attribute(oid::COMMON_NAME, b"a"),
-                MAX_RDN_ATTRIBUTES,
-            ),
-            (
-                Kind::ExtendedKeyUsage,
-                48,
-                id(oid::SERVER_AUTH),
-                MAX_KEY_PURPOSES,
-            ),
-            (Kind::SubjectAltName, 48, tlv(130, b"a"), MAX_GENERAL_NAMES),
-            (Kind::IssuerAltName, 48, tlv(130, b"a"), MAX_GENERAL_NAMES),
-            (
-                Kind::CrlDistributionPoints,
-                48,
-                sequence(&[&tlv(160, &tlv(160, &tlv(130, b"a")))]),
-                MAX_DISTRIBUTION_POINTS,
-            ),
-            (
-                Kind::AuthorityInfoAccess,
-                48,
-                sequence(&[&id(oid::OCSP), &tlv(134, b"https://a")]),
-                MAX_ACCESS_DESCRIPTIONS,
-            ),
-        ] {
-            let mut contents = item.repeat(limit);
-            let wire = tlv(tag, &contents);
-            read(kind, &wire, &[&wire])?;
-            contents.extend(item);
-            let wire = tlv(tag, &contents);
-            assert!(matches!(read(kind, &wire, &[&wire]), Err(Error::Limit)));
-        }
-        let mut contents = Vec::new();
-        let limit = u8::try_from(MAX_EXTENSIONS).map_err(|_| Error::Limit)?;
-        for i in 0..limit {
-            contents.extend(extension(&[42, 3, i], false, &tlv(5, &[])));
-        }
-        let wire = sequence(&[&contents]);
-        read(Kind::Extensions, &wire, &[&wire])?;
-        contents.extend(extension(&[42, 3, limit], false, &tlv(5, &[])));
-        let wire = sequence(&[&contents]);
-        assert!(matches!(
-            read(Kind::Extensions, &wire, &[&wire]),
-            Err(Error::Limit)
-        ));
-        let frame = [
-            b"-----BEGIN CERTIFICATE-----\n".as_slice(),
-            &[vec![b' '; MAX_PEM_LINE], vec![b'\n']]
-                .concat()
-                .repeat(MAX_PEM_FRAME / MAX_PEM_LINE + 1),
-        ]
-        .concat();
-        assert!(matches!(pem(&frame, &[&frame]), Err(Error::Limit)));
-        Ok(())
-    }
-    #[test]
-    fn names_preserve_set_order_and_primitive_choices_roundtrip() -> Result<(), Error> {
-        use x509_parser::prelude::FromDer;
-        let a = attribute(oid::COMMON_NAME, b"a");
-        let b = attribute(oid::COUNTRY, b"US");
-        for (first, second) in [(&a, &b), (&b, &a)] {
-            let wire = sequence(&[&tlv(49, &[first.as_slice(), second.as_slice()].concat())]);
-            cuts(Kind::Name, &wire)?;
-            let (_, independent) =
-                x509_parser::x509::X509Name::from_der(&wire).map_err(|_| Error::Value)?;
-            let (_, first) = x509_parser::x509::AttributeTypeAndValue::from_der(first)
-                .map_err(|_| Error::Value)?;
-            assert!(
-                independent
-                    .iter_attributes()
-                    .next()
-                    .is_some_and(|a| a.attr_type() == first.attr_type())
-            );
-        }
-        for (kind, wire) in [
-            (Kind::BasicConstraints, sequence(&[])),
-            (
-                Kind::BasicConstraints,
-                sequence(&[&tlv(1, &[255]), &tlv(2, &[3])]),
-            ),
-            (Kind::KeyUsage, tlv(3, &[7, 128])),
-            (Kind::ReasonFlags, tlv(3, &[6, 64])),
-            (Kind::SubjectKeyIdentifier, tlv(4, &[9, 8])),
-            (Kind::CrlNumber, tlv(2, &[1])),
-            (Kind::CrlReason, tlv(10, &[8])),
-            (Kind::Time, tlv(24, b"20500101000000Z")),
-            (Kind::GeneralName, tlv(129, b"a@b")),
-            (Kind::GeneralName, tlv(130, b"example.com")),
-            (Kind::GeneralName, tlv(134, b"https://example.com")),
-            (Kind::GeneralName, tlv(134, b"z9+b-c.d:x")),
-            (Kind::GeneralName, tlv(135, &[1; 16])),
-            (Kind::GeneralName, tlv(136, oid::COMMON_NAME)),
-        ] {
-            cuts(kind, &wire)?;
-        }
-        Ok(())
-    }
-    #[test]
-    fn pending_outputs_and_completed_messages_leave_the_source_untouched() -> Result<(), Error> {
-        let wire = sequence(&[
-            &tbs(0, &name(b"subject"), &[]),
-            &alg(oid::ED25519, &[]),
-            &tlv(3, &[0, 7]),
-        ]);
-        let joined = [wire.as_slice(), wire.as_slice()].concat();
-        let mut piece = Piece::new(joined.as_slice());
-        let mut parser = Certificate::parser();
-        for _ in 0..2 {
-            loop {
-                let before = piece.len();
-                let progress = parser.feed(&mut piece);
-                let left = piece.len();
-                assert_eq!(progress, left < before);
-                assert!(!parser.feed(&mut piece));
-                assert_eq!(piece.len(), left);
-                let event = parser.next().ok_or(Error::Shape)??;
-                if event.is_last() {
-                    break;
-                }
-            }
-            let left = piece.len();
-            assert!(!parser.feed(&mut piece));
-            assert_eq!(piece.len(), left);
-            parser.reset();
-        }
-        assert!(piece.is_empty());
-        Ok(())
-    }
-    #[test]
-    fn x509_algorithm_parameter_presence_follows_the_algorithm_rfc() {
-        for id in [oid::ED25519, oid::ECDSA_WITH_SHA256, oid::ECDSA_WITH_SHA384] {
-            refused(Kind::AlgorithmIdentifier, &alg(id, &tlv(5, &[])));
-        }
-        refused(Kind::AlgorithmIdentifier, &alg(oid::EC_PUBLIC_KEY, &[]));
-        refused(
-            Kind::AlgorithmIdentifier,
-            &alg(oid::EC_PUBLIC_KEY, &tlv(5, &[])),
-        );
-        refused(
-            Kind::AlgorithmIdentifier,
-            &sequence(&[&id(oid::RSA_ENCRYPTION), &tlv(5, &[]), &tlv(5, &[])]),
-        );
-    }
-    #[test]
-    fn x509_curve_and_ecdsa_algorithms_forbid_parameters() -> Result<(), Error> {
-        let oids: [&[u8]; 5] = [
-            // id-X25519 (1.3.101.110), RFC 8410 section 3.
-            &[0x2b, 0x65, 0x6e],
-            // id-X448 (1.3.101.111), RFC 8410 section 3.
-            &[0x2b, 0x65, 0x6f],
-            // id-Ed448 (1.3.101.113), RFC 8410 section 3.
-            &[0x2b, 0x65, 0x71],
-            // ecdsa-with-SHA224 (1.2.840.10045.4.3.1), RFC 5758 section 3.2.
-            &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x01],
-            // ecdsa-with-SHA512 (1.2.840.10045.4.3.4), RFC 5758 section 3.2.
-            &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x04],
-        ];
-        let null = tlv(5, &[]);
-        for algorithm in oids {
-            let without = alg(algorithm, &[]);
-            cuts(Kind::AlgorithmIdentifier, &without)?;
-            assert_eq!(
-                view::read(
-                    &mut AlgorithmIdentifier::parser(),
-                    &without,
-                    0,
-                    &mut Tree::default(),
-                )?,
-                without.len()
-            );
-
-            let oid_tlv = id(algorithm);
-            let emitted = AlgorithmIdentifier {
-                oid: Span {
-                    start: 0,
-                    end: oid_tlv.len(),
-                },
-                parameters: Span::EMPTY,
-            }
-            .emitter(&oid_tlv)?;
-            assert_eq!(same_in_any_room(|| emitted.clone()), without);
-
-            let with_null = alg(algorithm, &null);
-            refused(Kind::AlgorithmIdentifier, &with_null);
-            assert!(matches!(
-                view::read(
-                    &mut AlgorithmIdentifier::parser(),
-                    &with_null,
-                    0,
-                    &mut Tree::default(),
-                ),
-                Err(Error::Value)
-            ));
-
-            let source = [oid_tlv.as_slice(), null.as_slice()].concat();
-            assert!(matches!(
-                AlgorithmIdentifier {
-                    oid: Span {
-                        start: 0,
-                        end: oid_tlv.len(),
-                    },
-                    parameters: Span {
-                        start: oid_tlv.len(),
-                        end: source.len(),
-                    },
-                }
-                .emitter(&source),
-                Err(Error::Value)
-            ));
-        }
-        Ok(())
-    }
-    #[test]
-    fn x509_versions_gate_optional_fields() {
-        refused(
-            Kind::TbsCertificate,
-            &sequence(&[
-                &tlv(0xa0, &tlv(2, &[0])),
-                &tlv(2, &[1]),
-                &alg(oid::ED25519, &[]),
-                &name(b"issuer"),
-                &validity(),
-                &name(b"subject"),
-                &spki(),
-            ]),
-        );
-        for version in [3, 255] {
-            refused(Kind::TbsCertificate, &tbs(version, &name(b"subject"), &[]));
-        }
-        let extensions = tlv(
-            0xa3,
-            &sequence(&[&extension(oid::BASIC_CONSTRAINTS, false, &tlv(0x30, &[]))]),
-        );
-        for version in 0..=1 {
-            refused(
-                Kind::TbsCertificate,
-                &tbs(version, &name(b"subject"), &extensions),
-            );
-        }
-        let a = alg(oid::ED25519, &[]);
-        for version in [0, 2, 255] {
-            refused(
-                Kind::TbsCertList,
-                &sequence(&[&tlv(2, &[version]), &a, &name(b"issuer"), &time()]),
-            );
-        }
-        refused(
-            Kind::TbsCertificate,
-            &sequence(&[
-                &tlv(2, &[1]),
-                &a,
-                &name(b"issuer"),
-                &validity(),
-                &name(b"subject"),
-                &spki(),
-                &tlv(0x81, &[0, 7]),
-            ]),
-        );
-        refused(
-            Kind::TbsCertList,
-            &sequence(&[
-                &a,
-                &name(b"issuer"),
-                &time(),
-                &tlv(
-                    0xa0,
-                    &sequence(&[&extension(oid::CRL_NUMBER, false, &tlv(2, &[1]))]),
-                ),
-            ]),
-        );
-    }
-    #[test]
-    fn x509_extensions_are_unique_and_required_lists_are_nonempty() {
-        let e = extension(oid::SUBJECT_KEY_IDENTIFIER, false, &tlv(4, &[1]));
-        refused(Kind::Extensions, &sequence(&[&e, &e]));
-        for kind in [
-            Kind::Extensions,
-            Kind::ExtendedKeyUsage,
-            Kind::SubjectAltName,
-            Kind::IssuerAltName,
-            Kind::CrlDistributionPoints,
-            Kind::AuthorityInfoAccess,
-        ] {
-            refused(kind, &sequence(&[]));
-        }
-        refused(Kind::Rdn, &tlv(0x31, &[]));
-        refused(Kind::Name, &sequence(&[&tlv(0x31, &[])]));
-    }
-    fn emit_tbs_cert_list(
-        sig_alg: &[u8],
-        authority: &[u8],
-        updated: &[u8],
-        revoked: &[u8],
-    ) -> Result<Vec<u8>, Error> {
-        let mut source = Vec::new();
-        let mut push = |part: &[u8]| {
-            let start = source.len();
-            source.extend_from_slice(part);
-            Span {
-                start,
-                end: source.len(),
-            }
-        };
-        let fields = TbsCertList {
-            version: Span::EMPTY,
-            signature: push(sig_alg),
-            issuer: push(authority),
-            this_update: push(updated),
-            next_update: Span::EMPTY,
-            revoked: push(revoked),
-            extensions: Span::EMPTY,
-        };
-        let emitted = fields.emitter(&source)?;
-        Ok(same_in_any_room(|| emitted.clone()))
-    }
-    #[test]
-    fn x509_crl_accepts_absent_and_nonempty_revoked_certificates() -> Result<(), Error> {
-        let sig_alg = alg(oid::ED25519, &[]);
-        let authority = name(b"ca");
-        let updated = time();
-        let sig = tlv(3, &[0, 7]);
-        let one_revoked = sequence(&[&sequence(&[&tlv(2, &[1]), &updated])]);
-
-        let tbs_absent = sequence(&[&sig_alg, &authority, &updated]);
-        let tbs_one = sequence(&[&sig_alg, &authority, &updated, &one_revoked]);
-        for (tbs_wire, revoked) in [(&tbs_absent, &[][..]), (&tbs_one, one_revoked.as_slice())] {
-            let crl_wire = sequence(&[tbs_wire.as_slice(), &sig_alg, &sig]);
-            cuts(Kind::TbsCertList, tbs_wire)?;
-            cuts(Kind::Crl, &crl_wire)?;
-            assert_eq!(
-                view::read(
-                    &mut TbsCertList::parser(),
-                    tbs_wire,
-                    0,
-                    &mut Tree::default(),
-                )?,
-                tbs_wire.len()
-            );
-            assert_eq!(
-                view::read(&mut Crl::parser(), &crl_wire, 0, &mut Tree::default())?,
-                crl_wire.len()
-            );
-            assert_eq!(
-                emit_tbs_cert_list(&sig_alg, &authority, &updated, revoked)?,
-                *tbs_wire
-            );
-        }
-        Ok(())
-    }
-    #[test]
-    fn x509_crl_forbids_empty_revoked_certificates() {
-        let sig_alg = alg(oid::ED25519, &[]);
-        let authority = name(b"ca");
-        let updated = time();
-        let sig = tlv(3, &[0, 7]);
-        let empty_revoked = sequence(&[]);
-        let tbs_empty = sequence(&[&sig_alg, &authority, &updated, &empty_revoked]);
-        let crl_empty = sequence(&[&tbs_empty, &sig_alg, &sig]);
-
-        refused(Kind::TbsCertList, &tbs_empty);
-        refused(Kind::Crl, &crl_empty);
-        assert!(matches!(
-            view::read(
-                &mut TbsCertList::parser(),
-                &tbs_empty,
-                0,
-                &mut Tree::default(),
-            ),
-            Err(Error::Shape)
-        ));
-        assert!(matches!(
-            view::read(&mut Crl::parser(), &crl_empty, 0, &mut Tree::default()),
-            Err(Error::Shape)
-        ));
-        assert!(matches!(
-            emit_tbs_cert_list(&sig_alg, &authority, &updated, &empty_revoked),
-            Err(Error::Shape)
-        ));
-
-        let v2_empty = sequence(&[
-            &tlv(2, &[1]),
-            &sig_alg,
-            &authority,
-            &updated,
-            &empty_revoked,
-            &tlv(
-                0xa0,
-                &sequence(&[&extension(oid::CRL_NUMBER, false, &tlv(2, &[1]))]),
-            ),
-        ]);
-        refused(Kind::TbsCertList, &v2_empty);
-        refused(Kind::Crl, &sequence(&[&v2_empty, &sig_alg, &sig]));
-    }
-    #[test]
-    fn x509_basic_constraints_and_named_bits_obey_their_value_rules() {
-        refused(Kind::BasicConstraints, &sequence(&[&tlv(1, &[0])]));
-        refused(
-            Kind::Extension,
-            &sequence(&[
-                &id(oid::SUBJECT_KEY_IDENTIFIER),
-                &tlv(1, &[0]),
-                &tlv(4, &tlv(4, &[1])),
-            ]),
-        );
-        refused(Kind::BasicConstraints, &sequence(&[&tlv(2, &[1])]));
-        refused(
-            Kind::BasicConstraints,
-            &sequence(&[&tlv(1, &[0]), &tlv(2, &[1])]),
-        );
-        refused(
-            Kind::BasicConstraints,
-            &sequence(&[&tlv(1, &[255]), &tlv(2, &[255])]),
-        );
-        for body in [&[][..], &[0], &[7, 0], &[1, 1], &[8, 0], &[0, 128, 0, 1]] {
-            refused(Kind::KeyUsage, &tlv(3, body));
-        }
-        for body in [&[0, 128][..], &[0, 128, 0], &[0, 0, 0, 1]] {
-            refused(Kind::KeyUsage, &tlv(3, body));
-            refused(Kind::ReasonFlags, &tlv(3, body));
-        }
-        refused(Kind::CrlNumber, &tlv(2, &[255]));
-        for reason in [7, 11, 127, 128, 255] {
-            refused(Kind::CrlReason, &tlv(10, &[reason]));
-        }
-    }
-    #[test]
-    fn x509_general_names_have_the_required_forms_and_contents() -> Result<(), Error> {
-        for bytes in [
-            tlv(0x81, b""),
-            tlv(0x82, b""),
-            tlv(0x82, b" "),
-            tlv(0x82, &[128]),
-            tlv(0x86, b"relative/path"),
-            tlv(0x86, b"scheme:"),
-            tlv(0x86, b"1bad:part"),
-            tlv(0x87, &[1; 5]),
-            tlv(0x88, &[128, 0]),
-            tlv(0xa4, &sequence(&[])),
-            tlv(0x84, &[]),
-            tlv(0xa2, &text(b"name")),
-            tlv(0x89, &[1]),
-        ] {
-            refused(Kind::GeneralName, &bytes);
-        }
-        refused(Kind::AuthorityKeyIdentifier, &sequence(&[&tlv(0x82, &[1])]));
-        refused(
-            Kind::AuthorityKeyIdentifier,
-            &sequence(&[&tlv(0xa1, &tlv(0x82, b"issuer"))]),
-        );
-        refused(Kind::DistributionPoint, &sequence(&[&tlv(0x81, &[0, 128])]));
-        let directory = tlv(0xa4, &name(b"issuer"));
-        let relative = tlv(0xa0, &tlv(0xa1, &attribute(oid::COMMON_NAME, b"relative")));
-        refused(
-            Kind::DistributionPoint,
-            &sequence(&[&tlv(0xa2, &tlv(0x82, b"issuer"))]),
-        );
-        refused(
-            Kind::DistributionPoint,
-            &sequence(&[
-                &relative,
-                &tlv(0xa2, &[directory.clone(), directory].concat()),
-            ]),
-        );
-        // RFC 5280 4.2.1.13: reasons is [1] IMPLICIT ReasonFlags, a primitive BIT STRING.
-        let full_name = tlv(0xa0, &tlv(0xa0, &tlv(0x86, b"http://example.com/ca.crl")));
-        let reasons = [6, 64];
-        cuts(
-            Kind::DistributionPoint,
-            &sequence(&[&full_name, &tlv(0x81, &reasons)]),
-        )?;
-        refused(
-            Kind::DistributionPoint,
-            &sequence(&[&full_name, &tlv(0xa1, &tlv(3, &reasons))]),
-        );
-        Ok(())
-    }
-    #[test]
-    fn x509_profile_times_require_seconds_utc_and_the_years_matching_their_choice() {
-        for wire in [
-            tlv(23, b"2501010000Z"),
-            tlv(23, b"250101000000+0000"),
-            tlv(24, b"20500101000000.1Z"),
-            tlv(24, b"20490101000000Z"),
-            tlv(24, b"205001010000Z"),
-        ] {
-            refused(Kind::Time, &wire);
-        }
-    }
-}
-
 /// Canonical PEM output: 64 base64 characters per line, with LF endings.
 /// The base64 text always ends with a line end (RFC 7468 `base64finl`), so
 /// empty data leaves an empty line between the boundaries.
@@ -4063,6 +3169,900 @@ impl Kind {
             RelativeName => "relative name",
             OtherValue => "other value",
             Raw => "raw value",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::drive::{Tree, same_in_any_room};
+    use fictionet_codec::view;
+    use std::vec::Vec;
+    fn tlv(tag: u8, contents: &[u8]) -> Vec<u8> {
+        let mut bytes = vec![tag];
+        if let Ok(length @ 0..=127) = u8::try_from(contents.len()) {
+            bytes.push(length);
+        } else {
+            let length = contents.len().to_be_bytes();
+            let digits: Vec<_> = length.into_iter().skip_while(|b| *b == 0).collect();
+            let digit_count =
+                u8::try_from(digits.len()).expect("the byte width of usize fits in u8");
+            bytes.push(128 | digit_count);
+            bytes.extend(digits);
+        }
+        bytes.extend_from_slice(contents);
+        bytes
+    }
+    fn sequence(parts: &[&[u8]]) -> Vec<u8> {
+        tlv(48, &parts.concat())
+    }
+    fn id(oid: &[u8]) -> Vec<u8> {
+        tlv(6, oid)
+    }
+    fn alg(oid: &[u8], parameters: &[u8]) -> Vec<u8> {
+        sequence(&[&id(oid), parameters])
+    }
+    fn text(value: &[u8]) -> Vec<u8> {
+        tlv(12, value)
+    }
+    fn attribute(oid: &[u8], value: &[u8]) -> Vec<u8> {
+        sequence(&[&id(oid), &text(value)])
+    }
+    fn name(value: &[u8]) -> Vec<u8> {
+        sequence(&[&tlv(49, &attribute(oid::COMMON_NAME, value))])
+    }
+    fn time() -> Vec<u8> {
+        tlv(23, b"250101000000Z")
+    }
+    fn validity() -> Vec<u8> {
+        sequence(&[&time(), &tlv(23, b"350101000000Z")])
+    }
+    fn spki() -> Vec<u8> {
+        sequence(&[
+            &alg(oid::ED25519, &[]),
+            &tlv(3, &[&[0][..], &[9; 32]].concat()),
+        ])
+    }
+    fn extension(oid: &[u8], critical: bool, value: &[u8]) -> Vec<u8> {
+        sequence(&[
+            &id(oid),
+            if critical { &[1, 1, 255] } else { &[] },
+            &tlv(4, value),
+        ])
+    }
+    fn tbs(version: u8, subject: &[u8], extensions: &[u8]) -> Vec<u8> {
+        let version = if version == 0 {
+            Vec::new()
+        } else {
+            tlv(160, &tlv(2, &[version]))
+        };
+        sequence(&[
+            &version,
+            &tlv(2, &[1]),
+            &alg(oid::ED25519, &[]),
+            &name(b"issuer"),
+            &validity(),
+            subject,
+            &spki(),
+            extensions,
+        ])
+    }
+    fn read(kind: Kind, bytes: &[u8], chunks: &[&[u8]]) -> Result<Vec<Fed<Event>>, Error> {
+        let mut parser = Get::new(kind);
+        let mut events = Vec::new();
+        for chunk in chunks {
+            let mut piece = Piece::new(*chunk);
+            loop {
+                if parser.done {
+                    if !piece.is_empty() {
+                        return Err(Error::Shape);
+                    }
+                    break;
+                }
+                let progress = parser.feed(&mut piece);
+                let mut output = false;
+                while let Some(out) = parser.next() {
+                    output = true;
+
+                    let out = out?;
+                    parser.check(bytes)?;
+                    events.push(out);
+                }
+                if !progress && !output {
+                    break;
+                }
+            }
+        }
+        parser.end()?;
+        Ok(events)
+    }
+    fn cuts(kind: Kind, bytes: &[u8]) -> Result<(), Error> {
+        let whole = read(kind, bytes, &[bytes])?;
+        for cut in 0..=bytes.len() {
+            let chunks = bytes.split_at(cut);
+            assert_eq!(read(kind, bytes, &<[&[u8]; 2]>::from(chunks))?, whole);
+        }
+        let chunks: Vec<_> = bytes.chunks(1).collect();
+        assert_eq!(read(kind, bytes, &chunks)?, whole);
+        Ok(())
+    }
+    fn refused(kind: Kind, bytes: &[u8]) {
+        let whole = read(kind, bytes, &[bytes]);
+        assert!(whole.is_err(), "{kind:?} accepted a malformed value");
+        for cut in 0..=bytes.len() {
+            let chunks = bytes.split_at(cut);
+            assert_eq!(read(kind, bytes, &<[&[u8]; 2]>::from(chunks)), whole);
+        }
+    }
+    #[test]
+    fn signature_algorithms_must_match_including_parameters_and_lengths() -> Result<(), Error> {
+        for (inner, outer) in [
+            (alg(oid::ED25519, &[]), alg(oid::ECDSA_WITH_SHA256, &[])),
+            (
+                alg(&[42, 3], &tlv(4, &[1, 2, 3])),
+                alg(&[42, 3], &tlv(4, &[1, 2, 4])),
+            ),
+            (
+                alg(&[42, 3], &tlv(4, &[1, 2, 3])),
+                alg(&[42, 3], &tlv(4, &[1, 2])),
+            ),
+            (alg(&[42, 3], &[]), alg(&[42, 3], &tlv(5, &[]))),
+        ] {
+            let tbs = sequence(&[
+                &tlv(2, &[1]),
+                &inner,
+                &name(b"issuer"),
+                &validity(),
+                &name(b"subject"),
+                &spki(),
+            ]);
+            let valid = sequence(&[&tbs, &inner, &tlv(3, &[0, 7])]);
+            cuts(Kind::Certificate, &valid)?;
+            let invalid = sequence(&[&tbs, &outer, &tlv(3, &[0, 7])]);
+            refused(Kind::Certificate, &invalid);
+            assert!(matches!(
+                read(Kind::Certificate, &invalid, &[&invalid]),
+                Err(Error::SignatureMismatch)
+            ));
+            let crl_tbs = sequence(&[&inner, &name(b"issuer"), &time()]);
+            refused(Kind::Crl, &sequence(&[&crl_tbs, &outer, &tlv(3, &[0, 7])]));
+            cuts(Kind::Crl, &sequence(&[&crl_tbs, &inner, &tlv(3, &[0, 7])]))?;
+        }
+        Ok(())
+    }
+    #[test]
+    fn issuer_is_nonempty_and_empty_subject_needs_critical_alternative_names() -> Result<(), Error>
+    {
+        let a = alg(oid::ED25519, &[]);
+        refused(
+            Kind::TbsCertificate,
+            &sequence(&[
+                &tlv(2, &[1]),
+                &a,
+                &sequence(&[]),
+                &validity(),
+                &name(b"subject"),
+                &spki(),
+            ]),
+        );
+        refused(Kind::TbsCertificate, &tbs(0, &sequence(&[]), &[]));
+        for critical in [false, true] {
+            let extensions = tlv(
+                163,
+                &sequence(&[&extension(
+                    oid::SUBJECT_ALT_NAME,
+                    critical,
+                    &sequence(&[&tlv(130, b"example.com")]),
+                )]),
+            );
+            let bytes = tbs(2, &sequence(&[]), &extensions);
+            if critical {
+                cuts(Kind::TbsCertificate, &bytes)?;
+            } else {
+                refused(Kind::TbsCertificate, &bytes);
+            }
+        }
+        Ok(())
+    }
+    #[test]
+    fn certificates_and_crls_roundtrip_with_independent_decoders_and_views() -> Result<(), Error> {
+        for version in 0..=2 {
+            let wire = sequence(&[
+                &tbs(version, &name(b"subject"), &[]),
+                &alg(oid::ED25519, &[]),
+                &tlv(3, &[0, 7]),
+            ]);
+            cuts(Kind::Certificate, &wire)?;
+            let events = read(Kind::Certificate, &wire, &[&wire])?;
+            let event = events.last().copied().ok_or(Error::Shape)?.found();
+            let value = Certificate::found(event).ok_or(Error::Shape)?;
+            let emitter = value.emitter(&wire)?;
+            let encoded = same_in_any_room(|| emitter.clone());
+            let (_, independent) =
+                x509_parser::parse_x509_certificate(&encoded).map_err(|_| Error::Value)?;
+            assert_eq!(
+                independent.tbs_certificate.as_ref(),
+                value.tbs.of(&wire).ok_or(Error::Shape)?
+            );
+            let mut tree = Tree::default();
+            assert_eq!(
+                view::read(&mut Certificate::parser(), &wire, 0, &mut tree)?,
+                wire.len()
+            );
+            tree.closed();
+            tree.covers(Span {
+                start: 0,
+                end: wire.len(),
+            });
+        }
+        let wire = sequence(&[
+            &sequence(&[&alg(oid::ED25519, &[]), &name(b"issuer"), &time()]),
+            &alg(oid::ED25519, &[]),
+            &tlv(3, &[0, 7]),
+        ]);
+        cuts(Kind::Crl, &wire)?;
+        assert!(x509_parser::parse_x509_crl(&wire).is_ok());
+        Ok(())
+    }
+    fn pem(bytes: &[u8], chunks: &[&[u8]]) -> Result<Vec<Fed<PemEvent>>, Error> {
+        let mut parser = PemBlocks::new();
+        let mut events = Vec::new();
+        for chunk in chunks {
+            let mut piece = Piece::new(*chunk);
+            loop {
+                let progress = parser.feed(&mut piece);
+                let mut output = false;
+                while let Some(out) = parser.next() {
+                    output = true;
+
+                    events.push(out?);
+                    parser.check(bytes)?;
+                }
+                if !progress && !output {
+                    break;
+                }
+            }
+        }
+        parser.end()?;
+        Ok(events)
+    }
+    #[test]
+    fn pem_labels_padding_boundaries_and_truncation_are_checked() {
+        for bad in [
+            b"-----BEGIN CERTIFICATE-----\nYQ=\n-----END CERTIFICATE-----".as_slice(),
+            b"-----BEGIN CERTIFICATE-----\nYQ==YQ==\n-----END CERTIFICATE-----",
+            b"-----BEGIN CERTIFICATE-----\nYQ==\n-----END X509 CRL-----",
+            b"-----BEGIN CERTIFICATE-----\nYQ==\n-----END CERTIFICATE----",
+            b"-----BEGIN CERTIFICATE-----\n?AAA\n-----END CERTIFICATE-----",
+        ] {
+            for cut in 0..=bad.len() {
+                let chunks = bad.split_at(cut);
+                assert!(pem(bad, &<[&[u8]; 2]>::from(chunks)).is_err());
+            }
+        }
+        for label in [b" leading".as_slice(), b"trailing ", b"A--B", b"A  B"] {
+            assert!(PemBlock { label, data: &[] }.emitter().is_err());
+        }
+    }
+    #[test]
+    fn pem_decoding_preserves_input_data_and_is_independent_of_cuts() -> Result<(), Error> {
+        for label in [
+            b"CERTIFICATE".as_slice(),
+            b"X509 CRL",
+            b"PRIVATE KEY",
+            b"A-B C",
+            b"A B-C",
+            &[b'A'; 65],
+            &[b'A'; 300],
+            b"",
+        ] {
+            for length in [0_u8, 1, 2, 3, 47, 48, 49, 128] {
+                let data: Vec<_> = (0..length).collect();
+                let emitter = PemBlock { label, data: &data }.emitter()?;
+                let wire = same_in_any_room(|| emitter.clone());
+                let whole = pem(&wire, &[&wire])?;
+                for cut in 0..=wire.len() {
+                    let chunks = wire.split_at(cut);
+                    assert_eq!(pem(&wire, &<[&[u8]; 2]>::from(chunks))?, whole);
+                }
+                let chunks: Vec<_> = wire.chunks(1).collect();
+                assert_eq!(pem(&wire, &chunks)?, whole);
+                let mut decoded = Vec::new();
+                for event in whole {
+                    match event.found() {
+                        PemEvent::Data { bytes, len } => {
+                            decoded.extend_from_slice(bytes.get(..len).ok_or(Error::Pem)?);
+                        }
+                        PemEvent::Begin { label: span } | PemEvent::End { label: span } => {
+                            assert_eq!(span.of(&wire), Some(label));
+                        }
+                    }
+                }
+                assert_eq!(decoded, data);
+                if !label.is_empty() {
+                    let (_, independent) =
+                        x509_parser::pem::parse_x509_pem(&wire).map_err(|_| Error::Pem)?;
+                    assert_eq!(independent.contents, data);
+                }
+            }
+        }
+        // RFC 7468 3: base64finl ends with eol even when it holds no characters.
+        let emitter = PemBlock {
+            label: b"CERTIFICATE",
+            data: &[],
+        }
+        .emitter()?;
+        assert_eq!(
+            same_in_any_room(|| emitter.clone()),
+            b"-----BEGIN CERTIFICATE-----\n\n-----END CERTIFICATE-----\n"
+        );
+        let plain = b"text\r\n-----BEGIN CERTIFICATE-----\rYQ==\r\n-----END CERTIFICATE-----";
+        let whole = pem(plain, &[plain])?;
+        for cut in 0..=plain.len() {
+            let chunks = plain.split_at(cut);
+            assert_eq!(pem(plain, &<[&[u8]; 2]>::from(chunks))?, whole);
+        }
+        Ok(())
+    }
+    #[test]
+    fn length_bounds_truncation_and_arbitrary_inputs_are_checked() -> Result<(), Error> {
+        let wire = name(b"test");
+        for cut in 1..wire.len() {
+            let prefix = wire.get(..cut).ok_or(Error::Shape)?;
+            assert!(read(Kind::Name, prefix, &[prefix]).is_err());
+        }
+        refused(Kind::Name, &[48, 128, 0, 0]);
+        refused(Kind::Name, &[48, 129, 0]);
+        refused(
+            Kind::Attribute,
+            &sequence(&[&id(oid::COMMON_NAME), &text(b"test"), &text(b"extra")]),
+        );
+        assert!(
+            Name {
+                rdns: Span {
+                    start: 1,
+                    end: usize::MAX
+                }
+            }
+            .emitter(&wire)
+            .is_err()
+        );
+        let oversized = sequence(&[&vec![7; MAX_CERT]]);
+        assert!(matches!(
+            read(Kind::Certificate, &oversized, &[&oversized]),
+            Err(Error::Limit)
+        ));
+        assert!(
+            PemBlock {
+                label: b"CERTIFICATE",
+                data: &vec![7; MAX_PEM_DATA + 1]
+            }
+            .emitter()
+            .is_err()
+        );
+        let long = vec![b'a'; MAX_PEM_LINE + 1];
+        assert!(matches!(pem(&long, &[&long]), Err(Error::Limit)));
+        let mut seed = 71u32;
+        for length in 0..128 {
+            let mut bytes = Vec::new();
+            for _ in 0..length {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                bytes.push((seed >> 24) as u8);
+            }
+            for kind in [
+                Kind::Certificate,
+                Kind::Crl,
+                Kind::Value,
+                Kind::GeneralName,
+                Kind::BasicConstraints,
+            ] {
+                let whole = read(kind, &bytes, &[&bytes]);
+                for cut in 0..=bytes.len() {
+                    let chunks = bytes.split_at(cut);
+                    assert_eq!(read(kind, &bytes, &<[&[u8]; 2]>::from(chunks)), whole);
+                }
+            }
+        }
+        Ok(())
+    }
+    #[test]
+    fn lists_accept_their_limit_and_reject_an_additional_item() -> Result<(), Error> {
+        for (kind, tag, item, limit) in [
+            (
+                Kind::Name,
+                48,
+                tlv(49, &attribute(oid::COMMON_NAME, b"a")),
+                MAX_RDNS,
+            ),
+            (
+                Kind::Rdn,
+                49,
+                attribute(oid::COMMON_NAME, b"a"),
+                MAX_RDN_ATTRIBUTES,
+            ),
+            (
+                Kind::ExtendedKeyUsage,
+                48,
+                id(oid::SERVER_AUTH),
+                MAX_KEY_PURPOSES,
+            ),
+            (Kind::SubjectAltName, 48, tlv(130, b"a"), MAX_GENERAL_NAMES),
+            (Kind::IssuerAltName, 48, tlv(130, b"a"), MAX_GENERAL_NAMES),
+            (
+                Kind::CrlDistributionPoints,
+                48,
+                sequence(&[&tlv(160, &tlv(160, &tlv(130, b"a")))]),
+                MAX_DISTRIBUTION_POINTS,
+            ),
+            (
+                Kind::AuthorityInfoAccess,
+                48,
+                sequence(&[&id(oid::OCSP), &tlv(134, b"https://a")]),
+                MAX_ACCESS_DESCRIPTIONS,
+            ),
+        ] {
+            let mut contents = item.repeat(limit);
+            let wire = tlv(tag, &contents);
+            read(kind, &wire, &[&wire])?;
+            contents.extend(item);
+            let wire = tlv(tag, &contents);
+            assert!(matches!(read(kind, &wire, &[&wire]), Err(Error::Limit)));
+        }
+        let mut contents = Vec::new();
+        let limit = u8::try_from(MAX_EXTENSIONS).map_err(|_| Error::Limit)?;
+        for i in 0..limit {
+            contents.extend(extension(&[42, 3, i], false, &tlv(5, &[])));
+        }
+        let wire = sequence(&[&contents]);
+        read(Kind::Extensions, &wire, &[&wire])?;
+        contents.extend(extension(&[42, 3, limit], false, &tlv(5, &[])));
+        let wire = sequence(&[&contents]);
+        assert!(matches!(
+            read(Kind::Extensions, &wire, &[&wire]),
+            Err(Error::Limit)
+        ));
+        let frame = [
+            b"-----BEGIN CERTIFICATE-----\n".as_slice(),
+            &[vec![b' '; MAX_PEM_LINE], vec![b'\n']]
+                .concat()
+                .repeat(MAX_PEM_FRAME / MAX_PEM_LINE + 1),
+        ]
+        .concat();
+        assert!(matches!(pem(&frame, &[&frame]), Err(Error::Limit)));
+        Ok(())
+    }
+    #[test]
+    fn names_preserve_set_order_and_primitive_choices_roundtrip() -> Result<(), Error> {
+        use x509_parser::prelude::FromDer;
+        let a = attribute(oid::COMMON_NAME, b"a");
+        let b = attribute(oid::COUNTRY, b"US");
+        for (first, second) in [(&a, &b), (&b, &a)] {
+            let wire = sequence(&[&tlv(49, &[first.as_slice(), second.as_slice()].concat())]);
+            cuts(Kind::Name, &wire)?;
+            let (_, independent) =
+                x509_parser::x509::X509Name::from_der(&wire).map_err(|_| Error::Value)?;
+            let (_, first) = x509_parser::x509::AttributeTypeAndValue::from_der(first)
+                .map_err(|_| Error::Value)?;
+            assert!(
+                independent
+                    .iter_attributes()
+                    .next()
+                    .is_some_and(|a| a.attr_type() == first.attr_type())
+            );
+        }
+        for (kind, wire) in [
+            (Kind::BasicConstraints, sequence(&[])),
+            (
+                Kind::BasicConstraints,
+                sequence(&[&tlv(1, &[255]), &tlv(2, &[3])]),
+            ),
+            (Kind::KeyUsage, tlv(3, &[7, 128])),
+            (Kind::ReasonFlags, tlv(3, &[6, 64])),
+            (Kind::SubjectKeyIdentifier, tlv(4, &[9, 8])),
+            (Kind::CrlNumber, tlv(2, &[1])),
+            (Kind::CrlReason, tlv(10, &[8])),
+            (Kind::Time, tlv(24, b"20500101000000Z")),
+            (Kind::GeneralName, tlv(129, b"a@b")),
+            (Kind::GeneralName, tlv(130, b"example.com")),
+            (Kind::GeneralName, tlv(134, b"https://example.com")),
+            (Kind::GeneralName, tlv(134, b"z9+b-c.d:x")),
+            (Kind::GeneralName, tlv(135, &[1; 16])),
+            (Kind::GeneralName, tlv(136, oid::COMMON_NAME)),
+        ] {
+            cuts(kind, &wire)?;
+        }
+        Ok(())
+    }
+    #[test]
+    fn pending_outputs_and_completed_messages_leave_the_source_untouched() -> Result<(), Error> {
+        let wire = sequence(&[
+            &tbs(0, &name(b"subject"), &[]),
+            &alg(oid::ED25519, &[]),
+            &tlv(3, &[0, 7]),
+        ]);
+        let joined = [wire.as_slice(), wire.as_slice()].concat();
+        let mut piece = Piece::new(joined.as_slice());
+        let mut parser = Certificate::parser();
+        for _ in 0..2 {
+            loop {
+                let before = piece.len();
+                let progress = parser.feed(&mut piece);
+                let left = piece.len();
+                assert_eq!(progress, left < before);
+                assert!(!parser.feed(&mut piece));
+                assert_eq!(piece.len(), left);
+                let event = parser.next().ok_or(Error::Shape)??;
+                if event.is_last() {
+                    break;
+                }
+            }
+            let left = piece.len();
+            assert!(!parser.feed(&mut piece));
+            assert_eq!(piece.len(), left);
+            parser.reset();
+        }
+        assert!(piece.is_empty());
+        Ok(())
+    }
+    #[test]
+    fn x509_algorithm_parameter_presence_follows_the_algorithm_rfc() {
+        for id in [oid::ED25519, oid::ECDSA_WITH_SHA256, oid::ECDSA_WITH_SHA384] {
+            refused(Kind::AlgorithmIdentifier, &alg(id, &tlv(5, &[])));
+        }
+        refused(Kind::AlgorithmIdentifier, &alg(oid::EC_PUBLIC_KEY, &[]));
+        refused(
+            Kind::AlgorithmIdentifier,
+            &alg(oid::EC_PUBLIC_KEY, &tlv(5, &[])),
+        );
+        refused(
+            Kind::AlgorithmIdentifier,
+            &sequence(&[&id(oid::RSA_ENCRYPTION), &tlv(5, &[]), &tlv(5, &[])]),
+        );
+    }
+    #[test]
+    fn x509_curve_and_ecdsa_algorithms_forbid_parameters() -> Result<(), Error> {
+        let oids: [&[u8]; 5] = [
+            // id-X25519 (1.3.101.110), RFC 8410 section 3.
+            &[0x2b, 0x65, 0x6e],
+            // id-X448 (1.3.101.111), RFC 8410 section 3.
+            &[0x2b, 0x65, 0x6f],
+            // id-Ed448 (1.3.101.113), RFC 8410 section 3.
+            &[0x2b, 0x65, 0x71],
+            // ecdsa-with-SHA224 (1.2.840.10045.4.3.1), RFC 5758 section 3.2.
+            &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x01],
+            // ecdsa-with-SHA512 (1.2.840.10045.4.3.4), RFC 5758 section 3.2.
+            &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x04],
+        ];
+        let null = tlv(5, &[]);
+        for algorithm in oids {
+            let without = alg(algorithm, &[]);
+            cuts(Kind::AlgorithmIdentifier, &without)?;
+            assert_eq!(
+                view::read(
+                    &mut AlgorithmIdentifier::parser(),
+                    &without,
+                    0,
+                    &mut Tree::default(),
+                )?,
+                without.len()
+            );
+
+            let oid_tlv = id(algorithm);
+            let emitted = AlgorithmIdentifier {
+                oid: Span {
+                    start: 0,
+                    end: oid_tlv.len(),
+                },
+                parameters: Span::EMPTY,
+            }
+            .emitter(&oid_tlv)?;
+            assert_eq!(same_in_any_room(|| emitted.clone()), without);
+
+            let with_null = alg(algorithm, &null);
+            refused(Kind::AlgorithmIdentifier, &with_null);
+            assert!(matches!(
+                view::read(
+                    &mut AlgorithmIdentifier::parser(),
+                    &with_null,
+                    0,
+                    &mut Tree::default(),
+                ),
+                Err(Error::Value)
+            ));
+
+            let source = [oid_tlv.as_slice(), null.as_slice()].concat();
+            assert!(matches!(
+                AlgorithmIdentifier {
+                    oid: Span {
+                        start: 0,
+                        end: oid_tlv.len(),
+                    },
+                    parameters: Span {
+                        start: oid_tlv.len(),
+                        end: source.len(),
+                    },
+                }
+                .emitter(&source),
+                Err(Error::Value)
+            ));
+        }
+        Ok(())
+    }
+    #[test]
+    fn x509_versions_gate_optional_fields() {
+        refused(
+            Kind::TbsCertificate,
+            &sequence(&[
+                &tlv(0xa0, &tlv(2, &[0])),
+                &tlv(2, &[1]),
+                &alg(oid::ED25519, &[]),
+                &name(b"issuer"),
+                &validity(),
+                &name(b"subject"),
+                &spki(),
+            ]),
+        );
+        for version in [3, 255] {
+            refused(Kind::TbsCertificate, &tbs(version, &name(b"subject"), &[]));
+        }
+        let extensions = tlv(
+            0xa3,
+            &sequence(&[&extension(oid::BASIC_CONSTRAINTS, false, &tlv(0x30, &[]))]),
+        );
+        for version in 0..=1 {
+            refused(
+                Kind::TbsCertificate,
+                &tbs(version, &name(b"subject"), &extensions),
+            );
+        }
+        let a = alg(oid::ED25519, &[]);
+        for version in [0, 2, 255] {
+            refused(
+                Kind::TbsCertList,
+                &sequence(&[&tlv(2, &[version]), &a, &name(b"issuer"), &time()]),
+            );
+        }
+        refused(
+            Kind::TbsCertificate,
+            &sequence(&[
+                &tlv(2, &[1]),
+                &a,
+                &name(b"issuer"),
+                &validity(),
+                &name(b"subject"),
+                &spki(),
+                &tlv(0x81, &[0, 7]),
+            ]),
+        );
+        refused(
+            Kind::TbsCertList,
+            &sequence(&[
+                &a,
+                &name(b"issuer"),
+                &time(),
+                &tlv(
+                    0xa0,
+                    &sequence(&[&extension(oid::CRL_NUMBER, false, &tlv(2, &[1]))]),
+                ),
+            ]),
+        );
+    }
+    #[test]
+    fn x509_extensions_are_unique_and_required_lists_are_nonempty() {
+        let e = extension(oid::SUBJECT_KEY_IDENTIFIER, false, &tlv(4, &[1]));
+        refused(Kind::Extensions, &sequence(&[&e, &e]));
+        for kind in [
+            Kind::Extensions,
+            Kind::ExtendedKeyUsage,
+            Kind::SubjectAltName,
+            Kind::IssuerAltName,
+            Kind::CrlDistributionPoints,
+            Kind::AuthorityInfoAccess,
+        ] {
+            refused(kind, &sequence(&[]));
+        }
+        refused(Kind::Rdn, &tlv(0x31, &[]));
+        refused(Kind::Name, &sequence(&[&tlv(0x31, &[])]));
+    }
+    fn emit_tbs_cert_list(
+        sig_alg: &[u8],
+        authority: &[u8],
+        updated: &[u8],
+        revoked: &[u8],
+    ) -> Result<Vec<u8>, Error> {
+        let mut source = Vec::new();
+        let mut push = |part: &[u8]| {
+            let start = source.len();
+            source.extend_from_slice(part);
+            Span {
+                start,
+                end: source.len(),
+            }
+        };
+        let fields = TbsCertList {
+            version: Span::EMPTY,
+            signature: push(sig_alg),
+            issuer: push(authority),
+            this_update: push(updated),
+            next_update: Span::EMPTY,
+            revoked: push(revoked),
+            extensions: Span::EMPTY,
+        };
+        let emitted = fields.emitter(&source)?;
+        Ok(same_in_any_room(|| emitted.clone()))
+    }
+    #[test]
+    fn x509_crl_accepts_absent_and_nonempty_revoked_certificates() -> Result<(), Error> {
+        let sig_alg = alg(oid::ED25519, &[]);
+        let authority = name(b"ca");
+        let updated = time();
+        let sig = tlv(3, &[0, 7]);
+        let one_revoked = sequence(&[&sequence(&[&tlv(2, &[1]), &updated])]);
+
+        let tbs_absent = sequence(&[&sig_alg, &authority, &updated]);
+        let tbs_one = sequence(&[&sig_alg, &authority, &updated, &one_revoked]);
+        for (tbs_wire, revoked) in [(&tbs_absent, &[][..]), (&tbs_one, one_revoked.as_slice())] {
+            let crl_wire = sequence(&[tbs_wire.as_slice(), &sig_alg, &sig]);
+            cuts(Kind::TbsCertList, tbs_wire)?;
+            cuts(Kind::Crl, &crl_wire)?;
+            assert_eq!(
+                view::read(
+                    &mut TbsCertList::parser(),
+                    tbs_wire,
+                    0,
+                    &mut Tree::default(),
+                )?,
+                tbs_wire.len()
+            );
+            assert_eq!(
+                view::read(&mut Crl::parser(), &crl_wire, 0, &mut Tree::default())?,
+                crl_wire.len()
+            );
+            assert_eq!(
+                emit_tbs_cert_list(&sig_alg, &authority, &updated, revoked)?,
+                *tbs_wire
+            );
+        }
+        Ok(())
+    }
+    #[test]
+    fn x509_crl_forbids_empty_revoked_certificates() {
+        let sig_alg = alg(oid::ED25519, &[]);
+        let authority = name(b"ca");
+        let updated = time();
+        let sig = tlv(3, &[0, 7]);
+        let empty_revoked = sequence(&[]);
+        let tbs_empty = sequence(&[&sig_alg, &authority, &updated, &empty_revoked]);
+        let crl_empty = sequence(&[&tbs_empty, &sig_alg, &sig]);
+
+        refused(Kind::TbsCertList, &tbs_empty);
+        refused(Kind::Crl, &crl_empty);
+        assert!(matches!(
+            view::read(
+                &mut TbsCertList::parser(),
+                &tbs_empty,
+                0,
+                &mut Tree::default(),
+            ),
+            Err(Error::Shape)
+        ));
+        assert!(matches!(
+            view::read(&mut Crl::parser(), &crl_empty, 0, &mut Tree::default()),
+            Err(Error::Shape)
+        ));
+        assert!(matches!(
+            emit_tbs_cert_list(&sig_alg, &authority, &updated, &empty_revoked),
+            Err(Error::Shape)
+        ));
+
+        let v2_empty = sequence(&[
+            &tlv(2, &[1]),
+            &sig_alg,
+            &authority,
+            &updated,
+            &empty_revoked,
+            &tlv(
+                0xa0,
+                &sequence(&[&extension(oid::CRL_NUMBER, false, &tlv(2, &[1]))]),
+            ),
+        ]);
+        refused(Kind::TbsCertList, &v2_empty);
+        refused(Kind::Crl, &sequence(&[&v2_empty, &sig_alg, &sig]));
+    }
+    #[test]
+    fn x509_basic_constraints_and_named_bits_obey_their_value_rules() {
+        refused(Kind::BasicConstraints, &sequence(&[&tlv(1, &[0])]));
+        refused(
+            Kind::Extension,
+            &sequence(&[
+                &id(oid::SUBJECT_KEY_IDENTIFIER),
+                &tlv(1, &[0]),
+                &tlv(4, &tlv(4, &[1])),
+            ]),
+        );
+        refused(Kind::BasicConstraints, &sequence(&[&tlv(2, &[1])]));
+        refused(
+            Kind::BasicConstraints,
+            &sequence(&[&tlv(1, &[0]), &tlv(2, &[1])]),
+        );
+        refused(
+            Kind::BasicConstraints,
+            &sequence(&[&tlv(1, &[255]), &tlv(2, &[255])]),
+        );
+        for body in [&[][..], &[0], &[7, 0], &[1, 1], &[8, 0], &[0, 128, 0, 1]] {
+            refused(Kind::KeyUsage, &tlv(3, body));
+        }
+        for body in [&[0, 128][..], &[0, 128, 0], &[0, 0, 0, 1]] {
+            refused(Kind::KeyUsage, &tlv(3, body));
+            refused(Kind::ReasonFlags, &tlv(3, body));
+        }
+        refused(Kind::CrlNumber, &tlv(2, &[255]));
+        for reason in [7, 11, 127, 128, 255] {
+            refused(Kind::CrlReason, &tlv(10, &[reason]));
+        }
+    }
+    #[test]
+    fn x509_general_names_have_the_required_forms_and_contents() -> Result<(), Error> {
+        for bytes in [
+            tlv(0x81, b""),
+            tlv(0x82, b""),
+            tlv(0x82, b" "),
+            tlv(0x82, &[128]),
+            tlv(0x86, b"relative/path"),
+            tlv(0x86, b"scheme:"),
+            tlv(0x86, b"1bad:part"),
+            tlv(0x87, &[1; 5]),
+            tlv(0x88, &[128, 0]),
+            tlv(0xa4, &sequence(&[])),
+            tlv(0x84, &[]),
+            tlv(0xa2, &text(b"name")),
+            tlv(0x89, &[1]),
+        ] {
+            refused(Kind::GeneralName, &bytes);
+        }
+        refused(Kind::AuthorityKeyIdentifier, &sequence(&[&tlv(0x82, &[1])]));
+        refused(
+            Kind::AuthorityKeyIdentifier,
+            &sequence(&[&tlv(0xa1, &tlv(0x82, b"issuer"))]),
+        );
+        refused(Kind::DistributionPoint, &sequence(&[&tlv(0x81, &[0, 128])]));
+        let directory = tlv(0xa4, &name(b"issuer"));
+        let relative = tlv(0xa0, &tlv(0xa1, &attribute(oid::COMMON_NAME, b"relative")));
+        refused(
+            Kind::DistributionPoint,
+            &sequence(&[&tlv(0xa2, &tlv(0x82, b"issuer"))]),
+        );
+        refused(
+            Kind::DistributionPoint,
+            &sequence(&[
+                &relative,
+                &tlv(0xa2, &[directory.clone(), directory].concat()),
+            ]),
+        );
+        // RFC 5280 4.2.1.13: reasons is [1] IMPLICIT ReasonFlags, a primitive BIT STRING.
+        let full_name = tlv(0xa0, &tlv(0xa0, &tlv(0x86, b"http://example.com/ca.crl")));
+        let reasons = [6, 64];
+        cuts(
+            Kind::DistributionPoint,
+            &sequence(&[&full_name, &tlv(0x81, &reasons)]),
+        )?;
+        refused(
+            Kind::DistributionPoint,
+            &sequence(&[&full_name, &tlv(0xa1, &tlv(3, &reasons))]),
+        );
+        Ok(())
+    }
+    #[test]
+    fn x509_profile_times_require_seconds_utc_and_the_years_matching_their_choice() {
+        for wire in [
+            tlv(23, b"2501010000Z"),
+            tlv(23, b"250101000000+0000"),
+            tlv(24, b"20500101000000.1Z"),
+            tlv(24, b"20490101000000Z"),
+            tlv(24, b"205001010000Z"),
+        ] {
+            refused(Kind::Time, &wire);
         }
     }
 }

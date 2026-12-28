@@ -1,8 +1,8 @@
 # The development toolchain. Pinned, so a new stable release with new
 # lints cannot fail the checks by itself: move it forward on purpose, fix
 # what the new lints find, and commit both together. rust-version in
-# Cargo.toml and the Rust version the docs name move with it.
+# Cargo.toml, the Rust version the docs name, is the oldest that builds.
 [toolchain]
-channel = "1.99.0"
+channel = "1.101.0"
 components = ["clippy", "rustfmt"]
 targets = ["thumbv7em-none-eabihf"]

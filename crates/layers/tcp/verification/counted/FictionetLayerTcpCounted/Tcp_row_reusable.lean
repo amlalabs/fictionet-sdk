@@ -40,9 +40,7 @@ def Tcp.row_reusable
         _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
           self.owed)
       let i := Slice.len s
-      if (¬ b) && (self.owed_len >= i)
-      then _root_.Counted.C.pure false
-      else _root_.Counted.C.pure true
+      _root_.Counted.C.pure (b || (self.owed_len < i))
 
 theorem Tcp.row_reusable.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows

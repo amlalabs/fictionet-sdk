@@ -2042,7 +2042,7 @@ fn round12(mut s: Scenario, stress: bool) -> Scenario {
             .iter()
             .map(|c| c.subject_port.max(c.peer_port))
             .max()
-            .map_or_else(|| 30_000, |p| p + 1)
+            .map_or(30_000, |p| p + 1)
             .min(65_535 - 100);
         let start = s.conns.len();
         let at = r.log(1, s.finish_at.max(2) as u64) as i64;
@@ -2232,7 +2232,7 @@ fn round11(mut s: Scenario) -> Scenario {
         } else if kind < 28 {
             // Sequence and timestamp wrap.
             let mut any = false;
-            for k in 0..2 {
+            for wrap in c.extra.wrap.iter_mut().take(2) {
                 if !r.chance(75) {
                     continue;
                 }
@@ -2246,7 +2246,7 @@ fn round11(mut s: Scenario) -> Scenario {
                     continue;
                 }
                 any = true;
-                c.extra.wrap[k] = Some(w);
+                *wrap = Some(w);
             }
             if !any {
                 c.extra.wrap[0] = Some(Wrap {

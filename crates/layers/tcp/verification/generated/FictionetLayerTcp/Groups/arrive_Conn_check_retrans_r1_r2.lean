@@ -59,8 +59,6 @@ def arrive.Conn.check_retrans_r1_r2
           if self.incarnation.send.una = self.incarnation.send.iss
           then ok self.incarnation.retrans.r2_syn_ms
           else ok self.settings.r2_ms
-        if (r2 < seq.FAR) && (elapsed >= r2)
-        then ok false
-        else ok true
+        ok ((r2 = seq.FAR) || (elapsed < r2))
 
 end fictionet_layer_tcp

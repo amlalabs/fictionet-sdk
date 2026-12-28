@@ -75,6 +75,10 @@ redundant_closure_for_method_calls = "allow" # same
 manual_map = "allow"               # Option::map returning a borrow, copied, clone: fails or axioms
 needless_bitwise_bool = "allow"    # && and || before an early return: the rest of the function is copied per operand
 mem_replace_option_with_some = "allow" # Option::replace: an axiom
+# Not about Aeneas: zerocopy's derives write enums without variants into the
+# caller's module, and `NoLesson` and `NoUnit` of fictionet-core are types
+# of their own on purpose, which the proofs take apart as empty.
+empty_enums = "allow"
 
 [workspace.package]
 version = "0.1.0"
@@ -83,9 +87,9 @@ license = "MIT OR Apache-2.0"
 publish = false
 repository = "https://github.com/amlalabs/fictionet-sdk"
 homepage = "https://fictionet.com"
-# The pinned toolchain in rust-toolchain.toml: the only Rust the SDK is
-# built and tested with.
-rust-version = "1.99"
+# The oldest Rust that builds the SDK: the first with a stable `Allocator`.
+# The SDK is tested with the pinned toolchain in rust-toolchain.toml.
+rust-version = "1.100"
 
 # Keep development and test artifacts compatible, including dependency debug info.
 # Backtraces retain file names and line numbers without full variable metadata.

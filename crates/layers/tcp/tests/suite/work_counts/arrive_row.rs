@@ -346,9 +346,9 @@ fn sack_blocks_into_a_full_board() {
         // Four new blocks past the board's runs: each is looked for and
         // added, walking the full board.
         let mut options = Summary::absent();
-        for k in 0..4 {
+        for (k, block) in options.sack.iter_mut().enumerate().take(4) {
             let left = una + 2 + 10 * (n + k) as u64;
-            options.sack[k] = SackBlock {
+            *block = SackBlock {
                 left: wire(left),
                 right: wire(left + 5),
             };

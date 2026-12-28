@@ -220,14 +220,14 @@ fn hostile_segments_never_panic() {
             }
             if rng.below(3) == 0 {
                 let n = 1 + rng.below(3) as usize;
-                for i in 0..n {
+                for block in opts.sack.iter_mut().take(n) {
                     let l = su.wrapping_add(rng.below(5000) as u32);
                     let rgt = if rng.below(4) == 0 {
                         rng.next() as u32
                     } else {
                         l.wrapping_add(rng.below(3000) as u32)
                     };
-                    opts.sack[i] = SackBlock {
+                    *block = SackBlock {
                         left: l,
                         right: rgt,
                     };

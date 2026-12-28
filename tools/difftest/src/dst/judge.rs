@@ -1213,7 +1213,7 @@ fn tcp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                 "RFC 9293 3.10.1",
                 Level::Should,
                 Who::Subject,
-                item.clone(),
+                item,
                 format!("OPEN refused: {e}"),
             ));
         }
@@ -1978,7 +1978,7 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                     "RFC 4862 5.4.5 (a duplicate address MUST NOT be assigned), 5.4 (packets to it are not taken)",
                     Level::Must,
                     Who::Subject,
-                    name.clone(),
+                    name,
                     format!(
                         "delivered {delivered} times at {} us to an address found a duplicate at {at} us",
                         item.at
@@ -2163,7 +2163,7 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                             "RFC 1122 4.1.3.4 (silently discard)",
                             Level::Must,
                             Who::Subject,
-                            name.clone(),
+                            name,
                             "ICMP port unreachable for a datagram that must be silently discarded"
                                 .into(),
                         ));
@@ -2202,7 +2202,7 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                         "RFC 768",
                         Level::Must,
                         Who::Subject,
-                        name.clone(),
+                        name,
                         format!(
                             "a {size}-octet datagram that fits the MTU refused: {}",
                             u.refused.clone().unwrap_or_default()

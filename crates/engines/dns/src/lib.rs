@@ -326,10 +326,7 @@ impl<const P: usize, const X: usize> Config<P, X> {
             unicast: self.unicast,
             count: self.unicast_count,
         };
-        if table::any(&self.sources, self.source_count, &foreign) {
-            return false;
-        }
-        true
+        !table::any(&self.sources, self.source_count, &foreign)
     }
 
     /// RFC 5452 section 9.2 (`UsablePort`): 53 or 1024 and above, and not

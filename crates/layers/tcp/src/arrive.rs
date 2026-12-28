@@ -2174,10 +2174,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             self.settings.r2_ms
         };
-        if (r2 < FAR) & (elapsed >= r2) {
-            return false;
-        }
-        true
+        (r2 == FAR) | (elapsed < r2)
     }
 
     /// After an ACK of new data: a full acknowledgment ended fast recovery,
@@ -2481,11 +2478,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.note_urgent(seg, self.incarnation.recv.next);
         }
         let whole = if takes_text & (seg.text > 0) {
-            if self.receive_window() > 0 {
-                self.take_text(seg, bytes, text_pos)
-            } else {
-                false
-            }
+            self.receive_window() > 0 && self.take_text(seg, bytes, text_pos)
         } else if takes_text {
             if text_pos == self.incarnation.recv.next {
                 true

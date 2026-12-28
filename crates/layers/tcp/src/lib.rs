@@ -2804,10 +2804,7 @@ impl<M: Memory> Tcp<M> {
             return false;
         }
         let reset = row.reset;
-        if !matches!(reset, Reset::None) & (self.owed_len >= self.owed.as_ref().len()) {
-            return false;
-        }
-        true
+        matches!(reset, Reset::None) | (self.owed_len < self.owed.as_ref().len())
     }
 
     /// Flushes any pending abort reset on row `at` into `self.owed`.

@@ -412,7 +412,7 @@ fn change(main: Measure, commit: Measure) -> Option<f64> {
         ) => (mbit_per_second, now),
         _ => return None,
     };
-    (main > 0.0).then(|| (commit - main) / main * 100.0)
+    (main > 0.0).then_some((commit - main) / main * 100.0)
 }
 
 /// Why `commit` is worse than `main`, if it is.

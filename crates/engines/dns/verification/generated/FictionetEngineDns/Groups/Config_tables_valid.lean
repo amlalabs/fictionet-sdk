@@ -36,8 +36,6 @@ def Config.tables_valid
       table.any (table.Foreign.Insts.Fictionet_engine_dnsTableTestEndpoint P)
         self.sources self.source_count
         { unicast := self.unicast, count := self.unicast_count }
-    if b1
-    then ok false
-    else ok true
+    ok (¬ b1)
 
 end fictionet_engine_dns
