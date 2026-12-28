@@ -10,6 +10,7 @@ members = [
     "crates/base/pz/check",
     "crates/base/pz/derive",
     "crates/base/pz/layout",
+    "crates/base/block",
     "crates/base/simd",
     "crates/protocols/*",
     "crates/interfaces/*",
@@ -40,12 +41,13 @@ dead_code = "deny"
 unused = { level = "deny", priority = -1 }
 # Deny, not forbid: bench-support reads the CPU's instruction counter through
 # libc, and allows unsafe code at those two calls only; fictionet-c, the C
-# API, allows it for its crate, where every pointer from C is read.
+# API, allows it for its crate, where every pointer from C is read; and
+# fictionet-block allows it in one module, which owns memory of an allocator.
 unsafe_code = "deny"
 missing_docs = "deny"
 unused_qualifications = "deny"
 rust_2018_idioms = { level = "deny", priority = -1 }
-unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fictionet_model)", "cfg(fuzzing)", "cfg(fictionet_c_staticlib)"] }
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fictionet_model)", "cfg(fuzzing)", "cfg(fictionet_c_staticlib)", "cfg(kani)"] }
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }

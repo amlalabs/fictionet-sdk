@@ -1,0 +1,186 @@
+//! Blocks on allocators that count, refuse and check.
+#![allow(clippy::unwrap_used)]
+
+use std::alloc::{AllocError, Allocator, Global, Layout};
+use std::cell::{Cell, RefCell};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::ptr::NonNull;
+use std::rc::Rc;
+
+use fictionet_block::{Block, Filling};
+
+/// Refuses the request numbered `refuse`, and holds every block to the
+/// layout it was made with.
+#[derive(Default)]
+struct Ledger {
+    asked: Cell<usize>,
+    refuse: Cell<Option<usize>>,
+    live: RefCell<Vec<(NonNull<u8>, Layout)>>,
+}
+
+// SAFETY: the blocks are the global allocator's.
+unsafe impl Allocator for Ledger {
+    fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+        assert_ne!(layout.size(), 0, "nothing is asked for no octets");
+        let request = self.asked.replace(self.asked.get() + 1);
+        if self.refuse.get() == Some(request) {
+            return Err(AllocError);
+        }
+        let block = Global.allocate(layout)?;
+        self.live.borrow_mut().push((block.cast(), layout));
+        Ok(block)
+    }
+
+    unsafe fn deallocate(&self, first: NonNull<u8>, layout: Layout) {
+        let at = self
+            .live
+            .borrow()
+            .iter()
+            .position(|&block| block == (first, layout))
+            .expect("a live block, with the layout it was made with");
+        self.live.borrow_mut().swap_remove(at);
+        // SAFETY: the block is the global allocator's, of this layout.
+        unsafe { Global.deallocate(first, layout) };
+    }
+}
+
+impl Ledger {
+    fn live(&self) -> usize {
+        self.live.borrow().len()
+    }
+}
+
+#[repr(align(64))]
+#[derive(Clone, Debug, PartialEq)]
+struct Wide(u8);
+
+#[test]
+fn a_block_holds_what_was_put_in() {
+    let ledger = Ledger::default();
+    let mut octets = Block::repeat(7u8, 5, &ledger).unwrap();
+    octets[4] = 9;
+    octets.as_mut()[0] = 1;
+    assert_eq!(octets.as_ref(), [1, 7, 7, 7, 9]);
+    let wide = Block::repeat(Wide(3), 2, &ledger).unwrap();
+    assert_eq!(*wide, [Wide(3), Wide(3)]);
+    assert_eq!(wide.as_ptr().addr() % 64, 0);
+    assert_eq!(ledger.live(), 2);
+    drop((octets, wide));
+    assert_eq!(ledger.live(), 0);
+}
+
+#[test]
+fn no_octets_ask_the_allocator_nothing() {
+    let ledger = Ledger::default();
+    assert!(Block::repeat(0u8, 0, &ledger).unwrap().is_empty());
+    assert_eq!(Block::repeat((), 1000, &ledger).unwrap().len(), 1000);
+    assert!(Filling::<(), _>::new(usize::MAX, &ledger).is_ok());
+    assert_eq!(ledger.asked.get(), 0);
+}
+
+#[test]
+fn a_refusal_is_an_answer() {
+    let ledger = Ledger::default();
+    ledger.refuse.set(Some(0));
+    assert!(Block::repeat(0u8, 5, &ledger).is_err());
+    assert!(Filling::<u8, _>::new(5, &ledger).is_ok());
+    assert!(Filling::<u64, _>::new(usize::MAX, &ledger).is_err());
+    assert!(Filling::<u8, _>::new(usize::MAX, &ledger).is_err());
+    assert_eq!(ledger.asked.get(), 2, "too large a layout is not asked for");
+    assert_eq!(ledger.live(), 0);
+}
+
+#[test]
+fn a_filling_becomes_a_block_when_full() {
+    let ledger = Ledger::default();
+    let counted = Rc::new(());
+    let mut rows = Filling::new(2, &ledger).unwrap();
+    assert!(rows.is_empty());
+    rows.push(Rc::clone(&counted)).unwrap();
+    let mut rows = rows.full().unwrap_err();
+    rows.push(Rc::clone(&counted)).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows.push(Rc::clone(&counted)).is_err());
+    assert_eq!(Rc::strong_count(&counted), 3);
+    let rows = rows.full().unwrap();
+    assert_eq!(Rc::strong_count(&counted), 3);
+    drop(rows);
+    assert_eq!(Rc::strong_count(&counted), 1);
+
+    let mut left = Filling::new(3, &ledger).unwrap();
+    left.push(Rc::clone(&counted)).unwrap();
+    drop(left);
+    assert_eq!(Rc::strong_count(&counted), 1);
+    assert_eq!(ledger.live(), 0);
+}
+
+/// Its `clone` panics when no clones are left, and its drop when `bad`.
+struct Fragile {
+    left: Rc<Cell<usize>>,
+    bad: bool,
+}
+
+impl Fragile {
+    fn new(left: &Rc<Cell<usize>>) -> Self {
+        Self {
+            left: Rc::clone(left),
+            bad: false,
+        }
+    }
+}
+
+impl Clone for Fragile {
+    fn clone(&self) -> Self {
+        self.left
+            .set(self.left.get().checked_sub(1).expect("a clone left"));
+        Self::new(&self.left)
+    }
+}
+
+impl Drop for Fragile {
+    fn drop(&mut self) {
+        assert!(!self.bad, "a value that does not drop");
+    }
+}
+
+#[test]
+fn a_clone_that_panics_leaves_nothing() {
+    let ledger = Ledger::default();
+    let left = Rc::new(Cell::new(2));
+    let value = Fragile::new(&left);
+    let repeat = || Block::repeat(value, 5, &ledger).is_ok();
+    assert!(catch_unwind(AssertUnwindSafe(repeat)).is_err());
+    assert_eq!((Rc::strong_count(&left), ledger.live()), (1, 0));
+
+    left.set(3);
+    let block = Block::repeat(Fragile::new(&left), 3, &ledger).unwrap();
+    assert!(catch_unwind(AssertUnwindSafe(|| block.clone().len())).is_err());
+    assert_eq!((Rc::strong_count(&left), ledger.live()), (4, 1));
+    drop(block);
+    assert_eq!((Rc::strong_count(&left), ledger.live()), (1, 0));
+}
+
+#[test]
+fn a_drop_that_panics_gives_the_block_back() {
+    let ledger = Ledger::default();
+    let left = Rc::new(Cell::new(0));
+    let mut rows = Filling::new(3, &ledger).unwrap();
+    for at in 0..3 {
+        let mut value = Fragile::new(&left);
+        value.bad = at == 1;
+        assert!(rows.push(value).is_ok());
+    }
+    assert!(catch_unwind(AssertUnwindSafe(|| drop(rows))).is_err());
+    assert_eq!((Rc::strong_count(&left), ledger.live()), (1, 0));
+}
+
+#[test]
+fn a_clone_has_memory_of_its_own() {
+    let ledger = Ledger::default();
+    let one = Block::repeat(4u32, 3, &ledger).unwrap();
+    let mut two = one.clone();
+    two[0] = 5;
+    assert_eq!(*one, [4, 4, 4]);
+    assert_eq!(*two, [5, 4, 4]);
+    assert_eq!(ledger.live(), 2);
+}

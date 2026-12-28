@@ -1,0 +1,36 @@
+[package]
+name = "fictionet-block"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "A fixed number of places from an allocator, whose refusal is an answer."
+license.workspace = true
+publish = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["allocator", "fallible", "embedded", "no-std"]
+
+[features]
+default = ["alloc"]
+# `clone`, which ends the program when memory runs out.
+alloc = []
+
+[package.metadata.docs.rs]
+all-features = true
+
+[lints.rust]
+dead_code = "deny"
+unused = { level = "deny", priority = -1 }
+missing_docs = "deny"
+unused_qualifications = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+unsafe_op_in_unsafe_fn = "deny"
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fictionet_model)", "cfg(kani)"] }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+nursery = { level = "deny", priority = -1 }
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
