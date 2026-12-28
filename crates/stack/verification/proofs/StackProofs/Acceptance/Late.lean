@@ -18,8 +18,10 @@ Neighbor Discovery's timers run out (RFC 4861 10, RFC 4862 5.4), and the first R
   from the last time it was sent or put off, or the last ACK of new data (RFC 6298 5), unless R2 was reached before
   it could (RFC 9293 3.8.3 (c));
 * a zero window is probed when it has stood for the retransmission timeout (RFC 9293 3.8.6.1,
-  SHLD-29), and again when the interval between probes is over (SHLD-30), and data that waits for a larger window goes when the override timeout, a second at
-  most, has passed since a segment came or a poll left it waiting (3.8.6.2.1);
+  SHLD-29), and again when the interval between probes is over (SHLD-30), unless R2 was reached before it could, and then the
+  connection ends when the probes' timer next expires (`ProbeStoppedByR2`);
+* data that waits for a larger window goes when the override timeout, a second at most, has passed since a segment came or a poll
+  left it waiting (3.8.6.2.1);
 * TIME-WAIT ends after two MSL (3.6.1), and a connection that was not the first to close ends when
   its FIN is acknowledged (3.10.7.4);
 * the time the user set for the connection ends it (3.10.8);
@@ -85,6 +87,22 @@ def spacedProbe (a : Agreed) (log : TcpEntries) : Rat :=
     let next : Rat := 2 * ((last - before : Nat) : Rat)
     last + tcpEndpointConfig.rto.cap.elim next (min next)
 
+/-- At `now` R2 has stopped the next window probe: R2 is reached for the probes, and the peer has not answered the last one. Then
+`R2Ok` of `rfc/tcp` lets no probe go, and the connection closes when the timer of the probes next expires: "When the number of
+transmissions of the same segment reaches a threshold R2 greater than R1, close the connection" (RFC 9293 3.8.3 (c)).
+
+So a probe that the layer below put off until R2 was reached is not late, but only until that expiry is due. The timer runs for the
+retransmission timeout from the last expiry, the one at which the probe was put off. That is `timerExpired` too
+while a probe before it is put off (`probePutOff`), for the retransmission timer has the retries of such a probe. An expiry at which
+R2 was reached already excuses nothing, for it should have closed the connection. -/
+def ProbeStoppedByR2 (a : Agreed) (log : TcpEntries) (now : Nat) : Prop :=
+  windowProbesAnswered a log = false ∧
+    (∃ r2, (windowThresholds tcpEndpointConfig log).2 = some r2 ∧ windowProbesReached a log now r2 = true) ∧
+    ∃ i t, (log[i]? = some (.probeExpired t) ∨
+        log[i]? = some (.timerExpired t) ∧ probePutOff a (log.take i) = true) ∧
+      (∀ r2, (windowThresholds tcpEndpointConfig (log.take i)).2 = some r2 → windowProbesReached a (log.take (i + 1)) t r2 = false) ∧
+      (now : Rat) < t + wholeRto tcpEndpointConfig.rto a (log.take (reactionEnd log i)) + 2
+
 /-- When something last went, came or was asked on the connection. -/
 def lastMoved (log : TcpEntries) : Nat :=
   (log.filterMap fun
@@ -110,6 +128,7 @@ inductive TcpLate (seen : Nat → TcpEntries → Prop) (c : Inc fictionet_interf
   | probe (since : Nat) (stood : HeldSince log since fun past => Waits c.agreed past ∧ zeroWindowRegime c.agreed (proj past) = true)
       (over : (since : Rat) + wholeRto tcpEndpointConfig.rto c.agreed log + 2 ≤ now)
       (spaced : spacedProbe c.agreed log + 2 ≤ now)
+      (may : ¬ ProbeStoppedByR2 c.agreed log now)
       (free : ¬ EcnHeld c.agreed log now) : TcpLate seen c log now
   /-- The timeout runs from a segment that came, or from a poll that left the data waiting. A call of the program has
   no time of its own: the record has it at the time of the last poll, however long ago that was. -/
@@ -121,7 +140,7 @@ inductive TcpLate (seen : Nat → TcpEntries → Prop) (c : Inc fictionet_interf
   | keepAlive (on : (keepAliveNow tcpEndpointConfig log).1 = true) (up : established c.agreed (proj log) = true)
       (idle : (sndState c.agreed (proj log)).una = (sndState c.agreed (proj log)).nxt ∧ queued c.agreed log = 0)
       (ends : (log.any fun | .user _ .close => true | _ => false) = false ∧ peerFinSeq c.agreed (proj log) = none)
-      (first : keepAlivesUnanswered c.agreed (proj log) = 0)
+      (first : keepAlivesUnanswered c.agreed log = 0)
       (over : lastMoved log + (keepAliveNow tcpEndpointConfig log).2 + 2 ≤ now) : TcpLate seen c log now
 
 /-- The connection should be over by `now`. No frame stands in the way of that. -/
