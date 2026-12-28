@@ -180,7 +180,9 @@ def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
   ShapeOk tr ∧ EntryTimesOk tr ∧ cfg.Valid ∧
   (cfgOf secret).timestampsForNew = cfg.timestampsForNew ∧
   ValidTrace cfgOf secret net tolPpm a (proj tr) ∧
-  RttClearOk cfg.rto a tr ∧ RetransmitTimingOkFor cfg.rto a tr (cfgOf secret).delayedPathMtuRetry ∧ TimeoutResendOk a tr ∧
+  RttClearOk cfg.rto a tr ∧
+  (RetransmitTimingOkFor cfg.rto a tr (cfgOf secret).delayedPathMtuRetry ∧ TimerExpiryOk cfg.rto a tr) ∧
+  TimeoutResendOk a tr ∧
   RttSamplesOk a tr ∧ RttPerRttOkWith cookie a tr ∧
   R1Ok cfg a tr ∧ R2Ok cfg a tr ∧ TimeoutCloseOk cfg a tr ∧ KeepAliveOk cfg a tr ∧
   CongestionRecordsOk (cfgOf secret) cfg.rto net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk cfg.rto a tr ∧

@@ -11,6 +11,7 @@ import TcpProtoSpec.Endpoint.TransmissionStalls
 import TcpProtoSpec.Endpoint.RetryClocks
 import TcpProtoSpec.Endpoint.RetryThresholds
 import TcpProtoSpec.Endpoint.TimeoutClose
+import TcpProtoSpec.Endpoint.TimerExpiry
 import TcpProtoSpec.Endpoint.KeepAlive
 import TcpProtoSpec.Endpoint.Congestion
 import TcpProtoSpec.Endpoint.CongestionRecords
@@ -64,11 +65,11 @@ after it answers the segment (`lastTrigger`).
 | 6298 §§2.2, 2.3, 4 | RTO from SRTT and RTTVAR, K = 4, the G floor | `rtoAfter`, `RtoProfile` |
 | 6298 §2.5 | A maximum RTO, if any, is at least 60 seconds | `EndpointConfig.Valid` |
 | 6298 §3; 9293 §3.8.1 (MUST-18) | Karn's algorithm; one measurement per RTT | `RttSamplesOk`, `RttPerRttOk` |
-| 6298 §5 | Never retransmit less than one RTO after the previous transmission | `RetransmitTimingOk` |
+| 6298 §5 | Never retransmit less than one RTO after the previous transmission | `RetransmitTimingOk`, `TimerExpiryOk` |
 | 6298 §5.5 | Back off the timer on expiry | `rtoStep`, `RetransmitTimingOk` |
 | 6298 §5.7 | Three seconds after a short SYN timeout | `rtoStep` |
 | 2018 §5.1 | After a timeout ignore prior SACK information | `TimeoutResendOk` |
-| 9293 §3.8.3 (MUST-20..23) | R1 negative advice, R2 close, SYN R2 at least three minutes | `R1Ok`, `R2Ok`, `TimeoutCloseOk` |
+| 9293 §3.8.3 (MUST-20..23) | R1 negative advice, R2 close, SYN R2 at least three minutes | `R1Ok`, `R2Ok`, `TimeoutCloseOk`, `TimerExpiryOk` |
 | 9293 §3.8.4 (MUST-24..29) | Keep-alives off by default, only when idle, two unanswered probes | `KeepAliveOk`, `TimeoutCloseOk` |
 | 9293 §3.8.6.1 (MUST-37) | Answered zero-window probes keep the connection open | `TimeoutCloseOk` |
 | 5681 §2 | Data stays within SND.UNA + min(cwnd, rwnd) | `CwndBoundOk` |

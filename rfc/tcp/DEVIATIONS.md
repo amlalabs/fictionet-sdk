@@ -83,6 +83,25 @@ Kinds:
   (`crates/layers/tcp/tests/suite/user_calls_and_settings.rs`).
 - **Goes away:** no.
 
+## The timeouts that count to R1 and R2 take the time of their backoffs
+
+- **Does:** for a data segment in an open window, `n` timeouts that count to R1
+  and R2 come no sooner than the backed-off RTOs of all but the first of them
+  take, counted from the start of the stall with the smallest RTO
+  (`TimeoutCountTakesTime`). It is asked neither of a SYN nor of the probes of a
+  closed window.
+- **RFC 9293 3.8.3 (a):** "R1 and R2 might be measured in time units or as a
+  count of retransmissions (with the current RTO and corresponding backoffs as a
+  conversion factor, if needed)."
+- **Kind:** Reads ("might" and "if needed" name no bound).
+- **Why:** Linux converts the count of a data segment with the smallest RTO
+  (`retransmits_timed_out` and `tcp_model_timeout` in `net/ipv4/tcp_timer.c`),
+  and uses the count alone for a SYN and for probes. It starts from its first
+  retransmission (`retrans_stamp`). Here the stall starts sooner, and an ACK that
+  opens the window starts it again but not the timer, so the first timeout has no
+  bound of this kind.
+- **Goes away:** no.
+
 ## Retransmit timer re-armed on every resend of SND.UNA
 
 - **Does:** every resend of the first unacknowledged octet, including a fast
