@@ -91,7 +91,7 @@ theorem places_fail_resolution6_ok (s : PLink) (now : U64) (addr : U128) (hinv :
     rw [hdrop, Std.bind_ok, Effect.Interface.places_cache_len_eq, Std.bind_ok]
     by_cases hlt : at_ < 8#usize
     · rw [ite_eq_left hlt]
-      obtain ⟨dl, hdl⟩ := places_active_at_ok_wrap (core.num.U64.saturating_add now s2.unreachable_ms)
+      obtain ⟨dl, hdl⟩ := places_active_at_ok_wrap (core.num.U64.saturating_add now 1#u64)
       have h8 : s2.nd.cache.to_slice.length = 8 := by
         simp [Slice.length, Array.val_to_slice, s2.nd.cache.property]
       obtain ⟨⟨failed, put⟩, hmut, _, _⟩ := LinkStationSend.ok_of_spec
@@ -102,7 +102,7 @@ theorem places_fail_resolution6_ok (s : PLink) (now : U64) (addr : U128) (hinv :
         dl (placesLinkInv_copy h2inv)
       change ∃ s', (do
         let self3 ← (do
-          let i2 ← lift (core.num.U64.saturating_add now s2.unreachable_ms)
+          let i2 ← lift (core.num.U64.saturating_add now 1#u64)
           let deadline ← discovery.active_at i2
           let (sl, back) ← Array.Insts.CoreConvertAsMutSlice.as_mut s2.nd.cache
           let (failed, put) ← Slice.index_mut_usize sl at_
