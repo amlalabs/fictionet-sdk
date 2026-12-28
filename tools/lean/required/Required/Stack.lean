@@ -1,4 +1,5 @@
 import RestsOnFoundations
+import StackProofs.OnePair.Delivers
 import StackProofs.Top.Accept.Final
 import StackProofs.Top.Glue.PollBareIpLoopbackOwnedSend
 import StackProofs.Top.Glue.PollNetTrace
@@ -12,11 +13,15 @@ import StackProofs.Top.HeadlineJoinConcrete
 /-! The release theorems of the library `stack`: each rests on Lean's
 foundations alone (`RestsOnFoundations`). The first is the final theorem, the
 whole stack as a program runs it (`StackAccept.ProgramMeetsRfc`), with the form of
-it that the proof reaches first. -/
+it that the proof reaches first. The next is for one connection between two hosts:
+what one program reads is the start of what the other wrote. -/
 
 #rests_on_foundations
   StackAccept.programMeetsRfc
   StackAccept.runMeetsRfc
+
+#rests_on_foundations
+  StackAccept.OnePair.pairDelivers
 
 #rests_on_foundations
   StackHeadlineJoin.stack_reach_joined_open_api

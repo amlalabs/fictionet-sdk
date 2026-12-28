@@ -34,6 +34,10 @@ more are said of them (`OnRecord`).
   rules ask that it is a new one of a passive OPEN alone. After an active OPEN of a name whose connection has ended, they would let the
   program read the octets left by the old connection as if they were of the new one.
 
+That the stack that runs meets this is `pairDelivers`, in `StackProofs/OnePair/Delivers.lean`: its records are such records
+(`hosts_on_record`), and what a call takes or only shows is the start of what the other program wrote (`reads_of_took`,
+`reads_of_shown`). A connection that has not begun has no octet (`TcpLayerReceiveGives.none_unbegun`).
+
 Not said: that what was written arrives; which connections belong together when ports and numbers are used again; when the reader is
 shown the end; and anything of a connection opened by a SYN cookie.
 
@@ -135,7 +139,7 @@ def begins {M : Type} : Entry M → Prop
 def Host.Begun (host : Host) (c : Conn) (i : Nat) : Prop := ∃ x ∈ host.log c i, begins x
 
 /-- Before the call `i` the program has `c` on the socket `h`: it opened that name there, `c` has begun, and no later connection of the
-name has. -/
+name has. It says no later one, and not the next one: the next may never begin, and one after it may. -/
 def Host.Holds (host : Host) (c : Conn) (h : sockets.TcpHandle) (i : Nat) : Prop :=
   (host.before i).1.nm h = some c.nm ∧ host.Begun c i ∧
     ∀ place later, c.place < place → (host.conns (tcpNameId c.nm))[place]? = some later → ¬ host.Begun ⟨c.nm, place, later⟩ i
