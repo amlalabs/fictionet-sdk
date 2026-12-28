@@ -1,6 +1,6 @@
 //! The entries: a row whose generation is spent is never named again, a
-//! removed socket's handle names nothing, and a room ends with the poll
-//! after it for good.
+//! removed socket's handle names nothing, a room ends with the poll
+//! after it for good, and a taken list of addresses brings what TCP owes.
 
 use fictionet_core::{Address, Cidr, DadSource, NdSource, PortSource};
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
@@ -11,8 +11,8 @@ use fictionet_layer_udp::{
 
 use super::tcp::SendError;
 use super::{
-    BindError, Capacities, Full, InvalidHandle, ListenEndpoint, SocketSet, TcpEntry, TcpHandle,
-    TcpMemory, TcpSockets, UdpEntry, UdpMemory,
+    BindError, Capacities, Endpoint, Full, InvalidHandle, ListenEndpoint, SocketSet, TcpEntry,
+    TcpHandle, TcpMemory, TcpSockets, UdpEntry, UdpMemory,
 };
 use crate::device::{Device, DeviceCapabilities, Medium};
 use crate::iface::InterfaceOf;
@@ -256,4 +256,29 @@ fn a_bind_reads_the_addresses_ip_holds() {
     iface.stack.ip.configure6(8, &[], 0);
     assert!(!iface.stack.holds_source(&address));
     assert_eq!(iface.bind_udp(&mut set, h, local), Err(BindError::NotLocal));
+}
+
+/// A CLOSE in SYN-SENT with text queued owes the user the report "Closing" (RFC 9293 section 3.10.4). A list of
+/// addresses that is taken pulls up what the layers owe, as a poll does, and so brings that report.
+#[test]
+fn a_list_of_addresses_brings_the_report_of_a_close() {
+    let mut set = set::<1, 0>();
+    let address = Address::v4(0x0a00_0001);
+    let mut iface = interface(address, 24);
+    let h = set.tcp.add().expect("a free row");
+    let remote = Endpoint {
+        address: Address::v4(0x0a00_0002),
+        port: 80,
+    };
+    let dial = set
+        .tcp
+        .connect(h, &mut iface, remote, ListenEndpoint::default());
+    assert_eq!(dial, Ok(()));
+    iface.poll(Instant::from_millis(8), &mut Wire, &mut set);
+    assert_eq!(set.tcp.send_slice(h, b"text"), Ok(4));
+    assert_eq!(set.tcp.close(h), Ok(()));
+    assert!(!set.tcp.reported);
+    let own = Cidr::new(address, 24).unwrap();
+    assert!(iface.set_ip_addrs(&[own], &mut set));
+    assert!(set.tcp.reported);
 }
