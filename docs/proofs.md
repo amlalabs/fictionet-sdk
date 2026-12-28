@@ -37,6 +37,33 @@ indexes out of bounds or loops for ever, on 32-bit and 64-bit machines. Three
 things are asked for: the device's own functions return, the device runs out of
 waiting frames, and the random stream for port numbers has bytes left.
 
+## One TCP connection between two hosts
+
+Two programs, each with its own network, talk over one TCP connection. What one
+program reads is the start of what the other wrote, in both directions and after
+every call: nothing out of order, twice, missing or made up. The network between
+them may lose, repeat, reorder and delay packets. The theorem is `pairDelivers`
+in [Delivers.lean](../crates/stack/verification/proofs/StackProofs/OnePair/Delivers.lean),
+and [OnePair.lean](../crates/stack/verification/proofs/StackProofs/Acceptance/OnePair.lean)
+has what it says.
+
+It is about one given connection on each host, and asks two things of them:
+
+- **They talk to each other.** Every segment that one end processes, the other
+  end sent in an earlier call. Resets, and segments that TCP drops, may come from
+  anywhere.
+- **No segment is too old.** From the call that sends a segment to the one that
+  processes it, neither end sends more than 2^30 bytes of new data. TCP's sequence
+  numbers have 32 bits and repeat, so they cannot tell a very old segment from a
+  new one.
+
+It does not say that the data arrives, when a program learns that the other end
+has finished, or which connections belong together when ports are used again. It
+does not cover a connection that was opened with a SYN cookie. An example in the
+proofs shows that both conditions can hold: the segments of a real run of two
+networks, with data in both directions and a lost segment that is sent again. Lean
+checks the logs we wrote from that run, not the run itself.
+
 ## What it does not cover
 
 **Other code.** The router, TLS, the other protocols, the C API, your device and
