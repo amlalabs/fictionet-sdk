@@ -594,6 +594,7 @@ where
             && !self.send.close_notify_sent
             && !self.send.failed
             && !self.lower.tx_failed
+            && !self.conn.is_handshaking()
             && self.pending_plain.is_none()
         {
             self.conn.send_close_notify();
@@ -654,7 +655,15 @@ where
             }
             return false;
         }
-        if !self.lower.tx_failed && (self.pending_plain.is_some() || self.conn.wants_write()) {
+        let peer_truncated_close =
+            wanted == DownEnd::Close && self.lower.rx_ended && self.pending_cipher.is_none();
+        let awaiting_close_notify = self.send.sealed
+            && !self.send.failed
+            && !self.send.close_notify_sent
+            && !peer_truncated_close;
+        if !self.lower.tx_failed
+            && (self.pending_plain.is_some() || self.conn.wants_write() || awaiting_close_notify)
+        {
             return false;
         }
         match wanted {
@@ -744,6 +753,7 @@ where
         let reported_wf = if self.lower.write_finished
             && !self.reports.write_finished
             && !self.send.failed
+            && self.send.close_notify_sent
             && self.down.end_queued
             && self.down_queue.is_empty()
             && !self.conn.wants_write()

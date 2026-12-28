@@ -1501,6 +1501,111 @@ fn pre_handshake_buffered_writes_deliver_after_handshake() {
     assert!(!tls.has_work());
 }
 
+#[test]
+fn pre_handshake_write_and_finish_deliver_before_close_notify() {
+    let (mut tls, mut client) = make_pair(default_config());
+    let payload = b"before-handshake-finish";
+    assert!(
+        send_upper(
+            &mut tls,
+            Command::Write {
+                span: Octets::new(payload.to_vec()),
+            },
+        )
+        .is_ok()
+    );
+    assert!(send_upper(&mut tls, Command::FinishWrite).is_ok());
+
+    assert!(
+        recv_lower(&mut tls).is_none(),
+        "no close_notify or FinishWrite may go down before the handshake finishes"
+    );
+    assert!(!tls.has_work());
+    assert!(recv_upper(&mut tls).is_none());
+
+    let (controls, client_got) = pump_direct(&mut tls, &mut client);
+    assert_eq!(client_got, payload);
+    assert_eq!(controls.len(), 1);
+    assert!(matches!(controls[0], Command::FinishWrite));
+    assert!(recv_upper(&mut tls).is_none());
+
+    let mut tmp = [0u8; 8];
+    assert_eq!(client.reader().read(&mut tmp).expect("eof"), 0);
+
+    assert!(send_lower(&mut tls, Event::WriteFinished).is_ok());
+    assert!(matches!(recv_upper(&mut tls), Some(Event::WriteFinished)));
+    assert!(recv_upper(&mut tls).is_none());
+}
+
+#[test]
+fn pre_handshake_write_and_close_deliver_before_close_notify() {
+    let (mut tls, mut client) = make_pair(default_config());
+    let payload = b"before-handshake-close";
+    assert!(
+        send_upper(
+            &mut tls,
+            Command::Write {
+                span: Octets::new(payload.to_vec()),
+            },
+        )
+        .is_ok()
+    );
+    assert!(send_upper(&mut tls, Command::Close).is_ok());
+
+    assert!(
+        recv_lower(&mut tls).is_none(),
+        "no close_notify or Close may go down before the handshake finishes"
+    );
+    assert!(!tls.has_work());
+    assert!(recv_upper(&mut tls).is_none());
+
+    let (controls, client_got) = pump_direct(&mut tls, &mut client);
+    assert_eq!(client_got, payload);
+    assert_eq!(controls.len(), 1);
+    assert!(matches!(controls[0], Command::Close));
+
+    let mut tmp = [0u8; 8];
+    assert_eq!(client.reader().read(&mut tmp).expect("eof"), 0);
+
+    assert!(send_lower(&mut tls, Event::WriteFinished).is_ok());
+    assert!(send_lower(&mut tls, Event::Closed).is_ok());
+    assert!(matches!(recv_upper(&mut tls), Some(Event::WriteFinished)));
+    assert!(matches!(recv_upper(&mut tls), Some(Event::Closed)));
+    assert!(recv_upper(&mut tls).is_none());
+}
+
+#[test]
+fn pre_handshake_close_disposes_after_peer_truncation() {
+    let (mut tls, _client) = make_pair(default_config());
+    assert!(
+        send_upper(
+            &mut tls,
+            Command::Write {
+                span: Octets::new(b"unsent".to_vec()),
+            },
+        )
+        .is_ok()
+    );
+    assert!(send_upper(&mut tls, Command::Close).is_ok());
+    assert!(recv_lower(&mut tls).is_none());
+
+    assert!(send_lower(&mut tls, Event::Ended(ReceiveEnd::Normal)).is_ok());
+    assert!(matches!(
+        recv_upper(&mut tls),
+        Some(Event::Ended(ReceiveEnd::Truncated))
+    ));
+    assert!(matches!(recv_lower(&mut tls), Some(Command::Close)));
+    assert!(recv_lower(&mut tls).is_none());
+
+    assert!(send_lower(&mut tls, Event::WriteFinished).is_ok());
+    assert!(
+        recv_upper(&mut tls).is_none(),
+        "WriteFinished must not surface when accepted writes never left"
+    );
+    assert!(send_lower(&mut tls, Event::Closed).is_ok());
+    assert!(matches!(recv_upper(&mut tls), Some(Event::Closed)));
+}
+
 #[derive(Clone)]
 struct ControlledMake {
     mode: Arc<std::sync::atomic::AtomicU8>,
