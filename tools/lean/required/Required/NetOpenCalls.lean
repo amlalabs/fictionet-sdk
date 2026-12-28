@@ -50,9 +50,9 @@ than `Full` leaves. -/
   NetCalls.bind_udp_with_names
   NetCalls.accept_stream
   NetCalls.accept_listener
-  NetAccept.deafNagle_refuted
-  NetAccept.forgets_refuted
-  NetAccept.noDelay_refuted
+  NetAccept.OptionsWrong.deafNagle_refuted
+  NetAccept.OptionsWrong.forgets_refuted
+  NetAccept.OptionsWrong.noDelay_refuted
   NetAccept.ownOptions_refuted
   NetAccept.alwaysCloses_refuted
   NetAccept.deafAccept_refuted

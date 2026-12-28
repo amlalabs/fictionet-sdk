@@ -10,7 +10,7 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
-namespace NetAccept
+namespace NetAccept.OptionsWrong
 
 def deafNagle : OptionCalls := { nativeOptions with nagle := fun o _ => ok o }
 def forgets : OptionCalls := { nativeOptions with tos := fun _ tos => ok { plainTcp with tos } }
@@ -30,4 +30,4 @@ theorem noDelay_refuted : ¬ OptionsMeet noDelay := fun meets => by
 #print axioms forgets_refuted
 #print axioms noDelay_refuted
 
-end NetAccept
+end NetAccept.OptionsWrong
