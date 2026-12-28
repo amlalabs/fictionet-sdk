@@ -41,7 +41,7 @@ private theorem not_begun : ¬ host.Begun c i ↔ Unbegun (host.log c i) := by
   rfl
 
 /-- The program has the connection on `h` when it has the name there and the connection is the last of the name that has begun. -/
-private theorem holds_iff {h : sockets.TcpHandle} : host.Holds c h i ↔
+theorem holds_iff {h : sockets.TcpHandle} : host.Holds c h i ↔
     (host.before i).1.nm h = some c.nm ∧ InPlace (host.conns (tcpNameId c.nm)) c.place c.inc (host.events c i) := by
   refine and_congr_right fun _ => and_congr (not_not.symm.trans (not_congr not_begun)) ?_
   exact forall₂_congr fun j y => imp_congr_right fun _ => imp_congr_right fun _ => not_begun (c := ⟨c.nm, j, y⟩)
@@ -75,6 +75,15 @@ private theorem took_nothing {xs : List TcpLayerTopJoin.LayerEvSettle} (bare : �
     have rest := ih (fun y here => bare y (List.mem_cons_of_mem _ here)) (done ++ [x])
     rcases bare x List.mem_cons_self with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact rest
 
+/-- Where only calls and answers cross TCP nothing comes from below. -/
+theorem nothing_below {s : Settings} {l es : List TcpLayerTopJoin.TcpSettleEv} {xs' xs : List TcpLayerTopJoin.LayerEvSettle}
+    (before : Kept (tcpRules o s) TcpLayerTopJoin.tcpReadingWithSettle l xs')
+    (after : Kept (tcpRules o s) TcpLayerTopJoin.tcpReadingWithSettle (l ++ es) (xs' ++ xs))
+    (bare : ∀ x ∈ xs, (∃ call, x = .above (.call call)) ∨ ∃ answer, x = .up (.answer answer)) :
+    (project es).flatMap TcpProtoSpec.HostCalls.CallsEv.below = [] :=
+  (TcpLayerTopJoin.base_below (config := s.tcp) (deviceMtu := s.mtu) (key := s.tcpKey) (cookieKey := none)).symm.trans
+    ((before.step after).1.trans (took_nothing bare _))
+
 open Classical in
 /-- **What a call did with octets is on the log of its connection.** -/
 theorem OnRecord.call_streams (on : OnRecord o run e ran host) (has : host.Has run.length c) {step : Step}
@@ -88,7 +97,7 @@ theorem OnRecord.call_streams (on : OnRecord o run e ran host) (has : host.Has r
   have before := kept_of_replay (on.replay i (Nat.le_of_lt within))
   have after := kept_of_replay (on.replay (i + 1) within)
   rw [is] at after
-  obtain ⟨below, above, up, -⟩ := before.step after
+  obtain ⟨-, above, up, -⟩ := before.step after
   have grown : host.tcp (i + 1) = host.tcp i ++ toHostLog (project more.tcpLog) := by
     simp only [Host.tcp, is, Records.and, project_append, toHostLog_append]
   obtain ⟨_, now_⟩ := after.allowed.1.1.1
@@ -100,18 +109,16 @@ theorem OnRecord.call_streams (on : OnRecord o run e ran host) (has : host.Has r
   have named := has.1
   rw [← whole, grown] at named
   rw [log_at grown, log_at (i := i) rfl]
-  by_cases poll : polls step.call = true
-  · obtain ⟨none_, wroteNone, tookNone⟩ := quiet_poll _ poll tells.1
+  by_cases sets : setsTcpClock step.call = true
+  · obtain ⟨none_, wroteNone, tookNone⟩ := quiet_of_sets _ sets tells.1
     have quiet := TcpTop.no_octets above (fun q here => userCalls_ne_nil here none_) (tcpNameId c.nm)
     rw [TcpTop.sent_without reads named has.2 (by rw [quiet.1]; rfl), TcpTop.received_without reads named has.2 (by rw [quiet.2]; rfl),
       wroteNone, tookNone]
     exact ⟨(List.append_nil _).symm, [], .nil, (List.append_nil _).symm⟩
-  have callsOnly := callsOnly (Bool.eq_false_of_not_eq_true poll)
+  have callsOnly := callsOnly (Bool.eq_false_of_not_eq_true sets)
   have moved := Tells.moved tells
   obtain ⟨answered, sent, taken⟩ := calls_octets c.nm callsOnly moved.answered
-  have still : (project more.tcpLog).flatMap TcpProtoSpec.HostCalls.CallsEv.below = [] :=
-    (TcpLayerTopJoin.base_below (config := host.settings.tcp) (deviceMtu := host.settings.mtu) (key := host.settings.tcpKey)
-      (cookieKey := none)).symm.trans (below.trans (took_nothing callsOnly _))
+  have still := nothing_below before after callsOnly
   cases moved with
   | nothing wroteNone tookNone bare =>
     obtain ⟨sends, takes⟩ := TcpTop.octets_in_order answered above up (tcpNameId c.nm)

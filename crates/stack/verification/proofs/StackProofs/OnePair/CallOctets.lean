@@ -12,7 +12,7 @@ TCP, each with its answer. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpName)
 open TcpProtoSpec.HostCalls (tcpNameId tcpNameId_inj tcpOcts)
-open TcpTop (CallsAnswered callsIn sentBy takenBy)
+open TcpTop (CallsAnswered callsIn sentBy octetsTaken)
 
 set_option autoImplicit false
 
@@ -165,10 +165,10 @@ theorem Moved.answered {call : ProgramCall} (moved : Moved g call calls) (q : fi
   | took _ _ _ _ _ _ _ _ receives => exact receives.quiet _
   | nothing _ _ bare => exact bare _
 
-/-- A poll makes no call of the user and moves none of the program's octets. -/
-theorem quiet_poll (call : ProgramCall) (poll : polls call = true) (tells : TellsTcp o s r step calls g told call) :
+/-- A call that sets TCP's clock makes no call of the user and moves none of the program's octets. -/
+theorem quiet_of_sets (call : ProgramCall) (sets : setsTcpClock call = true) (tells : TellsTcp o s r step calls g told call) :
     calls = [] ∧ wrote g.room call = none ∧ took call = none := by
-  cases call <;> first | exact ⟨tells, rfl, rfl⟩ | cases poll
+  cases call <;> first | exact ⟨tells, rfl, rfl⟩ | cases sets
 
 open Classical in
 /-- The octets that a call sent on `nm`. -/
@@ -188,7 +188,7 @@ theorem calls_octets (nm : TcpName) {xs : List TcpLayerTopJoin.LayerEvSettle}
     (answered : ∀ q, .unanswered q ∉ userCalls xs) :
     CallsAnswered xs ∧
       ((callsIn xs).flatMap fun c => sentBy (tcpNameId nm) (.inl c.1, .inl c.2)).flatten = tcpOcts ((userCalls xs).flatMap (sentIn nm)) ∧
-      ((callsIn xs).flatMap (takenBy (tcpNameId nm))).flatten = tcpOcts ((userCalls xs).flatMap (takenIn nm)) := by
+      ((callsIn xs).flatMap (octetsTaken (tcpNameId nm))).flatten = tcpOcts ((userCalls xs).flatMap (takenIn nm)) := by
   fun_induction userCalls xs with
   | case1 call data answer out rest ih =>
     obtain ⟨all, sent, taken⟩ := ih (fun x here => bare x (by simp [here])) fun q here => answered q (by simp [here])
@@ -197,7 +197,8 @@ theorem calls_octets (nm : TcpName) {xs : List TcpLayerTopJoin.LayerEvSettle}
     all_goals
       simp only [callsIn, List.flatMap_cons, List.flatten_append, sent, taken, tcpOcts, List.map_append]
       congr 1
-      cases call <;> cases answer <;> simp [sentBy, takenBy, userCallOf, sentIn, takenIn, same, tcpOcts] <;> split <;> simp_all
+      cases call <;> cases answer <;> simp [sentBy, octetsTaken, userCallOf, sentIn, takenIn, same, tcpOcts]
+      all_goals split <;> simp_all
   | case2 call data rest _ ih => exact (answered call List.mem_cons_self).elim
   | case3 e rest _ noCall ih =>
     obtain ⟨all, sent, taken⟩ := ih (fun x here => bare x (by simp [here])) answered

@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.OnePair
 import StackProofs.Acceptance.WrongRuns
 import TcpLayer.Top.Calls.EndRules
+import TcpLayer.Lemmas.ReceiveGives.LogOfCall
 import TcpLayer.Top.Join.RecordOpened
 import TcpTwoEnds.ByCalls
 
@@ -65,34 +66,16 @@ theorem Host.log_begins (host : Host) (c : Conn) (i : Nat) : host.log c i <+: en
     exact ⟨_, whole.symm⟩
   · exact List.nil_prefix
 
-/-- Before the first call it is empty: nothing is on record, the first connection of a name takes nothing over, and a later one
-begins after events of the first. -/
+/-- Before the first call nothing is on record. -/
+theorem OnRecord.events_start (on : OnRecord o run e ran host) (c : Conn) : host.events c 0 = 0 := by
+  rw [Host.events, Host.tcp, (replay_nil (show Replay o host.settings [] (host.before 0).1 (host.before 0).2 by
+    simpa [callsOf] using on.replay 0 (Nat.zero_le _))).2]
+  rfl
+
+/-- So the log of a connection is empty then. -/
 theorem OnRecord.log_start (on : OnRecord o run e ran host) (has : host.Has run.length c) : host.log c 0 = [] := by
-  have none_ : host.events c 0 = 0 := by
-    rw [Host.events, Host.tcp, (replay_nil (show Replay o host.settings [] (host.before 0).1 (host.before 0).2 by
-      simpa [callsOf] using on.replay 0 (Nat.zero_le _))).2]
-    rfl
-  obtain ⟨⟨first, rest, is, -, bare⟩, linked, -⟩ := on.reads.1 _ has.1
-  have at_ := has.2
-  unfold Host.log
-  dsimp only
-  rw [none_, is]
-  rw [is] at at_ linked
-  split
-  · rename_i begun
-    rcases place : c.place with _ | k
-    · rw [place] at at_
-      obtain rfl : first = c.inc := by simpa using at_
-      simp [bare, entries]
-    · rw [place] at at_ begun
-      cases rest with
-      | nil => simp at at_
-      | cons next rest =>
-        have ended := linked.1.1
-        have empty : first.own = [] := by simp [startOf] at begun; exact begun.1
-        simp [TcpProtoSpec.Conn.proto, TcpProtoSpec.Conn.log, bare, empty, entries, TcpProtoSpec.proj,
-          TcpProtoSpec.HostForm.ended_nil] at ended
-  · rfl
+  have none_ := TcpLayerReceiveGives.log_zero on.reads has.1 has.2
+  rwa [← on.events_start c] at none_
 
 end
 
