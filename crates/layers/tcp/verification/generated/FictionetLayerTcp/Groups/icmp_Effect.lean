@@ -24,6 +24,7 @@ namespace fictionet_layer_tcp
 @[discriminant isize]
 inductive icmp.Effect where
 | Kept : icmp.Effect
+| Advise : icmp.Effect
 | Abort : icmp.Effect
 
 /-- [fictionet_layer_tcp::icmp::{impl core::clone::Clone for fictionet_layer_tcp::icmp::Effect}::clone]:

@@ -85,7 +85,7 @@ def output.Conn.sent
         let b ← flight.Flight.has_retry self.flight
         if b
         then
-          if self.incarnation.send.next = self.incarnation.send.max
+          if built.plan.seq < self.incarnation.send.next
           then
             if self.incarnation.send.window > 0#u64
             then
@@ -199,7 +199,7 @@ def output.Conn.sent
           let b ← flight.Flight.has_retry self.flight
           if b
           then
-            if self.incarnation.send.next = self.incarnation.send.max
+            if built.plan.seq < self.incarnation.send.next
             then
               if self.incarnation.send.window > 0#u64
               then

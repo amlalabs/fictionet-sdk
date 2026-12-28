@@ -6,6 +6,8 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
+public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
+public import FictionetLayerTcp.Groups.flight_Flight_has_retry
 public import FictionetLayerTcp.Groups.flight_Flight_fin_needs_repair
 public import FictionetLayerTcp.Groups.flight_Flight_begin_retry
 public import FictionetLayerTcp.Groups.icmp_Limit
@@ -109,20 +111,45 @@ def icmp.Conn.icmp_error_with_quote
               coreconvertAsMutESliceRunInst self1.flight
               self1.incarnation.send.una self1.incarnation.send.max
               self1.incarnation.agreed.send_mss retry_fin
-          ok (icmp.Effect.Kept,
-            {
-              self1
-                with
-                incarnation :=
-                  {
-                    self1.incarnation
-                      with
-                      send := { self1.incarnation.send with fin := f },
-                      send_cold := sc
-                  },
-                owes := true,
-                flight := f1
-            })
+          let b3 ← flight.Flight.has_retry f1
+          if b3 && (self1.incarnation.retrans.retransmissions >=
+            conn.R1_RETRANSMISSIONS)
+          then
+            ok (icmp.Effect.Advise,
+              {
+                self1
+                  with
+                  incarnation :=
+                    {
+                      self1.incarnation
+                        with
+                        send := { self1.incarnation.send with fin := f },
+                        retrans :=
+                          {
+                            self1.incarnation.retrans
+                              with
+                              negative_advice_owed := true
+                          },
+                        send_cold := sc
+                    },
+                  owes := true,
+                  flight := f1
+              })
+          else
+            ok (icmp.Effect.Kept,
+              {
+                self1
+                  with
+                  incarnation :=
+                    {
+                      self1.incarnation
+                        with
+                        send := { self1.incarnation.send with fin := f },
+                        send_cold := sc
+                    },
+                  owes := true,
+                  flight := f1
+              })
         else ok (icmp.Effect.Kept, self1)
       | icmp.Reading.Hard =>
         let (s, abort) ←

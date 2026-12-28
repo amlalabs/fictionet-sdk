@@ -8,7 +8,6 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.arrive_ACK
@@ -45,171 +44,121 @@ def output.Conn.plan_path_retry
   assemble.Run)) (self : conn.Conn B E) :
   Result (Option output.Plan)
   := do
-  if self.incarnation.send.next != self.incarnation.send.max
+  if self.incarnation.ecn.timer_hold
   then ok none
   else
-    if self.incarnation.ecn.timer_hold
+    let (r, b) ←
+      match self.incarnation.congestion.recovery with
+      | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+      | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+      | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
+    if b
     then ok none
     else
-      if self.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS
-      then ok none
-      else
-        let (r, b) ←
-          match self.incarnation.congestion.recovery with
-          | congestion.Recovery.None => ok (congestion.Recovery.None, false)
-          | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
-          | congestion.Recovery.Timeout =>
-            ok (congestion.Recovery.Timeout, false)
-        if b
-        then ok none
-        else
-          let allowed ←
-            seq.min64 self.incarnation.send.window
-              self.incarnation.congestion.cwnd
-          let i ←
-            lift (core.num.U64.saturating_add self.incarnation.send.una
-              allowed)
-          let edge ← seq.min64 i self.incarnation.send.max
-          let b1 ←
-            match r with
-            | congestion.Recovery.None => ok false
-            | congestion.Recovery.Fast => ok false
-            | congestion.Recovery.Timeout => ok true
-          let (sc, edge1) ←
-            if b1
+      let allowed ←
+        seq.min64 self.incarnation.send.window self.incarnation.congestion.cwnd
+      let i ←
+        lift (core.num.U64.saturating_add self.incarnation.send.una allowed)
+      let edge ← seq.min64 i self.incarnation.send.next
+      let b1 ←
+        match r with
+        | congestion.Recovery.None => ok false
+        | congestion.Recovery.Fast => ok false
+        | congestion.Recovery.Timeout => ok true
+      let (sc, edge1) ←
+        if b1
+        then
+          do
+          let i1 ←
+            seq.max64 self.incarnation.send.una
+              self.incarnation.send_cold.timer_resent.end
+          let edge2 ← seq.min64 edge i1
+          ok (self.incarnation.send_cold, edge2)
+        else ok (self.incarnation.send_cold, edge)
+      let (f, fin) ←
+        match self.incarnation.send.fin with
+        | conn.Fin.None => ok (conn.Fin.None, none)
+        | conn.Fin.Queued => ok (conn.Fin.Queued, none)
+        | conn.Fin.Sent «at» =>
+          do
+          let b2 ← flight.Flight.retries_fin self.flight
+          let o ←
+            if b2
             then
               do
-              let i1 ←
-                seq.max64 self.incarnation.send.una
-                  self.incarnation.send_cold.timer_resent.end
-              let edge2 ← seq.min64 edge i1
-              ok (self.incarnation.send_cold, edge2)
-            else ok (self.incarnation.send_cold, edge)
-          let (f, fin) ←
-            match self.incarnation.send.fin with
-            | conn.Fin.None => ok (conn.Fin.None, none)
-            | conn.Fin.Queued => ok (conn.Fin.Queued, none)
-            | conn.Fin.Sent «at» =>
-              do
-              let b2 ← flight.Flight.retries_fin self.flight
-              let o ←
-                if b2
+              let i1 ← flight.Flight.impl.retry_at self.flight
+              if i1 <= «at»
+              then
+                if self.incarnation.send.una <= «at»
                 then
-                  do
-                  let i1 ← flight.Flight.impl.retry_at self.flight
-                  if i1 <= «at»
+                  if «at» < edge1
                   then
-                    if self.incarnation.send.una <= «at»
-                    then
-                      if «at» < edge1
-                      then
-                        let i2 ← «at» + 1#u64
-                        let (start, «end») ←
-                          assemble.Runs.first_hole
-                            coreconvertAsRefESliceRunInst
-                            coreconvertAsMutESliceRunInst self.sacked «at» i2
-                        if start < «end»
-                        then ok (some «at»)
-                        else ok none
-                      else ok none
+                    let i2 ← «at» + 1#u64
+                    let (start, «end») ←
+                      assemble.Runs.first_hole coreconvertAsRefESliceRunInst
+                        coreconvertAsMutESliceRunInst self.sacked «at» i2
+                    if start < «end»
+                    then ok (some «at»)
                     else ok none
                   else ok none
                 else ok none
-              ok (self.incarnation.send.fin, o)
-          let o ←
-            output.next_path_retry_hole coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self.flight self.sacked
-              self.incarnation.send.una edge1 self.incarnation.agreed.send_mss
-          match o with
-          | none =>
-            match fin with
-            | none => ok none
-            | some «at» =>
-              if self.incarnation.send.una <=
-                self.incarnation.congestion.recover
-              then
-                if «at» != self.incarnation.send.una
-                then ok none
-                else
-                  let i1 ← lift (arrive.ACK ||| arrive.FIN)
-                  ok (some { seq := «at», text := 0#u64, flags := i1 })
-              else
-                let i1 ← lift (arrive.ACK ||| arrive.FIN)
-                ok (some { seq := «at», text := 0#u64, flags := i1 })
-          | some p =>
-            let (start, «end») := p
-            if self.incarnation.send.una <= self.incarnation.congestion.recover
-            then
-              if start != self.incarnation.send.una
-              then ok none
-              else
-                let i1 ← lift (UScalar.cast .U64 self.send_buffer.len)
-                let i2 ← seq.sub0 start self.incarnation.send.una
-                let held ← seq.sub0 i1 i2
-                let i3 ← «end» - start
-                let i4 ← seq.min64 i3 held
-                let i5 ←
-                  output.Conn.data_mss coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                    coreconvertAsMutESliceRunInst
-                    {
-                      self
-                        with
-                        incarnation :=
-                          {
-                            self.incarnation
-                              with
-                              send := { self.incarnation.send with fin := f },
-                              congestion :=
-                                {
-                                  self.incarnation.congestion
-                                    with
-                                    recovery := r
-                                },
-                              send_cold := sc
-                          }
-                    }
-                let text ← seq.min64 i4 i5
-                if text = 0#u64
-                then ok none
-                else
-                  let plan ←
-                    output.Conn.plan_again coreconvertAsRefBSliceU8Inst
-                      coreconvertAsMutBSliceU8Inst
-                      coreconvertAsRefESliceRunInst
-                      coreconvertAsMutESliceRunInst
-                      {
-                        self
-                          with
-                          incarnation :=
-                            {
-                              self.incarnation
-                                with
-                                send := { self.incarnation.send with fin := f },
-                                congestion :=
-                                  {
-                                    self.incarnation.congestion
-                                      with
-                                      recovery := r
-                                  },
-                                send_cold := sc
-                            }
-                      } start text
-                  let b2 := core.option.Option.is_none fin
-                  if b2
-                  then
-                    let i6 ← lift (~~~ arrive.FIN)
-                    let i7 ← lift (plan.flags &&& i6)
-                    ok (some { plan with flags := i7 })
-                  else ok (some plan)
+              else ok none
+            else ok none
+          ok (self.incarnation.send.fin, o)
+      let o ←
+        output.next_path_retry_hole coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self.flight self.sacked
+          self.incarnation.send.una edge1 self.incarnation.agreed.send_mss
+      match o with
+      | none =>
+        match fin with
+        | none => ok none
+        | some «at» =>
+          if self.incarnation.send.una <= self.incarnation.congestion.recover
+          then
+            if «at» != self.incarnation.send.una
+            then ok none
             else
-              let i1 ← lift (UScalar.cast .U64 self.send_buffer.len)
-              let i2 ← seq.sub0 start self.incarnation.send.una
-              let held ← seq.sub0 i1 i2
-              let i3 ← «end» - start
-              let i4 ← seq.min64 i3 held
-              let i5 ←
-                output.Conn.data_mss coreconvertAsRefBSliceU8Inst
+              let i1 ← lift (arrive.ACK ||| arrive.FIN)
+              ok (some { seq := «at», text := 0#u64, flags := i1 })
+          else
+            let i1 ← lift (arrive.ACK ||| arrive.FIN)
+            ok (some { seq := «at», text := 0#u64, flags := i1 })
+      | some p =>
+        let (start, «end») := p
+        if self.incarnation.send.una <= self.incarnation.congestion.recover
+        then
+          if start != self.incarnation.send.una
+          then ok none
+          else
+            let i1 ← lift (UScalar.cast .U64 self.send_buffer.len)
+            let i2 ← seq.sub0 start self.incarnation.send.una
+            let held ← seq.sub0 i1 i2
+            let i3 ← «end» - start
+            let i4 ← seq.min64 i3 held
+            let i5 ←
+              output.Conn.data_mss coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
+                {
+                  self
+                    with
+                    incarnation :=
+                      {
+                        self.incarnation
+                          with
+                          send := { self.incarnation.send with fin := f },
+                          congestion :=
+                            { self.incarnation.congestion with recovery := r },
+                          send_cold := sc
+                      }
+                }
+            let text ← seq.min64 i4 i5
+            if text = 0#u64
+            then ok none
+            else
+              let plan ←
+                output.Conn.plan_again coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                   coreconvertAsMutESliceRunInst
                   {
@@ -225,38 +174,64 @@ def output.Conn.plan_path_retry
                               },
                             send_cold := sc
                         }
-                  }
-              let text ← seq.min64 i4 i5
-              if text = 0#u64
-              then ok none
-              else
-                let plan ←
-                  output.Conn.plan_again coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                    coreconvertAsMutESliceRunInst
+                  } start text
+              let b2 := core.option.Option.is_none fin
+              if b2
+              then
+                let i6 ← lift (~~~ arrive.FIN)
+                let i7 ← lift (plan.flags &&& i6)
+                ok (some { plan with flags := i7 })
+              else ok (some plan)
+        else
+          let i1 ← lift (UScalar.cast .U64 self.send_buffer.len)
+          let i2 ← seq.sub0 start self.incarnation.send.una
+          let held ← seq.sub0 i1 i2
+          let i3 ← «end» - start
+          let i4 ← seq.min64 i3 held
+          let i5 ←
+            output.Conn.data_mss coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              {
+                self
+                  with
+                  incarnation :=
                     {
-                      self
+                      self.incarnation
                         with
-                        incarnation :=
-                          {
-                            self.incarnation
-                              with
-                              send := { self.incarnation.send with fin := f },
-                              congestion :=
-                                {
-                                  self.incarnation.congestion
-                                    with
-                                    recovery := r
-                                },
-                              send_cold := sc
-                          }
-                    } start text
-                let b2 := core.option.Option.is_none fin
-                if b2
-                then
-                  let i6 ← lift (~~~ arrive.FIN)
-                  let i7 ← lift (plan.flags &&& i6)
-                  ok (some { plan with flags := i7 })
-                else ok (some plan)
+                        send := { self.incarnation.send with fin := f },
+                        congestion :=
+                          { self.incarnation.congestion with recovery := r },
+                        send_cold := sc
+                    }
+              }
+          let text ← seq.min64 i4 i5
+          if text = 0#u64
+          then ok none
+          else
+            let plan ←
+              output.Conn.plan_again coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
+                {
+                  self
+                    with
+                    incarnation :=
+                      {
+                        self.incarnation
+                          with
+                          send := { self.incarnation.send with fin := f },
+                          congestion :=
+                            { self.incarnation.congestion with recovery := r },
+                          send_cold := sc
+                      }
+                } start text
+            let b2 := core.option.Option.is_none fin
+            if b2
+            then
+              let i6 ← lift (~~~ arrive.FIN)
+              let i7 ← lift (plan.flags &&& i6)
+              ok (some { plan with flags := i7 })
+            else ok (some plan)
 
 end fictionet_layer_tcp

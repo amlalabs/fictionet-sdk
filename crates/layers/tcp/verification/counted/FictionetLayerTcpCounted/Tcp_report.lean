@@ -133,6 +133,7 @@ def Tcp.report
                 let b3 ←
                   match effect with
                   | icmp.Effect.Kept => _root_.Counted.C.pure false
+                  | icmp.Effect.Advise => _root_.Counted.C.pure false
                   | icmp.Effect.Abort => _root_.Counted.C.pure true
                 let row2 ←
                   if b3
@@ -144,15 +145,30 @@ def Tcp.report
                       memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                       row1
                   else _root_.Counted.C.pure row1
-                if row2.reports.pending
+                let b4 ←
+                  if row2.reports.pending
+                  then _root_.Counted.C.pure true
+                  else _root_.Counted.C.pure self.reports_owed
+                let b5 ←
+                  match effect with
+                  | icmp.Effect.Kept => _root_.Counted.C.pure false
+                  | icmp.Effect.Advise => _root_.Counted.C.pure true
+                  | icmp.Effect.Abort => _root_.Counted.C.pure false
+                if b5
                 then
                   let t := row_mut_back (some row2)
                   _root_.Counted.C.pure
-                    { self with rows := t, reports_owed := true, too_big := o2
+                    {
+                      self
+                        with
+                        rows := t,
+                        reports_owed := b4,
+                        advice_owed := true,
+                        too_big := o2
                     }
                 else
                   let t := row_mut_back (some row2)
-                  _root_.Counted.C.pure { self with rows := t, too_big := o2 }
+                  _root_.Counted.C.pure { self with rows := t, reports_owed := b4, too_big := o2 }
 
 theorem Tcp.report.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows

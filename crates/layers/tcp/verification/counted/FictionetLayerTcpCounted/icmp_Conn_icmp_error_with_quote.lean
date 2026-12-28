@@ -4,6 +4,7 @@ public import FictionetLayerTcp.Groups.icmp_Conn_icmp_error_with_quote
 import all FictionetLayerTcp.Groups.icmp_Conn_icmp_error_with_quote
 public import FictionetLayerTcpCounted.flight_Flight_begin_retry
 public import FictionetLayerTcpCounted.flight_Flight_fin_needs_repair
+public import FictionetLayerTcpCounted.flight_Flight_has_retry
 public import FictionetLayerTcpCounted.icmp_Conn_limit_segment
 public import FictionetLayerTcpCounted.icmp_Conn_report_icmp
 public import FictionetLayerTcpCounted.icmp_Conn_sent_unacknowledged
@@ -96,20 +97,45 @@ def icmp.Conn.icmp_error_with_quote
               coreconvertAsMutESliceRunInst self1.flight
               self1.incarnation.send.una self1.incarnation.send.max
               self1.incarnation.agreed.send_mss retry_fin
-          _root_.Counted.C.pure (icmp.Effect.Kept,
-            {
-              self1
-                with
-                incarnation :=
-                  {
-                    self1.incarnation
-                      with
-                      send := { self1.incarnation.send with fin := f },
-                      send_cold := sc
-                  },
-                owes := true,
-                flight := f1
-            })
+          let b3 ← flight.Flight.has_retry f1
+          if b3 && (self1.incarnation.retrans.retransmissions >=
+            conn.R1_RETRANSMISSIONS)
+          then
+            _root_.Counted.C.pure (icmp.Effect.Advise,
+              {
+                self1
+                  with
+                  incarnation :=
+                    {
+                      self1.incarnation
+                        with
+                        send := { self1.incarnation.send with fin := f },
+                        retrans :=
+                          {
+                            self1.incarnation.retrans
+                              with
+                              negative_advice_owed := true
+                          },
+                        send_cold := sc
+                    },
+                  owes := true,
+                  flight := f1
+              })
+          else
+            _root_.Counted.C.pure (icmp.Effect.Kept,
+              {
+                self1
+                  with
+                  incarnation :=
+                    {
+                      self1.incarnation
+                        with
+                        send := { self1.incarnation.send with fin := f },
+                        send_cold := sc
+                    },
+                  owes := true,
+                  flight := f1
+              })
         else _root_.Counted.C.pure (icmp.Effect.Kept, self1)
       | icmp.Reading.Hard =>
         let (s, abort) ←
@@ -172,6 +198,7 @@ theorem icmp.Conn.icmp_error_with_quote.up
   have := @fictionet_layer_tcp.Counted.icmp.Conn.limit_segment.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.fin_needs_repair.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.begin_retry.up
+  have := @fictionet_layer_tcp.Counted.flight.Flight.has_retry.up
   unfold fictionet_layer_tcp.icmp.Conn.icmp_error_with_quote icmp.Conn.icmp_error_with_quote
   count_walk
 
@@ -191,6 +218,7 @@ theorem icmp.Conn.icmp_error_with_quote.down
   have := @fictionet_layer_tcp.Counted.icmp.Conn.limit_segment.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.fin_needs_repair.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.begin_retry.down
+  have := @fictionet_layer_tcp.Counted.flight.Flight.has_retry.down
   unfold fictionet_layer_tcp.icmp.Conn.icmp_error_with_quote icmp.Conn.icmp_error_with_quote
   count_walk
 

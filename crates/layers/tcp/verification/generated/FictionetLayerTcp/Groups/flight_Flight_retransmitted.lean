@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.flight_PacketRun
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.flight_Flight_cancel_retry
 public import FictionetLayerTcp.Groups.flight_Flight_clear_groups
 public import FictionetLayerTcp.Groups.flight_RESENT
@@ -104,13 +105,17 @@ def flight.Flight.retransmitted
             else ok self2.pending_packet_end
           else ok self2.pending_packet_end
         else ok self2.pending_packet_end
+      let i2 ←
+        if start <= self2.retry_at
+        then seq.max64 self2.retry_at «end»
+        else ok self2.retry_at
       let s ←
         lift (Array.to_slice
           (Array.make 5#usize [
             «prefix», prefix_tail, sent, suffix_head, suffix
             ]))
       flight.Flight.replace_groups coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst { self2 with pending_packet_end := i1 }
-        first after1 s
+        coreconvertAsMutESliceRunInst
+        { self2 with retry_at := i2, pending_packet_end := i1 } first after1 s
 
 end fictionet_layer_tcp

@@ -11,6 +11,7 @@ public import FictionetLayerTcpCounted.flight_Flight_initialize_capacity
 public import FictionetLayerTcpCounted.flight_Flight_replace_groups
 public import FictionetLayerTcpCounted.flight_PacketRun_packet
 public import FictionetLayerTcpCounted.flight_PacketRun_single
+public import FictionetLayerTcpCounted.seq_max64
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -95,14 +96,18 @@ def flight.Flight.retransmitted
             else _root_.Counted.C.pure self2.pending_packet_end
           else _root_.Counted.C.pure self2.pending_packet_end
         else _root_.Counted.C.pure self2.pending_packet_end
+      let i2 ←
+        if start <= self2.retry_at
+        then seq.max64 self2.retry_at «end»
+        else _root_.Counted.C.pure self2.retry_at
       let s ←
         _root_.Counted.lift (lift (Array.to_slice
           (Array.make 5#usize [
             «prefix», prefix_tail, sent, suffix_head, suffix
             ])))
       flight.Flight.replace_groups coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst { self2 with pending_packet_end := i1 }
-        first after1 s
+        coreconvertAsMutESliceRunInst
+        { self2 with retry_at := i2, pending_packet_end := i1 } first after1 s
 
 theorem flight.Flight.retransmitted.up
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
@@ -118,6 +123,7 @@ theorem flight.Flight.retransmitted.up
   have := @fictionet_layer_tcp.Counted.flight.PacketRun.single.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.group.up
   have := @fictionet_layer_tcp.Counted.flight.PacketRun.packet.up
+  have := @fictionet_layer_tcp.Counted.seq.max64.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.replace_groups.up
   unfold fictionet_layer_tcp.flight.Flight.retransmitted flight.Flight.retransmitted
   count_walk
@@ -136,6 +142,7 @@ theorem flight.Flight.retransmitted.down
   have := @fictionet_layer_tcp.Counted.flight.PacketRun.single.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.group.down
   have := @fictionet_layer_tcp.Counted.flight.PacketRun.packet.down
+  have := @fictionet_layer_tcp.Counted.seq.max64.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.replace_groups.down
   unfold fictionet_layer_tcp.flight.Flight.retransmitted flight.Flight.retransmitted
   count_walk
