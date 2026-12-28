@@ -28,7 +28,7 @@ theorem wake_reads {host : Tcp M B G C O} {other : C}
       Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake tcp
         { host with rows := other, device_mtu := mtu } := by
   rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.layer_wake_eq]
-  exact TcpLayerWake.earliest_reads same ⟨rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩, Iff.rfl⟩
+  exact TcpLayerWake.earliest_reads same ⟨rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩, Iff.rfl⟩
 
 /-- A table that reads the same gives the same deadline. -/
 theorem wake_rows {host : Tcp M B G C O} {other : C} (same : RowsAgree rowOps host.rows other) :

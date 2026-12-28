@@ -167,7 +167,7 @@ theorem choose_rows_cold_loop_silent_le (laws : TcpStorageLaws mem) :
                 seen1 = ok (o, s1) := by
               dsimp [nextAt]; split at hloop <;> (rename_i he; simp only [he, ↓reduceIte]; exact hloop)
             have hfr3 : TcpLayerColdWalk.OfferFrame (TcpLayerStepClock.clockAt now) s s3 :=
-              TcpLayerColdWalk.OfferFrame.of_same hfr2.nothing rfl rfl rfl rfl
+              TcpLayerColdWalk.OfferFrame.of_same hfr2.nothing rfl rfl rfl rfl rfl
             obtain ⟨hb4, f4⟩ := ih s3 s1 now count nextAt seen1 o (by omega) hcnt3
               (fun _ => hnext_lt) (far_of_frame hfr3 hfar) huv3 hloop'
             rw [hb3] at hb4

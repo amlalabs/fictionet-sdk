@@ -2,6 +2,7 @@ import TcpLayer.Top.CallForm.OwedEncodes
 import TcpLayer.Top.Calls.Relation
 import TcpLayer.Top.Wake.PutOff
 import TcpLayer.Top.Wake.PutOffOnly
+import TcpLayer.Top.Wake.Rests
 
 /-! # The first reset a host owes, on its record
 
@@ -27,6 +28,13 @@ def GoesOver (network : fictionet_proto_tcp.segment.Network) (tos : U8) : Queued
   | .reply a _ _ => a.destination = localAddrOf network ∧ a.source = remoteAddrOf network ∧ tos = 0#u8
   | .conn source destination _ more =>
     source = localAddrOf network ∧ destination = remoteAddrOf network ∧ tos.val = 4 * more.diffserv
+
+/-- A host at rest that owes a reset had the first one put off, at the time it rests. -/
+theorem RestsAt.reset_put_off {t : Nat} (rests : RestsAt mem s t) (owes : 0 < s.owed_len.val) :
+    s.clock.val = t ∧ ResetPutOff s :=
+  have put := TcpEffect.owed_bit_of_chosen (owes.trans_le rests.owed)
+  have at_ := rests.putOff (mask_of_owed put)
+  ⟨at_.1, at_.2.symm, put⟩
 
 /-- The first native reply and the first recorded reply have the same path. -/
 theorem TcpRel.first_reply_path (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)

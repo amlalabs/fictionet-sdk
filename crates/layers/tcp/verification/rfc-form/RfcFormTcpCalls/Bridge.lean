@@ -627,7 +627,8 @@ theorem drainReplies_owedFrom (t : Nat) (q : List QueuedReply) (ab : List (Nat �
   induction q with
   | nil => rfl
   | cons x rest ih =>
-    cases x <;> simp only [drainReplies, List.map_cons, owedFrom, owedStep, and_self, ↓reduceIte] <;> exact ih
+    cases x <;> simp only [drainReplies, List.map_cons, owedFrom, owedStep, takeOldestTo, QueuedReply.remote,
+      and_self, ↓reduceIte] <;> exact ih
 
 theorem drainAborts_owedFrom (t : Nat) (ab : List (Nat × QueuedReply)) :
     owedFrom ⟨[], ab⟩ (drainAborts (Message := Message) t ab) = some OwedState.empty := by
@@ -636,8 +637,8 @@ theorem drainAborts_owedFrom (t : Nat) (ab : List (Nat × QueuedReply)) :
   | cons p rest ih =>
     rcases p with ⟨nm, item⟩
     cases item <;>
-      simp only [drainAborts, owedFrom, owedStep, List.find?, beq_self_eq_true, ↓reduceIte,
-        eraseFirstAbort, List.nil_append, and_self] <;>
+      simp only [drainAborts, owedFrom, owedStep, takeOldestTo, QueuedReply.remote, List.find?,
+        beq_self_eq_true, ↓reduceIte, eraseFirstAbort, List.nil_append, and_self] <;>
       exact ih
 
 theorem drainReports_owedFrom (t : Nat) (st : OwedState) (prs : List (Nat × Report)) :

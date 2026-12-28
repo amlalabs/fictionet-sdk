@@ -11,8 +11,8 @@ import TcpLayer.Top.CallForm.HostNoConn
 
 /-! # The relation `tcp_meets_rfc_quiet_of_rows` keeps
 
-`topRel`: the rows stay closed, no report is owed, the only deferral is the owed-reset
-queue's, the queue matches the log's owed replies (`QueueMatch`), the log's host events
+`topRel` (`ClosedHost`): the rows stay closed, no report is owed, the only deferral is the
+owed-reset queue's, the queue matches the log's owed replies (`QueueMatch`), the log's host events
 name no connection (`HostNoConnOk`), its times do not decrease, the clock stays within
 the log, and the log is kept against what crossed (`Kept`).
 
@@ -43,6 +43,37 @@ theorem RowsUntagged.of_reads {mem : memory.Memory M Bf Rn Rw Ow} {before after 
     (untagged : RowsUntagged mem before) : RowsUntagged mem after :=
   fun i row read => untagged i row ((reads i).symm.trans read)
 
+/-- What a host of closed rows put off: nothing, or owed resets before the clock's ceiling. -/
+def OwedPutOff (s : Tcp M Bf Rn Rw Ow) : Prop :=
+  s.deferred_mask = 0#u8 ∨
+    (s.deferred_mask = DEFERRED_OWED ∧ 0 < s.owed_len.val ∧ s.deferred_at.val < seq.FAR.val - 1)
+
+/-- A host whose rows are all closed and whose queue is the log's replies `q`. -/
+structure ClosedHost (mem : memory.Memory M Bf Rn Rw Ow)
+    (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
+      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (cap : Nat) (n : Usize) (s₀ : Tcp M Bf Rn Rw Ow)
+    (rfc : Rfc (TcpProtoSpec.HostCalls.CallsEv Msg) (TcpProtoSpec.HostCalls.CallsBelow Msg)
+      TcpProtoSpec.HostForm.Up TcpProtoSpec.HostForm.Above TcpProtoSpec.HostForm.Down)
+    (rd : Reading (TcpProtoSpec.HostCalls.CallsBelow Msg) TcpProtoSpec.HostForm.Up
+      TcpProtoSpec.HostForm.Above TcpProtoSpec.HostForm.Down
+      (Took Bl Nr) (Told Ab Empty Nr) (Asked fictionet_core.layer.NoUnit Ur Empty) (Item Rd Rf))
+    (rowsOk : Rw → Prop)
+    (q : List TcpProtoSpec.HostCalls.QueuedReply) (s : Tcp M Bf Rn Rw Ow)
+    (l : List (TcpProtoSpec.HostCalls.CallsEv Msg))
+    (h : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Empty Empty Nr)) : Prop where
+  rows : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows
+  reports : s.reports_owed = false
+  putOff : OwedPutOff s
+  queue : QueueMatch lw cap s q
+  owed : TcpProtoSpec.HostCalls.owedState l = some { replies := q, aborts := [] }
+  pending : TcpProtoSpec.HostCalls.pendingReports l = some []
+  ordered : TcpProtoSpec.HostCalls.NonDecreasing l
+  noConn : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l)
+  clock : s.clock.val ≤ max (rfc.latest l) s₀.clock.val ∧ rfc.latest l < seq.FAR.val
+  rowsHold : rowsOk s.rows
+  kept : Kept rfc rd l h
+
 /-- The relation `tcp_meets_rfc_quiet_of_rows` keeps between the host, the RFC log and what crossed. -/
 abbrev topRel (mem : memory.Memory M Bf Rn Rw Ow)
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
@@ -56,18 +87,7 @@ abbrev topRel (mem : memory.Memory M Bf Rn Rw Ow)
     (rowsOk : Rw → Prop) :
     Tcp M Bf Rn Rw Ow → List (TcpProtoSpec.HostCalls.CallsEv Msg) →
       List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Empty Empty Nr) → Prop :=
-  fun s l h =>
-    ∃ q,
-      ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows ∧
-      s.reports_owed = false ∧
-      (s.deferred_mask = 0#u8 ∨ (s.deferred_mask = DEFERRED_OWED ∧ 0 < s.owed_len.val)) ∧
-      QueueMatch lw cap s q ∧
-      TcpProtoSpec.HostCalls.owedState l = some { replies := q, aborts := [] } ∧
-      TcpProtoSpec.HostCalls.pendingReports l = some [] ∧
-      TcpProtoSpec.HostCalls.NonDecreasing l ∧
-      HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l) ∧
-      (s.clock.val ≤ max (rfc.latest l) s₀.clock.val ∧ rfc.latest l < seq.FAR.val) ∧
-      rowsOk s.rows ∧ Kept rfc rd l h
+  fun s l h => ∃ q, ClosedHost mem lw cap n s₀ rfc rd rowsOk q s l h
 
 /-- The relation reads no stashed cookie MTU. -/
 theorem topRel_cookie_ack_mtu (mem : memory.Memory M Bf Rn Rw Ow)
@@ -84,8 +104,8 @@ theorem topRel_cookie_ack_mtu (mem : memory.Memory M Bf Rn Rw Ow)
     {rowsOk : Rw → Prop}
     (H : topRel mem lw cap n s₀ rfc rd rowsOk s l h) :
     topRel mem lw cap n s₀ rfc rd rowsOk { s with cookie_ack_mtu := c } l h := by
-  obtain ⟨q, h1, h2, h3, h4, rest⟩ := H
-  exact ⟨q, h1, h2, h3, (by cases h4; constructor <;> assumption), rest⟩
+  obtain ⟨q, host⟩ := H
+  exact ⟨q, { host with queue := host.queue.frame rfl rfl rfl }⟩
 
 /-- A log the form allows meets its last two rules. -/
 theorem last_of_kept {Secret : Type}

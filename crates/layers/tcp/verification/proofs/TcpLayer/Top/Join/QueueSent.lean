@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.OldestTo
 import TcpLayer.Top.Join.DebtsNamed
 
 /-! # Where a segment that TCP hands down comes from
@@ -41,7 +42,7 @@ private theorem one_event {before after : OwedState} {e : CallsEv Message}
       s ∈ segmentsOf ((toHostLog [e]).flatMap HostEv.down) ∨ s ∈ (allOwed before).map queuedSegment) := by
   cases e <;> simp only [HostCalls.owedStep] at step <;> (repeat' split at step) <;> cases step <;>
     simp [toHostLog, CallsEv.down, HostEv.down, Tagged.down, Ev.down, allOwed, segmentsOf, IsRefused, *] <;>
-    grind [queuedSegment, mem_of_erased]
+    grind [queuedSegment, mem_of_erased, → mem_of_takeOldestTo]
 
 /-- **A segment that goes down in `log`** is in the host's log of it, or was owed before it. -/
 theorem sent_or_queued {log : List (CallsEv Message)} {e : CallsEv Message} (whole : ¬ IsRefused e)

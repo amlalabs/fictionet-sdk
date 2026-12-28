@@ -26,7 +26,8 @@ theorem tcp_unsent_work (laws : TcpStorageLaws mem) {s : fictionet_layer_tcp.Tcp
     (why : fictionet_interface_datagrams.SendRefusal) {F R : Nat}
     (hF : ∀ i row, SlotSome mem s' i row → flightPlaces (runsLaw laws) row.flight ≤ F)
     (hR : ∀ i row, SlotSome mem s' i row → ((runsLaw laws).view row.sacked.rows).length ≤ R) :
-    ∃ s'' w, (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s' now why).run = ok (s'', w) ∧ w ≤ unsentBound F R := by
+    ∃ s'' w, (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s' now why).run = ok (s'', w) ∧
+      w ≤ unsentBound ((owedLaw laws).view s'.owed).length F R := by
   have meets := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus mem laws.buf laws.runs
     laws.rows laws.owed config key (cookieKey := cookieKey) (deviceMtu := deviceMtu)
   obtain ⟨o, s₁, es, run, kept, -, chosen, -⟩ := meets.prepare now inv

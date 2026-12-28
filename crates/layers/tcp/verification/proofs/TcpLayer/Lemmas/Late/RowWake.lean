@@ -78,7 +78,7 @@ theorem wake_row (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
   have masked (bit : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) :
       ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true :=
     bne_iff_ne.mpr (queue.deferred_rows_sync ⟨i, row, slot, live, bit⟩)
-  simp only [TcpEffect.Tcp.earliest_eq, lift, bind_ok] at run
+  rw [TcpEffect.Tcp.earliest_eq] at run
   split at run
   · exact atZero (ok_inj run).symm
   by_cases putOff : (s.deferred_mask != 0#u8) = true

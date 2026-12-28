@@ -21,32 +21,12 @@ variable {M B G C O : Type} {tcp : memory.Memory M B G C O}
 local notation "rowOps" => tcp.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 local notation "Host" => Tcp M B G C O
 
-theorem tcp_take_owed_rows {s next : Host} {owed : Owed}
-    (run : Tcp.take_owed tcp s = ok (owed, next)) (other : C) :
-    Tcp.take_owed tcp { s with rows := other } = ok (owed, { next with rows := other }) := by
-  rw [TcpEffect.Tcp.take_owed_eq] at run ⊢
-  obtain ⟨_, places, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, lookup, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, advanced, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, shrank, run⟩ := Library.bind_ok_inv run
-  simp only [places, lookup, advanced, shrank, Std.bind_ok, lift]
-  simp only [Std.bind_ok, lift] at run
-  split at run
-  · rename_i nondeferred
-    rw [ite_eq_left nondeferred]
-    cases Library.ok_inj run
-    rfl
-  · rename_i deferred
-    rw [ite_eq_right deferred]
-    cases Library.ok_inj run
-    rfl
-
 private theorem write_reset_rows {s next : Host} {out bytes : Slice U8}
     (run : Tcp.write_reset tcp s out = ok (next, bytes)) (other : C) :
     Tcp.write_reset tcp { s with rows := other } out = ok ({ next with rows := other }, bytes) := by
   rw [TcpEffect.Tcp.write_reset_eq] at run ⊢
   obtain ⟨⟨owed, rest⟩, take, run⟩ := Library.bind_ok_inv run
-  have takeOther := tcp_take_owed_rows take other
+  have takeOther := TcpEffect.Tcp.take_owed_rows other take
   rw [takeOther, Std.bind_ok, uncurry_apply_pair]
   obtain ⟨_, absent, run⟩ := Library.bind_ok_inv run
   rw [absent, Std.bind_ok]

@@ -167,13 +167,14 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
   unfold SegmentsPutOff
   cases went with
   | Sent =>
-    have sent {plan host} (prepare : (tcpLayer tcpMem).prepare s.sockets.tcp.host s.ifaceState.stack.last_now =
-        ok (plan, host)) (wrote : after.sockets.tcp.host = host ∨ ∃ now room out,
+    have sent {header host} (prepare : (tcpLayer tcpMem).prepare s.sockets.tcp.host s.ifaceState.stack.last_now =
+        ok (some header, host)) (wrote : after.sockets.tcp.host = host ∨ ∃ now room out,
           (tcpLayer tcpMem).emit host now room = ok (after.sockets.tcp.host, out)) :
         SegmentsPutOff p t.val (WaitsNow after.ifaceState.stack t) after.sockets := by
       rcases wrote with same | ⟨_, _, _, wrote⟩
       · unfold SegmentsPutOff; rw [same]; exact prepared prepare
-      · exact TcpTop.PutOffOnly.emit laws (prepared prepare) wrote
+      · obtain ⟨_, _, _, offers, -⟩ := offered prepare
+        exact TcpTop.PutOffOnly.emit laws (prepared prepare) offers wrote
     cases isIp with
     | true =>
       obtain ⟨_, _, _, _, _, _, _, prepare, -, -, -, emit, -⟩ := tcp_ip_step_sent_operations p.driver p.tcp p.udp ran

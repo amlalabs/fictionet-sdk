@@ -35,6 +35,7 @@ abbrev Tcp.fresh (config : memory.Config) (rows : Rw) (owed : Ow) (key : Array S
   { rows, owed, key
     owed_start := 0#usize
     owed_len := 0#usize
+    owed_behind := 0#usize
     cookies := none
     cookie_sent_at := none
     cookie_ack_mtu := 0#u32
@@ -127,6 +128,7 @@ theorem Tcp.new_eq
                   owed := arenas.owed,
                   owed_start := 0#usize,
                   owed_len := 0#usize,
+                  owed_behind := 0#usize,
                   key,
                   cookies := none,
                   cookie_sent_at := none,

@@ -279,7 +279,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
           by rw [hs.owed_len, hs.owed_start, hs.owed]; exact hk1, hnd, ?_, ?_⟩
         deferred_rows_sync := ?_
         deferred_row_logged := ?_, deferred_timers := ?_
-        deferred_owed_imp := by rw [hs.deferred_mask, hs.owed_len]; exact hq.deferred_owed_imp
+        deferred_owed_imp := by rw [hs.deferred_mask, hs.owed_len, hs.deferred_at]; exact hq.deferred_owed_imp
         deferred_mask_bits := by rw [hs.deferred_mask]; exact hq.deferred_mask_bits
         deferred_at_far := by rw [hs.deferred_mask, hs.deferred_at]; exact hq.deferred_at_far
         reports_owed_sound := ?_

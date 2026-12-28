@@ -2,11 +2,14 @@ import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU3
 import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Effect.Output.ArmDeferredFirst
 import TcpWork.Calls.AliveConnPutOff
+import TcpWork.Calls.TcpTakeOwed
+import TcpWork.Hosts.StepClockRows
 
 /-! # Work of `deferred`
 
 The clock stepped, the chosen row's first segment and the text it holds back timed, and its segment put off
-(`alive.Conn.put_off.work`), a fixed number of steps. A row whose first segment is put off now starts no wait for
+(`alive.Conn.put_off.work`), a fixed number of steps. An owed reset is put off in fewer, or at the last clock taken
+from the ring's `O` places (`Tcp.take_owed.work`). A row whose first segment is put off now starts no wait for
 text, so the two timers together take the steps of one (`arm_then_wait`). -/
 
 open Aeneas Aeneas.Std Result Counted
@@ -50,9 +53,16 @@ private theorem arm_then_wait (row : conn.Conn B E) (plan : output.Plan) (now : 
       rfl
 end
 
-theorem Tcp.deferred.work {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (self : Tcp M Bf Rn Rw Ow) (now : Std.U64) :
-    Bounded (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem self now) 64 := by
+theorem Tcp.deferred_chosen.work {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (self : Tcp M Bf Rn Rw Ow) {O : Nat}
+    (hO : ∀ places back, mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut self.owed = ok (places, back) →
+      places.length ≤ O)
+    (now : Std.U64) :
+    Bounded (Tcp.deferred_chosen mem self now) (63 + 6 * O) := by
+  have places : ∀ e s1 c, (Tcp.step_clock mem self now).run = ok ((e, s1), c) →
+      ∀ places back, mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut s1.owed = ok (places, back) →
+        places.length ≤ O :=
+    fun e s1 c stepped => Tcp.step_clock_owed mem self now e s1 c stepped ▸ hO
   have mark := @alive.Conn.put_off.work Bf Rn
   obtain ⟨timed, bounded, joined⟩ : ∃ timed : conn.Conn Bf Rn → output.Plan → Std.U64 → C (conn.Conn Bf Rn),
       (∀ row plan now, Bounded (timed row plan now) 38) ∧
@@ -64,9 +74,17 @@ theorem Tcp.deferred.work {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst armed) rest) = C.bind (timed row plan now) rest :=
     ⟨_, arm_then_wait _ _ _ _, fun _ _ _ _ => (c_bind_assoc _ _ _).symm⟩
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred Tcp.deferred_chosen
+  unfold Tcp.deferred_chosen
   generalize @alive.Conn.put_off Bf Rn = put at mark ⊢
   simp only [joined]
   bound_done
+
+theorem Tcp.deferred.work {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (self : Tcp M Bf Rn Rw Ow) {O : Nat}
+    (hO : ∀ places back, mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut self.owed = ok (places, back) →
+      places.length ≤ O)
+    (now : Std.U64) :
+    Bounded (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem self now) (64 + 6 * O) :=
+  (Bounded.bind_tick (Tcp.deferred_chosen.work mem self hO now)).mono (by omega)
 
 end fictionet_layer_tcp.Counted

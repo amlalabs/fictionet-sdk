@@ -35,11 +35,11 @@ theorem QuietAt.first_waiting_reset (at_ : QuietAt m next seen begun mid after m
   have clock : mid.sockets.tcp.host.clock.val ≤ mid.ifaceState.stack.last_now.val :=
     (TcpTop.clock_grows past (at_.rest.tcpLog ▸ stood.with_.reached.tcp.1)).trans (time ▸ stood.tcp_clock)
   obtain ⟨_, t, tick, rests⟩ := at_.tcp
-  have mask := (rests.owed.resolve_left (fun empty => by rw [empty] at nonempty; exact (Nat.lt_irrefl 0) nonempty)).2
-  obtain ⟨clockAt, deferred⟩ := rests.putOff (TcpTop.mask_of_owed mask)
+  obtain ⟨clockAt, put⟩ := rests.reset_put_off nonempty
   have same := UScalar.eq_of_val_eq (Nat.le_antisymm clock (tick.trans_eq clockAt.symm))
   have all := at_.paths.waits _ clock
-  obtain ⟨head, first, waiting⟩ := all.reset mask ⟨TcpTop.mask_of_owed mask, congrArg (fun time : U64 => time.val) deferred, le_rfl⟩
+  obtain ⟨head, first, waiting⟩ := all.reset put.2
+    ⟨TcpTop.mask_of_owed put.2, congrArg (fun time : U64 => time.val) put.1.symm, le_rfl⟩
   obtain ⟨other, st, q, tail, native, recorded, replies⟩ := TcpTop.TcpRel.first_reply_of_nonempty rel nonempty
   obtain rfl := TcpTop.reply_head_unique first native
   have path := TcpTop.TcpRel.first_reply_path rel native (all.plain.owed _ first.owes).1 recorded replies

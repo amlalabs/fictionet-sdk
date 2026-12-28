@@ -16,9 +16,9 @@ import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Lemmas.Host.SendOfOwedOk
-import TcpLayer.Lemmas.Queue.ChooseLenQueue
+import TcpLayer.Lemmas.Queue.ChooseFirst
 import TcpLayer.Effect.Tcp.Constants
-import TcpLayer.Effect.Tcp.OwedWireLen
+import TcpLayer.Effect.Tcp.OwedAt
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Effect.Tcp.LayerPrepare
 
@@ -79,34 +79,18 @@ local notation "tcpTakes " a:max =>
 and no deferrals are pending (`s.deferred_mask = 0`), `prepare` immediately
 answers that reset (`OwesPrepare`). -/
 theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
-    (hq : TcpLayerQueue.HostOk lw s) (hpos_val : 0 < s.owed_len.val)
+    (ring : TcpLayerTopInv.OwedRing lw s) (owing : 0 < s.owed_len.val)
     (hdef : s.deferred_mask = 0#u8) :
     Machines.Calls.OwesPrepare (tcpTakes mem) s now := by
-  have hpos : s.owed_len > 0#usize := by
-    show (0#usize).val < s.owed_len.val
-    simp; omega
-  obtain ⟨o, ho, -⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hq.1)
-  let s1 : Tcp M Bf Rn Rw Ow := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s
-  have hsc : Tcp.step_clock mem s (TcpLayerStepClock.clockAt now) = ok (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock, s1) := by
-    rw [TcpLayerStepClock.step_clock_ite, TcpLayerStepClock.clockAt_clockAt]
-    by_cases hgt : TcpLayerStepClock.clockAt now > s.clock <;> simp [s1, hgt]
-  have hs1_owed : s1.owed = s.owed := by dsimp [s1]; split <;> rfl
-  have hs1_start : s1.owed_start = s.owed_start := by dsimp [s1]; split <;> rfl
-  have hs1_len : s1.owed_len = s.owed_len := by dsimp [s1]; split <;> rfl
-  have hs1_def : s1.deferred_mask = s.deferred_mask := by dsimp [s1]; split <;> rfl
-  have hmask0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by rewrite [DEFERRED_OWED_eq]; decide
-  obtain ⟨r, hr⟩ := send_of_owed_ok o (TcpEffect.wireLen o)
-  have hc : Tcp.choose_len mem s now =
-      ok (some (TcpEffect.wireLen o), { s1 with prepared := Prepared.Reset }) := by
-    unfold Tcp.choose_len
-    rw [TcpLayerStepClock.clock_at_eq, bind_ok]
-    simp only [hpos, hdef, hsc, hs1_def, hs1_len, hs1_owed, hs1_start, hmask0, lw.as_ref, ho,
-      TcpEffect.owed_wire_len_eq, lift, bind_ok, uncurry_apply_pair, decide_true, Bool.true_or,
-      ↓reduceIte, bne_self_eq_false, Bool.false_eq_true]
-  refine ⟨{ len := TcpEffect.wireLen o, requested := r, least := 0#usize },
-    { s1 with prepared := Prepared.Reset }, ?_⟩
-  exact (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr
-    (.reset hc rfl (lw.as_ref _) (by rw [hs1_owed, hs1_start]; exact ho) hr)
+  obtain ⟨o, read⟩ := ring.some 0
+  let chosen : Tcp M Bf Rn Rw Ow :=
+    { s with clock := TcpLayerStepClock.effNow s now, prepared := .Reset }
+  have reply : TcpLayerTopInv.ChosenReply lw chosen o :=
+    .first (s := chosen) (by dsimp only [chosen]; rw [hdef]; simp) owing read
+  obtain ⟨_, request⟩ := send_of_owed_ok o (TcpEffect.wireLen o)
+  exact ⟨_, chosen, (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr
+    (.reset (TcpLayerQueue.choose_len_first ring owing hdef read now) rfl
+      (TcpEffect.Tcp.owed_at_chosen (s := chosen) ⟨ring.start_lt, ring.len_le⟩ reply) request)⟩
 
 /-- The call form's Form 2 Option C room rule (`MeetsRfc.arrive`'s second case)
 for TCP: while the host holds as many closed-port resets as its owed arena has
@@ -116,7 +100,7 @@ owes an output (`OwesPrepare`), whereas open rows continue taking segments. -/
 theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
-    (hq : TcpLayerQueue.HostOk lw s)
+    (ring : TcpLayerTopInv.OwedRing lw s)
     (hfull : s.owed_len.val = (lw.view s.owed).length)
     (hdef : s.deferred_mask = 0#u8)
     (hdec : fictionet_proto_tcp.segment.decode_received n bytes = ok (.Ok decoded))
@@ -142,7 +126,7 @@ theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
       (.kept (TcpLayerStepClock.step_clock_eq mem s now) hdec hsg hign
         (.untaken hfind1 (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _
           (by rw [TcpLayerStepClock.stepped_eq]; exact noKey)) hview hfull1)),
-    owes_prepare_while_owed mem lw s now hq (by have := hq.1; omega) hdef⟩
+    owes_prepare_while_owed mem lw s now ring (hfull ▸ Nat.zero_lt_of_lt ring.start_lt) hdef⟩
 
 /-- TCP pads nothing: its `header` answers no header, so no least length
 (`PadsNothing`, which the whole-stack joins take of each layer above the

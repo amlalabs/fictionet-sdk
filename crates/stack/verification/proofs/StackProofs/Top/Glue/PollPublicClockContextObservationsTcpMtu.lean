@@ -109,9 +109,11 @@ theorem tcpHostWake_withTcpMtu {TM UM TE UE B G C O U P Rows Addr : Type}
     tcpHostWake tcp (withTcpMtu ss mtu) = tcpHostWake tcp ss := by
   have rows (count : Usize) := (walk_mtu (tcp := tcp.fictionet_layer_tcpmemoryMemoryInst)
     ss.tcp.host mtu count seq.FAR 0#usize).symm
+  have chosen : TcpEffect.chosenOwed { ss.tcp.host with device_mtu := mtu } = TcpEffect.chosenOwed ss.tcp.host :=
+    TcpEffect.chosenOwed_congr rfl rfl
   dsimp only [walk] at rows
   simp only [tcpHostWake, withTcpMtu, withTcpSocksMtu, TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq,
-    ← earliest_deferred_mtu, rows]
+    chosen, ← earliest_deferred_mtu, rows]
 
 #print axioms tcpHostWake_withTcpMtu
 

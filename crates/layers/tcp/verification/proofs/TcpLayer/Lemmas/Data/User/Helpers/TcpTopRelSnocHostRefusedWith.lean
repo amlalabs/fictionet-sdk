@@ -171,7 +171,7 @@ theorem tcpTopRel_snoc_hostRefused_with
     obtain ⟨prs, hprs, hnod_p, hpend_p, hmem_p⟩ := hrel.host_queue.pending_reports_match
     refine ⟨⟨ost, owedState_snoc_hostRefused t _ why host, by rw [hlen]; exact hlen_o,
         by rw [howed, hlen, hstart]; exact hrep_o, hnod_o, ?_, ?_⟩,
-      ?_, ?_, ?_, by rw [hdm, hlen]; exact hrel.host_queue.deferred_owed_imp,
+      ?_, ?_, ?_, by rw [hdm, hlen, hda]; exact hrel.host_queue.deferred_owed_imp,
       by rw [hdm]; exact hrel.host_queue.deferred_mask_bits,
       fun h0 => by rw [hda]; exact hrel.host_queue.deferred_at_far (hdm ▸ h0),
       ?_, ?_, ⟨prs, pendingReports_snoc_hostRefused t _ why hprs, hnod_p, ?_, ?_⟩⟩

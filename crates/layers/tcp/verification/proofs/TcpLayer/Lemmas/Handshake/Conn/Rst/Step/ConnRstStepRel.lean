@@ -340,7 +340,8 @@ theorem connRst_step_rel_rstTx_of_tcb
       rcases slot_after H i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
       · subst i; subst r0; deferred_tw (hq_inv.deferred_timers at_ row hslot hne0 hdef0)
       · exact hq_inv.deferred_timers i r0 hsi0 hne0 hdef0
-    · intro _; rw [hs'_len]; omega
+    · intro hdo; rw [hs'_len, hs'_da]
+      exact ⟨by omega, (hq_inv.deferred_owed_imp (by rw [← hs'_dm]; exact hdo)).2⟩
     · rw [hs'_dm]; exact hq_inv.deferred_mask_bits
     · intro hdm0; rw [hs'_da]; exact hq_inv.deferred_at_far (by rw [← hs'_dm]; exact hdm0)
     · intro hro i r0 hsi

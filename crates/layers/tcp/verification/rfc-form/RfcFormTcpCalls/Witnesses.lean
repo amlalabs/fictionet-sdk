@@ -138,7 +138,35 @@ theorem witness_owed_not_finished (cfg : EndpointConfig) (bs : Bytes) :
 theorem witness_owed_then_sent_queue (bs : Bytes) :
     owedState ([.closedOwe 0 ackArr rstReply bs, .sendReply 0 ackArr rstReply bs] :
       List (CallsEv Unit)) = some OwedState.empty := by
-  simp [owedState, owedFrom, owedStep, OwedState.empty]
+  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.remote, OwedState.empty]
+
+/-- An arrival like `ackArr`, from another host. -/
+private def otherArr : Arriving := { ackArr with source := .v4 9 }
+
+/-- Positive witness: a reply to one host goes before an older one to
+another, which stays owed. -/
+theorem witness_reply_passes_one_to_another_host (bs : Bytes) :
+    owedState ([.closedOwe 0 otherArr rstReply bs, .closedOwe 0 ackArr rstReply bs,
+        .sendReply 0 ackArr rstReply bs] : List (CallsEv Unit)) =
+      some ⟨[.reply otherArr rstReply bs], []⟩ := by
+  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.remote, OwedState.empty,
+    otherArr, ackArr]
+
+/-- Negative witness: a reply never goes before an older one to the same
+host. -/
+theorem witness_reply_before_older_to_same_host_refused {first second : Bytes}
+    (differ : first ≠ second) :
+    owedState ([.closedOwe 0 ackArr rstReply first, .closedOwe 0 ackArr rstReply second,
+        .sendReply 0 ackArr rstReply second] : List (CallsEv Unit)) = none := by
+  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.remote, OwedState.empty, differ]
+
+/-- Negative witness: nor before an older connection `<RST>` to that host. -/
+theorem witness_reply_before_older_reset_to_same_host_refused (x : Rx) (m : RecvMore)
+    (bs : Bytes) :
+    owedState ([.connRstOwe 0 1 testPair x m testTx testMore, .closedOwe 0 ackArr rstReply bs,
+        .sendReply 0 ackArr rstReply bs] : List (CallsEv Unit)) = none := by
+  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.remote, OwedState.empty,
+    testPair, ackArr]
 
 /-- Negative witness: emitting a reply when none was owed fails `owedState`
 and is rejected by `HostCalls.form.Allowed`. -/
@@ -146,7 +174,7 @@ theorem witness_unsolicited_reply_rejected (cfg : EndpointConfig) (bs : Bytes) :
     ¬ (form Unit testCfgOf () 0 cfg).Allowed
         [.sendReply 0 ackArr rstReply bs] := by
   rintro ⟨-, ⟨q, hq⟩, -⟩
-  simp [owedState, owedFrom, owedStep, OwedState.empty] at hq
+  simp [owedState, owedFrom, owedStep, takeOldestTo, OwedState.empty] at hq
 
 /-- Positive witness: `abortOwe` holds the abort `<RST>` in `aborts`,
 `flushAbort` moves it onto `replies`, and `sendConnReply` drains it cleanly
@@ -161,7 +189,7 @@ theorem witness_abort_flush_interleaved_pos (bs : Bytes) :
     CallsEv.above (Message := Unit) (.abortOwe 5 1 testPair testTx testMore) = [.call 1 .abort] ∧
     CallsEv.up (Message := Unit) (.abortOwe 5 1 testPair testTx testMore) = [.user 1 .taken] ∧
     CallsEv.down (Message := Unit) (.abortOwe 5 1 testPair testTx testMore) = [] := by
-  simp [owedState, owedFrom, owedStep, OwedState.empty, eraseFirstAbort,
+  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.remote, OwedState.empty, eraseFirstAbort,
     testPair, CallsEv.above, CallsEv.up, CallsEv.down]
 
 /-- Negative witness: an `abortOwe` whose `<RST>` has not been flushed and sent
@@ -188,7 +216,7 @@ theorem witness_keep_alive_abort_owe_pos :
     CallsEv.up (Message := Unit) (.keepAliveAbortOwe 5 1 testPair testTx testMore) = [] ∧
     CallsEv.below (Message := Unit) (.keepAliveAbortOwe 5 1 testPair testTx testMore) = [] ∧
     CallsEv.down (Message := Unit) (.keepAliveAbortOwe 5 1 testPair testTx testMore) = [] := by
-  simp [owedState, owedFrom, owedStep, OwedState.empty, eraseFirstAbort, toHostLog,
+  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.remote, OwedState.empty, eraseFirstAbort, toHostLog,
     testPair, testTx, CallsEv.above, CallsEv.up, CallsEv.below, CallsEv.down]
 
 /-- Negative witness: a `keepAliveAbortOwe` whose `<RST>` has not been flushed and

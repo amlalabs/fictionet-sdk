@@ -6,9 +6,8 @@ import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 /-! # Moving a row's abort reset onto the owed ring does not raise `nhSilent`
 
 `offer_reset_silent_le`: `offer_reset` takes the reset an ABORT left owed
-on a row (its reset bit, 4) and puts it on the owed ring (2 for the place,
-at most 1 for the head). The row may stop owing (a CLOSED row), which lowers
-its deferral bit if anything. -/
+on a row (its reset bit, 4) and puts it on the owed ring (at most 2). The row may
+stop owing (a CLOSED row), which lowers its deferral bit if anything. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -65,8 +64,9 @@ theorem offer_reset_silent_le
       unfold TcpLayerStepClock.stepped; split <;> rfl
     have hst_owed : (TcpLayerStepClock.stepped s (TcpLayerStepClock.clockAt now)).owed_len =
         s.owed_len := by unfold TcpLayerStepClock.stepped; split <;> rfl
-    have hst_dm : (TcpLayerStepClock.stepped s (TcpLayerStepClock.clockAt now)).deferred_mask =
-        s.deferred_mask := by unfold TcpLayerStepClock.stepped; split <;> rfl
+    have hst_chosen : TcpEffect.chosenOwed
+        (TcpLayerStepClock.stepped s (TcpLayerStepClock.clockAt now)) = TcpEffect.chosenOwed s := by
+      unfold TcpLayerStepClock.stepped; split <;> rfl
     have hst_da : (TcpLayerStepClock.stepped s (TcpLayerStepClock.clockAt now)).deferred_at =
         s.deferred_at := by unfold TcpLayerStepClock.stepped; split <;> rfl
     rw [hst_rows] at h
@@ -77,10 +77,7 @@ theorem offer_reset_silent_le
       have hbn : back0 none = s.rows := hRows.2.2.2 s.rows at_ back0 hmut0
       rcases Prod.mk.inj (ok_inj h) with ⟨_, rfl⟩
       refine ⟨le_of_eq (nhSilent_eq_of_rows (by rw [hbn]) (fun j => by rw [hbn]) heff hst_owed hst_da
-        hst_dm), by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back0 none) = _
-                    rw [hbn]; exact hcnt, fun _ j _ => by
-          change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 none) j = _
-          rw [hbn]⟩
+        hst_chosen), by dsimp only; rw [hbn]; exact hcnt, fun _ j _ => by dsimp only; rw [hbn]⟩
     | some row =>
       cases hr : row.reset with
       | None =>
@@ -94,7 +91,7 @@ theorem offer_reset_silent_le
           split
           · rename_i hj; subst hj; exact hrow0.symm
           · rfl
-        exact ⟨le_of_eq (nhSilent_eq_of_rows hc1 same heff hst_owed hst_da hst_dm), hc1.trans hcnt,
+        exact ⟨le_of_eq (nhSilent_eq_of_rows hc1 same heff hst_owed hst_da hst_chosen), hc1.trans hcnt,
           fun _ j _ => same j⟩
       | Owed ends sq tos hop tp tv te =>
         simp only [hr] at h
@@ -125,7 +122,7 @@ theorem offer_reset_silent_le
         have hda3 : self2.deferred_at = s.deferred_at := by
           have h3 := hda2; dsimp only at h3; rw [hst_da] at h3; exact h3
         refine nhSilent_le_of_reset_move (row := row) (row' := row') hcnt hcnt2 hat hrow0 ?_ ?_ heff
-          howe3 hda3 ?_
+          howe3 hda3 frame.chosen ?_
         · rw [hrows2]; change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row')) at_ = _
           rw [hread2 at_]; simp
         · intro j hj

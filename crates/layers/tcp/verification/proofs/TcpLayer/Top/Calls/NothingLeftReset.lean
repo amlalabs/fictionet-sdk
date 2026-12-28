@@ -53,6 +53,6 @@ theorem nothing_left_reset (rel : TcpRel mem laws config key cookieKey deviceMtu
       rw [empty]
       exact room
   exact ⟨by_contra fun moved => asleep (wake_deferred_clock_moved_reset mem waits moved),
-    fun free => asleep (wake_owed_reset mem waits free)⟩
+    fun free => asleep (wake_owed_reset mem (TcpEffect.chosenOwed_first free ▸ waits))⟩
 
 end TcpTop

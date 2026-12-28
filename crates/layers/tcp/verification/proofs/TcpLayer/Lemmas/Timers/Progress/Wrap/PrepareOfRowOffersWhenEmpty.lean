@@ -23,6 +23,9 @@ import TcpLayer.Lemmas.Queue.ChooseLenQueue
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
+import TcpLayer.Lemmas.Queue.ChosenEntry
+import TcpLayer.Lemmas.Timers.ColdReset.ChooseLenResetFacts
+import TcpLayer.Effect.Tcp.OwedAt
 import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
 import TcpLayer.Lemmas.Timers.Progress.OfferAfterTickNoneFacts
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
@@ -70,20 +73,10 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-! # Phase 4: `progress_step` Wrapper and `owes_prepare_of_owed_pos`
 
 Exports:
-* `prepare_owed_reset_spec`: on the queued-reset branch (`0 < s.owed_len.val`, `DEFERRED_OWED`
-  not blocking), what `Layer.prepare` answers and the host it leaves.
-* `prepare_owed_reset_step`: the `prepare_step` field of `MeetsRfc` on that branch, with
-  its `emit`, `unsent` and `deferred` continuations.
 * `owes_prepare_of_owed_pos_no_def_owed`: unconditional `OwesPrepare (tcpTakes mem) s now`
   whenever `0 < s.owed_len.val` and either `(s.deferred_mask &&& DEFERRED_OWED) = 0#u8` or
   `s.deferred_at ≠ effNow s now` (used by Phase 3).
 -/
-
-/-- Two reads of the owed queue's head agree when the queue and its start agree. -/
-theorem owed_head_congr {a b : Slice Owed} {i j : Usize} (hab : a = b) (hij : i = j)
-    (p : i.val < a.val.length) (q : j.val < b.val.length) :
-    a.val[i.val]'p = b.val[j.val]'q := by
-  subst hab; subst hij; rfl
 
 theorem obs_replace_rows_trans {a b c : Tcp M Bf Rn Rw Ow}
     (first : TcpObsEq mem a b) (second : TcpObsEq mem b c) : TcpObsEq mem a c := by
@@ -531,9 +524,8 @@ theorem prepare_selected_row
 
 #print axioms prepare_selected_row
 
-/-- A concrete length selection is enough to produce the public header.
-The real selection identifies either the owed-queue head or an occupied
-row, and the corresponding header read completes in both cases. -/
+/-- A chosen length is enough for the public header: of the chosen owed reply, or of the
+chosen row's segment. -/
 theorem prepare_some_of_choose_len
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s chosen : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -544,17 +536,14 @@ theorem prepare_some_of_choose_len
   obtain ⟨count, counted, _⟩ := rows.count_ok
   obtain ⟨_, _, selected, _⟩ := TcpLayerTopTimersProgress.choose_len_facts mem laws.rows
     s chosen now (some len) count counted rel.clock_inv.clock_lt_far choice
-  have oweQueue : TcpLayerQueue.HostOk (owedLaw laws) chosen :=
-    TcpLayerQueue.choose_len_queue (owedLaw laws) s now (some len) chosen
-      ⟨rel.clock_inv.owed_start_lt, rel.clock_inv.owed_len_le⟩ choice
   rcases selected len rfl with reset | ⟨i, row, slot, read⟩
-  · obtain ⟨head, atHead, _⟩ := ok_of_spec
-      (Slice.index_usize_spec ((owedLaw laws).view chosen.owed) chosen.owed_start oweQueue.1)
-    obtain ⟨request, send⟩ := TcpLayerHost.send_of_owed_ok head len
-    refine ⟨{ len := len, requested := request, least := 0#usize }, ?_, rfl⟩
-    show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-    exact (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr
-      (.reset choice reset ((owedLaw laws).as_ref _) atHead send)
+  · have ring := rel.clock_inv.owed_ring
+    obtain ⟨-, -, reply, first, -⟩ := TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws
+      counted ring (fun waits => (rel.host_queue.deferred_owed_imp waits).1) choice reset
+    obtain ⟨request, send⟩ := TcpLayerHost.send_of_owed_ok reply len
+    exact ⟨_, (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr (.reset choice reset
+      (TcpEffect.Tcp.owed_at_chosen
+        (TcpLayerQueue.choose_len_queue (owedLaw laws) s now _ chosen ring choice) first) send), rfl⟩
   · exact prepare_selected_row mem choice slot read
 
 #print axioms prepare_some_of_choose_len

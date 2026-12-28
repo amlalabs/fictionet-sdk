@@ -79,9 +79,10 @@ def arriveBound (n R E F S V L : Nat) : Nat :=
 `held`, `held_refused`, `refused`. -/
 def answerBound : Nat := 1
 
-/-- `deferred`: the clock stepped and the chosen row marked deferred, a fixed
-number of steps. -/
-def deferredBound : Nat := 64
+/-- `deferred`: the clock stepped and the chosen row or owed reset marked
+deferred, a fixed number of steps; at the last clock an owed reset is taken
+from the ring's `O` places. -/
+def deferredBound (O : Nat) : Nat := 64 + 6 * O
 
 /-- `Tcp.single_row_idle_wake`: the count and the one row read. -/
 def singleRowIdleWakeBound : Nat := 3
@@ -100,7 +101,7 @@ def planBound (R F S : Nat) : Nat := 130 + 10 * R + (S + 3) * (13 + 15 * F + 2 *
 
 /-- `wake`: one walk over the `n` rows, a row that owes a segment planned once
 (`planBound`), and one more walk at the clock's ceiling. -/
-def wakeBound (n R F S : Nat) : Nat := 12 + n * (2 + planBound R F S) + 3 * n
+def wakeBound (n R F S : Nat) : Nat := 13 + n * (2 + planBound R F S) + 3 * n
 
 /-! ## Calls lane -/
 
@@ -161,19 +162,19 @@ def readRecvAtBound (L : Nat) : Nat := 2 * L + 40
 /-! ## Write lane -/
 
 /-- `emit`: the segment `prepare` chose written into `out` (`L` octets): an owed
-reset, or the row's segment with its SACK blocks (the `E` early runs) and its
+reset taken from the ring's `O` places, or the row's segment with its SACK blocks (the `E` early runs) and its
 text copied from the send buffer, then the row updated as sent: a
 retransmission or repair in the flight table (its `F` groups), a resend
 checked against the scoreboard (its `R` runs), the new text recorded. -/
-def emitBound (F R E L : Nat) : Nat := 21000 + 42 * F + 3 * R + 8 * E + 100 * L
+def emitBound (O F R E L : Nat) : Nat := 21000 + 6 * O + 42 * F + 3 * R + 8 * E + 100 * L
 
-/-- `unsent`: the segment `prepare` chose dropped: an owed reset, or the row
-updated as if sent (its `F` flight groups, its `R` SACKed runs) and refused. -/
-def unsentBound (F R : Nat) : Nat := 10000 + 42 * F + 3 * R
+/-- `unsent`: the segment `prepare` chose dropped: an owed reset taken from
+the ring's `O` places, or the row updated as if sent (its `F` flight groups, its `R` SACKed runs) and refused. -/
+def unsentBound (O F R : Nat) : Nat := 10000 + 6 * O + 42 * F + 3 * R
 
 /-- `Tcp.too_large_chosen`: the chosen row's segment size lowered to the
 path's, then, unless that shrank it, the segment dropped as unsent. -/
-def tooLargeChosenBound (F R : Nat) : Nat := 10000 + 42 * F + 3 * R
+def tooLargeChosenBound (O F R : Nat) : Nat := 10000 + 6 * O + 42 * F + 3 * R
 
 /-! ## Prepare lane -/
 
@@ -188,13 +189,19 @@ user timeout is not reached (`151` steps), planned at most twice (a restart
 after idle plans again) or its owed reset moved (`10`). -/
 def offerBound (R E F S : Nat) : Nat := 166 + 2 * planRowBound R E F S
 
+/-- `Tcp.next_owed`: each owed reset compared with those before it, on a ring of
+`O` places. -/
+def nextOwedBound (O : Nat) : Nat := 2 + 2 * O * (11 + 10 * O)
+
 /-- `Tcp.choose_len`: the clock and the deferred rows cleared (a walk over
 the `n` rows), then a walk over the `n` rows offering each at most twice (a
-row offered once to move its owed reset, then again for its own segment). -/
-def chooseLenBound (n R E F S : Nat) : Nat := 12 + 23 * n + n * (1 + 2 * offerBound R E F S)
+row offered once to move its owed reset, then again for its own segment), and the
+owed reset chosen before and after it. -/
+def chooseLenBound (n O R E F S : Nat) : Nat :=
+  12 + 23 * n + n * (1 + 2 * offerBound R E F S) + 2 * nextOwedBound O
 
 /-- `prepare`: one step, `Tcp.choose_len`, and the request of the reset or
 the row chosen. -/
-def prepareBound (n R E F S : Nat) : Nat := 9 + chooseLenBound n R E F S
+def prepareBound (n O R E F S : Nat) : Nat := 11 + chooseLenBound n O R E F S
 
 end StackWork.Tcp

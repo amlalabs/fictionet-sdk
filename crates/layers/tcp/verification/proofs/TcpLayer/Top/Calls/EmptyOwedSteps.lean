@@ -30,6 +30,27 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {deviceMtu : U32} {s next : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
   {t : Nat} {P : fictionet_proto_tcp.segment.Network → U8 → Prop}
 
+/-- The queue of `len` replies from place `start` of `owed` lies in its storage, every reply in it carries
+`P`, and one is put off (`mask`) only while there is one. -/
+structure QueueFrom (mem : memory.Memory M Bf Rn Rw Ow) (P : fictionet_proto_tcp.segment.Network → U8 → Prop)
+    (owed : Ow) (start len : Usize) (mask : U8) : Prop where
+  inside : ∀ view, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref owed = ok view →
+    start.val < view.val.length ∧ len.val ≤ view.val.length
+  items : ∀ view, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref owed = ok view →
+    ∀ k, k < len.val → ∀ item, view.val[(start.val + k) % view.val.length]? = some item →
+      P item.ends.network (item.tos &&& 252#u8)
+  waiting : mask &&& DEFERRED_OWED ≠ 0#u8 → 0 < len.val
+
+/-- `QueueFrom` of the queue of `s`. -/
+abbrev RingFrom (mem : memory.Memory M Bf Rn Rw Ow) (P : fictionet_proto_tcp.segment.Network → U8 → Prop)
+    (s : Tcp M Bf Rn Rw Ow) : Prop :=
+  QueueFrom mem P s.owed s.owed_start s.owed_len s.deferred_mask
+
+/-- None is put off now. -/
+theorem QueueFrom.cleared {owed : Ow} {start len : Usize} {mask : U8}
+    (queue : QueueFrom mem P owed start len mask) : QueueFrom mem P owed start len 0#u8 :=
+  ⟨queue.inside, queue.items, fun set_ => absurd (UScalar.eq_of_val_eq (by rw [UScalar.val_and]; simp)) set_⟩
+
 /-- Every open connected row not carrying `P` on its endpoints and masked type of service octet is
 quiet up to `t`, and every reset owed on a row or in the host's owed ring carries `P`. -/
 structure OwedFromPutOff (mem : memory.Memory M Bf Rn Rw Ow) (t : Nat)
@@ -41,26 +62,24 @@ structure OwedFromPutOff (mem : memory.Memory M Bf Rn Rw Ow) (t : Nat)
     P row.incarnation.ends.network (rowTos row) ∨ QuietUnput mem t ⟨i, row.generation⟩ s
   rowResets : ∀ i row ends seqNo tos hop tsP tsV tsE, SlotSome mem s i row →
     row.reset = .Owed ends seqNo tos hop tsP tsV tsE → P ends.network (tos &&& 252#u8)
-  ringStart : ∀ view, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok view →
-    s.owed_start.val < view.val.length ∧ s.owed_len.val ≤ view.val.length
-  ringItems : ∀ view, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok view →
-    ∀ k, k < s.owed_len.val →
-      ∀ item, view.val[(s.owed_start.val + k) % view.val.length]? = some item →
-        P item.ends.network (item.tos &&& 252#u8)
+  ring : RingFrom mem P s
+
+theorem OwedFromPutOff.owed_ring (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P s) :
+    OwedRing (owedLaw laws) s :=
+  let ⟨start_lt, len_le⟩ := kept.ring.inside _ ((owedLaw laws).as_ref s.owed)
+  ⟨start_lt, len_le⟩
 
 /-- Every open connected row not carrying `P` on its endpoints and masked type of service octet is
-not the prepared row of `s`. -/
-def NotPreparedFrom (mem : memory.Memory M Bf Rn Rw Ow)
-    (P : fictionet_proto_tcp.segment.Network → U8 → Prop) (s : Tcp M Bf Rn Rw Ow) : Prop :=
-  ∀ i row, SlotSome mem s i row → HasFourTuple row.incarnation.state →
+not the prepared row of `s`, and a prepared reply is one the queue holds. -/
+structure NotPreparedFrom (mem : memory.Memory M Bf Rn Rw Ow)
+    (P : fictionet_proto_tcp.segment.Network → U8 → Prop) (s : Tcp M Bf Rn Rw Ow) : Prop where
+  rows : ∀ i row, SlotSome mem s i row → HasFourTuple row.incarnation.state →
     P row.incarnation.ends.network (rowTos row) ∨ NotPreparedFor mem ⟨i, row.generation⟩ s
+  reply : s.prepared = .Reset → (TcpEffect.chosenOwed s).val < s.owed_len.val
 
 theorem OwedFromPutOff.at_mtu {mtu : U32} :
     OwedFromPutOff mem t P { s with device_mtu := mtu } ↔ OwedFromPutOff mem t P s := by
-  constructor <;> intro h <;> exact ⟨h.far, h.clock, h.counted, h.openRows, h.rowResets, h.ringStart, h.ringItems⟩
-
-theorem NotPreparedFrom.at_mtu {mtu : U32} :
-    NotPreparedFrom mem P { s with device_mtu := mtu } ↔ NotPreparedFrom mem P s := Iff.rfl
+  constructor <;> intro h <;> exact ⟨h.far, h.clock, h.counted, h.openRows, h.rowResets, h.ring⟩
 
 /-- A host resting at `t` with an empty owed ring satisfies `OwedFromPutOff` for any predicate `P`
 implied by `PutOffOnly` together with `PutOffOnly.far_end`. -/
@@ -115,13 +134,14 @@ theorem OwedFromPutOff.of_empty_rests
     rcases (rests.rows i row slot).1 with idle | ⟨-, owedMask, -⟩
     · have hOwes := due.pending_reset_tracked i row slot (by rw [hReset]; nofun)
       rw [hOwes] at idle; cases idle
-    · have hPos := base.toRel.host_queue.deferred_owed_imp owedMask
+    · have hPos := (base.toRel.host_queue.deferred_owed_imp owedMask).1
       omega
-  ringStart view hView := by
+  ring := by
     obtain ⟨_, base, -⟩ := rel.2
+    refine ⟨fun view hView => ?_, fun _ _ k hk => by omega,
+      fun set_ => (base.toRel.host_queue.deferred_owed_imp set_).1⟩
     obtain rfl := Library.ok_inj (hView.symm.trans ((owedLaw laws).as_ref s.owed))
     exact ⟨base.toRel.clock_inv.owed_start_lt, by omega⟩
-  ringItems _ _ k hk := by omega
 
 private theorem goesOver_of_owedItem {o : Owed} {entry : QueuedReply} (m : OwedItemMatches o entry) :
     GoesOver o.ends.network (o.tos &&& 252#u8) entry := by
@@ -155,7 +175,7 @@ theorem OwedFromPutOff.first_reply (kept : OwedFromPutOff mem t P s)
     obtain ⟨item, _, there, head, matches_⟩ := places 0 hPos
     rw [hRep] at head
     obtain rfl := Option.some.inj head
-    have hP := kept.ringItems _ ((owedLaw laws).as_ref s.owed) 0 hPos item there
+    have hP := kept.ring.items _ ((owedLaw laws).as_ref s.owed) 0 hPos item there
     exact ⟨item.ends.network, item.tos &&& 252#u8, goesOver_of_owedItem matches_, hP⟩
   | nil =>
     rw [hRep, List.nil_append] at first
@@ -173,7 +193,7 @@ end TcpTop
 
 namespace TcpLayerTopEmptyOwed
 
-open TcpTop (OwedFromPutOff NotPreparedFrom QuietUnput NotPreparedFor SameRowEnds rowTos)
+open TcpTop (OwedFromPutOff NotPreparedFrom QuietUnput NotPreparedFor RingFrom SameRowEnds rowTos)
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {s next : Tcp M Bf Rn Rw Ow} {t : Nat} {P : fictionet_proto_tcp.segment.Network → U8 → Prop}
@@ -219,7 +239,7 @@ theorem openRows_step_notPrep (kept : OwedFromPutOff mem t P s)
   obtain ⟨old, prior, gen, paired0, endsEq, tosEq⟩ := same ⟨i, row.generation⟩ row slot rfl paired
   rcases kept.openRows i old prior paired0 with hP | hQ
   · exact .inl (endsEq ▸ tosEq ▸ hP)
-  · rcases notPrep i old prior paired0 with hP | hNP
+  · rcases notPrep.rows i old prior paired0 with hP | hNP
     · exact .inl (endsEq ▸ tosEq ▸ hP)
     · dsimp only at gen; rw [← gen]; exact .inr (quiet ⟨i, old.generation⟩ hQ hNP)
 
@@ -273,7 +293,7 @@ theorem kept_of_stepped (kept : OwedFromPutOff mem t P s) {now : U64}
     (by_ : callTime now ≤ t) : OwedFromPutOff mem t P (stepped s now) := by
   have hEffLe : (effNow s now).val ≤ t := by rw [effNow_val]; exact Nat.max_le.mpr ⟨by_, kept.clock⟩
   rw [stepped_eq]
-  refine ⟨kept.far, hEffLe, kept.counted, fun i row slot paired => ?_, kept.rowResets, kept.ringStart, kept.ringItems⟩
+  refine ⟨kept.far, hEffLe, kept.counted, fun i row slot paired => ?_, kept.rowResets, kept.ring⟩
   rcases kept.openRows i row slot paired with hP | hQ
   · exact .inl hP
   · exact .inr ⟨hEffLe, hQ.2⟩
@@ -282,13 +302,12 @@ theorem kept_of_none_mut (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem 
     {at_ : Usize} {back : Option (conn.Conn Bf Rn) → Rw}
     (hMut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (none, back))
     (hClock : next.clock = s.clock) (hRows : next.rows = back none)
-    (hOwed : next.owed = s.owed) (hStart : next.owed_start = s.owed_start)
-    (hLen : next.owed_len = s.owed_len) : OwedFromPutOff mem t P next := by
+    (ring : RingFrom mem P next) : OwedFromPutOff mem t P next := by
   have hSame : next.rows = s.rows := hRows.trans (laws.rows.2.2.2 _ _ _ hMut)
   refine ⟨kept.far, hClock ▸ kept.clock, counted_of_sameCount kept (congrArg _ hSame), fun i row sr paired => ?_,
     rowResets_of_same_rows kept (congrArg _ hSame) (fun i => congrArg (fun r =>
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row r i) hSame),
-    (by rw [hOwed, hStart, hLen]; exact kept.ringStart), (by rw [hOwed, hStart, hLen]; exact kept.ringItems)⟩
+    ring⟩
   have sr0 : SlotSome mem s i row :=
     ⟨sr.choose, (congrArg _ hSame).symm.trans sr.choose_spec.1, sr.choose_spec.2.1,
       (congrArg (fun r => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row r i)
@@ -302,14 +321,13 @@ theorem kept_of_same_mut (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem 
     {at_ : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (hMut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hClock : next.clock = s.clock) (hRows : next.rows = back (some row))
-    (hOwed : next.owed = s.owed) (hStart : next.owed_start = s.owed_start)
-    (hLen : next.owed_len = s.owed_len) : OwedFromPutOff mem t P next := by
+    (ring : RingFrom mem P next) : OwedFromPutOff mem t P next := by
   obtain ⟨sameCount, reads⟩ := laws.rows.2.1 s.rows at_ row back hMut row
   obtain ⟨others, here, -⟩ := slot_write laws hMut hRows
   refine ⟨kept.far, hClock ▸ kept.clock, counted_of_sameCount kept ((congrArg _ hRows).trans sameCount),
     fun i found sr paired => ?_,
     rowResets_of_write_slot laws kept hMut hRows (.inl rfl),
-    (by rw [hOwed, hStart, hLen]; exact kept.ringStart), (by rw [hOwed, hStart, hLen]; exact kept.ringItems)⟩
+    ring⟩
   by_cases chosen : i = at_
   · subst chosen
     obtain ⟨rfl, hOldSlot⟩ := here found sr
@@ -323,67 +341,28 @@ theorem kept_of_same_mut (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem 
         ((congrArg (fun r => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row r i) hRows).trans
           ((reads i).trans (ite_eq_right chosen))))
 
-theorem take_owed_ring (kept : OwedFromPutOff mem t P s) {owed : Owed}
-    (run : Tcp.take_owed mem s = ok (owed, next)) :
-    (∀ view, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref next.owed = ok view →
-      next.owed_start.val < view.val.length ∧ next.owed_len.val ≤ view.val.length) ∧
-    (∀ view, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref next.owed = ok view →
-      ∀ k, k < next.owed_len.val →
-        ∀ item, view.val[(next.owed_start.val + k) % view.val.length]? = some item →
-          P item.ends.network (item.tos &&& 252#u8)) := by
-  rw [TcpEffect.Tcp.take_owed_eq] at run
-  obtain ⟨places, hRef, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨i1, hAfter, run⟩ := Library.bind_ok_inv run
-  obtain ⟨i2, hSub, run⟩ := Library.bind_ok_inv run
-  simp only [lift, bind_ok] at run
-  have hFields : next.owed = s.owed ∧ next.owed_start = i1 ∧ next.owed_len = i2 := by
-    split at run <;> (obtain ⟨-, rfl⟩ := Library.ok_pair_inj run; exact ⟨rfl, rfl, rfl⟩)
-  obtain ⟨hOwed, hStart, hLen⟩ := hFields
-  have ⟨startLt, lenLe⟩ := kept.ringStart places hRef
-  have hSubVal : i2.val = s.owed_len.val - 1 ∧ 1 ≤ s.owed_len.val := by
-    have ⟨hLe, hEq⟩ := TcpLayerArrive.sub_ok _ _ _ hSub
-    exact ⟨by scalar_tac, by scalar_tac⟩
-  rw [TcpEffect.after_eq] at hAfter
-  obtain ⟨i0, hAdd, hAfter⟩ := Library.bind_ok_inv hAfter
-  have hAddVal : i0.val = s.owed_start.val + 1 := by
-    have := TcpLayerArrive.add_ok _ _ _ hAdd; scalar_tac
-  have hMod : i1.val < places.val.length ∧
-      ∀ k, (i1.val + k) % places.val.length = (s.owed_start.val + (k + 1)) % places.val.length := by
-    split at hAfter
-    · rename_i hLt
-      obtain rfl := Library.ok_inj hAfter
-      have hLt' : s.owed_start.val + 1 < places.val.length := by simpa [Slice.len, hAddVal] using hLt
-      exact ⟨by omega, fun k => by rw [hAddVal]; congr 1; omega⟩
-    · rename_i hGe
-      obtain rfl := Library.ok_inj hAfter
-      have hEq : s.owed_start.val + 1 = places.val.length := by
-        have : ¬ (s.owed_start.val + 1 < places.val.length) := by simpa [Slice.len, hAddVal] using hGe
-        omega
-      refine ⟨by show (0#usize).val < places.val.length; scalar_tac, fun k => ?_⟩
-      show (0 + k) % places.val.length = (s.owed_start.val + (k + 1)) % places.val.length
-      rw [Nat.zero_add, show s.owed_start.val + (k + 1) = places.val.length + k by omega, Nat.add_mod_left]
-  refine ⟨fun view hView => ?_, fun view hView k hk item hAt => ?_⟩
-  · rw [hOwed] at hView
-    obtain rfl := Library.ok_inj (hView.symm.trans hRef)
-    rw [hStart, hLen]
-    exact ⟨hMod.1, by omega⟩
-  · rw [hOwed] at hView
-    obtain rfl := Library.ok_inj (hView.symm.trans hRef)
-    rw [hLen] at hk
-    rw [hStart] at hAt
-    rw [hMod.2 k] at hAt
-    exact kept.ringItems view hRef (k + 1) (by omega) item hAt
+theorem take_owed_ring (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P s)
+    (below : (TcpEffect.chosenOwed s).val < s.owed_len.val) {owed : Owed}
+    (run : Tcp.take_owed mem s = ok (owed, next)) : RingFrom mem P next := by
+  have ring := kept.owed_ring laws
+  obtain ⟨_, chosen⟩ := ring.some (TcpEffect.chosenOwed s).val
+  obtain ⟨_, _, _, takes, taken⟩ := TcpEffect.Tcp.take_owed_spec ring below chosen
+  obtain ⟨-, rfl⟩ := Library.ok_pair_inj (run.symm.trans takes)
+  have fewer := taken.fewer
+  refine ⟨fun view read => ?_, fun view read k lt item at_ => ?_, fun set_ => ?_⟩
+  · obtain rfl := Library.ok_inj (read.symm.trans ((owedLaw laws).as_ref _))
+    exact ⟨(taken.ring ring).start_lt, (taken.ring ring).len_le⟩
+  · obtain rfl := Library.ok_inj (read.symm.trans ((owedLaw laws).as_ref _))
+    dsimp only at lt
+    exact kept.ring.items _ ((owedLaw laws).as_ref s.owed) _ (by split <;> omega) item
+      ((taken.others k lt).symm.trans at_)
+  · have := TcpEffect.chosenOwed_pos (s := s) set_
+    dsimp only
+    omega
 
 theorem queue_owed_ring (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P s)
     {owed : Owed} {b : Bool} (hP : P owed.ends.network (owed.tos &&& 252#u8))
-    (run : TcpEffect.QueueOwedRun mem s owed (b, next)) :
-    (∀ view, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref next.owed = ok view →
-      next.owed_start.val < view.val.length ∧ next.owed_len.val ≤ view.val.length) ∧
-    (∀ view, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref next.owed = ok view →
-      ∀ k, k < next.owed_len.val →
-        ∀ item, view.val[(next.owed_start.val + k) % view.val.length]? = some item →
-          P item.ends.network (item.tos &&& 252#u8)) := by
+    (run : TcpEffect.QueueOwedRun mem s owed (b, next)) : RingFrom mem P next := by
   obtain ⟨places0, back0, hRef0, hMut0, hBack0⟩ := laws.owed s.owed
   cases run with
   | @full places back asMut _ =>
@@ -391,11 +370,11 @@ theorem queue_owed_ring (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t
     rw [hPl] at hRef0 hBack0
     rw [hBk] at hBack0
     have hBackRef := hBack0 places rfl
-    refine ⟨fun view hView => ?_, fun view hView k hk item hAt => ?_⟩
+    refine ⟨fun view hView => ?_, fun view hView k hk item hAt => ?_, kept.ring.waiting⟩
     · obtain rfl := Library.ok_inj (hView.symm.trans hBackRef)
-      exact kept.ringStart view hRef0
+      exact kept.ring.inside view hRef0
     · obtain rfl := Library.ok_inj (hView.symm.trans hBackRef)
-      exact kept.ringItems view hRef0 k hk item hAt
+      exact kept.ring.items view hRef0 k hk item hAt
   | @queued places places1 back tail slot len asMut room sum wrap write grow =>
     have ⟨hPl, hBk⟩ := Library.ok_pair_inj (hMut0.symm.trans asMut)
     rw [hPl] at hRef0 hBack0
@@ -409,7 +388,7 @@ theorem queue_owed_ring (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t
     obtain ⟨_, again, rfl⟩ := Library.ok_of_spec (Slice.update_spec places slot owed hInside)
     obtain rfl := Library.ok_inj (again.symm.trans write)
     have hBackRef := hBack0 (Slice.set places slot owed) hLenEq
-    have ⟨startLt, _⟩ := kept.ringStart places hRef0
+    have ⟨startLt, _⟩ := kept.ring.inside places hRef0
     have hRoom : s.owed_len.val < places.val.length := by simpa [Slice.len] using room
     have hGrow : len.val = s.owed_len.val + 1 := by
       have := TcpLayerArrive.add_ok _ _ _ grow; scalar_tac
@@ -431,7 +410,7 @@ theorem queue_owed_ring (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t
           have : ¬ (places.val.length ≤ tail.val) := by simpa [Slice.len] using hLt
           omega
         exact (Nat.mod_eq_of_lt hLt').symm
-    refine ⟨fun view hView => ?_, fun view hView k hk item hAt => ?_⟩
+    refine ⟨fun view hView => ?_, fun view hView k hk item hAt => ?_, fun _ => by dsimp only; omega⟩
     · obtain rfl := Library.ok_inj (hView.symm.trans hBackRef)
       simp only [Slice.set_val_eq, List.length_set]
       exact ⟨startLt, by omega⟩
@@ -444,7 +423,7 @@ theorem queue_owed_ring (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t
         have hKlt : k < s.owed_len.val := by
           refine lt_of_le_of_ne (by omega) fun hEq => hNe ?_
           rw [hEq, hSlotMod]
-        exact kept.ringItems places hRef0 k hKlt item hAt
+        exact kept.ring.items places hRef0 k hKlt item hAt
 
 theorem close_row_reset {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}

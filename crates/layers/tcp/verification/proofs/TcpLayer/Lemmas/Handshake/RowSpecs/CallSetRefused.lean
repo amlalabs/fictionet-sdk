@@ -156,7 +156,7 @@ theorem tcpTopRel_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
           deferred_timers := fun i r hs hne hcm => by
             rw [hda]; exact hRel.host_queue.deferred_timers i r ((hslot_iff i r).mp hs) hne hcm
           deferred_owed_imp := fun hne => by
-            rw [hol]; exact hRel.host_queue.deferred_owed_imp (by rwa [← hdm])
+            rw [hol, hda]; exact hRel.host_queue.deferred_owed_imp (by rwa [← hdm])
           deferred_mask_bits := by rw [hdm]; exact hRel.host_queue.deferred_mask_bits
           deferred_at_far := fun hz => by
             rw [hda]; exact hRel.host_queue.deferred_at_far (by rwa [← hdm])

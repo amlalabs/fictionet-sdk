@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Acceptance.UserFixtures
 import TcpSegmentCheck
 import LayerTcpAcceptance.Segments
+import LayerTcpAcceptance.ChosenReply
 import LayerTcpAcceptance.Calls
 
 /-! # RFC acceptance: the TCP layer
@@ -227,27 +228,24 @@ namespace TcpLayerAcceptance
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
     lawfulOwed, testHost, sl (List.replicate 20 0#u8), ackSegR, emptyAck, .Reset 0#u32,
     by simp [testHost, lawfulOwed, sl1], by simp [testHost, lawfulOwed, sl1],
-    by simp [testHost], by simp [sl, Slice.length, testHost, lawfulOwed, sl1, owedRst],
-    by simp [testHost, lawfulOwed, sl1, owedRst],
+    0#usize, testHost_chosen, by simp [testHost], owedRst, testHost_reply,
+    by simp [sl, Slice.length, owedRst], rfl,
     rfl, rfl, by decide,
     by simp [ackSegR, emptyAck], by simp [ackSegR], by decide, ack_reset_for,
-    ⟨by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck],
-     by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck]⟩, trivial⟩)
+    ⟨by simp [owedRst, emptyAck], by simp [owedRst, emptyAck]⟩, trivial⟩)
   (mutant Tcp.write_reset := fun _ s out => ok (s, out))
   (refutes := fun claim => by
     obtain ⟨s', out', r, hwr, henc, -⟩ := claim (mem := testMem) lawfulOwed testHost
       (sl (List.replicate 20 0#u8)) ackSegR emptyAck (.Reset 0#u32)
       (by simp [testHost, lawfulOwed, sl1]) (by simp [testHost, lawfulOwed, sl1])
-      (by simp [testHost]) (by simp [sl, Slice.length, testHost, lawfulOwed, sl1, owedRst])
-      (by simp [testHost, lawfulOwed, sl1, owedRst])
+      testHost_chosen (by simp [testHost]) testHost_reply (by simp [sl, Slice.length, owedRst]) rfl
       rfl rfl (by decide)
       (by simp [ackSegR, emptyAck]) (by simp [ackSegR]) (by decide) ack_reset_for
-      ⟨by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck],
-       by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck]⟩
+      ⟨by simp [owedRst, emptyAck], by simp [owedRst, emptyAck]⟩
     obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hwr)
     have hdec := henc.1
     revert hdec
-    simp [testHost, lawfulOwed, sl1, owedRst, v4, sl, TcpProtoSpec.decode, TcpProtoSpec.parseHeader,
+    simp [owedRst, v4, sl, TcpProtoSpec.decode, TcpProtoSpec.parseHeader,
       TcpProtoSpec.byteAt, TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
   (pin := 12968942856596420156)
 

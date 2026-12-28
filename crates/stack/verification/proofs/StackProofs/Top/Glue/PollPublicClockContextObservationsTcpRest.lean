@@ -718,9 +718,8 @@ theorem tcp_wake_max_iff (law : RowsLawful rowOps) {host : Tcp TM B G C O} (soun
       obtain rfl := Library.ok_inj (countRead.symm.trans read)
       exact ⟨rest i row (UScalar.zero_le _) lt readRow, fun high => settled high i row (UScalar.zero_le _) lt readRow⟩
   rw [far, shape, TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq]
-  simp only [lift, Std.bind_ok]
   by_cases owed : host.owed_len = 0#usize
-  · rw [ite_eq_right (by simp [owed]), and_iff_right owed]
+  · rw [ite_eq_right (TcpEffect.no_chosen_of_empty owed), and_iff_right owed]
     by_cases mask : host.deferred_mask = 0#u8
     · have plain : tcpRowsDeferred host = false := by
         unfold tcpRowsDeferred
@@ -767,19 +766,8 @@ theorem tcp_wake_max_iff (law : RowsLawful rowOps) {host : Tcp TM B G C O} (soun
           split at run
           · exact owed (dwalk_advanced_owed mem law host count farVal _ _ _ _ _ run)
           · exact owed (dwalk_owed mem law host count farVal _ _ _ _ _ run)
-      · rename_i mask
-        refine held ?_
-        have : host.deferred_mask = 0#u8 := by simpa only [bne_iff_ne, ne_eq, not_not] using mask
-        have pos : host.owed_len > 0#usize := by
-          change 0 < host.owed_len.val
-          have : host.owed_len.val ≠ 0 := fun h => owed (UScalar.eq_of_val_eq h)
-          omega
-        rw [this]
-        have none : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by
-          apply UScalar.eq_of_val_eq
-          rw [UScalar.val_and]
-          simp
-        simp [pos, none]
+      · rename_i free
+        exact owed (TcpEffect.owed_none_of_free (UScalar.eq_of_val_eq (by simpa using free)) (not_lt.mp held))
 
 end Walks
 

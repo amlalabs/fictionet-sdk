@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Tcp.ChosenOwed
 import TcpLayer.Lemmas.Close.Pull
 import TcpLayer.Inv.TopInv.OfFrame
 
@@ -27,7 +28,8 @@ theorem pull_nothing_frame
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (h : (tcpTakes mem).pull s now = ok (.Nothing, s')) :
     s.clock.val ≤ s'.clock.val ∧ s'.clock.val ≤ max s.clock.val (callTime now) ∧
-    s'.owed = s.owed ∧ s'.owed_len = s.owed_len ∧ s'.deferred_mask = s.deferred_mask ∧
+    s'.owed = s.owed ∧ s'.owed_len = s.owed_len ∧
+    TcpEffect.chosenOwed s' = TcpEffect.chosenOwed s ∧ s'.deferred_mask = s.deferred_mask ∧
     s'.deferred_at = s.deferred_at ∧
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows = ok count ∧
     ∀ (j : Usize) (row : conn.Conn Bf Rn), j.val < count.val →
@@ -39,16 +41,17 @@ theorem pull_nothing_frame
   rw [spec] at h
   split at h
   · have hca := TcpLayerStepClock.clockAt_val now
-    obtain ⟨st, hst, hclk, hclk', hrows, ho, hol, hdm, hda⟩ : ∃ st : Tcp M Bf Rn Rw Ow,
+    obtain ⟨st, hst, hclk, hclk', hrows, ho, hol, hchosen, hdm, hda⟩ : ∃ st : Tcp M Bf Rn Rw Ow,
         (if s.clock.val < (TcpLayerStepClock.clockAt now).val then
           { s with clock := TcpLayerStepClock.clockAt now } else s) = st ∧
         s.clock.val ≤ st.clock.val ∧ st.clock.val ≤ max s.clock.val (callTime now) ∧
         st.rows = s.rows ∧ st.owed = s.owed ∧ st.owed_len = s.owed_len ∧
+        TcpEffect.chosenOwed st = TcpEffect.chosenOwed s ∧
         st.deferred_mask = s.deferred_mask ∧ st.deferred_at = s.deferred_at := by
       refine ⟨_, rfl, ?_⟩
       split
-      · refine ⟨?_, ?_, rfl, rfl, rfl, rfl, rfl⟩ <;> simp only <;> omega
-      · refine ⟨le_refl _, ?_, rfl, rfl, rfl, rfl, rfl⟩; omega
+      · refine ⟨?_, ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩ <;> simp only <;> omega
+      · refine ⟨le_refl _, ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩; omega
     rw [hst] at h
     obtain ⟨p', t, b', e', out⟩ := TcpLayerTopClosePull.pull_report_spec mem hR st count
       (by rw [hrows]; exact hcnt)
@@ -56,7 +59,7 @@ theorem pull_nothing_frame
     simp only [ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     rcases out with ⟨-, -, hsk⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hp⟩
-    · refine ⟨hclk, hclk', ho, hol, hdm, hda, ?_, ?_⟩
+    · refine ⟨hclk, hclk', ho, hol, hchosen, hdm, hda, ?_, ?_⟩
       · exact hsk.1.trans (by rw [hrows]; exact hcnt)
       · intro j row hj hr
         obtain ⟨o, ho', _, hskim⟩ := (hsk.2 j).1 (Nat.zero_le _) hj
@@ -74,7 +77,7 @@ theorem pull_nothing_frame
   · simp only [ok.injEq, Prod.mk.injEq] at h
     obtain ⟨-, rfl⟩ := h
     obtain ⟨least, most⟩ := TcpLayerTopClosePull.quietClock_between s now
-    refine ⟨least, most, rfl, rfl, rfl, rfl, hcnt, ?_⟩
+    refine ⟨least, most, rfl, rfl, rfl, rfl, rfl, hcnt, ?_⟩
     intro j row _ hr
     exact ⟨row, hr, rfl, rfl, rfl⟩
 

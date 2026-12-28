@@ -49,14 +49,12 @@ section Helpers
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-/-! # Phase 4: `step_clock`, `deferred`, `offer_reset`, and `Prepared.Reset` `emit`/`unsent`
+/-! # Phase 4: `step_clock`, `deferred` and `offer_reset`
 
 All same-host-log Phase 4 transitions (`toHostLog (l ++ es) = toHostLog l`):
 * General `NonDecreasing`, `latest`, `At`, and `Kept` append lemmas.
 * `step_clock_rel`: `Tcp.step_clock` preserves `TcpTopRel` + `r.At` + `OnTime`.
-* `deferred_reset_rel`: `Layer.deferred` on `Prepared.Reset`.
 * `deferred_row_rel`: `Layer.deferred` on `Prepared.Row at_`.
-* `emit_reset_rel` & `unsent_reset_rel`: `Layer.emit` & `Layer.unsent` on `Prepared.Reset`.
 -/
 
 /-! ## General `NonDecreasing`, `latest`, `At`, and `Kept` helpers -/
@@ -636,93 +634,6 @@ theorem tcpToAddr_v6_be (x : U128) :
     tcpToAddr (fictionet_core.addresses.Address.V6 (core.num.U128.to_be_bytes x)) =
       AddressesRoutes.Address.v6 x.bv := by
   simp [tcpToAddr, AddressOctets.u128_from_to]
-
-def popDeferredAt (s : Tcp M Bf Rn Rw Ow) : U64 :=
-  if (s.deferred_mask &&& ~~~DEFERRED_OWED) = 0#u8 then seq.FAR else s.deferred_at
-
-theorem take_owed_exact (s : Tcp M Bf Rn Rw Ow)
-    (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)
-    (_hlen : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length)
-    (hpos : 0 < s.owed_len.val) :
-    let cap := ((owedLaw laws).view s.owed).length
-    ∃ o a d,
-      Tcp.take_owed mem s =
-        ok (o, { s with owed_start := a, owed_len := d,
-                        deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED,
-                        deferred_at := popDeferredAt s }) ∧
-      o = ((owedLaw laws).view s.owed).val[s.owed_start.val]'hstart ∧
-      a.val = (s.owed_start.val + 1) % cap ∧
-      d.val = s.owed_len.val - 1 ∧
-      a.val < cap := by
-  set cap := ((owedLaw laws).view s.owed).length
-  obtain ⟨o, ho, hov⟩ := ok_of_spec (Slice.index_usize_spec ((owedLaw laws).view s.owed) s.owed_start hstart)
-  have hlen_places : (Slice.len ((owedLaw laws).view s.owed)).val = cap := Slice.len_val _
-  have h1 : s.owed_start.val + (1#usize).val ≤ UScalar.max .Usize := by
-    have hc := (Slice.len ((owedLaw laws).view s.owed)).hBounds
-    have h1v : (1#usize : Usize).val = 1 := rfl
-    simp only [UScalar.max]; omega
-  obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := s.owed_start) (y := 1#usize) h1)
-  have hiv' : i.val = s.owed_start.val + 1 := by simpa using hiv
-  obtain ⟨d, hd, hdv⟩ := ok_of_spec (UScalar.sub_spec (x := s.owed_len) (y := 1#usize) (by simp; omega))
-  have hdv' : d.val = s.owed_len.val - 1 := by simpa using hdv.1
-  have ha_ex : ∃ a : Usize,
-      after s.owed_start (Slice.len ((owedLaw laws).view s.owed)) = ok a ∧
-      a.val = (s.owed_start.val + 1) % cap ∧ a.val < cap := by
-    simp only [TcpEffect.after_eq]
-    rw [hi, bind_ok]
-    by_cases hlt : i < Slice.len ((owedLaw laws).view s.owed)
-    · have hltv : i.val < cap := by rw [← hlen_places]; exact hlt
-      refine ⟨i, by simp only [hlt, ↓reduceIte], ?_, hltv⟩
-      rw [hiv', Nat.mod_eq_of_lt (by omega)]
-    · have hgev : cap ≤ i.val := by
-        have : ¬ i.val < (Slice.len ((owedLaw laws).view s.owed)).val := hlt; omega
-      have heq : s.owed_start.val + 1 = cap := by omega
-      refine ⟨0#usize, by simp only [hlt, ↓reduceIte], ?_, by simp; omega⟩
-      rw [heq, Nat.mod_self]; rfl
-  obtain ⟨a, ha, hav, halt⟩ := ha_ex
-  refine ⟨o, a, d, ?_, hov, hav, hdv', halt⟩
-  simp only [TcpEffect.Tcp.take_owed_eq, popDeferredAt]
-  rw [(owedLaw laws).as_ref, bind_ok, ho, bind_ok]
-  rw [ha, bind_ok, hd, bind_ok]
-  simp only [lift, bind_ok]
-  split <;> rfl
-
-theorem mask_clear_owed_bits (m : U8)
-    (h : (m &&& ~~~(DEFERRED_ROWS ||| DEFERRED_OWED)) = 0#u8) :
-    ((m &&& ~~~DEFERRED_OWED) &&& ~~~(DEFERRED_ROWS ||| DEFERRED_OWED)) = 0#u8 := by
-  apply UScalar.eq_of_val_eq
-  have hm : (m &&& ~~~(DEFERRED_ROWS ||| DEFERRED_OWED)).bv = 0#8 := by rw [h]; rfl
-  have hbv : ((m &&& ~~~DEFERRED_OWED) &&& ~~~(DEFERRED_ROWS ||| DEFERRED_OWED)).bv = 0#8 := by
-    apply BitVec.eq_of_getElem_eq
-    intro i hi
-    have hmi := congrArg (fun x : BitVec 8 => x[i]) hm
-    simp only [UScalar.bv_and, UScalar.bv_not, UScalar.bv_or,
-      BitVec.getElem_and, BitVec.getElem_not, BitVec.getElem_or, BitVec.getElem_zero] at hmi ⊢
-    cases hm1 : m.bv[i] <;> cases hr1 : DEFERRED_ROWS.bv[i] <;> cases ho1 : DEFERRED_OWED.bv[i] <;>
-      simp [hm1, hr1, ho1] at hmi ⊢
-  exact congrArg BitVec.toNat hbv
-
-theorem mask_clear_owed_and_owed_zero (m : U8) :
-    ((m &&& ~~~DEFERRED_OWED) &&& DEFERRED_OWED) = 0#u8 := by
-  apply UScalar.eq_of_val_eq
-  have hbv : ((m &&& ~~~DEFERRED_OWED) &&& DEFERRED_OWED).bv = 0#8 := by
-    rw [UScalar.bv_and, UScalar.bv_and, UScalar.bv_not, BitVec.and_assoc, BitVec.not_and_self]
-    simp
-  exact congrArg BitVec.toNat hbv
-
-theorem mask_clear_owed_preserves_rows (m : U8) :
-    ((m &&& ~~~DEFERRED_OWED) &&& DEFERRED_ROWS) = (m &&& DEFERRED_ROWS) := by
-  apply UScalar.eq_of_val_eq
-  have h1 : (~~~DEFERRED_OWED.bv) &&& DEFERRED_ROWS.bv = DEFERRED_ROWS.bv := by
-    rewrite [DEFERRED_OWED_eq, DEFERRED_ROWS_eq]; decide
-  have hbv : ((m &&& ~~~DEFERRED_OWED) &&& DEFERRED_ROWS).bv = (m &&& DEFERRED_ROWS).bv := by
-    rw [UScalar.bv_and, UScalar.bv_and, UScalar.bv_and, UScalar.bv_not, BitVec.and_assoc, h1]
-  exact congrArg BitVec.toNat hbv
-
-theorem mod_shift_succ (start k cap : Nat) (_hcap : 0 < cap) :
-    ((start + 1) % cap + k) % cap = (start + (k + 1)) % cap := by
-  rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]
-  congr 1; omega
 
 end EmitUnsentReset
 end TcpLayerTopTimersReset

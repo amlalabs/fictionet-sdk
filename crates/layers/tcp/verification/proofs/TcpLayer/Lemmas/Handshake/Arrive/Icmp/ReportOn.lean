@@ -521,7 +521,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · deferred_tw (hRel.host_queue.deferred_timers at_ row hslot hne hcd)
         · deferred_tw (hRel.host_queue.deferred_timers j rj hsj hne hcd)
-      deferred_owed_imp := fun hne => by rw [hf_ol]; exact hRel.host_queue.deferred_owed_imp (by rwa [← hf_dm])
+      deferred_owed_imp := fun hne => by rw [hf_ol, hf_da]; exact hRel.host_queue.deferred_owed_imp (by rwa [← hf_dm])
       deferred_mask_bits := by rw [hf_dm]; exact hRel.host_queue.deferred_mask_bits
       deferred_at_far := fun hz => by rw [hf_da]; exact hRel.host_queue.deferred_at_far (by rwa [← hf_dm])
       reports_owed_sound := fun hf => by rw [hf_ro] at hf; cases hf

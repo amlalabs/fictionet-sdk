@@ -455,19 +455,17 @@ theorem deferred_chosen_reset (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (hp : s.prepared = Prepared.Reset) (hbelow : (effNow s now).val < seq.FAR.val - 1) :
     Tcp.deferred_chosen mem s now =
       ok { (stepped s now) with
+             owed_behind := TcpEffect.chosenOwed s,
              prepared := Prepared.Nothing,
              deferred_mask := s.deferred_mask ||| DEFERRED_OWED,
              deferred_at := effNow s now } := by
-  simp only [TcpEffect.Tcp.deferred_chosen_eq]
-  rw [step_clock_eq]
-  have hp' : (stepped s now).prepared = Prepared.Reset := by
-    unfold stepped; split <;> exact hp
-  have hm : (stepped s now).deferred_mask = s.deferred_mask := by
-    unfold stepped; split <;> rfl
-  have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
-  have hltv : (effNow s now).val < 18446744073709551614 := by omega
-  have hlt : effNow s now < 18446744073709551614#u64 := hltv
-  simp [hp', hm, lift, far_sub_one_eq, hlt, hltv]
+  have below : effNow s now < 18446744073709551614#u64 := by
+    have := seq.FAR_val
+    scalar_tac
+  rw [TcpEffect.Tcp.deferred_chosen_eq, step_clock_eq, TcpLayerStepClock.stepped_eq]
+  simp only [bind_ok, uncurry_apply_pair, hp, far_sub_one_eq, below, ↓reduceIte,
+    TcpEffect.Tcp.chosen_owed_eq, lift]
+  rfl
 
 /-- At the clock's ceiling a deferred reset is dropped as one the layer below
 refused: `Tcp::deferred_chosen` is `Tcp::unsent_chosen`. -/
@@ -500,7 +498,7 @@ theorem deferred_chosen_reset_frame (s : Tcp M Bf Rn Rw Ow) (now : U64) {after :
     simp only [uncurry_apply_pair, hp'] at hdef
     obtain ⟨⟨_, s2⟩, take, finish⟩ := bind_ok_inv hdef
     obtain rfl := ok_inj finish
-    obtain ⟨a, d, m, t, rfl⟩ := TcpLayerTopTimersBurst.take_owed_shape mem _ take
+    obtain ⟨_, _, _, -, rfl⟩ := TcpEffect.Tcp.take_owed_shape take
     exact ⟨hr, TcpLayerStepClock.stepped_generation s now, stepped_clock s now⟩
 
 theorem deferred_chosen_row

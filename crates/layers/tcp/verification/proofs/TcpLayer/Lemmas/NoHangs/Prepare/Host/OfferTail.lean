@@ -125,12 +125,12 @@ theorem offerTail_silent_le
       obtain ⟨wc, wr, wo⟩ := writeBack row4
       have conclude : ∀ (s' : Tcp M Bf Rn Rw Ow), s'.rows = back0 (some row4) → s'.clock = i_clk →
           s'.owed_len = s.owed_len → s'.deferred_at = s.deferred_at →
-          s'.deferred_mask = s.deferred_mask →
+          TcpEffect.chosenOwed s' = TcpEffect.chosenOwed s →
           nhSilent mem now s' ≤ nhSilent mem now s ∧
             mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows = ok n ∧
             (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
               mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
-        intro s' hr hc ho ha hm
+        intro s' hr hc ho ha hw
         rw [hr]
         refine ⟨?_, wc, wo⟩
         have heff : effAt now s' = effAt now s := by
@@ -138,19 +138,19 @@ theorem offerTail_silent_le
           · exact clk.1
           · exact clk.2
         exact nhSilent_le_of_row hcnt (by rw [hr]; exact wc) hat hrow0 (by rw [hr]; exact wr)
-          (by rw [hr]; exact wo) heff ho ha hm (le4 _ _)
+          (by rw [hr]; exact wo) heff ho ha hw (le4 _ _)
       by_cases hasFrame : finalCode = 1#u8
       · simp only [hasFrame, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
         obtain ⟨len1, _, h⟩ := bind_ok_inv h
         obtain ⟨rfl, hs1⟩ := Prod.mk.inj (ok_inj h)
         obtain ⟨a, b, c⟩ := conclude s1 (by rw [← hs1]) (by rw [← hs1]) (by rw [← hs1])
-          (by rw [← hs1]) (by rw [← hs1])
+          (by rw [← hs1]) (by rw [← hs1]; rfl)
         exact ⟨a, b, fun hc => by cases hc⟩
       · have noFrame : (finalCode != 1#u8) = true := by simp [hasFrame]
         simp only [noFrame, ↓reduceIte] at h
         obtain ⟨rfl, hs1⟩ := Prod.mk.inj (ok_inj h)
         obtain ⟨a, b, c⟩ := conclude s1 (by rw [← hs1]) (by rw [← hs1]) (by rw [← hs1])
-          (by rw [← hs1]) (by rw [← hs1])
+          (by rw [← hs1]) (by rw [← hs1]; rfl)
         exact ⟨a, b, fun _ => c⟩
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
     exact ⟨le_of_eq (nhSilent_eq_of_rows ((writeBack row).1.trans hcnt.symm) sameRow rfl rfl rfl rfl),

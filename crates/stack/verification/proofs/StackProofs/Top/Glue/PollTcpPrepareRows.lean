@@ -289,24 +289,32 @@ private theorem choose_row_walk_rows (law : Machines.Storage.RowsLawful rowOps)
     cases Library.ok_inj run
     exact ⟨other, rfl, same⟩
 
-private theorem ready_reset_rows {host next : Host} {other : C} {length : Option Usize}
+private theorem choose_owing_rows (law : Machines.Storage.RowsLawful rowOps)
+    {now : U64} {host next : Host} {other : C} {length : Option Usize}
     (same : RowsAgree rowOps host.rows other)
-    (run : (do
-      let ring ← tcp.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref host.owed
-      let entry ← Slice.index_usize ring host.owed_start
-      let size ← Owed.wire_len entry
-      ok (some size, { host with prepared := .Reset })) = ok (length, next)) :
-    ∃ written, (do
-      let ring ← tcp.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref host.owed
-      let entry ← Slice.index_usize ring host.owed_start
-      let size ← Owed.wire_len entry
-      ok (some size, ({ host with rows := other, prepared := .Reset } : Host))) =
+    (run : TcpEffect.Tcp.chooseOwing tcp host now = ok (length, next)) :
+    ∃ written, TcpEffect.Tcp.chooseOwing tcp { host with rows := other } now =
       ok (length, { next with rows := written }) ∧ RowsAgree rowOps next.rows written := by
-  obtain ⟨_, ring, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, entry, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, size, run⟩ := Library.bind_ok_inv run
-  cases Library.ok_inj run
-  exact ⟨other, by simp only [ring, entry, size, Std.bind_ok], same⟩
+  have asks {before after : Host} {answer} (asked : Tcp.next_owed tcp before = ok (answer, after)) :
+      after.rows = before.rows := by cases TcpEffect.Tcp.next_owed_run asked <;> rfl
+  unfold TcpEffect.Tcp.chooseOwing at run ⊢
+  obtain ⟨⟨reply, asked⟩, next_, run⟩ := Library.bind_ok_inv run
+  rw [TcpEffect.Tcp.next_owed_rows other next_, Std.bind_ok, uncurry_apply_pair]
+  rw [← asks next_] at same
+  cases reply with
+  | some =>
+    cases Library.ok_inj run
+    exact ⟨other, rfl, same⟩
+  | none =>
+    obtain ⟨⟨row, walked⟩, walk, run⟩ := Library.bind_ok_inv run
+    obtain ⟨picked, walkOther, same⟩ := choose_rows_cold_rows law same walk
+    dsimp only
+    rw [walkOther, Std.bind_ok, uncurry_apply_pair]
+    cases row with
+    | some =>
+      cases Library.ok_inj run
+      exact ⟨picked, rfl, same⟩
+    | none => exact ⟨picked, TcpEffect.Tcp.next_owed_rows picked run, (asks run).symm ▸ same⟩
 
 private theorem choose_len_rows (law : Machines.Storage.RowsLawful rowOps)
     {host next : Host} {other : C} {now : U64} {length : Option Usize}
@@ -343,32 +351,7 @@ private theorem choose_len_rows (law : Machines.Storage.RowsLawful rowOps)
     rw [clearedOther, Std.bind_ok]
     by_cases resets : ready.owed_len > 0#usize
     · rw [ite_eq_left resets] at run ⊢
-      simp only [lift, Std.bind_ok] at run ⊢
-      by_cases resetDeferred : ((ready.deferred_mask &&& DEFERRED_OWED) != 0#u8) = true
-      · rw [ite_eq_left resetDeferred] at run ⊢
-        obtain ⟨⟨choice, selected⟩, chose, run⟩ := Library.bind_ok_inv run
-        obtain ⟨picked, choseOther, sameSelected⟩ := choose_rows_cold_rows law sameReady chose
-        rw [choseOther, Std.bind_ok, uncurry_apply_pair]
-        cases choice with
-        | some segment =>
-          cases segment
-          cases Library.ok_inj run
-          exact ⟨picked, rfl, sameSelected⟩
-        | none =>
-          obtain ⟨limit, bound, run⟩ := Library.bind_ok_inv run
-          rw [bound, Std.bind_ok]
-          by_cases early : clock < limit
-          · have timeBound : TcpLayerStepClock.effNow host now' < limit := early
-            rw [ite_eq_left timeBound] at run
-            rw [ite_eq_left early]
-            cases Library.ok_inj run
-            exact ⟨picked, rfl, sameSelected⟩
-          · have timeBound : ¬ TcpLayerStepClock.effNow host now' < limit := early
-            rw [ite_eq_right timeBound] at run
-            rw [ite_eq_right early]
-            exact ready_reset_rows (host := selected) sameSelected run
-      · rw [ite_eq_right resetDeferred] at run ⊢
-        exact ready_reset_rows (host := ready) sameReady run
+      exact choose_owing_rows law (host := ready) sameReady run
     · rw [ite_eq_right resets] at run ⊢
       exact choose_row_walk_rows law true (host := ready) sameReady run
   · rw [ite_eq_right owed] at run ⊢
@@ -405,11 +388,16 @@ theorem tcp_prepare_rows (law : Machines.Storage.RowsLawful rowOps)
     | Reset =>
       rw [prepared] at run
       try dsimp only
-      obtain ⟨_, ring, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, entry, run⟩ := Library.bind_ok_inv run
+      rw [TcpEffect.Tcp.chosen_owed_eq, Std.bind_ok] at run
+      obtain ⟨_, reply, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, address, run⟩ := Library.bind_ok_inv run
+      have chosen_ : TcpEffect.chosenOwed ({ chosen with rows := out } : Host) =
+        TcpEffect.chosenOwed chosen := TcpEffect.chosenOwed_congr rfl rfl
+      have replyOther := (TcpEffect.Tcp.owed_at_congr tcp (a := { chosen with rows := out }) rfl rfl _).trans reply
+      simp only [prepared] at chosen_ replyOther
       cases Library.ok_inj run
-      exact ⟨out, by simp only [ring, entry, address, prepared, Std.bind_ok], sameChosen⟩
+      exact ⟨out, by simp only [TcpEffect.Tcp.chosen_owed_eq, chosen_, replyOther, address, prepared, Std.bind_ok],
+        sameChosen⟩
     | Row index =>
       rw [prepared] at run
       try dsimp only

@@ -40,7 +40,7 @@ theorem tcp_prepare_work {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : _} {h 
     (hS : ∀ i row, SlotSome mem s i row →
       ((bufLaw ⟨hBuf, hRuns, hRows, hOwed⟩).view row.send_buffer.storage).length ≤ S) :
     ∃ out w, (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now).run = ok (out, w) ∧
-      w ≤ prepareBound n.val R E F S := by
+      w ≤ prepareBound n.val ((owedLaw ⟨hBuf, hRuns, hRows, hOwed⟩).view s.owed).length R E F S := by
   obtain ⟨o, s', -, hp, -⟩ := (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus mem hBuf hRuns hRows
     hOwed config key).prepare now inv
   obtain ⟨w, hw⟩ := (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare.erase mem s now (o, s')).mp hp

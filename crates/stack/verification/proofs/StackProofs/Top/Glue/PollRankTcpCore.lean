@@ -40,7 +40,7 @@ it when an internal tick queues a report, while every TCP egress emission,
 refusal, and deferral strictly lowers it. -/
 noncomputable def tcpEgressWork
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) : Nat :=
-  retryBurst mem s * (2 * (Usize.max + 1)) + tailHead mem s
+  retryBurst mem s * (B2 * (Usize.max + 1)) + tailHead mem s
 
 /-- Reachable TCP invariant matching `TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus`. -/
 def TcpLive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -50,11 +50,11 @@ def TcpLive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
   ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h
 
 theorem tailHead_lt (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) :
-    tailHead mem s < 2 * (Usize.max + 1) := by
-  have h1 := owedLive_le mem s
-  have h2 := coldOwes_le mem s
-  have h3 : owedLive mem s * (Usize.max + 1) ≤ 1 * (Usize.max + 1) :=
-    Nat.mul_le_mul_right _ h1
+    tailHead mem s < B2 * (Usize.max + 1) := by
+  have live : owedLive mem s < B2 := Nat.lt_of_le_of_lt (Nat.sub_le _ _) (L2_lt mem s)
+  have cold := coldOwes_le mem s
+  have whole := Nat.mul_le_mul_right (Usize.max + 1) (Nat.succ_le_of_lt live)
+  rw [Nat.succ_mul] at whole
   unfold tailHead
   omega
 
@@ -64,19 +64,19 @@ theorem tcpEgressWork_le_of_workLe (mem : memory.Memory M Bf Rn Rw Ow)
   have hlt := tailHead_lt mem s'
   unfold tcpEgressWork
   rcases h with hltB | ⟨hleB, hleT⟩
-  · have hmul : (retryBurst mem s' + 1) * (2 * (Usize.max + 1)) ≤
-        retryBurst mem s * (2 * (Usize.max + 1)) := Nat.mul_le_mul_right _ hltB
+  · have hmul : (retryBurst mem s' + 1) * (B2 * (Usize.max + 1)) ≤
+        retryBurst mem s * (B2 * (Usize.max + 1)) := Nat.mul_le_mul_right _ hltB
     rw [Nat.add_mul, Nat.one_mul] at hmul
     omega
-  · have hmul := Nat.mul_le_mul_right (2 * (Usize.max + 1)) hleB
+  · have hmul := Nat.mul_le_mul_right (B2 * (Usize.max + 1)) hleB
     omega
 
 theorem tcpEgressWork_lt_of_burst (mem : memory.Memory M Bf Rn Rw Ow)
     {s' s : Tcp M Bf Rn Rw Ow} (h : retryBurst mem s' < retryBurst mem s) :
     tcpEgressWork mem s' < tcpEgressWork mem s := by
   have hlt := tailHead_lt mem s'
-  have hmul : (retryBurst mem s' + 1) * (2 * (Usize.max + 1)) ≤
-      retryBurst mem s * (2 * (Usize.max + 1)) := Nat.mul_le_mul_right _ h
+  have hmul : (retryBurst mem s' + 1) * (B2 * (Usize.max + 1)) ≤
+      retryBurst mem s * (B2 * (Usize.max + 1)) := Nat.mul_le_mul_right _ h
   rw [Nat.add_mul, Nat.one_mul] at hmul
   unfold tcpEgressWork
   omega
@@ -86,7 +86,7 @@ theorem tcpEgressWork_lt_of_tailHead (mem : memory.Memory M Bf Rn Rw Ow)
     (hb : retryBurst mem s' ≤ retryBurst mem s)
     (ht : tailHead mem s' < tailHead mem s) :
     tcpEgressWork mem s' < tcpEgressWork mem s := by
-  have hmul := Nat.mul_le_mul_right (2 * (Usize.max + 1)) hb
+  have hmul := Nat.mul_le_mul_right (B2 * (Usize.max + 1)) hb
   unfold tcpEgressWork
   omega
 
@@ -146,7 +146,9 @@ theorem tcpEgressWork_eq_of_wait_v6_row (mem : memory.Memory M Bf Rn Rw Ow)
   have hRB : retryBurst mem s' = retryBurst mem s := by
     unfold retryBurst; rw [hBurst, hMss, hRep]
   have hOwed : owedLive mem s' = owedLive mem s := by
-    unfold owedLive; rw [hdm, hL2]
+    have same : TcpEffect.chosenOwed s' = TcpEffect.chosenOwed s :=
+      TcpEffect.chosenOwed_congr (by rw [hdm]) (by rw [hfields])
+    unfold owedLive; rw [hL2, same]
   have hCold : coldOwes mem s' = coldOwes mem s :=
     sumRows_eq_of_update_same mem coldOwesBit hcnt hcnt' hlt hr hr' hother rfl
   have hTH : tailHead mem s' = tailHead mem s := by

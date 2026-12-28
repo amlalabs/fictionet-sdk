@@ -8,22 +8,21 @@ import TcpLayer.Lemmas.NoHangs.Deferred.WorkMove
 
 `deferred_workLt`: a segment `prepare` answered and the layer
 below answered "later" for, when it is a row's, or a reset with the time the
-move runs at (`effNow s₁ now`) below the clock's ceiling (then not already
-deferred, `prepare_reset_fresh_at`). `prepare` keeps `WorkLe`
+move runs at (`effNow s₁ now`) below the clock's ceiling. `prepare` keeps `WorkLe`
 (`prepare_work_le`): it does not raise `retryBurst`, and raises
-`tailHead` (the owed head not deferred, the rows marked deferred that owe
+`tailHead` (the owed replies not passed over, the rows marked deferred that owe
 again) only when `retryBurst` falls; clearing older deferral marks lowers
 `retryBurst` (`L5`, or the clock moved on). The deferral then lowers
 `retryBurst`, or `tailHead` (`deferred_move_work_lt`): a row not marked
 before was not closed (a closed row offers no segment of its own) and its
 `tickingCount` falls to 0; a row marked before owed again and owes no more
-(`coldOwes`); the owed head's deferral sets `DEFERRED_OWED` (`owedLive`).
+(`coldOwes`); a reset's passes it over (`owedLive`).
 
 `deferred_silent_lt_of_below`: it lowers `nhSilent now`: the row's deferral
-bit (or the head's) falls with the mark set at the time the moves run, and
+bit falls (or the reset is passed over) with the mark set at the time the moves run, and
 the mark stops its timers but the idle one (`tickingAt`, the retransmission timeout's flight).
 
-At the ceiling `deferred` drops the head reset as `unsent` does.
+At the ceiling `deferred` drops the reset as `unsent` does.
 `Top/NoHangs.lean` uses `deferred_eq_unsent_ceiling` to take that case to
 `unsent`'s lemmas. Native check: `crates/layers/tcp/tests/suite/no_hangs.rs`
 (`check_work`, `check_silent`, `deferred_reset_at_far_clock_ends`). -/

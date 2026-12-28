@@ -435,34 +435,21 @@ theorem QuietUnput.of_prepare (laws : TcpStorageLaws mem) (quiet : QuietUnput me
     obtain ⟨cleared, hClear, choose⟩ := Library.bind_ok_inv choose
     have hqCleared := of_clear_if_needed laws hqC hClear
     split at choose
-    · simp only [lift, bind_ok] at choose
-      split at choose
-      · obtain ⟨⟨choice, mid⟩, hCold, choose⟩ := Library.bind_ok_inv choose
-        simp only [uncurry_apply_pair] at choose
-        rw [TcpEffect.Tcp.choose_rows_cold_eq] at hCold
-        obtain ⟨count, _, hCold⟩ := Library.bind_ok_inv hCold
-        obtain ⟨_, _, hWalk⟩ := Library.bind_ok_inv hCold
-        obtain ⟨hqWalk, hNpWalk⟩ := of_cold_walk laws hEff count.val (Nat.sub_le ..) hqCleared hWalk
-        cases choice with
-        | none =>
-          obtain ⟨_, _, choose⟩ := Library.bind_ok_inv choose
-          split at choose
-          · obtain ⟨_, rfl⟩ := Library.ok_pair_inj choose
-            exact ⟨quiet_of_same_slot hqWalk hqWalk.1 rfl rfl, notPrep_of_ne nofun⟩
-          · obtain ⟨_, _, choose⟩ := Library.bind_ok_inv choose
-            obtain ⟨_, _, choose⟩ := Library.bind_ok_inv choose
-            obtain ⟨_, _, choose⟩ := Library.bind_ok_inv choose
-            obtain ⟨_, rfl⟩ := Library.ok_pair_inj choose
-            exact ⟨quiet_of_same_slot hqWalk hqWalk.1 rfl rfl, notPrep_of_ne nofun⟩
-        | some pair =>
-          rcases pair with ⟨j, len⟩
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj choose
-          exact ⟨quiet_of_same_slot hqWalk hqWalk.1 rfl rfl, hNpWalk j len rfl⟩
-      · obtain ⟨_, _, choose⟩ := Library.bind_ok_inv choose
-        obtain ⟨_, _, choose⟩ := Library.bind_ok_inv choose
-        obtain ⟨_, _, choose⟩ := Library.bind_ok_inv choose
-        obtain ⟨_, rfl⟩ := Library.ok_pair_inj choose
-        exact ⟨quiet_of_same_slot hqCleared hqCleared.1 rfl rfl, notPrep_of_ne nofun⟩
+    · have walked {cur after : Tcp M Bf Rn Rw Ow} {row} (kept : QuietUnput mem t nm cur)
+          (hCold : Tcp.choose_rows_cold mem cur eff = ok (row, after)) : QuietUnput mem t nm after ∧
+          ∀ j len, row = some (j, len) → NotPreparedFor mem nm { after with prepared := .Row j } := by
+        obtain ⟨count, counted, -⟩ := Library.bind_ok_inv hCold
+        obtain ⟨_, -, hWalk⟩ := TcpLayerColdWalk.of_run counted hCold
+        exact of_cold_walk laws hEff count.val (Nat.sub_le ..) kept hWalk
+      refine ⟨(TcpEffect.Tcp.chooseOwing_run choose).keeps
+        (fun _ _ _ _ kept => quiet_of_same_slot kept kept.1 rfl rfl)
+        (fun _ _ _ kept _ _ hCold => (walked kept hCold).1) hqCleared, ?_⟩
+      cases TcpEffect.Tcp.chooseOwing_run choose with
+      | reply asked => cases asked; exact notPrep_of_ne nofun
+      | row asked hCold =>
+        cases asked
+        exact (walked (by exact quiet_of_same_slot hqCleared hqCleared.1 rfl rfl) hCold).2 _ _ rfl
+      | after _ _ again => cases again <;> exact notPrep_of_ne nofun
     · obtain ⟨count, _, choose⟩ := Library.bind_ok_inv choose
       split at choose
       · rename_i positive
@@ -520,62 +507,6 @@ private theorem choose_len_clock_le {now : U64} {chosen : Option Usize}
         · rename_i cont
           have hOut := ih ni (by have := shortens cont; omega) hRun
           omega
-  have hCold : ∀ {cur out : Tcp M Bf Rn Rw Ow} {now' : U64} {count i seen : Usize}
-      {o : Option (Usize × Usize)},
-      ∀ (fuel : Nat), count.val - seen.val ≤ fuel →
-      Tcp.choose_rows_cold_loop mem cur now' count i seen = ok (o, out) →
-      out.clock.val ≤ max cur.clock.val now'.val := by
-    intro cur out now' count i seen o fuel
-    induction fuel generalizing cur i seen with
-    | zero =>
-      intro hRem hRun
-      rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hRun
-      have done : ¬ seen < count := by intro more; change seen.val < count.val at more; omega
-      rw [ite_eq_right done] at hRun
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRun
-      exact Nat.le_max_left _ _
-    | succ fuel ih =>
-      intro hRem hRun
-      have stepN : ∀ {cur' : Tcp M Bf Rn Rw Ow}, cur'.clock.val ≤ max cur.clock.val now'.val →
-          (do
-            let seen' ← seen + 1#usize
-            let i' ← i + 1#usize
-            if i' = count then Tcp.choose_rows_cold_loop mem cur' now' count 0#usize seen'
-            else Tcp.choose_rows_cold_loop mem cur' now' count i' seen') = ok (o, out) →
-          out.clock.val ≤ max cur.clock.val now'.val := by
-        intro cur' hCur' hStep
-        obtain ⟨_, adv, hStep⟩ := Library.bind_ok_inv hStep
-        obtain ⟨_, _, hStep⟩ := Library.bind_ok_inv hStep
-        have seenVal := TcpLayerScoreboard.add_ok _ _ _ adv
-        change _ = seen.val + 1 at seenVal
-        have hOut : out.clock.val ≤ max cur'.clock.val now'.val := by
-          split at hStep <;> exact ih (by omega) hStep
-        omega
-      rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hRun
-      split at hRun
-      · obtain ⟨⟨ch, mid⟩, hSlot, hRun⟩ := Library.bind_ok_inv hRun
-        simp only [uncurry_apply_pair] at hRun
-        have hMid := (TcpLayerColdWalk.offer_frame mem cur i now' ch mid hSlot).clock_le
-        cases ch with
-        | none => exact stepN hMid hRun
-        | some _ =>
-          cases hP1 : mid.prepared with
-          | Nothing | Row => rw [hP1] at hRun; obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRun; exact hMid
-          | Reset =>
-            rw [hP1] at hRun
-            obtain ⟨⟨ch2, cur2⟩, hSlot2, hRun⟩ := Library.bind_ok_inv hRun
-            simp only [uncurry_apply_pair] at hRun
-            have hCur2 : cur2.clock.val ≤ max cur.clock.val now'.val := by
-              have := (TcpLayerColdWalk.offer_frame mem { mid with prepared := .Nothing } i now' ch2 cur2 hSlot2).clock_le
-              dsimp only at this; omega
-            cases ch2 with
-            | none => exact stepN hCur2 hRun
-            | some _ =>
-              cases hP2 : cur2.prepared with
-              | Nothing => rw [hP2] at hRun; exact stepN hCur2 hRun
-              | Reset => rw [hP2] at hRun; exact stepN (cur' := { cur2 with prepared := .Nothing }) hCur2 hRun
-              | Row => rw [hP2] at hRun; obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRun; exact hCur2
-      · obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRun; exact Nat.le_max_left _ _
   have hClearClock : ∀ {cur out : Tcp M Bf Rn Rw Ow} {now' : U64},
       (if cur.deferred_mask != 0#u8 then Tcp.maybe_clear_deferred mem cur now' else ok cur) = ok out →
       out.clock = cur.clock := by
@@ -608,35 +539,11 @@ private theorem choose_len_clock_le {now : U64} {chosen : Option Usize}
     have hClrVal : cleared.clock.val = max s.clock.val (callTime now) := by
       rw [hClearClock hClear, hClkVal]
     split at run
-    · simp only [lift, bind_ok] at run
-      split at run
-      · obtain ⟨⟨choice, mid⟩, hColdRun, run⟩ := Library.bind_ok_inv run
-        simp only [uncurry_apply_pair] at run
-        rw [TcpEffect.Tcp.choose_rows_cold_eq] at hColdRun
-        obtain ⟨count, _, hColdRun⟩ := Library.bind_ok_inv hColdRun
-        obtain ⟨_, _, hColdLoop⟩ := Library.bind_ok_inv hColdRun
-        have hMidClock : mid.clock.val ≤ max s.clock.val (callTime now) := by
-          have := hCold count.val (Nat.sub_le ..) hColdLoop
-          rw [hClrVal, hEffVal, Nat.max_self] at this; exact this
-        cases choice with
-        | none =>
-          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          split at run
-          · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact hMidClock
-          · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-            exact hMidClock
-        | some pair =>
-          rcases pair with ⟨_, _⟩
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-          exact hMidClock
-      · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-        exact le_of_eq hClrVal
+    · refine (TcpEffect.Tcp.chooseOwing_run run).keeps (P := (·.clock.val ≤ max s.clock.val (callTime now)))
+        (fun _ _ _ _ kept => kept) (fun asked row t kept _ _ walk => ?_) (le_of_eq hClrVal)
+      have := (TcpLayerColdWalk.frame_of_run walk).clock_le
+      rw [hEffVal] at this
+      exact this.trans (Nat.max_le.mpr ⟨kept, le_rfl⟩)
     · obtain ⟨count, _, run⟩ := Library.bind_ok_inv run
       split at run
       · rename_i pos

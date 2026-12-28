@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Tcp.ChosenOwed
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.OfferAfterTick
@@ -10,7 +11,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 
 Whatever it answers, an offer at `now` moves the host clock only forward
 and at most to `now`, leaves the deferral (`deferred_mask`,
-`deferred_at`) as it was, and only adds to the owed ring (an abort reset
+`deferred_at`, `owed_behind`) as it was, and only adds to the owed ring (an abort reset
 `offer_reset` moves there). The cold walk (`ColdWalk.Keeps`) carries these
 through its offers. -/
 
@@ -33,38 +34,48 @@ structure OfferFrame (now : U64) (s s' : Tcp M Bf Rn Rw Ow) : Prop where
   mask : s'.deferred_mask = s.deferred_mask
   at_eq : s'.deferred_at = s.deferred_at
   owed_ge : s.owed_len.val ≤ s'.owed_len.val
+  behind : s'.owed_behind = s.owed_behind
+
+/-- The queue's chosen place stays. -/
+theorem OfferFrame.chosen {now : U64} {s s' : Tcp M Bf Rn Rw Ow} (frame : OfferFrame now s s') :
+    TcpEffect.chosenOwed s' = TcpEffect.chosenOwed s :=
+  TcpEffect.chosenOwed_congr (by rw [frame.mask]) frame.behind
 
 theorem OfferFrame.refl (now : U64) (s : Tcp M Bf Rn Rw Ow) : OfferFrame now s s :=
-  ⟨le_refl _, Nat.le_max_left _ _, rfl, rfl, le_refl _⟩
+  ⟨le_refl _, Nat.le_max_left _ _, rfl, rfl, le_refl _, rfl⟩
 
 /-- A frame from `s` to a state with the same clock, deferral and ring length. -/
 theorem OfferFrame.same (now : U64) {s s' : Tcp M Bf Rn Rw Ow}
     (hc : s'.clock = s.clock) (hm : s'.deferred_mask = s.deferred_mask)
-    (ha : s'.deferred_at = s.deferred_at) (ho : s'.owed_len = s.owed_len) : OfferFrame now s s' :=
-  ⟨by rw [hc], by rw [hc]; exact Nat.le_max_left _ _, hm, ha, by rw [ho]⟩
+    (ha : s'.deferred_at = s.deferred_at) (ho : s'.owed_len = s.owed_len)
+    (hb : s'.owed_behind = s.owed_behind) : OfferFrame now s s' :=
+  ⟨by rw [hc], by rw [hc]; exact Nat.le_max_left _ _, hm, ha, by rw [ho], hb⟩
 
 /-- A frame to `t` is one to any `u` with `t`'s clock, deferral and ring length. -/
 theorem OfferFrame.of_same {now : U64} {s t u : Tcp M Bf Rn Rw Ow} (h : OfferFrame now s t)
     (hc : u.clock = t.clock) (hm : u.deferred_mask = t.deferred_mask)
-    (ha : u.deferred_at = t.deferred_at) (ho : u.owed_len = t.owed_len) : OfferFrame now s u :=
+    (ha : u.deferred_at = t.deferred_at) (ho : u.owed_len = t.owed_len)
+    (hb : u.owed_behind = t.owed_behind) : OfferFrame now s u :=
   ⟨by rw [hc]; exact h.clock_ge, by rw [hc]; exact h.clock_le, hm.trans h.mask,
-    ha.trans h.at_eq, by rw [ho]; exact h.owed_ge⟩
+    ha.trans h.at_eq, by rw [ho]; exact h.owed_ge, hb.trans h.behind⟩
 
 /-- A frame from `t` is one from any `s` with `t`'s clock, deferral and ring length. -/
 theorem OfferFrame.pre {now : U64} {s t u : Tcp M Bf Rn Rw Ow} (h : OfferFrame now t u)
     (hc : t.clock = s.clock) (hm : t.deferred_mask = s.deferred_mask)
-    (ha : t.deferred_at = s.deferred_at) (ho : t.owed_len = s.owed_len) : OfferFrame now s u :=
+    (ha : t.deferred_at = s.deferred_at) (ho : t.owed_len = s.owed_len)
+    (hb : t.owed_behind = s.owed_behind) : OfferFrame now s u :=
   ⟨by rw [← hc]; exact h.clock_ge, by rw [← hc]; exact h.clock_le, h.mask.trans hm,
-    h.at_eq.trans ha, by rw [← ho]; exact h.owed_ge⟩
+    h.at_eq.trans ha, by rw [← ho]; exact h.owed_ge, h.behind.trans hb⟩
 
 theorem OfferFrame.nothing {now : U64} {s t : Tcp M Bf Rn Rw Ow} (h : OfferFrame now s t) :
     OfferFrame now s { t with prepared := Prepared.Nothing } :=
-  ⟨h.clock_ge, h.clock_le, h.mask, h.at_eq, h.owed_ge⟩
+  ⟨h.clock_ge, h.clock_le, h.mask, h.at_eq, h.owed_ge, h.behind⟩
 
 theorem OfferFrame.trans {now : U64} {s t u : Tcp M Bf Rn Rw Ow}
     (h1 : OfferFrame now s t) (h2 : OfferFrame now t u) : OfferFrame now s u :=
   ⟨le_trans h1.clock_ge h2.clock_ge, by have := h1.clock_le; have := h2.clock_le; omega,
-    h2.mask.trans h1.mask, h2.at_eq.trans h1.at_eq, le_trans h1.owed_ge h2.owed_ge⟩
+    h2.mask.trans h1.mask, h2.at_eq.trans h1.at_eq, le_trans h1.owed_ge h2.owed_ge,
+    h2.behind.trans h1.behind⟩
 
 theorem owe_with_ts_frame (now : U64) (s s' : Tcp M Bf Rn Rw Ow) (ends : conn.Ends)
     (reply : arrive.Reply) (tos : U8) (hop : Option U8) (ts_present : Bool) (ts_val ts_ecr : U32)
@@ -74,14 +85,14 @@ theorem owe_with_ts_frame (now : U64) (s s' : Tcp M Bf Rn Rw Ow) (ends : conn.En
       TcpEffect.QueueOwedRun mem s o r → OfferFrame now s r.2 := by
     intro o r q
     cases q with
-    | full => exact OfferFrame.same now rfl rfl rfl rfl
+    | full => exact OfferFrame.same now rfl rfl rfl rfl rfl
     | queued _ _ _ _ _ grow =>
       have := TcpLayerArrive.add_ok _ _ _ grow
-      exact ⟨le_refl _, Nat.le_max_left _ _, rfl, rfl, by dsimp only; omega⟩
+      exact ⟨le_refl _, Nat.le_max_left _ _, rfl, rfl, by dsimp only; omega, rfl⟩
   rcases (TcpEffect.owe_with_ts_effect mem s ends reply tos hop ts_present ts_val ts_ecr s').mp h with
     _ | _ | ⟨_, q⟩ | ⟨_, q⟩
   · exact OfferFrame.refl now s
-  · exact OfferFrame.same now rfl rfl rfl rfl
+  · exact OfferFrame.same now rfl rfl rfl rfl rfl
   · exact queued _ _ q
   · exact queued _ _ q
 
@@ -103,14 +114,14 @@ theorem offer_reset_frame (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64) o s'
           have := TcpLayerStepClock.callTime_le now
           omega
         have : s.clock.val < (TcpLayerStepClock.clockAt now).val := hgt
-        exact ⟨by dsimp only; omega, by dsimp only; omega, rfl, rfl, le_refl _⟩
+        exact ⟨by dsimp only; omega, by dsimp only; omega, rfl, rfl, le_refl _, rfl⟩
       · rw [← (Prod.mk.inj (ok_inj hsc)).2]; exact OfferFrame.refl now s
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry] at h
     split at h
-    · rw [← (Prod.mk.inj (ok_inj h)).2]; exact f0.of_same rfl rfl rfl rfl
+    · rw [← (Prod.mk.inj (ok_inj h)).2]; exact f0.of_same rfl rfl rfl rfl rfl
     · split at h
-      · rw [← (Prod.mk.inj (ok_inj h)).2]; exact f0.of_same rfl rfl rfl rfl
+      · rw [← (Prod.mk.inj (ok_inj h)).2]; exact f0.of_same rfl rfl rfl rfl rfl
       · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
         simp only [uncurry] at h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -120,7 +131,7 @@ theorem offer_reset_frame (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64) o s'
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         rw [← (Prod.mk.inj (ok_inj h)).2]
-        exact (f0.trans (f1.pre rfl rfl rfl rfl)).of_same rfl rfl rfl rfl
+        exact (f0.trans (f1.pre rfl rfl rfl rfl rfl)).of_same rfl rfl rfl rfl rfl
 
 /-- The planning tail of an offer, from `s` with the rows written back
 and possibly the flags and the clock moved (`s0`). -/
@@ -180,12 +191,12 @@ private theorem offer_plan_branch_frame (s0 : Tcp M Bf Rn Rw Ow) (at' : Usize) (
       simp only [uncurry] at h
       split at h
       · rw [← (Prod.mk.inj (ok_inj h)).2]
-        exact ⟨lo, hi', rfl, rfl, le_refl _⟩
+        exact ⟨lo, hi', rfl, rfl, le_refl _, rfl⟩
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         rw [← (Prod.mk.inj (ok_inj h)).2]
-        exact ⟨lo, hi', rfl, rfl, le_refl _⟩
-    · exact (offer_reset_frame mem _ at' now o s' h).pre rfl rfl rfl rfl
-  · rw [← (Prod.mk.inj (ok_inj h)).2]; exact OfferFrame.same now rfl rfl rfl rfl
+        exact ⟨lo, hi', rfl, rfl, le_refl _, rfl⟩
+    · exact (offer_reset_frame mem _ at' now o s' h).pre rfl rfl rfl rfl rfl
+  · rw [← (Prod.mk.inj (ok_inj h)).2]; exact OfferFrame.same now rfl rfl rfl rfl rfl
 
 theorem offer_after_tick_frame (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now eff : U64) o s'
     (hlo : s.clock.val ≤ eff.val) (hhi : eff.val ≤ max s.clock.val now.val)
@@ -194,7 +205,7 @@ theorem offer_after_tick_frame (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now eff : 
   obtain ⟨⟨o0, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry] at h
   cases o0 with
-  | none => rw [← (Prod.mk.inj (ok_inj h)).2]; exact OfferFrame.same now rfl rfl rfl rfl
+  | none => rw [← (Prod.mk.inj (ok_inj h)).2]; exact OfferFrame.same now rfl rfl rfl rfl rfl
   | some row =>
     dsimp only at h
     obtain ⟨⟨⟨reported, advised⟩, row1⟩, _, h⟩ := bind_ok_inv h
@@ -206,11 +217,11 @@ theorem offer_after_tick_frame (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now eff : 
     simp only [uncurry] at h
     have f0 : OfferFrame now s
         { s with rows := t, reports_owed := b, advice_owed := b1, clock := eff } :=
-      ⟨hlo, hhi, rfl, rfl, le_refl _⟩
+      ⟨hlo, hhi, rfl, rfl, le_refl _, rfl⟩
     cases o1 with
     | none =>
       dsimp only at h
-      rw [← (Prod.mk.inj (ok_inj h)).2]; exact f0.of_same rfl rfl rfl rfl
+      rw [← (Prod.mk.inj (ok_inj h)).2]; exact f0.of_same rfl rfl rfl rfl rfl
     | some row2 =>
       dsimp only at h
       have f1 := offer_plan_branch_frame mem
@@ -218,7 +229,8 @@ theorem offer_after_tick_frame (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now eff : 
         at' now row2 back1 o s' h
       exact ⟨le_trans f0.clock_ge f1.clock_ge,
         by have := f1.clock_le; dsimp only at this; omega,
-        f1.mask.trans f0.mask, f1.at_eq.trans f0.at_eq, le_trans f0.owed_ge f1.owed_ge⟩
+        f1.mask.trans f0.mask, f1.at_eq.trans f0.at_eq, le_trans f0.owed_ge f1.owed_ge,
+        f1.behind.trans f0.behind⟩
 
 /-- Whatever it answers, an offer at `now` keeps `OfferFrame now`. -/
 theorem offer_frame (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64) o s'
@@ -227,7 +239,7 @@ theorem offer_frame (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64) o s'
   obtain ⟨⟨o0, back0⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry] at h
   cases o0 with
-  | none => dsimp only at h; rw [← (Prod.mk.inj (ok_inj h)).2]; exact OfferFrame.same now rfl rfl rfl rfl
+  | none => dsimp only at h; rw [← (Prod.mk.inj (ok_inj h)).2]; exact OfferFrame.same now rfl rfl rfl rfl rfl
   | some row =>
     dsimp only at h
     by_cases active : TcpLayerTier1.offerWakeActive row = true <;>
@@ -242,7 +254,7 @@ theorem offer_frame (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64) o s'
           omega
       split at h
       · exact (offer_after_tick_frame mem _ at' now eff o s' (by exact hb.1) (by exact hb.2) h).pre
-          rfl rfl rfl rfl
+          rfl rfl rfl rfl rfl
       · exact offer_plan_branch_frame mem s at' now row back0 o s' h
     · exact offer_plan_branch_frame mem s at' now row back0 o s' h
 

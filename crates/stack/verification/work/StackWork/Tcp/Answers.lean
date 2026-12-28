@@ -9,11 +9,11 @@ import FictionetLayerTcpCounted.Tcp_single_row_idle_wake
 import StackWork.Tcp.Bounds
 import TcpWork.Calls.TcpDeferred
 
-/-! # The work of TCP's calls that only answer, or take a fixed number of steps
+/-! # The work of TCP's calls that only answer, or take few steps
 
 `header`, `want`, `wrap`, `release`, `held`, `held_refused` and `refused`
-answer in one step; `deferred` and `Tcp.single_row_idle_wake` take a fixed
-number of steps; for any state. -/
+answer in one step; `Tcp.single_row_idle_wake` takes a fixed
+number of steps, and `deferred` at most `deferredBound`; for any state. -/
 
 open Aeneas Aeneas.Std Result Counted fictionet_layer_tcp
 
@@ -58,10 +58,12 @@ theorem tcp_refused_work (mem : memory.Memory M Bf Rn Rw Ow) (self : fictionet_l
     Bounded (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.refused mem self now why) answerBound :=
   (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.refused.bounded mem self now why).mono (by unfold answerBound; bound_le)
 
-/-- `deferred` steps the clock and marks the chosen row deferred, in a fixed number of steps. -/
-theorem tcp_deferred_work (mem : memory.Memory M Bf Rn Rw Ow) (self : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) (now : Std.U64) :
-    Bounded (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem self now) deferredBound :=
-  fictionet_layer_tcp.Counted.Tcp.deferred.work mem self now
+/-- `deferred` steps the clock and marks what was chosen deferred, or takes an owed reset from the ring. -/
+theorem tcp_deferred_work (mem : memory.Memory M Bf Rn Rw Ow) (self : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) {O : Nat}
+    (places : ∀ owed back, mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut self.owed = ok (owed, back) → owed.length ≤ O)
+    (now : Std.U64) :
+    Bounded (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem self now) (deferredBound O) :=
+  fictionet_layer_tcp.Counted.Tcp.deferred.work mem self places now
 
 /-- `Tcp.single_row_idle_wake` reads the count and the one row. -/
 theorem tcp_single_row_idle_wake_work (mem : memory.Memory M Bf Rn Rw Ow) (self : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) :

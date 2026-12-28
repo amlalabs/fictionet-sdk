@@ -401,36 +401,10 @@ theorem prepare_row_plan_facts {mem : memory.Memory M Bf Rn Rw Ow}
     · obtain ⟨⟨eff, _⟩, _, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
       obtain ⟨self2, _, hcl⟩ := bind_ok_inv hcl
       split at hcl
-      · simp only [lift, bind_ok] at hcl
-        split at hcl
-        · obtain ⟨⟨o3, self3⟩, hc3, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
-          cases o3 with
-          | none =>
-            obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-            split at hcl
-            · obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl); rw [← hs_r] at selected; cases selected
-            · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-              obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-              obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-              obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl); rw [← hs_r] at selected; cases selected
-          | some p =>
-            obtain ⟨p_at, p_len⟩ := p
-            obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl)
-            have hat_eq : p_at = at_ := by
-              have : s'.prepared = Prepared.Row p_at := by rw [← hs_r]
-              exact Prepared.Row.inj (this.symm.trans selected)
-            subst p_at
-            have hrows_eq : s'.rows = self3.rows := by rw [← hs_r]
-            have hbuilt_eq : s'.built = self3.built := by rw [← hs_r]
-            rw [hrows_eq, hbuilt_eq]
-            simp only [TcpEffect.Tcp.choose_rows_cold_eq] at hc3
-            obtain ⟨cnt, _, hc3⟩ := bind_ok_inv hc3
-            obtain ⟨at0, _, hc3⟩ := bind_ok_inv hc3
-            exact choose_rows_cold_loop_flag_facts laws.rows cnt.val self2 self3 eff cnt at0 0#usize at_ p_len (by simp) hc3
-        · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-          obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl); rw [← hs_r] at selected; cases selected
+      · obtain ⟨_, len, self3, -, rfl, hc3⟩ := (TcpEffect.Tcp.chooseOwing_run hcl).of_row selected
+        obtain ⟨cnt, counted, -⟩ := bind_ok_inv hc3
+        obtain ⟨at0, -, hc3⟩ := TcpLayerColdWalk.of_run counted hc3
+        exact choose_rows_cold_loop_flag_facts laws.rows cnt.val _ self3 eff cnt at0 0#usize at_ len (by simp) hc3
       · obtain ⟨cnt, _, hcl⟩ := bind_ok_inv hcl
         split at hcl
         · rename_i hpos

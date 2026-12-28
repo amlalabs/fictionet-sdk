@@ -68,16 +68,13 @@ theorem rest_wake_facts {now : U64} {s s' : Tcp M Bf Rn Rw Ow}
   obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj hprep')
   obtain ⟨l', h', rel'⟩ := keepsRest_of_meetsRfc hm ⟨l, h, rel⟩ ⟨s1, hprep, hpull⟩
   obtain ⟨_, _, hRows', _, _⟩ := rel'.witness
-  obtain ⟨hc1, hc2, ho, hol, hdm, hda, hcnt', hrows⟩ :=
+  obtain ⟨hc1, hc2, ho, hol, hchosen, hdm, hda, hcnt', hrows⟩ :=
     pull_nothing_frame mem laws.rows count hcnt1 hpull
   rw [hct] at hc2
   refine ⟨by omega, by omega, fun w hw => ?_⟩
   change Tcp.earliest mem s' = ok w at hw
   refine wake_bound mem (laws := laws) s' count (max s.clock.val now.val) hcnt' (by omega) ?_ ?_ ?_ ?_ ?_ hw
-  · rw [hol, hdm]
-    rcases howed1 with h0 | ⟨hpos, hm, _⟩
-    · exact Or.inl h0
-    · exact Or.inr ⟨hpos, hm⟩
+  · rwa [hol, hchosen]
   · intro hdm'
     rw [hdm] at hdm'
     obtain ⟨hc, hd⟩ := hdef1 hdm'

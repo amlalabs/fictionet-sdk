@@ -87,7 +87,6 @@ theorem pull_work_le (laws : TcpStorageLaws mem) {now : U64} {up : _}
   refine .inr ⟨le_of_eq ?_, le_of_eq ?_⟩
   · simp only [retryBurst, burst, mssBudget, repairBudget, L1, L2, L3, L4, L5, L6, progress, resets, timers, probes,
       sizes, repairs]
-  · simp only [tailHead, owedLive, coldOwes, L2, resets, cold]
-    congr
+  · simp only [tailHead, owedLive, TcpEffect.chosenOwed, coldOwes, L2, resets, cold]
 
 end TcpTop

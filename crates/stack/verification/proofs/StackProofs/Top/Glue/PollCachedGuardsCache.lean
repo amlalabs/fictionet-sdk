@@ -34,12 +34,6 @@ private theorem u64_le_far (x : U64) : x ≤ fictionet_layer_tcp.seq.FAR := by
   have := fictionet_layer_tcp.seq.FAR_val
   scalar_tac
 
-private theorem zero_and_deferred_owed :
-    (0#u8 &&& fictionet_layer_tcp.DEFERRED_OWED) = 0#u8 := by
-  apply UScalar.eq_of_val_eq
-  rw [UScalar.val_and]
-  simp
-
 /-- Writing a nonzero `single_row_idle_wake` tick into `due_at` establishes
 `TcpDueCacheRaw` unconditionally. -/
 theorem tcp_due_cache_raw_of_single_row_idle_wake
@@ -156,16 +150,11 @@ theorem quiet_wake_single_row_to_idle_wake
   have hLe1 : (1#usize : Usize) ≤ 1#usize := le_refl _
   rw [StackEffect.tcp_quiet_wake_eq, countOne, Std.bind_ok, ite_eq_left ⟨hLe1, deferred⟩] at quiet
   rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq] at quiet
-  simp only [deferred, lift, Std.bind_ok] at quiet
-  have hAnd0 := zero_and_deferred_owed
-  have hOwedZero : ts.host.owed_len = 0#usize := by
-    by_cases hPos : ts.host.owed_len > 0#usize
-    · simp only [hAnd0, hPos, decide_true, Bool.and_self, ↓reduceIte, ok.injEq] at quiet
-      exact (nz quiet.symm).elim
-    · scalar_tac
-  have hNotPos : ¬ (0#usize > 0#usize) := lt_irrefl _
-  simp only [hAnd0, hOwedZero, hNotPos, decide_false, Bool.false_and, bne_self_eq_false,
-    Bool.false_eq_true, ↓reduceIte, countOne, Std.bind_ok] at quiet
+  have hNone : ¬ TcpEffect.chosenOwed ts.host < ts.host.owed_len := fun owes =>
+    nz (Library.ok_inj ((ite_eq_left owes).symm.trans quiet)).symm
+  have hOwedZero := TcpEffect.owed_none_of_free deferred (not_lt.mp hNone)
+  simp only [hNone, deferred, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, countOne,
+    Std.bind_ok] at quiet
   rw [TcpEffect.Tcp.earliest_loop_eq] at quiet
   have hLt01 : (0#usize : Usize) < 1#usize := by decide
   obtain ⟨oneV, hAdd01, hOneVal⟩ := Library.ok_of_spec
@@ -245,21 +234,16 @@ theorem tcp_due_cache_ok_of_egress_done
       by_cases hLe1 : count ≤ 1#usize
       · rw [ite_eq_left ⟨hLe1, hDef⟩] at hQuiet
         rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq] at hQuiet
-        simp only [hDef, lift, Std.bind_ok] at hQuiet
-        have hAnd0 := zero_and_deferred_owed
-        have hOwedZero : ts.host.owed_len = 0#usize := by
-          by_cases hPos : ts.host.owed_len > 0#usize
-          · simp only [hAnd0, hPos, decide_true, Bool.and_self, ↓reduceIte, ok.injEq] at hQuiet
-            exact (hNz hQuiet.symm).elim
-          · scalar_tac
+        have hNone : ¬ TcpEffect.chosenOwed ts.host < ts.host.owed_len := fun owes =>
+          hNz (Library.ok_inj ((ite_eq_left owes).symm.trans hQuiet)).symm
+        have hOwedZero := TcpEffect.owed_none_of_free hDef (not_lt.mp hNone)
         by_cases hZero : count = 0#usize
         · subst hZero
           exact .inr ⟨hLt, noReservation, clockLe, .inr (.inl ⟨hCount, hOwedZero, hDef⟩)⟩
         · have hCountOne : count = 1#usize := by scalar_tac
           subst hCountOne
-          have hNotPos : ¬ (0#usize > 0#usize) := lt_irrefl _
-          simp only [hAnd0, hOwedZero, hNotPos, decide_false, Bool.false_and, bne_self_eq_false,
-            Bool.false_eq_true, ↓reduceIte, hCount, Std.bind_ok] at hQuiet
+          simp only [hNone, hDef, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hCount,
+            Std.bind_ok] at hQuiet
           rw [TcpEffect.Tcp.earliest_loop_eq] at hQuiet
           have hLt01 : (0#usize : Usize) < 1#usize := by decide
           simp only [hLt01, ↓reduceIte] at hQuiet
@@ -402,7 +386,7 @@ private theorem earliest_loop_closed
     ∀ (fuel : Nat) (atIdx : Usize),
       count.val - atIdx.val = fuel →
       fictionet_layer_tcp.Tcp.earliest_loop mem host.rows host.owed host.owed_start
-        host.owed_len host.key host.cookies host.cookie_sent_at host.cookie_ack_mtu
+        host.owed_len host.owed_behind host.key host.cookies host.cookie_sent_at host.cookie_ack_mtu
         host.generation host.turn host.prepared host.built host.reports_owed
         host.advice_owed host.too_big host.device_mtu host.micros host.deferred_mask
         host.deferred_at host.text_untimed host.clock host.flows host.sizes count fictionet_layer_tcp.seq.FAR atIdx =
@@ -455,12 +439,10 @@ theorem tcp_wake_max_of_all_closed
   change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
     mem host = _
   rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq]
-  have hAnd0 := zero_and_deferred_owed
-  have hNotPos : ¬ (0#usize > 0#usize) := lt_irrefl _
-  simp only [owed, deferred, lift, Std.bind_ok, hAnd0, hNotPos, decide_false, Bool.false_and,
-    bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, countRead]
+  simp only [TcpEffect.no_chosen_of_empty owed, deferred, Std.bind_ok, bne_self_eq_false,
+    Bool.false_eq_true, ↓reduceIte, countRead]
   have hLoop := earliest_loop_closed mem rowsLaw host count countRead closed count.val 0#usize (by simp)
-  simpa only [owed, deferred, fictionet_layer_tcp.seq.FAR_eq] using hLoop
+  simpa only [deferred, fictionet_layer_tcp.seq.FAR_eq] using hLoop
 
 /-- `TcpSockets.settle_pending` unconditionally establishes the `PollWake`
 `tcpIdle` invariant: if the post-settle table has `count = 0` and

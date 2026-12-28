@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangePull
+import StackProofs.Top.Glue.PollCachedGuardsCache
 import StackProofs.Top.Glue.PollEgressPhase
 import UdpLayer.Lemmas.Rfc.Copy
 import UdpLayer.Lemmas.Rfc.SendQueue
@@ -113,31 +114,9 @@ theorem borrow_tcp_wake_empty (h : AppBorrowTcpHost)
     (hRows : h.rows = Slice.new _) (hOwed : h.owed_len = 0#usize)
     (hDef : h.deferred_mask = 0#u8) :
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-      borrowTcpMemory h = ok core.num.U64.MAX := by
-  have hCount0 := borrow_tcp_count0 h hRows
-  have hDiv : fictionet_layer_tcp.seq.FAR / 2#u64 = ok 9223372036854775807#u64 := by
-    obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec
-      (U64.div_spec (x := fictionet_layer_tcp.seq.FAR) (y := 2#u64) (by decide))
-    have hEq : v = 9223372036854775807#u64 := UScalar.eq_of_val_eq (by
-      rw [hvv]; unfold fictionet_layer_tcp.seq.FAR; decide)
-    rwa [hEq] at hv
-  have hFarMax : fictionet_layer_tcp.seq.FAR = core.num.U64.MAX :=
-    UScalar.eq_of_val_eq (by unfold fictionet_layer_tcp.seq.FAR; decide)
-  have hNear : fictionet_layer_tcp.Tcp.earliest_near_max borrowTcpMemory h = ok core.num.U64.MAX := by
-    unfold fictionet_layer_tcp.Tcp.earliest_near_max
-    rw [hCount0, Std.bind_ok, fictionet_layer_tcp.Tcp.earliest_near_max_loop]
-    simp only [lt_irrefl, ↓reduceIte, hFarMax]
-  unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-    fictionet_layer_tcp.Tcp.earliest
-  rw [hOwed, hDef]
-  have hCond1 : ((0#usize : Usize) > 0#usize &&
-      ((0#u8 : U8) &&& fictionet_layer_tcp.DEFERRED_OWED) = 0#u8) = false := by decide
-  simp only [lift, Std.bind_ok, hCond1, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hCount0]
-  rw [fictionet_layer_tcp.Tcp.earliest_loop]
-  simp only [lt_irrefl, ↓reduceIte, hDiv, Std.bind_ok]
-  split
-  · exact hNear
-  · exact congrArg ok hFarMax
+      borrowTcpMemory h = ok core.num.U64.MAX :=
+  tcp_wake_max_of_all_closed borrowTcpMemory borrowTcpStorageLaws.rows (borrow_tcp_count0 h hRows) hOwed hDef
+    fun _ _ inside => absurd inside (Nat.not_lt_zero _)
 
 /-- Idle lower drain on the configured bare-IP loopback stack. Only `link.now`
 may advance via `Link.advance`; every other link and IP field is untouched. -/

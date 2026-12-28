@@ -85,46 +85,13 @@ theorem choose_len_row_quiet
       · obtain rfl := ok_inj hs2; exact ⟨hcnt_st, hwf_st, hst_far, hclk_st⟩
     obtain ⟨hcnt2, hwf2, hfar2, _⟩ := hs2_props
     split at h
-    · simp only [lift, bind_ok] at h
-      split at h
-      · obtain ⟨⟨o3, s3⟩, hc3, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-        simp only [TcpEffect.Tcp.choose_rows_cold_eq] at hc3
-        obtain ⟨count, hcount, hc3⟩ := bind_ok_inv hc3
-        rw [hcnt2] at hcount; obtain rfl := ok_inj hcount
-        obtain ⟨at_, hat_, hc3⟩ := bind_ok_inv hc3
-        have hat_lt : 0 < n.val → at_.val < n.val := by
-          intro hpos
-          split at hat_
-          · rename_i hlt; obtain rfl := ok_inj hat_; exact hlt
-          · obtain rfl := ok_inj hat_; exact hpos
-        have hc3' : Tcp.choose_rows_cold_loop mem s2 (TcpLayerStepClock.clockAt eff) n at_ 0#usize = ok (o3, s3) := by
-          have hlt : eff.val < seq.FAR.val := TcpLayerStepClock.effNow_lt_far s now hfar
-          have hmax : U64.max = 18446744073709551615 := U64.max_eq
-          have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
-          rw [TcpLayerStepClock.clockAt_of_lt _ (by omega)]; exact hc3
-        have hq := choose_rows_cold_loop_quiet mem laws n.val s2 s3 eff n at_ 0#usize o3
-          (by omega) hcnt2 (fun hlt => hat_lt (by omega)) hfar2 (huv_of_all s2 at_ hwf2) hc3'
-        cases o3 with
-        | none =>
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · cases (Prod.mk.inj (ok_inj h)).1
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h
-            obtain ⟨_, _, h⟩ := bind_ok_inv h
-            obtain ⟨_, _, h⟩ := bind_ok_inv h
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-            intro ridx hsel; cases hsel
-        | some p =>
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-          intro ridx hsel
-          have e : ridx = p.1 := (Prepared.Row.inj hsel).symm
-          rw [e]
-          exact hq p.1 p.2 rfl
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-        intro ridx hsel; cases hsel
+    · intro ridx hsel
+      obtain ⟨behind, _, s3, -, rfl, hc3⟩ := (TcpEffect.Tcp.chooseOwing_run h).of_row hsel
+      obtain ⟨at_, hat_lt, hc3⟩ := TcpLayerColdWalk.of_run (by exact hcnt2) hc3
+      rw [← TcpLayerStepClock.clockAt_effNow now hfar] at hc3
+      refine choose_rows_cold_loop_quiet mem laws n.val _ s3 eff n at_ 0#usize _ (by omega) ?_
+        hat_lt ?_ (huv_of_all _ at_ ?_) hc3 ridx _ rfl
+      exacts [hcnt2, hfar2, hwf2]
     · obtain ⟨count, hcount, h⟩ := bind_ok_inv h
       rw [hcnt2] at hcount; obtain rfl := ok_inj hcount
       split at h

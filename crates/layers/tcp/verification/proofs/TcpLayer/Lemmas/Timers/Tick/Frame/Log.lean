@@ -369,7 +369,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
           exact hdtw _ (hq.deferred_timers _ row hslot h1 h2) hst hbit (hq.put_off_le hci hslot h1 h2)
         · deferred_tw (hq.deferred_timers j r hs0 hst hbit)
       deferred_owed_imp := fun hm => by
-        rw [hup.deferred_mask] at hm; rw [hup.owed_len]; exact hq.deferred_owed_imp hm
+        rw [hup.deferred_mask] at hm; rw [hup.owed_len, hup.deferred_at]; exact hq.deferred_owed_imp hm
       deferred_mask_bits := by rw [hup.deferred_mask]; exact hq.deferred_mask_bits
       deferred_at_far := fun hm => by
         rw [hup.deferred_mask] at hm; rw [hup.deferred_at]; exact hq.deferred_at_far hm

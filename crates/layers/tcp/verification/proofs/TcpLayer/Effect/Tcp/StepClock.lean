@@ -199,6 +199,11 @@ theorem step_clock_stepped_eff (s : Tcp M Bf Rn Rw Ow) (now : U64) :
     Tcp.step_clock mem (stepped s now) (effNow s now) = ok (effNow s now, stepped s now) := by
   rw [step_clock_of_le mem _ _ (by rw [stepped_clock]; exact callTime_le _), stepped_clock]
 
+/-- The time the moves run at is a clock reading as it is. -/
+theorem clockAt_effNow {s : Tcp M Bf Rn Rw Ow} (now : U64) (h : s.clock.val < seq.FAR.val) :
+    clockAt (effNow s now) = effNow s now :=
+  clockAt_of_lt _ (Nat.lt_of_lt_of_eq (effNow_lt_far s now h) (by rw [seq.FAR_val, U64.max_eq]))
+
 /-- `step_clock` reads `now` through `clock_at`, so a `now` already read through it is the same call. -/
 theorem effNow_clockAt (s : Tcp M Bf Rn Rw Ow) (now : U64) : effNow s (clockAt now) = effNow s now := by
   unfold effNow; rw [clockAt_clockAt]

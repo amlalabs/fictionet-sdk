@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.NoHangs.Fixed.Frame
 import TcpLayer.Effect.RowKept.Walk
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Inv.TopInv.OwedRing
 
 /-! # What a call keeps of the host
 
@@ -50,6 +51,39 @@ variable {mem} in
 theorem FirstOwed.owes {s : Tcp M Bf Rn Rw Ow} {owed : Owed} (first : FirstOwed mem s owed) : OwesReset mem s owed := by
   obtain ⟨some_, places, read, at_⟩ := first
   exact ⟨places, read, 0, some_, by rwa [Nat.add_zero, Nat.mod_eq_of_lt (List.getElem?_eq_some_iff.mp at_).1]⟩
+
+/-- `owed` is the reset that is chosen: the first that was not put off, but for those behind
+another to their address. -/
+def ChosenOwed (s : Tcp M Bf Rn Rw Ow) (owed : Owed) : Prop :=
+  ∃ lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
+    mem.coreconvertAsMutSelf_OwedSliceOwedInst, OwedRing lw s ∧ ChosenReply lw s owed
+
+variable {mem} in
+theorem ChosenOwed.owes {s : Tcp M Bf Rn Rw Ow} {owed : Owed} (chosen : ChosenOwed mem s owed) :
+    OwesReset mem s owed :=
+  let ⟨lw, _, reply⟩ := chosen
+  ⟨_, lw.as_ref _, _, reply.below, reply.read⟩
+
+variable {mem} in
+theorem ChosenOwed.first_of_zero {s : Tcp M Bf Rn Rw Ow} {owed : Owed} (chosen : ChosenOwed mem s owed)
+    (zero : (TcpEffect.chosenOwed s).val = 0) : FirstOwed mem s owed := by
+  obtain ⟨lw, ring, reply⟩ := chosen
+  have read := reply.read
+  rw [zero] at read
+  exact ⟨Nat.zero_lt_of_lt reply.below, _, lw.as_ref _,
+    by simpa [owedAt, ringAt, Nat.mod_eq_of_lt ring.start_lt] using read⟩
+
+variable {mem} in
+/-- While no reset is put off the first is chosen. -/
+theorem ChosenOwed.first {s : Tcp M Bf Rn Rw Ow} {owed : Owed} (chosen : ChosenOwed mem s owed)
+    (clear : s.deferred_mask &&& DEFERRED_OWED = 0#u8) : FirstOwed mem s owed :=
+  chosen.first_of_zero (congrArg UScalar.val (TcpEffect.chosenOwed_first clear))
+
+variable {mem} in
+theorem ChosenOwed.at_clock {s : Tcp M Bf Rn Rw Ow} {owed : Owed} (chosen : ChosenOwed mem s owed)
+    (clock : U64) : ChosenOwed mem { s with clock } owed :=
+  let ⟨lw, ring, reply⟩ := chosen
+  ⟨lw, ⟨ring.start_lt, ring.len_le⟩, ⟨reply.below, reply.read, reply.alone⟩⟩
 
 /-- No row offers or uses ECN, no reset owed has a mark of it, and no hop limit that TCP names is zero. -/
 structure PlainHost (s : Tcp M Bf Rn Rw Ow) : Prop where
@@ -153,6 +187,16 @@ theorem HostKept.of_frame (p : HostKept mem s₁ s) (table : TableKept mem s.row
   time on := p.time ⟨same.mask ▸ on.1, same.at_ ▸ on.2.1, same.clock.trans on.2.2⟩
   reset := by unfold FirstOwed; rw [same.mask, same.owed, same.start, same.len]; exact p.reset
   plain was := (p.plain was).kept table same.owed same.start same.len
+
+theorem HostKept.trans (h : HostKept mem s₁ s) (k : HostKept mem s s') : HostKept mem s₁ s' where
+  table := h.table.trans k.table
+  owed := k.owed.trans h.owed
+  time := h.time ∘ k.time
+  reset on :=
+    let ⟨was, first⟩ := k.reset on
+    let ⟨was₁, first₁⟩ := h.reset was
+    ⟨was₁, fun owed => first owed ∘ first₁ owed⟩
+  plain := k.plain ∘ h.plain
 
 /-- Nothing is put off now. -/
 theorem HostKept.cleared (table : TableKept mem s₁.rows s.rows) (owed : owedPlaces mem s = owedPlaces mem s₁)

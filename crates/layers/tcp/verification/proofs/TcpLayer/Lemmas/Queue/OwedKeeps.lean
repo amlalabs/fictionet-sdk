@@ -310,25 +310,8 @@ theorem choose_len_keeps (ko : OwedOnly mem P) (s : Tcp M Bf Rn Rw Ow) (now : U6
       · exact maybe_clear_deferred_keeps ko s0 s1 eff q0 h1
       · rw [← ok_inj h1]; exact q0
     split at h
-    · simp only [lift, bind_ok] at h
-      split at h
-      · obtain ⟨⟨o2, s2⟩, h2, h⟩ := bind_ok_inv h
-        simp only [uncurry] at h
-        have q2 := choose_rows_cold_keeps ko s1 eff o2 s2 q1 h2
-        cases o2 with
-        | none =>
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ko.frame _ _ q2 rfl rfl rfl rfl
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h
-            obtain ⟨_, _, h⟩ := bind_ok_inv h
-            obtain ⟨_, _, h⟩ := bind_ok_inv h
-            have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ko.frame _ _ q2 rfl rfl rfl rfl
-        | some p => have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ko.frame _ _ q2 rfl rfl rfl rfl
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ko.frame _ _ q1 rfl rfl rfl rfl
+    · exact (TcpEffect.Tcp.chooseOwing_run h).keeps (fun _ _ _ _ kept => ko.frame _ _ kept rfl rfl rfl rfl)
+        (fun t row t' kept _ _ walk => choose_rows_cold_keeps ko t eff row t' kept walk) q1
     · obtain ⟨count, _, h⟩ := bind_ok_inv h
       split at h
       · rename_i hpos

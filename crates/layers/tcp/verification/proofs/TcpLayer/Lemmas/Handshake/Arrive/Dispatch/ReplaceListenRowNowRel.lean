@@ -163,7 +163,7 @@ theorem tcpTopRel_of_owed_view_eq {mem : memory.Memory M Bf Rn Rw Ow}
             rw [hda]; exact hRel.host_queue.deferred_row_logged i r ((hslot_iff i r).mp hs) hne hcd
           deferred_timers := fun i r hs hne hcd => by
             rw [hda]; exact hRel.host_queue.deferred_timers i r ((hslot_iff i r).mp hs) hne hcd
-          deferred_owed_imp := by rw [hdm, hlen]; exact hRel.host_queue.deferred_owed_imp
+          deferred_owed_imp := by rw [hdm, hlen, hda]; exact hRel.host_queue.deferred_owed_imp
           deferred_mask_bits := by rw [hdm]; exact hRel.host_queue.deferred_mask_bits
           deferred_at_far := by rw [hdm, hda]; exact hRel.host_queue.deferred_at_far
           reports_owed_sound := fun hf i r hs =>
@@ -432,7 +432,7 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
             rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
             · subst j; subst r; exact (hR.host_queue.deferred_timers at_ row hsb hne hcd).frame rfl rfl rfl
             · deferred_tw (hR.host_queue.deferred_timers j r hsb hne hcd)
-          deferred_owed_imp := by rw [h_dm, h_ol]; exact hR.host_queue.deferred_owed_imp
+          deferred_owed_imp := by rw [h_dm, h_ol, h_da]; exact hR.host_queue.deferred_owed_imp
           deferred_mask_bits := by rw [h_dm]; exact hR.host_queue.deferred_mask_bits
           deferred_at_far := by rw [h_dm, h_da]; exact hR.host_queue.deferred_at_far
           reports_owed_sound := fun hf j r hs => by

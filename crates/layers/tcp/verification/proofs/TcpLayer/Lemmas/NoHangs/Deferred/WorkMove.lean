@@ -6,17 +6,16 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
 import TcpLayer.Lemmas.NoHangs.Deferred.SilentParts
 import TcpLayer.Lemmas.NoHangs.Deferred.PrepareChosen
 import TcpLayer.Lemmas.Timers.Row.Deferred.PrepareRowDeferredFacts
-import TcpLayer.Lemmas.Timers.ColdReset.ChooseLenResetFacts
-import TcpLayer.Lemmas.NoHangs.Deferred.ResetFresh
+import TcpLayer.Lemmas.NoHangs.Deferred.ResetChosen
 
 /-! # `deferred` lowers the work from the prepared state
 
 `deferred_move_work_lt`: from the state `prepare` left, when the segment it
 offered is a row's or a reset with the time the move runs at below the
-clock's ceiling (so not already deferred, `prepare_reset_fresh_at`), `deferred` lowers
+clock's ceiling, `deferred` lowers
 `retryBurst`, or keeps it from rising and lowers `tailHead`:
 
-* the owed head's deferral sets `DEFERRED_OWED`: `owedLive` falls 1 → 0;
+* a reset's deferral passes it over: `owedLive` falls by one;
 * a row not marked before is not CLOSED (it offered a segment of its own,
   `prepare_row_deferred_facts`) and the mark leaves of its `tickingCount`, a
   level of `retryBurst`, only its idle timer;
@@ -47,36 +46,11 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- Marking rows deferred keeps the head's deferral bit. -/
-theorem owed_bit_or_rows_eq (m : U8) :
-    ((m ||| DEFERRED_ROWS).val &&& DEFERRED_OWED.val) = (m.val &&& DEFERRED_OWED.val) := by
-  have hor : ((m ||| DEFERRED_ROWS) &&& DEFERRED_OWED) = (m &&& DEFERRED_OWED) := by
-    apply UScalar.eq_of_val_eq
-    have h1 : (DEFERRED_ROWS.bv &&& DEFERRED_OWED.bv) = 0#8 := by
-      rewrite [DEFERRED_ROWS_eq, DEFERRED_OWED_eq]; decide
-    have hbv : ((m ||| DEFERRED_ROWS) &&& DEFERRED_OWED).bv = (m &&& DEFERRED_OWED).bv := by
-      apply BitVec.eq_of_getElem_eq
-      intro i hi
-      have hi1 := congrArg (fun x : BitVec 8 => x[i]) h1
-      simp only [UScalar.bv_and, UScalar.bv_or, BitVec.getElem_and, BitVec.getElem_or,
-        BitVec.getElem_zero] at hi1 ⊢
-      cases hm : m.bv[i] <;> cases hd : DEFERRED_ROWS.bv[i] <;>
-        cases ht : DEFERRED_OWED.bv[i] <;> simp [hd, ht] at hi1 ⊢
-    exact congrArg BitVec.toNat hbv
-  rw [← UScalar.val_and, hor, UScalar.val_and]
-
 /-- A deferral set at the clock is not behind it. -/
 theorem L5_of_at_clock {t : Tcp M Bf Rn Rw Ow} (h : t.deferred_at = t.clock) : L5 t = 0 := by
   unfold L5
   rw [h]
   simp
-
-/-- The head deferred: `owedLive` is 0. -/
-theorem owedLive_of_owed_bit {t : Tcp M Bf Rn Rw Ow} (h : (t.deferred_mask.val &&& DEFERRED_OWED.val) ≠ 0) :
-    owedLive mem t = 0 := by
-  have hn : ¬ ((t.deferred_mask.val &&& DEFERRED_OWED.val) = 0 ∧ 0 < L2 mem t) := fun hc => h hc.1
-  unfold owedLive
-  rw [ite_eq_right hn]
 
 theorem deferred_move_work_lt {s s₁ marked s' : Tcp M Bf Rn Rw Ow}
     {l es : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
@@ -96,19 +70,12 @@ theorem deferred_move_work_lt {s s₁ marked s' : Tcp M Bf Rn Rw Ow}
   change Tcp.deferred_chosen mem marked now = ok s' at hmove
   have hE : s₁.clock.val ≤ (effNow s₁ now).val := by rw [effNow_val]; omega
   rcases chosen len rfl with hreset | ⟨ridx, _, hp, _⟩
-  · -- The owed head reset, not already deferred: `owedLive` falls.
-    obtain ⟨hpos, _, _⟩ := TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws s s₁ now len
-      count hcnt hcl hreset
-    have fresh := prepare_reset_fresh_at rel hprep hreset (below hreset)
+  · -- An owed reset: `owedLive` falls.
+    have owed := prepare_reset_owed rel hprep hreset
     have same : marked = s₁ := waits.elim id fun ⟨token, run⟩ =>
       Library.ok_inj (run.symm.trans (TcpEffect.waiting_v6_reset mem hreset token))
-    rw [same, TcpLayerTopTimersChosen.deferred_chosen_reset mem s₁ now hreset (below hreset), stepped_eq,
-      ok.injEq] at hmove
-    have hs'clk : s'.clock = effNow s₁ now := by rw [← hmove]
-    have hs'at : s'.deferred_at = effNow s₁ now := by rw [← hmove]
-    have hs'mask : s'.deferred_mask = s₁.deferred_mask ||| DEFERRED_OWED := by rw [← hmove]
-    have hs'rows : s'.rows = s₁.rows := by rw [← hmove]
-    have hs'owed : s'.owed_len = s₁.owed_len := by rw [← hmove]
+    obtain ⟨hs'clk, hs'at, hs'rows, hs'owed, passed⟩ :=
+      deferred_reset_fields hreset (below hreset) owed (same ▸ hmove)
     by_cases hgt : s₁.clock.val < (effNow s₁ now).val
     · exact Or.inl (retryBurst_lt_of_burst mem (burst_lt_of_clock_gt mem (by rw [hs'clk]; exact hgt)))
     · right
@@ -121,18 +88,15 @@ theorem deferred_move_work_lt {s s₁ marked s' : Tcp M Bf Rn Rw Ow}
           (by unfold L1; rw [hs'rows])
         exact retryBurst_le mem previous (by unfold mssBudget; rw [hs'rows])
           (by unfold repairBudget; rw [hs'rows])
-      · have h0 : owedLive mem s' = 0 :=
-          owedLive_of_owed_bit (by rw [hs'mask]; exact owed_bit_or _)
-        have h1 : owedLive mem s₁ = 1 := by
-          have hz : (s₁.deferred_mask.val &&& DEFERRED_OWED.val) = 0 := by
-            rw [← UScalar.val_and, fresh]; rfl
-          have hl : 0 < L2 mem s₁ := by unfold L2; omega
-          unfold owedLive
-          rw [ite_eq_left ⟨hz, hl⟩]
-        have hc := coldOwes_le mem s₁
-        have hc' : coldOwes mem s' = coldOwes mem s₁ := by unfold coldOwes; rw [hs'rows]
+      · have fewer : owedLive mem s' < owedLive mem s₁ := by
+          unfold owedLive L2
+          rw [hs'rows, hs'owed, passed]
+          omega
+        have few := coldOwes_le mem s₁
+        have cold : coldOwes mem s' = coldOwes mem s₁ := by unfold coldOwes; rw [hs'rows]
+        have := Nat.mul_le_mul_right (Usize.max + 1) (Nat.succ_le_of_lt fewer)
+        rw [Nat.succ_mul] at this
         unfold tailHead
-        rw [h0, h1, hc']
         omega
   · -- A row's segment.
     obtain ⟨_, c, ⟨n, hcnt1, hlt, hc⟩, hlive, _, _, howes⟩ :=
@@ -250,9 +214,10 @@ theorem deferred_move_work_lt {s s₁ marked s' : Tcp M Bf Rn Rw Ow}
             hlt hc hread_at hother
           have e2 : L2 mem s' = L2 mem s₁ := by
             unfold L2; rw [hs'owed]; omega
-          have hlive' : owedLive mem s' = owedLive mem s₁ := by
-            unfold owedLive
-            rw [e2, hs'mask, owed_bit_or_rows_eq]
+          have same : TcpEffect.chosenOwed s' = TcpEffect.chosenOwed s₁ :=
+            TcpEffect.chosenOwed_congr (by rw [hs'mask]; exact TcpEffect.owed_bit_rows _)
+              (congrArg (·.owed_behind) hmove).symm
+          have hlive' : owedLive mem s' = owedLive mem s₁ := by unfold owedLive; rw [e2, same]
           have hco := sumRows_update mem s₁.rows s'.rows coldOwesBit n ridx c (deferRow armed) hcnt1
             hcnt's hlt hc hread_at hother
           have hb1 : coldOwesBit c = 1 := by

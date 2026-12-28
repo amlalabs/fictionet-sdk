@@ -414,6 +414,7 @@ impl Several {
         for t in at {
             assert!(
                 self.a.deferred_mask & crate::DEFERRED_OWED != 0
+                    && self.a.chosen_owed() >= self.a.owed_len
                     && self.a.clock == self.a.deferred_at,
                 "a reset is left at {t}, wake {wake}, owed {}, aborts {aborts}",
                 self.a.owed_len

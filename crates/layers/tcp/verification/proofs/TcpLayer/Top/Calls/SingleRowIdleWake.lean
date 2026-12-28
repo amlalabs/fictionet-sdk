@@ -66,7 +66,7 @@ theorem single_row_idle_wake_eq_wake
   rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq]
   unfold TcpLayerHostWalks.walk at walked
   rw [owed, mask] at walked
-  simp only [owed, mask, lift, bind_ok, counted]
+  simp only [owed, mask, bind_ok, counted]
   simpa using walked
 
 /-- The quick wake returns in every state; if it is not 0 it is the wake, and 0 has a reason. -/

@@ -1,6 +1,7 @@
 import TcpWork.Calls.OutputConnSent
 import FictionetLayerTcpCounted.output_Conn_refused_after_sent
 import TcpWork.Calls.RowsRead
+import TcpWork.Calls.TcpTakeOwed
 import TcpWork.Hosts.StepClockRows
 import FictionetLayerTcpCounted.Tcp_unsent_chosen
 
@@ -8,8 +9,8 @@ import FictionetLayerTcpCounted.Tcp_unsent_chosen
 
 The segment `prepare` chose, refused by IP: an owed reset dropped, or the
 chosen row updated as if sent (`output.Conn.sent`) and then refused. The
-row's flight table (`F` groups) and scoreboard (`R` runs) bound what that
-walks. -/
+row's flight table (`F` groups) and scoreboard (`R` runs), and the owed ring's
+`O` places, bound what that walks. -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -20,14 +21,16 @@ namespace fictionet_layer_tcp.Counted
 theorem Tcp.unsent_chosen.work {M Buffer Runs Rows Owed : Type}
     (mem : memory.Memory M Buffer Runs Rows Owed)
     (law : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (self : Tcp M Buffer Runs Rows Owed) {F R : Nat}
+    (self : Tcp M Buffer Runs Rows Owed) {F R O : Nat}
     (hF : ∀ i conn, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self.rows i =
       ok (some conn) → conn.flight.len.val ≤ F)
     (hR : ∀ i conn, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self.rows i =
       ok (some conn) → conn.sacked.len.val ≤ R)
+    (hO : ∀ places back, mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut self.owed = ok (places, back) →
+      places.length ≤ O)
     (now : Std.U64) :
     Bounded (Tcp.unsent_chosen mem self now)
-      (9000 + Tcp.step_clock.cost + Tcp.take_owed.cost + output.Conn.refused_after_sent.cost +
+      (9000 + Tcp.step_clock.cost + 6 * O + output.Conn.refused_after_sent.cost +
         42 * F + 3 * R) := by
   unfold Counted.Bounded
   intro r c h
@@ -47,9 +50,11 @@ theorem Tcp.unsent_chosen.work {M Buffer Runs Rows Owed : Type}
   have sacked : ∀ i conn back, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
       self1.rows i = ok (some conn, back) → conn.sacked.len.val ≤ R := fun i conn _ hm =>
     hR i conn (rows ▸ rows_row_of_row_mut law hm)
-  clear hF hR
+  have places : ∀ places back, mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut self1.owed = ok (places, back) →
+      places.length ≤ O := Tcp.step_clock_owed mem self now now1 self1 c2 h2 ▸ hO
+  clear hF hR hO
   dsimp only at h3
-  have k3 : c3 ≤ 8900 + Tcp.take_owed.cost + output.Conn.refused_after_sent.cost + 42 * F +
+  have k3 : c3 ≤ 8900 + 6 * O + output.Conn.refused_after_sent.cost + 42 * F +
       3 * R := Counted.Bounded.run_le (by bound_done_split) h3
   omega
 

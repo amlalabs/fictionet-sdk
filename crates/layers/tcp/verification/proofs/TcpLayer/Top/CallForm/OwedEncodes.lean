@@ -16,17 +16,16 @@ import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.HostWalks
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Top.CallForm.NetworkAddrs
 import TcpLayer.Top.CallForm.PseudoHeaderOnesSumSwap
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.FindFor
-import TcpLayer.Effect.Tcp.After
 import TcpLayer.Effect.Tcp.MatchesPeer
 import TcpLayer.Effect.Tcp.MatchesPeerEarly
 import TcpLayer.Effect.Tcp.MatchesRow
 import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Effect.Tcp.OweWithTs
-import TcpLayer.Effect.Tcp.TakeOwed
 import TcpLayer.Effect.Tcp.ConnectionLoop
 import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
 import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
@@ -81,14 +80,6 @@ scoped notation:max "erroredN " e:max =>
 def netOf : fictionet_proto_tcp.segment.Network → TcpProtoSpec.Network
   | .V4 s d => .ipv4 s.bv d.bv
   | .V6 s d => .ipv6 s.bv d.bv
-
-def localAddrOf : fictionet_proto_tcp.segment.Network → AddressesRoutes.Address
-  | .V4 l _ => .v4 l.bv
-  | .V6 l _ => .v6 l.bv
-
-def remoteAddrOf : fictionet_proto_tcp.segment.Network → AddressesRoutes.Address
-  | .V4 _ r => .v4 r.bv
-  | .V6 _ r => .v6 r.bv
 
 private theorem computedChecksum_swap (net : TcpProtoSpec.Network) (bs : TcpProtoSpec.Bytes) :
     TcpProtoSpec.computedChecksum (netSwap net) bs = TcpProtoSpec.computedChecksum net bs := by
@@ -520,107 +511,5 @@ theorem QueueMatch.frame {mem : memory.Memory M Bf Rn Rw Ow}
   dsimp only at owed start len
   subst owed start len
   exact ⟨hq.cap_eq, hq.cap_pos, hq.cap_add, hq.start_lt, hq.len_le, hq.q_len, hq.entry, hq.syn_mss⟩
-
-/-- The head of a matched queue is a reset item: no MSS option. -/
-theorem QueueMatch.head_syn_mss {mem : memory.Memory M Bf Rn Rw Ow}
-    {lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
-      mem.coreconvertAsMutSelf_OwedSliceOwedInst}
-    {cap : Nat} {s : Tcp M Bf Rn Rw Ow} {q : List TcpProtoSpec.HostCalls.QueuedReply}
-    (hq : QueueMatch lw cap s q) (hpos : 0 < q.length) {o : Owed}
-    (ho : Slice.index_usize (lw.view s.owed) s.owed_start = ok o) : o.syn_mss = 0#u16 := by
-  have hlt : s.owed_start.val < (lw.view s.owed).length := by rw [hq.cap_eq]; exact hq.start_lt
-  obtain ⟨o', ho', hov⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hlt)
-  rw [ho] at ho'
-  obtain rfl := TcpLayerArrive.ok_inj ho'
-  apply hq.syn_mss 0 hpos
-  rw [Nat.add_zero, Nat.mod_eq_of_lt hq.start_lt, hov]
-  exact List.getElem?_eq_getElem _
-
-theorem owe_none_spec {mem : memory.Memory M Bf Rn Rw Ow}
-    (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
-      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    {cap : Nat} {s : Tcp M Bf Rn Rw Ow} {q : List TcpProtoSpec.HostCalls.QueuedReply}
-    (hq : QueueMatch lw cap s q) (_hlt : s.owed_len.val < cap) (ends : conn.Ends)
-    (ts_present : Bool) (ts_val ts_ecr : U32) :
-    ∃ s', Tcp.owe_with_ts mem s ends .None 0#u8 none ts_present ts_val ts_ecr = ok s' ∧
-      QueueMatch lw cap s' q ∧ s'.rows = s.rows ∧ s'.reports_owed = s.reports_owed ∧
-      s'.deferred_mask = s.deferred_mask := by
-  exact ⟨s, (TcpEffect.owe_with_ts_effect mem s ends .None 0#u8 none ts_present ts_val ts_ecr s).mpr
-    (.none rfl), hq, rfl, rfl, rfl⟩
-
-theorem take_owed_pop_spec {mem : memory.Memory M Bf Rn Rw Ow}
-    (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
-      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    {cap : Nat} {s : Tcp M Bf Rn Rw Ow} {a : TcpProtoSpec.HostForm.Arriving}
-    {r : TcpProtoSpec.Segment} {bs : TcpProtoSpec.Bytes}
-    {rest : List TcpProtoSpec.HostCalls.QueuedReply}
-    (hq : QueueMatch lw cap s (.reply a r bs :: rest)) :
-    ∃ (o : Owed) (s' : Tcp M Bf Rn Rw Ow),
-      Tcp.take_owed mem s = ok (o, s') ∧
-      r = owedSentSeg o ∧ bs = owedBytes o ∧
-      a.destination = localAddrOf o.ends.network ∧ a.source = remoteAddrOf o.ends.network ∧
-      QueueMatch lw cap s' rest ∧
-      s'.rows = s.rows ∧ s'.reports_owed = s.reports_owed ∧
-      s'.deferred_mask = (s.deferred_mask &&& ~~~DEFERRED_OWED) := by
-  simp only [TcpEffect.Tcp.take_owed_eq]
-  rw [lw.as_ref, bind_ok]
-  have hst_lt : s.owed_start.val < (lw.view s.owed).length := by rw [hq.cap_eq]; exact hq.start_lt
-  obtain ⟨o, ho, hov⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hst_lt)
-  rw [ho, bind_ok]
-  have h1 : s.owed_start.val + 1 ≤ Usize.max := by
-    have := hq.start_lt; have := hq.cap_add; omega
-  obtain ⟨next, hnext, hnextv⟩ := ok_of_spec (UScalar.add_spec (x := s.owed_start) (y := 1#usize) (by rw [usize_max_eq]; simp; omega))
-  have hafter : ∃ a1, after s.owed_start (Slice.len (lw.view s.owed)) = ok a1 ∧
-      a1.val = (s.owed_start.val + 1) % cap ∧ a1.val < cap := by
-    simp only [TcpEffect.after_eq]
-    rw [hnext, bind_ok]
-    by_cases hlt : next < Slice.len (lw.view s.owed)
-    · simp only [hlt, ↓reduceIte]
-      have hlt' : next.val < cap := by
-        have : next.val < (Slice.len (lw.view s.owed)).val := hlt
-        rwa [Slice.len_val, hq.cap_eq] at this
-      exact ⟨next, rfl, by rw [Nat.mod_eq_of_lt (by simp at hnextv; omega)]; simp at hnextv; omega, hlt'⟩
-    · simp only [hlt, ↓reduceIte]
-      have heq : s.owed_start.val + 1 = cap := by
-        have : ¬ next.val < (Slice.len (lw.view s.owed)).val := hlt
-        rw [Slice.len_val, hq.cap_eq] at this
-        have := hq.start_lt; simp at hnextv; omega
-      exact ⟨0#usize, rfl, by simp [heq], hq.cap_pos⟩
-  obtain ⟨a1, ha1, ha1m, ha1_lt⟩ := hafter
-  have hpos : 0 < s.owed_len.val := by have := hq.q_len; simp at this; omega
-  obtain ⟨d, hd, hdv⟩ := ok_of_spec (UScalar.sub_spec (x := s.owed_len) (y := 1#usize) (by simp; omega))
-  rw [ha1, bind_ok, hd, bind_ok]
-  simp only [lift, bind_ok]
-  have h0 := hq.entry 0 (by simp)
-  have hmod0 : (s.owed_start.val + 0) % cap = s.owed_start.val := by
-    simp [Nat.mod_eq_of_lt hq.start_lt]
-  simp only [List.getElem_cons_zero, hmod0] at h0
-  rw [← hov] at h0
-  obtain ⟨a', r', bs', hq0, h01, h02, h03, h04⟩ := h0
-  cases hq0
-  have hqm : ∀ dat, QueueMatch lw cap
-      { s with owed_start := a1, owed_len := d,
-               deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED, deferred_at := dat } rest := fun dat =>
-    { cap_eq := hq.cap_eq
-      cap_pos := hq.cap_pos
-      cap_add := hq.cap_add
-      start_lt := ha1_lt
-      len_le := by dsimp only; have := hq.len_le; simp at hdv; omega
-      q_len := by dsimp only; have := hq.q_len; simp at this hdv; omega
-      entry := fun k hk => by
-        have hk1 : k + 1 < (.reply a r bs :: rest).length := by simp; omega
-        have hmodk : (a1.val + k) % cap = (s.owed_start.val + (k + 1)) % cap := by
-          rw [ha1m, Nat.add_mod, Nat.mod_mod, ← Nat.add_mod, Nat.add_assoc, Nat.add_comm 1 k]
-        have he := hq.entry (k + 1) hk1
-        simp only [List.getElem_cons_succ, ← hmodk] at he
-        exact he
-      syn_mss := fun k hk o got => by
-        have hk1 : k + 1 < (.reply a r bs :: rest).length := by simp; omega
-        have hmodk : (a1.val + k) % cap = (s.owed_start.val + (k + 1)) % cap := by
-          rw [ha1m, Nat.add_mod, Nat.mod_mod, ← Nat.add_mod, Nat.add_assoc, Nat.add_comm 1 k]
-        exact hq.syn_mss (k + 1) hk1 o (by rw [← hmodk]; exact got) }
-  split
-  · exact ⟨o, _, rfl, h01, h02, h03, h04, hqm seq.FAR, rfl, rfl, rfl⟩
-  · exact ⟨o, _, rfl, h01, h02, h03, h04, hqm s.deferred_at, rfl, rfl, rfl⟩
 
 end TcpLayerTop

@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.NoHangs.Fixed.BufLen
+import TcpLayer.Effect.Tcp.ChosenOwed
 
 /-! # The measures of TCP's no-hang proof
 
@@ -10,7 +11,7 @@ import TcpLayer.Lemmas.NoHangs.Fixed.BufLen
 
 * `nhWork now s`, lowered by every move at one time: `retryBurst`
   (`MeetsRfc.progress`' burst, which `emit` and `unsent` lower), then the
-  owed replies while the head is not deferred (`owedLive`), the rows marked
+  owed replies not passed over yet (`owedLive`), the rows marked
   deferred that owe again (`coldOwes`), and the reports owed up
   (`reportsOwed`), in that order (`tail_lt`).
 * `nhSilent now s`, lowered by every silent move at one time (`unsent`,
@@ -20,7 +21,8 @@ import TcpLayer.Lemmas.NoHangs.Fixed.BufLen
   due (`SND.NXT - SND.UNA`, what the timeout moves the cursor back by), its
   resend owed (1, and for lost segments the octets from the later of
   SND.UNA and HighRxt to SND.MAX), the path repair it still owes
-  (`repairPart`) and its control bits; per owed reply its refusal and the head's deferral. The deferral marks count only
+  (`repairPart`) and its control bits; per owed reply its refusal, and its deferral until it was
+  passed over (`replyPart`). The deferral marks count only
   when set at the time the moves run (`effAt now s`), since `prepare` clears
   older ones.
 
@@ -76,10 +78,9 @@ noncomputable def reportsOwed (s : Tcp M Bf Rn Rw Ow) : Nat := sumRows mem s.row
 /-- The rows marked deferred that owe again. -/
 noncomputable def coldOwes (s : Tcp M Bf Rn Rw Ow) : Nat := sumRows mem s.rows coldOwesBit
 
-/-- 1 while a reply is owed (on the ring, or a row's abort reset) and the
-head is not marked deferred. -/
+/-- The replies owed (on the ring, or a row's abort reset) from the chosen place on. -/
 noncomputable def owedLive (s : Tcp M Bf Rn Rw Ow) : Nat :=
-  if (s.deferred_mask.val &&& DEFERRED_OWED.val) = 0 ∧ 0 < L2 mem s then 1 else 0
+  L2 mem s - (TcpEffect.chosenOwed s).val
 
 /-- The bound of `coldOwes` and `reportsOwed` together: `B_COLD * coldOwes + reportsOwed < B_TAIL`. -/
 def B_COLD : Nat := 5 * Usize.max + 1
@@ -97,30 +98,30 @@ theorem coldOwes_le (s : Tcp M Bf Rn Rw Ow) : coldOwes mem s ≤ Usize.max := by
   have := sumRows_le_mul mem s.rows coldOwesBit 1 coldOwesBit_le
   unfold coldOwes; omega
 
-theorem owedLive_le (s : Tcp M Bf Rn Rw Ow) : owedLive mem s ≤ 1 := by
-  unfold owedLive; split <;> omega
-
-theorem tail_lt (s : Tcp M Bf Rn Rw Ow) : tail mem s < 2 * B_TAIL := by
+/-- What `tail` holds beside `owedLive` is less than one of its units. -/
+theorem below_owedLive (s : Tcp M Bf Rn Rw Ow) :
+    coldOwes mem s * B_COLD + reportsOwed mem s < B_TAIL := by
   have h1 := reportsOwed_lt mem s
-  have h2 := coldOwes_le mem s
-  have h3 := owedLive_le mem s
-  have h4 : coldOwes mem s * B_COLD ≤ Usize.max * B_COLD := Nat.mul_le_mul_right _ h2
-  have h5 : owedLive mem s * B_TAIL ≤ 1 * B_TAIL := Nat.mul_le_mul_right _ h3
-  unfold tail B_TAIL
-  rw [Nat.add_mul, Nat.one_mul] at *
-  unfold B_TAIL at h5
-  rw [Nat.add_mul, Nat.one_mul] at h5
+  have h2 : coldOwes mem s * B_COLD ≤ Usize.max * B_COLD := Nat.mul_le_mul_right _ (coldOwes_le mem s)
+  rw [B_TAIL, Nat.add_mul, Nat.one_mul]
   omega
+
+theorem tail_lt (s : Tcp M Bf Rn Rw Ow) : tail mem s < B2 * B_TAIL := by
+  have below := below_owedLive mem s
+  have live : owedLive mem s < B2 := Nat.lt_of_le_of_lt (Nat.sub_le _ _) (L2_lt mem s)
+  have := Nat.mul_le_mul_right B_TAIL (Nat.succ_le_of_lt live)
+  rw [Nat.succ_mul] at this
+  unfold tail; omega
 
 /-- **The work left at one time**: `retryBurst`, then `tail`. -/
 noncomputable def nhWork (_now : U64) (s : Tcp M Bf Rn Rw Ow) : Nat :=
-  retryBurst mem s * (2 * B_TAIL) + tail mem s
+  retryBurst mem s * (B2 * B_TAIL) + tail mem s
 
 /-- `nhWork` falls when `retryBurst` falls. -/
 theorem nhWork_lt_of_burst {now : U64} {s s' : Tcp M Bf Rn Rw Ow}
     (lt : retryBurst mem s' < retryBurst mem s) : nhWork mem now s' < nhWork mem now s := by
   have t := tail_lt mem s'
-  have : retryBurst mem s' * (2 * B_TAIL) + 2 * B_TAIL ≤ retryBurst mem s * (2 * B_TAIL) := by
+  have : retryBurst mem s' * (B2 * B_TAIL) + B2 * B_TAIL ≤ retryBurst mem s * (B2 * B_TAIL) := by
     rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ lt
   unfold nhWork; omega
 
@@ -128,7 +129,7 @@ theorem nhWork_lt_of_burst {now : U64} {s s' : Tcp M Bf Rn Rw Ow}
 theorem nhWork_lt_of_tail {now : U64} {s s' : Tcp M Bf Rn Rw Ow}
     (le : retryBurst mem s' ≤ retryBurst mem s) (lt : tail mem s' < tail mem s) :
     nhWork mem now s' < nhWork mem now s := by
-  have : retryBurst mem s' * (2 * B_TAIL) ≤ retryBurst mem s * (2 * B_TAIL) :=
+  have : retryBurst mem s' * (B2 * B_TAIL) ≤ retryBurst mem s * (B2 * B_TAIL) :=
     Nat.mul_le_mul_right _ le
   unfold nhWork; omega
 
@@ -348,15 +349,19 @@ theorem rowSilent_le {Bf Rn : Type} (e : Nat) (marks : Bool) (row : conn.Conn Bf
   unfold rowSilent
   omega
 
-/-- The owed head is marked deferred, the marks holding at `e`. -/
-def owedDeferredAt {M Bf Rn Rw Ow : Type} (e : Nat) (s : Tcp M Bf Rn Rw Ow) : Prop :=
-  s.deferred_at.val = e ∧ (s.deferred_mask.val &&& DEFERRED_OWED.val) ≠ 0
+/-- What the queue can still do silently at `e`: each reply can be refused, and each from the
+chosen place on be deferred, every one when the marks are of another time. -/
+def replyPart {M Bf Rn Rw Ow : Type} (e : Nat) (s : Tcp M Bf Rn Rw Ow) : Nat :=
+  s.owed_len.val +
+    (s.owed_len.val - if s.deferred_at.val = e then (TcpEffect.chosenOwed s).val else 0)
+
+theorem replyPart_le {M Bf Rn Rw Ow : Type} (e : Nat) (s : Tcp M Bf Rn Rw Ow) :
+    replyPart e s ≤ 2 * s.owed_len.val := by
+  unfold replyPart; omega
 
 /-- **What silent moves at `now` can still do.** -/
-noncomputable def nhSilent (now : U64) (s : Tcp M Bf Rn Rw Ow) : Nat := by
-  classical
-  exact 2 * s.owed_len.val +
-    (if 0 < s.owed_len.val ∧ ¬ owedDeferredAt (effAt now s) s then 1 else 0) +
+noncomputable def nhSilent (now : U64) (s : Tcp M Bf Rn Rw Ow) : Nat :=
+  replyPart (effAt now s) s +
     sumRows mem s.rows (rowSilent (effAt now s) (marksAt (effAt now s) s))
 
 /-! ## `nhSilent` is within `tcpTicks` -/
@@ -420,7 +425,6 @@ theorem nhSilent_le_ticks {laws : TcpStorageLaws mem} {config : memory.Config}
     {s₁ s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (fixed : Fixed mem s₁ s) :
     nhSilent mem now s ≤ tcpTicks mem s₁ := by
-  classical
   have hrows := sumRows_le_slots mem s (rowSilent (effAt now s) (marksAt (effAt now s) s))
     (capTicks mem) (fun _ _ slot => rowSilent_le_capTicks rel slot _ _)
   have hticks : sumRows mem s.rows (capTicks mem) = rowsTicks mem s₁ :=
@@ -430,8 +434,7 @@ theorem nhSilent_le_ticks {laws : TcpStorageLaws mem} {config : memory.Config}
     rw [owedPlaces_of_eq mem ((owedLaw laws).as_ref s.owed)]
     exact le
   rw [fixed.owed] at howed
-  have hhead : (if 0 < s.owed_len.val ∧ ¬ owedDeferredAt (effAt now s) s then 1 else 0) ≤ 1 := by
-    split <;> omega
+  have replies := replyPart_le (effAt now s) s
   unfold nhSilent tcpTicks
   omega
 

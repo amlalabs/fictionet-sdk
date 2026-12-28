@@ -414,7 +414,10 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
         · exact absurd rfl hst
         · deferred_tw (hq.deferred_timers j r' hs0 hst hbit)
-      deferred_owed_imp := fun _ => by change 0 < s2.owed_len.val; rw [h2_ol]; omega
+      deferred_owed_imp := fun on => by
+        change (s2.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 at on; rw [h2_dm, hs1_dm] at on
+        change 0 < s2.owed_len.val ∧ s2.deferred_at.val < _; rw [h2_ol, h2_da, hs1_da]
+        exact ⟨by omega, (hq.deferred_owed_imp on).2⟩
       deferred_mask_bits := by
         change (s2.deferred_mask &&& ~~~(DEFERRED_ROWS ||| DEFERRED_OWED)) = 0#u8
         rw [h2_dm, hs1_dm]; exact hq.deferred_mask_bits

@@ -1,3 +1,4 @@
+import TcpWork.Calls.TcpDeferred
 import TcpWork.Calls.TcpTooLargeChosen
 import TcpLayer.Effect.Tcp.ResolutionFailure
 import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
@@ -15,16 +16,19 @@ namespace fictionet_layer_tcp.Counted
 theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent.work {M Buffer Runs Rows Owed : Type}
     (mem : memory.Memory M Buffer Runs Rows Owed)
     (law : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (self : Tcp M Buffer Runs Rows Owed) {F R : Nat}
+    (self : Tcp M Buffer Runs Rows Owed) {F R O : Nat}
     (hF : ∀ i conn, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self.rows i =
       ok (some conn) → conn.flight.len.val ≤ F)
     (hR : ∀ i conn, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self.rows i =
       ok (some conn) → conn.sacked.len.val ≤ R)
+    (hO : ∀ places back, mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut self.owed = ok (places, back) →
+      places.length ≤ O)
     (now : Std.U64) (why : fictionet_interface_datagrams.SendRefusal) :
     Bounded (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem self now why)
-      (9003 + Tcp.step_clock.cost + Tcp.take_owed.cost + output.Conn.refused_after_sent.cost + icmp.Conn.limit_segment.cost +
+      (9003 + Tcp.step_clock.cost + 6 * O + output.Conn.refused_after_sent.cost + icmp.Conn.limit_segment.cost +
         icmp.Conn.resolution_failed_v6.cost + 1 + 42 * F + 3 * R) := by
-  have chosen := Tcp.unsent_chosen.work mem law self hF hR now
+  have chosen := Tcp.unsent_chosen.work mem law self hF hR hO now
+  have deferral := Tcp.deferred_chosen.work mem self hO now
   cases why <;> unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
   case AddressUnreachable6 =>
     unfold Counted.Bounded
@@ -42,9 +46,9 @@ theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
           conn.flight.len.val ≤ F) (sacked : ∀ i conn,
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row table i = ok (some conn) →
           conn.sacked.len.val ≤ R) :
-        sendCost ≤ 9000 + Tcp.step_clock.cost + Tcp.take_owed.cost +
+        sendCost ≤ 9000 + Tcp.step_clock.cost + 6 * O +
           output.Conn.refused_after_sent.cost + 42 * F + 3 * R :=
-      (Tcp.unsent_chosen.work mem law next flight sacked now).run_le sent
+      (Tcp.unsent_chosen.work mem law next flight sacked hO now).run_le sent
     split at read
     · obtain ⟨same, zero⟩ := Counted.run_pure_value_ok read
       simp only [Prod.mk.injEq] at same

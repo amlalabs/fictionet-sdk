@@ -252,8 +252,9 @@ structure HostQueueInv (mem : memory.Memory M Bf Rn Rw Ow)
   deferred_timers : ∀ i row, SlotSome mem s i row →
     row.state ≠ .Closed → (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
     TimersPast s.deferred_at row
-  deferred_owed_imp :
-    (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 → 0 < s.owed_len.val
+  /-- A reply waits only since a time before the clock's ceiling: there `deferred` drops it. -/
+  deferred_owed_imp : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 →
+    0 < s.owed_len.val ∧ s.deferred_at.val < seq.FAR.val - 1
   deferred_mask_bits :
     (s.deferred_mask &&& ~~~(DEFERRED_ROWS ||| DEFERRED_OWED)) = 0#u8
   deferred_at_far :

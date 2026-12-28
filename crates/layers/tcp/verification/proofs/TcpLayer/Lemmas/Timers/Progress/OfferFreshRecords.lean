@@ -363,10 +363,8 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
   obtain ⟨_, hcnt', _, hnone⟩ := choose_len_facts mem laws.rows s s' now none count hcnt
     hRel.clock_inv.clock_lt_far hcl
   obtain ⟨hclk'_le, howed', hdef_clk', _, _⟩ := hnone rfl
-  -- A reply still owed is the head reply held at this time: the deferral is set.
   have owed0_of_mask : s'.deferred_mask = 0#u8 → s'.owed_len = 0#usize := fun hdm =>
-    howed'.resolve_right (fun ⟨_, hm, _⟩ => hm (by
-      rw [hdm]; rewrite [DEFERRED_OWED_eq]; decide))
+    TcpEffect.owed_none_of_free hdm howed'
   have hrclk : r.clock l now = max s.clock.val (callTime now) := by
     unfold Machines.Rfc.clock
     rw [← hRel.clock_inv.clock_eq]
@@ -422,12 +420,9 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
           exact ⟨hgt, Or.inr ⟨j0, row0, hj0, hrow0, hw0.symm⟩⟩
     · -- Deferred path: `s'.deferred_mask ≠ 0#u8`
       have hdm_b : (s'.deferred_mask != 0#u8) = true := bne_iff_ne.mpr hdm
-      simp only [TcpEffect.Tcp.earliest_eq] at hwake
-      have how_f : ((s'.owed_len > 0#usize) && ((s'.deferred_mask &&& DEFERRED_OWED) = 0#u8)) = false := by
-        rcases howed' with h0 | ⟨_, hm, _⟩
-        · simp [h0]
-        · simp [hm]
-      simp only [lift, bind_ok, how_f, Bool.false_eq_true, ↓reduceIte, hdm_b] at hwake
+      rw [TcpEffect.Tcp.earliest_eq,
+        ite_eq_right (show ¬ TcpEffect.chosenOwed s' < s'.owed_len from Nat.not_lt.mpr howed'),
+        ite_eq_left hdm_b] at hwake
       obtain ⟨w1, hw1, hspec⟩ := earliest_deferred_spec mem laws.rows s' count hcnt'
         (fun j row hj hr => hplan_s' j row ⟨count, hcnt', hj, hr⟩)
         _ ((owedLaw laws).as_ref s'.owed)

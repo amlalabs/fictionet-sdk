@@ -346,7 +346,7 @@ theorem arrive_process_step_rel_with
           (hRows.slot_wf at_ row hslot).deferred_first hwf'.rto_min (by rw [hnow', hs'_clk]; omega)
           (before.trans_lt hclk.clock_lt_far) (hwf'.una_le_next.trans hwf'.next_le_max)
       · exact hq_inv.deferred_timers i r0 hsi0 hne0 hdef0
-    · intro hdo; rw [hs'_len]; exact hq_inv.deferred_owed_imp (by rw [← hs'_dm]; exact hdo)
+    · intro hdo; rw [hs'_len, hs'_da]; exact hq_inv.deferred_owed_imp (by rw [← hs'_dm]; exact hdo)
     · rw [hs'_dm]; exact hq_inv.deferred_mask_bits
     · intro hdm0; rw [hs'_da]; exact hq_inv.deferred_at_far (by rw [← hs'_dm]; exact hdm0)
     · intro hro i r0 hsi

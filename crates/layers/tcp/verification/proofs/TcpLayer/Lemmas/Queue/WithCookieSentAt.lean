@@ -1,5 +1,4 @@
 import TcpLayer.Inv.TopInv.TcpTopRel
-import TcpLayer.Lemmas.Queue.WriteOwed
 
 /-! # The host relation reads no `cookie_sent_at`
 
@@ -67,16 +66,5 @@ theorem TcpTopRel.with_cookie_sent_at (rel : TcpTopRel mem laws config key cooki
       obtain ⟨cs, reads, rows, notBefore, due⟩ := rel.witness
       exact ⟨cs, reads, rows.with_cookie_sent_at c, notBefore.with_cookie_sent_at c,
         due.with_cookie_sent_at c⟩ }
-
-/-- The relation of the host `take_owed` left, with nothing prepared, holds
-of the host `write_reset` left (`owedWritten`): writing a cookie `<SYN,ACK>`
-changes only `cookie_sent_at`. -/
-theorem TcpTopRel.owed_written {o : Owed} {sT : Tcp M Bf Rn Rw Ow}
-    (rel : TcpTopRel mem laws config key cookieKey deviceMtu { sT with prepared := .Nothing } l h) :
-    TcpTopRel mem laws config key cookieKey deviceMtu { owedWritten o sT with prepared := .Nothing } l h := by
-  unfold owedWritten
-  split
-  · exact rel.with_cookie_sent_at (some sT.clock)
-  · exact rel
 
 end TcpLayerTopInv

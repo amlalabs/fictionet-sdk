@@ -344,7 +344,7 @@ theorem live_dataUser_step_invs
   have hqueue' : HostQueueInv mem laws s' (l ++ [ev]) := by
     refine ⟨⟨ost, owedState_snoc_host host hnod_hev, by rw [hlen]; exact hlen_o,
         by rw [howed, hlen, hstart]; exact hrep_o, hnod_o, ?_, ?_⟩,
-      ?_, ?_, ?_, by rw [hdm, hlen]; exact hqueue.deferred_owed_imp,
+      ?_, ?_, ?_, by rw [hdm, hlen, hda]; exact hqueue.deferred_owed_imp,
       by rw [hdm]; exact hqueue.deferred_mask_bits,
       fun h0 => by rw [hda]; exact hqueue.deferred_at_far (hdm ▸ h0),
       ?_, ?_, ⟨prs, pendingReports_snoc_host hprs, hnod_p, ?_, ?_⟩⟩

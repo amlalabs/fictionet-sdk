@@ -2,7 +2,9 @@
 module
 public import FictionetLayerTcp.Groups.Tcp_take_owed
 import all FictionetLayerTcp.Groups.Tcp_take_owed
+public import FictionetLayerTcpCounted.Tcp_chosen_owed
 public import FictionetLayerTcpCounted.after
+public import FictionetLayerTcpCounted.bring_to_front_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,28 +26,16 @@ def Tcp.take_owed
     Clause0_Owed))
   := counted_do
   _root_.Counted.tick.{0}
-  let places ←
-    _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed)
-  let owed ← _root_.Counted.lift (Slice.index_usize places self.owed_start)
-  let i := Slice.len places
-  let i1 ← after self.owed_start i
-  let i2 ← _root_.Counted.lift (self.owed_len - 1#usize)
-  let i3 ← _root_.Counted.lift (lift (~~~ DEFERRED_OWED))
-  let i4 ← _root_.Counted.lift (lift (self.deferred_mask &&& i3))
-  if i4 = 0#u8
-  then
-    _root_.Counted.C.pure (owed,
-      {
-        self
-          with
-          owed_start := i1,
-          owed_len := i2,
-          deferred_mask := i4,
-          deferred_at := seq.FAR
-      })
-  else
-    _root_.Counted.C.pure (owed,
-      { self with owed_start := i1, owed_len := i2, deferred_mask := i4 })
+  let nth ← Tcp.chosen_owed memoryMemoryInst self
+  let (places, as_mut_back) ←
+    _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut self.owed)
+  let size := Slice.len places
+  let places1 ← bring_to_front places self.owed_start nth
+  let owed ← _root_.Counted.lift (Slice.index_usize places1 self.owed_start)
+  let i ← after self.owed_start size
+  let i1 ← _root_.Counted.lift (self.owed_len - 1#usize)
+  let t := as_mut_back places1
+  _root_.Counted.C.pure (owed, { self with owed := t, owed_start := i, owed_len := i1 })
 
 theorem Tcp.take_owed.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
@@ -53,6 +43,8 @@ theorem Tcp.take_owed.up
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)  :
     Up (fictionet_layer_tcp.Tcp.take_owed memoryMemoryInst self) (Tcp.take_owed memoryMemoryInst self) := by
+  have := @fictionet_layer_tcp.Counted.Tcp.chosen_owed.up
+  have := @fictionet_layer_tcp.Counted.bring_to_front.up
   have := @fictionet_layer_tcp.Counted.after.up
   unfold fictionet_layer_tcp.Tcp.take_owed Tcp.take_owed
   count_walk
@@ -63,6 +55,8 @@ theorem Tcp.take_owed.down
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)  :
     Down (fictionet_layer_tcp.Tcp.take_owed memoryMemoryInst self) (Tcp.take_owed memoryMemoryInst self) := by
+  have := @fictionet_layer_tcp.Counted.Tcp.chosen_owed.down
+  have := @fictionet_layer_tcp.Counted.bring_to_front.down
   have := @fictionet_layer_tcp.Counted.after.down
   unfold fictionet_layer_tcp.Tcp.take_owed Tcp.take_owed
   count_walk
@@ -76,5 +70,3 @@ theorem Tcp.take_owed.erase
   Erases.of (Tcp.take_owed.up memoryMemoryInst self) (Tcp.take_owed.down memoryMemoryInst self)
 
 end fictionet_layer_tcp.Counted
-
-counted_cost fictionet_layer_tcp.Counted.Tcp.take_owed

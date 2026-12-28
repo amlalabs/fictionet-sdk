@@ -423,7 +423,8 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · exact False.elim (hne rfl)
               · deferred_tw (hRel.host_queue.deferred_timers j rj hsj hne hcd)
-            deferred_owed_imp := fun _ => by rw [hf_len]; dsimp only [s_mid, s1]; omega
+            deferred_owed_imp := fun hne => ⟨by rw [hf_len]; dsimp only [s_mid, s1]; omega, by
+              rw [hf_da]; exact (hRel.host_queue.deferred_owed_imp (by rwa [← hf_dm])).2⟩
             deferred_mask_bits := by rw [hf_dm]; exact hRel.host_queue.deferred_mask_bits
             deferred_at_far := fun hz => by rw [hf_da]; exact hRel.host_queue.deferred_at_far (by rwa [← hf_dm])
             reports_owed_sound := fun hf j rj hsj => by

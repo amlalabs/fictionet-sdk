@@ -18,7 +18,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Path.Checks
 import TcpLayer.Lemmas.RouteFree
 import TcpLayer.Lemmas.Timers.Row.TwLive.PrepareRowTwLive
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
-import TcpLayer.Lemmas.Timers.Reset.UnsentResetRel
+import TcpLayer.Lemmas.Timers.Reset.SendOfOwedFields
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 
 /-! # A lost size refusal, first part: IP's refusal and the reduction

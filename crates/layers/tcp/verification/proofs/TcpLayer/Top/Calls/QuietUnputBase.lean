@@ -579,7 +579,7 @@ theorem QuietUnput.of_emit (laws : TcpStorageLaws mem) (quiet : QuietUnput mem t
   · obtain ⟨⟨_, _⟩, reset, run⟩ := Library.bind_ok_inv run
     obtain ⟨rfl, _⟩ := Library.ok_pair_inj run
     obtain ⟨_, s1, taken, shape⟩ := TcpEffect.write_reset_frame reset
-    obtain ⟨_, _, _, _, rfl⟩ := TcpLayerTopTimersBurst.take_owed_shape mem _ taken
+    obtain ⟨_, _, _, -, rfl⟩ := TcpEffect.Tcp.take_owed_shape taken
     rcases shape with rfl | rfl <;> exact quiet_of_same_slot hq hq.1 rfl rfl
   · rename_i j hPrep
     obtain ⟨⟨slot, back⟩, hMut, run⟩ := Library.bind_ok_inv run
@@ -636,12 +636,13 @@ theorem QuietUnput.of_deferred (laws : TcpStorageLaws mem) (quiet : QuietUnput m
   · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     split at run
     · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain rfl := Library.ok_inj run
       exact quiet_of_same_slot hq hq.1 rfl rfl
     · obtain ⟨⟨_, s2⟩, taken, run⟩ := Library.bind_ok_inv run
       simp only [uncurry_apply_pair] at run
       obtain rfl := Library.ok_inj run
-      obtain ⟨_, _, _, _, rfl⟩ := TcpLayerTopTimersBurst.take_owed_shape mem _ taken
+      obtain ⟨_, _, _, -, rfl⟩ := TcpEffect.Tcp.take_owed_shape taken
       exact quiet_of_same_slot hq hq.1 rfl rfl
   · rename_i j hPrep
     obtain ⟨⟨slot, back⟩, hMut, run⟩ := Library.bind_ok_inv run
@@ -691,7 +692,7 @@ private theorem of_unsent_chosen (laws : TcpStorageLaws mem) (quiet : QuietUnput
   · obtain ⟨⟨_, s2⟩, taken, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain rfl := Library.ok_inj run
-    obtain ⟨_, _, _, _, rfl⟩ := TcpLayerTopTimersBurst.take_owed_shape mem _ taken
+    obtain ⟨_, _, _, -, rfl⟩ := TcpEffect.Tcp.take_owed_shape taken
     exact quiet_of_same_slot hq hq.1 rfl rfl
   · rename_i j hPrep
     obtain ⟨⟨slot, back⟩, hMut, run⟩ := Library.bind_ok_inv run
@@ -766,7 +767,7 @@ theorem QuietUnput.of_unsent (laws : TcpStorageLaws mem) (quiet : QuietUnput mem
             · obtain ⟨⟨_, s2⟩, taken, run⟩ := Library.bind_ok_inv run
               simp only [uncurry_apply_pair] at run
               obtain rfl := Library.ok_inj run
-              obtain ⟨_, _, _, _, rfl⟩ := TcpLayerTopTimersBurst.take_owed_shape mem _ taken
+              obtain ⟨_, _, _, -, rfl⟩ := TcpEffect.Tcp.take_owed_shape taken
               exact hC
             · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
               simp only [uncurry_apply_pair] at run
@@ -797,7 +798,7 @@ theorem QuietUnput.of_unsent (laws : TcpStorageLaws mem) (quiet : QuietUnput mem
               · obtain ⟨⟨_, s2⟩, taken, run⟩ := Library.bind_ok_inv run
                 simp only [uncurry_apply_pair] at run
                 obtain rfl := Library.ok_inj run
-                obtain ⟨_, _, _, _, rfl⟩ := TcpLayerTopTimersBurst.take_owed_shape mem _ taken
+                obtain ⟨_, _, _, -, rfl⟩ := TcpEffect.Tcp.take_owed_shape taken
                 exact hC
               · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
                 simp only [uncurry_apply_pair] at run

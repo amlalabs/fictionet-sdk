@@ -391,7 +391,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
         rcases hslot2_cases j rj hsj with ⟨hja, hrjeq, -⟩ | ⟨-, hs_old⟩
         · rw [hrjeq] at hcd; exact absurd hr'_cm_def hcd
         · deferred_tw (hRel.host_queue.deferred_timers j rj hs_old hne hcd)
-      deferred_owed_imp := by rw [hs2_dm, hs2_ol]; exact hRel.host_queue.deferred_owed_imp
+      deferred_owed_imp := by rw [hs2_dm, hs2_ol, hs2_da]; exact hRel.host_queue.deferred_owed_imp
       deferred_mask_bits := by rw [hs2_dm]; exact hRel.host_queue.deferred_mask_bits
       deferred_at_far := by rw [hs2_dm, hs2_da]; exact hRel.host_queue.deferred_at_far
       reports_owed_sound := fun hf j rj hsj => by

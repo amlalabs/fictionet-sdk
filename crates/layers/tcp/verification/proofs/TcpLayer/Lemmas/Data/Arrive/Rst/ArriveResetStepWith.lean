@@ -591,7 +591,7 @@ theorem arrive_reset_step_with
       rcases hslot_rel i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
       · subst i; subst r0; exact absurd hstate hne0
       · exact hq_inv.deferred_timers i r0 hsi0 hne0 hdef_ne
-    · intro hdo; rw [hs'_len]; exact hq_inv.deferred_owed_imp (by rw [← hs'_dm]; exact hdo)
+    · intro hdo; rw [hs'_len, hs'_da]; exact hq_inv.deferred_owed_imp (by rw [← hs'_dm]; exact hdo)
     · rw [hs'_dm]; exact hq_inv.deferred_mask_bits
     · intro hdm0; rw [hs'_da]; exact hq_inv.deferred_at_far (by rw [← hs'_dm]; exact hdm0)
     · intro hro; rw [hs'_rep] at hro; cases hro

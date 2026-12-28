@@ -4,6 +4,8 @@ public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitI
 import all FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
 public import FictionetLayerTcpCounted.PROTOCOL
 public import FictionetLayerTcpCounted.Tcp_choose_len_loop0
+public import FictionetLayerTcpCounted.Tcp_chosen_owed
+public import FictionetLayerTcpCounted.Tcp_owed_at
 public import FictionetLayerTcpCounted.send_of_owed
 public import FictionetLayerTcpCounted.tx_ip_fields
 public import CoreProofs.Lemmas.CountedBound
@@ -36,10 +38,8 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     match self1.prepared with
     | Prepared.Nothing => _root_.Counted.C.pure (none, self1)
     | Prepared.Reset =>
-      let s ←
-        _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
-          self1.owed)
-      let o1 ← _root_.Counted.lift (Slice.index_usize s self1.owed_start)
+      let i ← Tcp.chosen_owed memoryMemoryInst self1
+      let o1 ← Tcp.owed_at memoryMemoryInst self1 i
       let requested ← send_of_owed o1 len
       _root_.Counted.C.pure (some { len, requested, least := 0#usize }, self1)
     | Prepared.Row «at» =>
@@ -76,6 +76,8 @@ theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepar
   (now : Std.U64)  :
     Up (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare memoryMemoryInst self now) (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare memoryMemoryInst self now) := by
   have := @fictionet_layer_tcp.Counted.Tcp.choose_len.up
+  have := @fictionet_layer_tcp.Counted.Tcp.chosen_owed.up
+  have := @fictionet_layer_tcp.Counted.Tcp.owed_at.up
   have := @fictionet_layer_tcp.Counted.send_of_owed.up
   have := @fictionet_layer_tcp.Counted.tx_ip_fields.up
   have := @fictionet_layer_tcp.Counted.send_of_with.up
@@ -90,6 +92,8 @@ theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepar
   (now : Std.U64)  :
     Down (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare memoryMemoryInst self now) (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare memoryMemoryInst self now) := by
   have := @fictionet_layer_tcp.Counted.Tcp.choose_len.down
+  have := @fictionet_layer_tcp.Counted.Tcp.chosen_owed.down
+  have := @fictionet_layer_tcp.Counted.Tcp.owed_at.down
   have := @fictionet_layer_tcp.Counted.send_of_owed.down
   have := @fictionet_layer_tcp.Counted.tx_ip_fields.down
   have := @fictionet_layer_tcp.Counted.send_of_with.down

@@ -43,14 +43,16 @@ theorem rows_written_le {M Buffer Runs Rows Owed : Type}
 theorem Tcp.too_large_chosen.work {M Buffer Runs Rows Owed : Type}
     (mem : memory.Memory M Buffer Runs Rows Owed)
     (law : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (self : Tcp M Buffer Runs Rows Owed) {F R : Nat}
+    (self : Tcp M Buffer Runs Rows Owed) {F R O : Nat}
     (hF : ∀ i conn, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self.rows i =
       ok (some conn) → conn.flight.len.val ≤ F)
     (hR : ∀ i conn, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self.rows i =
       ok (some conn) → conn.sacked.len.val ≤ R)
+    (hO : ∀ places back, mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut self.owed = ok (places, back) →
+      places.length ≤ O)
     (now : Std.U64) (limit : icmp.Limit) :
     Bounded (Tcp.too_large_chosen mem self now limit)
-      (9002 + Tcp.step_clock.cost + Tcp.take_owed.cost + output.Conn.refused_after_sent.cost +
+      (9002 + Tcp.step_clock.cost + 6 * O + output.Conn.refused_after_sent.cost +
         icmp.Conn.limit_segment.cost + 42 * F + 3 * R) := by
   unfold Counted.Bounded
   intro r c h
@@ -61,9 +63,9 @@ theorem Tcp.too_large_chosen.work {M Buffer Runs Rows Owed : Type}
   have k0 := Counted.Bounded.tick.run_le h0
   have unsent := Tcp.unsent_chosen.work mem law
   split at h1
-  · have := (unsent self hF hR now).run_le h1
+  · have := (unsent self hF hR hO now).run_le h1
     omega
-  · have := (unsent self hF hR now).run_le h1
+  · have := (unsent self hF hR hO now).run_le h1
     omega
   · rename_i row _
     obtain ⟨x, c2, c3, h2, h3, e3⟩ := Counted.run_bind_inv_explicit h1
@@ -75,7 +77,7 @@ theorem Tcp.too_large_chosen.work {M Buffer Runs Rows Owed : Type}
     | none =>
       have kept := law.2.2.2 self.rows row back read
       have := (unsent { self with rows := back none } (by simpa only [kept] using hF)
-        (by simpa only [kept] using hR) now).run_le h3
+        (by simpa only [kept] using hR) hO now).run_le h3
       omega
     | some conn =>
       obtain ⟨conn1, c4, c5, h4, h5, e5⟩ := Counted.run_bind_inv_explicit h3
@@ -92,7 +94,7 @@ theorem Tcp.too_large_chosen.work {M Buffer Runs Rows Owed : Type}
         omega
       · have hF' := rows_written_le law read conn1 (fun x => x.flight.len.val) hF flight.le
         have hR' := rows_written_le law read conn1 (fun x => x.sacked.len.val) hR sacked.le
-        have := (unsent { self with rows := back (some conn1) } hF' hR' now).run_le h6
+        have := (unsent { self with rows := back (some conn1) } hF' hR' hO now).run_le h6
         omega
 
 end fictionet_layer_tcp.Counted

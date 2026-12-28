@@ -123,7 +123,7 @@ theorem hostQueueInv_snoc_received_slot
           (by rw [← hstate]; exact hne0) (by rw [← hdef']; exact hdef0)) hstate
           htw htw_at_far hret (by rw [hs_una, hs_max, hretrans]; exact id)
       · exact hq_inv.deferred_timers i r0 hsi0 hne0 hdef0
-    · intro hdo; rw [hs'_len]; exact hq_inv.deferred_owed_imp (by rw [← hs'_dm]; exact hdo)
+    · intro hdo; rw [hs'_len, hs'_da]; exact hq_inv.deferred_owed_imp (by rw [← hs'_dm]; exact hdo)
     · rw [hs'_dm]; exact hq_inv.deferred_mask_bits
     · intro hdm0; rw [hs'_da]; exact hq_inv.deferred_at_far (by rw [← hs'_dm]; exact hdm0)
     · intro hro i r0 hsi

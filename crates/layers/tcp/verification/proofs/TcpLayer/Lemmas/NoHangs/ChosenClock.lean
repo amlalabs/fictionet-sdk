@@ -29,14 +29,8 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- `take_owed` keeps the clock. -/
 theorem take_owed_clock {s s' : Tcp M Bf Rn Rw Ow} {o : Owed}
     (h : Tcp.take_owed mem s = ok (o, s')) : s'.clock = s.clock := by
-  rw [TcpEffect.Tcp.take_owed_eq] at h
-  obtain ⟨_, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-  split at h <;> (rw [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl⟩ := h; rfl)
+  obtain ⟨_, _, _, -, rfl⟩ := TcpEffect.Tcp.take_owed_shape h
+  rfl
 
 private theorem unsent_chosen_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     (e' : Tcp.unsent_chosen mem s now = ok s') :
@@ -98,6 +92,7 @@ theorem deferred_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
   · obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     split at e'
     · obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
+      obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       rw [ok.injEq] at e'; subst e'; rfl
     · -- At the clock's ceiling the head reply is dropped.
       obtain ⟨⟨_, s2⟩, h2, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'

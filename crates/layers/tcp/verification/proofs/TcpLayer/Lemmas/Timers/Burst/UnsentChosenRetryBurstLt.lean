@@ -55,7 +55,7 @@ theorem unsent_chosen_row_retry_burst_lt
       rowRetryProgress_unsentAfterSent (hsent c1 hc1).2 (hsent c1 hc1).1
     rw [heff] at hprog
     exact retryBurst_lt_of_row_update mem hclk_eq
-      (by unfold L5; rw [hs''_fields.2.2.2.1, hs''_fields.2.2.2.2, hclk_eq])
+      (by unfold L5; rw [hs''_fields.2.2.2.1, hs''_fields.2.2.2.2.1, hclk_eq])
       (by rw [hs''_fields.2.2.1]) hcnt (by rw [hs''_fields.2.1]; exact hcnt1.trans hcnt)
       hat hrow (by rw [hs''_fields.2.1, hread1 at_]; simp)
       (fun j hj => by rw [hs''_fields.2.1, hread1 j]; simp [hj]) hprog

@@ -1,4 +1,5 @@
 import RfcFormTcpCalls.Bridge
+import RfcFormTcpCalls.OldestTo
 
 /-! # The ports of a queued reply are those of the segment it answers -/
 
@@ -45,9 +46,9 @@ theorem QueueAnswers.step {L : List (HostEv Message)} {owed next : OwedState}
     QueueAnswers (L ++ toHostLog [e]) next := by
   have kept : QueueAnswers (L ++ toHostLog [e]) owed :=
     ⟨fun a seg bs inside => (before.1 a seg bs inside).append _, before.2⟩
-  have dropped {r : QueuedReply} {rest : List QueuedReply} (queue : owed.replies = r :: rest) :
+  have dropped {rest : List QueuedReply} (fewer : rest ⊆ owed.replies) :
       QueueAnswers (L ++ toHostLog [e]) { owed with replies := rest } :=
-    ⟨fun a seg bs inside => kept.1 a seg bs (queue ▸ List.mem_cons_of_mem _ inside), kept.2⟩
+    ⟨fun a seg bs inside => kept.1 a seg bs (fewer inside), kept.2⟩
   have conn (aborts : List (Nat × QueuedReply)) (sub : ∀ x ∈ aborts, x ∈ owed.aborts)
       (r : QueuedReply) (reset : ∀ a seg bs, r ≠ .reply a seg bs) :
       QueueAnswers (L ++ toHostLog [e]) { replies := owed.replies ++ [r], aborts } := by
@@ -95,9 +96,9 @@ theorem QueueAnswers.step {L : List (HostEv Message)} {owed next : OwedState}
   | sendReply | unsentReply | sendConnReply | unsentConnReply =>
     simp only [owedStep] at run
     split at run
-    · rename_i queue
+    · rename_i taken
       split at run
-      · cases run; exact dropped queue
+      · cases run; exact dropped (mem_of_takeOldestTo taken).2
       · cases run
     · cases run
   | droppedReply =>
@@ -105,7 +106,7 @@ theorem QueueAnswers.step {L : List (HostEv Message)} {owed next : OwedState}
     split at run
     · split at run
       · rename_i queue
-        cases run; exact dropped queue
+        cases run; exact dropped (by simp [queue])
       · cases run
     · cases run
   | _ => cases run; exact kept

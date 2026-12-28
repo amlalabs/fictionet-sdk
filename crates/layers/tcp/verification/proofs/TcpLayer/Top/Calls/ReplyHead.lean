@@ -6,13 +6,16 @@ import TcpLayer.Effect.Tcp.DeferredChosen
 import TcpLayer.Effect.Tcp.ResolutionFailure
 import TcpLayer.Effect.Tcp.LayerUnblocked
 import TcpLayer.Effect.Tcp.CallLesson
+import TcpLayer.Effect.Tcp.LayerUnsentNotRow
 import TcpLayer.Effect.Tcp.LowerLesson
+import TcpLayer.Effect.Tcp.WriteResetFrame
 import TcpLayer.Top.Calls.FailedV6
-import TcpLayer.Lemmas.NoHangs.Fixed.HostKept
+import TcpLayer.Top.Calls.Relation
+import TcpLayer.Lemmas.NoHangs.Fixed.Answer
 import TcpLayer.Lemmas.Queue.ChooseLenQueue
 import TcpLayer.Lemmas.Timers.ColdReset.ChooseLenResetFacts
 
-/-! # Preparing and appending preserve the first owed reply -/
+/-! # The first owed reply stays first until it is the one that leaves -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerNoHangs TcpLayerTopInv
@@ -86,36 +89,60 @@ theorem prepare_keeps_reply_head (laws : TcpStorageLaws mem) {now : U64}
   obtain ⟨_, choose⟩ := ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp run).chosen_len
   exact TcpLayerQueue.choose_len_keeps (reply_head_keeper laws) s now _ after first choose
 
-/-- When prepare chooses a reply, the request is determined by the head of the ring it leaves. -/
-theorem prepare_reset_offer {now : U64} (laws : TcpStorageLaws mem) {count : Usize}
-    (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
+/-- The reply `prepare` chose is the one its request sends, at a clock no later than both clocks before. -/
+theorem TcpRel.prepare_reply {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {log h}
+    (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now : U64}
     {header : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
       ok (some header, after))
     (reset : after.prepared = .Reset) :
-    ∃ head, FirstOwed mem after head ∧ Owed.wire_len head = ok header.len ∧
-      send_of_owed head header.len = ok header.requested ∧ header.least = 0#usize ∧ header.len.val ≤ 32 ∧
-      after.clock.val ≤ max s.clock.val now.val := by
-  have ran := (TcpEffect.Tcp.prepare_effect mem s now _ _).mp run
-  cases ran with
-  | @reset len _ places head requested chosen picked read first request =>
-    obtain ⟨owes, now_, _, actual, actualRead, length⟩ :=
-      TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws s _ now len count counted chosen picked
-    have known := (owedLaw laws).as_ref after.owed
-    obtain rfl := Library.ok_inj (read.symm.trans known)
-    obtain rfl := Library.ok_inj (actualRead.symm.trans first)
-    have atHead := first
-    unfold Slice.index_usize at atHead
-    split at atHead
-    · simp at atHead
-    · next indexed => exact ⟨_, ⟨owes, _, read, indexed.trans (congrArg some (Library.ok_inj atHead))⟩,
-        (TcpEffect.owed_wire_len_eq _).trans (congrArg ok length.symm), request, rfl,
-        by rw [length, TcpEffect.wireLen_val]; split <;> first | omega | (split <;> omega),
-        by
-          rw [now_, TcpLayerStepClock.effNow_val]
-          have capped := TcpLayerStepClock.callTime_le now
-          omega⟩
-  | row _ picked _ _ _ => cases picked.symm.trans reset
+    ∃ reply, ChosenOwed mem after reply ∧ Owed.wire_len reply = ok header.len ∧
+      send_of_owed reply header.len = ok header.requested ∧ after.clock.val ≤ max s.clock.val now.val := by
+  obtain ⟨-, _, inv, -⟩ := rel
+  obtain ⟨_, -, rows, -⟩ := inv.witness
+  obtain ⟨_, counted, -⟩ := rows.rows.count_ok
+  have ring := inv.toRel.clock_inv.owed_ring
+  cases (TcpEffect.Tcp.prepare_effect mem s now _ _).mp run with
+  | reset choice picked read request =>
+    obtain ⟨clock, -, reply, chosen, rfl⟩ := TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws counted
+      ring (fun waits => (inv.toRel.host_queue.deferred_owed_imp waits).1) choice picked
+    have ring' := TcpLayerQueue.choose_len_queue (owedLaw laws) s now _ after ring choice
+    obtain rfl := Library.ok_inj ((TcpEffect.Tcp.owed_at_chosen ring' chosen).symm.trans read)
+    refine ⟨reply, ⟨_, ring', chosen⟩, TcpEffect.owed_wire_len_eq _, request, ?_⟩
+    have := TcpLayerStepClock.callTime_le now
+    rw [clock, TcpLayerStepClock.effNow_val]
+    omega
+  | row _ picked => cases picked.symm.trans reset
+
+/-- A reply that the host offers stands behind the first one. -/
+def OffersBehindFirst (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) : Prop :=
+  s.prepared = .Reset → 0 < (TcpEffect.chosenOwed s).val ∧ ∃ reply, ChosenOwed mem s reply
+
+private theorem OffersBehindFirst.taken (behind : OffersBehindFirst mem s) (reset : s.prepared = .Reset)
+    {clock : U64} {reply : Owed} (run : Tcp.take_owed mem { s with clock, prepared := .Reset } = ok (reply, after))
+    (first : FirstOwed mem s head) : FirstOwed mem after head := by
+  obtain ⟨later, _, chosen⟩ := behind reset
+  rw [← reset] at run
+  exact FirstOwed.after_taken (s := { s with clock }) first (chosen.at_clock clock) later run
+
+/-- What `prepare` offers sends the first reply, or stands behind it. -/
+theorem TcpRel.offers_first_or_behind {laws : TcpStorageLaws mem} {config : memory.Config}
+    {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {log h}
+    (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now : U64}
+    {header : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+      ok (some header, after))
+    (first : FirstOwed mem s head) :
+    OffersBehindFirst mem after ∨
+      Owed.wire_len head = ok header.len ∧ send_of_owed head header.len = ok header.requested := by
+  by_cases reset : after.prepared = .Reset
+  · obtain ⟨reply, chosen, length, request, -⟩ := rel.prepare_reply run reset
+    rcases Nat.eq_zero_or_pos (TcpEffect.chosenOwed after).val with zero | later
+    · obtain rfl := reply_head_unique (prepare_keeps_reply_head laws run first) (chosen.first_of_zero zero)
+      exact .inr ⟨length, request⟩
+    · exact .inl fun _ => ⟨later, reply, chosen⟩
+  · exact .inl fun is => absurd is reset
 
 /-- Deferring at a time below the clock ceiling leaves the first reply in place. -/
 theorem deferred_keeps_reply_head {now : U64}
@@ -141,6 +168,7 @@ theorem deferred_keeps_reply_head {now : U64}
       have number : (18446744073709551614#u64 : U64).val = 18446744073709551614 := rfl
       omega
     simp only [pick, last, bind_ok, prior, ↓reduceIte] at run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain rfl := Library.ok_inj run
     exact first
@@ -186,87 +214,85 @@ theorem settle_keeps_reply_head (laws : TcpStorageLaws mem) {slot : Usize} {done
     | (have bound := Library.bind_ok_inv run; obtain ⟨_, call, run⟩ := bound
        replace first := flush_keeps_reply_head laws call first))
 
-/-- Emitting a segment selected from a row does not take the first reply. -/
+/-- Emitting what is not the first reply leaves the first in place. -/
 theorem emit_keeps_reply_head {now : U64} {out written : Slice U8}
-    (selected : s.prepared ≠ .Reset)
+    (behind : OffersBehindFirst mem s)
     (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s now out = ok (after, written))
     (first : FirstOwed mem s head) : FirstOwed mem after head := by
   rw [TcpEffect.Tcp.layer_emit_eq, TcpEffect.Tcp.write_chosen_eq,
     TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq, bind_ok] at run
   cases pick : s.prepared with
-  | Reset => exact (selected pick).elim
+  | Reset =>
+    simp only [uncurry_apply_pair, pick] at run
+    obtain ⟨⟨_, _⟩, wrote, run⟩ := Library.bind_ok_inv run
+    obtain ⟨rfl, -⟩ := Library.ok_pair_inj run
+    obtain ⟨_, _, took, rfl | rfl⟩ := TcpEffect.write_reset_frame wrote <;>
+      exact (behind.taken pick took first :)
   | Nothing | Row =>
     simp only [uncurry_apply_pair, pick] at run
     walk_lesson with_reducible (obtain ⟨rfl, -⟩ := Library.ok_pair_inj run; unfold FirstOwed at first ⊢; exact first)
 
 private theorem unsent_chosen_keeps_reply_head {now : U64}
-    (selected : s.prepared ≠ .Reset) (run : Tcp.unsent_chosen mem s now = ok after)
+    (behind : OffersBehindFirst mem s) (run : Tcp.unsent_chosen mem s now = ok after)
     (first : FirstOwed mem s head) : FirstOwed mem after head := by
   rw [TcpEffect.Tcp.unsent_chosen_eq, TcpLayerStepClock.step_clock_eq,
     TcpLayerStepClock.stepped_eq, bind_ok] at run
   cases pick : s.prepared with
-  | Reset => exact (selected pick).elim
+  | Reset =>
+    simp only [uncurry_apply_pair, pick] at run
+    obtain ⟨⟨_, _⟩, took, run⟩ := Library.bind_ok_inv run
+    obtain rfl := Library.ok_inj run
+    exact (behind.taken pick took first :)
   | Nothing | Row =>
     simp only [uncurry_apply_pair, pick] at run
     walk_lesson with_reducible (obtain rfl := Library.ok_inj run; unfold FirstOwed at first ⊢; exact first)
 
-private theorem too_large_keeps_reply_head {now : U64} {limit : icmp.Limit}
-    (selected : s.prepared ≠ .Reset) (run : Tcp.too_large_chosen mem s now limit = ok after)
+private theorem too_large_keeps_reply_head {now : U64} {limit : icmp.Limit} {slot : Usize}
+    (pick : s.prepared = .Row slot) (run : Tcp.too_large_chosen mem s now limit = ok after)
     (first : FirstOwed mem s head) : FirstOwed mem after head := by
   rw [TcpEffect.Tcp.too_large_chosen_eq] at run
-  cases pick : s.prepared with
-  | Reset => exact (selected pick).elim
-  | Nothing => exact unsent_chosen_keeps_reply_head selected (by simpa only [pick] using run) first
-  | Row slot =>
-    simp only [pick] at run
+  simp only [pick] at run
+  obtain ⟨⟨row, _⟩, _, run⟩ := Library.bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  cases row with
+  | none => exact unsent_chosen_keeps_reply_head (by rintro ⟨⟩) run first
+  | some row =>
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    rcases TcpLayerWalk.ite_cases run with ⟨_, smaller⟩ | ⟨_, same⟩
+    · rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq, bind_ok] at smaller
+      obtain rfl := Library.ok_inj smaller
+      exact first
+    · exact unsent_chosen_keeps_reply_head (by rintro ⟨⟩) same first
+
+/-- Refusing what is not the first reply leaves the first in place. -/
+theorem unsent_keeps_reply_head {now : U64} {why : TcpLayerTopInv.Nr}
+    (behind : OffersBehindFirst mem s)
+    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why = ok after)
+    (first : FirstOwed mem s head) : FirstOwed mem after head := by
+  by_cases notRow : ∀ slot, s.prepared ≠ .Row slot
+  · rw [TcpEffect.Tcp.layer_unsent_not_row mem s now why notRow] at run
+    exact unsent_chosen_keeps_reply_head behind run first
+  obtain ⟨slot, pick⟩ := Classical.not_forall_not.mp notRow
+  rw [TcpEffect.Tcp.layer_unsent_eq] at run
+  cases why with
+  | TooLarge => exact too_large_keeps_reply_head pick run first
+  | Arguments | NoRoute =>
+    exact deferred_keeps_reply_head (fun reset => nomatch pick.symm.trans reset)
+      ((TcpEffect.Tcp.layer_deferred_eq mem s now).trans (by simpa only [pick] using run)) first
+  | LocalNetwork => exact unsent_chosen_keeps_reply_head behind run first
+  | AddressUnreachable6 =>
+    simp only [pick, Std.bind_assoc] at run
     obtain ⟨⟨row, _⟩, _, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     cases row with
     | none =>
-      exact unsent_chosen_keeps_reply_head (by simp) run first
+      try simp only [bind_ok, uncurry_apply_pair] at run
+      exact unsent_chosen_keeps_reply_head (by rintro ⟨⟩) run first
     | some row =>
+      simp only [Std.bind_assoc] at run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      rcases TcpLayerWalk.ite_cases run with ⟨_, smaller⟩ | ⟨_, same⟩
-      · rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq, bind_ok] at smaller
-        obtain rfl := Library.ok_inj smaller
-        exact first
-      · exact unsent_chosen_keeps_reply_head (by simp) same first
-
-/-- Refusing a segment selected from a row does not take the first reply. -/
-theorem unsent_keeps_reply_head {now : U64} {why : TcpLayerTopInv.Nr}
-    (selected : s.prepared ≠ .Reset)
-    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why = ok after)
-    (first : FirstOwed mem s head) : FirstOwed mem after head := by
-  rw [TcpEffect.Tcp.layer_unsent_eq] at run
-  cases why with
-  | TooLarge => exact too_large_keeps_reply_head selected run first
-  | Arguments | NoRoute =>
-    cases pick : s.prepared with
-    | Nothing => exact unsent_chosen_keeps_reply_head selected (by simpa only [pick] using run) first
-    | Reset => exact (selected pick).elim
-    | Row =>
-      exact deferred_keeps_reply_head (fun reset => (selected reset).elim)
-        ((TcpEffect.Tcp.layer_deferred_eq mem s now).trans (by simpa only [pick] using run)) first
-  | LocalNetwork => exact unsent_chosen_keeps_reply_head selected run first
-  | AddressUnreachable6 =>
-    cases pick : s.prepared with
-    | Nothing =>
-      exact unsent_chosen_keeps_reply_head (s := { s with prepared := .Nothing }) (by simp)
-        (by simpa only [pick, bind_ok, uncurry_apply_pair] using run) first
-    | Reset => exact (selected pick).elim
-    | Row slot =>
-      simp only [pick, Std.bind_assoc] at run
-      obtain ⟨⟨row, _⟩, _, run⟩ := Library.bind_ok_inv run
-      simp only [uncurry_apply_pair] at run
-      cases row with
-      | none =>
-        try simp only [bind_ok, uncurry_apply_pair] at run
-        exact unsent_chosen_keeps_reply_head (by simp) run first
-      | some row =>
-        simp only [Std.bind_assoc] at run
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        simp only [bind_ok, uncurry_apply_pair] at run
-        exact unsent_chosen_keeps_reply_head (by simp) run first
+      simp only [bind_ok, uncurry_apply_pair] at run
+      exact unsent_chosen_keeps_reply_head (by rintro ⟨⟩) run first
 
 /-- Reading TCP's reports leaves the first reply in the ring. -/
 theorem pull_keeps_reply_head (laws : TcpStorageLaws mem) {now : U64} {report}

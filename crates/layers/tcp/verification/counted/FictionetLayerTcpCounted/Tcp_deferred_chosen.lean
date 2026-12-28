@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.Tcp_deferred_chosen
 import all FictionetLayerTcp.Groups.Tcp_deferred_chosen
+public import FictionetLayerTcpCounted.Tcp_chosen_owed
 public import FictionetLayerTcpCounted.Tcp_step_clock
 public import FictionetLayerTcpCounted.Tcp_take_owed
 public import FictionetLayerTcpCounted.alive_Conn_put_off
@@ -35,13 +36,15 @@ def Tcp.deferred_chosen
     let i ← _root_.Counted.lift (seq.FAR - 1#u64)
     if now1 < i
     then
-      let i1 ← _root_.Counted.lift (lift (self1.deferred_mask ||| DEFERRED_OWED))
+      let i1 ← Tcp.chosen_owed memoryMemoryInst self1
+      let i2 ← _root_.Counted.lift (lift (self1.deferred_mask ||| DEFERRED_OWED))
       _root_.Counted.C.pure
         {
           self1
             with
+            owed_behind := i1,
             prepared := Prepared.Nothing,
-            deferred_mask := i1,
+            deferred_mask := i2,
             deferred_at := now1
         }
     else
@@ -117,6 +120,7 @@ theorem Tcp.deferred_chosen.up
   (now : Std.U64)  :
     Up (fictionet_layer_tcp.Tcp.deferred_chosen memoryMemoryInst self now) (Tcp.deferred_chosen memoryMemoryInst self now) := by
   have := @fictionet_layer_tcp.Counted.Tcp.step_clock.up
+  have := @fictionet_layer_tcp.Counted.Tcp.chosen_owed.up
   have := @fictionet_layer_tcp.Counted.Tcp.take_owed.up
   have := @fictionet_layer_tcp.Counted.output.Conn.arm_deferred_first.up
   have := @fictionet_layer_tcp.Counted.output.Conn.start_wait.up
@@ -132,6 +136,7 @@ theorem Tcp.deferred_chosen.down
   (now : Std.U64)  :
     Down (fictionet_layer_tcp.Tcp.deferred_chosen memoryMemoryInst self now) (Tcp.deferred_chosen memoryMemoryInst self now) := by
   have := @fictionet_layer_tcp.Counted.Tcp.step_clock.down
+  have := @fictionet_layer_tcp.Counted.Tcp.chosen_owed.down
   have := @fictionet_layer_tcp.Counted.Tcp.take_owed.down
   have := @fictionet_layer_tcp.Counted.output.Conn.arm_deferred_first.down
   have := @fictionet_layer_tcp.Counted.output.Conn.start_wait.down
@@ -149,5 +154,3 @@ theorem Tcp.deferred_chosen.erase
   Erases.of (Tcp.deferred_chosen.up memoryMemoryInst self now) (Tcp.deferred_chosen.down memoryMemoryInst self now)
 
 end fictionet_layer_tcp.Counted
-
-counted_cost fictionet_layer_tcp.Counted.Tcp.deferred_chosen

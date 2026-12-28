@@ -1,6 +1,6 @@
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 import TcpLayer.Lemmas.Timers.Quiet.BuildSome
-import TcpLayer.Lemmas.Timers.Reset.UnsentResetRel
+import TcpLayer.Lemmas.Timers.Reset.SendOfOwedFields
 import TcpLayer.Lemmas.Timers.Row.Emit.ChosenRow
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 

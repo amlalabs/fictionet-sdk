@@ -1,10 +1,11 @@
-import TcpLayer.Lemmas.NoHangs.Fixed.HostKept
+import TcpLayer.Lemmas.NoHangs.Fixed.Answer
 import TcpLayer.Top.Wake.OwedRequest
 
 /-! # What the layers below put off
 
-`PutOffOnly mem t Q s`: `Q` holds of the addresses and the type of service octet of every segment put off at `t`, as long as
-TCP's clock stands there: at a later clock TCP offers the segment again.
+`PutOffOnly mem t Q s`: `Q` holds of the addresses and the type of service octet of every row's segment put
+off at `t`, and of the first reset put off then, as long as TCP's clock stands there: at a later clock TCP offers the
+segment again.
 Every call but `deferred` and the setting that offers ECN keeps it (`PutOffOnly.kept`, from `HostKept`).
 
 `PutOff` says that one connection is put off. It cannot say this, which is of every segment, a reset TCP owes
@@ -23,9 +24,10 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- The type of service octet of a row's segments, without the ECN field. -/
 def rowTos (row : conn.Conn Bf Rn) : U8 := row.settings.tos &&& 252#u8
 
-/-- `Q` holds of the addresses and the type of service octet of every segment the layers below put off at `t`, the clock: a row's,
-which does not listen (`Q none`), or the first reset TCP owes (`Q (some owed)`). TCP's table can be counted, and TCP is plain: no segment of it has a mark of ECN in that
-octet, or a hop limit of zero. -/
+/-- `Q` holds of the addresses and the type of service octet of the segments the layers below put off at `t`, the
+clock: of every row's, which does not listen (`Q none`), and of the first reset TCP owes (`Q (some owed)`). It says
+nothing of a reset put off behind the first one. TCP's table can be counted, and TCP is plain: no segment of it has a
+mark of ECN in that octet, or a hop limit of zero. -/
 structure PutOffOnly (t : Nat) (Q : Option Owed → fictionet_proto_tcp.segment.Network → U8 → Prop) (s : Tcp M Bf Rn Rw Ow) : Prop where
   counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n
   rows : PutOffAt t s → ∀ {i row},
@@ -43,7 +45,7 @@ structure Offers (now : U64) (who : Option Owed) (network : fictionet_proto_tcp.
     Marked row → s.deferred_mask ≠ 0#u8
   asks : match s.prepared with
     | .Nothing => False
-    | .Reset => ∃ owed, FirstOwed mem s owed ∧ who = some owed ∧ owed.ends.network = network ∧ owed.tos = tos
+    | .Reset => ∃ owed, ChosenOwed mem s owed ∧ who = some owed ∧ owed.ends.network = network ∧ owed.tos = tos
     | .Row i => ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) ∧
         row.incarnation.state ≠ .Listen ∧ who = none ∧ row.incarnation.ends.network = network ∧ rowTos row = tos
 
@@ -88,6 +90,15 @@ theorem PutOffOnly.kept (put : PutOffOnly mem t Q s) (kept : HostKept mem s s') 
     obtain ⟨owed, before, holds⟩ := put.reset was (kept.time now_)
     exact ⟨owed, first _ before, holds⟩
   plain := kept.plain put.plain
+
+/-- The reset that was offered leaves. -/
+theorem PutOffOnly.taken {now : U64} {who network tos o} (offers : Offers mem now who network tos s)
+    (reset : s.prepared = .Reset)
+    {clock} (take : Tcp.take_owed mem { s with clock } = ok (o, s')) (put : PutOffOnly mem t Q { s with clock }) :
+    PutOffOnly mem t Q s' := by
+  have asks := offers.asks
+  rw [reset] at asks
+  exact put.kept (take_owed_kept (asks.choose_spec.1.at_clock clock) take)
 
 theorem PutOffOnly.weaker (put : PutOffOnly mem t Q s) (weaker : ∀ who network tos, Q who network tos → Q' who network tos) :
     PutOffOnly mem t Q' s where

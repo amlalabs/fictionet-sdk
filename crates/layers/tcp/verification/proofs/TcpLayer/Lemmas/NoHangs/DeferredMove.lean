@@ -1,17 +1,16 @@
 import TcpLayer.Lemmas.NoHangs.Measure
 import TcpLayer.Lemmas.NoHangs.Deferred.SilentParts
 import TcpLayer.Lemmas.NoHangs.Deferred.PrepareChosen
-import TcpLayer.Lemmas.NoHangs.Deferred.ResetFresh
+import TcpLayer.Lemmas.NoHangs.Deferred.ResetChosen
 import TcpLayer.Lemmas.Timers.Row.Deferred.PrepareRowDeferredFacts
-import TcpLayer.Lemmas.Timers.ColdReset.ChooseLenResetFacts
 
 /-! # `deferred` lowers `nhSilent` from the prepared state
 
 `deferred_move_silent_lt_of_below`: from the state `prepare` left, when the
 segment it offered is a row's, or a reset with the time the move runs at
 (`effNow s₁ now`) below the clock's ceiling, `deferred` lowers
-`nhSilent now`: the row's deferral bit (or the owed head's, not already set:
-`prepare_reset_fresh_at`) falls with the mark set at the time the moves run
+`nhSilent now`: the row's deferral bit falls (or the reset is passed over:
+`deferred_reset_fields`) with the mark set at the time the moves run
 (`deferred_at` = `effAt now`), and the mark stops its timers but the idle one (`tickingAt`,
 the due timeout's part); the other rows' marks, now read as holding, raise
 nothing. The row's bit falls because a row `prepare` offers owes
@@ -62,26 +61,18 @@ theorem deferred_move_silent_lt_of_below {s s₁ s' : Tcp M Bf Rn Rw Ow}
   change Tcp.deferred_chosen mem s₁ now = ok s' at hmove
   have heffv : (effNow s₁ now).val = effAt now s₁ := (effAt_eq now s₁).symm
   rcases chosen len rfl with hreset | ⟨ridx, _, hp, _⟩
-  · -- The owed head reset, not already deferred: its bit falls.
-    obtain ⟨hpos, _, _⟩ := TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws s s₁ now len
-      count hcnt hcl hreset
-    have fresh := prepare_reset_fresh_at rel hprep hreset (below hreset)
-    rw [TcpLayerTopTimersChosen.deferred_chosen_reset mem s₁ now hreset (below hreset), stepped_eq,
-      ok.injEq] at hmove
-    have heff : effAt now s' = effAt now s₁ := effAt_of_effNow_clock (by rw [← hmove])
-    have hrows : s'.rows = s₁.rows := by rw [← hmove]
-    have hmarks : marksAt (effAt now s') s' = true := by
-      unfold marksAt
-      rw [heff, ← hmove]
-      simp only [decide_eq_true_eq]
-      exact heffv
-    apply nhSilent_lt_of_head mem now (by rw [← hmove])
-    · refine ⟨hpos, fun hdef => (And.right hdef) ?_⟩
-      rw [← UScalar.val_and, fresh]
-      rfl
-    · rw [heff, ← hmove]
-      exact ⟨heffv, owed_bit_or _⟩
-    · rw [hmarks, hrows, heff]
+  · -- An owed reset: it is passed over.
+    have owed := prepare_reset_owed rel hprep hreset
+    obtain ⟨hclk, hat, hrows, howed, passed⟩ :=
+      deferred_reset_fields hreset (below hreset) owed hmove
+    have heff : effAt now s' = effAt now s₁ := effAt_of_effNow_clock hclk
+    have atEff : s'.deferred_at.val = effAt now s₁ := by rw [hat, heffv]
+    apply nhSilent_lt_of_replies mem now
+    · rw [heff]
+      unfold replyPart
+      rw [ite_eq_left atEff, howed]
+      split <;> omega
+    · rw [hrows, heff, show marksAt (effAt now s₁) s' = true from decide_eq_true atEff]
       exact sumRows_le_of_le mem _ _ _ (fun r => rowSilent_marked_le _ _ r)
   · -- A row's segment: the row's bit falls, its mark leaves only its idle timer.
     obtain ⟨_, c, ⟨n, hcnt1, hlt, hc⟩, _, _, _, howes⟩ :=
@@ -112,11 +103,14 @@ theorem deferred_move_silent_lt_of_below {s s₁ s' : Tcp M Bf Rn Rw Ow}
       (fun j hj => by rw [hread]; simp [hj])
     have hmono := sumRows_le_of_le mem s₁.rows _ _
       (fun r => rowSilent_marked_le (effAt now s₁) (marksAt (effAt now s₁) s₁) r)
-    apply nhSilent_lt_of_rows mem now (by rw [← hmove])
-    · intro ⟨pos, notDeferred⟩
-      refine ⟨by rw [← hmove] at pos; exact pos, fun hdef => notDeferred ?_⟩
-      rw [heff, ← hmove]
-      exact And.intro heffv (owed_bit_or_rows _ (And.right hdef))
+    apply nhSilent_lt_of_rows mem now
+    · have same : TcpEffect.chosenOwed s' = TcpEffect.chosenOwed s₁ :=
+        TcpEffect.chosenOwed_congr (by rw [← hmove]; exact TcpEffect.owed_bit_rows _) (by rw [← hmove])
+      rw [heff]
+      unfold replyPart
+      rw [ite_eq_left (show s'.deferred_at.val = _ by rw [← hmove]; exact heffv), same,
+        show s'.owed_len = s₁.owed_len by rw [← hmove]]
+      split <;> omega
     · rw [hmarks, heff, ← hmove]
       change sumRows mem t' (rowSilent (effAt now s₁) true) < _
       omega

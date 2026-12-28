@@ -342,7 +342,6 @@ theorem prepare_none_quiet_of_tick {laws : TcpStorageLaws mem} {config : memory.
       intro i r hi hr; rw [hst_rows] at hr
       exact quietRowWf_mono (hwf_all i r hi hr) (by rw [hclk_st, heff_v]; omega)
     obtain ⟨s2, hs2, hcl⟩ := bind_ok_inv hcl
-    -- `s2` has `s2.owed_len = 0` (else `choose_len` returns `some`, contradicting `none`!)
     have hs2_props : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok count ∧
         s2.clock = eff ∧ s2.owed = s.owed ∧
         (∀ i r, i.val < count.val → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i = ok (some r) →
@@ -386,98 +385,55 @@ theorem prepare_none_quiet_of_tick {laws : TcpStorageLaws mem} {config : memory.
         exact hnd_of_zero (by rw [h0]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; change (0 &&& DEFERRED_ROWS.val) = 0; simp) i r hi hr
     obtain ⟨hcnt2, hclk2, how2, hwf2, hnd2_z, hnd2_nz⟩ := hs2_props
     split at hcl
-    · -- `s2.owed_len > 0` returns `some`, unless the head reply waits below the ceiling.
+    · -- Every reply waits, and the cold walk offered every row and answered nothing.
       rename_i hpos2
-      simp only [lift, bind_ok] at hcl
-      split at hcl
-      · rename_i hbit
-        obtain ⟨⟨o3, s3⟩, hcold, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
-        cases o3 with
-        | none =>
-          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-          split at hcl
-          · -- The deferred head waits; the cold walk offered every row and answered nothing
-            -- (`ColdWalkNoneQuiet`).
-            obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-            have hEfar : (effNow s now).val < seq.FAR.val :=
-              TcpLayerStepClock.effNow_lt_far s now hRel.clock_inv.clock_lt_far
-            have hcold0 := hcold
-            simp only [TcpEffect.Tcp.choose_rows_cold_eq] at hcold0
-            rw [hcnt2, bind_ok] at hcold0
-            obtain ⟨at0, hat0, hcold0⟩ := bind_ok_inv hcold0
-            have hat0_lt : 0 < count.val → at0.val < count.val := by
-              intro hpos
-              split at hat0
-              · rename_i hlt; obtain rfl := ok_inj hat0; exact hlt
-              · obtain rfl := ok_inj hat0; exact hpos
-            have hcold' : Tcp.choose_rows_cold_loop mem s2 (TcpLayerStepClock.clockAt (effNow s now)) count at0
-                0#usize = ok (none, s3) := by
-              have hmax : U64.max = 18446744073709551615 := U64.max_eq
-              have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
-              rw [TcpLayerStepClock.clockAt_of_lt _ (by omega)]; exact hcold0
-            have heffE : effNow s2 (effNow s now) = effNow s now :=
-              (TcpLayerStepClock.effNow_of_le s2 (effNow s now)
-                (by rw [hclk2]; exact TcpLayerStepClock.callTime_le _)).trans hclk2
-            obtain ⟨_, hcnt3, _⟩ := choose_rows_cold_loop_facts mem laws.rows count.val s2 s3 (effNow s now)
-              count at0 0#usize none (by simp) hcold'
-            have hframe : TcpLayerColdWalk.OfferFrame (TcpLayerStepClock.clockAt (effNow s now)) s2 s3 :=
-              (TcpLayerColdWalk.keeps mem
-                (fun t => TcpLayerColdWalk.OfferFrame (TcpLayerStepClock.clockAt (effNow s now)) s2 t)
-                (TcpLayerStepClock.clockAt (effNow s now)) count
-                (fun t at' o t' ht hoff => ht.trans (TcpLayerColdWalk.offer_frame mem t at' _ o t' hoff))
-                (fun t ht => ht.nothing) count.val s2 s3 at0 0#usize none (by simp)
-                (TcpLayerColdWalk.OfferFrame.refl _ s2) hcold').1
+      cases TcpEffect.Tcp.chooseOwing_run hcl with
+      | @after _ s3 _ _ asked hcold again =>
+        cases asked with
+        | @wait behind _ _ =>
+          cases again with
+          | wait _ all =>
+            have hmask : s3.deferred_mask = s2.deferred_mask := (TcpLayerColdWalk.frame_of_run hcold).mask
+            have hlen : s2.owed_len.val ≤ s3.owed_len.val := (TcpLayerColdWalk.frame_of_run hcold).owed_ge
+            obtain ⟨at0, hat0_lt, hcold⟩ := TcpLayerColdWalk.of_run (by exact hcnt2) hcold
+            rw [← TcpLayerStepClock.clockAt_effNow now hRel.clock_inv.clock_lt_far] at hcold
+            have heffE :
+                effNow ({ s2 with owed_behind := behind, prepared := .Nothing } : Tcp M Bf Rn Rw Ow) (effNow s now) =
+                effNow s now :=
+              (TcpLayerStepClock.effNow_of_le _ (effNow s now)
+                (by dsimp only; rw [hclk2]; exact TcpLayerStepClock.callTime_le _)).trans hclk2
+            obtain ⟨_, hcnt3, _⟩ := choose_rows_cold_loop_facts mem laws.rows count.val _ s3 (effNow s now)
+              count at0 0#usize none (by simp) hcold
             obtain ⟨_, _, hquiet⟩ := cold_walk_none_quiet mem laws.rows (runsLaw laws) (effNow s now)
-              count.val s2 s3 count at0 0#usize (by simp) (fun h0 => hat0_lt (by omega))
-              (by rw [heffE]; exact hEfar) hcnt2 (fun j r hj _ hr => hwf2 j r hj hr) hcold'
-            have hcnt'_eq : n' = count := by
-              change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s3.rows = ok n' at hn'
-              rw [hcnt3.trans hcnt2] at hn'; exact (ok_inj hn').symm
-            have hj_lt : j.val < count.val := by rw [← hcnt'_eq]; exact hj'
-            have hdm'_eq : s3.deferred_mask = s2.deferred_mask := hframe.mask
-            have hnd_row (hticks : isDefRow ((s3.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row →
-                TcpEffect.TickRuns row (effNow s now)) : TcpEffect.TickRuns row (effNow s2 (effNow s now)) ∨
-                ∀ r0, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j = ok (some r0) →
-                  (r0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
-              by_cases hdm_r : ((s3.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true
-              · left; rw [heffE]
-                by_cases clear : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
-                · exact Or.inl clear
-                · exact hticks ⟨hdm_r, clear⟩
-              · right
-                have hdm_r0 : (s2.deferred_mask &&& DEFERRED_ROWS) = 0#u8 := by
-                  rw [← hdm'_eq]; exact bne_eq_false_iff_eq.mp (Bool.eq_false_iff.mpr hdm_r)
-                by_cases hdm2 : s2.deferred_mask = 0#u8
-                · exact fun r0 hr0 => hnd2_z hdm2 j r0 hj_lt hr0
-                · have hs2_eq := hnd2_nz hdm2
-                  intro r0 hr0; rw [hs2_eq, hst_rows] at hr0
-                  rw [hs2_eq, hst_dm] at hdm_r0
-                  exact hnd_of_zero hdm_r0 j r0 hj_lt hr0
+              count.val _ s3 count at0 0#usize (by simp) hat0_lt
+              (by rw [heffE]; exact TcpLayerStepClock.effNow_lt_far s now hRel.clock_inv.clock_lt_far)
+              (by exact hcnt2) (by exact fun j r hj _ hr => hwf2 j r hj hr) hcold
+            obtain rfl : count = n' := ok_inj ((hcnt3.trans hcnt2).symm.trans hn')
             have hdist : cycDist count.val at0.val j.val < count.val - (0#usize).val := by
-              have hat0' := hat0_lt (by omega)
+              have hat0' := hat0_lt (Nat.zero_lt_of_lt hj')
               have h0 : (0#usize : Usize).val = 0 := rfl
               rw [h0]; unfold cycDist; split <;> omega
-            obtain ⟨hq1, quiet⟩ := hquiet j row hj_lt hdist hrow'
-            rw [show (effNow s2 (effNow s now)).val = max s.clock.val (callTime now) by
-              rw [heffE, effNow_val, Nat.max_comm]] at quiet
-            refine ⟨?_, fun hticks => quiet (hnd_row hticks)⟩
-            rcases hq1 with h1 | ⟨hres, hcl0, hfull⟩
-            · exact Or.inl h1
-            · refine Or.inr ⟨hres, hcl0, ?_, ?_, hfull⟩
-              · show 0 < s3.owed_len.val
-                have hge := hframe.owed_ge
-                have hp2 : (0#usize : Usize).val < s2.owed_len.val := hpos2
-                have h0 : (0#usize : Usize).val = 0 := rfl
-                omega
-              · show (s3.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8
-                rw [hdm'_eq]; exact bne_iff_ne.mp hbit
-          · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-            obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
-            obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl; cases (Prod.mk.inj (ok_inj hcl)).1
-        | some _ => cases (Prod.mk.inj (ok_inj hcl)).1
-      · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-        obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
-        obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl; cases (Prod.mk.inj (ok_inj hcl)).1
+            obtain ⟨hq1, quiet⟩ := hquiet j row hj' hdist hrow'
+            rw [heffE, effNow_val, Nat.max_comm] at quiet
+            refine ⟨?_, fun hticks => quiet ?_⟩
+            · rcases hq1 with h1 | ⟨hres, hcl0, hfull⟩
+              · exact Or.inl h1
+              · have owed : 0 < s3.owed_len.val := Nat.lt_of_lt_of_le hpos2 hlen
+                exact Or.inr ⟨hres, hcl0, owed,
+                  TcpEffect.owed_bit_of_chosen (Nat.lt_of_lt_of_le owed (Nat.le_of_not_lt all)), hfull⟩
+            · by_cases hdm_r : ((s3.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true
+              · by_cases clear : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
+                · exact Or.inl (Or.inl clear)
+                · exact Or.inl (hticks ⟨hdm_r, clear⟩)
+              · refine Or.inr fun r0 hr0 => ?_
+                by_cases hdm2 : s2.deferred_mask = 0#u8
+                · exact hnd2_z hdm2 j r0 hj' hr0
+                · have hs2_eq := hnd2_nz hdm2
+                  have hdm_r0 := bne_eq_false_iff_eq.mp (Bool.eq_false_iff.mpr hdm_r)
+                  rw [hmask, hs2_eq, hst_dm] at hdm_r0
+                  dsimp only at hr0
+                  rw [hs2_eq, hst_rows] at hr0
+                  exact hnd_of_zero hdm_r0 j r0 hj' hr0
     · rename_i howed2_not_pos
       have howed2 : s2.owed_len = 0#usize := by
         apply UScalar.eq_of_val_eq

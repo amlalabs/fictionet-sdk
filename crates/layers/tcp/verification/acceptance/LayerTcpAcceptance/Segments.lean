@@ -766,6 +766,7 @@ def testHost : Tcp Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Con
   owed := sl1 owedRst
   owed_start := 0#usize
   owed_len := 1#usize
+  owed_behind := 0#usize
   key := Std.Array.repeat 32#usize 0#u8
   cookies := none
   cookie_sent_at := none

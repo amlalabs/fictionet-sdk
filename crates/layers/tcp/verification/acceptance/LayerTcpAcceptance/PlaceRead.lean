@@ -103,7 +103,7 @@ theorem stepped_wake_fields {now : U64} {rows : Rw} (free : Tcp.waits_below mem 
     TcpLayerWake.SameWakeFields s { s with clock := effNow s now, rows } := by
   rw [TcpEffect.Tcp.waits_below_eq] at free
   have none_ : s.deferred_mask = 0#u8 := by simpa using Library.ok_inj free
-  refine ⟨rfl, rfl, rfl, fun some_ => absurd none_ some_, ?_⟩
+  refine ⟨rfl, rfl, rfl, rfl, fun some_ => absurd none_ some_, ?_⟩
   dsimp only
   rw [effNow_val, seq.FAR_val_max]
   omega

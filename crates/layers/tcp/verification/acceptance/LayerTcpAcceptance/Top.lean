@@ -115,7 +115,7 @@ theorem topHost_wake_far :
   simp only [TcpEffect.Tcp.layer_wake_eq]
   simp only [TcpEffect.Tcp.earliest_eq]
   simp (config := {singlePass := true}) only [TcpEffect.Tcp.earliest_loop_eq]
-  simp only [topHost, testHost, topMem, emptyRows, lift, bind_ok]
+  simp only [topHost, testHost, topMem, emptyRows, bind_ok]
   obtain ⟨h, hh, hhv⟩ := UScalar.div_spec (x := seq.FAR) (y := 2#u64) (by simp)
   have hh_ne0 : h.val ≠ 0 := by
     have hfar : seq.FAR.val = 18446744073709551615 := by

@@ -172,34 +172,11 @@ private theorem PrepareSteps.choose_len (steps : PrepareSteps mem R) {before aft
     obtain ⟨cleared, clear, run⟩ := Library.bind_ok_inv run
     have marks := steps.clear_if_needed (laws := laws) (steps.rows held (rows_of_step_clock stepClock)) clear
     split at run
-    · simp only [lift, bind_ok] at run
-      split at run
-      · obtain ⟨⟨choice, next⟩, cold, run⟩ := Library.bind_ok_inv run
-        simp only [uncurry_apply_pair] at run
-        rw [TcpEffect.Tcp.choose_rows_cold_eq] at cold
-        obtain ⟨count, _, cold⟩ := Library.bind_ok_inv cold
-        obtain ⟨_, _, walk⟩ := Library.bind_ok_inv cold
-        have nextMarks := steps.cold_walk (laws := laws) count.val (Nat.sub_le ..) marks walk
-        cases choice with
-        | none =>
-          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          split at run
-          · obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-            exact steps.rows nextMarks rfl
-          · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-            exact steps.rows nextMarks rfl
-        | some pair =>
-          rcases pair with ⟨_, _⟩
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-          exact steps.rows nextMarks rfl
-      · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-        exact steps.rows marks rfl
+    · refine (TcpEffect.Tcp.chooseOwing_run run).keeps (fun _ _ _ _ kept => steps.rows kept rfl)
+        (fun _ _ _ kept _ _ cold => ?_) marks
+      obtain ⟨count, counted, -⟩ := Library.bind_ok_inv cold
+      obtain ⟨_, -, walk⟩ := TcpLayerColdWalk.of_run counted cold
+      exact steps.cold_walk (laws := laws) count.val (Nat.sub_le ..) kept walk
     · obtain ⟨count, _, run⟩ := Library.bind_ok_inv run
       split at run
       · rename_i positive

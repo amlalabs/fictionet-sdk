@@ -84,6 +84,7 @@ def Tcp.new
               owed := arenas.owed,
               owed_start := 0#usize,
               owed_len := 0#usize,
+              owed_behind := 0#usize,
               key,
               cookies := none,
               cookie_sent_at := none,

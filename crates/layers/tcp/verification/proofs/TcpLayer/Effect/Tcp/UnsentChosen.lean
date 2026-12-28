@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.output_Conn_refused_after_sent
 import FictionetLayerTcp.Groups.Tcp_unsent_chosen
+import TcpLayer.Effect.Tcp.StepClock
 
 /-! # `Tcp::unsent_chosen`, the one place proofs read it
 
@@ -70,5 +71,15 @@ theorem Tcp.unsent_chosen_eq
           ok
             { self1 with rows := t, turn := 0#usize, prepared := Prepared.Nothing }
       ) : Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)) := rfl
+
+/-- A chosen reset leaves the queue. -/
+theorem Tcp.unsent_chosen_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {s left : Tcp M Bf Rn Rw Ow} {now : U64} {reply : Owed} (selected : s.prepared = .Reset)
+    (take : Tcp.take_owed mem (TcpLayerStepClock.stepped s now) = ok (reply, left)) :
+    fictionet_layer_tcp.Tcp.unsent_chosen mem s now = ok { left with prepared := .Nothing } := by
+  have prepared : (TcpLayerStepClock.stepped s now).prepared = .Reset := by
+    rw [TcpLayerStepClock.stepped_eq]; exact selected
+  rw [Tcp.unsent_chosen_eq, TcpLayerStepClock.step_clock_eq, bind_ok]
+  simp only [uncurry_apply_pair, prepared, take, bind_ok]
 
 end TcpEffect

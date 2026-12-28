@@ -21,4 +21,12 @@ theorem owed_places (laws : TcpStorageLaws mem) (t : Ow) (p : Slice Owed)
   rw [(owedLaw laws).as_ref t, ok.injEq] at hp
   rw [hp]
 
+/-- The slice `as_mut` lends has as many. -/
+theorem owed_places_mut (laws : TcpStorageLaws mem) (t : Ow) (p : Slice Owed) (back : Slice Owed → Ow)
+    (lent : mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut t = ok (p, back)) :
+    p.length ≤ ((owedLaw laws).view t).length := by
+  obtain ⟨_, _, read, again, -⟩ := laws.owed t
+  obtain ⟨rfl, -⟩ := Library.ok_pair_inj (again.symm.trans lent)
+  exact (owed_places laws t _ read).le
+
 end StackWork.Tcp

@@ -3,14 +3,14 @@ import TcpLayer.Lemmas.NoHangs.Measure
 /-! # The order `prepare` keeps on `nhWork`'s parts
 
 `WorkLe mem s' s`: `retryBurst` fell, or it did not rise and neither did
-`tailHead` (the owed head not deferred, then the rows marked deferred that
+`tailHead` (the owed replies not passed over yet, then the rows marked deferred that
 owe again). `prepare` keeps it (`prepare_work_le`). `WorkLt mem s' s`: `retryBurst`
 fell, or it did not rise and `tailHead` fell. A deferral and a refusal lower it
 (`deferred_workLt`, `unsent_workLt`).
 
 `retryBurst` packs its levels with bounds, so equal values have equal
-levels (`L2_eq_of_retryBurst_eq`): a step that keeps `retryBurst` and the
-deferral mask keeps `owedLive`. -/
+levels (`L2_eq_of_retryBurst_eq`): a step that keeps `retryBurst` and
+chooses no earlier reply does not raise `owedLive`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -22,7 +22,7 @@ namespace TcpLayerNoHangs
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
-/-- The owed head not deferred, then the rows marked deferred that owe again. -/
+/-- The owed replies not passed over yet, then the rows marked deferred that owe again. -/
 noncomputable def tailHead (s : Tcp M Bf Rn Rw Ow) : Nat :=
   owedLive mem s * (Usize.max + 1) + coldOwes mem s
 
@@ -107,49 +107,42 @@ theorem L2_eq_of_retryBurst_eq {s s' : Tcp M Bf Rn Rw Ow}
   exact lex6_inj_2 (L1_lt mem s') (L2_lt mem s') (L3_lt mem s') (L4_lt mem s') (L5_lt s')
     (L1_lt mem s) (L2_lt mem s) (L3_lt mem s) (L4_lt mem s) (L5_lt s) e
 
-/-- A step that does not raise `retryBurst`, keeps the deferral mask, and
+/-- A step that does not raise `retryBurst`, chooses no earlier reply, and
 raises `coldOwes` only when `retryBurst` falls keeps `WorkLe`. -/
 theorem WorkLe.of_step {s' s : Tcp M Bf Rn Rw Ow}
-    (le : retryBurst mem s' ≤ retryBurst mem s) (mask : s'.deferred_mask = s.deferred_mask)
+    (le : retryBurst mem s' ≤ retryBurst mem s) (chosen : (TcpEffect.chosenOwed s).val ≤ (TcpEffect.chosenOwed s').val)
     (cold : coldOwes mem s' ≤ coldOwes mem s ∨ retryBurst mem s' < retryBurst mem s) :
     WorkLe mem s' s := by
   by_cases hlt : retryBurst mem s' < retryBurst mem s
   · exact Or.inl hlt
   · have heq : retryBurst mem s' = retryBurst mem s := by omega
     have hL2 := L2_eq_of_retryBurst_eq mem heq
-    have hlive : owedLive mem s' = owedLive mem s := by
+    have hlive : owedLive mem s' ≤ owedLive mem s := by
       unfold owedLive
-      rw [mask, hL2]
+      omega
     have hc : coldOwes mem s' ≤ coldOwes mem s := cold.resolve_right hlt
     refine Or.inr ⟨le, ?_⟩
-    unfold tailHead
-    rw [hlive]
-    omega
+    exact Nat.add_le_add (Nat.mul_le_mul_right _ hlive) hc
 
 /-- `tail` falls when `tailHead` does: the reports owed are fewer than one
-deferred row's weight, the deferred rows fewer than the head's. -/
+deferred row's weight, the deferred rows fewer than one reply's. -/
 theorem tail_lt_of_tailHead {s s' : Tcp M Bf Rn Rw Ow} (h : tailHead mem s' < tailHead mem s) :
     tail mem s' < tail mem s := by
-  have a1 := owedLive_le mem s
-  have a2 := owedLive_le mem s'
-  have c1 := coldOwes_le mem s
-  have c2 := coldOwes_le mem s'
-  have r1 := reportsOwed_lt mem s'
-  have hBT : B_TAIL = Usize.max * B_COLD + B_COLD := by
-    unfold B_TAIL; rw [Nat.add_mul, Nat.one_mul]
-  have m1 : coldOwes mem s' * B_COLD ≤ Usize.max * B_COLD := Nat.mul_le_mul_right _ c2
+  have few := coldOwes_le mem s
+  have below := below_owedLive mem s'
+  have reports := reportsOwed_lt mem s'
   unfold tailHead at h
   unfold tail
-  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp a1 with e1 | e1 <;>
-    rcases Nat.le_one_iff_eq_zero_or_eq_one.mp a2 with e2 | e2 <;>
-    rw [e1, e2] at h ⊢ <;> simp only [Nat.zero_mul, Nat.one_mul, Nat.zero_add] at h ⊢
-  · have : (coldOwes mem s' + 1) * B_COLD ≤ coldOwes mem s * B_COLD := Nat.mul_le_mul_right _ h
-    rw [Nat.add_mul, Nat.one_mul] at this
+  rcases Nat.lt_trichotomy (owedLive mem s') (owedLive mem s) with live | live | live
+  · have := Nat.mul_le_mul_right B_TAIL (Nat.succ_le_of_lt live)
+    rw [Nat.succ_mul] at this
     omega
-  · omega
-  · omega
-  · have : (coldOwes mem s' + 1) * B_COLD ≤ coldOwes mem s * B_COLD := Nat.mul_le_mul_right _ (by omega)
-    rw [Nat.add_mul, Nat.one_mul] at this
+  · rw [live] at h ⊢
+    have := Nat.mul_le_mul_right B_COLD (Nat.succ_le_of_lt (Nat.lt_of_add_lt_add_left h))
+    rw [Nat.succ_mul] at this
+    omega
+  · have := Nat.mul_le_mul_right (Usize.max + 1) (Nat.succ_le_of_lt live)
+    rw [Nat.succ_mul] at this
     omega
 
 /-- `nhWork` falls when `WorkLt` holds. -/

@@ -38,7 +38,7 @@ fn choose_len_bound(n: usize, r: usize, e: usize, f: usize, s: usize) -> usize {
 
 /// `prepareBound`.
 fn prepare_bound(n: usize, r: usize, e: usize, f: usize, s: usize) -> usize {
-    9 + choose_len_bound(n, r, e, f, s)
+    11 + choose_len_bound(n, r, e, f, s)
 }
 
 /// A host of `sizes` whose rows each have a flight table of `flight` places,

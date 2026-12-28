@@ -37,8 +37,8 @@ theorem WorkLe.of_row (mem : memory.Memory M Bf Rn Rw Ow)
     (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) (inside : at_.val < n.val)
     (readMut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (rows : s'.rows = back (some row')) (clock : s'.clock = s.clock) (owed : s'.owed_len = s.owed_len)
-    (mask : s'.deferred_mask = s.deferred_mask) (since : s'.deferred_at = s.deferred_at)
-    (less : RowWorkLe s.clock row row') : WorkLe mem s' s := by
+    (mask : s'.deferred_mask = s.deferred_mask) (behind : s'.owed_behind = s.owed_behind)
+    (since : s'.deferred_at = s.deferred_at) (less : RowWorkLe s.clock row row') : WorkLe mem s' s := by
   obtain ⟨_, _, read, readMut'⟩ := hRows.1 s.rows at_
   rw [readMut] at readMut'
   obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj readMut')
@@ -58,7 +58,8 @@ theorem WorkLe.of_row (mem : memory.Memory M Bf Rn Rw Ow)
   have := less.repair
   refine .of_step mem (retryBurst_le mem (burst_le_of_row_update mem clock (Nat.le_of_eq deferral)
     (Nat.le_of_eq (congrArg _ owed)) counted counted' inside read here others less.burst) (by omega)
-    (by unfold repairBudget; omega)) mask ?_
+    (by unfold repairBudget; omega))
+    (congrArg UScalar.val (TcpEffect.chosenOwed_congr (by rw [mask]) behind)).ge ?_
   exact less.cold.imp (coldOwes_update_le mem counted counted' inside read here others)
     fun fell => retryBurst_lt_of_burst mem (burst_lt_of_row_update mem clock (Nat.le_of_eq deferral)
       (Nat.le_of_eq (congrArg _ owed)) counted counted' inside read here others fell)

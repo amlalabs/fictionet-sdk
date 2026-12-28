@@ -9,6 +9,7 @@ public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.DEFERRED_ROWS
 public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.Tcp_step_clock
+public import FictionetLayerTcp.Groups.Tcp_chosen_owed
 public import FictionetLayerTcp.Groups.Tcp_take_owed
 public import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
 public section
@@ -45,13 +46,15 @@ def Tcp.deferred_chosen
     let i ← seq.FAR - 1#u64
     if now1 < i
     then
-      let i1 ← lift (self1.deferred_mask ||| DEFERRED_OWED)
+      let i1 ← Tcp.chosen_owed memoryMemoryInst self1
+      let i2 ← lift (self1.deferred_mask ||| DEFERRED_OWED)
       ok
         {
           self1
             with
+            owed_behind := i1,
             prepared := Prepared.Nothing,
-            deferred_mask := i1,
+            deferred_mask := i2,
             deferred_at := now1
         }
     else

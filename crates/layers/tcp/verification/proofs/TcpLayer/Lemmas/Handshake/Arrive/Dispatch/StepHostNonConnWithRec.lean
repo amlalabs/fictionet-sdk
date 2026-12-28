@@ -295,7 +295,8 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
             deferred_timers := fun i row hslot hne hcd => by
               rw [hs'_dat]
               deferred_tw (hRel.host_queue.deferred_timers i row ((hslot_iff i row).mp hslot) hne hcd)
-            deferred_owed_imp := fun _ => by rw [hs'_len]; omega
+            deferred_owed_imp := fun hne => ⟨by rw [hs'_len]; omega, by
+              rw [hs'_dat]; exact (hRel.host_queue.deferred_owed_imp (by rwa [hs'_dmask] at hne)).2⟩
             deferred_mask_bits := by rw [hs'_dmask]; exact hRel.host_queue.deferred_mask_bits
             deferred_at_far := fun h0 => by
               rw [hs'_dat]; exact hRel.host_queue.deferred_at_far (by rwa [hs'_dmask] at h0)

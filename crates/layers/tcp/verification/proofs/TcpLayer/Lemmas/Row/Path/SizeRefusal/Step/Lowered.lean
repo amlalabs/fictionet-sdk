@@ -21,7 +21,7 @@ import TcpLayer.Lemmas.RouteFree
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 import TcpLayer.Lemmas.Timers.Burst.Host.BuildHeaderLen
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
-import TcpLayer.Lemmas.Timers.Reset.UnsentResetRel
+import TcpLayer.Lemmas.Timers.Reset.SendOfOwedFields
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Timer.Opened

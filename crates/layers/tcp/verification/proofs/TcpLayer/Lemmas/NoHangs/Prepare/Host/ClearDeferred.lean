@@ -60,13 +60,6 @@ theorem rowPre_walkRow
   rw [heq]
   exact h.2.of_same rfl rfl rfl (Or.inr rfl)
 
-/-- The head's bit reads the ring's length and whether the head is marked. -/
-theorem headBit_congr_iff {e : Nat} {s t : Tcp M Bf Rn Rw Ow} (ho : t.owed_len = s.owed_len)
-    (hd : owedDeferredAt e t ↔ owedDeferredAt e s) : headBit e t = headBit e s := by
-  have hp : owedDeferredAt e t = owedDeferredAt e s := propext hd
-  unfold headBit
-  rw [ho, hp]
-
 /-- `effAt` is below `FAR` while the clock is. -/
 theorem effAt_lt_far (now : U64) (s : Tcp M Bf Rn Rw Ow) (hfar : s.clock.val < seq.FAR.val) :
     effAt now s < seq.FAR.val := by
@@ -99,10 +92,11 @@ theorem clear_deferred_silent_le
     unfold marksAt; simp [hne]
   have hm1 : marksAt (effAt now s) (cleared s t') = false := by
     unfold marksAt; simp only [decide_eq_false_iff_not]; show seq.FAR.val ≠ _; omega
-  have hhead : headBit (effAt now s) (cleared s t') = headBit (effAt now s) s := by
+  have replies : replyPart (effAt now s) (cleared s t') = replyPart (effAt now s) s := by
     have h1 : ¬ ((cleared s t').deferred_at.val = effAt now s) := by
       show ¬ (seq.FAR.val = effAt now s); omega
-    exact headBit_congr_iff rfl ⟨fun d => absurd d.1 h1, fun d => absurd d.1 hne⟩
+    unfold replyPart
+    rw [ite_eq_right h1, ite_eq_right hne]
   /- Slot by slot, the cleared table holds the walk's clear of the old row. -/
   have slots : ∀ u : Usize, u.val < n.val → ∃ o o',
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows u = ok o ∧
@@ -140,7 +134,8 @@ theorem clear_deferred_silent_le
       refine rowSilent_walkRow_le _ b (TcpLayerRowTimers.walkRow_idle_le b (fun four => (wf.ft four).2.1) fun on => ?_)
       exact wf.idle_exact.1.trans (congrArg₂ min (wf.idle_exact.2.2 on).1 (wf.idle_exact.2.2 on).2)
   refine ⟨?_, hcnt', rfl, rfl, fun i row hi hr => ?_⟩
-  · rw [nhSilent_eq, nhSilent_eq, heff, hhead, hm0]
+  · unfold nhSilent
+    rw [heff, replies, hm0]
     have hrows : (cleared s t').rows = t' := rfl
     rw [hrows, hm1]
     exact Nat.add_le_add_left hsum _

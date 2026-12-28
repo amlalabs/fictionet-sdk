@@ -127,7 +127,7 @@ theorem seated_hostQueueInv
     · subst i; subst r0
       exact absurd hdef0 hdef
     · exact hq.deferred_timers i r0 hsi0 hne0 hdef
-  · intro hdo; rw [hs'_len]; exact hq.deferred_owed_imp (by rw [← hs'_dm]; exact hdo)
+  · intro hdo; rw [hs'_len, hs'_da]; exact hq.deferred_owed_imp (by rw [← hs'_dm]; exact hdo)
   · rw [hs'_dm]; exact hq.deferred_mask_bits
   · intro hdm0; rw [hs'_da]; exact hq.deferred_at_far (by rw [← hs'_dm]; exact hdm0)
   · intro hro i r0 hsi

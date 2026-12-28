@@ -11,7 +11,8 @@ import FictionetLayerTcpCounted.Tcp_write_chosen
 The segment `prepare` chose written into `out`: an owed reset
 (`write_reset`), or the chosen row's segment written (`output.Conn.write`)
 and its row updated (`output.Conn.sent`). The row's flight table (`F`
-groups), scoreboard (`R` runs) and early runs (`E`) bound what those walk. -/
+groups), scoreboard (`R` runs) and early runs (`E`), and the owed ring's
+`O` places, bound what those walk. -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -22,16 +23,18 @@ namespace fictionet_layer_tcp.Counted
 theorem Tcp.write_chosen.work {M Buffer Runs Rows Owed : Type}
     (mem : memory.Memory M Buffer Runs Rows Owed)
     (law : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (self : Tcp M Buffer Runs Rows Owed) {F R E : Nat}
+    (self : Tcp M Buffer Runs Rows Owed) {F R E O : Nat}
     (hF : ∀ i conn, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self.rows i =
       ok (some conn) → conn.flight.len.val ≤ F)
     (hR : ∀ i conn, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self.rows i =
       ok (some conn) → conn.sacked.len.val ≤ R)
     (hE : ∀ i conn, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self.rows i =
       ok (some conn) → conn.early.len.val ≤ E)
+    (hO : ∀ places back, mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut self.owed = ok (places, back) →
+      places.length ≤ O)
     (now : Std.U64) (out : Slice Std.U8) :
     Bounded (Tcp.write_chosen mem self now out)
-      (20000 + Tcp.step_clock.cost + Tcp.take_owed.cost + ring.Ring.run_at.cost +
+      (20000 + Tcp.step_clock.cost + 6 * O + ring.Ring.run_at.cost +
         42 * F + 3 * R + 8 * E + 100 * out.length) := by
   unfold Counted.Bounded
   intro r c h
@@ -54,9 +57,11 @@ theorem Tcp.write_chosen.work {M Buffer Runs Rows Owed : Type}
   have early : ∀ i conn back, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
       self1.rows i = ok (some conn, back) → conn.early.len.val ≤ E := fun i conn _ hm =>
     hE i conn (rows ▸ rows_row_of_row_mut law hm)
-  clear hF hR hE
+  have places : ∀ places back, mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut self1.owed = ok (places, back) →
+      places.length ≤ O := Tcp.step_clock_owed mem self now now1 self1 c2 h2 ▸ hO
+  clear hF hR hO hE
   dsimp only at h3
-  have k3 : c3 ≤ 19900 + Tcp.take_owed.cost + ring.Ring.run_at.cost + 42 * F + 3 * R + 8 * E +
+  have k3 : c3 ≤ 19900 + 6 * O + ring.Ring.run_at.cost + 42 * F + 3 * R + 8 * E +
       100 * out.length := Counted.Bounded.run_le (by bound_done_split) h3
   omega
 

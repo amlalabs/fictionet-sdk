@@ -73,7 +73,7 @@ private theorem timers_at_work_le {next : Tcp M Bf Rn Rw Ow} {count at_ : Usize}
     obtain rfl := Library.ok_inj run
     obtain ⟨leftWf, less⟩ := row_timers_work_le far (wf at_ row inside read) step
     obtain ⟨sameCount, reads⟩ := laws.rows.2.1 s.rows at_ row back readMut left
-    refine ⟨.of_row mem laws.rows counted inside readMut rfl rfl rfl rfl rfl less, rfl, sameCount.trans counted,
+    refine ⟨.of_row mem laws.rows counted inside readMut rfl rfl rfl rfl rfl rfl less, rfl, sameCount.trans counted,
       fun i other within found => ?_⟩
     rw [reads i] at found
     by_cases same : i = at_

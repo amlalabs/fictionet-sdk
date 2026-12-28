@@ -136,8 +136,7 @@ theorem nhSilentMss_le_ticks {laws : TcpStorageLaws mem} {config : memory.Config
     rw [owedPlaces_of_eq mem ((owedLaw laws).as_ref s.owed)]
     exact le
   rw [fixed.owed] at howed
-  have hhead : (if 0 < s.owed_len.val ∧ ¬ owedDeferredAt (effAt now s) s then 1 else 0) ≤ 1 := by
-    split <;> omega
+  have replies := replyPart_le (effAt now s) s
   unfold nhSilentMss mssLeft nhSilent tcpTicks
   omega
 

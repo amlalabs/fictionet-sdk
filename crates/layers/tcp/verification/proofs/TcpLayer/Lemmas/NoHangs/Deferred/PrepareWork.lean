@@ -137,7 +137,7 @@ theorem choose_rows_cold_loop_work_le
             have hread_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s3.rows at_ =
                 ok (some r') := (hread3 at_).trans hr'
             have hw3 : WorkLe mem s3 s2 :=
-              .of_row mem laws.rows (s := s2') hcnt2 hat' hmut3 rfl rfl rfl rfl rfl (.refl _ r')
+              .of_row mem laws.rows (s := s2') hcnt2 hat' hmut3 rfl rfl rfl rfl rfl rfl (.refl _ r')
             obtain ⟨seen1, hseen1, hloop⟩ := bind_ok_inv hloop
             have hseen1v : seen1.val = seen.val + 1 := add_ok seen 1#usize seen1 hseen1
             obtain ⟨at1, hat1, hloop⟩ := bind_ok_inv hloop
@@ -237,9 +237,12 @@ theorem choose_len_loop0_work_le
           ih s2 s1 now count start nextAt o hs hnext_lt (by omega) hcnt2 huv2 hloop
         exact ⟨hw3.trans mem hw2, hcnt3⟩
 
-/-- A state that differs in `prepared` alone has the same work. -/
-theorem WorkLe.prepared {t u : Tcp M Bf Rn Rw Ow} (p : Prepared) (h : WorkLe mem t u) :
-    WorkLe mem { t with prepared := p } u := h
+/-- Choosing a later reply does not raise the work; it reads no choice of a segment. -/
+theorem WorkLe.chosen {t u : Tcp M Bf Rn Rw Ow} {behind : Usize} {prepared : Prepared}
+    (ahead : (TcpEffect.chosenOwed t).val ≤
+      (TcpEffect.chosenOwed ({ t with owed_behind := behind } : Tcp M Bf Rn Rw Ow)).val)
+    (h : WorkLe mem t u) : WorkLe mem { t with owed_behind := behind, prepared := prepared } u :=
+  .trans mem (.of_step mem (s := t) (by exact le_rfl) ahead (.inl (by exact le_rfl))) h
 
 /-- The clock stepped and the earlier deferrals cleared: the work does not rise, and the rows stay well-formed. -/
 theorem cleared_work_le
@@ -276,7 +279,7 @@ theorem cleared_work_le
       rw [this]
   have steppedRows : s_st.rows = s.rows := by unfold s_st stepped; split <;> rfl
   have hw_st : WorkLe mem s_st s := WorkLe.of_step mem hb_st
-    (by unfold s_st stepped; split <;> rfl)
+    (by unfold s_st stepped; split <;> exact le_rfl)
     (Or.inl (by unfold coldOwes; rw [steppedRows]))
   have hcnt_st : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s_st.rows = ok n := by
     rw [steppedRows]; exact hcnt
@@ -344,47 +347,13 @@ theorem choose_len_work_le
     obtain ⟨hw2s, hcnt2, hwf2, hclk2⟩ := cleared_work_le mem laws s s2 now n hcnt hdef_clk hwf_all hs2
     have hfar2 : s2.clock.val < seq.FAR.val := by rw [hclk2]; exact TcpLayerStepClock.effNow_lt_far s now hfar
     split at h
-    · simp only [lift, bind_ok] at h
-      split at h
-      · obtain ⟨⟨o3, s3⟩, hc3, h⟩ := bind_ok_inv h
-        simp only [uncurry_apply_pair] at h
-        simp only [TcpEffect.Tcp.choose_rows_cold_eq] at hc3
-        obtain ⟨count, hcount, hc3⟩ := bind_ok_inv hc3
-        rw [hcnt2] at hcount; obtain rfl := ok_inj hcount
-        obtain ⟨at_, hat_, hc3⟩ := bind_ok_inv hc3
-        have hat_lt : 0 < n.val → at_.val < n.val := by
-          intro hpos
-          split at hat_
-          · rename_i hlt; obtain rfl := ok_inj hat_; exact hlt
-          · obtain rfl := ok_inj hat_; exact hpos
-        have hc3' : Tcp.choose_rows_cold_loop mem s2 (TcpLayerStepClock.clockAt eff) n at_ 0#usize =
-            ok (o3, s3) := by
-          have hlt : eff.val < seq.FAR.val := TcpLayerStepClock.effNow_lt_far s now hfar
-          have hmax : U64.max = 18446744073709551615 := U64.max_eq
-          have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
-          rw [TcpLayerStepClock.clockAt_of_lt _ (by omega)]; exact hc3
-        obtain ⟨hw3, _⟩ := choose_rows_cold_loop_work_le mem laws n.val s2 s3 eff n at_ 0#usize o3
-          (by omega) hcnt2 (fun hlt => hat_lt (by omega)) hfar2 (huv_of_all s2 at_ hwf2) hc3'
-        have hw3s : WorkLe mem s3 s := hw3.trans mem hw2s
-        cases o3 with
-        | none =>
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-            exact WorkLe.prepared mem _ hw3s
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h
-            obtain ⟨_, _, h⟩ := bind_ok_inv h
-            obtain ⟨_, _, h⟩ := bind_ok_inv h
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-            exact WorkLe.prepared mem _ hw3s
-        | some p =>
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-          exact hw3s
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-        exact WorkLe.prepared mem _ hw2s
+    · refine (TcpEffect.Tcp.chooseOwing_run h).keeps (P := (WorkLe mem · s))
+        (fun _ _ _ ahead le => WorkLe.chosen mem ahead le) (fun t row s3 le rows clock hc3 => ?_) hw2s
+      have hcnt3 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t.rows = ok n := rows ▸ hcnt2
+      obtain ⟨at_, hat_lt, hc3⟩ := TcpLayerColdWalk.of_run hcnt3 hc3
+      rw [← TcpLayerStepClock.clockAt_effNow now hfar] at hc3
+      exact (choose_rows_cold_loop_work_le mem laws n.val t s3 eff n at_ 0#usize row (by omega) hcnt3
+        hat_lt (clock ▸ hfar2) (huv_of_all t at_ (by rw [rows, clock]; exact hwf2)) hc3).1.trans mem le
     · obtain ⟨count, hcount, h⟩ := bind_ok_inv h
       rw [hcnt2] at hcount; obtain rfl := ok_inj hcount
       split at h
@@ -396,7 +365,7 @@ theorem choose_len_work_le
           (fun j row hj _ hr => (hwf2 j row hj hr).burst) h
         exact hw3.trans mem hw2s
       · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-        exact WorkLe.prepared mem _ hw2s
+        exact WorkLe.chosen mem le_rfl hw2s
   · obtain ⟨count, hcount, h⟩ := bind_ok_inv h
     rw [hcnt] at hcount; obtain rfl := ok_inj hcount
     split at h
@@ -408,7 +377,7 @@ theorem choose_len_work_le
         hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcnt
         (fun j row hj _ hr => (hwf_all j row hj hr).burst) h).1
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-      exact WorkLe.prepared mem _ (WorkLe.refl mem s)
+      exact WorkLe.chosen mem le_rfl (WorkLe.refl mem s)
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 

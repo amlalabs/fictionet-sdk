@@ -3,7 +3,7 @@ import TcpWork.Loops.TcpEarliestLoop
 
 /-! # Work of `Tcp.earliest`
 
-One step, then `Tcp.earliest_deferred` or the walk over the `count` rows
+The chosen reply compared, then `Tcp.earliest_deferred` or the walk over the `count` rows
 (`Tcp.earliest_loop_rounds_le`): a row's `output.Conn.plan` at most once,
 its work `P` for every row of the table. -/
 
@@ -26,7 +26,7 @@ theorem Tcp.earliest.work
         memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
         memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
         memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst { row with reset := r }) P) :
-    Bounded (Tcp.earliest memoryMemoryInst self) (11 + n.val * (2 + P) + n.val * 3) := by
+    Bounded (Tcp.earliest memoryMemoryInst self) (12 + n.val * (2 + P) + n.val * 3) := by
   have hz : (n.val - (0#usize).val) * (2 + P) = n.val * (2 + P) := by simp
   unfold Tcp.earliest
   bound_done

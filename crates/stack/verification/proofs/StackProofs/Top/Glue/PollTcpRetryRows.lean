@@ -65,7 +65,7 @@ private theorem unsent_chosen_rows (law : Machines.Storage.RowsLawful rowOps)
     rw [prepared] at run
     dsimp only at run ⊢
     obtain ⟨⟨owed, rest⟩, took, returns⟩ := Library.bind_ok_inv run
-    have replay := tcp_take_owed_rows took other
+    have replay := TcpEffect.Tcp.take_owed_rows other took
     dsimp only at replay
     have kept := TcpLayerTopTimersBurst.take_owed_rows tcp _ took
     cases Library.ok_inj returns
@@ -121,14 +121,14 @@ theorem tcp_deferred_rows (law : Machines.Storage.RowsLawful rowOps)
     · have nativeEarly : TcpLayerStepClock.effNow host now < limit := early
       rw [ite_eq_left nativeEarly] at finish
       rw [ite_eq_left early]
-      simp only [lift, Std.bind_ok] at finish ⊢
+      simp only [TcpEffect.Tcp.chosen_owed_eq, lift, Std.bind_ok] at finish ⊢
       cases Library.ok_inj finish
       exact ⟨other, rfl, same⟩
     · have nativeLate : ¬ TcpLayerStepClock.effNow host now < limit := early
       rw [ite_eq_right nativeLate] at finish
       rw [ite_eq_right early]
       obtain ⟨⟨owed, rest⟩, took, returns⟩ := Library.bind_ok_inv finish
-      have replay := tcp_take_owed_rows took other
+      have replay := TcpEffect.Tcp.take_owed_rows other took
       dsimp only at replay
       have kept := TcpLayerTopTimersBurst.take_owed_rows tcp _ took
       cases Library.ok_inj returns

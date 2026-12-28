@@ -19,7 +19,7 @@ import LayerDeferred
 /-! # Queueing an owed reset
 
 `owe_push_spec`: `Tcp.owe_with_ts` with room in the owed-reset ring appends the reply to
-the queue `QueueMatch` reads and leaves the rows, the report flag, the deferral mask and
+the queue `QueueMatch` reads and leaves the rows, the report flag, what was put off and
 the clock as they were. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -56,7 +56,7 @@ theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
         | .ResetAck ak => o.seq = 0#u32 ∧ o.ack = ak ∧ o.flags = (arrive.RST ||| arrive.ACK)) ∧
       QueueMatch lw cap s' (q ++ [.reply arr (owedSentSeg o) (owedBytes o)]) ∧
       s'.rows = s.rows ∧ s'.reports_owed = s.reports_owed ∧
-      s'.deferred_mask = s.deferred_mask ∧ s'.clock = s.clock := by
+      s'.deferred_mask = s.deferred_mask ∧ s'.deferred_at = s.deferred_at ∧ s'.clock = s.clock := by
   obtain ⟨back, hmut, hback⟩ := lw.as_mut s.owed
   have hnot : ¬ (s.owed_len >= Slice.len (lw.view s.owed)) := by
     intro hge; have : (Slice.len (lw.view s.owed)).val ≤ s.owed_len.val := hge
@@ -166,7 +166,7 @@ theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
     refine ⟨_, o, (TcpEffect.owe_with_ts_effect mem s ends _ 0#u8 none ts_present ts_val ts_ecr _).mpr
       (.reset (r := (true, { s with owed := back places1, owed_len := len1 })) rfl
         (.queued hmut hroom hat0 (by unfold TcpEffect.wrapAt; exact hat1) hupd hlen1)),
-      rfl, ⟨rfl, rfl, rfl⟩, finish_push o rfl ⟨rfl, rfl, rfl⟩ rfl places1 hupd, rfl, rfl, rfl, rfl⟩
+      rfl, ⟨rfl, rfl, rfl⟩, finish_push o rfl ⟨rfl, rfl, rfl⟩ rfl places1 hupd, rfl, rfl, rfl, rfl, rfl⟩
   | ResetAck ak =>
     dsimp only
     let o : Owed :=
@@ -176,6 +176,6 @@ theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
     refine ⟨_, o, (TcpEffect.owe_with_ts_effect mem s ends _ 0#u8 none ts_present ts_val ts_ecr _).mpr
       (.resetAck (r := (true, { s with owed := back places1, owed_len := len1 })) rfl
         (.queued hmut hroom hat0 (by unfold TcpEffect.wrapAt; exact hat1) hupd hlen1)),
-      rfl, ⟨rfl, rfl, rfl⟩, finish_push o rfl ⟨rfl, rfl, rfl⟩ rfl places1 hupd, rfl, rfl, rfl, rfl⟩
+      rfl, ⟨rfl, rfl, rfl⟩, finish_push o rfl ⟨rfl, rfl, rfl⟩ rfl places1 hupd, rfl, rfl, rfl, rfl, rfl⟩
 
 end TcpLayerTop

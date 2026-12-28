@@ -56,12 +56,13 @@ theorem deferred_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw O
   · obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     split at e'
     · obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
+      obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       rw [ok.injEq] at e'; subst e'; exact p1.of_frame rfl rfl rfl
-    · -- At the clock's ceiling the head reply is dropped.
+    · -- At the clock's ceiling the chosen reply is dropped.
       obtain ⟨⟨_, s2⟩, h2, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       simp only [Aeneas.Std.uncurry_apply_pair] at e'
       rw [ok.injEq] at e'; subst e'
-      exact (p1.kept (take_owed_kept (.refl _) h2)).of_frame rfl rfl rfl
+      exact (take_owed_fixed laws p1 h2).of_frame rfl rfl rfl
   · obtain ⟨⟨o, back⟩, hmut, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     obtain ⟨⟨t, _⟩, ht, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     have hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
@@ -154,8 +155,12 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
     let ⟨_, _, rows, _, _⟩ := rel.toRel.witness
     let ⟨_, counted, _⟩ := rows.count_ok
     p.kept (prepare_kept laws counted e (.refl _))
-  emit _ p e := p.kept (emit_kept laws (.refl _) e)
-  unsent _ p e := (unsent_kept laws (.refl _) e).elim p.kept (deferred_fixed laws p ·.2.2)
+  emit _ p e := emit_keeps (K := Fixed mem _) (fun kept p => p.kept kept) laws
+    (fun _ {_ _ _} take p => take_owed_fixed laws p take) p e
+  unsent _ p e :=
+    (unsent_keeps (K := Fixed mem _) (fun kept p => p.kept kept) laws
+      (fun _ {_ _ _} take p => take_owed_fixed laws p take) p e).elim id
+      (deferred_fixed laws p ·.2.2)
   deferred _ p e := deferred_fixed laws p e
   unblocked := fun ⟨_, _, rel⟩ p e =>
     let ⟨_, _, rows, _, _⟩ := rel.toRel.witness

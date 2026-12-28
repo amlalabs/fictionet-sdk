@@ -120,7 +120,7 @@ fn rank_first(h: &Host) -> u128 {
 mod measure {
     use super::Host;
     use crate::conn::{Answered, Fin, Isn, KeepAlive, Resend, Reset, State};
-    use crate::{COLD_DEFERRED, DEFERRED_OWED, seq};
+    use crate::{COLD_DEFERRED, seq};
     use fictionet_core::layer::Rows;
 
     /// A row's largest flight (`rowFlight`): the octets its send buffer
@@ -349,8 +349,7 @@ mod measure {
             retry += retry_work(c, ends.get(at).copied().unwrap_or(c.incarnation.send.max));
         }
         let l2 = h.owed_len as u128 + resets;
-        let owed_flag =
-            u128::from((h.deferred_mask & DEFERRED_OWED) == 0 && (h.owed_len as u128 + resets) > 0);
+        let owed_live = l2.saturating_sub(h.chosen_owed() as u128);
         [
             u128::from(seq::FAR - clk),
             l5,
@@ -361,7 +360,7 @@ mod measure {
             l1_lo,
             mss,
             retry,
-            owed_flag * 1_000_000 + cold_owes * 1_000 + reps,
+            owed_live * 1_000_000 + cold_owes * 1_000 + reps,
         ]
     }
 
@@ -371,9 +370,12 @@ mod measure {
         let e = eff(h, now);
         let marks_now = h.deferred_at == e;
         let mut parts = Vec::new();
-        let owed_deferred = marks_now && (h.deferred_mask & DEFERRED_OWED) != 0;
-        parts.push(("owed", 2 * h.owed_len as u128));
-        parts.push(("owed head", u128::from(h.owed_len > 0 && !owed_deferred)));
+        let owed_waiting = if marks_now { h.chosen_owed() } else { 0 };
+        parts.push(("owed", h.owed_len as u128));
+        parts.push((
+            "owed not deferred",
+            h.owed_len.saturating_sub(owed_waiting) as u128,
+        ));
         for (at, c) in (0..h.rows.count()).filter_map(|at| h.rows.row(at).map(|c| (at, c))) {
             let i = &c.incarnation;
             let cold = marks_now && deferred(c);

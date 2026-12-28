@@ -350,7 +350,7 @@ theorem fresh_open_hostQueueInv {mem : memory.Memory M Bf Rn Rw Ow}
         · exact False.elim (hcd hr'_cd)
         · deferred_tw (hq.deferred_timers j rj hsj hne hcd)
       deferred_owed_imp := fun hne => by
-        dsimp only at hne ⊢; rw [hi_ol]; exact hq.deferred_owed_imp (by rwa [← hi_dm])
+        dsimp only at hne ⊢; rw [hi_ol, hi_da]; exact hq.deferred_owed_imp (by rwa [← hi_dm])
       deferred_mask_bits := by dsimp only; rw [hi_dm]; exact hq.deferred_mask_bits
       deferred_at_far := fun hz => by
         dsimp only at hz ⊢; rw [hi_da]; exact hq.deferred_at_far (by rwa [← hi_dm])

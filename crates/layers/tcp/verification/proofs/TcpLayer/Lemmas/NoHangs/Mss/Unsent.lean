@@ -115,7 +115,7 @@ theorem unsent_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv 
           intro j other
           show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some _)) j = _
           rw [newRead j]; simp [other]
-        obtain ⟨back', c1, hmut', hsent, _, hrows', _, _, _⟩ :=
+        obtain ⟨back', c1, hmut', hsent, _, hrows', -⟩ :=
           unsent_chosen_row_spec mem laws.rows s₂ s' now at_ _ selected read₂ taken
         obtain ⟨core, _⟩ := TcpLayerTopTimersRowEmit.prepared_sent_post_of_run_resolution_fields now hd
           rel.toRel hprep nextRel.toRel selected ⟨n, hcnt1, hlt, hrow⟩
@@ -147,7 +147,7 @@ theorem unsent_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv 
             ok (some failed) := by
           change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (put (some failed)) at_ = _
           rw [readMarked at_]; simp
-        obtain ⟨back, c1, hmut, hsent, _, hrows', _, _, _⟩ :=
+        obtain ⟨back, c1, hmut, hsent, _, hrows', -⟩ :=
           unsent_chosen_row_spec mem laws.rows marked s' now at_ failed selected atRow refused
         obtain ⟨_, _, rowsPlus, _, _⟩ := nextRel.witness
         obtain ⟨core, _⟩ := TcpLayerTopTimersRowEmit.prepared_sent_post_of_run_resolution_fields
@@ -178,7 +178,7 @@ theorem unsent_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv 
           | AddressUnreachable6 => exact absurd rfl unreachable
           | Arguments | NoRoute => exact (waits ⟨⟨at_, selected⟩, by simp⟩).elim
           | LocalNetwork => exact hmove
-        obtain ⟨back, c1, hmut, hsent, _, hrows', _, _, _⟩ :=
+        obtain ⟨back, c1, hmut, hsent, _, hrows', -⟩ :=
           unsent_chosen_row_spec mem laws.rows s₁ s' now at_ c selected hrow hunsent
         obtain ⟨_, _, rowsPlus, _, _⟩ := nextRel.witness
         have flightWf : RowFlightWf (runsLaw laws) c :=

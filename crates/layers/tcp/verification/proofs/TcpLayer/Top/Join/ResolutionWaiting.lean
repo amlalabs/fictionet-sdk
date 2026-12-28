@@ -1,7 +1,7 @@
 import TcpLayer.Effect.Tcp.ResolutionFailure
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Kept.SetPathFrame
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Deferred.Plus
-import TcpLayer.Lemmas.RowsInvPlus.Prepare.Reset.TimerResetColdFallbackPlus
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.Reset.AfterPrepare
 
 /-! Mark the prepared TCP connection and then take the ordinary TCP
 deferral, retaining the new resolution token in the joined history. -/

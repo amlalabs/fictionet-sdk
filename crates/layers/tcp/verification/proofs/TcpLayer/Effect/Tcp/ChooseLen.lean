@@ -1,7 +1,8 @@
 import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
 import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
 import TcpLayer.Effect.Tcp.Constants
-import TcpLayer.Lemmas.Timers.ColdWalk.OfferFrame
+import TcpLayer.Effect.Tcp.ChooseOwing
+import TcpLayer.Lemmas.Timers.ColdWalk.Run
 
 /-! Read the result of `Tcp.choose_len` through its translation. -/
 
@@ -25,33 +26,7 @@ theorem Tcp.choose_len_eq
           then Tcp.maybe_clear_deferred memoryMemoryInst self1 eff
           else ok self1
         if self2.owed_len > 0#usize
-        then
-          let i ← lift (self2.deferred_mask &&& DEFERRED_OWED)
-          if i != 0#u8
-          then
-            let (o, self3) ← Tcp.choose_rows_cold memoryMemoryInst self2 eff
-            match o with
-            | none =>
-              let i1 ← seq.FAR - 1#u64
-              if eff < i1
-              then ok (none, { self3 with prepared := Prepared.Nothing })
-              else
-                let s ←
-                  memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
-                    self3.owed
-                let o1 ← Slice.index_usize s self3.owed_start
-                let i2 ← Owed.wire_len o1
-                ok (some i2, { self3 with prepared := Prepared.Reset })
-            | some p =>
-              let («at», len) := p
-              ok (some len, { self3 with prepared := (Prepared.Row «at») })
-          else
-            let s ←
-              memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
-                self2.owed
-            let o ← Slice.index_usize s self2.owed_start
-            let i1 ← Owed.wire_len o
-            ok (some i1, { self2 with prepared := Prepared.Reset })
+        then Tcp.chooseOwing memoryMemoryInst self2 eff
         else
           let count ←
             memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
@@ -134,13 +109,10 @@ theorem Tcp.choose_len_free {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {o : Option U
       rw [TcpLayerStepClock.stepped_eq]; exact free
     simp only [stepped_, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok] at run
     split at run
-    · simp only [lift, bind_ok] at run
-      rw [ite_eq_right (by rw [fictionet_layer_tcp.DEFERRED_OWED_eq]; decide)] at run
-      obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-      obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      rfl
+    · rename_i some_
+      refine (Tcp.chooseOwing_run run).keeps (P := (·.deferred_mask = 0#u8)) (fun _ _ _ _ kept => kept)
+        (fun t row t' kept _ _ walk => ?_) stepped_
+      exact (TcpLayerColdWalk.frame_of_run walk).mask.trans kept
     · obtain ⟨count, -, run⟩ := Library.bind_ok_inv run
       split at run
       · rename_i some_

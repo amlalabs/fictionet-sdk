@@ -23,8 +23,8 @@ namespace StackWork.Tcp
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-theorem prepareBound_eq (n R E F S : Nat) :
-    fictionet_layer_tcp.Counted.prepareWorkOf n R E F S = prepareBound n R E F S := by
+theorem prepareBound_eq (n O R E F S : Nat) :
+    fictionet_layer_tcp.Counted.prepareWorkOf n O R E F S = prepareBound n O R E F S := by
   rfl
 
 theorem tcp_prepare_bounded {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : _} {h : _}
@@ -37,9 +37,9 @@ theorem tcp_prepare_bounded {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : _} 
     (hS : ∀ i row, SlotSome mem s i row →
       ((bufLaw laws).view row.send_buffer.storage).length ≤ S) :
     Bounded (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now)
-      (prepareBound n.val R E F S) := by
+      (prepareBound n.val ((owedLaw laws).view s.owed).length R E F S) := by
   rw [← prepareBound_eq]
   exact fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare.work
-    mem laws.rows s now hn (rows_work_of_inv inv hn hR hE hF hS)
+    mem laws s now hn (rows_work_of_inv inv hn hR hE hF hS)
 
 end StackWork.Tcp

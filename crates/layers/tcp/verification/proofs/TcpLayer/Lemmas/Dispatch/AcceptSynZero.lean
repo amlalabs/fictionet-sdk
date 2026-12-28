@@ -218,41 +218,6 @@ theorem reset_for_spec (sg : arrive.Seg) (s : TcpProtoSpec.Segment)
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- Taking the front reset off a non-empty lawful owed arena always succeeds
-and returns the element at `owed_start`. -/
-theorem take_owed_spec {mem : memory.Memory M Bf Rn Rw Ow}
-    (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
-      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (s : Tcp M Bf Rn Rw Ow) (hq : TcpLayerQueue.HostOk lw s) (hpos : 0 < s.owed_len.val) :
-    ∃ o s', Tcp.take_owed mem s = ok (o, s') ∧
-      o = (lw.view s.owed).val[s.owed_start.val]'hq.1 ∧
-      TcpLayerQueue.HostOk lw s' := by
-  obtain ⟨o, ho, hov⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hq.1)
-  have h1 : s.owed_start.val + (1#usize).val ≤ UScalar.max .Usize := by
-    have hc := (Slice.len (lw.view s.owed)).hBounds
-    have hlt : s.owed_start.val < (Slice.len (lw.view s.owed)).val := hq.1
-    have h1v : (1#usize : Usize).val = 1 := rfl
-    simp only [UScalar.max]
-    omega
-  obtain ⟨a, ha⟩ : ∃ a, after s.owed_start (Slice.len (lw.view s.owed)) = ok a := by
-    simp only [TcpEffect.after_eq]
-    obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := s.owed_start) (y := 1#usize) h1)
-    rw [hi, bind_ok]
-    split <;> exact ⟨_, rfl⟩
-  obtain ⟨d, hd, hdv⟩ := ok_of_spec (UScalar.sub_spec (x := s.owed_len) (y := 1#usize) (by simp; omega))
-  let dm := s.deferred_mask &&& ~~~DEFERRED_OWED
-  let s' : Tcp M Bf Rn Rw Ow :=
-    { s with owed_start := a, owed_len := d, deferred_mask := dm,
-             deferred_at := if dm = 0#u8 then seq.FAR else s.deferred_at }
-  have htake : Tcp.take_owed mem s = ok (o, s') := by
-    simp only [TcpEffect.Tcp.take_owed_eq]
-    rw [lw.as_ref, bind_ok, ho, bind_ok]
-    rw [ha, bind_ok, hd, bind_ok]
-    simp only [lift, bind_ok]
-    split <;> simp [s', dm, *]
-  have hq' := TcpLayerQueue.take_owed_queue lw s s' o hq htake
-  exact ⟨o, s', htake, hov, hq'⟩
-
 section ZeroSendMss
 
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8))

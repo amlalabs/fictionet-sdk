@@ -100,43 +100,17 @@ theorem prepare_row_origin_spec {mem : memory.Memory M Bf Rn Rw Ow}
           exact TcpLayerStepClock.effNow_lt_far s now rel.clock_inv.clock_lt_far
         obtain ⟨self2, _, hcl⟩ := bind_ok_inv hcl
         split at hcl
-        · simp only [lift, bind_ok] at hcl
-          split at hcl
-          · obtain ⟨⟨o3, self3⟩, hc3, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
-            cases o3 with
-            | none =>
-              obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-              split at hcl
-              · obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl)
-                rw [← hs_r] at selected; cases selected
-              · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-                obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-                obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-                obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl)
-                rw [← hs_r] at selected; cases selected
-            | some p =>
-              obtain ⟨p_at, p_len⟩ := p
-              obtain ⟨hlo, hs_r⟩ := Prod.mk.inj (ok_inj hcl)
-              obtain rfl := Option.some.inj hlo
-              simp only [TcpEffect.Tcp.choose_rows_cold_eq] at hc3
-              obtain ⟨cnt, _, hc3⟩ := bind_ok_inv hc3
-              obtain ⟨at0, _, hc3⟩ := bind_ok_inv hc3
-              obtain ⟨hp3, hclk3, hor3⟩ := choose_rows_cold_loop_origin laws.rows cnt.val
-                self2 self3 eff cnt at0 0#usize p_at p_len (by simp) (by
-                  have hmax : U64.max = 18446744073709551615 := U64.max_eq
-                  have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
-                  rw [TcpLayerStepClock.clockAt_of_lt eff (by omega)]; exact hc3)
-              rw [TcpLayerStepClock.callTime_of_lt heff_far] at hclk3
-              have hs3_eq : self3 = s' := (by rw [← hs_r, ← hp3] : s' = self3).symm
-              subst self3
-              have hp1_eq : p_at = at_ := Prepared.Row.inj (hp3.symm.trans selected)
-              subst p_at
-              exact ⟨le_trans heff_ge hclk3, hor3⟩
-          · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-            obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-            obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-            obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl)
-            rw [← hs_r] at selected; cases selected
+        · obtain ⟨_, _, self3, hlo, rfl, hc3⟩ := (TcpEffect.Tcp.chooseOwing_run hcl).of_row selected
+          obtain rfl := Option.some.inj hlo
+          obtain ⟨cnt, counted, -⟩ := bind_ok_inv hc3
+          obtain ⟨at0, -, hc3⟩ := TcpLayerColdWalk.of_run counted hc3
+          obtain ⟨-, hclk3, hor3⟩ := choose_rows_cold_loop_origin laws.rows cnt.val
+            _ self3 eff cnt at0 0#usize at_ len (by simp) (by
+              have hmax : U64.max = 18446744073709551615 := U64.max_eq
+              have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
+              rw [TcpLayerStepClock.clockAt_of_lt eff (by omega)]; exact hc3)
+          rw [TcpLayerStepClock.callTime_of_lt heff_far] at hclk3
+          exact ⟨le_trans heff_ge hclk3, hor3⟩
         · obtain ⟨cnt, _, hcl⟩ := bind_ok_inv hcl
           split at hcl
           · rename_i hpos

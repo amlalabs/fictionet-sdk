@@ -66,21 +66,4 @@ theorem clock_ceiling {l : List E} {c0 clk : Nat} {now : U64}
   simp only [Rfc.clock]
   omega
 
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-
-/-- Owing no reply leaves the host as it is. -/
-theorem owe_none_clock (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (tos : U8) (hl : Option U8)
-    (tp : Bool) (tv te : U32) {s' : Tcp M Bf Rn Rw Ow}
-    (h : Tcp.owe_with_ts mem s ends .None tos hl tp tv te = ok s') : s'.clock = s.clock := by
-  rw [TcpEffect.Tcp.owe_with_ts_eq] at h
-  simp only [TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte] at h
-  obtain rfl := Library.ok_inj h
-  rfl
-
-/-- Taking an owed reply keeps the clock. -/
-theorem take_owed_clock (s : Tcp M Bf Rn Rw Ow) {o : Owed} {s2 : Tcp M Bf Rn Rw Ow}
-    (h : Tcp.take_owed mem s = ok (o, s2)) : s2.clock = s.clock := by
-  obtain ⟨a, d, m, t, rfl⟩ := TcpLayerTopTimersBurst.take_owed_shape mem s h
-  rfl
-
 end TcpLayerTopClock

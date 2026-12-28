@@ -25,7 +25,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Prepare.Offer.Inputs
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Offer.Rows
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.PrepareRecords
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Receipts
-import TcpLayer.Lemmas.RowsInvPlus.Prepare.Reset.TimerResetColdFallbackPlus
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.Reset.AfterPrepare
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.StepClock.StepClockPlus
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Tick.Due
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.TimerRowEmit
@@ -224,9 +224,9 @@ theorem phase_four_timers_plus (prepare : PrepareStepPlus mem laws config key co
       exact ⟨o, s', es, run, kept⟩)
 
 /-- Unified `PrepareStepPlus` assembly over `TcpTopInvPlus`: wires
-`prepare_owed_reset_step_plus` (Section 2), `prepare_records_of_offers_at_prior_plus` &
+`prepare_records_of_offers_at_prior_plus` &
 `offer_row_records_at_prior_plus` & `dueOfferPlus_of_plus_inputs` (Section 4),
-`timerResetColdFallback_plus` (Section 2), `timer_row_emit_told` (Section 5),
+`resetAfterPrepare_plus` (Section 2), `timer_row_emit_told` (Section 5),
 `timerRowDeferred_plus` (**100% unconditional**, Section 3), and
 `prepare_none_continuations_plus` (Section 4)! -/
 theorem prepareStepPlus_of_plus_inputs
@@ -239,65 +239,49 @@ theorem prepareStepPlus_of_plus_inputs
     dueOfferPlus_of_plus_inputs tickDeferred
   intro s l h now H
   have rel := H.toRel
-  by_cases hcase : s.owed_len.val > 0 ∧
-      ((s.deferred_mask &&& DEFERRED_OWED) = 0#u8 ∨
-        s.deferred_at ≠ effNow s now)
-  · obtain ⟨o, s', es, run, _, kept, timed, rest, hnone⟩ :=
-      prepare_owed_reset_step_plus now H hcase.1 hcase.2
-    exact ⟨o, s', es, run, kept, timed, rest, hnone⟩
-  · have hrem : s.owed_len = 0#usize ∨
-        ((s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 ∧
-          s.deferred_at = effNow s now) := by
-      by_cases hemp : s.owed_len = 0#usize
-      · exact Or.inl hemp
-      · right
-        have hpos : s.owed_len.val > 0 :=
-          Nat.pos_of_ne_zero (fun z => hemp (UScalar.eq_of_val_eq z))
-        by_cases hbit : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8
-        · exact absurd ⟨hpos, Or.inl hbit⟩ hcase
-        · refine ⟨hbit, ?_⟩
-          by_contra hne
-          exact hcase ⟨hpos, Or.inr hne⟩
-    obtain ⟨_, _, rowsP, _, _⟩ := H.witness
-    obtain ⟨count, counted, _⟩ := rowsP.1.count_ok
-    obtain ⟨o, s', es, run, kept, timed, onTime⟩ :=
-      prepare_records_of_offers_at_prior_plus now H count counted
-        (fun asked current prior i hAsked currPlus priorAt _ => by
-          obtain ⟨present, back, actual, write⟩ := laws.rows.1 current.rows i
-          cases present with
-          | none =>
-            have offerNone : Tcp.offer mem current i asked = ok (none, current) := by
-              simp only [TcpEffect.Tcp.offer_eq]
-              rw [write, bind_ok]
-              have hback := laws.rows.2.2.2 current.rows i back write
-              simp [hback]
-            exact ⟨none, current, [], offerNone,
-              by simpa only [List.append_nil] using currPlus,
-              (fun _ hmem => nomatch hmem),
-              (fun hrec => by simpa only [List.append_nil] using hrec)⟩
-          | some row =>
-            exact offer_row_records_at_prior_plus now asked H hAsked currPlus priorAt actual
-              dueOffer idleRestart (fun {_ _ _} now0 {_ _} plus0 slot0 =>
-                offerRowPlusInputs_of_residual now0 plus0 slot0))
-    refine ⟨o, s', es, run, kept, timed, ?_, ?_⟩
-    · intro hd eq
-      subst o
-      obtain ⟨_, hreset | ⟨at_, row, hrow, _, _⟩⟩ :=
-        TcpLayerTopTimersBurstHost.prepare_some_spec now hd rel run
-      · obtain ⟨hbound, hemit, hunsent, hdef⟩ :=
-          timerResetColdFallback_plus now hd H hrem run hreset kept
-        exact ⟨hbound, trivial, onTime, hemit, hunsent, hdef⟩
-      · exact ⟨TcpLayerTopTimersBurstHost.prepare_row_payload_bound rel run hrow,
-          trivial, onTime,
-          fun out len =>
-            let ⟨after, out', es', emitted, sameLen, rel', atTime, onTime', _⟩ :=
-              timer_row_emit_told rowEmitResidual now hd at_ H run hrow kept out len
-            ⟨after, out', es', emitted, sameLen, rel', atTime, onTime'⟩,
-          timerRowUnsent now hd at_ H run hrow kept,
-          (timerRowDeferred_plus now hd at_ H run hrow kept kept).imp fun _ after => ⟨_, after⟩⟩
-    · intro eq
-      subst o
-      exact prepare_none_continuations_plus now H run kept onTime
+  obtain ⟨_, _, rowsP, _, _⟩ := H.witness
+  obtain ⟨count, counted, _⟩ := rowsP.1.count_ok
+  obtain ⟨o, s', es, run, kept, timed, onTime⟩ :=
+    prepare_records_of_offers_at_prior_plus now H count counted
+      (fun asked current prior i hAsked currPlus priorAt _ => by
+        obtain ⟨present, back, actual, write⟩ := laws.rows.1 current.rows i
+        cases present with
+        | none =>
+          have offerNone : Tcp.offer mem current i asked = ok (none, current) := by
+            simp only [TcpEffect.Tcp.offer_eq]
+            rw [write, bind_ok]
+            have hback := laws.rows.2.2.2 current.rows i back write
+            simp [hback]
+          exact ⟨none, current, [], offerNone,
+            by simpa only [List.append_nil] using currPlus,
+            (fun _ hmem => nomatch hmem),
+            (fun hrec => by simpa only [List.append_nil] using hrec)⟩
+        | some row =>
+          exact offer_row_records_at_prior_plus now asked H hAsked currPlus priorAt actual
+            dueOffer idleRestart (fun {_ _ _} now0 {_ _} plus0 slot0 =>
+              offerRowPlusInputs_of_residual now0 plus0 slot0))
+  refine ⟨o, s', es, run, kept, timed, ?_, ?_⟩
+  · intro hd eq
+    subst o
+    obtain ⟨_, hreset | ⟨at_, row, hrow, _, _⟩⟩ :=
+      TcpLayerTopTimersBurstHost.prepare_some_spec now hd rel run
+    · obtain ⟨hbound, hemit, hunsent, hdef⟩ :=
+        resetAfterPrepare_plus now hd H run hreset kept
+      exact ⟨hbound, trivial, onTime, hemit,
+        fun f => (hunsent f).imp fun _ => .imp fun _ ⟨run, kept, atTime, onTime, _⟩ =>
+          ⟨run, kept, atTime, onTime⟩,
+        hdef.imp fun _ after => ⟨_, after⟩⟩
+    · exact ⟨TcpLayerTopTimersBurstHost.prepare_row_payload_bound rel run hrow,
+        trivial, onTime,
+        fun out len =>
+          let ⟨after, out', es', emitted, sameLen, rel', atTime, onTime', _⟩ :=
+            timer_row_emit_told rowEmitResidual now hd at_ H run hrow kept out len
+          ⟨after, out', es', emitted, sameLen, rel', atTime, onTime'⟩,
+        timerRowUnsent now hd at_ H run hrow kept,
+        (timerRowDeferred_plus now hd at_ H run hrow kept kept).imp fun _ after => ⟨_, after⟩⟩
+  · intro eq
+    subst o
+    exact prepare_none_continuations_plus now H run kept onTime
 
 /-- Complete `Phase4TimersPlus` builder from the minimal Phase 4 `RowsInvPlus` inputs. -/
 theorem phaseFourTimersPlus_of_plus_inputs

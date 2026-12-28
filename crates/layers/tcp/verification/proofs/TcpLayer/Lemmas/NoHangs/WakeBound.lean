@@ -70,8 +70,7 @@ theorem wake_bound
     (t : Tcp M Bf Rn Rw Ow) (count : Usize) (B : Nat)
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t.rows = ok count)
     (hB : B < seq.FAR.val)
-    (howed : t.owed_len = 0#usize ∨
-      (0 < t.owed_len.val ∧ (t.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8))
+    (howed : t.owed_len.val ≤ (TcpEffect.chosenOwed t).val)
     (hdef : t.deferred_mask ≠ 0#u8 → t.clock.val = B ∧ t.deferred_at = t.clock)
     (hplan : ∀ (j : Usize) (row : conn.Conn Bf Rn), j.val < count.val →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t.rows j = ok (some row) →
@@ -93,8 +92,7 @@ theorem wake_bound
   have hwle : w.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
   by_cases hdm : t.deferred_mask = 0#u8
   · -- Nothing deferred: the walk over the rows.
-    have howed0 : t.owed_len = 0#usize := howed.resolve_right (fun ⟨_, hm⟩ => hm (by
-      rw [hdm]; rewrite [DEFERRED_OWED_eq]; decide))
+    have howed0 : t.owed_len = 0#usize := TcpEffect.owed_none_of_free hdm howed
     have hnd : ∀ row : conn.Conn Bf Rn, ¬ isDefRow ((t.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row := by
       intro row hc
       have h0 : (0#u8 &&& DEFERRED_ROWS) = 0#u8 := by
@@ -130,12 +128,8 @@ theorem wake_bound
           exact Or.inr (Or.inr (hcalm j0 row0 hj0 hrow0).2)
   · -- Something deferred: `earliest_deferred`, at the clock it was deferred at.
     have hdm_b : (t.deferred_mask != 0#u8) = true := bne_iff_ne.mpr hdm
-    simp only [TcpEffect.Tcp.earliest_eq] at hw
-    have how_f : ((t.owed_len > 0#usize) && ((t.deferred_mask &&& DEFERRED_OWED) = 0#u8)) = false := by
-      rcases howed with h0 | ⟨_, hm⟩
-      · simp [h0]
-      · simp [hm]
-    simp only [lift, bind_ok, how_f, Bool.false_eq_true, ↓reduceIte, hdm_b] at hw
+    rw [TcpEffect.Tcp.earliest_eq,
+      ite_eq_right (show ¬ TcpEffect.chosenOwed t < t.owed_len from Nat.not_lt.mpr howed), ite_eq_left hdm_b] at hw
     obtain ⟨hclkB, hda⟩ := hdef hdm
     simp only [TcpEffect.Tcp.earliest_deferred_eq] at hw
     have hclk_ne_f : (t.clock != t.deferred_at) = false := by

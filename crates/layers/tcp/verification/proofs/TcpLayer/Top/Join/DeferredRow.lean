@@ -35,6 +35,7 @@ theorem RowsRel.of_deferred (laws : TcpStorageLaws mem) {now : U64}
   · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     split at run
     · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain rfl := Library.ok_inj run
       exact .of_rows (fun _ _ => .inl rfl) clocked
     · obtain ⟨⟨_, _⟩, taken, run⟩ := Library.bind_ok_inv run

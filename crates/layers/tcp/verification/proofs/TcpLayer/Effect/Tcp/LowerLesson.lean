@@ -30,8 +30,8 @@ variable {M B E R O : Type} (mem : memory.Memory M B E R O) {s t : Tcp M B E R O
 
 theorem take_owed_keeps_aside {owed : Owed} (run : Tcp.take_owed mem s = ok (owed, t)) :
     aside t = aside s := by
-  rw [Tcp.take_owed_eq] at run
-  walk_lesson with_reducible lesson_return
+  obtain ⟨_, _, _, -, rfl⟩ := Tcp.take_owed_shape run
+  rfl
 
 private theorem write_reset_keeps_aside {out out' : Slice U8} (run : Tcp.write_reset mem s out = ok (t, out')) :
     aside t = aside s := by

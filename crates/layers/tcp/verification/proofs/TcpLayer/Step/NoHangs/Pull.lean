@@ -151,7 +151,7 @@ theorem up_work_lt {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List
         have hcold : coldOwes mem { s with rows := t, reports_owed := b' } = coldOwes mem s := by
           unfold coldOwes; dsimp only; rw [keeps coldOwesBit (fun _ _ => rfl)]
         have hlive : owedLive mem { s with rows := t, reports_owed := b' } = owedLive mem s := by
-          unfold owedLive; rw [hL2]
+          unfold owedLive TcpEffect.chosenOwed; rw [hL2]
         unfold tail
         rw [hcold, hlive]
         omega

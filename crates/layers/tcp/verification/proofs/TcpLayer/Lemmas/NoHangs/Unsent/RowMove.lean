@@ -82,11 +82,12 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
     let prepared : Tcp M Bf Rn Rw Ow := { s₁ with rows := table, reports_owed := reportsOwed }
     have rowAt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row prepared.rows at_ =
         ok (some (fields.row c)) := (tableRows at_).trans (ite_eq_left rfl)
-    obtain ⟨back, committed, edit, send, hclk₀, hrows', howed₀, hmask₀, hat₀⟩ :=
+    obtain ⟨back, committed, edit, send, hclk₀, hrows', howed₀, hmask₀, hat₀, hbehind₀⟩ :=
       unsent_chosen_row_spec mem laws.rows prepared s' now at_ (fields.row c) selected rowAt refused
     have hclk' : s'.clock = effNow s₁ now := hclk₀
     have howed' : s'.owed_len = s₁.owed_len := howed₀
-    have hmask' : s'.deferred_mask = s₁.deferred_mask := hmask₀
+    have hchosen' : TcpEffect.chosenOwed s' = TcpEffect.chosenOwed s₁ :=
+      TcpEffect.chosenOwed_congr (congrArg (· &&& DEFERRED_OWED) hmask₀) hbehind₀
     have hat' : s'.deferred_at = s₁.deferred_at := hat₀
     let consumed := fields.sent
     have atClock : rowAtClock (effNow s₁ now) (fields.row c) =
@@ -192,11 +193,8 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
       omega
     have hm : marksAt (effAt now s₁) s'' = marksAt (effAt now s₁) s₁ := by
       unfold marksAt; rw [hat']
-    have hd' : owedDeferredAt (effAt now s₁) s'' ↔ owedDeferredAt (effAt now s₁) s₁ := by
-      unfold owedDeferredAt; rw [hat', hmask']
     unfold nhSilent
-    rw [he, hm, howed']
-    simp only [hd']
+    rw [he, hm, replyPart_congr howed' hat' hchosen']
     omega
   by_cases large : ∃ limit, f = .TooLarge limit
   · -- A size refusal on the chosen row runs `Tcp::too_large_chosen` (lib.rs):

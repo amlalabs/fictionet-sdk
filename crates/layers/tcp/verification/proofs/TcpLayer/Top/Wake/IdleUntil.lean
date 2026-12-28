@@ -33,7 +33,7 @@ structure IdleUntil (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) 
 
 theorem IdleUntil.rests (idle : IdleUntil mem s wake) {t : Nat} (before : t < wake.val) : RestsAt mem s t where
   far := by have := seq.FAR_val; scalar_tac
-  owed := .inl idle.owed
+  owed := by rw [idle.owed]; exact Nat.zero_le _
   putOff some_ := absurd idle.mask some_
   timeouts some_ := absurd idle.mask some_
   rows i row slot := ⟨.inl (idle.rows i row slot).1, fun _ => before.trans_le (idle.rows i row slot).2.2⟩
@@ -80,7 +80,7 @@ theorem RestsAt.idle_until {t : Nat} (rests : RestsAt mem s t)
   have farVal := seq.FAR_val
   have most : wake.val ≤ seq.FAR.val := by rw [farVal]; scalar_tac
   have noMark : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8 := by rw [free]; simp
-  have owed : s.owed_len = 0#usize := rests.owed.resolve_right fun some_ => some_.2 noMark
+  have owed : s.owed_len = 0#usize := TcpEffect.owed_none_of_free free rests.owed
   obtain ⟨_, _, base⟩ := id rel
   obtain ⟨_, _, rows, _, _⟩ := base.1.toRel.witness
   obtain ⟨count, counted, _⟩ := rows.count_ok

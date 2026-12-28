@@ -83,35 +83,6 @@ theorem cold_bit_or (m : U8) : ((m ||| conn.COLD_DEFERRED).val &&& conn.COLD_DEF
     Bool.or_true, Bool.true_and] at hb
   cases hb
 
-/-- The head's deferral bit `deferred_chosen` ORs into the host's mask is set. -/
-theorem owed_bit_or (m : U8) : ((m ||| DEFERRED_OWED).val &&& DEFERRED_OWED.val) ≠ 0 := by
-  have hdef : DEFERRED_OWED.val = 2 := DEFERRED_OWED_val
-  rw [UScalar.val_or, hdef]
-  intro h0
-  have hb : ((m.val ||| 2) &&& 2).testBit 1 = (0 : Nat).testBit 1 := congrArg (·.testBit 1) h0
-  rw [Nat.testBit_and, Nat.testBit_or, show (2 : Nat).testBit 1 = true from rfl,
-    Bool.or_true, Bool.true_and] at hb
-  cases hb
-
-/-- Marking rows deferred keeps the head's deferral bit. -/
-theorem owed_bit_or_rows (m : U8) (h : (m.val &&& DEFERRED_OWED.val) ≠ 0) :
-    ((m ||| DEFERRED_ROWS).val &&& DEFERRED_OWED.val) ≠ 0 := by
-  have hor : ((m ||| DEFERRED_ROWS) &&& DEFERRED_OWED) = (m &&& DEFERRED_OWED) := by
-    apply UScalar.eq_of_val_eq
-    have h1 : (DEFERRED_ROWS.bv &&& DEFERRED_OWED.bv) = 0#8 := by
-      rewrite [DEFERRED_ROWS_eq, DEFERRED_OWED_eq]; decide
-    have hbv : ((m ||| DEFERRED_ROWS) &&& DEFERRED_OWED).bv = (m &&& DEFERRED_OWED).bv := by
-      apply BitVec.eq_of_getElem_eq
-      intro i hi
-      have hi1 := congrArg (fun x : BitVec 8 => x[i]) h1
-      simp only [UScalar.bv_and, UScalar.bv_or, BitVec.getElem_and, BitVec.getElem_or,
-        BitVec.getElem_zero] at hi1 ⊢
-      cases hm : m.bv[i] <;> cases hd : DEFERRED_ROWS.bv[i] <;>
-        cases ht : DEFERRED_OWED.bv[i] <;> simp [hm, hd, ht] at hi1 ⊢
-    exact congrArg BitVec.toNat hbv
-  rw [← UScalar.val_and, hor, UScalar.val_and]
-  exact h
-
 /-- The marked row: one silent move less than the row it marks, when that
 row owed or was not marked (`deferRow_idle`: what the mark does to its idle timer). -/
 theorem rowSilent_deferRow_lt {B E : Type} {now : U64} (e : Nat) (c armed : conn.Conn B E)
@@ -177,36 +148,18 @@ theorem rowSilent_deferRow_lt {B E : Type} {now : U64} (e : Nat) (c armed : conn
 
 /-! ## `nhSilent` falls -/
 
-/-- `nhSilent` falls when the owed replies are kept, the head's bit does not
-rise, and the rows' part falls. -/
+/-- `nhSilent` falls when the queue's part does not rise and the rows' part falls. -/
 theorem nhSilent_lt_of_rows (mem : memory.Memory M Bf Rn Rw Ow) (now : U64)
-    {t t₁ : Tcp M Bf Rn Rw Ow} (owed : t.owed_len = t₁.owed_len)
-    (head : 0 < t.owed_len.val ∧ ¬ owedDeferredAt (effAt now t) t →
-      0 < t₁.owed_len.val ∧ ¬ owedDeferredAt (effAt now t₁) t₁)
+    {t t₁ : Tcp M Bf Rn Rw Ow} (replies : replyPart (effAt now t) t ≤ replyPart (effAt now t₁) t₁)
     (rows : sumRows mem t.rows (rowSilent (effAt now t) (marksAt (effAt now t) t)) <
       sumRows mem t₁.rows (rowSilent (effAt now t₁) (marksAt (effAt now t₁) t₁))) :
-    nhSilent mem now t < nhSilent mem now t₁ := by
-  have hv : t.owed_len.val = t₁.owed_len.val := by rw [owed]
-  unfold nhSilent
-  by_cases h1 : 0 < t.owed_len.val ∧ ¬ owedDeferredAt (effAt now t) t
-  · rw [ite_eq_left h1, ite_eq_left (head h1)]
-    omega
-  · rw [ite_eq_right h1]
-    split <;> omega
+    nhSilent mem now t < nhSilent mem now t₁ := Nat.add_lt_add_of_le_of_lt replies rows
 
-/-- `nhSilent` falls when the owed replies are kept, the head's bit falls,
-and the rows' part does not rise. -/
-theorem nhSilent_lt_of_head (mem : memory.Memory M Bf Rn Rw Ow) (now : U64)
-    {t t₁ : Tcp M Bf Rn Rw Ow} (owed : t.owed_len = t₁.owed_len)
-    (before : 0 < t₁.owed_len.val ∧ ¬ owedDeferredAt (effAt now t₁) t₁)
-    (after : owedDeferredAt (effAt now t) t)
+/-- `nhSilent` falls when the queue's part falls and the rows' part does not rise. -/
+theorem nhSilent_lt_of_replies (mem : memory.Memory M Bf Rn Rw Ow) (now : U64)
+    {t t₁ : Tcp M Bf Rn Rw Ow} (replies : replyPart (effAt now t) t < replyPart (effAt now t₁) t₁)
     (rows : sumRows mem t.rows (rowSilent (effAt now t) (marksAt (effAt now t) t)) ≤
       sumRows mem t₁.rows (rowSilent (effAt now t₁) (marksAt (effAt now t₁) t₁))) :
-    nhSilent mem now t < nhSilent mem now t₁ := by
-  have hv : t.owed_len.val = t₁.owed_len.val := by rw [owed]
-  have hn : ¬ (0 < t.owed_len.val ∧ ¬ owedDeferredAt (effAt now t) t) := fun h1 => h1.2 after
-  unfold nhSilent
-  rw [ite_eq_right hn, ite_eq_left before]
-  omega
+    nhSilent mem now t < nhSilent mem now t₁ := Nat.add_lt_add_of_lt_of_le replies rows
 
 end TcpLayerNoHangs

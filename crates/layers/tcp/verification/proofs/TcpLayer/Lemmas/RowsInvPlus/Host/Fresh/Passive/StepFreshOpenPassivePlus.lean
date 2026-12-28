@@ -698,7 +698,7 @@ theorem step_fresh_open_passive_plus
             · exact False.elim (hcd hr'_cd)
             · deferred_tw (H.host_queue.deferred_timers j rj hsj hne hcd)
           deferred_owed_imp := fun hne => by
-            dsimp only [s'] at hne ⊢; rw [hi_ol]; exact H.host_queue.deferred_owed_imp (by rwa [← hi_dm])
+            dsimp only [s'] at hne ⊢; rw [hi_ol, hi_da]; exact H.host_queue.deferred_owed_imp (by rwa [← hi_dm])
           deferred_mask_bits := by dsimp only [s']; rw [hi_dm]; exact H.host_queue.deferred_mask_bits
           deferred_at_far := fun hz => by
             dsimp only [s'] at hz ⊢; rw [hi_da]; exact H.host_queue.deferred_at_far (by rwa [← hi_dm])

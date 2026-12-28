@@ -368,8 +368,10 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
       deferred_owed_imp := fun hne => by
         change ((s.deferred_mask ||| DEFERRED_ROWS) &&& DEFERRED_OWED) ≠ 0#u8 at hne
         rw [or_deferred_rows_and_owed_eq_local] at hne
-        change 0 < s1.owed_len.val; rw [hs1_ol]
-        exact hq.deferred_owed_imp hne
+        have ⟨some_, early⟩ := hq.deferred_owed_imp hne
+        rw [hdef_at fun none_ => hne (by rw [none_]; exact UScalar.eq_of_val_eq (by rw [UScalar.val_and]; simp))]
+          at early
+        exact ⟨hs1_ol ▸ some_, early⟩
       deferred_mask_bits := deferred_mask_bits_or_rows_local s.deferred_mask hq.deferred_mask_bits
       deferred_at_far := fun h0 => absurd h0 (or_deferred_rows_ne_zero_local s.deferred_mask)
       reports_owed_sound := fun hr j r' hs' => by

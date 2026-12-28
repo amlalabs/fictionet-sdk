@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.OldestTo
 import TcpLayer.Top.Calls.OpenNow
 import TcpLayer.Top.Calls.OpenedNames
 import TcpLayer.Top.Calls.SegmentOnRecord
@@ -405,15 +406,13 @@ private theorem owedFrom_origin : ∀ {st₀ st : OwedState} {es : List (CallsEv
               exact .inl (List.mem_append_right _ (List.mem_map.mpr ⟨x, eraseFirstAbort_subset nm st₀.aborts x inErase, rfl⟩))
         | sendReply _ _ _ _ | unsentReply _ _ _ _ _ | sendConnReply _ _ _ _ _ | unsentConnReply _ _ _ _ _ _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep] at step
-          cases hr : st₀.replies with
-          | nil => rw [hr] at step; cases step
-          | cons hd tl =>
-            rw [hr] at step
-            cases hd <;> simp only [] at step <;> (try cases step)
+          split at step
+          · rename_i taken
             split at step <;> cases step
             rcases List.mem_append.mp fromStep with inR | inA
-            · exact .inl (List.mem_append_left _ (hr ▸ List.mem_cons_of_mem _ inR))
+            · exact .inl (List.mem_append_left _ ((TcpProtoSpec.HostCalls.mem_of_takeOldestTo taken).2 inR))
             · exact .inl (List.mem_append_right _ inA)
+          · cases step
         | droppedReply _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep] at step
           split at step

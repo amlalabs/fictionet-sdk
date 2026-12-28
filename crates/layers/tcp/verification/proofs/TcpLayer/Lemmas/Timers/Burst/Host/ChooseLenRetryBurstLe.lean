@@ -429,53 +429,36 @@ theorem choose_len_retryBurst_le
         RowsPlanningFlightWf laws s2 :=
       flightStep (TcpLayerTopFrameRows.RowsPlanningFlightWf.of_rows_eq keep steppedRows)
     split at h
-    · simp only [lift, bind_ok] at h
-      split at h
-      · obtain ⟨⟨o3, s3⟩, hc3, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-        simp only [TcpEffect.Tcp.choose_rows_cold_eq] at hc3
-        obtain ⟨count, hcount, hc3⟩ := bind_ok_inv hc3
-        rw [hcnt2] at hcount; obtain rfl := ok_inj hcount
-        obtain ⟨at_, hat_, hc3⟩ := bind_ok_inv hc3
-        have hat_lt : 0 < n.val → at_.val < n.val := by
-          intro hpos
-          split at hat_
-          · rename_i hlt; obtain rfl := ok_inj hat_; exact hlt
-          · obtain rfl := ok_inj hat_; exact hpos
-        have hc3' : Tcp.choose_rows_cold_loop mem s2 (TcpLayerStepClock.clockAt eff) n at_ 0#usize = ok (o3, s3) := by
-          have hlt : eff.val < seq.FAR.val := TcpLayerStepClock.effNow_lt_far s now hfar
-          have hmax : U64.max = 18446744073709551615 := U64.max_eq
-          have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
-          rw [TcpLayerStepClock.clockAt_of_lt _ (by omega)]; exact hc3
-        obtain ⟨flight3, hb3, hm3, hcnt3, hp3⟩ := choose_rows_cold_loop_burst_le mem laws n.val s2 s3 eff n at_ 0#usize o3
-          (by omega) hcnt2 (fun hlt => hat_lt (by omega)) hfar2 (huv_of_all s2 at_ hwf2) hc3'
-        cases o3 with
-        | none =>
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-            exact ⟨fun keep => TcpLayerTopFrameRows.RowsPlanningFlightWf.of_rows_eq
-              (flight3 (flight2 keep)) rfl, le_trans hb3 (le_trans hb2 hb_st),
-              le_trans hm3 (le_trans hm2 hm_st), hcnt3, fun _ hc => by cases hc⟩
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h
-            obtain ⟨_, _, h⟩ := bind_ok_inv h
-            obtain ⟨_, _, h⟩ := bind_ok_inv h
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-            exact ⟨fun keep => TcpLayerTopFrameRows.RowsPlanningFlightWf.of_rows_eq
-              (flight3 (flight2 keep)) rfl, le_trans hb3 (le_trans hb2 hb_st),
-              le_trans hm3 (le_trans hm2 hm_st), hcnt3, fun _ _ => Or.inl rfl⟩
-        | some p =>
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-          obtain ⟨hr_lt, c, hc, hready⟩ := hp3 p.1 p.2 rfl
-          exact ⟨fun keep => TcpLayerTopFrameRows.RowsPlanningFlightWf.of_rows_eq
-              (flight3 (flight2 keep)) rfl, le_trans hb3 (le_trans hb2 hb_st),
-              le_trans hm3 (le_trans hm2 hm_st), hcnt3,
-            fun len hlo => by obtain rfl := Option.some.inj hlo; exact Or.inr ⟨p.1, c, rfl, hr_lt, hc, hready⟩⟩
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-        exact ⟨fun keep => TcpLayerTopFrameRows.RowsPlanningFlightWf.of_rows_eq (flight2 keep) rfl,
-          le_trans hb2 hb_st, le_trans hm2 hm_st, hcnt2, fun _ _ => Or.inl rfl⟩
+    · have all := (TcpEffect.Tcp.chooseOwing_run h).keeps
+        (P := fun t => (RowsPlanningFlightWf laws s → RowsPlanningFlightWf laws t) ∧
+          retryBurst mem t ≤ retryBurst mem s ∧ mssBudget mem t ≤ mssBudget mem s ∧
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t.rows = ok n)
+        (fun _ _ _ _ kept => ⟨fun keep => TcpLayerTopFrameRows.RowsPlanningFlightWf.of_rows_eq
+          (kept.1 keep) rfl, kept.2⟩)
+        (fun t row s3 kept rows clock hc3 => by
+          obtain ⟨at_, hat_lt, hc3⟩ := TcpLayerColdWalk.of_run kept.2.2.2 hc3
+          rw [← TcpLayerStepClock.clockAt_effNow now hfar] at hc3
+          obtain ⟨flight3, hb3, hm3, hcnt3, -⟩ := choose_rows_cold_loop_burst_le mem laws n.val t s3 eff n
+            at_ 0#usize row (by omega) kept.2.2.2 hat_lt (clock ▸ hfar2)
+            (huv_of_all t at_ (by rw [rows, clock]; exact hwf2)) hc3
+          exact ⟨fun keep => flight3 (kept.1 keep), hb3.trans kept.2.1, hm3.trans kept.2.2.1, hcnt3⟩)
+        ⟨flight2, le_trans hb2 hb_st, le_trans hm2 hm_st, hcnt2⟩
+      refine ⟨all.1, all.2.1, all.2.2.1, all.2.2.2, fun len hlo => ?_⟩
+      cases TcpEffect.Tcp.chooseOwing_run h with
+      | reply asked => cases asked; exact Or.inl rfl
+      | row asked hc3 =>
+        cases asked
+        obtain ⟨at_, hat_lt, hc3⟩ := TcpLayerColdWalk.of_run (by exact hcnt2) hc3
+        rw [← TcpLayerStepClock.clockAt_effNow now hfar] at hc3
+        obtain ⟨-, -, -, -, hp3⟩ := choose_rows_cold_loop_burst_le mem laws n.val _ _ eff n at_ 0#usize _
+          (by omega) (by exact hcnt2) hat_lt (by exact hfar2) (by exact huv_of_all _ at_ hwf2) hc3
+        obtain ⟨hr_lt, c, hc, hready⟩ := hp3 _ _ rfl
+        obtain rfl := Option.some.inj hlo
+        exact Or.inr ⟨_, c, rfl, hr_lt, hc, hready⟩
+      | after _ _ again =>
+        cases again with
+        | chosen => exact Or.inl rfl
+        | wait => cases hlo
     · obtain ⟨count, hcount, h⟩ := bind_ok_inv h
       rw [hcnt2] at hcount; obtain rfl := ok_inj hcount
       split at h

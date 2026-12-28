@@ -317,8 +317,8 @@ theorem choose_len_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {
     (h : Tcp.choose_len mem s now = ok (o, s')) (hq : HostKept mem s₁ s) : HostKept mem s₁ s' := by
   have stepped : HostKept mem s₁ (TcpLayerStepClock.stepped s now) :=
     hq.of_frame (by rw [TcpLayerStepClock.stepped_eq])
-  refine choose_len_keeps (fun _ offer p => offer_kept laws offer p) (fun p => p.of_frame (.refl _))
-    (fun clear => ?_) (fun _ => hq) h
+  refine (choose_len_keeps (fun _ offer p => offer_kept laws offer p) (fun _ p => p.of_frame (.refl _))
+    (fun clear => ?_) (fun _ => hq) h).1
   split at clear
   · exact maybe_clear_deferred_kept laws (by rw [TcpLayerStepClock.stepped_eq]; exact hcnt) clear stepped
   · exact Library.ok_inj clear ▸ stepped

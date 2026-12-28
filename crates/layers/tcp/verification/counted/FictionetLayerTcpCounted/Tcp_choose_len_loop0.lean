@@ -2,9 +2,9 @@
 module
 public import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
 import all FictionetLayerTcp.Groups.Tcp_choose_len_loop0
-public import FictionetLayerTcpCounted.Owed_wire_len
 public import FictionetLayerTcpCounted.Tcp_choose_rows_cold_loop
 public import FictionetLayerTcpCounted.Tcp_maybe_clear_deferred
+public import FictionetLayerTcpCounted.Tcp_next_owed_loop
 public import FictionetLayerTcpCounted.Tcp_offer
 public import FictionetLayerTcpCounted.Tcp_step_clock
 public import FictionetLayerTcpCounted.seq_clock_at
@@ -94,32 +94,16 @@ def Tcp.choose_len
       else _root_.Counted.C.pure self1
     if self2.owed_len > 0#usize
     then
-      let i ← _root_.Counted.lift (lift (self2.deferred_mask &&& DEFERRED_OWED))
-      if i != 0#u8
-      then
-        let (o, self3) ← Tcp.choose_rows_cold memoryMemoryInst self2 eff
-        match o with
-        | none =>
-          let i1 ← _root_.Counted.lift (seq.FAR - 1#u64)
-          if eff < i1
-          then _root_.Counted.C.pure (none, { self3 with prepared := Prepared.Nothing })
-          else
-            let s ←
-              _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
-                self3.owed)
-            let o1 ← _root_.Counted.lift (Slice.index_usize s self3.owed_start)
-            let i2 ← Owed.wire_len o1
-            _root_.Counted.C.pure (some i2, { self3 with prepared := Prepared.Reset })
+      let (o, self3) ← Tcp.next_owed memoryMemoryInst self2
+      match o with
+      | none =>
+        let (o1, self4) ← Tcp.choose_rows_cold memoryMemoryInst self3 eff
+        match o1 with
+        | none => Tcp.next_owed memoryMemoryInst self4
         | some p =>
           let («at», len) := p
-          _root_.Counted.C.pure (some len, { self3 with prepared := (Prepared.Row «at») })
-      else
-        let s ←
-          _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
-            self2.owed)
-        let o ← _root_.Counted.lift (Slice.index_usize s self2.owed_start)
-        let i1 ← Owed.wire_len o
-        _root_.Counted.C.pure (some i1, { self2 with prepared := Prepared.Reset })
+          _root_.Counted.C.pure (some len, { self4 with prepared := (Prepared.Row «at») })
+      | some _ => _root_.Counted.C.pure (o, self3)
     else
       let count ←
         _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
@@ -269,8 +253,8 @@ theorem Tcp.choose_len.up
   have := @fictionet_layer_tcp.Counted.seq.clock_at.up
   have := @fictionet_layer_tcp.Counted.Tcp.step_clock.up
   have := @fictionet_layer_tcp.Counted.Tcp.maybe_clear_deferred.up
+  have := @fictionet_layer_tcp.Counted.Tcp.next_owed.up
   have := @fictionet_layer_tcp.Counted.Tcp.choose_rows_cold.up
-  have := @fictionet_layer_tcp.Counted.Owed.wire_len.up
   have := @fictionet_layer_tcp.Counted.Tcp.choose_len_loop0.up
   have := @fictionet_layer_tcp.Counted.Tcp.choose_len_loop1.up
   unfold fictionet_layer_tcp.Tcp.choose_len Tcp.choose_len
@@ -286,8 +270,8 @@ theorem Tcp.choose_len.down
   have := @fictionet_layer_tcp.Counted.seq.clock_at.down
   have := @fictionet_layer_tcp.Counted.Tcp.step_clock.down
   have := @fictionet_layer_tcp.Counted.Tcp.maybe_clear_deferred.down
+  have := @fictionet_layer_tcp.Counted.Tcp.next_owed.down
   have := @fictionet_layer_tcp.Counted.Tcp.choose_rows_cold.down
-  have := @fictionet_layer_tcp.Counted.Owed.wire_len.down
   have := @fictionet_layer_tcp.Counted.Tcp.choose_len_loop0.down
   have := @fictionet_layer_tcp.Counted.Tcp.choose_len_loop1.down
   unfold fictionet_layer_tcp.Tcp.choose_len Tcp.choose_len

@@ -80,9 +80,8 @@ theorem wake_quiet {mem : memory.Memory M Bf Rn Rw Ow}
       refine .inr (late.resolve_left fun most => far (UScalar.eq_of_val_eq ?_))
       rw [most, seq.FAR_val]; scalar_tac
   change ∃ w : U64, Tcp.earliest mem s = ok w ∧ _
-  simp only [TcpEffect.Tcp.earliest_eq]
-  simp only [lift, bind_ok]
-  by_cases h1 : ((s.owed_len > 0#usize) && ((s.deferred_mask &&& DEFERRED_OWED) = 0#u8)) = true
+  rw [TcpEffect.Tcp.earliest_eq]
+  by_cases h1 : TcpEffect.chosenOwed s < s.owed_len
   · exact ⟨0#u64, by simp only [h1, ↓reduceIte], .inl rfl⟩
   · simp only [h1, ↓reduceIte]
     by_cases hdef : (s.deferred_mask != 0#u8) = true

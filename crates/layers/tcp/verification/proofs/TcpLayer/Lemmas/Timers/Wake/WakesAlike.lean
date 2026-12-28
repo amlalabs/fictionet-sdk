@@ -259,12 +259,12 @@ theorem wake_alike {s : Tcp M Bf Rn Rw Ow} (alike : TablesAlike mem s.rows rows'
   have walks := fun count => loop_alike alike s count count.val 0#usize seq.FAR (by simp)
   unfold TcpLayerHostWalks.walk at walks
   dsimp only at walks
-  simp only [walks]
+  simp only [walks, TcpEffect.chosenOwed_congr (s := s) (s' := { s with rows := rows' }) rfl rfl]
 
 /-- Hosts whose rows are alike and that agree in the other fields the wake reads have the same wake. -/
 theorem wake_same {s s' : Tcp M Bf Rn Rw Ow} (alike : TablesAlike mem s.rows s'.rows)
     (same : TcpLayerWake.SameWakeFields s s') : Tcp.earliest mem s' = Tcp.earliest mem s :=
   (TcpLayerWake.earliest_reads (host := { s with rows := s'.rows }) (other := s') (.refl _ _)
-    ⟨same.owed, same.owed_len, same.mask, same.put_off, same.late⟩).symm.trans (wake_alike alike)
+    ⟨same.owed, same.owed_len, same.chosen, same.mask, same.put_off, same.late⟩).symm.trans (wake_alike alike)
 
 end TcpLayerTopTimersWake

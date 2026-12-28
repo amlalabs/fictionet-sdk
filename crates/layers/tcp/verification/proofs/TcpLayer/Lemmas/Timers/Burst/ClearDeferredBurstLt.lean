@@ -77,13 +77,8 @@ theorem write_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (out
   rw [hprep_eq]
   by_cases hgt : s.clock.val < Machines.callTime now
   · have hclk_s3 : s3.clock = (stepped s now).clock := by
-      simp only [TcpEffect.Tcp.take_owed_eq] at htake
-      obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-      obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-      obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-      obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-      simp only [lift, bind_ok] at htake
-      split at htake <;> (rcases Prod.mk.inj (ok_inj htake) with ⟨_, hs3⟩; rw [← hs3])
+      obtain ⟨_, _, _, -, rfl⟩ := TcpEffect.Tcp.take_owed_shape htake
+      rfl
     have hclk_gt : s.clock.val < s3.clock.val := by rw [hclk_s3, stepped_clock, effNow_val]; omega
     exact burst_lt_of_clock_gt mem hclk_gt
   · have hstep_eq : stepped s now = s := by
@@ -110,13 +105,8 @@ theorem unsent_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64)
   rw [hprep_eq]
   by_cases hgt : s.clock.val < Machines.callTime now
   · have hclk_s2 : s2.clock = (stepped s now).clock := by
-      simp only [TcpEffect.Tcp.take_owed_eq] at htake
-      obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-      obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-      obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-      obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-      simp only [lift, bind_ok] at htake
-      split at htake <;> (rcases Prod.mk.inj (ok_inj htake) with ⟨_, hs2⟩; rw [← hs2])
+      obtain ⟨_, _, _, -, rfl⟩ := TcpEffect.Tcp.take_owed_shape htake
+      rfl
     have hclk_gt : s.clock.val < s2.clock.val := by rw [hclk_s2, stepped_clock, effNow_val]; omega
     exact burst_lt_of_clock_gt mem hclk_gt
   · have hstep_eq : stepped s now = s := by
@@ -161,7 +151,7 @@ theorem unsent_chosen_row_burst_lt
       exact rowBurstLt_unsentAfterSent (hsent c1 hc1).2 (hsent c1 hc1).1
     rw [heff] at hrow_lt
     apply burst_lt_of_row_update mem hclk_eq
-      (by unfold L5; rw [hs''_fields.2.2.2.1, hs''_fields.2.2.2.2, hclk_eq])
+      (by unfold L5; rw [hs''_fields.2.2.2.1, hs''_fields.2.2.2.2.1, hclk_eq])
       (by rw [hs''_fields.2.2.1]) hcnt (by rw [hs''_fields.2.1]; exact hcnt1.trans hcnt)
       hat hrow (by rw [hs''_fields.2.1, hread1 at_]; simp)
       (fun j hj => by rw [hs''_fields.2.1, hread1 j]; simp [hj]) hrow_lt

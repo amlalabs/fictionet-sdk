@@ -107,9 +107,8 @@ timer, selection, emission, deferral, and refusal lifecycle:
      `offer_reset_plus`, `offer_tail_reset_or_quiet_plus`: unconditional
      `TcpTopInvPlus` preservation across `Layer.deferred`, `Layer.emit`,
      `Layer.unsent`, `Tcp.offer_reset`, and quiet/reset `offerTail` on `.Reset`.
-   * `prepare_selected_reset_plus`, `prepare_owed_reset_step_plus`,
-     `timerResetColdFallback_plus`: unconditional `TcpTopInvPlus` continuations for
-     immediate owed resets and cold-scan reset fallback.
+   * `resetAfterPrepare_plus`: unconditional `TcpTopInvPlus` continuations for every
+     owed reply `Layer.prepare` chooses.
 
 3. **`Layer.deferred` on `Prepared.Row at_` (`Section 3`):**
    * `deferRow_unchanged_rowRecords` & `deferRow_first_rowRecords`: unconditional
@@ -127,7 +126,7 @@ timer, selection, emission, deferral, and refusal lifecycle:
      denied retrans (`check_retrans_r1_r2 = false`), and `restart_after_idle`!
    * `offer_tail_records_plus`, `offer_row_records_plus`,
      `offer_row_records_at_prior_plus`, `prepare_records_of_empty_queue_offers_at_prior_plus`,
-     `prepare_records_of_deferred_owed_offers_at_prior_plus`,
+     `prepare_records_of_owed_plus`,
      `prepare_records_of_offers_at_prior_plus`, `prepare_none_continuations_plus`.
 
 5. **`Layer.emit` & `Layer.unsent` on `Prepared.Row at_` (`Section 5`):**

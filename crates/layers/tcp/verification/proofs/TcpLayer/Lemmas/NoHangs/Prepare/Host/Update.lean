@@ -7,8 +7,7 @@ import TcpLayer.Lemmas.Timers.ColdWalk.OfferFrame
 other row, the owed ring's length and the deferral, and moves the clock only
 within `effAt now` (`effAt_of_frame`), changes `nhSilent now` by that row's
 `rowSilent` only. `nhSilent_le_of_reset_move`: when it also puts one reply on
-the owed ring (2 for the place, at most 1 for the head), the row must lose
-at least 3. -/
+the owed ring (at most 2), the row must lose at least 2. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -30,23 +29,21 @@ theorem effAt_of_frame {now : U64} {s s' : Tcp M Bf Rn Rw Ow}
   rw [effAt_eq, effAt_eq, TcpLayerStepClock.effNow_val, TcpLayerStepClock.effNow_val]
   omega
 
-/-- The head bit of `nhSilent`. -/
-noncomputable def headBit (e : Nat) (s : Tcp M Bf Rn Rw Ow) : Nat := by
-  classical
-  exact if 0 < s.owed_len.val ∧ ¬ owedDeferredAt e s then 1 else 0
+theorem replyPart_congr {e : Nat} {s s' : Tcp M Bf Rn Rw Ow} (ho : s'.owed_len = s.owed_len)
+    (ha : s'.deferred_at = s.deferred_at) (hw : TcpEffect.chosenOwed s' = TcpEffect.chosenOwed s) :
+    replyPart e s' = replyPart e s := by
+  unfold replyPart; rw [ho, ha, hw]
 
-theorem nhSilent_eq (now : U64) (s : Tcp M Bf Rn Rw Ow) :
-    nhSilent mem now s = 2 * s.owed_len.val + headBit (effAt now s) s +
-      sumRows mem s.rows (rowSilent (effAt now s) (marksAt (effAt now s) s)) := by
-  unfold nhSilent headBit; rfl
-
-theorem headBit_le (e : Nat) (s : Tcp M Bf Rn Rw Ow) : headBit e s ≤ 1 := by
-  unfold headBit; split <;> omega
-
-theorem headBit_congr {e : Nat} {s s' : Tcp M Bf Rn Rw Ow} (ho : s'.owed_len = s.owed_len)
-    (ha : s'.deferred_at = s.deferred_at) (hm : s'.deferred_mask = s.deferred_mask) :
-    headBit e s' = headBit e s := by
-  unfold headBit owedDeferredAt; rw [ho, ha, hm]
+/-- Choosing a later reply does not raise `nhSilent`; it reads no choice of a segment. -/
+theorem nhSilent_le_of_ahead {now : U64} {t : Tcp M Bf Rn Rw Ow} {behind : Usize} {prepared : Prepared}
+    (ahead : (TcpEffect.chosenOwed t).val ≤
+      (TcpEffect.chosenOwed ({ t with owed_behind := behind } : Tcp M Bf Rn Rw Ow)).val) :
+    nhSilent mem now { t with owed_behind := behind, prepared := prepared } ≤ nhSilent mem now t := by
+  refine Nat.add_le_add_right (Nat.add_le_add_left (Nat.sub_le_sub_left ?_ _) _) _
+  change (if t.deferred_at.val = effAt now t then _ else 0) ≤ if t.deferred_at.val = effAt now t then _ else 0
+  split
+  · exact ahead
+  · exact le_rfl
 
 theorem marksAt_congr {e : Nat} {s s' : Tcp M Bf Rn Rw Ow} (ha : s'.deferred_at = s.deferred_at) :
     marksAt e s' = marksAt e s := by
@@ -63,13 +60,14 @@ theorem nhSilent_le_of_row {now : U64} {s s' : Tcp M Bf Rn Rw Ow} {n at_ : Usize
     (hoth : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (heff : effAt now s' = effAt now s) (ho : s'.owed_len = s.owed_len)
-    (ha : s'.deferred_at = s.deferred_at) (hm : s'.deferred_mask = s.deferred_mask)
+    (ha : s'.deferred_at = s.deferred_at) (hw : TcpEffect.chosenOwed s' = TcpEffect.chosenOwed s)
     (hle : rowSilent (effAt now s) (marksAt (effAt now s) s) row' ≤
       rowSilent (effAt now s) (marksAt (effAt now s) s) row) :
     nhSilent mem now s' ≤ nhSilent mem now s := by
   have upd := sumRows_update mem s.rows s'.rows (rowSilent (effAt now s) (marksAt (effAt now s) s))
     n at_ row row' hcnt hcnt' hat hr hr' hoth
-  rw [nhSilent_eq, nhSilent_eq, heff, marksAt_congr ha, headBit_congr ho ha hm, ho]
+  unfold nhSilent
+  rw [heff, marksAt_congr ha, replyPart_congr ho ha hw]
   omega
 
 /-- **One row's reset moved onto the owed ring.** -/
@@ -83,14 +81,14 @@ theorem nhSilent_le_of_reset_move {now : U64} {s s' : Tcp M Bf Rn Rw Ow} {n at_ 
     (hoth : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (heff : effAt now s' = effAt now s) (ho : s'.owed_len.val ≤ s.owed_len.val + 1)
-    (ha : s'.deferred_at = s.deferred_at)
-    (hle : rowSilent (effAt now s) (marksAt (effAt now s) s) row' + 3 ≤
+    (ha : s'.deferred_at = s.deferred_at) (hw : TcpEffect.chosenOwed s' = TcpEffect.chosenOwed s)
+    (hle : rowSilent (effAt now s) (marksAt (effAt now s) s) row' + 2 ≤
       rowSilent (effAt now s) (marksAt (effAt now s) s) row) :
     nhSilent mem now s' ≤ nhSilent mem now s := by
   have upd := sumRows_update mem s.rows s'.rows (rowSilent (effAt now s) (marksAt (effAt now s) s))
     n at_ row row' hcnt hcnt' hat hr hr' hoth
-  have h1 := headBit_le (effAt now s) s'
-  rw [nhSilent_eq, nhSilent_eq, heff, marksAt_congr ha]
+  unfold nhSilent replyPart
+  rw [heff, marksAt_congr ha, ha, hw]
   omega
 
 /-- Steps that keep every row read, the owed ring's length and the deferral,
@@ -101,7 +99,7 @@ theorem nhSilent_eq_of_rows {now : U64} {s s' : Tcp M Bf Rn Rw Ow}
     (hrows : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (heff : effAt now s' = effAt now s) (ho : s'.owed_len = s.owed_len)
-    (ha : s'.deferred_at = s.deferred_at) (hm : s'.deferred_mask = s.deferred_mask) :
+    (ha : s'.deferred_at = s.deferred_at) (hw : TcpEffect.chosenOwed s' = TcpEffect.chosenOwed s) :
     nhSilent mem now s' = nhSilent mem now s := by
   have hsum : sumRows mem s'.rows (rowSilent (effAt now s) (marksAt (effAt now s) s)) =
       sumRows mem s.rows (rowSilent (effAt now s) (marksAt (effAt now s) s)) := by
@@ -112,6 +110,7 @@ theorem nhSilent_eq_of_rows {now : U64} {s s' : Tcp M Bf Rn Rw Ow}
     apply list_range_sum_congr
     intro k _
     exact rowVal_congr_at mem _ _ _ k (fun u _ => hrows u)
-  rw [nhSilent_eq, nhSilent_eq, heff, marksAt_congr ha, headBit_congr ho ha hm, ho, hsum]
+  unfold nhSilent
+  rw [heff, marksAt_congr ha, replyPart_congr ho ha hw, hsum]
 
 end TcpLayerNoHangs

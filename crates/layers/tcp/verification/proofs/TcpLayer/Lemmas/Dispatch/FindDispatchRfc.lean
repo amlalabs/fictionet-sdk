@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Queue.ChooseLenQueue
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.OwedWireLen
+import TcpLayer.Effect.Tcp.TakeOwed
 import TcpLayer.Lemmas.Flow.FindFor
 import TcpLayer.Lemmas.Queue.WriteOwed
 import TcpProtoSpec.Cookie
@@ -134,16 +135,17 @@ theorem write_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         r.header.flags = TcpProtoSpec.Cookie.synAckOnly ∧ r.header.window = 0 ∧
         r.options = [TcpProtoSpec.TcpOption.mss (UInt16.ofNat o.syn_mss.val)] ∧
         0 < (UInt16.ofNat o.syn_mss.val).toNat ∧ r.data = []) := by
-  have hq : TcpLayerQueue.HostOk lw s := ⟨hstart, hlen⟩
-  obtain ⟨o, s1, htake, ho, -⟩ := take_owed_spec lw s hq hpos
-  subst ho
-  have hwl : out.length = (TcpEffect.wireLen ((lw.view s.owed).val[s.owed_start.val]'hq.1)).val := by
+  obtain rfl := Library.ok_inj ((TcpEffect.Tcp.chosen_owed_eq mem s).symm.trans hchosen)
+  have ring : TcpLayerTopInv.OwedRing lw s := ⟨hstart, hlen⟩
+  obtain ⟨_, _, _, htake, -⟩ := TcpEffect.Tcp.take_owed_spec ring hpos
+    (TcpEffect.Tcp.owedAt_of_owed_at ring hpos hread)
+  have hwl : out.length = (TcpEffect.wireLen o).val := by
     rw [hout, TcpEffect.wireLen_val, hts]
-    by_cases m : ((lw.view s.owed).val[s.owed_start.val]'hq.1).syn_mss = 0#u16 <;> simp [m]
+    by_cases m : o.syn_mss = 0#u16 <;> simp [m]
   obtain ⟨out', r, hwr, -, -, henc, hsp, hdp, hsq, hak, hfl, hwn, -, hop, hdt⟩ :=
     TcpLayerTopInv.write_reset_of_take_owed out htake hwl
   set R := TcpProtoSpec.WireRoundTrip.sent
-    (TcpSegmentRfc.netOf ((lw.view s.owed).val[s.owed_start.val]'hq.1).ends.network) r
+    (TcpSegmentRfc.netOf o.ends.network) r
   replace hsp : R.header.srcPort = _ := hsp
   replace hdp : R.header.dstPort = _ := hdp
   replace hsq : R.header.seq = _ := hsq
@@ -182,9 +184,9 @@ theorem write_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
   · intro hsyn hack1 hmss
     have hfl' : R.header.flags = TcpProtoSpec.Flags.ofNat 18 := by
       rw [hfl, hsyn]; simp [arrive.SYN_eq, arrive.ACK_eq, UScalar.val_or]
-    have hmssv : ((lw.view s.owed).val[s.owed_start.val]'hq.1).syn_mss.val ≠ 0 :=
+    have hmssv : o.syn_mss.val ≠ 0 :=
       fun h => hmss (UScalar.eq_of_val_eq h)
-    have hmss_lt : ((lw.view s.owed).val[s.owed_start.val]'hq.1).syn_mss.val < 65536 := by
+    have hmss_lt : o.syn_mss.val < 65536 := by
       scalar_tac
     refine ⟨hsp.trans hports.1, hdp.trans hports.2, hsq, ?_, by rw [hfl']; rfl, hwn,
       hop.trans (TcpLayerTopInv.owedOptions_cookie hts hmss), ?_, hdt⟩
@@ -262,14 +264,14 @@ theorem closed_rfc {mem : memory.Memory M Bf Rn Rw Ow}
   rw [hrep] at hrep'
   cases Library.ok_inj hrep'
   refine ⟨rep, hrep, closedNone, ?_⟩
-  · intro hne s out hstart hlen hpos hout hts hports howed
+  · intro hne s out nth o hstart hlen hchosen hpos hread hout hts hports howed
     have hrst : arr.segment.header.flags.rst = false := by
       cases hr : arr.segment.header.flags.rst with
       | false => rfl
       | true => exact absurd (hrf_rst hr) hne
     obtain ⟨s', out', r, hwr, henc, hrst_ok, -⟩ :=
-      write_reset_rfc lw s out sg arr.segment rep hstart hlen hpos hout hts hseq hack hf ht hlt hrst hrep
-        hports
+      write_reset_rfc lw s out sg arr.segment rep hstart hlen hchosen hpos hread hout hts hseq hack hf ht
+        hlt hrst hrep hports
     refine ⟨s', out', r, hwr, henc, ?_⟩
     simp only [TcpProtoSpec.ClosedOk, hdisc, group, hrst, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
     exact ⟨r, rfl, hrst_ok howed⟩

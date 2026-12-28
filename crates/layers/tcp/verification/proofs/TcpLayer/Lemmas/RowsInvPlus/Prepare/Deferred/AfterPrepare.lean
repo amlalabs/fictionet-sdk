@@ -1,5 +1,5 @@
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Deferred.Plus
-import TcpLayer.Lemmas.RowsInvPlus.Prepare.Reset.TimerResetColdFallbackPlus
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.Reset.AfterPrepare
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
 
 /-! # `Layer::deferred` on what `prepare` chose, with its log steps named -/

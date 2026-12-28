@@ -310,7 +310,7 @@ theorem rel_of_slot_update_observed_unreopened {s s' : Tcp M Bf Rn Rw Ow} {l : L
         exact hdtw' _ (hq.deferred_timers j r0 hs0 (by rw [← hst']; exact hst) (hdef' hbit)) hst hbit
           (hq.put_off_le hci hs0 (by rw [← hst']; exact hst) (hdef' hbit))
       deferred_owed_imp := fun hm => by
-        rw [hup.deferred_mask] at hm; rw [hup.owed_len]; exact hq.deferred_owed_imp hm
+        rw [hup.deferred_mask] at hm; rw [hup.owed_len, hup.deferred_at]; exact hq.deferred_owed_imp hm
       deferred_mask_bits := by rw [hup.deferred_mask]; exact hq.deferred_mask_bits
       deferred_at_far := fun hm => by
         rw [hup.deferred_mask] at hm; rw [hup.deferred_at]; exact hq.deferred_at_far hm

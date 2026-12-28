@@ -128,7 +128,7 @@ theorem offer_after_tick_silent_le
           omega
       · obtain ⟨_, rfl⟩ := tick_if_not_deferred_deferred _ _ _ _ eff row row1 _ runs htk
         exact ⟨fun _ => le_refl _, hwf.2⟩
-  obtain ⟨hclk1, hown1, hdm1, hda1, _, hc1, hoth1, hat1⟩ :=
+  obtain ⟨hclk1, hown1, -, hda1, _, hc1, hoth1, hat1⟩ :=
     TcpLayerTopTimersProgress.afterTick_facts mem hRows s0 at_ eff row row1 back0 reported advised hmut0
   set self1 := TcpLayerTopTimersProgress.afterTick s0 back0 row1 reported advised eff
   have heff1 : effAt now self1 = effAt now s0 := by
@@ -136,7 +136,7 @@ theorem offer_after_tick_silent_le
     · rw [TcpLayerStepClock.effNow_val]; exact Nat.le_max_right _ _
     · rw [TcpLayerStepClock.effNow_val, TcpLayerStepClock.clockAt_val]
   have first : nhSilent mem now self1 ≤ nhSilent mem now s0 :=
-    nhSilent_le_of_row hcnt (hc1.trans hcnt) hat hrow hat1 hoth1 heff1 hown1 hda1 hdm1 (tick.1 _)
+    nhSilent_le_of_row hcnt (hc1.trans hcnt) hat hrow hat1 hoth1 heff1 hown1 hda1 rfl (tick.1 _)
   obtain ⟨o2, back2, hrow2, hmut2⟩ := hRows.1 self1.rows at_
   rw [hmut2, bind_ok] at h; simp only [uncurry_apply_pair] at h
   rw [hat1] at hrow2; obtain rfl := ok_inj hrow2

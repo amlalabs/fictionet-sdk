@@ -371,7 +371,7 @@ theorem resolution_reports_queue
       subst r
       exact (queue.deferred_timers i row slot live bit).frame rfl rfl rfl (runs := fun due => due)
     · exact queue.deferred_timers j r otherHeld live bit
-  · simpa only [mask, owedLen] using queue.deferred_owed_imp
+  · simpa only [mask, owedLen, time] using queue.deferred_owed_imp
   · simpa only [mask] using queue.deferred_mask_bits
   · simpa only [mask, time] using queue.deferred_at_far
   · intro off j r held

@@ -76,16 +76,10 @@ theorem due_prepare_clock {now : U64} {s s₁ : Tcp M Bf Rn Rw Ow} {w : U64}
             omega
     · -- A reply owed and nothing deferred: the wake is `0`, not after the clock.
       exfalso
-      have howed_t : ((s.owed_len > 0#usize) && ((s.deferred_mask &&& DEFERRED_OWED) = 0#u8)) = true := by
-        have hpos : s.owed_len > 0#usize := by
-          have : s.owed_len.val ≠ 0 := fun h0 => howed (UScalar.eq_of_val_eq h0)
-          show (0#usize).val < s.owed_len.val
-          have h0 : (0#usize).val = 0 := rfl
-          omega
-        have hz : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8 := by
-          rw [hdm]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; rewrite [DEFERRED_OWED_eq]; decide
-        simp [hpos, hz]
-      simp only [TcpEffect.Tcp.earliest_eq, lift, bind_ok, howed_t, ↓reduceIte] at ew
+      have first : TcpEffect.chosenOwed s < s.owed_len := by
+        rw [TcpEffect.chosenOwed_first (by rw [hdm]; simp)]
+        exact Nat.pos_of_ne_zero fun h0 => howed (UScalar.eq_of_val_eq h0)
+      rw [TcpEffect.Tcp.earliest_eq, ite_eq_left first] at ew
       obtain rfl := TcpLayerScoreboard.ok_inj ew
       exact absurd behind (by simp)
   · have := hdefS hdm

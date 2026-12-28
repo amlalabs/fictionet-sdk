@@ -54,9 +54,7 @@ def TcpQuietReason
   (host.deferred_mask ≠ 0#u8 ∧
     host.clock = host.deferred_at ∧
     TcpLayerStepClock.clockAt now ≤ host.clock ∧
-    (host.owed_len > 0#usize →
-      (host.deferred_mask &&& fictionet_layer_tcp.DEFERRED_OWED) ≠ 0#u8 ∧
-      host.clock.val < fictionet_layer_tcp.seq.FAR.val - 1) ∧
+    ¬ TcpEffect.chosenOwed host < host.owed_len ∧
     ∃ count,
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows = ok count ∧
       ∀ (i : Usize) row, i < count →
@@ -376,8 +374,8 @@ theorem tcp_prepare_all_quiet_rows_related
     simp only [hHost, owed, deferred, hNoOwed, decide_false, bne_self_eq_false, Bool.or_self,
       Bool.false_eq_true, ↓reduceIte, hCountJ, hPos, Std.bind_ok, uncurry_apply_pair, noReservation]
 
-/-- Under an active deferral at the current clock with every row quiet before
-its wake, `Tcp.prepare` returns `none` on any row-agreeing table and preserves
+/-- Under an active deferral at the current clock with every owed reply put off
+and every row quiet before its wake, `Tcp.prepare` returns `none` on any row-agreeing table and preserves
 `RowsAgree`. -/
 theorem tcp_prepare_deferred_quiet_related
     (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
@@ -388,9 +386,7 @@ theorem tcp_prepare_deferred_quiet_related
     (deferred : host.deferred_mask ≠ 0#u8)
     (clockAtDef : host.clock = host.deferred_at)
     (clockReached : TcpLayerStepClock.clockAt now ≤ host.clock)
-    (owedDeferred : host.owed_len > 0#usize →
-      (host.deferred_mask &&& fictionet_layer_tcp.DEFERRED_OWED) ≠ 0#u8 ∧
-      host.clock.val < fictionet_layer_tcp.seq.FAR.val - 1)
+    (owedWaits : ¬ TcpEffect.chosenOwed host < host.owed_len)
     (noReservation : host.prepared = .Nothing)
     (quiet : ∀ (i : Usize) row, i < count →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows i = ok (some row) →
@@ -413,9 +409,9 @@ theorem tcp_prepare_deferred_quiet_related
     rw [TcpEffect.Tcp.maybe_clear_deferred_eq]
     simp [hHost, clockAtDef]
   by_cases hOwed : host.owed_len > 0#usize
-  · obtain ⟨hMaskOwed, hClockLt⟩ := owedDeferred hOwed
-    have hMaskBne : ((host.deferred_mask &&& fictionet_layer_tcp.DEFERRED_OWED) != 0#u8) = true := by
-      simpa using hMaskOwed
+  · have hAsk (rows : C) : fictionet_layer_tcp.Tcp.next_owed mem { host with rows } =
+        ok (none, { host with rows }) := by
+      rw [TcpEffect.Tcp.next_owed_waiting (s := { host with rows }) owedWaits, ← noReservation]
     let start : Usize := if host.turn < count then host.turn else 0#usize
     have hStartEq : (if host.turn < count then ok host.turn else ok 0#usize) = ok start := by
       dsimp only [start]; split <;> rfl
@@ -434,26 +430,14 @@ theorem tcp_prepare_deferred_quiet_related
       exact ⟨hO, hW, hW⟩
     obtain ⟨rows', hCold, hAgree⟩ := choose_rows_cold_loop_quiet_agree mem rowsLaw host.clock count
       count.val hHost start 0#usize (by simp) hStartBound hQuietCold
-    obtain ⟨far1, hSub, hFar1Val⟩ := Library.ok_of_spec
-      (U64.sub_spec (x := fictionet_layer_tcp.seq.FAR) (y := 1#u64)
-        (by rw [fictionet_layer_tcp.seq.FAR_val]; decide))
-    have hEffLt : host.clock < far1 := by
-      change host.clock.val < far1.val
-      have h1 : (1#u64 : U64).val = 1 := rfl
-      omega
     refine ⟨rows', ?_, same.trans hAgree⟩
     change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       mem hHost now = _
     unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     rw [TcpEffect.Tcp.choose_len_eq, TcpLayerStepClock.clock_at_eq, Std.bind_ok]
     simp only [hHost, hDefBne, Bool.or_true, ↓reduceIte, hStep, Std.bind_ok, uncurry_apply_pair,
-      hClear, hOwed, lift, hMaskBne, TcpEffect.Tcp.choose_rows_cold_eq, hCountJ, hStartEq, hCold,
-      hSub, hEffLt]
-    have hEq :
-        ({ host with rows := rows', prepared := .Nothing } :
-          fictionet_layer_tcp.Tcp TM B G C O) = { host with rows := rows' } := by
-      rw [← noReservation]
-    exact congrArg (fun next => ok (none, next)) hEq
+      hClear, hOwed, TcpEffect.Tcp.chooseOwing, hAsk, TcpEffect.Tcp.choose_rows_cold_eq, hCountJ,
+      hStartEq, hCold]
   · by_cases hPos : count > 0#usize
     · let start : Usize := if host.turn < count then host.turn else 0#usize
       have hStartEq : (if host.turn < count then ok host.turn else ok 0#usize) = ok start := by
@@ -511,7 +495,7 @@ theorem tcp_quiet_reason_prepare_none_related
     ⟨wake, fast, nz, early, hostEarly⟩ |
     ⟨hEmpty, hOwed, hDef⟩ |
     ⟨count, hCount, hOwed, hDef, hQuiet⟩ |
-    ⟨hDef, hClockDef, hClockLe, hOwedDef, count, hCount, hQuiet⟩
+    ⟨hDef, hClockDef, hClockLe, hOwedWaits, count, hCount, hQuiet⟩
   · have fastJoined : fictionet_layer_tcp.Tcp.single_row_idle_wake mem
         { host with rows := joinedRows } = ok wake := by
       unfold fictionet_layer_tcp.Tcp.single_row_idle_wake at fast ⊢
@@ -528,7 +512,7 @@ theorem tcp_quiet_reason_prepare_none_related
       (same.count.symm.trans hEmpty) hOwed hDef noReservation
   · exact tcp_prepare_all_quiet_rows_related mem rowsLaw same hCount hOwed hDef noReservation hQuiet
   · exact tcp_prepare_deferred_quiet_related mem rowsLaw same hCount hDef hClockDef hClockLe
-      hOwedDef noReservation hQuiet
+      hOwedWaits noReservation hQuiet
 
 end TcpQuietHelpers
 

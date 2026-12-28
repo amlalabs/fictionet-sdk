@@ -90,6 +90,7 @@ mod open_states_every_arrival;
 mod option_twice;
 mod override_timeout;
 mod owed_ack_data_checks;
+mod owed_order;
 mod owed_reply_after_syn_timeout;
 mod own_clock_rtt;
 mod pair;

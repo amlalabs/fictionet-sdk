@@ -164,7 +164,7 @@ theorem tcpTopRel_clock_step_core_with
       deferred_timers := fun i row hs h1 h2 => by
         rw [hsClk_da]
         deferred_tw (hq.deferred_timers i row ((hslot_iff i row).mp hs) h1 h2)
-      deferred_owed_imp := by rw [hsClk_dm, hsClk_olen]; exact hq.deferred_owed_imp
+      deferred_owed_imp := by rw [hsClk_dm, hsClk_olen, hsClk_da]; exact hq.deferred_owed_imp
       deferred_mask_bits := by rw [hsClk_dm]; exact hq.deferred_mask_bits
       deferred_at_far := fun h0 => by rw [hsClk_da]; exact hq.deferred_at_far (hsClk_dm ▸ h0)
       reports_owed_sound := fun hf i row hs =>

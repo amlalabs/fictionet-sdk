@@ -645,7 +645,9 @@ theorem mtu_listen_syn_clock_and_queue {mem : memory.Memory M Bf Rn Rw Ow}
           rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
           · rw [hfinal_eq] at hcd; exact False.elim (hcd hrowFacts.notDeferred)
           · deferred_tw (hq.deferred_timers j rj hsj hne hcd)
-        deferred_owed_imp := fun hne => by rw [finalOwedLen]; exact hq.deferred_owed_imp (by rwa [← finalDeferred])
+        deferred_owed_imp := fun hne => by
+          rw [finalOwedLen, finalDeferredAt]
+          exact hq.deferred_owed_imp (by rwa [← finalDeferred])
         deferred_mask_bits := by rw [finalDeferred]; exact hq.deferred_mask_bits
         deferred_at_far := fun hz => by rw [finalDeferredAt]; exact hq.deferred_at_far (by rwa [← finalDeferred])
         reports_owed_sound := fun hf j rj hsj => by

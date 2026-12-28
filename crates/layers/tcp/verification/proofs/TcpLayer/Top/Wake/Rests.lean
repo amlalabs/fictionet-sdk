@@ -41,7 +41,7 @@ def RowRests (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (t : Na
 reached, and every row rests. -/
 structure RestsAt (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (t : Nat) : Prop where
   far : t < seq.FAR.val
-  owed : s.owed_len = 0#usize ∨ (0 < s.owed_len.val ∧ (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8)
+  owed : s.owed_len.val ≤ (TcpEffect.chosenOwed s).val
   putOff : s.deferred_mask ≠ 0#u8 → s.clock.val = t ∧ s.deferred_at = s.clock
   timeouts : s.deferred_mask ≠ 0#u8 → ∀ i row, SlotSome mem s i row → t < row.incarnation.user_timeout_at.val
   rows : ∀ i row, SlotSome mem s i row → RowRests mem s t row
@@ -51,6 +51,7 @@ keeps its debts and its connection, or is an empty row. -/
 structure GivesNoWork (mem : memory.Memory M Bf Rn Rw Ow) (s next : Tcp M Bf Rn Rw Ow) : Prop where
   owed : next.owed = s.owed := by rfl
   length : next.owed_len = s.owed_len := by rfl
+  behind : next.owed_behind = s.owed_behind := by rfl
   mask : next.deferred_mask = s.deferred_mask := by rfl
   at_ : next.deferred_at = s.deferred_at := by rfl
   count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count next.rows =
@@ -64,7 +65,7 @@ structure GivesNoWork (mem : memory.Memory M Bf Rn Rw Ow) (s next : Tcp M Bf Rn 
 theorem RestsAt.frame (rests : RestsAt mem s t) (step : GivesNoWork mem s next)
     (clock : s.deferred_mask ≠ 0#u8 → next.clock = s.clock) : RestsAt mem next t where
   far := rests.far
-  owed := by rw [step.length, step.mask]; exact rests.owed
+  owed := by rw [step.length, TcpEffect.chosenOwed_congr (by rw [step.mask]) step.behind]; exact rests.owed
   putOff := by
     rw [step.mask, step.at_]
     intro some_
@@ -100,7 +101,7 @@ theorem prepare_none_rests (rel : TcpRel mem laws config key cookieKey deviceMtu
     laws.owed config key).prepare now base.1
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (quiet.symm.trans again)
   have time := max_lt far (TcpLayerStepClock.callTime_lt_far now)
-  refine ⟨max s.clock.val (callTime now), by unfold callTime; omega, time, owed.imp_right fun some_ => ⟨some_.1, some_.2.1⟩, putOff,
+  refine ⟨max s.clock.val (callTime now), by unfold callTime; omega, time, owed, putOff,
     fun some_ i row slot => (putOff some_).1 ▸ TcpLayerLetGo.no_user_timeout_reached before quiet after.toRel slot,
     fun i row slot => ?_⟩
   obtain ⟨owes, later⟩ := TcpLayerTopTimersQuiet.prepare_none_quiet_of_tick mem now before quiet i row slot
@@ -193,16 +194,17 @@ theorem pull_gives_no_work (laws : TcpStorageLaws mem) {now : U64}
     refine ⟨{ rows := fun _ row slot => .inr ⟨row, slot, rfl, rfl, rfl⟩ }, ?_⟩
     obtain ⟨least, most⟩ := TcpLayerTopClosePull.quietClock_between s now
     exact or_iff_not_imp_right.mpr fun reached => UScalar.eq_of_val_eq (by dsimp only; omega)
-  obtain ⟨mid, stepped, clock, rows, owed, length, mask, at_⟩ : ∃ mid : Tcp M Bf Rn Rw Ow,
+  obtain ⟨mid, stepped, clock, rows, owed, length, behind, mask, at_⟩ : ∃ mid : Tcp M Bf Rn Rw Ow,
       (if s.clock.val < (TcpLayerStepClock.clockAt now).val then
         { s with clock := TcpLayerStepClock.clockAt now } else s) = mid ∧
       (mid.clock = s.clock ∨ s.clock.val < callTime now) ∧ mid.rows = s.rows ∧ mid.owed = s.owed ∧
-      mid.owed_len = s.owed_len ∧ mid.deferred_mask = s.deferred_mask ∧ mid.deferred_at = s.deferred_at := by
+      mid.owed_len = s.owed_len ∧ mid.owed_behind = s.owed_behind ∧
+        mid.deferred_mask = s.deferred_mask ∧ mid.deferred_at = s.deferred_at := by
     refine ⟨_, rfl, ?_⟩
     split
     · rename_i later
-      exact ⟨.inr (by rw [← TcpLayerStepClock.clockAt_val]; exact later), rfl, rfl, rfl, rfl, rfl⟩
-    · exact ⟨.inl rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨.inr (by rw [← TcpLayerStepClock.clockAt_val]; exact later), rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · exact ⟨.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   rw [stepped] at run
   obtain ⟨count, counted⟩ : ∃ count,
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count := by
@@ -236,7 +238,7 @@ theorem pull_gives_no_work (laws : TcpStorageLaws mem) {now : U64}
     rcases out with ⟨-, -, walk⟩ | ⟨_, _, _, _, _, -, -, walk, -, -, -, -, total, -⟩
     · exact walk.1
     · exact total.trans walk.1
-  refine ⟨⟨owed, length, mask, at_, total, fun i row ⟨n, some_, inside, found⟩ => .inr ?_⟩, clock⟩
+  refine ⟨⟨owed, length, behind, mask, at_, total, fun i row ⟨n, some_, inside, found⟩ => .inr ?_⟩, clock⟩
   suffices same : ∃ old, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some old) ∧
       row.owes = old.owes ∧ row.reset = old.reset ∧ row.incarnation = old.incarnation by
     obtain ⟨old, prior, kept⟩ := same

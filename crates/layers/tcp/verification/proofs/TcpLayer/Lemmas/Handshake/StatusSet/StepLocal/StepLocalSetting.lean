@@ -368,7 +368,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
                   (by rw [hpres.send, hpres.retrans_first]; exact id)
               · deferred_tw (hRel.host_queue.deferred_timers j rj hsj hne hcd)
             deferred_owed_imp := fun hne => by
-              rw [hf_ol]; exact hRel.host_queue.deferred_owed_imp (by rwa [← hf_dm])
+              rw [hf_ol, hf_da]; exact hRel.host_queue.deferred_owed_imp (by rwa [← hf_dm])
             deferred_mask_bits := by rw [hf_dm]; exact hRel.host_queue.deferred_mask_bits
             deferred_at_far := fun hz => by
               rw [hf_da]; exact hRel.host_queue.deferred_at_far (by rwa [← hf_dm])

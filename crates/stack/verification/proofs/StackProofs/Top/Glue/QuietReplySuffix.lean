@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.AfterQuiet
 import StackProofs.Top.Glue.QuietReplyClock
-import TcpLayer.Top.Wake.TextTimed
 
 /-! # A first reply that still waits below the transports stays first -/
 
@@ -44,12 +43,11 @@ private theorem reply_phase : PhaseKept p .Ethernet LowerRest (CarriesReply p mi
       exact same.symm.trans (stable.trans ethernet)
     have eth : isIp = false := by rw [turn.medium, medium]; rfl
     subst isIp
-    obtain ⟨_, count⟩ := TcpTop.rows_counted (at_.tcp_rel turn.synced)
     have earlyStep : max s.sockets.tcp.host.clock.val s.ifaceState.stack.last_now.val < U64.max - 1 := by
       rw [kept.1.clock]
       exact (max_le kept.2.clock le_rfl).trans_lt early
     have first := kept.1.tcp_step_keeps_waiting_reply before turn.ready.lowerAt routes rest.2
-      kept.2.first wire asks short source waits count earlyStep ran
+      kept.2.first wire asks short source waits (at_.tcp_rel turn.synced) earlyStep ran
     obtain ⟨_, calls⟩ := (tcp_step_calls false p.driver p.tcp p.udp ran).1
     exact ⟨(Settles.phase .Ethernet).tcp (after := after) ⟨m, at_, turn⟩ rest kept.1 ran,
       ReplyHeadAt.mk first (calls.clock_le kept.2.clock (at_clock kept.1))⟩

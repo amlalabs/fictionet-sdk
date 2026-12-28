@@ -6,11 +6,11 @@ import FictionetLayerTcp.Groups.output_Conn_start_wait
 /-! # `Tcp::deferred_chosen`, the one place proofs read it
 
 The segment `choose` chose cannot go yet: the layer below answered
-`Sending::Later` at `now`. Marks that row (or the head owed reset) deferred
+`Sending::Later` at `now`. Marks that row (or the owed reset it chose) deferred
 at `now` until time advances or `Layer::unblocked` fires, so `earliest`
 stops returning `0` while the layer below resolves and `turn` advances so
 other rows can still send. At the clock's ceiling (`now >= FAR - 1`)
-no later time comes to wait for, so a deferred head owed reset is dropped as
+no later time comes to wait for, so the owed reset it chose is dropped as
 one the layer below refused (`Tcp::unsent_chosen`).
 
 `Tcp.deferred_chosen_eq` states the call as the translation writes it. It is
@@ -36,13 +36,15 @@ theorem Tcp.deferred_chosen_eq
         let i ← seq.FAR - 1#u64
         if now1 < i
         then
-          let i1 ← lift (self1.deferred_mask ||| DEFERRED_OWED)
+          let i1 ← Tcp.chosen_owed memoryMemoryInst self1
+          let i2 ← lift (self1.deferred_mask ||| DEFERRED_OWED)
           ok
             {
               self1
                 with
+                owed_behind := i1,
                 prepared := Prepared.Nothing,
-                deferred_mask := i1,
+                deferred_mask := i2,
                 deferred_at := now1
             }
         else

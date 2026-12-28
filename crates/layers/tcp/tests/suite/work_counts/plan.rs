@@ -29,7 +29,7 @@ fn plan_bound(r: usize, f: usize, s: usize) -> usize {
 
 /// `wakeBound`.
 fn wake_bound(n: usize, r: usize, f: usize, s: usize) -> usize {
-    12 + n * (2 + plan_bound(r, f, s)) + 3 * n
+    13 + n * (2 + plan_bound(r, f, s)) + 3 * n
 }
 
 /// `deferredBound`, `singleRowIdleWakeBound`, `answerBound`.

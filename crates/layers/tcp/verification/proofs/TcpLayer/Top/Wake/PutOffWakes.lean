@@ -33,7 +33,7 @@ theorem wake_set_by_put_off (rel : TcpRel mem laws config key cookieKey deviceMt
       TcpLayerTopTimersPlan.planOf_total mem laws config key rows.rows ⟨count, counted, inside, read⟩)
     _ ((owedLaw laws).as_ref s.owed)
   change Tcp.earliest mem s = ok w at run
-  simp only [TcpEffect.Tcp.earliest_eq, lift, bind_ok, some_, ↓reduceIte] at run
+  simp only [TcpEffect.Tcp.earliest_eq, some_, ↓reduceIte] at run
   have := U64.max_eq
   split at run
   · obtain rfl := Library.ok_inj run

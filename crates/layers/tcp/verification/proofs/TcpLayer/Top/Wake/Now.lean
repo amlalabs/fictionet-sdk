@@ -7,7 +7,7 @@ import TcpLayer.Top.Calls.Relation
 
 /-! # TCP asks for a poll at once while something may go
 
-* `wake_owed_reset`: a queued reset waits and is not deferred, so `Tcp::wake` is `0`.
+* `wake_owed_reset`: a queued reset waits that was not passed over, so `Tcp::wake` is `0`.
 * `wake_deferred_clock_moved_reset`: a queued reset waits while deferred at an earlier clock, so
   `Tcp::wake` is `0`.
 * `wake_ready_row`: a row is not deferred and owes a planned segment (or a reset with room in the
@@ -29,34 +29,25 @@ namespace TcpLayerTop
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- A queued reset waits and is not deferred: TCP's wake is 0. -/
+/-- A queued reset waits that was not passed over: TCP's wake is 0. -/
 theorem wake_owed_reset (mem : memory.Memory M Bf Rn Rw Ow) {s : Tcp M Bf Rn Rw Ow}
-    (owed : s.owed_len > 0#usize)
-    (free : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8) :
+    (waits : TcpEffect.chosenOwed s < s.owed_len) :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok 0#u64 := by
-  rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq]
-  simp [lift, owed, free]
+  rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq, ite_eq_left waits]
 
 /-- A queued reset waits while deferred at an earlier clock: TCP's wake is 0. -/
 theorem wake_deferred_clock_moved_reset (mem : memory.Memory M Bf Rn Rw Ow) {s : Tcp M Bf Rn Rw Ow}
     (owed : s.owed_len > 0#usize)
     (moved : s.clock ≠ s.deferred_at) :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok 0#u64 := by
-  by_cases free : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8
-  · exact wake_owed_reset mem owed free
-  · have maskNe : s.deferred_mask ≠ 0#u8 := by
-      intro z
-      have hz : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by
-        apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
-      exact free (by rw [z]; exact hz)
-    have hmask : (s.deferred_mask != 0#u8) = true := bne_iff_ne.mpr maskNe
-    have hmoved : (s.clock != s.deferred_at) = true := bne_iff_ne.mpr moved
-    have howed : (s.owed_len != 0#usize) = true := bne_iff_ne.mpr fun z => by
-      rw [z] at owed; exact lt_irrefl _ owed
-    rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq]
-    simp only [lift, Std.bind_ok, free, ↓reduceIte, hmask]
-    rw [TcpEffect.Tcp.earliest_deferred_eq]
-    simp [hmoved, howed]
+  by_cases waits : TcpEffect.chosenOwed s < s.owed_len
+  · exact wake_owed_reset mem waits
+  · have some_ : s.owed_len ≠ 0#usize := fun none_ => lt_irrefl _ (none_ ▸ owed)
+    have mask : s.deferred_mask ≠ 0#u8 := fun none_ =>
+      some_ (TcpEffect.owed_none_of_free none_ (Nat.not_lt.mp waits))
+    rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq, ite_eq_right waits,
+      ite_eq_left (bne_iff_ne.mpr mask), TcpEffect.Tcp.earliest_deferred_eq]
+    simp [bne_iff_ne.mpr moved, bne_iff_ne.mpr some_]
 
 /-- A non-deferred row owes a planned segment (or a reset with room in the owed ring when deferred
 work exists): TCP's wake is 0. -/
@@ -80,8 +71,8 @@ theorem wake_ready_row {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaw
           ∃ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl ∧
             s.owed_len < Slice.len sl))) :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok 0#u64 := by
-  by_cases resetNow : s.owed_len > 0#usize ∧ (s.deferred_mask &&& DEFERRED_OWED) = 0#u8
-  · exact wake_owed_reset mem resetNow.1 resetNow.2
+  by_cases waits : TcpEffect.chosenOwed s < s.owed_len
+  · exact wake_owed_reset mem waits
   · obtain ⟨-, _, inv, -⟩ := rel
     obtain ⟨_, -, rows, -⟩ := inv.toRel.witness
     have planAll : ∀ (j : Usize) (r : conn.Conn Bf Rn), j.val < count.val →
@@ -89,14 +80,8 @@ theorem wake_ready_row {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaw
         ∃ p, planOf mem r = ok p :=
       fun j r hj hr => planOf_total mem laws config key rows ⟨count, counted, hj, hr⟩
     by_cases maskZero : s.deferred_mask = 0#u8
-    · have noOwed : s.owed_len = 0#usize := by
-        by_contra nz
-        have pos : s.owed_len > 0#usize := by
-          have : s.owed_len.val ≠ 0 := fun z => nz (UScalar.eq_of_val_eq z)
-          scalar_tac
-        have freeOwed : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8 := by
-          rw [maskZero]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
-        exact resetNow ⟨pos, freeOwed⟩
+    · have noOwed : s.owed_len = 0#usize :=
+        TcpEffect.owed_none_of_free maskZero (Nat.not_lt.mp waits)
       rw [TcpEffect.Tcp.layer_wake_eq, earliest_spec mem s count noOwed maskZero counted]
       rcases earliest_loop_spec mem laws.rows s count.val count 0#usize seq.FAR (by simp)
           (fun j r _ hj hr _ => planAll j r hj hr) with
@@ -110,13 +95,7 @@ theorem wake_ready_row {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaw
         · right; rw [Library.ok_inj (hp.symm.trans hp')]; exact ne
         · left; exact rst
     · have hmask : (s.deferred_mask != 0#u8) = true := bne_iff_ne.mpr maskZero
-      have notReset : ((s.owed_len > 0#usize) && ((s.deferred_mask &&& DEFERRED_OWED) = 0#u8)) = false := by
-        rw [Bool.and_eq_false_iff]
-        by_cases ho : s.owed_len > 0#usize
-        · right; simp only [decide_eq_false_iff_not]; exact fun h => resetNow ⟨ho, h⟩
-        · left; simp [ho]
-      rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq]
-      simp only [lift, Std.bind_ok, notReset, Bool.false_eq_true, ↓reduceIte, hmask]
+      rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq, ite_eq_right waits, ite_eq_left hmask]
       obtain ⟨w, run, facts⟩ := earliest_deferred_spec mem laws.rows s count counted planAll
         _ ((TcpLayerTopInv.owedLaw laws).as_ref s.owed)
       rw [run]
@@ -155,8 +134,8 @@ theorem wake_deferred_row_clock_moved {mem : memory.Memory M Bf Rn Rw Ow} {laws 
     (rowDef : (row.incarnation.cold_mask &&& conn.COLD_DEFERRED) ≠ 0#u8)
     (moved : s.clock ≠ s.deferred_at) :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok 0#u64 := by
-  by_cases resetNow : s.owed_len > 0#usize ∧ (s.deferred_mask &&& DEFERRED_OWED) = 0#u8
-  · exact wake_owed_reset mem resetNow.1 resetNow.2
+  by_cases waits : TcpEffect.chosenOwed s < s.owed_len
+  · exact wake_owed_reset mem waits
   · obtain ⟨-, _, inv, -⟩ := rel
     obtain ⟨_, -, rows, -⟩ := inv.toRel.witness
     have planAll : ∀ (j : Usize) (r : conn.Conn Bf Rn), j.val < count.val →
@@ -169,13 +148,7 @@ theorem wake_deferred_row_clock_moved {mem : memory.Memory M Bf Rn Rw Ow} {laws 
         apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
       exact hasDef (by rw [z]; exact hz)
     have hmask : (s.deferred_mask != 0#u8) = true := bne_iff_ne.mpr maskNe
-    have notReset : ((s.owed_len > 0#usize) && ((s.deferred_mask &&& DEFERRED_OWED) = 0#u8)) = false := by
-      rw [Bool.and_eq_false_iff]
-      by_cases ho : s.owed_len > 0#usize
-      · right; simp only [decide_eq_false_iff_not]; exact fun h => resetNow ⟨ho, h⟩
-      · left; simp [ho]
-    rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq]
-    simp only [lift, Std.bind_ok, notReset, Bool.false_eq_true, ↓reduceIte, hmask]
+    rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq, ite_eq_right waits, ite_eq_left hmask]
     obtain ⟨w, run, facts⟩ := earliest_deferred_spec mem laws.rows s count counted planAll
       _ ((TcpLayerTopInv.owedLaw laws).as_ref s.owed)
     rw [run]
@@ -202,8 +175,8 @@ theorem wake_timer_due {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaw
     (due : row.incarnation.timers.wake ≤ s.clock) :
     ∃ w, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok w ∧
       w.val ≤ s.clock.val := by
-  by_cases resetNow : s.owed_len > 0#usize ∧ (s.deferred_mask &&& DEFERRED_OWED) = 0#u8
-  · exact ⟨0#u64, wake_owed_reset mem resetNow.1 resetNow.2, Nat.zero_le _⟩
+  by_cases waits : TcpEffect.chosenOwed s < s.owed_len
+  · exact ⟨0#u64, wake_owed_reset mem waits, Nat.zero_le _⟩
   · obtain ⟨-, _, inv, -⟩ := rel
     obtain ⟨_, -, rows, -⟩ := inv.toRel.witness
     have clockLtFar : s.clock.val < seq.FAR.val := inv.toRel.clock_inv.clock_lt_far
@@ -212,14 +185,8 @@ theorem wake_timer_due {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaw
         ∃ p, planOf mem r = ok p :=
       fun j r hj hr => planOf_total mem laws config key rows ⟨count, counted, hj, hr⟩
     by_cases maskZero : s.deferred_mask = 0#u8
-    · have noOwed : s.owed_len = 0#usize := by
-        by_contra nz
-        have pos : s.owed_len > 0#usize := by
-          have : s.owed_len.val ≠ 0 := fun z => nz (UScalar.eq_of_val_eq z)
-          scalar_tac
-        have freeOwed : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8 := by
-          rw [maskZero]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
-        exact resetNow ⟨pos, freeOwed⟩
+    · have noOwed : s.owed_len = 0#usize :=
+        TcpEffect.owed_none_of_free maskZero (Nat.not_lt.mp waits)
       rw [TcpEffect.Tcp.layer_wake_eq, earliest_spec mem s count noOwed maskZero counted]
       rcases earliest_loop_spec mem laws.rows s count.val count 0#usize seq.FAR (by simp)
           (fun j r _ hj hr _ => planAll j r hj hr) with
@@ -232,13 +199,7 @@ theorem wake_timer_due {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaw
         rw [hend, walkEnd, ite_eq_right (fun hc => hne hc.1)]
         exact ⟨m, rfl, by omega⟩
     · have hmask : (s.deferred_mask != 0#u8) = true := bne_iff_ne.mpr maskZero
-      have notReset : ((s.owed_len > 0#usize) && ((s.deferred_mask &&& DEFERRED_OWED) = 0#u8)) = false := by
-        rw [Bool.and_eq_false_iff]
-        by_cases ho : s.owed_len > 0#usize
-        · right; simp only [decide_eq_false_iff_not]; exact fun h => resetNow ⟨ho, h⟩
-        · left; simp [ho]
-      rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq]
-      simp only [lift, Std.bind_ok, notReset, Bool.false_eq_true, ↓reduceIte, hmask]
+      rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq, ite_eq_right waits, ite_eq_left hmask]
       obtain ⟨w, run, facts⟩ := earliest_deferred_spec mem laws.rows s count counted planAll
         _ ((TcpLayerTopInv.owedLaw laws).as_ref s.owed)
       refine ⟨w, run, ?_⟩

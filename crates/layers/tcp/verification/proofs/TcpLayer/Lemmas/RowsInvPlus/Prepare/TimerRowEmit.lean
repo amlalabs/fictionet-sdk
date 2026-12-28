@@ -615,7 +615,7 @@ theorem timer_row_emit_told
             (hq.put_off_le hci hslot hlive0 hbit)
         · deferred_tw (hq.deferred_timers j r0 hs_old hst0 hbit)
       deferred_owed_imp := fun hm => by
-        rw [hs''_dm] at hm; rw [hs''_ol]; exact hq.deferred_owed_imp hm
+        rw [hs''_dm] at hm; rw [hs''_ol, hs''_da]; exact hq.deferred_owed_imp hm
       deferred_mask_bits := by rw [hs''_dm]; exact hq.deferred_mask_bits
       deferred_at_far := fun hm => by
         rw [hs''_dm] at hm; rw [hs''_da]; exact hq.deferred_at_far hm

@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.NoHangs.MssLeft
 import TcpLayer.Lemmas.NoHangs.Mss.SizeLowered
+import TcpLayer.Lemmas.NoHangs.Prepare.Host.Update
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 import TcpLayer.Lemmas.Timers.Row.Deferred.PrepareRowDeferredFacts
 import TcpLayer.Effect.Icmp.LimitSegmentFrame
@@ -87,7 +88,7 @@ theorem lowered_silentMss_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
   have hrows : s'.rows = back (some row) := by rw [hs', stepped_eq]
   have hclk : s'.clock = effNow s₁ now := by rw [hs', stepped_eq]; rfl
   have howed : s'.owed_len = s₁.owed_len := by rw [hs', stepped_eq]
-  have hmask : s'.deferred_mask = s₁.deferred_mask := by rw [hs', stepped_eq]
+  have hchosen : TcpEffect.chosenOwed s' = TcpEffect.chosenOwed s₁ := by rw [hs', stepped_eq]; rfl
   have hat : s'.deferred_at = s₁.deferred_at := by rw [hs', stepped_eq]
   have hcnt' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows = ok n := by
     rw [hrows]; exact newCount.trans hcnt
@@ -101,8 +102,6 @@ theorem lowered_silentMss_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
     omega
   have hm : marksAt (effAt now s₁) s' = marksAt (effAt now s₁) s₁ := by
     unfold marksAt; rw [hat]
-  have hd' : owedDeferredAt (effAt now s₁) s' ↔ owedDeferredAt (effAt now s₁) s₁ := by
-    unfold owedDeferredAt; rw [hat, hmask]
   -- The row.
   have silentLe := rowSilent_limited_le (effAt now s₁) (marksAt (effAt now s₁) s₁) frame owed
   have mssLt : rowMssLeft row < rowMssLeft c' := by
@@ -114,8 +113,7 @@ theorem lowered_silentMss_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
   have updM := sumRows_update mem s₁.rows s'.rows rowMssLeft n at_ c' row hcnt hcnt' hlt rowRead
     hrow' hother
   unfold nhSilentMss nhSilent mssLeft
-  rw [he, hm, howed]
-  simp only [hd']
+  rw [he, hm, replyPart_congr howed hat hchosen]
   omega
 
 end TcpLayerNoHangs

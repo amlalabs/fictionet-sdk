@@ -1,5 +1,9 @@
 import TcpLayer.Lemmas.Calls.TakeSegSpec.Dispatch
 import TcpLayer.Effect.Tcp.LayerPrepare
+import TcpLayer.Effect.Tcp.WriteChosen
+import TcpLayer.Lemmas.Queue.ChooseFirst
+import TcpLayer.Lemmas.Queue.QueuedBytes
+import TcpLayer.Lemmas.Timers.Reset.SendOfOwedFields
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -330,58 +334,39 @@ theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
           r.header.flags = TcpProtoSpec.Cookie.synAckOnly ∧ r.header.window = 0 ∧
           r.options = [TcpProtoSpec.TcpOption.mss (UInt16.ofNat o.syn_mss.val)] ∧
           0 < (UInt16.ofNat o.syn_mss.val).toNat ∧ r.data = []) := by
-  have hpos_u : s.owed_len > 0#usize := hpos
-  have hm0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by rewrite [DEFERRED_OWED_eq]; decide
+  have clear : s.deferred_mask &&& DEFERRED_OWED = 0#u8 := by
+    rw [hdef]; exact UScalar.eq_of_val_eq (by rw [UScalar.val_and]; simp)
+  have read : TcpLayerTopInv.owedAt lw s 0 =
+      some ((lw.view s.owed).val[s.owed_start.val]'hstart) := by
+    rw [TcpLayerTopInv.owedAt, TcpLayerTopInv.ringAt, Nat.add_zero, Nat.mod_eq_of_lt hstart]
+    exact List.getElem?_eq_getElem hstart
+  generalize (lw.view s.owed).val[s.owed_start.val]'hstart = o at *
+  let chosen : Tcp M Bf Rn Rw Ow :=
+    { s with clock := TcpLayerStepClock.effNow s now, prepared := .Reset }
+  have reply : TcpLayerTopInv.ChosenReply lw chosen o := .first (s := chosen) clear hpos read
   refine ⟨?_, ?_⟩
   · unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake Tcp.earliest
-    simp only [hpos_u, hdef, hm0, lift, bind_ok, decide_true, Bool.true_and, ↓reduceIte]
-  · obtain ⟨o, ho, hov⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hstart)
-    obtain ⟨ip, hip⟩ := TcpLayerHost.send_of_owed_ok o (TcpEffect.wireLen o)
-    have hproto : ip.protocol = 6#u8 := by
-      unfold send_of_owed send_of_with at hip
-      obtain ⟨p, hp⟩ := TcpLayerHost.length_ok (TcpEffect.wireLen o)
-      cases hn : o.ends.network with
-      | V4 _ _ =>
-        rw [hn] at hip
-        simp only [TcpLayerHost.addresses_of_v4, hp, bind_ok] at hip
-        rw [← ok_inj hip]
-        simp [PROTOCOL_eq]
-      | V6 _ _ =>
-        rw [hn] at hip
-        simp only [TcpLayerHost.addresses_of_v6, hp, bind_ok] at hip
-        rw [← ok_inj hip]
-        simp [PROTOCOL_eq]
-    have hots : o.ts_present = false := by rw [hov]; exact hts
-    let s1 : Tcp M Bf Rn Rw Ow :=
-      { s with prepared := .Reset, clock := TcpLayerStepClock.effNow s now }
-    have hclen : Tcp.choose_len mem s now =
-        ok (some (TcpEffect.wireLen o), s1) := by
-      unfold Tcp.choose_len
-      simp only [TcpLayerStepClock.clock_at_eq, bind_ok, TcpLayerStepClock.step_clock_eq,
-        TcpLayerStepClock.stepped_clockAt, TcpLayerStepClock.effNow_clockAt, TcpLayerStepClock.stepped_eq]
-      simp only [hpos_u, hdef, hm0, lw.as_ref, ho, hots, lift, bind_ok, decide_true,
-        Bool.true_or, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, s1,
-        TcpLayerStepClock.stepped_eq, TcpEffect.owed_wire_len_eq]
-    have hprep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
-        ok (some { len := TcpEffect.wireLen o, requested := ip, least := 0#usize }, s1) :=
-      (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr (.reset hclen rfl (lw.as_ref _) ho hip)
-    have hlenv : (TcpEffect.wireLen o).val =
-        (if ((lw.view s.owed).val[s.owed_start.val]'hstart).syn_mss = 0#u16 then 20 else 24) := by
-      rw [TcpEffect.wireLen_val, hots, hov]
-      by_cases m : ((lw.view s.owed).val[s.owed_start.val]'hstart).syn_mss = 0#u16 <;> simp [m]
-    obtain ⟨s2, out', r, hwr, henc, hrst_ok, hcookie⟩ := TcpLayerDispatch.write_reset_rfc lw s1 out sg s_in rep
-      hstart hlen hpos hout hts hseq hack hf ht hlt hrst hrep hports
-    have hreached : Machines.callTime now ≤ s1.clock.val := by
-      show Machines.callTime now ≤ (TcpLayerStepClock.effNow s now).val
-      rw [TcpLayerStepClock.effNow_val]
-      exact Nat.le_max_left _ _
-    have hemit : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s1 now out =
-        ok ({ s2 with prepared := .Nothing }, out') := by
-      unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit Tcp.write_chosen
-      rw [TcpLayerStepClock.step_clock_of_le mem s1 now hreached]
-      simp [s1, hwr]
-    exact ⟨_, s1, hprep, hlenv, hproto, rfl, { s2 with prepared := .Nothing }, out', r, hemit, rfl,
-      henc, hrst_ok, hcookie⟩
+    rw [TcpEffect.Tcp.chosen_owed_eq, bind_ok, TcpEffect.chosenOwed_first clear,
+      ite_eq_left (show 0#usize < s.owed_len from hpos)]
+  · obtain ⟨ip, hip⟩ := TcpLayerHost.send_of_owed_ok o (TcpEffect.wireLen o)
+    have choice := TcpLayerQueue.choose_len_first ⟨hstart, hlen⟩ hpos hdef read now
+    have size : (TcpEffect.wireLen o).val = if o.syn_mss = 0#u16 then 20 else 24 := by
+      rw [TcpEffect.wireLen_val, hts]
+      by_cases none_ : o.syn_mss = 0#u16 <;> simp [none_]
+    obtain ⟨s2, out', r, write, encodes, resets, cookie⟩ := TcpLayerDispatch.write_reset_rfc lw
+      chosen out sg s_in rep hstart hlen (TcpEffect.Tcp.chosen_owed_eq mem chosen) reply.below
+      (TcpEffect.Tcp.owed_at_chosen (s := chosen) ⟨hstart, hlen⟩ reply) hout hts hseq hack hf ht hlt
+      hrst hrep hports
+    refine ⟨_, chosen, (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr (.reset choice rfl
+      (TcpEffect.Tcp.owed_at_chosen (s := chosen) ⟨hstart, hlen⟩ reply) hip), size,
+      (TcpLayerTopTimersReset.send_of_owed_fields o _
+        ((TcpLayerTopInv.wireLen_le o).trans (by decide)) ip hip).2.2.1, rfl,
+      { s2 with prepared := .Nothing }, out', r, ?_, rfl, encodes, resets, cookie⟩
+    show Tcp.write_chosen mem chosen now out = _
+    rw [TcpEffect.Tcp.write_chosen_eq, TcpLayerStepClock.step_clock_of_le mem chosen now
+      (by show _ ≤ (TcpLayerStepClock.effNow s now).val
+          rw [TcpLayerStepClock.effNow_val]; exact Nat.le_max_left _ _), bind_ok]
+    simp only [uncurry_apply_pair, chosen, write, bind_ok]
 
 #print axioms take_dispatch_rfc
 #print axioms prepare_emit_reset_rfc

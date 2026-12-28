@@ -7,6 +7,8 @@ public import FictionetLayerTcp.Groups.conn_COLD_TX
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.PROTOCOL
+public import FictionetLayerTcp.Groups.Tcp_owed_at
+public import FictionetLayerTcp.Groups.Tcp_chosen_owed
 public import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
 public import FictionetLayerTcp.Groups.send_of_owed
 public import FictionetLayerTcp.Groups.tx_ip_fields
@@ -47,10 +49,8 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     match self1.prepared with
     | Prepared.Nothing => ok (none, self1)
     | Prepared.Reset =>
-      let s ←
-        memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
-          self1.owed
-      let o1 ← Slice.index_usize s self1.owed_start
+      let i ← Tcp.chosen_owed memoryMemoryInst self1
+      let o1 ← Tcp.owed_at memoryMemoryInst self1 i
       let requested ← send_of_owed o1 len
       ok (some { len, requested, least := 0#usize }, self1)
     | Prepared.Row «at» =>

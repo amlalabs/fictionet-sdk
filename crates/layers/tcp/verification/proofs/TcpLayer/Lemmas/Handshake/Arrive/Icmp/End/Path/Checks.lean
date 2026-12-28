@@ -306,7 +306,7 @@ theorem path_reduction_queue_to
     { owed_match := ?_
       deferred_rows_sync := ?_
       deferred_row_logged := ?_, deferred_timers := ?_
-      deferred_owed_imp := by rw [deferredMask, owedLen]; exact oldQueue.deferred_owed_imp
+      deferred_owed_imp := by rw [deferredMask, owedLen, deferredAt]; exact oldQueue.deferred_owed_imp
       deferred_mask_bits := by rw [deferredMask]; exact oldQueue.deferred_mask_bits
       deferred_at_far := by rw [deferredMask, deferredAt]; exact oldQueue.deferred_at_far
       reports_owed_sound := ?_

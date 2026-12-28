@@ -631,6 +631,9 @@ public import FictionetLayerTcp.Groups.DEFERRED_ROWS
 public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.Tcp_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.same_ends
+public import FictionetLayerTcp.Groups.place_after
+public import FictionetLayerTcp.Groups.bring_to_front_loop
+public import FictionetLayerTcp.Groups.same_remote_address
 public import FictionetLayerTcp.Groups.ISN_TICK_MICROS
 public import FictionetLayerTcp.Groups.ts_offset
 public import FictionetLayerTcp.Groups.destination_group
@@ -751,6 +754,10 @@ public import FictionetLayerTcp.Groups.Tcp_offer
 public import FictionetLayerTcp.Groups.Tcp_clear_deferred_loop
 public import FictionetLayerTcp.Groups.Tcp_maybe_clear_deferred
 public import FictionetLayerTcp.Groups.Tcp_choose_rows_cold_loop
+public import FictionetLayerTcp.Groups.Tcp_owed_at
+public import FictionetLayerTcp.Groups.Tcp_follows_same_host_loop
+public import FictionetLayerTcp.Groups.Tcp_chosen_owed
+public import FictionetLayerTcp.Groups.Tcp_next_owed_loop
 public import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
 public import FictionetLayerTcp.Groups.Tcp_run_timers_loop
 public import FictionetLayerTcp.Groups.Tcp_waits_below

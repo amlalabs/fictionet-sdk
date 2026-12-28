@@ -1,10 +1,12 @@
 import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
 import Library
+import TcpLayer.Effect.Tcp.ChosenOwed
 
 /-! # `Tcp::prepare`, the one place TCP's proofs read it
 
 `prepare` asks `choose_len` what to send next and gives IP the header for it
-(`PrepareRun`): nothing, the first owed reset, or a segment of the row that was
+(`PrepareRun`): nothing, the first owed reset that was not
+deferred, or a segment of the row that was
 chosen. The tables are left as `choose_len` leaves them.
 
 `Tcp.layer_prepare_eq` states the call as the translation writes it, for the
@@ -32,10 +34,8 @@ theorem Tcp.layer_prepare_eq
         match self1.prepared with
         | Prepared.Nothing => ok (none, self1)
         | Prepared.Reset =>
-          let s ←
-            memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
-              self1.owed
-          let o1 ← Slice.index_usize s self1.owed_start
+          let i ← Tcp.chosen_owed memoryMemoryInst self1
+          let o1 ← Tcp.owed_at memoryMemoryInst self1 i
           let requested ← send_of_owed o1 len
           ok (some { len, requested, least := 0#usize }, self1)
         | Prepared.Row «at» =>
@@ -78,12 +78,11 @@ inductive PrepareRun (before : Tcp M Bf Rn Rw Ow) (now : U64) :
       (chosen : Tcp.choose_len mem before now = ok (some len, after))
       (prepared : after.prepared = .Nothing) :
       PrepareRun before now none after
-  | reset {len : Usize} {after : Tcp M Bf Rn Rw Ow} {owed : Slice Owed} {reply : Owed}
+  | reset {len : Usize} {after : Tcp M Bf Rn Rw Ow} {reply : Owed}
       {requested : fictionet_interface_datagrams.IpSend U32 Unit}
       (chosen : Tcp.choose_len mem before now = ok (some len, after))
       (prepared : after.prepared = .Reset)
-      (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref after.owed = ok owed)
-      (first : Slice.index_usize owed after.owed_start = ok reply)
+      (first : Tcp.owed_at mem after (chosenOwed after) = ok reply)
       (request : send_of_owed reply len = ok requested) :
       PrepareRun before now (some { len, requested, least := 0#usize }) after
   | gone {len at_ : Usize} {after : Tcp M Bf Rn Rw Ow}
@@ -127,12 +126,11 @@ theorem Tcp.prepare_effect (before : Tcp M Bf Rn Rw Ow) (now : U64)
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
         exact .nothing chosen prepared
       | Reset =>
-        simp only [prepared] at run
-        obtain ⟨_, view, run⟩ := Library.bind_ok_inv run
+        simp only [prepared, Tcp.chosen_owed_eq, bind_ok] at run
         obtain ⟨_, first, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, request, run⟩ := Library.bind_ok_inv run
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-        exact .reset chosen prepared view first request
+        exact .reset chosen prepared first request
       | Row at_ =>
         simp only [prepared] at run
         obtain ⟨found, read, run⟩ := Library.bind_ok_inv run
@@ -160,8 +158,8 @@ theorem Tcp.prepare_effect (before : Tcp M Bf Rn Rw Ow) (now : U64)
     cases run with
     | quiet chosen => simp only [chosen, bind_ok, uncurry_apply_pair]
     | nothing chosen prepared => simp only [chosen, bind_ok, uncurry_apply_pair, prepared]
-    | reset chosen prepared view first request =>
-      simp only [chosen, bind_ok, uncurry_apply_pair, prepared, view, first, request]
+    | reset chosen prepared first request =>
+      simp only [chosen, bind_ok, uncurry_apply_pair, prepared, Tcp.chosen_owed_eq, first, request]
     | gone chosen prepared read =>
       simp only [chosen, bind_ok, uncurry_apply_pair, prepared, read]
     | row chosen prepared read fields request =>

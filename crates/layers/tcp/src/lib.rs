@@ -303,7 +303,7 @@ pub(crate) enum Arrived {
 pub(crate) enum Prepared {
     /// None.
     Nothing,
-    /// The first queued control reply.
+    /// The queued control reply `chosen_owed` names.
     Reset,
     /// The segment of the row at this index, built in the host's `built`.
     Row(usize),
@@ -311,8 +311,8 @@ pub(crate) enum Prepared {
 
 /// Bit in `Tcp::deferred_mask`: at least one row has `COLD_DEFERRED` set.
 pub(crate) const DEFERRED_ROWS: u8 = 0x01;
-/// Bit in `Tcp::deferred_mask`: the head closed-port reset in `owed` was
-/// deferred by the layer below at `deferred_at`.
+/// Bit in `Tcp::deferred_mask`: the first reply in `owed`, and the
+/// `owed_behind` after it, were deferred by the layer below at `deferred_at`.
 pub(crate) const DEFERRED_OWED: u8 = 0x02;
 
 /// The host, its rows, and its queued control replies in the arenas `M` names.
@@ -329,6 +329,11 @@ pub struct Tcp<M: Memory> {
     pub(crate) owed_start: usize,
     /// How many.
     pub(crate) owed_len: usize,
+    /// How many of them wait behind the first, with `DEFERRED_OWED` set: the
+    /// layer below has no link address for their peers yet. They hold back no
+    /// reply to another peer (RFC 4861 section 7.2.2: "for each neighbor,
+    /// retain a small queue of packets").
+    pub(crate) owed_behind: usize,
     /// The secret key of the ISN's keyed function `F()` (RFC 6528 section
     /// 3, RFC 9293 section 3.4.1), from the caller's entropy.
     pub(crate) key: [u8; 32],
@@ -378,7 +383,7 @@ pub struct Tcp<M: Memory> {
     /// is chosen by; every other time of TCP's is in whole milliseconds.
     pub(crate) micros: u64,
     /// Fast-path bitmask: `DEFERRED_ROWS` when at least one row was deferred,
-    /// `DEFERRED_OWED` when the head owed reset was deferred at `deferred_at`.
+    /// `DEFERRED_OWED` when the first owed reply was deferred at `deferred_at`.
     pub(crate) deferred_mask: u8,
     /// Timestamp `now` at which outputs were deferred by the layer below.
     pub(crate) deferred_at: u64,
@@ -430,6 +435,7 @@ where
             owed: self.owed.clone(),
             owed_start: self.owed_start,
             owed_len: self.owed_len,
+            owed_behind: self.owed_behind,
             key: self.key,
             cookies: self.cookies,
             cookie_sent_at: self.cookie_sent_at,
@@ -507,6 +513,27 @@ pub(crate) const fn same_ends(a: &Ends, b: &Ends) -> bool {
                 destination: d2,
             },
         ) => (s1 == s2) & (d1 == d2),
+        _ => false,
+    }
+}
+
+/// Brings the reply `nth` after the place `start` of the ring `places` to
+/// `start`. Each one before it moves one place on.
+const fn bring_to_front(places: &mut [Owed], start: usize, nth: usize) {
+    let size = places.len();
+    let mut left = nth;
+    while left > 0 {
+        let from = place_after(start, left, size);
+        left -= 1;
+        places.swap(from, place_after(start, left, size));
+    }
+}
+
+/// Whether two ends have the same remote address.
+const fn same_remote_address(a: &Ends, b: &Ends) -> bool {
+    match (a.network, b.network) {
+        (Network::V4 { destination: a, .. }, Network::V4 { destination: b, .. }) => a == b,
+        (Network::V6 { destination: a, .. }, Network::V6 { destination: b, .. }) => a == b,
         _ => false,
     }
 }
@@ -677,6 +704,13 @@ const fn after(at: usize, size: usize) -> usize {
     if at + 1 < size { at + 1 } else { 0 }
 }
 
+/// The place `nth` after `start` in a ring of `size` places, `nth` at most
+/// `size`.
+const fn place_after(start: usize, nth: usize, size: usize) -> usize {
+    let left = size - start;
+    if nth < left { start + nth } else { nth - left }
+}
+
 /// How many buckets the flow table has (a power of two).
 pub(crate) const FLOW_BUCKETS: usize = 256;
 /// How many rows one bucket names.
@@ -731,6 +765,7 @@ impl<M: Memory> Tcp<M> {
             owed: arenas.owed,
             owed_start: 0,
             owed_len: 0,
+            owed_behind: 0,
             key,
             cookies: None,
             cookie_sent_at: None,
@@ -2074,24 +2109,17 @@ impl<M: Memory> Tcp<M> {
                 self.maybe_clear_deferred(eff);
             }
             if self.owed_len > 0 {
-                if (self.deferred_mask & DEFERRED_OWED) != 0 {
-                    // The layer below answered "later" for the head reply at
-                    // this time: it waits for the time to move on or for
-                    // `unblocked`, as a deferred row does, and only a row's
-                    // segment goes now.
-                    if let Some((at, len)) = self.choose_rows_cold(eff) {
-                        self.prepared = Prepared::Row(at);
-                        return Some(len);
-                    }
-                    // At the clock's ceiling no later time comes to wait
-                    // for: the reply is offered again.
-                    if eff < FAR - 1 {
-                        self.prepared = Prepared::Nothing;
-                        return None;
-                    }
+                if let Some(len) = self.next_owed() {
+                    return Some(len);
                 }
-                self.prepared = Prepared::Reset;
-                return Some(self.owed.as_ref()[self.owed_start].wire_len());
+                // Every owed reply waits, for the time to move on or for
+                // `unblocked`, as a deferred row does: a row's segment goes.
+                if let Some((at, len)) = self.choose_rows_cold(eff) {
+                    self.prepared = Prepared::Row(at);
+                    return Some(len);
+                }
+                // An abort reset the walk put onto `owed` may go.
+                return self.next_owed();
             }
         }
         let count = self.rows.count();
@@ -2120,11 +2148,59 @@ impl<M: Memory> Tcp<M> {
         None
     }
 
-    /// Cold row walk used when the head closed-port reset is deferred at `now`:
-    /// the rows ready to send go while the deferred reset waits. Returns
+    /// Chooses the first owed reply that does not wait: its length. A reply
+    /// to the remote address of an earlier one waits with that one, so those
+    /// to one host leave in the order they were owed.
+    #[cold]
+    #[inline(never)]
+    fn next_owed(&mut self) -> Option<usize> {
+        while self.chosen_owed() < self.owed_len {
+            let nth = self.chosen_owed();
+            if !self.follows_same_host(nth) {
+                self.prepared = Prepared::Reset;
+                return Some(self.owed_at(nth).wire_len());
+            }
+            self.owed_behind = nth;
+        }
+        self.prepared = Prepared::Nothing;
+        None
+    }
+
+    /// The place in the queue, from the first, of the first owed reply that
+    /// was not deferred.
+    const fn chosen_owed(&self) -> usize {
+        if (self.deferred_mask & DEFERRED_OWED) == 0 {
+            0
+        } else {
+            self.owed_behind.saturating_add(1)
+        }
+    }
+
+    /// The owed reply `nth` from the first.
+    fn owed_at(&self, nth: usize) -> &Owed {
+        let places = self.owed.as_ref();
+        &places[place_after(self.owed_start, nth, places.len())]
+    }
+
+    /// Whether one of the owed replies before the `nth` goes to its remote
+    /// address.
+    fn follows_same_host(&self, nth: usize) -> bool {
+        let ends = &self.owed_at(nth).ends;
+        let mut earlier = 0;
+        while earlier < nth {
+            if same_remote_address(&self.owed_at(earlier).ends, ends) {
+                return true;
+            }
+            earlier += 1;
+        }
+        false
+    }
+
+    /// Cold row walk used when every owed reply is deferred at `now`:
+    /// the rows ready to send go while the replies wait. Returns
     /// `Some((row, len))` when a row segment was built, or `None` when no row
     /// has one. A row's abort reset found on the way goes onto `owed`, behind
-    /// the deferred head, and the row is offered once more for its own segment.
+    /// the deferred ones, and the row is offered once more for its own segment.
     #[cold]
     #[inline(never)]
     fn choose_rows_cold(&mut self, now: u64) -> Option<(usize, usize)> {
@@ -2184,7 +2260,7 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// Whether a row or the first owed reset waits for the layer below
+    /// Whether a row or an owed reply waits for the layer below
     /// (`Layer::deferred`).
     #[must_use]
     pub const fn waits_below(&self) -> bool {
@@ -2464,6 +2540,7 @@ impl<M: Memory> Tcp<M> {
             }
             Prepared::Reset => {
                 if now < FAR - 1 {
+                    self.owed_behind = self.chosen_owed();
                     self.deferred_mask |= DEFERRED_OWED;
                     self.deferred_at = now;
                 } else {
@@ -2478,20 +2555,19 @@ impl<M: Memory> Tcp<M> {
         self.prepared = Prepared::Nothing;
     }
 
-    /// The first control reply owed, taken off the queue.
+    /// The control reply `chosen_owed` names, taken off the queue.
     fn take_owed(&mut self) -> Owed {
-        let places = self.owed.as_ref();
+        let nth = self.chosen_owed();
+        let places = self.owed.as_mut();
+        let size = places.len();
+        bring_to_front(places, self.owed_start, nth);
         let owed = places[self.owed_start];
-        self.owed_start = after(self.owed_start, places.len());
+        self.owed_start = after(self.owed_start, size);
         self.owed_len -= 1;
-        self.deferred_mask &= !DEFERRED_OWED;
-        if self.deferred_mask == 0 {
-            self.deferred_at = FAR;
-        }
         owed
     }
 
-    /// Writes the first queued control reply into `out`.
+    /// Writes the queued control reply `chosen_owed` names into `out`.
     #[cold]
     #[inline(never)]
     fn write_reset(&mut self, out: &mut [u8]) {
@@ -2528,7 +2604,7 @@ impl<M: Memory> Tcp<M> {
     pub(crate) fn earliest(&self) -> u64 {
         #[cfg(test)]
         self.assert_flights();
-        if (self.owed_len > 0) & ((self.deferred_mask & DEFERRED_OWED) == 0) {
+        if self.chosen_owed() < self.owed_len {
             return 0;
         }
         if self.deferred_mask != 0 {
@@ -2632,8 +2708,8 @@ impl<M: Memory> Tcp<M> {
                     }
                 } else {
                     // A reset the row owes goes only into a free place of the
-                    // owed ring (`offer_reset`); with the ring full behind its
-                    // deferred head, it waits for the head, as deferred work.
+                    // owed ring (`offer_reset`); with the ring full of deferred
+                    // replies, it waits for a place, as deferred work.
                     if row.owes
                         && ((matches!(row.reset, Reset::Owed { .. }) & ring_free)
                             | !matches!(row.plan(), Planned::Nothing))
@@ -4025,7 +4101,7 @@ impl<M: Memory> Layer for Tcp<M> {
                 }
                 None => return None,
             },
-            Prepared::Reset => send_of_owed(&self.owed.as_ref()[self.owed_start], len),
+            Prepared::Reset => send_of_owed(self.owed_at(self.chosen_owed()), len),
             Prepared::Nothing => return None,
         };
         Some(Header {

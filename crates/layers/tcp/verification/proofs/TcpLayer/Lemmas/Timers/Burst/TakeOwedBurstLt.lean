@@ -354,49 +354,11 @@ theorem retryBurst_lt_of_row_update {s s' : Tcp M Bf Rn Rw Ow} {n at_ : Usize}
 theorem take_owed_burst_lt (s s1 : Tcp M Bf Rn Rw Ow) (owed : Owed)
     (h : Tcp.take_owed mem s = ok (owed, s1)) :
     burst mem s1 < burst mem s := by
-  simp only [TcpEffect.Tcp.take_owed_eq] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨i1, _, h⟩ := bind_ok_inv h
-  obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨hi2_le, hi2_eq⟩ := sub_ok s.owed_len 1#usize i2 hi2
-  split at h
-  · rename_i h0
-    rcases Prod.mk.inj (ok_inj h) with ⟨_, hs1⟩; subst hs1
-    let s1' : Tcp M Bf Rn Rw Ow :=
-      { s with owed_start := i1, owed_len := i2,
-               deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED, deferred_at := seq.FAR }
-    have hL5_le : L5 s1' ≤ L5 s := by
-      unfold L5; dsimp only [s1']; simp [h0]
-    exact burst_lt_of_L2 mem rfl hL5_le (le_refl _) (le_refl _)
-      (by
-        unfold L2
-        change i2.val + sumRows mem s.rows resetBit < s.owed_len.val + sumRows mem s.rows resetBit
-        have : (1#usize).val = 1 := rfl
-        omega)
-  · rcases Prod.mk.inj (ok_inj h) with ⟨_, hs1⟩; subst hs1
-    let s1' : Tcp M Bf Rn Rw Ow :=
-      { s with owed_start := i1, owed_len := i2,
-               deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED }
-    have hL5_le : L5 s1' ≤ L5 s := by
-      unfold L5
-      dsimp only [s1']
-      split
-      · rename_i h1
-        have hdm_ne : s.deferred_mask ≠ 0#u8 := by
-          intro h0; apply h1.1; rw [h0]
-          apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
-        split
-        · exact le_refl _
-        · rename_i hn2; exact absurd ⟨hdm_ne, h1.2⟩ hn2
-      · exact Nat.zero_le _
-    exact burst_lt_of_L2 mem rfl hL5_le (le_refl _) (le_refl _)
-      (by
-        unfold L2
-        change i2.val + sumRows mem s.rows resetBit < s.owed_len.val + sumRows mem s.rows resetBit
-        have : (1#usize).val = 1 := rfl
-        omega)
+  obtain ⟨_, _, len, fewer, rfl⟩ := TcpEffect.Tcp.take_owed_shape h
+  obtain ⟨_, _⟩ := sub_ok s.owed_len 1#usize len fewer
+  refine burst_lt_of_L2 mem rfl le_rfl le_rfl le_rfl ?_
+  unfold L2
+  scalar_tac
 
 theorem offer_reset_burst_and_retry_le
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -832,7 +794,7 @@ theorem unsent_chosen_row_spec
       s''.clock = effNow s now ∧
       s''.rows = back (some (unsentAfterSent (planOccupies s.built.plan) after)) ∧
       s''.owed_len = s.owed_len ∧ s''.deferred_mask = s.deferred_mask ∧
-      s''.deferred_at = s.deferred_at := by
+      s''.deferred_at = s.deferred_at ∧ s''.owed_behind = s.owed_behind := by
   simp only [TcpEffect.Tcp.unsent_chosen_eq] at h
   rw [step_clock_eq, bind_ok] at h; simp only [uncurry_apply_pair] at h
   have hp' : (stepped s now).prepared = Prepared.Row at_ := by unfold stepped; split <;> exact hp
@@ -852,12 +814,13 @@ theorem unsent_chosen_row_spec
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   have hs''_fields : s''.clock = effNow s now ∧ s''.rows = back0 (some restored) ∧
       s''.owed_len = s.owed_len ∧ s''.deferred_mask = s.deferred_mask ∧
-      s''.deferred_at = s.deferred_at := by
+      s''.deferred_at = s.deferred_at ∧ s''.owed_behind = s.owed_behind := by
     have hclk_st : (stepped s now).clock = effNow s now := stepped_clock s now
     have how_st : (stepped s now).owed_len = s.owed_len := by unfold stepped; split <;> rfl
     have hdm_st : (stepped s now).deferred_mask = s.deferred_mask := by unfold stepped; split <;> rfl
     have hda_st : (stepped s now).deferred_at = s.deferred_at := by unfold stepped; split <;> rfl
-    split at h <;> (obtain rfl := ok_inj h; exact ⟨hclk_st, rfl, how_st, hdm_st, hda_st⟩)
+    have hbe_st : (stepped s now).owed_behind = s.owed_behind := by unfold stepped; split <;> rfl
+    split at h <;> (obtain rfl := ok_inj h; exact ⟨hclk_st, rfl, how_st, hdm_st, hda_st, hbe_st⟩)
   exact ⟨back0, c1, hmut0, hc1, hs''_fields⟩
 
 #print axioms take_owed_burst_lt

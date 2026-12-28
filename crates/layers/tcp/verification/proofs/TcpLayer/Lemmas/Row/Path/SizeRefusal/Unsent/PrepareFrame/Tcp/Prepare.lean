@@ -53,9 +53,9 @@ theorem prepare_rel
   | quiet chosen => obtain ⟨t₁, run, path⟩ := step chosen; exact ⟨t₁, .quiet run, path⟩
   | nothing chosen prepared =>
     obtain ⟨t₁, run, path⟩ := step chosen; exact ⟨t₁, .nothing run prepared, path⟩
-  | reset chosen prepared view first request =>
+  | reset chosen prepared first request =>
     obtain ⟨t₁, run, path⟩ := step chosen
-    exact ⟨t₁, .reset run prepared view first request, path⟩
+    exact ⟨t₁, .reset run prepared ((TcpEffect.Tcp.owed_at_congr mem rfl rfl _).trans first) request, path⟩
   | gone chosen prepared read =>
     obtain ⟨t₁, run, path⟩ := step chosen
     exact ⟨t₁, .gone run prepared (path.row _ _ read), path⟩

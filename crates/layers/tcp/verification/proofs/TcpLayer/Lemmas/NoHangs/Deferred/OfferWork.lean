@@ -68,7 +68,7 @@ theorem offer_coldOwes (laws : TcpStorageLaws mem)
         have hc_s0 : coldOwes mem s0 ≤ coldOwes mem s :=
           coldOwes_back_le mem hRows hcnt hat hmut0 rfl (le_refl _)
         have hb_s0 : retryBurst mem s0 ≤ retryBurst mem s :=
-          (WorkLe.of_row mem (s' := s0) hRows hcnt hat hmut0 rfl rfl rfl rfl rfl (.refl _ row)).le
+          (WorkLe.of_row mem (s' := s0) hRows hcnt hat hmut0 rfl rfl rfl rfl rfl rfl (.refl _ row)).le
         -- The tick.
         obtain ⟨o1, back1, hrow1, hmut1⟩ := hRows.1 s0.rows at_
         rw [hrow_s0] at hrow1
@@ -122,7 +122,7 @@ theorem offer_work_le (laws : TcpStorageLaws mem)
     (h : Tcp.offer mem s at_ (TcpLayerStepClock.clockAt now) = ok (o, s1)) :
     WorkLe mem s1 s := by
   obtain ⟨_, hb, _⟩ := offer_burst_le mem laws s s1 at_ n now o hcnt hat hwf_at h
-  exact WorkLe.of_step mem hb (TcpLayerColdWalk.offer_frame mem s at_ _ o s1 h).mask
+  exact WorkLe.of_step mem hb (TcpLayerColdWalk.offer_frame mem s at_ _ o s1 h).chosen.symm.le
     (offer_coldOwes mem laws s s1 at_ n now o hcnt hat hwf_at h)
 
 end TcpLayerNoHangs

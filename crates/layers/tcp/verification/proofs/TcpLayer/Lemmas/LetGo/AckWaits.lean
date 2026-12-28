@@ -82,8 +82,8 @@ theorem wake_in_time (rows : RowsInv mem laws config key cookieKey deviceMtu s c
       have : s.owed_len.val ≠ 0 := fun e => reset (UScalar.eq_of_val_eq e)
       change (0#usize).val < s.owed_len.val
       simp; omega
-    simp only [TcpEffect.Tcp.earliest_eq, lift, bind_ok, free, some_] at run
-    simpa using (TcpLayerScoreboard.ok_inj (by simpa using run)).symm
+    rw [TcpEffect.Tcp.earliest_eq, TcpEffect.chosenOwed_first (s := s) (by rw [free]; simp), ite_eq_left some_] at run
+    simpa using (TcpLayerScoreboard.ok_inj run).symm
 
 /-- With nothing put off, a `prepare` that has no segment leaves no ACK 500 ms late. -/
 theorem none_late (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)

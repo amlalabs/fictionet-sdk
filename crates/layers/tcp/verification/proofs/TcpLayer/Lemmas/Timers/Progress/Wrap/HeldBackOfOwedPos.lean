@@ -5,16 +5,19 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Deferred.UnblockedStep
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
-import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareFullDeferredOwedResetStep
+import TcpLayer.Lemmas.Queue.ChosenEntry
+import TcpLayer.Lemmas.Timers.Deferred.Settled
+import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareOfRowOffersWhenEmpty
+import TcpLayer.Effect.Tcp.ChooseOwing
 import TcpLayer.Effect.Tcp.Constants
 
 /-! # A host with owed replies holds an output back
 
 With a reply owed (`0 < owed_len`), `unblocked` clears every deferral and
-`prepare` then answers the head of the owed queue: the host owes the layer
+`prepare` then answers the first reply of the owed queue: the host owes the layer
 below an output that only the layer below's "later" holds back
-(`HeldBack`). When the head reply was deferred at this time, `prepare`
-itself answers `none` (the reply waits for the next time or `unblocked`),
+(`HeldBack`). When every reply was deferred at this time, `prepare`
+itself answers `none` (they wait for the next time or `unblocked`),
 so an arrival that finds the owed ring full may only rely on
 `OwesPrepare ∨ HeldBack`. -/
 
@@ -35,7 +38,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
-/-- With a reply owed, `unblocked` then `prepare` answers the owed head. -/
+/-- With a reply owed, `unblocked` then `prepare` answers the first reply. -/
 theorem held_back_of_owed_pos
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
@@ -43,7 +46,7 @@ theorem held_back_of_owed_pos
     (hpos : 0 < s.owed_len.val) :
     HeldBack (tcpTakes mem) s now := by
   obtain ⟨s₁, hu, rel₁⟩ := TcpLayerTopTimersDeferred.unblocked_step hRel
-  have hfields : s₁.owed_len = s.owed_len ∧ s₁.deferred_mask = 0#u8 := by
+  obtain ⟨owing, idle⟩ : 0 < s₁.owed_len.val ∧ s₁.deferred_mask = 0#u8 := by
     rw [TcpLayerTopTimersDeferred.unblocked_spec] at hu
     split at hu
     · obtain ⟨_, _, hRows, _, _⟩ := hRel.witness
@@ -52,25 +55,31 @@ theorem held_back_of_owed_pos
         TcpLayerTopTimersDeferred.clear_deferred_spec mem laws.rows s (fun _ => ⟨count, hcnt⟩)
       rw [hc] at hu
       obtain rfl := ok_inj hu
-      exact ⟨rfl, rfl⟩
+      exact ⟨hpos, rfl⟩
     · rename_i hz
       obtain rfl := ok_inj hu
-      refine ⟨rfl, ?_⟩
-      by_contra hne
-      exact hz (bne_iff_ne.mpr hne)
-  have hpos₁ : 0 < s₁.owed_len.val := by rw [hfields.1]; exact hpos
-  have hclear : (s₁.deferred_mask &&& DEFERRED_OWED) = 0#u8 := by
-    rw [hfields.2]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]
-    change (0 &&& DEFERRED_OWED.val) = 0; simp
-  obtain ⟨_, _, _, -, -, -, -, -, -, -, -, hprep⟩ :=
-    prepare_owed_reset_spec mem now rel₁ hpos₁ (Or.inl hclear)
-  exact ⟨s₁, hu, _, _, hprep⟩
+      exact ⟨hpos, Classical.not_not.mp fun set_ => hz (bne_iff_ne.mpr set_)⟩
+  obtain ⟨_, _, rows, _, _⟩ := rel₁.witness
+  obtain ⟨count, counted, _⟩ := rows.count_ok
+  obtain ⟨s₂, -, shape, native⟩ :=
+    TcpLayerTopTimersDeferred.choose_len_owing laws.rows now owing counted
+  have ring := rel₁.clock_inv.owed_ring
+  obtain ⟨ring₂, owing₂, idle₂⟩ : OwedRing (owedLaw laws) s₂ ∧ 0 < s₂.owed_len.val ∧
+      s₂.deferred_mask = 0#u8 := by
+    rcases shape with ⟨rfl, -⟩ | ⟨-, _, rfl⟩
+    · exact ⟨⟨ring.start_lt, ring.len_le⟩, owing, idle⟩
+    · exact ⟨⟨ring.start_lt, ring.len_le⟩, owing, rfl⟩
+  obtain ⟨_, read⟩ := ring₂.some 0
+  rw [TcpEffect.Tcp.chooseOwing_first ring₂ owing₂
+    (by rw [idle₂]; exact UScalar.eq_of_val_eq (by rw [UScalar.val_and]; simp)) read] at native
+  obtain ⟨_, run, -⟩ := prepare_some_of_choose_len mem now _ rel₁ native
+  exact ⟨s₁, hu, _, _, run⟩
 
 #print axioms held_back_of_owed_pos
 
 /-- Whenever `0 < s.owed_len.val` in a `TcpTopRel` state and `Layer.prepare` is total at
 `(s, now)`, the host owes an output (`OwesPrepare`) or holds one back that `unblocked`
-releases (`HeldBack`, when the head reply was deferred at this time). -/
+releases (`HeldBack`, when every reply was deferred at this time). -/
 theorem owes_prepare_of_owed_pos_of_prepare_total
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)

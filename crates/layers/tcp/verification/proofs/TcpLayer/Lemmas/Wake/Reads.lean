@@ -28,12 +28,13 @@ variable {M B G C O : Type} {tcp : memory.Memory M B G C O}
 
 local notation "rowOps" => tcp.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
-/-- What the deadline reads of a host beside its rows is the same: the resets it owes, whether something is
-put off, and then the time of that and the clock. With nothing put off it reads of the clock only whether it is
-in the last half of its range. -/
+/-- What the deadline reads of a host beside its rows is the same: the resets it owes, which of them it chooses,
+whether something is put off, and then the time of that and the clock. With nothing put off it
+reads of the clock only whether it is in the last half of its range. -/
 structure SameWakeFields (host other : Tcp M B G C O) : Prop where
   owed : other.owed = host.owed
   owed_len : other.owed_len = host.owed_len
+  chosen : TcpEffect.chosenOwed other = TcpEffect.chosenOwed host
   mask : other.deferred_mask = host.deferred_mask
   put_off : host.deferred_mask ≠ 0#u8 → other.deferred_at = host.deferred_at ∧ other.clock = host.clock
   late : seq.FAR.val / 2 ≤ other.clock.val ↔ seq.FAR.val / 2 ≤ host.clock.val
@@ -160,7 +161,7 @@ theorem earliest_reads {host other : Tcp M B G C O}
     Tcp.earliest tcp host = Tcp.earliest tcp other := by
   have walked := walk_reads rows same
   unfold walk at walked
-  simp only [TcpEffect.Tcp.earliest_eq, rows.1, walked, same.owed_len, same.mask]
+  simp only [TcpEffect.Tcp.earliest_eq, rows.1, walked, same.owed_len, same.chosen, same.mask]
   by_cases some_ : host.deferred_mask = 0#u8
   · simp only [some_, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
   · rw [earliest_deferred_reads rows same some_]

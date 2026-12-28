@@ -24,6 +24,7 @@ public import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerTakesAUpData
 public import FictionetLayerTcpCounted.Tcp_arrive_slow
 public import FictionetLayerTcpCounted.Tcp_choose_len_loop0
 public import FictionetLayerTcpCounted.Tcp_choose_rows_cold_loop
+public import FictionetLayerTcpCounted.Tcp_chosen_owed
 public import FictionetLayerTcpCounted.Tcp_clear_deferred_loop
 public import FictionetLayerTcpCounted.Tcp_connect_conflicts_loop
 public import FictionetLayerTcpCounted.Tcp_connection_loop
@@ -38,6 +39,7 @@ public import FictionetLayerTcpCounted.Tcp_find_for_with_loop
 public import FictionetLayerTcpCounted.Tcp_find_in_flows_loop
 public import FictionetLayerTcpCounted.Tcp_flow_holds
 public import FictionetLayerTcpCounted.Tcp_flush_row_reset
+public import FictionetLayerTcpCounted.Tcp_follows_same_host_loop
 public import FictionetLayerTcpCounted.Tcp_host_abort
 public import FictionetLayerTcpCounted.Tcp_host_call
 public import FictionetLayerTcpCounted.Tcp_host_close
@@ -50,10 +52,12 @@ public import FictionetLayerTcpCounted.Tcp_host_set
 public import FictionetLayerTcpCounted.Tcp_host_status
 public import FictionetLayerTcpCounted.Tcp_maybe_clear_deferred
 public import FictionetLayerTcpCounted.Tcp_new
+public import FictionetLayerTcpCounted.Tcp_next_owed_loop
 public import FictionetLayerTcpCounted.Tcp_offer
 public import FictionetLayerTcpCounted.Tcp_offer_after_tick
 public import FictionetLayerTcpCounted.Tcp_offer_reset
 public import FictionetLayerTcpCounted.Tcp_owe_with_ts
+public import FictionetLayerTcpCounted.Tcp_owed_at
 public import FictionetLayerTcpCounted.Tcp_owed_matches_ends_loop
 public import FictionetLayerTcpCounted.Tcp_persistent_listener_slot_loop
 public import FictionetLayerTcpCounted.Tcp_prepared_is_row
@@ -231,6 +235,7 @@ public import FictionetLayerTcpCounted.be32
 public import FictionetLayerTcpCounted.bound_of
 public import FictionetLayerTcpCounted.bound_to
 public import FictionetLayerTcpCounted.bound_to_peer
+public import FictionetLayerTcpCounted.bring_to_front_loop
 public import FictionetLayerTcpCounted.congestion_CSS_ROUNDS
 public import FictionetLayerTcpCounted.congestion_Congestion_lowered_after_syn
 public import FictionetLayerTcpCounted.congestion_Congestion_lowered_before_data
@@ -458,6 +463,7 @@ public import FictionetLayerTcpCounted.output_segment_or_nothing
 public import FictionetLayerTcpCounted.output_shift_for_loop
 public import FictionetLayerTcpCounted.output_timer_resent
 public import FictionetLayerTcpCounted.output_used_contains
+public import FictionetLayerTcpCounted.place_after
 public import FictionetLayerTcpCounted.ring_Ring_capacity
 public import FictionetLayerTcpCounted.ring_Ring_clear
 public import FictionetLayerTcpCounted.ring_Ring_commit
@@ -472,6 +478,7 @@ public import FictionetLayerTcpCounted.ring_Ring_write
 public import FictionetLayerTcpCounted.ring_Ring_write_at
 public import FictionetLayerTcpCounted.ring_wrap
 public import FictionetLayerTcpCounted.same_ends
+public import FictionetLayerTcpCounted.same_remote_address
 public import FictionetLayerTcpCounted.seat_syn_iss
 public import FictionetLayerTcpCounted.send_of_owed
 public import FictionetLayerTcpCounted.seq_FAR

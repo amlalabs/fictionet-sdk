@@ -66,8 +66,9 @@ theorem settle {at_ : Usize} {settled : Bool} (run : Tcp.settle mem s at_ = ok (
 theorem prepare {offer} (run : (tcpTakes mem).LayerInst.prepare s now = ok (offer, s')) : PutOffOnly mem t Q s' :=
   put.kept (prepare_kept laws put.counted.choose_spec run (.refl _))
 
-theorem emit {out out' : Slice U8} (run : (tcpTakes mem).LayerInst.emit s now out = ok (s', out')) :
-    PutOffOnly mem t Q s' := put.kept (emit_kept laws (.refl _) run)
+theorem emit {before : U64} {who network tos} (offers : Offers mem before who network tos s) {out out' : Slice U8}
+    (run : (tcpTakes mem).LayerInst.emit s now out = ok (s', out')) : PutOffOnly mem t Q s' :=
+  emit_keeps (fun kept put => put.kept kept) laws (fun reset {_ _ _} => taken offers reset) put run
 
 theorem waiting_for_v6 {hop : U128} (run : (tcpTakes mem).LayerInst.waiting_for_v6 s hop = ok s') :
     PutOffOnly mem t Q s' := put.kept (.of_waiting laws (.refl _) run)
@@ -86,7 +87,8 @@ theorem unsent {who network tos} (offers : Offers mem now who network tos s) {wh
     (holds : why = .Arguments ∨ why = .NoRoute → Machines.callTime now ≤ t → who = none → Q who network tos)
     (run : (tcpTakes mem).LayerInst.unsent s now why = ok s') :
     PutOffOnly mem t Q s' :=
-  (unsent_kept laws (.refl _) run).elim put.kept fun ⟨none_, row, put_⟩ =>
+  (unsent_keeps (fun kept put => put.kept kept) laws (fun reset {_ _ _} => taken offers reset) put run).elim id
+    fun ⟨none_, row, put_⟩ =>
     TcpLayerLetGo.deferred_chosen_put_off laws put offers
       (fun past => holds none_ past (offers.of_row row)) put_
 

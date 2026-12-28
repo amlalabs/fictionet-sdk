@@ -1,6 +1,7 @@
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
 import TcpLayer.Effect.Tcp.TakeGeneralLesson
+import TcpLayer.Effect.Tcp.TakeOwed
 import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ChooseRowsCold
 import TcpLayer.Effect.Tcp.Offer
@@ -66,9 +67,8 @@ private theorem tcp_take_owed_keeps_too_big
     {t t' : fictionet_layer_tcp.Tcp TM B G C O} {ow : fictionet_layer_tcp.Owed}
     (h : fictionet_layer_tcp.Tcp.take_owed mem t = ok (ow, t')) :
     t'.too_big = t.too_big := by
-  unfold fictionet_layer_tcp.Tcp.take_owed at h
-  pop h; pop h; pop h; pop h; pop h; pop h
-  split at h <;> (cases (Library.ok_pair_inj h).2; rfl)
+  obtain ⟨_, _, _, -, rfl⟩ := TcpEffect.Tcp.take_owed_shape h
+  rfl
 
 private theorem tcp_owe_with_ts_keeps_too_big
     (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
@@ -280,6 +280,13 @@ private theorem tcp_choose_len_loop1_keeps_too_big
           · exact (ih _ _ _ res hrun).trans htb
       · exact (ih _ _ _ res hrun).trans htb
 
+private theorem tcp_choose_owing_keeps_too_big
+    (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
+    {t t' : fictionet_layer_tcp.Tcp TM B G C O} {now : U64} {o : Option Usize}
+    (h : TcpEffect.Tcp.chooseOwing mem t now = ok (o, t')) : t'.too_big = t.too_big :=
+  (TcpEffect.Tcp.chooseOwing_run h).keeps (P := fun s => s.too_big = t.too_big) (fun _ _ _ _ kept => kept)
+    (fun _ _ _ kept _ _ walk => (tcp_choose_rows_cold_keeps_too_big mem walk).trans kept) rfl
+
 private theorem tcp_choose_len_keeps_too_big
     (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
     {t t' : fictionet_layer_tcp.Tcp TM B G C O} {now : U64} {o : Option Usize}
@@ -297,17 +304,7 @@ private theorem tcp_choose_len_keeps_too_big
       · exact (tcp_maybe_clear_deferred_keeps_too_big mem hdef).trans htb1
       · cases Library.ok_inj hdef; exact htb1
     split at h
-    · pop h; split at h
-      · obtain ⟨⟨oc, s3⟩, hcold, h⟩ := Library.bind_ok_inv h
-        simp only [Std.uncurry_apply_pair] at h
-        have htb3 := (tcp_choose_rows_cold_keeps_too_big mem hcold).trans htb2
-        cases oc with
-        | some _ => cases (Library.ok_pair_inj h).2; exact htb3
-        | none =>
-          pop h; split at h
-          · cases (Library.ok_pair_inj h).2; exact htb3
-          · pop h; pop h; pop h; cases (Library.ok_pair_inj h).2; exact htb3
-      · pop h; pop h; pop h; cases (Library.ok_pair_inj h).2; exact htb2
+    · exact (tcp_choose_owing_keeps_too_big mem h).trans htb2
     · pop h; split at h
       · obtain ⟨start, _, h⟩ := Library.bind_ok_inv h
         unfold TcpEffect.Tcp.chooseLenWalk₀ TcpEffect.Tcp.readChooseLen at h
@@ -410,7 +407,7 @@ theorem tcp_deferred_keeps_too_big
   | Nothing => simp only [hprep] at h; cases Library.ok_inj h; exact htb1
   | Reset =>
     simp only [hprep] at h; pop h; split at h
-    · pop h; cases Library.ok_inj h; exact htb1
+    · pop h; pop h; cases Library.ok_inj h; exact htb1
     · obtain ⟨⟨_, s2⟩, htake, h⟩ := Library.bind_ok_inv h
       simp only [Std.uncurry_apply_pair] at h
       cases Library.ok_inj h

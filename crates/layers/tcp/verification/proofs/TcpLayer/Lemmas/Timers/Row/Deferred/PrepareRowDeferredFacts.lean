@@ -91,51 +91,18 @@ private theorem choose_len_row_deferred_facts
         exact ⟨stepped_clock s now, hst_owed, fun hn => absurd hdm0 hn, by rw [hst_rows]; exact hcnt⟩
     obtain ⟨hs2_clk, _, hs2_da, hs2_cnt⟩ := hs2_fields
     by_cases how : s2.owed_len > 0#usize
-    · simp only [how, ↓reduceIte, lift, bind_ok] at hcl
-      by_cases hdo : ((s2.deferred_mask &&& DEFERRED_OWED) != 0#u8) = true
-      · simp only [hdo, ↓reduceIte] at hcl
-        obtain ⟨⟨oc, s3⟩, hcold, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
-        simp only [TcpEffect.Tcp.choose_rows_cold_eq] at hcold
-        rw [hs2_cnt, bind_ok] at hcold
-        obtain ⟨at0, hat0, hcold⟩ := bind_ok_inv hcold
-        have hat0_lt : 0 < count.val → at0.val < count.val := by
-          intro hpos
-          split at hat0
-          · rename_i hlt; obtain rfl := ok_inj hat0; exact hlt
-          · obtain rfl := ok_inj hat0; exact hpos
-        cases oc with
-        | none =>
-          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-          split at hcl
-          · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-            cases hprep
-          · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-            obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-            obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-            cases hprep
-        | some p =>
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-          obtain rfl := Prepared.Row.inj hprep
-          obtain ⟨hridx_lt, hclk3, hdm3, hda3, c, hc, hlive, hnow, hseat⟩ :=
-            choose_rows_cold_loop_row_deferred_facts mem hRows count.val s2 s3
-              (effNow s now) count at0 0#usize (some p) (by simp) hat0_lt
-              (by
-                have hlt := TcpLayerStepClock.effNow_lt_far s now hfar
-                have hmax : U64.max = 18446744073709551615 := U64.max_eq
-                have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
-                rw [TcpLayerStepClock.clockAt_of_lt _ (by omega)]; exact hcold) p.1 p.2 rfl
-          have heff_s2 : effNow s2 (effNow s now) = effNow s now :=
-            effNow_self_of_clock_eq s2 (effNow s now) hs2_clk
-          rw [heff_s2] at hclk3 hnow
-          exact ⟨hridx_lt, hclk3, fun hne => hda3.trans (hs2_da (hdm3 ▸ hne)), c, hc, hlive, hnow, hseat⟩
-      · have hdo_f : ((s2.deferred_mask &&& DEFERRED_OWED) != 0#u8) = false := Bool.eq_false_iff.mpr hdo
-        simp only [hdo_f, Bool.false_eq_true, ↓reduceIte] at hcl
-        obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-        obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
-        obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-        cases hprep
+    · rw [ite_eq_left how] at hcl
+      obtain ⟨behind, _, s3, -, rfl, hcold⟩ := (TcpEffect.Tcp.chooseOwing_run hcl).of_row hprep
+      obtain ⟨at0, hat0_lt, hcold⟩ := TcpLayerColdWalk.of_run (by exact hs2_cnt) hcold
+      rw [← TcpLayerStepClock.clockAt_effNow now hfar] at hcold
+      obtain ⟨hridx_lt, hclk3, hdm3, hda3, c, hc, hlive, hnow, hseat⟩ :=
+        choose_rows_cold_loop_row_deferred_facts mem hRows count.val _ s3
+          (effNow s now) count at0 0#usize _ (by simp) hat0_lt hcold ridx _ rfl
+      have heff_s2 := effNow_self_of_clock_eq
+        ({ s2 with owed_behind := behind, prepared := .Nothing } : Tcp M Bf Rn Rw Ow)
+        (effNow s now) hs2_clk
+      rw [heff_s2] at hclk3 hnow
+      exact ⟨hridx_lt, hclk3, fun hne => hda3.trans (hs2_da (hdm3 ▸ hne)), c, hc, hlive, hnow, hseat⟩
     · simp only [how, ↓reduceIte, hs2_cnt, bind_ok] at hcl
       split at hcl
       · rename_i hpos

@@ -247,10 +247,10 @@ fn a_first_syn_goes_or_is_put_off() {
     }
 }
 
-/// The first reset put off holds the ones after it, the reset of an ABORT too, while
-/// the segments of connections go.
+/// A reset put off holds the later ones to the same host, the reset of an ABORT too,
+/// while the segments of connections go.
 #[test]
-fn the_first_reset_put_off_holds_the_rest() {
+fn a_reset_put_off_holds_those_to_the_same_host() {
     let mut rig = Rig::new(60_000);
     stray(&mut rig.a, rig.now);
     rig.put_off();

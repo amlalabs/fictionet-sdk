@@ -70,13 +70,27 @@ theorem walk1_rel
       obtain ⟨h1, h2⟩ := walk_step hs hc ‹_› ‹_› ‹_› hn
       exact ih _ _ _ _ _ hs h1 h2 (by rows_close)
 
+theorem next_owed_rel {at_ : Usize} {pm : U64} (s : Tcp M Bf Rn Rw Ow) (t' : Rw)
+    (hP : RowsPath mem at_ pm s.rows t') :
+    RelOk (PairR mem at_ pm) (Tcp.next_owed mem s) (Tcp.next_owed mem { s with rows := t' }) := by
+  rintro ⟨answer, asked⟩ run
+  have same : asked.rows = s.rows := by cases TcpEffect.Tcp.next_owed_run run <;> rfl
+  exact ⟨_, TcpEffect.Tcp.next_owed_rows t' run, rfl, rfl, by dsimp only; rwa [same]⟩
+
+macro_rules
+  | `(tactic| rel_bind $mm $ix $pm) => `(tactic|
+      ((refine relOk_bind_pairR $mm (next_owed_rel (at_ := $ix) (pm := $pm) $mm _ _ ?_)
+          (fun _ _ _ _ => ?_)); rows_close))
+
 theorem choose_len_rel
     (lawful : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {at_ : Usize} {pm : U64} (s : Tcp M Bf Rn Rw Ow) (t' : Rw) (hP : RowsPath mem at_ pm s.rows t')
     (now : U64) :
     RelOk (PairR mem at_ pm) (Tcp.choose_len mem s now) (Tcp.choose_len mem { s with rows := t' } now) := by
   rw [TcpEffect.Tcp.choose_len_eq, TcpEffect.Tcp.choose_len_eq]
+  simp only [TcpEffect.Tcp.chooseOwing]
   rel_run mem at_ pm
+  any_goals exact next_owed_rel mem _ _ (by rows_close)
   all_goals
     have hs := TcpEffect.Tcp.chooseLenStart_lt ‹_› ‹_›
     first

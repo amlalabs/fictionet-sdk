@@ -212,27 +212,7 @@ theorem TcpHostIdle.prepare (law : RowsLawful rowOps) {host next : Tcp TM B G C 
       simp only [uncurry_apply_pair]
       rw [ite_eq_left (by simp [mask]), TcpEffect.Tcp.maybe_clear_deferred_eq]
       have walk {mid : Tcp TM B G C O} (midIdle : TcpHostIdle mem mid) (midCount : (rowOps).count mid.rows = ok count) :
-          ∃ out, (if mid.owed_len > 0#usize then do
-              let i ← lift (mid.deferred_mask &&& DEFERRED_OWED)
-              if i != 0#u8 then do
-                let (o, self3) ← Tcp.choose_rows_cold mem mid eff
-                match o with
-                | none =>
-                  let i1 ← seq.FAR - 1#u64
-                  if eff < i1 then ok (none, { self3 with prepared := Prepared.Nothing })
-                  else
-                    let s ← mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self3.owed
-                    let o1 ← Slice.index_usize s self3.owed_start
-                    let i2 ← Owed.wire_len o1
-                    ok (some i2, { self3 with prepared := Prepared.Reset })
-                | some p =>
-                  let (at_, len) := p
-                  ok (some len, { self3 with prepared := Prepared.Row at_ })
-              else
-                let s ← mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref mid.owed
-                let o ← Slice.index_usize s mid.owed_start
-                let i1 ← Owed.wire_len o
-                ok (some i1, { mid with prepared := Prepared.Reset })
+          ∃ out, (if mid.owed_len > 0#usize then TcpEffect.Tcp.chooseOwing mem mid eff
             else do
               let count ← (rowOps).count mid.rows
               if count > 0#usize then

@@ -20,12 +20,6 @@ namespace TcpLayerLetGo
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {t : Nat}
   {Q : Option Owed → fictionet_proto_tcp.segment.Network → U8 → Prop} {s s' : Tcp M Bf Rn Rw Ow}
 
-/-- A row put off leaves the flag of the reset. -/
-private theorem owed_after_row (mask : U8) : ((mask ||| DEFERRED_ROWS) &&& DEFERRED_OWED) = mask &&& DEFERRED_OWED := by
-  rw [UScalar.eq_equiv_bv_eq, DEFERRED_ROWS_eq, DEFERRED_OWED_eq]
-  simp only [UScalar.bv_and, UScalar.bv_or]
-  exact (by decide : ∀ bits : BitVec 8, ((bits ||| 1#8) &&& 2#8) = bits &&& 2#8) mask.bv
-
 private theorem armed_path {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {row out : conn.Conn B E} {plan : output.Plan} {now : U64}
@@ -54,6 +48,9 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
       row.incarnation.state ≠ .Listen ∧ Q none row.incarnation.ends.network (rowTos row) :=
     have on := offers.known read marked
     put.rows ⟨on, time on ▸ now_, now_ ▸ TcpLayerStepClock.clock_le_effNow s now⟩ read marked
+  have reset (now_ : (TcpLayerStepClock.effNow s now).val = t) (on : s.deferred_mask &&& DEFERRED_OWED ≠ 0#u8) :
+      ∃ owed, FirstOwed mem s owed ∧ Q (some owed) owed.ends.network owed.tos :=
+    put.reset on ⟨mask_of_owed on, time (mask_of_owed on) ▸ now_, now_ ▸ TcpLayerStepClock.clock_le_effNow s now⟩
   have holds (now_ : (TcpLayerStepClock.effNow s now).val = t) :=
     holds (by rw [TcpLayerStepClock.effNow_val] at now_; omega)
   rw [TcpEffect.Tcp.deferred_chosen_eq, TcpLayerStepClock.step_clock_eq, bind_ok, TcpLayerStepClock.stepped_eq] at run
@@ -63,17 +60,19 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
   · exact asks.elim
   · obtain ⟨far, -, run⟩ := Library.bind_ok_inv run
     split at run
-    · obtain ⟨_, or_, run⟩ := Library.bind_ok_inv run
-      obtain rfl := Library.ok_inj or_
+    · obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
       obtain rfl := Library.ok_inj run
-      obtain ⟨owed, first, rfl, rfl, rfl⟩ := asks
-      exact ⟨put.counted, fun now_ _ _ => still now_.2.1, fun _ now_ => ⟨owed, first, holds now_.2.1⟩,
-        ⟨put.plain.rows, put.plain.owed⟩⟩
+      obtain ⟨owed, chosen, rfl, rfl, rfl⟩ := asks
+      refine ⟨put.counted, fun now_ _ _ => still now_.2.1, fun _ now_ => ?_, ⟨put.plain.rows, put.plain.owed⟩⟩
+      by_cases clear : s.deferred_mask &&& DEFERRED_OWED = 0#u8
+      · exact ⟨owed, chosen.first clear, holds now_.2.1⟩
+      · exact reset now_.2.1 clear
     · obtain ⟨⟨_, taken⟩, take, run⟩ := Library.bind_ok_inv run
       obtain rfl := Library.ok_inj run
-      have stepped : HostKept mem s { s with clock := TcpLayerStepClock.effNow s now } :=
-        (HostKept.refl s).of_frame (.refl _)
-      exact put.kept ((take_owed_kept stepped take).of_frame (.refl _))
+      have stepped : PutOffOnly mem t Q { s with clock := TcpLayerStepClock.effNow s now } :=
+        put.kept ((HostKept.refl s).of_frame (.refl _))
+      exact (stepped.taken offers prepared take).kept ((HostKept.refl _).of_frame (.refl _))
   · next at_ =>
     obtain ⟨row, read, connects, rfl, rfl, rfl⟩ := asks
     obtain ⟨⟨slot, back⟩, edit, run⟩ := Library.bind_ok_inv run
@@ -111,12 +110,10 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
     obtain rfl := Library.ok_inj mask
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-    have reset (now_ : (TcpLayerStepClock.effNow s now).val = t) : ((s.deferred_mask ||| DEFERRED_ROWS) &&& DEFERRED_OWED) ≠ 0#u8 →
-        ∃ owed, FirstOwed mem s owed ∧ Q (some owed) owed.ends.network owed.tos := fun on => by
-      rw [owed_after_row] at on
-      exact put.reset on ⟨mask_of_owed on, time (mask_of_owed on) ▸ now_, now_ ▸ TcpLayerStepClock.clock_le_effNow s now⟩
     split at run <;> (obtain rfl := Library.ok_inj run
-                      exact ⟨put.counted.imp fun _ => (tables ▸ count_some laws edit _).trans, fun now_ => rows now_.2.1, fun on now_ => reset now_.2.1 on,
+                      exact ⟨put.counted.imp fun _ => (tables ▸ count_some laws edit _).trans,
+                        fun now_ => rows now_.2.1,
+                        fun on now_ => reset now_.2.1 (TcpEffect.owed_bit_rows _ ▸ on),
                         ⟨plain, put.plain.owed⟩⟩)
 
 /-- A row that is read is in its place. -/

@@ -1,15 +1,14 @@
 import TcpLayer.Lemmas.NoHangs.Prepare.Host.Walk
 import TcpLayer.Lemmas.NoHangs.Prepare.Host.ClearDeferred
 import TcpLayer.Effect.Tcp.ChooseLen
-import TcpLayer.Effect.Tcp.ChooseRowsCold
 import TcpLayer.Effect.Tcp.MaybeClearDeferred
 
 /-! # `choose_len` does not raise `nhSilent`
 
 `choose_len_silent_le`: with replies owed or rows deferred, `choose_len`
 steps the clock to `effAt now` (`nhSilent` reads that time already), clears
-marks set at another time (`clear_deferred_silent_le`), and then takes the
-head reply, walks the rows coldly while the head is deferred
+marks set at another time (`clear_deferred_silent_le`), and then takes a
+reply that does not wait, walks the rows coldly when all wait
 (`choose_rows_cold_loop_silent_le`, run at the effective time itself), or
 walks them all (`choose_len_loop0_silent_le`); otherwise it walks the rows
 at `now`. -/
@@ -39,7 +38,7 @@ theorem nhSilent_at_eff {now : U64} {s : Tcp M Bf Rn Rw Ow}
     have hmax : U64.max = 18446744073709551615 := U64.max_eq
     have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
     omega
-  rw [nhSilent_eq, nhSilent_eq, he]
+  unfold nhSilent; rw [he]
 
 /-- **`choose_len` does not raise `nhSilent`.** -/
 theorem choose_len_silent_le (laws : TcpStorageLaws mem)
@@ -60,7 +59,6 @@ theorem choose_len_silent_le (laws : TcpStorageLaws mem)
     have hclk_st : s_st.clock = eff := TcpLayerStepClock.stepped_clock s now
     have steppedRows : s_st.rows = s.rows := by unfold s_st stepped; split <;> rfl
     have steppedOwed : s_st.owed_len = s.owed_len := by unfold s_st stepped; split <;> rfl
-    have steppedMask : s_st.deferred_mask = s.deferred_mask := by unfold s_st stepped; split <;> rfl
     have steppedAt : s_st.deferred_at = s.deferred_at := by unfold s_st stepped; split <;> rfl
     have hclk_ge : s.clock.val ≤ eff.val := by
       rw [TcpLayerStepClock.effNow_val]; exact Nat.le_max_right _ _
@@ -70,7 +68,7 @@ theorem choose_len_silent_le (laws : TcpStorageLaws mem)
       · rw [TcpLayerStepClock.effNow_val, TcpLayerStepClock.clockAt_val]
     have hb_st : nhSilent mem now s_st = nhSilent mem now s :=
       nhSilent_eq_of_rows (by rw [steppedRows]) (fun j => by rw [steppedRows]) heff_st steppedOwed
-        steppedAt steppedMask
+        steppedAt (by unfold s_st stepped; split <;> rfl)
     have hfar_st : s_st.clock.val < seq.FAR.val := by
       rw [hclk_st]; exact TcpLayerStepClock.effNow_lt_far s now hfar
     have hwf_st : ∀ i row, i.val < n.val →
@@ -113,62 +111,27 @@ theorem choose_len_silent_le (laws : TcpStorageLaws mem)
       rw [hclk2]; exact TcpLayerStepClock.effNow_lt_far s now hfar
     have heff2 : eff.val < seq.FAR.val := by rw [← hclk2]; exact hfar2
     split at h
-    · simp only [lift, bind_ok] at h
-      split at h
-      · obtain ⟨⟨o3, s3⟩, hc3, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-        simp only [TcpEffect.Tcp.choose_rows_cold_eq] at hc3
-        obtain ⟨count, hcount, hc3⟩ := bind_ok_inv hc3
-        rw [hcnt2] at hcount; obtain rfl := ok_inj hcount
-        obtain ⟨at_, hat_, hc3⟩ := bind_ok_inv hc3
-        have hat_lt : 0 < n.val → at_.val < n.val := by
-          intro hpos
-          split at hat_
-          · rename_i hlt; obtain rfl := ok_inj hat_; exact hlt
-          · obtain rfl := ok_inj hat_; exact hpos
-        have hmax : U64.max = 18446744073709551615 := U64.max_eq
-        have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
-        have hc3' : Tcp.choose_rows_cold_loop mem s2 (TcpLayerStepClock.clockAt eff) n at_ 0#usize =
-            ok (o3, s3) := by
-          rw [TcpLayerStepClock.clockAt_of_lt _ (by omega)]; exact hc3
-        obtain ⟨hb3, f3⟩ := choose_rows_cold_loop_silent_le laws n.val s2 s3 eff n at_ 0#usize o3
-          (by omega) hcnt2 (fun hlt => hat_lt (by omega)) hfar2
-          (fun j row hj _ hr => hwf2 j row hj hr) hc3'
-        /- The cold walk runs at the effective time itself. -/
-        have hclkAt : (TcpLayerStepClock.clockAt eff).val = eff.val := by
-          rw [TcpLayerStepClock.clockAt_of_lt _ (by omega)]
-        have hclk3 : s3.clock = eff := by
-          have a := f3.clock_ge; have b := f3.clock_le
-          rw [hclk2] at a b; rw [hclkAt] at b
-          exact UScalar.eq_of_val_eq (by omega)
-        have hnow_le : (TcpLayerStepClock.clockAt now).val ≤ eff.val := by
-          rw [TcpLayerStepClock.effNow_val, TcpLayerStepClock.clockAt_val]; exact Nat.le_max_left _ _
-        have e2 : nhSilent mem now s2 = nhSilent mem eff s2 := by
-          have := nhSilent_at_eff (mem := mem) (now := now) (s := s2) (by rw [hclk2]; exact hnow_le) hfar2
-          rw [this, hclk2]
-        have e3 : nhSilent mem now s3 = nhSilent mem eff s3 := by
-          have := nhSilent_at_eff (mem := mem) (now := now) (s := s3) (by rw [hclk3]; exact hnow_le)
-            (by rw [hclk3]; exact heff2)
-          rw [this, hclk3]
-        have hb3' : nhSilent mem now s3 ≤ nhSilent mem now s2 := by rw [e3, e2]; exact hb3
-        cases o3 with
-        | none =>
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-            exact hb3'.trans hb2
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h
-            obtain ⟨_, _, h⟩ := bind_ok_inv h
-            obtain ⟨_, _, h⟩ := bind_ok_inv h
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-            exact hb3'.trans hb2
-        | some p =>
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-          exact hb3'.trans hb2
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-        exact hb2
+    · refine (TcpEffect.Tcp.chooseOwing_run h).keeps (P := fun t => nhSilent mem now t ≤ nhSilent mem now s)
+        (fun _ _ _ ahead le => (nhSilent_le_of_ahead ahead).trans le)
+        (fun t row s3 le rows clock hc3 => ?_) hb2
+      have hcnt3 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t.rows = ok n := rows ▸ hcnt2
+      have hclkt : t.clock = eff := clock.trans hclk2
+      have hfart : t.clock.val < seq.FAR.val := by rw [hclkt]; exact heff2
+      obtain ⟨at_, hat_lt, hc3⟩ := TcpLayerColdWalk.of_run hcnt3 hc3
+      rw [← TcpLayerStepClock.clockAt_effNow now hfar] at hc3
+      obtain ⟨hb3, f3⟩ := choose_rows_cold_loop_silent_le laws n.val t s3 eff n at_ 0#usize row
+        (by omega) hcnt3 hat_lt hfart
+        (fun j r hj _ hr => by rw [clock]; exact hwf2 j r hj (rows ▸ hr)) hc3
+      /- The cold walk runs at the effective time itself. -/
+      have hclk3 : s3.clock = eff := by
+        have a := f3.clock_ge; have b := f3.clock_le
+        rw [hclkt] at a b; rw [TcpLayerStepClock.clockAt_effNow now hfar] at b
+        exact UScalar.eq_of_val_eq (Nat.le_antisymm (b.trans (max_self _).le) a)
+      have hnow_le : (TcpLayerStepClock.clockAt now).val ≤ eff.val := by
+        rw [TcpLayerStepClock.effNow_val, TcpLayerStepClock.clockAt_val]; exact Nat.le_max_left _ _
+      rw [nhSilent_at_eff (by rw [hclk3]; exact hnow_le) (by rw [hclk3]; exact heff2), hclk3]
+      refine hb3.trans (le_trans ?_ le)
+      rw [nhSilent_at_eff (now := now) (by rw [hclkt]; exact hnow_le) hfart, hclkt]
     · obtain ⟨count, hcount, h⟩ := bind_ok_inv h
       rw [hcnt2] at hcount; obtain rfl := ok_inj hcount
       split at h

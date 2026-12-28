@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Late.PutOffOnly
 import TcpLayer.Lemmas.NoHangs.Fixed.ChooseKeeps
 import TcpLayer.Lemmas.NoHangs.Keeps
+import TcpLayer.Lemmas.Queue.ChosenEntry
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Tos
 import TcpLayer.Lemmas.Timers.ColdReset.ChooseLenResetFacts
@@ -52,7 +53,7 @@ theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key
   obtain ⟨count, counted, -⟩ := rows.count_ok
   have ran := (TcpEffect.Tcp.prepare_effect mem s now _ _).mp run
   obtain ⟨_, chosen⟩ := ran.chosen_len
-  have fresh := TcpLayerNoHangs.choose_len_keeps
+  have ⟨fresh, _⟩ := TcpLayerNoHangs.choose_len_keeps
     (P := fun x => x.deferred_mask ≠ 0#u8 →
       x.clock = TcpLayerStepClock.effNow s now ∧ x.deferred_at = TcpLayerStepClock.effNow s now)
     (fun below offer fresh on => by
@@ -61,7 +62,7 @@ theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key
       have low := frame.clock_ge
       have high := frame.clock_le
       rw [clock] at low high
-      exact ⟨UScalar.eq_of_val_eq (by omega), frame.at_eq.trans at_⟩) id
+      exact ⟨UScalar.eq_of_val_eq (by omega), frame.at_eq.trans at_⟩) (fun _ => id)
     (fun {s₁} clear => by
       split at clear
       · obtain ⟨clock, -, at_, -⟩ := TcpLayerTopTimersProgress.maybe_clear_deferred_fields mem laws.rows _ _ _ count
@@ -75,19 +76,14 @@ theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key
     ⟨fun on => have ⟨clock, at_⟩ := fresh on
       ⟨by rw [clock, TcpLayerStepClock.effNow_val]; omega, at_.trans clock.symm⟩, TcpLayerLetGo.marked_flagged after, asks⟩
   cases ran with
-  | @reset _ _ owed reply _ choice prepared view first request =>
-    obtain ⟨some_, -, -, head, read, rfl⟩ :=
-      TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws s s' now _ count counted choice prepared
-    obtain rfl := Library.ok_inj (((owedLaw laws).as_ref s'.owed).symm.trans view)
-    obtain rfl := Library.ok_inj (first.symm.trans read)
-    have first : FirstOwed mem s' reply := by
-      refine ⟨some_, _, view, ?_⟩
-      unfold Slice.index_usize at first
-      split at first
-      · simp at first
-      · next found => exact found.trans (congrArg some (Library.ok_inj first))
-    exact ⟨some reply, reply.ends.network, _, there (by rw [prepared]; exact ⟨reply, first, rfl, rfl, rfl⟩),
-      { asks_for request (plain.owed _ first.owes).2 with reset := fun _ is => Option.some.inj is ▸ request }⟩
+  | @reset _ _ reply _ choice prepared read request =>
+    have ring := after.clock_inv.owed_ring
+    obtain ⟨-, -, _, chosen, rfl⟩ := TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws counted
+      rel.clock_inv.owed_ring (fun waits => (rel.host_queue.deferred_owed_imp waits).1) choice prepared
+    obtain rfl := Library.ok_inj (read.symm.trans (TcpEffect.Tcp.owed_at_chosen ring chosen))
+    have chosen : ChosenOwed mem s' reply := ⟨_, ring, chosen⟩
+    exact ⟨some reply, reply.ends.network, _, there (by rw [prepared]; exact ⟨reply, chosen, rfl, rfl, rfl⟩),
+      { asks_for request (plain.owed _ chosen.owes).2 with reset := fun _ is => Option.some.inj is ▸ request }⟩
   | @row _ at_ _ row _ _ _ _ prepared read fields request =>
     obtain ⟨_, -, rows', -⟩ := after.witness
     have slot : SlotSome mem s' at_ row := TcpLayerLetGo.slot_of_read rows' read

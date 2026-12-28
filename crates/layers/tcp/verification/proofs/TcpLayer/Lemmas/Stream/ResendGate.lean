@@ -457,36 +457,12 @@ private theorem choose_len_resend_gate
     obtain ⟨⟨eff, s1'⟩, _, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
     obtain ⟨s2, _, hcl⟩ := bind_ok_inv hcl
     by_cases howed : s2.owed_len > 0#usize
-    · simp only [howed, ite_true] at hcl
-      obtain ⟨i, -, hcl⟩ := bind_ok_inv hcl
-      by_cases hdef : (i != 0#u8) = true
-      · simp only [hdef, ↓reduceIte] at hcl
-        obtain ⟨⟨o, s3⟩, hcold, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
-        cases o with
-        | none =>
-          obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
-          split at hcl
-          · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl); cases hsel
-          · obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
-            obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
-            obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl); cases hsel
-        | some p =>
-          rcases p with ⟨ridx, len'⟩
-          obtain ⟨hopt, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-          have hlen_eq : len' = len := Option.some.inj hopt
-          obtain rfl := Prepared.Row.inj hsel.symm
-          simp only [TcpEffect.Tcp.choose_rows_cold_eq] at hcold
-          obtain ⟨count, _, hcold⟩ := bind_ok_inv hcold
-          obtain ⟨at0, _, hcold⟩ := bind_ok_inv hcold
-          exact (choose_rows_cold_loop_resend_gate mem hRows count.val s2 s3 eff count at0 0#usize at_ len'
-            (Nat.sub_le _ _) hcold).2
-      · have hdef' : (i != 0#u8) = false := Bool.eq_false_iff.mpr hdef
-        simp only [hdef', Bool.false_eq_true, ↓reduceIte] at hcl
-        obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
-        obtain ⟨o, -, hcl⟩ := bind_ok_inv hcl
-        obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl); cases hsel
+    · rw [ite_eq_left howed] at hcl
+      obtain ⟨_, _, s3, -, rfl, hcold⟩ := (TcpEffect.Tcp.chooseOwing_run hcl).of_row hsel
+      obtain ⟨count, counted, -⟩ := bind_ok_inv hcold
+      obtain ⟨at0, -, hcold⟩ := TcpLayerColdWalk.of_run counted hcold
+      exact (choose_rows_cold_loop_resend_gate mem hRows count.val _ s3 eff count at0 0#usize at_ _
+        (Nat.sub_le _ _) hcold).2
     · simp only [howed, ite_false] at hcl
       obtain ⟨count, _, hcl⟩ := bind_ok_inv hcl
       split at hcl
