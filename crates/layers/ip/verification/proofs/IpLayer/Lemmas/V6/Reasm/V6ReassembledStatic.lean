@@ -543,24 +543,38 @@ theorem v6_reassembled_static_spec
         have hrun_par : v6.reassembled mem s now atIdx = ok ((.Done, none), { s with host := h', reasm := r2 }) := by
           rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
             hdec_ok, bind_ok, hearned, hpar_ok, r_mut, hfree]
-        rcases hpar_res with ⟨owe, q', hstep_p, hinv'⟩ | ⟨rfl, hfull⟩
-        · obtain ⟨hrej_or, hq'_eq⟩ := hstep_p
-          have hstep_cr : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
+        rcases hpar_res with
+          ⟨owe, left, q', drops, room, left_eq, hstep_p, hinv'⟩ |
+          ⟨ring, left, drops, rfl, room, left_eq, hfull, hinv'⟩
+        · rw [left_eq] at hstep_p
+          obtain ⟨hrej_or, hq'_eq⟩ := hstep_p
+          have hstep_cr : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q with owed := left.owed }
               (.completeReasmReject6 now.val k (wire unit1.val) (sl.cast != .Unicast) e owe) q' := by
             refine ⟨r, sl.total.val, z, body, code.val, hmem, hk_v6, hr_nab, hnot_tl, hfin, hreasm, hcode_rfc,
               hfull_eq, hlg_cast, hrej_or, ?_⟩
-            rw [hq'_eq]; have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [Whole.State.owe, qrRest, hhn]
+            rw [hq'_eq]
+            have hhn := hinv.heldNone
+            cases q
+            dsimp at hhn
+            simp [Whole.State.owe, qrRest, hhn]
           exact .inl ⟨.Done, { s with host := h', reasm := r2 },
             { reassembled_ok := hrun_par
               core := { hcore' with ident6 := rfl }
-              outcome := Or.inr ⟨rfl, [], _, _, q', AgedRun6.nil,
-                  { step := IpLayerRuns.step_completeReasmReject6_held hinv.heldNone hstep_cr, below := rfl,
+              outcome := Or.inr ⟨rfl, _, { q with held := some k, owed := left.owed },
+                  .completeReasmReject6 now.val k (wire unit1.val) (sl.cast != .Unicast) e owe, q',
+                  SilentRun6.nil.with_room (room.frame id) False.elim,
+                  { step := IpLayerRuns.step_completeReasmReject6_held
+                      (q := { q with owed := left.owed }) hinv.heldNone hstep_cr, below := rfl,
                     above := rfl, up := rfl, down := rfl, time := Or.inr rfl, inv := hinv',
                     table := by rw [hq'_eq]; exact hinv6_rest, sent4_eq := by rw [hq'_eq]; rfl }⟩ }⟩
-        · have hq_ne : q.ring ≤ q.messages := by
-            have h1 := hinv.ringFrozen; have h2 := hinv.messages
-            have h3 := hfull; dsimp only at h1 h2 h3 ⊢; omega
-          have hstep_full : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.dropReasm6 k) { q with reasm := qrRest } := by
+        · have hq_ne : left.ring ≤ left.messages := by
+            have h1 := hinv'.ringFrozen
+            have h2 := hinv'.messages
+            dsimp only at h1 h2 hfull
+            omega
+          rw [left_eq] at hq_ne hinv'
+          have hstep_full : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q with owed := left.owed }
+              (.dropReasm6 k) { q with owed := left.owed, reasm := qrRest } := by
             refine StepDropReasm6Facts.step_of hmem hk_v6 ?_ ?_
             · exact ⟨.finished {
                 length := sl.total.val
@@ -573,14 +587,21 @@ theorem v6_reassembled_static_spec
                   reassembles := hreasm
                   ecn := hcode_rfc
                   needs_reply := Or.inr ⟨e, by rw [← hfull_eq]; exact has⟩ }⟩ }⟩
-            · have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn]
-          exact .inl ⟨.Done, { s with host := s.host, reasm := r2 },
+            · have hhn := hinv.heldNone
+              cases q
+              dsimp at hhn
+              simp [qrRest, hhn]
+          exact .inl ⟨.Done, { s with host := { s.host with icmp := ring }, reasm := r2 },
             { reassembled_ok := hrun_par
-              core := hcore'
-              outcome := Or.inr ⟨rfl, [], _, .dropReasm6 k, { q with reasm := qrRest }, AgedRun6.nil (fun refused => refused.2 ⟨r, sl.total.val, z, body, code.val, _, hmem, hfin, hreasm, hcode_rfc,
-                    by rw [← hfull_eq]; exact has⟩),
-                  { step := IpLayerRuns.step_dropReasm6_held hinv.heldNone hstep_full, below := rfl,
-                    above := rfl, up := rfl, down := rfl, time := Or.inl rfl, inv := hinv_drop r2 hr2,
+              core := { hcore' with ident6 := rfl }
+              outcome := Or.inr ⟨rfl, _, { q with held := some k, owed := left.owed },
+                  .dropReasm6 k, { q with owed := left.owed, reasm := qrRest },
+                  SilentRun6.nil.with_room (room.frame id) (fun refused =>
+                    refused.2 ⟨r, sl.total.val, z, body, code.val, _, hmem, hfin, hreasm, hcode_rfc,
+                      by rw [← hfull_eq]; exact has⟩),
+                  { step := IpLayerRuns.step_dropReasm6_held
+                      (q := { q with owed := left.owed }) hinv.heldNone hstep_full, below := rfl,
+                    above := rfl, up := rfl, down := rfl, time := Or.inl rfl, inv := hinv',
                     table := hinv6_rest, sent4_eq := rfl }⟩ }⟩
       | none =>
       cases dec with

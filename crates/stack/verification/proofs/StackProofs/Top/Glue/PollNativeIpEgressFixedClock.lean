@@ -260,10 +260,12 @@ theorem IpEgressClockReadyAt.of_refused {tick : U64} {s next : StackDriven.IpSta
       split at ran
       · obtain ⟨_, answered, ran⟩ := Library.bind_ok_inv ran
         cases Library.ok_inj ran
-        exact owed_only_keeps_clock_cache (IpLayerTop.v6_refused_owed (ipMem R MB) s.host s.host.now d.link d.packet which) answered
+        exact owed_only_keeps_clock_cache (IpLayerTop.v6_refused_owed (ipMem R MB) s.host s.host.now d.link d.packet which
+          (by rw [Machines.callNow_val]; exact Nat.min_le_left _ _)) answered
       · obtain ⟨_, answered, ran⟩ := Library.bind_ok_inv ran
         cases Library.ok_inj ran
-        exact owed_only_keeps_clock_cache (IpLayerTop.v4_refused_owed (ipMem R MB) s.host s.host.now d.link d.packet which) answered
+        exact owed_only_keeps_clock_cache (IpLayerTop.v4_refused_owed (ipMem R MB) s.host s.host.now d.link d.packet which
+          (by rw [Machines.callNow_val]; exact Nat.min_le_left _ _)) answered
   exact h.of_kept routes (same.symm ▸ ip_refused_clock_le ran (same ▸ h.ceiling) le_rfl) clockCache
 
 theorem IpEgressClockReadyAt.of_release {tick : U64} {s next : StackDriven.IpState R MB}
@@ -297,11 +299,13 @@ theorem IpEgressClockReadyAt.of_release {tick : U64} {s next : StackDriven.IpSta
           | V4 =>
             simp only [version] at host
             exact owed_only_keeps_clock_cache
-              (IpLayerTop.v4_refused_owed (ipMem R MB) s.host s.host.now slot.cast unit which) host
+              (IpLayerTop.v4_refused_owed (ipMem R MB) s.host s.host.now slot.cast unit which
+                (by rw [Machines.callNow_val]; exact Nat.min_le_left _ _)) host
           | V6 =>
             simp only [version] at host
             exact owed_only_keeps_clock_cache
-              (IpLayerTop.v6_refused_owed (ipMem R MB) s.host s.host.now slot.cast unit which) host
+              (IpLayerTop.v6_refused_owed (ipMem R MB) s.host s.host.now slot.cast unit which
+                (by rw [Machines.callNow_val]; exact Nat.min_le_left _ _)) host
     · cases Library.ok_inj host; exact ⟨rfl, rfl, rfl⟩
   exact h.of_kept routes (same.symm ▸ ip_release_clock_le ran (same ▸ h.ceiling) le_rfl) clockCache
 

@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.ReportFramesAtClock
 import CallTime
 import RfcRefines
 import StackProofs.Top.Glue.PollNativeV4Slot
@@ -109,6 +110,9 @@ theorem ip_expire_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
             obtain ⟨i, hi, hend⟩ := Library.bind_ok_inv hend
             have hi' : i.val ≤ bound := by
               split at hi <;> cases Library.ok_inj hi <;> omega
+            have reached : (Machines.callNow n2).val ≤ i.val := by
+              rw [Machines.callNow_val, IpLayerHost.later_clock_val hi]
+              omega
             obtain ⟨slot, _, hend⟩ := Library.bind_ok_inv hend
             pop hend
             obtain ⟨h1', hh1, hend⟩ := Library.bind_ok_inv hend
@@ -117,11 +121,11 @@ theorem ip_expire_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
             · cases hv : slot.key.version with
               | V4 =>
                 rw [hv] at hh1
-                obtain ⟨now_, slot4⟩ := timed_out_keeps hh1 (IpLayerMoves.v4_timed_out_owed ..)
+                obtain ⟨now_, slot4⟩ := timed_out_keeps hh1 (IpLayerMoves.v4_timed_out_at_clock_owed _ _ _ _ reached)
                 exact ⟨by rw [now_]; dsimp only; omega, slot4⟩
               | V6 =>
                 rw [hv] at hh1
-                obtain ⟨now_, slot4⟩ := timed_out_keeps hh1 (IpLayerMoves.v6_timed_out_owed ..)
+                obtain ⟨now_, slot4⟩ := timed_out_keeps hh1 (IpLayerMoves.v6_timed_out_owed _ _ _ _ reached)
                 exact ⟨by rw [now_]; dsimp only; omega, slot4⟩
             · cases Library.ok_inj hh1; exact ⟨by dsimp only; omega, rfl⟩
           · cases Library.ok_inj hend; exact ⟨hip, rfl⟩

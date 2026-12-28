@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.ReportFramesAtClock
 import IpLayer.Effect.Ip.Wrap
 import IpLayer.Effect.Host.SameRouting
 import IpLayer.Effect.PathMtuClock
@@ -115,14 +116,19 @@ private theorem settle_owed_keeps (ran : Host.settle_owed mem host now = ok afte
 private theorem end_slot_keeps {i : Usize} (ran : Ip.end_slot mem ip i now = ok next) :
     KeepsRouting ip.host next.host := by
   unfold Ip.end_slot at ran
-  iterate 4 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨read, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨eff, clock, ran⟩ := Library.bind_ok_inv ran
+  iterate 2 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, ended, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj ran
+  have reached : (Machines.callNow read).val ≤ eff.val := by
+    rw [Machines.callNow_val, IpLayerHost.later_clock_val clock]
+    omega
   split at ended
   · split at ended
-    · exact .trans (by same_routing) (.of_owed (IpLayerMoves.v4_timed_out_owed ..) ended)
-    · exact .trans (by same_routing) (.of_owed (IpLayerMoves.v6_timed_out_owed ..) ended)
+    · exact .trans (by same_routing) (.of_owed (IpLayerMoves.v4_timed_out_at_clock_owed _ _ _ _ reached) ended)
+    · exact .trans (by same_routing) (.of_owed (IpLayerMoves.v6_timed_out_owed _ _ _ _ reached) ended)
   · cases Library.ok_inj ended
     same_routing
 

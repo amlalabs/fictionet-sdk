@@ -74,7 +74,7 @@ theorem WithHeld.expiry (h : WithHeld k r qx qy) {e : Whole.Ev} (expiry : IpLaye
   have inside : ∀ {k' r'}, (k', r') ∈ qy.reasm → (k', r') ∈ table ∧ k' ≠ k := fun m => by
     rw [← rest, List.mem_filter] at m
     exact ⟨m.1, of_decide_eq_true m.2⟩
-  obtain ⟨k', ⟨owe, rfl⟩ | ⟨owe, rfl⟩⟩ := expiry
+  rcases expiry with ⟨k', ⟨owe, rfl⟩ | ⟨owe, rfl⟩⟩ | ⟨f, rfl⟩
   · obtain ⟨r', m, key, late, open_, owes, rfl⟩ := step
     obtain ⟨m, apart⟩ := inside m
     refine ⟨_, ⟨r', m, key, late, open_, owes, rfl⟩, ⟨?_, ?_, ?_, ?_⟩, List.length_filter_le _ _, rfl⟩
@@ -89,6 +89,8 @@ theorem WithHeld.expiry (h : WithHeld k r qx qy) {e : Whole.Ev} (expiry : IpLaye
     · exact (without_other mem rest apart).1
     · exact (without_other mem rest apart).2
     · simp [none_]
+  · obtain ⟨tail, head, ipv6, large, rfl⟩ := step
+    exact ⟨_, ⟨tail, head, ipv6, large, rfl⟩, ⟨rfl, mem, rest, none_⟩, le_rfl, rfl⟩
 
 /-- An event does the same to the counters of IPv4 Identifications in both. -/
 theorem WithHeld.ids (h : WithHeld k r qx qy) {qx' : Whole.State} (h' : WithHeld k r qx' qy') {e : Whole.Ev}

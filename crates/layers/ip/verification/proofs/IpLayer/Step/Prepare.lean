@@ -299,16 +299,23 @@ theorem ip_prepare_out
     · rw [hnow_nil1 hd]; exact hc_max
     · rw [hnow_cons1 hd]; exact Nat.max_eq_right (Nat.le_max_left _ _)
   -- The expiry part.
+  have fitting : ExpiryHeadFits (hostOf c e4 e6 g4 g6) q1 := by
+    intro f rest first
+    unfold IpLayerFrontFitting.outgrown
+    by_cases ipv6 : decide (40 ≤ f.bytes.length ∧ byteAt f.bytes 0 / 16 = 6) = true
+    · rw [ipv6, Bool.true_and, decide_eq_false_iff_not]
+      exact Nat.not_lt.mpr (hfits1 f rest first ipv6)
+    · rw [Bool.eq_false_iff.mpr ipv6, Bool.false_and]
   obtain ⟨s2, q2, es, hexpPost⟩ :=
     prepare_expire_part mem c e4 e6 g4 g6 { s with host := h1 } q1 (callNow now) hinv1 hinv6_1
-      (by rw [hq1reasm]; exact hunfq) (by rw [ht1]; exact callClockLt)
+      (by rw [hq1reasm]; exact hunfq) fitting (by rw [ht1]; exact callClockLt)
   have hexp := hexpPost.run; have hinv2 := hexpPost.inv; have hinv6_2 := hexpPost.inv6
   have hww2 := hexpPost.want_wake_eq; have hcnt2 := hexpPost.icmp_count_eq
   have hnow_nil2 := hexpPost.now_kept; have hnow_cons2 := hexpPost.now_eq
   have hact2 := hexpPost.active_slots; have hlen2 := hexpPost.owed_len_le
   have hsub2 := hexpPost.reasm_sub; have hearl2 := hexpPost.earliest_after
   have hprog2 := hexpPost.progress; have hruns2 := hexpPost.ids.runs; have hio2 := hexpPost.io
-  have hndue2 := hexpPost.not_due; have hgrow2 := hexpPost.grows
+  have hndue2 := hexpPost.not_due; have hgrow2 := hexpPost.queue
   have hexp' :
       (if s.reasm.earliest != core.num.U64.MAX then do
           let eff ← if (callNow now) > h1.now then ok (callNow now) else ok h1.now

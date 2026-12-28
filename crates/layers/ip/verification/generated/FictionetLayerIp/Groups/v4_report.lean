@@ -7,6 +7,7 @@ public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Limit_take
 public import FictionetLayerIp.Groups.Acquiring
+public import FictionetLayerIp.Groups.Host_room_for_error
 public import FictionetLayerIp.Groups.Host_next_hop4_for
 public import FictionetLayerIp.Groups.v4_is_icmp_error
 public import FictionetLayerIp.Groups.v4_cut_to_fit
@@ -76,18 +77,19 @@ def v4.report
           if b2
           then ok host
           else
-            if host.icmp.len >= host.icmp.count
-            then ok host
-            else
-              let (b3, l) ← icmp.Limit.take host.limit4 now
-              if b3
+            let (b3, host1) ← Host.room_for_error memoryMemoryInst host now
+            if b3
+            then
+              let (b4, l) ← icmp.Limit.take host1.limit4 now
+              if b4
               then
                 let quote ←
-                  v4.cut_to_fit memoryMemoryInst { host with limit4 := l }
+                  v4.cut_to_fit memoryMemoryInst { host1 with limit4 := l }
                     h.source d
-                v4.send memoryMemoryInst { host with limit4 := l }
+                v4.send memoryMemoryInst { host1 with limit4 := l }
                   (h.destination, h.source) error quote
-              else ok { host with limit4 := l }
+              else ok { host1 with limit4 := l }
+            else ok host1
       else
         let o ←
           Host.next_hop4_for memoryMemoryInst host h.destination h.source 0#u8
@@ -95,18 +97,19 @@ def v4.report
         if b1
         then ok host
         else
-          if host.icmp.len >= host.icmp.count
-          then ok host
-          else
-            let (b2, l) ← icmp.Limit.take host.limit4 now
-            if b2
+          let (b2, host1) ← Host.room_for_error memoryMemoryInst host now
+          if b2
+          then
+            let (b3, l) ← icmp.Limit.take host1.limit4 now
+            if b3
             then
               let quote ←
-                v4.cut_to_fit memoryMemoryInst { host with limit4 := l }
+                v4.cut_to_fit memoryMemoryInst { host1 with limit4 := l }
                   h.source d
-              v4.send memoryMemoryInst { host with limit4 := l }
+              v4.send memoryMemoryInst { host1 with limit4 := l }
                 (h.destination, h.source) error quote
-            else ok { host with limit4 := l }
+            else ok { host1 with limit4 := l }
+          else ok host1
   else ok host
 
 end fictionet_layer_ip

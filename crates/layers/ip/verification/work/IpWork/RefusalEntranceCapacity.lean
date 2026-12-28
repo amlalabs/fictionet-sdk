@@ -54,13 +54,16 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
   (fictionet_interface_datagrams.Datagram (Slice Std.U8))
   (fictionet_interface_datagrams.Errored (Slice Std.U8)))
   (fictionet_interface_datagrams.PortUnreachable
-  (fictionet_interface_datagrams.Datagram (Slice Std.U8)))) :
+  (fictionet_interface_datagrams.Datagram (Slice Std.U8))))
+    (fits : self.host.icmp.len.val ≤ self.host.icmp.count.val) :
     Bounded (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused memoryMemoryInst self now why)
       (20000 + 1000 * refusalInputLength why +
         v4.reportBound (refusalInputLength why) self.host.icmp.size.val self.host.v4_len.val
           self.host.routes4_len.val self.host.groups4_len.val +
         fictionet_proto_ip.Counted.decodeInputBound (refusalInputLength why) +
-        v6.reportBound self.host.icmp.size.val self.host.v6_len.val self.host.routes6_len.val) := by
+        v6.reportBound self.host.icmp.size.val self.host.v6_len.val self.host.routes6_len.val +
+        roomForErrorBound self.host.icmp.count.val) := by
+  have room := roomForErrorBound_mono fits
   have h4 := v4.refused_capacity_work memoryMemoryInst
   have h6 := v6.refused_capacity_work memoryMemoryInst
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
@@ -74,6 +77,9 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
       have hl := refusal_of_length why _ _ _ (by assumption)
       rw [hl]
     try rw [hs, hv4, hr4, hg4, hv6, hr6]
+    try
+      have length := Host.tick_queue_len memoryMemoryInst self.host now (by assumption)
+      rw [length] at *
     try simp only [v4.reportBound, v6.reportBound, Nat.mul_add] at *
     scalar_tac
 

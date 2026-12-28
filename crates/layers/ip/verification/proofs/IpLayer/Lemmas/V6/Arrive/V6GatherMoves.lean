@@ -69,7 +69,10 @@ theorem v6_reassembled_moves (laws : MemLaws mem) {i : Usize} {out} (clock : ip.
       · obtain ⟨_, host, ran⟩ := Library.bind_ok_inv ran
         obtain ⟨_, free, ran⟩ := Library.bind_ok_inv ran
         cases Library.ok_inj ran
-        exact ⟨freed free (.of_owed (v6_parameter_owed ..) host), .inl rfl⟩
+        have reached : (Machines.callNow now).val ≤ ip.host.now.val := by
+          rw [Machines.callNow_val, clock]
+          exact Nat.min_le_left _ _
+        exact ⟨freed free (.of_owed (v6_parameter_owed _ _ _ _ _ reached) host), .inl rfl⟩
   · obtain ⟨_, free, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
     exact ⟨freed free (.refl _), .inl rfl⟩

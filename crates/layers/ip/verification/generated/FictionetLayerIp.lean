@@ -179,6 +179,7 @@ public import FictionetLayerIp.Groups.Host_payload_max6
 public import FictionetLayerIp.Groups.Host_too_big6
 public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.Host_settle_owed
+public import FictionetLayerIp.Groups.Host_room_for_error
 public import FictionetLayerIp.Groups.mld_ALL_MLDV2_ROUTERS
 public import FictionetLayerIp.Groups.routes_default6_loop
 public import FictionetLayerIp.Groups.routes_lookup6_loop

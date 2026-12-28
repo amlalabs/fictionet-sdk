@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.RefusedCall
 import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.Rfc.AcquisitionCompletion
 
@@ -175,9 +176,6 @@ theorem kept_ipCompletion_lift_step {hosts : Whole.Hosts}
 section Replay
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-
-abbrev ipCompletionNativeLayer (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
-  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
 
 theorem ipRelHosts_kept
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {hosts : Whole.Hosts}

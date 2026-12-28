@@ -8,6 +8,8 @@ import IpLayer.Lemmas.V4.Base.Taken
 import IpLayer.Lemmas.V4.Refused
 import FictionetLayerIp.Groups.v4_report
 import FictionetLayerIp.Groups.v4_refused
+import IpLayer.Lemmas.ReportRoomPost
+import IpLayer.Lemmas.NativeReportRoom
 import Library
 
 /-! # What `v4::report` and `v4::refused` answer
@@ -19,11 +21,11 @@ token of the error rate only for an error that could leave (`ErrorLeaves`), and
 sends that error, its quote cut to the MTU, when the rate lets it (`ReportAnswer`).
 
 This is IP's one file that opens `v4.report`: `v4_report_runs` runs it, and
-`v4_report_keeps` says which fields it leaves. `v4_refused_runs` says when
-`v4::refused` calls it, and with what. -/
+the result carries discarded heads before any newly owed error. `v4_refused_runs`
+says when `v4::refused` calls it, and with what. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerQueue IpLayerTop IpLayerMoves
+open fictionet_layer_ip IpLayerWire IpLayerQueue IpLayerTop IpLayerMoves IpLayerFrontFitting
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
 
@@ -44,29 +46,37 @@ structure ErrorLeaves (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   not_error : h.protocol = v4.ICMP → h.header_len.val ≤ d.length ∧
     icmp4NoErrorAbout (wire (d.val.drop h.header_len.val)) = false
   hop : ∃ hop, Host.next_hop4_for mem host h.destination h.source 0#u8 = ok (some hop)
-  room : host.icmp.len.val < host.icmp.count.val
 
 /-- What `v4.report` of `error` does: nothing to the host unless the error can leave; then it
-holds the error back when one more is over the rate, and else counts it and sends it, its quote cut to the path. -/
+holds the error back when one more is over the rate, and else counts it and sends it, its quote cut to the MTU. -/
 inductive ReportAnswer (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (h : fictionet_proto_ip.ipv4.Header)
-    (d : Slice U8) (error : fictionet_proto_ip.icmp.Message) :
+    (d : Slice U8) (error : fictionet_proto_ip.icmp.Message)
+    (cfg : HostConfig) (q : Whole.State) (t : Nat)
+    (ready : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Whole.State → Prop) :
     Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) → Prop
   | silent (stays : ¬ ErrorLeaves mem host cast h d) :
-      ReportAnswer mem host now cast h d error (ok host)
-  | held {limit : icmp.Limit} (leaves : ErrorLeaves mem host cast h d) (bounded : limit.tokens.val ≤ 10)
+      ReportAnswer mem host now cast h d error cfg q t ready (ok host)
+  | full {left : Whole.State} {drops : List StackBoundary.Frame} {settled : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+      (leaves : ErrorLeaves mem host cast h d)
+      (room : ReportRoomPost mem cfg host q now t false settled left drops) (kept : ready settled left) :
+      ReportAnswer mem host now cast h d error cfg q t ready (ok settled)
+  | held {left : Whole.State} {drops : List StackBoundary.Frame} {settled : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {limit : icmp.Limit} (leaves : ErrorLeaves mem host cast h d) (bounded : limit.tokens.val ≤ 10)
+      (room : ReportRoomPost mem cfg host q now t true settled left drops) (kept : ready settled left)
       (counted : ∀ past, ErrorsCounted host.limit4 now.val past → ErrorsCounted limit now.val past ∧
         ¬ Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100))) :
-      ReportAnswer mem host now cast h d error (ok { host with limit4 := limit })
-  | sent {limit : icmp.Limit} {whole cut : Slice U8} {most : U32} (leaves : ErrorLeaves mem host cast h d)
+      ReportAnswer mem host now cast h d error cfg q t ready (ok { settled with limit4 := limit })
+  | sent {left : Whole.State} {drops : List StackBoundary.Frame} {settled : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {limit : icmp.Limit} {whole cut : Slice U8} {most : U32} (leaves : ErrorLeaves mem host cast h d)
       (bounded : limit.tokens.val ≤ 10)
+      (room : ReportRoomPost mem cfg host q now t true settled left drops) (kept : ready settled left)
       (counted : ∀ past, ErrorsCounted host.limit4 now.val past → ErrorsCounted limit now.val (past ++ [now.val]))
-      (cutSent : QuoteSent host.config.mtu.val whole cut) (quoted : Quotes host.config.mtu.val (wire d.val) whole)
-      (path : Host.payload_max4 mem { host with limit4 := limit } h.source = ok most)
-      (fits : 8 + cut.length ≤ most.val) (within : 20 + most.val ≤ host.config.mtu.val) :
-      ReportAnswer mem host now cast h d error
-        (v4.send mem { host with limit4 := limit } (h.destination, h.source) error cut)
+      (cutSent : QuoteSent settled.config.mtu.val whole cut)
+      (quoted : Quotes settled.config.mtu.val (wire d.val) whole)
+      (path : Host.payload_max4 mem { settled with limit4 := limit } h.source = ok most)
+      (fits : 8 + cut.length ≤ most.val) (within : 20 + most.val ≤ settled.config.mtu.val) :
+      ReportAnswer mem host now cast h d error cfg q t ready
+        (v4.send mem { settled with limit4 := limit } (h.destination, h.source) error cut)
 
 private theorem may_report4_answers (source : U32) (cast : v4.Cast4)
     (link : fictionet_interface_packets.LinkCast) :
@@ -108,16 +118,20 @@ private theorem counted_take {limit limit' : icmp.Limit} {now : U64} {token : Bo
 theorem v4_report_runs {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
     {cast : fictionet_interface_packets.LinkCast} {h : fictionet_proto_ip.ipv4.Header}
-    {d : Slice U8} (error : fictionet_proto_ip.icmp.Message) {kind : v4.Cast4}
+    {cfg : HostConfig} {q : Whole.State} {t : Nat} {d : Slice U8}
+    (error : fictionet_proto_ip.icmp.Message) {kind : v4.Cast4}
     {hop : Option fictionet_core.addresses.Address}
     (classified : v4.Host.addressed4 mem host h.source h.destination cast = ok kind)
-    (path : PathRoom4 mem host h.source) (room : 28 ≤ host.config.mtu.val)
+    (mtu : 28 ≤ host.config.mtu.val)
     (reads : h.protocol = v4.ICMP → h.header_len.val ≤ d.length)
     (hopped : Host.next_hop4_for mem host h.destination h.source 0#u8 = ok hop)
-    (bounded : host.limit4.tokens.val ≤ 10) :
-    ReportAnswer mem host now cast h d error (v4.report mem host now cast h d error) := by
+    (bounded : host.limit4.tokens.val ≤ 10)
+    {ready : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Whole.State → Prop}
+    (checks : ErrorLeaves mem host cast h d → ∃ room settled left drops,
+      ReportRoomPost mem cfg host q now t room settled left drops ∧ ready settled left ∧
+        PathRoom4 mem settled h.source) :
+    ReportAnswer mem host now cast h d error cfg q t ready (v4.report mem host now cast h d error) := by
   obtain ⟨may, allowed, may_iff⟩ := may_report4_answers h.source kind cast
-  obtain ⟨token, limit, limited, left⟩ := limit_take_ok host.limit4 now bounded
   unfold v4.report
   rw [classified, bind_ok, allowed, bind_ok]
   by_cases yes : may = true
@@ -159,30 +173,34 @@ theorem v4_report_runs {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       cases Library.ok_inj (hopped.symm.trans some_hop)
     | some hop =>
     simp only [core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
-    by_cases full : host.icmp.len >= host.icmp.count
-    · rw [ite_eq_left full]
-      exact .silent fun leaves => by
-        have := leaves.room
-        have : host.icmp.count.val ≤ host.icmp.len.val := full
-        omega
-    rw [ite_eq_right full, limited, bind_ok]
-    simp only [Std.uncurry_apply_pair]
     have leaves : ErrorLeaves mem host cast h d :=
-      { ours := is_ours ▸ classified, link := link, source_not_zero := not_zero, source_not_class_e := not_e,
-        first_fragment := first, not_error := other,
-        hop := ⟨hop, hopped⟩
-        room := by have : ¬ host.icmp.count.val ≤ host.icmp.len.val := full; omega }
-    cases token with
-    | false => rw [ite_eq_right Bool.false_ne_true]; exact .held leaves left fun _ before =>
-        let after := counted_take limited before
-        ⟨⟨(after.allowed_false rfl).1, after.last_tick.le⟩, (after.allowed_false rfl).2⟩
+      { ours := is_ours ▸ classified, link := link, source_not_zero := not_zero,
+        source_not_class_e := not_e, first_fragment := first, not_error := other, hop := ⟨hop, hopped⟩ }
+    obtain ⟨room, settled, _, _, post, kept, path⟩ := checks leaves
+    rw [post.run, bind_ok]
+    simp only [Std.uncurry_apply_pair]
+    cases room with
+    | false => rw [ite_eq_right Bool.false_ne_true]; exact .full leaves post kept
     | true =>
-      obtain ⟨whole, cut, run, cutSent, quoted, _, path, fits, within⟩ :=
-        cut_to_fit_quotes (host := { host with limit4 := limit }) path room d
-      rw [ite_eq_left rfl, run, bind_ok]
-      exact .sent leaves left (fun _ before =>
-        let after := counted_take limited before
-        ⟨(after.allowed_true rfl).1, after.last_tick.le⟩) cutSent quoted path fits within
+      have sameLimit : settled.limit4 = host.limit4 := congrArg (fun r => r.limit4) post.host_eq
+      rw [ite_eq_left rfl, sameLimit]
+      obtain ⟨token, limit, limited, left⟩ := limit_take_ok host.limit4 now bounded
+      rw [limited, bind_ok]
+      simp only [Std.uncurry_apply_pair]
+      cases token with
+      | false => rw [ite_eq_right Bool.false_ne_true]; exact .held leaves left post kept fun _ before =>
+          let after := counted_take limited before
+          ⟨⟨(after.allowed_false rfl).1, after.last_tick.le⟩, (after.allowed_false rfl).2⟩
+      | true =>
+        have settledMtu : 28 ≤ settled.config.mtu.val := by
+          have same := congrArg (fun r => r.config) post.host_eq
+          simpa only [same] using mtu
+        obtain ⟨whole, cut, run, cutSent, quoted, _, chosen, fits, within⟩ :=
+          cut_to_fit_quotes (host := { settled with limit4 := limit }) path settledMtu d
+        rw [ite_eq_left rfl, run, bind_ok]
+        exact .sent leaves left post kept (fun _ before =>
+          let after := counted_take limited before
+          ⟨(after.allowed_true rfl).1, after.last_tick.le⟩) cutSent quoted chosen fits within
 
 /-- The code of the Destination Unreachable about a refusal (RFC 792). -/
 abbrev unreachableCode : Refused → U8
@@ -234,22 +252,6 @@ theorem v4_refused_runs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     rw [ite_eq_right icmp]
     cases why <;> (simp only [bind_ok]; rw [cut, bind_ok]; exact reported)
 
-/-- A change that puts back only what `v4.report` writes changes nothing after it. -/
-theorem v4_report_keeps {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    (put : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (now : U64) (cast : fictionet_interface_packets.LinkCast)
-    (h : fictionet_proto_ip.ipv4.Header) (d : Slice U8) (error : fictionet_proto_ip.icmp.Message)
-    (untouched : put host = host)
-    (limits : ∀ limit, put { host with limit4 := limit } = { host with limit4 := limit })
-    (sends : ∀ limit ends quote, v4.send mem { host with limit4 := limit } ends error quote =
-      Std.bind (v4.send mem { host with limit4 := limit } ends error quote) fun after => ok (put after)) :
-    v4.report mem host now cast h d error =
-      Std.bind (v4.report mem host now cast h d error) fun after => ok (put after) := by
-  unfold v4.report
-  simp only [Std.uncurry, Std.bind_assoc, bind_ok, IpLayerTop.ite_bind, untouched, limits]
-  frame_steps closing (sends _ _ _)
-
 /-- `v4.report` leaves the count of errors alone, or counts one more. -/
 private theorem v4_report_counts {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {cast : fictionet_interface_packets.LinkCast}
@@ -267,14 +269,20 @@ private theorem v4_report_counts {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb 
   show ∀ r, _ = Result.ok r → _
   unfold v4.report
   answer_steps
-  all_goals first
+  all_goals
+    first
     | exact .inl within
-    | exact .inr (took (by assumption))
-    | (intro _ ran
-       have same := v4_send_same_limit4 mem _ _ _ _ |>.symm.trans ran
-       rw [ran, Std.bind_ok] at same
-       rw [← Library.ok_inj same]
-       exact .inr (took (by assumption)))
+    | have checked := room_for_error_frame (mem := mem) (host := host) (now := now) (by assumption)
+      have stays := congrArg (fun r => r.limit4) checked.1
+      dsimp only at stays
+      first
+      | exact .inl (stays.symm ▸ within)
+      | exact .inr (took (by rwa [← stays]))
+      | intro _ ran
+        have same := v4_send_same_limit4 mem _ _ _ _ |>.symm.trans ran
+        rw [ran, Std.bind_ok] at same
+        rw [← Library.ok_inj same]
+        exact .inr (took (by rwa [← stays]))
 
 /-- `v4.refused` leaves the count of errors alone, or counts one more for an IPv4 packet that carries no ICMP message. -/
 theorem v4_refused_counts {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}

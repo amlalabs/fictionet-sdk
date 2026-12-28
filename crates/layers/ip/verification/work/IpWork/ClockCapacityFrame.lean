@@ -97,4 +97,39 @@ theorem Host.path_mtu_clock_capacity_sizes
       have hl := Host.tick_queue_len memoryMemoryInst self now (by assumption)
       exact ⟨hl, hf⟩
 
+theorem Host.set_now_queue_count
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type _}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {host out : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now cost}
+    (run : (Host.set_now mem host now).run = ok (out, cost)) :
+    out.icmp.count = host.icmp.count := by
+  unfold Host.set_now at run
+  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv_explicit run
+  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv_explicit run
+  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv_explicit run
+  dsimp only at run
+  split at run <;> simp only [Counted.c_pure_bind_value] at run
+  all_goals split at run <;> rw [(Counted.run_pure_ok run).1]
+
+
+section
+variable {M : Type _} {A4 : Type _} {A6 : Type _} {R4 : Type _} {R6 : Type _}
+  {Sl : Type _} {Re : Type _} {Ms : Type _} {Mb : Type _} {P4 : Type _} {P6 : Type _}
+  {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {host out : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {cost : Nat}
+
+theorem Host.path_mtu_clock_queue_count
+    (run : (Host.path_mtu_clock mem host now).run = ok (out, cost)) :
+    out.icmp.count = host.icmp.count := by
+  unfold Host.path_mtu_clock at run
+  run_walk run
+  all_goals rw [(Counted.run_pure_ok run).1]
+  all_goals
+    have tick := (by assumption : (Host.tick mem host now).run = ok (_, _))
+    unfold Host.tick at tick
+    run_walk tick
+    all_goals cases (Counted.run_pure_ok tick).1; rfl
+
+end
+
 end fictionet_layer_ip.Counted

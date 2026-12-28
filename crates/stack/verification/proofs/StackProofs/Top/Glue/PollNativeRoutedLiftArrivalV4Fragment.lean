@@ -80,20 +80,23 @@ theorem routed_v4_fragment_arrival
   obtain ⟨s1, q0, pre, ends, timer, ids0, inv1, v61, _, aged0, paths0, redirect1, body⟩ := post.after_pre
   have before := ends.run
   have ruled : RunsAnswered4 c₀ st pre { st with q := q0 } :=
-    runs_step_mem timer fun e inside _ _ one => ⟨one.1, .inl ⟨ends.each_named e inside, one.2⟩⟩
+    runs_step_mem timer fun e inside _ _ one => by
+      rcases (before.quiet e inside).2 with named | ⟨_, rfl⟩
+      · exact ⟨one.1, .inl ⟨named, one.2⟩⟩
+      · exact ⟨one.1, .inr (answerRule4_normal trivial rfl)⟩
   have noStale1 : r4 = [] ∨ NoStaleRoute4 (redirOf s1.host) q0.paths := by rw [redirect1, paths0]; exact ready.noStale
   have clean1 : IpNativeStaticRoutes6Clean r6 q0.paths := by rw [paths0]; exact ready.clean6
   have preSuffix : RoutedV4Suffix c₀ st (hostIds s.host) t pre (hostIds s1.host) q0 ∧
       RoutedV4Obs c₀ pre [] [] [] ∧ (q0.aged = s1.host.now.val ∨ s1.host.now.val = t) := by
-    refine ⟨⟨ruled, ids0, fun ev member => IpNativeRoutedEv.preservesSix_of_time_some (before.quiet ev member).2.2.2.2,
-        fun ev member => .inr (before.quiet ev member).2.2.2.2, ?_⟩,
-      ⟨List.flatMap_eq_nil_iff.mpr fun ev member => (before.quiet ev member).1,
-        List.flatMap_eq_nil_iff.mpr fun ev member => (before.quiet ev member).2.1,
-        List.flatMap_eq_nil_iff.mpr fun ev member => (before.quiet ev member).2.2.1,
-        List.flatMap_eq_nil_iff.mpr fun ev member => (before.quiet ev member).2.2.2.1⟩, ?_⟩
+    refine ⟨⟨ruled, ids0, fun ev member => IpNativeRoutedEv.preservesSix_of_time_some (before.quiet ev member).1.2.2.2.2,
+        fun ev member => .inr (before.quiet ev member).1.2.2.2.2, ?_⟩,
+      ⟨List.flatMap_eq_nil_iff.mpr fun ev member => (before.quiet ev member).1.1,
+        List.flatMap_eq_nil_iff.mpr fun ev member => (before.quiet ev member).1.2.1,
+        List.flatMap_eq_nil_iff.mpr fun ev member => (before.quiet ev member).1.2.2.1,
+        List.flatMap_eq_nil_iff.mpr fun ev member => (before.quiet ev member).1.2.2.2.1⟩, ?_⟩
     · cases pre with
       | nil => exact .inl ⟨by rw [(before.none_ended rfl).1], fun _ no => nomatch no⟩
-      | cons ev rest => exact .inr ⟨before.now_eq (by simp), ev, List.mem_cons_self, (before.quiet ev List.mem_cons_self).2.2.2.2⟩
+      | cons ev rest => exact .inr ⟨before.now_eq (by simp), ev, List.mem_cons_self, (before.quiet ev List.mem_cons_self).1.2.2.2.2⟩
     · by_cases none_ : pre = []
       · rw [(before.none_ended none_).1, (before.none_ended none_).2]; exact .inl ready.aged
       · exact .inr (before.now_eq none_)

@@ -6,6 +6,7 @@ public import FictionetProtoIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
+public import FictionetLayerIp.Groups.Host_room_for_error
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_unit
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot
@@ -50,7 +51,7 @@ def v4.timed_out
   (gathered : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  («at» : Std.Usize) (_now : Std.U64) :
+  («at» : Std.Usize) (now : Std.U64) :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
@@ -95,16 +96,25 @@ def v4.timed_out
             if b2
             then ok host
             else
-              let «from» ←
-                v4.source_for_error4 memoryMemoryInst host dst src
-              let quote ← v4.cut_to_fit memoryMemoryInst host src first
-              v4.send memoryMemoryInst host («from», src)
-                (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
+              let (b3, host1) ← Host.room_for_error memoryMemoryInst host now
+              if b3
+              then
+                let «from» ←
+                  v4.source_for_error4 memoryMemoryInst host1 dst src
+                let quote ← v4.cut_to_fit memoryMemoryInst host1 src first
+                v4.send memoryMemoryInst host1 («from», src)
+                  (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
+              else ok host1
           else
-            let «from» ← v4.source_for_error4 memoryMemoryInst host dst src
-            let quote ← v4.cut_to_fit memoryMemoryInst host src first
-            v4.send memoryMemoryInst host («from», src)
-              (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
+            let (b2, host1) ← Host.room_for_error memoryMemoryInst host now
+            if b2
+            then
+              let «from» ←
+                v4.source_for_error4 memoryMemoryInst host1 dst src
+              let quote ← v4.cut_to_fit memoryMemoryInst host1 src first
+              v4.send memoryMemoryInst host1 («from», src)
+                (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
+            else ok host1
         else ok host
   else ok host
 

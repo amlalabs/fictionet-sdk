@@ -26,13 +26,16 @@ theorem Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release_actual_capacity_w
     (hRead : ∀ bytes, memoryMemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref
       self.reasm.memory = ok bytes → bytes.length ≤ N)
     (hWrite : ∀ bytes back, memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut
-      self.reasm.memory = ok (bytes, back) → bytes.length ≤ N) :
+      self.reasm.memory = ok (bytes, back) → bytes.length ≤ N)
+    (fits : self.host.icmp.len.val ≤ self.host.icmp.count.val) :
     Bounded (Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release memoryMemoryInst self now refused)
       (20000 + 1000 * N + self.reasm.count.val +
         v4.reportBound N self.host.icmp.size.val self.host.v4_len.val
           self.host.routes4_len.val self.host.groups4_len.val +
         fictionet_proto_ip.Counted.decodeInputBound N +
-        v6.reportBound self.host.icmp.size.val self.host.v6_len.val self.host.routes6_len.val) := by
+        v6.reportBound self.host.icmp.size.val self.host.v6_len.val self.host.routes6_len.val +
+        roomForErrorBound self.host.icmp.count.val) := by
+  have room := roomForErrorBound_mono fits
   have h4 := v4.refused_capacity_work memoryMemoryInst
   have h6 := v6.refused_capacity_work memoryMemoryInst
   have hRel := reasm.Reassembly.release.work memoryMemoryInst self.reasm hWrite
@@ -48,6 +51,9 @@ theorem Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release_actual_capacity_w
       have hu := hUnit _ _ (by assumption)
       have hd := fictionet_proto_ip.Counted.decodeInputBound_mono hu
     try rw [hs, hv4, hr4, hg4, hv6, hr6]
+    try
+      have length := Host.tick_queue_len memoryMemoryInst self.host now (by assumption)
+      rw [length] at *
     try simp only [v4.reportBound, v6.reportBound, Nat.mul_add] at *
     scalar_tac
 

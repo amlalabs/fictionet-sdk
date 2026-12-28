@@ -268,11 +268,11 @@ theorem ip_refused_clock_le {R MB : Usize}
     split at hr
     · obtain ⟨h2, href, hr⟩ := Library.bind_ok_inv hr
       cases Library.ok_inj hr
-      rw [owed_only_keeps_now (IpLayerTop.v6_refused_owed (ipMem R MB) h1 now1 d.link d.packet which) href]
+      rw [owed_only_keeps_now (IpLayerTop.v6_refused_owed (ipMem R MB) h1 now1 d.link d.packet which (IpLayerMoves.host_tick_reached htick)) href]
       exact h1le
     · obtain ⟨h2, href, hr⟩ := Library.bind_ok_inv hr
       cases Library.ok_inj hr
-      rw [owed_only_keeps_now (IpLayerTop.v4_refused_owed (ipMem R MB) h1 now1 d.link d.packet which) href]
+      rw [owed_only_keeps_now (IpLayerTop.v4_refused_owed (ipMem R MB) h1 now1 d.link d.packet which (IpLayerMoves.host_tick_reached htick)) href]
       exact h1le
 
 theorem ip_path_too_big_clock_le {R MB : Usize}
@@ -330,11 +330,11 @@ theorem ip_release_clock_le {R MB : Usize}
         cases hver : slot.key.version with
         | V4 =>
           simp only [hver] at hh1
-          rw [owed_only_keeps_now (IpLayerTop.v4_refused_owed (ipMem R MB) h2 now1 slot.cast unit which) hh1]
+          rw [owed_only_keeps_now (IpLayerTop.v4_refused_owed (ipMem R MB) h2 now1 slot.cast unit which (IpLayerMoves.host_tick_reached htick)) hh1]
           exact h2le
         | V6 =>
           simp only [hver] at hh1
-          rw [owed_only_keeps_now (IpLayerTop.v6_refused_owed (ipMem R MB) h2 now1 slot.cast unit which) hh1]
+          rw [owed_only_keeps_now (IpLayerTop.v6_refused_owed (ipMem R MB) h2 now1 slot.cast unit which (IpLayerMoves.host_tick_reached htick)) hh1]
           exact h2le
   · cases Library.ok_inj hh1; exact hcur
 

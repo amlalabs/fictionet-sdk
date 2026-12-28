@@ -1,4 +1,5 @@
 import IpLayer.Top.Join.OwedSameLimit4
+import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Top.Join.RefusedOwedOnly
 import IpLayer.Top.Join.ToldPathsOnly
 import IpLayer.Effect.PathMtuClock
@@ -136,14 +137,20 @@ theorem revalidate_owed_fit {mem : Mem} {host after : HostState} {now : U64} {fa
 
 theorem v4_timed_out_fit {mem : Mem} {host after : HostState} {reassembly} {slot : Usize} {now : U64}
     (run : v4.timed_out mem host reassembly slot now = ok after) : SameFit host after := by
-  refine .of_owed ?_ run
-  unfold v4.timed_out
-  frame_steps closing (IpLayerTop.v4_send_same_limit4 _ _ _ _ _)
+  have keeps := IpLayerMoves.v4_timed_out_owed (now := now) mem host reassembly slot
+  rw [run, bind_ok, ok.injEq] at keeps
+  rw [keeps]
+  rfl
 
 theorem v6_timed_out_fit {mem : Mem} {host after : HostState} {reassembly} {slot : Usize} {now : U64}
     (run : v6.timed_out mem host reassembly slot now = ok after) : SameFit host after := by
-  refine .of_owed ?_ run
-  unfold v6.timed_out
-  frame_steps closing (IpLayerTop.v6_report_same_limit4 _ _ _ _ _ _)
+  have frame : v6.timed_out mem host reassembly slot now =
+      Std.bind (v6.timed_out mem host reassembly slot now)
+        (fun r => ok (IpLayerTop.withOwedSameLimit4 { host with now := r.now } r)) := by
+    unfold v6.timed_out
+    frame_steps closing (IpLayerTop.v6_report_same_limit4 _ _ _ _ _ _)
+  rw [run, bind_ok, ok.injEq] at frame
+  rw [frame]
+  rfl
 
 end IpEffect

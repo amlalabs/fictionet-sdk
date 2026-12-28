@@ -12,12 +12,12 @@ set_option autoImplicit false
 
 namespace fictionet_layer_ip.Counted
 
-noncomputable def v6.arriveBound (n bytes count size len v4 r4 g4 v6 r6 g6 : Nat) : Nat :=
+noncomputable def v6.arriveBound (n bytes count size len v4 r4 g4 v6 r6 g6 slots : Nat) : Nat :=
   200000 + 10000 * bytes + 3 * fictionet_proto_ip.Counted.decodeInputBound bytes +
-    3 * (len * icmp.Icmp.dropRound) +
+    3 * len * icmp.Icmp.dropRound +
     v6 * (40 + 2 * g6 + 4 * r6 + 2 * v6) + (40 + 2 * g6 + 4 * r6 + 2 * v6) +
-    3 * fictionet_layer_ip.Counted.v6.reportBound size v6 r6 +
-    fictionet_layer_ip.Counted.v6.gatherBound n bytes count size len v4 r4 g4 v6 r6
+    3 * fictionet_layer_ip.Counted.v6.reportBound size v6 r6 + roomForErrorBound slots +
+    fictionet_layer_ip.Counted.v6.gatherBound n bytes count size len v4 r4 g4 v6 r6 slots
 
 theorem v6.arrive_actual_work
   {M : Type} {Clause0_Addresses4 : Type} {Clause0_Addresses6 : Type}
@@ -35,13 +35,14 @@ theorem v6.arrive_actual_work
     (hRead : ∀ a bytes, memoryMemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref a =
       ok bytes → bytes.length ≤ N)
     (hMut : ∀ a bytes back, memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut a =
-      ok (bytes, back) → bytes.length ≤ N) :
+      ok (bytes, back) → bytes.length ≤ N)
+    (fits : ip.host.icmp.len.val ≤ ip.host.icmp.count.val) :
     Bounded (v6.arrive memoryMemoryInst ip now link p)
       (v6.arriveBound N p.length ip.reasm.count.val ip.host.icmp.size.val ip.host.icmp.len.val
         ip.host.v4_len.val ip.host.routes4_len.val ip.host.groups4_len.val ip.host.v6_len.val
-        ip.host.routes6_len.val ip.host.groups6_len.val) := by
+        ip.host.routes6_len.val ip.host.groups6_len.val ip.host.icmp.count.val) := by
   have hDecode := fictionet_proto_ip.Counted.ipv6.decode.work p
-  have hGather := fun st t cast bytes h atF => v6.gather_capacity_work laws st t cast bytes h atF N hRead hMut
+  have hGather := fun t cast bytes h atF => v6.gather_capacity_work laws ip t cast bytes h atF N hRead hMut fits
   have hDeliver := v6.deliver_capacity_work memoryMemoryInst
   have hParameter := v6.parameter_capacity_work memoryMemoryInst
   have hSettle := Host.settle_owed_capacity_sizes memoryMemoryInst
@@ -60,8 +61,11 @@ theorem v6.arrive_actual_work
   bound_walk_split
   bound_prep
   all_goals
-    simp only [v6.arriveBound, v6.reportBound, Nat.mul_add]
+    try simp only [v6.arriveBound, v6.reportBound, roomForErrorBound, icmp.Icmp.dropRound, Nat.mul_add]
+    try cost_norm
     try simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero, Nat.zero_max, Nat.max_zero] at *
+    try simp only [Nat.sub_sub]
+    try refine Nat.le_sub_of_add_le ?_
     scalar_tac
 
 end fictionet_layer_ip.Counted

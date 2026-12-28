@@ -15,7 +15,7 @@ import IpLayer.Top.Unreported6
 ESP header is such an error: this host does not recognize it. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerAcceptance.Runs IpLayerId4
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerAcceptance.Runs IpLayerId4 IpLayerFrontFitting
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 
 set_option autoImplicit false
@@ -102,17 +102,24 @@ variable {host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cast : fictionet_i
 
 /-- The call writes the messages owed and the limits on errors. -/
 theorem _root_.IpLayerV6.Parameter6.wrote {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
-    {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {wide : HostConfig} {q : Whole.State}
-    (made : Parameter6 mem c e4 e6 r4 r6 g4 g6 wide { s with host } q now cast p problem err host' owe) :
-    host' = withOwed host (hostOwed host') :=
-  kept_of_owed (IpLayerMoves.v6_parameter_owed ..) made.run
+    {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {wide : HostConfig} {q left : Whole.State}
+    {drops : List StackBoundary.Frame}
+    (made : Parameter6 mem c e4 e6 r4 r6 g4 g6 wide { s with host } q now cast p problem err host' owe left drops) :
+    host' = withOwed host (hostOwed host') := by
+  have frame : v6.parameter mem host now cast p problem =
+      Std.bind (v6.parameter mem host now cast p problem) (fun r => ok (withOwedSameLimit4 { host with now := r.now } r)) := by
+    unfold v6.parameter
+    frame_steps closing (v6_report_same_limit4 _ _ _ _ _ _)
+  rw [made.run, bind_ok, made.core.now_eq] at frame
+  exact (Library.ok_inj frame).trans (by
+    simp only [withOwedSameLimit4, withOwed, made.core.limit4])
 
 /-- The host reports the error, or has a reason to owe no message, by one event of the rules. -/
 private theorem _root_.IpLayerV6.Parameter6.answered {s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {destination : U128}
-    (at_ : RoutedAt mem c₀ h { s1 with host } st) (clock : host.now = now) (redirect : redirOf host = redirOf s.host)
+    {drops : List StackBoundary.Frame} (at_ : RoutedAt mem c₀ h { s1 with host } st) (clock : host.now = now) (redirect : redirOf host = redirOf s.host)
     (idle : (hostIds s.host).Idle (hostIds host)) (to_ : destination6 (wire p.val) = natBytes 16 destination.val)
     (made : Parameter6 mem h.config h.addresses4 h.addresses6 h.routes4 h.routes6 h.groups4 h.groups6
-      (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) { s1 with host } st.q now cast p problem err host' owe)
+      (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) { s1 with host } st.q now cast p problem err host' owe st.q drops)
     (refused : Refused6 (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) (wire p.val) err) :
     ∃ st', Answered6 mem c₀ h now s st (.reject6 now.val (wire p.val) (cast != .Unicast) err owe)
       (st.takenFor6 c₀ now (wire p.val)) none st { s1 with host := host' } st' := by
@@ -218,15 +225,31 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
       st.takenFor6 c₀ (callNow now) (wire p.val) :=
     quiet.taken at1 _ _
   rw [← taken] at addressed stops ⊢
+  have retained {ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {left : Whole.State}
+      {drops : List StackBoundary.Frame}
+      (prefix_ : ReportPrefix mem h.host host q (callNow now) (callNow now).val ring left drops) :
+      left = q ∧ drops = [] := by
+    have checked := prefix_.room_made at2.inv time.symm
+    have empty : drops = [] := by
+      by_contra some_
+      exact (Nat.not_le_of_lt (room trivial)) (checked.full some_)
+    have order := prefix_.ordered
+    rw [empty, List.nil_append] at order
+    exact ⟨prefix_.state.trans (by rw [← order]), empty⟩
   rcases v6_parameter_routed mem _ _ _ _ _ _ _ _ q (callNow now) (if group then .Multicast else .Unicast) p problem err
       at2.inv (congrArg _ time.symm) (by simpa [wire_length] using long) version addressed has code report
-      groups with ⟨host', owe, made⟩ | ⟨-, full⟩
+      groups with ⟨host', owe, left, drops, made⟩ | ⟨ring, left, drops, _, prefix_, full⟩
   swap
-  · have room := room trivial
-    have := at2.inv.messages
-    have := at2.inv.ringFrozen
-    dsimp only at *
-    omega
+  · have inv := prefix_.routed_inv at2.inv
+    rw [(retained prefix_).1] at inv
+    have read := inv.messages
+    have count := inv.ringFrozen
+    dsimp only at read count
+    exact ((Nat.not_le_of_lt (room trivial)) (count.trans_le (full.ge.trans_eq read.symm))).elim
+  obtain ⟨ring, prefix_⟩ := made.prefix_
+  obtain ⟨sameLeft, noDrops⟩ := retained prefix_
+  subst left
+  subst drops
   refine ⟨_, run.trans (by rw [made.run, bind_ok]), .inl ?_⟩
   by_cases over : OverPadded6 (hostConfigTaking h.host (IpEvolvedState.takenFor6 c₀ { st with q } (callNow now) (wire p.val)))
       (wire p.val)

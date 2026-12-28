@@ -70,8 +70,8 @@ theorem refused_routing {why} (run : (Takes mem).refused ip now why = ok next) :
     · obtain ⟨_, told, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
       first
-      | exact (tick_keeps tick).trans (owed_keeps (v6_refused_owed ..) told)
-      | exact (tick_keeps tick).trans (owed_keeps (v4_refused_owed ..) told)
+      | exact (tick_keeps tick).trans (owed_keeps (v6_refused_owed _ _ _ _ _ _ (IpLayerMoves.host_tick_reached tick)) told)
+      | exact (tick_keeps tick).trans (owed_keeps (v4_refused_owed _ _ _ _ _ _ (IpLayerMoves.host_tick_reached tick)) told)
 
 /-- The end of a datagram IP held keeps every next hop. -/
 theorem release_routing {refused : Option (Option Refused)}
@@ -90,8 +90,8 @@ theorem release_routing {refused : Option (Option Refused)}
     obtain ⟨⟨_, _⟩, tick, told⟩ := Library.bind_ok_inv told
     simp only [Std.uncurry_apply_pair] at told
     split at told
-    · exact (tick_keeps tick).trans (owed_keeps (v4_refused_owed ..) told)
-    · exact (tick_keeps tick).trans (owed_keeps (v6_refused_owed ..) told)
+    · exact (tick_keeps tick).trans (owed_keeps (v4_refused_owed _ _ _ _ _ _ (IpLayerMoves.host_tick_reached tick)) told)
+    · exact (tick_keeps tick).trans (owed_keeps (v6_refused_owed _ _ _ _ _ _ (IpLayerMoves.host_tick_reached tick)) told)
   · cases Library.ok_inj told; exact .refl _
 
 /-- A path MTU that a transport learned keeps every next hop. -/

@@ -75,7 +75,7 @@ theorem _root_.IpLayerTop.Ended.now_eq (some_ : es ≠ []) : s1.host.now = clock
   ended.idle.elim (fun none_ => absurd none_.1 some_) (·.2)
 
 theorem _root_.IpLayerTop.Ended.swept (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q) :
-    ReasmSweep clock.val s st s1 st1 (es.map (·.reasmEnd)) where
+    ReasmSweep clock.val s st s1 st1 (es.filterMap (·.reasmEnd)) where
   count := ended.count
   data_max := ended.data_max
   holding := ended.holding
@@ -86,14 +86,18 @@ theorem _root_.IpLayerTop.Ended.swept (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 
     obtain ⟨_, table⟩ := inv.reasm
     rw [ended.left]
     refine List.mem_filter.mpr ⟨member, decide_eq_true fun e inside same => ?_⟩
-    obtain ⟨k, r, named, held, due⟩ := ended.ends e inside
+    rcases ended.ends e inside with ⟨_, rfl⟩ | ⟨k, r, named, held, due⟩
+    · cases same
     cases named.symm.trans same
     rw [IpLayerReassemble.pairwise_unique_val table.pairwise held member] at due
     omega
   ended := fun x member => by
-    obtain ⟨e, inside, rfl⟩ := List.mem_map.mp member
-    exact ended.ends e inside
-  limit_last := fun four => congrArg (·.last) (ended.limit fun e inside => four _ (List.mem_map_of_mem inside))
+    obtain ⟨e, inside, shown⟩ := List.mem_filterMap.mp member
+    rcases ended.ends e inside with ⟨_, rfl⟩ | ⟨k, r, named, held, due⟩
+    · cases shown
+    · exact ⟨k, r, Option.some.inj (shown.symm.trans named), held, due⟩
+  limit_last := fun four => congrArg (·.last) (ended.limit fun e inside source destination id named =>
+    four _ (List.mem_filterMap.mpr ⟨e, inside, named⟩) source destination id rfl)
 
 end Ended
 

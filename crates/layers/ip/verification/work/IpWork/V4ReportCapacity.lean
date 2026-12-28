@@ -1,3 +1,4 @@
+import IpWork.ReportRoomWork
 import IpWork.V4TimeoutCapacity
 import IpWork.ReadV4
 import IpWork.CutToFitCapacity
@@ -35,7 +36,7 @@ theorem v4.report_capacity_work
   (error : fictionet_proto_ip.icmp.Message) :
     Bounded (v4.report memoryMemoryInst host now cast h d error)
       (v4.reportBound d.length host.icmp.size.val host.v4_len.val
-        host.routes4_len.val host.groups4_len.val) := by
+        host.routes4_len.val host.groups4_len.val + roomForErrorBound host.icmp.len.val) := by
   have hArr : ∀ n (a : Array U8 n) r v,
     core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeToUsizeSlice U8)) a r = ok v → v.length ≤ n.val :=
@@ -45,10 +46,15 @@ theorem v4.report_capacity_work
       (core.slice.index.SliceIndexRangeToUsizeSlice U8)) a r = ok (v, back) → v.length ≤ n.val :=
       fun _ a r v back h => Counted.array_mut_range_to_length a r v back h
   have hCut := v4.cut_to_fit_capacity memoryMemoryInst
+  have hRoom := Host.room_for_error.work memoryMemoryInst host now
+  have hSizes := Host.room_for_error_sizes memoryMemoryInst host now
   unfold v4.report v4.reportBound
+  generalize Host.room_for_error memoryMemoryInst host now = check at hRoom hSizes ⊢
+  generalize roomForErrorBound host.icmp.len.val = roomWork at hRoom ⊢
   bound_walk_split
   all_goals
     bound_prep
+    try simp_all only
     try simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero, Nat.zero_max, Nat.max_zero] at *
     simp only [Nat.mul_add] at *
     omega
@@ -69,7 +75,7 @@ theorem v4.refused_capacity_work
     Bounded (v4.refused memoryMemoryInst host now cast p why)
       (5000 + 100 * p.length +
         v4.reportBound p.length host.icmp.size.val host.v4_len.val
-          host.routes4_len.val host.groups4_len.val) := by
+          host.routes4_len.val host.groups4_len.val + roomForErrorBound host.icmp.len.val) := by
   have hReport := v4.report_capacity_work memoryMemoryInst host
   unfold v4.refused
   bound_walk_split

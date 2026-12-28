@@ -27,20 +27,22 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepa
     (hRead : ∀ a bytes, memoryMemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref a =
       ok bytes → bytes.length ≤ N)
     (hMut : ∀ a bytes back, memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut a =
-      ok (bytes, back) → bytes.length ≤ N) :
+      ok (bytes, back) → bytes.length ≤ N)
+    (fits : self.host.icmp.len.val ≤ self.host.icmp.count.val) :
     Bounded (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare memoryMemoryInst self now)
       (1000 + self.host.icmp.len.val * icmp.Icmp.dropRound +
         (1 + fictionet_core.Counted.layer.call_time.cost +
           self.reasm.count.val * (1 + reasm.Reassembly.expired.cost +
             (40 + N + self.reasm.count.val + maintenanceHostBound N self.host.icmp.size.val
               self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val
-              self.host.v6_len.val self.host.routes6_len.val)))) := by
+              self.host.v6_len.val self.host.routes6_len.val +
+              roomForErrorBound self.host.icmp.count.val)))) := by
   let Q := self.host.icmp.len.val * icmp.Icmp.dropRound
   let E := 1 + fictionet_core.Counted.layer.call_time.cost +
     self.reasm.count.val * (1 + reasm.Reassembly.expired.cost +
       (40 + N + self.reasm.count.val + maintenanceHostBound N self.host.icmp.size.val
         self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val
-        self.host.v6_len.val self.host.routes6_len.val))
+        self.host.v6_len.val self.host.routes6_len.val + roomForErrorBound self.host.icmp.count.val))
   change Bounded _ (1000 + Q + E)
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
   apply Bounded.bind_tick_sub
@@ -68,6 +70,10 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepa
                 { self.host with want_wake := wake } time hRun
             · rw [(Counted.run_pure_value_ok hRun).1]
               exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          have hostCount : host.icmp.count = self.host.icmp.count := by
+            split at hRun
+            · exact Host.set_now_queue_count (host := { self.host with want_wake := wake }) hRun
+            · rw [(Counted.run_pure_value_ok hRun).1]
           obtain ⟨hl, hs, hv4, hr4, hg4, hv6, hr6, hg6⟩ := hHost
           apply Bounded.bind_sub (Host.path_mtu_clock.bounded memoryMemoryInst _ time)
           · intro clocked _ hClock
@@ -78,6 +84,10 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepa
                 clocked.groups6_len = host.groups6_len :=
               Host.path_mtu_clock_capacity_sizes memoryMemoryInst _ time hClock
             obtain ⟨hl', hs', hv4', hr4', hg4', hv6', hr6', hg6'⟩ := hFrame
+            have clockCount := (Host.path_mtu_clock_queue_count hClock).trans hostCount
+            have clockFits : clocked.icmp.len.val ≤ clocked.icmp.count.val := by
+              rw [hl', hl, clockCount]
+              exact fits
             apply Bounded.bind_sub (K₁ := 100 + Q)
             · apply Bounded.ite_same
               · intro _
@@ -96,14 +106,23 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepa
                 · rw [(Counted.run_pure_value_ok hSettled).1]
                   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
               obtain ⟨hs'', hv4'', hr4'', hg4'', hv6'', hr6'', hg6''⟩ := hSet
+              have capacity : settled.icmp.count = clocked.icmp.count ∧
+                  settled.icmp.len.val ≤ clocked.icmp.count.val := by
+                split at hSettled
+                · exact Host.settle_owed_keeps_capacity clockFits hSettled
+                · rw [(Counted.run_pure_value_ok hSettled).1]
+                  exact ⟨rfl, clockFits⟩
+              have settledFits : settled.icmp.len.val ≤ settled.icmp.count.val := by
+                rw [capacity.1]
+                exact capacity.2
               have hExpire : ∀ t, Bounded
                   (Ip.expire memoryMemoryInst { self with host := settled } t) E := by
                 intro t
                 have hw := Ip.expire_actual_work memoryMemoryInst
-                  { self with host := settled } t N hRead hMut
+                  { self with host := settled } t N hRead hMut settledFits
                 dsimp only at hw
                 rw [hs'', hs', hs, hv4'', hv4', hv4, hr4'', hr4', hr4,
-                  hg4'', hg4', hg4, hv6'', hv6', hv6, hr6'', hr6', hr6] at hw
+                  hg4'', hg4', hg4, hv6'', hv6', hv6, hr6'', hr6', hr6, capacity.1, clockCount] at hw
                 exact hw
               apply Bounded.bind_sub (K₁ := 50 + E)
               · bound_done_split

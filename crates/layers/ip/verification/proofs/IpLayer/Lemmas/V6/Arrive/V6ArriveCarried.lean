@@ -88,14 +88,35 @@ theorem v6_arrive_report_spec
     obtain ⟨h', hpar_ok, hcore', hpar_res⟩ :=
       v6_parameter_spec mem c e4 e6 g4 g6 { s with host := { hx with now := eff } } qx eff link p prob
         e hinv_eff rfl long version to_us has small report group2
-    rcases hpar_res with ⟨owe, q', hstep_p, hinv'⟩ | ⟨_, hlen_eq⟩
-    · have hnow' : h'.now.val = t := by rw [hcore'.now_eq]; exact heff_val
+    have retained {left : Whole.State} {drops : List StackBoundary.Frame}
+        (room : IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) eff.val c.path_mtu_expiry_ms.2
+          qx drops left.owed False) (shape : left = { qx with owed := left.owed }) : left = qx := by
+      have none_ : drops = [] := by
+        by_contra some_
+        have full := room.full some_
+        rw [hinvx.ringFrozen, hinvx.messages] at full
+        exact (Nat.not_le_of_lt hroomx) full
+      have owed := room.owed
+      rw [none_, List.nil_append] at owed
+      exact shape.trans (by rw [← owed])
+    rcases hpar_res with
+      ⟨owe, left, q', drops, room, shape, hstep_p, hinv'⟩ |
+      ⟨ring, left, drops, rfl, room, shape, full, hinv'⟩
+    · rw [retained room shape] at hstep_p
+      have hnow' : h'.now.val = t := by rw [hcore'.now_eq]; exact heff_val
       have hq_fields : q'.reasm = qx.reasm ∧ q'.sent4 = qx.sent4 := by
         obtain ⟨_, hq'⟩ := hstep_p; rw [hq']; exact ⟨rfl, rfl⟩
       refine ⟨h', _, q', v6_step_bind htick (v6_step_bind hpar_ok rfl), hstep_p,
         rfl, rfl, rfl, rfl, by show some eff.val = some t; rw [heff_val], hnow', hinv', hq_fields.1, hq_fields.2,
         hcore'.ident4⟩
-    · exfalso; change hx.icmp.len.val = hx.icmp.count.val at hlen_eq; omega
+    · exfalso
+      have same := retained room shape
+      have length := hinv'.messages
+      have count := hinv'.ringFrozen
+      rw [same, hinvx.messages] at length
+      rw [same, hinvx.ringFrozen] at count
+      dsimp only at length count
+      omega
   have harr_pre : ∀ (k : Result (fictionet_core.layer.Arrival
         (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
           (fictionet_interface_datagrams.Errored (Slice U8)))
@@ -372,6 +393,14 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 theorem v6_arrive_moves (laws : MemLaws mem) {link : fictionet_interface_packets.LinkCast}
     {p : Slice U8} {out} (ran : v6.arrive mem ip now link p = ok out) : IpMoves mem now ip out.2 := by
+  have parameter {base reached final : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {t : U64}
+      {problem : v6.Problem}
+      (tick : Host.tick mem base now = ok (t, reached))
+      (ran : v6.parameter mem reached t link p problem = ok final) : HostMoves now base final := by
+    have clock : (Machines.callNow t).val ≤ reached.now.val := by
+      rw [Machines.callNow_val, (host_tick_moves tick).2]
+      exact Nat.min_le_left _ _
+    exact host_tick_then tick (.of_owed (v6_parameter_owed _ _ _ _ _ clock) ran)
   walk ran out
   unfold v6.arrive
   answer_steps
@@ -382,8 +411,8 @@ theorem v6_arrive_moves (laws : MemLaws mem) {link : fictionet_interface_packets
     | (rename_i ran _; exact .of_host (host_settle_owed_moves ran) rfl)
     | (rename_i settled _ _ _ tick _ ran
        exact .of_host ((host_settle_owed_moves settled).trans
-        (host_tick_then tick (.of_owed (v6_parameter_owed ..) ran))) rfl)
+        (parameter tick ran)) rfl)
     | (rename_i tick _ ran
-       exact .of_host (host_tick_then tick (.of_owed (v6_parameter_owed ..) ran)) rfl)
+       exact .of_host (parameter tick ran) rfl)
 
 end IpLayerMoves

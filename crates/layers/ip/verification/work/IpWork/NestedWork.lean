@@ -37,6 +37,8 @@ structure TurnSizes (ip out : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   groups4 : out.host.groups4_len = ip.host.groups4_len
   v6 : out.host.v6_len = ip.host.v6_len
   routes6 : out.host.routes6_len = ip.host.routes6_len
+  queue : ip.host.icmp.len.val ≤ ip.host.icmp.count.val →
+    out.host.icmp.count = ip.host.icmp.count ∧ out.host.icmp.len.val ≤ ip.host.icmp.count.val
 
 theorem v6.nested_sizes (now : U64) («at» : Usize) (cast : fictionet_interface_packets.LinkCast)
     (hd : fictionet_proto_ip.ipv6.Packet) (at_f : Usize) (out) (c : Nat)
@@ -44,7 +46,7 @@ theorem v6.nested_sizes (now : U64) («at» : Usize) (cast : fictionet_interface
   unfold v6.nested at h
   run_walk h
   · rw [(Counted.run_pure_value_ok h).1]
-    exact ⟨reasm.Reassembly.free_count mem _ _ (by assumption), rfl, by dsimp only; omega, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨reasm.Reassembly.free_count mem _ _ (by assumption), rfl, by dsimp only; omega, rfl, rfl, rfl, rfl, rfl, fun fits => ⟨rfl, fits⟩⟩
   all_goals
     rw [(Counted.run_pure_value_ok h).1]
     have freed := reasm.Reassembly.free_count mem _ _ (by assumption)
@@ -52,7 +54,9 @@ theorem v6.nested_sizes (now : U64) («at» : Usize) (cast : fictionet_interface
     have slot := v4.slot_for_count mem _ _ _ _ _ _ (by assumption)
     dsimp only at freed count size len own4 r4 g4 own6 r6 slot
     rw [freed] at count len
-    refine ⟨?_, size, len, own4, r4, g4, own6, r6⟩
+    have queue :=
+      Ip.expire_key_keeps_queue_capacity (mem := mem) (by assumption)
+    refine ⟨?_, size, len, own4, r4, g4, own6, r6, queue⟩
   · exact slot.trans count
   all_goals
     have joined := v6.join_count mem _ _ _ _ _ _ _ _ _ (by assumption)
@@ -60,18 +64,18 @@ theorem v6.nested_sizes (now : U64) («at» : Usize) (cast : fictionet_interface
     exact joined.trans (brought.trans (slot.trans count))
 
 /-- The work of `v6.nested`. -/
-noncomputable def v6.nestedBound (n count size v4 r4 g4 v6 r6 : Nat) : Nat :=
-  20000 + 200 * n + 50 * count + expiryBound n count size v4 r4 g4 v6 r6
+noncomputable def v6.nestedBound (n count size v4 r4 g4 v6 r6 slots : Nat) : Nat :=
+  20000 + 200 * n + 50 * count + expiryBound n count size v4 r4 g4 v6 r6 slots
 
 theorem v6.nested.work (now : U64) («at» : Usize) (cast : fictionet_interface_packets.LinkCast)
     (hd : fictionet_proto_ip.ipv6.Packet) (at_f : Usize) (N : Nat)
     (hRef : ∀ a bytes, mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref a = ok bytes → bytes.length ≤ N)
     (hMut : ∀ a bytes back, mem.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut a = ok (bytes, back) →
-      bytes.length ≤ N) :
+      bytes.length ≤ N)
+    (fits : ip.host.icmp.len.val ≤ ip.host.icmp.count.val) :
     Bounded (v6.nested mem ip now «at» cast hd at_f)
       (v6.nestedBound N ip.reasm.count.val ip.host.icmp.size.val ip.host.v4_len.val ip.host.routes4_len.val
-        ip.host.groups4_len.val ip.host.v6_len.val ip.host.routes6_len.val) := by
-  have hExpire := fun st key t => Ip.expire_key_actual_work mem st key t N hRef hMut
+        ip.host.groups4_len.val ip.host.v6_len.val ip.host.routes6_len.val ip.host.icmp.count.val) := by
   unfold v6.nested v6.nestedBound
   apply Bounded.bind_tick_sub _ (by omega)
   apply Bounded.bind_sub (reasm.Reassembly.unit.work mem ip.reasm «at») _ (by bound_le)
@@ -103,7 +107,7 @@ theorem v6.nested.work (now : U64) («at» : Usize) (cast : fictionet_interface_
   apply Bounded.bind_sub (reasm.Reassembly.free.work mem ip.reasm «at» (hMut ip.reasm.memory)) _ (by bound_le)
   intro r _ hFreed
   have freed := reasm.Reassembly.free_count mem _ _ hFreed
-  have expire := hExpire { ip with reasm := r } key now
+  have expire := Ip.expire_key_actual_work mem { ip with reasm := r } key now N hRef hMut fits
   dsimp only at expire
   rw [freed] at expire
   apply Bounded.bind_sub expire _ (by bound_le)

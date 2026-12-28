@@ -44,16 +44,26 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
     (hRead : ∀ a bytes, memoryMemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref a =
       ok bytes → bytes.length ≤ N)
     (hMut : ∀ a bytes back, memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut a =
-      ok (bytes, back) → bytes.length ≤ N) :
+      ok (bytes, back) → bytes.length ≤ N)
+    (fits : self.host.icmp.len.val ≤ self.host.icmp.count.val) :
     Bounded (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive memoryMemoryInst self now below)
       (100 + addressWork + routerWork + self.host.icmp.len.val * (2 + 2 * icmp.Icmp.place.cost + icmp.same_hop.cost + (3 + 3 * N)) +
         v4.arriveBound N (toIpInputLength below) self.reasm.count.val self.host.icmp.size.val self.host.icmp.len.val
           self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val
-          self.host.routes6_len.val self.host.groups6_len.val + v6.arriveBound N (toIpInputLength below) self.reasm.count.val self.host.icmp.size.val self.host.icmp.len.val
+          self.host.routes6_len.val self.host.groups6_len.val self.host.icmp.count.val + v6.arriveBound N (toIpInputLength below) self.reasm.count.val self.host.icmp.size.val self.host.icmp.len.val
           self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val
-          self.host.routes6_len.val self.host.groups6_len.val + self.host.routes4_len.val + self.host.routes6_len.val) := by
-  have h4 := fun st t l p => v4.arrive_actual_work memoryMemoryInst st t l p N hRead hMut
-  have h6 := fun st t l p => v6.arrive_actual_work laws st t l p N hRead hMut
+          self.host.routes6_len.val self.host.groups6_len.val self.host.icmp.count.val + self.host.routes4_len.val + self.host.routes6_len.val) := by
+  have setNowFits : ∀ t h c, (Host.set_now memoryMemoryInst self.host t).run = ok (h, c) →
+      h.icmp.len.val ≤ h.icmp.count.val := by
+    intro t h c ran
+    rw [(Host.set_now_capacity_sizes memoryMemoryInst self.host t ran).1,
+      Host.set_now_queue_count ran]
+    exact fits
+  have h4 := fun h t l p (ready : h.icmp.len.val ≤ h.icmp.count.val) =>
+    v4.arrive_actual_work memoryMemoryInst { self with host := h } t l p N hRead hMut ready
+  have h6 := fun h t l p (ready : h.icmp.len.val ≤ h.icmp.count.val) =>
+    v6.arrive_actual_work laws { self with host := h } t l p N hRead hMut ready
+  have hSlots := @Host.set_now_queue_count _ _ _ _ _ _ _ _ _ _ _ memoryMemoryInst
   have hU := Ip.unreachable_capacity_work memoryMemoryInst self
   have hU' : ∀ hop, Bounded (Ip.unreachable memoryMemoryInst self hop)
       (20 + self.host.icmp.len.val * (2 + 2 * icmp.Icmp.place.cost + icmp.same_hop.cost + (3 + 3 * N))) :=
@@ -88,6 +98,8 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
   bound_walk_split
   bound_prep
   all_goals first
+    | exact fits
+    | exact setNowFits _ _ _ (by assumption)
     | scalar_tac
     | have := silent_routes (by assumption) (by assumption)
       scalar_tac

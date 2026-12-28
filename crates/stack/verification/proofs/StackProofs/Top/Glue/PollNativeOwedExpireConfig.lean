@@ -1,12 +1,13 @@
 import StackProofs.Top.Glue.PollNativeOwedExpireSlots
-import IpLayer.Top.Join.RefusedOwedOnly
+import IpLayer.Lemmas.V4.Timeout
+import IpLayer.Top.Join.OwedSameLimit4
 
 /-! Native timeout writers and the complete IP host configuration. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_ip
 open StackEffect (StackIp)
 open StackEffect.Tx (ipMem)
-open IpLayerTop (hostOwed withOwed)
+open IpLayerTop (withOwedSameLimit4)
 
 set_option autoImplicit false
 
@@ -22,25 +23,23 @@ variable {at_ : Usize} {now : U64}
 
 private theorem timeout_writer_config
     {write : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)}
-    (frame : write = Std.bind write (fun h => ok (withOwed before (hostOwed h))))
+    (frame : write = Std.bind write (fun h => ok (withOwedSameLimit4 { before with now := h.now } h)))
     (run : write = ok after) : after.config = before.config := by
   rw [run, Std.bind_ok] at frame
-  have written : after = withOwed before (hostOwed after) := Library.ok_inj frame
+  have written : after = withOwedSameLimit4 { before with now := after.now } after := Library.ok_inj frame
   exact (congrArg Host.config written).trans rfl
 
 theorem native_v4_timed_out_keeps_config
     (run : v4.timed_out mem before reassembly at_ now = ok after) :
-    after.config = before.config := by
-  apply timeout_writer_config _ run
-  unfold v4.timed_out
-  frame_steps closing (IpLayerTop.v4_send_owed _ _ _ _ _)
+    after.config = before.config :=
+  timeout_writer_config (IpLayerMoves.v4_timed_out_owed mem before reassembly at_) run
 
 theorem native_v6_timed_out_keeps_config
     (run : v6.timed_out mem before reassembly at_ now = ok after) :
     after.config = before.config := by
   apply timeout_writer_config _ run
   unfold v6.timed_out
-  frame_steps closing (IpLayerTop.v6_report_owed _ _ _ _ _ _)
+  frame_steps closing (IpLayerTop.v6_report_same_limit4 _ _ _ _ _ _)
 
 end TimeoutWriters
 

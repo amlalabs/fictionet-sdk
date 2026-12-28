@@ -13,11 +13,11 @@ set_option autoImplicit false
 
 namespace fictionet_layer_ip.Counted
 
-noncomputable def v4.arriveBound (n bytes count size len v4 r4 g4 v6 r6 _g6 : Nat) : Nat :=
+noncomputable def v4.arriveBound (n bytes count size len v4 r4 g4 v6 r6 _g6 slots : Nat) : Nat :=
   20000 + 2000 * bytes + 100 * v4 +
     v4 * (40 + 4 * r4 + 2 * g4 + 2 * v4) + (40 + 4 * r4 + 2 * g4 + 2 * v4) +
     (20000 + 1000 * n + 1000 * bytes + 100 * count +
-      expiryBound n count size v4 r4 g4 v6 r6 +
+      expiryBound n count size v4 r4 g4 v6 r6 slots +
       fictionet_layer_ip.Counted.v4.reassembledBound n count size (len + (count + 1)) v4 r4 g4) +
     (100100 + 5000 * (size + bytes) + 1000 * (v4 + r4) +
       len * icmp.Icmp.dropRound +
@@ -39,12 +39,13 @@ theorem v4.arrive_actual_work
     (hRead : ∀ a bytes, memoryMemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref a =
       ok bytes → bytes.length ≤ N)
     (hMut : ∀ a bytes back, memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut a =
-      ok (bytes, back) → bytes.length ≤ N) :
+      ok (bytes, back) → bytes.length ≤ N)
+    (fits : ip.host.icmp.len.val ≤ ip.host.icmp.count.val) :
     Bounded (v4.arrive memoryMemoryInst ip now link p)
       (v4.arriveBound N p.length ip.reasm.count.val ip.host.icmp.size.val ip.host.icmp.len.val
         ip.host.v4_len.val ip.host.routes4_len.val ip.host.groups4_len.val ip.host.v6_len.val
-        ip.host.routes6_len.val ip.host.groups6_len.val) := by
-  have hFrag := fun st t l bytes => v4.fragment_actual_work memoryMemoryInst st t l bytes N hRead hMut
+        ip.host.routes6_len.val ip.host.groups6_len.val ip.host.icmp.count.val) := by
+  have hFrag := fun t l bytes => v4.fragment_actual_work memoryMemoryInst ip t l bytes N hRead hMut fits
   unfold v4.arrive v4.arriveBound
   bound_walk_split
   bound_prep

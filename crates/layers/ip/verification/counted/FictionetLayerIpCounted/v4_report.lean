@@ -3,6 +3,7 @@ module
 public import FictionetLayerIp.Groups.v4_report
 import all FictionetLayerIp.Groups.v4_report
 public import FictionetLayerIpCounted.Host_next_hop4_for
+public import FictionetLayerIpCounted.Host_room_for_error
 public import FictionetLayerIpCounted.icmp_Limit_take
 public import FictionetLayerIpCounted.v4_Cast4
 public import FictionetLayerIpCounted.v4_Host_addressed4_loop
@@ -66,18 +67,19 @@ def v4.report
           if b2
           then _root_.Counted.C.pure host
           else
-            if host.icmp.len >= host.icmp.count
-            then _root_.Counted.C.pure host
-            else
-              let (b3, l) ← icmp.Limit.take host.limit4 now
-              if b3
+            let (b3, host1) ← Host.room_for_error memoryMemoryInst host now
+            if b3
+            then
+              let (b4, l) ← icmp.Limit.take host1.limit4 now
+              if b4
               then
                 let quote ←
-                  v4.cut_to_fit memoryMemoryInst { host with limit4 := l }
+                  v4.cut_to_fit memoryMemoryInst { host1 with limit4 := l }
                     h.source d
-                v4.send memoryMemoryInst { host with limit4 := l }
+                v4.send memoryMemoryInst { host1 with limit4 := l }
                   (h.destination, h.source) error quote
-              else _root_.Counted.C.pure { host with limit4 := l }
+              else _root_.Counted.C.pure { host1 with limit4 := l }
+            else _root_.Counted.C.pure host1
       else
         let o ←
           Host.next_hop4_for memoryMemoryInst host h.destination h.source 0#u8
@@ -85,18 +87,19 @@ def v4.report
         if b1
         then _root_.Counted.C.pure host
         else
-          if host.icmp.len >= host.icmp.count
-          then _root_.Counted.C.pure host
-          else
-            let (b2, l) ← icmp.Limit.take host.limit4 now
-            if b2
+          let (b2, host1) ← Host.room_for_error memoryMemoryInst host now
+          if b2
+          then
+            let (b3, l) ← icmp.Limit.take host1.limit4 now
+            if b3
             then
               let quote ←
-                v4.cut_to_fit memoryMemoryInst { host with limit4 := l }
+                v4.cut_to_fit memoryMemoryInst { host1 with limit4 := l }
                   h.source d
-              v4.send memoryMemoryInst { host with limit4 := l }
+              v4.send memoryMemoryInst { host1 with limit4 := l }
                 (h.destination, h.source) error quote
-            else _root_.Counted.C.pure { host with limit4 := l }
+            else _root_.Counted.C.pure { host1 with limit4 := l }
+          else _root_.Counted.C.pure host1
   else _root_.Counted.C.pure host
 
 theorem v4.report.up
@@ -119,6 +122,7 @@ theorem v4.report.up
   have := @fictionet_layer_ip.Counted.v4.may_report4.up
   have := @fictionet_layer_ip.Counted.v4.is_icmp_error.up
   have := @fictionet_layer_ip.Counted.Host.next_hop4_for.up
+  have := @fictionet_layer_ip.Counted.Host.room_for_error.up
   have := @fictionet_layer_ip.Counted.icmp.Limit.take.up
   have := @fictionet_layer_ip.Counted.v4.cut_to_fit.up
   have := @fictionet_layer_ip.Counted.v4.send.up
@@ -145,6 +149,7 @@ theorem v4.report.down
   have := @fictionet_layer_ip.Counted.v4.may_report4.down
   have := @fictionet_layer_ip.Counted.v4.is_icmp_error.down
   have := @fictionet_layer_ip.Counted.Host.next_hop4_for.down
+  have := @fictionet_layer_ip.Counted.Host.room_for_error.down
   have := @fictionet_layer_ip.Counted.icmp.Limit.take.down
   have := @fictionet_layer_ip.Counted.v4.cut_to_fit.down
   have := @fictionet_layer_ip.Counted.v4.send.down

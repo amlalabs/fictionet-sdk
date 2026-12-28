@@ -78,7 +78,12 @@ theorem refusal_call (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (room : s.h
   have later : s.host.now.val ≤ at_.val := by omega
   have ticked := ready.inv.with_now later (by have := ready.inv.nowBelowMax; rw [atCall, callTime]; omega)
   have ok_ := ticked.cfgOk
-  obtain ⟨host', owe, refused⟩ := native_v4_refused_routed ticked at_ .Unicast dg.packet which
+  obtain ⟨host', owe, left, drops, refused⟩ := native_v4_refused_routed ticked at_ rfl .Unicast dg.packet which
+  have leftEq : left = q := by
+    have owed := refused.room.owed
+    rw [refused.has_room room, List.nil_append] at owed
+    rw [refused.retained, ← owed]
+  subst left
   have four : byteAt (wire dg.packet.val) 0 / 16 = 4 := by
     rw [show wire dg.packet.val = ipWire dg.packet.val from rfl, byteAt_ipWire, plain.1]
   obtain ⟨b0, version, some_, first, shift, value⟩ := ip_refused_version_ev dg.packet
@@ -88,7 +93,7 @@ theorem refusal_call (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (room : s.h
   have cfg : hostTaking4 c e4 e6 g4 g6 { s.host with now := at_ } (wire dg.packet.val) = hostOf c e4 e6 g4 g6 :=
     (hostTaking4_plain ticked plain.taken).2
   have stale : r4 = [] ∨ NoStaleRoute4 (redirOf host') q.paths := by
-    rw [v4_refused_keeps_redirect refused.run]; exact ready.noStale
+    rw [refused.redirect]; exact ready.noStale
   have message := refused.message rfl ready.noStale
   have step := refused.step
   have hops := message.routed

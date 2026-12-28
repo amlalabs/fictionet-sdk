@@ -87,51 +87,78 @@ theorem routed_v4_refused_datagram
   have atCall : eff.val = max (callTime now) s.host.now.val := by rw [effVal, callTime]; omega
   have later : s.host.now.val ≤ eff.val := by omega
   have bounded : eff.val < U64.max := by have := ready.inv.nowBelowMax; rw [atCall, callTime]; omega
-  obtain ⟨host', owe, refused⟩ := native_v4_refused_routed (ready.inv.with_now later bounded) eff dg.link dg.packet which
+  obtain ⟨host', owe, left, drops, refused⟩ := native_v4_refused_routed (ready.inv.with_now later bounded) eff rfl dg.link dg.packet which
   obtain ⟨b0, ver, nonEmptyRun, first, shift, verVal⟩ := ip_refused_version_ev dg.packet nonempty
   have ipv4 : ver ≠ 6#u8 := by intro ipv6; rw [version, ipv6] at verVal; cases verVal
   have clock : host'.now.val = eff.val := congrArg (fun n : U64 => n.val) refused.now_kept
   let s' := { s with host := host' }
   let hb : HandBack := match which with | .Protocol => .noTransport | .Port => .noPort
   let ticked := ({ s.host with now := eff } : StackDifftest.StackHost R MB)
-  have step : Whole.Step (hostTaking4 c e4 e6 st.groups4 st.groups6 ticked (wire dg.packet.val)) ipChoices q
-      (.handBack4 eff.val (wire dg.packet.val) (castOf dg.link) hb owe) { q with owed := q.owed ++ owe } := by
+  have step : Whole.Step (hostTaking4 c e4 e6 st.groups4 st.groups6 ticked (wire dg.packet.val)) ipChoices left
+      (.handBack4 eff.val (wire dg.packet.val) (castOf dg.link) hb owe) { left with owed := left.owed ++ owe } := by
     cases which <;> exact refused.step
   let hbEv : Whole.Ev := .handBack4 eff.val (wire dg.packet.val) (castOf dg.link) hb owe
   let ev := arrivalEv4 hbEv eff (takenFor4 ticked (wire dg.packet.val)) none
   have ordinary : ¬ hbEv.Reconfig := by simp [hbEv, Whole.Ev.Reconfig]
   have reads4 := arrivalEv4_reads (c₀ := c₀) hbEv eff (takenFor4 ticked (wire dg.packet.val)) none
   have host := base.config (q := q) ready.inv.six ready.inv.gateway4 ready.inv.loopback ready.inv.timeout4
-  have native : IpNativeRoutedStep c₀ { st with q := q } ev { st with q := { q with owed := q.owed ++ owe } } :=
-    arrivalEv4_step host ordinary (.inr rfl) takenFor4_named.2.1
-      (takenFor4_taking (ready.inv.with_now later bounded) host (by rw [base.cfgBase]) base.addrs4Eq base.routes4Eq
-        none fun _ no => by cases no) (fun _ no => by cases no) step
-  have one := RoutedV4Suffix.at_clock (st := { st with q := q }) (t := eff.val) native
-    (arrivalEv4_ids _ _ _ ((refused.ids.after (hostIds_idle (host := s.host) rfl later)).of_key base.idKey)) clock
-    (arrivalEv4_preservesSix ordinary _ _ _) (reads4.2.2.2.2.trans rfl)
+  have hostLeft : ({ st with q := left } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
+    rw [refused.retained]
+    exact host
+  have taking : ({ st with q := left } : IpEvolvedState).Taking c₀ eff (takenFor4 ticked (wire dg.packet.val)) none := by
+    rw [refused.retained]
+    have prior := takenFor4_taking (ready.inv.with_now later bounded) host (by rw [base.cfgBase])
+      base.addrs4Eq base.routes4Eq (p := wire dg.packet.val) none (fun _ no => by cases no)
+    exact ⟨prior.v4, prior.v6, prior.source⟩
+  have native : IpNativeRoutedStep c₀ { st with q := left } ev { st with q := { left with owed := left.owed ++ owe } } :=
+    arrivalEv4_step hostLeft ordinary (.inr rfl) takenFor4_named.2.1 taking (fun _ no => by cases no) step
+  let after := if drops = [] then hostIds s.host else hostIds ticked
+  have tickIds : (hostIds s.host).Idle (hostIds ticked) := hostIds_idle rfl later
+  have dropIds : (hostIds s.host).Idle after := by
+    unfold after
+    split
+    · exact .refl _
+    · exact tickIds
+  have handIds : after.Idle (hostIds ticked) := by
+    unfold after
+    split
+    · exact tickIds
+    · exact .refl _
+  obtain ⟨pre, dropped, dropObs⟩ := RoutedV4Suffix.drops (st := { st with q := q }) (t := eff.val)
+    host refused.room.owed refused.room.long dropIds (by intro empty; simp [after, empty])
+    (by intro nonempty; simp [after, nonempty, ticked, hostIds])
+  rw [← refused.retained] at dropped
+  have one := dropped.append (RoutedV4Suffix.at_clock (st := { st with q := left }) (t := eff.val) native
+    (arrivalEv4_ids _ _ _ ((refused.ids.after handIds).of_key base.idKey)) clock
+    (arrivalEv4_preservesSix ordinary _ _ _) (reads4.2.2.2.2.trans rfl))
+  have paths : left.paths = q.paths := by rw [refused.retained]
   obtain ⟨tail, q', suffix, tailObs, ready', aging⟩ := RoutedV4Suffix.close (s' := s') (base.at_state q) one refused.inv
-    ready.v6_entries (by rw [v4_refused_keeps_redirect refused.run]; exact ready.noStale) ready.clean6 (Or.inr clock)
-  refine ⟨s', [ev] ++ tail, q',
+    (by rw [refused.retained]; exact ready.v6_entries) (by rw [paths, refused.redirect]; exact ready.noStale)
+    (by rw [paths]; exact ready.clean6) (Or.inr clock)
+  refine ⟨s', pre ++ [ev] ++ tail, q',
     ip_refused_step_ev s now eff _ host' why dg which b0 ver reads tickRun nonEmptyRun first shift
     (by simp only [ipv4, ↓reduceIte]; exact refused.run), ?_, ?_, ready', fun past counted => ?_, fun past counted => ?_⟩
   · rw [← atCall]; exact suffix
-  · exact (RoutedV4Obs.one (reads4.1.trans rfl) (reads4.2.1.trans (by cases which <;> rfl)) (reads4.2.2.1.trans rfl)
-      (reads4.2.2.2.1.trans rfl)).quiet tailObs
+  · exact (dropObs.after (RoutedV4Obs.one (reads4.1.trans rfl) (reads4.2.1.trans (by cases which <;> rfl)) (reads4.2.2.1.trans rfl)
+      (reads4.2.2.2.1.trans rfl))).quiet tailObs
   · change ErrorsCounted host'.limit4 host'.now.val _
     rw [clock]
-    exact (refused.message rfl ready.noStale).counts (pre := []) later rfl
+    exact (refused.message rfl ready.noStale).counts later (errorTimes4_silent dropped.runs (List.Subset.refl _) dropObs.above)
       (errorTimes4_silent suffix.runs (List.subset_append_right _ _) tailObs.above) past counted
   · intro p link why member
     have same := List.mem_singleton.mp member
     injection same with packet cast back
     subst packet cast back
-    have taken := takenFor4_state (st := { st with q := q }) (ready.inv.with_now later bounded) host (by rw [base.cfgBase])
-      base.addrs4Eq base.routes4Eq (wire dg.packet.val)
-    refine ⟨[], eff, owe, tail, q, _, rfl, ?_, .nil rfl, ?_, aging.answered, List.forall_mem_nil _,
+    have taken : takenFor4 ticked (wire dg.packet.val) =
+        ({ st with q := left } : IpEvolvedState).takenFor4 eff (wire dg.packet.val) := by
+      rw [refused.retained]
+      exact takenFor4_state (st := { st with q := q }) (ready.inv.with_now later bounded) host (by rw [base.cfgBase])
+        base.addrs4Eq base.routes4Eq (wire dg.packet.val)
+    refine ⟨pre, eff, owe, tail, left, _, rfl, ?_, dropped.answered, ?_, aging.answered, dropObs.none_back,
       tailObs.none_back,
-      (refused.message rfl ready.noStale).answer (st := { st with q := q }) host base.routes4Eq base.routes6Eq taken version
+      (refused.message rfl ready.noStale).answer (st := { st with q := left }) hostLeft base.routes4Eq base.routes6Eq taken version
         (handed eff atCall) (counted.kept later)⟩
-    · rw [← taken]; cases which <;> rfl
+    · rw [← taken, List.append_assoc]; cases which <;> rfl
     · rw [← taken]; cases which <;> exact native
 
 /-- The upper layer hands a delivered ICMP error back. -/

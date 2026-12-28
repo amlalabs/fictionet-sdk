@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.NativeReportRoom
 import IpLayer.Top.Join.HostParts
 import FictionetLayerIp.Groups.v4_ICMP
 import FictionetLayerIp.Groups.v6_refused
@@ -5,8 +6,8 @@ import FictionetLayerIp.Groups.v6_refused
 /-! # What sends an ICMP message and leaves the IPv4 error rate limit
 
 `v4::send`, `v6::send`, `v6::report` and `v6::refused` (`crates/layers/ip/src/v4.rs`, `v6.rs`)
-write the ICMPv6 error rate limit and the queue of ICMP messages owed, and
-no other field of the host. Only `v4::report` counts in `limit4`. -/
+write the ICMPv6 error rate limit, the queue of ICMP messages owed and its identification counters.
+Checking for room can advance the host clock. Only `v4::report` counts in `limit4`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
@@ -36,15 +37,16 @@ theorem v6_report_same_limit4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
     (cast : fictionet_interface_packets.LinkCast) (invoking : Array (Slice U8) 3#usize)
     (report : v6.Report6) :
     v6.report mem h now cast invoking report =
-      Std.bind (v6.report mem h now cast invoking report) (fun r => ok (withOwedSameLimit4 h r)) := by
+      Std.bind (v6.report mem h now cast invoking report) (fun r => ok (withOwedSameLimit4 { h with now := r.now } r)) := by
   unfold v6.report
-  frame_steps closing (v6_send_same_limit4 _ _ _ _ _)
+  rw [IpLayerMoves.room_for_error_readback (mem := mem) h now]
+  frame_steps closing (IpLayerMoves.owed_frame_after_clock (v6_send_same_limit4 _ _ _ _ _) (fun _ => rfl))
 
 theorem v6_refused_same_limit4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (pk : Slice U8) (why : Refused) :
     v6.refused mem h now cast pk why =
-      Std.bind (v6.refused mem h now cast pk why) (fun r => ok (withOwedSameLimit4 h r)) := by
+      Std.bind (v6.refused mem h now cast pk why) (fun r => ok (withOwedSameLimit4 { h with now := r.now } r)) := by
   unfold v6.refused
   frame_steps closing (v6_report_same_limit4 _ _ _ _ _ _)
 

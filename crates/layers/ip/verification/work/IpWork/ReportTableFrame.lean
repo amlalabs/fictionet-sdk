@@ -1,5 +1,6 @@
 import IpWork.HostTableFrame
 import IpWork.ReportRan
+import IpWork.SettlementCapacityFrame
 import FictionetLayerIpCounted.v6_multicast
 import FictionetLayerIpCounted.v4_broadcast_of
 import FictionetLayerIpCounted.reasm_Reassembly_slot
@@ -24,6 +25,21 @@ private theorem run_ite_result {α : Type _} {p : Prop} [Decidable p]
   · exact Or.inl h
   · exact Or.inr h
 
+private theorem room_tables
+    {M : Type _} {A4 : Type _} {A6 : Type _} {R4 : Type _} {R6 : Type _}
+    {Sl : Type _} {Re : Type _} {Ms : Type _} {Mb : Type _} {P4 : Type _} {P6 : Type _}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {host settled : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+    {room : Bool} {cost : Nat}
+    (run : (Host.room_for_error mem host now).run = ok ((room, settled), cost)) :
+    settled.v4_len = host.v4_len ∧ settled.v6_len = host.v6_len ∧
+      settled.routes4_len = host.routes4_len ∧ settled.routes6_len = host.routes6_len ∧
+      settled.groups4_len = host.groups4_len ∧ settled.groups6_len = host.groups6_len := by
+  rcases Host.room_for_error_ran run with rfl | ⟨_, ran⟩
+  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · obtain ⟨v4, r4, g4, v6, r6, g6⟩ := Host.settle_owed_capacity_tables mem host now ran
+    exact ⟨v4, v6, r4, r6, g4, g6⟩
+
 theorem v4.report_table_sizes
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
@@ -43,10 +59,14 @@ theorem v4.report_table_sizes
     out.v4_len = host.v4_len ∧ out.v6_len = host.v6_len ∧
       out.routes4_len = host.routes4_len ∧ out.routes6_len = host.routes6_len ∧
       out.groups4_len = host.groups4_len ∧ out.groups6_len = host.groups6_len := by
-  rcases v4.report_ran _ _ _ _ _ _ _ _ _ hRun with ⟨_, rfl⟩ | ⟨_, _, _, _, sent⟩
+  rcases v4.report_ran _ _ _ _ _ _ _ _ _ hRun with rfl | ⟨_, _, _, checked, answer⟩
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · have kept := v4.send_table_sizes _ _ _ _ _ _ _ sent
-    exact kept
+  have ⟨v4, v6, r4, r6, g4, g6⟩ := room_tables checked
+  rcases answer with ⟨_, rfl⟩ | ⟨_, _, _, _, _, ⟨_, rfl⟩ | ⟨_, _, _, sent⟩⟩
+  · exact ⟨v4, v6, r4, r6, g4, g6⟩
+  · exact ⟨v4, v6, r4, r6, g4, g6⟩
+  · obtain ⟨av4, av6, ar4, ar6, ag4, ag6⟩ := fictionet_layer_ip.Counted.v4.send_table_sizes _ _ _ _ _ _ _ sent
+    exact ⟨av4.trans v4, av6.trans v6, ar4.trans r4, ar6.trans r6, ag4.trans g4, ag6.trans g6⟩
 
 theorem v6.report_table_sizes
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -76,10 +96,16 @@ theorem v6.report_table_sizes
   all_goals run_walk hRun
   all_goals
     first
-    | have hf := v6.send_table_sizes _ _ _ _ _ _ _ hRun
-      exact hf
+    | have ⟨av4, av6, ar4, ar6, ag4, ag6⟩ := v6.send_table_sizes _ _ _ _ _ _ _ hRun
+      obtain ⟨v4, v6, r4, r6, g4, g6⟩ :=
+        room_tables (mem := memoryMemoryInst) (host := host) (now := now) (by assumption)
+      exact ⟨av4.trans v4, av6.trans v6, ar4.trans r4, ar6.trans r6, ag4.trans g4, ag6.trans g6⟩
     | rw [(Counted.run_pure_value_ok hRun).1]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      first
+      | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      | obtain ⟨v4, v6, r4, r6, g4, g6⟩ :=
+          room_tables (mem := memoryMemoryInst) (host := host) (now := now) (by assumption)
+        exact ⟨v4, v6, r4, r6, g4, g6⟩
 
 theorem v4.timed_out_table_sizes
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -105,10 +131,16 @@ theorem v4.timed_out_table_sizes
   run_walk hRun
   all_goals
     first
-    | have hf := v4.send_table_sizes _ _ _ _ _ _ _ hRun
-      exact hf
+    | have ⟨av4, av6, ar4, ar6, ag4, ag6⟩ := v4.send_table_sizes _ _ _ _ _ _ _ hRun
+      obtain ⟨v4, v6, r4, r6, g4, g6⟩ :=
+        room_tables (mem := memoryMemoryInst) (host := host) (now := _now) (by assumption)
+      exact ⟨av4.trans v4, av6.trans v6, ar4.trans r4, ar6.trans r6, ag4.trans g4, ag6.trans g6⟩
     | rw [(Counted.run_pure_value_ok hRun).1]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      first
+      | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      | obtain ⟨v4, v6, r4, r6, g4, g6⟩ :=
+          room_tables (mem := memoryMemoryInst) (host := host) (now := _now) (by assumption)
+        exact ⟨v4, v6, r4, r6, g4, g6⟩
 
 theorem v6.timed_out_table_sizes
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

@@ -21,15 +21,6 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- Native IPv4 refusal leaves the installed Redirect unchanged. -/
-theorem v4_refused_keeps_redirect {h h' : StackHost R MB} {now : U64}
-    {cast : fictionet_interface_packets.LinkCast} {p : Slice U8} {why : Refused}
-    (run : v4.refused (ipMem R MB) h now cast p why = ok h') : redirOf h' = redirOf h := by
-  have frame := IpLayerTop.v4_refused_owed (ipMem R MB) h now cast p why
-  rw [run, Std.bind_ok, ok.injEq] at frame
-  rw [frame]
-  rfl
-
 /-- Held-datagram invariant for a completed IPv4 reassembly directly on
 `IpNativeRoutedInv` across all `68..65535` device MTUs. `judged` names the host that accepted
 it: the configured one, or the one that holds the address the stack takes in. -/
@@ -118,20 +109,23 @@ theorem v4_held_routed_release
     (hd : V4HeldRouted c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (refused : Option (Option Refused)) :
     let qRel : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
-    ∃ s' owe,
+    ∃ s' owe left drops,
       (ipTakes R MB).HoldsInst.release s now refused = ok s' ∧
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' { qRel with owed := qRel.owed ++ owe } ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' { left with owed := left.owed ++ owe } ∧
+      left = { qRel with owed := left.owed } ∧
+      IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) s'.host.now.val c.path_mtu_expiry_ms.2
+        qRel drops left.owed False ∧
       s'.host.limit.last = s.host.limit.last ∧ redirOf s'.host = redirOf s.host ∧
-      ((refused = none ∨ refused = some none) → s'.host = s.host ∧ owe = []) ∧
+      ((refused = none ∨ refused = some none) → s'.host = s.host ∧ owe = [] ∧ left = qRel ∧ drops = []) ∧
       (∀ which, refused = some (some which) →
         s'.host.now.val = max (min now.val (U64.max - 1)) s.host.now.val ∧
-        Whole.Step (hostTaking4 c e4 e6 g4 g6 { s.host with now := s'.host.now } (wire hd.unit.val)) ipChoices qRel
+        Whole.Step (hostTaking4 c e4 e6 g4 g6 { s.host with now := s'.host.now } (wire hd.unit.val)) ipChoices left
           (.handBack4 s'.host.now.val (wire hd.unit.val) (castOf hd.cast)
             (match which with | .Protocol => .noTransport | .Port => .noPort) owe)
-          { qRel with owed := qRel.owed ++ owe } ∧
-        IpLayerId4.IdsOwe c qRel.owed (IpLayerId4.hostIds s.host) owe (IpLayerId4.hostIds s'.host) ∧
+          { left with owed := left.owed ++ owe } ∧
+        IpLayerId4.IdsOwe c left.owed (IpLayerId4.hostIds s.host) owe (IpLayerId4.hostIds s'.host) ∧
         (r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths →
-          RefusedMessage4 (hostTaking4 c e4 e6 g4 g6 { s.host with now := s'.host.now } (wire hd.unit.val)) r4 r6 qRel
+          RefusedMessage4 (hostTaking4 c e4 e6 g4 g6 { s.host with now := s'.host.now } (wire hd.unit.val)) r4 r6 left
             s'.host.now.val (wire hd.unit.val) (castOf hd.cast) s.host.limit4 s'.host.limit4 owe)) := by
   intro qRel
   let mem := ipMem R MB
@@ -174,13 +168,13 @@ theorem v4_held_routed_release
         rw [hmatch, bind_ok, hrel_post.ok_eq, bind_ok]
   cases refused with
   | none =>
-    exact ⟨{ s with reasm := r' }, [], hrel_run s.host rfl, by simpa using hinv_rel, rfl, rfl,
-      fun _ => ⟨rfl, rfl⟩, fun _ h => by cases h⟩
+    exact ⟨{ s with reasm := r' }, [], qRel, [], hrel_run s.host rfl, by simpa using hinv_rel, rfl, IpLayerFrontFitting.RoomMade.nil, rfl, rfl,
+      fun _ => ⟨rfl, rfl, rfl, rfl⟩, fun _ h => by cases h⟩
   | some o =>
     cases o with
     | none =>
-      exact ⟨{ s with reasm := r' }, [], hrel_run s.host rfl, by simpa using hinv_rel, rfl, rfl,
-        fun _ => ⟨rfl, rfl⟩, fun _ h => by cases h⟩
+      exact ⟨{ s with reasm := r' }, [], qRel, [], hrel_run s.host rfl, by simpa using hinv_rel, rfl, IpLayerFrontFitting.RoomMade.nil, rfl, rfl,
+        fun _ => ⟨rfl, rfl, rfl, rfl⟩, fun _ h => by cases h⟩
     | some which =>
       obtain ⟨eff, h1, htp⟩ := host_tick_val mem s.host now
       have hh1_eq := htp.host_eq; subst hh1_eq
@@ -190,18 +184,18 @@ theorem v4_held_routed_release
       have heff_lt : eff.val < U64.max := by rw [heff_val]; omega
       have hinv_t : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := eff }, reasm := r' } qRel :=
         hinv_rel.with_now heff_ge heff_lt
-      obtain ⟨h', owe, href⟩ := native_v4_refused_routed hinv_t eff hd.cast hd.unit which
+      obtain ⟨h', owe, left, drops, href⟩ := native_v4_refused_routed hinv_t eff rfl hd.cast hd.unit which
       have hmatch : (do let (now1, h1) ← Host.tick mem s.host now; v4.refused mem h1 now1 hd.cast hd.unit which) = ok h' := by
         rw [htp.run, bind_ok]; exact href.run
       have hnow_h' : h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val := by rw [href.now_kept]; exact heff_val
-      refine ⟨{ s with host := h', reasm := r' }, owe, hrel_run h' hmatch, href.inv, href.limit_last, (v4_refused_keeps_redirect href.run).trans rfl,
+      refine ⟨{ s with host := h', reasm := r' }, owe, left, drops, hrel_run h' hmatch, href.inv, href.retained,
+        by rw [href.now_kept]; exact href.room, href.limit_last, href.redirect,
         (fun h => by rcases h with h | h <;> cases h), fun w hw => ?_⟩
       injection hw with hw; injection hw with hw; subst hw
       exact ⟨hnow_h', by rw [href.now_kept]; cases which <;> exact href.step,
         href.ids.after (IpLayerId4.hostIds_idle rfl heff_ge),
         fun noStale => by rw [href.now_kept]; exact href.message rfl noStale⟩
 
-#print axioms v4_refused_keeps_redirect
 #print axioms v4_held_routed_held
 #print axioms v4_held_routed_release
 

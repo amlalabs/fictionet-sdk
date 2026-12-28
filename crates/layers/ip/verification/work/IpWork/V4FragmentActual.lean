@@ -70,17 +70,18 @@ theorem v4.fragment_actual_work
     (hRead : ∀ a bytes, memoryMemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref a =
       ok bytes → bytes.length ≤ N)
     (hMut : ∀ a bytes back, memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut a =
-      ok (bytes, back) → bytes.length ≤ N) :
+      ok (bytes, back) → bytes.length ≤ N)
+    (fits : ip.host.icmp.len.val ≤ ip.host.icmp.count.val) :
     Bounded (v4.fragment memoryMemoryInst ip now link p)
       (20000 + 1000 * N + 1000 * p.length + 100 * ip.reasm.count.val +
         expiryBound N ip.reasm.count.val ip.host.icmp.size.val ip.host.v4_len.val
           ip.host.routes4_len.val ip.host.groups4_len.val ip.host.v6_len.val
-          ip.host.routes6_len.val +
+          ip.host.routes6_len.val ip.host.icmp.count.val +
         v4.reassembledBound N ip.reasm.count.val ip.host.icmp.size.val
           (ip.host.icmp.len.val + (ip.reasm.count.val + 1)) ip.host.v4_len.val ip.host.routes4_len.val
           ip.host.groups4_len.val) := by
   let E := expiryBound N ip.reasm.count.val ip.host.icmp.size.val ip.host.v4_len.val
-    ip.host.routes4_len.val ip.host.groups4_len.val ip.host.v6_len.val ip.host.routes6_len.val
+    ip.host.routes4_len.val ip.host.groups4_len.val ip.host.v6_len.val ip.host.routes6_len.val ip.host.icmp.count.val
   let R := v4.reassembledBound N ip.reasm.count.val ip.host.icmp.size.val
     (ip.host.icmp.len.val + (ip.reasm.count.val + 1)) ip.host.v4_len.val ip.host.routes4_len.val ip.host.groups4_len.val
   change Bounded _ (20000 + 1000 * N + 1000 * p.length + 100 * ip.reasm.count.val + E + R)
@@ -121,7 +122,7 @@ theorem v4.fragment_actual_work
                 apply Bounded.bind_lift
                 intro _ _
                 apply Bounded.bind_sub (K₁ := 70 + N + 4 * ip.reasm.count.val + E)
-                · exact Ip.expire_key_actual_work memoryMemoryInst ip _ _ N hRead hMut
+                · exact Ip.expire_key_actual_work memoryMemoryInst ip _ _ N hRead hMut fits
                 · intro ip1 _ hExpired
                   obtain ⟨hc, hs, hl, hv4, hr4, hg4, hv6, hr6, hg6⟩ :=
                     Ip.expire_key_capacity_sizes memoryMemoryInst ip _ _ hExpired

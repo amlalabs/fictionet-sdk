@@ -4,7 +4,9 @@ import IpLayer.Lemmas.V6.Send.Owing6
 import IpLayer.Lemmas.V6.Send.QuietReport6
 import IpLayer.Lemmas.V6.Send.TakenError6
 import IpLayer.Lemmas.V6.Send.V6RefusedCall
+import IpLayer.Lemmas.ReportPrefixInv
 import IpLayer.Lemmas.V6.Send.V6ReportInnerSpec3
+import IpLayer.Top.Routed.ReportRoom
 import IpLayer.Top.Accepted6
 
 /-! # The ICMPv6 error about a datagram the layer above hands back (`v6.refused`)
@@ -12,7 +14,7 @@ import IpLayer.Top.Accepted6
 `v6_refused_routed`: with any static routes, and whatever address the host took in for the datagram. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerTop
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerTop IpLayerFrontFitting Machines
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 
 set_option autoImplicit false
@@ -27,14 +29,16 @@ structure HandedBack6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128) (wide : HostConfig) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (now : U64) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused)
-    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (owe : Option StackBoundary.Frame) : Prop
-    extends Owing6 mem c e6 r6 s q now h' owe where
+    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (owe : Option StackBoundary.Frame)
+    (left : Whole.State) (drops : List StackBoundary.Frame) : Prop
+    extends Owing6 mem c e6 r6 s left now h' owe where
   run : v6.refused mem s.host now cast p why = ok h'
-  step : TakenStep wide (hostOf c e4 e6 g4 g6) ipChoices q (.handBack6 now.val (wire p.val) (IpLayerV4.castOf cast)
+  prefix_ : ∃ ring, ReportPrefix mem (hostOf c e4 e6 g4 g6) s.host q now now.val ring left drops
+  step : TakenStep wide (hostOf c e4 e6 g4 g6) ipChoices left (.handBack6 now.val (wire p.val) (IpLayerV4.castOf cast)
       (match (generalizing := false) why with | .Protocol => .noTransport | .Port => .noPort) owe)
-    { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList }
+    { left.owe left.paths owe with errors6 := left.errors6 ++ (owe.map (fun _ => now.val)).toList }
   quiet : owe = none → ∀ protocol position, Accepted6 wide (wire p.val) protocol position → protocol ≠ 58 →
-    QuietError6 (hostOf c e4 e6 g4 g6) r4 r6 q now.val (wire p.val) (IpLayerV4.castOf cast != .unicast)
+    QuietError6 (hostOf c e4 e6 g4 g6) r4 r6 left now.val (wire p.val) (IpLayerV4.castOf cast != .unicast)
 
 open scoped Classical in
 /-- The error goes, or has a reason not to. -/
@@ -44,8 +48,8 @@ theorem v6_refused_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
     {now : U64} (clock : s.host.now = now) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused)
     {taken : TakenAddress} (unicast : ∀ d, taken.v6 = some d → unicastSource6 d = true) {protocol position : Nat}
     (accepted : Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) protocol position) :
-    ∃ h' owe, HandedBack6 mem c e4 e6 r4 r6 g4 g6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) s q now cast p why
-      h' owe := by
+    ∃ h' owe left drops, HandedBack6 mem c e4 e6 r4 r6 g4 g6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) s q now cast p why
+      h' owe left drops := by
   obtain ⟨header, upper, at_, decode, tail, rfl⟩ :=
     accepted6_decodes p ((accepted6_withTaken6 (c' := c) accepted.2.1 rfl).2 accepted)
   obtain ⟨⟨long, version, whole⟩, -, -, -, -, jumbo, walk⟩ := decode6_readback p header decode
@@ -61,22 +65,32 @@ theorem v6_refused_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
     · exact (bne_self_eq_false _).symm
     all_goals exact (bne_iff_ne (b := fictionet_interface_packets.LinkCast.Unicast) |>.mpr (by simp)).symm
   -- The rules let the host be silent
-  have silent : ∀ h', v6.refused mem s.host now cast p why = ok h' → Owing6 mem c e6 r6 s q now h' none →
-      (upper.val ≠ 58 → QuietError6 (hostOf c e4 e6 g4 g6) r4 r6 q now.val (wire p.val) (cast != .Unicast)) →
-      ∃ h'_ owe, HandedBack6 mem c e4 e6 r4 r6 g4 g6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) s q now cast p why
-        h'_ owe := by
-    refine fun h' run owing quiet => ⟨h', none, { owing with
-      run, step := ⟨.inl ⟨_, _, accepted, ?_⟩, rfl⟩, quiet := fun _ _ _ other not58 => ?_ }⟩
+  have silent {left : Whole.State} {drops : List StackBoundary.Frame}
+      {ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+      (prefix_ : ReportPrefix mem (hostOf c e4 e6 g4 g6) s.host q now now.val ring left drops)
+      (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+      (run : v6.refused mem s.host now cast p why = ok h') (owing : Owing6 mem c e6 r6 s left now h' none)
+      (quiet : upper.val ≠ 58 → QuietError6 (hostOf c e4 e6 g4 g6) r4 r6 left now.val (wire p.val) (cast != .Unicast)) :
+      ∃ h'_ owe left drops,
+        HandedBack6 mem c e4 e6 r4 r6 g4 g6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) s q now cast p why
+          h'_ owe left drops := by
+    have state := prefix_.state
+    have past' : ∀ t ∈ left.errors6.map (· / 100), t ≤ now.val / 100 := by rw [state]; exact past
+    have limited' : Icmp6RateLimited 9 1 (left.errors6.map (· / 100)) := by rw [state]; exact limited
+    refine ⟨h', none, left, drops, { owing with
+      run, prefix_ := ⟨ring, prefix_⟩
+      step := ⟨.inl ⟨_, _, accepted, ?_⟩, rfl⟩, quiet := fun _ _ _ other not58 => ?_ }⟩
     · cases why
       · exact ⟨.headerError (.nextHeaderUnrecognized 0), none, nofun, fun _ => ⟨0, rfl⟩,
-          ⟨by decide, by decide, past, limited, .inl id⟩, trivial⟩
-      · exact ⟨.portUnreachable, none, fun _ => rfl, nofun, ⟨by decide, by decide, past, limited, .inl id⟩, trivial⟩
+          ⟨by decide, by decide, past', limited', .inl id⟩, trivial⟩
+      · exact ⟨.portUnreachable, none, fun _ => rfl, nofun, ⟨by decide, by decide, past', limited', .inl id⟩, trivial⟩
     · cases other.2.2.symm.trans accepted.2.2
       rw [linked]; exact quiet not58
   rcases v6_refused_call mem s.host now cast p why decode tail with
     ⟨is58, run⟩ | ⟨not58, quoted, error, quotes, atLeast, kind, call⟩
-  · exact silent _ run { core := hostSameCore_refl _, last, owes := by simpa using inv.owed, size := rfl
-                         limit := by simpa using inv.limit, sent := nofun } (absurd is58)
+  · exact silent .unneeded _ run {
+      core := hostSameCore_refl _, last, owes := by simpa using inv.owed, size := rfl
+      limit := by simpa using inv.limit, sent := nofun } (absurd is58)
   have head := v6_fixed_header_prefix (wire p.val) _ atLeast
   have source_ : v6Src (wire quoted.val) = v6Src (wire p.val) := by rw [quotes, head.source]
   have destination_ : v6Dst (wire quoted.val) = v6Dst (wire p.val) := by rw [quotes, head.destination]
@@ -86,10 +100,11 @@ theorem v6_refused_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
   obtain ⟨notLoop, scope⟩ := addressed6_static_dst_props _ (wire p.val) long accepted.2.1
   let source : U128 := ⟨BitVec.ofNat 128 (v6Src (wire p.val))⟩
   have from_ : source.val = v6Src (wire p.val) := Nat.mod_eq_of_lt (beNat_lt _ 8 16)
-  obtain ⟨h', owe, run, core, last', owes, -, size, limit, said⟩ :=
+  obtain ⟨h', owe, ring, left, drops, run, prefix_, core, last', owes, -, size, limit, said⟩ :=
     v6_report_spec mem c e4 e6 g4 g6 (router6 c r6 source now) s.host q now cast inv.memLaws inv.cfgEq inv.cfgOk
-      inv.addr6 inv.owed inv.icmpSizeMtu (fun held => path6_least inv.pmtu inv.pmax (inv.cfgOk.mtu6 held))
-        inv.icmpCountHalf inv.limit (Nat.div_le_div_right last) quoted quotedLong
+      inv.addr6 (inv.report_room_at_clock (by rw [clock, callNow_val]; exact Nat.min_le_left _ _) now.val)
+      inv.owed inv.icmpSizeMtu (fun held => path6_least inv.pmtu inv.pmax (inv.cfgOk.mtu6 held))
+      inv.icmpCountHalf inv.limit (Nat.div_le_div_right last) quoted quotedLong
       (by rw [quotes]; exact head.version.trans version) (by rw [destination_]; exact notLoop) (fun src value => by
         obtain rfl : src = source := UScalar.eq_of_val_eq (by rw [value, source_, from_])
         rw [← clock]; exact inv.next_hop6 _) { error, group := false } (by
@@ -98,9 +113,12 @@ theorem v6_refused_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
   rw [← call] at run
   replace last' := last'.trans (max_le last le_rfl)
   rw [source_, destination_] at said
+  have state := prefix_.state
+  have errors : left.errors6 = q.errors6 := by rw [state]
+  rw [← errors] at limit said past limited
   cases owe with
-  | none => exact silent h' run { core, last := last', owes, size, limit, sent := nofun } fun _ =>
-      .of_report inv now long from_ said
+  | none => exact silent prefix_ h' run { core, last := last', owes, size, limit, sent := nofun } fun _ =>
+      .of_report (prefix_.routed_inv inv) now long from_ said
   | some f =>
     obtain ⟨some_, notLocal, single, alone, rate, short, fits, ⟨src, value, goes⟩, held, pk, x, message, encodes, may,
       -, upperIs, encoded⟩ := said
@@ -136,10 +154,10 @@ theorem v6_refused_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
       rcases kind with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> dsimp only at message <;> subst message <;> exact quote
     have tos : f.tos = trafficClass6 f.bytes := by rw [goes.tos, goes.traffic_class]
     have allowance : Icmp6RateLimited ipChoices.burst ipChoices.perSecond
-        (q.errors6.map (· / ipChoices.tickMs) ++ [now.val / ipChoices.tickMs]) := by
+        (left.errors6.map (· / ipChoices.tickMs) ++ [now.val / ipChoices.tickMs]) := by
       simpa [ipChoices, RfcFormIpReading.ipHostChoices, List.map_append] using rate
-    refine ⟨h', some f, {
-      core, last := last', owes, size, limit, run, quiet := nofun
+    refine ⟨h', some f, left, drops, {
+      prefix_ := ⟨ring, prefix_⟩, core, last := last', owes, size, limit, run, quiet := nofun
       sent := fun g same => by cases same; exact ⟨short, fits, _, goes⟩
       step := ⟨.inl ⟨_, _, accepted, ?_⟩, rfl⟩ }⟩
     rcases kind with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> dsimp only at message

@@ -58,25 +58,51 @@ theorem _root_.IpLayerTop.RoutedAt.refused6 (at_ : RoutedAt (ipMem R MB) c₀ ho
       ∃ s' es st', (ipTakes R MB).refused s now why = ok s' ∧
         TookBack6 c₀ hosted (callNow now) s st h why s' es st' := by
     have accepted := datagram protocol d is_
-    obtain ⟨s', owe, st', run, step, left, same, quiet, host, limit4, ident4⟩ := refused_datagram6 at_ (now := now)
-      (Nat.max_eq_left ((callNow_val now).symm ▸ admitted)).symm names accepted
+    obtain ⟨s', owe, st', q, drops, run, prefix_, step, left, same, quiet, host, limit4, ident4, shape, _⟩ :=
+      refused_datagram6 at_ (now := now) (Nat.max_eq_left ((callNow_val now).symm ▸ admitted)).symm names accepted
+    let before := drops.map fun f => IpNativeRoutedEv.evolved (.normal (.outTooBig (callNow now).val f))
+    have between : ∀ e ∈ before, Between (callNow now).val e := by
+      intro e member
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp member
+      rfl
+    have shows : Shows6 c₀ (callNow now).val before [] := shows_all fun e member => (between e member).shows
+    have plain : before.all unjudged = true := by
+      rw [List.all_eq_true]
+      intro e member
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp member
+      rfl
+    have judged := runs_judged (prefix_.mono And.left).runs plain
+    have last := judged_handBack6 step accepted.choose_spec.choose_spec.1.1.2.1 (fun none_ => by
+      have leftHost : ({ st with q } : IpEvolvedState).hostConfig c₀ = hosted.host := by rw [shape]; exact at_.host
+      rw [leftHost]
+      exact at_.routes4.symm ▸ at_.routes6.symm ▸ quiet none_)
     refine ⟨s', _, st', run, {
-      run := .snoc (log := []) (.nil rfl) (judged_handBack6 step accepted.choose_spec.choose_spec.1.1.2.1
-        fun none_ => by rw [at_.host, at_.routes4, at_.routes6]; exact quiet none_)
-      ids := (CountedRun.one step.1 (routedEv_ids step.1 (.inr trivial))).after
+      run := judged.snoc last
+      ids := ((prefix_.mono And.left).snoc step.1 (routedEv_ids step.1 (.inr trivial))).idle
         (hostIds_idle ident4 (by rw [host, callNow_val]; exact admitted))
-      events := fun e inside => .inr ⟨_, _, _, ⟨id, id⟩, List.mem_singleton.mp inside⟩
+      events := fun e inside => (List.mem_append.mp inside).elim (fun old => .inl (between e old))
+        (fun final => .inr ⟨_, _, _, ⟨id, id⟩, List.mem_singleton.mp final⟩)
       tells := ⟨?_, ?_, ?_, ?_⟩
-      quiet4 := by unfold routedEv; split <;> rfl
-      timed := fun e inside => .inr (by rw [List.mem_singleton.mp inside, (routedEv_shows ..).2.2.2.2]; rfl)
+      quiet4 := by
+        rw [errorTimes4_append, errorTimes4_silent (steps_of_judged judged) (List.Subset.refl _)
+          (List.flatMap_eq_nil_iff.mpr shows.above), List.nil_append]
+        unfold routedEv
+        split <;> rfl
+      timed := fun e inside => (List.mem_append.mp inside).elim (shows.timed e) fun final =>
+        .inr (by rw [List.mem_singleton.mp final, (routedEv_shows ..).2.2.2.2]; rfl)
       left, same
       host := ⟨by rw [host]; rfl, limit4, by rw [host]; rfl⟩
-      clock := .inr (by rw [host]) }⟩ <;>
-      rw [List.nil_append, List.flatMap_singleton]
-    · exact (routedEv_shows ..).1
-    · exact (routedEv_shows ..).2.1.trans tells.symm
-    · rw [(routedEv_shows ..).2.2.1]; exact .nil
-    · rw [(routedEv_shows ..).2.2.2.1]; exact .nil
+      clock := .inr (by rw [host]) }⟩
+    · rw [List.flatMap_append, shows.below, List.nil_append, List.flatMap_singleton]
+      exact (routedEv_shows ..).1
+    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr shows.above, List.nil_append, List.flatMap_singleton]
+      exact (routedEv_shows ..).2.1.trans tells.symm
+    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr shows.up, List.nil_append, List.flatMap_singleton,
+        (routedEv_shows ..).2.2.1]
+      exact .nil
+    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr shows.down, List.nil_append, List.flatMap_singleton,
+        (routedEv_shows ..).2.2.2.1]
+      exact .nil
   rcases back with rfl | ⟨protocol, d, is_, rfl⟩
   · cases record with
     | Transport protocol d =>
