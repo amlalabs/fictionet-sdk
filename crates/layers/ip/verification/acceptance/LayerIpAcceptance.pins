@@ -1307,7 +1307,7 @@ framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Up 2812947677178476175
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.cachedTooBig6 7039288344681681259
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.controlOnly 17882286153496452123
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.discardPaths6 7289706774293552808
-framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.emtu4Of 11742670655966922509
+framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.emtu4Of 11298926845441420881
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.endsMessage 2961014678179660004
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.errorContext4 9572293328549572447
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.expireReasm4QuoteSilent 16130991334484378042
@@ -1325,7 +1325,7 @@ framework RfcFormIpHostDraws4 FictionetSpec.Ip.Host.Whole.owedDatagram4 12328138
 framework RfcFormIpHost.Pmtu4 FictionetSpec.Ip.Host.Whole.pmtuPath6For 8282066077304690867
 framework RfcFormIpHost.Pmtu4 FictionetSpec.Ip.Host.Whole.pmtuSlotKey6 11882458461861379951
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.reportKey6 15870299755061041703
-framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.room6 4027421862730347493
+framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.room6 3822802514175680889
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.routesUnder 4036574070420136359
 framework RfcFormIpHost.Pmtu4 FictionetSpec.Ip.Host.Whole.sendLimit4 4419549648613520769
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.unicast4 11634842628257780669
