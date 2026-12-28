@@ -57,7 +57,6 @@ open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   AwaitedFresh SynRecvMaxLe)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
@@ -284,7 +283,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
               syn_prefix_sync := old.syn_prefix_sync
               idle_probe_sync := fun _ _ held => nomatch held.symm.trans hNoHandoff
               idle_probe_far := TcpLayerTopRowRecovery.IdleProbeFar.of_far
-                (old.idle_probe_far four0 huna_max0 (Or.inr hUnaIss)) }
+                (old.idle_probe_far four0 huna_max0 hUnaIss) }
         timer_start := .of_idle (by rw [hSeatNowEq]) (by rw [hSeatNowEq]; exact hNoHandoff)
         hold_start := .of_free (fun _ => hrec0.hold_start.counted
             ⟨four0, by rcases hState with h | h <;> rw [h] <;> nofun⟩)
@@ -490,19 +489,15 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
         rw [hSeatNowEq]
         exact TcpLayerTopRowReads.cwndLeLargest_of_kept hrd0.cwnd_le_largest rfl rfl rfl
     case cwnd_floor =>
-      -- seating keeps the congestion window and ssthresh and the probe position, which is
-      -- unset while our SYN is unacknowledged (SND.UNA = ISS)
+      -- seating keeps the congestion window, ssthresh and SMSS, and the row is not in fast recovery
       intro _
-      obtain ⟨ss0, cw0, ord0⟩ := hrd0.cwnd_floor four0
+      obtain ⟨ss0, cw0⟩ := hrd0.cwnd_floor four0
       rw [hSeatNowEq]
       have nf : row.congestion.recovery ≠ .Fast := by
         rcases hState with h | h
         · exact (hrd0.syn_sent h).not_fast
         · exact (hrd0.syn_recv_fresh h).not_fast
-      refine ⟨ss0, fun _ => cw0 (Or.inl nf), ?_⟩
-      · rcases ord0 with o | ⟨o, -⟩
-        · exact Or.inl o
-        · rw [hUnaIss] at o; exact absurd o (Nat.lt_irrefl _)
+      exact ⟨ss0, fun _ => cw0 nf⟩
     case mss_pos =>
         -- seating keeps SMSS
         intro _

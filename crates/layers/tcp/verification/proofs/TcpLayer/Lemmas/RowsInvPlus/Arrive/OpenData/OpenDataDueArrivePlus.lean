@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.ProbeOwedLate
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
@@ -27,16 +28,16 @@ import TcpLayer.Lemmas.Calls.MatchesRowOk
 import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Challenge.Count
 import TcpLayer.Lemmas.Challenge.Wire.ConnectedSynRecvOfRoutesOfTcpTopInvPlus
-import TcpLayer.Lemmas.Close.Arrive.Closing.Due.Close.ClosingTickClosesIff
+import TcpLayer.Lemmas.Close.Arrive.Due.TickCloses
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.CloseRun
 import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
 import TcpLayer.Lemmas.Close.Arrive.Closing.Tick
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.DeferredControl
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.LastRecordsCloseOpenRtoBackoff
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.PublicTake
 import TcpLayer.Lemmas.Close.Arrive.DuePlus.PeerFinDueTickPlus
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.SelectedTickPlusReceipt
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.States
 import TcpLayer.Lemmas.Close.Arrive.Open.DueClose.OpenAfterClosingTickLookup
 import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Due.PeerFinKeptArm
@@ -140,6 +141,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Stash.Route
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Handshake.SynSent.DuePlus.RowsInvPlusOfRowsEquiv
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsInvOfRowsEquiv
+import TcpLayer.Lemmas.RowsInvPlus.FinPast
 import TcpLayer.Effect.Conn.V6Arrival
 
 open Aeneas Aeneas.Std Result
@@ -150,7 +152,6 @@ open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerTickRowForTake TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickRtoOk (TickHeldDeferred DeferredDeadlineDue)
-open TcpLayerTopTimersTickReturnRun (R2Hit)
 open TcpLayerTopRowRecovery TcpLayerTopRowReads TcpLayerTopRowPath TcpLayerTopRowSack
 open TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusSteps TcpLayerTopRowsInvPlusArrive
 open TcpLayerTopRowsInvPlusProc TcpLayerTopRowsInvPlusClose
@@ -171,15 +172,14 @@ open TcpLayerTopCloseArriveUntaken (takes_arrive_of_take_with_ce decode_received
   NetMatches dg_addresses_ok find_for_conn_ends toAddr)
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock sackUsed)
 open TcpLayerTopCloseArriveClosingGo (below_of_dgArrival takeSeg_facts runSack runSackLen)
-open TcpLayerTopCloseArriveClosingDueClose (ClosingDeferredDue ClosingTickCloses idle_close_control_guard)
-open TcpLayerTopCloseArriveOpenDueClose (open_due_controlOnly open_after_closing_tick_lookup open_tick_closes)
+open TcpLayerTopCloseArriveClosingDueClose (ClosingDeferredDue)
 open TcpLayerTopCloseArrivePeerFin (open_data_has_four_tuple open_data_state_ne
   open_data_sync_state open_data_open_with_state open_data_state6 open_data_ack_always_go
   take_general_open_ticked take_general_open_ticked_closed fin_bit_u8_of_nat flags_fin_of_u8)
 open TcpLayerTopCloseArrivePeerFinDue (take_general_open_after_kept_tick_row
   take_general_open_after_kept_tick_closed)
 open TcpLayerTopCloseArrivePeerFinInputs (PeerFinGoPlusStep)
-open TcpLayerTopCloseArriveDuePlus (TickDeferredPlusReceipt peerFin_due_tick_plus IsCloseOrOpenState)
+open TcpLayerTopCloseArriveDuePlus (peerFin_due_tick_plus IsCloseOrOpenState)
 open TcpLayerTopHandshakeSpecs TcpLayerTopHandshakeRowSpecs TcpLayerTopHandshakeConnSpecs
 open TcpLayerTopHandshakeHostSpecs TcpLayerTopHandshakeConnOps TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeHostLog TcpLayerTopHandshakeArriveDispatch TcpLayerTopHandshakeListenSynTrace
@@ -230,9 +230,8 @@ theorem openData_due_arrive_plus
     (hdue : TcpEffect.tickWakeDue row (effNow s now) = true)
     (prepare : 0 < s.owed_len.val → OwesReply mem s now)
     (deferred : ¬ row.send.una.val < row.send.max.val →
-      TickDeferredPlusReceipt laws config key cookieKey deviceMtu)
+      TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key cookieKey deviceMtu)
     (deferredControl : ClosingDeferredDue row (effNow s now) →
-      R2Hit row (effNow s now) →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
       ∀ proto' dg' net' bytes' decoded' seg',
         (.Upward (.Transport proto dg) : Bl) = .Upward (.Transport proto' dg') →
@@ -447,8 +446,7 @@ theorem openData_due_arrive_plus
     exact arrive_open_tick_closed_plus (v6ev := TcpEffect.arrival_of_v6Device v6ev haddr hnet) hrel0 prepare offerRead hopen hunicast_fn sameOwedStart sFind_fn
       hslot reads0 rowsPlus0 sTarget startRel effEq startObserved startTarget publicRun hstep htick frame curSlot
       (isClosed.mp rfl) keptPlus' fullAt fullOnTime
-      (fun defDue reached full proto' dg' net' bytes' decoded' seg' hb' hd' hdec' hseg' hnr' =>
-        deferredControl defDue reached full proto' dg' net' bytes' decoded' seg' hb' hd' hdec' hseg' hnr')
+      (rowsPlus0.finPast hslot) deferredControl
   | false =>
     -- 3. Kept tick: derive `cT0.now = now1`, `cT0.ends = row.ends`, and `rowTick cT0 now1 = ok cT0`.
     have notClosed : cT0.state ≠ .Closed := fun hc => Bool.false_ne_true (isClosed.mpr hc)
@@ -553,6 +551,8 @@ theorem openData_due_arrive_plus
         curSlot hst6 hlast1 hmatch1 hco1)
       (by rw [hnow1, show now1.val = _ from effNow_val start startNow]
           exact startRel.clock_inv.call_max_lt_far startNow)
+      (TcpLayerTopTimersWaits.probe_owed_late_of_slot keptPlus'.toRel.clock_inv keptReads' keptRowsPlus'.1 keptDue' curSlot hst6
+        hlast1 hmatch1 (by rw [hclk1, hnow1]))
     have hsyn_est1 := TcpLayerTopDataGeneralPredictedStep.syn_acked_of_rows keptRowsPlus'.1 curSlot
     have hcT0_now_eq : ({ cT0 with now := now1 } : conn.Conn Bf Rn) = cT0 := by
       cases cT0; subst hnow1; rfl

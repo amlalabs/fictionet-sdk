@@ -95,7 +95,7 @@ theorem open_active_records_fields {B E : Type}
     (h : user.Conn.open_active bR bM eR eM c ends now generation = ok (.Ok (), c')) :
     c'.congestion.recover = c'.send.iss ∧
     c'.retrans.first_handoff = .None ∧
-    c'.retrans.probe_seen = false ∧ c'.retrans.probe_at = seq.FAR ∧
+    c'.retrans.probe_seen = false ∧
     c'.send_cold.path_mss = seq.FAR ∧
     c'.send_cold.ts_bytes = 0#u32 ∧
     c'.send_cold.ts_bytes_at = 0#u64 ∧
@@ -119,7 +119,6 @@ theorem open_active_records_fields {B E : Type}
     rw [TcpEffect.reset_settings_eq, TcpEffect.settingsReset] at resetSettings
     obtain rfl := ok_inj resetSettings
     have hs1_f : s1.retrans.first_handoff = .None ∧ s1.retrans.probe_seen = false ∧
-        s1.retrans.probe_at = seq.FAR ∧
         s1.send_cold.path_mss = seq.FAR ∧ s1.send_cold.ts_bytes = 0#u32 ∧
         s1.send_cold.ts_bytes_at = 0#u64 ∧ s1.send_cold.prev_loss_end = 0#u64 ∧
         s1.recv.unacknowledged = 0#u8 ∧ s1.recv_cold.urgent_signaled = false ∧
@@ -149,7 +148,7 @@ theorem open_active_records_fields {B E : Type}
       obtain ⟨m1, hm1, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM _
       rw [hm1] at hs1
       obtain rfl := ok_inj hs1
-      exact ⟨by simp [conn.RetransLimits.DEFAULT_eq], rfl, rfl,
+      exact ⟨by simp [conn.RetransLimits.DEFAULT_eq], rfl,
         by simp [conn.SendCold.EMPTY_eq], by simp [conn.SendCold.EMPTY_eq],
         by simp [conn.SendCold.EMPTY_eq], by simp [conn.SendCold.EMPTY_eq],
         rfl, by simp [conn.RecvCold.EMPTY_eq], by simp [conn.RecvCold.EMPTY_eq], by simp [conn.Conn.send_cold, conn.SendCold.EMPTY_eq],
@@ -184,7 +183,7 @@ theorem open_active_records_fields {B E : Type}
     obtain ⟨m2, hm2, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM _
     rw [hm2] at refreshColdMask
     obtain rfl := ok_inj refreshColdMask
-    obtain ⟨f1, f2, fpa, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16⟩ := hs1_f
+    obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16⟩ := hs1_f
     have hmpos : 0 < cg1.mss.val := by rw [hceq, hcgo_mss]; exact hsm2.2
     have hmss_ss : cg1.mss.val ≤ cg1.ssthresh.val := by rw [hceq, hcgo_mss, hcgo_ss]; omega
     have hopen : smss.val ≤ (match ends.network with | .V4 _ _ => 536 | .V6 _ _ => 1220) := by
@@ -193,7 +192,7 @@ theorem open_active_records_fields {B E : Type}
         obtain ⟨-, rfl⟩ := Prod.mk.inj hmss
       · rw [conn.DEFAULT_MSS_V4_val]
       · rw [conn.DEFAULT_MSS_V6_val]
-    refine ⟨hrec1, f1, f2, fpa, f3, f4, f5, f6, f7, f8, f9, hcg1_rec, f10, f11, hcwL, hssL, hwide, hmpos, f12,
+    refine ⟨hrec1, f1, f2, f3, f4, f5, f6, f7, f8, f9, hcg1_rec, f10, f11, hcwL, hssL, hwide, hmpos, f12,
       hmss_ss, f13, f14, ?_, ?_⟩
     · unfold TcpLayerTopRowPath.rowOptions TcpLayerTopRowPath.openingMss TcpLayerTopRowPath.rowIpVersion
       show smss.val + (match s1.agreed.stamps with | .On => 12 | .Off => 0) ≤

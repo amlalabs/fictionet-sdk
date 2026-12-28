@@ -51,7 +51,7 @@ open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickCalmIdle (IdleKept IdleNoClose idleKept_fields ne_closed_of_ft
   ne_listen_of_ft)
-open TcpLayerTopTimersCloseRfc (TimerCloseKind TimerCloseCond TimerR2CloseCond timerCloseEntries
+open TcpLayerTopTimersCloseRfc (EchoesWaited TimerCloseKind TimerCloseCond TimerR2CloseCond timerCloseEntries
   proj_timerCloseEntries endpointTraceUntimed_and_noPending_append_timer_close
   validTraceUntimed_snoc_closed)
 open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond NotInRxOrLossReaction
@@ -77,9 +77,7 @@ variable {Bf Rn : Type}
   {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
   {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
 
-/-- Unified R2-close / backoff-threshold equivalence for waiting deferred handoffs:
-whenever the R2 threshold is `some r2`, `r2ReachedAtTimeout ... = true ∧ probesAnswered = false`
-holds iff `RtoR2Hit row now`. -/
+/-- The log's R2 is reached at an expiry of a waiting deferred handoff exactly when the row's is. -/
 theorem deferred_r2_iff {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {net : Network} {l : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
@@ -98,8 +96,7 @@ theorem deferred_r2_iff {Secret : Type} {cfgOf : Secret → LocalConfig}
     let y := UInt32.ofNat row.send.una.val
     let tr := entries inc.log
     (∃ r2, (thresholds tcpEndpointConfig inc.agreed tr y).2 = some r2 ∧
-      r2ReachedAtTimeout inc.agreed tr y now.val r2 = true ∧
-      probesAnswered inc.agreed inc.proto = false) ↔
+      r2ReachedAtTimeout inc.agreed tr y now.val r2 = true) ↔
     RtoR2Hit row now := by
   dsimp only
   obtain ⟨heo, hpos, hstall, _, _⟩ :=
@@ -109,8 +106,7 @@ theorem deferred_r2_iff {Secret : Type} {cfgOf : Secret → LocalConfig}
   obtain ⟨o, ho, hoseq, hotime, hosyn, harmedFacts⟩ := horig.origin_shape hft huna hdef
   obtain ⟨hoprobe, hunaFin⟩ := harmedFacts armed
   have hsynIff := synAcked_false_iff_una_eq_iss hrm hft hiss huna htr
-  have hpaIff : (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
-      probesAnswered inc.agreed inc.proto = true := (hrm.alive_sync hft).2.2.1 hntw
+  have unanswered : TcpEffect.resendAnswered row = false := by simp [TcpEffect.resendAnswered, huna]
   have hr1Val : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
   by_cases hsyn : row.send.una = row.send.iss
   · have hnoAck : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := hsynIff.mpr hsyn
@@ -119,13 +115,9 @@ theorem deferred_r2_iff {Secret : Type} {cfgOf : Secret → LocalConfig}
     subst hoEq
     have hread := TcpLayerTopTimersRtoRfc.deferred_syn_r2_readback row tcpEndpointConfig inc.agreed
       (entries inc.log) now hsyn hnoAck ho hpos hunaFin hcnt rfl rfl
-    have hnoPa : probesAnswered inc.agreed inc.proto = false := by
-      cases hp : probesAnswered inc.agreed inc.proto with
-      | false => rfl
-      | true => have hpy := (hpaIff.mpr hp).2; rw [hrm.syn_probe_unanswered hft hsyn] at hpy; cases hpy
     rw [hread.1]
     constructor
-    · rintro ⟨r2, hr2Eq, hreach, _⟩
+    · rintro ⟨r2, hr2Eq, hreach⟩
       obtain rfl := Option.some.inj hr2Eq
       rw [hread.2, decide_eq_true_eq] at hreach
       change 4 ≤ (rtoExpiryCount row).val ∧ row.retrans.retry_since.val + conn.r2SynMs.val ≤ now.val at hreach
@@ -137,7 +129,7 @@ theorem deferred_r2_iff {Secret : Type} {cfgOf : Secret → LocalConfig}
       unfold RtoR2Hit at hr2
       simp only [hsyn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
         hr2s, hr1Val] at hr2
-      refine ⟨_, rfl, ?_, hnoPa⟩
+      refine ⟨_, rfl, ?_⟩
       rw [hread.2, decide_eq_true_eq]
       change 4 ≤ (rtoExpiryCount row).val ∧ row.retrans.retry_since.val + conn.r2SynMs.val ≤ now.val
       have hcnt4 : 4 ≤ (rtoExpiryCount row).val := by have := hr2.2.1; omega
@@ -148,7 +140,7 @@ theorem deferred_r2_iff {Secret : Type} {cfgOf : Secret → LocalConfig}
     by_cases hr2Far : row.settings.r2_ms = seq.FAR
     · rw [hth2]; simp only [hsyn, hr2Far, ↓reduceIte]
       constructor
-      · rintro ⟨_, h, _, _⟩; cases h
+      · rintro ⟨_, h, _⟩; cases h
       · intro hr2; unfold RtoR2Hit at hr2
         simp only [hsyn, decide_false, Bool.not_false, Bool.true_and, Bool.false_eq_true,
           ↓reduceIte, hr2Far] at hr2
@@ -157,75 +149,59 @@ theorem deferred_r2_iff {Secret : Type} {cfgOf : Secret → LocalConfig}
       rw [hth2]; simp only [hsyn, hr2Far, ↓reduceIte]
       by_cases hw0 : row.send.window = 0#u64
       · have hzw : zeroWindowRegime inc.agreed (proj (entries inc.log)) = true := hzwIff.mpr hw0
-        cases hpa : row.probe_answered with
-        | Yes =>
-          have hpaT : probesAnswered inc.agreed inc.proto = true := hpaIff.mp ⟨hw0, hpa⟩
-          constructor
-          · rintro ⟨_, _, _, hf⟩; rw [hpaT] at hf; cases hf
+        by_cases hpFar : row.retrans.probe_since = seq.FAR
+        · constructor
+          · rintro ⟨r2, hr2Eq, hreach⟩
+            obtain rfl := Option.some.inj hr2Eq
+            have hlt : row.send.iss.val < row.send.max.val := by
+              have hne : row.send.una.val ≠ row.send.iss.val := fun h => hsyn (UScalar.eq_of_val_eq h)
+              rw [← huna]; omega
+            have hunaSnd : (sndState inc.agreed inc.proto).una = UInt32.ofNat row.send.una.val :=
+              (hrm.snd_sync hft hlt).2.1
+            have hstNone : rtoStallSince inc.agreed (entries inc.log ++ [.timerExpired now.val])
+                (UInt32.ofNat row.send.una.val) = none := by
+              rw [← hoseq, rtoStallSince_snoc_timer_of_deferred (entries inc.log) o now.val
+                htr.events_ok heo ho (fun _ _ => hoseq.trans hunaSnd.symm),
+                hoseq, hstall]
+              simp [hsyn, hw0, hpFar]
+            change reached inc.agreed (entries inc.log ++ [.timerExpired now.val])
+              (UInt32.ofNat row.send.una.val) now.val (.timeoutsAndElapsed 4 row.settings.r2_ms.val) = true at hreach
+            rw [reached_timeoutsAndElapsed, Bool.and_eq_true] at hreach
+            have h2 := hreach.2
+            unfold reached at h2; rw [hstNone] at h2; cases h2
           · intro hr2; unfold RtoR2Hit at hr2
-            exact (hr2.2.2.2.2 ⟨hsyn, hw0, hpa⟩).elim
-        | No =>
-          have hpaF : probesAnswered inc.agreed inc.proto = false := by
-            cases hp : probesAnswered inc.agreed inc.proto with
-            | false => rfl
-            | true => have hpy := (hpaIff.mpr hp).2; rw [hpa] at hpy; cases hpy
-          by_cases hpFar : row.retrans.probe_since = seq.FAR
-          · constructor
-            · rintro ⟨r2, hr2Eq, hreach, _⟩
-              obtain rfl := Option.some.inj hr2Eq
-              have hlt : row.send.iss.val < row.send.max.val := by
-                have hne : row.send.una.val ≠ row.send.iss.val := fun h => hsyn (UScalar.eq_of_val_eq h)
-                rw [← huna]; omega
-              have hunaSnd : (sndState inc.agreed inc.proto).una = UInt32.ofNat row.send.una.val :=
-                (hrm.snd_sync hft hlt).2.1
-              have hstNone : rtoStallSince inc.agreed (entries inc.log ++ [.timerExpired now.val])
-                  (UInt32.ofNat row.send.una.val) = none := by
-                rw [← hoseq, rtoStallSince_snoc_timer_of_deferred (entries inc.log) o now.val
-                  htr.events_ok heo ho (fun _ _ => hoseq.trans hunaSnd.symm),
-                  hoseq, hstall]
-                simp [hsyn, hw0, hpFar]
-              change reached inc.agreed (entries inc.log ++ [.timerExpired now.val])
-                (UInt32.ofNat row.send.una.val) now.val (.timeoutsAndElapsed 4 row.settings.r2_ms.val) = true at hreach
-              rw [reached_timeoutsAndElapsed, Bool.and_eq_true] at hreach
-              have h2 := hreach.2
-              unfold reached at h2; rw [hstNone] at h2; cases h2
-            · intro hr2; unfold RtoR2Hit at hr2
-              simp only [hsyn, decide_false, Bool.not_false, Bool.true_and, hw0, beq_self_eq_true,
-                ↓reduceIte, hpFar] at hr2
-              exact (Nat.lt_irrefl _ hr2.1).elim
-          · have hpFin : row.retrans.probe_since.val < seq.FAR.val := (u64_lt_far_iff _).mpr hpFar
-            have hpLe : row.retrans.probe_since.val ≤ now.val := hprobe_le.resolve_left hpFar
-            have hoEq : o = ⟨row.retrans.retry_since.val, UInt32.ofNat row.send.una.val, false,
-                some row.retrans.probe_since.val⟩ := by
-              cases o; simp only [DeferredSend.mk.injEq] at *
-              exact ⟨hotime, hoseq, by simpa [hsyn] using hosyn, by simpa [hsyn, hw0, hpFar] using hoprobe⟩
-            subst hoEq
-            have hread := (TcpLayerTopTimersRtoRfc.deferred_probe_r2_readback row inc.agreed
-              (entries inc.log) now row.settings.r2_ms.val hsyn hw0 hzw (by rw [hpa]; intro h; cases h)
-              hpaF ho hpos hpFin hcnt).2
-            constructor
-            · rintro ⟨r2, hr2Eq, hreach, _⟩
-              obtain rfl := Option.some.inj hr2Eq
-              rw [hread, decide_eq_true_eq] at hreach
-              unfold RtoR2Hit
-              simp only [hsyn, decide_false, Bool.not_false, Bool.true_and, hw0, beq_self_eq_true,
-                Bool.false_eq_true, ↓reduceIte, hr1Val]
-              exact ⟨hpFin, by omega, hr2Lt, by omega, fun h => by rw [hpa] at h; cases h.2.2⟩
-            · intro hr2
-              unfold RtoR2Hit at hr2
-              simp only [hsyn, decide_false, Bool.not_false, Bool.true_and, hw0, beq_self_eq_true,
-                Bool.false_eq_true, ↓reduceIte, hr1Val] at hr2
-              refine ⟨.timeoutsAndElapsed 4 row.settings.r2_ms.val, rfl, ?_, hpaF⟩
-              rw [hread, decide_eq_true_eq]
-              exact ⟨by omega, by omega⟩
+            simp only [hsyn, decide_false, Bool.not_false, Bool.true_and, hw0, beq_self_eq_true,
+              ↓reduceIte, hpFar] at hr2
+            exact (Nat.lt_irrefl _ hr2.1).elim
+        · have hpFin : row.retrans.probe_since.val < seq.FAR.val := (u64_lt_far_iff _).mpr hpFar
+          have hpLe : row.retrans.probe_since.val ≤ now.val := hprobe_le.resolve_left hpFar
+          have hoEq : o = ⟨row.retrans.retry_since.val, UInt32.ofNat row.send.una.val, false,
+              some row.retrans.probe_since.val⟩ := by
+            cases o; simp only [DeferredSend.mk.injEq] at *
+            exact ⟨hotime, hoseq, by simpa [hsyn] using hosyn, by simpa [hsyn, hw0, hpFar] using hoprobe⟩
+          subst hoEq
+          have hread := (TcpLayerTopTimersRtoRfc.deferred_probe_r2_readback row inc.agreed
+            (entries inc.log) now row.settings.r2_ms.val hsyn hw0 hzw unanswered
+            heo ho hpos hpFin hcnt).2
+          constructor
+          · rintro ⟨r2, hr2Eq, hreach⟩
+            obtain rfl := Option.some.inj hr2Eq
+            rw [hread, decide_eq_true_eq] at hreach
+            unfold RtoR2Hit
+            simp only [hsyn, decide_false, Bool.not_false, Bool.true_and, hw0, beq_self_eq_true,
+              Bool.false_eq_true, ↓reduceIte, hr1Val]
+            exact ⟨hpFin, by omega, hr2Lt, by omega, fun h => by simp [unanswered] at h⟩
+          · intro hr2
+            unfold RtoR2Hit at hr2
+            simp only [hsyn, decide_false, Bool.not_false, Bool.true_and, hw0, beq_self_eq_true,
+              Bool.false_eq_true, ↓reduceIte, hr1Val] at hr2
+            refine ⟨.timeoutsAndElapsed 4 row.settings.r2_ms.val, rfl, ?_⟩
+            rw [hread, decide_eq_true_eq]
+            exact ⟨by omega, by omega⟩
       · have hzw : zeroWindowRegime inc.agreed (proj (entries inc.log)) = false := by
           cases hz : zeroWindowRegime inc.agreed inc.proto with
           | false => exact hz
           | true => exact absurd (hzwIff.mp hz) hw0
-        have hpaF : probesAnswered inc.agreed inc.proto = false := by
-          cases hp : probesAnswered inc.agreed inc.proto with
-          | false => rfl
-          | true => exact absurd (hpaIff.mpr hp).1 hw0
         have hoEq : o = ⟨row.retrans.retry_since.val, UInt32.ofNat row.send.una.val, false, none⟩ := by
           cases o; simp only [DeferredSend.mk.injEq] at *
           exact ⟨hotime, hoseq, by simpa [hsyn] using hosyn, by simpa [hsyn, hw0] using hoprobe⟩
@@ -233,7 +209,7 @@ theorem deferred_r2_iff {Secret : Type} {cfgOf : Secret → LocalConfig}
         have hread := TcpLayerTopTimersRtoRfc.deferred_data_r2_readback row inc.agreed
           (entries inc.log) now row.settings.r2_ms.val hw0 hzw ho hpos hunaFin hcnt
         constructor
-        · rintro ⟨r2, hr2Eq, hreach, _⟩
+        · rintro ⟨r2, hr2Eq, hreach⟩
           obtain rfl := Option.some.inj hr2Eq
           rw [hread, decide_eq_true_eq] at hreach
           unfold RtoR2Hit
@@ -244,7 +220,7 @@ theorem deferred_r2_iff {Secret : Type} {cfgOf : Secret → LocalConfig}
           unfold RtoR2Hit at hr2
           simp only [hsyn, decide_false, Bool.not_false, Bool.true_and, beq_false_of_ne hw0,
             Bool.false_eq_true, ↓reduceIte, hr1Val] at hr2
-          refine ⟨.timeoutsAndElapsed 4 row.settings.r2_ms.val, rfl, ?_, hpaF⟩
+          refine ⟨.timeoutsAndElapsed 4 row.settings.r2_ms.val, rfl, ?_⟩
           rw [hread, decide_eq_true_eq]
           exact ⟨by omega, by omega⟩
 
@@ -265,7 +241,9 @@ theorem deferred_r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Ag
     (hnr2 : ∀ t' r, e ≠ .user t' (.setR2 r))
     (hnut : ∀ t' ms, e ≠ .user t' (.setUserTimeout ms))
     (hreact : ∀ i x m, tr[i]? = some (.received x m) →
-      rtoAtReaction cfg.rto a (tr ++ [e]) i = rtoAtReaction cfg.rto a tr i) :
+      rtoAtReaction cfg.rto a (tr ++ [e]) i = rtoAtReaction cfg.rto a tr i)
+    (hns : ∀ t' d u p, e ≠ .user t' (.send d u p) := by intro _ _ _ _ h; cases h)
+    (hnc : ∀ t', e ≠ .user t' .close := by intro _ h; cases h) :
     earliestOutstanding a (proj (tr ++ [e])) = none ∧
     deferredRtoOrigin a (tr ++ [e]) = some o ∧
     earliestRtoPosition a (tr ++ [e]) = some o.seq ∧
@@ -293,8 +271,9 @@ theorem deferred_r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Ag
     | user t' uc => cases uc with | setR2 r => exact absurd rfl (hnr2 t' r) | _ => rfl
     | _ => rfl
   have hut : userTimeoutExpiredAt a tr t = false → userTimeoutExpiredAt a (tr ++ [e]) t = false :=
-    TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_snoc_nonTxRx a tr e t hnt (horig.trans ho.symm)
+    TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_snoc_nonTxRx a tr e t hnt hnDef (horig.trans ho.symm)
       (by rw [hproj]) (.inr hnexp) hnut
+      (TcpLayerTopTimersUserTimeout.windowWaits_snoc_nonTxRx a tr e hnt hns hnc)
   have hth : thresholds cfg a (tr ++ [e]) o.seq = thresholds cfg a tr o.seq := by
     unfold thresholds; rw [hsnd, hr2Eq, horig, ho]
   have hordVal : ∀ xs : List (Entry M), deferredRtoOrigin a xs = some o →
@@ -333,34 +312,8 @@ theorem deferred_r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Ag
       reached a (tr ++ [.timerExpired t]) o.seq t (.timeoutsAndElapsed n ms) := fun n ms => by
     rw [reached_timeoutsAndElapsed, reached_timeoutsAndElapsed]
     simp only [reached, htimeExp, hclockExp]
-  have heceStep :
-      (∀ i r m', tr[i]? = some (.received r m') → r.d.action = .process →
-        r.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
-        reducedThisWindow a (tr.take i) = false →
-        ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
-        (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-          e'.ecnHoldExpiry? = none) →
-        (r.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat)) →
-      (∀ i r m', (tr ++ [e])[i]? = some (.received r m') → r.d.action = .process →
-        r.seg.header.flags.ece = true → ecnMayMark (proj ((tr ++ [e]).take i)) = true →
-        reducedThisWindow a ((tr ++ [e]).take i) = false →
-        ∀ c, congestionNow ((tr ++ [e]).take i) = some c → c.cwnd ≤ c.smss →
-        (∀ j, i < j → j < (tr ++ [e]).length → ∀ e', (tr ++ [e])[j]? = some e' →
-          e'.ecnHoldExpiry? = none) →
-        (r.t : Rat) + rtoAtReaction cfg.rto a (tr ++ [e]) i ≤ (t : Rat)) := by
-    intro hold i r m' hi ha hece hmay hred c hc hcw hno
-    have hilt : i < tr.length := by
-      have hlen := (List.getElem?_eq_some_iff.mp hi).1
-      rw [List.length_append, List.length_singleton] at hlen
-      by_contra hge
-      have hieq : i = tr.length := by omega
-      subst hieq; rw [List.getElem?_append_right (le_refl _), Nat.sub_self] at hi
-      exact hnt.2.1 r m' (Option.some.inj hi)
-    have hi0 : tr[i]? = some (.received r m') := by rwa [List.getElem?_append_left hilt] at hi
-    rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hmay hred hc
-    rw [hreact i r m' hi0]
-    exact hold i r m' hi0 ha hece hmay hred c hc hcw (fun j hj1 hj2 e' he' =>
-      hno j hj1 (by simp; omega) e' (by rwa [List.getElem?_append_left hj2]))
+  have echoes (hold : EchoesWaited cfg a tr t) : EchoesWaited cfg a (tr ++ [e]) t :=
+    hold.append (fun x m member => hnt.2.1 x m (List.mem_singleton.mp member).symm) hreact
   refine ⟨heo', horig, hpos, hut, hth, hclock, htime, hr1Eq, hr2Eq', fun kind hkind hr2Shape hcond => ?_⟩
   have hcore :
       TimerR2CloseCond cfg a tr t → TimerR2CloseCond cfg a (tr ++ [e]) t := by
@@ -378,7 +331,7 @@ theorem deferred_r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Ag
       threshold_reached := (hr2Eq' n ms).trans
         (by simpa only [posEq, thresholdEq] using episode.threshold_reached)
       syn_floor := ?_
-    }⟩, heceStep hece0⟩
+    }⟩, echoes hece0⟩
     intro hawait first hfirst
     rw [hproj] at hawait
     rw [hordVal _ (by rw [deferredRtoOrigin_snoc_timer, horig])] at hfirst
@@ -459,7 +412,7 @@ theorem deferred_r2_prefix_and_close_rfc {Secret : Type}
     have hproj2 : proj (tr1 ++ [Entry.report t .excessiveRetransmission]) = proj tr1 := by
       rw [TcpLayerTopDataRfc.proj_append]; simp [proj, Entry.event?]
     have hr1Cond : TimerAuxCond net cfg a tr1 t .reportR1 :=
-      ⟨o.seq, Or.inr hpos1,
+      Or.inl ⟨o.seq, Or.inr hpos1,
         by rw [congrArg Prod.fst hth1, hthR1, hr1Eq1 3]; exact hyReach,
         by rw [hproj1]; exact hyPa⟩
     obtain ⟨htr2, hno2, _⟩ :=
@@ -512,7 +465,22 @@ theorem deferred_r2_prefix_and_close_rfc {Secret : Type}
     rw [heq]
     exact ⟨a1, a2, a6, a7⟩
 
-/-- Core R2 condition (without the `relistens` polarity) on a waiting deferred handoff reaching `RtoR2Hit`. -/
+/-- A row that goes back to LISTEN waits for no window: its SYN is not acknowledged. -/
+theorem open_of_relistens {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {net : Network} {l : List (CallsEv Msg)} {nm : Nat}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
+      inc.start.isReopened staleOffer handedOff cookie)
+    (hrel : relistens inc.agreed inc.proto = true) :
+    ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64) :=
+  fun shut => shut.1 ((synAcked_false_iff_una_eq_iss hrm hft hiss huna htr).mp
+    (TcpLayerTopTimersCloseRfc.synAcked_false_of_relistens hrel))
+
+/-- Core R2 condition (without the `relistens` polarity) on a waiting deferred handoff reaching `RtoR2Hit`
+with the window open. -/
 private theorem deferred_r2_core_cond {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {net : Network} {l : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
@@ -529,6 +497,7 @@ private theorem deferred_r2_core_cond {Secret : Type} {cfgOf : Secret → LocalC
     (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (hret : row.timers.retransmit.val ≤ now.val)
     (unexpired : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
+    (open_ : ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64))
     (hr2 : RtoR2Hit row now)
     (armed : row.timers.retransmit ≠ seq.FAR) :
     TimerR2CloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val := by
@@ -536,7 +505,7 @@ private theorem deferred_r2_core_cond {Secret : Type} {cfgOf : Secret → LocalC
   obtain ⟨_, hpos, _, _, _⟩ :=
     deferred_rtoStallSince_and_count (now := now) hrm hft hntw hiss huna hdef hrec horig htr armed
   obtain ⟨_, hth2⟩ := deferred_thresholds_of_row hrm hft hiss huna hdef horig htr
-  obtain ⟨r2, hr2Th, hr2Reach, hnoPa⟩ :=
+  obtain ⟨r2, hr2Th, hr2Reach⟩ :=
     (deferred_r2_iff hrm hft hntw hiss huna hdef hr2s hrec horig htr hretry_le hprobe_le armed).mpr hr2
   have hr2Reach' : reached inc.agreed (entries inc.log ++ [.timerExpired now.val])
       (UInt32.ofNat row.send.una.val) now.val r2 = true := by
@@ -550,7 +519,7 @@ private theorem deferred_r2_core_cond {Secret : Type} {cfgOf : Secret → LocalC
       · simp only [hf, ↓reduceIte, Option.some.injEq] at hr2Th
         subst hr2Th; exact hr2Reach
   refine ⟨unexpired, ⟨{
-    sequence := _, threshold := r2, probes_unanswered := hnoPa, selected_position := hpos
+    sequence := _, threshold := r2, probes_unanswered := probesAnswered_false_of_open hrm hft hntw open_, selected_position := hpos
     selected_threshold := hr2Th, threshold_reached := hr2Reach', syn_floor := ?_
   }⟩, ?_⟩
   · intro hawait _ _
@@ -592,12 +561,13 @@ theorem deferred_r2_close_cond {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (hret : row.timers.retransmit.val ≤ now.val)
     (unexpired : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
+    (open_ : ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64))
     (hr2 : RtoR2Hit row now)
     (armed : row.timers.retransmit ≠ seq.FAR)
     (hnot_rel : relistens inc.agreed inc.proto = false) :
     TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .r2Timeout :=
   ⟨deferred_r2_core_cond hrm hft hntw hiss huna hdef hr2s hrec horig htr hretry_le hprobe_le
-    hret unexpired hr2 armed, hnot_rel⟩
+    hret unexpired open_ hr2 armed, hnot_rel⟩
 
 /-- `TimerCloseCond .r2ToListen` on a `SYN-RECEIVED` waiting deferred handoff reaching
 `RtoR2Hit` whose log returns to LISTEN (`relistens`). -/
@@ -623,7 +593,7 @@ theorem deferred_r2ToListen_cond {Secret : Type} {cfgOf : Secret → LocalConfig
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hntw : row.state ≠ .TimeWait := by rw [hst]; intro h; cases h
   exact ⟨deferred_r2_core_cond hrm hft hntw hiss huna hdef hr2s hrec horig htr hretry_le hprobe_le
-      hret unexpired hr2 armed, hrel⟩
+      hret unexpired (open_of_relistens hrm hft hiss huna htr hrel) hr2 armed, hrel⟩
 
 /-- When `RtoR2Hit` holds on a waiting deferred handoff, the R1 report threshold is
 also reached on the pre-expiry trace (since `retransmissions + 1 > 3 → retransmissions ≥ 3`). -/
@@ -638,6 +608,7 @@ theorem deferred_r1_of_r2 {Secret : Type} {cfgOf : Secret → LocalConfig}
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
       inc.start.isReopened staleOffer handedOff (inc.own.any Ev.isRebuilt))
+    (open_ : ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64))
     (hr2 : RtoR2Hit row now) :
     let y := UInt32.ofNat row.send.una.val
     (thresholds tcpEndpointConfig inc.agreed (entries inc.log) y).1 = .timeouts 3 ∧
@@ -646,16 +617,6 @@ theorem deferred_r1_of_r2 {Secret : Type} {cfgOf : Secret → LocalConfig}
   dsimp only
   obtain ⟨_, _, hcnt⟩ := hrec.retryDeferred hft huna hdef
   obtain ⟨hth1, _⟩ := deferred_thresholds_of_row hrm hft hiss huna hdef horig htr
-  have hpaIff : (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
-      probesAnswered inc.agreed inc.proto = true := (hrm.alive_sync hft).2.2.1 hntw
-  have hnoPa : probesAnswered inc.agreed inc.proto = false := by
-    cases hp : probesAnswered inc.agreed inc.proto with
-    | false => rfl
-    | true =>
-      have ⟨hw0, hpy⟩ := hpaIff.mpr hp
-      by_cases hsyn : row.send.una = row.send.iss
-      · rw [hrm.syn_probe_unanswered hft hsyn] at hpy; cases hpy
-      · exact (hr2.2.2.2.2 ⟨hsyn, hw0, hpy⟩).elim
   have hge3 : 3 ≤ row.retrans.retransmissions.val := by
     have hgt : 3 < (rtoExpiryCount row).val := by
       have hr1 : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
@@ -670,7 +631,7 @@ theorem deferred_r1_of_r2 {Secret : Type} {cfgOf : Secret → LocalConfig}
     rw [hcnt]; exact Nat.min_le_left _ _
   have h3 : 3 ≤ retransmissionTimeouts inc.agreed (entries inc.log)
       (UInt32.ofNat row.send.una.val) := hge3.trans hleCnt
-  exact ⟨hth1, decide_eq_true h3, hnoPa⟩
+  exact ⟨hth1, decide_eq_true h3, probesAnswered_false_of_open hrm hft hntw open_⟩
 
 /-- Helper: when `RtoR2Hit` holds on a waiting deferred handoff, `o.probe` is `some` whenever
 `zeroWindowRegime` holds, and `(thresholds ...).2` always has shape `.timeoutsAndElapsed`. -/

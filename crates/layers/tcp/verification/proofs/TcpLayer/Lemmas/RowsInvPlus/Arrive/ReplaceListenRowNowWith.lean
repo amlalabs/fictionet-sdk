@@ -285,6 +285,8 @@ theorem witness_of_non_conn_ev {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           hreads hrows hreads' (by rwa [← hnames]) hnm rfl hinc hend (by rw [hlat_eq]; exact hle_lat))
         (suffix := [he]) (appended := hthl)
         (noHandoff := fun nm x _ present => (hnc nm x (List.mem_singleton.mp present).symm).elim)
+        (kept := hrows.timers_kept.append fun _ _ _ _ _ member => by
+          cases List.mem_singleton.mp member; cases hthl_ev)
   · exact
       { rto_floor := fun i row inc ha => hnb.rto_floor i row inc (hact_mp i row inc ha)
         persist_at_una := fun i row inc ha =>
@@ -344,11 +346,13 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
       { hrm with
         sent_le_now := fun _ _ => by rw [(hrm.listen_sync hlis).2.2.1]; rfl
         ts_sync := fun hf => False.elim (noPair hf)
+        window_probe_sync := hrm.window_probe_sync.row_frame (fun four up => ⟨four, up⟩) rfl (TcpEffect.probing_frame rfl rfl)
         ka_owed_rxs_due := fun hf => False.elim (noPair hf) },
      fun hrm =>
       { hrm with
         sent_le_now := fun _ _ => by rw [(hrm.listen_sync hlis).2.2.1]; rfl
         ts_sync := fun hf => False.elim (noPair hf)
+        window_probe_sync := hrm.window_probe_sync.row_frame (fun four up => ⟨four, up⟩) rfl (TcpEffect.probing_frame rfl rfl)
         ka_owed_rxs_due := fun hf => False.elim (noPair hf) }⟩
   have hact_iff : ∀ inc,
       TcpLayerTopTimersTickSlot.ActiveAt deviceMtu laws cs l' at_ row2 inc ↔
@@ -408,9 +412,6 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
         rwa [h_cb] at h
       unacked_retransmit_armed := fun inc ha => by
         have h := hinv.unacked_retransmit_armed inc ((hact_iff inc).mp ha)
-        rwa [h_cb] at h
-      zwp_armed := fun inc b ha => by
-        have h := hinv.zwp_armed inc b ((hact_iff inc).mp ha)
         rwa [h_cb] at h
       window_waits := fun inc ha => (hinv.window_waits inc ((hact_iff inc).mp ha)).of_frame id hnow_le
       fin_queued_progress := fun inc ha => by

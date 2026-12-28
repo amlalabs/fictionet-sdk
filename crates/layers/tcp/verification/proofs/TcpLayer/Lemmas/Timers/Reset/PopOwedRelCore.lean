@@ -86,7 +86,7 @@ theorem recoverable_back_of_equiv_own {receiveBytes : Usize} {key : Std.Array U8
     (hrec : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable (l ++ [ev])
       ((tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ [ev]))) :
     (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l ((tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l) := by
-  obtain ⟨ext, hex_own, hex_from, ⟨cs, hR, hack, hlive⟩, howed_fin, hprs_fin, hnd_fin, icmp_fin, challenge_fin, path_fin⟩ := hrec
+  obtain ⟨ext, hex_own, hex_from, ⟨cs, hR, runs, hack, hlive⟩, howed_fin, hprs_fin, hnd_fin, icmp_fin, challenge_fin, path_fin⟩ := hrec
   have hlat : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ [ev]) = t := by
     rw [latest_append, latest_singleton _ _ t ht]; omega
   have hdef_iff : ∀ nm rx, AckDeferredBelow (l ++ ev' :: ext) nm rx ↔
@@ -131,7 +131,7 @@ theorem recoverable_back_of_equiv_own {receiveBytes : Usize} {key : Std.Array U8
     · change e.time = some t0 at ht0
       rw [ht'] at ht0; obtain rfl := Option.some.inj ht0; exact hle
     · exact le_trans hle (hlat ▸ hex_from e hmem t0 ht0)
-  · refine ⟨cs, by rw [hhost_eq]; exact hR, ?_, ?_⟩
+  · refine ⟨cs, by rw [hhost_eq]; exact hR, runs.of_prefix.of_prefix.append (own_keeps_none (List.forall_mem_cons.mpr ⟨hown', hex_own⟩)), ?_, ?_⟩
     · intro nm hnm c hc i j r hij hri hna hge
       rw [hhost_eq] at hnm
       exact (hack nm hnm c hc i j r hij hri hna hge).imp id (fun h => (hdef_iff nm r).2 h)
@@ -208,12 +208,13 @@ theorem rowsInv_same_host_same_rows
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (hhost_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hhost_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (kept : TimerRunsWhileKept cs (l ++ es) := by timers_kept) :
     RowsInv mem laws config key cookieKey deviceMtu s' cs (l ++ es) := by
   have hslot_iff : ∀ i row, SlotSome mem s' i row ↔ SlotSome mem s i row := fun i row => by
     unfold SlotSome; rw [hrows_eq]
   refine
-    TcpLayerTopFrameRows.rowsInv_same_slots (gen := hhost_gen) hRows (by rw [hrows_eq]) (fun i r hs => (hslot_iff i r).1 hs)
+    TcpLayerTopFrameRows.rowsInv_same_slots (gen := hhost_gen) (kept := kept) hRows (by rw [hrows_eq]) (fun i r hs => (hslot_iff i r).1 hs)
       (fun nm h => by rw [hsame] at h; exact h) (fun _ _ _ hm => rmi_same_host _ _ hsame hm)
       (fun i row inc ha => ⟨(hslot_iff i row).1 ha.1, ha.2.1, ha.2.2.1, rmi_same_host _ _ hsame.symm ha.2.2.2⟩)
       (fun nm inc ⟨i, row, hs, hst, hid, hm⟩ => ⟨i, row, (hslot_iff i row).2 hs, hst, hid, rmi_same_host _ _ hsame hm⟩)
@@ -422,44 +423,6 @@ theorem deferRow_cold_mask_sound {Bf Rn : Type} (r : conn.Conn Bf Rn)
                       rw [htx_eq]; exact h.1 ht,
          fun hr => by change ((r.cold_mask ||| conn.COLD_DEFERRED).val &&& conn.COLD_RX.val) ≠ 0
                       rw [hrx_eq]; exact h.2 hr⟩
-
-/-- Starting an empty-flight retransmission timer preserves the current incarnation history. -/
-theorem rowMatches_first_arm {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (old : RowMatchesInc deviceMtu lwB lwE l nm row inc)
-    (empty : row.send.una = row.send.max)
-    (notTw : row.state ≠ .TimeWait) (now probe persist deadline wake : U64)
-    (kept : row.ecn.timer_hold = true → deadline.val = seq.FAR.val) :
-    RowMatchesInc deviceMtu lwB lwE l nm { row with incarnation := { row.incarnation with
-      retrans := { row.incarnation.retrans with
-        retry_since := now
-        probe_since := probe
-        r1_advised := false
-        retransmissions := 0#u8
-        first_handoff := .Deferred }
-      timers := { row.incarnation.timers with
-        persist := persist, retransmit := deadline, wake := wake } } } inc := by
-  have noFlight : ¬ row.send.una.val < row.send.max.val := by
-    rw [empty]
-    exact Nat.lt_irrefl _
-  refine { old with
-    ecn_sync := ?_
-    retrans_sync := fun _ flight => (noFlight flight).elim
-    retrans_timer_ge_lastSend := fun _ _ flight => (noFlight flight).elim
-    tw_retransmit_clear := fun tw => (notTw tw).elim }
-  intro tuple
-  obtain ⟨ever, mark, req, echo, cwr, cwrBack, reduced, delayed, window⟩ := old.ecn_sync tuple
-  refine ⟨ever, mark, req, echo, cwr, cwrBack, reduced, ?_, window⟩
-  intro live
-  dsimp only
-  intro i x m read process ece eligible window c current below noTimer
-  obtain ⟨held, _, holdEnd⟩ := delayed live i x m read process ece eligible window c current below noTimer
-  refine ⟨held, ?_, holdEnd⟩
-  rw [kept held]
-  exact min_le_right _ _
 
 end Deferred
 

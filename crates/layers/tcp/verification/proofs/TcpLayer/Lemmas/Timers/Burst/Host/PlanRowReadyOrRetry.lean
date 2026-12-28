@@ -13,6 +13,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.RetransAllowed
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.Timers.Burst.Host.ProbeCold
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Rows.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Burst.Rows.TickIfNotDeferredBurstLe
@@ -173,7 +174,8 @@ theorem plan_row_ready_or_retry {B E : Type}
           a6, a7, a8, a9, a10,
           ⟨a11.1, a11.2.1.trans_eq keepAlive.symm, a11.2.2.1.trans_eq userTimeout.symm,
             a11.2.2.2.1, fun _ => le_refl _⟩,
-          a12, fun opened _ => (hsyn_st.1.elim opened.1 opened.2.1).elim⟩, clockLe, hwf.rto_cap, hwf.syn_unheld⟩
+          a12, fun opened _ => (hsyn_st.1.elim opened.1 opened.2.1).elim⟩, clockLe, hwf.rto_cap, hwf.syn_unheld,
+        fun _ => rfl⟩
   obtain ⟨waited, waitRun, hplan⟩ := bind_ok_inv hplan
   have ⟨rowClock1, hseat1, waitedWf⟩ : waited.now = clock ∧ SynSeated waited ∧
       (HasFourTuple waited.state → BurstRowWf lwE clk waited) := by
@@ -216,7 +218,7 @@ theorem plan_row_ready_or_retry {B E : Type}
     have hpl_eq : b5.plan = pl :=
       (build_header_and_len iR iM eR eM r_in pl b5 a1 a12 ho).1
     have hpf' : PlanFacts r_in b5.plan := by
-      rw [hpl_eq]; exact ⟨hpf.seq_ge_una_or_ka, hpf.seq_le_max, hpf.progress, hpf.ka_exact⟩
+      rw [hpl_eq]; exact ⟨hpf.seq_ge_iss_or_asks, hpf.seq_le_max, hpf.progress, hpf.asks⟩
     refine ⟨hlen_eq, by rwa [hpl_eq], hpf', a1, a12, a2, a2', a4, a4', a5, a8,
       hwf_in.ka_ms_ok hft_in, hwf_in.ut_ms_ok hft_in, a11, ?_, hft_in, ?_, seat_in,
       by rw [hpl_eq]; exact unsent_in, by rw [hpl_eq]; exact start_in, ?_,
@@ -268,8 +270,8 @@ theorem plan_row_ready_or_retry {B E : Type}
           { waited with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } :=
       ⟨hwf1.ka_ms_ok, hwf1.ut_ms_ok, hwf1.idle_off_iff, hwf1.idle_off_ka,
         hwf1.closed_wake, hwf1.listen_wake, hwf1.idle_exact, hwf1.ft,
-        hwf1.now_le, hwf1.rto_cap, hwf1.syn_unheld⟩
-    obtain ⟨_, a2, a2', a3, a4, a4', _, _, _, _, _, _, _, _, a13⟩ := hwf1.ft hft1
+        hwf1.now_le, hwf1.rto_cap, hwf1.syn_unheld, hwf1.syn_una⟩
+    obtain ⟨sound, a2, a2', a3, a4, a4', _, _, _, _, _, _, _, _, a13⟩ := hwf1.ft hft1
     have twAck (tw : waited.state = .TimeWait) :
         output.Conn.plan_ack iR iM eR eM waited = ok (some pl) := by
       have ack := hp
@@ -289,7 +291,8 @@ theorem plan_row_ready_or_retry {B E : Type}
       by_cases timeWait : waited.incarnation.state = .TimeWait
       · exact (plan_ack_facts iR iM eR eM waited pl a2 a4' a2' a4 (twAck timeWait)).1
       · exact plan_gives_facts iR iM eR eM waited pl (fun _ => a2) (fun _ => a2') (fun _ hns => a3 hns)
-          (fun _ => a4) (fun _ => a4') (fun _ hns hl => a13 ⟨hns.1, hns.2, timeWait⟩ hl) hp
+          (fun _ => a4) (fun _ => a4') (fun _ hns hl => a13 ⟨hns.1, hns.2, timeWait⟩ hl)
+          (probeCold_of_sound sound hft1) hp
     have hstart1 : TcpLayerTopTimersBurstSent.PlanStart waited pl := by
       by_cases timeWait : waited.incarnation.state = .TimeWait
       · exact TcpLayerTopTimersBurstSent.planStart_of_quiet (twQuiet timeWait).1 (twQuiet timeWait).2
@@ -383,7 +386,7 @@ theorem plan_row_ready_or_retry {B E : Type}
       have hftPlanned : HasFourTuple planned.state := by rw [plannedEq]; exact hft1
       have planFacts : PlanFacts planned pl := by
         rw [plannedEq]
-        exact ⟨hpf1.seq_ge_una_or_ka, hpf1.seq_le_max, hpf1.progress, hpf1.ka_exact⟩
+        exact ⟨hpf1.seq_ge_iss_or_asks, hpf1.seq_le_max, hpf1.progress, hpf1.asks⟩
       have twQuietPlanned (tw : planned.state = .TimeWait) :
           pl.text = 0#u64 ∧ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
         rw [plannedEq] at tw
@@ -409,7 +412,7 @@ theorem plan_row_ready_or_retry {B E : Type}
         exact (plan_unsent_syn iR iM eR eM waited pl hp hni hntw).1
       split at hplan
       · rename_i hseqLt
-        simp only [lift, bind_ok] at hplan
+        simp only [lift, bind_ok, TcpEffect.probing_eq] at hplan
         split at hplan
         · rename_i occupying
           obtain ⟨allow, hcr, hplan⟩ := bind_ok_inv hplan

@@ -68,7 +68,7 @@ theorem rowEnd_of_closeEntries {laws : TcpStorageLaws mem} {config : memory.Conf
     rw [List.filterMap_eq_nil_iff.mpr]
     · rfl
     · intro e member
-      rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl <;> rfl
+      rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl | rfl <;> rfl
   refine TcpLayerTopCloseRowEnd.rowEnd_of_slot_deleted (es := events) (t := t) (cause := cause) reads rows
     present open_ record hm rfl ?_ hm.not_ended ?_ last ?_ ungiven ?_ ?_ kept.buffer kept.fin
     kept.orphaned generation notListen (notHard true) ?_
@@ -79,10 +79,10 @@ theorem rowEnd_of_closeEntries {laws : TcpStorageLaws mem} {config : memory.Conf
   · rw [proto]
     simp
   · intro _ _ _ member
-    rcases closes _ member with same | ⟨_, same⟩ | ⟨_, same⟩ | same | same <;> cases same
+    rcases closes _ member with same | ⟨_, same⟩ | ⟨_, same⟩ | same | same | same <;> cases same
   · rw [List.any_eq_false]
     intro e member
-    rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl <;> simp [Entry.discards]
+    rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl | rfl <;> simp [Entry.discards]
   · rcases kept.why with ⟨told, rfl⟩ | ⟨told, notTimeout, notAbort⟩ | ⟨told, rfl⟩
     · rw [told]
       exact ⟨_, rfl, Or.inl rfl⟩

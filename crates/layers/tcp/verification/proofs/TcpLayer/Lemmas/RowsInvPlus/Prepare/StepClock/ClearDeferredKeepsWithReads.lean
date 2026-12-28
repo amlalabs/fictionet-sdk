@@ -65,7 +65,7 @@ open TcpLayerTopRowPath (RowPathCong)
 
 open TcpLayerTopRowSack (RowSackCong)
 
-open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerTopTimersChosen (deferRow)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
@@ -111,13 +111,8 @@ timer, selection, emission, deferral, and refusal lifecycle:
      owed reply `Layer.prepare` chooses.
 
 3. **`Layer.deferred` on `Prepared.Row at_` (`Section 3`):**
-   * `deferRow_unchanged_rowRecords` & `deferRow_first_rowRecords`: unconditional
-     `RowRecords` / `LastRecords` preservation across both `canArmDeferredFirst = false`
-     (`deferRow row`) and `canArmDeferredFirst = true` (`RowRecovery.lowerDeferred`).
-   * `deferred_row_plus` & `timerRowDeferred_plus`: **100% unconditional**
-     `TcpTopInvPlus` preservation across `Layer.deferred` on `Prepared.Row at_`
-     (deriving `deferredRtoOrigin = none` directly from `RowRecovery.handoff_sync`
-     and wiring `TcpLayerTopTimersReset.deferred_row_first_receipt`).
+   * `deferred_row_plus` & `timerRowDeferred_plus`: `TcpTopInvPlus` preservation across
+     `Layer.deferred` on `Prepared.Row at_`, over the steps `deferredRowSteps`.
 
 4. **Row Tick, `offerTail`, `Tcp.offer`, & `Layer.prepare` (`Section 4`):**
    * Unconditional `RowRecords` discharges for `TickCalm` (`tick_row_out_calm_plus`),
@@ -247,11 +242,12 @@ theorem rowsInv_same_host_same_rows
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es)) →
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l))
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (kept : TimerRunsWhileKept cs (l ++ es) := by timers_kept) :
     RowsInv mem laws config key cookieKey deviceMtu s' cs (l ++ es) := by
   have hslot_iff : ∀ i row, SlotSome mem s' i row ↔ SlotSome mem s i row := fun i row => by
     unfold SlotSome; rw [hrows_eq]
-  exact TcpLayerTopFrameRows.rowsInv_same_slots (gen := hs'_gen) hRows (by rw [hrows_eq])
+  exact TcpLayerTopFrameRows.rowsInv_same_slots (gen := hs'_gen) (kept := kept) hRows (by rw [hrows_eq])
     (fun i r hs => (hslot_iff i r).1 hs)
     (fun nm h => by rw [hsame] at h; exact h) (fun _ _ _ hm => rmi_same_host_local _ _ hsame hm)
     (fun i row _ ha => ⟨(hslot_iff i row).1 ha.1, ha.2.1, ha.2.2.1, rmi_same_host_local _ _ hsame.symm ha.2.2.2⟩)
@@ -278,7 +274,8 @@ theorem recordsStep_same_host_same_rows
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es)) →
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l))
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (kept : TimerRunsWhileKept cs (l ++ es) := by timers_kept) :
     RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ es) := by
   have hslot_iff : ∀ i row, SlotSome mem s' i row ↔ SlotSome mem s i row := fun i row => by
     unfold SlotSome; rw [hrows_eq]
@@ -286,7 +283,7 @@ theorem recordsStep_same_host_same_rows
       ActiveRowInc deviceMtu mem laws s cs l i row inc := fun i row inc ha =>
     ⟨(hslot_iff i row).1 ha.1, ha.2.1, ha.2.2.1, rmi_same_host_local _ _ hsame.symm ha.2.2.2⟩
   refine ⟨cs, by rw [hsame]; exact hR, ?_, ?_, ?_, fun hrec => recordsInv_of_rows_eq hrec hrows_eq⟩
-  · exact rowsInv_same_host_same_rows hRows hrows_eq hsame hrec_back hs'_gen
+  · exact rowsInv_same_host_same_rows hRows hrows_eq hsame hrec_back hs'_gen kept
   · exact
       { rto_floor := fun i row inc ha => hnb.rto_floor i row inc (hact_back i row inc ha)
         persist_floor := fun i row inc ha => hnb.persist_floor i row inc (hact_back i row inc ha)

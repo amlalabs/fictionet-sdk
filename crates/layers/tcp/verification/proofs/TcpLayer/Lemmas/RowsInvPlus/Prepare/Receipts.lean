@@ -43,7 +43,6 @@ open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   AwaitedFresh SynRecvMaxLe)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
@@ -61,7 +60,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- `RowsInvPlus` upgrade of `TickRowRecordsAfter`. -/
+/-- The timed incarnation histories after adding a selected row's suffix. -/
 def TickRowRecordsAfterPlus (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) (s' : Tcp M Bf Rn Rw Ow)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
@@ -77,17 +76,16 @@ def TickRowRecordsAfterPlus (laws : TcpStorageLaws mem) (config : memory.Config)
       (∀ n, n ≠ changed → cs' n = cs n) ∧
       Machines.Calls.OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es clock.val clock.val
 
-/-- `RowsInvPlus` upgrade of `TickRowRecords`. -/
+/-- The event suffix and incarnation histories after a due row iteration. -/
 def TickRowRecordsPlus (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) (s' : Tcp M Bf Rn Rw Ow)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (changed : Nat) (clock : U64) : Prop :=
   ∃ es, TickRowRecordsAfterPlus laws config key cookieKey deviceMtu s' cs l h changed clock es
 
-/-- `RowsInvPlus` upgrade of `SelectedTickReceipt`. -/
+/-- A selected native timer branch updates its slot and the timed host records. -/
 def SelectedTickReceiptPlus (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) (guard : conn.Conn Bf Rn → U64 → Prop)
-    (events : Option (List (CallsEv Msg) → Prop) := none) : Prop :=
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) (guard : conn.Conn Bf Rn → U64 → Prop) : Prop :=
   ∀ (s s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (h : List LayerEv) (i : Usize) (r : conn.Conn Bf Rn) (closed : Bool),
     TcpTopRel mem laws config key cookieKey deviceMtu s l h →
@@ -97,10 +95,7 @@ def SelectedTickReceiptPlus (laws : TcpStorageLaws mem) (config : memory.Config)
     SlotSome mem s i r → guard r s.clock →
     Tcp.tick_row_for_take mem s i s.clock = ok (closed, s') →
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey deviceMtu s l h i r s.clock closed s' ∧
-      match events with
-      | none => TickRowRecordsPlus laws config key cookieKey deviceMtu s' cs l h (slotRecordId i r) s.clock
-      | some allowed => ∃ es, allowed es ∧ TickRowRecordsAfterPlus laws config key cookieKey deviceMtu s' cs l h
-          (slotRecordId i r) s.clock es
+      TickRowRecordsPlus laws config key cookieKey deviceMtu s' cs l h (slotRecordId i r) s.clock
 
 /-- A deferred expiry keeps the selected records and exposes its native close outcome. -/
 def SelectedDeferredTickReceiptPlus (laws : TcpStorageLaws mem) (config : memory.Config)
@@ -158,23 +153,22 @@ theorem selectedDeferredTickReceiptsPlus_of_native
   · intro s after cs l h slot row closed rel reads rows nb due selected branch tick
     obtain ⟨out, kept, installed, marker⟩ :=
       TcpLayerTopTimersTickDeferredReceipt.tick_deferred_unheld_receipt_with_r2
-        rel reads rows.1 nb due selected branch (origins rel reads rows nb due) tick
+        rel reads rows nb due selected branch (origins rel reads rows nb due) tick
     exact ⟨out, tickRowRecordsPlus_of_deferredKeep kept rows.2, installed, marker⟩
   · intro s after cs l h slot row closed rel reads rows nb due selected branch tick
     obtain ⟨out, kept, installed⟩ :=
       TcpLayerTopTimersTickDeferredReceipt.tick_deferred_heldExpiry_receipt_with_r2
-        rel reads rows.1 nb due selected branch (origins rel reads rows nb due) tick
+        rel reads rows nb due selected branch (origins rel reads rows nb due) tick
     exact ⟨out, tickRowRecordsPlus_of_deferredKeep kept rows.2, installed, branch.1.2⟩
 
-/-- `RowsInvPlus` upgrade of `TickDeferredReceipt`. -/
+/-- Waiting handoffs run the ordinary retry or release ECN pacing. When pacing releases, the
+restored deadline determines whether the retry runs now. -/
 structure TickDeferredReceiptPlus (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop where
   unheld : SelectedTickReceiptPlus laws config key cookieKey deviceMtu TcpLayerTopTimersTickRtoOk.TickDeferredDue
   heldFuture : SelectedTickReceiptPlus laws config key cookieKey deviceMtu
     (fun row now => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row now ∧
       ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row now)
-    (some fun es => ∀ nm pair t,
-      TcpLayerTopTimersTickCloseLog.closeEv nm pair (.timerExpired t) ∉ es)
   heldExpiry : SelectedTickReceiptPlus laws config key cookieKey deviceMtu
     (fun row now => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row now ∧
       TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row now)

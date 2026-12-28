@@ -1,4 +1,6 @@
 import TcpLayer.Lemmas.Timers.Tick.TimerMade
+import TcpLayer.Lemmas.Timers.OfferRow.ResumeTotal
+import TcpLayer.Lemmas.Timers.OfferRow.StoppedProbeSlot
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Offer.Tail.OfferTailSinglePassPlus.SynUnsent
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -75,6 +77,7 @@ import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Tcp.PlanRow
 import TcpLayer.Lemmas.PathRetry.Empty
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Output.Probing
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -88,7 +91,6 @@ open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   AwaitedFresh SynRecvMaxLe)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
@@ -119,6 +121,7 @@ theorem offer_tail_single_pass_plus
     (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (owes : row.owes = true) (noReset : row.reset = .None)
     (inputs : OfferRowPlusInputs row (effNow s now)) (atTime : row.now = effNow s now)
+    (past : ProbePast (effNow s now) row)
     (settled : output.Conn.resume_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row) :
@@ -231,7 +234,7 @@ theorem offer_tail_single_pass_plus
             ok (0#u8, { row with owes := false }, s.built) := by
         obtain ⟨_, kept, planned⟩ :=
           TcpLayerTopTimersPlan.plan_row_nothing_any_time (key := s.key) (built := s.built) (effNow s now)
-            hSynFalse settled hp
+            (TcpLayerTopTimersOfferRow.open_edge_fits rows.1 slot) hSynFalse settled hp
         obtain rfl := kept atTime
         exact planned
       have afterEq : ({ stepped s now with rows := back (some { row with owes := false }) } : Tcp M Bf Rn Rw Ow) =
@@ -287,7 +290,7 @@ theorem offer_tail_single_pass_plus
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
             ok (0#u8, nextRow, s.built) := by
-        simp only [TcpEffect.plan_row_eq]
+        simp only [TcpEffect.plan_row_eq, TcpEffect.probing_eq, Aeneas.Std.bind_ok]
         have hPlanEq : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok .Held := hp
@@ -322,8 +325,12 @@ theorem offer_tail_single_pass_plus
                 hSettled hFloor hArmed hWake
                 (fun _ matched => hRmi (bufLaw laws) (runsLaw laws) matched)
                 (by rw [nextClock]; exact inputs.rto)
-                (atTime.trans nextClock.symm) records hSpent settled hHold)
+                (atTime.trans nextClock.symm) records nextRel.clock_inv.clock_lt_far
+                (by rw [nextClock]; exact past) hSpent settled hHold)
               update.clock hro hao)
+          (hdtw := fun _ old _ _ le => old.frame rfl rfl rfl rfl id fun _ =>
+            (TcpLayerTopTimersOfferRow.probePast_held inv hp (atTime.trans nextClock.symm) nextRel.clock_inv.clock_lt_far
+              (by rw [nextClock]; exact past) hHold).mono le)
       obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same
         H_held nextRows.2 nextSlot update rfl
         (fun _ hr0 => rowRecords_of_same_fields
@@ -524,7 +531,8 @@ theorem offer_tail_single_pass_plus
               fun _ => ⟨len, hlen, rfl, rfl⟩,
               offer_tail_plan_row_some_local now owes noReset (hPlanBranch (some built) hob) hlen, keptPlus, atClock, timely⟩
         by_cases hEarlier : plan.seq < row2.send.max
-        · by_cases hOcc : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true
+        · by_cases hHeld : (((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) ||
+              TcpEffect.probing row2) = true
           · obtain ⟨allow, hCheck, hBlocked, -⟩ :=
               TcpLayerRetransAllowed.retransmission_allowed_spec
                 mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -546,40 +554,36 @@ theorem offer_tail_single_pass_plus
                 rw [hPlanEq, bind_ok]
                 rcases hCont with ⟨hnt, hreq⟩ | ⟨ht, idle, rto, hidle, hrto, hbr⟩
                 · have hrow2 : row2 = row := hreq.symm
-                  rw [hrow2] at hEarlier hCheck hob ⊢
-                  simp only [hnt, ↓reduceIte, hEarlier, lift, bind_ok, hOcc, hCheck,
+                  rw [hrow2] at hEarlier hHeld hCheck hob ⊢
+                  simp only [hnt, ↓reduceIte, hEarlier, lift, bind_ok, TcpEffect.probing_eq, hHeld, hCheck,
                     uncurry_apply_pair, hob, ite_self]
                 · rcases hbr with ⟨hngt, hreq⟩ | ⟨hgt, hrest⟩
                   · have hrow2 : row2 = row := hreq.symm
-                    rw [hrow2] at hEarlier hCheck hob ⊢
-                    simp only [ht, ↓reduceIte, hidle, hrto, hngt, hEarlier, lift, bind_ok, hOcc, hCheck,
+                    rw [hrow2] at hEarlier hHeld hCheck hob ⊢
+                    simp only [ht, ↓reduceIte, hidle, hrto, hngt, hEarlier, lift, bind_ok, TcpEffect.probing_eq, hHeld, hCheck,
                       uncurry_apply_pair, hob, ite_self]
-                  · dsimp only [row2] at hEarlier hCheck hob ⊢
+                  · dsimp only [row2] at hEarlier hHeld hCheck hob ⊢
                     simp only [ht, ↓reduceIte, hidle, hrto, hgt, hrest, bind_ok, uncurry_apply_pair,
-                      Bool.false_eq_true, hEarlier, lift, hOcc, hCheck, hob, ite_self])
+                      Bool.false_eq_true, hEarlier, lift, TcpEffect.probing_eq, hHeld, hCheck, hob, ite_self])
             | false =>
               obtain ⟨wake, whenReached, whenNotReached, hDeniedPlan⟩ :=
                 TcpLayerTopTimersEmitRow.plan_row_denied_shape
                   mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                   mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
                   row row row2 s.key s.built (effNow s now) false plan
-                  atTime hSynFalse rfl settled hp hCont hEarlier hOcc hCheck
-              have hUnaLtMax : row2.send.una.val < row2.send.max.val := by
-                have bounds := inv.slot_wf.connected
-                obtain ⟨_, hIU, hUN, hNM, _⟩ := bounds four
-                have hle := TcpLayerTopTimersOfferRow.plan_segment_occupies_una_le
-                  mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-                  mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-                  (runsLaw laws) row plan hIU hUN hNM hp hOcc
-                have hlt : plan.seq.val < row.incarnation.send.max.val := hEarlier
-                change row.incarnation.send.una.val < row.incarnation.send.max.val
-                omega
+                  atTime hSynFalse rfl settled hp hCont hEarlier hHeld hCheck
+              have flight : row2.send.una.val < row2.send.max.val ∨
+                  (¬ plan.text > 0#u64 ∧ TcpEffect.probing row = true ∧ TcpEffect.askDue row = true) :=
+                TcpLayerTopTimersOfferRow.flight_or_probe (row := row) inv four hp hHeld hEarlier
               let reached : Prop := row2.timers.persist.val ≤ (effNow s now).val ∧ row2.timers.persist.val < seq.FAR.val
               let current : conn.Conn Bf Rn :=
                 { row2 with
                   incarnation.timers := { row2.timers with
                     persist := if reached then seq.FAR else row2.timers.persist,
                     wake := wake } }
+              have deniedPast : ProbePast (stepped s now).clock current := by
+                rw [nextClock]
+                exact TcpLayerTopTimersOfferRow.probePast_denied (row := row2) (past.frame rfl id rfl rfl rfl (.inl rfl))
               obtain ⟨ackOpt, hAckRun, hAckSome⟩ := TcpLayerTopTimersPlan.plan_ack_total
                 mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                 mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst current
@@ -635,16 +639,24 @@ theorem offer_tail_single_pass_plus
                           (stepped s now).reports_owed (stepped s now).advice_owed i row2 := by
                         rw [nextClock] at invariant
                         exact slotInv_update_cc_local invariant cc epoch
-                      exact TcpLayerTopTimersTickFrame.slotInv_host
-                        (TcpLayerTopTimersOfferRow.slotInv_denied_no_ack mem nextReads invEq noReset four hUnaLtMax
+                      refine TcpLayerTopTimersTickFrame.slotInv_host ?_ rfl hro hao
+                      rcases flight with hUnaLtMax | ⟨noText, probing, asks⟩
+                      · exact TcpLayerTopTimersOfferRow.slotInv_denied_no_ack mem nextReads invEq noReset four hUnaLtMax
                           hNoAckOwed whenReached whenNotReached hRmiNoAck2
                           inputs.rto (fun _ last syn => ((nextRows.reads nextSlot last).syn_sent syn).hold_clear)
                           (fun _ last state una member mark =>
                             (((nextRows.reads nextSlot last).synack_ack state una).1 member mark))
                           (fun _ last notTw member =>
                             ((nextRows.reads nextSlot last).synack_head four notTw).before_fin member)
-                          (hBlocked rfl))
-                        rfl hro hao)
+                          (hBlocked rfl)
+                      · have same : row2 = row := (hCont.resolve_right fun text => noText text.1).2.symm
+                        exact TcpLayerTopTimersOfferRow.slotInv_stopped_probe nextReads nextRows.1 (by rw [same]; exact nextSlot)
+                          invEq (fun e found t time =>
+                            (nextRel.clock_inv.host_time_le e found t time).trans_eq (congrArg UScalar.val nextClock)) noReset atTime
+                          (by rw [same]; exact past) (by rw [same]; exact records) (by rw [same]; exact hp) hEarlier
+                          (by rw [same]; exact probing) (by rw [same]; exact asks) (hBlocked rfl) whenReached whenNotReached
+                          hRmiNoAck2)
+                    (hdtw := fun _ old _ _ le => old.frame rfl rfl rfl rfl id fun _ => deniedPast.mono le)
                 obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same_last
                   H_den nextRows.2 nextSlot update rfl
                   (fun inc last hr0 => rowRecords_of_same_fields
@@ -669,6 +681,9 @@ theorem offer_tail_single_pass_plus
                   offer_tail_plan_row_none_local now owes noReset hPlanRun, plus', atClock, timely⟩
               | some ack =>
                 let nextRow : conn.Conn Bf Rn := current
+                have hUnaLtMax : row2.send.una.val < row2.send.max.val := flight.resolve_right fun probe => by
+                  cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp hAckRun with
+                  | owed owed _ => exact Bool.noConfusion ((TcpEffect.ack_not_owed_of_askDue probe.2.2).symm.trans owed)
                 have hNotSyn : row.state ≠ .SynSent := by
                   intro hss
                   cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp hAckRun with
@@ -718,6 +733,7 @@ theorem offer_tail_single_pass_plus
                           (effNow s now) wake (by rw [nextClock]) whenReached whenNotReached
                         dsimp only at tr; rw [hClkEq] at tr
                         exact TcpLayerTopTimersTickFrame.slotInv_host tr rfl hro hao)
+                      (hdtw := fun _ old _ _ le => old.frame rfl rfl rfl rfl id fun _ => deniedPast.mono le)
                   obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same_last
                     H_den nextRows.2 nextSlot update rfl
                     (fun inc last hr0 => rowRecords_of_same_fields
@@ -778,6 +794,7 @@ theorem offer_tail_single_pass_plus
                           (effNow s now) wake (by rw [nextClock]) whenReached whenNotReached
                         dsimp only at tr; rw [hClkEq] at tr
                         exact TcpLayerTopTimersTickFrame.slotInv_host tr rfl hro hao)
+                      (hdtw := fun _ old _ _ le => old.frame rfl rfl rfl rfl id fun _ => deniedPast.mono le)
                   obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same_last
                     H_den nextRows.2 nextSlot update rfl
                     (fun inc last hr0 => rowRecords_of_same_fields
@@ -801,8 +818,7 @@ theorem offer_tail_single_pass_plus
                     fun h0 => ((by decide : (1#u8 : U8) ≠ 0#u8) h0).elim,
                     fun _ => ⟨len, hlen, rfl, rfl⟩,
                     offer_tail_plan_row_some_local now owes noReset hPlanRun hlen, plus', atClock, timely⟩
-          · have hOccF : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = false :=
-              Bool.eq_false_iff.mpr hOcc
+          · obtain ⟨hOccF, hProbing⟩ := Bool.or_eq_false_iff.mp (Bool.eq_false_iff.mpr hHeld)
             have hTextNotPos : ¬ plan.text > 0#u64 := by
               intro hpos; simp [hpos] at hOccF
             have hFlagsZero : ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8) = false := by
@@ -821,8 +837,8 @@ theorem offer_tail_single_pass_plus
               rw [hPlanEq, bind_ok]
               rcases hCont with ⟨hnt, hreq⟩ | ⟨ht, _, _, _, _, _⟩
               · have hrow2 : row2 = row := hreq.symm
-                rw [hrow2] at hEarlier hob ⊢
-                simp only [hnt, ↓reduceIte, hEarlier, lift, bind_ok, hFlagsZero, decide_false,
+                rw [hrow2] at hEarlier hProbing hob ⊢
+                simp only [hnt, ↓reduceIte, hEarlier, lift, bind_ok, hFlagsZero, TcpEffect.probing_eq, hProbing, decide_false,
                   Bool.false_or, Bool.false_eq_true, hob]
               · exact (hTextNotPos ht).elim)
         · apply finishNowBump

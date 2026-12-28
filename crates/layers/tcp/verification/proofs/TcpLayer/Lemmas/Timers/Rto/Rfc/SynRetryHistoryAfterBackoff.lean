@@ -27,7 +27,9 @@ import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
+import TcpLayer.Effect.Alive.ResendAnswered
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Row.Reads.ProbeClockAtIss
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
@@ -49,35 +51,6 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopTimersRtoRfc
 
 variable {Message : Type}
-
-/-- An actual first-segment handoff starts the same retry stall in the row and
-the endpoint log. Recording the handoff contributes no timer expiry. -/
-theorem arm_deferred_first_trace_count {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row armed : conn.Conn B E) (plan : output.Plan) (now : U64)
-    (a : Agreed) (tr : List (Entry Message))
-    (ready : TcpLayerTopTimersChosen.canArmDeferredFirst row plan = true)
-    (run : output.Conn.arm_deferred_first bR bM eR eM row plan now = ok armed)
-    (noFlight : earliestOutstanding a (proj tr) = none)
-    (noDeferred : deferredRtoOrigin a tr = none) :
-    let position := UInt32.ofNat plan.seq.val
-    let syn := decide (armed.incarnation.send.una = armed.incarnation.send.iss)
-    let after := tr ++ [.lowerDeferred now.val position syn]
-    earliestRtoPosition a after = some (UInt32.ofNat armed.incarnation.send.una.val) ∧
-      ordinaryRtoStallSince a after position = some armed.incarnation.retrans.retry_since.val ∧
-      armed.incarnation.retrans.retransmissions.val =
-        min (retransmissionTimeouts a after position) U8.max ∧
-      proj after = proj tr := by
-  obtain ⟨same, _, clock, count, _⟩ :=
-    TcpLayerTopTimersChosen.arm_deferred_first_count_readback bR bM eR eM row armed plan now ready run
-  dsimp only
-  refine ⟨?_, ?_, ?_, proj_snoc_lowerDeferred _ _ _ _⟩
-  · rw [earliestRtoPosition_snoc_lowerDeferred _ _ _ _ _ noFlight noDeferred]
-    rw [same]
-  · rw [ordinaryRtoStallSince_snoc_lowerDeferred _ _ _ _ _ noFlight noDeferred, clock]
-  · rw [retransmissionTimeouts_snoc_lowerDeferred _ _ _ _ _ noFlight noDeferred, count]
-    rfl
 
 /-- An adopted zero window is also zero in the native send row. -/
 theorem send_window_zero_of_peerAckWindow_zero {B E : Type}
@@ -181,7 +154,7 @@ theorem r2_timeout_close_of_logical_clock {Bf Rn : Type}
       let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
       let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
       since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
-      ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
+      ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ TcpEffect.resendAnswered row = true)) :
     CloseOk inc.agreed inc.proto now.val .timeout ∧
     TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .r2Timeout := by
   dsimp only at hr2_hit
@@ -204,7 +177,8 @@ theorem r2_timeout_close_of_logical_clock {Bf Rn : Type}
       | false => rfl
       | true =>
         obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2.1 hnot_tw).mpr hpa
-        exact absurd ⟨hs, hw, hp⟩ hr2_hit.2.2.2
+        exact absurd ⟨hs, hw, TcpEffect.resendAnswered_iff.mpr
+          ⟨hp, fun flat => hmax.ne (congrArg UScalar.val flat).symm⟩⟩ hr2_hit.2.2.2
   have heo := earliestOutstanding_of_row hrm hft hiss (Nat.le_of_lt hmax) hdiff
   rw [ite_eq_left hmax] at heo
   have hth := thresholds_of_row hrm hft hiss hmax hr2s hsyn_acked
@@ -618,7 +592,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
     exact endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net tolPpm cfg a tr4 reopened t
       .reportR1 htr4 hno4 ht4 (fun _ => hbar4)
       (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj5]; exact hvalid4)
-      ⟨y, Or.inr finalPos, reachedR1, finalProbes⟩ trivial
+      (Or.inl ⟨y, Or.inr finalPos, reachedR1, finalProbes⟩) trivial
   · have hr1f : emitR1Rep = false := Bool.eq_false_iff.mpr hr1
     simp only [hr1f, Bool.false_eq_true, ↓reduceIte, List.append_nil]
     exact ⟨htr4, hno4, hbar4⟩

@@ -59,6 +59,7 @@ theorem put_off_or_held (rel : TcpTopRel mem laws config key cookieKey deviceMtu
     (live : ended inc.proto = false) (tcb : Uniq.tcbsOf inc ≠ []) (tcb₀ : Uniq.tcbsOf inc₀ ≠ [])
     (same : inc₀.proto = inc.proto)
     (scale : windowScaleSeen inc₀.proto = true → inc₀.agreed.sndShift = inc.agreed.sndShift)
+    (sends : sendStream (entries inc₀.log) = sendStream (entries inc.log))
     (four : HasFourTuple row.state) (timed : row.state ≠ .TimeWait) (idle : row.send.una = row.send.max)
     (hold : row.ecn.timer_hold = true) :
     TcpTop.PutOff mem s (slotRecordId i row) ∨
@@ -68,7 +69,7 @@ theorem put_off_or_held (rel : TcpTopRel mem laws config key cookieKey deviceMtu
   have wake := notBefore.timers_wake_eq i row active.1
   rw [start.timer ⟨four, timed⟩ hold idle] at wake
   obtain ⟨front₁, front₂, tail, log₁, log₂, one, -, along⟩ :=
-    log_alike_of_row rel reads₀ rows.rows reads named member live tcb active rfl tcb₀ same scale
+    log_alike_of_row rel reads₀ rows.rows reads named member live tcb active rfl tcb₀ same scale sends
   obtain ⟨k, x, m, at_, echo, bound, none_⟩ := start.held ⟨four, timed⟩ hold
   have ends : ((t + 1 : Nat) : Rat) ≤ row.ecn.hold_end.val := by
     exact_mod_cast (by omega : t + 1 ≤ row.ecn.hold_end.val)

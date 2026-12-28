@@ -75,10 +75,11 @@ theorem ChosenRow.resting (chosen : ChosenRow mem s at_ hd row)
     hd.len s.clock chosen.ready (rows.cold_mask_sound at_ row chosen.slot) slot.recv_ring wf.receive_shift_le
     wf.window_storage wf.window_limit wf.window_fits_shift wf.next_le_edge wf.edge_lt_limit
     (notBefore.idle_deadlines_exact at_ row chosen.slot).2.1 chosen.span sent
-  refine ⟨chosen.rested rel core cursor rests, fun since from_ => ?_⟩
-  obtain ⟨una_since, waits⟩ := TcpLayerTopTimersRowEmitResidual.textWaitsFrom_after_emit from_.waits sent core cursor
-    post chosen.plan.owes (chosen.plan.held.2.1 (runsLaw laws) wf.iss_le_una wf.una_le_next wf.next_le_max) una_next
-    next_max rests.una.symm rests.waits
+  have rested := chosen.rested rel core cursor rests
+  refine ⟨rested, fun since from_ => ?_⟩
+  obtain ⟨una_since, waits⟩ := TcpLayerTopTimersRowEmitResidual.textWaitsFrom_after_emit from_.waits chosen.ready sent
+    core cursor post chosen.plan.owes (chosen.plan.held.2.1 (runsLaw laws) wf.iss_le_una wf.una_le_next wf.next_le_max)
+    una_next next_max rests.una.symm rests.waits ⟨rested.waits, rested.una.symm⟩ rested.window
   exact ⟨una_since ▸ from_.una_since, waits⟩
 
 end TcpLayerTopTimersRowEmit

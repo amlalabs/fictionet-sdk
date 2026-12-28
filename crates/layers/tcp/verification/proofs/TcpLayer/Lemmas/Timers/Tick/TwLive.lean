@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto
+import TcpLayer.Lemmas.Data.Tick.ProbeTimeoutState
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ReturnsToListen
 
@@ -127,7 +128,7 @@ theorem rto_tw_live (X Y : conn.Conn B E) (now : U64)
 
 /-- `IdleKept` keeps every field but the idle deadlines, the wake and the keepalive
 bookkeeping. -/
-private theorem idleKept_keep {B E : Type} {r r' : conn.Conn B E} {now : U64}
+private theorem idleKept_keep {r r' : conn.Conn B E} {now : U64}
     (h : TcpLayerTopTimersTickCalmIdle.IdleKept r r' now) :
     r'.incarnation.state = r.incarnation.state ∧
     r'.incarnation.timers.time_wait = r.incarnation.timers.time_wait ∧
@@ -186,8 +187,7 @@ theorem tick_tw_live (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises
   | false =>
     obtain ⟨hk, _⟩ := TcpLayerTopTimersTickCalmIdle.idle_due_kept bR bM eR eM
       { row with owes := true, now := if row.now.val < now.val then now else row.now } _ now p1 p10 hidle
-    obtain ⟨row2, hrow2, ack_owed', ack_t', persist_t', wake_t', _, _, _, hfin⟩ := hncl rfl
-    subst hfin
+    obtain ⟨row2, hrow2, ack_owed', ack_t', persist_t', wake_t', _, _, _, hfinK, hfinB⟩ := hncl rfl
     obtain ⟨kst, ktw, kfar, kre, ksend, kcong, krtt, kcfg⟩ := idleKept_keep hk
     have q2 : rowI.send.una.val ≤ rowI.send.max.val := by
       change rowI.incarnation.send.una.val ≤ rowI.incarnation.send.max.val; rw [ksend]; exact p2
@@ -236,6 +236,28 @@ theorem tick_tw_live (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises
         intro hY2
         exact twLive_of_not_due rowI now (fun hd => ht ⟨by rw [← kst]; exact hY2,
           by rw [ktw, kfar] at hd; exact hd⟩) hY2
-    exact h2 hY
+    -- A window probe that ends the row leaves it CLOSED or in LISTEN; one that goes on
+    -- keeps its state and TIME-WAIT clock.
+    by_cases probe : (row2.incarnation.timers.persist.val ≤ now.val ∧
+        row2.incarnation.timers.persist.val < seq.FAR.val) ∧
+      TcpEffect.probing
+        { row2 with
+          incarnation.ack_owed := ack_owed',
+          incarnation.timers := { row2.incarnation.timers with ack := ack_t' } } = true
+    · cases hfinB probe.1 probe.2 with
+      | early => exact h2 hY
+      | ended _ run =>
+        rcases (TcpLayerTopDataTick.probe_timeout_state bR bM eR eM probe.2 run).1 rfl with closed | listen
+        · exact nomatch closed.symm.trans hY
+        · exact nomatch listen.symm.trans hY
+      | @owed out _ run =>
+        obtain ⟨same, clock, far⟩ := (TcpLayerTopDataTick.probe_timeout_state bR bM eR eM probe.2 run).2 rfl
+        show now.val < out.incarnation.timers.time_wait.val ∨
+          (out.incarnation.timers.time_wait = seq.FAR ∧ out.incarnation.tw_at_far = false)
+        rw [clock, far]
+        exact h2 (same.symm.trans hY)
+    · have hfin := hfinK (fun reached => Bool.eq_false_iff.mpr (fun p => probe ⟨reached, p⟩))
+      subst hfin
+      exact h2 hY
 
 end TcpLayerTopTimersTickTwLive

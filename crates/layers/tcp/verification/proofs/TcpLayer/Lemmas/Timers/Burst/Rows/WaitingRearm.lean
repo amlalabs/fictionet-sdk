@@ -37,25 +37,27 @@ theorem UserTimeoutCovered.released {row : conn.Conn B E} {now : U64} (covered :
     (mark : mask.val &&& conn.COLD_DEFERRED.val = row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) :
     UserTimeoutCovered { row with
       incarnation.ecn := ecn, incarnation.timers.retransmit := retransmit, incarnation.cold_mask := mask } now := by
-  refine ⟨covered.1, fun reached => covered.2 ?_⟩
-  have ended := TcpEffect.resendUntil_due due
   let next : conn.Conn B E := { row with
     incarnation.ecn := ecn, incarnation.timers.retransmit := retransmit, incarnation.cold_mask := mask }
   have left : TcpEffect.resendLeft next = TcpEffect.resendLeft row := TcpEffect.resendLeft_congr rfl rfl mark
   have waits : TcpEffect.undelivered next = TcpEffect.undelivered row := rfl
   have half : TcpEffect.halfOpenPassive next = TcpEffect.halfOpenPassive row := rfl
   have since : TcpEffect.undeliveredSince next = TcpEffect.undeliveredSince row := rfl
+  have probing : TcpEffect.probing next = TcpEffect.probing row := rfl
+  have answered : TcpEffect.resendAnswered next = TcpEffect.resendAnswered row := rfl
+  have bound : userTimeoutDeadline row ≤ max (userTimeoutDeadline next) (TcpEffect.resendUntil row).val := by
+    unfold userTimeoutDeadline
+    rw [left, waits, half, since, probing, answered]
+    dsimp only [next, conn.Conn.state, conn.Conn.send, conn.Conn.retrans, conn.Conn.user_timeout_ms,
+      conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from,
+      conn.Conn.rtt]
+    split_ifs <;> first
+      | exact le_max_left _ _
+      | exact max_le_max (le_max_left _ _) le_rfl
+  have ended := TcpEffect.resendUntil_due due
+  refine ⟨covered.1, fun reached => covered.2 ?_⟩
   change userTimeoutDeadline next < _ ∧ userTimeoutDeadline next ≤ _ at reached
-  unfold userTimeoutDeadline at reached ⊢
-  rw [left, waits, half, since] at reached
-  dsimp only [next, conn.Conn.state, conn.Conn.send, conn.Conn.probe_answered, conn.Conn.retrans,
-    conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered,
-    conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt] at reached
-  dsimp only [conn.Conn.state, conn.Conn.send, conn.Conn.probe_answered, conn.Conn.retrans,
-    conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered,
-    conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt]
-  generalize row.incarnation.state = state at reached ⊢
-  cases state <;> dsimp only at reached ⊢ <;> split_ifs at reached ⊢ <;> omega
+  exact ⟨bound.trans_lt (max_lt reached.1 ended.2), bound.trans (max_le reached.2 ended.1)⟩
 
 /-- A user timeout that has not come at an expiry of the retransmission timer has not come after it. -/
 theorem userTimeoutDeadline_after_backoff {before after : conn.Conn B E} {now : U64}
@@ -67,6 +69,7 @@ theorem userTimeoutDeadline_after_backoff {before after : conn.Conn B E} {now : 
         before.incarnation.keep_alive_from))
     (grows : before.incarnation.rtt.rto.val ≤ after.incarnation.rtt.rto.val)
     (timer : timerReached after.incarnation.timers.retransmit now = 0)
+    (probing : TcpEffect.probing after = TcpEffect.probing before)
     (reached : userTimeoutDeadline after < seq.FAR.val ∧ userTimeoutDeadline after ≤ now.val) :
     userTimeoutDeadline before < seq.FAR.val ∧ userTimeoutDeadline before ≤ now.val := by
   have later : after.incarnation.timers.retransmit.val < seq.FAR.val →
@@ -75,9 +78,11 @@ theorem userTimeoutDeadline_after_backoff {before after : conn.Conn B E} {now : 
     simp [timerReached, finite, Nat.not_lt.mp come] at timer
   have reads := kept.reads
   simp only [TcpEffect.userTimeoutReads, Prod.mk.injEq] at reads probes
-  obtain ⟨state, -, -, window, una, iss, max_, answered, -, -, handoff, limit⟩ := reads
+  obtain ⟨state, -, -, window, una, iss, max_, answered, -, -, handoff, ms, limit⟩ := reads
   have same : TcpEffect.undelivered after = TcpEffect.undelivered before := by
-    simp only [TcpEffect.undelivered, una, max_, handoff]
+    simp only [TcpEffect.undelivered, una, max_, handoff, ms]
+  have resent : TcpEffect.resendAnswered after = TcpEffect.resendAnswered before := by
+    simp only [TcpEffect.resendAnswered, answered, max_, una]
   by_cases waiting : TcpEffect.undelivered before = true
   · by_contra early
     have afterIss : HasFourTuple after.state → after.send.iss.val ≤ after.send.una.val := by
@@ -91,10 +96,11 @@ theorem userTimeoutDeadline_after_backoff {before after : conn.Conn B E} {now : 
       (fun finite => by omega) later reached.1))
   · have less : userTimeoutDeadline before ≤ userTimeoutDeadline after := by
       unfold userTimeoutDeadline
-      dsimp only [conn.Conn.state, conn.Conn.send, conn.Conn.probe_answered, conn.Conn.retrans,
-    conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered,
-    conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt]
-      simp only [same, state, window, una, iss, answered, limit, probes.1, probes.2.1, probes.2.2.1, probes.2.2.2]
+      dsimp only [conn.Conn.state, conn.Conn.send, conn.Conn.retrans, conn.Conn.user_timeout_ms,
+        conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from,
+        conn.Conn.rtt]
+      simp only [same, state, window, una, iss, resent, limit, probing, probes.1, probes.2.1, probes.2.2.1,
+        probes.2.2.2]
       simp only [waiting, Bool.false_eq_true, ↓reduceIte]
       have probe : min (before.incarnation.keep_alive_from.val +
           TcpEffect.fullMs (min before.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val ≤
@@ -123,7 +129,8 @@ theorem waiting_idle_rearm_owed
       (keepAliveDeadline ({ row with incarnation.keep_alive_owed := conn.KeepAlive.No } : conn.Conn B E) ≤ now.val ∧
         keepAliveDeadline ({ row with incarnation.keep_alive_owed := conn.KeepAlive.No } : conn.Conn B E) <
           seq.FAR.val))
-    (run : alive.Conn.arm_idle iR iM eR eM { row with incarnation.keep_alive_owed := ko } = ok after) :
+    (run : alive.Conn.arm_idle iR iM eR eM { row with incarnation.keep_alive_owed := ko } = ok after)
+    (probing : TcpEffect.probing row = TcpEffect.probing before := by rfl) :
     timerReached after.incarnation.timers.idle now ≤ timerReached before.incarnation.timers.idle now := by
   have reads := kept.reads
   simp only [TcpEffect.userTimeoutReads, Prod.mk.injEq] at reads
@@ -147,7 +154,7 @@ theorem waiting_idle_rearm_owed
     have user : userTimeoutDeadline row < seq.FAR.val ∧ userTimeoutDeadline row ≤ now.val := by
       change min _ (userTimeoutDeadline row) < _ ∧ min _ (userTimeoutDeadline row) ≤ _ at reached
       omega
-    rw [ite_eq_left (covered.2 (userTimeoutDeadline_after_backoff covered.1 kept on probes grows timer user))]
+    rw [ite_eq_left (covered.2 (userTimeoutDeadline_after_backoff covered.1 kept on probes grows timer probing user))]
   · exact Nat.zero_le _
 
 end TcpLayerTopTimersBurstRows

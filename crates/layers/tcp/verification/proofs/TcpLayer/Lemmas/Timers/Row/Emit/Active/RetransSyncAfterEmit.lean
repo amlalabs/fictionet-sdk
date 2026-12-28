@@ -176,148 +176,104 @@ end SeqStreamAndTsActiveFields
 
 section AliveKarnRetransEcnActiveFields
 
-/-- **Complete `RowMatchesInc.alive_sync` discharge** across `Layer.emit`
-(pairing with `alive.Conn.idle_sent` and `output.Conn.sent_zwp`). -/
+/-- **`RowMatchesInc.alive_sync` discharge** across `Layer.emit`. The segment `Goes` as a keep-alive exactly
+when the log counts it as one: then the row counts it and its two clocks start, else they stay. The
+answer to a probe of a closed window ends with the next probe the log counts. -/
 theorem alive_sync_after_emit {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
-    {inc : Inc Msg} {tx : Tx} {more : SendMore}
+    {inc : Inc Msg} {tx : Tx} {more : SendMore} {Goes : Prop}
     (hft : HasFourTuple row.state)
     (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hcore : SentCorePreserved row row')
     (ht_now : tx.t = row.now.val)
-    (hka_step :
-      (keepAliveForm (sndState inc.agreed inc.proto) tx.seg = true →
-        row'.probes_unanswered.val ≤ row.probes_unanswered.val + 1 ∧
-        (row.idle = .On → row.now.val ≤ row'.keep_alive_from.val)) ∧
-      (keepAliveForm (sndState inc.agreed inc.proto) tx.seg = false →
-        row'.probes_unanswered = row.probes_unanswered))
-    (hlast_heard_eq : row'.last_heard = row.last_heard)
-    (hka_from_mono : row.idle = .On → row.keep_alive_from.val ≤ row'.keep_alive_from.val)
-    (hadopted_eq : adoptedZero inc.agreed (inc.proto ++ [.sent tx]) = adoptedZero inc.agreed inc.proto)
-    (hzwp_step : row.state ≠ .TimeWait →
+    (counts : (keepAliveForm (sndState inc.agreed (proj (entries inc.log))) tx.seg &&
+      !isWindowProbe inc.agreed (entries inc.log) tx.seg) = true ↔ Goes)
+    (went : Goes → row'.probes_unanswered.val ≤ row.probes_unanswered.val + 1 ∧
+      row'.keep_alive_from = row.now ∧ row'.last_keep_alive = row.now)
+    (kept : ¬ Goes → row'.probes_unanswered = row.probes_unanswered ∧
+      row'.keep_alive_from = row.keep_alive_from ∧ row'.last_keep_alive = row.last_keep_alive)
+    (from_le : row.keep_alive_from.val ≤ row.now.val)
+    (probe : row.state ≠ .TimeWait →
       (isEffProbe inc.agreed inc.proto tx.seg = true → row'.probe_answered = conn.Answered.No) ∧
       (isEffProbe inc.agreed inc.proto tx.seg = false → row'.probe_answered = row.probe_answered))
-    (hlka_step :
-      (keepAliveForm (sndState inc.agreed inc.proto) tx.seg = true → row'.last_keep_alive.val = tx.t) ∧
-      (keepAliveForm (sndState inc.agreed inc.proto) tx.seg = false →
-        row'.last_keep_alive = row.last_keep_alive))
-    (starts : row.idle = .On →
-      (keepAliveForm (sndState inc.agreed inc.proto) tx.seg = true → row'.keep_alive_from = row.now) ∧
-      (keepAliveForm (sndState inc.agreed inc.proto) tx.seg = false →
-        row'.keep_alive_from = row.keep_alive_from))
     (una_le : row.send.una.val ≤ row.send.max.val) (max_le : row.send.max.val ≤ row'.send.max.val) :
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
     HasFourTuple row'.state →
-      row'.probes_unanswered.val ≤ keepAlivesUnanswered inc2.agreed inc2.proto ∧
+      row'.probes_unanswered.val ≤ keepAlivesUnanswered inc2.agreed (entries inc2.log) ∧
       (row'.idle = conn.Idle.On →
         (∀ r ∈ (rxs inc2.proto).filter (fun r => r.d.action == .process), r.t ≤ row'.last_heard.val) ∧
         (∀ r ∈ (rxs inc2.proto).filter (fun r => r.d.action == .process), r.t ≤ row'.keep_alive_from.val) ∧
-        (∀ t0, lastKeepAliveTime inc2.agreed inc2.proto = some t0 →
+        (∀ t0, lastKeepAliveTime inc2.agreed (entries inc2.log) = some t0 →
           t0 ≤ row'.keep_alive_from.val)) ∧
       (row'.state ≠ .TimeWait →
         ((row'.send.window = 0#u64 ∧ row'.probe_answered = conn.Answered.Yes) ↔
           probesAnswered inc2.agreed inc2.proto = true)) ∧
       (row'.state ≠ .TimeWait →
-        ∀ t0, lastKeepAliveTime inc2.agreed inc2.proto = some t0 → row'.last_keep_alive.val = t0) ∧
+        ∀ t0, lastKeepAliveTime inc2.agreed (entries inc2.log) = some t0 → row'.last_keep_alive.val = t0) ∧
       KeepAliveRests row'.state row'.send.una row'.send.max row'.idle row'.keep_alive_from
         row'.last_keep_alive inc2.agreed (entries inc2.log) := by
   intro inc2 _
-  have hproto2 : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
-  have hag2 : inc2.agreed = inc.agreed := rfl
-  rw [hproto2, hag2]
-  obtain ⟨hpu0, hidle0, hpa0, hlka0, rests0⟩ := hrm0.alive_sync hft
-  have hidle_eq : row'.idle = row.idle := hcore.idle_eq
-  have htw_iff : row'.state = .TimeWait ↔ row.state = .TimeWait := by
-    constructor
-    · intro h; rcases hcore.state_step with e | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩
-      · exact e.symm.trans h
-      · change row'.incarnation.state = .TimeWait at h; rw [e] at h; cases h
-      · change row'.incarnation.state = .TimeWait at h; rw [e] at h; cases h
-      · change row'.incarnation.state = .TimeWait at h; rw [e] at h; cases h
-    · intro h
-      have h' : row.incarnation.state = .TimeWait := h
-      rcases hcore.state_step with e | ⟨e, _⟩ | ⟨e, _⟩ | ⟨e, _⟩
-      · exact e.trans h'
-      · rw [h'] at e; cases e
-      · rw [h'] at e; cases e
-      · rw [h'] at e; cases e
-  refine ⟨?_, ?_, ?_, ?_, fun eligible empty => ?_⟩
-  rotate_left 4
-  · have before : TcpEffect.KeepAliveEligible row.state := by
+  obtain ⟨count0, on0, answered0, last0, rests0⟩ := hrm0.alive_sync hft
+  have proto2 : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
+  have log2 : entries inc2.log = entries inc.log ++ [.sent tx more] := by rw [appendOwn_entries]; rfl
+  have agreed2 : inc2.agreed = inc.agreed := rfl
+  have idle_eq : row'.idle = row.idle := hcore.idle_eq
+  have heard_eq : row'.last_heard = row.last_heard := hcore.last_heard_eq
+  have live (now_ : row'.state ≠ .TimeWait) : row.state ≠ .TimeWait :=
+    fun waiting => now_ (hcore.closing_state.2.mpr waiting)
+  have later : row.keep_alive_from.val ≤ row'.keep_alive_from.val := by
+    by_cases goes : Goes
+    · rw [(went goes).2.1]; exact from_le
+    · rw [(kept goes).2.1]
+  have rested (eligible : TcpEffect.KeepAliveEligible row'.state) (empty : row'.send.max = row'.send.una) := by
+    have before : TcpEffect.KeepAliveEligible row.state := by
+      change TcpEffect.KeepAliveEligible row'.incarnation.state at eligible
       rcases hcore.state_step with same | ⟨_, next⟩ | ⟨_, next⟩ | ⟨_, next⟩
-      · change TcpEffect.KeepAliveEligible row'.incarnation.state at eligible
-        rw [same] at eligible
-        exact eligible
+      · rwa [same] at eligible
       all_goals
-        change TcpEffect.KeepAliveEligible row'.incarnation.state at eligible
         rw [next] at eligible
         rcases eligible with h | h | h <;> cases h
     have una : row'.send.una = row.send.una := hcore.send_una_eq
-    have emptyBefore : row.send.max = row.send.una := by
-      have := congrArg UScalar.val empty
-      rw [una] at this
-      exact UScalar.eq_of_val_eq (by omega)
-    obtain ⟨forgotten, moved⟩ := rests0 before emptyBefore
-    have log2 : entries inc2.log = entries inc.log ++ [.sent tx more] := appendOwn_entries _ _
-    refine ⟨fun quiet => ?_, fun on => ?_⟩
-    · have quiet' : lastKeepAliveTime inc.agreed (inc.proto ++ [.sent tx]) = none := hproto2 ▸ quiet
-      rw [lastKeepAliveTime_snoc_sent] at quiet'
-      cases form : keepAliveForm (sndState inc.agreed inc.proto) tx.seg with
-      | true => simp [form] at quiet'
-      | false =>
-        simp only [form, Bool.false_eq_true, ↓reduceIte] at quiet'
-        exact (hlka_step.2 form).trans (forgotten quiet')
-    · have on0 : row.idle = .On := hidle_eq.symm.trans on
-      rw [log2]
-      cases form : keepAliveForm (sndState inc.agreed inc.proto) tx.seg with
-      | true =>
-        exact ⟨.sent tx more, List.mem_append_right _ List.mem_cons_self, trivial,
-          le_of_eq ((congrArg UScalar.val ((starts on0).1 form)).trans ht_now.symm)⟩
-      | false => rw [(starts on0).2 form]; exact (moved on0).append _
-  · rw [keepAlivesUnanswered_snoc_sent]
-    cases hka : keepAliveForm (sndState inc.agreed inc.proto) tx.seg with
-    | true =>
-      have := (hka_step.1 hka).1; simp only [↓reduceIte]; omega
+    have := congrArg UScalar.val empty
+    rw [una] at this
+    exact rests0 before (UScalar.eq_of_val_eq (by omega))
+  rw [proto2, agreed2, log2, keepAlivesUnanswered_snoc_sent, lastKeepAliveTime_snoc_sent,
+    TcpLayerTopTimersSendRfc.rxs_snoc_sent, heard_eq, idle_eq]
+  refine ⟨?_, fun on => ⟨(on0 on).1, fun r hr => ((on0 on).2.1 r hr).trans later, fun t0 last => ?_⟩, fun now_ => ?_,
+    fun now_ t0 last => ?_, fun eligible empty => ?_⟩
+  · by_cases goes : Goes
+    · rw [ite_eq_left (counts.mpr goes)]
+      exact (went goes).1.trans (Nat.add_le_add_right count0 1)
+    · rw [ite_eq_right (mt counts.mp goes), (kept goes).1]
+      exact count0
+  · by_cases goes : Goes
+    · rw [ite_eq_left (counts.mpr goes), ht_now] at last
+      rw [(went goes).2.1, Option.some.inj last]
+    · rw [ite_eq_right (mt counts.mp goes)] at last
+      exact ((on0 on).2.2 t0 last).trans later
+  · have window : row'.send.window = row.send.window := hcore.send_window_eq
+    rw [probesAnswered_snoc_sent _ _ _ (adoptedZero_snoc_sent _ _ _), window]
+    cases asks : isEffProbe inc.agreed inc.proto tx.seg with
+    | true => simp [(probe (live now_)).1 asks]
     | false =>
-      have := hka_step.2 hka; simp only [Bool.false_eq_true, ↓reduceIte]; rw [this]; exact hpu0
-  · intro hid'
-    have hid0 : row.idle = .On := hidle_eq.symm.trans hid'
-    obtain ⟨hlh0, hkf0, hlt0⟩ := hidle0 hid0
-    rw [TcpLayerTopTimersSendRfc.rxs_snoc_sent, hlast_heard_eq]
-    refine ⟨hlh0, fun r hr => Nat.le_trans (hkf0 r hr) (hka_from_mono hid0), fun t0 ht0 => ?_⟩
-    rw [lastKeepAliveTime_snoc_sent] at ht0
-    cases hka : keepAliveForm (sndState inc.agreed inc.proto) tx.seg with
-    | true =>
-      simp only [hka, ↓reduceIte] at ht0
-      obtain rfl := Option.some.inj ht0
-      rw [ht_now]; exact (hka_step.1 hka).2 hid0
-    | false =>
-      simp only [hka, Bool.false_eq_true, ↓reduceIte] at ht0
-      exact Nat.le_trans (hlt0 t0 ht0) (hka_from_mono hid0)
-  · intro hntw'
-    have hntw0 : row.state ≠ .TimeWait := fun h => hntw' (htw_iff.mpr h)
-    rw [probesAnswered_snoc_sent _ _ _ hadopted_eq]
-    have hwin_eq : row'.send.window = row.send.window := hcore.send_window_eq
-    cases hp : isEffProbe inc.agreed inc.proto tx.seg with
-    | true =>
-      simp only [↓reduceIte, Bool.false_eq_true, iff_false, not_and]
-      intro _; rw [(hzwp_step hntw0).1 hp]; intro hc; cases hc
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, hwin_eq, (hzwp_step hntw0).2 hp]
-      exact hpa0 hntw0
-  · intro hntw' t0 ht0
-    rw [lastKeepAliveTime_snoc_sent] at ht0
-    cases hka : keepAliveForm (sndState inc.agreed inc.proto) tx.seg with
-    | true =>
-      simp only [hka, ↓reduceIte] at ht0
-      obtain rfl := Option.some.inj ht0
-      exact hlka_step.1 hka
-    | false =>
-      simp only [hka, Bool.false_eq_true, ↓reduceIte] at ht0
-      rw [hlka_step.2 hka]; exact hlka0 (fun h => hntw' (htw_iff.mpr h)) t0 ht0
+      rw [(probe (live now_)).2 asks]
+      simpa using answered0 (live now_)
+  · by_cases goes : Goes
+    · rw [ite_eq_left (counts.mpr goes), ht_now] at last
+      rw [(went goes).2.2, Option.some.inj last]
+    · rw [ite_eq_right (mt counts.mp goes)] at last
+      rw [(kept goes).2.2]
+      exact last0 (live now_) t0 last
+  · obtain ⟨forgotten, moved⟩ := rested eligible empty
+    rw [lastKeepAliveTime_snoc_sent]
+    by_cases goes : Goes
+    · rw [ite_eq_left (counts.mpr goes), (went goes).2.1]
+      exact ⟨nofun, fun _ => ⟨.sent tx more, List.mem_append_right _ List.mem_cons_self, trivial, ht_now.ge⟩⟩
+    · rw [ite_eq_right (mt counts.mp goes), (kept goes).2.1, (kept goes).2.2]
+      exact ⟨forgotten, fun on => (moved on).append _⟩
 
 /-- **`RowMatchesInc.retrans_sync` discharge** across `Layer.emit` (all 3 conjuncts:
 `stalledSince`, `rtoProbeSince`, and `r1_advised`).
@@ -378,15 +334,15 @@ theorem retrans_sync_after_emit {Bf Rn : Type}
   have huna' : row'.send.una = row.send.una := hcore.send_una_eq
   have hwin' : row'.send.window = row.send.window := hcore.send_window_eq
   rw [hent2, hag2, huna', hwin']
-  have probeAfter : row.send.window = 0#u64 →
+  have probeAfter : isWindowProbe inc.agreed (entries inc.log) tx.seg = false → row.send.window = 0#u64 →
       rtoProbeSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
         (if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val) →
       rtoProbeSince inc.agreed (entries inc.log ++ [.sent tx more]) (UInt32.ofNat row.send.una.val) =
         (if row'.retrans.probe_since = seq.FAR then none else some row'.retrans.probe_since.val) := by
-    intro hw0 hpr0'
+    intro plain hw0 hpr0'
     obtain ⟨hpt, hpf, _⟩ := hprobe_step hlt' hw0
     simp only [rtoProbeSince] at hpr0' ⊢
-    rw [deferredRtoOrigin_snoc_sent]
+    rw [deferredRtoOrigin_snoc_plain _ _ _ _ plain]
     generalize (((deferredRtoOrigin inc.agreed (entries inc.log)).filter
       (fun o => o.seq == UInt32.ofNat row.send.una.val)).bind (·.probe)) = D at hpr0' ⊢
     cases D with
@@ -421,7 +377,10 @@ theorem retrans_sync_after_emit {Bf Rn : Type}
     · rw [stalledSince_snoc_sent, show proj (entries inc.log) = inc.proto from rfl, hs0, hus_eq]
       split <;> rfl
     · intro hw0
-      exact probeAfter hw0 (hpr0 hw0)
+      refine probeAfter (isWindowProbe_false_of_outstanding (m := more)
+        (y := UInt32.ofNat row.send.una.val) ?_) hw0 (hpr0 hw0)
+      rw [TcpLayerTopRowRecovery.proj_snoc_sent]
+      exact hout_snoc hlt0
     · intro hr1 hrep
       rw [hr1_eq] at hr1
       have hrep0 : reportsOn tcpEndpointConfig (entries inc.log) = true := by
@@ -501,7 +460,7 @@ theorem retrans_sync_after_emit {Bf Rn : Type}
     · rw [stalledSince_snoc_sent, show proj (entries inc.log) = inc.proto from rfl]
       simp only [hss_tx, hocc_tx, Bool.and_true, ↓reduceIte, hnone, Option.none_or, hus', ht_now]
     · intro hw0
-      exact probeAfter hw0 ((hprobe_step hlt' hw0).2.2 hmu)
+      exact probeAfter (isWindowProbe_false_of_streamSend hss_tx) hw0 ((hprobe_step hlt' hw0).2.2 hmu)
     · intro hr1; rw [hr1_eq, hr1_fresh_false hmu] at hr1; cases hr1
 
 /-- **`RowMatchesInc.retrans_timer_ge_lastSend` discharge** across `Layer.emit`:

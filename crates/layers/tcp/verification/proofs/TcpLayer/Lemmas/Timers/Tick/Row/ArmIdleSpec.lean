@@ -173,84 +173,35 @@ theorem userTimeoutAt_val_eq {B E : Type} (row : conn.Conn B E)
     conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt]
   by_cases hms : row.settings.user_timeout_ms = seq.FAR
   · simp [hms]
-  · cases hst : row.incarnation.state with
-    | Closed | Listen | TimeWait =>
-      simp [TcpEffect.inactive, hst, hms]
-    | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
-      have hissv : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val :=
-        hiss (by simp [HasFourTuple, hst])
-      have hgt_iff : (row.incarnation.send.una > row.incarnation.send.iss) ↔
-          (row.incarnation.send.una == row.incarnation.send.iss) = false := by
-        constructor
-        · intro hgt
-          have hlt : row.incarnation.send.iss.val < row.incarnation.send.una.val :=
-            by simpa [uscalar_gt_iff] using hgt
-          simp only [beq_eq_false_iff_ne, ne_eq]
-          intro heq; rw [heq] at hlt; omega
-        · intro hne
-          simp only [beq_eq_false_iff_ne, ne_eq] at hne
-          have hnev : row.incarnation.send.una.val ≠ row.incarnation.send.iss.val :=
-            fun h => hne (UScalar.eq_of_val_eq h)
-          have hlt : row.incarnation.send.iss.val < row.incarnation.send.una.val := by omega
-          simpa [uscalar_gt_iff] using hlt
-      cases hpa : row.incarnation.probe_answered <;>
-        simp only [TcpEffect.inactive, TcpEffect.answeredFlag, hst, hpa, hms,
-          Bool.false_eq_true, ↓reduceIte, false_or, Bool.and_false, Bool.false_and,
-          Bool.and_true, Bool.true_and, and_false, false_and, and_true, true_and]
-      · by_cases waiting : TcpEffect.undelivered row = true
-        · simp only [waiting, ↓reduceIte]
-          by_cases hho : TcpEffect.halfOpenPassive row = true
-          · simp only [hho, ↓reduceIte, TcpEffect.halfOpenUserTimeoutAt]
-            split_ifs <;> simp only [TcpEffect.greater_val, u64_sat_add_val]
-          · simp only [hho, Bool.false_eq_true, ↓reduceIte, u64_sat_add_val]
-        · simp only [waiting, Bool.false_eq_true, ↓reduceIte]
-          by_cases hka : row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
-          · have hka_b : ((row.settings.keep_alive_ms != seq.FAR) &&
-                decide (row.incarnation.probes_unanswered ≥ 2#u8)) = true := by
-              simp [hka.1, uscalar_ge_iff, hka.2]
-            rw [ite_eq_left hka_b, ite_eq_left hka]
-            simp only [u64_sat_add_val, TcpEffect.greater_val, TcpEffect.min_add_fullLimit, TcpEffect.rtoMs_val]
-          · have hka_b : ((row.settings.keep_alive_ms != seq.FAR) &&
-                decide (row.incarnation.probes_unanswered ≥ 2#u8)) = false := by
-              simp only [Bool.and_eq_false_iff, bne_eq_false_iff_eq, decide_eq_false_iff_not, uscalar_ge_iff]
-              by_cases h1 : row.settings.keep_alive_ms = seq.FAR
-              · exact Or.inl h1
-              · exact Or.inr (fun h2 => hka ⟨h1, h2⟩)
-            simp only [hka_b, Bool.false_eq_true, ↓reduceIte]
-            rw [ite_eq_right hka]
-      · by_cases hzw : row.incarnation.send.window = 0#u64 ∧
-            (row.incarnation.send.una == row.incarnation.send.iss) = false
-        · have hgt : row.incarnation.send.una > row.incarnation.send.iss := hgt_iff.mpr hzw.2
-          simp only [hzw.1, hzw.2, hgt, decide_true, Bool.and_true, and_self, ↓reduceIte]
-        · have hzw1 : (decide (row.incarnation.send.window = 0#u64) &&
-              decide (row.incarnation.send.una > row.incarnation.send.iss)) = false := by
-            simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not, hgt_iff]
-            by_cases hw : row.incarnation.send.window = 0#u64
-            · exact Or.inr (fun h2 => hzw ⟨hw, h2⟩)
-            · exact Or.inl hw
-          simp only [hzw1, Bool.false_eq_true, ↓reduceIte]
-          rw [ite_eq_right hzw]
-          by_cases waiting : TcpEffect.undelivered row = true
-          · simp only [waiting, ↓reduceIte]
-            by_cases hho : TcpEffect.halfOpenPassive row = true
-            · simp only [hho, ↓reduceIte, TcpEffect.halfOpenUserTimeoutAt]
-              split_ifs <;> simp only [TcpEffect.greater_val, u64_sat_add_val]
-            · simp only [hho, Bool.false_eq_true, ↓reduceIte, u64_sat_add_val]
-          · simp only [waiting, Bool.false_eq_true, ↓reduceIte]
-            by_cases hka : row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
-            · have hka_b : ((row.settings.keep_alive_ms != seq.FAR) &&
-                  decide (row.incarnation.probes_unanswered ≥ 2#u8)) = true := by
-                simp [hka.1, uscalar_ge_iff, hka.2]
-              rw [ite_eq_left hka_b, ite_eq_left hka]
-              simp only [u64_sat_add_val, TcpEffect.greater_val, TcpEffect.min_add_fullLimit, TcpEffect.rtoMs_val]
-            · have hka_b : ((row.settings.keep_alive_ms != seq.FAR) &&
-                  decide (row.incarnation.probes_unanswered ≥ 2#u8)) = false := by
-                simp only [Bool.and_eq_false_iff, bne_eq_false_iff_eq, decide_eq_false_iff_not, uscalar_ge_iff]
-                by_cases h1 : row.settings.keep_alive_ms = seq.FAR
-                · exact Or.inl h1
-                · exact Or.inr (fun h2 => hka ⟨h1, h2⟩)
-              simp only [hka_b, Bool.false_eq_true, ↓reduceIte]
-              rw [ite_eq_right hka]
+  cases hst : row.incarnation.state with
+  | Closed | Listen | TimeWait => simp [TcpEffect.inactive, hst, hms]
+  | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
+    have hissv : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val :=
+      hiss (by simp [HasFourTuple, hst])
+    have past : row.incarnation.send.una > row.incarnation.send.iss ↔
+        (row.incarnation.send.una == row.incarnation.send.iss) = false := by
+      rw [uscalar_gt_iff, beq_eq_false_iff_ne, ne_eq]
+      refine ⟨fun hlt heq => by rw [heq] at hlt; omega, fun hne => ?_⟩
+      exact Nat.lt_of_le_of_ne hissv fun h => hne (UScalar.eq_of_val_eq h.symm)
+    have probed : ((decide (row.incarnation.send.window = 0#u64) &&
+        TcpEffect.resendAnswered row) &&
+        decide (row.incarnation.send.una > row.incarnation.send.iss)) = true ↔
+        (row.incarnation.send.window = 0#u64 ∧
+          TcpEffect.resendAnswered row = true ∧
+          (row.incarnation.send.una == row.incarnation.send.iss) = false) := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq, past, and_assoc]
+    have kept : (((row.settings.keep_alive_ms != seq.FAR) &&
+        decide (row.incarnation.probes_unanswered ≥ 2#u8)) && !TcpEffect.probing row) = true ↔
+        (row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val ∧
+          TcpEffect.probing row = false) := by
+      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq, uscalar_ge_iff,
+        Bool.not_eq_true', and_assoc]
+      rfl
+    simp only [TcpEffect.inactive, hms, false_or, Bool.false_eq_true, ↓reduceIte, probed, kept,
+      TcpEffect.halfOpenUserTimeoutAt]
+    split_ifs <;> first
+      | rfl
+      | simp only [TcpEffect.greater_val, u64_sat_add_val, TcpEffect.min_add_fullLimit, TcpEffect.rtoMs_val]
 
 theorem keepAliveAt_val_eq {B E : Type} (row : conn.Conn B E) :
     (TcpEffect.keepAliveAt row).val = keepAliveDeadline row := by
@@ -258,31 +209,24 @@ theorem keepAliveAt_val_eq {B E : Type} (row : conn.Conn B E) :
   simp only [conn.Conn.keep_alive_ms, conn.Conn.state, conn.Conn.send, conn.Conn.keep_alive_owed,
     conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt,
     conn.Conn.last_keep_alive]
-  cases hko : row.incarnation.keep_alive_owed with
-  | Owed => simp [hko]
+  have off : (decide (row.settings.keep_alive_ms = seq.FAR) || decide ¬TcpEffect.readyFlag row = true) = true ↔
+      (row.settings.keep_alive_ms = seq.FAR ∨
+        (match row.incarnation.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) = false ∨
+        row.incarnation.send.max ≠ row.incarnation.send.una ∨ TcpEffect.probing row = true) := by
+    rw [Bool.or_eq_true, decide_eq_true_eq, decide_eq_true_eq, TcpEffect.keep_alive_eligible_iff,
+      TcpEffect.KeepAliveReady, ← TcpEffect.eligibleFlag_iff, not_and_or, not_and_or, Bool.not_eq_true,
+      Bool.not_eq_false]
+    rfl
+  have unanswered : row.incarnation.probes_unanswered > 0#u8 ↔ 0 < row.incarnation.probes_unanswered.val := by
+    rw [uscalar_gt_iff]; rfl
+  cases row.incarnation.keep_alive_owed with
+  | Owed => simp
   | No =>
-    simp only [hko, TcpEffect.eligibleFlag, Bool.false_eq_true, or_false]
-    cases hst : row.incarnation.state <;>
-      simp only [hst, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.true_eq_false,
-        Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, not_false_eq_true,
-        not_true_eq_false, decide_true, decide_false, false_or, true_or, or_true, or_false,
-        eq_self_iff_true, ↓reduceIte]
-    all_goals
-      by_cases h1 : row.settings.keep_alive_ms = seq.FAR
-      · simp [h1]
-      · by_cases h3 : row.incarnation.send.max = row.incarnation.send.una
-        · simp only [h1, h3, decide_false, bne_self_eq_false, Bool.false_or, Bool.false_eq_true,
-            ne_eq, not_true_eq_false, false_or, ↓reduceIte]
-          by_cases hp : 0 < row.incarnation.probes_unanswered.val
-          · have hpgt : row.incarnation.probes_unanswered > 0#u8 := by simpa [uscalar_gt_iff] using hp
-            by_cases hl : row.incarnation.last_keep_alive = seq.FAR <;>
-              simp only [hp, hpgt, hl, eq_self_iff_true, ↓reduceIte, u64_sat_add_val,
-                TcpEffect.greater_val, TcpEffect.min_add_fullLimit, TcpEffect.rtoMs_val]
-          · have hpngt : ¬ (row.incarnation.probes_unanswered > 0#u8) := by simpa [uscalar_gt_iff] using hp
-            by_cases hl : row.incarnation.last_keep_alive = seq.FAR <;>
-              simp only [hp, hpngt, hl, Bool.false_eq_true, eq_self_iff_true, ↓reduceIte,
-                u64_sat_add_val, TcpEffect.greater_val, TcpEffect.min_add_fullLimit, TcpEffect.rtoMs_val]
-        · simp [h1, h3]
+    simp only [off, unanswered, Bool.false_eq_true, false_or]
+    split_ifs <;> first
+      | contradiction
+      | rfl
+      | simp only [TcpEffect.greater_val, u64_sat_add_val, TcpEffect.min_add_fullLimit, TcpEffect.rtoMs_val]
 
 theorem user_timeout_deadline_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -320,7 +264,8 @@ theorem keepAliveDeadline_of_eligible {B E : Type} (row : conn.Conn B E)
     (hst : row.incarnation.state = .Established ∨ row.incarnation.state = .CloseWait ∨ row.incarnation.state = .FinWait2)
     (hms : row.settings.keep_alive_ms ≠ seq.FAR)
     (hmax : row.incarnation.send.max = row.incarnation.send.una)
-    (howed : row.incarnation.keep_alive_owed = conn.KeepAlive.No) :
+    (howed : row.incarnation.keep_alive_owed = conn.KeepAlive.No)
+    (unprobed : TcpEffect.probing row = false) :
     keepAliveDeadline row =
       let byProbe := if 0 < row.incarnation.probes_unanswered.val then
         max (min (row.incarnation.last_heard.val + TcpEffect.fullMs row.settings.keep_alive_ms.val) seq.FAR.val)
@@ -334,7 +279,7 @@ theorem keepAliveDeadline_of_eligible {B E : Type} (row : conn.Conn B E)
   simp only [conn.Conn.keep_alive_ms, conn.Conn.state, conn.Conn.send, conn.Conn.keep_alive_owed,
     conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt,
     conn.Conn.last_keep_alive]
-  rcases hst with hs | hs | hs <;> simp [hs, hms, hmax, howed]
+  rcases hst with hs | hs | hs <;> simp [hs, hms, hmax, howed, unprobed]
 
 /-! ## 6. `alive.Conn.idle_due` (totality, field equations, and RFC bridge) -/
 
@@ -343,7 +288,7 @@ def idleUtAtFar {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
   now = seq.FAR ∧
   row.settings.user_timeout_ms.val < seq.FAR.val ∧
   HasFourTuple row.incarnation.state ∧ row.incarnation.state ≠ conn.State.TimeWait ∧
-  ¬ (row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧
+  ¬ (row.incarnation.send.window = 0#u64 ∧ TcpEffect.resendAnswered row = true ∧
      row.incarnation.send.iss.val < row.incarnation.send.una.val) ∧
   ¬ (TcpEffect.halfOpenPassive row = true ∧ row.incarnation.retrans.retransmissions = 0#u8) ∧
   TcpEffect.undelivered row = true ∧
@@ -427,7 +372,7 @@ theorem check_retrans_r1_r2_spec {B E : Type}
     let syn : Bool := decide (row.incarnation.send.una = row.incarnation.send.iss)
     let zwp : Bool := !syn && (row.incarnation.send.window == 0#u64)
     let zwpAnswered : Prop :=
-      row.incarnation.send.una ≠ row.incarnation.send.iss ∧ row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
+      row.incarnation.send.una ≠ row.incarnation.send.iss ∧ row.incarnation.send.window = 0#u64 ∧ TcpEffect.resendAnswered row = true
     let since : U64 := if zwp then row.incarnation.retrans.probe_since else row.incarnation.retrans.retry_since
     let r2 : U64 := if syn then row.incarnation.retrans.r2_syn_ms else row.settings.r2_ms
     let blocked := ¬ zwpAnswered ∧ ¬ (zwp = true ∧ since = seq.FAR) ∧
@@ -461,29 +406,27 @@ theorem check_retrans_r1_r2_spec {B E : Type}
   have count : conn.R1_RETRANSMISSIONS.val < row.incarnation.retrans.retransmissions.val :=
     Nat.lt_of_not_le below
   by_cases answered : row.incarnation.send.una ≠ row.incarnation.send.iss ∧
-      row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = .Yes
+      row.incarnation.send.window = 0#u64 ∧ TcpEffect.resendAnswered row = true
   · have hzwp : TcpEffect.isZeroWindowProbe row = true := by
       unfold TcpEffect.isZeroWindowProbe; simp [answered.1, answered.2.1]
     exact ⟨true, (TcpEffect.check_retrans_r1_r2_effect bR bM eR eM row now true).mpr
         (.probe_answered below hzwp answered.2.2),
       Bool.noConfusion, fun _ hit => hit.1 answered⟩
   have hna : ¬ (TcpEffect.isZeroWindowProbe row = true ∧
-      row.incarnation.probe_answered = conn.Answered.Yes) := by
+      TcpEffect.resendAnswered row = true) := by
     rintro ⟨hz, hp⟩
     unfold TcpEffect.isZeroWindowProbe at hz
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hz
     exact answered ⟨hz.1, hz.2, hp⟩
   by_cases stopped : TcpEffect.isZeroWindowProbe row = true ∧ TcpEffect.r1r2RetransSince row = seq.FAR
-  · have hpa_no : row.incarnation.probe_answered = conn.Answered.No := by
-      cases hpa : row.incarnation.probe_answered
-      · rfl
-      · exact absurd ⟨stopped.1, hpa⟩ hna
+  · have unanswered : TcpEffect.resendAnswered row = false :=
+      Bool.eq_false_iff.mpr fun yes => hna ⟨stopped.1, yes⟩
     have hstop' : (!decide (row.incarnation.send.una = row.incarnation.send.iss) &&
         (row.incarnation.send.window == 0#u64)) = true ∧
         since = seq.FAR := by
       rw [hzwp_eq, hsince_eq]; exact stopped
     exact ⟨true, (TcpEffect.check_retrans_r1_r2_effect bR bM eR eM row now true).mpr
-        (.probe_at_far below stopped.1 hpa_no stopped.2),
+        (.probe_at_far below stopped.1 unanswered stopped.2),
       Bool.noConfusion, fun _ hit => hit.2.1 hstop'⟩
   obtain ⟨elapsed, elapsedRead, elapsedValue⟩ := seq_sub0_spec now (TcpEffect.r1r2RetransSince row)
   by_cases due : (TcpEffect.retransR2 row).val < seq.FAR.val ∧

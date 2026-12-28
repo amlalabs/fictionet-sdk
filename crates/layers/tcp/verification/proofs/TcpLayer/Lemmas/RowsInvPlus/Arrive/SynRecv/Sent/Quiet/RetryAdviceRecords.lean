@@ -61,7 +61,7 @@ theorem rowRecovery_synRecv_retry_advice {row : conn.Conn Bf Rn} {inc inc1 inc2 
   have quietL : ∀ e ∈ [Entry.negativeAdvice t], Quiet e := fun e he => by
     rw [List.mem_singleton] at he; subst he; exact TcpLayerTopAdviceEntry.quiet t
   have advised := answered.append_quiet (es := [.negativeAdvice t]) id rfl rfl rfl rfl rfl rfl rfl
-    rfl rfl hag2 hlog2 quietL id rfl
+    (fun _ => rfl) rfl hag2 hlog2 quietL id rfl
     (fun prior => karnUnsampled_snoc (flag := flag2) prior id rfl rfl rfl rfl hag2 hlog2 (fun _ _ => nofun))
     (fun prior => rtoEst_of_same prior id rfl (by
       rw [hag2, hlog2, TcpLayerTopAdviceEntry.rtoAfter_snoc]))

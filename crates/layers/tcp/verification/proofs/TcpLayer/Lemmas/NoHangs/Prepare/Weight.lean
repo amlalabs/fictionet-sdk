@@ -57,20 +57,6 @@ def resendPart {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   | .Lost => 1 + min (row.incarnation.send.max.val -
         max row.incarnation.send.una.val row.incarnation.send_cold.rxt.val) (rowFlight row)
 
-/-- An owed ACK. -/
-def ackBit {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
-  if row.incarnation.ack_owed then 1 else 0
-
-/-- An owed keep-alive. -/
-def kaBit {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
-  match row.incarnation.keep_alive_owed with | .Owed => 1 | .No => 0
-
-theorem ackBit_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : ackBit row ≤ 1 := by
-  unfold ackBit; split <;> omega
-
-theorem kaBit_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : kaBit row ≤ 1 := by
-  unfold kaBit; cases row.incarnation.keep_alive_owed <;> decide
-
 /-- The cursor and a due timeout's move back. -/
 def cursorRto {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) : Nat :=
   min (row.incarnation.send.una.val + rowFlight row - row.incarnation.send.next.val)
@@ -80,7 +66,7 @@ def cursorRto {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) : N
 
 /-- The parts of `flightPart` of a row that sends. -/
 def fpBody {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) : Nat :=
-  cursorRto e cold row + resendPart row + repairPart row + 2 * ackBit row + 2 * kaBit row +
+  cursorRto e cold row + resendPart row + repairPart row + 2 * ackBit row + 2 * askBit e row +
     2 * synUnsentBit row + 2 * finUnsentBit row
 
 /-- The row sends: not CLOSED, not LISTEN. -/
@@ -91,7 +77,7 @@ def sends {Bf Rn : Type} (row : conn.Conn Bf Rn) : Bool :=
 
 theorem flightPart_eq {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) :
     flightPart e cold row = if sends row then fpBody e cold row else 0 := by
-  unfold flightPart sends fpBody cursorRto resendPart ackBit kaBit
+  unfold flightPart sends fpBody cursorRto resendPart
   cases row.incarnation.state <;> rfl
 
 theorem flightPart_of_not_sends {Bf Rn : Type} (e : Nat) (cold : Bool) {row : conn.Conn Bf Rn}

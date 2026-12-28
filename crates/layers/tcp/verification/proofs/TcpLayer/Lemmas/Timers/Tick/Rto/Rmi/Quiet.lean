@@ -233,20 +233,6 @@ theorem tsState_cw : tsState a (cwOpt cr t p) = tsState a p := by
     change (withPrefix (p ++ [.cwndReduced t])).foldl (tsStep a) none = _
     rw [wp, List.foldl_append]; rfl
 
-theorem keepAlivesUnanswered_cw : keepAlivesUnanswered a (cwOpt cr t p) = keepAlivesUnanswered a p := by
-  cases cr
-  · rfl
-  · unfold keepAlivesUnanswered
-    change (withPrefix (p ++ [.cwndReduced t])).foldl _ 0 = _
-    rw [wp, List.foldl_append]; rfl
-
-theorem lastKeepAliveTime_cw : lastKeepAliveTime a (cwOpt cr t p) = lastKeepAliveTime a p := by
-  cases cr
-  · rfl
-  · unfold lastKeepAliveTime
-    change (withPrefix (p ++ [.cwndReduced t])).foldl _ none = _
-    rw [wp, List.foldl_append]; rfl
-
 theorem ackAllowance_cw : ackAllowance a (cwOpt cr t p) = ackAllowance a p := by
   cases cr
   · rfl

@@ -266,7 +266,7 @@ def emitChangedParts : List Part :=
   [.state, .reopenFromTw, .ecnState, .sendNext, .sendMax, .sendFin, .recvEdge, .recvUnack,
    .sendColdTs, .sendColdLoss, .lastAckSent, .ackOwed, .timersAck, .retransState,
    .timersRetransmit, .congestion, .probesUnanswered, .keepAliveFrom, .keepAliveOwed,
-   .probeAnswered, .retrySince, .karn, .probeAt, .resend]
+   .probeAnswered, .retrySince, .karn, .probes, .resend]
 
 /-- All structural invariants preserved unconditionally by `output.Conn.sent` from `c` to `c1`. -/
 structure SentCorePreserved {B E : Type} (c c1 : conn.Conn B E) : Prop where

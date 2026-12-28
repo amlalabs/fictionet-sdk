@@ -23,16 +23,12 @@ import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
-import TcpLayer.Lemmas.Timers.Burst.Sent.CursorSteps.SentIdleFacts
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupCursor
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupleKept
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tail
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
-import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
-import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Output.Sent.ArmFields
 import TcpLayer.Effect.Seq.Max64
 
 open Aeneas Aeneas.Std Result
@@ -53,9 +49,6 @@ section Native
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-
-open TcpLayerTopTimersBurstSent (sentTupStep tupToConn sentAfterTuple sent_tail_shape
-  ResentCongKeep)
 
 /-! # TcpLayerTopTimersRowEmitResidualCongSent: what `Conn::sent` does to the loss-recovery bookkeeping
 
@@ -179,290 +172,156 @@ theorem CongSame.of_row {r0 r1 r' : conn.Conn B E}
     (h : CongSame r1 r') : CongSame r0 r' := by
   unfold CongSame at h ⊢; rw [hc] at h; exact h
 
+private theorem fast_iff (r : congestion.Recovery) :
+    TcpEffect.sentColdIsFast r = true ↔ r = .Fast := by
+  cases r <;> simp [TcpEffect.sentColdIsFast]
+
+variable {iR iM eR eM} {self row sent : conn.Conn B E} {plan : output.Plan}
+  {prevMax endSeq now : U64}
+
 /-- The cold tail of `Conn::sent_cold` writes `CongCold`. -/
-private theorem coldTail_cong (row row' : conn.Conn B E) (plan : output.Plan)
-    (pm endSeq now : U64)
-    (h : TcpLayerTopTimersEmitSent.sentColdTail iR iM eR eM row plan pm endSeq now = ok row') :
-    CongCold row row' plan endSeq now := by
-  unfold TcpLayerTopTimersEmitSent.sentColdTail at h
-  obtain ⟨self1, h1, h⟩ := bind_ok_inv h
-  have k1 : self1.incarnation.send_cold = row.incarnation.send_cold ∧
+private theorem coldTail_cong
+    (run : TcpEffect.SentColdTxRun iR iM eR eM row plan prevMax endSeq now sent) :
+    CongCold row sent plan endSeq now := by
+  obtain ⟨zwp, ecn, timeout, round⟩ := run
+  rename_i self1 self2 sc sc1
+  have kept1 : self1.incarnation.send_cold = row.incarnation.send_cold ∧
       self1.incarnation.send = row.incarnation.send ∧
       self1.incarnation.congestion = row.incarnation.congestion := by
-    split at h1
-    · rw [TcpLayerTopTimersEmitSent.sent_zwp_spec] at h1
-      obtain rfl := ok_inj h1
-      split
-      · exact ⟨rfl, rfl, rfl⟩
-      · dsimp only
-        split <;> exact ⟨rfl, rfl, rfl⟩
-    · obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl⟩
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨self2, h2, h⟩ := bind_ok_inv h
-  have k2 : self2.incarnation.send_cold = self1.incarnation.send_cold ∧
+    cases zwp with
+    | probe _ ran =>
+      rw [TcpEffect.sent_zwp_eq] at ran
+      obtain rfl := ok_inj ran
+      unfold TcpEffect.sentZwpRow
+      split <;> exact ⟨rfl, rfl, rfl⟩
+    | open_win _ => exact ⟨rfl, rfl, rfl⟩
+  have kept2 : self2.incarnation.send_cold = self1.incarnation.send_cold ∧
       self2.incarnation.send = self1.incarnation.send ∧
       self2.incarnation.congestion = self1.incarnation.congestion := by
-    split at h2
-    · obtain ⟨hrow, _⟩ := TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM _ _ h2
-      rw [hrow]; exact ⟨rfl, rfl, rfl⟩
-    · obtain rfl := ok_inj h2; exact ⟨rfl, rfl, rfl⟩
-  have cold2 : self2.incarnation.send_cold = row.incarnation.send_cold := k2.1.trans k1.1
-  have send2 : self2.incarnation.send = row.incarnation.send := k2.2.1.trans k1.2.1
-  have cong2 : self2.incarnation.congestion = row.incarnation.congestion := k2.2.2.trans k1.2.2
-  obtain ⟨⟨r, b1⟩, hr, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have hr_eq : r = row.incarnation.congestion.recovery := by
-    rw [← cong2]
-    cases hc : self2.incarnation.congestion.recovery <;> rw [hc] at hr <;>
-      exact (Prod.mk.inj (ok_inj hr)).1.symm
-  obtain ⟨sc, hsc, h⟩ := bind_ok_inv h
-  have k3 : sc = { self2.incarnation.send_cold with timer_resent := sc.timer_resent } := by
-    split at hsc
-    · obtain ⟨_, _, hsc⟩ := bind_ok_inv hsc
-      obtain ⟨_, _, hsc⟩ := bind_ok_inv hsc
-      obtain rfl := ok_inj hsc; rfl
-    · obtain rfl := ok_inj hsc; rfl
-  obtain ⟨b2, hb2, h⟩ := bind_ok_inv h
-  have hb2_iff : b2 = true ↔ row.incarnation.congestion.recovery = .Fast := by
-    rw [← hr_eq]
-    cases r <;> obtain rfl := ok_inj hb2 <;> simp
-  obtain ⟨sc1, hsc1, h⟩ := bind_ok_inv h
-  have k4 : ((row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val) →
+    cases ecn with
+    | clear_cwr _ ran =>
+      rw [(TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM _ _ ran).1]
+      exact ⟨rfl, rfl, rfl⟩
+    | keep _ => exact ⟨rfl, rfl, rfl⟩
+  have send2 : self2.incarnation.send = row.incarnation.send := kept2.2.1.trans kept1.2.1
+  have cong2 : self2.incarnation.congestion = row.incarnation.congestion := kept2.2.2.trans kept1.2.2
+  have timed : sc = { row.incarnation.send_cold with timer_resent := sc.timer_resent } := by
+    rw [← kept1.1, ← kept2.1]
+    cases timeout <;> rfl
+  have counted : ((row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val) →
         ∃ mrs rr, sc1 = TcpLayerTopTimersEmitSent.roundSentCold sc mrs rr plan.seq now) ∧
       (¬ (row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val) → sc1 = sc) := by
-    split at hsc1
-    · rename_i hg
-      obtain ⟨rr, hround⟩ := TcpLayerTopTimersEmitSent.round_sent_spec sc self2.incarnation.rtt
+    rw [← cong2]
+    cases round with
+    | fast fast more ran =>
+      obtain ⟨rr, spec⟩ := TcpLayerTopTimersEmitSent.round_sent_spec sc self2.incarnation.rtt
         self2.incarnation.min_rtt_sample plan.seq now
-      rw [hround] at hsc1
-      obtain rfl := ok_inj hsc1
-      refine ⟨fun _ => ⟨_, rr, rfl⟩, fun hn => absurd ?_ hn⟩
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hg
-      exact ⟨hb2_iff.mp hg.1, (u64_lt_iff _ _).mp hg.2⟩
-    · rename_i hg
-      obtain rfl := ok_inj hsc1
-      refine ⟨fun hy => absurd ?_ hg, fun _ => rfl⟩
-      simp only [Bool.and_eq_true, decide_eq_true_eq]
-      exact ⟨hb2_iff.mpr hy.1, (u64_lt_iff _ _).mpr hy.2⟩
-  obtain ⟨b3, hb3, h⟩ := bind_ok_inv h
-  have hb3_iff : b3 = true ↔ row.incarnation.congestion.recovery = .Fast := by
-    rw [← hr_eq]
-    cases r <;> obtain rfl := ok_inj hb3 <;> simp
-  have hsc1_pls : sc1.prev_loss_start = row.incarnation.send_cold.prev_loss_start ∧
+      rw [spec] at ran
+      obtain rfl := ok_inj ran
+      exact ⟨fun _ => ⟨_, rr, rfl⟩, fun out => absurd ⟨fast, (u64_lt_iff _ _).mp more⟩ out⟩
+    | skip none =>
+      refine ⟨fun live => ?_, fun _ => rfl⟩
+      exact Bool.noConfusion (none.symm.trans (Bool.and_eq_true_iff.mpr
+        ⟨(fast_iff _).mpr live.1, decide_eq_true ((u64_lt_iff _ _).mpr live.2)⟩))
+  have window : sc1.prev_loss_start = row.incarnation.send_cold.prev_loss_start ∧
       sc1.prev_loss_end = row.incarnation.send_cold.prev_loss_end ∧
       sc1.loss_flight = row.incarnation.send_cold.loss_flight ∧
       sc1.ep_seg_budget = row.incarnation.send_cold.ep_seg_budget := by
-    by_cases hy : row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val
-    · obtain ⟨mrs, rr, e⟩ := k4.1 hy
-      rw [e, k3, cold2]; exact ⟨rfl, rfl, rfl, rfl⟩
-    · rw [k4.2 hy, k3, cold2]; exact ⟨rfl, rfl, rfl, rfl⟩
-  obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-  have k5 : ((row.incarnation.send_cold.prev_loss_end ≠ 0#u64 ∧
-        row.incarnation.congestion.recovery ≠ .Fast ∧
-        row.incarnation.send.una = row.incarnation.send_cold.prev_loss_start ∧
-        row.incarnation.send_cold.prev_loss_end.val < row.incarnation.send.max.val) →
-        i4 = row.incarnation.send.max) ∧
-      (¬ (row.incarnation.send_cold.prev_loss_end ≠ 0#u64 ∧
-        row.incarnation.congestion.recovery ≠ .Fast ∧
-        row.incarnation.send.una = row.incarnation.send_cold.prev_loss_start ∧
-        row.incarnation.send_cold.prev_loss_end.val < row.incarnation.send.max.val) →
-        i4 = row.incarnation.send_cold.prev_loss_end) := by
-    rw [send2] at hi4
-    rw [hsc1_pls.1, hsc1_pls.2.1] at hi4
-    split at hi4
-    · rename_i hg
-      obtain rfl := ok_inj hi4
-      refine ⟨fun _ => rfl, fun hn => absurd ?_ hn⟩
-      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true', decide_eq_true_eq] at hg
-      refine ⟨hg.1.1.1, fun hf => ?_, hg.1.2, (u64_lt_iff _ _).mp hg.2⟩
-      have := hb3_iff.mpr hf
-      rw [this] at hg; exact absurd hg.1.1.2 (by decide)
-    · rename_i hg
-      obtain rfl := ok_inj hi4
-      refine ⟨fun hy => absurd ?_ hg, fun _ => rfl⟩
-      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq]
-      refine ⟨⟨⟨hy.1, ?_⟩, hy.2.2.1⟩, (u64_lt_iff _ _).mpr hy.2.2.2⟩
-      cases hb : b3
-      · simp
-      · exact absurd (hb3_iff.mp hb) hy.2.1
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have hfinal : row'.incarnation.send_cold =
+    by_cases live : row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val
+    · obtain ⟨mrs, rr, e⟩ := counted.1 live
+      rw [e, timed]; exact ⟨rfl, rfl, rfl, rfl⟩
+    · rw [counted.2 live, timed]; exact ⟨rfl, rfl, rfl, rfl⟩
+  have final : (TcpEffect.sentColdFinalCold self2 sc1 plan now) =
       { sc1 with
-        prev_loss_end := i4,
-        ts_bytes := row'.incarnation.send_cold.ts_bytes,
-        ts_bytes_at := row'.incarnation.send_cold.ts_bytes_at } := by
-    split at h
-    · split at h
-      · obtain rfl := ok_inj h; rfl
-      · obtain rfl := ok_inj h; rfl
-    · obtain rfl := ok_inj h; rfl
-  refine ⟨?_, ?_, ?_, fun hc => ?_, fun hc => ?_, fun hy => ?_, fun hy => ?_⟩
-  · rw [hfinal]; exact hsc1_pls.1
-  · rw [hfinal]; exact hsc1_pls.2.2.1
-  · rw [hfinal]; exact hsc1_pls.2.2.2
-  · rw [hfinal]; exact k5.1 hc
-  · rw [hfinal]; exact k5.2 hc
-  · obtain ⟨mrs, rr, e⟩ := k4.1 hy
-    rw [hfinal, e, k3, cold2]; exact ⟨rfl, rfl, mrs, rr, rfl, rfl⟩
-  · rw [hfinal, k4.2 hy, k3, cold2]; exact ⟨rfl, rfl, rfl⟩
+        prev_loss_end := TcpEffect.sentColdPrevLossEnd self2 sc1
+        ts_bytes := (TcpEffect.sentColdFinalCold self2 sc1 plan now).ts_bytes
+        ts_bytes_at := (TcpEffect.sentColdFinalCold self2 sc1 plan now).ts_bytes_at } := by
+    unfold TcpEffect.sentColdFinalCold
+    dsimp only
+    split
+    · split <;> rfl
+    · rfl
+  have lossEnd : TcpEffect.sentColdPrevLossEnd self2 sc1 =
+      if row.incarnation.send_cold.prev_loss_end ≠ 0#u64 ∧
+        row.incarnation.congestion.recovery ≠ .Fast ∧
+        row.incarnation.send.una = row.incarnation.send_cold.prev_loss_start ∧
+        row.incarnation.send_cold.prev_loss_end.val < row.incarnation.send.max.val
+      then row.incarnation.send.max else row.incarnation.send_cold.prev_loss_end := by
+    unfold TcpEffect.sentColdPrevLossEnd
+    rw [send2, cong2, window.1, window.2.1]
+    refine ite_congr (propext ?_) (fun _ => rfl) (fun _ => rfl)
+    simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq, fast_iff, gt_iff_lt,
+      u64_lt_iff, and_assoc]
+  refine ⟨?_, ?_, ?_, fun live => ?_, fun out => ?_, fun live => ?_, fun out => ?_⟩ <;>
+    dsimp only
+  · rw [final]; exact window.1
+  · rw [final]; exact window.2.2.1
+  · rw [final]; exact window.2.2.2
+  · rw [final]; exact lossEnd.trans (ite_eq_left live)
+  · rw [final]; exact lossEnd.trans (ite_eq_right out)
+  · obtain ⟨mrs, rr, e⟩ := counted.1 live
+    rw [final, e, timed]; exact ⟨rfl, rfl, mrs, rr, rfl, rfl⟩
+  · rw [final, counted.2 out, timed]; exact ⟨rfl, rfl, rfl⟩
 
 /-- `Conn::sent_cold` writes `CongCold`, or nothing; with `COLD_TX` set it writes `CongCold`. -/
-private theorem sentCold_cong (row row' : conn.Conn B E) (plan : output.Plan)
-    (pm endSeq now : U64)
-    (h : output.Conn.sent_cold iR iM eR eM row plan pm endSeq now = ok row') :
-    ((row.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8 → CongCold row row' plan endSeq now) ∧
-    (CongCold row row' plan endSeq now ∨ CongSame row row') := by
-  obtain ⟨_, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted iR iM eR eM h
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq iR iM eR eM row plan pm endSeq now hcnt] at h
-  split at h
-  · split at h
-    · rename_i _ htx
-      obtain rfl := ok_inj h
-      exact ⟨fun hne => absurd htx hne, Or.inr ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
-    · have := coldTail_cong iR iM eR eM _ _ _ _ _ _ h
-      exact ⟨fun _ => this, Or.inl this⟩
-  · have := coldTail_cong iR iM eR eM _ _ _ _ _ _ h
-    exact ⟨fun _ => this, Or.inl this⟩
+private theorem sentCold_cong
+    (ran : output.Conn.sent_cold iR iM eR eM row plan prevMax endSeq now = ok sent) :
+    ((row.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8 → CongCold row sent plan endSeq now) ∧
+    (CongCold row sent plan endSeq now ∨ CongSame row sent) := by
+  cases (TcpEffect.sent_cold_effect iR iM eR eM row plan prevMax endSeq now sent).mp ran with
+  | iw_only _ _ clear =>
+    exact ⟨fun set => absurd clear set, .inr ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+  | iw_and_tx _ _ _ tail =>
+    have wrote := coldTail_cong tail
+    exact ⟨fun _ => wrote, .inl wrote⟩
+  | no_iw _ _ tail =>
+    have wrote := coldTail_cong tail
+    exact ⟨fun _ => wrote, .inl wrote⟩
 
-/-- The retry block of `Conn::sent`: without text it keeps the send bookkeeping; with text it
-runs `sent_cold` (when a cold bit is set) after raising `largest_flight_segment`. -/
-theorem tup_cong (self5 : conn.Conn B E) (plan : output.Plan)
-    (end1 prev_max now : U64) (tc : Bool) (tup : TcpLayerTopTimersBurstSent.SentTup B E)
-    (run : sentTupStep iR iM eR eM self5 plan end1 prev_max now tc = ok tup) :
-    (¬ 0 < plan.text.val → (tupToConn tup).incarnation.send_cold = self5.incarnation.send_cold ∧
-      (tupToConn tup).incarnation.send = self5.incarnation.send ∧
-      (tupToConn tup).incarnation.congestion = self5.incarnation.congestion ∧
-      (tupToConn tup).incarnation.cold_mask = self5.incarnation.cold_mask) ∧
+/-- The text and timer step of `Conn::sent`: without text it keeps the send bookkeeping; with
+text it runs `sent_cold` (when a cold bit is set) after raising `largest_flight_segment`. -/
+theorem sent_retrans_cong {changed changed' : Bool}
+    (run : TcpEffect.SentRetransRun iR iM eR eM self row plan endSeq now changed sent changed') :
+    (¬ 0 < plan.text.val → sent.incarnation.send_cold = row.incarnation.send_cold ∧
+      sent.incarnation.send = row.incarnation.send ∧
+      sent.incarnation.congestion = row.incarnation.congestion ∧
+      sent.incarnation.cold_mask = row.incarnation.cold_mask) ∧
     (0 < plan.text.val →
-      ((self5.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8 →
-        CongCold self5 (tupToConn tup) plan end1 now) ∧
-      (CongCold self5 (tupToConn tup) plan end1 now ∨ CongSame self5 (tupToConn tup))) := by
-  unfold sentTupStep at run
-  split at run
-  · obtain ⟨_, _, run⟩ := bind_ok_inv run
-    obtain ⟨tup2, htup2, run⟩ := bind_ok_inv run
-    have hfields : (tupToConn tup).incarnation.send_cold =
-          (tupToConn tup2).incarnation.send_cold ∧
-        (tupToConn tup).incarnation.send = (tupToConn tup2).incarnation.send ∧
-        (tupToConn tup).incarnation.congestion = (tupToConn tup2).incarnation.congestion ∧
-        (tupToConn tup).incarnation.cold_mask = (tupToConn tup2).incarnation.cold_mask := by
-          as_aux_lemma =>
-      rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, snd2, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _⟩
-      simp only [uncurry_apply_pair] at run
-      obtain ⟨⟨_, s7, _, _, _⟩, hq, run⟩ := bind_ok_inv run; simp only [uncurry_apply_pair] at run
-      have hs7 : s7 = snd2 := by tup_send_eq hq
-      obtain rfl := ok_inj run
-      dsimp only [tupToConn]
-      exact ⟨rfl, hs7, rfl, rfl⟩
-    have hcold := hfields.1
-    have hcong : CongCold self5 (tupToConn tup) plan end1 now ↔
-        CongCold self5 (tupToConn tup2) plan end1 now := by
-      unfold CongCold; rw [hcold]
-    have hsame : CongSame self5 (tupToConn tup) ↔ CongSame self5 (tupToConn tup2) := by
-      unfold CongSame; rw [hcold]
-    rw [hcong, hsame, hcold, hfields.2.1, hfields.2.2.1, hfields.2.2.2]
-    split at htup2
-    · rename_i hpos
-      obtain ⟨largest, _, htup2⟩ := bind_ok_inv htup2
-      simp only [lift, bind_ok] at htup2
-      obtain ⟨self6_t, hs6_t, htup2⟩ := bind_ok_inv htup2
-      obtain ⟨⟨_, _⟩, _, htup2⟩ := bind_ok_inv htup2; simp only [uncurry_apply_pair] at htup2
-      obtain rfl := ok_inj htup2
-      have hpos' : 0 < plan.text.val := by
-        simpa [TcpLayerTopTimersTickRow.uscalar_gt_iff] using hpos
-      refine ⟨fun hn => absurd hpos' hn, fun _ => ?_⟩
-      dsimp only [tupToConn]
-      split at hs6_t
-      · have sc := sentCold_cong iR iM eR eM _ _ _ _ _ _ hs6_t
-        exact ⟨fun htx => sc.1 htx, sc.2⟩
-      · rename_i hmask
-        obtain rfl := ok_inj hs6_t
-        refine ⟨fun htx => absurd ?_ hmask, Or.inr ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
-        exact bne_iff_ne.mpr (tx_in_cold _ htx)
-    · rename_i hnpos
-      have hnpos' : ¬ 0 < plan.text.val := by
-        simpa [TcpLayerTopTimersTickRow.uscalar_gt_iff] using hnpos
-      obtain rfl := ok_inj htup2
-      exact ⟨fun _ => ⟨rfl, rfl, rfl, rfl⟩, fun hp => absurd hp hnpos'⟩
-  · rename_i hno
-    have hnpos : ¬ 0 < plan.text.val := fun hp =>
-      hno (by simp [TcpLayerTopTimersTickRow.uscalar_gt_iff, hp])
-    obtain rfl := ok_inj run
-    exact ⟨fun _ => ⟨rfl, rfl, rfl, rfl⟩, fun hp => absurd hp hnpos⟩
+      ((row.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8 → CongCold row sent plan endSeq now) ∧
+      (CongCold row sent plan endSeq now ∨ CongSame row sent)) := by
+  cases run with
+  | skip none =>
+    exact ⟨fun _ => ⟨rfl, rfl, rfl, rfl⟩, fun text => Bool.noConfusion (none.symm.trans
+      ((TcpEffect.sentNeedsRetrans_iff _ _ _ _).mpr (.inl text)))⟩
+  | empty _ noText _ => exact ⟨fun _ => ⟨rfl, rfl, rfl, rfl⟩, fun text => absurd text noText⟩
+  | text_hot text _ _ hot =>
+    exact ⟨fun none => absurd text none, fun _ => ⟨fun set => absurd hot (tx_in_cold _ set),
+      .inr ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩⟩
+  | text_cold text _ _ _ ran =>
+    have wrote := sentCold_cong ran
+    exact ⟨fun none => absurd text none, fun _ => ⟨fun set => wrote.1 set, wrote.2⟩⟩
 
-/-- The steps of `Conn::sent` after the retry block: they run `sent_cold` for a send of
-SYN or FIN without text while `COLD_TX` is set, and keep the bookkeeping otherwise. -/
-theorem after_tuple_cong (before sent : conn.Conn B E) (plan : output.Plan)
-    (synFin : U8) (prevMax endSeq now : U64) (idle timerChanged : Bool)
-    (remainder : sentAfterTuple iR iM eR eM before plan synFin prevMax endSeq now idle
-      timerChanged = ok sent) :
-    (¬ (synFin ≠ 0#u8 ∧ plan.text = 0#u64) → CongSame before sent) ∧
-    (synFin ≠ 0#u8 → plan.text = 0#u64 →
-      ((before.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8 →
-        CongCold before sent plan endSeq now) ∧
-      ((before.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 → CongSame before sent)) := by
-  unfold sentAfterTuple at remainder
-  obtain ⟨coldRow, coldRun, tail⟩ := bind_ok_inv remainder
-  obtain ⟨unsent, _, tail⟩ := bind_ok_inv tail
-  obtain ⟨⟨persist, tc2⟩, _, tail⟩ := bind_ok_inv tail
-  simp only [uncurry_apply_pair] at tail
-  obtain ⟨self6, idleRun, tail⟩ := bind_ok_inv tail
-  obtain ⟨self7, settleRun, tail⟩ := bind_ok_inv tail
-  obtain ⟨⟨self8, more⟩, queuedRun, tail⟩ := bind_ok_inv tail
-  simp only [uncurry_apply_pair] at tail
-  have tailShape := sent_tail_shape self6 self7 self8 sent tc2 more unsent settleRun queuedRun tail
-  let beforeIdle := { coldRow with incarnation.timers.persist := persist }
-  have idleRun' : (if idle then alive.Conn.arm_idle iR iM eR eM beforeIdle else ok beforeIdle) =
-      ok self6 := idleRun
-  have idleKept : self6.incarnation.send_cold = coldRow.incarnation.send_cold := by
-    cases idle with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at idleRun'
-      obtain rfl := ok_inj idleRun'
-      rfl
-    | true =>
-      simp only [↓reduceIte] at idleRun'
-      obtain ⟨_, _, _, _, executed, _⟩ :=
-        TcpLayerTopHandshakeConnSpecs.arm_idle_spec iR iM eR eM beforeIdle
-      rw [idleRun'] at executed
-      obtain rfl := ok_inj executed
-      rfl
-  have sentCold : sent.incarnation.send_cold = coldRow.incarnation.send_cold := by
-    rw [tailShape.1, tailShape.2.1]
-    exact idleKept
-  have hc : ∀ r : conn.Conn B E, r.incarnation.send_cold = coldRow.incarnation.send_cold →
-      (CongCold before coldRow plan endSeq now → CongCold before r plan endSeq now) ∧
-      (CongSame before coldRow → CongSame before r) := by
-    intro r hr
-    exact ⟨fun h => by unfold CongCold at h ⊢; rw [hr]; exact h,
-      fun h => by unfold CongSame at h ⊢; rw [hr]; exact h⟩
-  have hk := hc sent sentCold
-  split at coldRun
-  · rename_i hsf
-    have hsf' : synFin ≠ 0#u8 := by simpa using hsf
-    split at coldRun
-    · rename_i ht
-      split at coldRun
-      · rename_i htx
-        have htx' : (before.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8 := by simpa using htx
-        have sc := sentCold_cong iR iM eR eM _ _ _ _ _ _ coldRun
-        exact ⟨fun hn => absurd ⟨hsf', ht⟩ hn,
-          fun _ _ => ⟨fun _ => hk.1 (sc.1 htx'), fun h0 => absurd h0 htx'⟩⟩
-      · rename_i htx
-        obtain rfl := ok_inj coldRun
-        exact ⟨fun hn => absurd ⟨hsf', ht⟩ hn,
-          fun _ _ => ⟨fun hne => absurd (Classical.not_not.mp (fun h => htx (bne_iff_ne.mpr h))) hne,
-            fun _ => hk.2 (CongSame.refl _)⟩⟩
-    · rename_i ht
-      obtain rfl := ok_inj coldRun
-      exact ⟨fun _ => hk.2 (CongSame.refl _), fun _ h0 => absurd h0 ht⟩
-  · rename_i hsf
-    obtain rfl := ok_inj coldRun
-    exact ⟨fun _ => hk.2 (CongSame.refl _),
-      fun hne => absurd (Classical.not_not.mp (fun h => hsf (bne_iff_ne.mpr h))) hne⟩
+/-- The last steps of `Conn::sent`: they run `sent_cold` for a send of SYN or FIN without text
+while `COLD_TX` is set, and keep the bookkeeping otherwise. -/
+theorem sent_control_tail_cong {idle changed : Bool} {cold : conn.Conn B E}
+    (controlRun : TcpEffect.SentSynFinColdRun iR iM eR eM row plan prevMax endSeq now cold)
+    (tailRun : TcpEffect.SentTailRun iR iM eR eM cold plan now idle changed sent) :
+    (¬ (TcpEffect.sentSynFin plan ≠ 0#u8 ∧ plan.text = 0#u64) → CongSame row sent) ∧
+    (TcpEffect.sentSynFin plan ≠ 0#u8 → plan.text = 0#u64 →
+      ((row.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8 → CongCold row sent plan endSeq now) ∧
+      ((row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 → CongSame row sent)) := by
+  have tail : CongSame cold sent := .of_cold
+    (congrArg (·.incarnation.send_cold) (TcpLayerTopTimersBurstSent.sent_tail_frame tailRun))
+  cases controlRun with
+  | cold control noText set ran =>
+    exact ⟨fun out => absurd ⟨control, noText⟩ out, fun _ _ =>
+      ⟨fun _ => ((sentCold_cong ran).1 set).trans_same tail, fun clear => absurd clear set⟩⟩
+  | skip skipped =>
+    refine ⟨fun _ => tail, fun control noText => ⟨fun set => ?_, fun _ => tail⟩⟩
+    rcases skipped with none | text | clear
+    · exact absurd none control
+    · exact absurd noText text
+    · exact absurd clear set
 
 end Native
 

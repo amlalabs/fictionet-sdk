@@ -29,9 +29,10 @@ structure SameProto (a₁ a₂ : Agreed) (p₁ p₂ : List Event) : Prop where
   dup : ∀ x, isDuplicateAck a₁ p₁ x = isDuplicateAck a₂ p₂ x
   repeats : ∀ s, repeatsOutstandingSynAck a₁ p₁ s = repeatsOutstandingSynAck a₂ p₂ s
   zero : zeroWindowRegime a₁ p₁ = zeroWindowRegime a₂ p₂
-  probe : onlyZeroWindowProbeOutstanding a₁ p₁ = onlyZeroWindowProbeOutstanding a₂ p₂
+  adopted : adoptedZero a₁ p₁ = adoptedZero a₂ p₂
   answered : probesAnswered a₁ p₁ = probesAnswered a₂ p₂
   half : relistens a₁ p₁ = relistens a₂ p₂
+  fin : ourFinSeq p₁ = ourFinSeq p₂
 
 namespace SameProto
 
@@ -83,7 +84,7 @@ def freshCause (a : Agreed) (tr : List (Entry Message)) (acc : Option Nat) : Boo
       (match acc with
        | some off => !(decide (ackedStreamOffset a (proj (tr.take j)) < off ∨ sentNew a (tr.take j) ≤ off))
        | none => true)
-  | some (j, .timerExpired _) => !onlyZeroWindowProbeOutstanding a (proj (tr.take j))
+  | some (_, .timerExpired _) => true
   | _ => false
 
 /-- Before each ECN-Echo at one segment less than `sent` octets went, and at most `acked`. -/
@@ -131,6 +132,10 @@ structure SameView (a₁ a₂ : Agreed) (t₁ t₂ : List (Entry Message)) : Pro
   stall : ∀ y, stalledSince a₁ t₁ y = stalledSince a₂ t₂ y
   probes : ∀ y, probeTransmissions a₁ t₁ y = probeTransmissions a₂ t₂ y
   timeouts : ∀ y, retransmissionTimeouts a₁ t₁ y = retransmissionTimeouts a₂ t₂ y
+  asked : t₁.any Entry.closeCall = t₂.any Entry.closeCall
+  waits : windowWaits a₁ t₁ = windowWaits a₂ t₂
+  unanswered : windowProbes a₁ t₁ = windowProbes a₂ t₂
+  answer : windowProbesAnswer a₁ t₁ = windowProbesAnswer a₂ t₂
 
 namespace SameView
 
@@ -171,15 +176,24 @@ theorem firstEcho (h : SameView a₁ a₂ t₁ t₂) (q : SameProto a₁ a₂ (p
 theorem counts (h : SameView a₁ a₂ t₁ t₂) (q : SameProto a₁ a₂ (proj t₁) (proj t₂)) (y : UInt32) :
     rtoCounts a₁ t₁ y = rtoCounts a₂ t₂ y := by
   unfold rtoCounts rtoStallSince ordinaryRtoStallSince rtoProbeSince
-  rw [q.zero, q.answered, h.origin, h.stall, h.probes]
+  rw [q.zero, q.answered, q.outstanding, h.origin, h.stall, h.probes]
+
+theorem putOff (h : SameView a₁ a₂ t₁ t₂) : probePutOff a₁ t₁ = probePutOff a₂ t₂ := by
+  rw [probePutOff, probePutOff, h.waits, h.origin]
 
 /-- The user timeout runs out at the same time, when both logs set the same. -/
 theorem userTimeout (h : SameView a₁ a₂ t₁ t₂) (q : SameProto a₁ a₂ (proj t₁) (proj t₂))
     (set_ : userTimeoutNow t₁ = userTimeoutNow t₂) (t : Nat) :
     userTimeoutExpiredAt a₁ t₁ t = userTimeoutExpiredAt a₂ t₂ t := by
-  unfold userTimeoutExpiredAt
-  rw [q.answered, set_, h.position q, q.half]
+  unfold userTimeoutExpiredAt windowProbesAnswered
+  rw [q.answered, set_, h.position q, q.half, h.waits, h.unanswered, h.answer]
   simp only [rtoStallSince, rtoProbeSince, ordinaryRtoStallSince, q.zero, h.timeouts, h.origin, h.stall, h.probes]
+
+theorem probe (h : SameView a₁ a₂ t₁ t₂) (q : SameProto a₁ a₂ (proj t₁) (proj t₂)) (s : Segment) :
+    isWindowProbe a₁ t₁ s = isWindowProbe a₂ t₂ s := by
+  obtain ⟨-, una, nxt, acked⟩ := q.core
+  unfold isWindowProbe keepAliveForm
+  rw [h.waits, una, nxt, acked]
 
 /-- An entry starts a timer in both logs or in neither. -/
 theorem starts (h : SameView a₁ a₂ t₁ t₂) (q : SameProto a₁ a₂ (proj t₁) (proj t₂)) {y : UInt32}
@@ -255,9 +269,7 @@ theorem reduction_snoc (a : Agreed) (tr : List (Entry Message)) (e : Entry Messa
     lastReductionOffset a (tr ++ [e]) = match e with
       | .sent x _ => if repeatsOutstandingSynAck a (proj tr) x.seg then some (sentNew a tr) else lastReductionOffset a tr
       | .wire (.cwndReduced _) => if congestionSignal a tr then some (sentNew a tr) else lastReductionOffset a tr
-      | .timerExpired _ =>
-        if onlyZeroWindowProbeOutstanding a (proj tr) then lastReductionOffset a tr else some (sentNew a tr)
-      | .lossDetected _ _ => some (sentNew a tr)
+      | .timerExpired _ | .lossDetected _ _ => some (sentNew a tr)
       | .congestion _ c =>
         match congestionNow tr with
         | some pc =>
@@ -309,10 +321,11 @@ theorem recover_snoc (a : Agreed) (tr : List (Entry Message)) (e : Entry Message
   | lossDetected => cases episode <;> rfl
   | _ => rfl
 
-/-- Both logs get the entry `e`. -/
+/-- Both logs get the entry `e`, and have the same text. -/
 theorem SameView.snoc {a₁ a₂ : Agreed} {t₁ t₂ : List (Entry Message)} (h : SameView a₁ a₂ t₁ t₂)
     (q : SameProto a₁ a₂ (proj t₁) (proj t₂)) (e : Entry Message)
-    (q' : SameProto a₁ a₂ (proj (t₁ ++ [e])) (proj (t₂ ++ [e]))) :
+    (q' : SameProto a₁ a₂ (proj (t₁ ++ [e])) (proj (t₂ ++ [e])))
+    (text : sendStream (t₁ ++ [e]) = sendStream (t₂ ++ [e])) :
     SameView a₁ a₂ (t₁ ++ [e]) (t₂ ++ [e]) := by
   have cong : congestionNow (t₁ ++ [e]) = congestionNow (t₂ ++ [e]) := by
     have := h.cong
@@ -323,7 +336,7 @@ theorem SameView.snoc {a₁ a₂ : Agreed} {t₁ t₂ : List (Entry Message)} (h
     have := h.origin
     unfold deferredRtoOrigin at this ⊢
     rw [prefixes_append_singleton, prefixes_append_singleton, List.foldl_append, List.foldl_append, this]
-    simp only [List.foldl_cons, List.foldl_nil, q.outstanding, q'.outstanding, q.zero, q'.zero]
+    simp only [List.foldl_cons, List.foldl_nil, q.outstanding, q'.outstanding, q.zero, q'.zero, h.probe q]
   have rto (p : RtoProfile) : rtoAfter p a₁ (t₁ ++ [e]) = rtoAfter p a₂ (t₂ ++ [e]) := by
     have := h.rto p
     have position := h.position q
@@ -377,7 +390,7 @@ theorem SameView.snoc {a₁ a₂ : Agreed} {t₁ t₂ : List (Entry Message)} (h
     | false =>
       unfold congestionSignal
       rw [trigger_snoc react, trigger_snoc react]
-      cases e <;> simp only [List.take_left, h.enters q, q.marks, q.probe]
+      cases e <;> simp only [List.take_left, h.enters q, q.marks]
   have deflates : isRecoveryDeflation a₁ (t₁ ++ [e]) = isRecoveryDeflation a₂ (t₂ ++ [e]) := by
     cases react : e.isReaction with
     | true => rw [deflates_reaction react, deflates_reaction react, h.deflates]
@@ -393,10 +406,10 @@ theorem SameView.snoc {a₁ a₂ : Agreed} {t₁ t₂ : List (Entry Message)} (h
     | false =>
       unfold freshCause
       rw [trigger_snoc react, trigger_snoc react]
-      cases e <;> simp only [List.take_left, q.marks, q.acked, h.sent, q.probe]
+      cases e <;> simp only [List.take_left, q.marks, q.acked, h.sent]
   have reduced : lastReductionOffset a₁ (t₁ ++ [e]) = lastReductionOffset a₂ (t₂ ++ [e]) := by
     rw [reduction_snoc, reduction_snoc, h.reduced]
-    cases e <;> simp only [q.repeats, h.sent, h.signal, q.probe, h.cong, h.deflates, h.cause]
+    cases e <;> simp only [q.repeats, h.sent, h.signal, h.cong, h.deflates, h.cause]
   have position : earliestRtoPosition a₁ (t₁ ++ [e]) = earliestRtoPosition a₂ (t₂ ++ [e]) := by
     unfold earliestRtoPosition
     rw [q'.outstanding, origin]
@@ -416,8 +429,31 @@ theorem SameView.snoc {a₁ a₂ : Agreed} {t₁ t₂ : List (Entry Message)} (h
     unfold retransmissionTimeouts at this ⊢
     rw [prefixes_append_singleton, prefixes_append_singleton, List.foldl_append, List.foldl_append, this]
     simp only [List.foldl_cons, List.foldl_nil, position, h.counts q, q.zero, q'.zero]
+  have asked : (t₁ ++ [e]).any Entry.closeCall = (t₂ ++ [e]).any Entry.closeCall := by
+    rw [List.any_append, List.any_append, h.asked]
+  have waits : windowWaits a₁ (t₁ ++ [e]) = windowWaits a₂ (t₂ ++ [e]) := by
+    unfold windowWaits queued written
+    dsimp only
+    rw [q'.zero, q'.outstanding, q'.fin, sent, text, asked]
+  have unanswered : windowProbes a₁ (t₁ ++ [e]) = windowProbes a₂ (t₂ ++ [e]) := by
+    have := h.unanswered
+    unfold windowProbes at this ⊢
+    rw [prefixes_append_singleton, prefixes_append_singleton, List.foldl_append, List.foldl_append, this]
+    simp only [List.foldl_cons, List.foldl_nil, h.probe q, h.waits, h.putOff]
+  have answer : windowProbesAnswer a₁ (t₁ ++ [e]) = windowProbesAnswer a₂ (t₂ ++ [e]) := by
+    have := h.answer
+    unfold windowProbesAnswer at this ⊢
+    rw [prefixes_append_singleton, prefixes_append_singleton, List.foldl_append, List.foldl_append, this]
+    cases e with
+    | received x m =>
+      have opens : opensWindow a₁ (proj t₁) (.received x) = opensWindow a₂ (proj t₂) (.received x) := by
+        have := q'.adopted
+        rw [SendStream.proj_append, SendStream.proj_append] at this
+        exact congrArg (x.seg.header.flags.ack && x.d.action == .process && !·) this
+      simp only [List.foldl_cons, List.foldl_nil, opens]
+    | _ => simp only [List.foldl_cons, List.foldl_nil, h.probe q, h.waits]
   exact {
-    stall, probes, timeouts, origin, rto, cong, dups, recover, reno, sent, loss, record, recovering, signal, deflates,
+    asked, waits, unanswered, answer, stall, probes, timeouts, origin, rto, cong, dups, recover, reno, sent, loss, record, recovering, signal, deflates,
     cause, reduced
     echoes := fun _ _ => by simp only [echoesBelow_snoc, h.echoes, h.echoAt q, h.sent]
     whole := fun p => by

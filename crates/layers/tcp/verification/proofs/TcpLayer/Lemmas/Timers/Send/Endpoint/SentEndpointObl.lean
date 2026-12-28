@@ -23,7 +23,7 @@ namespace TcpLayerTopTimersSendEndpoint
 
 Proves `endpointTraceUntimed_and_noPending_snoc_sent`: appending a non-RST
 transmitted segment `Entry.sent x m` preserves all 44 conjuncts of
-`EndpointTraceUntimed` and all 12 conjuncts of `NoPendingEndpointObligations`,
+`EndpointTraceUntimed` and all 13 conjuncts of `NoPendingEndpointObligations`,
 discharging all non-`.sent` conjuncts automatically and isolating the exact
 per-segment obligations in `SentEndpointObl`.
 -/
@@ -126,6 +126,25 @@ abbrev RetxTimingAtSend {M : Type} (rto : RtoProfile) (a : Agreed)
     (tr : List (Entry M)) (x : Tx) (delayedPathMtuRetry : Bool := false) : Prop :=
   RetransmitTimingAtSend rto a tr x delayedPathMtuRetry
 
+/-- The fourth conjunct of `R2Ok` at the appended send `x`: the log before it is `tr`. A window
+probe goes only while the threshold R2 of the unanswered probes is not reached, unless they
+were answered. -/
+abbrev R2ProbeAtSend {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M))
+    (x : Tx) : Prop :=
+  isWindowProbe a tr x.seg = true →
+  ∀ r2, (windowThresholds cfg tr).2 = some r2 →
+    (match r2 with
+     | .count n => (windowProbes a tr).1 < n
+     | .elapsed _ | .timeouts _ | .timeoutsAndElapsed _ _ | .both _ _ =>
+       windowProbesReached a tr x.t r2 = false) ∨
+    windowProbesAnswered a tr = true
+
+/-- `R2ProbeAtSend` holds for an appended send that is no window probe. -/
+theorem r2ProbeAtSend_of_not_probe {M : Type} (cfg : EndpointConfig) (a : Agreed)
+    (tr : List (Entry M)) (x : Tx) (hnp : isWindowProbe a tr x.seg = false) :
+    R2ProbeAtSend cfg a tr x :=
+  fun hp => by rw [hnp] at hp; cases hp
+
 /-- Exact `.sent`-specific obligations at the new last entry `(tr, Entry.sent x m)`. -/
 structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (x : Tx) (m : SendMore) (reopened : Bool) : Prop where
@@ -156,21 +175,21 @@ structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg :
          | .count n => (effectiveTransmissions a tr y).1 < n
          | .elapsed _ | .timeouts _ | .timeoutsAndElapsed _ _ | .both _ _ => reached a tr y x.t r2 = false) ∨
         probesAnswered a (proj tr) = true
+  r2Probe_new : R2ProbeAtSend cfg a tr x
   retry_ack_threshold : RetryAckThresholdOk cfg a tr x
   keepAlive_new :
     let p := proj tr
-    keepAliveForm (sndState a p) x.seg = true →
+    keepAliveForm (sndState a p) x.seg = true → isWindowProbe a tr x.seg = false →
       (keepAliveNow cfg tr).1 = true ∧
       (∀ r, ((rxs p).filter (fun r => r.d.action == .process)).getLast? = some r →
         r.t + (keepAliveNow cfg tr).2 ≤ x.t) ∧
-      ∀ tk, lastKeepAliveTime a p = some tk →
+      ∀ tk, lastKeepAliveTime a tr = some tk →
         (tk : Rat) + (rtoAfter cfg.rto a tr).rto ≤ (x.t : Rat)
   congRec_new_tim :
     ∀ i t, i < tr.length → tr[i]? = some (.timerExpired t) →
       established a (proj (tr.take i)) = true →
       (congestionNow (tr.take i)).isSome = true →
       earliestOutstanding a (proj (tr.take i)) ≠ none →
-      onlyZeroWindowProbeOutstanding a (proj (tr.take i)) = false →
       streamSend a (proj tr) x.seg = true → x.seg.data ≠ [] →
       ∃ k t' c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t' c) ∧
         c.cwnd ≤ c.smss ∧
@@ -226,15 +245,12 @@ structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg :
       congestionNow (tr.take i) = some pc → (c.cwnd < pc.cwnd ∧ c.cwnd < pc.cwnd * c.smss / pc.smss) →
       isRecoveryDeflation a (tr.take i) = false → ectEver (proj (tr.take i)) = true →
       x.seg.header.flags.syn = false → newData a (proj tr) x.seg = true →
-      isProbe a (proj tr) x.seg = false →
       ∃ k t', i < k ∧ k < tr.length ∧ tr[k]? = some (.wire (.cwndReduced t'))
   cwndRed_new_tim :
     ∀ i t, i < tr.length → tr[i]? = some (.timerExpired t) →
       established a (proj (tr.take i)) = true → ectEver (proj (tr.take i)) = true →
       earliestOutstanding a (proj (tr.take i)) ≠ none →
-      onlyZeroWindowProbeOutstanding a (proj (tr.take i)) = false →
       x.seg.header.flags.syn = false → newData a (proj tr) x.seg = true →
-      isProbe a (proj tr) x.seg = false →
       ∃ k t', i < k ∧ k < tr.length ∧ tr[k]? = some (.wire (.cwndReduced t'))
   cwndRed_new_ece :
     ∀ i r m' pc, i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
@@ -243,7 +259,6 @@ structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg :
       congestionNow (tr.take i) = some pc →
       pc.cwnd ≤ pc.smss → reducedThisWindow a (tr.take i) = false →
       x.seg.header.flags.syn = false → newData a (proj tr) x.seg = true →
-      isProbe a (proj tr) x.seg = false →
       ∃ k t', i < k ∧ k < tr.length ∧ tr[k]? = some (.wire (.cwndReduced t'))
   sendUrg_new :
     let p := proj tr

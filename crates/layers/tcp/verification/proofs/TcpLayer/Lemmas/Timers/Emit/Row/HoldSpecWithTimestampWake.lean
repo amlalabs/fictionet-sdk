@@ -297,7 +297,7 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
     unfold persistDelay
     exact (Nat.min_le_left _ _).trans (Nat.le_max_right _ _)
   set row1 : conn.Conn B E := { row with incarnation.timers := { row.incarnation.timers with persist := p1 } }
-  set stOn : Bool := match row.incarnation.agreed.stamps with | .On => true | .Off => false
+  set stOn : Bool := match row.incarnation.agreed.stamps with | .Off => false | .On => true
   obtain ⟨room, hroom⟩ := TcpLayerTopTimersPlan.ts_byte_room_total bR bM eR eM row1
   set next_ms : U64 := core.num.U64.saturating_add now 1#u64
   have hnm_v : next_ms.val = min (now.val + 1) seq.FAR.val := by
@@ -324,16 +324,9 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
     then (if next_ms < p1 then next_ms else p1) else p1
   obtain ⟨w', hw', hw'v⟩ := TcpEffect.settle_exists { row.incarnation.timers with persist := p2 }
   have htimers_eq : TcpEffect.holdTimers row1 room now = { row.incarnation.timers with persist := p2 } := by
-    unfold TcpEffect.holdTimers
-    dsimp only [p2, row1, stOn, next_ms]
-    have hst_cases : row.incarnation.agreed.stamps = .Off ∨ row.incarnation.agreed.stamps = .On := by
-      cases row.incarnation.agreed.stamps <;> simp
-    rcases hst_cases with hst | hst
-    · simp only [hst, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    · simp only [hst, Bool.true_and]
-      by_cases hc : (decide (room = 0#u64) || decide (room < row.incarnation.agreed.send_mss)) = true
-      · simp only [hc, ↓reduceIte]
-      · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+    change (if (stOn && _) = true then _ else _) = _
+    dsimp only [p2]
+    split <;> rfl
   have hw'' : conn.Timers.settle (TcpEffect.holdTimers row1 room now) =
       ok { row.incarnation.timers with persist := p2, wake := w' } := by
     rw [htimers_eq]
@@ -454,9 +447,10 @@ theorem hold_keeps_selection {B E : Type}
       have retained : (TcpEffect.holdTimers
           { row with incarnation.timers := { row.incarnation.timers with persist := persist } } room now).retransmit =
           row.incarnation.timers.retransmit := by
-        unfold TcpEffect.holdTimers
-        dsimp only
-        split <;> (try split) <;> rfl
+        rcases TcpEffect.holdTimers_cases
+            { row with incarnation.timers := { row.incarnation.timers with persist := persist } } room now with same | ⟨next, -⟩
+        · exact congrArg (·.retransmit) same
+        · exact congrArg (·.retransmit) next
       exact ⟨retained, rfl, rfl, rfl, rfl, rfl, rfl⟩
   exact go after ((TcpEffect.hold_effect bR bM eR eM row now after).mp run) rfl
 

@@ -663,7 +663,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
     ports dispatch traceAll clock.symm matched.our_syns_ws.1
     hf.generation hf.ends (Or.inl hf.state)
     (by show after.now.val = _; rw [clock, hf.now]; exact nativeAt)
-    (TcpEffect.arrive_syn_sent_timer arrival una bound.una_le_next bound.next_le_max).at_now
+    (TcpEffect.arrive_syn_sent_timer arrival state una bound.una_le_next bound.next_le_max).at_now
     hf.cold_deferred hf.reports (by show after.incarnation.retrans.negative_advice_owed = _; rw [hf.retrans])
     rowClauses est
   have repEq : afterHost.reports_owed = (base.reports_owed || row.reports.pending || after.reports.pending) := by

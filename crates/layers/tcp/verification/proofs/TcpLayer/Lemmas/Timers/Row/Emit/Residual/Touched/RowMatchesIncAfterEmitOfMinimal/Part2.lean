@@ -46,7 +46,7 @@ import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk.Kept
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.OurSynsWsAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.RetransSyncAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
@@ -561,7 +561,7 @@ theorem rowMatchesInc_after_emit_part2
   ·
     intro _ ho hmu hpu r hr
     obtain ⟨hcO, hnka⟩ := TcpLayerTopTimersBurstSent.sent_keep_alive_owed _ _ _ _ s'.clock row row'
-      s'.built _hsent ready.rto_ge ho
+      s'.built _hsent ho
     have hpu_eq : row'.incarnation.probes_unanswered = row.incarnation.probes_unanswered := by
       rw [hpost.probes_unanswered_eq]
       cases hi : row.incarnation.idle with

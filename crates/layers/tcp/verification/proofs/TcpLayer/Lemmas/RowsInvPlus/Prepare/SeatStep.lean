@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Output.Probing
 import TcpLayer.Effect.User.SynUnsent
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.SeatRow
 import TcpLayer.Lemmas.RowsInvPlus.Steps
@@ -69,7 +70,8 @@ theorem seat_syn_iss_step {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} 
     le_rfl past finUnsent (by rw [← atClock]) clauses wf fresh
   refine ⟨seatedInv, fun s' update reports advice => ?_⟩
   obtain ⟨rel', rows', notBefore', due'⟩ := TcpLayerTopTimersTickFrame.rel_of_slot_update_observed_unreopened
-    (hdtw := fun _ far _ _ _ => far.frame rfl rfl rfl (runs := Or.imp_left (absurd · (Nat.lt_irrefl _))))
+    (hdtw := fun _ far _ _ _ => far.frame rfl rfl rfl (runs := Or.imp_left (absurd · (Nat.lt_irrefl _)))
+      (probe := fun _ _ _ on => absurd (TcpEffect.probing_iff.mp on).2.2.1 (Nat.lt_irrefl _)))
     rel reads rows notBefore due slot update (by rw [reports]; exact id) (by rw [advice]; exact id)
     rfl (fun _ => rfl) (fun _ => rfl) rfl rfl rfl rfl rfl id
     (fun inc held matched => by

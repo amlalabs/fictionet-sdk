@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Prepare.Offer.Inputs
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.PersistMoved
 import TcpLayer.Lemmas.Timers.OfferRow.PlanRowResumed
 import TcpLayer.Lemmas.Timers.OfferRow.ResumeTotal
+import TcpLayer.Lemmas.NothingLeft.FinSent
 import TcpLayer.Lemmas.Timers.OfferRow.SlotInvWaited
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 
@@ -58,6 +59,7 @@ theorem resumed_row {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
         mem.coreconvertAsMutSelf_RunsSliceRunInst waited = ok waited ∧
       waited.owes = true ∧ waited.reset = .None ∧ waited.now = s.clock ∧
       waited.incarnation.congestion = row.incarnation.congestion ∧
+      (∀ at_, ProbePast at_ row → ProbePast at_ waited) ∧
       (∀ key micros built, plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row key micros built s.clock =
@@ -91,6 +93,7 @@ theorem resumed_row {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
     exact TcpLayerTopTimersRtoRfc.deferred_origin_time_le
       (TcpLayerTopRecoverable.entries_time_le_of_hostReads reads H.clock_inv.host_time_le matched.in_names inc
         (List.mem_of_getLast? last)) o origin
+  have past := fun at_ (past : ProbePast at_ row) => past.resumed wait
   have sooner := ((TcpEffect.resume_wait_effect _ _ _ _ _ _).mp wait).sooner
   obtain ⟨persist, wake, rfl⟩ := TcpEffect.resume_wait_shape wait
   have up := (written row).replaced (written { row with incarnation.timers := { row.timers with persist, wake } })
@@ -98,13 +101,13 @@ theorem resumed_row {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
     (back (some { row with incarnation.timers := { row.timers with persist, wake } })) i
   rw [(placed _).choose_spec.2.2] at read
   obtain rfl := Library.ok_inj read
-  refine ⟨_, settled, owes, noReset, atClock, rfl, plans, ?_, placed _, back', mutable'⟩
+  refine ⟨_, settled, owes, noReset, atClock, rfl, past, plans, ?_, placed _, back', mutable'⟩
   exact persist_moved (s := { s with rows := back (some row) }) (now := row.now) H.toRel reads rows
     notBefore due slot up le_rfl
-    (sooner.imp (congrArg fun kept : conn.Conn Bf Rn => kept.timers.persist) fun ⟨_, acked, _⟩ => acked)
+    (sooner.imp (congrArg fun kept : conn.Conn Bf Rn => kept.timers.persist) fun ⟨_, acked, _⟩ => acked) past
     (TcpLayerTopTimersOfferRow.slotInv_resume_wait
       (TcpLayerTopTimersTickSlot.slotInv_of_invs H.clock_inv H.host_queue rows.1 notBefore due slot)
-      owes noReset retry wait)
+      owes noReset retry (TcpLayerNothingLeft.fin_sent_lt_max reads rows.1 slot) wait)
 
 #print axioms resumed_row
 

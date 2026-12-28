@@ -101,7 +101,7 @@ theorem burstRowWf_mono {Bf Rn : Type}
    hwf.idle_exact, fun hft => by
      obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf.ft hft
      exact ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, le_trans a10 hle, a11, a12, a13⟩,
-   le_trans hwf.now_le hle, hwf.rto_cap, hwf.syn_unheld⟩
+   le_trans hwf.now_le hle, hwf.rto_cap, hwf.syn_unheld, hwf.syn_una⟩
 
 /-- The row's first SYN is not still to be seated (`user.Conn.syn_unsent` is
 false, user.rs): `plan_row` seats the ISS of a row whose ISN is due before it
@@ -123,7 +123,8 @@ def DeniedRetransmission {B E : Type}
       incarnation.congestion.cwnd := gate.incarnation.congestion.cwnd
       incarnation.cc := gate.incarnation.cc } = gate ∧
     plan.seq < gate.send.max ∧
-    ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true ∧
+    ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8) ||
+      TcpEffect.probing gate) = true ∧
     arrive.Conn.retransmission_allowed iR iM eR eM gate plan.flags at_ = ok false ∧
     ({ gate with incarnation.timers := prepared.incarnation.timers } :
       conn.Conn B E) = prepared ∧
@@ -459,7 +460,8 @@ theorem idle_due_preserves_wf {B E : Type}
         ft := ?_
         now_le := ?_
         rto_cap := ?_
-        syn_unheld := ?_ }, ?_, ?_, ?_, ?_⟩
+        syn_unheld := ?_
+        syn_una := ?_ }, ?_, ?_, ?_, ?_⟩
       · rw [stateSame, kaSetting]
         exact hwf.ka_ms_ok
       · rw [stateSame, utSetting]
@@ -497,6 +499,8 @@ theorem idle_due_preserves_wf {B E : Type}
         exact hwf.rto_cap
       · rw [stateSame, ecnSame]
         exact hwf.syn_unheld
+      · rw [stateSame, sendSame]
+        exact hwf.syn_una
       · intro _
         rw [stateSame]
         exact hft
@@ -522,7 +526,7 @@ theorem retransmit_timeout_idle_ok {B E : Type}
     (h9 : c_res.incarnation.send.max = row.incarnation.send.max)
     (h10 : c_res.incarnation.send.window = row.incarnation.send.window)
     (h11 : c_res.settings.user_timeout_ms = row.settings.user_timeout_ms)
-    (h12 : c_res.incarnation.probe_answered = row.incarnation.probe_answered)
+    (h12 : TcpEffect.resendAnswered c_res = TcpEffect.resendAnswered row)
     (h13 : TcpEffect.undeliveredSince c_res = TcpEffect.undeliveredSince row)
     (hho_same : TcpEffect.halfOpenPassive c_res = TcpEffect.halfOpenPassive row)
     (hno_ho : TcpEffect.halfOpenPassive row = false ∨ row.settings.user_timeout_ms = seq.FAR) :
@@ -574,7 +578,8 @@ theorem stopped_burst_wf {B E : Type}
     ft := fun h => (noTuple h).elim
     now_le := clock
     rto_cap := fun h => (noTuple h).elim
-    syn_unheld := fun syn => (noTuple (by rw [syn]; trivial)).elim }
+    syn_unheld := fun syn => (noTuple (by rw [syn]; trivial)).elim
+    syn_una := fun syn => (noTuple (by rw [syn]; trivial)).elim }
   rcases state with st | st <;> simp [keepAliveDeadline, userTimeoutDeadline, st, ka, ut]
 
 /-- The deferred first retry keeps the sender and reinstalls exact idle deadlines. The row that backs off is the
@@ -740,8 +745,10 @@ theorem waiting_backoff_preserves_wf {B E : Type}
       TcpEffect.resendUntil_congr retxSame rfl
     have hwait : TcpEffect.undelivered armed = TcpEffect.undelivered pending := rfl
     have since : TcpEffect.undeliveredSince armed = TcpEffect.undeliveredSince pending := rfl
+    have hprobing : TcpEffect.probing armed = TcpEffect.probing pending := rfl
+    have hanswered : TcpEffect.resendAnswered armed = TcpEffect.resendAnswered pending := rfl
     unfold userTimeoutDeadline
-    simp only [armed, conn.Conn.timers, hho, hleft, huntil, hwait, since]
+    rw [hho, hleft, huntil, hwait, since, hprobing, hanswered]
   have idleOk : IdleDeadlineOk armed := by
     refine ⟨idleRead, ?_, ?_, ?_, fun _ => iss⟩
     · rw [kaDeadline_eq_keepAliveDeadline]
@@ -774,7 +781,8 @@ theorem waiting_backoff_preserves_wf {B E : Type}
       floor, kaFrom, idleOk, checksum, loss⟩
     now_le := wf.now_le
     rto_cap := fun _ => capNext
-    syn_unheld := wf.syn_unheld }, (fun h => (active h).elim), rfl, rfl, fun flight =>
+    syn_unheld := wf.syn_unheld
+    syn_una := wf.syn_una }, (fun h => (active h).elim), rfl, rfl, fun flight =>
       ⟨flight.bounds.of_cancel_retry, EmptyFlightBeforeSyn.of_frame flight.beforeSyn rfl rfl rfl (Nat.zero_le _)⟩⟩
 
 section HostBurst

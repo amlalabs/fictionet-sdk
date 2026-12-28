@@ -38,6 +38,7 @@ import TcpLayer.Effect.Output.RestartAfterIdle
 import TcpLayer.Lemmas.Timers.ColdWalk.Keeps
 import TcpLayer.Lemmas.Timers.ColdWalk.OfferFrame
 import TcpLayer.Lemmas.NoHangs.Deferred.PlanRowColdOwes
+import TcpLayer.Effect.Output.Probing
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -270,7 +271,7 @@ private theorem plan_row_result_live {B E : Type}
           obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
           exact Or.inr (Or.inl ⟨rfl, clockOk, live, seated⟩)
       split at run
-      · simp only [lift, bind_ok] at run
+      · simp only [lift, bind_ok, TcpEffect.probing_eq] at run
         split at run
         · obtain ⟨allow, _, run⟩ := bind_ok_inv run
           cases allow with

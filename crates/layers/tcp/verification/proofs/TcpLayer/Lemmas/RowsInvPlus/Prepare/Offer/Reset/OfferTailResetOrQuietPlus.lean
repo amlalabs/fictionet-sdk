@@ -54,7 +54,6 @@ open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   AwaitedFresh SynRecvMaxLe)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
@@ -502,7 +501,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
               closed := (fun _ => ⟨by simp [r2], htim, hcm⟩)
               listener := (fun hl => by cases hl)
               connected := (fun hf => False.elim hf)
-              unconnected_empty := fun _ => hwf.unconnected_empty.closed hclosed }
+              unconnected_empty := fun _ => hwf.unconnected_empty (by rw [hclosed]; exact id) }
         · have hwf := hRows.slot_wf j r' hs0
           have hli := hwf.listener
           have hft := hwf.connected
@@ -561,13 +560,20 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact hnb.idle_positive_and_eligible j r0 hs0 hne
-        · simpa [r2, hclosed, IdleEligibleOrUserTimeoutActive, TcpEffect.undelivered] using hnb.idle_positive_and_eligible j r0 hs0 hne
+        · obtain ⟨⟨_, live⟩, _⟩ := hnb.idle_positive_and_eligible j r0 hs0 hne
+          rcases live with ⟨_, _, _, live, _⟩ | ⟨_, _, live, _⟩ <;> simp [hclosed, HasFourTuple] at live
       idle_deadlines_exact := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact hnb.idle_deadlines_exact j r0 hs0
-        · simpa [KaOwedDue, TcpEffect.KeepAliveEligible, r2, hclosed, TcpLayerTopInv.keepAliveDeadline, TcpLayerTopInv.userTimeoutDeadline] using
-            hnb.idle_deadlines_exact j r0 hs0
+        · obtain ⟨first, unasked, off, on, due⟩ := hnb.idle_deadlines_exact j r0 hs0
+          have none_ : ∀ r : conn.Conn Bf Rn, r.state = .Closed →
+              keepAliveDeadline r = seq.FAR.val ∧ userTimeoutDeadline r = seq.FAR.val := fun r closed => by
+            simp [keepAliveDeadline, userTimeoutDeadline, closed]
+          refine ⟨first, unasked, off, fun active => ?_, due.frame rfl rfl rfl rfl rfl rfl rfl le_rfl
+            (ready := fun _ ready => by rcases ready.1 with state | state | state <;> cases state)⟩
+          exact ⟨((on active).1.trans (none_ _ hclosed).1).trans (none_ _ rfl).1.symm,
+            ((on active).2.trans (none_ _ hclosed).2).trans (none_ _ rfl).2.symm⟩
       rtt_min_floor := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hnb.rtt_min_floor j r0 hs0

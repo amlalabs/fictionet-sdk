@@ -203,6 +203,13 @@ theorem rmi_snoc_status_or_setting
       | user _ c => cases c <;> cases hent_eq; rfl
       | _ => cases hent_eq
     rw [← het]; exact hinc_time_le ent hent_mem
+  have reportsBefore (advised : row'.retrans.r1_advised = true)
+      (on : reportsOn tcpEndpointConfig (entries inc.log ++ [.user t uc]) = true) :
+      reportsOn tcpEndpointConfig (entries inc.log) = true := by
+    have set : row'.settings.reports = conn.ReportSwitch.On := by
+      have := hset_new.2.2.2.2.2.2.1; rw [on] at this
+      cases he : row'.settings.reports <;> simp [he] at this ⊢
+    rw [hrm.settings_sync.2.2.2.2.2.2.1, hstep.r1_adv_reports advised set]
   refine TcpLayerTopFrame.rowMatchesInc_frame_extendLast hrm
     (TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot) TcpLayerTopStatusSetFrame.statusSetChanged
     (TcpLayerTopStatusSetFrame.statusSet_parts_same hstep hnow_ge)
@@ -359,7 +366,10 @@ theorem rmi_snoc_status_or_setting
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .alive_sync
     exact fun hft => by
         obtain ⟨a1, a2, a3, a4, a5⟩ := hrm.alive_sync (hst ▸ hft)
-        rw [hproto]
+        have none_ : TcpLayerTopLogKeepAlive.NoSegment (Entry.user (Message := Msg) t uc) :=
+          ⟨fun _ _ => nofun, fun _ _ => nofun⟩
+        have last := TcpLayerTopLogKeepAlive.lastKeepAliveTime_snoc_noSegment inc.agreed (entries inc.log) _ none_
+        rw [hproto, hent, TcpLayerTopLogKeepAlive.keepAlivesUnanswered_snoc_noSegment _ _ _ none_, last]
         refine ⟨Nat.le_trans hstep.probes_le a1, fun hon => ⟨?_, ?_, ?_⟩,
           fun live => by rw [hpres.send, hstep.probe_ans_eq]; exact a3 (hst ▸ live),
           fun live t0 ht0 => (congrArg UScalar.val hpres.last_keep_alive).trans
@@ -367,11 +377,8 @@ theorem rmi_snoc_status_or_setting
           fun eligible empty => ?_⟩
         rotate_left 3
         · obtain ⟨forgotten, moved⟩ := a5 (hst ▸ eligible) (hpres.send ▸ empty)
-          refine ⟨fun quiet => hpres.last_keep_alive.trans (forgotten ?_), fun hon => ?_⟩
-          · change lastKeepAliveTime inc.agreed inc'.proto = none at quiet
-            rw [hproto] at quiet
-            exact quiet
-          rw [hent]
+          rw [last]
+          refine ⟨fun quiet => hpres.last_keep_alive.trans (forgotten quiet), fun hon => ?_⟩
           rcases hstep.ka_from_ok hon with now | ⟨hon0, heq⟩
           · exact ⟨.user t uc, List.mem_append_right _ List.mem_cons_self, trivial, now.le⟩
           · rw [heq]; exact (moved hon0).append _
@@ -388,6 +395,14 @@ theorem rmi_snoc_status_or_setting
           · obtain ⟨x, hx, hxt⟩ := TcpLayerTopHandshakeStatusSet.lastKeepAliveTime_mem ht0
             rw [← hxt]; exact Nat.le_trans (hmem_proto_time (.sent x) hx) hle.ge
           · rw [heq]; exact (a2 hon0).2.2 t0 ht0
+  case window_probe_sync =>
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .window_probe_sync
+    dsimp only [TcpLayerTopFrame.Fld.holds]
+    rw [hent]
+    exact (hrm.window_probe_sync.row_frame (after := row') (by rw [hst]; exact fun four up => ⟨four, up⟩)
+      hpres.retrans_probes (TcpEffect.probing_frame hpres.send (congrArg (·.len) hpres.send_buffer))
+      hpres.retrans_r1_adv).quiet trivial (by unfold Shut; rw [hp]; exact id) reportsBefore
+        (fun four up => ⟨four, up⟩) fun _ on => on
   case tw_una_max =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .tw_una_max
     exact fun htw => ⟨by rw [hpres.send]; exact hrm.tw_una_max (hst ▸ htw),
@@ -426,16 +441,11 @@ theorem rmi_snoc_status_or_setting
           rw [hp0, hout]; rfl
         refine ⟨by rw [hst_eq, hpres.retrans_una]; exact r1,
           by
-            rw [TcpLayerTopInv.rtoProbeSince_snoc_keep _ _ _ _ (by intro _ _ h; cases h)
-              (by intro _ _ _ h; cases h) (by intro _ _ h; cases h) hpr_eq, hstep.retrans_probe]
+            rw [TcpLayerTopInv.rtoProbeSince_snoc_keep _ _ (.user t uc) _ (fun _ _ => nofun) (fun _ _ => nofun)
+              (fun _ _ _ => nofun) (fun _ _ => nofun) hpr_eq, hstep.retrans_probe]
             exact r3, fun hadv hrep_on => ?_⟩
         have hadv0 : row.retrans.r1_advised = true := hpres.retrans_r1_adv hadv
-        have hrep_row' : row'.settings.reports = conn.ReportSwitch.On := by
-          have := hset_new.2.2.2.2.2.2.1; rw [hrep_on] at this
-          cases he : row'.settings.reports <;> simp [he] at this ⊢
-        have hrep0 : reportsOn tcpEndpointConfig (entries inc.log) = true := by
-          rw [hrm.settings_sync.2.2.2.2.2.2.1, hstep.r1_adv_reports hadv hrep_row']
-        obtain ⟨k, tk, hss0, hreach, hget⟩ := r4 hadv0 hrep0
+        obtain ⟨k, tk, hss0, hreach, hget⟩ := r4 hadv0 (reportsBefore hadv hrep_on)
         have hklt : k < (entries inc.log).length := hss0.elim (·.1) (·.1)
         refine ⟨k, tk, TcpLayerTopRowRecovery.sameR1Stall_append_quiet _ _ [_] _ _
           (fun _ he => by

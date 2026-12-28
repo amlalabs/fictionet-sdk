@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Plan.PlanNeNothingOfUnsentPos
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Output.PlanAsk
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
@@ -106,8 +107,11 @@ private theorem plan_new_text_zero_of_empty {B E : Type}
     match run with
     | .segment .. =>
       have e := output.Planned.Segment.inj heq; rw [← e]
-    | .persist (persist_guard := hpg) .. =>
-      simp [TcpEffect.planNewTextPersistGuard] at hpg
+    | .persist (fits_ok := hf) (fits_pos := hpos) .. =>
+      have hle := (TcpLayerSegmentOut.fits_bounds bR bM eR eM row 0#u64 _ _ hf).2.2
+      have hp : 0 < _ := hpos
+      have z : (0#u64 : U64).val = 0 := rfl
+      omega
     | .keep_alive .. =>
       have e := output.Planned.Segment.inj heq; rw [← e]
     | .ack (ack_ok := ho) .. =>
@@ -138,8 +142,11 @@ private theorem plan_no_resend_zero_of_empty {B E : Type}
           out0 = .Segment plan → plan.text = 0#u64 := by
         intro out0 tr heq0
         match tr with
-        | .bare_fin .. | .keep_alive .. =>
+        | .bare_fin .. =>
           have e := output.Planned.Segment.inj heq0; rw [← e]
+        | .ask (ask_ok := hk) .. =>
+          have e := output.Planned.Segment.inj heq0; rw [← e]
+          exact (TcpEffect.plan_ask_some bR bM eR eM hk).2.2.1
         | .ack (ack_ok := ho) .. =>
           have e := output.Planned.Segment.inj heq0; rw [← e]
           exact plan_text_zero_of_plan_ack bR bM eR eM r0 (some _) _ ho rfl
@@ -153,10 +160,15 @@ private theorem plan_no_resend_zero_of_empty {B E : Type}
         out = .Segment plan → plan.text = 0#u64 := by
       intro mss tsRoom epHolds out run heq
       match run with
-      | .persist_probe (persist_guard := hpg) .. =>
-        simp [TcpEffect.planNewTxPersistGuard] at hpg
-      | .keep_alive .. =>
+      | .persist_text (fits_ok := hf) (min_ok := hm) (fits_pos := hpos) .. =>
+        have hle := (TcpLayerSegmentOut.fits_bounds bR bM eR eM r0 0#u64 _ _ hf).2.2
+        have hmv := TcpEffect.min64_val hm
+        have hp : 0 < _ := hpos
+        have z : (0#u64 : U64).val = 0 := rfl
+        omega
+      | .ask (ask_ok := hk) .. =>
         have e := output.Planned.Segment.inj heq; rw [← e]
+        exact (TcpEffect.plan_ask_some bR bM eR eM hk).2.2.1
       | .ack (ack_ok := ho) .. =>
         have e := output.Planned.Segment.inj heq; rw [← e]
         exact plan_text_zero_of_plan_ack bR bM eR eM r0 (some _) _ ho rfl
@@ -503,6 +515,7 @@ theorem idleRestart_unchanged {B E : Type} {row restarted : conn.Conn B E}
   case congestion => exact absurd (by decide : Part.congestion ∈ idleRestartChangedParts) hp
   case cubic => exact absurd (by decide : Part.cubic ∈ idleRestartChangedParts) hp
   case repair => exact hframe.repair
+  case probes => rw [hframe.eq]; exact ⟨rfl, id⟩
   all_goals
     dsimp only [Part.Same]
     try rw [hframe.eq]

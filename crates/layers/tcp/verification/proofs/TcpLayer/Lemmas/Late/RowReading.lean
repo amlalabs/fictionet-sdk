@@ -110,7 +110,8 @@ theorem log_alike_of_row (rel : TcpTopRel mem laws config key cookieKey deviceMt
     (live : ended inc.proto = false) (tcb : Uniq.tcbsOf inc ≠ [])
     {at_ : Usize} {row : conn.Conn Bf Rn} {inc₀ : Inc Msg} (active : ActiveRowInc deviceMtu mem laws s own l at_ row inc₀)
     (is_ : slotRecordId at_ row = nm) (tcb₀ : Uniq.tcbsOf inc₀ ≠ []) (same : inc₀.proto = inc.proto)
-    (scale : windowScaleSeen inc₀.proto = true → inc₀.agreed.sndShift = inc.agreed.sndShift) :
+    (scale : windowScaleSeen inc₀.proto = true → inc₀.agreed.sndShift = inc.agreed.sndShift)
+    (sends : sendStream (entries inc₀.log) = sendStream (entries inc.log)) :
     ∃ front₁ front₂ tail, entries inc₀.log = front₁ ++ tail ∧
       entries inc.log = front₂ ++ tail ∧ Uniq.Front front₁ ∧ Uniq.Front front₂ ∧
       ∀ n, SameProto inc₀.agreed inc.agreed (proj (front₁ ++ tail.take n)) (proj (front₂ ++ tail.take n)) ∧
@@ -119,8 +120,9 @@ theorem log_alike_of_row (rel : TcpTopRel mem laws config key cookieKey deviceMt
   have last := TcpLayerTopTimersFinished.getLast?_of_not_ended (reads.1 _ named).2.1 member live
   obtain ⟨-, front₁, front₂, tail, log₁, log₂, one, two, start⟩ :=
     fronts_alike rel reads₀ rows reads named active.2.2.1 last tcb₀ tcb
+  rw [log₁, log₂, SendStream.sendStream_append, SendStream.sendStream_append] at sends
   exact ⟨front₁, front₂, tail, log₁, log₂, one, two,
-    views_along (log₁ ▸ scale) (log₁ ▸ log₂ ▸ same) start⟩
+    views_along (log₁ ▸ scale) (log₁ ▸ log₂ ▸ same) (List.append_cancel_right sends) start⟩
 
 /-- The connection has a row, and `log_alike_of_row` holds of it. -/
 theorem row_log_alike (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -138,9 +140,9 @@ theorem row_log_alike (rel : TcpTopRel mem laws config key cookieKey deviceMtu s
         entries inc.log = front₂ ++ tail ∧ Uniq.Front front₁ ∧ Uniq.Front front₂ ∧
         ∀ n, SameProto inc₀.agreed inc.agreed (proj (front₁ ++ tail.take n)) (proj (front₂ ++ tail.take n)) ∧
           SameView inc₀.agreed inc.agreed (front₁ ++ tail.take n) (front₂ ++ tail.take n) := by
-  obtain ⟨at_, row, inc₀, active, rfl, four, tcb₀, same, scale, -⟩ :=
+  obtain ⟨at_, row, inc₀, active, rfl, four, tcb₀, same, scale, sends, -⟩ :=
     row_same_events rel reads₀ rows reads named member live tcb first took
   exact ⟨at_, row, inc₀, active, rfl, four, tcb₀,
-    log_alike_of_row rel reads₀ rows reads named member live tcb active rfl tcb₀ same scale⟩
+    log_alike_of_row rel reads₀ rows reads named member live tcb active rfl tcb₀ same scale sends⟩
 
 end TcpLayerLate

@@ -33,7 +33,10 @@ theorem refused_kept (kept : TcpTopInvPlus mem laws config key cookieKey deviceM
     (sized : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
         (tcpCookieTags cookieKey) →
       sizeRefusalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs (toHostLog l)
-        (.unsentSeg nm pair tx more (tcpRefusalOf why) false)) :
+        (.unsentSeg nm pair tx more (tcpRefusalOf why) false))
+    (runs : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+        (tcpCookieTags cookieKey) → RowsInvPlus mem laws config key cookieKey deviceMtu s cs l →
+      nm ∈ names (toHostLog l) ∧ (tx.seg.segLen = 0 ∨ timerRuns cs (toHostLog l) nm = true)) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let ev : CallsEv Msg := .unsentSeg nm pair tx more (tcpRefusalOf why) false
     TcpTopInvPlus mem laws config key cookieKey deviceMtu s (l ++ [ev])
@@ -42,6 +45,9 @@ theorem refused_kept (kept : TcpTopInvPlus mem laws config key cookieKey deviceM
   intro r ev
   have clock := kept.clock_inv
   obtain ⟨cs, hostReads, ⟨rows, records⟩, notBefore, due⟩ := kept.witness
+  have timers : TimerRunsWhileKept cs (l ++ [ev]) :=
+    let ⟨named, timer⟩ := runs cs hostReads ⟨rows, records⟩
+    rows.timers_kept.put_off named timer
   have time : ev.time = some s.clock.val := congrArg some now_
   have times : ∀ e ∈ [ev], r.time e = some s.clock.val := fun _ member => List.mem_singleton.mp member ▸ time
   have host : toHostLog (l ++ [ev]) = toHostLog l := by simp [toHostLog_append, toHostLog, ev]
@@ -54,7 +60,8 @@ theorem refused_kept (kept : TcpTopInvPlus mem laws config key cookieKey deviceM
     cases pendingReportsFrom [] l <;> cases why <;> rfl
   have calls : Kept r tcpReading (l ++ [ev]) (h ++ [.down (.request asked), .unsent why]) :=
     kept_append_down_unsent kept.kept rfl rfl rfl rfl tells reads (owed ▸ kept.kept.allowed.2.1)
-      (reports ▸ kept.kept.allowed.2.2.1) ordered sized
+      (reports ▸ kept.kept.allowed.2.2.1) ordered
+      ⟨cs, host ▸ hostReads, timers⟩ sized
   have clock' : ClockInv mem laws config key cookieKey deviceMtu s (l ++ [ev]) := by
     refine clock.frame [.log] ?_ ?_
     · clock_same
@@ -67,7 +74,7 @@ theorem refused_kept (kept : TcpTopInvPlus mem laws config key cookieKey deviceM
     TcpLayerSizeRefusal.HostQueueInv.of_log kept.host_queue owed reports fun _ _ => List.mem_append_left _
   have back := recoverable_back_of_equiv_own (l := l) (ev := ev) (ev' := .clockTick s.clock.val) (by trivial) time
     rfl clock.clock_eq.ge rfl (fun _ _ => rfl) (fun _ => by cases why <;> rfl) fun _ _ => ⟨nofun, nofun⟩
-  have step := recordsStep_same_host_same_rows (s' := s) hostReads rows notBefore due rfl (Nat.le_refl _) rfl host back
+  have step := recordsStep_same_host_same_rows (s' := s) hostReads rows notBefore due rfl (Nat.le_refl _) rfl host back (kept := timers)
   have after : TcpTopInvPlus mem laws config key cookieKey deviceMtu s (l ++ [ev])
       (h ++ [.down (.request asked), .unsent why]) := by
     have ⟨cs', reads', rows', notBefore', due', _⟩ := step
@@ -75,7 +82,7 @@ theorem refused_kept (kept : TcpTopInvPlus mem laws config key cookieKey deviceM
       host ▸ kept.opened⟩ step records
   exact ⟨after, TcpLayerTopTimersTickShared.at_of_time_list _ times,
     TcpLayerTopRecoverable.onTime_of_rel_same_host_path clock clock' queue' hostReads rows
-      (rowsInv_same_host_same_rows rows rfl host back) host (Nat.le_refl _) (Nat.le_refl _)
+      (rowsInv_same_host_same_rows rows rfl host back (kept := timers)) host (Nat.le_refl _) (Nat.le_refl _)
       calls.allowed.2.2.2.2.1 fun _ => calls.allowed.2.2.2.2.2.2⟩
 
 end TcpLayerTopRowsInvPlusPrepare

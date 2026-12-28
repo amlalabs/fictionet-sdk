@@ -80,7 +80,7 @@ open TcpLayerTopTimersTickReturnEnded (retEntries retAll retAll_close retEntries
 open TcpLayerTopTimersTickReturnListenStep (listenOf retEvs)
 open TcpLayerTopTimersTickReturnListenLog (listenAfter)
 open TcpLayerTopTimersTickEcnShape (TickEcnRelease cong_clean_of_row ended_of_nextStart_listen)
-open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferredDue TickHeldDeferred
+open TcpLayerTopTimersTickRtoOk (TickDeferredDue TickHeldDeferred
   DeferredDeadlineDue backoffKept backoff_log_kept listen_sync_backoff ack_timer_unacked_backoff
   karn_sync_backoff)
 open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due
@@ -120,8 +120,8 @@ inductive DeferredR2Installed (mem : memory.Memory M Bf Rn Rw Ow)
       (passive : row.opened = .Passive) (ordinary : current.reopen.from_tw = false) :
       DeferredR2Installed mem after slot row now false
 
-/-- `TickRowRecords` of the tick of slot `at_` (row `row`) whose new records keep
-`RecordsInv`. -/
+/-- The event suffix and the records after the tick of slot `at_` (row `row`); the new records
+keep `RecordsInv`. -/
 def TickRowRecordsKeep (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) (s s' : Tcp M Bf Rn Rw Ow)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
@@ -137,13 +137,6 @@ def TickRowRecordsKeep (laws : TcpStorageLaws mem) (config : memory.Config)
       (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
       Machines.Calls.OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es clock.val clock.val ∧
       (RecordsInv deviceMtu laws s cs → RecordsInv deviceMtu laws s' cs')
-
-theorem TickRowRecordsKeep.records {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {clock : U64} (keep : TickRowRecordsKeep laws config key cookieKey deviceMtu s s' cs l h at_ row clock) :
-    TickRowRecords laws config key cookieKey deviceMtu s' cs l h (slotRecordId at_ row) clock := by
-  obtain ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed, _⟩ := keep
-  exact ⟨es, rel, atNow, own_of_timerMade own, cs', reads, rows, nb, due, off, timed⟩
 
 /-- A tick that leaves no connection in its slot keeps the records. -/
 theorem keep_of_gone {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -205,23 +198,31 @@ theorem ite_conn_left {P : Prop} {_ : Decidable P} (a b : conn.Conn Bf Rn) (hp :
     (if P then a else b) = a :=
   ite_eq_left hp
 
+theorem resendAnswered_ready {row rowI ready : conn.Conn Bf Rn} {now : U64} (h : DeferredReady row rowI ready now) :
+    TcpEffect.resendAnswered ready = TcpEffect.resendAnswered row :=
+  TcpEffect.resendAnswered_frame (readyRowFields_of h).probe_answered (readyRowFields_of h).send
+
+theorem rtoExpiryCount_ready {row rowI ready : conn.Conn Bf Rn} {now : U64} (h : DeferredReady row rowI ready now) :
+    rtoExpiryCount ready = rtoExpiryCount row := by
+  have rr := readyRowFields_of h
+  unfold rtoExpiryCount
+  rw [rr.send, rr.retrans, resendAnswered_ready h]
+
 /-- `R1Hit` and `R2Hit` depend only on `send`, `retrans`, `probe_answered`, `settings`,
 so they transfer freely across `DeferredReady`. -/
 theorem r2Hit_ready_iff {row rowI ready : conn.Conn Bf Rn} {now : U64}
     (h : DeferredReady row rowI ready now) :
     R2Hit ready now ↔ RtoR2Hit row now := by
   have rr := readyRowFields_of h
-  have hpa : ready.incarnation.probe_answered = row.incarnation.probe_answered := rr.probe_answered
-  unfold R2Hit RtoR2Hit rtoExpiryCount
-  rw [rr.send, rr.retrans, hpa, rr.settings]
+  unfold R2Hit RtoR2Hit
+  rw [rtoExpiryCount_ready h, resendAnswered_ready h, rr.send, rr.retrans, rr.settings]
 
 theorem r1Hit_ready_iff {row rowI ready : conn.Conn Bf Rn} {now : U64}
     (h : DeferredReady row rowI ready now) :
     R1Hit ready now ↔ RtoR1Due row now := by
   have rr := readyRowFields_of h
-  have hpa : ready.incarnation.probe_answered = row.incarnation.probe_answered := rr.probe_answered
-  unfold R1Hit RtoR1Due rtoExpiryCount
-  rw [rr.send, rr.retrans, hpa]
+  unfold R1Hit RtoR1Due
+  rw [rtoExpiryCount_ready h, resendAnswered_ready h, rr.send, rr.retrans]
 
 /-- `tick_premises` for `ready` directly from `SlotInv` on `row`. -/
 theorem ready_retransmit_premises

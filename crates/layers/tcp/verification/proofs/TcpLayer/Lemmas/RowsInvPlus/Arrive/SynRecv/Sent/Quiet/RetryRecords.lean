@@ -151,9 +151,7 @@ theorem rowReads_synRecv_retry {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x :
     exact challengeSync_of_append (row' := c') old.challenge_sync rfl hle rfl
   case probe_sync =>
     exact probeSync_of_same old.probe_sync rfl rfl rfl (by
-      unfold effProbeAny
-      rw [hag, hproto, TcpProtoSpec.Progress.withPrefix_append, List.any_append]
-      simp)
+      rw [hag, hproto, TcpLayerTopRowReads.effProbeSent_snoc_received_quiet _ _ _ (by simp [hne])])
   case crossing_taken =>
     exact crossingTaken_of_same old.crossing_taken rfl rfl (by rw [hours])
       (by rw [hpeers]; exact id)

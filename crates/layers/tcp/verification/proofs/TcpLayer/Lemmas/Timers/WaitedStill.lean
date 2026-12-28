@@ -22,6 +22,8 @@ theorem waitedRow_still {row after : conn.Conn B E} (still : TcpEffect.waitedRow
     (send : after.incarnation.send = row.incarnation.send) (text : after.send_buffer.len = row.send_buffer.len)
     (now : after.now = row.now) (rto : after.incarnation.rtt.rto = row.incarnation.rtt.rto)
     (handoff : after.incarnation.retrans.first_handoff = row.incarnation.retrans.first_handoff)
+    (unprobed : after.incarnation.retrans.probe_ms = row.incarnation.retrans.probe_ms)
+    (unowed : after.incarnation.retrans.probe_owed = row.incarnation.retrans.probe_owed)
     (persist : after.incarnation.timers.persist = row.incarnation.timers.persist) :
     TcpEffect.waitedRow after = after := by
   have at_ : TcpEffect.persistFrom after after.now = TcpEffect.persistFrom row row.now := by
@@ -40,12 +42,14 @@ theorem waitedRow_still {row after : conn.Conn B E} (still : TcpEffect.waitedRow
   rw [handoff]
   split at rowTimers
   · refine (TcpEffect.waitTimersFrom_cases after after.now).resolve_right fun moved => ?_
-    obtain ⟨settled, acked, waiting, sooner, -⟩ := moved
+    obtain ⟨settled, none_, owed, acked, waiting, sooner, -⟩ := moved
     rw [send] at settled acked
+    rw [unprobed] at none_
+    rw [unowed] at owed
     rw [waits] at waiting
     rw [at_, persist] at sooner
     unfold TcpEffect.waitTimersFrom at rowTimers
-    rw [ite_eq_left ⟨settled, acked, waiting, sooner⟩] at rowTimers
+    rw [ite_eq_left ⟨settled, none_, owed, acked, waiting, sooner⟩] at rowTimers
     have moved : TcpEffect.persistFrom row row.now = row.incarnation.timers.persist :=
       congrArg conn.Timers.persist rowTimers
     rw [moved] at sooner

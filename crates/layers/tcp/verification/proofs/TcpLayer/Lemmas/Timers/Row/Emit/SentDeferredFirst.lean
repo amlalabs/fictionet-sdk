@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.Emit.Sent.Handoff
+import TcpLayer.Lemmas.Emit.Sent.HandoffCleared
 import TcpLayer.Lemmas.Timers.Row.Emit.SentTimersPast
 
 /-! # After a send a first segment waits for the link only with nothing in flight -/

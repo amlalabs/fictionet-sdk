@@ -148,7 +148,7 @@ private theorem tick_at (H : TcpTopInvPlus mem laws config key cookieKey deviceM
     cases Library.ok_inj (readMut'.symm.trans readMut)
     obtain ⟨⟨_, _, _, _, frame, _, _⟩, es, rel, atNow, -, cs', reads', rows', notBefore', due', -, onTime⟩ :=
       tick_row_due_records_plus H.toRel reads rows notBefore due slot taken tickDue
-        (rows.2.records at_ row slot).orphan_deadline receipt
+        (rows.2.records at_ row slot).orphan_deadline fun _ => receipt
     refine ⟨ticked.reports.pending, ticked.incarnation.retrans.negative_advice_owed, ticked, es, ?_, ?_⟩
     · rw [ite_eq_left wake, TcpEffect.tick_if_not_deferred_eq, ite_eq_left runs, tick, bind_ok]
     · rw [Bool.or_comm s.reports_owed, Bool.or_comm s.advice_owed]

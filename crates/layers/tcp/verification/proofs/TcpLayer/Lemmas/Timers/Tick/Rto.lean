@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Output.ProbeStep
 import TcpLayer.Lemmas.Timers.Waits
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -29,6 +30,8 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.TickIfNotDeferred
 import TcpLayer.Effect.Output.Tick
+import TcpLayer.Effect.Output.Probing
+import TcpLayer.Lemmas.Data.Tick.ProbeTimeoutSpec
 
 /-! # Phase 4 `output.Conn.tick` specification (`TcpLayerTopTimersTickRto`)
 
@@ -299,9 +302,26 @@ theorem output_tick_spec {B E : Type}
                 wake_t'.val = min row2.incarnation.timers.retransmit.val
                   (min ack_t'.val (min row2.incarnation.timers.time_wait.val
                     (min persist_t'.val row2.incarnation.timers.idle.val))) ∧
-                row' = { row2 with
-                  incarnation.ack_owed := ack_owed',
-                  incarnation.timers := { row2.incarnation.timers with ack := ack_t', persist := persist_t', wake := wake_t' } })) := by
+                ((row2.incarnation.timers.persist.val ≤ now.val ∧
+                    row2.incarnation.timers.persist.val < seq.FAR.val →
+                    TcpEffect.probing
+                      { row2 with
+                        incarnation.ack_owed := ack_owed',
+                        incarnation.timers := { row2.incarnation.timers with ack := ack_t' } } = false) →
+                  row' = { row2 with
+                    incarnation.ack_owed := ack_owed',
+                    incarnation.timers := { row2.incarnation.timers with ack := ack_t', persist := persist_t', wake := wake_t' } }) ∧
+                (row2.incarnation.timers.persist.val ≤ now.val ∧
+                    row2.incarnation.timers.persist.val < seq.FAR.val →
+                  TcpEffect.probing
+                    { row2 with
+                      incarnation.ack_owed := ack_owed',
+                      incarnation.timers := { row2.incarnation.timers with ack := ack_t' } } = true →
+                  TcpEffect.ProbingTail bR bM eR eM
+                    { row2 with
+                      incarnation.ack_owed := ack_owed',
+                      incarnation.timers := { row2.incarnation.timers with ack := ack_t' } }
+                    now row'))) := by
   dsimp only
   set now' : U64 := if row.now.val < now.val then now else row.now
   have hnow_eq : TcpEffect.tickClock row now = now' := by
@@ -609,19 +629,56 @@ theorem output_tick_spec {B E : Type}
             ok { row2.incarnation.timers with ack := ack_t', persist := persist_t', wake := wake_t' } := by
           rw [hpers_eq, hack_t_eq]
           exact hwake
-        have htail_run : TcpEffect.TickTailRun bR bM eR eM row2 now
-            { row2 with
-              incarnation.ack_owed := ack_owed',
-              incarnation.timers := { row2.incarnation.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } := by
-          have hrow_eq : TcpEffect.tickTailRow row2 ackDue
-              { row2.incarnation.timers with ack := ack_t', persist := persist_t', wake := wake_t' } =
-              { row2 with
-                incarnation.ack_owed := ack_owed',
-                incarnation.timers := { row2.incarnation.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } := by
-            unfold TcpEffect.tickTailRow
-            rw [hack_owed_eq]
-          rw [← hrow_eq]
-          exact .mk hack_due_ok hpers_due_ok hu' hwake'
+        -- The row the delayed-ACK update hands to `unsent`, `probing` and `probe_timeout`.
+        set acked : conn.Conn B E := { row2 with
+          incarnation.ack_owed := ack_owed',
+          incarnation.timers := { row2.incarnation.timers with ack := ack_t' } } with hacked
+        set kept : conn.Conn B E := { row2 with
+          incarnation.ack_owed := ack_owed',
+          incarnation.timers := { row2.incarnation.timers with ack := ack_t', persist := persist_t', wake := wake_t' } }
+        have hkept : TcpEffect.tickTailRow row2 ackDue
+            { row2.incarnation.timers with ack := ack_t', persist := persist_t', wake := wake_t' } = kept := by
+          unfold TcpEffect.tickTailRow
+          rw [hack_owed_eq]
+        have tail : ∃ row' : conn.Conn B E, TcpEffect.TickTailRun bR bM eR eM row2 now row' ∧
+            ((row2.incarnation.timers.persist.val ≤ now.val ∧
+                row2.incarnation.timers.persist.val < seq.FAR.val →
+                TcpEffect.probing acked = false) → row' = kept) ∧
+            (row2.incarnation.timers.persist.val ≤ now.val ∧
+                row2.incarnation.timers.persist.val < seq.FAR.val →
+              TcpEffect.probing acked = true → TcpEffect.ProbingTail bR bM eR eM acked now row') := by
+          by_cases reached : row2.incarnation.timers.persist.val ≤ now.val ∧
+              row2.incarnation.timers.persist.val < seq.FAR.val
+          · have hpdT : persistDue = true := decide_eq_true reached
+            rw [hpdT] at hpers_due_ok hwake'
+            cases hprobing : TcpEffect.probing acked with
+            | false =>
+              have hpr : TcpEffect.probing (TcpEffect.tickAcked row2 ackDue) = false := by
+                rw [htick_acked_eq]; exact hprobing
+              refine ⟨kept, ?_, fun _ => rfl, fun _ h => by cases h⟩
+              rw [← hkept]
+              exact .persist_due hack_due_ok hpers_due_ok hpr hu' hwake'
+            | true =>
+              obtain ⟨out, tail⟩ := TcpLayerTopDataTick.probing_tail_ok bR bM eR eM hprobing hpers_due_ok
+              refine ⟨out, .probing hack_due_ok hpers_due_ok ?_ ?_, fun h => absurd (h reached) (by simp),
+                fun _ _ => tail⟩ <;> rw [htick_acked_eq]
+              · exact hprobing
+              · exact tail
+          · have hpdF : persistDue = false := decide_eq_false reached
+            rw [hpdF] at hpers_due_ok
+            have hpkeep : persist_t' = row2.incarnation.timers.persist := by
+              dsimp only [persist_t']
+              rw [ite_eq_right (fun h => reached h.1)]
+            have hsettle : conn.Timers.settle
+                { row2.incarnation.timers with ack := TcpEffect.tickAckTimer row2 ackDue } =
+                ok { row2.incarnation.timers with ack := ack_t', persist := persist_t', wake := wake_t' } := by
+              rw [hack_t_eq, hpkeep]
+              rw [hpkeep] at hwake
+              exact hwake
+            refine ⟨kept, ?_, fun _ => rfl, fun h => absurd h reached⟩
+            rw [← hkept]
+            exact .not_due hack_due_ok hpers_due_ok hsettle
+        obtain ⟨row', htail_run, hkeptRow, hprobeRow⟩ := tail
         have hack_s :
             (if row2.incarnation.timers.ack.val ≤ now.val ∧ row2.incarnation.timers.ack.val < seq.FAR.val
              then ack_owed' = true ∧ ack_t' = seq.FAR
@@ -641,15 +698,13 @@ theorem output_tick_spec {B E : Type}
                row2.incarnation.state = .SynSent ∨ row2.incarnation.state = .SynReceived)
           · rw [ite_eq_left h]; dsimp only [persist_t']; rw [ite_eq_left h]
           · rw [ite_eq_right h]; dsimp only [persist_t']; rw [ite_eq_right h]
-        refine ⟨{ row2 with
-            incarnation.ack_owed := ack_owed',
-            incarnation.timers := { row2.incarnation.timers with ack := ack_t', persist := persist_t', wake := wake_t' } },
+        refine ⟨row',
           (TcpEffect.tick_effect bR bM eR eM row now _).mpr
             (.timers htw_f hw not_orphan hidle_eq' hretrans_run htail_run),
           fun h => absurd hw h.1, fun h => absurd h htw, fun h => (orphan h.2.2).elim,
           fun _ => ⟨false, row1, hidle_eq, (fun h => by cases h),
             (fun _ => ⟨row2, hrow2_spec, ack_owed', ack_t', persist_t', wake_t',
-              hack_s, hpers_s, hwakev, rfl⟩)⟩⟩
+              hack_s, hpers_s, hwakev, hkeptRow, hprobeRow⟩)⟩⟩
   · have wakeFalse : TcpEffect.tickWakeDue row now = false := Bool.eq_false_iff.mpr hw
     exact ⟨row0, TcpEffect.tick_of_run bR bM eR eM (hclocked_eq ▸ .quiet htw_f wakeFalse),
       fun _ => rfl, fun h => (htw h).elim, fun h => (hw h.1).elim, fun h => (hw h.1).elim⟩

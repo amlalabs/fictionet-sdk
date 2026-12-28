@@ -64,8 +64,8 @@ theorem PreparedRowReady.path_mss {c : conn.Conn B E} {built : output.Built} {le
     PreparedRowReady iR iM eR eM { c with incarnation.send_cold.path_mss := p } built len where
   len_eq := ready.len_eq
   built_ok := by rw [build_path_mss]; exact ready.built_ok
-  plan_facts := ⟨ready.plan_facts.seq_ge_una_or_ka, ready.plan_facts.seq_le_max,
-    ready.plan_facts.progress, ready.plan_facts.ka_exact⟩
+  plan_facts := ⟨ready.plan_facts.seq_ge_iss_or_asks, ready.plan_facts.seq_le_max,
+    ready.plan_facts.progress, ready.plan_facts.asks⟩
   cold_tx_sound := ready.cold_tx_sound
   tx_ok := ready.tx_ok
   iss_una := ready.iss_una
@@ -139,8 +139,8 @@ theorem PreparedRowReady.resolution_fields {c : conn.Conn B E} {built : output.B
     PreparedRowReady iR iM eR eM { c with incarnation.wait_v6 := p, incarnation.soft_error := soft, changed, reports } built len where
   len_eq := ready.len_eq
   built_ok := by rw [build_resolution_fields]; exact ready.built_ok
-  plan_facts := ⟨ready.plan_facts.seq_ge_una_or_ka, ready.plan_facts.seq_le_max,
-    ready.plan_facts.progress, ready.plan_facts.ka_exact⟩
+  plan_facts := ⟨ready.plan_facts.seq_ge_iss_or_asks, ready.plan_facts.seq_le_max,
+    ready.plan_facts.progress, ready.plan_facts.asks⟩
   cold_tx_sound := ready.cold_tx_sound
   tx_ok := ready.tx_ok
   iss_una := ready.iss_una

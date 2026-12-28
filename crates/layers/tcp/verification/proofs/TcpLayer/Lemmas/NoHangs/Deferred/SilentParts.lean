@@ -1,5 +1,5 @@
-import TcpLayer.Lemmas.NoHangs.Deferred.MarkedIdle
-import TcpLayer.Lemmas.NoHangs.Measure
+import TcpLayer.Lemmas.NoHangs.Deferred.MarkedProbes
+import TcpLayer.Lemmas.NoHangs.Prepare.Weight
 import TcpLayer.Lemmas.NoHangs.Deferred.PlanRowColdOwes
 import TcpLayer.Lemmas.Timers.Chosen
 import TcpLayer.Effect.Tcp.Constants
@@ -95,19 +95,27 @@ theorem rowSilent_deferRow_lt {B E : Type} {now : U64} (e : Nat) (c armed : conn
     rowSilent e true (deferRow armed) < rowSilent e true c := by
   have hsame : probeAnsBit (deferRow armed) = probeAnsBit c ∧
       resetBit (deferRow armed) = resetBit c ∧
-      flightPart e true (deferRow armed) = flightPart e true c ∧
+      flightPart e true (deferRow armed) ≤ flightPart e true c ∧
       (deferRow armed).owes = false ∧
       (deferRow armed).incarnation.cold_mask = c.incarnation.cold_mask ||| conn.COLD_DEFERRED := by
-    rcases armFields with rfl | ⟨_, _, _, _, _, _, _, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    have ask := deferRow_ask_le (e := e) armFields
+    rcases Or.imp_left Eq.symm armFields with rfl | ⟨_, _, rfl⟩ <;>
+    · refine ⟨rfl, rfl, ?_, rfl, rfl⟩
+      rw [flightPart_eq, flightPart_eq]
+      change (if sends c then _ else 0) ≤ _
+      split
+      · exact Nat.add_le_add_right (Nat.add_le_add_right (Nat.add_le_add_left (Nat.mul_le_mul_left 2 ask) _) _) _
+      · exact le_rfl
   obtain ⟨hp, hr, hf, howes, hmask⟩ := hsame
   have hcold : coldAt true (deferRow armed) = true := by
     simp only [coldAt, Bool.true_and, decide_eq_true_eq]
     rw [hmask]
     exact cold_bit_or _
   have hmarked : rowSilent e true (deferRow armed) =
-      8 * reachedAt (deferRow armed).incarnation.timers.idle e + 8 * probeAnsBit c + 4 * resetBit c + flightPart e true c := by
+      8 * reachedAt (deferRow armed).incarnation.timers.idle e + 8 * probeAnsBit c + 4 * resetBit c +
+        flightPart e true (deferRow armed) := by
     unfold rowSilent
-    rw [hcold, howes, hp, hr, hf]
+    rw [hcold, howes, hp, hr]
     simp [tickingAt]
   rw [hmarked]
   unfold rowSilent

@@ -25,25 +25,26 @@ import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.Frame.Trans
+import TcpLayer.Lemmas.Log.KeepAliveNoSegment
 import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.ClosuresKeptOne
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Timers.Reset.ProbePutOff
 import TcpLayer.Lemmas.Timers.Tick.LogParts
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Log.ReleasedIn
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 
-/-! # TcpLayerTopRowsInvPlusPrepare: the observers after a lowerDeferred entry -/
+/-! # The row and its log after the layer below puts a segment off -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
-open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
@@ -177,11 +178,11 @@ private theorem cong_sync_snoc_lowerDeferred
 open TcpLayerTopFrame in
 private theorem ecn_sync_snoc_lowerDeferred
     {mid : List (CallsEv Msg)} {nm : Nat} {marked : conn.Conn Bf Rn} {inc : Inc Msg}
-    {t : Nat} {y : UInt32} {syn : Bool}
+    {t : Nat} {y : UInt32} {syn : Bool} (now : U64)
     (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) mid nm marked inc)
     (l' : List (CallsEv Msg)) :
     let entry : Entry Msg := .lowerDeferred t y syn
-    Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm marked
+    Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm (TcpEffect.armDeferredRow marked now)
       (Inc.appendOwn inc [.entry entry]) := by
   intro entry
   dsimp only [TcpLayerTopFrame.Fld.holds]
@@ -229,7 +230,7 @@ private theorem ecn_sync_snoc_lowerDeferred
   refine ⟨hh, ?_⟩
   rw [hag2, htr', rtoAtReaction_snoc_nonReaction_ld tcpEndpointConfig.rto inc.agreed
     (entries inc.log) entry rfl hilt]
-  exact hrto_le
+  exact ⟨hrto_le.1.trans (by exact_mod_cast (congrArg UScalar.val (TcpEffect.armDeferredDeadline_held now hh)).ge), hrto_le.2⟩
 
 private theorem cubic_sync_snoc_lowerDeferred {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : rowCubicSync row inc) (t : Nat) (y : UInt32) (syn : Bool) :
@@ -254,22 +255,28 @@ private theorem cubic_sync_snoc_lowerDeferred {row : conn.Conn Bf Rn} {inc : Inc
   rw [protocol, bounds, agreed]
   exact h four live active
 
+private theorem lowerDeferred_noSegment (t : Nat) (y : UInt32) (syn : Bool) :
+    TcpLayerTopLogKeepAlive.NoSegment (.lowerDeferred t y syn : Entry Msg) :=
+  ⟨fun _ _ => nofun, fun _ _ => nofun⟩
+
 open TcpLayerTopFrame in
-/-- `RowMatchesInc` preservation across appending `.lowerDeferred t y syn` on an unchanged
-four-tuple idle row (`marked.send.una = marked.send.max`), proved via `rowMatchesInc_frame` + `frame_rest`. -/
-theorem rmi_snoc_lowerDeferred     {mid : List (CallsEv Msg)} {nm : Nat} {marked : conn.Conn Bf Rn} {inc : Inc Msg}
-    (t : Nat) (y : UInt32) (syn : Bool)
+/-- The row whose timer or count starts (`armDeferredRow`) matches the log with the segment or the probe put off
+(`lowerDeferred`). -/
+theorem rowMatches_put_off {mid : List (CallsEv Msg)} {nm : Nat} {marked : conn.Conn Bf Rn} {inc : Inc Msg}
+    {plan : output.Plan} (now : U64) (y : UInt32) (syn : Bool)
     (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) mid nm marked inc)
-    (four : HasFourTuple marked.state)
-    (issUna : marked.send.iss.val ≤ marked.send.una.val)
-    (unaMax : marked.send.una = marked.send.max)
+    (why : TcpEffect.ArmsDeferred marked plan) (early : now ≠ seq.FAR)
+    (asks : Shut inc.agreed (entries inc.log) →
+      TcpEffect.probing marked = true ∧ windowWaits inc.agreed (entries inc.log) = true)
+    (four : HasFourTuple marked.state) (issUna : marked.send.iss.val ≤ marked.send.una.val)
     (pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.lowerDeferred t y syn]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
-    let entry : Entry Msg := .lowerDeferred t y syn
+      (entries inc.log ++ [.lowerDeferred now.val y syn]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
+    let entry : Entry Msg := .lowerDeferred now.val y syn
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry entry⟩)
     let inc2 := TcpLayerTopFrame.Inc.appendOwn inc [.entry entry]
-    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (mid ++ [ev]) nm marked inc2 := by
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (mid ++ [ev]) nm (TcpEffect.armDeferredRow marked now) inc2 := by
   intro entry ev
+  have unaMax : marked.send.una = marked.send.max := why.empty.symm
   dsimp only
   have hag2 : (Inc.appendOwn inc [.entry entry]).agreed = inc.agreed := rfl
   have hst2 : (Inc.appendOwn inc [.entry entry]).start = inc.start := rfl
@@ -309,15 +316,20 @@ theorem rmi_snoc_lowerDeferred     {mid : List (CallsEv Msg)} {nm : Nat} {marked
     exact TcpLayerTopRecoverable.awaitsAt_snoc nm nm ⟨some inc.pair, none, .entry entry⟩ (toHostLog mid) rfl
   refine rowMatchesInc_frame hm
     (fun _ => ⟨issUna, by rw [unaMax], by rw [unaMax]; simp⟩)
-    [] (fun p _ => p.same_refl marked)
+    [.retransState, .timersRetransmit, .retrySince, .probes]
+    (fun p same => by cases p <;> first
+      | exact absurd (by decide) same
+      | rfl
+      | exact Nat.le_refl _
+      | ((repeat' apply And.intro) <;> rfl))
     [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns, .stateFlags,
      .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pfx, .karnF, .pathRoom,
-     .ackAllowance, .settingsRead, .ackSince, .probeLatch, .newest]
+     .ackAllowance, .settingsRead, .ackSince, .newest]
     ?_ ?_
   · intro o ho
     simp only [List.mem_cons, List.mem_nil_iff, or_false] at ho
     rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · intro n hn; rw [toHostLog_append]; exact TcpLayerTopTimersTickLogParts.names_subset_append _ _ hn
     · exact haw
     · dsimp only [Obs.Kept, keptOf]
@@ -358,7 +370,11 @@ theorem rmi_snoc_lowerDeferred     {mid : List (CallsEv Msg)} {nm : Nat} {marked
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact ⟨rfl, fun _ _ _ hs => hs⟩
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact ⟨id, fun tc' htc => ⟨tc', htc, rfl, rfl, rfl, rfl⟩⟩
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact ⟨rfl, rfl⟩
-    · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact ⟨rfl, rfl, rfl⟩
+    · have none := lowerDeferred_noSegment now.val y syn
+      dsimp only [Obs.Kept, keptOf]
+      rw [hproto', htr', TcpLayerTopLogKeepAlive.keepAlivesUnanswered_snoc_noSegment _ _ _ none,
+        TcpLayerTopLogKeepAlive.lastKeepAliveTime_snoc_noSegment _ _ _ none]
+      exact ⟨rfl, rfl, rfl⟩
     · dsimp only [Obs.Kept, keptOf]; exact ⟨hrto, hwhole, hlSend⟩
     · exact ⟨[entry], htr'⟩
     · exact karn_kept_snoc (fun _ _ h => by dsimp only [entry] at h; cases h)
@@ -372,13 +388,12 @@ theorem rmi_snoc_lowerDeferred     {mid : List (CallsEv Msg)} {nm : Nat} {marked
     · dsimp only [Obs.Kept, keptOf]
       rw [htr']
       exact readSinceAck_append (by simp [AckSend, entry])
-    · dsimp only [Obs.Kept, keptOf]; rw [hproto']
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact fun _ h => h
   · frame_rest
     · dsimp only [TcpLayerTopFrame.Fld.holds]
-      intro hlis; rw [hlis] at four; exact False.elim four
+      intro (hlis : marked.state = .Listen); rw [hlis] at four; exact False.elim four
     · dsimp only [TcpLayerTopFrame.Fld.holds]
-      intro hsr hp
+      intro (hsr : marked.state = .SynReceived) hp
       have hph : phase inc.agreed (proj (entries inc.log)) ≠ .start := by
         intro hst
         rw [show proj (entries inc.log) = inc.proto from rfl, hm.phase_eq] at hst
@@ -392,10 +407,14 @@ theorem rmi_snoc_lowerDeferred     {mid : List (CallsEv Msg)} {nm : Nat} {marked
       rw [hst2, hlc, haw]
       exact hm.syn_recv_listen_carried hsr hp
     · exact cong_sync_snoc_lowerDeferred hm unaMax (mid ++ [ev])
-    · exact cubic_sync_snoc_lowerDeferred hm.cubic_sync t y syn
-    · exact ecn_sync_snoc_lowerDeferred hm (mid ++ [ev])
+    · exact cubic_sync_snoc_lowerDeferred hm.cubic_sync now.val y syn
+    · exact ecn_sync_snoc_lowerDeferred now hm (mid ++ [ev])
+    · exact fun over => absurd over why.live.2.2
+    · exact fun _ flight => absurd (congrArg UScalar.val unaMax) flight.ne
     · dsimp only [TcpLayerTopFrame.Fld.holds]
-      intro _ hlt; rw [unaMax] at hlt; exact (Nat.lt_irrefl _ hlt).elim
+      rw [htr']
+      exact TcpLayerTopTimersReset.windowProbeSync_put_off hm.window_probe_sync why early asks y syn
+    · exact fun _ _ flight => absurd (congrArg UScalar.val unaMax) flight.ne
     · exact (TcpLayerTopStreamClosed.closures_kept_one (nm := 0) (l := []) (l' := []) (e := entry) trivial)
         hm.stream_closed
     · dsimp only [TcpLayerTopFrame.Fld.holds]

@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Late.Resend
 import TcpLayer.Lemmas.Late.SameRetries
+import TcpLayer.Lemmas.Late.SameSettings
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Row.SynUnacked.FirstSynAckOwed
 import TcpLayer.Lemmas.Stream.R2Reached
@@ -92,9 +93,9 @@ theorem owes_or_stopped
     have mark := (held.first_syn_ack four).1 (.inl state) start sent
     rw [first.2, gone] at mark
     cases mark
-  · obtain ⟨-, -, -, -, -, none_, -⟩ := matched.no_pending_obl
+  · obtain ⟨-, -, -, -, -, timers, probes, -⟩ := matched.no_pending_obl
     exact .inr ⟨TcpLayerTopFrame.outstanding_una_of _ _ _ (Option.isSome_iff_exists.mpr ⟨_, iss⟩) una nxt back.out
-      (by have := wf.send_room; omega), unanswered, fun both => first ⟨both.1, both.2.2⟩, reached_, none_⟩
+      (by have := wf.send_room; omega), unanswered, fun both => first ⟨both.1, both.2.2⟩, reached_, timers, probes⟩
 
 /-- With an expiry no segment answered the wake is at once, unless R2 stopped the segment that waits or the layer below
 put the connection off. -/
@@ -111,10 +112,10 @@ theorem wake_at_expiry (inv : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws conf
   have rel := inv.toRel
   obtain ⟨own, reads₀, rows, notBefore, due⟩ := inv.witness
   have tcb := holds_of_waits rel reads₀ rows.rows reads named member live waits
-  obtain ⟨at_, row, inc₀, active, rfl, four, tcb₀, same, scale, -⟩ :=
+  obtain ⟨at_, row, inc₀, active, rfl, four, tcb₀, same, scale, sends, -⟩ :=
     row_same_events rel reads₀ rows.rows reads named member live tcb first took
   obtain ⟨front₁, front₂, tail, log₁, log₂, one, two, along⟩ :=
-    log_alike_of_row rel reads₀ rows.rows reads named member live tcb active rfl tcb₀ same scale
+    log_alike_of_row rel reads₀ rows.rows reads named member live tcb active rfl tcb₀ same scale sends
   by_cases putOff : RowPutOff s row
   · exact .inr (.inl ⟨putOff.2, at_, row, active.1, rfl, active.2.1, putOff.1⟩)
   have whole := along tail.length
@@ -127,19 +128,10 @@ theorem wake_at_expiry (inv : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws conf
       (fun answered => late (log₂ ▸ answered_alike two (fun n => (along n).1) events (log₁ ▸ answered)))
       ((whole.2.position whole.1).trans waits) with owes | stopped
   · exact .inl (((wake_row rows.rows rel.host_queue active.1 active.2.1 run).1 putOff).2 owes)
-  · have last := TcpLayerTopTimersFinished.getLast?_of_not_ended (reads.1 _ named).2.1 member live
-    have set := (Uniq.settingsNow_of_held reads₀ named (rel.opened.first _) active.2.2.1
-        (.inl (by rwa [Uniq.recordAt_tcbs (reads₀.1 _ named) active.2.2.1]))).trans
-      (Uniq.settingsNow_of_held reads named (rel.opened.first _) last
-        (.inl (by rwa [Uniq.recordAt_tcbs (reads.1 _ named) last]))).symm
-    have r2 := active.2.2.2.settings_sync.2.2.1
+  · have ⟨set, timed⟩ := settings_of_row rel reads₀ reads active named member live tcb₀ tcb
     rw [log₁, log₂] at set
-    rw [log₁] at stopped r2
+    rw [log₁] at stopped timed
     rw [log₂]
-    refine .inr (.inr (stopped_alike two along events set (fun r2' is_ => ?_) stopped))
-    rw [r2] at is_
-    split at is_
-    · cases is_
-    · exact ⟨_, _, (Option.some.inj is_).symm⟩
+    exact .inr (.inr (stopped_alike two along events set timed stopped))
 
 end TcpLayerLate

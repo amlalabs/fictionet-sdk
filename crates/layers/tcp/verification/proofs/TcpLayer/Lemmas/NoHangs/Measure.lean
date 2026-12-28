@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Output.ProbeAt
 import TcpLayer.Lemmas.NoHangs.Defs
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
@@ -254,6 +255,26 @@ def finUnsentBit {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
 theorem finUnsentBit_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : finUnsentBit row ≤ 1 := by
   unfold finUnsentBit; split <;> (try split) <;> omega
 
+/-- An ACK owed, or waiting at its timer: a window probe that becomes due takes it along. -/
+def ackBit {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
+  if row.incarnation.ack_owed = true ∨ row.incarnation.timers.ack ≠ seq.FAR then 1 else 0
+
+theorem ackBit_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : ackBit row ≤ 1 := by
+  unfold ackBit; split <;> omega
+
+/-- The row has to ask its peer: its window probe is owed, or due at `e`, or, on a row that does not probe and has
+nothing in flight, a keep-alive is owed. -/
+def askBit {Bf Rn : Type} (e : Nat) (row : conn.Conn Bf Rn) : Nat :=
+  if TcpEffect.probing row then
+    match row.incarnation.retrans.probe_owed with | .Owed => 1 | .No => reachedAt (TcpEffect.probeAt row) e
+  else if row.incarnation.send.max = row.incarnation.send.una then
+    match row.incarnation.keep_alive_owed with | .Owed => 1 | .No => 0
+  else 0
+
+theorem askBit_le {Bf Rn : Type} (e : Nat) (row : conn.Conn Bf Rn) : askBit e row ≤ 1 := by
+  unfold askBit
+  split_ifs <;> [split; split; skip] <;> first | exact reachedAt_le _ _ | decide
+
 /-- The path repair a row still owes: the octets from its repair cursor
 (`retry_at`, at least SND.UNA) to `retry_end` (at most a flight past
 SND.UNA), and the FIN when it is repaired apart. -/
@@ -295,8 +316,7 @@ def flightPart {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) : 
       | .Lost => 1 + min (row.incarnation.send.max.val -
         max row.incarnation.send.una.val row.incarnation.send_cold.rxt.val) (rowFlight row)) +
     repairPart row +
-    2 * (if row.incarnation.ack_owed then 1 else 0) +
-    2 * (match row.incarnation.keep_alive_owed with | .Owed => 1 | .No => 0) +
+    2 * ackBit row + 2 * askBit e row +
     2 * synUnsentBit row + 2 * finUnsentBit row
 
 theorem flightPart_le {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) :
@@ -323,9 +343,8 @@ theorem flightPart_le {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf
       cases row.incarnation.resend <;> simp only [] <;> omega
     have h4 := synUnsentBit_le row
     have h5 := finUnsentBit_le row
-    have h6 : (if row.incarnation.ack_owed then 1 else 0) ≤ 1 := by split <;> omega
-    have h7 : (match row.incarnation.keep_alive_owed with | .Owed => 1 | .No => 0) ≤ 1 := by
-      cases row.incarnation.keep_alive_owed <;> simp
+    have h6 := ackBit_le row
+    have h7 := askBit_le e row
     have h8 := repairPart_le row
     omega
 

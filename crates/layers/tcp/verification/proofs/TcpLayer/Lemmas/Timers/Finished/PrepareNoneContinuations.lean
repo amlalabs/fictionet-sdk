@@ -120,11 +120,11 @@ theorem prepare_none_finished_of_rel
         rw [hno_pend i row hslot] at hpt; cases hpt
     rw [hprs, hprs_nil]
   -- 3. `IncLive (IncFinishedCalls ...) (cs' nm)` for every `nm ∈ names (toHostLog (l ++ es))`
-  refine ⟨⟨cs', hR', hack_all, fun nm hnm => incLive_of_forall fun inc hinc => ?_⟩,
+  refine ⟨⟨cs', hR', hRows'.timers_kept, hack_all, fun nm hnm => incLive_of_forall fun inc hinc => ?_⟩,
     hoved_empty, hpend_empty, hRel'.clock_inv.non_decreasing,
       hRel'.kept.allowed.2.2.2.2.1, hRel'.kept.allowed.2.2.2.2.2⟩
   by_cases hact_owns : ActiveRowOwns deviceMtu mem laws s' (l ++ es) nm inc
-  · -- Active row owns `inc`: discharge all 11 conjuncts of `IncFinishedCalls`!
+  · -- Active row owns `inc`: discharge all 12 conjuncts of `IncFinishedCalls`!
     obtain ⟨i, row, hslot, hlive, hnm_eq, hmatch⟩ := hact_owns
     subst hnm_eq
     have hlast : (cs' (slotRecordId i row)).getLast? = some inc :=
@@ -261,7 +261,7 @@ theorem prepare_none_finished_of_rel
               rw [hsnd.2.1, hsnd.2.2.1]; exact bne_iff_ne.mpr hne_u
             unfold earliestOutstanding at heo_none
             simp [hsnd.1, hne_b] at heo_none
-          · rcases hne_pers with hne_p | hheld
+          · rcases hne_pers with hne_p | hheld | ⟨-, armed⟩
             · exact hne_p hpers_far
             · -- Under an ECN hold the stopped retransmission timer needs the clock near its limit.
               have hhalf : seq.FAR.val / 2 ≤ s'.clock.val := by
@@ -280,11 +280,10 @@ theorem prepare_none_finished_of_rel
               have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft,
                 Or.inr (Or.inr (Or.inr (Or.inl (by rw [hf]; intro hc; cases hc))))⟩
               exact hno_near hhalf hnw
-          · have hrto_le : row.rtt.rto.val ≤ 60000 := ((hRows'.connected hslot hft)).rto_max
-            have hhalf : seq.FAR.val / 2 ≤ s'.clock.val := by rw [seq.FAR_val] at hsat ⊢; omega
-            have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft,
+            · exact armed hret_far
+          · have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft,
               Or.inr (Or.inr (Or.inr (Or.inl (by rw [hf]; intro hc; cases hc))))⟩
-            exact hno_near hhalf hnw
+            exact hno_near hsat hnw
     -- Helper: `RetransmittedOnExpiry`
     have hretx_exp : RetransmittedOnExpiry inc.agreed (entries inc.log) := by
       intro idx t y _ _
@@ -355,18 +354,122 @@ theorem prepare_none_finished_of_rel
           · exact hne_ret hret_far
           · exact hnot_lt (by have := hwf.iss_le_una; have := hwf.una_le_next; have := hwf.next_le_max; omega)
         | _ => rw [hst] at hrp; cases hrp
-    -- Assemble all 11 conjuncts of `IncFinishedCalls`!
+    -- Helper: `ProbedOnExpiry`: on this row nothing waits for a closed window, so the log as a whole
+    -- has `windowWaits = false`: a FIN waiting means a close the row has not sent, text waiting
+    -- means bytes in the send buffer with nothing outstanding, and each leaves a timer or near work.
+    have hprobe_exp : ProbedOnExpiry inc.agreed (entries inc.log) := by
+      intro idx t hidx
+      right; left
+      refine ⟨(entries inc.log).length, (List.getElem?_eq_some_iff.mp hidx).1, Nat.le_refl _, ?_⟩
+      rw [List.take_of_length_le (Nat.le_refl _)]
+      cases hww : windowWaits inc.agreed (entries inc.log) with
+      | false => rfl
+      | true =>
+        exfalso
+        simp only [windowWaits, zeroWindowRegime, Bool.and_eq_true, Bool.or_eq_true,
+          decide_eq_true_eq] at hww
+        obtain ⟨⟨⟨hsa, -⟩, -⟩, hwait⟩ := hww
+        change (sndState inc.agreed inc.proto).synAcked = true at hsa
+        rcases hwait with hq | ⟨hcc, hfn⟩
+        swap
+        · -- The FIN waits: a close with no FIN of ours, which `hclose_fin` rules out.
+          change (ourFinSeq inc.proto).isNone = true at hfn
+          rcases hclose_fin hcc with hsome | hend
+          · rw [Option.isNone_iff_eq_none] at hfn; rw [hfn] at hsome; cases hsome
+          · rw [hmatch.not_ended] at hend; cases hend
+        -- Text waits.
+        cases hst : row.incarnation.state with
+        | Closed => exact hlive hst
+        | Listen =>
+          -- No SYN of ours: our SYN is not acknowledged.
+          have hlist := (hmatch.listen_sync hst).2.1
+          unfold listening at hlist
+          simp only [Bool.and_eq_true] at hlist
+          have hsnd := sndState_init_of_ourSyns_empty inc.agreed inc.proto hlist.2
+          rw [hsnd] at hsa; simp [SndState.init] at hsa
+        | SynSent =>
+          -- SND.UNA is the ISS: our SYN is not acknowledged.
+          have hft : HasFourTuple row.incarnation.state := by rw [hst]; trivial
+          have hwf := (hRows'.slot_wf i row hslot).connected hft
+          have huna_iss : row.send.una = row.send.iss :=
+            (hRows'.syn_una_iss_sync i row hslot hft).1 (Or.inl hst)
+          by_cases hlt : row.send.iss.val < row.send.max.val
+          · have hsnd := hmatch.snd_sync hft hlt
+            rw [hsnd.2.2.2.1, huna_iss] at hsa; simp at hsa
+          · have hmi : row.send.max.val = row.send.iss.val := by
+              have := hwf.iss_le_una; have := hwf.una_le_next; have := hwf.next_le_max; omega
+            have hsyns := (hmatch.unsent_syn_no_syns hft hmi).1
+            rw [sndState_init_of_ourSyns_empty inc.agreed inc.proto (by rw [hsyns]; rfl)] at hsa
+            simp [SndState.init] at hsa
+        | TimeWait =>
+          -- TIME-WAIT with its timer stopped needs the clock near its limit.
+          have hft : HasFourTuple row.incarnation.state := by rw [hst]; trivial
+          have htw_ex := (hNB'.time_wait_exact i row inc hact hst).1
+          rw [htw_far] at htw_ex
+          have hanch_le : twAnchor inc.agreed inc.proto ≤ s'.clock.val :=
+            twAnchor_le_of_all_le inc.agreed inc.proto s'.clock.val (fun e he =>
+              Uniq.proto_event_time_le hR' hRel'.clock_inv.host_time_le hnm hinc he)
+          have hmsl : TcpProtoSpec.mslMs = 120000 := rfl
+          have hhalf : seq.FAR.val / 2 ≤ s'.clock.val := by rw [seq.FAR_val] at htw_ex ⊢; omega
+          have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft, Or.inl hst⟩
+          exact hno_near hhalf hnw
+        | _ =>
+          have hft : HasFourTuple row.incarnation.state := by rw [hst]; trivial
+          have hft' : HasFourTuple row.state := hft
+          have hne_ss : row.state ≠ .SynSent := by
+            change row.incarnation.state ≠ _; rw [hst]; nofun
+          have hne_tw : row.state ≠ .TimeWait := by
+            change row.incarnation.state ≠ _; rw [hst]; nofun
+          have hwf := (hRows'.slot_wf i row hslot).connected hft
+          -- Queued text is text in the send buffer (`written_eq`).
+          have hlen : 0 < row.send_buffer.len.val := by
+            have hwr := hmatch.written_eq hft'
+            unfold queued at hq
+            omega
+          -- Nothing is outstanding: SND.UNA = SND.MAX.
+          have huna_eq : row.send.una = row.send.max := by
+            have := hwf.iss_le_una; have := hwf.una_le_next; have := hwf.next_le_max
+            by_cases hlt : row.send.iss.val < row.send.max.val
+            · have hsnd := hmatch.snd_sync hft hlt
+              by_contra hne
+              have hne_u : UInt32.ofNat row.send.una.val ≠ UInt32.ofNat row.send.max.val := by
+                intro heq
+                have hval := congrArg UInt32.toNat heq
+                simp only [UInt32.toNat_ofNat'] at hval
+                have hdiff := hwf.send_room
+                exact hne (UScalar.eq_of_val_eq (by omega))
+              have hne_b : ((sndState inc.agreed inc.proto).una !=
+                  (sndState inc.agreed inc.proto).nxt) = true := by
+                rw [hsnd.2.1, hsnd.2.2.1]; exact bne_iff_ne.mpr hne_u
+              unfold earliestOutstanding at heo_none
+              simp [hsnd.1, hne_b] at heo_none
+            · exact UScalar.eq_of_val_eq (by omega)
+          have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft,
+            Or.inr (Or.inr (Or.inl hlen))⟩
+          rcases hDue'.unsent_progress i row inc hact hft' hne_ss hlen huna_eq with
+            hrd | (hpers | hheld | ⟨-, armed⟩) | hsat
+          · exact hnr hrd
+          · exact hpers hpers_far
+          · -- Under an ECN hold the stopped retransmission timer needs the clock near its limit.
+            have hc : TcpLayerTopInv.EcnHoldClock row s'.clock :=
+              hRel'.clock_inv.row_ecn_hold_clock i row hslot
+            have hrf : row.timers.retransmit = seq.FAR := hret_far
+            exact hno_near ((hc hft' hne_tw hheld).1 hrf) hnw
+          · exact armed hret_far
+          · exact hno_near hsat hnw
+    -- Assemble all 12 conjuncts of `IncFinishedCalls`!
     exact ⟨net, hnet, het, hack_all (slotRecordId i row) hnm inc hinc, hno_owed,
       hmatch.not_pending_abort, hfin_ack, htw_la, hmatch.no_pending_obl, hclose_fin,
-      (fun hab => by rw [hmatch.no_abort_call] at hab; cases hab), hretx_exp, hact_open⟩
+      (fun hab => by rw [hmatch.no_abort_call] at hab; cases hab), hretx_exp, hprobe_exp, hact_open⟩
   · -- Closed/superseded incarnation: directly from `RowsInv.closed_inc_ended`!
     obtain ⟨net, hnet, _, het⟩ := (hR'.1 nm hnm).incOk inc hinc
-    obtain ⟨_, ⟨net0, hnet0, how, hpa, htw, hno, hcc, hab, hre, hao⟩, hrec_ack⟩ :=
+    obtain ⟨hend, ⟨net0, hnet0, how, hpa, htw, hno, hcc, hab, hre, hao⟩, hrec_ack⟩ :=
       hRows'.closed_inc_ended nm hnm inc hinc hact_owns
     have netEq : net0 = net := Option.some.inj (hnet0.symm.trans hnet)
     subst net0
     obtain ⟨hack_c, hfin_c⟩ := hrec_ack hrec
-    exact ⟨net, hnet, het, hack_c, how, hpa, hfin_c, htw, hno, hcc, hab, hre, hao⟩
+    exact ⟨net, hnet, het, hack_c, how, hpa, hfin_c, htw, hno, hcc, hab, hre,
+      fun _ _ _ => Or.inr (Or.inr hend), hao⟩
 
 /-- Once the native row walk returns no header, these are its quiet and
 finished continuations from the actual post-prepare relation. -/

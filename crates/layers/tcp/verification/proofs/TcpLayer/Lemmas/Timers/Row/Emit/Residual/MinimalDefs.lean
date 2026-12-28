@@ -133,8 +133,8 @@ theorem valid_sent_of_minimal {Bf Rn : Type}
     hsend
 
 /-- **Per-arm `SentEndpointObl` producer**:
-* on non-stream sends (`streamSend = false`, covering pure ACK and keep-alive), calls
-  `emit_sentObl_nonStream` directly (discharging 19/22 fields automatically);
+* on non-stream sends (`streamSend = false`: the keep-alive form, a keep-alive or a window
+  probe), calls `emit_sentObl_nonStream` with the probe instances `r1Probe` and `r2Probe`;
 * on stream sends (`streamSend = true`), auto-discharges `open_local_addr`, `open_source_sel`,
   `ipFields_new`, `locAddr_new`, `finAfter_new` (via `emit_finAfter_obl`), non-first-SYN
   `isn_new` (via `emit_isn_non_first_syn`), and inactive `sendUrg_new` (via
@@ -172,10 +172,11 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
       (pl.text.val = 0 ∧ row.send_buffer.len.val = 0 ∧
         textStart row ≤ row.incarnation.send.max.val))
     (hka : keepAliveForm (sndState inc.agreed inc.proto) tx.seg = true →
+      isWindowProbe inc.agreed (entries inc.log) tx.seg = false →
       (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true ∧
       (∀ r, ((rxs inc.proto).filter (fun r => r.d.action == .process)).getLast? = some r →
         r.t + (keepAliveNow tcpEndpointConfig (entries inc.log)).2 ≤ tx.t) ∧
-      ∀ tk, lastKeepAliveTime inc.agreed inc.proto = some tk →
+      ∀ tk, lastKeepAliveTime inc.agreed (entries inc.log) = some tk →
         (tk : Rat) + (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤ (tx.t : Rat))
     (hwu : bareAck inc.agreed inc.proto tx.seg = true →
       windowUpdate inc.agreed inc.proto tx.seg = true →
@@ -247,6 +248,9 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
               reached a tr y tx.t r2 = false) ∨
           probesAnswered a (proj tr) = true)
     (retryThreshold : RetryAckThresholdOk tcpEndpointConfig inc.agreed (entries inc.log) tx)
+    (r1Probe : TcpLayerTopStreamR1.R1ProbeAtSend tcpEndpointConfig inc.agreed (entries inc.log) tx)
+    (r2Probe : TcpLayerTopTimersSendEndpoint.R2ProbeAtSend tcpEndpointConfig inc.agreed
+      (entries inc.log) tx)
     (hretx_tim : TcpLayerTopTimersSendEndpoint.RetxTimingAtSend
       tcpEndpointConfig.rto inc.agreed (entries inc.log) tx
       (tcpLocalConfigOf config.receive_bytes deviceMtu key).delayedPathMtuRetry)
@@ -310,10 +314,11 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
         timResend_new := htim_resend
         r1_ok := hr1_ok hs
         r2_new := fun _ => hr2
+        r2Probe_new := r2Probe
         retry_ack_threshold := retryThreshold
         keepAlive_new := hka
-        congRec_new_tim := fun i t hi ht he hc ho hp _ _ =>
-          TcpLayerTopStreamClosedTim.StreamClosed.congRec_new_tim hsc i t hi ht he hc ho hp
+        congRec_new_tim := fun i t hi ht he hc ho _ _ =>
+          TcpLayerTopStreamClosedTim.StreamClosed.congRec_new_tim hsc i t hi ht he hc ho
         congRec_new_ack := fun i r m' hi hr ha hir hln pc hpc _ _ =>
           TcpLayerTopStreamClosed.StreamClosed.congRec_new_ack hsc i r m' hi hr ha hir hln pc hpc
         congRec_new_pmtu := fun i t lim hi hp pc hpc hlt _ _ =>
@@ -335,11 +340,11 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
         ecnResp_new := fun i r m' pc hi hr hp hece he hm hpc hnr _ hd =>
           TcpLayerTopStreamClosed.StreamClosed.ecnResp_new hsc (htw_of (fun h => hd (htw_data h)))
             i r m' pc hi hr hp hece he hm hpc hnr
-        cwndRed_new_cong := fun i t c pc hi he hpc hlt hdef hect _ _ _ =>
+        cwndRed_new_cong := fun i t c pc hi he hpc hlt hdef hect _ _ =>
           TcpLayerTopStreamClosed.StreamClosed.cwndRed_new_cong hsc i t c pc hi he hpc hlt hdef hect
-        cwndRed_new_tim := fun i t hi ht he hect ho hp _ _ _ =>
-          TcpLayerTopStreamClosedTim.StreamClosed.cwndRed_new_tim hsc i t hi ht he hect ho hp
-        cwndRed_new_ece := fun i r m' pc hi hr hp hece he hm hect hpc hcw hred _ hnew _ =>
+        cwndRed_new_tim := fun i t hi ht he hect ho _ _ =>
+          TcpLayerTopStreamClosedTim.StreamClosed.cwndRed_new_tim hsc i t hi ht he hect ho
+        cwndRed_new_ece := fun i r m' pc hi hr hp hece he hm hect hpc hcw hred _ hnew =>
           TcpLayerTopStreamClosed.StreamClosed.cwndRed_new_ece hsc
             (htw_of (fun h => by rw [newData_of_data_nil (htw_data h)] at hnew; cases hnew))
             i r m' pc hi hr hp hece he hm hect hpc hcw hred
@@ -365,7 +370,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
   · have hns : streamSend inc.agreed inc.proto tx.seg = false := Bool.eq_false_iff.mpr hs
     exact emit_sentObl_nonStream (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair)
-      hns hno_rst hR1 hLR hopen_loc hno_wild hipf hlocAddr hka hwu hurg
+      hns hno_rst hR1 r1Probe r2Probe hLR hopen_loc hipf hlocAddr hka hwu hurg
 
 /-- `hfin_cursor` of an emitted segment with the FIN bit: either our SYN is
 acknowledged, or (SND.UNA = ISS) no text is queued or planned and the text start

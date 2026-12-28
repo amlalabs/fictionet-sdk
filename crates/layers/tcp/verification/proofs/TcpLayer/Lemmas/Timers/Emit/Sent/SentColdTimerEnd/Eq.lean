@@ -51,7 +51,7 @@ def sentColdTail
     then
       output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self plan prev_max «end» now
+        coreconvertAsMutESliceRunInst self plan «end» now
     else ok self
   let (e, b) ←
     match self1.incarnation.agreed.ecn with
@@ -160,11 +160,11 @@ private theorem sentColdTail_to_txRun {B E : Type}
       TcpEffect.SentColdTxRun bR bM eR eM row0 plan prev_max endSeq now out := by
   have hzwpEx : ∃ row1,
       (if row0.incarnation.send.window = 0#u64
-       then output.Conn.sent_zwp bR bM eR eM row0 plan prev_max endSeq now
+       then output.Conn.sent_zwp bR bM eR eM row0 plan endSeq now
        else ok row0) = ok row1 ∧
-      TcpEffect.SentColdZwpRun bR bM eR eM row0 plan prev_max endSeq now row1 := by
+      TcpEffect.SentColdZwpRun bR bM eR eM row0 plan endSeq now row1 := by
     by_cases hw : row0.incarnation.send.window = 0#u64
-    · have hz := sent_zwp_spec bR bM eR eM row0 plan prev_max endSeq now
+    · have hz := sent_zwp_spec bR bM eR eM row0 plan endSeq now
       refine ⟨_, ?_, TcpEffect.SentColdZwpRun.probe hw hz⟩
       simp only [hw, ↓reduceIte, hz]
     · refine ⟨row0, ?_, TcpEffect.SentColdZwpRun.open_win hw⟩

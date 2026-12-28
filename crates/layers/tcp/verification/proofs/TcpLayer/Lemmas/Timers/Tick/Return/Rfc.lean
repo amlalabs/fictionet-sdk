@@ -43,14 +43,13 @@ OPEN ... return this connection to LISTEN state"): a SYN-RECEIVED connection who
 went unacknowledged until R2 is ended by the timeout (`.closed t .toListenTimeout`), after the
 R1 negative advice (and the R1 report the first time with reports on) and the expiry.
 
-* `no_pa_of_syn_pa`, `ece_ok_of_retransmit_due`: two premises of `r2_timeout_close_rfc` read
+* `unanswered_of_syn`, `ece_ok_of_retransmit_due`: two premises of `r2_timeout_close_rfc` read
   off the row (as the close helper's `TcpLayerTopTimersTickCloseR2.tick_row_r2_rel` reads them).
 * `r2ToListen_cond`: the log of a SYN-RECEIVED row whose R2 threshold is reached meets the
   close conditions `TimerCloseCond .r2ToListen`.
 * `return_entries_rfc`: the record's log grown by `retAll t fresh` meets the endpoint rules
   (`r2_r1_prefix_rfc` when the report is fresh, `r2_negAdv_rfc` when it is not).
 
-The unanswered-probe premise is `hsyn_pa` (no answered probe while SND.UNA = ISS).
 The SYN stall clock includes a retained first lower handoff when one occurred.
 -/
 
@@ -79,15 +78,13 @@ variable {Bf Rn : Type}
   {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
   {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
-/-- No probe answered while SND.UNA = ISS, read off the row (`alive_sync`). -/
-theorem no_pa_of_syn_pa (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
-    (hft : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
-    (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
-      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
+/-- No probe is answered while SND.UNA = ISS (`syn_probe_unanswered`, `alive_sync`). -/
+theorem unanswered_of_syn (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
+    (hft : HasFourTuple row.state) (live : row.state ≠ .TimeWait) :
     row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false := fun hsyn => by
   cases hpa : probesAnswered inc.agreed inc.proto
   · rfl
-  · exact absurd (((hrm.alive_sync hft).2.2.1 live).mpr hpa) (hsyn_pa hft hsyn)
+  · exact nomatch (hrm.syn_probe_unanswered hft hsyn).symm.trans (((hrm.alive_sync hft).2.2.1 live).mpr hpa).2
 
 /-- An ECN reaction's RTO has run out once the retransmission timer is due (`ecn_sync`). -/
 theorem ece_ok_of_retransmit_due (now : U64) (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)

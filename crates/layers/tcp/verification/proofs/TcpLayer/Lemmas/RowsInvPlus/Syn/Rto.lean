@@ -79,7 +79,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem rtoEntries_proto (inc : Inc Msg) (r : conn.Conn Bf Rn) (c' : congestion.Congestion)
     (now : U64) :
     (Inc.appendOwn inc ((rtoEntries inc r c' now).map Ev.entry)).proto =
-      cwOpt (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) now.val inc.proto := by
+      cwOpt (ectEver inc.proto) now.val inc.proto := by
   unfold rtoEntries
   change proj (entries (Inc.appendOwn inc _).log) = _
   rw [appendOwn_entries, TcpLayerTopTimersTickRtoRmiLog.entries_map_entry]

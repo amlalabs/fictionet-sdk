@@ -370,7 +370,7 @@ theorem emit_ceil_after
     by_cases hF : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true
     · rw [ite_eq_left hF]; rw [ite_eq_left hF] at hev; omega
     · rw [ite_eq_right hF]; rw [ite_eq_right hF] at hev; omega
-  rcases hpo with ⟨hseqn, h0 | ⟨hw, -⟩ | ⟨h1, -, hmu, -⟩ | ⟨-, -, -, -, -, -, hw, -⟩⟩ | ⟨-, h0⟩ |
+  rcases hpo with ⟨hseqn, h0 | ⟨hw, -⟩ | ⟨-, -, -, -, -, -, hw, -⟩⟩ | ⟨-, h0⟩ |
       ⟨-, hle, -, -⟩ | ⟨-, h0, -⟩
   · omega
   · have hsqv : s'.built.plan.seq.val = row.incarnation.send.next.val := by rw [hseqn]
@@ -379,9 +379,6 @@ theorem emit_ceil_after
     have inside := openWindow_cases (send := row.incarnation.send)
       (hw.trans (Nat.add_le_add_left (Nat.min_le_left _ _) _))
     simp only [conn.Conn.send] at taken
-    exact hnew (by omega)
-  · have hmuv : row.incarnation.send.max.val = row.incarnation.send.una.val := by rw [hmu]
-    have hsqv : s'.built.plan.seq.val = row.incarnation.send.next.val := by rw [hseqn]
     exact hnew (by omega)
   · have hsqv : s'.built.plan.seq.val = row.incarnation.send.next.val := by rw [hseqn]
     exact hnew (by omega)

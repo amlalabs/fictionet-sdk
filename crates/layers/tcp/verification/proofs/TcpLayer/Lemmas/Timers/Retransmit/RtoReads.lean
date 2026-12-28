@@ -39,8 +39,7 @@ theorem clearLimitedTransmit_deferred {B E : Type} (row : conn.Conn B E) :
 def rtoExpiryCount (row : conn.Conn B E) : U8 :=
   let zwp := decide (row.send.una ≠ row.send.iss) && decide (row.send.window = 0#u64)
   let since := if zwp then row.retrans.probe_since else row.retrans.retry_since
-  let answered := match row.incarnation.probe_answered with | .Yes => true | .No => false
-  if (decide (since < seq.FAR) && decide (¬ (zwp && answered) = true)) = true then
+  if (decide (since < seq.FAR) && decide (¬ (zwp && TcpEffect.resendAnswered row) = true)) = true then
     core.num.U8.saturating_add row.retrans.retransmissions 1#u8
   else row.retrans.retransmissions
 
@@ -55,12 +54,12 @@ theorem rtoExpiryCount_of_eligible (row : conn.Conn B E)
     (finite : (if !decide (row.send.una = row.send.iss) && (row.send.window == 0#u64)
       then row.retrans.probe_since else row.retrans.retry_since).val < seq.FAR.val)
     (unanswered : ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
-      row.incarnation.probe_answered = .Yes)) :
+      TcpEffect.resendAnswered row = true)) :
     rtoExpiryCount row = core.num.U8.saturating_add row.retrans.retransmissions 1#u8 := by
   unfold rtoExpiryCount
   by_cases syn : row.send.una = row.send.iss <;>
     by_cases window : row.send.window = 0#u64 <;>
-    cases probe : row.incarnation.probe_answered <;>
+    cases probe : TcpEffect.resendAnswered row <;>
     simp_all [UScalar.lt_equiv]
 
 open TcpLayerRetransmitTimeout
@@ -91,15 +90,18 @@ theorem since_clear (row : conn.Conn B E) :
   by_cases syn : row.send.una = row.send.iss <;>
     by_cases window : row.send.window = 0#u64 <;> simp [syn, window]
 
+theorem resendAnswered_clear (row : conn.Conn B E) :
+    TcpEffect.resendAnswered (clearLimitedTransmit row) = TcpEffect.resendAnswered row := rfl
+
 /-- The retransmissions counted with this timeout are `rtoExpiryCount`. -/
 theorem counted_clear (row : conn.Conn B E) :
     counted (clearLimitedTransmit row) = rtoExpiryCount row := by
-  unfold counted probeAnswered answered rtoExpiryCount
-  rw [since_clear]
+  unfold counted probeAnswered rtoExpiryCount
+  rw [since_clear, resendAnswered_clear]
   unfold zeroWindow
   by_cases syn : row.send.una = row.send.iss <;>
     by_cases window : row.send.window = 0#u64 <;>
-    cases probe : row.incarnation.probe_answered <;> simp [syn, window]
+    cases probe : TcpEffect.resendAnswered row <;> simp [syn, window]
 
 /-- R1 is reached at this timeout exactly when the tick proofs' R1 condition holds. -/
 theorem r1Reached_clear (row : conn.Conn B E) :
@@ -108,13 +110,13 @@ theorem r1Reached_clear (row : conn.Conn B E) :
           then row.retrans.probe_since else row.retrans.retry_since).val < seq.FAR.val ∧
         conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧
         ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
-          row.incarnation.probe_answered = conn.Answered.Yes)) := by
-  unfold r1Reached probeAnswered answered
-  rw [since_clear, counted_clear]
+          TcpEffect.resendAnswered row = true)) := by
+  unfold r1Reached probeAnswered
+  rw [since_clear, counted_clear, resendAnswered_clear]
   unfold zeroWindow
   by_cases syn : row.send.una = row.send.iss <;>
     by_cases window : row.send.window = 0#u64 <;>
-    cases probe : row.incarnation.probe_answered <;>
+    cases probe : TcpEffect.resendAnswered row <;>
     simp [syn, window, UScalar.lt_equiv, UScalar.le_equiv]
 
 /-- R2 is reached at this timeout, `el` after the retries started, exactly
@@ -126,18 +128,18 @@ theorem r2Due_clear (row : conn.Conn B E) (now el : U64)
        let zwp : Bool := !syn && (row.send.window == 0#u64)
        let zwpAnswered : Prop :=
          row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
-           row.incarnation.probe_answered = conn.Answered.Yes
+           TcpEffect.resendAnswered row = true
        let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
        let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
        since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
          r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAnswered) := by
   rw [since_clear] at elapsed
-  unfold r2Due probeAnswered answered r2Limit
-  rw [since_clear, counted_clear]
+  unfold r2Due probeAnswered r2Limit
+  rw [since_clear, counted_clear, resendAnswered_clear]
   unfold zeroWindow
   by_cases syn : row.send.una = row.send.iss <;>
     by_cases window : row.send.window = 0#u64 <;>
-    cases probe : row.incarnation.probe_answered <;>
+    cases probe : TcpEffect.resendAnswered row <;>
     simp [syn, window, UScalar.lt_equiv, UScalar.le_equiv, elapsed] at elapsed ⊢
 
 open Classical in
@@ -149,7 +151,7 @@ theorem advised_clear (row : conn.Conn B E) :
        let zwp : Bool := !syn && (row.send.window == 0#u64)
        let zwpAnswered : Prop :=
          row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
-           row.incarnation.probe_answered = conn.Answered.Yes
+           TcpEffect.resendAnswered row = true
        let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
        let r1Hit : Prop := since.val < seq.FAR.val ∧
          conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧ ¬ zwpAnswered
@@ -176,7 +178,7 @@ theorem advised_clear (row : conn.Conn B E) :
           then row.retrans.probe_since else row.retrans.retry_since).val < seq.FAR.val ∧
         conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧
         ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
-          row.incarnation.probe_answered = conn.Answered.Yes)
+          TcpEffect.resendAnswered row = true)
   · have reached := reach.mpr hit
     rw [ite_eq_left hit]
     cases advisedBefore : row.retrans.r1_advised <;> cases on : row.settings.reports <;>

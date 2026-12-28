@@ -179,7 +179,7 @@ theorem step_flush_row_reset_owed_plus
                 closed := fun _ => ⟨rfl, hw, hcd⟩
                 listener := fun h0 => by simp [row_fl] at h0
                 connected := fun h0 => False.elim h0
-                unconnected_empty := fun _ => hwf.unconnected_empty.closed hcl }
+                unconnected_empty := fun _ => hwf.unconnected_empty (by rw [hcl]; exact id) }
           · exact TcpLayerTopCloseFrame.slotWf_now laws config (hRows.slot_wf j rj hsj0) hsame (Nat.le_refl _)
         closed_inc_ended := fun nm0 hnm0 c0 hc0 hno => by
           rw [hsame] at hnm0
@@ -225,7 +225,7 @@ theorem step_flush_row_reset_owed_plus
           · exact hNB.idle_positive_and_eligible j rj hsj0 hid
         idle_deadlines_exact := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
-          · simpa [KaOwedDue, TcpEffect.KeepAliveEligible, row_fl, keepAliveDeadline, userTimeoutDeadline, hcl] using hNB.idle_deadlines_exact at_ row hslot
+          · simpa [KaOwedDue, TcpEffect.KeepAliveReady, TcpEffect.KeepAliveEligible, row_fl, keepAliveDeadline, userTimeoutDeadline, hcl] using hNB.idle_deadlines_exact at_ row hslot
           · exact hNB.idle_deadlines_exact j rj hsj0
         rtt_min_floor := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩

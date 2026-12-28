@@ -1,5 +1,6 @@
 import TcpLayer.Effect.Output.PlanEcnHold
 import TcpLayer.Lemmas.Timers.Plan.ClosedOctet
+import TcpLayer.Lemmas.Timers.Plan.StampSpent
 
 /-! # The segment at the front of the retransmission queue is never held
 
@@ -43,25 +44,12 @@ theorem ResendGoes.unsent (goes : ResendGoes row) {unsent : U64}
   have := congrArg UScalar.val goes.next
   omega
 
-/-- A new millisecond has room for 2^31 - 1 octets. -/
-theorem ResendGoes.room (goes : ResendGoes row) {room : U64}
-    (run : output.Conn.ts_byte_room iR iM eR eM row = ok room) : 2147483647 ≤ room.val := by
-  cases (TcpEffect.ts_byte_room_effect iR iM eR eM row room).mp run with
-  | stamps_off _ => rw [seq.FAR_val]; decide
-  | stamps_on _ left_ =>
-    have used : TcpEffect.tsByteUsed row = 0#u64 := ite_eq_left (show _ < _ from goes.stamps)
-    rw [used] at left_
-    have value := TcpEffect.sub0_val left_
-    have limit : (2147483647#u64 : U64).val = 2147483647 := rfl
-    have none_ : (0#u64 : U64).val = 0 := rfl
-    omega
-
 theorem ResendGoes.not_held (goes : ResendGoes row) {plan : output.Plan} (short : plan.text.val ≤ 65535)
     (held : output.Conn.stamp_held iR iM eR eM row plan = ok true) : False := by
   generalize answer : true = out at held
   cases (TcpEffect.stamp_held_effect iR iM eR eM row plan out).mp held with
   | mk room =>
-    have := goes.room room
+    have := room_of_new goes.stamps ((TcpEffect.ts_byte_room_effect iR iM eR eM row _).mp room)
     simp only [Eq.comm (a := true), Bool.and_eq_true, decide_eq_true_eq] at answer
     have over : _ < plan.text.val := answer.2
     omega
@@ -155,7 +143,7 @@ theorem ResendGoes.ecn_hold (goes : ResendGoes row) {unsent : U64} {out : output
       (tail : TcpEffect.PlanEcnHoldTail iR iM eR eM row unsent out) : Sends out := by
     obtain ⟨rfl, empty⟩ := empty
     match tail with
-    | .bare_fin .. | .keep_alive .. | .ack .. => exact ⟨_, rfl⟩
+    | .bare_fin .. | .ask .. | .ack .. => exact ⟨_, rfl⟩
     | .no_ack (fin_ok := fin) (no_fin := none_) .. =>
       rw [goes.fin_goes empty fin, goes.fin empty] at none_
       cases none_
@@ -166,7 +154,7 @@ theorem ResendGoes.ecn_hold (goes : ResendGoes row) {unsent : U64} {out : output
     rcases text_or_fin waits open_ with ⟨some_, open_⟩ | empty
     · have positive := (data_mss_cold_bounds mss).2 goes.mss.1
       have := goes.sendable open_ some_ positive sendable
-      have := goes.room room
+      have := room_of_new goes.stamps ((TcpEffect.ts_byte_room_effect iR iM eR eM row _).mp room)
       have := sub0_val rest
       have := TcpEffect.min64_val first
       have := TcpEffect.min64_val second
@@ -177,7 +165,7 @@ theorem ResendGoes.ecn_hold (goes : ResendGoes row) {unsent : U64} {out : output
   | .no_room (mss_ok := mss) (ts_ok := room) (room_ok := rest) (cannot_send := none_) (tail_run := run) .. =>
     rcases text_or_fin waits open_ with ⟨some_, _⟩ | empty
     · have positive := (data_mss_cold_bounds mss).2 goes.mss.1
-      have := goes.room room
+      have := room_of_new goes.stamps ((TcpEffect.ts_byte_room_effect iR iM eR eM row _).mp room)
       have := sub0_val rest
       have := goes.out
       have := congrArg UScalar.val goes.next
@@ -202,7 +190,7 @@ theorem ResendGoes.new_tx (goes : ResendGoes row) {unsent : U64} {counted : Bool
   | .zero_text (mss_ok := mss) (ts_ok := room) (text_run := sized) (fin_ok := fin) (text_zero := none_) .. =>
     exfalso
     have zero : (0#u64 : U64).val = 0 := rfl
-    have room := goes.room room
+    have room := room_of_new goes.stamps ((TcpEffect.ts_byte_room_effect iR iM eR eM row _).mp room)
     rcases text_or_fin waits open_ with ⟨some_, open_⟩ | ⟨rfl, empty⟩
     · have positive := (data_mss_cold_bounds mss).2 goes.mss.1
       cases sized with

@@ -60,28 +60,6 @@ variable {deviceMtu : Aeneas.Std.U32}
 
 namespace TcpLayerTopTimersRowEmitResidual
 
-/-- A flag byte without bits 0 and 1 has neither SYN nor FIN. -/
-theorem syn_fin_zero_of_bits' (flags : U8) (b0 : flags.val.testBit 0 = false)
-    (b1 : flags.val.testBit 1 = false) : (flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
-  apply UScalar.eq_of_val_eq
-  rw [UScalar.val_and, UScalar.val_or]
-  have hs : arrive.SYN.val = 2 := arrive.SYN_val
-  have hf : arrive.FIN.val = 1 := arrive.FIN_val
-  rw [hs, hf]
-  show flags.val &&& (2 ||| 1) = 0
-  apply Nat.eq_of_testBit_eq
-  intro i
-  rw [Nat.testBit_and, Nat.zero_testBit]
-  rcases i with _ | _ | i
-  · simp [b0]
-  · simp [b1]
-  · have h3 : Nat.testBit 3 (i + 1 + 1) = false :=
-      Nat.testBit_eq_false_of_lt (by
-        calc 3 < 2 ^ 2 := by decide
-          _ ≤ 2 ^ (i + 1 + 1) := Nat.pow_le_pow_right (by decide) (by omega))
-    have h21 : (2 ||| 1 : Nat) = 3 := by decide
-    simp [h21, h3]
-
 /-- A non-SYN advertises the scaled offer or rounds up the window last announced
 on the wire when the larger field fits. -/
 theorem window_field_nonSyn_scaled {B E : Type}
@@ -255,7 +233,7 @@ theorem hack_allow_of_emit {Bf Rn : Type}
   have hnil : seg.data = [] := List.isEmpty_iff.mp hD
   have htext : b.plan.text.val = 0 := by rw [← hdlen, hnil]; rfl
   have hsf : (b.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 :=
-    syn_fin_zero_of_bits' b.plan.flags hb0 hb1
+    no_syn_fin_of_bits b.plan.flags hb0 hb1
   have hnss : row.state ≠ .SynSent := fun hss => by
     have := (hff.synSent_only hss).2.2; rw [hb1] at this; cases this
   have hiu : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := ready.iss_una
@@ -415,7 +393,7 @@ theorem hwu_of_emit {Bf Rn : Type}
   have hnil : seg.data = [] := List.isEmpty_iff.mp hD
   have htext : b.plan.text.val = 0 := by rw [← hdlen, hnil]; rfl
   have hsf : (b.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 :=
-    syn_fin_zero_of_bits' b.plan.flags hb0 hb1
+    no_syn_fin_of_bits b.plan.flags hb0 hb1
   have hnss : row.state ≠ .SynSent := fun hss => by
     have := (hff.synSent_only hss).2.2; rw [hb1] at this; cases this
   have hiu : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := ready.iss_una

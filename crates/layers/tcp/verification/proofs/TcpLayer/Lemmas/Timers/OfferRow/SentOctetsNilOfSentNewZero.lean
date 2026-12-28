@@ -25,6 +25,7 @@ import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Assemble.RunsFirstHole
 import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Effect.Output.PlanAsk
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Conn.Room
@@ -70,7 +71,7 @@ Proves the row-offer obligation for
    by `slotInv_planned_nothing`.
 4. **Retransmission-denied no-ACK fallback (`slotInv_denied_no_ack`)**:
    handles `check_retrans_r1_r2 = ok (false, _)` + `plan_ack = ok none`,
-   where `active_open_syn_due` and `zwp_armed` hold by the retransmit timer
+   where `active_open_syn_due` holds by the retransmit timer
    armed over the flight, and `owed_conn_replies` outside SYN-SENT reads that a
    <SYN,ACK> the log owes on a row whose SYN has gone is owed with an ACK
    (`TcpLayerTopRowReads.SynAckAckOwed`), which the no-ACK branch does not owe.
@@ -235,12 +236,14 @@ theorem ack_not_occupies :
   decide
 
 /-- A planned segment that uses no sequence space and starts at SND.MAX, or is the keep-alive
-one octet below SND.NXT with SND.MAX = SND.UNA; either is a bare `ACK`. -/
+one octet below SND.NXT with SND.MAX = SND.UNA; either is a bare `ACK`. The second goes on a row of the slow planner
+(`COLD_TX`) only when it is due (`TcpEffect.askDue`). -/
 def QuietAt (r : conn.Conn B E) (plan : output.Plan) : Prop :=
   ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = false ∧
   ((plan.seq = TcpEffect.emptySeqOf r.incarnation.send ∧ r.incarnation.ack_owed = true) ∨
     (plan.seq.val + 1 = r.incarnation.send.next.val ∧
-      r.incarnation.send.max = r.incarnation.send.una)) ∧
+      r.incarnation.send.max = r.incarnation.send.una ∧
+      ((r.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8 → TcpEffect.askDue r = true))) ∧
   plan.flags = arrive.ACK
 
 /-- A planned segment at or above SND.UNA that is not below SND.NXT unless it carries text or
@@ -315,7 +318,7 @@ theorem plan_ack_quietAt (row : conn.Conn B E) (plan : output.Plan)
   cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp h with
   | owed owed _ => exact ⟨ack_not_occupies, Or.inl ⟨rfl, owed⟩, rfl⟩
 
-theorem ka_quietAt (r : conn.Conn B E) (i : U64) {b1 : Bool}
+theorem ka_quietAt (r : conn.Conn B E) (i : U64) {b1 : Bool} (hot : (r.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8)
     (hi : r.incarnation.send.next - 1#u64 = ok i)
     (hka : ((b1 && (r.incarnation.send.max = r.incarnation.send.una)) &&
       (¬ r.incarnation.ack_owed)) = true) :
@@ -325,7 +328,7 @@ theorem ka_quietAt (r : conn.Conn B E) (i : U64) {b1 : Bool}
     exact hka.1.2
   obtain ⟨hle, hv⟩ := TcpLayerScoreboard.sub_ok _ _ _ hi
   have h1 : (1#u64 : U64).val = 1 := rfl
-  exact ⟨ack_not_occupies, Or.inr ⟨by dsimp only; omega, hmu⟩, rfl⟩
+  exact ⟨ack_not_occupies, Or.inr ⟨by dsimp only; omega, hmu, absurd hot⟩, rfl⟩
 
 theorem first_hole_ge (lwE : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (frm mx h_start h_end : U64)
     (h : assemble.Runs.first_hole eR eM r frm mx = ok (h_start, h_end)) :
@@ -350,6 +353,7 @@ theorem plan_syn_una_le_or_quiet (r : conn.Conn B E) (fl : U8) (plan : output.Pl
     exact Or.inr (plan_ack_quietAt bR bM eR eM r plan h)
 
 theorem plan_new_text_una_le_or_quiet (r : conn.Conn B E) (u txt : U64) (plan : output.Plan)
+    (hot : (r.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8)
     (hle : r.incarnation.send.una.val ≤ r.incarnation.send.next.val)
     (h : output.Conn.plan_new_text bR bM eR eM r u txt = ok (.Segment plan)) :
     UnaLeHot r plan ∨ QuietAt r plan := by
@@ -371,13 +375,9 @@ theorem plan_new_text_una_le_or_quiet (r : conn.Conn B E) (u txt : U64) (plan : 
       unfold TcpEffect.planNewTextFlags
       simp only [Bool.false_eq_true, ↓reduceIte]
       exact Or.inl ⟨hle, Or.inl (Nat.le_refl _), Or.inl htxt⟩
-  | .persist (fits := fits) .. =>
+  | .persist (fits_pos := hf) .. =>
     obtain rfl := output.Planned.Segment.inj hout
-    by_cases hf : fits > 0#u64
-    · simp only [hf, ↓reduceIte]
-      exact Or.inl ⟨hle, Or.inl (Nat.le_refl _), Or.inl hf⟩
-    · simp only [hf, Bool.false_eq_true, ↓reduceIte]
-      exact Or.inl ⟨hle, Or.inl (Nat.le_refl _), Or.inl Nat.one_pos⟩
+    exact Or.inl ⟨hle, Or.inl (Nat.le_refl _), Or.inl hf⟩
   | .keep_alive (ka_guard := hka) (ka_seq := hks) .. =>
     obtain rfl := output.Planned.Segment.inj hout
     have hka' : (((match r.incarnation.keep_alive_owed with | .No => false | .Owed => true) &&
@@ -385,7 +385,7 @@ theorem plan_new_text_una_le_or_quiet (r : conn.Conn B E) (u txt : U64) (plan : 
         !r.incarnation.ack_owed) = true := by
       unfold TcpEffect.planNewTextKeepAliveGuard at hka
       exact hka
-    exact Or.inr (ka_quietAt r _ hks hka')
+    exact Or.inr (ka_quietAt r _ hot hks hka')
   | .ack (p := plan') (ack_ok := ho) .. =>
     obtain rfl := output.Planned.Segment.inj hout
     exact Or.inr (plan_ack_quietAt bR bM eR eM r plan' ho)

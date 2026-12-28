@@ -154,6 +154,11 @@ theorem rmi_idle_false {Bf Rn : Type}
     RowMatchesInc deviceMtu lwB lwE l nm row1 inc := by
   rcases hshape with rfl | ⟨r1, ka, ut, idle_t, wake_t, hr1, rfl⟩
   · exact hrm
+  have on : row.keep_alive_at.val < seq.FAR.val → row.idle = conn.Idle.On := by
+    intro hlt
+    cases hid : row.idle with
+    | On => rfl
+    | Off => rw [hoff_far hid] at hlt; exact absurd hlt (Nat.lt_irrefl _)
   have owedStep : row.keep_alive_at.val ≤ now.val → row.keep_alive_at.val < seq.FAR.val →
       TcpEffect.KeepAliveEligible row.incarnation.state →
       RowMatchesInc deviceMtu lwB lwE l nm { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } inc := by
@@ -161,10 +166,7 @@ theorem rmi_idle_false {Bf Rn : Type}
     have notTimeWait : row.state ≠ .TimeWait := fun timeWait => by
       have tw : row.incarnation.state = .TimeWait := timeWait
       rcases eligible with h | h | h <;> rw [h] at tw <;> cases tw
-    have hon : row.idle = conn.Idle.On := by
-      cases hid : row.idle with
-      | On => rfl
-      | Off => have hfar := hoff_far hid; rw [hfar] at hlt; exact absurd hlt (Nat.lt_irrefl _)
+    have hon := on hlt
     have hdl_eq := hka_exact hon
     obtain ⟨k1, -⟩ := KaOwedDue.at_deadline (row := row) (t := now.val) (hle := by rw [← hdl_eq]; exact hle)
       (hlt := by rw [← hdl_eq]; exact hlt)
@@ -186,14 +188,19 @@ theorem rmi_idle_false {Bf Rn : Type}
     rcases hr1 with rfl | ⟨hle, hlt, run⟩
     · exact hrm
     match run with
-    | .owed (eligible := eligible) .. => exact owedStep hle hlt eligible
-    | .owedAck (wake := wake) (eligible := eligible) (delayed_ack := delayed_ack) .. =>
-      have owed := owedStep hle hlt eligible
+    | .owed (ready := ready) .. => exact owedStep hle hlt ready.1
+    | .owedAck (wake := wake) (ready := ready) (delayed_ack := delayed_ack) .. =>
+      have owed := owedStep hle hlt ready.1
       have settled := rmi_ack_persist_settle (ack_owed' := true) (ack_t' := seq.FAR)
         (persist_t' := row.timers.persist) (wake_t' := wake) owed (fun _ => rfl)
         (fun _ => Or.inr delayed_ack) (Or.inl rfl)
       exact settled
     | .restart (not_owed := not_owed) .. =>
+      have unprobed : TcpEffect.probing row = false := by
+        rw [← Bool.not_eq_true]
+        intro probing
+        rw [hka_exact (on hlt), keepAliveDeadline_of_probing probing] at hlt
+        exact Nat.lt_irrefl _ hlt
       refine rowMatchesInc_row_step hrm [.keepAliveFrom] (fun p untouched => ?_) ?_
       · cases p <;> first
         | exact absurd (by decide) untouched
@@ -204,7 +211,7 @@ theorem rmi_idle_false {Bf Rn : Type}
         obtain ⟨probes, alive, answered, lka, -⟩ := hrm.alive_sync hft
         have clock := le_trans (hka_le hft) (Nat.le_of_eq hnow_eq)
         refine ⟨probes, fun enabled => ?_, answered, lka,
-          fun eligible empty => (not_owed ⟨eligible, empty⟩).elim⟩
+          fun eligible empty => (not_owed ⟨eligible, empty, unprobed⟩).elim⟩
         obtain ⟨heard, retry, probe⟩ := alive enabled
         exact ⟨heard, fun r hr => le_trans (retry r hr) clock,
           fun t ht => le_trans (probe t ht) clock⟩

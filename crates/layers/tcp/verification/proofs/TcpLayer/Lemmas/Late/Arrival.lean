@@ -35,12 +35,51 @@ private theorem rto_positive (rto : 1000 ≤ next.rtt.rto.val) : 0 < (rtoMs next
   have : 1000 ≤ next.incarnation.rtt.rto.val := rto
   omega
 
-/-- `closing` is the timer of TIME-WAIT, `idle` the clause `DeferredFirst` of the row before. -/
+/-- Behind a window that stays closed the wait for the first probe goes on or starts now; any other starts now. `opening`
+is of the row before. -/
+theorem ProbePast.of_arrival {at_ : U64} (past : ProbePast at_ row) (step : TimerStep next { row with now := next.now })
+    (opening : row.state = .SynSent → row.timers.persist = seq.FAR) (rto : 1000 ≤ next.rtt.rto.val)
+    (le : at_.val ≤ next.now.val) (runs : at_.val < seq.FAR.val) : ProbePast at_ next := by
+  intro four open_ on
+  obtain ⟨shut, flat, acked, waits⟩ := TcpEffect.probing_iff.mp on
+  have live : TcpEffect.Live next.state :=
+    ⟨fun state => by rw [state] at four; exact four, fun state => by rw [state] at four; exact four, open_⟩
+  have iss : next.send.iss = row.send.iss := step.iss
+  by_cases new : row.send.una.val < next.send.una.val ∨ row.send.window ≠ 0#u64
+  · have closes := step.closes live acked flat shut new fun _ opens => opening opens
+    rcases closes.starts with far | starts
+    · exact ProbePast.of_far far four open_ on
+    · refine .inr ⟨?_, .inl starts.2.1⟩
+      rw [TcpEffect.probeAt_of_unprobed starts.2.1, show next.incarnation.retrans.una_since = _ from closes.since]
+      exact (congrArg UScalar.val starts.2.2).ge
+  · obtain ⟨still, window⟩ := not_or.mp new
+    have window : row.send.window = 0#u64 := not_not.mp window
+    have stay : next.send.una = row.send.una := UScalar.eq_of_val_eq (Nat.le_antisymm (Nat.not_lt.mp still) step.una)
+    have older : row.send.iss.val < row.send.una.val := by rw [← iss, ← stay]; exact acked
+    have flat' : row.send.max = row.send.una := (show next.send.max = _ from step.max).symm.trans (flat.trans stay)
+    have both : next.send.window = 0#u64 ↔ row.send.window = 0#u64 := ⟨fun _ => window, fun _ => shut⟩
+    have kept := step.kept stay older live
+    have persists := step.persists stay older live both
+    have rto' : rtoMs next = rtoMs row := kept.rto
+    rcases persists.starts older shut with same | starts
+    · have same : next.timers.persist = row.timers.persist := same
+      have due : TcpEffect.probeAt next = TcpEffect.probeAt row :=
+        TcpEffect.probeAt_congr persists.probe ((step.origins stay older flat'.symm).1 both) rto' same
+      have ms : next.retrans.probe_ms = row.retrans.probe_ms := persists.probe
+      rw [same, due, ms]
+      exact past (four_of_live kept.live.1 kept.live.2.1) kept.live.2.2
+        (TcpEffect.probing_iff.mpr ⟨window, flat', older, kept.waits.mp waits⟩)
+    · refine .inl (past_of_due le (rto_positive rto) ?_ (.inl runs))
+      rw [rto']
+      exact (congrArg UScalar.val starts.2.2).ge
+
+/-- `closing` is the timer of TIME-WAIT, `idle` the clause `DeferredFirst` of the row before, and
+`opening` that no persist timer runs there in SYN-SENT. -/
 theorem TimersPast.of_arrival {at_ : U64} (past : TimersPast at_ row) (step : TimerStep next { row with now := next.now })
     (closing : TwLive at_ next) (idle : DeferredFirst row.retrans.first_handoff row.send.una row.send.max)
-    (rto : 1000 ≤ next.rtt.rto.val) (le : at_.val ≤ next.now.val) (runs : at_.val < seq.FAR.val)
+    (opening : row.state = .SynSent → row.timers.persist = seq.FAR) (rto : 1000 ≤ next.rtt.rto.val) (le : at_.val ≤ next.now.val) (runs : at_.val < seq.FAR.val)
     (within : next.send.una.val ≤ next.send.max.val) : TimersPast at_ next := by
-  refine ⟨fun waits => ?_, closing⟩
+  refine ⟨fun waits => ?_, closing, past.probe.of_arrival step opening rto le runs⟩
   have una : row.send.una.val ≤ next.send.una.val := step.una
   have max : next.send.max = row.send.max := step.max
   have first (put : next.retrans.first_handoff = .Deferred) : next.send.una = row.send.una :=

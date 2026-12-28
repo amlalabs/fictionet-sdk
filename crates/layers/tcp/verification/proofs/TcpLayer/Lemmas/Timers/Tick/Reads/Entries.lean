@@ -536,7 +536,7 @@ theorem hostReads_append_tick_reopens {cookies : Option TcpProtoSpec.Cookie.Tag}
       exact htr'.2.2.2.2.1)
   exact hostReads_append_tick hR hnm hcs hp E ht hEt hEq hnext complete ordinary hok hre
 
-/-- A successful first handoff records its retry origin in the actual selected
+/-- What the layer below puts off is recorded in the actual selected
 host incarnation. The endpoint projection stays unchanged. -/
 theorem hostReads_append_firstDeferred {cookies : Option TcpProtoSpec.Cookie.Tag} {L : List (HostEv TcpLayerTopInv.Msg)}
     {cs : Nat → List (Inc TcpLayerTopInv.Msg)} {nm : Nat} {pre : List (Inc TcpLayerTopInv.Msg)}
@@ -547,8 +547,6 @@ theorem hostReads_append_firstDeferred {cookies : Option TcpProtoSpec.Cookie.Tag
     (logged : ∀ e ∈ entries c.log, e.time ≤ t)
     (live : ended c.proto = false)
     (done : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened (cookie := c.own.any Ev.isRebuilt))
-    (empty : earliestOutstanding c.agreed c.proto = none)
-    (fresh : deferredRtoOrigin c.agreed (entries c.log) = none)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L) :
     let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
     let after := extendMany c [.entry entry]
@@ -563,7 +561,7 @@ theorem hostReads_append_firstDeferred {cookies : Option TcpProtoSpec.Cookie.Tag
   obtain ⟨trace, pending⟩ :=
     TcpLayerTopTimersAuxRfc.endpointTraceUntimed_and_noPending_snoc_firstDeferred
       cfgOf secret net tolPpm cfg c.agreed (entries c.log) c.start.isReopened
-      t position syn valid (by exact_flag done) logged empty fresh
+      t position syn valid (by exact_flag done) logged
   let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
   have history : entries (extendMany c [.entry entry]).log = entries c.log ++ [entry] := by
     rw [extendMany_log, TcpLayerTopDataRfc.entries_snoc_entry]
@@ -614,7 +612,7 @@ theorem hostReads_append_firstDeferred {cookies : Option TcpProtoSpec.Cookie.Tag
     rw [history]
     exact_flag pending
 
-/-- The first handoff extends the kept endpoint history without changing the
+/-- A segment put off extends the kept endpoint history without changing the
 layer projections or either host queue. -/
 theorem kept_append_firstDeferred {receiveBytes : Usize}
     {key : Array U8 32#usize}
@@ -630,9 +628,7 @@ theorem kept_append_firstDeferred {receiveBytes : Usize}
     (logged : ∀ e ∈ entries c.log, e.time ≤ t)
     (live : ended c.proto = false)
     (done : NoPendingEndpointObligations tcpEndpointConfig c.agreed (entries c.log) c.start.isReopened (c.own.any Ev.isRebuilt))
-    (empty : earliestOutstanding c.agreed c.proto = none)
-    (fresh : deferredRtoOrigin c.agreed (entries c.log) = none)
-    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l)) :
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l)) (runs : TimerRunsWhileKept cs l) :
     let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
     let after := extendMany c [.entry entry]
     let event : CallsEv TcpLayerTopInv.Msg := .host (.conn nm ⟨some c.pair, none, .entry entry⟩)
@@ -645,7 +641,7 @@ theorem kept_append_firstDeferred {receiveBytes : Usize}
   let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
   let event : CallsEv TcpLayerTopInv.Msg := .host (.conn nm ⟨some c.pair, none, .entry entry⟩)
   obtain ⟨records, pending, projected⟩ :=
-    hostReads_append_firstDeferred reads named last t position syn before logged live done empty fresh complete
+    hostReads_append_firstDeferred reads named last t position syn before logged live done complete
   have host : toHostLog (l ++ [event]) =
       toHostLog l ++ [.conn nm ⟨some c.pair, none, .entry entry⟩] := by
     rw [toHostLog_append]
@@ -657,7 +653,10 @@ theorem kept_append_firstDeferred {receiveBytes : Usize}
     obtain rfl := List.mem_singleton.mp member
     exact ⟨rfl, rfl, rfl, rfl⟩
   obtain ⟨_, ⟨owed, oldOwed⟩, ⟨reports, oldReports⟩, ordered, icmp, _, pathOk⟩ := kept.allowed
-  refine ⟨⟨_, records⟩, ⟨owed, ?_⟩, ⟨reports, ?_⟩, ?_, ?_,
+  refine ⟨⟨_, records, (runs.last (inc' := extendMany c [.entry (.lowerDeferred t position syn)])
+      (more := [.entry (.lowerDeferred t position syn)]) last
+      (by simp [csAppend]) (TcpLayerTopRecoverable.subLog_length_last reads named last) rfl rfl (fun _ _ => rfl)
+      fun _ other _ => by simp [csAppend, other]).append⟩, ⟨owed, ?_⟩, ⟨reports, ?_⟩, ?_, ?_,
     TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
       pathAndReceiveOk_append pathOk (by intro ev member; obtain rfl := List.mem_singleton.mp member; rfl)⟩
   · unfold owedState at oldOwed ⊢

@@ -176,6 +176,18 @@ theorem fits_total (row : conn.Conn B E) (u mss : U64)
   obtain ⟨v, hv, _⟩ := TcpEffect.min64_exists i1 mss
   exact ⟨v, (TcpEffect.fits_effect iR iM eR eM row u mss v).mpr (.mk hw hi hrm hi1 hv)⟩
 
+/-- With nothing in flight, `sendable_unsent` answers for text that fits the window. -/
+theorem sendable_unsent_of_flat {row : conn.Conn B E} {u mss : U64}
+    (flat : row.incarnation.send.next = row.incarnation.send.una) (fits : u.val ≤ row.incarnation.send.window.val) :
+    ∃ v, output.Conn.sendable_unsent iR iM eR eM row u mss = ok v := by
+  have fast : TcpEffect.sendableFastGuard row u = true := by
+    unfold TcpEffect.sendableFastGuard
+    rw [decide_eq_true flat, decide_eq_true ((UScalar.le_equiv _ _).mpr fits)]
+    rfl
+  obtain ⟨i, hi, _⟩ := TcpEffect.min64_exists row.incarnation.congestion.cwnd u
+  obtain ⟨v, hv, _⟩ := TcpEffect.min64_exists i mss
+  exact ⟨v, (TcpEffect.sendable_unsent_effect iR iM eR eM row u mss v).mpr (.fast fast hi hv)⟩
+
 theorem sendable_unsent_total (row : conn.Conn B E) (u mss : U64)
     (hwin : row.incarnation.send.una.val +
       max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max)
@@ -275,11 +287,9 @@ theorem plan_new_text_total (r0 : conn.Conn B E) (u text : U64)
   · exact ⟨_, (TcpEffect.plan_new_text_effect iR iM eR eM r0 u text _).mpr (.segment hfin hseg)⟩
   · have hno_seg : (decide (text > 0#u64) || fin) = false := Bool.eq_false_iff.mpr hseg
     obtain ⟨b, hb⟩ := TcpLayerTier1.reached_ok r0.incarnation.timers.persist r0.now
-    by_cases hper : TcpEffect.planNewTextPersistGuard r0 u b = true
-    · obtain ⟨ft, hft⟩ := fits_total iR iM eR eM r0 u r0.incarnation.agreed.send_mss hwin
-      exact ⟨_, (TcpEffect.plan_new_text_effect iR iM eR eM r0 u text _).mpr
-        (.persist hfin hno_seg hb hper hft)⟩
-    · have hno_per : TcpEffect.planNewTextPersistGuard r0 u b = false := Bool.eq_false_iff.mpr hper
+    have rest : TcpEffect.PlanNewTextNoPersist iR iM eR eM r0 u b →
+        ∃ p, output.Conn.plan_new_text iR iM eR eM r0 u text = ok p := by
+      intro hno_per
       by_cases hka : TcpEffect.planNewTextKeepAliveGuard r0 = true
       · obtain ⟨s1, hs1, _⟩ := ok_of_spec (UScalar.sub_spec (x := r0.incarnation.send.next) (y := 1#u64) (by scalar_tac))
         exact ⟨_, (TcpEffect.plan_new_text_effect iR iM eR eM r0 u text _).mpr
@@ -293,6 +303,19 @@ theorem plan_new_text_total (r0 : conn.Conn B E) (u text : U64)
         | none =>
           exact ⟨_, (TcpEffect.plan_new_text_effect iR iM eR eM r0 u text _).mpr
             (.no_ack hfin hno_seg hb hno_per hno_ka ho)⟩
+    by_cases hper : TcpEffect.planNewTextPersistGuard r0 b = true
+    · obtain ⟨ft, hft⟩ := fits_total iR iM eR eM r0 u r0.incarnation.agreed.send_mss hwin
+      by_cases hpos : ft > 0#u64
+      · exact ⟨_, (TcpEffect.plan_new_text_effect iR iM eR eM r0 u text _).mpr
+          (.persist hfin hno_seg hb hper hft hpos)⟩
+      · have hz : ft = 0#u64 := by
+          apply UScalar.eq_of_val_eq
+          have : ¬ 0 < ft.val := hpos
+          show ft.val = 0
+          omega
+        subst hz
+        exact rest (Or.inr hft)
+    · exact rest (Or.inl (Bool.eq_false_iff.mpr hper))
 
 def planNoResendBody (r0 : conn.Conn B E) (u : U64) : Result output.Planned := do
   let i ← lift (conn.COLD_TX ||| conn.COLD_IW)

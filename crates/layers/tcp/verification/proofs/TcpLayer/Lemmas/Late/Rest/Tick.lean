@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Output.ProbingFinNotSent
 import TcpLayer.Effect.Output.TickWaiter
 import TcpLayer.Effect.Output.WaitFrom
 import TcpLayer.Lemmas.Late.ClosedRow
@@ -121,7 +122,7 @@ private theorem timeout_on (run : output.Conn.retransmit_timeout iR iM eR eM row
     have counted : OwedStep row (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit
         (TcpLayerRetransmitTimeout.retransmitCancelled row))) := { retry_end := Nat.zero_le _ }
     exact (counted.trans (backoff_step backoff (free waiting))).on
-  | retransmit clear _ _ outstanding _ _ _ _ refresh _ _ _ rearm =>
+  | retransmit clear _ _ outstanding _ _ _ refresh _ _ _ rearm =>
     rw [conn.Conn.clear_limited_transmit_eq] at clear
     obtain rfl := Library.ok_inj clear
     obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM _
@@ -150,20 +151,40 @@ private theorem retrans_on (run : TickRetransRun iR iM eR eM row now out) (time 
     obtain rfl := Library.ok_inj (free.symm.trans shaped)
     exact ((released due _ _).trans (refresh_step refresh)).then_on (timeout_on timeout fun _ => rfl)
 
-/-- The persist timer of text that waits with nothing in flight stays. -/
+/-- The persist timer of text that waits with nothing in flight stays. The probes of a closed window may end the row. -/
 private theorem tail_step (run : TickTailRun iR iM eR eM row now out) :
-    RestFrame row out ∧ (TextRests row → OwedStep row out) := by
+    (row.incarnation.send.una = row.incarnation.send.max ∧ Ended row out) ∨
+      (RestFrame row out ∧ (TextRests row → OwedStep row out)) := by
   cases run with
-  | @mk ackDue persistDue unsent settled _ _ read settle =>
+  | not_due _ _ settle =>
     rw [settle_eq] at settle
     obtain rfl := Library.ok_inj settle
-    refine ⟨{}, fun rests => ?_⟩
+    exact .inr ⟨{}, fun _ => {}⟩
+  | probing _ _ probes tail =>
+    cases tail with
+    | early => exact .inr ⟨{}, fun rests => absurd (probing_iff_waits.mp probes).1 rests.window⟩
+    | ended _ timeout =>
+      obtain ⟨-, -, count⟩ | ⟨goesOn, -⟩ := probe_timeout_cases probes timeout
+      · refine .inl ⟨(probing_iff_waits.mp probes).2.1.symm, ?_⟩
+        cases count with
+        | listen _ _ opening _ listen => exact .inr ⟨opening, listening_row listen⟩
+        | close _ _ _ _ _ _ _ close => exact .inl (closed_row close)
+      · cases goesOn
+    | owed _ timeout =>
+      obtain ⟨ended, -⟩ | ⟨-, -, rfl⟩ := probe_timeout_cases probes timeout
+      · cases ended
+      have shut := (probing_iff_waits.mp probes).1
+      exact .inr ⟨{ probe_owed := absurd shut }, fun rests => absurd shut rests.window⟩
+  | @persist_due ackDue unsent settled _ _ _ read settle =>
+    rw [settle_eq] at settle
+    obtain rfl := Library.ok_inj settle
+    refine .inr ⟨{}, fun rests => ?_⟩
     rw [conn.Conn.unsent_eq] at read
     have waits : waitsWith row unsent = true := (TcpLayerTopTimersWaits.waitsWith_iff
       ((congrArg UScalar.val (Library.ok_inj read)).symm.trans (unsent_val row))).mpr rests.waits
     have synchronized : tickSynState row.incarnation.state = false := by
       rcases rests.opened with is | is | is | is | is | is <;> rw [is] <;> rfl
-    have stays : tickPersistTimer row persistDue unsent = row.incarnation.timers.persist := by
+    have stays : tickPersistTimer row true unsent = row.incarnation.timers.persist := by
       rw [tickPersistTimer, waits, synchronized, rests.una]; simp
     exact { persist := stays, held := fun still => .inl ⟨still.1, (congrArg UScalar.val stays).trans_le still.2⟩ }
 
@@ -181,22 +202,17 @@ theorem tick_rests (run : output.Conn.tick iR iM eR eM row now = ok out)
   | fin_wait_2_deleted _ _ _ delete =>
     rw [flush_and_close_eq] at delete
     exact .inl (.inl (closed_row delete))
-  | idle_closed _ _ _ idle =>
-    refine .inl (.inl ?_)
-    cases (idle_due_effect iR iM eR eM _ now _).mp idle with
-    | rearm _ _ _ _ arm | answered _ _ _ _ arm =>
-      cases arm with
-      | keepAliveClosed _ keep =>
-        cases (keep_alive_due_effect iR iM eR eM _ now _).mp keep with
-        | abort _ _ _ _ delete =>
-          obtain ⟨_, _, _, _, _, _, close⟩ := (delete_timed_out_effect iR iM eR eM _ _ _).mp delete
-          exact closed_row close
-    | close _ _ _ _ _ _ _ _ close => exact closed_row close
+  | idle_closed _ _ _ idle => exact .inl (.inl (closed_idle idle))
   | timers _ _ _ idle retrans tail =>
     have clocked : RestFrame row (tickOwedRow row now) := {}
     have first := idle_due_step idle
     have second := first.then_on (retrans_on retrans (clock.2.trans_eq (congrArg UScalar.val first.now).symm))
-    obtain ⟨last, stays⟩ := tail_step tail
+    obtain ⟨flat, ended⟩ | ⟨last, stays⟩ := tail_step tail
+    · refine .inl (ended.imp_right fun back => ⟨?_, back.2⟩)
+      rcases second (.inr flat) with (closed | ⟨-, listens⟩) | step
+      · cases closed.symm.trans back.1
+      · cases listens.symm.trans back.1
+      · exact step.state.symm.trans back.1
     refine (second (last.send ▸ still)).imp (fun ended => ?_) fun step => ⟨clocked.trans (step.toRestFrame.trans last), ?_⟩
     · exact ended.imp last.state.trans fun back => ⟨back.1, last.state.trans back.2⟩
     · exact fun rests since waits => (step.trans (stays (last.rests rests))).waits rfl

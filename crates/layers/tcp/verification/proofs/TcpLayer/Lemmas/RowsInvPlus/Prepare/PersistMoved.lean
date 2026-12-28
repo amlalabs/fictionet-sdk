@@ -35,6 +35,8 @@ theorem persist_moved {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
       { row with now, incarnation.timers := { row.timers with persist, wake } })
     (later : row.now.val ≤ now.val)
     (synced : persist = row.timers.persist ∨ row.send.una > row.send.iss)
+    (past : ∀ at_, ProbePast at_ row →
+      ProbePast at_ { row with now, incarnation.timers := { row.timers with persist, wake } })
     (kept : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed
       s.advice_owed i { row with now, incarnation.timers := { row.timers with persist, wake } }) :
     TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with rows := rows' } l h := by
@@ -43,7 +45,7 @@ theorem persist_moved {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
     slot up id id rfl rfl rfl rfl rfl rfl rfl rfl
     (fun _ matched => TcpLayerTopTimersProgress.row_matches_planner_writeback mem matched row.owes now
       persist wake later)
-    (fun _ => kept)
+    (fun _ => kept) (hdtw := fun at_ old _ _ _ => old.frame rfl rfl rfl rfl id (past at_))
   obtain ⟨rel', rows', notBefore', due'⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same step rows.2 slot up rfl
     (fun _ old => rowRecords_persist_moved old (fun syn =>
       (acked (by rcases syn with st | st <;> rw [st] <;> trivial)).1 syn) later synced)

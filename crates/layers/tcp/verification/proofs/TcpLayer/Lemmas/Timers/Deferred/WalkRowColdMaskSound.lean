@@ -188,7 +188,8 @@ theorem rmi_with {Bf Rn : Type}
     (row : conn.Conn Bf Rn) (o : Bool) (c : TcpEffect.MarkParts) (inc : Inc Msg) :
     RowMatchesInc deviceMtu lwB lwE l nm { TcpEffect.withMark row c with owes := o } inc ↔
       RowMatchesInc deviceMtu lwB lwE l nm row inc :=
-  ⟨fun h => { h with }, fun h => { h with }⟩
+  ⟨fun h => { h with window_probe_sync := h.window_probe_sync.row_frame And.intro rfl rfl },
+    fun h => { h with window_probe_sync := h.window_probe_sync.row_frame And.intro rfl rfl }⟩
 
 /-- A row without the mark is left as it is. -/
 theorem clrRow_of_clear {Bf Rn : Type} (r : conn.Conn Bf Rn)
@@ -497,7 +498,7 @@ end TcpLayerTopTimersDeferred
 
 namespace TcpLayerTopTimersBurstRows
 
-abbrev kaDeadline {B E : Type} (row : conn.Conn B E) : Nat := keepAliveDeadline row
+noncomputable abbrev kaDeadline {B E : Type} (row : conn.Conn B E) : Nat := keepAliveDeadline row
 
 /-- Idle-timer deadline consistency invariant matching `alive.Conn.arm_idle`. -/
 def IdleDeadlineOk {B E : Type} (row : conn.Conn B E) : Prop :=

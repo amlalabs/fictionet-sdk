@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.NoHangs.Unsent.RowStep
+import TcpLayer.Lemmas.Timers.Burst.Host.PreparedSend
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
 
 /-! # The prepared row, its segment refused
@@ -43,7 +44,7 @@ theorem row_unsent_lt
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {c a : conn.Conn B E} {built : output.Built} {len : Usize} {now : U64} {marks : Bool}
     (ready : PreparedRowReady iR iM eR eM c built len)
-    (armed : QuietClocks c)
+    (send : PreparedSend now c built.plan)
     (run : output.Conn.sent iR iM eR eM c built now = ok a)
     (unaNext : c.incarnation.send.una.val ≤ c.incarnation.send.next.val)
     (span : c.incarnation.send.max.val ≤ c.incarnation.send.una.val + rowFlight c)
@@ -62,9 +63,8 @@ theorem row_unsent_lt
       rowSilent now.val marks c := by
   -- What `sent` does.
   obtain ⟨endSeq, cur⟩ := sent_cursor iR iM eR eM now c a built run
-  have sil := sent_silent iR iM eR eM now c a built run ready.una_max ready.rto_ge
-    ready.ka_ms_ok ready.ut_ms_ok ready.idle_ok armed ready.plan_facts
-    (fun hst hfin => ready.syn_received_no_fin hst hfin)
+  have sil := sent_silent run ready.iss_una ready.una_max ready.rto_ge send.cap ready.ut_ms_ok ready.idle_ok
+    send.clocks ready.plan_facts.seq_le_max send.starts ready.acked ready.syn_received_no_fin
   have posOfCond : sentRepairCond c built.plan = true → 0 < built.plan.text.val := by
     intro hc
     simp only [sentRepairCond, Bool.and_eq_true, decide_eq_true_eq] at hc
@@ -98,8 +98,7 @@ theorem row_unsent_lt
   -- The refusal keeps every part but SND.NXT.
   have eResend : resendP r = resendP a := rfl
   have eRepair : repairPart r = repairPart a := rfl
-  have eAck : ackP r = ackP a := rfl
-  have eKa : kaP r = kaP a := rfl
+  have eAck : ackBit r = ackBit a := rfl
   have eSyn : synUnsentBit r = synUnsentBit a := rfl
   have eProbe : probeAnsBit r = probeAnsBit a := rfl
   have eReset : resetBit r = resetBit a := rfl
@@ -151,16 +150,27 @@ theorem row_unsent_lt
       have ha : reachedAt r.incarnation.timers.retransmit now.val = 0 := by
         rw [eRet]; have := rtoTimer; omega
       rw [hc, ha]; simp
-  have hA : ackP a ≤ ackP c := by
-    unfold ackP
+  have acksGone (flag : (built.plan.flags &&& arrive.ACK) ≠ 0#u8) : ackBit a = 0 := by
+    unfold ackBit; rw [(sil.ack_on flag).1, (sil.ack_on flag).2]; simp
+  have hA : ackBit a ≤ ackBit c := by
     by_cases hfl : (built.plan.flags &&& arrive.ACK) = 0#u8
-    · rw [(sil.ack_off hfl).1]
-    · rw [(sil.ack_on hfl).1]; simp
-  have hK : kaP a ≤ kaP c := by
-    unfold kaP
-    rcases sil.ka with h | ⟨h1, h2⟩
-    · rw [h]
-    · rw [h1, h2]; simp
+    · unfold ackBit; rw [(sil.ack_off hfl).1, (sil.ack_off hfl).2]
+    · rw [acksGone hfl]; exact Nat.zero_le _
+  have eAsk : askBit now.val r = askBit now.val a := by
+    cases occupied : planOccupies built.plan with
+    | false => simp only [r, occupied, unsentAfterSent_false]
+    | true =>
+      have occupies : 0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 := by
+        simpa [planOccupies, UScalar.lt_equiv] using occupied
+      have flight : a.incarnation.send.max ≠ a.incarnation.send.una := fun flat => by
+        have := send.starts occupies
+        have ends : endSeq.val ≠ built.plan.seq.val := fun same => cur.end_ne.mpr occupies (UScalar.eq_of_val_eq same)
+        have := cur.end_val
+        have := congrArg UScalar.val flat
+        rw [una_a] at this
+        omega
+      exact (askBit_of_flight (row := r) flight).trans (askBit_of_flight flight).symm
+  have hK := sil.ask
   have hS : synUnsentBit a ≤ synUnsentBit c :=
     synUnsentBit_le_sent c a sil.isn sil.iss (le_trans ready.iss_next ready.next_max)
       (by rw [maxA]; exact le_max_right _ _) sil.state
@@ -252,14 +262,14 @@ theorem row_unsent_lt
           rw [mEq, rxtA, una_a]; omega
   -- One part falls.
   have strict : cursorP r < cursorP c ∨ resendP a < resendP c ∨ repairPart a < repairPart c ∨
-      ackP a < ackP c ∨ kaP a < kaP c := by
+      ackBit a < ackBit c ∨ askBit now.val a < askBit now.val c := by
     have hpf := ready.plan_facts
     have ackDrop : c.incarnation.ack_owed = true → (built.plan.flags &&& arrive.ACK) ≠ 0#u8 →
-        ackP a < ackP c := by
+        ackBit a < ackBit c := by
       intro owed hne
-      unfold ackP; rw [(sil.ack_on hne).1, owed]; simp
+      rw [acksGone hne]; unfold ackBit; simp [owed]
     rcases hpf.progress with ⟨hend_gt, hocc⟩ | hfirst | ⟨hlost, hrxt_lt, hend_le⟩ |
-      ⟨hka_ow, hsq_lt, htx0, hfin0, _, hmu, hntw⟩ | ⟨hao_t, hack_ne, _⟩ | rp
+      ⟨asks, hsq_lt, htx0, hfin0, _, hmu, hntw⟩ | ⟨hao_t, hack_ne, _⟩ | rp
     · -- SND.NXT moves past where it was.
       left
       have endV := cur.end_val
@@ -300,12 +310,12 @@ theorem row_unsent_lt
           dsimp only
           rw [mEq, rxtA, una_a, hFa]
           omega
-    · -- A keep-alive.
-      have hon : c.incarnation.idle = .On := ready.idle_ok.2.2.2.1 hntw hka_ow
-      have cleared := sil.ka_clear hon
-        ⟨hsq_lt.trans_le (ready.next_max.trans_eq (congrArg UScalar.val hmu)), htx0, hfin0⟩
+    · -- A keep-alive, or a closed window's probe.
       right; right; right; right
-      unfold kaP; rw [cleared, hka_ow]; simp
+      rw [sil.ask_clear (fun quiet => ready.idle_ok.2.2.2.1 hntw (TcpEffect.keep_alive_owed_of_askDue asks quiet))
+        (hsq_lt.trans_le (ready.next_max.trans_eq (congrArg UScalar.val hmu))) htx0 hfin0,
+        askBit_of_askDue asks hmu send.clock]
+      exact Nat.one_pos
     · exact Or.inr (Or.inr (Or.inr (Or.inl (ackDrop hao_t hack_ne))))
     · -- The path repair.
       right; right; left
@@ -347,7 +357,7 @@ theorem row_unsent_lt
           (shrinks rp.noResend selected)
   -- Sum up.
   apply rowSilent_lt_of eCold (fun o => sil.owes (eOwes ▸ o)) tp (eReset.trans (by unfold resetBit; rw [sil.reset]))
-  rw [flightPart_live _ _ r liveR, flightPart_live _ _ c liveC, eResend, eRepair, eAck, eKa, eSyn]
+  rw [flightPart_live _ _ r liveR, flightPart_live _ _ c liveC, eResend, eRepair, eAck, eAsk, eSyn]
   obtain ⟨hR1, hR2⟩ := hR
   omega
 

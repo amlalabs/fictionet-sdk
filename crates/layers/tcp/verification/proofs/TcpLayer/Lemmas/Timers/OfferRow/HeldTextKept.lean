@@ -19,6 +19,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
+open TcpLayerTopTimersPlan (PassedBy)
 open TcpLayerTopTimersTickSlot (SlotInv ActiveAt)
 
 set_option autoImplicit false
@@ -66,43 +67,43 @@ theorem notFast_of_idle {inc : Inc Msg}
   · rw [clean.2.1] at recovery; cases recovery
   · rw [clean.2.2] at episode; cases episode
 
-/-- With nothing in flight a held row stands established, outside fast recovery. -/
-theorem rest_of_held {inc : Inc Msg}
+/-- With nothing in flight a row whose plan passes by what waits stands established, outside fast recovery. -/
+theorem rest_of_passed {inc : Inc Msg} {out : output.Planned}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (slot : SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row)
-    (active : ActiveAt deviceMtu laws cs l i row inc) (held : TcpLayerTopTimersWake.planOf mem row = ok .Held)
+    (active : ActiveAt deviceMtu laws cs l i row inc) (passed : PassedBy row out)
+    (run : TcpLayerTopTimersWake.planOf mem row = ok out)
     (acked : row.send.iss.val < row.send.una.val) (una : row.send.una = row.send.max) :
     established inc.agreed inc.proto = true ∧ row.congestion.recovery ≠ .Fast := by
-  obtain ⟨_, _, notSyn, notTimeWait, four⟩ := plan_held_four_tuple mem row held
+  obtain ⟨four, notSyn, notReceived, notTimeWait⟩ := passed.states run
   obtain ⟨_, last, matched⟩ := active
-  have stands := established_of_open four matched acked (congrArg UScalar.val una).le notSyn
-    (plan_held_not_synReceived mem row held) notTimeWait
+  have stands := established_of_open four matched acked (congrArg UScalar.val una).le notSyn notReceived notTimeWait
   exact ⟨stands, notFast_of_idle reads last matched four (slot.slot_wf.connected four) una stands⟩
 
-/-- A held row whose text may go has used up this millisecond's octets for Timestamps. -/
-theorem stampSpent_of_held {inc : Inc Msg}
+/-- A row whose text may go, and is passed by, has used up this millisecond's octets for Timestamps. -/
+theorem stampSpent_of_passed {inc : Inc Msg} {out : output.Planned}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (slot : SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row)
     (active : ActiveAt deviceMtu laws cs l i row inc)
     (floor : TcpLayerTopRowReads.CwndFloor row) (mssPos : TcpLayerTopRowReads.MssPos row)
-    (held : TcpLayerTopTimersWake.planOf mem row = ok .Held)
+    (passed : PassedBy row out) (run : TcpLayerTopTimersWake.planOf mem row = ok out)
     (acked : row.send.iss.val < row.send.una.val) (una : row.send.una = row.send.max)
     (text : 0 < row.send_buffer.len.val) (window : ¬ WindowShut row.send)
     (noHold : row.ecn.timer_hold = false) (mayGo : TextMayGo row) :
     TcpLayerTopTimersPlan.StampSpent row := by
-  have four := (plan_held_four_tuple mem row held).2.2.2.2
-  obtain ⟨stands, notFast⟩ := rest_of_held reads slot active held acked una
+  have four := (passed.states run).1
+  obtain ⟨stands, notFast⟩ := rest_of_passed reads slot active passed run acked una
   have matched := active.2.2
   have wf := slot.slot_wf.connected four
   have unaMax := congrArg UScalar.val una
   have low := wf.una_le_next
   have high := wf.next_le_max
   have sendLe := (matched.cong_sync four stands).2.1
-  have cwnd := (floor four).2.1 (.inl notFast)
+  have cwnd := (floor four).2 notFast
   have retry : row.flight.retry_end.val ≤ row.send.max.val := slot.slot_wf.flight.bounds.retry_end_le
-  exact TcpLayerTopTimersPlan.held_text_full
+  exact TcpLayerTopTimersPlan.passed_text_full
     { una := una
       next := UScalar.eq_of_val_eq (by change row.send.next.val = row.send.una.val; omega)
       text := text
@@ -114,7 +115,7 @@ theorem stampSpent_of_held {inc : Inc Msg}
       cwnd := sendLe.trans cwnd
       initial := slot.slot_wf.initial_none
       mayGo := mayGo }
-    (runsLaw laws) slot.slot_wf.sack_board wf.congestion_wf.1 retry held
+    (runsLaw laws) slot.slot_wf.sack_board wf.congestion_wf.1 retry passed run
 
 /-- **`hold` keeps the clause on text that may go.** -/
 theorem textKept_held {persist wake : U64} {inc : Inc Msg}
@@ -127,7 +128,7 @@ theorem textKept_held {persist wake : U64} {inc : Inc Msg}
     (wakes : TcpLayerTopTimersPlan.StampSpent row → persist.val ≤ clock.val + 1) :
     TextKept { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } :=
   fun _ acked una text window noHold mayGo =>
-    have spent := stampSpent_of_held reads slot active floor mssPos held acked una text window noHold mayGo
+    have spent := stampSpent_of_passed reads slot active floor mssPos .held held acked una text window noHold mayGo
     .inr ⟨spent.full.1, spent.full.2.2, (wakes spent).trans
       (Nat.add_le_add_right (atTime ▸ spent.full.2.1) 1)⟩
 

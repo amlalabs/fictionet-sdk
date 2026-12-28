@@ -47,6 +47,7 @@ import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.PlanRow
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Output.Probing
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -244,6 +245,7 @@ theorem plan_row_fin_span {B E : Type}
     all_goals
       split at hrun
       · simp only [lift, bind_ok] at hrun
+        obtain ⟨_, _, hrun⟩ := bind_ok_inv hrun
         split at hrun
         · obtain ⟨allow, _, hrun⟩ := bind_ok_inv hrun
           cases allow with

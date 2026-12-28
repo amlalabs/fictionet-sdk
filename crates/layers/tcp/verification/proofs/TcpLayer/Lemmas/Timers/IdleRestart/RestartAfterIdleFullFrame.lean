@@ -727,7 +727,7 @@ theorem idleRestart_xsame {B E : Type} {row restarted : conn.Conn B E}
 def idleRestartKept : List Obs :=
   [.closures, .names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns,
    .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall,
-   .pfx, .ecnF, .karnF, .pathRoom, .ackAllowance, .listenCarried, .settingsRead, .probeLatch,
+   .pfx, .ecnF, .karnF, .pathRoom, .ackAllowance, .listenCarried, .settingsRead, .windowProbes,
    .newest]
 
 end ReceiptAndPlus

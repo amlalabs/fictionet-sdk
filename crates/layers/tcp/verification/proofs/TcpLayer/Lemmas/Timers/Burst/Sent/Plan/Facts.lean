@@ -14,6 +14,7 @@ import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
+import TcpLayer.Effect.Output.PlanAsk
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Output.LimitedTransmitRoom
 
@@ -58,15 +59,19 @@ abbrev PlanPathRetryProgress {B E : Type} (row : conn.Conn B E) (pl : output.Pla
   PathRetryProgress row.incarnation.send row.incarnation.resend row.incarnation.congestion.recovery
     row.flight.retry_at row.flight.retry_end row.flight.retry_fin pl
 
+/-- A row that probes a closed window plans on the cold path. -/
+def ProbeCold {B E : Type} (c : conn.Conn B E) : Prop :=
+  TcpEffect.probing c = true → (c.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8
+
 /-- Exact progress property of a planned segment `pl` on row `c`:
 at least one strictly decreasing component in `output.Conn.sent` (`send.next`,
-`resend`, `keep_alive_owed`, `ack_owed`, or the unprocessed path-MTU retry range). -/
+`resend`, the ask that is due, `ack_owed`, or the unprocessed path-MTU retry range). -/
 structure PlanFacts {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop where
-  seq_ge_una_or_ka :
+  seq_ge_iss_or_asks :
     c.incarnation.send.iss.val ≤ pl.seq.val ∨
     (pl.seq.val + 1 = c.incarnation.send.next.val ∧ pl.text = 0#u64 ∧
       (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 ∧
-      c.incarnation.keep_alive_owed = conn.KeepAlive.Owed ∧ c.incarnation.send.max = c.incarnation.send.una)
+      TcpEffect.askDue c = true ∧ c.incarnation.send.max = c.incarnation.send.una)
   seq_le_max : pl.seq.val ≤ c.incarnation.send.max.val
   progress :
     let syn := if ((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8 then 1 else 0
@@ -76,39 +81,39 @@ structure PlanFacts {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop w
     (c.incarnation.resend = conn.Resend.First) ∨
     (c.incarnation.resend = conn.Resend.Lost ∧ c.incarnation.send_cold.rxt.val < pl.seq.val + pl.text.val ∧
       pl.seq.val + pl.text.val ≤ c.incarnation.send.max.val) ∨
-    (c.incarnation.keep_alive_owed = conn.KeepAlive.Owed ∧ pl.seq.val < c.incarnation.send.next.val ∧
+    (TcpEffect.askDue c = true ∧ pl.seq.val < c.incarnation.send.next.val ∧
       pl.text = 0#u64 ∧ (pl.flags &&& arrive.FIN) = 0#u8 ∧
       (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 ∧ c.incarnation.send.max = c.incarnation.send.una ∧
       c.incarnation.state ≠ .TimeWait) ∨
     (c.incarnation.ack_owed = true ∧ (pl.flags &&& arrive.ACK) ≠ 0#u8 ∧ pl.text = 0#u64) ∨
     PlanPathRetryProgress c pl
-  /-- A segment below SND.UNA with no text and no FIN is a keep-alive (`plan_no_resend`,
-  RFC 9293 section 3.8.4: SEG.SEQ = SND.NXT - 1): every other plan carries text or the
-  FIN, or starts at SND.NXT or at `empty_seq`. An owed acknowledgment goes ahead of it, so
-  it goes only with none owed (`plan_new_text`). -/
-  ka_exact : pl.seq.val < c.incarnation.send.next.val →
+  /-- A segment below SND.UNA with no text and no FIN asks the peer for an answer, at SND.NXT - 1:
+  a keep-alive (RFC 9293 section 3.8.4) or a closed window's probe (section 3.8.6.1). Every other
+  plan carries text or the FIN, or starts at SND.NXT or at `empty_seq`. -/
+  asks : pl.seq.val < c.incarnation.send.next.val →
     pl.seq.val < c.incarnation.send.una.val → pl.text = 0#u64 →
     (pl.flags &&& arrive.FIN) = 0#u8 →
-    c.incarnation.keep_alive_owed = conn.KeepAlive.Owed ∧ c.incarnation.state ≠ .TimeWait ∧
-      c.incarnation.ack_owed = false
+    TcpEffect.askDue c = true ∧ c.incarnation.state ≠ .TimeWait
 
 theorem PlanFacts.at_clock {B E : Type} {row : conn.Conn B E} {plan : output.Plan}
     (facts : PlanFacts row plan) (clock : U64) : PlanFacts (rowAtClock clock row) plan := by
-  refine ⟨facts.seq_ge_una_or_ka, facts.seq_le_max, ?_, facts.ka_exact⟩
-  rcases facts.progress with advances | first | lost | keepalive | ack | retry
+  have due (asks : TcpEffect.askDue row = true) : TcpEffect.askDue (rowAtClock clock row) = true :=
+    TcpEffect.askDue_later (rowAtClock_mono clock row) asks
+  refine ⟨facts.seq_ge_iss_or_asks.imp_right fun ⟨seq, text, flags, asks, idle⟩ => ⟨seq, text, flags, due asks, idle⟩,
+    facts.seq_le_max, ?_, fun next una text fin => (facts.asks next una text fin).imp_left due⟩
+  rcases facts.progress with advances | first | lost | ⟨asks, rest⟩ | ack | retry
   · exact Or.inl advances
   · exact Or.inr (Or.inl first)
   · exact Or.inr (Or.inr (Or.inl lost))
-  · exact Or.inr (Or.inr (Or.inr (Or.inl keepalive)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨due asks, rest⟩)))
   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ack))))
   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr retry))))
 
 /-- The source kind of an occupying segment that `output.Conn.plan` gives
 (`crates/layers/tcp/src/output.rs`): a SYN; new or rewound text taken by `sendable_unsent`,
 which lies within the send window and cwnd from SND.UNA; a FIN alone (`fin_goes` has no
-window check); a persist probe (`reached(persist, now)`, `plan_no_resend` and
-`plan_new_cold`, which may go at SND.WND = 0) of one octet or within that bound; or Limited
-Transmit with room in the pipe. -/
+window check); text that the persist timer lets go (`reached(persist, now)`, `plan_no_resend` and
+`plan_new_cold`) within that bound; or Limited Transmit with room in the pipe. -/
 def PlanKind {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pl : output.Plan) : Prop :=
@@ -119,8 +124,8 @@ def PlanKind {B E : Type}
     (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false) ∨
   (seq.reached c.incarnation.timers.persist c.now = ok true ∧
     c.incarnation.send.max = c.incarnation.send.una ∧
-    (pl.text.val = 1 ∨ c.incarnation.send.next.val + pl.text.val ≤
-      c.incarnation.send.una.val + min (TcpEffect.openWindow c.incarnation.send) c.incarnation.congestion.cwnd.val)) ∨
+    c.incarnation.send.next.val + pl.text.val ≤
+      c.incarnation.send.una.val + min (TcpEffect.openWindow c.incarnation.send) c.incarnation.congestion.cwnd.val) ∨
   (TcpLayerSegmentOut.LimitedTransmitPlan c pl ∧ TcpEffect.LimitedTransmitRoomRun eR eM c true ∧
     (c.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠ 0#u8)
 

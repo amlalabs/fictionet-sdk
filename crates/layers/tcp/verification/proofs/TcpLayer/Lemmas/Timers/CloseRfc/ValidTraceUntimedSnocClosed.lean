@@ -17,7 +17,7 @@ open TcpLayerTopHandshakeReclaim (withPrefix_snoc rxs_snoc_closed txs_snoc_close
   bytesSent_snoc_closed ourSyns_snoc_closed acksSpent_snoc_closed timesOk_snoc agreedOk_snoc_closed
   agreedOk_of_validTraceUntimed)
 open TcpLayerTopTimersUserTimeout (inResponse_append_of_lt inResponse_append_next
-  userTimeoutExpiredAt_snoc_nonTxRx)
+  IsNonWireTxRx windowWaits_snoc_nonTxRx userTimeoutExpiredAt_snoc_nonTxRx)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -217,9 +217,13 @@ inductive TimerCloseKind where
   | idleKeepAlive
   /-- `retransmit_timeout` R2 close: `[.timerExpired t, .wire (.closed t .timeout), .report t .aborted]`. -/
   | r2Timeout
+  /-- `retransmit_timeout` R2 close by a probe of a closed window that the layer below put off: as `r2Timeout`. -/
+  | windowR2
   /-- `retransmit_timeout` R2 passive/reopened SYN-RECEIVED return:
   `[.timerExpired t, .wire (.closed t .toListenTimeout)]`. -/
   | r2ToListen
+  /-- `probe_timeout` R2 close: `[.probeExpired t, .wire (.closed t .timeout), .report t .aborted]`. -/
+  | probeR2
   /-- The orphan FIN-WAIT-2 deadline deletes the row silently. -/
   | orphanExpired
 deriving DecidableEq
@@ -230,7 +234,9 @@ def timerCloseEntries {M : Type} (t : Nat) : TimerCloseKind → List (Entry M)
   | .idleUserTimeout => [.wire (.closed t .timeout), .report t .userTimeout]
   | .idleKeepAlive => [.wire (.closed t .timeout), .report t .aborted]
   | .r2Timeout => [.timerExpired t, .wire (.closed t .timeout), .report t .aborted]
+  | .windowR2 => [.timerExpired t, .wire (.closed t .timeout), .report t .aborted]
   | .r2ToListen => [.timerExpired t, .wire (.closed t .toListenTimeout)]
+  | .probeR2 => [.probeExpired t, .wire (.closed t .timeout), .report t .aborted]
   | .orphanExpired => orphanCloseEntries t
 
 /-- The `CloseCause` carried by the `.wire (.closed t _)` entry of a `TimerCloseKind`. -/
@@ -239,7 +245,9 @@ def timerCloseCause : TimerCloseKind → CloseCause
   | .idleUserTimeout => .timeout
   | .idleKeepAlive => .timeout
   | .r2Timeout => .timeout
+  | .windowR2 => .timeout
   | .r2ToListen => .toListenTimeout
+  | .probeR2 => .timeout
   | .orphanExpired => .orphanExpired
 
 theorem proj_timerCloseEntries {M : Type} (tr : List (Entry M)) (t : Nat) (kind : TimerCloseKind) :
@@ -259,18 +267,45 @@ structure TimerR2Reached {M : Type} (cfg : EndpointConfig) (a : Agreed)
   syn_floor : awaitingSynAck a (proj tr) = true → ∀ f,
     ordinaryRtoStallSince a (tr ++ [.timerExpired t]) sequence = some f → f + 180000 ≤ t
 
-/-- The conditions common to both outcomes of reaching the R2 threshold. -/
-abbrev TimerR2CloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
-    (tr : List (Entry M)) (t : Nat) : Prop :=
-  userTimeoutExpiredAt a tr t = false ∧
-  Nonempty (TimerR2Reached cfg a tr t) ∧
-  (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
+/-- The probes of a closed window reached R2 without an answer at the expiry `e` of the timer that counts them
+(RFC 9293 §3.8.6.1), read as `TimeoutCloseOk` reads it. -/
+def WindowR2Reached {M : Type} (cfg : EndpointConfig) (a : Agreed)
+    (tr : List (Entry M)) (t : Nat) (e : Entry M) : Prop :=
+  ∃ r2, windowWaits a (tr ++ [e]) = true ∧ windowProbesAnswered a (tr ++ [e]) = false ∧
+    (windowThresholds cfg (tr ++ [e])).2 = some r2 ∧ windowProbesReached a (tr ++ [e]) t r2 = true
+
+/-- An ECN-Echo at one segment that no expiry has followed came an RTO before `t`. -/
+abbrev EchoesWaited {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) (t : Nat) : Prop :=
+  ∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
     x.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
     reducedThisWindow a (tr.take i) = false →
     ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
     (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
       (e'.ecnHoldExpiry? = none)) →
-    (x.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat))
+    (x.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat)
+
+theorem EchoesWaited.append {M : Type} {cfg : EndpointConfig} {a : Agreed} {tr es : List (Entry M)} {t : Nat}
+    (old : EchoesWaited cfg a tr t) (noRx : ∀ x m, .received x m ∉ es)
+    (same : ∀ i x m, tr[i]? = some (.received x m) →
+      rtoAtReaction cfg.rto a (tr ++ es) i = rtoAtReaction cfg.rto a tr i) :
+    EchoesWaited cfg a (tr ++ es) t := by
+  intro i x m seen taken echo may fresh c record small quiet
+  have within : i < tr.length := by
+    by_contra past
+    rw [List.getElem?_append_right (Nat.le_of_not_lt past)] at seen
+    exact noRx x m (List.mem_of_getElem? seen)
+  rw [List.getElem?_append_left within] at seen
+  rw [List.take_append_of_le_length within.le] at may fresh record
+  rw [same i x m seen]
+  exact old i x m seen taken echo may fresh c record small fun j from_ below e' at_ =>
+    quiet j from_ (by rw [List.length_append]; omega) e' (by rwa [List.getElem?_append_left below])
+
+/-- The conditions common to both outcomes of reaching the R2 threshold. -/
+abbrev TimerR2CloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
+    (tr : List (Entry M)) (t : Nat) : Prop :=
+  userTimeoutExpiredAt a tr t = false ∧
+  Nonempty (TimerR2Reached cfg a tr t) ∧
+  EchoesWaited cfg a tr t
 
 /-- Specific justification side conditions for each `TimerCloseKind` at `(tr, t)`. -/
 def TimerCloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
@@ -279,13 +314,17 @@ def TimerCloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
   | .idleUserTimeout =>
       userTimeoutExpiredAt a tr t = true
   | .idleKeepAlive =>
-      earliestRtoPosition a tr = none ∧
+      earliestRtoPosition a tr = none ∧ windowWaits a tr = false ∧
       (keepAliveNow cfg tr).1 = true ∧
-      2 ≤ keepAlivesUnanswered a (proj tr) ∧
-      ∀ tk, lastKeepAliveTime a (proj tr) = some tk →
+      2 ≤ keepAlivesUnanswered a tr ∧
+      ∀ tk, lastKeepAliveTime a tr = some tk →
         (tk : Rat) + (rtoAfter cfg.rto a tr).rto ≤ (t : Rat)
   | .r2Timeout => TimerR2CloseCond cfg a tr t ∧ relistens a (proj tr) = false
+  | .windowR2 => userTimeoutExpiredAt a tr t = false ∧ relistens a (proj tr) = false ∧ EchoesWaited cfg a tr t ∧
+      probePutOff a tr = true ∧ WindowR2Reached cfg a tr t (.timerExpired t)
   | .r2ToListen => TimerR2CloseCond cfg a tr t ∧ relistens a (proj tr) = true
+  | .probeR2 => userTimeoutExpiredAt a tr t = false ∧ probePutOff a tr = false ∧
+      WindowR2Reached cfg a tr t (.probeExpired t)
   | .orphanExpired => OrphanCloseAt cfg a (tr ++ orphanCloseEntries t) (tr.length + 1) t
 
 theorem timerClose_proj_take_r2 {M : Type} (tr : List (Entry M)) (t : Nat) :
@@ -297,6 +336,10 @@ theorem timerClose_proj_take_r2 {M : Type} (tr : List (Entry M)) (t : Nat) :
   have hlen : (tr ++ [Entry.timerExpired t]).length = tr.length + 1 := by simp
   rw [hsplit, List.take_append_of_le_length (by omega), ← hlen, List.take_length]
 
+theorem timerClose_take_windowR2 {M : Type} (tr : List (Entry M)) (t : Nat) :
+    (tr ++ timerCloseEntries t .windowR2).take (tr.length + 1) = tr ++ [Entry.timerExpired t] :=
+  timerClose_proj_take_r2 tr t
+
 theorem timerClose_proj_take_r2ToListen {M : Type} (tr : List (Entry M)) (t : Nat) :
     (tr ++ timerCloseEntries t .r2ToListen).take (tr.length + 1) = tr ++ [Entry.timerExpired t] := by
   simp only [timerCloseEntries]
@@ -305,6 +348,45 @@ theorem timerClose_proj_take_r2ToListen {M : Type} (tr : List (Entry M)) (t : Na
     simp [List.append_assoc]
   have hlen : (tr ++ [Entry.timerExpired t]).length = tr.length + 1 := by simp
   rw [hsplit, List.take_append_of_le_length (by omega), ← hlen, List.take_length]
+
+theorem timerClose_take_probeR2 {M : Type} (tr : List (Entry M)) (t : Nat) :
+    (tr ++ timerCloseEntries t .probeR2).take (tr.length + 1) = tr ++ [Entry.probeExpired t] := by
+  simp [timerCloseEntries, List.take_append]
+
+/-- Only the close at R2 of a closed window's probes logs an expiry of their timer: first. -/
+theorem timerCloseEntries_probe {M : Type} {t ti : Nat} {kind : TimerCloseKind} {i : Nat}
+    (at_ : (timerCloseEntries (M := M) t kind)[i]? = some (.probeExpired ti)) :
+    kind = .probeR2 ∧ i = 0 ∧ ti = t := by
+  cases kind <;> rcases i with _ | _ | _ | i <;>
+    simp [timerCloseEntries, orphanCloseEntries] at at_ ⊢
+  exact at_.symm
+
+/-- A connection that goes back to LISTEN has its SYN not acknowledged. -/
+theorem synAcked_false_of_relistens {a : Agreed} {p : List Event} (back : relistens a p = true) :
+    (sndState a p).synAcked = false := by
+  simp only [relistens, phase, established, Bool.and_eq_true, beq_iff_eq] at back
+  by_contra acked
+  cases heard : (peerSyn p).isSome <;> simp_all
+  split at back <;> nomatch back.1
+
+/-- The close that a timeout of a closed window's probes logs is its answer. -/
+theorem timerCloseEntries_timedOut {M : Type} {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry M)} {t i ti : Nat}
+    {kind : TimerCloseKind} (cond : TimerCloseCond cfg a tr t kind) (past : tr.length ≤ i)
+    (timeout : probeTimedOut a (tr ++ timerCloseEntries t kind) i ti) :
+    i = tr.length ∧ ∃ e, timerCloseEntries (M := M) t kind = [e, .wire (.closed t .timeout), .report t .aborted] := by
+  obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le past
+  simp only [probeTimedOut, List.getElem?_append_right past, Nat.add_sub_cancel_left] at timeout
+  cases kind <;> rcases n with _ | _ | _ | n <;> simp [timerCloseEntries, orphanCloseEntries] at timeout ⊢
+  simp [probePutOff, windowWaits, zeroWindowRegime, synAcked_false_of_relistens cond.2] at timeout
+
+/-- An expiry of the probes' timer does not make the user timeout due. -/
+theorem userTimeoutExpiredAt_snoc_probeExpired {M : Type} (a : Agreed) (tr : List (Entry M))
+    (t' t : Nat) (runs : userTimeoutExpiredAt a tr t = false) :
+    userTimeoutExpiredAt a (tr ++ [.probeExpired t']) t = false :=
+  userTimeoutExpiredAt_snoc_nonTxRx a tr _ t (by simp [IsNonWireTxRx]) nofun
+    (by rw [deferredRtoOrigin, prefixes_append_singleton, List.foldl_append]; rfl)
+    (by rw [TcpLayerTopDataRfc.proj_append]; exact congrArg _ (List.append_nil _)) (.inr nofun) nofun
+    (windowWaits_snoc_nonTxRx a tr _ (by simp [IsNonWireTxRx]) nofun nofun) runs
 
 theorem snoc_timerExpired_proj {M : Type} (tr : List (Entry M)) (t : Nat) :
     proj (tr ++ [Entry.timerExpired t]) = proj tr := by

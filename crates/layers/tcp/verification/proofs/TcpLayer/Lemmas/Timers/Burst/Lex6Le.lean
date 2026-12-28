@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Burst.ProbeWork
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Tcp.OweWithTs
@@ -40,11 +41,11 @@ parametric `lex6` (completely symbolic bases so kernel checks run in millisecond
 2. `L5`: `if s.deferred_mask ≠ 0 ∧ s.deferred_at < s.clock then 1 else 0`
 3. `L4`: `sumRows probeAnsBit` (strictly drops if ZWP clears `probe_answered`)
 4. `L3`: `sumRows (tickingCount s.clock)` (strictly drops whenever `tick` fires
-   any of `time_wait`, `idle`, `retransmit`, `ack` at `s.clock`)
+   any of `time_wait`, `idle`, `retransmit`, `ack` at `s.clock`, or a probe comes due)
 5. `L2`: `s.owed_len + sumRows resetBit` (strictly drops on every `Prepared.Reset`
    via `take_owed`, and never increases on `offer_reset`)
 6. `L1`: `sumRows rowSendProgress` (`synUnsentBit`, `LIMIT - send.next`,
-   `resendRank`, `keep_alive_owed`, `ack_owed`)
+   `resendRank`, `probe_owed`, `keep_alive_owed`, `ack_owed`)
 -/
 
 /-! ## Parametric 6-level lexicographic packing (`lex2`, `lex6`) -/
@@ -351,12 +352,6 @@ def probeAnsBit {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
 theorem probeAnsBit_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : probeAnsBit row ≤ 3 := by
   unfold probeAnsBit; cases row.reopen.from_tw <;> cases row.incarnation.probe_answered <;> decide
 
-def timerReached (t clk : U64) : Nat :=
-  if t.val < seq.FAR.val ∧ t.val ≤ clk.val then 1 else 0
-
-theorem timerReached_le (t clk : U64) : timerReached t clk ≤ 1 := by
-  unfold timerReached; split <;> decide
-
 /-- What a live row counts for beside its timers: one, and in SYN-RECEIVED
 what the resend of its SYN,ACK can still do. The retransmission timeout
 (`retransmit`, 1 when reached) sends SND.NXT back to SND.UNA; from there the
@@ -493,13 +488,13 @@ theorem liveCount_sent {r r' i i' b b' k : Nat}
 
 end LiveCount
 
-/-- What a tick at `clk` can still do to a row: its timers reached, and what
-it counts for beside them (`liveCount`). A row marked deferred is ticked only
-at its user timeout (`TcpEffect.TickRuns`), which closes it
-(`tick_timed_out`): it counts once, and only with its idle timer reached. -/
-def tickingCount {Bf Rn : Type} (clk : U64) (row : conn.Conn Bf Rn) : Nat :=
+/-- What a tick at `clk` can still do to a row: its timers reached, the probes
+still to come (`probeWork`), and what it counts for beside them (`liveCount`). A row marked deferred is ticked only
+at its user timeout (`TcpEffect.TickRuns`), which closes it (`tick_timed_out`): it counts once, with its idle timer
+reached. A probe that is due goes from a marked row too, so its work counts. -/
+noncomputable def tickingCount {Bf Rn : Type} (clk : U64) (row : conn.Conn Bf Rn) : Nat :=
   if (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 then
-    timerReached row.incarnation.timers.idle clk
+    timerReached row.incarnation.timers.idle clk + probeWork clk row
   else
     timerReached row.incarnation.timers.time_wait clk +
     (match row.incarnation.state with
@@ -509,6 +504,7 @@ def tickingCount {Bf Rn : Type} (clk : U64) (row : conn.Conn Bf Rn) : Nat :=
     timerReached row.incarnation.timers.idle clk +
     timerReached row.incarnation.timers.retransmit clk +
     timerReached row.incarnation.timers.ack clk +
+    probeWork clk row +
     liveCount (timerReached row.incarnation.timers.retransmit clk) 1 row
 
 /-- Two rows not marked, of one state and one TIME-WAIT timer, count that
@@ -522,16 +518,18 @@ theorem tickingCount_parts {Bf Rn : Type} (clk : U64) {row row' : conn.Conn Bf R
     ∃ rest,
       tickingCount clk row = rest + timerReached row.incarnation.timers.idle clk +
         timerReached row.incarnation.timers.retransmit clk + timerReached row.incarnation.timers.ack clk +
+        probeWork clk row +
         liveCount (timerReached row.incarnation.timers.retransmit clk) 1 row ∧
       tickingCount clk row' = rest + timerReached row'.incarnation.timers.idle clk +
         timerReached row'.incarnation.timers.retransmit clk + timerReached row'.incarnation.timers.ack clk +
+        probeWork clk row' +
         liveCount (timerReached row'.incarnation.timers.retransmit clk) 1 row' := by
   unfold tickingCount
   rw [ite_eq_right (not_not_intro clear), ite_eq_right (not_not_intro clear'), state, far, time_wait]
   exact ⟨_, rfl, rfl⟩
 
-/-- The count reads the mark, the state, four timers and whether anything was
-sent after SND.UNA. -/
+/-- The count reads the mark, the state, four timers, the probe work and whether
+anything was sent after SND.UNA. -/
 theorem tickingCount_congr {Bf Rn : Type} (clk : U64) {row row' : conn.Conn Bf Rn}
     (mask : row'.incarnation.cold_mask = row.incarnation.cold_mask)
     (state : row'.incarnation.state = row.incarnation.state)
@@ -540,21 +538,25 @@ theorem tickingCount_congr {Bf Rn : Type} (clk : U64) {row row' : conn.Conn Bf R
     (idle : row'.incarnation.timers.idle = row.incarnation.timers.idle)
     (retransmit : row'.incarnation.timers.retransmit = row.incarnation.timers.retransmit)
     (ack : row'.incarnation.timers.ack = row.incarnation.timers.ack)
+    (probes : probeWork clk row' = probeWork clk row)
     (una : row'.incarnation.send.una = row.incarnation.send.una)
     (next : row'.incarnation.send.next = row.incarnation.send.next) :
     tickingCount clk row' = tickingCount clk row := by
   unfold tickingCount
-  rw [mask, state, far, time_wait, idle, retransmit, ack, liveCount_congr _ _ state una next]
+  rw [mask, state, far, time_wait, idle, retransmit, ack, probes, liveCount_congr _ _ state una next]
 
 theorem tickingCount_le {Bf Rn : Type} (clk : U64) (row : conn.Conn Bf Rn) :
-    tickingCount clk row ≤ 7 := by
+    tickingCount clk row ≤ 9 := by
   unfold tickingCount
   split
-  · exact (timerReached_le _ _).trans (by decide)
+  · have := timerReached_le row.incarnation.timers.idle clk
+    have := probeWork_le_two clk row
+    omega
   · have h1 := timerReached_le row.incarnation.timers.time_wait clk
     have h2 := timerReached_le row.incarnation.timers.idle clk
     have h3 := timerReached_le row.incarnation.timers.retransmit clk
     have h4 := timerReached_le row.incarnation.timers.ack clk
+    have h5 := probeWork_le_two clk row
     by_cases tw : row.incarnation.state = .TimeWait
     · have live := liveCount_else (row := row) (timerReached row.incarnation.timers.retransmit clk) 1
         (by rw [tw]; exact conn.State.noConfusion) (by rw [tw]; exact conn.State.noConfusion)
@@ -570,7 +572,28 @@ theorem tickingCount_le {Bf Rn : Type} (clk : U64) (row : conn.Conn Bf Rn) :
         cases st : row.incarnation.state <;> first | rfl | exact absurd st tw
       omega
 
-def B_ROW : Nat := 2 * ((seq.LIMIT.val + 1) * (4 * (seq.LIMIT.val + 4)))
+/-- Two rows that agree on every field `tickingCount` reads but SND.NXT and those of the probe work: `a` ticks no
+more than `b` when it has no more probe work, and something sent after SND.UNA if `b` has. -/
+theorem tickingCount_le_of_probes {Bf Rn : Type} (clk : U64) (a b : conn.Conn Bf Rn)
+    (cold : a.incarnation.cold_mask = b.incarnation.cold_mask)
+    (state : a.incarnation.state = b.incarnation.state)
+    (sent : b.incarnation.send.una.val < b.incarnation.send.next.val →
+      a.incarnation.send.una.val < a.incarnation.send.next.val)
+    (twFar : a.incarnation.tw_at_far = b.incarnation.tw_at_far)
+    (tw : a.incarnation.timers.time_wait = b.incarnation.timers.time_wait)
+    (idle : a.incarnation.timers.idle = b.incarnation.timers.idle)
+    (rxt : a.incarnation.timers.retransmit = b.incarnation.timers.retransmit)
+    (ack : a.incarnation.timers.ack = b.incarnation.timers.ack)
+    (probes : probeWork clk a ≤ probeWork clk b) : tickingCount clk a ≤ tickingCount clk b := by
+  have live := liveCount_mono (r := timerReached b.incarnation.timers.retransmit clk) (b := 1) state sent
+    le_rfl le_rfl
+  unfold tickingCount
+  rw [cold, state, twFar, tw, idle, rxt, ack]
+  split
+  · omega
+  · omega
+
+def B_ROW : Nat := 2 * ((seq.LIMIT.val + 1) * (8 * (seq.LIMIT.val + 4)))
 
 theorem B_ROW_pos : 0 < B_ROW := by
   unfold B_ROW
@@ -612,7 +635,7 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 def B1 : Nat := (Usize.max + 1) * B_ROW
 def B2 : Nat := 2 * (Usize.max + 1)
-def B3 : Nat := 7 * (Usize.max + 1) + 1
+def B3 : Nat := 9 * (Usize.max + 1) + 1
 def B4 : Nat := 3 * (Usize.max + 1)
 def B5 : Nat := 2
 
@@ -645,7 +668,7 @@ theorem mssBudget_update {s s' : Tcp M Bf Rn Rw Ow} {n i : Usize}
 
 theorem L3_lt (s : Tcp M Bf Rn Rw Ow) : L3 mem s < B3 := by
   unfold L3 B3
-  have h := sumRows_le_mul mem s.rows (tickingCount s.clock) 7 (tickingCount_le s.clock)
+  have h := sumRows_le_mul mem s.rows (tickingCount s.clock) 9 (tickingCount_le s.clock)
   omega
 
 theorem L4_lt (s : Tcp M Bf Rn Rw Ow) : L4 mem s < B4 := by

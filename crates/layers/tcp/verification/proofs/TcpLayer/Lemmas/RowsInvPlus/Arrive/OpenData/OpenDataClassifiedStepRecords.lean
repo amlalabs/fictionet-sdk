@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.ProbeOwedLate
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
@@ -27,16 +28,16 @@ import TcpLayer.Lemmas.Calls.MatchesRowOk
 import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Challenge.Count
 import TcpLayer.Lemmas.Challenge.Wire.ConnectedSynRecvOfRoutesOfTcpTopInvPlus
-import TcpLayer.Lemmas.Close.Arrive.Closing.Due.Close.ClosingTickClosesIff
+import TcpLayer.Lemmas.Close.Arrive.Due.TickCloses
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.CloseRun
 import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
 import TcpLayer.Lemmas.Close.Arrive.Closing.Tick
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.DeferredControl
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.LastRecordsCloseOpenRtoBackoff
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.PublicTake
 import TcpLayer.Lemmas.Close.Arrive.DuePlus.PeerFinDueTickPlus
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.SelectedTickPlusReceipt
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.States
 import TcpLayer.Lemmas.Close.Arrive.Open.DueClose.OpenAfterClosingTickLookup
 import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Due.PeerFinKeptArm
@@ -162,15 +163,13 @@ open TcpLayerTopCloseArriveUntaken (takes_arrive_of_take_with_ce decode_received
   NetMatches dg_addresses_ok find_for_conn_ends toAddr)
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock sackUsed)
 open TcpLayerTopCloseArriveClosingGo (below_of_dgArrival takeSeg_facts runSack runSackLen)
-open TcpLayerTopCloseArriveClosingDueClose (ClosingDeferredDue ClosingTickCloses idle_close_control_guard)
-open TcpLayerTopCloseArriveOpenDueClose (open_due_controlOnly open_after_closing_tick_lookup open_tick_closes)
 open TcpLayerTopCloseArrivePeerFin (open_data_has_four_tuple open_data_state_ne
   open_data_sync_state open_data_open_with_state open_data_state6 open_data_ack_always_go
   take_general_open_ticked take_general_open_ticked_closed fin_bit_u8_of_nat flags_fin_of_u8)
 open TcpLayerTopCloseArrivePeerFinDue (take_general_open_after_kept_tick_row
   take_general_open_after_kept_tick_closed)
 open TcpLayerTopCloseArrivePeerFinInputs (PeerFinGoPlusStep)
-open TcpLayerTopCloseArriveDuePlus (TickDeferredPlusReceipt peerFin_due_tick_plus IsCloseOrOpenState)
+open TcpLayerTopCloseArriveDuePlus (peerFin_due_tick_plus IsCloseOrOpenState)
 open TcpLayerTopHandshakeSpecs TcpLayerTopHandshakeRowSpecs TcpLayerTopHandshakeConnSpecs
 open TcpLayerTopHandshakeHostSpecs TcpLayerTopHandshakeConnOps TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeHostLog TcpLayerTopHandshakeArriveDispatch TcpLayerTopHandshakeListenSynTrace
@@ -273,6 +272,8 @@ theorem openData_classified_step_records
     (TcpLayerTopDataGeneralEnvTrace.envTrace_of_slot_of_crossingOffers hRows hR hslot hst6
       hlast hmatch hco)
     (Nat.lt_of_le_of_lt (hrel.clock_inv.row_now_le at_ row0 hslot) hrel.clock_inv.clock_lt_far)
+    (TcpLayerTopTimersWaits.probe_owed_late_of_slot hrel.clock_inv hR hRows hDue hslot hst6 hlast hmatch
+      (by rw [hclk_s, hnow_row]))
   have hnet_m_sym : NetMatches net row0.ends.network := by
     cases h1 : net <;> cases h2 : row0.ends.network <;> rw [h1, h2] at hnet_m <;>
       unfold NetMatches at hnet_m ⊢ <;> first | exact False.elim hnet_m | exact ⟨hnet_m.2.symm, hnet_m.1.symm⟩

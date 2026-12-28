@@ -147,7 +147,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- When `Layer.prepare` returns `ok (some hd, s')` with `s'.prepared = .Row at_`,
 `s'` satisfies the slot, liveness, clock, and deferral preconditions of
-`TcpLayerTopTimersReset.deferred_row_rel`. -/
+`TcpLayerTopRowsInvPlusPrepare.deferred_row_run`. -/
 theorem prepare_row_deferred_facts
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}

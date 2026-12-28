@@ -117,9 +117,7 @@ host's own.
 `listen_record`: the record's last log, the LISTEN log it carries back, and the log the
 return ends.
 
-The unanswered-probe premise is `hsyn_pa`; SYN transmission chronology is derived from the
-row relation. The R1 marks'
-cold mask is taken with its soundness for the LISTEN row (`hcold`), which `retransmit_timeout`'s
+SYN transmission chronology is derived from the row relation. The R1 marks' cold mask is taken with its soundness for the LISTEN row (`hcold`), which `retransmit_timeout`'s
 COLD_RX mark gives.
 -/
 
@@ -270,9 +268,7 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
     (hr2 : R2Hit row now)
     (hno : IdleNoClose row now)
     (hrt : row.timers.retransmit.val ≤ now.val ∧
-      row.timers.retransmit.val < seq.FAR.val)
-    (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
-      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
+      row.timers.retransmit.val < seq.FAR.val) :
     ∃ pre inc net,
       cs (slotRecordId at_ row) = pre ++ [inc] ∧
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc ∧
@@ -316,7 +312,7 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
   have hph : phase inc.agreed inc.proto ≠ .start := by
     rw [hm.phase_eq]; simp [rowPhase, hst]
   have hntw : row.state ≠ conn.State.TimeWait := by rw [hst]; exact fun h0 => by cases h0
-  have o1 := TcpLayerTopTimersTickReturnRfc.no_pa_of_syn_pa hm hft hntw hsyn_pa
+  have o1 := TcpLayerTopTimersTickReturnRfc.unanswered_of_syn hm hft hntw
   have o4 := TcpLayerTopTimersTickReturnRfc.ece_ok_of_retransmit_due now hm hft hntw hrt
   have hlimit := hold.retrans_limits_wf
   obtain ⟨logicalClock, preCount, synRecvMax⟩ := retry inc hlast
@@ -341,7 +337,9 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
     ⟨fun _ => ⟨oldest, .inl (by
       rw [TcpEffect.undeliveredSince_of_syn huna_iss, ← logicalClock]
       simp [rtoStallSince, zeroWindowRegime, unacked]), preCount⟩,
-      fun idle => absurd (TcpEffect.undelivered_of_outstanding hmax) (Bool.eq_false_iff.mp idle)⟩
+      fun idle => absurd (.inl hmax) idle, fun _ => by
+        rw [TcpLayerTopTimersUserTimeout.windowWaits_false_of_outstanding owns,
+          TcpEffect.probing_of_una_le_iss (Nat.le_of_eq (congrArg UScalar.val huna_iss))]⟩
   have hut_false := TcpLayerTopTimersTickRow.unexpired_at_retransmit hold hm hft hntw waits
     (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR onlyLogged hnm hmem) hno.1 hno.2.1 hrt
   refine ⟨pre, inc, net, hcs, hm, hnet, htr0, hnreop, hlistens, hprojlc, haw_l, hph,
@@ -380,9 +378,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     (hrs : rs.from_tw = false)
     (hcold : ColdMaskSound (listenOf rowI rs cm))
     (hrt : row.timers.retransmit.val ≤ now.val ∧
-      row.timers.retransmit.val < seq.FAR.val)
-    (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
-      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
+      row.timers.retransmit.val < seq.FAR.val) :
     (TcpTopRel mem laws config key cookieKey deviceMtu
         (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) })
         (l ++ retListenEvs at_ row now (r1Fresh rowI)) h ∧
@@ -438,7 +434,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
   have hold := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdueBefore hslot
   obtain ⟨pre, inc, net, hcs, hm, hnet, htr0, hnreop, hlistens, hprojlc, haw_l, hph, hend⟩ :=
     listen_record hR hRows hold hnow hlat hhost_t hRel.only_logged hst hback hmax retry hr2
-      hno hrt hsyn_pa
+      hno hrt
   obtain ⟨hokE, hclE, hfE⟩ := hend fresh
   have hnm : nm ∈ names (toHostLog l) := hm.in_names
   have hF := hold.slot_wf.connected

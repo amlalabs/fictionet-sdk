@@ -38,22 +38,21 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- A finite keep-alive deadline with nothing owed: the row is eligible and nothing is
-outstanding. -/
+/-- A finite keep-alive deadline: keep-alives are on, and the row may send one. -/
 theorem keepAliveDeadline_lt_far {Bf Rn : Type} {row : conn.Conn Bf Rn}
     (h : keepAliveDeadline row < seq.FAR.val) :
-    (row.state = .Established ∨ row.state = .CloseWait ∨ row.state = .FinWait2) ∧
-      row.send.max = row.send.una ∧ row.keep_alive_ms ≠ seq.FAR := by
+    TcpEffect.KeepAliveReady row ∧ row.keep_alive_ms ≠ seq.FAR := by
   unfold keepAliveDeadline at h
   dsimp only at h
   split_ifs at h with hc
   · exact absurd h (Nat.lt_irrefl _)
   all_goals
     simp only [not_or, Bool.not_eq_false, ne_eq, Decidable.not_not] at hc
-    obtain ⟨hms, helig, hmax, -⟩ := hc
-    refine ⟨?_, hmax, hms⟩
+    obtain ⟨hms, helig, hmax, -, quiet⟩ := hc
+    refine ⟨⟨?_, hmax, Bool.eq_false_iff.mpr quiet⟩, hms⟩
     revert helig
-    cases row.state <;> simp
+    change _ → TcpEffect.KeepAliveEligible row.state
+    cases row.state <;> simp [TcpEffect.KeepAliveEligible]
 
 /-- The idle tail of `backoff_waiting_first` on the backed-off row `backed` (nothing owed): one
 `arm_idle` of `backed` with `keep_alive_owed := ko`, where `ko` is `Owed` exactly when the
@@ -95,10 +94,9 @@ theorem backoff_idle_tail (backed after : conn.Conn B E) (now : U64)
       simp only [Bool.and_eq_true, decide_eq_true_eq]
       exact ⟨by rw [UScalar.le_equiv, hka]; exact hr.1, by rw [UScalar.lt_equiv, hka]; exact hr.2⟩
     rw [hb, ite_eq_left (rfl : true = true)] at run
-    obtain ⟨hst, hmax, -⟩ := keepAliveDeadline_lt_far hr.2
+    obtain ⟨ready, -⟩ := keepAliveDeadline_lt_far hr.2
     by_cases hack : backed.incarnation.timers.ack = seq.FAR
-    · rw [TcpEffect.owe_keep_alive_owed_eq iR iM eR eM _ now (by exact hst) (by exact hmax) (by exact hack),
-        bind_ok] at run
+    · rw [TcpEffect.owe_keep_alive_owed_eq iR iM eR eM _ now (by exact ready) (by exact hack), bind_ok] at run
       refine ⟨conn.KeepAlive.Owed, backed.incarnation.ack_owed, backed.incarnation.timers.ack,
         ⟨fun _ => hr, fun _ => rfl⟩, .kept rfl rfl, ?_⟩
       obtain ⟨i2, w2, h2, hi2, hw2⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM
@@ -117,10 +115,10 @@ theorem backoff_idle_tail (backed after : conn.Conn B E) (now : U64)
       rfl
     · have hsettle := TcpEffect.settle_eq
         { ({ backed.incarnation.timers with idle := i1, wake := w1 } : conn.Timers) with ack := seq.FAR }
-      rw [TcpEffect.owe_keep_alive_owed_ack_eq iR iM eR eM _ now (by exact hst) (by exact hmax)
-        (by exact hack) hsettle, bind_ok] at run
+      rw [TcpEffect.owe_keep_alive_owed_ack_eq iR iM eR eM _ now (by exact ready) (by exact hack) hsettle,
+        bind_ok] at run
       refine ⟨conn.KeepAlive.Owed, true, seq.FAR,
-        ⟨fun _ => hr, fun _ => rfl⟩, .owedNow hst hmax hack rfl rfl, ?_⟩
+        ⟨fun _ => hr, fun _ => rfl⟩, .owedNow ready.1 ready.2.1 hack rfl rfl, ?_⟩
       obtain ⟨i2, w2, h2, hi2, hw2⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM
         { backed with
             incarnation.keep_alive_owed := conn.KeepAlive.Owed,
@@ -170,13 +168,12 @@ theorem backoff_idle_tail_ok (backed : conn.Conn B E) (now : U64) :
   split
   · have total : ∀ s1 : conn.Conn B E, ∃ kept, alive.Conn.owe_keep_alive iR iM eR eM s1 now = ok kept := by
       intro s1
-      by_cases owed : TcpEffect.KeepAliveEligible s1.incarnation.state ∧
-          s1.incarnation.send.max = s1.incarnation.send.una
+      by_cases ready : TcpEffect.KeepAliveReady s1
       · by_cases hack : s1.incarnation.timers.ack = seq.FAR
-        · exact ⟨_, TcpEffect.owe_keep_alive_owed_eq iR iM eR eM s1 now owed.1 owed.2 hack⟩
-        · exact ⟨_, TcpEffect.owe_keep_alive_owed_ack_eq iR iM eR eM s1 now owed.1 owed.2 hack
+        · exact ⟨_, TcpEffect.owe_keep_alive_owed_eq iR iM eR eM s1 now ready hack⟩
+        · exact ⟨_, TcpEffect.owe_keep_alive_owed_ack_eq iR iM eR eM s1 now ready hack
             (TcpEffect.settle_eq { s1.incarnation.timers with ack := seq.FAR })⟩
-      · exact ⟨_, TcpEffect.owe_keep_alive_restart_eq iR iM eR eM s1 now owed⟩
+      · exact ⟨_, TcpEffect.owe_keep_alive_restart_eq iR iM eR eM s1 now ready⟩
     rw [(total _).choose_spec, bind_ok]
     exact ⟨_, (TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM _).choose_spec.choose_spec.1⟩
   · exact ⟨_, rfl⟩
@@ -197,7 +194,7 @@ theorem backoff_idle_tail_ineligible (backed : conn.Conn B E) (now : U64)
   obtain ⟨ko, ackOwed, ackAt, hko, hda, arm⟩ := backoff_idle_tail iR iM eR eM backed after now hno tail
   obtain ⟨ha, ht⟩ := hda.kept_of (fun h => hst h.1)
   cases ko with
-  | Owed => exact absurd (keepAliveDeadline_lt_far (hko.mp rfl).2).1 hst
+  | Owed => exact absurd (keepAliveDeadline_lt_far (hko.mp rfl).2).1.1 hst
   | No =>
     have hself : ({ backed with
         incarnation.keep_alive_owed := conn.KeepAlive.No,
@@ -243,7 +240,7 @@ theorem owed_due_keep_alive_on {Bf Rn : Type} {row : conn.Conn Bf Rn} {t : Nat}
     (hfar : row.keep_alive_ms = seq.FAR) : row.keep_alive_owed = conn.KeepAlive.No := by
   rcases h with h | ⟨-, -, hlt⟩
   · exact h
-  · exact absurd hfar (keepAliveDeadline_lt_far hlt).2.2
+  · exact absurd hfar (keepAliveDeadline_lt_far hlt).2
 
 end TcpLayerTopTimersBackoffIdle
 

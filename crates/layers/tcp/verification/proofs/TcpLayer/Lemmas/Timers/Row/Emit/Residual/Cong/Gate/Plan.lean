@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Segment.Out.PlanOk
 import TcpLayer.Lemmas.Timers.Burst.Sent.ColdTail
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanNewTxFacts
+import TcpLayer.Effect.Output.PlanAsk
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.Plan
@@ -103,6 +104,12 @@ theorem planQuiet_ka (seq : U64) : PlanQuiet { seq := seq, text := 0#u64, flags 
   ⟨rfl, show (arrive.ACK &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 by
     rewrite [arrive.ACK_eq, arrive.SYN_eq, arrive.FIN_eq]; decide⟩
 
+/-- `plan_ask`'s empty ACK at SND.NXT - 1 uses no sequence space. -/
+theorem planQuiet_ask (c : conn.Conn B E) (p : output.Plan)
+    (h : output.Conn.plan_ask iR iM eR eM c = ok (some p)) : PlanQuiet p := by
+  obtain ⟨-, -, ht, hf⟩ := TcpEffect.plan_ask_some iR iM eR eM h
+  exact ⟨ht, by rw [hf]; rewrite [arrive.ACK_eq, arrive.SYN_eq, arrive.FIN_eq]; decide⟩
+
 /-- The ECN timer hold plans no sequence space at SND.NXT = SND.MAX past a sent FIN. -/
 theorem ecn_hold_quiet (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     (hnxt : c.incarnation.send.next = c.incarnation.send.max)
@@ -123,9 +130,9 @@ theorem ecn_hold_quiet (c : conn.Conn B E) (u : U64) (pl : output.Plan)
         have := hfin at0 hfc
         rw [hnxt] at hle
         omega
-    | .keep_alive (kaSeq := i2) .. =>
+    | .ask (ask_ok := hk) .. =>
       have e := output.Planned.Segment.inj heq; subst e
-      exact planQuiet_ka i2
+      exact planQuiet_ask iR iM eR eM c _ hk
     | .ack (ack_ok := ho) .. =>
       have e := output.Planned.Segment.inj heq; subst e
       exact planQuiet_of_ack iR iM eR eM c _ ho
@@ -173,14 +180,14 @@ theorem new_tx_gate (c : conn.Conn B E) (u : U64) (counted : Bool) (pl : output.
       out = .Segment pl → FastPlanGate iR iM eR eM c pl := by
     intro mss tsRoom epHolds out heph htail heq
     match htail with
-    | .persist_probe (persist_guard := hp) .. =>
+    | .persist_text (persist_guard := hp) .. =>
       exfalso
       have hfast : TcpEffect.planNewTxInFast c = true := by
         simp [TcpEffect.planNewTxInFast, F.fast]
       simp [TcpEffect.planNewTxPersistGuard, hfast, heph] at hp
-    | .keep_alive (kaSeq := i) .. =>
+    | .ask (ask_ok := hk) .. =>
       obtain rfl := output.Planned.Segment.inj heq
-      exact Or.inl (planQuiet_ka i)
+      exact Or.inl (planQuiet_ask iR iM eR eM c _ hk)
     | .ack (ack_ok := ho) .. =>
       obtain rfl := output.Planned.Segment.inj heq
       exact Or.inl (planQuiet_of_ack iR iM eR eM c _ ho)

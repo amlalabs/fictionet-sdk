@@ -4,7 +4,7 @@ import TcpLayer.Lemmas.Timers.OfferRow.HeldWaits
 /-! # A row the planner holds keeps the time its text waits from
 
 `hold` changes only the persist timer and the wake time (`hold_shape`), and with no octet of this millisecond left it
-sets the persist timer no later than the next one (`hold_spent`). -/
+sets the persist timer no later than the next one (`hold_spent`), but not in a closed window. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpEffect TcpLayerTopInv TcpLayerTopTimersOfferRow
@@ -24,10 +24,9 @@ private theorem arm_shape (run : output.Conn.arm_persist iR iM eR eM row now = o
 
 private theorem holdTimers_shape (room : U64) :
     ∃ persist, holdTimers row room now = { row.incarnation.timers with persist } := by
-  unfold holdTimers
-  dsimp only
-  repeat' split
-  all_goals exact ⟨_, rfl⟩
+  rcases holdTimers_cases row room now with same | ⟨next, -⟩
+  · exact ⟨_, same⟩
+  · exact ⟨_, next⟩
 
 private theorem hold_shape (run : output.Conn.hold iR iM eR eM row now = ok out) :
     ∃ persist wake, out = { row with incarnation.timers := { row.incarnation.timers with persist, wake } } := by
@@ -68,17 +67,17 @@ theorem RestKept.of_hold {law : PoolProofs.Lawful eR eM} (clock : TextRests row 
   intro rests
   have old := frame.rests rests
   have time := clock old
-  refine ⟨old, fun since counts => frame.counts counts ?_⟩
+  refine ⟨old, fun since counts => frame.counts counts old.window ?_⟩
   have idle : IdleWaits row :=
     { acked := old.acked, una := old.una, next := old.next, waits := .inl old.text, notFast := counts.not_fast
-      mssPos := counts.mss_pos, initial := counts.initial }
+      cwndPos := counts.cwnd_pos, mssPos := counts.mss_pos, initial := counts.initial }
   have holds : HeldRun iR iM eR eM row persist :=
     { resumed
       left_ := (TcpLayerTopTimersEmitRow.persistLeft_of_hold run old.una.symm idle.toWaits).imp id
         (.imp_left fun over => ⟨over.1.trans time, over.2⟩)
       spent := fun spent => (hold_spent run (spent.of_same rfl rfl rfl rfl)).trans (Nat.add_le_add_right time 1)
       due := fun probe => TcpLayerTopTimersPlan.held_due probe law counts.sack counts.mss counts.retry_end held
-      fits := fun goes => TcpLayerTopTimersPlan.held_fits goes law counts.sack counts.mss counts.retry_end held }
-  exact holds.text idle old.window old.text counts.counted counts.una_since counts.waits
+      fits := fun goes => TcpLayerTopTimersPlan.passed_fits goes law counts.sack counts.mss counts.retry_end .held held }
+  exact holds.text idle old.window counts.unprobed counts.unowed old.text counts.counted counts.una_since counts.waits
 
 end TcpLayerLate

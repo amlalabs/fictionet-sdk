@@ -30,7 +30,7 @@ import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
 import TcpLayer.Lemmas.Timers.Burst.Rows.ArmIdleWithFar
 import TcpLayer.Lemmas.Timers.Burst.Rows.WaitingRearm
-import TcpLayer.Lemmas.Timers.Burst.Rows.CloseRowTicking
+import TcpLayer.Lemmas.Timers.Burst.Rows.RowStops
 import TcpLayer.Effect.Conn.ReopenNone
 import TcpLayer.Effect.Output.RetransmitTimeout
 import TcpLayer.Effect.Alive.UserTimeoutAfterExpiry
@@ -49,7 +49,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
-open TcpLayerTopTimersBurstSent (timerReached_far timerReached_sat_add_pos)
+open TcpLayerTopTimersBurstSent (timerReached_sat_add_pos)
 
 namespace TcpLayerTopTimersBurstRows
 
@@ -67,13 +67,7 @@ theorem retransmit_timeout_burst {B E : Type}
     (hdue : row.incarnation.timers.retransmit.val ≤ now.val ∧
       row.incarnation.timers.retransmit.val < seq.FAR.val)
     (h : output.Conn.retransmit_timeout iR iM eR eM row now = ok row') :
-    probeAnsBit row' < probeAnsBit row ∨
-    (probeAnsBit row' ≤ probeAnsBit row ∧
-     ((tickingCount now row' = 0 ∧ (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-       row'.incarnation.state = conn.State.Closed ∧ row'.incarnation.timers = conn.Timers.NONE) ∨
-      (row.incarnation.state = conn.State.SynReceived ∧ row'.incarnation.state = conn.State.Listen ∧
-       (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-       row'.incarnation.timers = conn.Timers.NONE))) ∨
+    Stopped row row' ∨
     (probeAnsBit row' = probeAnsBit row ∧
      row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val = row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val ∧
      row'.incarnation.state = row.incarnation.state ∧
@@ -81,7 +75,11 @@ theorem retransmit_timeout_burst {B E : Type}
      row'.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧
      timerReached row'.incarnation.timers.idle now ≤ timerReached row.incarnation.timers.idle now ∧
      timerReached row'.incarnation.timers.ack now ≤ timerReached row.incarnation.timers.ack now ∧
-     timerReached row'.incarnation.timers.retransmit now = 0) := by
+     timerReached row'.incarnation.timers.retransmit now = 0 ∧
+     1000 ≤ row'.incarnation.rtt.rto.val ∧
+     probeWork now row' ≤ probeWork now row ∧
+     (row'.incarnation.send.max = row'.incarnation.send.una →
+       row'.incarnation.send.next.val ≤ row'.incarnation.send.una.val)) := by
   let before := TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled row)
   have cleared : conn.Conn.clear_limited_transmit iR iM eR eM
       (TcpLayerRetransmitTimeout.retransmitCancelled row) = ok before :=
@@ -147,21 +145,12 @@ theorem retransmit_timeout_burst {B E : Type}
   cases (TcpLayerRetransmitTimeout.retransmit_timeout_effect iR iM eR eM row now row').mp h with
   | listen clear _ _ synRcvd _ listen =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
-    obtain ⟨rs, row1, _, hspec, hrow1, hcm0, _, hftw, _⟩ :=
-      TcpLayerTopTimersTickRto.passive_back_to_listen_spec iR iM eR eM
-        (TcpLayerRetransmitTimeout.advised before)
-    rw [hspec] at listen; obtain rfl := ok_inj listen
-    right; left
-    refine ⟨?_, Or.inr ⟨synRcvd, by rw [hrow1], hcm0, by rw [hrow1]⟩⟩
-    rw [hrow1]; unfold probeAnsBit; simp only [hftw, Bool.false_eq_true, ↓reduceIte]
-    have sameProbe : (TcpLayerRetransmitTimeout.advised before).incarnation.probe_answered =
-        row.incarnation.probe_answered := rfl
-    rw [sameProbe]
-    cases row.reopen.from_tw <;> simp
+    have stopped := Stopped.of_listen (row := TcpLayerRetransmitTimeout.advised before) synRcvd listen
+    exact .inl ⟨stopped.answers, stopped.timers, stopped.clear, stopped.state⟩
   | close clear _ _ _ _ _ _ _ closeRow =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
-    obtain ⟨c1, c2, _, c4, c5, c6⟩ := close_row_ticking_zero iR iM eR eM now _ row' closeRow
-    exact Or.inr (Or.inl ⟨c1, Or.inl ⟨c2, c4, c5, c6⟩⟩)
+    have stopped := Stopped.of_close closeRow
+    exact .inl ⟨stopped.answers, stopped.timers, stopped.clear, stopped.state⟩
   | waitingFirst clear _ _ waiting backoff =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     rw [TcpEffect.backoff_waiting_first_eq] at backoff
@@ -187,6 +176,12 @@ theorem retransmit_timeout_burst {B E : Type}
     have floor := expiry_floor hcfg hbnd hmin expired
     have positive := rto_ms_pos iR iM eR eM _ rto floor readRto
     have retry := timerReached_sat_add_pos now rto positive
+    have grows : row.rtt.rto.val ≤ estimate.rto.val := expiry_grows expired
+    have later : (core.num.U64.saturating_add row.incarnation.retrans.una_since (TcpEffect.rtoMs row)).val ≤
+        (core.num.U64.saturating_add backed.incarnation.retrans.una_since (TcpEffect.rtoMs backed)).val := by
+      rw [core.num.U64.saturating_add_val_eq, core.num.U64.saturating_add_val_eq, TcpEffect.rtoMs_val,
+        TcpEffect.rtoMs_val]
+      exact min_le_min le_rfl (Nat.add_le_add_left (min_le_min grows le_rfl) _)
     change (do
       let active ← alive.Conn.idle_on iR iM eR eM backed
       if active then do
@@ -202,12 +197,13 @@ theorem retransmit_timeout_burst {B E : Type}
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at finish
       obtain rfl := ok_inj finish
-      exact Or.inr (Or.inr ⟨rfl, hb2, rfl, ⟨rfl, rfl⟩, rfl, le_refl _, le_refl _, retry⟩)
+      exact .inr ⟨rfl, hb2, rfl, ⟨rfl, rfl⟩, rfl, le_refl _, le_refl _, retry, floor,
+        probeWork_le id id rfl rfl (.inr rfl) later fun _ => le_max_right _ _,
+        fun flat => ordered.trans_eq (congrArg UScalar.val flat)⟩
     | true =>
       simp only [↓reduceIte] at finish
       obtain ⟨ko, ackOwed, ackAt, hko, hda, armed⟩ :=
         TcpLayerTopTimersBackoffIdle.backoff_idle_tail iR iM eR eM backed row' now rfl finish
-      have grows : marked.rtt.rto.val ≤ estimate.rto.val := expiry_grows expired
       let marked' : conn.Conn B E :=
         { marked with
           incarnation.ack_owed := ackOwed,
@@ -220,22 +216,16 @@ theorem retransmit_timeout_burst {B E : Type}
         covered ⟨rfl, rfl, fun half _ => .inr ⟨hdue, counted before, TcpEffect.resendLeft_false back
           (TcpEffect.backoffColdMask_clear (self := TcpLayerRetransmitTimeout.advised before) half on)⟩⟩
         on rfl grows retry hko armed
-      obtain ⟨state, cold, reopen, probe, _, _, _, _, _, _, _, tw, retransmit, ack, _, _, _, _, _⟩ :=
-        arm_idle_spec_with_far iR iM eR eM { backed with
-          incarnation.keep_alive_owed := ko, incarnation.ack_owed := ackOwed,
-          incarnation.timers.ack := ackAt } row' covered.1 armed
-      have hackLe : timerReached row'.incarnation.timers.ack now ≤
-          timerReached row.incarnation.timers.ack now := by
-        rw [ack]
-        rcases hda.timer_cases with hfar | hsame
-        · change timerReached ackAt now ≤ _
-          rw [show ackAt = seq.FAR from hfar, timerReached_far]
+      rw [TcpEffect.arm_idle_eq] at armed
+      obtain rfl := ok_inj armed
+      have ack : timerReached ackAt now ≤ timerReached row.incarnation.timers.ack now := by
+        rcases hda.timer_cases with far | same
+        · rw [show ackAt = seq.FAR from far, timerReached_far]
           exact Nat.zero_le _
-        · change timerReached ackAt now ≤ _
-          rw [show ackAt = row.incarnation.timers.ack from hsame]
-      exact Or.inr (Or.inr ⟨by unfold probeAnsBit; rw [reopen.1, probe]; rfl, by rw [cold]; exact hb2,
-        state, reopen, tw, idle, hackLe, by rw [retransmit]; exact retry⟩)
-  | @retransmit _ x _ _ _ _ _ un rto _ _ _ _ _ t clear _ _ outstanding _ _ _ _ refresh expire _ rtoMs rearm =>
+        · rw [show ackAt = row.incarnation.timers.ack from same]
+      exact .inr ⟨rfl, hb2, rfl, ⟨rfl, rfl⟩, rfl, idle, ack, retry, floor,
+        probeWork_le id id rfl rfl hda.timer_cases later fun _ => le_max_right _ _, fun _ => back⟩
+  | @retransmit _ x _ _ _ _ _ un rto _ _ _ _ t clear _ _ outstanding _ _ _ refresh expire _ rtoMs rearm =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     obtain ⟨hm_eq, hcm_def⟩ := refresh_cold_mask_spec iR iM eR eM _ x refresh
     have keep {α : Type} (f : conn.Conn B E → α) := congrArg f hm_eq
@@ -244,15 +234,20 @@ theorem retransmit_timeout_burst {B E : Type}
       (by rw [hm_eq]; exact hcfg) (by rw [hm_eq]; exact hbnd) (by rw [hm_eq]; exact hmin) expire
     have hi5_pos := rto_ms_pos iR iM eR eM _ _ ht_ge rtoMs
     have hretx_zero := timerReached_sat_add_pos now rto hi5_pos
+    have apart : x.incarnation.send.max ≠ x.incarnation.send.una :=
+      keep (fun y => y.incarnation.send.max ≠ y.incarnation.send.una) ▸ outstanding
+    have quiet (c : conn.Conn B E) (same : c.incarnation.send.max = c.incarnation.send.una ↔
+        x.incarnation.send.max = x.incarnation.send.una) : probeWork now c ≤ probeWork now row :=
+      (probeWork_of_not_probing (TcpEffect.probing_of_max_ne (apart ∘ same.mp))).trans_le (Nat.zero_le _)
     cases rearm with
     | keep _ =>
-      exact Or.inr (Or.inr ⟨keep probeAnsBit, hcm_def.trans hb1,
+      exact .inr ⟨keep probeAnsBit, hcm_def.trans hb1,
         keep (fun y => y.incarnation.state),
         ⟨keep (fun y => y.reopen), keep (fun y => y.incarnation.tw_at_far)⟩,
         keep (fun y => y.incarnation.timers.time_wait),
         le_of_eq (keep (fun y => timerReached y.incarnation.timers.idle now)),
         le_of_eq (keep (fun y => timerReached y.incarnation.timers.ack now)),
-        hretx_zero⟩)
+        hretx_zero, ht_ge, quiet _ Iff.rfl, (absurd · apart)⟩
     | arm resumes arm =>
       have unmarked := TcpEffect.marked_clear
         (row := TcpLayerRetransmitTimeout.rearmed before x t un now rto) (hcm_def.trans (hb1.trans hnodef))
@@ -265,7 +260,7 @@ theorem retransmit_timeout_burst {B E : Type}
       have hho_r : TcpEffect.halfOpenPassive r_re = true := resumes.1
       have hst_re : r_re.incarnation.state = .SynReceived := ((TcpEffect.halfOpenPassive_iff r_re).mp hho_r).1
       have hka_far : TcpEffect.keepAliveAt r_re = seq.FAR := by
-        simp only [TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.eligibleFlag, hst_re]
+        simp only [TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.readyFlag, TcpEffect.eligibleFlag, hst_re]
         split <;> simp
       have hidle_ut : (TcpEffect.idleAt r_re).val = (TcpEffect.userTimeoutAt r_re).val := by
         unfold TcpEffect.idleAt
@@ -308,14 +303,17 @@ theorem retransmit_timeout_burst {B E : Type}
             ⟨keep TcpEffect.userTimeoutReads, keep (fun y => y.incarnation.idle), fun _ _ => .inr ⟨hdue,
               (keep (fun y => y.incarnation.retrans.retransmissions)).symm ▸ counted before, hleft⟩⟩
             on (keep fun y => (y.settings.keep_alive_ms, y.incarnation.probes_unanswered, y.incarnation.idle_timeout_from,
-              y.incarnation.keep_alive_from)) grows hretx_zero reached))]
+              y.incarnation.keep_alive_from)) grows hretx_zero
+            ((TcpEffect.probing_of_max_ne (row := r_re) fun flat => outstanding
+                ((keep fun y => y.incarnation.send.max).symm.trans (flat.trans (keep fun y => y.incarnation.send.una)))).trans
+              (TcpEffect.probing_of_max_ne outstanding).symm) reached))]
         · exact Nat.zero_le _
-      exact Or.inr (Or.inr ⟨keep probeAnsBit, hcm_def.trans hb1,
+      exact .inr ⟨keep probeAnsBit, hcm_def.trans hb1,
         keep (fun y => y.incarnation.state),
         ⟨keep (fun y => y.reopen), keep (fun y => y.incarnation.tw_at_far)⟩,
         keep (fun y => y.incarnation.timers.time_wait),
         hidle_le,
         le_of_eq (keep (fun y => timerReached y.incarnation.timers.ack now)),
-        hretx_zero⟩)
+        hretx_zero, ht_ge, quiet _ Iff.rfl, (absurd · apart)⟩
 
 end TcpLayerTopTimersBurstRows

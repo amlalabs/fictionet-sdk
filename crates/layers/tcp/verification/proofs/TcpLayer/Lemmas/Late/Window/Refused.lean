@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Late.Window.Arrival
+import TcpLayer.Lemmas.Timers.Waited
 
 /-! # What waits for the window after a segment that the row does not take
 
@@ -25,11 +26,15 @@ structure Untaken (row next : conn.Conn Bf Rn) (nx : U64) : Prop where
   retrans : next.retrans = row.retrans
   resend : next.resend = row.resend
   retransmit : next.timers.retransmit = row.timers.retransmit
-  persist : next.timers.persist.val ≤ row.timers.persist.val
+  persist : PersistWaited row next
+  starts : next.send.window = 0#u64 → next.timers.persist = row.timers.persist ∨
+    (TcpEffect.timerView next).Starts next.timers.persist
   rtt : next.rtt = row.rtt
   wakes : ∀ {clock : U64}, PersistWake clock row → PersistWake clock next
   hold : next.ecn.timer_hold = row.ecn.timer_hold
   owes : row.owes = true → next.owes = true
+  answered : next.probe_answered = row.probe_answered
+  settings : next.settings = row.settings
 
 theorem Untaken.step {nx : U64} (kept : Untaken row next nx)
     (mark : TcpEffect.MarkKept next row) : TimerStep next { row with now := next.now } := by
@@ -46,7 +51,8 @@ theorem Untaken.step {nx : U64} (kept : Untaken row next nx)
       handoff := (congrArg (·.first_handoff) kept.retrans).symm.trans
       timer := fun _ => .inr ⟨kept.retransmit, congrArg (core.num.U64.saturating_add next.now) rto⟩
       since := .inl (congrArg (·.una_since) kept.retrans)
-      settled := TcpEffect.settled_iff.mpr ∘ kept.wakes ∘ TcpEffect.settled_iff.mp }
+      settled := TcpEffect.settled_iff.mpr ∘ kept.wakes ∘ TcpEffect.settled_iff.mp
+      opens := fun _ syn opens => ⟨kept.state.symm.trans opens, .inl (kept.persist.of_syn (by rw [kept.send]; exact syn))⟩ }
   have back (nxt : row.send.next = row.send.una → next.send.next = next.send.una)
       (old : (TcpEffect.timerView { row with now := next.now }).Rewound) : (TcpEffect.timerView next).Rewound := by
     refine ⟨nxt old.1, ?_, ?_, ?_⟩ <;> dsimp only [TcpEffect.timerView]
@@ -55,19 +61,22 @@ theorem Untaken.step {nx : U64} (kept : Untaken row next nx)
     · rw [kept.send, kept.retrans, kept.resend, kept.buffer]; exact old.2.2.2
   rcases kept.cursor with same | ⟨iss, syn⟩
   · have send : next.send = row.send := by rw [kept.send, same]
-    have still : (TcpEffect.timerView next).Still (TcpEffect.timerView { row with now := next.now }) :=
-      ⟨congrArg (·.window) send, congrArg (·.una_since) kept.retrans, congrArg (·.retry_since) kept.retrans⟩
-    refine ⟨⟨⟨runs, fun _ => back fun at_ => by rw [send]; exact at_, fun moved => absurd (congrArg UScalar.val una).symm moved.ne,
-      fun _ _ live => ?_, fun _ _ => .inl still.2.2⟩, fun _ _ _ => ⟨fun _ => still.2.1, fun _ _ => still.2.2⟩⟩, fun _ _ _ => .inl still⟩
-    refine ⟨?_, fun waits => ?_, kept.owes, kept.persist, fun on => ⟨kept.hold.trans on, (congrArg UScalar.val kept.retransmit).ge⟩,
-      rto, congrArg (·.first_handoff) kept.retrans, mark, (congrArg (·.len) kept.buffer).trans⟩
-    · change TcpEffect.Live row.state
-      rw [← kept.state]
-      exact live
-    · dsimp only [TcpEffect.timerView] at waits ⊢
-      unfold TcpEffect.waitsWith TcpEffect.finUnsent TcpEffect.unsentOf at waits ⊢
-      rw [show next.incarnation.send = row.incarnation.send from send, kept.buffer] at waits
-      exact waits
+    have waits : TcpEffect.waitsWith next (TcpEffect.unsentOf next) = TcpEffect.waitsWith row (TcpEffect.unsentOf row) := by
+      unfold TcpEffect.waitsWith TcpEffect.finUnsent TcpEffect.unsentOf
+      rw [show next.incarnation.send = row.incarnation.send from send, kept.buffer]
+    have live : TcpEffect.Live next.state → TcpEffect.Live row.state := by rw [kept.state]; exact id
+    have probe := congrArg (·.probe_ms) kept.retrans
+    exact TcpEffect.TimerView.Kept.toStep ⟨⟨runs, fun _ => back fun at_ => by rw [send]; exact at_,
+      fun moved => absurd (congrArg UScalar.val una).symm moved.ne,
+      fun _ _ up => ⟨live up, iff_of_eq (congrArg (· = true) waits), kept.owes,
+        fun on => ⟨kept.hold.trans on, (congrArg UScalar.val kept.retransmit).ge⟩, rto, congrArg (·.first_handoff) kept.retrans,
+        mark, (congrArg (·.len) kept.buffer).trans⟩, fun _ _ => .inl (congrArg (·.retry_since) kept.retrans)⟩, una,
+      ⟨congrArg (·.window) send, congrArg (·.una_since) kept.retrans, congrArg (·.retry_since) kept.retrans⟩, live,
+      fun _ => ⟨probe, congrArg (·.probe_owed) kept.retrans, kept.persist.le, fun _ shut => (kept.starts shut).imp_right
+        (TcpEffect.TimerView.starts_iff (next := TcpEffect.timerView next) (row := TcpEffect.timerView { row with now := next.now })
+          rfl probe (iff_of_eq (congrArg (· = true) waits)) rto).mp⟩,
+      fun _ _ stops => ⟨by rw [show next.incarnation.retrans = row.incarnation.retrans from kept.retrans]; exact stops.1,
+        stops.2.frame send kept.answered kept.retrans (congrArg (·.r2_ms) kept.settings)⟩⟩
   · exact .of_syn runs syn una (back fun _ => by rw [kept.send]; exact iss.trans syn.symm)
 
 variable {deviceMtu : U32} {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -83,11 +92,18 @@ theorem WindowWaits.of_untaken {nx : U64} (kept : WindowWaits row inc.agreed (en
     (wake : PersistWake next.now next)
     (cold : next.cold_mask.val &&& conn.COLD_DEFERRED.val = row.cold_mask.val &&& conn.COLD_DEFERRED.val)
     (opening : row.state = .SynSent ∨ row.state = .SynReceived → row.send.una = row.send.iss)
+    (went : ∀ at_ : U64, row.send.fin = .Sent at_ → at_.val < row.send.max.val)
+    (past : ∀ e ∈ entries inc.log, e.time ≤ next.now.val)
     (stamps : row.send_cold.ts_bytes_at.val ≤ row.now.val) (later : row.now.val ≤ next.now.val)
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [.received x m])
     (time : next.now.val ≤ x.t) : WindowWaits next inc'.agreed (entries inc'.log) :=
   kept.of_arrival matched matched' four (same.state ▸ four) (wf.connected four) wf' (same.step cold) started wake opening
+    (absurd · live)
+    (fun opens => by rw [same.send]; exact opening (.inl (same.state.symm.trans opens)))
+    (by rw [same.send]; exact went) past
     wf.deferred_first stamps later (fun over => absurd (same.state.symm.trans over) live) log (by simp) time (by simp)
-    fun _ => agreed ▸ TcpLayerTopAgreedSameBase.same_refl _ _
+    (fun _ => agreed ▸ TcpLayerTopAgreedSameBase.same_refl _ _)
+    fun _ _ _ => ⟨by rw [same.send], by rw [same.send],
+      .of_same same.retrans same.hold (congrArg UScalar.val same.retransmit).le⟩
 
 end TcpLayerTopInv

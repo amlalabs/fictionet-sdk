@@ -22,6 +22,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.AgreedSame.Base
 import TcpLayer.Lemmas.AgreedSame.Event.Common
 import TcpLayer.Lemmas.AgreedSame.User.Common
+import TcpLayer.Lemmas.AgreedSame.User.Timers
 import TcpLayer.Lemmas.Calls.MatchesRowOk
 import TcpLayer.Lemmas.Challenge.Count
 import TcpLayer.Lemmas.Data.AgreedIndep
@@ -127,14 +128,14 @@ theorem challengeCountSince_agreed {M : Type} (lcfg : LocalConfig) (a a' : Agree
   simp only [TcpLayerTopDataAgreedIndep.phase_agreed_indep a a']
 
 /-- An effective zero-window probe is read alike under two `Agreed`s that read the log alike. -/
-theorem effProbeAny_agreed_same (a a' : Agreed) {p : List Event} (h : Same a a' p) :
-    effProbeAny a p = effProbeAny a' p := by
-  unfold effProbeAny
-  rw [Bool.eq_iff_iff, List.any_eq_true, List.any_eq_true]
-  constructor <;> rintro ⟨⟨q, e⟩, hm, hx⟩ <;> refine ⟨⟨q, e⟩, hm, ?_⟩ <;>
-    have e1 := TcpLayerTopAgreedSameUserCommon.effectiveProbe_same a a'
-      (TcpLayerTopAgreedSameUserCommon.same_mem_withPrefix h hm).1 <;>
-    cases e <;> simp_all
+theorem effProbeSent_agreed_same (a a' : Agreed) {p : List Event} (h : Same a a' p) :
+    TcpLayerTopDataGeneralGoProcAlive.effProbeSent a p = TcpLayerTopDataGeneralGoProcAlive.effProbeSent a' p := by
+  apply TcpLayerTopDataGeneralGoProcAlive.effProbeSent_congr
+  rintro ⟨q, e⟩ hm
+  obtain ⟨h1, h2⟩ := TcpLayerTopAgreedSameUserCommon.same_mem_withPrefix h hm
+  refine ⟨?_, TcpLayerTopAgreedSameUserTimers.opensWindow_same a a' h2⟩
+  cases e <;> simp only [TcpLayerTopDataGeneralGoProcAlive.isEffProbeEv,
+    TcpLayerTopAgreedSameUserCommon.effectiveProbe_same a a' h1]
 
 /-- RFC 3168 section 6.1.1: an ECN-setup crossing SYN,ACK keeps ECN marking allowed (it joins
 the peer's SYNs, `peerSyns_snoc_crossing`, and is no non-ECN-setup SYN). -/
@@ -258,12 +259,9 @@ theorem rowReads_crossing
       exact hcnt rb key
   case probe_sync =>
     exact probeSync_of_same old.probe_sync rfl rfl rfl (by
-      show effProbeAny a' (crossingInc inc a' x m).proto = effProbeAny inc.agreed inc.proto
-      rw [hproto, effProbeAny_append_no_sent a' _ _ (by
-        intro e he
-        rw [List.mem_singleton] at he
-        subst he
-        trivial), effProbeAny_agreed_same inc.agreed a' hsame])
+      show TcpLayerTopDataGeneralGoProcAlive.effProbeSent a' (crossingInc inc a' x m).proto = TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc.agreed inc.proto
+      rw [hproto, TcpLayerTopRowReads.effProbeSent_snoc_received_quiet a' _ x (by simp [hne]),
+        effProbeSent_agreed_same inc.agreed a' hsame])
   case crossing_taken =>
     intro _ _ _
     show (peerSyns (crossingInc inc a' x m).proto).any (·.isSynAck) = true
@@ -496,6 +494,7 @@ theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Cross
       (step := ((by unfold finalRow; timer_row : TcpEffect.TimerKept (finalRow row eff k)
         { row with now := eff, incarnation.cold_mask := k.mask }).trans
           (TcpEffect.cold_mask_timer { row with now := eff } k.mask RF.deferred)).toStep)
+      (refused := fun _ other => absurd hst'' other)
       (burst := ⟨[], crossingInc_entries _ _ _ _, fun _ h0 => nomatch h0⟩)
       (closing := fun _ => TcpLayerTopInv.TwLive.of_ne (by rw [hst'']; intro h0; cases h0))
       (cs' := Function.update cs (slotRecordId at_ row)

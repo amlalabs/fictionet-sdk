@@ -60,19 +60,17 @@ theorem wake_before_user_timeout_over (rel : TcpTopInvPlus mem laws config key c
   · have := (row_.1 fun putOff => putOff.1 stays).2 (.inl ⟨plans_first_syn four (by rw [state]; nofun) atIss, owes⟩)
     omega
 
-/-- While a user timeout runs the host has a wake: what is not delivered has a retransmission timer, which an entry
-of the log started, at most a minute before it ends. The clock is before the middle of its range, as in the progress
+/-- While a segment sent or put off waits for its acknowledgment the host has a wake: the retransmission timer, which an
+entry of the log started, at most a minute before it ends. The clock is before the middle of its range, as in the progress
 clause of `MeetsRfc`. -/
-theorem wake_set_by_user_timeout (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
+theorem wake_set_by_unacknowledged (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (run : (tcpTakes mem).LayerInst.wake s = ok w) (early : s.clock.val < U64.max / 2)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
     (live : ended inc.proto = false) {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
-    (took : TookScale option inc.agreed inc.proto) {t : Nat}
-    (over : userTimeoutExpiredAt inc.agreed (entries inc.log) t = true) : w.val ≠ U64.max := by
-  obtain ⟨y, waits⟩ := Option.ne_none_iff_exists'.mp fun none_ => absurd over (Bool.not_eq_true _ ▸
-    TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_false_of_none_waiting _ _ t none_)
+    (took : TookScale option inc.agreed inc.proto) {y : UInt32}
+    (waits : earliestRtoPosition inc.agreed (entries inc.log) = some y) : w.val ≠ U64.max := by
   obtain ⟨at_, row, slot, -, open_, k, e, there, -, -, ends⟩ :=
     TcpLayerLate.resend_row rel reads named member live waits first took
   have came := TcpLayerTopCloseHelpers.entries_time_le_of_host reads named member rel.clock_inv.host_time_le e

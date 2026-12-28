@@ -54,7 +54,6 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 All same-host-log Phase 4 transitions (`toHostLog (l ++ es) = toHostLog l`):
 * General `NonDecreasing`, `latest`, `At`, and `Kept` append lemmas.
 * `step_clock_rel`: `Tcp.step_clock` preserves `TcpTopRel` + `r.At` + `OnTime`.
-* `deferred_row_rel`: `Layer.deferred` on `Prepared.Row at_`.
 -/
 
 /-! ## General `NonDecreasing`, `latest`, `At`, and `Kept` helpers -/
@@ -130,8 +129,8 @@ theorem kept_append_same_host_silent {receiveBytes : Usize} {key : Std.Array U8 
   · have hostEq : toHostLog (l ++ [ev]) = toHostLog l := by
       simp only [toHostLog_append, hhost, List.append_nil]
     refine ⟨?_, howed, hprs, hnd, ?_, ?_⟩
-    · rw [hostEq]
-      exact hKept.allowed.1
+    · exact allowedReading_append hKept.allowed.1 hhost
+        (quiet_keeps_none (List.forall_mem_singleton.mpr (CallsEv.sizeQuiet_of_below_nil hbelow)))
     · apply unmatchedIcmpOk_append hKept.allowed.2.2.2.2.1
       intro event mem t feedback eq
       simp only [List.mem_singleton] at mem
@@ -188,8 +187,8 @@ theorem kept_append_down_unit {receiveBytes : Usize} {key : Std.Array U8 32#usiz
   · have hostEq : toHostLog (l ++ [ev]) = toHostLog l := by
       simp only [toHostLog_append, hhost, List.append_nil]
     refine ⟨?_, howed, hprs, hnd, ?_, ?_⟩
-    · rw [hostEq]
-      exact hKept.allowed.1
+    · exact allowedReading_append hKept.allowed.1 hhost
+        (quiet_keeps_none (List.forall_mem_singleton.mpr (CallsEv.sizeQuiet_of_below_nil hbelow)))
     · apply unmatchedIcmpOk_append hKept.allowed.2.2.2.2.1
       intro event mem t feedback eq
       simp only [List.mem_singleton] at mem
@@ -239,6 +238,8 @@ theorem kept_append_down_unsent {receiveBytes : Usize} {key : Std.Array U8 32#us
     (howed : ∃ ost', owedState (l ++ [ev]) = some ost')
     (hprs : ∃ prs', pendingReports (l ++ [ev]) = some prs')
     (hnd : NonDecreasing (l ++ [ev]))
+    (timers : ∃ cs, HostReads (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧ TimerRunsWhileKept cs (l ++ [ev]))
     (sized : ∀ cs, HostReads (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
         (tcpCookieTags cookieKey) →
       sizeRefusalOk (tcpLocalConfigOf receiveBytes deviceMtu key) cs (toHostLog l) ev) :
@@ -247,9 +248,7 @@ theorem kept_append_down_unsent {receiveBytes : Usize} {key : Std.Array U8 32#us
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · have hostEq : toHostLog (l ++ [ev]) = toHostLog l := by
       simp only [toHostLog_append, hhost, List.append_nil]
-    refine ⟨?_, howed, hprs, hnd, ?_, ?_⟩
-    · rw [hostEq]
-      exact hKept.allowed.1
+    refine ⟨timers, howed, hprs, hnd, ?_, ?_⟩
     · apply unmatchedIcmpOk_append hKept.allowed.2.2.2.2.1
       intro event mem t feedback eq
       simp only [List.mem_singleton] at mem

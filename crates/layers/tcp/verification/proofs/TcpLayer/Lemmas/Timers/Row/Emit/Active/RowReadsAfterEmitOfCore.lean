@@ -50,11 +50,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
           (entries inc.log ++ [.sent tx more]) row'.challenge.window_ms.val)
     (hsyn_sent : row'.state = .SynSent →
       TcpLayerTopRowReads.SynSentFresh row' (Inc.appendOwn inc [.entry (.sent tx more)]))
-    (hprobe_sync : HasFourTuple row'.state →
-      (row'.retrans.probe_seen = true ↔
-        ((withPrefix (inc.proto ++ [.sent tx])).any fun pe => match pe.2 with
-          | .sent x => isEffProbe inc.agreed pe.1 x.seg | _ => false) = true) ∧
-      (row'.probe_answered = conn.Answered.Yes → row'.retrans.probe_seen = true))
+    (hprobe_sync : TcpLayerTopDataGeneralGoProcProbe.ProbeSync row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hcrossing_eq : row'.incarnation.send_cold.crossing = row.incarnation.send_cold.crossing)
     (hunsent_wnd : row'.state = .SynReceived → row'.send.max = row'.send.iss →
       row'.recv.edge.val - row'.recv.next.val ≤ 65535)
@@ -321,7 +317,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
   case tw_no_handoff => exact htw_ho
   case challenge_sync => exact fun hft' => by rw [hent2, hag2]; exact hchal hft'
   case syn_sent => exact hsyn_sent
-  case probe_sync => exact fun hft' => by rw [hproto2, hag2]; exact hprobe_sync hft'
+  case probe_sync => exact hprobe_sync
   case crossing_taken =>
     intro hsr' hpo' hne'
     have hsr0 := hst_synRecv hsr'

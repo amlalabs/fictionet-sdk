@@ -35,7 +35,7 @@ theorem unanswered_of_timeout {B E : Type} {row : conn.Conn B E}
     | On =>
       rw [(exact.2 idle).2]
       have window' : row.send.window = 0#u64 := window
-      have answered' : row.probe_answered = conn.Answered.Yes := answered
+      have answered' : TcpEffect.resendAnswered row = true := answered
       have acked : (row.send.una == row.send.iss) = false :=
         beq_eq_false_iff_ne.mpr fun same => by
           have := congrArg UScalar.val same

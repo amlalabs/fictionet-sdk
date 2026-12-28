@@ -44,7 +44,8 @@ theorem no_start_in_front (is_ : Uniq.Front front) {k : Nat} {e : Entry Message}
 
 /-- Both logs show the sender the same after as much of the tail. -/
 theorem views_along (scale : windowScaleSeen (proj (front₁ ++ tail)) = true → a₁.sndShift = a₂.sndShift)
-    (same : proj (front₁ ++ tail) = proj (front₂ ++ tail)) (start : SameView a₁ a₂ front₁ front₂) (n : Nat) :
+    (same : proj (front₁ ++ tail) = proj (front₂ ++ tail)) (sends : sendStream front₁ = sendStream front₂)
+    (start : SameView a₁ a₂ front₁ front₂) (n : Nat) :
     SameProto a₁ a₂ (proj (front₁ ++ tail.take n)) (proj (front₂ ++ tail.take n)) ∧
       SameView a₁ a₂ (front₁ ++ tail.take n) (front₂ ++ tail.take n) := by
   have fronts : proj front₁ = proj front₂ :=
@@ -63,7 +64,7 @@ theorem views_along (scale : windowScaleSeen (proj (front₁ ++ tail)) = true �
     have more : tail.take (n + 1) = tail.take n ++ [tail[n]] := (List.take_concat_get' _ _ inside).symm
     have next := segments (n + 1)
     rw [more, ← List.append_assoc, ← List.append_assoc] at next ⊢
-    exact ih.snoc (segments n) _ next
+    exact ih.snoc (segments n) _ next (by simp only [SendStream.sendStream_append, sends])
 
 theorem reactionEnd_past (front tail : List (Entry Message)) (m : Nat) :
     reactionEnd (front ++ tail) (front.length + m) = front.length + reactionEnd tail m := by

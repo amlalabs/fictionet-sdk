@@ -58,7 +58,7 @@ private theorem waited_tickedQuiet {eff : U64} (quiet : RowTickedQuiet iR iM eR 
     (owes : row.owes = true) (unreset : row.reset = .None) (since : U64) :
     RowTickedQuiet iR iM eR eM eff (TcpEffect.waitedFrom row since) := by
   unfold TcpEffect.waitedFrom
-  rcases TcpEffect.waitTimersFrom_cases row since with same | ⟨-, past, waits, -, moved⟩
+  rcases TcpEffect.waitTimersFrom_cases row since with same | ⟨-, -, -, past, waits, -, moved⟩
   · rw [same]; exact quiet
   · rw [moved]
     obtain ⟨ack, wake, rto, mss, reset, _, waitsOpen⟩ := quiet

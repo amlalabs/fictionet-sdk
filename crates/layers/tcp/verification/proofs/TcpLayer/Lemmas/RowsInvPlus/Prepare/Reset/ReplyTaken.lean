@@ -150,6 +150,7 @@ theorem reply_taken (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey
       (fun st at_ => by obtain rfl := Option.some.inj (owes.symm.trans at_); exact same.symm)
       (fun prs => by rw [reports]; cases entry <;> rfl)
       (fun t nm => ⟨waits t nm, by cases entry <;> exact nofun⟩))
+    (before.2.1.1.timers_kept.append (quiet_keeps_none (List.forall_mem_singleton.mpr sized)))
   have now_ := TcpLayerTopTimersReset.effNow_eq_clock now inv
   refine ⟨⟨log', clock, queue, ⟨cs, after⟩, log.symm ▸ H.only_logged, log.symm ▸ H.opened⟩, ?_, ?_⟩
   · intro e among t at_

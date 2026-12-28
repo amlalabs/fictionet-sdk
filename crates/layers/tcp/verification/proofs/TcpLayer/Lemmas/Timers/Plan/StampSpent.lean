@@ -55,5 +55,18 @@ theorem StampSpent.full {row : conn.Conn B E} (spent : StampSpent row) :
           row.incarnation.send_cold.ts_bytes.val := UScalar.cast_val_mod_pow_greater_numBits_eq _ _ (by decide)
       exact ⟨on, Nat.le_of_not_lt before, by omega⟩
 
+/-- A new millisecond has room for 2^31 - 1 octets. -/
+theorem room_of_new {row : conn.Conn B E} {room : U64} (new : row.incarnation.send_cold.ts_bytes_at.val < row.now.val)
+    (run : TcpEffect.TsByteRoomRun row room) : 2147483647 ≤ room.val := by
+  cases run with
+  | stamps_off _ => rw [seq.FAR_val]; decide
+  | stamps_on _ left_ =>
+    have used : TcpEffect.tsByteUsed row = 0#u64 := ite_eq_left (show _ < _ from new)
+    rw [used] at left_
+    have value := TcpEffect.sub0_val left_
+    have limit : (2147483647#u64 : U64).val = 2147483647 := rfl
+    have none_ : (0#u64 : U64).val = 0 := rfl
+    omega
+
 end TcpLayerTopTimersPlan
 

@@ -20,8 +20,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersAuxRfc
 
-/-- Recording a first handoff preserves the endpoint trace and its completed
-obligations. The marker only introduces the retry clock for the next expiry. -/
+/-- Recording that the layer below put a segment off preserves the endpoint trace and its completed
+obligations. The marker only starts clocks for the next expiry. -/
 theorem endpointTraceUntimed_and_noPending_snoc_firstDeferred
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
@@ -29,9 +29,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_firstDeferred
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (position : UInt32) (syn : Bool)
     (valid : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
     (done : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
-    (times : ∀ entry ∈ tr, entry.time ≤ t)
-    (noFlight : earliestOutstanding a (proj tr) = none)
-    (noDeferred : deferredRtoOrigin a tr = none) :
+    (times : ∀ entry ∈ tr, entry.time ≤ t) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.lowerDeferred t position syn]) reopened offer handed cookie ∧
     NoPendingEndpointObligations cfg a (tr ++ [.lowerDeferred t position syn]) reopened (cookie := cookie) := by
@@ -42,7 +40,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_firstDeferred
   obtain ⟨trace, pending, _⟩ := endpointTraceUntimed_and_noPending_snoc_aux
     cfgOf secret net tolPpm cfg a tr reopened t
     (.lowerDeferred position syn) valid done times (fun impossible => by cases impossible)
-    kept ⟨noFlight, noDeferred⟩ trivial
+    kept trivial trivial
   exact ⟨trace, pending⟩
 
 #print axioms endpointTraceUntimed_and_noPending_snoc_firstDeferred

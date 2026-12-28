@@ -282,6 +282,7 @@ theorem tcpTopInvPlus_of_fresh_open_splice
   have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs_comb (l ++ [ev]) :=
     (hRows_rel'.keep (complete := hRows_rel'.handOffs_complete) (recipient := hrecipient')
       (floor := hfloor')
+      (kept := (hRows.timers_kept.fresh hfresh fun n _ old => hcomb_old n old).append)
       (paws := hRows.paws_used.fresh (nm := nm') (inc := inc')
         (fun n named => by
           rw [hthl, TcpLayerTopRecoverable.names_append, List.mem_append] at named

@@ -32,7 +32,7 @@ theorem rowPre_of_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List
     {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s i row) :
     RowPre (runsLaw laws) s.clock row := by
   have q := TcpLayerTopTimersQuiet.quietRowWf_of_rel rel.toRel hslot
-  refine ⟨q, fun _ hs hm => ?_⟩
+  refine ⟨q, fun _ hs hm => ?_, q.burst.syn_una⟩
   have four : HasFourTuple row.state := by
     show HasFourTuple row.incarnation.state
     rcases hs with h1 | h1 <;> rw [h1] <;> trivial

@@ -104,20 +104,30 @@ theorem floor (waited : PersistWaited before after) (now : before.now.val ≤ af
     exact ⟨t_arm, at_.trans now, le⟩
   · exact ⟨_, Nat.le_refl _, later rto⟩
 
+theorem persist_le_far : before.timers.persist.val ≤ seq.FAR.val := by
+  rw [seq.FAR_val_max]
+  scalar_tac
+
+/-- A timer that started runs out after the clock. -/
+theorem past (waited : PersistWaited before after) {at_ : U64} (le : at_.val ≤ after.now.val)
+    (runs : at_.val < seq.FAR.val) (rto : 1 ≤ after.rtt.rto.val) :
+    after.timers.persist = before.timers.persist ∨ at_.val < after.timers.persist.val :=
+  waited.imp_right fun starts => by have := starts.2.1 rto; omega
+
 /-- A time before the persist timer and not past the row's clock stays before it. -/
 theorem later (waited : PersistWaited before after) {clock : Nat} (ahead : clock < before.timers.persist.val)
     (now : clock ≤ after.now.val) (rto : 1 ≤ after.rtt.rto.val) : clock < after.timers.persist.val := by
   rcases waited with same | ⟨-, later, -⟩
   · rw [same]; exact ahead
-  · have far : before.timers.persist.val ≤ seq.FAR.val := by rw [seq.FAR_val_max]; scalar_tac
-    exact Nat.lt_of_lt_of_le (Nat.lt_min.mpr ⟨Nat.lt_succ_of_le now, Nat.lt_of_lt_of_le ahead far⟩) (later rto)
+  · exact Nat.lt_of_lt_of_le
+      (Nat.lt_min.mpr ⟨Nat.lt_succ_of_le now, Nat.lt_of_lt_of_le ahead persist_le_far⟩) (later rto)
 
 end PersistWaited
 
 /-- `wait_from` starts the persist timer only for what waits with nothing in flight (`NotBeforeInv.persist_at_una`). -/
 theorem PersistWake.waitedFrom {clock : U64} {row : conn.Conn B E} (wake : PersistWake clock row) (since : U64) :
     PersistWake clock (TcpEffect.waitedFrom row since) := by
-  rcases TcpEffect.waitTimersFrom_cases row since with same | ⟨idle, -, waits, -⟩
+  rcases TcpEffect.waitTimersFrom_cases row since with same | ⟨idle, -, -, -, waits, -⟩
   · exact wake.of_frame (congrArg (·.persist) same)
   · exact fun _ => .inl ⟨idle, (TcpLayerTopTimersWaits.waitsWith_iff (TcpEffect.unsent_val row)).mp waits⟩
 
@@ -129,56 +139,69 @@ theorem PersistWake.waited {clock : U64} {row : conn.Conn B E} (wake : PersistWa
   · exact wake.waitedFrom row.now
   · exact wake
 
-/-- From `before` to `after` no timer moves but the persist timer (`PersistWaited`), and the wake time is settled
-again when it did. -/
-structure TimersWaited (before after : conn.Conn B E) : Prop where
+/-- From `before` to `after` no timer moves but the persist timer, and the wake time is settled again when it did. -/
+structure OnlyPersist (before after : conn.Conn B E) : Prop where
   others : after.timers = { before.timers with persist := after.timers.persist, wake := after.timers.wake }
-  persist : PersistWaited before after
   settled : after.timers = before.timers ∨ after.timers.wake = TcpEffect.wakeOf after.timers
+
+namespace OnlyPersist
+
+variable {before after : conn.Conn B E}
+
+theorem frame {before' after' : conn.Conn B E} (alone : OnlyPersist before after)
+    (timers : before'.timers = before.timers) (timers' : after'.timers = after.timers) : OnlyPersist before' after' := by
+  constructor
+  · rw [timers, timers']; exact alone.others
+  · rw [timers, timers']; exact alone.settled
+
+theorem retransmit (alone : OnlyPersist before after) :
+    after.timers.retransmit = before.timers.retransmit := congrArg (·.retransmit) alone.others
+theorem ack (alone : OnlyPersist before after) : after.timers.ack = before.timers.ack :=
+  congrArg (·.ack) alone.others
+theorem time_wait (alone : OnlyPersist before after) : after.timers.time_wait = before.timers.time_wait :=
+  congrArg (·.time_wait) alone.others
+theorem idle (alone : OnlyPersist before after) : after.timers.idle = before.timers.idle :=
+  congrArg (·.idle) alone.others
+
+/-- The wake time is the earliest timer (`NotBeforeInv.timers_wake_eq`). -/
+theorem wake_eq (alone : OnlyPersist before after)
+    (wake : before.timers.wake.val = min before.timers.retransmit.val (min before.timers.ack.val
+      (min before.timers.time_wait.val (min before.timers.persist.val before.timers.idle.val)))) :
+    after.timers.wake.val = min after.timers.retransmit.val (min after.timers.ack.val
+      (min after.timers.time_wait.val (min after.timers.persist.val after.timers.idle.val))) := by
+  rcases alone.settled with same | settled
+  · rw [same]
+    exact wake
+  · exact (congrArg UScalar.val settled).trans (TcpEffect.wakeOf_val _)
+
+end OnlyPersist
+
+/-- From `before` to `after` no timer moves but the persist timer, as `PersistWaited` says. -/
+structure TimersWaited (before after : conn.Conn B E) : Prop extends OnlyPersist before after where
+  persist : PersistWaited before after
 
 namespace TimersWaited
 
 variable {before after : conn.Conn B E}
 
 theorem of_eq (same : after.timers = before.timers) : TimersWaited before after :=
-  ⟨by rw [same], .of_eq (by rw [same]), .inl same⟩
+  ⟨⟨by rw [same], .inl same⟩, .of_eq (by rw [same])⟩
 
 /-- `start_wait`. -/
 theorem of_waited (row : conn.Conn B E) : TimersWaited row (TcpEffect.waitedRow row) := by
   rcases TcpEffect.waitTimers_cases row with same | ⟨-, -, -, moved⟩
   · exact .of_eq same
   · have timers : (TcpEffect.waitedRow row).timers = _ := moved
-    exact ⟨by rw [timers], .of_waited row, .inr (by rw [timers]; rfl)⟩
+    exact ⟨⟨by rw [timers], .inr (by rw [timers]; rfl)⟩, .of_waited row⟩
 
 /-- The fields the relation reads, unchanged on either side. -/
 theorem frame {before' after' : conn.Conn B E} (waited : TimersWaited before after)
     (timers : before'.timers = before.timers) (timers' : after'.timers = after.timers)
     (rto : after'.rtt.rto = after.rtt.rto) (now : after'.now = after.now) (max_ : after'.send.max = after.send.max)
     (una : after'.send.una = after.send.una) (iss : after'.send.iss = after.send.iss) :
-    TimersWaited before' after' := by
-  refine ⟨?_, waited.persist.frame (by rw [timers]) (by rw [timers']) rto now max_ una iss, ?_⟩
-  · rw [timers, timers']; exact waited.others
-  · rw [timers, timers']; exact waited.settled
-
-theorem retransmit (waited : TimersWaited before after) :
-    after.timers.retransmit = before.timers.retransmit := congrArg (·.retransmit) waited.others
-theorem ack (waited : TimersWaited before after) : after.timers.ack = before.timers.ack :=
-  congrArg (·.ack) waited.others
-theorem time_wait (waited : TimersWaited before after) : after.timers.time_wait = before.timers.time_wait :=
-  congrArg (·.time_wait) waited.others
-theorem idle (waited : TimersWaited before after) : after.timers.idle = before.timers.idle :=
-  congrArg (·.idle) waited.others
-
-/-- The wake time is the earliest timer (`NotBeforeInv.timers_wake_eq`). -/
-theorem wake_eq (waited : TimersWaited before after)
-    (wake : before.timers.wake.val = min before.timers.retransmit.val (min before.timers.ack.val
-      (min before.timers.time_wait.val (min before.timers.persist.val before.timers.idle.val)))) :
-    after.timers.wake.val = min after.timers.retransmit.val (min after.timers.ack.val
-      (min after.timers.time_wait.val (min after.timers.persist.val after.timers.idle.val))) := by
-  rcases waited.settled with same | settled
-  · rw [same]
-    exact wake
-  · exact (congrArg UScalar.val settled).trans (TcpEffect.wakeOf_val _)
+    TimersWaited before' after' :=
+  ⟨waited.toOnlyPersist.frame timers timers',
+    waited.persist.frame (by rw [timers]) (by rw [timers']) rto now max_ una iss⟩
 
 end TimersWaited
 

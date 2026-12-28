@@ -37,8 +37,8 @@ Discharges `TcpTopInvPlus` (`RowsInvPlus` = `RowsInv` + `RecordsInv`) across all
 9 non-data host/lifecycle transitions:
 1. `unblocked`: `records_unblocked` (exact `RecordsPreserved.unblocked` signature)
    and `unblocked_step_plus`.
-2. `release`: `release_of_same_hostLog` (host-log-neutral `Holds.release`).
-3. `refused`: `refused_of_same_hostLog` and `refused_upperRefusal_plus`.
+2. `release`: leaves the host as it is.
+3. `refused`: `refused_upperRefusal_plus`.
 4. `pull`: `pull_core_plus`, `pull_step_plus` (including `Takes.refused`), and
    `pull_of_same_hostLog`.
 5. `deferred`: `deferred_nothing_plus`, `deferred_reset_plus` and
@@ -168,6 +168,7 @@ theorem rowsWitnessAt_of_same_rows_same_hostLog
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l') →
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l))
+    (kept : TimerRunsWhileKept cs l')
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     RowsWitnessAt mem laws config key cookieKey deviceMtu s' l' cs := by
   obtain ⟨hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := witness
@@ -180,7 +181,7 @@ theorem rowsWitnessAt_of_same_rows_same_hostLog
   refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_⟩
   · rw [hsame]; exact hR
   · refine
-      TcpLayerTopFrameRows.rowsInv_same_slots (gen := hs'_gen) hRows hcnt (fun i r hs => (hslot_iff i r).mp hs)
+      TcpLayerTopFrameRows.rowsInv_same_slots (gen := hs'_gen) (kept := kept) hRows hcnt (fun i r hs => (hslot_iff i r).mp hs)
         (fun nm h => by rw [hsame] at h; exact h) (fun _ _ _ hm => TcpLayerTopHandshakeSpecs.rowMatchesInc_of_toHostLog_eq hsame hm) hact_back
         (fun nm inc ⟨i, r, hs, hst, hid, hm⟩ => ⟨i, r, (hslot_iff i r).mpr hs, hst, hid, TcpLayerTopHandshakeSpecs.rowMatchesInc_of_toHostLog_eq hsame hm⟩)
         (fun _ _ _ _ _ he3 hrec' =>
@@ -227,11 +228,13 @@ theorem tcpTopInvPlus_of_same_rows_same_hostLog
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l') →
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l))
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (kept : ∀ cs, TimerRunsWhileKept cs l → TimerRunsWhileKept cs l' := by exact fun _ => (·.append)) :
     TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l' h' := by
   obtain ⟨cs, witness⟩ := H.witness
   exact plus_of_rowsWitness hRel'
-    (rowsWitnessAt_of_same_rows_same_hostLog (cs := cs) witness hcnt hslot_iff hsame hclk hsub hrecBack)
+    (rowsWitnessAt_of_same_rows_same_hostLog (cs := cs) witness hcnt hslot_iff hsame hclk hsub hrecBack
+      (kept cs witness.2.1.1.timers_kept))
 
 theorem slotSome_iff_of_rows {s s' : Tcp M Bf Rn Rw Ow}
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =

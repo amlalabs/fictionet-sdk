@@ -25,6 +25,8 @@ import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Shape.TickEcnShape
+import TcpLayer.Effect.Output.RetransmitPersist
+import TcpLayer.Lemmas.Timers.Tick.Probe.Step
 import TcpLayer.Lemmas.Timers.Tick.Rel.Calm
 import TcpLayer.Lemmas.Timers.Tick.Return.Rows
 import TcpLayer.Lemmas.Timers.Tick.Return.Run
@@ -74,6 +76,8 @@ set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
+
+open TcpLayerTopTimersTickProbe (ProbeStep probeStep_of_tail)
 
 namespace TcpLayerTopTimersTickDeferredReceipt
 
@@ -333,8 +337,22 @@ theorem ready_isn_chosen_at {row rowI ready : conn.Conn Bf Rn} {now : U64}
   obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq h.idle
   rcases h.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI]
 
+/-- A row the retry leaves in its opening has no more acknowledged than the row it ran on. -/
+theorem synUnread_of_retry {iR : core.convert.AsRef Bf (Slice U8)}
+    {iM : core.convert.AsMut Bf (Slice U8)} {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)} {ready rowRto : conn.Conn Bf Rn} {now : U64}
+    (unread : ready.state = .SynSent ∨ ready.state = .SynReceived → ready.send.una.val ≤ ready.send.iss.val)
+    (run : output.Conn.retransmit_timeout iR iM eR eM ready now = ok rowRto) :
+    rowRto.timers.persist.val ≤ now.val ∧ rowRto.timers.persist.val < seq.FAR.val →
+      rowRto.state = .SynSent ∨ rowRto.state = .SynReceived → rowRto.send.una.val ≤ rowRto.send.iss.val := by
+  intro due opening
+  rcases TcpEffect.retransmit_timeout_persist run with off | ⟨state, send⟩
+  · exact absurd (off ▸ due.2) (Nat.lt_irrefl _)
+  · rw [show rowRto.send = ready.send from send]
+    exact unread ((show rowRto.state = ready.state from state) ▸ opening)
+
 /-- Native tick decomposition for `unheld` (`TickDeferredDue`). -/
-theorem tick_deferred_unheld_shape_exact
+theorem tick_deferred_unheld_shape
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn} {now : U64}
     (inv : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) (hnow : now = clk)
@@ -343,7 +361,7 @@ theorem tick_deferred_unheld_shape_exact
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok after) :
     HasFourTuple row.state ∧ row.state ≠ .TimeWait ∧ row.send.una = row.send.max ∧
-    ∃ (rowI ready rowRto : conn.Conn Bf Rn) (ack : Bool) (ackAt persist wake : U64),
+    ∃ (rowI ready rowRto main : conn.Conn Bf Rn) (ack : Bool) (ackAt persist wake : U64),
       DeferredReady row rowI ready now ∧
       output.Conn.retransmit_timeout mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -351,15 +369,17 @@ theorem tick_deferred_unheld_shape_exact
       (if rowRto.timers.ack.val ≤ now.val ∧ rowRto.timers.ack.val < seq.FAR.val
        then ack = true ∧ ackAt = seq.FAR
        else ack = rowRto.ack_owed ∧ ackAt = rowRto.timers.ack) ∧
-      (let reached := (rowRto.timers.persist.val ≤ now.val ∧ rowRto.timers.persist.val < seq.FAR.val) ∧
-          (¬ TcpLayerTopTimersWaits.Waits rowRto ∨
-           rowRto.send.max ≠ rowRto.send.una ∨ rowRto.state = .SynSent ∨ rowRto.state = .SynReceived)
-       (reached → persist = seq.FAR) ∧ (¬ reached → persist = rowRto.timers.persist)) ∧
+      (persist = seq.FAR ∧ TcpLayerNothingLeft.Stopped rowRto ∨ persist = rowRto.timers.persist) ∧
       wake.val = min rowRto.timers.retransmit.val
         (min ackAt.val (min rowRto.timers.time_wait.val (min persist.val rowRto.timers.idle.val))) ∧
-      after = { rowRto with
+      main = { rowRto with
         incarnation.ack_owed := ack,
-        incarnation.timers := { rowRto.timers with ack := ackAt, persist := persist, wake := wake } } := by
+        incarnation.timers := { rowRto.timers with ack := ackAt, persist := persist, wake := wake } } ∧
+      ProbeStep mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst
+        (rowRto.timers.persist.val ≤ now.val ∧ rowRto.timers.persist.val < seq.FAR.val)
+        main now after := by
   have htw := branch.time_wait_not_due
   have hwake := branch.wake_due
   have hnoIdle := branch.idle_kept
@@ -417,7 +437,7 @@ theorem tick_deferred_unheld_shape_exact
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       ({ row with now := now, owes := true } : conn.Conn Bf Rn) rowI now p1 p10 hidl').1
-  obtain ⟨rowRto, hrtoRun, ack, ackAt, persist, wake, hack, hpers, hw, hafter⟩ := hcf hcf0
+  obtain ⟨rowRto, hrtoRun, ack, ackAt, persist, wake, hack, hpers, hw, plain, probes⟩ := hcf hcf0
   have idleFields := idleKept_fields hk
   have fecn := idleFields.ecn
   have fret := idleFields.timers_retransmit
@@ -429,25 +449,31 @@ theorem tick_deferred_unheld_shape_exact
   have hsoundI : ColdMaskSound rowI := by
     obtain ⟨_, _, _, _, _, _, rfl⟩ := idleKept_eq hk
     exact inv.cold_mask_sound
-  refine ⟨hft, hntw, huna, rowI, rowI, rowRto, ack, ackAt, persist, wake,
-    ⟨hk, Or.inl rfl, hnoHoldI, hsoundI, rfl, rfl, rfl⟩, hrtoRun, hack, ?_, hw, hafter⟩
-  refine ⟨?_, ?_⟩
-  · intro reached
-    simpa only [ite_eq_left reached] using hpers
-  · intro notReached
-    simpa only [ite_eq_right notReached] using hpers
+  have persists : persist = seq.FAR ∧ TcpLayerNothingLeft.Stopped rowRto ∨ persist = rowRto.timers.persist := by
+    split at hpers
+    case isTrue stops => exact .inl ⟨hpers, stops.2⟩
+    case isFalse => exact .inr hpers
+  have unread (opening : rowI.state = .SynSent ∨ rowI.state = .SynReceived) : rowI.send.una.val ≤ rowI.send.iss.val := by
+    rw [idleFields.send]
+    exact Nat.le_of_eq (congrArg UScalar.val ((inv.syn_una_iss_sync hft).1 (idleFields.state ▸ opening)))
+  exact ⟨hft, hntw, huna, rowI, rowI, rowRto, _, ack, ackAt, persist, wake,
+    ⟨hk, Or.inl rfl, hnoHoldI, hsoundI, rfl, rfl, rfl⟩, hrtoRun, hack, persists, hw, rfl,
+    probeStep_of_tail (acked := { rowRto with
+        incarnation.ack_owed := ack, incarnation.timers := { rowRto.timers with ack := ackAt } })
+      (synUnread_of_retry unread hrtoRun) id persists plain probes⟩
 
-/-- Native retry with the exact persist-settlement guard. The persist timer stops only when nothing waits for the window. -/
-theorem tick_deferred_unheld_shape
+/-- Native tick decomposition for `heldExpiry`
+(`TickHeldDeferred ∧ DeferredDeadlineDue`). -/
+theorem tick_deferred_heldExpiry_shape
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn} {now : U64}
     (inv : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) (hnow : now = clk)
-    (branch : TickDeferredDue row now)
+    (branch : TickHeldDeferred row now ∧ DeferredDeadlineDue row now)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok after) :
     HasFourTuple row.state ∧ row.state ≠ .TimeWait ∧ row.send.una = row.send.max ∧
-    ∃ (rowI ready rowRto : conn.Conn Bf Rn) (ack : Bool) (ackAt persist wake : U64),
+    ∃ (rowI ready rowRto main : conn.Conn Bf Rn) (ack : Bool) (ackAt persist wake : U64),
       DeferredReady row rowI ready now ∧
       output.Conn.retransmit_timeout mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -458,46 +484,14 @@ theorem tick_deferred_unheld_shape
       (persist = seq.FAR ∧ TcpLayerNothingLeft.Stopped rowRto ∨ persist = rowRto.timers.persist) ∧
       wake.val = min rowRto.timers.retransmit.val
         (min ackAt.val (min rowRto.timers.time_wait.val (min persist.val rowRto.timers.idle.val))) ∧
-      after = { rowRto with
+      main = { rowRto with
         incarnation.ack_owed := ack,
-        incarnation.timers := { rowRto.timers with ack := ackAt, persist := persist, wake := wake } } := by
-  obtain ⟨four, notTw, noFlight, idleRow, ready, rowRto, ack, ackAt, persist, wake,
-    prepared, retried, ackStep, persistStep, wakeStep, settled⟩ :=
-    tick_deferred_unheld_shape_exact inv hnow branch run
-  refine ⟨four, notTw, noFlight, idleRow, ready, rowRto, ack, ackAt, persist, wake,
-    prepared, retried, ackStep, ?_, wakeStep, settled⟩
-  rcases Classical.em _ with reached | notReached
-  · exact Or.inl ⟨persistStep.1 reached, reached.2⟩
-  · exact Or.inr (persistStep.2 notReached)
-
-/-- Native tick decomposition for `heldExpiry`
-(`TickHeldDeferred ∧ DeferredDeadlineDue`). -/
-theorem tick_deferred_heldExpiry_shape_exact
-    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn} {now : U64}
-    (inv : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) (hnow : now = clk)
-    (branch : TickHeldDeferred row now ∧ DeferredDeadlineDue row now)
-    (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok after) :
-    HasFourTuple row.state ∧ row.state ≠ .TimeWait ∧ row.send.una = row.send.max ∧
-    ∃ (rowI ready rowRto : conn.Conn Bf Rn) (ack : Bool) (ackAt persist wake : U64),
-      DeferredReady row rowI ready now ∧
-      output.Conn.retransmit_timeout mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        incarnation.timers := { rowRto.timers with ack := ackAt, persist := persist, wake := wake } } ∧
+      ProbeStep mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst ready now = ok rowRto ∧
-      (if rowRto.timers.ack.val ≤ now.val ∧ rowRto.timers.ack.val < seq.FAR.val
-       then ack = true ∧ ackAt = seq.FAR
-       else ack = rowRto.ack_owed ∧ ackAt = rowRto.timers.ack) ∧
-      (let reached := (rowRto.timers.persist.val ≤ now.val ∧ rowRto.timers.persist.val < seq.FAR.val) ∧
-          (¬ TcpLayerTopTimersWaits.Waits rowRto ∨
-           rowRto.send.max ≠ rowRto.send.una ∨ rowRto.state = .SynSent ∨ rowRto.state = .SynReceived)
-       (reached → persist = seq.FAR) ∧ (¬ reached → persist = rowRto.timers.persist)) ∧
-      wake.val = min rowRto.timers.retransmit.val
-        (min ackAt.val (min rowRto.timers.time_wait.val (min persist.val rowRto.timers.idle.val))) ∧
-      after = { rowRto with
-        incarnation.ack_owed := ack,
-        incarnation.timers := { rowRto.timers with ack := ackAt, persist := persist, wake := wake } } := by
+        mem.coreconvertAsMutSelf_RunsSliceRunInst
+        (rowRto.timers.persist.val ≤ now.val ∧ rowRto.timers.persist.val < seq.FAR.val)
+        main now after := by
   obtain ⟨⟨hrel, hdef⟩, hdue⟩ := branch
   have hft : HasFourTuple row.state :=
     TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl hrel.wake_due)
@@ -510,8 +504,8 @@ theorem tick_deferred_heldExpiry_shape_exact
     rw [hfar] at hlt; exact Nat.lt_irrefl _ hlt
   have hnoOut : ¬ row.send.una.val < row.send.max.val := hrel.no_outstanding
   have huna : row.send.una = row.send.max := UScalar.eq_of_val_eq (by omega)
-  obtain ⟨_, rowI, rowRto, ack, ackAt, persist, wake, hk, hrelRun, hack, hpers, hw, hafter⟩ :=
-    TcpLayerTopTimersTickEcnShape.tick_ecn_shape_native_exact _ _ _ _ inv hnow hrel run
+  obtain ⟨_, rowI, rowRto, ack, ackAt, persist, wake, hk, hrelRun, hack, persists, hw, plain, probes⟩ :=
+    TcpLayerTopTimersTickEcnShape.tick_ecn_shape_native _ _ _ _ inv hnow hrel run
   have hdefI : rowI.retrans.first_handoff = .Deferred := by
     rw [(idleKept_fields hk).retrans]; exact hdef
   obtain ⟨mask, deadline, hdeadVal, hrefRun, hrelStep⟩ :=
@@ -541,48 +535,21 @@ theorem tick_deferred_heldExpiry_shape_exact
   have hbit : (mask.val &&& conn.COLD_DEFERRED.val) =
       (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
     rw [hmaskEq]; exact hbitSpec
+  have unread (opening : rowI.state = .SynSent ∨ rowI.state = .SynReceived) : rowI.send.una.val ≤ rowI.send.iss.val := by
+    rw [(idleKept_fields hk).send]
+    exact Nat.le_of_eq (congrArg UScalar.val ((inv.syn_una_iss_sync hft).1 ((idleKept_fields hk).state ▸ opening)))
   let ready : conn.Conn Bf Rn := { rowI with
     incarnation.ecn := TcpLayerTier1.releasedEcn rowI,
     incarnation.timers.retransmit := deadline,
     incarnation.cold_mask := mask }
-  exact ⟨hft, hntw, huna, rowI, ready, rowRto, ack, ackAt, persist, wake,
+  exact ⟨hft, hntw, huna, rowI, ready, rowRto, _, ack, ackAt, persist, wake,
     ⟨hk, Or.inr ⟨mask, deadline, rfl, hbit, hsound, hdead⟩, rfl, hsound, hbit,
       (have h := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of _ _ _ _ _ mask hrefRun; h),
       (have h := TcpLayerTopTimersTickRow.refresh_cold_mask_iw_of _ _ _ _ _ mask hrefRun; h)⟩,
-    hrelStep.symm, hack, hpers, hw, hafter⟩
-
-/-- Native release and retry with the exact persist-settlement guard. The persist timer stops only when nothing waits for the window. -/
-theorem tick_deferred_heldExpiry_shape
-    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn} {now : U64}
-    (inv : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) (hnow : now = clk)
-    (branch : TickHeldDeferred row now ∧ DeferredDeadlineDue row now)
-    (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok after) :
-    HasFourTuple row.state ∧ row.state ≠ .TimeWait ∧ row.send.una = row.send.max ∧
-    ∃ (rowI ready rowRto : conn.Conn Bf Rn) (ack : Bool) (ackAt persist wake : U64),
-      DeferredReady row rowI ready now ∧
-      output.Conn.retransmit_timeout mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst ready now = ok rowRto ∧
-      (if rowRto.timers.ack.val ≤ now.val ∧ rowRto.timers.ack.val < seq.FAR.val
-       then ack = true ∧ ackAt = seq.FAR
-       else ack = rowRto.ack_owed ∧ ackAt = rowRto.timers.ack) ∧
-      (persist = seq.FAR ∧ TcpLayerNothingLeft.Stopped rowRto ∨ persist = rowRto.timers.persist) ∧
-      wake.val = min rowRto.timers.retransmit.val
-        (min ackAt.val (min rowRto.timers.time_wait.val (min persist.val rowRto.timers.idle.val))) ∧
-      after = { rowRto with
-        incarnation.ack_owed := ack,
-        incarnation.timers := { rowRto.timers with ack := ackAt, persist := persist, wake := wake } } := by
-  obtain ⟨four, notTw, noFlight, idleRow, ready, rowRto, ack, ackAt, persist, wake,
-    prepared, retried, ackStep, persistStep, wakeStep, settled⟩ :=
-    tick_deferred_heldExpiry_shape_exact inv hnow branch run
-  refine ⟨four, notTw, noFlight, idleRow, ready, rowRto, ack, ackAt, persist, wake,
-    prepared, retried, ackStep, ?_, wakeStep, settled⟩
-  rcases Classical.em _ with reached | notReached
-  · exact Or.inl ⟨persistStep.1 reached, reached.2⟩
-  · exact Or.inr (persistStep.2 notReached)
+    hrelStep.symm, hack, persists, hw, rfl,
+    probeStep_of_tail (acked := { rowRto with
+        incarnation.ack_owed := ack, incarnation.timers := { rowRto.timers with ack := ackAt } })
+      (synUnread_of_retry (ready := ready) unread hrelStep.symm) id persists plain probes⟩
 
 end UnifiedShape
 

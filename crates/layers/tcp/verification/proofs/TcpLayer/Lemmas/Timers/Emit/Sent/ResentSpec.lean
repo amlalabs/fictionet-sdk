@@ -138,21 +138,6 @@ theorem resent_spec {B E : Type}
 
 /-! ## 2. `alive.Conn.idle_sent`, `after_fin_sent`, `sent_karn` -/
 
-theorem idle_sent_spec {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (plan : output.Plan) (now : U64) :
-    let isKa : Bool := decide (plan.seq.val < row.incarnation.send.una.val ∧ plan.text = 0#u64 ∧
-      (plan.flags &&& arrive.FIN) = 0#u8)
-    alive.Conn.idle_sent bR bM eR eM row plan now =
-      ok { row with
-        incarnation.keep_alive_owed := if isKa then conn.KeepAlive.No else row.incarnation.keep_alive_owed,
-        incarnation.probes_unanswered := if isKa then core.num.U8.saturating_add row.incarnation.probes_unanswered 1#u8
-          else row.incarnation.probes_unanswered,
-        incarnation.keep_alive_from := if isKa then now else row.incarnation.keep_alive_from,
-        incarnation.last_keep_alive := if isKa then now else row.incarnation.last_keep_alive } :=
-  TcpEffect.idle_sent_eq bR bM eR eM row plan now
-
 export TcpEffect (after_fin_sent_spec)
 
 open Classical in
@@ -177,57 +162,49 @@ theorem sent_karn_spec {B E : Type}
 
 /-! ## 3. `output.Conn.sent_zwp` and `output.Conn.sent_cold` -/
 
-/-- The persist probe position `sent_zwp` records: SND.UNA when a one-octet
-segment without FIN goes at SND.UNA with nothing else outstanding. -/
-def probeAtAfter (row : conn.Incarnation) (plan : output.Plan) (prevMax : U64) : U64 :=
-  if prevMax = row.send.una ∧ plan.seq = prevMax ∧ plan.text = 1#u64 ∧
-      (plan.flags &&& arrive.FIN) = 0#u8
-  then prevMax else row.retrans.probe_at
-
 theorem sent_zwp_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (plan : output.Plan) (prevMax endSeq now : U64) :
-    output.Conn.sent_zwp bR bM eR eM row plan prevMax endSeq now =
+    (row : conn.Conn B E) (plan : output.Plan) (endSeq now : U64) :
+    output.Conn.sent_zwp bR bM eR eM row plan endSeq now =
       ok (if (plan.flags &&& arrive.SYN) ≠ 0#u8 then row
           else
             let ps' : U64 :=
               if plan.seq.val < endSeq.val ∧ plan.seq.val ≤ row.incarnation.send.una.val ∧
-                 row.incarnation.send.una.val < endSeq.val ∧ row.incarnation.retrans.probe_since = seq.FAR
+                 row.incarnation.send.una.val < endSeq.val ∧ TcpEffect.NoResendClock row
               then now else row.incarnation.retrans.probe_since
-            let pat' : U64 := probeAtAfter row.incarnation plan prevMax
-            if TcpEffect.ProbeText row.incarnation.send plan then
+            if TcpEffect.AsksWindow row.incarnation.send plan then
               { row with
                 incarnation.probe_answered := conn.Answered.No,
                 incarnation.retrans := { row.incarnation.retrans with
-                  probe_since := ps', probe_seen := true, probe_at := pat' } }
+                  probe_since := ps', probe_seen := true } }
             else
               { row with incarnation.retrans := { row.incarnation.retrans with
-                  probe_since := ps', probe_at := pat' } }) := by
+                  probe_since := ps' } }) := by
   rw [TcpEffect.sent_zwp_eq]
   unfold TcpEffect.sentZwpRow TcpEffect.sentZwpProbeSince TcpEffect.sentZwpProbeAnswered
-    TcpEffect.sentZwpProbeSeen TcpEffect.sentZwpProbeAt probeAtAfter
+    TcpEffect.sentZwpProbeSeen
   by_cases hsyn : (plan.flags &&& arrive.SYN) ≠ 0#u8
   · rw [ite_eq_left hsyn, ite_eq_left hsyn]
   · rw [ite_eq_right hsyn, ite_eq_right hsyn]
     have hps_iff : (endSeq > plan.seq ∧ plan.seq ≤ row.incarnation.send.una ∧
-        endSeq > row.incarnation.send.una ∧ row.incarnation.retrans.probe_since = seq.FAR) ↔
+        endSeq > row.incarnation.send.una ∧ TcpEffect.NoResendClock row) ↔
         (plan.seq.val < endSeq.val ∧ plan.seq.val ≤ row.incarnation.send.una.val ∧
-        row.incarnation.send.una.val < endSeq.val ∧ row.incarnation.retrans.probe_since = seq.FAR) := by
+        row.incarnation.send.una.val < endSeq.val ∧ TcpEffect.NoResendClock row) := by
       simp only [gt_iff_lt, UScalar.lt_equiv, UScalar.le_equiv]
     have hps_eq :
         (if endSeq > plan.seq ∧ plan.seq ≤ row.incarnation.send.una ∧
-            endSeq > row.incarnation.send.una ∧ row.incarnation.retrans.probe_since = seq.FAR
+            endSeq > row.incarnation.send.una ∧ TcpEffect.NoResendClock row
           then now else row.incarnation.retrans.probe_since) =
         (if plan.seq.val < endSeq.val ∧ plan.seq.val ≤ row.incarnation.send.una.val ∧
-            row.incarnation.send.una.val < endSeq.val ∧ row.incarnation.retrans.probe_since = seq.FAR
+            row.incarnation.send.una.val < endSeq.val ∧ TcpEffect.NoResendClock row
           then now else row.incarnation.retrans.probe_since) := by
       by_cases h : plan.seq.val < endSeq.val ∧ plan.seq.val ≤ row.incarnation.send.una.val ∧
-          row.incarnation.send.una.val < endSeq.val ∧ row.incarnation.retrans.probe_since = seq.FAR
+          row.incarnation.send.una.val < endSeq.val ∧ TcpEffect.NoResendClock row
       · rw [ite_eq_left (hps_iff.mpr h), ite_eq_left h]
       · rw [ite_eq_right (fun ht => h (hps_iff.mp ht)), ite_eq_right h]
     rw [hps_eq]
-    by_cases ht : TcpEffect.ProbeText row.incarnation.send plan <;> simp only [ht, ↓reduceIte]
+    by_cases ht : TcpEffect.AsksWindow row.incarnation.send plan <;> simp only [ht, ↓reduceIte]
 
 /-- A send in timeout recovery goes again by the timer: it starts below SND.MAX, takes sequence space, and is no
 probe of a closed window. -/

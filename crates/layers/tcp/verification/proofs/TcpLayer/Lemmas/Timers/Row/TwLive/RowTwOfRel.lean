@@ -26,11 +26,13 @@ import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
 import TcpLayer.Lemmas.Timers.Progress.OfferAfterTickNoneFacts
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Progress.ProgressClause3
+import TcpLayer.Lemmas.Timers.Row.TwLive.RowTw
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Early
 import TcpLayer.Lemmas.Timers.Tick.Rel.Calm
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Rto
+import TcpLayer.Lemmas.Timers.Tick.ProbePast
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Tick.TwLive
 import TcpLayer.Lemmas.Timers.Quiet.QuietRowWfOfRel
@@ -47,6 +49,7 @@ import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
 import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Timers.ColdWalk.ResetRound
+import TcpLayer.Effect.Output.Probing
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -88,18 +91,24 @@ So the prepared row is `TimersPast` at the prepare's clock.
   clock step and `maybe_clear_deferred`.
 -/
 
-/-- `c` keeps the state, the two deadlines and `tw_at_far` of `r`, and what its retransmission timer runs for. -/
-def TwKeep {B E : Type} (c r : conn.Conn B E) : Prop :=
-  c.incarnation.state = r.incarnation.state ∧
-    c.incarnation.timers.time_wait = r.incarnation.timers.time_wait ∧
-    c.incarnation.tw_at_far = r.incarnation.tw_at_far ∧
-    c.incarnation.timers.retransmit = r.incarnation.timers.retransmit ∧
-    (c.send.una.val < c.send.max.val ∨ c.retrans.first_handoff = .Deferred →
-      r.send.una.val < r.send.max.val ∨ r.retrans.first_handoff = .Deferred)
+/-- `c` keeps what `TimersPast` reads of `r`, or sets the persist timer to the time of the first probe. -/
+structure TwKeep {B E : Type} (c r : conn.Conn B E) : Prop where
+  state : c.state = r.state
+  closing : c.timers.time_wait = r.timers.time_wait
+  far : c.tw_at_far = r.tw_at_far
+  retransmit : c.timers.retransmit = r.timers.retransmit
+  runs : c.send.una.val < c.send.max.val ∨ c.retrans.first_handoff = .Deferred →
+    r.send.una.val < r.send.max.val ∨ r.retrans.first_handoff = .Deferred
+  probe : ∀ at_, ProbePast at_ r → ProbePast at_ c
+
+theorem TwKeep.trans {B E : Type} {last c r : conn.Conn B E} (second : TwKeep last c) (first : TwKeep c r) :
+    TwKeep last r :=
+  ⟨second.state.trans first.state, second.closing.trans first.closing, second.far.trans first.far,
+    second.retransmit.trans first.retransmit, first.runs ∘ second.runs, fun at_ => second.probe at_ ∘ first.probe at_⟩
 
 theorem TwKeep.live {B E : Type} {now : U64} {c r : conn.Conn B E} (k : TwKeep c r)
     (h : TimersPast now r) : TimersPast now c :=
-  h.frame k.1 k.2.1 k.2.2.1 k.2.2.2.1 k.2.2.2.2
+  h.frame k.state k.closing k.far k.retransmit k.runs (k.probe now)
 
 /-- `plan_row` keeps the state, the two deadlines and `tw_at_far`, and starts no timer. -/
 theorem plan_row_keep {B E : Type}
@@ -123,15 +132,19 @@ theorem plan_row_keep {B E : Type}
       rw [hSeatRun] at hsel
       obtain rfl := ok_inj hsel
       rw [hSeatEq]
-      exact ⟨rfl, rfl, rfl, rfl, .imp_left fun flight => absurd flight (Nat.lt_irrefl _)⟩
+      exact ⟨rfl, rfl, rfl, rfl, .imp_left fun flight => absurd flight (Nat.lt_irrefl _),
+        fun _ _ _ _ on => absurd (TcpEffect.probing_iff.mp on).2.2.1 (Nat.lt_irrefl _)⟩
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at hsel
       obtain rfl := ok_inj hsel
-      exact ⟨rfl, rfl, rfl, rfl, id⟩
+      exact ⟨rfl, rfl, rfl, rfl, id, fun _ => id⟩
   obtain ⟨waited, waitRun, run⟩ := bind_ok_inv run
   have selectedKeep : TwKeep waited row := by
-    obtain ⟨_, _, rfl⟩ := TcpEffect.resume_wait_shape waitRun
-    exact selectedKeep
+    have resumed : TwKeep waited selected := by
+      have probe := fun at_ past => ProbePast.resumed (at_ := at_) past waitRun
+      obtain ⟨_, _, rfl⟩ := TcpEffect.resume_wait_shape waitRun
+      exact ⟨rfl, rfl, rfl, rfl, id, probe⟩
+    exact resumed.trans selectedKeep
   obtain ⟨plan, planned, run⟩ := bind_ok_inv run
   cases plan with
   | Nothing =>
@@ -167,7 +180,7 @@ theorem plan_row_keep {B E : Type}
         simp only [uncurry_apply_pair] at run
         have restartedKeep : TwKeep restarted row := by
           obtain ⟨_, _, _, rfl⟩ := TcpEffect.restart_after_idle_shape _ _ _ _ restartRun
-          exact selectedKeep
+          exact TwKeep.trans (c := waited) ⟨rfl, rfl, rfl, rfl, id, fun _ => id⟩ selectedKeep
         by_cases retry : again = true
         case' neg =>
           rw [ite_eq_right retry] at run
@@ -194,6 +207,7 @@ theorem plan_row_keep {B E : Type}
           exact keep
       split at run
       · simp only [lift, bind_ok] at run
+        obtain ⟨_, _, run⟩ := bind_ok_inv run
         split at run
         · obtain ⟨allow, _, run⟩ := bind_ok_inv run
           cases allow with
@@ -205,39 +219,23 @@ theorem plan_row_keep {B E : Type}
             obtain ⟨_, _, finished⟩ := bind_ok_inv run
             obtain ⟨timers, htimers, finished⟩ := bind_ok_inv finished
             obtain ⟨ack, _, finished⟩ := bind_ok_inv finished
-            have timersKeep : timers.time_wait = restarted.incarnation.timers.time_wait ∧
-                timers.retransmit = restarted.incarnation.timers.retransmit := by
+            have timersKeep : TwKeep { restarted with incarnation.timers := timers } restarted := by
               split at htimers
               · obtain ⟨w, hw, _⟩ := TcpEffect.settle_exists
                   { restarted.incarnation.timers with persist := seq.FAR }
-                rw [hw] at htimers; obtain rfl := ok_inj htimers; exact ⟨rfl, rfl⟩
-              · obtain rfl := ok_inj htimers; exact ⟨rfl, rfl⟩
+                rw [hw] at htimers
+                obtain rfl := ok_inj htimers
+                exact ⟨rfl, rfl, rfl, rfl, id, fun _ _ => .of_far rfl⟩
+              · obtain rfl := ok_inj htimers
+                exact ⟨rfl, rfl, rfl, rfl, id, fun _ => id⟩
             cases ack with
             | none =>
               obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
               exact (hflags rfl).elim
             | some ack =>
-              exact builtFacts { restarted with incarnation.timers := timers }
-                ⟨restartedKeep.1, timersKeep.1.trans restartedKeep.2.1, restartedKeep.2.2.1,
-                  timersKeep.2.trans restartedKeep.2.2.2.1, restartedKeep.2.2.2.2⟩ ack finished
+              exact builtFacts _ (timersKeep.trans restartedKeep) ack finished
         · exact builtFacts restarted restartedKeep plan run
       · exact builtFacts restarted restartedKeep plan run
-
-/-- What the walk reads of a row of the loop-start state at the prepare's clock
-`eff`: the wake is no later than either deadline (`timers_wake_eq`), a
-deferred row has both past `eff` (`deferred_timers`, with `deferred_at = eff` after
-`maybe_clear_deferred`), and a tick at `eff` leaves both past it. -/
-def RowTw {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (eff : U64) (r : conn.Conn B E) : Prop :=
-  (r.incarnation.timers.wake.val ≤ r.incarnation.timers.time_wait.val ∧
-    r.incarnation.timers.wake.val ≤ r.incarnation.timers.retransmit.val) ∧
-  ((r.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → TimersPast eff r) ∧
-  (TcpEffect.TickRuns r eff →
-    TcpLayerTier1.offerWakeActive r = true → r.incarnation.timers.wake.val ≤ eff.val →
-    (∃ r1, output.Conn.tick bR bM eR eM r eff = ok r1) ∧
-    ∀ r1, output.Conn.tick bR bM eR eM r eff = ok r1 → TimersPast eff r1)
 
 section Walk
 
@@ -323,13 +321,12 @@ private theorem offerTail_keep
             have k2 := plan_row_keep mem.coreconvertAsRefSelf_BufferSliceU8Inst
               mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
               mem.coreconvertAsMutSelf_RunsSliceRunInst _ _ _ _ _ _ _ second (by rw [hfl1]; exact one_ne)
-            exact ⟨k2.1.trans k1.1, k2.2.1.trans k1.2.1, k2.2.2.1.trans k1.2.2.1, k2.2.2.2.1.trans k1.2.2.2.1,
-              k1.2.2.2.2 ∘ k2.2.2.2.2⟩
+            exact k2.trans (k1.trans ⟨rfl, rfl, rfl, rfl, id, fun _ => id⟩)
           · obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj replanned)
             have k1 := plan_row_keep mem.coreconvertAsRefSelf_BufferSliceU8Inst
               mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
               mem.coreconvertAsMutSelf_RunsSliceRunInst _ _ _ _ _ _ _ planned (by rw [hfl1]; exact one_ne)
-            exact k1
+            exact k1.trans ⟨rfl, rfl, rfl, rfl, id, fun _ => id⟩
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
         obtain ⟨_, hread1⟩ := hRows.2.1 s.rows at_ row back hmut selected
@@ -416,14 +413,15 @@ theorem offer_tw_live
         omega
       rcases offerTail_keep mem hRows s s1 at_ asked len r back0 hmut0 h with hres | ⟨hp, hcl1, c, hc, hk⟩
       · exact Or.inl hres
-      · exact Or.inr ⟨hp, hcl1.trans heff, c, hc, hk.live ⟨fun _ => hlt.trans_le hwt.2, fun _ => .inl (hlt.trans_le hwt.1)⟩⟩
+      · exact Or.inr ⟨hp, hcl1.trans heff, c, hc, hk.live ⟨fun _ => hlt.trans_le hwt.2.1, fun _ => .inl (hlt.trans_le hwt.1),
+        .of_later (hlt.trans_le hwt.2.2)⟩⟩
   · simp only [hwf, ↓reduceIte] at h
     rcases offerTail_keep mem hRows s s1 at_ asked len r back0 hmut0 h with hres | ⟨hp, hcl1, c, hc, hk⟩
     · exact Or.inl hres
-    refine Or.inr ⟨hp, hcl1.trans heff, c, hc, hk.live ⟨fun _ => ?_, fun htw => Or.inr ?_⟩⟩
-    · simp only [TcpLayerTier1.offerWakeActive, Bool.or_eq_true, decide_eq_true_eq, not_or] at hwf
-      have never : ¬ r.incarnation.timers.wake.val < seq.FAR.val := hwf.1
-      exact before.trans_le ((Nat.not_lt.mp never).trans hwt.2)
+    have never : ¬ r.incarnation.timers.wake.val < seq.FAR.val := hwf ∘ TcpLayerTier1.offerWakeActive_of_finite
+    have late := before.trans_le (Nat.not_lt.mp never)
+    refine Or.inr ⟨hp, hcl1.trans heff, c, hc, hk.live ⟨fun _ => late.trans_le hwt.2.1, fun htw => Or.inr ?_,
+      .of_later (late.trans_le hwt.2.2)⟩⟩
     have hwf' := hwf
     simp only [TcpLayerTier1.offerWakeActive, htw, Bool.or_eq_true, decide_eq_true_eq,
       Bool.and_true, not_or] at hwf'
@@ -701,42 +699,6 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-
-/-- `RowTw` of every row of a host with the invariants, at a clock `eff` at or past
-its own, when a deferral is at `eff`. -/
-theorem rowTw_of_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (eff : U64)
-    (le : s.clock.val ≤ eff.val) (before : eff.val < seq.FAR.val)
-    (hda : s.deferred_mask ≠ 0#u8 → s.deferred_at = eff)
-    (j : Usize) (r : conn.Conn Bf Rn) (hslot : SlotSome mem s j r) :
-    RowTw mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst eff r := by
-  obtain ⟨cs, _, rows, nb, due⟩ := rel.witness
-  have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
-  refine ⟨?_, fun hbit => ?_, fun hbit hwf hle => ?_⟩
-  · have hw := nb.timers_wake_eq j r hslot
-    change r.incarnation.timers.wake.val = _ at hw
-    rw [hw]
-    exact ⟨(Nat.min_le_right ..).trans ((Nat.min_le_right ..).trans (Nat.min_le_left ..)), Nat.min_le_left ..⟩
-  · have hlive : r.state ≠ .Closed := fun h0 => hbit ((rows.slot_wf j r hslot).closed h0).2.2
-    have hd := rel.host_queue.deferred_timers j r hslot hlive hbit
-    have hm : s.deferred_mask ≠ 0#u8 := fun h0 => by
-      apply rel.host_queue.deferred_rows_sync ⟨j, r, hslot, hlive, hbit⟩
-      rw [h0]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
-    rw [hda hm] at hd
-    exact hd
-  · have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue rows nb due hslot
-    have due' : TcpLayerTopTimersTickEarly.TickDue r eff :=
-      (TcpLayerTopTimersProgress.offerWakeDue_cases hle hwf).imp id Or.inr
-    have hft := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv due'
-    have prem := TcpLayerTopTimersTickCloseRow.tick_premises inv hft
-    refine ⟨TcpLayerTopTimersTickRelCalm.output_tick_exists _ _ _ _ eff inv hft, fun r1 ht => ?_⟩
-    refine ⟨fun _ => ((tick_quiet_timers _ _ _ _ (runsLaw laws) s.clock eff r r1 (quietRowWf_of_rel rel hslot) le hbit ht).2.1
-      before).1, TcpLayerTopTimersTickTwLive.tick_tw_live _ _ _ _ r r1 eff prem (fun htw => ?_) ht⟩
-    have hfr := (rows.slot_wf j r hslot).connected
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      inc, _, hrm, _⟩ := hfr hft
-    exact hrm.tw_retransmit_clear htw
 
 theorem slotSome_of_count {s : Tcp M Bf Rn Rw Ow} {count : Usize}
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count) {j : Usize}

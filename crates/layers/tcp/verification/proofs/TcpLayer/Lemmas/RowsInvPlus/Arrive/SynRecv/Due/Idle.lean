@@ -291,9 +291,9 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       obtain ⟨_, last, matched, _⟩ :=
         TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows hslot hfour
       have waits := TcpLayerTopTimersTickRecordInputs.waitsAgree_of_rowsInvPlus reads rowsPlus hslot hfour last
-      have undelivered := TcpLayerTopHandshakeOpening.opening_timeout_undelivered rowsPlus nb hslot (.inr hsr) hidle
+      have segment := TcpLayerTopHandshakeOpening.opening_timeout_waits rowsPlus nb hslot (.inr hsr) hidle
       exact synRecv_controlOnly_of_rto_or_ack (proto := proto) reads hslot hsr last matched haddr hnet hbytes
-        hdec segOf' hfind (.inl ⟨_, (waits.waiting undelivered).1⟩) noRst')
+        hdec segOf' hfind (.inl ⟨_, (waits.waiting segment).1⟩) noRst')
 
 #print axioms synRecv_due_idle_close_plus
 

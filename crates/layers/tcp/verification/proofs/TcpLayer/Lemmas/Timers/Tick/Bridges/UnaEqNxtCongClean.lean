@@ -497,7 +497,7 @@ theorem una_eq_nxt_cong_clean {Secret M : Type}
       | report _ _ | rtt _ _ | rttCleared _ | negativeAdvice _ | sourceSelected _ _
       | interfaceMtus _ _ | icmp _ _ | memoryLost _ | optionReset _ _ _ | refused _ _ _ | reclaimed _
       | lowerDeferred _ _ _ | idleRestart _ _ | ecnHoldReleased _ | orphanTimerExpired _ | keepAliveExpired _
-      | sizeRefusal _ _ =>
+      | sizeRefusal _ _ | probeExpired _ =>
         rw [hproj_snoc, hdup_s, hir_s, hle_s]
         exact ⟨ih_dup, ih_ir, ih_le⟩
   obtain ⟨h1, h2, h3⟩ := hmain tr hshape0 hevs hloss_ok hmaxWnd
@@ -568,29 +568,8 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
       lastReductionOffset inc'.agreed (entries inc'.log) =
         some (sentNew inc'.agreed (entries inc.log)) := by
     intro hft
-    have hnp : onlyZeroWindowProbeOutstanding inc.agreed (proj (entries inc.log)) = false := by
-      change onlyZeroWindowProbeOutstanding inc.agreed inc.proto = false
-      rw [TcpLayerTopInv.onlyZeroWindowProbeOutstanding_eq]
-      have hfs0 : flightSize inc.agreed inc.proto = 0 := by
-        unfold flightSize
-        have heo := heo_none hft
-        unfold earliestOutstanding at heo
-        cases hissOpt : (sndState inc.agreed inc.proto).iss with
-        | none => simp [hissOpt]
-        | some i =>
-          simp only [hissOpt, Option.isSome_some, ↓reduceIte] at heo ⊢
-          split at heo
-          · cases heo
-          · rename_i hne
-            have heq : (sndState inc.agreed inc.proto).nxt = (sndState inc.agreed inc.proto).una :=
-              (by simpa [bne_iff_ne] using hne : (sndState inc.agreed inc.proto).una = _).symm
-            simp [heq]
-      simp [hfs0]
     unfold lastReductionOffset
     rw [htr', prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    have hnp' : onlyZeroWindowProbeOutstanding inc'.agreed (proj (entries inc.log)) = false := by
-      simpa [hinc'_def] using hnp
-    simp [hnp']
   have hred_true : ∀ hft : HasFourTuple row.state,
       reducedThisWindow inc'.agreed (entries inc'.log) = true := by
     intro hft

@@ -93,15 +93,15 @@ theorem apply_setting_records_fields {B E : Type}
       cases hst : c.incarnation.state <;> simp only [hst, Bool.false_eq_true, Bool.false_and,
         Bool.true_and, ↓reduceIte, bind_ok, uncurry_apply_pair] at hset
       all_goals try split at hset
-      all_goals obtain rfl := ok_inj hset; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩
+      all_goals obtain rfl := ok_inj hset; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, id⟩
     · simp only [conn.Conn.apply_setting_eq, TcpEffect.set_nagle_eq, ↓reduceIte, bind_ok] at hset
-      obtain rfl := ok_inj hset; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩
+      obtain rfl := ok_inj hset; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, id⟩
   | KeepAliveProbes n =>
     rewrite [conn.Conn.apply_setting_eq] at hset
     dsimp only at hset
     rw [TcpEffect.set_keep_alive_probes_eq] at hset
     obtain rfl := ok_inj hset
-    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩
+    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, id⟩
   | KeepAliveIntvlMs ms =>
     rewrite [conn.Conn.apply_setting_eq] at hset
     dsimp only at hset
@@ -109,14 +109,14 @@ theorem apply_setting_records_fields {B E : Type}
     obtain rfl := ok_inj hset
     by_cases hi : TcpLayerIdleOn.idleOn { c with settings := { c.settings with keep_alive_intvl_ms := TcpEffect.clampedKeepAliveIntvlMs ms } } = true <;>
       simp [hi, TcpEffect.armed] <;>
-      exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩
+      exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, id⟩
   | R2Ms _ | R1Ms _ | FinTimeoutMs _ =>
     rw [conn.Conn.apply_setting_eq] at hset
     dsimp only at hset
     try rw [TcpEffect.set_fin_timeout_eq bR bM eR eM c _] at hset
     try rw [conn.Conn.set_r2_eq] at hset
     obtain rfl := ok_inj hset
-    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, Or.inl, id, rfl, id⟩
+    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, Or.inl, id, id⟩
   | UserTimeoutMs ms =>
     rewrite [conn.Conn.apply_setting_eq] at hset
     dsimp only at hset
@@ -138,7 +138,7 @@ theorem apply_setting_records_fields {B E : Type}
         hk2.probe_seen.trans hk1.probe_seen, hk2.chal_window.trans hk1.chal_window,
         Nat.le_trans hk2.chal_count_le hk1.chal_count_le,
         fun hc => (hk1.ka_off_probes (hka1 ▸ hka2.symm.trans hc)).imp id (fun h0 => hp2.trans h0),
-        fun h => hk2.limited (hk1.limited h), hk2.probe_at.trans hk1.probe_at, fun h => hk2.iw (hk1.iw h)⟩
+        fun h => hk2.limited (hk1.limited h), fun h => hk2.iw (hk1.iw h)⟩
   | KeepAliveMs ms =>
     rewrite [conn.Conn.apply_setting_eq] at hset
     dsimp only at hset
@@ -163,7 +163,7 @@ theorem apply_setting_records_fields {B E : Type}
       refine ⟨hk2.retry_since.trans hk1.retry_since, hk2.first_handoff.trans hk1.first_handoff,
         hk2.probe_seen.trans hk1.probe_seen, hk2.chal_window.trans hk1.chal_window,
         Nat.le_trans hk2.chal_count_le hk1.chal_count_le, ?_,
-        fun h => hk2.limited (hk1.limited h), hk2.probe_at.trans hk1.probe_at, fun h => hk2.iw (hk1.iw h)⟩
+        fun h => hk2.limited (hk1.limited h), fun h => hk2.iw (hk1.iw h)⟩
       intro hfar
       by_cases h1 : c1.settings.keep_alive_ms = seq.FAR ∨ ms = seq.FAR
       · exact Or.inr (by simpa [TcpEffect.setKeepAliveBeforeSettle, h1] using hp2)
@@ -180,7 +180,7 @@ theorem apply_setting_records_fields {B E : Type}
     cases hr : c.settings.reports <;> cases on <;>
       simp only [hr, bind_ok, Bool.false_and, Bool.true_and, Bool.and_false,
         Bool.and_true, Bool.false_eq_true, ↓reduceIte] at hset <;>
-      (obtain rfl := ok_inj hset; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩)
+      (obtain rfl := ok_inj hset; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, id⟩)
   | Tos v =>
     simp only [conn.Conn.apply_setting_eq, conn.Conn.set_tos_eq] at hset
     obtain ⟨c1, refresh, cleared⟩ := bind_ok_inv hset
@@ -189,7 +189,7 @@ theorem apply_setting_records_fields {B E : Type}
       (settingRecordsKept_unblocked c1) (by
         obtain ⟨_, _, frame⟩ := TcpEffect.clearDeferredRow_frame c1
         rw [frame])
-    exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited, hk.probe_at, hk.iw⟩
+    exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited, hk.iw⟩
   | HopLimit hl =>
     simp only [conn.Conn.apply_setting_eq, conn.Conn.set_hop_limit_eq] at hset
     cases hl with
@@ -199,7 +199,7 @@ theorem apply_setting_records_fields {B E : Type}
       obtain ⟨c2, hrf, h3⟩ := bind_ok_inv h1
       obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h3)
       obtain ⟨hk, -⟩ := settingRecordsKept_refresh bR bM eR eM _ c2 hrf
-      exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited, hk.probe_at, hk.iw⟩
+      exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited, hk.iw⟩
     | Set v =>
       dsimp only at hset
       by_cases hv : v = 0#u8
@@ -211,13 +211,13 @@ theorem apply_setting_records_fields {B E : Type}
         obtain ⟨c2, hrf, h3⟩ := bind_ok_inv h1
         obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h3)
         obtain ⟨hk, -⟩ := settingRecordsKept_refresh bR bM eR eM _ c2 hrf
-        exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited, hk.probe_at, hk.iw⟩
+        exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited, hk.iw⟩
   | Timestamps on =>
     rewrite [conn.Conn.apply_setting_eq] at hset
     dsimp only at hset
     rw [TcpLayerUser.set_timestamps_readback] at hset
     obtain rfl := ok_inj hset
-    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩
+    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, id⟩
   | Ecn on =>
     rw [TcpLayerTopHandshakeRowSpecs.apply_setting_ecn_readback] at hset
     dsimp only at hset
@@ -225,40 +225,40 @@ theorem apply_setting_records_fields {B E : Type}
     | Closed | Listen =>
       simp only [hst, ↓reduceIte] at hset
       obtain ⟨hk, -⟩ := settingRecordsKept_refresh bR bM eR eM _ c' hset
-      exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited, hk.probe_at, hk.iw⟩
+      exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited, hk.iw⟩
     | SynSent =>
       simp only [hst] at hset
       by_cases hm : c.incarnation.send.max = c.incarnation.send.iss
       · simp only [hm, decide_true, ↓reduceIte] at hset
         obtain ⟨hk, -⟩ := settingRecordsKept_refresh bR bM eR eM _ c' hset
-        exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited, hk.probe_at, hk.iw⟩
+        exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited, hk.iw⟩
       · simp only [hm, decide_false, Bool.false_eq_true, ↓reduceIte] at hset
         obtain rfl := ok_inj hset
-        exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩
+        exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, id⟩
     | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
       simp only [hst, Bool.false_eq_true, ↓reduceIte] at hset
       obtain rfl := ok_inj hset
-      exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩
+      exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, id⟩
   | AckDelayMs ms =>
     rw [(TcpLayerTopHandshakeRowSpecs.apply_setting_ackDelay_readback bR bM eR eM c ms).1] at hset
     obtain rfl := ok_inj hset
-    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩
+    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, id⟩
   | Cubic on =>
     rw [TcpLayerTopHandshakeRowSpecs.apply_setting_cubic_readback bR bM eR eM c on] at hset
     obtain ⟨hk, -⟩ := settingRecordsKept_refresh bR bM eR eM _ c' hset
-    exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited, hk.probe_at, hk.iw⟩
+    exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited, hk.iw⟩
   | ChallengeAckLimit limit =>
     have hf := TcpLayerTopHandshakeRowSpecs.apply_setting_challengeLimit_readback bR bM eR eM c limit
     rw [hf.1] at hset; obtain rfl := ok_inj hset
-    exact ⟨rfl, rfl, rfl, rfl, by rw [hf.2]; exact Nat.min_le_left _ _, fun h => Or.inl h, id, rfl, id⟩
+    exact ⟨rfl, rfl, rfl, rfl, by rw [hf.2]; exact Nat.min_le_left _ _, fun h => Or.inl h, id, id⟩
   | ChallengeAckIntervalMs ms =>
     rw [(TcpLayerTopHandshakeRowSpecs.apply_setting_challengeInterval_readback bR bM eR eM c ms).1] at hset
     obtain rfl := ok_inj hset
-    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩
+    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, id⟩
 
 /-- Carry `RowRecords` across a `STATUS` or `SET` row transition (`RowStepOk` +
 `SettingRecordsKept`) appending `.user t uc` (`IsStatusOrSetting uc`). -/
-theorem rowRecords_of_rowStepOk {Bf Rn : Type}
+theorem rowRecords_of_rowStepOk
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {t : Nat} {uc : UserCall}
@@ -295,11 +295,11 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
       (holdStart := fun o => o.of_append hagreed hlog (·.quiet (by simp)) (by simp [Entry.ecnHoldExpiry?])
         (by simp [List.takeWhile, Entry.isReaction])
         (fun f => ⟨hpres.state ▸ f.1, fun t => f.2 (hpres.state.trans t)⟩) ⟨hstep.ecn_th, hpres.ecn_hold_end⟩
-        (by rw [hpres.send]; exact fun idle => ⟨idle, hpres.timer_retx⟩)
+        (by rw [hpres.send]; exact fun idle => ⟨idle, fun _ => hpres.timer_retx⟩)
         (by rw [hkept.first_handoff, hpres.rtt]; exact fun _ put => ⟨put, rfl⟩))
       (advisedKept := fun _ a s => ⟨hpres.retrans_r1_adv a, hstep.r1_adv_reports a s⟩)
       (window := by rw [hpres.send]) (probeSince := hstep.retrans_probe)
-      (answered := hstep.probe_ans_eq)
+      (answered := TcpEffect.resendAnswered_frame hstep.probe_ans_eq hpres.send)
       (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_pre h (fun hf => hpres.state ▸ hf)
         (by rw [hpres.send]) (by rw [hpres.send])
         (fun q => by unfold textStart at q ⊢; rw [hpres.send, hpres.send_buffer] at q; exact q)
@@ -310,7 +310,7 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
       (fun hf => hpres.state ▸ hf)
       (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send])
       (by rw [hpres.congestion]) (by rw [hsc])
-      hkept.retry_since hpres.retrans_count hkept.first_handoff
+      hkept.retry_since (fun _ => hpres.retrans_count) hkept.first_handoff
       hagreed hlog (fun e he => by rw [List.mem_singleton] at he; subst he; exact hquiet_e)
       (fun hst => hpres.state ▸ hst) (by rw [hpres.congestion])
       (fun old => TcpLayerTopRowRecovery.karnUnsampled_snoc (flag := flag) old (fun hf => hpres.state ▸ hf)

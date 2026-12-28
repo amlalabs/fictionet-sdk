@@ -2,11 +2,15 @@ import TcpLayer.Inv.TopInv.RtoFloor
 import TcpLayer.Effect.Output.BackoffMark
 import TcpLayer.Lemmas.Row.Recovery.Waits
 import TcpLayer.Lemmas.Timers.Tick.Row.Unexpired
+import TcpLayer.Lemmas.Handshake.StatusSet.ArmIdle
 import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Lemmas.Data.General.Env.Trace
+import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Backoff.Persist
+import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Backoff.WindowClause
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Backoff.Records
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Backoff.Rmi
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Keep
+import TcpLayer.Lemmas.Timers.Tick.Probe.Host
 import TcpLayer.Lemmas.PathRetry.Cancel
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Inv.TopInv.RowDefs.SlotWfFrameFlight
@@ -27,7 +31,7 @@ open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickLogParts (awaitsAt_append_conns names_subset_append)
 open TcpLayerTopTimersTickCalmIdle (IdleKept IdleNoClose idleKept_fields ne_closed_of_ft
   ne_listen_of_ft)
-open TcpLayerTopTimersTickCalmTail (slotInv_tick_tail tick_ack_cases)
+open TcpLayerTopTimersTickCalmTail (WaitsFirstProbe slotInv_tick_tail tick_ack_cases)
 open TcpLayerTopTimersTickCloseLog (closeEv closeEvs_frame closeEvs_prs closeEntry_time
   closeEntry_quiet toHostLog_closeEvs)
 open TcpLayerTopTimersTickCloseRel (closeEntries closeEntries_close proj_closeEntries
@@ -55,18 +59,20 @@ open TcpLayerTopTimersTickReturnEnded (retEntries retAll retAll_close retEntries
 open TcpLayerTopTimersTickReturnListenStep (listenOf retEvs)
 open TcpLayerTopTimersTickReturnListenLog (listenAfter)
 open TcpLayerTopTimersTickEcnShape (TickEcnRelease cong_clean_of_row ended_of_nextStart_listen)
-open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferredDue TickHeldDeferred
+open TcpLayerTopTimersTickRtoOk (TickDeferredDue TickHeldDeferred
   DeferredDeadlineDue backoffKept backoff_log_kept listen_sync_backoff ack_timer_unacked_backoff
   karn_sync_backoff)
 open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due
   tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerScoreboard (ok_inj)
-open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv)
+open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv RowsInvPlus)
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
+
+open TcpLayerTopTimersTickProbe (ProbeReady TimersLogged written)
 
 namespace TcpLayerTopTimersTickDeferredReceipt
 
@@ -78,25 +84,30 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
+/-- A backoff that touches neither the congestion state nor the window logs entries of timers only. -/
+private theorem backoff_timerOnly (t : Nat) (advice report : Bool) :
+    ∀ e ∈ (rtoBackoffEntries t none false advice report : List (Entry Msg)), TcpLayerTopTimersTickProbe.TimerOnly e := by
+  cases advice <;> cases report <;>
+    simp [rtoBackoffEntries_eq, backoffRest, TcpLayerTopTimersTickProbe.TimerOnly]
+
+/-- The retry of a first segment that still waits, below R2: the host with the retry's row
+`row1` in the slot keeps its records, the retry logs entries of timers only, and `row1` is ready
+for a probe when it probes. -/
 theorem deferred_backoff_branch
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI ready rowRto row1 : conn.Conn Bf Rn}
-    {now : U64} {closed : Bool} {back : Option (conn.Conn Bf Rn) → Rw}
+    {now : U64} {back : Option (conn.Conn Bf Rn) → Rw}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (oldNotBefore : NotBeforeInv deviceMtu mem laws s cs l) (oldDue : DueInv deviceMtu mem laws s cs l)
     (hnow : s.clock = now) (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hft : HasFourTuple row.state) (hntw : row.state ≠ .TimeWait)
     (huna : row.send.una = row.send.max) (hdef : row.retrans.first_handoff = .Deferred)
-    (hwake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val)
     (hret : row.timers.retransmit.val ≤ now.val)
     (hretFar : row.timers.retransmit.val < seq.FAR.val)
-    (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok row1)
-    (idle : IdleNoClose row now)
+    (hidle : IdleNoClose row now)
     (hready : DeferredReady row rowI ready now)
     (hrto : output.Conn.retransmit_timeout mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -104,17 +115,31 @@ theorem deferred_backoff_branch
     {ack : Bool} {ackAt persist wake : U64}
     (hack : if rowRto.timers.ack.val ≤ now.val ∧ rowRto.timers.ack.val < seq.FAR.val
        then ack = true ∧ ackAt = seq.FAR else ack = rowRto.ack_owed ∧ ackAt = rowRto.timers.ack)
-    (hpers : persist = seq.FAR ∧ TcpLayerNothingLeft.Stopped rowRto ∨ persist = rowRto.timers.persist)
+    (hpers : persist = seq.FAR ∧ TcpLayerNothingLeft.Stopped rowRto ∨ persist = rowRto.timers.persist ∨
+      (persist = TcpEffect.probeAt rowRto ∧ WaitsFirstProbe rowRto))
     (hw : wake.val = min rowRto.timers.retransmit.val
       (min ackAt.val (min rowRto.timers.time_wait.val (min persist.val rowRto.timers.idle.val))))
     (hafter : row1 = { rowRto with
       incarnation.ack_owed := ack,
       incarnation.timers := { rowRto.timers with ack := ackAt, persist := persist, wake := wake } })
+    (past : row1.retrans.probe_ms = 0#u64 → ProbePast now row1)
     (hnoR2 : ¬ RtoR2Hit row now)
-    (hinputs : DeferredHostInputs mem s cs)
-    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
-    TickRowRecordsKeep laws config key cookieKey deviceMtu s s' cs l h at_ row now := by
+    (hinputs : DeferredHostInputs mem s cs) :
+    ∃ es cs',
+      TcpTopRel mem laws config key cookieKey deviceMtu (written s back row1) (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
+      (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+      RowsInvPlus mem laws config key cookieKey deviceMtu (written s back row1) cs' (l ++ es) ∧
+      NotBeforeInv deviceMtu mem laws (written s back row1) cs' (l ++ es) ∧
+      DueInv deviceMtu mem laws (written s back row1) cs' (l ++ es) ∧
+      (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val ∧
+      TimersLogged (cs (slotRecordId at_ row)) (cs' (slotRecordId at_ row)) ∧
+      row1.state = row.state ∧ row1.generation = row.generation ∧
+      (TcpEffect.probing row1 = true → ProbeReady row1 now) := by
+  have hRows := rowsPlus.1
   have harmed : row.timers.retransmit ≠ seq.FAR := fun h0 => by
     rw [h0] at hretFar; exact Nat.lt_irrefl _ hretFar
   have hS := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows oldNotBefore oldDue hslot
@@ -275,8 +300,31 @@ theorem deferred_backoff_branch
       have mFh : marked.retrans.first_handoff = row.retrans.first_handoff := by
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;>
           exact congrArg (·.first_handoff) rr.retrans
+      have mProbe : marked.retrans.probe_seen = row.retrans.probe_seen ∧
+          marked.retrans.probe_ms = row.retrans.probe_ms ∧
+          marked.retrans.probe_owed = row.retrans.probe_owed := by
+        by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;>
+          exact ⟨congrArg (·.probe_seen) rr.retrans, congrArg (·.probe_ms) rr.retrans,
+            congrArg (·.probe_owed) rr.retrans⟩
+      have mCount : marked.retrans.probe_since = row.retrans.probe_since ∧
+          marked.retrans.retransmissions = rtoExpiryCount row ∧
+          (marked.retrans.r1_advised = true → RtoR1Due row now ∨ row.retrans.r1_advised = true) := by
+        rw [← rtoExpiryCount_ready hready, ← rr.retrans]
+        by_cases hit : r1Hit <;> simp only [marked, hit, ↓reduceIte]
+        · exact ⟨trivial, trivial, fun _ => .inl ((r1Hit_ready_iff hready).mp hit)⟩
+        · exact ⟨trivial, trivial, .inr⟩
       have hpersRowRto : rowRto.timers.persist = row.timers.persist := by
         rcases hidleCases with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, rfl⟩ <;> exact m45
+      have hfirst (first : WaitsFirstProbe rowRto) : WaitsFirstProbe row := by
+        obtain ⟨state, send, buffer, ms⟩ : rowRto.state = row.state ∧ rowRto.send = row.send ∧
+            rowRto.send_buffer = row.send_buffer ∧ rowRto.retrans.probe_ms = row.retrans.probe_ms := by
+          rcases hidleCases with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, rfl⟩ <;> exact ⟨m1, m2, m21, mProbe.2.1⟩
+        exact ⟨state ▸ first.live, (TcpEffect.probing_frame send (congrArg (·.len) buffer)).symm.trans first.probing,
+          ms.symm.trans first.unprobed, hpersRowRto ▸ first.runs⟩
+      have hprobeAt (first : WaitsFirstProbe rowRto) : TcpEffect.probeAt rowRto = TcpEffect.probeAt row1 := by
+        have unprobed : row1.retrans.probe_ms = 0#u64 := by rw [hafter]; exact first.unprobed
+        rw [TcpEffect.probeAt_of_unprobed first.unprobed, TcpEffect.probeAt_of_unprobed unprobed, hafter]
+        rfl
       have hackFacts : (ackAt = seq.FAR ∨ ackAt = row.timers.ack) ∧
           (ack = true → row.ack_owed = true ∨ row.timers.ack ≠ seq.FAR) ∧
           (row.ack_owed = true → ack = true) := by
@@ -342,14 +390,15 @@ theorem deferred_backoff_branch
           nagle := m38, has_rx_ack_window := m39, last_rx_ack_window := m40, ts_recent := m41,
           last_ack_sent := m42, timers_retransmit := rfl, timers_time_wait := m44, owes := m47,
           reports := rfl, retrans := rfl,
-          probe_at := (by
-            show marked.retrans.probe_at = row.retrans.probe_at
-            rw [← rr.retrans]; dsimp only [marked]; split <;> rfl),
           cold_mask := rfl, keep_alive_from := m48,
           last_keep_alive := hlkaM, keep_alive_owed := by first | exact Or.inl rfl | (cases ko <;> first | exact Or.inl rfl | exact Or.inr ⟨rfl, hon, hko.mp rfl⟩), timers_ack_cases := hackFacts.1, ack_owed_imp := hackFacts.2.1,
           ack_owed_mono := hackFacts.2.2,
-          timers_persist_cases := hpers.imp id (fun h0 => h0.trans hpersRowRto),
-          timers_wake_eq := hw, isn := mIsn, first_handoff := mFh, isn_chosen_at := mChosen,
+          timers_persist_cases := hpers.imp id (.imp (·.trans hpersRowRto) fun probe =>
+            ⟨probe.1.trans (hafter ▸ hprobeAt probe.2), hfirst probe.2⟩),
+          timers_wake_eq := hw, isn := mIsn, first_handoff := mFh,
+          probe_seen := mProbe.1, probe_ms := mProbe.2.1, probe_owed := mProbe.2.2,
+          probe_since := mCount.1, retransmissions := mCount.2.1, r1_advised := mCount.2.2,
+          isn_chosen_at := mChosen,
           next_rtt_config := mNextRtt, orphaned := mOwner, ended := mEnded, flight := mFlight }
     have hcold1 : ColdMaskSound row1 := by
       refine ⟨fun ht => ?_, fun hr => ?_⟩
@@ -377,6 +426,8 @@ theorem deferred_backoff_branch
     have hF := hS.slot_wf.connected
     obtain ⟨h1, hiss, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, _, _, _,
       b21, hus, houtS, _, hchk, hcw, hfin, hrecvR, hps, inc, hlast, hm, hgen⟩ := hF hft
+    have unprobed : row.retrans.probe_ms = 0#u64 := by_contra fun probed =>
+      nomatch hdef.symm.trans ((hm.window_probe_sync.asks hft hntw).handoff probed)
     obtain ⟨pre, hcs⟩ := List.getLast?_eq_some_iff.1 hlast
     have hnm : nm ∈ names (toHostLog l) := hm.in_names
     have hmem : inc ∈ cs nm := by rw [hcs]; simp
@@ -389,17 +440,17 @@ theorem deferred_backoff_branch
     have htimes : ∀ ev ∈ inc.log, ∀ ta, ev.time = some ta → ta ≤ now.val :=
       TcpLayerTopTimersTickShared.ev_time_le_of_recReads (hR.1 nm hnm)
         (fun x hx ta hta => hhost_t _ (TcpLayerTopRecoverable.mem_subLog hx) ta hta) inc hmem
-    obtain ⟨hrec, horig⟩ := hinputs at_ row hslot inc hlast
+    obtain ⟨hrec, horig, hfinPast⟩ := hinputs at_ row hslot inc hlast
     have hpair : p = inc.pair := hm.pair_eq hft
     obtain ⟨o, origin, _, clock, _, _⟩ := horig.origin_shape hft huna hdef
     have entryTimes := TcpLayerTopRecoverable.entries_time_le_of_hostReads hR hhost_t hnm inc hmem
     have retryLe : row.retrans.retry_since.val ≤ now.val :=
       clock ▸ TcpLayerTopTimersRtoRfc.deferred_origin_time_le entryTimes o origin
-    have unexpired := TcpLayerTopTimersTickRow.unexpired_at_retransmit hS hm hft hntw
-      (hrec.waits hm hft hiss (by rw [huna]) (by rw [huna]; omega) htr0) (hRel.no_wire_close_entries hR hm hmem)
-      idle.1 idle.2.1 ⟨hret, hretFar⟩
+    have waits := hrec.waits hm hft (hF hft) hfinPast htr0
+    have unexpired := TcpLayerTopTimersTickRow.unexpired_at_retransmit hS hm hft hntw waits (hRel.no_wire_close_entries hR hm hmem)
+      hidle.1 hidle.2.1 ⟨hret, hretFar⟩
     obtain ⟨hok', hno', hproto'⟩ := deferred_backoff_ok hm hft hntw hiss huna hdef
-      hS.retrans_limits_wf hrec horig retryLe (hps.imp id (fun h0 => h0.trans hle))
+      hS.retrans_limits_wf hrec waits horig retryLe (hps.imp id (fun h0 => h0.trans hle))
       hret unexpired hnoR2 hok htimes harmed
     let inc' : Inc Msg := Inc.appendOwn inc (entriesB.map Ev.entry)
     let cs' : Nat → List (Inc Msg) := TcpLayerTopTimersTickReads.csAppend cs nm pre inc (entriesB.map Ev.entry)
@@ -416,35 +467,18 @@ theorem deferred_backoff_branch
         rw [hproto', hm.not_ended] at hend; cases hend
       · intro u member; rcases mem_backoff member with h0 | ⟨_, h0⟩ | h0 | h0 | h0 <;> cases h0
     have hcongClean := cong_clean_of_row hm hiss huna h8 htr0
-    have hkeepFromLe : row.keep_alive_from.val ≤ row1.keep_alive_from.val := by
-      rw [hwf.keep_alive_from]
-      rcases hready.idle with rfl | ⟨r1, _, rfl, rearmed⟩
-      · exact le_refl _
-      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩
-        · exact le_refl _
-        · exact le_refl _
-        · exact le_refl _
-        · exact b21.trans hle
-    have keepFrom : TcpEffect.KeepAliveEligible row.state → row.send.max = row.send.una →
-        row1.keep_alive_from = row.keep_alive_from := by
-      intro eligible empty
+    -- The keep-alive timer is reached only where a keep-alive may go, so its start stands.
+    have keepFrom : row1.keep_alive_from = row.keep_alive_from := by
       rw [hwf.keep_alive_from]
       rcases hready.idle with rfl | ⟨r1, _, rfl, rearmed⟩
       · rfl
-      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨not_owed⟩⟩
+      · rcases rearmed.row_change with rfl | ⟨_, armed, ⟨⟩ | ⟨⟩ | ⟨not_owed⟩⟩
         · rfl
         · rfl
         · rfl
-        · exact (not_owed ⟨eligible, empty⟩).elim
-    have hkeepFromNow : row1.keep_alive_from.val ≤ now.val := by
-      rw [hwf.keep_alive_from]
-      rcases hready.idle with rfl | ⟨r1, _, rfl, rearmed⟩
-      · exact b21.trans hle
-      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩
-        · exact b21.trans hle
-        · exact b21.trans hle
-        · exact b21.trans hle
-        · exact le_refl _
+        · rw [(hS.idle_deadlines_exact.2.2.2.1 rearmed.idle_on).1] at armed
+          exact (not_owed (TcpLayerTopTimersBackoffIdle.keepAliveDeadline_lt_far armed).1).elim
+    have hkeepFromNow : row1.keep_alive_from.val ≤ now.val := keepFrom ▸ b21.trans hle
     have hbounds : HasFourTuple row.state → RowBounds row := fun _ =>
       ⟨hiss, h3.trans h4, (span_of_room h6)⟩
     have hmarkedRtt : marked.rtt = row.rtt := by
@@ -453,22 +487,11 @@ theorem deferred_backoff_branch
       by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact rr.send
     have hrm1 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) nm row1 inc' :=
       deferred_backoff_rmi hm hbounds hcongClean hft hntw hiss huna h5 hdef hle hpair
-        hrec horig htr0 hno' hproto' hwf (by rw [hrtoVal, hmarkedRtt])
-        (by rw [hssVal, hmarkedRtt, hmarkedSend]) hkeepFromLe keepFrom
+        hrec waits horig htr0 hno' hproto' hwf (by rw [hrtoVal, hmarkedRtt])
+        (by rw [hssVal, hmarkedRtt, hmarkedSend]) keepFrom
     have hup := slotUpdate_raise (laws := laws) (row1 := row1) hmut
     have hlive : row.state ≠ .Closed := ne_closed_of_ft hft
-    have hE : ∀ e ∈ entriesB, TcpLayerTopTimersTickCloseLog.CloseEntry now.val e := by
-      have hE0 : ∀ (na0 rep0 : Bool) (e : Entry Msg),
-          e ∈ (rtoBackoffEntries now.val none false na0 rep0 : List (Entry Msg)) →
-          TcpLayerTopTimersTickCloseLog.CloseEntry now.val e := by
-        intro na0 rep0 e he
-        rw [rtoBackoffEntries_eq] at he
-        cases na0 <;> cases rep0 <;> simp [TcpLayerTopTimersTickRtoRmiLog.backoffRest] at he
-        · subst he; simp [TcpLayerTopTimersTickCloseLog.CloseEntry]
-        · rcases he with rfl | rfl <;> simp [TcpLayerTopTimersTickCloseLog.CloseEntry]
-        · rcases he with rfl | rfl <;> simp [TcpLayerTopTimersTickCloseLog.CloseEntry]
-        · rcases he with rfl | rfl | rfl <;> simp [TcpLayerTopTimersTickCloseLog.CloseEntry]
-      intro e he; rw [hentriesB] at he; exact hE0 na rep e he
+    have hE : ∀ e ∈ entriesB, TcpLayerTopTimersTickCloseLog.CloseEntry now.val e := waitingBackoff_closeEntry
     obtain ⟨hhost, hxopen, hxtime, hsilent, htime, howed⟩ := closeEvs_frame (nm := nm) (p := p) hE
     have hpendReports : ∀ r0, r0 ∈ rowPendingReports row1 ↔
         r0 ∈ rowPendingReports row ∨ (rep = true ∧ r0 = .excessiveRetransmission) := by
@@ -556,7 +579,7 @@ theorem deferred_backoff_branch
     have hidleBounds :
         (row1.user_timeout_at ≠ seq.FAR → row1.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple row1.state ∧
           (TcpEffect.undelivered row1 = true ∨
-            (row1.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row1.probes_unanswered.val))) ∧
+        (row1.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row1.probes_unanswered.val))) ∧
         (row1.timers.idle ≠ seq.FAR → IdleEligibleOrUserTimeoutActive row1 ∧
           ∃ t_arm, t_arm ≤ row1.now.val ∧ t_arm < row1.timers.idle.val) ∧
         row1.timers.idle.val = min row1.keep_alive_at.val row1.user_timeout_at.val ∧
@@ -617,30 +640,28 @@ theorem deferred_backoff_branch
           incarnation.keep_alive_owed := ko,
           incarnation.ack_owed := ackOwed,
           incarnation.timers.ack := ackAt }
-        obtain ⟨ka', ut', idleT', wakeT', harm', hka', hut', hidle', _⟩ :=
-          TcpLayerTopTimersTickRow.arm_idle_spec
+        have fits := hS.slot_wf
+        have wf := fits.connected hft
+        obtain ⟨ka', ut', idleT', wakeT', harm', hidle', -, -, -, -, hka', hut', hutv, hidleV⟩ :=
+          TcpLayerTopHandshakeStatusSet.arm_idle_full_spec
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-            backed
+            backed (by simpa only [← hwf.keep_alive_ms, hafter] using fits.keep_alive_ms_ok)
+            (by simpa only [← hwf.user_timeout_ms, hafter] using hutMs)
+            (by simpa only [← hwf.keep_alive_ms, ← hwf.user_timeout_ms, ← hwf.idle, hafter] using fits.idle_off_iff)
+            (by simpa only [hafter] using hkaOff1)
+            (fun _ => by simpa only [← hwf.send, hafter] using hiss)
             (fun _ => by
-              change marked.send.iss.val ≤ marked.send.una.val
-              have : marked.send = row.send := by
-                by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact rr.send
-              rw [this]; exact hiss)
-        have heq := ok_inj (harm.symm.trans harm')
-        have hkaEq : ka = ka' := congrArg (·.incarnation.keep_alive_at) heq
-        have hutEq : ut = ut' := congrArg (·.incarnation.user_timeout_at) heq
-        have hidEq : idleT = idleT' := congrArg (·.incarnation.timers.idle) heq
-        have hkaSame : keepAliveDeadline row1 = keepAliveDeadline backed := by
-          rw [hafter]; rfl
-        have hutSame : userTimeoutDeadline row1 = userTimeoutDeadline backed := by
-          rw [hafter]; rfl
-        exact waiting_backoff_idle_bounds hft huna hS.slot_wf.keep_alive_ms_ok hutMs
-          hkaOff1 hwf.state hwf.send hwf.idle hwf.keep_alive_ms hwf.user_timeout_ms
-          hwf.now hkeepFromNow (by rw [hwf.rtt]; exact hrtoLo) honRow
-          (by rw [hkaSame, hafter, hkaEq]; exact hka')
-          (by rw [hutSame, hafter, hutEq]; exact hut')
-          (by rw [hafter, hidEq, hkaEq, hutEq]; exact hidle')
+              have times := And.intro hkeepFromNow (And.intro retryLe (wf.last_heard.trans hle))
+              simpa only [← hwf.retry_since, ← hwf.last_heard, ← hwf.now, hafter] using times)
+            (.inr (.inr fun _ => (by decide : 1 ≤ 1000).trans hrtoLo))
+        have same := ok_inj (harm.symm.trans harm')
+        obtain rfl : ka = ka' := congrArg (·.incarnation.keep_alive_at) same
+        obtain rfl : ut = ut' := congrArg (·.incarnation.user_timeout_at) same
+        obtain rfl : idleT = idleT' := congrArg (·.incarnation.timers.idle) same
+        refine ⟨?_, ?_, ?_, hkaOff1, fun off => (nomatch (hwf.idle.trans honRow).symm.trans off), fun _ => ?_⟩ <;>
+          rw [hafter]
+        exacts [hutv, hidleV, hidle', ⟨hka', hut'⟩]
     have hisn1 : row1.isn = row.isn := by
       have hI : ready.incarnation.isn = row.incarnation.isn := by
         obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
@@ -670,18 +691,6 @@ theorem deferred_backoff_branch
         rw [hwf.rtt, Nat.max_eq_right hrtoLo] at floor
         rw [hwf.timers_retransmit, hdeadVal]
         exact min_le_min_right _ (Nat.add_le_add_left floor _)
-      have hpersFloor : row1.timers.persist ≠ seq.FAR → ∃ t_arm, t_arm ≤ row1.now.val ∧
-          min (t_arm + 1) seq.FAR.val ≤ row1.timers.persist.val := by
-        intro hne
-        rcases hwf.timers_persist_cases with ⟨hfar, _⟩ | hsame
-        · exact (hne hfar).elim
-        · obtain ⟨t0, ht0, hb0⟩ := hS.persist_floor inc hact0 (fun h0 => hne (hsame.trans h0))
-          exact ⟨t0, by rw [hwf.now]; exact ht0.trans hle, hsame ▸ hb0⟩
-      have hpersAtUna : PersistWake s.clock row1 := by
-        intro hne
-        rcases hwf.timers_persist_cases with ⟨hfar, _⟩ | hsame
-        · exact (hne hfar).elim
-        · exact (hS.persist_at_una inc hact0).of_frame hsame hwf.send (by rw [hwf.send_buffer]) hne
       have howed : RowReadyOrDeferred row1 := Or.inl hwf.owes
       have hr2SynEq : row1.retrans.r2_syn_ms = row.retrans.r2_syn_ms := by
         rw [hwf.retrans]
@@ -753,8 +762,8 @@ theorem deferred_backoff_branch
           exact ⟨hwf.state.trans b1, hwf.opened.trans b2,
             TcpLayerTopInv.ReopenSeatIss.of_eqs hbSeat hwf.send hwf.reopen hisn1⟩
         rto_floor := fun _ _ hne => hrtoFloor hne
-        persist_floor := fun _ _ hne => hpersFloor hne
-        persist_at_una := fun _ _ => hpersAtUna
+        persist_floor := fun _ _ => hwf.persist_floor (hS.persist_floor inc hact0) hle (hF hft).una_since hunaSinceEq ((by decide : 1 ≤ 1000).trans hrtoLo)
+        persist_at_una := fun _ _ => hwf.persist_wake (hS.persist_at_una inc hact0)
         time_wait_exact := fun _ _ htw' => absurd (hwf.state.symm.trans htw') hntw
         time_wait_only := fun inactive => by
           change row1.timers.time_wait = seq.FAR ∧ row1.tw_at_far = false
@@ -797,24 +806,10 @@ theorem deferred_backoff_branch
         unacked_retransmit_armed := fun _ _ hlt => by
           rw [hwf.send, huna] at hlt
           exact absurd hlt (Nat.lt_irrefl _)
-        zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl howed, fun _ => Or.inl howed⟩
         window_waits := fun inc0 ha => by
           obtain rfl := hcur inc0 ha
-          have waits := hS.window_waits inc hact0
-          rw [show entries inc'.log = entries inc.log ++ entriesB by
-            rw [appendOwn_entries, entries_map_entry]]
-          have dated : ∀ e ∈ entriesB, row.retrans.una_since.val ≤ e.time := fun e he => by
-            rw [closeEntry_time (hE e he)]
-            exact (hF hft).una_since.trans hle
-          have quiet : ∀ e ∈ entriesB, WaitQuiet e := fun e he => TcpLayerTopTimersTickCloseLog.closeEntry_waitQuiet (hE e he)
-          rcases hwf.timers_persist_cases with ⟨far, stopped⟩ | same
-          · refine (waits.unwaited ?_ hunaSinceEq (congrArg (·.ts_bytes_at) hwf.send_cold) (by rw [hwf.now]; exact hle)
-              hwf.first_handoff hretrySinceEq (hwf.state.trans ·) (.inl far)).quiet quiet (by rw [hunaSinceEq]; exact dated)
-            exact TcpLayerNothingLeft.not_dataWaits hm hft (hF hft)
-              (by simpa only [TcpLayerNothingLeft.Stopped, TcpLayerTopTimersWaits.Waits, TcpEffect.finUnsent, hwf.state, hwf.send, hwf.send_buffer] using stopped)
-          · exact waits.owing hwf.owes (fun e he => (quiet e he).noSegment) dated (by rw [hwf.now]; exact hle) hunaSinceEq
-              (fun held => .inr (by rw [same, hwf.now]; exact held.2.trans hret)) (by rw [same])
-              hwf.first_handoff hretrySinceEq (congrArg (·.ts_bytes_at) hwf.send_cold) (hwf.state.trans ·)
+          exact backoff_window_waits hwf (hS.window_waits inc hact0) hm hrm1 hrec waits hft hntw (hF hft) hdef hle
+            hunaSinceEq ⟨hret, hretFar⟩ (hmarkedRtt ▸ hrtoVal) hdeadVal
         fin_queued_progress := fun _ _ _ => Or.inl howed
         fin_queued_ready := fun _ _ _ _ _ _ => .inl howed
         text_kept := fun _ _ => .of_ready howed
@@ -856,16 +851,11 @@ theorem deferred_backoff_branch
         row1.retrans.first_handoff = row.retrans.first_handoff ∧
         row1.retrans.probe_seen = row.retrans.probe_seen ∧
         row1.retrans.probe_since = row.retrans.probe_since ∧
-        row1.retrans.retransmissions = rtoExpiryCount row ∧
-        row1.retrans.probe_at = row.retrans.probe_at := by
-      have hexp : rtoExpiryCount ready = rtoExpiryCount row := by
-        unfold rtoExpiryCount
-        simp only [rr.send, rr.retrans, rr.probe_answered]
+        row1.retrans.retransmissions = rtoExpiryCount row := by
       rw [hwf.retrans]
       by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;>
         exact ⟨congrArg (·.retry_since) rr.retrans, congrArg (·.first_handoff) rr.retrans,
-          congrArg (·.probe_seen) rr.retrans, congrArg (·.probe_since) rr.retrans, hexp,
-          congrArg (·.probe_at) rr.retrans⟩
+          congrArg (·.probe_seen) rr.retrans, congrArg (·.probe_since) rr.retrans, rtoExpiryCount_ready hready⟩
     have hest : (RttProofs.tcp row1.rtt).estimate = (RttProofs.tcp row.rtt).estimate := by
       rw [hafter, ← rr.rtt]
       change (RttProofs.tcp rowRto.rtt).estimate = (RttProofs.tcp ready.rtt).estimate
@@ -925,7 +915,7 @@ theorem deferred_backoff_branch
             (by simpa [TcpLayerTopRowReads.syncedStates] using
               TcpLayerTopRowReads.mem_syncedStates_of_four hft hntw h2 h1) hlast hm)
           hdef horig htr0 hS.slot_wf.sack_board hwf hle hretr.1 hretr.2.1
-          hretr.2.2.1 hretr.2.2.2.1 hretr.2.2.2.2.1 hretr.2.2.2.2.2 hest hls
+          hretr.2.2.1 hretr.2.2.2.1 hretr.2.2.2.2 hest hls
           (by rw [hwf.rtt, hrtoVal, hmarkedRtt]) (by rw [hwf.timers_retransmit, hdeadVal, hwf.rtt]) retryLe
           hisn1 harmed hadv1 hna1 hrep1)
         (by
@@ -946,7 +936,7 @@ theorem deferred_backoff_branch
         have time := hRel.clock_inv.clock_lt_far
         rw [hnow] at le time
         rw [hwf.timers_retransmit, hdeadVal]
-        omega, .of_ne (by rw [hwf.state]; exact hntw)⟩)
+        omega, .of_ne (by rw [hwf.state]; exact hntw), (past (hwf.probe_ms.trans unprobed)).mono (hnow ▸ le)⟩)
       (recordsFit := fun records =>
         (TcpTopRel mem laws config key cookieKey deviceMtu installed (l ++ es) h →
         HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) records (tcpCookieTags cookieKey) →
@@ -979,20 +969,22 @@ theorem deferred_backoff_branch
               postRows hstep hup.clock hlive hwf.state hproto'
               (by simpa only [hnow] using hatNow) hownEs (fun e he t0 fb => by
                 obtain ⟨e0, he0, rfl⟩ := List.mem_map.mp he
-                rcases hE e0 he0 with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl <;> intro h0 <;> cases h0)
+                rcases hE e0 he0 with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl | rfl <;> intro h0 <;> cases h0)
             simpa only [hnow] using htimed.2.2, rfl⟩⟩)
     obtain ⟨hRelPost, csPost, hRPost, hRowsPost, hnbPost, hduePost, hotherPost, hfit⟩ := framed
-    have hTR : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
-      unfold TickRun; rw [ite_eq_left (Or.inl hwake), output_tick_bumped]; exact hrun
-    have hout := tick_row_out_of_due hslot hmut (Or.inl hwake) hTR (Or.inl hwf.state)
-      ⟨es, hRelPost, hatNow, hownEs⟩ htick
-    rw [tick_row_for_take_spec mem s at_ now row row1 back hmut hTR] at htick
-    obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj htick)
     obtain ⟨hfitT, rfl⟩ := hfit
-    exact ⟨hout, es, hRelPost, hatNow, timerMade_of_closeEvs hownEs, _, hRPost, hRowsPost, hnbPost, hduePost,
-      hotherPost, hfitT hRelPost hRPost hRowsPost, fun hold => hkeep hold⟩
+    refine ⟨es, _, hRelPost, hatNow, timerMade_of_closeEvs hownEs, hRPost, ⟨hRowsPost, hkeep rowsPlus.2⟩, hnbPost,
+      hduePost, hotherPost, hfitT hRelPost hRPost hRowsPost, ?_, hwf.state, hwf.generation, fun _ => ?_⟩
+    · have logged : cs' nm = pre ++ [inc'] := by simp [cs', TcpLayerTopTimersTickReads.csAppend]; rfl
+      rw [hcs, logged]
+      exact .of_snoc rfl logEq (backoff_timerOnly now.val na rep)
+    exact {
+      clock := hwf.now
+      four := by rw [hwf.state]; exact hft
+      notTw := by rw [hwf.state]; exact hntw
+      owes := hwf.owes
+      finPast := TcpLayerTopRowReads.finPastIss_of_same hfinPast (fun _ => hft)
+        (congrArg (·.fin) hwf.send) (congrArg (·.iss) hwf.send) (congrArg (·.max) hwf.send) }
   · exact (hne hunaReady).elim
 
 end UnifiedBranches

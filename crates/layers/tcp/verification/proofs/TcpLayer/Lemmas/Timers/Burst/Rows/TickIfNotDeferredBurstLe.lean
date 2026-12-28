@@ -32,6 +32,9 @@ import TcpLayer.Effect.User.SynUnsent
 import TcpLayer.Lemmas.User.SeatIssShape
 import TcpLayer.Effect.Output.RestartAfterIdle
 import TcpLayer.Effect.Output.Tick
+import TcpLayer.Effect.Output.Probing
+import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Output.SegmentOrNothing
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -96,28 +99,44 @@ theorem PlanRowFlightFrame.preserves_planning_flight {B E : Type}
     rw [frame.flight]
     exact prior.beforeSyn initial
 
+/-- `plan` holds only in a state with a four-tuple: SYN-RECEIVED or an opened one. -/
+theorem plan_held_four_tuple {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (held : output.Conn.plan iR iM eR eM row = ok output.Planned.Held) :
+    HasFourTuple row.incarnation.state := by
+  cases (TcpEffect.plan_effect iR iM eR eM row _).mp held with
+  | ack _ _ run => exact absurd run TcpEffect.segment_or_nothing_not_held
+  | syn _ _ run => exact absurd run TcpEffect.segment_or_nothing_not_held
+  | synReceived state _ => rw [state]; trivial
+  | opened state _ =>
+    unfold TcpEffect.Opened at state
+    rcases state with h | h | h | h | h | h <;> rw [h] <;> trivial
+
 theorem plan_row_burst_and_mss {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (clk now : U64) (key : Std.Array U8 32#usize) {micros : Std.U64}
+    (now : U64) (key : Std.Array U8 32#usize) {micros : Std.U64}
     (row row' : conn.Conn B E) (built built' : output.Built) (res : U8)
     (unsent : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived →
       row.incarnation.send.max = row.incarnation.send.iss →
       row.incarnation.send.next.val ≤ row.incarnation.send.una.val)
+    (floor : HasFourTuple row.incarnation.state → 1000 ≤ row.incarnation.rtt.rto.val)
     (h : plan_row iR iM eR eM row key micros built now = ok (res, row', built')) :
-    rowBurstLe clk row row' ∧ rowMssBudget row' = rowMssBudget row ∧
+    rowBurstLe now row row' ∧ rowMssBudget row' = rowMssBudget row ∧
     PlanRowFlightFrame row row' := by
   simp only [TcpEffect.plan_row_eq] at h
   obtain ⟨clock, readClock, h⟩ := bind_ok_inv h
   obtain ⟨bsyn, hbsyn, h⟩ := bind_ok_inv h
   obtain ⟨row1, hrow1, h⟩ := bind_ok_inv h
-  have h1 : rowBurstLe clk row row1 ∧ rowMssBudget row1 = rowMssBudget row ∧
-      PlanRowFlightFrame row row1 := by
+  have h1 : rowBurstLe now row row1 ∧ rowMssBudget row1 = rowMssBudget row ∧
+      PlanRowFlightFrame row row1 ∧ row1.incarnation.state = row.incarnation.state ∧
+      row1.incarnation.rtt = row.incarnation.rtt := by
     cases bsyn with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at hrow1
       obtain rfl := ok_inj hrow1
-      exact ⟨rowBurstLe_refl clk row, rfl, ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩⟩
+      exact ⟨rowBurstLe_refl now row, rfl, ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩, rfl, rfl⟩
     | true =>
       simp only [↓reduceIte] at hrow1
       rw [TcpEffect.syn_unsent_eq] at hbsyn
@@ -138,22 +157,22 @@ theorem plan_row_burst_and_mss {B E : Type}
           row1.incarnation.probe_answered = row.incarnation.probe_answered ∧ row1.incarnation.cold_mask = row.incarnation.cold_mask ∧
           row1.incarnation.timers = row.incarnation.timers ∧ row1.reset = row.reset ∧
           row1.incarnation.isn = conn.Isn.Seated ∧ rowMssBudget row1 = rowMssBudget row ∧
-          PlanRowFlightFrame row row1 := by
+          PlanRowFlightFrame row row1 ∧ row1.incarnation.rtt = row.incarnation.rtt ∧
+          probeWork now row1 = 0 := by
         rw [← ok_inj stamp]
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, Or.inr ⟨hm, rfl⟩⟩⟩
-      obtain ⟨state, reopen, far, probe, cold, timers, reset, seated, mss, flight⟩ := hseat_f
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, Or.inr ⟨hm, rfl⟩⟩, rfl,
+          probeWork_of_not_probing (TcpEffect.probing_of_una_le_iss le_rfl)⟩
+      obtain ⟨state, reopen, far, probe, cold, timers, reset, seated, mss, flight, rtt, quiet⟩ := hseat_f
       have hpa_eq : probeAnsBit row1 = probeAnsBit row := by
         unfold probeAnsBit
         rw [reopen, probe]
-      have htc_le : tickingCount clk row1 ≤ tickingCount clk row := by
+      have htc_le : tickingCount now row1 ≤ tickingCount now row := by
         have live := liveCount_mono (row := row) (row' := row1)
-          (r := timerReached row.incarnation.timers.retransmit clk) (b := 1) state
+          (r := timerReached row.incarnation.timers.retransmit now) (b := 1) state
           (fun sent => absurd sent (Nat.not_lt.mpr (unsent hst hm))) (le_refl _) (le_refl _)
         unfold tickingCount
-        rw [cold, state, far, timers]
-        split
-        · exact le_refl _
-        · exact Nat.add_le_add_left live _
+        rw [cold, state, far, timers, quiet]
+        split <;> omega
       have hrst_eq : resetBit row1 = resetBit row := by
         unfold resetBit
         rw [reset]
@@ -161,14 +180,29 @@ theorem plan_row_burst_and_mss {B E : Type}
         unfold synUnsentBit
         simp [seated]
       refine ⟨Or.inr ⟨hpa_eq, (Nat.lt_or_eq_of_le htc_le).imp id fun htc_eq => ⟨htc_eq, Or.inr ⟨hrst_eq,
-        Nat.le_of_lt (rowSendProgress_lt_of_syn_drop row _ (by rw [hsyn1, hsyn2]; exact Nat.zero_lt_one))⟩⟩⟩, mss, flight⟩
-  obtain ⟨h1_le, h1_mss, h1_flight⟩ := h1
+        Nat.le_of_lt (rowSendProgress_lt_of_syn_drop row _ (by rw [hsyn1, hsyn2]; exact Nat.zero_lt_one))⟩⟩⟩, mss, flight, state, rtt⟩
+  obtain ⟨h1_le, h1_mss, h1_flight, state1, rtt1⟩ := h1
   obtain ⟨waited, waitRun, h⟩ := bind_ok_inv h
-  have ⟨h1_le, h1_mss, h1_flight⟩ : rowBurstLe clk row waited ∧ rowMssBudget waited = rowMssBudget row ∧
-      PlanRowFlightFrame row waited := by
+  have waits (since : U64) (shut : row1.incarnation.send.window = 0#u64 → since = row1.incarnation.retrans.una_since) :
+      rowBurstLe now row1 (TcpEffect.waitedFrom row1 since) := by
+    unfold TcpEffect.waitedFrom
+    rcases TcpEffect.waitTimersFrom_cases row1 since with same | ⟨-, unprobed, -, -, -, -, moved⟩
+    · rw [same]; exact rowBurstLe_refl now row1
+    · rw [moved]
+      refine rowBurstLe_of_persist row1.owes fun probes => ?_
+      have window := (TcpEffect.probing_iff.mp probes).1
+      rw [TcpEffect.persistFrom_shut window, shut window, ← TcpEffect.probeAt_of_unprobed unprobed]
+      exact le_max_left _ _
+  have h1_le : rowBurstLe now row waited := rowBurstLe_trans h1_le (by
+    cases (TcpEffect.resume_wait_effect iR iM eR eM row1 waited).mp waitRun with
+    | closed => exact waits _ fun _ => rfl
+    | held => exact waits _ fun shut => ite_eq_left shut
+    | nothing | fits => exact rowBurstLe_refl now _)
+  have ⟨h1_mss, h1_flight, state1, rtt1⟩ : rowMssBudget waited = rowMssBudget row ∧ PlanRowFlightFrame row waited ∧
+      waited.incarnation.state = row.incarnation.state ∧ waited.incarnation.rtt = row.incarnation.rtt := by
     obtain ⟨_, _, rfl⟩ := TcpEffect.resume_wait_shape waitRun
-    exact ⟨h1_le, h1_mss, h1_flight.trans ⟨rfl, .inl ⟨rfl, rfl⟩⟩⟩
-  obtain ⟨pl, _, h⟩ := bind_ok_inv h
+    exact ⟨h1_mss, h1_flight.trans ⟨rfl, .inl ⟨rfl, rfl⟩⟩, state1, rtt1⟩
+  obtain ⟨pl, planRun, h⟩ := bind_ok_inv h
   cases pl with
   | Segment p =>
     dsimp only at h
@@ -192,10 +226,10 @@ theorem plan_row_burst_and_mss {B E : Type}
         rw [ite_eq_left idleDue] at h
         obtain ⟨⟨again, planned⟩, restartRun, h⟩ := bind_ok_inv h
         simp only [uncurry_apply_pair] at h
-        have restartFrame : rowBurstLe clk waited planned ∧ rowMssBudget planned = rowMssBudget waited ∧
+        have restartFrame : rowBurstLe now waited planned ∧ rowMssBudget planned = rowMssBudget waited ∧
             PlanRowFlightFrame waited planned := by
           obtain ⟨_, _, _, rfl⟩ := TcpEffect.restart_after_idle_shape iR iM eR eM restartRun
-          exact ⟨rowBurstLe_refl clk waited, rfl, ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩⟩
+          exact ⟨rowBurstLe_refl now waited, rfl, ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩⟩
         obtain ⟨restartRank, restartMss, restartFlight⟩ := restartFrame
         have h1_le := rowBurstLe_trans h1_le restartRank
         have h1_mss := restartMss.trans h1_mss
@@ -209,8 +243,9 @@ theorem plan_row_burst_and_mss {B E : Type}
           exact ⟨h1_le, h1_mss, h1_flight.trans ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩⟩
     all_goals
       by_cases hret : p.seq < planned.incarnation.send.max
-      · simp only [hret, ↓reduceIte, lift, bind_ok] at h
-        by_cases htxt : ((decide (p.text > 0#u64) || ((p.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
+      · simp only [hret, ↓reduceIte, lift, bind_ok, TcpEffect.probing_eq] at h
+        by_cases htxt : ((decide (p.text > 0#u64) || ((p.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8) ||
+            TcpEffect.probing planned) = true)
         · simp only [htxt, ↓reduceIte] at h
           obtain ⟨allow, _, h⟩ := bind_ok_inv h
           cases allow with
@@ -232,9 +267,11 @@ theorem plan_row_burst_and_mss {B E : Type}
             obtain ⟨reached, _, h⟩ := bind_ok_inv h
             obtain ⟨timers, settled, h⟩ := bind_ok_inv h
             have timerFields := denied_persist_timers planned.incarnation.timers timers reached settled
-            have tailLe (owes : Bool) : rowBurstLe clk planned
+            have tailLe (owes : Bool) : rowBurstLe now planned
                 { planned with owes := owes, incarnation.timers := timers } := by
-              rcases timerFields with rfl | ⟨_, rfl⟩ <;> exact rowBurstLe_refl clk planned
+              rcases timerFields with rfl | ⟨_, rfl⟩
+              · exact rowBurstLe_refl now planned
+              · exact rowBurstLe_of_persist owes fun _ => (timerReached_far now).trans_le (Nat.zero_le _)
             obtain ⟨ack, _, h⟩ := bind_ok_inv h
             cases ack with
             | none =>
@@ -275,25 +312,15 @@ theorem plan_row_burst_and_mss {B E : Type}
     obtain ⟨planned, hhold, h⟩ := bind_ok_inv h
     rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
     rcases Prod.mk.inj hr with ⟨rfl, _⟩
-    obtain ⟨e4, e3, e2, e1, mss, flight, send, buffer⟩ := hold_burst_eq iR iM eR eM clk now { waited with owes := false } planned hhold
-    exact ⟨rowBurstLe_trans h1_le (Or.inr ⟨e4, Or.inr ⟨e3, Or.inr ⟨e2, le_of_eq e1⟩⟩⟩),
-      mss.trans h1_mss, h1_flight.trans ⟨flight, Or.inl ⟨send, buffer⟩⟩⟩
+    have live := plan_held_four_tuple iR iM eR eM waited planRun
+    obtain ⟨_, _, rfl, sooner⟩ := hold_persist iR iM eR eM (row := { waited with owes := false })
+      (rtt1 ▸ floor (state1 ▸ live)) hhold
+    exact ⟨rowBurstLe_trans h1_le (rowBurstLe_of_persist false fun _ => sooner.trans (le_max_right _ _)), h1_mss,
+      h1_flight.trans ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩⟩
   | Nothing =>
     rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
     rcases Prod.mk.inj hr with ⟨rfl, _⟩
     exact ⟨h1_le, h1_mss, h1_flight.trans ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩⟩
-
-theorem plan_row_burst_le {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (clk now : U64) (key : Std.Array U8 32#usize) {micros : Std.U64}
-    (row row' : conn.Conn B E) (built built' : output.Built) (res : U8)
-    (unsent : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived →
-      row.incarnation.send.max = row.incarnation.send.iss →
-      row.incarnation.send.next.val ≤ row.incarnation.send.una.val)
-    (h : plan_row iR iM eR eM row key micros built now = ok (res, row', built')) :
-    rowBurstLe clk row row' :=
-  (plan_row_burst_and_mss iR iM eR eM clk now key row row' built built' res unsent h).1
 
 theorem arm_idle_spec {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -311,22 +338,6 @@ theorem arm_idle_spec {B E : Type}
   rw [TcpEffect.lesser_val, TcpLayerTopTimersTickRow.keepAliveAt_val_eq row,
     TcpLayerTopTimersTickRow.userTimeoutAt_val_eq row hiss]
 
-theorem tick_burst_le {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (now : U64) (row row' : conn.Conn B E)
-    (hnodef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
-    (hka_le : row.incarnation.keep_alive_from.val ≤ now.val)
-    (hidle : IdleDeadlineOk row)
-    (hcfg : (RttProofs.config row.incarnation.rtt_config).Valid)
-    (hbnd : (RttProofs.tcp row.incarnation.rtt).Bounded)
-    (hmin : 1000 ≤ row.incarnation.rtt_config.minimum.val)
-    (hcap : ∀ cap, (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap)
-    (ordered : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
-    (h : output.Conn.tick iR iM eR eM row now = ok row') :
-    rowBurstLe now row row' :=
-  tick_body_burst_le iR iM eR eM now row row' hnodef hka_le hidle hcfg hbnd hmin hcap ordered
-    ((TcpEffect.tick_effect iR iM eR eM row now row').mp h)
 
 /-- `tick_if_not_deferred` leaves a row it does not tick, and reports nothing. -/
 theorem tick_if_not_deferred_deferred {B E : Type}
@@ -378,6 +389,7 @@ theorem tick_if_not_deferred_burst_le {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (now : U64) (row row' : conn.Conn B E) (res : Bool × Bool)
+    (hft : HasFourTuple row.incarnation.state)
     (hka_le : row.incarnation.keep_alive_from.val ≤ now.val)
     (hidle : IdleDeadlineOk row)
     (unanswered : row.incarnation.user_timeout_at.val < seq.FAR.val → ¬ TcpEffect.ProbeAnswered row)
@@ -385,35 +397,36 @@ theorem tick_if_not_deferred_burst_le {B E : Type}
     (hbnd : (RttProofs.tcp row.incarnation.rtt).Bounded)
     (hmin : 1000 ≤ row.incarnation.rtt_config.minimum.val)
     (hcap : ∀ cap, (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap)
+    (floor : 1000 ≤ row.rtt.rto.val)
     (ordered : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
     (h : tick_if_not_deferred iR iM eR eM row now = ok (res, row')) :
     rowBurstLe now row row' := by
   by_cases hnodef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
-  · exact tick_burst_le iR iM eR eM now row row' hnodef hka_le hidle hcfg hbnd hmin hcap ordered
-      (tick_if_not_deferred_ticked iR iM eR eM now row row' res (Or.inl hnodef) h).1
+  · exact (tick_body_burst_le iR iM eR eM hnodef hft hka_le hidle hcfg hbnd hmin hcap floor ordered
+      ((TcpEffect.tick_effect iR iM eR eM row now row').mp
+        (tick_if_not_deferred_ticked iR iM eR eM now row row' res (Or.inl hnodef) h).1)).2
   by_cases runs : TcpEffect.TickRuns row now
   · rcases tick_if_not_deferred_timed_out iR iM eR eM now row row' res hnodef runs unanswered h with
       rfl | ⟨probe, clear, state, timers⟩
     · exact rowBurstLe_refl now row
     · -- The marked row counted its reached idle timer; the closed row counts nothing.
       have reached := runs.resolve_left hnodef
-      have before : tickingCount now row = 1 := by
+      have before : 1 ≤ tickingCount now row := by
         have idle := hidle.1
         unfold tickingCount
         rw [ite_eq_left hnodef]
-        exact ite_eq_left ⟨by omega, by omega⟩
+        exact (ite_eq_left (c := _ ∧ _) ⟨by omega, by omega⟩).ge.trans (Nat.le_add_right _ _)
       have after : tickingCount now row' = 0 := by
         unfold tickingCount
         rw [ite_eq_right (not_not_intro clear), state, timers, conn.Timers.NONE_eq]
-        simp only [TcpLayerTopTimersBurstSent.timerReached_far, liveCount_closed _ _ state]
+        simp only [timerReached_far, liveCount_closed _ _ state,
+          probeWork_of_no_tuple (by rw [state]; exact id : ¬ HasFourTuple row'.incarnation.state)]
       rcases Nat.lt_or_eq_of_le probe with lower | same
       · exact Or.inl lower
       · exact Or.inr ⟨same, Or.inl (by omega)⟩
   · obtain ⟨_, rfl⟩ := tick_if_not_deferred_deferred iR iM eR eM now row row' res runs h
     exact rowBurstLe_refl now _
 
-#print axioms plan_row_burst_le
-#print axioms tick_burst_le
 #print axioms tick_if_not_deferred_burst_le
 
 end TcpLayerTopTimersBurstRows

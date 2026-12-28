@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.NoHangs.AskBit
 import TcpLayer.Lemmas.NoHangs.Prepare.Core
 import TcpLayer.Lemmas.NoHangs.Prepare.SeatReady
 import TcpLayer.Lemmas.Timers.Burst.Rows.RetransmitTimeoutBurst
@@ -7,7 +8,7 @@ import TcpLayer.Lemmas.Timers.Burst.Rows.RetransmitTimeoutBurst
 The RTO a timeout backs off to is at least 1000 ms and no shorter than
 before (`rto_expiry_floor`, `rto_expiry_grows`), so the timer it arms is not
 reached at `now`. `fpBody_backoff_le`: a backoff keeps the send variables and
-raises `fpBody` by at most an owed ACK and keep-alive; `fpBody_rearmed_le`: a
+raises `fpBody` by at most an owed ACK and an ask; `fpBody_rearmed_le`: a
 retransmission from SND.UNA keeps the cursor at one flight and raises it by
 at most the resend and the FIN going again. -/
 
@@ -120,7 +121,7 @@ theorem resendPart_le_one {Bf Rn : Type} {row : conn.Conn Bf Rn}
 
 /-- A row that keeps its send variables, resend cursor and ISN state, has its
 path repair cancelled and its retransmission timer not reached: its
-`fpBody` rises by at most an owed ACK and keep-alive. -/
+`fpBody` rises by at most an owed ACK and an ask. -/
 theorem fpBody_backoff_le {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
     (hstate : row'.incarnation.state = row.incarnation.state)
     (hsend : row'.incarnation.send = row.incarnation.send)
@@ -138,7 +139,7 @@ theorem fpBody_backoff_le {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
   have hs : synUnsentBit row' = synUnsentBit row := by unfold synUnsentBit; rw [hisn, hstate, hsend]
   have hf : finUnsentBit row' = finUnsentBit row := by unfold finUnsentBit; rw [hsend]
   have h1 := ackBit_le row'
-  have h2 := kaBit_le row'
+  have h2 := askBit_le e row'
   unfold fpBody
   omega
 
@@ -155,8 +156,9 @@ theorem fpBody_rearmed_le {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
     (hbuf : row'.send_buffer = row.send_buffer)
     (hres : row'.incarnation.resend = .First ∨ row'.incarnation.resend = .No)
     (hrep : row'.flight.retry_end = 0#u64)
+    (outstanding : row.incarnation.send.max ≠ row.incarnation.send.una)
     (hack : row'.incarnation.ack_owed = row.incarnation.ack_owed)
-    (hka : row'.incarnation.keep_alive_owed = row.incarnation.keep_alive_owed)
+    (hackAt : row'.incarnation.timers.ack = row.incarnation.timers.ack)
     (hrt : reachedAt row'.incarnation.timers.retransmit e = 0)
     (hr1 : reachedAt row.incarnation.timers.retransmit e = 1) :
     fpBody e false row' ≤ fpBody e false row + 7 := by
@@ -170,8 +172,8 @@ theorem fpBody_rearmed_le {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
   have hs : synUnsentBit row' = synUnsentBit row := by
     unfold synUnsentBit; rw [hisn, hstate, hmax, hiss]
   have hf := finUnsentBit_le row'
-  have ha : ackBit row' = ackBit row := by unfold ackBit; rw [hack]
-  have hk : kaBit row' = kaBit row := by unfold kaBit; rw [hka]
+  have ha : ackBit row' = ackBit row := by unfold ackBit; rw [hack, hackAt]
+  have hk : askBit e row' = 0 := askBit_of_flight (by rw [hmax, huna]; exact outstanding)
   unfold fpBody
   omega
 

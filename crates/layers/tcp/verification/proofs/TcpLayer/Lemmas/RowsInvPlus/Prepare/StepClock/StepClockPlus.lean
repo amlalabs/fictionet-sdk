@@ -46,7 +46,6 @@ open TcpLayerTopRowPath (RowPathCong)
 
 open TcpLayerTopRowSack (RowSackCong)
 
-open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)

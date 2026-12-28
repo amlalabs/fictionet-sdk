@@ -26,12 +26,9 @@ private theorem armed_path {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {
     (run : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok out) :
     out.incarnation.ends = row.incarnation.ends ∧ out.settings.tos = row.settings.tos ∧
       out.incarnation.state = row.incarnation.state := by
-  cases TcpEffect.arm_deferred_first_to_run iR iM eR eM run with
-  | unchanged _ => exact ⟨rfl, rfl, rfl⟩
-  | armed _ _ set_ok =>
-    rw [conn.Conn.set_retransmit_eq] at set_ok
-    obtain rfl := Library.ok_inj set_ok
-    exact ⟨rfl, rfl, rfl⟩
+  rw [TcpEffect.arm_deferred_first_eq] at run
+  obtain rfl := Library.ok_inj run
+  split <;> exact ⟨rfl, rfl, rfl⟩
 
 /-- What TCP offered is put off, at `now` or later. `Q` holds of it, if that can be at `t`. -/
 theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s) {who network tos}

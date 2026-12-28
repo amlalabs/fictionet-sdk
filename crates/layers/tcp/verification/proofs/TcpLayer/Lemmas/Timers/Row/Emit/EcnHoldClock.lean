@@ -38,13 +38,14 @@ theorem SentCorePreserved.ecnHoldClock {Bf Rn : Type}
     · rw [waiting] at transition; cases transition
   obtain ⟨saturated, span, opened⟩ := prior beforeFour beforeLive (core.ecn_hold_eq.symm.trans held)
   refine ⟨fun far => ?_, ?_, fun syn => ?_⟩
-  · rcases timer with retained | allocated
+  · rcases timer with retained | allocated | stops
     · exact (saturated (retained.symm.trans far)).trans clockMono
     · change row'.timers.retransmit.val =
         min (now.val + min row.rtt.rto.val seq.FAR.val) U64.max at allocated
       rw [far] at allocated
       refine (rto_clock_near_max (clock := now.val) rtoUpper ?_).trans sendClock
       omega
+    · cases stops.unheld.symm.trans (core.ecn_hold_eq.symm.trans held)
   · rw [show row'.ecn.hold_end = row.ecn.hold_end from core.ecn_hold_end_eq]
     exact span.clock_mono (Nat.le_of_eq (congrArg UScalar.val core.now_eq.symm))
   · rcases core.state_step with same | ⟨-, went⟩ | ⟨-, went⟩ | ⟨-, went⟩

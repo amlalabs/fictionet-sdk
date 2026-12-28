@@ -21,7 +21,8 @@ theorem SameView.symm {t₁ t₂ : List (Entry Message)} (h : SameView a₁ a₂
     h.reno.symm, h.sent.symm, fun t y => (h.loss t y).symm, h.record.symm, h.recovering.symm, h.signal.symm,
     h.deflates.symm, fun acc => (h.cause acc).symm, h.reduced.symm,
     fun sent acked => (h.echoes sent acked).symm, fun y => (h.stall y).symm, fun y => (h.probes y).symm,
-    fun y => (h.timeouts y).symm⟩
+    fun y => (h.timeouts y).symm,
+    h.asked.symm, h.waits.symm, h.unanswered.symm, h.answer.symm⟩
 
 theorem SameView.trans {t₁ t₂ t₃ : List (Entry Message)} (h : SameView a₁ a₂ t₁ t₂) (g : SameView a₂ a₃ t₂ t₃) :
     SameView a₁ a₃ t₁ t₃ :=
@@ -31,7 +32,8 @@ theorem SameView.trans {t₁ t₂ t₃ : List (Entry Message)} (h : SameView a�
     h.signal.trans g.signal, h.deflates.trans g.deflates, fun acc => (h.cause acc).trans (g.cause acc),
     h.reduced.trans g.reduced, fun sent acked => (h.echoes sent acked).trans (g.echoes sent acked),
     fun y => (h.stall y).trans (g.stall y), fun y => (h.probes y).trans (g.probes y),
-    fun y => (h.timeouts y).trans (g.timeouts y)⟩
+    fun y => (h.timeouts y).trans (g.timeouts y), h.asked.trans g.asked, h.waits.trans g.waits,
+    h.unanswered.trans g.unanswered, h.answer.trans g.answer⟩
 
 /-- Nothing is sent: no protocol event, or the first segment of the peer. -/
 def Unsent (p : List Event) : Prop := p = [] ∨ ∃ y, p = [.received y]
@@ -79,6 +81,23 @@ theorem zero (h : Unsent p) : zeroWindowRegime a p = false := by
 
 theorem marks (h : Unsent p) : ecnMayMark p = false := by
   rcases h with rfl | ⟨y, rfl⟩ <;> simp [ecnMayMark, txs, Event.tx?]
+
+/-- No CLOSE is called: one that is stands among the events. -/
+theorem unasked {t : List (Entry Message)} (h : Unsent (proj t)) : t.any Entry.closeCall = false := by
+  refine List.any_eq_false.mpr fun e inside asked => ?_
+  obtain ⟨at_, rfl⟩ : ∃ at_, e = .user at_ .close := by
+    unfold Entry.closeCall at asked
+    split at asked
+    · exact ⟨_, rfl⟩
+    · cases asked
+  have there : Event.closeRequested at_ ∈ proj t := List.mem_filterMap.mpr ⟨_, inside, rfl⟩
+  rcases h with none_ | ⟨y, one⟩
+  · rw [none_] at there; cases there
+  · rw [one] at there; cases List.mem_singleton.mp there
+
+/-- Behind no window anything waits. -/
+theorem noWait {t : List (Entry Message)} (h : Unsent (proj t)) : windowWaits a t = false := by
+  simp [windowWaits, h.zero]
 
 end Unsent
 
@@ -207,7 +226,20 @@ theorem SameView.silent {t : List (Entry Message)} {e : Entry Message} (h : Same
     unfold retransmissionTimeouts
     rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
     simp [position]
+  have unanswered : windowProbes a (t ++ [e]) = (0, 0, none) := by
+    have : windowProbes a t = (0, 0, none) := h.unanswered
+    unfold windowProbes at this ⊢
+    rw [prefixes_append_singleton, List.foldl_append, this]
+    cases e <;> first | exact silent.elim | simp
+  have answer : windowProbesAnswer a (t ++ [e]) = none := by
+    have : windowProbesAnswer a t = none := h.answer
+    unfold windowProbesAnswer at this ⊢
+    rw [prefixes_append_singleton, List.foldl_append, this]
+    cases e <;> first | exact silent.elim | simp
   exact {
+    unanswered, answer
+    asked := after.unasked
+    waits := after.noWait.trans (Unsent.noWait (.inl rfl)).symm
     stall, probes, timeouts, origin, cong, dups, recover, reno, sent, loss, record, recovering, signal, deflates,
     cause, reduced
     echoes := fun sent acked => echoesBelow_snoc.trans ((and_iff_left fun _ _ _ echo =>
@@ -241,6 +273,10 @@ theorem SameView.start : SameView (Message := Message) a₁ a₂ [] [] where
   stall _ := folds_nil _ _ _ id
   probes _ := folds_nil _ _ _ id
   timeouts _ := folds_nil _ _ _ id
+  asked := rfl
+  waits := (Unsent.noWait (.inl rfl)).trans (Unsent.noWait (.inl rfl)).symm
+  unanswered := folds_nil _ _ _ id
+  answer := folds_nil _ _ _ id
   echoes _ _ := ⟨(fun _ _ _ _ at_ => nomatch at_), (fun _ _ _ _ at_ => nomatch at_)⟩
 
 /-- Before anything is sent the rules let the log have no sample, no loss and no congestion window. -/

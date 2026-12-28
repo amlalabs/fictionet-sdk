@@ -96,9 +96,8 @@ import TcpLayer.Lemmas.Cookie.Tag
 SND.UNA = ISS and SND.MAX = ISS + 1; after it SND.UNA = SND.MAX (RFC 9293 section 3.10.7.4).
 
 * `synRecv_go_recovery_native`: the ACK stage and the receive tail keep the hand-off marker,
-  the timer-resent end and `last_send`, leave the retransmission timer off unless the ECN
-  timer hold keeps it (RFC 6298 section 5.2), and leave the probe clock off on a zero window
-  (RFC 9293 section 3.8.6.1; `accept_ack_idle_far`).
+  the timer-resent end and `last_send`, and leave the retransmission timer off unless the ECN
+  timer hold keeps it (RFC 6298 section 5.2; `accept_ack_idle_far`).
 * NewReno, Limited Transmit, the RTO origin and RecoveryPoint: an ACK of new data
   (`TcpLayerTopRowRecoveryAck.adv_syncs`; `recover` kept, `SynRecvGoCongNative.recover`).
 * With nothing outstanding Karn's range, the flight cover and the timer-resent range are
@@ -191,7 +190,6 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
     TcpLayerTopAckStageGate.LimitedMask c' ∧
     c'.send_cold.limited_credit = 0#u8 ∧
     (HasFourTuple c'.state → TcpLayerTopAckStageGate.iwBit c' = conn.COLD_IW.val) ∧
-    (c'.send.window = 0#u64 → c'.retrans.probe_since = seq.FAR) ∧
     (c.ecn.timer_hold = false → c'.ecn.timer_hold = false) := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
@@ -270,9 +268,8 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
   have inRangeFacts := core
   have hrecv2 := inRangeFacts.recv_kept
   have hls2 := inRangeFacts.last_send_kept
-  -- a full ACK without the ECN timer hold leaves the retransmission timer off, and an ACK
-  -- leaving a zero window clears the probe clock
-  obtain ⟨zero2, far2'⟩ :=
+  -- a full ACK without the ECN timer hold leaves the retransmission timer off
+  have far2' :=
     TcpLayerTopCloseArriveAckSyncSpec.accept_ack_idle_far
       (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
@@ -375,7 +372,7 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
       rw [bit6, bit5]
     rw [b]
     exact lm2 (by rw [← e]; exact hc)
-  refine ⟨?_, ?_, ?_, fun hold' => ?_, lmC, ?_, ?_, fun w0 => ?_, fun off => ?_⟩
+  refine ⟨?_, ?_, ?_, fun hold' => ?_, lmC, ?_, ?_, fun off => ?_⟩
   · rw [hc']
     show c6.retrans.first_handoff = _
     rw [k6.retrans, retrans5]
@@ -420,15 +417,6 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
       c5 c6 (TcpLayerOldSyn.textSeg sg) bytes notSr5 h6 liveText
     rw [hc']
     exact afterText.trans (settledInitial.trans (atText.trans fromAck))
-  · have w2 : c2.send.window = 0#u64 := by
-      rw [hc'] at w0
-      change c6.send.window = _ at w0
-      rw [k6.send, send5] at w0
-      exact w0
-    rw [hc']
-    show c6.retrans.probe_since = _
-    rw [k6.retrans, retrans5]
-    exact zero2 w2
   · have uncut : ¬ TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg := fun cut =>
       TcpLayerTopDataGeneralGoSameAckFields.eceCut_una_ne_iss cut (congrArg UScalar.val hui)
     have h2 := (TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws)
@@ -475,7 +463,7 @@ theorem goRowRecovery : (GoRowRecovery cookieKey deviceMtu) := by
     freshR.prev_loss_zero env.una_iss (oldReads.synrecv_max hsr)
   have hft' : HasFourTuple row.state := by rw [hsr]; trivial
   obtain ⟨oldGN, oldGS, oldGL, -⟩ := oldRec.fast_gate hft'
-  obtain ⟨handoffN, resentN, lastN, farN, limN, creditZero, firstBit, zeroN, heldN⟩ :=
+  obtain ⟨handoffN, resentN, lastN, farN, limN, creditZero, firstBit, heldN⟩ :=
     synRecv_go_recovery_native
     (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo hwnd hruns hroomR hnotB
     hseg hflags.1 past hflags.2 (fun _ => env.fin) hgv hrfin hnoKept hbytes hgoA hgen env.una_iss
@@ -607,11 +595,9 @@ theorem goRowRecovery : (GoRowRecovery cookieKey deviceMtu) := by
           fin_acked_no_handoff := fun _ => hnone'
           syn_prefix_sync := ?_
           idle_probe_sync := fun _ _ hd => by rw [hnone'] at hd; cases hd
-          idle_probe_far := fun _ _ hcase => by
-            rcases hcase with ⟨w0, -⟩ | atIss
-            · exact zeroN w0
-            · have := congrArg UScalar.val atIss
-              omega },
+          idle_probe_far := fun _ _ atIss => by
+            have := congrArg UScalar.val atIss
+            omega },
       timer_start := .of_idle (Nat.le_of_eq hidleV.symm) hnone',
       hold_start := .of_free (fun _ => by
           rw [hag, hlog]

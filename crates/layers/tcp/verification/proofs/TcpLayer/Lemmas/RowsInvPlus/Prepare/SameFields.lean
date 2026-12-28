@@ -56,7 +56,6 @@ open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   AwaitedFresh SynRecvMaxLe)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
@@ -133,12 +132,14 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
     RowRecords deviceMtu (runsLaw laws) r1 inc := by
   obtain ⟨hrec0, hrd0, hpath0, hsack0⟩ := h
   have hft : HasFourTuple r1.state ↔ HasFourTuple r0.state := by rw [hstate]
+  have answered : TcpLayerTopRowRecovery.RPart.probeAnswered.Same r0 r1 := hpa
   refine ⟨?_, ?_, ?_, ?_⟩
   · refine TcpLayerTopRowRecovery.rowRecovery_frame hrec0
-      [.state, .sendIss, .sendNext, .sendWindow, .recover, .limitedSent, .retryClock, .handoff, .stamps, .karn, .rtt, .lastSend, .timerRetransmit, .timerHold, .probeSince, .largestFlight, .resentEnd, .repair, .sackAgreed, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit, .resend, .sendBufLen, .iwBit] (by rr_parts_by [hstate, hsend, hscold, hcong, hret, hreports, hpa])
+      [.state, .sendIss, .sendNext, .sendWindow, .recover, .limitedSent, .retryClock, .handoff, .stamps, .karn, .rtt, .lastSend, .timerRetransmit, .timerHold, .probeSince, .largestFlight, .resentEnd, .repair, .sackAgreed, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit, .resend, .sendBufLen, .iwBit] (by rr_parts_by [hstate, hsend, hscold, hcong, hret, hreports])
       [.newreno_sync, .limited_sync, .retrans_origin_sync, .rto_sync, .handoff_sync, .syn_resent_timeout, .karn_unsampled, .rto_est_sync, .last_send_sync, .deferred_origin, .una_since_far, .flight_cover, .resent_sync, .dup_idle, .fast_gate, .go_back, .go_back_pending, .rxt_high, .lost_owed] (fun f _ => TcpLayerTopRowRecovery.RFld.logKept_same rfl f) ?_
     rr_fields
-    case r1 => exact hrec0.r1.of_same hft.mp
+    case r1 =>
+      exact hrec0.r1.of_same hft.mp (answered := TcpEffect.resendAnswered_frame hpa hsend)
     case newreno_sync =>
       exact fun hf hs => by
           rw [hsend, hcong]; rw [hsend] at hs; exact hrec0.newreno_sync (hft.mp hf) hs

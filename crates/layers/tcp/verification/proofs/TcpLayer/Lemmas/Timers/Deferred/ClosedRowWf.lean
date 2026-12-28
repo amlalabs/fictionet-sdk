@@ -22,7 +22,7 @@ theorem BurstRowWf.of_closed {Bf Rn : Type} {eR : core.convert.AsRef Rn (Slice a
   refine ⟨fun tuple _ => absurd tuple untupled, fun tuple _ => absurd tuple untupled, ?_, fun _ => keepAlive,
     fun _ => ?_, fun listens => (nomatch state.symm.trans listens),
     ⟨?_, fun _ => ⟨keepAlive, userTimeout⟩, fun _ => ⟨?_, ?_⟩⟩, fun tuple => absurd tuple untupled, now ▸ wf.now_le,
-    fun tuple => absurd tuple untupled, fun syn => (nomatch state.symm.trans syn)⟩
+    fun tuple => absurd tuple untupled, fun syn => (nomatch state.symm.trans syn), fun syn => (nomatch state.symm.trans syn)⟩
   · change left.incarnation.idle = .Off ↔ left.settings.keep_alive_ms = seq.FAR ∧ left.settings.user_timeout_ms = seq.FAR
     rw [idle, settings]
     exact wf.idle_off_iff

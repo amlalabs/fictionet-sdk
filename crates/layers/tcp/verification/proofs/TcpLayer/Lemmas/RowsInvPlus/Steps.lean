@@ -42,8 +42,6 @@ the caller can name:
 * `rel_of_slot_update_log_plus`: Frame B
   (`TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log`), with the new row's
   records carried in its `recordsFit`.
-* `tick_row_out_calm_with_records_plus`
-  (`TcpLayerTopTimersTickRelCalm.tick_row_out_calm_with_records`).
 * `tcpTopRel_of_obsEq_with_records_plus`
   (`TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq_with_records`).
 
@@ -227,34 +225,6 @@ theorem rel_of_slot_update_log_plus {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
     ⟨rows, recordsInv_of_slotUpdate hrec hup hslot off (fun _ => last) (ends cs' fitted)⟩, notBefore, due, off,
     fitted⟩
 
-/-! ## The calm tick -/
-
-/-- **Carried** `tick_row_out_calm_with_records`: the due tick with no host
-events keeps the logs; the ticked row keeps its records against them
-(`hnew`, for the row the tick leaves in the slot). -/
-theorem tick_row_out_calm_with_records_plus {s s' : Tcp M Bf Rn Rw Ow}
-    {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {now : U64} {closed : Bool} {cs : Nat → List (Inc Msg)}
-    (H : TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
-      TcpTopRel mem laws config key cookieKey deviceMtu s' l h ∧ RowsInv mem laws config key cookieKey deviceMtu s' cs l ∧
-      NotBeforeInv deviceMtu mem laws s' cs l ∧ DueInv deviceMtu mem laws s' cs l)
-    (hrec : RecordsInv deviceMtu laws s cs)
-    (hslot : SlotSome mem s at_ row)
-    (hnew : ∀ row', SlotSome mem s' at_ row' → LastRecords deviceMtu (runsLaw laws) row (cs (slotRecordId at_ row)) →
-      LastRecords deviceMtu (runsLaw laws) row' (cs (slotRecordId at_ row')))
-    (ends : ∀ row', SlotSome mem s' at_ row' →
-      RowEnd (bufLaw laws) row (cs (slotRecordId at_ row)) →
-      RowEnd (bufLaw laws) row' (cs (slotRecordId at_ row'))) :
-    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
-      TcpTopRel mem laws config key cookieKey deviceMtu s' l h ∧ RowsInvPlus mem laws config key cookieKey deviceMtu s' cs l ∧
-      NotBeforeInv deviceMtu mem laws s' cs l ∧ DueInv deviceMtu mem laws s' cs l := by
-  obtain ⟨out, rel, rows, notBefore, due⟩ := H
-  obtain ⟨_, _, _, _, frame, _, row', slot', _⟩ := id out
-  exact ⟨out, rel,
-    ⟨rows, recordsInv_of_tickFrame hrec frame hslot slot' (fun _ _ => rfl) (hnew row' slot')
-      (ends row' slot')⟩,
-    notBefore, due⟩
-
 /-! ## Row observation -/
 
 /-- **Carried** `tcpTopRel_of_obsEq_with_records`: the observed host has the
@@ -330,7 +300,6 @@ theorem clock_step_selected_path
 #print axioms lift_update_same
 #print axioms lift_update_records
 #print axioms rel_of_slot_update_log_plus
-#print axioms tick_row_out_calm_with_records_plus
 #print axioms tcpTopRel_of_obsEq_with_records_plus
 #print axioms clock_step_selected_path
 

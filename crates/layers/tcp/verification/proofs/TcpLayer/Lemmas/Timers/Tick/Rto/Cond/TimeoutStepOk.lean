@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
 import TcpLayer.Lemmas.Timers.Rto.Rfc.SynRetryHistoryAfterBackoff
 import TcpLayer.Lemmas.Timers.Tick.Return.Run
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Lemmas.Timers.Tick.Row.FirstProbe
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
@@ -58,10 +59,10 @@ does it, the congestion response, the CWR reduction, negative advice and the R1 
 `rtoEntries` fixes which optional entries are logged, read off the row before the
 timeout:
 
-* `.congestion`: outside a zero-window probe (the Rust applies `congestion::timeout` or
-  `cubic_timeout`), once the connection is established (before that the protocol log
+* `.congestion`: the Rust applies `congestion::timeout` or
+  `cubic_timeout`, once the connection is established (before that the protocol log
   has no congestion state to match, `RowMatchesInc.cong_sync`);
-* `.cwndReduced`: outside a zero-window probe once ECT was sent (the Rust raises
+* `.cwndReduced`: once ECT was sent (the Rust raises
   `ecn.cwr_owed` with ECN on, RFC 3168 §6.1.2);
 * `.negativeAdvice`: R1 reached (`rtoR1Hit`, RFC 9293 §3.8.3 (b));
 * `.report .excessiveRetransmission`: R1 reached the first time in the stall
@@ -93,7 +94,7 @@ def rtoSince (r : conn.Conn B E) : U64 :=
 /-- `retransmit_timeout`'s `zwp_answered`. -/
 def rtoZwpAnswered (r : conn.Conn B E) : Bool :=
   decide (r.send.una ≠ r.send.iss) && decide (r.send.window = 0#u64) &&
-    (match r.probe_answered with | .Yes => true | .No => false)
+    TcpEffect.resendAnswered r
 
 /-- R1 reached in `retransmit_timeout`. -/
 def rtoR1Hit (r : conn.Conn B E) (_now : U64) : Bool :=
@@ -106,30 +107,30 @@ def rtoR1Report (r : conn.Conn B E) (now : U64) : Bool :=
     (match r.settings.reports with | .On => true | .Off => false)
 
 /-- The congestion entry of an RTO backoff: the variables after the timeout `c'`,
-outside a zero-window probe on an established connection. -/
-def rtoCong (inc : Inc Msg) (r : conn.Conn B E) (c' : congestion.Congestion) :
+on an established connection. -/
+def rtoCong (inc : Inc Msg) (c' : congestion.Congestion) :
     Option CongestionVars :=
-  if (!TcpLayerTopTimersTickRtoShape.rtoProbe r && established inc.agreed inc.proto) = true
+  if established inc.agreed inc.proto = true
   then some ⟨c'.cwnd.val, c'.ssthresh.val, c'.mss.val⟩ else none
 
 /-- The entries an RTO backoff of the row `r` (before the timeout) logs at `now` for
 the connection log `inc`, with `c'` the congestion state after the timeout. -/
 def rtoEntries (inc : Inc Msg) (r : conn.Conn B E) (c' : congestion.Congestion) (now : U64) :
     List (Entry Msg) :=
-  rtoBackoffEntries now.val (rtoCong inc r c') (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto)
+  rtoBackoffEntries now.val (rtoCong inc c') (ectEver inc.proto)
     (rtoR1Hit r now) (rtoR1Report r now)
 
 theorem rtoZwpAnswered_iff (r : conn.Conn B E) :
     rtoZwpAnswered r = true ↔
-      (r.send.una ≠ r.send.iss ∧ r.send.window = 0#u64 ∧ r.probe_answered = conn.Answered.Yes) := by
+      (r.send.una ≠ r.send.iss ∧ r.send.window = 0#u64 ∧ TcpEffect.resendAnswered r = true) := by
   unfold rtoZwpAnswered
-  cases r.probe_answered <;> simp
+  cases TcpEffect.resendAnswered r <;> simp
 
 theorem rtoR1Hit_iff (r : conn.Conn B E) (now : U64) :
     rtoR1Hit r now = true ↔
       ((rtoSince r).val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount r).val ∧
         ¬ (r.send.una ≠ r.send.iss ∧ r.send.window = 0#u64 ∧
-          r.probe_answered = conn.Answered.Yes)) := by
+          TcpEffect.resendAnswered r = true)) := by
   unfold rtoR1Hit
   rw [← rtoZwpAnswered_iff]
   simp
@@ -178,12 +179,12 @@ theorem rto_te_cond {net : Network} {now : U64}
     (hnr2 : ¬ R2Hit r now) :
     TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
   have hsa := synAcked_false_iff hrm hft hiss hlt
-  refine ⟨hut, ?_, ?_⟩
+  have flight : r.incarnation.send.una.val < r.incarnation.send.max.val := hlt
+  have heo := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm hft hiss
+    (Nat.le_of_lt flight) hdiff
+  simp only [flight, ↓reduceIte] at heo
+  refine ⟨hut, ?_, ?_, fun put => nomatch (probePutOff_of_outstanding (Option.isSome_iff_exists.mpr ⟨_, heo⟩)).symm.trans put⟩
   · intro y hy r2 hth hreach
-    have flight : r.incarnation.send.una.val < r.incarnation.send.max.val := hlt
-    have heo := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm hft hiss
-      (Nat.le_of_lt flight) hdiff
-    simp only [flight, ↓reduceIte] at heo
     have hproj : proj (entries inc.log) = inc.proto := rfl
     have position : earliestRtoPosition inc.agreed (entries inc.log) =
         some (UInt32.ofNat r.send.una.val) := by
@@ -246,7 +247,7 @@ theorem rto_te_cond {net : Network} {now : U64}
       unfold R2Hit
       dsimp only
       refine ⟨stallFinite, count, hRlt, elapsed, fun hz => hpa ?_⟩
-      exact ((hrm.alive_sync hft).2.2.1 hntw).mp ⟨hz.2.1, hz.2.2⟩
+      exact ((hrm.alive_sync hft).2.2.1 hntw).mp ⟨hz.2.1, (TcpEffect.resendAnswered_iff.mp hz.2.2).1⟩
   · intro i x m' _ hget hact hece hmay hred c hc hcwnd hno
     obtain ⟨_, _, _, _, _, _, _, e9, _⟩ := hrm.ecn_sync hft
     have capped := (e9 hntw i x m' hget hact hece hmay hred c hc hcwnd
@@ -300,7 +301,8 @@ theorem rto_r1_cond {now : U64}
       | false => rfl
       | true =>
         obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2.1 hntw).mpr hpa
-        exact absurd ⟨hs, hw, hp⟩ hs3
+        exact absurd ⟨hs, hw, TcpEffect.resendAnswered_iff.mpr
+          ⟨hp, fun flat => flight.ne (congrArg UScalar.val flat).symm⟩⟩ hs3
 
 end
 

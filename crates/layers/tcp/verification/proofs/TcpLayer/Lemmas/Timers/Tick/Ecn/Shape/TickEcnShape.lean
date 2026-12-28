@@ -167,6 +167,21 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
+/-- A row whose hold is released has a four-tuple: a CLOSED or LISTEN row has no wake. -/
+theorem TickEcnRelease.four {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {now : U64}
+    (release : TickEcnRelease row now)
+    (inv : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) :
+    HasFourTuple row.state := by
+  have armed : row.timers.wake ≠ seq.FAR := fun off => by
+    have due := release.wake_due
+    rw [off] at due
+    exact Nat.lt_irrefl _ due.2
+  cases state : row.state with
+  | Closed => exact absurd (inv.slot_wf.closed state).2.1 armed
+  | Listen => exact absurd (inv.slot_wf.listener state).1 armed
+  | _ => trivial
+
 /-- **The run of an ECN timer-hold release.** On a row of slot `i` at the host clock,
 `Conn::tick` in the branch `TickEcnRelease` is: `idle_due` keeping the row (`IdleKept`),
 the hold release (giving `r2`), and the tail on `r2` (`output_tick_spec`).
@@ -195,25 +210,26 @@ theorem tick_ecn_shape_native_exact
        (reached → pt' = seq.FAR) ∧ (¬ reached → pt' = r2.timers.persist)) ∧
       wt'.val = min r2.timers.retransmit.val
         (min at'.val (min r2.timers.time_wait.val (min pt'.val r2.timers.idle.val))) ∧
-      row1 = { r2 with
-        incarnation.ack_owed := a',
-        incarnation.timers := { r2.timers with ack := at', persist := pt', wake := wt' } } := by
+      ((r2.timers.persist.val ≤ now.val ∧ r2.timers.persist.val < seq.FAR.val →
+          TcpEffect.probing
+            { r2 with incarnation.ack_owed := a', incarnation.timers := { r2.timers with ack := at' } } = false) →
+        row1 = { r2 with
+          incarnation.ack_owed := a',
+          incarnation.timers := { r2.timers with ack := at', persist := pt', wake := wt' } }) ∧
+      (r2.timers.persist.val ≤ now.val ∧ r2.timers.persist.val < seq.FAR.val →
+        TcpEffect.probing
+          { r2 with incarnation.ack_owed := a', incarnation.timers := { r2.timers with ack := at' } } = true →
+        TcpEffect.ProbingTail bR bM eR eM
+          { r2 with incarnation.ack_owed := a', incarnation.timers := { r2.timers with ack := at' } }
+          now row1) := by
   subst hnow
   have htw := hbr.time_wait_not_due
   have hw := hbr.wake_due
   have hrt := hbr.retransmit_due
   have hnlt := hbr.no_outstanding
   have hold := hbr.timer_held
-  have hcl := h.slot_wf.closed
-  have hli := h.slot_wf.listener
   have hfr := h.slot_wf.connected
-  have hft : HasFourTuple row.state := by
-    have hwf : row.timers.wake ≠ seq.FAR := fun he => by
-      rw [he] at hw; exact Nat.lt_irrefl _ hw.2
-    cases hs : row.state with
-    | Closed => exact absurd (hcl hs).2.1 hwf
-    | Listen => exact absurd (hli hs).1 hwf
-    | _ => trivial
+  have hft := hbr.four h
   obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, a21, _, _, _,
     _, a26, _⟩ := hfr hft
   have hle : row.now.val ≤ now.val := h.row_now_le
@@ -264,10 +280,10 @@ theorem tick_ecn_shape_native_exact
     exact hold
   have release : (decide (rowI.send.max = rowI.send.una) && rowI.ecn.timer_hold) = true := by
     simp [sameFlight, held]
-  obtain ⟨row2, hstep, a', at', pt', wt', hack_s, hpers_s, hwt, hrow1⟩ := hcf rfl
+  obtain ⟨row2, hstep, a', at', pt', wt', hack_s, hpers_s, hwt, hrow1K, hrow1B⟩ := hcf rfl
   have hstep' : TcpLayerTopTimersTickRto.tickEcnRelease bR bM eR eM rowI now = ok row2 := by
     simpa only [hrtI, release, and_self, ↓reduceIte] using hstep
-  refine ⟨hft, rowI, row2, a', at', pt', wt', hk, hstep', hack_s, ?_, hwt, hrow1⟩
+  refine ⟨hft, rowI, row2, a', at', pt', wt', hk, hstep', hack_s, ?_, hwt, hrow1K, hrow1B⟩
   refine ⟨?_, ?_⟩
   · intro reached
     simpa only [ite_eq_left reached] using hpers_s
@@ -295,13 +311,22 @@ theorem tick_ecn_shape_native
       (pt' = seq.FAR ∧ TcpLayerNothingLeft.Stopped r2 ∨ pt' = r2.timers.persist) ∧
       wt'.val = min r2.timers.retransmit.val
         (min at'.val (min r2.timers.time_wait.val (min pt'.val r2.timers.idle.val))) ∧
-      row1 = { r2 with
-        incarnation.ack_owed := a',
-        incarnation.timers := { r2.timers with ack := at', persist := pt', wake := wt' } } := by
+      ((r2.timers.persist.val ≤ now.val ∧ r2.timers.persist.val < seq.FAR.val →
+          TcpEffect.probing
+            { r2 with incarnation.ack_owed := a', incarnation.timers := { r2.timers with ack := at' } } = false) →
+        row1 = { r2 with
+          incarnation.ack_owed := a',
+          incarnation.timers := { r2.timers with ack := at', persist := pt', wake := wt' } }) ∧
+      (r2.timers.persist.val ≤ now.val ∧ r2.timers.persist.val < seq.FAR.val →
+        TcpEffect.probing
+          { r2 with incarnation.ack_owed := a', incarnation.timers := { r2.timers with ack := at' } } = true →
+        TcpEffect.ProbingTail bR bM eR eM
+          { r2 with incarnation.ack_owed := a', incarnation.timers := { r2.timers with ack := at' } }
+          now row1) := by
   obtain ⟨four, idleRow, ready, ack, ackAt, persist, wake, kept, release, ackStep,
-    persistStep, wakeStep, settled⟩ := tick_ecn_shape_native_exact bR bM eR eM h hnow hbr hrun
+    persistStep, wakeStep, settled, probed⟩ := tick_ecn_shape_native_exact bR bM eR eM h hnow hbr hrun
   refine ⟨four, idleRow, ready, ack, ackAt, persist, wake, kept, release, ackStep, ?_,
-    wakeStep, settled⟩
+    wakeStep, settled, probed⟩
   rcases Classical.em _ with reached | notReached
   · exact Or.inl ⟨persistStep.1 reached, reached.2⟩
   · exact Or.inr (persistStep.2 notReached)
@@ -331,9 +356,18 @@ theorem tick_ecn_shape
       (pt' = seq.FAR ∧ TcpLayerNothingLeft.Stopped r2 ∨ pt' = r2.timers.persist) ∧
       wt'.val = min r2.timers.retransmit.val
         (min at'.val (min r2.timers.time_wait.val (min pt'.val r2.timers.idle.val))) ∧
-      row1 = { r2 with
-        incarnation.ack_owed := a',
-        incarnation.timers := { r2.timers with ack := at', persist := pt', wake := wt' } } := by
+      ((r2.timers.persist.val ≤ now.val ∧ r2.timers.persist.val < seq.FAR.val →
+          TcpEffect.probing
+            { r2 with incarnation.ack_owed := a', incarnation.timers := { r2.timers with ack := at' } } = false) →
+        row1 = { r2 with
+          incarnation.ack_owed := a',
+          incarnation.timers := { r2.timers with ack := at', persist := pt', wake := wt' } }) ∧
+      (r2.timers.persist.val ≤ now.val ∧ r2.timers.persist.val < seq.FAR.val →
+        TcpEffect.probing
+          { r2 with incarnation.ack_owed := a', incarnation.timers := { r2.timers with ack := at' } } = true →
+        TcpEffect.ProbingTail bR bM eR eM
+          { r2 with incarnation.ack_owed := a', incarnation.timers := { r2.timers with ack := at' } }
+          now row1) := by
   obtain ⟨hft, rowI, r2, ack, ackAt, persist, wake, kept, release, tail⟩ :=
     tick_ecn_shape_native bR bM eR eM h hnow hbr hrun
   have retrans := (idleKept_fields kept).retrans

@@ -18,6 +18,8 @@ import TcpLayer.Lemmas.Handshake.Reclaim.EndpointTraceUntimedAndNoPendingSnocRec
 import TcpLayer.Lemmas.Timers.AuxRfc.ValidTraceUntimedSnocCwndReduced
 import TcpLayer.Lemmas.Timers.IdleRestart.RestartAfterIdleFullFrame
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
+import TcpLayer.Lemmas.Data.Rfc.TimeoutSnoc
+import TcpLayer.Lemmas.Data.General.Go.React.Cong.NoPending
 import TcpLayer.Lemmas.Recoverable.ReportSound
 
 open Aeneas Aeneas.Std Result
@@ -74,8 +76,9 @@ theorem endpointTraceUntimed_snoc_idleRestart     {Secret M : Type} (cfgOf : Sec
      hLocAddr, hRetRoute, hSendData, hSendAfter, hFinAfter,
      hAbortCall, hRecvData, hAbortClose, hRefused, hCloseCall,
      hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer, hChallenge, hIsn⟩
+  have hnoOld := hno
   rcases hno with
-    ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
+    ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2, hNoProbe,
      hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
   refine ⟨?_, ?_⟩
   · refine ⟨?_, ?_, hCfgV, hTsEq, hvalid',
@@ -147,21 +150,9 @@ theorem endpointTraceUntimed_snoc_idleRestart     {Secret M : Type} (cfgOf : Sec
     -- R1Ok
     · exact r1Ok_snoc_nonSend cfg a tr e hne_sent hR1
     -- R2Ok
-    · exact hR2.snoc_nonSend hne_sent hNoR2
+    · exact hR2.snoc_nonSend hne_sent ⟨hNoR2, hNoProbe⟩
     -- TimeoutCloseOk
-    · intro i ti c hc hi
-      have hilt := lt_of_getElem?_snoc_ne_local hi (hne_cl ti c)
-      rw [List.getElem?_append_left hilt] at hi
-      rw [List.take_append_of_le_length (by omega)]
-      rcases hTimClose i ti c hc hi with ⟨j, te, y, r2, hir, hj, hrest⟩ | h2 | h3
-      · have hjlt : j < i := lt_of_inResponse hir
-        left
-        refine ⟨j, te, y, r2, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hilt],
-          by rwa [List.getElem?_append_left (by omega)], ?_⟩
-        rw [List.take_append_of_le_length (by omega)]
-        exact hrest
-      · exact Or.inr (Or.inl h2)
-      · exact Or.inr (Or.inr h3)
+    · exact TcpLayerTopDataRfc.timeoutCloseOk_snoc_nonClosed hTimClose hne_cl
     -- KeepAliveOk
     · exact forall_prefixes_snoc_local hKeepAlive trivial
     -- CongestionRecordsOk
@@ -259,7 +250,7 @@ theorem endpointTraceUntimed_snoc_idleRestart     {Secret M : Type} (cfgOf : Sec
         by rwa [List.take_append_of_le_length (by omega)]⟩
     -- CwndReducedOk
     · refine ⟨fun i ti cv0 pc hi hcv hlt hrec hect j y n hij hj hnsyn hnd hnp => ?_,
-        fun i ti hi hest hect hflight hprobe j y n hij hj hnsyn hnd hnp => ?_,
+        fun i ti hi hest hect hflight j y n hij hj hnsyn hnd hnp => ?_,
         fun i r m' pc hi hact hece hest hmay hect hcv hcwnd hred j s n hij hj hnsyn hnd hnp => ?_,
         fun i ti hi => ?_⟩
       · have hjlt := lt_of_getElem?_snoc_ne_local hj (hne_sent y n)
@@ -272,9 +263,9 @@ theorem endpointTraceUntimed_snoc_idleRestart     {Secret M : Type} (cfgOf : Sec
       · have hjlt := lt_of_getElem?_snoc_ne_local hj (hne_sent y n)
         have hilt : i < tr.length := by omega
         rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
-        rw [List.take_append_of_le_length (by omega)] at hest hect hflight hprobe
+        rw [List.take_append_of_le_length (by omega)] at hest hect hflight
         rw [List.take_append_of_le_length (by omega)] at hnd hnp
-        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect hflight hprobe j y n hij hj hnsyn hnd hnp
+        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect hflight j y n hij hj hnsyn hnd hnp
         exact ⟨k, tk, hik, hkj, by rwa [List.getElem?_append_left (by omega)]⟩
       · have hjlt := lt_of_getElem?_snoc_ne_local hj (hne_sent s n)
         have hilt : i < tr.length := by omega
@@ -652,32 +643,7 @@ theorem endpointTraceUntimed_snoc_idleRestart     {Secret M : Type} (cfgOf : Sec
     · exact forall_prefixes_snoc_local hLossDet trivial
     · exact forall_prefixes_snoc_local hSynReq trivial
     -- UserTimeoutOk
-    · refine ⟨fun i ti hi hexp => ?_, fun i ti hi hexp _ => ?_⟩
-      · have hilt := lt_of_getElem?_snoc_ne_local hi (hne_tim ti)
-        rw [List.getElem?_append_left hilt] at hi
-        rw [List.take_append_of_le_length (by omega)] at hexp
-        have hi2 : i + 2 < tr.length := hNoUtExp i ti hi hexp
-        refine ⟨fun _ => ?_, fun _ => ?_⟩
-        · obtain ⟨k, tk, hir, hk, hns⟩ := (hUserTim.1 i ti hi hexp).1 (by omega)
-          have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hklt],
-            by rwa [List.getElem?_append_left hklt],
-            fun j hij hjk y n => by rw [List.getElem?_append_left (by omega)]; exact hns j hij hjk y n⟩
-        · obtain ⟨k, tk, hir, hk⟩ := (hUserTim.1 i ti hi hexp).2 hi2
-          have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hklt],
-            by rwa [List.getElem?_append_left hklt]⟩
-      · have hilt := lt_of_getElem?_snoc_ne_local hi (hne_cl ti .timeout)
-        rw [List.getElem?_append_left hilt] at hi
-        rw [List.take_append_of_le_length (by omega)] at hexp
-        obtain ⟨k, tk, hk, hdisj⟩ := hNoUtClose i ti hi hexp
-        have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-        refine ⟨k, tk, by rwa [List.getElem?_append_left hklt], ?_⟩
-        rcases hdisj with hir | ⟨j, te, hji, hj, hir1, hir2⟩
-        · exact Or.inl (by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hklt])
-        · exact Or.inr ⟨j, te, hji, by rwa [List.getElem?_append_left (by omega)],
-            by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hilt],
-            by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hklt]⟩
+    · exact TcpLayerTopDataRfc.userTimeoutOk_snoc hUserTim hnoOld
     -- ReportSoundOk
     · intro i ti r hi
       have hilt := lt_of_getElem?_snoc_ne_local hi (fun h => by cases h)
@@ -688,101 +654,7 @@ theorem endpointTraceUntimed_snoc_idleRestart     {Secret M : Type} (cfgOf : Sec
     · exact hChallenge.snoc_nonReceive hne_recv
     · exact ⟨hIsn.1.snoc_nonSend hne_sent, hIsn.2.snoc (fun _ same => nomatch same)⟩
   -- Part 2: NoPendingEndpointObligations
-  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · intro i r m' hi hact
-      have hilt := lt_of_getElem?_snoc_ne_local hi (hne_recv r m')
-      rw [List.getElem?_append_left hilt] at hi
-      have := hNoReset i r m' hi hact; simp only [List.length_append, List.length_singleton]; omega
-    · intro i ti cl hi hfin
-      have hilt := lt_of_getElem?_snoc_ne_local hi (hne_cl ti cl)
-      rw [List.getElem?_append_left hilt] at hi
-      have := hNoClosed i ti cl hi hfin; simp only [List.length_append, List.length_singleton]; omega
-    · intro i r m' hi hact
-      dsimp only
-      intro hest hfin uOff huo hcu hup
-      have hilt := lt_of_getElem?_snoc_ne_local hi (hne_recv r m')
-      rw [List.getElem?_append_left hilt] at hi
-      rw [List.take_append_of_le_length (by omega)] at hest hfin huo hcu hup ⊢
-      obtain ⟨k, tk, n, hik, hkre, hk, hn⟩ := hNoUrg i r m' hi hact hest hfin uOff huo hcu hup
-      have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.idleRestart t cv]) i :=
-        reactionEnd_le_snoc tr (.idleRestart t cv) hilt
-      exact ⟨k, tk, n, hik, by omega, by rwa [List.getElem?_append_left hklt], hn⟩
-    · intro i ti ie hi hsoft hinf hron
-      have hilt := lt_of_getElem?_snoc_ne_local hi (hne_icmp ti ie)
-      rw [List.getElem?_append_left hilt] at hi
-      rw [List.take_append_of_le_length (by omega)] at hinf hron
-      have := hNoIcmp i ti ie hi hsoft hinf hron; simp only [List.length_append, List.length_singleton]; omega
-    · intro i ti hi hlv hph
-      have hilt := lt_of_getElem?_snoc_ne_local hi (hne_user ti .close)
-      rw [List.getElem?_append_left hilt] at hi
-      rw [List.take_append_of_le_length (by omega)] at hlv hph ⊢
-      obtain ⟨h1, h2⟩ := hNoClose i ti hi hlv hph
-      simp only [List.length_append, List.length_singleton]
-      exact ⟨by omega, fun hq => by have := h2 hq; omega⟩
-    · intro i ti hi y heo r2 hr2 hreach hpa
-      have hilt := lt_of_getElem?_snoc_ne_local hi (hne_tim ti)
-      rw [List.getElem?_append_left hilt] at hi
-      rw [List.take_append_of_le_length (by omega)] at heo hr2 hreach hpa
-      have := hNoR2 i ti hi y heo r2 hr2 hreach hpa; simp only [List.length_append, List.length_singleton]; omega
-    · intro i ti y hi hep
-      have hilt := lt_of_getElem?_snoc_ne_local hi (hne_loss ti y)
-      rw [List.getElem?_append_left hilt] at hi
-      rw [List.take_append_of_le_length (by omega)] at hep ⊢
-      obtain ⟨k, tk, cv0, hik, hkre, hk, hle⟩ := hNoLoss1 i ti y hi hep
-      have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.idleRestart t cv]) i :=
-        reactionEnd_le_snoc tr (.idleRestart t cv) hilt
-      exact ⟨k, tk, cv0, hik, by omega, by rwa [List.getElem?_append_left hklt], hle⟩
-    · intro i r m' hi hrep
-      have hilt := lt_of_getElem?_snoc_ne_local hi (hne_recv r m')
-      rw [List.getElem?_append_left hilt] at hi
-      rw [List.take_append_of_le_length (by omega)] at hrep
-      obtain ⟨k, tk, cv0, hik, hkre, hk, hle⟩ := hNoRepairs i r m' hi hrep
-      have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.idleRestart t cv]) i :=
-        reactionEnd_le_snoc tr (.idleRestart t cv) hilt
-      exact ⟨k, tk, cv0, hik, by omega, by rwa [List.getElem?_append_left hklt], hle⟩
-    · intro i ti y hi
-      dsimp only
-      intro hdisj
-      have hilt := lt_of_getElem?_snoc_ne_local hi (hne_loss ti y)
-      rw [List.getElem?_append_left hilt] at hi
-      rw [List.take_append_of_le_length (by omega)] at hdisj ⊢
-      obtain ⟨k, tk, cv0, pc, hik, hkre, hk, hpc, h1, h2, h3, h4⟩ := hNoLoss2 i ti y hi hdisj
-      have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.idleRestart t cv]) i :=
-        reactionEnd_le_snoc tr (.idleRestart t cv) hilt
-      exact ⟨k, tk, cv0, pc, hik, by omega, by rwa [List.getElem?_append_left hklt], hpc, h1, h2, h3, h4⟩
-    · intro i j s n r m' hij hi hj hck hss honce hout hsampling
-      have hjlt := lt_of_getElem?_snoc_ne_local hj (hne_recv r m')
-      have hilt : i < tr.length := by omega
-      rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
-      rw [List.take_append_of_le_length (by omega)] at hss honce
-      rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)] at hout
-      have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, rv, hk⟩ := hNoRtt i j s n r m' hij hi hj hck hss honce hout hsamp
-      have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      have hre_le : reactionEnd tr j ≤ reactionEnd (tr ++ [Entry.idleRestart t cv]) j :=
-        reactionEnd_le_snoc tr (.idleRestart t cv) hjlt
-      exact ⟨k, hik, by omega, tk, rv, by rwa [List.getElem?_append_left hklt]⟩
-    · intro i ti hi hexp
-      have hilt := lt_of_getElem?_snoc_ne_local hi (hne_tim ti)
-      rw [List.getElem?_append_left hilt] at hi
-      rw [List.take_append_of_le_length (by omega)] at hexp
-      have := hNoUtExp i ti hi hexp; simp only [List.length_append, List.length_singleton]; omega
-    · intro i ti hi hexp
-      have hilt := lt_of_getElem?_snoc_ne_local hi (hne_cl ti .timeout)
-      rw [List.getElem?_append_left hilt] at hi
-      rw [List.take_append_of_le_length (by omega)] at hexp
-      obtain ⟨k, tk, hk, hdisj⟩ := hNoUtClose i ti hi hexp
-      have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      refine ⟨k, tk, by rwa [List.getElem?_append_left hklt], ?_⟩
-      rcases hdisj with hir | ⟨j, te, hji, hj, hir1, hir2⟩
-      · exact Or.inl (by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hklt])
-      · exact Or.inr ⟨j, te, hji, by rwa [List.getElem?_append_left (by omega)],
-          by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hilt],
-          by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hklt]⟩
+  · exact TcpLayerTopDataGeneralGoReactCong.noPending_snoc_reaction hnoOld hre_react
 
 end EndpointTracePreservation
 

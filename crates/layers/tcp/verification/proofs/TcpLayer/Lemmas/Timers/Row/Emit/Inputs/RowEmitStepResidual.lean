@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Tick.Reads
+import TcpLayer.Lemmas.Timers.Waits
 import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
@@ -151,6 +152,13 @@ structure RowEmitStepResidual
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
     ∀ f : Fld, f.Touched emitChangedParts emitBaseKeptObs = true →
       f.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2
+  /-- A segment before SND.UNA goes only after our SYN was acknowledged. -/
+  below_past : s'.built.plan.seq.val < row.send.una.val → row.send.iss.val < row.send.una.val
+  /-- The segment is a probe of a closed window in the log exactly when it goes before SND.UNA with nothing in it,
+  while something waits behind the closed window. -/
+  window_probe : isWindowProbe inc.agreed (entries inc.log) seg = true ↔
+    (s'.built.plan.seq.val < row.send.una.val ∧ s'.built.plan.text = 0#u64 ∧ (s'.built.plan.flags &&& arrive.FIN) = 0#u8) ∧
+      row.send.window = 0#u64 ∧ TcpLayerTopTimersWaits.Waits row
   post_slot :
     let nm := slotRecordId at_ row
     let loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg

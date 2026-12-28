@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.RetransAllowed
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Deferred.UnblockedStep
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Plan.PlanNeNothingOfUnsentPos
@@ -99,11 +100,7 @@ theorem quietRowWf_mono {Bf Rn : Type}
     {lwE : PoolProofs.Lawful eR eM} {c1 c2 : U64} {row : conn.Conn Bf Rn}
     (hwf : QuietRowWf lwE c1 row) (hle : c1.val ≤ c2.val) :
     QuietRowWf lwE c2 row :=
-  ⟨⟨hwf.burst.ka_ms_ok, hwf.burst.ut_ms_ok, hwf.burst.idle_off_iff, hwf.burst.idle_off_ka,
-    hwf.burst.closed_wake, hwf.burst.listen_wake, hwf.burst.idle_exact, fun hft => by
-      obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf.burst.ft hft
-      exact ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, le_trans a10 hle, a11, a12, a13⟩,
-    le_trans hwf.burst.now_le hle, hwf.burst.rto_cap, hwf.burst.syn_unheld⟩,
+  ⟨burstRowWf_mono hwf.burst hle,
    hwf.live_no_reset, hwf.tw_only, hwf.wake_eq, hwf.idle_exact, hwf.send_mss_le, hwf.tw_sent,
    hwf.native_limits, hwf.waits_open, hwf.syn_una⟩
 
@@ -162,20 +159,11 @@ theorem idle_due_false_gt {B E : Type}
     change now.val < idle.val
     rw [idleVal, kaVal, utVal]
     exact lt_min hka_gt hut_gt
-  have hka_step_gt : ∀ (c0 c1 : conn.Conn B E) (b4 : Bool),
+  have hka_step_gt : ∀ (c1 : conn.Conn B E) (b4 : Bool),
       seq.reached row.incarnation.keep_alive_at now = ok b4 →
-      (if b4 = true then alive.Conn.keep_alive_due iR iM eR eM c0 now else ok (false, c0)) = ok (false, c1) →
-      c0.incarnation.state = row.incarnation.state → c0.now = row.now → c0.owes = row.owes → c0.reset = row.reset →
-      c0.incarnation.send = row.incarnation.send → c0.incarnation.rtt = row.incarnation.rtt → c0.incarnation.rtt_config = row.incarnation.rtt_config → c0.incarnation.agreed = row.incarnation.agreed →
-      c0.incarnation.timers = row.incarnation.timers → c0.reopen = row.reopen →
-      c0.settings.keep_alive_ms = row.settings.keep_alive_ms → c0.settings.user_timeout_ms = row.settings.user_timeout_ms →
-      c0.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms →
-      c0.incarnation.keep_alive_from = row.incarnation.keep_alive_from → c0.incarnation.keep_alive_owed = row.incarnation.keep_alive_owed →
-      c0.incarnation.probes_unanswered = row.incarnation.probes_unanswered → c0.incarnation.probe_answered = row.incarnation.probe_answered →
-      c0.incarnation.last_heard = row.incarnation.last_heard →
-      c0.incarnation.last_keep_alive = row.incarnation.last_keep_alive →
-      QuietKeepAliveStep row c0 c1 now := by
-    intro c0 c1 b4 hb4 hc1 hs hn ho hr hsn hrtt hrc hag htm hreo hkm hum hki hkf hko hpu hpa hlh hlka
+      (if b4 = true then alive.Conn.keep_alive_due iR iM eR eM row now else ok (false, row)) = ok (false, c1) →
+      QuietKeepAliveStep row c1 now := by
+    intro c1 b4 hb4 hc1
     cases b4 with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at hc1
@@ -188,42 +176,25 @@ theorem idle_due_false_gt {B E : Type}
         · omega
         · have hle : row.incarnation.keep_alive_at.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
           omega
-      have hka_gt_c0 : now.val < kaDeadline c0 := by
-        have hkeq : kaDeadline c0 = kaDeadline row := by
-          unfold kaDeadline keepAliveDeadline
-          simp only [conn.Conn.keep_alive_ms, conn.Conn.state, conn.Conn.send, conn.Conn.keep_alive_owed,
-            conn.Conn.keep_alive_from, conn.Conn.last_heard, conn.Conn.probes_unanswered,
-            conn.Conn.last_keep_alive, conn.Conn.rtt]
-          rw [hkm, hs, hsn, hko, hkf, hpu, hrtt, hlka, hlh, hki]
-        rw [hkeq]
+      have ahead : now.val < kaDeadline row := by
         cases hi : row.incarnation.idle with
         | Off =>
           unfold kaDeadline keepAliveDeadline; simp [hidle_off hi, hnow_lt]
         | On => rw [← (hie.2.2 hi).1]; exact hgt_ka
-      exact ⟨hka_gt_c0, hs, hn, ho, hr, hsn, hrtt, hrc, hag,
-        by rw [htm], Or.inr (by rw [htm]), by rw [htm], by rw [htm],
-        hreo, hkm, hum, hpu, hpa, hlh, rfl, by rw [hkf]⟩
+      exact ⟨ahead, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, .inr rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, le_rfl⟩
     | true =>
       simp only [↓reduceIte] at hc1
-      match (TcpEffect.keep_alive_due_effect iR iM eR eM c0 now (false, c1)).mp hc1 with
+      match (TcpEffect.keep_alive_due_effect iR iM eR eM row now (false, c1)).mp hc1 with
       | .owed .. =>
-        refine ⟨by unfold kaDeadline keepAliveDeadline; simp [hnow_lt],
-          hs, hn, ho, hr, hsn, hrtt, hrc, hag,
-          by rw [htm], Or.inr (by rw [htm]), by rw [htm], by rw [htm],
-          hreo, hkm, hum, hpu, hpa, hlh, rfl, by rw [hkf]⟩
+        exact ⟨by unfold kaDeadline keepAliveDeadline; simp [hnow_lt], rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          .inr rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, le_rfl⟩
       | .owedAck .. =>
-        refine ⟨by unfold kaDeadline keepAliveDeadline TcpEffect.owedAckRow; simp [hnow_lt],
-          hs, hn, ho, hr, hsn, hrtt, hrc, hag,
-          by unfold TcpEffect.owedAckRow; rw [htm], Or.inl rfl,
-          by unfold TcpEffect.owedAckRow; rw [htm], by unfold TcpEffect.owedAckRow; rw [htm],
-          hreo, hkm, hum, hpu, hpa, hlh, rfl, by unfold TcpEffect.owedAckRow; rw [hkf]⟩
+        exact ⟨by unfold kaDeadline keepAliveDeadline TcpEffect.owedAckRow; simp [hnow_lt], rfl, rfl, rfl, rfl, rfl, rfl,
+          rfl, rfl, rfl, .inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, le_rfl⟩
       | .restart .. =>
-        have hka_gt : now.val < kaDeadline ({ c0 with incarnation.keep_alive_from := now } : conn.Conn B E) := by
+        have hka_gt : now.val < kaDeadline ({ row with incarnation.keep_alive_from := now } : conn.Conn B E) := by
           unfold kaDeadline keepAliveDeadline
-          simp only [conn.Conn.keep_alive_ms, conn.Conn.state, conn.Conn.send, conn.Conn.keep_alive_owed,
-            conn.Conn.keep_alive_from, conn.Conn.last_heard, conn.Conn.probes_unanswered,
-            conn.Conn.last_keep_alive, conn.Conn.rtt]
-          rw [hkm, hs, hsn, hko, hrtt]
+          dsimp only
           have later (limit : Nat) : now.val < min (now.val + TcpEffect.fullMs limit) seq.FAR.val :=
             lt_min (Nat.lt_add_of_pos_right (Nat.succ_pos _)) hnow_lt
           split_ifs
@@ -251,9 +222,8 @@ theorem idle_due_false_gt {B E : Type}
             exacts [absurd ht.2 (lt_irrefl _), past (max_le_iff.mp ht.1).2 (max_lt_iff.mp ht.2).2, past ht.1 ht.2,
               past (max_le_iff.mp (max_le_iff.mp ht.1).1).2 (max_lt_iff.mp (max_lt_iff.mp ht.2).1).2,
               past (max_le_iff.mp ht.1).1 (max_lt_iff.mp ht.2).1]
-        exact ⟨hka_gt, hs, hn, ho, hr, hsn, hrtt, hrc, hag,
-          by rw [htm], Or.inr (by rw [htm]), by rw [htm], by rw [htm],
-          hreo, hkm, hum, hpu, hpa, hlh, rfl, hle_kf⟩
+        exact ⟨hka_gt, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, .inr rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          hle_kf⟩
   have rearm_steps : ∀ (c0 c2 : conn.Conn B E), TcpEffect.IdleDueRearm iR iM eR eM c0 now (false, c2) →
       ∃ b4 c1, seq.reached c0.incarnation.keep_alive_at now = ok b4 ∧
         (if b4 = true then alive.Conn.keep_alive_due iR iM eR eM c0 now else ok (false, c0)) = ok (false, c1) ∧
@@ -275,15 +245,16 @@ theorem idle_due_false_gt {B E : Type}
     exact ⟨hgt, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl⟩
   | answered _ _ _ answered rearm =>
     obtain ⟨b4, c1, hb4, hc1, hc2⟩ := rearm_steps _ _ rearm
-    have hka_p := hka_step_gt row c1 b4 hb4 hc1
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    have hka_p := hka_step_gt c1 b4 hb4 hc1
     have hut_gt : now.val < userTimeoutDeadline c1 := by
+      have marked := (TcpEffect.resendAnswered_frame hka_p.probe_answered hka_p.send).trans
+        answered.2.1
       have different : (row.incarnation.send.una == row.incarnation.send.iss) = false :=
         beq_eq_false_iff_ne.mpr fun same => answered.2.2.ne (congrArg UScalar.val same.symm)
       cases state : row.incarnation.state <;>
-        simpa [userTimeoutDeadline, conn.Conn.state, conn.Conn.send, conn.Conn.probe_answered,
+        simpa [userTimeoutDeadline, conn.Conn.state, conn.Conn.send,
           conn.Conn.user_timeout_ms, hka_p.user_timeout_ms, hka_p.state, hka_p.send,
-          hka_p.probe_answered, answered.1, answered.2.1, different, state] using hnow_lt
+          marked, answered.1, different, state] using hnow_lt
     exact harm_gt c1 self1 hc2 hka_p.deadline_gt hut_gt hka_p.state hka_p.now hka_p.owes hka_p.reset
       hka_p.send hka_p.rtt hka_p.rtt_config hka_p.agreed
       hka_p.timers_retransmit hka_p.timers_ack hka_p.timers_time_wait hka_p.timers_persist
@@ -291,8 +262,7 @@ theorem idle_due_false_gt {B E : Type}
   | rearm _ hb2 hb3 _ rearm =>
     obtain ⟨b4, c1, hb4, hc1, hc2⟩ := rearm_steps _ _ rearm
     obtain ⟨hka1, hs1, hn1, ho1, hr1, hsn1, hrtt1, hrc1, hag1, htr1, hta1, htt1, htp1, hreo1,
-      hkm1, hum1, hpu1, hpa1, -, hos1, hkf1⟩ := hka_step_gt row c1 b4 hb4 hc1
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      hkm1, hum1, hpu1, hpa1, -, retrans, hkf1⟩ := hka_step_gt c1 b4 hb4 hc1
     have hgt_ut_row : now.val < row.incarnation.user_timeout_at.val := by
       rw [TcpLayerTier1.reached_eq_le_lt] at hb2
       have hf := ok_inj hb2
@@ -331,24 +301,25 @@ theorem idle_due_false_gt {B E : Type}
     have hwaits1 : TcpEffect.resendUntil c1 = TcpEffect.resendUntil row ∧
         TcpEffect.undelivered c1 = TcpEffect.undelivered row ∧
         TcpEffect.undeliveredSince c1 = TcpEffect.undeliveredSince row ∧
+        TcpEffect.probing c1 = TcpEffect.probing row ∧
         c1.incarnation.idle_timeout_from = row.incarnation.idle_timeout_from := by
       cases b4 with
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at hc1
         obtain rfl := (Prod.mk.inj (ok_inj hc1)).2
-        exact ⟨rfl, rfl, rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl, rfl, rfl⟩
       | true =>
         simp only [↓reduceIte] at hc1
         match (TcpEffect.keep_alive_due_effect iR iM eR eM row now (false, c1)).mp hc1 with
-        | .owed .. | .owedAck .. | .restart .. => exact ⟨rfl, rfl, rfl, rfl⟩
+        | .owed .. | .owedAck .. | .restart .. => exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     have hut_gt : now.val < userTimeoutDeadline c1 := by
       have hut_ge_row : userTimeoutDeadline row ≤ userTimeoutDeadline c1 := by
         unfold userTimeoutDeadline
         dsimp only [conn.Conn.state, conn.Conn.send, conn.Conn.probe_answered, conn.Conn.retrans,
           conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered,
-          conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt]
-        simp only [hum1, hs1, hsn1, hpa1, hos1, hkm1, hpu1, hrtt1, hho1,
-          hop_rt1.2, hwaits1.1, hwaits1.2.1, hwaits1.2.2.1, hwaits1.2.2.2, hleft1]
+          conn.Conn.keep_alive_from, conn.Conn.rtt]
+        simp only [hum1, hs1, hsn1, TcpEffect.resendAnswered_frame hpa1 hsn1, retrans, hkm1, hpu1, hrtt1, hho1,
+          hwaits1.1, hwaits1.2.1, hwaits1.2.2.1, hwaits1.2.2.2.1, hwaits1.2.2.2.2, hleft1]
         split_ifs <;> first
           | exact le_rfl
           | exact max_le_max le_rfl (min_le_min (Nat.add_le_add_right hkf1 _) le_rfl)
@@ -468,6 +439,7 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
     all_goals
       split at hplan
       · simp only [lift, bind_ok] at hplan
+        obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
         split at hplan
         · obtain ⟨allow, _, hplan⟩ := bind_ok_inv hplan
           cases allow with

@@ -5,6 +5,7 @@ import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Inv.TopInv.HoldLater
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
+import TcpLayer.Lemmas.Timers.Plan.StampSpent
 import TcpLayer.Lemmas.Timers.Waits
 
 /-! # Where `hold` leaves the persist timer of a row that waits
@@ -35,10 +36,29 @@ def PersistLeft (row : conn.Conn B E) (now after : U64) : Prop :=
 
 private theorem holdTimers_le (row : conn.Conn B E) (room now : U64) :
     (TcpEffect.holdTimers row room now).persist.val ≤ row.incarnation.timers.persist.val := by
-  unfold TcpEffect.holdTimers
-  dsimp only
-  repeat' split
-  all_goals first | exact le_rfl | exact Nat.le_of_lt (by assumption)
+  rcases TcpEffect.holdTimers_cases row room now with same | ⟨next, sooner⟩
+  · rw [same]
+  · rw [next]
+    exact Nat.le_of_lt sooner
+
+private theorem le_holdTimers (row : conn.Conn B E) (room now : U64) :
+    min row.incarnation.timers.persist.val (now.val + 1) ≤ (TcpEffect.holdTimers row room now).persist.val := by
+  rcases TcpEffect.holdTimers_cases row room now with same | ⟨next, -⟩
+  · rw [same]
+    exact Nat.min_le_left _ _
+  · rw [next, Library.u64_saturating_add_val]
+    exact min_le_min_right _ (by scalar_tac)
+
+/-- With room for the largest segment nothing is tried again in the next millisecond. -/
+private theorem holdTimers_whole {row : conn.Conn B E} {room now : U64} (whole : 2147483647 ≤ room.val)
+    (mss : row.incarnation.agreed.send_mss.val ≤ 65535) : TcpEffect.holdTimers row room now = row.incarnation.timers := by
+  refine ite_eq_right fun retried => ?_
+  rcases Bool.or_eq_true_iff.mp (Bool.and_eq_true_iff.mp retried).2 with none_ | small
+  · have := congrArg UScalar.val (of_decide_eq_true none_)
+    have zero : (0#u64 : U64).val = 0 := rfl
+    omega
+  · have small : room.val < row.incarnation.agreed.send_mss.val := of_decide_eq_true small
+    omega
 
 theorem persistLeft_of_arm {row armed : conn.Conn B E} {now : U64}
     (run : output.Conn.arm_persist iR iM eR eM row now = ok armed)
@@ -111,5 +131,50 @@ theorem persistLeft_of_hold {row after : conn.Conn B E} {now : U64}
     obtain rfl := Library.ok_inj settled
     exact (persistLeft_of_arm armed idle waits).imp sooner.trans fun late =>
       ⟨late.1, sooner.trans ∘ late.2⟩
+
+/-- While the row probes a closed window and its timer has not run out, `arm_persist` only starts a timer that stood
+still. -/
+private theorem persist_of_arm_probing {row armed : conn.Conn B E} {now : U64}
+    (run : output.Conn.arm_persist iR iM eR eM row now = ok armed) (probing : TcpEffect.probing row = true)
+    (waits : ¬ PersistOver row now) :
+    ∃ at_, armed = TcpEffect.withPersist row at_ ∧
+      (at_ = row.incarnation.timers.persist ∧ row.incarnation.timers.persist ≠ seq.FAR ∨
+        row.incarnation.timers.persist = seq.FAR ∧ at_ = core.num.U64.saturating_add now (TcpEffect.rtoMs row)) := by
+  obtain ⟨window, idle, -, some_⟩ := TcpEffect.probing_iff.mp probing
+  have early {due : Bool} (read : seq.reached row.incarnation.timers.persist now = ok due) : due = false := by
+    rw [TcpLayerTier1.seq_reached_eq] at read
+    exact (Library.ok_inj read).symm.trans (decide_eq_false waits)
+  cases (TcpEffect.arm_persist_effect iR iM eR eM row now armed).mp run with
+  | outstanding unacked => exact absurd idle unacked
+  | cleared_empty _ read none_ =>
+    obtain rfl := Library.ok_inj ((conn.Conn.unsent_eq iR iM eR eM row).symm.trans read)
+    cases none_.symm.trans some_
+  | ecn_hold _ _ _ due => cases early due
+  | armed _ _ _ due _ arms delay =>
+    obtain ⟨rto⟩ := (TcpEffect.persist_ms_effect iR iM eR eM row _).mp delay
+    obtain rfl := Library.ok_inj ((TcpEffect.rto_ms_eq iR iM eR eM row).symm.trans rto)
+    exact ⟨_, rfl, .inr ⟨of_decide_eq_true ((Bool.or_eq_true_iff.mp arms).resolve_right (by simp [early due])),
+      by simp [TcpEffect.persistMsOf, window]⟩⟩
+  | kept _ _ _ _ _ stays => exact ⟨_, rfl, .inl ⟨rfl, of_decide_eq_false (Bool.or_eq_false_iff.mp stays).1⟩⟩
+
+/-- `arm_persist` leaves the timer of a row that probes at `armed`. `hold` leaves it there, or brings it forward, which
+it does not in a new millisecond. -/
+theorem persist_of_hold_probing {row after : conn.Conn B E} {now : U64}
+    (run : output.Conn.hold iR iM eR eM row now = ok after) (probing : TcpEffect.probing row = true)
+    (waits : ¬ PersistOver row now) (mss : row.incarnation.agreed.send_mss.val ≤ 65535) :
+    ∃ armed, (armed = row.incarnation.timers.persist ∧ row.incarnation.timers.persist ≠ seq.FAR ∨
+        row.incarnation.timers.persist = seq.FAR ∧ armed = core.num.U64.saturating_add now (TcpEffect.rtoMs row)) ∧
+      after.incarnation.timers.persist.val ≤ armed.val ∧
+      min armed.val (now.val + 1) ≤ after.incarnation.timers.persist.val ∧
+      (row.incarnation.send_cold.ts_bytes_at.val < row.now.val → after.incarnation.timers.persist = armed) := by
+  cases (TcpEffect.hold_effect iR iM eR eM row now after).mp run with
+  | @mk self1 room _ armed room_ok settled =>
+    rw [TcpEffect.settle_eq] at settled
+    obtain rfl := Library.ok_inj settled
+    obtain ⟨at_, rfl, arms⟩ := persist_of_arm_probing armed probing waits
+    exact ⟨at_, arms, holdTimers_le _ room now, le_holdTimers (TcpEffect.withPersist row at_) room now, fun new =>
+      congrArg conn.Timers.persist (holdTimers_whole (row := TcpEffect.withPersist row at_)
+        (TcpLayerTopTimersPlan.room_of_new (row := TcpEffect.withPersist row at_) new
+          ((TcpEffect.ts_byte_room_effect iR iM eR eM _ room).mp room_ok)) mss)⟩
 
 end TcpLayerTopTimersEmitRow

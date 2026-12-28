@@ -22,7 +22,7 @@ import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 import TcpLayer.Lemmas.Timers.Burst.Sent.ColdTail
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk.Cursor
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
@@ -42,30 +42,6 @@ namespace TcpLayerTopTimersBurstSent
 
 /-! # TcpLayerTopTimersBurstSent: the burst, the cursor, the FIN frame and the retransmit timer after sent -/
 
-/-- A send consumes an ordinary burst component (`rowBurstLt`), or commits a path repair
-with no ordinary component grown (`SentRowProgress.pathRepair`). -/
-theorem sent_row_progress {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (now : U64) (c c1 : conn.Conn B E) (built : output.Built)
-    (hnext_lt : c.incarnation.send.next.val < seq.LIMIT.val)
-    (hmax_lt : c.incarnation.send.max.val < seq.LIMIT.val)
-    (_hiss_una : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
-    (hiss_next : c.incarnation.send.iss.val ≤ c.incarnation.send.next.val)
-    (hnext_max : c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
-    (huna_max : c.incarnation.send.una.val ≤ c.incarnation.send.max.val)
-    (hrto : 1000 ≤ c.incarnation.rtt.rto.val)
-    (hka_ms : c.incarnation.state ≠ .TimeWait → c.settings.keep_alive_ms = seq.FAR ∨ 1 ≤ c.settings.keep_alive_ms.val)
-    (hut_ms : c.incarnation.state ≠ .TimeWait → c.settings.user_timeout_ms = seq.FAR ∨ 1 ≤ c.settings.user_timeout_ms.val)
-    (hidle : IdleDeadlineOk c)
-    (armed : QuietClocks c)
-    (hpf : PlanFacts c built.plan)
-    (hno_fin : c.incarnation.state = .SynReceived → c.incarnation.send.fin = .None → (built.plan.flags &&& arrive.FIN) = 0#u8)
-    (h : output.Conn.sent iR iM eR eM c built now = ok c1) :
-    SentRowProgress now c c1 built.plan := by
-  exact (sent_walk iR iM eR eM now c c1 built h).2 hnext_lt hmax_lt _hiss_una hiss_next hnext_max
-    huna_max hrto hka_ms hut_ms hidle armed hpf hno_fin
-
 /-- The actual sent callback retains its initial-window counter through
 text housekeeping, SYN/FIN handling, idle arming and the final row write. -/
 theorem sent_initial_count {B E : Type}
@@ -82,7 +58,7 @@ theorem sent_initial_count {B E : Type}
             else c.incarnation.send_cold.iw_sent
           else c.incarnation.send_cold.iw_sent
         else c.incarnation.send_cold.iw_sent := by
-  obtain ⟨endSeq, cursor, _, count, _⟩ := (sent_walk iR iM eR eM now c c1 built run).1
+  obtain ⟨endSeq, cursor, _, count, _⟩ := sent_walk iR iM eR eM now c c1 built run
   exact ⟨endSeq, cursor, count rto_lower⟩
 
 #print axioms sent_initial_count
@@ -96,7 +72,7 @@ theorem sent_established_fin_frame {B E : Type}
     (run : output.Conn.sent iR iM eR eM c built now = ok c1)
     (rtoLower : 1000 ≤ c.incarnation.rtt.rto.val) (established : c1.incarnation.state = .Established) :
     c.incarnation.state = .Established ∧ c1.incarnation.send.fin = c.incarnation.send.fin := by
-  obtain ⟨_, _, _, _, frame, _⟩ := (sent_walk iR iM eR eM now c c1 built run).1
+  obtain ⟨_, _, _, _, frame, _⟩ := sent_walk iR iM eR eM now c c1 built run
   exact frame rtoLower established
 
 #print axioms sent_established_fin_frame
@@ -115,7 +91,7 @@ theorem sent_fin_leaves_synReceived {B E : Type}
     (rtoLower : 1000 ≤ c.incarnation.rtt.rto.val) (synRecv : c.incarnation.state = .SynReceived)
     (finBit : (((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true) :
     c1.incarnation.state = .FinWait1 := by
-  obtain ⟨_, _, _, _, _, leaves⟩ := (sent_walk iR iM eR eM now c c1 built run).1
+  obtain ⟨_, _, _, _, _, leaves⟩ := sent_walk iR iM eR eM now c c1 built run
   exact leaves rtoLower synRecv finBit
 
 #print axioms sent_fin_leaves_synReceived
@@ -129,7 +105,7 @@ theorem sent_cursor {B E : Type}
     (now : U64) (c c1 : conn.Conn B E) (built : output.Built)
     (h : output.Conn.sent iR iM eR eM c built now = ok c1) :
     ∃ endSeq : U64, SentCursor c built.plan c1 endSeq := by
-  obtain ⟨endSeq, cursor, _⟩ := (sent_walk iR iM eR eM now c c1 built h).1
+  obtain ⟨endSeq, cursor, _⟩ := sent_walk iR iM eR eM now c c1 built h
   exact ⟨endSeq, cursor⟩
 
 /-- A send cannot advance the cursor beyond the end of the flight. -/
@@ -147,8 +123,8 @@ theorem sent_next_le_max {B E : Type}
   · exact bound.trans (Nat.le_max_right _ _)
   · exact Nat.max_le.mpr ⟨Nat.le_max_left _ _, bound.trans (Nat.le_max_right _ _)⟩
 
-/-- A successful send retains its retransmission timer or allocates the actual RTO
-at this clock. A sequence-occupying send with a FAR timer allocates a deadline
+/-- A successful send retains its retransmission timer, allocates the actual RTO
+at this clock, or stops the timer on the first probe of a closed window. A sequence-occupying send with a FAR timer allocates a deadline
 when ECN is not holding the timer. -/
 theorem sent_retransmit_timer {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -158,10 +134,12 @@ theorem sent_retransmit_timer {B E : Type}
     (h : output.Conn.sent iR iM eR eM c built now = ok c1) :
     ∃ endSeq : U64, SentCursor c built.plan c1 endSeq ∧
       (c1.incarnation.timers.retransmit = c.incarnation.timers.retransmit ∨
-        c1.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max) ∧
+        c1.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max ∨
+          SentStopsTimer c built.plan c1) ∧
       (endSeq ≠ built.plan.seq → c.incarnation.timers.retransmit = seq.FAR →
         c.ecn.timer_hold = false →
-        c1.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max) ∧
+        c1.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max ∨
+          SentStopsTimer c built.plan c1) ∧
       (c.ecn.timer_hold = true → c.timers.retransmit.val ≤ c1.timers.retransmit.val) ∧
       (c.incarnation.timers.retransmit ≠ seq.FAR →
           c.incarnation.timers.retransmit.val ≤ c1.incarnation.timers.retransmit.val) ∧
@@ -172,7 +150,7 @@ theorem sent_retransmit_timer {B E : Type}
           c1.incarnation.timers.retransmit ≠ seq.FAR →
           min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max ≤
             c1.incarnation.timers.retransmit.val) := by
-  obtain ⟨endSeq, cursor, timer, _⟩ := (sent_walk iR iM eR eM now c c1 built h).1
+  obtain ⟨endSeq, cursor, timer, _⟩ := sent_walk iR iM eR eM now c c1 built h
   exact ⟨endSeq, cursor, (timer hrto).2⟩
 
 /-- Sending the head SYN sets or extends the timer through one record RTO. -/
@@ -205,7 +183,8 @@ theorem sent_syn_deadline {B E Message : Type}
   omega
 
 /-- A send with a retransmission obligation has a finite timer, a newly
-saturated deadline, or a retained saturated pacing hold. -/
+saturated deadline, a retained saturated pacing hold, or a timer the first probe of a closed
+window stopped. -/
 theorem sent_retransmit_armed {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -217,8 +196,9 @@ theorem sent_retransmit_armed {B E : Type}
     ∃ endSeq, SentCursor old built.plan row endSeq ∧ row.incarnation.rtt = old.rtt ∧
       (row.incarnation.timers.retransmit ≠ seq.FAR ∨
         seq.FAR.val ≤ now.val + max 1000 row.incarnation.rtt.rto.val ∨
-        (old.ecn.timer_hold = true ∧ old.timers.retransmit = seq.FAR)) := by
-  obtain ⟨endSeq, cursor, result, _⟩ := (sent_walk iR iM eR eM now old row built run).1
+        (old.ecn.timer_hold = true ∧ old.timers.retransmit = seq.FAR) ∨
+        SentStopsTimer old built.plan row) := by
+  obtain ⟨endSeq, cursor, result, _⟩ := sent_walk iR iM eR eM now old row built run
   obtain ⟨sameRtt, timer, allocates, _⟩ := result rto_lower
   refine ⟨endSeq, cursor, sameRtt, ?_⟩
   by_cases finite : row.incarnation.timers.retransmit ≠ seq.FAR
@@ -240,16 +220,18 @@ theorem sent_retransmit_armed {B E : Type}
       rw [farMax]
       omega
 
-    rcases timer with retained | allocated
+    rcases timer with retained | allocated | stopped
     · have oldFar := retained.symm.trans far
       rcases owedTimer with occupied | finiteOld | saturated
       · cases hold : old.ecn.timer_hold
-        · exact Or.inr (Or.inl (allocatedArmed
-            (allocates (cursor.end_ne.mpr occupied) oldFar hold)))
-        · exact Or.inr (Or.inr ⟨rfl, oldFar⟩)
+        · rcases allocates (cursor.end_ne.mpr occupied) oldFar hold with allocated | stopped
+          · exact Or.inr (Or.inl (allocatedArmed allocated))
+          · exact Or.inr (Or.inr (Or.inr stopped))
+        · exact Or.inr (Or.inr (Or.inl ⟨rfl, oldFar⟩))
       · exact (finiteOld oldFar).elim
       · exact Or.inr (Or.inl (by simpa only [sameRtt] using saturated))
     · exact Or.inr (Or.inl (allocatedArmed allocated))
+    · exact Or.inr (Or.inr (Or.inr stopped))
 
 theorem sent_retransmit_armed_of_finite_hold {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -263,14 +245,16 @@ theorem sent_retransmit_armed_of_finite_hold {B E : Type}
     (run : output.Conn.sent iR iM eR eM old built now = ok row) :
     ∃ endSeq, SentCursor old built.plan row endSeq ∧ row.incarnation.rtt = old.rtt ∧
       (row.incarnation.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ now.val + max 1000 row.incarnation.rtt.rto.val) := by
+        seq.FAR.val ≤ now.val + max 1000 row.incarnation.rtt.rto.val ∨
+        SentStopsTimer old built.plan row) := by
   obtain ⟨endSeq, cursor, sameRtt, done⟩ :=
     sent_retransmit_armed iR iM eR eM now old row built rto_lower owedTimer run
   refine ⟨endSeq, cursor, sameRtt, ?_⟩
-  rcases done with finite | saturated | ⟨hold, oldFar⟩
+  rcases done with finite | saturated | ⟨hold, oldFar⟩ | stopped
   · exact Or.inl finite
-  · exact Or.inr saturated
+  · exact Or.inr (Or.inl saturated)
   · exact (heldArmed hold oldFar).elim
+  · exact Or.inr (Or.inr stopped)
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -292,7 +276,8 @@ theorem write_chosen_row_retransmit_armed
       row.incarnation.rtt = old.rtt ∧
       (row.incarnation.timers.retransmit ≠ seq.FAR ∨
         seq.FAR.val ≤ s'.clock.val + max 1000 row.incarnation.rtt.rto.val ∨
-        (old.ecn.timer_hold = true ∧ old.timers.retransmit = seq.FAR)) := by
+        (old.ecn.timer_hold = true ∧ old.timers.retransmit = seq.FAR) ∨
+        SentStopsTimer old s.built.plan row) := by
   obtain ⟨count, counted, bound, observed⟩ := present
   obtain ⟨back, row, read, _, sent, clock, rows, _⟩ :=
     TcpLayerTopTimersBurst.write_chosen_row_spec mem storage
@@ -305,7 +290,10 @@ theorem write_chosen_row_retransmit_armed
     exact sameCount.trans counted
   · rw [rows, readBack]
     simp
-  · rwa [clock]
+  · rw [clock]
+    exact deadline.imp_right (Or.imp_right (Or.imp_right fun stopped =>
+      ⟨stopped.max_eq, stopped.window, stopped.below_una, stopped.first, stopped.unheld,
+        stopped.stopped⟩))
 
 /-- Refusal publishes the initial count from the actual send callback. -/
 theorem unsent_chosen_row_initial_count
@@ -367,8 +355,6 @@ theorem sent_cursor_timeout {B E : Type}
     · exact Or.inr ⟨text, bit⟩
   rw [cur.resent_end, ite_eq_left active]
   simp only [timeout]
-
-#print axioms sent_row_progress
 
 #print axioms sent_cursor
 

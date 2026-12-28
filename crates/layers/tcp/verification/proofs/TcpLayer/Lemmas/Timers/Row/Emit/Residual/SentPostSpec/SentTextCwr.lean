@@ -82,7 +82,7 @@ theorem sent_cold_preserves {B E : Type}
         split
         · exact ⟨hcmsa, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, id, rfl⟩
-        · by_cases htxt_z : TcpEffect.ProbeText a.incarnation.send pl
+        · by_cases htxt_z : TcpEffect.AsksWindow a.incarnation.send pl
           · rw [ite_eq_left htxt_z]
             refine ⟨⟨fun h => hcmsa.1 h, fun h => hcmsa.2 h⟩,
               rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,

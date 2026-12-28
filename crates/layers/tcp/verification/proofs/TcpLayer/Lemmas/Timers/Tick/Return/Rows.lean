@@ -31,9 +31,6 @@ before it returns the row to LISTEN or TIME-WAIT. This module names those rows:
   fields, the idle deadlines and the idle and wake timers.
 * `r1Reports`, `r1Fresh`: the reports after the R1 marks, and whether they raised the
   excessive-retransmission report (the first time R1 is reached with reports on).
-* `rmi_r1`: `RowMatchesInc` does not read the R1 marks (`r1_advised`, negative advice owed,
-  the reports other than `enabled`, the cold mask) of a row with nothing outstanding or no
-  four-tuple, which is what the LISTEN and TIME-WAIT rows of a return are.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -82,9 +79,9 @@ theorem idleKept_eq {row row' : conn.Conn B E} {now : U64} (h : IdleKept row row
       | .owed .. =>
         exact ⟨conn.KeepAlive.Owed, row.keep_alive_from, row.ack_owed, row.timers.ack,
           deadlines, .kept rfl rfl, rfl⟩
-      | .owedAck (eligible := e) (flight_empty := f) (delayed_ack := d) .. =>
+      | .owedAck (ready := ready) (delayed_ack := waiting) .. =>
         exact ⟨conn.KeepAlive.Owed, row.keep_alive_from, true, seq.FAR,
-          deadlines, .owedNow e f d rfl rfl, rfl⟩
+          deadlines, .owedNow ready.1 ready.2.1 waiting rfl rfl, rfl⟩
       | .restart .. =>
         exact ⟨row.keep_alive_owed, now, row.ack_owed, row.timers.ack,
           deadlines, .kept rfl rfl, rfl⟩
@@ -122,21 +119,5 @@ theorem r1Reports_r1 (r : conn.Conn B E) :
 theorem r1Reports_pending (r : conn.Conn B E) :
     (r1Reports r).pending = (r.reports.pending || r1Fresh r) := by
   unfold r1Reports r1Fresh; split <;> simp
-
-/-- The R1 flags can change without altering the recorded connection when
-the row has no outstanding text or SYN to match. -/
-theorem rmi_r1 {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : RowMatchesInc deviceMtu lwB lwE l nm r inc)
-    (hq : HasFourTuple r.state → r.send.una.val < r.send.max.val → False)
-    (a b : Bool) (rep : conn.Reports) (cm : U8) :
-    RowMatchesInc deviceMtu lwB lwE l nm
-      { r with
-        incarnation.retrans := { r.retrans with r1_advised := a, negative_advice_owed := b },
-        reports := rep, incarnation.cold_mask := cm } inc :=
-  { h with retrans_sync := fun hft hlt => (hq hft hlt).elim }
 
 end TcpLayerTopTimersTickReturnRows

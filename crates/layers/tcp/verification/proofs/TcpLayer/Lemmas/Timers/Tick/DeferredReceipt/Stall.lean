@@ -305,13 +305,11 @@ theorem deferred_rtoStallSince_and_count {Secret : Type} {cfgOf : Secret → Loc
     let syn := decide (row.send.una = row.send.iss)
     let zwp := !syn && (row.send.window == 0#u64)
     let since := if zwp then row.retrans.probe_since else row.retrans.retry_since
-    let zwpAns := row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
-      row.probe_answered = conn.Answered.Yes
     earliestOutstanding inc.agreed inc.proto = none ∧
     earliestRtoPosition inc.agreed tr = some y ∧
     rtoStallSince inc.agreed tr y =
       (if since = seq.FAR then none else some since.val) ∧
-    rtoCounts inc.agreed tr y = decide (since.val < seq.FAR.val ∧ ¬ zwpAns) ∧
+    rtoCounts inc.agreed tr y = decide (since.val < seq.FAR.val) ∧
     (rtoExpiryCount row).val =
       min (retransmissionTimeouts inc.agreed (tr ++ [.timerExpired now.val]) y) U8.max := by
   dsimp only
@@ -322,8 +320,7 @@ theorem deferred_rtoStallSince_and_count {Secret : Type} {cfgOf : Secret → Loc
   obtain ⟨hoprobe, hunaFin⟩ := harmedFacts armed
   have hunaNeFar : row.retrans.retry_since ≠ seq.FAR := (u64_lt_far_iff _).mp hunaFin
   have hsynIff := synAcked_false_iff_una_eq_iss hrm hft hiss huna htr
-  have hpaIff : (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
-      probesAnswered inc.agreed inc.proto = true := (hrm.alive_sync hft).2.2.1 hntw
+  have unanswered : TcpEffect.resendAnswered row = false := by simp [TcpEffect.resendAnswered, huna]
   have hord : ordinaryRtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
       some row.retrans.retry_since.val := by
     simp [ordinaryRtoStallSince, ho, hoseq, hotime]
@@ -376,62 +373,29 @@ theorem deferred_rtoStallSince_and_count {Secret : Type} {cfgOf : Secret → Loc
           Bool.true_and, beq_false_of_ne hw0, hunaNeFar]
   have hcounts : rtoCounts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
       decide ((if (!decide (row.send.una = row.send.iss) && (row.send.window == 0#u64)) = true
-               then row.retrans.probe_since else row.retrans.retry_since).val < seq.FAR.val ∧
-        ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
-           row.probe_answered = conn.Answered.Yes)) := by
+               then row.retrans.probe_since else row.retrans.retry_since).val < seq.FAR.val) := by
     unfold rtoCounts
-    rw [hstall]
-    have hprotoEq : proj (entries inc.log) = inc.proto := rfl
-    rw [hprotoEq]
-    by_cases hsyn : row.send.una = row.send.iss
-    · have hzw : zeroWindowRegime inc.agreed inc.proto = false := by
-        unfold zeroWindowRegime; rw [hsynIff.mpr hsyn]; rfl
-      simp [hzw, hsyn, hunaNeFar, hunaFin]
-    · have hzwIff := zeroWindowRegime_iff_window_zero hrm hft hntw hiss (Nat.le_of_eq (congrArg UScalar.val huna)) hsyn
-      by_cases hw0 : row.send.window = 0#u64
-      · have hzw : zeroWindowRegime inc.agreed inc.proto = true := hzwIff.mpr hw0
-        have hpaEq : probesAnswered inc.agreed inc.proto =
-            decide (row.probe_answered = conn.Answered.Yes) := by
-          cases hpa : probesAnswered inc.agreed inc.proto with
-          | true => simp [(hpaIff.mpr hpa).2]
-          | false =>
-            by_cases hpy : row.probe_answered = conn.Answered.Yes
-            · have := hpaIff.mp ⟨hw0, hpy⟩; rw [hpa] at this; cases this
-            · simp [hpy]
-        by_cases hpFar : row.retrans.probe_since = seq.FAR
-        · simp [hzw, hsyn, hw0, hpFar, Nat.lt_irrefl]
-        · have hpLt : row.retrans.probe_since.val < seq.FAR.val := (u64_lt_far_iff _).mpr hpFar
-          simp [hzw, hsyn, hw0, hpFar, hpLt, hpaEq]
-      · have hzw : zeroWindowRegime inc.agreed inc.proto = false := by
-          cases hz : zeroWindowRegime inc.agreed inc.proto with
-          | false => rfl
-          | true => exact absurd (hzwIff.mp hz) hw0
-        simp [hzw, hsyn, hw0, hunaNeFar, hunaFin]
+    rw [hstall, show earliestOutstanding inc.agreed (proj (entries inc.log)) = none from heo]
+    generalize (if (!decide (row.send.una = row.send.iss) && (row.send.window == 0#u64)) = true
+        then row.retrans.probe_since else row.retrans.retry_since) = since
+    split
+    · next far => simp [far]
+    · next set_ => simp [(u64_lt_far_iff _).mpr set_]
   have hcountAfter : (rtoExpiryCount row).val =
       min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val])
         (UInt32.ofNat row.send.una.val)) U8.max := by
-    by_cases hqual : ((if (!decide (row.send.una = row.send.iss) && (row.send.window == 0#u64)) = true
-        then row.retrans.probe_since else row.retrans.retry_since).val < seq.FAR.val ∧
-      ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
-         row.probe_answered = conn.Answered.Yes))
-    · have hrc : rtoCounts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) = true := by
-        rw [hcounts]; exact decide_eq_true hqual
-      have hact : rtoExpiryCount row =
-          core.num.U8.saturating_add row.retrans.retransmissions 1#u8 :=
-        rtoExpiryCount_of_eligible row hqual.1 hqual.2
-      rw [hact]
+    by_cases runs : (if (!decide (row.send.una = row.send.iss) && (row.send.window == 0#u64)) = true
+        then row.retrans.probe_since else row.retrans.retry_since).val < seq.FAR.val
+    · rw [rtoExpiryCount_of_eligible row runs fun answered => by simp [unanswered] at answered]
       exact TcpLayerTopTimersRtoRfc.due_retransmission_count inc.agreed (entries inc.log)
-        (UInt32.ofNat row.send.una.val) now.val row.retrans.retransmissions hpos hrc hcnt
-    · have hrc : rtoCounts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) = false := by
-        rw [hcounts]; exact decide_eq_false hqual
-      rw [retransmissionTimeouts_snoc_timeout, hpos]
-      simp only [bne_self_eq_false, hrc, Bool.false_eq_true, ↓reduceIte]
+        (UInt32.ofNat row.send.una.val) now.val row.retrans.retransmissions hpos
+        (hcounts.trans (decide_eq_true runs)) hcnt
+    · rw [retransmissionTimeouts_snoc_timeout, hpos]
+      simp only [bne_self_eq_false, hcounts, runs, decide_false, Bool.false_eq_true, ↓reduceIte]
       have hact : rtoExpiryCount row = row.retrans.retransmissions := by
         unfold rtoExpiryCount
-        by_cases hsyn : row.send.una = row.send.iss <;>
-          by_cases hw0 : row.send.window = 0#u64 <;>
-          cases hpa : row.incarnation.probe_answered <;>
-          simp_all [UScalar.lt_equiv]
+        refine ite_eq_right fun counts => runs ?_
+        simpa [UScalar.lt_equiv] using of_decide_eq_true (Bool.and_eq_true_iff.mp counts).1
       rw [hact]
       exact hcnt
   exact ⟨heo, hpos, hstall, hcounts, hcountAfter⟩

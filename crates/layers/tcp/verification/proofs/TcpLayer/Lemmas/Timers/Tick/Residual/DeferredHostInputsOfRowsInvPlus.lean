@@ -130,7 +130,7 @@ theorem deferredOriginFacts_of_rowsInvPlus
     have hsyn_iff := synAcked_false_iff_una_eq_iss rmi four issUna una htr
     obtain ⟨o, ho, hseq, htime, _, _⟩ := (hrec.handoff_sync four una).1 hdef
     have hsyn_pre := (hrec.deferred_origin four).syn_prefix_sync (entries inc.log) (List.prefix_refl _) o ho
-    refine ⟨o, ho, hseq, htime, ?_, fun armed => ⟨(hrec.deferred_origin four).probe four una hdef armed o ho, ?_⟩⟩
+    refine ⟨o, ho, hseq, htime, ?_, fun armed => ⟨(hrec.deferred_origin four).idle_probe_sync four una hdef o ho, ?_⟩⟩
     · rw [hsyn_pre]
       cases hsa : (sndState inc.agreed inc.proto).synAcked with
       | false =>
@@ -166,7 +166,8 @@ theorem deferredHostInputs_of_rowsInvPlus
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l) :
     DeferredHostInputs mem s cs :=
   fun _ _ slot _ last =>
-    ⟨rowsPlus.recovery slot last, deferredOriginFacts_of_rowsInvPlus reads rowsPlus slot last⟩
+    ⟨rowsPlus.recovery slot last, deferredOriginFacts_of_rowsInvPlus reads rowsPlus slot last,
+      (rowsPlus.reads slot last).fin_past_iss⟩
 
 end DeferredOriginSection
 

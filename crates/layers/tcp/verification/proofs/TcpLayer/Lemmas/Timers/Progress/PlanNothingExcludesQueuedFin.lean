@@ -79,11 +79,11 @@ theorem row_matches_clear_owes
     {laws : TcpStorageLaws mem} {l : List (CallsEv Msg)}
     {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc) :
-    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm { row with owes := false } inc := by
-  cases matched
-  constructor <;> assumption
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm { row with owes := false } inc :=
+  { matched with
+    window_probe_sync := matched.window_probe_sync.row_frame (fun four up => ⟨four, up⟩) rfl (TcpEffect.probing_frame rfl rfl) }
 
-private theorem owed_replies_empty_without_ack_or_syn
+theorem owed_replies_empty_without_ack_or_syn
     {laws : TcpStorageLaws mem} {l : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
@@ -439,9 +439,9 @@ theorem slotInv_denied_ack_selected
       unacked_retransmit_armed := fun inc active hlt =>
         (h.unacked_retransmit_armed inc (hback inc active) hlt).imp id
           (fun armed => armed.imp (fun progress => progress.of_frame le_rfl id clock) id)
-      zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl rd, fun _ => Or.inl rd⟩
       window_waits := fun inc active =>
         .of_flight (hback inc active).2.2 four (h.slot_wf.connected four) unaLtMax
+          fun opens => ite_eq_left_iff.mpr fun _ => (h.window_waits inc (hback inc active)).opening opens
       fin_queued_progress := fun _ _ _ => Or.inl rd
       fin_queued_ready := fun _ _ _ _ _ _ => .inl rd
       text_kept := fun _ _ => .of_ready rd
@@ -490,6 +490,42 @@ theorem slotInv_denied_ack_selected
 
 #print axioms slotInv_denied_ack_selected
 
+/-- With no ECN hold and no fast recovery, a queued FIN with nothing before it is held back only by a window that takes
+nothing at SND.UNA. -/
+theorem windowShut_of_fin_held_back {laws : TcpStorageLaws mem} {matched : Prop} {row : conn.Conn Bf Rn}
+    (wf : ConnectedRowWfWith laws matched row) (back : TcpLayerTopTimersPlan.FinHeldBack row)
+    (queued : row.send.fin = conn.Fin.Queued) (same : row.send.una = row.send.max)
+    (notHeld : row.ecn.timer_hold = false) (notFast : row.congestion.recovery ≠ .Fast) : WindowShut row.send := by
+  have waits := (back.resolve_left (by rw [show row.incarnation.ecn.timer_hold = false from notHeld]; decide)).resolve_left notFast
+  have nextUna : row.send.next = row.send.una := by
+    have := wf.una_le_next; have := wf.next_le_max; have := congrArg UScalar.val same
+    exact UScalar.eq_of_val_eq (by omega)
+  by_contra opened
+  have position : (core.num.U64.saturating_add row.incarnation.send.next 0#u64).val =
+      row.send.una.val := by
+    rw [Library.u64_saturating_add_val]
+    have small := row.incarnation.send.next.hBounds
+    have : row.incarnation.send.next.val = row.incarnation.send.una.val := congrArg UScalar.val nextUna
+    scalar_tac
+  obtain ⟨wide, before⟩ := not_or.mp opened
+  have due : TcpEffect.finDue row
+      (core.num.U64.saturating_add row.incarnation.send.next 0#u64) = true := by
+    simp only [TcpEffect.finDue, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+    refine ⟨?_, .inl ?_⟩
+    · show UScalar.val _ < UScalar.val _
+      rw [position, Library.u64_saturating_add_val]
+      have small := row.send.una.hBounds
+      have room := wf.max_lt_limit
+      have limit := seq.LIMIT_val
+      change row.send.una.val < min _ (row.send.una.val + row.send.taken.val)
+      scalar_tac
+    · show UScalar.val _ < UScalar.val _
+      rw [position]
+      exact Nat.lt_of_not_le before
+  have fin : row.incarnation.send.fin = .Queued := queued
+  simp only [TcpEffect.finGoesValue, fin, due, decide_true, Bool.and_self] at waits
+  cases waits
+
 /-- A held row with a queued FIN, nothing before it and no ECN hold: the peer's
 window takes nothing at SND.UNA. The FIN waits there for the persist timer. -/
 theorem held_fin_queued_ready
@@ -505,57 +541,14 @@ theorem held_fin_queued_ready
     (queued : row.send.fin = conn.Fin.Queued) (same : row.send.una = row.send.max)
     (empty : row.send_buffer.len = 0#usize) (notHeld : row.ecn.timer_hold = false) :
     WindowShut row.send := by
-  have opened : row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧ row.state ≠ .SynReceived ∧
-      HasFourTuple row.state := by
-    have planning := held
-    change output.Conn.plan _ _ _ _ row = ok output.Planned.Held at planning
-    cases (TcpEffect.plan_effect _ _ _ _ _ _).mp planning with
-    | ack _ _ run => exact absurd run TcpEffect.segment_or_nothing_not_held
-    | syn _ _ run => exact absurd run TcpEffect.segment_or_nothing_not_held
-    | synReceived _ run =>
-      cases (TcpEffect.plan_syn_received_effect _ _ _ _ _ _).mp run with
-      | syn _ _ run => exact absurd run TcpEffect.segment_or_nothing_not_held
-      | ack _ _ _ run => exact absurd run TcpEffect.segment_or_nothing_not_held
-    | opened state _ =>
-      rcases state with e | e | e | e | e | e <;> change row.state = _ at e <;> rw [e] <;>
-        exact ⟨nofun, nofun, nofun, trivial⟩
-  obtain ⟨notListen, notSyn, notSynReceived, four⟩ := opened
-  have bounds := invariant.slot_wf.connected
-  obtain ⟨_, issLe, unaNext, nextMax, _⟩ := bounds four
-  have nextUna : row.send.next = row.send.una := by
-    have : row.send.una.val = row.send.max.val := congrArg UScalar.val same
-    exact UScalar.eq_of_val_eq (by omega)
-  rcases TcpLayerTopTimersPlan.plan_held_waits mem laws config key rows slot held with text | ⟨_, why⟩
-  · rw [empty] at text
-    exact (Nat.lt_irrefl 0 text).elim
-  rcases why with hold | fast | waits
-  · exact absurd (notHeld.symm.trans hold) (by decide)
-  · exact absurd fast (queued_fin_alone_not_fast mem reads invariant active queued same notListen notSyn notSynReceived)
-  · by_contra opened
-    have position : (core.num.U64.saturating_add row.incarnation.send.next 0#u64).val =
-        row.send.una.val := by
-      rw [Library.u64_saturating_add_val]
-      have small := row.incarnation.send.next.hBounds
-      have : row.incarnation.send.next.val = row.incarnation.send.una.val := congrArg UScalar.val nextUna
-      scalar_tac
-    obtain ⟨wide, before⟩ := not_or.mp opened
-    have due : TcpEffect.finDue row
-        (core.num.U64.saturating_add row.incarnation.send.next 0#u64) = true := by
-      simp only [TcpEffect.finDue, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
-      refine .inl ⟨?_, .inl ?_⟩
-      · show UScalar.val _ < UScalar.val _
-        rw [position, Library.u64_saturating_add_val]
-        have small := row.send.una.hBounds
-        have room := (bounds four).max_lt_limit
-        have limit := seq.LIMIT_val
-        change row.send.una.val < min _ (row.send.una.val + row.send.taken.val)
-        scalar_tac
-      · show UScalar.val _ < UScalar.val _
-        rw [position]
-        exact Nat.lt_of_not_le before
-    have fin : row.incarnation.send.fin = .Queued := queued
-    simp only [TcpEffect.finGoesValue, fin, due, decide_true, Bool.and_self] at waits
-    cases waits
+  obtain ⟨four, notSyn, notReceived, -⟩ := TcpLayerTopTimersPlan.PassedBy.held.states held
+  have notFast := queued_fin_alone_not_fast mem reads invariant active queued same
+    (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four) notSyn notReceived
+  refine windowShut_of_fin_held_back mem (invariant.slot_wf.connected four)
+    ((TcpLayerTopTimersPlan.plan_held_waits mem laws config key rows slot held).resolve_left fun text => ?_).2
+    queued same notHeld notFast
+  rw [empty] at text
+  exact Nat.lt_irrefl 0 text
 
 #print axioms held_fin_queued_ready
 

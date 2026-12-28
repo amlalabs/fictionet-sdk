@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.NoHangs.Prepare.Plan.Step
+import TcpLayer.Lemmas.NoHangs.AskBit
 import TcpLayer.Lemmas.NoHangs.Prepare.SeatReady
 import TcpLayer.Effect.Tcp.SeatSynIss
 import TcpLayer.Effect.User.SeatIss
@@ -40,17 +41,19 @@ structure SeatStep {Bf Rn : Type} (row row1 : conn.Conn Bf Rn) : Prop where
   fin : row1.incarnation.send.fin = row.incarnation.send.fin
   ack_owed : row1.incarnation.ack_owed = row.incarnation.ack_owed
   keep_alive_owed : row1.incarnation.keep_alive_owed = row.incarnation.keep_alive_owed
+  una : row1.incarnation.send.una = row1.incarnation.send.iss
   next : row1.incarnation.send.next = row1.incarnation.send.una
   max : row1.incarnation.send.max = row1.incarnation.send.una
   seated : row1.incarnation.isn = .Seated
   send_buffer : row1.send_buffer = row.send_buffer
+  rtt : row1.incarnation.rtt = row.incarnation.rtt
 
 theorem SeatStep.silent_le {Bf Rn : Type} {row row1 : conn.Conn Bf Rn} (s : SeatStep row row1)
     (hready : SeatReady row) (hisn : row.incarnation.isn = .Due)
     (hst : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived)
     (hm : row.incarnation.send.max = row.incarnation.send.iss) (e : Nat) (m : Bool) :
     rowSilent e m row1 ≤ rowSilent e m row := by
-  obtain ⟨hu, hn, hrep, hfin⟩ := hready hisn hst hm
+  obtain ⟨hu, hn, hrep, hfin⟩ := hready.unsent hisn hst hm
   have hc : coldAt m row1 = coldAt m row := by unfold coldAt; rw [s.cold_mask]
   have ht (c : Bool) : tickingAt e c row1 = tickingAt e c row := by
     have live (r b : Nat) : liveCount r b row1 = liveCount r b row := by
@@ -82,8 +85,11 @@ theorem SeatStep.silent_le {Bf Rn : Type} {row row1 : conn.Conn Bf Rn} (s : Seat
           omega
       have hrep1 : repairPart row1 = 0 := by unfold repairPart; rw [s.flight, hrep]; rfl
       have hrep0 : repairPart row = 0 := by unfold repairPart; rw [hrep]; rfl
-      have ha : ackBit row1 = ackBit row := by unfold ackBit; rw [s.ack_owed]
-      have hk : kaBit row1 = kaBit row := by unfold kaBit; rw [s.keep_alive_owed]
+      have ha : ackBit row1 = ackBit row := by unfold ackBit; rw [s.ack_owed, s.ack]
+      have hk : askBit e row1 = askBit e row := by
+        rw [askBit_of_not_probing (TcpEffect.probing_of_una_le_iss (congrArg UScalar.val s.una).le),
+          askBit_of_not_probing (TcpEffect.probing_of_una_le_iss (congrArg UScalar.val hu).le), s.keep_alive_owed,
+          s.max, hm, hu, ite_eq_left rfl, ite_eq_left rfl]
       have hsyn1 : synUnsentBit row1 = 0 := by unfold synUnsentBit; rw [s.seated]
       have hfin' : finUnsentBit row1 = finUnsentBit row := by
         unfold finUnsentBit; rw [s.fin]
@@ -119,10 +125,10 @@ theorem seat_syn_iss_silent_le {B E : Type}
     cases (TcpEffect.seat_iss_effect iR iM eR eM row _ row2).mp hseat with
     | quiet _ _ =>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl⟩
     | urgent _ _ _ =>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl⟩
   exact ⟨step.silent_le hready hisn hst hm, step⟩
 
 end TcpLayerNoHangs

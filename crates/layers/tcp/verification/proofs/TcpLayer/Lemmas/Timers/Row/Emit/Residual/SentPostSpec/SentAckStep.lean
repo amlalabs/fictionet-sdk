@@ -38,8 +38,7 @@ open Classical in
 noncomputable def sentCwrAfter {B E : Type} (row : conn.Conn B E) (plan : output.Plan) (prevMax : U64) : Bool :=
   if row.incarnation.ecn.cwr_owed = true ∧ row.incarnation.agreed.ecn = conn.Ecn.On ∧
     (plan.flags &&& arrive.SYN) = 0#u8 ∧ 0 < plan.text.val ∧
-    prevMax.val < min (plan.seq.val + plan.text.val) seq.FAR.val ∧
-    0 < row.incarnation.send.window.val
+    prevMax.val < min (plan.seq.val + plan.text.val) seq.FAR.val ∧ 0 < row.incarnation.send.window.val
   then false
   else row.incarnation.ecn.cwr_owed
 
@@ -89,62 +88,6 @@ theorem tsSent_text0 {B E : Type} {pl : output.Plan} {now : U64} {x y : conn.Con
     (ha : y.incarnation.send_cold.ts_bytes_at = x.incarnation.send_cold.ts_bytes_at) :
     TsSent pl now x y :=
   ⟨fun _ hp => by rw [h0] at hp; exact absurd hp (by decide), fun _ => ⟨hb, ha⟩⟩
-
-/-- The persist probe position across `sent` (`sent_zwp`): kept, or, for a one-octet non-SYN,
-non-FIN send at SND.UNA with nothing outstanding (`prevMax` = SND.UNA) into a zero send window,
-set to SND.UNA. -/
-def ProbeAtSent {B E : Type} (pl : output.Plan) (prevMax : U64) (x y : conn.Conn B E) : Prop :=
-  (y.incarnation.retrans.probe_at = x.incarnation.retrans.probe_at ∨
-  (x.incarnation.send.window = 0#u64 ∧ (pl.flags &&& arrive.SYN) = 0#u8 ∧
-    prevMax = x.incarnation.send.una ∧ pl.seq = prevMax ∧ pl.text = 1#u64 ∧
-    (pl.flags &&& arrive.FIN) = 0#u8 ∧ y.incarnation.retrans.probe_at = prevMax)) ∧
-  (x.incarnation.send.window = 0#u64 →
-    (match x.incarnation.state with | .Closed | .Listen | .SynSent => false | _ => true) = true →
-    (pl.flags &&& arrive.SYN) = 0#u8 → prevMax = x.incarnation.send.una →
-    pl.seq = prevMax → pl.text = 1#u64 → (pl.flags &&& arrive.FIN) = 0#u8 →
-    y.incarnation.retrans.probe_at = prevMax)
-
-theorem probeAtSent_of_cold {B E : Type} {pl : output.Plan} {prevMax : U64} {x y : conn.Conn B E}
-    (h : y.incarnation.retrans.probe_at = x.incarnation.retrans.probe_at ∨
-      (x.incarnation.send.window = 0#u64 ∧ (pl.flags &&& arrive.SYN) = 0#u8 ∧
-        y.incarnation.retrans.probe_at =
-          TcpLayerTopTimersEmitSent.probeAtAfter x.incarnation pl prevMax))
-    (hexact : x.incarnation.send.window = 0#u64 →
-      (match x.incarnation.state with | .Closed | .Listen | .SynSent => false | _ => true) = true →
-      (pl.flags &&& arrive.SYN) = 0#u8 →
-      y.incarnation.retrans.probe_at =
-        TcpLayerTopTimersEmitSent.probeAtAfter x.incarnation pl prevMax) :
-    ProbeAtSent pl prevMax x y := by
-  refine ⟨?_, fun hw hst hs hpm hsq htx hfn => ?_⟩
-  · rcases h with h | ⟨hw, hs, h⟩
-    · exact Or.inl h
-    · unfold TcpLayerTopTimersEmitSent.probeAtAfter at h
-      split at h
-      · rename_i hc
-        exact Or.inr ⟨hw, hs, hc.1, hc.2.1, hc.2.2.1, hc.2.2.2, h⟩
-      · exact Or.inl h
-  · rw [hexact hw hst hs]
-    unfold TcpLayerTopTimersEmitSent.probeAtAfter
-    rw [ite_eq_left ⟨hpm, hsq, htx, hfn⟩]
-
-theorem probeAtSent_right {B E : Type} {pl : output.Plan} {prevMax : U64} {x y z : conn.Conn B E}
-    (h : ProbeAtSent pl prevMax x y)
-    (hz : z.incarnation.retrans.probe_at = y.incarnation.retrans.probe_at) :
-    ProbeAtSent pl prevMax x z := by
-  unfold ProbeAtSent at *
-  rw [hz]; exact h
-
-theorem probeAtSent_left {B E : Type} {pl : output.Plan} {prevMax : U64} {x x' y : conn.Conn B E}
-    (h : ProbeAtSent pl prevMax x y)
-    (hw : x'.incarnation.send.window = x.incarnation.send.window)
-    (hu : x'.incarnation.send.una = x.incarnation.send.una)
-    (hp : x'.incarnation.retrans.probe_at = x.incarnation.retrans.probe_at)
-    (hst : (match x'.incarnation.state with | .Closed | .Listen | .SynSent => false | _ => true) =
-      (match x.incarnation.state with | .Closed | .Listen | .SynSent => false | _ => true)) :
-    ProbeAtSent pl prevMax x' y := by
-  unfold ProbeAtSent at *
-  refine ⟨by rw [hw, hu, hp]; exact h.1, fun h0 h1 h2 h3 h4 h5 h6 =>
-    h.2 (hw.symm.trans h0) (hst.symm.trans h1) h2 (h3.trans hu) h4 h5 h6⟩
 
 /-- Bounds on `conn.Conn.window_offered`: the returned window never exceeds the buffer room
 (given `edge - next ≤ room`) and its shifted 16-bit field stays strictly below `LIMIT - 1`. -/

@@ -92,7 +92,7 @@ theorem sentCorePreserved_unsentAfterSent {B E : Type} {occ : Bool} {row after :
 theorem part_same_unsentAfterSent {B E : Type} {occ : Bool} (after : conn.Conn B E)
     (p : Part) (next : p ≠ .sendNext) : p.Same after (unsentAfterSent occ after) := by
   cases p <;> dsimp only [Part.Same] <;>
-    repeat (first | exact rfl | exact le_refl _ | exact (next rfl).elim | apply And.intro)
+    repeat (first | exact rfl | exact le_refl _ | exact ⟨rfl, id⟩ | exact (next rfl).elim | apply And.intro)
 
 theorem unsentAfterSent_next_bounds {B E : Type} {occ : Bool} (after : conn.Conn B E)
     (bound : after.send.next.val ≤ after.send.max.val) :

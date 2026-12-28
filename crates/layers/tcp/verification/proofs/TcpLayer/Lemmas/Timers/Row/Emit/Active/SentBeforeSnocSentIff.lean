@@ -637,21 +637,22 @@ section AliveKarnRetransEcnActiveFields
 
 /-! ## Section 5: Keep-Alive, ZWP, Karn, Retransmission, & ECN Active Fields -/
 
-/-- `keepAlivesUnanswered` across `.sent tx`. -/
-theorem keepAlivesUnanswered_snoc_sent (a : Agreed) (p : List Event) (tx : Tx) :
-    keepAlivesUnanswered a (p ++ [.sent tx]) =
-      if keepAliveForm (sndState a p) tx.seg then keepAlivesUnanswered a p + 1
-      else keepAlivesUnanswered a p := by
+/-- `keepAlivesUnanswered` across `.sent tx m`. -/
+theorem keepAlivesUnanswered_snoc_sent (a : Agreed) (tr : List (Entry Msg)) (tx : Tx) (m : SendMore) :
+    keepAlivesUnanswered a (tr ++ [.sent tx m]) =
+      if keepAliveForm (sndState a (proj tr)) tx.seg && !isWindowProbe a tr tx.seg then
+        keepAlivesUnanswered a tr + 1
+      else keepAlivesUnanswered a tr := by
   unfold keepAlivesUnanswered
-  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
-/-- `lastKeepAliveTime` across `.sent tx`. -/
-theorem lastKeepAliveTime_snoc_sent (a : Agreed) (p : List Event) (tx : Tx) :
-    lastKeepAliveTime a (p ++ [.sent tx]) =
-      if keepAliveForm (sndState a p) tx.seg then some tx.t
-      else lastKeepAliveTime a p := by
+/-- `lastKeepAliveTime` across `.sent tx m`. -/
+theorem lastKeepAliveTime_snoc_sent (a : Agreed) (tr : List (Entry Msg)) (tx : Tx) (m : SendMore) :
+    lastKeepAliveTime a (tr ++ [.sent tx m]) =
+      if keepAliveForm (sndState a (proj tr)) tx.seg && !isWindowProbe a tr tx.seg then some tx.t
+      else lastKeepAliveTime a tr := by
   unfold lastKeepAliveTime
-  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
 theorem withPrefix_length (p : List Event) : (withPrefix p).length = p.length := by
   have haux : ∀ (pre xs : List Event), (withPrefixAux pre xs).length = xs.length := by

@@ -1,6 +1,8 @@
 import RfcFormTcpTimerFront
 import TcpLayer.Inv.TopInv.OfFrame
-import TcpLayer.Lemmas.Late.SameView
+import TcpLayer.Inv.TopInv.RowDefs.WindowProbeLog
+import TcpLayer.Lemmas.Late.Fronts
+import TcpLayer.Lemmas.Log.ProbeTimedOut
 
 /-! # What the retry limits read is the same in two readings of a record
 
@@ -15,7 +17,7 @@ set_option autoImplicit false
 
 namespace TcpLayerLate
 
-variable {Message : Type} {a₁ a₂ : Agreed} {t₁ t₂ front front₁ front₂ tail : List (Entry Message)}
+variable {Message : Type} {a a₁ a₂ : Agreed} {t₁ t₂ front front₁ front₂ tail : List (Entry Message)}
 
 theorem thresholds_alike {cfg : EndpointConfig} (proto : SameProto a₁ a₂ (proj t₁) (proj t₂))
     (view : SameView a₁ a₂ t₁ t₂) (set : settingsNow cfg t₁ = settingsNow cfg t₂) (y : UInt32) :
@@ -31,16 +33,38 @@ theorem reached_alike (proto : SameProto a₁ a₂ (proj t₁) (proj t₂)) (vie
   simp only [reached, rtoStallSince, rtoProbeSince, ordinaryRtoStallSince, proto.zero, view.origin, view.stall,
     view.probes, view.timeouts]
 
+private theorem past_front {i : Nat} {e : Entry Message} (at_ : (front ++ tail)[i]? = some e)
+    (past : ¬ i < front.length) : ∃ m, i = front.length + m ∧ tail[m]? = some e := by
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le (Nat.not_lt.mp past)
+  rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left] at at_
+  exact ⟨m, rfl, at_⟩
+
 /-- An expiry stands in the tail. -/
 private theorem expiry_in_tail (quiet : Uniq.Front front) {i t : Nat}
     (at_ : (front ++ tail)[i]? = some (.timerExpired t)) :
-    ∃ m, i = front.length + m ∧ tail[m]? = some (.timerExpired t) := by
-  by_cases early : i < front.length
-  · rw [List.getElem?_append_left early] at at_
+    ∃ m, i = front.length + m ∧ tail[m]? = some (.timerExpired t) :=
+  past_front at_ fun early => by
+    rw [List.getElem?_append_left early] at at_
     cases quiet.no_timer _ (List.mem_of_getElem? at_)
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le (Nat.not_lt.mp early)
-  rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left] at at_
-  exact ⟨m, rfl, at_⟩
+
+/-- An entry at which the probes reach a limit in time stands in the tail: no probe waited in the front. -/
+private theorem probesReached_in_tail (quiet : Uniq.Front front) {i t n ms : Nat} {e : Entry Message}
+    (at_ : (front ++ tail)[i]? = some e)
+    (hit : windowProbesReached a ((front ++ tail).take (i + 1)) t (.timeoutsAndElapsed n ms) = true) :
+    ∃ m, i = front.length + m ∧ tail[m]? = some e :=
+  past_front at_ fun early => by
+    have none_ : (windowProbes a (front.take (i + 1))).2.2 = none :=
+      TcpLayerTopInv.windowProbes_of_not_synAcked (by rw [(Unsent.of_front quiet (i + 1)).state]; rfl)
+    rw [List.take_append_of_le_length early] at hit
+    simp [windowProbesReached, none_] at hit
+
+/-- The last entry, no setting itself, finds the settings of the whole log. -/
+private theorem settings_last {log : List (Entry Message)} {i : Nat} {e : Entry Message} (at_ : log[i]? = some e)
+    (last : ¬ i + 1 < log.length) (plain : e.setting = false) :
+    settingsNow tcpEndpointConfig (log.take i) = settingsNow tcpEndpointConfig log := by
+  obtain ⟨inside, rfl⟩ := List.getElem?_eq_some_iff.mp at_
+  conv_rhs => rw [← List.take_of_length_le (Nat.not_lt.mp last), ← List.take_concat_get' _ _ inside]
+  exact (TcpLayerTopInv.settingsNow_append_noSettings _ _ (by simp [plain])).symm
 
 private theorem in_tail (front tail : List (Entry Message)) (m : Nat) :
     (front ++ tail)[front.length + m]? = tail[m]? := by
@@ -76,36 +100,68 @@ theorem noPending_alike (quiet : Uniq.Front front₂)
       ∃ n ms, r2 = .timeoutsAndElapsed n ms)
     (none_ : NoPendingR2Timeout tcpEndpointConfig a₁ (front₁ ++ tail)) :
     NoPendingR2Timeout tcpEndpointConfig a₂ (front₂ ++ tail) := by
-  intro i t expired y waits r2 limit hit silent
-  obtain ⟨m, rfl, there⟩ := expiry_in_tail quiet expired
-  have inside := (List.getElem?_eq_some_iff.mp there).1
-  by_contra last
-  rw [List.length_append] at last
-  have end_ : tail = tail.take m ++ [.timerExpired t] := by
-    rw [← (List.getElem?_eq_some_iff.mp there).2, List.take_concat_get', List.take_of_length_le (by omega)]
-  have before (front : List (Entry Message)) :
-      settingsNow tcpEndpointConfig (front ++ tail.take m) = settingsNow tcpEndpointConfig (front ++ tail) := by
-    conv_rhs => rw [end_, ← List.append_assoc]
-    exact (TcpLayerTopInv.settingsNow_append_noSettings _ _ (by simp [Entry.setting])).symm
-  obtain ⟨proto, view⟩ := along m
-  have next := along (m + 1)
-  rw [List.take_of_length_le (show tail.length ≤ m + 1 by omega), end_, ← List.append_assoc, ← List.append_assoc] at next
-  rw [List.take_length_add_append] at waits limit hit silent
-  rw [← thresholds_alike proto view ((before front₁).trans (set.trans (before front₂).symm))] at limit
-  have form : ∃ n ms, r2 = .timeoutsAndElapsed n ms := by
-    unfold thresholds r2Now at limit
-    rw [before front₁] at limit
-    dsimp only at limit
-    split at limit
-    · exact ⟨_, _, (Option.some.inj limit).symm⟩
-    · exact timed r2 limit
-  obtain ⟨n, ms, rfl⟩ := form
-  have done := none_ (front₁.length + m) t (by rw [in_tail]; exact there) y
-    (by rw [List.take_length_add_append, view.position proto]; exact waits) _
-    (by rw [List.take_length_add_append]; exact limit)
-    (by rw [List.take_length_add_append]; exact (reached_alike next.1 next.2 y t n ms).trans hit)
-    (by rw [List.take_length_add_append, proto.answered]; exact silent)
-  rw [List.length_append] at done
-  omega
+  have settings {m : Nat} {e : Entry Message} (there : tail[m]? = some e) (plain : e.setting = false)
+      (last : ¬ front₂.length + m + 1 < (front₂ ++ tail).length) :
+      ¬ front₁.length + m + 1 < (front₁ ++ tail).length ∧
+        settingsNow tcpEndpointConfig (front₁ ++ tail.take m) = settingsNow tcpEndpointConfig (front₁ ++ tail) ∧
+        settingsNow tcpEndpointConfig (front₂ ++ tail.take m) = settingsNow tcpEndpointConfig (front₂ ++ tail) := by
+    have last₁ : ¬ front₁.length + m + 1 < (front₁ ++ tail).length := by
+      rw [List.length_append] at last ⊢
+      omega
+    have one := settings_last ((in_tail front₁ tail m).trans there) last₁ plain
+    have two := settings_last ((in_tail front₂ tail m).trans there) last plain
+    rw [List.take_length_add_append] at one two
+    exact ⟨last₁, one, two⟩
+  constructor
+  · intro i t expired y waits r2 limit hit silent
+    obtain ⟨m, rfl, there⟩ := expiry_in_tail quiet expired
+    by_contra last
+    obtain ⟨last₁, one, two⟩ := settings there rfl last
+    have end_ : tail = tail.take m ++ [.timerExpired t] := by
+      rw [List.length_append] at last
+      rw [← (List.getElem?_eq_some_iff.mp there).2, List.take_concat_get', List.take_of_length_le (by omega)]
+    obtain ⟨proto, view⟩ := along m
+    have next := along tail.length
+    rw [List.take_length, end_, ← List.append_assoc, ← List.append_assoc] at next
+    rw [List.take_length_add_append] at waits limit hit silent
+    rw [← thresholds_alike proto view (one.trans (set.trans two.symm))] at limit
+    have form : ∃ n ms, r2 = .timeoutsAndElapsed n ms := by
+      unfold thresholds r2Now at limit
+      rw [one] at limit
+      dsimp only at limit
+      split at limit
+      · exact ⟨_, _, (Option.some.inj limit).symm⟩
+      · exact timed r2 limit
+    obtain ⟨n, ms, rfl⟩ := form
+    exact last₁ (none_.1 (front₁.length + m) t (by rw [in_tail]; exact there) y
+      (by rw [List.take_length_add_append, view.position proto]; exact waits) _
+      (by rw [List.take_length_add_append]; exact limit)
+      (by rw [List.take_length_add_append]; exact (reached_alike next.1 next.2 y t n ms).trans hit)
+      (by rw [List.take_length_add_append, proto.answered]; exact silent))
+  · intro i t expired r2 limit hit silent
+    by_contra last
+    unfold windowThresholds r2Now at limit
+    obtain ⟨e, at_, plain⟩ : ∃ e, (front₂ ++ tail)[i]? = some e ∧ e.setting = false :=
+      expired.expired.elim (⟨_, ·, rfl⟩) (⟨_, ·, rfl⟩)
+    obtain ⟨n, ms, rfl⟩ := timed r2 (by rw [settings_last at_ last plain, ← set] at limit; exact limit)
+    obtain ⟨m, rfl, there⟩ := probesReached_in_tail quiet at_ hit
+    obtain ⟨last₁, one, two⟩ := settings there plain last
+    have probes := (along (m + 1)).2.unanswered
+    obtain ⟨-, view⟩ := along m
+    rw [List.take_length_add_append] at limit silent
+    rw [Nat.add_assoc, List.take_length_add_append] at hit
+    refine last₁ (none_.2 (front₁.length + m) t ?_ (.timeoutsAndElapsed n ms) ?_ ?_ ?_)
+    · unfold probeTimedOut at expired ⊢
+      rw [in_tail, List.take_length_add_append] at expired ⊢
+      rwa [view.putOff]
+    · unfold windowThresholds r2Now
+      rw [List.take_length_add_append, one, set, ← two]
+      exact limit
+    · rw [Nat.add_assoc, List.take_length_add_append]
+      unfold windowProbesReached at hit ⊢
+      rwa [probes]
+    · rw [List.take_length_add_append]
+      unfold windowProbesAnswered at silent ⊢
+      rwa [view.waits, view.answer]
 
 end TcpLayerLate

@@ -45,6 +45,8 @@ theorem unsent_reset_plus (now : U64) {rq : fictionet_interface_datagrams.IpSend
       (d := replyDown entry) H.kept (by cases entry <;> rfl) (by cases entry <;> rfl)
       (by cases entry <;> rfl) (by cases entry <;> rfl) (by cases entry <;> rfl)
       (matched.request_reads request) owes' reports ordered
+      (allowedReading_append H.kept.allowed.1 (by cases entry <;> rfl)
+        (quiet_keeps_none (List.forall_mem_singleton.mpr (by cases entry <;> rfl))))
       fun _ _ => sizeRefusalOk_of_quiet (by cases entry <;> rfl))
   refine ⟨_, _, ?_, kept, atTime, onTime, by cases entry <;> simp [LossesDue, LossDue, replyUnsent]⟩
   exact (TcpEffect.Tcp.layer_unsent_not_row mem s now why (by simp [selected])).trans

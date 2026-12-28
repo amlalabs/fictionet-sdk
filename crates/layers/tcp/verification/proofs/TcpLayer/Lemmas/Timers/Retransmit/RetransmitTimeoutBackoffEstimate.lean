@@ -30,7 +30,6 @@ import TcpLayer.Lemmas.Timers.Retransmit.RetransmitTimeoutBackoff
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Assemble.RunsClear
-import TcpLayer.Effect.Output.RetransmitTimeout
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -54,7 +53,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
       let syn : Bool := decide (row.send.una = row.send.iss)
       let zwp : Bool := !syn && (row.send.window == 0#u64)
       let zwpAnswered : Prop :=
-        row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
+        row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ TcpEffect.resendAnswered row = true
       let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
       let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
       since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
@@ -62,7 +61,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
     let syn : Bool := decide (row.send.una = row.send.iss)
     let zwp : Bool := !syn && (row.send.window == 0#u64)
     let zwpAnswered : Prop :=
-      row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
+      row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ TcpEffect.resendAnswered row = true
     let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
     let r1Hit : Prop := since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧ ¬ zwpAnswered
     let rowR1 : conn.Conn B E :=
@@ -146,9 +145,8 @@ theorem retransmit_timeout_spec {B E : Type}
     (hrto_lo : 1000 ≤ row.rtt.rto.val) (hrto_hi : row.rtt.rto.val ≤ 60000) :
     let syn : Bool := decide (row.send.una = row.send.iss)
     let zwp : Bool := !syn && (row.send.window == 0#u64)
-    let beyond : Bool := TcpLayerTier1.flightBeyondProbe row.incarnation
     let zwpAnswered : Prop :=
-      row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
+      row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ TcpEffect.resendAnswered row = true
     let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
     let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
     let elapsed : Nat := now.val - since.val
@@ -204,28 +202,20 @@ theorem retransmit_timeout_spec {B E : Type}
             (row.congestion.recovery ≠ .Fast →
               pls' = row.send_cold.prev_loss_start ∧ ple' = row.send_cold.prev_loss_end)) ∧
           (zwp = true →
-            (beyond = false →
-              c' = { row.congestion with
-                duplicate_acks := 0#u64
-                recovery := .None
-                recover := c'.recover } ∧ c'.recover.val = row.send.max.val - 1 ∧
-              cb' = row.cc.cubic ∧
-              cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until) ∧
-            (beyond = true →
-              (row.incarnation.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
-              (row.incarnation.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
-              (row.settings.algorithm = .Reno →
-                ∃ fl cT, congestion.flight row.send.una row.send.max = ok fl ∧
-                  fl.val = row.send.max.val - row.send.una.val ∧
-                  congestion.timeout row.congestion fl row.send.max
-                    (TcpLayerRetransmitTimeout.unaResent row) = ok cT ∧
-                  c' = { cT with recovery := .None } ∧ cb' = row.cc.cubic) ∧
-              (row.settings.algorithm = .Cubic →
-                ∃ fl cT, congestion.flight row.send.una row.send.max = ok fl ∧
-                  fl.val = row.send.max.val - row.send.una.val ∧
-                  congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max
-                    (TcpLayerRetransmitTimeout.unaResent row) = ok (cT, cb') ∧
-                  c' = { cT with recovery := .None }))) ∧
+            (row.incarnation.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
+            (row.incarnation.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
+            (row.settings.algorithm = .Reno →
+              ∃ fl cT, congestion.flight row.send.una row.send.max = ok fl ∧
+                fl.val = row.send.max.val - row.send.una.val ∧
+                congestion.timeout row.congestion fl row.send.max
+                  (TcpLayerRetransmitTimeout.unaResent row) = ok cT ∧
+                c' = { cT with recovery := .None } ∧ cb' = row.cc.cubic) ∧
+            (row.settings.algorithm = .Cubic →
+              ∃ fl cT, congestion.flight row.send.una row.send.max = ok fl ∧
+                fl.val = row.send.max.val - row.send.una.val ∧
+                congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max
+                  (TcpLayerRetransmitTimeout.unaResent row) = ok (cT, cb') ∧
+                c' = { cT with recovery := .None })) ∧
           (zwp = false →
             (row.incarnation.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
             (row.incarnation.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
@@ -263,7 +253,7 @@ theorem retransmit_timeout_spec {B E : Type}
       let syn : Bool := decide (row.send.una = row.send.iss)
       let zwp : Bool := !syn && (row.send.window == 0#u64)
       let zwpAnswered : Prop :=
-        row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
+        row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ TcpEffect.resendAnswered row = true
       let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
       let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
       since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
@@ -439,7 +429,7 @@ theorem retransmit_timeout_backoff_estimate {B E : Type}
       let syn : Bool := decide (row.send.una = row.send.iss)
       let zwp : Bool := !syn && (row.send.window == 0#u64)
       let answered : Prop :=
-        row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
+        row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ TcpEffect.resendAnswered row = true
       let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
       let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
       since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧

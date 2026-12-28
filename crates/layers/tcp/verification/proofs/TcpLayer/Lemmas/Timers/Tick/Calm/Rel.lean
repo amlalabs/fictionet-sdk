@@ -26,12 +26,11 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Cookie.Tag
 
-/-! # Phase 4 (`TcpLayerTopTimersTickCalmRel`): a tick that logs nothing keeps `TcpTopRel`
+/-! # Phase 4 (`TcpLayerTopTimersTickCalmRel`): a plain tick's main step keeps `TcpTopRel`
 
-`tick_row_calm_rel`: the arrival tick moves the row clock to `now` (the host clock) and
-`Conn::tick` runs in one of the branches that log nothing (`TickCalm`: the delayed ACK,
-the persist stop, the idle timers re-armed, no expiry); the row is written back and the
-flags raised (`tick_row_for_take_spec`'s non-LISTEN result).
+`plain_main_rel`: the main step logs nothing (`PlainMain`: the delayed ACK, the persist stop,
+the idle timers re-armed, no expiry), so the host with that row written and its flags raised
+is related to the same log.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -61,8 +60,8 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem tick_row_calm_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
+theorem plain_main_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {at_ : Usize} {row main : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
@@ -72,41 +71,20 @@ theorem tick_row_calm_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hft : HasFourTuple row.state)
-    (hcalm : TickCalm { row with now := if now > row.now then now else row.now } now)
-    (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { row with now := if now > row.now then now else row.now } now = ok row1) :
-    let after := raiseFlags row1 { s with rows := back (some row1) }
+    (plain : PlainMain row main now) :
+    let after := raiseFlags main { s with rows := back (some main) }
     TcpTopRel mem laws config key cookieKey deviceMtu after l h ∧ RowsInv mem laws config key cookieKey deviceMtu after cs l ∧
       NotBeforeInv deviceMtu mem laws after cs l ∧ DueInv deviceMtu mem laws after cs l := by
-  set row0 : conn.Conn Bf Rn := { row with now := if now > row.now then now else row.now }
-    with hrow0
-  have hup := slotUpdate_raise (laws := laws) (row1 := row1) hmut
-  have hle : row.now.val ≤ row0.now.val := by
-    change row.now.val ≤ (if now > row.now then now else row.now).val
-    split
-    · rename_i hg; have : row.now.val < now.val := hg; omega
-    · exact le_refl _
-  have hclk : row0.now.val ≤ s.clock.val := by
-    change (if now > row.now then now else row.now).val ≤ s.clock.val
-    have := hRel.clock_inv.row_now_le at_ row hslot
-    split
-    · rw [hnow]
-    · exact this
-  have oldSlot := slotInv_of_invs hRel.clock_inv hRel.host_queue rows notBefore due hslot
+  have hup := slotUpdate_raise (laws := laws) (row1 := main) hmut
   obtain ⟨newSlot, hst, hgen, hends, hbound, hreset, hrep, _, hdef, hrmi⟩ :=
-    slotInv_tick_calm _ _ _ _ (slotInv_now_bump oldSlot hle hclk) hft hnow.symm hcalm hrun
-  have timing := TcpLayerTopTimersTickCalm.tick_calm_timers_keep _ _ _ _
-    (slotInv_now_bump oldSlot hle hclk) hft hnow.symm hcalm hrun
+    slotInv_plain_main (slotInv_of_invs hRel.clock_inv hRel.host_queue rows notBefore due hslot) hft hnow.symm plain
+  have timing := plain.frame
   exact rel_of_slot_update_with_records (hreopen := timing.reopen) hRel reads rows notBefore due hslot hup
     raiseFlags_ro raiseFlags_ao hgen hends hbound hst hreset
-    (by rw [hrep]) (by unfold rowPendingReports; rw [hrep]) hdef
-    (fun inc hm => hrmi inc (TcpLayerTopTimersTickRfc.rmi_now_bump hm hle))
+    (by rw [hrep]) (by unfold rowPendingReports; rw [hrep]) hdef hrmi
     (fun _ => slotInv_host newSlot hup.clock raiseFlags_ro raiseFlags_ao)
     (fun _ hd _ _ _ => TcpLayerTopInv.TimersPast.frame hd hst timing.deadline timing.atFar
-      timing.retransmit (by rw [timing.send, timing.retrans]; exact id))
+      timing.retransmit (by rw [timing.send, timing.retrans]; exact id) (timing.probe _))
 
 end
 

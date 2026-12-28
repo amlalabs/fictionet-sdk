@@ -489,7 +489,7 @@ theorem snd_prefix_invariants {Secret : Type}
                   obtain ⟨w, hpaw, hw_le⟩ := hpaw
                   rw [hpaw] at hd
                   change (y - st.una).toNat < w ∨
-                    (w = 0 ∧ (y - st.una).toNat = 0) ∨ _ at hd
+                    (w = 0 ∧ (y - st.una).toNat = 0 ∧ _) ∨ _ at hd
                   have he_from_y : (e - y).toNat = 1 + (if t.seg.header.flags.fin then 1 else 0) := by
                     have advance : e = y + UInt32.ofNat
                         (1 + if t.seg.header.flags.fin then 1 else 0) := by
@@ -522,7 +522,7 @@ theorem snd_prefix_invariants {Secret : Type}
                     | some f =>
                       have hfeq : finSeqOf t.seg = f := by have := hsso'.2.2 hfin; rw [hf] at this; exact this
                       simp [← hfeq, he_fin1]
-                  rcases hd with h1 | ⟨h2a, h2b⟩ | ⟨hsb, _, _⟩
+                  rcases hd with h1 | ⟨h2a, h2b, _⟩ | ⟨hsb, _, _⟩
                   · have hch := u32_sub_chain st.una y e
                     by_cases hfin : t.seg.header.flags.fin = true
                     · rw [hfr_if_fin hfin]; simp only [hfin, ↓reduceIte] at he_from_y ⊢; omega
@@ -692,8 +692,8 @@ theorem snd_prefix_invariants {Secret : Type}
                 obtain ⟨rfl, hw_le⟩ := hak_w
                 rw [hp] at hd
                 change (y - st.una).toNat < w ∨
-                  (w = 0 ∧ (y - st.una).toNat = 0) ∨ _ at hd
-                rcases hd with h1 | ⟨h2a, h2b⟩ | ⟨hsb, _, _⟩
+                  (w = 0 ∧ (y - st.una).toNat = 0 ∧ _) ∨ _ at hd
+                rcases hd with h1 | ⟨h2a, h2b, _⟩ | ⟨hsb, _, _⟩
                 · apply hle_of_lt_una; have hch := u32_sub_chain st.una y e0; omega
                 · apply hle_of_lt_una; have hch := u32_sub_chain st.una y e0; omega
                 · unfold sentBefore at hsb
@@ -769,8 +769,8 @@ theorem snd_prefix_invariants {Secret : Type}
               obtain ⟨rfl, hw_le⟩ := hak_w
               rw [hp] at hd
               change (y - st.una).toNat < w ∨
-                (w = 0 ∧ (y - st.una).toNat = 0) ∨ _ at hd
-              rcases hd with h1 | ⟨h2a, h2b⟩ | ⟨hsb, _, _⟩
+                (w = 0 ∧ (y - st.una).toNat = 0 ∧ _) ∨ _ at hd
+              rcases hd with h1 | ⟨h2a, h2b, _⟩ | ⟨hsb, _, _⟩
               · rw [lt32_iff]; have hch := u32_sub_chain st.una y e0; omega
               · rw [lt32_iff]; have hch := u32_sub_chain st.una y e0; omega
               · rw [hsb_f] at hsb; cases hsb

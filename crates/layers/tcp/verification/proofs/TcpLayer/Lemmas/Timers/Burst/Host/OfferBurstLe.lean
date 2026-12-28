@@ -154,7 +154,8 @@ theorem offerTail_burst_le
       obtain ⟨⟨res, row3, b5_built⟩, hplan, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
       rw [hr1_eq] at hplan
       obtain ⟨firstRank, firstMss, firstFlight⟩ :=
-        plan_row_burst_and_mss _ _ _ _ s.clock eff2 s.key row row3 s.built b5_built res (unsent_next_le hwf1) hplan
+        plan_row_burst_and_mss _ _ _ _ eff2 s.key row row3 s.built b5_built res (unsent_next_le hwf1)
+          (fun live => (hwf1.ft live).2.2.2.2.2.2.2.2.2.1) hplan
       have effective : eff2 = i_clk := by
         split at hieff <;> obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hieff) <;> rfl
       have firstReady := plan_row_ready_or_retry _ _ _ _ lwE eff2 eff2 s.key
@@ -169,7 +170,7 @@ theorem offerTail_burst_le
         ok (built, next, code)
       else ok (b5_built, row3, res)) = ok (finalBuilt, row4, finalCode) at selected
       simp only [uncurry_apply_pair] at h
-      have finalFacts : rowBurstLe s.clock row row4 ∧ rowMssBudget row4 = rowMssBudget row ∧
+      have finalFacts : rowBurstLe eff2 row row4 ∧ rowMssBudget row4 = rowMssBudget row ∧
           PlanRowFlightFrame row row4 ∧
           (finalCode = 1#u8 → ∀ len, output.Built.length finalBuilt = ok len →
             PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -182,8 +183,8 @@ theorem offerTail_burst_le
           simp only [uncurry_apply_pair] at selected
           obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj selected)
           obtain ⟨secondRank, secondMss, secondFlight⟩ :=
-            plan_row_burst_and_mss _ _ _ _ s.clock eff2 s.key row3 row4 b5_built retryBuilt finalCode
-              (unsent_next_le (firstReady.1 retry)) retried
+            plan_row_burst_and_mss _ _ _ _ eff2 s.key row3 row4 b5_built retryBuilt finalCode
+              (unsent_next_le (firstReady.1 retry)) (fun live => ((firstReady.1 retry).ft live).2.2.2.2.2.2.2.2.2.1) retried
           have secondReady := plan_row_ready_or_retry _ _ _ _ lwE eff2 eff2 s.key
             row3 row4 b5_built retryBuilt finalCode (Nat.le_refl _) (firstReady.1 retry) retried
           exact ⟨rowBurstLe_trans firstRank secondRank, secondMss.trans firstMss, firstFlight.trans secondFlight, secondReady.2⟩
@@ -210,7 +211,7 @@ theorem offerTail_burst_le
             rw [hro, hread3 j]; simp [different]
           have previous := burst_le_of_row_update mem (s := s) (s' := s_out) hce2
             (by unfold L5; rw [hdmo, hdao, hce2]) (by rw [howo])
-            hcnt newCount hat hrow0 newRead other hrb_plan
+            hcnt newCount hat hrow0 newRead other (by rw [← hce2, hco, ← effective]; exact hrb_plan)
           have mss := mssBudget_update mem (s := s) (s' := s_out) hcnt newCount hat hrow0 newRead other
           have work := sumRows_update mem s.rows s_out.rows
             (fun row => TcpLayerFlight.flightRetryWork row.flight) n at_ row row4
@@ -275,6 +276,13 @@ theorem offerTail_burst_le
       fun _ j hj => by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) j = _; rw [hread1 j]; simp [hj],
       fun _ hc => by cases hc⟩
 
+/-- The retransmission timeout of a well-formed row is at least one second. -/
+theorem rto_floor {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)} {lwE : PoolProofs.Lawful eR eM} {clk : U64}
+    {row : conn.Conn Bf Rn} (wf : BurstRowWf lwE clk row) (live : HasFourTuple row.state) :
+    1000 ≤ row.incarnation.rtt.rto.val :=
+  (wf.ft live).2.2.2.2.2.2.2.2.2.1
+
 /-- A row whose deadline is due has a connection's four names. -/
 theorem fourTuple_of_wakeActive {eR : core.convert.AsRef Rn (Slice assemble.Run)}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)} {lwE : PoolProofs.Lawful eR eM} {clk : U64}
@@ -308,10 +316,10 @@ theorem tick_row_burst {iR : core.convert.AsRef Bf (Slice U8)} {iM : core.conver
     have hft := fourTuple_of_wakeActive hwf hwake
     obtain ⟨tickWf, mss, work, flight⟩ := tick_preserves_ft_wf _ _ _ _ lwE clk eff row row1 hwf hft heff hto
     refine ⟨tickWf, (fun hce => ?_), mss, work, flight⟩
-    obtain ⟨_, _, _, _, ordered, _, _, hcfg, hbnd, _, hmin, hka_le, hidle, _, _⟩ := hwf.ft hft
+    obtain ⟨_, _, _, _, ordered, _, _, hcfg, hbnd, floor, hmin, hka_le, hidle, _, _⟩ := hwf.ft hft
     rw [hce] at htk
-    exact tick_if_not_deferred_burst_le _ _ _ _ clk row row1 _ hka_le hidle
-      (fun runs => unanswered_of_timeout hwf.idle_exact.2 runs) hcfg hbnd hmin (hwf.rto_cap hft) ordered htk
+    exact tick_if_not_deferred_burst_le _ _ _ _ clk row row1 _ hft hka_le hidle
+      (fun runs => unanswered_of_timeout hwf.idle_exact.2 runs) hcfg hbnd hmin (hwf.rto_cap hft) floor ordered htk
   · obtain ⟨_, rfl⟩ := tick_if_not_deferred_deferred _ _ _ _ eff row row1 _ hnd htk
     exact ⟨burstRowWf_mono hwf heff, (fun _ => rowBurstLe_refl _ _), le_refl _, le_refl _, id⟩
 

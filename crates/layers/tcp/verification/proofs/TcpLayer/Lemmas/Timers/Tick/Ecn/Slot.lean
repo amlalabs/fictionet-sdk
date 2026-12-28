@@ -87,7 +87,7 @@ theorem slotInv_ecn_release
     {clk : U64} {ro ao : Bool} {i : Usize} {row r : conn.Conn Bf Rn} {deadline w reducedUntil : U64}
     {pre : List (Inc Msg)} {inc inc' : Inc Msg}
     (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) (hft : HasFourTuple row.state)
-    (hmax : row.send.una = row.send.max) (past : row.send.una ≠ row.send.iss) (owes : row.owes = true)
+    (hmax : row.send.una = row.send.max) (on : row.ecn.timer_hold = true) (past : row.send.una ≠ row.send.iss) (owes : row.owes = true)
     (deadlineSpec : deadline = seq.FAR ∨
       deadline.val = min (row.retrans.retry_since.val + row.rtt.rto.val) seq.FAR.val)
     (hr : conn.Conn.refresh_cold_mask bR bM eR eM
@@ -101,7 +101,7 @@ theorem slotInv_ecn_release
     (hcs' : cs' (slotRecordId i row) = pre ++ [inc'])
     (hag : inc'.agreed = inc.agreed) (hpr : inc'.proto = inc.proto)
     {e : Entry Msg} (more : entries inc'.log = entries inc.log ++ [e]) (none_ : NoSegment e)
-    (dated : row.now.val ≤ e.time) (over : row.timers.retransmit.val ≤ row.now.val)
+    (dated : row.now.val ≤ e.time) (over : row.timers.retransmit.val ≤ row.now.val ∧ row.timers.retransmit.val < seq.FAR.val)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log)
       inc'.start.isReopened (inc'.own.any Ev.isRebuilt))
     (hrm' : ∀ mask : U8,
@@ -229,13 +229,14 @@ theorem slotInv_ecn_release
         rw [hag, hpr] at ht0
         exact absurd (h.unacked_rto_armed inc t0 hact0 ht0).1 hnlt
       unacked_retransmit_armed := fun _ _ hlt => absurd hlt hnlt
-      zwp_armed := fun _ _ _ _ _ =>
-        ⟨fun _ => Or.inl (Or.inl owes), fun _ => Or.inl (Or.inl owes)⟩
       window_waits := fun inc0 ha => by
         obtain rfl := hinc inc0 ha
         rw [hag, more]
         exact (h.window_waits inc hact0).owing owes (by simpa using none_)
-          (by simpa using (hfr hft).una_since.trans dated) (held := fun held => .inr (held.2.trans over))
+          (by simpa using (hfr hft).una_since.trans dated)
+          (fun _ timed => .append (segments := by simpa using none_) <| timed.frame rfl
+            { ready := hrd, hold := .inr ⟨.inl owes, over⟩
+              put_off := fun counts => nomatch on.symm.trans (timed.put_off counts).1 }) (held := fun held => .inr (held.2.trans over.1))
       fin_queued_progress := fun _ _ _ => Or.inl (Or.inl owes)
       fin_queued_ready := fun _ _ _ _ _ _ => .inl (Or.inl owes)
       text_kept := fun _ _ => .of_ready (Or.inl owes)

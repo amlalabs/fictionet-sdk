@@ -59,8 +59,7 @@ open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersBurst (rowAtClock rowAtClock_same rowAtClock_result_same write_chosen_row_spec
   unsent_chosen_row_spec unsentAfterSent planOccupies)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len write_ok_of_built prepare_some_spec)
-open TcpLayerTopTimersBurstSent (SentCursor sent_cursor sent_retransmit_timer sent_starts_wire_retry
-  sent_keeps_armed_retry)
+open TcpLayerTopTimersBurstSent (SentCursor sent_cursor sent_retransmit_timer)
 open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond NotInRxOrLossReaction
   notInRxOrLossReaction_snoc_barrier endpointTraceUntimed_and_noPending_snoc_aux)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)

@@ -145,32 +145,25 @@ theorem rto_sync_backoff {row : conn.Conn Bf Rn}
     (hrm.rto_sync four).1 (hrm.rto_sync four).2.1 deadline syn short (hrm.rto_sync four).2.2
 
 /-- The timeout clears pacing and records a congestion signal on an
-ECN-marked connection when the window is open. -/
+ECN-marked connection. -/
 theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
     (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc)
     (state : Part.state.Same r row) (agreed : Part.agreed.Same r row)
     (echo : row.ecn.ece_owed = r.ecn.ece_owed)
     (keepsCwr : r.ecn.cwr_owed = true → row.ecn.cwr_owed = true)
-    (zeroWindow : TcpLayerTopTimersTickRtoShape.rtoProbe r = true → row.ecn.cwr_owed = r.ecn.cwr_owed)
-    (openWindow : TcpLayerTopTimersTickRtoShape.rtoProbe r = false → r.agreed.ecn = .On → row.ecn.cwr_owed = true)
+    (marked : r.agreed.ecn = .On → row.ecn.cwr_owed = true)
     (_hold : row.ecn.timer_hold = false)
-    (reduced : row.ecn.reduced_until =
-      if TcpLayerTopTimersTickRtoShape.rtoProbe r then r.ecn.reduced_until else r.send.max)
-    (unaKept : row.send.una = r.send.una) (maxKept : row.send.max = r.send.max)
+    (reduced : row.ecn.reduced_until = r.send.max)
+    (maxKept : row.send.max = r.send.max)
     (issKept : row.send.iss = r.send.iss) (finKept : row.send.fin = r.send.fin)
-    (cover : TcpLayerTopTimersTickRtoShape.rtoProbe r = false →
-      max (TcpLayerTier1.eceDataEnd row.send).val (row.send.iss.val + 1) ≤
+    (cover : max (TcpLayerTier1.eceDataEnd row.send).val (row.send.iss.val + 1) ≤
         row.ecn.reduced_until.val)
-    (t : Nat) (cong : Option CongestionVars) (na rep : Bool)
-    (probeLog : TcpLayerTopTimersTickRtoShape.rtoProbe r = true →
-      onlyZeroWindowProbeOutstanding inc.agreed (proj (entries inc.log)) = true ∧ cong = none)
-    (notProbeLog : TcpLayerTopTimersTickRtoShape.rtoProbe r = false →
-      onlyZeroWindowProbeOutstanding inc.agreed (proj (entries inc.log)) = false) :
-    let cr := !TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto
+    (t : Nat) (cong : Option CongestionVars) (na rep : Bool) :
+    let cr := ectEver inc.proto
     Fld.ecn_sync.holds deviceMtu lwB lwE l nm row
       (Inc.appendOwn inc ((rtoBackoffEntries t cong cr na rep).map Ev.entry)) := by
   dsimp only
-  set cr := !TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto
+  set cr := ectEver inc.proto
   set es : List (Entry Msg) := rtoBackoffEntries t cong cr na rep with esDef
   have hentries : entries (Inc.appendOwn inc (es.map Ev.entry)).log = entries inc.log ++ es := by
     rw [appendOwn_entries, entries_map_entry]
@@ -186,53 +179,25 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
   simp only [Fld.holds, appendOwn_agreed, hentries, hproto, ectEver_cw, ecnMayMark_cw,
     ecnRequired_cw, peerSyn_cw, eceOn_cw, sameState, sameAgreed, echo]
   intro four
-  obtain ⟨seen, marks, required, owed, pending, request, rtwOld, _, winOld, ruOld, guardOld⟩ :=
+  obtain ⟨seen, marks, required, owed, pending, _⟩ :=
     hrm.ecn_sync four
   have ruNew : row.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling row.send := by
     rw [TcpLayerTier1.ecnReductionCeiling_congr issKept maxKept, reduced]
-    split
-    · exact ruOld
-    · exact Nat.le_max_left _ _
-  have hlastRed : TcpLayerTopTimersTickRtoShape.rtoProbe r = false →
-      lastReductionOffset inc.agreed (entries inc.log ++ es) =
-        some (sentNew inc.agreed (entries inc.log)) := fun hnp =>
-    TcpLayerTopTimersTickRtoRmiLog.lastReductionOffset_backoff _ _ _ _ _ _ _ (notProbeLog hnp)
-  have hrtwCut : TcpLayerTopTimersTickRtoShape.rtoProbe r = false →
-      reducedThisWindow inc.agreed (entries inc.log ++ es) = true := by
-    intro hnp
-    unfold reducedThisWindow
-    rw [hlastRed hnp, TcpLayerTopTimersTickRtoRmiLog.sentNew_backoff]
-    simp
-  refine ⟨seen, marks, required, owed, ?_, ?_, ?_, ?_, ?_⟩
+    exact Nat.le_max_left _ _
+  have hlastRed : lastReductionOffset inc.agreed (entries inc.log ++ es) =
+      some (sentNew inc.agreed (entries inc.log)) :=
+    TcpLayerTopTimersTickRtoRmiLog.lastReductionOffset_backoff _ _ _ _ _ _ _
+  refine ⟨seen, marks, required, owed, ?_, ?_,
+    fun _ => TcpLayerTopTimersTickRtoRmiLog.reducedThisWindow_backoff _ _ _ _ _ _ _, ?_, ?_⟩
   · intro after
     cases sent : cr with
     | false =>
       rw [sent, cwrPending_cw_false] at after
       exact keepsCwr (pending after)
-    | true =>
-      have h : (!TcpLayerTopTimersTickRtoShape.rtoProbe r) = true ∧ ectEver inc.proto = true := by
-        simpa only [cr, Bool.and_eq_true] using sent
-      exact openWindow (by simpa using h.1) (seen h.2)
-  · intro after marked
-    cases sent : cr with
-    | false =>
-      have zero : TcpLayerTopTimersTickRtoShape.rtoProbe r = true := by
-        cases h : TcpLayerTopTimersTickRtoShape.rtoProbe r <;> simp [cr, h, marked] at sent ⊢
-      rw [zeroWindow zero] at after
-      rw [cwrPending_cw_false]
-      exact request after marked
-    | true =>
-      exact cwrPending_cr _ _ _
-  · intro htrig
-    cases hp : TcpLayerTopTimersTickRtoShape.rtoProbe r with
-    | false => exact hrtwCut hp
-    | true =>
-      obtain ⟨hzp, hcong⟩ := probeLog hp
-      have hcr : cr = false := by simp [cr, hp]
-      have hredEq : row.ecn.reduced_until = r.ecn.reduced_until := by simpa [hp] using reduced
-      rw [esDef, hcong, hcr,
-        TcpLayerTopTimersTickRtoRmiLog.reducedThisWindow_backoff_probe _ _ _ _ _ hzp]
-      exact rtwOld (by simpa only [unaKept, hdeKept, hredEq] using htrig)
+    | true => exact marked (seen sent)
+  · intro _ ect
+    rw [show cr = true from ect]
+    exact cwrPending_cr _ _ _
   · intro _ i x more received _ _ _ _ _ _ _ noExpiry
     have old : i < (entries inc.log).length := by
       by_contra after
@@ -248,38 +213,10 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
       rfl
     have missing := noExpiry _ old expiryInLog _ expiry
     cases missing
-  · cases hp : TcpLayerTopTimersTickRtoShape.rtoProbe r with
-    | false =>
-      exact TcpLayerTopInv.reductionWindow_at_sent
-        ((hlastRed hp).trans
-          (congrArg some (TcpLayerTopTimersTickRtoRmiLog.sentNew_backoff _ _ _ _ _ _ _).symm))
-        ruNew (cover hp)
-    | true =>
-      obtain ⟨hzp, hcong⟩ := probeLog hp
-      have hcr : cr = false := by simp [cr, hp]
-      have hredEq : row.ecn.reduced_until = r.ecn.reduced_until := by simpa [hp] using reduced
-      have hlastKeep : lastReductionOffset inc.agreed (entries inc.log ++ es) =
-          lastReductionOffset inc.agreed (entries inc.log) := by
-        rw [esDef, hcong, hcr]
-        exact TcpLayerTopTimersTickRtoRmiLog.lastReductionOffset_backoff_probe _ _ _ _ _ hzp
-      have hsnKeep : sentNew inc.agreed (entries inc.log ++ es) =
-          sentNew inc.agreed (entries inc.log) :=
-        TcpLayerTopTimersTickRtoRmiLog.sentNew_backoff _ _ _ _ _ _ _
-      refine ⟨?_, ruNew, ?_⟩
-      · intro htrig
-        have htrig' : r.send.una.val < r.ecn.reduced_until.val ∨
-            (TcpLayerTier1.eceDataEnd r.send).val ≤ r.ecn.reduced_until.val := by
-          simpa only [unaKept, hdeKept, hredEq] using htrig
-        obtain ⟨off, hoff, h1, h2⟩ := winOld htrig'
-        refine ⟨off, hlastKeep.trans hoff, ?_, ?_⟩
-        · intro hlt
-          rw [hsnKeep, hcr]
-          simpa only [unaKept, hredEq, cwOpt] using h1 (by simpa only [unaKept, hredEq] using hlt)
-        · intro hle
-          rw [hsnKeep]
-          exact h2 (by simpa only [hdeKept, hredEq] using hle)
-      · simpa only [TcpLayerTopInv.MarkerCovers, hlastKeep, hsnKeep, hdeKept, issKept, hredEq] using
-          guardOld
+  · exact TcpLayerTopInv.reductionWindow_at_sent
+      (hlastRed.trans
+        (congrArg some (TcpLayerTopTimersTickRtoRmiLog.sentNew_backoff _ _ _ _ _ _ _).symm))
+      ruNew cover
 
 /-- A timeout keeps the current stall and either carries its earlier delivery
 report or appends the report when the threshold has been reached. -/
@@ -301,8 +238,8 @@ theorem retrans_sync_backoff {row : conn.Conn Bf Rn} {now : U64}
     Fld.retrans_sync.holds deviceMtu lwB lwE l nm row
       (Inc.appendOwn inc ((rtoEntries inc r c' now).map Ev.entry)) := by
   let t := now.val
-  let cong := rtoCong inc r c'
-  let cr := !TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto
+  let cong := rtoCong inc c'
+  let cr := ectEver inc.proto
   let na := rtoR1Hit r now
   let rep := rtoR1Report r now
   change Fld.retrans_sync.holds deviceMtu lwB lwE l nm row
@@ -575,7 +512,7 @@ theorem previous_loss_backoff {l : List (CallsEv Msg)} {nm : Nat}
   have logAfter : entries (Inc.appendOwn inc (es.map Ev.entry)).log = entries inc.log ++ es := by
     rw [appendOwn_entries, entries_map_entry]
   have episodes := lossEpisode_backoff inc.agreed (entries inc.log) clk.val
-    (rtoCong inc r row.congestion) (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
+    (rtoCong inc row.congestion) (ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
   unfold rowPreviousLoss
   rw [appendOwn_agreed, logAfter]
   have previous : (lossEpisode inc.agreed (entries inc.log ++ es)).2 =

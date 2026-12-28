@@ -139,7 +139,7 @@ theorem goRowReads : (GoRowReads cookieKey deviceMtu) := by
   have hnssE : ({ row with now := eff } : conn.Conn Bf Rn).state ≠ .SynSent := by
     rw [show ({ row with now := eff } : conn.Conn Bf Rn).state = row.state from rfl, hsr]
     intro e; cases e
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, hch, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hpa, -,
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, hch, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, probes,
     hidleOff, hidleOn, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_tail_rows
       (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo hwnd hruns hroomR hnotB
@@ -159,8 +159,7 @@ theorem goRowReads : (GoRowReads cookieKey deviceMtu) := by
       now := k.now
       iss := k.iss
       una_le := Nat.le_of_lt k.una_gt
-      probe_seen := k.probe_seen
-      answered := hpa
+      probes := probes env.una_iss
       ece := TcpLayerTopHandshakeSynRecvGoOpen.synRecv_go_ece_off k.settled ecnN.1 }
   have hproto : inc'.proto = inc.proto ++ [.received x] ++ proj es := by
     show proj (entries inc'.log) = proj (entries inc.log) ++ _ ++ _
@@ -177,10 +176,9 @@ theorem goRowReads : (GoRowReads cookieKey deviceMtu) := by
   case ecn_off_quiet => exact TcpLayerTopOpenGoReads.reads_ecnOffQuiet gk hftE oldE
   case challenge_sync => exact TcpLayerTopOpenGoReads.reads_challengeSync gk hftE oldE hag hlog
   case probe_sync =>
-    exact TcpLayerTopOpenGoReads.reads_probeSync gk hftE oldE
-      (by rw [hag, hproto]
-          exact TcpLayerTopOpenGoReads.eff_received_cwnd
-            (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes))
+    exact TcpLayerTopOpenGoReads.reads_probeSync_of_unseen gk hftE hntwE oldE.probe_sync
+      (oldE.syn_unseen hntwE hftE env.una_iss) hag hproto
+      (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes)
   case rto_armed => exact TcpLayerTopRowReads.rtoArmed_of_idle hidle
   case fin_past_iss => exact TcpLayerTopRowReads.finPastIss_of_not_sent hfinNS
   case fast_una_le => exact TcpLayerTopRowReads.fastUnaLe_of_not_fast cg.not_fast
@@ -190,18 +188,13 @@ theorem goRowReads : (GoRowReads cookieKey deviceMtu) := by
     exact ⟨Nat.le_trans cg.cwnd_le h1, cg.ssthresh_le⟩
   case cwnd_floor =>
     intro _
-    obtain ⟨-, fcw, fpr⟩ := oldE.cwnd_floor hftE
-    have hcw : row.congestion.mss.val ≤ row.congestion.cwnd.val := fcw (Or.inl freshR.not_fast)
+    obtain ⟨-, fcw⟩ := oldE.cwnd_floor hftE
+    have hcw : row.congestion.mss.val ≤ row.congestion.cwnd.val := fcw freshR.not_fast
     obtain ⟨m', cw', ss'⟩ := TcpLayerTopRowIwAck.synRecv_go_floor
       (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo hwnd hruns hroomR hnotB
       hseg hflags.1 past hflags.2 hgv hrfin hnoKept hbytes hgoA hgen freshR.not_fast
       freshR.prev_loss_zero env.una_iss (oldReads.synrecv_max hsr) hcw
-    have hpa : c'.retrans.probe_at = seq.FAR := by
-      rw [k.probe_at]
-      rcases fpr with h | ⟨h, -⟩
-      · exact h
-      · exact absurd h (by change ¬ row.send.iss.val < row.send.una.val; omega)
-    refine ⟨?_, fun _ => ?_, Or.inl hpa⟩
+    refine ⟨?_, fun _ => ?_⟩
     · rw [m']; exact ss'
     · rw [m']; exact cw'
   case mss_pos =>

@@ -2,7 +2,8 @@ import TcpLayer.Effect.Output.ResumeWait
 import TcpLayer.Effect.Output.StartWait
 import TcpLayer.Effect.Output.Constants
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Lemmas.Late.Window.Open
+import TcpLayer.Lemmas.Late.Window.WaitedFrom
+import TcpLayer.Lemmas.NothingLeft.RowAcked
 import TcpLayer.Lemmas.Timers.Progress.PlanNothingExcludesQueuedFin
 import TcpLayer.Lemmas.Timers.Tick.Now
 import TcpLayer.Lemmas.Timers.Tick.Slot
@@ -55,10 +56,11 @@ private theorem listener_idle (h : SlotInv laws config key cookieKey deviceMtu c
 private theorem slotInv_waitedFrom {since : U64}
     (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (owes : row.owes = true) (noReset : row.reset = .None)
-    (past : HasFourTuple row.state → row.send.una = row.send.max → since.val ≤ row.now.val) :
+    (past : HasFourTuple row.state → row.send.una = row.send.max → since.val ≤ row.now.val)
+    (went : HasFourTuple row.state → ∀ at_ : U64, row.send.fin = .Sent at_ → at_.val < row.send.max.val) :
     SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i (TcpEffect.waitedFrom row since) := by
   unfold TcpEffect.waitedFrom
-  rcases TcpEffect.waitTimersFrom_cases row since with same | ⟨settled, -, waits, sooner, moved⟩
+  rcases TcpEffect.waitTimersFrom_cases row since with same | ⟨settled, -, -, -, waits, -, moved⟩
   · rw [same]; exact h
   have notClosed : row.state ≠ .Closed := fun closed => by
     have quiet := (h.slot_wf.closed closed).1
@@ -94,11 +96,11 @@ private theorem slotInv_waitedFrom {since : U64}
     ack_deadline_armed := fun inc idx rx active => h.ack_deadline_armed inc idx rx (back inc active)
     unacked_rto_armed := fun inc t0 active => h.unacked_rto_armed inc t0 (back inc active)
     unacked_retransmit_armed := fun inc active => h.unacked_retransmit_armed inc (back inc active)
-    zwp_armed := fun _ _ _ _ _ => ⟨fun _ => .inl (.inl owes), fun _ => .inl (.inl owes)⟩
-    window_waits := fun inc active => (h.window_waits inc (back inc active)).of_frame id (persist := .inr
-      ⟨Nat.le_of_lt sooner, fun live rested => .inl ((TcpEffect.persistFrom_open
-        (rested.window (back inc active).2.2 four wf live) since).trans
-          ((Nat.add_le_add_right (past four settled.symm) _).trans (le_max_right _ _)))⟩)
+    window_waits := fun inc active => by
+      have found := back inc active
+      have waited := (h.window_waits inc found).waitedFrom (since := since) found.2.2 h.slot_wf.connected
+        (fun opens => (h.syn_una_iss_sync four).1 (.inl opens)) went fun four => past four
+      rwa [TcpEffect.waitedFrom, moved] at waited
     fin_queued_progress := fun _ _ _ => .inl (.inl owes)
     fin_queued_ready := fun _ _ _ _ _ _ => .inl (.inl owes)
     text_kept := fun _ _ => .of_ready (.inl owes)
@@ -113,23 +115,24 @@ theorem slotInv_resume_wait {out : conn.Conn Bf Rn}
     (owes : row.owes = true) (noReset : row.reset = .None)
     (retry : HasFourTuple row.state → row.send.una = row.send.max → row.retrans.first_handoff = .Deferred →
       row.retrans.retry_since.val ≤ row.now.val)
+    (went : HasFourTuple row.state → ∀ at_ : U64, row.send.fin = .Sent at_ → at_.val < row.send.max.val)
     (run : output.Conn.resume_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok out) :
     SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i out := by
   cases (TcpEffect.resume_wait_effect _ _ _ _ row out).mp run with
   | nothing | fits => exact h
-  | closed => exact slotInv_waitedFrom h owes noReset fun four _ => (h.slot_wf.connected four).una_since
-  | held _ put_off =>
-    refine slotInv_waitedFrom h owes noReset fun four idle => retry four idle ?_
-    unfold TcpEffect.textPutOff at put_off
-    split at put_off
-    · cases put_off
-    · assumption
+  | closed => exact slotInv_waitedFrom h owes noReset (fun four _ => (h.slot_wf.connected four).una_since) went
+  | held put_off =>
+    unfold TcpEffect.heldSince
+    split
+    · exact slotInv_waitedFrom h owes noReset (fun four _ => (h.slot_wf.connected four).una_since) went
+    · exact slotInv_waitedFrom h owes noReset (fun four idle => retry four idle put_off) went
 
 /-- `start_wait` keeps the clauses of a slot whose row owes a segment or a reset. -/
 theorem slotInv_waited (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
-    (owes : row.owes = true) :
+    (owes : row.owes = true)
+    (went : HasFourTuple row.state → ∀ at_ : U64, row.send.fin = .Sent at_ → at_.val < row.send.max.val) :
     SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i (TcpEffect.waitedRow row) := by
   by_cases closed : row.state = .Closed
   · rw [TcpEffect.waitedRow_idle (h.slot_wf.unconnected_empty.closed closed)
@@ -137,7 +140,7 @@ theorem slotInv_waited (h : SlotInv laws config key cookieKey deviceMtu cs l clk
     exact h
   · unfold TcpEffect.waitedRow TcpEffect.waitTimers
     split
-    · exact slotInv_waitedFrom h owes (h.live_no_reset closed) fun _ _ => le_rfl
+    · exact slotInv_waitedFrom h owes (h.live_no_reset closed) (fun _ _ => le_rfl) went
     · exact h
 
 end TcpLayerTopTimersOfferRow

@@ -30,6 +30,7 @@ import TcpLayer.Effect.Output.ResumeWait
 import TcpLayer.Effect.Tcp.SeatSynIss
 import TcpLayer.Effect.Tcp.TsOffset
 import TcpLayer.Effect.Output.RestartAfterIdle
+import TcpLayer.Effect.Output.Probing
 
 open Aeneas Aeneas.Std Result ControlFlow
 open fictionet_layer_tcp
@@ -328,7 +329,7 @@ theorem freshIssSelected_of_seat {B E : Type}
   rw [← ok_inj seat, fields]
   exact ⟨formula fresh, rfl⟩
 
-/-- A denied retransmission falls back to the actual pure acknowledgment planner.
+/-- A denied retransmission, or window probe, falls back to the actual pure acknowledgment planner.
 The no-acknowledgment case clears the owed flag; a selected acknowledgment uses
 the same builder as normal output. -/
 theorem plan_row_denied_shape {B E : Type}
@@ -349,7 +350,7 @@ theorem plan_row_denied_shape {B E : Type}
           ((¬idle > rto ∧ seated = row) ∨
             (idle > rto ∧ output.Conn.restart_after_idle bR bM eR eM seated now = ok (false, row)))))
     (earlier : plan.seq < row.incarnation.send.max)
-    (occupies : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
+    (held : (((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) || TcpEffect.probing row) = true)
     (denied : arrive.Conn.retransmission_allowed bR bM eR eM row plan.flags now = ok false) :
     let reached : Prop := row.incarnation.timers.persist.val ≤ now.val ∧ row.incarnation.timers.persist.val < seq.FAR.val
     ∃ wake : U64,
@@ -394,7 +395,7 @@ theorem plan_row_denied_shape {B E : Type}
       case' inl => rw [ite_eq_right notDue]
       case' inr => simp only [due, ↓reduceIte, restarted, bind_ok, uncurry_apply_pair, Bool.false_eq_true]
     all_goals
-      simp only [earlier, ↓reduceIte, lift, bind_ok, occupies, denied, uncurry_apply_pair]
+      simp only [earlier, ↓reduceIte, lift, bind_ok, held, denied, uncurry_apply_pair, TcpEffect.probing_eq]
       simp only [Bool.false_eq_true, ↓reduceIte]
       rfl
   by_cases hit : row.incarnation.timers.persist.val ≤ now.val ∧ row.incarnation.timers.persist.val < seq.FAR.val
@@ -564,7 +565,7 @@ theorem plan_row_result_with_iss {B E : Type}
           exact ⟨timer, Or.inr (Or.inl ⟨rfl, clockOk⟩),
             iss⟩
       split at run
-      · simp only [lift, bind_ok] at run
+      · simp only [lift, TcpEffect.probing_eq, bind_ok] at run
         split at run
         · obtain ⟨allow, _, run⟩ := bind_ok_inv run
           cases allow with

@@ -108,22 +108,6 @@ theorem syn_received_tick_exists {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     hiss (Nat.le_trans huna_next hnext_max) hmax (hi.time_wait_only (by simp [ClosingTimerInactive, hst])) hi.idle_deadlines_exact.1
   exact ⟨row1, (output_tick_bumped _ _ _ _ row now).trans hr⟩
 
-/-- The row relation excludes an answered probe before the SYN is acknowledged. -/
-theorem syn_probe_not_answered {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
-    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (hslot : SlotSome mem s at_ row)
-    (hft : HasFourTuple row.state) (hsyn : row.send.una = row.send.iss) :
-    ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) := by
-  obtain ⟨cs, _, hrows, hnb, hdue⟩ := hRel.witness
-  have hi := TcpLayerTopTimersTickSlot.slotInv_of_invs
-    hRel.clock_inv hRel.host_queue hrows hnb hdue hslot
-  have hft4 := hi.slot_wf.connected
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, hrm, _⟩ := hft4 hft
-  intro hp
-  rw [hrm.syn_probe_unanswered hft hsyn] at hp
-  cases hp.2
-
 theorem tick_row_out_return_listen_of_run_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
@@ -156,7 +140,6 @@ theorem tick_row_out_return_listen_of_run_with_timing {s s' : Tcp M Bf Rn Rw Ow}
           NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es) ∧
           ClosedRecords laws s' at_ row cs cs' ∧
           OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val := by
-  have hp := fun hft hsyn => syn_probe_not_answered hRel hslot hft hsyn
   have hrun' : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
@@ -165,7 +148,7 @@ theorem tick_row_out_return_listen_of_run_with_timing {s s' : Tcp M Bf Rn Rw Ow}
     exact hrun
   have hframe := tick_frame_of_run (laws := laws) hmut hrun' htick
   obtain ⟨es, hr, ha, ho, _, _, hs, row', hslot', hc, hk, suffix, post⟩ :=
-    TcpLayerTopTimersTickReturnListenRel.tick_return_listen_rel_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue retry htick hp
+    TcpLayerTopTimersTickReturnListenRel.tick_return_listen_rel_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue retry htick
   refine ⟨?_, es, hr, ha, ho, suffix, post⟩
   refine ⟨es, hr, ha, own_of_timerMade ho, hframe, fun hn _ => (hn hdue.1.wake_due).elim,
     row', hslot', hc, ?_⟩
@@ -215,5 +198,4 @@ theorem tick_row_out_return_listen_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : L
 end TcpLayerTopTimersTickReturnOut
 
 #print axioms TcpLayerTopTimersTickReturnOut.tick_frame_of_run
-#print axioms TcpLayerTopTimersTickReturnOut.syn_probe_not_answered
 #print axioms TcpLayerTopTimersTickReturnOut.syn_received_tick_exists

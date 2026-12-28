@@ -22,14 +22,14 @@ variable {B E : Type}
 
 private theorem waitedFrom_settled (self : conn.Conn B E) (since : U64) :
     TcpEffect.waitedFrom (TcpEffect.waitedFrom self since) since = TcpEffect.waitedFrom self since := by
-  rcases TcpEffect.waitTimersFrom_cases self since with same | ⟨-, -, -, -, moved⟩
+  rcases TcpEffect.waitTimersFrom_cases self since with same | ⟨-, -, -, -, -, -, moved⟩
   · have stays : TcpEffect.waitedFrom self since = self := by unfold TcpEffect.waitedFrom; rw [same]
     rw [stays, stays]
   · have stays : TcpEffect.waitTimersFrom (TcpEffect.waitedFrom self since) since =
         TcpEffect.waitTimersFrom self since := by
       unfold TcpEffect.waitedFrom
       rw [moved]
-      exact ite_eq_right fun again => lt_irrefl _ again.2.2.2
+      exact ite_eq_right fun again => lt_irrefl _ again.2.2.2.2.2
     unfold TcpEffect.waitedFrom at stays ⊢
     rw [stays]
 
@@ -48,18 +48,18 @@ theorem resume_wait_settled {self out : conn.Conn B E}
   have effect := (TcpEffect.resume_wait_effect iR iM eR eM self out).mp run
   cases effect with
   | nothing | fits => exact run
-  | closed window =>
+  | closed window none_ =>
     have again : TcpEffect.ResumeWaitRun iR iM eR eM (TcpEffect.waitedFrom self self.incarnation.retrans.una_since)
         (TcpEffect.waitedFrom (TcpEffect.waitedFrom self self.incarnation.retrans.una_since)
-          self.incarnation.retrans.una_since) := .closed window
+          self.incarnation.retrans.una_since) := .closed window none_
     exact (TcpEffect.resume_wait_effect ..).mpr (by rwa [waitedFrom_settled] at again)
-  | @held mss window put_off mss_ok count_ok =>
-    have again : TcpEffect.ResumeWaitRun iR iM eR eM (TcpEffect.waitedFrom self self.incarnation.retrans.retry_since)
-        (TcpEffect.waitedFrom (TcpEffect.waitedFrom self self.incarnation.retrans.retry_since)
-          self.incarnation.retrans.retry_since) := .held window put_off
+  | @held mss put_off mss_ok count_ok no_fin =>
+    have again : TcpEffect.ResumeWaitRun iR iM eR eM (TcpEffect.waitedFrom self (TcpEffect.heldSince self))
+        (TcpEffect.waitedFrom (TcpEffect.waitedFrom self (TcpEffect.heldSince self))
+          (TcpEffect.heldSince self)) := .held put_off
       (TcpLayerTopTimersQuiet.data_mss_frame iR iM eR eM self _ mss rfl rfl rfl mss_ok)
       ((TcpEffect.sendable_unsent_effect ..).mpr
-        (sendable_unsent_kept ((TcpEffect.sendable_unsent_effect ..).mp count_ok)))
+        (sendable_unsent_kept ((TcpEffect.sendable_unsent_effect ..).mp count_ok))) no_fin
     exact (TcpEffect.resume_wait_effect ..).mpr (by rwa [waitedFrom_settled] at again)
 
 theorem resume_wait_at {self out : conn.Conn B E} (now : U64)
@@ -75,22 +75,22 @@ theorem resume_wait_at {self out : conn.Conn B E} (now : U64)
       (sendable_unsent_kept ((TcpEffect.sendable_unsent_effect ..).mp count_ok))
   refine (TcpEffect.resume_wait_effect ..).mpr ?_
   cases (TcpEffect.resume_wait_effect ..).mp run with
-  | closed window => exact .closed window
+  | closed window none_ => exact .closed window none_
   | nothing window none_ => exact .nothing window none_
-  | fits window put_off mss_ok count_ok some_ => exact .fits window put_off (mss_at mss_ok) (count_at count_ok) some_
-  | held window put_off mss_ok count_ok => exact .held window put_off (mss_at mss_ok) (count_at count_ok)
+  | fits put_off mss_ok count_ok some_ => exact .fits put_off (mss_at mss_ok) (count_at count_ok) some_
+  | held put_off mss_ok count_ok no_fin => exact .held put_off (mss_at mss_ok) (count_at count_ok) no_fin
 
 theorem resume_wait_unacked {self : conn.Conn B E} (unacked : self.incarnation.send.una = self.incarnation.send.iss)
     (none_ : self.incarnation.retrans.first_handoff = .None) :
     output.Conn.resume_wait iR iM eR eM self = ok self := by
   refine (TcpEffect.resume_wait_effect ..).mpr ?_
   by_cases window : self.incarnation.send.window = 0#u64
-  · have run := TcpEffect.ResumeWaitRun.closed (iR := iR) (iM := iM) (eR := eR) (eM := eM) window
-    rcases TcpEffect.waitTimersFrom_cases self self.incarnation.retrans.una_since with same | ⟨-, past, -⟩
+  · have run := TcpEffect.ResumeWaitRun.closed (iR := iR) (iM := iM) (eR := eR) (eM := eM) window none_
+    rcases TcpEffect.waitTimersFrom_cases self self.incarnation.retrans.una_since with same | ⟨-, -, -, past, -⟩
     · unfold TcpEffect.waitedFrom at run
       rwa [same] at run
     · rw [unacked] at past
       exact absurd past (lt_irrefl _)
-  · exact .nothing window (by unfold TcpEffect.textPutOff; rw [none_])
+  · exact .nothing window none_
 
 end TcpLayerTopTimersOfferRow

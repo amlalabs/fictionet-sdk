@@ -30,7 +30,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
-open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerTopTimersChosen (deferRow)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
@@ -131,38 +131,6 @@ theorem deferred_mask_bits_or_rows_local (m : U8)
     cases hm1 : m.bv[i] <;> cases hr1 : DEFERRED_ROWS.bv[i] <;>
       cases ho1 : DEFERRED_OWED.bv[i] <;> simp [hm1, hr1, ho1] at hmi ⊢
   exact congrArg BitVec.toNat hbv
-
-theorem rowMatches_first_arm_local
-    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (old : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
-    (empty : row.send.una = row.send.max)
-    (notTw : row.state ≠ .TimeWait) (now probe persist deadline wake : U64)
-    (kept : row.ecn.timer_hold = true → deadline.val = seq.FAR.val) :
-    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm { row with incarnation := { row.incarnation with
-      retrans := { row.incarnation.retrans with
-        retry_since := now
-        probe_since := probe
-        r1_advised := false
-        retransmissions := 0#u8
-        first_handoff := .Deferred }
-      timers := { row.incarnation.timers with
-        persist := persist, retransmit := deadline, wake := wake } } } inc := by
-  have noFlight : ¬ row.send.una.val < row.send.max.val := by rw [empty]; exact Nat.lt_irrefl _
-  refine { old with
-    ecn_sync := ?_
-    retrans_sync := fun _ flight => (noFlight flight).elim
-    retrans_timer_ge_lastSend := fun _ _ flight => (noFlight flight).elim
-    tw_retransmit_clear := fun tw => (notTw tw).elim }
-  intro tuple
-  obtain ⟨ever, mark, req, echo, cwr, cwrBack, reduced, delayed, redOff, redLe⟩ := old.ecn_sync tuple
-  refine ⟨ever, mark, req, echo, cwr, cwrBack, reduced, ?_, redOff, redLe⟩
-  intro live
-  dsimp only
-  intro i x m read process ece eligible window c current below noTimer
-  obtain ⟨held, _, holdEnd⟩ := delayed live i x m read process ece eligible window c current below noTimer
-  refine ⟨held, ?_, holdEnd⟩
-  rw [kept held]
-  exact min_le_right _ _
 
 theorem rmi_deferRow_local
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}

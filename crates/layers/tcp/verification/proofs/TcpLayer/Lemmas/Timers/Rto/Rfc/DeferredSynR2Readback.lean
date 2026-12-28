@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Lemmas.Timers.Rto.Rfc.SndStateWnd
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -35,103 +36,6 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopTimersRtoRfc
 
 variable {Message : Type}
-
-/-- A first wired segment starts its native retry history without an expiry. -/
-theorem first_wire_retry_readback {B E : Type} (row : conn.Conn B E)
-    (a : Agreed) (tr : List (Entry Message)) (x : Tx) (m : SendMore)
-    (inactive : earliestRtoPosition a tr ≠ some (UInt32.ofNat row.send.una.val))
-    (noDeferred : deferredRtoOrigin a tr = none)
-    (noStall : stalledSince a tr (UInt32.ofNat row.send.una.val) = none)
-    (stream : streamSend a (proj tr) x.seg = true)
-    (occupies : TcpProtoSpec.occupies x.seg (UInt32.ofNat row.send.una.val) = true)
-    (oldest : earliestOutstanding a (proj (tr ++ [.sent x m])) = some (UInt32.ofNat row.send.una.val))
-    (clock : row.retrans.retry_since.val = x.t) (count : row.retrans.retransmissions = 0#u8) :
-    ordinaryRtoStallSince a (tr ++ [.sent x m]) (UInt32.ofNat row.send.una.val) =
-        some row.retrans.retry_since.val ∧
-      row.retrans.retransmissions.val = min
-        (retransmissionTimeouts a (tr ++ [.sent x m]) (UInt32.ofNat row.send.una.val)) U8.max := by
-  constructor
-  · rw [ordinaryRtoStallSince, deferredRtoOrigin_snoc_sent, noDeferred]
-    simp only [Option.filter_none, Option.map_none, Option.none_or, clock]
-    unfold stalledSince at noStall ⊢
-    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    rw [noStall]
-    simp [stream, occupies]
-  · rw [retransmissionTimeouts_snoc_first_deferred_send a tr _ x m oldest,
-      retransmissionTimeouts_of_no_position a tr _ inactive, count]
-    rfl
-
-/-- The first wire send after deferral carries the armed clock and count. -/
-theorem first_deferred_retry_readback {B E : Type} (waiting sent : conn.Conn B E)
-    (a : Agreed) (tr : List (Entry Message)) (x : Tx) (m : SendMore) (origin : DeferredSend)
-    (deferred : deferredRtoOrigin a tr = some origin)
-    (position : origin.seq = UInt32.ofNat waiting.send.una.val)
-    (sendUna : sent.send.una = waiting.send.una)
-    (clockKept : sent.retrans.retry_since = waiting.retrans.retry_since)
-    (countKept : sent.retrans.retransmissions = waiting.retrans.retransmissions)
-    (oldest : earliestOutstanding a (proj (tr ++ [.sent x m])) = some (UInt32.ofNat sent.send.una.val))
-    (clock : ordinaryRtoStallSince a tr (UInt32.ofNat waiting.send.una.val) =
-      some waiting.retrans.retry_since.val)
-    (count : waiting.retrans.retransmissions.val = min
-      (retransmissionTimeouts a tr (UInt32.ofNat waiting.send.una.val)) U8.max) :
-    ordinaryRtoStallSince a (tr ++ [.sent x m]) (UInt32.ofNat sent.send.una.val) =
-        some sent.retrans.retry_since.val ∧
-      sent.retrans.retransmissions.val = min
-        (retransmissionTimeouts a (tr ++ [.sent x m]) (UInt32.ofNat sent.send.una.val)) U8.max := by
-  constructor
-  · rw [sendUna, clockKept]
-    unfold ordinaryRtoStallSince at clock ⊢
-    rw [deferredRtoOrigin_snoc_sent]
-    simpa [deferred, position] using clock
-  · rw [retransmissionTimeouts_snoc_first_deferred_send a tr _ x m oldest, sendUna, countKept]
-    exact count
-
-/-- A control send that retains the native armed retry fields keeps the
-retry history at the same outstanding position. -/
-theorem armed_retry_readback_after_send {B E : Type} (row sent : conn.Conn B E)
-    (a : Agreed) (tr : List (Entry Message)) (x : Tx) (m : SendMore)
-    (sendUna : sent.send.una = row.send.una)
-    (clockKept : sent.retrans.retry_since = row.retrans.retry_since)
-    (countKept : sent.retrans.retransmissions = row.retrans.retransmissions)
-    (oldest : earliestOutstanding a (proj (tr ++ [.sent x m])) = some (UInt32.ofNat sent.send.una.val))
-    (clock : ordinaryRtoStallSince a tr (UInt32.ofNat row.send.una.val) =
-      some row.retrans.retry_since.val)
-    (count : row.retrans.retransmissions.val =
-      min (retransmissionTimeouts a tr (UInt32.ofNat row.send.una.val)) U8.max) :
-    ordinaryRtoStallSince a (tr ++ [.sent x m]) (UInt32.ofNat sent.send.una.val) =
-      some sent.retrans.retry_since.val ∧
-      sent.retrans.retransmissions.val = min
-        (retransmissionTimeouts a (tr ++ [.sent x m]) (UInt32.ofNat sent.send.una.val)) U8.max := by
-  constructor
-  · rw [sendUna, clockKept]
-    unfold ordinaryRtoStallSince at clock ⊢
-    rw [deferredRtoOrigin_snoc_sent]
-    cases deferred : (deferredRtoOrigin a tr).filter
-        (fun origin => origin.seq == UInt32.ofNat row.send.una.val) with
-    | none =>
-      simp [deferred] at clock ⊢
-      unfold stalledSince at clock ⊢
-      rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append,
-        List.foldl_cons, List.foldl_nil, clock]
-      dsimp only
-      split <;> rfl
-    | some origin => simpa [deferred] using clock
-  · rw [retransmissionTimeouts_snoc_first_deferred_send a tr _ x m oldest, sendUna, countKept]
-    exact count
-
-/-- Plain observations do not change the deferred origin. -/
-theorem deferredOrigin_after_plain_entry {M : Type}
-    (a : Agreed) (tr : List (Entry M)) (e : Entry M)
-    (plain : match e with
-      | .lowerDeferred .. | .wire (.closed ..) | .received .. => False
-      | _ => True) :
-    deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr := by
-  unfold deferredRtoOrigin
-  rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append,
-    List.foldl_cons, List.foldl_nil]
-  cases e <;> try (first | exact False.elim plain | rfl)
-  case wire event =>
-    cases event <;> first | exact False.elim plain | rfl
 
 /-- Qualifying timeout evidence advances the saturated native count once. -/
 theorem due_retransmission_count (a : Agreed) (tr : List (Entry Message))
@@ -186,116 +90,6 @@ theorem reached_r1_of_native_count (a : Agreed) (tr : List (Entry Message))
     rw [U8.max_eq]
     decide
   omega
-
-/-! ## 1. Pure-RFC helper: `synAcked = true → wnd.isSome = true` -/
-
-private theorem sndStep_synAcked_imp_wnd (a : Agreed) (st : SndState) (pe : List Event × Event)
-    (h : st.synAcked = true → st.wnd.isSome = true) :
-    (sndStep a st pe).synAcked = true → (sndStep a st pe).wnd.isSome = true := by
-  unfold sndStep
-  cases pe.2 with
-  | sent x =>
-    dsimp only
-    by_cases h1 : x.seg.header.flags.rst || keepAliveForm st x.seg
-    · simp only [h1, ↓reduceIte]; exact h
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
-      cases hiss : st.iss with
-      | none =>
-        by_cases hs : x.seg.isSyn
-        · simp only [hs, ↓reduceIte]; exact h
-        · simp only [hs, Bool.false_eq_true, ↓reduceIte]; exact h
-      | some _ => exact h
-  | received r =>
-    dsimp only
-    by_cases h1 : r.d.action == .process && r.seg.header.flags.ack && st.iss.isSome
-    · simp only [h1, ↓reduceIte]
-      intro hsa
-      by_cases hold : st.synAcked = true
-      · split_ifs
-        · rfl
-        · exact h hold
-      · have hold_f : st.synAcked = false := Bool.eq_false_iff.mpr hold
-        simp only [hold_f, Bool.false_or, Bool.and_eq_true] at hsa
-        have hlt : lt32 st.una r.seg.header.ack = true := hsa.2.1
-        have hle2 : le32 r.seg.header.ack st.nxt = true := hsa.2.2
-        have hle1 : le32 st.una r.seg.header.ack = true := by
-          unfold le32; simp [hlt]
-        simp [hle1, hle2, hold_f, hlt]
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
-      by_cases h2 : r.d.action == .process && r.seg.isInitialSyn && st.iss.isSome && st.wnd.isNone
-      · simp [h2]
-      · simp only [h2, Bool.false_eq_true, ↓reduceIte]; exact h
-  | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _
-  | pathProbeRequested _ _ _ | closeRequested _ => exact h
-
-private theorem sndStep_effWnd_le_wnd (a : Agreed) (st : SndState) (pe : List Event × Event)
-    (h : ∀ w, st.wnd = some w → st.effWnd ≤ w.2.2) :
-    ∀ w, (sndStep a st pe).wnd = some w → (sndStep a st pe).effWnd ≤ w.2.2 := by
-  unfold sndStep
-  cases pe.2 with
-  | sent x =>
-    dsimp only
-    by_cases h1 : x.seg.header.flags.rst || keepAliveForm st x.seg
-    · simp only [h1, ↓reduceIte]; exact h
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
-      cases hiss : st.iss with
-      | none =>
-        by_cases hs : x.seg.isSyn
-        · simp only [hs, ↓reduceIte]; exact h
-        · simp only [hs, Bool.false_eq_true, ↓reduceIte]; exact h
-      | some _ => exact h
-  | received r =>
-    dsimp only
-    by_cases h1 : r.d.action == .process && r.seg.header.flags.ack && st.iss.isSome
-    · simp only [h1, ↓reduceIte]
-      split_ifs
-      · intro w hw
-        obtain rfl := Option.some.inj hw
-        exact le_rfl
-      · intro w hw
-        exact (Nat.sub_le _ _).trans (h w hw)
-      · exact h
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
-      by_cases h2 : r.d.action == .process && r.seg.isInitialSyn && st.iss.isSome && st.wnd.isNone
-      · simp only [h2, ↓reduceIte]
-        intro w hw
-        obtain rfl := Option.some.inj hw
-        exact le_rfl
-      · simp only [h2, Bool.false_eq_true, ↓reduceIte]; exact h
-  | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _
-  | pathProbeRequested _ _ _ | closeRequested _ => exact h
-
-/-- The effective window `(sndState a p).effWnd` never exceeds the adopted raw window `w.2.2`
-in `(sndState a p).wnd = some w`. -/
-theorem sndState_effWnd_le_wnd (a : Agreed) (p : List Event) :
-    ∀ w, (sndState a p).wnd = some w → (sndState a p).effWnd ≤ w.2.2 := by
-  have hfold : ∀ (xs : List (List Event × Event)) (st : SndState),
-      (∀ w, st.wnd = some w → st.effWnd ≤ w.2.2) →
-      ∀ w, (xs.foldl (sndStep a) st).wnd = some w → (xs.foldl (sndStep a) st).effWnd ≤ w.2.2 := by
-    intro xs; induction xs with
-    | nil => intro st hst; exact hst
-    | cons pe rest ih =>
-      intro st hst
-      simp only [List.foldl_cons]
-      exact ih (sndStep a st pe) (sndStep_effWnd_le_wnd a st pe hst)
-  unfold sndState
-  exact hfold (withPrefix p) SndState.init (fun _ hw => by cases hw)
-
-#print axioms sndState_effWnd_le_wnd
-theorem sndState_wnd_isSome_of_synAcked (a : Agreed) (p : List Event)
-    (h : (sndState a p).synAcked = true) :
-    (sndState a p).wnd.isSome = true := by
-  have hfold : ∀ (xs : List (List Event × Event)) (st : SndState),
-      (st.synAcked = true → st.wnd.isSome = true) →
-      (xs.foldl (sndStep a) st).synAcked = true → (xs.foldl (sndStep a) st).wnd.isSome = true := by
-    intro xs; induction xs with
-    | nil => intro st hst; exact hst
-    | cons pe rest ih =>
-      intro st hst
-      simp only [List.foldl_cons]
-      exact ih (sndStep a st pe) (sndStep_synAcked_imp_wnd a st pe hst)
-  unfold sndState at h ⊢
-  exact hfold (withPrefix p) SndState.init (fun h0 => by cases h0) h
 
 /-- A due first-SYN timer advances the same saturated count even while the
 selected SYN still has no physical flight. -/
@@ -436,14 +230,14 @@ theorem deferred_data_r2_readback {B E : Type} (row : conn.Conn B E)
 
 #print axioms deferred_data_r2_readback
 
-/-- A waiting zero-window probe that has not been answered counts from its
+/-- A zero-window probe that the layer below put off counts from its
 own logical clock, even before the deferred segment has reached the wire. -/
 theorem deferred_probe_r2_readback {B E : Type} (row : conn.Conn B E)
     (a : Agreed) (tr : List (Entry Message)) (now : U64) (ms : Nat)
     (notSyn : row.send.una ≠ row.send.iss) (window : row.send.window = 0#u64)
     (closedWindow : zeroWindowRegime a (proj tr) = true)
-    (unanswered : row.probe_answered ≠ conn.Answered.Yes)
-    (noReply : probesAnswered a (proj tr) = false)
+    (unanswered : TcpEffect.resendAnswered row = false)
+    (idle : earliestOutstanding a (proj tr) = none)
     (origin : deferredRtoOrigin a tr = some ⟨row.retrans.retry_since.val,
       UInt32.ofNat row.send.una.val, false, some row.retrans.probe_since.val⟩)
     (position : earliestRtoPosition a tr = some (UInt32.ofNat row.send.una.val))
@@ -459,9 +253,9 @@ theorem deferred_probe_r2_readback {B E : Type} (row : conn.Conn B E)
   have actual : rtoExpiryCount row = core.num.U8.saturating_add row.retrans.retransmissions 1#u8 := by
     apply rtoExpiryCount_of_eligible
     · simpa [notSyn, window] using finite
-    · exact fun answered => unanswered answered.2.2
+    · exact fun answered => Bool.false_ne_true (unanswered.symm.trans answered.2.2)
   have qualified : rtoCounts a tr y = true := by
-    simp [rtoCounts, rtoStallSince, rtoProbeSince, closedWindow, noReply, origin, y, Option.filter_some]
+    simp [rtoCounts, rtoStallSince, rtoProbeSince, closedWindow, idle, origin, y, Option.filter_some]
   have afterCount : (rtoExpiryCount row).val =
       min (retransmissionTimeouts a (tr ++ [.timerExpired now.val]) y) U8.max := by
     rw [actual]
@@ -502,13 +296,23 @@ private theorem deferred_origin_clocks_le {a : Agreed} {tr : List (Entry Message
     try dsimp only at origin
     split at origin
     · split at origin
-      · obtain rfl := Option.some.inj origin
-        refine ⟨current, fun t probe => ?_⟩
-        dsimp only at probe
-        split at probe
-        · obtain rfl := Option.some.inj probe
+      · next waiting =>
+        obtain rfl := Option.some.inj origin
+        obtain ⟨time, probed⟩ := previous _ waiting
+        refine ⟨time, fun t probe => ?_⟩
+        rcases Option.or_eq_some_iff.mp probe with old | ⟨-, new⟩
+        · exact probed t old
+        · split at new <;> cases new
           exact current
-        · cases probe
+      · split at origin
+        · obtain rfl := Option.some.inj origin
+          refine ⟨current, fun t probe => ?_⟩
+          dsimp only at probe
+          split at probe <;> cases probe
+          exact current
+        · cases origin
+    · split at origin
+      · cases origin
       · exact previous _ origin
     · cases origin
     · split at origin

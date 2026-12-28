@@ -109,10 +109,10 @@ theorem retListenAll_quiet (t : Nat) (fresh : Bool) (abandoned : Option Nat) :
   · intro e he t' c h
     subst h
     rcases TcpLayerTopTimersTickReturnEnded.retListenAll_close t fresh abandoned _ he with
-      h | ⟨_, h⟩ | ⟨_, h⟩ | h | h <;> cases h
+      h | ⟨_, h⟩ | ⟨_, h⟩ | h | h | h <;> cases h
   · intro e he ev hev
     rcases TcpLayerTopTimersTickReturnEnded.retListenAll_close t fresh abandoned e he with
-      rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl | rfl <;> simp [Entry.event?] at hev
+      rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl | rfl | rfl <;> simp [Entry.event?] at hev
     subst hev
     exact ⟨(fun _ h => by cases h), (fun _ h => by cases h)⟩
 
@@ -263,10 +263,8 @@ theorem listenRow_r1_match {l' : List (CallsEv Msg)} {rowI : conn.Conn Bf Rn}
   exact { h0 with
     cong_sync := fun impossible => False.elim impossible
     cubic_sync := fun impossible => False.elim impossible
-    probe_at_sync := (by
-        have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync (Or.inr hst)
-        exact TcpLayerTopFrame.probeAt_far hfar (fun hf _ => by cases hf))
-    retrans_sync := fun impossible => False.elim impossible }
+    retrans_sync := fun impossible => False.elim impossible
+    window_probe_sync := .of_off fun impossible => False.elim impossible }
 
 end
 

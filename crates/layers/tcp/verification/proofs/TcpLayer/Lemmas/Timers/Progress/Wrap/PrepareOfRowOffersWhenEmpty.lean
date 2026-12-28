@@ -392,8 +392,8 @@ theorem choose_len_of_row_offers_empty_queue
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (now : U64) (count : Usize)
     (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (empty : s.owed_len = 0#usize)
-    (Ready : Option Usize → Tcp M Bf Rn Rw Ow → Prop) (ready : Ready none s)
-    (clockedReady : Ready none (TcpLayerStepClock.stepped s now))
+    (Ready : Option Usize → Tcp M Bf Rn Rw Ow → Prop) (ready : s.deferred_mask = 0#u8 → Ready none s)
+    (clockedReady : s.deferred_at = effNow s now → Ready none (TcpLayerStepClock.stepped s now))
     (clearedReady : ∀ next, Tcp.clear_deferred mem (TcpLayerStepClock.stepped s now) = ok next →
       Ready none next)
     (offer : ∀ current i, Ready none current → i < count →
@@ -402,7 +402,7 @@ theorem choose_len_of_row_offers_empty_queue
       ok (length, if length.isSome then after else { after with prepared := .Nothing }) ∧
       Ready length after := by
   by_cases mask : s.deferred_mask = 0#u8
-  · exact choose_len_of_row_offers_when_empty mem s now count counted empty mask Ready ready offer
+  · exact choose_len_of_row_offers_when_empty mem s now count counted empty mask Ready (ready mask) offer
   let clocked := TcpLayerStepClock.stepped s now
   have clockedEq : clocked = { s with clock := effNow s now } := by
     unfold clocked TcpLayerStepClock.stepped effNow
@@ -420,7 +420,8 @@ theorem choose_len_of_row_offers_empty_queue
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count next.rows = ok count ∧ Ready none next := by
     simp only [TcpEffect.Tcp.maybe_clear_deferred_eq]
     by_cases same : clocked.deferred_at = effNow s now
-    · refine ⟨clocked, ?_, clockedEmpty, clockedCount, clockedReady⟩
+    · refine ⟨clocked, ?_, clockedEmpty, clockedCount,
+        clockedReady ((congrArg Tcp.deferred_at clockedEq).symm.trans same)⟩
       simp only [same, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
     · obtain ⟨table, cleared, sameCount, _⟩ :=
         clear_deferred_spec mem laws.rows clocked (fun _ => ⟨count, clockedCount⟩)
@@ -557,8 +558,8 @@ theorem prepare_of_row_offers_when_empty
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (count : Usize) (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (empty : s.owed_len = 0#usize)
-    (Ready : Option Usize → Tcp M Bf Rn Rw Ow → Prop) (ready : Ready none s)
-    (clockedReady : Ready none (TcpLayerStepClock.stepped s now))
+    (Ready : Option Usize → Tcp M Bf Rn Rw Ow → Prop) (ready : s.deferred_mask = 0#u8 → Ready none s)
+    (clockedReady : s.deferred_at = effNow s now → Ready none (TcpLayerStepClock.stepped s now))
     (clearedReady : ∀ next, Tcp.clear_deferred mem (TcpLayerStepClock.stepped s now) = ok next →
       Ready none next)
     (offer : ∀ current i, Ready none current → i < count →

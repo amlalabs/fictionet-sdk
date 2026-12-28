@@ -1,11 +1,12 @@
 import TcpLayer.Lemmas.Timers.Plan.PlanOfTotal
 import TcpLayer.Lemmas.Segment.Out.PlanOk
 import TcpLayer.Effect.Alive.OweKeepAlive
+import TcpLayer.Effect.Output.PlanAsk
 
 /-! # A keep-alive owed is something to send
 
-A row with nothing outstanding, in a state that sends keep-alives, that owes one, does not plan
-`Nothing` and does not plan `Held`: what it plans is the keep-alive, or what goes before it. -/
+A row ready for a keep-alive (`TcpEffect.KeepAliveReady`) that owes one does not plan `Nothing` and does
+not plan `Held`: what it plans is the keep-alive, or what goes before it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -31,14 +32,23 @@ private theorem text_keep_alive {unsent text : U64}
   | no_ack _ _ _ _ off _ => simp [TcpEffect.planNewTextKeepAliveGuard, owed, empty, noAck] at off
   | _ => exact ⟨nofun, nofun⟩
 
+/-- A keep-alive owed off a closed window, with nothing outstanding and no ACK owed, is planned by `plan_ask`. -/
+private theorem ask_goes (owed : row.incarnation.keep_alive_owed = .Owed)
+    (empty : row.incarnation.send.max = row.incarnation.send.una) (quiet : TcpEffect.probing row = false)
+    (noAck : row.incarnation.ack_owed = false) : output.Conn.plan_ask iR iM eR eM row ≠ ok none := by
+  intro none_
+  rw [TcpEffect.plan_ask_eq, ite_eq_left (by simp [TcpEffect.askDue, owed, empty, quiet, noAck])] at none_
+  obtain ⟨_, _, none_⟩ := Library.bind_ok_inv none_
+  cases ok_inj none_
+
 private theorem ecn_keep_alive {unsent : U64}
     (h : output.Conn.plan_ecn_hold iR iM eR eM row unsent = ok p)
     (owed : row.incarnation.keep_alive_owed = .Owed)
-    (empty : row.incarnation.send.max = row.incarnation.send.una)
+    (empty : row.incarnation.send.max = row.incarnation.send.una) (quiet : TcpEffect.probing row = false)
     (noAck : row.incarnation.ack_owed = false) : p ≠ .Nothing ∧ p ≠ .Held := by
   have tail (h : TcpEffect.PlanEcnHoldTail iR iM eR eM row unsent p) : p ≠ .Nothing ∧ p ≠ .Held := by
     cases h with
-    | no_ack _ _ off _ => simp [TcpEffect.ecnHoldKeepAliveGuard, owed, empty, noAck] at off
+    | no_ack _ _ none_ _ => exact (ask_goes iR iM eR eM owed empty quiet noAck none_).elim
     | _ => exact ⟨nofun, nofun⟩
   cases (TcpEffect.plan_ecn_hold_effect iR iM eR eM row unsent p).mp h with
   | data => exact ⟨nofun, nofun⟩
@@ -48,22 +58,22 @@ private theorem ecn_keep_alive {unsent : U64}
 private theorem tx_keep_alive {unsent : U64} {counted : Bool}
     (h : output.Conn.plan_new_tx iR iM eR eM row unsent counted = ok p)
     (owed : row.incarnation.keep_alive_owed = .Owed)
-    (empty : row.incarnation.send.max = row.incarnation.send.una)
+    (empty : row.incarnation.send.max = row.incarnation.send.una) (quiet : TcpEffect.probing row = false)
     (noAck : row.incarnation.ack_owed = false) : p ≠ .Nothing ∧ p ≠ .Held := by
   have tail {mss room : U64} {holds : Bool}
       (h : TcpEffect.PlanNewTxTail iR iM eR eM row unsent mss room holds p) : p ≠ .Nothing ∧ p ≠ .Held := by
     cases h with
-    | no_ack _ _ off _ => simp [TcpEffect.planNewTxKeepAliveGuard, owed, empty, noAck] at off
+    | no_ack _ _ none_ _ => exact (ask_goes iR iM eR eM owed empty quiet noAck none_).elim
     | _ => exact ⟨nofun, nofun⟩
   cases (TcpEffect.plan_new_tx_effect iR iM eR eM row unsent counted p).mp h with
-  | ecn_hold _ run => exact ecn_keep_alive iR iM eR eM run owed empty noAck
+  | ecn_hold _ run => exact ecn_keep_alive iR iM eR eM run owed empty quiet noAck
   | send => exact ⟨nofun, nofun⟩
   | zero_text _ _ _ _ _ _ _ _ _ run => exact tail run
   | held_by_ep _ _ _ _ _ _ run => exact tail run
 
 private theorem new_keep_alive (h : output.Conn.plan_no_resend iR iM eR eM row = ok p)
     (owed : row.incarnation.keep_alive_owed = .Owed)
-    (empty : row.incarnation.send.max = row.incarnation.send.una)
+    (empty : row.incarnation.send.max = row.incarnation.send.una) (quiet : TcpEffect.probing row = false)
     (noAck : row.incarnation.ack_owed = false) : p ≠ .Nothing ∧ p ≠ .Held := by
   cases (TcpEffect.plan_no_resend_effect iR iM eR eM row p).mp h with
   | ack_only _ _ none_ => rw [owed] at none_; cases none_
@@ -72,10 +82,10 @@ private theorem new_keep_alive (h : output.Conn.plan_no_resend iR iM eR eM row =
     | limited_transmit => exact ⟨nofun, nofun⟩
     | initial _ _ run =>
       cases (TcpEffect.plan_new_initial_effect iR iM eR eM row _ p).mp run with
-      | cold_tx _ run => exact tx_keep_alive iR iM eR eM run owed empty noAck
+      | cold_tx _ run => exact tx_keep_alive iR iM eR eM run owed empty quiet noAck
       | hot_pos _ _ _ run => exact text_keep_alive iR iM eR eM run owed empty noAck
       | hot_zero _ _ run => exact text_keep_alive iR iM eR eM run owed empty noAck
-    | tx _ _ run => exact tx_keep_alive iR iM eR eM run owed empty noAck
+    | tx _ _ run => exact tx_keep_alive iR iM eR eM run owed empty quiet noAck
   | warm_zero _ _ _ run => exact text_keep_alive iR iM eR eM run owed empty noAck
   | warm_pos _ _ _ _ run => exact text_keep_alive iR iM eR eM run owed empty noAck
 
@@ -83,9 +93,8 @@ variable {M Bf Rn Rw Ow : Type}
 
 theorem keep_alive_owed_plan_not_nothing (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn) (p : output.Planned) (run : planOf mem row = ok p)
-    (state : TcpEffect.KeepAliveEligible row.incarnation.state)
-    (owed : row.incarnation.keep_alive_owed = .Owed)
-    (empty : row.incarnation.send.max = row.incarnation.send.una) : p ≠ .Nothing := by
+    (ready : TcpEffect.KeepAliveReady row) (owed : row.incarnation.keep_alive_owed = .Owed) : p ≠ .Nothing := by
+  obtain ⟨state, empty, quiet⟩ := ready
   cases noAck : row.incarnation.ack_owed with
   | true =>
     exact ack_owed_plan_not_nothing mem row p run noAck
@@ -106,10 +115,10 @@ theorem keep_alive_owed_plan_not_nothing (mem : memory.Memory M Bf Rn Rw Ow)
         rw [TcpEffect.segment_or_nothing_eq] at seg
         obtain rfl := ok_inj seg
         nofun
-      | fresh _ _ _ run => exact new_keep_alive _ _ _ _ run owed empty noAck |>.1
+      | fresh _ _ _ run => exact new_keep_alive _ _ _ _ run owed empty quiet noAck |>.1
       | owed _ _ run =>
         cases (TcpEffect.plan_owed_effect _ _ _ _ row p).mp run with
-        | none _ run => exact new_keep_alive _ _ _ _ run owed empty noAck |>.1
+        | none _ run => exact new_keep_alive _ _ _ _ run owed empty quiet noAck |>.1
         | _ => nofun
       | _ => nofun
 
@@ -119,10 +128,9 @@ theorem keep_alive_owed_plan_not_held (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (row : conn.Conn Bf Rn)
     (sack : TcpLayerSackInv.SackBoardInv (runsLaw laws) row)
     (retry : row.flight.retry_end.val ≤ row.incarnation.send.max.val)
-    (state : TcpEffect.KeepAliveEligible row.incarnation.state)
-    (owed : row.incarnation.keep_alive_owed = .Owed)
-    (empty : row.incarnation.send.max = row.incarnation.send.una) :
+    (ready : TcpEffect.KeepAliveReady row) (owed : row.incarnation.keep_alive_owed = .Owed) :
     planOf mem row ≠ ok .Held := by
+  obtain ⟨state, empty, quiet⟩ := ready
   intro run
   have noAck := held_plan_ack_not_owed mem row run
     (by rcases state with h | h | h <;> rw [h] <;> nofun)
@@ -141,10 +149,10 @@ theorem keep_alive_owed_plan_not_held (mem : memory.Memory M Bf Rn Rw Ow)
       have positive := TcpEffect.stamp_held_text_positive _ _ _ _ capped
       obtain ⟨_, _, above, _, below, _⟩ := TcpLayerFlight.plan_path_retry_retry_bounds cut positive
       omega
-    | fresh _ _ _ run => exact (new_keep_alive _ _ _ _ run owed empty noAck).2 rfl
+    | fresh _ _ _ run => exact (new_keep_alive _ _ _ _ run owed empty quiet noAck).2 rfl
     | owed _ _ run =>
       cases (TcpEffect.plan_owed_effect _ _ _ _ row _).mp run with
-      | none _ run => exact (new_keep_alive _ _ _ _ run owed empty noAck).2 rfl
+      | none _ run => exact (new_keep_alive _ _ _ _ run owed empty quiet noAck).2 rfl
       | held selected capped =>
         have positive := TcpEffect.stamp_held_text_positive _ _ _ _ capped
         cases (TcpEffect.plan_resend_effect _ _ _ _ row _).mp selected with

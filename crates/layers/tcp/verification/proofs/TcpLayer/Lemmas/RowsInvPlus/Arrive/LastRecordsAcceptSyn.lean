@@ -22,7 +22,6 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Arrive.Over
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Endpoint
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFullSpec
-import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynSpec
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynStamps
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.EndpointTraceUntimedAndNoPendingSnocListenSyn
 import TcpLayer.Lemmas.Handshake.PreEstRxTrace.ValidTraceUntimedSnocRx
@@ -271,7 +270,6 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     (hmss0 : row'.agreed.send_mss ≠ 0#u64)
     (hhandoff : row'.retrans.first_handoff = conn.FirstHandoff.None)
     (hprobe_seen : row'.retrans.probe_seen = false)
-    (hprobe_at : row'.retrans.probe_at = seq.FAR)
     (hproto' : inc'.proto = [.received rx])
     (hece_off : row'.agreed.ecn = conn.Ecn.Off → row'.ecn.ece_owed = false)
     (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
@@ -333,8 +331,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     intro _
     have hiw := TcpLayerTopRowReads.le_initialWindow finalRow.congestion.mss.val
     have hm := accCongWf.1
-    refine ⟨by rw [congSs]; exact Nat.le_trans hm (by decide), fun _ => by rw [congWindow]; exact hiw, ?_⟩
-    exact Or.inl hprobe_at
+    exact ⟨by rw [congSs]; exact Nat.le_trans hm (by decide), fun _ => by rw [congWindow]; exact hiw⟩
   case iss_guard =>
     exact TcpLayerTopRowReads.issGuard_of_iw (row := finalRow) hth0 hpos congWindow
   case mss_pos =>
@@ -360,11 +357,8 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
   case challenge_sync =>
     exact challengeSync_of_zero hchal_win hchal_cnt
   case probe_sync =>
-    exact fun _ => by
-      change (row'.retrans.probe_seen = true ↔ _) ∧
-        (row'.probe_answered = conn.Answered.Yes → row'.retrans.probe_seen = true)
-      rw [hprobe_seen, hpa_no, hproto']
-      exact ⟨by simp [withPrefix, withPrefixAux], fun h => by cases h⟩
+    exact TcpLayerTopRowReads.probeSync_of_fresh hprobe_seen (by rw [hpa_no]; nofun)
+      (by rw [hproto']; exact TcpLayerTopRowReads.effProbeSent_received_one _ _)
   case crossing_taken =>
     exact crossingTaken_of_no_initialSyn noInitial
   case crossing_awaited =>
@@ -514,7 +508,6 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
     (hmss0 : row'.agreed.send_mss ≠ 0#u64)
     (hhandoff : row'.retrans.first_handoff = conn.FirstHandoff.None)
     (hprobe_seen : row'.retrans.probe_seen = false)
-    (hprobe_at : row'.retrans.probe_at = seq.FAR)
     (hent_ok : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
     (hproto0 : inc.proto = [])
     (hlog' : entries inc'.log = entries inc.log ++ [.received rx more])
@@ -527,7 +520,7 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
     (hopened : row.opened = conn.Opened.Passive) :
     row'.state = .SynReceived ∧ RowRecords deviceMtu (runsLaw laws)
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
-  obtain ⟨state, reads⟩ := rowReads_accept_syn laws (ts_off := ts_off) hlis hacc hmss0 hhandoff hprobe_seen hprobe_at hproto' hece_off hchal_win hchal_cnt
+  obtain ⟨state, reads⟩ := rowReads_accept_syn laws (ts_off := ts_off) hlis hacc hmss0 hhandoff hprobe_seen hproto' hece_off hchal_win hchal_cnt
      (by
        -- the LISTEN log holds only calls (`ListenEntryOk`), then the SYN: no reduction
        rw [hlog']
@@ -560,7 +553,6 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
     (hmss0 : row'.agreed.send_mss ≠ 0#u64)
     (hhandoff : row'.retrans.first_handoff = conn.FirstHandoff.None)
     (hprobe_seen : row'.retrans.probe_seen = false)
-    (hprobe_at : row'.retrans.probe_at = seq.FAR)
     (hent_ok : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
     (hproto0 : inc.proto = [])
     (hlog' : entries inc'.log = entries inc.log ++ [.received rx more])
@@ -575,7 +567,7 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
       (init ++ [inc']) := by
   obtain ⟨state, records⟩ :=
-    rowRecords_accept_syn (ts_off := ts_off) hlis hacc hmss0 hhandoff hprobe_seen hprobe_at hent_ok hproto0 hlog' hproto' hece_off
+    rowRecords_accept_syn (ts_off := ts_off) hlis hacc hmss0 hhandoff hprobe_seen hent_ok hproto0 hlog' hproto' hece_off
       hchal_win hchal_cnt setup hopened
   have seated : row'.flight = TcpEffect.flightCleared row.flight ∧ row'.send.una = row'.send.max := by
     obtain ⟨actual, actualRun, _, _, _, _, _, _, _, _, _, _, _, _, _, una, _, max, _⟩ :=
@@ -658,7 +650,7 @@ theorem lastRecords_accept_syn_of_run {row accepted : conn.Conn Bf Rn}
     sack_perm sg ends eff deviceMtu listens run).1
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     challenge, _, ece, _⟩ := runFields
-  obtain ⟨probe, probeAt, marker, -⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_retrans_and_repair
+  obtain ⟨probe, -, marker, -⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_retrans_and_repair
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     (bufLaw laws) { row with now := eff } accepted mss ws
@@ -669,7 +661,7 @@ theorem lastRecords_accept_syn_of_run {row accepted : conn.Conn Bf Rn}
   have challengeZero : accepted.challenge.count = 0#u32 := by
     rw [challenge]
     rewrite [conn.ChallengeLimit.DEFAULT_eq]; rfl
-  exact lastRecords_accept_syn listens run usable marker probe probeAt clean protoOld logNew protoNew
+  exact lastRecords_accept_syn listens run usable marker probe clean protoOld logNew protoNew
     (fun _ => ece) window challengeZero setup opened
 
 /-- The records of the row that a passive-SYN accept installs. -/

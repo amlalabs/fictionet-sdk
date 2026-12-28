@@ -151,7 +151,7 @@ theorem synSentFresh_after_sent {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx
 
 /-- `synSentFresh_after_sent` with its ten row fields from the native send: the
 segment is our SYN alone (`output.Conn.sent` of a plan with a SYN, no ACK and no
-text), so `TcpLayerTopTimersBurstSent.sent_synOnly_fields` keeps every one of them
+text), so `sent_noText` and `sent_synOnly` keep every one of them
 (the row had no previous loss end, `SynSentFresh.prev_loss_zero`) and the recovery phase.
 The native send also carries the recover point and handoff. -/
 theorem synSentFresh_after_sent_syn
@@ -165,6 +165,7 @@ theorem synSentFresh_after_sent_syn
     (syn : (built.plan.flags &&& arrive.SYN) ≠ 0#u8)
     (planNoAck : (built.plan.flags &&& arrive.ACK) = 0#u8)
     (planNoText : built.plan.text = 0#u64)
+    (above : row.send.una.val ≤ built.plan.seq.val)
     (noRst : tx.seg.header.flags.rst = false) (noText : tx.seg.data = [])
     (issLeMax : row.send.iss.val ≤ row.send.max.val)
     (ourSyn : OurSynIss row inc.proto → OurSynIss row' (inc.proto ++ [.sent tx]))
@@ -185,12 +186,14 @@ theorem synSentFresh_after_sent_syn
     · exact absurd (h.symm.trans st') (by intro e; cases e)
     · exact absurd (h.symm.trans st') (by intro e; cases e)
     · exact absurd (h.symm.trans st') (by intro e; cases e)
-  obtain ⟨ack, unack, edge, tsBytes, tsAt, prevLoss, ece, hold, probeSince, credit⟩ :=
-    TcpLayerTopTimersBurstSent.sent_synOnly_fields bR bM eR eM now row row' built syn planNoAck
-      planNoText (old st0).prev_loss_zero hsent
+  have kept := TcpLayerTopTimersBurstSent.sent_noText now built planNoText (old st0).prev_loss_zero hsent
+  obtain ⟨ack, recv, probeSince⟩ :=
+    TcpLayerTopTimersBurstSent.sent_synOnly bR bM eR eM now row row' built syn planNoAck planNoText
+      above hsent
   obtain ⟨_, cursor⟩ := TcpLayerTopTimersBurstSent.sent_cursor bR bM eR eM now row row' built hsent
-  exact synSentFresh_after_sent old hcore credit noRst noText ack unack edge tsBytes tsAt prevLoss ece
-    hold probeSince ourSyn recover handoff cursor.recovery issLeMax (by
+  exact synSentFresh_after_sent old hcore kept.credit noRst noText ack
+    (congrArg conn.Receiving.unacknowledged recv) (congrArg conn.Receiving.edge recv)
+    kept.ts_bytes kept.ts_bytes_at kept.prev_loss_end kept.ece_owed kept.timer_hold probeSince ourSyn recover handoff cursor.recovery issLeMax (by
       change row.incarnation.send.max.val ≤ row'.incarnation.send.max.val
       rw [cursor.max_val]
       exact Nat.le_max_right _ _) rewound st

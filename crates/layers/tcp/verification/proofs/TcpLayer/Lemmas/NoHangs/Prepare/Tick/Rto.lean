@@ -83,7 +83,7 @@ theorem retransmit_timeout_weight {B E : Type}
   | waitingFirst clear _ _ waiting backoff =>
     obtain rfl := ok_inj (clear.symm.trans cleared)
     exact rto_waiting_weight iR iM eR eM now row row' hcfg hbnd hmin hcap ordered covered hreach waiting backoff
-  | @retransmit _ x _ _ _ _ _ un rto _ _ _ _ _ t clear _ _ outstanding _ _ _ _ refresh expire _ rtoMs rearm =>
+  | @retransmit _ x _ _ _ _ _ un rto _ _ _ _ t clear _ _ outstanding _ _ _ refresh expire _ rtoMs rearm =>
     obtain rfl := ok_inj (clear.symm.trans cleared)
     have hbase := rto_retransmit_weight iR iM eR eM now row x hcfg hbnd hmin hreach outstanding refresh expire
       rtoMs
@@ -123,17 +123,16 @@ theorem retransmit_timeout_weight {B E : Type}
         have htr : timerReached (TcpEffect.armed r_re).incarnation.timers.idle now ≤
             timerReached row.incarnation.timers.idle now := by
           rcases retransmit_timeout_burst iR iM eR eM now row _ hcfg hbnd hmin hcap ordered covered hnodef due h with
-            hlt | ⟨_, ⟨_, _, hcl, _⟩ | ⟨_, hls, _, _⟩⟩ | ⟨_, _, _, _, _, hid, _, _⟩
-          · rw [hp_eq] at hlt; exact absurd hlt (Nat.lt_irrefl _)
-          · change r_re.incarnation.state = .Closed at hcl
-            rw [hst_sr] at hcl; cases hcl
-          · change r_re.incarnation.state = .Listen at hls
-            rw [hst_sr] at hls; cases hls
+            stopped | ⟨_, _, _, _, _, hid, _⟩
+          · have state : r_re.incarnation.state = .Closed ∨ r_re.incarnation.state = .Listen :=
+              stopped.state.imp id And.left
+            rw [hst_sr] at state
+            rcases state with ended | ended <;> cases ended
           · exact hid
         have hid_same : r_re.incarnation.timers.idle = row.incarnation.timers.idle :=
           congrArg (fun y => y.incarnation.timers.idle) hm_eq
         rw [hid_same]; exact htr
-      refine ⟨le_trans ?_ hbase.1, hbase.2⟩
+      refine ⟨le_trans ?_ hbase.1, fun ready => (hbase.2 ready).of_same rfl rfl rfl (.inr rfl)⟩
       unfold rowWeight
       rw [tickingAt_false, tickingAt_false]
       have hfp : flightPart now.val false (TcpEffect.armed r_re) = flightPart now.val false r_re := rfl

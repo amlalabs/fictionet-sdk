@@ -686,10 +686,8 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         rfl rfl id id id (fun _ => id) st
   case probe_sync =>
     have hold := old.probe_sync
-    exact TcpLayerTopRowReads.probeSync_of_same hold rfl rfl rfl (by
-        unfold TcpLayerTopRowReads.effProbeAny
-        rw [hag, hproto, TcpProtoSpec.Progress.withPrefix_append, List.any_append]
-        simp)
+    exact TcpLayerTopRowReads.probeSync_of_same hold rfl rfl rfl
+      (by rw [hag, hproto]; exact TcpLayerTopRowReads.effProbeSent_snoc_received_quiet _ _ _ (by simp [hact]))
   case synack_head =>
     intro four ntw
     exact (fun hdh => by

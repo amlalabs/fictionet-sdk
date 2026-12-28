@@ -214,7 +214,7 @@ entries. The timer, congestion, ECN and Karn fields use their own step facts. -/
 def backoffKept : List Obs :=
   [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns,
     .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .stall,
-    .pfx, .pathRoom, .ackAllowance, .listenCarried, .settingsRead, .probeLatch, .newest]
+    .pfx, .pathRoom, .ackAllowance, .listenCarried, .settingsRead, .windowProbes, .newest]
 
 section
 
@@ -258,15 +258,14 @@ theorem alive_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {in
   have heard : row.last_heard = r.last_heard := unchanged .lastHeard (by decide)
   have window : row.send.window = r.send.window := unchanged .sendWindow (by decide)
   have answered : row.probe_answered = r.probe_answered := unchanged .probeAnswered (by decide)
-  simp only [Fld.holds, state, probes, idle, heard, window, answered]
+  have una : row.send.una = r.send.una := unchanged .sendUna (by decide)
+  have sendMax : row.send.max = r.send.max := unchanged .sendMax (by decide)
+  simp only [Fld.holds, state, probes, idle, heard, window, answered, una, sendMax]
   intro four
   obtain ⟨probeCount, times, probeAnswer⟩ := before four
-  have una : row.send.una = r.send.una := unchanged .sendUna (by decide)
-  have max : row.send.max = r.send.max := unchanged .sendMax (by decide)
   refine ⟨probeCount, ?_, probeAnswer.1, by rw [lastKeep]; exact probeAnswer.2.1, fun _ empty => ?_⟩
   rotate_left 1
-  · rw [una, max] at empty
-    exact absurd (congrArg UScalar.val empty) (by omega)
+  · exact absurd (congrArg UScalar.val empty) (by omega)
   intro on
   obtain ⟨lastHeard, keepFrom, lastKeepIn⟩ := times on
   exact ⟨lastHeard, fun x member => le_trans (keepFrom x member) advance,

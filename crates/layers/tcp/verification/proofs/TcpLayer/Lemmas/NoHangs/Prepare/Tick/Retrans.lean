@@ -31,9 +31,10 @@ theorem fpBody_le_of_retx {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
     cursorRto_le_of_unreached (by rw [c]) (by rw [c]) hrt
   have hrest : fpBody e false row' - cursorRto e false row' =
       fpBody e false row - cursorRto e false row := by
+    have ask : askBit e row' = askBit e row := by rw [c]; rfl
     unfold fpBody
-    rw [c]
-    simp only [resendPart, repairPart, rowFlight, ackBit, kaBit, synUnsentBit, finUnsentBit]
+    rw [ask, c]
+    simp only [resendPart, repairPart, rowFlight, ackBit, synUnsentBit, finUnsentBit]
     omega
   have h1 : cursorRto e false row' ≤ fpBody e false row' := by unfold fpBody; omega
   have h2 : cursorRto e false row ≤ fpBody e false row := by unfold fpBody; omega
@@ -102,9 +103,10 @@ theorem tick_retrans_weight {B E : Type}
         try rfl
       have hrest : fpBody now.val false self3 - cursorRto now.val false self3 =
           fpBody now.val false row - cursorRto now.val false row := by
+        have ask : askBit now.val self3 = askBit now.val row := by rw [hm_eq]; rfl
         unfold fpBody
-        rw [hm_eq]
-        simp only [resendPart, repairPart, rowFlight, ackBit, kaBit, synUnsentBit, finUnsentBit]
+        rw [ask, hm_eq]
+        simp only [resendPart, repairPart, rowFlight, ackBit, synUnsentBit, finUnsentBit]
         omega
       have h1 : cursorRto now.val false self3 ≤ fpBody now.val false self3 := by unfold fpBody; omega
       have h2 : cursorRto now.val false row ≤ fpBody now.val false row := by unfold fpBody; omega

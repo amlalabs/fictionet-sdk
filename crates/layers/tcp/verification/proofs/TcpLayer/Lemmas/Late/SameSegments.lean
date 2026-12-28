@@ -20,12 +20,14 @@ theorem SameProto.of_scale {a₁ a₂ : Agreed} {p : List Event}
     exact sndState_same_shift fun both => scale (Uniq.windowScaleSeen_mono _ _ both)
   have zero {q : List Event} (front : q <+: p) : adoptedZero a₁ q = adoptedZero a₂ q := by
     unfold adoptedZero effectiveWindow; rw [state front]
+  have front {pe : List Event × Event} (member : pe ∈ withPrefix p) : pe.1 <+: p :=
+    (List.prefix_append _ _).trans (withPrefix_front member)
   have before {pe : List Event × Event} (member : pe ∈ withPrefix p) : sndState a₁ pe.1 = sndState a₂ pe.1 :=
-    state (withPrefix_front member)
+    state (front member)
   have step {pe : List Event × Event} (member : pe ∈ withPrefix p) :
       sndStep a₁ (sndState a₂ pe.1) pe = sndStep a₂ (sndState a₂ pe.1) pe := by
     unfold sndStep
-    obtain ⟨rest, split⟩ := withPrefix_front member
+    obtain ⟨rest, split⟩ := front member
     simp only [sndShiftNow_same (split.symm ▸ scale) (.inl rfl)]
   have now := state List.prefix_rfl
   have octets : sentOctets a₁ p = sentOctets a₂ p := by
@@ -39,24 +41,24 @@ theorem SameProto.of_scale {a₁ a₂ : Agreed} {p : List Event}
   case acked =>
     unfold ackedStreamOffset
     exact List.foldl_ext _ _ _ fun acc pe member => by simp only [before member, step member]
-  case marks | sacks | peer => rfl
+  case marks | sacks | peer | fin => rfl
   case dup => intro x; unfold isDuplicateAck; rw [now]
   case repeats => intro s; unfold repeatsOutstandingSynAck; rw [now]
   case zero => unfold zeroWindowRegime; rw [now, zero List.prefix_rfl]
-  case probe =>
-    unfold onlyZeroWindowProbeOutstanding flightSize
-    dsimp only
-    rw [now, zero List.prefix_rfl]
-    congr 1
-    exact List.foldl_ext _ _ _ fun probe pe member => by
-      simp only [before member, step member, zero (withPrefix_front member)]
+  case adopted => exact zero List.prefix_rfl
   case answered =>
     unfold probesAnswered
-    rw [zero List.prefix_rfl]
+    have opens (n : Nat) : ((withPrefix p).drop n).any (fun pe => opensWindow a₁ pe.1 pe.2) =
+        ((withPrefix p).drop n).any fun pe => opensWindow a₂ pe.1 pe.2 := by
+      rw [Bool.eq_iff_iff, List.any_eq_true, List.any_eq_true]
+      refine exists_congr fun pe => and_congr_right fun member => ?_
+      unfold opensWindow
+      rw [zero (withPrefix_front (List.mem_of_mem_drop member))]
+    simp only [zero List.prefix_rfl, opens]
     congr 3
     refine List.filter_congr fun pe member => ?_
     cases pe.2 with
-    | sent x => unfold isEffProbe; rw [before member, zero (withPrefix_front member)]
+    | sent x => unfold isEffProbe; rw [before member, zero (front member)]
     | _ => rfl
   case half => unfold relistens phase TcpProtoSpec.established; rw [now]
 

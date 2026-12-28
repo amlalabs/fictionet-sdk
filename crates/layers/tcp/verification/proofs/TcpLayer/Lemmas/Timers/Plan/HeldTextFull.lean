@@ -1,10 +1,10 @@
 import TcpLayer.Lemmas.Timers.Plan.HeldFits
 
-/-! # A planner that holds text it may send has no timestamp octets left
+/-! # A planner that passes by text it may send has no timestamp octets left
 
 Text that may go by one of the three rules of RFC 9293 3.8.6.2.1 is text the window lets go (`TextGoes.fits`). So on a
-row with nothing in flight, outside fast recovery and an ECN hold, the planner answers `Held` only when Timestamps are
-on and the octets of this millisecond are used up (`held_text_full`). -/
+row with nothing in flight, outside fast recovery and an ECN hold, the planner passes it by (`PassedBy`) only when
+Timestamps are on and the octets of this millisecond are used up (`passed_text_full`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -96,12 +96,12 @@ theorem TextGoes.fits (goes : TextGoes row) : TextFits iR iM eR eM row := by
       obtain ⟨_, answers, le⟩ := data_mss_total (iR := iR) (iM := iM) (eR := eR) (eM := eM) row
       exact ok_inj (answers.symm.trans longest) ▸ le)) run }
 
-/-- **A planner that holds text which may go has no timestamp octet left in this millisecond.** -/
-theorem held_text_full (goes : TextGoes row) (law : PoolProofs.Lawful eR eM)
+/-- **A planner that passes by text which may go has no timestamp octet left in this millisecond.** -/
+theorem passed_text_full (goes : TextGoes row) (law : PoolProofs.Lawful eR eM)
     (sack : TcpLayerSackInv.SackBoardInv law row) (mss : row.incarnation.congestion.mss.val ≤ 65535)
-    (retryEnd : row.flight.retry_end.val ≤ row.incarnation.send.max.val)
-    (run : output.Conn.plan iR iM eR eM row = ok .Held) : StampSpent row :=
-  held_fits goes.fits law sack mss retryEnd run
+    (retryEnd : row.flight.retry_end.val ≤ row.incarnation.send.max.val) {out : output.Planned} (passed : PassedBy row out)
+    (run : output.Conn.plan iR iM eR eM row = ok out) : StampSpent row :=
+  passed_fits goes.fits law sack mss retryEnd passed run
 
 end TcpLayerTopTimersPlan
 

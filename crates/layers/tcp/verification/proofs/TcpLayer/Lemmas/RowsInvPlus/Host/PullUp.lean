@@ -231,7 +231,7 @@ private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
           (by rw [toHostLog_append]; simp [toHostLog]) hnowLe
           (fun _ _ hx => List.mem_append_left _ hx)
           (TcpLayerTopCloseLog.recoverable_drop_neutral config.receive_bytes key hneu
-            (fun _ _ h0 => nomatch h0) hlatle)
+            (fun _ _ h0 => nomatch h0) hlatle) witness.2.1.1.timers_kept.append
       refine ⟨.Nothing, { s with clock := now1, rows := t', reports_owed := false },
         [.clockTick tEv], by simp only [pullSteps, hro, ↓reduceIte, tEv], hspec, by simpa [pulled] using plus_of_rowsWitness hRel' witness',
         ?_, ?_, witness', pullRowsFrame_of_same (fun i row => (slotSome_iff_of_rows hsk.1 hrowEq i row).mp)⟩
@@ -350,13 +350,14 @@ theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
   have hRel'' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es ++ [.upperRefusal t'])
       (h ++ [.up (.record x), .above (.refusal why)]) := by
     have hf := TcpLayerTopCloseFrame.frame laws config hPlus'.toRel hstep_refl
-      ⟨hhh, hho, hhp, fun _ _ hx => List.mem_append_left _ hx, hk'.allowed.2.2.2.1, by owed_resets_kept⟩
+      ⟨hhh, hho, hhp, fun _ _ hx => List.mem_append_left _ hx, hk'.allowed.2.2.2.1, by owed_resets_kept,
+        fun _ => (·.append)⟩
       hclk_eq hPlus'.clock_inv.clock_lt_far (by simpa [pulled, List.append_assoc] using hk')
     simpa [pulled, List.append_assoc] using hf
   have witness'' := rowsWitnessAt_of_same_rows_same_hostLog witness' rfl (fun _ _ => Iff.rfl)
     hhh (Nat.le_refl _) (fun _ _ hx => List.mem_append_left _ hx)
     (TcpLayerTopCloseLog.recoverable_drop_neutral config.receive_bytes key hneu
-      (fun _ _ impossible => nomatch impossible) hlatle)
+      (fun _ _ impossible => nomatch impossible) hlatle) witness'.2.1.1.timers_kept.append
   refine ⟨s', [.upperRefusal t'], rfl, plus_of_rowsWitness hRel'' witness'', ?_, ?_, witness'', rfl⟩
   · intro e he t0 ht0; rw [List.mem_singleton] at he; subst he; cases ht0; rfl
   · exact TcpLayerTopCloseLog.onTime_neutral config.receive_bytes key hneu rfl hlt

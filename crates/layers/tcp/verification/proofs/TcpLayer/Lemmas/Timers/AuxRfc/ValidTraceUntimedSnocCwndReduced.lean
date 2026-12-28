@@ -287,12 +287,16 @@ def TimerAuxCond {M : Type} (net : Network) (cfg : EndpointConfig) (a : Agreed)
         ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
         (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
           (e'.ecnHoldExpiry? = none)) →
-        (r.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat))
+        (r.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat)) ∧
+      (probePutOff a tr = true → ∀ r2, (windowThresholds cfg tr).2 = some r2 →
+        windowProbesReached a (tr ++ [.timerExpired t]) t r2 = true → windowProbesAnswered a tr = true)
   | .negativeAdvice => True
   | .reportR1 =>
-      ∃ y, (outstanding (sndState a (proj tr)) y = true ∨ earliestRtoPosition a tr = some y) ∧
+      (∃ y, (outstanding (sndState a (proj tr)) y = true ∨ earliestRtoPosition a tr = some y) ∧
         reached a tr y t (thresholds cfg a tr y).1 = true ∧
-        probesAnswered a (proj tr) = false
+        probesAnswered a (proj tr) = false) ∨
+      (windowWaits a tr = true ∧ windowProbesAnswered a tr = false ∧
+        windowProbesReached a tr t (windowThresholds cfg tr).1 = true)
   | .congestion c =>
       CongestionStepOk a tr (congestionNow tr) c ∧
       c.smss ≤ sendMssNow net.version a (proj tr) ∧
@@ -308,8 +312,7 @@ def TimerAuxCond {M : Type} (net : Network) (cfg : EndpointConfig) (a : Agreed)
             r.d.action = .process ∧ r.seg.header.flags.ece = true ∧
             ecnMayMark (proj (tr.take j)) = true ∧
             reducedThisWindow a (tr.take j) = false))
-  | .lowerDeferred _ _ =>
-      earliestOutstanding a (proj tr) = none ∧ deferredRtoOrigin a tr = none
+  | .lowerDeferred _ _ => True
 
 /-- Expiry records preserve the path limit and the active IP option floor. -/
 theorem smssCap_snoc_timerExpired {M : Type} (lcfg : LocalConfig) (net : Network)

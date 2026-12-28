@@ -150,13 +150,6 @@ theorem dupAcks_snoc_received_idle (a : Agreed) (tr : List (Entry Msg))
   dsimp only
   simp [hno_ack, hno_dup]
 
-/-- Appending `.sent tx more` keeps `deferredRtoOrigin` unchanged. -/
-theorem deferredRtoOrigin_snoc_sent (a : Agreed) (tr : List (Entry Msg))
-    (tx : Tx) (more : SendMore) :
-    deferredRtoOrigin a (tr ++ [.sent tx more]) = deferredRtoOrigin a tr := by
-  unfold deferredRtoOrigin
-  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-
 /-- Appending `.sent tx more` keeps `dupAcks` unchanged. -/
 theorem dupAcks_snoc_sent (a : Agreed) (tr : List (Entry Msg))
     (tx : Tx) (more : SendMore) :
@@ -193,35 +186,6 @@ theorem rtoRecoveryPoint_snoc_sent (a : Agreed) (tr : List (Entry Msg))
     rtoRecoveryPoint a (tr ++ [.sent tx more]) = rtoRecoveryPoint a tr := by
   unfold rtoRecoveryPoint
   rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-
-/-- Appending `.received x` keeps `effProbeAny` unchanged. -/
-theorem effProbeAny_snoc_received (a : Agreed) (p : List Event) (x : Rx) :
-    effProbeAny a (p ++ [.received x]) = effProbeAny a p := by
-  unfold effProbeAny
-  have hw : withPrefix (p ++ [.received x]) = withPrefix p ++ [(p, Event.received x)] := by
-    simpa [withPrefix, withPrefixAux] using
-      TcpProtoSpec.Progress.withPrefixAux_append_list [] p [.received x]
-  rw [hw, List.any_append]
-  simp
-
-/-- Appending `.sent tx` with `isEffProbe a p tx.seg = false` keeps `effProbeAny` unchanged. -/
-theorem effProbeAny_snoc_sent_nonProbe (a : Agreed) (p : List Event) (tx : Tx)
-    (hnp : isEffProbe a p tx.seg = false) :
-    effProbeAny a (p ++ [.sent tx]) = effProbeAny a p := by
-  unfold effProbeAny
-  have hw : withPrefix (p ++ [.sent tx]) = withPrefix p ++ [(p, Event.sent tx)] := by
-    simpa [withPrefix, withPrefixAux] using
-      TcpProtoSpec.Progress.withPrefixAux_append_list [] p [.sent tx]
-  rw [hw, List.any_append]
-  simp [hnp]
-
-/-- An empty-payload segment (such as `<RST>`) is never an effective zero-window probe. -/
-theorem isEffProbe_false_of_empty (a : Agreed) (p : List Event) (seg : Segment)
-    (hdata : seg.data = []) :
-    isEffProbe a p seg = false := by
-  unfold isEffProbe
-  rw [hdata]
-  rfl
 
 /-- Appending `.received x m` keeps `lastTextSendAt` unchanged. -/
 theorem lastTextSendAt_snoc_received (tr : List (Entry Msg)) (x : Rx) (m : RecvMore) :
@@ -320,7 +284,6 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
     exact cwndLeLargest_of_same old.cwnd_le_largest hst_eq stay.congestion
   case cwnd_floor =>
     exact TcpLayerTopRowReads.cwndFloor_of_same old.cwnd_floor hst_eq stay.congestion
-      stay.send_una stay.send_iss (by rw [stay.retrans])
   case mss_pos =>
     exact mssPos_of_same old.mss_pos hst_eq stay.congestion
   case fast_recover_lt_ru =>
@@ -353,10 +316,6 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       rcases hchal with hsame | hexact
       · exact challengeSync_of_append old.challenge_sync hst_eq (stay.now ▸ hnow_le) hsame
       · intro _; exact hexact
-  case probe_sync =>
-    exact probeSync_of_same old.probe_sync hst_eq
-      (by rw [stay.retrans]) stay.probe_answered
-      (by rw [hag, hproto, effProbeAny_snoc_received])
   case shift_off =>
     exact shiftOff_of_same old.shift_off (stay.state.trans htw.symm)
       (by rw [stay.agreed]) (by rw [stay.agreed])

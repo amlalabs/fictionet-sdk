@@ -48,7 +48,7 @@ theorem deferred_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     rw [hrows]
   · obtain ⟨_, c, ⟨n, hcnt1, hlt, hc⟩, _, _, _, _⟩ :=
       TcpLayerTopTimersRowDeferred.prepare_row_deferred_facts rel.toRel hprep hp
-    obtain ⟨armed, arm, armFields⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields
+    obtain ⟨armed, arm, armFields⟩ := TcpEffect.arm_deferred_first_cases
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       c s₁.built.plan (effNow s₁ now)
@@ -66,7 +66,7 @@ theorem deferred_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₁.rows j := fun j hj => by
       rw [hs'rows, hread]; simp [hj]
     have hmss : rowMssBudget (deferRow armed) = rowMssBudget c := by
-      rcases armFields with rfl | ⟨_, _, _, _, rfl, _, _⟩ <;> rfl
+      rcases armFields with rfl | ⟨_, rfl⟩ <;> rfl
     have upd := mssBudget_update mem hcnt1 hcnt's hlt hc hread_at hother
     omega
 

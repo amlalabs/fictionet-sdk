@@ -79,7 +79,9 @@ theorem r2_measures_snoc {M : Type} (cfg : EndpointConfig) (a : Agreed) (t : Nat
     (hnClose : ∀ t' c, e ≠ .wire (.closed t' c))
     (hnexp : ∀ te, e ≠ .timerExpired te)
     (hnr2 : ∀ t' r, e ≠ .user t' (.setR2 r))
-    (hnut : ∀ t' ms, e ≠ .user t' (.setUserTimeout ms)) :
+    (hnut : ∀ t' ms, e ≠ .user t' (.setUserTimeout ms))
+    (hns : ∀ t' d u p, e ≠ .user t' (.send d u p) := by intro _ _ _ _ h; cases h)
+    (hnc : ∀ t', e ≠ .user t' .close := by intro _ h; cases h) :
     (∀ y, outstanding (sndState a (proj xs)) y = true →
       thresholds cfg a (xs ++ [e]) y = thresholds cfg a xs y ∧
       transmissions a (xs ++ [e]) y = transmissions a xs y ∧
@@ -95,7 +97,9 @@ theorem r2_measures_snoc {M : Type} (cfg : EndpointConfig) (a : Agreed) (t : Nat
     | user t' uc => cases uc with | setR2 r => exact absurd rfl (hnr2 t' r) | _ => rfl
     | _ => rfl
   refine ⟨fun y hout => ?_,
-    TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_snoc_nonTxRx a xs e t hnt origin hrel (.inr hnexp) hnut⟩
+    TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_snoc_nonTxRx a xs e t hnt hnDef origin hrel
+      (.inr hnexp) hnut
+      (TcpLayerTopTimersUserTimeout.windowWaits_snoc_nonTxRx a xs e hnt hns hnc)⟩
   have hth : thresholds cfg a (xs ++ [e]) y = thresholds cfg a xs y := by
     unfold thresholds; rw [hsnd, hr2_eq, origin]
   have hst := TcpLayerTopTimersUserTimeout.stalledSince_snoc_nonTxRx a xs e y hnt hout
@@ -119,13 +123,16 @@ theorem r2_measures_snoc {M : Type} (cfg : EndpointConfig) (a : Agreed) (t : Nat
     | _ => simp
   have hregime : zeroWindowRegime a (proj (xs ++ [e])) = zeroWindowRegime a (proj xs) := by
     simp only [zeroWindowRegime, adoptedZero, effectiveWindow, hsnd]
+  have oldest : earliestOutstanding a (proj (xs ++ [e])) = earliestOutstanding a (proj xs) := by
+    unfold earliestOutstanding
+    rw [hsnd]
   have hpos : earliestRtoPosition a (xs ++ [e]) = earliestRtoPosition a xs := by
-    unfold earliestRtoPosition earliestOutstanding
-    rw [hsnd, origin]
+    unfold earliestRtoPosition
+    rw [oldest, origin]
   have clock : rtoStallSince a (xs ++ [e]) y = rtoStallSince a xs y := by
     simp only [rtoStallSince, ordinaryRtoStallSince, rtoProbeSince, hregime, hst, hpt, origin]
   have qualified : rtoCounts a (xs ++ [e]) y = rtoCounts a xs y := by
-    simp only [rtoCounts, clock, hregime,
+    simp only [rtoCounts, clock, hregime, oldest,
       TcpLayerTopTimersUserTimeout.proj_snoc_nonTxRx_probesAnswered a xs e hnt]
   have htime : retransmissionTimeouts a (xs ++ [e]) y = retransmissionTimeouts a xs y := by
     rw [retransmissionTimeouts_snoc_other a xs y e hnexp hnt.2.1, hpos]
@@ -181,41 +188,6 @@ theorem proj_snoc_negAdv {M : Type} (tr : List (Entry M)) (t : Nat) :
     proj (tr ++ [.negativeAdvice t]) = proj tr := by
   rw [TcpLayerTopDataRfc.proj_append]; simp [proj, Entry.event?]
 
-/-- The ECN reaction-timing part shared by both R2 close conditions survives
-`.negativeAdvice t` (it is not a reaction entry, so every earlier reaction's RTO is
-unchanged, and it is not a timer expiry). -/
-private theorem eceCond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Agreed)
-    (tr : List (Entry M)) (t : Nat) (e : Entry M)
-    (hneRecv : ∀ x m, e ≠ .received x m)
-    (reaction : ∀ i x m, tr[i]? = some (.received x m) →
-      rtoAtReaction cfg.rto a (tr ++ [e]) i = rtoAtReaction cfg.rto a tr i)
-    (hece : ∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
-      x.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
-      reducedThisWindow a (tr.take i) = false →
-      ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
-      (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-        (e'.ecnHoldExpiry? = none)) →
-      (x.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat)) :
-    ∀ i x m, (tr ++ [e])[i]? = some (.received x m) → x.d.action = .process →
-      x.seg.header.flags.ece = true → ecnMayMark (proj ((tr ++ [e]).take i)) = true →
-      reducedThisWindow a ((tr ++ [e]).take i) = false →
-      ∀ c, congestionNow ((tr ++ [e]).take i) = some c → c.cwnd ≤ c.smss →
-      (∀ j, i < j → j < (tr ++ [e]).length → ∀ e', (tr ++ [e])[j]? = some e' →
-        (e'.ecnHoldExpiry? = none)) →
-      (x.t : Rat) + rtoAtReaction cfg.rto a (tr ++ [e]) i ≤ (t : Rat) := by
-  intro i x m hi ha hece_f hecn hred c hc hcwnd hno_te
-  have hilt : i < tr.length := by
-    by_contra hge
-    rw [List.getElem?_append_right (Nat.not_lt.mp hge)] at hi
-    have hm := List.mem_of_getElem? hi
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
-    exact hneRecv x m hm.symm
-  rw [List.getElem?_append_left hilt] at hi
-  rw [List.take_append_of_le_length (by omega)] at hecn hred hc
-  rw [reaction i x m hi]
-  exact hece i x m hi ha hece_f hecn hred c hc hcwnd (fun j h1 h2 e' hj =>
-    hno_te j h1 (by rw [List.length_append, List.length_singleton]; omega) e' (by rw [List.getElem?_append_left h2]; exact hj))
-
 /-- On a physically outstanding position, appending the expiry gives the
 same retry evidence used by the timeout decision. -/
 theorem snoc_timerExpired_reached {M : Type} (a : Agreed)
@@ -261,13 +233,15 @@ theorem r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Agreed)
     (hnR2 : ∀ t r, e ≠ .user t (.setR2 r))
     (hnUt : ∀ t ms, e ≠ .user t (.setUserTimeout ms))
     (wirePosition : ∀ y, earliestRtoPosition a tr = some y →
-      earliestOutstanding a (proj tr) = some y) :
+      earliestOutstanding a (proj tr) = some y)
+    (hns : ∀ t' d u p, e ≠ .user t' (.send d u p) := by intro _ _ _ _ h; cases h)
+    (hnc : ∀ t', e ≠ .user t' .close := by intro _ h; cases h) :
     (userTimeoutExpiredAt a tr t = false → userTimeoutExpiredAt a (tr ++ [e]) t = false) ∧
     (∀ kind, (kind = .r2Timeout ∨ kind = .r2ToListen) →
       TimerCloseCond cfg a tr t kind →
       TimerCloseCond cfg a (tr ++ [e]) t kind) := by
   have origin := deferredRtoOrigin_snoc_metadata a tr e hnt hnDef hnClose
-  obtain ⟨hinv, hut⟩ := r2_measures_snoc cfg a t tr e hnt (by rw [hproj]) hnDef hnClose hnExp hnR2 hnUt
+  obtain ⟨hinv, hut⟩ := r2_measures_snoc cfg a t tr e hnt (by rw [hproj]) hnDef hnClose hnExp hnR2 hnUt hns hnc
   have hr2_trans : TimerR2CloseCond cfg a tr t →
       TimerR2CloseCond cfg a (tr ++ [e]) t := by
     intro ⟨hutf, ⟨episode⟩, hece⟩
@@ -300,7 +274,8 @@ theorem r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Agreed)
       threshold_reached := sameHit.trans episode.threshold_reached
       syn_floor := fun haw f hf =>
         episode.syn_floor (by rwa [hproj] at haw) f (by rwa [sameClock] at hf)
-    }⟩, eceCond_snoc_metadata cfg a tr t e hnt.2.1 reaction hece⟩
+    }⟩, EchoesWaited.append hece
+      (fun x m member => hnt.2.1 x m (List.mem_singleton.mp member).symm) reaction⟩
   refine ⟨hut, fun kind hk hcond => ?_⟩
   rcases hk with rfl | rfl
   · exact ⟨hr2_trans hcond.1, by rw [hproj]; exact hcond.2⟩

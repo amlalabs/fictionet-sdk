@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Output.RetransmitPersist
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -255,8 +256,7 @@ theorem tick_row_r2_rel_with_timing_cs
   obtain ⟨k, f, _, _, idleDeadlines, -, hIeq⟩ := idle_kept_shape hshape
   rcases idleDeadlines with ⟨ka, ut, it, wt⟩
   -- the retransmission timer is due with data outstanding: `retransmit_timeout`.
-  obtain ⟨row2, hrow2_spec, ack_owed', ack_t', persist_t', wake_t', hack_s, hpers_s, hwakev,
-    hrow'⟩ := hcf hcf0
+  obtain ⟨row2, hrow2_spec, ack_owed', ack_t', persist_t', wake_t', hack_s, hpers_s, hwakev, hrow'K, -⟩ := hcf hcf0
   have hret' : rowI.timers.retransmit.val ≤ now.val ∧ rowI.timers.retransmit.val < seq.FAR.val := by
     rw [hIeq]; exact hret
   have hmax' : rowI.send.una.val < rowI.send.max.val := by rw [hIeq]; exact hmax
@@ -266,6 +266,8 @@ theorem tick_row_r2_rel_with_timing_cs
   have nonemptyNative : rowI.incarnation.send.max ≠ rowI.incarnation.send.una := nonempty
   rw [ite_eq_left hret'] at hrow2_spec
   simp only [nonemptyNative, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hrow2_spec
+  have hrow' := hrow'K fun reached =>
+    absurd reached.2 (TcpEffect.retransmit_timeout_persist_not_due nonemptyNative hrow2_spec)
   obtain ⟨row2', hok2, hR2, _⟩ := TcpLayerTopTimersTickRto.retransmit_timeout_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -354,7 +356,7 @@ theorem tick_row_r2_rel_with_timing_cs
         (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (hflight := by rw [hrowF, hIeq])
         (hfin_none := by rw [hrowF]) (hiss_kept := by rw [hrowF, hIeq])
         (hinitial := by rw [hrowF, hIeq]; exact hold.slot_wf.initial_none)
-        (hdeferred := by rw [hrowF]; exact fun put => nomatch put) (hempty := by rw [hrowF]))
+        (hhandoff := by rw [hrowF]) (hempty := by rw [hrowF]))
     (fun inc net hold hlast hrmi hnet htr0 htimes => by
       have hft4 := hold.slot_wf.connected
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hus, _, _, _, _, _, _,

@@ -16,10 +16,6 @@ import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Lemmas.Timers.Burst.Sent.CursorSteps.SentIdleFacts
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupCursor
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupleKept
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk.Prefix
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Sent.AfterTupleCong
@@ -41,9 +37,6 @@ section Native
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-
-open TcpLayerTopTimersBurstSent (sentTupStep tupToConn sentAfterTuple sent_tail_shape
-  ResentCongKeep)
 
 /-- **`Conn::sent` and the loss-recovery bookkeeping.** With `e1` the end of the segment's
 sequence space: the previous loss window's start, the loss flight and the round's budget
@@ -90,10 +83,10 @@ theorem sent_cong (now : U64) (old sent : conn.Conn B E) (built : output.Built)
         (sent.incarnation.send_cold.ep_min_until, sent.incarnation.send_cold.ep_round_until) =
     (old.incarnation.send_cold.ep_min_until, old.incarnation.send_cold.ep_round_until)) := by
   apply TcpLayerTopTimersBurstSent.sent_walk_prefix_karn iR iM eR eM now old sent built run
-  intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
+  intro self1 self2 self3 self4 self5 self6 self7 idle tc1 tc2 end1 next1 max1
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
-    _newState _reopen _established _finState hend hendNe _next hmax _acked _unacked tupleRun
-    remainder _cold1 _karn keep _cwnd5
+    _newState _reopen _established _finState hend hendNe _next hmax _acked _unacked retransRun
+    controlRun tailRun _cold1 _karn keep _cwnd5
   refine ⟨end1, hend, ?_⟩
   have cold5 : self5.incarnation.send_cold = { self1.incarnation.send_cold with
       first_syn_ack := self5.incarnation.send_cold.first_syn_ack } := by
@@ -142,9 +135,8 @@ theorem sent_cong (now : U64) (old sent : conn.Conn B E) (built : output.Built)
       (CongSame self5 sent ∧
         (old.incarnation.send_cold.prev_loss_end = 0#u64 ∧
           old.incarnation.congestion.recovery ≠ .Fast ∨ ¬ built.plan.seq.val < end1.val)) := by
-    have T := tup_cong iR iM eR eM self5 built.plan end1 old.incarnation.send.max now tc1 tuple
-      tupleRun
-    have A := after_tuple_cong iR iM eR eM _ sent built.plan _ _ _ _ _ _ remainder
+    have T := sent_retrans_cong retransRun
+    have A := sent_control_tail_cong controlRun tailRun
     have cold5' : self5.incarnation.send_cold.prev_loss_end = old.incarnation.send_cold.prev_loss_end :=
       by rw [cold5]; exact k2
     by_cases ht : 0 < built.plan.text.val

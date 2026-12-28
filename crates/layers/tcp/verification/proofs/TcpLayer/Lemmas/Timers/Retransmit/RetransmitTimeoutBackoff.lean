@@ -59,16 +59,15 @@ theorem retransmit_timeout_backoff {B E : Type}
       let syn : Bool := decide (row.send.una = row.send.iss)
       let zwp : Bool := !syn && (row.send.window == 0#u64)
       let zwpAnswered : Prop :=
-        row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
+        row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ TcpEffect.resendAnswered row = true
       let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
       let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
       since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
         r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAnswered)) :
     let syn : Bool := decide (row.send.una = row.send.iss)
     let zwp : Bool := !syn && (row.send.window == 0#u64)
-    let beyond : Bool := TcpLayerTier1.flightBeyondProbe row.incarnation
     let zwpAnswered : Prop :=
-      row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
+      row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ TcpEffect.resendAnswered row = true
     let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
     let r1Hit : Prop := since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧ ¬ zwpAnswered
     let rowR1 : conn.Conn B E :=
@@ -105,28 +104,20 @@ theorem retransmit_timeout_backoff {B E : Type}
           (row.congestion.recovery ≠ .Fast →
             pls' = row.send_cold.prev_loss_start ∧ ple' = row.send_cold.prev_loss_end)) ∧
         (zwp = true →
-          (beyond = false →
-            c' = { row.congestion with
-              duplicate_acks := 0#u64
-              recovery := .None
-              recover := c'.recover } ∧ c'.recover.val = row.send.max.val - 1 ∧
-            cb' = row.cc.cubic ∧
-            cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until) ∧
-          (beyond = true →
-            (row.incarnation.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
-            (row.incarnation.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
-            (row.settings.algorithm = .Reno →
-              ∃ fl cT, congestion.flight row.send.una row.send.max = ok fl ∧
-                fl.val = row.send.max.val - row.send.una.val ∧
-                congestion.timeout row.congestion fl row.send.max
-                  (TcpLayerRetransmitTimeout.unaResent row) = ok cT ∧
-                c' = { cT with recovery := .None } ∧ cb' = row.cc.cubic) ∧
-            (row.settings.algorithm = .Cubic →
-              ∃ fl cT, congestion.flight row.send.una row.send.max = ok fl ∧
-                fl.val = row.send.max.val - row.send.una.val ∧
-                congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max
-                  (TcpLayerRetransmitTimeout.unaResent row) = ok (cT, cb') ∧
-                c' = { cT with recovery := .None }))) ∧
+          (row.incarnation.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
+          (row.incarnation.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
+          (row.settings.algorithm = .Reno →
+            ∃ fl cT, congestion.flight row.send.una row.send.max = ok fl ∧
+              fl.val = row.send.max.val - row.send.una.val ∧
+              congestion.timeout row.congestion fl row.send.max
+                (TcpLayerRetransmitTimeout.unaResent row) = ok cT ∧
+              c' = { cT with recovery := .None } ∧ cb' = row.cc.cubic) ∧
+          (row.settings.algorithm = .Cubic →
+            ∃ fl cT, congestion.flight row.send.una row.send.max = ok fl ∧
+              fl.val = row.send.max.val - row.send.una.val ∧
+              congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max
+                (TcpLayerRetransmitTimeout.unaResent row) = ok (cT, cb') ∧
+              c' = { cT with recovery := .None })) ∧
         (zwp = false →
           (row.incarnation.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
           (row.incarnation.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
@@ -160,7 +151,7 @@ theorem retransmit_timeout_backoff {B E : Type}
           sacked := { rowR1.sacked with len := 0#usize, dropped := 0#u64 },
           incarnation.cc := { rowR1.cc with cubic := cb' } } ∧ ColdMaskSound row')) ∧
       (RttProofs.tcp row'.rtt).estimate = (RttProofs.tcp row.rtt).estimate := by
-  intro syn zwp beyond zwpAnswered since r1Hit rowR1
+  intro syn zwp zwpAnswered since r1Hit rowR1
   have hadv : TcpLayerRetransmitTimeout.advised (clearLimitedTransmit (retransmitCancelled row)) = rowR1 := advised_clear (retransmitCancelled row)
   obtain ⟨row', hrun⟩ :=
     TcpLayerRetransmitTimeoutOk.retransmit_timeout_ok bR bM eR eM row now hvalid hbounded hmss
@@ -186,15 +177,12 @@ theorem retransmit_timeout_backoff {B E : Type}
       (TcpLayerRetransmitTimeout.advised (clearLimitedTransmit (retransmitCancelled row))) now hcfg hvalid hbounded hrto_lo hrto_hi
     obtain rfl := Library.ok_inj (run.symm.trans backoff)
     exact ⟨Or.inl ⟨waiting, waitingBackoff⟩, estimate⟩
-  | @retransmit _ x _ _ st en red un rto sa bey cwr cg cc t clear _ _ outstanding sackedClear marks beyondProbe
+  | @retransmit _ x _ _ st en red un rto sa cwr cg cc t clear _ _ outstanding sackedClear marks
       cut refresh expire unsent rtoMs rearm =>
     -- Data outstanding: the row retransmits from SND.UNA.
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     rw [TcpEffect.runs_clear_eq] at sackedClear
     obtain rfl := Library.ok_inj sackedClear
-    obtain rfl := Library.ok_inj (beyondProbe.symm.trans (TcpLayerTier1.flight_beyond_probe_ok _))
-    have hbeq : TcpLayerTier1.flightBeyondProbe
-        (TcpLayerRetransmitTimeout.probed (clearLimitedTransmit (retransmitCancelled row)) st en) = beyond := rfl
     have hzw : TcpLayerRetransmitTimeout.zeroWindow (clearLimitedTransmit (retransmitCancelled row)) = zwp := by
       unfold TcpLayerRetransmitTimeout.zeroWindow
       by_cases h1 : row.send.una = row.send.iss <;> by_cases h2 : row.send.window = 0#u64 <;>
@@ -379,47 +367,17 @@ theorem retransmit_timeout_backoff {B E : Type}
       split_ifs <;> exact hs'
     -- The congestion cut.
     cases cut with
-    | @probe recover probing below =>
-      obtain ⟨hz, hb⟩ : zwp = true ∧ beyond = false := by
-        unfold TcpLayerRetransmitTimeout.probeOnly at probing
-        rw [hzw, hbeq] at probing
-        simpa using probing
-      obtain ⟨r, hr, hrv⟩ := seq_sub0_spec row.send.max 1#u64
-      obtain rfl := Library.ok_inj (below.symm.trans hr)
-      refine ⟨Or.inr ⟨outstanding,
-        { row.incarnation.congestion with
-          duplicate_acks := 0#u64, recovery := congestion.Recovery.None, recover := recover },
-        row.incarnation.cc.cubic, t, mask', row.incarnation.ecn.cwr_owed, row.incarnation.ecn.reduced_until, st, en, next', resend',
-        core.num.U64.saturating_add now rto,
-        hdef', hiw', hbd, hv, hlo, hhi, hss, rfl, hretrans, hprev,
-        fun _ => ⟨fun _ => ⟨rfl, by simp [hrv], rfl, rfl, rfl⟩,
-          fun hb' => absurd (hb.symm.trans hb') Bool.false_ne_true⟩,
-        fun hz' => absurd (hz.symm.trans hz') (by decide), rfl, ?_, ?_⟩, (by rw [hrearm_rtt]; exact estimate)⟩
-      · rw [hrearm_eq]
-        congr 1
-        unfold TcpLayerRetransmitTimeout.rearmed
-        rw [hnext, hres]
-        subst hx
-        rfl
-      · apply hrearm_sound
-        subst hx
-        exact hsound
-    | @reno fl cg0 probing algorithm flight timeout =>
+    | @reno fl cg0 algorithm flight timeout =>
       obtain ⟨f, hf, hfv⟩ := congestion_flight_spec row.send.una row.send.max
       obtain rfl := Library.ok_inj (flight.symm.trans hf)
-      have hnotProbe : ¬ (zwp = true ∧ beyond = false) := fun ⟨hz, hb⟩ => by
-        unfold TcpLayerRetransmitTimeout.probeOnly at probing
-        rw [hzw, hbeq, hz, hb] at probing
-        exact absurd probing (by decide)
       refine ⟨Or.inr ⟨outstanding,
         TcpLayerRetransmitTimeout.closedCut (clearLimitedTransmit (retransmitCancelled row)) cg0,
         row.incarnation.cc.cubic, t, mask', TcpLayerRetransmitTimeout.cwrOwed (clearLimitedTransmit (retransmitCancelled row)),
         row.send.max, st, en, next', resend', core.num.U64.saturating_add now rto,
         hdef', hiw', hbd, hv, hlo, hhi, hss, rfl, hretrans, hprev,
-        fun hz => ⟨fun hb => absurd ⟨hz, hb⟩ hnotProbe,
-          fun _ => ⟨fun he => ⟨hcwrOn he, rfl⟩, fun he => ⟨hcwrOff he, rfl⟩,
-            fun _ => ⟨fl, cg0, flight, hfv, timeout, hcut1 cg0 hz, rfl⟩,
-            fun ha => (nomatch algorithm.symm.trans ha)⟩⟩,
+        fun hz => ⟨fun he => ⟨hcwrOn he, rfl⟩, fun he => ⟨hcwrOff he, rfl⟩,
+          fun _ => ⟨fl, cg0, flight, hfv, timeout, hcut1 cg0 hz, rfl⟩,
+          fun ha => (nomatch algorithm.symm.trans ha)⟩,
         fun hz => ⟨fun he => ⟨hcwrOn he, rfl⟩, fun he => ⟨hcwrOff he, rfl⟩,
           fun _ => ⟨fl, flight, hfv, by rw [hcut0 cg0 hz]; exact timeout, rfl⟩,
           fun ha => (nomatch algorithm.symm.trans ha)⟩,
@@ -433,22 +391,17 @@ theorem retransmit_timeout_backoff {B E : Type}
       · apply hrearm_sound
         subst hx
         exact hsound
-    | @cubic fl cg0 cb probing algorithm flight timeout =>
+    | @cubic fl cg0 cb algorithm flight timeout =>
       obtain ⟨f, hf, hfv⟩ := congestion_flight_spec row.send.una row.send.max
       obtain rfl := Library.ok_inj (flight.symm.trans hf)
-      have hnotProbe : ¬ (zwp = true ∧ beyond = false) := fun ⟨hz, hb⟩ => by
-        unfold TcpLayerRetransmitTimeout.probeOnly at probing
-        rw [hzw, hbeq, hz, hb] at probing
-        exact absurd probing (by decide)
       refine ⟨Or.inr ⟨outstanding,
         TcpLayerRetransmitTimeout.closedCut (clearLimitedTransmit (retransmitCancelled row)) cg0,
         cb, t, mask', TcpLayerRetransmitTimeout.cwrOwed (clearLimitedTransmit (retransmitCancelled row)),
         row.send.max, st, en, next', resend', core.num.U64.saturating_add now rto,
         hdef', hiw', hbd, hv, hlo, hhi, hss, rfl, hretrans, hprev,
-        fun hz => ⟨fun hb => absurd ⟨hz, hb⟩ hnotProbe,
-          fun _ => ⟨fun he => ⟨hcwrOn he, rfl⟩, fun he => ⟨hcwrOff he, rfl⟩,
-            fun ha => (nomatch algorithm.symm.trans ha),
-            fun _ => ⟨fl, cg0, flight, hfv, timeout, hcut1 cg0 hz⟩⟩⟩,
+        fun hz => ⟨fun he => ⟨hcwrOn he, rfl⟩, fun he => ⟨hcwrOff he, rfl⟩,
+          fun ha => (nomatch algorithm.symm.trans ha),
+          fun _ => ⟨fl, cg0, flight, hfv, timeout, hcut1 cg0 hz⟩⟩,
         fun hz => ⟨fun he => ⟨hcwrOn he, rfl⟩, fun he => ⟨hcwrOff he, rfl⟩,
           fun ha => (nomatch algorithm.symm.trans ha),
           fun _ => ⟨fl, flight, hfv, by rw [hcut0 cg0 hz]; exact timeout⟩⟩,

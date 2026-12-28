@@ -68,9 +68,10 @@ theorem half_open_ended (H : TcpTopInvPlus mem laws config key cookieKey deviceM
       (H.clock_inv.row_now_le at_ row slot) fun inc last matched unanswered relisten => by
         have open_ : row.state ≠ .TimeWait := by rw [received]; nofun
         rw [ite_eq_left waiting]
-        exact TcpLayerTopTimersTickBridges.user_timeout_waited_rfc s.clock matched on four open_
-          (fun answered => absurd answered.2.2 (by rw [una]; exact lt_irrefl _)) (fun first => resent first.2)
-          waiting (inv.slot_wf.user_timeout_ms_ok.resolve_left on).1 reached (issUna four) (unanswered open_) relisten (waits inc last)
+        exact TcpLayerTopTimersTickRow.userTimeout_closes matched four open_ (waits inc last)
+          (inv.slot_wf.connected four).iss_le_una on
+          (inv.slot_wf.user_timeout_ms_ok.resolve_left on).1 (fun answered => answered.2.2 una) (unanswered open_)
+          relisten (fun first => resent first.2) waiting reached
   have written := slotUpdate_raise (laws := laws) (row1 := timedOut row) readMut
   have records := recordsInv_gone rows.2 written.count written.other slot written.at_row (fun live => live) kept.off
     fun _ => kept.ends _ (TcpLayerTopTimersTickRelOut.slotSome_of_slotUpdate written slot)

@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Output.ProbingFinNotSent
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Close.NoWireCloseEntries
 import RfcFormTcpReading
@@ -30,7 +31,6 @@ import TcpLayer.Lemmas.Frame.Trans
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.ClosuresKeptOne
-import TcpLayer.Lemmas.Stream.Closed.Tim
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Retransmit.RetransmitTimeoutBackoffEstimate
 import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
@@ -246,15 +246,14 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       cases present
   have timeoutNotExpired := TcpLayerTopTimersTickRow.unexpired_at_retransmit slot hrm four noTimeWait
     retry.2.2.2.2.2 noWire noIdleClose.1 noIdleClose.2.1 due
-  have values : TcpLayerTopTimersTickRtoShape.rtoProbe r = false → established inc.agreed inc.proto = true →
+  have values : established inc.agreed inc.proto = true →
       row.congestion.cwnd = r.congestion.mss ∧ row.congestion.mss = r.congestion.mss ∧
       row.congestion.ssthresh.val =
         (if TcpLayerRetransmitTimeout.unaResent r then r.congestion.ssthresh.val
          else lossThresholdFor (cubicOn (entries inc.log)) (r.send.max.val - r.send.una.val)
            r.congestion.mss.val) := by
-    intro openWindow _
-    obtain ⟨mss, _, _, _, _, _, sizes⟩ := congestionAfter
-    obtain ⟨window, threshold⟩ := sizes openWindow
+    intro _
+    obtain ⟨mss, _, _, _, _, window, threshold⟩ := congestionAfter
     exact ⟨window, mss, hrm.settings_sync.2.1.symm ▸ threshold⟩
   have r2Syn := slot.retrans_limits_wf
   have timerFinite : r.timers.retransmit ≠ seq.FAR := by
@@ -266,14 +265,15 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     timeoutNotExpired noSynProbe resent noR2 values valid loggedByNow
   have kept : ∀ o ∈ backoffKept, o.Kept deviceMtu nm l inc
       (l ++ es.map (closeEv nm inc.pair)) (es.map Ev.entry) :=
-    backoff_log_kept nm l inc clk.val (rtoCong inc r row.congestion)
-      (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk) started obligations
+    backoff_log_kept nm l inc clk.val (rtoCong inc row.congestion)
+      (ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk) started
+      (probePutOff_of_outstanding outstandingInLog) obligations
   have oldOnNewLog {f : Fld} (reads : ∀ o ∈ f.logReads, o ∈ backoffKept) :
       f.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es.map (closeEv nm inc.pair))
         nm r (Inc.appendOwn inc (es.map Ev.entry)) :=
     f.log_frame hrm bounds (fun o mem => kept o (reads o mem)) (rowMatchesInc_field hrm f)
   have resentAfter := resentByTimerSync_backoff resent (unchanged .sendUna (by decide)) loss.1
-    clk.val (rtoCong inc r row.congestion) (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto)
+    clk.val (rtoCong inc row.congestion) (ectEver inc.proto)
     (rtoR1Hit r clk) (rtoR1Report r clk)
   refine ⟨validAfter, resentAfter, ?_, estimate_containment_backoff clk nativeEstimate outstandingInLog⟩
   refine rowMatchesInc_frame hrm bounds backoffChangedParts unchanged backoffKept kept ?_
@@ -311,7 +311,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     have logAfter : entries (Inc.appendOwn inc (es.map Ev.entry)).log = entries inc.log ++ es := by
       rw [appendOwn_entries, entries_map_entry]
     have protoAfter : (Inc.appendOwn inc (es.map Ev.entry)).proto =
-        cwOpt (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) clk.val inc.proto := by
+        cwOpt (ectEver inc.proto) clk.val inc.proto := by
       change proj (entries (Inc.appendOwn inc (es.map Ev.entry)).log) = _
       rw [logAfter]
       exact proj_backoff _ _ _ _ _ _
@@ -320,7 +320,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       simpa only [protoAfter, established_cw] using establishedAfter
     obtain ⟨observed, mssLower, mssUpper, _, _, _, _, _, rtoOld, seenAck, lastAck, _⟩ :=
       hrm.cong_sync four establishedBefore
-    obtain ⟨smss, dupZero, recoverPoint, recovery, _, probeSizes, _⟩ := congestionAfter
+    obtain ⟨smss, dupZero, recoverPoint, recovery, _⟩ := congestionAfter
     have noFast : row.congestion.recovery ≠ .Fast := by
       rw [recovery]
       split <;> intro impossible <;> cases impossible
@@ -329,14 +329,14 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     have una : row.send.una = r.send.una := unchanged .sendUna (by decide)
     have rxWindow : row.has_rx_ack_window = r.has_rx_ack_window ∧
         row.last_rx_ack_window = r.last_rx_ack_window := unchanged .rxAckWindow (by decide)
-    have newest := congestionNow_backoff (entries inc.log) clk.val (rtoCong inc r row.congestion)
-      (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
-    have dups := dupAcks_backoff inc.agreed (entries inc.log) clk.val (rtoCong inc r row.congestion)
-      (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
-    have recovered := inRecovery_backoff inc.agreed (entries inc.log) clk.val (rtoCong inc r row.congestion)
-      (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
+    have newest := congestionNow_backoff (entries inc.log) clk.val (rtoCong inc row.congestion)
+      (ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
+    have dups := dupAcks_backoff inc.agreed (entries inc.log) clk.val (rtoCong inc row.congestion)
+      (ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
+    have recovered := inRecovery_backoff inc.agreed (entries inc.log) clk.val (rtoCong inc row.congestion)
+      (ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
     have episodes := lossEpisode_backoff inc.agreed (entries inc.log) clk.val
-      (rtoCong inc r row.congestion) (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
+      (rtoCong inc row.congestion) (ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
     have episode := congrArg Prod.fst episodes
     have savedLoss := previous_loss_backoff (clk := clk) hrm four establishedBefore hasSent maxBelow (span_of_room flight)
       una loss (episodeSpan establishedBefore)
@@ -345,8 +345,8 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       rw [protoAfter, rxs_cw]
     have repairHistory : rowRepairHistory row (Inc.appendOwn inc (es.map Ev.entry)) :=
       rowRepairHistory_after_timer (entries inc.log)
-        (TcpLayerTopTimersTickRtoRmiLog.backoffRest clk.val (rtoCong inc r row.congestion)
-          (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)) clk.val
+        (TcpLayerTopTimersTickRtoRmiLog.backoffRest clk.val (rtoCong inc row.congestion)
+          (ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)) clk.val
         (by rw [logAfter]; exact congrArg _ (TcpLayerTopTimersTickRtoRmiLog.rtoBackoffEntries_eq _ _ _ _ _))
         (fun e he x m h => by
           subst h
@@ -355,17 +355,11 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       ⟨savedLoss, avoidanceHistory establishedBefore, repairHistory⟩⟩
     · rw [logAfter]
       change ∃ c, congestionNow (entries inc.log ++
-        rtoBackoffEntries clk.val (rtoCong inc r row.congestion) (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto)
+        rtoBackoffEntries clk.val (rtoCong inc row.congestion) (ectEver inc.proto)
           (rtoR1Hit r clk) (rtoR1Report r clk)) = some c ∧ _
       rw [newest]
-      cases probe : TcpLayerTopTimersTickRtoShape.rtoProbe r with
-      | false =>
-        exact ⟨⟨row.congestion.cwnd.val, row.congestion.ssthresh.val, row.congestion.mss.val⟩,
-          by simp [rtoCong, probe, establishedBefore], rfl, rfl, rfl⟩
-      | true =>
-        obtain ⟨window, threshold⟩ := probeSizes probe
-        rw [window, threshold, smss]
-        simpa [rtoCong, probe] using observed
+      exact ⟨⟨row.congestion.cwnd.val, row.congestion.ssthresh.val, row.congestion.mss.val⟩,
+        by simp [rtoCong, establishedBefore], rfl, rfl, rfl⟩
     · simpa only [agreed, smss] using mssLower
     · rw [agreed, ends, smss, appendOwn_agreed]
       exact mssUpper
@@ -390,7 +384,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       have nxt := (hrm.snd_sync four hasSent).2.2.1
       rw [logAfter] at point
       change rtoRecoveryPoint inc.agreed (entries inc.log ++ rtoBackoffEntries clk.val
-        (rtoCong inc r row.congestion) (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) (rtoR1Hit r clk)
+        (rtoCong inc row.congestion) (ectEver inc.proto) (rtoR1Hit r clk)
         (rtoR1Report r clk)) = some rp at point
       rw [TcpLayerTopTimersTickRtoRmiLog.rtoRecoveryPoint_backoff] at point
       simp only [outstandingInLog, ↓reduceIte] at point
@@ -430,97 +424,35 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       exact lastAck
   case cubic_sync =>
     intro _ _ active
-    obtain ⟨cubic, probe⟩ := hostFields.cubic_probe active
-      (fun prior => (hrm.cubic_sync four noTimeWait prior).2.1)
-    have zwpTrue : rtoZwp r = true := ((Bool.and_eq_true _ _).mp probe).1
-    have oldActive := (congrArg congestion.Cubic.epoch_active cubic).symm.trans active
-    obtain ⟨establishedBefore, algorithm, _, sentData, estimate, remainder, count⟩ :=
-      hrm.cubic_sync four noTimeWait oldActive
-    have sizes := congestionAfter.2.2.2.2.2.1 probe
-    have recovery := congestionAfter.2.2.2.1
-    change row.congestion.recovery = (if rtoZwp r then .None else .Timeout) at recovery
-    rw [zwpTrue] at recovery
-    have phase := timer_resent_active_backoff hrm four noTimeWait issUna outstanding (span_of_room flight)
-      congestionAfter clk 0
-    unfold rtoEntries at phase
-    rw [timerResentActive_backoff] at phase
-    change ((earliestOutstanding inc.agreed inc.proto).isSome &&
-      !zeroWindowRegime inc.agreed inc.proto) =
-      (match row.congestion.recovery with | .Timeout => true | _ => false) at phase
-    rw [recovery] at phase
-    have quiet : ((earliestOutstanding inc.agreed (proj (entries inc.log))).isSome &&
-        !zeroWindowRegime inc.agreed (proj (entries inc.log))) = false := phase
-    have logAfter : entries (Inc.appendOwn inc (es.map Ev.entry)).log = entries inc.log ++ es := by
-      rw [appendOwn_entries, entries_map_entry]
-    have bare : es = rtoBackoffEntries clk.val none false (rtoR1Hit r clk) (rtoR1Report r clk) := by
-      simp [es, rtoEntries, rtoCong, probe]
-    have boundAfter : cubicCaBounds inc.agreed (entries inc.log ++ es) =
-        cubicCaBounds inc.agreed (entries inc.log) := by
-      rw [bare]
-      exact TcpLayerTopTimersTickRtoRmiLog.cubicCaBounds_quiet_backoff _ _ _ _ _ quiet
-    have protoAfter : (Inc.appendOwn inc (es.map Ev.entry)).proto = inc.proto := by
-      change proj (entries (Inc.appendOwn inc (es.map Ev.entry)).log) = proj (entries inc.log)
-      rw [logAfter]
-      simpa [es, rtoEntries, probe, cwOpt] using
-        (proj_backoff (entries inc.log) clk.val (rtoCong inc r row.congestion)
-          (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk))
-    have settings : row.settings.algorithm = r.settings.algorithm := unchanged .ccAlgorithm (by decide)
-    have iss : row.send.iss = r.send.iss := unchanged .sendIss (by decide)
-    have una : row.send.una = r.send.una := unchanged .sendUna (by decide)
-    refine ⟨?_, settings.trans algorithm, CongestionBackoff.not_fast congestionAfter, ?_, ?_, ?_, ?_⟩
-    · change established (Inc.appendOwn inc (es.map Ev.entry)).agreed
-        (Inc.appendOwn inc (es.map Ev.entry)).proto = true
-      simpa only [appendOwn_agreed, protoAfter] using establishedBefore
-    · simpa only [iss, una] using sentData
-    · change row.cc.cubic.w_est.val ≤ max
-        (cubicCaBounds (Inc.appendOwn inc (es.map Ev.entry)).agreed
-          (entries (Inc.appendOwn inc (es.map Ev.entry)).log)).2 row.congestion.cwnd.val
-      simpa only [appendOwn_agreed, logAfter, boundAfter, cubic, sizes.1] using estimate
-    · simpa only [cubic, sizes.1] using remainder
-    · simpa only [cubic, sizes.1] using count
+    rw [hostFields.cubic_inactive (fun prior => (hrm.cubic_sync four noTimeWait prior).2.1)] at active
+    cases active
   case ecn_sync =>
     change row.ecn.ece_owed = r.ecn.ece_owed ∧ row.ecn.timer_hold = false ∧
-      row.ecn.cwr_owed = (if TcpLayerTopTimersTickRtoShape.rtoProbe r then r.ecn.cwr_owed else
-        match r.agreed.ecn with | .Off => r.ecn.cwr_owed | .On => true) ∧
-      row.ecn.reduced_until =
-        (if TcpLayerTopTimersTickRtoShape.rtoProbe r then r.ecn.reduced_until else r.send.max) at ecn
+      row.ecn.cwr_owed = (match r.agreed.ecn with | .Off => r.ecn.cwr_owed | .On => true) ∧
+      row.ecn.reduced_until = r.send.max at ecn
     obtain ⟨echo, hold, cwr, toRed⟩ := ecn
     have unaKept : row.send.una = r.send.una := unchanged .sendUna (by decide)
     have issKept : row.send.iss = r.send.iss := unchanged .sendIss (by decide)
     have maxKept : row.send.max = r.send.max := unchanged .sendMax (by decide)
     have finKept : row.send.fin = r.send.fin := unchanged .sendFin (by decide)
-    -- Outside a probe-only expiry, `reduced_until` reaches SND.MAX, passing data end and ISS.
-    have cover : TcpLayerTopTimersTickRtoShape.rtoProbe r = false →
-        max (TcpLayerTier1.eceDataEnd row.send).val (row.send.iss.val + 1) ≤
+    -- `reduced_until` reaches SND.MAX, passing data end and ISS.
+    have cover : max (TcpLayerTier1.eceDataEnd row.send).val (row.send.iss.val + 1) ≤
           row.ecn.reduced_until.val := by
-      intro hnp
       have hde := TcpLayerTier1.eceDataEnd_le_max row.send
       have hm : row.send.max.val = r.send.max.val := congrArg UScalar.val maxKept
       have hi : row.send.iss.val = r.send.iss.val := congrArg UScalar.val issKept
       have hr : row.ecn.reduced_until.val = r.send.max.val := by
-        simpa [hnp] using congrArg UScalar.val toRed
+        exact congrArg UScalar.val toRed
       refine Nat.max_le.mpr ⟨?_, ?_⟩ <;> omega
-    have probeLog : TcpLayerTopTimersTickRtoShape.rtoProbe r = true →
-        onlyZeroWindowProbeOutstanding inc.agreed (proj (entries inc.log)) = true ∧
-        rtoCong inc r row.congestion = none := fun hp =>
-      ⟨TcpLayerTopStreamProbeRto.onlyZeroWindowProbe_of_rtoProbe hrm four noTimeWait
-          issUna outstanding hp,
-        by simp [rtoCong, hp]⟩
-    have notProbeLog : TcpLayerTopTimersTickRtoShape.rtoProbe r = false →
-        onlyZeroWindowProbeOutstanding inc.agreed (proj (entries inc.log)) = false := fun hnp =>
-      TcpLayerTopStreamProbeRto.not_onlyZeroWindowProbe_of_rtoProbe_false hrm four noTimeWait
-        issUna outstanding (by have := span_of_room flight; omega) hnp
     refine ecn_sync_backoff hrm (unchanged .state (by decide)) (unchanged .agreed (by decide))
-      echo ?_ ?_ ?_ hold toRed unaKept maxKept issKept finKept cover
-      clk.val (rtoCong inc r row.congestion)
-      (rtoR1Hit r clk) (rtoR1Report r clk) probeLog notProbeLog
+      echo ?_ ?_ hold toRed maxKept issKept finKept cover
+      clk.val (rtoCong inc row.congestion)
+      (rtoR1Hit r clk) (rtoR1Report r clk)
     · intro before
       rw [cwr]
-      cases zwp : TcpLayerTopTimersTickRtoShape.rtoProbe r <;> cases ec : r.agreed.ecn <;> simp [zwp, ec, before]
-    · intro zero
-      simpa only [zero, ↓reduceIte] using cwr
-    · intro openWindow on
-      simpa only [openWindow, on, Bool.false_eq_true, ↓reduceIte] using cwr
+      cases r.agreed.ecn <;> simp [before]
+    · intro on
+      simpa only [on] using cwr
   case owed_sync =>
     refine owed_sync_backoff unchanged issUna unaNext ackOwed next outstanding (oldOnNewLog ?_)
     intro o mem
@@ -561,42 +493,54 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
   case retrans_sync =>
     exact retrans_sync_backoff hrm bounds unchanged noTimeWait r2Syn retry.1 noSynProbe unaSince.1
       probeSince advice row.congestion
+  case window_probe_sync =>
+    -- something is outstanding: no stall of the closed window, and no probe
+    have moved : WindowProbeSync r (Inc.appendOwn inc (es.map Ev.entry)).agreed
+        (entries (Inc.appendOwn inc (es.map Ev.entry)).log) := by
+      refine oldOnNewLog (f := .window_probe_sync) ?_
+      intro o mem
+      simp [Fld.logReads] at mem
+      subst o
+      decide
+    have busy : (earliestOutstanding (Inc.appendOwn inc (es.map Ev.entry)).agreed
+        (proj (entries (Inc.appendOwn inc (es.map Ev.entry)).log))).isSome = true := by
+      have sent := kept .snd (by decide)
+      simp only [Obs.Kept, keptOf] at sent
+      change (earliestOutstanding _ (Inc.appendOwn inc (es.map Ev.entry)).proto).isSome = true
+      rw [earliestOutstanding, appendOwn_agreed, sent.1]
+      exact outstandingInLog
+    have state : row.state = r.state := unchanged .state (by decide)
+    have unprobed (up : row.state ≠ .TimeWait) : ¬ Probes row := fun probes => by
+      rw [Probes, backoffRun.effects.probe_clock.1, backoffRun.effects.probe_clock.2] at probes
+      have closed := TcpEffect.probing_iff.mp ((moved.asks four (state ▸ up)).probing probes)
+      exact Nat.ne_of_lt branch.outstanding (congrArg UScalar.val closed.2.1).symm
+    refine ⟨fun _ up => ⟨(absurd · (unprobed up)), fun counts => absurd (.inl counts) (unprobed up)⟩,
+      fun _ up probed => absurd (.inl probed) (unprobed up), fun _ up => moved.told four (state ▸ up), fun _ _ shut => ?_⟩
+    rw [Option.isNone_iff_eq_none.mp shut.2] at busy
+    cases busy
   case rto_sync =>
     exact rto_sync_backoff hrm (unchanged .state (by decide)) bounds hasSent outstandingInLog samples
-      rto shortSyn retry.2.2.1 retry.2.2.2.1 clk.val (rtoCong inc r row.congestion)
-      (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
+      rto shortSyn retry.2.2.1 retry.2.2.2.1 clk.val (rtoCong inc row.congestion)
+      (ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
   case retrans_timer_ge_lastSend =>
     exact retrans_timer_ge_lastSend_backoff hrm unchanged due.1 due.2 deadline clk.val
-      (rtoCong inc r row.congestion) (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
+      (rtoCong inc row.congestion) (ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
   case karn_sync =>
-    exact karn_sync_backoff clk.val (rtoCong inc r row.congestion)
-      (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk) karn
+    exact karn_sync_backoff clk.val (rtoCong inc row.congestion)
+      (ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk) karn
   case stream_closed =>
     show StreamClosed deviceMtu (network (Inc.appendOwn inc (es.map Ev.entry)).pair) inc.agreed
       (entries (Inc.appendOwn inc (es.map Ev.entry)).log)
     rw [appendOwn_entries, entries_map_entry, appendOwn_pair]
-    -- an expiry the closures count takes no persist-probe exemption, so its cut to one SMSS
-    -- and its CWR record are in its own entries
-    have noProbe : onlyZeroWindowProbeOutstanding inc.agreed (proj (entries inc.log)) = false →
-        TcpLayerTopTimersTickRtoShape.rtoProbe r = false := fun hz =>
-      TcpLayerTopStreamClosedTim.rtoProbe_false hrm four noTimeWait issUna outstanding hz
     refine hrm.stream_closed.backoff ?_ ?_ ?_
-    · intro hsome hect
-      unfold rtoCong at hsome
-      split at hsome
-      · rename_i hc
-        simp only [Bool.and_eq_true] at hc
-        simp only [hc.1, Bool.true_and]
-        exact hect
-      · cases hsome
-    · intro hest _ _ hz
-      have hp := noProbe hz
+    · exact fun _ hect => hect
+    · intro hest _ _
       have hest' : established inc.agreed inc.proto = true := hest
-      obtain ⟨hcw, hmss, hss⟩ := values hp hest'
+      obtain ⟨hcw, hmss, hss⟩ := values hest'
       refine ⟨⟨row.congestion.cwnd.val, row.congestion.ssthresh.val, row.congestion.mss.val⟩,
         ?_, ?_, ?_⟩
       · unfold rtoCong
-        rw [ite_eq_left (by rw [hp, hest']; rfl)]
+        rw [ite_eq_left hest']
       · show row.congestion.cwnd.val ≤ row.congestion.mss.val
         rw [hcw, hmss]
       · intro hnr
@@ -605,22 +549,19 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
           (flightSize inc.agreed inc.proto) row.congestion.mss.val
         rw [flightSize_of_row hrm four issUna outstanding (span_of_room flight), hmss, hss,
           ite_eq_right (Bool.eq_false_iff.mp hnr)]
-    · intro _ hect _ hz
-      show (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) = true
-      rw [noProbe hz]
-      exact hect
+    · exact fun _ hect _ => hect
   case invalid_ack_sync =>
     intro _ rb k
     have protoAfter : (Inc.appendOwn inc (es.map Ev.entry)).proto =
-        cwOpt (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) clk.val inc.proto := by
+        cwOpt (ectEver inc.proto) clk.val inc.proto := by
       change proj (entries (Inc.appendOwn inc (es.map Ev.entry)).log) = _
       rw [appendOwn_entries, entries_map_entry]
-      exact proj_backoff (entries inc.log) clk.val (rtoCong inc r row.congestion)
-        (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
+      exact proj_backoff (entries inc.log) clk.val (rtoCong inc row.congestion)
+        (ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
     have invKept : row.incarnation.recv_cold.invalid_ack_at = r.incarnation.recv_cold.invalid_ack_at :=
       unchanged .recvColdInvalidAck (by decide)
     rw [appendOwn_agreed, protoAfter, invKept]
-    cases (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto)
+    cases ectEver inc.proto
     · exact hrm.invalid_ack_sync four rb k
     · change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed
           (inc.proto ++ [.cwndReduced clk.val]) with
@@ -675,7 +616,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
   have resent := resent_by_timer_of_range matched four issUna branch.outstanding (span_of_room flight) range
   have afterRange : TimerResentRange row after :=
     timer_resent_range_backoff range (kept .sendUna (by decide)) (kept .sendMax (by decide))
-      loss.1 s.clock.val (rtoCong inc r row.congestion) (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto)
+      loss.1 s.clock.val (rtoCong inc row.congestion) (ectEver inc.proto)
       (rtoR1Hit r s.clock) (rtoR1Report r s.clock)
   have named : nm ∈ names (toHostLog l) := matched.in_names
   have member : inc ∈ cs nm := by rw [last]; simp
@@ -697,8 +638,8 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
   have historyAfter : established inc.agreed inc.proto = true → rowAvoidanceHistory row after := by
     intro opened
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, prior⟩ := matched.cong_sync four opened
-    exact rowAvoidanceHistory_backoff r row inc s.clock.val (rtoCong inc r row.congestion)
-      (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) (rtoR1Hit r s.clock) (rtoR1Report r s.clock)
+    exact rowAvoidanceHistory_backoff r row inc s.clock.val (rtoCong inc row.congestion)
+      (ectEver inc.proto) (rtoR1Hit r s.clock) (rtoR1Report r s.clock)
       prior.2.1 (kept .sendUna (by decide)) (kept .sendMax (by decide)) congestion.2.2.2.2.1
   obtain ⟨validAfter, _, matchAfter, containsAfter⟩ :=
     row_matches_backoff slot matched branch run samples valid timed resent retry episodeSpan
@@ -725,7 +666,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
     slot_step_backoff slot present read last branch run selectedTick
   have update := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row) read
   have goodSlot := slot_inv_backoff slot branch counted run reportFlags adviceFlags step matchAfter
-  have logEq : after.proto = cwOpt (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) s.clock.val inc.proto := by
+  have logEq : after.proto = cwOpt (ectEver inc.proto) s.clock.val inc.proto := by
     change proj (entries (Inc.appendOwn inc ((rtoEntries inc r row.congestion s.clock).map Ev.entry)).log) = _
     rw [appendOwn_entries, entries_map_entry, rtoEntries, proj_backoff]
     rfl
@@ -769,11 +710,10 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       (stillReopen := fun _ => fields.reopen_eq)
       (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)
       (way := TcpLayerTopTimersTickCloseLog.closeEvs_oneWay TcpLayerTopTimersTickRtoRmiLog.backoff_oneWay)
-      (hdtw := fun _ _ _ _ le => ⟨fun _ => le.trans_lt (backoffRun.effects.later rel.clock_inv.clock_lt_far),
-        .of_ne (by
+      (hdtw := fun _ _ _ _ le => backoffRun.effects.timersPast rel.clock_inv.clock_lt_far le branch.outstanding (by
         rw [state]; intro htw
         exact (Nat.ne_of_lt branch.retransmit_due.2)
-          (congrArg UScalar.val (matched.tw_retransmit_clear htw)))⟩)
+          (congrArg UScalar.val (matched.tw_retransmit_clear htw))))
       rel present update
       TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
       fields.generation_eq (kept .ends (by decide)) (kept .bound (by decide)) (Or.inl fields.reset_eq)

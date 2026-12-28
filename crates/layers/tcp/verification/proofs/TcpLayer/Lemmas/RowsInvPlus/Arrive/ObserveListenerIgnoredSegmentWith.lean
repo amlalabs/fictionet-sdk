@@ -28,7 +28,6 @@ import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.ZeroMss.ReplaceListenerAfterZe
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFullSpec
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynSpec
 import TcpLayer.Lemmas.Handshake.Listen.Backpressure
-import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynProbeAt
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynStamps
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.EndpointTraceUntimedAndNoPendingSnocListenSyn
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
@@ -121,6 +120,7 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
     constructor <;> intro hrm
     · exact
         { hrm with
+          window_probe_sync := hrm.window_probe_sync.row_frame (fun four up => ⟨four, up⟩) rfl (TcpEffect.probing_frame rfl rfl)
           ack_allowance_sync := fun hf hns => by
             have h := hrm.ack_allowance_sync hf hns; dsimp only [row2, OfferOpens] at h ⊢
             rwa [hbuf_len, hbuf_rl] at h
@@ -133,6 +133,7 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
             have h := hrm.syn_sent_syns hs o ho; dsimp only [row2] at h; rwa [hbuf_len] at h }
     · exact
         { hrm with
+          window_probe_sync := hrm.window_probe_sync.row_frame (fun four up => ⟨four, up⟩) rfl (TcpEffect.probing_frame rfl rfl)
           ack_allowance_sync := fun hf hns => by
             have h := hrm.ack_allowance_sync hf hns; dsimp only [row2, OfferOpens] at h ⊢
             rwa [hbuf_len, hbuf_rl]
@@ -186,7 +187,6 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
       ack_deadline_armed := fun inc idx rx ha => hinv.ack_deadline_armed inc idx rx ((hact_iff inc).mp ha)
       unacked_rto_armed := fun inc t0 ha => hinv.unacked_rto_armed inc t0 ((hact_iff inc).mp ha)
       unacked_retransmit_armed := fun inc ha => hinv.unacked_retransmit_armed inc ((hact_iff inc).mp ha)
-      zwp_armed := fun inc b ha => hinv.zwp_armed inc b ((hact_iff inc).mp ha)
       window_waits := fun inc ha => (hinv.window_waits inc ((hact_iff inc).mp ha)).of_frame id
       fin_queued_progress := fun inc ha => hinv.fin_queued_progress inc ((hact_iff inc).mp ha)
       fin_queued_ready := fun inc ha => hinv.fin_queued_ready inc ((hact_iff inc).mp ha)
@@ -727,7 +727,6 @@ theorem replace_listener_after_zero_mss_with
       (unended := fun quiet => listener_unended quiet accepts restore shape)
       (sameListener := listener_keeps_port accepts restore shape) matched listening state newBound newPort
       (by rw [shape, layout]; exact settings) (by rw [shape, layout]; exact opened)
-      (by rw [shape, layout]; exact TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu listening accepts (TcpLayerTopFrame.probeAt_listen_far matched.probe_at_sync listening))
   · simpa only [update.clock, reports, advice] using newFacts
 
 

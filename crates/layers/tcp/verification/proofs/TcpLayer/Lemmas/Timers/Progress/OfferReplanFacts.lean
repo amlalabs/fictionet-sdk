@@ -48,6 +48,7 @@ import TcpLayer.Effect.Tcp.OfferReset
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
 import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
+import TcpLayer.Effect.Output.Probing
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -428,7 +429,7 @@ theorem plan_row_nothing_spec {row : conn.Conn Bf Rn} (sound : TcpTop.RowSound r
       plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row key micros built now = ok (0#u8, { row with owes := false, now := time }, built) :=
-  TcpLayerTopTimersPlan.plan_row_nothing_any_time (key := key) (built := built) now
+  TcpLayerTopTimersPlan.plan_row_nothing_any_time (key := key) (built := built) now sound.open_edge
     ((TcpEffect.syn_unsent_eq ..).trans (congrArg ok (numbered_of_plan_nothing mem sound nothing)))
     (TcpLayerTopTimersOfferRow.resume_wait_of_plan_nothing mem sound owes noReset nothing) nothing
 

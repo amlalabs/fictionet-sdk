@@ -225,6 +225,7 @@ theorem stall_step (cfg : EndpointConfig) (a : Agreed) (y : UInt32) (now : Nat)
       cases ev with
       | closed t cause => exact (hnClose t cause rfl).elim
       | _ => rfl
+    | sent x m => exact (hnt.1 x m rfl).elim
     | received x m => exact (hnt.2.1 x m rfl).elim
     | lowerDeferred t pos syn => exact (hnDefer t pos syn rfl).elim
     | _ => rfl
@@ -319,7 +320,7 @@ theorem rtoProbeSince_append_quiet (a : Agreed) (y : UInt32) (ys xs : List (Entr
     (h : ∀ e ∈ ys, StallQuiet e) (hout : outstanding (sndState a (proj xs)) y = true) :
     rtoProbeSince a (xs ++ ys) y = rtoProbeSince a xs y :=
   TcpLayerTopInv.rtoProbeSince_append_keep a xs ys y
-    (fun e he => ⟨(h e he).1.2.1, (h e he).2.2.2, (h e he).2.2.1⟩)
+    (fun e he => ⟨(h e he).1.1, (h e he).1.2.1, (h e he).2.2.2, (h e he).2.2.1⟩)
     (stall_append TcpProtoSpec.HostCalls.tcpEndpointConfig a y 0 ys xs h hout).2.2.1
 
 theorem sndState_take_append (a : Agreed) (tr ys : List (Entry M)) (hys : ∀ e ∈ ys, IsNonWireTxRx e)
@@ -481,11 +482,12 @@ open TcpProtoSpec.HostCalls TcpLayerTopInv
 keeps the deferred origin. -/
 theorem deferredRtoOrigin_snoc_stallQuiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
     (q : StallQuiet e) : deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr := by
-  obtain ⟨⟨_, noRx, _, _⟩, _, noClose, noDefer⟩ := q
+  obtain ⟨⟨noTx, noRx, _, _⟩, _, noClose, noDefer⟩ := q
   unfold deferredRtoOrigin
   rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
   cases e with
   | lowerDeferred t pos syn => exact absurd rfl (noDefer t pos syn)
+  | sent x m => exact absurd rfl (noTx x m)
   | received r m => exact absurd rfl (noRx r m)
   | wire w =>
     cases w with

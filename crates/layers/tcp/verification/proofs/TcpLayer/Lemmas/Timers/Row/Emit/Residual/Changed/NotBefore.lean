@@ -15,6 +15,7 @@ import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsSent
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
@@ -25,7 +26,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Probing
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk.Kept
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
@@ -111,7 +113,9 @@ theorem changedNotBefore_after_emit
     (hrm0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (_hrm' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
-      (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)])) :
+      (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]))
+    (starts : 0 < s'.built.plan.text.val ∨ (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 →
+      row.incarnation.send.una.val ≤ s'.built.plan.seq.val) :
     let nm := slotRecordId at_ row
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
@@ -168,7 +172,7 @@ theorem changedNotBefore_after_emit
   · -- `rto_floor`
     obtain ⟨_, _, hret, _, _⟩ := sent_retransmit_timer _ _ _ _ s'.clock row row' s'.built ready.rto_ge hsent
     dsimp only [conn.Conn.timers, conn.Conn.rtt] at hne ⊢
-    rcases hret with hkept | halloc
+    rcases hret with hkept | halloc | stops
     · rw [hcore.now_eq, hkept]
       exact rtoFloorOf_kept (fun held => hcore.ecn_hold_eq.trans held) hcore.rtt_eq
         (hNB.rto_floor at_ row inc hact0 (by dsimp only [conn.Conn.timers]; rwa [← hkept]))
@@ -181,6 +185,7 @@ theorem changedNotBefore_after_emit
       rw [hcore.rtt_eq] at floor
       rw [halloc, hu64_max, hfar_val] at hne_v ⊢
       omega
+    · exact absurd stops.stopped hne
   · -- `persist_floor`
     have hp := hpost.persist_eq
     dsimp only [conn.Conn.timers] at hne ⊢
@@ -191,20 +196,26 @@ theorem changedNotBefore_after_emit
           row'.incarnation.send.max = row'.incarnation.send.una := by
         exact ⟨Classical.not_not.mp (fun none => hclr (Or.inl none)),
           Classical.not_not.mp (fun hne_nu => hclr (Or.inr hne_nu))⟩
-      rcases hp.2 hpos with ⟨hkept, hne0, _⟩ | harm
+      have armed {wait : Nat} (pos : 1 ≤ wait)
+          (set : row'.incarnation.timers.persist.val = min (s'.clock.val + wait) seq.FAR.val) :
+          ∃ start, start ≤ row'.now.val ∧ min (start + 1) seq.FAR.val ≤ row'.incarnation.timers.persist.val :=
+        ⟨s'.clock.val, by rw [hcore.now_eq, hnow], set ▸ min_le_min_right _ (Nat.add_le_add_left pos _)⟩
+      rcases hp.2 hpos with ⟨hkept, hne0⟩ | starts | probed
       · rw [hcore.now_eq, hkept]
         exact hNB.persist_floor at_ row inc hact0 hne0
-      · refine ⟨s'.clock.val, by rw [hcore.now_eq, hnow], ?_⟩
-        have hne_v : row'.incarnation.timers.persist.val ≠ seq.FAR.val :=
-          fun h => hne (UScalar.eq_of_val_eq h)
-        have hpd_ge : 1 ≤ TcpLayerTopTimersEmitRow.persistDelay row' := by
-          unfold TcpLayerTopTimersEmitRow.persistDelay
-          rw [hcore.rtt_eq]
-          have hsws : output.SWS_OVERRIDE_MS.val = 200 := output.SWS_OVERRIDE_MS_val
-          have hrto : 1000 ≤ row.incarnation.rtt.rto.val := ready.rto_ge
-          split <;> omega
-        rw [harm]
-        exact Nat.le_min.mpr ⟨(Nat.min_le_left _ _).trans (Nat.add_le_add_left hpd_ge _), Nat.min_le_right _ _⟩
+      · refine armed ?_ starts
+        unfold TcpLayerTopTimersEmitRow.persistDelay
+        rw [hcore.rtt_eq, output.SWS_OVERRIDE_MS_val]
+        have hrto : 1000 ≤ row.incarnation.rtt.rto.val := ready.rto_ge
+        split <;> omega
+      · refine armed ?_ probed
+        have hrto : 1000 ≤ row.incarnation.rtt.rto.val := ready.rto_ge
+        rw [sentProbeMs_val (congrArg (·.maximum) (hNB.rtt_min_floor at_ row hslot).2), TcpEffect.rtoMs_val, hfar_val]
+        split
+        · omega
+        · rename_i running
+          have : row.retrans.probe_ms.val ≠ 0 := fun zero => running (UScalar.eq_of_val_eq zero)
+          omega
   · -- `persist_at_una`
     exact .inl ⟨not_not.mp fun flight => hne (hpost.persist_eq.1 (.inr flight)),
       not_not.mp fun none_ => hne (hpost.persist_eq.1 (.inl none_))⟩
@@ -230,8 +241,11 @@ theorem changedNotBefore_after_emit
       conn.Conn.send, conn.Conn.probes_unanswered] at hut ⊢
     cases hi : row.incarnation.idle with
     | Off =>
-      obtain ⟨_, _, off, _⟩ := hNB.idle_deadlines_exact at_ row hslot
-      exact absurd ((hpost.idle_off hi).2.1.trans (off hi).2.1) hut
+      -- With the idle timers off the user timeout is `FAR` before the step and after it.
+      have hut_eq := (hpost.idle_off hi).2.1
+      rw [hut_eq] at hut
+      obtain ⟨-, -, d_off, -⟩ := hNB.idle_deadlines_exact at_ row hslot
+      exact absurd (d_off hi).2.1 hut
     | On =>
       have hut_val := (hpost.idle_on hi).2.1
       have hlt_far : row'.incarnation.user_timeout_at.val < seq.FAR.val := by
@@ -286,7 +300,7 @@ theorem changedNotBefore_after_emit
       have hut_arm : row'.incarnation.user_timeout_at.val < seq.FAR.val →
           (row'.user_timeout_at ≠ seq.FAR ∧ row'.user_timeout_ms ≠ seq.FAR ∧
            HasFourTuple row'.state ∧
-           ¬ (row'.send.window = 0#u64 ∧ row'.probe_answered = conn.Answered.Yes ∧
+           ¬ (row'.send.window = 0#u64 ∧ TcpEffect.resendAnswered row' = true ∧
               row'.send.una ≠ row'.send.iss) ∧
            (TcpEffect.undelivered row' = true ∨
             (row'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row'.probes_unanswered.val))) ∧
@@ -317,9 +331,9 @@ theorem changedNotBefore_after_emit
     have hdue' : KaOwedDue row' := by
       intro ho hm
       obtain ⟨hcO, hnka⟩ := TcpLayerTopTimersBurstSent.sent_keep_alive_owed _ _ _ _ s'.clock row row'
-        s'.built hsent ready.rto_ge ho
+        s'.built hsent ho
       have hlka := TcpLayerTopTimersBurstSent.sent_last_keep_alive _ _ _ _ s'.clock row row' s'.built
-        hsent ready.rto_ge
+        hsent
       rw [ite_eq_right hnka] at hlka
       have hkaf : row'.incarnation.keep_alive_from = row.incarnation.keep_alive_from := by
         rw [hpost.keep_alive_from_eq]
@@ -361,17 +375,28 @@ theorem changedNotBefore_after_emit
           row'.incarnation.keep_alive_from.val + row'.keep_alive_ms.val < seq.FAR.val) ∧
         (row'.incarnation.last_keep_alive ≠ seq.FAR →
           row'.incarnation.last_keep_alive.val + row'.rtt.rto.val ≤ row'.now.val) ∧
-        (TcpEffect.KeepAliveEligible row'.state → RowReadyOrDeferred row')
+        (TcpEffect.KeepAliveReady row' → RowReadyOrDeferred row')
       rw [hpu, hkaf, hms, hrtt, hnow', hlka]
-      refine ⟨k1, k3, fun eligible => ?_⟩
+      refine ⟨k1, k3, fun ⟨eligible, _, quiet⟩ => ?_⟩
+      have shut : TcpEffect.probing row = false := by
+        rw [← quiet]
+        refine (TcpLayerTopTimersBurstSent.sent_probing hsent (fun used => ?_) ready.plan_facts.seq_le_max).symm
+        have past := starts used
+        have more : end1.val ≠ s'.built.plan.seq.val := fun same => hcur.end_ne.mpr used (UScalar.eq_of_val_eq same)
+        have flat := congrArg UScalar.val hm
+        have flat' := congrArg UScalar.val hmax
+        have := hcur.end_val
+        have := hcur.max_val
+        dsimp only [conn.Conn.send] at flat flat'
+        rw [hcur.una] at flat
+        omega
       have how : row'.owes = row.owes := hpost.owes_kept (.inr (.inr (.inr (.inl ho))))
-      have stateKept : row.state = row'.state := by
+      have stateKept : row.incarnation.state = row'.incarnation.state := by
         rcases hcore.state_step with e | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩
         · exact e.symm
         all_goals
-          have e : row'.state = _ := e
           rw [e] at eligible; rcases eligible with h | h | h <;> cases h
-      rcases k4 (stateKept ▸ eligible) with ready | deferred
+      rcases k4 ⟨stateKept ▸ eligible, hmax, shut⟩ with ready | deferred
       · exact .inl (how.trans ready)
       · exact .inr (by dsimp only [conn.Conn.cold_mask] at deferred ⊢; rw [hcore.deferred_bit_eq]; exact deferred)
     dsimp only [conn.Conn.timers, conn.Conn.keep_alive_at, conn.Conn.user_timeout_at,

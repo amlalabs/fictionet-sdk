@@ -25,6 +25,8 @@ import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.Frame.Trans
+import TcpLayer.Lemmas.Frame.WindowProbesKept
+import TcpLayer.Lemmas.Log.KeepAliveNoSegment
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
@@ -334,7 +336,15 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
   case sentAcks => exact ⟨trivial, fun _ _ _ h => h⟩
   case ts => exact ⟨id, fun state hstate => ⟨state, hstate, rfl, rfl, rfl, rfl⟩⟩
   case rxProc => simp
-  case alive => simp
+  case alive =>
+    have none : TcpLayerTopLogKeepAlive.NoSegment eIdle := ⟨fun _ _ => nofun, fun _ _ => nofun⟩
+    simp [es, TcpLayerTopLogKeepAlive.keepAlivesUnanswered_snoc_noSegment _ _ _ none,
+      TcpLayerTopLogKeepAlive.lastKeepAliveTime_snoc_noSegment _ _ _ none]
+  case windowProbes =>
+    have silent : ∀ e ∈ es, WindowSilent e := fun e he => by
+      obtain rfl := List.mem_singleton.mp he
+      exact entry_idleRestart_quiet t cv
+    exact windowProbes_keptTo_of_silent es rfl hentries silent
   case rto =>
     exact ⟨rtoAfter_snoc_idleRestart tcpEndpointConfig.rto inc.agreed (entries inc.log) t cv,
       TcpLayerRtoWhole.wholeRto_same

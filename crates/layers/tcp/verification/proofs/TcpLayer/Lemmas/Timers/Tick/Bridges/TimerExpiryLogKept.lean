@@ -29,11 +29,14 @@ import TcpLayer.Lemmas.Timers.CloseRfc.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Timers.Tick.Close.R2.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Lemmas.Timers.Tick.Row.TimeoutPassed
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Row.WaitsAgree
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Frame.WindowProbesNonTxRx
+import TcpLayer.Lemmas.Log.KeepAliveNoSegment
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
@@ -160,63 +163,9 @@ theorem reportR1_after_negativeAdvice {M : Type}
     (fun _ _ h => by cases h) (fun _ _ h => by cases h)
   obtain ⟨y, hout, hreach, hpa⟩ := hr1
   obtain ⟨hth, _, hr⟩ := hinv y hout
-  exact ⟨y, Or.inl (by rwa [hproj]), by rw [hth, (hr _).1, hreach], by rwa [hproj]⟩
+  exact Or.inl ⟨y, Or.inl (by rwa [hproj]), by rw [hth, (hr _).1, hreach], by rwa [hproj]⟩
 
 /-! ## 2. `idle_due_true_far_rfc` -/
-
-/-- A segment that waited the whole user timeout, sent or put off, ends the connection (RFC 9293 section 3.9.1.1), a listener's half-open
-one once its SYN,ACK was due again. -/
-theorem user_timeout_waited_rfc {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (now : U64)
-    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
-    (hms_ne : row.settings.user_timeout_ms ≠ seq.FAR)
-    (hft : HasFourTuple row.state) (hnot_tw : row.state ≠ conn.State.TimeWait)
-    (hnz : ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes ∧ row.send.iss.val < row.send.una.val))
-    (hnot_first : ¬ (TcpEffect.halfOpenPassive row = true ∧ row.incarnation.retrans.retransmissions = 0#u8))
-    (waiting : TcpEffect.undelivered row = true)
-    (positive : 1 ≤ row.settings.user_timeout_ms.val)
-    (hwaited : (TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val ≤ now.val)
-    (hiss : row.send.iss.val ≤ row.send.una.val)
-    (hsyn_no_pa : row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false)
-    (hrel_ho : relistens inc.agreed inc.proto = true → TcpEffect.halfOpenPassive row = true)
-    (waits : WaitsAgree row inc) :
-    CloseOk inc.agreed inc.proto now.val .timeout ∧
-    TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .idleUserTimeout := by
-  have htw_f : timeWait inc.agreed inc.proto = false := by
-    have hst := (hrm.state_sync hft).1
-    cases hs : row.state <;> simp [hs, HasFourTuple] at hft hnot_tw hst <;> exact hst
-  have hpa_f : probesAnswered inc.agreed inc.proto = false := by
-    by_cases hsyn : row.send.una = row.send.iss
-    · exact hsyn_no_pa hsyn
-    · cases hpa : probesAnswered inc.agreed inc.proto with
-      | false => rfl
-      | true =>
-        obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2.1 hnot_tw).mpr hpa
-        have hiss_lt : row.send.iss.val < row.send.una.val := by
-          have : row.send.una.val ≠ row.send.iss.val := fun h => hsyn (UScalar.eq_of_val_eq h)
-          omega
-        exact absurd ⟨hw, hp, hiss_lt⟩ hnz
-  have hset := hrm.settings_sync.2.2.2.1
-  simp only [hms_ne, ↓reduceIte] at hset
-  obtain ⟨position, since, -⟩ := waits.waiting waiting
-  have hho : relistens inc.agreed inc.proto = false ∨
-      0 < retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) := by
-    cases hrel : relistens inc.agreed inc.proto with
-    | false => exact Or.inl rfl
-    | true =>
-      have hho_t := hrel_ho hrel
-      have hnz_cnt : row.incarnation.retrans.retransmissions ≠ 0#u8 := fun hz => hnot_first ⟨hho_t, hz⟩
-      exact Or.inr (Nat.pos_of_ne_zero (mt (waits.counted waiting).mpr hnz_cnt))
-  exact ⟨htw_f, TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_true_of inc.agreed (entries inc.log) now.val
-    row.settings.user_timeout_ms.val (TcpEffect.undeliveredSince row).val (UInt32.ofNat row.send.una.val)
-    hpa_f hset position hho (since.resolve_right fun never => by
-      have := congrArg UScalar.val never.1
-      have := u64_val_le_far now
-      omega) hwaited⟩
 
 theorem idle_due_true_far_rfc {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -235,8 +184,9 @@ theorem idle_due_true_far_rfc {Bf Rn : Type}
     TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .idleUserTimeout := by
   obtain ⟨_, hms_lt, hft, hnot_tw, hnz, hnot_first, waiting, hle_sub⟩ := hfar
   change row.settings.user_timeout_ms.val ≤ now.val - (TcpEffect.undeliveredSince row).val at hle_sub
-  exact user_timeout_waited_rfc now hrm (fun h => by rw [h] at hms_lt; omega) hft hnot_tw hnz hnot_first waiting
-    positive (by omega) hiss hsyn_no_pa hrel_ho waits
+  exact userTimeout_closes hrm hft hnot_tw waits hiss (fun h => hms_lt.ne (congrArg UScalar.val h)) positive
+    (fun answered => hnz ⟨answered.1, answered.2.1, hiss.lt_of_ne fun same => answered.2.2 (UScalar.eq_of_val_eq same.symm)⟩)
+    hsyn_no_pa hrel_ho hnot_first waiting (by change _ + row.settings.user_timeout_ms.val ≤ _; omega)
 
 /-! ## 3. `una_eq_nxt_cong_clean`: when `st.una = st.nxt`, `dupAcks = 0`, `inRecovery = false`, `(lossEpisode).1 = none` -/
 
@@ -585,7 +535,7 @@ listen observers; the expiry step proves the fields reading them. -/
 def timerExpiryKept : List TcpLayerTopFrame.Obs :=
   [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns, .stateFlags, .snd,
    .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pfx, .pathRoom, .ackAllowance,
-   .settingsRead, .ackSince, .probeLatch, .newest, .invalidAckAt]
+   .settingsRead, .ackSince, .windowProbes, .newest, .invalidAckAt]
 
 theorem timerExpiry_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (t : Nat)
@@ -668,7 +618,17 @@ theorem timerExpiry_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
   case sentAcks => exact ⟨trivial, fun _ _ _ h => h⟩
   case ts => exact ⟨id, fun state hstate => ⟨state, hstate, rfl, rfl, rfl, rfl⟩⟩
   case rxProc => simp
-  case alive => simp
+  case alive =>
+    have none : TcpLayerTopLogKeepAlive.NoSegment (Entry.timerExpired t : Entry Msg) :=
+      ⟨fun _ _ => nofun, fun _ _ => nofun⟩
+    simp [TcpLayerTopLogKeepAlive.keepAlivesUnanswered_snoc_noSegment _ _ _ none,
+      TcpLayerTopLogKeepAlive.lastKeepAliveTime_snoc_noSegment _ _ _ none]
+  case windowProbes =>
+    intro _ _ _ _ _ _ _ _ row old
+    dsimp only [TcpLayerTopFrame.Fld.holds] at old ⊢
+    simp only [TcpLayerTopFrame.appendOwn_agreed, htr]
+    exact TcpLayerTopFrame.windowProbes_snoc_nonTxRx ⟨fun _ _ => nofun, fun _ _ => nofun, fun _ => nofun, fun _ => nofun⟩
+      (fun put => nomatch (probePutOff_of_no_position noRetry).symm.trans put) (by simp only [reportsOn, hlc_call]) old
   case rto =>
     rw [← and_assoc]
     refine ⟨(fun kept => ⟨kept, TcpLayerRtoWhole.wholeRto_same kept (by simp [Entry.isRtt])⟩) ?_, fun y => ?_⟩

@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Prepare.StepClock.StepClockPlus
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.RowsInvPlus.WithUnread
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.ColdWalk.OfferFrame
 import TcpLayer.Lemmas.Timers.Finished.PrepareNoneContinuations
 import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareOfRowOffersWhenEmpty
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
@@ -44,7 +45,6 @@ open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   AwaitedFresh SynRecvMaxLe)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
@@ -71,7 +71,8 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus
     (Selected : Usize → Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → Prop)
     (offer : let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
       ∀ current prior i, TcpTopInvPlus mem laws config key cookieKey deviceMtu current (l ++ prior) h →
-      MadeAt r (r.clock l now) prior → i < count →
+      MadeAt r (r.clock l now) prior → (current.deferred_mask ≠ 0#u8 → current.deferred_at = effNow s now) →
+      i < count →
       ∃ length next events, Tcp.offer mem current i (TcpLayerStepClock.clockAt now) = ok (length, next) ∧
         TcpTopInvPlus mem laws config key cookieKey deviceMtu next ((l ++ prior) ++ events) h ∧
         MadeAt r (r.clock l now) events ∧
@@ -89,30 +90,39 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus
   let Ready (length : Option Usize) (state : Tcp M Bf Rn Rw Ow) : Prop :=
     ∃ events, TcpTopInvPlus mem laws config key cookieKey deviceMtu state (l ++ events) h ∧
       MadeAt r time events ∧ OnTime r l events time time ∧
+      (state.deferred_mask ≠ 0#u8 → state.deferred_at = effNow s now) ∧
       ∀ len, length = some len → Selected len state (l ++ events)
-  have initial : Ready none s := by
-    refine ⟨[], by simpa only [List.append_nil] using H, ?_, ?_, fun _ impossible => nomatch impossible⟩
+  have initial (clear : s.deferred_mask = 0#u8) : Ready none s := by
+    refine ⟨[], by simpa only [List.append_nil] using H, ?_, ?_, fun late => absurd clear late, fun _ impossible => nomatch impossible⟩
     · intro _ member; cases member
     · intro recoverable; simpa only [List.append_nil] using recoverable
   let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   obtain ⟨clockPlus, clockAt, clockOnTime⟩ := step_clock_plus now H
   replace clockAt := MadeAt.of_clock clockAt
-  have clocked : Ready none (stepped s now) :=
-    ⟨clockEvents, clockPlus, clockAt, clockOnTime, fun _ impossible => nomatch impossible⟩
+  have clocked (same : s.deferred_at = effNow s now) : Ready none (stepped s now) :=
+    ⟨clockEvents, clockPlus, clockAt, clockOnTime,
+      fun _ => (congrArg Tcp.deferred_at (TcpLayerStepClock.stepped_eq s now)).trans same, fun _ impossible => nomatch impossible⟩
   have cleared (next : Tcp M Bf Rn Rw Ow)
       (run : Tcp.clear_deferred mem (stepped s now) = ok next) :
       Ready none next := by
     obtain ⟨clearedState, actual, keptPlus⟩ := clear_deferred_keeps_plus clockPlus
     have same := ok_inj (actual.symm.trans run)
     subst next
-    exact ⟨clockEvents, keptPlus, clockAt, clockOnTime, fun _ impossible => nomatch impossible⟩
+    have clear : clearedState.deferred_mask = 0#u8 := by
+      obtain ⟨_, table, _⟩ := TcpLayerTopTimersDeferred.clear_deferred_spec mem laws.rows (stepped s now)
+        fun _ => ⟨count, (congrArg (fun t : Tcp M Bf Rn Rw Ow =>
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t.rows)
+            (TcpLayerStepClock.stepped_eq s now)).trans counted⟩
+      rw [ok_inj (run.symm.trans table)]
+    exact ⟨clockEvents, keptPlus, clockAt, clockOnTime, fun late => absurd clear late, fun _ impossible => nomatch impossible⟩
   have advance (current : Tcp M Bf Rn Rw Ow) (i : Usize)
       (ready : Ready none current) (inside : i < count) :
       ∃ length next, Tcp.offer mem current i (TcpLayerStepClock.clockAt now) = ok (length, next) ∧ Ready length next := by
-    obtain ⟨prior, priorPlus, priorAt, priorOnTime, _⟩ := ready
+    obtain ⟨prior, priorPlus, priorAt, priorOnTime, putOff, _⟩ := ready
     obtain ⟨length, next, events, run, kept, timed, onTime, selected⟩ :=
-      offer current prior i priorPlus priorAt inside
-    refine ⟨length, next, run, prior ++ events, ?_, ?_, ?_, ?_⟩
+      offer current prior i priorPlus priorAt putOff inside
+    have frame := TcpLayerColdWalk.offer_frame mem current i _ _ _ run
+    refine ⟨length, next, run, prior ++ events, ?_, ?_, ?_, fun late => frame.at_eq.trans (putOff (frame.mask ▸ late)), ?_⟩
     · simpa only [List.append_assoc] using kept
     · intro e member
       exact (List.mem_append.1 member).elim (priorAt e) (timed e)
@@ -120,7 +130,7 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus
       simpa only [List.append_assoc] using onTime (priorOnTime recoverable)
     · intro len chosen
       simpa only [List.append_assoc] using selected len chosen
-  obtain ⟨header, after, run, events, kept, timed, onTime, selected⟩ :=
+  obtain ⟨header, after, run, events, kept, timed, onTime, _, selected⟩ :=
     TcpLayerTopTimersProgressWrap.prepare_of_row_offers_when_empty mem now H.toRel count counted
       empty Ready initial clocked cleared advance
   cases header with
@@ -138,7 +148,8 @@ theorem prepare_records_of_offers_at_prior_plus
     (offer : let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
       ∀ asked current prior i, (asked = TcpLayerStepClock.clockAt now ∨ asked = effNow s now) →
       TcpTopInvPlus mem laws config key cookieKey deviceMtu current (l ++ prior) h →
-      MadeAt r (r.clock l now) prior → i < count →
+      MadeAt r (r.clock l now) prior → (current.deferred_mask ≠ 0#u8 → current.deferred_at = effNow s now) →
+      i < count →
       ∃ length next events, Tcp.offer mem current i asked = ok (length, next) ∧
         TcpTopInvPlus mem laws config key cookieKey deviceMtu next ((l ++ prior) ++ events) h ∧
         MadeAt r (r.clock l now) events ∧
@@ -153,9 +164,9 @@ theorem prepare_records_of_offers_at_prior_plus
       prepare_records_of_empty_queue_offers_at_prior_plus now H count counted empty (fun _ _ _ => True)
         (by
           dsimp only
-          intro current prior i sound priorAt inside
+          intro current prior i sound priorAt putOff inside
           obtain ⟨length, next, events, run, kept, timed, onTime⟩ :=
-            offer (TcpLayerStepClock.clockAt now) current prior i (Or.inl rfl) sound priorAt inside
+            offer (TcpLayerStepClock.clockAt now) current prior i (Or.inl rfl) sound priorAt putOff inside
           exact ⟨length, next, events, run, kept, timed, onTime, fun _ _ => trivial⟩)
     exact ⟨header, after, events, run, kept, timed, onTime⟩
   · exact prepare_records_of_owed_plus now H

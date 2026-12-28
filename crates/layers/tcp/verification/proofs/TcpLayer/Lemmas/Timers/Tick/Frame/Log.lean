@@ -447,6 +447,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     · exact ⟨fun _ _ _ _ four _ => by rw [closed] at four; exact four.elim⟩
   have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) :=
     TcpLayerTopFrameHostRows.rowsInv_after step hR hRows hR' hClk' changed pairs hlive stillReopen ordinary way
+      (·.append (quiet_keeps_none quiet))
   have hnb' : NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) :=
     { rto_floor := fun j r inc ha => (hall j r ha.1).rto_floor inc ha.2
       persist_floor := fun j r inc ha => (hall j r ha.1).persist_floor inc ha.2
@@ -462,7 +463,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     TcpLayerTopTimersTickSlot.dueInv_of_slots hall
   obtain ⟨ost, host', _⟩ := hQ'.owed_match
   have hKept' : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ es) h' :=
-    observed.kept ⟨⟨cs', hR'⟩, ⟨ost, host'⟩, ⟨prs', hprs'⟩, hnd',
+    observed.kept ⟨⟨cs', hR', hRows'.timers_kept⟩, ⟨ost, host'⟩, ⟨prs', hprs'⟩, hnd',
       unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 observed.noIcmp,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
       pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2 quiet receiveQuiet⟩

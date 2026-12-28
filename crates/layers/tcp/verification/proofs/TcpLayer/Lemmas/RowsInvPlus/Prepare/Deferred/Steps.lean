@@ -10,7 +10,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRowsInvPlus
-open TcpLayerTopTimersChosen (canArmDeferredFirst firstDeferredEvent)
+open TcpLayerTopTimersChosen (firstDeferredEvent)
 open TcpLayerStepClock (effNow)
 
 set_option autoImplicit false
@@ -22,7 +22,7 @@ opens an idle send queue, the start of its first timeout (`Conn::arm_deferred_fi
 def deferredRowSteps {Bf Rn : Type} (at_ : Usize) (row : conn.Conn Bf Rn) (plan : output.Plan) (t : U64) :
     List (CallsEv Msg) :=
   .deferred t.val (slotRecordId at_ row) ::
-    if canArmDeferredFirst row plan then [firstDeferredEvent at_ row plan t] else []
+    if TcpEffect.armDeferredEligible row plan then [firstDeferredEvent at_ row t] else []
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow} {now : U64}
 

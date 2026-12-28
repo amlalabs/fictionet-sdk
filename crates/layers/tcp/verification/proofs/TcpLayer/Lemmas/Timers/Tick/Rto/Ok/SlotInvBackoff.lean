@@ -232,7 +232,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
   dsimp only at step matched
   let es := rtoEntries inc r row.congestion clk
   let after := Inc.appendOwn inc (es.map Ev.entry)
-  have logged : after.proto = cwOpt (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) clk.val inc.proto := by
+  have logged : after.proto = cwOpt (ectEver inc.proto) clk.val inc.proto := by
     change proj (entries (Inc.appendOwn inc ((rtoEntries inc r row.congestion clk).map Ev.entry)).log) = _
     rw [appendOwn_entries, entries_map_entry, rtoEntries, proj_backoff]
     rfl
@@ -357,11 +357,14 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     unacked_rto_armed := fun _ _ _ _ =>
       ⟨by rw [una, maxSent]; exact branch.outstanding, Or.inr (retransmitArmed.imp id Or.inl)⟩
     unacked_retransmit_armed := fun _ _ _ => retransmitArmed.imp id (fun b => Or.inl (Or.inl b))
-    zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl owed, fun _ => Or.inl owed⟩
     window_waits := fun c activeAfter => by
       obtain rfl := current c activeAfter
       exact .of_flight currentMatch (state ▸ four) ((slot_wf_backoff slot branch run last currentMatch).connected (state ▸ four))
-        (by rw [una, maxSent]; exact branch.outstanding)
+        (by rw [una, maxSent]; exact branch.outstanding) fun opens =>
+          have opens := state.symm.trans opens
+          fields.persist_eq.elim id fun moved =>
+            (moved.resolve_left fun now_ => now_.2 ((slot.syn_una_iss_sync four).1 (.inl opens))).trans
+              ((slot.window_waits inc active).opening opens)
     fin_queued_progress := fun _ _ _ => Or.inl owed
     fin_queued_ready := fun _ _ _ _ _ _ => .inl owed
     text_kept := fun _ _ => .of_ready owed

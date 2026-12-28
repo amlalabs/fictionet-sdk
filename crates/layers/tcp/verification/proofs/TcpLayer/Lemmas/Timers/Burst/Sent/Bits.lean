@@ -36,9 +36,10 @@ Proves:
 - `TcpLayerTopTimersBurstSentPlan`: the classification of output.Conn.plan: the facts of every plan and the plan walk
 - `TcpLayerTopTimersBurstSentSentFields`: the fields after a FIN, Karn's state and the cold tail sent keeps
 - `TcpLayerTopTimersBurstSentColdTail`: textColdTail: the cold transmit state of a text send
-- `TcpLayerTopTimersBurstSentSentTup`: the tuple step of sent: its timer facts and the sender cursor through it
+- `Sent.Retrans.Mid`, `Sent.Retrans.Facts`: the text and timer step of sent: its timer facts and the sender cursor through it
+- `Sent.Tail`: the control and tail steps of sent
 - `TcpLayerTopTimersBurstSentCursorSteps`: the sender cursor through the other steps of sent
-- `TcpLayerTopTimersBurstSentSentCursor`: SentCursor, the cold end of sent and the state sent finishes in
+- `TcpLayerTopTimersBurstSentSentCursor`: SentCursor and the cold end of sent
 - `TcpLayerTopTimersBurstSentSentWalkPrefix`: the walk prefix of sent: last send and retry fields
 - `TcpLayerTopTimersBurstSentSentWalk`: sent_walk
 - `TcpLayerTopTimersBurstSentSentFacts`: the burst, the cursor, the FIN frame and the retransmit timer after sent
@@ -75,9 +76,6 @@ theorem timerReached_of_not (t clk : U64) (h : ¬ (t.val < seq.FAR.val ∧ t.val
     timerReached t clk = 0 := by
   unfold timerReached; simp [h]
 
-theorem timerReached_far (clk : U64) : timerReached seq.FAR clk = 0 := by
-  unfold timerReached; simp
-
 theorem timerReached_sat_add_pos (now d : U64) (hd : 0 < d.val) :
     timerReached (core.num.U64.saturating_add now d) now = 0 := by
   apply timerReached_of_not
@@ -85,15 +83,6 @@ theorem timerReached_sat_add_pos (now d : U64) (hd : 0 < d.val) :
   have hmax : U64.max = 18446744073709551615 := by simp [U64.max, UScalar.max, U64.numBits]
   intro ⟨h1, h2⟩
   omega
-
-theorem timerReached_mono_ge (t1 t2 clk : U64) (hle : t1.val ≤ t2.val) :
-    timerReached t2 clk ≤ timerReached t1 clk := by
-  unfold timerReached
-  split
-  · rename_i h2
-    have h1 : t1.val < seq.FAR.val ∧ t1.val ≤ clk.val := ⟨by omega, by omega⟩
-    simp [h1]
-  · exact Nat.zero_le _
 
 theorem add_ok_val64 (a b c : U64) (h : a + b = ok c) : c.val = a.val + b.val :=
   add_ok a b c h

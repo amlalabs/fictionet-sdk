@@ -213,7 +213,7 @@ theorem plan_closed_window_ack (lwE : PoolProofs.Lawful eR eM)
     row.incarnation.ack_owed = true ∧ row.incarnation.send.window = 0#u64 ∧
       plan.seq = row.incarnation.send.una := by
   rcases plan_segment_una_le_or_quiet bR bM eR eM lwE row plan hIssUna (hUna.trans hNext.le)
-    hNextMax hp with h | ⟨-, ⟨place, owed⟩ | ⟨before, idle⟩, -⟩
+    hNextMax hp with h | ⟨-, ⟨place, owed⟩ | ⟨before, idle, -⟩, -⟩
   · rcases h.2.1 with above | text | fin
     · exact absurd hNext (Nat.not_lt.mpr above)
     · rw [hText] at text; exact absurd text (Nat.lt_irrefl 0)
@@ -239,7 +239,7 @@ theorem plan_segment_seq_ge (lwE : PoolProofs.Lawful eR eM)
         row.incarnation.send.max = row.incarnation.send.una ∧
         plan.text.val = 0 ∧ plan.flags = arrive.ACK) := by
   rcases plan_segment_una_le_or_quiet bR bM eR eM lwE row plan hIssUna hUnaNext hNextMax hp with
-    h | ⟨hq, ⟨h, -⟩ | ⟨h1, h2⟩, hf⟩
+    h | ⟨hq, ⟨h, -⟩ | ⟨h1, h2, -⟩, hf⟩
   · exact Or.inl ⟨h.1, h.2.1.imp_right (Or.imp_right Or.inl)⟩
   · refine Or.inl ⟨?_, Or.inr (Or.inr (Or.inr h))⟩
     rw [h]; exact TcpEffect.una_le_emptySeqOf (hUnaNext.trans hNextMax)
@@ -270,7 +270,23 @@ theorem plan_segment_quiet (lwE : PoolProofs.Lawful eR eM)
     rcases h.2.2 with h | h
     · omega
     · exact h hsf
-  · exact h
+  · exact h.imp_right fun ask => ⟨ask.1, ask.2.1⟩
+
+/-- With nothing in flight, what the slow planner plans below SND.MAX is an empty segment that is due. -/
+theorem askDue_of_plan_below (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E} {plan : output.Plan}
+    (iss : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
+    (una : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
+    (next : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
+    (idle : row.incarnation.send.max = row.incarnation.send.una)
+    (cold : (row.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8)
+    (run : output.Conn.plan bR bM eR eM row = ok (.Segment plan))
+    (below : plan.seq.val < row.incarnation.send.max.val) : TcpEffect.askDue row = true := by
+  rw [idle] at below
+  rcases plan_segment_una_le_or_quiet bR bM eR eM lwE row plan iss una next run with
+    hot | ⟨-, ⟨place, -⟩ | ⟨-, -, due⟩, -⟩
+  · exact absurd hot.1 (Nat.not_le.mpr below)
+  · exact absurd (place ▸ TcpEffect.una_le_emptySeqOf (una.trans next)) (Nat.not_le.mpr below)
+  · exact due cold
 
 /-- A prepared segment that uses no sequence space while data remains in flight is the owed ACK. -/
 theorem prepared_owed_ack_of_empty_with_flight (lwE : PoolProofs.Lawful eR eM)
@@ -296,7 +312,7 @@ theorem prepared_owed_ack_of_empty_with_flight (lwE : PoolProofs.Lawful eR eM)
     have nextMaxSource : source.incarnation.send.next.val ≤ source.incarnation.send.max.val := by
       rw [send]; exact ready.next_max
     rcases plan_segment_una_le_or_quiet bR bM eR eM lwE source built.plan
-      issUnaSource unaNextSource nextMaxSource run with occupied | ⟨_, ⟨sequence, owed⟩ | ⟨_, idle⟩, flags⟩
+      issUnaSource unaNextSource nextMaxSource run with occupied | ⟨_, ⟨sequence, owed⟩ | ⟨_, idle, -⟩, flags⟩
     · rcases occupied.2.2 with positive | control
       · rw [text] at positive; exact (Nat.lt_irrefl 0 positive).elim
       · exact (control noControl).elim

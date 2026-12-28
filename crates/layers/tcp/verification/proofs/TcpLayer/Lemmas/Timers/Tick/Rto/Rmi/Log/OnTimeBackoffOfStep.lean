@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Frame.WindowProbesNonTxRx
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowCongestionHistory
@@ -157,6 +158,20 @@ theorem backoff_nonTxRx {t : Nat} {cong : Option CongestionVars} {cr na rep : Bo
   rcases mem_backoff h with rfl | hk
   · exact timerExpired_nonTxRx t
   · exact restKind_nonTxRx hk
+
+/-- A backoff that counts for no probe moves no probe of a closed window. -/
+theorem windowProbes_append_backoff {Bf Rn : Type} {row : fictionet_layer_tcp.conn.Conn Bf Rn} {a : Agreed}
+    {tr : List (Entry M)} (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool) (other : probePutOff a tr = false)
+    (kept : TcpLayerTopInv.WindowProbeSync row a tr) :
+    TcpLayerTopInv.WindowProbeSync row a (tr ++ rtoBackoffEntries t cong cr na rep) := by
+  rw [append_backoff_eq]
+  refine TcpLayerTopFrame.windowProbes_append_silent _ (fun e member => ?_)
+    (TcpLayerTopFrame.windowProbes_snoc_nonTxRx (timerExpired_nonTxRx t) (fun put => nomatch other.symm.trans put) ?_ kept)
+  · have none := restKind_nonTxRx (restKind_of_mem member)
+    rcases restKind_of_mem member with ⟨_, rfl⟩ | rfl | rfl | rfl <;> exact none
+  · unfold reportsOn
+    rw [TcpLayerTopInv.settingsNow_append_noSettings _ [.timerExpired t] fun e found => by
+      obtain rfl := List.mem_singleton.mp found; rfl]
 
 /-! ## 3. Application calls -/
 
@@ -439,11 +454,10 @@ theorem resentByTimer_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat)
 #print axioms timerResentPosition_backoff
 #print axioms resentByTimer_backoff
 
-/-- Outside a lone zero-window probe, an expiry's backoff entries put the last
+/-- An expiry's backoff entries put the last
 reduction at the data sent before it (RFC 5681 section 3.1). -/
 theorem lastReductionOffset_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat)
-    (cong : Option CongestionVars) (cr na rep : Bool)
-    (hnp : onlyZeroWindowProbeOutstanding a (proj tr) = false) :
+    (cong : Option CongestionVars) (cr na rep : Bool) :
     lastReductionOffset a (tr ++ rtoBackoffEntries t cong cr na rep) =
       some (sentNew a tr) := by
   rw [append_backoff_eq]
@@ -453,7 +467,7 @@ theorem lastReductionOffset_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat)
   refine foldl_prefixes_append_inv _ _ (fun o => o = some (sentNew a tr)) _ _ ?_ ?_
   · show List.foldl _ none (prefixes (tr ++ [Entry.timerExpired t])) = some (sentNew a tr)
     rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
-    simp [hnp]
+    simp
   · intro ys1 e ys2 hsplit acc hacc
     have hsn : sentNew a ((tr ++ [Entry.timerExpired t]) ++ ys1) = sentNew a tr := by
       rw [sentNew_append_noSent a ys1 _ (fun x hx => (restKind_nonTxRx
@@ -473,50 +487,12 @@ theorem lastReductionOffset_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat)
     · exact hacc
     · exact hacc
 
-/-- A probe-only expiry with no congestion cut and no CWR record leaves
-`lastReductionOffset` unchanged (RFC 3168 section 6.1.2). -/
-theorem lastReductionOffset_backoff_probe (a : Agreed) (tr : List (Entry M)) (t : Nat)
-    (na rep : Bool)
-    (hp : onlyZeroWindowProbeOutstanding a (proj tr) = true) :
-    lastReductionOffset a (tr ++ rtoBackoffEntries t none false na rep) =
-      lastReductionOffset a tr := by
-  rw [append_backoff_eq]
-  unfold lastReductionOffset
-  have hrest : ∀ e ∈ (backoffRest t none false na rep : List (Entry M)),
-      e = Entry.negativeAdvice t ∨ e = Entry.report t .excessiveRetransmission := by
-    intro e he
-    simp only [backoffRest, Bool.false_eq_true, ↓reduceIte, List.nil_append, List.mem_append] at he
-    rcases he with h1 | h2
-    · split at h1
-      · left; exact List.mem_singleton.mp h1
-      · cases h1
-    · split at h2
-      · right; exact List.mem_singleton.mp h2
-      · cases h2
-  refine foldl_prefixes_append_inv _ _ (fun o => o = lastReductionOffset a tr) _ _ ?_ ?_
-  · show List.foldl _ none (prefixes (tr ++ [Entry.timerExpired t])) = lastReductionOffset a tr
-    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
-    simp [hp, lastReductionOffset]
-  · intro ys1 e ys2 hsplit acc hacc
-    rcases hrest e (mem_of_split hsplit) with rfl | rfl <;> exact hacc
-
 theorem reducedThisWindow_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat)
-    (cong : Option CongestionVars) (cr na rep : Bool)
-    (hnp : onlyZeroWindowProbeOutstanding a (proj tr) = false) :
+    (cong : Option CongestionVars) (cr na rep : Bool) :
     reducedThisWindow a (tr ++ rtoBackoffEntries t cong cr na rep) = true := by
   unfold reducedThisWindow
-  rw [lastReductionOffset_backoff a tr t cong cr na rep hnp, sentNew_backoff]
+  rw [lastReductionOffset_backoff a tr t cong cr na rep, sentNew_backoff]
   simp
-
-theorem reducedThisWindow_backoff_probe (a : Agreed) (tr : List (Entry M)) (t : Nat)
-    (na rep : Bool)
-    (hp : onlyZeroWindowProbeOutstanding a (proj tr) = true) :
-    reducedThisWindow a (tr ++ rtoBackoffEntries t none false na rep) =
-      reducedThisWindow a tr := by
-  unfold reducedThisWindow
-  rw [lastReductionOffset_backoff_probe a tr t na rep hp, sentNew_backoff,
-    TcpLayerTopTimersTickRtoRmiQuiet.proj_backoff]
-  rfl
 
 theorem stallQuiet_of_backoff {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool} {e : Entry M}
     (h : e ∈ (rtoBackoffEntries t cong cr na rep : List (Entry M))) : StallQuiet e := by

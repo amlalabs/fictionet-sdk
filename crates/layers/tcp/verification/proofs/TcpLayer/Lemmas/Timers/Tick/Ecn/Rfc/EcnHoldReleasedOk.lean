@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Timers.AuxRfc.ValidTraceUntimedSnocCwndReduced
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -50,8 +51,8 @@ expiry has answered yet (`RowMatchesInc.ecn_sync`); the release logs that expiry
 `.timerExpired now`, for the row's record. This module shows the entry is allowed:
 
 * `ecn_release_cond`: the RFC conditions of a non-closing expiry
-  (`TimerAuxCond .timerExpired`): nothing is outstanding, so the user timeout and R2
-  are not due (RFC 9293 §3.8.3, §3.10.8), and every unanswered reaction to ECE is one
+  (`TimerAuxCond .timerExpired`): the user timeout is not due (`idle_due` would have closed
+  the row), nothing is outstanding, so R2 is not due (RFC 9293 §3.8.3, §3.10.8), and every unanswered reaction to ECE is one
   RTO old (RFC 3168 §6.1.2), since the timer was armed at least that far after it.
 * `ecn_release_trace`: the connection's endpoint log with the expiry meets the
   endpoint rules and owes nothing.
@@ -150,7 +151,8 @@ theorem ecn_pacing_deadline {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn
 
 /-- **The RFC conditions of the expiry.** On a row outside TIME-WAIT with no segment
 waiting for its timer whose retransmission timer is reached at `now`, an expiry at `now`
-meets `TimerAuxCond .timerExpired`: the user timeout and R2 need a waiting segment,
+meets `TimerAuxCond .timerExpired`: the user timeout and R2 need a waiting segment or a probe
+that has waited too long (`probes`),
 and `RowMatchesInc.ecn_sync` puts every unanswered reaction to ECE at least one RTO
 before the timer. -/
 theorem ecn_release_cond {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
@@ -158,11 +160,12 @@ theorem ecn_release_cond {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf
     (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
     (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
+    (probes : TcpLayerTopTimersUserTimeout.ProbesInTime inc.agreed (entries inc.log) now.val)
     (hret : row.timers.retransmit.val ≤ now.val ∧
       row.timers.retransmit.val < seq.FAR.val) :
     TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
-  refine ⟨TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_false_of_none_waiting _ _ _ noRetryPosition,
-    fun y hy => ?_, ?_⟩
+  refine ⟨TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_false_of_none_waiting _ _ _ noRetryPosition probes,
+    fun y hy => ?_, ?_, fun put => nomatch (probePutOff_of_no_position noRetryPosition).symm.trans put⟩
   · rw [noRetryPosition] at hy
     cases hy
   · intro i x m _ received processed echo marked fresh c congestion slow quiet
@@ -176,6 +179,7 @@ theorem ecn_release_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
     (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
     (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
+    (probes : TcpLayerTopTimersUserTimeout.ProbesInTime inc.agreed (entries inc.log) now.val)
     (hret : row.timers.retransmit.val ≤ now.val ∧
       row.timers.retransmit.val < seq.FAR.val)
     {offer : Nat → List (Option Bool)} {handedOff : Bool}
@@ -194,7 +198,7 @@ theorem ecn_release_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
         dsimp only [TimerAuxEntry.toEntry]
         rw [TcpLayerTopTimersTickRfc.proj_snoc_timerExpired]
         exact htr.valid_trace)
-      (ecn_release_cond hrm hft hntw noRetryPosition hret) trivial
+      (ecn_release_cond hrm hft hntw noRetryPosition probes hret) trivial
   exact ⟨h1, h2⟩
 
 /-- **The record's last log with the expiry is correct for its pair.** -/
@@ -203,6 +207,7 @@ theorem ecn_release_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
     (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
+    (probes : TcpLayerTopTimersUserTimeout.ProbesInTime inc.agreed (entries inc.log) now.val)
     (hret : row.timers.retransmit.val ≤ now.val ∧
       row.timers.retransmit.val < seq.FAR.val)
     {offer : Nat → List (Option Bool)} {handedOff : Bool}
@@ -213,7 +218,7 @@ theorem ecn_release_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
       (entries (extendLast inc (.entry (.timerExpired now.val))).log) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by
   obtain ⟨net, hnet, hown, htr⟩ := hok
   obtain ⟨htr', hno'⟩ :=
-    ecn_release_trace hrm hft hntw noRetryPosition hret htr (entries_time_le ht)
+    ecn_release_trace hrm hft hntw noRetryPosition probes hret htr (entries_time_le ht)
   refine ⟨⟨net, hnet, ?_, ?_⟩, ?_⟩
   · intro e he
     change e ∈ inc.own ++ [Ev.entry (Entry.timerExpired now.val)] at he
@@ -251,7 +256,7 @@ theorem ecn_hold_released_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {s
   · rw [entries_extendLast]
     refine TcpProtoSpec.EndpointTraceUntimed.cookie_eq
       (TcpLayerTopDataRfcTick.endpointTraceUntimed_snoc_timerOrAdvice
-        (Or.inr (Or.inr ⟨now.val, rfl⟩)) trace pending (entries_time_le timeOrder) ?_)
+        (Or.inr (Or.inr (Or.inl ⟨now.val, rfl⟩))) trace pending (entries_time_le timeOrder) ?_)
       (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
     intro t same i x m _ received processed ece mayMark reduced c recorded oneSmss noExpiry
     simp only [Entry.ecnHoldExpiry?, Option.some.injEq] at same

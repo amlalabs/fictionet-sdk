@@ -91,7 +91,7 @@ theorem userTimeoutDeadline_lt_far {B E : Type} (row' : conn.Conn B E)
     (hut_pos : row'.user_timeout_ms ≠ seq.FAR → 1 ≤ row'.user_timeout_ms.val) :
     row'.user_timeout_ms ≠ seq.FAR ∧
     HasFourTuple row'.state ∧
-    ¬ (row'.send.window = 0#u64 ∧ row'.probe_answered = conn.Answered.Yes ∧
+    ¬ (row'.send.window = 0#u64 ∧ TcpEffect.resendAnswered row' = true ∧
        row'.send.una ≠ row'.send.iss) ∧
     (TcpEffect.undelivered row' = true ∨
      (row'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row'.probes_unanswered.val)) ∧
@@ -107,14 +107,14 @@ theorem userTimeoutDeadline_lt_far {B E : Type} (row' : conn.Conn B E)
   · exact absurd hlt (Nat.lt_irrefl _)
   · have hut_ne : row'.user_timeout_ms ≠ seq.FAR := fun h => hc1 (Or.inl h)
     have h1 := hut_pos hut_ne
-    have hnot_zwp : ¬ (row'.send.window = 0#u64 ∧ row'.probe_answered = conn.Answered.Yes ∧
+    have hnot_zwp : ¬ (row'.send.window = 0#u64 ∧ TcpEffect.resendAnswered row' = true ∧
         row'.send.una ≠ row'.send.iss) := by
       rintro ⟨hw0, hpa, hne_ui⟩
       exact hc2 ⟨hw0, by rw [hpa], beq_false_of_ne hne_ui⟩
     exact ⟨hut_ne, hft', hnot_zwp, Or.inl hc3, by omega⟩
   · have hut_ne : row'.user_timeout_ms ≠ seq.FAR := fun h => hc1 (Or.inl h)
     have h1 := hut_pos hut_ne
-    have hnot_zwp : ¬ (row'.send.window = 0#u64 ∧ row'.probe_answered = conn.Answered.Yes ∧
+    have hnot_zwp : ¬ (row'.send.window = 0#u64 ∧ TcpEffect.resendAnswered row' = true ∧
         row'.send.una ≠ row'.send.iss) := by
       rintro ⟨hw0, hpa, hne_ui⟩
       exact hc2 ⟨hw0, by rw [hpa], beq_false_of_ne hne_ui⟩
@@ -123,20 +123,20 @@ theorem userTimeoutDeadline_lt_far {B E : Type} (row' : conn.Conn B E)
     exact ⟨hut_ne, hft', hnot_zwp, Or.inl hc3, by omega⟩
   · have hut_ne : row'.user_timeout_ms ≠ seq.FAR := fun h => hc1 (Or.inl h)
     have h1 := hut_pos hut_ne
-    have hnot_zwp : ¬ (row'.send.window = 0#u64 ∧ row'.probe_answered = conn.Answered.Yes ∧
+    have hnot_zwp : ¬ (row'.send.window = 0#u64 ∧ TcpEffect.resendAnswered row' = true ∧
         row'.send.una ≠ row'.send.iss) := by
       rintro ⟨hw0, hpa, hne_ui⟩
       exact hc2 ⟨hw0, by rw [hpa], beq_false_of_ne hne_ui⟩
     exact ⟨hut_ne, hft', hnot_zwp, Or.inl hc3, by omega⟩
   · have hut_ne : row'.user_timeout_ms ≠ seq.FAR := fun h => hc1 (Or.inl h)
     have h1 := hut_pos hut_ne
-    have hnot_zwp : ¬ (row'.send.window = 0#u64 ∧ row'.probe_answered = conn.Answered.Yes ∧
+    have hnot_zwp : ¬ (row'.send.window = 0#u64 ∧ TcpEffect.resendAnswered row' = true ∧
         row'.send.una ≠ row'.send.iss) := by
       rintro ⟨hw0, hpa, hne_ui⟩
       exact hc2 ⟨hw0, by rw [hpa], beq_false_of_ne hne_ui⟩
     have afterProbe := (max_lt_iff.mp hlt).2
     unfold TcpEffect.fullMs at afterProbe
-    refine ⟨hut_ne, hft', hnot_zwp, Or.inr hc4, lt_max_of_lt_right ?_⟩
+    refine ⟨hut_ne, hft', hnot_zwp, Or.inr ⟨hc4.1, hc4.2.1⟩, lt_max_of_lt_right ?_⟩
     unfold TcpEffect.fullMs
     omega
   · exact absurd hlt (Nat.lt_irrefl _)

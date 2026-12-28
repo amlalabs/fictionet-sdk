@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Fields
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tail
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
@@ -25,6 +26,8 @@ import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Output.ResendWaits
 import TcpLayer.Effect.Output.Sent
 import TcpLayer.Effect.Output.Resent
+import TcpLayer.Effect.Output.Probing
+import TcpLayer.Effect.Alive.IdleSent
 import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdRetryFields
 
 open Aeneas Aeneas.Std Result
@@ -64,126 +67,6 @@ theorem arm_idle_congestion {B E : Type}
     row'.congestion = row.incarnation.congestion := by
   rw [TcpEffect.arm_idle_eq] at h
   obtain rfl := ok_inj h; rfl
-
-/-- With no flight, an armed, unheld retransmission timer belongs to the first deferred
-handover, and without one the probe clock is off. -/
-structure QuietClocks {B E : Type} (row : conn.Conn B E) : Prop where
-  handoff : row.send.una = row.send.max → row.timers.retransmit ≠ seq.FAR →
-    row.ecn.timer_hold = false → row.retrans.first_handoff = .Deferred
-  probe : TcpLayerTopRowRecovery.IdleProbeFar row
-
-/-- The idle rearm reads whether the send still waits for delivery and where that wait began. -/
-structure SentUserClock {B E : Type} (before after : conn.Conn B E) (now : U64) : Prop where
-  waiting : TcpEffect.undelivered before = true → TcpEffect.undelivered after = true
-  keeps : TcpEffect.undelivered before = true → after.retrans.retry_since = before.retrans.retry_since
-  starts : TcpEffect.undelivered after = true → ¬ TcpEffect.undelivered before = true →
-    after.retrans.retry_since = now
-  since : HasFourTuple before.state → TcpEffect.undelivered after = true →
-    TcpEffect.undeliveredSince after = now ∨ TcpEffect.undeliveredSince after = seq.FAR ∨
-      TcpEffect.undelivered before = true ∧
-        TcpEffect.undeliveredSince after = TcpEffect.undeliveredSince before
-
-theorem sent_user_clock {B E : Type} {before after self5 : conn.Conn B E}
-    {endSeq now : U64} {plan : output.Plan}
-    (quiet : QuietClocks before)
-    (ordered : before.send.una.val ≤ before.send.max.val)
-    (seqLe : plan.seq.val ≤ before.send.max.val)
-    (una : after.send.una = before.send.una)
-    (iss : after.send.iss = before.send.iss)
-    (window : after.send.window = before.send.window)
-    (probe : after.retrans.probe_since = before.retrans.probe_since ∨
-      before.retrans.probe_since = seq.FAR ∧ after.retrans.probe_since = now)
-    (maxSent : after.send.max.val = max endSeq.val before.send.max.val)
-    (innerUna : self5.send.una = before.send.una)
-    (innerTimer : self5.timers.retransmit = before.timers.retransmit)
-    (innerHold : self5.ecn.timer_hold = before.ecn.timer_hold)
-    (innerHandoff : self5.retrans.first_handoff = before.retrans.first_handoff)
-    (innerClock : self5.retrans.retry_since = before.retrans.retry_since)
-    (markerBefore : after.retrans.first_handoff = .Deferred → before.retrans.first_handoff = .Deferred)
-    (markerKept : endSeq.val ≤ before.send.max.val →
-      after.retrans.first_handoff = before.retrans.first_handoff)
-    (clock :
-      ((endSeq ≠ plan.seq ∧ self5.retrans.first_handoff = .None ∧
-        (self5.timers.retransmit = seq.FAR ∨ self5.ecn.timer_hold = true) ∧
-        before.send.max = self5.send.una) → after.retrans.retry_since = now) ∧
-      (¬ (endSeq ≠ plan.seq ∧ self5.retrans.first_handoff = .None ∧
-        (self5.timers.retransmit = seq.FAR ∨ self5.ecn.timer_hold = true) ∧
-        before.send.max = self5.send.una) → after.retrans.retry_since = self5.retrans.retry_since)) :
-    SentUserClock before after now := by
-  have flight (more : before.send.una.val < max endSeq.val before.send.max.val) :
-      TcpEffect.undelivered after = true :=
-    TcpEffect.undelivered_of_outstanding (by rw [una, maxSent]; exact more)
-  have idle (new : ¬ TcpEffect.undelivered before = true) :
-      before.send.una = before.send.max ∧ before.retrans.first_handoff = .None := by
-    refine ⟨UScalar.eq_of_val_eq (Nat.le_antisymm ordered (Nat.le_of_not_lt fun h =>
-      new (TcpEffect.undelivered_of_outstanding h))), ?_⟩
-    cases mark : before.retrans.first_handoff with
-    | None => rfl
-    | Deferred => exact (new (TcpEffect.undelivered_iff.mpr (.inr mark))).elim
-  have keeps (waiting : TcpEffect.undelivered before = true) :
-      after.retrans.retry_since = before.retrans.retry_since := by
-    refine (clock.2 ?_).trans innerClock
-    rintro ⟨_, fresh, _, empty⟩
-    rw [innerHandoff] at fresh
-    rw [innerUna] at empty
-    rcases TcpEffect.undelivered_iff.mp waiting with outstanding | deferred
-    · rw [empty] at outstanding
-      exact Nat.lt_irrefl _ outstanding
-    · cases fresh.symm.trans deferred
-  have starts (waiting : TcpEffect.undelivered after = true) (new : ¬ TcpEffect.undelivered before = true) :
-      after.retrans.retry_since = now := by
-    obtain ⟨empty, fresh⟩ := idle new
-    have grow : before.send.max.val < endSeq.val := by
-      rcases TcpEffect.undelivered_iff.mp waiting with outstanding | deferred
-      · rw [una, maxSent, empty] at outstanding
-        omega
-      · exact (new (TcpEffect.undelivered_iff.mpr (.inr (markerBefore deferred)))).elim
-    have timer : before.timers.retransmit = seq.FAR ∨ before.ecn.timer_hold = true := by
-      by_cases stopped : before.timers.retransmit = seq.FAR
-      · exact .inl stopped
-      · cases held : before.ecn.timer_hold with
-        | true => exact .inr rfl
-        | false => exact (conn.FirstHandoff.noConfusion (fresh.symm.trans (quiet.handoff empty stopped held)))
-    apply clock.1
-    refine ⟨fun eq => ?_, innerHandoff.trans fresh, by rw [innerTimer, innerHold]; exact timer,
-      empty.symm.trans innerUna.symm⟩
-    rw [eq] at grow
-    exact Nat.not_lt.mpr seqLe grow
-  refine ⟨fun waiting => ?_, keeps, starts, fun four waiting => ?_⟩
-  · rcases TcpEffect.undelivered_iff.mp waiting with outstanding | deferred
-    · exact flight (outstanding.trans_le (Nat.le_max_right _ _))
-    · by_cases grew : before.send.max.val < endSeq.val
-      · exact flight ((ordered.trans_lt grew).trans_le (Nat.le_max_left _ _))
-      · exact TcpEffect.undelivered_iff.mpr (.inr ((markerKept (Nat.le_of_not_lt grew)).trans deferred))
-  · have off (new : ¬ TcpEffect.undelivered before = true) (shut : before.send.window = 0#u64) :=
-      quiet.probe four (idle new).1 (.inl ⟨shut, (idle new).2⟩)
-    unfold TcpEffect.undeliveredSince
-    grind
-
-open Classical in
-theorem userTimeoutDeadline_noncl {B E : Type} (row : conn.Conn B E)
-    (hums : row.settings.user_timeout_ms ≠ seq.FAR)
-    (hncl : row.incarnation.state ≠ .Closed) (hnli : row.incarnation.state ≠ .Listen) (hntw : row.incarnation.state ≠ .TimeWait) :
-    userTimeoutDeadline row =
-      if row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧
-         (row.incarnation.send.una == row.incarnation.send.iss) = false
-      then seq.FAR.val
-      else if TcpEffect.undelivered row = true then
-        if TcpEffect.halfOpenPassive row = true then
-          if row.incarnation.retrans.retransmissions = 0#u8 then seq.FAR.val
-          else if TcpEffect.resendLeft row then min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
-            else max (min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
-              (TcpEffect.resendUntil row).val
-        else min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val
-      else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
-        max (min (row.incarnation.idle_timeout_from.val + row.settings.user_timeout_ms.val) seq.FAR.val)
-          (min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)
-      else seq.FAR.val := by
-  cases state : row.incarnation.state <;> cases answered : row.incarnation.probe_answered <;>
-    simp [userTimeoutDeadline, conn.Conn.state, conn.Conn.send, conn.Conn.probe_answered,
-      conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.retrans,
-      conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from,
-      conn.Conn.rtt, state, answered, hums] at hncl hnli hntw ⊢
 
 theorem synUnsentBit_le_sent {B E : Type} (c self6 : conn.Conn B E)
     (hisn : self6.incarnation.isn = c.incarnation.isn) (hiss : self6.incarnation.send.iss = c.incarnation.send.iss)
@@ -230,167 +113,6 @@ def SendResendFrame {B E : Type} (before after : conn.Conn B E) (plan : output.P
       (after.incarnation.send_cold.rxt.val = plan.seq.val + plan.text.val ∧
         plan.seq.val < before.incarnation.send.max.val ∧ plan.text ≠ 0#u64 ∧
         before.incarnation.resend ≠ .No)))
-
-/-- The tail of `output.Conn.sent` (timer settle, Nagle, `owes`) changes only `owes` and the timers. -/
-theorem sent_tail_shape {B E : Type}
-    (self6 self7 self8 c1 : conn.Conn B E) (tc2 b_mt : Bool) (unsent_v : U64)
-    (hs7 : (if tc2 then do
-        let t1 ← conn.Timers.settle self6.incarnation.timers
-        ok { self6 with incarnation.timers := t1 }
-      else ok self6) = ok self7)
-    (hs8 : (if unsent_v > 0#u64 then do
-        let (n1, b8) ← match self7.settings.nagle with
-          | conn.Nagle.On => ok (conn.Nagle.On, false)
-          | conn.Nagle.Off => ok (conn.Nagle.Off, true)
-        let b9 ← seq.reached self7.incarnation.timers.persist self7.now
-        ok ({ self7 with settings.nagle := n1 }, (((unsent_v >= self7.incarnation.agreed.send_mss) || b8) || (self7.incarnation.send.next = self7.incarnation.send.una)) || b9)
-      else ok (self7, false)) = ok (self8, b_mt))
-    (h : ok (TcpEffect.sentFinalRow self8 b_mt) = ok c1) :
-    c1 = { self7 with owes := c1.owes } ∧ self7 = { self6 with incarnation.timers := self7.incarnation.timers } ∧
-    self7.incarnation.timers.time_wait = self6.incarnation.timers.time_wait ∧ self7.incarnation.timers.idle = self6.incarnation.timers.idle ∧
-    self7.incarnation.timers.retransmit = self6.incarnation.timers.retransmit ∧ self7.incarnation.timers.ack = self6.incarnation.timers.ack := by
-  have hs7_f : self7 = { self6 with incarnation.timers := self7.incarnation.timers } ∧
-      self7.incarnation.timers.time_wait = self6.incarnation.timers.time_wait ∧
-      self7.incarnation.timers.idle = self6.incarnation.timers.idle ∧
-      self7.incarnation.timers.retransmit = self6.incarnation.timers.retransmit ∧
-      self7.incarnation.timers.ack = self6.incarnation.timers.ack := by
-    split at hs7
-    · obtain ⟨t1, ht1, hs7⟩ := bind_ok_inv hs7; obtain rfl := ok_inj hs7
-      rw [TcpEffect.settle_eq] at ht1
-      obtain rfl := ok_inj ht1; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    · obtain rfl := ok_inj hs7; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  have hs8_eq : self8 = self7 := by
-    split at hs8
-    · obtain ⟨⟨n1, _⟩, hn1, hs8⟩ := bind_ok_inv hs8; simp only [uncurry_apply_pair] at hs8
-      have hn1_eq : n1 = self7.settings.nagle := by
-        cases hn : self7.settings.nagle <;> rw [hn] at hn1 <;> exact (Prod.mk.inj (ok_inj hn1)).1.symm
-      obtain ⟨_, _, hs8⟩ := bind_ok_inv hs8
-      obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hs8); rw [hn1_eq]
-    · exact (Prod.mk.inj (ok_inj hs8)).1.symm
-  have hc1_eq : c1 = { self7 with owes := c1.owes } := by
-    obtain rfl := (ok_inj h).symm
-    unfold TcpEffect.sentFinalRow
-    split <;> rw [hs8_eq]
-  exact ⟨hc1_eq, hs7_f⟩
-
-theorem sent_tail_burst_eq {B E : Type}
-    (now : U64) (self6 self7 self8 c1 : conn.Conn B E) (tc2 b_mt : Bool) (unsent_v : U64)
-    (hs7 : (if tc2 then do
-        let t1 ← conn.Timers.settle self6.incarnation.timers
-        ok { self6 with incarnation.timers := t1 }
-      else ok self6) = ok self7)
-    (hs8 : (if unsent_v > 0#u64 then do
-        let (n1, b8) ← match self7.settings.nagle with
-          | conn.Nagle.On => ok (conn.Nagle.On, false)
-          | conn.Nagle.Off => ok (conn.Nagle.Off, true)
-        let b9 ← seq.reached self7.incarnation.timers.persist self7.now
-        ok ({ self7 with settings.nagle := n1 }, (((unsent_v >= self7.incarnation.agreed.send_mss) || b8) || (self7.incarnation.send.next = self7.incarnation.send.una)) || b9)
-      else ok (self7, false)) = ok (self8, b_mt))
-    (h : ok (TcpEffect.sentFinalRow self8 b_mt) = ok c1) :
-    probeAnsBit c1 = probeAnsBit self6 ∧
-    tickingCount now c1 = tickingCount now self6 ∧
-    resetBit c1 = resetBit self6 ∧
-    rowSendProgress c1 = rowSendProgress self6 := by
-  obtain ⟨hc1_eq, hs7_e, h_tw, h_id, h_re, h_ack⟩ :=
-    sent_tail_shape self6 self7 self8 c1 tc2 b_mt unsent_v hs7 hs8 h
-  exact burst_fields_congr now c1 self6
-    (by rw [hc1_eq, hs7_e]) (by rw [hc1_eq, hs7_e]) (by rw [hc1_eq, hs7_e])
-    (by rw [hc1_eq, hs7_e]) (by rw [hc1_eq, hs7_e])
-    (by rw [hc1_eq, hs7_e, h_tw]) (by rw [hc1_eq, hs7_e, h_id])
-    (by rw [hc1_eq, hs7_e, h_re]) (by rw [hc1_eq, hs7_e, h_ack])
-    (by rw [hc1_eq, hs7_e]) (by rw [hc1_eq, hs7_e]) (by rw [hc1_eq, hs7_e])
-    (by rw [hc1_eq, hs7_e]) (by rw [hc1_eq, hs7_e]) (by rw [hc1_eq, hs7_e])
-    (by rw [hc1_eq, hs7_e])
-
-theorem sent_pre6_bridge {B E : Type}
-    (now pers1 end1 prevMax : U64) (plan : output.Plan) (c_tup self6_cold self5 : conn.Conn B E)
-    (htup_all :
-      c_tup.incarnation.state = self5.incarnation.state ∧ c_tup.incarnation.ack_owed = self5.incarnation.ack_owed ∧
-      c_tup.incarnation.resend = self5.incarnation.resend ∧ c_tup.incarnation.keep_alive_owed = self5.incarnation.keep_alive_owed ∧
-      c_tup.incarnation.send = self5.incarnation.send ∧ c_tup.incarnation.rtt = self5.incarnation.rtt ∧ c_tup.incarnation.isn = self5.incarnation.isn ∧
-      c_tup.incarnation.probes_unanswered = self5.incarnation.probes_unanswered ∧
-      (c_tup.incarnation.probe_answered = self5.incarnation.probe_answered ∨
-        (self5.incarnation.probe_answered = conn.Answered.Yes ∧ c_tup.incarnation.probe_answered = conn.Answered.No)) ∧
-      c_tup.reset = self5.reset ∧ c_tup.settings.keep_alive_ms = self5.settings.keep_alive_ms ∧
-      c_tup.settings.user_timeout_ms = self5.settings.user_timeout_ms ∧
-      (c_tup.incarnation.last_heard, c_tup.incarnation.idle_timeout_from) =
-        (self5.incarnation.last_heard, self5.incarnation.idle_timeout_from) ∧
-      c_tup.incarnation.keep_alive_from = self5.incarnation.keep_alive_from ∧ (((end1 ≠ plan.seq ∧ self5.incarnation.retrans.first_handoff = .None ∧
-          (self5.incarnation.timers.retransmit = seq.FAR ∨ self5.incarnation.ecn.timer_hold = true) ∧
-          prevMax = self5.incarnation.send.una) →
-        c_tup.incarnation.retrans.retry_since = now ∧
-          c_tup.incarnation.retrans.r1_advised = false ∧ c_tup.incarnation.retrans.retransmissions = 0#u8) ∧
-      (¬ (end1 ≠ plan.seq ∧ self5.incarnation.retrans.first_handoff = .None ∧
-          (self5.incarnation.timers.retransmit = seq.FAR ∨ self5.incarnation.ecn.timer_hold = true) ∧
-          prevMax = self5.incarnation.send.una) →
-        c_tup.incarnation.retrans.retry_since = self5.incarnation.retrans.retry_since)) ∧
-      c_tup.reopen = self5.reopen ∧ c_tup.incarnation.send_cold.rxt = self5.incarnation.send_cold.rxt ∧
-      (c_tup.incarnation.timers.time_wait = self5.incarnation.timers.time_wait ∧
-        c_tup.incarnation.tw_at_far = self5.incarnation.tw_at_far) ∧ c_tup.incarnation.timers.ack = self5.incarnation.timers.ack ∧
-      c_tup.incarnation.timers.idle = self5.incarnation.timers.idle ∧
-      (c_tup.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (self5.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      timerReached c_tup.incarnation.timers.retransmit now ≤ timerReached self5.incarnation.timers.retransmit now ∧
-      c_tup.incarnation.last_keep_alive = self5.incarnation.last_keep_alive)
-    (coldRetry : self6_cold.incarnation.retrans.retry_since = c_tup.incarnation.retrans.retry_since)
-    (hs6_cold_f :
-      self6_cold = { c_tup with
-        incarnation.cold_mask := self6_cold.incarnation.cold_mask,
-        incarnation.probe_answered := self6_cold.incarnation.probe_answered, incarnation.retrans := self6_cold.incarnation.retrans,
-        incarnation.ecn := self6_cold.incarnation.ecn, incarnation.send_cold := self6_cold.incarnation.send_cold } ∧
-      self6_cold.incarnation.send_cold.rxt = c_tup.incarnation.send_cold.rxt ∧
-      (self6_cold.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c_tup.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      (self6_cold.incarnation.probe_answered = c_tup.incarnation.probe_answered ∨
-        (c_tup.incarnation.probe_answered = conn.Answered.Yes ∧ self6_cold.incarnation.probe_answered = conn.Answered.No))) :
-    let c_pre6 : conn.Conn B E := { self6_cold with incarnation.timers := { self6_cold.incarnation.timers with persist := pers1 } }
-    c_pre6.incarnation.state = self5.incarnation.state ∧ c_pre6.incarnation.ack_owed = self5.incarnation.ack_owed ∧
-    c_pre6.incarnation.resend = self5.incarnation.resend ∧ c_pre6.incarnation.keep_alive_owed = self5.incarnation.keep_alive_owed ∧
-    c_pre6.incarnation.send = self5.incarnation.send ∧ c_pre6.incarnation.rtt = self5.incarnation.rtt ∧ c_pre6.incarnation.isn = self5.incarnation.isn ∧
-    c_pre6.incarnation.probes_unanswered = self5.incarnation.probes_unanswered ∧
-    (c_pre6.incarnation.probe_answered = self5.incarnation.probe_answered ∨
-      (self5.incarnation.probe_answered = conn.Answered.Yes ∧ c_pre6.incarnation.probe_answered = conn.Answered.No)) ∧
-    c_pre6.reset = self5.reset ∧ c_pre6.settings.keep_alive_ms = self5.settings.keep_alive_ms ∧
-    c_pre6.settings.user_timeout_ms = self5.settings.user_timeout_ms ∧
-      (c_pre6.incarnation.last_heard, c_pre6.incarnation.idle_timeout_from) =
-        (self5.incarnation.last_heard, self5.incarnation.idle_timeout_from) ∧
-    c_pre6.incarnation.keep_alive_from = self5.incarnation.keep_alive_from ∧ (((end1 ≠ plan.seq ∧ self5.incarnation.retrans.first_handoff = .None ∧
-          (self5.incarnation.timers.retransmit = seq.FAR ∨ self5.incarnation.ecn.timer_hold = true) ∧
-          prevMax = self5.incarnation.send.una) →
-        c_pre6.incarnation.retrans.retry_since = now) ∧
-      (¬ (end1 ≠ plan.seq ∧ self5.incarnation.retrans.first_handoff = .None ∧
-          (self5.incarnation.timers.retransmit = seq.FAR ∨ self5.incarnation.ecn.timer_hold = true) ∧
-          prevMax = self5.incarnation.send.una) →
-        c_pre6.incarnation.retrans.retry_since = self5.incarnation.retrans.retry_since)) ∧
-    c_pre6.reopen = self5.reopen ∧ c_pre6.incarnation.send_cold.rxt = self5.incarnation.send_cold.rxt ∧
-    c_pre6.incarnation.timers.time_wait = self5.incarnation.timers.time_wait ∧ c_pre6.incarnation.timers.ack = self5.incarnation.timers.ack ∧
-    c_pre6.incarnation.timers.idle = self5.incarnation.timers.idle ∧
-    (c_pre6.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (self5.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-    timerReached c_pre6.incarnation.timers.retransmit now ≤ timerReached self5.incarnation.timers.retransmit now ∧
-    c_pre6.incarnation.last_keep_alive = self5.incarnation.last_keep_alive := by
-  obtain ⟨ts_st, ts_ao, ts_res, ts_kao, ts_snd, ts_rtt, ts_isn, ts_pr, ts_pa, ts_rst,
-    ts_kms, ts_ums, ts_lh, ts_kaf, ts_os, ts_reo, ts_rxt, ⟨ts_tw, _⟩, ts_ack, ts_id, ts_cm, ts_ret, ts_lka⟩ := htup_all
-  obtain ⟨hc6_eq, hc6_rxt, hc6_cm, hc6_pa⟩ := hs6_cold_f
-  dsimp only
-  refine ⟨by rw [hc6_eq]; exact ts_st, by rw [hc6_eq]; exact ts_ao, by rw [hc6_eq]; exact ts_res,
-    by rw [hc6_eq]; exact ts_kao, by rw [hc6_eq]; exact ts_snd, by rw [hc6_eq]; exact ts_rtt,
-    by rw [hc6_eq]; exact ts_isn, by rw [hc6_eq]; exact ts_pr, ?_, by rw [hc6_eq]; exact ts_rst,
-    by rw [hc6_eq]; exact ts_kms, by rw [hc6_eq]; exact ts_ums, by rw [hc6_eq]; exact ts_lh,
-    by rw [hc6_eq]; exact ts_kaf, ⟨fun reset => coldRetry.trans (ts_os.1 reset).1, fun kept => coldRetry.trans (ts_os.2 kept)⟩, by rw [hc6_eq]; exact ts_reo,
-    hc6_rxt.trans ts_rxt, by rw [hc6_eq]; exact ts_tw, by rw [hc6_eq]; exact ts_ack,
-    by rw [hc6_eq]; exact ts_id, hc6_cm.trans ts_cm, by rw [hc6_eq]; exact ts_ret,
-    by rw [hc6_eq]; exact ts_lka⟩
-  rcases hc6_pa with h1 | ⟨h1, h2⟩
-  · rw [h1]; exact ts_pa
-  · rcases ts_pa with h3 | ⟨_, h4⟩
-    · exact Or.inr ⟨h3.symm.trans h1, h2⟩
-    · rw [h4] at h1; cases h1
-
-theorem probeAnsBit_clear_reopen {B E : Type} (before after : conn.Conn B E)
-    (wasReopened : before.reopen.from_tw = true)
-    (cleared : after.reopen.from_tw = false) :
-    probeAnsBit after < probeAnsBit before := by
-  unfold probeAnsBit
-  rw [cleared, wasReopened]
-  cases after.incarnation.probe_answered <;> cases before.incarnation.probe_answered <;> decide
 
 theorem sent_selected_fields {B E : Type}
     (c self1 self2 self3 self4 self5 : conn.Conn B E) (next1 max1 cwnd reduced : U64)
@@ -605,16 +327,19 @@ theorem sent_idle_facts {B E : Type}
     (self2.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∨
      (c.incarnation.keep_alive_owed = conn.KeepAlive.Owed ∧ self2.incarnation.keep_alive_owed = conn.KeepAlive.No)) ∧
     (c.incarnation.idle = .On →
-      (((built.plan.seq.val < c.incarnation.send.una.val ∧ built.plan.text = 0#u64 ∧ (built.plan.flags &&& arrive.FIN) = 0#u8) →
+      (((built.plan.seq.val < c.incarnation.send.una.val ∧ built.plan.text = 0#u64 ∧ (built.plan.flags &&& arrive.FIN) = 0#u8 ∧
+        TcpEffect.probing c = false) →
         self2.incarnation.keep_alive_owed = .No ∧ self2.incarnation.keep_alive_from = now ∧ 0 < self2.incarnation.probes_unanswered.val) ∧
-       (¬ (built.plan.seq.val < c.incarnation.send.una.val ∧ built.plan.text = 0#u64 ∧ (built.plan.flags &&& arrive.FIN) = 0#u8) →
+       (¬ (built.plan.seq.val < c.incarnation.send.una.val ∧ built.plan.text = 0#u64 ∧ (built.plan.flags &&& arrive.FIN) = 0#u8 ∧
+        TcpEffect.probing c = false) →
         self2.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧ self2.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∧
         self2.incarnation.probes_unanswered = c.incarnation.probes_unanswered ∧
         self2.incarnation.last_keep_alive = c.incarnation.last_keep_alive)) ∧
       self2.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since) ∧
     self2.incarnation.last_keep_alive =
       if c.incarnation.idle = .On ∧ (built.plan.seq.val < c.incarnation.send.una.val ∧ built.plan.text = 0#u64 ∧
-        (built.plan.flags &&& arrive.FIN) = 0#u8) then now
+        (built.plan.flags &&& arrive.FIN) = 0#u8 ∧
+        TcpEffect.probing c = false) then now
       else c.incarnation.last_keep_alive := by
   cases idle with
   | false =>
@@ -625,7 +350,9 @@ theorem sent_idle_facts {B E : Type}
       by rw [ite_eq_right (fun h => hoff h.1), hs1_eq]⟩
   | true =>
     have hon : c.incarnation.idle = .On := hidle_iff.1 rfl
-    simp only [↓reduceIte, TcpEffect.idle_sent_eq] at hs2
+    have hp1 : TcpEffect.probing self1 = TcpEffect.probing c :=
+      TcpEffect.probing_frame (by rw [hs1_eq]) (by rw [hs1_eq])
+    simp only [↓reduceIte, TcpEffect.idle_sent_eq iR iM eR eM self1 built.plan now, hp1] at hs2
     obtain rfl := ok_inj hs2
     have hpr_pos : 0 < (core.num.U8.saturating_add self1.incarnation.probes_unanswered 1#u8).val := by
       rw [core.num.U8.saturating_add_val_eq]
@@ -654,7 +381,7 @@ theorem sent_idle_facts {B E : Type}
       dsimp only
       rw [hsn, hlk1]
       by_cases hk : built.plan.seq.val < c.incarnation.send.una.val ∧ built.plan.text = 0#u64 ∧
-          (built.plan.flags &&& arrive.FIN) = 0#u8
+          (built.plan.flags &&& arrive.FIN) = 0#u8 ∧ TcpEffect.probing c = false
       · simp [hk, hon]
       · simp [hk]
 
@@ -719,6 +446,20 @@ theorem sent_resent_facts {B E : Type}
       have impossible : false = true := Library.ok_inj (noWait.symm.trans waits)
       cases impossible⟩
 
+/-- The tail of `sent` keeps what the resend limit reads, or a first probe of a closed window starts its count. -/
+private theorem sent_tail_limits {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {row sent : conn.Conn B E} {plan : output.Plan} {now : U64} {idle changed : Bool}
+    (run : TcpEffect.SentTailRun iR iM eR eM row plan now idle changed sent) :
+    sent.incarnation.retrans.retransmissions = 0#u8 ∨
+      TcpEffect.resendLimits sent.incarnation.retrans = TcpEffect.resendLimits row.incarnation.retrans := by
+  rcases sent_tail_clocks run with same | ⟨_, _, _, same⟩ <;> rw [same]
+  · exact .inr rfl
+  · by_cases first : row.incarnation.retrans.probe_since = seq.FAR
+    · exact .inl (ite_eq_left first)
+    · exact .inr (congrArg (·, _, _) (ite_eq_right first))
+
 /-- `Conn::sent` keeps `opened`, leaves `retransmissions` zeroed or `resendLimits` unchanged,
 and keeps `halfOpenPassive` unchanged when no FIN is sent on a half-open SYN-RECEIVED row. -/
 theorem sent_halfOpen_retrans {B E : Type}
@@ -751,9 +492,8 @@ theorem sent_halfOpen_retrans {B E : Type}
       cases hr with
       | off _ => exact ⟨rfl, rfl, rfl, rfl⟩
       | on _ his =>
-        rw [TcpEffect.idle_sent_eq] at his
-        obtain rfl := ok_inj his
-        exact ⟨rfl, rfl, rfl, rfl⟩
+        rw [TcpEffect.idle_sent_eq iR iM eR eM a built.plan now] at his
+        obtain rfl := ok_inj his; exact ⟨rfl, rfl, rfl, rfl⟩
     obtain ⟨s2_st, s2_op, s2_fin, s2_rt⟩ := h2 idle_run
     have h3_op_rt : ∀ {a b : conn.Conn B E} {d e : U64} {rf again : Bool},
         TcpEffect.SentEndRun iR iM eR eM a built.plan built.header rf again b d e →
@@ -857,40 +597,11 @@ theorem sent_halfOpen_retrans {B E : Type}
         have hcr := TcpLayerTopTimersEmitSent.sent_cold_resend_limits iR iM eR eM a b _ _ _ _ hcold
         exact ⟨by rw [hcf], by rw [hcf], by rw [hcf], hcr⟩
     obtain ⟨s7_st, s7_op, s7_fin, s7_rt⟩ := h7 cold_run
-    have h8 : ∀ {a b : conn.Conn B E} {id tc2 : Bool},
-        TcpEffect.SentTailRun iR iM eR eM a now id tc2 b →
-        b.incarnation.state = a.incarnation.state ∧ b.incarnation.opened = a.incarnation.opened ∧
-        b.incarnation.send.fin = a.incarnation.send.fin ∧
-        TcpEffect.resendLimits b.incarnation.retrans = TcpEffect.resendLimits a.incarnation.retrans := by
-      intro a b id tc2 hr
-      cases hr with
-      | mk _ _ arm_run settle_run mt_run =>
-        have ha : ∀ {x y : conn.Conn B E}, TcpEffect.SentIdleArmRun iR iM eR eM x id y →
-            y.incarnation.state = x.incarnation.state ∧ y.incarnation.opened = x.incarnation.opened ∧
-            y.incarnation.send.fin = x.incarnation.send.fin ∧
-            TcpEffect.resendLimits y.incarnation.retrans = TcpEffect.resendLimits x.incarnation.retrans := by
-          intro x y h'
-          cases h' with
-          | off _ => exact ⟨rfl, rfl, rfl, rfl⟩
-          | on _ harm => rw [TcpEffect.arm_idle_eq] at harm; obtain rfl := ok_inj harm; exact ⟨rfl, rfl, rfl, rfl⟩
-        obtain ⟨a1, a2, a3, a4⟩ := ha arm_run
-        have hs : ∀ {x y : conn.Conn B E} {tc3 : Bool}, TcpEffect.SentSettleRun x tc3 y →
-            y.incarnation.state = x.incarnation.state ∧ y.incarnation.opened = x.incarnation.opened ∧
-            y.incarnation.send.fin = x.incarnation.send.fin ∧
-            TcpEffect.resendLimits y.incarnation.retrans = TcpEffect.resendLimits x.incarnation.retrans := by
-          intro x y tc3 h'
-          cases h' <;> exact ⟨rfl, rfl, rfl, rfl⟩
-        obtain ⟨b1, b2, b3, b4⟩ := hs settle_run
-        have hf_all : ∀ (x : conn.Conn B E) (m : Bool),
-            (TcpEffect.sentFinalRow x m).incarnation.state = x.incarnation.state ∧
-            (TcpEffect.sentFinalRow x m).incarnation.opened = x.incarnation.opened ∧
-            (TcpEffect.sentFinalRow x m).incarnation.send.fin = x.incarnation.send.fin ∧
-            TcpEffect.resendLimits (TcpEffect.sentFinalRow x m).incarnation.retrans = TcpEffect.resendLimits x.incarnation.retrans := by
-          intro x m; unfold TcpEffect.sentFinalRow; split <;> exact ⟨rfl, rfl, rfl, rfl⟩
-        obtain ⟨hf_st, hf_op, hf_fin, hf_rt⟩ := hf_all _ _
-        exact ⟨hf_st.trans (b1.trans a1), hf_op.trans (b2.trans a2),
-          hf_fin.trans (b3.trans a3), hf_rt.trans (b4.trans a4)⟩
-    obtain ⟨s8_st, s8_op, s8_fin, s8_rt⟩ := h8 tail_run
+    have tail := sent_tail_frame tail_run
+    have s8_st := congrArg (·.incarnation.state) tail
+    have s8_op := congrArg (·.incarnation.opened) tail
+    have s8_fin := congrArg (·.incarnation.send.fin) tail
+    have s8_rt := sent_tail_limits tail_run
     have hop : c1.incarnation.opened = c.incarnation.opened :=
       s8_op.trans (s7_op.trans (s6_op.trans (s5_op.trans (s4_op.trans (s3_op.trans (s2_op.trans s1_op))))))
     refine ⟨?_, ?_⟩
@@ -916,8 +627,10 @@ theorem sent_halfOpen_retrans {B E : Type}
         have hcf1 : c1.incarnation.send.fin = .None := (s8_fin.trans (s7_fin.trans (s6_fin.trans (s5_fin.trans s4_fin)))).trans hf3
         exact ⟨(s8_st.trans (s7_st.trans (s6_st.trans (s5_st.trans s4_st)))).trans hs3,
           by rw [hop]; exact ho_b, by rw [hcf1]⟩
-    · rcases s6_rt with h0 | hs
-      · exact Or.inl ((congrArg Prod.fst (s8_rt.trans s7_rt)).trans h0)
-      · exact Or.inr (s8_rt.trans (s7_rt.trans (hs.trans (s5_rt.trans (s4_rt.trans (s3_rt.trans (s2_rt.trans s1_rt)))))))
+    · rcases s8_rt with h0 | tailKept
+      · exact Or.inl h0
+      · rcases s6_rt with h0 | hs
+        · exact Or.inl ((congrArg Prod.fst (tailKept.trans s7_rt)).trans h0)
+        · exact Or.inr (tailKept.trans (s7_rt.trans (hs.trans (s5_rt.trans (s4_rt.trans (s3_rt.trans (s2_rt.trans s1_rt)))))))
 
 end TcpLayerTopTimersBurstSent

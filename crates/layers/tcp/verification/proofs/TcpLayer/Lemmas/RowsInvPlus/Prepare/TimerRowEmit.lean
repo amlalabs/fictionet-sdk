@@ -85,7 +85,6 @@ open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   AwaitedFresh SynRecvMaxLe)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
@@ -506,6 +505,7 @@ theorem timer_row_emit_told
   have hRows'' : RowsInv mem laws config key cookieKey deviceMtu s'' cs' ((l ++ es) ++ evs) :=
     TcpLayerTopFrameHostRows.rowsInv_after_handoff
       (way := TcpLayerTopFrameHost.oneWay_of_proto_append hStep hR hR' hproto_ext)
+      (grows := (·.append (none_ := fun _ _ _ _ _ => by simp [evs, TcpLayerTopTimersRowEmit.emitCallsEvs])))
       hStep hR hRows hR' hClk'' hC_rows hPairs
       liveBefore retainedReopen missingIssReopen ordinary
   have hNB'' : NotBeforeInv deviceMtu mem laws s'' cs' ((l ++ es) ++ evs) :=
@@ -531,7 +531,7 @@ theorem timer_row_emit_told
           rw [cur.max_val]
           exact Nat.le_max_right _ _)
           (TcpLayerTopRowSackFirstEmit.sent_first_facts _ _ _ _ s'.clock row row' s'.built seg
-            inc.agreed _ hsent ready0.rto_ge ready0.plan_facts.seq_le_max hcm_eq hdlen hsyn hfin)⟩
+            inc.agreed _ hsent ready0.plan_facts.seq_le_max hcm_eq hdlen hsyn hfin)⟩
       (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_snoc_match hrm'
         (TcpLayerTopFrame.appendOwn_entries inc sfx) rfl rfl hcore.closing_state.1.mp
         hcore.orphaned_eq hcore.time_wait_eq hcore.tw_at_far_eq)
@@ -611,7 +611,9 @@ theorem timer_row_emit_told
               (row.cold_mask.val &&& conn.COLD_DEFERRED.val) from hcore.deferred_bit_eq] at hbit
           have starts := (TcpLayerTopTimersRowEmitResidual.prepare_row_plan_facts laws now hd at_ row prep selected hslot).2.2.1 (runsLaw laws) ready0.iss_una
             ((hRows.slot_wf at_ row hslot).connected ready0.live).una_le_next ready0.next_max
-          exact (hcore.timersPast hsent ready0 starts hci.clock_lt_far (past row hslot)).mono
+          have wf := (hRows.slot_wf at_ row hslot).connected ready0.live
+          exact (hcore.timersPast hsent ready0 starts
+            (fun cap is => wf.rto_max.trans (wf.config_valid.2.2.2 cap is).1) hci.clock_lt_far (past row hslot)).mono
             (hq.put_off_le hci hslot hlive0 hbit)
         · deferred_tw (hq.deferred_timers j r0 hs_old hst0 hbit)
       deferred_owed_imp := fun hm => by
@@ -656,7 +658,7 @@ theorem timer_row_emit_told
   -- Prove `Kept`, `TcpTopInvPlus`, `r.At`, and `OnTime`.
   have hKept'' : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading
       ((l ++ es) ++ evs) (h ++ [.down (.unit hd.requested out'.val)]) :=
-    TcpLayerTopTimersRowEmit.kept_append_emit_burst rel'.kept haux_kinds rfl hR' hrd_down
+    TcpLayerTopTimersRowEmit.kept_append_emit_burst rel'.kept haux_kinds rfl hR' hRows''.timers_kept hrd_down
       ⟨ost, host'⟩ ⟨prs, hprs'⟩ hnd'
   have hPlus'' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' ((l ++ es) ++ evs)
       (h ++ [.down (.unit hd.requested out'.val)]) :=

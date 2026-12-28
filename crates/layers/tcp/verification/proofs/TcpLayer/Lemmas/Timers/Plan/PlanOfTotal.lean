@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Plan.PassedBy
 import TcpLayer.Lemmas.Timers.Plan.PlanFirstTotal
 import TcpLayer.Lemmas.Timers.Plan.PlanNeNothingOfUnsentPos
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
@@ -163,61 +164,61 @@ private theorem held_waits_fin {row : conn.Conn B E}
   rw [TcpEffect.waitsWith_eq_false.mpr ⟨rfl, Bool.eq_false_iff.mpr fin⟩] at held
   cases held
 
-private theorem plan_new_tx_zero_held (row : conn.Conn B E) (counted : Bool)
-    (run : output.Conn.plan_new_tx iR iM eR eM row 0#u64 counted = ok output.Planned.Held) :
-    TcpEffect.finUnsent row = true ∧ FinHeldBack row := by
+private theorem plan_new_tx_zero_passed (row : conn.Conn B E) (counted : Bool) {out : output.Planned}
+    (passed : PassedBy row out) (run : output.Conn.plan_new_tx iR iM eR eM row 0#u64 counted = ok out) :
+    FinHeldBack row ∧ (out = .Held → TcpEffect.finUnsent row = true) := by
   have tail_held : ∀ {mss tsRoom : U64} {epHolds : Bool} {out : output.Planned},
       TcpEffect.PlanNewTxTail iR iM eR eM row 0#u64 mss tsRoom epHolds out →
       out = output.Planned.Held → TcpEffect.finUnsent row = true := by
     intro mss tsRoom epHolds out ht heq
     match ht with
     | .no_ack .. => exact held_waits_fin heq
-    | .persist_probe .. | .keep_alive .. | .ack .. => cases heq
-  match (TcpEffect.plan_new_tx_effect iR iM eR eM row 0#u64 counted output.Planned.Held).mp run with
-  | .ecn_hold hold hecn => exact ⟨plan_ecn_hold_zero_held iR iM eR eM row hecn, .inl hold⟩
-  | .zero_text (text := text) (fin_ok := fin) (text_zero := zero) (tail_run := ht) .. =>
+    | .persist_text .. | .ask .. | .ack .. => cases heq
+  match (TcpEffect.plan_new_tx_effect iR iM eR eM row 0#u64 counted _).mp run, passed with
+  | .ecn_hold hold hecn, _ => exact ⟨.inl hold, fun held => plan_ecn_hold_zero_held iR iM eR eM row (held ▸ hecn)⟩
+  | .send .., passed => exact (passed.not_next rfl).elim
+  | .zero_text (text := text) (fin_ok := fin) (text_zero := zero) (tail_run := ht) .., _ =>
     obtain rfl : text = 0#u64 := UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos zero)
     rw [TcpEffect.fin_goes_eq] at fin
-    exact ⟨tail_held ht rfl, .inr (.inr (ok_inj fin))⟩
-  | .held_by_ep (cannot_send := cannot) (tail_run := ht) .. =>
-    refine ⟨tail_held ht rfl, .inr (.inl ?_)⟩
+    exact ⟨.inr (.inr (ok_inj fin)), tail_held ht⟩
+  | .held_by_ep (cannot_send := cannot) (tail_run := ht) .., _ =>
+    refine ⟨.inr (.inl ?_), tail_held ht⟩
     cases recovery : row.incarnation.congestion.recovery <;>
       simp [TcpEffect.planNewTxCanSend, TcpEffect.planNewTxInFast, recovery] at cannot ⊢
 
-private theorem plan_new_text_zero_held (row : conn.Conn B E)
-    (run : output.Conn.plan_new_text iR iM eR eM row 0#u64 0#u64 = ok output.Planned.Held) :
-    TcpEffect.finUnsent row = true ∧ FinHeldBack row := by
-  have haux : ∀ out, TcpEffect.PlanNewTextRun iR iM eR eM row 0#u64 0#u64 out →
-      out = output.Planned.Held → TcpEffect.finUnsent row = true ∧ FinHeldBack row := by
-    intro out hrun heq
-    match hrun with
-    | .no_ack (fin_ok := fin) (no_seg := idle) .. =>
-      rw [TcpEffect.fin_goes_eq] at fin
-      refine ⟨held_waits_fin heq, .inr (.inr ?_)⟩
-      rw [ok_inj fin]
-      exact (Bool.or_eq_false_iff.mp idle).2
-    | .segment .. | .persist .. | .keep_alive .. | .ack .. => cases heq
-  exact haux _ ((TcpEffect.plan_new_text_effect iR iM eR eM row 0#u64 0#u64 output.Planned.Held).mp run) rfl
+private theorem plan_new_text_zero_passed (row : conn.Conn B E) {out : output.Planned} (passed : PassedBy row out)
+    (run : output.Conn.plan_new_text iR iM eR eM row 0#u64 0#u64 = ok out) :
+    FinHeldBack row ∧ (out = .Held → TcpEffect.finUnsent row = true) := by
+  have back {goes : Bool} (fin : output.Conn.fin_goes iR iM eR eM row 0#u64 0#u64 = ok goes)
+      (idle : (decide ((0#u64 : U64) > 0#u64) || goes) = false) : FinHeldBack row := by
+    rw [TcpEffect.fin_goes_eq] at fin
+    exact .inr (.inr ((ok_inj fin).trans (Bool.or_eq_false_iff.mp idle).2))
+  match (TcpEffect.plan_new_text_effect iR iM eR eM row 0#u64 0#u64 _).mp run, passed with
+  | .segment .., passed => exact (passed.not_next rfl).elim
+  | .persist (fin_ok := fin) (no_seg := idle) .., _ | .keep_alive (fin_ok := fin) (no_seg := idle) .., _
+  | .ack (fin_ok := fin) (no_seg := idle) .., _ => exact ⟨back fin idle, nofun⟩
+  | .no_ack (fin_ok := fin) (no_seg := idle) .., _ => exact ⟨back fin idle, held_waits_fin⟩
 
-private theorem plan_new_cold_zero_held (row : conn.Conn B E)
-    (run : output.Conn.plan_new_cold iR iM eR eM row 0#u64 = ok output.Planned.Held) :
-    TcpEffect.finUnsent row = true ∧ FinHeldBack row := by
-  match (TcpEffect.plan_new_cold_effect iR iM eR eM row 0#u64 output.Planned.Held).mp run with
-  | .initial (initial_ok := hinit) .. =>
-    match (TcpEffect.plan_new_initial_effect iR iM eR eM row 0#u64 output.Planned.Held).mp hinit with
-    | .cold_tx (tx_ok := htx) .. => exact plan_new_tx_zero_held iR iM eR eM row true htx
+private theorem plan_new_cold_zero_passed (row : conn.Conn B E) {out : output.Planned} (passed : PassedBy row out)
+    (run : output.Conn.plan_new_cold iR iM eR eM row 0#u64 = ok out) :
+    FinHeldBack row ∧ (out = .Held → TcpEffect.finUnsent row = true) := by
+  match (TcpEffect.plan_new_cold_effect iR iM eR eM row 0#u64 _).mp run, passed with
+  | .limited_transmit limited, passed => exact (passed.not_limited limited).elim
+  | .initial (initial_ok := hinit) .., passed =>
+    match (TcpEffect.plan_new_initial_effect iR iM eR eM row 0#u64 _).mp hinit with
+    | .cold_tx (tx_ok := htx) .. => exact plan_new_tx_zero_passed iR iM eR eM row true passed htx
     | .hot_pos (pos := hp) .. => exact absurd hp (by decide)
-    | .hot_zero (text_ok := htext) .. => exact plan_new_text_zero_held iR iM eR eM row htext
-  | .tx (tx_ok := htx) .. => exact plan_new_tx_zero_held iR iM eR eM row false htx
+    | .hot_zero (text_ok := htext) .. => exact plan_new_text_zero_passed iR iM eR eM row passed htext
+  | .tx (tx_ok := htx) .., passed => exact plan_new_tx_zero_passed iR iM eR eM row false passed htx
 
 /-- What a Held answer waits for: text in the send buffer, or a FIN that is
 held back. -/
 def HeldFor (row : conn.Conn B E) : Prop :=
   0 < row.send_buffer.len.val ∨ (TcpEffect.finUnsent row = true ∧ FinHeldBack row)
 
-private theorem plan_no_resend_held_waits (row : conn.Conn B E)
-    (run : output.Conn.plan_no_resend iR iM eR eM row = ok output.Planned.Held) :
-    HeldFor row := by
+private theorem plan_no_resend_passed (row : conn.Conn B E) {out : output.Planned} (passed : PassedBy row out)
+    (run : output.Conn.plan_no_resend iR iM eR eM row = ok out) :
+    0 < row.send_buffer.len.val ∨ (FinHeldBack row ∧ (out = .Held → TcpEffect.finUnsent row = true)) := by
   by_cases buffered : 0 < row.send_buffer.len.val
   · exact .inl buffered
   right
@@ -225,19 +226,33 @@ private theorem plan_no_resend_held_waits (row : conn.Conn B E)
   have zero : unsent = 0#u64 := UScalar.eq_of_val_eq (by
     show unsent.val = 0
     rw [value]; omega)
-  match (TcpEffect.plan_no_resend_effect iR iM eR eM row output.Planned.Held).mp run with
-  | .ack_only (seg_ok := hseg) .. => exact absurd hseg TcpEffect.segment_or_nothing_not_held
+  match (TcpEffect.plan_no_resend_effect iR iM eR eM row _).mp run with
+  | .ack_only (ack_ok := ack) (seg_ok := seg) .. => exact (passed.not_ack ack seg).elim
   | .cold (unsent_ok := hu) (cold_ok := hcold) .. =>
     rw [read, Result.ok.injEq] at hu
     subst hu
     rw [zero] at hcold
-    exact plan_new_cold_zero_held iR iM eR eM row hcold
-  | .warm_zero (text_ok := htext) .. => exact plan_new_text_zero_held iR iM eR eM row htext
+    exact plan_new_cold_zero_passed iR iM eR eM row passed hcold
+  | .warm_zero (text_ok := htext) .. => exact plan_new_text_zero_passed iR iM eR eM row passed htext
   | .warm_pos (unsent_ok := hu) (unsent_pos := hpos) .. =>
     rw [read, Result.ok.injEq] at hu
     subst hu
     rw [zero] at hpos
     cases hpos
+
+private theorem plan_no_resend_held_waits (row : conn.Conn B E)
+    (run : output.Conn.plan_no_resend iR iM eR eM row = ok output.Planned.Held) :
+    HeldFor row :=
+  (plan_no_resend_passed iR iM eR eM row .held run).imp_right fun back => ⟨back.2 rfl, back.1⟩
+
+/-- With nothing in flight and no text, a planner that passes by the FIN has it held back. -/
+theorem fin_held_back_of_passed {row : conn.Conn B E} (una : row.incarnation.send.una = row.incarnation.send.max)
+    (empty : row.send_buffer.len = 0#usize) (law : PoolProofs.Lawful eR eM) (sack : TcpLayerSackInv.SackBoardInv law row)
+    (mss : row.incarnation.congestion.mss.val ≤ 65535)
+    (retryEnd : row.flight.retry_end.val ≤ row.incarnation.send.max.val) {out : output.Planned} (passed : PassedBy row out)
+    (run : output.Conn.plan iR iM eR eM row = ok out) : FinHeldBack row :=
+  passed_of_new una (fun run => ((plan_no_resend_passed iR iM eR eM row passed run).resolve_left
+    (by rw [empty]; exact Nat.lt_irrefl 0)).1) law sack mss retryEnd passed run
 
 private theorem plan_owed_held_waits (lwE : PoolProofs.Lawful eR eM)
     (row : conn.Conn B E) (sack : TcpLayerSackInv.SackBoardInv lwE row)

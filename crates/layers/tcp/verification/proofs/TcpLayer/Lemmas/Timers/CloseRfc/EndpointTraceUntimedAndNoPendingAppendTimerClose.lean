@@ -18,8 +18,7 @@ open TcpLayerTopHandshakeReclaim (withPrefix_snoc rxs_snoc_closed txs_snoc_close
   sndState_snoc_closed owedReplies_snoc_closed ended_snoc_closed pendingAbort_snoc_closed
   bytesSent_snoc_closed ourSyns_snoc_closed acksSpent_snoc_closed timesOk_snoc agreedOk_snoc_closed
   agreedOk_of_validTraceUntimed)
-open TcpLayerTopTimersUserTimeout (inResponse_append_of_lt inResponse_append_next
-  userTimeoutExpiredAt_snoc_nonTxRx)
+open TcpLayerTopTimersUserTimeout (inResponse_append_of_lt inResponse_append_next)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -58,7 +57,9 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
     · exact ⟨.wire (.closed t .timeout), [.report t .userTimeout], rfl, rfl⟩
     · exact ⟨.wire (.closed t .timeout), [.report t .aborted], rfl, rfl⟩
     · exact ⟨.timerExpired t, [.wire (.closed t .timeout), .report t .aborted], rfl, rfl⟩
+    · exact ⟨.timerExpired t, [.wire (.closed t .timeout), .report t .aborted], rfl, rfl⟩
     · exact ⟨.timerExpired t, [.wire (.closed t .toListenTimeout)], rfl, rfl⟩
+    · exact ⟨.probeExpired t, [.wire (.closed t .timeout), .report t .aborted], rfl, rfl⟩
     · exact ⟨.orphanTimerExpired t, [.wire (.closed t .orphanExpired)], rfl, rfl⟩
   obtain ⟨e0, erest, hes_cons, he0_nr⟩ := hhead
   have hre_eq : ∀ {j : Nat}, j < tr.length → reactionEnd tr' j = reactionEnd tr j := fun {j} hj => by
@@ -101,6 +102,8 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
     intro y hy t0 r; cases kind <;> (simp only [es, timerCloseEntries, orphanCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at hy; rcases hy with rfl | rfl | rfl <;> simp)
   have hne_cong : ∀ y ∈ es, ∀ t0 c, y ≠ .congestion t0 c := by
     intro y hy t0 c; cases kind <;> (simp only [es, timerCloseEntries, orphanCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at hy; rcases hy with rfl | rfl | rfl <;> simp)
+  have hne_restart : ∀ y ∈ es, ∀ t0 c, y ≠ .idleRestart t0 c := by
+    intro y hy t0 c; cases kind <;> (simp only [es, timerCloseEntries, orphanCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at hy; rcases hy with rfl | rfl | rfl <;> simp)
   have hne_cwnd : ∀ y ∈ es, ∀ t0, y ≠ .wire (.cwndReduced t0) := by
     intro y hy t0; cases kind <;> (simp only [es, timerCloseEntries, orphanCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at hy; rcases hy with rfl | rfl | rfl <;> simp)
   have hne_icmp : ∀ y ∈ es, ∀ t0 ie, y ≠ .icmp t0 ie := by
@@ -118,6 +121,10 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
       cases kind <;> simp [es, timerCloseEntries, orphanCloseEntries] at other member
   obtain ⟨hTail, hNo'⟩ := endpointTraceUntimed_and_noPending_append_timer_close_tail
     cfgOf secret net tolPpm cfg a tr reopened t kind htr hno ht hno_abort hvalid' hcond
+  have atR2 : kind = .r2Timeout ∨ kind = .windowR2 → EchoesWaited cfg a tr t := by
+    rintro (rfl | rfl)
+    · exact hcond.1.2.2
+    · exact hcond.2.2.1
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsEq, _,
      hRttClear, hRetxTim, hTimResend, hRttSamp, hRttPerRtt,
@@ -129,7 +136,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
      hAbortCall, hRecvData, hAbortClose, hRefused, hCloseCall,
      hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer, hChallenge, hIsn⟩
   rcases hno with
-    ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
+    ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2, hNoProbe,
      hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
   have hlen_le : tr.length < (tr ++ timerCloseEntries t kind).length := by
     cases kind <;> simp [timerCloseEntries, orphanCloseEntries]
@@ -206,21 +213,11 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [hre_eq hjlt], tk, r, by rwa [List.getElem?_append_left hklt]⟩
     -- R1Ok
-    · intro i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid
-      have hjlt := lt_of_getElem?_append_ne hj (fun w hw => hne_sent w hw z n)
-      have hilt : i < tr.length := by omega
-      rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
-      rw [List.take_append_of_le_length (by omega)] at hss1
-      rw [List.take_append_of_le_length (by omega)] at hss2 hnsa hreach hpa
-      have hmid' : ∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
-          streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false :=
-        fun k hik hkj w o hk hsw =>
-          hmid k hik hkj w o (by rwa [List.getElem?_append_left (by omega)])
-            (by rwa [List.take_append_of_le_length (by omega)])
-      obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ := hR1 i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid'
-      refine ⟨⟨k1, t1, h1a, h1b, by rwa [List.getElem?_append_left (by omega)]⟩, r1Report_of_take_eq (List.take_append_of_le_length (Nat.le_of_lt hjlt)).symm hrep⟩
+    · exact TcpLayerTopTimersUserTimeout.property_append_of_snoc (P := fun q => R1Ok cfg a q) hR1
+        (fun _ e member prior => r1Ok_snoc_nonSend cfg a _ e (hne_sent e member) prior)
     -- R2Ok
-    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_, ?_⟩
+    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_, ?_,
+        fun j z n hj hwp r2 hr2 => ?_, fun i ti hi _ r2 hr2 hreach hpa => ?_⟩
       · have hjlt := lt_of_getElem?_append_ne hj (fun w hw => hne_sent w hw z n)
         rw [List.getElem?_append_left hjlt] at hj
         rw [List.take_append_of_le_length (by omega)] at hss hout hsa hr2 ⊢
@@ -244,7 +241,12 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
             have hm := List.mem_of_getElem? hi
             simp only [es, timerCloseEntries, orphanCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at hm
             rcases hm with h | h <;> cases h
-          | r2Timeout =>
+          | probeR2 =>
+            rw [List.getElem?_append_right (Nat.not_lt.mp hilt)] at hi
+            have hm := List.mem_of_getElem? hi
+            simp only [es, timerCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at hm
+            rcases hm with h | h | h <;> cases h
+          | r2Timeout | windowR2 =>
             rw [List.getElem?_append_right (Nat.not_lt.mp hilt)] at hi
             have hsub0 : i - tr.length = 0 := by
               cases h : i - tr.length with
@@ -277,24 +279,45 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
             refine ⟨tr.length + 1, t, inResponse_append_next tr _ _ _,
               Or.inr ⟨hcond.2, ?_⟩⟩
             rw [List.getElem?_append_right (by omega)]; simp [es, timerCloseEntries, orphanCloseEntries]
-      · refine forall_prefixes_append hR2.2.2 (fun _ entry present => ?_)
+      · refine forall_prefixes_append hR2.2.2.1 (fun _ entry present => ?_)
         cases entry with
         | sent x m => exact (hne_sent _ present x m rfl).elim
         | _ => trivial
+      · have hjlt := lt_of_getElem?_append_ne hj (fun w hw => hne_sent w hw z n)
+        rw [List.getElem?_append_left hjlt] at hj
+        rw [List.take_append_of_le_length (by omega)] at hwp hr2 ⊢
+        exact hR2.2.2.2.1 j z n hj hwp r2 hr2
+      · by_cases hilt : i < tr.length
+        swap
+        · obtain ⟨rfl, e, shape⟩ := timerCloseEntries_timedOut hcond (Nat.not_lt.mp hilt) hi
+          simp only [tr', es, shape]
+          exact ⟨tr.length + 1, t, inResponse_append_next tr _ _ _, by simp⟩
+        rw [probeTimedOut_append hilt] at hi
+        rw [List.take_append_of_le_length (by omega)] at hr2 hpa
+        rw [List.take_append_of_le_length (by omega)] at hreach
+        have hi1 : i + 1 < tr.length := hNoProbe i ti hi r2 hr2 hreach hpa
+        obtain ⟨k, tk, hir, hk⟩ := hR2.2.2.2.2 i ti hi hi1 r2 hr2 hreach hpa
+        have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
+        exact ⟨k, tk, by rwa [inResponse_append_of_lt tr es hklt], by rwa [List.getElem?_append_left hklt]⟩
     -- TimeoutCloseOk
     · intro i ti c hc hi
       by_cases hilt : i < tr.length
       · rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)]
         rcases hTimClose i ti c hc hi with
-          ⟨j, te, y, r2, hir, hj, hpa, heo, hr2, hreach, hsyn⟩ | h2 | h3
+          ⟨j, te, y, r2, hir, hj, hpa, heo, hr2, hreach, hsyn⟩ |
+            ⟨hct, j, te, r2, hir, hj, hww, hwa, hr2, hreach⟩ | h3
         · have hjlt : j < i := lt_of_inResponse hir
           left
           refine ⟨j, te, y, r2, by rwa [inResponse_append_of_lt tr es hilt],
             by rwa [List.getElem?_append_left (by omega)], ?_⟩
           rw [List.take_append_of_le_length (by omega)]
           exact ⟨hpa, heo, hr2, hreach, hsyn⟩
-        · exact Or.inr (Or.inl h2)
+        · have hjlt : j < i := lt_of_inResponse hir
+          refine Or.inr (Or.inl ⟨hct, j, te, r2, by rwa [inResponse_append_of_lt tr es hilt],
+            (probeTimedOut_append (by omega)).mpr hj, ?_⟩)
+          rw [List.take_append_of_le_length (by omega)]
+          exact ⟨hww, hwa, hr2, hreach⟩
         · exact Or.inr (Or.inr h3)
       · cases kind with
         | timeWaitDone | orphanExpired =>
@@ -323,7 +346,43 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
             Entry.wire.injEq, Event.closed.injEq, Nat.sub_self] at hi
           obtain ⟨rfl, rfl⟩ := hi
           rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
-          exact Or.inr (Or.inr ⟨rfl, (Option.or_eq_none_iff.mp hcond.1).1, hcond.2⟩)
+          exact Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl, (Option.or_eq_none_iff.mp hcond.1).1, hcond.2⟩)))
+        | probeR2 =>
+          rw [List.getElem?_append_right (Nat.not_lt.mp hilt)] at hi
+          have hsub1 : i - tr.length = 1 := by
+            rcases at_ : i - tr.length with _ | _ | _ | d <;> rw [at_] at hi <;>
+              simp [es, timerCloseEntries] at hi ⊢
+          have hieq : i = tr.length + 1 := by omega
+          subst hieq
+          rw [hsub1] at hi
+          simp only [es, timerCloseEntries, List.getElem?_cons_succ, List.getElem?_cons_zero,
+            Option.some.injEq, Entry.wire.injEq, Event.closed.injEq] at hi
+          obtain ⟨rfl, rfl⟩ := hi
+          obtain ⟨_, counts, r2, waits, unanswered, threshold, hit⟩ := hcond
+          refine Or.inr (Or.inl ⟨rfl, tr.length, t, r2, inResponse_append_next tr _ _ _,
+            .inl ⟨by rw [List.getElem?_append_right (Nat.le_refl _)]; simp [es, timerCloseEntries],
+              by rwa [List.take_left' rfl]⟩, ?_⟩)
+          dsimp only
+          rw [show tr'.take (tr.length + 1) = _ from timerClose_take_probeR2 tr t]
+          exact ⟨waits, unanswered, threshold, hit⟩
+        | windowR2 =>
+          rw [List.getElem?_append_right (Nat.not_lt.mp hilt)] at hi
+          have hsub1 : i - tr.length = 1 := by
+            rcases at_ : i - tr.length with _ | _ | _ | d <;> rw [at_] at hi <;>
+              simp [es, timerCloseEntries] at hi ⊢
+          have hieq : i = tr.length + 1 := by omega
+          subst hieq
+          rw [hsub1] at hi
+          simp only [es, timerCloseEntries, List.getElem?_cons_succ, List.getElem?_cons_zero,
+            Option.some.injEq, Entry.wire.injEq, Event.closed.injEq] at hi
+          obtain ⟨rfl, rfl⟩ := hi
+          obtain ⟨_, _, _, counts, r2, waits, unanswered, threshold, hit⟩ := hcond
+          refine Or.inr (Or.inl ⟨rfl, tr.length, t, r2, inResponse_append_next tr _ _ _,
+            .inr ⟨by rw [List.getElem?_append_right (Nat.le_refl _)]; simp [es, timerCloseEntries],
+              by rwa [List.take_left' rfl]⟩, ?_⟩)
+          dsimp only
+          rw [show tr'.take (tr.length + 1) = _ from timerClose_take_windowR2 tr t]
+          exact ⟨waits, unanswered, threshold, hit⟩
         | r2Timeout =>
           rw [List.getElem?_append_right (Nat.not_lt.mp hilt)] at hi
           have hsub1 : i - tr.length = 1 := by
@@ -383,37 +442,10 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
     · exact forall_prefixes_append hKeepAlive (fun pre e he => by
         cases kind <;> (simp only [es, timerCloseEntries, orphanCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl | rfl <;> trivial))
     -- CongestionRecordsOk
-    · refine ⟨forall_prefixes_append hCongRec.1 (fun pre e he => by
-          cases kind <;> (simp only [es, timerCloseEntries, orphanCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl | rfl <;> trivial)),
-        fun i ti hi hest hcs heo hprobe j x m hij hj hss hdata => ?_,
-        fun i x m hi hacks hrec hlep pc hpc j s n hij hj hss hdata => ?_,
-        fun i ti lim hi pc hpc hcap j s n hij hj hss hdata => ?_⟩
-      · have hjlt := lt_of_getElem?_append_ne hj (fun w hw => hne_sent w hw x m)
-        have hilt : i < tr.length := by omega
-        rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
-        rw [List.take_append_of_le_length (by omega)] at hest hcs heo hprobe
-        rw [List.take_append_of_le_length (by omega)] at hss
-        obtain ⟨k, tk, cv, hik, hkj, hk, hcwnd, hss2⟩ :=
-          hCongRec.2.1 i ti hi hest hcs heo hprobe j x m hij hj hss hdata
-        exact ⟨k, tk, cv, hik, hkj, by rwa [List.getElem?_append_left (by omega)], hcwnd,
-          fun hnr0 => by rw [List.take_append_of_le_length (by omega)] at hnr0 ⊢; exact hss2 hnr0⟩
-      · have hjlt := lt_of_getElem?_append_ne hj (fun w hw => hne_sent w hw s n)
-        have hilt : i < tr.length := by omega
-        rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
-        rw [List.take_append_of_le_length (by omega)] at hacks hrec hlep hpc
-        rw [List.take_append_of_le_length (by omega)] at hss
-        obtain ⟨k, tk, cv, hik, hkj, hk, hle⟩ :=
-          hCongRec.2.2.1 i x m hi hacks hrec hlep pc hpc j s n hij hj hss hdata
-        exact ⟨k, tk, cv, hik, hkj, by rwa [List.getElem?_append_left (by omega)], hle⟩
-      · have hjlt := lt_of_getElem?_append_ne hj (fun w hw => hne_sent w hw s n)
-        have hilt : i < tr.length := by omega
-        rw [List.getElem?_append_left hilt] at hi
-        rw [List.getElem?_append_left hjlt] at hj
-        rw [List.take_append_of_le_length (by omega)] at hpc hss
-        rw [List.take_append_of_le_length (by omega : i + 1 ≤ tr.length)] at hcap
-        obtain ⟨k, tk, cv, hik, hkj, hk⟩ :=
-          hCongRec.2.2.2 i ti lim hi pc hpc hcap j s n hij hj hss hdata
-        exact ⟨k, tk, cv, hik, hkj, by rwa [List.getElem?_append_left (by omega)]⟩
+    · exact TcpLayerTopTimersUserTimeout.property_append_of_snoc
+        (P := fun q => CongestionRecordsOk (cfgOf secret) cfg.rto net a q) hCongRec
+        (fun _ e member prior => prior.snoc_nonSend_nonRecord (hne_sent e member) (hne_cong e member)
+          (hne_restart e member))
     -- CaPerRttOk
     · intro i j s n x m hij hi hj hss hout
       have hjlt := lt_of_getElem?_append_ne hj (fun w hw => hne_recv w hw x m)
@@ -467,7 +499,13 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
             have hm := List.mem_of_getElem? hw
             simp only [es, timerCloseEntries, orphanCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at hm
             rcases hm with rfl | rfl <;> cases hexpiry
-          | r2Timeout =>
+          | probeR2 =>
+            rw [List.getElem?_append_right (Nat.not_lt.mp hklt)] at hk
+            obtain ⟨w, hw, hexpiry⟩ := Option.bind_eq_some_iff.mp hk
+            have hm := List.mem_of_getElem? hw
+            simp only [es, timerCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at hm
+            rcases hm with rfl | rfl | rfl <;> cases hexpiry
+          | r2Timeout | windowR2 =>
             rw [List.getElem?_append_right (Nat.not_lt.mp hklt)] at hk
             have hsub0 : k - tr.length = 0 := by
               cases h : k - tr.length with
@@ -485,7 +523,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
             simp only [es, timerCloseEntries, Nat.sub_self, List.getElem?_cons_zero,
               Option.bind, Entry.ecnHoldExpiry?, Option.some.injEq] at hk
             subst hk
-            exact hcond.1.2.2 i x m hi hact hece hmay hred cv hcv hcwnd
+            exact atR2 (by simp) i x m hi hact hece hmay hred cv hcv hcwnd
               (fun j hij hjlt e' hj => hmid j hij hjlt e' (by rwa [List.getElem?_append_left hjlt]))
           | r2ToListen =>
             rw [List.getElem?_append_right (Nat.not_lt.mp hklt)] at hk
@@ -517,7 +555,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
         by rwa [List.take_append_of_le_length (by omega)], by rwa [List.take_append_of_le_length (by omega)]⟩
     -- CwndReducedOk
     · refine ⟨fun i ti cv pc hi hcv hlt hrec hect j x m hij hj hnsyn hnd hnp => ?_,
-        fun i ti hi hest hect hflight hprobe j x m hij hj hnsyn hnd hnp => ?_,
+        fun i ti hi hest hect hflight j x m hij hj hnsyn hnd hnp => ?_,
         fun i x m pc hi hact hece hest hmay hect hcv hcwnd hred j s n hij hj hnsyn hnd hnp => ?_,
         fun i ti hi => ?_⟩
       · have hjlt := lt_of_getElem?_append_ne hj (fun w hw => hne_sent w hw x m)
@@ -530,9 +568,9 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
       · have hjlt := lt_of_getElem?_append_ne hj (fun w hw => hne_sent w hw x m)
         have hilt : i < tr.length := by omega
         rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
-        rw [List.take_append_of_le_length (by omega)] at hest hect hflight hprobe
+        rw [List.take_append_of_le_length (by omega)] at hest hect hflight
         rw [List.take_append_of_le_length (by omega)] at hnd hnp
-        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect hflight hprobe j x m hij hj hnsyn hnd hnp
+        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect hflight j x m hij hj hnsyn hnd hnp
         exact ⟨k, tk, hik, hkj, by rwa [List.getElem?_append_left (by omega)]⟩
       · have hjlt := lt_of_getElem?_append_ne hj (fun w hw => hne_sent w hw s n)
         have hilt : i < tr.length := by omega
@@ -569,7 +607,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
           have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
           exact ⟨k, tk, by rwa [inResponse_append_of_lt tr es hklt], by rwa [List.getElem?_append_left hklt]⟩
         · cases kind with
-          | idleUserTimeout | idleKeepAlive | r2Timeout | r2ToListen | orphanExpired =>
+          | idleUserTimeout | idleKeepAlive | r2Timeout | windowR2 | r2ToListen | probeR2 | orphanExpired =>
             rw [List.getElem?_append_right (Nat.not_lt.mp hilt)] at hi
             exact (noNormalClose (by intro impossible; cases impossible) (List.mem_of_getElem? hi) hfin).elim
           | timeWaitDone =>

@@ -108,26 +108,18 @@ theorem retransmit_timeout_ok (row : conn.Conn B E) (now : U64)
             TcpEffect.max64_exists c.incarnation.send_cold.loss_flight 1#u64
           exact ⟨_, _, .fast fast span⟩
         · exact ⟨_, _, .kept fast⟩
-      have beyondProbe := TcpLayerTier1.flight_beyond_probe_ok (probed c st en)
-      obtain ⟨cg, cwr, red, cc, cut⟩ : ∃ cg cwr red cc,
-          Cut c (TcpLayerTier1.flightBeyondProbe (probed c st en)) cg cwr red cc := by
-        cases probing : probeOnly c (TcpLayerTier1.flightBeyondProbe (probed c st en)) with
-        | true =>
-          obtain ⟨recover, below, -⟩ :=
-            TcpLayerTopTimersTickRow.seq_sub0_spec c.incarnation.send.max 1#u64
-          exact ⟨_, _, _, _, .probe probing below⟩
-        | false =>
-          obtain ⟨fl, flight, -⟩ := TcpLayerTopTimersTickRto.congestion_flight_spec
-            c.incarnation.send.una c.incarnation.send.max
-          cases algorithm : c.settings.algorithm with
-          | Reno =>
-            obtain ⟨cg, timeout, -⟩ := TcpLayerTopTimersTickRto.congestion_timeout_spec
-              c.incarnation.congestion fl c.incarnation.send.max (unaResent c) mss
-            exact ⟨_, _, _, _, .reno probing algorithm flight timeout⟩
-          | Cubic =>
-            obtain ⟨cg, cb, timeout, -⟩ := TcpLayerTopTimersTickRto.congestion_cubic_timeout_spec
-              c.incarnation.congestion c.incarnation.cc.cubic fl c.incarnation.send.max (unaResent c) mss
-            exact ⟨_, _, _, _, .cubic probing algorithm flight timeout⟩
+      obtain ⟨cg, cwr, red, cc, cut⟩ : ∃ cg cwr red cc, Cut c cg cwr red cc := by
+        obtain ⟨fl, flight, -⟩ := TcpLayerTopTimersTickRto.congestion_flight_spec
+          c.incarnation.send.una c.incarnation.send.max
+        cases algorithm : c.settings.algorithm with
+        | Reno =>
+          obtain ⟨cg, timeout, -⟩ := TcpLayerTopTimersTickRto.congestion_timeout_spec
+            c.incarnation.congestion fl c.incarnation.send.max (unaResent c) mss
+          exact ⟨_, _, _, _, .reno algorithm flight timeout⟩
+        | Cubic =>
+          obtain ⟨cg, cb, timeout, -⟩ := TcpLayerTopTimersTickRto.congestion_cubic_timeout_spec
+            c.incarnation.congestion c.incarnation.cc.cubic fl c.incarnation.send.max (unaResent c) mss
+          exact ⟨_, _, _, _, .cubic algorithm flight timeout⟩
       obtain ⟨sa, sackedClear⟩ : ∃ sa, assemble.Runs.clear eR eM c.sacked = ok sa :=
         ⟨{ c.sacked with len := 0#usize, dropped := 0#u64 }, TcpEffect.runs_clear_eq _ _ _⟩
       obtain ⟨mask, refresh, -⟩ :=
@@ -140,9 +132,9 @@ theorem retransmit_timeout_ok (row : conn.Conn B E) (now : U64)
       obtain ⟨rto, rtoMs, -⟩ := TcpEffect.rto_ms_exists iR iM eR eM (armed c x t un)
       let y := rearmed c x t un now rto
       by_cases hr : (TcpEffect.halfOpenPassive y && TcpLayerIdleOn.idleOn y) = true
-      · exact ofRun _ (.retransmit clear elapsed r2 waiting sackedClear marks beyondProbe cut refresh
+      · exact ofRun _ (.retransmit clear elapsed r2 waiting sackedClear marks cut refresh
           expire unsent rtoMs (.arm hr (TcpEffect.arm_idle_eq iR iM eR eM (TcpEffect.marked false y))))
-      · exact ofRun _ (.retransmit clear elapsed r2 waiting sackedClear marks beyondProbe cut refresh
+      · exact ofRun _ (.retransmit clear elapsed r2 waiting sackedClear marks cut refresh
           expire unsent rtoMs (.keep (Bool.eq_false_iff.mpr hr)))
   | true =>
     by_cases goes : (TcpLayerStateRead.synReceived c.incarnation.state &&

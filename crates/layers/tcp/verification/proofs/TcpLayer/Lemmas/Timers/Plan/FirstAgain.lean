@@ -1,7 +1,7 @@
 import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Output.ResendWaits
 import TcpLayer.Lemmas.Sack.Recovery
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk.Kept
 import TcpLayer.Lemmas.Timers.Plan.ClosedOctet
 import TcpLayer.Lemmas.Timers.Plan.PlanFirstTotal
 
@@ -106,14 +106,14 @@ theorem plan_first_text (owed : FirstText row) {lw : PoolProofs.Lawful eR eM}
 theorem sent_ack_keeps_first (owed : FirstText row) {lw : PoolProofs.Lawful eR eM}
     (board : TcpLayerSackInv.SackBoardInv lw row) (limit : row.incarnation.send.max.val < seq.LIMIT.val)
     {now : U64} {after : conn.Conn B E} {built : output.Built}
-    (run : output.Conn.sent iR iM eR eM row built now = ok after) (rto : 1000 ≤ row.incarnation.rtt.rto.val)
+    (run : output.Conn.sent iR iM eR eM row built now = ok after)
     (state : TcpEffect.resendWaitsState row.incarnation.state = true) (first : row.incarnation.resend = .First)
     (text : built.plan.text = 0#u64) (ack : built.plan.flags = arrive.ACK)
     (sequence : built.plan.seq = TcpEffect.emptySeqOf row.incarnation.send)
     (reply : row.incarnation.ack_owed = true) : after.incarnation.resend = .First := by
   obtain ⟨again, planned, some_⟩ := plan_first_text iR iM eR eM owed board limit
   have waits : TcpEffect.resendWaitsPlanned (some again) = true := decide_eq_true some_
-  refine TcpLayerTopTimersBurstSent.sent_keeps_first iR iM eR eM now row after built run rto text
+  refine TcpLayerTopTimersBurstSent.sent_keeps_first iR iM eR eM now row after built run text
     ((TcpEffect.resend_waits_effect iR iM eR eM row built.plan true).mpr ?_) first
   rw [← waits]
   refine .planned ?_ ?_ ((TcpEffect.plan_resend_effect iR iM eR eM row _).mpr

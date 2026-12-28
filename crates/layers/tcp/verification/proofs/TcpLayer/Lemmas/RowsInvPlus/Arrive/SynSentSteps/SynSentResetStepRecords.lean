@@ -400,7 +400,7 @@ theorem synSent_drop_step_records
   have hDue' := TcpLayerTopFrameHostDue.due_after Hstep hRows hDue
     (TcpLayerTopFrameHostDue.changedDue_now_owes Hstep hDue (fun _ => rfl)
       howed_eq hsnd_eq hnoNewAck hnow_ge hent' (by simp)
-      (.of_opening hmatch' (.inr (.inl hst))))
+      (fun before => .of_opening hmatch' (.inr (.inl hst)) before.opening))
   refine ⟨cs', hR', hRows', hNB', hDue', fun hold => ?_⟩
   exact recordsInv_synSent_drop n' true hold hRows hs'_cnt hs'_other hslot hst hs'_at
     hcs_nm (ite_eq_left rfl) (fun n hn => ite_eq_right hn) hnow_ge hdrop rfl hent' hsnd_eq
@@ -637,7 +637,7 @@ theorem synSent_reset_step_records
         rcases List.mem_append.mp hy with hy | hy
         · have := htime_tr0 y hy; rw [hxt] at this; exact this
         · simp only [List.mem_singleton] at hy; subst hy; simp only [Entry.time, hxt]; exact Nat.le_refl t)
-      ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+      ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
     · intro i hi_end
       have hi_eq : i = (entries inc.log).length := by simp at hi_end; omega
       subst hi_eq
@@ -647,6 +647,8 @@ theorem synSent_reset_step_records
       subst this; simp at hi
     · intro i _ hi_end hi; have : i = (entries inc.log).length := by simp at hi_end; omega
       subst this; simp at hi
+    · intro i _ hi_end hi; have : i = (entries inc.log).length := by simp at hi_end; omega
+      subst this; simp [probeTimedOut] at hi
     · intro i tu hi hlive0 hph0
       have hlt : i < (entries inc.log).length := by
         have hlen := (List.getElem?_eq_some_iff.mp hi).1
@@ -660,14 +662,14 @@ theorem synSent_reset_step_records
       exact ⟨by simp; omega, fun hq0 => by have := hb0 hq0; simp; omega⟩
     · intro i tu hi hut
       have hlt : i < (entries inc.log).length := by
-        have hlen := (List.getElem?_eq_some_iff.mp hi).1
+        have hlen := hi.elim (List.getElem?_eq_some_iff.mp · |>.1) (List.getElem?_eq_some_iff.mp · |>.1)
         simp only [List.length_append, List.length_singleton] at hlen
         by_contra hge
         have hieq : i = (entries inc.log).length := by omega
         subst hieq; simp at hi
       rw [List.getElem?_append_left hlt] at hi
       rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hut
-      have := hmatch0.no_pending_obl.2.2.2.2.2.2.2.2.2.2.1 i tu hi hut; simp; omega
+      have := hmatch0.no_pending_obl.2.2.2.2.2.2.2.2.2.2.2.1 i tu hi hut; simp; omega
     · intro i _ hi_end hi; have : i = (entries inc.log).length := by simp at hi_end; omega
       subst this; simp at hi
     · intro _ _ h0; cases h0
@@ -838,7 +840,6 @@ theorem synSent_reset_step_records
       ack_deadline_armed := fun _ _ ha => (ha.2.1 rfl).elim
       unacked_rto_armed := fun _ ha => (ha.2.1 rfl).elim
       unacked_retransmit_armed := fun ha => (ha.2.1 rfl).elim
-      zwp_armed := fun _ ha => (ha.2.1 rfl).elim
       window_waits := fun ha => (ha.2.1 rfl).elim
       fin_queued_progress := fun ha => (ha.2.1 rfl).elim
       fin_queued_ready := fun ha => (ha.2.1 rfl).elim

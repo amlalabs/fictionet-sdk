@@ -202,7 +202,7 @@ theorem idleRestartReceipt_plus
             (by simp [List.takeWhile, Entry.isReaction, Entry.isRtt])
             (fun f => ⟨hframe.state ▸ f.1, fun t => f.2 (hframe.state.trans t)⟩)
             ⟨by rw [hframe.ecn], by rw [hframe.ecn]⟩
-            (by rw [hframe.send]; exact fun idle => ⟨idle, by rw [hframe.eq]⟩)
+            (by rw [hframe.send]; exact fun idle => ⟨idle, fun _ => by rw [hframe.eq]⟩)
             (fun _ put => ⟨hframe.retrans ▸ put, by rw [hframe.rtt]⟩))
           (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_pre h (by rw [hframe.state]; exact id)
             (by rw [hframe.send]) (by rw [hframe.send]) (fun q => by rw [hframe.eq] at q; exact q)
@@ -219,7 +219,7 @@ theorem idleRestartReceipt_plus
           hOldRec.1
           (by rw [hframe.state]; exact id) (by rw [hframe.send]) (by rw [hframe.send])
           (by rw [hframe.send]) (by rw [hframe.send]) hframe.recover (by rw [hframe.send_cold])
-          (by rw [hframe.retrans]) (by rw [hframe.retrans]) (by rw [hframe.retrans])
+          (by rw [hframe.retrans]) (fun _ => by rw [hframe.retrans]) (by rw [hframe.retrans])
           hagr' hent' hquiet_rec (fun h => by rw [hframe.state] at h; exact h) hframe.recovery
           (fun oldKarn => TcpLayerTopRowRecovery.karnUnsampled_snoc oldKarn
             (by rw [hframe.state]; exact id) (by rw [hframe.agreed]) (by rw [hframe.eq])
@@ -249,7 +249,7 @@ theorem idleRestartReceipt_plus
           (by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [hframe.send_cold]; simp)
           hframe.repair
           (fun _ a s => by rw [hframe.retrans] at a; rw [hframe.settings] at s; exact ⟨a, s⟩)
-          (by rw [hframe.send]) (by rw [hframe.retrans]) (by rw [hframe.eq]),
+          (by rw [hframe.send]) (by rw [hframe.retrans]) (by rw [hframe.eq]; rfl),
         (by
           -- An idle restart changes only the congestion state and appends a quiet entry.
           refine TcpLayerTopRowReads.RowReads.frame hOldRec.2.1 idleRestartChangedParts
@@ -288,12 +288,10 @@ theorem idleRestartReceipt_plus
           case cwnd_floor =>
               -- RFC 5681 section 4.1: the restart window is the initial window, at least SMSS
               intro four
-              obtain ⟨ss0, -, ord0⟩ := hOldRec.2.1.cwnd_floor (hframe.state ▸ four)
-              have hr : restarted.retrans = row.retrans := by rw [hframe.eq]
-              refine ⟨?_, fun _ => ?_, ?_⟩
+              obtain ⟨ss0, -⟩ := hOldRec.2.1.cwnd_floor (hframe.state ▸ four)
+              refine ⟨?_, fun _ => ?_⟩
               · rw [hframe.mss, hframe.ssthresh]; exact ss0
               · rw [hframe.cwnd_iw, hframe.mss]; exact TcpLayerTopRowReads.le_initialWindow _
-              · rw [hr, hframe.send]; exact ord0
           case mss_pos =>
               exact TcpLayerTopRowReads.mssPos_of_kept hOldRec.2.1.mss_pos
                 (fun h => hframe.state ▸ h) hframe.mss

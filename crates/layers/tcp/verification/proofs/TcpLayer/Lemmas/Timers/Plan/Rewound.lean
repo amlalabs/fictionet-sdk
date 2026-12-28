@@ -79,7 +79,7 @@ theorem rewound_sends (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     { next := back.next, out, stamps := back.stamps, slow
       found := fun is => slow (lost four out is)
       mss := ⟨mss.trans_le (matched.smss_le_send_mss four), ?_⟩
-      cwnd := mss.trans_le ((floor four).2.1 (.inl slow))
+      cwnd := mss.trans_le ((floor four).2 slow)
       edge := edge_past_una matched events four live past out.le
       probe := fun closed => back.probe start (.inl closed)
       fin := fun empty => ?_ } open_ ⟨fun is => start (syn (.inl is)), fun is => start (syn (.inr is))⟩ run

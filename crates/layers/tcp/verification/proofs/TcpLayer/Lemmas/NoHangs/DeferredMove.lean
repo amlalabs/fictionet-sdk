@@ -77,7 +77,7 @@ theorem deferred_move_silent_lt_of_below {s s₁ s' : Tcp M Bf Rn Rw Ow}
   · -- A row's segment: the row's bit falls, its mark leaves only its idle timer.
     obtain ⟨_, c, ⟨n, hcnt1, hlt, hc⟩, _, _, _, howes⟩ :=
       TcpLayerTopTimersRowDeferred.prepare_row_deferred_facts rel.toRel hprep hp
-    obtain ⟨armed, arm, _⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields
+    obtain ⟨armed, arm, _⟩ := TcpEffect.arm_deferred_first_cases
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       c s₁.built.plan (effNow s₁ now)

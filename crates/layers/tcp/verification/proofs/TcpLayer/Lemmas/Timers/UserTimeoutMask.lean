@@ -28,7 +28,9 @@ theorem userTimeoutDeadline_mask {B E : Type} (row : conn.Conn B E) {mask : U8}
       TcpEffect.undelivered row := rfl
   have since : TcpEffect.undeliveredSince { row with incarnation.cold_mask := mask } =
       TcpEffect.undeliveredSince row := rfl
-  rw [waiting, since, left, passive, until_]
+  have probing : TcpEffect.probing { row with incarnation.cold_mask := mask } = TcpEffect.probing row := rfl
+  rw [waiting, since, left, passive, until_, probing]
+  rfl
 
 /-- With nothing waiting for delivery or acknowledgment the deadline ignores the cold mask. -/
 theorem userTimeoutDeadline_mask_of_nothing_waiting {B E : Type} (row : conn.Conn B E) (mask : U8)
@@ -37,6 +39,8 @@ theorem userTimeoutDeadline_mask_of_nothing_waiting {B E : Type} (row : conn.Con
   unfold userTimeoutDeadline
   have waiting : TcpEffect.undelivered { row with incarnation.cold_mask := mask } =
       TcpEffect.undelivered row := rfl
-  simp only [waiting, none, Bool.false_eq_true, ↓reduceIte]
+  have probing : TcpEffect.probing { row with incarnation.cold_mask := mask } = TcpEffect.probing row := rfl
+  simp only [waiting, probing, none, Bool.false_eq_true, ↓reduceIte]
+  rfl
 
 end TcpLayerTopInv

@@ -85,8 +85,7 @@ grown by the return's events (the R1 negative advice, the R1 report when fresh, 
 deletion `toListenTimeout`), all at the host clock and all the host's own; the slot holds the
 LISTEN row (`closed = false`).
 
-The unanswered-probe premise is `hsyn_pa`; the public row-output wrapper derives it from
-the row invariant. SYN transmission chronology is derived by the RFC threshold proof.
+SYN transmission chronology is derived by the RFC threshold proof.
 -/
 
 /-- The LISTEN row is cold for sending only where the row it came from was (`listen_again`
@@ -125,9 +124,7 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (hdue : ReturnListen row now)
     (retry : SynRetryMatches (cs := cs) at_ row)
-    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
-      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
       (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
@@ -209,7 +206,7 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
   have hup0 := slotUpdate_raise (laws := laws) (row1 := listenOf rowI rs cm) hmut
   obtain ⟨⟨hrel, hat, hown, post⟩, timing⟩ :=
     TcpLayerTopTimersTickReturnListenStep.return_listen_keep_step_onTime hRel hR hRows hnb hdueBefore
-      hnow hslot hmut hst hop hmax retry hr2 hno hk' hrs1 hcold hrt hsyn_pa
+      hnow hslot hmut hst hop hmax retry hr2 hno hk' hrs1 hcold hrt
   obtain ⟨postCs, postReads, postRows, postNb, postDue, sameOther⟩ := post
   exact ⟨_, hrel, hat, hown, rfl, rfl, rfl, listenOf rowI rs cm,
     (slot_cases hup0 hslot at_ _).2 (Or.inl ⟨rfl, rfl⟩), ⟨fun h0 => (by cases h0),

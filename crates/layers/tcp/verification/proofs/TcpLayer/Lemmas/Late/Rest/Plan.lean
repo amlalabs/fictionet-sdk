@@ -1,6 +1,7 @@
 import TcpLayer.Effect.Tcp.PlanRowWaiter
 import TcpLayer.Effect.User.SynUnsent
 import TcpLayer.Lemmas.Late.Rest.Held
+import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.OfferRow.PlanOpenUnaLeOrQuiet
 import TcpLayer.Lemmas.Timers.OfferRow.ResumeSettled
@@ -32,7 +33,8 @@ private theorem TextRests.plans (rests : TextRests row) (nothing : output.Conn.p
 /-- What is planned that takes up sequence numbers starts at SND.MAX or after it. -/
 private theorem TextRests.new_ (law : PoolProofs.Lawful eR eM) (rests : TextRests row) {plan : output.Plan}
     (run : output.Conn.plan iR iM eR eM row = ok (.Segment plan)) (before : plan.seq < row.incarnation.send.max)
-    (occupies : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true) : False := by
+    (occupies : (((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) || probing row) = true) : False := by
+  rw [probing_of_window rests.window, Bool.or_false] at occupies
   cases (plan_effect iR iM eR eM row _).mp run with
   | ack state | syn state | synReceived state => rcases rests.opened with is | is | is | is | is | is <;> simp_all [AckOnly]
   | opened _ run =>
@@ -41,27 +43,36 @@ private theorem TextRests.new_ (law : PoolProofs.Lawful eR eM) (rests : TextRest
     · exact absurd (hot.1.trans_lt before) (by rw [rests.una]; exact Nat.lt_irrefl _)
     · exact absurd (quiet.1.symm.trans occupies) (by decide)
 
+/-- A congestion window restarted after idle still takes octets (RFC 5681 section 4.1). -/
+private theorem restarted {idle : Prop} [Decidable idle] {smss old new : Nat}
+    (is : new = if idle then min (TcpProtoSpec.initialWindow smss) old else old) (pos : 0 < smss) (was : 0 < old) : 0 < new := by
+  rw [is]
+  split
+  · exact Nat.lt_min.mpr ⟨pos.trans (TcpLayerTopRowReads.lt_initialWindow pos), was⟩
+  · exact was
+
 private theorem of_restart {again : Bool} (run : output.Conn.restart_after_idle iR iM eR eM row now = ok (again, out)) :
     RestKept law row out := by
   have kept (congestion : congestion.Congestion) (cc : conn.Cc) (same : row.incarnation.congestion.mss.val ≤ 65535 →
-      congestion.mss = row.incarnation.congestion.mss ∧ congestion.recovery = row.incarnation.congestion.recovery) :
+      congestion.mss = row.incarnation.congestion.mss ∧ congestion.recovery = row.incarnation.congestion.recovery ∧
+        (0 < row.incarnation.congestion.mss.val → 0 < row.incarnation.congestion.cwnd.val → 0 < congestion.cwnd.val)) :
       RestKept law row { row with incarnation := { row.incarnation with congestion, cc } } := fun rests =>
     ⟨⟨rests.opened, rests.acked, rests.una, rests.next, rests.text, rests.window⟩, fun since counts =>
-      have ⟨mss, recovery⟩ := same counts.mss
-      have frame : RestFrame row { row with incarnation := { row.incarnation with congestion, cc } } := { mss, recovery }
-      frame.counts counts (counts.waits.of_frame id)⟩
+      have ⟨mss, recovery, cwnd⟩ := same counts.mss
+      have frame : RestFrame row { row with incarnation := { row.incarnation with congestion, cc } } := { mss, recovery, cwnd }
+      frame.counts counts rests.window (counts.waits.of_frame id)⟩
   cases (restart_after_idle_effect iR iM eR eM row now _).mp run with
   | unchanged _ _ => exact RestKept.refl row
   | reno _ _ _ _ _ restart =>
     refine kept _ _ fun mss => ?_
-    obtain ⟨_, answers, -, -, same, recovery, -⟩ := TcpLayerTopTimersEmitSent.idle_restart_spec _ _ _ mss
+    obtain ⟨_, answers, cwnd, -, same, recovery, -⟩ := TcpLayerTopTimersEmitSent.idle_restart_spec _ _ _ mss
     obtain rfl := Library.ok_inj (restart.symm.trans answers)
-    exact ⟨same, recovery⟩
+    exact ⟨same, recovery, restarted cwnd⟩
   | cubic _ _ _ _ _ restart =>
     refine kept _ _ fun mss => ?_
-    obtain ⟨_, _, answers, -, -, same, recovery, -⟩ := TcpLayerTopTimersEmitSent.cubic_idle_restart_spec _ _ _ _ mss
+    obtain ⟨_, _, answers, cwnd, -, same, recovery, -⟩ := TcpLayerTopTimersEmitSent.cubic_idle_restart_spec _ _ _ _ mss
     obtain ⟨rfl, -⟩ := Library.ok_pair_inj (restart.symm.trans answers)
-    exact ⟨same, recovery⟩
+    exact ⟨same, recovery, restarted cwnd⟩
 
 private theorem planned_row {code code' : U8} {built built' : output.Built}
     (run : ok (code, row, built) = ok (code', out, built')) : row = out :=
@@ -122,7 +133,7 @@ theorem RestKept.of_plan_row {key : Array U8 32#usize} {micros : Std.U64} {built
         case' inl => obtain rfl := planned_row run; exact kept
     all_goals
       rcases TcpLayerWalk.ite_cases run with ⟨before, run⟩ | ⟨-, run⟩
-      · simp only [lift, bind_ok] at run
+      · simp only [lift, bind_ok, probing_eq] at run
         rcases TcpLayerWalk.ite_cases run with ⟨occupies, run⟩ | ⟨-, run⟩
         · have none_ (same : TextRests out → TextRests resumed) : RestKept law resumed out := fun rests =>
             ((same rests).new_ law plan before occupies).elim

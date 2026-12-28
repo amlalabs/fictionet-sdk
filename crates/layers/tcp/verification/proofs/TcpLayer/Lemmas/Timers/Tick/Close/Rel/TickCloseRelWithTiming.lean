@@ -135,9 +135,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Closing a selected row extends its record and carries the other slots forward. -/
-theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem tick_close_rel_of_entries {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
-    {back : Option (conn.Conn Bf Rn) → Rw}
     {events : List (Entry Msg)} {cause : CloseCause}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
@@ -147,7 +146,9 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (oldDue : DueInv deviceMtu mem laws s cs l)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
+    (hup : SlotUpdate mem s s' at_ row1)
+    (reportsKept : s.reports_owed = true → s'.reports_owed = true)
+    (adviceKept : s.advice_owed = true → s'.advice_owed = true)
     (hft : HasFourTuple row.state)
     (hgen : row1.generation = row.generation)
     (hends : row1.ends = row.ends)
@@ -171,8 +172,7 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (kept : ClosedKeeps row row1 cause)
     (hslot1 : ∀ cs0, SlotInv laws config key cookieKey deviceMtu cs0 l s.clock s.reports_owed s.advice_owed at_ row →
       ∀ (cs' : Nat → List (Inc Msg)) (l' : List (CallsEv Msg)),
-        SlotInv laws config key cookieKey deviceMtu cs' l' s.clock (row1.reports.pending || s.reports_owed)
-          (row1.retrans.negative_advice_owed || s.advice_owed) at_ row1)
+        SlotInv laws config key cookieKey deviceMtu cs' l' s.clock s'.reports_owed s'.advice_owed at_ row1)
     (hrfc : ∀ (inc : Inc Msg) (net : Network),
       SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed at_ row →
       (cs (slotRecordId at_ row)).getLast? = some inc →
@@ -195,7 +195,7 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         (entries inc.log ++ events) ∧
       ActiveOpenSentOk net inc.agreed
         (entries inc.log ++ events)) :
-    TcpTopRel mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) })
+    TcpTopRel mem laws config key cookieKey deviceMtu s'
       (l ++ events.map
         (closeEv (slotRecordId at_ row) (endsToPair row.ends))) h ∧
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val
@@ -208,17 +208,16 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ events.map
         (closeEv (slotRecordId at_ row) (endsToPair row.ends)))) cs' (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ events.map
+      RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ events.map
         (closeEv (slotRecordId at_ row) (endsToPair row.ends))) ∧
-      NotBeforeInv deviceMtu mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ events.map
+      NotBeforeInv deviceMtu mem laws s' cs' (l ++ events.map
         (closeEv (slotRecordId at_ row) (endsToPair row.ends))) ∧
-      DueInv deviceMtu mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ events.map
+      DueInv deviceMtu mem laws s' cs' (l ++ events.map
         (closeEv (slotRecordId at_ row) (endsToPair row.ends))) ∧
-      ClosedRecords laws (raiseFlags row1 { s with rows := back (some row1) }) at_ row cs cs' ∧
+      ClosedRecords laws s' at_ row cs cs' ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l
         (events.map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) now.val now.val := by
-  have hup := slotUpdate_raise (laws := laws) (row1 := row1) hmut
   obtain ⟨hhost, hxopen, hxtime, hsilent, htime, howed⟩ :=
     closeEvs_frame (nm := slotRecordId at_ row) (p := endsToPair row.ends) hE
   have hlive : row.state ≠ .Closed := fun h0 => by rw [h0] at hft; exact hft
@@ -243,20 +242,20 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       (ordinary := closeEvs_no_handoff (no_handoff_of_close_projection hproj notHandOff))
       (way := closeEvs_oneWay (by rw [hproj]; exact Or.inl rfl))
       (hdtw := fun _ _ hne _ => absurd hst hne) (recordsFit := fun cs' =>
-      (ClockInv mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) })
+      (ClockInv mem laws config key cookieKey deviceMtu s'
         (l ++ events.map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) →
-      HostQueueInv mem laws (raiseFlags row1 { s with rows := back (some row1) })
+      HostQueueInv mem laws s'
         (l ++ events.map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) →
-      RowsInv mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) }) cs'
+      RowsInv mem laws config key cookieKey deviceMtu s' cs'
         (l ++ events.map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) →
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l
         (events.map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) now.val now.val) ∧
       RowEnd (bufLaw laws) row1 (cs' (slotRecordId at_ row1)))
-    hRel hslot hup raiseFlags_ro raiseFlags_ao hgen hends hbound
+    hRel hslot hup reportsKept adviceKept hgen hends hbound
     (Or.inl hreset) hlive (Or.inr hst) (fun h0 => absurd hst h0) hhost
     (closeEvs_only_logged_of_close hE) hxopen
     (by rw [hnow]; exact hxtime) (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept hsilent) (by rw [hnow]; exact htime) (fun _ => howed) hprs hpend' hR hRows oldNotBefore oldDue ?_)
@@ -289,7 +288,7 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       · have hn_eq := names_conns hn
         rw [hn_eq]; exact hnm
     have hback : ∀ j r' c, ActiveRowInc deviceMtu mem laws
-        (raiseFlags row1 { s with rows := back (some row1) })
+        s'
         (csAppend cs (slotRecordId at_ row) pre inc (events.map Ev.entry))
         (l ++ events.map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) j r' c →
@@ -405,8 +404,8 @@ theorem tick_close_rel_of_cs {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     (closeReport_slot hcr) (closeReport_not_live hcr hnone) (closeReport_ne_r1 hcr) hrpr
   have hpend' : row1.reports.pending = true ↔ rowPendingReports row1 ≠ [] :=
     ⟨fun _ => List.ne_nil_of_mem ((hrpr r).2 (Or.inl rfl)), fun _ => hpend⟩
-  exact tick_close_rel_of_entries hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft
-    hgen hends hbound hreset hst (closeEntries_close now.val adv fresh expired cause r)
+  exact tick_close_rel_of_entries hRel hR hRows oldNotBefore oldDue hnow hslot
+    (slotUpdate_raise (laws := laws) hmut) raiseFlags_ro raiseFlags_ao hft hgen hends hbound hreset hst (closeEntries_close now.val adv fresh expired cause r)
     (proj_closeEntries now.val adv fresh expired cause r)
     (TcpLayerTopTimersTickCloseRecords.closeEntries_last now.val adv fresh expired cause r)
     hprs hpend' hcause notHard notHandOff kept hslot1 hrfc

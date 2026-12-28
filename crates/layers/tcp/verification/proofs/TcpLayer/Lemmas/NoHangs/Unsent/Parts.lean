@@ -47,17 +47,10 @@ def resendP (row : conn.Conn Bf Rn) : Nat :=
   | .Lost => 1 + min (row.incarnation.send.max.val -
         max row.incarnation.send.una.val row.incarnation.send_cold.rxt.val) (rowFlight row)
 
-/-- The ACK owed. -/
-def ackP (row : conn.Conn Bf Rn) : Nat := if row.incarnation.ack_owed then 1 else 0
-
-/-- The keep-alive owed. -/
-def kaP (row : conn.Conn Bf Rn) : Nat :=
-  match row.incarnation.keep_alive_owed with | .Owed => 1 | .No => 0
-
 theorem flightPart_live (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn)
     (live : HasFourTuple row.incarnation.state) :
     flightPart e cold row = cursorP row + rtoP e cold row + resendP row + repairPart row +
-      2 * ackP row + 2 * kaP row + 2 * synUnsentBit row + 2 * finUnsentBit row := by
+      2 * ackBit row + 2 * askBit e row + 2 * synUnsentBit row + 2 * finUnsentBit row := by
   unfold flightPart
   split
   · rename_i h; rw [h] at live; exact live.elim

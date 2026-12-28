@@ -1,36 +1,26 @@
-import TcpLayer.Effect.Output.Plan
-import TcpLayer.Effect.Output.PlanFirst
-import TcpLayer.Effect.Output.PlanLost
 import TcpLayer.Effect.Output.PlanNoResend
 import TcpLayer.Effect.Output.PlanNewCold
 import TcpLayer.Effect.Output.PlanNewInitial
 import TcpLayer.Effect.Output.PlanNewText
 import TcpLayer.Effect.Output.PlanNewTx
-import TcpLayer.Effect.Output.PlanOpen
-import TcpLayer.Effect.Output.PlanOwed
-import TcpLayer.Effect.Output.PlanResend
-import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.SendableCounted
 import TcpLayer.Effect.Output.SendableUnsent
-import TcpLayer.Effect.Output.StampHeld
 import TcpLayer.Effect.Output.TsByteRoom
-import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Output.DataMssCold
 import TcpLayer.Lemmas.Congestion.LoweredBeforeDataSpec
-import TcpLayer.Lemmas.Flight.Query
 import TcpLayer.Lemmas.Sack.Recovery.Helpers
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
-import TcpLayer.Lemmas.Timers.Plan.PlanFirstTotal
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
+import TcpLayer.Lemmas.Timers.Plan.PassedBy
 import TcpLayer.Lemmas.Timers.Plan.StampSpent
 import TcpLayer.Effect.Output.WaitFrom
 
-/-! # A planner that holds text the window lets go has no timestamp octets left
+/-! # A planner that passes by text the window lets go has no timestamp octets left
 
 On a row with nothing in flight whose window leaves some of the text to go, outside fast recovery and an ECN hold,
-the planner answers `Held` only when Timestamps are on and the octets of this millisecond are used up (`held_fits`):
-a retransmission has no text to carry, and the new text is at least one octet wherever a timestamp octet is left. -/
+the planner passes the text by (`PassedBy`) only when Timestamps are on and the octets of this millisecond are used up
+(`passed_fits`): the new text is at least one octet wherever a timestamp octet is left. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -165,59 +155,53 @@ theorem TextFits.counted (goes : TextFits iR iM eR eM row) {bound mss text : U64
     have spent : limit.val ≤ row.incarnation.send_cold.iw_sent.val := spent
     omega
 
-theorem new_text_not_held {unsent text : U64} (some_ : 0 < text.val)
-    (run : output.Conn.plan_new_text iR iM eR eM row unsent text = ok .Held) : False := by
-  have go : ∀ out, TcpEffect.PlanNewTextRun iR iM eR eM row unsent text out → out = .Held → False := by
-    intro out run same
-    match run with
-    | .segment .. | .persist .. | .keep_alive .. | .ack .. => cases same
-    | .no_ack (no_seg := none_) .. =>
-      have none_ := (Bool.or_eq_false_iff.mp none_).1
-      exact (of_decide_eq_false none_) some_
-  exact go _ ((TcpEffect.plan_new_text_effect iR iM eR eM row unsent text _).mp run) rfl
+theorem new_text_not_passed {out : output.Planned} (passed : PassedBy row out) {unsent text : U64} (some_ : 0 < text.val)
+    (run : output.Conn.plan_new_text iR iM eR eM row unsent text = ok out) : False := by
+  match (TcpEffect.plan_new_text_effect iR iM eR eM row unsent text _).mp run, passed with
+  | .segment .., passed => exact passed.not_next rfl
+  | .persist (no_seg := none_) .., _ | .keep_alive (no_seg := none_) .., _ | .ack (no_seg := none_) .., _
+  | .no_ack (no_seg := none_) .., _ => exact of_decide_eq_false (Bool.or_eq_false_iff.mp none_).1 some_
 
-theorem TextFits.new_tx (goes : TextFits iR iM eR eM row) {counted : Bool}
-    (run : output.Conn.plan_new_tx iR iM eR eM row (TcpEffect.unsentOf row) counted = ok .Held) : StampSpent row := by
+theorem TextFits.new_tx (goes : TextFits iR iM eR eM row) {out : output.Planned} (passed : PassedBy row out) {counted : Bool}
+    (run : output.Conn.plan_new_tx iR iM eR eM row (TcpEffect.unsentOf row) counted = ok out) : StampSpent row := by
   have slow : TcpEffect.planNewTxInFast row = false := by
     have := goes.notFast
     unfold TcpEffect.planNewTxInFast
     split <;> simp_all
-  have go : ∀ out, TcpEffect.PlanNewTxRun iR iM eR eM row (TcpEffect.unsentOf row) counted out → out = .Held → StampSpent row := by
-    intro out run same
-    match run with
-    | .ecn_hold hold _ => exact absurd (hold.symm.trans goes.noHold) (by decide)
-    | .send .. => cases same
-    | .held_by_ep (cannot_send := cannot) .. => simp [TcpEffect.planNewTxCanSend, slow] at cannot
-    | .zero_text (tsRoom := room_) (mss_ok := mssRun) (ts_ok := room) (text_run := textRun) (text_zero := zero) .. =>
-      have room := (TcpEffect.ts_byte_room_effect iR iM eR eM row _).mp room
-      cases textRun with
-      | no_room noRoom =>
-        unfold TcpEffect.planNewTxHasRoom at noRoom
-        simp only [goes.text, decide_true, Bool.true_and, decide_eq_false_iff_not] at noRoom
-        have none_ : room_ = 0#u64 := UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos noRoom)
-        rw [none_] at room
-        exact room
-      | @direct chosen _ hasRoom sendable raw _ =>
-        exfalso
-        apply zero
-        show (0#u64 : U64).val < _
-        have none_ : (0#u64 : U64).val = 0 := rfl
-        unfold TcpEffect.planNewTxHasRoom at hasRoom
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hasRoom
-        have left_ : (0#u64 : U64).val < _ := hasRoom.2
-        have positive := (data_mss_cold_bounds mssRun).2 goes.mssPos
-        obtain ⟨bound, longest, atMost⟩ := data_mss_cold_le mssRun
-        have raw := TcpEffect.min64_val raw
-        have : 0 < chosen.val := by
-          split at sendable
-          · exact goes.counted longest positive atMost sendable
-          · exact goes.fits longest positive atMost sendable
-        omega
-      | sack_cwnd_full _ _ _ fast => simp [slow] at fast
-      | sack_capped _ _ _ fast => simp [slow] at fast
-  exact go _ ((TcpEffect.plan_new_tx_effect iR iM eR eM row _ counted _).mp run) rfl
+  match (TcpEffect.plan_new_tx_effect iR iM eR eM row _ counted _).mp run, passed with
+  | .ecn_hold hold _, _ => exact absurd (hold.symm.trans goes.noHold) (by decide)
+  | .send .., passed => exact (passed.not_next rfl).elim
+  | .held_by_ep (cannot_send := cannot) .., _ => simp [TcpEffect.planNewTxCanSend, slow] at cannot
+  | .zero_text (tsRoom := room_) (mss_ok := mssRun) (ts_ok := room) (text_run := textRun) (text_zero := zero) .., _ =>
+    have room := (TcpEffect.ts_byte_room_effect iR iM eR eM row _).mp room
+    cases textRun with
+    | no_room noRoom =>
+      unfold TcpEffect.planNewTxHasRoom at noRoom
+      simp only [goes.text, decide_true, Bool.true_and, decide_eq_false_iff_not] at noRoom
+      have none_ : room_ = 0#u64 := UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos noRoom)
+      rw [none_] at room
+      exact room
+    | @direct chosen _ hasRoom sendable raw _ =>
+      exfalso
+      apply zero
+      show (0#u64 : U64).val < _
+      have none_ : (0#u64 : U64).val = 0 := rfl
+      unfold TcpEffect.planNewTxHasRoom at hasRoom
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hasRoom
+      have left_ : (0#u64 : U64).val < _ := hasRoom.2
+      have positive := (data_mss_cold_bounds mssRun).2 goes.mssPos
+      obtain ⟨bound, longest, atMost⟩ := data_mss_cold_le mssRun
+      have raw := TcpEffect.min64_val raw
+      have : 0 < chosen.val := by
+        split at sendable
+        · exact goes.counted longest positive atMost sendable
+        · exact goes.fits longest positive atMost sendable
+      omega
+    | sack_cwnd_full _ _ _ fast => simp [slow] at fast
+    | sack_capped _ _ _ fast => simp [slow] at fast
 
-private theorem cold_tx_clear {mask : U8} (clear : mask &&& TcpEffect.planNewColdMask = 0#u8) :
+/-- A mask with no bit of the slow planners has no `COLD_TX`. -/
+theorem cold_tx_clear {mask : U8} (clear : mask &&& TcpEffect.planNewColdMask = 0#u8) :
     mask &&& conn.COLD_TX = 0#u8 := by
   have part : conn.COLD_TX.val = TcpEffect.planNewColdMask.val &&& conn.COLD_TX.val := by
     rw [TcpEffect.planNewColdMask_eq, conn.COLD_TX_eq]; decide
@@ -225,129 +209,36 @@ private theorem cold_tx_clear {mask : U8} (clear : mask &&& TcpEffect.planNewCol
   rw [UScalar.val_and, part, ← Nat.land_assoc, ← UScalar.val_and, clear]
   exact Nat.zero_and _
 
-theorem TextFits.new_ (goes : TextFits iR iM eR eM row)
-    (run : output.Conn.plan_no_resend iR iM eR eM row = ok .Held) : StampSpent row := by
+theorem TextFits.new_ (goes : TextFits iR iM eR eM row) {out : output.Planned} (passed : PassedBy row out)
+    (run : output.Conn.plan_no_resend iR iM eR eM row = ok out) : StampSpent row := by
   have some_ : 0 < (TcpEffect.unsentOf row).val := goes.text
   have same {unsent : U64} (read : conn.Conn.unsent iR iM eR eM row = ok unsent) : TcpEffect.unsentOf row = unsent :=
     ok_inj ((conn.Conn.unsent_eq iR iM eR eM row).symm.trans read)
   match (TcpEffect.plan_no_resend_effect iR iM eR eM row _).mp run with
-  | .ack_only (seg_ok := seg) .. => exact absurd seg TcpEffect.segment_or_nothing_not_held
+  | .ack_only (ack_ok := ack) (seg_ok := seg) .. => exact (passed.not_ack ack seg).elim
   | .warm_zero (unsent_zero := none_) .. => rw [same none_] at some_; exact absurd some_ (Nat.lt_irrefl 0)
   | .warm_pos (unsent_ok := read) (not_cold := hot) (sendable_ok := sendable) (text_ok := planned) .. =>
     obtain rfl := same read
     have hot := TcpEffect.data_mss_hot iR iM eR eM row (cold_tx_clear hot)
-    exact (new_text_not_held (goes.fits hot goes.mssPos (Nat.le_refl _) sendable) planned).elim
+    exact (new_text_not_passed passed (goes.fits hot goes.mssPos (Nat.le_refl _) sendable) planned).elim
   | .cold (unsent_ok := read) (cold_ok := cold) .. =>
     obtain rfl := same read
-    match (TcpEffect.plan_new_cold_effect iR iM eR eM row _ _).mp cold with
-    | .tx (tx_ok := tx) .. => exact goes.new_tx tx
-    | .initial (initial_ok := initial) .. =>
+    match (TcpEffect.plan_new_cold_effect iR iM eR eM row _ _).mp cold, passed with
+    | .limited_transmit limited, passed => exact (passed.not_limited limited).elim
+    | .tx (tx_ok := tx) .., passed => exact goes.new_tx passed tx
+    | .initial (initial_ok := initial) .., passed =>
       match (TcpEffect.plan_new_initial_effect iR iM eR eM row _ _).mp initial with
-      | .cold_tx (tx_ok := tx) .. => exact goes.new_tx tx
+      | .cold_tx (tx_ok := tx) .. => exact goes.new_tx passed tx
       | .hot_pos (clear := hot) (counted_ok := counted) (text_ok := planned) .. =>
         have hot := TcpEffect.data_mss_hot iR iM eR eM row hot
-        exact (new_text_not_held (goes.counted hot goes.mssPos (Nat.le_refl _) counted) planned).elim
+        exact (new_text_not_passed passed (goes.counted hot goes.mssPos (Nat.le_refl _) counted) planned).elim
       | .hot_zero (zero := none_) .. => rw [none_] at some_; exact absurd some_ (Nat.lt_irrefl 0)
 
-/-- With nothing in flight a retransmission carries no text. -/
-theorem resend_no_text (una : row.incarnation.send.una = row.incarnation.send.max) (law : PoolProofs.Lawful eR eM)
+/-- **A planner that passes by text which the window lets go has no timestamp octet left in this millisecond.** -/
+theorem passed_fits (goes : TextFits iR iM eR eM row) (law : PoolProofs.Lawful eR eM)
     (sack : TcpLayerSackInv.SackBoardInv law row) (mss : row.incarnation.congestion.mss.val ≤ 65535)
-    {plan : output.Plan} (run : output.Conn.plan_resend iR iM eR eM row = ok (some plan)) :
-    plan.text.val = 0 := by
-  have una := congrArg UScalar.val una
-  cases (TcpEffect.plan_resend_effect iR iM eR eM row _).mp run with
-  | lost _ lost =>
-    have go : ∀ out, TcpEffect.PlanLostRun iR iM eR eM row out → out = some plan → plan.text.val = 0 := by
-      intro out run same
-      match run with
-      | .no_hole .. | .blocked .. => cases same
-      | .planned (from_ok := start) (edge_ok := edge) (hole_ok := hole) (has_hole := some_) .. =>
-        exfalso
-        obtain ⟨last, lastRun, lastLe⟩ := lost_edge_total eR eM law row sack mss (by omega)
-        obtain rfl := ok_inj (lastRun.symm.trans edge)
-        obtain ⟨from_, to_, holeRun, bounds⟩ := first_hole_total eR eM law row.sacked _ last sack.len_le
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (holeRun.symm.trans hole))
-        have := bounds (Nat.lt_of_not_le some_)
-        have := TcpEffect.max64_val start
-        have := Nat.lt_of_not_le some_
-        omega
-    exact go _ ((TcpEffect.plan_lost_effect iR iM eR eM row _).mp lost) rfl
-  | first _ first =>
-    have go : ∀ out, TcpEffect.PlanFirstRun iR iM eR eM row out → out = some plan → plan.text.val = 0 := by
-      intro out run same
-      match run with
-      | .dropped .. => cases same
-      | .probe (probe := probe) .. =>
-        exfalso
-        unfold TcpEffect.planFirstZeroWinProbe at probe
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at probe
-        have sent : row.incarnation.send.una.val < row.incarnation.send.max.val := probe.1.1.1.2
-        omega
-      | .planned (from_ok := start) (hole_ok := hole) (span := span) (min1_ok := first) (min2_ok := second)
-          (again_ok := again) .. =>
-        cases same
-        rw [(TcpEffect.plan_again_fields iR iM eR eM again).2]
-        have first := TcpEffect.min64_val first
-        have second := TcpEffect.min64_val second
-        cases span with
-        | hole has _ _ _ _ =>
-          exfalso
-          unfold TcpEffect.planFirstHasHole at has
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at has
-          obtain ⟨from_, to_, holeRun, bounds⟩ := first_hole_total eR eM law row.sacked _ _ sack.len_le
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (holeRun.symm.trans hole))
-          have := bounds has.2
-          have := TcpEffect.max64_val start
-          have : from_.val < to_.val := has.2
-          omega
-        | no_hole _ sent avail =>
-          have := sub0_val sent
-          have := TcpEffect.min64_val avail
-          omega
-    exact go _ ((TcpEffect.plan_first_effect iR iM eR eM row _).mp first) rfl
-
-private theorem open_held (una : row.incarnation.send.una = row.incarnation.send.max)
-    (new_ : output.Conn.plan_no_resend iR iM eR eM row = ok .Held → StampSpent row) (law : PoolProofs.Lawful eR eM)
-    (sack : TcpLayerSackInv.SackBoardInv law row) (mss : row.incarnation.congestion.mss.val ≤ 65535)
-    (retryEnd : row.flight.retry_end.val ≤ row.incarnation.send.max.val)
-    (run : output.Conn.plan_open iR iM eR eM row = ok .Held) : StampSpent row := by
-  cases (TcpEffect.plan_open_effect iR iM eR eM row _).mp run with
-  | syn _ _ run => exact absurd run TcpEffect.segment_or_nothing_not_held
-  | fresh _ _ _ run => exact new_ run
-  | pathRetryHeld _ _ _ retry capped _ =>
-    exfalso
-    have positive := TcpEffect.stamp_held_text_positive iR iM eR eM capped
-    obtain ⟨_, _, start, _, last, _⟩ := TcpLayerFlight.plan_path_retry_retry_bounds retry positive
-    have := congrArg UScalar.val una
-    omega
-  | owed _ _ run =>
-    match (TcpEffect.plan_owed_effect iR iM eR eM row _).mp run with
-    | .none (new_ok := run) .. => exact new_ run
-    | .held (resend_some := selected) (held_true := capped) .. =>
-      have positive := TcpEffect.stamp_held_text_positive iR iM eR eM capped
-      have := resend_no_text una law sack mss selected
-      omega
-
-/-- With nothing in flight the planner holds what waits only where `plan_no_resend` does. -/
-theorem held_of_new (una : row.incarnation.send.una = row.incarnation.send.max)
-    (new_ : output.Conn.plan_no_resend iR iM eR eM row = ok .Held → StampSpent row) (law : PoolProofs.Lawful eR eM)
-    (sack : TcpLayerSackInv.SackBoardInv law row) (mss : row.incarnation.congestion.mss.val ≤ 65535)
-    (retryEnd : row.flight.retry_end.val ≤ row.incarnation.send.max.val)
-    (run : output.Conn.plan iR iM eR eM row = ok .Held) : StampSpent row := by
-  cases (TcpEffect.plan_effect iR iM eR eM row _).mp run with
-  | ack _ _ run => exact absurd run TcpEffect.segment_or_nothing_not_held
-  | syn _ _ run => exact absurd run TcpEffect.segment_or_nothing_not_held
-  | synReceived _ held =>
-    cases (TcpEffect.plan_syn_received_effect _ _ _ _ _ _).mp held with
-    | syn _ _ run => exact absurd run TcpEffect.segment_or_nothing_not_held
-    | ack _ _ _ run => exact absurd run TcpEffect.segment_or_nothing_not_held
-  | opened _ run => exact open_held una new_ law sack mss retryEnd run
-
-/-- **A planner that holds text the window lets go has no timestamp octet left in this millisecond.** -/
-theorem held_fits (goes : TextFits iR iM eR eM row) (law : PoolProofs.Lawful eR eM)
-    (sack : TcpLayerSackInv.SackBoardInv law row) (mss : row.incarnation.congestion.mss.val ≤ 65535)
-    (retryEnd : row.flight.retry_end.val ≤ row.incarnation.send.max.val)
-    (run : output.Conn.plan iR iM eR eM row = ok .Held) : StampSpent row :=
-  held_of_new goes.una goes.new_ law sack mss retryEnd run
+    (retryEnd : row.flight.retry_end.val ≤ row.incarnation.send.max.val) {out : output.Planned} (passed : PassedBy row out)
+    (run : output.Conn.plan iR iM eR eM row = ok out) : StampSpent row :=
+  passed_of_new goes.una (goes.new_ passed) law sack mss retryEnd passed run
 
 end TcpLayerTopTimersPlan

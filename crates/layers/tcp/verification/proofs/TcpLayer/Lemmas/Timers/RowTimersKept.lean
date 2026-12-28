@@ -41,7 +41,8 @@ theorem RowTimers.kept {row row' : conn.Conn B E} (h : RowTimers row)
     (hut_clock : row'.incarnation.idle_timeout_from = row.incarnation.idle_timeout_from)
     (hnow_ge : row.now.val ≤ row'.now.val)
     (hmark : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
-    (howes : row.owes = true → row'.owes = true) :
+    (howes : row.owes = true → row'.owes = true)
+    (hlen : row'.send_buffer.len = row.send_buffer.len := by rfl) :
     RowTimers row' where
   user_timeout_valid := fun hut_ne => by
     have hund : TcpEffect.undelivered row' = TcpEffect.undelivered row := by
@@ -61,22 +62,24 @@ theorem RowTimers.kept {row row' : conn.Conn B E} (h : RowTimers row)
       unfold TcpEffect.undelivered
       rw [hsd, hrt0]
     unfold IdleEligibleOrUserTimeoutActive at hel ⊢
-    rw [hidle, hka_at, hka_ms, hka_owed, hstate, hsend, hut_at, hut_ms, hprobe_ans, hprobes, hund]
+    rw [hidle, hka_at, hka_ms, hka_owed, hstate, hsend, hut_at, hut_ms, hprobes, hund,
+      TcpEffect.resendAnswered_frame hprobe_ans hsend]
     exact hel
   idle_deadlines_exact := by
     obtain ⟨h1, h1b, h2, h3, h4⟩ := h.idle_deadlines_exact
+    have hprobing : TcpEffect.probing row' = TcpEffect.probing row := TcpEffect.probing_frame hsend hlen
     refine ⟨by rw [htimers, hka_at, hut_at]; exact h1,
       fun hka => by rw [hka_owed]; exact h1b (hka_ms ▸ hka),
       fun hoff => by rw [hka_at, hut_at, hka_owed]; exact h2 (hidle ▸ hoff),
       fun hon => ?_,
       KaOwedDue.frame h4 hka_owed (by rw [hsend]) (by rw [hsend]) hka_from hka_ms hlast_ka
         (by rw [hrtt]) hnow_ge hprobes
-        (fun kept eligible => (kept (hstate ▸ eligible)).imp howes (by rw [hmark]; exact id))⟩
+        (fun kept ready => (kept (ready.congr hstate hsend hprobing)).imp howes (by rw [hmark]; exact id))⟩
     obtain ⟨hka_eq, hut_eq⟩ := h3 (hidle ▸ hon)
     refine ⟨?_, ?_⟩
     · unfold keepAliveDeadline at hka_eq ⊢
       rw [hka_at, hstate, hka_owed, hka_ms, hsend, hka_from, hprobes, hrtt, hlast_ka,
-        hsettings, hlast_heard]
+        hsettings, hlast_heard, hprobing]
       exact hka_eq
     · have hho_eq : TcpEffect.halfOpenPassive row' = TcpEffect.halfOpenPassive row := by
         unfold TcpEffect.halfOpenPassive TcpEffect.inSynReceived
@@ -99,8 +102,8 @@ theorem RowTimers.kept {row row' : conn.Conn B E} (h : RowTimers row)
         unfold TcpEffect.undelivered
         rw [hsd, hrt0]
       unfold userTimeoutDeadline at hut_eq ⊢
-      rw [hut_at, hstate, hprobe_ans, hut_ms, hsend, hout_since, hka_ms, hprobes, hut_clock, hka_from, hrtt,
-        hho_eq, hrt_eq, htm_eq, hleft_eq, hund, TcpEffect.undeliveredSince_congr hsend hretrans]
+      rw [hut_at, hstate, TcpEffect.resendAnswered_frame hprobe_ans hsend, hut_ms, hsend, hout_since, hka_ms, hprobes,
+        hut_clock, hka_from, hrtt, hho_eq, hrt_eq, htm_eq, hleft_eq, hund, TcpEffect.undeliveredSince_congr hsend hretrans, hprobing]
       exact hut_eq
   timers_wake_eq := by rw [htimers]; exact h.timers_wake_eq
 

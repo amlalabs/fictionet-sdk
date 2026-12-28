@@ -1,14 +1,15 @@
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Lemmas.RetransAllowed
 import TcpLayer.Effect.Tcp.PlanRow
 import TcpLayer.Effect.Output.ResumeWait
 import TcpLayer.Effect.Tcp.SeatSynIss
 import TcpLayer.Effect.User.SeatIss
 import TcpLayer.Lemmas.User.SeatIssShape
+import TcpLayer.Lemmas.RetransAllowed
 import TcpLayer.Effect.Output.RestartAfterIdle
 import TcpLayer.Effect.Output.Hold
 import TcpLayer.Effect.Output.ArmPersist
+import TcpLayer.Effect.Output.Probing
 
 /-! # `plan_row` keeps a row's deferral mark and does not make it owe
 
@@ -21,10 +22,9 @@ persist timer, the row's clock) leaves both alone. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpLayerScoreboard (ok_inj bind_ok_inv)
+open Library (ok_inj bind_ok_inv)
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace TcpLayerNoHangs
 
@@ -112,8 +112,9 @@ theorem plan_row_cold_owes {B E : Type}
           exact ⟨h1.1, Or.inl h1.2⟩
     all_goals
       by_cases hret : p.seq < planned.incarnation.send.max
-      · simp only [hret, ↓reduceIte, lift, bind_ok] at h
-        by_cases htxt : ((decide (p.text > 0#u64) || ((p.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
+      · simp only [hret, ↓reduceIte, lift, bind_ok, TcpEffect.probing_eq] at h
+        by_cases htxt : (((decide (p.text > 0#u64) || ((p.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) ||
+            TcpEffect.probing planned) = true)
         · simp only [htxt, ↓reduceIte] at h
           obtain ⟨allow, _, h⟩ := bind_ok_inv h
           cases allow with
@@ -126,7 +127,6 @@ theorem plan_row_cold_owes {B E : Type}
               rcases Prod.mk.inj hr with ⟨rfl, _⟩
               exact ⟨h1.1, Or.inl h1.2⟩
             | some b1 =>
-              simp only [lift, bind_ok] at h
               rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
               rcases Prod.mk.inj hr with ⟨rfl, _⟩
               exact ⟨h1.1, Or.inl h1.2⟩
@@ -142,11 +142,11 @@ theorem plan_row_cold_owes {B E : Type}
               exact ⟨h1.1, Or.inr ⟨rfl, hres.symm⟩⟩
             | some plan =>
               obtain ⟨output, _, h⟩ := bind_ok_inv h
-              cases output <;> simp only [lift, bind_ok] at h <;>
+              cases output <;>
                 rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩ <;>
                 rcases Prod.mk.inj hr with ⟨rfl, _⟩ <;>
                 exact ⟨h1.1, Or.inl h1.2⟩
-        · simp only [htxt, ↓reduceIte] at h
+        · simp only [htxt] at h
           obtain ⟨o, _, h⟩ := bind_ok_inv h
           cases o with
           | none =>
@@ -154,7 +154,6 @@ theorem plan_row_cold_owes {B E : Type}
             rcases Prod.mk.inj hr with ⟨rfl, _⟩
             exact ⟨h1.1, Or.inl h1.2⟩
           | some b1 =>
-            simp only [lift, bind_ok] at h
             rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
             rcases Prod.mk.inj hr with ⟨rfl, _⟩
             exact ⟨h1.1, Or.inl h1.2⟩
@@ -166,7 +165,6 @@ theorem plan_row_cold_owes {B E : Type}
           rcases Prod.mk.inj hr with ⟨rfl, _⟩
           exact ⟨h1.1, Or.inl h1.2⟩
         | some b1 =>
-          simp only [lift, bind_ok] at h
           rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
           rcases Prod.mk.inj hr with ⟨rfl, _⟩
           exact ⟨h1.1, Or.inl h1.2⟩
@@ -174,8 +172,8 @@ theorem plan_row_cold_owes {B E : Type}
     obtain ⟨row2, hhold, h⟩ := bind_ok_inv h
     rcases Prod.mk.inj (ok_inj h) with ⟨hres, hr⟩
     rcases Prod.mk.inj hr with ⟨rfl, _⟩
-    cases TcpEffect.hold_to_run iR iM eR eM hhold with
-    | @mk self1 room settled harm _ _ =>
+    cases (TcpEffect.hold_effect iR iM eR eM _ _ _).mp hhold with
+    | @mk self1 _ _ harm _ _ =>
       have same : coldBit self1 = coldBit { waited with owes := false } ∧ self1.owes = false := by
         cases (TcpEffect.arm_persist_effect iR iM eR eM _ now _).mp harm <;> exact ⟨rfl, rfl⟩
       exact ⟨same.1.trans h1.1, Or.inr ⟨same.2, hres.symm⟩⟩

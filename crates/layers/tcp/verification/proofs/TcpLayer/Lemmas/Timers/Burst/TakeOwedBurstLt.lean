@@ -75,9 +75,10 @@ theorem resendRank_lt {Bf Rn : Type} (row : conn.Conn Bf Rn) :
   cases row.incarnation.resend <;> simp only [] <;> omega
 
 def rowSendProgress {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
-  synUnsentBit row * ((seq.LIMIT.val + 1) * (4 * (seq.LIMIT.val + 4))) +
-  (seq.LIMIT.val - min row.incarnation.send.next.val seq.LIMIT.val) * (4 * (seq.LIMIT.val + 4)) +
-  resendRank row * 4 +
+  synUnsentBit row * ((seq.LIMIT.val + 1) * (8 * (seq.LIMIT.val + 4))) +
+  (seq.LIMIT.val - min row.incarnation.send.next.val seq.LIMIT.val) * (8 * (seq.LIMIT.val + 4)) +
+  resendRank row * 8 +
+  (match row.incarnation.retrans.probe_owed with | conn.Probe.Owed => 4 | conn.Probe.No => 0) +
   (match row.incarnation.keep_alive_owed with | conn.KeepAlive.Owed => 2 | conn.KeepAlive.No => 0) +
   (if row.incarnation.ack_owed = true then 1 else 0)
 
@@ -88,15 +89,17 @@ theorem rowSendProgress_lt {Bf Rn : Type} (row : conn.Conn Bf Rn) :
   have h2 := resendRank_lt row
   have hka : (match row.incarnation.keep_alive_owed with | conn.KeepAlive.Owed => 2 | conn.KeepAlive.No => 0) ≤ 2 := by
     cases row.incarnation.keep_alive_owed <;> decide
+  have hpo : (match row.incarnation.retrans.probe_owed with | conn.Probe.Owed => 4 | conn.Probe.No => 0) ≤ 4 := by
+    cases row.incarnation.retrans.probe_owed <;> decide
   have ha : (if row.incarnation.ack_owed = true then 1 else 0) ≤ 1 := by split <;> decide
   have hnx : seq.LIMIT.val - min row.incarnation.send.next.val seq.LIMIT.val ≤ seq.LIMIT.val := Nat.sub_le _ _
-  have hmul1 : synUnsentBit row * ((seq.LIMIT.val + 1) * (4 * (seq.LIMIT.val + 4))) ≤
-      1 * ((seq.LIMIT.val + 1) * (4 * (seq.LIMIT.val + 4))) := Nat.mul_le_mul_right _ h1
-  have hmul2 : (seq.LIMIT.val - min row.incarnation.send.next.val seq.LIMIT.val) * (4 * (seq.LIMIT.val + 4)) ≤
-      seq.LIMIT.val * (4 * (seq.LIMIT.val + 4)) := Nat.mul_le_mul_right _ hnx
+  have hmul1 : synUnsentBit row * ((seq.LIMIT.val + 1) * (8 * (seq.LIMIT.val + 4))) ≤
+      1 * ((seq.LIMIT.val + 1) * (8 * (seq.LIMIT.val + 4))) := Nat.mul_le_mul_right _ h1
+  have hmul2 : (seq.LIMIT.val - min row.incarnation.send.next.val seq.LIMIT.val) * (8 * (seq.LIMIT.val + 4)) ≤
+      seq.LIMIT.val * (8 * (seq.LIMIT.val + 4)) := Nat.mul_le_mul_right _ hnx
   have hexp : ∀ n : Nat,
-      1 * ((n + 1) * (4 * (n + 4))) + n * (4 * (n + 4)) + 4 * (n + 4) =
-      2 * ((n + 1) * (4 * (n + 4))) := fun n => by ring
+      1 * ((n + 1) * (8 * (n + 4))) + n * (8 * (n + 4)) + 8 * (n + 4) =
+      2 * ((n + 1) * (8 * (n + 4))) := fun n => by ring
   have he := hexp seq.LIMIT.val
   omega
 
@@ -679,23 +682,26 @@ private theorem refusedRow_burst_frame {B E : Type} (clk : U64) (sent : conn.Con
       tickingCount clk (refusedRow sent) ≤ tickingCount clk sent ∧
       resetBit (refusedRow sent) = resetBit sent ∧
       rowSendProgress (refusedRow sent) ≤ rowSendProgress sent := by
+  have next : sent.incarnation.send.next.val ≤ (refusedRow sent).incarnation.send.next.val := by
+    dsimp only [refusedRow]
+    cases sent.incarnation.congestion.recovery <;> first | exact le_rfl | exact bound
+  have persist : timerReached (refusedRow sent).incarnation.timers.persist clk ≤
+      timerReached sent.incarnation.timers.persist clk := by
+    dsimp only [refusedRow]
+    split
+    · exact (timerReached_far clk).trans_le (Nat.zero_le _)
+    · exact le_rfl
+  refine ⟨rfl, tickingCount_le_of_probes clk _ _ rfl rfl (fun went => went.trans_le next) rfl rfl rfl rfl rfl
+    (probeWork_le id (probing_of_next_le rfl rfl rfl rfl next (.inl rfl) rfl) rfl rfl (.inr rfl) le_rfl fun _ => persist.trans (le_max_right _ _)),
+    rfl, ?_⟩
   cases phase : sent.incarnation.congestion.recovery <;> simp only [refusedRow, phase]
-  case None => exact ⟨rfl, le_refl _, rfl, le_refl _⟩
-  case Fast => exact ⟨rfl, le_refl _, rfl, le_refl _⟩
+  case None => exact le_refl _
+  case Fast => exact le_refl _
   case Timeout =>
-    refine ⟨rfl, ?_, rfl, ?_⟩
-    · unfold tickingCount
-      have branch : ∀ {p : Prop} [Decidable p] {a b b' : Nat}, b' ≤ b →
-          (if p then a else b') ≤ (if p then a else b) := fun h => by split <;> first | exact Nat.le_refl _ | exact h
-      exact branch (Nat.add_le_add_left
-        (liveCount_mono (r := timerReached sent.incarnation.timers.retransmit clk)
-          (r' := timerReached sent.incarnation.timers.retransmit clk) (b := 1) (b' := 1)
-          (row := sent) (row' := { sent with incarnation.send.next := sent.incarnation.send.max })
-          rfl (fun before => before.trans_le bound) (Nat.le_refl _) (Nat.le_refl _)) _)
     have distance : seq.LIMIT.val - min sent.incarnation.send.max.val seq.LIMIT.val ≤
         seq.LIMIT.val - min sent.incarnation.send.next.val seq.LIMIT.val :=
       Nat.sub_le_sub_left (min_le_min bound (Nat.le_refl _)) _
-    have rank := Nat.mul_le_mul_right (4 * (seq.LIMIT.val + 4)) distance
+    have rank := Nat.mul_le_mul_right (8 * (seq.LIMIT.val + 4)) distance
     simp only [rowSendProgress, synUnsentBit, resendRank]
     omega
 

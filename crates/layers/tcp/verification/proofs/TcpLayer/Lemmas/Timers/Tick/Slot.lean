@@ -158,16 +158,6 @@ structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
     row.send.una.val < row.send.max.val →
     row.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row clk ∨
       row.state = .Listen
-  zwp_armed : ∀ inc b, ActiveAt deviceMtu laws cs l i row inc →
-    TcpProtoSpec.peerAckWindow inc.agreed inc.proto = some (b, 0) →
-    0 < row.send_buffer.len.val →
-    (row.send.una = row.send.next →
-      RowReadyOrDeferred row ∨ row.timers.persist ≠ seq.FAR ∨
-        (row.send.una.val < row.send.max.val ∧ row.timers.retransmit ≠ seq.FAR) ∨
-        RtoProgressClock row clk) ∧
-    (row.send.una.val < row.send.next.val →
-      RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
-        RtoProgressClock row clk)
   window_waits : ∀ inc, ActiveAt deviceMtu laws cs l i row inc → WindowWaits row inc.agreed (entries inc.log)
   fin_queued_progress : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
     row.send.fin = conn.Fin.Queued →
@@ -229,7 +219,6 @@ theorem dueInv_of_slots {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l
   ack_deadline_armed := fun i row inc idx rx here => (slots i row here.1).ack_deadline_armed inc idx rx here.2
   unacked_rto_armed := fun i row inc t0 here => (slots i row here.1).unacked_rto_armed inc t0 here.2
   unacked_retransmit_armed := fun i row inc here => (slots i row here.1).unacked_retransmit_armed inc here.2
-  zwp_armed := fun i row inc edge here => (slots i row here.1).zwp_armed inc edge here.2
   window_waits := fun i row inc here => (slots i row here.1).window_waits inc here.2
   fin_queued_progress := fun i row inc here => (slots i row here.1).fin_queued_progress inc here.2
   fin_queued_ready := fun i row inc here => (slots i row here.1).fin_queued_ready inc here.2
@@ -286,7 +275,6 @@ theorem slotInv_of_invs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   ack_deadline_armed := fun inc idx rx ha => hdue.ack_deadline_armed i row inc idx rx ⟨hs, ha⟩
   unacked_rto_armed := fun inc t0 ha => hdue.unacked_rto_armed i row inc t0 ⟨hs, ha⟩
   unacked_retransmit_armed := fun inc ha => hdue.unacked_retransmit_armed i row inc ⟨hs, ha⟩
-  zwp_armed := fun inc b ha => hdue.zwp_armed i row inc b ⟨hs, ha⟩
   window_waits := fun inc ha => hdue.window_waits i row inc ⟨hs, ha⟩
   fin_queued_progress := fun inc ha => hdue.fin_queued_progress i row inc ⟨hs, ha⟩
   fin_queued_ready := fun inc ha => hdue.fin_queued_ready i row inc ⟨hs, ha⟩

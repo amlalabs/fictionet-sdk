@@ -435,9 +435,7 @@ theorem rowReads_synRecv_nonProc
       · intro _; exact hexact
   case probe_sync =>
     exact probeSync_of_same old.probe_sync rfl rfl rfl (by
-      unfold effProbeAny
-      rw [hag, hproto, TcpProtoSpec.Progress.withPrefix_append, List.any_append]
-      simp)
+      rw [hag, hproto, TcpLayerTopRowReads.effProbeSent_snoc_received_quiet _ _ _ (by simp [hne])])
   case crossing_taken =>
     exact crossingTaken_of_same old.crossing_taken rfl rfl (by rw [hours])
       (by rw [hpeers]; exact id)
@@ -536,12 +534,6 @@ theorem newRenoRecoveryEnd_snoc_sent (a : Agreed) (tr : List (Entry Msg))
   dsimp only
   simp [Segment.isSyn, hq.syn]
 
-theorem deferredRtoOrigin_snoc_quiet (a : Agreed) (tr : List (Entry Msg))
-    (tx : Tx) (more : SendMore) :
-    deferredRtoOrigin a (tr ++ [.sent tx more]) = deferredRtoOrigin a tr := by
-  unfold deferredRtoOrigin
-  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-
 theorem retransmissionTimeouts_snoc_sent (a : Agreed) (tr : List (Entry Msg))
     (tx : Tx) (more : SendMore) (hq : QuietRst tx) (y : UInt32)
     (hpos0 : earliestRtoPosition a tr = some y) :
@@ -552,7 +544,7 @@ theorem retransmissionTimeouts_snoc_sent (a : Agreed) (tr : List (Entry Msg))
     unfold earliestRtoPosition earliestOutstanding
     rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent,
       TcpLayerTopHandshakeSynRecvRstObs.sndState_snoc_quiet a (proj tr) tx hq,
-      deferredRtoOrigin_snoc_quiet a tr tx more]
+      deferredRtoOrigin_snoc_plain a tr tx more (isWindowProbe_false_of_reset hq.rst)]
     exact hpos0
   simp [hpos]
 

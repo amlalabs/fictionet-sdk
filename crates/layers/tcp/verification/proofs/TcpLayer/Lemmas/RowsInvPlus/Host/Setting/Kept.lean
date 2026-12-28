@@ -59,7 +59,6 @@ structure SettingRecordsKept {B E : Type} (c c' : conn.Conn B E) : Prop where
     c.keep_alive_ms = seq.FAR ∨ c'.probes_unanswered = 0#u8
   limited       : (c.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
     (c'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0
-  probe_at      : c'.retrans.probe_at = c.retrans.probe_at
   iw            : (c.cold_mask.val &&& conn.COLD_IW.val) ≠ 0 →
     (c'.cold_mask.val &&& conn.COLD_IW.val) ≠ 0
 
@@ -74,7 +73,7 @@ window and the active-open timestamp offer. -/
 def settingChangedX : List TcpLayerTopRowReads.XPart := [.challenge, .activeTsOffer]
 
 /-- A status or setting call keeps every row part outside `settingChangedParts`. -/
-theorem setting_parts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Nat}
+theorem setting_parts_same {row row' : conn.Conn Bf Rn} {t : Nat}
     (hstep : TcpLayerTopHandshakeStatusSet.RowStepOk row row' t)
     (hnow_ge : row.now.val ≤ row'.now.val) :
     ∀ p, p ∉ settingChangedParts → p.Same row row' := by
@@ -97,12 +96,12 @@ theorem setting_parts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Nat}
     | exact hnow_ge
     | (simp only [TcpLayerTopFrame.Part.Same, hpres.state, hpres.agreed, hpres.send,
         hpres.timer_ack, hpres.recv, hpres.recv_cold, hpres.retrans_una, hstep.retrans_probe,
-        hpres.opened, hpres.congestion, hstep.probe_ans_eq, hpres.reopen, hpres.ack_owed,
-        hpres.last_ack_sent, hpres.send_buffer, hpres.timer_retx, hpres.rtt, hpres.retrans_probe_at, hpres.early, hpres.listener_port, hpres.ended, c0, c1, c2, c3, c4, c5, c6, c7, c8, c9,
+        hpres.retrans_count, hpres.opened, hpres.congestion, hstep.probe_ans_eq, hpres.reopen, hpres.ack_owed,
+        hpres.last_ack_sent, hpres.send_buffer, hpres.timer_retx, hpres.rtt, hpres.early, hpres.listener_port, hpres.ended, c0, c1, c2, c3, c4, c5, c6, c7, c8, c9,
         and_self])
 
 /-- A status or setting call keeps every other row field outside `settingChangedX`. -/
-theorem setting_xparts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Nat}
+theorem setting_xparts_same {row row' : conn.Conn Bf Rn} {t : Nat}
     (hstep : TcpLayerTopHandshakeStatusSet.RowStepOk row row' t) (hkept : SettingRecordsKept row row') :
     ∀ p, p ∉ settingChangedX → p.Same row row' := by
   have r1 : row'.incarnation.resend = row.incarnation.resend := hstep.preserves.resend
@@ -113,11 +112,11 @@ theorem setting_xparts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Nat
   have fsa : row'.send_cold.first_syn_ack = row.send_cold.first_syn_ack :=
     congrArg (·.first_syn_ack) hstep.preserves.send_cold
   xparts_by [hkept.first_handoff, hkept.probe_seen, hstep.preserves.isn, hstep.ecn_ece, hstep.ecn_th,
-    hstep.ecn_red, hstep.preserves.timer_persist, r1, r2, hkept.probe_at, credit, fsa]
+    hstep.ecn_red, hstep.preserves.timer_persist, r1, r2, credit, fsa]
 
 theorem settingRecordsKept_refl {B E : Type} (c : conn.Conn B E) :
     SettingRecordsKept c c :=
-  ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h => Or.inl h, id, rfl, id⟩
+  ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h => Or.inl h, id, id⟩
 
 theorem settingRecordsKept_trans {B E : Type} {a b c : conn.Conn B E}
     (h1 : SettingRecordsKept a b) (h2 : SettingRecordsKept b c)
@@ -131,7 +130,7 @@ theorem settingRecordsKept_trans {B E : Type} {a b c : conn.Conn B E}
        · exact Or.inl ha
        · exact Or.inr (UScalar.eq_of_val_eq (by rw [h0b] at hprobes_le; exact Nat.eq_zero_of_le_zero hprobes_le))
      · exact Or.inr h0,
-   fun h => h2.limited (h1.limited h), h2.probe_at.trans h1.probe_at, fun h => h2.iw (h1.iw h)⟩
+   fun h => h2.limited (h1.limited h), fun h => h2.iw (h1.iw h)⟩
 
 theorem settingRecordsKept_arm_after_settle {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -151,7 +150,7 @@ theorem settingRecordsKept_arm_after_settle {B E : Type}
   obtain ⟨ka, ut, idle1, w, harm, -⟩ := TcpLayerTopTimersTickRow.arm_idle_spec bR bM eR eM settled hiss
   change alive.Conn.arm_idle bR bM eR eM settled = ok c' at hrun
   rw [harm] at hrun; obtain rfl := ok_inj hrun
-  exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩, rfl, rfl⟩
+  exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, id⟩, rfl, rfl⟩
 
 theorem settingRecordsKept_start_keeping {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -165,9 +164,9 @@ theorem settingRecordsKept_start_keeping {B E : Type}
   unfold TcpEffect.startKeepingRow
   cases c.incarnation.idle with
   | On =>
-    exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩, rfl, rfl, rfl⟩
+    exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, id⟩, rfl, rfl, rfl⟩
   | Off =>
-    exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun _ => Or.inr rfl, id, rfl, id⟩, rfl, rfl, rfl⟩
+    exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun _ => Or.inr rfl, id, id⟩, rfl, rfl, rfl⟩
 
 theorem settingRecordsKept_unblocked {B E : Type} (c : conn.Conn B E) :
     SettingRecordsKept c (TcpEffect.clearDeferredRow c) := by
@@ -176,7 +175,7 @@ theorem settingRecordsKept_unblocked {B E : Type} (c : conn.Conn B E) :
   change ((TcpEffect.clearDeferredRow c).cold_mask.val &&& _) = _ at limited iw
   obtain ⟨_, _, frame⟩ := TcpEffect.clearDeferredRow_frame c
   rw [frame] at limited iw ⊢
-  exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, .inl, (ne_of_eq_of_ne limited ·), rfl, (ne_of_eq_of_ne iw ·)⟩
+  exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, .inl, (ne_of_eq_of_ne limited ·), (ne_of_eq_of_ne iw ·)⟩
 
 theorem settingRecordsKept_refresh {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -186,7 +185,7 @@ theorem settingRecordsKept_refresh {B E : Type}
     SettingRecordsKept c c' ∧ c'.probes_unanswered = c.probes_unanswered := by
   obtain ⟨m, rfl, hbit⟩ := TcpLayerTopAckStageGate.refresh_gate bR bM eR eM c c' hrun
   exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, (fun h => by
-    change TcpLayerTopAckStageGate.limBit _ ≠ 0; rw [hbit]; exact h), rfl, fun h => by
+    change TcpLayerTopAckStageGate.limBit _ ≠ 0; rw [hbit]; exact h), fun h => by
     show (m.val &&& conn.COLD_IW.val) ≠ 0
     rw [TcpLayerTopTimersTickRow.refresh_cold_mask_iw_of bR bM eR eM c m hrun]; exact h⟩, rfl⟩
 

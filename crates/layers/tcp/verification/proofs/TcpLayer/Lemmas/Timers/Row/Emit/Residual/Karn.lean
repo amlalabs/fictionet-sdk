@@ -30,8 +30,8 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.CursorSteps.SentIdleFacts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Fields
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupCursor
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupleKept
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Retrans.Facts
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tail
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk.Prefix
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
@@ -73,94 +73,6 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- The retry-timer block of `sent` keeps the Karn marker. -/
-private theorem tup_karn (self5 : conn.Conn B E) (plan : output.Plan)
-    (end1 prev_max now : U64) (tc : Bool) (tup : TcpLayerTopTimersBurstSent.SentTup B E)
-    (run : TcpLayerTopTimersBurstSent.sentTupStep iR iM eR eM self5 plan end1 prev_max now tc =
-      ok tup) :
-    (TcpLayerTopTimersBurstSent.tupToConn tup).incarnation.karn = self5.incarnation.karn := by
-  unfold TcpLayerTopTimersBurstSent.sentTupStep at run
-  split at run
-  · obtain ⟨rto, _, run⟩ := bind_ok_inv run
-    obtain ⟨t1, ht1, run⟩ := bind_ok_inv run
-    have marker : (TcpLayerTopTimersBurstSent.tupToConn t1).incarnation.karn =
-        self5.incarnation.karn := by
-      split at ht1
-      · obtain ⟨largest, _, ht1⟩ := bind_ok_inv ht1
-        simp only [lift, bind_ok] at ht1
-        obtain ⟨self6, hs6, ht1⟩ := bind_ok_inv ht1
-        have m6 : self6.incarnation.karn = self5.incarnation.karn := by
-          split at hs6
-          · have F := TcpLayerTopTimersBurstSent.sent_cold_fields iR iM eR eM
-              { self5 with incarnation.send_cold.largest_flight_segment := largest } self6 plan
-              prev_max end1 now hs6
-            rw [F.1]
-          · obtain rfl := ok_inj hs6; rfl
-        obtain ⟨⟨_, _⟩, _, ht1⟩ := bind_ok_inv ht1
-        simp only [uncurry_apply_pair] at ht1
-        obtain rfl := ok_inj ht1
-        exact m6
-      · obtain rfl := ok_inj ht1
-        rfl
-    rw [TcpLayerTopTimersBurstSent.sentTup_eta t1] at run
-    generalize TcpLayerTopTimersBurstSent.tupToConn t1 = c2 at run marker
-    simp only [uncurry_apply_pair] at run
-    obtain ⟨⟨i49, s7, rl2, es2, b15⟩, _, run⟩ := bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    obtain rfl := ok_inj run
-    exact marker
-  · obtain rfl := ok_inj run
-    rfl
-
-/-- The tail of `sent` after the retry-timer block keeps the Karn marker. -/
-private theorem after_tuple_karn (before sent : conn.Conn B E) (plan : output.Plan)
-    (synFin : U8) (prevMax endSeq now : U64) (idle timerChanged : Bool)
-    (remainder : TcpLayerTopTimersBurstSent.sentAfterTuple iR iM eR eM before plan synFin prevMax
-      endSeq now idle timerChanged = ok sent) :
-    sent.incarnation.karn = before.incarnation.karn := by
-  unfold TcpLayerTopTimersBurstSent.sentAfterTuple at remainder
-  obtain ⟨coldRow, coldRun, tail⟩ := bind_ok_inv remainder
-  have coldKept : coldRow.incarnation.karn = before.incarnation.karn := by
-    split at coldRun
-    · split at coldRun
-      · split at coldRun
-        · have F := TcpLayerTopTimersBurstSent.sent_cold_fields iR iM eR eM before coldRow plan
-            prevMax endSeq now coldRun
-          rw [F.1]
-        · obtain rfl := ok_inj coldRun; rfl
-      · obtain rfl := ok_inj coldRun; rfl
-    · obtain rfl := ok_inj coldRun; rfl
-  obtain ⟨unsent, _, tail⟩ := bind_ok_inv tail
-  obtain ⟨⟨persist, tc2⟩, _, tail⟩ := bind_ok_inv tail
-  simp only [uncurry_apply_pair] at tail
-  obtain ⟨self6, idleRun, tail⟩ := bind_ok_inv tail
-  obtain ⟨self7, settleRun, tail⟩ := bind_ok_inv tail
-  obtain ⟨⟨self8, more⟩, queuedRun, tail⟩ := bind_ok_inv tail
-  simp only [uncurry_apply_pair] at tail
-  have tailShape := TcpLayerTopTimersBurstSent.sent_tail_shape self6 self7 self8 sent tc2 more
-    unsent settleRun queuedRun tail
-  let beforeIdle := { coldRow with incarnation.timers.persist := persist }
-  have idleRun' : (if idle then alive.Conn.arm_idle iR iM eR eM beforeIdle else ok beforeIdle) =
-      ok self6 := idleRun
-  have idleKept : self6.incarnation.karn = coldRow.incarnation.karn := by
-    cases idle with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at idleRun'
-      obtain rfl := ok_inj idleRun'
-      rfl
-    | true =>
-      simp only [↓reduceIte] at idleRun'
-      obtain ⟨_, _, _, _, executed, _⟩ :=
-        TcpLayerTopHandshakeConnSpecs.arm_idle_spec iR iM eR eM beforeIdle
-      rw [idleRun'] at executed
-      obtain rfl := ok_inj executed
-      rfl
-  have sentK : sent.incarnation.karn = coldRow.incarnation.karn := by
-    rw [tailShape.1, tailShape.2.1]
-    exact idleKept
-  rw [sentK]
-  exact coldKept
-
 open Classical in
 /-- **`Conn::sent` on the Karn marker** (`sent_karn`, `output.rs`): a send that occupies
 sequence space clears the marker below SND.MAX, starts it at the segment's end from
@@ -181,14 +93,17 @@ theorem sent_karn_result (now : U64) (old sent : conn.Conn B E) (built : output.
           else old.incarnation.karn
         else old.incarnation.karn := by
   apply TcpLayerTopTimersBurstSent.sent_walk_prefix_karn iR iM eR eM now old sent built run
-  intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
-    _newState _reopen _established _finState hend _endNe _next _max _acked _unacked tupleRun
-    remainder _hs1cold hkarn _hs1cong _cwnd5
-  refine ⟨end1, hend, ?_⟩
-  rw [after_tuple_karn iR iM eR eM _ sent built.plan _ _ _ _ _ _ remainder,
-    tup_karn iR iM eR eM self5 built.plan end1 old.incarnation.send.max now tc1 tuple tupleRun,
-    ← hkarn, shape5]
+  intro self1 self2 self3 self4 self5 self6 self7 _idle _tc1 _tc2 end1 _next1 _max1
+    _shape1 _shape2 _shape3 _shape4 shape5 _keeps _resend _cursor _idleIff _keepAlive _idleFields
+    _lastKeepAlive _state _reopen _established _fin hend _endNe _next _max _acked _unacked
+    retransRun controlRun tailRun _cold hkarn _cong _cwnd
+  have tail := congrArg (·.incarnation.karn) (TcpLayerTopTimersBurstSent.sent_tail_frame tailRun)
+  have control :=
+    congrArg (·.incarnation.karn) (TcpLayerTopTimersBurstSent.sent_control_frame controlRun)
+  have retrans :=
+    congrArg (·.incarnation.karn) (TcpLayerTopTimersBurstSent.sent_retrans_frame retransRun)
+  have acked := congrArg (·.incarnation.karn) shape5
+  exact ⟨end1, hend, tail.trans (control.trans (retrans.trans (acked.trans hkarn)))⟩
 
 end NativeK
 

@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Stream.EmptySeqSpec
 import TcpLayer.Lemmas.Timers.CloseRfc.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Lemmas.Recoverable.ReportSound
+import TcpLayer.Lemmas.Log.ProbeTimedOut
 
 open TcpProtoSpec
 open TcpLayerTopHandshakeReclaim (withPrefix_snoc rxs_snoc_closed txs_snoc_closed
@@ -61,8 +62,8 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst_tail     {Secret 
     (heo : earliestOutstanding a (proj tr) = none)
     (hka_on : (keepAliveNow cfg tr).1 = true)
     (hut_none : userTimeoutNow tr = none)
-    (hprobes : 2 ≤ keepAlivesUnanswered a (proj tr))
-    (hrto_elapsed : ∀ tk, lastKeepAliveTime a (proj tr) = some tk →
+    (hprobes : 2 ≤ keepAlivesUnanswered a tr)
+    (hrto_elapsed : ∀ tk, lastKeepAliveTime a tr = some tk →
       (tk : Rat) + (rtoAfter cfg.rto a tr).rto ≤ (t : Rat))
     (_hports : ∀ pe ∈ (proj tr).filterMap (fun ev => match ev with
         | .sent x => some (x.seg.header.srcPort, x.seg.header.dstPort)
@@ -146,6 +147,9 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst_tail     {Secret 
   have hne_tim : ∀ y ∈ es, ∀ t0, y ≠ .timerExpired t0 := by
     intro y hy t0; simp only [es, List.mem_cons, List.not_mem_nil, or_false] at hy
     rcases hy with rfl | rfl | rfl | rfl <;> simp
+  have hne_probe : ∀ y ∈ es, ∀ t0, y ≠ .probeExpired t0 := by
+    intro y hy t0; simp only [es, List.mem_cons, List.not_mem_nil, or_false] at hy
+    rcases hy with rfl | rfl | rfl | rfl <;> simp
   have hne_rtt : ∀ y ∈ es, ∀ t0 r, y ≠ .rtt t0 r := by
     intro y hy t0 r; simp only [es, List.mem_cons, List.not_mem_nil, or_false] at hy
     rcases hy with rfl | rfl | rfl | rfl <;> simp
@@ -197,7 +201,7 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst_tail     {Secret 
      hAbortCall, hRecvData, hAbortClose, hRefused, hCloseCall,
      hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer, hChallenge, hIsn⟩
   rcases hno with
-    ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
+    ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2, hNoProbeR2,
      hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
   have hlen_lt : tr.length < tr'.length := by simp [tr']
   refine ⟨?_, ?_⟩
@@ -311,7 +315,8 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst_tail     {Secret 
         · trivial)
     -- UserTimeoutOk
     · refine ⟨fun i ti hi hexp => ?_, fun i ti hi hexp _ => ?_⟩
-      · have hilt := lt_of_getElem?_append_ne hi (fun w hw => hne_tim w hw ti)
+      · have hilt := hi.elim (fun h => lt_of_getElem?_append_ne h (fun w hw => hne_tim w hw ti))
+          (fun h => lt_of_getElem?_append_ne h (fun w hw => hne_probe w hw ti))
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)] at hexp
         have hi2 : i + 2 < tr.length := hNoUtExp i ti hi hexp
@@ -387,7 +392,7 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst_tail     {Secret 
             rw [hsyn] at hsyn'; cases hsyn'), ?_⟩
       exact hIsn.2.append (by simp)
   -- Part 2: NoPendingEndpointObligations
-  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i x m hi hact
       have hilt := lt_of_getElem?_append_ne hi (fun w hw => hne_recv w hw x m)
       rw [List.getElem?_append_left hilt] at hi
@@ -421,6 +426,12 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst_tail     {Secret 
       rw [List.getElem?_append_left hilt] at hi
       rw [List.take_append_of_le_length (by omega)] at heo' hr2 hreach hpa
       have := hNoR2 i ti hi y heo' r2 hr2 hreach hpa; omega
+    · intro i ti hi r2 hr2 hreach hpa
+      have hilt := hi.expired.elim (fun hi => lt_of_getElem?_append_ne hi (fun w hw => hne_tim w hw ti))
+        fun hi => lt_of_getElem?_append_ne hi (fun w hw => hne_probe w hw ti)
+      rw [probeTimedOut_append hilt] at hi
+      rw [List.take_append_of_le_length (by omega)] at hr2 hreach hpa
+      have := hNoProbeR2 i ti hi r2 hr2 hreach hpa; omega
     · intro i ti y hi hep
       have hilt := lt_of_getElem?_append_ne hi (fun w hw => hne_loss w hw ti y)
       rw [List.getElem?_append_left hilt] at hi
@@ -456,7 +467,8 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst_tail     {Secret 
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [hre_eq hjlt], tk, r, by rwa [List.getElem?_append_left hklt]⟩
     · intro i ti hi hexp
-      have hilt := lt_of_getElem?_append_ne hi (fun w hw => hne_tim w hw ti)
+      have hilt := hi.elim (fun h => lt_of_getElem?_append_ne h (fun w hw => hne_tim w hw ti))
+        (fun h => lt_of_getElem?_append_ne h (fun w hw => hne_probe w hw ti))
       rw [List.getElem?_append_left hilt] at hi
       rw [List.take_append_of_le_length (by omega)] at hexp
       have := hNoUtExp i ti hi hexp; omega

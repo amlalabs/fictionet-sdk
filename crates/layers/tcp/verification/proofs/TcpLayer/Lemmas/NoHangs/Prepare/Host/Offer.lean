@@ -1,8 +1,7 @@
 import TcpLayer.Lemmas.NoHangs.Prepare.Host.OfferTail
 import TcpLayer.Lemmas.NoHangs.Prepare.Tick.Tick
-import TcpLayer.Lemmas.Timers.Burst.Rows.TickIfNotDeferredBurstLe
+import TcpLayer.Lemmas.Timers.Burst.Host.OfferBurstLe
 import TcpLayer.Lemmas.Timers.Quiet.UnvisitedQuietWfStep
-import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 
 /-! # One offer does not raise `nhSilent`
 
@@ -79,30 +78,20 @@ theorem offer_after_tick_silent_le
   rw [TcpLayerTopTimersProgress.offer_after_tick_tail mem s0 at_ _ eff _ row1 back0 reported advised
     hmut0 htk] at h
   have heffAt : effAt now s0 = eff.val := effAt_eq now s0
+  have clockLe : s0.clock.val ≤ eff.val := by
+    rw [TcpLayerStepClock.effNow_val]; exact Nat.le_max_right _ _
   /- The tick lowers the row. -/
   have tick : (∀ m, rowSilent (effAt now s0) m row1 ≤ rowSilent (effAt now s0) m row) ∧
       SeatReady row1 := by
-    have hft : HasFourTuple row.state := by
-      rcases TcpLayerTier1.offerWakeActive_iff.mp hwake with finite | ⟨state, _⟩
-      · by_contra absent
-        have far : row.timers.wake = seq.FAR := by
-          cases hs : row.state <;> simp [HasFourTuple, hs] at absent
-          · exact hwf.1.burst.closed_wake hs
-          · exact hwf.1.burst.listen_wake hs
-        exact (lt_irrefl seq.FAR) (far ▸ finite)
-      · rcases state with timeWait | finWait2
-        · rw [show row.state = .TimeWait from timeWait]; trivial
-        · rw [show row.state = .FinWait2 from finWait2]; trivial
+    have hft := TcpLayerTopTimersBurstHost.fourTuple_of_wakeActive hwf.1.burst hwake
     by_cases hnd : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
     · have hto := (tick_if_not_deferred_ticked _ _ _ _ eff row row1 _ (Or.inl hnd) htk).1
       have hlive : row.incarnation.state ≠ .Closed := by
         intro hc; change row.state = .Closed at hc; rw [hc] at hft; exact hft
       obtain ⟨_, _, _, _, ordered, _, _, hcfg, hbnd, _, hmin, hka_le, hidle, _, _⟩ := hwf.1.burst.ft hft
-      have hclk : s0.clock.val ≤ eff.val := by
-        rw [TcpLayerStepClock.effNow_val]; exact Nat.le_max_right _ _
-      obtain ⟨w, seat⟩ := tick_weight _ _ _ _ eff row row1 hlive (le_trans hka_le hclk) hidle hcfg hbnd
-        hmin (hwf.1.burst.rto_cap hft) ordered hnd hto
-      refine ⟨fun m => ?_, seat hwf.2⟩
+      obtain ⟨w, seat⟩ := tick_weight _ _ _ _ eff row row1 hlive (le_trans hka_le clockLe) hidle hcfg hbnd
+        hmin (hwf.1.burst.rto_cap hft) ordered hnd hwf.2 hto
+      refine ⟨fun m => ?_, seat⟩
       rw [rowSilent_of_clear _ m hnd, heffAt]
       have := rowSilent_le_weight eff.val m row1
       omega
@@ -141,7 +130,8 @@ theorem offer_after_tick_silent_le
   rw [hmut2, bind_ok] at h; simp only [uncurry_apply_pair] at h
   rw [hat1] at hrow2; obtain rfl := ok_inj hrow2
   obtain ⟨le, cnt, oth⟩ := offerTail_silent_le hRows self1 s1 at_ n now o row1 back2 (hc1.trans hcnt)
-    hat hmut2 tick.2 h
+    hat hmut2 tick.2
+    (TcpLayerTopTimersBurstHost.rto_floor (TcpLayerTopTimersBurstHost.tick_row_burst hwf.1.burst clockLe hwake htk).1) h
   exact ⟨le.trans first, cnt, fun ho j hj => (oth ho j hj).trans (hoth1 j hj)⟩
 
 /-- **One offer does not raise `nhSilent`.** -/
@@ -193,6 +183,7 @@ theorem offer_silent_le
         show (TcpLayerStepClock.effNow s now).val < row.incarnation.timers.wake.val
         omega
       rw [TcpLayerTopTimersProgress.offer_of_not_due mem now hmut0 notDue] at h
-      exact offerTail_silent_le hRows s s1 at_ n now o row back0 hcnt hat hmut0 pre.2 h
+      exact offerTail_silent_le hRows s s1 at_ n now o row back0 hcnt hat hmut0 pre.2
+        (TcpLayerTopTimersBurstHost.rto_floor pre.1.burst) h
 
 end TcpLayerNoHangs

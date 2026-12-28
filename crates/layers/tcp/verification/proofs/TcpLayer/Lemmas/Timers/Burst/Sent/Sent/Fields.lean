@@ -184,6 +184,51 @@ theorem sent_cold_fields {B E : Type}
   · obtain ⟨h1, h2, h3, h4, _, marker, hold⟩ := sent_cold_tail_fields iR iM eR eM _ c' pl pm endSeq now h
     exact ⟨h1, h2, h3, h4, marker, hold⟩
 
+/-- The cold state of a send writes only the probe clock and the probe mark of the retry
+limits. -/
+theorem sent_cold_retrans {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {row sent : conn.Conn B E} {plan : output.Plan} {prevMax endSeq now : U64}
+    (run : output.Conn.sent_cold iR iM eR eM row plan prevMax endSeq now = ok sent) :
+    sent.incarnation.retrans = { row.incarnation.retrans with
+      probe_since := sent.incarnation.retrans.probe_since
+      probe_seen := sent.incarnation.retrans.probe_seen } := by
+  have tail {before : conn.Conn B E}
+      (ran : TcpEffect.SentColdTxRun iR iM eR eM before plan prevMax endSeq now sent) :
+      sent.incarnation.retrans = { before.incarnation.retrans with
+        probe_since := sent.incarnation.retrans.probe_since
+        probe_seen := sent.incarnation.retrans.probe_seen } := by
+    obtain @⟨self1, self2, _, _, zwp, ecn, _, _⟩ := ran
+    have marked : self1.incarnation.retrans = { before.incarnation.retrans with
+        probe_since := self1.incarnation.retrans.probe_since
+        probe_seen := self1.incarnation.retrans.probe_seen } := by
+      cases zwp with
+      | probe _ wrote =>
+        rw [TcpEffect.sent_zwp_eq] at wrote
+        obtain rfl := ok_inj wrote
+        unfold TcpEffect.sentZwpRow
+        split <;> rfl
+      | open_win _ => rfl
+    have kept : self2.incarnation.retrans = self1.incarnation.retrans := by
+      cases ecn with
+      | clear_cwr _ refreshed =>
+        obtain ⟨mask, stored, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM
+          { self1 with incarnation := { self1.incarnation with
+            ecn := { self1.incarnation.ecn with cwr_owed := false } } }
+        obtain rfl := ok_inj (stored.symm.trans refreshed)
+        rfl
+      | keep _ => rfl
+    change self2.incarnation.retrans = { before.incarnation.retrans with
+      probe_since := self2.incarnation.retrans.probe_since
+      probe_seen := self2.incarnation.retrans.probe_seen }
+    rw [kept]
+    exact marked
+  cases (TcpEffect.sent_cold_effect iR iM eR eM row plan prevMax endSeq now sent).mp run with
+  | iw_only _ _ _ => rfl
+  | iw_and_tx _ _ _ ran => have kept := tail ran; exact kept
+  | no_iw _ _ ran => have kept := tail ran; exact kept
+
 theorem sent_cold_count {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -238,21 +283,6 @@ theorem offered_syn_fields {B E : Type}
     c' = { c with incarnation.recv := c'.incarnation.recv } := by
   cases (TcpEffect.offered_syn_effect iR iM eR eM c f c').mp h with
   | offered => rfl
-
-theorem burst_fields_congr {B E : Type} (now : U64) (a b : conn.Conn B E)
-    (h1 : a.incarnation.probe_answered = b.incarnation.probe_answered) (h2 : a.reset = b.reset)
-    (h3 : a.incarnation.state = b.incarnation.state) (h4 : a.incarnation.cold_mask = b.incarnation.cold_mask)
-    (h5 : a.reopen = b.reopen) (h6 : a.incarnation.timers.time_wait = b.incarnation.timers.time_wait)
-    (h7 : a.incarnation.timers.idle = b.incarnation.timers.idle) (h8 : a.incarnation.timers.retransmit = b.incarnation.timers.retransmit)
-    (h9 : a.incarnation.timers.ack = b.incarnation.timers.ack) (h10 : a.incarnation.isn = b.incarnation.isn) (h11 : a.incarnation.send = b.incarnation.send)
-    (h12 : a.incarnation.resend = b.incarnation.resend) (h13 : a.incarnation.send_cold = b.incarnation.send_cold)
-    (h14 : a.incarnation.keep_alive_owed = b.incarnation.keep_alive_owed) (h15 : a.incarnation.ack_owed = b.incarnation.ack_owed)
-    (sameFarTimeWait : a.incarnation.tw_at_far = b.incarnation.tw_at_far) :
-    probeAnsBit a = probeAnsBit b ∧ tickingCount now a = tickingCount now b ∧
-    resetBit a = resetBit b ∧ rowSendProgress a = rowSendProgress b := by
-  refine ⟨by unfold probeAnsBit; rw [h1, h5], tickingCount_congr now h4 h3 sameFarTimeWait h6 h7 h8 h9 (by rw [h11]) (by rw [h11]),
-    by unfold resetBit; rw [h2], ?_⟩
-  unfold rowSendProgress synUnsentBit resendRank; simp only [h3, h4, h10, h11, h12, h13, h14, h15]
 
 /-- Step 3 of `output.Conn.sent`: the end of the sequence space the segment uses, and
 `Conn::after_fin_sent` for a FIN. -/

@@ -28,10 +28,14 @@ import TcpLayer.Lemmas.Timers.Retransmit.RetransmitTimeoutBackoffEstimate
 import TcpLayer.Lemmas.Timers.Rto.Rfc.SynRetryHistoryAfterBackoff
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
+import TcpLayer.Lemmas.Row.Recovery.ProbeTimer
+import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Due
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Facts
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.R2
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Stall
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Rfc.EcnHoldReleasedOk
+import TcpLayer.Lemmas.Timers.Tick.Probe.ExpiryEntries
+import TcpLayer.Lemmas.Timers.Tick.Probe.NotR2
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.OnTimeBackoffOfStep
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
@@ -94,16 +98,6 @@ variable {Bf Rn : Type}
   {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
   {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
 
-/-- The endpoint entries logged by `backoff_waiting_first` on a waiting deferred handoff:
-`.timerExpired now.val`, plus `.negativeAdvice now.val` when `RtoR1Due`, plus
-`.report now.val .excessiveRetransmission` when R1 is newly crossed with reports on. -/
-noncomputable def waitingBackoffEntries {B E : Type} (row : conn.Conn B E) (now : U64) :
-    List (Entry Msg) :=
-  let na : Bool := @decide (RtoR1Due row now) (Classical.propDecidable _)
-  let rep : Bool := na && !row.retrans.r1_advised &&
-    (match row.settings.reports with | .On => true | .Off => false)
-  rtoBackoffEntries now.val none false na rep
-
 /-- `TimerAuxCond .timerExpired` and full `Inc.Ok` / `NoPendingEndpointObligations` /
 `proto` preservation for `waitingBackoffEntries` on any waiting deferred handoff
 below R2. -/
@@ -115,7 +109,8 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hdef : row.retrans.first_handoff = .Deferred)
     (hr2s : row.retrans.r2_syn_ms = conn.r2SynMs)
-    (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
+    (hrec : RowRecovery row inc) (waits : TcpLayerTopTimersTickRow.WaitsAgree row inc)
+    (horig : DeferredOriginFacts row inc)
     (hretry_le : row.retrans.retry_since.val ≤ now.val)
     (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (hret : row.timers.retransmit.val ≤ now.val)
@@ -137,19 +132,36 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
   obtain ⟨_, hpos, _, _, hcntAfter⟩ :=
     deferred_rtoStallSince_and_count (now := now) hrm hft hntw hiss huna hdef hrec horig htr armed
   obtain ⟨hth1, _⟩ := deferred_thresholds_of_row hrm hft hiss huna hdef horig htr
-  have hcond : TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
-    refine ⟨unexpired, ?_, ?_⟩
+  have times := TcpLayerTopTimersTickEcnRfc.entries_time_le htimes
+  have stall (shut : Shut inc.agreed (entries inc.log)) := hrm.window_probe_sync.stall hft hntw shut
+  have hcond (net : Network) :
+      TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
+    refine ⟨unexpired, ?_, ?_, fun put => ?_⟩
     · intro y hy r2 hr2Th hr2Reach
       obtain rfl := Option.some.inj (hy.symm.trans hpos)
-      change probesAnswered inc.agreed inc.proto = true
-      cases hp : probesAnswered inc.agreed inc.proto with
-      | true => rfl
-      | false =>
-        exact (hnoR2 ((deferred_r2_iff hrm hft hntw hiss huna hdef hr2s hrec horig htr
-          hretry_le hprobe_le armed).mp ⟨r2, hr2Th, hr2Reach, hp⟩)).elim
+      exact (hnoR2 ((deferred_r2_iff hrm hft hntw hiss huna hdef hr2s hrec horig htr
+        hretry_le hprobe_le armed).mp ⟨r2, hr2Th, hr2Reach⟩)).elim
     · intro i x m _ hi ha heceF hmay hred c hc hcw hno
       exact hece i x m hi ha heceF hmay hred c hc hcw
         (fun j hj1 hj2 e' he' => by cases e' <;> exact hno j hj1 hj2 _ he')
+    · obtain ⟨probing, shut⟩ := TcpLayerTopRowRecovery.probing_of_put_off waits hntw put
+      obtain ⟨el, elapsed, due⟩ := r2Due_iff row now
+      exact TcpLayerTopTimersTickProbe.notR2_of_row (.inr ⟨rfl, put⟩) (stall shut)
+        (TcpEffect.zeroWindow_of_probing probing) huna.symm hrm.settings_sync.2.2.1
+        ⟨el, elapsed, Bool.eq_false_iff.mpr (hnoR2 ∘ due.mp)⟩
+  have hproto : (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).proto = inc.proto := by
+    change proj (entries (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).log) = inc.proto
+    rw [appendOwn_entries, entries_map_entry]
+    exact TcpLayerTopTimersRtoRfc.proj_rtoBackoffEntries _ _ _ _ _ _
+  cases put : probePutOff inc.agreed (entries inc.log) with
+  | true =>
+    obtain ⟨probing, shut⟩ := TcpLayerTopRowRecovery.probing_of_put_off waits hntw put
+    have logged := TcpLayerTopTimersTickProbe.expiryEntries_ok (.inr ⟨rfl, put⟩)
+      (.of_snoc .timerExpired (.inl rfl) ⟨net, hnet, hown, htr⟩ hrm.no_pending_obl times nofun hcond)
+      ((waits.window hntw).trans probing) (stall shut) (TcpEffect.zeroWindow_of_probing probing) huna.symm
+    rw [← waitingBackoffEntries_eq] at logged
+    exact ⟨logged.ok, logged.pending, hproto⟩
+  | false =>
   have hr1Cond : (@decide (RtoR1Due row now) (Classical.propDecidable _) &&
       !row.retrans.r1_advised &&
       match row.settings.reports with | .On => true | .Off => false) = true →
@@ -166,24 +178,18 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
       have h3 := hr1.2.1
       rw [hr1v, hcntAfter] at h3
       exact h3.trans (Nat.min_le_left _ _)
-    have hpaIff : (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
-        probesAnswered inc.agreed inc.proto = true := (hrm.alive_sync hft).2.2.1 hntw
-    have hnoPa : probesAnswered inc.agreed inc.proto = false := by
-      cases hp : probesAnswered inc.agreed inc.proto with
-      | false => rfl
-      | true =>
-        have ⟨hw0, hpy⟩ := hpaIff.mpr hp
-        by_cases hsyn : row.send.una = row.send.iss
-        · rw [hrm.syn_probe_unanswered hft hsyn] at hpy; cases hpy
-        · exact (hr1.2.2 ⟨hsyn, hw0, hpy⟩).elim
+    have hnoPa := probesAnswered_false_of_open hrm hft hntw fun shut => by
+      have begun : row.retrans.probe_since ≠ seq.FAR := (u64_lt_far_iff _).mp (by simpa [shut] using hr1.1)
+      exact nomatch put.symm.trans (hrec.put_off_of_begun hrm.window_probe_sync waits hft hntw
+        (TcpLayerTopRowRecovery.shut_of_zeroWindow hrm hft hntw hiss huna shut.1 shut.2) hdef begun)
     exact ⟨UInt32.ofNat row.send.una.val, 3, hpos, hth1, hge3, hnoPa⟩
   obtain ⟨htr', hno', _⟩ := TcpLayerTopTimersRtoRfc.rto_backoff_burst_rfc cfgOf secret net 0
     tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened now.val none false
     (@decide (RtoR1Due row now) (Classical.propDecidable _))
     (@decide (RtoR1Due row now) (Classical.propDecidable _) && !row.retrans.r1_advised &&
       match row.settings.reports with | .On => true | .Off => false)
-    htr hrm.no_pending_obl (TcpLayerTopTimersTickEcnRfc.entries_time_le htimes)
-    (fun h => by cases h) hcond (fun _ h => by cases h) hr1Cond
+    htr hrm.no_pending_obl times
+    (fun h => by cases h) (hcond net) (fun _ h => by cases h) hr1Cond
   have hlog : entries (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).log =
       entries inc.log ++ waitingBackoffEntries row now := by
     rw [appendOwn_entries, entries_map_entry]
@@ -197,10 +203,7 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
   · rw [hlog]; exact htr'.cookie_eq (TcpLayerCookie.any_isRebuilt_append fun e member => by
       obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; rfl).symm
   · rw [hlog]; exact (by exact_flag hno')
-  · change proj (entries (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).log) =
-      inc.proto
-    rw [hlog]
-    exact TcpLayerTopTimersRtoRfc.proj_rtoBackoffEntries _ _ _ _ _ _
+  · exact hproto
 
 /-- `rto_sync` after `backoff_waiting_first` on a waiting deferred handoff. -/
 theorem deferred_rto_sync_backoff {l l' : List (CallsEv Msg)} {nm : Nat}

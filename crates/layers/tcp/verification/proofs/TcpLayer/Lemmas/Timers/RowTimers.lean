@@ -245,7 +245,7 @@ theorem RowTimers.firstArm {row : conn.Conn B E} (h : RowTimers row) (retrans : 
     have utInfo : ∀ (hne : TcpEffect.userTimeoutAt set ≠ seq.FAR),
         row.settings.user_timeout_ms ≠ seq.FAR ∧
         HasFourTuple row.incarnation.state ∧
-        ¬ (row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧
+        ¬ (row.incarnation.send.window = 0#u64 ∧ TcpEffect.resendAnswered set = true ∧
           row.incarnation.send.una ≠ row.incarnation.send.iss) ∧
         (TcpEffect.undelivered set = true ∨
           (row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val)) ∧

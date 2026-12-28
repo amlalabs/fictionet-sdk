@@ -162,9 +162,10 @@ theorem waitsAgree_of_rowsInvPlus
     (slot : SlotSome mem s i r) (four : HasFourTuple r.state)
     (last : (cs (slotRecordId i r)).getLast? = some inc) :
     TcpLayerTopTimersTickRow.WaitsAgree r inc := by
-  obtain ⟨issUna, unaMax, flight, matched⟩ := rowMatchesInc_of_last rowsPlus.rows slot four last
+  obtain ⟨-, -, -, matched⟩ := rowMatchesInc_of_last rowsPlus.rows slot four last
   obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? last)
-  exact (rowsPlus.recovery slot last).waits matched four issUna unaMax flight trace
+  exact (rowsPlus.recovery slot last).waits matched four ((rowsPlus.rows.slot_wf i r slot).connected four)
+    (rowsPlus.reads slot last).fin_past_iss trace
 
 /-- An established protocol log cannot belong to a `SynSent` row. -/
 theorem not_synSent_of_established {Bf Rn : Type}
@@ -497,7 +498,7 @@ theorem rtoExpiryCount_after_timeout {Bf Rn : Type}
       omega
   have hpa_iff : (zeroWindowRegime inc.agreed (proj (entries inc.log)) &&
       probesAnswered inc.agreed (proj (entries inc.log))) =
-      (rtoZwp r && (match r.incarnation.probe_answered with | .Yes => true | .No => false)) := by
+      (rtoZwp r && TcpEffect.resendAnswered r) := by
     change (zeroWindowRegime inc.agreed inc.proto && probesAnswered inc.agreed inc.proto) = _
     rw [zeroWindowRegime_eq_rtoZwp hrm four noTw issUna outstanding]
     cases hz : rtoZwp r with
@@ -507,33 +508,23 @@ theorem rtoExpiryCount_after_timeout {Bf Rn : Type}
         unfold rtoZwp at hz
         simp only [Bool.and_eq_true, beq_iff_eq] at hz
         exact hz.2
-      have halive := (hrm.alive_sync four).2.2.1 noTw
-      cases hpa : r.incarnation.probe_answered with
-      | No =>
-        simp only [Bool.true_and]
-        cases hp : probesAnswered inc.agreed inc.proto
-        · rfl
-        · obtain ⟨_, hyes⟩ := halive.mpr hp
-          change r.incarnation.probe_answered = .Yes at hyes
-          rw [hpa] at hyes
-          cases hyes
-      | Yes =>
-        simp only [Bool.true_and]
-        exact halive.mp ⟨hw0, hpa⟩
+      have flight : r.send.max ≠ r.send.una := fun same => outstanding.ne (congrArg UScalar.val same).symm
+      rw [Bool.true_and, Bool.true_and, Bool.eq_iff_iff, TcpEffect.resendAnswered_iff, and_iff_left flight,
+        ← (hrm.alive_sync four).2.2.1 noTw]
+      exact and_iff_right hw0
   unfold rtoExpiryCount rtoCounts
   dsimp only
   rw [hzwp_eq]
   change (if (decide (rtoSince r < seq.FAR) &&
-      decide (¬ (rtoZwp r &&
-        match r.incarnation.probe_answered with | .Yes => true | .No => false) = true)) = true then
+      decide (¬ (rtoZwp r && TcpEffect.resendAnswered r) = true)) = true then
       core.num.U8.saturating_add r.retrans.retransmissions 1#u8
     else r.retrans.retransmissions).val = _
-  rw [hstall, hpa_iff]
+  rw [hstall, heo, Option.isSome_some, Bool.and_true, hpa_iff]
   by_cases hfar : rtoSince r = seq.FAR
   · simp [hfar, hbase]
   · have hlt : rtoSince r < seq.FAR := hsince_iff.mpr hfar
     simp only [hfar, ↓reduceIte, Option.isSome_some, Bool.true_and, decide_eq_true hlt]
-    cases hza : (rtoZwp r && match r.incarnation.probe_answered with | .Yes => true | .No => false) with
+    cases hza : (rtoZwp r && TcpEffect.resendAnswered r) with
     | true =>
       simp [hbase]
     | false =>

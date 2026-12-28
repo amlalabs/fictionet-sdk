@@ -1,4 +1,6 @@
 import Library
+import TcpLayer.Effect.Alive.IdleDue
+import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Effect.Arrive.CloseRow
 import TcpLayer.Effect.Arrive.ListenAgain
 import TcpLayer.Effect.Arrive.PassiveBackToListen
@@ -6,7 +8,7 @@ import TcpLayer.Effect.Conn.RefreshColdMask
 
 /-! # The state of a row that ends
 
-`close_row` leaves the row CLOSED, and `passive_back_to_listen` leaves it in LISTEN. The summary bits hold no state. -/
+`close_row` leaves the row CLOSED, as do the user timeout and unanswered keep-alives, and `passive_back_to_listen` leaves it in LISTEN. The summary bits hold no state. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
@@ -16,11 +18,23 @@ namespace TcpLayerLate
 
 variable {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-  {row out : conn.Conn B E}
+  {row out : conn.Conn B E} {now : U64}
 
 theorem closed_row (run : arrive.Conn.close_row iR iM eR eM row = ok out) : out.incarnation.state = .Closed := by
   rw [TcpEffect.close_row_eq] at run
   exact Library.ok_inj run ▸ rfl
+
+/-- The user timeout and the last unanswered keep-alive close the row. -/
+theorem closed_idle (run : alive.Conn.idle_due iR iM eR eM row now = ok (true, out)) : out.incarnation.state = .Closed := by
+  cases (TcpEffect.idle_due_effect iR iM eR eM _ now _).mp run with
+  | rearm _ _ _ _ arm | answered _ _ _ _ arm =>
+    cases arm with
+    | keepAliveClosed _ keep =>
+      cases (TcpEffect.keep_alive_due_effect iR iM eR eM _ now _).mp keep with
+      | abort _ _ _ delete =>
+        obtain ⟨_, _, _, _, _, _, close⟩ := (TcpEffect.delete_timed_out_effect iR iM eR eM _ _ _).mp delete
+        exact closed_row close
+  | close _ _ _ _ _ _ _ _ close => exact closed_row close
 
 theorem listening_row (run : arrive.Conn.passive_back_to_listen iR iM eR eM row = ok out) :
     out.incarnation.state = .Listen := by

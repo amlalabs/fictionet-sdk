@@ -41,9 +41,9 @@ private theorem allowed {ms t : Nat}
   refine ⟨?_, ?_, ?_⟩
   · intro i t' c _ at_
     rcases entry at_ with rfl | rfl | rfl | rfl | rfl | rfl <;> cases at_
-    exact Or.inr (Or.inl ⟨rfl, answered, ms, 5000, 0, setting, oldest, Or.inr counted, since, by omega⟩)
+    exact Or.inr (Or.inr (Or.inl ⟨rfl, answered, ms, 5000, 0, setting, oldest, Or.inr counted, since, by omega⟩))
   · intro i t' at_ expired
-    rcases entry at_ with rfl | rfl | rfl | rfl | rfl | rfl <;> cases at_
+    rcases at_ with at_ | at_ <;> rcases entry at_ with rfl | rfl | rfl | rfl | rfl | rfl <;> cases at_
     exact absurd (first.symm.trans expired) Bool.false_ne_true
   · intro i t' at_ _ _
     rcases entry at_ with rfl | rfl | rfl | rfl | rfl | rfl <;> cases at_

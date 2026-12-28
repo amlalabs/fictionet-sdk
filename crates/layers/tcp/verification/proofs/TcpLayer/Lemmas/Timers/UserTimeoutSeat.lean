@@ -36,8 +36,10 @@ theorem userTimeoutDeadline_seatedAt (una : row.send.una = row.send.iss) (next :
   have since : TcpEffect.undeliveredSince (seatedAt row start) = TcpEffect.undeliveredSince row :=
     (TcpEffect.undeliveredSince_of_syn rfl).trans (TcpEffect.undeliveredSince_of_syn una).symm
   unfold userTimeoutDeadline
-  rw [undelivered_seatedAt una max, since, left_, una]
-  simp only [beq_self_eq_true]
+  rw [undelivered_seatedAt una max, since, left_, una,
+    TcpEffect.probing_of_una_le_iss (row := seatedAt row start) le_rfl,
+    TcpEffect.probing_of_una_le_iss (row := row) (congrArg UScalar.val una).le]
+  simp only [beq_self_eq_true, Bool.true_eq_false, and_false, ↓reduceIte]
   rfl
 
 end TcpLayerTopInv

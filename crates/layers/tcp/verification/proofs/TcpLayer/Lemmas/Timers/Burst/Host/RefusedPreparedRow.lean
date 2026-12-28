@@ -25,7 +25,9 @@ import TcpLayer.Lemmas.Timers.Burst.ClearDeferredBurstLt
 import TcpLayer.Lemmas.Timers.Burst.UnsentChosenRetryBurstLt
 import TcpLayer.Lemmas.Timers.Burst.Host.RetransmitTimeoutPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Host.PreparedRowReadyPathMss
+import TcpLayer.Lemmas.Timers.Burst.Host.PreparedSend
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
@@ -63,15 +65,16 @@ theorem prepared_sent_row_progress {B E : Type}
     {law : PoolProofs.Lawful eR eM} {row after : conn.Conn B E}
     {built : output.Built} {len : Usize} {clock : U64}
     (ready : PreparedRowReady bR bM eR eM row built len)
-    (armed : QuietClocks row)
+    (send : PreparedSend clock row built.plan)
     (sent : output.Conn.sent bR bM eR eM (rowAtClock clock row) built clock = ok after)
     (post : TcpLayerTopTimersRowEmit.SentCorePreserved (rowAtClock clock row) after ∧
       TcpLayerTopTimersRowEmit.SentFlightPost law bR bM (rowAtClock clock row) after built.plan) :
     RowRetryProgress clock row after := by
-  have progress := sent_row_progress bR bM eR eM clock (rowAtClock clock row) after built
-    (lt_of_le_of_lt ready.next_max ready.max_lt) ready.max_lt ready.iss_una ready.iss_next
-    ready.next_max ready.una_max ready.rto_ge ready.ka_ms_ok ready.ut_ms_ok ready.idle_ok ⟨armed.handoff, armed.probe⟩
-    (ready.plan_facts.at_clock clock) (fun hst hfin => ready.syn_received_no_fin hst hfin) sent
+  have progress := sent_row_progress (c := rowAtClock clock row) ready.max_lt ready.iss_una ready.next_max
+    ready.una_max ready.rto_ge send.cap ready.ut_ms_ok ready.live
+    (congrArg UScalar.val (rowAtClock_now send.clock)).le ready.idle_ok
+    ⟨send.clocks.handoff, send.clocks.clock, send.clocks.probes⟩ (ready.plan_facts.at_clock clock) send.starts
+    ready.acked ready.syn_received_no_fin sent
   cases progress with
   | ordinary less => exact .ordinary less
   | pathRepair otherWork repair =>
@@ -102,7 +105,7 @@ theorem refused_prepared_row
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built len)
-    (armed : QuietClocks old)
+    (send : PreparedSend (effNow s now) old s.built.plan)
     (committed : ∀ next,
       output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -118,7 +121,7 @@ theorem refused_prepared_row
       refine ⟨?_, sent_next_le_max _ _ _ _ (effNow s now)
         (rowAtClock (effNow s now) old)
         next s.built ready.next_max sent⟩
-      cases prepared_sent_row_progress ready armed sent (committed next sent) with
+      cases prepared_sent_row_progress ready send sent (committed next sent) with
       | ordinary less => exact .ordinary less
       | repair work mss shrinks => exact .repair work mss shrinks) run
 

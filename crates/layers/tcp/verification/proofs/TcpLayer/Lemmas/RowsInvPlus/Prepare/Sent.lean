@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tail
 import TcpLayer.Effect.Arrive.Offered
 import TcpLayer.Effect.Arrive.OfferedSyn
 import FictionetLayerTcp
@@ -236,25 +237,8 @@ theorem sent_preserves_path_and_cmss {B E : Type}
           c.incarnation.send.max endSeq now (hs6_p.2.2.2 htxt0) hsc0
         exact ⟨p1.trans hs6_p.1, p2.trans hs6_p.2.1,
           hs6_p.2.2.1.imp (p3.trans ·) (by rw [p3]; exact ·)⟩
-    let preserves (final : conn.Conn B E) : Prop :=
-      final.incarnation.send_cold.path_mss = c.incarnation.send_cold.path_mss ∧
-        final.incarnation.congestion.mss = c.incarnation.congestion.mss ∧
-        (final.reopen = c.reopen ∨ final.reopen.from_tw = false)
-    match htail with
-    | .mk (self8 := self8) (self9 := self9) (arm_idle_run := harm_idle) (settle_run := hsettle) .. =>
-      have hs8_p : preserves self8 := by
-        cases harm_idle with
-        | off _ => exact hs7_p
-        | on _ harm =>
-          obtain ⟨_, _, _, _, harm', _⟩ := TcpLayerTopHandshakeConnSpecs.arm_idle_spec bR bM eR eM _
-          obtain rfl := ok_inj (harm.symm.trans harm')
-          exact hs7_p
-      have hs9_p : preserves self9 := by
-        cases hsettle with
-        | unchanged _ => exact hs8_p
-        | settle _ _ => exact hs8_p
-      dsimp only [TcpEffect.sentFinalRow]
-      split <;> exact hs9_p
+    rw [TcpLayerTopTimersBurstSent.sent_tail_frame htail]
+    exact hs7_p
 
 end RowEmitAndUnsentPlus
 

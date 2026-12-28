@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanNewTxFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.RoomNewTx
+import TcpLayer.Effect.Output.PlanAsk
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
@@ -69,13 +70,14 @@ private theorem plan_new_tx_flag_facts {B E : Type}
       pl.flags.val.testBit 4 = true := by
     intro mss ts_room epHolds out ht heq
     match ht with
-    | .persist_probe .. =>
+    | .persist_text .. =>
       obtain rfl := output.Planned.Segment.inj heq
       exact ⟨or_bit2_false ack_bit2_false psh_bit2_false, or_bit_false ack_bit1_false psh_bit1_false,
         (fun _ => rfl), (fun hb _ _ => by rw [or_bit_false ack_bit0_false psh_bit0_false] at hb; cases hb),
         or_bit_true_left ack_bit4_true⟩
-    | .keep_alive .. =>
+    | .ask (ask_ok := hk) .. =>
       obtain rfl := output.Planned.Segment.inj heq
+      rw [(TcpEffect.plan_ask_some bR bM eR eM hk).2.2.2]
       exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
         (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
     | .ack _ _ _ ho =>

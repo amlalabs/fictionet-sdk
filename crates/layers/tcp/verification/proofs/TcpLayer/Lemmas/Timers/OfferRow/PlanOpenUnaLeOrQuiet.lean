@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.OfferRow.SentOctetsNilOfSentNewZero
+import TcpLayer.Lemmas.Timers.Plan.HeldFits
 import TcpLayer.Lemmas.Timers.Plan.PlanNeNothingOfUnsentPos
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import CoreProofs.Lemmas.Loop.For
@@ -25,6 +26,7 @@ import TcpLayer.Effect.Output.Options
 import TcpLayer.Effect.Output.WindowField
 import TcpLayer.Effect.Output.PlanNewTx
 import TcpLayer.Effect.Output.PlanEcnHold
+import TcpLayer.Effect.Output.PlanAsk
 import TcpLayer.Effect.Output.PlanLimitedTransmit
 import TcpLayer.Effect.Output.PlanNewCold
 import TcpLayer.Effect.Output.PlanNewInitial
@@ -335,6 +337,16 @@ theorem window_field_total (lwB : PoolProofs.Lawful bR bM)
     obtain ⟨mn, hmn, _⟩ := TcpEffect.min64_exists w 65535#u64
     exact ⟨_, (TcpEffect.window_field_effect bR bM eR eM row flags _).mpr (.syn hsyn hw hmn)⟩
 
+/-- The empty ACK `plan_ask` plans (a closed window's probe or a keep-alive) is quiet:
+SND.NXT - 1 with nothing outstanding. -/
+private theorem plan_ask_quietAt (r : conn.Conn B E) (plan : output.Plan)
+    (h : output.Conn.plan_ask bR bM eR eM r = ok (some plan)) : QuietAt r plan := by
+  obtain ⟨hmu, hseq, htext, hflags⟩ := TcpEffect.plan_ask_some bR bM eR eM h
+  obtain ⟨s, t, f⟩ := plan
+  dsimp only at hseq htext hflags
+  subst htext hflags
+  exact ⟨ack_not_occupies, Or.inr ⟨hseq, hmu, fun _ => TcpEffect.plan_ask_due bR bM eR eM h⟩, rfl⟩
+
 private theorem plan_new_tx_una_le_or_quiet (r : conn.Conn B E) (u : U64) (counted : Bool) (plan : output.Plan)
     (hle : r.incarnation.send.una.val ≤ r.incarnation.send.next.val)
     (h : output.Conn.plan_new_tx bR bM eR eM r u counted = ok (.Segment plan)) :
@@ -350,15 +362,9 @@ private theorem plan_new_tx_una_le_or_quiet (r : conn.Conn B E) (u : U64) (count
         have e := output.Planned.Segment.inj heq0; subst e
         exact Or.inl ⟨hle, Or.inl (Nat.le_refl _),
           Or.inr (by simp only [arrive.ACK_eq, arrive.FIN_eq, arrive.SYN_eq]; decide)⟩
-      | .keep_alive (ka_guard := hka) (ka_seq := hi) .. =>
+      | .ask (ask_ok := hk) .. =>
         have e := output.Planned.Segment.inj heq0; subst e
-        have hka' : (((match r.incarnation.keep_alive_owed with | .No => false | .Owed => true) &&
-            (r.incarnation.send.max = r.incarnation.send.una)) && (¬ r.incarnation.ack_owed)) = true := by
-          unfold TcpEffect.ecnHoldKeepAliveGuard at hka
-          cases hko : r.incarnation.keep_alive_owed <;> cases hao : r.incarnation.ack_owed <;>
-            simp only [hko, hao, decide_false, decide_true, Bool.false_and, Bool.true_and,
-              Bool.not_false, Bool.not_true] at hka ⊢ <;> exact hka
-        exact Or.inr (ka_quietAt r _ hi hka')
+        exact Or.inr (plan_ask_quietAt bR bM eR eM r _ hk)
       | .ack (ack_ok := ho) .. =>
         have e := output.Planned.Segment.inj heq0; subst e
         exact Or.inr (plan_ack_quietAt bR bM eR eM r _ ho)
@@ -375,15 +381,12 @@ private theorem plan_new_tx_una_le_or_quiet (r : conn.Conn B E) (u : U64) (count
       out = .Segment plan → UnaLeHot r plan ∨ QuietAt r plan := by
     intro mss tsRoom epHolds out run heq
     match run with
-    | .persist_probe (fits := fits) .. =>
+    | .persist_text (fits := fits) (fits_pos := hfp) .. =>
       have e := output.Planned.Segment.inj heq; subst e
-      split
-      · rename_i hfp
-        exact Or.inl ⟨hle, Or.inl (Nat.le_refl _), Or.inl (by have : 0 < fits.val := hfp; exact this)⟩
-      · exact Or.inl ⟨hle, Or.inl (Nat.le_refl _), Or.inl Nat.one_pos⟩
-    | .keep_alive (ka_guard := hka) (ka_seq := hi) .. =>
+      exact Or.inl ⟨hle, Or.inl (Nat.le_refl _), Or.inl (by have : 0 < fits.val := hfp; exact this)⟩
+    | .ask (ask_ok := hk) .. =>
       have e := output.Planned.Segment.inj heq; subst e
-      exact Or.inr (ka_quietAt r _ hi hka)
+      exact Or.inr (plan_ask_quietAt bR bM eR eM r _ hk)
     | .ack (ack_ok := ho) .. =>
       have e := output.Planned.Segment.inj heq; subst e
       exact Or.inr (plan_ack_quietAt bR bM eR eM r _ ho)
@@ -444,12 +447,12 @@ private theorem plan_new_cold_una_le_or_quiet (r : conn.Conn B E) (u : U64) (pla
         | .cold_tx (tx_ok := htx) .. =>
           rw [heq0] at htx
           exact plan_new_tx_una_le_or_quiet bR bM eR eM r u true plan hle htx
-        | .hot_pos (text := txt) (text_ok := htxt) .. =>
+        | .hot_pos (clear := hot) (text := txt) (text_ok := htxt) .. =>
           rw [heq0] at htxt
-          exact plan_new_text_una_le_or_quiet bR bM eR eM r u txt plan hle htxt
-        | .hot_zero (text_ok := htxt) .. =>
+          exact plan_new_text_una_le_or_quiet bR bM eR eM r u txt plan hot hle htxt
+        | .hot_zero (clear := hot) (text_ok := htxt) .. =>
           rw [heq0] at htxt
-          exact plan_new_text_una_le_or_quiet bR bM eR eM r u 0#u64 plan hle htxt
+          exact plan_new_text_una_le_or_quiet bR bM eR eM r u 0#u64 plan hot hle htxt
       exact goInit _ ((TcpEffect.plan_new_initial_effect bR bM eR eM r u _).mp hi) rfl
     | .tx (tx_ok := htx) .. =>
       rw [heq] at htx
@@ -470,12 +473,12 @@ private theorem plan_no_resend_una_le_or_quiet (r : conn.Conn B E) (plan : outpu
     | .cold (unsent := u) (cold_ok := hcold) .. =>
       rw [heq] at hcold
       exact plan_new_cold_una_le_or_quiet bR bM eR eM r u plan hle hcold
-    | .warm_zero (text_ok := htxt) .. =>
+    | .warm_zero (not_cold := hot) (text_ok := htxt) .. =>
       rw [heq] at htxt
-      exact plan_new_text_una_le_or_quiet bR bM eR eM r 0#u64 0#u64 plan hle htxt
-    | .warm_pos (unsent := u) (text := txt) (text_ok := htxt) .. =>
+      exact plan_new_text_una_le_or_quiet bR bM eR eM r 0#u64 0#u64 plan (TcpLayerTopTimersPlan.cold_tx_clear hot) hle htxt
+    | .warm_pos (unsent := u) (text := txt) (not_cold := hot) (text_ok := htxt) .. =>
       rw [heq] at htxt
-      exact plan_new_text_una_le_or_quiet bR bM eR eM r u txt plan hle htxt
+      exact plan_new_text_una_le_or_quiet bR bM eR eM r u txt plan (TcpLayerTopTimersPlan.cold_tx_clear hot) hle htxt
   exact go _ ((TcpEffect.plan_no_resend_effect bR bM eR eM r _).mp h) rfl
 
 theorem plan_open_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)

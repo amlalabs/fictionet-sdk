@@ -123,8 +123,7 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
         have : row.send.una.val = row.send.max.val := by rw [hUnaIss, hMaxIss]
         omega
       unacked_retransmit_armed := fun _ _ hlt => (Nat.lt_irrefl start.val hlt).elim
-      zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl rd, fun _ => Or.inl rd⟩
-      window_waits := fun _ active => .of_opening active.2.2 (.inr hState)
+      window_waits := fun inc active => .of_opening active.2.2 (.inr hState) (h.window_waits inc (hback inc active)).opening
       fin_queued_progress := fun _ _ _ => Or.inl rd
       fin_queued_ready := fun _ _ _ _ _ _ => .inl rd
       text_kept := fun _ _ => .of_ready rd
@@ -176,6 +175,31 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ## 5. Retransmission-denied no-ACK fallback (`slotInv_denied_no_ack`) -/
 
+/-- A denied send that stops a persist timer which has run out leaves the wake time at the earliest timer. -/
+theorem settled_of_denied {row : conn.Conn Bf Rn} {clk wake : U64}
+    (settled : row.timers.wake.val = min row.timers.retransmit.val (min row.timers.ack.val
+      (min row.timers.time_wait.val (min row.timers.persist.val row.timers.idle.val))))
+    (whenReached : row.timers.persist.val ≤ clk.val ∧ row.timers.persist.val < seq.FAR.val →
+      wake.val = min row.timers.retransmit.val
+        (min row.timers.ack.val (min row.timers.time_wait.val (min seq.FAR.val row.timers.idle.val))))
+    (whenNotReached : ¬ (row.timers.persist.val ≤ clk.val ∧ row.timers.persist.val < seq.FAR.val) →
+      wake = row.timers.wake) :
+    wake.val = min row.timers.retransmit.val (min row.timers.ack.val (min row.timers.time_wait.val
+      (min (if row.timers.persist.val ≤ clk.val ∧ row.timers.persist.val < seq.FAR.val then seq.FAR
+        else row.timers.persist).val row.timers.idle.val))) := by
+  by_cases hit : row.timers.persist.val ≤ clk.val ∧ row.timers.persist.val < seq.FAR.val
+  · simpa [hit] using whenReached hit
+  · simpa only [hit, ↓reduceIte, whenNotReached hit] using settled
+
+/-- What R2 keeps from going again waits, though the row owes nothing. -/
+theorem resendKept_denied {row : conn.Conn Bf Rn} {inc : Inc Msg} {clk persist wake : U64} (kept : ResendKept row inc clk)
+    (blocked : TcpLayerTopStreamResendGate.R2Blocked row clk) :
+    ResendKept { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } inc clk :=
+  have held := Or.inr (blocked.frame rfl rfl rfl rfl)
+  .of_owed ⟨fun _ _ _ _ => held, fun _ _ => held⟩
+    (kept.back.imp_right fun back => ⟨back.next, back.out, back.rxt, back.stamps, back.probe⟩)
+    ⟨kept.stamps.come, kept.stamps.over⟩
+
 /-- Clearing `owes` and any reached `persist` deadline after a denied
 retransmission with no owed ACK preserves `SlotInv`. Outside SYN-SENT a reply the
 log still owes is the <SYN,ACK> of a repeated passive SYN, alone in the queue
@@ -184,8 +208,8 @@ SYN is exempt from the limit or goes with an ACK (`firstSynAckOwed`,
 `TcpLayerTopRowReads.SynAckAckOwed`), and no <SYN,ACK> is owed after our FIN
 (`beforeFin`). The row then holds the retry: `SynAckHeld`, the second alternative
 of `owed_conn_replies` (ruling O).
-`active_open_syn_due` and `zwp_armed` need no premise: the retransmit timer that
-stays armed over the flight discharges them. -/
+`active_open_syn_due` needs no premise: the retransmit timer that
+stays armed over the flight discharges it. -/
 theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -231,30 +255,23 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
           persist := if reached then seq.FAR else row.timers.persist,
           wake := wake } } := by
   dsimp only
-  let reached : Prop := row.timers.persist.val ≤ clk.val ∧ row.timers.persist.val < seq.FAR.val
+  have settled := settled_of_denied h.timers_wake_eq whenReached whenNotReached
+  have timer : (if row.timers.persist.val ≤ clk.val ∧ row.timers.persist.val < seq.FAR.val then seq.FAR
+      else row.timers.persist) = row.timers.persist ∨
+      (if row.timers.persist.val ≤ clk.val ∧ row.timers.persist.val < seq.FAR.val then seq.FAR
+        else row.timers.persist) = seq.FAR := by
+    split
+    · exact .inr rfl
+    · exact .inl rfl
+  generalize (if row.timers.persist.val ≤ clk.val ∧ row.timers.persist.val < seq.FAR.val then seq.FAR
+    else row.timers.persist) = persist at rmiKeep settled timer ⊢
   let after : conn.Conn Bf Rn :=
-    { row with
-      owes := false,
-      incarnation.timers := { row.timers with
-        persist := if reached then seq.FAR else row.timers.persist,
-        wake := wake } }
+    { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }
   have notClosed := TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four
   have notListen := TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four
   have hback : ∀ inc, ActiveAt deviceMtu laws cs l i after inc → ActiveAt deviceMtu laws cs l i row inc := fun inc ha =>
     TcpLayerTopTimersTickCalmIdle.activeAt_back' h ha rfl rfl
-  have persistKept : after.timers.persist ≠ seq.FAR → after.timers.persist = row.timers.persist := by
-    intro finite
-    dsimp only [after] at finite ⊢
-    by_cases hit : reached
-    · simp only [ite_eq_left hit] at finite; exact (finite rfl).elim
-    · simp only [ite_eq_right hit]
-  have settled : after.timers.wake.val = min after.timers.retransmit.val
-      (min after.timers.ack.val (min after.timers.time_wait.val
-        (min after.timers.persist.val after.timers.idle.val))) := by
-    dsimp only [after]
-    by_cases hit : reached
-    · simpa [hit] using whenReached hit
-    · simpa only [hit, ↓reduceIte, whenNotReached hit] using h.timers_wake_eq
+  have persistKept : after.timers.persist ≠ seq.FAR → after.timers.persist = row.timers.persist := timer.resolve_right
   have retransmitProgress {inc : Inc Msg} (live : ActiveAt deviceMtu laws cs l i row inc) :
       RowReadyOrDeferred after ∨ row.timers.retransmit ≠ seq.FAR ∨
         RtoProgressClock after clk := by
@@ -265,9 +282,9 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
           (Nat.ne_of_lt unaLtMax) (congrArg UScalar.val (live.2.2.tw_una_max tw))
         exact Or.inr (Or.inr (h.row_ecn_hold_clock.rto_progress four notTw hhold far))
       · exact Or.inr (Or.inl far)
-  refine
+  exact
     { h with
-      slot_wf := ?_
+      slot_wf := slotWf_held mem h.slot_wf notClosed notListen rmiKeep
       reopen_saved_sync := fun inc ha => h.reopen_saved_sync inc (hback inc ha)
       rto_floor := fun inc ha => h.rto_floor inc (hback inc ha)
       persist_floor := fun inc ha finite => by
@@ -381,38 +398,17 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
         · exact Or.inl a
         · exact Or.inr (Or.inl b)
         · exact Or.inr (Or.inr d)
-      zwp_armed := fun inc _ ha _ buffered => by
-        exact ⟨fun _ => (retransmitProgress (hback inc ha)).imp id
-            (fun armed => Or.inr (armed.imp (fun r => ⟨unaLtMax, r⟩) id)),
-          fun _ => retransmitProgress (hback inc ha)⟩
       window_waits := fun inc ha =>
         .of_flight (hback inc ha).2.2 four (h.slot_wf.connected four) unaLtMax
+          fun opens => timer.elim (·.trans ((h.window_waits inc (hback inc ha)).opening opens)) id
       fin_queued_progress := fun _ _ _ => Or.inr (Or.inl unaLtMax)
       fin_queued_ready := fun _ _ _ hsame _ _ => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
       text_kept := fun _ _ => .of_flight (fun hsame => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim)
       resend_kept := fun inc ha =>
-        have held := Or.inr (blocked.frame rfl rfl rfl rfl)
-        have kept := h.resend_kept inc (hback inc ha)
-        .of_owed ⟨fun _ _ _ _ => held, fun _ _ => held⟩
-          (kept.back.imp_right fun back => ⟨back.next, back.out, back.rxt, back.stamps, back.probe⟩)
-          ⟨kept.stamps.come, kept.stamps.over⟩
+        resendKept_denied (h.resend_kept inc (hback inc ha)) blocked
       unsent_progress := fun _ _ _ _ _ hsame => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
       pending_reset_tracked := fun reset => (reset noReset).elim
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
-  have h1 := h.slot_wf.recv_ring
-  have h2 := h.slot_wf.send_ring
-  have bounds := h.slot_wf.connected
-  refine { h.slot_wf with
-      closed := fun hc => (notClosed hc).elim
-      listener := fun hl => (notListen hl).elim
-      connected := ?_ }
-  intro ft
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
-    a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
-    inc, last, matched, generation⟩ := bounds ft
-  exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
-    a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
-    inc, last, rmiKeep inc matched, generation⟩
 
 #print axioms slotInv_seat_syn_iss
 #print axioms slotInv_denied_no_ack

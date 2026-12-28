@@ -21,7 +21,7 @@ theorem waitedFrom_of_plan_nothing (sound : TcpTop.RowSound row) (owes : row.owe
     (noReset : row.reset = .None) (nothing : planOf mem row = ok .Nothing) (since : U64) :
     TcpEffect.waitedFrom row since = row := by
   unfold TcpEffect.waitedFrom
-  rcases TcpEffect.waitTimersFrom_cases row since with same | ⟨-, past, waits, -⟩
+  rcases TcpEffect.waitTimersFrom_cases row since with same | ⟨-, -, -, past, waits, -⟩
   · rw [same]
   · have opened := sound.waits.opened (fun closed => sound.waits.closed closed (.inl owes) noReset) past
       ((TcpLayerTopTimersWaits.waitsWith_iff (TcpEffect.unsent_val row)).mp waits)

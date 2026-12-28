@@ -42,7 +42,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
-open TcpLayerTopTimersBurstSent (sat_add_val timerReached_of_not timerReached_far timerReached_sat_add_pos)
+open TcpLayerTopTimersBurstSent (sat_add_val timerReached_of_not timerReached_sat_add_pos)
 
 namespace TcpLayerTopTimersBurstRows
 
@@ -63,7 +63,10 @@ theorem close_row_ticking_zero {B E : Type}
   refine ⟨?_, ?_, ?_, hcm0, by rw [hrow1], by rw [hrow1]⟩
   · rw [hrow1]; unfold probeAnsBit; simp only [hftw, Bool.false_eq_true, ↓reduceIte]
     cases row.reopen.from_tw <;> simp
-  · rw [hrow1] at hcm0 ⊢; unfold tickingCount; simp [hcm0, conn.Timers.NONE_eq, timerReached_far, liveCount]
+  · unfold tickingCount
+    rw [probeWork_of_no_tuple (by rw [hrow1]; exact id)]
+    rw [hrow1] at hcm0 ⊢
+    simp [hcm0, conn.Timers.NONE_eq, timerReached_far, liveCount]
   · rw [hrow1]; rfl
 
 end TcpLayerTopTimersBurstRows

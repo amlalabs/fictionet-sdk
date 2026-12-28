@@ -42,8 +42,8 @@ theorem rto_retransmit_weight {B E : Type}
     (by rw [hm_eq]; exact hmin) expire
   have pos := rto_ms_pos iR iM eR eM _ _ floor rtoMs
   have retry := reachedAt_sat_add_pos now _ pos
-  refine ⟨?_, fun hs hi hst hm => ?_⟩
-  swap
+  refine ⟨?_, fun hs => ⟨fun hi hst hm => ?_, fun syn => ?_⟩⟩
+  rotate_left
   · exfalso
     have e1 : row.incarnation.isn = .Due := (keep fun y => y.incarnation.isn).symm.trans hi
     have e2 : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived := by
@@ -54,8 +54,11 @@ theorem rto_retransmit_weight {B E : Type}
     have e3 : row.incarnation.send.max = row.incarnation.send.iss :=
       ((keep fun y => y.incarnation.send.max).symm.trans hm).trans
         (keep fun y => y.incarnation.send.iss)
-    obtain ⟨hu, _⟩ := hs e1 e2 e3
+    obtain ⟨hu, _⟩ := hs.unsent e1 e2 e3
     exact outstanding (e3.trans hu.symm)
+  · exact ((keep fun y => y.incarnation.send.una).trans
+      (hs.received ((keep fun y => y.incarnation.state).symm.trans syn))).trans
+        (keep fun y => y.incarnation.send.iss).symm
   refine weight_le_retx_drop (keep fun y => y.incarnation.state)
     (keep fun y => y.incarnation.timers.time_wait) (keep fun y => y.incarnation.tw_at_far)
     (le_of_eq (keep probeAnsBit)) (le_of_eq (keep resetBit))
@@ -65,8 +68,9 @@ theorem rto_retransmit_weight {B E : Type}
     (keep fun y => y.incarnation.send.una) ?_ (keep fun y => y.incarnation.send.max)
     (keep fun y => y.incarnation.send.iss) (keep fun y => y.incarnation.isn)
     (keep fun y => y.send_buffer) ?_
-    (keep fun y => y.flight.retry_end) (keep fun y => y.incarnation.ack_owed)
-    (keep fun y => y.incarnation.keep_alive_owed) retry hreach
+    (keep fun y => y.flight.retry_end) outstanding (keep fun y => y.incarnation.ack_owed)
+    (keep fun y => y.incarnation.timers.ack)
+    retry hreach
   · show TcpLayerRetransmitTimeout.nextFrom _ x = _
     unfold TcpLayerRetransmitTimeout.nextFrom
     split

@@ -182,13 +182,13 @@ theorem synRecv_nonProcess_step_plus
     TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel_of_cursor (nx := row.send.next) (hs'_ck := hs'_ck) (hs'_am := hs'_am)
       (hs'_dev := hs'_dev) (hdrop_ack := fun drop _ sent flag => hnoFlag drop sent flag) (persisted := .of_eq rfl)
       (wakes := (·.of_frame))
-      (started := fun _ _ acked => absurd (congrArg UScalar.val syn).symm acked.ne)
+      (started := fun _ _ _ _ acked => absurd (congrArg UScalar.val syn).symm acked.ne)
       hrel hR hRows hNB hDue hslot hft (by rw [hsr]; nofun) (.inl hph_ne) hcs_nm hmatch0 hact
       (.inl ⟨rfl, fun answered => ⟨ordinary answered, hreply_ack answered⟩⟩) hnc hq hxt hb hfits
       hretRoute hdispatch hchallenge hrecv hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn
       hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (.of_refusal refusal rfl hsr quiet hpeers)
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun _ => .inl rfl)
       ((TcpLayerRowTimers.RowTimers.of_inv hNB hslot).kept rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
         rfl rfl rfl hle hdef' howes_mono)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl

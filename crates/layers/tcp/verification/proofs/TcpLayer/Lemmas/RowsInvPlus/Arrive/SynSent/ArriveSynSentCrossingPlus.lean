@@ -49,7 +49,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Crossing.ProcRow.CrossingNative
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Recv
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row.Ok.CrossingHrow
-import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row.Ok.CrossingProbeAt
+import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row.Ok.CrossingRowMatchesInc
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
 import TcpLayer.Lemmas.Handshake.SynSent.Drop.Step.PhaseSynSentOfRow
@@ -454,7 +454,7 @@ theorem arrive_synSent_crossing_taken_plus
         fun on => TcpLayerTopHandshakeSynSentFirstValues.stamped_of_agree hagree stampsEq tsHead (stampsAfter ▸ on)) (x := x) (m := m)
       baseRel reads rows notBefore due slot state list matched
       clock.symm reading readsAfter clockAtMax rfl rfl rfl rfl rfl rfl rfl rfl rfl count other
-      atRow genAfter endsAfter stateAfter (by rw [nowAfter]) (TcpEffect.arrive_syn_sent_timer arrival una bound.una_le_next bound.next_le_max).at_now deferredAfter
+      atRow genAfter endsAfter stateAfter (by rw [nowAfter]) (TcpEffect.arrive_syn_sent_timer arrival state una bound.una_le_next bound.next_le_max).at_now deferredAfter
       reportsAfter adviceAfter rowClauses hrecStep
       (TcpLayerTopHandshakeSynSentCrossingRetry.crossing_retry noAck noRst synSet room positive
         shiftBound state arrival (rows.slot_wf at_ row slot).flight una maxBound matched

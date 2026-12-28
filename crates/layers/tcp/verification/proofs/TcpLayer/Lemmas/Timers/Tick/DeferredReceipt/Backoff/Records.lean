@@ -141,7 +141,6 @@ theorem deferred_backoff_rowRecords
     (probeSeen : row1.retrans.probe_seen = row.retrans.probe_seen)
     (probeSince : row1.retrans.probe_since = row.retrans.probe_since)
     (count : row1.retrans.retransmissions = rtoExpiryCount row)
-    (probeAt : row1.retrans.probe_at = row.retrans.probe_at)
     (estimate : (RttProofs.tcp row1.rtt).estimate = (RttProofs.tcp row.rtt).estimate)
     (lastSend : row1.incarnation.last_send = row.incarnation.last_send)
     (doubled : row1.rtt.rto.val = min 60000 (2 * row.rtt.rto.val))
@@ -202,9 +201,10 @@ theorem deferred_backoff_rowRecords
             apply (TcpLayerTopTimersTickDeferredReceipt.u64_lt_far_iff _).mpr
             intro far
             exact armed (hrec0.una_since_far hft (Or.inr hdef) far)
-          refine hrec0.r1.rto_with (now := now) (cong := none) (cr := false) hm hft hntw
+          refine hrec0.r1.rto_with (now := now) (cong := none) (cr := false) hm hft
             (fun _ => hft) (Or.inr hdef) hpos0 finite (by rw [hwf.send]) (by rw [hwf.send])
-            (by rw [hwf.send]) hwf.probe_answered probeSince (by rw [hwf.settings]) count hcount
+            (by rw [hwf.send]) (TcpEffect.resendAnswered_frame hwf.probe_answered hwf.send) probeSince
+            (by rw [hwf.settings]) count hcount
             advised (fun _ => ?_) hag
             (by rw [hent0, TcpLayerTopRowRecovery.backoff_shape]) hna hrep
           rw [hwf.congestion, hwf.send]
@@ -301,11 +301,10 @@ theorem deferred_backoff_rowRecords
                 TcpLayerTopRowRecovery.append_quiet_of_snoc _
                   (TcpLayerTopRowRecovery.deferredRtoOrigin_snoc_quiet inc.agreed) _ _ hq,
                 deferredRtoOrigin_snoc_timer] at ho
-              refine Or.inl ?_
               rw [hwf.send, probeSince]
-              exact (hrec0.deferred_origin hft).probe hft huna hdef armed o ho
+              exact (hrec0.deferred_origin hft).idle_probe_sync hft huna hdef o ho
             idle_probe_far := (hrec0.deferred_origin hft).idle_probe_far.of_send (fun _ => hft)
-              hwf.send (by rw [handoff, hdef]) probeSince }
+              hwf.send probeSince }
         timer_start := .of_timeout hag hent0 (by rw [hpos0]; rfl) (hm.rto_sync hft).2.2 doubled set_
           (fun _ => by rw [since]; exact retryLe)
         hold_start := hrec0.hold_start.of_timeout hag hent0
@@ -345,7 +344,6 @@ theorem deferred_backoff_rowRecords
           | exact handoff
           | exact hwf.challenge
           | exact probeSeen
-          | exact probeAt
           | exact _isn
           | exact g_ecn_ece
           | (show row1.incarnation.resend = row.incarnation.resend
@@ -434,9 +432,10 @@ theorem deferred_backoff_rowRecords
       · rcases hwf.timers_ack_cases with h | h
         · exact h
         · exact h.trans a0
-      · rcases hwf.timers_persist_cases with ⟨h, _⟩ | h
+      · rcases hwf.timers_persist_cases with ⟨h, _⟩ | h | ⟨_, first⟩
         · exact h
         · exact h.trans p0
+        · exact absurd p0 first.runs
     case fast_recover_lt_ru =>
       -- SND.UNA = SND.MAX: fast recovery would have SND.UNA <= recover (`fast_una_le`) and
       -- recover + 1 <= SND.MAX (`newreno_sync`); SYN-SENT and SYN-RECEIVED have none
@@ -487,8 +486,7 @@ theorem deferred_backoff_rowRecords
     case cwnd_floor =>
       exact TcpLayerTopRowReads.cwndFloor_of_kept hrd0.cwnd_floor (fun f => hwf.state ▸ f)
         (by rw [hwf.congestion]) (by rw [hwf.congestion]) (by rw [hwf.congestion])
-        (by rw [hwf.congestion]) (congrArg (·.una) hwf.send) (congrArg (·.iss) hwf.send)
-        hwf.probe_at
+        (by rw [hwf.congestion])
     case syn_sent_timeout =>
       intro hs ht hu
       rw [hwf.congestion] at ht ⊢

@@ -100,7 +100,6 @@ open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   AwaitedFresh SynRecvMaxLe)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
@@ -182,7 +181,6 @@ private theorem tick_rto_extra_preserved
     row.retrans.probe_seen = r.retrans.probe_seen ∧
     row.retrans.first_handoff = r.retrans.first_handoff ∧
     row.send_cold.largest_flight_segment = r.send_cold.largest_flight_segment ∧
-    row.retrans.probe_at = r.retrans.probe_at ∧
     row.send_cold.first_syn_ack = r.send_cold.first_syn_ack := by
   have hI_extra : rowI.send = r.send ∧ rowI.congestion = r.congestion ∧
       rowI.rtt_config = r.rtt_config ∧ rowI.rtt = r.rtt ∧
@@ -217,7 +215,7 @@ private theorem tick_rto_extra_preserved
         rowI.retrans.probe_since else rowI.retrans.retry_since).val < seq.FAR.val ∧
       conn.R1_RETRANSMISSIONS.val ≤ (TcpLayerTopTimersTickRto.rtoExpiryCount rowI).val ∧
       ¬ (rowI.send.una ≠ rowI.send.iss ∧ rowI.send.window = 0#u64 ∧
-          rowI.incarnation.probe_answered = conn.Answered.Yes)
+          TcpEffect.resendAnswered rowI = true)
   have hrto_fields :
       rtoOut.incarnation.last_send = rowI.incarnation.last_send ∧
       rtoOut.send_cold.path_mss = rowI.send_cold.path_mss ∧
@@ -225,7 +223,6 @@ private theorem tick_rto_extra_preserved
       rtoOut.retrans.probe_seen = rowI.retrans.probe_seen ∧
       rtoOut.retrans.first_handoff = rowI.retrans.first_handoff ∧
       rtoOut.send_cold.largest_flight_segment = rowI.send_cold.largest_flight_segment ∧
-      rtoOut.retrans.probe_at = rowI.retrans.probe_at ∧
       rtoOut.send_cold.first_syn_ack = rowI.send_cold.first_syn_ack := by
     have hho_simp : ∀ r : conn.Conn Bf Rn,
         TcpLayerTopTimersTickRto.halfOpenArmed r = TcpEffect.armed r ∨
@@ -237,22 +234,21 @@ private theorem tick_rto_extra_preserved
       dsimp only [r1Cond] at ht
       simp only [ht, ↓reduceIte]
       rcases hho_simp _ with hho | hho <;> rw [hho] <;>
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · have hf : r1Cond = False := eq_false hr1
       dsimp only [r1Cond] at hf
       simp only [hf, ↓reduceIte]
       rcases hho_simp _ with hho | hho <;> rw [hho] <;>
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   exact ⟨by rw [hrow_eq, hr2_rto]; exact hrto_fields.1.trans hI_extra.2.2.2.2.1,
     by rw [hrow_eq, hr2_rto]; exact hrto_fields.2.1.trans (congrArg (·.path_mss) hI_extra.2.2.2.2.2.1),
     by rw [hrow_eq, hr2_rto]; exact hrto_fields.2.2.1.trans (congrArg (·.crossing) hI_extra.2.2.2.2.2.1),
     by rw [hrow_eq, hr2_rto]; exact hrto_fields.2.2.2.1.trans (congrArg (·.probe_seen) hI_extra.2.2.2.2.2.2),
     by rw [hrow_eq, hr2_rto]; exact hrto_fields.2.2.2.2.1.trans (congrArg (·.first_handoff) hI_extra.2.2.2.2.2.2),
     (by rw [hrow_eq, hr2_rto]; exact hrto_fields.2.2.2.2.2.1.trans (congrArg (·.largest_flight_segment) hI_extra.2.2.2.2.2.1)),
-    (by rw [hrow_eq, hr2_rto]; exact hrto_fields.2.2.2.2.2.2.1.trans (congrArg (·.probe_at) hI_extra.2.2.2.2.2.2)),
     (by
       rw [hrow_eq, hr2_rto]
-      exact hrto_fields.2.2.2.2.2.2.2.trans (congrArg (·.first_syn_ack) hI_extra.2.2.2.2.2.1))⟩
+      exact hrto_fields.2.2.2.2.2.2.trans (congrArg (·.first_syn_ack) hI_extra.2.2.2.2.2.1))⟩
 
 /-- `RowsInvPlus` upgrade of `TickBackoffOut`. -/
 def TickBackoffOutPlus (laws : TcpStorageLaws mem) (config : memory.Config)
@@ -348,8 +344,8 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
   have afterRange : TcpLayerTopTimersTickRtoOk.TimerResentRange row after :=
     TcpLayerTopTimersTickRtoOk.timer_resent_range_backoff range
       (kept .sendUna (by decide)) (kept .sendMax (by decide)) loss.1 s.clock.val
-      (TcpLayerTopTimersTickRtoCond.rtoCong inc r row.congestion)
-      (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto)
+      (TcpLayerTopTimersTickRtoCond.rtoCong inc row.congestion)
+      (ectEver inc.proto)
       (TcpLayerTopTimersTickRtoCond.rtoR1Hit r s.clock)
       (TcpLayerTopTimersTickRtoCond.rtoR1Report r s.clock)
   have named : nm ∈ names (toHostLog l) := matched.in_names
@@ -374,8 +370,8 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
     intro opened
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, prior⟩ := matched.cong_sync four opened
     exact TcpLayerTopTimersTickRtoRmiLog.rowAvoidanceHistory_backoff r row inc s.clock.val
-      (TcpLayerTopTimersTickRtoCond.rtoCong inc r row.congestion)
-      (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto)
+      (TcpLayerTopTimersTickRtoCond.rtoCong inc row.congestion)
+      (ectEver inc.proto)
       (TcpLayerTopTimersTickRtoCond.rtoR1Hit r s.clock)
       (TcpLayerTopTimersTickRtoCond.rtoR1Report r s.clock)
       prior.2.1 (kept .sendUna (by decide)) (kept .sendMax (by decide)) congestion.2.2.2.2.1
@@ -409,7 +405,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
     (fun _ far => branch.retransmit_due.2.ne (congrArg UScalar.val (((rows.2.records i r present).last inc latest).1.una_since_far four (.inl branch.outstanding) far)))
     run reportFlags adviceFlags step matchAfter
   have logEq : after.proto = TcpLayerTopTimersTickRtoRmiQuiet.cwOpt
-      (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) s.clock.val inc.proto := by
+      (ectEver inc.proto) s.clock.val inc.proto := by
     change proj (entries (TcpLayerTopFrame.Inc.appendOwn inc
       ((TcpLayerTopTimersTickRtoCond.rtoEntries inc r row.congestion s.clock).map Ev.entry)).log) = _
     rw [TcpLayerTopFrame.appendOwn_entries,
@@ -458,11 +454,10 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       (stillReopen := fun _ => fields.reopen_eq)
       (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)
       (way := TcpLayerTopTimersTickCloseLog.closeEvs_oneWay TcpLayerTopTimersTickRtoRmiLog.backoff_oneWay)
-      (hdtw := fun _ _ _ _ le => ⟨fun _ => le.trans_lt (backoffRun.effects.later rel.clock_inv.clock_lt_far),
-        .of_ne (by
+      (hdtw := fun _ _ _ _ le => backoffRun.effects.timersPast rel.clock_inv.clock_lt_far le branch.outstanding (by
         rw [state]; intro htw
         exact (Nat.ne_of_lt branch.retransmit_due.2)
-          (congrArg UScalar.val (matched.tw_retransmit_clear htw)))⟩)
+          (congrArg UScalar.val (matched.tw_retransmit_clear htw))))
       rel present update
       TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
       fields.generation_eq (kept .ends (by decide)) (kept .bound (by decide)) (Or.inl fields.reset_eq)
@@ -506,7 +501,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       (fun _ found _ _ sameEv => by
         obtain ⟨x, _, rfl⟩ := List.mem_map.1 found
         cases x <;> simp [TcpLayerTopTimersTickCloseLog.closeEv] at sameEv)).2.2
-  obtain ⟨hrow_ls, hrow_pmss, hrow_cross, hrow_pseen, hrow_fh, hrow_lfs, hrow_pat, hrow_fsa⟩ :=
+  obtain ⟨hrow_ls, hrow_pmss, hrow_cross, hrow_pseen, hrow_fh, hrow_lfs, hrow_fsa⟩ :=
     tick_rto_extra_preserved hk hrto_run hrow_eq branch.outstanding (span_of_room flight) cwWf.1
       slot.rtt_min_floor.2 cfgValid rttBounded rtoLo rtoHi branch.r2_not_hit
   have hout_eo : earliestOutstanding inc.agreed inc.proto = some (UInt32.ofNat r.send.una.val) := by
@@ -569,9 +564,9 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       omega
     -- Decompose `es = .timerExpired s.clock.val :: tail` where `∀ e ∈ tail, RowRecovery.Quiet e`.
     let tail : List (Entry Msg) :=
-      (match TcpLayerTopTimersTickRtoCond.rtoCong inc r row.congestion with
+      (match TcpLayerTopTimersTickRtoCond.rtoCong inc row.congestion with
        | some c => [Entry.congestion s.clock.val c] | none => []) ++
-      (if !TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto then
+      (if ectEver inc.proto then
          [Entry.wire (.cwndReduced s.clock.val)] else []) ++
       (if TcpLayerTopTimersTickRtoCond.rtoR1Hit r s.clock then
          [Entry.negativeAdvice s.clock.val] else []) ++
@@ -579,15 +574,15 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
          [Entry.report s.clock.val .excessiveRetransmission] else [])
     have hes_eq : es = Entry.timerExpired s.clock.val :: tail := by
       dsimp only [es, TcpLayerTopTimersTickRtoCond.rtoEntries, tail]
-      cases TcpLayerTopTimersTickRtoCond.rtoCong inc r row.congestion <;>
-        cases (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) <;>
+      cases TcpLayerTopTimersTickRtoCond.rtoCong inc row.congestion <;>
+        cases ectEver inc.proto <;>
         cases TcpLayerTopTimersTickRtoCond.rtoR1Hit r s.clock <;>
         cases TcpLayerTopTimersTickRtoCond.rtoR1Report r s.clock <;> rfl
     have htail_quiet : ∀ e ∈ tail, TcpLayerTopRowRecovery.Quiet e := by
       intro e he
       simp only [tail, List.mem_append] at he
       rcases he with ((h1 | h2) | h3) | h4
-      · cases hrc : TcpLayerTopTimersTickRtoCond.rtoCong inc r row.congestion <;> simp [hrc] at h1
+      · cases hrc : TcpLayerTopTimersTickRtoCond.rtoCong inc row.congestion <;> simp [hrc] at h1
         subst h1; exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
       · split at h2 <;> simp at h2
         subst h2; exact ⟨Or.inr ⟨s.clock.val, rfl⟩, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
@@ -685,7 +680,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       refine TcpLayerTopRowReads.RowReads.frame hrd0 (TcpLayerTopTimersTickRtoShape.backoffChangedParts)
         kept
         ([.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist, .resend, .timerResent, .limitedCredit])
-        (by xparts_by [hrow_fh, fields.challenge_eq, hrow_pseen, ecn.1, hrow_pat, hrow_fsa])
+        (by xparts_by [hrow_fh, fields.challenge_eq, hrow_pseen, ecn.1, hrow_fsa])
         (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
         (fun o ho => by
           -- the backoff appends at most one `cwndReduced`: a quiet, non-closing event
@@ -694,7 +689,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           case reduction => exact absurd ho (by decide)
           all_goals
             have hp := logEq
-            cases cw : (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto)
+            cases cw : ectEver inc.proto
             · rw [cw] at hp
               exact TcpLayerTopRowReads.RObs.kept_of_proto hafter_ag hp _ (by decide)
             · rw [cw] at hp
@@ -707,16 +702,9 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       case timer_resend_cursor =>
         exact fun _ t => TcpLayerTopTimersTickRtoOk.timer_resend_cursor_backoff slot branch run t
       case iss_guard =>
-        cases hp : TcpLayerTopTimersTickRtoShape.rtoProbe r with
-        | false =>
-          exact TcpLayerTopRowReads.issGuard_of_max ecn.2.1
-            (Nat.le_of_eq (by simp [ecn.2.2.2, hp, hisMax]))
-            (by rw [hisUna, hisMax]; exact branch.outstanding)
-        | true =>
-          intro _ hu
-          have hisIss : row.send.iss = r.send.iss := kept .sendIss (by decide)
-          rw [hisUna, hisIss] at hu
-          simp [TcpLayerTopTimersTickRtoShape.rtoProbe, hu] at hp
+        exact TcpLayerTopRowReads.issGuard_of_max ecn.2.1
+          (Nat.le_of_eq (by rw [ecn.2.2.2, hisMax]))
+          (by rw [hisUna, hisMax]; exact branch.outstanding)
       case syn_sent =>
         have hold_ss := hrd0.syn_sent
         intro hss
@@ -806,16 +794,11 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         exact fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.le_largest congestion
           (o four).1 (o four).2 cwWf.1 (span_of_room flight)
       case cwnd_floor =>
-        -- the RTO keeps ssthresh and cwnd at least SMSS (`backoff_floor`), SND.UNA and the probe
+        -- the RTO keeps ssthresh at least SMSS and sets cwnd to SMSS (`backoff_floor`)
         intro _
-        obtain ⟨ss0, cw0, ord0⟩ := hrd0.cwnd_floor four
-        obtain ⟨s1, c1⟩ := TcpLayerTopCongFloor.backoff_floor congestion ss0 cw0
-          (TcpLayerTopCongFloor.fast_una_lt_max hrec0 hrd0 four
-            (Nat.lt_of_le_of_lt issUna branch.outstanding))
-        exact ⟨s1, fun _ => c1, by
-          rw [hrow_pat, show row.send.una = r.send.una from kept .sendUna (by decide),
-            show row.send.iss = r.send.iss from kept .sendIss (by decide)]
-          exact ord0⟩
+        obtain ⟨ss0, -⟩ := hrd0.cwnd_floor four
+        obtain ⟨s1, c1⟩ := TcpLayerTopCongFloor.backoff_floor congestion ss0
+        exact ⟨s1, fun _ => c1⟩
       case syn_sent_timeout =>
         -- RFC 5681 section 3.1 / RFC 6298 section 5.5: the RTO at SND.UNA = ISS sets one SMSS
         intro _ _ hu
@@ -832,7 +815,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         (by rw [kept .agreed (by decide)])
         (fun cfg => by
           rw [logEq]
-          cases (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) with
+          cases ectEver inc.proto with
           | false => rfl
           | true =>
             exact TcpLayerTopRowPath.pathLimit_append_quiet _ inc.proto [.cwndReduced s.clock.val]

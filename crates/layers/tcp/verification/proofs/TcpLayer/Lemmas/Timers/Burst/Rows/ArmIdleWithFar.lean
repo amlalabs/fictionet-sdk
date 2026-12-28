@@ -49,7 +49,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
-open TcpLayerTopTimersBurstSent (sat_add_val timerReached_of_not timerReached_far timerReached_sat_add_pos)
+open TcpLayerTopTimersBurstSent (sat_add_val timerReached_of_not timerReached_sat_add_pos)
 
 namespace TcpLayerTopTimersBurstRows
 

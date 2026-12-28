@@ -32,7 +32,7 @@ private theorem written {reply : Owed} {left : Tcp M Bf Rn Rw Ow}
   split
   · exact TcpLayerTopRowsInvPlusHost.tcpTopInvPlus_of_same_rows_same_hostLog kept
       (kept.toRel.with_cookie_sent_at (some left.clock)) rfl (fun _ _ => Iff.rfl) rfl le_rfl
-      (fun _ _ => id) id
+      (fun _ _ => id) id (kept := fun _ => id)
   · exact kept
 
 /-- `emit` writes the chosen reply. -/

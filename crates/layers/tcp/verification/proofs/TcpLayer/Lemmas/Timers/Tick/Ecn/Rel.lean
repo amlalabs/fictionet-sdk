@@ -30,14 +30,18 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Bridges.UnaEqNxtCongClean
 import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
+import TcpLayer.Lemmas.Timers.Tick.Row.TimeoutAhead
 import TcpLayer.Lemmas.Timers.Tick.Calm.Tail.SlotInvTickTail
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Rfc.EcnHoldReleasedOk
+import TcpLayer.Lemmas.Timers.Tick.Ecn.Main
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Shape.TickEcnShape
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Slot
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Frame.Log
 import TcpLayer.Lemmas.Timers.Tick.Host.TickLoopDone
 import TcpLayer.Lemmas.Timers.Tick.LogParts
+import TcpLayer.Lemmas.Timers.Tick.Probe.Host
+import TcpLayer.Lemmas.Timers.Tick.Rel.Bumped
 import TcpLayer.Lemmas.Timers.Tick.Now
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
@@ -80,6 +84,8 @@ open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickCalmIdle
 open TcpLayerTopTimersTickCalmTail
 open TcpLayerTopTimersTickEcnShape
+open TcpLayerTopTimersTickEcnMain (EcnReleased tick_ecn_main)
+open TcpLayerTopTimersTickProbe (written)
 open TcpLayerTopTimersTickRelOut
 open TcpLayerTopRecoverable (extendLast csSnoc)
 open TcpLayerScoreboard (ok_inj)
@@ -101,13 +107,14 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **An ECN timer-hold release keeps `TcpTopRel`.** Slot `at_` holds `row`; the
-arrival tick runs `Conn::tick` at the host clock `now` in the branch
-`TickEcnRelease`. The host after the write-back and the raised flags meets
-`TcpTopRel` with the log grown by own events `es` at `now`: `[.timerExpired now]` of
+arrival tick runs at the host clock `now` in the branch `TickEcnRelease`, and `main` is the
+row its main step leaves (`EcnReleased`; the probe step follows, `ProbeStep`). The host with
+`main` written back and its flags raised meets `TcpTopRel` with the log grown by own events
+`es` at `now`: `[.timerExpired now]` of
 the row's record outside TIME-WAIT, nothing in TIME-WAIT. The row keeps its
 generation, four-tuple and state. -/
 theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
+    {h : List LayerEv} {at_ : Usize} {row main : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
@@ -117,16 +124,15 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hbr : TickEcnRelease row now)
-    (noHandoff : row.retrans.first_handoff = .None)
     (noRetry : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
       earliestRtoPosition inc.agreed (entries inc.log) = none)
     (hguard : TcpLayerTopRowReads.IssGuard row) (hfinPast : TcpLayerTopRowReads.FinPastIss row)
-    (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (released : EcnReleased mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { row with now := if now > row.now then now else row.now } now = ok row1) :
-    let after := raiseFlags row1 { s with rows := back (some row1) }
+      { row with now := if now > row.now then now else row.now } main now) :
+    let after := written s back main
     (∃ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
       (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val ∧
@@ -141,14 +147,14 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           ((row.state = .TimeWait ∧ cs' (slotRecordId at_ row) = pre ++ [inc]) ∨
           (row.state ≠ .TimeWait ∧ cs' (slotRecordId at_ row) =
             pre ++ [extendLast inc (.entry (.timerExpired now.val))])))) ∧
-    row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = row.state := by
+    main.generation = row.generation ∧ main.ends = row.ends ∧ main.state = row.state := by
   set bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   set bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   set eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
   set eM := mem.coreconvertAsMutSelf_RunsSliceRunInst
   set row0 : conn.Conn Bf Rn := { row with now := if now > row.now then now else row.now }
     with hrow0
-  have hup := slotUpdate_raise (laws := laws) (row1 := row1) hmut
+  have hup := slotUpdate_raise (laws := laws) (row1 := main) hmut
   have hle : row.now.val ≤ row0.now.val := by
     change row.now.val ≤ (if now > row.now then now else row.now).val
     split
@@ -163,9 +169,9 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   have hle0 : row0.now.val ≤ now.val := by rw [← hnow]; exact hclk
   have hnc : now.val ≤ s.clock.val := by rw [hnow]
   have hold0 := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows oldNotBefore oldDue hslot
-  obtain ⟨hft, rowI, r2, a', at', pt', wt', hk, hr2, hack_s, hpers, hwt, hrow1⟩ :=
-    tick_ecn_shape bR bM eR eM (slotInv_now_bump hold0 hle hclk) hnow.symm
-      (hbr.with_now row0.now) noHandoff hrun
+  have hft := hbr.four hold0
+  have probePast (at_) (past : ProbePast at_ row) : ProbePast at_ main := released.probePast past
+  obtain ⟨rowI, r2, a', at', pt', wt', hk, hr2, hack_s, hpers, hwt, hrow1⟩ := released
   have keptIdleFields := idleKept_fields hk
   obtain ⟨mask, hm, hbit⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
     { rowI with
@@ -187,13 +193,13 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
     rw [hr2eq]
     exact hbit.trans (show (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val) = _ by rw [keptIdleFields.cold_mask])
-  have g1 : row1.state = row.state := by rw [hrow1]; exact k1
-  have g2 : row1.generation = row.generation := by rw [hrow1]; exact k2
-  have g3 : row1.ends = row.ends := by rw [hrow1]; exact k3
-  have g4 : row1.bound = row.bound := by rw [hrow1]; exact k4
-  have g5 : row1.reset = row.reset := by rw [hrow1]; exact k5
-  have g6 : row1.reports = row.reports := by rw [hrow1]; exact k6
-  have gbit : (row1.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+  have g1 : main.state = row.state := by rw [hrow1]; exact k1
+  have g2 : main.generation = row.generation := by rw [hrow1]; exact k2
+  have g3 : main.ends = row.ends := by rw [hrow1]; exact k3
+  have g4 : main.bound = row.bound := by rw [hrow1]; exact k4
+  have g5 : main.reset = row.reset := by rw [hrow1]; exact k5
+  have g6 : main.reports = row.reports := by rw [hrow1]; exact k6
+  have gbit : (main.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by rw [hrow1]; exact kbit
   have hftI : HasFourTuple rowI.state := by rw [keptIdleFields.state]; exact hft
   have hid : slotRecordId at_ rowI = slotRecordId at_ row := by unfold slotRecordId; rw [keptIdleFields.generation]
@@ -252,7 +258,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     refine ⟨[e0], by simpa only [hnow] using atClock,
       timerMade_of_closeEvs (nm := nm) (p := p) (E := [.timerExpired now.val]) own, ?_⟩
     have hntwI : rowI.state ≠ .TimeWait := by rw [keptIdleFields.state]; exact htw
-    let installed : Tcp M Bf Rn Rw Ow := raiseFlags row1 { s with rows := back (some row1) }
+    let installed : Tcp M Bf Rn Rw Ow := raiseFlags main { s with rows := back (some main) }
     let timing (records : Nat → List (Inc Msg)) : Prop :=
       (TcpTopRel mem laws config key cookieKey deviceMtu installed (l ++ [e0]) h →
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
@@ -267,7 +273,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         exact ⟨timed framed.1 postReads postRows, framed.1,
           chosen, postReads, postRows, postNotBefore, postDue, otherRecords,
           pre0, inc0, lastOld, Or.inr ⟨htw, lastNew⟩⟩)
-      (TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (row := row) (row' := row1)
+      (TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (row := row) (row' := main)
       (es := [e0]) (xs := [x0]) (recordsFit := timing)
       (timer := ⟨rfl, fun _ => hft⟩)
       (stillReopen := fun _ => by rw [hrow1, hr2eq]; exact keptIdleFields.reopen)
@@ -277,8 +283,8 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         obtain same := List.mem_singleton.mp member
         obtain rfl := (HostEv.conn.inj same).2
         cases impossible)
-      (hdtw := fun _ _ _ _ le => ⟨fun _ => by
-        rw [hrow1, hr2eq]; exact le.trans_lt hRel.clock_inv.clock_lt_far, .of_ne (by rw [g1]; exact htw)⟩)
+      (hdtw := fun _ dtw _ _ le => ⟨fun _ => by
+        rw [hrow1, hr2eq]; exact le.trans_lt hRel.clock_inv.clock_lt_far, .of_ne (by rw [g1]; exact htw), probePast _ dtw.probe⟩)
       hRel hslot hup
       raiseFlags_ro raiseFlags_ao g2 g3 g4 (Or.inl g5) (ne_closed_of_ft hft) (Or.inl g1)
       (fun _ hb => ⟨ne_closed_of_ft hft, by rw [← gbit]; exact hb⟩)
@@ -296,7 +302,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         rw [pendingReportsFrom_append, hprs, Option.bind_some]
         rfl
       · intro n r
-        have hrp : rowPendingReports row1 = rowPendingReports row := by
+        have hrp : rowPendingReports main = rowPendingReports row := by
           unfold rowPendingReports; rw [g6]
         rw [hrp]
         constructor
@@ -309,7 +315,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           · exact (hmem r).2 hr
     · -- the pending flag
       obtain ⟨_, _, _, hp2, _⟩ := hRel.host_queue.pending_reports_match
-      have hrp : rowPendingReports row1 = rowPendingReports row := by
+      have hrp : rowPendingReports main = rowPendingReports row := by
         unfold rowPendingReports; rw [g6]
       rw [g6, hrp]
       exact hp2 at_ row hslot
@@ -334,7 +340,8 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         noRetry inc (by rw [hcs]; simp)
       obtain ⟨hok', hno'⟩ :=
         TcpLayerTopTimersTickEcnRfc.ecn_release_ok hmI hftI hntwI
-          noRetryI hretI hok hevt
+          noRetryI ((TcpLayerTopTimersTickRow.TimeoutAhead.of_slot hold hft hbr.idle_kept.1
+            hbr.idle_kept.2.1).probes hm hft htw) hretI hok hevt
       have hpair : inc.pair = p := (hmI.pair_eq hftI).symm.trans (by rw [keptIdleFields.ends])
       set inc' := extendLast inc (.entry (.timerExpired now.val)) with hinc'
       have hpr : inc'.proto = inc.proto := TcpLayerTopTimersTickEcnRfc.proto_extendLast_timer inc now.val
@@ -386,13 +393,14 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         (hguard ((hRows.syn_una_iss_sync at_ row hslot hft).2 start) start).1
       have hC := (TcpLayerTopTimersTickEcnSlot.slotInv_ecn_release (es := [e0])
         (cs' := csSnoc cs nm pre inc (.entry (.timerExpired now.val))) (inc := inc) (inc' := inc')
-        bR bM eR eM hB hftI hunaI (by rw [keptIdleFields.send]; exact past) keptIdleFields.owes (Or.inl rfl) hr2 hw (by rw [hid]; exact hcs)
+        bR bM eR eM hB hftI hunaI
+        (by rw [keptIdleFields.ecn]; exact hbr.timer_held) (by rw [keptIdleFields.send]; exact past) keptIdleFields.owes (Or.inl rfl) hr2 hw (by rw [hid]; exact hcs)
         (by rw [hid]; simp [csSnoc, hinc']) rfl hpr
         (TcpLayerTopTimersTickEcnRfc.entries_extendLast inc (.timerExpired now.val)) trivial rowClock.le
-        (hretI.1.trans rowClock.ge) (by exact_flag hno')
+        ⟨hretI.1.trans rowClock.ge, hretI.2⟩ (by exact_flag hno')
         (fun mask' heq => by rw [hid]; exact hrm2 mask' heq w)).1
       have hT := slotInv_tick_tail hC (show HasFourTuple r2.state by rw [k1]; exact hft) k9
-        (tick_ack_cases hack_s) hpers hwt
+        (tick_ack_cases hack_s) (hpers.imp_right .inl) hwt
       refine ⟨csSnoc cs nm pre inc (.entry (.timerExpired now.val)), inc', hR',
         fun n hn => by unfold csSnoc; exact ite_eq_right hn, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · refine ⟨pre, inc, hcs, ?_, rfl, rfl, rfl, rfl⟩
@@ -407,7 +415,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       · rw [hpr]
         exact hRows.all_syns_ws nm hnm inc hinc_mem
       · have hT1 : SlotInv laws config key cookieKey deviceMtu (csSnoc cs nm pre inc (.entry (.timerExpired now.val)))
-            (l ++ [e0]) s.clock s.reports_owed s.advice_owed at_ row1 := by
+            (l ++ [e0]) s.clock s.reports_owed s.advice_owed at_ main := by
           rw [hrow1]; exact hT
         exact slotInv_host hT1 hup.clock raiseFlags_ro raiseFlags_ao
       · intro hc
@@ -422,7 +430,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         let postCs := csSnoc cs nm pre inc (.entry (.timerExpired now.val))
         have changed :
             TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s installed cs postCs l [e0]
-              s.clock.val at_ row row1 pre inc inc' := by
+              s.clock.val at_ row main pre inc inc' := by
           refine
             { slot := hslot, at_row := hup.at_row, count := hup.count, other := hup.other,
               generation_eq := g2, cs_nm := hcs, cs'_nm := ?_, cs'_other := ?_,
@@ -446,97 +454,8 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
             simp [e0])
         simpa only [hnow] using timed.2.2
 
-/-- The ECN release case of the arrival tick, with the exact slot write-back. -/
-theorem tick_row_out_ecn_release_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64} {closed : Bool}
-    {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
-    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (oldNotBefore : NotBeforeInv deviceMtu mem laws s cs l) (oldDue : DueInv deviceMtu mem laws s cs l)
-    (clock : s.clock = now) (slot : SlotSome mem s at_ row)
-    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
-    (release : TickEcnRelease row now)
-    (noHandoff : row.retrans.first_handoff = .None)
-    (noRetry : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
-      earliestRtoPosition inc.agreed (entries inc.log) = none)
-    (hguard : TcpLayerTopRowReads.IssGuard row) (hfinPast : TcpLayerTopRowReads.FinPastIss row)
-    (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := if now > row.now then now else row.now }
-      now = ok row1)
-    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
-    ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
-      (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
-      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val ∧ TickFrame mem s s' at_ ∧
-      ∃ cs',
-        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-          (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
-        RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
-        NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es) ∧
-        (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
-        row1.generation = row.generation ∧ SlotSome mem s' at_ row1 ∧
-        (∃ pre inc, cs (slotRecordId at_ row) = pre ++ [inc] ∧
-          ((row.state = .TimeWait ∧ cs' (slotRecordId at_ row) = pre ++ [inc]) ∨
-          (row.state ≠ .TimeWait ∧ cs' (slotRecordId at_ row) =
-            pre ++ [extendLast inc (.entry (.timerExpired now.val))]))) := by
-  obtain ⟨⟨es, atNow, own, timed, kept, cs', reads, rows, notBefore, due, off, lastLog⟩, gen, _,
-      state⟩ :=
-    tick_row_ecn_release_rel_with_last rel hR hRows oldNotBefore oldDue clock slot read release noHandoff noRetry hguard hfinPast run
-  have step : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
-    simpa [TickRun, release.wake_due] using run
-  have result := tick_row_out_of_due slot read (Or.inl release.wake_due) step (Or.inl state)
-    ⟨es, kept, atNow, own_of_timerMade own⟩ tick
-  rw [tick_row_for_take_spec mem s at_ now row row1 back read step] at tick
-  obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj tick)
-  have hup := slotUpdate_raise (laws := laws) (row1 := row1) read
-  exact ⟨result, es, kept, atNow, own, timed, tickFrame_of_slotUpdate hup rfl rfl,
-    cs', reads, rows, notBefore, due, off, gen, (slot_cases hup slot at_ row1).2 (Or.inl ⟨rfl, rfl⟩),
-    lastLog⟩
-
-theorem tick_row_out_ecn_release_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64} {closed : Bool}
-    {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
-    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (oldNotBefore : NotBeforeInv deviceMtu mem laws s cs l) (oldDue : DueInv deviceMtu mem laws s cs l)
-    (clock : s.clock = now) (slot : SlotSome mem s at_ row)
-    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
-    (release : TickEcnRelease row now)
-    (noHandoff : row.retrans.first_handoff = .None)
-    (noRetry : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
-      earliestRtoPosition inc.agreed (entries inc.log) = none)
-    (hguard : TcpLayerTopRowReads.IssGuard row) (hfinPast : TcpLayerTopRowReads.FinPastIss row)
-    (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := if now > row.now then now else row.now }
-      now = ok row1)
-    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
-    ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
-      (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
-      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val ∧ TickFrame mem s s' at_ ∧
-      ∃ cs',
-        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-          (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
-        RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
-        NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es) ∧
-        ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
-  obtain ⟨out, es, kept, atNow, own, timed, frame, cs', reads, rows, notBefore, due, off, _⟩ :=
-    tick_row_out_ecn_release_with_last rel hR hRows oldNotBefore oldDue clock slot read release
-      noHandoff noRetry hguard hfinPast run tick
-  exact ⟨out, es, kept, atNow, own, timed, frame, cs', reads, rows, notBefore, due, off⟩
-
 end
 
 #print axioms tick_row_ecn_release_rel_with_last
-#print axioms tick_row_out_ecn_release_with_last
-#print axioms tick_row_out_ecn_release_with_records
 
 end TcpLayerTopTimersTickEcnRel

@@ -14,6 +14,7 @@ import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsSent
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
@@ -28,7 +29,6 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
-import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Changed.WindowWaits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Deadlines
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Tick.Reads
@@ -59,7 +59,7 @@ open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len)
-open TcpLayerTopTimersBurstSent (PlanFacts SentCursor sent_cursor sent_retransmit_timer
+open TcpLayerTopTimersBurstSent (SentStopsTimer PlanFacts SentCursor sent_cursor sent_retransmit_timer
   sent_retransmit_armed sent_retransmit_armed_of_finite_hold sent_established_fin_frame)
 open TcpLayerTopTimersAuxRfc (TimerAuxEntry)
 open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved emitChangedParts rowSendMore emitCallsEvs
@@ -87,7 +87,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- **Discharge of `ChangedDue`** across `Layer.emit`:
 * `owed_conn_replies`, `active_open_syn_due`, `fin_queued_progress`, `fin_queued_ready`,
   `unsent_progress`, `pending_reset_tracked`, all `ACK`-clear `ack_deadline_armed`,
-  all occupying-send `unacked_rto_armed` / `zwp_armed`, and all `una = next` `zwp_armed`
+  all occupying-send `unacked_rto_armed`
   are **100% unconditional**;
 * one side condition remains: `h_unacked_rx_le` (unacked `rx` stays within
   `le32` of `row.recv.next` when `ACK` is set); a non-occupying segment keeps the
@@ -101,10 +101,13 @@ theorem changedDue_after_emit
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {tx : Tx} {more : SendMore} {end1 : U64}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s' cs l)
     (hDue : DueInv deviceMtu mem laws s' cs l)
     (hslot : SlotSome mem s' at_ row)
     (hclk : s''.clock = s'.clock)
     (holdClock : EcnHoldClock row s'.clock)
+    (starts : 0 < s'.built.plan.text.val ∨ (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 →
+      row.incarnation.send.una.val ≤ s'.built.plan.seq.val)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -140,10 +143,8 @@ theorem changedDue_after_emit
     (stamps : StampsBehind row')
     (buffered : row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
       (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
-    {matched : Prop} (wf' : ConnectedRowWfWith laws matched row') (clock : row.now = s'.clock) (dated : row.retrans.una_since.val ≤ s'.clock.val)
-    (time : tx.t = s'.clock.val)
-    (start : (0 < s'.built.plan.text.val ∨ (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
-      row.send.una.val ≤ s'.built.plan.seq.val) :
+    (waits : WindowWaits row' (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
+      (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log)) :
     let nm := slotRecordId at_ row
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
@@ -159,60 +160,60 @@ theorem changedDue_after_emit
     ⟨hslot, hnc, by rw [hcs_nm]; simp, hrm0⟩
   have hproto' : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
   have hag' : inc2.agreed = inc.agreed := TcpLayerTopFrame.appendOwn_agreed _ _
-  have hfar_val : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   have hready_of_owes : row'.owes = row.owes → RowReadyOrDeferred row → RowReadyOrDeferred row' := by
     intro how hr
     rcases hr with ho | hd
     · exact Or.inl (how.trans ho)
     · exact Or.inr (by dsimp only [conn.Conn.cold_mask] at hd ⊢; rw [hcore.deferred_bit_eq]; exact hd)
-  have persistServes :
-      TcpLayerTopTimersWaits.Waits row' → row'.send.max = row'.send.una →
-      row'.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ s''.clock.val + max 1000 row'.rtt.rto.val := by
-    intro waits hmx
-    dsimp only [conn.Conn.send] at hmx
-    dsimp only [conn.Conn.timers, conn.Conn.rtt]
-    have hp := hpost.persist_eq
-    rcases hp.2 ⟨waits, hmx⟩ with ⟨hkept, hne0, _⟩ | harm
-    · exact Or.inl (by rwa [hkept])
-    · by_cases hne_p : row'.incarnation.timers.persist ≠ seq.FAR
-      · exact Or.inl hne_p
-      · right
-        have hpf : row'.incarnation.timers.persist = seq.FAR := Classical.not_not.mp hne_p
-        rw [hpf] at harm
-        have hpd_le : TcpLayerTopTimersEmitRow.persistDelay row' ≤ max 1000 row'.incarnation.rtt.rto.val := by
-          unfold TcpLayerTopTimersEmitRow.persistDelay
-          exact le_trans (Nat.min_le_left _ _) (Nat.le_max_right _ _)
-        rw [hclk]; omega
-  have hpersist_or_sat :
-      0 < row'.send_buffer.len.val → row'.send.max = row'.send.una →
-      row'.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ s''.clock.val + max 1000 row'.rtt.rto.val := by
-    intro hlen hmx
-    refine persistServes (.of_text ?_) hmx
-    dsimp only [conn.Conn.send] at hmx
-    have hbnd' : row'.incarnation.send.una.val ≤ row'.incarnation.send.next.val ∧
-        row'.incarnation.send.next.val ≤ row'.incarnation.send.max.val := by
-      refine ⟨?_, ?_⟩
-      · rw [hcore.send_una_eq, hcur.next_val]
-        have h1 : row.send.una.val ≤ row.send.next.val :=
-          ((hRows.slot_wf at_ row hslot).connected hft).una_le_next
-        split; exact h1; exact le_trans h1 (Nat.le_max_right _ _)
-      · rw [hcur.next_val, hcur.max_val]
-        have hnm : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := ready.next_max
-        split <;> omega
-    have := congrArg UScalar.val hmx
+  -- Nothing outstanding and something waits: the persist timer runs, unless the clock is near its limit.
+  have persistServes (waits : TcpLayerTopTimersWaits.Waits row') (same : row'.send.max = row'.send.una) :
+      row'.timers.persist ≠ seq.FAR ∨ seq.FAR.val / 2 ≤ s''.clock.val := by
+    by_cases runs : row'.incarnation.timers.persist = seq.FAR
+    · right
+      have far := congrArg UScalar.val runs
+      have wf := (hRows.slot_wf at_ row hslot).connected hft
+      have rto : row.incarnation.rtt.rto.val ≤ 60000 := wf.rto_max
+      have probe := sentProbeMs_val (congrArg (·.maximum) (hNB.rtt_min_floor at_ row hslot).2)
+      have first := TcpEffect.rtoMs_val_of_bounded row wf.rto_max
+      have most : seq.FAR.val = 18446744073709551615 := seq.FAR_val
+      have delay : TcpLayerTopTimersEmitRow.persistDelay row' ≤ row.incarnation.rtt.rto.val :=
+        (Nat.min_le_left _ _).trans_eq (by rw [hcore.rtt_eq])
+      rw [hclk]
+      rcases hpost.persist_eq.2 ⟨waits, same⟩ with ⟨kept, finite⟩ | armed | armed
+      · exact absurd (kept.symm.trans runs) finite
+      all_goals split at probe <;> omega
+    · exact .inl runs
+  have nextMax : row'.incarnation.send.next.val ≤ row'.incarnation.send.max.val := by
+    have : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := ready.next_max
+    rw [hcur.next_val, hcur.max_val]
+    split <;> omega
+  have textServes (some_ : 0 < row'.send_buffer.len.val) (same : row'.send.max = row'.send.una) :
+      row'.timers.persist ≠ seq.FAR ∨ seq.FAR.val / 2 ≤ s''.clock.val := by
+    refine persistServes (.of_text ?_) same
+    have : row'.incarnation.send.max.val = row'.incarnation.send.una.val := congrArg UScalar.val same
     omega
+  -- The first probe stops the timer only with nothing in flight after it.
+  have running (out : row.incarnation.send.una.val < row'.incarnation.send.max.val) :
+      ¬ SentStopsTimer row s'.built.plan row' := fun stops => out.ne' (congrArg UScalar.val stops.max_eq)
   have hrto_armed_of_occ :
       (0 < s'.built.plan.text.val ∨ (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
       row'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row' s''.clock := by
     intro hocc
+    have out : row.incarnation.send.una.val < row'.incarnation.send.max.val := by
+      have first := starts hocc
+      have more : end1.val ≠ s'.built.plan.seq.val := fun same => hcur.end_ne.mpr hocc (UScalar.eq_of_val_eq same)
+      have last := hcur.end_val
+      have max_ := hcur.max_val
+      omega
     obtain ⟨_, _, _, armed⟩ := sent_retransmit_armed _ _ _ _ s'.clock row row' s'.built
       ready.rto_ge (Or.inl hocc) hsent
     rw [hclk]
-    rcases armed with finite | allocated | ⟨held, oldFar⟩
+    rcases armed with finite | allocated | ⟨held, oldFar⟩ | stops
     · exact .inl finite
     · exact .inr (.inl allocated)
     · exact .inr (.inr ⟨hpost.ecn_hold_kept.trans held,
         (holdClock hft (ready.occupied_not_time_wait hocc) held).1 oldFar⟩)
+    · exact absurd stops (running out)
   have hprog' : RtoProgressClock row s'.clock → RtoProgressClock row' s''.clock := fun hp =>
     hp.of_frame (by dsimp only [conn.Conn.rtt]; rw [hcore.rtt_eq])
       (fun h => hpost.ecn_hold_kept.trans h) (le_of_eq (by rw [hclk]))
@@ -231,14 +232,15 @@ theorem changedDue_after_emit
       (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 →
       row.send.una.val < row.send.max.val →
       row'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row' s''.clock := by
-    intro _ hsf0 hlt0
+    intro _ _ hlt0
     rcases hDue.unacked_retransmit_armed at_ row inc hact0 hlt0 with hret0 | hsat0 | hL
     · obtain ⟨_, _, _, harm⟩ := sent_retransmit_armed_of_finite_hold _ _ _ _ s'.clock row row' s'.built
         ready.rto_ge (fun _ => hret0) (Or.inr (Or.inl hret0)) hsent
       rw [hclk]
-      rcases harm with h1 | h2
+      rcases harm with h1 | h2 | stops
       · exact Or.inl h1
       · exact Or.inr (Or.inl h2)
+      · exact absurd stops (running (hlt0.trans_le (hcur.max_val ▸ Nat.le_max_right _ _)))
     · exact Or.inr (hprog' hsat0)
     · exfalso; rw [hL] at hft; cases hft
   have h_pure_ack_rto :
@@ -254,9 +256,7 @@ theorem changedDue_after_emit
       ack_deadline_armed := fun idx rx _ hidx hneeds hno_ack => ?_
       unacked_rto_armed := fun t0 _ heo => ?_
       unacked_retransmit_armed := fun _ hlt' => ?_
-      zwp_armed := fun b _ hpw hbuf => ?_
-      window_waits := fun _ => windowWaits_after_emit (hDue.window_waits at_ row inc hact0) hact0.2.2.2 hrm' hft' wf' ready hsent hcore hcur
-        hpost clock dated time owes start
+      window_waits := fun _ => waits
       fin_queued_progress := fun _ hfq' => ?_
       fin_queued_ready := fun _ hfq' hum' hbuf0' hfree' => ?_
       text_kept := fun _ => ?_
@@ -305,7 +305,7 @@ theorem changedDue_after_emit
       obtain ⟨_, _, _, harm⟩ := sent_retransmit_armed_of_finite_hold _ _ _ _ s'.clock row row' s'.built ready.rto_ge
         (fun _ => hret) (Or.inr (Or.inl hret)) hsent
       rw [hclk]
-      exact Or.inr ⟨hlt_um', harm⟩
+      exact Or.inr ⟨hlt_um', harm.imp_right (Or.resolve_right · (running (hcur.una ▸ hlt_um')))⟩
     · have hlt_um' : row'.send.una.val < row'.send.max.val := by
         dsimp only [conn.Conn.send] at hlt_um ⊢
         rw [hcore.send_una_eq, hcur.max_val]
@@ -437,53 +437,6 @@ theorem changedDue_after_emit
         have hsq := ready.plan_facts.seq_le_max
         omega
       exact (h_pure_retransmit htxt0 hsf0 hlt0).imp_right Or.inl
-  · -- `zwp_armed`
-    -- Data in flight: the retransmission timer serves (with or without a probe).
-    have rtoProg (hlt' : row'.send.una.val < row'.send.max.val) :
-        RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row' s''.clock := by
-      by_cases hocc : 0 < s'.built.plan.text.val ∨ (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8
-      · rcases hrto_armed_of_occ hocc with h1 | h2
-        · exact Or.inr (Or.inl h1)
-        · exact Or.inr (Or.inr h2)
-      · have htxt0 : s'.built.plan.text = 0#u64 := UScalar.eq_of_val_eq (by
-          have : ¬ 0 < s'.built.plan.text.val := fun h => hocc (Or.inl h)
-          change s'.built.plan.text.val = 0; omega)
-        have hsf0 : (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 :=
-          Classical.not_not.mp (fun h => hocc (Or.inr h))
-        have hlt0 : row.send.una.val < row.send.max.val := by
-          dsimp only [conn.Conn.send] at hlt' ⊢
-          rw [hcore.send_una_eq, hcur.max_val] at hlt'
-          have heq_end : end1.val = s'.built.plan.seq.val := by
-            rw [hcur.end_val, htxt0, hsf0]; simp
-          have hsq : s'.built.plan.seq.val ≤ row.incarnation.send.max.val := ready.plan_facts.seq_le_max
-          omega
-        rcases h_pure_ack_rto htxt0 hsf0 hlt0 with hret' | hsat' | hready'
-        · exact Or.inr (Or.inl hret')
-        · exact Or.inr (Or.inr hsat')
-        · exact Or.inl hready'
-    refine ⟨fun hun => ?_, fun hlt_un => ?_⟩
-    · -- SND.NXT = SND.UNA: the persist timer runs only with nothing in flight
-      -- (SND.MAX = SND.UNA); after an RTO reset (SND.UNA < SND.MAX) the retransmission timer serves.
-      by_cases hmx : row'.send.max = row'.send.una
-      · rcases hpersist_or_sat hbuf hmx with h1 | h2
-        · exact Or.inr (Or.inl h1)
-        · exact Or.inr (Or.inr (Or.inr (Or.inl h2)))
-      · have hlt' : row'.send.una.val < row'.send.max.val := by
-          have hle : row'.send.una.val ≤ row'.send.max.val := by
-            dsimp only [conn.Conn.send]
-            rw [hcore.send_una_eq, hcur.max_val]; exact le_trans ready.una_max (Nat.le_max_right _ _)
-          have : row'.send.max.val ≠ row'.send.una.val := fun e => hmx (UScalar.eq_of_val_eq e)
-          omega
-        rcases rtoProg hlt' with r | r | r
-        · exact Or.inl r
-        · exact Or.inr (Or.inr (Or.inl ⟨hlt', r⟩))
-        · exact Or.inr (Or.inr (Or.inr r))
-    · have hle_nm : row'.incarnation.send.next.val ≤ row'.incarnation.send.max.val := by
-        rw [hcur.next_val, hcur.max_val]
-        have hnm : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := ready.next_max
-        split <;> omega
-      dsimp only [conn.Conn.send] at hlt_un
-      exact rtoProg (lt_of_lt_of_le hlt_un hle_nm)
   · -- `fin_queued_progress`
     have how : row'.owes = row.owes :=
       hpost.owes_kept (Or.inr (Or.inl (TcpEffect.finUnsent_queued _ hfq')))
@@ -507,7 +460,7 @@ theorem changedDue_after_emit
         rcases persistServes (.of_queued hfq') hum'.symm with h1 | h2
         · exact Or.inr (Or.inr (Or.inl (Or.inl h1)))
         · exact Or.inr (Or.inr (Or.inr h2))
-    · exact Or.inr (Or.inr (Or.inr (by dsimp only [conn.Conn.rtt]; rw [hclk, hcore.rtt_eq]; exact hsat)))
+    · exact Or.inr (Or.inr (Or.inr (hclk ▸ hsat)))
   · -- `fin_queued_ready`
     have how : row'.owes = row.owes :=
       hpost.owes_kept (Or.inr (Or.inl (TcpEffect.finUnsent_queued _ hfq')))
@@ -535,10 +488,6 @@ theorem changedDue_after_emit
   · -- `text_kept`: with nothing in flight and text left, the segment sent leaves the row owing
     intro _ _ same some_ _ _ _
     refine .inl (Or.inl ((hpost.owes_kept (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ?_))))))).trans owes))
-    have bounds : row'.incarnation.send.next.val ≤ row'.incarnation.send.max.val := by
-      rw [hcur.next_val, hcur.max_val]
-      have : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := ready.next_max
-      split <;> omega
     have lower : row'.incarnation.send.una.val ≤ row'.incarnation.send.next.val := by
       rw [hcore.send_una_eq, hcur.next_val]
       have h1 : row.send.una.val ≤ row.send.next.val :=
@@ -559,9 +508,7 @@ theorem changedDue_after_emit
     · exact .inr (.inr (.inr (.inr (.inr (.inl syn)))))
     · exact .inr (.inr (.inr (.inr (.inr (.inr text)))))
   · -- `unsent_progress`
-    rcases hpersist_or_sat hbuf' hum'.symm with h1 | h2
-    · exact Or.inr (Or.inl (Or.inl h1))
-    · exact Or.inr (Or.inr h2)
+    exact Or.inr ((textServes hbuf' hum'.symm).imp_left Or.inl)
 
 end PostSlot
 

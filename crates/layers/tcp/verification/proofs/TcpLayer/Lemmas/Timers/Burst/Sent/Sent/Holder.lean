@@ -46,7 +46,7 @@ theorem sent_keeps_holder {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
       (TcpLayerTopTimersBurstSent.sent_cold_fields iR iM eR eM _ _ _ _ _ _ run).1
     exact same
   match (sent_effect iR iM eR eM row built now next).mp run with
-  | .mk (self1 := s1) (self2 := s2) (self3 := s3) (self4 := s4) (self5 := s5) (self6 := s6) (self7 := s7)
+  | .mk (timerChanged2 := changed) (self1 := s1) (self2 := s2) (self3 := s3) (self4 := s4) (self5 := s5) (self6 := s6) (self7 := s7)
       (resend_run := resend) (idle_run := idle) (end_run := ends) (karn_run := karn) (ack_run := ack)
       (retrans_run := retrans) (syn_fin_cold_run := cold) (tail_run := tail) .. =>
     have e1 : holderOf s1 = holderOf row := by
@@ -97,14 +97,18 @@ theorem sent_keeps_holder {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
       | cold _ _ _ run => have same := chilled run; exact same
     have e8 : holderOf next = holderOf s7 := by
       match tail with
-      | .mk (self8 := s8) (self9 := s9) (moreText := more) _ _ armed settled _ =>
-        have a8 : holderOf s8 = holderOf s7 := by
+      | .mk (unsent := unsent) (self8 := s8) (self9 := s9) (moreText := more) _ armed settled _ =>
+        have persist : holderOf (sentPersist s7 built.plan unsent now changed).1 = holderOf s7 := by
+          unfold sentPersist
+          repeat' split
+          all_goals rfl
+        have a8 : holderOf s8 = holderOf (sentPersist s7 built.plan unsent now changed).1 := by
           cases armed with
           | off _ => rfl
           | on _ run => rw [arm_idle_eq] at run; obtain rfl := Library.ok_inj run; rfl
         have a9 : holderOf s9 = holderOf s8 := by cases settled <;> rfl
         unfold sentFinalRow
-        split <;> exact a9.trans a8
+        split <;> exact a9.trans (a8.trans persist)
     obtain ⟨early, was⟩ := Prod.mk.inj (e2.trans e1)
     obtain ⟨was, before⟩ := Prod.mk.inj was
     obtain ⟨mid, now⟩ := Prod.mk.inj e4

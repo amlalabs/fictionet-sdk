@@ -10,12 +10,12 @@ import TcpLayer.Lemmas.PathRetry.Emit
 (`Conn::sent`) and lost (`refused_after_sent`, `unsentAfterSent`), has a
 lower `rowSilent` at the time the moves run. Every part keeps or falls:
 SND.NXT moves on, the resend cursor and the path repair move on or end,
-the ACK, keep-alive, SYN and FIN still to go only clear, and the timers and
+the ACK, the ask, the SYN and the FIN still to go only clear, and the timers and
 probe bits do not rise together (a probe answer cleared by the segment may
 let the user timeout fall due, and pays for it). One part falls, by the
 segment's kind (`PlanFacts.progress`): SND.NXT past where it was (the
 cursor, below SND.UNA + `rowFlight` once the segment is recorded), the first
-resend or a lost one, a keep-alive, an ACK, or the path repair. A due
+resend or a lost one, a keep-alive or a closed window's probe, an ACK, or the path repair. A due
 retransmission timeout would hold the cursor and its move back together;
 on the row `prepare` ticked or found waiting it is not due (`quiet`), and a
 row marked deferred at this time counts neither. -/

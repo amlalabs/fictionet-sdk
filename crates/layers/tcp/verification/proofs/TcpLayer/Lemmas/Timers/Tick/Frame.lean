@@ -154,10 +154,6 @@ theorem slotInv_host_mono {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       unacked_retransmit_armed := fun inc active flight =>
         (h.unacked_retransmit_armed inc active flight).imp_right
           (fun rest => rest.imp_left (fun progress => progress.clock_mono hclk))
-      zwp_armed := fun inc b active wnd nonempty => by
-        obtain ⟨idle, backlog⟩ := h.zwp_armed inc b active wnd nonempty
-        exact ⟨fun eq => (idle eq).imp_right (fun rest => rest.imp_right (fun tail => tail.imp_right (fun progress => progress.clock_mono hclk))),
-          fun lt => (backlog lt).imp_right (fun rest => rest.imp_right (fun progress => progress.clock_mono hclk))⟩
       fin_queued_progress := fun inc active fin =>
         (h.fin_queued_progress inc active fin).imp_right (fun rest =>
           rest.imp_right (fun progress => progress.clock_mono hclk))

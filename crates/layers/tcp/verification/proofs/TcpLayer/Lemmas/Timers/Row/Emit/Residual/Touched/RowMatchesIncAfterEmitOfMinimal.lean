@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Row.Edge.Sent
 import TcpLayer.Lemmas.PeerWsOffered
 import TcpLayer.Lemmas.Row.EmitRecords.PeerInitialSyn
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Touched.RowMatchesIncAfterEmitOfMinimal.Part1
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Touched.RowMatchesIncAfterEmitOfMinimal.AliveSync
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Touched.RowMatchesIncAfterEmitOfMinimal.Part2
 import TcpProtoSpec.Progress
 import FictionetLayerTcp
@@ -51,7 +52,8 @@ import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk
+import TcpLayer.Lemmas.Emit.Sent.TimerMoves
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk.Prefix
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.OurSynsWsAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.RetransSyncAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
@@ -244,6 +246,12 @@ theorem rowMatchesInc_after_emit_of_minimal
     (hkarn : Fld.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .karn_sync)
+    (hprobe : Fld.holds deviceMtu (bufLaw laws) (runsLaw laws)
+        (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
+        (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .snd_sync →
+      Fld.holds deviceMtu (bufLaw laws) (runsLaw laws)
+        (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
+        (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .window_probe_sync)
     (hidle_owed : row.keep_alive_owed = conn.KeepAlive.Owed → row.idle = conn.Idle.On)
     -- the owed SYN,ACK precedes our FIN and, before any SYN,ACK has gone, heads the queue
     -- (`RowReads.synack_head`)
@@ -393,7 +401,10 @@ theorem rowMatchesInc_after_emit_of_minimal
     unfold established
     rw [hss0.2.2.2.1, hui]
     simp
-  obtain ⟨hPart1_alive_sync, hPart1_retrans_timer_ge_lastSend, hPart1_syn_recv_crossing_offer, hPart1_phase_eq, hPart1_snd_sync, hPart1_unacked_rx_le⟩ := rowMatchesInc_after_emit_part1 hRows hslot ready hfinOk hnow _hsent hcore hcur hpost hff hrm0 hloc hxt hno_rst hseq hdlen hsyn_bit hfin_bit hack_iff hack_val hwin_le hseq_ge hend_span hsr_fin_buf hfin_resent_at hearly_fin htr0 ht_le hvu' hobl hsyn_ack_ts opened hwire_ts hecn hsyn_sack hsyn_ws hsss hstk hspan htext_acked hfin_cur2 hfw2 hrfs hheld hstamps_ss hka_urg hiss_guard hfin_past hgateRow harm hretrans hkarn hidle_owed hhead hkeep_cursor
+  have hPart1_alive_sync := rowMatchesInc_after_emit_alive_sync (l' := l ++ evs) (more := more) ((hRows.slot_wf at_ row hslot).connected ready.live) ready
+    hfinOk hnow _hsent hcore hcur hpost hff hrm0 hxt hno_rst hseq hdlen hsyn_bit hfin_bit hack_iff hspan htext_acked hheld
+    hka_urg hfin_past hidle_owed
+  obtain ⟨hPart1_retrans_timer_ge_lastSend, hPart1_syn_recv_crossing_offer, hPart1_phase_eq, hPart1_snd_sync, hPart1_unacked_rx_le⟩ := rowMatchesInc_after_emit_part1 hRows hslot ready hfinOk hnow _hsent hcore hcur hpost hff hrm0 hloc hxt hno_rst hseq hdlen hsyn_bit hfin_bit hack_iff hack_val hwin_le hseq_ge hend_span hsr_fin_buf hfin_resent_at hearly_fin htr0 ht_le hvu' hobl hsyn_ack_ts opened hwire_ts hecn hsyn_sack hsyn_ws hsss hstk hspan htext_acked hfin_cur2 hfw2 hrfs hheld hstamps_ss hka_urg hiss_guard hfin_past hgateRow harm hretrans hkarn hidle_owed hhead hkeep_cursor
   obtain ⟨hPart2_agreed_sync, hPart2_send_buf_bytes, hPart2_fin_sent_iff, hPart2_ka_owed_rxs_due, hPart2_unsent_syn_no_syns, hPart2_syn_unacked_no_text, hPart2_early_fin_below_edge, hPart2_syn_unacked_fin_sent, hPart2_syn_ack_peer_sync, hPart2_fin_called_iff, hPart2_fin_in_closing, hPart2_orphan_release, hPart2_syn_recv_listen_carried, hPart2_recv_buf_bytes, hPart2_rx_urgent_sync, hPart2_rx_urgent_floor, hPart2_tw_una_max⟩ := rowMatchesInc_after_emit_part2 hRows hslot ready hfinOk hnow _hsent hcore hcur hpost hff hrm0 hloc hxt hno_rst hseq hdlen hsyn_bit hfin_bit hack_iff hack_val hwin_le hseq_ge hend_span hsr_fin_buf hfin_resent_at hearly_fin htr0 ht_le hvu' hobl hsyn_ack_ts opened hwire_ts hecn hsyn_sack hsyn_ws hsss hstk hspan htext_acked hfin_cur2 hfw2 hrfs hheld hstamps_ss hka_urg hiss_guard hfin_past hgateRow harm hretrans hkarn hidle_owed hhead hkeep_cursor
   have hrest : ∀ f : Fld, f.Touched emitRealChangedParts emitAllKeptObs = true →
       Fld.holds deviceMtu (bufLaw laws) (runsLaw laws)
@@ -594,11 +605,7 @@ theorem rowMatchesInc_after_emit_of_minimal
         hheld hstamps_ss
     case alive_sync => exact hPart1_alive_sync
     case retrans_sync => exact hretrans
-    case probe_at_sync =>
-      show ProbeAtSync row' inc2.agreed inc2.proto
-      rw [hproto']
-      exact probeAtSync_after_emit hRows hslot hcore hcur hpost hrm0 hft hnl' hseq hdlen hsyn_bit
-        hfin_bit htext_acked ⟨hseq_ge, ready.plan_facts.seq_le_max⟩
+    case window_probe_sync => exact hprobe hPart1_snd_sync
     case retrans_timer_ge_lastSend => exact hPart1_retrans_timer_ge_lastSend
     case karn_sync => exact hkarn
     case stream_closed =>
@@ -744,10 +751,11 @@ theorem rowMatchesInc_after_emit_of_minimal
       have htw : row.state = .TimeWait := htw_iff.mp htw'
       obtain ⟨htxt0, hsf0⟩ := hff.tw_ack_only htw
       have hret0 : row.timers.retransmit = seq.FAR := hrm0.tw_retransmit_clear htw
-      have heq_end : end1 = s'.built.plan.seq := UScalar.eq_of_val_eq (by
-        rw [hcur.end_val, htxt0, hsf0]; simp)
-      dsimp only [conn.Conn.timers] at hret0 ⊢
-      exact (hpost.retransmit_kept_empty heq_end).trans hret0
+      rcases TcpLayerTopRowEmitRecords.sent_timer_cases _ _ _ _ s'.clock row row' s'.built _hsent with
+        kept | ⟨takes, _⟩ | stops
+      · exact kept.trans hret0
+      · simp [htxt0, hsf0] at takes
+      · exact stops.stopped
     case rto_sync =>
       exact rto_sync_after_emit hrm0 hcore
     case last_send_rto =>

@@ -11,6 +11,9 @@ import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Effect.Output.ProbingFinNotSent
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsEarly
+import TcpLayer.Lemmas.Late.Window.Open
 import TcpLayer.Lemmas.NothingLeft.RowAcked
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -171,10 +174,17 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
+/-- The row waits for its first probe, and its persist timer runs. -/
+structure WaitsFirstProbe (row : conn.Conn Bf Rn) : Prop where
+  live : row.state ≠ .TimeWait
+  probing : TcpEffect.probing row = true
+  unprobed : row.retrans.probe_ms = 0#u64
+  runs : row.timers.persist ≠ seq.FAR
+
 /-- **The tick tail.** On a row that owes a transmission (`owes = true`, set by
 `Conn::tick`), firing the delayed-ACK timer (`ack_owed := true`, `timers.ack := FAR`),
-stopping the persist timer or leaving it, and settling `timers.wake` keep the slot
-facts. When the delayed-ACK timer fires on a row that owed no ACK, the row (outside
+stopping the persist timer, leaving it or setting it to the time of the first probe, and
+settling `timers.wake` keep the slot facts. When the delayed-ACK timer fires on a row that owed no ACK, the row (outside
 SYN-SENT) holds a positive count of segments not yet acknowledged (`RowMatchesInc.ack_timer_unacked`). -/
 theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {now : U64}
@@ -184,7 +194,8 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hack : (row.timers.ack.val ≤ now.val ∧ row.timers.ack.val < seq.FAR.val ∧
         ack_owed' = true ∧ ack_t' = seq.FAR) ∨
       (ack_owed' = row.ack_owed ∧ ack_t' = row.timers.ack))
-    (hpers : (persist_t' = seq.FAR ∧ TcpLayerNothingLeft.Stopped row) ∨ persist_t' = row.timers.persist)
+    (hpers : (persist_t' = seq.FAR ∧ TcpLayerNothingLeft.Stopped row) ∨ persist_t' = row.timers.persist ∨
+      (persist_t' = TcpEffect.probeAt row ∧ WaitsFirstProbe row))
     (hwake : wake_t'.val = min row.timers.retransmit.val
       (min ack_t'.val (min row.timers.time_wait.val (min persist_t'.val row.timers.idle.val)))) :
     SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i
@@ -211,13 +222,16 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       reopen_saved_sync := fun inc ha => h.reopen_saved_sync inc (activeAt_back' h ha rfl rfl)
       rto_floor := fun inc ha => h.rto_floor inc (activeAt_back' h ha rfl rfl)
       persist_floor := fun inc ha hne => by
-        rcases hpers with ⟨rfl, _⟩ | rfl
+        rcases hpers with ⟨rfl, _⟩ | rfl | ⟨rfl, first⟩
         · exact (hne rfl).elim
         · exact h.persist_floor inc (activeAt_back' h ha rfl rfl) hne
+        · exact ⟨_, (hfr hft).una_since, TcpEffect.probeAt_after first.unprobed (Nat.le_trans (by decide) (hfr hft).rto_min)⟩
       persist_at_una := fun inc ha hne => by
-        rcases hpers with ⟨rfl, _⟩ | rfl
+        rcases hpers with ⟨rfl, _⟩ | rfl | ⟨_, first⟩
         · exact (hne rfl).elim
         · exact h.persist_at_una inc (activeAt_back' h ha rfl rfl) hne
+        · have ⟨_, idle, _, waits⟩ := TcpEffect.probing_iff_waits.mp first.probing
+          exact .inl ⟨idle, waits⟩
       time_wait_exact := fun inc ha => h.time_wait_exact inc (activeAt_back' h ha rfl rfl)
       timers_wake_eq := hwake
       owed_conn_replies := fun _ _ _ => Or.inl hrd
@@ -232,13 +246,15 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         ⟨(h.unacked_rto_armed inc t0 (activeAt_back' h ha rfl rfl) ht0).1, Or.inl hrd⟩
       unacked_retransmit_armed := fun inc ha hlt =>
         h.unacked_retransmit_armed inc (activeAt_back' h ha rfl rfl) hlt
-      zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl hrd, fun _ => Or.inl hrd⟩
       window_waits := fun inc ha => by
         have live := activeAt_back' h ha rfl rfl
-        rcases hpers with ⟨far, stopped⟩ | rfl
+        rcases hpers with ⟨far, stopped⟩ | rfl | ⟨rfl, first⟩
         · exact (h.window_waits inc live).unwaited (TcpLayerNothingLeft.not_dataWaits live.2.2 hft (hfr hft) stopped)
             (persist := .inl far)
         · exact (h.window_waits inc live).of_frame id
+        · exact ((h.window_waits inc live).early (wake := wake_t') first.unprobed first.runs (hfr hft).una_since
+            fun rested => (rested.window live.2.2 hft (hfr hft) first.live)
+              (TcpEffect.probing_iff.mp first.probing).1).of_frame id
       fin_queued_progress := fun _ _ _ => Or.inl hrd
       fin_queued_ready := fun _ _ _ _ _ _ => .inl hrd
       text_kept := fun _ _ => .of_ready hrd

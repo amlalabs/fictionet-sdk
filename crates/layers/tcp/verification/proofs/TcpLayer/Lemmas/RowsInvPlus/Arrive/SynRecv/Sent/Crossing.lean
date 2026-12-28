@@ -269,7 +269,7 @@ theorem rowRecovery_crossing
       change established a' (proj (entries (crossingInc inc a' x m).log)) = false
       rw [crossingInc_entries, TcpLayerTopRowRecovery.proj_snoc_received,
         TcpLayerTopHandshakeSynSentDropSpec.established_snoc_np hne]
-      exact (TcpLayerTopAgreedSameUserCommon.established_same _ _ hS).symm.trans hnest)) (es := []) r2 id rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      exact (TcpLayerTopAgreedSameUserCommon.established_same _ _ hS).symm.trans hnest)) (es := []) r2 id rfl rfl rfl rfl rfl rfl rfl (fun _ => rfl) rfl rfl
     (by simp) (by simp) id rfl ?_ id id
     (fun d => d.of_origin rfl rfl rfl rfl rfl rfl d.syn_prefix_sync rfl) id id rfl
     (fun g => g.of_same id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl

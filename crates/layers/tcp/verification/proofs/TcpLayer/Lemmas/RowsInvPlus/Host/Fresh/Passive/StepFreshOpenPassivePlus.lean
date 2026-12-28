@@ -55,6 +55,7 @@ import TcpLayer.Effect.Conn.RetransLimitsDefault
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Effect.Conn.SettingsDefault
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Inv.TopInv.RowDefs.WindowProbeSync
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -205,10 +206,12 @@ theorem step_fresh_open_passive_plus
     unfold owedState; rw [owedFrom_append]; cases owedFrom OwedState.empty l <;> rfl
   have hrep_eq : pendingReports (l ++ [ev]) = pendingReports l := by
     unfold pendingReports; rw [pendingReportsFrom_append]; cases pendingReportsFrom [] l <;> rfl
+  have timers : TimerRunsWhileKept cs' (l ++ [ev]) :=
+    (hrows.timers_kept.fresh hfresh fun n ne _ => by simp [cs', ne]).append
   have hKept' : Kept r tcpReading (l ++ [ev]) (h ++ xs) := by
     have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := H.kept.below
     have ka : l.flatMap CallsEv.above = tookAbove tcpReading [] h := H.kept.above
-    refine ⟨⟨⟨cs', hreads'⟩, by rw [howed_eq]; exact H.kept.allowed.2.1,
+    refine ⟨⟨⟨cs', hreads', timers⟩, by rw [howed_eq]; exact H.kept.allowed.2.1,
       by rw [hrep_eq]; exact H.kept.allowed.2.2.1, hnd',
       unmatchedIcmpOk_append H.kept.allowed.2.2.2.2.1 (by simp [ev]),
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
@@ -313,10 +316,6 @@ theorem step_fresh_open_passive_plus
       simp [tsOfferSetting, challengeLimitNow, challengeIntervalNow, settingsNow, Settings.read,
         lastCall, tcpEndpointConfig, hr'_set, conn.Settings.DEFAULT_eq, conn.DEFAULT_CHALLENGE_LIMIT_eq,
         conn.DEFAULT_CHALLENGE_INTERVAL_MS_eq, conn.TCP_FIN_TIMEOUT_MS_eq]
-    case probe_at_sync =>
-      exact TcpLayerTopFrame.probeAt_far
-        ((congrArg conn.RetransLimits.probe_at hr'_ret).trans (by rewrite [conn.RetransLimits.DEFAULT_eq]; rfl))
-        (fun hf _ => by rw [hr'_st] at hf; exact hf.elim)
     case stream_closed =>
       exact StreamClosed.of_noCongEntries (by rw [hinc_log]; simp) (by rw [hinc_log]; simp)
     case passive_binding_sync =>
@@ -422,6 +421,7 @@ theorem step_fresh_open_passive_plus
           rw [hnames_eq, List.mem_append, List.mem_singleton] at named
           exact named.symm)
         (by simp [cs']) (fun n ne _ => by simp [cs', ne]) .nil
+      timers_kept := timers
       names_given := fun n member => by
         rw [hnames_eq] at member
         rcases List.mem_append.mp member with old | new
@@ -512,7 +512,7 @@ theorem step_fresh_open_passive_plus
               by simp [cs', show slotRecordId at_ row' = nm from rfl], hrm_new, by omega⟩),
             (fun hft => by rw [hr'_st] at hft; exact False.elim hft),
                 (by rw [hr'_flight]; exact FlightSlotWf.of_cleared _ _ _ _ _ _),
-            first.1, fun _ => hr'_sbl, first.2⟩
+            first.1, fun _ => ⟨hr'_sbl, first.2⟩, fun put => nomatch first.2.symm.trans put⟩
           · refine ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
               fun hpos => by rw [hr'_rbst]; exact hpos, fun _ => ⟨by simp [hr'_rbst], by simp [hr'_rbl]⟩⟩
           · refine ⟨by rw [hr'_sbs]; exact hwf.send_ring.1, by rw [hr'_sbl]; exact Nat.zero_le _,
@@ -615,7 +615,6 @@ theorem step_fresh_open_passive_plus
       ack_deadline_armed := fun idx rx ha hidx hna hno => by rw [hinc_proto] at hidx; cases hidx
       unacked_rto_armed := fun t0 ha heo => by rw [hinc_proto] at heo; cases heo
       unacked_retransmit_armed := fun ha hlt => Or.inr (Or.inr hr'_st)
-      zwp_armed := fun b ha hpw hlen => by rw [hinc_proto] at hpw; cases hpw
       window_waits := fun ha => .of_opening ha.2.2.2 (.inl hr'_st)
       fin_queued_progress := fun ha hq => by rw [hr'_sfin] at hq; cases hq
       unsent_progress := fun ha hft hns hpos hum => by rw [hr'_st] at hft; exact False.elim hft

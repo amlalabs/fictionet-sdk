@@ -16,6 +16,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowCongestionHistory
+import TcpLayer.Inv.TopInv.RowDefs.WindowProbeSync
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
@@ -66,7 +67,7 @@ open TcpLayerTopTimersCloseRfc (TimerCloseKind TimerCloseCond timerCloseEntries
 open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond NotInRxOrLossReaction
   endpointTraceUntimed_and_noPending_snoc_aux)
 open TcpLayerTopTimersRtoRfc (rtoBackoffEntries)
-open TcpLayerTopTimersTickRto (clearLimitedTransmit rtoExpiryCount rtoExpiryCount_of_eligible)
+open TcpLayerTopTimersTickRto (clearLimitedTransmit counted_clear r1Reached_clear rtoExpiryCount rtoExpiryCount_of_eligible)
 open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due)
 open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
@@ -102,7 +103,8 @@ theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig
     (hlim : row.send.max.val < seq.LIMIT.val)
     (hdef : row.retrans.first_handoff = .Deferred)
     (hle : row.now.val ≤ now.val) (hpair : p = inc.pair)
-    (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
+    (hrec : RowRecovery row inc) (waits : TcpLayerTopTimersTickRow.WaitsAgree row inc)
+    (horig : DeferredOriginFacts row inc)
     {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr0 : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
       inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
@@ -115,16 +117,14 @@ theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig
     (hwf : WaitingRowFields row rowI row1 marked rtt' deadline now)
     (hrtoVal : rtt'.rto.val = min 60000 (2 * row.rtt.rto.val))
     (hssVal : rtt'.short_syn_timeout = (row.rtt.short_syn_timeout || decide (row.send.una = row.send.iss)))
-    (hkeepFromLe : row.keep_alive_from.val ≤ row1.keep_alive_from.val)
-    (keepFrom : TcpEffect.KeepAliveEligible row.state → row.send.max = row.send.una →
-      row1.keep_alive_from = row.keep_alive_from) :
+    (keepFrom : row1.keep_alive_from = row.keep_alive_from) :
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ (waitingBackoffEntries row now).map (closeEv nm p)) nm row1
       (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)) := by
   let na : Bool := @decide (RtoR1Due row now) (Classical.propDecidable _)
   let rep : Bool := na && !row.retrans.r1_advised &&
     (match row.settings.reports with | .On => true | .Off => false)
   let entriesB : List (Entry Msg) := waitingBackoffEntries row now
-  have hwb : waitingBackoffEntries row now = rtoBackoffEntries now.val none false na rep := rfl
+  have hwb : (waitingBackoffEntries row now : List (Entry Msg)) = rtoBackoffEntries now.val none false na rep := rfl
   have hentriesB : entriesB = rtoBackoffEntries now.val none false na rep := rfl
   let inc' : Inc Msg := Inc.appendOwn inc (entriesB.map Ev.entry)
   have hkept : ∀ o ∈ waitingBackoffKept,
@@ -135,6 +135,9 @@ theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig
       simp only [appendOwn_agreed, appendOwn_start, appendOwn_entries, entries_map_entry,
         hwb] at h
       exact_flag h)
+  have onLog (f : Fld) (reads : ∀ o ∈ f.logReads, o ∈ waitingBackoffKept) :
+      f.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ entriesB.map (closeEv nm inc.pair)) nm row inc' :=
+    f.log_frame hm hbounds (fun o mem => hkept o (reads o mem)) (rowMatchesInc_field hm f)
   have hpartsSame := waiting_parts_same hwf hle
   rw [hpair]
   refine rowMatchesInc_frame hm hbounds waitingChangedParts hpartsSame waitingBackoffKept hkept ?_
@@ -255,31 +258,12 @@ theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig
       row.send (decide (row.send.una = row.send.iss))
     have hprotoEq : (Inc.appendOwn inc (List.map Ev.entry (waitingBackoffEntries row now))).proto = inc.proto := hproto'
     rw [hprotoEq]
-    have hnpLog : onlyZeroWindowProbeOutstanding inc.agreed (proj (entries inc.log)) = false := by
-      change onlyZeroWindowProbeOutstanding inc.agreed inc.proto = false
-      rw [TcpLayerTopInv.onlyZeroWindowProbeOutstanding_eq]
-      have hfs0 : flightSize inc.agreed inc.proto = 0 := by
-        unfold flightSize
-        have heo : earliestOutstanding inc.agreed inc.proto = none :=
-          TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm four hiss huna
-        unfold earliestOutstanding at heo
-        cases hissOpt : (sndState inc.agreed inc.proto).iss with
-        | none => simp [hissOpt]
-        | some i =>
-          simp only [hissOpt, Option.isSome_some, ↓reduceIte] at heo ⊢
-          split at heo
-          · cases heo
-          · rename_i hne
-            have heq : (sndState inc.agreed inc.proto).nxt = (sndState inc.agreed inc.proto).una :=
-              (by simpa [bne_iff_ne] using hne : (sndState inc.agreed inc.proto).una = _).symm
-            simp [heq]
-      simp [hfs0]
     refine ⟨e1, e2, e3, e4, e5, e6,
-      fun _ => by rw [hwb]; exact reducedThisWindow_backoff inc.agreed (entries inc.log) now.val none false na rep hnpLog,
+      fun _ => by rw [hwb]; exact reducedThisWindow_backoff inc.agreed (entries inc.log) now.val none false na rep,
       ?_, by
         rw [hwb]
         exact reductionWindow_at_sent
-          ((lastReductionOffset_backoff _ _ _ _ _ _ _ hnpLog).trans
+          ((lastReductionOffset_backoff _ _ _ _ _ _ _).trans
             (congrArg some (sentNew_backoff _ _ _ _ _ _ _).symm)) markerBound
           (waitingBackoff_marker_covers row hiss (by rw [huna]) hlim)⟩
     intro _ i x m hi _ _ _ _ _ _ _ hnoTe
@@ -305,21 +289,8 @@ theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig
     · exact Or.inr (Or.inl ⟨rfl, hwf.ack_owed_mono ha, next, una, hwf.resend.trans none, iss⟩)
     · exact Or.inr (Or.inr ⟨rfl, hnx⟩)
   case alive_sync =>
-    simp only [Fld.holds, hwf.state, hwf.send, hwf.probe_answered, hwf.idle,
-      hwf.probes_unanswered, hwf.last_heard]
-    intro four
-    have hprotoEq : inc'.proto = inc.proto := hproto'
-    rw [hprotoEq]
-    obtain ⟨c1, c2, c3, c4, c5⟩ := hm.alive_sync four
-    refine ⟨c1, fun hon => ?_, c3, by rw [hwf.last_keep_alive]; exact c4, fun eligible empty => ?_⟩
-    rotate_left 1
-    · rw [keepFrom eligible empty, hwf.last_keep_alive]
-      refine c5.append (more := entriesB) ?_ (congrArg (lastKeepAliveTime inc.agreed) hprotoEq)
-        eligible empty
-      show entries (Inc.appendOwn inc (entriesB.map Ev.entry)).log = _
-      rw [appendOwn_entries, entries_map_entry]
-    obtain ⟨d1, d2, d3⟩ := c2 hon
-    exact ⟨d1, fun x hx => (d2 x hx).trans hkeepFromLe, fun t0 ht0 => (d3 t0 ht0).trans hkeepFromLe⟩
+    simpa only [Fld.holds, hwf.state, hwf.send, hwf.probe_answered, hwf.idle, hwf.probes_unanswered,
+      hwf.last_heard, hwf.last_keep_alive, keepFrom] using onLog .alive_sync (by decide)
   case ka_owed_rxs_due =>
     intro live owed _ probes r hr
     change r ∈ (rxs inc'.proto).filter (fun r => r.d.action == .process) at hr
@@ -358,6 +329,49 @@ theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig
     intro htw'; rw [hwf.state] at htw'; exact (hntw htw').elim
   case retrans_sync =>
     intro _ hlt; rw [hwf.send, huna] at hlt; exact (Nat.lt_irrefl _ hlt).elim
+  case window_probe_sync =>
+    simp only [Fld.holds, appendOwn_agreed, appendOwn_entries, entries_map_entry]
+    have old := hm.window_probe_sync
+    have still : TcpEffect.probing row1 = TcpEffect.probing row :=
+      TcpEffect.probing_frame hwf.send (congrArg (·.len) hwf.send_buffer)
+    cases put : probePutOff inc.agreed (entries inc.log) with
+    | true =>
+      obtain ⟨probing, shut⟩ := TcpLayerTopRowRecovery.probing_of_put_off waits hntw put
+      rw [waitingBackoffEntries_eq]
+      refine old.expired (.inr ⟨rfl, put⟩) (TcpEffect.zeroWindow_of_probing probing) huna.symm ⟨hft, hntw⟩ shut
+        (TcpLayerTopRowRecovery.reportsOn_of_row hm) (fun _ _ => ⟨fun _ => still.trans probing, ?_⟩) still
+        hwf.probe_ms hwf.first_handoff hwf.probe_since (hwf.retransmissions.trans (counted_clear row).symm)
+        fun told => ?_
+      · rw [hwf.probe_ms, hwf.first_handoff]
+        exact (old.asks hft hntw).handoff
+      · exact (Bool.or_eq_true _ _).mpr ((hwf.r1_advised told).imp_left (r1Reached_clear row).mpr)
+    | false =>
+      rw [hwb]
+      have moved := windowProbes_append_backoff now.val none false na rep put old
+      refine ⟨fun _ _ => ?_, fun _ _ probed => moved.asked hft hntw (hwf.probe_ms ▸ probed),
+        fun _ _ => moved.told hft hntw, fun four up shut => ?_⟩
+      · refine ⟨?_, by rw [hwf.probe_ms, hwf.first_handoff]; exact (old.asks hft hntw).handoff⟩
+        rw [Probes, hwf.probe_ms, hwf.probe_owed, still]
+        exact (old.asks hft hntw).probing
+      · -- The count of the probes has not begun, so the row counts nothing.
+        have before : Shut inc.agreed (entries inc.log) := by
+          rwa [Shut, ← hwb, ← entries_map_entry (waitingBackoffEntries row now), ← appendOwn_entries,
+            show proj (entries (Inc.appendOwn inc _).log) = proj (entries inc.log) from hproto'] at shut
+        have far : row.retrans.probe_since = seq.FAR := by_contra fun begun =>
+          nomatch put.symm.trans (hrec.put_off_of_begun old waits hft hntw before hdef begun)
+        have acked : row.send.una ≠ row.send.iss := fun same => by
+          have unacked := (synAcked_false_iff_una_eq_iss hm hft hiss huna htr0).mpr same
+          simp [Shut, zeroWindowRegime, show (sndState inc.agreed (proj (entries inc.log))).synAcked = false from unacked]
+            at before
+        have zero := (zeroWindowRegime_iff_window_zero hm hft hntw hiss (congrArg UScalar.val huna).le acked).mp before.1
+        have count : rtoExpiryCount row = row.retrans.retransmissions := by
+          simp [rtoExpiryCount, acked, zero, far]
+        refine (moved.row_frame (fun _ _ => ⟨hft, hntw⟩) ?_ still fun told => ?_).stall four up shut
+        · simp only [probeFields, hwf.probe_ms, hwf.probe_since, hwf.retransmissions, count, hwf.first_handoff,
+            hwf.probe_owed]
+        · refine (hwf.r1_advised told).resolve_left fun due => ?_
+          have := due.1
+          simp [acked, zero, far] at this
   case rto_sync =>
     rw [hwb]
     exact deferred_rto_sync_backoff hm hwf.state hiss huna hdef hrec horig htr0
@@ -379,7 +393,7 @@ theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig
     have heo : earliestOutstanding inc.agreed (proj (entries inc.log)) = none :=
       TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm hft hiss huna
     exact hm.stream_closed.backoff (by intro h; cases h)
-      (fun _ _ hne _ => absurd heo hne) (fun _ _ hne _ => absurd heo hne)
+      (fun _ _ hne => absurd heo hne) (fun _ _ hne => absurd heo hne)
   case invalid_ack_sync =>
     simp only [Fld.holds, appendOwn_agreed, hwf.state, hwf.recv_cold]
     intro four rb k

@@ -35,6 +35,7 @@ import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.PlanRow
 import TcpLayer.Effect.Output.ResumeWait
 import TcpLayer.Effect.Tcp.OfferReset
+import TcpLayer.Effect.Output.Probing
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -130,7 +131,7 @@ theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array U8 32#u
           exact ⟨clock, _, _, _, asked, seat, resume, by rwa [retry, same] at restart⟩
     all_goals
       split at run
-      · simp only [lift, bind_ok] at run
+      · simp only [lift, bind_ok, TcpEffect.probing_eq] at run
         split at run
         · obtain ⟨allow, _, run⟩ := bind_ok_inv run
           cases allow with
@@ -260,7 +261,7 @@ theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
           exact hcmpPlanned
     all_goals
       split at hplan
-      · simp only [lift, bind_ok] at hplan
+      · simp only [lift, bind_ok, TcpEffect.probing_eq] at hplan
         split at hplan
         · obtain ⟨allow, _, hplan⟩ := bind_ok_inv hplan
           cases allow with

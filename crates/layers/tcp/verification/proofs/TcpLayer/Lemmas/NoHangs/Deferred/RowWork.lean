@@ -81,16 +81,15 @@ theorem tick_row_coldOwes {iR : core.convert.AsRef Bf (Slice U8)} {iM : core.con
       unfold coldOwesBit
       rw [ite_eq_right hz]
       exact Nat.zero_le _
-    · -- The tick marked the row: it answered a probe, and its burst fell.
+    · -- The tick of a row without the mark sets none.
       right
       intro hce
       have hto := (tick_if_not_deferred_ticked _ _ _ _ eff row row1 _ (Or.inl hnd) htk).1
       have hft := fourTuple_of_wakeActive hwf hwake
-      obtain ⟨_, _, _, _, ordered, _, _, hcfg, hbnd, _, hmin, hka_le, hidle, _, _⟩ := hwf.ft hft
+      obtain ⟨_, _, _, _, ordered, _, _, hcfg, hbnd, floor, hmin, hka_le, hidle, _, _⟩ := hwf.ft hft
       rw [hce] at hto
-      exact Or.inl ((tick_body_unmarked _ _ _ _ clk row row1 hnd hka_le hidle hcfg hbnd
-        hmin (hwf.rto_cap hft) ordered ((TcpEffect.tick_effect _ _ _ _ _ _ _).mp hto)).resolve_right
-        fun unmarked => hmarked unmarked.1)
+      exact absurd (tick_body_burst_le _ _ _ _ hnd hft hka_le hidle hcfg hbnd hmin (hwf.rto_cap hft) floor ordered
+        ((TcpEffect.tick_effect _ _ _ _ _ _ _).mp hto)).1 hmarked
   · -- A marked row owes no more: it is not ticked, or its user timeout closed it.
     left
     by_cases runs : TcpEffect.TickRuns row eff

@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.PairMemStateOfTcbsOfFourTuple
 import TcpLayer.Lemmas.Timers.Row.Emit.SentColdCore
 import TcpLayer.Lemmas.Timers.RowUnsent.Sent.SentStep3Total
+import TcpLayer.Effect.Output.Probing
 import TcpLayer.Effect.Output.Sent
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Seq.Constants
@@ -477,33 +478,32 @@ theorem sent_total_and_core_at {B E : Type}
   obtain ⟨self7, hsf_cold_run, hp7, flight7, max7⟩ := hs7_ex
   -- Stage 8: `SentTailRun`
   have hs8_ex : ∃ c1 : conn.Conn B E,
-      TcpEffect.SentTailRun bR bM eR eM self7 now idle tc1 c1 ∧
+      TcpEffect.SentTailRun bR bM eR eM self7 b.plan now idle tc1 c1 ∧
       SentCorePreserved c c1 ∧ c1.flight = f1 ∧ c1.send.max = maxAfter := by
     obtain ⟨u, hu, _⟩ := TcpLayerTopTimersPlan.unsent_total bR bM eR eM self7
-    have hpers : ∃ persistTimer tc2,
-        TcpEffect.SentPersistRun bR bM eR eM self7 u now tc1 persistTimer tc2 := by
-      cases hpa : TcpEffect.sentNeedsPersistArm self7 u with
-      | false => exact ⟨_, _, .no_arm hpa⟩
-      | true =>
-        obtain ⟨d, hd, _⟩ := TcpLayerTopTimersEmitRow.persist_ms_spec bR bM eR eM self7
-        exact ⟨_, _, .arm hpa hd⟩
-    obtain ⟨persistTimer, tc2, hpers_run⟩ := hpers
-    let pre7 : conn.Conn B E :=
-      { self7 with incarnation := { self7.incarnation with timers := { self7.incarnation.timers with persist := persistTimer } } }
-    have hp_pre7 : SentCorePreserved c pre7 := hp7.trans (by sent_core_rfl)
+    obtain ⟨hp_pre7, flightPre, maxPre⟩ :
+        SentCorePreserved c (TcpEffect.sentPersist self7 b.plan u now tc1).1 ∧
+        (TcpEffect.sentPersist self7 b.plan u now tc1).1.flight = f1 ∧
+        (TcpEffect.sentPersist self7 b.plan u now tc1).1.send.max = maxAfter := by
+      have wait : (TcpEffect.sentProbeTimers self7).time_wait = self7.incarnation.timers.time_wait := by
+        unfold TcpEffect.sentProbeTimers
+        split <;> rfl
+      rcases TcpEffect.sentPersist_cases self7 b.plan u now tc1 with ⟨same, _⟩ | ⟨same, _⟩ | ⟨_, same, _⟩ <;>
+        rw [same] <;> refine ⟨hp7.trans ?_, flight7, max7⟩ <;>
+        constructor <;> first | rfl | exact wait | exact Or.inl rfl | exact fun _ => rfl
     have harm_ex : ∃ self8 : conn.Conn B E,
-        TcpEffect.SentIdleArmRun bR bM eR eM pre7 idle self8 ∧
+        TcpEffect.SentIdleArmRun bR bM eR eM (TcpEffect.sentPersist self7 b.plan u now tc1).1 idle self8 ∧
         SentCorePreserved c self8 ∧ self8.flight = f1 ∧ self8.send.max = maxAfter := by
       cases idle with
-      | false => exact ⟨pre7, .off rfl, hp_pre7, flight7, max7⟩
+      | false => exact ⟨_, .off rfl, hp_pre7, flightPre, maxPre⟩
       | true =>
-        obtain ⟨_, _, _, _, harm, _⟩ := TcpLayerTopHandshakeConnSpecs.arm_idle_spec bR bM eR eM pre7
-        exact ⟨_, .on rfl harm, hp_pre7.trans (by sent_core_rfl), flight7, max7⟩
+        obtain ⟨_, _, _, _, harm, _⟩ := TcpLayerTopHandshakeConnSpecs.arm_idle_spec bR bM eR eM _
+        exact ⟨_, .on rfl harm, hp_pre7.trans (by sent_core_rfl), flightPre, maxPre⟩
     obtain ⟨self8, harm_run, hp8, flight8, max8⟩ := harm_ex
     have hsettle_ex : ∃ self9 : conn.Conn B E,
-        TcpEffect.SentSettleRun self8 tc2 self9 ∧ SentCorePreserved c self9 ∧
+        TcpEffect.SentSettleRun self8 (TcpEffect.sentPersist self7 b.plan u now tc1).2 self9 ∧ SentCorePreserved c self9 ∧
         self9.flight = f1 ∧ self9.send.max = maxAfter := by
-      cases tc2 with
+      cases moved : (TcpEffect.sentPersist self7 b.plan u now tc1).2 with
       | false => exact ⟨self8, .unchanged rfl, hp8, flight8, max8⟩
       | true =>
         obtain ⟨_, hsettle, _⟩ := TcpEffect.settle_exists self8.incarnation.timers
@@ -520,7 +520,7 @@ theorem sent_total_and_core_at {B E : Type}
       unfold final TcpEffect.sentFinalRow
       split <;> exact ⟨hp9.trans (by sent_core_rfl), flight9, max9⟩
     exact ⟨TcpEffect.sentFinalRow self9 moreText,
-      .mk hu hpers_run harm_run hsettle_run hmore_run, hp_fin⟩
+      .mk hu harm_run hsettle_run hmore_run, hp_fin⟩
   obtain ⟨c1, htail_run, hp_fin, flightFin, maxFin⟩ := hs8_ex
   have flightFinal : FlightWf lwE c1.flight issBound c1.send.una.val c1.send.max.val
       (textStart c1 + c1.send_buffer.len.val) := by
@@ -556,7 +556,7 @@ theorem sent_total_and_core_at {B E : Type}
       exact Nat.le_antisymm maxBefore (ready.iss_una.trans ready.una_max)
     have endAtIss : end1.val ≤ c.incarnation.send.iss.val := finalMax ▸ endBefore
     have textZero : b.plan.text = 0#u64 := by
-      rcases ready.plan_facts.seq_ge_una_or_ka with starts | ⟨_, empty, _, _, _⟩
+      rcases ready.plan_facts.seq_ge_iss_or_asks with starts | ⟨_, empty, _, _, _⟩
       · apply UScalar.eq_of_val_eq
         change b.plan.text.val = 0
         have dataValue := Library.add_val hi3
@@ -567,7 +567,7 @@ theorem sent_total_and_core_at {B E : Type}
       | plain => rfl
       | syn_only => rfl
       | with_fin _ finSet addText _ _ _ addSyn addFin =>
-        rcases ready.plan_facts.seq_ge_una_or_ka with starts | ⟨_, _, keepFlags, _, _⟩
+        rcases ready.plan_facts.seq_ge_iss_or_asks with starts | ⟨_, _, keepFlags, _, _⟩
         · have finLength : 0 < (TcpEffect.sentHasFin b.plan).val := by
             unfold TcpEffect.sentHasFin at finSet ⊢
             generalize ((TcpEffect.sentSynFin b.plan &&& arrive.FIN) != 0#u8) = hasFin at finSet ⊢

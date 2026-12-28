@@ -229,8 +229,7 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
                 (earliestOutstanding_none_of_idle inc.agreed _ hidle_p)
                 ((old.handoff_sync h4t huna_max).2 hfh0)))
           ((old.deferred_origin h4t).idle_probe_far.of_same (fun _ => h4t) stay.send_una
-            stay.send_max stay.send_iss stay.send_window (by rw [stay.retrans])
-            (by rw [stay.retrans]))
+            stay.send_max stay.send_iss (by rw [stay.retrans]))
       timer_start := ⟨fun f => absurd stay.state f.2, fun f => absurd stay.state f.2⟩
       hold_start := .of_not_timed fun f => f.2 stay.state
       una_since_far := fun _ hcase _ => by

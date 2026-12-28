@@ -1,6 +1,8 @@
 import TcpLayer.Lemmas.Timers.Burst.UnsentChosenRetryBurstLt
+import TcpLayer.Lemmas.Timers.Burst.Host.PreparedSend
 import TcpLayer.Lemmas.Timers.Burst.Host.SegmentLimitFrame
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
 import TcpLayer.Effect.Tcp.TooLargeChosen
 import TcpLayer.Lemmas.Flight.SentTrace
@@ -92,7 +94,7 @@ theorem too_large_row_retry_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built len)
-    (armed : QuietClocks old)
+    (send : PreparedSend (effNow s now) old s.built.plan)
     (hsent : ∀ c1, output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) old)
@@ -190,17 +192,13 @@ theorem too_large_row_retry_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
       refine ⟨?_, sent_next_le_max _ _ _ _ _
         sendRow
         c1 s.built ready.next_max sentRun⟩
-      have progress := sent_row_progress mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst (effNow s now)
-        sendRow
-        c1 s.built
-        (lt_of_le_of_lt ready.next_max ready.max_lt) ready.max_lt ready.iss_una ready.iss_next
-        ready.next_max ready.una_max ready.rto_ge ready.ka_ms_ok ready.ut_ms_ok ready.idle_ok ⟨armed.handoff, armed.probe⟩
-        ⟨ready.plan_facts.seq_ge_una_or_ka, ready.plan_facts.seq_le_max,
-          (ready.plan_facts.at_clock (effNow s now)).progress, ready.plan_facts.ka_exact⟩
-        (fun hst hfin => ready.syn_received_no_fin hst hfin)
-        sentRun
+      have facts := ready.plan_facts.at_clock (effNow s now)
+      have progress := sent_row_progress (c := sendRow) ready.max_lt ready.iss_una ready.next_max
+        ready.una_max ready.rto_ge send.cap ready.ut_ms_ok ready.live
+        (congrArg UScalar.val (rowAtClock_now (row := written) send.clock)).le ready.idle_ok
+        ⟨send.clocks.handoff, send.clocks.clock, send.clocks.probes⟩
+        ⟨facts.seq_ge_iss_or_asks, facts.seq_le_max, facts.progress, facts.asks⟩ send.starts
+        ready.acked ready.syn_received_no_fin sentRun
       cases progress with
       | ordinary less => exact .ordinary less
       | pathRepair otherWork repair =>

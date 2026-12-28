@@ -14,6 +14,7 @@ import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
+import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
@@ -23,6 +24,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Output.Hold
 import TcpLayer.Effect.Output.ArmPersist
+import TcpLayer.Effect.Output.PersistMs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -33,6 +35,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
+open TcpLayerTopTimersBurstSent (timerReached_sat_add_pos)
 
 namespace TcpLayerTopTimersBurstRows
 
@@ -54,8 +57,8 @@ theorem rowSendProgress_lt_of_next_lt {Bf Rn : Type} (r1 r2 : conn.Conn Bf Rn)
     (hnext : min r1.incarnation.send.next.val seq.LIMIT.val < min r2.incarnation.send.next.val seq.LIMIT.val) :
     rowSendProgress r2 < rowSendProgress r1 := by
   unfold rowSendProgress
-  set W := 4 * (seq.LIMIT.val + 4)
-  have hW_def : W = 4 * (seq.LIMIT.val + 4) := rfl
+  set W := 8 * (seq.LIMIT.val + 4)
+  have hW_def : W = 8 * (seq.LIMIT.val + 4) := rfl
   have h1 := resendRank_lt r1
   have h2 := resendRank_lt r2
   have hsyn_le : synUnsentBit r2 * ((seq.LIMIT.val + 1) * W) ≤ synUnsentBit r1 * ((seq.LIMIT.val + 1) * W) :=
@@ -69,7 +72,8 @@ theorem rowSendProgress_lt_of_next_lt {Bf Rn : Type} (r1 r2 : conn.Conn Bf Rn)
     calc (seq.LIMIT.val - min r2.incarnation.send.next.val seq.LIMIT.val) * W + W
         = (seq.LIMIT.val - min r2.incarnation.send.next.val seq.LIMIT.val + 1) * W := by rw [Nat.add_mul, Nat.one_mul]
       _ ≤ (seq.LIMIT.val - min r1.incarnation.send.next.val seq.LIMIT.val) * W := Nat.mul_le_mul_right W hsub_lt
-  cases r1.incarnation.keep_alive_owed <;> cases r2.incarnation.keep_alive_owed <;>
+  cases r1.incarnation.retrans.probe_owed <;> cases r2.incarnation.retrans.probe_owed <;>
+    cases r1.incarnation.keep_alive_owed <;> cases r2.incarnation.keep_alive_owed <;>
     cases r1.incarnation.ack_owed <;> cases r2.incarnation.ack_owed <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega
 
 theorem rowSendProgress_lt_of_syn_drop {Bf Rn : Type} (r1 r2 : conn.Conn Bf Rn)
@@ -80,15 +84,16 @@ theorem rowSendProgress_lt_of_syn_drop {Bf Rn : Type} (r1 r2 : conn.Conn Bf Rn)
   have hsyn1 : synUnsentBit r1 = 1 := by omega
   unfold rowSendProgress
   rw [hsyn1, hsyn2]
-  set W := 4 * (seq.LIMIT.val + 4)
-  have hW_def : W = 4 * (seq.LIMIT.val + 4) := rfl
+  set W := 8 * (seq.LIMIT.val + 4)
+  have hW_def : W = 8 * (seq.LIMIT.val + 4) := rfl
   have h2 := resendRank_lt r2
   have hnx : seq.LIMIT.val - min r2.incarnation.send.next.val seq.LIMIT.val ≤ seq.LIMIT.val := Nat.sub_le _ _
   have hmul : (seq.LIMIT.val - min r2.incarnation.send.next.val seq.LIMIT.val) * W ≤ seq.LIMIT.val * W :=
     Nat.mul_le_mul_right W hnx
   have htop : 1 * ((seq.LIMIT.val + 1) * W) = seq.LIMIT.val * W + W := by
     rw [Nat.one_mul, Nat.add_mul, Nat.one_mul]
-  cases r1.incarnation.keep_alive_owed <;> cases r2.incarnation.keep_alive_owed <;>
+  cases r1.incarnation.retrans.probe_owed <;> cases r2.incarnation.retrans.probe_owed <;>
+    cases r1.incarnation.keep_alive_owed <;> cases r2.incarnation.keep_alive_owed <;>
     cases r1.incarnation.ack_owed <;> cases r2.incarnation.ack_owed <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega
 
 theorem refresh_cold_mask_spec {B E : Type}
@@ -106,48 +111,73 @@ theorem refresh_cold_mask_spec {B E : Type}
 
 /-! ## 2. `plan_row` preserves `rowBurstLe` unconditionally -/
 
-theorem hold_burst_eq {B E : Type}
+/-- A step that keeps the probe bits, the reset bit and the send progress, and ticks no more,
+is no step up in the burst order. -/
+theorem rowBurstLe_of_ticking_le {Bf Rn : Type} (clk : U64) (r1 r2 : conn.Conn Bf Rn)
+    (probe : probeAnsBit r2 = probeAnsBit r1)
+    (ticking : tickingCount clk r2 ≤ tickingCount clk r1)
+    (reset : resetBit r2 = resetBit r1)
+    (send : rowSendProgress r2 ≤ rowSendProgress r1) :
+    rowBurstLe clk r1 r2 := by
+  rcases Nat.lt_or_eq_of_le ticking with drop | same
+  · exact Or.inr ⟨probe, Or.inl drop⟩
+  · exact Or.inr ⟨probe, Or.inr ⟨same, Or.inr ⟨reset, send⟩⟩⟩
+
+/-- `arm_persist` at `now`, with the RTO at least 1000 ms, changes only the persist timer, and leaves none run out
+that had not run out before. -/
+private theorem arm_persist_only {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (clk now : U64) (row row' : conn.Conn B E)
-    (h : output.Conn.hold iR iM eR eM row now = ok row') :
-    probeAnsBit row' = probeAnsBit row ∧
-    tickingCount clk row' = tickingCount clk row ∧
-    resetBit row' = resetBit row ∧
-    rowSendProgress row' = rowSendProgress row ∧ rowMssBudget row' = rowMssBudget row ∧
-    row'.flight = row.flight ∧ row'.send = row.send ∧ row'.send_buffer = row.send_buffer := by
-  match (TcpEffect.hold_effect iR iM eR eM row now row').mp h with
-  | .mk (self1 := self1) (room := room) (settled := settled)
-      (arm_ok := harm) (settle_ok := hset) .. =>
-    have ht_fields : (TcpEffect.holdTimers self1 room now).time_wait = self1.incarnation.timers.time_wait ∧
-        (TcpEffect.holdTimers self1 room now).idle = self1.incarnation.timers.idle ∧
-        (TcpEffect.holdTimers self1 room now).retransmit = self1.incarnation.timers.retransmit ∧
-        (TcpEffect.holdTimers self1 room now).ack = self1.incarnation.timers.ack := by
-      cases stamps : self1.incarnation.agreed.stamps with
-      | Off => simp [TcpEffect.holdTimers, stamps]
-      | On =>
-        by_cases short : room = 0#u64 ∨ room.val < self1.incarnation.agreed.send_mss.val <;>
-          simp [TcpEffect.holdTimers, stamps, short]
-    rw [TcpEffect.settle_eq] at hset
-    obtain rfl := ok_inj hset
-    have hr1_eq : probeAnsBit self1 = probeAnsBit row ∧
-        self1.incarnation.cold_mask = row.incarnation.cold_mask ∧ self1.incarnation.state = row.incarnation.state ∧
-        self1.incarnation.tw_at_far = row.incarnation.tw_at_far ∧
-        self1.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧
-        self1.incarnation.timers.idle = row.incarnation.timers.idle ∧
-        self1.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
-        self1.incarnation.timers.ack = row.incarnation.timers.ack ∧
-        resetBit self1 = resetBit row ∧ rowSendProgress self1 = rowSendProgress row ∧
-        rowMssBudget self1 = rowMssBudget row ∧ self1.flight = row.flight ∧
-        self1.send = row.send ∧ self1.send_buffer = row.send_buffer := by
-      cases (TcpEffect.arm_persist_effect iR iM eR eM row now self1).mp harm <;>
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    obtain ⟨probe, mask, state, far, timeWait, idle, retransmit, ack, reset, progress, mss, flight, send, buffer⟩ :=
-      hr1_eq
-    obtain ⟨holdTimeWait, holdIdle, holdRetransmit, holdAck⟩ := ht_fields
-    exact ⟨probe, tickingCount_congr clk mask state far (holdTimeWait.trans timeWait) (holdIdle.trans idle)
-      (holdRetransmit.trans retransmit) (holdAck.trans ack) (congrArg conn.Sending.una send)
-      (congrArg conn.Sending.next send), reset, progress, mss, flight, send, buffer⟩
+    {now : U64} {row armed : conn.Conn B E}
+    (floor : 1000 ≤ row.incarnation.rtt.rto.val)
+    (run : output.Conn.arm_persist iR iM eR eM row now = ok armed) :
+    ∃ persist, armed = TcpEffect.withPersist row persist ∧
+      timerReached persist now ≤ timerReached row.incarnation.timers.persist now := by
+  match (TcpEffect.arm_persist_effect iR iM eR eM row now armed).mp run with
+  | .outstanding _ | .cleared_empty .. => exact ⟨_, rfl, (timerReached_far now).trans_le (Nat.zero_le _)⟩
+  | .ecn_hold _ _ _ due _ =>
+    have reached := (TcpLayerTier1.reached_iff _ now true due).1 rfl
+    exact ⟨_, rfl, (timerReached_le _ _).trans_eq (ite_eq_left ⟨reached.2, reached.1⟩).symm⟩
+  | .armed (pms := pms) (pms_ok := delay) .. =>
+    have positive : 0 < pms.val := by
+      match (TcpEffect.persist_ms_effect iR iM eR eM row pms).mp delay with
+      | .mk (rto := rto) (rto_ok := readRto) =>
+        unfold TcpEffect.persistMsOf
+        split
+        · simp [output.SWS_OVERRIDE_MS]
+        · exact rto_ms_pos iR iM eR eM row rto floor readRto
+    exact ⟨_, rfl, (timerReached_sat_add_pos now pms positive).trans_le (Nat.zero_le _)⟩
+  | .kept .. => exact ⟨_, rfl, le_rfl⟩
+
+/-- `hold` changes only the persist timer and the wake time, and leaves no persist timer run out that had not run
+out before. -/
+theorem hold_persist {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {now : U64} {row held : conn.Conn B E}
+    (floor : 1000 ≤ row.incarnation.rtt.rto.val)
+    (run : output.Conn.hold iR iM eR eM row now = ok held) :
+    ∃ persist wake, held = { row with incarnation.timers.persist := persist, incarnation.timers.wake := wake } ∧
+      timerReached persist now ≤ timerReached row.incarnation.timers.persist now := by
+  cases (TcpEffect.hold_effect iR iM eR eM row now held).mp run with
+  | @mk _ room _ arm _ settle =>
+    obtain ⟨persist, rfl, sooner⟩ := arm_persist_only iR iM eR eM floor arm
+    rw [TcpEffect.settle_eq] at settle
+    obtain rfl := ok_inj settle
+    rcases TcpEffect.holdTimers_cases (TcpEffect.withPersist row persist) room now with same | ⟨next, -⟩
+    · rw [same]; exact ⟨_, _, rfl, sooner⟩
+    · rw [next]
+      exact ⟨_, _, rfl, (timerReached_sat_add_pos now 1#u64 (by decide)).trans_le (Nat.zero_le _)⟩
+
+/-- A row that changes only its persist timer, its wake time and whether it owes is no step up in the burst order,
+if on a row that probes the timer has run out only where it had before, or where the probe is due. -/
+theorem rowBurstLe_of_persist {B E : Type} {clk persist wake : U64} {row : conn.Conn B E} (owes : Bool)
+    (sooner : TcpEffect.probing row = true → timerReached persist clk ≤ probeReached clk row) :
+    rowBurstLe clk row
+      { row with owes := owes, incarnation.timers.persist := persist, incarnation.timers.wake := wake } :=
+  rowBurstLe_of_ticking_le clk _ _ rfl
+    (tickingCount_le_of_probes clk _ _ rfl rfl id rfl rfl rfl rfl rfl
+      (probeWork_le id id rfl rfl (.inr rfl) le_rfl sooner)) rfl le_rfl
 
 /-- Denial cleanup can clear persist and settle wake. The other timers are kept. -/
 theorem denied_persist_timers (before after : conn.Timers) (reached : Bool)

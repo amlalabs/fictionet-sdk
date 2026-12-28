@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
 import TcpLayer.Lemmas.Data.Proc.Pos
 import TcpLayer.Lemmas.Data.RelOnTime
 import TcpLayer.Lemmas.Emit.Retrans.Sync
+import TcpLayer.Lemmas.Emit.Retrans.WindowProbes
 import TcpLayer.Lemmas.Emit.Send.Ctx
 import TcpLayer.Lemmas.Emit.Send.Ok
 import TcpLayer.Lemmas.Frame.Fields
@@ -54,7 +55,9 @@ import TcpLayer.Lemmas.Stream.CwndBnd.Row
 import TcpLayer.Lemmas.Stream.EceHold
 import TcpLayer.Lemmas.Stream.FirstSyn
 import TcpLayer.Lemmas.Stream.GoBack.Emit
+import TcpLayer.Lemmas.Stream.ProbeAtSend
 import TcpLayer.Lemmas.Late.AnsweredEmit
+import TcpLayer.Lemmas.Late.SentIsProbe
 import TcpLayer.Lemmas.Stream.R1.Emit
 import TcpLayer.Lemmas.Stream.R2
 import TcpLayer.Lemmas.Stream.ResendGate
@@ -77,6 +80,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Assembly.RowEmitStepResidualOfMi
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.HackAllow
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Karn
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.KeepAliveForm
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.MinimalDefs
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PostSlot
@@ -100,6 +104,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Timers.Row.Emit.SentTimersPast
+import TcpLayer.Lemmas.Timers.Tick.Row.ProbingNotKeepAlive
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -613,13 +618,14 @@ theorem rowEmitStepResidual_of_minimal
   -- RFC 9293 section 3.8.4 (MUST-26, MUST-29) at a keep-alive the row emits: keep-alives are on,
   -- an interval has passed since the last processed arrival, and an RTO since the last keep-alive.
   have hka_ok : keepAliveForm (sndState inc.agreed inc.proto) seg = true →
+      isWindowProbe inc.agreed (entries inc.log) seg = false →
       (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true ∧
       (∀ r, ((rxs inc.proto).filter (fun r => r.d.action == .process)).getLast? = some r →
         r.t + (keepAliveNow tcpEndpointConfig (entries inc.log)).2 ≤ s'.clock.val) ∧
-      ∀ tk, lastKeepAliveTime inc.agreed inc.proto = some tk →
+      ∀ tk, lastKeepAliveTime inc.agreed (entries inc.log) = some tk →
         (tk : Rat) + (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤
           (s'.clock.val : Rat) := by
-    intro hka1
+    intro hka1 notProbe
     obtain ⟨hk1, hmu, htext0, hfl⟩ := emit_keepAlive_plan hft hrm0 (hseq_ka.imp_left And.left) hseq
       ready.plan_facts.seq_le_max f_iss_una f_una_nxt f_nxt_max f_max_span.1 hka1
     have htext : s'.built.plan.text = 0#u64 := UScalar.eq_of_val_eq (by rw [htext0]; rfl)
@@ -630,7 +636,14 @@ theorem rowEmitStepResidual_of_minimal
       simp [arrive.ACK_eq, arrive.FIN_eq]
     have hnext_una : row.incarnation.send.next.val ≤ row.incarnation.send.una.val :=
       f_nxt_max.trans (congrArg UScalar.val hmu).le
-    obtain ⟨hown, hntw, -⟩ := ready.plan_facts.ka_exact (by omega) (by omega) htext hfin0
+    obtain ⟨due, hntw⟩ := ready.plan_facts.asks (by omega) (by omega) htext hfin0
+    have quiet : TcpEffect.probing row = false :=
+      (TcpLayerTopTimersTickRow.isWindowProbe_eq_probing hrm0 hft hntw
+        (fun at_ sent => (hreads.fin_past_iss hft at_ sent).2)
+        (fun at_ sent below => ((hwf0.connected hft).fin_sent at_ sent).2 below) f_iss_una hmu
+        (UScalar.eq_of_val_eq (le_antisymm hnext_una f_una_nxt)) hka1
+        (hdlen.trans htext0)).symm.trans notProbe
+    have hown := TcpEffect.keep_alive_owed_of_askDue due quiet
     obtain ⟨_, hms_far, hoff, _, hdue⟩ := hNB.idle_deadlines_exact at_ row hslot
     have hms : row.keep_alive_ms ≠ seq.FAR := fun h => by
       have hno : row.incarnation.keep_alive_owed = conn.KeepAlive.No := hms_far h
@@ -728,11 +741,39 @@ theorem rowEmitStepResidual_of_minimal
   have cwnd := TcpLayerTopStreamCwndBnd.row_cwndBnd_new (x := tx) hRows hslot hft ready
     hspan hcur hend_span hrm0 hsackRow hvu0 dataWindow hseq hdlen hsyn
     (TcpLayerTopStreamCwndBndRow.floor_of_row hreads.cwnd_floor hft)
-    (TcpLayerTopStreamCwndBndRow.pos_of_row hreads.cwnd_floor hreads.mss_pos
-      hreads.fast_una_le hrecRow hft)
+    (TcpLayerTopStreamCwndBndRow.pos_of_row hreads.cwnd_floor hreads.mss_pos hft)
     noTextInTimeWait (TcpLayerTopStreamCwndBndRow.hlt_of_row hrecRow.lt_credit hft)
     (TcpLayerTopStreamCwndBnd.row_initial_count hRows hslot ready hspan hcur hend_span
       hrm0 hrecRow hsackRow hno_rst hseq hdlen hsyn)
+  have hka_urg : s'.built.plan.flags = arrive.ACK →
+      s'.built.plan.seq.val < row.incarnation.send.una.val → seg.header.flags.urg = false := by
+    intro hfl hlt
+    have hb5 : s'.built.plan.flags.val.testBit 5 = false := by rw [hfl]; rewrite [arrive.ACK_eq]; decide
+    have hb6 : s'.built.plan.flags.val.testBit 6 = false := by rw [hfl]; rewrite [arrive.ACK_eq]; decide
+    have hb7 : s'.built.plan.flags.val.testBit 7 = false := by rw [hfl]; rewrite [arrive.ACK_eq]; decide
+    obtain ⟨_, _, _, _, _, _, _, hurgw⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row
+      s'.built hd.len out out' seg ready hspan hb5 hb6 hb7 hwr hencs
+    rw [hurgw]
+    have hnot : ¬ row.incarnation.send.una.val ≤ s'.built.plan.seq.val := by omega
+    simp [hnot]
+  obtain ⟨form, shape⟩ := keepAliveForm_iff_plan hft hrm0 hseq_ka hplanF.2.2.2.2.2.1 ready.plan_facts.seq_le_max f_iss_una
+    f_una_nxt ready.next_max (by have := span_of_room f_max_span; omega) hno_rst hseq hdlen hsyn hfin hack_iff hka_urg
+  have probe := TcpLayerLate.isWindowProbe_iff hrm0 hft (fun at_ sent => (hreads.fin_past_iss hft at_ sent).2)
+    (fun at_ sent below => ((hwf0.connected hft).fin_sent at_ sent).2 below) form fun is => by
+      obtain ⟨next, idle, -, -, past⟩ := shape is.1
+      exact ⟨(ready.plan_facts.asks (is.1.trans_le f_una_nxt) is.1 is.2.1 is.2.2).2, past.le, idle,
+        UScalar.eq_of_val_eq (le_antisymm (ready.next_max.trans (congrArg UScalar.val idle).le) f_una_nxt),
+        by rw [hdlen, is.2.1]; rfl⟩
+  have probeGoes (is : isWindowProbe inc.agreed (entries inc.log) tx.seg = true) : row.state ≠ .TimeWait ∧
+      TcpEffect.probing row = true ∧ TcpEffect.askDue row = true ∧
+      ¬ TcpLayerTopStreamResendGate.R2Blocked row s'.clock := by
+    obtain ⟨⟨below, text, fin⟩, on⟩ := probe.mp is
+    obtain ⟨asks, open_⟩ := ready.plan_facts.asks (below.trans_le f_una_nxt) below text fin
+    refine ⟨open_, on, asks, hprep.gate (below.trans_le (f_una_nxt.trans ready.next_max)) (.inr (.inr ⟨below, on⟩))
+      fun exempt => ?_⟩
+    have syn := TcpLayerRetransAllowed.syn_testBit_of_exempt exempt
+    rw [(shape below).2.2.2.1, ack_bit1_false] at syn
+    cases syn
   have hsent_obl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx more
       (hostHandedOff (toHostLog l) cs nm inc || inc.start.isReopened) :=
@@ -766,11 +807,16 @@ theorem rowEmitStepResidual_of_minimal
           hrm0 hreads hplanF.1 hseq hdlen hsyn hack_bit hfin rfl)
       (TcpLayerTopStreamR2.row_retry_ack_threshold hRows hslot hft hrecRow ready hrm0 hsyn
         (congrArg UScalar.val hnow.symm))
+      (TcpLayerTopStreamProbe.r1ProbeAtSend hrm0.window_probe_sync hft
+        (fun is => have ⟨open_, on, asks, _⟩ := probeGoes is; ⟨open_, on, asks⟩) (htw_live row hslot).probe
+        (congrArg UScalar.val hnow).le)
+      (TcpLayerTopStreamProbe.r2ProbeAtSend hrm0.window_probe_sync hft
+        (fun is => have ⟨open_, on, _, gate⟩ := probeGoes is; ⟨open_, on, gate⟩) hrm0.settings_sync.2.2.1 rfl)
       (TcpLayerTopStreamRetx.row_retxTim_new (x := tx) hRows hslot hft hsackRow hrecRow hreads
         ready hff hplanF.2 hspan hfinOk hcur hend_span hrm0 hseq hdlen hsyn hfin hack_bit htext_acked
         hpathRetry hflightWf)
-      (fun _ => TcpLayerTopStreamR1.row_r1_ok hRows hslot hft hrecRow hreads hsackRow ready hff
-        hplanF.2 hfinOk hcur hend_span hrm0 hseq hdlen hsyn hfin hack_bit htext_acked hR1 hrecRow.r1)
+      (fun stream => TcpLayerTopStreamR1.row_r1_ok hRows hslot hft hrecRow hreads hsackRow ready hff
+        hplanF.2 hfinOk hcur hend_span hrm0 hseq hdlen hsyn hfin hack_bit htext_acked hR1 hrecRow.r1 stream)
       (TcpLayerTopTimersSendEndpoint.entryTimesOk_snoc_sent htr0.2.1 hht_le)
       hno_rtt_clear
       round
@@ -849,17 +895,6 @@ theorem rowEmitStepResidual_of_minimal
   have hfw2 : row.state = .FinWait2 →
       ∃ at' : U64, row.send.fin = .Sent at' ∧ at'.val < row.send.una.val := fun h =>
     (TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR hRows hslot hcs_nm hrm0 h).2.2
-  have hka_urg : s'.built.plan.flags = arrive.ACK →
-      s'.built.plan.seq.val < row.incarnation.send.una.val → seg.header.flags.urg = false := by
-    intro hfl hlt
-    have hb5 : s'.built.plan.flags.val.testBit 5 = false := by rw [hfl]; rewrite [arrive.ACK_eq]; decide
-    have hb6 : s'.built.plan.flags.val.testBit 6 = false := by rw [hfl]; rewrite [arrive.ACK_eq]; decide
-    have hb7 : s'.built.plan.flags.val.testBit 7 = false := by rw [hfl]; rewrite [arrive.ACK_eq]; decide
-    obtain ⟨_, _, _, _, _, _, _, hurgw⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row
-      s'.built hd.len out out' seg ready hspan hb5 hb6 hb7 hwr hencs
-    rw [hurgw]
-    have hnot : ¬ row.incarnation.send.una.val ≤ s'.built.plan.seq.val := by omega
-    simp [hnot]
   have hrm' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 :=
     rowMatchesInc_after_emit_of_minimal hRows hslot ready hfinOk hnow hsent hcore hcur hpost
       hff hrm0 rfl rfl hno_rst hseq hdlen hsyn hfin hack_iff hack (emit_win_le ready hspan hwr hencs hpost hrm0 hsyn)
@@ -875,6 +910,13 @@ theorem rowEmitStepResidual_of_minimal
       (TcpLayerTopEmitRetransSync.retrans_sync_of_ctx hctx)
       (emit_karn_sync hR hcs_nm hRows hslot ready hfinOk hspan hsent hcore hcur hff hrm0 rfl hno_rst
         hseq hdlen hsyn hfin hencs)
+      (fun sync => by
+        rw [Fld.holds, appendOwn_entries]
+        rw [Fld.holds, appendOwn_proto] at sync
+        exact TcpLayerTopEmitWindowProbes.windowProbeSync_of_ctx hctx (fun below => (shape below).2.2.2.2) probe
+          hend_span fun sent => by
+            obtain ⟨iss, una, nxt, acked, -⟩ := sync (hcore.hasFourTuple_iff.mpr hft) sent
+            exact ⟨iss, una, nxt, acked⟩)
       (fun ho => by
         cases hi : row.incarnation.idle with
         | On => exact hi
@@ -894,6 +936,11 @@ theorem rowEmitStepResidual_of_minimal
       syn_ack_ts := hsyn_ack_ts
       reopens_ok := hreopens
       touched_holds := fun f _ => TcpLayerTopFrame.rowMatchesInc_field hrm' f
+      below_past := fun below => (shape below).2.2.2.2
+      window_probe := probe.trans (and_congr_right fun is => by
+        obtain ⟨-, idle, -, -, past⟩ := shape is.1
+        exact ⟨fun on => have ⟨shut, _, _, waits⟩ := TcpEffect.probing_iff_waits.mp on; ⟨shut, waits⟩,
+          fun ⟨shut, waits⟩ => TcpEffect.probing_iff_waits.mpr ⟨shut, idle, past, waits⟩⟩)
       post_slot := fun hrm_in =>
         post_slot_after_emit hRows hNB hDue hslot hslot'' hclk
           (hclkInv.row_ecn_hold_clock at_ row hslot) ready hfinOk hspan hnow hsent
@@ -922,8 +969,9 @@ theorem rowEmitStepResidual_of_minimal
               (hRows.syn_una_iss_sync at_ row hslot hft).1 hrm0.tw_una_max
               ((hreads.mss_pos hft).trans_le (hrm0.smss_le_send_mss hft)) hsent hcore hpost.ts_sent hcur empty)
           (TcpLayerLetGo.stampsBehind_of_sent kept.stamps hft hnow hcore hpost.ts_sent
-            (hcore.timersPast hsent ready starts hclkInv.clock_lt_far (htw_live row hslot)))
-          rfl starts }
+            (hcore.timersPast hsent ready starts
+              (fun cap is => (hwf0.connected hft).rto_max.trans ((hwf0.connected hft).config_valid.2.2.2 cap is).1) hclkInv.clock_lt_far (htw_live row hslot)))
+          rfl starts hht_le (fun at_ sent => (hreads.fin_past_iss hft at_ sent).2) probe }
 
 end ValidSentAndMinimalResidual
 

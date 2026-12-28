@@ -29,8 +29,8 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopTimersEmitSent
 
 /-- The zero-window probe mark after `Conn::sent_cold` (`sent_zwp`, output.rs): with the cold
-tail live (not the initial-window early return), one octet sent at SND.UNA with no SYN into a zero send
-window marks a probe seen; otherwise the mark is kept. -/
+tail live (not the initial-window early return), one octet, or the FIN alone, sent at SND.UNA with
+no SYN into a zero send window marks a probe seen; otherwise the mark is kept. -/
 theorem sent_cold_probe_seen {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -40,14 +40,14 @@ theorem sent_cold_probe_seen {B E : Type}
         row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8))
     (run : output.Conn.sent_cold bR bM eR eM row plan prevMax endSeq now = ok sent) :
     sent.incarnation.retrans.probe_seen =
-      (if row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧ TcpEffect.ProbeText row.incarnation.send plan
+      (if row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧ TcpEffect.AsksWindow row.incarnation.send plan
         then true else row.incarnation.retrans.probe_seen) := by
   have tail (before : conn.Conn B E)
       (h : sentColdTail bR bM eR eM before plan prevMax endSeq now = ok sent)
       (hs : before.incarnation.send = row.incarnation.send)
       (hp : before.incarnation.retrans.probe_seen = row.incarnation.retrans.probe_seen) :
       sent.incarnation.retrans.probe_seen =
-        (if row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧ TcpEffect.ProbeText row.incarnation.send plan
+        (if row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧ TcpEffect.AsksWindow row.incarnation.send plan
           then true else row.incarnation.retrans.probe_seen) := by
     obtain ⟨r', h', facts⟩ :=
       sent_cold_tail_spec bR bM eR eM before plan prevMax endSeq now
@@ -66,7 +66,7 @@ theorem sent_cold_probe_seen {B E : Type}
   · exact tail _ run rfl rfl
 
 /-- The cold send starts the zero-window probe clock at `now` exactly when the window is zero,
-the segment carries no SYN, covers SND.UNA, and the clock was off (`sent_zwp`). -/
+the segment carries no SYN, covers SND.UNA, and no clock of text sent again runs (`sent_zwp`). -/
 theorem sent_cold_probe_since {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -78,22 +78,24 @@ theorem sent_cold_probe_since {B E : Type}
     sent.incarnation.retrans.probe_since =
       (if row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧
           plan.seq.val < endSeq.val ∧ plan.seq.val ≤ row.incarnation.send.una.val ∧
-          row.incarnation.send.una.val < endSeq.val ∧ row.incarnation.retrans.probe_since = seq.FAR
+          row.incarnation.send.una.val < endSeq.val ∧ TcpEffect.NoResendClock row
         then now else row.incarnation.retrans.probe_since) := by
   have tail (before : conn.Conn B E)
       (h : sentColdTail bR bM eR eM before plan prevMax endSeq now = ok sent)
       (hw : before.incarnation.send.window = row.incarnation.send.window)
       (hu : before.incarnation.send.una = row.incarnation.send.una)
-      (hp : before.incarnation.retrans.probe_since = row.incarnation.retrans.probe_since) :
+      (hp : before.incarnation.retrans = row.incarnation.retrans) :
       sent.incarnation.retrans.probe_since =
         (if row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧
             plan.seq.val < endSeq.val ∧ plan.seq.val ≤ row.incarnation.send.una.val ∧
-            row.incarnation.send.una.val < endSeq.val ∧ row.incarnation.retrans.probe_since = seq.FAR
+            row.incarnation.send.una.val < endSeq.val ∧ TcpEffect.NoResendClock row
           then now else row.incarnation.retrans.probe_since) := by
     obtain ⟨r', h', facts⟩ :=
       sent_cold_tail_spec bR bM eR eM before plan prevMax endSeq now
     obtain rfl := ok_inj (h.symm.trans h')
-    rw [facts.probe_since_eq, hw, hu, hp]
+    rw [facts.probe_since_eq, hw, hu]
+    simp only [TcpEffect.NoResendClock, hp]
+    rfl
   obtain ⟨_, hcnt⟩ := sent_cold_counted bR bM eR eM run
   rw [sent_cold_eq bR bM eR eM row plan prevMax endSeq now hcnt] at run
   split at run
@@ -193,19 +195,19 @@ theorem sent_cold_r1_advised {B E : Type}
   · have kept := tailKeeps _ run
     exact kept
 
-/-- The cold send starts the probe clock only from `FAR`, at its own time, and only answers a probe with `No`. -/
+/-- The cold send starts the probe clock only where no clock of text sent again runs, at its own time, and only answers a probe with `No`. -/
 theorem sent_cold_probe {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row sent : conn.Conn B E) (plan : output.Plan) (prevMax endSeq now : U64)
     (run : output.Conn.sent_cold bR bM eR eM row plan prevMax endSeq now = ok sent) :
     (sent.incarnation.retrans.probe_since = row.incarnation.retrans.probe_since ∨
-      row.incarnation.retrans.probe_since = seq.FAR ∧ sent.incarnation.retrans.probe_since = now) ∧
+      plan.seq.val < endSeq.val ∧ TcpEffect.NoResendClock row ∧ sent.incarnation.retrans.probe_since = now) ∧
     (sent.incarnation.probe_answered = .Yes → row.incarnation.probe_answered = .Yes) := by
   have tailKeeps (before : conn.Conn B E)
       (tail : sentColdTail bR bM eR eM before plan prevMax endSeq now = ok sent) :
       (sent.incarnation.retrans.probe_since = before.incarnation.retrans.probe_since ∨
-        before.incarnation.retrans.probe_since = seq.FAR ∧ sent.incarnation.retrans.probe_since = now) ∧
+        plan.seq.val < endSeq.val ∧ TcpEffect.NoResendClock before ∧ sent.incarnation.retrans.probe_since = now) ∧
       (sent.incarnation.probe_answered = .Yes → before.incarnation.probe_answered = .Yes) := by
     obtain ⟨actual, executed, hrest⟩ :=
       sent_cold_tail_spec bR bM eR eM before plan prevMax endSeq now
@@ -226,17 +228,6 @@ theorem sent_cold_probe {B E : Type}
   · have kept := tailKeeps _ run
     exact kept
 
-/-- The cold send keeps the retry clock and count. -/
-theorem sent_cold_retry_fields {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row sent : conn.Conn B E) (plan : output.Plan) (prevMax endSeq now : U64)
-    (run : output.Conn.sent_cold bR bM eR eM row plan prevMax endSeq now = ok sent) :
-    sent.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since ∧
-      sent.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions := by
-  obtain ⟨clock, count, _⟩ := sent_cold_history_fields bR bM eR eM row sent plan prevMax endSeq now run
-  exact ⟨clock, count⟩
-
 /-- Cold send bookkeeping leaves the last text-send clock alone. -/
 theorem sent_cold_last_send {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -246,78 +237,5 @@ theorem sent_cold_last_send {B E : Type}
     sent.incarnation.last_send = row.incarnation.last_send :=
   (sent_cold_history_fields bR bM eR eM row sent plan prevMax endSeq now run).2.2.1
 
-/-- The cold send records a persist probe position only through `sent_zwp`: on a non-SYN send
-into a zero send window, `probe_at` becomes `probeAtAfter`; otherwise it is kept. -/
-theorem sent_cold_probe_at {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row sent : conn.Conn B E) (plan : output.Plan) (prevMax endSeq now : U64)
-    (run : output.Conn.sent_cold bR bM eR eM row plan prevMax endSeq now = ok sent) :
-    sent.incarnation.retrans.probe_at = row.incarnation.retrans.probe_at ∨
-      (row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧
-        sent.incarnation.retrans.probe_at = probeAtAfter row.incarnation plan prevMax) := by
-  have tail (before : conn.Conn B E)
-      (h : sentColdTail bR bM eR eM before plan prevMax endSeq now = ok sent)
-      (hw : before.incarnation.send.window = row.incarnation.send.window)
-      (hp : before.incarnation.retrans.probe_at = row.incarnation.retrans.probe_at)
-      (hpa : probeAtAfter before.incarnation plan prevMax = probeAtAfter row.incarnation plan prevMax) :
-      sent.incarnation.retrans.probe_at = row.incarnation.retrans.probe_at ∨
-        (row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧
-          sent.incarnation.retrans.probe_at = probeAtAfter row.incarnation plan prevMax) := by
-    obtain ⟨r', h', hrest⟩ := sent_cold_tail_spec bR bM eR eM before plan prevMax endSeq now
-    obtain rfl := ok_inj (h.symm.trans h')
-    rw [hrest.probe_at, hw, hp, hpa]
-    by_cases hc : row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8
-    · rw [ite_eq_left hc]; exact Or.inr ⟨hc.1, hc.2, rfl⟩
-    · rw [ite_eq_right hc]; exact Or.inl rfl
-  obtain ⟨_, hcnt⟩ := sent_cold_counted bR bM eR eM run
-  rw [sent_cold_eq bR bM eR eM row plan prevMax endSeq now hcnt] at run
-  split at run
-  · split at run
-    · obtain rfl := ok_inj run
-      exact Or.inl rfl
-    · exact tail _ run rfl rfl rfl
-  · exact tail _ run rfl rfl rfl
-
-theorem sent_cold_probe_at_exact {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row sent : conn.Conn B E) (plan : output.Plan) (prevMax endSeq now : U64)
-    (hcms : ColdMaskSound row)
-    (run : output.Conn.sent_cold bR bM eR eM row plan prevMax endSeq now = ok sent)
-    (hw : row.incarnation.send.window = 0#u64)
-    (hst : (match row.incarnation.state with | .Closed | .Listen | .SynSent => false | _ => true) = true)
-    (hs : (plan.flags &&& arrive.SYN) = 0#u8) :
-    sent.incarnation.retrans.probe_at = probeAtAfter row.incarnation plan prevMax := by
-  have hctx : (row.incarnation.cold_mask &&& conn.COLD_TX != 0#u8) = true := by
-    have hct : coldTx row = true := by
-      unfold coldTx
-      simp [conn.Conn.send, conn.Conn.state, hw]
-      exact Or.inl (Or.inl (Or.inr hst))
-    have hnz : row.cold_mask.val &&& conn.COLD_TX.val ≠ 0 := hcms.1 hct
-    refine bne_iff_ne.mpr (fun e => hnz ?_)
-    have hv := congrArg UScalar.val e
-    rw [UScalar.val_and] at hv
-    exact hv
-  have tail (before : conn.Conn B E)
-      (h : sentColdTail bR bM eR eM before plan prevMax endSeq now = ok sent)
-      (hw' : before.incarnation.send.window = row.incarnation.send.window)
-      (hpa : probeAtAfter before.incarnation plan prevMax = probeAtAfter row.incarnation plan prevMax) :
-      sent.incarnation.retrans.probe_at = probeAtAfter row.incarnation plan prevMax := by
-    obtain ⟨r', h', hrest⟩ := sent_cold_tail_spec bR bM eR eM before plan prevMax endSeq now
-    obtain rfl := ok_inj (h.symm.trans h')
-    rw [hrest.probe_at, hw', hpa, ite_eq_left ⟨hw, hs⟩]
-  obtain ⟨_, hcnt⟩ := sent_cold_counted bR bM eR eM run
-  rw [sent_cold_eq bR bM eR eM row plan prevMax endSeq now hcnt] at run
-  split at run
-  · split at run
-    · rename_i hzero
-      have h0 : (row.incarnation.cold_mask &&& conn.COLD_TX != 0#u8) = false :=
-        bne_eq_false_iff_eq.mpr hzero
-      exact absurd (hctx.symm.trans h0) (by decide)
-    · exact tail _ run rfl rfl
-  · exact tail _ run rfl rfl
-
 #print axioms sent_cold_last_send
-#print axioms sent_cold_probe_at_exact
 end TcpLayerTopTimersEmitSent

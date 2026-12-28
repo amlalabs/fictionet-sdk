@@ -81,7 +81,7 @@ def RtoR2Hit {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
   since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
     r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
     ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
-      row.probe_answered = conn.Answered.Yes)
+      TcpEffect.resendAnswered row = true)
 
 /-- The delivery advice threshold for the actual retransmit timeout. -/
 def RtoR1Due {B E : Type} (row : conn.Conn B E) (_now : U64) : Prop :=
@@ -90,13 +90,7 @@ def RtoR1Due {B E : Type} (row : conn.Conn B E) (_now : U64) : Prop :=
   let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
   since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧
     ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
-      row.probe_answered = conn.Answered.Yes)
-
-/-- `retransmit_timeout`'s persist-probe case: the window is zero and nothing
-is in flight beyond the octet at SND.UNA first sent as a probe. -/
-def rtoProbe {B E : Type} (row : conn.Conn B E) : Bool :=
-  (!(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)) &&
-    !TcpLayerTier1.flightBeyondProbe row.incarnation
+      TcpEffect.resendAnswered row = true)
 
 /-- A timeout saves the previous recovery window if it terminates fast recovery.
 The frontier of already emitted timer retransmissions stays where it was. -/
@@ -156,9 +150,8 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
   handoff_eq : after.retrans.first_handoff = row.retrans.first_handoff
   isn_eq : after.isn = row.isn
   isn_chosen_at_eq : after.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at
-  cubic_probe : after.cc.cubic.epoch_active = true →
-    (row.cc.cubic.epoch_active = true → row.settings.algorithm = .Cubic) →
-    after.cc.cubic = row.cc.cubic ∧ rtoProbe row = true
+  cubic_inactive : (row.cc.cubic.epoch_active = true → row.settings.algorithm = .Cubic) →
+    after.cc.cubic.epoch_active = false
   last_keep_alive_eq : after.last_keep_alive = row.last_keep_alive
   /-- `retransmit_timeout` starts with `clear_limited_transmit`, and nothing after it writes
   the credit: a credit owed only with `COLD_LIMITED` set is gone. -/
@@ -189,7 +182,7 @@ structure TickRtoBackoff {B E : Type} (row : conn.Conn B E) (now : U64) : Prop w
 delayed ACK work. The row clock can advance under `Part.Same`. -/
 def backoffChangedParts : List Part :=
   [.keepAliveFrom, .ecnState, .retransState, .congestion, .cubic, .sendColdLoss,
-    .sendNext, .timersRetransmit, .rtt, .karn, .ackOwed, .timersAck, .resend]
+    .sendNext, .timersRetransmit, .rtt, .karn, .ackOwed, .timersAck, .resend, .probes]
 
 /-- `idle_due` keeps the ISN state. -/
 theorem idleKept_isn {B E : Type} {row row' : conn.Conn B E} {now : U64}
@@ -223,8 +216,8 @@ theorem idle_preserves_backoff_parts {B E : Type} {row after : conn.Conn B E} {n
   rcases rearmed.row_change with rfl | ⟨_, _, run⟩
   · cases part <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer, forward]
   · match run with
-    | .owed (flight_empty := empty) .. | .owedAck (flight_empty := empty) .. =>
-      have emptyFlight : row.send.max = row.send.una := empty
+    | .owed (ready := ready) .. | .owedAck (ready := ready) .. =>
+      have emptyFlight : row.send.max = row.send.una := ready.2.1
       exact ((Nat.ne_of_lt outstanding) (congrArg UScalar.val emptyFlight.symm)).elim
     | .restart .. =>
       cases part <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer, forward]
@@ -239,164 +232,6 @@ theorem idle_preserves_slot_constants {B E : Type} {row after : conn.Conn B E} {
   · exact ⟨rfl, rfl, rfl, rfl⟩
   rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
-section
-
-variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
-
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-
-/-- A due timer without ECN hold executes the ordinary retransmission
-handler after the nonclosing idle turn, even with no bytes in flight. -/
-theorem tick_unheld_retransmit_shape
-    (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
-    (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
-    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {now : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn}
-    (inv : SlotInv laws config key cookieKey deviceMtu cs l now ro ao i row)
-    (noTw : ¬ TcpLayerTopTimersTickReturnRun.TwDue row now)
-    (noOrphan : TcpEffect.isFinWait2Due row now ≠ true)
-    (wake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val)
-    (idle : IdleNoClose row now)
-    (retransmit : row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val)
-    (unheld : row.ecn.timer_hold = false)
-    (run : output.Conn.tick bR bM eR eM row now = ok after) :
-    HasFourTuple row.state ∧
-    ∃ (idleRow rtoRow : conn.Conn Bf Rn) (ack : Bool) (ackAt persistAt wakeAt : U64),
-      IdleKept ({ row with now := now, owes := true } : conn.Conn Bf Rn) idleRow now ∧
-      output.Conn.retransmit_timeout bR bM eR eM idleRow now = ok rtoRow ∧
-      (if rtoRow.timers.ack.val ≤ now.val ∧ rtoRow.timers.ack.val < seq.FAR.val
-       then ack = true ∧ ackAt = seq.FAR
-       else ack = rtoRow.ack_owed ∧ ackAt = rtoRow.timers.ack) ∧
-      (if (rtoRow.timers.persist.val ≤ now.val ∧ rtoRow.timers.persist.val < seq.FAR.val) ∧
-          (¬ TcpLayerTopTimersWaits.Waits rtoRow ∨
-           rtoRow.send.max ≠ rtoRow.send.una ∨
-           rtoRow.state = .SynSent ∨ rtoRow.state = .SynReceived)
-       then persistAt = seq.FAR
-       else persistAt = rtoRow.timers.persist) ∧
-      wakeAt.val = min rtoRow.timers.retransmit.val
-        (min ackAt.val (min rtoRow.timers.time_wait.val (min persistAt.val rtoRow.timers.idle.val))) ∧
-      after = { rtoRow with
-        incarnation.ack_owed := ack,
-        incarnation.timers := { rtoRow.timers with ack := ackAt, persist := persistAt, wake := wakeAt } } := by
-  have closed := inv.slot_wf.closed
-  have listening := inv.slot_wf.listener
-  have connected := inv.slot_wf.connected
-  have four : HasFourTuple row.state := by
-    have armed : row.timers.wake ≠ seq.FAR := fun far => by
-      rw [far] at wake
-      exact (Nat.lt_irrefl _) wake.2
-    cases state : row.state with
-    | Closed => exact (armed (closed state).2.1).elim
-    | Listen => exact (armed (listening state).1).elim
-    | _ => trivial
-  obtain ⟨cycle, iss, _, _, _, flight, _, _, _, _, _, _, _, _, _, _, cfg,
-    bounded, floor, cap, _, _, _, _, _, cwnd, _⟩ := connected four
-  have rowClock : (if row.now.val < now.val then now else row.now) = now := by
-    have order := inv.row_now_le
-    split
-    · rfl
-    · exact UScalar.eq_of_val_eq (by omega)
-  have idleWf : row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧
-      (row.idle = conn.Idle.Off → row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR) ∧
-      (row.idle = conn.Idle.On →
-        row.keep_alive_at.val = keepAliveDeadline row ∧ row.user_timeout_at.val = userTimeoutDeadline row) := by
-    obtain ⟨exactAt, _, off, on, -⟩ := inv.idle_deadlines_exact
-    exact ⟨exactAt, fun w => ⟨(off w).1, (off w).2.1⟩, on⟩
-  have spec := TcpLayerTopTimersTickRto.output_tick_spec bR bM eR eM row now (fun _ => iss)
-    (by omega) (span_of_room flight) cwnd.1 inv.rtt_min_floor.2 cfg bounded floor cap idleWf
-  dsimp only at spec
-  rw [rowClock] at spec
-  obtain ⟨out, observed, _, _, _, wakeRun⟩ := spec
-  rw [run] at observed
-  obtain rfl := ok_inj observed
-  obtain ⟨didClose, idleRow, idleRun, _, finish⟩ := wakeRun
-    ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl wake), noTw, noOrphan⟩
-  obtain ⟨keptRow, keptRun⟩ := idle_due_kept_of bR bM eR eM
-    ({ row with now := now, owes := true } : conn.Conn Bf Rn) now
-    (fun _ => iss) idleWf ⟨idle.1, fun far => idle.2.1 far, idle.2.2⟩
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (idleRun.symm.trans keptRun))
-  obtain ⟨kept, _⟩ := idle_due_kept bR bM eR eM
-    ({ row with now := now, owes := true } : conn.Conn Bf Rn) idleRow now
-    (fun _ => iss) idleWf keptRun
-  have idleFields := idleKept_fields kept
-  have ecn := idleFields.ecn
-  have timer := idleFields.timers_retransmit
-  obtain ⟨rtoRow, selected, ack, ackAt, persistAt, wakeAt, tail⟩ := finish rfl
-  have ready : idleRow.timers.retransmit.val ≤ now.val ∧ idleRow.timers.retransmit.val < seq.FAR.val := by
-    rw [timer]; exact retransmit
-  have noHold : idleRow.ecn.timer_hold = false := by rw [ecn]; exact unheld
-  have ordinary : output.Conn.retransmit_timeout bR bM eR eM idleRow now = ok rtoRow := by
-    simpa only [ready, noHold, Bool.and_false, Bool.false_eq_true, and_self, ↓reduceIte] using selected
-  exact ⟨four, idleRow, rtoRow, ack, ackAt, persistAt, wakeAt, kept, ordinary, tail⟩
-
-open scoped Classical in
-/-- On the waiting path below R2, the actual retransmission handler keeps
-the send state and handoff clock. It writes the counted expiry and backs off
-the retransmission deadline without changing congestion or Karn state. -/
-theorem retransmit_waiting_fields
-    (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
-    (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
-    (row after : conn.Conn Bf Rn) (now : U64)
-    (empty : row.send.max = row.send.una) (belowR2 : ¬ RtoR2Hit row now)
-    (mss : row.congestion.mss.val ≤ 65535)
-    (cfg : row.rtt_config =
-      { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 })
-    (valid : (RttProofs.config row.rtt_config).Valid) (bounded : (RttProofs.tcp row.rtt).Bounded)
-    (floor : 1000 ≤ row.rtt.rto.val) (cap : row.rtt.rto.val ≤ 60000)
-    (run : output.Conn.retransmit_timeout bR bM eR eM row now = ok after) :
-    after.state = row.state ∧ after.send = row.send ∧
-    after.congestion = { row.congestion with recover := row.send.una } ∧
-    after.cc = row.cc ∧ after.karn = row.karn ∧ after.settings = row.settings ∧
-    after.retrans.first_handoff = row.retrans.first_handoff ∧
-    after.retrans.una_since = row.retrans.una_since ∧
-    after.retrans.probe_since = row.retrans.probe_since ∧
-    after.retrans.retransmissions = rtoExpiryCount row ∧
-    (after.retrans.r1_advised = true ↔ row.retrans.r1_advised = true ∨ RtoR1Due row now) ∧
-    after.reports = (if RtoR1Due row now then
-      TcpLayerTopTimersTickReturnRows.r1Reports row else row.reports) ∧
-    (RttProofs.tcp after.rtt).Bounded ∧
-    after.rtt.rto.val = min 60000 (2 * row.rtt.rto.val) ∧
-    after.rtt.short_syn_timeout = (row.rtt.short_syn_timeout || decide (row.send.una = row.send.iss)) ∧
-    after.timers.retransmit.val = min (now.val + after.rtt.rto.val) seq.FAR.val := by
-  obtain ⟨out, expected, _, branch⟩ := TcpLayerTopTimersTickRto.retransmit_timeout_spec
-    bR bM eR eM row now (by rw [empty]) (by rw [empty, Nat.sub_self]; decide)
-    mss cfg valid bounded floor cap
-  obtain rfl := ok_inj (expected.symm.trans run)
-  have wait := (branch belowR2).resolve_right (fun wire => wire.1 empty)
-  dsimp only at wait
-  by_cases due : RtoR1Due row now
-  · have due' := due
-    unfold RtoR1Due at due'
-    dsimp only at due'
-    rw [ite_eq_left due'] at wait
-    obtain ⟨_, rtt, deadline, wf, doubled, _, _, short, rearm, shape⟩ := wait
-    rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, shape⟩ <;>
-      rw [shape] <;>
-      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        ⟨fun _ => Or.inr due, fun _ => rfl⟩, ?_, wf, doubled, short, rearm⟩ <;>
-      rw [ite_eq_left due] <;>
-      change (match row.retrans.r1_advised, row.settings.reports with
-        | false, .On => { row.reports with r1 := true, pending := true }
-        | _, _ => row.reports) = TcpLayerTopTimersTickReturnRows.r1Reports row <;>
-      unfold TcpLayerTopTimersTickReturnRows.r1Reports <;>
-      cases row.retrans.r1_advised <;> cases row.settings.reports <;> rfl
-  · have due' := due
-    unfold RtoR1Due at due'
-    dsimp only at due'
-    rw [ite_eq_right due'] at wait
-    obtain ⟨_, rtt, deadline, wf, doubled, _, _, short, rearm, shape⟩ := wait
-    rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, shape⟩ <;>
-      rw [shape] <;>
-      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        ⟨Or.inl, fun advice => advice.elim id (fun impossible => (due impossible).elim)⟩,
-        ?_, wf, doubled, short, rearm⟩ <;>
-      rw [ite_eq_right due]
-
-end
-
 #print axioms rtoR2Hit_idleKept
-#print axioms tick_unheld_retransmit_shape
-#print axioms retransmit_waiting_fields
 
 end TcpLayerTopTimersTickRtoShape

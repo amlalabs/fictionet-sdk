@@ -300,44 +300,6 @@ theorem unblocked_step_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
   obtain ⟨s', hunb, hRel'⟩ := TcpLayerTopTimersDeferred.unblocked_step H.toRel
   exact ⟨s', hunb, records_unblocked H hunb hRel'⟩
 
-/-- **Field 2 (`release`)** over any host-log-neutral suffix `es'` (since
-`Holds.release s' now k? = ok s'`). -/
-theorem release_of_same_hostLog
-    {s' s'' : Tcp M Bf Rn Rw Ow} {l' es' : List (CallsEv Msg)} {h' h'' : List LayerEv}
-    {now : U64} {k?}
-    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l' h')
-    (hrel : (tcpTakes mem).HoldsInst.release s' now k? = ok s'')
-    (hRel'' : TcpTopRel mem laws config key cookieKey deviceMtu s'' (l' ++ es') h'')
-    (hsame : toHostLog (l' ++ es') = toHostLog l')
-    (hrecBack : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable (l' ++ es')
-        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l' ++ es')) →
-      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l'
-        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l')) :
-    TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l' ++ es') h'' := by
-  have heq : s'' = s' := (ok_inj hrel).symm
-  subst heq
-  exact tcpTopInvPlus_of_same_rows_same_hostLog H hRel'' rfl (fun _ _ => Iff.rfl)
-    hsame (Nat.le_refl _) (fun _ _ hx => List.mem_append_left _ hx) hrecBack
-
-/-- **Field 3 (`refused`)** over any host-log-neutral suffix `es'` (since
-`Takes.refused s' now why = ok s'`). -/
-theorem refused_of_same_hostLog
-    {s' s'' : Tcp M Bf Rn Rw Ow} {l' es' : List (CallsEv Msg)} {h' h'' : List LayerEv}
-    {now : U64} {why}
-    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l' h')
-    (href : (tcpTakes mem).refused s' now why = ok s'')
-    (hRel'' : TcpTopRel mem laws config key cookieKey deviceMtu s'' (l' ++ es') h'')
-    (hsame : toHostLog (l' ++ es') = toHostLog l')
-    (hrecBack : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable (l' ++ es')
-        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l' ++ es')) →
-      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l'
-        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l')) :
-    TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l' ++ es') h'' := by
-  have heq : s'' = s' := (ok_inj href).symm
-  subst heq
-  exact tcpTopInvPlus_of_same_rows_same_hostLog H hRel'' rfl (fun _ _ => Iff.rfl)
-    hsame (Nat.le_refl _) (fun _ _ hx => List.mem_append_left _ hx) hrecBack
-
 /-- Direct `TcpTopInvPlus` step for `Takes.refused` emitting `[.upperRefusal t]`. -/
 theorem refused_upperRefusal_plus
     {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
@@ -366,10 +328,6 @@ end UnblockedReleaseRefused
 #print axioms records_unblocked
 
 #print axioms unblocked_step_plus
-
-#print axioms release_of_same_hostLog
-
-#print axioms refused_of_same_hostLog
 
 #print axioms refused_upperRefusal_plus
 

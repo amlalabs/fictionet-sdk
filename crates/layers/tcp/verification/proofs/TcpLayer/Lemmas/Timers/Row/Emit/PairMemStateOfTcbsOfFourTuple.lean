@@ -576,7 +576,7 @@ theorem SentCorePreserved.same_untouched {B E : Type} {c c1 : conn.Conn B E}
   | state | reopenFromTw | ecnState | sendNext | sendMax | sendFin | recvEdge | recvUnack
   | sendColdTs | sendColdLoss | lastAckSent | ackOwed | timersAck | retransState
   | timersRetransmit | congestion | probesUnanswered | keepAliveFrom | keepAliveOwed
-  | probeAnswered | retrySince | karn | probeAt | resend =>
+  | probeAnswered | retrySince | karn | probes | resend =>
     exact absurd (by decide) hp
   | ends => exact h.ends_eq
   | recvColdInvalidAck => exact congrArg conn.RecvCold.invalid_ack_at h.recv_cold_eq
@@ -649,6 +649,7 @@ theorem kept_append_emit_burst {receiveBytes : Usize} {key : Std.Array U8 32#usi
     (hxt : tx.t = t)
     (hR' : HostReads (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ emitCallsEvs nm pair t tx more aux)) cs' (tcpCookieTags cookieKey))
+    (timers : TimerRunsWhileKept cs' (l ++ emitCallsEvs nm pair t tx more aux))
     (hrd : tcpReading.down (.unit rq octets)
       (.conn pair.localSocket.address pair.remoteSocket.address
         (.segment tx.bytes tx.ect tx.dontFragment more)))
@@ -660,7 +661,7 @@ theorem kept_append_emit_burst {receiveBytes : Usize} {key : Std.Array U8 32#usi
   obtain ⟨hb_nil, ha_nil, hu_nil, hd_one, _, _, _, _⟩ :=
     emitCallsEvs_projections nm pair t tx more aux haux hxt
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · refine ⟨⟨cs', hR'⟩, howed, hprs, hnd, ?_,
+  · refine ⟨⟨cs', hR', timers⟩, howed, hprs, hnd, ?_,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
       pathAndReceiveOk_append hKept.allowed.2.2.2.2.2.2 (by
         intro event memEv

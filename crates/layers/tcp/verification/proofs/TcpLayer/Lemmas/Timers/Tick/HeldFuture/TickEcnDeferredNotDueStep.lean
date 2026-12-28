@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.Frame.Trans
+import TcpLayer.Lemmas.Frame.WindowProbesNonTxRx
 import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Recoverable.ConnLogs
@@ -113,7 +114,7 @@ theorem no_timeWait_of_rowReads_deferred {Bf Rn : Type} {row : conn.Conn Bf Rn} 
 private def holdReleaseKept : List Obs :=
   [.closures, .names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns,
    .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall,
-   .pfx, .karnF, .pathRoom, .ackAllowance, .settingsRead, .newest]
+   .pfx, .karnF, .pathRoom, .ackAllowance, .settingsRead, .windowProbes, .newest]
 
 private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (t : Nat)
@@ -215,7 +216,10 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
   case sentAcks => exact ⟨trivial, fun _ _ _ h => h⟩
   case ts => exact ⟨id, fun state hstate => ⟨state, hstate, rfl, rfl, rfl, rfl⟩⟩
   case rxProc => simp
-  case alive => simp
+  case alive =>
+    have quiet : TcpLayerTopLogKeepAlive.NoSegment release := ⟨fun _ _ => nofun, fun _ _ => nofun⟩
+    exact ⟨TcpLayerTopLogKeepAlive.keepAlivesUnanswered_snoc_noSegment _ _ _ quiet,
+      TcpLayerTopLogKeepAlive.lastKeepAliveTime_snoc_noSegment _ _ _ quiet, trivial⟩
   case rto =>
     have kept := TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral tcpEndpointConfig.rto
         inc.agreed (entries inc.log) release rfl
@@ -253,6 +257,15 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
       · exact Or.inr ⟨k, e', hik, by simp; omega, by rwa [List.getElem?_append_left hklt],
           by rwa [List.take_append_of_le_length (Nat.le_of_lt hklt)]⟩
   case pathRoom => exact fun old e hmem t0 n0 hkind => old e hmem t0 n0 hkind
+  case windowProbes =>
+    intro _ _ _ _ _ _ _ _ row old
+    dsimp only [Fld.holds] at old ⊢
+    simp only [appendOwn_agreed, hentries]
+    exact TcpLayerTopFrame.windowProbes_snoc_nonTxRx (hquiet release (by simp [es])) trivial
+      (by
+        unfold reportsOn
+        rw [TcpLayerTopInv.settingsNow_append_noSettings _ [release]
+          (fun e he => by obtain rfl := List.mem_singleton.mp he; rfl)]) old
   case settingsRead =>
     apply TcpLayerTopInv.settingsReads_append_noSettings inc.agreed inc.agreed
       inc.start.isReopened inc.start.isReopened (entries inc.log) es
@@ -319,10 +332,6 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
   case ack_owed_read =>
     exact ackOwedRead_of_kept hrm bounds rfl rfl (kept _ (by decide)) (kept _ (by decide))
       (by simp [entries, AckSend, release])
-  case probe_at_sync =>
-    show ProbeAtSync _ inc'.agreed inc'.proto
-    rw [protoEq]
-    exact TcpLayerTopFrame.probeAt_keep hrm.probe_at_sync rfl rfl rfl (Nat.le_refl _) rfl
   case listen_sync =>
     intro listens
     change row.state = .Listen at listens
@@ -616,9 +625,9 @@ theorem rowRecords_of_held_future
       syn_prefix_sync := old.syn_prefix_sync
       idle_probe_sync := fun h4 huna hd o ho => by
         rw [hstate] at h4; rw [hsend] at huna ⊢; rw [hretrans] at hd ⊢
-        exact Or.inl (old.probe h4 huna hd hret o ho)
+        exact old.idle_probe_sync h4 huna hd o ho
       idle_probe_far := old.idle_probe_far.of_send (fun h => by rw [hstate] at h; exact h) hsend
-        (by rw [hretrans]) (by rw [hretrans]) }
+        (by rw [hretrans]) }
   have horigin (old : TcpLayerTopRowRecovery.DeferredOriginRowInv row inc) :
       TcpLayerTopRowRecovery.DeferredOriginRowInv row1 inc' :=
     (horigin0 old).append_quiet rfl rfl rfl rfl rfl rfl rfl logEq
@@ -716,7 +725,7 @@ theorem rowRecords_of_held_future
           rw [hheld] at c; cases c)
       (cursor := fun _ four1 t => absurd (by rw [hcong] at t; exact t)
         (hold.1.resent_sync.not_timeout (by rw [← hstate]; exact four1) (by omega)))
-      hold hstate hsend hcong hretrans
+      hold hstate hsend hcong (.of_eq hretrans)
       (SendColdKept.of_eq hsendCold) hagreed hends hka hprobes hece hclk hchal hsynSent
       (by rw [hretrans]) hpa (by rw [protoEq]; rfl)
       (fun old => TcpLayerTopRowReads.crossingTaken_of_same old hstate
@@ -803,10 +812,19 @@ theorem tick_ecn_deferred_not_due_step
       (persist = seq.FAR ∧ TcpLayerNothingLeft.Stopped ready ∨ persist = ready.timers.persist) ∧
       wake.val = min ready.timers.retransmit.val
         (min ackAt.val (min ready.timers.time_wait.val (min persist.val ready.timers.idle.val))) ∧
-      after = { ready with
-        incarnation.ack_owed := ack,
-        incarnation.timers := { ready.timers with ack := ackAt, persist := persist, wake := wake } } := by
-  obtain ⟨hft, idleRow, ready, ack, ackAt, persist, wake, kept, released, tail⟩ :=
+      ((ready.timers.persist.val ≤ now.val ∧ ready.timers.persist.val < seq.FAR.val →
+          TcpEffect.probing
+            { ready with incarnation.ack_owed := ack, incarnation.timers := { ready.timers with ack := ackAt } } = false) →
+        after = { ready with
+          incarnation.ack_owed := ack,
+          incarnation.timers := { ready.timers with ack := ackAt, persist := persist, wake := wake } }) ∧
+      (ready.timers.persist.val ≤ now.val ∧ ready.timers.persist.val < seq.FAR.val →
+        TcpEffect.probing
+          { ready with incarnation.ack_owed := ack, incarnation.timers := { ready.timers with ack := ackAt } } = true →
+        TcpEffect.ProbingTail bR bM eR eM
+          { ready with incarnation.ack_owed := ack, incarnation.timers := { ready.timers with ack := ackAt } }
+          now after) := by
+  obtain ⟨hft, idleRow, ready, ack, ackAt, persist, wake, kept, released, tail, probed⟩ :=
     tick_ecn_shape_native bR bM eR eM inv clock release run
   have keptIdleFields := idleKept_fields kept
   have retrans := keptIdleFields.retrans
@@ -827,7 +845,7 @@ theorem tick_ecn_deferred_not_due_step
   rw [ite_eq_right notReached, released] at observed
   simp only [TcpLayerTopTimersTickRto.deferredReleaseEcn, notReached, ↓reduceIte] at hmask observed
   obtain rfl := ok_inj observed
-  exact ⟨hft, idleRow, _, deadline, ack, ackAt, persist, wake, kept, exactAt, hmask, tail⟩
+  exact ⟨hft, idleRow, _, deadline, ack, ackAt, persist, wake, kept, exactAt, hmask, tail, probed⟩
 
 end HeldFutureCore
 

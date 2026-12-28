@@ -320,7 +320,7 @@ theorem connRst_step_records_rstTx
       (by rw [hproto2']; exact howed2) (by rw [hproto2']; exact hsnd2.trans hsnd1)
       (TcpLayerTopFrameHostDue.noNewAck_snoc_unprocessed (x := x) (tx := tx) rfl
         (by rw [hproto2']; simp) hne) hn (rstInc_entries ..) (by simp)
-      (.of_opening hmatch'' (.inr (.inl hst))))
+      (fun before => .of_opening hmatch'' (.inr (.inl hst)) before.opening))
   have hent2 : entries inc2.log = (entries inc.log ++ [.received x m]) ++ [.sent tx more] :=
     (rstInc_entries ..).trans (by simp)
   refine ⟨cs', hR', hRows', hNB', hDue', fun holdRec => ?_⟩
@@ -621,6 +621,7 @@ theorem synSent_crossing_step_records
     (pawsKept := hok.paws (by rw [hst']; trivial) (by rw [hst']; nofun))
     (agreedKept := fun seen => by rw [hps] at seen; cases seen)
     (takesFirst := fun none_ => by rw [hproto]; exact .of_arrival none_ values)
+    (refused := fun _ other => absurd hst' other)
     (step := step) (burst := ⟨[], crossingInc_entries _ _ _ _, fun _ h0 => nomatch h0⟩)
     (closing := fun _ => TcpLayerTopInv.TwLive.of_ne (by rw [hst']; intro h0; cases h0))
     (cs' := Function.update cs (slotRecordId at_ row) (init ++ [crossingInc inc a' x m]))

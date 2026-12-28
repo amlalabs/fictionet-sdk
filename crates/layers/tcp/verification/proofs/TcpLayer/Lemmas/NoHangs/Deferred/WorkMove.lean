@@ -18,7 +18,7 @@ clock's ceiling, `deferred` lowers
 * a reset's deferral passes it over: `owedLive` falls by one;
 * a row not marked before is not CLOSED (it offered a segment of its own,
   `prepare_row_deferred_facts`) and the mark leaves of its `tickingCount`, a
-  level of `retryBurst`, only its idle timer;
+  level of `retryBurst`, only its idle timer and its probes of a closed window;
 * a row marked before owed again (`prepare_row_deferred_facts`) and owes no
   more: `coldOwes` falls by one.
 
@@ -114,7 +114,7 @@ theorem deferred_move_work_lt {s s₁ marked s' : Tcp M Bf Rn Rw Ow}
       · obtain ⟨next, wrote, shape, count, read⟩ := TcpEffect.waiting_v6_row mem laws.rows s₁ token hp hc
         exact ⟨next.rows, token, (Library.ok_inj (run.symm.trans wrote)).trans shape, count.trans hcnt1, read⟩
     subst waited
-    obtain ⟨armed, arm, armFields⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields
+    obtain ⟨armed, arm, armFields⟩ := TcpEffect.arm_deferred_first_cases
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { c with incarnation.wait_v6 := token } s₁.built.plan (effNow s₁ now)
@@ -145,7 +145,7 @@ theorem deferred_move_work_lt {s s₁ marked s' : Tcp M Bf Rn Rw Ow}
           TcpLayerFlight.flightRetryWork (deferRow armed).flight = TcpLayerFlight.flightRetryWork c.flight ∧
           (deferRow armed).owes = false ∧
           (deferRow armed).incarnation.cold_mask = c.incarnation.cold_mask ||| conn.COLD_DEFERRED := by
-        rcases armFields with rfl | ⟨_, _, _, _, rfl, _, _⟩ <;>
+        rcases armFields with rfl | ⟨_, rfl⟩ <;>
           exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       obtain ⟨hp4, hr2, hs1, hmss, hwork, hdo, hdm⟩ := hsame
       have hmarked : coldBit (deferRow armed) ≠ 0 := by
@@ -164,11 +164,17 @@ theorem deferred_move_work_lt {s s₁ marked s' : Tcp M Bf Rn Rw Ow}
           ⟨timers.1, timers.2, timers.3, timers.4⟩
           ⟨inputs.1, inputs.2, inputs.3⟩
           (TcpLayerStepClock.effNow_lt_far s₁ now nextRel.clock_inv.clock_lt_far) shape
+      have probes : probeWork s₁.clock (deferRow armed) ≤ probeWork s₁.clock c := by
+        by_cases four : HasFourTuple c.incarnation.state
+        · exact deferRow_probeWork_le (c := { c with incarnation.wait_v6 := token }) shape ((hRows₁.slot_wf ridx c slot₁).connected four).una_since
+        · have kept : (deferRow armed).incarnation.state = c.incarnation.state := by
+            rcases armFields with rfl | ⟨_, rfl⟩ <;> rfl
+          exact le_of_eq_of_le (probeWork_of_no_tuple (kept ▸ four)) (Nat.zero_le _)
       have h5 : L5 s' ≤ L5 s₁ := by
         rw [L5_of_at_clock (hs'at.trans hs'clk.symm)]; exact Nat.zero_le _
       have howed : s'.owed_len.val ≤ s₁.owed_len.val := by rw [hs'owed]
       by_cases hcold : coldBit c = 0
-      · -- Not marked before: its `tickingCount` falls to its idle timer.
+      · -- Not marked before: its `tickingCount` falls to its idle timer and its probes.
         left
         have falls : tickingCount s₁.clock (deferRow armed) < tickingCount s₁.clock c := by
           rcases hidle with ⟨syn, _, back⟩ | later | future
@@ -176,7 +182,7 @@ theorem deferred_move_work_lt {s s₁ marked s' : Tcp M Bf Rn Rw Ow}
             have h2 := timerReached_le (deferRow armed).incarnation.timers.idle s₁.clock
             omega
           · have h1 := tickingCount_pos s₁.clock hcold hlive
-            have h2 := TcpLayerTopTimersBurstSent.timerReached_mono_ge _ _ s₁.clock later
+            have h2 := TcpLayerTopTimersBurst.timerReached_later later s₁.clock
             omega
           · have h1 := tickingCount_pos s₁.clock hcold hlive
             have hclk : s₁.clock.val = (effNow s₁ now).val := by rw [← hce, hs'clk]
@@ -193,7 +199,7 @@ theorem deferred_move_work_lt {s s₁ marked s' : Tcp M Bf Rn Rw Ow}
         have h2 : timerReached (deferRow armed).incarnation.timers.idle s₁.clock ≤
             timerReached c.incarnation.timers.idle s₁.clock := by
           rcases hidle.resolve_left (fun h => hcold h.2.1) with later | future
-          · exact TcpLayerTopTimersBurstSent.timerReached_mono_ge _ _ s₁.clock later
+          · exact TcpLayerTopTimersBurst.timerReached_later later s₁.clock
           · have hclk : s₁.clock.val = (effNow s₁ now).val := by rw [← hce, hs'clk]
             have hzero : timerReached (deferRow armed).incarnation.timers.idle s₁.clock = 0 := by
               unfold timerReached
@@ -201,7 +207,7 @@ theorem deferred_move_work_lt {s s₁ marked s' : Tcp M Bf Rn Rw Ow}
             rw [hzero]
             exact Nat.zero_le _
         have hle : rowBurstLe s₁.clock c (deferRow armed) :=
-          Or.inr ⟨hp4, (Nat.lt_or_eq_of_le ((h0.trans_le h2).trans_eq hc0.symm)).imp id
+          Or.inr ⟨hp4, (Nat.lt_or_eq_of_le ((h0.trans_le (Nat.add_le_add h2 probes)).trans_eq hc0.symm)).imp id
             fun same => ⟨same, Or.inr ⟨hr2, le_of_eq hs1⟩⟩⟩
         refine ⟨?_, ?_⟩
         · have previous := burst_le_of_row_update mem hce h5 howed hcnt1 hcnt's hlt hc hread_at

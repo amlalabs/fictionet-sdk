@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Output.RetransmitPersist
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -85,7 +86,6 @@ open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   AwaitedFresh SynRecvMaxLe)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
@@ -151,7 +151,7 @@ private theorem tick_outstanding_retransmit_shape
     ({ ({ r with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) rowI now
     p1 p10 hI'
   have keptIdleFields := TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
-  obtain ⟨r2, hstep, _, _, _, _, _, _, _, hrow_eq⟩ := hcf rfl
+  obtain ⟨r2, hstep, _, _, _, _, _, _, _, hrow_eqK, -⟩ := hcf rfl
   have hrtI : rowI.timers.retransmit.val ≤ now.val ∧ rowI.timers.retransmit.val < seq.FAR.val := by
     rw [keptIdleFields.timers_retransmit]; exact retransmit
   have hmaxI : rowI.send.una.val < rowI.send.max.val := by rw [keptIdleFields.send]; exact outstanding
@@ -161,6 +161,10 @@ private theorem tick_outstanding_retransmit_shape
     rw [same] at hmaxI
     exact Nat.lt_irrefl _ hmaxI
   simp only [hrtI, active, ↓reduceIte] at hstep
+  have nonempty : rowI.incarnation.send.max ≠ rowI.incarnation.send.una := fun same =>
+    Nat.lt_irrefl _ (same ▸ hmaxI)
+  have hrow_eq := hrow_eqK fun reached =>
+    absurd reached.2 (TcpEffect.retransmit_timeout_persist_not_due nonempty hstep)
   exact ⟨rowI, r2, hk, hstep, by rw [hrow_eq]⟩
 
 private theorem tick_r2_post_state
@@ -217,9 +221,8 @@ private theorem tick_r2_post_state
       exact hnot ⟨keptIdleFields.state.symm.trans hsrI, by rw [hopI] at hp; exact hp⟩)
     rw [hrow_st_eq, hr2_eq', hr2_cl]
 
-/-- Full due-tick `RowsInvPlus` dispatch mirroring `tick_row_due_records`:
-covers `TwDue`, `IdleUt`, `ReturnListen`, `CloseR2`, `TickRtoBackoff`,
-`TickEcnRelease` (`.None` and `.Deferred`), and `TickCalm`. -/
+/-- Every branch of a due tick: `TwDue`, `IdleUt`, `ReturnListen`, `CloseR2`, `TickRtoBackoff`,
+`TickEcnRelease` (`.None` and `.Deferred`), and `TickPlain`. -/
 theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
@@ -231,26 +234,12 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
     (due : TcpLayerTopTimersTickEarly.TickDue r s.clock)
     (arming : OrphanDeadlineRead (cs (slotRecordId i r)) r)
-    (deferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu) :
+    (deferred : ¬ r.send.una.val < r.send.max.val →
+      TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey deviceMtu s l h i r s.clock closed s' ∧
     TickRowRecordsPlus laws config key cookieKey deviceMtu s' cs l h (slotRecordId i r) s.clock := by
   have inputs := TcpLayerTopTimersTickRecordInputs.tickRecordInputsCs_of_rowsInvPlus
     (clk := s.clock) rel reads rows present
-  have calmOut (calm : TcpLayerTopTimersTickCalm.TickCalm
-      { r with now := if s.clock > r.now then s.clock else r.now } s.clock) :
-      TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey deviceMtu s l h i r s.clock closed s' ∧
-      TickRowRecordsPlus laws config key cookieKey deviceMtu s' cs l h (slotRecordId i r) s.clock := by
-    obtain ⟨out, kept, newRows, newNotBefore, newDue⟩ :=
-      tick_row_out_calm_plus rel reads rows notBefore dueBefore rfl present due calm tick
-    refine ⟨out, [], ?_, ?_, ?_, cs, ?_, ?_, ?_, ?_, (fun _ _ => rfl), ?_⟩
-    · simpa only [List.append_nil] using kept
-    · intro _ found; cases found
-    · intro _ found; cases found
-    · simpa only [List.append_nil] using reads
-    · simpa only [List.append_nil] using newRows
-    · simpa only [List.append_nil] using newNotBefore
-    · simpa only [List.append_nil] using newDue
-    · intro hrec; simpa only [List.append_nil] using hrec
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue
     rows.1 notBefore dueBefore present
   have four := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv due
@@ -389,25 +378,23 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
                 mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
                 r s.clock).trans run
               obtain ⟨out, es, kept, atNow, own, timed, _, cs', postReads,
-                postRows, postNotBefore, postDue, otherRecords, _, _, _⟩ :=
+                postRows, postNotBefore, postDue, otherRecords⟩ :=
                   tick_row_out_ecn_release_plus rel reads rows notBefore dueBefore rfl present
                     mutable release marker bumped tick
               exact ⟨out, es, kept, atNow, own, cs', postReads, postRows,
                 postNotBefore, postDue, otherRecords, timed⟩
             | Deferred =>
               by_cases dueDef : TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue r s.clock
-              · exact deferred.heldExpiry s s' cs l h i r closed rel reads rows notBefore dueBefore
+              · exact (deferred outstanding).heldExpiry s s' cs l h i r closed rel reads rows notBefore dueBefore
                   present ⟨⟨release, marker⟩, dueDef⟩ tick
-              · obtain ⟨out, es, _, records⟩ := deferred.heldFuture s s' cs l h i r closed rel reads
+              · exact (deferred outstanding).heldFuture s s' cs l h i r closed rel reads
                   rows notBefore dueBefore present ⟨⟨release, marker⟩, dueDef⟩ tick
-                exact ⟨out, es, records⟩
           · have noHold : r.ecn.timer_hold = false := Bool.eq_false_iff.mpr held
-            exact deferred.unheld s s' cs l h i r closed rel reads rows notBefore dueBefore present
+            exact (deferred outstanding).unheld s s' cs l h i r closed rel reads rows notBefore dueBefore present
               { time_wait_not_due := tw, wake_due := wake, idle_kept := noIdle,
                 retransmit_due := retransmit, no_outstanding := outstanding, timer_unheld := noHold, orphan_not_due := orphan } tick
-      · apply calmOut
-        exact TcpLayerTopTimersTickCalm.TickCalm.withNow (row := r)
-          ⟨tw, (fun _ => ⟨noIdle.1, noIdle.2.1, noIdle.2.2, retransmit⟩), orphan⟩ _
+      · exact tick_row_out_plain_plus rel reads rows notBefore dueBefore rfl present due
+          ⟨tw, fun _ => ⟨noIdle.1, noIdle.2.1, noIdle.2.2, retransmit⟩, orphan⟩ tick
 
 /-- `RowsInvPlus` upgrade of `offer_after_tick_records`. -/
 theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow} {now : U64}
@@ -425,6 +412,9 @@ theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow} {now : U64}
     ∃ ticked planned back,
       Tcp.offer_after_tick mem s i (TcpLayerStepClock.clockAt now) s.clock =
         TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned back ∧
+      output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock = ok planned ∧
       SlotSome mem ticked i planned ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows i = ok (some planned, back) ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem s ticked i ∧
@@ -434,19 +424,24 @@ theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow} {now : U64}
   have wakeCases := TcpLayerTopTimersProgress.offerWakeDue_cases wake.1 wake.2
   have due : TcpLayerTopTimersTickEarly.TickDue r s.clock :=
     wakeCases.imp id Or.inr
-  obtain ⟨_, _, _, ticked, native, read, tick, _⟩ :=
+  obtain ⟨next, back, _, ticked, native, read, tick, _, after⟩ :=
     TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s s.clock inv present due
   obtain ⟨out, records⟩ :=
-    tick_row_due_records_plus rel reads rows notBefore dueBefore present tick due arming deferred
+    tick_row_due_records_plus rel reads rows notBefore dueBefore present tick due arming fun _ => deferred
   obtain ⟨_, _, _, _, tickFrame, _, planned, plannedSlot, _, _⟩ := out
   have ⟨_, _, _, observed⟩ := plannedSlot
+  have same : planned = next := by
+    have stored := (laws.rows.2.1 s.rows i r back read next).2 i
+    rw [ite_eq_left rfl] at stored
+    exact Option.some.inj (ok_inj (observed.symm.trans ((congrArg (fun t : Tcp M Bf Rn Rw Ow =>
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t.rows i) after).trans stored)))
   obtain ⟨_, back, again, mutable⟩ := laws.rows.1 ticked.rows i
   rw [observed] at again
   cases ok_inj again
   exact ⟨ticked, planned, back,
     TcpLayerTopTimersProgress.offer_after_tick_of_row_tick mem read
       wakeCases ready native
-      tick mutable, plannedSlot, mutable, tickFrame, records⟩
+      tick mutable, same ▸ native, plannedSlot, mutable, tickFrame, records⟩
 
 /-- `RowsInvPlus` upgrade of `offer_due_records`. -/
 theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
@@ -467,6 +462,9 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ ticked planned planBack,
       Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned planBack ∧
+      output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row eff = ok planned ∧
       SlotSome mem ticked i planned ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem { s with clock := eff } ticked i ∧
@@ -505,7 +503,7 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
     unfold SlotSome
     rw [show clocked.rows = written.rows from rowsSame, sameCount, sameRead i]
     exact ⟨count, counted, inside, selected⟩
-  obtain ⟨ticked, planned, planBack, tail, slot, writer, frame, records⟩ :=
+  obtain ⟨ticked, planned, planBack, tail, tick, slot, writer, frame, records⟩ :=
     offer_after_tick_records_plus (now := now) clockedRel clockedReads clockedRows clockedNotBefore
       clockedDue clockedSlot (by rw [clockSame]; exact wake) (by rw [clockSame]; exact ready) arming deferred
   obtain ⟨_, writtenBack, rowRead, rowWrite⟩ := laws.rows.1 written.rows i
@@ -525,8 +523,8 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
       owed_start := frame.owed_start, owed_len := frame.owed_len, deferred_mask := frame.deferred_mask,
       deferred_at := frame.deferred_at, prepared := frame.prepared, built := frame.built,
       count := frame.count.trans sameCount, other := fun j different => (frame.other j different).trans (sameRead j) }
-  rw [clockSame] at records
-  exact ⟨ticked, planned, planBack, call, slot, writer, originalFrame, records, atClock, timely⟩
+  rw [clockSame] at records tick
+  exact ⟨ticked, planned, planBack, call, tick, slot, writer, originalFrame, records, atClock, timely⟩
 
 /-- `RowsInvPlus` upgrade of `TcpLayerTopTimersOfferRow.DueOfferReceipt`. -/
 def DueOfferReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)
@@ -546,6 +544,9 @@ def DueOfferReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ ticked planned planBack esTick cs',
       Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned planBack ∧
+      output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row eff = ok planned ∧
       SlotSome mem ticked i planned ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
       ticked.clock = eff ∧
@@ -565,13 +566,13 @@ theorem dueOfferPlus_of_plus_inputs
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu) :
     DueOfferReceiptPlus mem laws config key cookieKey deviceMtu := by
   intro s cs l h i row back now rel reads rows notBefore due slot mutable hDue hDef
-  obtain ⟨ticked, planned, planBack, hCall, hSlot, hMut, hFrame, hRecords, hAtClk, hOnClk⟩ :=
+  obtain ⟨ticked, planned, planBack, hCall, hTick, hSlot, hMut, hFrame, hRecords, hAtClk, hOnClk⟩ :=
     offer_due_records_plus now rel reads rows notBefore due slot mutable hDue hDef
       (rows.2.records i row slot).orphan_deadline tickDeferred
   obtain ⟨esTick, hRel, hAtTick, hMade, cs', hReads', hRows', hNb', hDue', _, hOnTick⟩ := hRecords
   have hClock : ticked.clock = effNow s now := by
     simpa only using hFrame.clock
-  exact ⟨ticked, planned, planBack, esTick, cs', hCall, hSlot, hMut, hClock,
+  exact ⟨ticked, planned, planBack, esTick, cs', hCall, hTick, hSlot, hMut, hClock,
     hRel, hReads', hRows', hNb', hDue', .of_at hAtTick hMade, hOnTick,
     .of_clock hAtClk, hOnClk⟩
 

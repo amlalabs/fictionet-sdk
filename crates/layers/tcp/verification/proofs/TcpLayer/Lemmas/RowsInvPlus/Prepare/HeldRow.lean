@@ -1,4 +1,5 @@
 import TcpLayer.Effect.Tcp.HeldTextWaits
+import TcpLayer.Lemmas.NothingLeft.FinSent
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.PersistMoved
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.SeatStep
 import TcpLayer.Lemmas.Timers.OfferRow.SlotInvWaited
@@ -37,6 +38,13 @@ theorem exists_heldTextStep (laws : TcpStorageLaws mem) (key : Array U8 32#usize
           (TcpEffect.clockedRow clock row) key micros clock
         exact ⟨_, .row read (.opens owes due seat)⟩
 
+/-- The row the walk leaves waits for the first probe at least. -/
+private theorem probePast_waited {at_ clock : U64} {row : conn.Conn Bf Rn} (past : ProbePast at_ row)
+    (closed : HasFourTuple row.state → row.retrans.una_since.val ≤ row.now.val) :
+    ProbePast at_ (TcpEffect.waitedRow (TcpEffect.clockedRow clock row)) :=
+  ProbePast.waited (row := TcpEffect.clockedRow clock row) past fun four =>
+    (closed four).trans (TcpEffect.clockedRow_later clock row)
+
 /-- One turn of the walk keeps the relation, and the log stays. -/
 theorem held_row {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {count i : Usize} {next : Rw}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
@@ -57,17 +65,21 @@ theorem held_row {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List Laye
     have update (row' : conn.Conn Bf Rn) :=
       TcpLayerTopTimersProgress.offer_slot_update mem (laws := laws) (row := row') read
     cases held with
-    | still => exact persist_moved H.toRel reads rows notBefore due slot (update _) le_rfl (.inl rfl) old
+    | still =>
+      exact persist_moved H.toRel reads rows notBefore due slot (update _) le_rfl (.inl rfl) (fun _ => id) old
     | waits owes =>
-      have kept := TcpLayerTopTimersOfferRow.slotInv_waited clocked owes
+      have went := TcpLayerNothingLeft.fin_sent_lt_max reads rows.1 slot
+      have kept := TcpLayerTopTimersOfferRow.slotInv_waited clocked owes went
+      have past := fun at_ (past : ProbePast at_ row) => probePast_waited (clock := s.clock) past
+        fun four => ((rows.1.slot_wf i row slot).connected four).una_since
       obtain ⟨_, _, shape, synced⟩ := TcpEffect.waitedRow_shape (TcpEffect.clockedRow s.clock row)
-      rw [shape] at kept ⊢
+      rw [shape] at kept past ⊢
       exact persist_moved H.toRel reads rows notBefore due slot (update _) (TcpEffect.clockedRow_later s.clock row)
-        (synced.imp_right And.left) kept
+        (synced.imp_right And.left) past kept
     | opens owes unsent seat =>
       -- First the row's clock moves, then its SYN gets the number.
       have moved := persist_moved H.toRel reads rows notBefore due slot (update (TcpEffect.clockedRow s.clock row))
-        (TcpEffect.clockedRow_later s.clock row) (.inl rfl) clocked
+        (TcpEffect.clockedRow_later s.clock row) (.inl rfl) (fun _ => id) clocked
       obtain ⟨cs, reads, rows, notBefore, due⟩ := moved.witness
       have atRow : SlotSome mem { s with rows := back (some (TcpEffect.clockedRow s.clock row)) } i
           (TcpEffect.clockedRow s.clock row) :=

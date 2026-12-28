@@ -78,7 +78,7 @@ theorem rowRecords_tw_preserved
       rw [keeps.congestion]
       exact old.1.resent_sync.not_timeout h4t (Nat.le_of_eq (congrArg UScalar.val huna_max.symm))))
     old hst keeps.send keeps.congestion
-    keeps.retrans (SendColdKept.of_eq keeps.send_cold) keeps.agreed keeps.ends keeps.keep_alive_ms
+    (.of_eq keeps.retrans) (SendColdKept.of_eq keeps.send_cold) keeps.agreed keeps.ends keeps.keep_alive_ms
     hprobes keeps.ecn_ece (by rw [keeps.now]; exact hle) keeps.challenge
     (fun hss => absurd hss (by rw [keeps.state]; exact conn.State.noConfusion))
     (by rw [keeps.retrans]) keeps.probe_answered rfl
@@ -99,8 +99,7 @@ theorem rowRecords_tw_preserved
     (fun _ => closingNoText_of_not_closing (by rw [keeps.state]; exact conn.State.noConfusion))
     (fun origin => DeferredOriginRowInv.of_timeWait keeps.state (by rw [keeps.retrans]; exact hfh)
       origin.syn_prefix_sync
-      (origin.idle_probe_far.of_send (fun _ => h4t) keeps.send (by rw [keeps.retrans])
-        (by rw [keeps.retrans])))
+      (origin.idle_probe_far.of_send (fun _ => h4t) keeps.send (by rw [keeps.retrans])))
     (fun _ _ hcase _ => by
       exfalso
       rcases hcase with hlt | hd

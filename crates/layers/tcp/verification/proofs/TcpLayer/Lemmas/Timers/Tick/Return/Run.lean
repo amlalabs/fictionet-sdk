@@ -64,7 +64,7 @@ def R1Hit (row : conn.Conn B E) (_now : U64) : Prop :=
   let syn : Bool := decide (row.send.una = row.send.iss)
   let zwp : Bool := !syn && (row.send.window == 0#u64)
   let zwpAnswered : Prop :=
-    row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
+    row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ TcpEffect.resendAnswered row = true
   let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
   since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧ ¬ zwpAnswered
 
@@ -73,7 +73,7 @@ def R2Hit (row : conn.Conn B E) (now : U64) : Prop :=
   let syn : Bool := decide (row.send.una = row.send.iss)
   let zwp : Bool := !syn && (row.send.window == 0#u64)
   let zwpAnswered : Prop :=
-    row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
+    row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ TcpEffect.resendAnswered row = true
   let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
   let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
   since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
@@ -123,13 +123,15 @@ def TwDue (row : conn.Conn B E) (now : U64) : Prop :=
 theorem r1Hit_congr {r r' : conn.Conn B E} {now : U64} (hs : r'.send = r.send)
     (hr : r'.retrans = r.retrans) (hp : r'.incarnation.probe_answered = r.incarnation.probe_answered) :
     R1Hit r' now ↔ R1Hit r now := by
-  unfold R1Hit rtoExpiryCount; rw [hs, hr, hp]
+  have answered := TcpEffect.resendAnswered_frame hp hs
+  unfold R1Hit rtoExpiryCount; rw [hs, hr, answered]
 
 theorem r2Hit_congr {r r' : conn.Conn B E} {now : U64} (hs : r'.send = r.send)
     (hr : r'.retrans = r.retrans) (hp : r'.incarnation.probe_answered = r.incarnation.probe_answered)
     (settings : r'.settings = r.settings) :
     R2Hit r' now ↔ R2Hit r now := by
-  unfold R2Hit rtoExpiryCount; rw [hs, hr, hp, settings]
+  have answered := TcpEffect.resendAnswered_frame hp hs
+  unfold R2Hit rtoExpiryCount; rw [hs, hr, answered, settings]
 
 /-- The probe answer is one of the fields `idle_due` keeps. -/
 theorem idleKept_probe {r r' : conn.Conn B E} {now : U64} (h : IdleKept r r' now) :
@@ -271,7 +273,7 @@ theorem tick_return_core
     ({ ({ row with now := now } : conn.Conn B E) with owes := true } : conn.Conn B E) rowI now
     hpre.iss hpre.idle_exact hI'
   have kept := idleKept_fields hk
-  obtain ⟨row2, hstep, a', at', pt', wt', hack_s, hpers_s, hwt, hrow1⟩ := hcf rfl
+  obtain ⟨row2, hstep, a', at', pt', wt', hack_s, hpers_s, hwt, hrow1K, -⟩ := hcf rfl
   have hrtI : rowI.timers.retransmit.val ≤ now.val ∧ rowI.timers.retransmit.val < seq.FAR.val := by
     rw [kept.timers_retransmit]; exact hdue.retransmit_due
   have hmaxI : rowI.send.una.val < rowI.send.max.val := by rw [kept.send]; exact hdue.outstanding
@@ -282,7 +284,7 @@ theorem tick_return_core
     exact (Nat.lt_irrefl _ hmaxI)
   simp only [hrtI, active] at hstep
   refine ⟨rowI, row2, hk, hstep, fun ha hp hwk => ?_⟩
-  rw [hrow1]
+  rw [hrow1K (fun reached => absurd reached.2 (by rw [hp]; exact Nat.lt_irrefl _))]
   have persist : pt' = seq.FAR ∨ pt' = row2.timers.persist := by
     split at hpers_s
     · exact Or.inl hpers_s

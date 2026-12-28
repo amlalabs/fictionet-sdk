@@ -19,7 +19,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Calls.MatchesRowOk
 import TcpLayer.Lemmas.Challenge.Count
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.SelectedTickPlusReceipt
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.States
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Inputs.EstAdvCubicSync
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
@@ -563,7 +563,7 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
         exact h2
   case probe_sync =>
     exact probeSync_of_same old.probe_sync rfl rfl rfl
-      (by rw [hag, hproto, TcpLayerTopRowsInvPlusClose.effProbeAny_snoc_received])
+      (by rw [hag, hproto, TcpLayerTopRowReads.effProbeSent_snoc_received_quiet _ _ _ (by simp [hne])])
   case fin_ack_owed => exact finAckOwed_of_same old.fin_ack_owed rfl rfl rfl hack_mono
   case synack_head => exact synackHead_of_synced old.synack_head rfl hag x hproto hpeer ordinary
   case synack_ack =>

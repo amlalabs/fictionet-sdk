@@ -22,29 +22,16 @@ set_option autoImplicit false
 
 namespace TcpLayerNoHangs
 
-/-- The row `arm_deferred_first` armed at `now`: the row itself, or, with nothing
-outstanding, the row with its first handoff marked and its idle timer re-armed. -/
+/-- The row `arm_deferred_first` armed at `now`: the row itself, or the row whose timer or count started. -/
 def ArmedOf {B E : Type} (now : U64) (c armed : conn.Conn B E) : Prop :=
-  armed = c ∨
-    c.incarnation.send.una = c.incarnation.send.max ∧ c.incarnation.timers.retransmit = seq.FAR ∧
-    ∃ (retrans : conn.RetransLimits) (timers : conn.Timers),
-      TcpEffect.undeliveredSince { c with incarnation.retrans := retrans } = now ∧ retrans.retransmissions = 0#u8 ∧ retrans.first_handoff = .Deferred ∧
-      timers.idle = c.incarnation.timers.idle ∧
-      armed = TcpEffect.rearmed { c with incarnation.retrans := retrans, incarnation.timers := timers }
+  armed = c ∨ ∃ plan, TcpEffect.ArmsDeferred c plan ∧ armed = TcpEffect.armDeferredRow c now
 
 /-- What `arm_deferred_first` leaves has that shape. -/
 theorem ArmedOf.of_run {B E : Type} {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {now : U64} {c armed : conn.Conn B E} {plan : output.Plan}
-    (run : output.Conn.arm_deferred_first bR bM eR eM c plan now = ok armed) : ArmedOf now c armed := by
-  obtain ⟨_, again, fields⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields bR bM eR eM c plan now
-  obtain rfl := Result.ok_injective (run.symm.trans again)
-  rcases fields with same | ⟨una, far, _, _, eq, _, _⟩
-  · exact .inl same
-  · refine .inr ⟨una, far, _, _, ?_, ?_, ?_, ?_, eq⟩
-    · unfold TcpEffect.undeliveredSince
-      grind
-    all_goals rfl
+    (run : output.Conn.arm_deferred_first bR bM eR eM c plan now = ok armed) : ArmedOf now c armed :=
+  (TcpEffect.arm_deferred_first_shape _ _ _ _ run).imp id fun started => ⟨plan, started⟩
 
 theorem deferRow_idle {B E : Type} {now : U64} {c armed : conn.Conn B E} (held : TcpLayerRowTimers.RowTimers c)
     (inputs : TcpLayerRowTimers.TimerInputs c) (lt : now.val < seq.FAR.val)
@@ -55,7 +42,7 @@ theorem deferRow_idle {B E : Type} {now : U64} {c armed : conn.Conn B E} (held :
       now.val < (deferRow armed).incarnation.timers.idle.val := by
   have iss : HasFourTuple c.incarnation.state → c.incarnation.send.iss.val ≤ c.incarnation.send.una.val :=
     fun four => (inputs.clocks four).1
-  rcases arm with same | ⟨_, _, retrans, timers, hsince, hcnt, hfh, hidle, rfl⟩
+  rcases arm with same | ⟨plan, why, rfl⟩
   · subst armed
     by_cases syn : c.incarnation.state = .SynReceived
     · by_cases gone : TcpEffect.resendLeft c = false
@@ -66,7 +53,23 @@ theorem deferRow_idle {B E : Type} {now : U64} {c armed : conn.Conn B E} (held :
     · refine .inr (.inl ?_)
       exact Nat.le_of_eq (congrArg (fun timers : conn.Timers => timers.idle.val)
         (TcpLayerRowTimers.putOff_timers true syn)).symm
-  · let set : conn.Conn B E := { c with incarnation.retrans := retrans, incarnation.timers := timers }
+  · let set : conn.Conn B E := { c with
+      incarnation.retrans := TcpEffect.armDeferredRetrans c now
+      incarnation.timers := TcpEffect.armDeferredTimers c now }
+    have hsince : TcpEffect.undeliveredSince set = now := by
+      unfold TcpEffect.undeliveredSince
+      split
+      · next shut =>
+        have acked : c.incarnation.send.una ≠ c.incarnation.send.iss := fun same =>
+          absurd (congrArg UScalar.val same) shut.2.ne'
+        exact ite_eq_left (Bool.and_eq_true_iff.mpr ⟨decide_eq_true acked, decide_eq_true shut.1⟩)
+      · next opened =>
+        cases handoff : c.incarnation.retrans.first_handoff with
+        | None => exact TcpEffect.armDeferredRetrans_since_first now handoff
+        | Deferred =>
+          obtain ⟨acked, closed⟩ := Bool.and_eq_true_iff.mp (why.again handoff).1
+          exact absurd ⟨of_decide_eq_true closed, (iss (four_of_live why.live.1 why.live.2.1)).lt_of_ne fun same =>
+            of_decide_eq_true acked (UScalar.eq_of_val_eq same.symm)⟩ opened
     change _ ∨ _ ∨ now.val < (TcpEffect.putOff true (TcpEffect.rearmed set)).incarnation.timers.idle.val
     cases hi : c.incarnation.idle with
     | Off =>
@@ -75,7 +78,7 @@ theorem deferRow_idle {B E : Type} {now : U64} {c armed : conn.Conn B E} (held :
       refine .inr (.inl ?_)
       change c.incarnation.timers.idle.val ≤ (TcpEffect.putOff true (TcpEffect.rearmed set)).incarnation.timers.idle.val
       rw [TcpEffect.rearmed_off idleOff, TcpEffect.putOff_marked true rearmsOff]
-      exact Nat.le_of_eq (congrArg UScalar.val hidle.symm)
+      exact Nat.le_refl _
     | On =>
       have idleOn : TcpLayerIdleOn.idleOn set = true := by simp [TcpLayerIdleOn.idleOn, set, hi]
       have kaLe : c.incarnation.timers.idle.val ≤ keepAliveDeadline c := by
@@ -97,9 +100,9 @@ theorem deferRow_idle {B E : Type} {now : U64} {c armed : conn.Conn B E} (held :
           TcpLayerTopTimersTickRow.userTimeoutAt_val_eq (TcpEffect.marked true (TcpEffect.armed set)) iss]
         have hutFar : userTimeoutDeadline (TcpEffect.marked true (TcpEffect.armed set)) = seq.FAR.val := by
           have hund : TcpEffect.undelivered (TcpEffect.marked true (TcpEffect.armed set)) = true :=
-            TcpEffect.undelivered_iff.mpr (.inr hfh)
+            TcpEffect.undelivered_iff.mpr (.inr (.inl rfl))
           have hhp : TcpEffect.halfOpenPassive (TcpEffect.marked true (TcpEffect.armed set)) = true := hp
-          have hzero : (TcpEffect.marked true (TcpEffect.armed set)).incarnation.retrans.retransmissions = 0#u8 := hcnt
+          have hzero : (TcpEffect.marked true (TcpEffect.armed set)).incarnation.retrans.retransmissions = 0#u8 := rfl
           unfold userTimeoutDeadline
           simp only [hund, hhp, hzero, ↓reduceIte]
           split_ifs <;> rfl
@@ -115,7 +118,7 @@ theorem deferRow_idle {B E : Type} {now : U64} {c armed : conn.Conn B E} (held :
             TcpLayerTopTimersTickRow.userTimeoutAt_val_eq set iss]
           rfl
         have hutCase : userTimeoutDeadline set = seq.FAR.val ∨ now.val < userTimeoutDeadline set := by
-          have hund : TcpEffect.undelivered set = true := TcpEffect.undelivered_iff.mpr (.inr hfh)
+          have hund : TcpEffect.undelivered set = true := TcpEffect.undelivered_iff.mpr (.inr (.inl rfl))
           unfold userTimeoutDeadline
           simp only [hund, hpF, Bool.false_eq_true, ↓reduceIte]
           split_ifs with h1 h2
@@ -124,7 +127,7 @@ theorem deferRow_idle {B E : Type} {now : U64} {c armed : conn.Conn B E} (held :
           · right
             have hne : c.settings.user_timeout_ms ≠ seq.FAR := fun hfar => h1 (.inl hfar)
             have hpos : 1 ≤ c.settings.user_timeout_ms.val := (inputs.user_timeout_ms.resolve_left hne).1
-            change now.val < min ((TcpEffect.undeliveredSince { c with incarnation.retrans := retrans }).val +
+            change now.val < min ((TcpEffect.undeliveredSince set).val +
               c.settings.user_timeout_ms.val) seq.FAR.val
             rw [hsince]
             omega

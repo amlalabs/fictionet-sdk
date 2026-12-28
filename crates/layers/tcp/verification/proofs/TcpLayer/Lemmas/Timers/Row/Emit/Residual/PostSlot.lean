@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Changed.Due
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Changed.NotBefore
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Changed.Rows
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Changed.WindowWaits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Cookie.Tag
@@ -140,7 +141,12 @@ theorem post_slot_after_emit
     (stamps : StampsBehind row')
     (time : tx.t = s'.clock.val)
     (starts : 0 < s'.built.plan.text.val ∨ (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 →
-      row.send.una.val ≤ s'.built.plan.seq.val) :
+      row.send.una.val ≤ s'.built.plan.seq.val)
+    (past : ∀ e ∈ entries inc.log, e.time ≤ s'.clock.val)
+    (went : ∀ at_ : U64, row.send.fin = .Sent at_ → at_.val < row.send.max.val)
+    (probe : isWindowProbe inc.agreed (entries inc.log) tx.seg = true ↔
+      (s'.built.plan.seq.val < row.send.una.val ∧ s'.built.plan.text = 0#u64 ∧
+        (s'.built.plan.flags &&& arrive.FIN) = 0#u8) ∧ TcpEffect.probing row = true) :
     let nm := slotRecordId at_ row
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
@@ -149,15 +155,26 @@ theorem post_slot_after_emit
     ChangedRows mem laws config key cookieKey deviceMtu s'' cs' (l ++ evs) at_ row' inc2 ∧
     ChangedNotBefore deviceMtu mem laws s'' cs' (l ++ evs) at_ row' inc2 ∧
     ChangedDue deviceMtu mem laws s'' cs' (l ++ evs) at_ row' inc2 :=
+  have four := hcore.hasFourTuple_iff.mpr ready.live
+  have wf := (hRows.slot_wf at_ row hslot).connected ready.live
+  have active : ActiveRowInc deviceMtu mem laws s' cs l at_ row inc :=
+    ⟨hslot, fun closed => by
+      have live : HasFourTuple row.state := ready.live
+      rwa [closed] at live, by rw [hcs_nm]; simp, hrm0⟩
   have rows := changedRows_after_emit hRows hslot hslot'' ready hfinOk hspan hnow hsent hcore hcur hpost hff
     hcs_nm hrm0 hrm' hmax_bound h_closing_no_queued htext_acked starts
   ⟨rows,
-   changedNotBefore_after_emit hRows hNB hslot hclk ready hnow hsent hcore hcur hpost hcs_nm hrm0 hrm',
-   changedDue_after_emit hRows hDue hslot hclk holdClock ready hsent hcore hcur hpost hcs_nm hrm0 hrm'
+   changedNotBefore_after_emit hRows hNB hslot hclk ready hnow hsent hcore hcur hpost hcs_nm hrm0 hrm' starts,
+   changedDue_after_emit hRows hNB hDue hslot hclk holdClock starts ready hsent hcore hcur hpost hcs_nm hrm0 hrm'
       hno_rst hack_bit hack_val h_unacked_rx_le gate owes answered stamps
-      (rows.send_max_le_buf (hcore.hasFourTuple_iff.mpr ready.live))
-      (rows.slot_wf.connected (hcore.hasFourTuple_iff.mpr ready.live))
-      hnow (hnow ▸ ((hRows.slot_wf at_ row hslot).connected ready.live).una_since) time starts⟩
+      (rows.send_max_le_buf four)
+      (windowWaits_after_emit (hDue.window_waits at_ row inc active) hrm0 hrm' wf four (rows.slot_wf.connected four) ready
+        hsent hcore hcur hpost hnow time past owes starts went
+        (congrArg (·.maximum) (hNB.rtt_min_floor at_ row hslot).2)
+        (fun text flags below => (ready.plan_facts.asks (below.trans_le wf.una_le_next) below text
+          (and_fin_of_no_syn_fin flags)).1)
+        (fun text flags => probe.trans (and_congr_left' ⟨(·.1), fun below => ⟨below, text, and_fin_of_no_syn_fin flags⟩⟩))
+        (syn_outstanding ready wf hcore hcur fun syn => (hRows.syn_una_iss_sync at_ row hslot ready.live).1 (.inl syn)))⟩
 
 end PostSlot
 

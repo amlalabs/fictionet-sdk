@@ -40,6 +40,10 @@ structure TextCounts (law : PoolProofs.Lawful eR eM) (row : conn.Conn B E) (sinc
   mss : row.incarnation.congestion.mss.val ≤ 65535
   retry_end : row.flight.retry_end.val ≤ row.incarnation.send.max.val
   not_fast : row.incarnation.congestion.recovery ≠ .Fast
+  smss_pos : 0 < row.incarnation.congestion.mss.val
+  cwnd_pos : 0 < row.incarnation.congestion.cwnd.val
+  unprobed : row.incarnation.retrans.probe_ms = 0#u64
+  unowed : row.incarnation.retrans.probe_owed = .No
   mss_pos : 0 < row.incarnation.agreed.send_mss.val
   initial : row.incarnation.send.max.val ≤ row.incarnation.send.iss.val + 1 → row.incarnation.send_cold.iw_sent = 0#u64
 
@@ -57,6 +61,11 @@ structure RestFrame (old row : conn.Conn B E) : Prop where
   iw_sent : row.incarnation.send_cold.iw_sent = old.incarnation.send_cold.iw_sent := by rfl
   mss : row.incarnation.congestion.mss = old.incarnation.congestion.mss := by rfl
   recovery : row.incarnation.congestion.recovery = old.incarnation.congestion.recovery := by rfl
+  cwnd : 0 < old.incarnation.congestion.mss.val → 0 < old.incarnation.congestion.cwnd.val →
+    0 < row.incarnation.congestion.cwnd.val := by exact fun _ => id
+  probe_ms : row.incarnation.retrans.probe_ms = old.incarnation.retrans.probe_ms := by rfl
+  probe_owed : old.incarnation.send.window ≠ 0#u64 →
+    row.incarnation.retrans.probe_owed = old.incarnation.retrans.probe_owed := by exact fun _ => rfl
   send_mss : row.incarnation.agreed.send_mss = old.incarnation.agreed.send_mss := by rfl
 
 theorem RestFrame.trans (first : RestFrame a b) (second : RestFrame b c) : RestFrame a c where
@@ -72,6 +81,9 @@ theorem RestFrame.trans (first : RestFrame a b) (second : RestFrame b c) : RestF
   iw_sent := second.iw_sent.trans first.iw_sent
   mss := second.mss.trans first.mss
   recovery := second.recovery.trans first.recovery
+  cwnd smss := second.cwnd (first.mss ▸ smss) ∘ first.cwnd smss
+  probe_ms := second.probe_ms.trans first.probe_ms
+  probe_owed opens := (second.probe_owed (first.send ▸ opens)).trans (first.probe_owed opens)
   send_mss := second.send_mss.trans first.send_mss
 
 /-- The row is past the handshake with nothing in flight. -/
@@ -103,7 +115,7 @@ theorem RestFrame.rests (frame : RestFrame a b) (rests : TextRests b) : TextRest
   rests.of_same frame.state.symm frame.send.symm frame.buffer.symm
 
 theorem RestFrame.counts {law : PoolProofs.Lawful eR eM} (frame : RestFrame a b) (counts : TextCounts law a since)
-    (waits : TextWaitsFrom b since) : TextCounts law b since where
+    (opens : a.incarnation.send.window ≠ 0#u64) (waits : TextWaitsFrom b since) : TextCounts law b since where
   waits
   una_since := frame.una_since ▸ counts.una_since
   counted := by rw [frame.counted, frame.una_since]; exact counts.counted
@@ -111,6 +123,10 @@ theorem RestFrame.counts {law : PoolProofs.Lawful eR eM} (frame : RestFrame a b)
   mss := frame.mss ▸ counts.mss
   retry_end := by rw [frame.send]; exact frame.retry_end.trans counts.retry_end
   not_fast := frame.recovery ▸ counts.not_fast
+  smss_pos := frame.mss ▸ counts.smss_pos
+  cwnd_pos := frame.cwnd counts.smss_pos counts.cwnd_pos
+  unprobed := frame.probe_ms.trans counts.unprobed
+  unowed := (frame.probe_owed opens).trans counts.unowed
   mss_pos := frame.send_mss ▸ counts.mss_pos
   initial := by rw [frame.send, frame.iw_sent]; exact counts.initial
 
@@ -129,7 +145,7 @@ theorem RestKept.trans (first : RestKept law a b) (second : RestKept law b c) : 
 
 theorem RestKept.of_frame (frame : RestFrame a b)
     (waits : TextRests b → ∀ since, TextWaitsFrom a since → TextWaitsFrom b since) : RestKept law a b := fun rests =>
-  ⟨frame.rests rests, fun since counts => frame.counts counts (waits rests since counts.waits)⟩
+  ⟨frame.rests rests, fun since counts => frame.counts counts (frame.rests rests).window (waits rests since counts.waits)⟩
 
 /-- No text rests in a row that is not open. -/
 theorem RestKept.of_ended (ended : ¬ TcpEffect.Opened b.incarnation.state) : RestKept law a b :=

@@ -1,6 +1,9 @@
+import TcpLayer.Lemmas.Late.KeepAlivesAlike
 import TcpLayer.Lemmas.Late.Moved
+import TcpLayer.Lemmas.Late.RowReading
 import TcpLayer.Lemmas.Late.Wake
-import TcpLayer.Lemmas.NothingLeft.OpenRow
+import TcpLayer.Effect.Output.ProbingFinNotSent
+import TcpLayer.Lemmas.NothingLeft.Text
 import TcpLayer.Lemmas.Close.Spec.SlotEnds
 import RfcFormTcpHeldSettings
 import RfcFormTcpUniqAccepted
@@ -8,7 +11,7 @@ import RfcFormTcpUniqAccepted
 /-! # The wake comes no later than the first keep-alive is due
 
 Under every reading of the log, of an established connection that the application did not close, with
-nothing outstanding and no keep-alive unanswered: the wake is not later than the keep-alive interval and a
+nothing outstanding or queued and no keep-alive unanswered: the wake is not later than the keep-alive interval and a
 millisecond after its last segment or user call (RFC 9293 3.8.4), unless the layer below put the
 connection off at the host's clock. -/
 
@@ -20,43 +23,15 @@ set_option autoImplicit false
 
 namespace TcpLayerLetGo
 
-/-- The keep-alives unanswered are the same in two readings. -/
-theorem keepAlivesUnanswered_protoRel (a₁ a₂ : Agreed) {p₁ p₂ : List Event} (rel : Uniq.ProtoRel p₁ p₂) :
-    keepAlivesUnanswered a₁ p₁ = keepAlivesUnanswered a₂ p₂ := by
-  refine Uniq.foldl_withPrefix_congr rel.length (fun k e₁ e₂ at₁ at₂ n => ?_) 0
-  obtain ⟨-, una, nxt, acked⟩ := Uniq.sndState_core_eq a₁ a₂ (rel.take k)
-  rcases rel.event at₁ at₂ with rfl | ⟨y₁, y₂, rfl, rfl, -, -, act₁, act₂⟩
-  · have form (x) : keepAliveForm (sndState a₁ (p₁.take k)) x = keepAliveForm (sndState a₂ (p₂.take k)) x := by
-      unfold keepAliveForm
-      rw [una, nxt, acked]
-    cases e₁ with
-    | sent x => dsimp only; rw [form]
-    | _ => rfl
-  · simp [act₁, act₂]
-
 /-- With no keep-alive unanswered there is no time of one. -/
-theorem no_keepAlive_time {a : Agreed} {p : List Event} (none_ : keepAlivesUnanswered a p = 0) :
-    lastKeepAliveTime a p = none := by
-  suffices every : ∀ (l : List (List Event × Event)) (n : Nat) (t : Option Nat), (n = 0 → t = none) →
-      l.foldl (fun n pe => match pe.2 with
-        | .sent x => if keepAliveForm (sndState a pe.1) x.seg then n + 1 else n
-        | .received r => if r.d.action == .process then 0 else n
-        | _ => n) n = 0 →
-      l.foldl (fun t pe => match pe.2 with
-        | .sent x => if keepAliveForm (sndState a pe.1) x.seg then some x.t else t
-        | .received r => if r.d.action == .process then none else t
-        | _ => t) t = none from every _ 0 none (fun _ => rfl) none_
-  intro l
-  induction l with
-  | nil => intro n t both zero; exact both zero
-  | cons first rest ih =>
-    intro n t both zero
-    refine ih _ _ ?_ zero
-    rcases first with ⟨before, event⟩
-    cases event with
-    | sent x => dsimp only; split <;> first | exact both | (intro h; omega)
-    | received r => dsimp only; split <;> first | exact both | (intro _; rfl)
-    | _ => exact both
+theorem no_keepAlive_time {a : Agreed} {log : List (Entry Msg)} (none_ : keepAlivesUnanswered a log = 0) :
+    lastKeepAliveTime a log = none := by
+  refine List.foldl_rel (r := fun (n : Nat) (t : Option Nat) => n = 0 → t = none) (fun _ => rfl)
+    (fun ⟨before, event⟩ _ n t both => ?_) none_
+  cases event with
+  | sent x more => dsimp only; split <;> simp_all
+  | received r more => dsimp only; split <;> simp_all
+  | _ => exact both
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
@@ -66,11 +41,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 private theorem deadline_le {row : conn.Conn Bf Rn} (state : TcpEffect.KeepAliveEligible row.state)
     (on : row.keep_alive_ms ≠ seq.FAR) (empty : row.send.max = row.send.una)
     (owes : row.keep_alive_owed = .No) (first : row.probes_unanswered.val = 0)
-    (last : row.last_keep_alive = seq.FAR) :
+    (last : row.last_keep_alive = seq.FAR) (quiet : TcpEffect.probing row = false) :
     keepAliveDeadline row ≤ row.keep_alive_from.val + TcpEffect.fullMs row.keep_alive_ms.val := by
   unfold keepAliveDeadline
   rcases state with state | state | state <;>
-    simp only [state, on, empty, owes, first, last, ne_eq, not_true_eq_false, Bool.true_eq_false,
+    simp only [state, on, empty, owes, first, last, quiet, ne_eq, not_true_eq_false, Bool.true_eq_false,
       Bool.false_eq_true, or_self, ↓reduceIte, Nat.lt_irrefl] <;>
     exact Nat.min_le_left _ _
 
@@ -126,8 +101,10 @@ theorem wake_before_keep_alive (rel : TcpTopRel mem laws config key cookieKey de
     (live : ended inc.proto = false) (on : (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true)
     (up : established inc.agreed inc.proto = true)
     (empty : (sndState inc.agreed inc.proto).una = (sndState inc.agreed inc.proto).nxt)
-    (open_ : (entries inc.log).any Entry.closeCall = false)
-    (first : keepAlivesUnanswered inc.agreed inc.proto = 0) {t : Nat}
+    (noText : queued inc.agreed (entries inc.log) = 0) (open_ : (entries inc.log).any Entry.closeCall = false)
+    (unanswered : keepAlivesUnanswered inc.agreed (entries inc.log) = 0)
+    {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
+    (took : TookScale option inc.agreed inc.proto) {t : Nat}
     (moved : ∀ e ∈ entries inc.log, Moves e → e.time ≤ t) :
     w.val ≤ t + (keepAliveNow tcpEndpointConfig (entries inc.log)).2 + 1 ∨
       TcpTop.PutOff mem s nm := by
@@ -141,8 +118,9 @@ theorem wake_before_keep_alive (rel : TcpTopRel mem laws config key cookieKey de
   have holds : Uniq.tcbsOf inc ≠ [] := by
     unfold Uniq.tcbsOf
     simp [live, synced]
-  obtain ⟨i, row, inc₀, active, rfl, four, proto, -, closes⟩ :=
-    TcpLayerNothingLeft.row_of_open rel reads₀ rows reads named member live holds
+  obtain ⟨i, row, inc₀, active, rfl, four, holds₀, same, scale, sends, closes⟩ :=
+    TcpLayerLate.row_same_events rel reads₀ rows reads named member live holds first took
+  have proto : Uniq.ProtoRel inc₀.proto inc.proto := .inl same
   have given := reads.1 _ named
   have given₀ := reads₀.1 _ named
   obtain ⟨-, una, nxt, acked⟩ := Uniq.sndState_core_eq inc₀.agreed inc.agreed proto
@@ -160,6 +138,21 @@ theorem wake_before_keep_alive (rel : TcpTopRel mem laws config key cookieKey de
     have same := congrArg UInt32.toNat empty
     simp only [UInt32.toNat_ofNat'] at same
     exact UScalar.eq_of_val_eq (by omega)
+  -- Nothing waits for the window, so no window probe takes the keep-alive's place.
+  have quiet : TcpEffect.probing row = false := by
+    obtain ⟨_, _, _, trace₀⟩ := given₀.2.2.2.2.2.2.2.2 inc₀ (List.mem_of_getLast? active.2.2.1)
+    obtain ⟨_, _, _, trace⟩ := given.2.2.2.2.2.2.2.2 inc member
+    have text := (TcpLayerNothingLeft.queued_same trace₀.1 trace.1 trace₀.events_ok trace.events_ok proto sends
+      (Bool.and_eq_true_iff.mp up).2 empty).trans noText
+    have held := (TcpLayerNothingLeft.all_acked rows active four (Bool.and_eq_true_iff.mp up₀).2
+      ((una.trans empty).trans nxt.symm)).2.2
+    refine Bool.eq_false_iff.mpr fun on => (TcpEffect.probing_iff_waits.mp on).2.2.2.elim (fun waits => ?_) fun fin => ?_
+    · simp only [conn.Conn.send] at *
+      omega
+    · refine Bool.false_ne_true ((closes.trans open_).symm.trans ((active.2.2.2.fin_called_iff four).mp fun none_ => ?_))
+      unfold TcpEffect.finUnsent at fin
+      rw [none_] at fin
+      cases fin
   -- The settings are the same in every reading.
   have lastD := TcpLayerTopTimersFinished.getLast?_of_not_ended given.2.1 member live
   have ownTcb : (recordAt own (toHostLog l) (slotRecordId i row)).tcbs ≠ [] := by
@@ -180,13 +173,17 @@ theorem wake_before_keep_alive (rel : TcpTopRel mem laws config key cookieKey de
   obtain ⟨idle, -, -, armed, owedDue⟩ := notBefore.idle_deadlines_exact i row active.1
   cases owes : row.keep_alive_owed with
   | Owed =>
-    rcases (owedDue owes rest).2.2 state with ready | bit
+    rcases (owedDue owes rest).2.2 ⟨state, rest, quiet⟩ with ready | bit
     · rw [now (.inl ⟨fun p plan => TcpLayerTopTimersPlan.keep_alive_owed_plan_not_nothing mem row p plan
-        state owes rest, ready⟩)]; exact Nat.zero_le _
+        ⟨state, rest, quiet⟩ owes, ready⟩)]; exact Nat.zero_le _
     · rw [now (.inr bit)]; exact Nat.zero_le _
   | No =>
-    have first₀ : keepAlivesUnanswered inc₀.agreed inc₀.proto = 0 :=
-      (keepAlivesUnanswered_protoRel _ _ proto).trans first
+    have unanswered₀ : keepAlivesUnanswered inc₀.agreed (entries inc₀.log) = 0 := by
+      obtain ⟨front₁, front₂, tail, log₁, log₂, one, two, along⟩ :=
+        TcpLayerLate.log_alike_of_row rel reads₀ rows reads named member live holds active rfl holds₀ same scale sends
+      have alike := TcpLayerLate.keepAlivesUnanswered_alike one two along tail.length
+      rw [List.take_length, ← log₁, ← log₂] at alike
+      exact alike.trans unanswered
     obtain ⟨probes, -, -, -, rests⟩ := active.2.2.2.alive_sync four
     obtain ⟨last, start⟩ := rests state rest
     have idleOn : row.idle = .On := by
@@ -199,7 +196,7 @@ theorem wake_before_keep_alive (rel : TcpTopRel mem laws config key cookieKey de
         obtain ⟨j, e, at_, segment⟩ := Uniq.segment_of_not_start synced
         exact ⟨e, List.mem_of_getElem? at_, segment⟩) movedOwn
     have bound := moved e there moves
-    have due := deadline_le state onRow rest owes (by omega) (last (no_keepAlive_time first₀))
+    have due := deadline_le state onRow rest owes (by omega) (last (no_keepAlive_time unanswered₀)) quiet
     unfold TcpEffect.fullMs at due
     have at_ := (armed idleOn).1
     have wakes := notBefore.timers_wake_eq i row active.1

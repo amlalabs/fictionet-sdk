@@ -346,7 +346,7 @@ theorem probesAnswered_snoc_sent (a : Agreed) (p : List Event) (tx : Tx)
       have hle_len : last.1.length + 1 ≤ (withPrefix p).length := by
         rw [withPrefix_length]; omega
       simp only [List.drop_append_of_le_length hle_len, List.any_append]
-      simp
+      simp [opensWindow]
 
 /-- Exact ECT codepoint characterization for `conn.Conn.tx_tos` (RFC 3168 §§5, 6.1.1, 6.1.5, 6.1.6):
 `tos % 4 = 2` (ECT(0)) iff ECN is agreed, neither SYN nor RST is set, text is positive,

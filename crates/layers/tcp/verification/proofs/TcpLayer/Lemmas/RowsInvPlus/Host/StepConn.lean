@@ -107,8 +107,9 @@ theorem step_status_or_setting_conn_plus
     (hup : List.Forall₂ tcpReading.up (ups xs) (HostEv.conn (Message := Msg) (slotRecordId i row)
       ⟨none, none, .entry (.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) uc)⟩).up)
     (hdown : downs xs = [])
-    (hr2 : TcpLayerTopStreamResendGate.R2Blocked row eff → row'.owes = true ∨
-      TcpLayerTopStreamResendGate.R2Blocked row' eff := by exact fun held => .inr held)
+    (hr2 : ∀ clock : U64, row'.now.val ≤ clock.val → clock.val ≤ eff.val →
+      TcpLayerTopStreamResendGate.R2Blocked row clock → row'.owes = true ∨
+        TcpLayerTopStreamResendGate.R2Blocked row' clock := by exact fun _ _ _ => .inr)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
@@ -318,7 +319,7 @@ theorem step_status_or_setting_conn_plus
           fun hft => ?_, by rw [hpres.flight, hpres.send, hpres.send_buffer]; exact hwf_i.flight,
           hwf_i.initial_none.of_frame (by rw [hpres.send])
             (by have same := congrArg conn.SendCold.iw_sent hpres.send_cold; exact same) (by rw [hpres.send]),
-          by rw [hpres.state, hpres.send_buffer]; exact hwf_i.unconnected_empty,
+          by rw [hpres.state, hpres.send_buffer, hpres.retrans_first]; exact hwf_i.unconnected_empty,
           by rw [hpres.retrans_first, hpres.send]; exact hwf_i.deferred_first⟩
         have a1 := (hwf_i.connected (hpres.state ▸ hft)).iss_min
         have a2 := (hwf_i.connected (hpres.state ▸ hft)).iss_le_una
@@ -445,13 +446,13 @@ theorem step_status_or_setting_conn_plus
         · exact .inl (hpres.changedDue hkept.retry_since hDue ⟨hslot, hne_cl, hinc_last, hrm⟩ (by rw [hf_clk]; exact hclk_le)
               (fun _ _ => List.mem_append_left _) rfl hinc'_proto (by
                 rw [hinc'_entries]
-                exact hpres.window_waits (((hDue.window_waits i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).host hRows
+                exact hpres.window_waits (hr2 _ (Nat.le_refl _) hnow_le) (((hDue.window_waits i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).host hRows
                   (H.clock_inv.row_now_le i row hslot) ⟨hslot, hne_cl, hinc_last, hrm⟩ (es := [.user t uc])
                   (by simpa using TcpLayerTopHandshakeRowSpecs.waitQuiet_user (.inl huc))
                   (by simpa [Entry.time, ht_eq_eff] using hclk_le)).of_frame id (now := hnow_ge)))
               (by
                 rw [hf_clk]
-                exact (hDue.resend_kept i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_setting hpres hclk_le hnow_ge hr2
+                exact (hDue.resend_kept i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_setting hpres hclk_le hnow_ge (hr2 _ hnow_le (Nat.le_refl _))
                   (TcpLayerLetGo.answered_kept hinc'_entries (by simp) (by rw [hinc'_proto]; exact fun _ => id))))
         · exact .inr ha0)
       (fun j rj hsj hne => by

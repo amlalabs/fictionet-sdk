@@ -164,12 +164,6 @@ private theorem newRenoRecoveryEnd_snoc_sent (a : Agreed) (tr : List (Entry Msg)
   dsimp only
   simp [Segment.isSyn, hq.syn]
 
-private theorem deferredRtoOrigin_snoc_quiet (a : Agreed) (tr : List (Entry Msg))
-    (tx : Tx) (more : SendMore) :
-    deferredRtoOrigin a (tr ++ [.sent tx more]) = deferredRtoOrigin a tr := by
-  unfold deferredRtoOrigin
-  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-
 private theorem retransmissionTimeouts_snoc_sent (a : Agreed) (tr : List (Entry Msg))
     (tx : Tx) (more : SendMore) (hq : QuietRst tx) (y : UInt32)
     (hpos0 : earliestRtoPosition a tr = some y) :
@@ -180,7 +174,7 @@ private theorem retransmissionTimeouts_snoc_sent (a : Agreed) (tr : List (Entry 
     unfold earliestRtoPosition earliestOutstanding
     rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent,
       TcpLayerTopHandshakeSynRecvRstObs.sndState_snoc_quiet a (proj tr) tx hq,
-      deferredRtoOrigin_snoc_quiet a tr tx more]
+      deferredRtoOrigin_snoc_plain a tr tx more (isWindowProbe_false_of_reset hq.rst)]
     exact hpos0
   simp [hpos]
 
@@ -200,16 +194,6 @@ private theorem lastTextSendAt_snoc_quiet (tr : List (Entry Msg)) (tx : Tx) (mor
   rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent,
     TcpLayerTopTimersSendRfc.txs_snoc_sent, List.filter_append]
   simp [hq.data]
-
-private theorem effProbeAny_snoc_connRst (a : Agreed) (p : List Event) (x : Rx) (tx : Tx)
-    (hq : QuietRst tx) :
-    effProbeAny a ((p ++ [.received x]) ++ [.sent tx]) = effProbeAny a p := by
-  unfold effProbeAny
-  rw [TcpProtoSpec.Progress.withPrefix_append, TcpProtoSpec.Progress.withPrefix_append,
-    List.any_append, List.any_append]
-  have hpq : isEffProbe a (p ++ [.received x]) tx.seg = false := by
-    simp [isEffProbe, hq.data]
-  simp [hpq]
 
 /-- `RowRecovery` preserved across a `SYN-SENT` reset reply (`[.received x m, .sent tx more]`,
 `x.d.action = .replyRst`, `QuietRst tx`). -/
@@ -259,7 +243,7 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     simp [TcpLayerTopHandshakeSynSentDropSpec.beq_process_false hne]
   have hdef2 : deferredRtoOrigin inc.agreed ((entries inc.log ++ [.received x m]) ++ [.sent tx more]) =
       deferredRtoOrigin inc.agreed (entries inc.log) := by
-    rw [deferredRtoOrigin_snoc_quiet inc.agreed _ tx more, hdef1]
+    rw [deferredRtoOrigin_snoc_plain inc.agreed _ tx more (isWindowProbe_false_of_reset hq.rst), hdef1]
   have hpos1 : earliestRtoPosition inc.agreed (entries inc.log ++ [.received x m]) =
       earliestRtoPosition inc.agreed (entries inc.log) := by
     simp only [earliestRtoPosition, TcpLayerTopRowRecovery.proj_snoc_received, heo1, hdef1]
@@ -544,6 +528,7 @@ theorem rowReads_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (old : RowReads deviceMtu row inc)
     (hss : row.state = .SynSent)
     (hle : row.now.val ≤ eff.val)
+    (hact : x.d.action = .replyRst)
     (hq : QuietRst tx)
     (howed : owedReplies inc.agreed ((inc.proto ++ [.received x]) ++ [.sent tx]) =
       owedReplies inc.agreed inc.proto)
@@ -606,8 +591,10 @@ theorem rowReads_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         rfl rfl id id id (fun _ => id) st
   case probe_sync =>
     have hold := old.probe_sync
-    exact TcpLayerTopRowReads.probeSync_of_same hold rfl rfl rfl
-        (by rw [hag, hproto]; exact effProbeAny_snoc_connRst inc.agreed inc.proto x tx hq)
+    exact TcpLayerTopRowReads.probeSync_of_same hold rfl rfl rfl (by
+      rw [hag, hproto, TcpLayerTopDataGeneralGoProcAlive.effProbeSent_snoc_quiet _ _ (.sent tx)
+          (by simp [TcpLayerTopDataGeneralGoProcAlive.isEffProbeEv, isEffProbe, hq.data, hq.fin]) rfl,
+        TcpLayerTopRowReads.effProbeSent_snoc_received_quiet _ _ _ (by simp [hact])])
   case synack_head =>
     intro four ntw
     have oldH := old.synack_head four ntw
@@ -648,7 +635,7 @@ theorem rowRecords_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   have hlog' : entries inc'.log = entries inc.log ++ [.received x m, .sent tx more] := by
     rw [hlog, List.append_assoc]; rfl
   exact ⟨rowRecovery_synSent_connRst (flag := flag) eff ow h.1 hss hpeer hact hq howed hag hlog,
-    rowReads_synSent_connRst eff ow h.2.1 hss hle hq howed hag hlog,
+    rowReads_synSent_connRst eff ow h.2.1 hss hle hact hq howed hag hlog,
     h.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog'
       (fun e he _ _ => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at he

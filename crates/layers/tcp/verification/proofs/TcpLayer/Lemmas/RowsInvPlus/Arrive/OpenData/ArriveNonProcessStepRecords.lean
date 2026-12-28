@@ -21,7 +21,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Assembly.Phase3Close
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.SelectedTickPlusReceipt
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.States
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Data.Align.AckDeadlinesAndFreshOfRecoverable
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
@@ -543,27 +543,12 @@ theorem arrive_nonProcess_step_records
         · exact Or.inl hrt
         · exact Or.inr (Or.inl (hsat.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
         · exact absurd hl hne_st.2.2.1
-      zwp_armed := fun b0 hpw hbuf => by
-        have hpw0 : peerAckWindow inc.agreed inc.proto = some (b0, 0) := by
-          unfold peerAckWindow at hpw ⊢
-          rw [hproto_inc', sndState_snoc_nonProcess _ _ _ hne] at hpw; exact hpw
-        obtain ⟨hz1, hz2⟩ := hDue.zwp_armed at_ row inc b0 hact0 hpw0 hbuf
-        refine ⟨fun heq => ?_, fun hlt => ?_⟩
-        · rcases hz1 heq with hrd | hp | hrt | hsat
-          · exact Or.inl (hrow_rd_mono hrd)
-          · exact Or.inr (Or.inl hp)
-          · exact Or.inr (Or.inr (Or.inl hrt))
-          · exact Or.inr (Or.inr (Or.inr (hsat.of_frame (le_refl _) id (by rw [hs'_clk]; omega))))
-        · rcases hz2 hlt with hrd | hrt | hsat
-          · exact Or.inl (hrow_rd_mono hrd)
-          · exact Or.inr (Or.inl hrt)
-          · exact Or.inr (Or.inr (hsat.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
       fin_queued_progress := fun hfin => by
         rcases hDue.fin_queued_progress at_ row inc hact0 hfin with hrd | hbuf | hp | hsat
         · exact Or.inl (hrow_rd_mono hrd)
         · exact Or.inr (Or.inl hbuf)
         · exact Or.inr (Or.inr (Or.inl hp))
-        · exact Or.inr (Or.inr (Or.inr (by change seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val; rw [hs'_clk]; omega)))
+        · exact Or.inr (Or.inr (Or.inr (hsat.trans (by rw [hs'_clk]; omega))))
       fin_queued_ready := fun hfin huna hlen hfree =>
         (hDue.fin_queued_ready at_ row inc hact0 hfin huna hlen hfree).imp_left hrow_rd_mono
       text_kept := (hDue.text_kept at_ row inc hact0).of_frame hrow_rd_mono
@@ -576,7 +561,7 @@ theorem arrive_nonProcess_step_records
         rcases hDue.unsent_progress at_ row inc hact0 hft_i hne_ss hpos heq with hrd | hp | hsat
         · exact Or.inl (hrow_rd_mono hrd)
         · exact Or.inr (Or.inl hp)
-        · exact Or.inr (Or.inr (by change seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val; rw [hs'_clk]; omega))
+        · exact Or.inr (Or.inr (hsat.trans (by rw [hs'_clk]; omega)))
       pending_reset_tracked := fun hrst_ne =>
         howes_mono (hDue.pending_reset_tracked at_ row hslot hrst_ne)
       pending_report_pullable := fun hnot_np => absurd hmatch'.no_pending_obl hnot_np
@@ -593,6 +578,7 @@ theorem arrive_nonProcess_step_records
     (burst := ⟨[], hent_inc', fun _ h0 => nomatch h0⟩)
     (closing := fun _ => TcpLayerTopInv.TwLive.of_ne hne_st.2.1)
     (handoffIssued := Or.inl hne_st.2.2.2.1)
+    (refused := fun _ _ _ => ⟨rfl, rfl, .of_same rfl rfl le_rfl⟩)
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb
     (fun _ he => by cases he) (fun _ _ he => by cases he) (fun _ h0 => by cases h0)
     (by simp [cs', nm]) (fun n hne0 => by simp [cs', nm, hne0]) hR' rfl hsyns' hack'

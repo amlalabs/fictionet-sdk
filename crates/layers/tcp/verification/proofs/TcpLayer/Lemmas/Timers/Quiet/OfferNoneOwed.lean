@@ -270,7 +270,7 @@ def IdleExact {B E : Type} (row : conn.Conn B E) : Prop :=
 
 /-- Helper: after `alive.Conn.idle_due` returns `(false, self1)`, `self1.incarnation.timers.idle` is strictly
 greater than `now` (when `now < FAR`). -/
-structure QuietKeepAliveStep {B E : Type} (row before after : conn.Conn B E)
+structure QuietKeepAliveStep {B E : Type} (row after : conn.Conn B E)
     (now : U64) : Prop where
   deadline_gt : now.val < kaDeadline after
   state : after.incarnation.state = row.incarnation.state
@@ -292,7 +292,7 @@ structure QuietKeepAliveStep {B E : Type} (row before after : conn.Conn B E)
   probes_unanswered : after.incarnation.probes_unanswered = row.incarnation.probes_unanswered
   probe_answered : after.incarnation.probe_answered = row.incarnation.probe_answered
   last_heard : after.incarnation.last_heard = row.incarnation.last_heard
-  retry_since : after.incarnation.retrans.retry_since = before.incarnation.retrans.retry_since
+  retrans : after.incarnation.retrans = row.incarnation.retrans
   keep_alive_from_mono : row.incarnation.keep_alive_from.val ≤ after.incarnation.keep_alive_from.val
 
 section QuietHost
@@ -366,29 +366,15 @@ theorem hold_quiet_timers {B E : Type}
         (TcpEffect.holdTimers self1 room eff2).idle = self1.incarnation.timers.idle ∧
         (eff.val < seq.FAR.val → eff.val < (TcpEffect.holdTimers self1 room eff2).persist.val) := by
       obtain ⟨_, _, _, _, _, persistLater⟩ := hs1_p
-      let stampOn := match self1.incarnation.agreed.stamps with | .Off => false | .On => true
-      let short := stampOn && (decide (room = 0#u64) || decide (room < self1.incarnation.agreed.send_mss))
-      have timerEq : TcpEffect.holdTimers self1 room eff2 =
-          if short then { self1.incarnation.timers with
-              persist := if core.num.U64.saturating_add eff2 1#u64 < self1.incarnation.timers.persist then
-                  core.num.U64.saturating_add eff2 1#u64
-                else self1.incarnation.timers.persist }
-            else self1.incarnation.timers := rfl
-      rw [timerEq]
-      by_cases adjust : short = true
-      · simp only [adjust, ↓reduceIte]
-        refine ⟨True.intro, True.intro, True.intro, True.intro, fun hlt => ?_⟩
-        have heff := heff hlt
-        have hnext_gt : eff.val < (core.num.U64.saturating_add eff2 1#u64).val := by
-          rw [core.num.U64.saturating_add_val_eq]
-          have hu64 : UScalar.max UScalarTy.U64 = seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
-          have h1u : (1#u64).val = 1 := rfl
-          rw [hu64]; omega
-        split
-        · exact hnext_gt
-        · exact persistLater hlt
-      · simp only [adjust, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨True.intro, True.intro, True.intro, True.intro, persistLater⟩
+      rcases TcpEffect.holdTimers_cases self1 room eff2 with same | ⟨next, -⟩
+      · rw [same]
+        exact ⟨rfl, rfl, rfl, rfl, persistLater⟩
+      · rw [next]
+        refine ⟨rfl, rfl, rfl, rfl, fun finite => ?_⟩
+        have now := heff finite
+        rw [Library.u64_saturating_add_val, ← seq.FAR_val_max]
+        change _ < min _ (_ + 1)
+        omega
     refine ⟨hs1_p.1, fun hlt => ?_, fun hlt hne => ?_⟩
     · obtain ⟨h1, h2, h3, h4⟩ := h4_gt hlt
       have h5 := ht_pre_p.2.2.2.2 hlt
@@ -430,6 +416,21 @@ def RowTickedQuiet {B E : Type}
 abbrev TickedQuiet (eff : U64) (row : conn.Conn Bf Rn) : Prop :=
   RowTickedQuiet mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst eff row
+
+/-- A row with no four-tuple, no timer and no reset owed is quiet at any clock. -/
+theorem rowTickedQuiet_of_no_timers {B E : Type} {bR : core.convert.AsRef B (Slice U8)}
+    {bM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)} {eff : U64} {row : conn.Conn B E}
+    (hs : ¬ HasFourTuple row.incarnation.state) (ht : row.incarnation.timers = conn.Timers.NONE)
+    (hr : row.incarnation.state ≠ .Closed → row.reset = conn.Reset.None) (waits : WaitsOpen row) :
+    RowTickedQuiet bR bM eR eM eff row := by
+  unfold RowTickedQuiet
+  rw [ht]
+  refine ⟨fun _ hne => ?_, fun hlt => ?_, fun hft => (hs hft).elim, fun hft => (hs hft).elim, hr,
+    by simp [conn.Timers.NONE_eq], waits⟩
+  · exact (hne (by simp [conn.Timers.NONE_eq])).elim
+  · simp only [conn.Timers.NONE_eq]
+    exact ⟨hlt, hlt, hlt, hlt, Or.inl hlt⟩
 
 /-- A closed row with all timers cleared is quiet at any clock. -/
 theorem rowTickedQuiet_of_closed {B E : Type} {bR : core.convert.AsRef B (Slice U8)}

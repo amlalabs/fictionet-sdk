@@ -9,6 +9,7 @@ import Pool
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
+import TcpLayer.Inv.TopInv.RowDefs.WindowProbeLog
 
 open TcpProtoSpec
 
@@ -103,10 +104,15 @@ theorem probesAnswered_snoc_nonTxRx (a : Agreed) (p : List Event) (ev : Event)
       simpa using this
     have hle_drop : last.1.length + 1 ≤ (withPrefix p).length := by omega
     dsimp only
-    rw [List.drop_append_of_le_length hle_drop, List.any_append]
+    rw [List.drop_append_of_le_length hle_drop, List.any_append, List.any_append]
     have hany_eq : ∀ g : List Event × Event → Bool, g (p, ev) = false →
         [(p, ev)].any g = false := fun g hg => by simp [hg]
     rw [hany_eq _ (by
+      cases ev with
+      | received r => exact absurd rfl (hnr r)
+      | sent _ | closed _ _ | cwndReduced _ | pathMtuReduced _ _
+      | pathMtuConfirmed _ _ | pathProbeRequested _ _ _ | closeRequested _ => rfl), Bool.or_false,
+      hany_eq _ (by
       cases ev with
       | received r => exact absurd rfl (hnr r)
       | sent _ | closed _ _ | cwndReduced _ | pathMtuReduced _ _
@@ -175,6 +181,102 @@ theorem stalledSince_snoc_nonTxRx {M : Type} (a : Agreed) (tr : List (Entry M)) 
   | received r m => exact absurd rfl (h.2.1 r m)
   | _ => simp
 
+
+/-! ## 1b. The closed window under an entry that is no segment -/
+
+theorem windowWaits_false_of_outstanding {M : Type} {a : Agreed} {pre : List (Entry M)}
+    {y : UInt32} (hy : earliestOutstanding a (proj pre) = some y) :
+    windowWaits a pre = false := by
+  unfold windowWaits; simp [hy]
+
+theorem queued_snoc_nonSend {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Entry M)
+    (hnx : ∀ x m, e ≠ .sent x m) (hns : ∀ t d u p, e ≠ .user t (.send d u p)) :
+    queued a (tr ++ [e]) = queued a tr := by
+  have hw : written (tr ++ [e]) = written tr := by
+    unfold written sendStream
+    rw [List.filterMap_append, List.flatten_append, List.length_append]
+    cases e with
+    | user t call =>
+      cases call with
+      | send d u p => exact (hns t d u p rfl).elim
+      | _ => simp
+    | _ => simp
+  have hs : sentNew a (tr ++ [e]) = sentNew a tr := by
+    unfold sentNew
+    rw [prefixes_snoc, List.map_append, List.sum_append]
+    cases e with
+    | sent x m => exact (hnx x m rfl).elim
+    | _ => simp
+  unfold queued; rw [hw, hs]
+
+theorem windowWaits_snoc_nonTxRx {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Entry M)
+    (h : IsNonWireTxRx e) (hns : ∀ t d u p, e ≠ .user t (.send d u p))
+    (hnc : ∀ t, e ≠ .user t .close) :
+    windowWaits a (tr ++ [e]) = windowWaits a tr := by
+  have hsnd := proj_snoc_nonTxRx_sndState a tr e h
+  have hzw : zeroWindowRegime a (proj (tr ++ [e])) = zeroWindowRegime a (proj tr) := by
+    unfold zeroWindowRegime adoptedZero effectiveWindow; rw [hsnd]
+  have heo : earliestOutstanding a (proj (tr ++ [e])) = earliestOutstanding a (proj tr) := by
+    unfold earliestOutstanding; rw [hsnd]
+  have hfin : ourFinSeq (proj (tr ++ [e])) = ourFinSeq (proj tr) := by
+    rw [TcpLayerTopDataRfc.proj_append]
+    rcases proj_singleton_nonTxRx e h with empty | ⟨w, one, noSend, -⟩
+    · rw [empty, List.append_nil]
+    · rw [one]
+      unfold ourFinSeq txs
+      rw [List.filterMap_append]
+      cases w with
+      | sent x => exact (noSend x rfl).elim
+      | _ => simp [Event.tx?]
+  have hq := queued_snoc_nonSend a tr e h.1 hns
+  have hany : (tr ++ [e]).any Entry.closeCall = tr.any Entry.closeCall := by
+    rw [List.any_append]
+    cases e with
+    | user t call =>
+      cases call with
+      | close => exact (hnc t rfl).elim
+      | _ => simp [Entry.closeCall]
+    | _ => simp [Entry.closeCall]
+  unfold windowWaits
+  simp only [hzw, heo, hfin, hq, hany]
+
+theorem windowProbesAnswered_snoc_nonTxRx {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Entry M)
+    (h : IsNonWireTxRx e) (put : ∀ t' y syn, e ≠ .lowerDeferred t' y syn)
+    (window : windowWaits a (tr ++ [e]) = windowWaits a tr) :
+    windowProbesAnswered a (tr ++ [e]) = windowProbesAnswered a tr := by
+  unfold windowProbesAnswered
+  rw [TcpLayerTopInv.windowProbesAnswer_snoc, window]
+  cases e with
+  | sent x m => exact absurd rfl (h.1 x m)
+  | received r m => exact absurd rfl (h.2.1 r m)
+  | lowerDeferred t y syn => exact absurd rfl (put t y syn)
+  | _ => rfl
+
+/-- The first unanswered probe stays the first. -/
+theorem windowProbes_first_snoc_nonTxRx {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Entry M)
+    (h : IsNonWireTxRx e) (put : ∀ t' y syn, e ≠ .lowerDeferred t' y syn) :
+    (windowProbes a (tr ++ [e])).2.2 = (windowProbes a tr).2.2 := by
+  rw [TcpLayerTopInv.windowProbes_snoc]
+  cases e with
+  | sent x m => exact absurd rfl (h.1 x m)
+  | received r m => exact absurd rfl (h.2.1 r m)
+  | lowerDeferred t y syn => exact absurd rfl (put t y syn)
+  | probeExpired t | timerExpired t => dsimp only; split <;> rfl
+  | _ => rfl
+
+/-- The user timeout has not run out since the first probe of the closed window that has no answer. -/
+def ProbesInTime {M : Type} (a : Agreed) (pre : List (Entry M)) (t : Nat) : Prop :=
+  windowWaits a pre = true → windowProbesAnswered a pre = false →
+    ∀ ms f, userTimeoutNow pre = some ms → (windowProbes a pre).2.2 = some f → t < f + ms
+
+theorem ProbesInTime.of_open {M : Type} {a : Agreed} {pre : List (Entry M)} {t : Nat}
+    (open_ : windowWaits a pre = false) : ProbesInTime a pre t :=
+  fun waits => absurd (open_.symm.trans waits) Bool.false_ne_true
+
+theorem ProbesInTime.of_outstanding {M : Type} {a : Agreed} {pre : List (Entry M)} {t : Nat} {y : UInt32}
+    (out : earliestOutstanding a (proj pre) = some y) : ProbesInTime a pre t :=
+  .of_open (windowWaits_false_of_outstanding out)
+
 /-! ## 2. `userTimeoutExpiredAt` characterization -/
 
 theorem userTimeoutExpiredAt_eq_false_of_none_timeout {M : Type}
@@ -183,26 +285,42 @@ theorem userTimeoutExpiredAt_eq_false_of_none_timeout {M : Type}
     userTimeoutExpiredAt a pre t = false := by
   unfold userTimeoutExpiredAt; rw [h]; simp
 
+/-- With the closed window's probes in time only the segment outstanding or put off is left to look at. -/
+theorem ProbesInTime.userTimeoutExpiredAt {M : Type} {a : Agreed} {pre : List (Entry M)} {t : Nat}
+    (probes : ProbesInTime a pre t) : userTimeoutExpiredAt a pre t =
+      (!probesAnswered a (proj pre) && match userTimeoutNow pre, earliestRtoPosition a pre with
+        | some ms, some y =>
+          (!relistens a (proj pre) || decide (0 < retransmissionTimeouts a pre y)) &&
+            match rtoStallSince a pre y with
+            | some f => decide (f + ms ≤ t)
+            | none => false
+        | _, _ => false) := by
+  unfold TcpProtoSpec.userTimeoutExpiredAt
+  refine (congrArg (_ || ·) ?_).trans (Bool.or_false _)
+  by_contra late
+  simp only [Bool.not_eq_false, Bool.and_eq_true, Bool.not_eq_true', Option.any_eq_true, decide_eq_true_eq] at late
+  obtain ⟨⟨waits, unanswered⟩, ms, set_, f, first, over⟩ := late
+  exact absurd over (Nat.not_le.mpr (probes waits unanswered ms f set_ first))
+
 theorem userTimeoutExpiredAt_eq_false_of_none_waiting {M : Type}
     (a : Agreed) (pre : List (Entry M)) (t : Nat)
-    (h : earliestRtoPosition a pre = none) :
+    (h : earliestRtoPosition a pre = none) (probes : ProbesInTime a pre t) :
     userTimeoutExpiredAt a pre t = false := by
-  unfold userTimeoutExpiredAt; rw [h]; cases userTimeoutNow pre <;> simp
+  rw [probes.userTimeoutExpiredAt, h]; cases userTimeoutNow pre <;> simp
 
 theorem userTimeoutExpiredAt_eq_false_of_probes_answered {M : Type}
     (a : Agreed) (pre : List (Entry M)) (t : Nat)
-    (h : probesAnswered a (proj pre) = true) :
+    (h : probesAnswered a (proj pre) = true) (probes : ProbesInTime a pre t) :
     userTimeoutExpiredAt a pre t = false := by
-  unfold userTimeoutExpiredAt; rw [h]; rfl
+  rw [probes.userTimeoutExpiredAt, h]; rfl
 
 theorem userTimeoutExpiredAt_eq_false_of_lt {M : Type}
     (a : Agreed) (pre : List (Entry M)) (t ms : Nat) (y : UInt32)
     (hms : userTimeoutNow pre = some ms)
     (hy : earliestRtoPosition a pre = some y)
-    (ahead : ∀ f, rtoStallSince a pre y = some f → t < f + ms) :
+    (ahead : ∀ f, rtoStallSince a pre y = some f → t < f + ms) (probes : ProbesInTime a pre t) :
     userTimeoutExpiredAt a pre t = false := by
-  unfold userTimeoutExpiredAt
-  rw [hms, hy]
+  rw [probes.userTimeoutExpiredAt, hms, hy]
   cases since : rtoStallSince a pre y with
   | none => simp [since]
   | some f => simp [since, ahead f since]
@@ -211,10 +329,9 @@ theorem userTimeoutExpiredAt_eq_false_of_half_open_zero {M : Type}
     (a : Agreed) (pre : List (Entry M)) (t : Nat) (y : UInt32)
     (hy : earliestRtoPosition a pre = some y)
     (hrel : relistens a (proj pre) = true)
-    (hcnt : retransmissionTimeouts a pre y = 0) :
+    (hcnt : retransmissionTimeouts a pre y = 0) (probes : ProbesInTime a pre t) :
     userTimeoutExpiredAt a pre t = false := by
-  unfold userTimeoutExpiredAt
-  rw [hy]
+  rw [probes.userTimeoutExpiredAt, hy]
   cases userTimeoutNow pre with
   | none => simp
   | some ms => simp [hrel, hcnt]
@@ -234,15 +351,33 @@ theorem userTimeoutExpiredAt_eq_true_of {M : Type}
   · simp [hrel, hle]
   · simp [hcnt, hle]
 
+/-- The user timeout runs out since the first probe of a closed window that has no answer. -/
+theorem userTimeoutExpiredAt_eq_true_of_probes {M : Type}
+    {a : Agreed} {pre : List (Entry M)} {t ms f : Nat} (waits : windowWaits a pre = true)
+    (unanswered : windowProbesAnswered a pre = false) (set_ : userTimeoutNow pre = some ms)
+    (first : (windowProbes a pre).2.2 = some f) (over : f + ms ≤ t) :
+    userTimeoutExpiredAt a pre t = true := by
+  unfold userTimeoutExpiredAt
+  simp [waits, unanswered, set_, first, over]
+
 theorem userTimeoutExpiredAt_unpack {M : Type}
     {a : Agreed} {pre : List (Entry M)} {t : Nat}
     (h : userTimeoutExpiredAt a pre t = true) :
-    probesAnswered a (proj pre) = false ∧
+    (probesAnswered a (proj pre) = false ∧
       ∃ ms y f, userTimeoutNow pre = some ms ∧
         earliestRtoPosition a pre = some y ∧
         (relistens a (proj pre) = false ∨ 0 < retransmissionTimeouts a pre y) ∧
-        rtoStallSince a pre y = some f ∧ f + ms ≤ t := by
+        rtoStallSince a pre y = some f ∧ f + ms ≤ t) ∨
+    (windowWaits a pre = true ∧ windowProbesAnswered a pre = false ∧
+      ∃ ms f, userTimeoutNow pre = some ms ∧ (windowProbes a pre).2.2 = some f ∧ f + ms ≤ t) := by
   unfold userTimeoutExpiredAt at h
+  rw [Bool.or_eq_true] at h
+  rcases h with h | h
+  swap
+  · simp only [Bool.and_eq_true, Bool.not_eq_true', Option.any_eq_true, decide_eq_true_eq] at h
+    obtain ⟨⟨waits, unanswered⟩, ms, set_, f, first, over⟩ := h
+    exact .inr ⟨waits, unanswered, ms, f, set_, first, over⟩
+  left
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
   refine ⟨h.1, ?_⟩
   cases hms : userTimeoutNow pre with
@@ -333,16 +468,21 @@ theorem rtoStallSince_of_snoc_nonTxRx {M : Type}
 /-- A user timeout that has not run out has not run out after such an entry. -/
 theorem userTimeoutExpiredAt_snoc_nonTxRx {M : Type}
     (a : Agreed) (tr : List (Entry M)) (e : Entry M) (t : Nat)
-    (h : IsNonWireTxRx e)
+    (h : IsNonWireTxRx e) (put : ∀ t' y syn, e ≠ .lowerDeferred t' y syn)
     (origin : deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr)
     (hrel : relistens a (proj (tr ++ [e])) = relistens a (proj tr))
     (counts : relistens a (proj tr) = false ∨ ∀ t', e ≠ .timerExpired t')
     (hne : ∀ t' ms, e ≠ .user t' (.setUserTimeout ms))
+    (window : windowWaits a (tr ++ [e]) = windowWaits a tr)
     (runs : userTimeoutExpiredAt a tr t = false) :
     userTimeoutExpiredAt a (tr ++ [e]) t = false := by
   by_contra over
-  obtain ⟨unanswered, ms, y, f, set_, position, half, since, late⟩ :=
-    userTimeoutExpiredAt_unpack (Bool.not_eq_false _ ▸ over)
+  rcases userTimeoutExpiredAt_unpack (Bool.not_eq_false _ ▸ over) with
+    ⟨unanswered, ms, y, f, set_, position, half, since, late⟩ | ⟨waits, unanswered, ms, f, set_, first, late⟩
+  swap
+  · exact Bool.false_ne_true (runs.symm.trans (userTimeoutExpiredAt_eq_true_of_probes (window ▸ waits)
+      (windowProbesAnswered_snoc_nonTxRx a tr e h put window ▸ unanswered) (userTimeoutNow_snoc_ne tr e hne ▸ set_)
+      (windowProbes_first_snoc_nonTxRx a tr e h put ▸ first) late))
   rw [proj_snoc_nonTxRx_probesAnswered a tr e h] at unanswered
   rw [userTimeoutNow_snoc_ne tr e hne] at set_
   have same : earliestRtoPosition a (tr ++ [e]) = earliestRtoPosition a tr := by
@@ -360,8 +500,9 @@ theorem userTimeoutExpiredAt_snoc_timerExpired_of_not_relistens {M : Type}
     (a : Agreed) (tr : List (Entry M)) (t' t : Nat) (hrel : relistens a (proj tr) = false)
     (runs : userTimeoutExpiredAt a tr t = false) :
     userTimeoutExpiredAt a (tr ++ [.timerExpired t']) t = false :=
-  userTimeoutExpiredAt_snoc_nonTxRx a tr _ t (by simp [IsNonWireTxRx]) (deferredRtoOrigin_snoc_timer a tr t')
-    (by rw [TcpLayerTopDataRfc.proj_append]; exact congrArg _ (List.append_nil _)) (.inl hrel) nofun runs
+  userTimeoutExpiredAt_snoc_nonTxRx a tr _ t (by simp [IsNonWireTxRx]) nofun (deferredRtoOrigin_snoc_timer a tr t')
+    (by rw [TcpLayerTopDataRfc.proj_append]; exact congrArg _ (List.append_nil _)) (.inl hrel) nofun
+    (windowWaits_snoc_nonTxRx a tr _ (by simp [IsNonWireTxRx]) nofun nofun) runs
 
 /-! ## 3. `inResponse` append helpers -/
 
@@ -395,22 +536,31 @@ theorem timeoutCloseOk_append_userTimeout {M : Type}
   by_cases hilt : i < tr.length
   · rw [List.getElem?_append_left hilt] at hget
     rw [List.take_append_of_le_length (Nat.le_of_lt hilt)]
-    rcases hok i t' c hc hget with ⟨j, te, y, r2, hir, hj, hrest⟩ | h2 | h3
+    rcases hok i t' c hc hget with ⟨j, te, y, r2, hir, hj, hrest⟩ |
+        ⟨hct, j, te, r2, hir, hj, hrest⟩ | h3 | h4 | h5
     · have hjlt : j < i := lt_of_inResponse hir
       left
       refine ⟨j, te, y, r2, by rw [inResponse_append_of_lt tr _ hilt]; exact hir,
         by rw [List.getElem?_append_left (by omega)]; exact hj, ?_⟩
       rw [List.take_append_of_le_length (by omega)]
       exact hrest
-    · exact Or.inr (Or.inl h2)
-    · exact Or.inr (Or.inr h3)
+    · have hjlt : j < i := lt_of_inResponse hir
+      refine Or.inr (Or.inl ⟨hct, j, te, r2, by rw [inResponse_append_of_lt tr _ hilt]; exact hir,
+        (probeTimedOut_append (by omega)).mpr hj, ?_⟩)
+      rw [List.take_append_of_le_length (by omega)]
+      exact hrest
+    · exact Or.inr (Or.inr (Or.inl h3))
+    · exact Or.inr (Or.inr (Or.inr (Or.inl h4)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
   · by_cases hieq : i = tr.length
     · subst hieq
       simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
         List.getElem?_cons_zero, Option.some.injEq, Entry.wire.injEq, Event.closed.injEq] at hget
       obtain ⟨rfl, rfl⟩ := hget
       rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
-      exact Or.inr (Or.inl ⟨rfl, userTimeoutExpiredAt_unpack hexp⟩)
+      rcases userTimeoutExpiredAt_unpack hexp with outstanding | waits
+      · exact Or.inr (Or.inr (Or.inl ⟨rfl, outstanding⟩))
+      · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, waits⟩)))
     · have hgt : tr.length < i := by omega
       rw [List.getElem?_append_right (by omega)] at hget
       have hsub : i - tr.length = (i - tr.length - 1) + 1 := by omega

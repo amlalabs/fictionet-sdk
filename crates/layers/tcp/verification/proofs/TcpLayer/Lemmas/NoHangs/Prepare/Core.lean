@@ -5,7 +5,7 @@ import TcpLayer.Lemmas.NoHangs.Prepare.Weight
 `CoreSame row row'`: `row'` keeps the state, the send variables, the resend
 cursor, the path repair, the ISN state and the TIME-WAIT and retransmission
 timers of `row`. Across such a step a row's weight changes only by its idle
-and ACK timers, its owed ACK and keep-alive, and its probe and reset bits
+and ACK timers, its ACK and what asks the peer, and its probe and reset bits
 (`weight_le_core`). -/
 
 open Aeneas Aeneas.Std Result
@@ -16,13 +16,13 @@ set_option autoImplicit false
 
 namespace TcpLayerNoHangs
 
-/-- `fpBody` without the owed ACK and keep-alive. -/
+/-- `fpBody` without the ACK and what asks the peer. -/
 def fpRest {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) : Nat :=
   cursorRto e cold row + resendPart row + repairPart row + 2 * synUnsentBit row +
     2 * finUnsentBit row
 
 theorem fpBody_split {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) :
-    fpBody e cold row = fpRest e cold row + 2 * ackBit row + 2 * kaBit row := by
+    fpBody e cold row = fpRest e cold row + 2 * ackBit row + 2 * askBit e row := by
   unfold fpBody fpRest; omega
 
 /-- `row'` keeps the sending core of `row`. -/
@@ -73,19 +73,19 @@ theorem CoreSame.twFarBit {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (c : CoreS
   unfold TcpLayerNoHangs.twFarBit; rw [c.state, c.time_wait, c.tw_at_far]
 
 /-- **Weights across a step that keeps the sending core.** The idle and ACK
-timers and the owed ACK and keep-alive count 8 and 2 each. In SYN-RECEIVED the
+timers and the ACK and what asks the peer count 8 and 2 each. In SYN-RECEIVED the
 idle timer pays for nothing else (`liveCount`). -/
 theorem weight_le_core {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
     (c : CoreSame row row') (hp : probeAnsBit row' ≤ probeAnsBit row)
     (hr : resetBit row' ≤ resetBit row)
     (hT : 8 * (reachedAt row'.incarnation.timers.idle e + reachedAt row'.incarnation.timers.ack e) +
-        2 * (ackBit row' + kaBit row') ≤
+        2 * (ackBit row' + askBit e row') ≤
       8 * (reachedAt row.incarnation.timers.idle e + reachedAt row.incarnation.timers.ack e) +
-        2 * (ackBit row + kaBit row))
+        2 * (ackBit row + askBit e row))
     (syn : row.incarnation.state = .SynReceived →
       reachedAt row'.incarnation.timers.idle e ≤ reachedAt row.incarnation.timers.idle e ∧
-      8 * reachedAt row'.incarnation.timers.ack e + 2 * (ackBit row' + kaBit row') ≤
-        8 * reachedAt row.incarnation.timers.ack e + 2 * (ackBit row + kaBit row)) :
+      8 * reachedAt row'.incarnation.timers.ack e + 2 * (ackBit row' + askBit e row') ≤
+        8 * reachedAt row.incarnation.timers.ack e + 2 * (ackBit row + askBit e row)) :
     rowWeight e row' ≤ rowWeight e row := by
   have live : liveBit e row' = liveBit e row ∨
       (row.incarnation.state = .SynReceived ∧
@@ -102,7 +102,7 @@ theorem weight_le_core {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
   rw [tickingAt_false, tickingAt_false, flightPart_eq, flightPart_eq, c.sends, c.twFarBit e,
     c.time_wait, c.retransmit]
   have h1 := ackBit_le row
-  have h2 := kaBit_le row
+  have h2 := askBit_le e row
   rcases live with live | ⟨st, live⟩
   · rw [live]
     split

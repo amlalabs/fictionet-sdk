@@ -132,6 +132,14 @@ theorem slotInv_after_idleRestart
     rw [show entries inc'.log = entries inc.log ++ [.idleRestart clk.val cv] from hlog']
     simp [proj, List.filterMap_append, Entry.event?]
   have hagr' : inc'.agreed = inc.agreed := by rw [hinc']; rfl
+  have hund : TcpEffect.undelivered restarted = TcpEffect.undelivered row := by rw [hframe.eq]; rfl
+  have answered : TcpEffect.resendAnswered restarted = TcpEffect.resendAnswered row := by rw [hframe.eq]; rfl
+  have probing : TcpEffect.probing restarted = TcpEffect.probing row :=
+    TcpEffect.probing_frame hframe.send (congrArg (·.len) hframe.send_buffer)
+  have ready : TcpEffect.KeepAliveReady restarted = TcpEffect.KeepAliveReady row := by
+    unfold TcpEffect.KeepAliveReady
+    rw [probing, show restarted.incarnation.state = row.incarnation.state from hframe.state,
+      show restarted.incarnation.send = row.incarnation.send from hframe.send]
   have hcong_wf : CongestionWf restarted.congestion restarted.cc.cubic := by
     have hwf := (hold.connected four).congestion_wf
     exact ⟨by rw [hframe.mss]; exact hwf.1,
@@ -269,24 +277,14 @@ theorem slotInv_after_idleRestart
         have owner : restarted.orphaned = row.orphaned := by rw [hframe.eq]
         exact hold.time_wait_only (by simpa only [ClosingTimerInactive, hframe.state, owner] using hntw)
       user_timeout_valid := fun hne => by
-        have hund : TcpEffect.undelivered restarted = TcpEffect.undelivered row := by
-          have hsd : restarted.incarnation.send = row.incarnation.send := hframe.send
-          have hrt0 : restarted.incarnation.retrans = row.incarnation.retrans := hframe.retrans
-          unfold TcpEffect.undelivered
-          rw [hsd, hrt0]
         rw [hframe.user_timeout_ms, hframe.state, hund, hframe.keep_alive_ms, hframe.probes_unanswered]
         exact hold.user_timeout_valid (by rw [← hframe.user_timeout_at]; exact hne)
       idle_positive_and_eligible := fun hne => by
         obtain ⟨h1, t_arm, h2, h3⟩ :=
           hold.idle_positive_and_eligible (by rw [← hframe.timers]; exact hne)
         refine ⟨?_, t_arm, by rw [hframe.now]; exact h2, by rw [hframe.timers]; exact h3⟩
-        have hund : TcpEffect.undelivered restarted = TcpEffect.undelivered row := by
-          have hsd : restarted.incarnation.send = row.incarnation.send := hframe.send
-          have hrt0 : restarted.incarnation.retrans = row.incarnation.retrans := hframe.retrans
-          unfold TcpEffect.undelivered
-          rw [hsd, hrt0]
         simpa only [IdleEligibleOrUserTimeoutActive, hframe.state, hframe.idle, hframe.keep_alive_at,
-          hframe.keep_alive_owed, hframe.user_timeout_at, hframe.probe_answered, hframe.keep_alive_ms,
+          hframe.keep_alive_owed, hframe.user_timeout_at, answered, hframe.keep_alive_ms,
           hframe.user_timeout_ms, hframe.send, hframe.probes_unanswered, hund] using h1
       idle_deadlines_exact := by
         have hopened : restarted.incarnation.opened = row.incarnation.opened := by rw [hframe.eq]
@@ -294,14 +292,10 @@ theorem slotInv_after_idleRestart
           TcpEffect.resendLeft_congr (by rw [hframe.eq]) (by rw [hframe.eq]) (by rw [hframe.eq])
         have wait : TcpEffect.resendUntil restarted = TcpEffect.resendUntil row :=
           TcpEffect.resendUntil_congr (by rw [hframe.eq]) (by rw [hframe.eq])
-        have hund : TcpEffect.undelivered restarted = TcpEffect.undelivered row := by
-          have hsd : restarted.incarnation.send = row.incarnation.send := hframe.send
-          have hrt0 : restarted.incarnation.retrans = row.incarnation.retrans := hframe.retrans
-          unfold TcpEffect.undelivered
-          rw [hsd, hrt0]
         have timeoutClock : restarted.incarnation.idle_timeout_from = row.incarnation.idle_timeout_from := by
           rw [hframe.eq]
-        simpa only [left, wait, hund, TcpEffect.undeliveredSince_congr hframe.send hframe.retrans, hframe.timers, hframe.state, hframe.rtt, hframe.probe_answered, hframe.settings,
+        simpa only [left, wait, hund, answered, probing, ready, TcpEffect.undeliveredSince_congr hframe.send hframe.retrans,
+          hframe.timers, hframe.state, hframe.rtt, hframe.settings,
           hframe.keep_alive_at, hframe.user_timeout_at, hframe.keep_alive_ms, hframe.user_timeout_ms,
           hframe.keep_alive_owed, hframe.idle, keepAliveDeadline, userTimeoutDeadline, KaOwedDue,
           RowReadyOrDeferred, hframe.owes, hframe.cold_mask,
@@ -350,12 +344,6 @@ theorem slotInv_after_idleRestart
         simpa only [hframe.send, hframe.timers, hframe.rtt, RtoProgressClock, hframe.ecn,
           RowReadyOrDeferred, hframe.owes, hframe.cold_mask, hframe.state] using
           hold.unacked_retransmit_armed inc ha_old (by rw [← hframe.send]; exact hlt)
-      zwp_armed := fun inc0 b ha hpaw hlen => by
-        obtain ⟨rfl, ha_old⟩ := hback inc0 ha
-        rw [hagr', hproto'] at hpaw
-        simpa only [hframe.send, hframe.send_buffer, RowReadyOrDeferred, hframe.owes,
-          hframe.cold_mask, hframe.timers, hframe.rtt, RtoProgressClock, hframe.ecn] using
-          hold.zwp_armed inc b ha_old hpaw (by rw [← hframe.send_buffer]; exact hlen)
       window_waits := fun inc0 ha => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
         rw [hlog', hagr', hframe.eq]
@@ -365,7 +353,7 @@ theorem slotInv_after_idleRestart
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
         simpa only [RowReadyOrDeferred, TcpLayerTopInv.QueuedOutputTimer,
           TcpLayerTopInv.QueuedTimerArmed, hframe.owes, hframe.cold_mask, hframe.send,
-          hframe.timers, hframe.rtt, hframe.ecn] using
+          hframe.timers, hframe.rtt, hframe.ecn, hframe.retrans] using
           hold.fin_queued_progress inc ha_old (by rw [← hframe.send]; exact hfin)
       fin_queued_ready := fun inc0 ha hfin huna hlen hfree => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
@@ -386,7 +374,7 @@ theorem slotInv_after_idleRestart
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
         simpa only [RowReadyOrDeferred, TcpLayerTopInv.QueuedOutputTimer,
           TcpLayerTopInv.QueuedTimerArmed, hframe.owes, hframe.cold_mask, hframe.timers,
-          hframe.rtt, hframe.ecn] using hold.unsent_progress inc ha_old
+          hframe.rtt, hframe.ecn, hframe.retrans] using hold.unsent_progress inc ha_old
             (by rw [← hframe.state]; exact hft) (by rw [← hframe.state]; exact hns)
             (by rw [← hframe.send_buffer]; exact hlen) (by rw [← hframe.send]; exact huna)
       pending_reset_tracked := fun hnr => by

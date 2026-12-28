@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Lemmas.Timers.Tick.Calm.Main
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Cookie.Tag
 
@@ -39,8 +40,8 @@ import TcpLayer.Lemmas.Cookie.Tag
   keep their wake at `FAR`, and TIME-WAIT has one).
 * `output_tick_exists`: `Conn::tick` answers for a row with a four-tuple and its slot
   facts.
-* `tick_row_out_calm`: the arrival tick is due and `Conn::tick` takes a branch that logs
-  nothing (`TickCalm`): `TickRowOut` with nothing logged.
+* `tick_row_out_calm_with_records`: the arrival tick is due and logs nothing (`TickCalm`):
+  `TickRowOut` with nothing logged.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -176,26 +177,9 @@ theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
     rw [hmut, ok_inj hr]
   have hsi := slotInv_of_invs hRel.clock_inv hRel.host_queue rows notBefore due hslot
   have hft := hasFourTuple_of_due hsi hdue
-  set row0 : conn.Conn Bf Rn := { row with now := if now > row.now then now else row.now }
-    with hrow0
-  have hle : row.now.val ≤ row0.now.val := by
-    change row.now.val ≤ (if now > row.now then now else row.now).val
-    split
-    · rename_i hg; have : row.now.val < now.val := hg; omega
-    · exact le_refl _
-  have hclk : row0.now.val ≤ s.clock.val := by
-    change (if now > row.now then now else row.now).val ≤ s.clock.val
-    have := hRel.clock_inv.row_now_le at_ row hslot
-    split
-    · rw [hnow]
-    · exact this
   obtain ⟨row1, hrun⟩ := output_tick_exists mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst now hsi hft
-  have hrun0 : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row0 now = ok row1 :=
-    (output_tick_bumped _ _ _ _ row now).trans hrun
   have trigger := hdue.trigger hsi.wake_le_time_wait
   have hrunT : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -204,11 +188,10 @@ theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
     unfold TickRun
     dsimp only
     simp only [trigger, ↓reduceIte]
-    exact hrun0
-  -- the row facts of the calm tick
-  obtain ⟨_, hst, _, _, _⟩ :=
-    slotInv_tick_calm _ _ _ _ (slotInv_now_bump hsi hle hclk) hft hnow.symm hcalm hrun0
-  have kept := tick_row_calm_rel hRel reads rows notBefore due hnow hslot hmut' hft hcalm hrun0
+    exact (output_tick_bumped _ _ _ _ row now).trans hrun
+  have plain := tick_calm_main hsi hft hnow.symm (hcalm.withNow row.now) hrun
+  obtain ⟨_, hst, _⟩ := slotInv_plain_main hsi hft hnow.symm plain
+  have kept := plain_main_rel hRel reads rows notBefore due hnow hslot hmut' hft plain
   have result : TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' := by
     apply tick_row_out_of_due hslot hmut' trigger hrunT (Or.inl hst) _ htick
     exact ⟨[], by simpa only [List.append_nil] using kept.1,
@@ -218,19 +201,6 @@ theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
   exact ⟨result, kept⟩
 
 #print axioms tick_row_out_calm_with_records
-
-/-- A due tick that logs nothing gives the row outcome. -/
-theorem tick_row_out_calm {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
-    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hnow : s.clock = now)
-    (hslot : SlotSome mem s at_ row)
-    (hdue : TickDue row now)
-    (hcalm : TickCalm { row with now := if now > row.now then now else row.now } now)
-    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' := by
-  obtain ⟨cs, reads, rows, notBefore, due⟩ := hRel.witness
-  exact (tick_row_out_calm_with_records hRel reads rows notBefore due hnow hslot hdue hcalm htick).1
 
 /-- An actually due occupied slot has a successful native tick and arrival
 entry: the ticked row is written back and the report and advice flags are

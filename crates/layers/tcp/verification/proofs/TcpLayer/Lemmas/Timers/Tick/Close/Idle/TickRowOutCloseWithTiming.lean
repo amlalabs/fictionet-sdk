@@ -213,9 +213,11 @@ theorem tick_row_idle_rel_with_timing
     have hut_eq := (p10.2.2 hidle_on).2
     have hnot_tw : row.state ≠ conn.State.TimeWait := fun htws => by
       rw [hut_eq] at hlt; unfold userTimeoutDeadline at hlt; simp [htws] at hlt
-    exact TcpLayerTopTimersTickRow.idle_due_true_rfc now hrmi hidle_on hle hlt hut_eq
-      (hS.user_timeout_valid hne).1 hft hnot_tw (hsyn_no_pa hnot_tw)
+    exact TcpLayerTopTimersTickRow.idle_due_true_rfc hrmi hidle_on hle hlt hut_eq
+      (hS.user_timeout_valid hne).1 (hS.slot_wf.user_timeout_ms_ok.resolve_left (hS.user_timeout_valid hne).1).1
+      hft hnot_tw (hsyn_no_pa hnot_tw)
       (fun half => (hS.syn_una_iss_sync hft).1 (.inr ((TcpEffect.halfOpenPassive_iff row).mp half).1)) hrel_ho (waits inc hlast)
+      (p1 hft)
   · have waiting : TcpEffect.undelivered row = true := hfar.2.2.2.2.2.2.1
     simp only [waiting, ↓reduceIte]
     exact TcpLayerTopTimersTickBridges.idle_due_true_far_rfc now hrmi hfar (p1 hft)
@@ -287,7 +289,7 @@ theorem tick_row_orphan_rel_with_timing
     simpa only [rowPendingReports, reports] using reportFlags at_ row slot
   dsimp only
   refine ⟨stateOut, tick_close_rel_of_entries (notHandOff := by decide) (cause := .orphanExpired) rel reads rows notBefore
-    dueBefore clock slot mutableRead live (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq])
+    dueBefore clock slot (slotUpdate_raise (laws := laws) mutableRead) raiseFlags_ro raiseFlags_ao live (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq])
     (by rw [rowEq]) stateOut ?_ rfl ⟨[_], _, [], rfl, rfl, rfl⟩ ?_ pending (fun incompatible => by cases incompatible)
     (fun _ incompatible => by cases incompatible)
     ⟨by rw [rowEq], by rw [rowEq], by rw [rowEq], Or.inr (Or.inl ⟨by rw [rowEq], by decide, by decide⟩)⟩
@@ -295,7 +297,7 @@ theorem tick_row_orphan_rel_with_timing
   · intro e event
     simp only [orphanCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at event
     rcases event with rfl | rfl
-    · exact Or.inr (Or.inr (Or.inr (Or.inr rfl)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
     · exact Or.inr (Or.inl ⟨_, rfl⟩)
   · intro prs old nodup belongs
     have same : rowPendingReports out = rowPendingReports row := by

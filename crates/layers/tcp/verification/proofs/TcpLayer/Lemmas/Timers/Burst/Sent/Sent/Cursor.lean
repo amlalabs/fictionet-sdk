@@ -19,13 +19,14 @@ import TcpLayer.Lemmas.Timers.Burst.Rows.TickIfNotDeferredBurstLe
 import TcpLayer.Lemmas.Timers.Burst.Sent.ColdTail
 import TcpLayer.Lemmas.Timers.Burst.Sent.CursorSteps.SentIdleFacts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Fields
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupleKept
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Retrans.Facts
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tail
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Output.Sent
 
-/-! # TcpLayerTopTimersBurstSent: SentCursor, the cold end of sent and the state sent finishes in -/
+/-! # TcpLayerTopTimersBurstSent: SentCursor and the cold end of sent -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -95,75 +96,45 @@ theorem SentCursor.before_clock {B E : Type} {old after : conn.Conn B E}
 theorem sent_syn_fin_cold {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (cp k : conn.Conn B E) (plan : output.Plan) (sf : U8) (prevMax end1 now : U64)
-    (h : (if sf != 0#u8 then
-            if plan.text = 0#u64 then
-              if (cp.cold_mask &&& conn.COLD_TX) != 0#u8 then
-                output.Conn.sent_cold iR iM eR eM cp plan prevMax end1 now
-              else ok cp
-            else ok cp
-          else ok cp) = ok k) :
+    (cp k : conn.Conn B E) (plan : output.Plan) (prevMax end1 now : U64)
+    (run : TcpEffect.SentSynFinColdRun iR iM eR eM cp plan prevMax end1 now k) :
     k.congestion.recovery = cp.congestion.recovery ∧ k.send = cp.send ∧ k.resend = cp.resend ∧
     k.send_cold.timer_resent =
-      (if sf ≠ 0#u8 ∧ plan.text = 0#u64 ∧ (cp.cold_mask.val &&& conn.COLD_TX.val) ≠ 0 then
+      (if (plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 ∧ plan.text = 0#u64 ∧ (cp.cold_mask.val &&& conn.COLD_TX.val) ≠ 0 then
         TcpLayerTopTimersEmitSent.timerResentAfter cp.send_cold cp.send.una cp.send.iss plan.seq prevMax end1
           cp.send.window (plan.flags &&& arrive.SYN)
           (match cp.congestion.recovery with | .Timeout => true | _ => false)
       else cp.send_cold.timer_resent) ∧
     k.send_cold.iw_sent = cp.send_cold.iw_sent := by
-  split at h
-  · rename_i hsf
-    split at h
-    · rename_i ht0
-      split at h
-      · rename_i htx
-        have hf := (sent_cold_fields iR iM eR eM cp k plan prevMax end1 now h).1
-        refine ⟨by rw [hf], by rw [hf], by rw [hf], ?_, ?_⟩
-        · rw [sent_cold_end iR iM eR eM cp k plan prevMax end1 now (bne_iff_ne.mp htx) h,
-          ite_eq_left ⟨bne_iff_ne.mp hsf, ht0, (cold_tx_ne_iff _).mp htx⟩]
-        · have count := sent_cold_count iR iM eR eM cp k plan prevMax end1 now h
-          have same : (TcpLayerTopTimersEmitSent.scIW cp plan prevMax end1).iw_sent =
-              cp.send_cold.iw_sent := by
-            unfold TcpLayerTopTimersEmitSent.scIW
-            have notText : ¬ (0#u64 : U64) > 0#u64 := by decide
-            simp only [ht0, notText, decide_false, Bool.false_and,
-              Bool.false_eq_true, ↓reduceIte]
-          rw [same] at count
-          simpa only [ite_self] using count
-      · rename_i htx
-        obtain rfl := ok_inj h
-        exact ⟨rfl, rfl, rfl, (ite_eq_right (fun hc => htx ((cold_tx_ne_iff _).mpr hc.2.2))).symm, rfl⟩
-    · rename_i ht0
-      obtain rfl := ok_inj h
-      exact ⟨rfl, rfl, rfl, (ite_eq_right (fun hc => ht0 hc.2.1)).symm, rfl⟩
-  · rename_i hsf
-    obtain rfl := ok_inj h
-    exact ⟨rfl, rfl, rfl, (ite_eq_right (fun hc => hsf (bne_iff_ne.mpr hc.1))).symm, rfl⟩
-
-/-- `Conn::arm_idle`, when `output.Conn.sent` calls it, keeps the sender. -/
-theorem sent_arm_idle_keep {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (idle : Bool) (pre self6 : conn.Conn B E)
-    (h : (if idle = true then alive.Conn.arm_idle iR iM eR eM pre else ok pre) = ok self6) :
-    self6.incarnation.congestion = pre.incarnation.congestion ∧ self6.incarnation.send = pre.incarnation.send ∧ self6.incarnation.resend = pre.incarnation.resend ∧
-    self6.incarnation.send_cold = pre.incarnation.send_cold := by
-  cases idle with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at h
-    obtain rfl := ok_inj h
-    exact ⟨rfl, rfl, rfl, rfl⟩
-  | true =>
-    simp only [↓reduceIte] at h
-    have ha := arm_idle_spec iR iM eR eM pre self6 h
-    exact ⟨arm_idle_congestion iR iM eR eM pre self6 h, ha.send, ha.resend,
-      ha.send_cold⟩
+  cases run with
+  | cold hsf ht0 htx h =>
+    have hf := (sent_cold_fields iR iM eR eM cp k plan prevMax end1 now h).1
+    refine ⟨by rw [hf], by rw [hf], by rw [hf], ?_, ?_⟩
+    · rw [sent_cold_end iR iM eR eM cp k plan prevMax end1 now htx h,
+        ite_eq_left ⟨hsf, ht0, (cold_tx_ne_iff _).mp (bne_iff_ne.mpr htx)⟩]
+    · have count := sent_cold_count iR iM eR eM cp k plan prevMax end1 now h
+      have same : (TcpLayerTopTimersEmitSent.scIW cp plan prevMax end1).iw_sent =
+          cp.send_cold.iw_sent := by
+        unfold TcpLayerTopTimersEmitSent.scIW
+        have notText : ¬ (0#u64 : U64) > 0#u64 := by decide
+        simp only [ht0, notText, decide_false, Bool.false_and,
+          Bool.false_eq_true, ↓reduceIte]
+      rw [same] at count
+      simpa only [ite_self] using count
+  | skip quiet =>
+    refine ⟨rfl, rfl, rfl, (ite_eq_right fun live => ?_).symm, rfl⟩
+    rcases quiet with noFlag | text | noTx
+    · exact live.1 noFlag
+    · exact text live.2.1
+    · exact bne_iff_ne.mp ((cold_tx_ne_iff _).mpr live.2.2) noTx
 
 /-- The sequence-space arithmetic of `output.Conn.sent`, once: the cursor from the facts of
-each step (`resent`, the `next`/`max` update, the text block, the SYN/FIN `sent_cold`,
-`arm_idle`, and the tail). -/
+each step (`resent`, the `next`/`max` update) and the runs of the last three. -/
 theorem sent_cursor_assemble {B E : Type}
-    (c self1 self5 cp k pre self6 s7 c1 : conn.Conn B E) (pl : output.Plan) (end1 next1 max1 : U64)
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {now : U64} {tc1 tc2 idle : Bool}
+    (c self1 self5 cp k c1 : conn.Conn B E) (pl : output.Plan) (end1 next1 max1 : U64)
     (hend1_v : end1.val = pl.seq.val + pl.text.val +
       (if ((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8 then 1 else 0) +
       (if ((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8 then 1 else 0))
@@ -181,37 +152,23 @@ theorem sent_cursor_assemble {B E : Type}
     (s5_max : self5.incarnation.send.max = max1) (s5_win : self5.incarnation.send.window = c.incarnation.send.window)
     (s5_res : self5.incarnation.resend = self1.incarnation.resend)
     (hs1_resend : SendResendFrame c self1 pl)
-    (tp : cp.congestion.recovery = self5.incarnation.congestion.recovery ∧ cp.send = self5.incarnation.send ∧
-      cp.resend = self5.incarnation.resend ∧ (pl.text = 0#u64 → cp.cold_mask = self5.incarnation.cold_mask) ∧
-      cp.send_cold.timer_resent =
-        (if 0 < pl.text.val ∧ textColdTail self5.incarnation.cold_mask then
-          TcpLayerTopTimersEmitSent.timerResentAfter self5.incarnation.send_cold self5.incarnation.send.una self5.incarnation.send.iss pl.seq
-            c.incarnation.send.max end1 self5.incarnation.send.window (pl.flags &&& arrive.SYN)
-            (match self5.incarnation.congestion.recovery with | .Timeout => true | _ => false)
-        else self5.incarnation.send_cold.timer_resent))
-    (hk : k.congestion.recovery = cp.congestion.recovery ∧ k.send = cp.send ∧
-      k.resend = cp.resend ∧
-      k.send_cold.timer_resent =
-        (if (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 ∧ pl.text = 0#u64 ∧
-            (cp.cold_mask.val &&& conn.COLD_TX.val) ≠ 0 then
-          TcpLayerTopTimersEmitSent.timerResentAfter cp.send_cold cp.send.una cp.send.iss pl.seq
-            c.incarnation.send.max end1 cp.send.window (pl.flags &&& arrive.SYN)
-            (match cp.congestion.recovery with | .Timeout => true | _ => false)
-        else cp.send_cold.timer_resent))
-    (hpre : pre.incarnation.congestion = k.congestion ∧ pre.incarnation.send = k.send ∧ pre.incarnation.resend = k.resend ∧
-      pre.incarnation.send_cold = k.send_cold)
-    (h6 : self6.incarnation.congestion = pre.incarnation.congestion ∧ self6.incarnation.send = pre.incarnation.send ∧ self6.incarnation.resend = pre.incarnation.resend ∧
-      self6.incarnation.send_cold = pre.incarnation.send_cold)
-    (hc1 : c1 = { s7 with owes := c1.owes })
-    (hs7 : s7 = { self6 with incarnation.timers := s7.timers }) :
+    (retransRun : TcpEffect.SentRetransRun iR iM eR eM c self5 pl end1 now tc1 cp tc2)
+    (controlRun : TcpEffect.SentSynFinColdRun iR iM eR eM cp pl c.incarnation.send.max end1 now k)
+    (tailRun : TcpEffect.SentTailRun iR iM eR eM k pl now idle tc2 c1) :
     SentCursor c pl c1 end1 := by
-  obtain ⟨tp_rec, tp_snd, tp_res, tp_cm0, tp_end⟩ := tp
-  obtain ⟨k_rec, k_snd, k_res, k_end⟩ := hk
-  have c1_cong : c1.incarnation.congestion = pre.incarnation.congestion := by rw [hc1, hs7]; exact h6.1
+  obtain ⟨tp_cm0, tp_end⟩ := sent_retrans_cursor retransRun
+  have textFrame := sent_retrans_frame retransRun
+  have tp_rec : cp.congestion.recovery = self5.incarnation.congestion.recovery := by rw [textFrame]
+  have tp_snd : cp.send = self5.incarnation.send := by rw [textFrame]
+  have tp_res : cp.resend = self5.incarnation.resend := by rw [textFrame]
+  obtain ⟨k_rec, k_snd, k_res, k_end, _⟩ :=
+    sent_syn_fin_cold iR iM eR eM cp k pl c.incarnation.send.max end1 now controlRun
+  have tailFrame := sent_tail_frame tailRun
+  have c1_cong : c1.incarnation.congestion = k.congestion := by rw [tailFrame]
   have c1_send : c1.incarnation.send = self5.incarnation.send := by
-    rw [hc1, hs7]; exact h6.2.1.trans (hpre.2.1.trans (k_snd.trans tp_snd))
-  have c1_res : c1.incarnation.resend = pre.incarnation.resend := by rw [hc1, hs7]; exact h6.2.2.1
-  have c1_sc : c1.incarnation.send_cold = pre.incarnation.send_cold := by rw [hc1, hs7]; exact h6.2.2.2
+    rw [tailFrame]; exact k_snd.trans tp_snd
+  have c1_res : c1.incarnation.resend = k.resend := by rw [tailFrame]
+  have c1_sc : c1.incarnation.send_cold = k.send_cold := by rw [tailFrame]
   have Fc : ∀ x : conn.Conn B E,
       x.send_cold.timer_resent = c.incarnation.send_cold.timer_resent →
       x.send.una = c.incarnation.send.una → x.send.iss = c.incarnation.send.iss →
@@ -227,11 +184,11 @@ theorem sent_cursor_assemble {B E : Type}
     rw [TcpLayerTopTimersEmitSent.timerResentAfter_congr e1, e2, e5, e3, e4]
   refine ⟨hend1_v, hend1_ne, by rw [c1_send, s5_una], by rw [c1_send, s5_nxt]; exact hnext1_v,
     by rw [c1_send, s5_max]; exact hmax1_v, by rw [c1_send, s5_win],
-    by rw [c1_cong, hpre.1]; exact k_rec.trans (tp_rec.trans rec5),
-    fun hno => by rw [c1_res, hpre.2.2.1, k_res, tp_res, s5_res]; exact hs1_no hno, ?_, ?_⟩
+    by rw [c1_cong]; exact k_rec.trans (tp_rec.trans rec5),
+    fun hno => by rw [c1_res, k_res, tp_res, s5_res]; exact hs1_no hno, ?_, ?_⟩
   rotate_left
   · have hres : c1.incarnation.resend = self1.incarnation.resend := by
-      rw [c1_res, hpre.2.2.1, k_res, tp_res, s5_res]
+      rw [c1_res, k_res, tp_res, s5_res]
     intro hne
     rw [hres] at hne ⊢
     rcases hs1_resend with ⟨kept, -, -, ack, t0⟩ | ⟨hno, hfirst, hlost, -⟩
@@ -243,7 +200,7 @@ theorem sent_cursor_assemble {B E : Type}
         rcases hlost hc with h0 | ⟨hl, ht, -, hb, hlt⟩
         · exact absurd h0 hne
         · exact ⟨hl, Or.inr ⟨rfl, hb, hlt, ht⟩⟩
-  rw [c1_sc, hpre.2.2.2, k_end]
+  rw [c1_sc, k_end]
   by_cases ht : 0 < pl.text.val
   · have ht0 : pl.text ≠ 0#u64 := fun h0 => by simp [h0] at ht
     rw [ite_eq_right (fun hc => ht0 hc.2.1), tp_end, cm5]
@@ -283,57 +240,6 @@ theorem sent_cursor_assemble {B E : Type}
         exact tend
       · exact tend
 
-theorem sent_established_finish {B E : Type}
-    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {c afterFlags afterCursor pre self6 self7 after : conn.Conn B E} {idle : Bool}
-    (flags : afterFlags.state = .Established →
-      c.incarnation.state = .Established ∧ afterFlags.send.fin = c.incarnation.send.fin)
-    (cursorState : afterCursor.state = afterFlags.state)
-    (cursorFin : afterCursor.send.fin = afterFlags.send.fin)
-    (preState : pre.incarnation.state = afterCursor.state) (preSend : pre.incarnation.send = afterCursor.send)
-    (arm : (if idle = true then alive.Conn.arm_idle iR iM eR eM pre else ok pre) = ok self6)
-    (armSend : self6.incarnation.send = pre.incarnation.send)
-    (settled : self7 = { self6 with incarnation.timers := self7.incarnation.timers })
-    (tailShape : after = { self7 with owes := after.owes })
-    (established : after.incarnation.state = .Established) :
-    c.incarnation.state = .Established ∧ after.incarnation.send.fin = c.incarnation.send.fin := by
-  have armState : self6.incarnation.state = pre.incarnation.state := by
-    cases idle
-    · simp only [Bool.false_eq_true, ↓reduceIte] at arm
-      rw [← ok_inj arm]
-    · simp only [↓reduceIte] at arm
-      exact (arm_idle_spec iR iM eR eM pre self6 arm).state
-  have beforeState : after.incarnation.state = afterFlags.state := by
-    rw [tailShape, settled]
-    exact armState.trans (preState.trans cursorState)
-  obtain ⟨oldState, fin⟩ := flags (beforeState.symm.trans established)
-  refine ⟨oldState, ?_⟩
-  rw [tailShape, settled]
-  change self6.incarnation.send.fin = c.incarnation.send.fin
-  rw [armSend, preSend, cursorFin, fin]
-
-/-- The state the send's tail leaves is the state its flags step set: arming the idle
-timer, settling the timers and the final `owes` keep it. -/
-theorem sent_finish_state {B E : Type}
-    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {afterFlags afterCursor pre self6 self7 after : conn.Conn B E} {idle : Bool}
-    (cursorState : afterCursor.state = afterFlags.state)
-    (preState : pre.incarnation.state = afterCursor.state)
-    (arm : (if idle = true then alive.Conn.arm_idle iR iM eR eM pre else ok pre) = ok self6)
-    (settled : self7 = { self6 with incarnation.timers := self7.incarnation.timers })
-    (tailShape : after = { self7 with owes := after.owes }) :
-    after.incarnation.state = afterFlags.state := by
-  have armState : self6.incarnation.state = pre.incarnation.state := by
-    cases idle
-    · simp only [Bool.false_eq_true, ↓reduceIte] at arm
-      rw [← ok_inj arm]
-    · simp only [↓reduceIte] at arm
-      exact (arm_idle_spec iR iM eR eM pre self6 arm).state
-  rw [tailShape, settled]
-  exact armState.trans (preState.trans cursorState)
-
 theorem iw_count_cold_guard (mask : U8) (before after : U64) (text : U64) :
     (if text > 0#u64 then
       if (mask &&& (conn.COLD_TX ||| conn.COLD_IW ||| conn.COLD_LIMITED)) != 0#u8 then
@@ -366,50 +272,5 @@ theorem iw_count_cold_guard (mask : U8) (before after : U64) (text : U64) :
       decide)
     simp only [old, new, hw, ite_true]
   · simp only [hw, Bool.false_eq_true, ite_false, ite_self]
-
-/-- The native send continuation after its text and retransmit step. -/
-def sentAfterTuple {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (plan : output.Plan) (synFin : U8) (prevMax endSeq now : U64)
-    (idle timerChanged : Bool) : Result (conn.Conn B E) := do
-  let cold ←
-    if synFin != 0#u8 then
-      if plan.text = 0#u64 then
-        if (row.incarnation.cold_mask &&& conn.COLD_TX) != 0#u8 then
-          output.Conn.sent_cold iR iM eR eM row plan prevMax endSeq now
-        else ok row
-      else ok row
-    else ok row
-  let unsent ← conn.Conn.unsent iR iM eR eM cold
-  let (persist, timerChanged) ←
-    if (!TcpEffect.waitsWith cold unsent) || (cold.incarnation.send.max != cold.incarnation.send.una) then
-      if cold.incarnation.timers.persist != seq.FAR then ok (seq.FAR, true)
-      else ok (cold.incarnation.timers.persist, timerChanged)
-    else if cold.incarnation.timers.persist = seq.FAR then do
-      let delay ← output.Conn.persist_ms iR iM eR eM cold
-      ok (core.num.U64.saturating_add now delay, true)
-    else ok (cold.incarnation.timers.persist, timerChanged)
-  let pre := { cold with incarnation.timers.persist := persist }
-  let armed ← if idle then alive.Conn.arm_idle iR iM eR eM pre else ok pre
-  let settled ←
-    if timerChanged then do
-      let timers ← conn.Timers.settle armed.incarnation.timers
-      ok { armed with incarnation.timers := timers }
-    else ok armed
-  let (afterText, more_text) ←
-    if unsent > 0#u64
-    then
-      do
-      let (n, b8) ←
-        match settled.settings.nagle with
-        | conn.Nagle.On => ok (conn.Nagle.On, false)
-        | conn.Nagle.Off => ok (conn.Nagle.Off, true)
-      let b9 ← seq.reached settled.incarnation.timers.persist settled.now
-      ok ({ settled with settings := { settled.settings with nagle := n } },
-        (((unsent >= settled.incarnation.agreed.send_mss) || b8) ||
-        (settled.incarnation.send.next = settled.incarnation.send.una)) || b9)
-    else ok (settled, false)
-  ok (TcpEffect.sentFinalRow afterText more_text)
 
 end TcpLayerTopTimersBurstSent

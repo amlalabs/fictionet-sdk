@@ -107,10 +107,10 @@ theorem Received.of_timer (step : Stands row → TimerStep next row) : Received 
   have kept := step.kept stay stands.acked live
   refine ⟨after.some_text ∘ kept.drained, fun before since from_ => ?_⟩
   obtain ⟨una_since, retry⟩ := step.origins stay stands.acked stands.una
-  have una_since : next.retrans.una_since = row.retrans.una_since :=
-    una_since ⟨fun closed => absurd closed after.window, fun closed => absurd closed before.window⟩
+  have open_ := iff_of_false after.window before.window
+  have una_since : next.retrans.una_since = row.retrans.una_since := una_since open_
   exact ⟨una_since ▸ from_.una_since,
-    from_.waits.kept (step.at_now.kept stay stands.acked live) (congrArg UScalar.val step.now).ge
+    from_.waits.kept (step.at_now.kept stay stands.acked live) (step.at_now.persists stay stands.acked live open_) (congrArg UScalar.val step.now).ge
       (retry before.window after.window)⟩
 
 /-- `start_wait`. -/

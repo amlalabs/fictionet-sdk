@@ -1,4 +1,6 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Close.Arrive.Fin.LastAckUnacked
+import TcpLayer.Lemmas.Timers.ProbeOwedLate
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveFreeOfRowTick
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -36,7 +38,7 @@ import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Step
 import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.SelectedTickPlusReceipt
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.States
 import TcpLayer.Lemmas.Close.Arrive.Fin.AckRfc
 import TcpLayer.Lemmas.Close.Arrive.LastAck.Burst
 import TcpLayer.Lemmas.Close.Arrive.LastAck.Finish.LastAckCloseStep
@@ -130,8 +132,6 @@ open TcpLayerTopCloseArrivalRoute
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock DecodedArrival sackUsed)
 open TcpLayerTopCloseArriveClosingGo (CloseGoStep close_state_closing close_state_ne
   takeSeg_facts runSack runSackLen below_of_dgArrival)
-open TcpLayerTopCloseArriveClosingDueClose (ClosingDeferredDue ClosingTickCloses lastAck_una_lt_max
-  idle_close_control_guard closing_due_controlOnly closing_tick_closes_iff)
 open TcpLayerTopCloseArrivePeerFin (open_data_has_four_tuple open_data_state_ne
   open_data_sync_state open_data_open_with_state open_data_state6 open_data_rowPhase
   open_data_ack_always_go fin_bit_u8_of_nat flags_fin_of_u8)
@@ -399,6 +399,8 @@ theorem closing_due_kept_plus
     (TcpLayerTopDataGeneralEnvTrace.envTrace_of_slot_of_crossingOffers rows1 reads1 curSlot hst6
       hlast hmatch hco)
     (Nat.lt_of_le_of_lt (rel1.clock_inv.row_now_le i cT0 curSlot) rel1.clock_inv.clock_lt_far)
+    (TcpLayerTopTimersWaits.probe_owed_late_of_slot rel1.clock_inv reads1 rows1 due1 curSlot hst6 hlast hmatch
+      (by rw [hclk1, hnow1]))
   obtain ⟨hdp_eq, hsp_eq, hnet_m⟩ := find_for_conn_ends mem start net decoded.fields.source_port
     decoded.fields.destination_port i row hfind hslot h4tA
   rw [← hends1] at hdp_eq hsp_eq hnet_m
@@ -877,7 +879,7 @@ theorem closing_due_kept_plus
             simpa only [hrow_eq, runSack, runSackLen] using hrun
           obtain ⟨x, rsE, hxt, hxb, hxarr, hact_proc, hrsEL, htrkL, hno1⟩ :=
             TcpLayerTopDataCloseDueCompose.lastAck_finAckedLog_of_run now1 b i cT0 hasFin rel1 hsel1
-              hla cs1 inc reads1 hact1 dg src dst net bytes decoded sg segSpec harrival hrecv hrun_fin
+              hla cs1 inc reads1 hact1 env.probe_late dg src dst net bytes decoded sg segSpec harrival hrecv hrun_fin
           rw [harr_clk1] at hxt
           have hxs : x.seg = segSpec := by unfold Rx.seg; rw [hxarr]; rfl
           have hndL : Lookup.discardsIngress x.arrival = false := by rw [hxarr]; exact hnd
@@ -936,7 +938,8 @@ theorem closing_due_kept_plus
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
               cT0 sg bytes _ _ _ .None final cT0 hrun hrst_f hunsent1 hpass (TcpLayerTopDataGeneralOpenBranch.post_syn_of_no_syn _ _ _ _ cT0 sg hsyn_f) hack_f
             obtain ⟨hdrop0, -, -, hcl0⟩ := TcpLayerTopCloseArriveLastAckRow.lastAck_close_row_fin_acked
-              laws config hwf_cT0 env hla hreset1 (now1 := now1) (by rw [hnow1]) hack0 hlift ⟨hlo, hhi⟩ hfin_at
+              laws config hwf_cT0 env hla hreset1 (now1 := now1) (by rw [hnow1]) hack0 hlift ⟨hlo, hhi⟩
+              (TcpLayerTopCloseArriveFinAckRfc.lastAck_unacked reads1 rows1 curSlot hla) hfin_at
             obtain ⟨-, hframe0⟩ := hstop0 (by rw [hdrop0]; exact arrive.Step.noConfusion)
             rw [hframe0]; exact hcl0
           rw [hclose.waited] at harr

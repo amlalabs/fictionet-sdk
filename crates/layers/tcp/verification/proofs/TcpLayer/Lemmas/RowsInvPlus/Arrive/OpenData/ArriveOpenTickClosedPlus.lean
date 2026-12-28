@@ -28,16 +28,16 @@ import TcpLayer.Lemmas.Calls.MatchesRowOk
 import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Challenge.Count
 import TcpLayer.Lemmas.Challenge.Wire.ConnectedSynRecvOfRoutesOfTcpTopInvPlus
-import TcpLayer.Lemmas.Close.Arrive.Closing.Due.Close.ClosingTickClosesIff
+import TcpLayer.Lemmas.Close.Arrive.Due.TickCloses
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.CloseRun
 import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
 import TcpLayer.Lemmas.Close.Arrive.Closing.Tick
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.DeferredControl
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.LastRecordsCloseOpenRtoBackoff
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.PublicTake
 import TcpLayer.Lemmas.Close.Arrive.DuePlus.PeerFinDueTickPlus
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.SelectedTickPlusReceipt
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.States
 import TcpLayer.Lemmas.Close.Arrive.Open.DueClose.OpenAfterClosingTickLookup
 import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Due.PeerFinKeptArm
@@ -153,7 +153,6 @@ open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerTickRowForTake TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickRtoOk (TickHeldDeferred DeferredDeadlineDue)
-open TcpLayerTopTimersTickReturnRun (R2Hit)
 open TcpLayerTopRowRecovery TcpLayerTopRowReads TcpLayerTopRowPath TcpLayerTopRowSack
 open TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusSteps TcpLayerTopRowsInvPlusArrive
 open TcpLayerTopRowsInvPlusProc TcpLayerTopRowsInvPlusClose
@@ -174,15 +173,15 @@ open TcpLayerTopCloseArriveUntaken (takes_arrive_of_take_with_ce decode_received
   NetMatches dg_addresses_ok find_for_conn_ends toAddr)
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock sackUsed)
 open TcpLayerTopCloseArriveClosingGo (below_of_dgArrival takeSeg_facts runSack runSackLen)
-open TcpLayerTopCloseArriveClosingDueClose (ClosingDeferredDue ClosingTickCloses idle_close_control_guard)
-open TcpLayerTopCloseArriveOpenDueClose (open_due_controlOnly open_after_closing_tick_lookup open_tick_closes)
+open TcpLayerTopCloseArriveClosingDueClose (ClosingDeferredDue idle_close_control_guard tick_closes)
+open TcpLayerTopCloseArriveOpenDueClose (due_controlOnly open_after_closing_tick_lookup)
 open TcpLayerTopCloseArrivePeerFin (open_data_has_four_tuple open_data_state_ne
   open_data_sync_state open_data_open_with_state open_data_state6 open_data_ack_always_go
   take_general_open_ticked take_general_open_ticked_closed fin_bit_u8_of_nat flags_fin_of_u8)
 open TcpLayerTopCloseArrivePeerFinDue (take_general_open_after_kept_tick_row
   take_general_open_after_kept_tick_closed)
 open TcpLayerTopCloseArrivePeerFinInputs (PeerFinGoPlusStep)
-open TcpLayerTopCloseArriveDuePlus (TickDeferredPlusReceipt peerFin_due_tick_plus IsCloseOrOpenState)
+open TcpLayerTopCloseArriveDuePlus (peerFin_due_tick_plus IsCloseOrOpenState)
 open TcpLayerTopHandshakeSpecs TcpLayerTopHandshakeRowSpecs TcpLayerTopHandshakeConnSpecs
 open TcpLayerTopHandshakeHostSpecs TcpLayerTopHandshakeConnOps TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeHostLog TcpLayerTopHandshakeArriveDispatch TcpLayerTopHandshakeListenSynTrace
@@ -413,7 +412,7 @@ theorem finish_open_after_closing_tick_plus
         arrived obs
 
 /-- **`ArriveOblPlus` for a due open-data arrival whose `tick_row_for_take` closed slot `i`.**
-Discharges `controlOnly` for idle closes and outstanding-R2 aborts via `open_due_controlOnly`,
+Discharges `controlOnly` for idle closes and outstanding-R2 aborts via `due_controlOnly`,
 delegating only deferred-R2 aborts on a full reset ring to `deferredControl`. -/
 theorem arrive_open_tick_closed_plus
     {s start after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -461,8 +460,8 @@ theorem arrive_open_tick_closed_plus
     (atTime : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At (effNow start startNow).val events)
     (onTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       (effNow start startNow).val (effNow start startNow).val)
+    (finPast : TcpLayerTopRowReads.FinPastIss row)
     (deferredControl : ClosingDeferredDue row (effNow s now) →
-      R2Hit row (effNow s now) →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
       (∀ proto dg net bytes decoded seg,
         b = .Upward (.Transport proto dg) →
@@ -487,7 +486,8 @@ theorem arrive_open_tick_closed_plus
     TcpLayerTopTimersReset.step_clock_rel_with_reads startNow startRel reads startRows notBefore dueBefore
   have steppedSlot : SlotSome mem (stepped start startNow) i row := by
     unfold SlotSome; rw [show (stepped start startNow).rows = start.rows from sameRows]; exact startSlot
-  have closes := open_tick_closes steppedRel steppedSlot openRow tick rfl
+  have notTw : row.state ≠ .TimeWait := fun waiting => by rw [waiting] at openRow; exact openRow
+  have closes := tick_closes steppedRel (stepped_clock start startNow) steppedSlot four notTw tick
   rw [effEq] at closes
   have clockMatch : (effNow start startNow).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
     rw [effEq]; exact TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
@@ -498,20 +498,23 @@ theorem arrive_open_tick_closed_plus
   have sameDecoded : dec_obs = decoded' := by
     injection (ok_inj (dec0.symm.trans dec'))
   subst decoded'
-  have control := fun guard => open_due_controlOnly (h := h) (proto := proto') rel four guard
+  have control := fun guard => due_controlOnly (h := h) (proto := proto') rel four guard
     addr' net' data' dec0 segOf'
     (sFind proto' dg' src' dst' dec_obs input' addr' net' data' dec0) sSlot noRst'
-  rcases closes with orphan | ⟨_, idle | ⟨_, _, outstanding, _⟩ | ⟨defDue, reached⟩⟩
+  rcases closes with orphan | idle | outstanding | defDue | unanswered
   · obtain ⟨owner, waiting, _⟩ := TcpEffect.isFinWait2Due_iff.mp orphan
-    exact control (Or.inr ⟨owner, waiting⟩)
-  · rcases idle_close_control_guard rel sSlot idle with outstanding | waiting | keepAlive
+    exact control (.inr (.inl ⟨owner, waiting⟩))
+  · rcases idle_close_control_guard rel sSlot four notTw idle with
+      outstanding | waiting | keepAlive | unanswered
     · exact control (.inl (.inl outstanding))
     · exact TcpLayerTopCloseArriveDeferredControl.fourTuple_handoff_controlOnly
         sReads sRecords sTarget four waiting proto' dg' net bytes dec_obs seg'
         input' data' dec' segOf' noRst'
     · exact control (.inl (.inr keepAlive))
+    · exact control (.inr (.inr ⟨unanswered, notTw, finPast⟩))
   · exact control (Or.inl (Or.inl outstanding))
-  · exact deferredControl defDue reached full proto' dg' net bytes dec_obs seg' input' data' dec' segOf' noRst'
+  · exact deferredControl defDue full proto' dg' net bytes dec_obs seg' input' data' dec' segOf' noRst'
+  · exact control (Or.inr (Or.inr ⟨unanswered, notTw, finPast⟩))
 
 #print axioms finish_after_closing_tick_listener_plus
 #print axioms finish_open_after_closing_tick_plus

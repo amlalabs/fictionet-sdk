@@ -236,6 +236,60 @@ theorem or_bit2_false {a b : U8} (ha : a.val.testBit 2 = false)
     (hb : b.val.testBit 2 = false) : (a ||| b).val.testBit 2 = false :=
   or_bit_false ha hb
 
+/-- A flag byte without bits 0 and 1 has neither SYN nor FIN. -/
+theorem no_syn_fin_of_bits (flags : U8) (b0 : flags.val.testBit 0 = false)
+    (b1 : flags.val.testBit 1 = false) : (flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
+  apply UScalar.eq_of_val_eq
+  rw [UScalar.val_and, UScalar.val_or]
+  have hs : arrive.SYN.val = 2 := arrive.SYN_val
+  have hf : arrive.FIN.val = 1 := arrive.FIN_val
+  rw [hs, hf]
+  show flags.val &&& (2 ||| 1) = 0
+  apply Nat.eq_of_testBit_eq
+  intro i
+  rw [Nat.testBit_and, Nat.zero_testBit]
+  rcases i with _ | _ | i
+  · simp [b0]
+  · simp [b1]
+  · have h3 : Nat.testBit 3 (i + 1 + 1) = false :=
+      Nat.testBit_eq_false_of_lt (by
+        calc 3 < 2 ^ 2 := by decide
+          _ ≤ 2 ^ (i + 1 + 1) := Nat.pow_le_pow_right (by decide) (by omega))
+    have h21 : (2 ||| 1 : Nat) = 3 := by decide
+    simp [h21, h3]
+
+/-- The FIN bit is clear when neither SYN nor FIN is set. -/
+theorem fin_bit_of_no_syn_fin {f : U8} (h : (f &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) :
+    f.val.testBit 0 = false := by
+  have hv := congrArg UScalar.val h
+  rw [UScalar.val_and, UScalar.val_or] at hv
+  have hs : arrive.SYN.val = 2 := arrive.SYN_val
+  have hf : arrive.FIN.val = 1 := arrive.FIN_val
+  rw [hs, hf] at hv
+  have := congrArg (fun n => Nat.testBit n 0) hv
+  simpa [Nat.testBit_and] using this
+
+/-- The SYN bit is clear when neither SYN nor FIN is set. -/
+theorem syn_bit_of_no_syn_fin {f : U8} (h : (f &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) :
+    f.val.testBit 1 = false := by
+  have bit := congrArg (Nat.testBit · 1) (congrArg UScalar.val h)
+  rw [UScalar.val_and, UScalar.val_or, arrive.SYN_val, arrive.FIN_val] at bit
+  simpa [Nat.testBit_and, show Nat.testBit 3 1 = true from rfl] using bit
+
+/-- The FIN bit masked alone is clear when neither SYN nor FIN is set. -/
+theorem and_fin_of_no_syn_fin {f : U8} (h : (f &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) :
+    (f &&& arrive.FIN) = 0#u8 := by
+  have hb := fin_bit_of_no_syn_fin h
+  apply UScalar.eq_of_val_eq
+  rw [UScalar.val_and]
+  have hf : arrive.FIN.val = 1 := arrive.FIN_val
+  rw [hf, Nat.and_one_is_mod]
+  rw [Nat.testBit_zero] at hb
+  have h0 : (0#u8).val = 0 := rfl
+  rw [h0]
+  simp only [decide_eq_false_iff_not] at hb
+  omega
+
 theorem plan_ack_no_rst_bit {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

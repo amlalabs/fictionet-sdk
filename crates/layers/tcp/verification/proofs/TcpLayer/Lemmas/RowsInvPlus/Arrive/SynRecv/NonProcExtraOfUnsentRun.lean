@@ -181,7 +181,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
     rw [TcpLayerTopHandshakeSynRecvRstObs.sndState_snoc_quiet inc1.agreed _ tx hq]
   have hdef2 : deferredRtoOrigin inc1.agreed (entries inc1.log ++ [.sent tx more]) =
       deferredRtoOrigin inc1.agreed (entries inc1.log) :=
-    deferredRtoOrigin_snoc_quiet inc1.agreed _ tx more
+    deferredRtoOrigin_snoc_plain inc1.agreed _ tx more (isWindowProbe_false_of_reset hq.rst)
   have hpos2 : earliestRtoPosition inc1.agreed (entries inc1.log ++ [.sent tx more]) =
       earliestRtoPosition inc1.agreed (entries inc1.log) := by
     simp only [earliestRtoPosition, TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent, heo2, hdef2]
@@ -365,11 +365,10 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
     case probe_sync =>
       have hold_p := hrec1.2.1.probe_sync
       exact probeSync_of_same hold_p rfl rfl rfl (by
-          unfold effProbeAny
-          rw [hag2, hproto2, TcpProtoSpec.Progress.withPrefix_append, List.any_append]
-          have hpq : isEffProbe inc1.agreed inc1.proto tx.seg = false := by
-            simp [isEffProbe, hq.data]
-          simp [hpq])
+          rw [hag2, hproto2]
+          exact TcpLayerTopDataGeneralGoProcAlive.effProbeSent_snoc_quiet _ _ _
+            (by simp [TcpLayerTopDataGeneralGoProcAlive.isEffProbeEv, isEffProbe, hq.data, hq.fin])
+            rfl)
     case crossing_taken =>
       have hc := hrec1.2.1.crossing_taken
       exact crossingTaken_of_same hc rfl rfl (by rw [hours2]) (by rw [hpeers2]; exact id)

@@ -37,8 +37,10 @@ theorem timed_out_work_le {B E : Type}
       row.incarnation.send.next := rfl
   have hres : resendRank (TcpLayerTopCloseSpec.closedRow (TcpEffect.timedOutRow row report send early sacked)) =
       resendRank row := rfl
+  have owed : (TcpEffect.timedOutRow row report send early sacked).incarnation.retrans.probe_owed =
+      row.incarnation.retrans.probe_owed := rfl
   rw [hsyn, hnext, hres]
-  simp only [Bool.false_eq_true, ↓reduceIte, Nat.zero_mul, Nat.zero_add, Nat.add_zero]
+  simp only [owed, Bool.false_eq_true, ↓reduceIte, Nat.zero_mul, Nat.zero_add, Nat.add_zero]
   omega
 
 end TcpLayerNoHangs

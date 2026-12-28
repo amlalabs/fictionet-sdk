@@ -1,4 +1,3 @@
-import TcpLayer.Lemmas.Emit.Sent.Handoff
 import TcpLayer.Lemmas.Late.Answered
 import TcpLayer.Lemmas.Stream.R1.Emit
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Count
@@ -7,6 +6,7 @@ import TcpLayer.Lemmas.Sack.FirstAtUna
 import TcpLayer.Inv.TopInv.ResendKept
 import TcpLayer.Lemmas.Timers.OfferRow.BuiltLengthTotal
 import TcpLayer.Lemmas.Timers.Plan.FirstAgain
+import TcpLayer.Lemmas.Timers.SentEmpty
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentAckStep
 import TcpLayer.Lemmas.TsSynAckPrefix
 
@@ -77,7 +77,7 @@ theorem rewound_of_ack {lwE : PoolProofs.Lawful eR eM} {now : U64} (back : Rewou
   have unmoved : row'.incarnation.send.next.val = row.incarnation.send.next.val :=
     cursor.next_val.trans (ite_eq_left empty)
   have rxt : row'.incarnation.send_cold.rxt = row.incarnation.send_cold.rxt :=
-    ((TcpLayerTopTimersBurstSent.sent_rxt_frame bR bM eR eM now row row' built run ready.rto_ge).resolve_right
+    ((TcpLayerTopTimersBurstSent.sent_rxt_frame bR bM eR eM now row row' built run).resolve_right
       fun resent => resent.2.2.1 text).1
   refine ⟨UScalar.eq_of_val_eq ?_, ?_, ?_, ?_, fun acked closed => ?_⟩
   · change row'.incarnation.send.next.val = row'.incarnation.send.una.val
@@ -94,10 +94,13 @@ theorem rewound_of_ack {lwE : PoolProofs.Lawful eR eM} {now : U64} (back : Rewou
     exact back.stamps
   · replace acked : row.send.una ≠ row.send.iss := fun same =>
       acked (cursor.una.trans (same.trans core.send_iss_eq.symm))
-    have kept := TcpLayerTopRowEmitRecords.sent_quiet_retrans bR bM eR eM now row row' built run text
-      (not_not.mp none_.2)
+    have kept : row'.retrans.retransmissions = row.retrans.retransmissions := by
+      cases (TcpLayerTopTimersWaits.sent_empty run text (not_not.mp none_.2) ready.plan_facts.seq_le_max).1 with
+      | probe waits => exact absurd (congrArg UScalar.val waits.2).symm back.out.ne
+      | kept _ _ retrans => exact congrArg conn.RetransLimits.retransmissions retrans
+      | over _ _ retrans => exact (congrArg conn.RetransLimits.retransmissions retrans).trans rfl
     replace closed : row.send.window = 0#u64 ∨ row.retrans.retransmissions = 0#u8 :=
-      closed.imp cursor.window.symm.trans (congrArg conn.RetransLimits.retransmissions kept).symm.trans
+      closed.imp cursor.window.symm.trans kept.symm.trans
     rw [core.send_buffer_eq]
     refine or_iff_not_imp_right.mpr fun some_ => ?_
     have slow : row.incarnation.congestion.recovery ≠ .Fast := fun fast => by
@@ -111,7 +114,7 @@ theorem rewound_of_ack {lwE : PoolProofs.Lawful eR eM} {now : U64} (back : Rewou
       ready (congrArg UScalar.val back.next).ge back.out text (not_not.mp none_.2)
     have first := (back.probe acked closed).resolve_right some_
     exact TcpLayerTopTimersPlan.sent_ack_keeps_first bR bM eR eM ⟨back.next, back.out, slow, some_, mss, back.rxt⟩ board
-      ready.max_lt run ready.rto_ge state first text flags sequence owed
+      ready.max_lt run state first text flags sequence owed
 
 /-- The millisecond counted for Timestamps is that of the send or the one counted before, and the retransmission timer
 runs out after both. -/

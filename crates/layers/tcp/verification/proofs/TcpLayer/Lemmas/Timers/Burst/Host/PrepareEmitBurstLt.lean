@@ -23,7 +23,7 @@ import TcpLayer.Lemmas.Timers.Burst.ResetChosenProgress
 import TcpLayer.Lemmas.Timers.Burst.WriteChosenRetryBurstLt
 import TcpLayer.Lemmas.Timers.Burst.Host.BuildHeaderLen
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
-import TcpLayer.Lemmas.Timers.Burst.Host.QuietClocks
+import TcpLayer.Lemmas.Timers.Burst.Host.PreparedSend
 import TcpLayer.Lemmas.Timers.Burst.Host.RefusedPreparedRow
 import TcpLayer.Lemmas.Timers.Burst.Host.TooLargeBurstLt
 import TcpLayer.Effect.Tcp.LayerUnsent
@@ -38,7 +38,6 @@ import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Effect.Tcp.LayerUnsentNotRow
 import TcpLayer.Lemmas.Timers.Burst.Host.TooLargeLoweredBurstLt
 import TcpLayer.Effect.Icmp.LimitSegmentKept
-import TcpLayer.Lemmas.Timers.Row.Emit.PreparedSentPostPathMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -84,7 +83,7 @@ theorem prepare_emit_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
       selected counted index entry
       (fun bw out2 hwr => write_ok_of_built _ _ _ _ row s'.built.plan s'.built out out2 bw
         ready.cold_tx_sound ready.tx_ok ready.built_ok (by rw [hlen, ready.len_eq]) hwr)
-      (fun _ sent => prepared_sent_row_progress ready (QuietClocks.of_slot nextRel keepSlot ready.live) sent
+      (fun _ sent => prepared_sent_row_progress ready (.of_prepared hprep nextRel selected keepSlot ready.live) sent
         (TcpLayerTopTimersRowEmit.prepared_sent_post_of_run now hd hRel hprep nextRel.toRel
           selected keepSlot (by obtain ⟨_, _, rows', _, _⟩ := nextRel.witness; exact (rows'.1.slot_wf at_ row keepSlot).planning.bounds) sent))
       hemit).trans_le bound
@@ -126,7 +125,7 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
     · exact lt_of_lt_of_le
         (retryBurst_lt_of_burst mem (unsent_chosen_reset_progress mem s' s'' now reset run).burst_lt) bound
     · exact lt_of_lt_of_le (refused_prepared_row laws.rows selected present ready
-        (QuietClocks.of_slot nextRel present ready.live)
+        (.of_prepared hprep nextRel selected present ready.live)
         (rowSent selected present ready) run) bound
   | AddressUnreachable6 =>
     rcases chosen hd rfl with reset | ⟨at_, row, selected, present, ready⟩
@@ -162,12 +161,12 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
       have flight : RowFlightWf (runsLaw laws) row := by
         obtain ⟨_, _, rows', _, _⟩ := nextRel.witness
         exact (rows'.1.slot_wf at_ row ⟨n, counted, index, observed⟩).planning.bounds
-      have quiet := QuietClocks.of_slot nextRel (row := row) ⟨n, counted, index, observed⟩ ready.live
+      have send := PreparedSend.of_prepared hprep nextRel (row := row) selected ⟨n, counted, index, observed⟩ ready.live
       have failedReady : PreparedRowReady _ _ _ _ failed s'.built hd.len :=
         ready.resolution_fields 0#u128 failed.incarnation.soft_error failed.changed failed.reports
       have less := refused_prepared_row laws.rows (s := marked) selected
         ⟨n, countBack.trans counted, index, atRow⟩ failedReady
-        ⟨quiet.handoff, quiet.probe⟩
+        ⟨⟨send.clocks.handoff, send.clocks.clock, send.clocks.probes⟩, send.clock, send.cap, send.starts⟩
         (fun _ sent =>
           TcpLayerTopTimersRowEmit.prepared_sent_post_of_run_resolution_fields now hd
             hRel hprep nextRel.toRel selected ⟨n, counted, index, observed⟩ flight
@@ -180,14 +179,14 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
     · rw [TcpEffect.Tcp.too_large_chosen_eq, reset] at run
       exact lt_of_lt_of_le
         (retryBurst_lt_of_burst mem (unsent_chosen_reset_progress mem s' s'' now reset run).burst_lt) bound
-    · have armed := QuietClocks.of_slot nextRel present ready.live
+    · have send := PreparedSend.of_prepared hprep nextRel selected present ready.live
       obtain ⟨n, counted, index, observed⟩ := present
-      exact lt_of_lt_of_le (too_large_row_retry_burst_lt laws.rows selected counted index observed ready armed
+      exact lt_of_lt_of_le (too_large_row_retry_burst_lt laws.rows selected counted index observed ready send
         (fun next sent => by
           refine ⟨?_, sent_next_le_max _ _ _ _ (effNow s' now)
             (rowAtClock (effNow s' now) row)
             next s'.built ready.next_max sent⟩
-          cases prepared_sent_row_progress ready armed sent
+          cases prepared_sent_row_progress ready send sent
               (rowSent selected ⟨n, counted, index, observed⟩ ready next sent) with
           | ordinary less => exact .ordinary less
           | repair work mss shrinks => exact .repair work mss shrinks)

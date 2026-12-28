@@ -60,7 +60,7 @@ theorem row_of_wait (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l
     ∃ at_ row inc₀, ActiveRowInc deviceMtu mem laws s own l at_ row inc₀ ∧ slotRecordId at_ row = nm ∧
       HasFourTuple row.state ∧ DataWaits inc₀.agreed (entries inc₀.log) ∧
       ∃ front₁ front₂ tail, entries inc₀.log = front₁ ++ tail ∧ entries inc.log = front₂ ++ tail ∧
-        Uniq.Front front₁ ∧
+        Uniq.Front front₁ ∧ Uniq.Front front₂ ∧
         ∀ n, (SameProto inc₀.agreed inc.agreed (proj (front₁ ++ tail.take n)) (proj (front₂ ++ tail.take n)) ∧
           SameView inc₀.agreed inc.agreed (front₁ ++ tail.take n) (front₂ ++ tail.take n)) ∧
           queued inc₀.agreed (front₁ ++ tail.take n) = queued inc.agreed (front₂ ++ tail.take n) := by
@@ -69,8 +69,8 @@ theorem row_of_wait (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l
     (.inl fun start => nomatch (phase_synchronized_of_established open_).symm.trans start)
   obtain ⟨at_, row, inc₀, active, rfl, four, tcb₀, proto, scale, sends, closes⟩ :=
     row_same_events rel reads₀ rows reads named member live tcb first took
-  obtain ⟨front₁, front₂, tail, log₁, log₂, one, -, along⟩ :=
-    log_alike_of_row rel reads₀ rows reads named member live tcb active rfl tcb₀ proto scale
+  obtain ⟨front₁, front₂, tail, log₁, log₂, one, two, along⟩ :=
+    log_alike_of_row rel reads₀ rows reads named member live tcb active rfl tcb₀ proto scale sends
   rw [log₁, log₂, SendStream.sendStream_append, SendStream.sendStream_append] at sends
   have text (n : Nat) : queued inc₀.agreed (front₁ ++ tail.take n) = queued inc.agreed (front₂ ++ tail.take n) := by
     unfold queued written
@@ -79,7 +79,7 @@ theorem row_of_wait (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l
   rw [List.take_length, ← log₁, ← log₂] at whole
   obtain ⟨same, waiting⟩ := whole
   refine ⟨at_, row, inc₀, active, rfl, four, ⟨same.established.trans open_,
-    same.core.2.1.trans (idle.trans same.core.2.2.1.symm), ?_⟩, front₁, front₂, tail, log₁, log₂, one,
+    same.core.2.1.trans (idle.trans same.core.2.2.1.symm), ?_⟩, front₁, front₂, tail, log₁, log₂, one, two,
     fun n => ⟨along n, text n⟩⟩
   rw [waiting, closes]
   exact what.imp_right (.imp_right (congrArg ourFinSeq proto).trans)

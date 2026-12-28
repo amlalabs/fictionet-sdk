@@ -136,7 +136,7 @@ open TcpLayerTopTimersTickReturnListenStep (listenOf passiveReturnAbandon retLis
   return_listen_trace_with_abandoned)
 open TcpLayerTopTimersTickReturnListenLog (listenAfter)
 open TcpLayerTopTimersTickEcnShape (TickEcnRelease cong_clean_of_row ended_of_nextStart_listen)
-open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferredDue TickHeldDeferred
+open TcpLayerTopTimersTickRtoOk (TickDeferredDue TickHeldDeferred
   DeferredDeadlineDue backoffKept backoff_log_kept listen_sync_backoff ack_timer_unacked_backoff
   karn_sync_backoff)
 open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due
@@ -174,6 +174,7 @@ private theorem rmi_listenOf_ready
       cases part <;>
         first
         | exact False.elim (hnot (by decide))
+        | exact ⟨rfl, id⟩
         | simp only [Part.Same, listenOf, listenRow, clearLimitedTransmit, TcpLayerTier1.releasedEcn,
             TcpLayerUser.connSynTimestampOffer, and_self, le_refl]
     frame_rest
@@ -300,7 +301,7 @@ theorem deferred_return_listen_branch
   have hmem : inc ∈ cs nm := by rw [hcs]; simp
   obtain ⟨net, hnet, _, htr0⟩ := (hR.1 nm hnm).2.2.2.2.2.2.2.2 inc hmem
   have htimes := TcpLayerTopRecoverable.entries_time_le_of_hostReads hR hhost_t hnm inc hmem
-  obtain ⟨hrec, horig⟩ := hinputs at_ row hslot inc hlast
+  obtain ⟨hrec, horig, finPast⟩ := hinputs at_ row hslot inc hlast
   have hlc := hm.syn_recv_listen_carried hst hop
   dsimp only at hlc
   obtain ⟨hnreop, hlistens, _, hprojlc, haw_l, _, _⟩ := hlc
@@ -313,7 +314,7 @@ theorem deferred_return_listen_branch
   have relisten : relistens inc.agreed inc.proto = true :=
     (relistens_of_row hm hst (hRel.no_wire_close_entries hR hm hmem)).trans hback
   have unexpired := TcpLayerTopTimersTickRow.unexpired_at_retransmit hS hm hft hntw
-    (hrec.waits hm hft hiss (by rw [huna]) (by rw [huna]; omega) htr0) (hRel.no_wire_close_entries hR hm hmem)
+    (hrec.waits hm hft (hF hft) finPast htr0) (hRel.no_wire_close_entries hR hm hmem)
     idle.1 idle.2.1 ⟨hret, hretFar⟩
   have hcond := deferred_r2ToListen_cond hm hst relisten
     hiss huna hdef hS.retrans_limits_wf hrec horig htr0 (clock ▸ TcpLayerTopTimersRtoRfc.deferred_origin_time_le htimes o ho)
@@ -341,7 +342,10 @@ theorem deferred_return_listen_branch
     have hr := deferred_r2_prefix_and_close_rfc _ _ _ _ _ _ (entries inc.log)
       inc.start.isReopened t fresh .r2ToListen (Or.inr rfl) o heo ho hprobeSome hr2Shape
       htr0 hm.no_pending_obl htimes hm.no_abort_call hvalid hcond
-      (fun _ => by rw [hoseq]; exact deferred_r1_of_r2 hm hft hntw hiss huna hdef hrec horig htr0 hr2)
+      (fun _ => by
+        rw [hoseq]
+        exact deferred_r1_of_r2 hm hft (by rw [hst]; nofun) hiss huna hdef hrec horig htr0
+          (open_of_relistens hm hft hiss huna htr0 relisten) hr2)
     simpa only [← hsplit] using hr
   have sendMax : row.send.max.val ≤ row.send.iss.val + 1 := by
     have hissEq := (hS.syn_una_iss_sync hft).1 (Or.inr hst)

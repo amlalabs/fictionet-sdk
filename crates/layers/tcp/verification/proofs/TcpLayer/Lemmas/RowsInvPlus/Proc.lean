@@ -144,6 +144,7 @@ theorem arrive_process_step_records
     (agreedKept : (TcpProtoSpec.peerSyn inc.proto).isSome = true →
       TcpLayerTopAgreedSameBase.Same inc.agreed inc'.agreed inc.proto)
     (takesFirst : TcpProtoSpec.peerSyn inc.proto = none → TakesFirst inc'.agreed inc'.proto)
+    (refused : x.d.action ≠ .process → row'.state ≠ .SynReceived → CountKept row row')
     (handoffIssued : row.state ≠ .SynReceived ∨
       (row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none) := by proc_issued)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
@@ -165,7 +166,7 @@ theorem arrive_process_step_records
       hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hgen hends hst'_cl hst'_lis hnow'
       hdef' hrep_row hurgent_row hadv_row step closing burst hok pawsKept agreedKept takesFirst
       (TcpLayerTopDataGeneralProcHost.handoffIssued_of_state hRows hslot hft hcs_nm hmatch0
-        handoffIssued)
+        handoffIssued) refused
   refine ⟨rel, at_t, on, cs', hR', rows, notBefore, due, fun hold => ?_⟩
   have hid : slotRecordId at_ row' = slotRecordId at_ row := by
     unfold slotRecordId; rw [hgen]
@@ -246,7 +247,7 @@ theorem arrive_process_step_records_of_out
     (pawsKept := TcpLayerTopDataGeneralGo.procOut_paws hRows hft hcs_nm hmatch0 hout hss)
     (agreedKept := fun seen => by
       rw [hout.agreed seen]; exact TcpLayerTopAgreedSameBase.same_refl _ _)
-    (takesFirst := hout.takesFirst)
+    (takesFirst := hout.takesFirst) (refused := fun other => absurd hout.taken other)
     (step := hout.timer) (burst := hout.burst)
     (closing := TcpLayerTopDataGeneralGo.procOut_twLive hrel hNB hslot hft hcs_nm hmatch0 hout
       (by

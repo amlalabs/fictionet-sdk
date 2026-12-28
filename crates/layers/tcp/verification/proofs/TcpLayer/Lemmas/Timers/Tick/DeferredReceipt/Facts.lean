@@ -15,14 +15,14 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Row.DeferredOrigin.Native
+import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
 import TcpLayer.Lemmas.Scoreboard
 
 /-! # Phase 4 (`TcpLayerTopTimersTickDeferredReceipt`): waiting deferred first-send tick receipts
 
-Closes the `unheld` (`TickDeferredDue`) and `heldExpiry` (`TickHeldDeferred ∧ DeferredDeadlineDue`)
-branches of `TcpLayerTopTimersTickRtoOk.TickDeferredReceipt` for every waiting deferred
-first-segment case:
+The `unheld` (`TickDeferredDue`) and `heldExpiry` (`TickHeldDeferred ∧ DeferredDeadlineDue`)
+branches for every waiting deferred first-segment case:
 * deferred open-window data/FIN (`una = max > iss`, `window ≠ 0`) — backoff and R2 abort close;
 * deferred SYN / SYN-ACK (`una = max = iss`) — backoff, R2 abort close, passive `SYN-RECEIVED`
   return to `LISTEN` (kept and conflict-closed), and reopened `SYN-RECEIVED` return to `TIME-WAIT`
@@ -56,7 +56,7 @@ SYN-origin sync), leaving `heldFuture` explicitly parameterized (`ecn_sync` /
 - `TcpLayerTopTimersTickDeferredReceiptBackoffRmi`: RowMatchesInc after a deferred backoff
 - `TcpLayerTopTimersTickDeferredReceiptBackoffRecords`: RowRecords after a deferred backoff
 - `TcpLayerTopTimersTickDeferredReceiptBackoff`: the backoff branch
-- `TcpLayerTopTimersTickDeferredReceiptReceipts`: the ready receipt and the exported unheld, heldExpiry and TickDeferredReceipt constructors
+- `TcpLayerTopTimersTickDeferredReceiptReceipts`: the ready receipt and the exported unheld and heldExpiry receipts
 -/
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: DeferredOriginFacts and DeferredHostInputs -/
@@ -135,7 +135,20 @@ instance : DecidableEq conn.Answered := fun a b => by
 
 /-! ## Parameterized deferred-origin invariants -/
 
-/-- The three deferred first-handoff invariants read by `retransmit_timeout` when
+/-- With the window open, or our SYN not acknowledged, no probe is answered. -/
+theorem probesAnswered_false_of_open {deviceMtu : Aeneas.Std.U32} {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {nm : Nat} {l : List (CallsEv Msg)} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (live : row.state ≠ .TimeWait) (open_ : ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64)) :
+    probesAnswered inc.agreed inc.proto = false := by
+  by_contra answered
+  obtain ⟨zero, marked⟩ := ((matched.alive_sync four).2.2.1 live).mpr (by simpa using answered)
+  exact open_ ⟨fun syn => (nomatch (matched.syn_probe_unanswered four syn).symm.trans marked), zero⟩
+
+/-- The three deferred first-handoff facts read by `retransmit_timeout` when
 `send.una = send.max` that are not yet carried by `RowsInv` / `RowRecovery`. -/
 structure DeferredOriginFacts {B E : Type} (row : conn.Conn B E) (inc : Inc Msg) : Prop where
   /-- With nothing outstanding and no ECN hold, an armed retransmission timer belongs
@@ -170,7 +183,7 @@ for every live slot against its record's latest incarnation. -/
 def DeferredHostInputs (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) : Prop :=
   ∀ i row, SlotSome mem s i row → ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-    RowRecovery row inc ∧ DeferredOriginFacts row inc
+    RowRecovery row inc ∧ DeferredOriginFacts row inc ∧ TcpLayerTopRowReads.FinPastIss row
 
 #print axioms synAcked_false_iff_una_eq_iss
 

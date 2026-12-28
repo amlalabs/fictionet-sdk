@@ -31,6 +31,7 @@ import TcpLayer.Effect.Tcp.PlanRow
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.OfferAfterTick
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Output.Probing
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -232,6 +233,8 @@ theorem offer_tail_planned_nothing
     {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
     (owes : row.owes = true) (noReset : row.reset = conn.Reset.None)
     (atTime : row.now = effNow s now)
+    (edge : TcpEffect.Opened row.incarnation.state →
+      row.incarnation.send.una.val + max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max)
     (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
@@ -242,7 +245,7 @@ theorem offer_tail_planned_nothing
     offerTail mem s at_ (TcpLayerStepClock.clockAt now) row back =
       ok (none, { s with rows := back (some { row with owes := false }), clock := effNow s now }) := by
   obtain ⟨_, kept, planned⟩ := TcpLayerTopTimersPlan.plan_row_nothing_any_time (key := s.key) (built := s.built)
-    (effNow s now) seated settled nothing
+    (effNow s now) edge seated settled nothing
   obtain rfl := kept atTime
   have sameRow : ({ row with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = row := by
     rw [← owes, ← noReset]
