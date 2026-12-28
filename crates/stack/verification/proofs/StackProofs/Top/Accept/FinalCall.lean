@@ -114,6 +114,12 @@ theorem callReplays (s : Settings) (n : Nat) :
         link := c.allDoneLink sending
         ip := c.allDoneIp sending
         tcp := fun took _ => c.allDoneTcp sending took },
+    fun quiet x member => by
+      rw [ran.shown.said, StackAcceptJoin.setsTcpClock_shownBy] at quiet
+      obtain ⟨made, events, -⟩ := c.saw.madeCalls quiet stood'.with_.reached stood'.with_.table
+      rw [show (recordsSeen seen items).tcpEvents = PublicObservation.tcps seen from rfl, events] at member
+      obtain ⟨_, -, here⟩ := List.mem_flatMap.mp member
+      exact (List.mem_pair.mp here).imp (⟨_, ·⟩) (⟨_, ·⟩),
     dev, modelBack next, stoodAfter.back dev⟩
 
 end StackAccept

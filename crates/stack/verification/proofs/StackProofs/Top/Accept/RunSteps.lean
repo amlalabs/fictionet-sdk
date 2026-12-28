@@ -124,6 +124,18 @@ theorem deviceLists_unique {D : Type} {driver : device.Device D} {dev out₁ : D
         exact one.symm.trans two
       exact ⟨a, by simp only [wroteIn, List.filterMap_cons, same, same₂, octets] at b ⊢; rw [b], c⟩
 
+/-- A call has one step of the run. -/
+theorem RunStepOf.unique {p : PublicProfile} {before after : p.State} {call : PublicCall p before after} {one two : Step}
+    (first : RunStepOf call one) (second : RunStepOf call two) : one = two := by
+  obtain ⟨⟨said₁, ⟨clock₁, now₁, micros₁, -⟩, addressing₁⟩, _, _, order₁, device₁, read₁, wrote₁, refused₁⟩ := first
+  obtain ⟨⟨said₂, ⟨clock₂, now₂, micros₂, -⟩, addressing₂⟩, _, _, order₂, device₂, read₂, wrote₂, refused₂⟩ := second
+  obtain rfl := order₁.unique order₂
+  obtain ⟨read, wrote, refused⟩ := deviceLists_unique device₁ device₂
+  obtain rfl : clock₁ = clock₂ := Result.ok_injective (now₁.symm.trans now₂)
+  obtain ⟨_, _, _, _, _, _⟩ := one
+  obtain ⟨_, _, _, _, _, _⟩ := two
+  simp_all
+
 /-- The statement of the whole-stack statement for the steps of the run. -/
 def RunMeetsRfc : Prop := MeetsRfc fun _ _ _ => RunStepOf
 
@@ -144,6 +156,19 @@ theorem ProgramSteps.mono {p : PublicProfile} {one two : ∀ p, Shows p}
   induction listed with
   | nil iface sockets => exact .nil iface sockets
   | cons shown _ ih => exact .cons (weaker _ _ _ _ _ shown) ih
+
+/-- Where a call shows one step, a trace shows one list of steps. -/
+theorem ProgramSteps.unique {p : PublicProfile} {shows : ∀ p, Shows p}
+    (one : ∀ q before after (call : PublicCall q before after) step step', shows q before after call step →
+      shows q before after call step' → step = step')
+    {iface last : p.Iface} {sockets final : p.Sockets} {calls : ProgramTrace p iface sockets last final} {steps : List Step}
+    (first : ProgramSteps shows calls steps) : ∀ {steps' : List Step}, ProgramSteps shows calls steps' → steps = steps' := by
+  induction first with
+  | nil => exact fun second => by cases second; rfl
+  | cons shown _ ih =>
+    intro _ second
+    cases second with
+    | cons shown' more => rw [one _ _ _ _ _ _ shown shown', ih more]
 
 /-- The text's statement follows. -/
 theorem programMeetsRfc_of_run (run : RunMeetsRfc) : ProgramMeetsRfc := by
