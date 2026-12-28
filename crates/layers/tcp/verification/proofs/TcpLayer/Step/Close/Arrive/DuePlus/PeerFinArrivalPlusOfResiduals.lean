@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Timers.ProbeOwedLate
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveFreeOfRowTick
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -32,9 +33,9 @@ import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
 import TcpLayer.Lemmas.Close.Arrive.Closing.Tick
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.LastRecordsCloseOpenRtoBackoff
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.PublicTake
 import TcpLayer.Lemmas.Close.Arrive.DuePlus.PeerFinDueArrivePlus
-import TcpLayer.Lemmas.Close.Arrive.DuePlus.SelectedTickPlusReceipt
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.States
 import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Due.PeerFinKeptArm
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinArrivalPlus
@@ -101,7 +102,6 @@ open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopTimersTickRtoOk
-open TcpLayerTopTimersTickHeldFuture (tick_row_out_held_future_with_last)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
@@ -116,8 +116,6 @@ open TcpLayerTopCloseArrivalRoute
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock DecodedArrival sackUsed)
 open TcpLayerTopCloseArriveClosingGo (CloseGoStep close_state_closing close_state_ne
   takeSeg_facts runSack runSackLen below_of_dgArrival)
-open TcpLayerTopCloseArriveClosingDueClose (ClosingDeferredDue ClosingTickCloses lastAck_una_lt_max
-  idle_close_control_guard closing_due_controlOnly closing_tick_closes_iff)
 open TcpLayerTopCloseArrivePeerFin (open_data_has_four_tuple open_data_state_ne
   open_data_sync_state open_data_open_with_state open_data_state6 open_data_rowPhase
   open_data_ack_always_go fin_bit_u8_of_nat flags_fin_of_u8)
@@ -318,6 +316,8 @@ theorem peerFinKeptPlus_of_goPlus
     (TcpLayerTopDataGeneralEnvTrace.envTrace_of_slot_of_crossingOffers rows1 reads1 curSlot hst6
       hlast hmatch hco)
     (Nat.lt_of_le_of_lt (rel1.clock_inv.row_now_le i cT0 curSlot) rel1.clock_inv.clock_lt_far)
+    (TcpLayerTopTimersWaits.probe_owed_late_of_slot rel1.clock_inv reads1 rows1 due1 curSlot hst6 hlast hmatch
+      (by rw [hclk1, hnow1]))
   obtain ⟨hdp_eq, hsp_eq, hnet_m⟩ := find_for_conn_ends mem start net decoded.fields.source_port
     decoded.fields.destination_port i row hfind hslot h4tA
   rw [← hends1] at hdp_eq hsp_eq hnet_m
@@ -726,7 +726,7 @@ theorem peerFin_arrival_plus_of_residuals
     (selected : SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row true)
     (openRow : IsOpenDataState row.state)
     (deferred : ¬ row.send.una.val < row.send.max.val →
-      TickDeferredPlusReceipt laws config key cookieKey deviceMtu)
+      TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key cookieKey deviceMtu)
     (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
     (peerFin_arrival_plus now b relPlus selected openRow

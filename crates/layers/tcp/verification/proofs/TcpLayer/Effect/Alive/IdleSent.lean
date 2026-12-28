@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Output.Probing
 
 /-! # `Conn::idle_sent`, the one place proofs read it
 
@@ -23,7 +24,7 @@ variable {B E : Type}
 /-- The effect lemma of `Conn::idle_sent`. -/
 theorem idle_sent_eq (row : conn.Conn B E) (plan : output.Plan) (now : U64) :
     let isKa : Bool := decide (plan.seq.val < row.incarnation.send.una.val ∧ plan.text = 0#u64 ∧
-      (plan.flags &&& arrive.FIN) = 0#u8)
+      (plan.flags &&& arrive.FIN) = 0#u8 ∧ probing row = false)
     alive.Conn.idle_sent iR iM eR eM row plan now =
       ok { row with
         incarnation.keep_alive_owed :=
@@ -35,19 +36,20 @@ theorem idle_sent_eq (row : conn.Conn B E) (plan : output.Plan) (now : U64) :
         incarnation.last_keep_alive := if isKa then now else row.incarnation.last_keep_alive } := by
   dsimp only
   unfold alive.Conn.idle_sent
-  simp only [lift, bind_ok]
+  simp only [lift, bind_ok, probing_eq]
   have hka_eq :
-      ((decide (plan.seq < row.incarnation.send.una) && decide (plan.text = 0#u64)) &&
-        decide ((plan.flags &&& arrive.FIN) = 0#u8)) =
+      (((decide (plan.seq < row.incarnation.send.una) && decide (plan.text = 0#u64)) &&
+        decide ((plan.flags &&& arrive.FIN) = 0#u8)) && decide ¬probing row = true) =
       decide (plan.seq.val < row.incarnation.send.una.val ∧ plan.text = 0#u64 ∧
-        (plan.flags &&& arrive.FIN) = 0#u8) := by
+        (plan.flags &&& arrive.FIN) = 0#u8 ∧ probing row = false) := by
     by_cases h1 : plan.seq.val < row.incarnation.send.una.val <;>
       by_cases h2 : plan.text = 0#u64 <;>
       by_cases h3 : (plan.flags &&& arrive.FIN) = 0#u8 <;>
+      cases probing row <;>
       simp [h1, h2, h3, UScalar.lt_equiv]
   rw [hka_eq]
   cases hka : decide (plan.seq.val < row.incarnation.send.una.val ∧ plan.text = 0#u64 ∧
-      (plan.flags &&& arrive.FIN) = 0#u8) <;>
+      (plan.flags &&& arrive.FIN) = 0#u8 ∧ probing row = false) <;>
     simp
 
 end TcpEffect

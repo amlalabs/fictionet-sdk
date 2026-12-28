@@ -170,7 +170,9 @@ theorem Obs.KeptTo.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)}
     exact ⟨b1.trans a1, b2.trans a2, fun k hk => b3 k (a3 k hk)⟩
   case cubicCa => exact h1.trans h2
   case closures => exact fun x => h2 (h1 x)
-  case probeLatch => exact h2.trans h1
+  case windowProbes =>
+    exact fun Bf Rn bR bM eR eM lwB lwE row x =>
+      h2 Bf Rn bR bM eR eM lwB lwE row (h1 Bf Rn bR bM eR eM lwB lwE row x)
   case newest => exact fun y x => h1 y (h2 y x)
   case invalidAckAt => exact fun rb k => (h2 rb k).trans (h1 rb k)
   all_goals first
@@ -385,7 +387,7 @@ def Fld.all : List Fld :=
     .cong_sync, .cubic_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .device_mss_sync, .v6_device, .smss_le_send_mss, .path_room, .syn_unacked_no_text,
     .syn_ack_peer_sync, .ecn_setup_syn_ack, .urgent_sync, .alive_sync, .ack_allowance_sync, .ack_owed_read,
     .ack_timer_unacked, .syn_probe_unanswered, .tw_una_max, .tw_retransmit_clear,
-    .settings_reads, .retrans_sync, .probe_at_sync, .rto_sync, .retrans_timer_ge_lastSend, .last_send_rto,
+    .settings_reads, .retrans_sync, .window_probe_sync, .rto_sync, .retrans_timer_ge_lastSend, .last_send_rto,
     .karn_sync, .sent_before, .written_eq, .send_buf_bytes, .recv_buf_bytes, .recv_early_bytes,
     .early_above_next, .kept_fin_backed, .rx_urgent_floor, .crossing_offers,
     .syn_recv_crossing_offer, .syn_unacked_fin_sent, .early_fin_below_edge,
@@ -413,7 +415,7 @@ def Fld.offIn : Fld → conn.State → Bool
   | .syn_ack_peer_sync, s => match s with | .SynReceived | .FinWait1 => false | _ => true
   | .tw_una_max, s | .tw_retransmit_clear, s => match s with | .TimeWait => false | _ => true
   | .cubic_sync, s => match s with | .Closed | .Listen | .TimeWait => true | _ => false
-  | .probe_at_sync, s => match s with | .Closed | .TimeWait => true | _ => false
+  | .window_probe_sync, s => match s with | .Closed | .Listen | .TimeWait => true | _ => false
   | _, _ => false
 
 /-- Field `f` says nothing once our SYN is acknowledged. -/
@@ -433,7 +435,7 @@ def Fld.stateBlind : Fld → Bool
   | .pair_eq | .listening_eq | .state_sync | .fin_called_iff | .fin_sent_iff | .snd_sync | .edge_sync
   | .unsent_syn_no_syns | .rx_ack_window_sync | .cong_sync | .cubic_sync | .ecn_sync
   | .owed_sync | .repair_sack_sync
-  | .receive_mss_ok | .device_mss_sync | .v6_device | .smss_le_send_mss | .urgent_sync | .retrans_sync | .probe_at_sync | .rto_sync
+  | .receive_mss_ok | .device_mss_sync | .v6_device | .smss_le_send_mss | .urgent_sync | .retrans_sync | .window_probe_sync | .rto_sync
   | .retrans_timer_ge_lastSend | .last_send_rto | .karn_sync | .sent_before | .written_eq
   | .send_buf_bytes | .early_above_next | .kept_fin_backed | .ecn_setup_syn_ack
   | .syn_probe_unanswered | .early_last_newest | .orphan_release | .ka_owed_rxs_due | .invalid_ack_sync
@@ -498,11 +500,9 @@ theorem Fld.off_holds (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     dsimp only [Fld.holds]
     intro hft
     cases hs : row.state <;> rw [hs] at h hft <;> simp [Fld.offIn] at h <;> simp [HasFourTuple] at hft
-  case probe_at_sync =>
-    dsimp only [Fld.holds, ProbeAtSync]
-    intro hft hntw
-    cases hs : row.state <;> rw [hs] at h hft hntw <;> simp [Fld.offIn] at h <;>
-      simp [HasFourTuple] at hft hntw
+  case window_probe_sync =>
+    refine WindowProbeSync.of_off fun four up => ?_
+    cases hs : row.state <;> rw [hs] at h four up <;> simp [Fld.offIn, HasFourTuple] at h four up
   all_goals first
     | exact absurd h Bool.false_ne_true
     | (dsimp only [Fld.holds]
@@ -541,41 +541,18 @@ theorem rowMatchesInc_of_states {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
   | true => exact f.off_holds (List.all_eq_true.mp hoff _ hst)
   | false => exact h f hoff
 
-section ProbeAt
-variable {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-
-/-- A move between states with a four-tuple and the same TIME-WAIT test keeps the field. -/
-theorem probeAt_stateMove {row row' : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : List TcpProtoSpec.Event}
-    (hft : HasFourTuple row'.state = HasFourTuple row.state)
-    (htw : (row'.state = .TimeWait) = (row.state = .TimeWait)) (hl : row'.state ≠ .Listen)
-    (hpre : row'.state = .SynSent ∨ row'.state = .SynReceived →
-      row.state = .SynSent ∨ row.state = .SynReceived)
-    (hs : ∀ p ∈ Fld.probe_at_sync.rowReads, p ≠ .state → p.Same row row')
-    (h : ProbeAtSync row a q) :
-    ProbeAtSync row' a q := by
-  unfold ProbeAtSync at *
-  have e2 : row'.send.una = row.send.una := hs .sendUna (by decide) (by decide)
-  have e3 : row'.send.max = row.send.max := hs .sendMax (by decide) (by decide)
-  have e4 : row'.retrans.probe_at = row.retrans.probe_at := hs .probeAt (by decide) (by decide)
-  intro hft' hntw'
-  have hf : HasFourTuple row.state := by rw [← hft]; exact hft'.resolve_right hl
-  have hn : row.state ≠ .TimeWait := fun h0 => hntw' (htw ▸ h0)
-  rw [e2, e3, e4]
-  obtain ⟨hp1, hp2⟩ := h (Or.inl hf) hn
-  refine ⟨?_, fun _ hlatch => hp2 hf hlatch⟩
-  rcases hp1 with h0 | ⟨⟨-, s1, s2⟩, h1, h2⟩
-  · exact Or.inl h0
-  · refine Or.inr ⟨⟨hft'.resolve_right hl, fun e => ?_, fun e => ?_⟩, h1, h2⟩
-    · rcases hpre (Or.inl e) with e' | e'
-      · exact s1 e'
-      · exact s2 e'
-    · rcases hpre (Or.inr e) with e' | e'
-      · exact s1 e'
-      · exact s2 e'
-
-end ProbeAt
+/-- A move between states with the same four-tuple and TIME-WAIT tests keeps the closed window's probe field. -/
+theorem windowProbeSync_stateMove {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed}
+    {log : List (Entry Msg)} (four : HasFourTuple row'.state = HasFourTuple row.state)
+    (timeWait : (row'.state = .TimeWait) = (row.state = .TimeWait))
+    (same : ∀ p ∈ Fld.window_probe_sync.rowReads, p ≠ .state → p.Same row row')
+    (kept : WindowProbeSync row a log) : WindowProbeSync row' a log :=
+  kept.row_frame (fun has up => ⟨four ▸ has, fun wait => up (timeWait ▸ wait)⟩) (same .probes (by decide) (by decide)).1
+    (TcpEffect.probing_congr (same .sendWindow (by decide) (by decide)) (same .sendMax (by decide) (by decide))
+      (same .sendUna (by decide) (by decide)) (same .sendIss (by decide) (by decide))
+      (same .sendNext (by decide) (by decide)) (same .sendFin (by decide) (by decide))
+      (same .sendBuffer (by decide) (by decide)))
+    (same .probes (by decide) (by decide)).2
 
 /-- A state-blind field holds after a change of state inside `StateNeutral`, not
 into SYN-SENT from another state, that keeps every other part it reads. -/
@@ -592,11 +569,7 @@ theorem Fld.state_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   all_goals try exact absurd hb Bool.false_ne_true
   case orphan_release =>
     exact orphanRelease_of_row_frame h (fun live => hft ▸ live) (fun wait => htw ▸ wait) hs
-  case probe_at_sync =>
-    exact probeAt_stateMove hft htw (by intro h0; rw [h0] at hn'; simp [StateNeutral] at hn')
-      (fun e => by
-        revert hns hn hn' e
-        cases row.state <;> cases row'.state <;> simp [NotIntoSynSent, StateNeutral]) hs h
+  case window_probe_sync => exact windowProbeSync_stateMove hft htw hs h
   case listening_eq =>
     dsimp only [Fld.holds] at h ⊢
     rw [h]
@@ -651,9 +624,7 @@ theorem Fld.state_frame_crossing (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   all_goals try exact absurd hb Bool.false_ne_true
   case orphan_release =>
     exact orphanRelease_of_row_frame h (fun live => hft ▸ live) (fun wait => htw ▸ wait) hs
-  case probe_at_sync =>
-    exact probeAt_stateMove hft htw (by intro h0; rw [h0] at hc; simp [CrossingStates] at hc)
-      (fun _ => by revert hc; cases row.state <;> cases row'.state <;> simp [CrossingStates]) hs h
+  case window_probe_sync => exact windowProbeSync_stateMove hft htw hs h
   case listening_eq =>
     dsimp only [Fld.holds] at h ⊢
     rw [h]
@@ -730,9 +701,7 @@ theorem Fld.state_frame_fin (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   all_goals try exact absurd hb (by decide)
   case orphan_release =>
     exact orphanRelease_of_row_frame h (fun live => hft ▸ live) (fun wait => htw ▸ wait) hs
-  case probe_at_sync =>
-    exact probeAt_stateMove hft htw (by intro h0; rw [h0] at hc; simp [FinAckMove] at hc)
-      (fun e => by revert hc e; cases row.state <;> cases row'.state <;> simp [FinAckMove]) hs h
+  case window_probe_sync => exact windowProbeSync_stateMove hft htw hs h
   case listening_eq =>
     dsimp only [Fld.holds] at h ⊢
     rw [h, e1, e2]

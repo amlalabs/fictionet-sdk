@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Output.ProbeTimeout
 import TcpLayer.Effect.Arrive.ReturnsToListen
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Alive.IdleDue
@@ -70,7 +71,7 @@ private theorem keep_alive_due_waiter {row : conn.Conn B E} {now : U64} {out : B
     (run : alive.Conn.keep_alive_due iR iM eR eM row now = ok out) :
     Keeps out.2 row := by
   cases (keep_alive_due_effect iR iM eR eM row now out).mp run with
-  | abort _ _ _ queue delete =>
+  | abort _ _ queue delete =>
     obtain ⟨_, _, _, _, _, _, close⟩ := (delete_timed_out_effect iR iM eR eM _ _ _).mp delete
     have prior := queue_active_reset_waiter queue
     refine HolderKept.trans ?_ prior
@@ -156,7 +157,7 @@ private theorem retransmit_timeout_waiter {row out : conn.Conn B E} {now : U64}
   | waitingFirst clear _ _ _ backoff =>
     have prior := clear_limited_transmit_waiter clear
     exact (backoff_waiting_first_waiter backoff).trans prior
-  | retransmit clear _ _ _ _ _ _ _ refresh _ _ _ rearm =>
+  | retransmit clear _ _ _ _ _ _ refresh _ _ _ rearm =>
     have prior := clear_limited_transmit_waiter clear
     have mid := (refresh_cold_mask_waiter refresh).trans prior
     cases rearm with
@@ -175,6 +176,19 @@ private theorem TickRetransRun.waiter_eq {row out : conn.Conn B E} {now : U64}
     have kept := refresh_cold_mask_waiter refresh
     exact (retransmit_timeout_waiter timeout).trans kept
 
+private theorem probe_timeout_waiter {row out : conn.Conn B E} {now : U64} {ended : Bool}
+    (probes : probing row = true)
+    (run : output.Conn.probe_timeout iR iM eR eM row now = ok (ended, out)) : Keeps out row := by
+  obtain ⟨counted, count, rfl⟩ := (probe_timeout_effect iR iM eR eM probes now ended out).mp run
+  rcases count with _ | ⟨_, count⟩
+  · keeps_row
+  cases count with
+  | listen _ _ state back listen =>
+    have kept := passive_back_to_listen_waiter listen back (.inr state)
+    exact kept
+  | close _ _ _ _ _ _ _ close => exact close_row_of close rfl rfl rfl
+  | goOn => keeps_row
+
 theorem tick_waiter {row out : conn.Conn B E} {now : U64}
     (run : output.Conn.tick iR iM eR eM row now = ok out) :
     Keeps out row := by
@@ -186,8 +200,15 @@ theorem tick_waiter {row out : conn.Conn B E} {now : U64}
     exact close_row_of delete rfl rfl rfl
   | idle_closed _ _ _ idle => exact idle_due_waiter idle
   | timers _ _ _ idle retrans tail =>
-    cases tail
-    exact retrans.waiter_eq.trans (idle_due_waiter idle)
+    have prior := retrans.waiter_eq.trans (idle_due_waiter idle)
+    cases tail with
+    | not_due | persist_due => exact prior
+    | probing _ _ probes tail =>
+      cases tail with
+      | early => exact prior
+      | ended _ timeout | owed _ timeout =>
+        have probed := probe_timeout_waiter probes timeout
+        exact probed.trans prior
 
 #print axioms tick_waiter
 

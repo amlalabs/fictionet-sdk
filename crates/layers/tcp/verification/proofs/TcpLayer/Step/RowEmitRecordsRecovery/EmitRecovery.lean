@@ -54,7 +54,7 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanTextAtMax
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk.Kept
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
@@ -253,7 +253,7 @@ theorem emit_rxt_high (C : EmitRecCtx mem laws config key cookieKey deviceMtu s'
       exact TcpLayerFlight.plan_path_retry_not_fast pathRetry (ecg.trans fast)
   -- HighRxt after the send
   have rxtF := TcpLayerTopTimersBurstSent.sent_rxt_frame _ _ _ _ s'.clock row row' s'.built
-    C.hsent C.ready.rto_ge
+    C.hsent
   -- the FIN a segment below SND.MAX carries is the one sent before, at the end of its text
   have finAt : s'.built.plan.seq.val < row.send.max.val →
       s'.built.plan.flags.val.testBit 0 = true →

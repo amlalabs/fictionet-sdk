@@ -1,10 +1,12 @@
 import FictionetLayerTcp
 import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Output.Probing
 
 /-! # `Conn::owe_keep_alive`, the one place proofs read it
 
 When a keep-alive probe is owed on a synchronized row that may send
-(ESTABLISHED, CLOSE-WAIT or FIN-WAIT-2) with nothing outstanding, FIN included:
+(ESTABLISHED, CLOSE-WAIT or FIN-WAIT-2) with nothing outstanding, FIN included,
+and no closed window to probe (`KeepAliveReady`):
 `owe_keep_alive` sets `keep_alive_owed := Owed` (and if a delayed ACK was
 waiting, owes it at once and stops the delayed-ACK timer). Otherwise it restarts
 the keep-alive timer from `now`.
@@ -36,22 +38,42 @@ def eligibleFlag (st : conn.State) : Bool :=
 theorem eligibleFlag_iff (st : conn.State) : eligibleFlag st = true ↔ KeepAliveEligible st := by
   cases st <;> simp [eligibleFlag, KeepAliveEligible]
 
+/-- The row may send a keep-alive: in one of those states, with nothing outstanding and no closed
+window to probe. -/
+def KeepAliveReady (row : conn.Conn B E) : Prop :=
+  KeepAliveEligible row.incarnation.state ∧ row.incarnation.send.max = row.incarnation.send.una ∧
+    probing row = false
+
+/-- `KeepAliveReady` reads the state, SND and what `probing` reads. -/
+theorem KeepAliveReady.congr {row row' : conn.Conn B E} (ready : KeepAliveReady row')
+    (state : row'.incarnation.state = row.incarnation.state) (send : row'.incarnation.send = row.incarnation.send)
+    (asks : probing row' = probing row) : KeepAliveReady row := by
+  unfold KeepAliveReady
+  rw [← state, ← send, ← asks]
+  exact ready
+
+/-- The answer of `keep_alive_eligible`. -/
+def readyFlag (row : conn.Conn B E) : Bool :=
+  (eligibleFlag row.incarnation.state && (row.incarnation.send.max = row.incarnation.send.una)) && !probing row
+
 theorem keep_alive_eligible_eq (row : conn.Conn B E) :
-    alive.Conn.keep_alive_eligible iR iM eR eM row =
-      ok (eligibleFlag row.incarnation.state && decide (row.incarnation.send.max = row.incarnation.send.una)) := by
-  unfold alive.Conn.keep_alive_eligible
-  cases row.incarnation.state <;> simp only [eligibleFlag, bind_ok]
+    alive.Conn.keep_alive_eligible iR iM eR eM row = ok (readyFlag row) := by
+  unfold alive.Conn.keep_alive_eligible readyFlag
+  cases state : row.incarnation.state <;>
+    simp only [eligibleFlag, bind_ok, uncurry_apply_pair, probing_eq, Bool.true_and, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte]
+  all_goals
+    rw [← state]
+    change (if decide (row.incarnation.send.max = row.incarnation.send.una) = true then
+      ok (decide ¬probing row = true) else ok false) = _
+    cases decide (row.incarnation.send.max = row.incarnation.send.una) <;> cases probing row <;> rfl
 
-theorem keep_alive_eligible_iff (row : conn.Conn B E) :
-    (eligibleFlag row.incarnation.state && decide (row.incarnation.send.max = row.incarnation.send.una)) =
-      true ↔ KeepAliveEligible row.incarnation.state ∧ row.incarnation.send.max = row.incarnation.send.una := by
-  simp only [Bool.and_eq_true, eligibleFlag_iff, decide_eq_true_eq]
+theorem keep_alive_eligible_iff (row : conn.Conn B E) : readyFlag row = true ↔ KeepAliveReady row := by
+  simp only [readyFlag, KeepAliveReady, Bool.and_eq_true, eligibleFlag_iff, decide_eq_true_eq,
+    Bool.not_eq_true', and_assoc]
 
-theorem keep_alive_ineligible {row : conn.Conn B E}
-    (not_owed : ¬ (KeepAliveEligible row.incarnation.state ∧
-      row.incarnation.send.max = row.incarnation.send.una)) :
-    (eligibleFlag row.incarnation.state && decide (row.incarnation.send.max = row.incarnation.send.una)) =
-      false :=
+theorem keep_alive_ineligible {row : conn.Conn B E} (not_owed : ¬ KeepAliveReady row) :
+    readyFlag row = false :=
   Bool.eq_false_iff.mpr fun ready => not_owed ((keep_alive_eligible_iff row).mp ready)
 
 /-- The row after a keep-alive came due with an ACK waiting on its delay: the
@@ -65,20 +87,17 @@ def owedAckRow (row : conn.Conn B E) (wake : U64) : conn.Conn B E :=
 /-- What a run of `owe_keep_alive` on `row` at `now` answered. -/
 inductive OweKeepAliveRun (row : conn.Conn B E) (now : U64) : conn.Conn B E → Prop
   /-- A keep-alive is owed; no ACK was waiting on its delay. -/
-  | owed (eligible : KeepAliveEligible row.incarnation.state)
-      (flight_empty : row.incarnation.send.max = row.incarnation.send.una)
+  | owed (ready : KeepAliveReady row)
       (no_delayed_ack : row.incarnation.timers.ack = seq.FAR) :
       OweKeepAliveRun row now { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed }
   /-- A keep-alive is owed, and the ACK waiting on its delay is owed now. -/
-  | owedAck {wake : U64} (eligible : KeepAliveEligible row.incarnation.state)
-      (flight_empty : row.incarnation.send.max = row.incarnation.send.una)
+  | owedAck {wake : U64} (ready : KeepAliveReady row)
       (delayed_ack : row.incarnation.timers.ack ≠ seq.FAR)
       (settle : conn.Timers.settle { row.incarnation.timers with ack := seq.FAR } =
         ok { row.incarnation.timers with ack := seq.FAR, wake := wake }) :
       OweKeepAliveRun row now (owedAckRow row wake)
   /-- No keep-alive now: the timer starts again from `now`. -/
-  | restart (not_owed : ¬ (KeepAliveEligible row.incarnation.state ∧
-        row.incarnation.send.max = row.incarnation.send.una)) :
+  | restart (not_owed : ¬ KeepAliveReady row) :
       OweKeepAliveRun row now { row with incarnation.keep_alive_from := now }
 
 theorem owe_keep_alive_of_run {row : conn.Conn B E} {now : U64} {out : conn.Conn B E}
@@ -86,11 +105,11 @@ theorem owe_keep_alive_of_run {row : conn.Conn B E} {now : U64} {out : conn.Conn
     alive.Conn.owe_keep_alive iR iM eR eM row now = ok out := by
   rw [alive.Conn.owe_keep_alive, keep_alive_eligible_eq, bind_ok]
   match run with
-  | .owed eligible flight_empty no_delayed_ack =>
-    simp only [(keep_alive_eligible_iff row).mpr ⟨eligible, flight_empty⟩,
+  | .owed ready no_delayed_ack =>
+    simp only [(keep_alive_eligible_iff row).mpr ready,
       no_delayed_ack, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-  | .owedAck eligible flight_empty delayed_ack settle =>
-    simp only [(keep_alive_eligible_iff row).mpr ⟨eligible, flight_empty⟩,
+  | .owedAck ready delayed_ack settle =>
+    simp only [(keep_alive_eligible_iff row).mpr ready,
       bne_iff_ne, ne_eq, delayed_ack, not_false_eq_true, ↓reduceIte, settle, bind_ok, owedAckRow]
   | .restart not_owed =>
     simp only [keep_alive_ineligible not_owed, Bool.false_eq_true, ↓reduceIte]
@@ -98,14 +117,13 @@ theorem owe_keep_alive_of_run {row : conn.Conn B E} {now : U64} {out : conn.Conn
 theorem owe_keep_alive_to_run {row : conn.Conn B E} {now : U64} {out : conn.Conn B E}
     (h : alive.Conn.owe_keep_alive iR iM eR eM row now = ok out) :
     OweKeepAliveRun row now out := by
-  by_cases owes : KeepAliveEligible row.incarnation.state ∧
-      row.incarnation.send.max = row.incarnation.send.una
+  by_cases owes : KeepAliveReady row
   · by_cases ack : row.incarnation.timers.ack = seq.FAR
-    · have run : OweKeepAliveRun row now _ := .owed owes.1 owes.2 ack
+    · have run : OweKeepAliveRun row now _ := .owed owes ack
       rw [owe_keep_alive_of_run iR iM eR eM run, ok.injEq] at h
       exact h ▸ run
     · have run : OweKeepAliveRun row now _ :=
-        .owedAck owes.1 owes.2 ack (settle_eq { row.incarnation.timers with ack := seq.FAR })
+        .owedAck owes ack (settle_eq { row.incarnation.timers with ack := seq.FAR })
       rw [owe_keep_alive_of_run iR iM eR eM run, ok.injEq] at h
       exact h ▸ run
   · have run : OweKeepAliveRun row now _ := .restart owes
@@ -117,30 +135,27 @@ theorem owe_keep_alive_effect (row : conn.Conn B E) (now : U64) (out : conn.Conn
     alive.Conn.owe_keep_alive iR iM eR eM row now = ok out ↔ OweKeepAliveRun row now out :=
   ⟨owe_keep_alive_to_run iR iM eR eM, owe_keep_alive_of_run iR iM eR eM⟩
 
-/-- An eligible row with nothing outstanding and no ACK waiting on its delay owes a keep-alive. -/
+/-- A row ready for a keep-alive and no ACK waiting on its delay owes a keep-alive. -/
 theorem owe_keep_alive_owed_eq (row : conn.Conn B E) (now : U64)
-    (eligible : KeepAliveEligible row.incarnation.state)
-    (flight_empty : row.incarnation.send.max = row.incarnation.send.una)
+    (ready : KeepAliveReady row)
     (no_delayed_ack : row.incarnation.timers.ack = seq.FAR) :
     alive.Conn.owe_keep_alive iR iM eR eM row now =
       ok { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } :=
-  owe_keep_alive_of_run iR iM eR eM (.owed eligible flight_empty no_delayed_ack)
+  owe_keep_alive_of_run iR iM eR eM (.owed ready no_delayed_ack)
 
-/-- An eligible row with nothing outstanding and an ACK waiting on its delay owes a keep-alive
+/-- A row ready for a keep-alive and an ACK waiting on its delay owes a keep-alive
 and the ACK now. -/
 theorem owe_keep_alive_owed_ack_eq (row : conn.Conn B E) (now : U64) {wake : U64}
-    (eligible : KeepAliveEligible row.incarnation.state)
-    (flight_empty : row.incarnation.send.max = row.incarnation.send.una)
+    (ready : KeepAliveReady row)
     (delayed_ack : row.incarnation.timers.ack ≠ seq.FAR)
     (settle : conn.Timers.settle { row.incarnation.timers with ack := seq.FAR } =
       ok { row.incarnation.timers with ack := seq.FAR, wake := wake }) :
     alive.Conn.owe_keep_alive iR iM eR eM row now = ok (owedAckRow row wake) :=
-  owe_keep_alive_of_run iR iM eR eM (.owedAck eligible flight_empty delayed_ack settle)
+  owe_keep_alive_of_run iR iM eR eM (.owedAck ready delayed_ack settle)
 
 /-- Any other row starts its keep-alive timer again from `now`. -/
 theorem owe_keep_alive_restart_eq (row : conn.Conn B E) (now : U64)
-    (not_owed : ¬ (KeepAliveEligible row.incarnation.state ∧
-      row.incarnation.send.max = row.incarnation.send.una)) :
+    (not_owed : ¬ KeepAliveReady row) :
     alive.Conn.owe_keep_alive iR iM eR eM row now =
       ok { row with incarnation.keep_alive_from := now } :=
   owe_keep_alive_of_run iR iM eR eM (.restart not_owed)
@@ -164,9 +179,8 @@ theorem OweKeepAliveRun.delayed_ack {row row' : conn.Conn B E} {now : U64}
     (run : OweKeepAliveRun row now row') : DelayedAck row row' := by
   match run with
   | .owed .. => exact .kept rfl rfl
-  | .owedAck (eligible := eligible) (flight_empty := flight_empty)
-      (delayed_ack := delayed_ack) .. =>
-    exact .owedNow eligible flight_empty delayed_ack rfl rfl
+  | .owedAck (ready := ready) (delayed_ack := delayed_ack) .. =>
+    exact .owedNow ready.1 ready.2.1 delayed_ack rfl rfl
   | .restart .. => exact .kept rfl rfl
 
 /-- `DelayedAck` carried to a later row that keeps the ACK flag and its timer. -/

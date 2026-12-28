@@ -151,12 +151,11 @@ theorem call_set_plus
         (hNB.user_timeout_valid nm.row row hslot)
         (fun hne => let ⟨he0, ta, hta, hlt'⟩ := hNB.idle_positive_and_eligible nm.row row hslot hne
           ⟨he0, ta, Nat.le_trans hta hnow_ge, hlt'⟩)
-      have hkept1 : SettingRecordsKept row row1 := by
-        obtain ⟨retrySince, f1, f2, f3, f4, f5, f6, f7, f8⟩ := apply_setting_records_fields
-          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          row_now row1 setting hiss_row happly
-        exact ⟨retrySince, f1, f2, f3, f4, f5, f6, f7, f8⟩
+      have hkept1 : SettingRecordsKept row row1 :=
+        { apply_setting_records_fields
+            mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+            mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+            row_now row1 setting hiss_row happly with }
       obtain ⟨row2, hstamp, stamped⟩ := TcpLayerTopHandshakeStatusSet.setStamp_stamped key row1 setting
       have hset_res : Tcp.host_set mem s1 eff nm setting = ok (.Taken, { s1 with rows := back (some row2) }) :=
         TcpLayerHostSet.host_set_taken mem s1 eff nm setting hmut hne_cl hgen owned happly
@@ -210,10 +209,9 @@ theorem call_set_plus
               all_goals rfl
             rw [hup_uc]; simp only [ups, tcpReading]; exact .cons ⟨_, rfl⟩ .nil)
           (by simp [downs])
-          (hr2 := fun held => by
+          (hr2 := fun clock _ early held => by
             obtain ⟨_, same⟩ := stamped.rest
-            have sameNow : i_now = eff := UScalar.eq_of_val_eq (Nat.le_antisymm hnow_le heff_le_now)
-            rw [← sameNow] at held ⊢
+            obtain rfl : clock = i_now := UScalar.eq_of_val_eq (Nat.le_antisymm (early.trans heff_le_now) (by rwa [← hrow2_now]))
             rw [same]
             exact hwf1.r2_kept happly hkept1.retry_since held)
         have isSetting : uc.isSetting = true := by

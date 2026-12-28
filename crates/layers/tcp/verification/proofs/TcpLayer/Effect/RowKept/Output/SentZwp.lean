@@ -22,11 +22,10 @@ theorem «fictionet_layer_tcp.output.Conn.sent_zwp»
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
     {self : conn.Conn B E}
     {plan : output.Plan}
-    {prev_max : Std.U64}
     {«end» : Std.U64}
     {now : Std.U64}
     {r : conn.Conn B E}
-    (h : _root_.fictionet_layer_tcp.output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan prev_max «end» now = ok r) :
+    (h : _root_.fictionet_layer_tcp.output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan «end» now = ok r) :
     RowKept r self := by
   kept_read _root_.TcpEffect.sent_zwp_eq
 

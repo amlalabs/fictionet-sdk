@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.HalfOpenPassive
 import TcpLayer.Effect.Alive.Undelivered
+import TcpLayer.Effect.Output.Probing
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -304,14 +305,14 @@ variable {M : Type}
 
 /-- The same over several entries. -/
 theorem deferredRtoOrigin_append_keep (a : Agreed) (tr es : List (Entry M))
-    (hes : ∀ e ∈ es, (∀ x m, e ≠ .received x m) ∧ (∀ t y s, e ≠ .lowerDeferred t y s) ∧
+    (hes : ∀ e ∈ es, (∀ x m, e ≠ .sent x m) ∧ (∀ x m, e ≠ .received x m) ∧ (∀ t y s, e ≠ .lowerDeferred t y s) ∧
       (∀ t c, e ≠ .wire (.closed t c))) :
     deferredRtoOrigin a (tr ++ es) = deferredRtoOrigin a tr := by
   induction es using List.reverseRecOn with
   | nil => rw [List.append_nil]
   | append_singleton pre e ih =>
     have he := hes e (List.mem_append_right _ List.mem_cons_self)
-    rw [← List.append_assoc, deferredRtoOrigin_snoc_keep a _ e he.1 he.2.1 he.2.2]
+    rw [← List.append_assoc, deferredRtoOrigin_snoc_keep a _ e he.1 he.2.1 he.2.2.1 he.2.2.2]
     exact ih (fun z hz => hes z (List.mem_append_left _ hz))
 
 /-- A received segment that is not processed and keeps the sending state keeps
@@ -337,18 +338,18 @@ theorem rtoProbeSince_snoc_received_zw (a : Agreed) (tr : List (Entry M)) (x : R
 /-- After entries that keep the deferred origin, a probe clock that is off
 stays off when the probe count is kept. -/
 theorem rtoProbeSince_append_keep (a : Agreed) (tr es : List (Entry M)) (y : UInt32)
-    (hes : ∀ e ∈ es, (∀ x m, e ≠ .received x m) ∧ (∀ t y s, e ≠ .lowerDeferred t y s) ∧
+    (hes : ∀ e ∈ es, (∀ x m, e ≠ .sent x m) ∧ (∀ x m, e ≠ .received x m) ∧ (∀ t y s, e ≠ .lowerDeferred t y s) ∧
       (∀ t c, e ≠ .wire (.closed t c)))
     (hprobe : probeTransmissions a (tr ++ es) y = probeTransmissions a tr y) :
     rtoProbeSince a (tr ++ es) y = rtoProbeSince a tr y :=
   rtoProbeSince_congr (deferredRtoOrigin_append_keep a tr es hes) hprobe
 
-/-- Two entries, neither a received segment, a lower-layer deferral nor a close,
+/-- Two entries, neither a segment sent or received, a lower-layer deferral nor a close,
 keep the probe clock when they keep the probe count. -/
 theorem rtoProbeSince_append2_keep (a : Agreed) (tr : List (Entry M)) (e1 e2 : Entry M) (y : UInt32)
-    (h1 : (∀ x m, e1 ≠ .received x m) ∧ (∀ t y s, e1 ≠ .lowerDeferred t y s) ∧
+    (h1 : (∀ x m, e1 ≠ .sent x m) ∧ (∀ x m, e1 ≠ .received x m) ∧ (∀ t y s, e1 ≠ .lowerDeferred t y s) ∧
       (∀ t c, e1 ≠ .wire (.closed t c)))
-    (h2 : (∀ x m, e2 ≠ .received x m) ∧ (∀ t y s, e2 ≠ .lowerDeferred t y s) ∧
+    (h2 : (∀ x m, e2 ≠ .sent x m) ∧ (∀ x m, e2 ≠ .received x m) ∧ (∀ t y s, e2 ≠ .lowerDeferred t y s) ∧
       (∀ t c, e2 ≠ .wire (.closed t c)))
     (hprobe : probeTransmissions a (tr ++ [e1, e2]) y = probeTransmissions a tr y) :
     rtoProbeSince a (tr ++ [e1, e2]) y = rtoProbeSince a tr y :=
@@ -436,7 +437,7 @@ later data segment finds every response already recorded (`SentEndpointObl`'s `c
   recovery), and a processed ECN-Echo at cwnd <= SMSS, are followed by `.cwndReduced`
   (RFC 3168 sections 6.1.1, 6.1.2);
 * `tim`, `cwndTim`: a retransmission-timer expiry in ESTABLISHED with something outstanding
-  that is not the lone zero-window probe (`onlyZeroWindowProbeOutstanding`) is followed by a
+  (the probe of a closed window is empty and never outstanding) is followed by a
   congestion record with cwnd at most SMSS and, on a first timeout, ssthresh at most the loss
   threshold (RFC 5681 section 3.1, RFC 9293 section 3.8.6.1), and, once ECT was sent, by
   `.cwndReduced` (RFC 3168 section 6.1.2). -/
@@ -474,14 +475,12 @@ structure StreamClosed (deviceMtu : Aeneas.Std.U32) (net? : Option Network) (a :
   tim : ∀ i t, tr[i]? = some (.timerExpired t) →
     established a (proj (tr.take i)) = true → (congestionNow (tr.take i)).isSome = true →
     earliestOutstanding a (proj (tr.take i)) ≠ none →
-    onlyZeroWindowProbeOutstanding a (proj (tr.take i)) = false →
     ∃ k t' c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t' c) ∧ c.cwnd ≤ c.smss ∧
       (resentByTimer a (tr.take i) = false →
         c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a (proj (tr.take i))) c.smss)
   cwndTim : ∀ i t, tr[i]? = some (.timerExpired t) →
     established a (proj (tr.take i)) = true → ectEver (proj (tr.take i)) = true →
     earliestOutstanding a (proj (tr.take i)) ≠ none →
-    onlyZeroWindowProbeOutstanding a (proj (tr.take i)) = false →
     ∃ k t', i < k ∧ k < tr.length ∧ tr[k]? = some (.wire (.cwndReduced t'))
 
 /-- An entry that is an ACK-bearing segment sent without SYN or RST. -/
@@ -629,7 +628,8 @@ def keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   let owed : Bool := match row.keep_alive_owed with
     | .Owed => true
     | .No => false
-  if row.keep_alive_ms = seq.FAR ∨ eligible = false ∨ row.send.max ≠ row.send.una ∨ owed = true
+  if row.keep_alive_ms = seq.FAR ∨ eligible = false ∨ row.send.max ≠ row.send.una ∨ owed = true ∨
+      TcpEffect.probing row = true
   then seq.FAR.val
   else
     let byIdle := min (row.keep_alive_from.val + TcpEffect.fullMs row.keep_alive_ms.val) seq.FAR.val
@@ -640,6 +640,11 @@ def keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
     -- Never sooner than an RTO after the last keep-alive (`last_keep_alive`, `FAR` before any).
     if row.last_keep_alive = seq.FAR then byProbe
     else max byProbe (min (row.last_keep_alive.val + TcpEffect.fullMs (min row.rtt.rto.val seq.FAR.val)) seq.FAR.val)
+
+/-- A row that probes a closed window sends no keep-alive. -/
+theorem keepAliveDeadline_of_probing {Bf Rn : Type} {row : conn.Conn Bf Rn} (probing : TcpEffect.probing row = true) :
+    keepAliveDeadline row = seq.FAR.val := by
+  simp [keepAliveDeadline, probing]
 
 /-- A limit reached before `FAR`: all of it has passed. -/
 theorem fullMs_reached {start limit far t : Nat} (reached : min (start + TcpEffect.fullMs limit) far ≤ t)
@@ -669,7 +674,7 @@ theorem KaOwedDue.at_deadline {Bf Rn : Type} {row : conn.Conn Bf Rn} {t : Nat}
       row.send.max ≠ row.send.una ∨
       (match row.keep_alive_owed with
         | conn.KeepAlive.Owed => true
-        | conn.KeepAlive.No => false) = true
+        | conn.KeepAlive.No => false) = true ∨ TcpEffect.probing row = true
   · simp only [h1, ↓reduceIte] at hle hlt; exact False.elim (Nat.lt_irrefl _ hlt)
   · simp only [h1, ↓reduceIte] at hle hlt
     by_cases hp : 0 < row.probes_unanswered.val <;>
@@ -688,12 +693,9 @@ def userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
     | .Closed | .Listen | .TimeWait => true
     | _ => false
   let synState : Bool := row.send.una == row.send.iss
-  let answered : Bool := match row.probe_answered with
-    | .Yes => true
-    | .No => false
   if row.user_timeout_ms = seq.FAR ∨ inactive = true
   then seq.FAR.val
-  else if row.send.window = 0#u64 ∧ answered = true ∧ synState = false
+  else if row.send.window = 0#u64 ∧ TcpEffect.resendAnswered row = true ∧ synState = false
   then seq.FAR.val
   else if TcpEffect.undelivered row then
     if TcpEffect.halfOpenPassive row = true then
@@ -703,7 +705,7 @@ def userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
           (TcpEffect.resendUntil row).val
     else
       min ((TcpEffect.undeliveredSince row).val + row.user_timeout_ms.val) seq.FAR.val
-  else if row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val then
+  else if row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val ∧ TcpEffect.probing row = false then
     max (min (row.incarnation.idle_timeout_from.val + row.user_timeout_ms.val) seq.FAR.val)
         (min (row.keep_alive_from.val + TcpEffect.fullMs (min row.rtt.rto.val seq.FAR.val)) seq.FAR.val)
   else seq.FAR.val
@@ -720,69 +722,9 @@ def IdleEligibleOrUserTimeoutActive {Bf Rn : Type} (row : conn.Conn Bf Rn) : Pro
    (row.user_timeout_at ≠ seq.FAR ∧
       row.user_timeout_ms ≠ seq.FAR ∧
       HasFourTuple row.state ∧
-      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes ∧
+      ¬ (row.send.window = 0#u64 ∧ TcpEffect.resendAnswered row = true ∧
          row.send.una ≠ row.send.iss) ∧
       (TcpEffect.undelivered row = true ∨
        (row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val))))
 
 end TcpLayerTopInv
-
-namespace TcpLayerTopFrame
-open TcpLayerTopInv
-
-section ProbeAt
-variable {Bf Rn : Type}
-
-/-- After SND.UNA moved up, a recorded probe no longer names it. -/
-theorem probeAt_advance {row row' : conn.Conn Bf Rn} {a a' : TcpProtoSpec.Agreed} {q q' : List TcpProtoSpec.Event}
-    (h : ProbeAtSync row a q) (hft : HasFourTuple row.state)
-    (hntw : row.state ≠ .TimeWait)
-    (hpa : row'.retrans.probe_at = row.retrans.probe_at)
-    (hadv : row.send.una.val < row'.send.una.val)
-    (hst : row'.state ≠ .Listen)
-    (hpre : row'.state = .SynSent ∨ row'.state = .SynReceived →
-      row.state = .SynSent ∨ row.state = .SynReceived)
-    (hclear : probeLatched a' q' = false) :
-    ProbeAtSync row' a' q' := by
-  refine probeAt_holds (fun _ _ => ?_) (fun hl => absurd hl hst)
-    (fun _ _ hl => absurd (hl.symm.trans hclear) (by decide))
-  rw [hpa]
-  rcases probeAt_of_live h hft hntw with h0 | ⟨⟨s1, s2⟩, h1, -⟩
-  · exact Or.inl h0
-  · refine Or.inr ⟨⟨fun e => ?_, fun e => ?_⟩, by omega, fun he => ?_⟩
-    · rcases hpre (Or.inl e) with e' | e'
-      · exact s1 e'
-      · exact s2 e'
-    · rcases hpre (Or.inr e) with e' | e'
-      · exact s1 e'
-      · exact s2 e'
-    · have := congrArg UScalar.val he
-      omega
-
-/-- A row whose SND.UNA and SND.MAX are kept and whose recorded probe is kept, against a log
-that keeps the latch. -/
-theorem probeAt_same {row row' : conn.Conn Bf Rn} {a a' : TcpProtoSpec.Agreed} {q q' : List TcpProtoSpec.Event}
-    (h : ProbeAtSync row a q) (hft : HasFourTuple row.state)
-    (hntw : row.state ≠ .TimeWait)
-    (hpa : row'.retrans.probe_at = row.retrans.probe_at)
-    (huna : row'.send.una = row.send.una) (hmax : row.send.max.val ≤ row'.send.max.val)
-    (hst : row'.state ≠ .Listen)
-    (hpre : row'.state = .SynSent ∨ row'.state = .SynReceived →
-      row.state = .SynSent ∨ row.state = .SynReceived)
-    (hlatch : probeLatched a' q' = probeLatched a q) :
-    ProbeAtSync row' a' q' := by
-  refine probeAt_holds (fun _ _ => ?_) (fun hl => absurd hl hst)
-    (fun _ _ hl => by rw [hpa, huna]; exact probeAt_of_latched h hft hntw (hlatch.symm.trans hl))
-  rw [hpa, huna]
-  rcases probeAt_of_live h hft hntw with h0 | ⟨⟨s1, s2⟩, h1, h2⟩
-  · exact Or.inl h0
-  · refine Or.inr ⟨⟨fun e => ?_, fun e => ?_⟩, h1, fun he => ⟨by have := (h2 he).1; omega, hlatch.trans (h2 he).2⟩⟩
-    · rcases hpre (Or.inl e) with e' | e'
-      · exact s1 e'
-      · exact s2 e'
-    · rcases hpre (Or.inr e) with e' | e'
-      · exact s1 e'
-      · exact s2 e'
-
-end ProbeAt
-end TcpLayerTopFrame

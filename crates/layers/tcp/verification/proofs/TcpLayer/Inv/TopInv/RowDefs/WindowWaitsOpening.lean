@@ -26,8 +26,9 @@ theorem not_established_of_opening (matched : RowMatchesInc deviceMtu lwB lwE l 
   rcases opening with state | state | state <;> rw [state] at phase <;> grind
 
 theorem WindowWaits.of_opening (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
-    (opening : row.state = .Listen ∨ row.state = .SynSent ∨ row.state = .SynReceived) :
+    (opening : row.state = .Listen ∨ row.state = .SynSent ∨ row.state = .SynReceived)
+    (persist : row.state = .SynSent → row.timers.persist = seq.FAR := by grind) :
     WindowWaits row inc.agreed (entries inc.log) :=
-  .of_idle fun idle => not_established_of_opening matched opening idle.1
+  .of_idle (fun idle => not_established_of_opening matched opening idle.1) persist
 
 end TcpLayerTopInv

@@ -1,16 +1,14 @@
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Cookie.Tag
 
-/-! # A slot step's events hold no hand-off close, read from the record's protocol log
+/-! # A slot step's events, read from the record's protocol log
 
 `TcpLayerTopFrameHostRows.rowsInv_after` asks that the events of a `SlotStep`
-hold no TIME-WAIT hand-off close (`ordinary`). A step that knows only what its
-record's protocol log gained reads it here:
+go one way (`way`). A step that knows only what its record's protocol log
+gained reads it here:
 
 * `own_append`: the record's new last log is the old one with the step's own
   events appended (from the host readings before and after the step);
-* `ordinary_of_proto_append`: when the protocol log gained `added` and `added`
-  holds no hand-off close, no event of the step is a hand-off close;
 * `oneWay_of_proto_append`: the step goes one way when `added` does.
 -/
 
@@ -60,39 +58,6 @@ theorem proto_append
       proj (entries ((subLog (slotRecordId at_ row) (toHostLog evs)).map Tagged.ev)) := by
   change proj (entries (inc2.carried ++ inc2.own)) = proj (entries (inc.carried ++ inc.own)) ++ _
   rw [H.carried_eq, own_append H hR hR', ← List.append_assoc, Uniq.entries_append, Uniq.proj_append]
-
-private theorem entry_mem_entries {Message : Type} {e : Entry Message} :
-    ∀ {es : List (Ev Message)}, Ev.entry e ∈ es → e ∈ entries es
-  | [], h => by cases h
-  | x :: es, h => by
-    rcases List.mem_cons.1 h with rfl | rest
-    · simp [entries]
-    · cases x with
-      | entry y => simp only [entries]; exact List.mem_cons_of_mem _ (entry_mem_entries rest)
-      | dropped _ _ _ => simp only [entries]; exact entry_mem_entries rest
-      | reset _ _ _ => simp only [entries]; exact List.mem_cons_of_mem _ (entry_mem_entries rest)
-      | rebuilt _ => simp only [entries]; exact List.mem_cons_of_mem _ (entry_mem_entries rest)
-
-/-- The step's events hold no hand-off close when the protocol log gained none. -/
-theorem ordinary_of_proto_append
-    (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-      (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey))
-    {added : List Event} (grown : inc2.proto = inc.proto ++ added)
-    (safe : ∀ u, Event.closed u .handOff ∉ added) :
-    ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff)) := by
-  intro n x t member closes
-  obtain ⟨tag, same, _, _⟩ := H.quiet _ member
-  obtain ⟨rfl, rfl⟩ := HostEv.conn.inj same
-  have inTail : Ev.entry (.wire (.closed t .handOff)) ∈
-      (subLog (slotRecordId at_ row) (toHostLog evs)).map Tagged.ev :=
-    closes ▸ List.mem_map_of_mem (TcpLayerTopRecoverable.subLog_of_mem member)
-  have projected : Event.closed t .handOff ∈
-      proj (entries ((subLog (slotRecordId at_ row) (toHostLog evs)).map Tagged.ev)) :=
-    List.mem_filterMap.mpr ⟨_, entry_mem_entries inTail, rfl⟩
-  rw [List.append_cancel_left ((proto_append H hR hR').symm.trans grown)] at projected
-  exact safe t projected
 
 /-- The step goes one way when what the protocol log gained does. -/
 theorem oneWay_of_proto_append

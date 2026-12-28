@@ -116,7 +116,7 @@ inductive Fld where
   /-- The Timestamps offer and the challenge ACK limit and interval follow the SET calls. -/
   | settings_reads
   | retrans_sync
-  | probe_at_sync
+  | window_probe_sync
   | rto_sync
   | retrans_timer_ge_lastSend
   | last_send_rto
@@ -476,17 +476,17 @@ def Fld.holds (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE 
           row.send_cold.urgent.val = row.send.iss.val + 1 + off) ∧
         (row.send_cold.urgent_active = true ↔ ackedStreamOffset inc.agreed inc.proto < off))
   | .alive_sync => HasFourTuple row.state →
-    row.probes_unanswered.val ≤ keepAlivesUnanswered inc.agreed inc.proto ∧
+    row.probes_unanswered.val ≤ keepAlivesUnanswered inc.agreed (entries inc.log) ∧
     (row.idle = conn.Idle.On →
       (∀ r ∈ (rxs inc.proto).filter (fun r => r.d.action == .process), r.t ≤ row.last_heard.val) ∧
       (∀ r ∈ (rxs inc.proto).filter (fun r => r.d.action == .process), r.t ≤ row.keep_alive_from.val) ∧
-      (∀ t0, lastKeepAliveTime inc.agreed inc.proto = some t0 →
+      (∀ t0, lastKeepAliveTime inc.agreed (entries inc.log) = some t0 →
         t0 ≤ row.keep_alive_from.val)) ∧
     (row.state ≠ .TimeWait →
       ((row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
         probesAnswered inc.agreed inc.proto = true)) ∧
     (row.state ≠ .TimeWait →
-      ∀ t0, lastKeepAliveTime inc.agreed inc.proto = some t0 → row.last_keep_alive.val = t0) ∧
+      ∀ t0, lastKeepAliveTime inc.agreed (entries inc.log) = some t0 → row.last_keep_alive.val = t0) ∧
     KeepAliveRests row.state row.send.una row.send.max row.idle row.keep_alive_from
       row.last_keep_alive inc.agreed (entries inc.log)
   | .ack_allowance_sync => HasFourTuple row.state → row.state ≠ .SynSent →
@@ -526,7 +526,7 @@ def Fld.holds (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE 
           (thresholds tcpEndpointConfig inc.agreed ((entries inc.log).take k)
             (UInt32.ofNat row.send.una.val)).1 = true ∧
         (entries inc.log)[k]? = some (.report t .excessiveRetransmission))
-  | .probe_at_sync => ProbeAtSync row inc.agreed inc.proto
+  | .window_probe_sync => WindowProbeSync row inc.agreed (entries inc.log)
   | .rto_sync => HasFourTuple row.state →
     let rt := rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)
     rt.rto ≤ (row.rtt.rto.val : Rat) ∧
@@ -686,7 +686,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.ecn_setup_syn_ack, h.urgent_sync, h.alive_sync, h.ack_allowance_sync, h.ack_owed_read,
       h.ack_timer_unacked, h.syn_probe_unanswered, (fun stayed => ⟨h.tw_una_max stayed, h.tw_probe_clear stayed⟩),
       h.tw_retransmit_clear, h.settings_reads, h.retrans_sync,
-      h.probe_at_sync, h.rto_sync, h.retrans_timer_ge_lastSend, h.last_send_rto, h.karn_sync, h.sent_before, h.written_eq,
+      h.window_probe_sync, h.rto_sync, h.retrans_timer_ge_lastSend, h.last_send_rto, h.karn_sync, h.sent_before, h.written_eq,
       h.send_buf_bytes, h.recv_buf_bytes, h.recv_early_bytes, h.early_above_next,
       h.kept_fin_backed, h.rx_urgent_floor, h.crossing_offers, h.syn_recv_crossing_offer,
       h.syn_unacked_fin_sent, h.early_fin_below_edge, h.syn_unacked_syn_acks, h.syn_ack_ts_stamps,
@@ -711,7 +711,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.ecn_setup_syn_ack, h Fld.urgent_sync, h Fld.alive_sync, h Fld.ack_allowance_sync, h Fld.ack_owed_read,
       h Fld.ack_timer_unacked, h Fld.syn_probe_unanswered, (fun stayed => (h Fld.tw_una_max stayed).1), (fun stayed => (h Fld.tw_una_max stayed).2),
       h Fld.tw_retransmit_clear, h Fld.settings_reads,
-      h Fld.retrans_sync, h Fld.probe_at_sync, h Fld.rto_sync, h Fld.retrans_timer_ge_lastSend, h Fld.last_send_rto, h Fld.karn_sync,
+      h Fld.retrans_sync, h Fld.window_probe_sync, h Fld.rto_sync, h Fld.retrans_timer_ge_lastSend, h Fld.last_send_rto, h Fld.karn_sync,
       h Fld.sent_before, h Fld.written_eq, h Fld.send_buf_bytes, h Fld.recv_buf_bytes,
       h Fld.recv_early_bytes, h Fld.early_above_next, h Fld.kept_fin_backed, h Fld.rx_urgent_floor,
       h Fld.crossing_offers, h Fld.syn_recv_crossing_offer,

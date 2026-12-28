@@ -72,7 +72,8 @@ theorem rowMatchesInc_of_sendHeld
       obtain ⟨h1, h2⟩ := m.send_buf_bytes hft
       refine ⟨h1, fun k hk => ?_⟩
       rw [hb k hk]
-      exact h2 k hk }
+      exact h2 k hk
+    window_probe_sync := m.window_probe_sync.row_frame (fun four up => ⟨four, up⟩) rfl (TcpEffect.probing_frame rfl rfl) }
 
 end
 

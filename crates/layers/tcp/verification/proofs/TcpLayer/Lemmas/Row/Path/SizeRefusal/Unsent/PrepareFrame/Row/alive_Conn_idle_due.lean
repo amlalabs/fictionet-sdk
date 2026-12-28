@@ -37,7 +37,7 @@ theorem alive_Conn_idle_due_pf {B E : Type} (iR : core.convert.AsRef B (Slice U8
     alive.Conn.idle_due iR iM eR eM (setPath pm self) now =
       mapSnd (setPath pm) <$> alive.Conn.idle_due iR iM eR eM self now := by
   unfold alive.Conn.idle_due
-  repeat frame_sim pm
+  repeat any_goals (frame_sim pm)
 
 theorem alive_Conn_idle_due_sm {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}

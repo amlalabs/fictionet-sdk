@@ -29,9 +29,8 @@ import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Stream.CwndBnd.Row
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Sent.CursorSteps.SentIdleFacts
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cold.Keep
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupCursor
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupleKept
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk.Prefix
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
@@ -94,186 +93,11 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-open TcpLayerTopTimersBurstSent (sentTupStep tupToConn sentAfterTuple sent_walk_prefix
-  sent_tail_shape)
-open TcpLayerScoreboard (ok_inj bind_ok_inv)
-
 /-! ## `Conn::sent` and `largest_flight_segment`
 
 `Conn::sent` (output.rs) raises `largest_flight_segment` to a segment's text in its retry
 block (`max64`) and writes it nowhere else: `resent`, `sent_cold` and the steps after the
 retry block keep it. -/
-
-/-- The cold tail of `Conn::sent_cold` keeps `largest_flight_segment`. -/
-private theorem coldTail_largest (row row' : conn.Conn B E) (plan : output.Plan)
-    (pm endSeq now : U64)
-    (h : TcpLayerTopTimersEmitSent.sentColdTail iR iM eR eM row plan pm endSeq now = ok row') :
-    row'.incarnation.send_cold.largest_flight_segment =
-      row.incarnation.send_cold.largest_flight_segment := by
-  unfold TcpLayerTopTimersEmitSent.sentColdTail at h
-  obtain ⟨self1, h1, h⟩ := bind_ok_inv h
-  have k1 : self1.incarnation.send_cold = row.incarnation.send_cold := by
-    split at h1
-    · rw [TcpLayerTopTimersEmitSent.sent_zwp_spec] at h1
-      obtain rfl := ok_inj h1
-      split
-      · rfl
-      · dsimp only
-        split <;> rfl
-    · obtain rfl := ok_inj h1; rfl
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨self2, h2, h⟩ := bind_ok_inv h
-  have k2 : self2.incarnation.send_cold = self1.incarnation.send_cold := by
-    split at h2
-    · obtain ⟨hrow, _⟩ := TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM _ _ h2
-      rw [hrow]
-    · obtain rfl := ok_inj h2; rfl
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨sc, hsc, h⟩ := bind_ok_inv h
-  have k3 : sc.largest_flight_segment = self2.incarnation.send_cold.largest_flight_segment := by
-    split at hsc
-    · obtain ⟨_, _, hsc⟩ := bind_ok_inv hsc
-      obtain ⟨_, _, hsc⟩ := bind_ok_inv hsc
-      obtain rfl := ok_inj hsc; rfl
-    · obtain rfl := ok_inj hsc; rfl
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨sc1, hsc1, h⟩ := bind_ok_inv h
-  have k4 : sc1.largest_flight_segment = sc.largest_flight_segment := by
-    split at hsc1
-    · obtain ⟨_, rfl⟩ := TcpLayerTopTimersEmitSent.round_sent_ok hsc1; rfl
-    · obtain rfl := ok_inj hsc1; rfl
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have k5 : row'.incarnation.send_cold.largest_flight_segment = sc1.largest_flight_segment := by
-    split at h
-    · split at h
-      · obtain rfl := ok_inj h; rfl
-      · obtain rfl := ok_inj h; rfl
-    · obtain rfl := ok_inj h; rfl
-  rw [k5, k4, k3, k2, k1]
-
-/-- `Conn::sent_cold` keeps `largest_flight_segment`. -/
-private theorem sentCold_largest (row row' : conn.Conn B E) (plan : output.Plan)
-    (pm endSeq now : U64)
-    (h : output.Conn.sent_cold iR iM eR eM row plan pm endSeq now = ok row') :
-    row'.incarnation.send_cold.largest_flight_segment =
-      row.incarnation.send_cold.largest_flight_segment := by
-  obtain ⟨_, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted iR iM eR eM h
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq iR iM eR eM row plan pm endSeq now hcnt] at h
-  split at h
-  · split at h
-    · obtain rfl := ok_inj h; rfl
-    · have k := coldTail_largest iR iM eR eM _ _ _ _ _ _ h
-      exact k
-  · have k := coldTail_largest iR iM eR eM _ _ _ _ _ _ h
-    exact k
-
-/-- The retry block of `Conn::sent` raises `largest_flight_segment` to the text. -/
-private theorem tup_largest (self5 : conn.Conn B E) (plan : output.Plan)
-    (end1 prev_max now : U64) (tc : Bool) (tup : TcpLayerTopTimersBurstSent.SentTup B E)
-    (run : sentTupStep iR iM eR eM self5 plan end1 prev_max now tc = ok tup) :
-    (tupToConn tup).incarnation.send_cold.largest_flight_segment.val =
-      if 0 < plan.text.val then
-        max self5.incarnation.send_cold.largest_flight_segment.val plan.text.val
-      else self5.incarnation.send_cold.largest_flight_segment.val := by
-  unfold sentTupStep at run
-  split at run
-  · obtain ⟨_, _, run⟩ := bind_ok_inv run
-    obtain ⟨tup2, htup2, run⟩ := bind_ok_inv run
-    have htup2_c : (tupToConn tup2).incarnation.send_cold.largest_flight_segment.val =
-        if 0 < plan.text.val then
-          max self5.incarnation.send_cold.largest_flight_segment.val plan.text.val
-        else self5.incarnation.send_cold.largest_flight_segment.val := by as_aux_lemma =>
-      split at htup2
-      · rename_i hpos
-        have hpos' : 0 < plan.text.val := by
-          simpa [TcpLayerTopTimersTickRow.uscalar_gt_iff] using hpos
-        obtain ⟨largest, hlg, htup2⟩ := bind_ok_inv htup2
-        simp only [lift, bind_ok] at htup2
-        obtain ⟨self6_t, hs6_t, htup2⟩ := bind_ok_inv htup2
-        have hs6 : self6_t.incarnation.send_cold.largest_flight_segment = largest := by
-          split at hs6_t
-          · exact sentCold_largest iR iM eR eM _ _ _ _ _ _ hs6_t
-          · obtain rfl := ok_inj hs6_t; rfl
-        obtain ⟨⟨_, _⟩, _, htup2⟩ := bind_ok_inv htup2; simp only [uncurry_apply_pair] at htup2
-        obtain rfl := ok_inj htup2
-        dsimp only [tupToConn]
-        rw [hs6, ite_eq_left_of_eq_true _ _ (eq_true hpos')]
-        exact TcpEffect.max64_val hlg
-      · rename_i hnpos
-        have hnpos' : ¬ 0 < plan.text.val := by
-          simpa [TcpLayerTopTimersTickRow.uscalar_gt_iff] using hnpos
-        obtain rfl := ok_inj htup2
-        rw [ite_eq_right_of_eq_false _ _ (eq_false hnpos')]
-        dsimp only [tupToConn]
-    have hcold : (tupToConn tup).incarnation.send_cold =
-        (tupToConn tup2).incarnation.send_cold := by as_aux_lemma =>
-      rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
-      simp only [uncurry_apply_pair] at run
-      obtain ⟨⟨_, _, _, _, _⟩, _, run⟩ := bind_ok_inv run; simp only [uncurry_apply_pair] at run
-      obtain rfl := ok_inj run
-      dsimp only [tupToConn]
-    rw [hcold]
-    exact htup2_c
-  · rename_i hno
-    have hnpos : ¬ 0 < plan.text.val := fun hp =>
-      hno (by simp [TcpLayerTopTimersTickRow.uscalar_gt_iff, hp])
-    obtain rfl := ok_inj run
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hnpos)]
-    dsimp only [tupToConn]
-
-/-- The steps of `Conn::sent` after the retry block keep `largest_flight_segment`. -/
-private theorem after_tuple_largest (before sent : conn.Conn B E) (plan : output.Plan)
-    (synFin : U8) (prevMax endSeq now : U64) (idle timerChanged : Bool)
-    (remainder : sentAfterTuple iR iM eR eM before plan synFin prevMax endSeq now idle
-      timerChanged = ok sent) :
-    sent.incarnation.send_cold.largest_flight_segment =
-      before.incarnation.send_cold.largest_flight_segment := by
-  unfold sentAfterTuple at remainder
-  obtain ⟨coldRow, coldRun, tail⟩ := bind_ok_inv remainder
-  have coldKept : coldRow.incarnation.send_cold.largest_flight_segment =
-      before.incarnation.send_cold.largest_flight_segment := by
-    split at coldRun
-    · split at coldRun
-      · split at coldRun
-        · exact sentCold_largest iR iM eR eM _ _ _ _ _ _ coldRun
-        · obtain rfl := ok_inj coldRun; rfl
-      · obtain rfl := ok_inj coldRun; rfl
-    · obtain rfl := ok_inj coldRun; rfl
-  obtain ⟨unsent, _, tail⟩ := bind_ok_inv tail
-  obtain ⟨⟨persist, tc2⟩, _, tail⟩ := bind_ok_inv tail
-  simp only [uncurry_apply_pair] at tail
-  obtain ⟨self6, idleRun, tail⟩ := bind_ok_inv tail
-  obtain ⟨self7, settleRun, tail⟩ := bind_ok_inv tail
-  obtain ⟨⟨self8, more⟩, queuedRun, tail⟩ := bind_ok_inv tail
-  simp only [uncurry_apply_pair] at tail
-  have tailShape := sent_tail_shape self6 self7 self8 sent tc2 more unsent settleRun queuedRun tail
-  let beforeIdle := { coldRow with incarnation.timers.persist := persist }
-  have idleRun' : (if idle then alive.Conn.arm_idle iR iM eR eM beforeIdle else ok beforeIdle) =
-      ok self6 := idleRun
-  have idleKept : self6.incarnation.send_cold = coldRow.incarnation.send_cold := by
-    cases idle with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at idleRun'
-      obtain rfl := ok_inj idleRun'
-      rfl
-    | true =>
-      simp only [↓reduceIte] at idleRun'
-      obtain ⟨_, _, _, _, executed, _⟩ :=
-        TcpLayerTopHandshakeConnSpecs.arm_idle_spec iR iM eR eM beforeIdle
-      rw [idleRun'] at executed
-      obtain rfl := ok_inj executed
-      rfl
-  have sentCold : sent.incarnation.send_cold = coldRow.incarnation.send_cold := by
-    rw [tailShape.1, tailShape.2.1]
-    exact idleKept
-  rw [sentCold]
-  exact coldKept
 
 /-- **`Conn::sent` and `largest_flight_segment`**: it does not fall, and a segment with text
 leaves it at least that text. -/
@@ -283,24 +107,14 @@ theorem sent_largest (now : U64) (old sent : conn.Conn B E) (built : output.Buil
         sent.incarnation.send_cold.largest_flight_segment.val ∧
       (0 < built.plan.text.val →
         built.plan.text.val ≤ sent.incarnation.send_cold.largest_flight_segment.val) := by
-  apply sent_walk_prefix iR iM eR eM now old sent built run
-  intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
+  refine ⟨(TcpLayerTopTimersBurstSent.sent_keep iR iM eR eM now old sent built run).largest, ?_⟩
+  apply TcpLayerTopTimersBurstSent.sent_walk_prefix iR iM eR eM now old sent built run
+  intro self1 self2 self3 self4 self5 self6 self7 idle tc1 tc2 end1 next1 max1
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
-    _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
-    remainder cold1
-  have cold5 : self5.incarnation.send_cold = { self1.incarnation.send_cold with
-      first_syn_ack := self5.incarnation.send_cold.first_syn_ack } := by
-    rw [shape5, shape4, shape3, shape2]
-  have tupL := tup_largest iR iM eR eM self5 built.plan end1 old.incarnation.send.max now tc1
-    tuple tupleRun
-  have afterL := after_tuple_largest iR iM eR eM _ sent built.plan _ _ _ _ _ _ remainder
-  rw [show self5.incarnation.send_cold.largest_flight_segment =
-      self1.incarnation.send_cold.largest_flight_segment from
-    congrArg (·.largest_flight_segment) cold5, cold1.1] at tupL
-  rw [afterL, tupL]
-  split_ifs with hpos
-  · exact ⟨Nat.le_max_left _ _, fun _ => Nat.le_max_right _ _⟩
-  · exact ⟨Nat.le_refl _, fun h => absurd h hpos⟩
+    _newState _reopen _established _finState _end _occupied _next _max _acked _unacked
+    retransRun controlRun tailRun _cold1 text
+  exact Nat.le_trans (TcpLayerTopTimersBurstSent.sent_retrans_largest retransRun text)
+    (TcpLayerTopTimersBurstSent.sent_rest_keep controlRun tailRun).largest
 
 end Native
 
@@ -312,240 +126,12 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-open TcpLayerTopTimersBurstSent (sentTupStep tupToConn sentAfterTuple sent_walk_prefix
-  sent_tail_shape)
-open TcpLayerScoreboard (ok_inj bind_ok_inv)
-
 /-! ## `Conn::sent` and `limited_sent`
 
 `Conn::sent_cold` adds a segment's text to `limited_sent` when it spends Limited Transmit credit
-(`scLimited`: credit left, text, at SND.MAX, the flight at or above cwnd) and nothing else in
-`Conn::sent` writes it, so it never falls; the retry block calls `sent_cold` for a segment with
-text when one of `COLD_TX`, `COLD_IW`, `COLD_LIMITED` is set. -/
-
-private theorem satAdd_val (a b : U64) :
-    (core.num.U64.saturating_add a b).val = min (a.val + b.val) U64.max := by
-  unfold core.num.U64.saturating_add UScalar.saturating_add
-  simp only [UScalar.val, BitVec.toNat_ofNat]
-  have hmax : UScalar.max UScalarTy.U64 = U64.max := by scalar_tac
-  rw [hmax]
-  change min U64.max (a.val + b.val) % 2 ^ UScalarTy.U64.numBits = min (a.val + b.val) U64.max
-  have hlt : min U64.max (a.val + b.val) < 2 ^ UScalarTy.U64.numBits := by scalar_tac
-  rw [Nat.mod_eq_of_lt hlt, Nat.min_comm]
-
-/-- The cold tail of `Conn::sent_cold` keeps `limited_sent`. -/
-private theorem coldTail_limited (row row' : conn.Conn B E) (plan : output.Plan)
-    (pm endSeq now : U64)
-    (h : TcpLayerTopTimersEmitSent.sentColdTail iR iM eR eM row plan pm endSeq now = ok row') :
-    row'.incarnation.send_cold.limited_sent = row.incarnation.send_cold.limited_sent := by
-  unfold TcpLayerTopTimersEmitSent.sentColdTail at h
-  obtain ⟨self1, h1, h⟩ := bind_ok_inv h
-  have k1 : self1.incarnation.send_cold = row.incarnation.send_cold := by
-    split at h1
-    · rw [TcpLayerTopTimersEmitSent.sent_zwp_spec] at h1
-      obtain rfl := ok_inj h1
-      split
-      · rfl
-      · dsimp only
-        split <;> rfl
-    · obtain rfl := ok_inj h1; rfl
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨self2, h2, h⟩ := bind_ok_inv h
-  have k2 : self2.incarnation.send_cold = self1.incarnation.send_cold := by
-    split at h2
-    · obtain ⟨hrow, _⟩ := TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM _ _ h2
-      rw [hrow]
-    · obtain rfl := ok_inj h2; rfl
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨sc, hsc, h⟩ := bind_ok_inv h
-  have k3 : sc.limited_sent = self2.incarnation.send_cold.limited_sent := by
-    split at hsc
-    · obtain ⟨_, _, hsc⟩ := bind_ok_inv hsc
-      obtain ⟨_, _, hsc⟩ := bind_ok_inv hsc
-      obtain rfl := ok_inj hsc; rfl
-    · obtain rfl := ok_inj hsc; rfl
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨sc1, hsc1, h⟩ := bind_ok_inv h
-  have k4 : sc1.limited_sent = sc.limited_sent := by
-    split at hsc1
-    · obtain ⟨_, rfl⟩ := TcpLayerTopTimersEmitSent.round_sent_ok hsc1; rfl
-    · obtain rfl := ok_inj hsc1; rfl
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have k5 : row'.incarnation.send_cold.limited_sent = sc1.limited_sent := by
-    split at h
-    · split at h
-      · obtain rfl := ok_inj h; rfl
-      · obtain rfl := ok_inj h; rfl
-    · obtain rfl := ok_inj h; rfl
-  rw [k5, k4, k3, k2, k1]
-
-/-- `Conn::sent_cold` sets `limited_sent` as `scLimited` does. -/
-private theorem sentCold_limited (row row' : conn.Conn B E) (plan : output.Plan)
-    (pm endSeq now : U64) {counted : Bool}
-    (hcnt : TcpEffect.sentColdCounted iR iM eR eM row = ok counted)
-    (h : output.Conn.sent_cold iR iM eR eM row plan pm endSeq now = ok row') :
-    row'.incarnation.send_cold.limited_sent =
-      (TcpLayerTopTimersEmitSent.scLimited row plan pm counted).limited_sent := by
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq iR iM eR eM row plan pm endSeq now hcnt] at h
-  split at h
-  · split at h
-    · obtain rfl := ok_inj h; rfl
-    · exact coldTail_limited iR iM eR eM _ _ _ _ _ _ h
-  · exact coldTail_limited iR iM eR eM _ _ _ _ _ _ h
-
-/-- `scLimited` never lowers `limited_sent`, and a spend adds the text (saturating). -/
-private theorem scLimited_limited (row : conn.Conn B E) (plan : output.Plan) (pm : U64)
-    (counted : Bool) :
-    row.incarnation.send_cold.limited_sent.val ≤
-        (TcpLayerTopTimersEmitSent.scLimited row plan pm counted).limited_sent.val ∧
-      (row.incarnation.send_cold.limited_credit ≠ 0#u8 → 0 < plan.text.val → plan.seq = pm →
-        row.incarnation.congestion.cwnd.val ≤ pm.val - row.incarnation.send.una.val →
-        (TcpLayerTopTimersEmitSent.scLimited row plan pm counted).limited_sent.val =
-          min (row.incarnation.send_cold.limited_sent.val + plan.text.val) U64.max) := by
-  have hb : row.incarnation.send_cold.limited_sent.val ≤ U64.max := by scalar_tac
-  dsimp only [TcpLayerTopTimersEmitSent.scLimited]
-  refine ⟨?_, fun hc ht hs hw => ?_⟩
-  · split
-    · rw [satAdd_val]; omega
-    · exact Nat.le_refl _
-  · have hsub : (core.num.U64.saturating_sub pm row.incarnation.send.una).val =
-        pm.val - row.incarnation.send.una.val := by
-      simp only [core.num.U64.saturating_sub, UScalar.saturating_sub]
-      have ha := pm.hBounds
-      simp only [UScalar.val, BitVec.toNat_ofNat] at *
-      simp only [UScalarTy.numBits] at *
-      omega
-    split
-    · exact satAdd_val _ _
-    · rename_i hn
-      exfalso
-      apply hn
-      simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq]
-      refine ⟨⟨⟨?_, ?_⟩, hs⟩, Or.inl ?_⟩
-      · have : row.incarnation.send_cold.limited_credit.val ≠ 0 := fun h0 =>
-          hc (UScalar.eq_of_val_eq h0)
-        scalar_tac
-      · scalar_tac
-      · have : row.incarnation.congestion.cwnd.val ≤
-            (core.num.U64.saturating_sub pm row.incarnation.send.una).val := by rw [hsub]; exact hw
-        scalar_tac
-
-/-- The retry block of `Conn::sent` on `limited_sent`. -/
-private theorem tup_limited (self5 : conn.Conn B E) (plan : output.Plan)
-    (end1 prev_max now : U64) (tc : Bool) (tup : TcpLayerTopTimersBurstSent.SentTup B E)
-    (run : sentTupStep iR iM eR eM self5 plan end1 prev_max now tc = ok tup) :
-    self5.incarnation.send_cold.limited_sent.val ≤
-        (tupToConn tup).incarnation.send_cold.limited_sent.val ∧
-      (self5.incarnation.send_cold.limited_credit ≠ 0#u8 → 0 < plan.text.val →
-        plan.seq = prev_max →
-        self5.incarnation.congestion.cwnd.val ≤ prev_max.val - self5.incarnation.send.una.val →
-        (self5.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠ 0#u8 →
-        min (self5.incarnation.send_cold.limited_sent.val + plan.text.val) U64.max ≤
-          (tupToConn tup).incarnation.send_cold.limited_sent.val) := by
-  unfold sentTupStep at run
-  split at run
-  · obtain ⟨_, _, run⟩ := bind_ok_inv run
-    obtain ⟨tup2, htup2, run⟩ := bind_ok_inv run
-    have htup2_c : self5.incarnation.send_cold.limited_sent.val ≤
-          (tupToConn tup2).incarnation.send_cold.limited_sent.val ∧
-        (self5.incarnation.send_cold.limited_credit ≠ 0#u8 → 0 < plan.text.val →
-          plan.seq = prev_max →
-          self5.incarnation.congestion.cwnd.val ≤ prev_max.val - self5.incarnation.send.una.val →
-          (self5.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠ 0#u8 →
-          min (self5.incarnation.send_cold.limited_sent.val + plan.text.val) U64.max ≤
-            (tupToConn tup2).incarnation.send_cold.limited_sent.val) := by as_aux_lemma =>
-      split at htup2
-      · obtain ⟨largest, _, htup2⟩ := bind_ok_inv htup2
-        simp only [lift, bind_ok] at htup2
-        obtain ⟨self6_t, hs6_t, htup2⟩ := bind_ok_inv htup2
-        obtain ⟨⟨_, _⟩, _, htup2⟩ := bind_ok_inv htup2; simp only [uncurry_apply_pair] at htup2
-        obtain rfl := ok_inj htup2
-        dsimp only [tupToConn]
-        split at hs6_t
-        · rename_i hmask
-          obtain ⟨counted, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted iR iM eR eM hs6_t
-          rw [sentCold_limited iR iM eR eM _ _ _ _ _ _ hcnt hs6_t]
-          have sc := scLimited_limited
-            { self5 with incarnation.send_cold.largest_flight_segment := largest } plan prev_max counted
-          exact ⟨sc.1, fun hc ht hs hw _ => Nat.le_of_eq (sc.2 hc ht hs hw).symm⟩
-        · rename_i hmask
-          obtain rfl := ok_inj hs6_t
-          exact ⟨Nat.le_refl _, fun _ _ _ _ hm => absurd (bne_iff_ne.mpr hm) hmask⟩
-      · rename_i hnpos
-        have hnpos' : ¬ 0 < plan.text.val := by
-          simpa [TcpLayerTopTimersTickRow.uscalar_gt_iff] using hnpos
-        obtain rfl := ok_inj htup2
-        exact ⟨Nat.le_refl _, fun _ ht => absurd ht hnpos'⟩
-    have hcold : (tupToConn tup).incarnation.send_cold =
-        (tupToConn tup2).incarnation.send_cold := by as_aux_lemma =>
-      rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
-      simp only [uncurry_apply_pair] at run
-      obtain ⟨⟨_, _, _, _, _⟩, _, run⟩ := bind_ok_inv run; simp only [uncurry_apply_pair] at run
-      obtain rfl := ok_inj run
-      dsimp only [tupToConn]
-    rw [hcold]
-    exact htup2_c
-  · rename_i hno
-    have hnpos : ¬ 0 < plan.text.val := fun hp =>
-      hno (by simp [TcpLayerTopTimersTickRow.uscalar_gt_iff, hp])
-    obtain rfl := ok_inj run
-    exact ⟨Nat.le_refl _, fun _ ht => absurd ht hnpos⟩
-
-/-- The steps of `Conn::sent` after the retry block never lower `limited_sent`. -/
-private theorem after_tuple_limited (before sent : conn.Conn B E) (plan : output.Plan)
-    (synFin : U8) (prevMax endSeq now : U64) (idle timerChanged : Bool)
-    (remainder : sentAfterTuple iR iM eR eM before plan synFin prevMax endSeq now idle
-      timerChanged = ok sent) :
-    before.incarnation.send_cold.limited_sent.val ≤
-      sent.incarnation.send_cold.limited_sent.val := by
-  unfold sentAfterTuple at remainder
-  obtain ⟨coldRow, coldRun, tail⟩ := bind_ok_inv remainder
-  have coldKept : before.incarnation.send_cold.limited_sent.val ≤
-      coldRow.incarnation.send_cold.limited_sent.val := by
-    split at coldRun
-    · split at coldRun
-      · split at coldRun
-        · obtain ⟨counted, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted iR iM eR eM coldRun
-          rw [sentCold_limited iR iM eR eM _ _ _ _ _ _ hcnt coldRun]
-          exact (scLimited_limited before plan prevMax counted).1
-        · obtain rfl := ok_inj coldRun; exact Nat.le_refl _
-      · obtain rfl := ok_inj coldRun; exact Nat.le_refl _
-    · obtain rfl := ok_inj coldRun; exact Nat.le_refl _
-  obtain ⟨unsent, _, tail⟩ := bind_ok_inv tail
-  obtain ⟨⟨persist, tc2⟩, _, tail⟩ := bind_ok_inv tail
-  simp only [uncurry_apply_pair] at tail
-  obtain ⟨self6, idleRun, tail⟩ := bind_ok_inv tail
-  obtain ⟨self7, settleRun, tail⟩ := bind_ok_inv tail
-  obtain ⟨⟨self8, more⟩, queuedRun, tail⟩ := bind_ok_inv tail
-  simp only [uncurry_apply_pair] at tail
-  have tailShape := sent_tail_shape self6 self7 self8 sent tc2 more unsent settleRun queuedRun tail
-  let beforeIdle := { coldRow with incarnation.timers.persist := persist }
-  have idleRun' : (if idle then alive.Conn.arm_idle iR iM eR eM beforeIdle else ok beforeIdle) =
-      ok self6 := idleRun
-  have idleKept : self6.incarnation.send_cold = coldRow.incarnation.send_cold := by
-    cases idle with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at idleRun'
-      obtain rfl := ok_inj idleRun'
-      rfl
-    | true =>
-      simp only [↓reduceIte] at idleRun'
-      obtain ⟨_, _, _, _, executed, _⟩ :=
-        TcpLayerTopHandshakeConnSpecs.arm_idle_spec iR iM eR eM beforeIdle
-      rw [idleRun'] at executed
-      obtain rfl := ok_inj executed
-      rfl
-  have sentCold : sent.incarnation.send_cold = coldRow.incarnation.send_cold := by
-    rw [tailShape.1, tailShape.2.1]
-    exact idleKept
-  rw [sentCold]
-  exact coldKept
+(`limited_run_spends`: credit left, text, at SND.MAX, the flight at or above cwnd) and nothing
+else in `Conn::sent` writes it, so it never falls; the retry block calls `sent_cold` for a segment
+with text when one of `COLD_TX`, `COLD_IW`, `COLD_LIMITED` is set. -/
 
 /-- **`Conn::sent` and `limited_sent`**: it does not fall, and a segment with text at SND.MAX
 that spends Limited Transmit credit (credit left, the flight at or above cwnd, a cold bit set)
@@ -560,36 +146,47 @@ theorem sent_limited (now : U64) (old sent : conn.Conn B E) (built : output.Buil
         (old.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠ 0#u8 →
         min (old.incarnation.send_cold.limited_sent.val + built.plan.text.val) U64.max ≤
           sent.incarnation.send_cold.limited_sent.val) := by
+  refine ⟨(TcpLayerTopTimersBurstSent.sent_keep iR iM eR eM now old sent built run).limited, ?_⟩
   apply TcpLayerTopTimersBurstSent.sent_walk_prefix_karn iR iM eR eM now old sent built run
-  intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
+  intro self1 self2 self3 self4 self5 self6 self7 idle tc1 tc2 end1 next1 max1
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
-    _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
-    remainder cold1 _karn _keep cwnd45
+    _newState _reopen _established _finState _end _occupied _next _max _acked _unacked
+    retransRun controlRun tailRun cold1 _karn _keep cwnd45
+    credit text new full cold
   have cold5 : self5.incarnation.send_cold = { self1.incarnation.send_cold with
       first_syn_ack := self5.incarnation.send_cold.first_syn_ack } := by
     rw [shape5, shape4, shape3, shape2]
-  have cwnd5 : self5.incarnation.congestion.cwnd.val ≤ self1.incarnation.congestion.cwnd.val := by
-    exact Nat.le_trans cwnd45 (by rw [shape4, shape3, shape2])
-  have cwndOld : self5.incarnation.congestion.cwnd.val ≤ old.incarnation.congestion.cwnd.val := by
+  have cwnd5 : self5.incarnation.congestion.cwnd.val ≤ old.incarnation.congestion.cwnd.val := by
     rw [← cold1.2.2.2]
-    exact cwnd5
+    exact Nat.le_trans cwnd45 (by rw [shape4, shape3, shape2])
   have mask5 : self5.incarnation.cold_mask = old.incarnation.cold_mask := by
     rw [shape5, shape4, shape3, shape2, shape1]
   have una5 : self5.incarnation.send.una = old.incarnation.send.una := by
     rw [shape5, shape4, shape3, shape2, shape1]
-  obtain ⟨tupMono, tupSpend⟩ := tup_limited iR iM eR eM self5 built.plan end1 old.incarnation.send.max
-    now tc1 tuple tupleRun
-  have afterL := after_tuple_limited iR iM eR eM _ sent built.plan _ _ _ _ _ _ remainder
-  have sent5 : self5.incarnation.send_cold.limited_sent =
-      self1.incarnation.send_cold.limited_sent := congrArg (·.limited_sent) cold5
+  have sent5 : self5.incarnation.send_cold.limited_sent = old.incarnation.send_cold.limited_sent :=
+    (congrArg (·.limited_sent) cold5).trans cold1.2.1
   have credit5 : self5.incarnation.send_cold.limited_credit =
-      self1.incarnation.send_cold.limited_credit := congrArg (·.limited_credit) cold5
-  rw [sent5] at tupMono tupSpend
-  rw [credit5] at tupSpend
-  rw [cold1.2.1] at tupMono
-  rw [cold1.2.1, cold1.2.2.1, mask5, una5] at tupSpend
-  exact ⟨Nat.le_trans tupMono afterL,
-    fun hc ht hs hw hm => Nat.le_trans (tupSpend hc ht hs (Nat.le_trans cwndOld hw) hm) afterL⟩
+      old.incarnation.send_cold.limited_credit :=
+    (congrArg (·.limited_credit) cold5).trans cold1.2.2.1
+  refine Nat.le_trans ?_ (TcpLayerTopTimersBurstSent.sent_rest_keep controlRun tailRun).limited
+  have waits : built.plan.text > 0#u64 := (UScalar.lt_equiv _ _).mpr text
+  cases retransRun with
+  | skip none =>
+    have needs := (TcpEffect.sentNeedsRetrans_iff old self5 built.plan end1).mpr (.inl waits)
+    rw [none] at needs
+    cases needs
+  | empty _ noText _ => exact absurd waits noText
+  | text_hot _ _ _ hot => exact absurd (mask5 ▸ hot) cold
+  | text_cold _ _ _ _ ran =>
+    have spent := TcpLayerTopTimersBurstSent.limited_run_spends
+      (TcpLayerTopTimersBurstSent.sent_cold_limited ran) (credit5.trans_ne credit) text new
+      (by
+        change self5.incarnation.congestion.cwnd.val ≤ _ - self5.incarnation.send.una.val
+        rw [una5]
+        exact Nat.le_trans cwnd5 full)
+    change _ = min (self5.incarnation.send_cold.limited_sent.val + _) _ at spent
+    rw [sent5] at spent
+    exact Nat.le_of_eq spent.symm
 
 end LimitedNative
 

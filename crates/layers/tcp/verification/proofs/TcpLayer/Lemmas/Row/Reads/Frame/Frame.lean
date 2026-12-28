@@ -97,7 +97,8 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
     have kour : ∀ (B E : Type) (r : conn.Conn B E), OurSynIss r inc.proto → OurSynIss r inc'.proto :=
       hk .ourSyn (by decide)
     have enext : row'.send.next = row.send.next := hs .sendNext (by decide)
-    exact synSent_of_same h (fun h0 => by rw [hx .limitedCredit (by decide)]; exact h0)
+    exact synSent_of_same
+      h (fun h0 => by rw [hx .limitedCredit (by decide)]; exact h0)
       (fun h0 => by rw [eiss, emax, enext, econg]; exact h0)
       (hs .state (by decide)) (hs .timersAck (by decide))
       (hs .recvUnack (by decide)) (hs .recvColdUrgent (by decide)).1 (hs .recvNext (by decide))
@@ -300,7 +301,6 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
       (hx .resend (by decide)) (hx .timerResent (by decide)).1 (hx .timerResent (by decide)).2
   case cwnd_floor =>
     exact cwndFloor_of_same h (hs .state (by decide)) (hs .congestion (by decide))
-      (hs .sendUna (by decide)) (hs .sendIss (by decide)) (hx .probeAt (by decide))
   case first_syn_ack =>
     have st : row'.state = row.state := hs .state (by decide)
     have euna : row'.send.una = row.send.una := hs .sendUna (by decide)

@@ -247,17 +247,6 @@ namespace TcpLayerTopInv
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-/-- Under the hold, the retransmission timer that ends it is armed or the
-clock is near its limit. -/
-theorem QueuedTimerArmed.held_retransmit {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U64}
-    (armed : QueuedTimerArmed row) (holdClock : EcnHoldClock row clock)
-    (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait) :
-    row.timers.persist ≠ seq.FAR ∨ row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val / 2 ≤ clock.val :=
-  Or.imp_right (fun held => by
-    by_cases far : row.timers.retransmit = seq.FAR
-    · exact Or.inr ((holdClock four live held).1 far)
-    · exact Or.inl far) armed
-
 /-! ## Group 4 (`CleanAt`) & `HostWakeEq` -/
 
 variable {M Bf Rn Rw Ow : Type}

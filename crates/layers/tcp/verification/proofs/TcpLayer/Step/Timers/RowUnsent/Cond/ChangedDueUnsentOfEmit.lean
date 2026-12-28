@@ -108,6 +108,17 @@ theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
     syn_recv_listen_carried := fun a b => by
       rw [hlog]; exact hm.syn_recv_listen_carried a b }
 
+/-- A refusal moves SND.NXT only within what is outstanding, so the row probes as before. -/
+private theorem probing_unsentAfterSent {B E : Type} {occ : Bool} {after : conn.Conn B E}
+    (bounds : after.send.una.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val) :
+    TcpEffect.probing (unsentAfterSent occ after) = TcpEffect.probing after := by
+  by_cases flat : after.send.max = after.send.una
+  · have moved := unsentAfterSent_next_bounds (occ := occ) after bounds.2
+    have same := congrArg UScalar.val flat
+    have next : (unsentAfterSent occ after).send.next = after.send.next := UScalar.eq_of_val_eq (by omega)
+    exact TcpEffect.probing_congr rfl rfl rfl rfl next rfl rfl
+  · exact (TcpEffect.probing_of_max_ne (row := unsentAfterSent occ after) flat).trans (TcpEffect.probing_of_max_ne flat).symm
+
 /-- Transfer `RowMatchesInc` from `Layer.emit`'s `(after, emitCallsEvs .. emitAuxNil)`
 to `Layer.unsent`'s `(row', [CallsEv.unsentSeg ..])`. -/
 theorem rowMatchesInc_unsent_of_emit {Bf Rn : Type} {occ : Bool}
@@ -133,9 +144,11 @@ theorem rowMatchesInc_unsent_of_emit {Bf Rn : Type} {occ : Bool}
     (fun p away => part_same_unsentAfterSent after p (fun next => away (next ▸ List.mem_singleton_self _)))
     ?_
   intro f hit
-  have readsNext : f = Fld.owed_sync := by
-    cases f <;> first | rfl | cases hit
-  subst f
+  have readsNext : f = Fld.owed_sync ∨ f = Fld.window_probe_sync := by
+    cases f <;> first | exact .inl rfl | exact .inr rfl | cases hit
+  rcases readsNext with rfl | rfl
+  swap
+  · exact hm.window_probe_sync.row_frame (fun four up => ⟨four, up⟩) rfl (probing_unsentAfterSent bounds)
   intro four r member
   rcases hm.owed_sync four r member with ack | ⟨rfl, owed, nextMax, rest⟩ | ⟨rfl, nextIss⟩
   · exact Or.inl ack
@@ -237,15 +250,19 @@ theorem changedRows_unsent_of_emit {occ : Bool}
 /-- A refusal leaves the user timeout deadline: a refused segment that occupied sequence
 space was a transmission, so SND.NXT is past SND.UNA before and after it. -/
 theorem userTimeoutDeadline_unsent {B E : Type} {occ : Bool} (after : conn.Conn B E)
-    (nextMax : after.send.next.val ≤ after.send.max.val)
+    (bounds : after.send.una.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val)
     (past : TcpEffect.halfOpenPassive after = true → occ = true → after.send.una.val < after.send.next.val) :
     userTimeoutDeadline (unsentAfterSent occ after) = userTimeoutDeadline after := by
   have passive : TcpEffect.halfOpenPassive (unsentAfterSent occ after) =
       TcpEffect.halfOpenPassive after := rfl
   have until_ : TcpEffect.resendUntil (unsentAfterSent occ after) = TcpEffect.resendUntil after :=
     TcpEffect.resendUntil_congr rfl rfl
+  have answered : TcpEffect.resendAnswered (unsentAfterSent occ after) = TcpEffect.resendAnswered after :=
+    TcpEffect.resendAnswered_congr rfl rfl rfl
+  have held : TcpEffect.undelivered (unsentAfterSent occ after) = TcpEffect.undelivered after :=
+    TcpEffect.undelivered_congr rfl rfl rfl rfl
   unfold userTimeoutDeadline
-  rw [passive, until_]
+  rw [passive, until_, answered, held, probing_unsentAfterSent bounds]
   by_cases half : TcpEffect.halfOpenPassive after = true
   · have left : TcpEffect.resendLeft (unsentAfterSent occ after) = TcpEffect.resendLeft after := by
       cases occupied : occ with
@@ -254,13 +271,21 @@ theorem userTimeoutDeadline_unsent {B E : Type} {occ : Bool} (after : conn.Conn 
         have before : after.incarnation.send.next > after.incarnation.send.una := past half occupied
         have later : (unsentAfterSent true after).incarnation.send.next >
             (unsentAfterSent true after).incarnation.send.una :=
-          (past half occupied).trans_le (unsentAfterSent_next_bounds (occ := true) after nextMax).1
+          (past half occupied).trans_le (unsentAfterSent_next_bounds (occ := true) after bounds.2).1
         unfold TcpEffect.resendLeft
         rw [decide_eq_true before, decide_eq_true later, Bool.true_or, Bool.true_or]
     rw [left]
     rfl
   · simp only [half, Bool.false_eq_true, ↓reduceIte]
     rfl
+
+/-- A refusal leaves the keep-alive deadline. -/
+private theorem keepAliveDeadline_unsent {B E : Type} {occ : Bool} {after : conn.Conn B E}
+    (bounds : after.send.una.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val) :
+    keepAliveDeadline (unsentAfterSent occ after) = keepAliveDeadline after := by
+  unfold keepAliveDeadline
+  rw [probing_unsentAfterSent bounds]
+  rfl
 
 /-- Transfer `ChangedNotBefore` from `(s_emit, after, evs_emit)` to `(s'', row', [ev_unsent])`. -/
 theorem changedNotBefore_unsent_of_emit {occ : Bool}
@@ -311,8 +336,11 @@ theorem changedNotBefore_unsent_of_emit {occ : Bool}
       idle_positive_and_eligible := hCNB.idle_positive_and_eligible
       idle_deadlines_exact := by
         obtain ⟨e1, e2, e3, e4, e5⟩ := hCNB.idle_deadlines_exact
-        refine ⟨e1, e2, e3, fun on => ⟨(e4 on).1, (e4 on).2.trans ?_⟩, e5⟩
-        refine (userTimeoutDeadline_unsent after wf.next_le_max fun half occupied => ?_).symm
+        have bounds := And.intro wf.una_le_next wf.next_le_max
+        refine ⟨e1, e2, e3, fun on => ⟨(e4 on).1.trans (keepAliveDeadline_unsent bounds).symm, (e4 on).2.trans ?_⟩,
+          e5.frame rfl rfl rfl rfl rfl rfl rfl le_rfl
+            (ready := fun kept ⟨eligible, idle, off⟩ => kept ⟨eligible, idle, (probing_unsentAfterSent bounds).symm.trans off⟩)⟩
+        refine (userTimeoutDeadline_unsent after bounds fun half occupied => ?_).symm
         have state : after.state = .SynReceived := ((TcpEffect.halfOpenPassive_iff after).mp half).1
         have unaIss := (hCR.syn_una_iss_sync hft).1 (.inr state)
         refine Nat.lt_of_le_of_ne wf.una_le_next fun same => ?_
@@ -396,27 +424,10 @@ theorem changedDue_unsent_of_emit {occ : Bool}
       unacked_rto_armed := fun t0 _ => by rw [hclk_eq]; exact hCDue.unacked_rto_armed t0 hact_emit
       unacked_retransmit_armed := fun _ hlt => by
         rw [hclk_eq]; exact hCDue.unacked_retransmit_armed hact_emit hlt
-      zwp_armed := fun b _ window buffer => by
-        rw [hclk_eq]
-        refine ⟨?_, ?_⟩
-        · intro unaEq
-          have newEq : after.send.una.val = (unsentAfterSent occ after).send.next.val :=
-            congrArg UScalar.val unaEq
-          rw [persist_of_no_progress newEq.ge]
-          apply (hCDue.zwp_armed b hact_emit window buffer).1
-          apply UScalar.eq_of_val_eq
-          exact Nat.le_antisymm unaNext (nextBounds.1.trans_eq newEq.symm)
-        · intro starts
-          have outstanding : after.send.una.val < after.send.max.val :=
-            Nat.lt_of_lt_of_le starts nextBounds.2
-          have first := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm_emit hft issUna
-            (Nat.le_of_lt outstanding) (span_of_room flight)
-          rw [ite_eq_left outstanding] at first
-          exact (hCDue.unacked_rto_armed _ hact_emit first).2
       window_waits := fun _ => by
-        rcases persist with kept | ⟨_, advanced⟩
-        · exact (hCDue.window_waits hact_emit).of_frame id (persist := .inl kept)
-        · exact .of_flight hrm_emit hft (hCR.slot_wf.connected hft) (advanced.trans_le nextBounds.2)
+        rcases persist with kept | ⟨off, advanced⟩
+        · exact (hCDue.window_waits hact_emit).of_frame id (persist := .inl kept) (opening := fun opens => ⟨opens, .inl kept⟩)
+        · exact .of_flight hrm_emit hft (hCR.slot_wf.connected hft) (advanced.trans_le nextBounds.2) fun _ => off
       fin_queued_progress := fun _ queued => by
         rw [hclk_eq]
         rcases persist with kept | ⟨_, advanced⟩

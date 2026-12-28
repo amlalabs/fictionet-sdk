@@ -1,11 +1,12 @@
 import FictionetLayerTcp.Groups.output_Conn_resume_wait
+import TcpLayer.Effect.Output.FinGoes
 import TcpLayer.Effect.Output.WaitFrom
 
 /-! # `Conn::resume_wait`, the one place proofs read it
 
 A pull finds what has waited for the window since before it. Behind a closed
-window it waits since `una_since`; text the layer below put off that no longer
-fits the window waits since `retry_since`. The persist timer then runs out no
+window it waits since `una_since`; what the layer below put off, and no longer
+fits an open window, waits since `retry_since`. The persist timer then runs out no
 later than its time after that (`waitedFrom`). Any other row stays as it was.
 
 `resume_wait_effect` states a run as `ResumeWaitRun`; `ResumeWaitRun.sooner`
@@ -23,47 +24,51 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- The layer below put a first segment off, and text is still unsent. -/
-def textPutOff (self : conn.Conn B E) : Bool :=
-  match self.incarnation.retrans.first_handoff with
-  | .None => false
-  | .Deferred => decide (unsentOf self > 0#u64)
+/-- Since when what was put off, and no longer fits, has waited for the window. -/
+def heldSince (self : conn.Conn B E) : U64 :=
+  if self.incarnation.send.window = 0#u64 then self.incarnation.retrans.una_since
+  else self.incarnation.retrans.retry_since
 
 /-- What a run of `resume_wait` answers. -/
 inductive ResumeWaitRun (self : conn.Conn B E) : conn.Conn B E → Prop
-  /-- The window is closed. -/
-  | closed (window : self.incarnation.send.window = 0#u64) :
+  /-- The window is closed, and nothing was put off. -/
+  | closed (window : self.incarnation.send.window = 0#u64)
+      (none_ : self.incarnation.retrans.first_handoff = .None) :
       ResumeWaitRun self (waitedFrom self self.incarnation.retrans.una_since)
-  /-- The window is open, and no text was put off. -/
-  | nothing (window : self.incarnation.send.window ≠ 0#u64) (none_ : textPutOff self = false) :
-      ResumeWaitRun self self
-  /-- Text was put off, and some of it still fits the window. -/
-  | fits {mss count : U64} (window : self.incarnation.send.window ≠ 0#u64) (put_off : textPutOff self = true)
+  /-- The window is open, and nothing was put off. -/
+  | nothing (window : self.incarnation.send.window ≠ 0#u64)
+      (none_ : self.incarnation.retrans.first_handoff = .None) : ResumeWaitRun self self
+  /-- A segment was put off, and text or the FIN still fits the window. -/
+  | fits {mss count : U64} (put_off : self.incarnation.retrans.first_handoff = .Deferred)
       (mss_ok : output.Conn.data_mss iR iM eR eM self = ok mss)
       (count_ok : output.Conn.sendable_unsent iR iM eR eM self (unsentOf self) mss = ok count)
-      (some_ : count ≠ 0#u64) : ResumeWaitRun self self
-  /-- Text was put off, and none of it fits the window now. -/
-  | held {mss : U64} (window : self.incarnation.send.window ≠ 0#u64) (put_off : textPutOff self = true)
+      (some_ : count = 0#u64 → finGoesValue self 0#u64 (unsentOf self) = true) : ResumeWaitRun self self
+  /-- A segment was put off, and nothing fits the window now. -/
+  | held {mss : U64} (put_off : self.incarnation.retrans.first_handoff = .Deferred)
       (mss_ok : output.Conn.data_mss iR iM eR eM self = ok mss)
-      (count_ok : output.Conn.sendable_unsent iR iM eR eM self (unsentOf self) mss = ok 0#u64) :
-      ResumeWaitRun self (waitedFrom self self.incarnation.retrans.retry_since)
+      (count_ok : output.Conn.sendable_unsent iR iM eR eM self (unsentOf self) mss = ok 0#u64)
+      (no_fin : finGoesValue self 0#u64 (unsentOf self) = false) :
+      ResumeWaitRun self (waitedFrom self (heldSince self))
 
-/-- `resume_wait` with the answers of `unsent` and `wait_from`, which always answer. -/
+/-- `resume_wait` with the answers of the calls that always answer. -/
 private theorem resume_wait_eq (self : conn.Conn B E) :
     output.Conn.resume_wait iR iM eR eM self =
-      if self.incarnation.send.window = 0#u64 then ok (waitedFrom self self.incarnation.retrans.una_since)
-      else if textPutOff self then do
+      match self.incarnation.retrans.first_handoff with
+      | .None =>
+        if self.incarnation.send.window = 0#u64 then ok (waitedFrom self self.incarnation.retrans.una_since)
+        else ok self
+      | .Deferred => (do
         let mss ← output.Conn.data_mss iR iM eR eM self
         let count ← output.Conn.sendable_unsent iR iM eR eM self (unsentOf self) mss
-        if count = 0#u64 then ok (waitedFrom self self.incarnation.retrans.retry_since) else ok self
-      else ok self := by
-  unfold output.Conn.resume_wait textPutOff
-  split
-  · exact wait_from_eq iR iM eR eM self _
+        if count = 0#u64 then
+          if finGoesValue self 0#u64 (unsentOf self) then ok self else ok (waitedFrom self (heldSince self))
+        else ok self) := by
+  unfold output.Conn.resume_wait heldSince
   cases handoff : self.incarnation.retrans.first_handoff <;>
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, decide_eq_true_eq, ↓reduceIte] <;>
-    rw [← handoff]
-  simp only [conn.Conn.unsent_eq, wait_from_eq, bind_ok]
+    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] <;>
+    rw [← handoff] <;>
+    simp only [conn.Conn.unsent_eq, fin_goes_eq, wait_from_eq, bind_ok]
+  by_cases window : self.incarnation.send.window = 0#u64 <;> simp only [window, ↓reduceIte]
 
 /-- The effect lemma of `resume_wait`, the only proof that unfolds it. -/
 theorem resume_wait_effect (self out : conn.Conn B E) :
@@ -72,40 +77,44 @@ theorem resume_wait_effect (self out : conn.Conn B E) :
   constructor
   · intro run
     split at run
-    case isTrue window => exact Library.ok_inj run ▸ .closed window
-    rename_i window
-    split at run
-    case isFalse none_ => exact Library.ok_inj run ▸ .nothing window (Bool.eq_false_of_not_eq_true none_)
-    rename_i put_off
-    obtain ⟨mss, mss_ok, run⟩ := Library.bind_ok_inv run
-    obtain ⟨count, count_ok, run⟩ := Library.bind_ok_inv run
-    split at run
-    case isTrue none_ => exact Library.ok_inj run ▸ .held window put_off mss_ok (none_ ▸ count_ok)
-    case isFalse some_ => exact Library.ok_inj run ▸ .fits window put_off mss_ok count_ok some_
-  · intro run
-    cases run with
-    | closed window => simp only [window, ↓reduceIte]
-    | nothing window none_ => simp only [window, none_, Bool.false_eq_true, ↓reduceIte]
-    | fits window put_off mss_ok count_ok some_ =>
-      simp only [window, put_off, mss_ok, count_ok, some_, bind_ok, ↓reduceIte]
-    | held window put_off mss_ok count_ok => simp only [window, put_off, mss_ok, count_ok, bind_ok, ↓reduceIte]
+    · split at run
+      · exact Library.ok_inj run ▸ .closed ‹_› ‹_›
+      · exact Library.ok_inj run ▸ .nothing ‹_› ‹_›
+    · obtain ⟨mss, mss_ok, run⟩ := Library.bind_ok_inv run
+      obtain ⟨count, count_ok, run⟩ := Library.bind_ok_inv run
+      split at run
+      · next none_ =>
+        split at run
+        · next fin => exact Library.ok_inj run ▸ .fits ‹_› mss_ok count_ok fun _ => fin
+        · next fin =>
+          exact Library.ok_inj run ▸ .held ‹_› mss_ok (none_ ▸ count_ok) (Bool.eq_false_of_not_eq_true fin)
+      · next some_ => exact Library.ok_inj run ▸ .fits ‹_› mss_ok count_ok fun none_ => absurd none_ some_
+  · rintro (⟨window, none_⟩ | ⟨window, none_⟩ | ⟨put_off, mss_ok, count_ok, some_⟩ |
+      ⟨put_off, mss_ok, count_ok, no_fin⟩)
+    · simp only [none_, window, ↓reduceIte]
+    · simp only [none_, window, ↓reduceIte]
+    · simp only [put_off, mss_ok, count_ok, bind_ok]
+      split
+      · next none_ => simp only [some_ none_, ↓reduceIte]
+      · rfl
+    · simp only [put_off, mss_ok, count_ok, no_fin, bind_ok, Bool.false_eq_true, ↓reduceIte]
 
 variable {iR iM eR eM}
 
-/-- `resume_wait` answers, if the two calls it makes on text put off do. -/
+/-- `resume_wait` answers, if the two calls it makes on a segment put off do. -/
 theorem resume_wait_answers {self : conn.Conn B E}
-    (fits : self.incarnation.send.window ≠ 0#u64 → textPutOff self = true →
+    (fits : self.incarnation.retrans.first_handoff = .Deferred →
       ∃ mss count, output.Conn.data_mss iR iM eR eM self = ok mss ∧
         output.Conn.sendable_unsent iR iM eR eM self (unsentOf self) mss = ok count) :
     ∃ out, output.Conn.resume_wait iR iM eR eM self = ok out := by
   rw [resume_wait_eq]
   split
-  · exact ⟨_, rfl⟩
-  split
-  · obtain ⟨mss, count, mss_ok, count_ok⟩ := fits ‹_› ‹_›
+  · split <;> exact ⟨_, rfl⟩
+  · obtain ⟨mss, count, mss_ok, count_ok⟩ := fits ‹_›
     rw [mss_ok, bind_ok, count_ok, bind_ok]
-    split <;> exact ⟨_, rfl⟩
-  · exact ⟨_, rfl⟩
+    split
+    · split <;> exact ⟨_, rfl⟩
+    · exact ⟨_, rfl⟩
 
 /-- A run of `resume_wait` changes nothing but the persist timer, to an earlier time, and the wake time. -/
 theorem ResumeWaitRun.sooner {self out : conn.Conn B E} (run : ResumeWaitRun iR iM eR eM self out) :

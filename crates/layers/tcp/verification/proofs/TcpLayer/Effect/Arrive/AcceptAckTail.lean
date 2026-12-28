@@ -31,6 +31,9 @@ structure TailWrites where
   resend : conn.Resend
   cold_mask : U8
   probe_answered : conn.Answered
+  probe_seen : Bool
+  probe_ms : U64
+  probe_owed : conn.Probe
   una_since : U64
   retry_since : U64
   probe_since : U64
@@ -59,7 +62,8 @@ def TailWrites.on (writes : TailWrites) (row : conn.Conn B E) : conn.Conn B E :=
       retrans := { row.incarnation.retrans with
         una_since := writes.una_since, retry_since := writes.retry_since
         probe_since := writes.probe_since, retransmissions := writes.retransmissions
-        r1_advised := writes.r1_advised }
+        r1_advised := writes.r1_advised, probe_seen := writes.probe_seen, probe_ms := writes.probe_ms
+        probe_owed := writes.probe_owed }
       timers := writes.timers
       has_rx_ack_window := writes.has_rx_ack_window, last_rx_ack_window := writes.last_rx_ack_window
       keep_alive_at := writes.keep_alive_at, user_timeout_at := writes.user_timeout_at } }
@@ -75,6 +79,9 @@ def TailWrites.of (row : conn.Conn B E) : TailWrites where
   resend := row.incarnation.resend
   cold_mask := row.incarnation.cold_mask
   probe_answered := row.incarnation.probe_answered
+  probe_seen := row.incarnation.retrans.probe_seen
+  probe_ms := row.incarnation.retrans.probe_ms
+  probe_owed := row.incarnation.retrans.probe_owed
   una_since := row.incarnation.retrans.una_since
   retry_since := row.incarnation.retrans.retry_since
   probe_since := row.incarnation.retrans.probe_since
@@ -107,7 +114,11 @@ private theorem zwp_acked_tail {row later : conn.Conn B E}
     (run : alive.Conn.zwp_acked iR iM eR eM row = ok later) : TailStep row later := by
   cases (zwp_acked_effect iR iM eR eM row later).mp run with
   | beforeSyn _ refresh => exact .trans (mid := zwpAckedBeforeSyn row) ⟨rfl, rfl⟩ (refresh_tail refresh)
-  | afterSyn _ refresh => exact .trans (mid := zwpAckedAfterSyn row) ⟨rfl, rfl⟩ (refresh_tail refresh)
+  | afterSyn _ refresh =>
+    refine .trans (mid := zwpAckedAfterSyn row) ⟨rfl, ?_⟩ (refresh_tail refresh)
+    unfold zwpAckedAfterSyn
+    dsimp only
+    split <;> rfl
 
 private theorem record_window_tail {row later : conn.Conn B E} {position ack window : U64}
     (run : arrive.Conn.record_window iR iM eR eM row position ack window = ok later) :
@@ -120,10 +131,10 @@ private theorem record_window_tail {row later : conn.Conn B E} {position ack win
 private theorem window_tail (row : conn.Conn B E) (window : U64) :
     TailStep row (takeWindowWithWindow row window) := ⟨rfl, rfl⟩
 
-private theorem closed_since_tail (before taken : conn.Conn B E) :
-    TailStep taken (closedSince before taken) := by
+private theorem closed_since_tail (una ack : U64) (before taken : conn.Conn B E) :
+    TailStep taken (closedSince una ack before taken) := by
   unfold closedSince
-  exact ⟨rfl, rfl⟩
+  split <;> exact ⟨rfl, rfl⟩
 
 /-- Starting the wait for the window writes only `TailWrites`. -/
 theorem waited_tail (row : conn.Conn B E) : TailStep row (waitedRow row) := by
@@ -144,7 +155,7 @@ private theorem take_window_tail {row later : conn.Conn B E} {position una ack w
     | shrunk_zero update _ _ _ zwp =>
       exact ((record_window_tail update).trans (window_tail _ _)).trans (zwp_acked_tail zwp)
     | shrunk_nonzero update => exact (record_window_tail update).trans (window_tail _ _)
-  exact (first.trans (closed_since_tail row taken)).trans (waited_tail _)
+  exact (first.trans (closed_since_tail _ _ row taken)).trans (waited_tail _)
 
 /-- The window update writes only `TailWrites`. -/
 theorem TailStep.of_window {before entered windowed : conn.Conn B E} {seg : arrive.Seg} {ack offered : U64}

@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.Next
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Due.Ecn
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
+import TcpLayer.Lemmas.Frame.WindowProbesKept
 import TcpLayer.Lemmas.Data.General.Proc.Evs
 import TcpLayer.Lemmas.Data.Proc.RetransObs.RetransObsSnocReceived
 import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
@@ -10,6 +11,7 @@ import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Lemmas.Sack.Newest
+import TcpLayer.Lemmas.Log.KeepAliveNoSegment
 import TcpLayer.Lemmas.Log.ReleasedIn
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -38,7 +40,7 @@ namespace TcpLayerSizeRefusal
 def sizeObservers : List TcpLayerTopFrame.Obs :=
   [.ackSince, .names, .obl, .pathRoom, .bytesSent, .phase, .owed, .syns,
     .stateFlags, .rxProc, .pfx, .settingsRead, .rcv, .sentAcks, .ts, .snd, .ackAllowance,
-    .live, .streams, .rto, .calls, .released, .awaits, .listenCarried, .alive, .stall, .probeLatch,
+    .live, .streams, .rto, .calls, .released, .awaits, .listenCarried, .alive, .stall, .windowProbes,
     .newest]
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -335,15 +337,17 @@ theorem size_observers_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp M Bf R
       inc.agreed suffix inc.log (started rfl) quietListen
   · simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf]
     rw [protocolRead, agreementRead]
+    have noSegment : ∀ entry ∈ suffix, TcpLayerTopLogKeepAlive.NoSegment entry :=
+      fun entry member => ⟨(quietStall entry member).1.1, (quietStall entry member).1.2.1⟩
     refine ⟨?_, ?_, TcpLayerTopTimersUserTimeout.probesAnswered_snoc_nonTxRx _ _ _
       (fun _ impossible => by dsimp only [pathEvent] at impossible; cases impossible)
       (fun _ impossible => by dsimp only [pathEvent] at impossible; cases impossible)⟩
-    · unfold keepAlivesUnanswered
-      rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
-      rfl
-    · unfold lastKeepAliveTime
-      rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
-      rfl
+    · rw [entriesRead]
+      exact TcpLayerTopLogKeepAlive.of_noSegment _
+        (TcpLayerTopLogKeepAlive.keepAlivesUnanswered_snoc_noSegment _) _ _ noSegment
+    · rw [entriesRead]
+      exact TcpLayerTopLogKeepAlive.of_noSegment _
+        (TcpLayerTopLogKeepAlive.lastKeepAliveTime_snoc_noSegment _) _ _ noSegment
   · simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf]
     rw [entriesRead, agreementRead]
     have noIo (entry : Entry Msg) (member : entry ∈ suffix) :=
@@ -358,10 +362,10 @@ theorem size_observers_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp M Bf R
         inc.agreed y suffix (entries inc.log) quietStall outstandingOld, fun k =>
       TcpLayerTopTimersTickRtoRmiLog.sameR1Stall_append_stallQuiet
         _ _ suffix _ k quietStall outstandingOld⟩
-  · show probeLatched next.agreed next.proto = probeLatched inc.agreed inc.proto
-    rw [protocolRead, probeLatched_snoc_of _ _ _ (fun _ h => by simp only [pathEvent] at h; cases h)
-      (fun _ h => by simp only [pathEvent] at h; cases h)
-      (fun _ _ h => by simp only [pathEvent] at h; cases h), agreementRead]
+  · refine TcpLayerTopFrame.windowProbes_keptTo_of_silent suffix agreementRead entriesRead
+      fun entry member => ?_
+    have none := (quietStall entry member).1
+    rcases suffixCases entry member with rfl | rfl | ⟨_, rfl⟩ <;> exact none
   · show ∀ y, newestOctet next.agreed next.proto y = true →
       newestOctet inc.agreed inc.proto y = true
     intro y newest
@@ -373,7 +377,7 @@ LISTEN carries, which grows with the log there. -/
 def sizeObserversStart : List TcpLayerTopFrame.Obs :=
   [.ackSince, .names, .obl, .pathRoom, .bytesSent, .phase, .owed, .syns,
     .stateFlags, .rxProc, .pfx, .settingsRead, .rcv, .sentAcks, .ts, .snd, .ackAllowance,
-    .live, .streams, .rto, .calls, .released, .awaits, .alive, .stall, .probeLatch, .newest]
+    .live, .streams, .rto, .calls, .released, .awaits, .alive, .stall, .windowProbes, .newest]
 
 theorem size_observers_start_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp M Bf Rn Rw Ow}
     {cs cs' : Nat → List (Inc Msg)}

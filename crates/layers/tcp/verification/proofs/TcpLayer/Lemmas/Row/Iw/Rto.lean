@@ -26,13 +26,13 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 
 /-! # `IwCount` across a retransmission timeout (`TcpLayerTopRowIwRto`)
 
-A timeout outside a zero-window probe sets the row's recovery to `Timeout`, so the lost-SYN
+A timeout with the window open sets the row's recovery to `Timeout`, so the lost-SYN
 clause of `IwCount` (cwnd at most one SMSS outside a timeout's recovery) no longer holds of the
 row. It need not: such a timeout of an established row with text outstanding and an open window
 is recovery entered (`recoveryEntered`, RFC 5681 section 3.1 counts the initial window only until
 loss recovery). The text at SND.UNA is outstanding on the log (`sent_before`), so the log holds a
-stream send of it (`sentBefore_witness`). A zero-window probe timeout keeps recovery off the
-timeout and cwnd as it was or at one SMSS (`CongestionBackoff`).
+stream send of it (`sentBefore_witness`). A timeout into a closed window keeps recovery off the
+timeout and leaves cwnd at one SMSS (`CongestionBackoff`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -204,7 +204,7 @@ theorem iwCount_of_rto {Bf Rn : Type}
   obtain ⟨m1, u1, i1, l1⟩ := h f0 tw0 e0 d0 r0 q0
   refine ⟨by rw [bit]; exact m1, by rw [una, iss]; exact u1, by omega, fun hs => ?_⟩
   obtain ⟨cw1, nt1⟩ := l1 (s0 hs)
-  obtain ⟨cmss, _, _, crec, _, cprobe, cnot⟩ := cong
+  obtain ⟨cmss, _, _, crec, _, ccwnd, _⟩ := cong
   -- the row's SYN is acknowledged on an established log
   have hsentIss : row.send.iss.val < row.send.max.val := by omega
   obtain ⟨hstIss, hstUna, hstNxt, hstSyn, _, hstWnd, _⟩ := matched.snd_sync f0 hsentIss
@@ -216,12 +216,9 @@ theorem iwCount_of_rto {Bf Rn : Type}
   have hissLt : row.send.iss.val < row.send.una.val := by
     rw [hstSyn] at hsynAcked; exact of_decide_eq_true hsynAcked
   by_cases zwp : (!(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)) = true
-  · -- a zero-window probe timeout: recovery off the timeout, cwnd kept or one SMSS
+  · -- a closed window: recovery off the timeout, cwnd one SMSS
     refine ⟨?_, ?_⟩
-    · rw [cmss]
-      cases hp : TcpLayerTopTimersTickRtoShape.rtoProbe row
-      · rw [(cnot hp).1]
-      · rw [(cprobe hp).1]; exact cw1
+    · rw [cmss, ccwnd]
     · rw [crec]; simp only [zwp, ↓reduceIte]; exact fun h => nomatch h
   · -- an open window: the timeout enters recovery, or no text is queued past SND.MAX
     exfalso

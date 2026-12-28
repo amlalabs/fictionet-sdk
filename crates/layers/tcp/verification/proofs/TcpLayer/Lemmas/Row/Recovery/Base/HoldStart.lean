@@ -61,7 +61,8 @@ theorem HoldStart.of_append {es : List (Entry Msg)} (h : HoldStart row inc)
     (four : Timed row' → Timed row)
     (hold : row'.ecn.timer_hold = row.ecn.timer_hold ∧ row'.ecn.hold_end = row.ecn.hold_end)
     (timer : row'.send.una = row'.send.max →
-      row.send.una = row.send.max ∧ row'.timers.retransmit = row.timers.retransmit)
+      row.send.una = row.send.max ∧ (row.ecn.timer_hold = true ∨ row'.retrans.first_handoff = .Deferred →
+        row'.timers.retransmit = row.timers.retransmit))
     (deferred : row.ecn.timer_hold = false → row'.retrans.first_handoff = .Deferred →
       row.retrans.first_handoff = .Deferred ∧ row'.rtt.rto = row.rtt.rto) :
     HoldStart row' inc' := by
@@ -72,12 +73,12 @@ theorem HoldStart.of_append {es : List (Entry Msg)} (h : HoldStart row inc)
     rw [agreed, log, hold.2]
     exact (h.held (four f) held).append noExpiry noSample
   · rw [hold.1] at held
-    rw [(timer idle).2, hold.2]
+    rw [(timer idle).2 (.inl held), hold.2]
     exact h.timer (four f) held (timer idle).1
   · rw [hold.1] at free
     obtain ⟨was, rto⟩ := deferred free put
     obtain ⟨e, member, bound⟩ := h.soon (four f) free (timer idle).1 was
-    exact ⟨e, by rw [log]; exact List.mem_append_left _ member, by rw [(timer idle).2, rto]; exact bound⟩
+    exact ⟨e, by rw [log]; exact List.mem_append_left _ member, by rw [(timer idle).2 (.inr put), rto]; exact bound⟩
 
 theorem HoldStart.of_same (h : HoldStart row inc) (four : Timed row' → Timed row)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
@@ -88,7 +89,7 @@ theorem HoldStart.of_same (h : HoldStart row inc) (four : Timed row' → Timed r
     HoldStart row' inc :=
   h.of_append rfl (List.append_nil _).symm (by rw [List.append_nil]; exact id)
     (fun _ member => nomatch member) (fun _ member => nomatch member) four hold
-    (fun idle => ⟨by rw [← una, ← smax]; exact idle, retransmit⟩) fun _ put => ⟨handoff ▸ put, rto⟩
+    (fun idle => ⟨by rw [← una, ← smax]; exact idle, fun _ => retransmit⟩) fun _ put => ⟨handoff ▸ put, rto⟩
 
 /-- The log goes on without an arrival, a timeout or a sample next. -/
 theorem HoldStart.log_append {es : List (Entry Msg)} (h : HoldStart row inc)
@@ -96,7 +97,7 @@ theorem HoldStart.log_append {es : List (Entry Msg)} (h : HoldStart row inc)
     (noArrival : ∀ y m, .received y m ∉ es) (noExpiry : ∀ e ∈ es, e.ecnHoldExpiry? = none)
     (noSample : ∀ e ∈ es.takeWhile Entry.isReaction, e.isRtt = false) : HoldStart row inc' :=
   h.of_append agreed log (·.quiet noArrival) noExpiry noSample id ⟨rfl, rfl⟩
-    (fun idle => ⟨idle, rfl⟩) fun _ put => ⟨put, rfl⟩
+    (fun idle => ⟨idle, fun _ => rfl⟩) fun _ put => ⟨put, rfl⟩
 
 /-- The arrival is no echo at one segment. -/
 theorem HoldStart.arrival {x : Rx} {m : RecvMore} {es : List (Entry Msg)} (h : HoldStart row inc)
@@ -107,7 +108,7 @@ theorem HoldStart.arrival {x : Rx} {m : RecvMore} {es : List (Entry Msg)} (h : H
     HoldStart row inc' :=
   h.of_append agreed log (·.arrival noArrival fun echo => absurd echo noEcho)
     (List.forall_mem_cons.mpr ⟨rfl, noExpiry⟩) (by simp [List.takeWhile, Entry.isReaction]) id
-    ⟨rfl, rfl⟩ (fun idle => ⟨idle, rfl⟩) fun _ put => ⟨put, rfl⟩
+    ⟨rfl, rfl⟩ (fun idle => ⟨idle, fun _ => rfl⟩) fun _ put => ⟨put, rfl⟩
 
 /-- The hold ends: a timer ran out. -/
 theorem HoldStart.release {es : List (Entry Msg)} (h : HoldStart row inc)
@@ -159,7 +160,7 @@ macro "hold_keep" : tactic =>
        case noSample => simp [List.takeWhile, Entry.isReaction, Entry.isRtt]
        case four => first | exact id | (intro f; simpa only [TcpLayerTopRowRecovery.Timed, *] using f)
        case hold => first | exact ⟨rfl, rfl⟩ | (constructor <;> first | rr_keep | (simp only [*]; done))
-       case timer => first | exact fun idle => ⟨idle, rfl⟩ | (intro idle; simp_all)
+       case timer => first | exact fun idle => ⟨idle, fun _ => rfl⟩ | (intro idle; simp_all)
        case deferred => first | exact fun _ put => ⟨put, rfl⟩ | (intro _ put; simp_all)))
 
 end TcpLayerTopRowRecovery

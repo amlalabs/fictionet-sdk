@@ -1,5 +1,5 @@
 import TcpLayer.Lemmas.Frame.Fields
-import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
+import TcpLayer.Lemmas.Timers.Rto.Rfc.SndStateWnd
 
 /-! # The window is closed in the log when it is in the row -/
 

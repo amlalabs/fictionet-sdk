@@ -15,8 +15,10 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Emit.Sent.HandoffCleared
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Row.EmitRecords.Ctx.EmitRecCtx
+import TcpLayer.Lemmas.Row.EmitRecords.Recovery.B.EmitQuiet
 import TcpLayer.Lemmas.Row.EmitRecords.Recovery.B.EmitStateOfNoFin
 import TcpLayer.Lemmas.Row.IdleProbeFar
 import TcpLayer.Lemmas.Row.Recovery.Base.DeferredOriginRowInv
@@ -52,8 +54,6 @@ open TcpLayerTopTimersBurstSent (SentCursor)
 open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved rowSendMore emitCallsEvs)
 open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitAuxNil RowEmitStepResidual)
 open TcpLayerTopTimersRowEmitResidual (SentPost PlanFlagFacts HeldBelow)
-open TcpLayerTopTimersBurstSent (sentTupStep tupToConn sentAfterTuple sent_walk_prefix
-  sent_tail_shape sent_cold_fields)
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 set_option autoImplicit false
 
@@ -75,43 +75,6 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {init : List (Inc Msg)} {inc : Inc Msg}
   {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {tx : Tx} {more : SendMore} {end1 : U64}
-
-/-- A row emit that leaves nothing outstanding sent no text, SYN or FIN, at SND.UNA = SND.MAX. -/
-theorem emit_quiet (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
-    (h : row'.send.una = row'.send.max) :
-    row.send.una = row.send.max ∧ s'.built.plan.text = 0#u64 ∧
-      (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 ∧ end1 = s'.built.plan.seq ∧
-      row'.send.max = row.send.max := by
-  have hu : row'.incarnation.send.una = row.incarnation.send.una := C.hcur.una
-  have hm := C.hcur.max_val
-  have hv : row'.incarnation.send.una.val = row'.incarnation.send.max.val := congrArg (·.val) h
-  have una_max : row.incarnation.send.una.val ≤ row.incarnation.send.max.val := C.ready.una_max
-  have seq_le : s'.built.plan.seq.val ≤ row.incarnation.send.max.val := C.ready.plan_facts.seq_le_max
-  have nocc : ¬ (0 < s'.built.plan.text.val ∨
-      (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) := by
-    intro occ
-    have hne := C.hcur.end_ne.mpr occ
-    have hend := C.hcur.end_val
-    have hge : s'.built.plan.seq.val ≤ end1.val := by
-      rw [hend]; split <;> split <;> omega
-    have hne' : end1.val ≠ s'.built.plan.seq.val := fun e => hne (UScalar.eq_of_val_eq e)
-    have una_next := ((C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour).una_le_next
-    have next_max := ((C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour).next_le_max
-    have hseq := C.hplan.2.2.1 (runsLaw laws) C.ready.iss_una una_next next_max occ
-    rw [hu] at hv
-    omega
-  have hend1 : end1 = s'.built.plan.seq := by
-    by_contra hne; exact nocc (C.hcur.end_ne.mp hne)
-  have hmax' : row'.incarnation.send.max.val = row.incarnation.send.max.val := by
-    rw [hm, hend1]; omega
-  refine ⟨?_, ?_, ?_, hend1, UScalar.eq_of_val_eq hmax'⟩
-  · apply UScalar.eq_of_val_eq
-    change row.incarnation.send.una.val = row.incarnation.send.max.val
-    rw [hu] at hv; omega
-  · apply UScalar.eq_of_val_eq
-    have z : (0#u64 : U64).val = 0 := rfl
-    rw [z]; omega
-  · by_contra hf; exact nocc (Or.inr hf)
 
 /-- A row emit leaves a CLOSED, LISTEN, TIME-WAIT or FIN-WAIT-2 row in its state. -/
 private theorem emit_state_back (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
@@ -145,22 +108,18 @@ theorem emit_handoff_sync (C : EmitRecCtx mem laws config key cookieKey deviceMt
               U8.max) ∧
       (row'.retrans.first_handoff = .None → deferredRtoOrigin (Inc.appendOwn inc [.entry (.sent tx more)]).agreed (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) = none) := by
   intro _ heq
-  obtain ⟨huna_max, t0, f0, _, hmax'⟩ := emit_quiet C heq
-  have hret : row'.incarnation.retrans = row.incarnation.retrans :=
-    sent_quiet_retrans _ _ _ _ s'.clock row row' s'.built C.hsent t0 f0
-  have hfh : row'.retrans.first_handoff = row.retrans.first_handoff :=
-    congrArg conn.RetransLimits.first_handoff hret
-  have hsince : row'.retrans.retry_since = row.retrans.retry_since :=
-    congrArg conn.RetransLimits.retry_since hret
-  have hcount : row'.retrans.retransmissions = row.retrans.retransmissions :=
-    congrArg conn.RetransLimits.retransmissions hret
+  obtain ⟨huna_max, -, -, -, hmax'⟩ := emit_quiet C heq
   have hu : row'.send.una = row.send.una := C.hcur.una
   have hiss : row'.send.iss = row.send.iss := C.hcore.send_iss_eq
   obtain ⟨hD, hN⟩ := h.handoff_sync C.hfour huna_max
   have hent : entries (Inc.appendOwn inc [.entry (.sent tx more)]).log =
       entries inc.log ++ [.sent tx more] := by rw [appendOwn_entries]; rfl
   have hag : (Inc.appendOwn inc [.entry (.sent tx more)]).agreed = inc.agreed := rfl
-  have hdef := TcpProtoSpec.deferredRtoOrigin_snoc_sent inc.agreed (entries inc.log) tx more
+  rw [hag, hent]
+  rcases emit_quiet_retrans C heq with ⟨probe, none_, -⟩ | ⟨plain, hret, -⟩
+  · exact ⟨fun put => (nomatch none_.symm.trans put),
+      fun _ => (deferredRtoOrigin_snoc_sent ..).trans (ite_eq_left probe)⟩
+  have hdef := deferredRtoOrigin_snoc_plain inc.agreed (entries inc.log) tx more plain
   have hle : row.send.iss.val ≤ row.send.max.val := by
     have := C.ready.iss_una; have := C.ready.una_max; omega
   have eoOld := eo_none_of_rm C.hrm0 C.hfour huna_max hle
@@ -173,7 +132,7 @@ theorem emit_handoff_sync (C : EmitRecCtx mem laws config key cookieKey deviceMt
       earliestRtoPosition inc.agreed (entries inc.log) := by
     unfold earliestRtoPosition
     rw [eoOld, eoNew, hdef]
-  rw [hag, hent, hdef, erp, hfh, hsince, hcount, hu]
+  rw [hdef, erp, hret, hu]
   refine ⟨fun hdf => ?_, hN⟩
   obtain ⟨o, ho, hs, ht, hp, hc⟩ := hD hdf
   refine ⟨o, ho, hs, ht, hp, ?_⟩
@@ -189,28 +148,32 @@ theorem emit_deferred_origin (C : EmitRecCtx mem laws config key cookieKey devic
   have hent : entries (Inc.appendOwn inc [.entry (.sent tx more)]).log =
       entries inc.log ++ [.sent tx more] := by rw [appendOwn_entries]; rfl
   have hag : (Inc.appendOwn inc [.entry (.sent tx more)]).agreed = inc.agreed := rfl
-  have hdef := TcpProtoSpec.deferredRtoOrigin_snoc_sent inc.agreed (entries inc.log) tx more
+  -- the origin that a send leaves was there before it
+  have origin {o : DeferredSend} (sent : deferredRtoOrigin inc.agreed (entries inc.log ++ [.sent tx more]) = some o) :
+      deferredRtoOrigin inc.agreed (entries inc.log) = some o := by
+    rw [deferredRtoOrigin_snoc_sent] at sent
+    split at sent
+    · cases sent
+    · exact sent
   have hu : row'.send.una = row.send.una := C.hcur.una
   have hiss : row'.send.iss = row.send.iss := C.hcore.send_iss_eq
   have hwin : row'.send.window = row.send.window := C.hcur.window
   have hhold : row'.ecn.timer_hold = row.ecn.timer_hold := C.hpost.ecn_hold_kept
-  -- the facts of a quiet emit (nothing outstanding after it)
-  have quietFacts : row'.send.una = row'.send.max →
-      row.send.una = row.send.max ∧ row'.state = row.state ∧
-        row'.retrans = row.retrans ∧ row'.timers.retransmit = row.timers.retransmit := by
-    intro heq
-    obtain ⟨huna_max, t0, f0, hend1, _⟩ := emit_quiet C heq
-    exact ⟨huna_max, emit_state_of_noFin C f0,
-      sent_quiet_retrans _ _ _ _ s'.clock row row' s'.built C.hsent t0 f0,
-      C.hpost.retransmit_kept_empty hend1⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro c0 l0 t0 heq armed held
-    obtain ⟨huna_max, hst, hret, htimer⟩ := quietFacts heq
-    rw [hst] at c0 l0 t0
-    rw [htimer] at armed
+    obtain ⟨huna_max, -, f0, -⟩ := emit_quiet C heq
+    rw [emit_state_of_noFin C f0] at c0 l0 t0
     rw [hhold] at held
-    rw [hret]
-    exact d.unheld_deferred c0 l0 t0 huna_max armed held
+    rcases emit_quiet_retrans C heq with ⟨-, -, htimer⟩ | ⟨-, hret, htimer⟩
+    · rw [htimer] at armed
+      split at armed
+      · exact absurd rfl armed
+      · next again =>
+        exact nomatch ((C.hrm0.window_probe_sync.asks C.hfour t0).handoff fun first => again ⟨first, held⟩).symm.trans
+          (d.unheld_deferred c0 l0 t0 huna_max armed held)
+    · rw [htimer] at armed
+      rw [hret]
+      exact d.unheld_deferred c0 l0 t0 huna_max armed held
   · intro hlt
     by_cases hflight : row.send.una.val < row.send.max.val
     · exact emit_handoff_none C (d.flight_no_handoff hflight)
@@ -250,22 +213,25 @@ theorem emit_deferred_origin (C : EmitRecCtx mem laws config key cookieKey devic
     rw [hent] at hpre
     rcases TcpLayerTopRowRecovery.prefix_snoc_cases hpre with hp | rfl
     · exact d.syn_prefix_sync pre hp o ho
-    · rw [hdef] at ho
-      rw [TcpLayerTopRowRecovery.proj_snoc_sent, TcpLayerTopTimersSendRfc.sndState_synAcked_snoc_sent]
-      exact d.syn_prefix_sync _ (List.prefix_refl _) o ho
+    · rw [TcpLayerTopRowRecovery.proj_snoc_sent, TcpLayerTopTimersSendRfc.sndState_synAcked_snoc_sent]
+      exact d.syn_prefix_sync _ (List.prefix_refl _) o (origin ho)
   · intro _ heq hdf o ho
-    obtain ⟨huna_max, _, hret, htimer⟩ := quietFacts heq
-    have hps : row'.retrans.probe_since = row.retrans.probe_since := by rw [hret]
+    obtain ⟨huna_max, -⟩ := emit_quiet C heq
+    rcases emit_quiet_retrans C heq with ⟨-, none_, -⟩ | ⟨-, hret, -⟩
+    · exact nomatch none_.symm.trans hdf
     rw [hret] at hdf
-    rw [hag, hent, hdef] at ho
-    rw [hu, hiss, hwin, hps, htimer]
-    exact d.idle_probe_sync C.hfour huna_max hdf o ho
-  · -- a quiet emit keeps every field `IdleProbeFar` reads; otherwise data is outstanding
-    intro hf heq
-    obtain ⟨huna_max, hst, hret, -⟩ := quietFacts heq
-    have hmax : row'.send.max = row.send.max := by rw [← heq, hu, huna_max]
-    exact d.idle_probe_far.of_same (fun f => hst ▸ f) hu hmax hiss hwin (by rw [hret]) (by rw [hret])
-      hf heq
+    rw [hag, hent] at ho
+    rw [hu, hiss, hwin, hret]
+    exact d.idle_probe_sync C.hfour huna_max hdf o (origin ho)
+  · -- before our SYN is acknowledged no window is probed, and any other quiet emit keeps the clock
+    intro _ heq atIss
+    obtain ⟨huna_max, -⟩ := emit_quiet C heq
+    rw [hu, hiss] at atIss
+    rcases emit_quiet_retrans C heq with ⟨probe, -, -⟩ | ⟨-, hret, -⟩
+    · rw [C.htx] at probe
+      exact absurd (congrArg UScalar.val atIss) (C.hbase.below_past (C.hbase.window_probe.mp probe).1.1).ne'
+    · rw [hret]
+      exact d.idle_probe_far C.hfour huna_max atIss
 
 end Emit
 

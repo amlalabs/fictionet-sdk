@@ -12,7 +12,7 @@ import TcpLayer.Effect.Output.Sent.Helpers
 6. Send pointers and ACK state (`SentAckRun`),
 7. Payload cold tracking and retransmit timer (`SentRetransRun`),
 8. Control `SYN`/`FIN` cold tracking (`SentSynFinColdRun`),
-9. Tail persist, idle rearm, settle, `more_text`, and `owes` clearing (`SentTailRun`).
+9. Tail persist (`sentPersist`), idle rearm, settle, `more_text`, and `owes` clearing (`SentTailRun`).
 
 `sent_effect` states all outcomes as `SentRun`. This is the only file that unfolds `output.Conn.sent`. -/
 
@@ -97,9 +97,9 @@ inductive SentRetransRun (self self5 : conn.Conn B E) (plan : output.Plan) (endS
       (not_cold : (self5.incarnation.cold_mask &&& sentColdPayloadMask) = 0#u8) :
       SentRetransRun self self5 plan endSeq now timerChanged
         (sentArmRow self self5 (sentTextRow (sentWithLargest self5 largest) now) plan endSeq now rto
-          (sentTextTimerChanged (sentWithLargest self5 largest) timerChanged))
+          timerChanged)
         (sentArmFields self self5 (sentTextRow (sentWithLargest self5 largest) now) plan endSeq now rto
-          (sentTextTimerChanged (sentWithLargest self5 largest) timerChanged)).timerChanged
+          timerChanged).timerChanged
   | text_cold {rto largest : U64} {selfCold : conn.Conn B E}
       (has_text : plan.text > 0#u64) (rto_ok : conn.Conn.rto_ms iR iM eR eM self5 = ok rto)
       (largest_ok : seq.max64 self5.incarnation.send_cold.largest_flight_segment plan.text = ok largest)
@@ -107,8 +107,8 @@ inductive SentRetransRun (self self5 : conn.Conn B E) (plan : output.Plan) (endS
       (cold_ok : output.Conn.sent_cold iR iM eR eM (sentWithLargest self5 largest) plan
         self.incarnation.send.max endSeq now = ok selfCold) :
       SentRetransRun self self5 plan endSeq now timerChanged
-        (sentArmRow self self5 (sentTextRow selfCold now) plan endSeq now rto (sentTextTimerChanged selfCold timerChanged))
-        (sentArmFields self self5 (sentTextRow selfCold now) plan endSeq now rto (sentTextTimerChanged selfCold timerChanged)).timerChanged
+        (sentArmRow self self5 (sentTextRow selfCold now) plan endSeq now rto timerChanged)
+        (sentArmFields self self5 (sentTextRow selfCold now) plan endSeq now rto timerChanged).timerChanged
 /-- Stage 7 of `Conn::sent`: calling `sent_cold` for pure control `SYN`/`FIN` segments when `COLD_TX` is set. -/
 inductive SentSynFinColdRun (self6 : conn.Conn B E) (plan : output.Plan) (prevMax endSeq now : U64) : conn.Conn B E → Prop
   | cold {self7 : conn.Conn B E} (has_syn_fin : sentSynFin plan ≠ 0#u8) (no_text : plan.text = 0#u64)
@@ -117,28 +117,19 @@ inductive SentSynFinColdRun (self6 : conn.Conn B E) (plan : output.Plan) (prevMa
       SentSynFinColdRun self6 plan prevMax endSeq now self7
   | skip (skip : sentSynFin plan = 0#u8 ∨ plan.text ≠ 0#u64 ∨ (self6.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8) :
       SentSynFinColdRun self6 plan prevMax endSeq now self6
-/-- Persist-timer sub-step in the tail of `Conn::sent`. -/
-inductive SentPersistRun (self7 : conn.Conn B E) (unsent now : U64) (timerChanged2 : Bool) : U64 → Bool → Prop
-  | no_arm (no_arm : sentNeedsPersistArm self7 unsent = false) :
-      SentPersistRun self7 unsent now timerChanged2 (sentPersistNoArm self7 unsent) (sentPersistNoArmChanged self7 unsent timerChanged2)
-  | arm {persistMs : U64} (needs_arm : sentNeedsPersistArm self7 unsent = true)
-      (persist_ok : output.Conn.persist_ms iR iM eR eM self7 = ok persistMs) :
-      SentPersistRun self7 unsent now timerChanged2 (core.num.U64.saturating_add now persistMs) true
 /-- Idle-rearm sub-step in the tail of `Conn::sent`. -/
 inductive SentIdleArmRun (self : conn.Conn B E) (idle : Bool) : conn.Conn B E → Prop
   | on {out : conn.Conn B E} (is_idle : idle = true) (arm_ok : alive.Conn.arm_idle iR iM eR eM self = ok out) :
       SentIdleArmRun self idle out
   | off (not_idle : idle = false) : SentIdleArmRun self idle self
 /-- Stage 8 of `Conn::sent`: updating the persist timer, rearming idle, settling timers, `more_text`, and `owes`. -/
-inductive SentTailRun (self7 : conn.Conn B E) (now : U64) (idle timerChanged2 : Bool) : conn.Conn B E → Prop
-  | mk {unsent persistTimer : U64} {timerChanged3 moreText : Bool} {self8 self9 : conn.Conn B E}
+inductive SentTailRun (self7 : conn.Conn B E) (plan : output.Plan) (now : U64) (idle timerChanged2 : Bool) :
+    conn.Conn B E → Prop
+  | mk {unsent : U64} {moreText : Bool} {self8 self9 : conn.Conn B E}
       (unsent_ok : conn.Conn.unsent iR iM eR eM self7 = ok unsent)
-      (persist_run : SentPersistRun iR iM eR eM self7 unsent now timerChanged2 persistTimer timerChanged3)
-      (arm_idle_run : SentIdleArmRun iR iM eR eM
-        { self7 with incarnation := { self7.incarnation with timers := { self7.incarnation.timers with persist := persistTimer } } }
-        idle self8)
-      (settle_run : SentSettleRun self8 timerChanged3 self9) (more_text_run : SentMoreTextRun self9 unsent moreText) :
-      SentTailRun self7 now idle timerChanged2 (sentFinalRow self9 moreText)
+      (arm_idle_run : SentIdleArmRun iR iM eR eM (sentPersist self7 plan unsent now timerChanged2).1 idle self8)
+      (settle_run : SentSettleRun self8 (sentPersist self7 plan unsent now timerChanged2).2 self9) (more_text_run : SentMoreTextRun self9 unsent moreText) :
+      SentTailRun self7 plan now idle timerChanged2 (sentFinalRow self9 moreText)
 /-- What a run of `Conn::sent` on `self` after transmitting `built` at `now` answers. -/
 inductive SentRun (self : conn.Conn B E) (built : output.Built) (now : U64) : conn.Conn B E → Prop
   | mk {f0 f1 : flight.Flight E} {self1 self2 self3 self4 self5 self6 self7 out : conn.Conn B E}
@@ -153,7 +144,7 @@ inductive SentRun (self : conn.Conn B E) (built : output.Built) (now : U64) : co
       (ack_run : SentAckRun iR iM eR eM self4 built.plan built.window endSeq self.incarnation.send.max f1 idle self5 timerChanged1)
       (retrans_run : SentRetransRun iR iM eR eM self self5 built.plan endSeq now timerChanged1 self6 timerChanged2)
       (syn_fin_cold_run : SentSynFinColdRun iR iM eR eM self6 built.plan self.incarnation.send.max endSeq now self7)
-      (tail_run : SentTailRun iR iM eR eM self7 now idle timerChanged2 out) :
+      (tail_run : SentTailRun iR iM eR eM self7 built.plan now idle timerChanged2 out) :
       SentRun self built now out
 
 /-- The choice of the send time in the translated code. -/
@@ -365,7 +356,7 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
         exact .ack_syn haf hsf hc
   obtain ⟨tuple, hretrans, h⟩ := Library.bind_ok_inv h
   have ⟨self6, timerChanged2, htuple, hretrans_run⟩ :
-      ∃ self6 timerChanged2, tuple = sentPack self6 timerChanged2 ∧
+      ∃ self6 timerChanged2, tuple = sentPack self6 (self6.early, timerChanged2) ∧
         SentRetransRun iR iM eR eM self self5 built.plan endSeq now timerChanged1 self6 timerChanged2 := by
     rw [needs_retrans_eq] at hretrans
     cases hneed : sentNeedsRetrans self self5 built.plan endSeq with
@@ -375,61 +366,60 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
       simp only [hneed, ↓reduceIte] at hretrans
       obtain ⟨rto, hrto, hretrans1⟩ := Library.bind_ok_inv hretrans
       obtain ⟨tupleMid, hmid, hretrans2⟩ := Library.bind_ok_inv hretrans1
-      have ⟨selfMid, timerMid, hmid_eq, harm_mk⟩ : ∃ selfMid timerMid,
-          tupleMid = sentPack selfMid timerMid ∧
+      have ⟨selfMid, hmid_eq, harm_mk⟩ : ∃ selfMid, tupleMid = sentPack selfMid selfMid.early ∧
             SentRetransRun iR iM eR eM self self5 built.plan endSeq now timerChanged1
-              (sentArmRow self self5 selfMid built.plan endSeq now rto timerMid)
-              (sentArmFields self self5 selfMid built.plan endSeq now rto timerMid).timerChanged := by
+              (sentArmRow self self5 selfMid built.plan endSeq now rto timerChanged1)
+              (sentArmFields self self5 selfMid built.plan endSeq now rto timerChanged1).timerChanged := by
         by_cases htxt : built.plan.text > 0#u64
         · simp only [htxt, ↓reduceIte] at hmid
           obtain ⟨largest, hlargest, hmid1⟩ := Library.bind_ok_inv hmid
           obtain ⟨selfCold, hcold, hmid2⟩ := Library.bind_ok_inv hmid1
-          rw [text_persist_step_eq selfCold timerChanged1, bind_ok] at hmid2
-          simp only [uncurry_apply_pair, Result.ok.injEq] at hmid2
           by_cases hc : (self5.incarnation.cold_mask &&& sentColdPayloadMask) = 0#u8
           · have hne := bne_eq_false_iff_eq.mpr hc; simp only [sentColdPayloadMask] at hne
             simp only [hne, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hcold; subst hcold
-            have hm_eq : tupleMid = sentPack (sentTextRow (sentWithLargest self5 largest) now)
-                (sentTextTimerChanged (sentWithLargest self5 largest) timerChanged1) := hmid2.symm
-            exact ⟨_, _, hm_eq, .text_hot htxt hrto hlargest hc⟩
+            simp only [uncurry_apply_pair, Result.ok.injEq] at hmid2
+            have hm_eq : tupleMid = sentPack (sentTextRow (sentWithLargest self5 largest) now) self5.early := hmid2.symm
+            exact ⟨_, hm_eq, .text_hot htxt hrto hlargest hc⟩
           · have hne := bne_iff_ne.mpr hc; simp only [sentColdPayloadMask] at hne
             simp only [hne, ↓reduceIte] at hcold
-            have hm_eq : tupleMid = sentPack (sentTextRow selfCold now)
-                (sentTextTimerChanged selfCold timerChanged1) := hmid2.symm
-            exact ⟨_, _, hm_eq, .text_cold htxt hrto hlargest hc hcold⟩
+            obtain ⟨selfCold, ran, hpack⟩ := Library.bind_ok_inv hcold
+            obtain rfl := Library.ok_inj hpack
+            simp only [uncurry_apply_pair, Result.ok.injEq] at hmid2
+            have hm_eq : tupleMid = sentPack (sentTextRow selfCold now) selfCold.early := hmid2.symm
+            exact ⟨_, hm_eq, .text_cold htxt hrto hlargest hc ran⟩
         · simp only [htxt, ↓reduceIte, Result.ok.injEq] at hmid
-          have hm_eq : tupleMid = sentPack self5 timerChanged1 := hmid.symm
-          exact ⟨self5, timerChanged1, hm_eq, .empty hneed htxt hrto⟩
+          have hm_eq : tupleMid = sentPack self5 self5.early := hmid.symm
+          exact ⟨self5, hm_eq, .empty hneed htxt hrto⟩
       subst hmid_eq; simp only [sentPack, uncurry_apply_pair] at hretrans2
       cases hcond : ((endSeq != built.plan.seq) &&
           (decide (self5.incarnation.timers.retransmit = seq.FAR) ||
             decide (self.incarnation.send.max = self5.incarnation.send.una))) with
       | false =>
         simp only [hcond, Bool.false_eq_true, ↓reduceIte] at hretrans2
-        rw [sent_arm_false_step_eq self self5 selfMid built.plan endSeq now rto timerMid hcond,
+        rw [sent_arm_false_step_eq self self5 selfMid built.plan endSeq now rto timerChanged1 hcond,
           bind_ok] at hretrans2
         simp only [uncurry_apply_pair, Result.ok.injEq] at hretrans2
-        have hr_eq : tuple = sentPack (sentArmRow self self5 selfMid built.plan endSeq now rto timerMid)
-            (sentArmFields self self5 selfMid built.plan endSeq now rto timerMid).timerChanged := hretrans2.symm
+        have hr_eq : tuple = sentPack (sentArmRow self self5 selfMid built.plan endSeq now rto timerChanged1)
+            (selfMid.early, (sentArmFields self self5 selfMid built.plan endSeq now rto timerChanged1).timerChanged) := hretrans2.symm
         exact ⟨_, _, hr_eq, harm_mk⟩
       | true =>
         simp only [hcond, ↓reduceIte] at hretrans2
         cases hfh : selfMid.incarnation.retrans.first_handoff with
         | None =>
           rw [hfh, bind_ok, uncurry_apply_pair] at hretrans2
-          rw [sent_arm_true_step_eq self self5 selfMid built.plan endSeq now rto timerMid hcond
+          rw [sent_arm_true_step_eq self self5 selfMid built.plan endSeq now rto timerChanged1 hcond
             .None false (Or.inl ⟨rfl, rfl, hfh⟩), bind_ok] at hretrans2
           simp only [uncurry_apply_pair, Result.ok.injEq] at hretrans2
-          have hr_eq : tuple = sentPack (sentArmRow self self5 selfMid built.plan endSeq now rto timerMid)
-              (sentArmFields self self5 selfMid built.plan endSeq now rto timerMid).timerChanged := hretrans2.symm
+          have hr_eq : tuple = sentPack (sentArmRow self self5 selfMid built.plan endSeq now rto timerChanged1)
+              (selfMid.early, (sentArmFields self self5 selfMid built.plan endSeq now rto timerChanged1).timerChanged) := hretrans2.symm
           exact ⟨_, _, hr_eq, harm_mk⟩
         | Deferred =>
           rw [hfh, bind_ok, uncurry_apply_pair] at hretrans2
-          rw [sent_arm_true_step_eq self self5 selfMid built.plan endSeq now rto timerMid hcond
+          rw [sent_arm_true_step_eq self self5 selfMid built.plan endSeq now rto timerChanged1 hcond
             .Deferred true (Or.inr ⟨rfl, rfl, hfh⟩), bind_ok] at hretrans2
           simp only [uncurry_apply_pair, Result.ok.injEq] at hretrans2
-          have hr_eq : tuple = sentPack (sentArmRow self self5 selfMid built.plan endSeq now rto timerMid)
-              (sentArmFields self self5 selfMid built.plan endSeq now rto timerMid).timerChanged := hretrans2.symm
+          have hr_eq : tuple = sentPack (sentArmRow self self5 selfMid built.plan endSeq now rto timerChanged1)
+              (selfMid.early, (sentArmFields self self5 selfMid built.plan endSeq now rto timerChanged1).timerChanged) := hretrans2.symm
           exact ⟨_, _, hr_eq, harm_mk⟩
   subst htuple; simp only [sentPack, uncurry_apply_pair] at h; rw [conn_eta self6] at h
   obtain ⟨self7, hsf_cold, h⟩ := Library.bind_ok_inv h
@@ -450,31 +440,21 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
       · simp only [htxt0, ↓reduceIte, Result.ok.injEq] at hsf_cold; subst hsf_cold; exact .skip (Or.inr (Or.inl htxt0))
   obtain ⟨unsent, hunsent, h⟩ := Library.bind_ok_inv h
   rw [waits_step_eq, bind_ok] at h
-  obtain ⟨⟨persistTimer, timerChanged3⟩, hpersist, h⟩ := Library.bind_ok_inv h
+  obtain ⟨⟨persistRow, moved⟩, hpersist, h⟩ := Library.bind_ok_inv h
+  have persistIs : (persistRow, moved) = sentPersist self7 built.plan unsent now timerChanged2 :=
+    Library.ok_inj (hpersist.symm.trans (by sent_persist_step self7 built.plan unsent))
   simp only [uncurry_apply_pair] at h
-  have hpersist_run :
-      SentPersistRun iR iM eR eM self7 unsent now timerChanged2 persistTimer timerChanged3 := by
-    cases hpa : sentNeedsPersistArm self7 unsent with
-    | true =>
-      have hpa' := hpa
-      simp only [sentNeedsPersistArm, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hpa
-      obtain ⟨hc1, hc2⟩ := hpa; simp only [not_waits_or_eq, hc1, Bool.false_eq_true, ↓reduceIte, hc2] at hpersist
-      obtain ⟨pMs, hpMs, hok⟩ := Library.bind_ok_inv hpersist
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hok; exact .arm hpa' hpMs
-    | false =>
-      rw [persist_no_arm_step_eq iR iM eR eM self7 unsent now timerChanged2 hpa,
-        Result.ok.injEq, Prod.mk.injEq] at hpersist
-      obtain ⟨rfl, rfl⟩ := hpersist; exact .no_arm hpa
   obtain ⟨self8, harm, h⟩ := Library.bind_ok_inv h
   have harm_run : SentIdleArmRun iR iM eR eM
-      { self7 with incarnation := { self7.incarnation with
-          timers := { self7.incarnation.timers with persist := persistTimer } } } idle self8 := by
+      (sentPersist self7 built.plan unsent now timerChanged2).1 idle self8 := by
+    rw [← persistIs]
     cases idle with
     | false => simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at harm; subst harm; exact .off rfl
     | true => simp only [↓reduceIte] at harm; exact .on rfl harm
   obtain ⟨self9, hsettle, h⟩ := Library.bind_ok_inv h
-  have hsettle_run : SentSettleRun self8 timerChanged3 self9 := by
-    cases timerChanged3 with
+  have hsettle_run : SentSettleRun self8 (sentPersist self7 built.plan unsent now timerChanged2).2 self9 := by
+    rw [← persistIs]
+    cases moved with
     | false => simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hsettle; subst hsettle; exact .unchanged rfl
     | true =>
       simp only [↓reduceIte] at hsettle; obtain ⟨t1, ht1, hok⟩ := Library.bind_ok_inv hsettle
@@ -504,7 +484,7 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
       simp [sentFinalRow, sentClearsOwes]
     subst hout
     exact .mk hrep_run hres_run hidle_run hend_run hkarn_run hfrec_run hack_run hretrans_run hsf_cold_run
-      (.mk hunsent hpersist_run harm_run hsettle_run hmore_run)
+      (.mk hunsent harm_run hsettle_run hmore_run)
   | false =>
   simp only [Bool.false_eq_true, ↓reduceIte] at h
   rw [flight_has_retry_eq, bind_ok] at h
@@ -524,28 +504,35 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
   rw [hr9, hka1, hr10, sent_final_owes_after_matches iR iM eR eM self9 _ b9 b10 b11 rfl hb9 hb10 hb11] at h
   have hout := Library.ok_inj h; subst hout
   exact .mk hrep_run hres_run hidle_run hend_run hkarn_run hfrec_run hack_run hretrans_run hsf_cold_run
-    (.mk hunsent hpersist_run harm_run hsettle_run hmore_run)
+    (.mk hunsent harm_run hsettle_run hmore_run)
+
+/-- The row `mid` before the retransmission timer is armed: `self5`, or `self5` with the text recorded. -/
+private inductive SentTextMid {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (self self5 : conn.Conn B E) (plan : output.Plan) (endSeq now : U64) : conn.Conn B E → Prop where
+  | empty (no_text : ¬ plan.text > 0#u64) : SentTextMid iR iM eR eM self self5 plan endSeq now self5
+  | hot {largest : U64} (text : plan.text > 0#u64)
+      (largest_ok : seq.max64 self5.incarnation.send_cold.largest_flight_segment plan.text = ok largest)
+      (mask : self5.incarnation.cold_mask &&& sentColdPayloadMask = 0#u8) :
+      SentTextMid iR iM eR eM self self5 plan endSeq now (sentTextRow (sentWithLargest self5 largest) now)
+  | cold {largest : U64} {selfCold : conn.Conn B E} (text : plan.text > 0#u64)
+      (largest_ok : seq.max64 self5.incarnation.send_cold.largest_flight_segment plan.text = ok largest)
+      (mask : self5.incarnation.cold_mask &&& sentColdPayloadMask ≠ 0#u8)
+      (cold_ok : output.Conn.sent_cold iR iM eR eM (sentWithLargest self5 largest) plan
+        self.incarnation.send.max endSeq now = ok selfCold) :
+      SentTextMid iR iM eR eM self self5 plan endSeq now (sentTextRow selfCold now)
 
 private inductive SentRetransMid {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (self self5 self6 : conn.Conn B E) (plan : output.Plan) (endSeq now : U64)
     (timerChanged1 timerChanged2 : Bool) : Prop where
-  | mk {rto : U64} {selfMid : conn.Conn B E} {timerMid : Bool}
+  | mk {rto : U64} {selfMid : conn.Conn B E}
       (rto_ok : conn.Conn.rto_ms iR iM eR eM self5 = ok rto)
-      (mid_eq : (if plan.text > 0#u64 then do
-          let i53 ← seq.max64 self5.incarnation.send_cold.largest_flight_segment plan.text
-          let self6 ←
-            if (self5.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) != 0#u8
-            then output.Conn.sent_cold iR iM eR eM (sentWithLargest self5 i53) plan self.incarnation.send.max endSeq now
-            else ok (sentWithLargest self5 i53)
-          let (i57, b14) ← if self6.incarnation.timers.persist != seq.FAR then ok (seq.FAR, true)
-            else ok (self6.incarnation.timers.persist, timerChanged1)
-          ok (sentPack { self6 with incarnation := { self6.incarnation with
-              last_send := now, timers := { self6.incarnation.timers with persist := i57 } } } b14)
-        else ok (sentPack self5 timerChanged1)) = ok (sentPack selfMid timerMid))
-      (self6_eq : self6 = sentArmRow self self5 selfMid plan endSeq now rto timerMid)
-      (tc2_eq : timerChanged2 = (sentArmFields self self5 selfMid plan endSeq now rto timerMid).timerChanged) :
+      (mid : SentTextMid iR iM eR eM self self5 plan endSeq now selfMid)
+      (self6_eq : self6 = sentArmRow self self5 selfMid plan endSeq now rto timerChanged1)
+      (tc2_eq : timerChanged2 = (sentArmFields self self5 selfMid plan endSeq now rto timerChanged1).timerChanged) :
       SentRetransMid iR iM eR eM self self5 self6 plan endSeq now timerChanged1 timerChanged2
 
 private theorem sent_retrans_mid_of_run {self self5 self6 : conn.Conn B E} {plan : output.Plan}
@@ -555,13 +542,9 @@ private theorem sent_retrans_mid_of_run {self self5 self6 : conn.Conn B E} {plan
     SentRetransMid iR iM eR eM self self5 self6 plan endSeq now timerChanged1 timerChanged2 := by
   cases hretrans with
   | skip hnr => rw [hnr] at hnot_skip; cases hnot_skip
-  | empty _ htxt hrto => exact .mk hrto (by simp only [htxt, ↓reduceIte]) rfl rfl
-  | text_hot htxt hrto hlargest hc =>
-    have hne := bne_eq_false_iff_eq.mpr hc; simp only [sentColdPayloadMask] at hne
-    exact .mk hrto (by simp only [htxt, ↓reduceIte, hlargest, bind_ok, hne, Bool.false_eq_true, text_persist_step_eq, uncurry_apply_pair]) rfl rfl
-  | text_cold htxt hrto hlargest hc hcold =>
-    have hne := bne_iff_ne.mpr hc; simp only [sentColdPayloadMask] at hne
-    exact .mk hrto (by simp only [htxt, ↓reduceIte, hlargest, bind_ok, hne, hcold, text_persist_step_eq, uncurry_apply_pair]) rfl rfl
+  | empty _ htxt hrto => exact .mk hrto (.empty htxt) rfl rfl
+  | text_hot htxt hrto hlargest hc => exact .mk hrto (.hot htxt hlargest hc) rfl rfl
+  | text_cold htxt hrto hlargest hc hcold => exact .mk hrto (.cold htxt hlargest hc hcold) rfl rfl
 
 theorem sent_of_run {self : conn.Conn B E} {built : output.Built} {now : U64}
     {out : conn.Conn B E} (run : SentRun iR iM eR eM self built now out) :
@@ -572,9 +555,8 @@ theorem sent_of_run {self : conn.Conn B E} {built : output.Built} {now : U64}
       (self5 := self5) (self6 := self6) (self7 := self7) (dataEnd := dataEnd) (endSeq := endSeq)
       (idle := idle) (timerChanged1 := timerChanged1) (timerChanged2 := timerChanged2)
       hrep hres hidle hend hkarn hfrec hack hretrans hsf_cold
-      (.mk (unsent := unsent) (persistTimer := persistTimer) (timerChanged3 := timerChanged3)
-        (moreText := moreText) (self8 := self8) (self9 := self9)
-        hunsent hpersist harm hsettle hmore) =>
+      (.mk (unsent := unsent) (moreText := moreText) (self8 := self8) (self9 := self9)
+        hunsent harm hsettle hmore) =>
     have hde : built.plan.seq + built.plan.text = ok dataEnd := by
       match hend with | .plain _ hde | .syn_only _ _ hde _ _ | .with_fin _ _ hde _ _ _ _ _ => exact hde
     rw [hde, bind_ok]
@@ -585,7 +567,7 @@ theorem sent_of_run {self : conn.Conn B E} {built : output.Built} {now : U64}
           (recovery : self.incarnation.congestion.recovery = mode) :
           { self.incarnation.congestion with recovery := mode } = self.incarnation.congestion := by
         rw [← recovery]
-      clear hres hidle hend hkarn hfrec hack hretrans hsf_cold hunsent hpersist harm hsettle hmore
+      clear hres hidle hend hkarn hfrec hack hretrans hsf_cold hunsent harm hsettle hmore
       by_cases before : built.plan.seq < self.incarnation.send.max
       · by_cases text : built.plan.text > 0#u64
         case' neg =>
@@ -765,25 +747,34 @@ theorem sent_of_run {self : conn.Conn B E} {built : output.Built} {now : U64}
         have hne := bne_eq_false_iff_eq.mpr hsf; simp only [sentSynFin] at hne
         simp only [bne_iff_ne.mpr haf, ↓reduceIte, ack_timer_step_eq, bind_ok, uncurry_apply_pair, hne, Bool.false_eq_true, hof]
     rw [bind_ok]; simp only [uncurry_apply_pair]
-    refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok (sentPack self6 timerChanged2))).trans ?_
+    refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok (sentPack self6 (self6.early, timerChanged2)))).trans ?_
     · rw [needs_retrans_eq]
       by_cases hneed : sentNeedsRetrans self self5 built.plan endSeq = true
       · cases sent_retrans_mid_of_run iR iM eR eM hretrans hneed with
-        | @mk rto selfMid timerMid hrto_ok hmid_eq hself6_eq htc2_eq =>
-          dsimp only [sentPack] at hmid_eq
-          simp only [hneed, ↓reduceIte, hrto_ok, bind_ok, hmid_eq, uncurry_apply_pair]; rw [hself6_eq, htc2_eq]
+        | @mk rto selfMid hrto_ok hmid hself6_eq htc2_eq =>
+          simp only [hneed, ↓reduceIte, hrto_ok, bind_ok]; rw [hself6_eq, htc2_eq]
+          refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok (sentPack selfMid selfMid.early))).trans ?_
+          · cases hmid with
+            | empty htxt => simp only [htxt, ↓reduceIte]; rfl
+            | hot htxt hlargest hc =>
+              have hne := bne_eq_false_iff_eq.mpr hc; simp only [sentColdPayloadMask] at hne
+              simp only [htxt, ↓reduceIte, hlargest, bind_ok, hne, Bool.false_eq_true, uncurry_apply_pair]; rfl
+            | cold htxt hlargest hc hcold =>
+              have hne := bne_iff_ne.mpr hc; simp only [sentColdPayloadMask] at hne
+              simp only [htxt, ↓reduceIte, hlargest, bind_ok, hne, hcold, uncurry_apply_pair]; rfl
+          rw [bind_ok]; simp only [sentPack, uncurry_apply_pair]
           cases hcond : ((endSeq != built.plan.seq) &&
               (decide (self5.incarnation.timers.retransmit = seq.FAR) || decide (self.incarnation.send.max = self5.incarnation.send.una))) with
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte]
-            rw [sent_arm_false_step_eq self self5 selfMid built.plan endSeq now rto timerMid hcond, bind_ok]; rfl
+            rw [sent_arm_false_step_eq self self5 selfMid built.plan endSeq now rto timerChanged1 hcond, bind_ok]; rfl
           | true =>
             simp only [↓reduceIte]
             cases hfh : selfMid.incarnation.retrans.first_handoff with
             | None =>
-              rw [bind_ok, uncurry_apply_pair, sent_arm_true_step_eq self self5 selfMid built.plan endSeq now rto timerMid hcond .None false (Or.inl ⟨rfl, rfl, hfh⟩), bind_ok]; rfl
+              rw [bind_ok, uncurry_apply_pair, sent_arm_true_step_eq self self5 selfMid built.plan endSeq now rto timerChanged1 hcond .None false (Or.inl ⟨rfl, rfl, hfh⟩), bind_ok]; rfl
             | Deferred =>
-              rw [bind_ok, uncurry_apply_pair, sent_arm_true_step_eq self self5 selfMid built.plan endSeq now rto timerMid hcond .Deferred true (Or.inr ⟨rfl, rfl, hfh⟩), bind_ok]; rfl
+              rw [bind_ok, uncurry_apply_pair, sent_arm_true_step_eq self self5 selfMid built.plan endSeq now rto timerChanged1 hcond .Deferred true (Or.inr ⟨rfl, rfl, hfh⟩), bind_ok]; rfl
       · have hnr := Bool.eq_false_iff.mpr hneed
         cases hretrans with
         | skip _ => simp only [hnr, Bool.false_eq_true, ↓reduceIte]; rfl
@@ -808,12 +799,12 @@ theorem sent_of_run {self : conn.Conn B E} {built : output.Built} {now : U64}
                   · simp only [htxt0, ↓reduceIte, bne_eq_false_iff_eq.mpr hctx, Bool.false_eq_true]
                   · simp only [htxt0, ↓reduceIte]
     rw [bind_ok, hunsent, bind_ok, waits_step_eq, bind_ok]
-    refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok (persistTimer, timerChanged3))).trans ?_
-    · match hpersist with
-      | .arm hpa hpMs =>
-        simp only [sentNeedsPersistArm, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hpa
-        obtain ⟨hc1, hc2⟩ := hpa; simp only [not_waits_or_eq, hc1, Bool.false_eq_true, ↓reduceIte, hc2, hpMs, bind_ok]
-      | .no_arm hna => exact persist_no_arm_step_eq iR iM eR eM self7 unsent now timerChanged2 hna
+    refine (congrArg (fun r => Aeneas.Std.bind r _)
+      (?_ : _ = ok (sentPersist self7 built.plan unsent now timerChanged2))).trans ?_
+    · sent_persist_step self7 built.plan unsent
+    cases persistIs : sentPersist self7 built.plan unsent now timerChanged2 with | mk persistRow moved =>
+    rw [persistIs] at harm hsettle
+    dsimp only at harm hsettle
     rw [bind_ok]; simp only [uncurry_apply_pair]
     refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok self8)).trans ?_
     · match harm with | .on hi ha => simp only [hi, ↓reduceIte, ha] | .off hni => simp only [hni, Bool.false_eq_true, ↓reduceIte]

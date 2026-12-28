@@ -515,17 +515,17 @@ theorem RowMatchesIncButKarn.urgent_sync (h : RowMatchesIncButKarn deviceMtu lwB
 
 theorem RowMatchesIncButKarn.alive_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
-      row.probes_unanswered.val ≤ keepAlivesUnanswered inc.agreed inc.proto ∧
+      row.probes_unanswered.val ≤ keepAlivesUnanswered inc.agreed (entries inc.log) ∧
       (row.idle = conn.Idle.On →
         (∀ r ∈ (rxs inc.proto).filter (fun r => r.d.action == .process), r.t ≤ row.last_heard.val) ∧
         (∀ r ∈ (rxs inc.proto).filter (fun r => r.d.action == .process), r.t ≤ row.keep_alive_from.val) ∧
-        (∀ t0, lastKeepAliveTime inc.agreed inc.proto = some t0 →
+        (∀ t0, lastKeepAliveTime inc.agreed (entries inc.log) = some t0 →
           t0 ≤ row.keep_alive_from.val)) ∧
       (row.state ≠ .TimeWait →
         ((row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
           probesAnswered inc.agreed inc.proto = true)) ∧
       (row.state ≠ .TimeWait →
-        ∀ t0, lastKeepAliveTime inc.agreed inc.proto = some t0 → row.last_keep_alive.val = t0) ∧
+        ∀ t0, lastKeepAliveTime inc.agreed (entries inc.log) = some t0 → row.last_keep_alive.val = t0) ∧
       KeepAliveRests row.state row.send.una row.send.max row.idle row.keep_alive_from
         row.last_keep_alive inc.agreed (entries inc.log) :=
   h .alive_sync (by decide)
@@ -594,9 +594,9 @@ theorem RowMatchesIncButKarn.retrans_sync (h : RowMatchesIncButKarn deviceMtu lw
           (entries inc.log)[k]? = some (.report t .excessiveRetransmission)) :=
   h .retrans_sync (by decide)
 
-theorem RowMatchesIncButKarn.probe_at_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
-    ProbeAtSync row inc.agreed inc.proto :=
-  h .probe_at_sync (by decide)
+theorem RowMatchesIncButKarn.window_probe_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
+    WindowProbeSync row inc.agreed (entries inc.log) :=
+  h .window_probe_sync (by decide)
 
 theorem RowMatchesIncButKarn.rto_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →

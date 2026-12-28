@@ -4,6 +4,7 @@ import TcpLayer.Effect.RowKept.Alive.FlushAndClose
 import TcpLayer.Effect.RowKept.Alive.IdleDue
 import TcpLayer.Effect.RowKept.Conn.EndTimeWait
 import TcpLayer.Effect.RowKept.Conn.RefreshColdMask
+import TcpLayer.Effect.RowKept.Output.ProbeTimeout
 import TcpLayer.Effect.RowKept.Output.RetransmitTimeout
 
 /-! # `output::Conn::tick` keeps its row (`RowKept`)

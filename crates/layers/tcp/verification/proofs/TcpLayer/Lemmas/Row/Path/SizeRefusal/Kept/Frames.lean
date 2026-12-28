@@ -25,6 +25,8 @@ variable {Bf Rn : Type}
 theorem RowMatchesInc.sendFields {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} (h : RowMatchesInc deviceMtu lwB lwE l nm row inc) (fields : SendFields) :
     RowMatchesInc deviceMtu lwB lwE l nm (fields.row row) inc := by
+  have probes : WindowProbeSync (fields.row row) inc.agreed (entries inc.log) :=
+    h.window_probe_sync.row_frame (fun four up => ⟨four, up⟩) rfl (TcpEffect.probing_frame rfl rfl)
   cases h; constructor <;> assumption
 
 theorem RowMatchesInc.setPath {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}

@@ -160,18 +160,18 @@ inductive SentColdLimitedRun (self : conn.Conn B E) (plan : output.Plan) (prevMa
       SentColdLimitedRun self plan prevMax
         (self.incarnation.send_cold.limited_sent, self.incarnation.send_cold.limited_credit)
 
-/-- Zero-window probe update inside the `COLD_TX` tail of `sent_cold`. -/
+/-- Closed-window accounting inside the `COLD_TX` tail of `sent_cold`. -/
 inductive SentColdZwpRun (row0 : conn.Conn B E) (plan : output.Plan)
-    (prevMax endSeq now : U64) : conn.Conn B E → Prop
+    (endSeq now : U64) : conn.Conn B E → Prop
   /-- Zero send window: delegate to `sent_zwp`. -/
   | probe {self1 : conn.Conn B E}
       (zero_win : row0.incarnation.send.window = 0#u64)
-      (zwp_ok : output.Conn.sent_zwp iR iM eR eM row0 plan prevMax endSeq now = ok self1) :
-      SentColdZwpRun row0 plan prevMax endSeq now self1
+      (zwp_ok : output.Conn.sent_zwp iR iM eR eM row0 plan endSeq now = ok self1) :
+      SentColdZwpRun row0 plan endSeq now self1
   /-- Open send window: row stays unchanged. -/
   | open_win
       (pos_win : row0.incarnation.send.window ≠ 0#u64) :
-      SentColdZwpRun row0 plan prevMax endSeq now row0
+      SentColdZwpRun row0 plan endSeq now row0
 
 /-- ECN CWR-clearing step inside the `COLD_TX` tail of `sent_cold`. -/
 inductive SentColdEcnRun (self1 : conn.Conn B E) (plan : output.Plan) (prevMax : U64) :
@@ -222,7 +222,7 @@ inductive SentColdRoundRun (self2 : conn.Conn B E) (sc : conn.SendCold)
 inductive SentColdTxRun (row0 : conn.Conn B E) (plan : output.Plan)
     (prevMax endSeq now : U64) : conn.Conn B E → Prop
   | mk {self1 self2 : conn.Conn B E} {sc sc1 : conn.SendCold}
-      (zwp_run : SentColdZwpRun iR iM eR eM row0 plan prevMax endSeq now self1)
+      (zwp_run : SentColdZwpRun iR iM eR eM row0 plan endSeq now self1)
       (ecn_run : SentColdEcnRun iR iM eR eM self1 plan prevMax self2)
       (timeout_run : SentColdTimeoutRun self2 plan prevMax endSeq sc)
       (round_run : SentColdRoundRun self2 sc plan endSeq now sc1) :
@@ -278,9 +278,9 @@ theorem SentColdLimitedRun.det {self : conn.Conn B E} {plan : output.Plan} {prev
 
 /-- `SentColdZwpRun` is deterministic. -/
 theorem SentColdZwpRun.det {row0 : conn.Conn B E} {plan : output.Plan}
-    {prevMax endSeq now : U64} {r1 r2 : conn.Conn B E}
-    (h1 : SentColdZwpRun iR iM eR eM row0 plan prevMax endSeq now r1)
-    (h2 : SentColdZwpRun iR iM eR eM row0 plan prevMax endSeq now r2) : r1 = r2 := by
+    {endSeq now : U64} {r1 r2 : conn.Conn B E}
+    (h1 : SentColdZwpRun iR iM eR eM row0 plan endSeq now r1)
+    (h2 : SentColdZwpRun iR iM eR eM row0 plan endSeq now r2) : r1 = r2 := by
   match h1, h2 with
   | .probe (zwp_ok := hz1) .., .probe (zwp_ok := hz2) .. =>
     rw [hz1, Result.ok.injEq] at hz2; exact hz2
@@ -479,10 +479,10 @@ private theorem limited_of_run {self : conn.Conn B E} {plan : output.Plan}
     simp only [hg, Bool.false_eq_true, ↓reduceIte]
 
 private theorem zwp_of_run {row0 self1 : conn.Conn B E} {plan : output.Plan}
-    {prevMax endSeq now : U64}
-    (run : SentColdZwpRun iR iM eR eM row0 plan prevMax endSeq now self1) :
+    {endSeq now : U64}
+    (run : SentColdZwpRun iR iM eR eM row0 plan endSeq now self1) :
     (if row0.incarnation.send.window = 0#u64
-      then output.Conn.sent_zwp iR iM eR eM row0 plan prevMax endSeq now
+      then output.Conn.sent_zwp iR iM eR eM row0 plan endSeq now
       else ok row0) = ok self1 := by
   match run with
   | .probe (zero_win := hw) (zwp_ok := hok) =>

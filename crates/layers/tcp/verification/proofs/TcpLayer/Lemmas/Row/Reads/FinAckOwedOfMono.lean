@@ -160,18 +160,11 @@ to at least SMSS (`handle_ece`), and every exit from fast recovery leaves it at 
 least SMSS (`recovery_ack`, the ECN-Echo full-ACK exit); ssthresh is set to at least 2 SMSS
 (`loss_threshold`, `cubic_ssthresh`) or lowered only to such a value or to cwnd outside fast
 recovery; a path MTU cut only lowers SMSS. In fast recovery cwnd may deflate below SMSS
-(RFC 6582 section 3.2 step 3), but not while SND.UNA is still where a persist probe went before
-fast recovery began (`probe_at`, set only with nothing outstanding): no partial ACK has come, so
-cwnd is still at least the window fast recovery began with, and a timeout of that probe alone,
-which ends fast recovery keeping cwnd, leaves it at least SMSS. A probe goes only once our SYN is
-acknowledged (no text before), so until then the position is unset (`FAR`). -/
+(RFC 6582 section 3.2 step 3). -/
 def CwndFloor {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   HasFourTuple row.state →
     row.congestion.mss.val ≤ row.congestion.ssthresh.val ∧
-    (row.congestion.recovery ≠ .Fast ∨ row.retrans.probe_at = row.send.una →
-      row.congestion.mss.val ≤ row.congestion.cwnd.val) ∧
-    (row.retrans.probe_at = seq.FAR ∨
-      row.send.iss.val < row.send.una.val ∧ row.retrans.probe_at.val ≤ row.send.una.val)
+    (row.congestion.recovery ≠ .Fast → row.congestion.mss.val ≤ row.congestion.cwnd.val)
 
 section
 variable {Bf Rn : Type}

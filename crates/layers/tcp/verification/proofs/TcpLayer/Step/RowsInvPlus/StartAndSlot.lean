@@ -18,8 +18,6 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Frame.Host
-import TcpLayer.Lemmas.Handshake.Conn.Rst.Rows
-import TcpLayer.Lemmas.Handshake.Conn.Rst.Slots
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Start.TcpNewInv
@@ -138,95 +136,15 @@ theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc
       RowEnd (bufLaw laws) row' (init ++ [inc2]) := by row_end_kept)
     (way : HostOneWay inc.proto (toHostLog evs) := by
       first | exact Or.inl rfl | assumption)
+    (grows : TimerRunsWhileKept cs' l → TimerRunsWhileKept cs' (l ++ evs) := by exact (·.append))
     (expiry : TcpLayerSynExpiry.Row row inc → TcpLayerSynExpiry.Row row' inc2 := by expiry_kept) :
     RowsInvPlus mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) :=
-  ⟨TcpLayerTopFrameHostRows.rowsInv_after H hR hRows.1 hR' hclk' C P live stillReopen ordinary way,
+  ⟨TcpLayerTopFrameHostRows.rowsInv_after H hR hRows.1 hR' hclk' C P live stillReopen ordinary way grows,
     recordsInv_after H hRows.2 hnew arming retry ends expiry⟩
-
-/-- **One slot changed.** The rows of the other slots and the logs of their
-records are kept, and slot `at_` (same generation) now holds `row'` whose
-record's last log is `inc2`: the records carry over given `row'`'s. -/
-theorem recordsInv_one_slot {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
-    {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc2 : Inc Msg}
-    (hold : RecordsInv deviceMtu laws s cs)
-    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
-    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
-    (generation : row'.generation = row.generation)
-    (cs'_at : (cs' (slotRecordId at_ row)).getLast? = some inc2)
-    (cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
-    (hnew : RowRecords deviceMtu (runsLaw laws) row' inc2)
-    (arming : OrphanDeadlineRead (cs' (slotRecordId at_ row)) row')
-    (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row' (cs' (slotRecordId at_ row)))
-    (ends : RowEnd (bufLaw laws) row' (cs' (slotRecordId at_ row)))
-    (expiry : TcpLayerSynExpiry.Row row' inc2 := by expiry_kept) :
-    RecordsInv deviceMtu laws s' cs' := by
-  intro i r0 slot
-  obtain ⟨n, hn, hlt, hr⟩ := slot
-  by_cases hi : i = at_
-  · subst hi
-    rw [at_row] at hr
-    obtain rfl : row' = r0 := Option.some.inj (TcpLayerArrive.ok_inj hr)
-    have hid : slotRecordId i row' = slotRecordId i row := by
-      unfold slotRecordId; rw [generation]
-    rw [hid]
-    have same (inc : Inc Msg) (last : (cs' (slotRecordId i row)).getLast? = some inc) : inc2 = inc :=
-      Option.some.inj (cs'_at.symm.trans last)
-    exact ⟨⟨fun inc last => same inc last ▸ hnew, arming, retry,
-      fun inc last => same inc last ▸ expiry⟩, ends⟩
-  · rw [other i hi] at hr
-    rw [cs'_other _ (TcpLayerTopFrameHost.other_id_ne i r0 hi)]
-    exact hold i r0 ⟨n, by rw [← count]; exact hn, hlt, hr⟩
-
-/-- **The connection reset reply step, carried**
-(`TcpLayerTopHandshakeConnRstRows.rowsInv_after`). -/
-theorem connRst_rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {ev : CallsEv Msg} {tq : Nat} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {ow : Bool} {init : List (Inc Msg)} {inc inc2 : Inc Msg}
-    (H : TcpLayerTopHandshakeConnRstSlots.ConnRstStep deviceMtu mem laws s s' cs cs' l ev tq at_ row ow init
-      inc inc2)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
-    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey))
-    (hclk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ [ev]))
-    (hnew : RowRecords deviceMtu (runsLaw laws) { row with owes := ow } inc2) :
-    RowsInvPlus mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) :=
-  ⟨TcpLayerTopHandshakeConnRstRows.rowsInv_after H hR hRows.1 hR' hclk',
-    recordsInv_one_slot (row := row) hRows.2 H.count H.other H.at_row rfl
-      (by rw [H.cs'_nm]; simp) H.cs'_other hnew
-      (.of_noClosingTimer (Or.inl (by
-        change row.state ≠ .FinWait2
-        rcases H.syn with hs | hs <;> rw [hs] <;> exact conn.State.noConfusion)))
-      (by
-        rw [H.cs'_nm]
-        have old := (hRows.2.records at_ row H.slot).retry
-        rw [H.cs_nm] at old
-        obtain ⟨x, m, tx, more, reset, log⟩ := H.log_ext
-        exact old.of_inert_snd rfl rfl rfl rfl rfl id H.agreed_eq log H.snd_eq
-          (fun e member z m' same => by
-            simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-            rcases member with rfl | rfl
-            · cases same
-            · cases same
-              exact Or.inr reset)
-          (fun e member t n same => by
-            simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-            rcases member with rfl | rfl <;> cases same))
-      (.of_open (by
-        change row.state ≠ .Closed
-        rcases H.syn with hs | hs <;> rw [hs] <;> exact conn.State.noConfusion))
-      (expiry := by
-        obtain ⟨_, _, _, _, _, log⟩ := H.log_ext
-        exact TcpLayerSynExpiry.Row.of_not_silent (TcpLayerSynExpiry.not_silent_of_appended_receive log))⟩
 
 end
 
 #print axioms tcp_new_inv_plus
 #print axioms rowsInvPlus_after
-#print axioms recordsInv_one_slot
-#print axioms connRst_rowsInvPlus_after
 #print axioms TcpTopInvPlus.ofRel
 end TcpLayerTopRowsInvPlus

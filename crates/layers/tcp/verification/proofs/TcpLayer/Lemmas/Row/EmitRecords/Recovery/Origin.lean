@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Emit.Sent.StallNative
+import TcpLayer.Lemmas.Row.Recovery.ProbeApart
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
@@ -134,7 +135,7 @@ theorem emit_retrans_origin_sync (C : EmitRecCtx mem laws config key cookieKey d
       (UInt32.ofNat row'.send.una.val) =
       retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row'.send.una.val) :=
     retransmissionTimeouts_snoc_first_deferred_send _ _ _ tx more heo'
-  obtain ⟨reset, keep⟩ := sent_stall_cases _ _ _ _ s'.clock row row' s'.built C.hsent
+  obtain ⟨reset, keep⟩ := sent_stall_cases _ _ _ _ s'.clock row row' s'.built C.hsent (h.probe_apart C.hrm0 C.hfour)
   rw [hag, hent, hpos', hcnt']
   by_cases hfl : row.incarnation.send.una.val < row.incarnation.send.max.val
   · -- data outstanding before the send
@@ -143,7 +144,7 @@ theorem emit_retrans_origin_sync (C : EmitRecCtx mem laws config key cookieKey d
     have r := TcpLayerTopRowRecovery.retrans_origin_sync_sent_flight (inc' :=
       Inc.appendOwn inc [.entry (.sent tx more)]) (es := []) h (fun _ => C.hfour) hfl
       (by rw [← TcpLayerTopRowRecovery.proj_snoc_sent (entries inc.log) tx more, ← hu]; exact heo')
-      hu k.1 k.2 rfl (by rw [hent]) (by intro e he; cases he) hf'
+      hu k.1 (k.2 (.inl hfl')) rfl (by rw [hent]) (by intro e he; cases he) hf'
     rw [hag, hent, hpos'] at r
     rw [hcnt'] at r
     exact ⟨rfl, r.2.1, r.2.2⟩
@@ -200,7 +201,8 @@ theorem emit_retrans_origin_sync (C : EmitRecCtx mem laws config key cookieKey d
         rw [eo0, hND]
         simp
       refine ⟨rfl, ?_, ?_⟩
-      · rw [ordinaryRtoStallSince, deferredRtoOrigin_snoc_sent, hND]
+      · rw [ordinaryRtoStallSince,
+          deferredRtoOrigin_snoc_plain _ _ _ _ (isWindowProbe_false_of_position hpos'), hND]
         simpa using hst
       · rw [retransmissionTimeouts_of_no_position _ _ _ noPos]
         change row'.incarnation.retrans.retransmissions.val = _
@@ -210,7 +212,8 @@ theorem emit_retrans_origin_sync (C : EmitRecCtx mem laws config key cookieKey d
       obtain ⟨o, ho, hseq, htime, _, hcount⟩ := (h.handoff_sync C.hfour hidle).1 hfh
       have k := keep (Or.inr hfh)
       refine ⟨rfl, ?_, ?_⟩
-      · rw [ordinaryRtoStallSince, deferredRtoOrigin_snoc_sent, ho]
+      · rw [ordinaryRtoStallSince,
+          deferredRtoOrigin_snoc_plain _ _ _ _ (isWindowProbe_false_of_position hpos'), ho]
         have hsq : (o.seq == UInt32.ofNat row'.send.una.val) = true := by
           rw [hseq]
           change (UInt32.ofNat row.incarnation.send.una.val ==
@@ -222,7 +225,7 @@ theorem emit_retrans_origin_sync (C : EmitRecCtx mem laws config key cookieKey d
         rw [k.1, ← htime']
         simp [Option.filter, hsq]
       · change row'.incarnation.retrans.retransmissions.val = _
-        rw [k.2, hu]
+        rw [k.2 (.inl hfl'), hu]
         exact hcount
 
 end Emit

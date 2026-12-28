@@ -14,12 +14,14 @@ import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
+import TcpLayer.Lemmas.Log.KeepAliveNoSegment
 
 /-! # Entries that leave the protocol log keep its observers (`TcpLayerTopFrameProto`)
 
 A step that appends entries with no protocol event (`proj (entries sfx) = []`) keeps every group
-of log observers that reads only the record's Agreed and protocol log (`protoKept`,
-`protoKept_kept`). -/
+of log observers that reads only the record's Agreed, its protocol log and the segments of its
+entry log (`protoKept`, `protoKept_kept`). The closed window's probes also read the expiries of
+their timer, which are no protocol event, and are not in the list. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -33,10 +35,11 @@ variable {deviceMtu : Aeneas.Std.U32}
 
 namespace TcpLayerTopFrame
 
-/-- The groups of log observers that read only the Agreed and the protocol log. -/
+/-- The groups of log observers that read only the Agreed, the protocol log and the segments
+of the entry log. -/
 def protoKept : List Obs :=
   [.owed, .bytesSent, .phase, .syns, .stateFlags, .snd, .rcv, .sentAcks, .ts, .rxProc, .alive,
-   .ackAllowance, .probeLatch, .newest, .pathRoom, .invalidAckAt]
+   .ackAllowance, .newest, .pathRoom, .invalidAckAt]
 
 /-- Entries with no protocol event keep every group of `protoKept`. -/
 theorem protoKept_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg}
@@ -58,7 +61,13 @@ theorem protoKept_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg}
   case sentAcks => exact ⟨trivial, fun _ _ _ h => h⟩
   case ts => exact ⟨id, fun state hstate => ⟨state, hstate, rfl, rfl, rfl, rfl⟩⟩
   case rxProc => simp
-  case alive => simp
+  case alive =>
+    have none := TcpLayerTopLogKeepAlive.noSegment_of_proj_nil h
+    rw [appendOwn_entries]
+    exact ⟨TcpLayerTopLogKeepAlive.of_noSegment _
+        (TcpLayerTopLogKeepAlive.keepAlivesUnanswered_snoc_noSegment _) _ _ none,
+      TcpLayerTopLogKeepAlive.of_noSegment _
+        (TcpLayerTopLogKeepAlive.lastKeepAliveTime_snoc_noSegment _) _ _ none, trivial⟩
   case pathRoom => exact id
   case invalidAckAt => exact fun _ _ => trivial
 

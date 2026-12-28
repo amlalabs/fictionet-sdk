@@ -10,8 +10,8 @@ transmissions: it computes `data_mss_cold`, `ts_byte_room`, and
 `unsent`, `mss`, and `ts_room` are positive and the clamped `sendable_unsent`
 `text` is positive, it emits a data segment (carrying FIN when `fin_sent ∧
 fin_goes`). Otherwise it falls through to `PlanEcnHoldTail`: a bare FIN when
-`fin_sent ∧ fin_goes 0 unsent`, a keep-alive probe when owed with nothing in
-flight and no ACK owed, a `plan_ack` segment, or `Held`/`Nothing`.
+`fin_sent ∧ fin_goes 0 unsent`, the `plan_ask` segment (a closed window's
+probe or a keep-alive), a `plan_ack` segment, or `Held`/`Nothing`.
 
 `plan_ecn_hold_effect` states all outcomes as `PlanEcnHoldRun`. This is the
 only file that unfolds `output.Conn.plan_ecn_hold`. -/
@@ -38,12 +38,6 @@ def ecnHoldCanSend (retransmitRoom unsent mss tsRoom : U64) : Bool :=
   ((decide (retransmitRoom > 0#u64) && decide (unsent > 0#u64)) &&
     decide (mss > 0#u64)) && decide (tsRoom > 0#u64)
 
-/-- Guard for emitting a keep-alive probe in the zero-text tail of `plan_ecn_hold`. -/
-def ecnHoldKeepAliveGuard (self : conn.Conn B E) : Bool :=
-  ((match self.incarnation.keep_alive_owed with | .No => false | .Owed => true) &&
-    decide (self.incarnation.send.max = self.incarnation.send.una)) &&
-    !self.incarnation.ack_owed
-
 /-- The shared zero-text tail of `plan_ecn_hold`. -/
 inductive PlanEcnHoldTail (self : conn.Conn B E) (unsent : U64) : output.Planned → Prop
   | bare_fin {fg : Bool}
@@ -51,22 +45,21 @@ inductive PlanEcnHoldTail (self : conn.Conn B E) (unsent : U64) : output.Planned
       (send_fin : (finAlreadySent self.incarnation.send.fin && fg) = true) :
       PlanEcnHoldTail self unsent (.Segment
         { seq := self.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN })
-  | keep_alive {fg : Bool} {kaSeq : U64}
+  | ask {fg : Bool} {p : output.Plan}
       (fin_ok : output.Conn.fin_goes iR iM eR eM self 0#u64 unsent = ok fg)
       (no_fin : (finAlreadySent self.incarnation.send.fin && fg) = false)
-      (ka_guard : ecnHoldKeepAliveGuard self = true)
-      (ka_seq : self.incarnation.send.next - 1#u64 = ok kaSeq) :
-      PlanEcnHoldTail self unsent (.Segment { seq := kaSeq, text := 0#u64, flags := arrive.ACK })
+      (ask_ok : output.Conn.plan_ask iR iM eR eM self = ok (some p)) :
+      PlanEcnHoldTail self unsent (.Segment p)
   | ack {fg : Bool} {p : output.Plan}
       (fin_ok : output.Conn.fin_goes iR iM eR eM self 0#u64 unsent = ok fg)
       (no_fin : (finAlreadySent self.incarnation.send.fin && fg) = false)
-      (no_ka : ecnHoldKeepAliveGuard self = false)
+      (no_ask : output.Conn.plan_ask iR iM eR eM self = ok none)
       (ack_ok : output.Conn.plan_ack iR iM eR eM self = ok (some p)) :
       PlanEcnHoldTail self unsent (.Segment p)
   | no_ack {fg : Bool}
       (fin_ok : output.Conn.fin_goes iR iM eR eM self 0#u64 unsent = ok fg)
       (no_fin : (finAlreadySent self.incarnation.send.fin && fg) = false)
-      (no_ka : ecnHoldKeepAliveGuard self = false)
+      (no_ask : output.Conn.plan_ask iR iM eR eM self = ok none)
       (ack_none : output.Conn.plan_ack iR iM eR eM self = ok none) :
       PlanEcnHoldTail self unsent (if waitsWith self unsent then .Held else .Nothing)
 
@@ -112,20 +105,20 @@ private theorem planEcnHoldTail_det {self : conn.Conn B E} {unsent : U64}
     (h2 : PlanEcnHoldTail iR iM eR eM self unsent r2) : r1 = r2 := by
   match h1, h2 with
   | .bare_fin .., .bare_fin .. => rfl
-  | .bare_fin (fin_ok := hf1) (send_fin := hs), .keep_alive (fin_ok := hf2) (no_fin := hn) ..
+  | .bare_fin (fin_ok := hf1) (send_fin := hs), .ask (fin_ok := hf2) (no_fin := hn) ..
   | .bare_fin (fin_ok := hf1) (send_fin := hs), .ack (fin_ok := hf2) (no_fin := hn) ..
   | .bare_fin (fin_ok := hf1) (send_fin := hs), .no_ack (fin_ok := hf2) (no_fin := hn) ..
-  | .keep_alive (fin_ok := hf2) (no_fin := hn) .., .bare_fin (fin_ok := hf1) (send_fin := hs)
+  | .ask (fin_ok := hf2) (no_fin := hn) .., .bare_fin (fin_ok := hf1) (send_fin := hs)
   | .ack (fin_ok := hf2) (no_fin := hn) .., .bare_fin (fin_ok := hf1) (send_fin := hs)
   | .no_ack (fin_ok := hf2) (no_fin := hn) .., .bare_fin (fin_ok := hf1) (send_fin := hs) =>
     rw [hf1, Result.ok.injEq] at hf2; subst hf2; rw [hs] at hn; cases hn
-  | .keep_alive (ka_seq := hk1) .., .keep_alive (ka_seq := hk2) .. =>
-    rw [hk1, Result.ok.injEq] at hk2; subst hk2; rfl
-  | .keep_alive (ka_guard := hg) .., .ack (no_ka := hnk) ..
-  | .keep_alive (ka_guard := hg) .., .no_ack (no_ka := hnk) ..
-  | .ack (no_ka := hnk) .., .keep_alive (ka_guard := hg) ..
-  | .no_ack (no_ka := hnk) .., .keep_alive (ka_guard := hg) .. =>
-    rw [hg] at hnk; cases hnk
+  | .ask (ask_ok := hk1) .., .ask (ask_ok := hk2) .. =>
+    rw [hk1, Result.ok.injEq, Option.some.injEq] at hk2; subst hk2; rfl
+  | .ask (ask_ok := hk1) .., .ack (no_ask := hk2) ..
+  | .ask (ask_ok := hk1) .., .no_ack (no_ask := hk2) ..
+  | .ack (no_ask := hk2) .., .ask (ask_ok := hk1) ..
+  | .no_ack (no_ask := hk2) .., .ask (ask_ok := hk1) .. =>
+    rw [hk1, Result.ok.injEq] at hk2; cases hk2
   | .ack (ack_ok := ha1) .., .ack (ack_ok := ha2) .. =>
     rw [ha1, Result.ok.injEq, Option.some.injEq] at ha2; subst ha2; rfl
   | .ack (ack_ok := ha1) .., .no_ack (ack_none := ha2) ..
@@ -187,39 +180,11 @@ private theorem with_fin_eq (c : conn.Conn B E) (f : conn.Fin)
       send := { c.incarnation.send with fin := f } } } = c := by
   rw [← hf]
 
-private theorem keepAliveGuard_eq (self : conn.Conn B E) :
-    (((match self.incarnation.keep_alive_owed with | .No => false | .Owed => true) &&
-        (self.incarnation.send.max = self.incarnation.send.una)) &&
-      (¬ self.incarnation.ack_owed)) = ecnHoldKeepAliveGuard self := by
-  unfold ecnHoldKeepAliveGuard
-  cases self.incarnation.ack_owed <;> rfl
-
-private theorem tail_to_run {self : conn.Conn B E} {unsent : U64} {out : output.Planned}
-    (h : (do
-      let b ← output.Conn.fin_goes iR iM eR eM self 0#u64 unsent
-      if finAlreadySent self.incarnation.send.fin && b then
-        let i ← lift (arrive.ACK ||| arrive.FIN)
-        ok (output.Planned.Segment { seq := self.incarnation.send.next, text := 0#u64, flags := i })
-      else
-        let b1 ←
-          match self.incarnation.keep_alive_owed with
-          | conn.KeepAlive.No => ok false
-          | conn.KeepAlive.Owed => ok true
-        if (b1 && (self.incarnation.send.max = self.incarnation.send.una)) &&
-            (¬ self.incarnation.ack_owed) then
-          let i ← self.incarnation.send.next - 1#u64
-          ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
-        else
-          let o ← output.Conn.plan_ack iR iM eR eM self
-          match o with
-          | none =>
-            if unsent > 0#u64 then ok output.Planned.Held
-            else do
-              let b2 ← output.Conn.fin_unsent iR iM eR eM self
-              if b2 then ok output.Planned.Held else ok output.Planned.Nothing
-          | some p => ok (output.Planned.Segment p)) = ok out) :
-    PlanEcnHoldTail iR iM eR eM self unsent out := by
-  obtain ⟨fg, hfg, h1⟩ := Library.bind_ok_inv h
+set_option hygiene false in
+/-- From the zero-text tail of a run of `plan_ecn_hold` answering `out` (the
+hypothesis `h`), its `PlanEcnHoldTail`. -/
+local macro "ecn_tail_to_run " h:ident : tactic => `(tactic| (
+  obtain ⟨fg, hfg, h1⟩ := Library.bind_ok_inv $h
   cases hsf : (finAlreadySent self.incarnation.send.fin && fg) with
   | true =>
     simp only [hsf, ↓reduceIte, lift, bind_ok, Result.ok.injEq] at h1
@@ -227,84 +192,43 @@ private theorem tail_to_run {self : conn.Conn B E} {unsent : U64} {out : output.
     exact .bare_fin hfg hsf
   | false =>
     simp only [hsf, Bool.false_eq_true, ↓reduceIte] at h1
-    have hka_step : (match self.incarnation.keep_alive_owed with
-        | conn.KeepAlive.No => ok false
-        | conn.KeepAlive.Owed => ok true) =
-        ok (match self.incarnation.keep_alive_owed with | .No => false | .Owed => true) := by
-      cases self.incarnation.keep_alive_owed <;> rfl
-    rw [hka_step, bind_ok, keepAliveGuard_eq self] at h1
-    cases hka : ecnHoldKeepAliveGuard self with
-    | true =>
-      simp only [hka, ↓reduceIte] at h1
-      obtain ⟨kaSeq, hks, hret⟩ := Library.bind_ok_inv h1
-      have hout := Library.ok_inj hret
+    obtain ⟨o, ho, h1⟩ := Library.bind_ok_inv h1
+    cases o with
+    | some p =>
+      have hout := Library.ok_inj h1
       subst hout
-      exact .keep_alive hfg hsf hka hks
-    | false =>
-      simp only [hka, Bool.false_eq_true, ↓reduceIte] at h1
-      obtain ⟨o, ho, hret⟩ := Library.bind_ok_inv h1
-      cases o with
+      exact .ask hfg hsf ho
+    | none =>
+      obtain ⟨o1, ho1, hret⟩ := Library.bind_ok_inv h1
+      cases o1 with
       | some p =>
         have hout := Library.ok_inj hret
         subst hout
-        exact .ack hfg hsf hka ho
+        exact .ack hfg hsf ho ho1
       | none =>
         rw [held_or_nothing_eq, Result.ok.injEq] at hret
         subst hret
-        exact .no_ack hfg hsf hka ho
+        exact .no_ack hfg hsf ho ho1))
 
-private theorem tail_of_run {self : conn.Conn B E} {unsent : U64} {out : output.Planned}
-    (run : PlanEcnHoldTail iR iM eR eM self unsent out) :
-    (do
-      let b ← output.Conn.fin_goes iR iM eR eM self 0#u64 unsent
-      if finAlreadySent self.incarnation.send.fin && b then
-        let i ← lift (arrive.ACK ||| arrive.FIN)
-        ok (output.Planned.Segment { seq := self.incarnation.send.next, text := 0#u64, flags := i })
-      else
-        let b1 ←
-          match self.incarnation.keep_alive_owed with
-          | conn.KeepAlive.No => ok false
-          | conn.KeepAlive.Owed => ok true
-        if (b1 && (self.incarnation.send.max = self.incarnation.send.una)) &&
-            (¬ self.incarnation.ack_owed) then
-          let i ← self.incarnation.send.next - 1#u64
-          ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
-        else
-          let o ← output.Conn.plan_ack iR iM eR eM self
-          match o with
-          | none =>
-            if unsent > 0#u64 then ok output.Planned.Held
-            else do
-              let b2 ← output.Conn.fin_unsent iR iM eR eM self
-              if b2 then ok output.Planned.Held else ok output.Planned.Nothing
-          | some p => ok (output.Planned.Segment p)) = ok out := by
-  have hka_step : (match self.incarnation.keep_alive_owed with
-      | conn.KeepAlive.No => ok false
-      | conn.KeepAlive.Owed => ok true) =
-      ok (match self.incarnation.keep_alive_owed with | .No => false | .Owed => true) := by
-    cases self.incarnation.keep_alive_owed <;> rfl
-  match run with
+set_option hygiene false in
+/-- Closes the zero-text tail of `plan_ecn_hold` from its `PlanEcnHoldTail` `run`. -/
+local macro "ecn_tail_of_run " run:ident : tactic => `(tactic| (
+  match $run:ident with
   | .bare_fin (fin_ok := hfg) (send_fin := hsf) =>
     rw [hfg, bind_ok]
     simp only [hsf, ↓reduceIte, lift, bind_ok]
-  | .keep_alive (fin_ok := hfg) (no_fin := hsf) (ka_guard := hka) (ka_seq := hks) =>
+  | .ask (fin_ok := hfg) (no_fin := hsf) (ask_ok := hk) =>
     rw [hfg, bind_ok]
     simp only [hsf, Bool.false_eq_true, ↓reduceIte]
-    rw [hka_step, bind_ok, keepAliveGuard_eq self]
-    simp only [hka, ↓reduceIte]
-    rw [hks, bind_ok]
-  | .ack (fin_ok := hfg) (no_fin := hsf) (no_ka := hka) (ack_ok := ho) =>
+    rw [hk, bind_ok]
+  | .ack (fin_ok := hfg) (no_fin := hsf) (no_ask := hk) (ack_ok := ho) =>
     rw [hfg, bind_ok]
     simp only [hsf, Bool.false_eq_true, ↓reduceIte]
-    rw [hka_step, bind_ok, keepAliveGuard_eq self]
-    simp only [hka, Bool.false_eq_true, ↓reduceIte]
-    rw [ho, bind_ok]
-  | .no_ack (fin_ok := hfg) (no_fin := hsf) (no_ka := hka) (ack_none := ho) =>
+    rw [hk, bind_ok, ho, bind_ok]
+  | .no_ack (fin_ok := hfg) (no_fin := hsf) (no_ask := hk) (ack_none := ho) =>
     rw [hfg, bind_ok]
     simp only [hsf, Bool.false_eq_true, ↓reduceIte]
-    rw [hka_step, bind_ok, keepAliveGuard_eq self]
-    simp only [hka, Bool.false_eq_true, ↓reduceIte]
-    rw [ho, bind_ok, held_or_nothing_eq]
+    rw [hk, bind_ok, ho, bind_ok, held_or_nothing_eq]))
 
 theorem plan_ecn_hold_to_run {self : conn.Conn B E} {unsent : U64} {out : output.Planned}
     (h : output.Conn.plan_ecn_hold iR iM eR eM self unsent = ok out) :
@@ -327,7 +251,7 @@ theorem plan_ecn_hold_to_run {self : conn.Conn B E} {unsent : U64} {out : output
     have hcan' : (((decide (retransmitRoom > 0#u64) && decide (unsent > 0#u64)) &&
         decide (mss > 0#u64)) && decide (tsRoom > 0#u64)) = false := hcan
     simp only [hcan', Bool.false_eq_true, ↓reduceIte] at h3
-    exact .no_room hmss hts hroom hcan (tail_to_run iR iM eR eM h3)
+    exact .no_room hmss hts hroom hcan (by ecn_tail_to_run h3)
   | true =>
     have hcan' : (((decide (retransmitRoom > 0#u64) && decide (unsent > 0#u64)) &&
         decide (mss > 0#u64)) && decide (tsRoom > 0#u64)) = true := hcan
@@ -348,7 +272,7 @@ theorem plan_ecn_hold_to_run {self : conn.Conn B E} {unsent : U64} {out : output
         subst h7
         simpa [hsf] using PlanEcnHoldRun.data hmss hts hroom hcan havail hmin1 hmin2 htp hfg
     · simp only [htp, ↓reduceIte] at h6
-      exact .zero_text hmss hts hroom hcan havail hmin1 hmin2 htp (tail_to_run iR iM eR eM h6)
+      exact .zero_text hmss hts hroom hcan havail hmin1 hmin2 htp (by ecn_tail_to_run h6)
 
 theorem plan_ecn_hold_of_run {self : conn.Conn B E} {unsent : U64} {out : output.Planned}
     (run : PlanEcnHoldRun iR iM eR eM self unsent out) :
@@ -392,7 +316,7 @@ theorem plan_ecn_hold_of_run {self : conn.Conn B E} {unsent : U64} {out : output
     simp only [hcan', ↓reduceIte]
     rw [havail, bind_ok, hmin1, bind_ok, hmin2, bind_ok]
     simp only [htp, ↓reduceIte]
-    exact tail_of_run iR iM eR eM htail
+    ecn_tail_of_run htail
   | .no_room (mss := mss) (tsRoom := tsRoom) (retransmitRoom := retransmitRoom)
       (mss_ok := hmss) (ts_ok := hts) (room_ok := hroom) (cannot_send := hcan)
       (tail_run := htail) =>
@@ -407,7 +331,7 @@ theorem plan_ecn_hold_of_run {self : conn.Conn B E} {unsent : U64} {out : output
     have hcan' : (((decide (retransmitRoom > 0#u64) && decide (unsent > 0#u64)) &&
         decide (mss > 0#u64)) && decide (tsRoom > 0#u64)) = false := hcan
     simp only [hcan', Bool.false_eq_true, ↓reduceIte]
-    exact tail_of_run iR iM eR eM htail
+    ecn_tail_of_run htail
 
 /-- Equation of `plan_ecn_hold` with its `Fin` match folded into `finAlreadySent`. -/
 theorem plan_ecn_hold_eq (self : conn.Conn B E) (unsent : U64) :
@@ -437,24 +361,18 @@ theorem plan_ecn_hold_eq (self : conn.Conn B E) (unsent : U64) :
             ok (output.Planned.Segment
               { seq := self.incarnation.send.next, text := 0#u64, flags := i2 })
           else
-            let b1 ←
-              match self.incarnation.keep_alive_owed with
-              | conn.KeepAlive.No => ok false
-              | conn.KeepAlive.Owed => ok true
-            if (b1 && (self.incarnation.send.max = self.incarnation.send.una)) &&
-                (¬ self.incarnation.ack_owed) then
-              let i2 ← self.incarnation.send.next - 1#u64
-              ok (output.Planned.Segment
-                { seq := i2, text := 0#u64, flags := arrive.ACK })
-            else
-              let o ← output.Conn.plan_ack iR iM eR eM self
-              match o with
+            let o ← output.Conn.plan_ask iR iM eR eM self
+            match o with
+            | none =>
+              let o1 ← output.Conn.plan_ack iR iM eR eM self
+              match o1 with
               | none =>
                 if unsent > 0#u64 then ok output.Planned.Held
                 else do
-                  let b2 ← output.Conn.fin_unsent iR iM eR eM self
-                  if b2 then ok output.Planned.Held else ok output.Planned.Nothing
+                  let b1 ← output.Conn.fin_unsent iR iM eR eM self
+                  if b1 then ok output.Planned.Held else ok output.Planned.Nothing
               | some p => ok (output.Planned.Segment p)
+            | some p => ok (output.Planned.Segment p)
       else
         let b ← output.Conn.fin_goes iR iM eR eM self 0#u64 unsent
         if finAlreadySent self.incarnation.send.fin && b then
@@ -462,24 +380,18 @@ theorem plan_ecn_hold_eq (self : conn.Conn B E) (unsent : U64) :
           ok (output.Planned.Segment
             { seq := self.incarnation.send.next, text := 0#u64, flags := i })
         else
-          let b1 ←
-            match self.incarnation.keep_alive_owed with
-            | conn.KeepAlive.No => ok false
-            | conn.KeepAlive.Owed => ok true
-          if (b1 && (self.incarnation.send.max = self.incarnation.send.una)) &&
-              (¬ self.incarnation.ack_owed) then
-            let i ← self.incarnation.send.next - 1#u64
-            ok (output.Planned.Segment
-              { seq := i, text := 0#u64, flags := arrive.ACK })
-          else
-            let o ← output.Conn.plan_ack iR iM eR eM self
-            match o with
+          let o ← output.Conn.plan_ask iR iM eR eM self
+          match o with
+          | none =>
+            let o1 ← output.Conn.plan_ack iR iM eR eM self
+            match o1 with
             | none =>
               if unsent > 0#u64 then ok output.Planned.Held
               else do
-                let b2 ← output.Conn.fin_unsent iR iM eR eM self
-                if b2 then ok output.Planned.Held else ok output.Planned.Nothing
-            | some p => ok (output.Planned.Segment p)) := by
+                let b1 ← output.Conn.fin_unsent iR iM eR eM self
+                if b1 then ok output.Planned.Held else ok output.Planned.Nothing
+            | some p => ok (output.Planned.Segment p)
+          | some p => ok (output.Planned.Segment p)) := by
   unfold output.Conn.plan_ecn_hold
   cases hf : self.incarnation.send.fin <;>
     simp only [finAlreadySent, bind_ok, uncurry_apply_pair, with_fin_eq self _ hf] <;> rfl

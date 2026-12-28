@@ -3,6 +3,7 @@ import TcpLayer.Effect.Flight.CancelRetry
 import TcpLayer.Effect.Alive.IdleDue
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Alive.PutOff
+import TcpLayer.Effect.Alive.ResendAnswered
 import ReceiveBufferProofs
 import TcpLayer.Lemmas.Row.StateRead
 
@@ -24,14 +25,17 @@ ends. A SYN-RECEIVED row that `returns_to_listen` goes back to LISTEN
 Otherwise, with no data outstanding (SND.MAX = SND.UNA), the RTO backs off
 for the first segment still waiting (`backoff_waiting_first`). With data
 outstanding the row retransmits: SACKed ranges cleared, the loss marks of
-fast recovery moved (`LossMarks`), and the congestion state cut (`Cut`):
-no cut when only the zero-window probe is outstanding, else Reno's or
-CUBIC's timeout. Then the cold mask is refreshed, the RTO backed off
+fast recovery moved (`LossMarks`), and the congestion state cut (`Cut`) by
+Reno's or CUBIC's timeout, with no timer recovery started in a closed
+window. Then the cold mask is refreshed, the RTO backed off
 (`expire`), SND.NXT goes back to SND.UNA (or the ISS for a SYN), and the
 timer is armed one RTO from now.
 
-`retransmit_timeout_effect` states a run as `RetransmitTimeoutRun`. It is
-the only proof that unfolds `output.Conn.retransmit_timeout`.
+The counting and the R2 close are `timeout_counted`, which the persist
+timer shares; `timeout_counted_effect` states its run, for the row's own
+`syn`, as `TimeoutCountedRun`. `retransmit_timeout_effect` states a run as
+`RetransmitTimeoutRun`. It is the only proof that unfolds
+`output.Conn.retransmit_timeout`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -71,15 +75,9 @@ def r2Limit (c : conn.Conn B E) : U64 :=
   if c.incarnation.send.una = c.incarnation.send.iss then c.incarnation.retrans.r2_syn_ms
   else c.settings.r2_ms
 
-/-- Whether the peer answered a zero-window probe. -/
-def answered (c : conn.Conn B E) : Bool :=
-  match c.incarnation.probe_answered with
-  | conn.Answered.No => false
-  | conn.Answered.Yes => true
-
 /-- A zero-window probe timeout the peer has answered: not a retransmission. -/
 def probeAnswered (c : conn.Conn B E) : Bool :=
-  zeroWindow c && answered c
+  zeroWindow c && TcpEffect.resendAnswered c
 
 /-- The retransmissions counted with this timeout. -/
 def counted (c : conn.Conn B E) : U8 :=
@@ -135,6 +133,15 @@ def advised (c : conn.Conn B E) : conn.Conn B E :=
         negative_advice_owed := adviceOwed c } }
     reports := r1Reports c }
 
+/-- Counting a timeout marks no bit but `COLD_RX`. -/
+theorem advised_bit (c : conn.Conn B E) (bit : U8) (other : conn.COLD_RX.val &&& bit.val = 0) :
+    (advised c).incarnation.cold_mask.val &&& bit.val = c.incarnation.cold_mask.val &&& bit.val := by
+  change (coldMask c).val &&& bit.val = _
+  unfold coldMask
+  split
+  · rw [UScalar.val_or, Nat.and_or_distrib_right, other, Nat.or_zero]
+  · rfl
+
 /-- The row an R2 close hands to `close_row`: reported `Aborted`, its buffers
 the cleared ones. -/
 abbrev aborted (x : conn.Conn B E) (sb : ring.Ring B) (ea sa : assemble.Runs E) : conn.Conn B E :=
@@ -164,18 +171,14 @@ def sendCold (c : conn.Conn B E) (st en : U64) : conn.SendCold :=
     ep_seg_sent := 0#u64
     sack_dups := 0#u8 }
 
-/-- The incarnation `flight_beyond_probe` reads: Karn's sample dropped, the
-ECN timer hold released, and the cold send state as `sendCold`. -/
+/-- The incarnation of a retransmission before the cut: Karn's sample
+dropped, the ECN timer hold released, and the cold send state as
+`sendCold`. -/
 def probed (c : conn.Conn B E) (st en : U64) : conn.Incarnation :=
   { (advised c).incarnation with
     karn := { c.incarnation.karn with active := false }
     ecn := { c.incarnation.ecn with timer_hold := false }
     send_cold := sendCold c st en }
-
-/-- Only the zero-window probe is outstanding: probing a closed window is
-not loss. -/
-def probeOnly (c : conn.Conn B E) (beyond : Bool) : Bool :=
-  zeroWindow c && (¬ beyond)
 
 /-- Whether ECN was agreed. -/
 def ecnOn (c : conn.Conn B E) : Bool :=
@@ -262,35 +265,22 @@ inductive LossMarks (c : conn.Conn B E) : U64 → U64 → Prop
 
 /-- The congestion cut of a retransmission: the congestion state, whether
 CWR is owed, the ECN reduction marker, and the CC state. -/
-inductive Cut (c : conn.Conn B E) (beyond : Bool) :
+inductive Cut (c : conn.Conn B E) :
     congestion.Congestion → Bool → U64 → conn.Cc → Prop
-  /-- Only the zero-window probe is outstanding: no cut, recovery ends,
-  `recover` is one below SND.MAX, and `reduced_until` stays unchanged. -/
-  | probe {recover : U64}
-      (probing : probeOnly c beyond = true)
-      (below : seq.sub0 c.incarnation.send.max 1#u64 = ok recover) :
-      Cut c beyond
-        { c.incarnation.congestion with
-          duplicate_acks := 0#u64
-          recovery := congestion.Recovery.None
-          recover := recover }
-        c.incarnation.ecn.cwr_owed c.incarnation.ecn.reduced_until c.incarnation.cc
   /-- Loss under Reno: the cut marks `reduced_until` at SND.MAX. -/
   | reno {fl : U64} {cg : congestion.Congestion}
-      (loss : probeOnly c beyond = false)
       (algorithm : c.settings.algorithm = congestion.Algorithm.Reno)
       (flight : congestion.flight c.incarnation.send.una c.incarnation.send.max = ok fl)
       (timeout : congestion.timeout c.incarnation.congestion fl c.incarnation.send.max
         (unaResent c) = ok cg) :
-      Cut c beyond (closedCut c cg) (cwrOwed c) c.incarnation.send.max c.incarnation.cc
+      Cut c (closedCut c cg) (cwrOwed c) c.incarnation.send.max c.incarnation.cc
   /-- Loss under CUBIC: the cut marks `reduced_until` at SND.MAX. -/
   | cubic {fl : U64} {cg : congestion.Congestion} {cb : congestion.Cubic}
-      (loss : probeOnly c beyond = false)
       (algorithm : c.settings.algorithm = congestion.Algorithm.Cubic)
       (flight : congestion.flight c.incarnation.send.una c.incarnation.send.max = ok fl)
       (timeout : congestion.cubic_timeout c.incarnation.congestion c.incarnation.cc.cubic fl
         c.incarnation.send.max (unaResent c) = ok (cg, cb)) :
-      Cut c beyond (closedCut c cg) (cwrOwed c) c.incarnation.send.max
+      Cut c (closedCut c cg) (cwrOwed c) c.incarnation.send.max
         { c.incarnation.cc with cubic := cb }
 
 /-- After resending, a listener's half-open connection with idle timers on
@@ -308,6 +298,36 @@ inductive HalfOpenRearm (row : conn.Conn B E) : conn.Conn B E → Prop
 /-- The row after the timeout cancels the active path-MTU retry. -/
 abbrev retransmitCancelled (row : conn.Conn B E) : conn.Conn B E :=
   { row with flight := TcpEffect.flightCancelled row.flight }
+
+/-- A timeout counted on the row `c` whose SYN is unacknowledged as
+`synUnacked c` says, `el` milliseconds after the retries started: R2 ends
+the row (`true`), or the row goes on `advised` (`false`). -/
+inductive TimeoutCountedRun (c : conn.Conn B E) (now : U64) : Bool → conn.Conn B E → Prop
+  /-- R2 reached, a SYN-RECEIVED row that returns to LISTEN: back to LISTEN. -/
+  | listen {r : conn.Conn B E} {el : U64}
+      (elapsed : seq.sub0 now (since c) = ok el)
+      (r2 : r2Due c el = true)
+      (synRcvd : c.incarnation.state = .SynReceived)
+      (back : arrive.Conn.returns_to_listen iR iM eR eM (advised c) = ok true)
+      (listen : arrive.Conn.passive_back_to_listen iR iM eR eM (advised c) = ok r) :
+      TimeoutCountedRun c now true r
+  /-- R2 reached, any other row: closed `Aborted`, its buffers cleared. -/
+  | close {back : Bool} {r : conn.Conn B E} {el : U64} {sb : ring.Ring B}
+      {ea sa : assemble.Runs E}
+      (elapsed : seq.sub0 now (since c) = ok el)
+      (r2 : r2Due c el = true)
+      (stays : arrive.Conn.returns_to_listen iR iM eR eM (advised c) = ok back)
+      (notBack : (synReceived c.incarnation.state && back) = false)
+      (sendClear : ring.Ring.clear iR iM c.send_buffer = ok sb)
+      (earlyClear : assemble.Runs.clear eR eM c.early = ok ea)
+      (sackedClear : assemble.Runs.clear eR eM c.sacked = ok sa)
+      (closeRow : arrive.Conn.close_row iR iM eR eM (aborted (advised c) sb ea sa) = ok r) :
+      TimeoutCountedRun c now true r
+  /-- R2 not reached: the row goes on with the timeout counted. -/
+  | goOn {el : U64}
+      (elapsed : seq.sub0 now (since c) = ok el)
+      (notR2 : r2Due c el = false) :
+      TimeoutCountedRun c now false (advised c)
 
 /-- Every timeout outcome starts by cancelling path repair, clearing limited
 transmit (`c`), and reading the time since the retries started (`el`). -/
@@ -346,7 +366,7 @@ inductive RetransmitTimeoutRun (row : conn.Conn B E) (now : U64) : conn.Conn B E
       RetransmitTimeoutRun row now r
   /-- R2 not reached, data outstanding: the row retransmits from SND.UNA. -/
   | retransmit {c x r : conn.Conn B E} {el st en red un rto : U64} {sa : assemble.Runs E}
-      {beyond cwr : Bool} {cg : congestion.Congestion} {cc : conn.Cc}
+      {cwr : Bool} {cg : congestion.Congestion} {cc : conn.Cc}
       {t : fictionet_core.rtt.Tcp}
       (clear : conn.Conn.clear_limited_transmit iR iM eR eM (retransmitCancelled row) = ok c)
       (elapsed : seq.sub0 now (since c) = ok el)
@@ -354,8 +374,7 @@ inductive RetransmitTimeoutRun (row : conn.Conn B E) (now : U64) : conn.Conn B E
       (outstanding : c.incarnation.send.max ≠ c.incarnation.send.una)
       (sackedClear : assemble.Runs.clear eR eM c.sacked = ok sa)
       (marks : LossMarks c st en)
-      (beyondProbe : conn.Incarnation.flight_beyond_probe (probed c st en) = ok beyond)
-      (cut : Cut c beyond cg cwr red cc)
+      (cut : Cut c cg cwr red cc)
       (refresh : conn.Conn.refresh_cold_mask iR iM eR eM (cutRow c sa st en cg cwr red cc) = ok x)
       (expire : fictionet_core.rtt.Tcp.expire x.incarnation.rtt_config x.incarnation.rtt
         (synUnacked c) = ok t)
@@ -366,38 +385,38 @@ inductive RetransmitTimeoutRun (row : conn.Conn B E) (now : U64) : conn.Conn B E
 
 /-! ## The translation's reads of `c` -/
 
+/-- The zero-window test the translation writes with `syn`. -/
+private theorem zw_eq (c : conn.Conn B E) :
+    ((¬ synUnacked c) && (c.incarnation.send.window = 0#u64) : Bool) = zeroWindow c := by
+  unfold zeroWindow synUnacked
+  by_cases h1 : c.incarnation.send.una = c.incarnation.send.iss <;> simp [h1]
+
 private theorem since_read (c : conn.Conn B E) :
-    (if (¬ (c.incarnation.send.una = c.incarnation.send.iss)) && (c.incarnation.send.window = 0#u64)
+    (if (¬ synUnacked c) && (c.incarnation.send.window = 0#u64)
       then ok c.incarnation.retrans.probe_since
-      else ok c.incarnation.retrans.retry_since : Result U64) = ok (since c) :=
-  (apply_ite ok _ _ _).symm
+      else ok c.incarnation.retrans.retry_since : Result U64) = ok (since c) := by
+  rw [zw_eq]
+  exact (apply_ite ok _ _ _).symm
 
 private theorem limit_read (c : conn.Conn B E) :
-    (if c.incarnation.send.una = c.incarnation.send.iss
+    (if synUnacked c
       then ok (c.settings, c.incarnation.retrans.r2_syn_ms)
       else ok (c.settings, c.settings.r2_ms) : Result (conn.Settings × U64)) =
       ok (c.settings, r2Limit c) := by
-  unfold r2Limit
-  split <;> simp_all
-
-private theorem answered_read (c : conn.Conn B E) :
-    (match c.incarnation.probe_answered with
-      | conn.Answered.No => ok false
-      | conn.Answered.Yes => ok true : Result Bool) = ok (answered c) := by
-  unfold answered
-  cases c.incarnation.probe_answered <;> rfl
+  unfold r2Limit synUnacked
+  by_cases h1 : c.incarnation.send.una = c.incarnation.send.iss <;> simp [h1]
 
 private theorem count_read (c : conn.Conn B E) :
-    (if (since c < seq.FAR) && (¬ (((¬ (c.incarnation.send.una = c.incarnation.send.iss)) &&
-        (c.incarnation.send.window = 0#u64)) && answered c))
+    (if (since c < seq.FAR) && (¬ (((¬ synUnacked c) &&
+        (c.incarnation.send.window = 0#u64)) && TcpEffect.resendAnswered c))
       then ok (core.num.U8.saturating_add c.incarnation.retrans.retransmissions 1#u8)
-      else ok c.incarnation.retrans.retransmissions : Result U8) = ok (counted c) :=
-  (apply_ite ok _ _ _).symm
+      else ok c.incarnation.retrans.retransmissions : Result U8) = ok (counted c) := by
+  rw [zw_eq]
+  exact (apply_ite ok _ _ _).symm
 
 private theorem advice_read (c : conn.Conn B E) :
     (if ((since c < seq.FAR) && (counted c >= conn.R1_RETRANSMISSIONS)) &&
-        (¬ (((¬ (c.incarnation.send.una = c.incarnation.send.iss)) &&
-          (c.incarnation.send.window = 0#u64)) && answered c))
+        (¬ (((¬ synUnacked c) && (c.incarnation.send.window = 0#u64)) && TcpEffect.resendAnswered c))
       then do
         let (i2, b3, s2, r1) ←
           if c.incarnation.retrans.r1_advised
@@ -421,6 +440,7 @@ private theorem advice_read (c : conn.Conn B E) :
           c.incarnation.retrans.negative_advice_owed, c.settings, c.reports) :
         Result (U8 × Bool × Bool × conn.Settings × conn.Reports)) =
       ok (coldMask c, r1Advised c, adviceOwed c, c.settings, r1Reports c) := by
+  rw [zw_eq]
   unfold coldMask r1Advised adviceOwed r1Reports firstR1 reportsOn
   split
   · rename_i hr
@@ -431,6 +451,15 @@ private theorem advice_read (c : conn.Conn B E) :
   · rename_i hr
     have reached : r1Reached c = false := Bool.eq_false_iff.mpr hr
     simp only [reached, Bool.false_or, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+
+/-- The translation's R2 test is `r2Due`. -/
+private theorem r2_read (c : conn.Conn B E) (el : U64) :
+    (((((since c < seq.FAR) && (counted c > conn.R1_RETRANSMISSIONS)) && (r2Limit c < seq.FAR)) &&
+      (el >= r2Limit c)) &&
+      (¬ (((¬ synUnacked c) && (c.incarnation.send.window = 0#u64)) && TcpEffect.resendAnswered c)) : Bool) =
+      r2Due c el := by
+  rw [zw_eq]
+  rfl
 
 private theorem recovery_read (c : conn.Conn B E) :
     (match c.incarnation.congestion.recovery with
@@ -497,101 +526,6 @@ private theorem closed_read (c : conn.Conn B E) (cg : congestion.Congestion) :
       else ok cg : Result congestion.Congestion) = ok (closedCut c cg) :=
   (apply_ite ok _ _ _).symm
 
-/-- The translation's congestion cut is `Cut`. -/
-private theorem cut_iff (c : conn.Conn B E) (beyond : Bool)
-    (tup : conn.Agreed × congestion.Congestion × Bool × U64 × conn.Cc × conn.Settings) :
-    (if ((¬ (c.incarnation.send.una = c.incarnation.send.iss)) &&
-        (c.incarnation.send.window = 0#u64)) && (¬ beyond)
-      then do
-        let i5 ← seq.sub0 c.incarnation.send.max 1#u64
-        ok (c.incarnation.agreed,
-          { c.incarnation.congestion with
-            duplicate_acks := 0#u64
-            recovery := congestion.Recovery.None
-            recover := i5 }, c.incarnation.ecn.cwr_owed,
-          c.incarnation.ecn.reduced_until, c.incarnation.cc, c.settings)
-      else do
-        let (e, b6) ←
-          match c.incarnation.agreed.ecn with
-          | conn.Ecn.Off => ok (conn.Ecn.Off, false)
-          | conn.Ecn.On => ok (conn.Ecn.On, true)
-        let b7 ← if b6 then ok true else ok c.incarnation.ecn.cwr_owed
-        let flight ← congestion.flight c.incarnation.send.una c.incarnation.send.max
-        let (c2, c3) ←
-          match c.settings.algorithm with
-          | congestion.Algorithm.Reno =>
-            do
-            let c4 ← congestion.timeout c.incarnation.congestion flight c.incarnation.send.max
-              (unaResent c)
-            ok (c4, c.incarnation.cc)
-          | congestion.Algorithm.Cubic =>
-            do
-            let (c4, cb) ← congestion.cubic_timeout c.incarnation.congestion
-              c.incarnation.cc.cubic flight c.incarnation.send.max (unaResent c)
-            ok (c4, { c.incarnation.cc with cubic := cb })
-        let c4 ←
-          if (¬ (c.incarnation.send.una = c.incarnation.send.iss)) &&
-            (c.incarnation.send.window = 0#u64)
-          then ok { c2 with recovery := congestion.Recovery.None }
-          else ok c2
-        ok ({ c.incarnation.agreed with ecn := e }, c4, b7,
-          c.incarnation.send.max, c3, c.settings) :
-        Result (conn.Agreed × congestion.Congestion × Bool × U64 × conn.Cc × conn.Settings)) = ok tup ↔
-      ∃ o : congestion.Congestion × Bool × U64 × conn.Cc,
-        tup = (c.incarnation.agreed, o.1, o.2.1, o.2.2.1, o.2.2.2, c.settings) ∧
-        Cut c beyond o.1 o.2.1 o.2.2.1 o.2.2.2 := by
-  constructor
-  · intro h
-    split at h
-    · rename_i probing
-      obtain ⟨recover, below, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-      obtain rfl := (Result.ok_injective h).symm
-      exact ⟨(_, _, _, _), rfl, .probe probing below⟩
-    · rename_i loss
-      obtain ⟨p, hp, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-      obtain rfl := Result.ok_injective (hp.symm.trans (ecn_read c))
-      simp only [uncurry_apply_pair] at h
-      obtain ⟨b7, hb7, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-      obtain rfl := Result.ok_injective (hb7.symm.trans (cwr_read c))
-      obtain ⟨fl, flight, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-      obtain ⟨⟨cg, cc⟩, hcc, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      obtain ⟨c4, hc4, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-      obtain rfl := Result.ok_injective (hc4.symm.trans (closed_read c cg))
-      obtain rfl := (Result.ok_injective h).symm
-      split at hcc
-      · rename_i algorithm
-        obtain ⟨c5, timeout, hcc⟩ := ReceiveBufferProofs.bind_ok_inv hcc
-        simp only [Result.ok.injEq, Prod.mk.injEq] at hcc
-        obtain ⟨rfl, rfl⟩ := hcc
-        exact ⟨(_, _, _, _), rfl, .reno (Bool.eq_false_iff.mpr loss) algorithm flight timeout⟩
-      · rename_i algorithm
-        obtain ⟨⟨c5, cb⟩, timeout, hcc⟩ := ReceiveBufferProofs.bind_ok_inv hcc
-        simp only [uncurry_apply_pair, Result.ok.injEq, Prod.mk.injEq] at hcc
-        obtain ⟨rfl, rfl⟩ := hcc
-        exact ⟨(_, _, _, _), rfl, .cubic (Bool.eq_false_iff.mpr loss) algorithm flight timeout⟩
-  · rintro ⟨⟨cg, cwr, red, cc⟩, rfl, cut⟩
-    cases cut with
-    | probe probing below =>
-      split
-      · simp only [below, bind_ok]
-      · rename_i notOnly
-        exact absurd probing notOnly
-    | reno loss algorithm flight timeout =>
-      split
-      · rename_i probing
-        nomatch probing.symm.trans loss
-      · refine (congrArg (Aeneas.Std.bind · _) (ecn_read c)).trans ?_
-        simp only [bind_ok, uncurry_apply_pair, cwr_read, flight, algorithm, timeout, closed_read]
-        rfl
-    | cubic loss algorithm flight timeout =>
-      split
-      · rename_i probing
-        nomatch probing.symm.trans loss
-      · refine (congrArg (Aeneas.Std.bind · _) (ecn_read c)).trans ?_
-        simp only [bind_ok, uncurry_apply_pair, cwr_read, flight, algorithm, timeout, closed_read]
-        rfl
-
 private theorem rearm_read (y r : conn.Conn B E) :
     (do
       let b6 ← alive.Conn.half_open_passive iR iM eR eM y
@@ -628,14 +562,12 @@ private theorem resend_read (c : conn.Conn B E) (un : U64) :
       else ok conn.Resend.No : Result conn.Resend) = ok (resendOf c un) :=
   (apply_ite ok _ _ _).symm
 
-/-! ## The effect -/
+/-! ## The count -/
 
-theorem retransmit_timeout_to_run {row r : conn.Conn B E} {now : U64}
-    (h : output.Conn.retransmit_timeout iR iM eR eM row now = ok r) :
-    RetransmitTimeoutRun iR iM eR eM row now r := by
-  unfold output.Conn.retransmit_timeout at h
-  rw [TcpEffect.flight_cancel_retry_eq, bind_ok] at h
-  obtain ⟨c, clear, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+theorem timeout_counted_to_run {c s : conn.Conn B E} {now : U64} {b : Bool}
+    (h : output.Conn.timeout_counted iR iM eR eM c now (synUnacked c) = ok (b, s)) :
+    TimeoutCountedRun iR iM eR eM c now b s := by
+  unfold output.Conn.timeout_counted at h
   obtain ⟨sn, hsn, h⟩ := ReceiveBufferProofs.bind_ok_inv h
   obtain rfl := Result.ok_injective (hsn.symm.trans (since_read c))
   obtain ⟨el, elapsed, h⟩ := ReceiveBufferProofs.bind_ok_inv h
@@ -643,7 +575,7 @@ theorem retransmit_timeout_to_run {row r : conn.Conn B E} {now : U64}
   obtain rfl := Result.ok_injective (hsr.symm.trans (limit_read c))
   simp only [uncurry_apply_pair] at h
   obtain ⟨b, hb, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-  obtain rfl := Result.ok_injective (hb.symm.trans (answered_read c))
+  obtain rfl := Result.ok_injective (hb.symm.trans (TcpEffect.resend_answered_eq iR iM eR eM c))
   obtain ⟨i, hi, h⟩ := ReceiveBufferProofs.bind_ok_inv h
   obtain rfl := Result.ok_injective (hi.symm.trans (count_read c))
   obtain ⟨adv, hadv, h⟩ := ReceiveBufferProofs.bind_ok_inv h
@@ -651,6 +583,7 @@ theorem retransmit_timeout_to_run {row r : conn.Conn B E} {now : U64}
   simp only [uncurry_apply_pair] at h
   split at h
   · rename_i hR2
+    have r2 : r2Due c el = true := (r2_read c el).symm.trans hR2
     obtain ⟨⟨state, syn⟩, readState, h⟩ := ReceiveBufferProofs.bind_ok_inv h
     obtain ⟨rfl, rfl⟩ := state_read_inv ((state_read c).symm.trans readState)
     simp only [uncurry_apply_pair] at h
@@ -659,14 +592,90 @@ theorem retransmit_timeout_to_run {row r : conn.Conn B E} {now : U64}
     · simp only [goes, ↓reduceIte] at h
       simp only [Bool.and_eq_true] at goes
       obtain ⟨hs, rfl⟩ := goes
-      exact .listen clear elapsed hR2 (synReceived_of hs) hback h
+      obtain ⟨r, listen, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+      simp only [Result.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact .listen elapsed r2 (synReceived_of hs) hback listen
     · have notBack := Bool.eq_false_iff.mpr goes
       simp only [notBack, Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨sb, ea, sa, sendClear, earlyClear, sackedClear, h⟩ :=
-        (TcpEffect.delete_timed_out_effect iR iM eR eM (advised c) .Aborted r).mp h
-      exact .close clear elapsed hR2 hback notBack sendClear earlyClear sackedClear h
+      obtain ⟨r, del, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+      simp only [Result.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      obtain ⟨sb, ea, sa, sendClear, earlyClear, sackedClear, del⟩ :=
+        (TcpEffect.delete_timed_out_effect iR iM eR eM (advised c) .Aborted r).mp del
+      exact .close elapsed r2 hback notBack sendClear earlyClear sackedClear del
   · rename_i hR2
-    have notR2 : r2Due c el = false := Bool.eq_false_iff.mpr hR2
+    have notR2 : r2Due c el = false := (r2_read c el).symm.trans (Bool.eq_false_iff.mpr hR2)
+    simp only [Result.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact .goOn elapsed notR2
+
+theorem timeout_counted_of_run {c s : conn.Conn B E} {now : U64} {b : Bool}
+    (run : TimeoutCountedRun iR iM eR eM c now b s) :
+    output.Conn.timeout_counted iR iM eR eM c now (synUnacked c) = ok (b, s) := by
+  unfold output.Conn.timeout_counted
+  cases run with
+  | @listen _ el elapsed r2 synRcvd back listen =>
+    simp only [since_read, bind_ok, elapsed, limit_read, uncurry_apply_pair]
+    refine (congrArg (Aeneas.Std.bind · _) (TcpEffect.resend_answered_eq iR iM eR eM c)).trans ?_
+    simp only [bind_ok, count_read]
+    refine (congrArg (Aeneas.Std.bind · _) (advice_read c)).trans ?_
+    simp only [bind_ok, uncurry_apply_pair, r2_read, r2, ↓reduceIte]
+    have hs : synReceived c.incarnation.state = true := by rw [synRcvd]; rfl
+    refine (congrArg (Aeneas.Std.bind · _) (state_read c)).trans ?_
+    simp only [bind_ok, uncurry_apply_pair]
+    refine (congrArg (Aeneas.Std.bind · _) back).trans ?_
+    simp only [bind_ok, hs, Bool.and_self, ↓reduceIte]
+    refine (congrArg (Aeneas.Std.bind · _) listen).trans ?_
+    simp only [bind_ok]
+  | @close bk _ el sb ea sa elapsed r2 stays notBack sendClear earlyClear sackedClear closeRow =>
+    simp only [since_read, bind_ok, elapsed, limit_read, uncurry_apply_pair]
+    refine (congrArg (Aeneas.Std.bind · _) (TcpEffect.resend_answered_eq iR iM eR eM c)).trans ?_
+    simp only [bind_ok, count_read]
+    refine (congrArg (Aeneas.Std.bind · _) (advice_read c)).trans ?_
+    simp only [bind_ok, uncurry_apply_pair, r2_read, r2, ↓reduceIte]
+    refine (congrArg (Aeneas.Std.bind · _) (state_read c)).trans ?_
+    simp only [bind_ok, uncurry_apply_pair]
+    refine (congrArg (Aeneas.Std.bind · _) stays).trans ?_
+    simp only [bind_ok, notBack, Bool.false_eq_true, ↓reduceIte]
+    refine (congrArg (Aeneas.Std.bind · _)
+      ((TcpEffect.delete_timed_out_effect iR iM eR eM (advised c) .Aborted _).mpr
+        ⟨_, _, _, sendClear, earlyClear, sackedClear, closeRow⟩)).trans ?_
+    simp only [bind_ok]
+  | @goOn el elapsed notR2 =>
+    simp only [since_read, bind_ok, elapsed, limit_read, uncurry_apply_pair]
+    refine (congrArg (Aeneas.Std.bind · _) (TcpEffect.resend_answered_eq iR iM eR eM c)).trans ?_
+    simp only [bind_ok, count_read]
+    refine (congrArg (Aeneas.Std.bind · _) (advice_read c)).trans ?_
+    simp only [bind_ok, uncurry_apply_pair, r2_read, notR2, Bool.false_eq_true, ↓reduceIte]
+    rfl
+
+theorem timeout_counted_effect (c : conn.Conn B E) (now : U64) (b : Bool) (s : conn.Conn B E) :
+    output.Conn.timeout_counted iR iM eR eM c now (synUnacked c) = ok (b, s) ↔
+      TimeoutCountedRun iR iM eR eM c now b s :=
+  ⟨timeout_counted_to_run iR iM eR eM, timeout_counted_of_run iR iM eR eM⟩
+
+/-! ## The effect -/
+
+theorem retransmit_timeout_to_run {row r : conn.Conn B E} {now : U64}
+    (h : output.Conn.retransmit_timeout iR iM eR eM row now = ok r) :
+    RetransmitTimeoutRun iR iM eR eM row now r := by
+  unfold output.Conn.retransmit_timeout at h
+  rw [TcpEffect.flight_cancel_retry_eq, bind_ok] at h
+  obtain ⟨c, clear, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨⟨b, s⟩, hcount, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  cases timeout_counted_to_run iR iM eR eM hcount with
+  | listen elapsed r2 synRcvd back listen =>
+    simp only [↓reduceIte, Result.ok.injEq] at h
+    subst h
+    exact .listen clear elapsed r2 synRcvd back listen
+  | close elapsed r2 stays notBack sendClear earlyClear sackedClear closeRow =>
+    simp only [↓reduceIte, Result.ok.injEq] at h
+    subst h
+    exact .close clear elapsed r2 stays notBack sendClear earlyClear sackedClear closeRow
+  | goOn elapsed notR2 =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at h
     split at h
     · rename_i waiting
       exact .waitingFirst clear elapsed notR2 waiting h
@@ -678,10 +687,16 @@ theorem retransmit_timeout_to_run {row r : conn.Conn B E} {now : U64}
       obtain ⟨⟨st, en⟩, hmarks, h⟩ := ReceiveBufferProofs.bind_ok_inv h
       have marks := (marks_iff c st en).mp hmarks
       simp only [uncurry_apply_pair] at h
-      obtain ⟨beyond, beyondProbe, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-      obtain ⟨tup, hcut, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-      obtain ⟨o, rfl, cut⟩ := (cut_iff c beyond tup).mp hcut
+      obtain ⟨p, hp, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+      obtain rfl := Result.ok_injective (hp.symm.trans (ecn_read c))
       simp only [uncurry_apply_pair] at h
+      obtain ⟨b3, hb3, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+      obtain rfl := Result.ok_injective (hb3.symm.trans (cwr_read c))
+      obtain ⟨fl, flight, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+      obtain ⟨⟨cg, cc⟩, hcc, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+      simp only [uncurry_apply_pair] at h
+      obtain ⟨c4, hc4, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+      obtain rfl := Result.ok_injective (hc4.symm.trans (closed_read c cg))
       obtain ⟨x, refresh, h⟩ := ReceiveBufferProofs.bind_ok_inv h
       obtain ⟨t, expire, h⟩ := ReceiveBufferProofs.bind_ok_inv h
       obtain ⟨nx, hnx, h⟩ := ReceiveBufferProofs.bind_ok_inv h
@@ -691,8 +706,20 @@ theorem retransmit_timeout_to_run {row r : conn.Conn B E} {now : U64}
       obtain rfl := Result.ok_injective (hrs.symm.trans (resend_read c un))
       obtain ⟨rto, rtoMs, h⟩ := ReceiveBufferProofs.bind_ok_inv h
       simp only [lift, bind_ok] at h
-      exact .retransmit clear elapsed notR2 outstanding sackedClear marks beyondProbe cut refresh
-        expire unsent rtoMs ((rearm_read iR iM eR eM _ r).mp h)
+      have rearm := (rearm_read iR iM eR eM _ r).mp h
+      split at hcc
+      · rename_i algorithm
+        obtain ⟨c5, timeout, hcc⟩ := ReceiveBufferProofs.bind_ok_inv hcc
+        simp only [Result.ok.injEq, Prod.mk.injEq] at hcc
+        obtain ⟨rfl, rfl⟩ := hcc
+        exact .retransmit clear elapsed notR2 outstanding sackedClear marks
+          (.reno algorithm flight timeout) refresh expire unsent rtoMs rearm
+      · rename_i algorithm
+        obtain ⟨⟨c5, cb⟩, timeout, hcc⟩ := ReceiveBufferProofs.bind_ok_inv hcc
+        simp only [uncurry_apply_pair, Result.ok.injEq, Prod.mk.injEq] at hcc
+        obtain ⟨rfl, rfl⟩ := hcc
+        exact .retransmit clear elapsed notR2 outstanding sackedClear marks
+          (.cubic algorithm flight timeout) refresh expire unsent rtoMs rearm
 
 theorem retransmit_timeout_of_run {row r : conn.Conn B E} {now : U64}
     (run : RetransmitTimeoutRun iR iM eR eM row now r) :
@@ -701,75 +728,92 @@ theorem retransmit_timeout_of_run {row r : conn.Conn B E} {now : U64}
   rw [TcpEffect.flight_cancel_retry_eq, bind_ok]
   cases run with
   | @listen c _ el clear elapsed r2 synRcvd back listen =>
-    simp only [clear, bind_ok, since_read, elapsed, limit_read, uncurry_apply_pair]
-    refine (congrArg (Aeneas.Std.bind · _) (answered_read c)).trans ?_
-    simp only [bind_ok, count_read]
-    refine (congrArg (Aeneas.Std.bind · _) (advice_read c)).trans ?_
-    simp only [bind_ok, uncurry_apply_pair]
-    split
-    · have hs : synReceived c.incarnation.state = true := by rw [synRcvd]; rfl
-      refine (congrArg (Aeneas.Std.bind · _) (state_read c)).trans ?_
-      simp only [bind_ok, uncurry_apply_pair]
-      refine (congrArg (Aeneas.Std.bind · _) back).trans ?_
-      simp only [bind_ok, hs, Bool.and_self, ↓reduceIte]
-      exact listen
-    · rename_i hn
-      exact absurd r2 hn
+    simp only [clear, bind_ok]
+    refine (congrArg (Aeneas.Std.bind · _)
+      (timeout_counted_of_run iR iM eR eM (.listen elapsed r2 synRcvd back listen))).trans ?_
+    simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
   | @close bk c _ el sb ea sa clear elapsed r2 stays notBack
       sendClear earlyClear sackedClear closeRow =>
-    simp only [clear, bind_ok, since_read, elapsed, limit_read, uncurry_apply_pair]
-    refine (congrArg (Aeneas.Std.bind · _) (answered_read c)).trans ?_
-    simp only [bind_ok, count_read]
-    refine (congrArg (Aeneas.Std.bind · _) (advice_read c)).trans ?_
-    simp only [bind_ok, uncurry_apply_pair]
+    simp only [clear, bind_ok]
+    refine (congrArg (Aeneas.Std.bind · _)
+      (timeout_counted_of_run iR iM eR eM
+        (.close elapsed r2 stays notBack sendClear earlyClear sackedClear closeRow))).trans ?_
+    simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
+  | @waitingFirst c _ el clear elapsed notR2 waiting backoff =>
+    simp only [clear, bind_ok]
+    refine (congrArg (Aeneas.Std.bind · _)
+      (timeout_counted_of_run iR iM eR eM (.goOn elapsed notR2))).trans ?_
+    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
     split
-    · refine (congrArg (Aeneas.Std.bind · _) (state_read c)).trans ?_
-      simp only [bind_ok, uncurry_apply_pair]
-      refine (congrArg (Aeneas.Std.bind · _) stays).trans ?_
-      simp only [bind_ok, notBack, Bool.false_eq_true, ↓reduceIte]
-      exact (TcpEffect.delete_timed_out_effect iR iM eR eM (advised c) .Aborted r).mpr
-        ⟨_, _, _, sendClear, earlyClear, sackedClear, closeRow⟩
-    · rename_i hn
-      exact absurd r2 hn
-  | @waitingFirst c _ el clear elapsed notR2 _ backoff =>
-    simp only [clear, bind_ok, since_read, elapsed, limit_read, uncurry_apply_pair]
-    refine (congrArg (Aeneas.Std.bind · _) (answered_read c)).trans ?_
-    simp only [bind_ok, count_read]
-    refine (congrArg (Aeneas.Std.bind · _) (advice_read c)).trans ?_
-    simp only [bind_ok, uncurry_apply_pair]
-    split
-    · rename_i hR2
-      nomatch hR2.symm.trans notR2
     · exact backoff
-  | @retransmit c x _ el st en red un rto sa beyond cwr cg cc t clear elapsed notR2 _
-      sackedClear marks beyondProbe cut refresh expire unsent rtoMs rearm =>
-    simp only [clear, bind_ok, since_read, elapsed, limit_read, uncurry_apply_pair]
-    refine (congrArg (Aeneas.Std.bind · _) (answered_read c)).trans ?_
-    simp only [bind_ok, count_read]
-    refine (congrArg (Aeneas.Std.bind · _) (advice_read c)).trans ?_
-    simp only [bind_ok, uncurry_apply_pair]
+    · rename_i hw
+      exact absurd waiting hw
+  | @retransmit c x _ el st en red un rto sa cwr cg cc t clear elapsed notR2 outstanding
+      sackedClear marks cut refresh expire unsent rtoMs rearm =>
+    simp only [clear, bind_ok]
+    refine (congrArg (Aeneas.Std.bind · _)
+      (timeout_counted_of_run iR iM eR eM (.goOn elapsed notR2))).trans ?_
+    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
     split
-    · rename_i hR2
-      nomatch hR2.symm.trans notR2
-    · simp only [sackedClear, bind_ok]
+    · rename_i hw
+      exact absurd hw outstanding
+    · refine (congrArg (Aeneas.Std.bind · _) sackedClear).trans ?_
+      rw [bind_ok]
       refine (congrArg (Aeneas.Std.bind · _) (recovery_read c)).trans ?_
       simp only [bind_ok, uncurry_apply_pair]
       refine (congrArg (Aeneas.Std.bind · _) ((marks_iff c st en).mpr marks)).trans ?_
       simp only [bind_ok, uncurry_apply_pair]
-      refine (congrArg (Aeneas.Std.bind · _) beyondProbe).trans ?_
-      rw [bind_ok]
-      refine (congrArg (Aeneas.Std.bind · _)
-        ((cut_iff c beyond _).mpr ⟨(cg, cwr, red, cc), rfl, cut⟩)).trans ?_
+      refine (congrArg (Aeneas.Std.bind · _) (ecn_read c)).trans ?_
       simp only [bind_ok, uncurry_apply_pair]
-      refine (congrArg (Aeneas.Std.bind · _) refresh).trans ?_
+      refine (congrArg (Aeneas.Std.bind · _) (cwr_read c)).trans ?_
       rw [bind_ok]
-      refine (congrArg (Aeneas.Std.bind · _) expire).trans ?_
-      simp only [bind_ok, next_read]
-      refine (congrArg (Aeneas.Std.bind · _) unsent).trans ?_
-      simp only [bind_ok, resend_read]
-      refine (congrArg (Aeneas.Std.bind · _) rtoMs).trans ?_
-      simp only [bind_ok, lift]
-      exact (rearm_read iR iM eR eM _ _).mpr rearm
+      cases cut with
+      | @reno fl cg0 algorithm flight timeout =>
+        refine (congrArg (Aeneas.Std.bind · _) flight).trans ?_
+        rw [bind_ok]
+        refine (congrArg (Aeneas.Std.bind · _) (show _ = ok (cg0, c.incarnation.cc) by
+          split
+          · exact (congrArg (Aeneas.Std.bind · _) timeout).trans
+              (by simp only [bind_ok]; rfl)
+          · rename_i other
+            nomatch algorithm.symm.trans other)).trans ?_
+        simp only [bind_ok, uncurry_apply_pair]
+        refine (congrArg (Aeneas.Std.bind · _) (closed_read c cg0)).trans ?_
+        rw [bind_ok]
+        refine (congrArg (Aeneas.Std.bind · _) refresh).trans ?_
+        rw [bind_ok]
+        refine (congrArg (Aeneas.Std.bind · _) expire).trans ?_
+        simp only [bind_ok, next_read]
+        refine (congrArg (Aeneas.Std.bind · _) unsent).trans ?_
+        rw [bind_ok]
+        refine (congrArg (Aeneas.Std.bind · _) (resend_read c un)).trans ?_
+        rw [bind_ok]
+        refine (congrArg (Aeneas.Std.bind · _) rtoMs).trans ?_
+        simp only [bind_ok, lift]
+        exact (rearm_read iR iM eR eM _ _).mpr rearm
+      | @cubic fl cg0 cb algorithm flight timeout =>
+        refine (congrArg (Aeneas.Std.bind · _) flight).trans ?_
+        rw [bind_ok]
+        refine (congrArg (Aeneas.Std.bind · _) (show _ = ok (cg0, { c.incarnation.cc with cubic := cb }) by
+          split
+          · rename_i other
+            nomatch algorithm.symm.trans other
+          · exact (congrArg (Aeneas.Std.bind · _) timeout).trans
+              (by simp only [bind_ok, uncurry_apply_pair]))).trans ?_
+        simp only [bind_ok, uncurry_apply_pair]
+        refine (congrArg (Aeneas.Std.bind · _) (closed_read c cg0)).trans ?_
+        rw [bind_ok]
+        refine (congrArg (Aeneas.Std.bind · _) refresh).trans ?_
+        rw [bind_ok]
+        refine (congrArg (Aeneas.Std.bind · _) expire).trans ?_
+        simp only [bind_ok, next_read]
+        refine (congrArg (Aeneas.Std.bind · _) unsent).trans ?_
+        rw [bind_ok]
+        refine (congrArg (Aeneas.Std.bind · _) (resend_read c un)).trans ?_
+        rw [bind_ok]
+        refine (congrArg (Aeneas.Std.bind · _) rtoMs).trans ?_
+        simp only [bind_ok, lift]
+        exact (rearm_read iR iM eR eM _ _).mpr rearm
 
 theorem retransmit_timeout_effect (row : conn.Conn B E) (now : U64) (r : conn.Conn B E) :
     output.Conn.retransmit_timeout iR iM eR eM row now = ok r ↔

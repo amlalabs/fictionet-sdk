@@ -173,9 +173,9 @@ theorem _root_.TcpLayerTopRowRecovery.DeferredOriginRowInv.of_origin {Bf Rn : Ty
   syn_prefix_sync := sync
   idle_probe_sync := fun h4 huna hdef o ho => by
     rw [origin] at ho
-    rw [state] at h4; rw [send] at huna ⊢; rw [handoff] at hdef; rw [probe, retransmit]
+    rw [state] at h4; rw [send] at huna ⊢; rw [handoff] at hdef; rw [probe]
     exact h.idle_probe_sync h4 huna hdef o ho
-  idle_probe_far := h.idle_probe_far.of_send (fun f => state ▸ f) send handoff probe
+  idle_probe_far := h.idle_probe_far.of_send (fun f => state ▸ f) send probe
 
 /-- **A received segment that keeps the deferred origin and the row fields the
 record reads** (a dropped or unprocessed segment, an ACK that moves nothing). -/

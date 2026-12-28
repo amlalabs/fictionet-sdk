@@ -60,7 +60,7 @@ theorem RowSlotWfWith.ended
   connected four := by rw [state] at four; exact four.elim
   flight := by rw [flight]; exact .of_cleared _ _ _ _ _ _
   initial_none := h.initial_none.of_frame iss initial (by rw [max])
-  unconnected_empty _ := empty
+  unconnected_empty _ := ⟨empty, handoff⟩
   deferred_first := by rw [handoff]; exact fun put => nomatch put
 
 end TcpLayerTopInv

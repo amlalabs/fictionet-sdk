@@ -7,6 +7,7 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.NativeRun
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.Match
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.Record
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.RowRecords
+import TcpLayer.Lemmas.NothingLeft.FinSent
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.Retry
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.NotBefore
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Due.Retry
@@ -356,6 +357,7 @@ theorem size_refusal_send_lowered_step
   have hRows'' : RowsInv mem laws config key cookieKey deviceMtu s'' cs' ((l ++ es) ++ es') :=
     TcpLayerTopFrameHostRows.rowsInv_after
       (way := TcpLayerTopFrameHost.oneWay_of_proto_append step hR hR'' (sizeNext_proto inc t limit.val current))
+      (grows := (·.append (none_ := sizeCalls_none_unsent _ _ _ _ _ _ _)))
       step hR hRows hR'' hClk'' rowChecks changedPairs
       selectedLive (fun _ => by rw [rowShape]) ordinary
   have oldActive := TcpLayerTopFrameHost.active_before step selectedLive
@@ -422,11 +424,11 @@ theorem size_refusal_send_lowered_step
   have retryStep : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) w (init ++ [next]) := fun old =>
     RowRetry.after_size_reduction old (hRows.slot_wf at_ row hslot).flight.bounds
-      (fun armed => (size_armed_facts hR hRows hslot hcs_nm hrm0 hft armed).2)
+      (fun _ => TcpLayerNothingLeft.fin_sent_lt_max hR hRows hslot hft)
       (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
       (fun four => by rw [rowShape] at four; exact four) loweredVal
       (fun armed => by
-        have opts := (size_armed_facts hR hRows hslot hcs_nm hrm0 hft armed).1
+        have opts := size_armed_options hRows hslot hrm0 hft armed
         rw [smssRead, opts]
         unfold flightDataHeaderLen
         have floor := atLeast
@@ -463,7 +465,7 @@ theorem size_refusal_send_lowered_step
   have hKept'' : Kept r tcpReading ((l ++ es) ++ es')
       (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) := by
     have allowed : r.Allowed ((l ++ es) ++ es') :=
-      ⟨⟨cs', hR''⟩, by rw [owedLog]; exact rel'.kept.allowed.2.1,
+      ⟨⟨cs', hR'', hRows''.timers_kept⟩, by rw [owedLog]; exact rel'.kept.allowed.2.1,
         by rw [reportLog]; exact rel'.kept.allowed.2.2.1, hnd',
         unmatchedIcmpOk_append rel'.kept.allowed.2.2.2.2.1
           (sizeCalls_not_unmatched nm inc.pair t limit.val tx more current),

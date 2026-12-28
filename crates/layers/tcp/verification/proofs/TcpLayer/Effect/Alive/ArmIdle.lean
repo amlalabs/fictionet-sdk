@@ -12,7 +12,8 @@ import TcpLayer.Effect.Seq.Max64
 `arm_idle` works the row's idle timer out from its fields. The keep-alive
 deadline (`keepAliveDue`) is `FAR` with keep-alives off, outside
 ESTABLISHED, CLOSE-WAIT and FIN-WAIT-2 (`eligibleFlag`, the test of
-`KeepAliveEligible`), or with anything outstanding; else the interval after
+`KeepAliveEligible`), with anything outstanding or with a closed window to
+probe (`readyFlag`); else the interval after
 `keep_alive_from`, never sooner than an RTO after it while keep-alives are
 unanswered, nor sooner than an RTO after the last keep-alive sent. A
 keep-alive already owed leaves no deadline (`keepAliveAt`). Each wait is a
@@ -37,8 +38,7 @@ variable {B E : Type}
 
 /-- The keep-alive deadline before the owed check. -/
 def keepAliveDue (row : conn.Conn B E) : U64 :=
-  if ((row.settings.keep_alive_ms = seq.FAR) || (¬ eligibleFlag row.incarnation.state)) ||
-      (row.incarnation.send.max != row.incarnation.send.una) then seq.FAR
+  if (row.settings.keep_alive_ms = seq.FAR) || (¬ readyFlag row) then seq.FAR
   else
     let byIdle := core.num.U64.saturating_add row.incarnation.keep_alive_from (fullLimit row.settings.keep_alive_ms)
     let byProbe :=
@@ -55,6 +55,12 @@ def keepAliveAt (row : conn.Conn B E) : U64 :=
   match row.incarnation.keep_alive_owed with
   | .No => keepAliveDue row
   | .Owed => seq.FAR
+
+/-- A state that sends no keep-alive has no keep-alive deadline. -/
+theorem keepAliveAt_ineligible {row : conn.Conn B E} (ineligible : eligibleFlag row.incarnation.state = false) :
+    keepAliveAt row = seq.FAR := by
+  unfold keepAliveAt keepAliveDue readyFlag
+  cases row.incarnation.keep_alive_owed <;> simp [ineligible]
 
 /-- The idle timer: the earlier of the keep-alive and user timeout deadlines. -/
 def idleAt (row : conn.Conn B E) : U64 := lesser (keepAliveAt row) (userTimeoutAt row)
@@ -73,7 +79,6 @@ abbrev armed (row : conn.Conn B E) : conn.Conn B E :=
 theorem arm_idle_eq (row : conn.Conn B E) : alive.Conn.arm_idle iR iM eR eM row = ok (armed row) := by
   unfold alive.Conn.arm_idle armed idleAt keepAliveAt keepAliveDue
   rw [keep_alive_eligible_eq, bind_ok]
-  simp only [decide_not, Bool.decide_coe, Bool.not_and, Bool.or_assoc, bne, Bool.beq_eq_decide_eq]
   simp only [lift, bind_ok, rto_ms_eq, full_limit_eq, max64_eq]
   split_ifs <;>
     simp only [bind_ok, uncurry_apply_pair, user_timeout_deadline_eq, min64_eq, settle_eq] <;>

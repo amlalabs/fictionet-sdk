@@ -481,9 +481,10 @@ theorem retrans_origin_sync_sent_flight {Bf Rn : Type} {row row' : conn.Conn Bf 
       (UInt32.ofNat row.send.una.val) = some row.retrans.retry_since.val := by
     rcases rto_position_cases inc.agreed (entries inc.log) _ hpos with _ | ⟨o, ho, hseq⟩
     · rw [ordinary_eq] at hsince ⊢
-      rw [deferredRtoOrigin_snoc_sent]
+      rw [deferredRtoOrigin_snoc_plain _ _ x m (isWindowProbe_false_of_position hpos1)]
       exact or_keep hsince (stalledSince_sent_keep _ _ x m _)
-    · rw [ordinary_of_origin inc.agreed _ _ _ o ho hseq (deferredRtoOrigin_snoc_sent _ _ x m)]
+    · rw [ordinary_of_origin inc.agreed _ _ _ o ho hseq
+        (deferredRtoOrigin_snoc_plain _ _ x m (isWindowProbe_false_of_position hpos1))]
       exact hsince
   have hcnt : retransmissionTimeouts inc.agreed (entries inc.log ++ [.sent x m])
       (UInt32.ofNat row.send.una.val) =

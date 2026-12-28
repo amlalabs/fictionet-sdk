@@ -1,5 +1,5 @@
 import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS
-import Library
+import TcpLayer.Effect.Conn.RtoMs
 
 /-! # `Conn::persist_ms`, the one place proofs read it
 
@@ -82,5 +82,10 @@ theorem persist_ms_effect (self : conn.Conn B E) (out : U64) :
     output.Conn.persist_ms iR iM eR eM self = ok out ↔
       PersistMsRun iR iM eR eM self out :=
   ⟨persist_ms_to_run iR iM eR eM, persist_ms_of_run iR iM eR eM⟩
+
+/-- `persist_ms` always answers. -/
+theorem persist_ms_eq (self : conn.Conn B E) :
+    output.Conn.persist_ms iR iM eR eM self = ok (persistMsOf self (rtoMs self)) :=
+  persist_ms_of_run iR iM eR eM (.mk (rto_ms_eq iR iM eR eM self))
 
 end TcpEffect

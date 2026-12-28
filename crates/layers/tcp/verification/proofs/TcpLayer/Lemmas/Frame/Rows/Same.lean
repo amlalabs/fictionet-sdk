@@ -134,7 +134,8 @@ theorem rowsInv_same_slots {mem : memory.Memory M Bf Rn Rw Ow}
     (appended : toHostLog l' = toHostLog l ++ suffix := by
       first | rfl | (simp only [List.append_nil] <;> assumption))
     (noHandoff : ∀ n x t, HostEv.conn n x ∈ suffix → x.ev ≠ .entry (.wire (.closed t .handOff)) := by
-      intro _ _ _ absent; cases absent) :
+      intro _ _ _ absent; cases absent)
+    (kept : TimerRunsWhileKept cs l' := by timers_kept) :
     RowsInv mem laws config key cookieKey deviceMtu s' cs l' :=
   hRows.keep_of_host_append names_back
     { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, count.trans hn, hle⟩
@@ -150,6 +151,6 @@ theorem rowsInv_same_slots {mem : memory.Memory M Bf Rn Rw Ow}
       unique_tcb := fun i j r1 r2 hij hs1 hs2 =>
         hRows.unique_tcb i j r1 r2 hij (slot i r1 hs1) (slot j r2 hs2)
       reopen_saved_sync := fun i r inc ha => hRows.reopen_saved_sync i r inc (act i r inc ha) }
-    (fun i r inc ha => ⟨r, act i r inc ha, rfl, rfl⟩) appended noHandoff gen
+    (fun i r inc ha => ⟨r, act i r inc ha, rfl, rfl⟩) appended noHandoff gen kept
 
 end TcpLayerTopFrameRows

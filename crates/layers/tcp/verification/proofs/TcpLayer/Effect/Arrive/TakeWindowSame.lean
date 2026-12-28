@@ -25,7 +25,7 @@ theorem take_window_same (self : conn.Conn B E) (position una window : U64)
       ok (waitedRow (recordWindow self position una window)) := by
   have update := record_window_eq iR iM eR eM self position una window
   refine (take_window_effect iR iM eR eM self position una una window _).mpr
-    ⟨?_, by rw [closedSince_open fun _ => after]⟩
+    ⟨?_, by rw [closedSince_open after]⟩
   cases newer : updateWindowNewer self position una with
   | true =>
     exact .matched update (by simp only [recordWindow, newer, ↓reduceIte])

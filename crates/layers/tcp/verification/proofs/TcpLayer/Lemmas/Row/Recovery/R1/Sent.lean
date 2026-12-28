@@ -38,14 +38,15 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowRecovery
 
-/-- A send keeps a running ordinary RTO clock. -/
+/-- A segment that is no probe of the closed window keeps a running ordinary RTO clock. -/
 theorem ordinaryRtoStallSince_sent_keep (a : Agreed) (tr : List (Entry Msg)) (x : Tx)
-    (m : SendMore) (y : UInt32) {s : Nat} (h : ordinaryRtoStallSince a tr y = some s) :
+    (m : SendMore) (y : UInt32) (plain : isWindowProbe a tr x.seg = false) {s : Nat}
+    (h : ordinaryRtoStallSince a tr y = some s) :
     ordinaryRtoStallSince a (tr ++ [.sent x m]) y = some s := by
   have e : ∀ tr' : List (Entry Msg), ordinaryRtoStallSince a tr' y =
       (((deferredRtoOrigin a tr').filter (fun o => o.seq == y)).map (·.time)).or
         (stalledSince a tr' y) := fun _ => rfl
-  rw [e, deferredRtoOrigin_snoc_sent]
+  rw [e, deferredRtoOrigin_snoc_plain a tr x m plain]
   rw [e] at h
   cases hd : ((deferredRtoOrigin a tr).filter (fun o => o.seq == y)).map (·.time) with
   | some d =>
@@ -80,7 +81,8 @@ theorem sameR1Stall_snoc_sent {a : Agreed} {tr : List (Entry Msg)} {y : UInt32} 
         exact act l hkl hle
       · have hl : l = (tr ++ [Entry.sent x m]).length := by omega
         rw [hl, List.take_length]
-        exact ⟨hpos', ordinaryRtoStallSince_sent_keep a tr x m y clock⟩
+        exact ⟨hpos', ordinaryRtoStallSince_sent_keep a tr x m y
+          (isWindowProbe_false_of_position hpos') clock⟩
     · by_cases hlt : l < tr.length
       · rw [List.getElem?_append_left hlt] at hget
         rw [List.take_append_of_le_length (Nat.le_of_lt hlt),
@@ -92,6 +94,20 @@ theorem sameR1Stall_snoc_sent {a : Agreed} {tr : List (Entry Msg)} {y : UInt32} 
         cases hget
 
 variable {Bf Rn : Type}
+
+/-- With a stall that runs to the end of the log after a send, the segment was no probe of the
+closed window. -/
+theorem isWindowProbe_false_of_stall {a : Agreed} {tr : List (Entry Msg)} {x : Tx} {m : SendMore}
+    {y : UInt32} {k : Nat}
+    (stall : sameR1Stall a (tr ++ [Entry.sent x m]) y k (tr ++ [Entry.sent x m]).length) :
+    isWindowProbe a tr x.seg = false := by
+  rcases stall with physical | ⟨before, ⟨_, _, _, act⟩, _⟩
+  · have last := (physical.2.1 _ (Nat.le_of_lt physical.1) (Nat.le_refl _)).1
+    rw [List.take_length] at last
+    exact isWindowProbe_false_of_outstanding last
+  · have last := (act _ (Nat.le_of_lt before) (Nat.le_refl _)).1
+    rw [List.take_length] at last
+    exact isWindowProbe_false_of_position last
 
 /-- **The R1 facts across a sent segment.** -/
 theorem R1Row.sent {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Tx} {m : SendMore}
@@ -113,9 +129,13 @@ theorem R1Row.sent {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Tx} {m
       probesAnswered inc'.agreed inc'.proto = false →
       probesAnswered inc.agreed inc.proto = false)
     (synAck : SynAckFirst row inc → row'.send.next = row'.send.una → SynAckFirst row' inc')
-    (stall : ∀ k, sameR1Stall inc.agreed (entries inc.log) (r1Pos row) k (entries inc.log).length →
-      sameR1Stall inc.agreed (entries inc.log ++ [Entry.sent x m]) (r1Pos row) k
-        (entries inc.log ++ [Entry.sent x m]).length)
+    (stall : isWindowProbe inc.agreed (entries inc.log) x.seg = false →
+      ∀ k, sameR1Stall inc.agreed (entries inc.log) (r1Pos row) k (entries inc.log).length →
+        sameR1Stall inc.agreed (entries inc.log ++ [Entry.sent x m]) (r1Pos row) k
+          (entries inc.log ++ [Entry.sent x m]).length)
+    (plain : HasFourTuple row'.state → (row'.send.una.val < row'.send.max.val ∨
+        row'.retrans.first_handoff = .Deferred) →
+      isWindowProbe inc.agreed (entries inc.log) x.seg = false)
     (advisedKept : (row'.send.una.val < row'.send.max.val ∨
         row'.retrans.first_handoff = .Deferred) →
       row'.retrans.r1_advised = true →
@@ -143,15 +163,16 @@ theorem R1Row.sent {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Tx} {m
       (fun s => nsa (synAck s nx))).snoc_sent noOcc
   · show ReportInStall inc'.agreed (entries inc'.log) (r1Pos row')
     rw [agreed, log, hy]
+    intro k₀ t₀ running
     exact (h.report (four f)).append (fun e he t heq => by
       rw [List.mem_singleton] at he
       subst he
-      cases heq) stall
+      cases heq) (stall (isWindowProbe_false_of_stall running)) k₀ t₀ running
   · obtain ⟨old, run0⟩ := advisedKept run adv
     obtain ⟨k, t, st, hr, rep⟩ := h.advised (four f) run0 old (settings on)
     have hk := sameR1Stall_lt st
     rw [agreed, log, hy]
-    exact ⟨k, t, stall k st, by rw [List.take_append_of_le_length (Nat.le_of_lt hk)]; exact hr,
+    exact ⟨k, t, stall (plain f run) k st, by rw [List.take_append_of_le_length (Nat.le_of_lt hk)]; exact hr,
       by rw [List.getElem?_append_left hk]; exact rep⟩
 
 /-- **A send that keeps the row's R1 parts and the stall** (no stream send of SND.UNA, the

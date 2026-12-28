@@ -486,19 +486,6 @@ theorem max_le_waitingFirst (send : conn.Sending) (syn : Bool) :
     · exact Nat.le_refl _
   · exact Nat.le_refl _
 
-/-- The probe-position clause after SND.UNA moves forward with ISS and the position kept. -/
-theorem probeOrd_of_una_up {row row' : conn.Conn Bf Rn}
-    (ord : row.retrans.probe_at = seq.FAR ∨
-      row.send.iss.val < row.send.una.val ∧ row.retrans.probe_at.val ≤ row.send.una.val)
-    (iss : row'.send.iss = row.send.iss) (probe : row'.retrans.probe_at = row.retrans.probe_at)
-    (le : row.send.una.val ≤ row'.send.una.val) :
-    row'.retrans.probe_at = seq.FAR ∨
-      row'.send.iss.val < row'.send.una.val ∧ row'.retrans.probe_at.val ≤ row'.send.una.val := by
-  rw [iss, probe]
-  rcases ord with o | ⟨o1, o2⟩
-  · exact Or.inl o
-  · exact Or.inr ⟨Nat.lt_of_lt_of_le o1 le, Nat.le_trans o2 le⟩
-
 theorem synRecvMaxLe_of_le {row : conn.Conn Bf Rn}
     (h : row.send.max.val ≤ row.send.iss.val + 1) : SynRecvMaxLe row := fun _ => h
 

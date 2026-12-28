@@ -41,7 +41,6 @@ theorem changedDue_of_timeWait (over : row.state = .TimeWait) (wf : ConnectedRow
       unacked_rto_armed := fun _ _ out => nomatch settled.symm.trans out
       unacked_retransmit_armed := fun active out =>
         absurd (congrArg UScalar.val (active.2.2.2.tw_una_max over)) out.ne
-      zwp_armed := fun _ _ _ text => (noText text).elim
       window_waits := fun active => .of_timeWait active.2.2.2 four wf over empty
       fin_queued_progress := fun active fin => (noFin active fin).elim
       fin_queued_ready := fun active fin => (noFin active fin).elim

@@ -50,7 +50,7 @@ theorem ack_decodes : TcpProtoSpec.decode (TcpProtoSpec.Network.ipv4 (UScalar.bv
 
 def defRetrans : conn.RetransLimits :=
   { r2_syn_ms := 0#u64, una_since := 0#u64, retry_since := 0#u64,
-    probe_since := 0#u64, probe_at := 0#u64, retransmissions := 0#u8, first_handoff := .None,
+    probe_since := 0#u64, probe_ms := 0#u64, probe_owed := .No, retransmissions := 0#u8, first_handoff := .None,
     r1_advised := false, probe_seen := false, negative_advice_owed := false }
 def defKarn : conn.KarnRtt := { seq := 0#u64, sent_at := 0#u64, active := false, measured := 0#u64 }
 def defIcmpRep : conn.IcmpReport := { active := false, ipv6 := false, kind := 0#u8, code := 0#u8 }

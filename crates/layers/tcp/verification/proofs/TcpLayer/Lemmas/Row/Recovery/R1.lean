@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Effect.Alive.ResendAnswered
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Scoreboard
@@ -115,7 +116,7 @@ def R1Clock (row : conn.Conn Bf Rn) : Prop :=
   HasFourTuple row.state →
   (row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred) →
   row.send.una ≠ row.send.iss → row.send.window = 0#u64 →
-  (row.retrans.probe_since = seq.FAR ∨ row.probe_answered = .Yes) →
+  (row.retrans.probe_since = seq.FAR ∨ TcpEffect.resendAnswered row = true) →
   row.retrans.retransmissions.val = 0
 
 /-- The R1 facts of a row. -/
@@ -134,14 +135,15 @@ theorem R1Clock.of_same {row row' : conn.Conn Bf Rn} (h : R1Clock row)
     (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
     (window : row'.send.window = row.send.window)
     (probeSince : row'.retrans.probe_since = row.retrans.probe_since)
-    (answered : row'.probe_answered = row.probe_answered)
-    (count : row'.retrans.retransmissions = row.retrans.retransmissions) : R1Clock row' := by
+    (answered : TcpEffect.resendAnswered row' = TcpEffect.resendAnswered row)
+    (count : (row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred) →
+      row'.retrans.retransmissions = row.retrans.retransmissions) : R1Clock row' := by
   intro f run acked zero stopped
   rw [una, smax, handoff] at run
   rw [una, iss] at acked
   rw [window] at zero
   rw [probeSince, answered] at stopped
-  rw [count]
+  rw [count run]
   exact h (four f) run acked zero stopped
 
 end TcpLayerTopRowRecovery

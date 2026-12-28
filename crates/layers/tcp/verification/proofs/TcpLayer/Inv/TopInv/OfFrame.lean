@@ -519,12 +519,13 @@ theorem rtoProbeSince_congr {a a' : Agreed} {tr tr' : List (Entry M)} {y : UInt3
   unfold rtoProbeSince
   rw [horigin, hprobe]
 
-/-- A segment that the layer below sent keeps the probe clock when it keeps the
-probe count. -/
+/-- A segment that the layer below sent, other than a probe of the closed window, keeps the
+probe clock when it keeps the probe count. -/
 theorem rtoProbeSince_snoc_sent (a : Agreed) (tr : List (Entry M)) (x : Tx) (m : SendMore)
-    (y : UInt32) (hprobe : probeTransmissions a (tr ++ [.sent x m]) y = probeTransmissions a tr y) :
+    (y : UInt32) (plain : isWindowProbe a tr x.seg = false)
+    (hprobe : probeTransmissions a (tr ++ [.sent x m]) y = probeTransmissions a tr y) :
     rtoProbeSince a (tr ++ [.sent x m]) y = rtoProbeSince a tr y :=
-  rtoProbeSince_congr (deferredRtoOrigin_snoc_sent a tr x m) hprobe
+  rtoProbeSince_congr (deferredRtoOrigin_snoc_plain a tr x m plain) hprobe
 
 end ProbeClock
 
@@ -799,14 +800,14 @@ def ReopenSeatIss {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
 `keepAliveDeadline`, is reached, and only an arrival, the keep-alive going out or a SETTING
 call clears it): its interval has passed since `keep_alive_from`, before `FAR`, and an RTO has
 passed since the previous keep-alive (`last_keep_alive`, `FAR` before any). In a state that sends
-keep-alives it goes at once, unless the layer below put the row off. -/
+keep-alives, with no closed window to probe, it goes at once, unless the layer below put the row off. -/
 def KaOwedDue {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.keep_alive_owed = conn.KeepAlive.Owed → row.send.max = row.send.una →
     (row.probes_unanswered.val = 0 →
       row.keep_alive_from.val + row.keep_alive_ms.val ≤ row.now.val ∧
       row.keep_alive_from.val + row.keep_alive_ms.val < seq.FAR.val) ∧
     (row.last_keep_alive ≠ seq.FAR → row.last_keep_alive.val + row.rtt.rto.val ≤ row.now.val) ∧
-    (TcpEffect.KeepAliveEligible row.state → RowReadyOrDeferred row)
+    (TcpEffect.KeepAliveReady row → RowReadyOrDeferred row)
 
 /-- No keep-alive owed: nothing to be due. -/
 theorem KaOwedDue.of_no {Bf Rn : Type} {row : conn.Conn Bf Rn}
@@ -837,33 +838,28 @@ while an ECN hold keeps new data back until the retransmission timer expires
 (RFC 3168 section 6.1.2), the hold itself: with the retransmission timer at
 its limit, `arm_persist` copies that limit. `EcnHoldClock` keeps the
 retransmission timer that ends the hold armed unless the clock is near its
-limit (`QueuedTimerArmed.held_retransmit`). -/
+limit. For what the layer below put off the retransmission timer runs alone. -/
 abbrev QueuedTimerArmed {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
-  row.timers.persist ≠ seq.FAR ∨ row.ecn.timer_hold = true
+  row.timers.persist ≠ seq.FAR ∨ row.ecn.timer_hold = true ∨
+    row.retrans.first_handoff = .Deferred ∧ row.timers.retransmit ≠ seq.FAR
 
-/-- Frame: `QueuedTimerArmed` reads only the persist deadline and the ECN hold. -/
+/-- Frame: `QueuedTimerArmed` reads the persist deadline, the ECN hold, and the timer of what was put off. -/
 theorem QueuedTimerArmed.of_frame {Bf Rn : Type} {before after : conn.Conn Bf Rn}
     (prior : QueuedTimerArmed before)
     (persist : before.timers.persist ≠ seq.FAR → after.timers.persist ≠ seq.FAR)
-    (hold : before.ecn.timer_hold = true → after.ecn.timer_hold = true) :
-    QueuedTimerArmed after :=
-  Or.imp persist hold prior
+    (hold : before.ecn.timer_hold = true → after.ecn.timer_hold = true)
+    (handoff : after.retrans.first_handoff = before.retrans.first_handoff := by rfl)
+    (retransmit : after.timers.retransmit = before.timers.retransmit := by rfl) : QueuedTimerArmed after :=
+  prior.imp persist (.imp hold fun put => ⟨handoff.trans put.1, retransmit.trans_ne put.2⟩)
 
-/-- The deadline for queued output, including saturation at the host clock limit. -/
+/-- A timer serves the queued output, or the host clock is near its limit, where a deadline saturates. -/
 abbrev QueuedOutputTimer {Bf Rn : Type} (row : conn.Conn Bf Rn) (clock : U64) : Prop :=
-  QueuedTimerArmed row ∨ seq.FAR.val ≤ clock.val + max 1000 row.rtt.rto.val
+  QueuedTimerArmed row ∨ seq.FAR.val / 2 ≤ clock.val
 
 theorem QueuedOutputTimer.of_frame {Bf Rn : Type} {before after : conn.Conn Bf Rn}
     {beforeClock afterClock : U64} (prior : QueuedOutputTimer before beforeClock)
     (persist : QueuedTimerArmed before → QueuedTimerArmed after)
-    (rto : before.rtt.rto.val ≤ after.rtt.rto.val)
     (clock : beforeClock.val ≤ afterClock.val) : QueuedOutputTimer after afterClock :=
-  prior.imp persist (fun saturated => by omega)
-
-/-- An armed persist timer, or the clock limit, serves queued output. -/
-theorem QueuedOutputTimer.of_persist {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U64}
-    (h : row.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ clock.val + max 1000 row.rtt.rto.val) :
-    QueuedOutputTimer row clock :=
-  Or.imp Or.inl id h
+  prior.imp persist (·.trans clock)
 
 end TcpLayerTopInv

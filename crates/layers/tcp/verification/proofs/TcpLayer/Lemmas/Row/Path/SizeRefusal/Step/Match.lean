@@ -101,6 +101,7 @@ theorem size_row_matches_of_cong {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → Li
     case congestion => exact (kept (by simp)).elim
     case now => exact Nat.le_refl _
     case offerTs => rfl
+    case probes => exact ⟨rfl, id⟩
     all_goals simp only [TcpLayerTopFrame.Part.Same, eq_self, and_self]
   have agreement : TcpLayerTopFrame.Fld.agreed_sync.holds deviceMtu
       (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) w next := by

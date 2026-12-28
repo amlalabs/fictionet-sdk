@@ -60,12 +60,13 @@ theorem openWindow_cases {send : conn.Sending} {last : Nat}
   split at inside <;> omega
 
 /-- A FIN the window has a place for lies in what is left of the last window, in SND.WND before the
-highest edge, or at SND.UNA. -/
+highest edge, or at SND.UNA, sent before. -/
 theorem EdgeSync.fin_cases {send : conn.Sending} {at_ : Nat}
     (sync : EdgeSync send.iss send.una send.wl2 send.window send.taken send.edge wnd best)
     (set : wnd ≠ none) (place : TcpEffect.FinRoom send at_) :
     at_ < send.una.val + send.window.val ∨
-      (at_ < send.una.val + send.taken.val ∧ at_ < send.edge.val) ∨ at_ = send.una.val := by
+      (at_ < send.una.val + send.taken.val ∧ at_ < send.edge.val) ∨
+      (at_ = send.una.val ∧ ∃ finAt, send.fin = .Sent finAt) := by
   rcases place with inside | ⟨inside, before | first⟩ | same
   · exact .inl inside
   · exact .inr (.inl ⟨inside, before⟩)

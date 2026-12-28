@@ -1,4 +1,5 @@
 import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowDefs.R2Blocked
 import TcpLayer.Inv.TopInv.RowDefs.RowMatchesInc
 
 /-! # A SYN,ACK retry held by the retransmission limit (`SynAckHeld`)
@@ -17,7 +18,6 @@ clock the deadline `now + RTO` saturates and the timer is not armed
 runs are `suite::connection_setup::held_passive_retry_sends_nothing_and_is_not_ready`
 and `held_passive_retry_near_the_clock_limit_has_no_deadline`.
 
-* `R2Blocked.mono`: the limit, once reached, stays reached as the clock advances.
 * `SynAckHeld.mono`: so does the held state of an unchanged row and log.
 * `SynAckHeld.frame`: a step that keeps what the held state reads keeps it.
 * `owedHeld_frame`: the same for the clause's two alternatives together. -/
@@ -27,59 +27,6 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 set_option autoImplicit false
-
-namespace TcpLayerTopStreamResendGate
-
-/-- `check_retrans_r1_r2` denies a resend (`TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec`):
-more than R1 timeouts, no answered zero-window probe, and the R2 time since the stall's clock
-has passed (the probe clock at `FAR` is no clock). -/
-def R2Blocked {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
-  let syn : Bool := decide (row.incarnation.send.una = row.incarnation.send.iss)
-  let zwp : Bool := !syn && (row.incarnation.send.window == 0#u64)
-  let zwpAnswered : Prop :=
-    row.incarnation.send.una ≠ row.incarnation.send.iss ∧ row.incarnation.send.window = 0#u64 ∧
-      row.incarnation.probe_answered = conn.Answered.Yes
-  let since : U64 := if zwp then row.incarnation.retrans.probe_since else row.incarnation.retrans.retry_since
-  let r2 : U64 := if syn then row.incarnation.retrans.r2_syn_ms else row.settings.r2_ms
-  ¬ zwpAnswered ∧ ¬ (zwp = true ∧ since = seq.FAR) ∧
-    r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
-    conn.R1_RETRANSMISSIONS.val < row.incarnation.retrans.retransmissions.val
-
-/-- The limit, once reached, stays reached as the clock advances. -/
-theorem R2Blocked.mono {B E : Type} {row : conn.Conn B E} {now later : U64}
-    (blocked : R2Blocked row now) (le : now.val ≤ later.val) : R2Blocked row later := by
-  obtain ⟨unanswered, started, finite, elapsed, count⟩ := blocked
-  exact ⟨unanswered, started, finite, elapsed.trans (Nat.sub_le_sub_right le _), count⟩
-
-/-- `R2Blocked` reads SND.UNA, ISS, the window, the probe answer, the clocks of the stall, the count of timeouts and the
-two limits. -/
-theorem R2Blocked.frame_fields {B E : Type} {row row' : conn.Conn B E} {now : U64}
-    (blocked : R2Blocked row now)
-    (una : row'.incarnation.send.una = row.incarnation.send.una)
-    (iss : row'.incarnation.send.iss = row.incarnation.send.iss)
-    (window : row'.incarnation.send.window = row.incarnation.send.window)
-    (answered : row'.incarnation.probe_answered = row.incarnation.probe_answered)
-    (probe : row'.incarnation.retrans.probe_since = row.incarnation.retrans.probe_since)
-    (since : row'.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since)
-    (r2Syn : row'.incarnation.retrans.r2_syn_ms = row.incarnation.retrans.r2_syn_ms)
-    (count : row'.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions)
-    (r2 : row'.settings.r2_ms = row.settings.r2_ms) : R2Blocked row' now := by
-  unfold R2Blocked at blocked ⊢
-  rw [una, iss, window, answered, probe, since, r2Syn, count, r2]
-  exact blocked
-
-/-- A step that keeps the whole retransmission state. -/
-theorem R2Blocked.frame {B E : Type} {row row' : conn.Conn B E} {now : U64}
-    (blocked : R2Blocked row now)
-    (send : row'.incarnation.send = row.incarnation.send)
-    (answered : row'.incarnation.probe_answered = row.incarnation.probe_answered)
-    (retrans : row'.incarnation.retrans = row.incarnation.retrans)
-    (r2 : row'.settings.r2_ms = row.settings.r2_ms) : R2Blocked row' now :=
-  blocked.frame_fields (congrArg (·.una) send) (congrArg (·.iss) send) (congrArg (·.window) send) answered
-    (congrArg (·.probe_since) retrans) (congrArg (·.retry_since) retrans)
-    (congrArg (·.r2_syn_ms) retrans) (congrArg (·.retransmissions) retrans) r2
-
-end TcpLayerTopStreamResendGate
 
 namespace TcpLayerTopInv
 

@@ -5,6 +5,7 @@ import TcpLayer.Inv.TopInv.RowDefs.EndsAndIss
 import TcpLayer.Inv.TopInv.OurSynsWs
 import TcpLayer.Inv.TopInv.RowDefs.KeepAliveRests
 import TcpLayer.Inv.TopInv.RowDefs.WholeRto
+import TcpLayer.Inv.TopInv.RowDefs.WindowProbeSync
 import TcpLayer.Effect.Conn.InvalidAckPaced
 import TcpLayer.Effect.Conn.DeviceMss
 import TcpLayer.Effect.Conn.V6Device
@@ -375,17 +376,17 @@ structure RowMatchesInc {Bf Rn : Type}
   /-- TIME-WAIT retains its dormant send window and probe bookkeeping while
   incoming ACKs still record their advertised window. -/
   alive_sync        : HasFourTuple row.state →
-    row.probes_unanswered.val ≤ keepAlivesUnanswered inc.agreed inc.proto ∧
+    row.probes_unanswered.val ≤ keepAlivesUnanswered inc.agreed (entries inc.log) ∧
     (row.idle = conn.Idle.On →
       (∀ r ∈ (rxs inc.proto).filter (fun r => r.d.action == .process), r.t ≤ row.last_heard.val) ∧
       (∀ r ∈ (rxs inc.proto).filter (fun r => r.d.action == .process), r.t ≤ row.keep_alive_from.val) ∧
-      (∀ t0, lastKeepAliveTime inc.agreed inc.proto = some t0 →
+      (∀ t0, lastKeepAliveTime inc.agreed (entries inc.log) = some t0 →
         t0 ≤ row.keep_alive_from.val)) ∧
     (row.state ≠ .TimeWait →
       ((row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
         probesAnswered inc.agreed inc.proto = true)) ∧
     (row.state ≠ .TimeWait →
-      ∀ t0, lastKeepAliveTime inc.agreed inc.proto = some t0 → row.last_keep_alive.val = t0) ∧
+      ∀ t0, lastKeepAliveTime inc.agreed (entries inc.log) = some t0 → row.last_keep_alive.val = t0) ∧
     KeepAliveRests row.state row.send.una row.send.max row.idle row.keep_alive_from
       row.last_keep_alive inc.agreed (entries inc.log)
   ack_allowance_sync : HasFourTuple row.state → row.state ≠ .SynSent →
@@ -441,12 +442,8 @@ structure RowMatchesInc {Bf Rn : Type}
           (thresholds tcpEndpointConfig inc.agreed ((entries inc.log).take k)
             (UInt32.ofNat row.send.una.val)).1 = true ∧
         (entries inc.log)[k]? = some (.report t .excessiveRetransmission))
-  /-- No persist probe is recorded (`retrans.probe_at = FAR`) in LISTEN, or a recorded one
-  (set by `sent_zwp`) lies at or below SND.UNA, and while it names SND.UNA that octet is
-  outstanding and the specification's probe latch is set: it was sent as the one-octet probe
-  at SND.UNA with nothing else outstanding into a zero effective window, and SND.UNA has not
-  moved since. Outside TIME-WAIT, which sends no data. -/
-  probe_at_sync     : ProbeAtSync row inc.agreed inc.proto
+  /-- The row's probe fields follow the probes of a closed window in the log. -/
+  window_probe_sync : WindowProbeSync row inc.agreed (entries inc.log)
   /-- The stored timeout lies between the exact one and the one in whole milliseconds. -/
   rto_sync          : HasFourTuple row.state →
     let rt := rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)

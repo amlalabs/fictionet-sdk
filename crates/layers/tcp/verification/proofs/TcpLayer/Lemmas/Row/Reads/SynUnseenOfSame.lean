@@ -527,37 +527,29 @@ theorem fastUnaLe_of_same {row row' : conn.Conn Bf Rn} (old : FastUnaLe row)
 
 /-! ## `cwnd_floor` -/
 
-/-- A row with ssthresh at least SMSS, cwnd too outside fast recovery or at the probe, and the
-probe position not past SND.UNA. -/
+/-- A row with ssthresh at least SMSS, and cwnd too outside fast recovery. -/
 theorem cwndFloor_of_bounds {row : conn.Conn Bf Rn}
     (ss : row.congestion.mss.val ≤ row.congestion.ssthresh.val)
-    (cw : row.congestion.recovery ≠ .Fast ∨ row.retrans.probe_at = row.send.una →
-      row.congestion.mss.val ≤ row.congestion.cwnd.val)
-    (ord : row.retrans.probe_at = seq.FAR ∨
-      row.send.iss.val < row.send.una.val ∧ row.retrans.probe_at.val ≤ row.send.una.val) :
+    (cw : row.congestion.recovery ≠ .Fast → row.congestion.mss.val ≤ row.congestion.cwnd.val) :
     CwndFloor row :=
-  fun _ => ⟨ss, cw, ord⟩
+  fun _ => ⟨ss, cw⟩
 
-/-- A step that keeps SMSS, cwnd, ssthresh, the recovery phase, SND.UNA and the probe position. -/
+/-- A step that keeps SMSS, cwnd, ssthresh and the recovery phase. -/
 theorem cwndFloor_of_kept {row row' : conn.Conn Bf Rn} (old : CwndFloor row)
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (mss : row'.congestion.mss = row.congestion.mss)
     (cwnd : row'.congestion.cwnd = row.congestion.cwnd)
     (ssthresh : row'.congestion.ssthresh = row.congestion.ssthresh)
-    (recovery : row'.congestion.recovery = row.congestion.recovery)
-    (una : row'.send.una = row.send.una) (iss : row'.send.iss = row.send.iss)
-    (probe : row'.retrans.probe_at = row.retrans.probe_at) : CwndFloor row' := by
+    (recovery : row'.congestion.recovery = row.congestion.recovery) : CwndFloor row' := by
   intro h
-  rw [mss, cwnd, ssthresh, recovery, una, iss, probe]
+  rw [mss, cwnd, ssthresh, recovery]
   exact old (four h)
 
-/-- A step that keeps the state, the congestion state, SND.UNA and the probe position. -/
+/-- A step that keeps the state and the congestion state. -/
 theorem cwndFloor_of_same {row row' : conn.Conn Bf Rn} (old : CwndFloor row)
-    (state : row'.state = row.state) (cong : row'.congestion = row.congestion)
-    (una : row'.send.una = row.send.una) (iss : row'.send.iss = row.send.iss)
-    (probe : row'.retrans.probe_at = row.retrans.probe_at) : CwndFloor row' :=
+    (state : row'.state = row.state) (cong : row'.congestion = row.congestion) : CwndFloor row' :=
   cwndFloor_of_kept old (fun h => state ▸ h) (by rw [cong]) (by rw [cong]) (by rw [cong])
-    (by rw [cong]) una iss probe
+    (by rw [cong])
 
 /-- A step that keeps the state's four-tuple, the recovery phase, SND.UNA, SND.NXT, SND.MAX,
 the resend owed, `rxt` and `timer_resent`. -/

@@ -66,7 +66,7 @@ def RObs.Kept (deviceMtu : Aeneas.Std.U32) (inc inc' : Inc Msg) : RObs → Prop
           (entries inc.log) w ≤
         TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) inc'.agreed
           (entries inc'.log) w
-  | .probes => effProbeAny inc'.agreed inc'.proto = effProbeAny inc.agreed inc.proto
+  | .probes => TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc'.agreed inc'.proto = TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc.agreed inc.proto
   | .ourSyn => ∀ (Bf Rn : Type) (r : conn.Conn Bf Rn), OurSynIss r inc.proto → OurSynIss r inc'.proto
   | .peerIrs => ∀ (Bf Rn : Type) (r : conn.Conn Bf Rn), PeerSynIrs r inc.proto → PeerSynIrs r inc'.proto
   | .crossingAck => crossingAckSeen inc'.proto = crossingAckSeen inc.proto
@@ -140,7 +140,7 @@ theorem RObs.kept_of_proto {inc inc' : Inc Msg} (hag : inc'.agreed = inc.agreed)
   case ecnMark => show _ → TcpProtoSpec.ecnMayMark inc'.proto = true; rw [hp]; exact id
   case ecnRefused => show _ → TcpProtoSpec.ecnRefused inc'.proto = false; rw [hp]; exact id
   case challenge => exact absurd ho (by decide)
-  case probes => show effProbeAny inc'.agreed inc'.proto = _; rw [hag, hp]
+  case probes => show TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc'.agreed inc'.proto = _; rw [hag, hp]
   case ourSyn =>
     show ∀ (Bf Rn : Type) (r : conn.Conn Bf Rn), OurSynIss r inc.proto → OurSynIss r inc'.proto
     rw [hp]; exact fun _ _ _ h => h
@@ -242,13 +242,11 @@ theorem RObs.kept_of_quietEv {inc inc' : Inc Msg} (hag : inc'.agreed = inc.agree
     exact id
   case challenge => exact absurd ho (by decide)
   case probes =>
-    show effProbeAny inc'.agreed inc'.proto = effProbeAny inc.agreed inc.proto
+    show TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc'.agreed inc'.proto = TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc.agreed inc.proto
     rw [hag, hp]
-    unfold effProbeAny
-    rw [TcpProtoSpec.Progress.withPrefix_append, List.any_append]
     cases ev
     all_goals first
-      | (simp; done)
+      | exact TcpLayerTopDataGeneralGoProcAlive.effProbeSent_snoc_quiet _ _ _ rfl rfl
       | (simp [TcpProtoSpec.Progress.Quiet, TcpProtoSpec.Progress.txOrClose, Event.rx?] at hq)
   case ourSyn =>
     show ∀ (Bf Rn : Type) (r : conn.Conn Bf Rn), OurSynIss r inc.proto → OurSynIss r inc'.proto

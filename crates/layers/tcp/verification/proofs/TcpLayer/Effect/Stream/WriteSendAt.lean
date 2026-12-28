@@ -79,10 +79,10 @@ theorem write_send_at_taken
     send_refusal_eq, accepts, within, wrote]
   by_cases some_ : count > 0#usize
   · have : count.val ≠ 0 := Nat.ne_of_gt some_
-    simp only [some_, ↓reduceIte, plainRow, sendOwes, decide_true, Bool.or_true, owned, text_untimed_eq,
+    simp only [some_, ↓reduceIte, text_held_eq, plainRow, sendOwes, decide_true, Bool.true_and, Bool.or_true, owned, text_untimed_eq,
       step_clock_eq, bind_ok, uncurry_apply_pair, stepped_eq, this, effNow]
   · have : count.val = 0 := Nat.eq_zero_of_not_pos some_
-    simp only [some_, ↓reduceIte, plainRow, sendOwes, decide_false, Bool.or_false, owned, this,
+    simp only [some_, ↓reduceIte, plainRow, rearmedIf, sendOwes, decide_false, Bool.false_and, Bool.false_eq_true, Bool.or_false, owned, this,
       effNow_of_le s 0#u64 (Nat.zero_le _)]
 
 /-- The device MTU is not read: at another one the call answers the same, and leaves that MTU as it was. -/
@@ -123,7 +123,7 @@ theorem write_send_at_any_mtu {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {place : Us
           split at ran
           · next more =>
             rw [ite_eq_left more]
-            simp only [text_untimed_eq, step_clock_eq, stepped_eq, bind_ok, uncurry_apply_pair] at ran ⊢
+            simp only [text_held_eq, text_untimed_eq, step_clock_eq, stepped_eq, bind_ok, uncurry_apply_pair] at ran ⊢
             obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; rfl
           · next none_ => rw [ite_eq_right none_]; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; rfl
 

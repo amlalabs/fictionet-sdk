@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Alive.IdleOn
 import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
 import TcpLayer.Effect.Alive.PutOff
 import Library
@@ -248,5 +249,33 @@ theorem backoff_waiting_first_effect (self : conn.Conn B E) (now : U64) (syn : B
     output.Conn.backoff_waiting_first iR iM eR eM self now syn = ok out ↔
       BackoffWaitingFirstRun iR iM eR eM self now syn out :=
   ⟨backoff_waiting_first_to_run iR iM eR eM, backoff_waiting_first_of_run iR iM eR eM⟩
+
+/-- A run of `backoff_waiting_first`: over the row with the timer set, nothing more with the idle
+timers off (`idle_on`), else their rearming, with a keep-alive owed when one is due. -/
+theorem backoff_waiting_first_tail {self out : conn.Conn B E} {now : U64} {syn : Bool}
+    (run : output.Conn.backoff_waiting_first iR iM eR eM self now syn = ok out) :
+    ∃ t rto, fictionet_core.rtt.Tcp.expire self.incarnation.rtt_config
+        self.incarnation.rtt syn = ok t ∧
+      ((self.incarnation.idle = .Off ∧ out = backoffArmed self now syn t rto) ∨
+      (self.incarnation.idle = .On ∧ (do
+        let row ← alive.Conn.arm_idle iR iM eR eM (backoffArmed self now syn t rto)
+        let due ← seq.reached row.incarnation.keep_alive_at now
+        if due then do
+          let owed ← alive.Conn.owe_keep_alive iR iM eR eM row now
+          alive.Conn.arm_idle iR iM eR eM owed
+        else ok row) = ok out)) := by
+  cases backoff_waiting_first_to_run iR iM eR eM run with
+  | idle_off expired _ off =>
+    exact ⟨_, _, expired, .inl ⟨TcpLayerIdleOn.off_of_idle_on iR iM eR eM off, rfl⟩⟩
+  | @idle_quiet t rto _ expired _ active armed early =>
+    refine ⟨t, rto, expired, .inr ⟨TcpLayerIdleOn.on_of_idle_on iR iM eR eM active, ?_⟩⟩
+    rw [armed, bind_ok, early, bind_ok]
+    rfl
+  | @idle_keep_alive t rto _ _ _ expired _ active armed due owed again =>
+    refine ⟨t, rto, expired, .inr ⟨TcpLayerIdleOn.on_of_idle_on iR iM eR eM active, ?_⟩⟩
+    rw [armed, bind_ok, due, bind_ok]
+    simp only [↓reduceIte]
+    rw [owed, bind_ok]
+    exact again
 
 end TcpEffect

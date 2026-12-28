@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Output.ProbeTimeout
 import TcpLayer.Effect.Output.TickWaiter
 
 /-! # The timers of a row bring no octet
@@ -56,7 +57,7 @@ private theorem queue_reset_empty (run : user.Conn.queue_active_reset iR iM eR e
 private theorem keep_alive_due_empty {out : Bool × conn.Conn B E}
     (run : alive.Conn.keep_alive_due iR iM eR eM row now = ok out) : StaysEmpty row out.2 := by
   cases (keep_alive_due_effect iR iM eR eM row now out).mp run with
-  | abort _ _ _ queue delete =>
+  | abort _ _ queue delete =>
     obtain ⟨_, _, _, _, _, _, close⟩ := (delete_timed_out_effect iR iM eR eM _ _ _).mp delete
     have queued := queue_reset_empty queue
     have closed := close_row_empty close
@@ -96,16 +97,31 @@ private theorem backoff_empty {syn : Bool} (run : output.Conn.backoff_waiting_fi
     have armed := arm_idle_empty first
     exact fun none_ => arm_idle_empty second (owe_keep_alive_empty owe (armed none_))
 
+private theorem back_to_listen_empty {mid : conn.Conn B E}
+    (run : arrive.Conn.passive_back_to_listen iR iM eR eM mid = ok out) : StaysEmpty row out := by
+  cases (TcpLayerPassiveBackToListen.passive_back_to_listen_effect iR iM eR eM _ out).mp run with
+  | mk again =>
+    rw [listen_again_eq] at again
+    obtain rfl := Library.ok_inj again
+    unfold TcpLayerPassiveBackToListen.abandon
+    split <;> exact fun _ => rfl
+
+private theorem probe_timeout_empty {ended : Bool} (probes : probing row = true)
+    (run : output.Conn.probe_timeout iR iM eR eM row now = ok (ended, out)) : StaysEmpty row out := by
+  obtain ⟨counted, count, rfl⟩ := (probe_timeout_effect iR iM eR eM probes now ended out).mp run
+  rcases count with _ | ⟨_, count⟩
+  · exact id
+  cases count with
+  | listen _ _ _ _ listen => exact back_to_listen_empty listen
+  | close _ _ _ _ _ _ _ close =>
+    have closed := close_row_empty close
+    exact closed
+  | goOn => exact id
+
 private theorem retransmit_timeout_empty (run : output.Conn.retransmit_timeout iR iM eR eM row now = ok out) :
     StaysEmpty row out := by
   cases (TcpLayerRetransmitTimeout.retransmit_timeout_effect iR iM eR eM row now out).mp run with
-  | listen clear _ _ state back listen =>
-    cases (TcpLayerPassiveBackToListen.passive_back_to_listen_effect iR iM eR eM _ out).mp listen with
-    | mk again =>
-      rw [listen_again_eq] at again
-      obtain rfl := Library.ok_inj again
-      unfold TcpLayerPassiveBackToListen.abandon
-      split <;> exact fun _ => rfl
+  | listen _ _ _ _ _ listen => exact back_to_listen_empty listen
   | close clear _ _ _ _ _ _ _ close =>
     have cleared := clear_empty clear
     have closed := close_row_empty close
@@ -114,7 +130,7 @@ private theorem retransmit_timeout_empty (run : output.Conn.retransmit_timeout i
     have cleared := clear_empty clear
     have backed := backoff_empty backoff
     exact fun none_ => backed (cleared none_)
-  | retransmit clear _ _ _ _ _ _ _ refresh _ _ _ rearm =>
+  | retransmit clear _ _ _ _ _ _ refresh _ _ _ rearm =>
     have cleared := clear_empty clear
     have refreshed := refresh_empty refresh
     have mid := fun none_ => refreshed (cleared none_)
@@ -146,9 +162,15 @@ theorem tick_empty (run : output.Conn.tick iR iM eR eM row now = ok out) : Stays
     exact closed
   | idle_closed _ _ _ idle => exact idle_due_empty idle
   | timers _ _ _ idle retrans tail =>
-    cases tail
     have aged := idle_due_empty idle
     have sent := retrans.empty
-    exact fun none_ => sent (aged none_)
+    cases tail with
+    | not_due | persist_due => exact fun none_ => sent (aged none_)
+    | probing _ _ probes tail =>
+      cases tail with
+      | early => exact fun none_ => sent (aged none_)
+      | ended _ timeout | owed _ timeout =>
+        have probed := probe_timeout_empty probes timeout
+        exact fun none_ => probed (sent (aged none_))
 
 end TcpEffect

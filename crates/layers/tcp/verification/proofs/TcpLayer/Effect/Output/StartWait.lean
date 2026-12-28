@@ -54,7 +54,7 @@ theorem waitTimers_cases (self : conn.Conn B E) :
         waitTimers self = persistAt self.incarnation.timers (persistFrom self self.now)) := by
   unfold waitTimers
   split
-  · exact (waitTimersFrom_cases self self.now).imp_right fun ⟨idle, synced, _, moved⟩ => ⟨idle, synced, moved⟩
+  · exact (waitTimersFrom_cases self self.now).imp_right fun ⟨idle, _, _, synced, _, moved⟩ => ⟨idle, synced, moved⟩
   · exact .inl rfl
 
 /-- After the first segment was put off, `start_wait` keeps the timers. -/
@@ -71,7 +71,7 @@ theorem waitedRow_idle {self : conn.Conn B E} (text : self.send_buffer.len = 0#u
     rw [text, Library.u64_saturating_sub_val, UScalar.cast_val_eq]
     exact Nat.zero_sub _)
   have still : waitTimersFrom self self.now = self.incarnation.timers := ite_eq_right fun started => by
-    have waits := started.2.2.1
+    have waits := started.2.2.2.2.1
     rw [none_, waitsWith, fin] at waits
     exact absurd waits (by decide)
   unfold waitedRow waitTimers

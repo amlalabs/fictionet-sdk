@@ -127,7 +127,8 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
     r'.settings.challenge_interval_ms = r.settings.challenge_interval_ms ∧
     r'.settings.fin_timeout_ms = r.settings.fin_timeout_ms
   | .crossing, r, r' => r'.send_cold.crossing = r.send_cold.crossing
-  | .probeAt, r, r' => r'.retrans.probe_at = r.retrans.probe_at
+  | .probes, r, r' =>
+    probeFields r' = probeFields r ∧ (r'.retrans.r1_advised = true → r.retrans.r1_advised = true)
   | .resend, r, r' => r'.incarnation.resend = r.incarnation.resend
   | .recvColdLast, r, r' => r'.recv_cold.early_last = r.recv_cold.early_last
   | .recvColdInvalidAck, r, r' => r'.incarnation.recv_cold.invalid_ack_at = r.incarnation.recv_cold.invalid_ack_at
@@ -157,6 +158,7 @@ theorem Part.same_trans {Bf Rn : Type} (p : Part) {r1 r2 r3 : conn.Conn Bf Rn}
   cases p <;> simp only [Part.Same] at h1 h2 ⊢ <;>
     first
     | omega
+    | exact ⟨h2.1.trans h1.1, fun advised => h1.2 (h2.2 advised)⟩
     | simp only [h2, h1, and_self]
 
 section
@@ -393,14 +395,12 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
   case ack_allowance_sync => exact ackAllowance_row_frame hs h
   case ack_owed_read => exact ackOwedRead_row_frame hs h
   case ecn_sync => exact ecnSync_row_frame hs h
-  case probe_at_sync =>
-    have e1 : row'.state = row.state := hs .state (by decide)
-    have e2 : row'.send.una = row.send.una := hs .sendUna (by decide)
-    have e3 : row'.send.max = row.send.max := hs .sendMax (by decide)
-    have e4 : row'.retrans.probe_at = row.retrans.probe_at := hs .probeAt (by decide)
-    dsimp only [Fld.holds, ProbeAtSync] at h ⊢
-    rw [e1, e2, e3, e4]
-    exact h
+  case window_probe_sync =>
+    have state : row'.state = row.state := hs .state (by decide)
+    exact WindowProbeSync.row_frame h (fun four up => ⟨state ▸ four, state ▸ up⟩) (hs .probes (by decide)).1
+      (TcpEffect.probing_congr (hs .sendWindow (by decide)) (hs .sendMax (by decide)) (hs .sendUna (by decide))
+        (hs .sendIss (by decide)) (hs .sendNext (by decide)) (hs .sendFin (by decide)) (hs .sendBuffer (by decide)))
+      (hs .probes (by decide)).2
   case cubic_sync =>
     have kept : row'.state = row.state ∧ row'.cc.cubic = row.cc.cubic ∧
         row'.settings.algorithm = row.settings.algorithm ∧ row'.congestion = row.congestion ∧

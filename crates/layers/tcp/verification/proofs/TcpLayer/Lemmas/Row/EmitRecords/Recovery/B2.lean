@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.Fw1JoinGeomCase
 import TcpLayer.Lemmas.Data.Proc.RetransObs.RetransObsSnocReceived
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Emit.Sent.StallNative
+import TcpLayer.Lemmas.Row.Recovery.ProbeApart
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
@@ -86,9 +87,6 @@ open TcpLayerTopTimersBurstSent (SentCursor)
 open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved rowSendMore emitCallsEvs)
 open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitAuxNil RowEmitStepResidual)
 open TcpLayerTopTimersRowEmitResidual (SentPost PlanFlagFacts HeldBelow)
-open TcpLayerTopTimersBurstSent (sentTupStep tupToConn sentAfterTuple sent_walk_prefix
-  sent_tail_shape sent_cold_fields)
-open TcpLayerScoreboard (ok_inj bind_ok_inv)
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -150,7 +148,7 @@ theorem emit_una_since_far (C : EmitRecCtx mem laws config key cookieKey deviceM
     rw [far, farMax] at time
     exact Nat.le_antisymm (by simpa only [farMax] using TcpLayerTopTimersTickRow.u64_val_le_far s'.clock) time
   have hclk : s'.clock.val = 18446744073709551615 := by
-    have clocks := sent_stall_cases _ _ _ _ s'.clock row row' s'.built C.hsent
+    have clocks := sent_stall_cases _ _ _ _ s'.clock row row' s'.built C.hsent (h.probe_apart C.hrm0 C.hfour)
     have four := C.hfour
     rcases Nat.lt_or_eq_of_le C.ready.una_max with flight | equal
     · have active : row.send.max ≠ row.send.una :=
@@ -186,15 +184,16 @@ theorem emit_una_since_far (C : EmitRecCtx mem laws config key cookieKey deviceM
   have hneV : row'.incarnation.timers.retransmit.val ≠ 18446744073709551615 := by
     intro e; apply hne; apply UScalar.eq_of_val_eq; rw [farMax]; exact e
   have kept : row'.incarnation.timers.retransmit = row.incarnation.timers.retransmit := by
-    rcases timer with k | a
+    rcases timer with k | a | stopped
     · exact k
     · exact absurd (a.trans satur) hneV
+    · exact absurd stopped.stopped hne
   have oldNe : row.incarnation.timers.retransmit ≠ seq.FAR := by
     intro e; exact hne (kept.trans e)
   -- the old row had nothing outstanding and no deferred first handoff
   have idleNone : row.incarnation.send.una = row.incarnation.send.max ∧
       row.incarnation.retrans.first_handoff = .None := by
-    have cases := sent_since_cases _ _ _ _ s'.clock row row' s'.built C.hsent
+    have cases := sent_since_cases _ _ _ _ s'.clock row row' s'.built C.hsent (h.probe_apart C.hrm0 C.hfour)
     rcases cases with k | ⟨n, c⟩
     · have hsince : row.retrans.retry_since = seq.FAR := by
         change row'.incarnation.retrans.retry_since = seq.FAR at hfar

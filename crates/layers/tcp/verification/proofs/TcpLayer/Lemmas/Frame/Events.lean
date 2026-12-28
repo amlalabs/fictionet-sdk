@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Trans
+import TcpLayer.Lemmas.Frame.WindowProbesKept
 import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Obs
 import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Obs.End
 import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Rx
@@ -190,7 +191,7 @@ structure RxQuiet (a : Agreed) (p : List Event) (x : Rx) : Prop where
 /-- The groups an arrival of `RxQuiet` keeps. -/
 def rxKept : List Obs :=
   [.closures, .live, .bytesSent, .phase, .calls, .released, .syns, .stateFlags, .snd, .streams, .rcv, .sentAcks,
-    .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .karnF, .settingsRead, .probeLatch, .newest]
+    .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .karnF, .settingsRead, .windowProbes, .newest]
 
 theorem RxQuiet.ne_process {a : Agreed} {p : List Event} {x : Rx} (hx : RxQuiet a p x) :
     x.d.action ≠ .process := by
@@ -257,6 +258,10 @@ theorem rxQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
   intro o ho
   cases o <;> simp [rxKept] at ho
   case closures => exact TcpLayerTopStreamClosed.closures_kept_one hne
+  case windowProbes =>
+    exact windowProbes_kept_snoc (by simp [ProbeQuiet, hne])
+      (by rw [TcpLayerTopCloseArriveOpenFinRfc.proj_snoc_received]; exact sndState_snoc_nonProcess _ _ _ hne)
+      (settings_snoc_rxQuiet hx tcpEndpointConfig (entries inc.log) m).2.2.2.2.2.1
   all_goals simp only [Obs.Kept, keptOf, hp, appendOwn_log, TcpLayerTopDataRfc.entries_snoc_entry]
   case settingsRead =>
     exact settingsReads_append_noSettings _ _ _ _ _ _ (by simp [Entry.setting])
@@ -377,9 +382,6 @@ theorem rxQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
     intro y h
     rw [TcpLayerTopSackNewest.newestOctet_snoc_unprocessed _ _ x hne] at h
     cases h
-  case probeLatch =>
-    exact probeLatched_snoc_received_iff _ _ x
-      (by rw [sndState_snoc_nonProcess _ _ _ hne])
   case pathRoom =>
     intro hpr e he t n hpm
     rcases List.mem_append.mp he with he | he
@@ -428,7 +430,7 @@ structure TxQuiet (a : Agreed) (p : List Event) (x : Tx) : Prop where
 /-- The groups a reset of `TxQuiet` keeps. -/
 def txKept : List Obs :=
   [.closures, .live, .bytesSent, .phase, .calls, .released, .syns, .stateFlags, .snd, .streams, .rcv, .sentAcks,
-    .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance, .karnF, .settingsRead, .probeLatch,
+    .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance, .karnF, .settingsRead, .windowProbes,
     .newest, .invalidAckAt]
 
 /-- A reset of `TxQuiet` keeps every group in `txKept`. -/
@@ -450,6 +452,12 @@ theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
   intro o ho
   cases o <;> simp [txKept] at ho
   case closures => exact TcpLayerTopStreamClosed.closures_kept_one trivial
+  case windowProbes =>
+    exact windowProbes_kept_snoc (isWindowProbe_false_of_reset hq.rst)
+      (by
+        rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent]
+        exact TcpLayerTopHandshakeSynRecvRstObs.sndState_snoc_quiet inc.agreed _ x hq)
+      hset.2.2.2.2.2.1
   all_goals simp only [Obs.Kept, keptOf, hp, appendOwn_log, TcpLayerTopDataRfc.entries_snoc_entry]
   case settingsRead =>
     exact settingsReads_append_noSettings _ _ _ _ _ _ (by simp [Entry.setting])
@@ -513,7 +521,7 @@ theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
     exact ⟨rfl, rfl⟩
   case alive =>
     obtain ⟨k1, k2⟩ :=
-      TcpLayerTopHandshakeSynRecvRstObs.keepAlive_observers_snoc_quiet inc.agreed inc.proto x hq
+      TcpLayerTopHandshakeSynRecvRstObs.keepAlive_observers_snoc_quiet inc.agreed x hq (entries inc.log) m
     exact ⟨k1, k2, TcpLayerTopHandshakeSynRecvRstObs.probesAnswered_snoc_quiet _ _ _ hq⟩
   case rto =>
     obtain ⟨-, -, -, -, r5, r6⟩ := hrr
@@ -524,11 +532,11 @@ theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
         sndState inc.agreed (proj (entries inc.log)) := by
       rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent]
       exact TcpLayerTopHandshakeSynRecvRstObs.sndState_snoc_quiet inc.agreed _ x hq
+    have plain : isWindowProbe inc.agreed (entries inc.log) x.seg = false := isWindowProbe_false_of_reset hq.rst
     have horigin : deferredRtoOrigin inc.agreed (entries inc.log ++ [Entry.sent x m]) =
-        deferredRtoOrigin inc.agreed (entries inc.log) := by
-      unfold deferredRtoOrigin
-      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    refine ⟨hsnd, fun y hy => ⟨r1 y hy, TcpLayerTopInv.rtoProbeSince_snoc_sent _ _ x m y (r2 y hy),
+        deferredRtoOrigin inc.agreed (entries inc.log) :=
+      deferredRtoOrigin_snoc_plain _ _ x m plain
+    refine ⟨hsnd, fun y hy => ⟨r1 y hy, TcpLayerTopInv.rtoProbeSince_snoc_sent _ _ x m y plain (r2 y hy),
       fun k hk => TcpLayerTopFrame.sameR1Stall_snoc_of_stall (r4 y k hy) (fun _ _ e => nomatch e)
         (by unfold earliestOutstanding; rw [hsnd]) horigin (fun _ => r1 y hy) hk⟩⟩
   case pfx => exact ⟨[.sent x m], rfl⟩
@@ -536,8 +544,6 @@ theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
   case newest =>
     intro y h
     rwa [TcpLayerTopSackNewest.newestOctet_snoc_nonrx _ _ _ rfl] at h
-  case probeLatch =>
-    rw [probeLatched_snoc]; simp [hq.data]
   case pathRoom =>
     intro hpr e he t n hpm
     rcases List.mem_append.mp he with he | he

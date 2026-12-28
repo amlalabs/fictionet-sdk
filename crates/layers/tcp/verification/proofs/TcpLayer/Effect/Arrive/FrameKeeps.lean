@@ -31,7 +31,7 @@ theorem unread_of_ackReceiveStorage {row next : conn.Conn B E}
 private theorem stamps_of_ackReceiveStorage {row next : conn.Conn B E}
     (kept : ackReceiveStorage full next = ackReceiveStorage full row) :
     next.incarnation.agreed.stamps = row.incarnation.agreed.stamps :=
-  congrArg (·.2.2.2.1.2.2.2.1) kept
+  congrArg (·.2.2.2.1.2.2.1) kept
 
 theorem front_of_ackReceiveStorage {row next : conn.Conn B E}
     (kept : ackReceiveStorage full next = ackReceiveStorage full row) :

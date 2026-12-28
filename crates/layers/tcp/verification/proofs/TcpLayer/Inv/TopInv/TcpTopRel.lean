@@ -502,16 +502,6 @@ structure DueInv (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn Rw Ow
     row.send.una.val < row.send.max.val →
     row.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row s.clock ∨
       row.state = .Listen
-  zwp_armed : ∀ i row inc b, ActiveRowInc deviceMtu mem laws s cs l i row inc →
-    TcpProtoSpec.peerAckWindow inc.agreed inc.proto = some (b, 0) →
-    0 < row.send_buffer.len.val →
-    (row.send.una = row.send.next →
-      RowReadyOrDeferred row ∨ row.timers.persist ≠ seq.FAR ∨
-        (row.send.una.val < row.send.max.val ∧ row.timers.retransmit ≠ seq.FAR) ∨
-        RtoProgressClock row s.clock) ∧
-    (row.send.una.val < row.send.next.val →
-      RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
-        RtoProgressClock row s.clock)
   /-- What waits for the window goes when its timeout is over (`WindowWaits`). -/
   window_waits : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     WindowWaits row inc.agreed (entries inc.log)
@@ -674,7 +664,8 @@ theorem RowsInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
     handoff_isn_floor := h.handoff_isn_floor
     paws_used := h.paws_used
     sends_covered := h.sends_covered
-    first_values := h.first_values }
+    first_values := h.first_values
+    timers_kept := h.timers_kept }
 
 /-- Replacing `s.too_big` leaves `NotBeforeInv` unchanged. -/
 theorem NotBeforeInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}

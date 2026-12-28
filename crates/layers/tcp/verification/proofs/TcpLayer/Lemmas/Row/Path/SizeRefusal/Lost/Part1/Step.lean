@@ -282,6 +282,7 @@ theorem lost_part1
   have hRows1 : RowsInv mem laws config key cookieKey deviceMtu s1 cs1 ((l ++ es) ++ es1) :=
     TcpLayerTopFrameHostRows.rowsInv_after
       (way := TcpLayerTopFrameHost.oneWay_of_proto_append step hR hR'' (sizeNext_proto inc t limit.val none))
+      (grows := (·.append (none_ := sizeCalls_none_unsent _ _ _ _ _ _ _)))
       step hR hRows hR'' hClk rowChecks changedPairs
       selectedLive (fun _ => rfl) ordinary
   have oldActive := TcpLayerTopFrameHost.active_before step selectedLive
@@ -377,7 +378,7 @@ theorem lost_part1
   have hKept : Kept r tcpReading ((l ++ es) ++ es1)
       (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) := by
     have allowed : r.Allowed ((l ++ es) ++ es1) :=
-      ⟨⟨cs1, hR''⟩, by rw [owedLog]; exact rel'.kept.allowed.2.1,
+      ⟨⟨cs1, hR'', hRows1.timers_kept⟩, by rw [owedLog]; exact rel'.kept.allowed.2.1,
         by rw [reportLog]; exact rel'.kept.allowed.2.2.1, hnd',
         unmatchedIcmpOk_append rel'.kept.allowed.2.2.2.2.1
           (sizeCalls_not_unmatched nm inc.pair t limit.val tx more none),

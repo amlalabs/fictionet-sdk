@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Stall
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Row.WaitsAgree
+import TcpLayer.Lemmas.Timers.Tick.Row.WindowWaitsOfProbing
 
 /-! # The recovery facts of a row say which segment it waits for (`WaitsAgree`) -/
 
@@ -41,19 +42,21 @@ private theorem zeroWindowRegime_iff (matched : RowMatchesInc deviceMtu lwB lwE 
       issUna.lt_of_ne fun same => syn (UScalar.eq_of_val_eq same.symm)
     exact (zeroWindowRegime_iff_window_zero matched four open_ issUna unaMax syn).trans (and_iff_left acked).symm
 
-theorem RowRecovery.waits (recovery : RowRecovery row inc) (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
-    (four : HasFourTuple row.state) (issUna : row.send.iss.val ≤ row.send.una.val)
-    (unaMax : row.send.una.val ≤ row.send.max.val)
-    (flight : row.send.max.val - row.send.una.val ≤ 1073741826)
+theorem RowRecovery.waits {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {matches_ : Prop} (recovery : RowRecovery row inc) (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
+    (four : HasFourTuple row.state) (wf : ConnectedRowWfWith laws matches_ row)
+    (finPast : TcpLayerTopRowReads.FinPastIss row)
     (trace : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
       inc.start.isReopened staleOffer handedOff cookie) :
     TcpLayerTopTimersTickRow.WaitsAgree row inc := by
-  have empty := TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched four issUna unaMax flight
+  have issUna := wf.iss_le_una
+  have unaMax := wf.una_le_next.trans wf.next_le_max
+  have empty := TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched four issUna unaMax (span_of_room wf.send_room)
   have handoff := (recovery.deferred_origin four).non_live_no_handoff
   constructor
   · intro waiting
     have open_ : row.state ≠ .TimeWait := fun closing => by
-      rcases TcpEffect.undelivered_iff.mp waiting with sent | put
+      rcases waiting with sent | put
       · exact sent.ne (congrArg UScalar.val (matched.tw_una_max closing))
       · exact nomatch (handoff (.inr (.inr closing))).symm.trans put
     have shut := zeroWindowRegime_iff matched four open_ issUna unaMax trace
@@ -64,7 +67,7 @@ theorem RowRecovery.waits (recovery : RowRecovery row inc) (matched : RowMatches
       unfold rtoStallSince TcpEffect.undeliveredSince
       grind
     · have all : row.send.una = row.send.max := UScalar.eq_of_val_eq (by omega)
-      have put := (TcpEffect.undelivered_iff.mp waiting).resolve_left sent
+      have put := waiting.resolve_left sent
       obtain ⟨o, origin, seq, time, position, count⟩ := (recovery.handoff_sync four all).1 put
       have probe := (recovery.deferred_origin four).idle_probe_sync four all put o origin
       refine ⟨position, ?_, count⟩
@@ -83,16 +86,31 @@ theorem RowRecovery.waits (recovery : RowRecovery row inc) (matched : RowMatches
         rw [rtoStallSince, ite_eq_right (closed ∘ shut.mp), ite_eq_right closed]
         simp [ordinaryRtoStallSince, origin, seq, time]
   · intro idle
-    have sent : ¬ row.send.una.val < row.send.max.val := fun sent =>
-      Bool.eq_false_iff.mp idle (TcpEffect.undelivered_of_outstanding sent)
+    obtain ⟨sent, held⟩ := not_or.mp idle
     have quiet : row.retrans.first_handoff = .None := by
-      cases held : row.retrans.first_handoff with
+      cases handoff : row.retrans.first_handoff with
       | None => rfl
-      | Deferred => exact absurd (TcpEffect.undelivered_iff.mpr (.inr held)) (Bool.eq_false_iff.mp idle)
+      | Deferred => exact absurd handoff held
     rw [ite_eq_right sent] at empty
     unfold earliestRtoPosition
     rw [(recovery.handoff_sync four (UScalar.eq_of_val_eq (by omega))).2 quiet,
       show earliestOutstanding inc.agreed (proj (entries inc.log)) = none from empty]
     rfl
+  · intro open_
+    by_cases sent : row.send.una.val < row.send.max.val
+    · rw [ite_eq_left sent] at empty
+      rw [TcpLayerTopTimersUserTimeout.windowWaits_false_of_outstanding empty,
+        TcpEffect.probing_of_max_ne fun same => sent.ne (congrArg UScalar.val same).symm]
+    cases probing : TcpEffect.probing row with
+    | true =>
+      exact TcpLayerTopTimersTickRow.windowWaits_true_of_probing matched four open_ ⟨wf.una_le_next, wf.next_le_max⟩ probing
+        (TcpEffect.fin_not_sent_of_probing probing (fun at' sent => (finPast four at' sent).2)
+          (fun at' sent => (wf.fin_sent at' sent).2) wf.una_le_next)
+    | false =>
+      have next : row.incarnation.send.una.val ≤ row.incarnation.send.next.val := wf.una_le_next
+      have max : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := wf.next_le_max
+      have flat : row.incarnation.send.max.val ≤ row.incarnation.send.una.val := Nat.le_of_not_lt sent
+      exact TcpLayerTopTimersTickRow.windowWaits_false_of_not_probing matched four open_ issUna
+        (UScalar.eq_of_val_eq (by omega)) (UScalar.eq_of_val_eq (by omega)) probing
 
 end TcpLayerTopRowRecovery

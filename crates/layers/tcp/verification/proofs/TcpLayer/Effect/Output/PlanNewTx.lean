@@ -15,9 +15,10 @@ import FictionetLayerTcp.Groups.output_Conn_plan_new_tx
     `ts_room` and optionally by SACK pipe/cwnd room in fast recovery), asks
     `fin_goes`, and emits a data/FIN segment when `text > 0` or `fin = true`.
   - When `text = 0` and `fin = false`, or when `planNewTxCanSend = false`, it
-    falls through to `PlanNewTxTail`: a persist probe when the persist timer
-    is reached and the probe guard holds, a keep-alive probe when owed with
-    nothing in flight and no ACK owed, a `plan_ack` segment, or `Held`/`Nothing`.
+    falls through to `PlanNewTxTail`: the text that fits when the persist
+    timer is reached with nothing outstanding (the override timeout), the
+    `plan_ask` segment (a closed window's probe or a keep-alive), a `plan_ack`
+    segment, or `Held`/`Nothing`.
 
 `plan_new_tx_effect` states all outcomes as `PlanNewTxRun`. This is the only
 file that unfolds `output.Conn.plan_new_tx`. -/
@@ -64,17 +65,11 @@ def planNewTxFlags (unsent text : U64) (fin : Bool) : U8 :=
   let base := if (text > 0#u64) && (text >= unsent) then arrive.ACK ||| arrive.PSH else arrive.ACK
   if fin then base ||| arrive.FIN else base
 
-/-- Guard for emitting a persist probe in the zero-text tail of `plan_new_tx`. -/
-def planNewTxPersistGuard (self : conn.Conn B E) (unsent mss tsRoom : U64)
-    (epHolds persistReached : Bool) : Bool :=
-  (((((¬ (planNewTxInFast self && epHolds)) && persistReached) &&
-    (self.incarnation.send.max = self.incarnation.send.una)) &&
-    (unsent > 0#u64)) && (mss > 0#u64)) && (tsRoom > 0#u64)
-
-/-- Guard for emitting a keep-alive probe in the zero-text tail of `plan_new_tx`. -/
-def planNewTxKeepAliveGuard (self : conn.Conn B E) : Bool :=
-  ((match self.incarnation.keep_alive_owed with | .No => false | .Owed => true) &&
-    (self.incarnation.send.max = self.incarnation.send.una)) && (¬ self.incarnation.ack_owed)
+/-- Guard for sending held text when the persist timer has run out in the zero-text tail of
+`plan_new_tx`. -/
+def planNewTxPersistGuard (self : conn.Conn B E) (epHolds persistReached : Bool) : Bool :=
+  ((¬ (planNewTxInFast self && epHolds)) && persistReached) &&
+    (self.incarnation.send.max = self.incarnation.send.una)
 
 /-- Payload sizing inside `plan_new_tx` when `planNewTxCanSend` holds. -/
 inductive PlanNewTxText (self : conn.Conn B E) (unsent : U64) (counted : Bool)
@@ -121,35 +116,42 @@ inductive PlanNewTxText (self : conn.Conn B E) (unsent : U64) (counted : Bool)
       (capped_ok : seq.min64 raw pipeRoom = ok capped) :
       PlanNewTxText self unsent counted mss tsRoom capped
 
+/-- In the zero-text tail of `plan_new_tx`, the persist timer's text does not go: its guard
+fails, or nothing fits. -/
+inductive PlanNewTxNoPersist (self : conn.Conn B E) (unsent mss tsRoom : U64)
+    (epHolds persistReached : Bool) : Prop
+  | not_due (guard : planNewTxPersistGuard self epHolds persistReached = false)
+  | nothing_fits {fit : U64}
+      (guard : planNewTxPersistGuard self epHolds persistReached = true)
+      (fits_ok : output.Conn.fits iR iM eR eM self unsent mss = ok fit)
+      (min_ok : seq.min64 fit tsRoom = ok 0#u64)
+
 /-- The shared zero-text tail of `plan_new_tx`. -/
 inductive PlanNewTxTail (self : conn.Conn B E) (unsent mss tsRoom : U64)
     (epHolds : Bool) : output.Planned → Prop
-  | persist_probe {persistReached : Bool} {fit fits : U64}
+  | persist_text {persistReached : Bool} {fit fits : U64}
       (persist_ok : seq.reached self.incarnation.timers.persist self.now = ok persistReached)
-      (persist_guard : planNewTxPersistGuard self unsent mss tsRoom epHolds persistReached = true)
+      (persist_guard : planNewTxPersistGuard self epHolds persistReached = true)
       (fits_ok : output.Conn.fits iR iM eR eM self unsent mss = ok fit)
-      (min_ok : seq.min64 fit tsRoom = ok fits) :
+      (min_ok : seq.min64 fit tsRoom = ok fits)
+      (fits_pos : fits > 0#u64) :
       PlanNewTxTail self unsent mss tsRoom epHolds (.Segment
-        { seq := self.incarnation.send.next,
-          text := if fits > 0#u64 then fits else 1#u64,
-          flags := arrive.ACK ||| arrive.PSH })
-  | keep_alive {persistReached : Bool} {kaSeq : U64}
+        { seq := self.incarnation.send.next, text := fits, flags := arrive.ACK ||| arrive.PSH })
+  | ask {persistReached : Bool} {p : output.Plan}
       (persist_ok : seq.reached self.incarnation.timers.persist self.now = ok persistReached)
-      (no_persist : planNewTxPersistGuard self unsent mss tsRoom epHolds persistReached = false)
-      (ka_guard : planNewTxKeepAliveGuard self = true)
-      (ka_seq : self.incarnation.send.next - 1#u64 = ok kaSeq) :
-      PlanNewTxTail self unsent mss tsRoom epHolds (.Segment
-        { seq := kaSeq, text := 0#u64, flags := arrive.ACK })
+      (no_persist : PlanNewTxNoPersist iR iM eR eM self unsent mss tsRoom epHolds persistReached)
+      (ask_ok : output.Conn.plan_ask iR iM eR eM self = ok (some p)) :
+      PlanNewTxTail self unsent mss tsRoom epHolds (.Segment p)
   | ack {persistReached : Bool} {p : output.Plan}
       (persist_ok : seq.reached self.incarnation.timers.persist self.now = ok persistReached)
-      (no_persist : planNewTxPersistGuard self unsent mss tsRoom epHolds persistReached = false)
-      (no_ka : planNewTxKeepAliveGuard self = false)
+      (no_persist : PlanNewTxNoPersist iR iM eR eM self unsent mss tsRoom epHolds persistReached)
+      (no_ask : output.Conn.plan_ask iR iM eR eM self = ok none)
       (ack_ok : output.Conn.plan_ack iR iM eR eM self = ok (some p)) :
       PlanNewTxTail self unsent mss tsRoom epHolds (.Segment p)
   | no_ack {persistReached : Bool}
       (persist_ok : seq.reached self.incarnation.timers.persist self.now = ok persistReached)
-      (no_persist : planNewTxPersistGuard self unsent mss tsRoom epHolds persistReached = false)
-      (no_ka : planNewTxKeepAliveGuard self = false)
+      (no_persist : PlanNewTxNoPersist iR iM eR eM self unsent mss tsRoom epHolds persistReached)
+      (no_ask : output.Conn.plan_ask iR iM eR eM self = ok none)
       (ack_none : output.Conn.plan_ack iR iM eR eM self = ok none) :
       PlanNewTxTail self unsent mss tsRoom epHolds
         (if waitsWith self unsent then .Held else .Nothing)
@@ -238,37 +240,57 @@ theorem PlanNewTxText.det {self : conn.Conn B E} {unsent : U64} {counted : Bool}
     rw [hpr1, Result.ok.injEq] at hpr2; subst hpr2
     rw [hc1, Result.ok.injEq] at hc2; exact hc2
 
+private theorem persist_text_not_none {self : conn.Conn B E} {unsent mss tsRoom : U64}
+    {epHolds persistReached : Bool} {fit fits : U64}
+    (hg : planNewTxPersistGuard self epHolds persistReached = true)
+    (hf : output.Conn.fits iR iM eR eM self unsent mss = ok fit)
+    (hm : seq.min64 fit tsRoom = ok fits) (hpos : fits > 0#u64)
+    (hn : PlanNewTxNoPersist iR iM eR eM self unsent mss tsRoom epHolds persistReached) : False := by
+  cases hn with
+  | not_due hng => rw [hg] at hng; cases hng
+  | nothing_fits _ hf2 hm2 =>
+    rw [hf, Result.ok.injEq] at hf2; subst hf2
+    rw [hm, Result.ok.injEq] at hm2; subst hm2
+    simp at hpos
+
 /-- `PlanNewTxTail` is deterministic. -/
 theorem PlanNewTxTail.det {self : conn.Conn B E} {unsent mss tsRoom : U64}
     {epHolds : Bool} {r1 r2 : output.Planned}
     (h1 : PlanNewTxTail iR iM eR eM self unsent mss tsRoom epHolds r1)
     (h2 : PlanNewTxTail iR iM eR eM self unsent mss tsRoom epHolds r2) : r1 = r2 := by
   match h1, h2 with
-  | .persist_probe (fits_ok := hf1) (min_ok := hm1) ..,
-    .persist_probe (fits_ok := hf2) (min_ok := hm2) .. =>
+  | .persist_text (fits_ok := hf1) (min_ok := hm1) ..,
+    .persist_text (fits_ok := hf2) (min_ok := hm2) .. =>
     rw [hf1, Result.ok.injEq] at hf2; subst hf2
     rw [hm1, Result.ok.injEq] at hm2; subst hm2
     rfl
-  | .persist_probe (persist_ok := hp1) (persist_guard := hg) ..,
-    .keep_alive (persist_ok := hp2) (no_persist := hng) ..
-  | .persist_probe (persist_ok := hp1) (persist_guard := hg) ..,
-    .ack (persist_ok := hp2) (no_persist := hng) ..
-  | .persist_probe (persist_ok := hp1) (persist_guard := hg) ..,
-    .no_ack (persist_ok := hp2) (no_persist := hng) ..
-  | .keep_alive (persist_ok := hp2) (no_persist := hng) ..,
-    .persist_probe (persist_ok := hp1) (persist_guard := hg) ..
-  | .ack (persist_ok := hp2) (no_persist := hng) ..,
-    .persist_probe (persist_ok := hp1) (persist_guard := hg) ..
-  | .no_ack (persist_ok := hp2) (no_persist := hng) ..,
-    .persist_probe (persist_ok := hp1) (persist_guard := hg) .. =>
-    rw [hp1, Result.ok.injEq] at hp2; subst hp2; rw [hg] at hng; cases hng
-  | .keep_alive (ka_seq := hk1) .., .keep_alive (ka_seq := hk2) .. =>
-    rw [hk1, Result.ok.injEq] at hk2; subst hk2; rfl
-  | .keep_alive (ka_guard := hg) .., .ack (no_ka := hnk) ..
-  | .keep_alive (ka_guard := hg) .., .no_ack (no_ka := hnk) ..
-  | .ack (no_ka := hnk) .., .keep_alive (ka_guard := hg) ..
-  | .no_ack (no_ka := hnk) .., .keep_alive (ka_guard := hg) .. =>
-    rw [hg] at hnk; cases hnk
+  | .persist_text (persist_ok := hp1) (persist_guard := hg) (fits_ok := hf) (min_ok := hm)
+      (fits_pos := hpos),
+    .ask (persist_ok := hp2) (no_persist := hn) ..
+  | .persist_text (persist_ok := hp1) (persist_guard := hg) (fits_ok := hf) (min_ok := hm)
+      (fits_pos := hpos),
+    .ack (persist_ok := hp2) (no_persist := hn) ..
+  | .persist_text (persist_ok := hp1) (persist_guard := hg) (fits_ok := hf) (min_ok := hm)
+      (fits_pos := hpos),
+    .no_ack (persist_ok := hp2) (no_persist := hn) ..
+  | .ask (persist_ok := hp2) (no_persist := hn) ..,
+    .persist_text (persist_ok := hp1) (persist_guard := hg) (fits_ok := hf) (min_ok := hm)
+      (fits_pos := hpos)
+  | .ack (persist_ok := hp2) (no_persist := hn) ..,
+    .persist_text (persist_ok := hp1) (persist_guard := hg) (fits_ok := hf) (min_ok := hm)
+      (fits_pos := hpos)
+  | .no_ack (persist_ok := hp2) (no_persist := hn) ..,
+    .persist_text (persist_ok := hp1) (persist_guard := hg) (fits_ok := hf) (min_ok := hm)
+      (fits_pos := hpos) =>
+    rw [hp1, Result.ok.injEq] at hp2; subst hp2
+    exact (persist_text_not_none iR iM eR eM hg hf hm hpos hn).elim
+  | .ask (ask_ok := hk1) .., .ask (ask_ok := hk2) .. =>
+    rw [hk1, Result.ok.injEq, Option.some.injEq] at hk2; subst hk2; rfl
+  | .ask (ask_ok := hk1) .., .ack (no_ask := hk2) ..
+  | .ask (ask_ok := hk1) .., .no_ack (no_ask := hk2) ..
+  | .ack (no_ask := hk2) .., .ask (ask_ok := hk1) ..
+  | .no_ack (no_ask := hk2) .., .ask (ask_ok := hk1) .. =>
+    rw [hk1, Result.ok.injEq] at hk2; cases hk2
   | .ack (ack_ok := ha1) .., .ack (ack_ok := ha2) .. =>
     rw [ha1, Result.ok.injEq, Option.some.injEq] at ha2; subst ha2; rfl
   | .ack (ack_ok := ha1) .., .no_ack (ack_none := ha2) ..
@@ -341,17 +363,10 @@ private theorem with_recovery_eq (c : conn.Conn B E) (r : congestion.Recovery)
       congestion := { c.incarnation.congestion with recovery := r } } } = c := by
   rw [← hr]
 
-private theorem persistGuard_eq (self : conn.Conn B E) (unsent mss tsRoom : U64)
-    (epHolds persistReached : Bool) :
-    ((((((¬ (planNewTxInFast self && epHolds)) && persistReached) &&
-      (self.incarnation.send.max = self.incarnation.send.una)) &&
-      (unsent > 0#u64)) && (mss > 0#u64)) && (tsRoom > 0#u64)) =
-      planNewTxPersistGuard self unsent mss tsRoom epHolds persistReached := rfl
-
-private theorem keepAliveGuard_eq (self : conn.Conn B E) :
-    (((match self.incarnation.keep_alive_owed with | .No => false | .Owed => true) &&
-      (self.incarnation.send.max = self.incarnation.send.una)) &&
-      (¬ self.incarnation.ack_owed)) = planNewTxKeepAliveGuard self := rfl
+private theorem persistGuard_eq (self : conn.Conn B E) (epHolds persistReached : Bool) :
+    (((¬ (planNewTxInFast self && epHolds)) && persistReached) &&
+      (self.incarnation.send.max = self.incarnation.send.una)) =
+      planNewTxPersistGuard self epHolds persistReached := rfl
 
 private theorem with_send_recovery_repair_eq (c : conn.Conn B E)
     (s : conn.Sending) (r : congestion.Recovery) (rp : congestion.Repair)
@@ -398,39 +413,36 @@ private def textBody (self : conn.Conn B E) (unsent : U64) (counted : Bool)
   else
     ok (self.incarnation.send, self.incarnation.congestion.repair, 0#u64)
 
+private def askTail (c : conn.Conn B E) (unsent : U64) : Result output.Planned := do
+  let o ← output.Conn.plan_ask iR iM eR eM c
+  match o with
+  | none =>
+    let o1 ← output.Conn.plan_ack iR iM eR eM c
+    match o1 with
+    | none =>
+      if unsent > 0#u64
+      then ok output.Planned.Held
+      else
+        let b3 ← output.Conn.fin_unsent iR iM eR eM c
+        if b3
+        then ok output.Planned.Held
+        else ok output.Planned.Nothing
+    | some p => ok (output.Planned.Segment p)
+  | some plan => ok (output.Planned.Segment plan)
+
 private def tailBody (self c : conn.Conn B E) (s : conn.Sending)
     (unsent mss tsRoom : U64) (epHolds : Bool) : Result output.Planned := do
   let b2 ← seq.reached self.incarnation.timers.persist self.now
-  if (((((¬ (planNewTxInFast self && epHolds)) && b2) && (s.max = s.una)) &&
-    (unsent > 0#u64)) && (mss > 0#u64)) && (tsRoom > 0#u64)
+  if ((¬ (planNewTxInFast self && epHolds)) && b2) && (s.max = s.una)
   then
     let i ← output.Conn.fits iR iM eR eM c unsent mss
     let fits ← seq.min64 i tsRoom
-    let i1 ← lift (arrive.ACK ||| arrive.PSH)
     if fits > 0#u64
-    then ok (output.Planned.Segment { seq := s.next, text := fits, flags := i1 })
-    else ok (output.Planned.Segment { seq := s.next, text := 1#u64, flags := i1 })
-  else
-    let b3 ←
-      match self.incarnation.keep_alive_owed with
-      | conn.KeepAlive.No => ok false
-      | conn.KeepAlive.Owed => ok true
-    if (b3 && (s.max = s.una)) && (¬ self.incarnation.ack_owed)
     then
-      let i ← s.next - 1#u64
-      ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
-    else
-      let o ← output.Conn.plan_ack iR iM eR eM c
-      match o with
-      | none =>
-        if unsent > 0#u64
-        then ok output.Planned.Held
-        else
-          let b4 ← output.Conn.fin_unsent iR iM eR eM c
-          if b4
-          then ok output.Planned.Held
-          else ok output.Planned.Nothing
-      | some p => ok (output.Planned.Segment p)
+      let i1 ← lift (arrive.ACK ||| arrive.PSH)
+      ok (output.Planned.Segment { seq := s.next, text := fits, flags := i1 })
+    else askTail iR iM eR eM c unsent
+  else askTail iR iM eR eM c unsent
 
 private def body (self : conn.Conn B E) (unsent : U64) (counted : Bool) :
     Result output.Planned := do
@@ -475,7 +487,7 @@ private def body (self : conn.Conn B E) (unsent : U64) (counted : Bool) :
 private theorem plan_new_tx_body (self : conn.Conn B E) (unsent : U64) (counted : Bool) :
     output.Conn.plan_new_tx iR iM eR eM self unsent counted =
       body iR iM eR eM self unsent counted := by
-  unfold output.Conn.plan_new_tx body textBody tailBody planNewTxCanSend planNewTxInFast
+  unfold output.Conn.plan_new_tx body textBody tailBody askTail planNewTxCanSend planNewTxInFast
   cases hrec : self.incarnation.congestion.recovery <;>
     (simp only [bind_ok, uncurry_apply_pair, with_recovery_eq self _ hrec]; try rfl)
 
@@ -580,6 +592,31 @@ private theorem textBody_of_run {self : conn.Conn B E} {unsent : U64} {counted :
     rw [hcap, bind_ok, bind_ok]
     simp only [uncurry_apply_pair]
 
+private theorem askTail_to_run {self : conn.Conn B E} {unsent mss tsRoom : U64}
+    {epHolds persistReached : Bool} {out : output.Planned}
+    (hper : seq.reached self.incarnation.timers.persist self.now = ok persistReached)
+    (hn : PlanNewTxNoPersist iR iM eR eM self unsent mss tsRoom epHolds persistReached)
+    (h : askTail iR iM eR eM self unsent = ok out) :
+    PlanNewTxTail iR iM eR eM self unsent mss tsRoom epHolds out := by
+  unfold askTail at h
+  obtain ⟨o, ho, h1⟩ := Library.bind_ok_inv h
+  cases o with
+  | some p =>
+    have hout := Library.ok_inj h1
+    subst hout
+    exact .ask hper hn ho
+  | none =>
+    obtain ⟨o1, ho1, hret⟩ := Library.bind_ok_inv h1
+    cases o1 with
+    | some p =>
+      have hout := Library.ok_inj hret
+      subst hout
+      exact .ack hper hn ho ho1
+    | none =>
+      rw [held_or_nothing_eq, Result.ok.injEq] at hret
+      subst hret
+      exact .no_ack hper hn ho ho1
+
 private theorem tailBody_to_run {self : conn.Conn B E} {unsent mss tsRoom : U64}
     {epHolds : Bool} {out : output.Planned}
     (h : tailBody iR iM eR eM self self self.incarnation.send unsent mss tsRoom epHolds = ok out) :
@@ -587,85 +624,92 @@ private theorem tailBody_to_run {self : conn.Conn B E} {unsent mss tsRoom : U64}
   unfold tailBody at h
   obtain ⟨persistReached, hper, h1⟩ := Library.bind_ok_inv h
   rw [persistGuard_eq] at h1
-  cases hp : planNewTxPersistGuard self unsent mss tsRoom epHolds persistReached with
+  cases hp : planNewTxPersistGuard self epHolds persistReached with
   | true =>
     simp only [hp, ↓reduceIte] at h1
     obtain ⟨fit, hfit, h2⟩ := Library.bind_ok_inv h1
     obtain ⟨fits, hfits, h3⟩ := Library.bind_ok_inv h2
-    simp only [lift, bind_ok] at h3
     by_cases hpos : fits > 0#u64
-    · simp only [hpos, ↓reduceIte, Result.ok.injEq] at h3
+    · simp only [hpos, ↓reduceIte, lift, bind_ok, Result.ok.injEq] at h3
       subst h3
-      simpa [hpos] using PlanNewTxTail.persist_probe hper hp hfit hfits
-    · simp only [hpos, ↓reduceIte, Result.ok.injEq] at h3
-      subst h3
-      simpa [hpos] using PlanNewTxTail.persist_probe hper hp hfit hfits
+      exact .persist_text hper hp hfit hfits hpos
+    · simp only [hpos, ↓reduceIte] at h3
+      have h0 : fits = 0#u64 := by scalar_tac
+      subst h0
+      exact askTail_to_run iR iM eR eM hper (.nothing_fits hp hfit hfits) h3
   | false =>
     simp only [hp, Bool.false_eq_true, ↓reduceIte] at h1
-    have hka_step : (match self.incarnation.keep_alive_owed with
-        | .No => ok false | .Owed => ok true) =
-        ok (match self.incarnation.keep_alive_owed with | .No => false | .Owed => true) := by
-      cases self.incarnation.keep_alive_owed <;> rfl
-    rw [hka_step, bind_ok, keepAliveGuard_eq] at h1
-    cases hka : planNewTxKeepAliveGuard self with
-    | true =>
-      simp only [hka, ↓reduceIte] at h1
-      obtain ⟨kaSeq, hks, hret⟩ := Library.bind_ok_inv h1
-      have hout := Library.ok_inj hret
-      subst hout
-      exact .keep_alive hper hp hka hks
-    | false =>
-      simp only [hka, Bool.false_eq_true, ↓reduceIte] at h1
-      obtain ⟨o, ho, hret⟩ := Library.bind_ok_inv h1
-      cases o with
-      | some p =>
-        have hout := Library.ok_inj hret
-        subst hout
-        exact .ack hper hp hka ho
-      | none =>
-        rw [held_or_nothing_eq, Result.ok.injEq] at hret
-        subst hret
-        exact .no_ack hper hp hka ho
+    exact askTail_to_run iR iM eR eM hper (.not_due hp) h1
+
+private theorem askTail_of_run {self : conn.Conn B E} {unsent mss tsRoom : U64}
+    {epHolds : Bool} {out : output.Planned}
+    (run : PlanNewTxTail iR iM eR eM self unsent mss tsRoom epHolds out)
+    (not_text : ∀ {persistReached : Bool} {fit fits : U64},
+      seq.reached self.incarnation.timers.persist self.now = ok persistReached →
+      planNewTxPersistGuard self epHolds persistReached = true →
+      output.Conn.fits iR iM eR eM self unsent mss = ok fit →
+      seq.min64 fit tsRoom = ok fits → ¬ fits > 0#u64) :
+    askTail iR iM eR eM self unsent = ok out := by
+  unfold askTail
+  match run with
+  | .persist_text (persist_ok := hper) (persist_guard := hp) (fits_ok := hfit) (min_ok := hfits)
+      (fits_pos := hpos) => exact absurd hpos (not_text hper hp hfit hfits)
+  | .ask (ask_ok := hk) .. => rw [hk, bind_ok]
+  | .ack (no_ask := hk) (ack_ok := ho) .. => rw [hk, bind_ok, ho, bind_ok]
+  | .no_ack (no_ask := hk) (ack_none := ho) .. =>
+    rw [hk, bind_ok, ho, bind_ok]
+    exact held_or_nothing_eq iR iM eR eM self unsent
+
+private theorem tailBody_of_ask {self : conn.Conn B E} {unsent mss tsRoom : U64}
+    {epHolds persistReached : Bool} {out : output.Planned}
+    (hper : seq.reached self.incarnation.timers.persist self.now = ok persistReached)
+    (hn : PlanNewTxNoPersist iR iM eR eM self unsent mss tsRoom epHolds persistReached)
+    (hask : askTail iR iM eR eM self unsent = ok out) :
+    tailBody iR iM eR eM self self self.incarnation.send unsent mss tsRoom epHolds = ok out := by
+  unfold tailBody
+  rw [hper, bind_ok, persistGuard_eq]
+  cases hn with
+  | not_due hp =>
+    simp only [hp, Bool.false_eq_true, ↓reduceIte]
+    exact hask
+  | nothing_fits hp hfit hfits =>
+    simp only [hp, ↓reduceIte]
+    rw [hfit, bind_ok, hfits, bind_ok]
+    simp only [gt_iff_lt, lt_self_iff_false, ↓reduceIte]
+    exact hask
 
 private theorem tailBody_of_run {self : conn.Conn B E} {unsent mss tsRoom : U64}
     {epHolds : Bool} {out : output.Planned}
     (run : PlanNewTxTail iR iM eR eM self unsent mss tsRoom epHolds out) :
     tailBody iR iM eR eM self self self.incarnation.send unsent mss tsRoom epHolds = ok out := by
-  unfold tailBody
-  have hka_step : (match self.incarnation.keep_alive_owed with
-      | .No => ok false | .Owed => ok true) =
-      ok (match self.incarnation.keep_alive_owed with | .No => false | .Owed => true) := by
-    cases self.incarnation.keep_alive_owed <;> rfl
+  have noPersist : ∀ {persistReached : Bool},
+      seq.reached self.incarnation.timers.persist self.now = ok persistReached →
+      PlanNewTxNoPersist iR iM eR eM self unsent mss tsRoom epHolds persistReached →
+      (∀ {pr : Bool} {fit fits : U64},
+        seq.reached self.incarnation.timers.persist self.now = ok pr →
+        planNewTxPersistGuard self epHolds pr = true →
+        output.Conn.fits iR iM eR eM self unsent mss = ok fit →
+        seq.min64 fit tsRoom = ok fits → ¬ fits > 0#u64) := by
+    intro persistReached hper hn pr fit fits hpr hg hf hm hpos
+    rw [hper, Result.ok.injEq] at hpr; subst hpr
+    exact persist_text_not_none iR iM eR eM hg hf hm hpos hn
   match run with
-  | .persist_probe (fits := fits)
-      (persist_ok := hper) (persist_guard := hp) (fits_ok := hfit) (min_ok := hfits) =>
+  | .persist_text (persist_ok := hper) (persist_guard := hp) (fits_ok := hfit) (min_ok := hfits)
+      (fits_pos := hpos) =>
+    unfold tailBody
     rw [hper, bind_ok, persistGuard_eq]
     simp only [hp, ↓reduceIte]
     rw [hfit, bind_ok, hfits, bind_ok]
-    simp only [lift, bind_ok]
-    by_cases hpos : fits > 0#u64 <;> simp only [hpos, ↓reduceIte]
-  | .keep_alive
-      (persist_ok := hper) (no_persist := hp) (ka_guard := hka) (ka_seq := hks) =>
-    rw [hper, bind_ok, persistGuard_eq]
-    simp only [hp, Bool.false_eq_true, ↓reduceIte]
-    rw [hka_step, bind_ok, keepAliveGuard_eq]
-    simp only [hka, ↓reduceIte]
-    rw [hks, bind_ok]
-  | .ack
-      (persist_ok := hper) (no_persist := hp) (no_ka := hka) (ack_ok := ho) =>
-    rw [hper, bind_ok, persistGuard_eq]
-    simp only [hp, Bool.false_eq_true, ↓reduceIte]
-    rw [hka_step, bind_ok, keepAliveGuard_eq]
-    simp only [hka, Bool.false_eq_true, ↓reduceIte]
-    rw [ho, bind_ok]
-  | .no_ack
-      (persist_ok := hper) (no_persist := hp) (no_ka := hka) (ack_none := ho) =>
-    rw [hper, bind_ok, persistGuard_eq]
-    simp only [hp, Bool.false_eq_true, ↓reduceIte]
-    rw [hka_step, bind_ok, keepAliveGuard_eq]
-    simp only [hka, Bool.false_eq_true, ↓reduceIte]
-    rw [ho, bind_ok]
-    exact held_or_nothing_eq iR iM eR eM self unsent
+    simp only [hpos, ↓reduceIte, lift, bind_ok]
+  | .ask (persist_ok := hper) (no_persist := hn) (ask_ok := hk) =>
+    exact tailBody_of_ask iR iM eR eM hper hn
+      (askTail_of_run iR iM eR eM (.ask hper hn hk) (noPersist hper hn))
+  | .ack (persist_ok := hper) (no_persist := hn) (no_ask := hk) (ack_ok := ho) =>
+    exact tailBody_of_ask iR iM eR eM hper hn
+      (askTail_of_run iR iM eR eM (.ack hper hn hk ho) (noPersist hper hn))
+  | .no_ack (persist_ok := hper) (no_persist := hn) (no_ask := hk) (ack_none := ho) =>
+    exact tailBody_of_ask iR iM eR eM hper hn
+      (askTail_of_run iR iM eR eM (.no_ack hper hn hk ho) (noPersist hper hn))
 
 theorem plan_new_tx_to_run {self : conn.Conn B E} {unsent : U64} {counted : Bool}
     {out : output.Planned}

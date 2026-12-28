@@ -65,7 +65,7 @@ inductive Part where
   | congestion | cubic | repair | timersAck | timersRetransmit
   | probesUnanswered | idle | lastHeard | keepAliveFrom | keepAliveOwed | probeAnswered | retrySince
   | rtt | karn | settingsRead | crossing
-  | probeAt | resend | recvColdLast | recvColdInvalidAck | listenerPort
+  | probes | resend | recvColdLast | recvColdInvalidAck | listenerPort
   deriving DecidableEq, Repr
 
 /-- The parts of the row field `f` reads. -/
@@ -138,7 +138,8 @@ def Fld.rowReads : Fld → List Part
   | .settings_reads => [.settingsRead]
   | .retrans_sync =>
     [.state, .sendUna, .sendMax, .retransState, .sendWindow]
-  | .probe_at_sync => [.state, .sendUna, .sendMax, .probeAt]
+  | .window_probe_sync =>
+    [.state, .probes, .sendWindow, .sendMax, .sendUna, .sendIss, .sendNext, .sendFin, .sendBuffer]
   | .rto_sync => [.state, .rtt]
   | .retrans_timer_ge_lastSend => [.state, .timersRetransmit, .sendUna, .sendMax]
   | .last_send_rto => [.state]
@@ -173,7 +174,7 @@ theorem cubicSync_of_same {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
 /-- The fields `Fld.row_frame` proves case by case; the rest go through their statement. -/
 def Fld.rowFrameExplicit : Fld → Bool
   | .snd_sync | .edge_sync | .unsent_syn_no_syns | .repair_sack_sync | .sent_le_now | .syn_ack_ts_offer
-  | .unacked_rx_le | .ts_sync | .ecn_sync | .probe_at_sync | .cubic_sync
+  | .unacked_rx_le | .ts_sync | .ecn_sync | .window_probe_sync | .cubic_sync
   | .ack_allowance_sync | .ack_owed_read | .owed_sync | .early_last_newest | .orphan_release | .ka_owed_rxs_due => true
   | _ => false
 
@@ -236,6 +237,7 @@ under `inc'`'s Agreed after the step and `inc`'s before:
   and interval are unchanged.
 * `congF`, `ecnF`, `karnF`: the congestion, ECN and Karn fields, whose
   statements quantify over log indices, are kept for every row.
+* `windowProbes`: the closed window's probe field (`window_probe_sync`) is kept for every row.
 
 Each group's `Kept` composes (`Obs.Kept.trans`), so the events of a step can
 be taken one at a time. `Fld.logReads f`: the groups field `f` reads.
@@ -310,7 +312,7 @@ inductive Obs where
   | congF | cubicCa | ecnF | karnF | pathRoom | ackAllowance | listenLog | listenCarried | settingsRead
   | closures
   | ackSince
-  | probeLatch
+  | windowProbes
   | newest
   | invalidAckAt
   /-- Whether the log released its name (RELEASE). -/
@@ -408,8 +410,8 @@ def keptOf (deviceMtu : Aeneas.Std.U32) (nm : Nat) (l : List (CallsEv Msg)) (inc
     (rxs inc'.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack) =
       (rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)
   | .alive =>
-    keepAlivesUnanswered a' inc'.proto = keepAlivesUnanswered inc.agreed inc.proto ∧
-    lastKeepAliveTime a' inc'.proto = lastKeepAliveTime inc.agreed inc.proto ∧
+    keepAlivesUnanswered a' (entries inc'.log) = keepAlivesUnanswered inc.agreed (entries inc.log) ∧
+    lastKeepAliveTime a' (entries inc'.log) = lastKeepAliveTime inc.agreed (entries inc.log) ∧
     probesAnswered a' inc'.proto = probesAnswered inc.agreed inc.proto
   | .rto =>
     rtoAfter tcpEndpointConfig.rto a' (entries inc'.log) = rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log) ∧
@@ -429,7 +431,7 @@ def keptOf (deviceMtu : Aeneas.Std.U32) (nm : Nat) (l : List (CallsEv Msg)) (inc
   | .ecnF => FieldKept deviceMtu .ecn_sync nm l l' inc inc'
   | .closures => StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log) →
     StreamClosed deviceMtu (network inc'.pair) a' (entries inc'.log)
-  | .probeLatch => probeLatched a' inc'.proto = probeLatched inc.agreed inc.proto
+  | .windowProbes => FieldKept deviceMtu .window_probe_sync nm l l' inc inc'
   | .newest => ∀ y, newestOctet a' inc'.proto y = true → newestOctet inc.agreed inc.proto y = true
   | .invalidAckAt =>
     ∀ (rb : Usize) (k : Std.Array U8 32#usize),
@@ -506,7 +508,7 @@ def Fld.logReads : Fld → List Obs
   | .ack_allowance_sync => [.ackAllowance, .owed]
   | .ack_owed_read => [.ackAllowance, .owed, .ackSince]
   | .retrans_sync => [.stall, .pfx, .calls]
-  | .probe_at_sync => [.probeLatch]
+  | .window_probe_sync => [.windowProbes]
   | .rto_sync | .retrans_timer_ge_lastSend => [.rto]
   | .last_send_rto => [.rto, .syns, .snd]
   | .karn_sync => [.karnF]

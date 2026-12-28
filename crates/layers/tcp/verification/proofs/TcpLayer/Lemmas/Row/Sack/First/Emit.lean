@@ -16,7 +16,7 @@ import TcpLayer.Lemmas.Row.Sack.First
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk.Kept
 import TcpLayer.Effect.Arrive.Constants
 
 /-! # The pending-First rule across `Conn::sent`
@@ -41,7 +41,6 @@ theorem sent_first_facts {B E : Type}
     (now : U64) (row row' : conn.Conn B E) (built : output.Built) (seg : Segment)
     (a : Agreed) (p : List Event)
     (hsent : output.Conn.sent iR iM eR eM row built now = ok row')
-    (hrto : 1000 ≤ row.incarnation.rtt.rto.val)
     (hseq_le : built.plan.seq.val ≤ row.incarnation.send.max.val)
     (hcm : row'.congestion.mss = row.congestion.mss)
     (hdlen : seg.data.length = built.plan.text.val)
@@ -55,7 +54,7 @@ theorem sent_first_facts {B E : Type}
       seg.isSyn = false ∧ ∀ y, retransmits a p seg y = false := by
   intro hf
   obtain ⟨hres, hrxt, hflags, htext⟩ :=
-    TcpLayerTopTimersBurstSent.sent_first_kept iR iM eR eM now row row' built hsent hrto hf
+    TcpLayerTopTimersBurstSent.sent_first_kept iR iM eR eM now row row' built hsent hf
   obtain ⟨endSeq, cur⟩ := TcpLayerTopTimersBurstSent.sent_cursor iR iM eR eM now row row' built hsent
   have hsf : (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
     rw [hflags]; rewrite [arrive.ACK_eq, arrive.SYN_eq, arrive.FIN_eq]; decide

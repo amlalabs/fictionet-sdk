@@ -1,4 +1,5 @@
 import Library
+import TcpLayer.Effect.Alive.ResendAnswered
 import TcpLayer.Effect.Alive.Undelivered
 import TcpLayer.Effect.Alive.UndeliveredSince
 import TcpLayer.Effect.Alive.UserTimeoutDeadline
@@ -96,9 +97,9 @@ theorem delete_timed_out_effect (row : conn.Conn B E) (report : conn.CloseReport
   unfold alive.Conn.delete_timed_out
   exact flush_and_close_effect iR iM eR eM _ closed
 
-/-- A zero-window probe was answered on a synchronized row: the peer is alive. -/
+/-- What went again into the closed window of a synchronized row was answered: the peer is alive. -/
 def ProbeAnswered (row : conn.Conn B E) : Prop :=
-  row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = .Yes ∧
+  row.incarnation.send.window = 0#u64 ∧ resendAnswered row = true ∧
     row.incarnation.send.iss.val < row.incarnation.send.una.val
 
 /-- At the end of time (`now = FAR`) no deadline is reached, so the user timeout
@@ -195,7 +196,7 @@ inductive IdleDueRun (row : conn.Conn B E) (now : U64) : Bool × conn.Conn B E �
 
 /-- The zero-window probe test as the translation writes it. -/
 private def probeAnsweredFlag (row : conn.Conn B E) : Bool :=
-  ((row.incarnation.send.window = 0#u64) && answeredFlag row.incarnation.probe_answered) &&
+  ((row.incarnation.send.window = 0#u64) && resendAnswered row) &&
     (row.incarnation.send.una > row.incarnation.send.iss)
 
 /-- The end-of-time user-timeout test as the translation writes it. -/
@@ -207,9 +208,7 @@ private def atFarFlag (row : conn.Conn B E) (now gap : U64) : Bool :=
 
 private theorem probeAnsweredFlag_iff (row : conn.Conn B E) :
     probeAnsweredFlag row = true ↔ ProbeAnswered row := by
-  unfold probeAnsweredFlag ProbeAnswered answeredFlag
-  cases row.incarnation.probe_answered <;>
-    simp [gt_iff_lt, UScalar.lt_equiv]
+  simp [probeAnsweredFlag, ProbeAnswered, UScalar.lt_equiv, and_assoc]
 
 private theorem atFarFlag_iff (row : conn.Conn B E) (now gap : U64) :
     atFarFlag row now gap = true ↔ UserTimeoutAtFar row now gap := by
@@ -276,8 +275,8 @@ private def body (row : conn.Conn B E) (now : U64) : Result (Bool × conn.Conn B
 private theorem idle_due_body (row : conn.Conn B E) (now : U64) :
     alive.Conn.idle_due iR iM eR eM row now = body iR iM eR eM row now := by
   unfold alive.Conn.idle_due body rearmTail closeTail atFarFlag probeAnsweredFlag keptRow
-  cases row.incarnation.probe_answered <;> cases hs : row.incarnation.state <;>
-    simp only [bind_ok, undelivered_eq, undelivered_since_eq, half_open_passive_eq, halfOpenPassive, inSynReceived,
+  cases hs : row.incarnation.state <;>
+    simp only [bind_ok, resend_answered_eq, undelivered_eq, undelivered_since_eq, half_open_passive_eq, halfOpenPassive, inSynReceived,
       TcpLayerReturnsToListen.returnsToListen, TcpLayerReturnsToListen.openedPassive,
       TcpLayerReturnsToListen.noFin, hs] <;> rfl
 

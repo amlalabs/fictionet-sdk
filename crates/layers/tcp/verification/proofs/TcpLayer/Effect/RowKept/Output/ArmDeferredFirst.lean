@@ -5,7 +5,7 @@ import TcpLayer.Effect.RowKept.Conn.SetRetransmit
 /-! # `output::Conn::arm_deferred_first` keeps its row (`RowKept`)
 
 A run of `output.Conn.arm_deferred_first` on the row `self` answers a row `r` with
-`RowKept r self`, read through `arm_deferred_first_effect` (`Walk.lean`). -/
+`RowKept r self`, read through `arm_deferred_first_eq` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -27,6 +27,11 @@ theorem «fictionet_layer_tcp.output.Conn.arm_deferred_first»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.output.Conn.arm_deferred_first coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan now = ok r) :
     RowKept r self := by
-  kept_read _root_.TcpEffect.arm_deferred_first_effect
+  rw [_root_.TcpEffect.arm_deferred_first_eq] at h
+  obtain rfl := Library.ok_inj h
+  split
+  · unfold _root_.TcpEffect.armDeferredRow
+    kept_close
+  · kept_close
 
 end TcpRowKept

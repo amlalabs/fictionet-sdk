@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Row.Reads.ProbeSync
 import TcpLayer.Effect.Arrive.RetryPassiveSyn
 import TcpProtoSpec.Progress
 import RfcFormTcpReading
@@ -209,11 +210,7 @@ structure RowReads (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (row : conn.Conn 
                        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) inc.agreed
                          (entries inc.log) row.challenge.window_ms.val
   syn_sent       : row.state = .SynSent → SynSentFresh row inc
-  probe_sync     : HasFourTuple row.state →
-                     (row.retrans.probe_seen = true ↔
-                       ((withPrefix inc.proto).any fun pe => match pe.2 with
-                         | .sent x => isEffProbe inc.agreed pe.1 x.seg | _ => false) = true) ∧
-                     (row.probe_answered = conn.Answered.Yes → row.retrans.probe_seen = true)
+  probe_sync     : TcpLayerTopDataGeneralGoProcProbe.ProbeSync row inc
   crossing_taken : CrossingTaken row inc
   crossing_awaited : CrossingAwaited row inc
   unsent_wnd : UnsentWnd row
@@ -441,55 +438,6 @@ theorem ourSynIss_of_send {row row' : conn.Conn Bf Rn} {p : List Event} (old : O
   unfold OurSynIss at old ⊢
   rw [send]
   exact old
-
-/-! ## `probe_sync` -/
-
-/-- The inner test of `probe_sync`: the log sent an effective zero-window probe. -/
-def effProbeAny (a : Agreed) (p : List Event) : Bool :=
-  (withPrefix p).any fun pe => match pe.2 with
-    | .sent x => isEffProbe a pe.1 x.seg | _ => false
-
-/-- Appending non-`.sent` protocol events preserves `effProbeAny`. -/
-theorem effProbeAny_append_no_sent (a : Agreed) (p es : List Event)
-    (hno : ∀ e ∈ es, match e with | .sent _ => False | _ => True) :
-    effProbeAny a (p ++ es) = effProbeAny a p := by
-  induction es using List.reverseRecOn with
-  | nil => simp
-  | append_singleton rest e ih =>
-    have hrest : ∀ x ∈ rest, match x with | .sent _ => False | _ => True :=
-      fun x hx => hno x (List.mem_append_left _ hx)
-    have he : ∀ x, e ≠ .sent x := fun x hx => by
-      subst hx; exact hno (.sent x) (List.mem_append_right _ (List.mem_singleton_self _))
-    rw [← List.append_assoc, ← ih hrest]
-    unfold effProbeAny
-    rw [TcpProtoSpec.Progress.withPrefix_append, List.any_append]
-    cases e with
-    | sent x => exact absurd rfl (he x)
-    | _ => simp
-
-/-- `probe_sync` of a row whose probe marks and effective probes are kept. -/
-theorem probeSync_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (old : HasFourTuple row.state →
-        (row.retrans.probe_seen = true ↔
-          ((withPrefix inc.proto).any fun pe => match pe.2 with
-            | .sent x => isEffProbe inc.agreed pe.1 x.seg | _ => false) = true) ∧
-        (row.probe_answered = conn.Answered.Yes → row.retrans.probe_seen = true))
-    (state : row'.state = row.state) (seen : row'.retrans.probe_seen = row.retrans.probe_seen)
-    (answered : row'.probe_answered = row.probe_answered)
-    (eff : effProbeAny inc'.agreed inc'.proto = effProbeAny inc.agreed inc.proto) :
-    HasFourTuple row'.state →
-        (row'.retrans.probe_seen = true ↔
-          ((withPrefix inc'.proto).any fun pe => match pe.2 with
-            | .sent x => isEffProbe inc'.agreed pe.1 x.seg | _ => false) = true) ∧
-        (row'.probe_answered = conn.Answered.Yes → row'.retrans.probe_seen = true) := by
-  intro four
-  have h : (row.retrans.probe_seen = true ↔ effProbeAny inc.agreed inc.proto = true) ∧
-      (row.probe_answered = conn.Answered.Yes → row.retrans.probe_seen = true) :=
-    old (state ▸ four)
-  show (row'.retrans.probe_seen = true ↔ effProbeAny inc'.agreed inc'.proto = true) ∧
-    (row'.probe_answered = conn.Answered.Yes → row'.retrans.probe_seen = true)
-  rw [seen, answered, eff]
-  exact h
 
 /-! ## `awaited_syns` and `reopened_settled` -/
 

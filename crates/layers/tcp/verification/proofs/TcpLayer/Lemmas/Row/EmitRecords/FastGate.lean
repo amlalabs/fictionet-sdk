@@ -31,9 +31,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Sent.CursorSteps.SentIdleFacts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cold.Keep
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupCursor
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupleKept
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk.Prefix
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
@@ -78,15 +77,6 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 def CreditKeep (sc sc' : conn.SendCold) : Prop :=
   sc'.limited_credit.val ≤ sc.limited_credit.val ∧ sc'.ep_partial = sc.ep_partial
 
-theorem CreditKeep.refl (sc : conn.SendCold) : CreditKeep sc sc := ⟨Nat.le_refl _, rfl⟩
-
-theorem CreditKeep.trans {a b c : conn.SendCold} (h1 : CreditKeep a b) (h2 : CreditKeep b c) :
-    CreditKeep a c := ⟨Nat.le_trans h2.1 h1.1, h2.2.trans h1.2⟩
-
-theorem CreditKeep.of_left {a a' b : conn.SendCold} (h : CreditKeep a' b)
-    (credit : a'.limited_credit = a.limited_credit) (epPart : a'.ep_partial = a.ep_partial) :
-    CreditKeep a b := ⟨by rw [← credit]; exact h.1, h.2.trans epPart⟩
-
 section CreditNative
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
@@ -95,353 +85,31 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-open TcpLayerTopTimersBurstSent (sentTupStep tupToConn sentAfterTuple sent_walk_prefix_karn
-  sent_tail_shape)
-open TcpLayerScoreboard (ok_inj bind_ok_inv)
-
-/-- The cold tail of `Conn::sent_cold` keeps the credit and the partial-ACK mark. -/
-private theorem coldTail_credit (row row' : conn.Conn B E) (plan : output.Plan)
-    (pm endSeq now : U64)
-    (h : TcpLayerTopTimersEmitSent.sentColdTail iR iM eR eM row plan pm endSeq now = ok row') :
-    CreditKeep row.incarnation.send_cold row'.incarnation.send_cold := by
-  unfold TcpLayerTopTimersEmitSent.sentColdTail at h
-  obtain ⟨self1, h1, h⟩ := bind_ok_inv h
-  have k1 : self1.incarnation.send_cold = row.incarnation.send_cold := by
-    split at h1
-    · rw [TcpLayerTopTimersEmitSent.sent_zwp_spec] at h1
-      obtain rfl := ok_inj h1
-      split
-      · rfl
-      · dsimp only
-        split <;> rfl
-    · obtain rfl := ok_inj h1; rfl
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨self2, h2, h⟩ := bind_ok_inv h
-  have k2 : self2.incarnation.send_cold = self1.incarnation.send_cold := by
-    split at h2
-    · obtain ⟨hrow, _⟩ := TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM _ _ h2
-      rw [hrow]
-    · obtain rfl := ok_inj h2; rfl
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨sc, hsc, h⟩ := bind_ok_inv h
-  have k3 : CreditKeep self2.incarnation.send_cold sc := by
-    split at hsc
-    · obtain ⟨_, _, hsc⟩ := bind_ok_inv hsc
-      obtain ⟨_, _, hsc⟩ := bind_ok_inv hsc
-      obtain rfl := ok_inj hsc; exact CreditKeep.refl _
-    · obtain rfl := ok_inj hsc; exact CreditKeep.refl _
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨sc1, hsc1, h⟩ := bind_ok_inv h
-  have k4 : CreditKeep sc sc1 := by
-    split at hsc1
-    · obtain ⟨_, rfl⟩ := TcpLayerTopTimersEmitSent.round_sent_ok hsc1
-      exact CreditKeep.refl _
-    · obtain rfl := ok_inj hsc1; exact CreditKeep.refl _
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have k5 : CreditKeep sc1 row'.incarnation.send_cold := by
-    split at h
-    · split at h
-      · obtain rfl := ok_inj h; exact CreditKeep.refl _
-      · obtain rfl := ok_inj h; exact CreditKeep.refl _
-    · obtain rfl := ok_inj h; exact CreditKeep.refl _
-  rw [← k1, ← k2]
-  exact (k3.trans k4).trans k5
-
-/-- `scLimited` spends at most one credit and keeps the partial-ACK mark. -/
-private theorem scLimited_credit (row : conn.Conn B E) (plan : output.Plan) (pm : U64)
-    (counted : Bool) :
-    CreditKeep row.incarnation.send_cold (TcpLayerTopTimersEmitSent.scLimited row plan pm counted) := by
-  refine ⟨?_, rfl⟩
-  dsimp only [TcpLayerTopTimersEmitSent.scLimited]
-  split
-  · have bound := row.incarnation.send_cold.limited_credit.hBounds
-    simp only [core.num.U8.saturating_sub, UScalar.saturating_sub, UScalar.val,
-      BitVec.toNat_ofNat] at *
-    simp only [UScalarTy.numBits] at *
-    omega
-  · exact Nat.le_refl _
-
-/-- `Conn::sent_cold` keeps the credit from rising and the partial-ACK mark. -/
-private theorem sentCold_credit (row row' : conn.Conn B E) (plan : output.Plan)
-    (pm endSeq now : U64)
-    (h : output.Conn.sent_cold iR iM eR eM row plan pm endSeq now = ok row') :
-    CreditKeep row.incarnation.send_cold row'.incarnation.send_cold := by
-  obtain ⟨counted, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted iR iM eR eM h
-  have base := scLimited_credit row plan pm counted
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq iR iM eR eM row plan pm endSeq now hcnt] at h
-  split at h
-  · split at h
-    · obtain rfl := ok_inj h; exact base
-    · exact base.trans (coldTail_credit iR iM eR eM _ _ _ _ _ _ h)
-  · exact base.trans (coldTail_credit iR iM eR eM _ _ _ _ _ _ h)
-
-/-- The retry block of `Conn::sent` keeps the credit from rising and the partial-ACK mark. -/
-private theorem tup_credit (self5 : conn.Conn B E) (plan : output.Plan)
-    (end1 prev_max now : U64) (tc : Bool) (tup : TcpLayerTopTimersBurstSent.SentTup B E)
-    (run : sentTupStep iR iM eR eM self5 plan end1 prev_max now tc = ok tup) :
-    CreditKeep self5.incarnation.send_cold (tupToConn tup).incarnation.send_cold := by
-  unfold sentTupStep at run
-  split at run
-  · obtain ⟨_, _, run⟩ := bind_ok_inv run
-    obtain ⟨tup2, htup2, run⟩ := bind_ok_inv run
-    have htup2_c : CreditKeep self5.incarnation.send_cold
-        (tupToConn tup2).incarnation.send_cold := by as_aux_lemma =>
-      split at htup2
-      · obtain ⟨largest, _, htup2⟩ := bind_ok_inv htup2
-        simp only [lift, bind_ok] at htup2
-        obtain ⟨self6_t, hs6_t, htup2⟩ := bind_ok_inv htup2
-        obtain ⟨⟨_, _⟩, _, htup2⟩ := bind_ok_inv htup2; simp only [uncurry_apply_pair] at htup2
-        obtain rfl := ok_inj htup2
-        dsimp only [tupToConn]
-        split at hs6_t
-        · have k := sentCold_credit iR iM eR eM _ _ _ _ _ _ hs6_t
-          exact k.of_left rfl rfl
-        · obtain rfl := ok_inj hs6_t; exact ⟨Nat.le_refl _, rfl⟩
-      · obtain rfl := ok_inj htup2; exact ⟨Nat.le_refl _, rfl⟩
-    have hcold : (tupToConn tup).incarnation.send_cold =
-        (tupToConn tup2).incarnation.send_cold := by as_aux_lemma =>
-      rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
-      simp only [uncurry_apply_pair] at run
-      obtain ⟨⟨_, _, _, _, _⟩, _, run⟩ := bind_ok_inv run; simp only [uncurry_apply_pair] at run
-      obtain rfl := ok_inj run
-      dsimp only [tupToConn]
-    rw [hcold]
-    exact htup2_c
-  · obtain rfl := ok_inj run
-    exact CreditKeep.refl _
-
-/-- The steps of `Conn::sent` after the retry block keep the credit from rising and the
-partial-ACK mark. -/
-private theorem after_tuple_credit (before sent : conn.Conn B E) (plan : output.Plan)
-    (synFin : U8) (prevMax endSeq now : U64) (idle timerChanged : Bool)
-    (remainder : sentAfterTuple iR iM eR eM before plan synFin prevMax endSeq now idle
-      timerChanged = ok sent) :
-    CreditKeep before.incarnation.send_cold sent.incarnation.send_cold := by
-  unfold sentAfterTuple at remainder
-  obtain ⟨coldRow, coldRun, tail⟩ := bind_ok_inv remainder
-  have coldKept : CreditKeep before.incarnation.send_cold coldRow.incarnation.send_cold := by
-    split at coldRun
-    · split at coldRun
-      · split at coldRun
-        · exact sentCold_credit iR iM eR eM _ _ _ _ _ _ coldRun
-        · obtain rfl := ok_inj coldRun; exact CreditKeep.refl _
-      · obtain rfl := ok_inj coldRun; exact CreditKeep.refl _
-    · obtain rfl := ok_inj coldRun; exact CreditKeep.refl _
-  obtain ⟨unsent, _, tail⟩ := bind_ok_inv tail
-  obtain ⟨⟨persist, tc2⟩, _, tail⟩ := bind_ok_inv tail
-  simp only [uncurry_apply_pair] at tail
-  obtain ⟨self6, idleRun, tail⟩ := bind_ok_inv tail
-  obtain ⟨self7, settleRun, tail⟩ := bind_ok_inv tail
-  obtain ⟨⟨self8, more⟩, queuedRun, tail⟩ := bind_ok_inv tail
-  simp only [uncurry_apply_pair] at tail
-  have tailShape := sent_tail_shape self6 self7 self8 sent tc2 more unsent settleRun queuedRun tail
-  let beforeIdle := { coldRow with incarnation.timers.persist := persist }
-  have idleRun' : (if idle then alive.Conn.arm_idle iR iM eR eM beforeIdle else ok beforeIdle) =
-      ok self6 := idleRun
-  have idleKept : self6.incarnation.send_cold = coldRow.incarnation.send_cold := by
-    cases idle with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at idleRun'
-      obtain rfl := ok_inj idleRun'
-      rfl
-    | true =>
-      simp only [↓reduceIte] at idleRun'
-      obtain ⟨_, _, _, _, executed, _⟩ :=
-        TcpLayerTopHandshakeConnSpecs.arm_idle_spec iR iM eR eM beforeIdle
-      rw [idleRun'] at executed
-      obtain rfl := ok_inj executed
-      rfl
-  have sentCold : sent.incarnation.send_cold = coldRow.incarnation.send_cold := by
-    rw [tailShape.1, tailShape.2.1]
-    exact idleKept
-  rw [sentCold]
-  exact coldKept
-
 /-- **`Conn::sent` keeps the Limited Transmit credit from rising and the partial-ACK mark.** -/
 theorem sent_credit (now : U64) (old sent : conn.Conn B E) (built : output.Built)
     (run : output.Conn.sent iR iM eR eM old built now = ok sent) :
     CreditKeep old.incarnation.send_cold sent.incarnation.send_cold := by
-  apply sent_walk_prefix_karn iR iM eR eM now old sent built run
-  intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
-    _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
-    remainder cold1 _karn keep _cwnd5
-  have cold5 : self5.incarnation.send_cold = { self1.incarnation.send_cold with
-      first_syn_ack := self5.incarnation.send_cold.first_syn_ack } := by
-    rw [shape5, shape4, shape3, shape2]
-  have k1 : CreditKeep old.incarnation.send_cold self1.incarnation.send_cold :=
-    ⟨Nat.le_of_eq (congrArg UScalar.val cold1.2.2.1), keep.2.2.2.2.2.2.2.2⟩
-  have T := tup_credit iR iM eR eM self5 built.plan end1 old.incarnation.send.max now tc1 tuple
-    tupleRun
-  have A := after_tuple_credit iR iM eR eM _ sent built.plan _ _ _ _ _ _ remainder
-  unfold CreditKeep at T
-  rw [show self5.incarnation.send_cold.limited_credit = self1.incarnation.send_cold.limited_credit from
-      congrArg (·.limited_credit) cold5,
-    show self5.incarnation.send_cold.ep_partial = self1.incarnation.send_cold.ep_partial from
-      congrArg (·.ep_partial) cold5] at T
-  exact (k1.trans T).trans A
+  have keep := TcpLayerTopTimersBurstSent.sent_keep iR iM eR eM now old sent built run
+  exact ⟨keep.credit, keep.ep_partial⟩
 
 /-! ## `Conn::sent` and the `COLD_LIMITED` bit -/
 
-open TcpLayerTopAckStageGate (limBit refresh_gate)
-
-/-- The cold tail of `Conn::sent_cold` keeps the `COLD_LIMITED` bit (`refresh_cold_mask` keeps
-it). -/
-private theorem coldTail_mask (row row' : conn.Conn B E) (plan : output.Plan)
-    (pm endSeq now : U64)
-    (h : TcpLayerTopTimersEmitSent.sentColdTail iR iM eR eM row plan pm endSeq now = ok row') :
-    limBit row' = limBit row := by
-  unfold TcpLayerTopTimersEmitSent.sentColdTail at h
-  obtain ⟨self1, h1, h⟩ := bind_ok_inv h
-  have k1 : limBit self1 = limBit row := by
-    split at h1
-    · rw [TcpLayerTopTimersEmitSent.sent_zwp_spec] at h1
-      obtain rfl := ok_inj h1
-      split
-      · rfl
-      · dsimp only
-        split <;> rfl
-    · obtain rfl := ok_inj h1; rfl
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨self2, h2, h⟩ := bind_ok_inv h
-  have k2 : limBit self2 = limBit self1 := by
-    split at h2
-    · obtain ⟨_, _, hb⟩ := refresh_gate iR iM eR eM _ _ h2
-      exact hb
-    · obtain rfl := ok_inj h2; rfl
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have k5 : limBit row' = limBit self2 := by
-    split at h
-    · split at h
-      · obtain rfl := ok_inj h; rfl
-      · obtain rfl := ok_inj h; rfl
-    · obtain rfl := ok_inj h; rfl
-  rw [k5, k2, k1]
-
-/-- `Conn::sent_cold` keeps the `COLD_LIMITED` bit. -/
-private theorem sentCold_mask (row row' : conn.Conn B E) (plan : output.Plan)
-    (pm endSeq now : U64)
-    (h : output.Conn.sent_cold iR iM eR eM row plan pm endSeq now = ok row') :
-    limBit row' = limBit row := by
-  obtain ⟨_, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted iR iM eR eM h
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq iR iM eR eM row plan pm endSeq now hcnt] at h
-  split at h
-  · split at h
-    · obtain rfl := ok_inj h; rfl
-    · have k := coldTail_mask iR iM eR eM _ _ _ _ _ _ h
-      exact k
-  · have k := coldTail_mask iR iM eR eM _ _ _ _ _ _ h
-    exact k
-
-/-- The retry block of `Conn::sent` keeps the `COLD_LIMITED` bit. -/
-private theorem tup_mask (self5 : conn.Conn B E) (plan : output.Plan)
-    (end1 prev_max now : U64) (tc : Bool) (tup : TcpLayerTopTimersBurstSent.SentTup B E)
-    (run : sentTupStep iR iM eR eM self5 plan end1 prev_max now tc = ok tup) :
-    limBit (tupToConn tup) = limBit self5 := by
-  unfold sentTupStep at run
-  split at run
-  · obtain ⟨_, _, run⟩ := bind_ok_inv run
-    obtain ⟨tup2, htup2, run⟩ := bind_ok_inv run
-    have htup2_c : limBit (tupToConn tup2) = limBit self5 := by as_aux_lemma =>
-      split at htup2
-      · obtain ⟨largest, _, htup2⟩ := bind_ok_inv htup2
-        simp only [lift, bind_ok] at htup2
-        obtain ⟨self6_t, hs6_t, htup2⟩ := bind_ok_inv htup2
-        obtain ⟨⟨_, _⟩, _, htup2⟩ := bind_ok_inv htup2; simp only [uncurry_apply_pair] at htup2
-        obtain rfl := ok_inj htup2
-        dsimp only [tupToConn]
-        split at hs6_t
-        · have k := sentCold_mask iR iM eR eM _ _ _ _ _ _ hs6_t
-          exact k
-        · obtain rfl := ok_inj hs6_t; rfl
-      · obtain rfl := ok_inj htup2; rfl
-    have hcold : (tupToConn tup).incarnation.cold_mask =
-        (tupToConn tup2).incarnation.cold_mask := by as_aux_lemma =>
-      rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
-      simp only [uncurry_apply_pair] at run
-      obtain ⟨⟨_, _, _, _, _⟩, _, run⟩ := bind_ok_inv run; simp only [uncurry_apply_pair] at run
-      obtain rfl := ok_inj run
-      dsimp only [tupToConn]
-    exact (congrArg (fun m : U8 => m.val &&& conn.COLD_LIMITED.val) hcold).trans htup2_c
-  · obtain rfl := ok_inj run
-    rfl
-
-/-- The steps of `Conn::sent` after the retry block keep the `COLD_LIMITED` bit. -/
-private theorem after_tuple_mask (before sent : conn.Conn B E) (plan : output.Plan)
-    (synFin : U8) (prevMax endSeq now : U64) (idle timerChanged : Bool)
-    (remainder : sentAfterTuple iR iM eR eM before plan synFin prevMax endSeq now idle
-      timerChanged = ok sent) :
-    limBit sent = limBit before := by
-  unfold sentAfterTuple at remainder
-  obtain ⟨coldRow, coldRun, tail⟩ := bind_ok_inv remainder
-  have coldKept : limBit coldRow = limBit before := by
-    split at coldRun
-    · split at coldRun
-      · split at coldRun
-        · exact sentCold_mask iR iM eR eM _ _ _ _ _ _ coldRun
-        · obtain rfl := ok_inj coldRun; rfl
-      · obtain rfl := ok_inj coldRun; rfl
-    · obtain rfl := ok_inj coldRun; rfl
-  obtain ⟨unsent, _, tail⟩ := bind_ok_inv tail
-  obtain ⟨⟨persist, tc2⟩, _, tail⟩ := bind_ok_inv tail
-  simp only [uncurry_apply_pair] at tail
-  obtain ⟨self6, idleRun, tail⟩ := bind_ok_inv tail
-  obtain ⟨self7, settleRun, tail⟩ := bind_ok_inv tail
-  obtain ⟨⟨self8, more⟩, queuedRun, tail⟩ := bind_ok_inv tail
-  simp only [uncurry_apply_pair] at tail
-  have tailShape := sent_tail_shape self6 self7 self8 sent tc2 more unsent settleRun queuedRun tail
-  let beforeIdle := { coldRow with incarnation.timers.persist := persist }
-  have idleRun' : (if idle then alive.Conn.arm_idle iR iM eR eM beforeIdle else ok beforeIdle) =
-      ok self6 := idleRun
-  have idleKept : self6.incarnation.cold_mask = coldRow.incarnation.cold_mask := by
-    cases idle with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at idleRun'
-      obtain rfl := ok_inj idleRun'
-      rfl
-    | true =>
-      simp only [↓reduceIte] at idleRun'
-      obtain ⟨_, _, _, _, executed, _⟩ :=
-        TcpLayerTopHandshakeConnSpecs.arm_idle_spec iR iM eR eM beforeIdle
-      rw [idleRun'] at executed
-      obtain rfl := ok_inj executed
-      rfl
-  have sentMask : sent.incarnation.cold_mask = coldRow.incarnation.cold_mask := by
-    rw [tailShape.1, tailShape.2.1]
-    exact idleKept
-  exact (congrArg (fun m : U8 => m.val &&& conn.COLD_LIMITED.val) sentMask).trans coldKept
+open TcpLayerTopAckStageGate (limBit)
 
 /-- **`Conn::sent` keeps the `COLD_LIMITED` bit.** -/
 theorem sent_limBit (now : U64) (old sent : conn.Conn B E) (built : output.Built)
     (run : output.Conn.sent iR iM eR eM old built now = ok sent) :
     limBit sent = limBit old := by
-  apply sent_walk_prefix_karn iR iM eR eM now old sent built run
-  intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
-    _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
-    remainder _cold1 _karn _keep _cwnd5
-  have mask5 : self5.incarnation.cold_mask = old.incarnation.cold_mask := by
-    rw [shape5, shape4, shape3, shape2, shape1]
-  have T := tup_mask iR iM eR eM self5 built.plan end1 old.incarnation.send.max now tc1 tuple
-    tupleRun
-  have A := after_tuple_mask iR iM eR eM _ sent built.plan _ _ _ _ _ _ remainder
-  exact A.trans (T.trans (congrArg (fun m : U8 => m.val &&& conn.COLD_LIMITED.val) mask5))
+  have kept := congrArg UScalar.val
+    (TcpLayerTopTimersBurstSent.sent_keep iR iM eR eM now old sent built run).mask
+  rw [UScalar.val_and, UScalar.val_and] at kept
+  have limited : TcpLayerTopTimersBurstSent.keptMask.val &&& conn.COLD_LIMITED.val =
+      conn.COLD_LIMITED.val := by
+    unfold TcpLayerTopTimersBurstSent.keptMask
+    rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_LIMITED_eq]; decide
+  change sent.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val =
+    old.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val
+  rw [← limited, ← Nat.and_assoc, ← Nat.and_assoc, kept]
 
 end CreditNative
 

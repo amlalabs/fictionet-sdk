@@ -65,7 +65,7 @@ def initializedSendRow (seated : conn.Conn B E) (sacked : assemble.Runs E) (send
         retrans :=
           { seated.incarnation.retrans with
             una_since := seated.now, retry_since := seated.now, probe_since := seq.FAR,
-            retransmissions := 0#u8, r1_advised := false, probe_seen := false, probe_at := seq.FAR,
+            retransmissions := 0#u8, r1_advised := false, probe_seen := false, probe_ms := 0#u64, probe_owed := .No,
             negative_advice_owed := false },
         karn := conn.KarnRtt.OFF,
         ecn := { conn.EcnState.OFF with enabled := seated.settings.offer_ecn },

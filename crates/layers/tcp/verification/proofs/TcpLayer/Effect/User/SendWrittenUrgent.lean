@@ -1,5 +1,6 @@
 import FictionetLayerTcp
 import ReceiveBufferProofs
+import TcpLayer.Effect.User.TextHeld
 
 /-! # `Conn::send_written_urgent`, the one place proofs read it
 
@@ -8,7 +9,8 @@ the send buffer's free room, with the URGENT flag `urgent` (RFC 9293
 sections 3.8.5 and 3.10.2). A SEND the connection refuses
 (`send_refusal`), one past the sequence limit (`send_past_limit`) and one
 larger than the room answer the refusal and leave the row as it was.
-Otherwise the buffer holds the `count` octets (`Ring::commit`). With the
+Otherwise the buffer holds the `count` octets (`Ring::commit`); if there
+were any, `text_held` notes them. With the
 URGENT flag the urgent mark moves to the end of the held text, past
 `max(SND.UNA, ISS + 1)`, and is active while text is held; the cold mask is
 then refreshed. The row owes a segment when it owed one before, when the
@@ -48,22 +50,32 @@ abbrev urgentMoved (self : conn.Conn B E) (textStart : U64) (held : ring.Ring B)
   (urgentEnd textStart held != self.incarnation.send_cold.urgent) ||
     (decide (held.len > 0#usize) != self.incarnation.send_cold.urgent_active)
 
-/-- The row a plain SEND leaves: the buffer `held`, owing as `sendOwes` says. -/
+/-- The row a plain SEND leaves: the buffer `held`, owing as `sendOwes` says, its idle timer armed again if new
+octets wait for a closed window. -/
 abbrev plainRow (self : conn.Conn B E) (count : Usize) (held : ring.Ring B) : conn.Conn B E :=
-  { self with owes := sendOwes self count, send_buffer := held }
+  rearmedIf (decide (count > 0#usize) && takesOver { self with send_buffer := held })
+    { self with owes := sendOwes self count, send_buffer := held }
 
 /-- The row `refresh_cold_mask` gets after an urgent SEND: the buffer `held`,
 the urgent mark at its end and active while text is held, owing as
 `sendOwes` says or when the mark moved. -/
 abbrev urgentRow (self : conn.Conn B E) (count : Usize) (textStart : U64) (held : ring.Ring B) :
     conn.Conn B E :=
-  { self with
+  { plainRow self count held with
     owes := sendOwes self count || urgentMoved self textStart held
-    send_buffer := held
-    incarnation := { self.incarnation with
+    incarnation := { (plainRow self count held).incarnation with
       send_cold := { self.incarnation.send_cold with
         urgent := urgentEnd textStart held
         urgent_active := decide (held.len > 0#usize) } } }
+
+/-- `text_held` runs when the SEND held new octets: the plain row. -/
+private theorem text_held_if (self : conn.Conn B E) (count : Usize) (held : ring.Ring B) :
+    (if count > 0#usize then user.Conn.text_held iR iM eR eM { self with send_buffer := held }
+      else ok { self with send_buffer := held }) = ok (plainRow self count held) := by
+  by_cases some_ : count > 0#usize
+  · simp only [some_, ↓reduceIte, text_held_eq, plainRow, sendOwes, decide_true, Bool.true_and, Bool.or_true]
+  · simp only [some_, ↓reduceIte, plainRow, sendOwes, decide_false, Bool.false_and, Bool.or_false, rearmedIf,
+      Bool.false_eq_true]
 
 /-- What a run of `send_written_urgent` answered. -/
 inductive SendWrittenUrgentRun (self : conn.Conn B E) (count : Usize) :
@@ -132,6 +144,7 @@ theorem send_written_urgent_to_run {self : conn.Conn B E} {count : Usize} {urgen
         exact .noRoom refusal sendPastLimit ringRoom over
       · simp only [eq_false over, ↓reduceIte] at h
         obtain ⟨held, ringCommit, h⟩ := bind_ok_inv h
+        rw [text_held_if, bind_ok] at h
         cases urgent with
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -157,11 +170,11 @@ theorem send_written_urgent_of_run {self : conn.Conn B E} {count : Usize} {urgen
       eq_true over]
   | taken refusal sendPastLimit ringRoom fits ringCommit =>
     simp only [refusal, sendPastLimit, bind_ok, Bool.false_eq_true, ↓reduceIte, ringRoom,
-      eq_false fits, ringCommit]
+      eq_false fits, ringCommit, text_held_if]
   | takenUrgent refusal sendPastLimit ringRoom fits ringCommit max64 refreshColdMask =>
     simp only [urgentRow, sendOwes, urgentMoved, urgentEnd] at refreshColdMask
     simp only [refusal, sendPastLimit, bind_ok, Bool.false_eq_true, ↓reduceIte, ringRoom,
-      eq_false fits, ringCommit, lift, max64, refreshColdMask]
+      eq_false fits, ringCommit, text_held_if, lift, max64, refreshColdMask]
 
 /-- `send_written_urgent`, stated once: a run answers `r` exactly when
 `SendWrittenUrgentRun` says so. -/

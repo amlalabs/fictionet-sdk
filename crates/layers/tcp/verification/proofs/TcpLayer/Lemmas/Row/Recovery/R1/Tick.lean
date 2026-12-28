@@ -55,7 +55,7 @@ open TcpLayerTopTimersRtoRfc (rtoBackoffEntries)
 open TcpLayerTopTimersTickRto (rtoExpiryCount)
 open TcpLayerTopTimersTickRtoCond (rtoR1Hit rtoR1Report rtoEntries rtoR1Hit_iff rtoSince rtoZwp
   rtoSyn rtoCong)
-open TcpLayerTopTimersTickRtoShape (RtoR1Due rtoProbe)
+open TcpLayerTopTimersTickRtoShape (RtoR1Due)
 
 set_option autoImplicit false
 
@@ -74,12 +74,12 @@ variable {Bf Rn : Type}
 /-- An expiry the native does not count keeps the count. -/
 theorem rtoExpiryCount_of_stopped (row : conn.Conn Bf Rn) (acked : row.send.una ≠ row.send.iss)
     (zero : row.send.window = 0#u64)
-    (stopped : row.retrans.probe_since = seq.FAR ∨ row.probe_answered = .Yes) :
+    (stopped : row.retrans.probe_since = seq.FAR ∨ TcpEffect.resendAnswered row = true) :
     rtoExpiryCount row = row.retrans.retransmissions := by
   unfold rtoExpiryCount
   rcases stopped with far | yes
   · simp [acked, zero, far, UScalar.lt_equiv]
-  · have yes' : row.incarnation.probe_answered = .Yes := yes
+  · have yes' : TcpEffect.resendAnswered row = true := yes
     simp [acked, zero, yes']
 
 /-- R1 is hit natively once the count after the expiry reaches three with the probes
@@ -90,7 +90,7 @@ theorem rtoR1Hit_of_count (row : conn.Conn Bf Rn) (now : U64) (clock : R1Clock r
     (finite : row.retrans.retry_since.val < seq.FAR.val)
     (cnt : 3 ≤ (rtoExpiryCount row).val)
     (unanswered : ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
-      row.probe_answered = conn.Answered.Yes)) :
+      TcpEffect.resendAnswered row = true)) :
     rtoR1Hit row now = true := by
   rw [rtoR1Hit_iff]
   have hR1 : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
@@ -119,14 +119,14 @@ reported in the stall, reports on). -/
 theorem R1Row.rto_with {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf Rn}
     {inc inc' : Inc Msg} {now : U64} {cong : Option CongestionVars} {cr na rep : Bool}
     (h : R1Row r inc) (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc)
-    (four : HasFourTuple r.state) (notTw : r.state ≠ .TimeWait)
+    (four : HasFourTuple r.state)
     (four' : HasFourTuple row.state → HasFourTuple r.state)
     (running : r.send.una.val < r.send.max.val ∨ r.retrans.first_handoff = .Deferred)
     (hpos : earliestRtoPosition inc.agreed (entries inc.log) = some (r1Pos r))
     (finite : r.retrans.retry_since.val < seq.FAR.val)
     (una : row.send.una = r.send.una) (iss : row.send.iss = r.send.iss)
     (window : row.send.window = r.send.window)
-    (answered : row.probe_answered = r.probe_answered)
+    (answered : TcpEffect.resendAnswered row = TcpEffect.resendAnswered r)
     (probeSince : row.retrans.probe_since = r.retrans.probe_since)
     (settings : row.settings.reports = r.settings.reports)
     (count' : row.retrans.retransmissions = rtoExpiryCount r)
@@ -146,9 +146,8 @@ theorem R1Row.rto_with {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf
   have max255 : (U8.max : Nat) = 255 := by scalar_tac
   have hR1 : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
   have switch := hrm.settings_sync.2.2.2.2.2.2.1
-  have answeredIff := (hrm.alive_sync four).2.2.1 notTw
   have stopsCount : (r.send.una ≠ r.send.iss ∧ r.send.window = 0#u64 ∧
-      r.probe_answered = conn.Answered.Yes) →
+      TcpEffect.resendAnswered r = true) →
       ¬ 3 ≤ retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val])
         (r1Pos r) := by
     intro z cnt
@@ -158,7 +157,7 @@ theorem R1Row.rto_with {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf
   have hitOf : 3 ≤ retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val])
         (r1Pos r) →
       ¬ (r.send.una ≠ r.send.iss ∧ r.send.window = 0#u64 ∧
-        r.probe_answered = conn.Answered.Yes) → rtoR1Hit r now = true :=
+        TcpEffect.resendAnswered r = true) → rtoR1Hit r now = true :=
     fun cnt un => rtoR1Hit_of_count r now h.clock four running finite (by omega) un
   have reportOf : rtoR1Hit r now = true → r.retrans.r1_advised ≠ true →
       r.settings.reports = .On →
@@ -176,11 +175,8 @@ theorem R1Row.rto_with {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf
     rw [probeSince, answered] at stopped
     rw [count', rtoExpiryCount_of_stopped r acked zero stopped]
     exact h.clock four running acked zero stopped
-  · intro cnt pa
-    have hit := hitOf cnt (fun z => by
-      have yes := answeredIff.mp ⟨z.2.1, z.2.2⟩
-      rw [pa] at yes
-      cases yes)
+  · intro cnt _
+    have hit := hitOf cnt (fun z => stopsCount z cnt)
     exact ⟨now.val, by simp [backoffTail, hna, hit]⟩
   · intro on
     rw [on] at switch
@@ -206,14 +202,14 @@ theorem R1Row.rto_with {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf
 theorem R1Row.rto {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
     {now : U64} {c' : congestion.Congestion}
     (h : R1Row r inc) (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc)
-    (four : HasFourTuple r.state) (notTw : r.state ≠ .TimeWait)
+    (four : HasFourTuple r.state)
     (four' : HasFourTuple row.state → HasFourTuple r.state)
     (running : r.send.una.val < r.send.max.val ∨ r.retrans.first_handoff = .Deferred)
     (hpos : earliestRtoPosition inc.agreed (entries inc.log) = some (r1Pos r))
     (finite : r.retrans.retry_since.val < seq.FAR.val)
     (una : row.send.una = r.send.una) (iss : row.send.iss = r.send.iss)
     (window : row.send.window = r.send.window)
-    (answered : row.probe_answered = r.probe_answered)
+    (answered : TcpEffect.resendAnswered row = TcpEffect.resendAnswered r)
     (probeSince : row.retrans.probe_since = r.retrans.probe_since)
     (settings : row.settings.reports = r.settings.reports)
     (count' : row.retrans.retransmissions = rtoExpiryCount r)
@@ -226,12 +222,12 @@ theorem R1Row.rto {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf Rn} 
     R1Row row (Inc.appendOwn inc ((rtoEntries inc r c' now).map Ev.entry)) := by
   have ent : entries (Inc.appendOwn inc ((rtoEntries inc r c' now).map Ev.entry)).log =
       entries inc.log ++ .timerExpired now.val ::
-        backoffTail now.val (rtoCong inc r c') (!rtoProbe r && ectEver inc.proto)
+        backoffTail now.val (rtoCong inc c') (ectEver inc.proto)
           (rtoR1Hit r now) (rtoR1Report r now) := by
     rw [TcpLayerTopFrame.appendOwn_entries, TcpLayerTopTimersTickRtoRmiLog.entries_map_entry]
     show _ ++ rtoBackoffEntries _ _ _ _ _ = _
     rw [backoff_shape]
-  exact h.rto_with hrm four notTw four' running hpos finite una iss window answered probeSince
+  exact h.rto_with hrm four four' running hpos finite una iss window answered probeSince
     settings count' count advised guard' rfl ent rfl
     (fun hit fresh on' => by simp [rtoR1Report, hit, fresh, on'])
 
@@ -263,9 +259,6 @@ theorem R1Row.tick_rto {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
   have kept := backoffRun.effects.preserved
   have flight : row.send.una.val < row.send.max.val := hbr.outstanding
   have timer := hbr.retransmit_due
-  have notTw : row.state ≠ .TimeWait := fun tw => by
-    rw [matched.tw_una_max tw] at flight
-    exact Nat.lt_irrefl _ flight
   have una : row1.send.una = row.send.una := kept .sendUna (by decide)
   have finite : row.retrans.retry_since.val < seq.FAR.val := by
     apply (TcpLayerTopTimersTickDeferredReceipt.u64_lt_far_iff _).mpr
@@ -273,9 +266,10 @@ theorem R1Row.tick_rto {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
     have stopped := old.una_since_far four (Or.inl flight) far
     rw [stopped] at timer
     exact Nat.lt_irrefl _ timer.2
-  refine old.r1.rto matched four notTw (fun _ => four) (Or.inl flight)
+  refine old.r1.rto matched four (fun _ => four) (Or.inl flight)
     (old.retrans_origin_sync four flight).1 finite una (kept .sendIss (by decide))
-    (kept .sendWindow (by decide)) (kept .probeAnswered (by decide)) probeSince
+    (kept .sendWindow (by decide))
+    (TcpEffect.resendAnswered_congr (kept .probeAnswered (by decide)) (kept .sendMax (by decide)) una) probeSince
     (kept .reportsEnabled (by decide)) fields.counted_expiry retry.1 advised (fun _ => ?_)
   have recover := hcong.2.2.1
   rw [una]

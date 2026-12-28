@@ -111,12 +111,7 @@ def Clause.holds (deviceMtu : Aeneas.Std.U32) (row : conn.Conn Bf Rn) (inc : Inc
         TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) inc.agreed
           (entries inc.log) row.challenge.window_ms.val
   | .syn_sent => row.state = .SynSent → SynSentFresh row inc
-  | .probe_sync =>
-    HasFourTuple row.state →
-      (row.retrans.probe_seen = true ↔
-        ((withPrefix inc.proto).any fun pe => match pe.2 with
-          | .sent x => isEffProbe inc.agreed pe.1 x.seg | _ => false) = true) ∧
-      (row.probe_answered = conn.Answered.Yes → row.retrans.probe_seen = true)
+  | .probe_sync => TcpLayerTopDataGeneralGoProcProbe.ProbeSync row inc
   | .crossing_taken => CrossingTaken row inc
   | .crossing_awaited => CrossingAwaited row inc
   | .unsent_wnd => UnsentWnd row
@@ -202,7 +197,7 @@ end
 field of `RowMatchesInc`, or (the ECN flags) grouped there in `Part.ecnState`. -/
 inductive XPart where
   | firstHandoff | challenge | probeSeen | isn | activeTsOffer | eceOwed | ecnHold | reducedUntil
-  | persist | resend | timerResent | probeAt | limitedCredit | firstSynAck
+  | persist | resend | timerResent | limitedCredit | firstSynAck
   deriving DecidableEq, Repr
 
 /-- `row'` keeps part `p` of `row`. -/
@@ -219,7 +214,6 @@ def XPart.Same {Bf Rn : Type} : XPart → conn.Conn Bf Rn → conn.Conn Bf Rn �
   | .resend, r, r' => r'.incarnation.resend = r.incarnation.resend
   | .timerResent, r, r' =>
     r'.send_cold.rxt = r.send_cold.rxt ∧ r'.send_cold.timer_resent = r.send_cold.timer_resent
-  | .probeAt, r, r' => r'.retrans.probe_at = r.retrans.probe_at
   | .limitedCredit, r, r' => r'.send_cold.limited_credit = r.send_cold.limited_credit
   | .firstSynAck, r, r' => r'.send_cold.first_syn_ack = r.send_cold.first_syn_ack
 
@@ -297,7 +291,6 @@ def Clause.xReads : Clause → List XPart
   | .iss_guard => [.ecnHold, .reducedUntil]
   | .fast_recover_lt_ru => [.reducedUntil]
   | .timer_resend_cursor => [.resend, .timerResent]
-  | .cwnd_floor => [.probeAt]
   | .first_syn_ack | .synack_ack => [.firstSynAck]
   | _ => []
 
@@ -327,7 +320,7 @@ def Clause.logReads : Clause → List RObs
 /-- Clause `c` says nothing while the row is in state `s` (every statement of
 it is guarded by other states). -/
 def Clause.offIn : Clause → conn.State → Bool
-  | .ka_off_probes, s | .ecn_off_quiet, s | .challenge_sync, s | .probe_sync, s
+  | .ka_off_probes, s | .ecn_off_quiet, s | .challenge_sync, s
   | .rto_armed, s | .fin_past_iss, s | .fast_una_le, s | .cwnd_le_largest, s | .mss_pos, s
   | .fast_recover_lt_ru, s | .timer_resend_cursor, s | .cwnd_floor, s =>
     match s with | .Closed | .Listen => true | _ => false
@@ -339,7 +332,7 @@ def Clause.offIn : Clause → conn.State → Bool
   | .awaited_open, s | .awaited_quiet, s | .syn_recv_fresh, s | .syn_recv_lost, s
   | .isn_due_passive, s | .syn_recv_unheld, s | .ecn_unrefused, s =>
     match s with | .SynReceived => false | _ => true
-  | .fin_ack_owed, s | .syn_unseen, s | .synack_head, s =>
+  | .fin_ack_owed, s | .syn_unseen, s | .synack_head, s | .probe_sync, s =>
     match s with | .Closed | .Listen | .TimeWait => true | _ => false
   | .closing_no_text, s => match s with | .Closing => false | _ => true
   | .synack_ack, s => match s with | .SynReceived | .FinWait1 | .Closing => false | _ => true
@@ -362,7 +355,7 @@ theorem Clause.off_holds {Bf Rn : Type} (c : Clause) {row : conn.Conn Bf Rn} {in
       FinPastIss,
       FastUnaLe, CwndLeLargest, IssGuard, IsnDuePassive, SynSentTimeoutCwnd, MssPos, FastRecoverLtRu,
       SynRecvUnheld, SynTimersQuiet, TimeoutResendCursor, CwndFloor, FirstSynAckOwed, ClosingTwEarly,
-      HasFourTuple, hs]
+      TcpLayerTopDataGeneralGoProcProbe.ProbeSync, HasFourTuple, hs]
 
 /-! ## The frame theorem -/
 
@@ -430,7 +423,7 @@ def unreadParts : List Part :=
     .recvBuffer, .recvUrgent, .recvColdTs, .sendColdUrgent, .rxAckWindow, .tsRecent,
     .nagle, .ccAlgorithm, .retransLimits, .userTimeoutMs, .reportsEnabled, .tos, .hopLimit, .cubic,
     .repair, .idle, .lastHeard, .keepAliveFrom, .keepAliveOwed, .retrySince, .karn,
-    .settingsRead, .resend, .recvColdLast, .orphaned, .ended, .listenerPort]
+    .settingsRead, .resend, .probes, .recvColdLast, .orphaned, .ended, .listenerPort]
 
 end TcpLayerTopRowReads
 
@@ -459,6 +452,7 @@ macro "parts_same" : tactic =>
     | exact False.elim (hp (by decide))
     | exact rfl
     | exact ⟨rfl, rfl⟩
+    | exact ⟨rfl, id⟩
     | exact ⟨rfl, rfl, rfl⟩
     | exact ⟨rfl, rfl, rfl, rfl⟩
     | exact ⟨rfl, rfl, rfl, rfl, rfl⟩
@@ -483,7 +477,7 @@ macro_rules
     `(tactic| (intro p hp; cases p <;> first
       | exact False.elim (hp (by decide))
       | assumption
-      | (simp only [TcpLayerTopFrame.Part.Same, and_self, Nat.le_refl, $hs,*]; done)
+      | (simp only [TcpLayerTopFrame.Part.Same, TcpLayerTopInv.probeFields, and_self, imp_self, Nat.le_refl, $hs,*]; done)
       | exact rfl))
 
 /-- `∀ p, p ∉ changedX → p.Same row row'` from equations between the fields of

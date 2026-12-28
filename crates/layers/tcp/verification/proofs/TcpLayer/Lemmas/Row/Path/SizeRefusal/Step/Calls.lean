@@ -56,6 +56,10 @@ theorem sizeCalls_not_unmatched :
   subst same
   cases current <;> simp [sizeCalls, sizeCongestionTail] at member
 
+theorem sizeCalls_none_unsent : ∀ nm' pair' tx' more' reason,
+    CallsEv.unsentSeg nm' pair' tx' more' reason false ∉ sizeCalls nm pair t L tx more current := by
+  cases current <;> simp [sizeCalls, sizeCongestionTail]
+
 theorem sizeReductionTags_kept :
     sizeReductionTags pair t L false tx more current = sizeReductionHostTags pair t L current := by
   cases current <;> rfl

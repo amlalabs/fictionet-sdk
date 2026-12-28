@@ -33,7 +33,8 @@ theorem conn.RetransLimits.DEFAULT_eq
     first_handoff := conn.FirstHandoff.None,
     r1_advised := false,
     probe_seen := false,
-    probe_at := seq.FAR,
+    probe_ms := 0#u64,
+    probe_owed := conn.Probe.No,
     negative_advice_owed := false
   }) := by
   unfold conn.RetransLimits.DEFAULT; rfl

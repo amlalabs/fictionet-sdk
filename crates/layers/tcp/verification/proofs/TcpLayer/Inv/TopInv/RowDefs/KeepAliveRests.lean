@@ -35,14 +35,14 @@ on the interval counts from no later than a movement of the log. -/
 def KeepAliveRests {M : Type} (state : conn.State) (una max : U64) (idle : conn.Idle)
     (start last : U64) (a : Agreed) (log : List (Entry M)) : Prop :=
   TcpEffect.KeepAliveEligible state → max = una →
-    (lastKeepAliveTime a (proj log) = none → last = seq.FAR) ∧
+    (lastKeepAliveTime a log = none → last = seq.FAR) ∧
     (idle = .On → MovedAt log start.val)
 
 /-- A log that grows without a keep-alive or an answer keeps the timer's start. -/
 theorem KeepAliveRests.append {M : Type} {state : conn.State} {una max : U64} {idle : conn.Idle}
     {start last : U64} {a a' : Agreed} {log log' more : List (Entry M)}
     (rests : KeepAliveRests state una max idle start last a log) (grown : log' = log ++ more)
-    (same : lastKeepAliveTime a' (proj log') = lastKeepAliveTime a (proj log)) :
+    (same : lastKeepAliveTime a' log' = lastKeepAliveTime a log) :
     KeepAliveRests state una max idle start last a' log' := by
   intro eligible none
   obtain ⟨forgotten, moved⟩ := rests eligible none

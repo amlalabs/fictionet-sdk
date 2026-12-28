@@ -693,12 +693,12 @@ theorem R1Row.of_same {row row' : conn.Conn Bf Rn} {inc : Inc Msg} (h : R1Row ro
     (settings : row'.settings.reports = row.settings.reports := by rr_keep)
     (window : row'.send.window = row.send.window := by rr_keep)
     (probeSince : row'.retrans.probe_since = row.retrans.probe_since := by rr_keep)
-    (answered : row'.probe_answered = row.probe_answered := by rr_keep)
+    (answered : TcpEffect.resendAnswered row' = TcpEffect.resendAnswered row := by rr_keep)
     (count : row'.retrans.retransmissions = row.retrans.retransmissions := by rr_keep) :
     R1Row row' inc :=
   h.append_quiet (es := []) four iss una smax next recover recovery handoff rfl
     (by simp) (by simp) (fun _ a s => ⟨by rw [← advised]; exact a, by rw [← settings]; exact s⟩)
-    (fun c => c.of_same four iss una smax handoff window probeSince answered count)
+    (fun c => c.of_same four iss una smax handoff window probeSince answered fun _ => count)
 
 /-- A row without a four-tuple has no R1 facts to keep. -/
 theorem R1Row.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}

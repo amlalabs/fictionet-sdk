@@ -10,9 +10,9 @@ have been chosen from `unsent` bytes:
 - When `text > 0` or `fin_goes self text unsent` holds, it emits a segment at
   `send.next` with `text` bytes and `ACK | PSH` (when `text > 0`) or `ACK`, plus
   `FIN` when `fin_goes` is true.
-- Otherwise, when the persist timer is reached, `send.max = send.una`,
-  `unsent > 0`, and `agreed.send_mss > 0`, it emits a window probe at `send.next`
-  with `ACK | PSH` and at least one byte from `fits`.
+- Otherwise, when the persist timer is reached, `send.max = send.una`, and
+  `fits` lets octets go, it emits them at `send.next` with `ACK | PSH` (the
+  override timeout).
 - Otherwise, when `keep_alive_owed` is `Owed`, `send.max = send.una`, and no
   ACK is owed, it emits a keep-alive probe at `send.next - 1` with `0` bytes
   and `ACK`.
@@ -38,10 +38,14 @@ def planNewTextFlags (unsent text : U64) (fg : Bool) : U8 :=
   let base := if (text > 0#u64) && (text >= unsent) then arrive.ACK ||| arrive.PSH else arrive.ACK
   if fg then base ||| arrive.FIN else base
 
-/-- Guard for emitting a persist window probe in `plan_new_text`. -/
-def planNewTextPersistGuard (self : conn.Conn B E) (unsent : U64) (persistReached : Bool) : Bool :=
-  ((persistReached && decide (self.incarnation.send.max = self.incarnation.send.una)) &&
-    decide (unsent > 0#u64)) && decide (self.incarnation.agreed.send_mss > 0#u64)
+/-- Guard for sending held text when the persist timer has run out in `plan_new_text`. -/
+def planNewTextPersistGuard (self : conn.Conn B E) (persistReached : Bool) : Bool :=
+  persistReached && decide (self.incarnation.send.max = self.incarnation.send.una)
+
+/-- The persist timer's text does not go: its guard fails, or nothing fits. -/
+def PlanNewTextNoPersist (self : conn.Conn B E) (unsent : U64) (persistReached : Bool) : Prop :=
+  planNewTextPersistGuard self persistReached = false ∨
+    output.Conn.fits iR iM eR eM self unsent self.incarnation.agreed.send_mss = ok 0#u64
 
 /-- Guard for emitting a keep-alive probe in `plan_new_text`. -/
 def planNewTextKeepAliveGuard (self : conn.Conn B E) : Bool :=
@@ -57,24 +61,23 @@ inductive PlanNewTextRun (self : conn.Conn B E) (unsent text : U64) : output.Pla
       (send_seg : (decide (text > 0#u64) || fg) = true) :
       PlanNewTextRun self unsent text (.Segment
         { seq := self.incarnation.send.next, text := text, flags := planNewTextFlags unsent text fg })
-  /-- No text or FIN to send, and the persist guard holds: emit a window probe. -/
+  /-- No text or FIN to send, the persist guard holds and `fits` octets fit: send them. -/
   | persist {fg persistReached : Bool} {fits : U64}
       (fin_ok : output.Conn.fin_goes iR iM eR eM self text unsent = ok fg)
       (no_seg : (decide (text > 0#u64) || fg) = false)
       (persist_ok : seq.reached self.incarnation.timers.persist self.now = ok persistReached)
-      (persist_guard : planNewTextPersistGuard self unsent persistReached = true)
+      (persist_guard : planNewTextPersistGuard self persistReached = true)
       (fits_ok : output.Conn.fits iR iM eR eM self unsent self.incarnation.agreed.send_mss =
-        ok fits) :
+        ok fits)
+      (fits_pos : fits > 0#u64) :
       PlanNewTextRun self unsent text (.Segment
-        { seq := self.incarnation.send.next,
-          text := if fits > 0#u64 then fits else 1#u64,
-          flags := arrive.ACK ||| arrive.PSH })
-  /-- No text, FIN, or persist probe, and the keep-alive guard holds: emit a keep-alive probe. -/
+        { seq := self.incarnation.send.next, text := fits, flags := arrive.ACK ||| arrive.PSH })
+  /-- No text, FIN, or persist text, and the keep-alive guard holds: emit a keep-alive probe. -/
   | keep_alive {fg persistReached : Bool} {kaSeq : U64}
       (fin_ok : output.Conn.fin_goes iR iM eR eM self text unsent = ok fg)
       (no_seg : (decide (text > 0#u64) || fg) = false)
       (persist_ok : seq.reached self.incarnation.timers.persist self.now = ok persistReached)
-      (no_persist : planNewTextPersistGuard self unsent persistReached = false)
+      (no_persist : PlanNewTextNoPersist iR iM eR eM self unsent persistReached)
       (ka_guard : planNewTextKeepAliveGuard self = true)
       (ka_seq : self.incarnation.send.next - 1#u64 = ok kaSeq) :
       PlanNewTextRun self unsent text (.Segment
@@ -84,7 +87,7 @@ inductive PlanNewTextRun (self : conn.Conn B E) (unsent text : U64) : output.Pla
       (fin_ok : output.Conn.fin_goes iR iM eR eM self text unsent = ok fg)
       (no_seg : (decide (text > 0#u64) || fg) = false)
       (persist_ok : seq.reached self.incarnation.timers.persist self.now = ok persistReached)
-      (no_persist : planNewTextPersistGuard self unsent persistReached = false)
+      (no_persist : PlanNewTextNoPersist iR iM eR eM self unsent persistReached)
       (no_ka : planNewTextKeepAliveGuard self = false)
       (ack_ok : output.Conn.plan_ack iR iM eR eM self = ok (some p)) :
       PlanNewTextRun self unsent text (.Segment p)
@@ -93,7 +96,7 @@ inductive PlanNewTextRun (self : conn.Conn B E) (unsent text : U64) : output.Pla
       (fin_ok : output.Conn.fin_goes iR iM eR eM self text unsent = ok fg)
       (no_seg : (decide (text > 0#u64) || fg) = false)
       (persist_ok : seq.reached self.incarnation.timers.persist self.now = ok persistReached)
-      (no_persist : planNewTextPersistGuard self unsent persistReached = false)
+      (no_persist : PlanNewTextNoPersist iR iM eR eM self unsent persistReached)
       (no_ka : planNewTextKeepAliveGuard self = false)
       (ack_none : output.Conn.plan_ack iR iM eR eM self = ok none) :
       PlanNewTextRun self unsent text (if waitsWith self unsent then .Held else .Nothing)
@@ -125,19 +128,22 @@ theorem PlanNewTextRun.det {self : conn.Conn B E} {unsent text : U64}
     rw [hf1, Result.ok.injEq] at hf2; subst hf2; rw [hs] at hns; cases hns
   | .persist (fits_ok := hf1) .., .persist (fits_ok := hf2) .. =>
     rw [hf1, Result.ok.injEq] at hf2; subst hf2; rfl
-  | .persist (persist_ok := hp1) (persist_guard := hg) ..,
+  | .persist (persist_ok := hp1) (persist_guard := hg) (fits_ok := hf) (fits_pos := hpos) ..,
     .keep_alive (persist_ok := hp2) (no_persist := hnp) ..
-  | .persist (persist_ok := hp1) (persist_guard := hg) ..,
+  | .persist (persist_ok := hp1) (persist_guard := hg) (fits_ok := hf) (fits_pos := hpos) ..,
     .ack (persist_ok := hp2) (no_persist := hnp) ..
-  | .persist (persist_ok := hp1) (persist_guard := hg) ..,
+  | .persist (persist_ok := hp1) (persist_guard := hg) (fits_ok := hf) (fits_pos := hpos) ..,
     .no_ack (persist_ok := hp2) (no_persist := hnp) ..
   | .keep_alive (persist_ok := hp2) (no_persist := hnp) ..,
-    .persist (persist_ok := hp1) (persist_guard := hg) ..
+    .persist (persist_ok := hp1) (persist_guard := hg) (fits_ok := hf) (fits_pos := hpos) ..
   | .ack (persist_ok := hp2) (no_persist := hnp) ..,
-    .persist (persist_ok := hp1) (persist_guard := hg) ..
+    .persist (persist_ok := hp1) (persist_guard := hg) (fits_ok := hf) (fits_pos := hpos) ..
   | .no_ack (persist_ok := hp2) (no_persist := hnp) ..,
-    .persist (persist_ok := hp1) (persist_guard := hg) .. =>
-    rw [hp1, Result.ok.injEq] at hp2; subst hp2; rw [hg] at hnp; cases hnp
+    .persist (persist_ok := hp1) (persist_guard := hg) (fits_ok := hf) (fits_pos := hpos) .. =>
+    rw [hp1, Result.ok.injEq] at hp2; subst hp2
+    rcases hnp with hnp | hnp
+    · rw [hg] at hnp; cases hnp
+    · rw [hf, Result.ok.injEq] at hnp; subst hnp; simp at hpos
   | .keep_alive (ka_seq := hk1) .., .keep_alive (ka_seq := hk2) .. =>
     rw [hk1, Result.ok.injEq] at hk2; subst hk2; rfl
   | .keep_alive (ka_guard := hg) .., .ack (no_ka := hnk) ..
@@ -157,10 +163,9 @@ private theorem segmentFlags_eq (unsent text : U64) :
       ok (if (text > 0#u64) && (text >= unsent) then arrive.ACK ||| arrive.PSH else arrive.ACK) := by
   split <;> rfl
 
-private theorem persistGuard_eq (self : conn.Conn B E) (unsent : U64) (persistReached : Bool) :
-    (((persistReached && (self.incarnation.send.max = self.incarnation.send.una)) &&
-      (unsent > 0#u64)) && (self.incarnation.agreed.send_mss > 0#u64)) =
-      planNewTextPersistGuard self unsent persistReached := rfl
+private theorem persistGuard_eq (self : conn.Conn B E) (persistReached : Bool) :
+    (persistReached && (self.incarnation.send.max = self.incarnation.send.una)) =
+      planNewTextPersistGuard self persistReached := rfl
 
 private def keepAliveBool : conn.KeepAlive → Bool
   | .No => false
@@ -195,44 +200,50 @@ theorem plan_new_text_to_run {self : conn.Conn B E} {unsent text : U64} {out : o
     simp only [hseg, Bool.false_eq_true, ↓reduceIte] at h1
     obtain ⟨persistReached, hper, h2⟩ := Library.bind_ok_inv h1
     rw [persistGuard_eq] at h2
-    cases hpg : planNewTextPersistGuard self unsent persistReached with
-    | true =>
+    cases hpg : planNewTextPersistGuard self persistReached
+    on_goal 2 =>
       simp only [hpg, ↓reduceIte] at h2
-      obtain ⟨fits, hfits, h3⟩ := Library.bind_ok_inv h2
-      simp only [lift, bind_ok] at h3
-      by_cases hf : fits > 0#u64 <;>
-        (simp only [hf, ↓reduceIte, Result.ok.injEq] at h3
-         subst h3
-         simpa [hf] using PlanNewTextRun.persist hfg hseg hper hpg hfits)
-    | false =>
+      obtain ⟨fits, hfits, h2⟩ := Library.bind_ok_inv h2
+      by_cases hf : fits > 0#u64
+      on_goal 1 =>
+        simp only [hf, ↓reduceIte, lift, bind_ok, Result.ok.injEq] at h2
+        subst h2
+        exact .persist hfg hseg hper hpg hfits hf
+      have h0 : fits = 0#u64 := by scalar_tac
+      subst h0
+      have hnp : PlanNewTextNoPersist iR iM eR eM self unsent persistReached := Or.inr hfits
+      simp only [hf, ↓reduceIte] at h2
+    on_goal 1 =>
+      have hnp : PlanNewTextNoPersist iR iM eR eM self unsent persistReached := Or.inl hpg
       simp only [hpg, Bool.false_eq_true, ↓reduceIte] at h2
-      obtain ⟨b1, hb1, h2⟩ := Library.bind_ok_inv h2
-      have hguard : ((b1 && (self.incarnation.send.max = self.incarnation.send.una)) &&
-          (¬ self.incarnation.ack_owed)) = planNewTextKeepAliveGuard self := by
-        unfold planNewTextKeepAliveGuard
-        cases hkow : self.incarnation.keep_alive_owed <;>
-          (rw [hkow] at hb1; have hb1' := Library.ok_inj hb1; rw [← hb1']
-           cases self.incarnation.ack_owed <;> rfl)
-      rw [hguard] at h2
-      cases hka : planNewTextKeepAliveGuard self with
-      | true =>
-        simp only [hka, ↓reduceIte] at h2
-        obtain ⟨kaSeq, hks, hret⟩ := Library.bind_ok_inv h2
-        have hout := Library.ok_inj hret
-        subst hout
-        exact .keep_alive hfg hseg hper hpg hka hks
-      | false =>
-        simp only [hka, Bool.false_eq_true, ↓reduceIte] at h2
-        obtain ⟨o, ho, hret⟩ := Library.bind_ok_inv h2
-        cases o with
-        | some p =>
+    all_goals
+        obtain ⟨b1, hb1, h2⟩ := Library.bind_ok_inv h2
+        have hguard : ((b1 && (self.incarnation.send.max = self.incarnation.send.una)) &&
+            (¬ self.incarnation.ack_owed)) = planNewTextKeepAliveGuard self := by
+          unfold planNewTextKeepAliveGuard
+          cases hkow : self.incarnation.keep_alive_owed <;>
+            (rw [hkow] at hb1; have hb1' := Library.ok_inj hb1; rw [← hb1']
+             cases self.incarnation.ack_owed <;> rfl)
+        rw [hguard] at h2
+        cases hka : planNewTextKeepAliveGuard self with
+        | true =>
+          simp only [hka, ↓reduceIte] at h2
+          obtain ⟨kaSeq, hks, hret⟩ := Library.bind_ok_inv h2
           have hout := Library.ok_inj hret
           subst hout
-          exact .ack hfg hseg hper hpg hka ho
-        | none =>
-          rw [held_or_nothing_eq, Result.ok.injEq] at hret
-          subst hret
-          exact .no_ack hfg hseg hper hpg hka ho
+          exact .keep_alive hfg hseg hper hnp hka hks
+        | false =>
+          simp only [hka, Bool.false_eq_true, ↓reduceIte] at h2
+          obtain ⟨o, ho, hret⟩ := Library.bind_ok_inv h2
+          cases o with
+          | some p =>
+            have hout := Library.ok_inj hret
+            subst hout
+            exact .ack hfg hseg hper hnp hka ho
+          | none =>
+            rw [held_or_nothing_eq, Result.ok.injEq] at hret
+            subst hret
+            exact .no_ack hfg hseg hper hnp hka ho
 
 theorem plan_new_text_of_run {self : conn.Conn B E} {unsent text : U64} {out : output.Planned}
     (run : PlanNewTextRun iR iM eR eM self unsent text out) :
@@ -245,51 +256,71 @@ theorem plan_new_text_of_run {self : conn.Conn B E} {unsent text : U64} {out : o
     rw [segmentFlags_eq, bind_ok]
     cases fg <;> simp [planNewTextFlags, lift, bind_ok]
   | .persist (fits := fits) (fin_ok := hfg) (no_seg := hseg) (persist_ok := hper)
-      (persist_guard := hpg) (fits_ok := hfits) =>
+      (persist_guard := hpg) (fits_ok := hfits) (fits_pos := hf) =>
     rw [hfg, bind_ok]
     simp only [hseg, Bool.false_eq_true, ↓reduceIte]
     rw [hper, bind_ok, persistGuard_eq]
     simp only [hpg, ↓reduceIte]
     rw [hfits, bind_ok]
-    simp only [lift, bind_ok]
-    by_cases hf : fits > 0#u64 <;> simp [hf]
-  | .keep_alive (fin_ok := hfg) (no_seg := hseg) (persist_ok := hper)
+    simp only [lift, bind_ok, hf, ↓reduceIte]
+  | .keep_alive (persistReached := persistReached) (fin_ok := hfg) (no_seg := hseg) (persist_ok := hper)
       (no_persist := hpg) (ka_guard := hka) (ka_seq := hks) =>
     rw [hfg, bind_ok]
     simp only [hseg, Bool.false_eq_true, ↓reduceIte]
     rw [hper, bind_ok, persistGuard_eq]
-    simp only [hpg, Bool.false_eq_true, ↓reduceIte]
-    refine (congrArg (fun r => Aeneas.Std.bind r _)
-      (?_ : _ = ok (keepAliveBool self.incarnation.keep_alive_owed))).trans ?_
-    · cases self.incarnation.keep_alive_owed <;> rfl
-    rw [bind_ok, keepAliveGuard_of_bool]
-    simp only [hka, ↓reduceIte]
-    rw [hks, bind_ok]
-  | .ack (fin_ok := hfg) (no_seg := hseg) (persist_ok := hper)
+    cases hg : planNewTextPersistGuard self persistReached
+    on_goal 2 =>
+      have hfits0 := hpg.resolve_left (by rw [hg]; simp)
+      simp only [↓reduceIte]
+      rw [hfits0, bind_ok]
+      simp only [gt_iff_lt, lt_self_iff_false, ↓reduceIte]
+    on_goal 1 => simp only [Bool.false_eq_true, ↓reduceIte]
+    all_goals
+      refine (congrArg (fun r => Aeneas.Std.bind r _)
+        (?_ : _ = ok (keepAliveBool self.incarnation.keep_alive_owed))).trans ?_
+      · cases self.incarnation.keep_alive_owed <;> rfl
+      rw [bind_ok, keepAliveGuard_of_bool]
+      simp only [hka, ↓reduceIte]
+      rw [hks, bind_ok]
+  | .ack (persistReached := persistReached) (fin_ok := hfg) (no_seg := hseg) (persist_ok := hper)
       (no_persist := hpg) (no_ka := hka) (ack_ok := ho) =>
     rw [hfg, bind_ok]
     simp only [hseg, Bool.false_eq_true, ↓reduceIte]
     rw [hper, bind_ok, persistGuard_eq]
-    simp only [hpg, Bool.false_eq_true, ↓reduceIte]
-    refine (congrArg (fun r => Aeneas.Std.bind r _)
-      (?_ : _ = ok (keepAliveBool self.incarnation.keep_alive_owed))).trans ?_
-    · cases self.incarnation.keep_alive_owed <;> rfl
-    rw [bind_ok, keepAliveGuard_of_bool]
-    simp only [hka, Bool.false_eq_true, ↓reduceIte]
-    rw [ho, bind_ok]
-  | .no_ack (fin_ok := hfg) (no_seg := hseg) (persist_ok := hper)
+    cases hg : planNewTextPersistGuard self persistReached
+    on_goal 2 =>
+      have hfits0 := hpg.resolve_left (by rw [hg]; simp)
+      simp only [↓reduceIte]
+      rw [hfits0, bind_ok]
+      simp only [gt_iff_lt, lt_self_iff_false, ↓reduceIte]
+    on_goal 1 => simp only [Bool.false_eq_true, ↓reduceIte]
+    all_goals
+      refine (congrArg (fun r => Aeneas.Std.bind r _)
+        (?_ : _ = ok (keepAliveBool self.incarnation.keep_alive_owed))).trans ?_
+      · cases self.incarnation.keep_alive_owed <;> rfl
+      rw [bind_ok, keepAliveGuard_of_bool]
+      simp only [hka, Bool.false_eq_true, ↓reduceIte]
+      rw [ho, bind_ok]
+  | .no_ack (persistReached := persistReached) (fin_ok := hfg) (no_seg := hseg) (persist_ok := hper)
       (no_persist := hpg) (no_ka := hka) (ack_none := ho) =>
     rw [hfg, bind_ok]
     simp only [hseg, Bool.false_eq_true, ↓reduceIte]
     rw [hper, bind_ok, persistGuard_eq]
-    simp only [hpg, Bool.false_eq_true, ↓reduceIte]
-    refine (congrArg (fun r => Aeneas.Std.bind r _)
-      (?_ : _ = ok (keepAliveBool self.incarnation.keep_alive_owed))).trans ?_
-    · cases self.incarnation.keep_alive_owed <;> rfl
-    rw [bind_ok, keepAliveGuard_of_bool]
-    simp only [hka, Bool.false_eq_true, ↓reduceIte]
-    rw [ho, bind_ok]
-    exact held_or_nothing_eq iR iM eR eM self unsent
+    cases hg : planNewTextPersistGuard self persistReached
+    on_goal 2 =>
+      have hfits0 := hpg.resolve_left (by rw [hg]; simp)
+      simp only [↓reduceIte]
+      rw [hfits0, bind_ok]
+      simp only [gt_iff_lt, lt_self_iff_false, ↓reduceIte]
+    on_goal 1 => simp only [Bool.false_eq_true, ↓reduceIte]
+    all_goals
+      refine (congrArg (fun r => Aeneas.Std.bind r _)
+        (?_ : _ = ok (keepAliveBool self.incarnation.keep_alive_owed))).trans ?_
+      · cases self.incarnation.keep_alive_owed <;> rfl
+      rw [bind_ok, keepAliveGuard_of_bool]
+      simp only [hka, Bool.false_eq_true, ↓reduceIte]
+      rw [ho, bind_ok]
+      exact held_or_nothing_eq iR iM eR eM self unsent
 
 /-- The effect lemma of `plan_new_text`, the only proof that unfolds it. -/
 theorem plan_new_text_effect (self : conn.Conn B E) (unsent text : U64) (out : output.Planned) :

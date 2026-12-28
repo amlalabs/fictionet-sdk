@@ -141,7 +141,7 @@ private theorem retry_passive_syn_timer {row next : conn.Conn B E} {seg : arrive
     obtain ⟨_, rfl⟩ := repeatedSynEcn_row iR iM eR eM ecn
     have syn := unacked matched.state
     refine .of_syn ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, id, fun _ => .inr ⟨rfl, rfl⟩, .inl rfl, fun settled finite =>
-      .inr ((settled finite).resolve_left fun rest => ?_)⟩ syn rfl fun old => ⟨syn.symm, old.2⟩
+      .inr ((settled finite).resolve_left fun rest => ?_), fun _ _ opens => ⟨opens, .inl rfl⟩⟩ syn rfl fun old => ⟨syn.symm, old.2⟩
     have sent : row.send.max ≠ row.send.iss := fun same => by simp_all [synAckUnsent, matched.state]
     exact sent (rest.1.trans syn)
 

@@ -13,6 +13,7 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.OnlyLogged
+import TcpLayer.Inv.TopInv.RowDefs.ProbePast
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
@@ -130,12 +131,15 @@ def TwLive {Bf Rn : Type} (at_ : U64) (row : conn.Conn Bf Rn) : Prop :=
       (row.timers.time_wait = seq.FAR ∧ row.tw_at_far = false)
 
 /-- A row put off at `at_` was ticked at that time: the retransmission timer of octets in flight, or of a first segment
-the layer below put off, and the closing timer run out after it. With neither, the timer holds the end of an ECN-Echo's
-hold, which an acknowledgment of everything leaves there even when it has passed (`Conn::advance_una_inner`). -/
+the layer below put off, and the closing timer run out after it. With neither, the retransmission timer holds the end of
+an ECN-Echo's hold, which an acknowledgment of everything leaves there even when it has passed
+(`Conn::advance_una_inner`). The persist timer of a row that probes a closed window runs out after it too, or not before
+the next probe is due. -/
 structure TimersPast {Bf Rn : Type} (at_ : U64) (row : conn.Conn Bf Rn) : Prop where
   retransmit : row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred →
     at_.val < row.timers.retransmit.val
   closing : TwLive at_ row
+  probe : ProbePast at_ row
 
 /-- The log's smoothed RTT in ms, at least one (RFC 6298 SRTT; `recoveryRoundBound`
 takes `max 1` the same way), one before any sample. -/
@@ -554,8 +558,8 @@ theorem KaOwedDue.frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : KaOwedD
     (ms : row'.keep_alive_ms = row.keep_alive_ms) (lka : row'.last_keep_alive = row.last_keep_alive)
     (rto : row'.rtt.rto = row.rtt.rto) (now : row.now.val ≤ row'.now.val)
     (probes : row'.probes_unanswered = row.probes_unanswered := by rfl)
-    (ready : (TcpEffect.KeepAliveEligible row.state → RowReadyOrDeferred row) →
-      TcpEffect.KeepAliveEligible row'.state → RowReadyOrDeferred row' := by exact id) :
+    (ready : (TcpEffect.KeepAliveReady row → RowReadyOrDeferred row) →
+      TcpEffect.KeepAliveReady row' → RowReadyOrDeferred row' := by exact id) :
     KaOwedDue row' := by
   intro ho hm
   rw [owed] at ho
@@ -574,8 +578,8 @@ theorem KaOwedDue.frame_send {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : Ka
     (lka : row'.last_keep_alive = row.last_keep_alive) (rto : row'.rtt.rto = row.rtt.rto)
     (now : row.now.val ≤ row'.now.val)
     (probes : row'.probes_unanswered = row.probes_unanswered := by rfl)
-    (ready : (TcpEffect.KeepAliveEligible row.state → RowReadyOrDeferred row) →
-      TcpEffect.KeepAliveEligible row'.state → RowReadyOrDeferred row' := by exact id) :
+    (ready : (TcpEffect.KeepAliveReady row → RowReadyOrDeferred row) →
+      TcpEffect.KeepAliveReady row' → RowReadyOrDeferred row' := by exact id) :
     KaOwedDue row' := by
   intro ho hm
   rw [owed] at ho
@@ -587,13 +591,15 @@ theorem KaOwedDue.frame_send {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : Ka
 theorem QueuedTimerArmed.of_eqs {Bf Rn : Type} {before after : conn.Conn Bf Rn}
     (prior : QueuedTimerArmed before)
     (persist : after.timers.persist = before.timers.persist)
-    (hold : after.ecn.timer_hold = before.ecn.timer_hold) : QueuedTimerArmed after :=
-  prior.of_frame (fun h => by rw [persist]; exact h) (fun h => by rw [hold]; exact h)
+    (hold : after.ecn.timer_hold = before.ecn.timer_hold)
+    (handoff : after.retrans.first_handoff = before.retrans.first_handoff := by rfl)
+    (retransmit : after.timers.retransmit = before.timers.retransmit := by rfl) : QueuedTimerArmed after :=
+  prior.of_frame persist.trans_ne hold.trans handoff retransmit
 
 theorem QueuedOutputTimer.clock_mono {Bf Rn : Type} {row : conn.Conn Bf Rn}
     {beforeClock afterClock : U64} (prior : QueuedOutputTimer row beforeClock)
     (clock : beforeClock.val ≤ afterClock.val) : QueuedOutputTimer row afterClock :=
-  prior.of_frame id le_rfl clock
+  prior.of_frame id clock
 
 /-! ## Top-level frozen relational invariant `TcpTopInv` / `TcpTopRel` -/
 

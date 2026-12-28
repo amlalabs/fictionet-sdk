@@ -1,3 +1,5 @@
+import TcpLayer.Effect.Output.ProbeStep
+import TcpLayer.Effect.Output.Probing
 import TcpLayer.Effect.Output.Waits
 import TcpLayer.Effect.Alive.FinWait2
 import TcpLayer.Effect.Conn.EndTimeWait
@@ -14,7 +16,9 @@ and whether `timers.wake` is reached, and either leaves the row quiet at the
 stepped clock, closes an expired TIME-WAIT row via `close_row`, delegates to
 `idle_due` (returning early if it closes the row), or handles retransmission
 (releasing an idle ECN timer hold if active, firing `retransmit_timeout` when
-due), delayed ACK, persist clearing, and `Timers::settle`.
+due), delayed ACK, the persist timer (while `probing`, `probe_timeout` or the
+time of the first probe, `ProbingTail`; else clearing it when nothing waits
+for it), and `Timers::settle`.
 
 `tick_effect` states all outcomes as `TickRun` (with `TickRetransRun` for the
 retransmission stage and `TickTailRun` for the delayed-ACK, persist, and
@@ -198,15 +202,31 @@ inductive TickRetransRun (self1 : conn.Conn B E) (now : U64) : conn.Conn B E →
       (timeout_ok : output.Conn.retransmit_timeout iR iM eR eM self3 now = ok self2) :
       TickRetransRun self1 now self2
 
-/-- What the delayed-ACK, persist-clear and settle tail of `Conn::tick` produces. -/
+/-- What the delayed-ACK, persist and settle tail of `Conn::tick` produces. -/
 inductive TickTailRun (self2 : conn.Conn B E) (now : U64) : conn.Conn B E → Prop
-  | mk {ackDue persistDue : Bool} {unsent : U64} {settled : conn.Timers}
+  /-- The persist timer has not run out. -/
+  | not_due {ackDue : Bool} {settled : conn.Timers}
       (ack_due_ok : seq.reached self2.incarnation.timers.ack now = ok ackDue)
-      (persist_due_ok : seq.reached self2.incarnation.timers.persist now = ok persistDue)
+      (persist_not_due : seq.reached self2.incarnation.timers.persist now = ok false)
+      (settle_ok : conn.Timers.settle
+        { self2.incarnation.timers with ack := tickAckTimer self2 ackDue } = ok settled) :
+      TickTailRun self2 now (tickTailRow self2 ackDue settled)
+  /-- The persist timer ran out while probing. -/
+  | probing {ackDue : Bool} {out : conn.Conn B E}
+      (ack_due_ok : seq.reached self2.incarnation.timers.ack now = ok ackDue)
+      (persist_due : seq.reached self2.incarnation.timers.persist now = ok true)
+      (probes : probing (tickAcked self2 ackDue) = true)
+      (tail : ProbingTail iR iM eR eM (tickAcked self2 ackDue) now out) :
+      TickTailRun self2 now out
+  /-- The persist timer ran out while not probing: it stops when nothing waits for it. -/
+  | persist_due {ackDue : Bool} {unsent : U64} {settled : conn.Timers}
+      (ack_due_ok : seq.reached self2.incarnation.timers.ack now = ok ackDue)
+      (persist_due : seq.reached self2.incarnation.timers.persist now = ok true)
+      (no_probe : probing (tickAcked self2 ackDue) = false)
       (unsent_ok : conn.Conn.unsent iR iM eR eM (tickAcked self2 ackDue) = ok unsent)
       (settle_ok : conn.Timers.settle
         { self2.incarnation.timers with
-          persist := tickPersistTimer self2 persistDue unsent,
+          persist := tickPersistTimer self2 true unsent,
           ack := tickAckTimer self2 ackDue } = ok settled) :
       TickTailRun self2 now (tickTailRow self2 ackDue settled)
 
@@ -309,19 +329,17 @@ theorem TickRetransRun.det {self1 : conn.Conn B E} {now : U64} {r1 r2 : conn.Con
     (h2 : TickRetransRun iR iM eR eM self1 now r2) : r1 = r2 := by
   cases h1 <;> cases h2 <;> simp_all
 
+/-- `ProbingTail` is deterministic. -/
+theorem ProbingTail.det {row r1 r2 : conn.Conn B E} {now : U64} (h1 : ProbingTail iR iM eR eM row now r1)
+    (h2 : ProbingTail iR iM eR eM row now r2) : r1 = r2 := by
+  cases h1 <;> cases h2 <;> simp_all
+
 /-- `TickTailRun` is deterministic. -/
 theorem TickTailRun.det {self2 : conn.Conn B E} {now : U64} {r1 r2 : conn.Conn B E}
     (h1 : TickTailRun iR iM eR eM self2 now r1)
     (h2 : TickTailRun iR iM eR eM self2 now r2) : r1 = r2 := by
-  cases h1 with
-  | mk a1 p1 u1 s1 =>
-    cases h2 with
-    | mk a2 p2 u2 s2 =>
-      rw [a1, Result.ok.injEq] at a2; subst a2
-      rw [p1, Result.ok.injEq] at p2; subst p2
-      rw [u1, Result.ok.injEq] at u2; subst u2
-      rw [s1, Result.ok.injEq] at s2; subst s2
-      rfl
+  cases h1 <;> cases h2 <;> simp_all
+  case probing.probing first _ _ second => exact first.det iR iM eR eM second
 
 theorem tick_to_run {self : conn.Conn B E} {now : U64} {out : conn.Conn B E}
     (h : output.Conn.tick iR iM eR eM self now = ok out) :
@@ -430,21 +448,56 @@ theorem tick_to_run {self : conn.Conn B E} {now : U64} {out : conn.Conn B E}
             rw [ack_step_eq self2 ackDue, bind_ok] at h
             simp only [uncurry_apply_pair] at h
             obtain ⟨persistDue, hpersist, h⟩ := Library.bind_ok_inv h
-            obtain ⟨waits, hwaits, h⟩ := Library.bind_ok_inv h
-            obtain ⟨hunsent⟩ := (waits_effect iR iM eR eM _ _).mp hwaits
-            rename_i unsent
-            obtain ⟨⟨st, syn⟩, hstStep, h⟩ := Library.bind_ok_inv h
-            have hstEq := Result.ok_injective (hstStep.symm.trans (state_step_eq self2))
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj hstEq
-            simp only [uncurry_apply_pair] at h
-            obtain ⟨persistAt, hpStep, h⟩ := Library.bind_ok_inv h
-            have hpEq := Result.ok_injective
-              (hpStep.symm.trans (persist_step_eq self2 persistDue unsent))
-            subst hpEq
-            obtain ⟨settled, hsettle, hret⟩ := Library.bind_ok_inv h
-            have hout := Library.ok_inj hret
-            subst hout
-            exact .mk hack hpersist hunsent hsettle
+            cases persistDue with
+            | false =>
+              simp only [Bool.false_eq_true, ↓reduceIte] at h
+              obtain ⟨settled, hsettle, hret⟩ := Library.bind_ok_inv h
+              have hout := Library.ok_inj hret
+              subst hout
+              exact .not_due hack hpersist hsettle
+            | true =>
+              simp only [↓reduceIte] at h
+              rw [probing_eq, bind_ok] at h
+              cases probes : probing (tickAcked self2 ackDue) with
+              | true =>
+                simp only [probes, ↓reduceIte] at h
+                refine .probing hack hpersist probes ?_
+                rw [probe_at_eq, bind_ok, TcpLayerTier1.seq_reached_eq, bind_ok, ← probeDue_of_probing probes] at h
+                cases probe : probeDue (tickAcked self2 ackDue) now with
+                | false =>
+                  simp only [probe, Bool.false_eq_true, ↓reduceIte, settle_eq, bind_ok] at h
+                  obtain rfl := Library.ok_inj h
+                  exact .early (unprobed_of_early probes hpersist probe) probe
+                | true =>
+                  simp only [probe, ↓reduceIte] at h
+                  obtain ⟨⟨ended, self3⟩, hto, h⟩ := Library.bind_ok_inv h
+                  have hto := (probe_timeout_timed iR iM eR eM probes now _ _).mp hto
+                  cases ended with
+                  | true =>
+                    simp only [uncurry_apply_pair, ↓reduceIte] at h
+                    obtain rfl := Library.ok_inj h
+                    exact .ended probe hto
+                  | false =>
+                    simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, settle_eq, bind_ok] at h
+                    obtain rfl := Library.ok_inj h
+                    exact .owed probe hto
+              | false =>
+                simp only [probes, Bool.false_eq_true, ↓reduceIte] at h
+                obtain ⟨waits, hwaits, h⟩ := Library.bind_ok_inv h
+                obtain ⟨hunsent⟩ := (waits_effect iR iM eR eM _ _).mp hwaits
+                rename_i unsent
+                obtain ⟨⟨st, syn⟩, hstStep, h⟩ := Library.bind_ok_inv h
+                have hstEq := Result.ok_injective (hstStep.symm.trans (state_step_eq self2))
+                obtain ⟨rfl, rfl⟩ := Prod.mk.inj hstEq
+                simp only [uncurry_apply_pair] at h
+                obtain ⟨persistAt, hpStep, h⟩ := Library.bind_ok_inv h
+                have hpEq := Result.ok_injective
+                  (hpStep.symm.trans (persist_step_eq self2 true unsent))
+                subst hpEq
+                obtain ⟨settled, hsettle, hret⟩ := Library.bind_ok_inv h
+                have hout := Library.ok_inj hret
+                subst hout
+                exact .persist_due hack hpersist probes hunsent hsettle
           exact .timers htw wake hfw hidle retransRun tailRun
     · have noWake := Bool.eq_false_of_not_eq_true wake
       have gate := noWake
@@ -546,18 +599,52 @@ theorem tick_of_run {self : conn.Conn B E} {now : U64} {out : conn.Conn B E}
       rw [hrefresh, bind_ok, hto, bind_ok]
     all_goals
       match htail_run with
-      | .mk (ackDue := ackDue) (persistDue := persistDue) (unsent := unsent) (ack_due_ok := hack)
-          (persist_due_ok := hpersist) (unsent_ok := hunsent) (settle_ok := hsettle) =>
+      | .not_due (ack_due_ok := hack) (persist_not_due := hpersist) (settle_ok := hsettle) =>
         rw [hack, bind_ok]
         rw [ack_step_eq, bind_ok]
         simp only [uncurry_apply_pair]
         rw [hpersist, bind_ok]
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        rw [hsettle, bind_ok]
+      | .probing (ack_due_ok := hack) (persist_due := hpersist) (probes := probes) (tail := tail) =>
+        rw [hack, bind_ok]
+        rw [ack_step_eq, bind_ok]
+        simp only [uncurry_apply_pair]
+        rw [hpersist, bind_ok]
+        simp only [↓reduceIte]
+        rw [probing_eq, bind_ok]
+        simp only [probes, ↓reduceIte]
+        rw [probe_at_eq, bind_ok, TcpLayerTier1.seq_reached_eq, bind_ok, ← probeDue_of_probing probes]
+        cases tail with
+        | early _ early =>
+          simp only [early, Bool.false_eq_true, ↓reduceIte, settle_eq, bind_ok]
+          rfl
+        | ended probe timeout =>
+          have timeout := (probe_timeout_timed iR iM eR eM probes now _ _).mpr timeout
+          simp only [probe, ↓reduceIte]
+          rw [timeout, bind_ok]
+          simp only [uncurry_apply_pair, ↓reduceIte]
+        | owed probe timeout =>
+          have timeout := (probe_timeout_timed iR iM eR eM probes now _ _).mpr timeout
+          simp only [probe, ↓reduceIte]
+          rw [timeout, bind_ok]
+          simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, settle_eq, bind_ok]
+          rfl
+      | .persist_due (unsent := unsent) (ack_due_ok := hack) (persist_due := hpersist)
+          (no_probe := probes) (unsent_ok := hunsent) (settle_ok := hsettle) =>
+        rw [hack, bind_ok]
+        rw [ack_step_eq, bind_ok]
+        simp only [uncurry_apply_pair]
+        rw [hpersist, bind_ok]
+        simp only [↓reduceIte]
+        rw [probing_eq, bind_ok]
+        simp only [probes, Bool.false_eq_true, ↓reduceIte]
         rw [waits_of_unsent iR iM eR eM hunsent, bind_ok]
         apply Library.bind_eq_ok.mpr
         refine ⟨(_, _), state_step_eq _, ?_⟩
         simp only [uncurry_apply_pair]
         apply Library.bind_eq_ok.mpr
-        refine ⟨_, persist_step_eq _ persistDue unsent, ?_⟩
+        refine ⟨_, persist_step_eq _ true unsent, ?_⟩
         apply Library.bind_eq_ok.mpr
         exact ⟨_, hsettle, rfl⟩
 

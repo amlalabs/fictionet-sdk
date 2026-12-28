@@ -112,7 +112,7 @@ theorem TimerFrom.set {P : List (Entry Msg) → Entry Msg → Prop} {before es :
 
 /-- The first segment is put off at the time of an entry: its stall begins, and without a hold its timer. Under a
 hold the timer is one of the old log. -/
-theorem TimerStart.put_off {e : Entry Msg}
+theorem TimerStart.starts {e : Entry Msg}
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [e])
     (is_ : startsUna row' inc (entries inc.log) e) (noSample : e.isRtt = false)
     (rto : (row'.rtt.rto.val : Rat) ≤

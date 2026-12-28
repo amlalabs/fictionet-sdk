@@ -5,6 +5,7 @@ import TcpLayer.Effect.Conn.EnterTimeWait
 import TcpLayer.Effect.Output.TickWaiter
 import TcpLayer.Effect.Ring.Clear
 import TcpLayer.Inv.TopInv.HoldLater
+import TcpLayer.Inv.TopInv.RowDefs.R2Blocked
 import TcpLayer.Lemmas.Timers.Waited
 
 /-! # What an arriving segment does to the retransmission timer (`TimerStep`)
@@ -38,8 +39,9 @@ variable {B E : Type}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
 /-- What `TimerStep` reads of a row: `due` is one RTO after its clock, `count` the timeouts since the last ACK,
-`unaSince` and `retrySince` the origins of its two waits, `live` that no end has closed it, `waits` that text or a FIN
-is still to go. -/
+`unaSince` and `retrySince` the origins of its two waits, `probe` the time between two probes of a closed window, `owed` whether one is owed, `live` that no end has closed it,
+`opens` that it is in SYN-SENT, `waits` that text or a FIN is still to go, `stopped` that R2 stops the probe that is due
+at a time. -/
 structure TimerView where
   now : U64
   stamps : U64
@@ -58,12 +60,16 @@ structure TimerView where
   unaSince : U64
   retrySince : U64
   persist : U64
+  probe : U64
+  owed : conn.Probe
   rto : U64
   hold : Bool
   owes : Bool
   mark : Nat
   live : Prop
+  opens : Prop
   waits : Prop
+  stopped : U64 → Prop
 
 /-- The row is past LISTEN and has neither closed nor come to TIME-WAIT. -/
 def Live (state : conn.State) : Prop := state ≠ .Closed ∧ state ≠ .Listen ∧ state ≠ .TimeWait
@@ -86,12 +92,16 @@ abbrev timerView (row : conn.Conn B E) : TimerView where
   unaSince := row.retrans.una_since
   retrySince := row.retrans.retry_since
   persist := row.timers.persist
+  probe := row.retrans.probe_ms
+  owed := row.retrans.probe_owed
   rto := rtoMs row
   hold := row.ecn.timer_hold
   owes := row.owes
   mark := deferralMark row.cold_mask
   live := Live row.state
+  opens := row.state = .SynSent
   waits := waitsWith row (unsentOf row) = true
+  stopped := TcpLayerTopInv.ProbeStopped row
 
 /-- SND.NXT is back at SND.UNA with octets outstanding, no octet past SND.UNA counts as retransmitted, and the octet that
 goes into a closed window is owed (`TcpLayerTopInv.ProbeOwed`). -/
@@ -111,7 +121,8 @@ theorem TimerView.Settled.of_same {next row : TimerView} (settled : row.Settled)
   rw [persist, now, max, una, waits]
   exact settled
 
-/-- What a step of the receive path leaves of the send side: see the head of the file. -/
+/-- What a step of the receive path leaves of the send side: see the head of the file. In SYN-SENT no step
+starts the persist timer. -/
 structure TimerView.Runs (next row : TimerView) : Prop where
   now : next.now = row.now
   stamps : next.stamps = row.stamps
@@ -123,14 +134,15 @@ structure TimerView.Runs (next row : TimerView) : Prop where
     next.due.val ≤ next.timer.val ∨ (next.timer = row.timer ∧ next.due = row.due)
   since : next.unaSince = row.unaSince ∨ next.unaSince = row.now
   settled : row.Settled → next.Settled
+  opens : next.una = row.una → row.una = row.iss → next.opens →
+    row.opens ∧ (next.persist = row.persist ∨ next.persist = seq.FAR)
 
-/-- What waits keeps waiting: a first segment stays put off, the row owes no less and is marked as before, its persist
-timer runs out no later, and the hold of an ECN-Echo ends no earlier. An empty send buffer stays empty. -/
+/-- What waits keeps waiting: a first segment stays put off, the row owes no less and is marked as before, and the hold
+of an ECN-Echo ends no earlier. An empty send buffer stays empty. -/
 structure TimerView.WaitKept (next row : TimerView) : Prop where
   live : row.live
-  waits : next.waits → row.waits
+  waits : next.waits ↔ row.waits
   owes : row.owes = true → next.owes = true
-  persist : next.persist.val ≤ row.persist.val
   hold : row.hold = true → next.hold = true ∧ row.timer.val ≤ next.timer.val
   rto : next.rto = row.rto
   handoff : next.handoff = row.handoff
@@ -150,21 +162,49 @@ structure TimerView.Core (next row : TimerView) : Prop extends next.Runs row whe
 def TimerView.Still (next row : TimerView) : Prop :=
   next.window = row.window ∧ next.unaSince = row.unaSince ∧ next.retrySince = row.retrySince
 
-/-- A step that takes no window. -/
+/-- At `at_` one RTO from now is over, for the first probe of what waits. -/
+def TimerView.Starts (row : TimerView) (at_ : U64) : Prop :=
+  row.waits ∧ row.probe = 0#u64 ∧ at_ = core.num.U64.saturating_add row.now row.rto
+
+/-- The probes of a closed window go on as they were. The persist timer runs out no later, and moves behind a closed
+window only as the wait for the first probe starts. -/
+structure TimerView.Persists (next row : TimerView) : Prop where
+  probe : next.probe = row.probe
+  owed : next.owed = row.owed
+  le : next.persist.val ≤ row.persist.val
+  starts : row.iss.val < row.una.val → next.window = 0#u64 → next.persist = row.persist ∨ row.Starts next.persist
+
+/-- With nothing in flight the window has closed: the time of SND.UNA is now, and no timer of an earlier wait runs. -/
+structure TimerView.Closes (next row : TimerView) : Prop where
+  since : next.unaSince = row.now
+  probe : next.probe = row.probe
+  owed : next.owed = row.owed
+  starts : next.persist = seq.FAR ∨ next.Starts next.persist
+
+/-- A step that acknowledges nothing new and takes no window. -/
 structure TimerView.Kept (next row : TimerView) : Prop extends next.Core row where
-  still : next.una = row.una → next.Still row
+  stay : next.una = row.una
+  still : next.Still row
+  lives : next.live → row.live
+  persists : next.live → next.Persists row
+  stopped : next.live → ∀ clock, row.stopped clock → next.stopped clock := by exact fun _ _ => id
 
 /-- A step that may take a window: with nothing in flight the time of SND.UNA moves as the window closes, and the origin
-of a retry only while the window is or was closed. -/
+of a retry only while the window is or was closed. The persist timer runs on while the window neither opens nor
+closes. A flight that ends at a closed window, and a window that closes, start a new wait (`closes`). -/
 structure TimerView.Acked (next row : TimerView) : Prop extends next.Core row where
   origins : next.una = row.una → row.iss.val < row.una.val → row.una = row.max →
     ((next.window = 0#u64 ↔ row.window = 0#u64) → next.unaSince = row.unaSince) ∧
       (row.window ≠ 0#u64 → next.window ≠ 0#u64 → next.retrySince = row.retrySince)
+  persists : next.una = row.una → row.iss.val < row.una.val → next.live → (next.window = 0#u64 ↔ row.window = 0#u64) →
+    next.Persists row
+  closes : next.live → next.iss.val < next.una.val → next.max = next.una → next.window = 0#u64 →
+    row.una.val < next.una.val ∨ row.window ≠ 0#u64 → (row.una = row.iss → row.opens → row.persist = seq.FAR) → next.Closes row
 
-/-- An arrival: when it took a window, the row owes what waits. -/
+/-- An arrival: when it took a window, the row owes what waits. Else a probe that R2 stops stays stopped. -/
 structure TimerView.Step (next row : TimerView) : Prop extends next.Acked row where
   owed : next.una = row.una → row.iss.val < row.una.val → next.live →
-    next.Still row ∨ (next.waits → next.owes = true)
+    (next.Still row ∧ ∀ clock, row.stopped clock → next.stopped clock) ∨ (next.waits → next.owes = true)
 
 /-- The step from `row` to `next` is one inside the receive path. -/
 abbrev TimerRuns (next row : conn.Conn B E) : Prop := (timerView next).Runs (timerView row)
@@ -191,6 +231,13 @@ theorem Runs.trans (second : last.Runs next) (first : next.Runs row) : last.Runs
   handoff := first.handoff ∘ second.handoff
   since := second.since.elim (fun same => first.since.imp same.trans same.trans) fun now => .inr (now.trans first.now)
   settled := second.settled ∘ first.settled
+  opens whole syn opens := by
+    have older := first.una
+    have newer := second.una
+    have whole := congrArg UScalar.val whole
+    have early : next.una = row.una := UScalar.eq_of_val_eq (by omega)
+    obtain ⟨before, persist⟩ := second.opens (UScalar.eq_of_val_eq (by omega)) (early.trans (syn.trans first.iss.symm)) opens
+    exact (first.opens early syn before).imp_right fun old => persist.elim (fun same => old.imp same.trans same.trans) .inr
   timer runs := by
     have older := first.una
     have newer := second.una
@@ -206,9 +253,8 @@ theorem Runs.trans (second : last.Runs next) (first : next.Runs row) : last.Runs
 
 theorem WaitKept.trans (second : last.WaitKept next) (first : next.WaitKept row) : last.WaitKept row where
   live := first.live
-  waits := first.waits ∘ second.waits
+  waits := second.waits.trans first.waits
   owes := second.owes ∘ first.owes
-  persist := second.persist.trans first.persist
   hold on := ⟨(second.hold (first.hold on).1).1, (first.hold on).2.trans (second.hold (first.hold on).1).2⟩
   rto := second.rto.trans first.rto
   handoff := second.handoff.trans first.handoff
@@ -249,48 +295,103 @@ theorem Core.trans (second : last.Core next) (first : next.Core row) : last.Core
     exact (second.retry later (past first.toRuns early acked)).elim (fun same => (first.retry early acked).imp same.trans same.trans)
       fun now => .inr (now.trans first.now)
 
+theorem starts_iff {at_ : U64} (now : next.now = row.now) (probe : next.probe = row.probe) (waits : next.waits ↔ row.waits)
+    (rto : next.rto = row.rto) : next.Starts at_ ↔ row.Starts at_ := by
+  unfold Starts
+  rw [now, probe, waits, rto]
+
+theorem Persists.of_eq (probe : next.probe = row.probe := by rfl) (owed : next.owed = row.owed := by rfl)
+    (persist : next.persist = row.persist := by rfl) : next.Persists row :=
+  ⟨probe, owed, (congrArg UScalar.val persist).le, fun _ _ => .inl persist⟩
+
+theorem Persists.trans (second : last.Persists next) (first : next.Persists row) (core : next.Core row)
+    (stay : next.una = row.una) (live : next.live) (shut : last.window = 0#u64 → next.window = 0#u64) :
+    last.Persists row where
+  probe := second.probe.trans first.probe
+  owed := second.owed.trans first.owed
+  le := second.le.trans first.le
+  starts acked zero :=
+    have kept := core.kept stay acked live
+    (second.starts (past core.toRuns stay acked) zero).elim (fun same => same ▸ first.starts acked (shut zero))
+      (.inr ∘ (starts_iff core.now first.probe kept.waits kept.rto).mp)
+
 theorem Kept.trans (second : last.Kept next) (first : next.Kept row) : last.Kept row where
   toCore := second.toCore.trans first.toCore
-  still whole := by
-    obtain ⟨later, early⟩ := same second.toRuns first.toRuns whole
-    exact (second.still later).trans (first.still early)
+  stay := second.stay.trans first.stay
+  still := second.still.trans first.still
+  lives := first.lives ∘ second.lives
+  persists live := (second.persists live).trans (first.persists (second.lives live)) first.toCore first.stay
+    (second.lives live) second.still.1.symm.trans
+  stopped live clock := second.stopped live clock ∘ first.stopped (second.lives live) clock
 
-theorem Kept.toAcked (kept : next.Kept row) : next.Acked row :=
-  ⟨kept.toCore, fun still _ _ => ⟨fun _ => (kept.still still).2.1, fun _ _ => (kept.still still).2.2⟩⟩
+theorem Kept.toAcked (kept : next.Kept row) : next.Acked row where
+  toCore := kept.toCore
+  origins _ _ _ := ⟨fun _ => kept.still.2.1, fun _ _ => kept.still.2.2⟩
+  persists _ _ live _ := kept.persists live
+  closes _ _ _ zero new _ := absurd new (not_or.mpr
+    ⟨(congrArg UScalar.val kept.stay).le.not_gt, not_not.mpr (kept.still.1.symm.trans zero)⟩)
 
-theorem Kept.toStep (kept : next.Kept row) : next.Step row := ⟨kept.toAcked, fun still _ _ => .inl (kept.still still)⟩
+theorem Kept.toStep (kept : next.Kept row) : next.Step row := ⟨kept.toAcked, fun _ _ live => .inl ⟨kept.still, kept.stopped live⟩⟩
 
 /-- A step that takes no window, after one that may. -/
 theorem Kept.acked (second : last.Kept next) (first : next.Acked row) : last.Acked row where
   toCore := second.toCore.trans first.toCore
   origins whole acked idle := by
-    obtain ⟨later, early⟩ := same second.toRuns first.toRuns whole
-    obtain ⟨window, unaSince, retrySince⟩ := second.still later
+    obtain ⟨window, unaSince, retrySince⟩ := second.still
     rw [window, unaSince, retrySince]
-    exact first.origins early acked idle
+    exact first.origins (second.stay.symm.trans whole) acked idle
+  persists whole acked live window := by
+    have early := second.stay.symm.trans whole
+    rw [second.still.1] at window
+    exact (second.persists live).trans (first.persists early acked (second.lives live) window) first.toCore early
+      (second.lives live) second.still.1.symm.trans
+  closes live acked idle zero new syn := by
+    have kept := second.persists live
+    have acked : next.iss.val < next.una.val := by rwa [second.iss, second.stay] at acked
+    have old := first.closes (second.lives live) acked (second.max.symm.trans (idle.trans second.stay))
+      (second.still.1.symm.trans zero) (by rwa [second.stay] at new) syn
+    refine ⟨second.still.2.1.trans old.since, kept.probe.trans old.probe, kept.owed.trans old.owed, ?_⟩
+    have same := second.kept second.stay acked live
+    rw [starts_iff second.now kept.probe same.waits same.rto]
+    exact (kept.starts acked zero).elim (fun same => same ▸ old.starts) .inr
 
-/-- A step that takes no window, before one that may. -/
-theorem Acked.after (second : last.Acked next) (first : next.Kept row) : last.Acked row where
+/-- A step that takes no window, before one that may take it and acknowledges nothing new. -/
+theorem Acked.after (second : last.Acked next) (first : next.Kept row) (stay : last.una = next.una) : last.Acked row where
   toCore := second.toCore.trans first.toCore
-  origins whole acked idle := by
-    obtain ⟨later, early⟩ := same second.toRuns first.toRuns whole
-    obtain ⟨window, unaSince, retrySince⟩ := first.still early
+  origins _ acked idle := by
+    obtain ⟨window, unaSince, retrySince⟩ := first.still
     rw [← window, ← unaSince, ← retrySince]
-    exact second.origins later (past first.toRuns early acked) (early.trans (idle.trans first.max.symm))
+    exact second.origins stay (past first.toRuns first.stay acked) (first.stay.trans (idle.trans first.max.symm))
+  persists _ acked live window := by
+    have acked' := past first.toRuns first.stay acked
+    have before := (second.kept stay acked' live).live
+    rw [← first.still.1] at window
+    exact (second.persists stay acked' live window).trans (first.persists before) first.toCore first.stay before window.mp
+  closes live acked idle zero new _ := by
+    have acked' : next.iss.val < next.una.val := by rwa [second.iss, stay] at acked
+    have kept := first.persists (second.kept stay acked' live).live
+    have new := new.resolve_left (congrArg UScalar.val (stay.trans first.stay)).le.not_gt
+    have closes := second.closes live acked idle zero (.inr (first.still.1.trans_ne new)) fun syn =>
+      absurd (congrArg UScalar.val syn) acked'.ne'
+    exact ⟨closes.since.trans first.now, closes.probe.trans kept.probe, closes.owed.trans kept.owed, closes.starts⟩
 
 /-- A step that takes no window, after an arrival. -/
 theorem Kept.step (second : last.Kept next) (first : next.Step row) : last.Step row where
   toAcked := second.acked first.toAcked
   owed whole acked live := by
-    obtain ⟨later, early⟩ := same second.toRuns first.toRuns whole
-    have kept := second.kept later (past first.toRuns early acked) live
-    exact (first.owed early acked kept.live).imp (second.still later).trans fun owed => kept.owes ∘ owed ∘ kept.waits
+    have early := second.stay.symm.trans whole
+    have kept := second.kept second.stay (past first.toRuns early acked) live
+    exact (first.owed early acked (second.lives live)).imp
+      (fun ⟨same, stops⟩ => ⟨second.still.trans same, fun clock => second.stopped live clock ∘ stops clock⟩) fun owed => kept.owes ∘ owed ∘ kept.waits.mp
 
 /-- SND.UNA moved. -/
-theorem Kept.of_moved (runs : next.Runs row) (moved : row.una.val < next.una.val) (since : next.unaSince = row.now) :
-    next.Kept row :=
+theorem Step.of_moved (runs : next.Runs row) (moved : row.una.val < next.una.val) (since : next.unaSince = row.now)
+    (closes : next.live → next.iss.val < next.una.val → next.max = next.una → next.window = 0#u64 →
+      (row.una = row.iss → row.opens → row.persist = seq.FAR) →
+      next.Closes row) : next.Step row :=
   have not_ {P : Prop} (same : next.una = row.una) : P := absurd (congrArg UScalar.val same).symm moved.ne
-  ⟨⟨runs, not_, fun _ => since, fun same => not_ same, fun same => not_ same⟩, not_⟩
+  ⟨⟨⟨runs, not_, fun _ => since, fun same => not_ same, fun same => not_ same⟩, fun same => not_ same,
+    fun same => not_ same, fun live acked idle zero _ => closes live acked idle zero⟩, fun same => not_ same⟩
 
 end TimerView
 
@@ -323,10 +424,12 @@ theorem TimerKept.of_ended {next row : conn.Conn B E} (stopped : next.timers.ret
     (retry_since : next.retrans.retry_since = row.retrans.retry_since := by rfl) : TimerKept next row :=
   ⟨⟨⟨now, stamps, max, iss, (congrArg UScalar.val una).ge, handoff,
       fun _ => .inl (stopped.1.symm ▸ TcpLayerTopInv.le_far _ : _ ≤ next.timers.retransmit.val), .inl una_since,
-      fun _ finite => absurd stopped.2 finite⟩,
+      fun _ finite => absurd stopped.2 finite,
+      fun _ _ (opens : next.state = .SynSent) => absurd (opens ▸ ⟨nofun, nofun, nofun⟩) ended⟩,
     fun _ => back, fun moved => absurd (congrArg UScalar.val una).symm moved.ne, fun _ _ live => absurd live ended,
     fun _ _ => .inl retry_since⟩,
-    fun _ => ⟨window, una_since, retry_since⟩⟩
+    una, ⟨window, una_since, retry_since⟩, fun live => absurd live ended, fun live => absurd live ended,
+    fun live => absurd live ended⟩
 
 /-- While our SYN is not acknowledged no text waits. -/
 theorem TimerStep.of_syn {next row : conn.Conn B E} (runs : TimerRuns next row) (syn : row.send.una = row.send.iss)
@@ -335,11 +438,13 @@ theorem TimerStep.of_syn {next row : conn.Conn B E} (runs : TimerRuns next row) 
   have not_ {P : Prop} (past : row.send.iss.val < row.send.una.val) : P :=
     absurd (congrArg UScalar.val syn).symm past.ne
   ⟨⟨⟨runs, fun _ => back, fun moved => absurd (congrArg UScalar.val una).symm moved.ne, fun _ past => not_ past,
-    fun _ past => not_ past⟩, fun _ past => not_ past⟩, fun _ past => not_ past⟩
+    fun _ past => not_ past⟩, fun _ past => not_ past, fun _ past => not_ past,
+    fun _ past => absurd (congrArg UScalar.val ((una.trans syn).trans runs.iss.symm)) past.ne'⟩, fun _ past => not_ past⟩
 
 /-- A step that writes nothing `TimerRuns` reads. -/
 macro "timer_runs" : tactic =>
-  `(tactic| exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, id, fun _ => .inr ⟨rfl, rfl⟩, .inl rfl, id⟩)
+  `(tactic| exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, id, fun _ => .inr ⟨rfl, rfl⟩, .inl rfl, id,
+    fun _ _ opens => ⟨opens, .inl rfl⟩⟩)
 
 /-- The step from the row whose clock is set to the arrival's. -/
 theorem TimerStep.at_now {next row : conn.Conn B E} (step : TimerStep next row) :
@@ -349,7 +454,7 @@ theorem TimerStep.at_now {next row : conn.Conn B E} (step : TimerStep next row) 
 
 /-- What waits is as it was, over a step that writes none of it, or makes the row owe a segment. -/
 macro "wait_kept" : tactic => `(tactic|
-  exact fun _ _ live => ⟨live, id, by first | exact id | exact fun _ => rfl, Nat.le_refl _, fun on => ⟨on, Nat.le_refl _⟩, rfl, rfl, rfl, id⟩)
+  exact fun _ _ live => ⟨live, .rfl, by first | exact id | exact fun _ => rfl, fun on => ⟨on, Nat.le_refl _⟩, rfl, rfl, rfl, id⟩)
 
 /-- A step that writes nothing `TimerKept` reads, or owes the first segment again. -/
 macro "timer_row" : tactic => `(tactic| exact ⟨⟨by timer_runs, fun _ => by
@@ -357,42 +462,62 @@ macro "timer_row" : tactic => `(tactic| exact ⟨⟨by timer_runs, fun _ => by
     | exact id
     | exact fun old => ⟨old.1, old.2.1, old.2.2.1, fun _ _ => .inl rfl⟩
     | exact fun old => ⟨old.1, old.2.1, Nat.le_refl _, fun _ _ => .inl rfl⟩,
-  fun moved => absurd moved (Nat.lt_irrefl _), by wait_kept, fun _ _ => .inl rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩)
+  fun moved => absurd moved (Nat.lt_irrefl _), by wait_kept, fun _ _ => .inl rfl⟩, rfl, ⟨rfl, rfl, rfl⟩, id,
+    fun _ => .of_eq, fun _ _ => id⟩)
 
 /-- The row may owe a segment now. -/
 theorem owes_timer (row : conn.Conn B E) (owes : Bool) (more : row.owes = true → owes = true := by exact fun _ => rfl) :
     TimerKept { row with owes := owes } row :=
   ⟨⟨by timer_runs, fun _ => id, fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live =>
-    ⟨live, id, more, Nat.le_refl _, fun on => ⟨on, Nat.le_refl _⟩, rfl, rfl, rfl, id⟩, fun _ _ => .inl rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
+    ⟨live, .rfl, more, fun on => ⟨on, Nat.le_refl _⟩, rfl, rfl, rfl, id⟩, fun _ _ => .inl rfl⟩, rfl, ⟨rfl, rfl, rfl⟩, id,
+    fun _ => .of_eq, fun _ _ => id⟩
 
 /-- The ECN state may change but for its hold. -/
 theorem ecn_timer (row : conn.Conn B E) (ecn : conn.EcnState) (hold : ecn.timer_hold = row.ecn.timer_hold) :
     TimerKept { row with incarnation.ecn := ecn } row :=
   ⟨⟨by timer_runs, fun _ => id, fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live =>
-    ⟨live, id, id, Nat.le_refl _, fun on => ⟨hold.trans on, Nat.le_refl _⟩, rfl, rfl, rfl, id⟩, fun _ _ => .inl rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
+    ⟨live, .rfl, id, fun on => ⟨hold.trans on, Nat.le_refl _⟩, rfl, rfl, rfl, id⟩, fun _ _ => .inl rfl⟩, rfl, ⟨rfl, rfl, rfl⟩, id,
+    fun _ => .of_eq, fun _ _ => id⟩
 
 /-- The step starts with a new state. -/
 theorem TimerKept.of_state {next row : conn.Conn B E} {state : conn.State} (live : Live state → Live row.state)
-    (kept : TimerKept next { row with incarnation.state := state }) : TimerKept next row :=
-  kept.trans ⟨⟨by timer_runs, fun _ => id, fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ at_ =>
-    ⟨live at_, id, id, Nat.le_refl _, fun on => ⟨on, Nat.le_refl _⟩, rfl, rfl, rfl, id⟩, fun _ _ => .inl rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
+    (kept : TimerKept next { row with incarnation.state := state }) (opens : state ≠ .SynSent := by nofun) :
+    TimerKept next row :=
+  kept.trans ⟨⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, id, fun _ => .inr ⟨rfl, rfl⟩, .inl rfl, id, fun _ _ is => absurd is opens⟩, fun _ => id, fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ at_ =>
+    ⟨live at_, .rfl, id, fun on => ⟨on, Nat.le_refl _⟩, rfl, rfl, rfl, id⟩, fun _ _ => .inl rfl⟩, rfl, ⟨rfl, rfl, rfl⟩, live,
+    fun _ => .of_eq, fun _ _ => id⟩
+
+/-- Behind a closed window `start_wait` starts the persist timer one RTO from now, or leaves it. -/
+theorem waitTimers_starts {row : conn.Conn B E} (shut : row.send.window = 0#u64) :
+    (waitTimers row).persist = row.timers.persist ∨ (timerView row).Starts (waitTimers row).persist := by
+  unfold waitTimers
+  split
+  · refine (waitTimersFrom_cases row row.now).imp (congrArg conn.Timers.persist) fun ⟨_, unprobed, _, _, waits, _, moved⟩ =>
+      ⟨waits, unprobed, ?_⟩
+    have shut : row.incarnation.send.window = 0#u64 := shut
+    rw [moved]
+    simp [persistFrom, persistMsOf, shut]
+  · exact .inl rfl
 
 /-- `start_wait` moves the persist timer to an earlier time. -/
 theorem waitedRow_timer (row : conn.Conn B E) : TimerKept (waitedRow row) row := by
   have waited := TcpLayerTopInv.TimersWaited.of_waited row
   exact ⟨⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, id, fun _ => .inr ⟨waited.retransmit, rfl⟩, .inl rfl,
-      fun settled => settled_iff.mpr (settled_iff.mp settled).waited⟩, fun _ => id,
+      fun settled => settled_iff.mpr (settled_iff.mp settled).waited,
+      fun _ syn opens => ⟨opens, .inl (waited.persist.of_syn syn)⟩⟩, fun _ => id,
     fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live =>
-      ⟨live, id, id, waited.persist.le, fun on => ⟨on, (congrArg UScalar.val waited.retransmit).ge⟩, rfl, rfl, rfl, id⟩,
+      ⟨live, .rfl, id, fun on => ⟨on, (congrArg UScalar.val waited.retransmit).ge⟩, rfl, rfl, rfl, id⟩,
     fun _ _ => .inl rfl⟩,
-    fun _ => ⟨rfl, rfl, rfl⟩⟩
+    rfl, ⟨rfl, rfl, rfl⟩, id, fun _ => ⟨rfl, rfl, waited.persist.le, fun _ shut => waitTimers_starts (row := row) shut⟩,
+    fun _ _ => id⟩
 
 /-- The cold mask may change but for the mark of a row that the layer below put off. -/
 theorem cold_mask_timer (row : conn.Conn B E) (mask : U8) (mark : deferralMark mask = deferralMark row.cold_mask) :
     TimerKept { row with incarnation.cold_mask := mask } row :=
   ⟨⟨by timer_runs, fun _ => id, fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live =>
-    ⟨live, id, id, Nat.le_refl _, fun on => ⟨on, Nat.le_refl _⟩, rfl, rfl, mark, id⟩, fun _ _ => .inl rfl⟩,
-    fun _ => ⟨rfl, rfl, rfl⟩⟩
+    ⟨live, .rfl, id, fun on => ⟨on, Nat.le_refl _⟩, rfl, rfl, mark, id⟩, fun _ _ => .inl rfl⟩,
+    rfl, ⟨rfl, rfl, rfl⟩, id,
+    fun _ => .of_eq, fun _ _ => id⟩
 
 theorem refresh_cold_mask_timer {row next : conn.Conn B E}
     (run : conn.Conn.refresh_cold_mask iR iM eR eM row = ok next) : TimerKept next row := by

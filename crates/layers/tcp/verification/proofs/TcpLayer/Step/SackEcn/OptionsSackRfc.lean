@@ -246,7 +246,7 @@ theorem retransmit_timeout_clears_sack_rfc
     obtain ⟨state, sacked, -, -, -, karn, ecn, resend, send, congestion, -⟩ :=
       TcpLayerRtoOutcomes.backoff_frame iR iM eR eM _ c' now _ backoff
     exact Or.inr (Or.inr ⟨waiting, state, sacked, karn, ecn, resend, send, congestion⟩)
-  | retransmit clear _ _ _ sackedClear _ _ cut refresh _ _ _ rearm =>
+  | retransmit clear _ _ _ sackedClear _ cut refresh _ _ _ rearm =>
     obtain rfl := Library.ok_inj
       (clear.symm.trans (conn.Conn.clear_limited_transmit_eq iR iM eR eM
         (TcpLayerRetransmitTimeout.retransmitCancelled c)))
@@ -268,12 +268,6 @@ theorem retransmit_timeout_clears_sack_rfc
          rfl
        · intro notProbe agreedOn
          cases cut with
-         | probe probing _ =>
-           exfalso
-           apply notProbe
-           simp only [TcpLayerRetransmitTimeout.probeOnly, TcpLayerRetransmitTimeout.zeroWindow,
-             Bool.and_eq_true, decide_eq_true_eq] at probing
-           exact probing.1
          | reno =>
            refine ⟨?_, rfl⟩
            show TcpLayerRetransmitTimeout.cwrOwed _ = true

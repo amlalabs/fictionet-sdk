@@ -91,12 +91,9 @@ def KarnUnsampled {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop 
   SYN origin exactly while our SYN is unacknowledged after that prefix.
 * `idle_probe_sync`: while a hand-off waits, the deferred origin's probe clock
   is the native `probe_since` in the zero-window regime (`seq.FAR` read as no
-  clock) and none outside it, or the origin started at the clock's last value
-  (`seq.FAR`): then the native retransmission deadline saturated to `seq.FAR`
-  (`now.saturating_add`), so no timer can read the clock.
-* `idle_probe_far`: with nothing outstanding, a zero window and no hand-off
-  pending, or with our SYN unacknowledged, the probe clock is off
-  (`IdleProbeFar`). -/
+  clock) and none outside it.
+* `idle_probe_far`: with nothing outstanding and our SYN unacknowledged, the
+  probe clock is off (`IdleProbeFar`). -/
 structure DeferredOriginRowInv {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   unheld_deferred :
     row.state ≠ .Closed → row.state ≠ .Listen → row.state ≠ .TimeWait →
@@ -116,11 +113,9 @@ structure DeferredOriginRowInv {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc
     HasFourTuple row.state → row.send.una = row.send.max →
     row.retrans.first_handoff = .Deferred →
     ∀ o, deferredRtoOrigin inc.agreed (entries inc.log) = some o →
-      o.probe = (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 then
+      o.probe = if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 then
         if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val
-        else none) ∨
-      (o.probe = some seq.FAR.val ∧ row.retrans.probe_since = seq.FAR ∧
-        row.timers.retransmit = seq.FAR)
+        else none
   idle_probe_far : IdleProbeFar row
 
 /-- The record carries over to a row and log that keep every part it reads. -/
@@ -496,6 +491,7 @@ theorem deferredRtoOrigin_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : E
   refine fold_snoc_quiet _ _ tr e q (fun acc hs hr => ?_)
   obtain ⟨hw, _, hd, _⟩ := q
   cases e with
+  | sent x m => exact absurd rfl (hs x m)
   | received x m => exact absurd rfl (hr x m)
   | lowerDeferred t y s => exact absurd rfl (hd t y s)
   | wire w =>

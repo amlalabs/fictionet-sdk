@@ -22,6 +22,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.General.Proc.Evs
 import TcpLayer.Lemmas.Data.RelOnTime
+import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Frame.SendsCovered
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Recoverable.Host.Lists
@@ -83,8 +84,9 @@ theorem rowMatchesInc_owes {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} (ow : Bool)
     (h : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
     RowMatchesInc deviceMtu lwB lwE l nm { row with owes := ow } inc := by
-  cases h
-  constructor <;> assumption
+  refine TcpLayerTopFrame.rowMatchesInc_row_frame (fun _ p _ => ?_) h
+  have same := p.same_refl row
+  cases p <;> exact same
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -392,7 +394,8 @@ theorem rowsInv_after_handoff
       row'.reopen = row.reopen)
     (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff)))
     (way : HostOneWay inc.proto (toHostLog evs) := by
-      first | exact Or.inl rfl | assumption) :
+      first | exact Or.inl rfl | assumption)
+    (grows : TimerRunsWhileKept cs' l → TimerRunsWhileKept cs' (l ++ evs) := by first | exact (·.append) | assumption) :
     RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) := by
   have hreop_clean' : ∀ nm0 ∈ names (toHostLog (l ++ evs)), ∀ inc0 ∈ cs' nm0,
       ∀ y m0, (inc0.start = .reopened ∧
@@ -542,6 +545,7 @@ theorem rowsInv_after_handoff
     (sends := TcpLayerTopFrameSends.sendsCovered_step hRows.sends_covered hR' H.match0 live
       (fun n => (names_after H n).mp) H.cs_nm H.cs'_nm (fun n ne _ => H.cs'_other n ne) H.agreed_eq
       protoAppend (way.record nm))
+    (kept := grows (hRows.timers_kept.records_key currentFrame))
     (firsts := hRows.first_values.last (fun n => (names_after H n).mp) H.cs_nm H.cs'_nm
       (fun n ne _ => H.cs'_other n ne) fun old => by
         rw [H.agreed_eq, protoAppend]; exact (way.record nm).takesFirst old)
@@ -638,11 +642,12 @@ theorem rowsInv_after
     (stillReopen : row'.state ≠ .Closed → row'.reopen = row.reopen)
     (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff)))
     (way : HostOneWay inc.proto (toHostLog evs) := by
-      first | exact Or.inl rfl | assumption) :
+      first | exact Or.inl rfl | assumption)
+    (grows : TimerRunsWhileKept cs' l → TimerRunsWhileKept cs' (l ++ evs) := by first | exact (·.append) | assumption) :
     RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) :=
   rowsInv_after_handoff H hR hRows hR' hclk' C P live
     (fun rowLive _ => congrArg conn.ReopenState.from_tw (stillReopen rowLive))
-    (fun rowLive _ => stillReopen rowLive) ordinary way
+    (fun rowLive _ => stillReopen rowLive) ordinary way grows
 
 /-- `ChangedRows` for a row that changes only its clock `now` (forward) and `owes`:
 every slot clause reads neither or holds for a later clock, the record's earlier

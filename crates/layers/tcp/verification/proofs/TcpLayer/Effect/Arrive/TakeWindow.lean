@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.flight_Flight_has_retry
 import Library
 import TcpLayer.Effect.Output.StartWait
+import TcpLayer.Effect.Conn.TimersSettle
 import FictionetLayerTcp.Groups.arrive_Conn_take_window
 import FictionetLayerTcp.Groups.arrive_Conn_record_window
 
@@ -18,8 +19,9 @@ an older window in place, so `take_window` shrinks the prior send window
   runs `alive.Conn.zwp_acked`.
 - Otherwise, writes `send.window := shrunk` and returns the connection.
 
-A window that closes with nothing unacknowledged restarts `una_since` (`closedSince`), and the row then goes
-through `Conn::start_wait` at its own time.
+A window that is closed with nothing unacknowledged, where one of the two is new, restarts `una_since` and stops the
+persist timer (`closedSince`),
+and the row then goes through `Conn::start_wait` at its own time.
 
 `take_window_effect` states a run as `TakeWindowRun`: the window part
 (`WindowTakenRun`), then `closedSince` and `waitedRow`. This is the only file
@@ -73,47 +75,56 @@ inductive WindowTakenRun (self : conn.Conn B E) (position una ack window : U64) 
       (nonzero : shrunk ≠ 0#u64) :
       WindowTakenRun self position una ack window (takeWindowWithWindow self1 shrunk)
 
-/-- The row whose window was taken, with the time of a zero window: when the window of `self` was open,
-the new one is closed and nothing is unacknowledged, `una_since` becomes the row's time. -/
-def closedSince (self taken : conn.Conn B E) : conn.Conn B E :=
+/-- The window of `taken` is closed with nothing unacknowledged. One of the two is new: the window of `self` was open, or
+the acknowledgment moved SND.UNA from `una` to `ack`. -/
+abbrev WindowClosed (una ack : U64) (self taken : conn.Conn B E) : Prop :=
+  (self.incarnation.send.window ≠ 0#u64 ∨ ack ≠ una) ∧ taken.incarnation.send.window = 0#u64 ∧
+    taken.incarnation.send.max = taken.incarnation.send.una
+
+/-- The row whose window was taken, with the time of a zero window: from here on (`WindowClosed`), `una_since` is the row's
+time, and a persist timer set before stops. -/
+def closedSince (una ack : U64) (self taken : conn.Conn B E) : conn.Conn B E :=
   { taken with
     incarnation :=
       { taken.incarnation with
+        timers := if WindowClosed una ack self taken then persistAt taken.incarnation.timers seq.FAR
+          else taken.incarnation.timers
         retrans :=
           { taken.incarnation.retrans with
-            una_since :=
-              if self.incarnation.send.window ≠ 0#u64 ∧ taken.incarnation.send.window = 0#u64 ∧
-                  taken.incarnation.send.max = taken.incarnation.send.una then taken.now
-              else taken.incarnation.retrans.una_since } } }
+            una_since := if WindowClosed una ack self taken then taken.now else taken.incarnation.retrans.una_since } } }
 
-/-- A window that did not close leaves `una_since` as it was. -/
-theorem closedSince_open {self taken : conn.Conn B E}
-    (open_ : self.incarnation.send.window ≠ 0#u64 → taken.incarnation.send.window ≠ 0#u64) :
-    closedSince self taken = taken := by
+/-- A window that did not close leaves the row as it was. -/
+theorem closedSince_of_not {una ack : U64} {self taken : conn.Conn B E} (still : ¬ WindowClosed una ack self taken) :
+    closedSince una ack self taken = taken := by
   unfold closedSince
-  rw [ite_eq_right fun closed => open_ closed.1 closed.2.1]
+  rw [ite_eq_right still, ite_eq_right still]
+
+theorem closedSince_open {una ack : U64} {self taken : conn.Conn B E}
+    (open_ : taken.incarnation.send.window ≠ 0#u64) : closedSince una ack self taken = taken :=
+  closedSince_of_not fun closed => open_ closed.2.1
 
 /-- The last steps of the translated `take_window`: the time of a zero window, then `start_wait`. -/
-private theorem closed_since_wait_eq (self taken : conn.Conn B E) :
+private theorem closed_since_wait_eq (una ack : U64) (self taken : conn.Conn B E) :
     (do
-      let retrans ←
-        if (self.incarnation.send.window != 0#u64) && (taken.incarnation.send.window = 0#u64) &&
-            (taken.incarnation.send.max = taken.incarnation.send.una) then
-          ok { taken.incarnation.retrans with una_since := taken.now }
-        else ok taken.incarnation.retrans
+      let (timers, retrans) ←
+        if ((self.incarnation.send.window != 0#u64) || (ack != una)) && (taken.incarnation.send.window = 0#u64) &&
+            (taken.incarnation.send.max = taken.incarnation.send.una) then do
+          let timers ← conn.Timers.settle { taken.incarnation.timers with persist := seq.FAR }
+          ok (timers, { taken.incarnation.retrans with una_since := taken.now })
+        else ok (taken.incarnation.timers, taken.incarnation.retrans)
       output.Conn.start_wait iR iM eR eM
-        { taken with incarnation := { taken.incarnation with retrans := retrans } }) =
-      ok (waitedRow (closedSince self taken)) := by
-  rw [← apply_ite ok, bind_ok, start_wait_eq]
+        { taken with incarnation := { taken.incarnation with timers := timers, retrans := retrans } }) =
+      ok (waitedRow (closedSince una ack self taken)) := by
+  rw [← start_wait_eq iR iM eR eM]
   unfold closedSince
-  simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq, and_assoc]
-  split <;> rfl
+  simp only [settle_eq, bind_ok, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, decide_eq_true_eq, and_assoc]
+  split <;> (rw [bind_ok]; rfl)
 
 /-- What a run of `arrive.Conn.take_window` produces. -/
 inductive TakeWindowRun (self : conn.Conn B E) (position una ack window : U64) (out : conn.Conn B E) : Prop
   | mk {taken : conn.Conn B E}
       (window_ok : WindowTakenRun iR iM eR eM self position una ack window taken)
-      (wait : out = waitedRow (closedSince self taken)) :
+      (wait : out = waitedRow (closedSince una ack self taken)) :
       TakeWindowRun self position una ack window out
 
 /-- Forward direction of `take_window_effect`. -/
@@ -123,7 +134,7 @@ theorem take_window_to_run {self out : conn.Conn B E} {position una ack window :
   unfold arrive.Conn.take_window at h
   obtain ⟨self1, hupd, h⟩ := Library.bind_ok_inv h
   obtain ⟨taken, htaken, wait⟩ := Library.bind_ok_inv h
-  refine .mk ?_ (Library.ok_inj ((closed_since_wait_eq iR iM eR eM self taken).symm.trans wait)).symm
+  refine .mk ?_ (Library.ok_inj ((closed_since_wait_eq iR iM eR eM una ack self taken).symm.trans wait)).symm
   clear wait h
   by_cases hcond :
       ((self1.incarnation.send.wl1 != position) ||
@@ -154,7 +165,7 @@ theorem take_window_of_run {self out : conn.Conn B E} {position una ack window :
     (run : TakeWindowRun iR iM eR eM self position una ack window out) :
     arrive.Conn.take_window iR iM eR eM self position una ack window = ok out := by
   obtain ⟨window_ok, wait⟩ := run
-  have wait := (closed_since_wait_eq iR iM eR eM self _).trans (congrArg ok wait.symm)
+  have wait := (closed_since_wait_eq iR iM eR eM una ack self _).trans (congrArg ok wait.symm)
   unfold arrive.Conn.take_window
   match window_ok with
   | .matched (self1 := self1) (update_ok := hupd) (wl1_eq := hwl1) (wl2_eq := hwl2) =>

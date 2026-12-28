@@ -106,16 +106,7 @@ theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPr
     have k := hk .newest (by decide)
     simp only [Obs.KeptTo, keptOf] at k
     exact fun hft hlen y hy hle => h hft hlen y (k y hy) hle
-  case probe_at_sync =>
-    have k := hk .probeLatch (by decide)
-    simp only [Obs.KeptTo, keptOf] at k
-    dsimp only [Fld.holds, ProbeAtSync] at h ⊢
-    intro hft hntw
-    obtain ⟨hp1, hp2⟩ := h hft hntw
-    refine ⟨?_, fun hf hl => hp2 hf (k.symm.trans hl)⟩
-    rcases hp1 with h0 | ⟨h1, h2, h3⟩
-    · exact Or.inl h0
-    · exact Or.inr ⟨h1, h2, fun he => ⟨(h3 he).1, k.trans (h3 he).2⟩⟩
+  case window_probe_sync => exact hk .windowProbes (by decide) _ _ _ _ _ _ _ _ _ h
   case live_sync =>
     have k := hk .live (by decide)
     have kc := hk .calls (by decide)

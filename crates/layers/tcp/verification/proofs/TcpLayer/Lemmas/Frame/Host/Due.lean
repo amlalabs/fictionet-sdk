@@ -151,16 +151,6 @@ structure ChangedDue (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn R
     row'.send.una.val < row'.send.max.val →
     row'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row' s'.clock ∨
       row'.state = .Listen
-  zwp_armed : ∀ b, ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
-    TcpProtoSpec.peerAckWindow inc2.agreed inc2.proto = some (b, 0) →
-    0 < row'.send_buffer.len.val →
-    (row'.send.una = row'.send.next →
-      RowReadyOrDeferred row' ∨ row'.timers.persist ≠ seq.FAR ∨
-        (row'.send.una.val < row'.send.max.val ∧ row'.timers.retransmit ≠ seq.FAR) ∨
-        RtoProgressClock row' s'.clock) ∧
-    (row'.send.una.val < row'.send.next.val →
-      RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨
-        RtoProgressClock row' s'.clock)
   window_waits : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     WindowWaits row' inc2.agreed (entries inc2.log)
   fin_queued_progress : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
@@ -342,13 +332,14 @@ theorem changedDue_of_frame {l' : List (CallsEv Msg)} (due : DueInv deviceMtu me
     (counted : row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at := by rfl)
     (since : row'.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since := by rfl)
     (r2 : row'.incarnation.retrans.r2_syn_ms = row.incarnation.retrans.r2_syn_ms := by rfl)
-    (count : row'.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions := by rfl) :
+    (count : row'.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions := by rfl)
+    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff := by rfl) :
     ChangedDue deviceMtu mem laws s' cs' l' at_ row' inc2 := by
   have ready : RowReadyOrDeferred row → RowReadyOrDeferred row' := fun old => old.elim (.inl ∘ owes) deferred
   have progress : RtoProgressClock row s.clock → RtoProgressClock row' s'.clock := fun old =>
     old.of_frame (congrArg UScalar.val rto).ge (hold.trans ·) clock
   have queued : QueuedOutputTimer row s.clock → QueuedOutputTimer row' s'.clock := fun old =>
-    old.of_frame (·.of_eqs persist hold) (congrArg UScalar.val rto).ge clock
+    old.of_frame (·.of_eqs persist hold handoff retransmit) clock
   exact
     { owed_conn_replies := fun active some_ => owedHeld_frame_reads
         (due.owed_conn_replies at_ row inc (was active) (replies ▸ some_)) ready clock replies state (congrArg (·.iss) send)
@@ -378,13 +369,6 @@ theorem changedDue_of_frame {l' : List (CallsEv Msg)} (due : DueInv deviceMtu me
         rw [send] at flight
         rw [retransmit, state]
         exact (due.unacked_retransmit_armed at_ row inc (was active) flight).imp_right (.imp_left progress)
-      zwp_armed := fun edge active shut text => by
-        rw [peerAckWindow_congr sent] at shut
-        rw [buffer] at text
-        rw [send, persist, retransmit]
-        exact (due.zwp_armed at_ row inc edge (was active) shut text).imp
-          (fun idle same => (idle same).imp ready (.imp_right (.imp_right progress)))
-          (fun flight past => (flight past).imp ready (.imp_right progress))
       window_waits := waits
       fin_queued_progress := fun active fin => by
         rw [send] at fin ⊢
@@ -427,7 +411,6 @@ theorem changedDue_of_ready {l' : List (CallsEv Msg)} (ready : RowReadyOrDeferre
   ack_deadline_armed := acks
   unacked_rto_armed := fun t0 active outstanding => ⟨sent t0 active outstanding, .inl ready⟩
   unacked_retransmit_armed := flight
-  zwp_armed := fun _ _ _ _ => ⟨fun _ => .inl ready, fun _ => .inl ready⟩
   window_waits := waits
   fin_queued_progress := fun _ _ => .inl ready
   fin_queued_ready := fun _ _ _ _ _ => .inl ready
@@ -446,7 +429,6 @@ theorem changedDue_of_due {l' : List (CallsEv Msg)} (due : DueInv deviceMtu mem 
   ack_deadline_armed := fun idx rx active => due.ack_deadline_armed at_ row inc idx rx (same active)
   unacked_rto_armed := fun t0 active => due.unacked_rto_armed at_ row inc t0 (same active)
   unacked_retransmit_armed := fun active => due.unacked_retransmit_armed at_ row inc (same active)
-  zwp_armed := fun edge active => due.zwp_armed at_ row inc edge (same active)
   window_waits := fun active => due.window_waits at_ row inc (same active)
   fin_queued_progress := fun active => due.fin_queued_progress at_ row inc (same active)
   fin_queued_ready := fun active => due.fin_queued_ready at_ row inc (same active)
@@ -466,7 +448,6 @@ theorem due_of_changed {l' : List (CallsEv Msg)}
   ack_deadline_armed := fun i row inc idx rx here => (active i row inc here).ack_deadline_armed idx rx here
   unacked_rto_armed := fun i row inc t0 here => (active i row inc here).unacked_rto_armed t0 here
   unacked_retransmit_armed := fun i row inc here => (active i row inc here).unacked_retransmit_armed here
-  zwp_armed := fun i row inc edge here => (active i row inc here).zwp_armed edge here
   window_waits := fun i row inc here => (active i row inc here).window_waits here
   fin_queued_progress := fun i row inc here => (active i row inc here).fin_queued_progress here
   fin_queued_ready := fun i row inc here => (active i row inc here).fin_queued_ready here
@@ -579,9 +560,11 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
     (hsnd : sndState inc2.agreed inc2.proto = sndState inc.agreed inc.proto)
     (hack : NoNewAck inc inc2) (hnow : row.now.val ≤ n'.val) {es : List (Entry Msg)}
     (log : entries inc2.log = entries inc.log ++ es) (quiet : ∀ t, .timerExpired t ∉ es)
-    (waits : WindowWaits { row with now := n', owes := ow } inc2.agreed (entries inc2.log)) :
+    (waits : WindowWaits row inc.agreed (entries inc.log) →
+      WindowWaits { row with now := n', owes := ow } inc2.agreed (entries inc2.log)) :
     ChangedDue deviceMtu mem laws s' cs' (l ++ evs) at_ { row with now := n', owes := ow } inc2 :=
-  changedDue_of_frame hDue H.slot (fun here => active_before H here.2.1) H.clk_le (fun _ _ => List.mem_append_left _) (fun _ => waits)
+  changedDue_of_frame hDue H.slot (fun here => active_before H here.2.1) H.clk_le (fun _ _ => List.mem_append_left _)
+    (fun here => waits (hDue.window_waits at_ row inc (active_before H here.2.1)))
     (fun here => (hDue.resend_kept at_ row inc (active_before H here.2.1)).of_frame (ready_mono how) H.clk_le
       (answered := TcpLayerLetGo.answered_kept log quiet fun _ out => hsnd ▸ out))
     howed hsnd hack how

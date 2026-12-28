@@ -1,5 +1,6 @@
 import FictionetLayerTcp
 import Library
+import TcpLayer.Effect.User.TextHeld
 
 /-! A close returns the refusal or prepares the connection to send its FIN. -/
 
@@ -32,7 +33,7 @@ def closePrepared (row : conn.Conn B E) : Result (conn.Conn B E) :=
       | _ => row)
     let idle ← alive.Conn.idle_on bufferRef bufferMut runsRef runsMut next
     if idle then alive.Conn.arm_idle bufferRef bufferMut runsRef runsMut next else ok next
-  | _ => ok (finQueued row)
+  | _ => ok (rearmedIf (takesOver (finQueued row)) (finQueued row))
 
 def closeMarked (row : conn.Conn B E) (unsent : U64) : conn.Conn B E :=
   if unsent = 0#u64 then
@@ -81,8 +82,7 @@ theorem close_eq (row : conn.Conn B E) :
     | none =>
       by_cases queued : row.send_buffer.len > 0#usize <;>
         cases state : row.incarnation.state <;>
-        simp [state, queued, closePrepared, finQueued]
-
+        simp [state, queued, closePrepared, finQueued, text_held_eq, takesOver, probing, TcpLayerIdleOn.idleOn, waitsWith, finUnsent]
 
 theorem close_effect (row : conn.Conn B E) (answer : core.result.Result Unit user.CallError × conn.Conn B E) :
     user.Conn.close bufferRef bufferMut runsRef runsMut row = ok answer ↔

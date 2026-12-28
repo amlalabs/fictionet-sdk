@@ -45,8 +45,7 @@ import TcpLayer.Lemmas.Timers.Progress.ProgressClause3
 import TcpLayer.Lemmas.Late.UserTimeoutAhead
 import TcpLayer.Lemmas.Timers.Tick.Close.Log
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Shape.TickEcnShape
-import TcpLayer.Lemmas.Timers.Tick.HeldFuture.TickEcnDeferredNotDueStep
-import TcpLayer.Lemmas.Timers.Tick.HeldFuture.TickRowOutHeldFutureWithLast
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.Tick.HeldFuture
 import TcpLayer.Lemmas.Timers.Tick.Host.TickLoopDone
 import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Rel.Calm
@@ -72,7 +71,6 @@ open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   AwaitedFresh SynRecvMaxLe)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
@@ -243,7 +241,7 @@ theorem prepareStepPlus_of_plus_inputs
   obtain ⟨count, counted, _⟩ := rowsP.1.count_ok
   obtain ⟨o, s', es, run, kept, timed, onTime⟩ :=
     prepare_records_of_offers_at_prior_plus now H count counted
-      (fun asked current prior i hAsked currPlus priorAt _ => by
+      (fun asked current prior i hAsked currPlus priorAt putOff _ => by
         obtain ⟨present, back, actual, write⟩ := laws.rows.1 current.rows i
         cases present with
         | none =>
@@ -257,7 +255,7 @@ theorem prepareStepPlus_of_plus_inputs
             (fun _ hmem => nomatch hmem),
             (fun hrec => by simpa only [List.append_nil] using hrec)⟩
         | some row =>
-          exact offer_row_records_at_prior_plus now asked H hAsked currPlus priorAt actual
+          exact offer_row_records_at_prior_plus now asked H hAsked currPlus priorAt putOff actual
             dueOffer idleRestart (fun {_ _ _} now0 {_ _} plus0 slot0 =>
               offerRowPlusInputs_of_residual now0 plus0 slot0))
   refine ⟨o, s', es, run, kept, timed, ?_, ?_⟩
@@ -294,7 +292,7 @@ theorem phaseFourTimersPlus_of_plus_inputs
     (prepareStepPlus_of_plus_inputs tickDeferred idleRestart
       rowEmitResidual timerRowUnsent)
 
-/-! ### Live Phase-4 Producer Bridges (`IdleRestart`, `HeldFuture`, & `MeetsRfc`) -/
+/-! ### Live Phase-4 Producer Bridges (`IdleRestart` & `MeetsRfc`) -/
 
 /-- `IdleRestartReceiptPlus`, from `TcpLayerTopTimersIdleRestart.idleRestartReceipt_plus`. -/
 theorem idleRestartReceiptPlus : IdleRestartReceiptPlus mem laws config key cookieKey deviceMtu := by
@@ -302,44 +300,6 @@ theorem idleRestartReceiptPlus : IdleRestartReceiptPlus mem laws config key cook
     hplan hpos hrun
   exact TcpLayerTopTimersIdleRestart.idleRestartReceipt_plus now hRel hR hPlus hnb hdue hslot hmut
     hclk hplan hpos hrun
-
-/-- Record the pacing expiry without recording a retransmission timeout. -/
-theorem heldFuturePlus :
-    SelectedTickReceiptPlus (mem := mem) laws config key cookieKey deviceMtu
-      (fun row now => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row now ∧
-        ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row now)
-      (some fun es => ∀ nm pair t,
-        TcpLayerTopTimersTickCloseLog.closeEv nm pair (.timerExpired t) ∉ es) := by
-  intro s s' cs l h i r closed rel reads rows notBefore dueBefore present guard tick
-  have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue
-    rows.1 notBefore dueBefore present
-  have four := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl guard.1.1.wake_due)
-  obtain ⟨_, back, read, readMut⟩ := laws.rows.1 s.rows i
-  have mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some r, back) := by
-    obtain ⟨_, _, _, slotRead⟩ := present
-    rw [read] at slotRead; rw [readMut, ok_inj slotRead]
-  obtain ⟨row1, run⟩ := TcpLayerTopTimersTickRelCalm.output_tick_exists
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    s.clock inv four
-  have bumped := (TcpLayerTopTimersTickHost.output_tick_bumped
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    r s.clock).trans run
-  have live := inv.slot_wf.connected
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, last, _, _⟩ :=
-    live four
-  have notTimeWait := TcpLayerTopTimersTickHeldFuture.no_timeWait_of_rowReads_deferred
-    (rows.reads present last) guard.1.2
-  obtain ⟨out, _, kept, atNow, own, timed, ⟨cs', reads', rows', nb', due', other, recStep⟩, -, -, -⟩ :=
-    TcpLayerTopTimersTickHeldFuture.tick_row_out_held_future_with_last
-      rel reads rows.1 notBefore dueBefore rfl present mutable guard.1 guard.2 notTimeWait
-      (rows.reads present last).iss_guard bumped tick
-  refine ⟨out, _, ?_, kept, atNow, own, cs', reads', ⟨rows', recStep rows.2⟩,
-    nb', due', other, timed⟩
-  intro nm pair t present
-  have eq := List.mem_singleton.mp present
-  cases eq
 
 end PrepareStepPlusAndPhase4TimersPlus
 
@@ -353,6 +313,5 @@ end PrepareStepPlusAndPhase4TimersPlus
 
 #print axioms idleRestartReceiptPlus
 
-#print axioms heldFuturePlus
 
 end TcpLayerTopRowsInvPlusPrepare

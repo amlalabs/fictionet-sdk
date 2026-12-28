@@ -103,9 +103,10 @@ structure RowSlotWfWith
   /-- No segment of the initial window is counted before text goes. A step that keeps the send positions and
   the count leaves this clause to its default. -/
   initial_none : InitialNone row.send.iss row.send.max row.send_cold.iw_sent := by initial_kept
-  /-- A row in LISTEN or in CLOSED holds no text. A step that keeps the state and the length of the send buffer,
-  or leaves the row in another state, leaves this clause to its default. -/
-  unconnected_empty : UnconnectedEmpty row.state row.send_buffer.len := by unconnected_empty_kept
+  /-- A row in LISTEN or in CLOSED holds no text and no segment put off. A step that keeps the state, the length
+  of the send buffer and the note, or leaves the row in another state, leaves this clause to its default. -/
+  unconnected_empty : UnconnectedEmpty row.state row.send_buffer.len row.retrans.first_handoff := by
+    unconnected_empty_kept
   /-- A first segment put off by the layer below leaves nothing in flight. A step that keeps the send positions
   and the note leaves this clause to its default. -/
   deferred_first : DeferredFirst row.retrans.first_handoff row.send.una row.send.max := by deferred_first_kept
@@ -137,7 +138,7 @@ theorem RowSlotWfWith.frame
     (handoff : row'.retrans.first_handoff = row.retrans.first_handoff := by rfl) :
     RowSlotWfWith laws config matched' row' where
   deferred_first := by rw [handoff, send]; exact h.deferred_first
-  unconnected_empty := h.unconnected_empty.of_frame ends (by rw [send_buffer])
+  unconnected_empty := h.unconnected_empty.of_frame ends (by rw [send_buffer]) handoff
   initial_none := h.initial_none.of_frame (by rw [send]) initial (by rw [send])
   recv_ring := by rw [recv_buffer]; exact h.recv_ring
   send_ring := by rw [send_buffer]; exact h.send_ring

@@ -179,42 +179,6 @@ theorem outstanding_false_of_idle {a : Agreed} {p : List Event}
       rw [hc]
       simp [inRange32]
 
-/-- **Arming the retry timer for a first segment held below TCP**: the count starts at zero
-and no earlier expiry is in the new stall. -/
-theorem R1Row.lowerDeferred {row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t : Nat} {syn : Bool}
-    (agreed : inc'.agreed = inc.agreed)
-    (log : entries inc'.log = entries inc.log ++ [.lowerDeferred t (r1Pos row') syn])
-    (flight : earliestOutstanding inc.agreed (proj (entries inc.log)) = none)
-    (origin : deferredRtoOrigin inc.agreed (entries inc.log) = none)
-    (advisedOff : row'.retrans.r1_advised = false)
-    (count : row'.retrans.retransmissions.val = 0) :
-    R1Row row' inc' := by
-  have zero : retransmissionTimeouts inc'.agreed (entries inc'.log) (r1Pos row') = 0 := by
-    rw [agreed, log]
-    exact retransmissionTimeouts_snoc_lowerDeferred _ _ t _ syn flight origin
-  refine ⟨fun _ _ pos => (by omega), fun _ _ cnt => (by omega), fun _ => ?_,
-    fun _ _ adv _ => (by rw [advisedOff] at adv; cases adv), fun _ _ _ _ _ => count⟩
-  show ReportInStall inc'.agreed (entries inc'.log) (r1Pos row')
-  rw [agreed, log]
-  refine ReportInStall.of_fresh (fun k₀ t₀ timer stall => ?_)
-  have hlt : k₀ < (entries inc.log).length := by
-    by_contra hge
-    rw [List.getElem?_append_right (Nat.le_of_not_lt hge)] at timer
-    have mem := List.mem_of_getElem? timer
-    rw [List.mem_singleton] at mem
-    cases mem
-  have pre : (entries inc.log ++ [Entry.lowerDeferred t (r1Pos row') syn]).take
-      (entries inc.log).length = entries inc.log := by simp
-  have len : (entries inc.log).length ≤
-      (entries inc.log ++ [Entry.lowerDeferred t (r1Pos row') syn]).length := by simp
-  rcases stall with ⟨_, st, _⟩ | ⟨_, ⟨o, _, _, act⟩, _⟩
-  · have at0 := (st (entries inc.log).length (Nat.le_of_lt hlt) len).1
-    rw [pre, outstanding_false_of_idle flight] at at0
-    cases at0
-  · have at0 := (act (entries inc.log).length (Nat.le_of_lt hlt) len).1
-    rw [pre] at at0
-    simp [earliestRtoPosition, flight, origin] at at0
-
 /-- **A row with nothing outstanding and no first segment held**: no position has a count
 and no stall is running. -/
 theorem R1Row.of_idle {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -291,7 +255,7 @@ theorem R1Row.of_idle_append {row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     exact noPos _ at0
 
 #print axioms R1Row.of_idle
-#print axioms R1Row.lowerDeferred
+
 /-- **Entries that are calm, no sends and no expiries**, for a row that keeps the parts the
 facts read. -/
 theorem R1Row.append_calm {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}

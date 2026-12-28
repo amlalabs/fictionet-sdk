@@ -12,6 +12,8 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Emit.Sent.HandoffCleared
+import TcpLayer.Lemmas.Row.Reads.KeepAliveSynAcked
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -26,6 +28,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Agreed
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Arrive.CrossingHostReads
 import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
+import TcpLayer.Step.Row.EmitRecords.Reads.EmitReadsAfter.ProbeSync
 import TcpLayer.Step.Row.EmitRecords.Reads.EmitReadsAfter.Tail
 import TcpLayer.Lemmas.Row.EmitRecords.Ctx.EmitRecCtx
 import TcpLayer.Lemmas.Row.EmitRecords.Reads.EmitTimerResendCursor
@@ -363,7 +366,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key cookieKey deviceMtu
         change row'.incarnation.probes_unanswered = 0#u8
         rw [hpost.probes_unanswered_eq]
         split
-        · rw [ite_eq_right notBelow]; exact q0
+        · rw [ite_eq_right (fun c => notBelow ⟨c.1, c.2.1, c.2.2.1⟩)]; exact q0
         · exact q0
       · have four' : HasFourTuple row'.state := by
           rw [sr']; trivial
@@ -374,7 +377,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key cookieKey deviceMtu
         unfold established at hacked
         simp only [peer, Bool.true_and] at hacked
         have probes := (C.hrm'.alive_sync four').1
-        rw [keepAlivesUnanswered_of_synAcked_false _ _ hacked] at probes
+        rw [TcpLayerTopRowReads.keepAlivesUnanswered_of_synAcked_false _ _ hacked] at probes
         apply UScalar.eq_of_val_eq
         have z : (0#u8 : U8).val = 0 := rfl
         rw [z]; omega
@@ -397,7 +400,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key cookieKey deviceMtu
     show ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)) = false
     rw [heq, hmod]; rfl
   case hka_off =>
-    -- a keep-alive goes only when one is owed (`PlanFacts.ka_exact`), never with
+    -- a keep-alive goes only when one is owed (`PlanFacts.asks`), never with
     -- keep-alives off (`NotBeforeInv.idle_deadlines_exact`)
     intro hf' hka'
     have hka : row.keep_alive_ms = seq.FAR := by
@@ -414,7 +417,8 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key cookieKey deviceMtu
       split
       · rename_i hshape
         exfalso
-        have howed := (C.ready.plan_facts.ka_exact (hshape.1.trans_le huna_next) hshape.1 hshape.2.1 hshape.2.2).1
+        have howed := TcpEffect.keep_alive_owed_of_askDue
+          (C.ready.plan_facts.asks (hshape.1.trans_le huna_next) hshape.1 hshape.2.1 hshape.2.2.1).1 hshape.2.2.2
         have hno := (C.hNB.idle_deadlines_exact at_ row C.hslot).2.1 hka
         change row.incarnation.keep_alive_owed = conn.KeepAlive.No at hno
         rw [hno] at howed; cases howed
@@ -431,7 +435,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key cookieKey deviceMtu
       dsimp only
       split
       · rename_i hshape
-        exact absurd htw0 (C.ready.plan_facts.ka_exact (hshape.1.trans_le huna_next) hshape.1 hshape.2.1 hshape.2.2).2.1
+        exact absurd htw0 (C.ready.plan_facts.asks (hshape.1.trans_le huna_next) hshape.1 hshape.2.1 hshape.2.2.1).2
       · exact hold
   case hecn_mark =>
     -- the old row's marking permission, kept by a segment that is no non-ECN-setup SYN; the
@@ -587,6 +591,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key cookieKey deviceMtu
       TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none hEvs noPeer
     refine TcpLayerTopRowsInvPlusSynEmit.synSentFresh_after_sent_syn _ _ _ _ h.syn_sent hcore C.hsent
       (by rw [hfl]; rewrite [arrive.SYN_eq]; decide) (by rw [hfl]; rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide) htext0
+      (by rw [hseq_iss, (C.hRowsP.1.syn_una_iss_sync at_ row C.hslot C.hfour).1 (.inl hss)])
       (by rw [hrst_bit]; exact hflags.no_rst)
       (List.eq_nil_of_length_eq_zero (by rw [C.hdlen, htext0]; rfl))
       (by omega) ?ourSyn
@@ -739,7 +744,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key cookieKey deviceMtu
       rw [howed]; exact this
   case hawaited_fresh =>
     -- a SYN-RECEIVED row sends no text: the send keeps the timestamp byte count and its clock
-    -- (`sent_noText_fields`), adds no data octet and no timestamp state, and an ACK it carries
+    -- (`sent_noText`), adds no data octet and no timestamp state, and an ACK it carries
     -- acknowledges RCV.NXT
     intro hsr' hpo' haw' hst' hoff'
     have hsr := hsr_back hsr'
@@ -765,7 +770,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key cookieKey deviceMtu
     obtain ⟨hlas, hnext, hbytes, hts, hat, htsS, hours⟩ := h.awaited_fresh hsr hpo haw hst hoff
     have hpl0 := (h.syn_recv_fresh hsr).prev_loss_zero
     have ht0 := hflags.synRecv_no_text hsr
-    have nt := sent_noText_fields _ _ _ _ s'.clock row row' s'.built C.hsent ht0 hpl0
+    have kept := TcpLayerTopTimersBurstSent.sent_noText s'.clock s'.built ht0 hpl0 C.hsent
     have hrn : row'.incarnation.recv.next = row.incarnation.recv.next := hcore.recv_next_eq
     have hirs : row'.incarnation.recv.irs = row.incarnation.recv.irs := hcore.recv_irs_eq
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -779,9 +784,9 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key cookieKey deviceMtu
     · exact TcpLayerTopRowsInvPlusSynEmit.bytesSent_snoc_sent_zero
         (List.eq_nil_of_length_eq_zero (by rw [C.hdlen, ht0]; rfl)) hbytes
     · show row'.incarnation.send_cold.ts_bytes.val = 0
-      rw [nt.2.2.2.1]; exact hts
+      rw [kept.ts_bytes]; exact hts
     · show row'.incarnation.send_cold.ts_bytes_at.val ≤ row'.now.val
-      rw [nt.2.2.2.2.1, show row'.now = row.now from hcore.now_eq]; exact hat
+      rw [kept.ts_bytes_at, show row'.now = row.now from hcore.now_eq]; exact hat
     · show tsState inc.agreed _ = none
       rw [TcpLayerTopTimersSendRfc.tsState_snoc_sent, htsS]; rfl
     · rw [TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, List.any_append, hours]; simp
@@ -879,13 +884,13 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key cookieKey deviceMtu
       omega
   case hprev_keep =>
     -- a SYN-RECEIVED row sends no text; with no previous loss end (`SynRecvFresh`) the send
-    -- keeps it (`sent_noText_fields`)
+    -- keeps it (`sent_noText`)
     intro hsr'
     have hsr := hsr_back hsr'
     have hpl0 := (h.syn_recv_fresh hsr).prev_loss_zero
-    have nt := sent_noText_fields _ _ _ _ s'.clock row row' s'.built C.hsent
-      (hflags.synRecv_no_text hsr) hpl0
-    exact nt.2.2.2.2.2
+    have kept := TcpLayerTopTimersBurstSent.sent_noText s'.clock s'.built
+      (hflags.synRecv_no_text hsr) hpl0 C.hsent
+    exact kept.prev_loss_end
   case hfw1_keep =>
     exact emit_reads_after_fw1_keep C h hack_bit
   case hrto =>

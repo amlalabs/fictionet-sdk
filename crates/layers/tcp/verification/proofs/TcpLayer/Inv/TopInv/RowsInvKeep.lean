@@ -41,6 +41,7 @@ theorem RowsInv.keep {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
     (paws : PawsUsed cs' l' := by first | exact h.paws_used | assumption)
     (sends : SendsCovered cs' l' := by first | exact h.sends_covered | assumption)
     (firsts : FirstValues cs' l' := by first | exact h.first_values | assumption)
+    (kept : TimerRunsWhileKept cs' l' := by timers_kept)
     (grown : ∃ more, toHostLog l' = toHostLog l ++ more := by
       first | exact ⟨_, toHostLog_append ..⟩ | exact ⟨[], (List.append_nil _).symm⟩) :
     RowsInv mem laws config key cookieKey deviceMtu s' cs' l' :=
@@ -56,7 +57,8 @@ theorem RowsInv.keep {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
     handoff_isn_floor := floor
     paws_used := paws
     sends_covered := sends
-    first_values := firsts }
+    first_values := firsts
+    timers_kept := kept }
 
 /-- An append with no handoff close keeps the paired handoffs of the old log
 when record histories and the active row's handoff fields are preserved. -/
@@ -71,9 +73,10 @@ theorem RowsInv.keep_of_host_append {mem : memory.Memory M Bf Rn Rw Ow}
         slotRecordId i row = slotRecordId i old ∧ row.reopen = old.reopen)
     (appended : toHostLog l' = toHostLog l ++ suffix)
     (noHandoff : ∀ n x t, HostEv.conn n x ∈ suffix → x.ev ≠ .entry (.wire (.closed t .handOff)))
-    (gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (gen : s'.generation = s.generation := by first | rfl | assumption)
+    (kept : TimerRunsWhileKept cs l' := by timers_kept) :
     RowsInv mem laws config key cookieKey deviceMtu s' cs l' :=
-  h.keep namesBack body (gen := gen) (grown := ⟨suffix, appended⟩)
+  h.keep namesBack body (gen := gen) (kept := kept) (grown := ⟨suffix, appended⟩)
     (paws := h.paws_used.same_records namesBack)
     (sends := h.sends_covered.same_records namesBack)
     (firsts := h.first_values.same_records namesBack)

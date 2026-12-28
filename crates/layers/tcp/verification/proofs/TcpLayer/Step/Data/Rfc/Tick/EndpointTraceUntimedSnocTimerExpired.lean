@@ -97,7 +97,7 @@ theorem hostReads_snoc_conn_timerOrAdvice {cookies : Option TcpProtoSpec.Cookie.
       simp only [TcpLayerTopTimersTickReads.extendMany, List.mem_append, List.mem_singleton] at hx
       rcases hx with old | rfl
       · exact events x old
-      · rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
+      · rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
     · change EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
         (entries (last.carried ++ (last.own ++ [.entry e]))) last.start.isReopened
         (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last)
@@ -112,14 +112,14 @@ theorem hostReads_snoc_conn_timerOrAdvice {cookies : Option TcpProtoSpec.Cookie.
     (t := e.time) [tag] [e] rfl htime
     (by intro d hd; obtain rfl := List.mem_singleton.mp hd; rfl)
     (by intro d hd; obtain rfl := List.mem_singleton.mp hd
-        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial)
+        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial)
     (by intro u h; have := List.mem_singleton.mp h
-        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases this)
+        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases this)
     (by intro x hx; obtain rfl := List.mem_singleton.mp hx
-        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
+        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
           simp [tag, tagPair, TagOk, Fits, Ev.addressed, Ev.ends, OpensOk, Ev.openCall])
     (by intro x hx records prior; obtain rfl := List.mem_singleton.mp hx
-        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial)
+        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial)
     (by intro ended'
         change ended (TcpLayerTopTimersTickReads.extendMany last [Ev.entry e]).proto = true at ended'
         rw [proto] at ended'
@@ -128,7 +128,7 @@ theorem hostReads_snoc_conn_timerOrAdvice {cookies : Option TcpProtoSpec.Cookie.
         simpa only [nextStart, same] using hnext ended')
     complete
     (by intro u h; have := List.mem_singleton.mp h
-        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases this)
+        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases this)
     ok
   exact result
 

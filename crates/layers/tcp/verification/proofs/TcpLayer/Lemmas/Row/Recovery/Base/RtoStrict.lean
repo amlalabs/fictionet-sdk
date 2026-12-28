@@ -38,20 +38,6 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowRecovery
 
-/-- The probe clock of a waiting hand-off whose retransmission timer is armed. -/
-theorem DeferredOriginRowInv.probe {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : DeferredOriginRowInv row inc) (four : HasFourTuple row.state)
-    (idle : row.send.una = row.send.max) (held : row.retrans.first_handoff = .Deferred)
-    (armed : row.timers.retransmit ≠ seq.FAR) :
-    ∀ o, deferredRtoOrigin inc.agreed (entries inc.log) = some o →
-      o.probe = (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 then
-        if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val
-        else none) := by
-  intro o ho
-  rcases h.idle_probe_sync four idle held o ho with typed | ⟨_, _, far⟩
-  · exact typed
-  · exact absurd far armed
-
 /-- The frame with no timeout among the new entries. -/
 theorem GoBackCover.of_step_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (h : GoBackCover row inc)
@@ -511,9 +497,9 @@ theorem DeferredOriginRowInv.append_quiet {Bf Rn : Type} {row row' : conn.Conn B
   idle_probe_sync := fun h4 huna hdef o ho => by
     rw [agreed, log, append_quiet_of_snoc _ (deferredRtoOrigin_snoc_quiet inc.agreed) _ _ quiet]
       at ho
-    rw [state] at h4; rw [send] at huna ⊢; rw [handoff] at hdef; rw [probe, retransmit]
+    rw [state] at h4; rw [send] at huna ⊢; rw [handoff] at hdef; rw [probe]
     exact h.idle_probe_sync h4 huna hdef o ho
-  idle_probe_far := h.idle_probe_far.of_send (fun f => state ▸ f) send handoff probe
+  idle_probe_far := h.idle_probe_far.of_send (fun f => state ▸ f) send probe
 
 /-- The deferred first-handoff record of a row with data outstanding and no
 hand-off pending. -/
@@ -530,107 +516,6 @@ theorem DeferredOriginRowInv.of_flight {Bf Rn : Type} {row : conn.Conn Bf Rn} {i
   syn_prefix_sync := sync
   idle_probe_sync := fun _ idle => by rw [idle] at flight; exact absurd flight (Nat.lt_irrefl _)
   idle_probe_far := IdleProbeFar.of_flight flight
-
-/-- **Arming the retry timer for a first segment held below TCP**
-(`arm_deferred_first`): the log gains `.lowerDeferred t SND.UNA syn` with
-`syn` the SYN state, the row marks the hand-off `Deferred`, starts the probe
-clock at `t` in the zero-window regime and arms the timer at
-`t.saturating_add(rto)`. An origin started at the clock's last value has the
-saturated timer (`idle_probe_sync`'s second case). -/
-theorem DeferredOriginRowInv.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
-    {inc inc' : Inc Msg} {t : U64} {rto : Nat}
-    (sync : ∀ pre, pre <+: entries inc.log → ∀ o, deferredRtoOrigin inc.agreed pre = some o →
-      o.syn = !(sndState inc.agreed (proj pre)).synAcked)
-    (live : row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .TimeWait)
-    (finUnacked : row.state ≠ .FinWait2)
-    (state : row'.state = row.state) (send : row'.send = row.send)
-    (idle : row.send.una = row.send.max)
-    (handoff : row'.retrans.first_handoff = .Deferred)
-    (probe : row'.retrans.probe_since =
-      (if row.send.una != row.send.iss then
-        if row.send.window = 0#u64 then t else row.retrans.probe_since
-      else row.retrans.probe_since))
-    (deadline : row'.timers.retransmit.val = min (t.val + rto) seq.FAR.val)
-    (flight : earliestOutstanding inc.agreed inc.proto = none)
-    (noOrigin : deferredRtoOrigin inc.agreed (entries inc.log) = none)
-    (agreed : inc'.agreed = inc.agreed)
-    (log : entries inc'.log = entries inc.log ++
-      [.lowerDeferred t.val (UInt32.ofNat row.send.una.val) (decide (row.send.una = row.send.iss))])
-    (synIff : (sndState inc.agreed inc.proto).synAcked = false ↔ row.send.una = row.send.iss)
-    (zwIff : row.send.una ≠ row.send.iss →
-      (zeroWindowRegime inc.agreed inc.proto = true ↔ row.send.window = 0#u64))
-    (probeFar : IdleProbeFar row) :
-    DeferredOriginRowInv row' inc' := by
-  have hflight : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := flight
-  have horigin := deferredRtoOrigin_snoc_lowerDeferred inc.agreed (entries inc.log) t.val
-    (UInt32.ofNat row.send.una.val) (decide (row.send.una = row.send.iss)) hflight noOrigin
-  refine
-    { unheld_deferred := fun _ _ _ _ _ _ => handoff
-      flight_no_handoff := fun hfl => by
-        rw [send, idle] at hfl; exact absurd hfl (Nat.lt_irrefl _)
-      non_live_no_handoff := fun hnl => by
-        rw [state] at hnl
-        rcases hnl with h | h | h
-        · exact absurd h live.1
-        · exact absurd h live.2.1
-        · exact absurd h live.2.2
-      fin_acked_no_handoff := fun hfw => by
-        rw [state] at hfw; exact absurd hfw finUnacked
-      syn_prefix_sync := ?_
-      idle_probe_sync := ?_
-      idle_probe_far := ?_ }
-  · rw [agreed, log]
-    intro pre hpre o ho
-    rcases prefix_snoc_cases hpre with hp | rfl
-    · exact sync pre hp o ho
-    · rw [horigin] at ho
-      obtain rfl := Option.some.inj ho
-      rw [proj_snoc_lowerDeferred]
-      change decide (row.send.una = row.send.iss) = !(sndState inc.agreed inc.proto).synAcked
-      by_cases h : row.send.una = row.send.iss
-      · simp [h, synIff.mpr h]
-      · have hacked : (sndState inc.agreed inc.proto).synAcked = true := by
-          cases hs : (sndState inc.agreed inc.proto).synAcked
-          · exact absurd (synIff.mp hs) h
-          · rfl
-        simp [h, hacked]
-  · intro _ _ _ o ho
-    rw [agreed, log, horigin] at ho
-    obtain rfl := Option.some.inj ho
-    change (if zeroWindowRegime inc.agreed inc.proto then some t.val else none) = _ ∨ _
-    rw [send, probe]
-    by_cases hsyn : row.send.una = row.send.iss
-    · have hnotZw : zeroWindowRegime inc.agreed inc.proto = false := by
-        unfold zeroWindowRegime
-        rw [synIff.mpr hsyn]; rfl
-      left
-      simp [hnotZw, hsyn]
-    · by_cases hw : row.send.window = 0#u64
-      · have hzw : zeroWindowRegime inc.agreed inc.proto = true := (zwIff hsyn).mpr hw
-        have hbne : (row.send.una != row.send.iss) = true := bne_iff_ne.mpr hsyn
-        by_cases hfar : t = seq.FAR
-        · right
-          refine ⟨by simp [hfar]; exact hzw, by simp [hbne, hw, hfar], ?_⟩
-          apply UScalar.eq_of_val_eq
-          rw [deadline, hfar]
-          omega
-        · left
-          simp [hzw, hsyn, hw, hbne, hfar]
-      · have hnotZw : zeroWindowRegime inc.agreed inc.proto = false := by
-          cases hz : zeroWindowRegime inc.agreed inc.proto
-          · rfl
-          · exact absurd ((zwIff hsyn).mp hz) hw
-        left
-        simp [hnotZw, hw]
-  · -- The clock starts only past our SYN; at our SYN it keeps its old value, off.
-    intro four' _ hcase
-    have hsyn : row.send.una = row.send.iss := by
-      rcases hcase with ⟨-, h⟩ | h
-      · rw [handoff] at h; cases h
-      · rw [send] at h; exact h
-    rw [probe]
-    simp only [hsyn, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-    exact probeFar (by rw [state] at four'; exact four') idle (Or.inr hsyn)
 
 /-- The deferred first-handoff record of a row with no hand-off pending and no
 retransmission timer armed. -/

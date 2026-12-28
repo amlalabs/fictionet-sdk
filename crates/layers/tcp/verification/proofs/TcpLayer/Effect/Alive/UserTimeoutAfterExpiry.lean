@@ -27,7 +27,8 @@ def userTimeoutReads (row : conn.Conn B E) :=
   (row.incarnation.state, row.incarnation.opened, row.incarnation.send.fin,
     row.incarnation.send.window, row.incarnation.send.una, row.incarnation.send.iss,
     row.incarnation.send.max, row.incarnation.probe_answered, row.incarnation.retrans.retry_since,
-    row.incarnation.retrans.probe_since, row.incarnation.retrans.first_handoff, row.settings.user_timeout_ms)
+    row.incarnation.retrans.probe_since, row.incarnation.retrans.first_handoff, row.incarnation.retrans.probe_ms,
+    row.settings.user_timeout_ms)
 
 private theorem halfOpenUserTimeoutAt_after_expiry {before after : conn.Conn B E} {now : Nat}
     (due : before.incarnation.timers.retransmit.val ≤ now ∧
@@ -86,14 +87,15 @@ theorem userTimeoutAt_after_expiry {before after : conn.Conn B E} {now : Nat}
       now < after.incarnation.timers.retransmit.val) :
     (userTimeoutAt after).val < seq.FAR.val → now < (userTimeoutAt after).val := by
   simp only [userTimeoutReads, Prod.mk.injEq] at reads
-  obtain ⟨state, opened, fin, window, una, iss, max_, answered, since, probe, handoff, limit⟩ := reads
+  obtain ⟨state, opened, fin, window, una, iss, max_, answered, since, probe, handoff, ms, limit⟩ := reads
   have halfBefore : halfOpenPassive before = true := by
     simpa only [halfOpenPassive, inSynReceived, TcpLayerReturnsToListen.returnsToListen,
       TcpLayerReturnsToListen.openedPassive, TcpLayerReturnsToListen.noFin, state, opened, fin] using half
-  have waits_after : undelivered after = true := by simpa only [undelivered, una, max_, handoff] using waiting
+  have waits_after : undelivered after = true := by simpa only [undelivered, una, max_, handoff, ms] using waiting
   have off (finite : seq.FAR.val < seq.FAR.val) : now < seq.FAR.val := absurd finite (Nat.lt_irrefl _)
+  have answers : resendAnswered after = resendAnswered before := by simp only [resendAnswered, answered, max_, una]
   unfold userTimeoutAt at ahead ⊢
-  rw [limit, state, window, una, iss, answered, half, waits_after]
+  rw [limit, state, window, una, iss, answers, half, waits_after]
   rw [halfBefore, waiting] at ahead
   simp only [↓reduceIte] at ahead ⊢
   split
@@ -131,21 +133,22 @@ theorem userTimeoutAt_after_tick {before after : conn.Conn B E} {now : Nat}
     (userTimeoutAt after).val < seq.FAR.val → now < (userTimeoutAt after).val := by
   have reads := kept.reads
   simp only [userTimeoutReads, Prod.mk.injEq] at reads
-  obtain ⟨state, opened, fin, window, una, iss, max_, answered, since, probe, handoff, limit⟩ := reads
+  obtain ⟨state, opened, fin, window, una, iss, max_, answered, since, probe, handoff, ms, limit⟩ := reads
   have waitingBefore : undelivered before = true := by
-    simpa only [undelivered, una, max_, handoff] using waiting
+    simpa only [undelivered, una, max_, handoff, ms] using waiting
   have halfBefore : halfOpenPassive before = halfOpenPassive after := by
     simp only [halfOpenPassive, inSynReceived, TcpLayerReturnsToListen.returnsToListen,
       TcpLayerReturnsToListen.openedPassive, TcpLayerReturnsToListen.noFin, state, opened, fin]
+  have answers : resendAnswered after = resendAnswered before := by simp only [resendAnswered, answered, max_, una]
   have same (resend : halfOpenPassive after = true → halfOpenUserTimeoutAt after = halfOpenUserTimeoutAt before) :
       userTimeoutAt after = userTimeoutAt before := by
     cases half : halfOpenPassive after with
     | true =>
-      simp only [userTimeoutAt, state, window, una, iss, answered, limit, waiting, waitingBefore, halfBefore, half,
+      simp only [userTimeoutAt, state, window, una, iss, answers, limit, waiting, waitingBefore, halfBefore, half,
         resend half, ↓reduceIte]
     | false =>
-      simp only [userTimeoutAt, undeliveredSince, state, window, una, iss, answered, since, probe, limit, waiting, waitingBefore, halfBefore,
-        half, Bool.false_eq_true, ↓reduceIte]
+      simp only [userTimeoutAt, undeliveredSince, state, window, una, iss, answers, since, probe, limit, waiting,
+        waitingBefore, halfBefore, half, Bool.false_eq_true, ↓reduceIte]
   by_cases half : halfOpenPassive after = true
   · rcases kept.resend half on with resend | ⟨due, count, again⟩
     · rwa [same fun _ => resend]
@@ -169,9 +172,7 @@ theorem idleAt_after_expiry {before after : conn.Conn B E} {now : Nat}
       now < after.incarnation.timers.retransmit.val) :
     (idleAt after).val < seq.FAR.val → now < (idleAt after).val := by
   have state := ((halfOpenPassive_iff after).mp half).1
-  have noKeepAlive : keepAliveAt after = seq.FAR := by
-    simp only [keepAliveAt, keepAliveDue, eligibleFlag, state]
-    split <;> simp
+  have noKeepAlive : keepAliveAt after = seq.FAR := keepAliveAt_ineligible (by rw [state]; rfl)
   have most : (userTimeoutAt after).val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
   rw [idleAt, noKeepAlive, lesser_val, min_eq_right most]
   exact userTimeoutAt_after_expiry due ahead half reads waiting count waits timer

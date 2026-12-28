@@ -5,6 +5,7 @@ import TcpLayer.Inv.TopInv.RowDefs.TsOffset
 import TcpLayer.Inv.TopInv.PawsUsed
 import TcpLayer.Inv.TopInv.SendsCovered
 import TcpLayer.Inv.TopInv.FirstValues
+import TcpLayer.Inv.TopInv.TimersKept
 import TcpLayer.Lemmas.Frame.ToListen
 import TcpLayer.Lemmas.Cookie.Tag
 
@@ -332,6 +333,15 @@ structure RowsInv (mem : memory.Memory M Bf Rn Rw Ow)
   sends_covered : SendsCovered cs l
   /-- Every incarnation has the first MSS and the first Window Scale of the peer's first SYN. -/
   first_values : FirstValues cs l
+  /-- The retransmission timer runs while IP refuses a segment that the host keeps (RFC 9293 Section 3.8.3). -/
+  timers_kept : TimerRunsWhileKept cs l
+
+/-- The log is the one before, or has grown by events that keep no segment. -/
+macro "timers_kept" : tactic =>
+  `(tactic| first
+    | assumption
+    | exact TcpLayerTopInv.RowsInv.timers_kept (by assumption)
+    | exact (TcpLayerTopInv.RowsInv.timers_kept (by assumption)).append)
 
 /-- The generation of a name of the log is at most the host's. -/
 theorem RowsInv.gen_mono {mem : memory.Memory M Bf Rn Rw Ow}

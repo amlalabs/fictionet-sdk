@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Data.EcnRefused
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk.Kept
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.Kept
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -91,23 +92,6 @@ theorem peerSyns_unsent_synRecv {net : Network} {cfg : LocalConfig} {a : Agreed}
     simp at hs
     simp [Segment.isNonEcnSetup, Segment.isEcnSetup, hs]
 
-/-- No keep-alive is counted on a log whose SYN is unacknowledged (`keepAliveForm` needs our SYN
-acknowledged). -/
-theorem keepAlivesUnanswered_of_synAcked_false (a : Agreed) (p : List Event)
-    (hacked : (sndState a p).synAcked = false) :
-    keepAlivesUnanswered a p = 0 := by
-  induction p using List.reverseRecOn with
-  | nil => rfl
-  | append_singleton p e ih =>
-    have before : (sndState a p).synAcked = false := by
-      cases h : (sndState a p).synAcked
-      · rfl
-      · rw [SendStream.sndState_synAcked_append a p [e] h] at hacked
-        contradiction
-    unfold keepAlivesUnanswered at ih ⊢
-    rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append, ih before]
-    cases e <;> simp [keepAliveForm, before]
-
 /-- A segment sent that is not a non-ECN-setup SYN keeps `ecnMayMark`. -/
 theorem ecnMayMark_snoc_setup (p : List Event) (t : Tx) (hn : t.seg.isNonEcnSetup = false)
     (h : ecnMayMark p = true) : ecnMayMark (p ++ [.sent t]) = true := by
@@ -182,7 +166,7 @@ theorem emit_timer_resend_cursor (C : EmitRecCtx mem laws config key cookieKey d
       · rcases (reads.timer_resend_cursor C.hfour timeout).1 with owed | ⟨owed, -⟩ <;>
           exact nomatch owed.symm.trans lost
   · -- `rxt` moves with text only
-    rcases TcpLayerTopTimersBurstSent.sent_rxt_frame _ _ _ _ s'.clock row row' s'.built C.hsent C.ready.rto_ge with
+    rcases TcpLayerTopTimersBurstSent.sent_rxt_frame _ _ _ _ s'.clock row row' s'.built C.hsent with
       ⟨same, -⟩ | ⟨moved, -, text, -⟩
     · exact .inl same
     · refine .inr ⟨cursor.end_ne.mpr (.inl (Nat.pos_of_ne_zero fun zero => text (UScalar.eq_of_val_eq zero))), ?_⟩
@@ -207,57 +191,10 @@ theorem emit_cwnd_floor
   have recEq : row'.congestion.recovery = row.congestion.recovery := C.hpost.recovery_eq
   have floorKept : row.congestion.mss.val ≤ row.congestion.cwnd.val →
       row'.congestion.mss.val ≤ row'.congestion.cwnd.val := C.hpost.mss_le_cwnd
-  have una : row'.send.una = row.send.una := C.hcore.send_una_eq
-  have iss : row'.send.iss = row.send.iss := C.hcore.send_iss_eq
-  rcases C.hpost.probe_at_sent.1 with kept | ⟨_, _, idle, _, text, _, probe⟩
-  · intro four'
-    obtain ⟨threshold, window, order⟩ := old.cwnd_floor (C.hcore.hasFourTuple_iff.mp four')
-    refine ⟨by rw [mssEq, ssEq]; exact threshold, fun cond => floorKept (window ?_), ?_⟩
-    · rw [recEq, kept, una] at cond
-      exact cond
-    · rw [kept, una, iss]
-      exact order
-  · have idle : row.send.max = row.send.una := idle
-    have issLe := C.ready.iss_una
-    have acked : row.send.iss.val < row.send.una.val := by
-      by_contra notAcked
-      have same : row.send.una = row.send.iss := UScalar.eq_of_val_eq (by omega)
-      have textVal : s'.built.plan.text.val = 1 := by rw [text]; rfl
-      have noText (empty : row.send_buffer.len = 0#usize) : False := by
-        obtain ⟨_, span, _⟩ := C.hspan (show 0 < s'.built.plan.text.val by omega)
-        have len : row.send_buffer.len.val = 0 := by rw [empty]; rfl
-        omega
-      have states := (C.hRowsP.1.syn_una_iss_sync at_ row C.hslot C.hfour).2 same
-      rcases states with st | st | st | st
-      · have empty := (C.hplan.1.synSent_only st).1
-        rw [text] at empty
-        cases empty
-      · have empty := C.hplan.1.synRecv_no_text st
-        rw [text] at empty
-        cases empty
-      · exact noText (C.hrm0.syn_unacked_no_text C.hfour same st)
-      · exact noText (old.closing_no_text st same)
-    have notFast : row.congestion.recovery ≠ .Fast := by
-      intro fast
-      have maxGt : row.send.iss.val < row.send.max.val := by rwa [idle]
-      have recovery : RowRecovery row inc := C.hRowsP.recovery C.hslot (by rw [C.hcs_nm]; simp)
-      obtain ⟨someEnd, noEnd⟩ := recovery.newreno_sync C.hfour maxGt
-      have lower := old.fast_una_le C.hfour fast
-      cases endRead : newRenoRecoveryEnd inc.agreed (entries inc.log) with
-      | none =>
-        have above := noEnd endRead
-        omega
-      | some e =>
-        obtain ⟨_, _, bound | ⟨_, _, excluded⟩⟩ := someEnd e endRead
-        · rw [idle] at bound
-          omega
-        · exact excluded fast
-    obtain ⟨threshold, window, _⟩ := old.cwnd_floor C.hfour
-    refine TcpLayerTopRowReads.cwndFloor_of_bounds (by rw [mssEq, ssEq]; exact threshold)
-      (fun _ => floorKept (window (Or.inl notFast))) ?_
-    refine Or.inr ⟨by rwa [iss, una], ?_⟩
-    change row'.incarnation.retrans.probe_at.val ≤ row'.send.una.val
-    rw [probe, una, idle]
+  intro four'
+  obtain ⟨threshold, window⟩ := old.cwnd_floor (C.hcore.hasFourTuple_iff.mp four')
+  exact ⟨by rw [mssEq, ssEq]; exact threshold,
+    fun cond => floorKept (window (by rw [recEq] at cond; exact cond))⟩
 
 end Emit
 end TcpLayerTopRowEmitRecords

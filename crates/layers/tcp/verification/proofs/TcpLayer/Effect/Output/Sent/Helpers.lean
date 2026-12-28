@@ -1,4 +1,5 @@
 import TcpLayer.Effect.Output.FinUnsent
+import TcpLayer.Effect.Output.Sent.Persist
 import TcpLayer.Effect.Output.SentSynAck
 import TcpLayer.CoreProofs.SentFlight
 
@@ -65,16 +66,9 @@ def sentColdPayloadMask : U8 := (conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LI
 abbrev sentWithLargest (self5 : conn.Conn B E) (largest : U64) : conn.Conn B E :=
   { self5 with incarnation := { self5.incarnation with
       send_cold := { self5.incarnation.send_cold with largest_flight_segment := largest } } }
-/-- Updated `timers.persist` after the payload cold-tracking step. -/
-def sentTextPersist (selfCold : conn.Conn B E) : U64 :=
-  if selfCold.incarnation.timers.persist != seq.FAR then seq.FAR else selfCold.incarnation.timers.persist
-/-- Updated `timer_changed` after the payload cold-tracking step. -/
-def sentTextTimerChanged (selfCold : conn.Conn B E) (timerChanged : Bool) : Bool :=
-  if selfCold.incarnation.timers.persist != seq.FAR then true else timerChanged
-/-- Row after updating `last_send` and `timers.persist` in the payload step. -/
+/-- Row after updating `last_send` in the payload step. -/
 abbrev sentTextRow (selfCold : conn.Conn B E) (now : U64) : conn.Conn B E :=
-  { selfCold with incarnation := { selfCold.incarnation with
-      last_send := now, timers := { selfCold.incarnation.timers with persist := sentTextPersist selfCold } } }
+  { selfCold with incarnation.last_send := now }
 /-- Updated retransmission timer, limits, and timer-changed flag produced in Stage 6. -/
 structure SentRetransArm where
   retransAt : U64
@@ -105,22 +99,6 @@ def sentArmFields (self self5 selfMid : conn.Conn B E) (plan : output.Plan) (end
 abbrev sentArmRow (self self5 selfMid : conn.Conn B E) (plan : output.Plan) (endSeq now rto : U64) (timerMid : Bool) : conn.Conn B E :=
   let arm := sentArmFields self self5 selfMid plan endSeq now rto timerMid
   { selfMid with incarnation := { selfMid.incarnation with timers := { selfMid.incarnation.timers with retransmit := arm.retransAt }, retrans := arm.retrans } }
-/-- Whether the tail of `Conn::sent` arms the persist timer via `persist_ms`. -/
-def sentNeedsPersistArm (self7 : conn.Conn B E) (unsent : U64) : Bool :=
-  (!(!waitsWith self7 unsent || (self7.incarnation.send.max != self7.incarnation.send.una))) && decide (self7.incarnation.timers.persist = seq.FAR)
-/-- With no text left and the FIN gone or not asked for, the persist timer stays off. -/
-theorem sentNeedsPersistArm_of_done {self7 : conn.Conn B E} (done : finUnsent self7 = false) :
-    sentNeedsPersistArm self7 0#u64 = false := by
-  rw [sentNeedsPersistArm, waitsWith_eq_false.mpr ⟨rfl, done⟩]
-  rfl
-/-- Updated `timers.persist` when `sentNeedsPersistArm` is false. -/
-def sentPersistNoArm (self7 : conn.Conn B E) (unsent : U64) : U64 :=
-  if (!waitsWith self7 unsent || (self7.incarnation.send.max != self7.incarnation.send.una)) && (self7.incarnation.timers.persist != seq.FAR) then seq.FAR
-  else self7.incarnation.timers.persist
-/-- Updated `timer_changed` when `sentNeedsPersistArm` is false. -/
-def sentPersistNoArmChanged (self7 : conn.Conn B E) (unsent : U64) (timerChanged2 : Bool) : Bool :=
-  if (!waitsWith self7 unsent || (self7.incarnation.send.max != self7.incarnation.send.una)) && (self7.incarnation.timers.persist != seq.FAR) then true
-  else timerChanged2
 /-- Value of `more_text` when `unsent > 0` and `seq.reached` returns `persistDue`. -/
 def sentMoreText (self9 : conn.Conn B E) (unsent : U64) (persistDue : Bool) : Bool :=
   (((decide (unsent ≥ self9.incarnation.agreed.send_mss) || (match self9.settings.nagle with | .On => false | .Off => true)) ||
@@ -157,14 +135,13 @@ section TranslationHelpers
 
 variable {B E : Type}
 
-def sentPack (c : conn.Conn B E) (tc : Bool) :=
+/-- The row as the translation packs it between two steps, and then `last`: the early runs, or these and a flag. -/
+def sentPack {α : Type} (c : conn.Conn B E) (last : α) :=
   (c.incarnation.state, c.incarnation.ack_owed, c.incarnation.idle, c.incarnation.resend,
    c.incarnation.keep_alive_owed, c.incarnation.ts_recent, c.incarnation.cold_mask,
    c.incarnation.has_rx_ack_window, c.incarnation.last_rx_ack_window, c.incarnation.last_ack_sent,
    c.incarnation.last_send, c.incarnation.ends, c.incarnation.tx_base_sum, c.incarnation.tx_max_len,
-   c.incarnation.agreed, c.incarnation.timers.retransmit, c.incarnation.timers.persist,
-   c.incarnation.timers.time_wait, c.incarnation.timers.ack, c.incarnation.timers.idle,
-   c.incarnation.timers.wake, c.incarnation.send, c.incarnation.recv, c.incarnation.congestion,
+   c.incarnation.agreed, c.incarnation.timers, c.incarnation.send, c.incarnation.recv, c.incarnation.congestion,
    c.incarnation.wait_v6,
    c.incarnation.rtt, c.incarnation.min_rtt_sample, c.incarnation.rtt_config, c.incarnation.opened,
    c.incarnation.isn, c.incarnation.probes_unanswered, c.incarnation.probe_answered,
@@ -175,7 +152,7 @@ def sentPack (c : conn.Conn B E) (tc : Bool) :=
    c.incarnation.karn, c.incarnation.challenge, c.incarnation.ecn, c.incarnation.send_cold,
    c.incarnation.recv_cold, c.incarnation.cc, c.incarnation.isn_chosen_at, c.recovery_exit,
    c.settings, c.next_rtt_config, c.orphaned, c.owes, c.changed, c.now, c.bound, c.listener_port, c.reset, c.generation, c.reports, c.reopen,
-   c.sacked, c.flight, c.send_buffer, c.recv_buffer, c.early, tc)
+   c.sacked, c.flight, c.send_buffer, c.recv_buffer, last)
 
 theorem conn_eta (c : conn.Conn B E) :
     ({
@@ -186,10 +163,7 @@ theorem conn_eta (c : conn.Conn B E) :
         has_rx_ack_window := c.incarnation.has_rx_ack_window, last_rx_ack_window := c.incarnation.last_rx_ack_window,
         last_ack_sent := c.incarnation.last_ack_sent, last_send := c.incarnation.last_send,
         ends := c.incarnation.ends, tx_base_sum := c.incarnation.tx_base_sum, tx_max_len := c.incarnation.tx_max_len,
-        agreed := c.incarnation.agreed, timers := {
-          retransmit := c.incarnation.timers.retransmit, persist := c.incarnation.timers.persist,
-          time_wait := c.incarnation.timers.time_wait, ack := c.incarnation.timers.ack,
-          idle := c.incarnation.timers.idle, wake := c.incarnation.timers.wake },
+        agreed := c.incarnation.agreed, timers := c.incarnation.timers,
         send := c.incarnation.send, recv := c.incarnation.recv, congestion := c.incarnation.congestion,
         wait_v6 := c.incarnation.wait_v6,
         rtt := c.incarnation.rtt, min_rtt_sample := c.incarnation.min_rtt_sample, rtt_config := c.incarnation.rtt_config,
@@ -240,12 +214,6 @@ theorem needs_retrans_eq (self self5 : conn.Conn B E) (plan : output.Plan) (endS
       (((endSeq != plan.seq) && (plan.seq = self5.incarnation.send.una)) && (plan.seq < self.incarnation.send.max))) =
       sentNeedsRetrans self self5 plan endSeq := rfl
 
-theorem text_persist_step_eq (selfCold : conn.Conn B E) (timerChanged : Bool) :
-    (if selfCold.incarnation.timers.persist != seq.FAR then ok (seq.FAR, true)
-     else ok (selfCold.incarnation.timers.persist, timerChanged)) =
-    ok (sentTextPersist selfCold, sentTextTimerChanged selfCold timerChanged) := by
-  unfold sentTextPersist sentTextTimerChanged; cases selfCold.incarnation.timers.persist != seq.FAR <;> rfl
-
 theorem una_since_step_eq (c1 c2 : Prop) [Decidable c1] [Decidable c2] (a b : U64) :
     (if c1 then (if c2 then ok a else ok b) else ok b) =
     ok (if c1 then (if c2 then a else b) else b) := by by_cases h1 : c1 <;> by_cases h2 : c2 <;> simp [h1, h2]
@@ -291,9 +259,10 @@ theorem sent_arm_true_step_eq (self self5 selfMid : conn.Conn B E) (plan : outpu
         if ((selfMid.incarnation.timers.retransmit = seq.FAR) && (¬ es4.timer_hold)) ||
             (at1 > selfMid.incarnation.timers.retransmit)
         then ok (at1, true) else ok (selfMid.incarnation.timers.retransmit, timerMid)
-      ok (i57, selfMid.incarnation.send, { selfMid.incarnation.retrans with
+      ok ({ selfMid.incarnation.timers with retransmit := i57 }, selfMid.incarnation.send, { selfMid.incarnation.retrans with
         una_since := i54, retry_since := i55, retransmissions := i56, first_handoff := fh1, r1_advised := b15 }, es4, b16)) =
-    ok ((sentArmFields self self5 selfMid plan endSeq now rto timerMid).retransAt, selfMid.incarnation.send,
+    ok ({ selfMid.incarnation.timers with
+        retransmit := (sentArmFields self self5 selfMid plan endSeq now rto timerMid).retransAt }, selfMid.incarnation.send,
       (sentArmFields self self5 selfMid plan endSeq now rto timerMid).retrans, selfMid.incarnation.ecn,
       (sentArmFields self self5 selfMid plan endSeq now rto timerMid).timerChanged) := by
   unfold sentArmFields; simp only [hcond, ↓reduceIte]
@@ -317,19 +286,22 @@ theorem sent_arm_false_step_eq (self self5 selfMid : conn.Conn B E) (plan : outp
     (endSeq now rto : U64) (timerMid : Bool)
     (hcond : ((endSeq != plan.seq) && ((self5.incarnation.timers.retransmit = seq.FAR) ||
       (self.incarnation.send.max = self5.incarnation.send.una))) = false) :
-    (do let (i54, b15) ←
+    (do let (t, b15) ←
           if ((endSeq != plan.seq) && (plan.seq = self5.incarnation.send.una)) && (plan.seq < self.incarnation.send.max) then
-            if core.num.U64.saturating_add now rto > selfMid.incarnation.timers.retransmit
-            then ok (core.num.U64.saturating_add now rto, true) else ok (selfMid.incarnation.timers.retransmit, timerMid)
-          else ok (selfMid.incarnation.timers.retransmit, timerMid)
-        ok (i54, selfMid.incarnation.send, selfMid.incarnation.retrans, selfMid.incarnation.ecn, b15)) =
-    ok ((sentArmFields self self5 selfMid plan endSeq now rto timerMid).retransAt, selfMid.incarnation.send,
+            do
+            let (i54, b16) ← if core.num.U64.saturating_add now rto > selfMid.incarnation.timers.retransmit
+              then ok (core.num.U64.saturating_add now rto, true) else ok (selfMid.incarnation.timers.retransmit, timerMid)
+            ok ({ selfMid.incarnation.timers with retransmit := i54 }, b16)
+          else ok (selfMid.incarnation.timers, timerMid)
+        ok (t, selfMid.incarnation.send, selfMid.incarnation.retrans, selfMid.incarnation.ecn, b15)) =
+    ok ({ selfMid.incarnation.timers with
+        retransmit := (sentArmFields self self5 selfMid plan endSeq now rto timerMid).retransAt }, selfMid.incarnation.send,
       (sentArmFields self self5 selfMid plan endSeq now rto timerMid).retrans, selfMid.incarnation.ecn,
       (sentArmFields self self5 selfMid plan endSeq now rto timerMid).timerChanged) := by
   unfold sentArmFields; simp only [hcond, Bool.false_eq_true, ↓reduceIte]
   cases ((endSeq != plan.seq) && decide (plan.seq = self5.incarnation.send.una)) && decide (plan.seq < self.incarnation.send.max) with
   | true => simp only [↓reduceIte]; by_cases hat : core.num.U64.saturating_add now rto > selfMid.incarnation.timers.retransmit <;>
-              (simp only [hat, ↓reduceIte, bind_ok]; rfl)
+              (simp only [hat, ↓reduceIte, bind_ok, uncurry_apply_pair])
   | false => simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]; rfl
 
 theorem with_nagle_eq (c : conn.Conn B E) :
@@ -392,35 +364,6 @@ theorem sent_final_owes_after_matches (iR : core.convert.AsRef B (Slice U8))
     by_cases hn : self9.incarnation.send.next = self9.incarnation.send.iss <;>
     by_cases hq : self9.flight.retry_end = 0#u64 <;>
     simp [hn, hq, bind_ok]
-
-/-- The translated test that nothing waits, as a `Bool`. -/
-theorem not_waits_or_eq (waits other : Bool) : ((¬ waits) || other) = (!waits || other) := by
-  cases waits <;> rfl
-
-theorem persist_no_arm_step_eq (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (self7 : conn.Conn B E) (unsent now : U64) (timerChanged2 : Bool)
-    (hna : sentNeedsPersistArm self7 unsent = false) :
-    (if (¬ waitsWith self7 unsent) || (self7.incarnation.send.max != self7.incarnation.send.una)
-      then if self7.incarnation.timers.persist != seq.FAR
-           then ok (seq.FAR, true)
-           else ok (self7.incarnation.timers.persist, timerChanged2)
-      else if self7.incarnation.timers.persist = seq.FAR
-           then do
-             let i30 ← output.Conn.persist_ms iR iM eR eM self7
-             ok (core.num.U64.saturating_add now i30, true)
-           else ok (self7.incarnation.timers.persist, timerChanged2)) =
-    ok (sentPersistNoArm self7 unsent, sentPersistNoArmChanged self7 unsent timerChanged2) := by
-  rw [not_waits_or_eq]
-  cases hc1 : !waitsWith self7 unsent || (self7.incarnation.send.max != self7.incarnation.send.una) with
-  | true =>
-    by_cases hpf : self7.incarnation.timers.persist = seq.FAR
-    · simp [hc1, hpf, sentPersistNoArm, sentPersistNoArmChanged]
-    · simp [hc1, bne_iff_ne.mpr hpf, sentPersistNoArm, sentPersistNoArmChanged]
-  | false =>
-    have hpf : self7.incarnation.timers.persist ≠ seq.FAR := by
-      intro he; simp [sentNeedsPersistArm, hc1, he] at hna
-    simp [hc1, hpf, sentPersistNoArm, sentPersistNoArmChanged]
 
 end TranslationHelpers
 

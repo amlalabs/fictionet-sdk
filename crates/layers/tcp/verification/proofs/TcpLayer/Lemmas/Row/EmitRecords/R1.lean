@@ -17,9 +17,12 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Emit.Sent.StallNative
+import TcpLayer.Lemmas.Row.Recovery.ProbeApart
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 import TcpLayer.Lemmas.Row.EmitRecords.Ctx.EmitRecCtx
+import TcpLayer.Lemmas.Row.EmitRecords.R1.FreshText
+import TcpLayer.Lemmas.Row.EmitRecords.Recovery.B.EmitDeferredOrigin
 import TcpLayer.Lemmas.Row.EmitRecords.Recovery.B.EmitStateOfNoFin
 import TcpLayer.Lemmas.Row.EmitRecords.Recovery.Origin
 import TcpLayer.Lemmas.Row.Recovery.Base.DeferredOriginRowInv
@@ -44,6 +47,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Karn
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.Kept
+import TcpLayer.Lemmas.Timers.Tick.Row.FirstProbe
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Cookie.Tag
 
@@ -53,7 +57,8 @@ import TcpLayer.Lemmas.Cookie.Tag
 
 * A send with data outstanding before it, or with a deferred first handoff, keeps the R1 count,
   the reported mark (`sent_advised_cases`) and the stall; the probe clock is only started from
-  `FAR` and a probe only answered `No` (`sent_probe_cases`), so the clock clause carries.
+  `FAR` and a probe only answered `No` (`sent_probe_cases`), and first text has no answer yet
+  (`fresh_text_unanswered`), so the clock clause carries.
 * A send from nothing outstanding with no deferred handoff that puts data outstanding restarts
   the count at zero and clears the mark (the timer is stopped or held, `unheld_deferred`).
 * After the send SND.NXT = SND.UNA only for a send with no sequence space, which occupies no
@@ -119,9 +124,8 @@ theorem emit_r1 (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' c
     unfold Segment.segLen
     rw [C.hdlen, C.hsyn, C.hfin]
     split_ifs <;> omega
-  obtain ⟨advReset, advKeep⟩ := sent_advised_cases _ _ _ _ s'.clock row row' s'.built C.hsent
-  obtain ⟨stReset, stKeep⟩ := sent_stall_cases _ _ _ _ s'.clock row row' s'.built C.hsent
-  obtain ⟨probeClock, ansYes⟩ := sent_probe_cases _ _ _ _ s'.clock row row' s'.built C.hsent
+  obtain ⟨advReset, advKeep⟩ := sent_advised_cases _ _ _ _ s'.clock row row' s'.built C.hsent (h.probe_apart C.hrm0 C.hfour)
+  obtain ⟨stReset, stKeep⟩ := sent_stall_cases _ _ _ _ s'.clock row row' s'.built C.hsent (h.probe_apart C.hrm0 C.hfour)
   -- a row that is not running has nothing outstanding and no deferred handoff
   have idleOf : ¬ (row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred) →
       row.send.una = row.send.max ∧ row.retrans.first_handoff = .None := by
@@ -154,14 +158,18 @@ theorem emit_r1 (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' c
   have emptyOf : end1 = s'.built.plan.seq → tx.seg.segLen = 0 := fun e => by
     have := congrArg UScalar.val e
     omega
-  have dataOf : end1 = s'.built.plan.seq → tx.seg.data = [] ∧ tx.seg.header.flags.syn = false := by
+  have dataOf : end1 = s'.built.plan.seq → tx.seg.data = [] ∧ tx.seg.header.flags.syn = false ∧
+      tx.seg.header.flags.fin = false := by
     intro e
     have z := emptyOf e
     unfold Segment.segLen at z
-    refine ⟨List.eq_nil_of_length_eq_zero (by split_ifs at z; omega), ?_⟩
-    cases hs : tx.seg.header.flags.syn
-    · rfl
-    · simp only [hs, ↓reduceIte] at z; omega
+    refine ⟨List.eq_nil_of_length_eq_zero (by split_ifs at z; omega), ?_, ?_⟩
+    · cases hs : tx.seg.header.flags.syn
+      · rfl
+      · simp only [hs, ↓reduceIte] at z; omega
+    · cases hs : tx.seg.header.flags.fin
+      · rfl
+      · simp only [hs, ↓reduceIte] at z; omega
   -- a running row after a send from a row that was not running: the send started the stall
   have started : ¬ (row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred) →
       (row'.send.una.val < row'.send.max.val ∨ row'.retrans.first_handoff = .Deferred) →
@@ -229,7 +237,7 @@ theorem emit_r1 (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' c
     change some (UInt32.ofNat row'.incarnation.send.una.val) = _
     rw [hu]
   refine h.r1.sent (fun _ => C.hfour) hu C.hpost.recover_eq C.hpost.recovery_eq
-    rfl hent ?_ ?_ ?_ ?_ ?_
+    rfl hent ?_ ?_ ?_ ?_ ?_ ?_
     ?_ (fun on => by rw [hset] at on; exact on) ?_
   · -- a counted timeout of SND.UNA is of a running stall
     intro pos
@@ -252,14 +260,14 @@ theorem emit_r1 (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' c
   · -- the probes answered
     intro _ nx pa
     obtain ⟨hes, _⟩ := nextFacts nx
-    have hdata := (dataOf hes).1
+    obtain ⟨hdata, -, noFin⟩ := dataOf hes
     change probesAnswered inc.agreed
       (proj (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log)) = false at pa
     rw [hent, hproto2, TcpLayerTopTimersRowEmitActive.probesAnswered_snoc_sent _ _ _
       (TcpLayerTopTimersRowEmitActive.adoptedZero_snoc_sent _ _ _)] at pa
     have np : isEffProbe inc.agreed inc.proto tx.seg = false := by
       unfold isEffProbe
-      rw [hdata]
+      rw [hdata, noFin]
       rfl
     rw [np] at pa
     exact pa
@@ -267,7 +275,7 @@ theorem emit_r1 (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' c
     rintro ⟨same, issMax, peer, syns⟩ nx
     obtain ⟨hes, _⟩ := nextFacts nx
     have noSyn : tx.seg.isSyn = false := by
-      unfold Segment.isSyn; exact (dataOf hes).2
+      unfold Segment.isSyn; exact (dataOf hes).2.1
     have hp : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
       change proj (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) = _
       rw [hent, hproto2]
@@ -291,8 +299,8 @@ theorem emit_r1 (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' c
       simp only [List.map_cons, List.map_nil, List.filter_cons, noSyn, Bool.false_eq_true,
         ↓reduceIte, List.filter_nil, List.append_nil]
       exact syns
-  · -- the stall runs across the send
-    intro k st
+  · -- the stall runs across a send that is no probe of the closed window
+    intro plain k st
     have hlen := TcpLayerTopRowRecovery.sameR1Stall_lt st
     -- a physical stall: the row was in flight, and so is the row after it
     have physical : ∀ k, sameStall inc.agreed (entries inc.log) (TcpLayerTopRowRecovery.r1Pos row) k
@@ -395,14 +403,26 @@ theorem emit_r1 (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' c
         · have at0 := (act (entries inc.log).length (Nat.le_of_lt hlen) (Nat.le_refl _)).1
           rw [List.take_length] at at0
           simp only [earliestRtoPosition, none0, Option.none_or] at at0
-          simp only [earliestRtoPosition, hproto2, none', Option.none_or, deferredRtoOrigin_snoc_sent]
+          simp only [earliestRtoPosition, hproto2, none', Option.none_or,
+            deferredRtoOrigin_snoc_plain _ _ _ _ plain]
           exact at0
     exact TcpLayerTopRowRecovery.sameR1Stall_snoc_sent flightExt hpos' k st
+  · -- a row that runs after the send did not send the probe of a closed window
+    intro f run'
+    by_cases flight' : row'.incarnation.send.una.val < row'.incarnation.send.max.val
+    · refine isWindowProbe_false_of_position (m := more) (y := UInt32.ofNat row.send.una.val) ?_
+      simp only [earliestRtoPosition, hproto2, eoAfter flight', Option.some_or]
+    · have idle' : row'.send.una = row'.send.max :=
+        UScalar.eq_of_val_eq (Nat.le_antisymm unaMax' (Nat.le_of_not_lt flight'))
+      obtain ⟨_, _, _, _, position, _⟩ :=
+        (emit_handoff_sync C h f idle').1 (run'.resolve_left flight')
+      rw [hent] at position
+      exact isWindowProbe_false_of_position position
   · -- the reported mark
     intro run' adv'
     by_cases r : row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred
     · refine ⟨?_, r⟩
-      have k := advKeep (r.imp (fun lt e => by
+      have k := advKeep run' (r.imp (fun lt e => by
         have := congrArg UScalar.val e
         change row.incarnation.send.una.val < row.incarnation.send.max.val at lt
         omega) id)
@@ -422,16 +442,29 @@ theorem emit_r1 (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' c
         change row.incarnation.send.una.val < row.incarnation.send.max.val at lt
         omega) id)
       change row'.incarnation.retrans.retransmissions.val = 0
-      rw [k.2]
+      rw [k.2 run']
       refine h.r1.clock C.hfour r ?_ ?_ ?_
       · intro e; apply acked
         change row'.incarnation.send.una = row'.incarnation.send.iss
         rw [hu, hiss]; exact e
       · change row'.incarnation.send.window = 0#u64 at zero
         rw [hwin] at zero; exact zero
-      · rcases stopped with far | yes
-        · exact Or.inl (probeClock.elim (fun same => same.symm.trans far) (·.1))
-        · exact Or.inr (ansYes yes)
+      · obtain ⟨probeClock, ansYes⟩ := sent_probe_cases _ _ _ _ s'.clock row row' s'.built C.hsent (h.probe_apart C.hrm0 C.hfour) run'
+        have open_ : row.state ≠ .TimeWait := fun closing => r.elim
+          (fun flight => flight.ne (congrArg UScalar.val (C.hrm0.tw_una_max closing)))
+          fun put => nomatch ((h.deferred_origin C.hfour).non_live_no_handoff (.inr (.inr closing))).symm.trans put
+        have unprobed := TcpLayerTopTimersTickRow.unprobed_of_waits C.hrm0 C.hfour open_ r
+        rcases stopped with far | yes
+        · refine Or.inl (probeClock.elim (fun same => same.symm.trans far) fun ⟨off, _⟩ => ?_)
+          exact off.resolve_right (absurd unprobed)
+        · obtain ⟨answered, moved⟩ := TcpEffect.resendAnswered_iff.mp yes
+          refine Or.inr (TcpEffect.resendAnswered_iff.mpr ⟨ansYes answered, fun flat => ?_⟩)
+          have flat := congrArg UScalar.val flat
+          have grew : row.incarnation.send.max.val < end1.val := by
+            by_contra kept
+            exact moved (UScalar.eq_of_val_eq (by rw [hmaxv, hu]; omega))
+          exact nomatch answered.symm.trans (fresh_text_unanswered C (by rwa [hu, hiss] at acked)
+            (by rwa [hwin] at zero) flat.symm grew)
     · change row'.incarnation.retrans.retransmissions.val = 0
       rw [(stReset (started r run')).2.1]
       rfl

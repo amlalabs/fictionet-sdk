@@ -1,5 +1,7 @@
 import TcpLayer.Lemmas.Emit.Sent.StallNative
+import TcpLayer.Lemmas.Row.Recovery.ProbeApart
 import TcpLayer.Lemmas.Emit.Sent.TimerMoves
+import TcpLayer.Lemmas.Row.EmitRecords.Recovery.B.EmitQuiet
 import TcpLayer.Lemmas.Row.EmitRecords.Ctx.EmitRecCtx
 import TcpLayer.Lemmas.Row.EmitRecords.Recovery.A.EmitDupIdle
 import TcpLayer.Lemmas.Row.EmitRecords.Recovery.B.EmitStateOfNoFin
@@ -19,6 +21,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv TcpLayerTimerStart
 open TcpLayerTopFrame (Inc.appendOwn appendOwn_entries)
 open TcpLayerTopRowRecovery (RowRecovery TimerStart TimerFrom)
+open TcpLayerTopTimersBurstSent (SentStopsTimer)
+
 set_option autoImplicit false
 
 namespace TcpLayerTopRowEmitRecords
@@ -88,6 +92,8 @@ theorem emit_timer_start (C : EmitRecCtx mem laws config key cookieKey deviceMtu
     change row'.incarnation.timers.retransmit.val ≤ s'.clock.val + row.incarnation.rtt.rto.val
     omega
   have farthest : row'.timers.retransmit.val ≤ seq.FAR.val := TcpLayerTopTimersTickRow.u64_val_le_far _
+  -- after the first probe of a closed window no segment is in flight
+  have flat (stops : SentStopsTimer row s'.built.plan row') : row'.send.una = row'.send.max := una.trans stops.max_eq.symm
   refine ⟨fun f waits => ?_, fun f deferred => ?_⟩
   · by_cases waited : row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred
     · have old := h.timer_start.waits (emit_timed C f) waited
@@ -96,9 +102,15 @@ theorem emit_timer_start (C : EmitRecCtx mem laws config key cookieKey deviceMtu
         unfold TimerFrom TcpLayerTopRowRecovery.startsUna
         rw [log, una]
         exact kept
-      · rcases moves with same | ⟨occ, why⟩
+      · have going : ¬ SentStopsTimer row s'.built.plan row' := fun stops => by
+          rcases waits with flight | put
+          · exact flight.ne (congrArg UScalar.val (flat stops))
+          · rcases emit_quiet_retrans C (flat stops) with ⟨-, none_, -⟩ | ⟨-, -, same⟩
+            · exact nomatch none_.symm.trans put
+            · exact less (Nat.le_of_eq (congrArg UScalar.val same))
+        rcases (or_assoc.mpr moves).resolve_right going with same | ⟨occ, why⟩
         · exact absurd (Nat.le_of_eq (congrArg UScalar.val same)) less
-        · have armed := value.resolve_left fun same => less (Nat.le_of_eq (congrArg UScalar.val same))
+        · have armed := (value.resolve_left fun same => less (Nat.le_of_eq (congrArg UScalar.val same))).resolve_right going
           refine sets _ (first occ ?_) _ (fresh armed)
           rcases why with far | idle | same
           · exact absurd (farthest.trans (Nat.le_of_eq (congrArg UScalar.val far).symm)) less
@@ -128,13 +140,14 @@ theorem emit_timer_start (C : EmitRecCtx mem laws config key cookieKey deviceMtu
       have starts := first occ (idleFirst occ (congrArg UScalar.val idle))
       cases on : row.ecn.timer_hold with
       | true =>
-        rcases value with same | armed
+        rcases value with same | armed | stops
         · have old := StartedBy.append (h.hold_start.idle (emit_timed C f) on idle (UInt32.ofNat row.send.una.val))
             (le_refl _) noSample noNew
           unfold TimerFrom TcpLayerTopRowRecovery.startsUna
           rw [log, una, show row'.timers.retransmit = row.timers.retransmit from same]
           exact old
         · exact sets _ starts _ (fresh armed)
+        · exact nomatch stops.unheld.symm.trans on
       | false =>
         have stopped : row.timers.retransmit = seq.FAR := by
           by_contra running
@@ -143,13 +156,14 @@ theorem emit_timer_start (C : EmitRecCtx mem laws config key cookieKey deviceMtu
             (fun state => by have four := C.hfour; rw [state] at four; exact four)
             (emit_timed C f).2 idle running on
           exact nomatch none_.symm.trans deferred
-        exact sets _ starts _ (fresh (allocates (cursor.end_ne.mpr occ) stopped on))
+        exact sets _ starts _ (fresh ((allocates (cursor.end_ne.mpr occ) stopped on).resolve_right
+          fun stops => now_.ne (congrArg UScalar.val (flat stops))))
   · have was : row.retrans.first_handoff = .Deferred := by
       rcases C.hpost.first_handoff_cleared_or_kept with cleared | kept
       · exact nomatch cleared.symm.trans deferred
       · exact kept.symm.trans deferred
     have since : row'.retrans.retry_since = row.retrans.retry_since :=
-      ((sent_stall_cases _ _ _ _ s'.clock row row' s'.built C.hsent).2 (Or.inr was)).1
+      ((sent_stall_cases _ _ _ _ s'.clock row row' s'.built C.hsent (h.probe_apart C.hrm0 C.hfour)).2 (Or.inr was)).1
     have old := StartedBy.append (h.timer_start.stall (emit_timed C f) was) (le_refl _) noSample noNew
     unfold TimerFrom TcpLayerTopRowRecovery.startsUna
     rw [log, since, rtt, una]

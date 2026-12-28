@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.arrive_Conn_check_retrans_r1_r2
 import Library
+import TcpLayer.Effect.Alive.ResendAnswered
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Sub0
 
@@ -9,7 +10,7 @@ import TcpLayer.Effect.Seq.Sub0
 (RFC 1122 section 4.2.3.5 / RFC 9293 section 3.8.3):
 
 - `within_r1`: `retransmissions ≤ conn.R1_RETRANSMISSIONS` -> `true`.
-- `probe_answered`: zero-window probe on a synchronized row was answered -> `true`.
+- `probe_answered`: what went again into a synchronized row's closed window was answered -> `true`.
 - `probe_at_far`: zero-window probe on a synchronized row with `probe_since = seq.FAR` -> `true`.
 - `r2_expired`: `r2 < seq.FAR` and `sub0 now since ≥ r2` -> `false`.
 - `r2_open`: otherwise -> `true`.
@@ -52,22 +53,22 @@ inductive CheckRetransR1R2Run (self : conn.Conn B E) (now : U64) :
   /-- Retransmission count has not exceeded `conn.R1_RETRANSMISSIONS`. -/
   | within_r1 (le_r1 : self.incarnation.retrans.retransmissions ≤ conn.R1_RETRANSMISSIONS) :
       CheckRetransR1R2Run self now true
-  /-- Zero-window probe was answered: retransmission stays allowed. -/
+  /-- What went again into the closed window was answered: retransmission stays allowed. -/
   | probe_answered (gt_r1 : ¬ self.incarnation.retrans.retransmissions ≤ conn.R1_RETRANSMISSIONS)
       (zwp : isZeroWindowProbe self = true)
-      (answered : self.incarnation.probe_answered = conn.Answered.Yes) :
+      (answered : resendAnswered self = true) :
       CheckRetransR1R2Run self now true
   /-- Zero-window probe not yet timed (`probe_since = seq.FAR`): allowed. -/
   | probe_at_far (gt_r1 : ¬ self.incarnation.retrans.retransmissions ≤ conn.R1_RETRANSMISSIONS)
       (zwp : isZeroWindowProbe self = true)
-      (unanswered : self.incarnation.probe_answered = conn.Answered.No)
+      (unanswered : resendAnswered self = false)
       (at_far : r1r2RetransSince self = seq.FAR) :
       CheckRetransR1R2Run self now true
   /-- R2 elapsed: retransmission is disallowed. The resend stays owed. -/
   | r2_expired {elapsed : U64}
       (gt_r1 : ¬ self.incarnation.retrans.retransmissions ≤ conn.R1_RETRANSMISSIONS)
       (not_ans : ¬ (isZeroWindowProbe self = true ∧
-        self.incarnation.probe_answered = conn.Answered.Yes))
+        resendAnswered self = true))
       (not_far : ¬ (isZeroWindowProbe self = true ∧ r1r2RetransSince self = seq.FAR))
       (elapsed_ok : seq.sub0 now (r1r2RetransSince self) = ok elapsed)
       (r2_finite : retransR2 self < seq.FAR)
@@ -77,7 +78,7 @@ inductive CheckRetransR1R2Run (self : conn.Conn B E) (now : U64) :
   | r2_open {elapsed : U64}
       (gt_r1 : ¬ self.incarnation.retrans.retransmissions ≤ conn.R1_RETRANSMISSIONS)
       (not_ans : ¬ (isZeroWindowProbe self = true ∧
-        self.incarnation.probe_answered = conn.Answered.Yes))
+        resendAnswered self = true))
       (not_far : ¬ (isZeroWindowProbe self = true ∧ r1r2RetransSince self = seq.FAR))
       (elapsed_ok : seq.sub0 now (r1r2RetransSince self) = ok elapsed)
       (not_expired : ¬ (retransR2 self < seq.FAR ∧ retransR2 self ≤ elapsed)) :
@@ -86,9 +87,8 @@ inductive CheckRetransR1R2Run (self : conn.Conn B E) (now : U64) :
 /-- Whether R1 and R2 let the row resend at `now`. -/
 def resendAllowed (self : conn.Conn B E) (now : U64) : Bool :=
   decide (self.incarnation.retrans.retransmissions ≤ conn.R1_RETRANSMISSIONS) ||
-    (isZeroWindowProbe self && match self.incarnation.probe_answered with
-      | .Yes => true
-      | .No => decide (r1r2RetransSince self = seq.FAR)) ||
+    (isZeroWindowProbe self &&
+      (resendAnswered self || decide (r1r2RetransSince self = seq.FAR))) ||
     !decide (retransR2 self < seq.FAR ∧
       retransR2 self ≤ core.num.U64.saturating_sub now (r1r2RetransSince self))
 
@@ -110,10 +110,9 @@ theorem check_retrans_r1_r2_eq (self : conn.Conn B E) (now : U64) :
   unfold arrive.Conn.check_retrans_r1_r2 resendAllowed
   simp only [show (decide (¬ self.incarnation.send.una = self.incarnation.send.iss) &&
     decide (self.incarnation.send.window = 0#u64)) = isZeroWindowProbe self from rfl, since, r2,
-    bind_ok, sub0_eq, reached]
+    resend_answered_eq, bind_ok, sub0_eq, reached]
   clear since r2 reached
-  cases self.incarnation.probe_answered <;> simp only [] <;> split_ifs <;> simp_all
-  grind
+  split_ifs <;> simp_all
 
 /-- `arrive.Conn.check_retrans_r1_r2` answers `out` iff `CheckRetransR1R2Run` holds. -/
 theorem check_retrans_r1_r2_effect (self : conn.Conn B E) (now : U64) (out : Bool) :
@@ -125,24 +124,23 @@ theorem check_retrans_r1_r2_effect (self : conn.Conn B E) (now : U64) (out : Boo
     by_cases small : self.incarnation.retrans.retransmissions ≤ conn.R1_RETRANSMISSIONS
     · rw [show resendAllowed self now = true by simp [resendAllowed, small]]
       exact .within_r1 small
-    by_cases answered : isZeroWindowProbe self = true ∧ self.incarnation.probe_answered = .Yes
+    by_cases answered : isZeroWindowProbe self = true ∧ resendAnswered self = true
     · rw [show resendAllowed self now = true by simp [resendAllowed, answered]]
       exact .probe_answered small answered.1 answered.2
     by_cases far : isZeroWindowProbe self = true ∧ r1r2RetransSince self = seq.FAR
-    · have no : self.incarnation.probe_answered = .No := by
-        cases h : self.incarnation.probe_answered <;> simp_all
-      rw [show resendAllowed self now = true by simp [resendAllowed, far, no]]
+    · have no : resendAnswered self = false := Bool.eq_false_iff.mpr fun yes => answered ⟨far.1, yes⟩
+      rw [show resendAllowed self now = true by simp [resendAllowed, far]]
       exact .probe_at_far small far.1 no far.2
     by_cases expired : retransR2 self < seq.FAR ∧
         retransR2 self ≤ core.num.U64.saturating_sub now (r1r2RetransSince self)
     · rw [show resendAllowed self now = false by
-        cases h : self.incarnation.probe_answered <;> simp_all [resendAllowed]]
+        simp_all [resendAllowed]]
       exact .r2_expired small answered far (sub0_eq _ _) expired.1 expired.2
     · rw [show resendAllowed self now = true by
         simp only [resendAllowed, expired, decide_false, Bool.not_false, Bool.or_true]]
       exact .r2_open small answered far (sub0_eq _ _) expired
   · intro run
-    cases run <;> cases h : self.incarnation.probe_answered <;>
-      simp_all [resendAllowed, sub0_eq] <;> grind
+    cases run <;>
+      simp_all [resendAllowed, sub0_eq]; grind
 
 end TcpEffect

@@ -39,7 +39,7 @@ theorem RowSlotWfWith.frame_flight
     (handoff : row'.retrans.first_handoff = row.retrans.first_handoff := by rfl) :
     RowSlotWfWith laws config matched' row' where
   deferred_first := by rw [handoff, send]; exact h.deferred_first
-  unconnected_empty := h.unconnected_empty.of_frame ends (by rw [send_buffer])
+  unconnected_empty := h.unconnected_empty.of_frame ends (by rw [send_buffer]) handoff
   recv_ring := by rw [recv_buffer]; exact h.recv_ring
   send_ring := by rw [send_buffer]; exact h.send_ring
   recv_storage := by rw [recv_buffer]; exact h.recv_storage

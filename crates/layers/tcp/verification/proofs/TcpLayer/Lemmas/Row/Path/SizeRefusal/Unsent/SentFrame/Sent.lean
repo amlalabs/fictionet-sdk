@@ -8,6 +8,8 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.OfferedSyn
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.Resent
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.IdleSent
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.ArmIdle
+import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.EndProbes
+import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.Zwp
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.SentCold
 import FictionetLayerTcp.Groups.output_Conn_resend_waits
 import FictionetLayerTcp.Groups.output_Conn_sent
@@ -26,44 +28,38 @@ set_option autoImplicit false
 
 namespace TcpLayerSentFrame
 
-/-- Map the cold send state in the tuple carried through retransmission. -/
-@[reducible] def mapSendFields
-    {State AckOwed Idle Resend KeepAliveOwed TsRecent ColdMask HasRxAckWindow LastRxAckWindow
-      LastAckSent LastSend Ends TxBaseSum TxMaxLen Agreed Retransmit Persist TimeWait Ack IdleTimer
-      Wake Send Recv Congestion Rtt MinRtt RttConfig Opened Isn ProbesUnanswered ProbeAnswered
-      TwAtFar LastHeard IdleTimeoutFrom KeepAliveFrom LastKeepAlive KeepAliveAt UserTimeoutAt
-      Ended Retrans Karn Challenge Ecn RecvCold Cc IsnChosenAt RecoveryExit Settings NextRttConfig
-      Orphaned Owes Now Bound ListenerPort Reset Generation Rest : Type}
-    (fields : SendFields)
-    (p : State × AckOwed × Idle × Resend × KeepAliveOwed × TsRecent × ColdMask × HasRxAckWindow ×
-      LastRxAckWindow × LastAckSent × LastSend × Ends × TxBaseSum × TxMaxLen × Agreed ×
-      Retransmit × Persist × TimeWait × Ack × IdleTimer × Wake × Send × Recv × Congestion × U128 ×
-      Rtt × MinRtt × RttConfig × Opened × Isn × ProbesUnanswered × ProbeAnswered × TwAtFar ×
-      LastHeard × IdleTimeoutFrom × KeepAliveFrom × LastKeepAlive × KeepAliveAt × UserTimeoutAt × Ended ×
-      Option fictionet_interface_datagrams.IcmpMessage × Retrans × Karn × Challenge × Ecn ×
-      conn.SendCold × RecvCold × Cc × IsnChosenAt × RecoveryExit × Settings × NextRttConfig ×
-      Orphaned × Owes × Bool × Now × Bound × ListenerPort × Reset × Generation × conn.Reports × Rest) :=
-  let (state, ackOwed, idle, resend, keepAliveOwed, tsRecent, coldMask, hasRxAckWindow,
-    lastRxAckWindow, lastAckSent, lastSend, ends, txBaseSum, txMaxLen, agreed, retransmit, persist,
-    timeWait, ack, idleTimer, wake, send, recv, congestion, waitV6, rtt, minRtt, rttConfig, opened,
-    isn, probesUnanswered, probeAnswered, twAtFar, lastHeard, idleTimeoutFrom, keepAliveFrom, lastKeepAlive,
-    keepAliveAt, userTimeoutAt, ended, softError, retrans, karn, challenge, ecn, cold,
-    recvCold, cc, isnChosenAt, recoveryExit, settings, nextRttConfig, orphaned, owes, changed,
-    now, bound, listenerPort, reset, generation, reports, rest) := p
-  (state, ackOwed, idle, resend, keepAliveOwed, tsRecent, coldMask, hasRxAckWindow, lastRxAckWindow,
-    lastAckSent, lastSend, ends, txBaseSum, txMaxLen, agreed, retransmit, persist, timeWait, ack,
-    idleTimer, wake, send, recv, congestion, fields.waitToken.getD waitV6, rtt, minRtt, rttConfig,
-    opened, isn, probesUnanswered, probeAnswered, twAtFar, lastHeard, idleTimeoutFrom, keepAliveFrom, lastKeepAlive,
-    keepAliveAt, userTimeoutAt, ended, fields.softError.or softError, retrans, karn,
-    challenge, ecn, fields.cold cold, recvCold, cc, isnChosenAt, recoveryExit, settings,
-    nextRttConfig, orphaned, owes, (if fields.markChanged then true else changed), now, bound,
-    listenerPort, reset, generation, fields.reports.getD reports, rest)
+/-- Six components kept, and the rest of the tuple mapped. -/
+@[reducible] def past6 {A B C D E F T T' : Type} (h : T → T') : A × B × C × D × E × F × T → A × B × C × D × E × F × T'
+  | (a, b, c, d, e, f, t) => (a, b, c, d, e, f, h t)
 
+/-- The fields set in the tuple of row fields that `Conn::sent` carries, from the wait for an address on. -/
+@[reducible] def mapSendFields {Rtt MinRtt RttConfig Opened Isn Probes Answered TwAtFar Heard Since From Last KeepAt TimeoutAt
+      Ended Retrans Karn Challenge Ecn RecvCold Cc IsnAt Exit Settings NextRtt Orphaned Owes Now Bound Port Reset
+      Generation Rest : Type} (fields : SendFields) :
+    U128 × Rtt × MinRtt × RttConfig × Opened × Isn × Probes × Answered × TwAtFar × Heard × Since × From × Last × KeepAt ×
+      TimeoutAt × Ended × Option fictionet_interface_datagrams.IcmpMessage × Retrans × Karn × Challenge × Ecn ×
+      conn.SendCold × RecvCold × Cc × IsnAt × Exit × Settings × NextRtt × Orphaned × Owes × Bool × Now × Bound × Port ×
+      Reset × Generation × conn.Reports × Rest →
+    U128 × Rtt × MinRtt × RttConfig × Opened × Isn × Probes × Answered × TwAtFar × Heard × Since × From × Last × KeepAt ×
+      TimeoutAt × Ended × Option fictionet_interface_datagrams.IcmpMessage × Retrans × Karn × Challenge × Ecn ×
+      conn.SendCold × RecvCold × Cc × IsnAt × Exit × Settings × NextRtt × Orphaned × Owes × Bool × Now × Bound × Port ×
+      Reset × Generation × conn.Reports × Rest
+  | (waitV6, rtt, minRtt, rttConfig, opened, isn, probes, answered, twAtFar, heard, since, from_, last, keepAt, timeoutAt,
+      ended, softError, retrans, karn, challenge, ecn, cold, recvCold, cc, isnAt, exit, settings, nextRtt, orphaned,
+      owes, changed, now, bound, port, reset, generation, reports, rest) =>
+    (fields.waitToken.getD waitV6, rtt, minRtt, rttConfig, opened, isn, probes, answered, twAtFar, heard, since, from_, last,
+      keepAt, timeoutAt, ended, fields.softError.or softError, retrans, karn, challenge, ecn, fields.cold cold, recvCold,
+      cc, isnAt, exit, settings, nextRtt, orphaned, owes, (if fields.markChanged then true else changed), now, bound,
+      port, reset, generation, fields.reports.getD reports, rest)
+
+-- `sent_cold` leaves the time of the last send out of its tuple.
 macro_rules
   | `(tactic| send_bind $fields) => `(tactic|
-      ((refine bind_sim (mapSendFields $fields) ?_ (fun _ => ?_));
+      ((first
+          | refine bind_sim (past6 (past6 (past6 (mapSendFields $fields)))) ?_ (fun _ => ?_)
+          | refine bind_sim (fun p => (p.1, past6 (past6 (past6 (mapSendFields $fields))) p.2)) ?_ (fun _ => ?_));
         (path_aux (repeat send_sim $fields));
-        (path_aux (path_split; dsimp only [mapSendFields]; repeat send_sim $fields))))
+        (path_aux (path_split; dsimp only [past6, mapSendFields]; repeat send_sim $fields))))
 
 /-- A run on the row with these fields set is a run on the row itself, with the fields set in the answer, where the
 row waits for no address. -/

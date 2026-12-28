@@ -46,13 +46,16 @@ theorem «fictionet_layer_tcp.output.Conn.sent» {B E : Type}
       cases synfin <;> (kept_facts; kept_close)
     have e8 : RowKept r s7 := by
       cases tail with
-      | @mk unsent persistTimer tc3 moreText s8 s9 _ _ arm settle _ =>
-        have a8 : RowKept s8 s7 := by
+      | @mk unsent moreText s8 s9 _ arm settle _ =>
+        have a7 : RowKept (TcpEffect.sentPersist s7 built.plan unsent now t2).1 s7 := by
+          unfold TcpEffect.sentPersist
+          split_ifs <;> exact .same rfl rfl rfl
+        have a8 : RowKept s8 (TcpEffect.sentPersist s7 built.plan unsent now t2).1 := by
           cases arm <;> (kept_facts; kept_close)
         have a9 : RowKept s9 s8 := by
           cases settle <;> kept_close
         unfold TcpEffect.sentFinalRow
-        split <;> exact (a9.trans a8).written rfl rfl rfl
+        split <;> exact (a9.trans (a8.trans a7)).written rfl rfl rfl
     exact e8.trans (e7.trans (e6.trans (e5.trans (e4.trans (e3.trans (e2.trans (e1)))))))
 
 end TcpRowKept
