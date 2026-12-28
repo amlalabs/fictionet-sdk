@@ -71,7 +71,7 @@ structure InTime (p : PublicProfile) (state : p.State) (m : PublicModel p) (aske
       m.base.cookieKey) m.tcpLog t → Before (readMicros state.ifaceState.stack.last_now asked) due t
   udp : ∀ i sock, UdpLayerSim.BusyRow p.udp.fictionet_layer_udpmemoryMemoryInst state.sockets.udp.udp.rows
       m.base.udpRows i sock →
-    (state.sockets.udp.udp.deferred_at = core.num.U64.MAX ∨ sock.deferred = false) →
+    sock.waiting.val < sock.tx.len.val →
     ∃ at_, due = some at_ ∧ at_.micros.val = readMicros state.ifaceState.stack.last_now asked
   notEarly : ∃ wake, PublicWakeSelected p.tcp p.udp state.ifaceState state.sockets wake ∧
     PublicWakeAnswer state.ifaceState.stack.last_now asked wake due delay
