@@ -7,22 +7,19 @@ import StackProofs.Top.Glue.PollNetTraceStart
 
 * each call on the settings changes its own setting and no other (`SettingsKept`);
 * `Builder::build` always answers and leaves the device as it was. It gives a network exactly when
-  the device, the limits and the allocator allow it, and otherwise the error of the first
+  the device, the limits and the heap allow it, and otherwise the error of the first
   of these that does not (`Answers`);
-* the network it gives stands on new memory (`NewMemory`), and is one the whole-stack statement
-  starts from, made on the user's settings, secrets and sizes, at the time the caller gave
-  (`OnSettings`). The time is any `now`.
+* **when the heap refuses a request, whichever it is, the answer is `Allocation`, and every block
+  granted before has gone back**. For a device or limits that are refused, the heap is asked nothing;
+* the network it gives stands on new memory (`NewMemory`), which owns every block the heap gave, and
+  is one the whole-stack statement starts from, made on the user's settings, secrets and sizes, at
+  the time the caller gave (`OnSettings`). The time is any `now`.
 
-**It is a statement about the public call alone.** `native.build` is the translated
-`Builder::build`; no text of it is written by hand, and the memory is no argument: it is what the
-call itself made.
-
-**The allocator's answer is a model written by hand** (`alloc.vec.Vec.refused`,
-`crates/net/verification/proofs/NetModels/TryReserveExact.lean`). It depends only on the type of the values, the
-length of the vector and the count asked for, so **a run where the allocator grants the first of two
-equal requests and refuses the second is covered by no theorem**. `Room` is that model's answers to
-what `build` asks. No theorem says that memory is there: where the model refuses, `build` answers
-`ArenasRefused`, and nothing here says when that is.
+**It is a statement about the public call, on any heap.** `native.build` is the translated
+`Builder::build_on`, all of `Builder::build` but the choice of its heap. No text of it is written by
+hand, and the memory is no argument: it is what the call itself made. The heap is any that keeps the
+promise of `Heap.lean`. What stands between that promise and the program's allocator is trusted, and
+listed in `docs/proofs.md`.
 
 **`Builder::build_in` is tested, not proved.** It is not translated, and no clause here is about
 it, the caller's arenas or `Error::TooSmall`. Its runs are `crates/net/tests/suite/accept_new_network_lent.rs`
@@ -39,13 +36,17 @@ What it names beside the calls:
 * `PublicNetStart`, the start of the whole-stack statement. It names the constructors of the layers,
   the interface's `set_receive_limit`, and `TcpLayerTopStart.InstallsCookieKey`.
 
-What it does not say: in which order the allocator is asked, and that nothing is asked after a refusal.
+What it does not say: in which order the heap is asked, and that nothing is asked after a refusal.
+
+**Not proved: that the blocks go back after `ArenasRefused`.** The clause says that all were granted,
+and no call of the heap gives one back. The constructors of the layers own the memory by then, and
+drop it when they refuse it. The translation has no drop, so Lean cannot see it. A test does, in
+`crates/net/src/iface/owned/tests.rs`. `build` comes there only on a heap that grants more than 2^32 rows,
+or places for more resets than half of what a `usize` counts.
 
 `NewNetworkWrong.lean` and `NewNetworkWrongSet.lean` have the wrong builders this refuses. Each is
 `native` with another `build`, made of `Builder::build` and nothing under it, and each is refused by
-what its calls answer. Where the refusal needs a network, it has the premise that the allocator
-gives one (`Room`): under a model that refuses everything there is no network to be wrong. The
-native run is `crates/net/tests/suite/accept_new_network.rs`. -/
+what its calls answer. The native run is `crates/net/tests/suite/accept_new_network.rs`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll
@@ -54,10 +55,12 @@ set_option autoImplicit false
 
 namespace NetAccept
 
+universe u
+
 /-! ## The settings -/
 
 /-- Each call on the settings changes its own and no other. -/
-structure SettingsKept (make : Makers) : Prop where
+structure SettingsKept (make : Makers.{u}) : Prop where
   /-- No sockets, and the sizes `Limits` documents for each. The scoreboard has a run for each two segments of 536
   octets (RFC 9293 3.7.1) that fit the send buffer, and one more. -/
   noSockets : make.noSockets = ok {
@@ -81,17 +84,19 @@ structure SettingsKept (make : Makers) : Prop where
     ok { limits with udp := { limits.udp with entries := count } }
   udpQueueBytes : ∀ limits octets, make.udpQueueBytes limits octets =
     ok { limits with udp := { limits.udp with payload_bytes := octets } }
-  /-- No SYN cookies, and no limit on a frame. -/
+  /-- No SYN cookies, no limit on a frame, and the global allocator. -/
   builder : ∀ hardware secrets limits,
-    make.builder hardware secrets limits = ok ⟨hardware, secrets, limits, none, core.num.Usize.MAX⟩
-  synCookies : ∀ {acquire R MB} (b : Builder acquire R MB) key,
+    make.builder hardware secrets limits = ok ⟨hardware, secrets, limits, none, core.num.Usize.MAX, .mk⟩
+  synCookies : ∀ {A : Type} {acquire R MB} (b : Builder A acquire R MB) key,
     make.synCookies b key = ok { b with cookie_key := some ⟨key⟩ }
-  receiveLimit : ∀ {acquire R MB} (b : Builder acquire R MB) octets,
+  receiveLimit : ∀ {A : Type} {acquire R MB} (b : Builder A acquire R MB) octets,
     make.receiveLimit b octets = ok { b with receive_limit := octets }
-  acquiring : ∀ {acquire R MB} (b : Builder acquire R MB), make.acquiring b =
-    ok ⟨b.hardware, b.secrets, b.limits, b.cookie_key, b.receive_limit⟩
-  ipArenas : ∀ {acquire R MB} (R2 MB2 : Usize) (b : Builder acquire R MB),
-    make.ipArenas R2 MB2 b = ok ⟨b.hardware, b.secrets, b.limits, b.cookie_key, b.receive_limit⟩
+  allocator : ∀ {A B : Type} {acquire R MB} clone (b : Builder A acquire R MB) (allocator : B),
+    make.allocator clone b allocator = ok ⟨b.hardware, b.secrets, b.limits, b.cookie_key, b.receive_limit, allocator⟩
+  acquiring : ∀ {A : Type} {acquire R MB} (b : Builder A acquire R MB), make.acquiring b =
+    ok ⟨b.hardware, b.secrets, b.limits, b.cookie_key, b.receive_limit, b.allocator⟩
+  ipArenas : ∀ {A : Type} {acquire R MB} (R2 MB2 : Usize) (b : Builder A acquire R MB),
+    make.ipArenas R2 MB2 b = ok ⟨b.hardware, b.secrets, b.limits, b.cookie_key, b.receive_limit, b.allocator⟩
 
 /-! ## What is refused, and with what -/
 
@@ -123,25 +128,25 @@ def Serves (R MB : Usize) (caps : device.DeviceCapabilities) (hardware : fiction
     -- RFC 894: on an Ethernet, IP datagrams go in Ethernet frames, so the station has an address.
     (caps.medium = .Ethernet → ∃ a, hardware = .Ethernet a)
 
-/-- What `Builder::build` answers, and when: the first of the device, the limits and the memory that is
-wrong gives the error. `Room` is the allocator's answer, by the model. No other error is one of
-`build`'s. -/
-def Answers {acquire : Bool} {R MB : Usize} (caps : device.DeviceCapabilities) (b : Builder acquire R MB) {T : Type} :
-    core.result.Result T NetError → Prop :=
+/-- What `Builder::build` answers, and what it did with the heap: the first of the device, the limits and the
+memory that is wrong gives the error. No other error is one of `build`'s. -/
+def Answers {A : Type} {acquire : Bool} {R MB : Usize} (caps : device.DeviceCapabilities) (b : Builder A acquire R MB)
+    (events : List Event) {T : Type} : core.result.Result T NetError → Prop :=
   let cfg := sizesOf b.limits
   let device := Serves R MB caps b.hardware
   fun
-  | .Ok _ => device ∧ Taken cfg ∧ Fits cfg ∧ Room cfg ∧ RowsNumbered cfg
-  | .Err .Device => ¬ device
-  | .Err (.Layout .InvalidConfig) => device ∧ ¬ Taken cfg
-  | .Err (.Layout .Overflow) => device ∧ Taken cfg ∧ ¬ Fits cfg
-  | .Err .ArenasRefused => device ∧ Taken cfg ∧ Fits cfg ∧ ¬ (Room cfg ∧ RowsNumbered cfg)
+  | .Ok _ => device ∧ Taken cfg ∧ Fits cfg ∧ RowsNumbered cfg ∧ AllGranted events
+  | .Err .Device => ¬ device ∧ events = []
+  | .Err (.Layout .InvalidConfig) => device ∧ ¬ Taken cfg ∧ events = []
+  | .Err (.Layout .Overflow) => device ∧ Taken cfg ∧ ¬ Fits cfg ∧ events = []
+  | .Err .Allocation => device ∧ Taken cfg ∧ Fits cfg ∧ .refused ∈ events ∧ AllReturned events
+  | .Err .ArenasRefused => device ∧ Taken cfg ∧ Fits cfg ∧ ¬ RowsNumbered cfg ∧ AllGranted events
   | .Err _ => False
 
 /-! ## The network made -/
 
 /-- `start` is made on the user's settings, at the user's time, and on this memory. -/
-structure OnSettings {p : PublicProfile} {acquire : Bool} {R MB : Usize} (b : Builder acquire R MB)
+structure OnSettings {p : PublicProfile} {A : Type} {acquire : Bool} {R MB : Usize} (b : Builder A acquire R MB)
     (memory : MemoryOf p) (device : p.D) (now : time.Instant) {state : p.State} (start : PublicNetStart p state) :
     Prop where
   now : start.now = now
@@ -171,26 +176,30 @@ structure OnSettings {p : PublicProfile} {acquire : Bool} {R MB : Usize} (b : Bu
 def stateOf {p : PublicProfile} (n : Network p) (dev : p.D) : p.State :=
   { ifaceState := n.iface.core, dev := dev, sockets := n.sockets }
 
-/-- A run of `Builder::build`: it answers, with the device as it was, as `Answers` says, and a network it
-gives stands on new memory and is a start of the whole-stack statement on the settings asked for. -/
-def Builds {D : Type} {acquire : Bool} {R MB : Usize} (driver : device.Device D) (b : Builder acquire R MB)
-    (caps : device.DeviceCapabilities) (dev : D) (now : time.Instant)
-    (run : Result (Answer (heapOf acquire R MB driver) × D)) : Prop :=
-  ∃ answer, run = ok (answer, dev) ∧ Answers caps b answer ∧
+/-- A run of `Builder::build` from the state `h` of the heap: it answers, with the device as it was, as `Answers`
+says, and a network it gives stands on new memory, which owns all that the heap gave, and is a start of the
+whole-stack statement on the settings asked for. -/
+def Builds {A D : Type} {H : Type u} {acquire : Bool} {R MB : Usize} (driver : device.Device D)
+    (log : H → List Event) (b : Builder A acquire R MB) (caps : device.DeviceCapabilities) (h : H) (dev : D)
+    (now : time.Instant) (run : Result (Answer (heapOf acquire R MB driver) × H × D)) : Prop :=
+  ∃ answer h' events, run = ok (answer, h', dev) ∧ log h' = log h ++ events ∧ Answers caps b events answer ∧
     ∀ net, answer = .Ok net →
       ∃ memory : MemoryOf (heapOf acquire R MB driver), NewMemory (sizesOf b.limits) memory ∧
+        Owns (memory : HeapMemory) (blocks events) ∧
         ∃ start : PublicNetStart (heapOf acquire R MB driver) (stateOf net dev),
           OnSettings b memory dev now start
 
 /-- The statement, for the makers `make`. -/
-structure NewNetworkMeets (make : Makers) : Prop where
+structure NewNetworkMeets (make : Makers.{u}) : Prop where
   settings : SettingsKept make
-  /-- `Builder::build`, on any device that tells what it can do, at any time. -/
-  build : ∀ {D : Type} {acquire : Bool} (R MB : Usize) (driver : device.Device D) (b : Builder acquire R MB) (dev : D)
-    (caps : device.DeviceCapabilities), driver.capabilities dev = ok caps → ∀ (now : time.Instant),
-      Builds driver b caps dev now (make.build driver b dev now)
+  /-- `Builder::build`, on any device that tells what it can do, on any heap that keeps its promise, at any time. -/
+  build : ∀ {A D : Type} {H : Type u} {acquire : Bool} (R MB : Usize) (driver : device.Device D)
+    (heap : fictionet_net.iface.heap.Heap H A) (log : H → List Event), Keeps heap log →
+    ∀ (b : Builder A acquire R MB) (h : H) (dev : D) (caps : device.DeviceCapabilities),
+      driver.capabilities dev = ok caps → ∀ (now : time.Instant),
+        Builds driver log b caps h dev now (make.build driver heap b h dev now)
 
 /-- **A new network is as asked.** The calls that run. -/
-def NewNetworkIsAsAsked : Prop := NewNetworkMeets native
+def NewNetworkIsAsAsked : Prop := NewNetworkMeets native.{u}
 
 end NetAccept

@@ -5,6 +5,7 @@ import NetProofs.Acceptance.WakeTimeWithoutLink
 import NetProofs.Acceptance.WakeTimeWrong
 import NetProofs.Top.NewNetwork
 import NetProofs.Acceptance.NewNetworkWrongMemory
+import NetProofs.Acceptance.NewNetworkWrongRefusal
 import NetProofs.Acceptance.NewNetworkWrongSet
 
 /-! The release theorems of the library `net`: each rests on Lean's
@@ -45,3 +46,9 @@ foundations alone (`RestsOnFoundations`). -/
   NetAccept.noRows_refuted
   NetAccept.shortBuffer_refuted
   NetAccept.shortFlights_refuted
+  NetAccept.asksFirst_refuted
+  NetAccept.heapThat_keeps
+  NetAccept.keepsFirst_refuted
+  NetAccept.losesFirst_refuted
+  NetAccept.givesLonger_refuted
+  NetAccept.blamesStack_refuted

@@ -1,0 +1,131 @@
+import FictionetNet
+
+/-! # The heap a network is made on
+
+`Builder::build` takes all its memory through the three calls of `iface::heap::Heap`: `places`, a
+block full of one value; `room`, an empty one to fill; and `give_back`. `Keeps` is what a heap
+promises of them. **It may refuse any request**, also one equal to a request it granted before:
+nothing says when it does.
+
+A heap here has a log of what it granted, what it refused and what came back. No code reads the
+log. It is there to say what a run of `build` did with the heap.
+
+**Trusted, not proved:** that `HeapOf`, the heap `build` makes of the program's `Allocator`, keeps
+this promise when the allocator keeps the contract of Rust's `Allocator`. `docs/proofs.md` says
+what stands behind that. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace NetAccept
+
+universe u
+
+/-! ## The log -/
+
+inductive Event where
+  /-- A block with places for `places` values of `T`. -/
+  | granted (T : Type) (places : Usize)
+  | refused
+  /-- `held` came back, with every block it owns. -/
+  | back {T : Type} (held : T)
+
+/-- The blocks granted, each by the type and the number of its values. -/
+def blocks : List Event → Multiset (Type × Usize)
+  | [] => 0
+  | .granted T places :: rest => (T, places) ::ₘ blocks rest
+  | _ :: rest => blocks rest
+
+/-- Every request was granted, and nothing came back. -/
+def AllGranted (events : List Event) : Prop := ∀ event ∈ events, ∃ T places, event = .granted T places
+
+/-! ## The promise -/
+
+/-- `heap` answers every call, and `log` tells what it did. -/
+structure Keeps {A : Type} {H : Type u} (heap : fictionet_net.iface.heap.Heap H A) (log : H → List Event) : Prop where
+  /-- `n` places of `value`, when `clone` copies it, or a refusal. -/
+  places : ∀ {T : Type} (clone : core.clone.Clone T), (∀ x, clone.clone x = ok x) → ∀ (h : H) (n : Usize) (value : T),
+    (∃ block h', heap.places clone h n value = ok (some block, h') ∧
+        block.slice.val = List.replicate n.val value ∧ log h' = log h ++ [.granted T n]) ∨
+      ∃ h', heap.places clone h n value = ok (none, h') ∧ log h' = log h ++ [.refused]
+  /-- Room for `n` values and none in it, or a refusal. -/
+  room : ∀ {T : Type} (h : H) (n : Usize),
+    (∃ h', heap.room h n = ok (some ⟨alloc.vec.Vec.new T, n⟩, h') ∧ log h' = log h ++ [.granted T n]) ∨
+      ∃ h', heap.room (T := T) h n = ok (none, h') ∧ log h' = log h ++ [.refused]
+  give_back : ∀ {T : Type} (h : H) (held : T), ∃ h', heap.give_back h held = ok h' ∧ log h' = log h ++ [.back held]
+
+/-! ## What a value owns -/
+
+/-- A TCP row and a UDP row on the heap. -/
+abbrev HeapTcpRow := fictionet_layer_tcp.conn.Conn (alloc.vec.Vec U8) (alloc.vec.Vec fictionet_layer_tcp.assemble.Run)
+abbrev HeapUdpRow := fictionet_layer_udp.Socket (alloc.vec.Vec fictionet_layer_udp.Meta) (alloc.vec.Vec U8)
+
+/-- A closed connection on heap memory. -/
+def closedRow := fictionet_layer_tcp.conn.Conn.closed_with_flight
+  (alloc.vec.Vec.Insts.CoreConvertAsRefSlice U8) (alloc.vec.Vec.Insts.CoreConvertAsMutSlice U8)
+  (alloc.vec.Vec.Insts.CoreConvertAsRefSlice fictionet_layer_tcp.assemble.Run)
+  (alloc.vec.Vec.Insts.CoreConvertAsMutSlice fictionet_layer_tcp.assemble.Run)
+
+/-- An empty queue on heap memory. -/
+def newQueue := fictionet_layer_udp.Queue.new
+  (alloc.vec.Vec.Insts.CoreConvertAsRefSlice fictionet_layer_udp.Meta)
+  (alloc.vec.Vec.Insts.CoreConvertAsMutSlice fictionet_layer_udp.Meta)
+  (alloc.vec.Vec.Insts.CoreConvertAsRefSlice U8) (alloc.vec.Vec.Insts.CoreConvertAsMutSlice U8)
+
+/-- The memory of a socket set on the heap. -/
+abbrev HeapMemory := fictionet_net.iface.build.SetMemory Unit Unit (alloc.vec.Vec sockets.TcpEntry) (alloc.vec.Vec U8)
+  (alloc.vec.Vec fictionet_layer_tcp.assemble.Run) (alloc.vec.Vec HeapTcpRow) (alloc.vec.Vec fictionet_layer_tcp.Owed)
+  (alloc.vec.Vec sockets.UdpEntry) (alloc.vec.Vec fictionet_layer_udp.Meta) (alloc.vec.Vec U8)
+  (alloc.vec.Vec HeapUdpRow) (fictionet_layer_udp.memory.Addresses (Std.Array U32 4#usize) (Std.Array U128 4#usize))
+
+/-- The types whose values own no block. -/
+inductive Plain : Type → Prop
+  | octet : Plain U8
+  | run : Plain fictionet_layer_tcp.assemble.Run
+  | owed : Plain fictionet_layer_tcp.Owed
+  | tcpEntry : Plain sockets.TcpEntry
+  | datagram : Plain fictionet_layer_udp.Meta
+  | udpEntry : Plain sockets.UdpEntry
+
+/-- The blocks that go back when a value is dropped, each with its number of places. They follow from the value. A
+vector here stands for a block that is full, so its block has as many places as it has values, and an empty one stands
+for no block that was granted with a place. A room knows its number of places. -/
+inductive Owns : {T : Type} → T → Multiset (Type × Usize) → Prop
+  /-- A block of plain values owns itself. -/
+  | block {T : Type} (plain : Plain T) (block : alloc.vec.Vec T) : Owns block {(T, block.len)}
+  /-- A table owns its block and what each row in it owns. -/
+  | table {T : Type} {table : alloc.vec.Vec T} {each : List (Multiset (Type × Usize))} :
+      each.length = table.val.length → (∀ row ∈ table.val.zip each, Owns row.1 row.2) →
+      Owns table ((T, table.len) ::ₘ each.sum)
+  /-- So does a room, which may not be full. -/
+  | room {T A : Type} {room : fictionet_block.room.Room T A} {each : List (Multiset (Type × Usize))} :
+      each.length = room.written.val.length → (∀ row ∈ room.written.val.zip each, Owns row.1 row.2) →
+      Owns room ((T, room.size) ::ₘ each.sum)
+  | pair {X Y : Type} {x : X} {y : Y} {a b : Multiset (Type × Usize)} : Owns x a → Owns y b → Owns (x, y) (a + b)
+  /-- The rows own what they are made on. -/
+  | tcpRow {rx tx early sacked flights} {row : HeapTcpRow} {a b c d e : Multiset (Type × Usize)} :
+      Owns rx a → Owns tx b → Owns early c → Owns sacked d → Owns flights e →
+      closedRow rx tx early sacked flights = ok row → Owns row (a + b + c + d + e)
+  | queue {entries octets queue} {a b : Multiset (Type × Usize)} :
+      Owns entries a → Owns octets b → newQueue entries octets = ok queue → Owns queue (a + b)
+  | udpRow {rx tx} {row : HeapUdpRow} {a b : Multiset (Type × Usize)} :
+      Owns rx a → Owns tx b → fictionet_net.iface.build.unbound rx tx = ok row → Owns row (a + b)
+  | memory {memory : HeapMemory} {a b c d e : Multiset (Type × Usize)} :
+      Owns memory.tcp_rows a → Owns memory.tcp_owed b → Owns memory.tcp_entries c → Owns memory.udp_rows d →
+      Owns memory.udp_entries e → Owns memory (a + b + c + d + e)
+
+/-! ## What came back -/
+
+/-- `came` is what the values that came back owned. -/
+inductive Returned : List Event → Multiset (Type × Usize) → Prop
+  | nil : Returned [] 0
+  | granted {T : Type} {places : Usize} {rest came} : Returned rest came → Returned (.granted T places :: rest) came
+  | refused {rest came} : Returned rest came → Returned (.refused :: rest) came
+  | back {T : Type} {held : T} {rest came a} : Owns held a → Returned rest came → Returned (.back held :: rest) (a + came)
+
+/-- As many blocks came back as were granted, of each type and length. Blocks of one type and length are not told
+apart: that no block comes back twice is Rust's, as a value is given back by handing it over. -/
+def AllReturned (events : List Event) : Prop := Returned events (blocks events)
+
+end NetAccept

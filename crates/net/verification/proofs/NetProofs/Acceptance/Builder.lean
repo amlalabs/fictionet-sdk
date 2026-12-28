@@ -1,4 +1,4 @@
-import FictionetNet
+import NetProofs.Acceptance.Heap
 import StackProofs.Top.Glue.PollNetTraceConcreteProfile
 import StackProofs.Lemmas.StandardMessages
 
@@ -6,7 +6,10 @@ import StackProofs.Lemmas.StandardMessages
 
 `Makers` has every public call from `Limits::new` and `Net::builder` to `Builder::build`, so that a
 wrong one is another instance. `native` has the ones that run: each field is the translated public
-function itself, `Builder::build` too, and nothing is written by hand over them.
+function itself, and nothing is written by hand over them.
+
+`Builder::build` is not translated itself. It is one line, that calls `build_on` with the heap of the
+builder's allocator (`HeapOf`), and `build_on` is `Makers.build` here, for any heap.
 
 `Builder::build_in` is not among them. It is not translated (Aeneas has no rows of borrowed buffers
 inside a borrow), so no theorem is about it: it is tested, not proved. -/
@@ -21,6 +24,7 @@ namespace NetAccept
 abbrev NetSecrets := fictionet_net.net.secrets.Secrets
 abbrev NetLimits := fictionet_net.net.limits.Limits
 abbrev NetError := fictionet_net.error.BuildError
+/-- `A` is the type of the allocator. -/
 abbrev Builder := fictionet_net.net.builder.Builder
 
 /-- The memory of a socket set. -/
@@ -41,7 +45,9 @@ abbrev heapOf {D : Type} (acquire : Bool) (R MB : Usize) (driver : device.Device
 /-- The sizes of the socket set that `limits` asks for. -/
 abbrev sizesOf (limits : NetLimits) : sockets.layout.SocketConfig := ⟨0#u32, limits.tcp, limits.udp⟩
 
-/-- All the calls. -/
+universe u
+
+/-- All the calls. `u` is where the states of a heap live. -/
 structure Makers where
   /-- `Limits::new`. -/
   noSockets : Result NetLimits
@@ -54,17 +60,19 @@ structure Makers where
   udpDatagrams : NetLimits → Usize → Result NetLimits
   udpQueueBytes : NetLimits → Usize → Result NetLimits
   builder : fictionet_net.wire.HardwareAddress → NetSecrets → NetLimits →
-    Result (Builder false 7172#usize standardMessages)
-  synCookies : ∀ {acquire R MB}, Builder acquire R MB → Std.Array U8 32#usize → Result (Builder acquire R MB)
-  receiveLimit : ∀ {acquire R MB}, Builder acquire R MB → Usize → Result (Builder acquire R MB)
-  acquiring : ∀ {acquire R MB}, Builder acquire R MB → Result (Builder true R MB)
-  ipArenas : ∀ {acquire R MB} (R2 MB2 : Usize), Builder acquire R MB → Result (Builder acquire R2 MB2)
-  /-- `Builder::build`: the builder, the device and the time, and nothing else. -/
-  build : ∀ {D : Type} {acquire : Bool} {R MB : Usize} (driver : device.Device D), Builder acquire R MB → D →
-    time.Instant → Result (Answer (heapOf acquire R MB driver) × D)
+    Result (Builder alloc.alloc.Global false 7172#usize standardMessages)
+  synCookies : ∀ {A : Type} {acquire R MB}, Builder A acquire R MB → Std.Array U8 32#usize → Result (Builder A acquire R MB)
+  receiveLimit : ∀ {A : Type} {acquire R MB}, Builder A acquire R MB → Usize → Result (Builder A acquire R MB)
+  allocator : ∀ {A B : Type} {acquire R MB}, core.clone.Clone B → Builder A acquire R MB → B → Result (Builder B acquire R MB)
+  acquiring : ∀ {A : Type} {acquire R MB}, Builder A acquire R MB → Result (Builder A true R MB)
+  ipArenas : ∀ {A : Type} {acquire R MB} (R2 MB2 : Usize), Builder A acquire R MB → Result (Builder A acquire R2 MB2)
+  /-- `Builder::build_on`: the builder, the heap, the device and the time, and nothing else. -/
+  build : ∀ {A D : Type} {H : Type u} {acquire : Bool} {R MB : Usize} (driver : device.Device D),
+    fictionet_net.iface.heap.Heap H A → Builder A acquire R MB → H → D → time.Instant →
+      Result (Answer (heapOf acquire R MB driver) × H × D)
 
 /-- The calls that run, as translated. -/
-def native : Makers where
+def native : Makers.{u} where
   noSockets := fictionet_net.net.limits.Limits.new
   tcpSockets := fictionet_net.net.limits.Limits.tcp_sockets
   tcpReceiveBytes := fictionet_net.net.limits.Limits.tcp_receive_bytes
@@ -77,8 +85,9 @@ def native : Makers where
   builder := fictionet_net.net.NetBorrowTcpBorrowUdp0FalseMutSliceTcpEntryMutSliceU8MutSliceRunMutSliceConnMutSliceU8MutSliceRunMutSliceOwedMutSliceUdpEntryMutSliceMetaMutSliceU8MutSliceSocketMutSliceMetaMutSliceU8AddressesArrayU324ArrayU128471726080.builder
   synCookies := fictionet_net.net.builder.Builder.syn_cookies
   receiveLimit := fictionet_net.net.builder.Builder.impl.receive_limit
+  allocator := fictionet_net.net.builder.Builder.impl.allocator
   acquiring := fictionet_net.net.builder.Builder.acquiring
   ipArenas := fictionet_net.net.builder.Builder.ip_arenas
-  build := fun driver b device now => fictionet_net.net.builder.Builder.build driver b device now
+  build := fun driver heap b h device now => fictionet_net.net.builder.Builder.build_on driver heap b h device now
 
 end NetAccept
