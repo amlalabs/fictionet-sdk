@@ -10,11 +10,11 @@ body. The Aeneas translation sees the plain operations.
 
 | Operation | Target | Feature | Differential test | Instructions | Manual | Last hardware run |
 | --- | --- | --- | --- | --- | --- | --- |
-| `add` | `x86_64` | `sse2` | `add_matches_plain` | PADDB | [Intel SDM Vol. 2B, PADDB][intel] | pending |
-| `sub` | `x86_64` | `sse2` | `sub_matches_plain` | PSUBB | [Intel SDM Vol. 2B, PSUBB][intel] | pending |
-| `subs` | `x86_64` | `sse2` | `subs_matches_plain` | PSUBUSB | [Intel SDM Vol. 2B, PSUBUSB][intel] | pending |
-| `and` | `x86_64` | `sse2` | `and_matches_plain` | PAND | [Intel SDM Vol. 2B, PAND][intel] | pending |
-| `eq` | `x86_64` | `sse2` | `eq_matches_plain` | PCMPEQB | [Intel SDM Vol. 2B, PCMPEQB][intel] | pending |
+| `add` | `x86_64` | `sse2` | `add_matches_plain` | PADDB | [Intel SDM Vol. 2B, PADDB][intel] | 2026-12-29, Ryzen 9 9900X, Rust 1.101.0, x86-64-v3 and native |
+| `sub` | `x86_64` | `sse2` | `sub_matches_plain` | PSUBB | [Intel SDM Vol. 2B, PSUBB][intel] | 2026-12-29, Ryzen 9 9900X, Rust 1.101.0, x86-64-v3 and native |
+| `subs` | `x86_64` | `sse2` | `subs_matches_plain` | PSUBUSB | [Intel SDM Vol. 2B, PSUBUSB][intel] | 2026-12-29, Ryzen 9 9900X, Rust 1.101.0, x86-64-v3 and native |
+| `and` | `x86_64` | `sse2` | `and_matches_plain` | PAND | [Intel SDM Vol. 2B, PAND][intel] | 2026-12-29, Ryzen 9 9900X, Rust 1.101.0, x86-64-v3 and native |
+| `eq` | `x86_64` | `sse2` | `eq_matches_plain` | PCMPEQB | [Intel SDM Vol. 2B, PCMPEQB][intel] | 2026-12-29, Ryzen 9 9900X, Rust 1.101.0, x86-64-v3 and native |
 | `lt` | `x86_64` | `sse2` | `lt_matches_plain` | PXOR on both operands, PCMPGTB with swapped operands | [Intel SDM Vol. 2B, PXOR and PCMPGTB][intel] | pending |
 | `add` | `aarch64` | `neon` | `add_matches_plain` | ADD | [Arm ISA Guide, ADD][arm] | pending |
 | `sub` | `aarch64` | `neon` | `sub_matches_plain` | SUB | [Arm ISA Guide, SUB][arm] | pending |
@@ -37,7 +37,12 @@ The tests run the public operation compiled for the target and compare it
 with the plain operation. For the SDK release level, run
 `RUSTFLAGS="-C target-cpu=x86-64-v3" cargo test --release -p fictionet-simd --test instructions`.
 Use `-C target-cpu=native` for a second Ryzen run and the default target
-flags on Apple silicon.
+flags on Apple silicon or another Arm machine:
+`cargo test --release -p fictionet-simd --test instructions`.
+
+The x86-64 `lt` row is pending although its test passes: with Rust 1.101.0
+the optimizer replaces PXOR and PCMPGTB in the body with other compares, so
+these runs do not execute the instructions in the row.
 
 ## Path choices
 
