@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Deferred.AfterPrepare
 import TcpLayer.Top.Calls.Relation
+import TcpLayer.Top.Join.ResolutionDeferred
 import TcpLayer.Top.Join.ResolutionWaiting
 
 /-! # What `Layer::deferred` puts in the log, named from the run
