@@ -1,4 +1,5 @@
 import RfcAcceptance
+import StatementPin
 import Http1Engine.Top.LengthBodyRfc
 import Http1Engine.Top.PortIntake
 import Http1Engine.Accept.InlineHead
@@ -611,7 +612,7 @@ open Http1EngineAcceptance
     exact absurd ((hrun.2 [.declared 3] .complete [] rfl).1 rfl)
       (by simp [Http1Spec.LengthBodyEvent.received])
   )
-  (pin := 17213172596229375596)
+  (pin := 13272111403507510612)
 
 /-! ## HTTP/1 over the in-memory pipe
 
@@ -827,7 +828,7 @@ open Http1OverPipeAcceptance
     exact absurd ((hrun.2 [.declared 3] .complete [] rfl).1 rfl)
       (by simp [Http1Spec.LengthBodyEvent.received])
   )
-  (pin := 6003685363947286839)
+  (pin := 11226547424689988348)
 
 /-! ## Full HTTP/1.1 server and client engine runs against `Http1Connection`
 
@@ -1537,7 +1538,7 @@ open Http1EngineRunsAcceptance
       exact hno2 (fun i hi => by match i, hi with | 0, _ => decide) k m v fs
         (hsplit ▸ List.mem_append_left _ hrecv)
   )
-  (pin := 5400312602762324330)
+  (pin := 1467774015542823099)
 
 #rfc_acceptance Http1EngineRuns.http1_client_meets_rfc
   (witness :=
@@ -1577,7 +1578,7 @@ open Http1EngineRunsAcceptance
     rw [hnil] at hhead_m
     cases hhead_m
   )
-  (pin := 10468450820426015668)
+  (pin := 2219329299066727568)
 
 #rfc_coverage (spec := Http1Connection)
   Http1Spec.LengthBodyTraceOk => Http1EngineLengthBody.length_body_rfc
@@ -1585,3 +1586,14 @@ open Http1EngineRunsAcceptance
   Http1Spec.ServerTraceOk => Http1EngineRuns.http1_server_meets_rfc
   Http1Spec.ClientTraceOk => Http1EngineRuns.http1_client_meets_rfc
   Http1Spec.ClientStopOk => Http1EngineRuns.http1_client_meets_rfc
+
+/-- info: Http1Engine.Top.PortIntake 16766188682391246398 -/
+#guard_msgs in
+#statement_pin Http1EnginePorts.intake_refusal
+
+/--
+info: Http1Engine.PortIntakeSpec 18424014847163545222
+Http1Engine.Top.PortIntake 6206617990174175938
+-/
+#guard_msgs in
+#statement_pin Http1EnginePorts.intake_room
