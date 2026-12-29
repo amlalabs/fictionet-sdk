@@ -3,6 +3,16 @@ module
 public import Aeneas
 public import FictionetBlock.Groups.block_Block
 public import FictionetBlock.Groups.table_Table
+public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.Cidr6
+public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.Pmtu6
+public import FictionetLayerIp.Groups.icmp_Message
+public import FictionetLayerIp.Groups.memory_Arenas
+public import FictionetLayerIp.Groups.memory_OwnedIp
+public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.routes_Route4
+public import FictionetLayerIp.Groups.routes_Route6
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.OwedUp
@@ -30,6 +40,7 @@ public import FictionetNet.Groups.iface_owned_OwnedTcp
 public import FictionetNet.Groups.iface_owned_OwnedUdp
 public import FictionetNet.Groups.iface_owned_set_memory
 public import FictionetNet.Groups.iface_owned_link_memory
+public import FictionetNet.Groups.iface_owned_ip_memory
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -55,7 +66,7 @@ def iface.owned.owned_on
   iface.heap.Heap H A) (heapHeapInst1 : iface.heap.Heap G A) (heap : H)
   (later : G) (cfg : fictionet_stack.sockets.layout.SocketConfig)
   (need : net.limits.Layout) :
-  Result ((Option ((fictionet_layer_link.memory.Arenas
+  Result ((Option (((fictionet_layer_link.memory.Arenas
     (fictionet_layer_link.memory.OwnedLink A) (Array Std.U32 4#usize)
     (fictionet_block.block.Block fictionet_layer_link.Neighbour A) (Array
     fictionet_layer_link.nd.Own 4#usize) (fictionet_block.block.Block
@@ -63,6 +74,14 @@ def iface.owned.owned_on
     fictionet_layer_link.nd.Router6 2#usize) (Array
     fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed
     8#usize) (fictionet_block.block.Block fictionet_layer_link.OwedUp A)) ×
+    (fictionet_layer_ip.memory.Arenas (fictionet_layer_ip.memory.OwnedIp A)
+    (Array fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6
+    4#usize) (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
+    fictionet_layer_ip.routes.Route6 8#usize) (Array
+    fictionet_layer_ip.reasm.Slot 4#usize) (fictionet_block.block.Block Std.U8
+    A) (fictionet_block.block.Block fictionet_layer_ip.icmp.Message A)
+    (fictionet_block.block.Block Std.U8 A) (Array fictionet_layer_ip.PathMtu4
+    61#usize) (Array fictionet_layer_ip.Pmtu6 61#usize))) ×
     (iface.build.SetMemory (iface.owned.OwnedTcp A) (iface.owned.OwnedUdp A G
     ACQUIRE) (fictionet_block.block.Block fictionet_stack.sockets.TcpEntry A)
     (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
@@ -82,9 +101,14 @@ def iface.owned.owned_on
   match o with
   | none => ok (none, heap1)
   | some link =>
-    let (sockets, heap2) ←
-      iface.owned.set_memory ACQUIRE heapHeapInst heapHeapInst1 heap1 later cfg
-        need.sockets
-    iface.heap.with heapHeapInst heap2 link sockets
+    let (ip, heap2) ← iface.owned.ip_memory heapHeapInst heap1 need
+    let (o1, heap3) ← iface.heap.with heapHeapInst heap2 link ip
+    match o1 with
+    | none => ok (none, heap3)
+    | some below =>
+      let (sockets, heap4) ←
+        iface.owned.set_memory ACQUIRE heapHeapInst heapHeapInst1 heap3 later
+          cfg need.sockets
+      iface.heap.with heapHeapInst heap4 below sockets
 
 end fictionet_net

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Cidr
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
 public import FictionetNet.Groups.iface_types_Route
 public import FictionetNet.Groups.net_Net
@@ -40,19 +41,23 @@ namespace fictionet_router
     Visibility: public -/
 def host.Router.attach
   {Ports : Type _} {Routes : Type _} {Slots : Type _} {R : Type _} {D : Type _}
-  {TM : Type _} {UM : Type _} {LM : Type _} {Clause5_Entries : Type _}
-  {Clause5_Clause0_Buffer : Type _} {Clause5_Clause0_Runs : Type _}
+  {TM : Type _} {UM : Type _} {LM : Type _} {IM : Type _} {Clause5_Entries :
+  Type _} {Clause5_Clause0_Buffer : Type _} {Clause5_Clause0_Runs : Type _}
   {Clause5_Clause0_Rows : Type _} {Clause5_Clause0_Owed : Type _}
   {Clause6_Entries : Type _} {Clause6_Clause0_Meta : Type _}
   {Clause6_Clause0_Payload : Type _} {Clause6_Clause0_Rows : Type _}
   {Clause6_Clause0_Addresses : Type _} {Clause7_Addresses : Type _}
   {Clause7_Neighbours : Type _} {Clause7_Own : Type _} {Clause7_Neighbours6 :
   Type _} {Clause7_Routers6 : Type _} {Clause7_Destinations6 : Type _}
-  {Clause7_Owed : Type _} {Clause7_OwedUp : Type _} {MTU : Std.Usize} {RB :
-  Std.Usize} {MB : Std.Usize} (roomRoomPortsPortInst : room.Room Ports
-  (interface.Port D)) (roomRoomRoutesPairUsizeRouteInst : room.Room Routes
-  (Std.Usize × fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst :
-  room.Room Slots (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
+  {Clause7_Owed : Type _} {Clause7_OwedUp : Type _} {Clause8_Addresses4 :
+  Type _} {Clause8_Addresses6 : Type _} {Clause8_Routes4 : Type _}
+  {Clause8_Routes6 : Type _} {Clause8_Slots : Type _} {Clause8_Reassembly :
+  Type _} {Clause8_Messages : Type _} {Clause8_MessageBytes : Type _}
+  {Clause8_PathMtu4 : Type _} {Clause8_PathMtu6 : Type _} {MTU : Std.Usize}
+  (roomRoomPortsPortInst : room.Room Ports (interface.Port D))
+  (roomRoomRoutesPairUsizeRouteInst : room.Room Routes (Std.Usize ×
+  fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst : room.Room Slots
+  (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (fictionet_stacksocketsTcpMemoryInst : fictionet_stack.sockets.TcpMemory TM
   Clause5_Entries Clause5_Clause0_Buffer Clause5_Clause0_Runs
@@ -63,20 +68,29 @@ def host.Router.attach
   (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
   Clause7_Addresses Clause7_Neighbours Clause7_Own Clause7_Neighbours6
   Clause7_Routers6 Clause7_Destinations6 Clause7_Owed Clause7_OwedUp)
+  (fictionet_layer_ipmemoryMemoryInst : fictionet_layer_ip.memory.Memory IM
+  Clause8_Addresses4 Clause8_Addresses6 Clause8_Routes4 Clause8_Routes6
+  Clause8_Slots Clause8_Reassembly Clause8_Messages Clause8_MessageBytes
+  Clause8_PathMtu4 Clause8_PathMtu6)
   (self : router.Router Ports Routes Slots R)
-  (net : fictionet_net.net.Net TM UM LM Clause5_Entries Clause5_Clause0_Buffer
-  Clause5_Clause0_Runs Clause5_Clause0_Rows Clause5_Clause0_Owed
-  Clause6_Entries Clause6_Clause0_Meta Clause6_Clause0_Payload
-  Clause6_Clause0_Rows Clause6_Clause0_Addresses Clause7_Addresses
-  Clause7_Neighbours Clause7_Own Clause7_Neighbours6 Clause7_Routers6
-  Clause7_Destinations6 Clause7_Owed Clause7_OwedUp RB MB) :
-  Result ((core.result.Result Unit Error) × (fictionet_net.net.Net TM UM LM
+  (net : fictionet_net.net.Net TM UM LM IM Clause5_Entries
+  Clause5_Clause0_Buffer Clause5_Clause0_Runs Clause5_Clause0_Rows
+  Clause5_Clause0_Owed Clause6_Entries Clause6_Clause0_Meta
+  Clause6_Clause0_Payload Clause6_Clause0_Rows Clause6_Clause0_Addresses
+  Clause7_Addresses Clause7_Neighbours Clause7_Own Clause7_Neighbours6
+  Clause7_Routers6 Clause7_Destinations6 Clause7_Owed Clause7_OwedUp
+  Clause8_Addresses4 Clause8_Addresses6 Clause8_Routes4 Clause8_Routes6
+  Clause8_Slots Clause8_Reassembly Clause8_Messages Clause8_MessageBytes
+  Clause8_PathMtu4 Clause8_PathMtu6) :
+  Result ((core.result.Result Unit Error) × (fictionet_net.net.Net TM UM LM IM
     Clause5_Entries Clause5_Clause0_Buffer Clause5_Clause0_Runs
     Clause5_Clause0_Rows Clause5_Clause0_Owed Clause6_Entries
     Clause6_Clause0_Meta Clause6_Clause0_Payload Clause6_Clause0_Rows
     Clause6_Clause0_Addresses Clause7_Addresses Clause7_Neighbours Clause7_Own
     Clause7_Neighbours6 Clause7_Routers6 Clause7_Destinations6 Clause7_Owed
-    Clause7_OwedUp RB MB))
+    Clause7_OwedUp Clause8_Addresses4 Clause8_Addresses6 Clause8_Routes4
+    Clause8_Routes6 Clause8_Slots Clause8_Reassembly Clause8_Messages
+    Clause8_MessageBytes Clause8_PathMtu4 Clause8_PathMtu6))
   := do
   let r ←
     host.Router.addresses roomRoomPortsPortInst
@@ -92,7 +106,8 @@ def host.Router.attach
     let (r1, net1) ←
       fictionet_net.net.Net.set_ip_addrs fictionet_stacksocketsTcpMemoryInst
         fictionet_stacksocketsUdpMemoryInst
-        fictionet_layer_linkmemoryMemoryInst net s
+        fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst
+        net s
     match r1 with
     | core.result.Result.Ok _ =>
       let a ← host.ROUTES
@@ -100,7 +115,8 @@ def host.Router.attach
       let (r2, net2) ←
         fictionet_net.net.Net.set_routes fictionet_stacksocketsTcpMemoryInst
           fictionet_stacksocketsUdpMemoryInst
-          fictionet_layer_linkmemoryMemoryInst net1 s1
+          fictionet_layer_linkmemoryMemoryInst
+          fictionet_layer_ipmemoryMemoryInst net1 s1
       match r2 with
       | core.result.Result.Ok _ => ok (core.result.Result.Ok (), net2)
       | core.result.Result.Err _ =>

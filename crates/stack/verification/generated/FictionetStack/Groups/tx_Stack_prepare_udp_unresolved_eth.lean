@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Turn
 public import FictionetInterfacePackets.Groups.Frame
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_resolving_v6
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_want
@@ -10,7 +11,7 @@ public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitI
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_waiting_for_v6
 public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.Stack_sync_link_due
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -29,33 +30,46 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::prepare_udp_unresolved_eth]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<LM, IM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}::prepare_udp_unresolved_eth]:
     Source: 'crates/stack/src/tx.rs' -/
 def tx.Stack.prepare_udp_unresolved_eth
-  {LM : Type _} {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours :
-  Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
-  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
-  Type _} {Clause0_OwedUp : Type _} {Clause1_Meta : Type _} {Clause1_Payload :
-  Type _} {Clause1_Rows : Type _} {Clause1_Addresses : Type _} {R : Std.Usize}
-  {MB : Std.Usize} (fictionet_layer_linkmemoryMemoryInst :
+  {LM : Type _} {IM : Type _} {M : Type _} {Clause0_Addresses : Type _}
+  {Clause0_Neighbours : Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 :
+  Type _} {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _}
+  {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} {Clause1_Addresses4 :
+  Type _} {Clause1_Addresses6 : Type _} {Clause1_Routes4 : Type _}
+  {Clause1_Routes6 : Type _} {Clause1_Slots : Type _} {Clause1_Reassembly :
+  Type _} {Clause1_Messages : Type _} {Clause1_MessageBytes : Type _}
+  {Clause1_PathMtu4 : Type _} {Clause1_PathMtu6 : Type _} {Clause2_Meta :
+  Type _} {Clause2_Payload : Type _} {Clause2_Rows : Type _} {Clause2_Addresses
+  : Type _} (fictionet_layer_linkmemoryMemoryInst :
   fictionet_layer_link.memory.Memory LM Clause0_Addresses Clause0_Neighbours
   Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
-  Clause0_Owed Clause0_OwedUp) (fictionet_layer_udpmemoryMemoryInst :
-  fictionet_layer_udp.memory.Memory M Clause1_Meta Clause1_Payload Clause1_Rows
-  Clause1_Addresses)
-  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Owed Clause0_OwedUp) (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause1_Addresses4 Clause1_Addresses6
+  Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+  Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
+  (fictionet_layer_udpmemoryMemoryInst : fictionet_layer_udp.memory.Memory M
+  Clause2_Meta Clause2_Payload Clause2_Rows Clause2_Addresses)
+  (self : Stack LM IM Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp R MB)
-  (udp : fictionet_layer_udp.Udp M Clause1_Meta Clause1_Payload Clause1_Rows
-  Clause1_Addresses) (now : Std.U64)
+  Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4
+  Clause1_Routes6 Clause1_Slots Clause1_Reassembly Clause1_Messages
+  Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
+  (udp : fictionet_layer_udp.Udp M Clause2_Meta Clause2_Payload Clause2_Rows
+  Clause2_Addresses) (now : Std.U64)
   (request : fictionet_interface_packets.Frame Std.U32) :
-  Result ((Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Result ((Stack LM IM Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-    Clause0_OwedUp R MB) × (fictionet_layer_udp.Udp M Clause1_Meta
-    Clause1_Payload Clause1_Rows Clause1_Addresses))
+    Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4
+    Clause1_Routes6 Clause1_Slots Clause1_Reassembly Clause1_Messages
+    Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6) ×
+    (fictionet_layer_udp.Udp M Clause2_Meta Clause2_Payload Clause2_Rows
+    Clause2_Addresses))
   := do
   let (b, self1) ←
-    tx.Stack.puts_off fictionet_layer_linkmemoryMemoryInst self request
+    tx.Stack.puts_off fictionet_layer_linkmemoryMemoryInst
+      fictionet_layer_ipmemoryMemoryInst self request
   let self2 ←
     if b
     then ok self1
@@ -76,7 +90,7 @@ def tx.Stack.prepare_udp_unresolved_eth
         fictionet_layer_udpmemoryMemoryInst udp hop
   let self3 ←
     Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst
-      { self2 with link := l }
+      fictionet_layer_ipmemoryMemoryInst { self2 with link := l }
   let udp2 ←
     fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
       fictionet_layer_udpmemoryMemoryInst udp1 now

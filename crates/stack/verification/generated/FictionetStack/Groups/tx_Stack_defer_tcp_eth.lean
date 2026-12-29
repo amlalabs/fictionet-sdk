@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Turn
 public import FictionetInterfacePackets.Groups.Frame
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_resolving_v6
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_want
@@ -10,7 +11,7 @@ public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_waiting_for_v6
-public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.Stack_sync_link_due
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -29,33 +30,46 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::defer_tcp_eth]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<LM, IM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}::defer_tcp_eth]:
     Source: 'crates/stack/src/tx.rs' -/
 def tx.Stack.defer_tcp_eth
-  {LM : Type _} {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours :
-  Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
-  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
-  Type _} {Clause0_OwedUp : Type _} {Clause1_Buffer : Type _} {Clause1_Runs :
-  Type _} {Clause1_Rows : Type _} {Clause1_Owed : Type _} {R : Std.Usize} {MB :
-  Std.Usize} (fictionet_layer_linkmemoryMemoryInst :
+  {LM : Type _} {IM : Type _} {M : Type _} {Clause0_Addresses : Type _}
+  {Clause0_Neighbours : Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 :
+  Type _} {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _}
+  {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} {Clause1_Addresses4 :
+  Type _} {Clause1_Addresses6 : Type _} {Clause1_Routes4 : Type _}
+  {Clause1_Routes6 : Type _} {Clause1_Slots : Type _} {Clause1_Reassembly :
+  Type _} {Clause1_Messages : Type _} {Clause1_MessageBytes : Type _}
+  {Clause1_PathMtu4 : Type _} {Clause1_PathMtu6 : Type _} {Clause2_Buffer :
+  Type _} {Clause2_Runs : Type _} {Clause2_Rows : Type _} {Clause2_Owed :
+  Type _} (fictionet_layer_linkmemoryMemoryInst :
   fictionet_layer_link.memory.Memory LM Clause0_Addresses Clause0_Neighbours
   Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
-  Clause0_Owed Clause0_OwedUp) (fictionet_layer_tcpmemoryMemoryInst :
-  fictionet_layer_tcp.memory.Memory M Clause1_Buffer Clause1_Runs Clause1_Rows
-  Clause1_Owed)
-  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Owed Clause0_OwedUp) (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause1_Addresses4 Clause1_Addresses6
+  Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+  Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
+  (fictionet_layer_tcpmemoryMemoryInst : fictionet_layer_tcp.memory.Memory M
+  Clause2_Buffer Clause2_Runs Clause2_Rows Clause2_Owed)
+  (self : Stack LM IM Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp R MB)
-  (tcp : fictionet_layer_tcp.Tcp M Clause1_Buffer Clause1_Runs Clause1_Rows
-  Clause1_Owed) (now : Std.U64)
+  Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4
+  Clause1_Routes6 Clause1_Slots Clause1_Reassembly Clause1_Messages
+  Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
+  (tcp : fictionet_layer_tcp.Tcp M Clause2_Buffer Clause2_Runs Clause2_Rows
+  Clause2_Owed) (now : Std.U64)
   (request : fictionet_interface_packets.Frame Std.U32) :
-  Result ((Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Result ((Stack LM IM Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-    Clause0_OwedUp R MB) × (fictionet_layer_tcp.Tcp M Clause1_Buffer
-    Clause1_Runs Clause1_Rows Clause1_Owed))
+    Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4
+    Clause1_Routes6 Clause1_Slots Clause1_Reassembly Clause1_Messages
+    Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6) ×
+    (fictionet_layer_tcp.Tcp M Clause2_Buffer Clause2_Runs Clause2_Rows
+    Clause2_Owed))
   := do
   let (b, self1) ←
-    tx.Stack.puts_off fictionet_layer_linkmemoryMemoryInst self request
+    tx.Stack.puts_off fictionet_layer_linkmemoryMemoryInst
+      fictionet_layer_ipmemoryMemoryInst self request
   let self2 ←
     if b
     then ok self1
@@ -76,7 +90,7 @@ def tx.Stack.defer_tcp_eth
         fictionet_layer_tcpmemoryMemoryInst tcp hop
   let self3 ←
     Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst
-      { self2 with link := l }
+      fictionet_layer_ipmemoryMemoryInst { self2 with link := l }
   let tcp2 ←
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
       fictionet_layer_tcpmemoryMemoryInst tcp1 now

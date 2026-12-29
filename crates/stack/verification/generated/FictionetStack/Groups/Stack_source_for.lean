@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Host_source_for6_loop
 public import FictionetLayerIp.Groups.routes_select_source4_loop
 public import FictionetLayerLink.Groups.Kept
-public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
+public import FictionetStack.Groups.Lookups
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,26 +24,38 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::source_for]:
+/-- [fictionet_stack::{fictionet_stack::Stack<LM, IM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}::source_for]:
     Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def Stack.source_for
-  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
-  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  {LM : Type _} {IM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours
+  : Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {Clause1_Addresses4 : Type _}
+  {Clause1_Addresses6 : Type _} {Clause1_Routes4 : Type _} {Clause1_Routes6 :
+  Type _} {Clause1_Slots : Type _} {Clause1_Reassembly : Type _}
+  {Clause1_Messages : Type _} {Clause1_MessageBytes : Type _} {Clause1_PathMtu4
+  : Type _} {Clause1_PathMtu6 : Type _} (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory LM Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp) (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause1_Addresses4 Clause1_Addresses6
+  Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+  Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
+  (self : Stack LM IM Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp R MB) (remote : fictionet_core.addresses.Address) :
+  Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4
+  Clause1_Routes6 Clause1_Slots Clause1_Reassembly Clause1_Messages
+  Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
+  (remote : fictionet_core.addresses.Address) :
   Result (Option fictionet_core.addresses.Address)
   := do
   match remote with
   | fictionet_core.addresses.Address.V4 o =>
     let remote1 ← lift (core.num.U32.from_be_bytes o)
-    let s ← lift (Array.to_slice self.ip.host.v4)
+    let s ←
+      fictionet_layer_ipmemoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
+        self.ip.host.v4
     let o1 ←
       fictionet_layer_ip.routes.select_source4 s self.ip.host.v4_len remote1
     match o1 with
@@ -54,9 +66,8 @@ def Stack.source_for
   | fictionet_core.addresses.Address.V6 o =>
     let i ← lift (core.num.U128.from_be_bytes o)
     let o1 ←
-      fictionet_layer_ip.Host.source_for6
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
-        R MB) self.ip.host i
+      fictionet_layer_ip.Host.source_for6 fictionet_layer_ipmemoryMemoryInst
+        self.ip.host i
     match o1 with
     | none => ok none
     | some source =>

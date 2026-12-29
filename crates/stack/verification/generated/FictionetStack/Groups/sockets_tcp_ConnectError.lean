@@ -3,12 +3,13 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.addresses_Endpoint
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
 public import FictionetStack.Groups.iface_Addressing
 public import FictionetStack.Groups.iface_context_Context_directed_broadcast_loop
 public import FictionetStack.Groups.iface_context_Context_impl_device_ip_mtu
-public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.Stack_source_for
 public import FictionetStack.Groups.Stack_reaches
@@ -43,17 +44,27 @@ inductive sockets.tcp.ConnectError where
 /-- [fictionet_stack::sockets::tcp_calls::active_ends]:
     Source: 'crates/stack/src/sockets/tcp_calls.rs' -/
 def sockets.tcp_calls.active_ends
-  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
-  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  {LM : Type _} {IM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours
+  : Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {Clause1_Addresses4 : Type _}
+  {Clause1_Addresses6 : Type _} {Clause1_Routes4 : Type _} {Clause1_Routes6 :
+  Type _} {Clause1_Slots : Type _} {Clause1_Reassembly : Type _}
+  {Clause1_Messages : Type _} {Clause1_MessageBytes : Type _} {Clause1_PathMtu4
+  : Type _} {Clause1_PathMtu6 : Type _} (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory LM Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp) (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause1_Addresses4 Clause1_Addresses6
+  Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+  Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
   (cx : iface.context.Context)
-  (stack : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  (stack : Stack LM IM Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp R MB) (remote : fictionet_core.addresses.Endpoint)
+  Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4
+  Clause1_Routes6 Clause1_Slots Clause1_Reassembly Clause1_Messages
+  Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
+  (remote : fictionet_core.addresses.Endpoint)
   («local» : sockets.ListenEndpoint) :
   Result (core.result.Result (fictionet_core.addresses.Address × Bool)
     sockets.tcp.ConnectError)
@@ -68,8 +79,8 @@ def sockets.tcp_calls.active_ends
       match «local».address with
       | none =>
         let o1 ←
-          Stack.source_for fictionet_layer_linkmemoryMemoryInst stack
-            remote.address
+          Stack.source_for fictionet_layer_linkmemoryMemoryInst
+            fictionet_layer_ipmemoryMemoryInst stack remote.address
         match o1 with
         | none =>
           ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
@@ -80,8 +91,8 @@ def sockets.tcp_calls.active_ends
             ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
           else
             let b2 ←
-              Stack.reaches fictionet_layer_linkmemoryMemoryInst stack a
-                remote.address
+              Stack.reaches fictionet_layer_linkmemoryMemoryInst
+                fictionet_layer_ipmemoryMemoryInst stack a remote.address
             if b2
             then ok (core.result.Result.Ok (a, «local».port = 0#u16))
             else
@@ -98,8 +109,8 @@ def sockets.tcp_calls.active_ends
             ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
           else
             let b3 ←
-              Stack.reaches fictionet_layer_linkmemoryMemoryInst stack a
-                remote.address
+              Stack.reaches fictionet_layer_linkmemoryMemoryInst
+                fictionet_layer_ipmemoryMemoryInst stack a remote.address
             if b3
             then ok (core.result.Result.Ok (a, «local».port = 0#u16))
             else
@@ -113,8 +124,8 @@ def sockets.tcp_calls.active_ends
       match «local».address with
       | none =>
         let o ←
-          Stack.source_for fictionet_layer_linkmemoryMemoryInst stack
-            remote.address
+          Stack.source_for fictionet_layer_linkmemoryMemoryInst
+            fictionet_layer_ipmemoryMemoryInst stack remote.address
         match o with
         | none =>
           ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
@@ -125,8 +136,8 @@ def sockets.tcp_calls.active_ends
             ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
           else
             let b1 ←
-              Stack.reaches fictionet_layer_linkmemoryMemoryInst stack a
-                remote.address
+              Stack.reaches fictionet_layer_linkmemoryMemoryInst
+                fictionet_layer_ipmemoryMemoryInst stack a remote.address
             if b1
             then ok (core.result.Result.Ok (a, «local».port = 0#u16))
             else
@@ -143,8 +154,8 @@ def sockets.tcp_calls.active_ends
             ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
           else
             let b2 ←
-              Stack.reaches fictionet_layer_linkmemoryMemoryInst stack a
-                remote.address
+              Stack.reaches fictionet_layer_linkmemoryMemoryInst
+                fictionet_layer_ipmemoryMemoryInst stack a remote.address
             if b2
             then ok (core.result.Result.Ok (a, «local».port = 0#u16))
             else

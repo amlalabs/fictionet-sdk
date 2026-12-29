@@ -31,7 +31,16 @@ def net.limits.Layout.Insts.CoreCmpPartialEqLayout.eq
   if b
   then
     if self.neighbors = other.neighbors
-    then ok (self.link_notices = other.link_notices)
+    then
+      if self.link_notices = other.link_notices
+      then
+        if self.reassembly = other.reassembly
+        then
+          if self.messages = other.messages
+          then ok (self.message_bytes = other.message_bytes)
+          else ok false
+        else ok false
+      else ok false
     else ok false
   else ok false
 

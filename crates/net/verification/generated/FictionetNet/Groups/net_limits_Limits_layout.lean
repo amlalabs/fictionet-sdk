@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.OWED_UP
+public import FictionetStack.Groups.message_arena
+public import FictionetStack.Groups.reassembly_arena
 public import FictionetStack.Groups.sockets_layout_LayoutError
 public import FictionetStack.Groups.sockets_layout_add
 public import FictionetStack.Groups.sockets_layout_mul
@@ -11,6 +13,8 @@ public import FictionetNet.Groups.net_limits_Neighbors
 public import FictionetNet.Groups.net_limits_Limits_config
 public import FictionetNet.Groups.net_limits_NEIGHBORS
 public import FictionetNet.Groups.net_limits_Limits_too_few_neighbors
+public import FictionetNet.Groups.net_limits_FEWEST_MESSAGES
+public import FictionetNet.Groups.net_limits_FEWEST_PACKET_BYTES
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,31 +45,60 @@ def net.limits.Limits.layout
     ok (core.result.Result.Err
       fictionet_stack.sockets.layout.LayoutError.InvalidConfig)
   else
-    let sc ← net.limits.Limits.config self
-    let r ← fictionet_stack.sockets.layout.socket_layout sc
-    match r with
-    | core.result.Result.Ok sockets =>
-      let o ← net.limits.Limits.neighbor_places self
-      match o with
-      | none =>
+    if self.packet_bytes < net.limits.FEWEST_PACKET_BYTES
+    then
+      ok (core.result.Result.Err
+        fictionet_stack.sockets.layout.LayoutError.InvalidConfig)
+    else
+      if self.icmp_messages < net.limits.FEWEST_MESSAGES
+      then
         ok (core.result.Result.Err
-          fictionet_stack.sockets.layout.LayoutError.Overflow)
-      | some neighbors =>
-        let o1 ← fictionet_stack.sockets.layout.mul neighbors 2#usize
-        match o1 with
-        | none =>
-          ok (core.result.Result.Err
-            fictionet_stack.sockets.layout.LayoutError.Overflow)
-        | some failures =>
-          let o2 ←
-            fictionet_stack.sockets.layout.add fictionet_layer_link.OWED_UP
-              failures
-          match o2 with
+          fictionet_stack.sockets.layout.LayoutError.InvalidConfig)
+      else
+        let sc ← net.limits.Limits.config self
+        let r ← fictionet_stack.sockets.layout.socket_layout sc
+        match r with
+        | core.result.Result.Ok sockets =>
+          let o ← net.limits.Limits.neighbor_places self
+          match o with
           | none =>
             ok (core.result.Result.Err
               fictionet_stack.sockets.layout.LayoutError.Overflow)
-          | some link_notices =>
-            ok (core.result.Result.Ok { sockets, neighbors, link_notices })
-    | core.result.Result.Err e => ok (core.result.Result.Err e)
+          | some neighbors =>
+            let o1 ← fictionet_stack.sockets.layout.mul neighbors 2#usize
+            match o1 with
+            | none =>
+              ok (core.result.Result.Err
+                fictionet_stack.sockets.layout.LayoutError.Overflow)
+            | some failures =>
+              let o2 ←
+                fictionet_stack.sockets.layout.add fictionet_layer_link.OWED_UP
+                  failures
+              match o2 with
+              | none =>
+                ok (core.result.Result.Err
+                  fictionet_stack.sockets.layout.LayoutError.Overflow)
+              | some link_notices =>
+                let reassembly ←
+                  fictionet_stack.reassembly_arena self.packet_bytes
+                let message_bytes ←
+                  fictionet_stack.message_arena self.packet_bytes
+                    self.icmp_messages
+                if (reassembly = core.num.Usize.MAX) || (message_bytes =
+                  core.num.Usize.MAX)
+                then
+                  ok (core.result.Result.Err
+                    fictionet_stack.sockets.layout.LayoutError.Overflow)
+                else
+                  ok (core.result.Result.Ok
+                    {
+                      sockets,
+                      neighbors,
+                      link_notices,
+                      reassembly,
+                      messages := self.icmp_messages,
+                      message_bytes
+                    })
+        | core.result.Result.Err e => ok (core.result.Result.Err e)
 
 end fictionet_net

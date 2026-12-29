@@ -37,8 +37,15 @@ def net.limits.Limits.Insts.CoreCmpPartialEqLimits.eq
         self.udp other.udp
     if b1
     then
-      net.limits.Neighbors.Insts.CoreCmpPartialEqNeighbors.eq self.neighbors
-        other.neighbors
+      let b2 ←
+        net.limits.Neighbors.Insts.CoreCmpPartialEqNeighbors.eq self.neighbors
+          other.neighbors
+      if b2
+      then
+        if self.packet_bytes = other.packet_bytes
+        then ok (self.icmp_messages = other.icmp_messages)
+        else ok false
+      else ok false
     else ok false
   else ok false
 

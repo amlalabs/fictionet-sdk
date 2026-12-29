@@ -3,18 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
 public import FictionetInterfacePackets.Groups.ToIp
-public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_f4d41eff4a1c01bb
-public import FictionetLayerIp.Groups.Pmtu6
-public import FictionetLayerIp.Groups.icmp_Message
-public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.routes_Route4
-public import FictionetLayerIp.Groups.routes_Route6
-public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,29 +26,26 @@ namespace fictionet_stack
 /-- [fictionet_stack::deliver_link_up_notice]:
     Source: 'crates/stack/src/lib.rs' -/
 def deliver_link_up_notice
-  {R : Std.Usize} {MB : Std.Usize}
-  (ip : fictionet_layer_ip.Ip (IpArena R MB) (Array fictionet_layer_ip.Cidr4
-  4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-  fictionet_layer_ip.routes.Route4 8#usize) (Array
-  fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-  fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
-  fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-  61#usize)) (now : Std.U64)
-  (record : fictionet_interface_packets.ToIp (Slice Std.U8)) :
-  Result (Bool × (fictionet_layer_ip.Ip (IpArena R MB) (Array
-    fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
-    (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-    fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-    fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
-    fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-    61#usize)))
+  {IM : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (ip : fictionet_layer_ip.Ip IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (now : Std.U64) (record : fictionet_interface_packets.ToIp (Slice Std.U8)) :
+  Result (Bool × (fictionet_layer_ip.Ip IM Clause0_Addresses4
+    Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+    Clause0_PathMtu6))
   := do
   let (a, ip1) ←
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
-      R MB) ip now record
+      fictionet_layer_ipmemoryMemoryInst ip now record
   match a with
   | fictionet_core.layer.Arrival.Done => ok (true, ip1)
   | fictionet_core.layer.Arrival.Up _ => ok (false, ip1)

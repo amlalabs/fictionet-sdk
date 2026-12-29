@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetCore.Groups.layer_Turn
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Kept
@@ -13,8 +14,7 @@ public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
-public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
+public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.tx_Stack_defer_tcp_eth
 public import FictionetStack.Groups.tx_Stack_tx_ip_header
 public import FictionetStack.Groups.tx_TcpEthStep
@@ -36,30 +36,42 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::prepare_tcp_eth]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<LM, IM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}::prepare_tcp_eth]:
     Source: 'crates/stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.prepare_tcp_eth
-  {LM : Type _} {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours :
-  Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
-  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
-  Type _} {Clause0_OwedUp : Type _} {Clause1_Buffer : Type _} {Clause1_Runs :
-  Type _} {Clause1_Rows : Type _} {Clause1_Owed : Type _} {R : Std.Usize} {MB :
-  Std.Usize} (fictionet_layer_linkmemoryMemoryInst :
+  {LM : Type _} {IM : Type _} {M : Type _} {Clause0_Addresses : Type _}
+  {Clause0_Neighbours : Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 :
+  Type _} {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _}
+  {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} {Clause1_Addresses4 :
+  Type _} {Clause1_Addresses6 : Type _} {Clause1_Routes4 : Type _}
+  {Clause1_Routes6 : Type _} {Clause1_Slots : Type _} {Clause1_Reassembly :
+  Type _} {Clause1_Messages : Type _} {Clause1_MessageBytes : Type _}
+  {Clause1_PathMtu4 : Type _} {Clause1_PathMtu6 : Type _} {Clause2_Buffer :
+  Type _} {Clause2_Runs : Type _} {Clause2_Rows : Type _} {Clause2_Owed :
+  Type _} (fictionet_layer_linkmemoryMemoryInst :
   fictionet_layer_link.memory.Memory LM Clause0_Addresses Clause0_Neighbours
   Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
-  Clause0_Owed Clause0_OwedUp) (fictionet_layer_tcpmemoryMemoryInst :
-  fictionet_layer_tcp.memory.Memory M Clause1_Buffer Clause1_Runs Clause1_Rows
-  Clause1_Owed)
-  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Owed Clause0_OwedUp) (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause1_Addresses4 Clause1_Addresses6
+  Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+  Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
+  (fictionet_layer_tcpmemoryMemoryInst : fictionet_layer_tcp.memory.Memory M
+  Clause2_Buffer Clause2_Runs Clause2_Rows Clause2_Owed)
+  (self : Stack LM IM Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp R MB)
-  (tcp : fictionet_layer_tcp.Tcp M Clause1_Buffer Clause1_Runs Clause1_Rows
-  Clause1_Owed) :
-  Result (tx.TcpEthStep × (Stack LM Clause0_Addresses Clause0_Neighbours
+  Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4
+  Clause1_Routes6 Clause1_Slots Clause1_Reassembly Clause1_Messages
+  Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
+  (tcp : fictionet_layer_tcp.Tcp M Clause2_Buffer Clause2_Runs Clause2_Rows
+  Clause2_Owed) :
+  Result (tx.TcpEthStep × (Stack LM IM Clause0_Addresses Clause0_Neighbours
     Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
-    Clause0_Owed Clause0_OwedUp R MB) × (fictionet_layer_tcp.Tcp M
-    Clause1_Buffer Clause1_Runs Clause1_Rows Clause1_Owed))
+    Clause0_Owed Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6
+    Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+    Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6) ×
+    (fictionet_layer_tcp.Tcp M Clause2_Buffer Clause2_Runs Clause2_Rows
+    Clause2_Owed))
   := do
   let (o, tcp1) ←
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -69,6 +81,7 @@ def tx.Stack.prepare_tcp_eth
   | some unit =>
     let s ←
       tx.Stack.tx_ip_header fictionet_layer_linkmemoryMemoryInst
+        fictionet_layer_ipmemoryMemoryInst
         { self with turn := fictionet_core.layer.Turn.First } unit.requested
     match s with
     | fictionet_core.layer.Sending.Now hdr =>
@@ -107,6 +120,7 @@ def tx.Stack.prepare_tcp_eth
       | fictionet_layer_link.SendTo.Later =>
         let (self1, tcp2) ←
           tx.Stack.defer_tcp_eth fictionet_layer_linkmemoryMemoryInst
+            fictionet_layer_ipmemoryMemoryInst
             fictionet_layer_tcpmemoryMemoryInst
             { self with link := l, turn := fictionet_core.layer.Turn.First }
             tcp1 self.last_now hdr.requested
@@ -122,8 +136,8 @@ def tx.Stack.prepare_tcp_eth
     | fictionet_core.layer.Sending.Later =>
       let i ←
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
-          R MB) self.ip self.last_now unit.requested
+          fictionet_layer_ipmemoryMemoryInst self.ip self.last_now
+          unit.requested
       let tcp2 ←
         fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
           fictionet_layer_tcpmemoryMemoryInst tcp1 self.last_now

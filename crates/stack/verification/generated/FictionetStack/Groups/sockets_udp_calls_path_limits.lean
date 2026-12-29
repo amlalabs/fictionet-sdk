@@ -2,12 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerUdp.Groups.LENGTH4_MAX
 public import FictionetLayerUdp.Groups.LENGTH6_MAX
-public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.Stack_path_mtu
 public import FictionetStack.Groups.sockets_udp_payload_max
 public section
@@ -30,20 +31,32 @@ namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp_calls::path_limits]:
     Source: 'crates/stack/src/sockets/udp_calls.rs' -/
 def sockets.udp_calls.path_limits
-  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
-  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (stack : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  {LM : Type _} {IM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours
+  : Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {Clause1_Addresses4 : Type _}
+  {Clause1_Addresses6 : Type _} {Clause1_Routes4 : Type _} {Clause1_Routes6 :
+  Type _} {Clause1_Slots : Type _} {Clause1_Reassembly : Type _}
+  {Clause1_Messages : Type _} {Clause1_MessageBytes : Type _} {Clause1_PathMtu4
+  : Type _} {Clause1_PathMtu6 : Type _} (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory LM Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp) (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause1_Addresses4 Clause1_Addresses6
+  Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+  Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
+  (stack : Stack LM IM Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp R MB) (remote : fictionet_core.addresses.Address)
+  Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4
+  Clause1_Routes6 Clause1_Slots Clause1_Reassembly Clause1_Messages
+  Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
+  (remote : fictionet_core.addresses.Address)
   (limits : (Std.Usize × Std.Usize)) :
   Result (Std.Usize × Std.Usize)
   := do
-  let i ← Stack.path_mtu fictionet_layer_linkmemoryMemoryInst stack remote
+  let i ←
+    Stack.path_mtu fictionet_layer_linkmemoryMemoryInst
+      fictionet_layer_ipmemoryMemoryInst stack remote
   let mtu ← lift (UScalar.cast .Usize i)
   match remote with
   | fictionet_core.addresses.Address.V4 _ =>

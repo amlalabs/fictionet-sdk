@@ -3,6 +3,17 @@ module
 public import Aeneas
 public import FictionetBlock.Groups.block_Block
 public import FictionetBlock.Groups.table_Table
+public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.Cidr6
+public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.Pmtu6
+public import FictionetLayerIp.Groups.icmp_Message
+public import FictionetLayerIp.Groups.memory_Arenas
+public import FictionetLayerIp.Groups.memory_OwnedIp
+public import FictionetLayerIp.Groups.memory_OwnedIp_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4BlockU8ABlockMessageABlockU8AArra_f013c93663f55627
+public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.routes_Route4
+public import FictionetLayerIp.Groups.routes_Route6
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.OwedUp
@@ -50,13 +61,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<A, ACQUIRE, R, MB>}::on]:
+/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<A, ACQUIRE>}::on]:
     Source: 'crates/net/src/net/builder.rs' -/
 def net.builder.Builder.on
-  {A : Type _} {B : Type _} {G : Type _} {D : Type _} {ACQUIRE : Bool} {R :
-  Std.Usize} {MB : Std.Usize} (ifaceheapHeapInst : iface.heap.Heap G B)
-  (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : net.builder.Builder A ACQUIRE R MB)
+  {A : Type _} {B : Type _} {G : Type _} {D : Type _} {ACQUIRE : Bool}
+  (ifaceheapHeapInst : iface.heap.Heap G B) (fictionet_stackdeviceDeviceInst :
+  fictionet_stack.device.Device D) (self : net.builder.Builder A ACQUIRE)
   (link : fictionet_layer_link.memory.Arenas
   (fictionet_layer_link.memory.OwnedLink B) (Array Std.U32 4#usize)
   (fictionet_block.block.Block fictionet_layer_link.Neighbour B) (Array
@@ -65,6 +75,14 @@ def net.builder.Builder.on
   2#usize) (Array fictionet_layer_link.nd.Dest6 8#usize) (Array
   fictionet_layer_link.Owed 8#usize) (fictionet_block.block.Block
   fictionet_layer_link.OwedUp B))
+  (ip : fictionet_layer_ip.memory.Arenas (fictionet_layer_ip.memory.OwnedIp B)
+  (Array fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6
+  4#usize) (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
+  fictionet_layer_ip.routes.Route6 8#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (fictionet_block.block.Block Std.U8 B)
+  (fictionet_block.block.Block fictionet_layer_ip.icmp.Message B)
+  (fictionet_block.block.Block Std.U8 B) (Array fictionet_layer_ip.PathMtu4
+  61#usize) (Array fictionet_layer_ip.Pmtu6 61#usize))
   (sockets : iface.build.SetMemory (iface.owned.OwnedTcp B)
   (iface.owned.OwnedUdp B G ACQUIRE) (fictionet_block.block.Block
   fictionet_stack.sockets.TcpEntry B) (fictionet_block.block.Block Std.U8 B)
@@ -81,16 +99,16 @@ def net.builder.Builder.on
   4#usize))) (device : D) (now : fictionet_stack.time.Instant) :
   Result ((core.result.Result (net.Net (iface.owned.OwnedTcp B)
     (iface.owned.OwnedUdp B G ACQUIRE) (fictionet_layer_link.memory.OwnedLink
-    B) (fictionet_block.block.Block fictionet_stack.sockets.TcpEntry B)
+    B) (fictionet_layer_ip.memory.OwnedIp B) (fictionet_block.block.Block
+    fictionet_stack.sockets.TcpEntry B) (fictionet_block.block.Block Std.U8 B)
+    (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run B)
+    (fictionet_block.block.Block (fictionet_layer_tcp.conn.Conn
     (fictionet_block.block.Block Std.U8 B) (fictionet_block.block.Block
-    fictionet_layer_tcp.assemble.Run B) (fictionet_block.block.Block
-    (fictionet_layer_tcp.conn.Conn (fictionet_block.block.Block Std.U8 B)
-    (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run B)) B)
-    (fictionet_block.block.Block fictionet_layer_tcp.Owed B)
-    (fictionet_block.table.Table fictionet_stack.sockets.UdpEntry B)
-    (fictionet_block.block.Block fictionet_layer_udp.Meta B)
-    (fictionet_block.block.Block Std.U8 B) (iface.heap.OnHeap
-    (fictionet_layer_udp.Socket (fictionet_block.block.Block
+    fictionet_layer_tcp.assemble.Run B)) B) (fictionet_block.block.Block
+    fictionet_layer_tcp.Owed B) (fictionet_block.table.Table
+    fictionet_stack.sockets.UdpEntry B) (fictionet_block.block.Block
+    fictionet_layer_udp.Meta B) (fictionet_block.block.Block Std.U8 B)
+    (iface.heap.OnHeap (fictionet_layer_udp.Socket (fictionet_block.block.Block
     fictionet_layer_udp.Meta B) (fictionet_block.block.Block Std.U8 B)) B G)
     (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
     Std.U128 4#usize)) (Array Std.U32 4#usize) (fictionet_block.block.Block
@@ -98,14 +116,23 @@ def net.builder.Builder.on
     4#usize) (fictionet_block.block.Block fictionet_layer_link.nd.Neighbour6 B)
     (Array fictionet_layer_link.nd.Router6 2#usize) (Array
     fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed
-    8#usize) (fictionet_block.block.Block fictionet_layer_link.OwedUp B) R MB)
-    error.BuildError) × D)
+    8#usize) (fictionet_block.block.Block fictionet_layer_link.OwedUp B) (Array
+    fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
+    (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
+    fictionet_layer_ip.routes.Route6 8#usize) (Array
+    fictionet_layer_ip.reasm.Slot 4#usize) (fictionet_block.block.Block Std.U8
+    B) (fictionet_block.block.Block fictionet_layer_ip.icmp.Message B)
+    (fictionet_block.block.Block Std.U8 B) (Array fictionet_layer_ip.PathMtu4
+    61#usize) (Array fictionet_layer_ip.Pmtu6 61#usize)) error.BuildError) ×
+    D)
   := do
   let limits ← net.limits.Limits.config self.limits
   let (r, device1) ←
     net.builder.Builder.interface
       (fictionet_layer_link.memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourAArrayOwn4BlockNeighbour6AArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpA
-      B) fictionet_stackdeviceDeviceInst self link device now
+      B)
+      (fictionet_layer_ip.memory.OwnedIp.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4BlockU8ABlockMessageABlockU8AArrayPathMtu461ArrayPmtu661
+      B) fictionet_stackdeviceDeviceInst self link ip device now
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
@@ -126,7 +153,8 @@ def net.builder.Builder.on
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         (net.Net (iface.owned.OwnedTcp B) (iface.owned.OwnedUdp B G ACQUIRE)
-        (fictionet_layer_link.memory.OwnedLink B) (fictionet_block.block.Block
+        (fictionet_layer_link.memory.OwnedLink B)
+        (fictionet_layer_ip.memory.OwnedIp B) (fictionet_block.block.Block
         fictionet_stack.sockets.TcpEntry B) (fictionet_block.block.Block Std.U8
         B) (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run B)
         (fictionet_block.block.Block (fictionet_layer_tcp.conn.Conn
@@ -145,8 +173,16 @@ def net.builder.Builder.on
         fictionet_layer_link.nd.Neighbour6 B) (Array
         fictionet_layer_link.nd.Router6 2#usize) (Array
         fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed
-        8#usize) (fictionet_block.block.Block fictionet_layer_link.OwedUp B) R
-        MB) (core.convert.FromSame error.BuildError) residual
+        8#usize) (fictionet_block.block.Block fictionet_layer_link.OwedUp B)
+        (Array fictionet_layer_ip.Cidr4 4#usize) (Array
+        fictionet_layer_ip.Cidr6 4#usize) (Array
+        fictionet_layer_ip.routes.Route4 8#usize) (Array
+        fictionet_layer_ip.routes.Route6 8#usize) (Array
+        fictionet_layer_ip.reasm.Slot 4#usize) (fictionet_block.block.Block
+        Std.U8 B) (fictionet_block.block.Block fictionet_layer_ip.icmp.Message
+        B) (fictionet_block.block.Block Std.U8 B) (Array
+        fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
+        61#usize)) (core.convert.FromSame error.BuildError) residual
     ok (r1, device1)
 
 end fictionet_net

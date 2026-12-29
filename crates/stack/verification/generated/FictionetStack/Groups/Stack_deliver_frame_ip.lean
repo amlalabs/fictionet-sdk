@@ -4,9 +4,10 @@ public import Aeneas
 public import FictionetInterfacePackets.Groups.IpInput
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.ToIp
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_impl_receive_limit
-public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.Upper
 public import FictionetStack.Groups.Stack_ip_refused
@@ -29,30 +30,42 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::deliver_frame_ip]:
+/-- [fictionet_stack::{fictionet_stack::Stack<LM, IM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}::deliver_frame_ip]:
     Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def Stack.deliver_frame_ip
-  {LM : Type _} {U : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours :
-  Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
-  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
-  Type _} {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  {LM : Type _} {IM : Type _} {U : Type _} {Clause0_Addresses : Type _}
+  {Clause0_Neighbours : Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 :
+  Type _} {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _}
+  {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} {Clause1_Addresses4 :
+  Type _} {Clause1_Addresses6 : Type _} {Clause1_Routes4 : Type _}
+  {Clause1_Routes6 : Type _} {Clause1_Slots : Type _} {Clause1_Reassembly :
+  Type _} {Clause1_Messages : Type _} {Clause1_MessageBytes : Type _}
+  {Clause1_PathMtu4 : Type _} {Clause1_PathMtu6 : Type _}
   (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
   Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (UpperInst : Upper U)
-  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  (fictionet_layer_ipmemoryMemoryInst : fictionet_layer_ip.memory.Memory IM
+  Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4 Clause1_Routes6
+  Clause1_Slots Clause1_Reassembly Clause1_Messages Clause1_MessageBytes
+  Clause1_PathMtu4 Clause1_PathMtu6) (UpperInst : Upper U)
+  (self : Stack LM IM Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp R MB) (upper : U) (frame : Slice Std.U8) :
-  Result ((Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4
+  Clause1_Routes6 Clause1_Slots Clause1_Reassembly Clause1_Messages
+  Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6) (upper : U)
+  (frame : Slice Std.U8) :
+  Result ((Stack LM IM Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-    Clause0_OwedUp R MB) × U)
+    Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4
+    Clause1_Routes6 Clause1_Slots Clause1_Reassembly Clause1_Messages
+    Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6) × U)
   := do
   let b ← core.slice.Slice.is_empty frame
   if b
   then
-    Stack.deliver_frame_slow fictionet_layer_linkmemoryMemoryInst UpperInst
-      self upper frame
+    Stack.deliver_frame_slow fictionet_layer_linkmemoryMemoryInst
+      fictionet_layer_ipmemoryMemoryInst UpperInst self upper frame
   else
     let i := Slice.len frame
     let i1 ←
@@ -65,7 +78,8 @@ def Stack.deliver_frame_ip
       if i3 = 4#u8
       then
         let (o, i4, upper1) ←
-          deliver_ip_packet UpperInst self.ip upper self.last_now
+          deliver_ip_packet UpperInst fictionet_layer_ipmemoryMemoryInst
+            self.ip upper self.last_now
             (fictionet_interface_packets.ToIp.Packet
             (fictionet_interface_packets.IpInput.Ipv4 frame
             fictionet_interface_packets.LinkCast.Unicast))
@@ -73,16 +87,18 @@ def Stack.deliver_frame_ip
           match o with
           | none => ok ({ self with ip := i4 }, upper1)
           | some why =>
-            Stack.ip_refused fictionet_layer_linkmemoryMemoryInst UpperInst
+            Stack.ip_refused fictionet_layer_linkmemoryMemoryInst
+              fictionet_layer_ipmemoryMemoryInst UpperInst
               { self with ip := i4 } upper1 self.last_now why
         let self2 ←
-          Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst self1
+          Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst
+            fictionet_layer_ipmemoryMemoryInst self1
         ok (self2, upper2)
       else
-        Stack.deliver_frame_slow fictionet_layer_linkmemoryMemoryInst UpperInst
-          self upper frame
+        Stack.deliver_frame_slow fictionet_layer_linkmemoryMemoryInst
+          fictionet_layer_ipmemoryMemoryInst UpperInst self upper frame
     else
-      Stack.deliver_frame_slow fictionet_layer_linkmemoryMemoryInst UpperInst
-        self upper frame
+      Stack.deliver_frame_slow fictionet_layer_linkmemoryMemoryInst
+        fictionet_layer_ipmemoryMemoryInst UpperInst self upper frame
 
 end fictionet_stack

@@ -19,14 +19,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<A, ACQUIRE, R, MB>}::allocator]:
+/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<A, ACQUIRE>}::allocator]:
     Source: 'crates/net/src/net/builder.rs'
     Visibility: public -/
 def net.builder.Builder.impl.allocator
-  {A : Type _} {A2 : Type _} {ACQUIRE : Bool} {R : Std.Usize} {MB : Std.Usize}
-  (corecloneCloneInst : core.clone.Clone A2)
-  (self : net.builder.Builder A ACQUIRE R MB) (allocator : A2) :
-  Result (net.builder.Builder A2 ACQUIRE R MB)
+  {A : Type _} {A2 : Type _} {ACQUIRE : Bool} (corecloneCloneInst :
+  core.clone.Clone A2) (self : net.builder.Builder A ACQUIRE) (allocator : A2)
+  :
+  Result (net.builder.Builder A2 ACQUIRE)
   := do
   ok
     {

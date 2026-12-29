@@ -16,12 +16,8 @@ public import FictionetLayerIp.Groups.Ip_addrs_valid_loop0_loop0
 public import FictionetLayerIp.Groups.Ip_configure6_loop
 public import FictionetLayerIp.Groups.Ip_configured
 public import FictionetLayerIp.Groups.Ip_set_gateway4
-public import FictionetLayerIp.Groups.Pmtu6
-public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.mask4
-public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.routes_Route4
-public import FictionetLayerIp.Groups.routes_Route6
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_address4
 public import FictionetLayerLink.Groups.Link_has_ipv4_broadcasts_loop
@@ -34,9 +30,8 @@ public import FictionetLayerLink.Groups.discovery_Link_request
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.nd_Nd_own_place
 public import FictionetLayerLink.Groups.unheld_Lost
-public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.Stack_sync_link_due
-public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
 public import FictionetStack.Groups.Stack_copied
 public import FictionetStack.Groups.contains_addr6_loop
 public import FictionetStack.Groups.kept_addrs4_loop
@@ -60,17 +55,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::configure]: loop 0:
+/-- [fictionet_stack::{fictionet_stack::Stack<LM, IM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}::configure]: loop 0:
     Source: 'crates/stack/src/lib.rs' -/
 @[rust_loop]
 def Stack.configure_loop0
-  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} (fictionet_layer_linkmemoryMemoryInst :
+  {LM : Type _} {IM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours
+  : Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {Clause1_Addresses4 : Type _}
+  {Clause1_Addresses6 : Type _} {Clause1_Routes4 : Type _} {Clause1_Routes6 :
+  Type _} {Clause1_Slots : Type _} {Clause1_Reassembly : Type _}
+  {Clause1_Messages : Type _} {Clause1_MessageBytes : Type _} {Clause1_PathMtu4
+  : Type _} {Clause1_PathMtu6 : Type _} (fictionet_layer_linkmemoryMemoryInst :
   fictionet_layer_link.memory.Memory LM Clause0_Addresses Clause0_Neighbours
   Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
-  Clause0_Owed Clause0_OwedUp)
+  Clause0_Owed Clause0_OwedUp) (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause1_Addresses4 Clause1_Addresses6
+  Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+  Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
   (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Std.Usize)
   (link : fictionet_layer_link.Link LM Clause0_Addresses Clause0_Neighbours
   Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
@@ -96,14 +98,14 @@ def Stack.configure_loop0
     if b
     then
       let at1 ← «at» + 1#usize
-      Stack.configure_loop0 fictionet_layer_linkmemoryMemoryInst addrs4 len4
-        link at1
+      Stack.configure_loop0 fictionet_layer_linkmemoryMemoryInst
+        fictionet_layer_ipmemoryMemoryInst addrs4 len4 link at1
     else
       let link1 ←
         fictionet_layer_link.Link.address4 fictionet_layer_linkmemoryMemoryInst
           link (fictionet_interface_packets.Address4Request.Withdraw held)
-      Stack.configure_loop0 fictionet_layer_linkmemoryMemoryInst addrs4 len4
-        link1 «at»
+      Stack.configure_loop0 fictionet_layer_linkmemoryMemoryInst
+        fictionet_layer_ipmemoryMemoryInst addrs4 len4 link1 «at»
   else
     ok (link.medium, link.receive_limit, link.device_mtu, link.address,
       link.addresses, link.addresses_len, link.ipv4_broadcasts,
@@ -115,50 +117,45 @@ def Stack.configure_loop0
       link.prior_deferral)
 partial_fixpoint
 
-/-- [fictionet_stack::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::configure]: loop 1:
+/-- [fictionet_stack::{fictionet_stack::Stack<LM, IM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}::configure]: loop 1:
     Source: 'crates/stack/src/lib.rs' -/
 @[rust_loop]
 def Stack.configure_loop1
-  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
-  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  {LM : Type _} {IM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours
+  : Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {Clause1_Addresses4 : Type _}
+  {Clause1_Addresses6 : Type _} {Clause1_Routes4 : Type _} {Clause1_Routes6 :
+  Type _} {Clause1_Slots : Type _} {Clause1_Reassembly : Type _}
+  {Clause1_Messages : Type _} {Clause1_MessageBytes : Type _} {Clause1_PathMtu4
+  : Type _} {Clause1_PathMtu6 : Type _} (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory LM Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp) (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause1_Addresses4 Clause1_Addresses6
+  Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+  Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
   (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Std.Usize)
-  (host : fictionet_layer_ip.Host (IpArena R MB) (Array
-  fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
-  (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-  fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-  fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
-  fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-  61#usize))
+  (host : fictionet_layer_ip.Host IM Clause1_Addresses4 Clause1_Addresses6
+  Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+  Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
   (link : fictionet_layer_link.Link LM Clause0_Addresses Clause0_Neighbours
   Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
   Clause0_Owed Clause0_OwedUp) (kept : Std.Usize)
   (broadcasts : Array Std.U32 4#usize) (broadcast_count : Std.Usize)
   (i : Std.Usize) :
-  Result ((fictionet_layer_ip.Host (IpArena R MB) (Array
-    fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
-    (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-    fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-    fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
-    fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-    61#usize)) × (fictionet_layer_link.Link LM Clause0_Addresses
-    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
-    Clause0_Destinations6 Clause0_Owed Clause0_OwedUp) × (Array Std.U32
-    4#usize) × Std.Usize)
+  Result ((fictionet_layer_ip.Host IM Clause1_Addresses4 Clause1_Addresses6
+    Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+    Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6) ×
+    (fictionet_layer_link.Link LM Clause0_Addresses Clause0_Neighbours
+    Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+    Clause0_Owed Clause0_OwedUp) × (Array Std.U32 4#usize) × Std.Usize)
   := do
   if i < len4
   then
     let cidr ← Array.index_usize addrs4 i
     let (added, host1) ←
-      fictionet_layer_ip.Host.add4
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
-        R MB) host cidr
+      fictionet_layer_ip.Host.add4 fictionet_layer_ipmemoryMemoryInst host cidr
     let (host2, broadcasts1, broadcast_count1, cidr1) ←
       if added
       then
@@ -196,12 +193,13 @@ def Stack.configure_loop1
           cidr1.address)
       else ok link
     let i2 ← i + 1#usize
-    Stack.configure_loop1 fictionet_layer_linkmemoryMemoryInst addrs4 len4
-      host2 link1 kept broadcasts1 broadcast_count1 i2
+    Stack.configure_loop1 fictionet_layer_linkmemoryMemoryInst
+      fictionet_layer_ipmemoryMemoryInst addrs4 len4 host2 link1 kept
+      broadcasts1 broadcast_count1 i2
   else ok (host, link, broadcasts, broadcast_count)
 partial_fixpoint
 
-/-- [fictionet_stack::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::configure]: loop 2:
+/-- [fictionet_stack::{fictionet_stack::Stack<LM, IM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}::configure]: loop 2:
     Source: 'crates/stack/src/lib.rs' -/
 @[rust_loop]
 def Stack.configure_loop2
@@ -270,7 +268,7 @@ def Stack.configure_loop2
       link.prior_deferral)
 partial_fixpoint
 
-/-- [fictionet_stack::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::configure]: loop 3:
+/-- [fictionet_stack::{fictionet_stack::Stack<LM, IM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}::configure]: loop 3:
     Source: 'crates/stack/src/lib.rs' -/
 @[rust_loop]
 def Stack.configure_loop3
@@ -310,24 +308,36 @@ def Stack.configure_loop3
   else ok link
 partial_fixpoint
 
-/-- [fictionet_stack::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::configure]:
+/-- [fictionet_stack::{fictionet_stack::Stack<LM, IM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}::configure]:
     Source: 'crates/stack/src/lib.rs' -/
 def Stack.configure
-  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
-  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  {LM : Type _} {IM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours
+  : Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {Clause1_Addresses4 : Type _}
+  {Clause1_Addresses6 : Type _} {Clause1_Routes4 : Type _} {Clause1_Routes6 :
+  Type _} {Clause1_Slots : Type _} {Clause1_Reassembly : Type _}
+  {Clause1_Messages : Type _} {Clause1_MessageBytes : Type _} {Clause1_PathMtu4
+  : Type _} {Clause1_PathMtu6 : Type _} (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory LM Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp) (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause1_Addresses4 Clause1_Addresses6
+  Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+  Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
+  (self : Stack LM IM Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp R MB) (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize)
-  (addrs4_len : Std.Usize) (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize)
-  (addrs6_len : Std.Usize) (routing : fictionet_layer_ip.given.Routing) :
-  Result (Bool × (Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4
+  Clause1_Routes6 Clause1_Slots Clause1_Reassembly Clause1_Messages
+  Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
+  (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (addrs4_len : Std.Usize)
+  (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (addrs6_len : Std.Usize)
+  (routing : fictionet_layer_ip.given.Routing) :
+  Result (Bool × (Stack LM IM Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-    Clause0_OwedUp R MB))
+    Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4
+    Clause1_Routes6 Clause1_Slots Clause1_Reassembly Clause1_Messages
+    Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6))
   := do
   let len4 ← address_count addrs4_len
   let len6 ← address_count addrs6_len
@@ -340,23 +350,19 @@ def Stack.configure
       (core.slice.index.SliceIndexRangeToUsizeSlice fictionet_layer_ip.Cidr6))
       addrs6 { «end» := len6 }
   let b ←
-    fictionet_layer_ip.Ip.addrs_valid
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
-      R MB) s s1
+    fictionet_layer_ip.Ip.addrs_valid fictionet_layer_ipmemoryMemoryInst s s1
   if b
   then
     let host ←
-      fictionet_layer_ip.Host.set_now
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
-        R MB) self.ip.host self.last_now
+      fictionet_layer_ip.Host.set_now fictionet_layer_ipmemoryMemoryInst
+        self.ip.host self.last_now
     let (redirect, host1) ←
-      fictionet_layer_ip.Host.take_redirect4
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
-        R MB) host self.last_now
+      fictionet_layer_ip.Host.take_redirect4 fictionet_layer_ipmemoryMemoryInst
+        host self.last_now
     let (m, i, i1, a, t, i2, t1, i3, i4, t2, i5, nh, i6, i7, n, t3, i8, i9, t4,
       i10, i11, i12, i13, i14, i15, w, w1, w2) ←
-      Stack.configure_loop0 fictionet_layer_linkmemoryMemoryInst addrs4 len4
-        self.link 0#usize
+      Stack.configure_loop0 fictionet_layer_linkmemoryMemoryInst
+        fictionet_layer_ipmemoryMemoryInst addrs4 len4 self.link 0#usize
     let kept ←
       kept_addrs4 fictionet_layer_linkmemoryMemoryInst
         {
@@ -391,7 +397,8 @@ def Stack.configure
         } addrs4 len4
     let broadcasts := Array.repeat 4#usize 0#u32
     let (host2, link, broadcasts1, broadcast_count) ←
-      Stack.configure_loop1 fictionet_layer_linkmemoryMemoryInst addrs4 len4
+      Stack.configure_loop1 fictionet_layer_linkmemoryMemoryInst
+        fictionet_layer_ipmemoryMemoryInst addrs4 len4
         { host1 with v4_len := 0#usize }
         {
           medium := m,
@@ -501,28 +508,29 @@ def Stack.configure
           last_deferral := w5,
           prior_deferral := w6
         } 0#usize
-    let host3 ← install_routes host2 self.last_now routing
+    let host3 ←
+      install_routes fictionet_layer_ipmemoryMemoryInst host2 self.last_now
+        routing
     let i47 ←
-      fictionet_layer_ip.Ip.configured
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
-        R MB) { self.ip with host := host3 }
+      fictionet_layer_ip.Ip.configured fictionet_layer_ipmemoryMemoryInst
+        { self.ip with host := host3 }
     let i48 ←
-      fictionet_layer_ip.Ip.set_gateway4
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
-        R MB) i47 self.last_now routing.gateway4 redirect
+      fictionet_layer_ip.Ip.set_gateway4 fictionet_layer_ipmemoryMemoryInst i47
+        self.last_now routing.gateway4 redirect
     let s4 ←
       core.array.Array.index (core.ops.index.IndexSlice
         (core.slice.index.SliceIndexRangeToUsizeSlice
         fictionet_layer_ip.Cidr6)) addrs6 { «end» := len6 }
     let i49 ←
-      fictionet_layer_ip.Ip.configure6
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
-        R MB) i48 self.last_now s4 routing.gateway6
+      fictionet_layer_ip.Ip.configure6 fictionet_layer_ipmemoryMemoryInst i48
+        self.last_now s4 routing.gateway6
     let self1 ←
       Stack.copied fictionet_layer_linkmemoryMemoryInst
+        fictionet_layer_ipmemoryMemoryInst
         { self with link := link2, ip := i49 }
     let self2 ←
-      Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst self1
+      Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst
+        fictionet_layer_ipmemoryMemoryInst self1
     ok (true, self2)
   else ok (false, self)
 

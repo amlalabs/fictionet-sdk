@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetBlock.Groups.block_Block
+public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.nd_Reach
@@ -41,6 +42,9 @@ structure net.limits.Layout where
   sockets : fictionet_stack.sockets.layout.SocketLayout
   neighbors : Std.Usize
   link_notices : Std.Usize
+  reassembly : Std.Usize
+  messages : Std.Usize
+  message_bytes : Std.Usize
 
 /-- [fictionet_net::iface::borrowed::octets]:
     Source: 'crates/net/src/iface/borrowed.rs'
@@ -60,45 +64,50 @@ def iface.borrowed.octets
   let sum2 ←
     iface.borrowed.and fictionet_layer_link.OwedUp A sum1 1#usize
       need.link_notices
-  let sum3 ←
+  let sum3 ← iface.borrowed.and Std.U8 A sum2 1#usize need.reassembly
+  let sum4 ←
+    iface.borrowed.and fictionet_layer_ip.icmp.Message A sum3 1#usize
+      need.messages
+  let sum5 ← iface.borrowed.and Std.U8 A sum4 1#usize need.message_bytes
+  let sum6 ←
     iface.borrowed.and (fictionet_layer_tcp.conn.Conn
       (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
-      fictionet_layer_tcp.assemble.Run A)) A sum2 1#usize cfg.tcp.connections
-  let sum4 ←
-    iface.borrowed.and Std.U8 A sum3 cfg.tcp.connections cfg.tcp.receive_bytes
-  let sum5 ←
-    iface.borrowed.and Std.U8 A sum4 cfg.tcp.connections cfg.tcp.send_bytes
-  let sum6 ←
-    iface.borrowed.and fictionet_layer_tcp.assemble.Run A sum5
-      cfg.tcp.connections cfg.tcp.early_runs
+      fictionet_layer_tcp.assemble.Run A)) A sum5 1#usize cfg.tcp.connections
   let sum7 ←
-    iface.borrowed.and fictionet_layer_tcp.assemble.Run A sum6
+    iface.borrowed.and Std.U8 A sum6 cfg.tcp.connections cfg.tcp.receive_bytes
+  let sum8 ←
+    iface.borrowed.and Std.U8 A sum7 cfg.tcp.connections cfg.tcp.send_bytes
+  let sum9 ←
+    iface.borrowed.and fictionet_layer_tcp.assemble.Run A sum8
+      cfg.tcp.connections cfg.tcp.early_runs
+  let sum10 ←
+    iface.borrowed.and fictionet_layer_tcp.assemble.Run A sum9
       cfg.tcp.connections cfg.tcp.runs
   let i ← fictionet_layer_tcp.flight.flight_runs_for cfg.tcp.send_bytes
-  let sum8 ←
-    iface.borrowed.and fictionet_layer_tcp.assemble.Run A sum7
-      cfg.tcp.connections i
-  let sum9 ←
-    iface.borrowed.and fictionet_layer_tcp.Owed A sum8 1#usize cfg.tcp.resets
-  let sum10 ←
-    iface.borrowed.and fictionet_stack.sockets.TcpEntry A sum9 1#usize
-      cfg.tcp.connections
   let sum11 ←
+    iface.borrowed.and fictionet_layer_tcp.assemble.Run A sum10
+      cfg.tcp.connections i
+  let sum12 ←
+    iface.borrowed.and fictionet_layer_tcp.Owed A sum11 1#usize cfg.tcp.resets
+  let sum13 ←
+    iface.borrowed.and fictionet_stack.sockets.TcpEntry A sum12 1#usize
+      cfg.tcp.connections
+  let sum14 ←
     iface.borrowed.and (fictionet_layer_udp.Socket (fictionet_block.block.Block
       fictionet_layer_udp.Meta A) (fictionet_block.block.Block Std.U8 A)) A
-      sum10 1#usize cfg.udp.sockets
-  let sum12 ←
-    iface.borrowed.and fictionet_layer_udp.Meta A sum11 cfg.udp.sockets
-      cfg.udp.entries
-  let sum13 ←
-    iface.borrowed.and fictionet_layer_udp.Meta A sum12 cfg.udp.sockets
-      cfg.udp.entries
-  let sum14 ←
-    iface.borrowed.and Std.U8 A sum13 cfg.udp.sockets cfg.udp.payload_bytes
+      sum13 1#usize cfg.udp.sockets
   let sum15 ←
-    iface.borrowed.and Std.U8 A sum14 cfg.udp.sockets cfg.udp.payload_bytes
+    iface.borrowed.and fictionet_layer_udp.Meta A sum14 cfg.udp.sockets
+      cfg.udp.entries
+  let sum16 ←
+    iface.borrowed.and fictionet_layer_udp.Meta A sum15 cfg.udp.sockets
+      cfg.udp.entries
+  let sum17 ←
+    iface.borrowed.and Std.U8 A sum16 cfg.udp.sockets cfg.udp.payload_bytes
+  let sum18 ←
+    iface.borrowed.and Std.U8 A sum17 cfg.udp.sockets cfg.udp.payload_bytes
   let o ←
-    iface.borrowed.and fictionet_stack.sockets.UdpEntry A sum15 1#usize
+    iface.borrowed.and fictionet_stack.sockets.UdpEntry A sum18 1#usize
       cfg.udp.sockets
   match o with
   | none =>

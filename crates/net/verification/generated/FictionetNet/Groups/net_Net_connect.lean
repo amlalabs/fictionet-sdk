@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Endpoint
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
@@ -28,12 +29,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::{fictionet_net::net::Net<TM, UM, LM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses, Clause2_Addresses, Clause2_Neighbours, Clause2_Own, Clause2_Neighbours6, Clause2_Routers6, Clause2_Destinations6, Clause2_Owed, Clause2_OwedUp, R, MB>}::connect]:
+/-- [fictionet_net::net::{fictionet_net::net::Net<TM, UM, LM, IM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses, Clause2_Addresses, Clause2_Neighbours, Clause2_Own, Clause2_Neighbours6, Clause2_Routers6, Clause2_Destinations6, Clause2_Owed, Clause2_OwedUp, Clause3_Addresses4, Clause3_Addresses6, Clause3_Routes4, Clause3_Routes6, Clause3_Slots, Clause3_Reassembly, Clause3_Messages, Clause3_MessageBytes, Clause3_PathMtu4, Clause3_PathMtu6>}::connect]:
     Source: 'crates/net/src/net.rs'
     Visibility: public -/
 def net.Net.connect
-  {TM : Type _} {UM : Type _} {LM : Type _} {T5 : Type _} {T6 : Type _}
-  {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
+  {TM : Type _} {UM : Type _} {LM : Type _} {IM : Type _} {T4 : Type _} {T5 :
+  Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
   {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}
   {Clause0_Clause0_Owed : Type _} {Clause1_Entries : Type _}
   {Clause1_Clause0_Meta : Type _} {Clause1_Clause0_Payload : Type _}
@@ -41,8 +42,12 @@ def net.Net.connect
   {Clause2_Addresses : Type _} {Clause2_Neighbours : Type _} {Clause2_Own :
   Type _} {Clause2_Neighbours6 : Type _} {Clause2_Routers6 : Type _}
   {Clause2_Destinations6 : Type _} {Clause2_Owed : Type _} {Clause2_OwedUp :
-  Type _} {R : Std.Usize} {MB : Std.Usize} (fictionet_stacksocketsTcpMemoryInst
-  : fictionet_stack.sockets.TcpMemory TM Clause0_Entries Clause0_Clause0_Buffer
+  Type _} {Clause3_Addresses4 : Type _} {Clause3_Addresses6 : Type _}
+  {Clause3_Routes4 : Type _} {Clause3_Routes6 : Type _} {Clause3_Slots :
+  Type _} {Clause3_Reassembly : Type _} {Clause3_Messages : Type _}
+  {Clause3_MessageBytes : Type _} {Clause3_PathMtu4 : Type _} {Clause3_PathMtu6
+  : Type _} (fictionet_stacksocketsTcpMemoryInst :
+  fictionet_stack.sockets.TcpMemory TM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
   (fictionet_stacksocketsUdpMemoryInst : fictionet_stack.sockets.UdpMemory UM
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
@@ -50,28 +55,37 @@ def net.Net.connect
   (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
   Clause2_Addresses Clause2_Neighbours Clause2_Own Clause2_Neighbours6
   Clause2_Routers6 Clause2_Destinations6 Clause2_Owed Clause2_OwedUp)
-  (coreconvertIntoT5EndpointInst : core.convert.Into T5
-  fictionet_core.addresses.Endpoint) (coreconvertIntoT6LocalEndpointInst :
-  core.convert.Into T6 socket.LocalEndpoint)
-  (self : net.Net TM UM LM Clause0_Entries Clause0_Clause0_Buffer
+  (fictionet_layer_ipmemoryMemoryInst : fictionet_layer_ip.memory.Memory IM
+  Clause3_Addresses4 Clause3_Addresses6 Clause3_Routes4 Clause3_Routes6
+  Clause3_Slots Clause3_Reassembly Clause3_Messages Clause3_MessageBytes
+  Clause3_PathMtu4 Clause3_PathMtu6) (coreconvertIntoT4EndpointInst :
+  core.convert.Into T4 fictionet_core.addresses.Endpoint)
+  (coreconvertIntoT5LocalEndpointInst : core.convert.Into T5
+  socket.LocalEndpoint)
+  (self : net.Net TM UM LM IM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses Clause2_Addresses
   Clause2_Neighbours Clause2_Own Clause2_Neighbours6 Clause2_Routers6
-  Clause2_Destinations6 Clause2_Owed Clause2_OwedUp R MB) (remote : T5)
-  («local» : T6) :
+  Clause2_Destinations6 Clause2_Owed Clause2_OwedUp Clause3_Addresses4
+  Clause3_Addresses6 Clause3_Routes4 Clause3_Routes6 Clause3_Slots
+  Clause3_Reassembly Clause3_Messages Clause3_MessageBytes Clause3_PathMtu4
+  Clause3_PathMtu6) (remote : T4) («local» : T5) :
   Result ((core.result.Result net.handles.TcpStream error.ConnectError) ×
-    (net.Net TM UM LM Clause0_Entries Clause0_Clause0_Buffer
+    (net.Net TM UM LM IM Clause0_Entries Clause0_Clause0_Buffer
     Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
     Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
     Clause1_Clause0_Rows Clause1_Clause0_Addresses Clause2_Addresses
     Clause2_Neighbours Clause2_Own Clause2_Neighbours6 Clause2_Routers6
-    Clause2_Destinations6 Clause2_Owed Clause2_OwedUp R MB))
+    Clause2_Destinations6 Clause2_Owed Clause2_OwedUp Clause3_Addresses4
+    Clause3_Addresses6 Clause3_Routes4 Clause3_Routes6 Clause3_Slots
+    Clause3_Reassembly Clause3_Messages Clause3_MessageBytes Clause3_PathMtu4
+    Clause3_PathMtu6))
   := do
   let «to» ← fictionet_stack.sockets.tcp.TcpOptions.new
   net.Net.connect_with fictionet_stacksocketsTcpMemoryInst
     fictionet_stacksocketsUdpMemoryInst fictionet_layer_linkmemoryMemoryInst
-    coreconvertIntoT5EndpointInst coreconvertIntoT6LocalEndpointInst self
-    remote «local» «to»
+    fictionet_layer_ipmemoryMemoryInst coreconvertIntoT4EndpointInst
+    coreconvertIntoT5LocalEndpointInst self remote «local» «to»
 
 end fictionet_net

@@ -19,25 +19,23 @@ set_option linter.unreachableTactic false
 namespace fictionet_stack.Counted
 
 def install_routes_loop0
-  {R : Std.Usize} {MB : Std.Usize}
-  (host : fictionet_layer_ip.Host (IpArena R MB) (Array
-  fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
-  (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-  fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-  fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
-  fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-  61#usize)) (now : Std.U64) (routing : fictionet_layer_ip.given.Routing)
+  {IM : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (host : fictionet_layer_ip.Host IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (now : Std.U64) (routing : fictionet_layer_ip.given.Routing)
   («at» : Std.Usize) :
-  C ((fictionet_layer_ip.Host (IpArena R MB) (Array
-    fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
-    (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-    fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-    fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
-    fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-    61#usize)) × (Array fictionet_layer_ip.routes.Route6 8#usize) ×
-    Std.Usize)
+  C ((fictionet_layer_ip.Host IM Clause0_Addresses4 Clause0_Addresses6
+    Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+    Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) ×
+    (Array fictionet_layer_ip.routes.Route6 8#usize) × Std.Usize)
   := counted_do
   if («at» < routing.routes4_len) && («at» <
     fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT)
@@ -45,96 +43,93 @@ def install_routes_loop0
     _root_.Counted.tick.{0}
     let r ← _root_.Counted.lift (Array.index_usize routing.routes4 «at»)
     let (_, host1) ←
-      fictionet_layer_ip.Counted.Host.add_route4
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
-        R MB) host now r
+      fictionet_layer_ip.Counted.Host.add_route4 fictionet_layer_ipmemoryMemoryInst
+        host now r
     let at1 ← _root_.Counted.lift («at» + 1#usize)
-    install_routes_loop0 host1 now routing at1
+    install_routes_loop0 fictionet_layer_ipmemoryMemoryInst host1 now routing
+      at1
   else _root_.Counted.C.pure (host, routing.routes6, routing.routes6_len)
 partial_fixpoint
 
 def install_routes_loop1
-  {R : Std.Usize} {MB : Std.Usize}
-  (host : fictionet_layer_ip.Host (IpArena R MB) (Array
-  fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
-  (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-  fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-  fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
-  fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-  61#usize)) (now : Std.U64)
-  (a : Array fictionet_layer_ip.routes.Route6 8#usize) (i : Std.Usize)
-  («at» : Std.Usize) :
-  C (fictionet_layer_ip.Host (IpArena R MB) (Array
-    fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
-    (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-    fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-    fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
-    fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-    61#usize))
+  {IM : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (host : fictionet_layer_ip.Host IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (now : Std.U64) (a : Array fictionet_layer_ip.routes.Route6 8#usize)
+  (i : Std.Usize) («at» : Std.Usize) :
+  C (fictionet_layer_ip.Host IM Clause0_Addresses4 Clause0_Addresses6
+    Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+    Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := counted_do
   if («at» < i) && («at» < fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT)
   then
     _root_.Counted.tick.{0}
     let r ← _root_.Counted.lift (Array.index_usize a «at»)
     let (_, host1) ←
-      fictionet_layer_ip.Counted.Host.add_route6
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
-        R MB) host now r
+      fictionet_layer_ip.Counted.Host.add_route6 fictionet_layer_ipmemoryMemoryInst
+        host now r
     let at1 ← _root_.Counted.lift («at» + 1#usize)
-    install_routes_loop1 host1 now a i at1
+    install_routes_loop1 fictionet_layer_ipmemoryMemoryInst host1 now a i at1
   else _root_.Counted.C.pure host
 partial_fixpoint
 
 def install_routes
-  {R : Std.Usize} {MB : Std.Usize}
-  (host : fictionet_layer_ip.Host (IpArena R MB) (Array
-  fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
-  (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-  fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-  fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
-  fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-  61#usize)) (now : Std.U64) (routing : fictionet_layer_ip.given.Routing) :
-  C (fictionet_layer_ip.Host (IpArena R MB) (Array
-    fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
-    (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-    fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-    fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
-    fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-    61#usize))
+  {IM : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (host : fictionet_layer_ip.Host IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (now : Std.U64) (routing : fictionet_layer_ip.given.Routing) :
+  C (fictionet_layer_ip.Host IM Clause0_Addresses4 Clause0_Addresses6
+    Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+    Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := counted_do
   _root_.Counted.tick.{0}
   let host1 ←
-    fictionet_layer_ip.Counted.Host.clear_routes4
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
-      R MB) host
-  let (host2, a, i) ← install_routes_loop0 host1 now routing 0#usize
+    fictionet_layer_ip.Counted.Host.clear_routes4 fictionet_layer_ipmemoryMemoryInst
+      host
+  let (host2, a, i) ←
+    install_routes_loop0 fictionet_layer_ipmemoryMemoryInst host1 now routing
+      0#usize
   let host3 ←
-    fictionet_layer_ip.Counted.Host.clear_routes6
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
-      R MB) host2
-  install_routes_loop1 host3 now a i 0#usize
+    fictionet_layer_ip.Counted.Host.clear_routes6 fictionet_layer_ipmemoryMemoryInst
+      host2
+  install_routes_loop1 fictionet_layer_ipmemoryMemoryInst host3 now a i 0#usize
 
 theorem install_routes_loop0.up
-  {R : Std.Usize} {MB : Std.Usize}
-  (host : fictionet_layer_ip.Host (IpArena R MB) (Array
-  fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
-  (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-  fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-  fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
-  fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-  61#usize)) (now : Std.U64) (routing : fictionet_layer_ip.given.Routing)
+  {IM : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (host : fictionet_layer_ip.Host IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (now : Std.U64) (routing : fictionet_layer_ip.given.Routing)
   («at» : Std.Usize)  :
-    Up (fictionet_stack.install_routes_loop0 host now routing «at») (install_routes_loop0 host now routing «at») := by
+    Up (fictionet_stack.install_routes_loop0 fictionet_layer_ipmemoryMemoryInst host now routing «at») (install_routes_loop0 fictionet_layer_ipmemoryMemoryInst host now routing «at») := by
   have := @fictionet_layer_ip.Counted.Host.add_route4.up
   apply (up_iff_okThen _ _).mpr
   revert host «at»
   apply fictionet_stack.install_routes_loop0.fixpoint_induct (motive := fun countedF => ∀ host «at»,
-    OkThen (countedF host «at») (fun countedR => ∃ countedC, (install_routes_loop0 host now routing «at»).run = ok (countedR, countedC)))
+    OkThen (countedF host «at») (fun countedR => ∃ countedC, (install_routes_loop0 fictionet_layer_ipmemoryMemoryInst host now routing «at»).run = ok (countedR, countedC)))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -146,22 +141,25 @@ theorem install_routes_loop0.up
     count_walk
 
 theorem install_routes_loop0.down
-  {R : Std.Usize} {MB : Std.Usize}
-  (host : fictionet_layer_ip.Host (IpArena R MB) (Array
-  fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
-  (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-  fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-  fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
-  fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-  61#usize)) (now : Std.U64) (routing : fictionet_layer_ip.given.Routing)
+  {IM : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (host : fictionet_layer_ip.Host IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (now : Std.U64) (routing : fictionet_layer_ip.given.Routing)
   («at» : Std.Usize)  :
-    Down (fictionet_stack.install_routes_loop0 host now routing «at») (install_routes_loop0 host now routing «at») := by
+    Down (fictionet_stack.install_routes_loop0 fictionet_layer_ipmemoryMemoryInst host now routing «at») (install_routes_loop0 fictionet_layer_ipmemoryMemoryInst host now routing «at») := by
   have := @fictionet_layer_ip.Counted.Host.add_route4.down
   apply (down_iff_okThen _ _).mpr
   revert host «at»
   apply install_routes_loop0.fixpoint_induct (motive := fun countedG => ∀ host «at»,
-    OkThen (countedG host «at»).run (fun countedP => fictionet_stack.install_routes_loop0 host now routing «at» = ok countedP.1))
+    OkThen (countedG host «at»).run (fun countedP => fictionet_stack.install_routes_loop0 fictionet_layer_ipmemoryMemoryInst host now routing «at» = ok countedP.1))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -173,37 +171,42 @@ theorem install_routes_loop0.down
     count_walk
 
 theorem install_routes_loop0.erase
-  {R : Std.Usize} {MB : Std.Usize}
-  (host : fictionet_layer_ip.Host (IpArena R MB) (Array
-  fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
-  (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-  fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-  fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
-  fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-  61#usize)) (now : Std.U64) (routing : fictionet_layer_ip.given.Routing)
+  {IM : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (host : fictionet_layer_ip.Host IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (now : Std.U64) (routing : fictionet_layer_ip.given.Routing)
   («at» : Std.Usize)  :
-    Erases (fictionet_stack.install_routes_loop0 host now routing «at») (install_routes_loop0 host now routing «at») :=
-  Erases.of (install_routes_loop0.up host now routing «at») (install_routes_loop0.down host now routing «at»)
+    Erases (fictionet_stack.install_routes_loop0 fictionet_layer_ipmemoryMemoryInst host now routing «at») (install_routes_loop0 fictionet_layer_ipmemoryMemoryInst host now routing «at») :=
+  Erases.of (install_routes_loop0.up fictionet_layer_ipmemoryMemoryInst host now routing «at») (install_routes_loop0.down fictionet_layer_ipmemoryMemoryInst host now routing «at»)
 
 theorem install_routes_loop1.up
-  {R : Std.Usize} {MB : Std.Usize}
-  (host : fictionet_layer_ip.Host (IpArena R MB) (Array
-  fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
-  (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-  fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-  fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
-  fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-  61#usize)) (now : Std.U64)
-  (a : Array fictionet_layer_ip.routes.Route6 8#usize) (i : Std.Usize)
-  («at» : Std.Usize)  :
-    Up (fictionet_stack.install_routes_loop1 host now a i «at») (install_routes_loop1 host now a i «at») := by
+  {IM : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (host : fictionet_layer_ip.Host IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (now : Std.U64) (a : Array fictionet_layer_ip.routes.Route6 8#usize)
+  (i : Std.Usize) («at» : Std.Usize)  :
+    Up (fictionet_stack.install_routes_loop1 fictionet_layer_ipmemoryMemoryInst host now a i «at») (install_routes_loop1 fictionet_layer_ipmemoryMemoryInst host now a i «at») := by
   have := @fictionet_layer_ip.Counted.Host.add_route6.up
   apply (up_iff_okThen _ _).mpr
   revert host «at»
   apply fictionet_stack.install_routes_loop1.fixpoint_induct (motive := fun countedF => ∀ host «at»,
-    OkThen (countedF host «at») (fun countedR => ∃ countedC, (install_routes_loop1 host now a i «at»).run = ok (countedR, countedC)))
+    OkThen (countedF host «at») (fun countedR => ∃ countedC, (install_routes_loop1 fictionet_layer_ipmemoryMemoryInst host now a i «at»).run = ok (countedR, countedC)))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -215,23 +218,25 @@ theorem install_routes_loop1.up
     count_walk
 
 theorem install_routes_loop1.down
-  {R : Std.Usize} {MB : Std.Usize}
-  (host : fictionet_layer_ip.Host (IpArena R MB) (Array
-  fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
-  (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-  fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-  fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
-  fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-  61#usize)) (now : Std.U64)
-  (a : Array fictionet_layer_ip.routes.Route6 8#usize) (i : Std.Usize)
-  («at» : Std.Usize)  :
-    Down (fictionet_stack.install_routes_loop1 host now a i «at») (install_routes_loop1 host now a i «at») := by
+  {IM : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (host : fictionet_layer_ip.Host IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (now : Std.U64) (a : Array fictionet_layer_ip.routes.Route6 8#usize)
+  (i : Std.Usize) («at» : Std.Usize)  :
+    Down (fictionet_stack.install_routes_loop1 fictionet_layer_ipmemoryMemoryInst host now a i «at») (install_routes_loop1 fictionet_layer_ipmemoryMemoryInst host now a i «at») := by
   have := @fictionet_layer_ip.Counted.Host.add_route6.down
   apply (down_iff_okThen _ _).mpr
   revert host «at»
   apply install_routes_loop1.fixpoint_induct (motive := fun countedG => ∀ host «at»,
-    OkThen (countedG host «at»).run (fun countedP => fictionet_stack.install_routes_loop1 host now a i «at» = ok countedP.1))
+    OkThen (countedG host «at»).run (fun countedP => fictionet_stack.install_routes_loop1 fictionet_layer_ipmemoryMemoryInst host now a i «at» = ok countedP.1))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -243,31 +248,36 @@ theorem install_routes_loop1.down
     count_walk
 
 theorem install_routes_loop1.erase
-  {R : Std.Usize} {MB : Std.Usize}
-  (host : fictionet_layer_ip.Host (IpArena R MB) (Array
-  fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
-  (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-  fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-  fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
-  fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-  61#usize)) (now : Std.U64)
-  (a : Array fictionet_layer_ip.routes.Route6 8#usize) (i : Std.Usize)
-  («at» : Std.Usize)  :
-    Erases (fictionet_stack.install_routes_loop1 host now a i «at») (install_routes_loop1 host now a i «at») :=
-  Erases.of (install_routes_loop1.up host now a i «at») (install_routes_loop1.down host now a i «at»)
+  {IM : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (host : fictionet_layer_ip.Host IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (now : Std.U64) (a : Array fictionet_layer_ip.routes.Route6 8#usize)
+  (i : Std.Usize) («at» : Std.Usize)  :
+    Erases (fictionet_stack.install_routes_loop1 fictionet_layer_ipmemoryMemoryInst host now a i «at») (install_routes_loop1 fictionet_layer_ipmemoryMemoryInst host now a i «at») :=
+  Erases.of (install_routes_loop1.up fictionet_layer_ipmemoryMemoryInst host now a i «at») (install_routes_loop1.down fictionet_layer_ipmemoryMemoryInst host now a i «at»)
 
 theorem install_routes.up
-  {R : Std.Usize} {MB : Std.Usize}
-  (host : fictionet_layer_ip.Host (IpArena R MB) (Array
-  fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
-  (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-  fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-  fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
-  fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-  61#usize)) (now : Std.U64) (routing : fictionet_layer_ip.given.Routing)  :
-    Up (fictionet_stack.install_routes host now routing) (install_routes host now routing) := by
+  {IM : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (host : fictionet_layer_ip.Host IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (now : Std.U64) (routing : fictionet_layer_ip.given.Routing)  :
+    Up (fictionet_stack.install_routes fictionet_layer_ipmemoryMemoryInst host now routing) (install_routes fictionet_layer_ipmemoryMemoryInst host now routing) := by
   have := @fictionet_layer_ip.Counted.Host.clear_routes4.up
   have := @fictionet_stack.Counted.install_routes_loop0.up
   have := @fictionet_layer_ip.Counted.Host.clear_routes6.up
@@ -276,16 +286,19 @@ theorem install_routes.up
   count_walk
 
 theorem install_routes.down
-  {R : Std.Usize} {MB : Std.Usize}
-  (host : fictionet_layer_ip.Host (IpArena R MB) (Array
-  fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
-  (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-  fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-  fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
-  fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-  61#usize)) (now : Std.U64) (routing : fictionet_layer_ip.given.Routing)  :
-    Down (fictionet_stack.install_routes host now routing) (install_routes host now routing) := by
+  {IM : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (host : fictionet_layer_ip.Host IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (now : Std.U64) (routing : fictionet_layer_ip.given.Routing)  :
+    Down (fictionet_stack.install_routes fictionet_layer_ipmemoryMemoryInst host now routing) (install_routes fictionet_layer_ipmemoryMemoryInst host now routing) := by
   have := @fictionet_layer_ip.Counted.Host.clear_routes4.down
   have := @fictionet_stack.Counted.install_routes_loop0.down
   have := @fictionet_layer_ip.Counted.Host.clear_routes6.down
@@ -294,16 +307,19 @@ theorem install_routes.down
   count_walk
 
 theorem install_routes.erase
-  {R : Std.Usize} {MB : Std.Usize}
-  (host : fictionet_layer_ip.Host (IpArena R MB) (Array
-  fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
-  (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-  fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-  fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
-  fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-  61#usize)) (now : Std.U64) (routing : fictionet_layer_ip.given.Routing)  :
-    Erases (fictionet_stack.install_routes host now routing) (install_routes host now routing) :=
-  Erases.of (install_routes.up host now routing) (install_routes.down host now routing)
+  {IM : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (host : fictionet_layer_ip.Host IM Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (now : Std.U64) (routing : fictionet_layer_ip.given.Routing)  :
+    Erases (fictionet_stack.install_routes fictionet_layer_ipmemoryMemoryInst host now routing) (install_routes fictionet_layer_ipmemoryMemoryInst host now routing) :=
+  Erases.of (install_routes.up fictionet_layer_ipmemoryMemoryInst host now routing) (install_routes.down fictionet_layer_ipmemoryMemoryInst host now routing)
 
 end fictionet_stack.Counted

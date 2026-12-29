@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.memory_Limits
+public import FictionetLayerIp.Groups.memory_data_in
 public import FictionetLayerIp.Groups.reasm_SLOTS
-public import FictionetStack.Groups.arena_messages
-public import FictionetStack.Groups.arena_data
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,9 +27,9 @@ def ip_limits
   (reassembly : Std.Usize) (messages : Std.Usize) :
   Result fictionet_layer_ip.memory.Limits
   := do
-  let i ← arena_data reassembly messages
+  let i ←
+    fictionet_layer_ip.memory.data_in reassembly fictionet_layer_ip.reasm.SLOTS
   let limits ← fictionet_layer_ip.memory.Limits.new i
-  let i1 ← arena_messages reassembly messages
-  ok { limits with messages := i1 }
+  ok { limits with messages }
 
 end fictionet_stack

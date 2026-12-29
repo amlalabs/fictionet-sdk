@@ -3,10 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.DfMode
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.bootstrap_send
-public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_udp_UdpTo
 public import FictionetStack.Groups.sockets_Use
@@ -36,31 +37,40 @@ namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp_calls::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::ends_now]:
     Source: 'crates/stack/src/sockets/udp_calls.rs' -/
 def sockets.udp_calls.UdpSockets.ends_now
-  {UM : Type _} {LM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Meta
-  : Type _} {Clause0_Clause0_Payload : Type _} {Clause0_Clause0_Rows : Type _}
-  {Clause0_Clause0_Addresses : Type _} {Clause1_Addresses : Type _}
-  {Clause1_Neighbours : Type _} {Clause1_Own : Type _} {Clause1_Neighbours6 :
-  Type _} {Clause1_Routers6 : Type _} {Clause1_Destinations6 : Type _}
-  {Clause1_Owed : Type _} {Clause1_OwedUp : Type _} {R : Std.Usize} {MB :
-  Std.Usize} (UdpMemoryInst : sockets.UdpMemory UM Clause0_Entries
+  {UM : Type _} {LM : Type _} {IM : Type _} {Clause0_Entries : Type _}
+  {Clause0_Clause0_Meta : Type _} {Clause0_Clause0_Payload : Type _}
+  {Clause0_Clause0_Rows : Type _} {Clause0_Clause0_Addresses : Type _}
+  {Clause1_Addresses : Type _} {Clause1_Neighbours : Type _} {Clause1_Own :
+  Type _} {Clause1_Neighbours6 : Type _} {Clause1_Routers6 : Type _}
+  {Clause1_Destinations6 : Type _} {Clause1_Owed : Type _} {Clause1_OwedUp :
+  Type _} {Clause2_Addresses4 : Type _} {Clause2_Addresses6 : Type _}
+  {Clause2_Routes4 : Type _} {Clause2_Routes6 : Type _} {Clause2_Slots :
+  Type _} {Clause2_Reassembly : Type _} {Clause2_Messages : Type _}
+  {Clause2_MessageBytes : Type _} {Clause2_PathMtu4 : Type _} {Clause2_PathMtu6
+  : Type _} (UdpMemoryInst : sockets.UdpMemory UM Clause0_Entries
   Clause0_Clause0_Meta Clause0_Clause0_Payload Clause0_Clause0_Rows
   Clause0_Clause0_Addresses) (fictionet_layer_linkmemoryMemoryInst :
   fictionet_layer_link.memory.Memory LM Clause1_Addresses Clause1_Neighbours
   Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
-  Clause1_Owed Clause1_OwedUp)
+  Clause1_Owed Clause1_OwedUp) (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause2_Addresses4 Clause2_Addresses6
+  Clause2_Routes4 Clause2_Routes6 Clause2_Slots Clause2_Reassembly
+  Clause2_Messages Clause2_MessageBytes Clause2_PathMtu4 Clause2_PathMtu6)
   (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
   Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (stack : Stack LM Clause1_Addresses Clause1_Neighbours Clause1_Own
+  (stack : Stack LM IM Clause1_Addresses Clause1_Neighbours Clause1_Own
   Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
-  Clause1_OwedUp R MB) («at» : Std.Usize)
+  Clause1_OwedUp Clause2_Addresses4 Clause2_Addresses6 Clause2_Routes4
+  Clause2_Routes6 Clause2_Slots Clause2_Reassembly Clause2_Messages
+  Clause2_MessageBytes Clause2_PathMtu4 Clause2_PathMtu6) («at» : Std.Usize)
   (df_mode : fictionet_interface_datagrams.DfMode) («to» : sockets.udp.UdpTo)
   (len : Std.Usize) :
   Result (core.result.Result (fictionet_core.addresses.Address ×
     fictionet_layer_udp.SourceCheck) sockets.udp.UdpSendError)
   := do
   let limits ←
-    sockets.udp_calls.limits_to fictionet_layer_linkmemoryMemoryInst stack
-      df_mode «to».remote.address
+    sockets.udp_calls.limits_to fictionet_layer_linkmemoryMemoryInst
+      fictionet_layer_ipmemoryMemoryInst stack df_mode «to».remote.address
   let o ←
     UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
       self.udp.rows «at»
@@ -68,8 +78,9 @@ def sockets.udp_calls.UdpSockets.ends_now
   | none => ok (core.result.Result.Err sockets.udp.UdpSendError.InvalidHandle)
   | some row =>
     let o1 ←
-      sockets.udp_calls.sourced fictionet_layer_linkmemoryMemoryInst stack
-        row.address row.bootstrap «to»
+      sockets.udp_calls.sourced fictionet_layer_linkmemoryMemoryInst
+        fictionet_layer_ipmemoryMemoryInst stack row.address row.bootstrap
+        «to»
     let r ←
       sockets.udp_calls.ends_of
         UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -97,19 +108,20 @@ def sockets.udp_calls.UdpSockets.ends_now
         else
           do
           let b1 ←
-            sockets.udp_calls.unheld fictionet_layer_linkmemoryMemoryInst stack
-              «local»
+            sockets.udp_calls.unheld fictionet_layer_linkmemoryMemoryInst
+              fictionet_layer_ipmemoryMemoryInst stack «local»
           if b1
           then ok false
           else
             let b2 ←
-              Stack.went fictionet_layer_linkmemoryMemoryInst stack
-                «to».remote.address
+              Stack.went fictionet_layer_linkmemoryMemoryInst
+                fictionet_layer_ipmemoryMemoryInst stack «to».remote.address
             if b2
             then ok true
             else
-              Stack.reaches fictionet_layer_linkmemoryMemoryInst stack
-                «local» «to».remote.address
+              Stack.reaches fictionet_layer_linkmemoryMemoryInst
+                fictionet_layer_ipmemoryMemoryInst stack «local»
+                «to».remote.address
       if goes
       then ok (core.result.Result.Ok val)
       else ok (core.result.Result.Err sockets.udp.UdpSendError.Unaddressable)

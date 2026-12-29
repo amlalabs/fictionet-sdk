@@ -19,13 +19,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<A, ACQUIRE, R, MB>}::receive_limit]:
+/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<A, ACQUIRE>}::receive_limit]:
     Source: 'crates/net/src/net/builder.rs'
     Visibility: public -/
 def net.builder.Builder.impl.receive_limit
-  {A : Type _} {ACQUIRE : Bool} {R : Std.Usize} {MB : Std.Usize}
-  (self : net.builder.Builder A ACQUIRE R MB) (bytes : Std.Usize) :
-  Result (net.builder.Builder A ACQUIRE R MB)
+  {A : Type _} {ACQUIRE : Bool} (self : net.builder.Builder A ACQUIRE)
+  (bytes : Std.Usize) :
+  Result (net.builder.Builder A ACQUIRE)
   := do
   ok { self with receive_limit := bytes }
 

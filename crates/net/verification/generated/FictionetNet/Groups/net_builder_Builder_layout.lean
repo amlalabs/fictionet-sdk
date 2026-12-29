@@ -24,17 +24,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<A, ACQUIRE, R, MB>}::layout]:
+/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<A, ACQUIRE>}::layout]:
     Source: 'crates/net/src/net/builder.rs' -/
 def net.builder.Builder.layout
-  {A : Type _} {D : Type _} {ACQUIRE : Bool} {R : Std.Usize} {MB : Std.Usize}
-  (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : net.builder.Builder A ACQUIRE R MB) (device : D) :
+  {A : Type _} {D : Type _} {ACQUIRE : Bool} (fictionet_stackdeviceDeviceInst :
+  fictionet_stack.device.Device D) (self : net.builder.Builder A ACQUIRE)
+  (device : D) :
   Result (core.result.Result net.limits.Layout error.BuildError)
   := do
   let r ←
-    iface.check_device R MB fictionet_stackdeviceDeviceInst self.hardware
-      device
+    iface.check_device fictionet_stackdeviceDeviceInst self.hardware device
   match r with
   | core.result.Result.Ok _ =>
     let r1 ← net.limits.Limits.layout self.limits

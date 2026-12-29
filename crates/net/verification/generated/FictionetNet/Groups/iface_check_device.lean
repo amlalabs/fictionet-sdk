@@ -27,14 +27,13 @@ namespace fictionet_net
     Source: 'crates/net/src/iface.rs'
     Visibility: public -/
 def iface.check_device
-  {D : Type _} (R : Std.Usize) (MB : Std.Usize)
-  (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (hardware : address.HardwareAddress) (device : D) :
+  {D : Type _} (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device
+  D) (hardware : address.HardwareAddress) (device : D) :
   Result (core.result.Result Unit iface.DeviceRefused)
   := do
   let dc ← fictionet_stackdeviceDeviceInst.capabilities device
   let o ← iface.station hardware
-  let b ← fictionet_stack.iface.takes_device R MB dc o
+  let b ← fictionet_stack.iface.takes_device dc o
   if b
   then ok (core.result.Result.Ok ())
   else ok (core.result.Result.Err ())

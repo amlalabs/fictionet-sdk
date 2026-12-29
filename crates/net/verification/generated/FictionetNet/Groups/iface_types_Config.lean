@@ -28,6 +28,7 @@ namespace fictionet_net
 structure iface.types.Config where
   hardware_addr : address.HardwareAddress
   receive_limit : Std.Usize
+  packet_bytes : Std.Usize
   ports : fictionet_core.entropy.PortSource
   link_sources : fictionet_layer_link.Sources
   ipv4_ids : fictionet_core.entropy.Ipv4IdKey

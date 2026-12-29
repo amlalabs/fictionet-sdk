@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Endpoint
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
@@ -31,36 +32,49 @@ namespace fictionet_stack
     Source: 'crates/stack/src/sockets/calls.rs'
     Visibility: public -/
 def sockets.calls.TcpCallsMutATcpSockets.connect
-  {TM : Type _} {LM : Type _} {Clause0_Entries : Type _}
+  {TM : Type _} {LM : Type _} {IM : Type _} {Clause0_Entries : Type _}
   {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}
   {Clause0_Clause0_Rows : Type _} {Clause0_Clause0_Owed : Type _}
   {Clause1_Addresses : Type _} {Clause1_Neighbours : Type _} {Clause1_Own :
   Type _} {Clause1_Neighbours6 : Type _} {Clause1_Routers6 : Type _}
   {Clause1_Destinations6 : Type _} {Clause1_Owed : Type _} {Clause1_OwedUp :
-  Type _} {R : Std.Usize} {MB : Std.Usize} (TcpMemoryInst : sockets.TcpMemory
-  TM Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
-  Clause0_Clause0_Rows Clause0_Clause0_Owed)
-  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
-  Clause1_Addresses Clause1_Neighbours Clause1_Own Clause1_Neighbours6
-  Clause1_Routers6 Clause1_Destinations6 Clause1_Owed Clause1_OwedUp)
+  Type _} {Clause2_Addresses4 : Type _} {Clause2_Addresses6 : Type _}
+  {Clause2_Routes4 : Type _} {Clause2_Routes6 : Type _} {Clause2_Slots :
+  Type _} {Clause2_Reassembly : Type _} {Clause2_Messages : Type _}
+  {Clause2_MessageBytes : Type _} {Clause2_PathMtu4 : Type _} {Clause2_PathMtu6
+  : Type _} (TcpMemoryInst : sockets.TcpMemory TM Clause0_Entries
+  Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
+  Clause0_Clause0_Owed) (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory LM Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp) (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause2_Addresses4 Clause2_Addresses6
+  Clause2_Routes4 Clause2_Routes6 Clause2_Slots Clause2_Reassembly
+  Clause2_Messages Clause2_MessageBytes Clause2_PathMtu4 Clause2_PathMtu6)
   (self : sockets.calls.TcpCalls (sockets.tcp.TcpSockets TM Clause0_Entries
   Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
   Clause0_Clause0_Owed)) (h : sockets.TcpHandle)
-  (interface : iface.InterfaceOf LM Clause1_Addresses Clause1_Neighbours
+  (interface : iface.InterfaceOf LM IM Clause1_Addresses Clause1_Neighbours
   Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
-  Clause1_Owed Clause1_OwedUp R MB)
+  Clause1_Owed Clause1_OwedUp Clause2_Addresses4 Clause2_Addresses6
+  Clause2_Routes4 Clause2_Routes6 Clause2_Slots Clause2_Reassembly
+  Clause2_Messages Clause2_MessageBytes Clause2_PathMtu4 Clause2_PathMtu6)
   (remote : fictionet_core.addresses.Endpoint)
   («local» : sockets.ListenEndpoint) :
   Result ((core.result.Result Unit sockets.tcp.ConnectError) ×
     (sockets.calls.TcpCalls (sockets.tcp.TcpSockets TM Clause0_Entries
     Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
-    Clause0_Clause0_Owed)) × (iface.InterfaceOf LM Clause1_Addresses
+    Clause0_Clause0_Owed)) × (iface.InterfaceOf LM IM Clause1_Addresses
     Clause1_Neighbours Clause1_Own Clause1_Neighbours6 Clause1_Routers6
-    Clause1_Destinations6 Clause1_Owed Clause1_OwedUp R MB))
+    Clause1_Destinations6 Clause1_Owed Clause1_OwedUp Clause2_Addresses4
+    Clause2_Addresses6 Clause2_Routes4 Clause2_Routes6 Clause2_Slots
+    Clause2_Reassembly Clause2_Messages Clause2_MessageBytes Clause2_PathMtu4
+    Clause2_PathMtu6))
   := do
   let (r, ts, interface1) ←
     sockets.tcp_calls.TcpSockets.connect TcpMemoryInst
-      fictionet_layer_linkmemoryMemoryInst self h interface remote «local»
+      fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst
+      self h interface remote «local»
   ok (r, ts, interface1)
 
 end fictionet_stack

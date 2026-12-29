@@ -38,12 +38,13 @@ structure net.limits.Limits where
   tcp : fictionet_layer_tcp.memory.Config
   udp : fictionet_layer_udp.memory.Config
   neighbors : net.limits.Neighbors
+  packet_bytes : Std.Usize
+  icmp_messages : Std.Usize
 
 /-- [fictionet_net::net::builder::Builder]
     Source: 'crates/net/src/net/builder.rs'
     Visibility: public -/
-structure net.builder.Builder (A : Type _) (ACQUIRE : Bool) (R : Std.Usize) (MB
-  : Std.Usize) where
+structure net.builder.Builder (A : Type _) (ACQUIRE : Bool) where
   hardware : address.HardwareAddress
   secrets : net.secrets.Secrets
   limits : net.limits.Limits
@@ -51,12 +52,12 @@ structure net.builder.Builder (A : Type _) (ACQUIRE : Bool) (R : Std.Usize) (MB
   receive_limit : Std.Usize
   allocator : A
 
-/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<alloc::alloc::Global, false, 7172usize, 24320usize>}::new]:
+/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<alloc::alloc::Global, false>}::new]:
     Source: 'crates/net/src/net/builder.rs' -/
-def net.builder.BuilderGlobalFalse717224320.new
+def net.builder.BuilderGlobalFalse.new
   (hardware : address.HardwareAddress) (secrets : net.secrets.Secrets)
   (limits : net.limits.Limits) :
-  Result (net.builder.Builder alloc.alloc.Global false 7172#usize 24320#usize)
+  Result (net.builder.Builder alloc.alloc.Global false)
   := do
   let g ← fictionet_block.allocator.DEFAULT_ALLOCATOR
   ok

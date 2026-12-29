@@ -20,14 +20,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<A, ACQUIRE, R, MB>}::acquiring]:
+/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<A, ACQUIRE>}::acquiring]:
     Source: 'crates/net/src/net/builder.rs'
     Visibility: public -/
 def net.builder.Builder.acquiring
-  {A : Type _} {ACQUIRE : Bool} {R : Std.Usize} {MB : Std.Usize}
-  (self : net.builder.Builder A ACQUIRE R MB) :
-  Result (net.builder.Builder A true R MB)
+  {A : Type _} {ACQUIRE : Bool} (self : net.builder.Builder A ACQUIRE) :
+  Result (net.builder.Builder A true)
   := do
-  net.builder.Builder.with_types true R MB self
+  net.builder.Builder.with_types true self
 
 end fictionet_net

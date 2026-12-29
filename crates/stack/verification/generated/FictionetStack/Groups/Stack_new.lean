@@ -4,9 +4,11 @@ public import Aeneas
 public import FictionetCore.Groups.entropy_Ipv4IdKey
 public import FictionetCore.Groups.entropy_Ipv4IdKey_into_key
 public import FictionetCore.Groups.layer_Turn
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.NO_CIDR4
 public import FictionetLayerIp.Groups.NO_CIDR6
 public import FictionetLayerIp.Groups.given_Routing_NONE
+public import FictionetLayerIp.Groups.memory_Arenas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.MAX_DEVICE_MTU
@@ -15,7 +17,6 @@ public import FictionetLayerLink.Groups.Sources
 public import FictionetLayerLink.Groups.memory_Arenas
 public import FictionetLayerUdp.Groups.memory_AddressesArrayU324ArrayU1284_NONE
 public import FictionetStack.Groups.Lookups
-public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack_configure_loop0
 public import FictionetStack.Groups.ip_layer
 public import FictionetStack.Groups.link_layer
@@ -36,26 +37,39 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::new]:
+/-- [fictionet_stack::{fictionet_stack::Stack<LM, IM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}::new]:
     Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def Stack.new
-  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} (R : Std.Usize) (MB : Std.Usize)
-  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  {LM : Type _} {IM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours
+  : Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {Clause1_Addresses4 : Type _}
+  {Clause1_Addresses6 : Type _} {Clause1_Routes4 : Type _} {Clause1_Routes6 :
+  Type _} {Clause1_Slots : Type _} {Clause1_Reassembly : Type _}
+  {Clause1_Messages : Type _} {Clause1_MessageBytes : Type _} {Clause1_PathMtu4
+  : Type _} {Clause1_PathMtu6 : Type _} (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory LM Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp) (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause1_Addresses4 Clause1_Addresses6
+  Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+  Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
   (link_arenas : fictionet_layer_link.memory.Arenas LM Clause0_Addresses
   Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
   Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (medium : fictionet_layer_link.Medium) (address : Array Std.U8 6#usize)
-  (mtu : Std.Usize) (sources : fictionet_layer_link.Sources)
+  (ip_arenas : fictionet_layer_ip.memory.Arenas IM Clause1_Addresses4
+  Clause1_Addresses6 Clause1_Routes4 Clause1_Routes6 Clause1_Slots
+  Clause1_Reassembly Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4
+  Clause1_PathMtu6) (medium : fictionet_layer_link.Medium)
+  (address : Array Std.U8 6#usize) (mtu : Std.Usize)
+  (sources : fictionet_layer_link.Sources)
   (ipv4_ids : fictionet_core.entropy.Ipv4IdKey) (initial_now_ms : Std.U64) :
-  Result (Option (Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Result (Option (Stack LM IM Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-    Clause0_OwedUp R MB))
+    Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4
+    Clause1_Routes6 Clause1_Slots Clause1_Reassembly Clause1_Messages
+    Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6))
   := do
   let i ← fictionet_layer_link.MAX_DEVICE_MTU
   let i1 ← lift (UScalar.cast .Usize i)
@@ -70,7 +84,7 @@ def Stack.new
     | none => ok none
     | some link =>
       let a ← fictionet_core.entropy.Ipv4IdKey.into_key ipv4_ids
-      let o1 ← ip_layer R MB mtu a
+      let o1 ← ip_layer fictionet_layer_ipmemoryMemoryInst ip_arenas mtu a
       match o1 with
       | none => ok none
       | some ip =>
@@ -78,6 +92,7 @@ def Stack.new
         let a2 := Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6
         let (_, stack) ←
           Stack.configure fictionet_layer_linkmemoryMemoryInst
+            fictionet_layer_ipmemoryMemoryInst
             {
               last_now := 0#u64,
               link_due := core.num.U64.MAX,

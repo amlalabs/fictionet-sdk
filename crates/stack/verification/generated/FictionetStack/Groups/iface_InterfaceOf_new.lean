@@ -4,8 +4,10 @@ public import Aeneas
 public import FictionetCore.Groups.entropy_Ipv4IdKey
 public import FictionetCore.Groups.entropy_PortSource
 public import FictionetCore.Groups.entropy_PortSource_into_stream
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.given_GivenAddrs_NONE
 public import FictionetLayerIp.Groups.given_GivenRoutes_NONE
+public import FictionetLayerIp.Groups.memory_Arenas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Sources
 public import FictionetLayerLink.Groups.memory_Arenas
@@ -34,29 +36,42 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::iface::{fictionet_stack::iface::InterfaceOf<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::new]:
+/-- [fictionet_stack::iface::{fictionet_stack::iface::InterfaceOf<LM, IM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}::new]:
     Source: 'crates/stack/src/iface.rs'
     Visibility: public -/
 def iface.InterfaceOf.new
-  {LM : Type _} {D : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours :
-  Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
-  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
-  Type _} {Clause0_OwedUp : Type _} (R : Std.Usize) (MB : Std.Usize)
+  {LM : Type _} {IM : Type _} {D : Type _} {Clause0_Addresses : Type _}
+  {Clause0_Neighbours : Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 :
+  Type _} {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _}
+  {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} {Clause1_Addresses4 :
+  Type _} {Clause1_Addresses6 : Type _} {Clause1_Routes4 : Type _}
+  {Clause1_Routes6 : Type _} {Clause1_Slots : Type _} {Clause1_Reassembly :
+  Type _} {Clause1_Messages : Type _} {Clause1_MessageBytes : Type _}
+  {Clause1_PathMtu4 : Type _} {Clause1_PathMtu6 : Type _}
   (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
   Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (deviceDeviceInst : device.Device D)
+  (fictionet_layer_ipmemoryMemoryInst : fictionet_layer_ip.memory.Memory IM
+  Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4 Clause1_Routes6
+  Clause1_Slots Clause1_Reassembly Clause1_Messages Clause1_MessageBytes
+  Clause1_PathMtu4 Clause1_PathMtu6) (deviceDeviceInst : device.Device D)
   (link_arenas : fictionet_layer_link.memory.Arenas LM Clause0_Addresses
   Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
   Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (address : Option (Array Std.U8 6#usize))
+  (ip_arenas : fictionet_layer_ip.memory.Arenas IM Clause1_Addresses4
+  Clause1_Addresses6 Clause1_Routes4 Clause1_Routes6 Clause1_Slots
+  Clause1_Reassembly Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4
+  Clause1_PathMtu6) (address : Option (Array Std.U8 6#usize))
   (link_sources : fictionet_layer_link.Sources)
   (ports : fictionet_core.entropy.PortSource)
-  (ipv4_ids : fictionet_core.entropy.Ipv4IdKey) (device : D)
-  (now : time.Instant) :
-  Result ((Option (iface.InterfaceOf LM Clause0_Addresses Clause0_Neighbours
+  (ipv4_ids : fictionet_core.entropy.Ipv4IdKey) (packet_bytes : Std.Usize)
+  (device : D) (now : time.Instant) :
+  Result ((Option (iface.InterfaceOf LM IM Clause0_Addresses Clause0_Neighbours
     Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
-    Clause0_Owed Clause0_OwedUp R MB)) × D)
+    Clause0_Owed Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6
+    Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+    Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6))
+    × D)
   := do
   let caps ← deviceDeviceInst.capabilities device
   let o ← iface.link_of caps address
@@ -64,17 +79,18 @@ def iface.InterfaceOf.new
   | none => ok (none, device)
   | some t =>
     let (medium, address1, mtu) := t
-    let mtu1 ← iface.held_mtu mtu R MB
+    let mtu1 ← iface.held_mtu mtu packet_bytes
     let i ← iface.instant_to_ms now
     let o1 ←
-      Stack.new R MB fictionet_layer_linkmemoryMemoryInst link_arenas medium
+      Stack.new fictionet_layer_linkmemoryMemoryInst
+        fictionet_layer_ipmemoryMemoryInst link_arenas ip_arenas medium
         address1 mtu1 link_sources ipv4_ids i
     match o1 with
     | none => ok (none, device)
     | some stack =>
       let stack1 ←
-        Stack.set_loopback fictionet_layer_linkmemoryMemoryInst stack
-          caps.loopback
+        Stack.set_loopback fictionet_layer_linkmemoryMemoryInst
+          fictionet_layer_ipmemoryMemoryInst stack caps.loopback
       let i1 ← lift (UScalar.cast .U32 mtu1)
       let s ← fictionet_core.entropy.PortSource.into_stream ports
       ok (some
