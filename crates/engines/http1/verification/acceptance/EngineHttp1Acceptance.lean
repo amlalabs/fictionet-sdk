@@ -24,7 +24,7 @@ import Http1BridgeEncoderState
 import Http1Engine.Top.OverPipe
 import Http1Engine.Top.Runs
 import Http1Reference.Config
-import StreamsProofs.Top.OverExample
+import EngineHttp1Acceptance.PipeExample
 
 /-! # HTTP/1.1 engine: the RFC acceptance test
 
@@ -1314,6 +1314,78 @@ theorem pipe_data_intake (head : fields.Head Unit) :
   obtain ⟨blocked, first, refused⟩ := paused_receiver_data head created same held
     Streams.Over.Example.o₁ length backing (by simp [cfg]) (by simp [cfg])
   exact ⟨s, primed, blocked, created, priming, first, refused _⟩
+
+
+/-- The two refusals in the pipe run leave the receiver's logical step index fixed. -/
+theorem pipe_retried_refusal
+    (head : fields.Head Unit) (request : Command (Slice U8) Unit)
+    {client sending sent : RetryEngine} {out : EngineHttp1PipeExample.Octets} {bytes : Slice U8}
+    (clientNew : Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize sliceRef sliceMut sliceClone
+      head kKU fixtureClock cfg false () () = ok (some client))
+    (accepted : Http1.take_above sliceRef sliceMut sliceClone head kKU fixtureClock
+      client 0#u64 request = ok (.Ok (), sending))
+    (offered : Http1.give_below sliceRef sliceMut sliceClone head kKU fixtureClock sending =
+      ok (some (.Write out), sent))
+    (read : fictionet_core.byte_stream.octets.Octets.bytes sliceRef out = ok bytes)
+    (long : 3 ≤ bytes.length) (prefixBytes : bytes.val.take 2 = [71#u8, 71#u8]) :
+    ∃ ix : pipe.End → Nat → Nat, ix .B 6 = ix .B 5 ∧ ix .B 7 = ix .B 6 := by
+  obtain ⟨server, primed, blocked, serverNew, prime, intake, refused⟩ := pipe_data_intake head
+  let cmd : core.ops.function.FnMut RetryEngine Unit
+      (Option (fictionet_interface_byte_stream.Command (Slice U8))) :=
+    Http1EngineOverPipe.streamCommands sliceRef sliceMut sliceClone head kKU fixtureClock
+  have downFirst := EngineHttp1PipeExample.down_initial cmd sending sent out bytes offered read long
+    prefixBytes
+  have downNext := EngineHttp1PipeExample.down_resume cmd sent out bytes read long prefixBytes
+  let event : fictionet_interface_byte_stream.Event (Slice U8) := .Data Streams.Over.Example.o₁
+  let pp (i : Nat) := if i < 3 then EngineHttp1PipeExample.initial
+    else if i = 3 ∨ i = 5 then Streams.Over.Example.pipe₀ else Streams.Over.Example.pipe₁
+  let ov (i : Nat) : pipe.End → over.Over pipe.End (Slice U8)
+    | .A => if i < 3 then EngineHttp1PipeExample.sender
+      else EngineHttp1PipeExample.heldWrite out (if i < 5 then 1#usize else 2#usize)
+    | .B => Streams.Over.Example.over₀
+  let eng (i : Nat) : pipe.End → RetryEngine
+    | .A => if i = 0 then client else if i < 3 then sending else sent
+    | .B => if i < 2 then server else if i < 4 then primed else blocked
+  let who (i : Nat) : pipe.End := if i = 0 ∨ i = 2 ∨ i = 4 then .A else .B
+  let act (i : Nat) : Nat := if i < 2 then 2 else if i = 2 ∨ i = 4 then 1 else 0
+  let fed (i : Nat) := if i = 3 ∨ i = 5 ∨ i = 6 then some event else none
+  let command (i : Nat) := if i = 0 then request else .Finish
+  let retry (i : Nat) := decide (i = 6)
+  let pending (i : Nat) : pipe.End → Option (fictionet_interface_byte_stream.Event (Slice U8))
+    | .A => none
+    | .B => if 6 ≤ i then some event else none
+  have joint := Http1EngineOverPipe.http1_over_pipe sliceRef sliceMut sliceClone head kKU fixtureClock
+    (fun _ => cfg) Http1OverPipeAcceptance.isServer (fun _ => ()) (fun _ => ()) (fun _ => 4#usize)
+    Streams.Over.Example.world Streams.Over.Example.makeLaw 7 pp ov eng (fun _ => ())
+    who act (fun _ => 0#u64) fed command (fun _ => false) (fun _ => none) retry pending
+    EngineHttp1PipeExample.initial_new
+    (fun e => by cases e <;> rfl)
+    (fun e => by
+      cases e
+      · exact clientNew
+      · exact serverNew)
+    (fun e => by cases e <;> rfl)
+    (fun i hi => by
+      match i, hi with
+      | 0, _ => exact ⟨fun other different => by cases other; contradiction; exact ⟨rfl, rfl, rfl⟩,
+          Or.inl accepted, rfl, rfl, rfl, rfl⟩
+      | 1, _ => exact ⟨fun other different => by cases other; exact ⟨rfl, rfl, rfl⟩; contradiction,
+          Or.inl prime, rfl, rfl, rfl, rfl⟩
+      | 2, _ => exact ⟨fun other different => by cases other; contradiction; exact ⟨rfl, rfl, rfl⟩,
+          downFirst, rfl, rfl⟩
+      | 3, _ => exact ⟨fun other different => by cases other; exact ⟨rfl, rfl, rfl⟩; contradiction,
+          rfl, Streams.Over.Example.up₀, Or.inl ⟨intake, rfl⟩⟩
+      | 4, _ => exact ⟨fun other different => by cases other; contradiction; exact ⟨rfl, rfl, rfl⟩,
+          downNext, rfl, rfl⟩
+      | 5, _ => exact ⟨fun other different => by cases other; exact ⟨rfl, rfl, rfl⟩; contradiction,
+          rfl, Streams.Over.Example.up₀, Or.inr ⟨refused, rfl, rfl⟩⟩
+      | 6, _ => exact ⟨fun other different => by cases other; exact ⟨rfl, rfl, rfl⟩; contradiction,
+          ⟨event, rfl, rfl, Or.inr ⟨refused, rfl, rfl⟩⟩, rfl, rfl, rfl⟩)
+  obtain ⟨_, ix, _, _, _, _, _, _, _, _, aligned, _⟩ := joint.2
+  have keeps := (aligned .B).2.2.2.2.2.1
+  exact ⟨ix,
+    keeps 5 (by decide) rfl (Or.inl ⟨Or.inr rfl, event, rfl, refused⟩),
+    keeps 6 (by decide) rfl (Or.inl ⟨Or.inl rfl, event, rfl, refused⟩)⟩
 
 theorem client_new_ok :
     ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
