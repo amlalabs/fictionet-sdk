@@ -288,7 +288,7 @@ pub unsafe extern "C" fn fnet_udp_commit(net: *mut Net, socket: UdpSocket) -> i3
 /// gave. The datagram is valid for reads of `*len` octets until
 /// `fnet_udp_consume` or `fnet_cancel`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn fnet_udp_fill_buf(
+pub unsafe extern "C" fn fnet_udp_peek(
     net: *mut Net,
     socket: UdpSocket,
     data: *mut *const u8,
@@ -303,7 +303,7 @@ pub unsafe extern "C" fn fnet_udp_fill_buf(
         s.nothing_out()?;
         let (data_out, len_out) = (data_out?, len_out?);
         let (net, u) = s.udp_socket(socket)?;
-        let (datagram, len, sender) = net.udp_fill_buf(u)?;
+        let (datagram, len, sender) = net.udp_peek(u)?;
         data_out.put(datagram);
         len_out.put(len);
         put_optional(from.as_ref(), Endpoint::of(sender));
@@ -313,7 +313,7 @@ pub unsafe extern "C" fn fnet_udp_fill_buf(
     })
 }
 
-/// Takes the oldest datagram: after `fnet_udp_fill_buf`, which it ends,
+/// Takes the oldest datagram: after `fnet_udp_peek`, which it ends,
 /// or to drop one. `FNET_ERR_WOULD_BLOCK` when none waits.
 ///
 /// # Safety

@@ -80,7 +80,7 @@ network! {
         net.tcp(stream).peek(0)?;
         Ok(net.tcp_mut(stream).recv(buf.open())?)
     }}
-    fn tcp_peek(net, stream: &TcpStream, buf: Buffer) -> Result<usize, Code> {{
+    fn tcp_peek_slice(net, stream: &TcpStream, buf: Buffer) -> Result<usize, Code> {{
         net.tcp(stream).peek(0)?;
         Ok(net.tcp_mut(stream).peek_slice(buf.open())?)
     }}
@@ -110,9 +110,9 @@ network! {
     fn tcp_commit(net, stream: &TcpStream, n: usize) -> Result<(), Code> {
         Ok(net.tcp_mut(stream).commit(n)?)
     }
-    fn tcp_fill_buf(net, stream: &TcpStream) -> Result<(*const u8, usize), Code> {{
+    fn tcp_peek(net, stream: &TcpStream, max: usize) -> Result<(*const u8, usize), Code> {{
         let view = net.tcp(stream);
-        let ready = view.fill_buf()?;
+        let ready = view.peek(max)?;
         Ok((ready.as_ptr(), ready.len()))
     }}
     fn tcp_consume(net, stream: &TcpStream, n: usize) -> Result<(), Code> {
@@ -138,7 +138,7 @@ network! {
     fn udp_commit(net, socket: &UdpSocket) -> Result<(), Code> {
         Ok(net.udp_mut(socket).commit()?)
     }
-    fn udp_fill_buf(net, socket: &UdpSocket) -> Result<(*const u8, usize, Endpoint), Code> {{
+    fn udp_peek(net, socket: &UdpSocket) -> Result<(*const u8, usize, Endpoint), Code> {{
         let view = net.udp(socket);
         let (datagram, meta) = view.peek()?;
         Ok((datagram.as_ptr(), datagram.len(), meta.endpoint()))

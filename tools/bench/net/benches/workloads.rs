@@ -407,6 +407,7 @@ mod ours {
 
     use super::support::{SECRETS, net_limits};
     use fictionet_core::{Address, Cidr, Endpoint};
+    use fictionet_net::error::SendError;
     use fictionet_net::socket::tcp;
     use fictionet_net::wire::{EthernetAddress, HardwareAddress};
     use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpMetadata, UdpSocket};
@@ -454,6 +455,17 @@ mod ours {
         let mut tcp = b.tcp_mut(server);
         while let Ok(n @ 1..) = tcp.recv(&mut rx[*got..end]) {
             *got += n;
+        }
+    }
+
+    /// Sends what fits of `tx[*sent..end]`, inline at each call as [`read`] is.
+    #[allow(clippy::inline_always, reason = "the call it stands for is inline")]
+    #[inline(always)]
+    fn send(a: &mut OwnedNet, client: &TcpStream, tx: &[u8], sent: &mut usize, end: usize) {
+        match a.tcp_mut(client).send(&tx[*sent..end]) {
+            Ok(n) => *sent += n,
+            Err(SendError::WouldBlock) => {}
+            Err(e) => panic!("{e}"),
         }
     }
 
@@ -540,11 +552,7 @@ mod ours {
             let now = Instant::from_millis(self.now);
             while recv < total {
                 if sent < total {
-                    sent += self
-                        .a
-                        .tcp_mut(client)
-                        .send(&self.tx_buf[sent..total])
-                        .unwrap();
+                    send(&mut self.a, client, &self.tx_buf, &mut sent, total);
                 }
                 self.a.poll(now, &mut self.da);
                 self.b.poll(now, &mut self.db);
@@ -710,11 +718,7 @@ mod ours {
             let mut recv = 0;
             while recv < total {
                 if sent < total {
-                    sent += self
-                        .a
-                        .tcp_mut(client)
-                        .send(&self.tx_buf[sent..total])
-                        .unwrap();
+                    send(&mut self.a, client, &self.tx_buf, &mut sent, total);
                 }
                 self.a.poll(now, &mut self.da);
                 {
@@ -743,11 +747,7 @@ mod ours {
             while recv < total {
                 let now = Instant::from_millis(self.now);
                 if sent < total {
-                    sent += self
-                        .a
-                        .tcp_mut(client)
-                        .send(&self.tx_buf[sent..total])
-                        .unwrap();
+                    send(&mut self.a, client, &self.tx_buf, &mut sent, total);
                 }
                 self.a.poll(now, &mut self.da);
                 if !dropped {

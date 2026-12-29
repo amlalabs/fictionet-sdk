@@ -157,6 +157,7 @@ fn main() -> Result<(), Error> {
         let mut chunk = [0; 256];
         match net.tcp_mut(&client).recv(&mut chunk) {
             Ok(n) => response.extend_from_slice(&chunk[..n]),
+            Err(RecvError::WouldBlock) => {}
             Err(RecvError::Finished) => {
                 assert!(response.starts_with(b"HTTP/1.1 204 No Content\r\n"));
                 print!("{}", String::from_utf8_lossy(&response));

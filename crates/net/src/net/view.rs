@@ -151,7 +151,7 @@ impl core::fmt::Display for UdpMetadata {
 /// | | In one call | In two calls |
 /// |---|---|---|
 /// | send | [`send_with`](Self::send_with) | [`reserve`](Self::reserve), then [`commit`](Self::commit) |
-/// | receive | [`recv_with`](Self::recv_with) | [`fill_buf`](Self::fill_buf), then [`consume`](Self::consume) |
+/// | receive | [`recv_with`](Self::recv_with) | [`peek`](Self::peek), then [`consume`](Self::consume) |
 ///
 /// That buffer is a ring, so one call may give you only the part up to its end. The
 /// rest comes with the next.
@@ -203,8 +203,8 @@ impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
         self.table.options(self.h)
     }
 
-    /// Looks at the data that has arrived, at most `max` bytes, and leaves it there. The
-    /// slice is empty when nothing has.
+    /// Shows you the data that has arrived, at most `max` bytes, without a copy, and leaves
+    /// it there. [`consume`](Self::consume) then takes as much of it as you have used.
     ///
     /// It may show less than has arrived: see [`Tcp`](Self#without-a-copy).
     ///
@@ -216,11 +216,14 @@ impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
     /// # for ms in 5..9 {
     /// net.poll(fictionet_net::time::Instant::from_millis(ms), &mut device);
     /// # }
-    /// let is_get = net.tcp(&server).peek(4)? == b"GET ";
-    /// assert!(is_get);
-    /// // All of it is still there to be read.
-    /// let mut buffer = [0; 64];
-    /// assert_eq!(net.tcp_mut(&server).recv(&mut buffer)?, 5);
+    /// let mut tcp = net.tcp_mut(&server);
+    /// let data = tcp.peek(usize::MAX)?;
+    /// if let Some(end) = data.iter().position(|&byte| byte == b' ') {
+    ///     assert_eq!(&data[..end], b"GET");
+    ///     tcp.consume(end + 1)?;
+    /// }
+    /// // The rest is still there to be read.
+    /// assert_eq!(tcp.peek(usize::MAX)?, b"/");
     /// # Ok(())
     /// # }
     /// ```
@@ -235,42 +238,6 @@ impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
     {
         self.table.peek(self.h, max)
     }
-
-    /// Gives you the data that has arrived, without a copy. Then say with
-    /// [`consume`](Self::consume) how much of it you have used.
-    ///
-    /// It works like [`BufRead::fill_buf`](https://doc.rust-lang.org/std/io/trait.BufRead.html#tymethod.fill_buf), except that it does
-    /// not wait.
-    ///
-    /// ```
-    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let (mut net, mut device, client, server) = connection()?;
-    /// # use fictionet_net::time::Instant;
-    /// # net.tcp_mut(&client).send(b"one\ntwo\n")?;
-    /// # net.poll(Instant::from_millis(5), &mut device);
-    /// # net.poll(Instant::from_millis(6), &mut device);
-    /// let mut tcp = net.tcp_mut(&server);
-    /// let data = tcp.fill_buf()?;
-    /// if let Some(end) = data.iter().position(|&byte| byte == b'\n') {
-    ///     assert_eq!(&data[..end], b"one");
-    ///     tcp.consume(end + 1)?;
-    /// }
-    /// # Ok(())
-    /// # }
-    /// ```
-    ///
-    /// # Errors
-    ///
-    /// [`RecvError::WouldBlock`]: nothing has arrived. All others as for
-    /// [`recv`](Self::recv).
-    #[inline]
-    pub fn fill_buf<'s>(&'s self) -> Result<&'s [u8], RecvError>
-    where
-        TM: 's,
-    {
-        self.table.readable(self.h)
-    }
 }
 
 impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> TcpSocketFacade for Tcp<TcpCalls<T>> {
@@ -283,7 +250,7 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> TcpSocketFacade for Tc
 
     fn recv_data(&mut self, buf: &mut [u8]) -> RecvOutcome {
         match self.recv(buf) {
-            Ok(0) => RecvOutcome::Empty,
+            Ok(0) | Err(RecvError::WouldBlock) => RecvOutcome::Empty,
             Ok(n) => RecvOutcome::Data(n),
             Err(RecvError::Finished) => RecvOutcome::Finished,
             Err(_) => RecvOutcome::Reset,
@@ -292,7 +259,7 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> TcpSocketFacade for Tc
 
     fn send_data(&mut self, data: &[u8]) -> SendOutcome {
         match self.send(data) {
-            Ok(0) => SendOutcome::Full,
+            Ok(0) | Err(SendError::WouldBlock) => SendOutcome::Full,
             Ok(n) => SendOutcome::Sent(n),
             Err(_) => SendOutcome::Closed,
         }
@@ -423,8 +390,7 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
 
     /// Takes bytes to send, as many as there is room for, and says how many that was.
     ///
-    /// It may be fewer than you gave, or 0 when the buffer is full. Keep the rest, and send
-    /// it after a later poll.
+    /// It may be fewer than you gave. Keep the rest, and send it after a later poll.
     ///
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
@@ -435,8 +401,11 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     ///
     /// /// Sends what it can of `data`, and leaves the rest there for the next time.
     /// fn send_some(net: &mut OwnedNet, stream: &TcpStream, data: &mut &[u8]) -> Result<(), SendError> {
-    ///     let sent = net.tcp_mut(stream).send(data)?;
-    ///     *data = &data[sent..];
+    ///     match net.tcp_mut(stream).send(data) {
+    ///         Ok(sent) => *data = &data[sent..],
+    ///         Err(SendError::WouldBlock) => {} // no room now
+    ///         Err(error) => return Err(error),
+    ///     }
     ///     Ok(())
     /// }
     /// # let mut data = &[7; 100_000][..];
@@ -451,6 +420,7 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     ///
     /// # Errors
     ///
+    /// - [`SendError::WouldBlock`]: the buffer is full.
     /// - [`SendError::InvalidState`]: you have called [`shutdown`](Self::shutdown), or the
     ///   connection has ended. [`recv`](Self::recv) says how it ended, once you have read
     ///   what arrived before.
@@ -460,10 +430,9 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
         self.table.by_ref().send_slice(self.h, data)
     }
 
-    /// Copies bytes that have arrived into `out` and says how many. **`Ok(0)` means that
-    /// nothing has arrived yet**, not that the other side is done.
+    /// Copies bytes that have arrived into `out` and says how many.
     ///
-    /// That is the difference from [`Read::read`](https://doc.rust-lang.org/std/io/trait.Read.html#tymethod.read). The end is an error:
+    /// The end is an error, and not `Ok(0)` as in [`Read::read`](https://doc.rust-lang.org/std/io/trait.Read.html#tymethod.read):
     ///
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
@@ -473,8 +442,8 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     ///
     /// let mut buffer = [0; 1024];
     /// match net.tcp_mut(&client).recv(&mut buffer) {
-    ///     Ok(0) => {} // nothing yet: try again after a later poll
     ///     Ok(n) => println!("{n} bytes"),
+    ///     Err(RecvError::WouldBlock) => {} // nothing yet: try again after a later poll
     ///     Err(RecvError::Finished) => println!("the other side sends no more"),
     ///     Err(error) => println!("the connection failed: {error}"),
     /// }
@@ -485,7 +454,9 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     ///
     /// # Errors
     ///
-    /// You get the first four only after you have read everything that arrived, and then at
+    /// [`RecvError::WouldBlock`]: nothing has arrived.
+    ///
+    /// You get the next four only after you have read everything that arrived, and then at
     /// every call:
     ///
     /// - [`RecvError::Finished`]: the other side sends no more. You may still send.
@@ -573,7 +544,7 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     /// - All others as for [`recv`](Self::recv).
     #[inline]
     pub fn recv_with<R>(&mut self, read: impl FnOnce(&[u8]) -> (usize, R)) -> Result<R, RecvError> {
-        let ready = self.table.readable(self.h)?;
+        let ready = self.table.peek(self.h, usize::MAX)?;
         let run = ready.len();
         let (n, r) = read(ready);
         if n > run {
@@ -656,8 +627,8 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
         self.table.by_ref().peek_slice(self.h, out)
     }
 
-    /// Takes `n` bytes that you have looked at with [`fill_buf`](Self::fill_buf),
-    /// [`peek`](Self::peek) or [`peek_slice`](Self::peek_slice). They are not shown again.
+    /// Takes `n` bytes that you have looked at with [`peek`](Self::peek) or
+    /// [`peek_slice`](Self::peek_slice). They are not shown again.
     ///
     /// # Errors
     ///

@@ -63,10 +63,8 @@ ports one program from each.
 ## Questions every port asks
 
 - **An empty receive.** On a connection with nothing ready, also before its
-  handshake is done, TCP `recv` and `peek_slice` give `Ok(0)` and `peek` an
-  empty slice; the in-place `recv_with` and `fill_buf` give `Err(WouldBlock)`.
-  UDP `recv_from`, `recv_from_with` and `peek` give `Err(WouldBlock)` when no
-  datagram waits.
+  handshake is done, every TCP read gives `Err(WouldBlock)`, and so does every
+  UDP read when no datagram waits. A send gives it when there is no room.
 - **The end of a connection.** What was received in order stays readable until
   it is read or the handle is given up, also once `status()?.state` is
   `State::Closed`. After it every read gives the end, the same each time:
@@ -127,7 +125,7 @@ ports one program from each.
 | `dhcpv4::Socket`, `dns::Socket` | A DHCP or DNS engine (`fictionet-engine-dhcp`, `fictionet-engine-dns`) over a UDP socket; a DHCP client sends from 0.0.0.0 through `net.start_bootstrap(socket)` |
 | `icmp::Socket`, `raw::Socket` | none yet |
 
-The zero-copy calls in two steps (`reserve` and `commit`, `fill_buf` and
+The zero-copy calls in two steps (`reserve` and `commit`, `peek` and
 `consume`) are on the views. The partial polls
 are `net.poll_ingress_single(now, &mut device)` and
 `net.poll_egress(now, &mut device)`.
@@ -162,6 +160,7 @@ use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::error::RecvError;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, Secrets};
@@ -201,9 +200,9 @@ fn main() -> Result<(), Error> {
             if status.can_recv {
                 // Copy one run of the ready octets, and take only what the
                 // send buffer queued.
-                let data = socket.fill_buf()?;
-                let n = data.len().min(buffer.len());
-                buffer[..n].copy_from_slice(&data[..n]);
+                let data = socket.peek(buffer.len())?;
+                let n = data.len();
+                buffer[..n].copy_from_slice(data);
                 let queued = socket.send(&buffer[..n])?;
                 socket.consume(queued)?;
             }
@@ -218,8 +217,11 @@ fn main() -> Result<(), Error> {
             sent = c.send(b"hello\n")? == 6;
         }
         if sent {
-            let n = c.recv(&mut buffer)?;
-            echoed.extend_from_slice(&buffer[..n]);
+            match c.recv(&mut buffer) {
+                Ok(n) => echoed.extend_from_slice(&buffer[..n]),
+                Err(RecvError::WouldBlock) => {}
+                Err(e) => return Err(e.into()),
+            }
         }
         if echoed == b"hello\n" {
             break;
@@ -242,7 +244,7 @@ fn main() -> Result<(), Error> {
 | `netif_add`, `netif_set_up` | `Net::builder(hardware, secrets, limits).build(..)`, or `.build_in(..)` in an array of yours |
 | `netif_set_addr` | `net.set_ip_addrs(&[address])?` and `net.set_routes(&[route])?` |
 | the receive loop and `sys_check_timeouts()` | `net.poll(now, &mut device)`; sleep for `net.poll_delay(now)` |
-| `pbuf` | none: the device lends each frame's bytes in place, and the views lend the socket buffers in place (`send_with`, `recv_with`, `reserve`, `fill_buf`) |
+| `pbuf` | none: the device lends each frame's bytes in place, and the views lend the socket buffers in place (`send_with`, `recv_with`, `reserve`, `peek`) |
 | `tcp_new` + `tcp_bind` + `tcp_listen` | `net.listen(port)?` |
 | `tcp_accept` callback | after a poll, `net.accept(&mut listener)?` |
 | `tcp_connect` + `connected` callback | `net.connect(remote, local)?`; after a poll, `status()?.may_send` |
@@ -341,10 +343,9 @@ fn main() -> Result<(), Error> {
         while i < conns.len() {
             let mut tcp = net.tcp_mut(&conns[i]);
             let mut line = [0; 256];
-            let ready = tcp.fill_buf().map(|data| {
-                let n = data.len().min(line.len());
-                line[..n].copy_from_slice(&data[..n]);
-                n
+            let ready = tcp.peek(line.len()).map(|data| {
+                line[..data.len()].copy_from_slice(data);
+                data.len()
             });
             match ready {
                 // tcp_write, then tcp_recved for what was queued.
@@ -368,8 +369,11 @@ fn main() -> Result<(), Error> {
             }
             if sent[k] && tcp.status()?.may_recv {
                 let mut out = [0; 16];
-                let n = tcp.recv(&mut out)?;
-                echoed[k].extend_from_slice(&out[..n]);
+                match tcp.recv(&mut out) {
+                    Ok(n) => echoed[k].extend_from_slice(&out[..n]),
+                    Err(RecvError::WouldBlock) => {}
+                    Err(e) => return Err(e.into()),
+                }
                 if echoed[k] == b"ping\n" {
                     tcp.shutdown()?;
                 }

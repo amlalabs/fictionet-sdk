@@ -49,7 +49,7 @@ that a network gets all its memory when it is made.
   discovery). lwIP calls `LWIP_RAND()`.
 - **One error code.** Every call returns `fnet_err_t`; results come back
   through pointers. A refused call changes nothing, with these exceptions:
-  `fnet_tcp_recv`, `fnet_tcp_peek`, `fnet_udp_recv_from` and
+  `fnet_tcp_recv`, `fnet_tcp_peek_slice`, `fnet_udp_recv_from` and
   `fnet_bootstrap_recv_from` zero all `cap` octets of the buffer on every
   call, refused calls included, and a refused commit or consume still gives
   an in-place buffer back.
@@ -83,7 +83,7 @@ that a network gets all its memory when it is made.
 | `tcp_write` + `tcp_output` | `fnet_tcp_send` (queues what fits; the next poll sends), or `fnet_tcp_reserve` and `fnet_tcp_commit` to write in place |
 | `tcp_sndbuf` | `fnet_tcp_status`: `send_capacity - send_queue` |
 | `tcp_sent` callback | after a poll, `fnet_tcp_status`: `send_queue` (octets not yet acknowledged or not yet sent) |
-| `tcp_recv` callback + `tcp_recved` | after a poll, `fnet_tcp_recv` (copies and takes), or `fnet_tcp_peek` then `fnet_tcp_consume`, or `fnet_tcp_fill_buf` then `fnet_tcp_consume` to read in place |
+| `tcp_recv` callback + `tcp_recved` | after a poll, `fnet_tcp_recv` (copies and takes), or `fnet_tcp_peek_slice` then `fnet_tcp_consume`, or `fnet_tcp_peek` then `fnet_tcp_consume` to read in place |
 | `tcp_recv` with `p == NULL` (the peer closed) | `FNET_ERR_FINISHED` from `fnet_tcp_recv` once every octet was read |
 | `tcp_err` callback | after a poll, `fnet_tcp_status`: `state` is `FNET_CLOSED`; once every octet was read, `fnet_tcp_recv` gives `FNET_ERR_RESET` (`ERR_RST`), `FNET_ERR_REFUSED` or `FNET_ERR_TIMED_OUT` (`ERR_ABRT`) |
 | `tcp_shutdown(pcb, 0, 1)` | `fnet_tcp_shutdown` (the handle stays valid) |
@@ -93,7 +93,7 @@ that a network gets all its memory when it is made.
 | `tcp_nagle_disable`, `SOF_KEEPALIVE`, `pcb->ttl`, `pcb->tos` | `fnet_tcp_options`, change the field, `fnet_tcp_set_options` |
 | `udp_new` + `udp_bind` | `fnet_bind_udp(net, &local, &socket)` |
 | `udp_sendto` | `fnet_udp_send_to`, or `fnet_udp_reserve` and `fnet_udp_commit` to write in place |
-| `udp_recv` callback | after a poll, `fnet_udp_recv_from`, or `fnet_udp_fill_buf` and `fnet_udp_consume` to read in place |
+| `udp_recv` callback | after a poll, `fnet_udp_recv_from`, or `fnet_udp_peek` and `fnet_udp_consume` to read in place |
 | `udp_remove` | `fnet_udp_close(net, &socket)` |
 | a DHCP client's socket, sending from 0.0.0.0 | `fnet_start_bootstrap`, `fnet_bootstrap_send_broadcast`, `fnet_bootstrap_recv_from`, then `fnet_end_bootstrap` |
 | `lwip_strerr` | `fnet_error_message` |
@@ -104,8 +104,8 @@ listen or a bind. Port 0 takes an ephemeral port for `fnet_connect` and
 
 ## In-place buffers
 
-`fnet_tcp_reserve`, `fnet_tcp_fill_buf`, `fnet_udp_reserve` and
-`fnet_udp_fill_buf` give a pointer into the socket's own buffer, where
+`fnet_tcp_reserve`, `fnet_tcp_peek`, `fnet_udp_reserve` and
+`fnet_udp_peek` give a pointer into the socket's own buffer, where
 lwIP gives a `pbuf`. One such buffer is out per network at a time. Until
 the matching call gives it back (`fnet_tcp_commit`, `fnet_tcp_consume`,
 `fnet_udp_commit`, `fnet_udp_consume`) or `fnet_cancel` does, every other
@@ -157,9 +157,8 @@ for (;;) {
         const uint8_t *data;
         uint8_t line[256];
         size_t n = 0, sent = 0;
-        fnet_err_t e = fnet_tcp_fill_buf(net, conns[i], &data, &n);
+        fnet_err_t e = fnet_tcp_peek(net, conns[i], sizeof line, &data, &n);
         if (e == FNET_OK) {
-            if (n > sizeof line) n = sizeof line;
             memcpy(line, data, n);
             fnet_cancel(net);                            /* buffer back */
             e = fnet_tcp_send(net, conns[i], line, n, &sent); /* tcp_write */

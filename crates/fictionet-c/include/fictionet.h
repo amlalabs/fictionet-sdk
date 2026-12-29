@@ -15,7 +15,7 @@
  * Every call returns fnet_err_t: FNET_OK (zero) or a negative FNET_ERR_*.
  * Results come back through pointers. A refused call changes nothing,
  * except where a call says otherwise below. One exception: fnet_tcp_recv,
- * fnet_tcp_peek, fnet_udp_recv_from and fnet_bootstrap_recv_from zero all
+ * fnet_tcp_peek_slice, fnet_udp_recv_from and fnet_bootstrap_recv_from zero all
  * cap octets of buf on every call, refused calls included.
  *
  * Rules a program keeps (the library checks what it can):
@@ -27,7 +27,7 @@
  *    block it is in may have gone back to the allocator;
  *  - calls on one network do not run at the same time (different networks
  *    may be used from different threads);
- *  - a pointer fnet_*_reserve or fnet_*_fill_buf gave is used only until
+ *  - a pointer fnet_*_reserve or fnet_*_peek gave is used only until
  *    the call that gives it back.
  *
  * Written by hand from the crate fictionet-c; its tests check every
@@ -326,21 +326,22 @@ fnet_err_t fnet_listener_close(fnet_net_t *net, fnet_tcp_listener_t *listener);
 fnet_err_t fnet_connect(fnet_net_t *net, const fnet_endpoint_t *remote,
                         const fnet_endpoint_t *local, const fnet_tcp_options_t *options,
                         fnet_tcp_stream_t *stream);
-/* tcp_write + tcp_output: queues what fits, *sent may be short or 0. */
+/* tcp_write + tcp_output: queues what fits, *sent may be short.
+ * FNET_ERR_WOULD_BLOCK when the send buffer is full. */
 fnet_err_t fnet_tcp_send(fnet_net_t *net, fnet_tcp_stream_t stream, const uint8_t *data,
                          size_t len, size_t *sent);
-/* tcp_recv + tcp_recved: copies and takes ready octets; *received is 0
- * with none ready, also before the handshake is done. What came in order
- * stays readable after the connection ends; once it was read, each call
- * gives the end, the same each time: FNET_ERR_FINISHED (the peer closed),
- * FNET_ERR_RESET, FNET_ERR_REFUSED or FNET_ERR_TIMED_OUT.
+/* tcp_recv + tcp_recved: copies and takes ready octets.
+ * FNET_ERR_WOULD_BLOCK with none ready, also before the handshake is done.
+ * What came in order stays readable after the connection ends; once it was
+ * read, each call gives the end, the same each time: FNET_ERR_FINISHED (the
+ * peer closed), FNET_ERR_RESET, FNET_ERR_REFUSED or FNET_ERR_TIMED_OUT.
  * FNET_ERR_INVALID_STATE when this end closed the connection before the
  * handshake was done. */
 fnet_err_t fnet_tcp_recv(fnet_net_t *net, fnet_tcp_stream_t stream, uint8_t *buf, size_t cap,
                          size_t *received);
 /* As fnet_tcp_recv, leaving the octets. */
-fnet_err_t fnet_tcp_peek(fnet_net_t *net, fnet_tcp_stream_t stream, uint8_t *buf, size_t cap,
-                         size_t *received);
+fnet_err_t fnet_tcp_peek_slice(fnet_net_t *net, fnet_tcp_stream_t stream, uint8_t *buf,
+                               size_t cap, size_t *received);
 fnet_err_t fnet_tcp_status(fnet_net_t *net, fnet_tcp_stream_t stream, fnet_tcp_status_t *status);
 fnet_err_t fnet_tcp_options(fnet_net_t *net, fnet_tcp_stream_t stream, fnet_tcp_options_t *options);
 fnet_err_t fnet_tcp_set_options(fnet_net_t *net, fnet_tcp_stream_t stream,
@@ -417,12 +418,13 @@ fnet_err_t fnet_bootstrap_close(fnet_net_t *net, fnet_bootstrap_t *bootstrap);
 fnet_err_t fnet_tcp_reserve(fnet_net_t *net, fnet_tcp_stream_t stream, uint8_t **room,
                             size_t *len);
 fnet_err_t fnet_tcp_commit(fnet_net_t *net, fnet_tcp_stream_t stream, size_t n);
-/* The first run of ready octets; consume n of them. fnet_tcp_consume also
- * works with no buffer out, after fnet_tcp_peek. FNET_ERR_INVALID_COUNT past
- * the first run, unless fnet_tcp_peek gave as many; any data buffer out is
+/* The first run of ready octets, max at most (SIZE_MAX: all of it); consume
+ * n of them. FNET_ERR_WOULD_BLOCK with none ready. fnet_tcp_consume also
+ * works with no buffer out, after fnet_tcp_peek_slice. FNET_ERR_INVALID_COUNT past
+ * the first run, unless fnet_tcp_peek_slice gave as many; any data buffer out is
  * given back either way. */
-fnet_err_t fnet_tcp_fill_buf(fnet_net_t *net, fnet_tcp_stream_t stream, const uint8_t **data,
-                             size_t *len);
+fnet_err_t fnet_tcp_peek(fnet_net_t *net, fnet_tcp_stream_t stream, size_t max,
+                         const uint8_t **data, size_t *len);
 fnet_err_t fnet_tcp_consume(fnet_net_t *net, fnet_tcp_stream_t stream, size_t n);
 /* The len octets of the next datagram to *to; commit queues it. */
 fnet_err_t fnet_udp_reserve(fnet_net_t *net, fnet_udp_t socket, size_t len,
@@ -430,8 +432,8 @@ fnet_err_t fnet_udp_reserve(fnet_net_t *net, fnet_udp_t socket, size_t len,
 fnet_err_t fnet_udp_commit(fnet_net_t *net, fnet_udp_t socket);
 /* The oldest datagram, from may be NULL; consume takes it (with no
  * buffer out, consume drops the oldest datagram). */
-fnet_err_t fnet_udp_fill_buf(fnet_net_t *net, fnet_udp_t socket, const uint8_t **data,
-                             size_t *len, fnet_endpoint_t *from);
+fnet_err_t fnet_udp_peek(fnet_net_t *net, fnet_udp_t socket, const uint8_t **data,
+                         size_t *len, fnet_endpoint_t *from);
 fnet_err_t fnet_udp_consume(fnet_net_t *net, fnet_udp_t socket);
 /* Gives the buffer out back unused: a room sends nothing, data stays. */
 fnet_err_t fnet_cancel(fnet_net_t *net);

@@ -464,7 +464,7 @@ impl Stack for Host {
     fn tcp_recv(&mut self, socket: usize, buffer: &mut [u8]) -> Received {
         match &self.handles[socket] {
             Socket::Stream(s) => match self.net.tcp_mut(s).recv(buffer) {
-                Ok(0) | Err(RecvError::WouldBlock) => Received::Nothing,
+                Err(RecvError::WouldBlock) => Received::Nothing,
                 Ok(n) => Received::Data(n),
                 Err(RecvError::Finished) => Received::Finished,
                 Err(_) => Received::Invalid,

@@ -25,8 +25,8 @@
 //! // After each poll:
 //! let mut buffer = [0; 1024];
 //! match net.tcp_mut(&stream).recv(&mut buffer) {
-//!     Ok(0) => {}                                   // nothing yet
 //!     Ok(n) => println!("got {:?}", &buffer[..n]),
+//!     Err(RecvError::WouldBlock) => {}              // nothing yet
 //!     Err(RecvError::Finished) => println!("the server sends no more"),
 //!     Err(error) => println!("it failed: {error}"), // such as Refused
 //! }
@@ -35,8 +35,9 @@
 //! # }
 //! ```
 //!
-//! **`Ok(0)` is not the end**, as it is in the standard library. It means that
-//! nothing has arrived. The end is
+//! No call waits. Where one would have to, it answers `WouldBlock`: nothing has
+//! arrived, or there is no room to send. The end is an error too, and not `Ok(0)`
+//! as in the standard library:
 //! [`RecvError::Finished`](crate::error::RecvError::Finished).
 //!
 //! `send` takes what the socket's buffer has room for and says how many bytes
@@ -63,6 +64,7 @@
 //! ```
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! use fictionet_core::{Address, Cidr};
+//! use fictionet_net::error::RecvError;
 //! use fictionet_net::phy::{Loopback, Medium};
 //! use fictionet_net::socket::LocalPort;
 //! use fictionet_net::time::Instant;
@@ -102,7 +104,8 @@
 //!         }
 //!         for stream in std::mem::take(&mut connections) {
 //!             match echo(&mut net, &stream) {
-//!                 Ok(()) => connections.push(stream),
+//!                 // It waits for the client.
+//!                 Ok(()) | Err(Error::WouldBlock) => connections.push(stream),
 //!                 // The client is done. What is still to be sent goes first.
 //!                 Err(Error::Finished) => net.close(stream)?,
 //!                 // The connection failed. The other clients don't notice.
@@ -112,13 +115,14 @@
 //!
 //!         for client in std::mem::take(&mut clients) {
 //!             let mut buffer = [0; 64];
-//!             let n = net.tcp_mut(&client).recv(&mut buffer)?;
-//!             if n == 0 {
-//!                 clients.push(client); // no answer yet
-//!             } else {
-//!                 assert_eq!(&buffer[..n], b"hello");
-//!                 echoed += 1;
-//!                 net.close(client)?;
+//!             match net.tcp_mut(&client).recv(&mut buffer) {
+//!                 Ok(n) => {
+//!                     assert_eq!(&buffer[..n], b"hello");
+//!                     echoed += 1;
+//!                     net.close(client)?;
+//!                 }
+//!                 Err(RecvError::WouldBlock) => clients.push(client), // no answer yet
+//!                 Err(error) => return Err(error.into()),
 //!             }
 //!         }
 //!     }
@@ -127,7 +131,7 @@
 //!     Ok(())
 //! }
 //!
-//! /// Sends back what has arrived, as far as there is room to send.
+//! /// Sends back what has arrived, until there is nothing more or no room to send.
 //! fn echo(net: &mut OwnedNet, stream: &TcpStream) -> Result<(), Error> {
 //!     let mut tcp = net.tcp_mut(stream);
 //!     let mut buffer = [0; 1024];
@@ -135,9 +139,6 @@
 //!         let n = tcp.peek_slice(&mut buffer)?;
 //!         let sent = tcp.send(&buffer[..n])?;
 //!         tcp.consume(sent)?; // the rest stays for the next time
-//!         if sent == 0 {
-//!             return Ok(());
-//!         }
 //!     }
 //! }
 //! ```
@@ -271,12 +272,12 @@
 //! fn serve(net: &mut OwnedNet, mut client: Client, now: Instant) -> Result<Option<Client>, Error> {
 //!     let mut buffer = [0; 1024];
 //!     match net.tcp_mut(&client.stream).recv(&mut buffer) {
-//!         Ok(0) if now >= client.last_heard + LONGEST_SILENCE => {
+//!         Ok(_) => client.last_heard = now,
+//!         Err(RecvError::WouldBlock) if now >= client.last_heard + LONGEST_SILENCE => {
 //!             net.abort(client.stream)?;
 //!             return Ok(None);
 //!         }
-//!         Ok(0) => {}
-//!         Ok(_) => client.last_heard = now,
+//!         Err(RecvError::WouldBlock) => {}
 //!         Err(_) => {
 //!             net.close(client.stream)?;
 //!             return Ok(None);

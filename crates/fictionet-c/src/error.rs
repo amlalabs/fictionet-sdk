@@ -85,7 +85,7 @@ pub enum Code {
     /// is not a live network.
     Argument = -28,
     /// `FNET_ERR_BUSY`: a buffer is out (`fnet_*_reserve`,
-    /// `fnet_*_fill_buf`) and this is not the call that gives it back, or
+    /// `fnet_*_peek`) and this is not the call that gives it back, or
     /// the network is inside `fnet_poll`.
     Busy = -29,
     /// `FNET_ERR_ALLOCATION`: the program's allocator refused a request.

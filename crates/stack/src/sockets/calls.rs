@@ -197,12 +197,12 @@ impl<'a, TM: TcpMemory> TcpCalls<&'a mut TcpSockets<TM>> {
         self.0.consume(h, n)
     }
 
-    /// Writes as much of `data` as fits the send buffer (SEND); how much,
-    /// zero when it is full.
+    /// Writes as much of `data` as fits the send buffer (SEND); how much.
     ///
     /// # Errors
     ///
-    /// `InvalidState` when the connection takes no data.
+    /// `WouldBlock` when the buffer is full, `InvalidState` when the
+    /// connection takes no data.
     #[allow(
         clippy::inline_always,
         reason = "keeps the call fused in the caller's loop"
@@ -212,12 +212,12 @@ impl<'a, TM: TcpMemory> TcpCalls<&'a mut TcpSockets<TM>> {
         self.0.send_slice(h, data)
     }
 
-    /// Copies ready octets into `out` and takes them (RECEIVE); how many,
-    /// zero when none is ready, also in SYN-SENT and SYN-RECEIVED (RFC 9293
-    /// section 3.10.3), where a listener's row may be too.
+    /// Copies ready octets into `out` and takes them (RECEIVE); how many.
     ///
     /// # Errors
     ///
+    /// `WouldBlock` when none is ready, also in SYN-SENT and SYN-RECEIVED
+    /// (RFC 9293 section 3.10.3), where a listener's row may be too.
     /// Once every octet was read, the end, each time: `Finished` when the
     /// peer closed its side, else `Reset`, `Refused` or `TimedOut` as the
     /// connection ended. `InvalidState` with no connection: in LISTEN, or
@@ -232,7 +232,7 @@ impl<'a, TM: TcpMemory> TcpCalls<&'a mut TcpSockets<TM>> {
     }
 
     /// Copies ready octets into `out`, leaving them in the buffer; how
-    /// many, zero when none is ready. [`Self::consume`] takes as many.
+    /// many. [`Self::consume`] takes as many.
     ///
     /// # Errors
     ///

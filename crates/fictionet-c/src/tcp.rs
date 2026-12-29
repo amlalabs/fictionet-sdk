@@ -198,8 +198,10 @@ pub unsafe extern "C" fn fnet_connect(
 }
 
 /// Queues as much of the `len` octets at `data` as the send buffer has
-/// room for, and writes how many in `*sent`: short, or zero when it is
-/// full. The next poll sends them. lwIP's `tcp_write` and `tcp_output`.
+/// room for, and writes how many in `*sent`. The next poll sends them.
+/// lwIP's `tcp_write` and `tcp_output`.
+///
+/// `FNET_ERR_WOULD_BLOCK` when the buffer is full.
 ///
 /// # Safety
 ///
@@ -229,8 +231,8 @@ pub unsafe extern "C" fn fnet_tcp_send(
 /// Copies ready octets into the `cap` at `buf`, takes them, and writes
 /// how many in `*received`: lwIP's `tcp_recv` callback and `tcp_recved`.
 ///
-/// Zero with none ready, also before the handshake is done.
-/// `FNET_ERR_INVALID_STATE` when this end closed the connection before the
+/// `FNET_ERR_WOULD_BLOCK` with none ready, also before the handshake is
+/// done. `FNET_ERR_INVALID_STATE` when this end closed the connection before the
 /// handshake was done. What was received in order stays readable
 /// after the connection ends. Once every octet was read, each call gives
 /// the end, the same each time: `FNET_ERR_FINISHED` when the peer closed,
@@ -267,7 +269,7 @@ pub unsafe extern "C" fn fnet_tcp_recv(
 ///
 /// As `fnet_tcp_recv`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn fnet_tcp_peek(
+pub unsafe extern "C" fn fnet_tcp_peek_slice(
     net: *mut Net,
     stream: TcpStream,
     buf: *mut u8,
@@ -282,7 +284,7 @@ pub unsafe extern "C" fn fnet_tcp_peek(
         s.nothing_out()?;
         let (buf, out) = (buf?, out?);
         let (net, st) = s.stream(stream)?;
-        out.put(net.tcp_peek(st, buf)?);
+        out.put(net.tcp_peek_slice(st, buf)?);
         Ok(())
     })
 }
@@ -510,8 +512,8 @@ pub unsafe extern "C" fn fnet_tcp_commit(net: *mut Net, stream: TcpStream, n: us
     })
 }
 
-/// Writes in `*data` and `*len` the first run of ready octets, to read in
-/// place; `fnet_tcp_consume` takes them.
+/// Writes in `*data` and `*len` the first run of ready octets, `max` at
+/// most, to read in place; `fnet_tcp_consume` takes them.
 ///
 /// Until then every other call on the network but `fnet_cancel` gives
 /// `FNET_ERR_BUSY`. `FNET_ERR_WOULD_BLOCK` when none is ready; once every
@@ -523,9 +525,10 @@ pub unsafe extern "C" fn fnet_tcp_commit(net: *mut Net, stream: TcpStream, n: us
 /// gave. The octets are valid for reads of `*len` until
 /// `fnet_tcp_consume` or `fnet_cancel`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn fnet_tcp_fill_buf(
+pub unsafe extern "C" fn fnet_tcp_peek(
     net: *mut Net,
     stream: TcpStream,
+    max: usize,
     data: *mut *const u8,
     len: *mut usize,
 ) -> i32 {
@@ -537,7 +540,7 @@ pub unsafe extern "C" fn fnet_tcp_fill_buf(
         s.nothing_out()?;
         let (data_out, len_out) = (data_out?, len_out?);
         let (net, st) = s.stream(stream)?;
-        let (ready, len) = net.tcp_fill_buf(st)?;
+        let (ready, len) = net.tcp_peek(st, max)?;
         data_out.put(ready);
         len_out.put(len);
         let (index, serial) = key(stream);
@@ -546,10 +549,10 @@ pub unsafe extern "C" fn fnet_tcp_fill_buf(
     })
 }
 
-/// Takes the first `n` ready octets: after `fnet_tcp_fill_buf`, which it
-/// ends, or after `fnet_tcp_peek`.
+/// Takes the first `n` ready octets: after `fnet_tcp_peek`, which it
+/// ends, or after `fnet_tcp_peek_slice`.
 ///
-/// `FNET_ERR_INVALID_COUNT` past the first run, unless `fnet_tcp_peek` gave
+/// `FNET_ERR_INVALID_COUNT` past the first run, unless `fnet_tcp_peek_slice` gave
 /// as many (nothing is taken, and any data buffer out is given back all the
 /// same).
 ///

@@ -45,17 +45,17 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         matches!(self.host.row_state(at), Some(TcpState::Listen))
     }
 
-    /// Why nothing can be read now, when no octet is ready: `Ok` when more
-    /// may come, also before the handshake is done.
+    /// Why nothing can be read now, when no octet is ready: `WouldBlock`
+    /// when more may come, also before the handshake is done.
     #[cold]
     #[inline(never)]
-    fn recv_empty(&self, name: TcpName) -> Result<(), RecvError> {
+    fn recv_empty(&self, name: TcpName) -> RecvError {
         if self.listens(name.row) {
-            return Err(RecvError::InvalidState);
+            return RecvError::InvalidState;
         }
         match self.host.read_refusal(name) {
-            None => Ok(()),
-            Some(e) => Err(recv_error(e)),
+            None => RecvError::WouldBlock,
+            Some(e) => recv_error(e),
         }
     }
 
@@ -113,26 +113,6 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         }
     }
 
-    /// The first run of the octets ready to read, where they lie;
-    /// [`TcpCalls::consume`](super::TcpCalls::consume) then says how many were read. Another run may
-    /// follow it, given after this one is consumed.
-    ///
-    /// # Errors
-    ///
-    /// `WouldBlock` when none is ready, else as [`TcpCalls::recv_slice`](super::TcpCalls::recv_slice).
-    pub fn readable(&self, h: TcpHandle) -> Result<&[u8], RecvError> {
-        let Ok(at) = self.row_of(h) else {
-            return Err(RecvError::InvalidHandle);
-        };
-        let name = self.recv_name(at)?;
-        let (first, _) = self.host.readable(name);
-        if !first.is_empty() {
-            return Ok(first);
-        }
-        self.recv_empty(name)?;
-        Err(RecvError::WouldBlock)
-    }
-
     /// [`TcpCalls::consume`](super::TcpCalls::consume).
     pub(super) fn consume(&mut self, h: TcpHandle, n: usize) -> Result<(), RecvError> {
         let Ok(at) = self.row_of(h) else {
@@ -172,6 +152,8 @@ impl<TM: TcpMemory> TcpSockets<TM> {
             Ok(count) => {
                 if count > 0 {
                     self.mark_input();
+                } else if !data.is_empty() {
+                    return Err(SendError::WouldBlock);
                 }
                 Ok(count)
             }
@@ -190,25 +172,11 @@ impl<TM: TcpMemory> TcpSockets<TM> {
             return Err(RecvError::InvalidHandle);
         };
         // The row is this socket's alone, also once it is CLOSED.
-        if !self.host.row_ready(at) {
-            // Open to receive with nothing ready (ESTABLISHED, FIN-WAIT-1 or
-            // FIN-WAIT-2, the peer's FIN not come): zero, as RECEIVE answers.
-            if self.host.row_may_recv(at) {
-                return Ok(0);
-            }
-            return self.recv_none(at, out);
+        if self.host.row_ready(at) {
+            return self.read_into(at, out);
         }
-        self.read_into(at, out)
-    }
-
-    /// `recv_slice` with no octet ready: zero, or why none can be read.
-    #[cold]
-    #[inline(never)]
-    fn recv_none(&mut self, at: usize, out: &mut [u8]) -> Result<usize, RecvError> {
-        if self.listens(at) {
-            return Err(RecvError::InvalidState);
-        }
-        self.read_into(at, out)
+        let name = self.recv_name(at)?;
+        Err(self.recv_empty(name))
     }
 
     /// RECEIVE into `out` on the row at `at`.
@@ -233,8 +201,10 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         }
     }
 
-    /// The first run of ready octets, `max` at most, left in the buffer;
-    /// empty when none is ready.
+    /// The first run of the octets ready to read, `max` at most, where they
+    /// lie; [`TcpCalls::consume`](super::TcpCalls::consume) then says how
+    /// many were read. Another run may follow it, given after this one is
+    /// consumed.
     ///
     /// # Errors
     ///
@@ -246,8 +216,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         let name = self.recv_name(at)?;
         let (first, _) = self.host.readable(name);
         if first.is_empty() {
-            self.recv_empty(name)?;
-            return Ok(first);
+            return Err(self.recv_empty(name));
         }
         if max < first.len() {
             Ok(&first[..max])
@@ -264,8 +233,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         let name = self.recv_name(at)?;
         let (first, second) = self.host.readable(name);
         if first.is_empty() {
-            self.recv_empty(name)?;
-            return Ok(0);
+            return Err(self.recv_empty(name));
         }
         let count = super::tcp_calls::copy_runs(first, second, out);
         if count > self.shown_at(at) {

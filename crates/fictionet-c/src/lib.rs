@@ -54,8 +54,8 @@
 //!   changes nothing, except where `fictionet.h` says otherwise (the calls
 //!   that copy into a buffer zero it first).
 //! - **In-place buffers.** `fnet_tcp_reserve` / `fnet_tcp_commit`,
-//!   `fnet_tcp_fill_buf` / `fnet_tcp_consume`, `fnet_udp_reserve` /
-//!   `fnet_udp_commit` and `fnet_udp_fill_buf` / `fnet_udp_consume` give a
+//!   `fnet_tcp_peek` / `fnet_tcp_consume`, `fnet_udp_reserve` /
+//!   `fnet_udp_commit` and `fnet_udp_peek` / `fnet_udp_consume` give a
 //!   pointer into the socket's own buffer. One such buffer is out per
 //!   network at a time: until it comes back (the matching second call, or
 //!   `fnet_cancel`), every other call on the network, `fnet_poll`
@@ -78,7 +78,7 @@
 //!   [`allocator::CAllocator::new`] until `fnet_destroy`;
 //! - calls on one network do not run at the same time (different networks
 //!   may be used from different threads);
-//! - a pointer `fnet_*_reserve` or `fnet_*_fill_buf` gave is used only
+//! - a pointer `fnet_*_reserve` or `fnet_*_peek` gave is used only
 //!   until the call that gives it back.
 //!
 //! # Building for C
@@ -129,14 +129,14 @@ pub use net::{
 pub use state::Net;
 pub use tcp::{
     fnet_accept, fnet_cancel, fnet_connect, fnet_is_listening, fnet_listen, fnet_listener_close,
-    fnet_tcp_abort, fnet_tcp_close, fnet_tcp_commit, fnet_tcp_consume, fnet_tcp_fill_buf,
-    fnet_tcp_options, fnet_tcp_peek, fnet_tcp_recv, fnet_tcp_reserve, fnet_tcp_send,
+    fnet_tcp_abort, fnet_tcp_close, fnet_tcp_commit, fnet_tcp_consume, fnet_tcp_options,
+    fnet_tcp_peek, fnet_tcp_peek_slice, fnet_tcp_recv, fnet_tcp_reserve, fnet_tcp_send,
     fnet_tcp_set_options, fnet_tcp_shutdown, fnet_tcp_status,
 };
 pub use udp::{
     fnet_bind_udp, fnet_bootstrap_close, fnet_bootstrap_recv_from, fnet_bootstrap_send_broadcast,
     fnet_bootstrap_send_to, fnet_end_bootstrap, fnet_start_bootstrap, fnet_udp_close,
-    fnet_udp_commit, fnet_udp_consume, fnet_udp_fill_buf, fnet_udp_recv_from, fnet_udp_reserve,
+    fnet_udp_commit, fnet_udp_consume, fnet_udp_peek, fnet_udp_recv_from, fnet_udp_reserve,
     fnet_udp_send_to, fnet_udp_status,
 };
 

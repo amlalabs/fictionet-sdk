@@ -3,7 +3,7 @@
  * fictionet.h. lwIP's callbacks become the work after each poll:
  *
  *   on_accept (tcp_accept callback)     -> fnet_accept after fnet_poll
- *   on_recv   (tcp_recv + tcp_recved)   -> fnet_tcp_peek, then
+ *   on_recv   (tcp_recv + tcp_recved)   -> fnet_tcp_peek_slice, then
  *                                          fnet_tcp_consume what was sent
  *   tcp_write + tcp_output              -> fnet_tcp_send; the next poll sends
  *   p == NULL in on_recv (peer closed)  -> FNET_ERR_FINISHED
@@ -83,16 +83,20 @@ int main(void) {
         for (int i = 0; i < nconns;) {
             uint8_t line[256];
             size_t n = 0, out = 0;
-            e = fnet_tcp_peek(net, conns[i], line, sizeof line, &n);
+            e = fnet_tcp_peek_slice(net, conns[i], line, sizeof line, &n);
             if (e == FNET_ERR_FINISHED) {
                 /* p == NULL: the client closed. tcp_close. */
                 CHECK(fnet_tcp_close(net, &conns[i]));
                 conns[i] = conns[--nconns];
                 continue;
             }
-            CHECK(e);
-            CHECK(fnet_tcp_send(net, conns[i], line, n, &out));
-            CHECK(fnet_tcp_consume(net, conns[i], out));
+            if (e == FNET_OK) {
+                e = fnet_tcp_send(net, conns[i], line, n, &out);
+            }
+            if (e != FNET_ERR_WOULD_BLOCK) { /* nothing came, or no room */
+                CHECK(e);
+                CHECK(fnet_tcp_consume(net, conns[i], out));
+            }
             i++;
         }
 
@@ -114,7 +118,7 @@ int main(void) {
         if (sent && got < sizeof echoed - 1) {
             size_t n = 0;
             e = fnet_tcp_recv(net, client, (uint8_t *)echoed + got, sizeof echoed - 1 - got, &n);
-            if (e != FNET_ERR_FINISHED) {
+            if (e != FNET_ERR_FINISHED && e != FNET_ERR_WOULD_BLOCK) {
                 CHECK(e);
             }
             got += n;

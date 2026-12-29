@@ -138,12 +138,12 @@ pub enum Out {
     Nothing,
     /// `fnet_tcp_reserve`'s room, until `fnet_tcp_commit` or `fnet_cancel`.
     TcpRoom(u32, u64),
-    /// `fnet_tcp_fill_buf`'s octets, until `fnet_tcp_consume` or
+    /// `fnet_tcp_peek`'s octets, until `fnet_tcp_consume` or
     /// `fnet_cancel`.
     TcpData(u32, u64),
     /// `fnet_udp_reserve`'s room, until `fnet_udp_commit` or `fnet_cancel`.
     UdpRoom(u32, u64),
-    /// `fnet_udp_fill_buf`'s datagram, until `fnet_udp_consume` or
+    /// `fnet_udp_peek`'s datagram, until `fnet_udp_consume` or
     /// `fnet_cancel`.
     UdpData(u32, u64),
 }

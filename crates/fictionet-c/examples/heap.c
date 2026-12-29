@@ -117,7 +117,10 @@ int main(void) {
             CHECK(fnet_tcp_send(net, client, (const uint8_t *)"hello", 5, &sent));
         }
         if (sent != 0) {
-            CHECK(fnet_tcp_recv(net, conn, (uint8_t *)got, sizeof got - 1, &n));
+            fnet_err_t e = fnet_tcp_recv(net, conn, (uint8_t *)got, sizeof got - 1, &n);
+            if (e != FNET_ERR_WOULD_BLOCK) {
+                CHECK(e);
+            }
         }
     }
     printf("received: %s\n", got);
