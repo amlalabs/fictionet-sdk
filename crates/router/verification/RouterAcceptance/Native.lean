@@ -97,15 +97,40 @@ variable {Ports Routes Slots : Type} {MTU : Usize} (portRoom : room.Room Ports (
   (portsIn : Ports → List (Port (Recorded D))) (routesIn : Routes → List RouteBy) (slots : Slots)
   (rule : rules.Rule R)
 
-/-- `Router::new`, once the program has its ports. -/
+/-- What a program puts together with `Router::builder` and any calls of `routes` and `rule` the types let it make.
+Before them there are no routes, and the rule is `()`. The last number is the most steps one of these calls took. -/
+inductive Put {Ports Slots : Type} (ports : Ports) (slots : Slots) : {Routes R : Type} →
+    Routes → R → router.builder.Builder Ports Routes Slots R → Nat → Prop where
+  | builder {put : router.builder.Builder Ports (Std.Array RouteBy 0#usize) Slots Unit} {steps : Nat}
+      (called : (Counted.router.builder.RouterPortsArrayPairUsizeRoute0SlotsTuple.builder ports slots).run =
+        ok (put, steps)) :
+      Put ports slots (Std.Array.empty RouteBy) () put steps
+  | routes {Routes R : Type} {listed : Routes} {program : R}
+      {before : router.builder.Builder Ports (Std.Array RouteBy 0#usize) Slots R}
+      {put : router.builder.Builder Ports Routes Slots R} {steps more : Nat}
+      (first : Put ports slots (Std.Array.empty RouteBy) program before steps)
+      (called : (Counted.router.builder.BuilderPortsArrayPairUsizeRoute0SlotsR.routes before listed).run =
+        ok (put, more)) :
+      Put ports slots listed program put (max steps more)
+  | rule {Routes R : Type} {listed : Routes} {program : R} (rule : rules.Rule R)
+      {before : router.builder.Builder Ports Routes Slots Unit}
+      {put : router.builder.Builder Ports Routes Slots R} {steps more : Nat}
+      (first : Put ports slots listed () before steps)
+      (called : (Counted.router.builder.BuilderPortsRoutesSlotsTuple.rule rule before program).run = ok (put, more)) :
+      Put ports slots listed program put (max steps more)
+
+/-- `Router::builder`, the calls on it and `build`, once the program has its ports. -/
 inductive MadeSo (ports : List (NewPort D)) (routes : List RouteBy) (program : R) :
     Option (router.Router Ports Routes Slots R) → Nat → Prop where
   | noPort {steps : Nat} (refused : PortsMade driver ports none steps) : MadeSo ports routes program none steps
-  | new {held : Ports} {listed : Routes} {result : Answer (router.Router Ports Routes Slots R)}
-      {steps more : Nat} (made : PortsMade driver ports (some (portsIn held)) steps) (same : routesIn listed = routes)
-      (called : (Counted.router.Router.new portRoom routeRoom slotRoom rule (recording driver) held listed program
-        slots).run = ok (result, more)) :
-      MadeSo ports routes program (match result with | .Ok router => some router | .Err _ => none) (steps + more)
+  | new {held : Ports} {listed : Routes} {put : router.builder.Builder Ports Routes Slots R}
+      {result : Answer (router.Router Ports Routes Slots R)} {steps asked more : Nat}
+      (made : PortsMade driver ports (some (portsIn held)) steps) (same : routesIn listed = routes)
+      (set : Put held slots listed program put asked)
+      (called : (Counted.router.builder.Builder.build portRoom routeRoom slotRoom rule (recording driver) put).run =
+        ok (result, more)) :
+      MadeSo ports routes program (match result with | .Ok router => some router | .Err _ => none)
+        (steps + asked + more)
 
 /-- Whether the call was taken. -/
 def wasTaken {T : Type} : Answer T → Bool
