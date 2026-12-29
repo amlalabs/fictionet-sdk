@@ -6,36 +6,33 @@ use crate::Memory;
 use crate::lookup::Routing;
 use fictionet_core::{Address, Cidr};
 
-/// A host's link: the delay a packet spends on it, and how many packets it
-/// holds on the way to its host, until the host pulls them.
+/// The cable of one host: how long packets take on it, and how many it holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Link {
-    /// The time a packet spends on the link, in ticks of the world's clock.
+    /// How long a packet is on it, in the unit of your clock. Packets take the delay of the
+    /// sender's link and of the receiver's.
     pub delay: u64,
-    /// The most packets it holds at once; a packet past that is dropped as
-    /// `Full`.
+    /// How many packets for this host it holds. One more is dropped as
+    /// [`Reason::Full`](crate::Reason::Full).
     pub holds: usize,
 }
 
-/// The rows of memory a configuration needs: in a [`Setup`] for
-/// [`Config::new`], and in [`Tables`](crate::Tables) for
-/// [`Network::new`](crate::Network::new), where each port's lane also has
-/// as many rows as its link holds.
+/// How many places each part of the memory needs, for [`Setup`] and [`Tables`](crate::Tables).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Size {
-    /// Rows per port: links, gateways, lanes, and the wake order's.
+    /// For all that has a place for each port.
     pub ports: usize,
-    /// Rows for routes.
+    /// For [`Setup::routes`].
     pub routes: usize,
-    /// Rows of the IPv4 route tree.
+    /// For [`Setup::v4`].
     pub v4_nodes: usize,
-    /// Rows of the IPv6 route tree.
+    /// For [`Setup::v6`].
     pub v6_nodes: usize,
 }
 
 impl Size {
-    /// The memory for `ports` ports, `v4` IPv4 routes and `v6` IPv6 routes,
-    /// or `None` when it is more rows than a `usize` counts.
+    /// The size for this many ports, IPv4 routes and IPv6 routes. `None` when that is more than a
+    /// `usize` can count.
     #[must_use]
     pub const fn of(ports: usize, v4: usize, v6: usize) -> Option<Self> {
         if v4 > (usize::MAX - 1) / 32 {
@@ -56,28 +53,24 @@ impl Size {
     }
 }
 
-/// The memory a configuration is kept in, given once to [`Config::new`].
-///
-/// `links` and `gateways` have a row per port, `routes` a row per route,
-/// and the trees `v4` and `v6` a row per node: [`Size`] gives how many.
+/// The memory for the links and routes, for [`Config::new`]. [`Size`] tells how many places each
+/// part needs. What you fill them with does not matter.
 #[derive(Debug)]
 pub struct Setup<M: Memory> {
     /// The link of each port.
     pub links: M::Links,
-    /// Whether each port leads outside the world.
+    /// Whether each port is a gateway.
     pub gateways: M::Gateways,
-    /// The routes in the order added.
+    /// The routes.
     pub routes: M::Routes,
-    /// The tree of IPv4 routes.
+    /// For looking up IPv4 routes.
     pub v4: M::Nodes,
-    /// The tree of IPv6 routes.
+    /// For looking up IPv6 routes.
     pub v6: M::Nodes,
 }
 
-/// Links, routes and gateways, each kept in the order it was added.
-///
-/// A port is the position of its link. Routes and gateways name only ports
-/// already attached, so every configuration is valid.
+/// The links and routes of a network. Fill it, then give it to
+/// [`Network::new`](crate::Network::new).
 #[derive(Clone)]
 pub struct Config<M: Memory> {
     links: M::Links,
@@ -96,8 +89,8 @@ impl<M: Memory> core::fmt::Debug for Config<M> {
 }
 
 impl<M: Memory> Config<M> {
-    /// No links, routes or gateways, over the caller's memory, or `None`
-    /// when a route tree has no row for its root.
+    /// An empty configuration in `memory`. `None` when [`Setup::v4`] or [`Setup::v6`] has no place at
+    /// all.
     pub fn new(memory: Setup<M>) -> Option<Self> {
         let Some(routing) = Routing::new(memory.routes, memory.v4, memory.v6) else {
             return None;
@@ -110,8 +103,7 @@ impl<M: Memory> Config<M> {
         })
     }
 
-    /// Attaches a link and gives its port, or `None` when the memory has
-    /// no row for another port.
+    /// Adds a host on `link` and returns its port. `None` when there is no memory for another port.
     pub fn attach(&mut self, link: Link) -> Option<usize> {
         let port = self.ports;
         let links: &mut [Link] = self.links.as_mut();
@@ -129,9 +121,11 @@ impl<M: Memory> Config<M> {
         Some(port)
     }
 
-    /// Sends packets for `prefix` to `port`. The longest prefix that covers
-    /// a destination wins, the first added among equals. Refused when the
-    /// port is not attached or the memory has no row for the route.
+    /// Sends packets for the addresses in `prefix` to `port`. Of several routes to an address, the
+    /// most specific one counts, and of equal ones the first.
+    ///
+    /// `false`, with nothing changed, when no link is at `port` or there is no memory for the
+    /// route.
     pub fn route(&mut self, prefix: Cidr, port: usize) -> bool {
         if !self.attached(port) {
             return false;
@@ -139,10 +133,10 @@ impl<M: Memory> Config<M> {
         self.routing.add(prefix, port)
     }
 
-    /// Marks `port` as leading outside the world. It changes nothing the
-    /// network does: it names the ports a world's claims are about. The
-    /// gateways are a set, so marking a port again changes nothing. Refused
-    /// when the port is not attached.
+    /// Marks a port as one that leads out of the simulated network. The network treats it like any
+    /// other: the mark is for your program to read with [`is_gateway`](Self::is_gateway).
+    ///
+    /// `false` when no link is at `port`.
     pub fn mark_gateway(&mut self, port: usize) -> bool {
         if !self.attached(port) {
             return false;
@@ -152,7 +146,7 @@ impl<M: Memory> Config<M> {
         true
     }
 
-    /// Whether a link is attached at `port`.
+    /// Whether a link is at `port`.
     #[must_use]
     pub const fn attached(&self, port: usize) -> bool {
         port < self.ports
@@ -168,7 +162,7 @@ impl<M: Memory> Config<M> {
         Some(links[port])
     }
 
-    /// Whether `port` is marked as leading outside.
+    /// Whether `port` is marked as a gateway.
     #[must_use]
     pub fn is_gateway(&self, port: usize) -> bool {
         if port >= self.ports {
@@ -178,13 +172,13 @@ impl<M: Memory> Config<M> {
         gateways[port]
     }
 
-    /// How many links are attached.
+    /// How many links there are.
     #[must_use]
     pub const fn ports(&self) -> usize {
         self.ports
     }
 
-    /// The port the routes send `wanted` to.
+    /// The port that packets for this address go to, or `None` without a route.
     #[must_use]
     pub fn port_for(&self, wanted: Address) -> Option<usize> {
         self.routing.port_for(wanted)

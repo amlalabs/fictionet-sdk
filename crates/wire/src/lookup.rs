@@ -5,11 +5,8 @@
 
 use fictionet_core::{Address, Cidr};
 
-/// A node of a route tree, reached by the bits of a prefix from the root.
-///
-/// It holds the nodes after a 0 bit and after a 1 bit, 0 when there is
-/// none (the root is no node's child), and the port of the first route
-/// added whose prefix ends here.
+/// A place in the memory for looking up routes, for [`Setup::v4`](crate::Setup::v4) and
+/// [`Setup::v6`](crate::Setup::v6).
 #[derive(Clone, Copy, Debug)]
 pub struct Node {
     next: [usize; 2],
@@ -17,8 +14,7 @@ pub struct Node {
 }
 
 impl Node {
-    /// A node with no children and no port: what every row of a tree's
-    /// memory may start as.
+    /// An unused place. Fill the memory with it.
     pub const LEAF: Self = Self {
         next: [0, 0],
         port: None,

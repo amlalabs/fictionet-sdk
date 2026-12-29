@@ -1,49 +1,148 @@
 #![no_std]
-//! A simulated network between hosts, with delays and full links.
+//! A simulated network between the hosts of one program: each on a link with a delay
+//! and limited room, so you can see how they behave when packets are late or lost.
 //!
-//! It is not a device for a network of `fictionet-net`: your program carries the
-//! packets between the two. To try sockets in one program, that crate's
-//! `phy::Loopback` is enough.
+//! You give a [`Network`] the IP packets that a host sends. It finds the host each is for,
+//! keeps it for the delay of both links, and then hands it over. A packet that does not
+//! fit on a full link is dropped, and you hear of it. Time is a number you pass in, so
+//! an hour of simulated time takes no longer than its packets.
 //!
-//! Each host is attached at a port, on a link with its own delay and room.
-//! The network takes whole IP packets from a port and reads only their
-//! destination. The routes send each packet to a port, after the delay of
-//! both links, or the packet is dropped with its reason: no destination
-//! could be read, no route, or the far link was full. Nothing else happens
-//! to a packet: every packet taken is delivered, dropped, or held, and
-//! counted once. Loss, extra delay and partitions are not part of the
-//! network: they are the caller's own filters and machines on the packets
-//! where they apply.
+//! The packets are your own: this crate has no sockets. It does not plug into a
+//! `fictionet-net` network either; to join the two, your program carries the packets
+//! between them.
 //!
-//! A packet waits in its destination link until the host there pulls it, so
-//! a host that pulls nothing fills its link, and the link drops what it
-//! cannot hold. That room is the only limit on what hosts send: a step takes
-//! every packet the host sends and hands each dropped one back as a note in
-//! the same step. The counts and the clock are 64-bit; once `taken` is full
-//! the network refuses input and leaves what it did not take with the host.
-//! The network does not change, split, join or answer packets, and no packet
-//! changes its routes. Each delivery carries the sending port and the
-//! occurrence number assigned when the network took it.
+//! If you depend on the one crate `fictionet` instead, write `fictionet::wire` for
+//! `fictionet_wire` and `fictionet` for `fictionet_core`.
 //!
-//! The caller wires host `h` with `net.at(h)`: the network then takes what is
-//! stepped into it as sent by `h`, and gives `h` what is due for it.
+//! # A first program
 //!
-//! Memory: the caller provides all of it, once, as [`Memory`]'s containers:
-//! the configuration's in a [`Setup`], each link's packets and the wake
-//! order's in [`Tables`]. [`Size`] computes how much a configuration needs.
-//! Packets are moved, never copied: a packet is whatever handle the caller's
-//! packet pool gives, read in place. Nothing allocates.
+//! Two hosts, 10.0.0.1 and 10.0.0.2. The first sends three packets at once, and the
+//! second has room for two. The loop goes from one arrival straight to the next.
 //!
-//! The work for a packet grows neither with the packets held nor with the
-//! number of hosts or links, beyond the logarithm of a heap. A route is
-//! found in one step per bit of the destination. Each link keeps its due
-//! packets in a heap, earliest first, in its own rows, and the earliest due
-//! time of each link is kept in a heap too, so the wake is read, not
-//! searched.
+//! ```
+//! use fictionet_core::{Address, Cidr, Time};
+//! use fictionet_wire::{
+//!     Config, Due, Lane, Link, Memory, Network, Node, Reason, Setup, Size, Tables,
+//! };
+//! use std::iter::empty;
 //!
-//! `clone` copies the network with the packets it holds, where the
-//! containers have `Clone`: the two then go on apart. A packet that is a
-//! handle to a pool is copied as the handle, so copy the pool with it.
+//! fn main() -> Result<(), Box<dyn std::error::Error>> {
+//!     let links = [Link { delay: 5, holds: 8 }, Link { delay: 7, holds: 2 }];
+//!     let mut network = network(&links).ok_or("too little memory")?;
+//!     let mut now = Time(0);
+//!
+//!     // Host 0 sends three packets to host 1.
+//!     let mut packets = vec![packet(1, 2), packet(1, 2), packet(1, 2)].into_iter();
+//!     let mut lost = Vec::new();
+//!     network
+//!         .at(0)
+//!         .step(now, &mut packets, &mut |dropped| lost.push(dropped.reason));
+//!     assert_eq!(lost, [Reason::Full]);
+//!
+//!     let mut arrived = Vec::new();
+//!     loop {
+//!         for host in 0..links.len() {
+//!             // From here on, the calls are for this host.
+//!             network.at(host).step(now, &mut empty(), &mut |_| {});
+//!             while let Some(delivery) = network.delivery() {
+//!                 arrived.push((now.0, delivery.source, host));
+//!                 // An answer would go out here, with `step`.
+//!             }
+//!         }
+//!         // Every host has taken its packets. When does the next one arrive?
+//!         let (_, next) = network.step(now, &mut empty(), &mut |_| {});
+//!         match next {
+//!             Some(time) => now = Time(u64::try_from(time)?),
+//!             None => break,
+//!         }
+//!     }
+//!     // Two packets from host 0 to host 1, after both delays: 5 + 7.
+//!     assert_eq!(arrived, [(12, 0, 1), (12, 0, 1)]);
+//!     Ok(())
+//! }
+//!
+//! /// A network with one host on each link. Host `n` has the address 10.0.0.`n + 1`.
+//! fn network(links: &[Link]) -> Option<Network<Vecs>> {
+//!     let hosts = links.len();
+//!     let size = Size::of(hosts, hosts, 0)?; // one IPv4 route for each host
+//!     let mut config = Config::new(Setup {
+//!         links: vec![Link { delay: 0, holds: 0 }; size.ports],
+//!         gateways: vec![false; size.ports],
+//!         routes: vec![(Cidr::ANY_V4, 0); size.routes],
+//!         v4: vec![Node::LEAF; size.v4_nodes],
+//!         v6: vec![Node::LEAF; size.v6_nodes],
+//!     })?;
+//!     for (n, link) in links.iter().enumerate() {
+//!         let port = config.attach(*link)?;
+//!         let address = Address::V4([10, 0, 0, n as u8 + 1]);
+//!         if !config.route(Cidr::new(address, 32).ok()?, port) {
+//!             return None;
+//!         }
+//!     }
+//!     let lane = |link: &Link| Lane::new((0..link.holds).map(|_| None).collect());
+//!     let tables = Tables {
+//!         lanes: links.iter().map(lane).collect(),
+//!         order: vec![0; size.ports],
+//!         places: vec![None; size.ports],
+//!         times: vec![None; size.ports],
+//!     };
+//!     Network::new(config, tables)
+//! }
+//!
+//! /// The network's memory: a `Vec` for each part.
+//! #[derive(Clone)]
+//! struct Vecs;
+//!
+//! impl Memory for Vecs {
+//!     type Packet = Vec<u8>;
+//!     type Links = Vec<Link>;
+//!     type Gateways = Vec<bool>;
+//!     type Routes = Vec<(Cidr, usize)>;
+//!     type Nodes = Vec<Node>;
+//!     type Rows = Vec<Option<Due<Vec<u8>>>>;
+//!     type Lanes = Vec<Lane<Self::Rows>>;
+//!     type Order = Vec<usize>;
+//!     type Places = Vec<Option<usize>>;
+//!     type Times = Vec<Option<u128>>;
+//! }
+//!
+//! /// An IPv4 packet with nothing in it.
+//! fn packet(from: u8, to: u8) -> Vec<u8> {
+//!     let mut packet = vec![0; 20];
+//!     packet[0] = 0x45; // IPv4, with a header of 20 bytes
+//!     packet[3] = 20; // the length of the packet
+//!     packet[12..16].copy_from_slice(&[10, 0, 0, from]);
+//!     packet[16..20].copy_from_slice(&[10, 0, 0, to]);
+//!     packet
+//! }
+//! ```
+//!
+//! # How it works
+//!
+//! - **Ports.** Each host is at a port, a number from 0 in the order you
+//!   [`attach`](Config::attach) the links. It has nothing to do with TCP and UDP ports.
+//! - **Routes.** A [`route`](Config::route) says which port has an address. A prefix length
+//!   of 32 means one IPv4 address, 128 one IPv6 address. A host can have several.
+//! - **One host at a time.** [`at`](Network::at) says which host the next calls are for.
+//!   [`step`](Network::step) then takes what that host sends and moves the time on, and
+//!   [`delivery`](Network::delivery) gives what has arrived for it.
+//! - **Time.** It has any unit you like, the same for delays and [`Time`]. `step` returns
+//!   the time when the next packet arrives, so a program can go straight there.
+//! - **Room.** A packet takes up room on the link of the host it is for, from when it is
+//!   sent until that host takes it. So a host that takes nothing fills its link.
+//! - **Loss and changes.** The network drops a packet only when no route leads to its
+//!   destination, when it is not an IP packet, or when the link of the host it is for is
+//!   full. To lose, delay or change others, do it in your program before `step`.
+//! - **Memory.** The network allocates nothing. You hand it all of it once, in containers
+//!   of your choice, which [`Memory`] names. [`Size`] tells how much is needed.
+//!
+//! The network never changes a packet. It keeps the handle you give it, so a packet can be
+//! a `Vec<u8>` or an index into a store of your own.
+//!
+//! # Copies
+//!
+//! `clone` copies the network with the packets in it. Your [`Memory`] type and its containers
+//! must be `Clone` for that, as in the program above. The two then go on apart. If your packets are handles to a store, copy the store too.
 
 #[cfg(test)]
 extern crate alloc;
@@ -61,74 +160,76 @@ pub use setup::{Config, Link, Setup, Size};
 
 use header::destination;
 
-/// The containers the network's memory comes in. Each associated type is
-/// any container of rows: an array, a borrowed slice, or a boxed slice.
+/// Names the containers that hold the network's memory: arrays, slices or `Vec`s.
+///
+/// Implement it on an empty type of your own. The [front page](crate) has it with a `Vec` for
+/// each, ready to copy.
 pub trait Memory {
-    /// A packet: a handle from the world's packet pool, read in place.
+    /// A packet: anything that reads as the bytes of a whole IP packet.
     type Packet: AsRef<[u8]>;
-    /// A link per port.
+    /// The link of each port.
     type Links: AsRef<[Link]> + AsMut<[Link]>;
-    /// Whether each port leads outside the world.
+    /// For each port, whether it is marked as a gateway.
     type Gateways: AsRef<[bool]> + AsMut<[bool]>;
     /// The routes.
     type Routes: AsRef<[(Cidr, usize)]> + AsMut<[(Cidr, usize)]>;
-    /// The nodes of one route tree.
+    /// A tree in which routes are looked up.
     type Nodes: AsRef<[Node]> + AsMut<[Node]>;
-    /// The packets in one link: as many rows as the link holds.
+    /// The packets on one link: as many places as the link holds.
     type Rows: AsRef<[Option<Due<Self::Packet>>]> + AsMut<[Option<Due<Self::Packet>>]>;
-    /// Each port's link and its rows.
+    /// For each port, the packets on its link.
     type Lanes: AsRef<[Lane<Self::Rows>]> + AsMut<[Lane<Self::Rows>]>;
-    /// The ports with a packet in their link, in a heap by its due time.
+    /// The ports that have a packet on their link, in the order of arrival.
     type Order: AsRef<[usize]> + AsMut<[usize]>;
-    /// Each port's row in `Order`.
+    /// For each port, its place in `Order`.
     type Places: AsRef<[Option<usize>]> + AsMut<[Option<usize>]>;
-    /// Each port's earliest due time.
+    /// For each port, when its next packet arrives.
     type Times: AsRef<[Option<u128>]> + AsMut<[Option<u128>]>;
 }
 
-/// The memory the network keeps its packets and its wake order in, given
-/// once to [`Network::new`], a row per port in each: each port's lane has
-/// as many rows as its link holds.
+/// The memory for the packets on their way, for [`Network::new`]. Each table has a place for
+/// each port, and each lane as many places as the link of its port holds.
 #[derive(Debug)]
 pub struct Tables<M: Memory> {
-    /// Each port's link and its rows.
+    /// The packets on each link.
     pub lanes: M::Lanes,
-    /// The ports with a packet in their link, by due time.
+    /// The ports with a packet on their link. Fill it with anything.
     pub order: M::Order,
-    /// Each port's row in `order`.
+    /// The place of each port in `order`. Fill it with anything.
     pub places: M::Places,
-    /// Each port's earliest due time.
+    /// When the next packet arrives at each port. Fill it with anything.
     pub times: M::Times,
 }
 
 /// Why a packet was dropped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
-    /// The outer header held no destination.
+    /// It is not a whole IP packet: its version is neither 4 nor 6, or the lengths in its header
+    /// don't match it. Nothing else is checked, not even the checksum.
     Malformed,
-    /// No route covers the destination.
+    /// No route leads to its destination.
     Unrouted,
-    /// The destination link held all it can.
+    /// The link of the host it is for is full.
     Full,
 }
 
-/// A dropped packet and why.
+/// A packet that the network dropped, as [`Network::step`] reports it.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Dropped<P> {
-    /// The packet, handed back.
+    /// The packet, back from the network.
     pub packet: P,
     /// Why it was dropped.
     pub reason: Reason,
 }
 
-/// Packets dropped, by reason.
+/// How many packets the network has dropped, for each [`Reason`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
-    /// Drops for `Reason::Malformed`.
+    /// Those with no destination.
     pub malformed: u64,
-    /// Drops for `Reason::Unrouted`.
+    /// Those with no route to their destination.
     pub unrouted: u64,
-    /// Drops for `Reason::Full`.
+    /// Those for a full link.
     pub full: u64,
 }
 
@@ -142,19 +243,18 @@ impl Counts {
     }
 }
 
-/// A received packet with its network-assigned origin and occurrence.
+/// A packet that has arrived, from [`Network::delivery`].
 #[derive(Debug, PartialEq, Eq)]
 pub struct Delivery<P> {
-    /// The port the packet was sent from.
+    /// The port of the host that sent it.
     pub source: usize,
-    /// Its place in the order the network took packets, counting from 0.
+    /// Its number among all packets the network has taken, from 0. Dropped ones count too.
     pub ordinal: u64,
     /// The packet, unchanged.
     pub packet: P,
 }
 
-/// A packet with its due time, in its destination link's heap. `ordinal`
-/// is its place in the order the network took packets.
+/// A packet on its way. You name this type in [`Memory::Rows`] and never make one.
 #[derive(Clone, Debug)]
 pub struct Due<P> {
     packet: P,
@@ -176,8 +276,7 @@ impl<P> Before for Due<P> {
     }
 }
 
-/// Where one link keeps its packets: its rows, the first `scheduled` of
-/// them a heap of its packets.
+/// The places for the packets on one link, for [`Tables::lanes`].
 #[derive(Clone)]
 pub struct Lane<R> {
     rows: R,
@@ -185,7 +284,7 @@ pub struct Lane<R> {
 }
 
 impl<R> Lane<R> {
-    /// A link that keeps its packets in `rows`.
+    /// A link with nothing on it. `rows` has as many places as the link holds.
     pub const fn new(rows: R) -> Self {
         Self { rows, scheduled: 0 }
     }
@@ -201,8 +300,7 @@ enum Fate {
     },
 }
 
-/// The network over a `Config`. Packets are any type that reads as a whole
-/// IP packet.
+/// A simulated network of hosts. The [front page](crate) has a whole program.
 pub struct Network<M: Memory> {
     config: Config<M>,
     /// Each port's link and its packets.
@@ -291,9 +389,8 @@ const fn first_due<P>(rows: &[Option<Due<P>>]) -> Option<u128> {
 }
 
 impl<M: Memory> Network<M> {
-    /// A network with nothing in it, at time zero, over the caller's
-    /// memory, or `None` when the memory is too small for the
-    /// configuration.
+    /// Makes a network with no packets in it, at time 0. `None` when `memory` has too few places for
+    /// `config`: see [`Tables`].
     pub fn new(config: Config<M>, memory: Tables<M>) -> Option<Self> {
         let mut lanes = memory.lanes;
         if !prepare(&config, lanes.as_mut()) {
@@ -320,9 +417,8 @@ impl<M: Memory> Network<M> {
         })
     }
 
-    /// The network as seen from `port`: what is stepped in next is sent by
-    /// that host, and what is pulled next is for it. A port with no link
-    /// sends and gets nothing.
+    /// Chooses the host for the calls of [`step`](Self::step) and [`delivery`](Self::delivery) that follow,
+    /// by its port, until you choose another. A port with no link sends nothing and gets nothing.
     pub const fn at(&mut self, port: usize) -> &mut Self {
         self.at = port;
         self
@@ -334,31 +430,31 @@ impl<M: Memory> Network<M> {
         &self.config
     }
 
-    /// The network's time: the latest a step has brought it to.
+    /// The latest time that a [`step`](Self::step) has given.
     #[must_use]
     pub const fn now(&self) -> Time {
         self.now
     }
 
-    /// Every packet the network has taken. At `u64::MAX` it takes no more.
+    /// How many packets the network has taken from hosts, the dropped ones included.
     #[must_use]
     pub const fn taken(&self) -> u64 {
         self.taken
     }
 
-    /// Every packet a host has pulled.
+    /// How many packets it has given to hosts.
     #[must_use]
     pub const fn delivered(&self) -> u64 {
         self.delivered
     }
 
-    /// Every packet dropped, by reason.
+    /// How many packets it has dropped, for each reason.
     #[must_use]
     pub const fn drops(&self) -> Counts {
         self.drops
     }
 
-    /// The packets in links now. Taken is delivered plus dropped plus held.
+    /// How many packets are on links now. Each packet taken is either here, delivered or dropped.
     #[must_use]
     pub const fn held(&self) -> u64 {
         self.held
@@ -454,13 +550,23 @@ impl<M: Memory> Network<M> {
         }
     }
 
-    /// Brings the network to `now` and takes the packets in `inputs` as
-    /// sent from the current port. Each packet dropped in the step goes to
-    /// `notes` with its reason, in the order taken.
+    /// Moves the time of the whole network on to `now`, and sends the packets in `inputs` from the
+    /// current host.
     ///
-    /// Returns whether the port has a link, and the next time the network
-    /// wants a step. What the network does not take stays in `inputs`: all
-    /// of it at a port with no link, and everything once `taken` is full.
+    /// It returns two things: whether the current port has a link, and when to call `step` again.
+    /// That is the time when the next packet arrives for any host, `now` if one is waiting to be
+    /// taken, and `None` if no packet is on its way. So take all [`delivery`](Self::delivery)s
+    /// first, then ask with an empty `inputs`. Take and drop them also for a host that you have
+    /// switched off: otherwise the answer stays `now`, and your time stands still.
+    ///
+    /// The time is a `u128` because the delays can add up to more than the clock can show. Such a
+    /// packet never arrives.
+    ///
+    /// Each packet it drops goes to `notes`, with the reason. A `now` before the last one leaves
+    /// the time as it is.
+    ///
+    /// The network leaves in `inputs` what it does not take. That is everything at a port with no
+    /// link, and everything once it has taken `u64::MAX` packets.
     pub fn step<I: Iterator<Item = M::Packet>, F: FnMut(Dropped<M::Packet>)>(
         &mut self,
         now: Time,
@@ -477,8 +583,10 @@ impl<M: Memory> Network<M> {
         (attached, self.wake())
     }
 
-    /// The earliest due packet for the current port, first taken among
-    /// equals.
+    /// The next packet that has arrived for the current host, or `None`. The earliest comes first,
+    /// and of those that arrived at the same time, the one that was sent first.
+    ///
+    /// Call it until it gives `None`: a packet takes up room on the link until you take it.
     pub fn delivery(&mut self) -> Option<Delivery<M::Packet>> {
         let port = self.at;
         self.deliver(port)

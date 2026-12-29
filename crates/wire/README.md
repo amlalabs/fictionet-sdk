@@ -1,9 +1,9 @@
 # fictionet-wire
 
-A simulated network that joins many hosts in one program. Each host has a
-port on a link, and each link has a delay and room for a number of packets.
-The network forwards whole IP packets by the longest matching route. It works
-on memory you give it and allocates nothing.
+A simulated network between the hosts of one program: each on a link with a
+delay and limited room, so you can see how they behave when packets are late or
+lost. It works on memory you give it and allocates nothing. The page of the
+crate starts with a whole program.
 
 It has a proof of its own, about this crate alone: a packet is never invented,
 goes only where the routes send it, and is delivered, dropped or held exactly
