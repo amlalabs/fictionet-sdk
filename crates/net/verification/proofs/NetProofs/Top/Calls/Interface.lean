@@ -7,8 +7,7 @@ it makes the interface on the device. It always answers, leaves the device as
 it was, and refuses the device in exactly one case. The starting time plays no
 part in it.
 
-What `Builder::build` makes of the answer is in `NetProofs/Top/Calls/Build.lean`.
-`Builder::build_in` is not translated, so no theorem says that it runs this. -/
+What they make of the answer is in `NetProofs/Top/Calls/Build.lean`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll

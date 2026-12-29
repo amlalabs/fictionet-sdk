@@ -84,14 +84,24 @@ structure Fills (heap : fictionet_net.iface.heap.Heap H A) (make : H → Result 
     heap.give_back h' rows' = ok last → fill h (some rows) = ok (none, last)
 
 variable {make : H → Result (Option T × H)} {n : Usize} {loop : H → Filling T A → Result (H × Filling T A)}
-  {fill : H → Option (Filling T A) → Result (Option (Block T A) × H)} {row : T}
+  {fill : H → Option (Filling T A) → Result (Option (Block T A) × H)} {row : T} {each : ℕ∞}
+
+/-- The octets of a table of `k` rows in `n` places. -/
+noncomputable def rowsCost (T A : Type) (n k : Usize) (each : ℕ∞) : ℕ∞ := costOf T A n + k.val • each
+
+private theorem rowsCost.push {k k' n : Usize} {each : ℕ∞} (one : k'.val = k.val + 1) :
+    rowsCost T A n k each + each = rowsCost T A n k' each := by
+  rw [rowsCost, rowsCost, one, succ_nsmul, add_assoc]
 
 /-- The loop fills the table, or stops at a row that was refused, short of full. -/
-private theorem loop_fills (fills : Fills heap make n loop fill) (makes : ∀ h, Gives log h (make h) (· = row)) {start : H}
-    (left : Nat) : ∀ (k : Usize) (h : H), k.val + left = n.val → Holding log start h (filled row k n : Room T A) (Rows row k n) →
+private theorem loop_fills (fills : Fills heap make n loop fill) (makes : ∀ h, Gives heap log h each (make h) (· = row)) {start : H}
+    (left : Nat) : ∀ (k : Usize) (h : H), k.val + left = n.val → 
+      Holding heap log start h (rowsCost T A n k each) (filled row k n : Room T A) (Rows row k n) →
       ∃ h' k', loop h (filled row k n) = ok (h', filled row k' n) ∧
-        (k' = n ∧ Holding log start h' (filled row k' n : Room T A) (Rows row k' n) ∨
-          k' ≠ n ∧ ∃ mid, Holding log start mid (filled row k' n : Room T A) (Rows row k' n) ∧ GaveUp log mid h') := by
+        (k' = n ∧ Holding heap log start h' (rowsCost T A n n each) (filled row k' n : Room T A) (Rows row k' n) ∨
+          k' ≠ n ∧ ∃ mid spent,
+            Holding heap log start mid spent (filled row k' n : Room T A) (Rows row k' n) ∧ GaveUp heap log mid h' each ∧
+              spent + each ≤ rowsCost T A n n each) := by
   induction left with
   | zero =>
     intro k h full held
@@ -103,27 +113,31 @@ private theorem loop_fills (fills : Fills heap make n loop fill) (makes : ∀ h,
     rcases makes h with ⟨made, h', ran, is, own⟩ | ⟨h', ran, gaveUp⟩
     · rw [is] at ran own
       obtain ⟨k', one, pushed⟩ := push_filled (A := A) (row := row) less
-      obtain ⟨last, count, looped, ends⟩ := ih k' h' (by omega) (held.both own (.push one) Rows.room)
+      obtain ⟨last, count, looped, ends⟩ := ih k' h' (by omega) (rowsCost.push one ▸ held.both own (.push one) Rows.room)
       exact ⟨last, count, (fills.more (len_filled row k n) less ran (thenOk pushed rfl)).trans looped, ends⟩
-    · exact ⟨h', k, fills.stop (len_filled row k n) less ran, .inr ⟨by rintro rfl; omega, h, held, gaveUp⟩⟩
+    · exact ⟨h', k, fills.stop (len_filled row k n) less ran, .inr ⟨by rintro rfl; omega, h, _, held, gaveUp, by
+        rw [rowsCost, add_assoc, ← succ_nsmul]
+        exact add_le_add_right (nsmul_le_nsmul_left zero_le (by scalar_tac)) _⟩⟩
 
-/-- **A table of `n` rows**, each on blocks of its own. -/
+/-- **A table of `n` rows**, each on blocks of its own, for `each` octets. -/
 theorem rows_give (keeps : Keeps heap log) (fills : Fills heap make n loop fill)
-    (makes : ∀ h, Gives log h (make h) (· = row)) (start : H) :
-    Gives log start (do let (rows, h) ← heap.room start n; fill h rows) (· = same row n) := by
+    (makes : ∀ h, Gives heap log h each (make h) (· = row)) (start : H) :
+    Gives heap log start (rowsCost T A n n each) (do let (rows, h) ← heap.room start n; fill h rows) (· = same row n) := by
   rcases keeps.room (T := T) start n with ⟨h, ran, did⟩ | ⟨h, ran, did⟩
   swap
-  · exact .inr ⟨h, thenOk ran fills.refused, .one did⟩
+  · refine .inr ⟨h, thenOk ran fills.refused, .one did (Short.mono (room_cost ran) ?_)⟩
+    exact le_self_add
   have none_yet : (⟨alloc.vec.Vec.new T, n⟩ : Room T A) = filled row 0#usize n :=
     congrArg (Room.mk · n) (alloc.vec.Vec.ext _ _ (by simp [same]))
   rw [none_yet] at ran
-  obtain ⟨h', k, looped, ends⟩ := loop_fills fills makes n.val 0#usize h (by simp) (.one did ⟨[], by simp⟩ Rows.room)
+  obtain ⟨h', k, looped, ends⟩ := loop_fills fills makes n.val 0#usize h (by simp) 
+    (.one did (by simpa [rowsCost] using room_cost ran) ⟨[], by simp⟩ Rows.room)
   have full := full_filled (A := A) row k n
-  rcases ends with ⟨rfl, held⟩ | ⟨short, mid, held, gaveUp⟩
+  rcases ends with ⟨rfl, held⟩ | ⟨short, mid, _, held, gaveUp, part⟩
   · rw [ite_eq_left rfl] at full
     exact .done (thenOk ran (fills.full looped full)) rfl (held.as Rows.table)
   · rw [ite_eq_right short] at full
-    obtain ⟨last, back, gone⟩ := held.given_back keeps gaveUp
-    exact .inr ⟨last, thenOk ran (fills.short looped full back), gone⟩
+    obtain ⟨last, back, gone, few⟩ := held.given_back keeps gaveUp
+    exact .inr ⟨last, thenOk ran (fills.short looped full back), gone, few.mono part⟩
 
 end NetCalls

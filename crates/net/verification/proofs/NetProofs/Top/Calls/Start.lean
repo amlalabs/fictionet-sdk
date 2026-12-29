@@ -10,8 +10,8 @@ Whatever memory the set is on, and at whatever time the interface was made, the
 two together are a state the stack's public trace may start from, on the
 settings the user gave.
 
-That `Builder::build` joins the two is in `NetProofs/Top/Calls/Build.lean`. That
-`Builder::build_in` does is not proved: it is not translated. -/
+That `Builder::build` and `Builder::build_in` join the two is in
+`NetProofs/Top/Calls/Build.lean`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open NetAccept (HeapMemory)

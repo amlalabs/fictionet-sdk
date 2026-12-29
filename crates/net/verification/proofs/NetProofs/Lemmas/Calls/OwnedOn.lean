@@ -18,17 +18,18 @@ universe u
 
 variable {A : Type} {H : Type u} {heap : fictionet_net.iface.heap.Heap H A} {log : H → List Event}
 
-/-- `owned_on` always answers: the layout's refusal, before it asks the heap; `Allocation` when the heap refused and
-all is given back; and on new memory, the set `set_of` makes, or `Refused` when the rows cannot be numbered. -/
+/-- `owned_on` always answers: the layout's refusal, before it asks the heap; `Allocation` when the heap refused, as it
+had less than the memory takes, and all is given back; and on new memory, the set `set_of` makes, or `Refused` when the rows cannot be numbered. -/
 theorem owned_on_cases (keeps : Keeps heap log) (acquire : Bool) (cfg : sockets.layout.SocketConfig)
     (keys : fictionet_net.iface.build.SetKeys) (start : H) :
     (¬ Valid cfg ∧ fictionet_net.iface.owned.owned_on acquire heap start cfg keys =
         ok (.Err (.Layout .InvalidConfig), start)) ∨
       (Valid cfg ∧ ¬ Fits cfg ∧ fictionet_net.iface.owned.owned_on acquire heap start cfg keys =
         ok (.Err (.Layout .Overflow), start)) ∨
-      (Valid cfg ∧ Fits cfg ∧ ∃ h,
-        (GaveUp log start h ∧ fictionet_net.iface.owned.owned_on acquire heap start cfg keys = ok (.Err .Allocation, h)) ∨
-        ∃ memory, FreshMemory cfg memory ∧ Holding log start h memory (Owns memory) ∧
+      (Valid cfg ∧ Fits cfg ∧ ∃ flights : Usize, flights.val = 2 * (cfg.tcp.send_bytes.val / 17 + 2) ∧ ∃ h,
+        (GaveUp heap log start h (memoryCost A cfg flights) ∧
+            fictionet_net.iface.owned.owned_on acquire heap start cfg keys = ok (.Err .Allocation, h)) ∨
+        ∃ memory, FreshMemory cfg memory ∧ Holding heap log start h (memoryCost A cfg flights) memory (Owns memory) ∧
           ((¬ Numbered cfg ∧ fictionet_net.iface.owned.owned_on acquire heap start cfg keys = ok (.Err .Refused, h)) ∨
             (Numbered cfg ∧ ∃ set,
               fictionet_net.iface.build.set_of
@@ -44,8 +45,9 @@ theorem owned_on_cases (keeps : Keeps heap log) (acquire : Bool) (cfg : sockets.
     | InvalidConfig => exact .inl ⟨meaning, thenOk layout rfl⟩
     | Overflow => exact .inr (.inl ⟨meaning.1, meaning.2, thenOk layout rfl⟩)
   obtain ⟨valid, fits, _, tcp, _, _, _, _, udp, _, _⟩ := meaning
-  refine .inr (.inr ⟨valid, fits, ?_⟩)
-  rcases set_memory_gives keeps acquire tcp udp start with ⟨memory, h, run, fresh, held⟩ | ⟨h, run, gaveUp⟩
+  obtain ⟨flights, count, gives⟩ := set_memory_gives keeps acquire tcp udp start
+  refine .inr (.inr ⟨valid, fits, flights, count, ?_⟩)
+  rcases gives with ⟨memory, h, run, fresh, held⟩ | ⟨h, run, gaveUp⟩
   swap
   · exact ⟨h, .inl ⟨gaveUp, thenOk layout (thenOk run rfl)⟩⟩
   refine ⟨h, .inr ⟨memory, fresh, held, ?_⟩⟩

@@ -1,11 +1,12 @@
 import CoreProofs.Lemmas.Copies
-import NetProofs.Acceptance.Heap
+import NetProofs.Lemmas.Calls.HeapCost
 import StackProofs.Lemmas.SameVec
 
 /-! # Values made on a heap, step by step
 
 `Gives` says of one step, or of many, that it gives a value which owns every
-block granted so far, or gives nothing when every block has gone back. The
+block granted so far, or gives nothing when every block has gone back. It also
+says how many octets of a heap on lent memory are enough for that. The
 lemmas join steps the way the code does: `next` after a step that holds
 nothing, `join` after one whose value the code holds on to
 (`iface::heap::with`). -/
@@ -46,57 +47,72 @@ theorem _root_.NetAccept.AllGranted.none_returned {events : List Event} (all : A
 
 /-! ## What a run did since `start` -/
 
-/-- Every request was granted, and `held` owns all the blocks. `As` says how it owns them, in terms of its parts. -/
-def Holding (log : H → List Event) (start h : H) {T : Type} (held : T) (As : Multiset (Type × Usize) → Prop) : Prop :=
-  (∃ events, log h = log start ++ events ∧ AllGranted events ∧ As (blocks events)) ∧ ∀ {a}, As a → Owns held a
+/-- Every request was granted, for `cost` octets, and `held` owns all the blocks. `As` says how it owns them, in terms
+of its parts. -/
+def Holding (heap : fictionet_net.iface.heap.Heap H A) (log : H → List Event) (start h : H) (cost : ℕ∞) {T : Type}
+    (held : T) (As : Multiset (Type × Usize) → Prop) : Prop :=
+  (∃ events, log h = log start ++ events ∧ AllGranted events ∧ As (blocks events)) ∧ Spent heap start h cost ∧
+    ∀ {a}, As a → Owns held a
 
 /-- What two values own that are held one by one. -/
 def Both (One Two : Multiset (Type × Usize) → Prop) (both : Multiset (Type × Usize)) : Prop :=
   ∃ a b, One a ∧ Two b ∧ a + b = both
 
-/-- A request was refused, and every block came back. -/
-def GaveUp (log : H → List Event) (start h : H) : Prop :=
-  ∃ events, log h = log start ++ events ∧ .refused ∈ events ∧ AllReturned events
+/-- A request was refused, as `cost` octets were not left, and every block came back. -/
+def GaveUp (heap : fictionet_net.iface.heap.Heap H A) (log : H → List Event) (start h : H) (cost : ℕ∞) : Prop :=
+  (∃ events, log h = log start ++ events ∧ .refused ∈ events ∧ AllReturned events) ∧ Short heap start cost
 
-/-- `run`, from `start`, gives a `good` value that holds every block, or none when it gave up. -/
-def Gives (log : H → List Event) (start : H) {T : Type} (run : Result (Option T × H)) (good : T → Prop) : Prop :=
-  (∃ x h, run = ok (some x, h) ∧ good x ∧ Holding log start h x (Owns x)) ∨ ∃ h, run = ok (none, h) ∧ GaveUp log start h
+/-- `run`, from `start`, gives a `good` value that holds every block, or none when it gave up. `cost` octets are
+enough for it. -/
+def Gives (heap : fictionet_net.iface.heap.Heap H A) (log : H → List Event) (start : H) (cost : ℕ∞) {T : Type}
+    (run : Result (Option T × H)) (good : T → Prop) : Prop :=
+  (∃ x h, run = ok (some x, h) ∧ good x ∧ Holding heap log start h cost x (Owns x)) ∨
+    ∃ h, run = ok (none, h) ∧ GaveUp heap log start h cost
+
+variable {cost : ℕ∞}
 
 /-- What one granted request gave. -/
 theorem Holding.one {T X : Type} {n : Usize} {x : X} {As : Multiset (Type × Usize) → Prop}
-    (did : log h = log start ++ [.granted T n]) (one : As {(T, n)}) (owns : ∀ {a}, As a → Owns x a) :
-    Holding log start h x As :=
-  ⟨⟨_, did, by simp [AllGranted], one⟩, owns⟩
+    (did : log h = log start ++ [.granted T n]) (spent : Spent heap start h cost) (one : As {(T, n)})
+    (owns : ∀ {a}, As a → Owns x a) : Holding heap log start h cost x As :=
+  ⟨⟨_, did, by simp [AllGranted], one⟩, spent, owns⟩
 
-theorem GaveUp.one (did : log h = log start ++ [.refused]) : GaveUp log start h :=
-  ⟨_, did, by simp, .refused .nil⟩
+theorem GaveUp.one (did : log h = log start ++ [.refused]) (short : Short heap start cost) : GaveUp heap log start h cost :=
+  ⟨⟨_, did, by simp, .refused .nil⟩, short⟩
 
-variable {X Y Z : Type} {x : X} {y : Y} {z : Z} {One Two All : Multiset (Type × Usize) → Prop}
+variable {one two : ℕ∞} {X Y Z : Type} {x : X} {y : Y} {z : Z} {One Two All : Multiset (Type × Usize) → Prop}
 
 /-- Two values held one after the other, in one that owns what both do. -/
-theorem Holding.both (first : Holding log start h x One) (second : Holding log h h' y Two)
-    (all : ∀ {a b}, One a → Two b → All (a + b)) (owns : ∀ {a}, All a → Owns z a) : Holding log start h' z All := by
-  obtain ⟨⟨one, did, granted, own⟩, -⟩ := first
-  obtain ⟨⟨two, did', granted', own'⟩, -⟩ := second
-  refine ⟨⟨one ++ two, by rw [did', did, List.append_assoc], fun event is => ?_, blocks_append one two ▸ all own own'⟩, owns⟩
+theorem Holding.both (first : Holding heap log start h one x One) (second : Holding heap log h h' two y Two)
+    (all : ∀ {a b}, One a → Two b → All (a + b)) (owns : ∀ {a}, All a → Owns z a) :
+    Holding heap log start h' (one + two) z All := by
+  obtain ⟨⟨one, did, granted, own⟩, spent, -⟩ := first
+  obtain ⟨⟨two, did', granted', own'⟩, spent', -⟩ := second
+  refine ⟨⟨one ++ two, by rw [did', did, List.append_assoc], fun event is => ?_, blocks_append one two ▸ all own own'⟩,
+    spent.trans spent', owns⟩
   exact (List.mem_append.mp is).elim (granted event) (granted' event)
 
 /-- A value held in another shape. -/
-theorem Holding.as (held : Holding log start h x One) (owns : ∀ {a}, One a → Owns y a) : Holding log start h y (Owns y) :=
-  have ⟨⟨events, did, all, own⟩, _⟩ := held
-  ⟨⟨events, did, all, owns own⟩, id⟩
+theorem Holding.as (held : Holding heap log start h cost x One) (owns : ∀ {a}, One a → Owns y a) :
+    Holding heap log start h cost y (Owns y) :=
+  have ⟨⟨events, did, all, own⟩, spent, _⟩ := held
+  ⟨⟨events, did, all, owns own⟩, spent, id⟩
 
 /-- After a refusal the value held goes back, and then everything has. -/
-theorem Holding.given_back (keeps : Keeps heap log) (held : Holding log start h x One)
-    (gaveUp : GaveUp log h h') : ∃ last, heap.give_back h' x = ok last ∧ GaveUp log start last := by
-  obtain ⟨⟨one, did, all, own⟩, owns⟩ := held
-  obtain ⟨two, did', refused, returned⟩ := gaveUp
+theorem Holding.given_back (keeps : Keeps heap log) (held : Holding heap log start h one x One)
+    (gaveUp : GaveUp heap log h h' two) :
+    ∃ last, heap.give_back h' x = ok last ∧ GaveUp heap log start last (one + two) := by
+  obtain ⟨⟨one, did, all, own⟩, spent, owns⟩ := held
+  obtain ⟨⟨two, did', refused, returned⟩, short⟩ := gaveUp
   obtain ⟨last, run, did''⟩ := keeps.give_back h' x
-  refine ⟨last, run, one ++ (two ++ [.back x]), by simp [did'', did', did], by simp [refused], ?_⟩
+  refine ⟨last, run, ⟨one ++ (two ++ [.back x]), by simp [did'', did', did], by simp [refused], ?_⟩, spent.short short⟩
   have := all.none_returned.append (returned.append (.back (owns own) .nil))
   simpa [AllReturned, blocks_append, blocks, add_comm] using this
 
 /-! ## Steps -/
+
+/-- What a run has taken is part of what it takes in all, a sum that begins with it. -/
+macro "part_of_it" : tactic => `(tactic| repeat first | exact le_rfl | refine le_add_right ?_)
 
 namespace Gives
 
@@ -104,52 +120,55 @@ variable {X Y Z : Type} {good : X → Prop} {good' : Z → Prop}
 
 /-- A value already held, given. -/
 theorem done {run : Result (Option X × H)} {x : X} (ran : run = ok (some x, h)) (is : good x)
-    (held : Holding log start h x (Owns x)) : Gives log start run good :=
+    (held : Holding heap log start h cost x (Owns x)) : Gives heap log start cost run good :=
   .inl ⟨x, h, ran, is, held⟩
 
 /-- A step that asks the heap nothing. -/
 theorem after {run : Result Y} {y : Y} {f : Y → Result (Option Z × H)} (ran : run = ok y)
-    (rest : Gives log start (f y) good') : Gives log start (do let y ← run; f y) good' := by
+    (rest : Gives heap log start cost (f y) good') : Gives heap log start cost (do let y ← run; f y) good' := by
   rwa [ran, bind_ok]
 
 /-- A step, and the rest on what it gave. -/
-theorem next {run : Result (Option X × H)} {f : Option X × H → Result (Option Z × H)} (first : Gives log start run good)
-    (left : ∀ h, f (none, h) = ok (none, h))
-    (rest : ∀ {x h}, good x → Holding log start h x (Owns x) → Gives log start (f (some x, h)) good') :
-    Gives log start (do let given ← run; f given) good' := by
-  rcases first with ⟨x, h, ran, is, held⟩ | ⟨h, ran, gaveUp⟩ <;> rw [ran, bind_ok]
-  exacts [rest is held, .inr ⟨h, left h, gaveUp⟩]
+theorem next {run : Result (Option X × H)} {f : Option X × H → Result (Option Z × H)}
+    (first : Gives heap log start one run good) (left : ∀ h, f (none, h) = ok (none, h))
+    (rest : ∀ {x h}, good x → Holding heap log start h one x (Owns x) → Gives heap log start cost (f (some x, h)) good')
+    (part : one ≤ cost := by part_of_it) : Gives heap log start cost (do let given ← run; f given) good' := by
+  rcases first with ⟨x, h, ran, is, held⟩ | ⟨h, ran, gaveUp, short⟩ <;> rw [ran, bind_ok]
+  exacts [rest is held, .inr ⟨h, left h, gaveUp, short.mono part⟩]
 
 /-- A step while `x` is held: the rest has both, or `x` went back too. -/
 theorem join {x : X} {As : Multiset (Type × Usize) → Prop} {run : Result (Option Y × H)} {goodY : Y → Prop}
-    {f : Option (X × Y) × H → Result (Option Z × H)} (keeps : Keeps heap log) (held : Holding log start h x As)
-    (second : Gives log h run goodY) (left : ∀ h, f (none, h) = ok (none, h))
-    (rest : ∀ {y h}, goodY y → Holding log start h (x, y) (Both As (Owns y)) → Gives log start (f (some (x, y), h)) good') :
-    Gives log start (do
+    {f : Option (X × Y) × H → Result (Option Z × H)} (keeps : Keeps heap log)
+    (held : Holding heap log start h one x As) (second : Gives heap log h two run goodY)
+    (left : ∀ h, f (none, h) = ok (none, h))
+    (rest : ∀ {y h}, goodY y → Holding heap log start h (one + two) (x, y) (Both As (Owns y)) →
+      Gives heap log start cost (f (some (x, y), h)) good')
+    (part : one + two ≤ cost := by part_of_it) :
+    Gives heap log start cost (do
       let (y, h) ← run
       let both ← fictionet_net.iface.heap.with heap h x y
       f both) good' := by
   unfold fictionet_net.iface.heap.with
   rcases second with ⟨y, h', ran, is, own⟩ | ⟨h', ran, gaveUp⟩ <;> rw [ran, bind_ok]
-  · change Gives log start (do let both ← ok (some (x, y), h'); f both) good'
+  · change Gives heap log start cost (do let both ← ok (some (x, y), h'); f both) good'
     rw [bind_ok]
-    exact rest is (held.both own (⟨_, _, ·, ·, rfl⟩) fun ⟨_, _, one, two, all⟩ => all ▸ .pair (held.2 one) two)
-  · obtain ⟨last, back, gone⟩ := held.given_back keeps gaveUp
-    change Gives log start (do let both ← (do let h ← heap.give_back h' x; ok (none, h)); f both) good'
+    exact rest is (held.both own (⟨_, _, ·, ·, rfl⟩) fun ⟨_, _, one, two, all⟩ => all ▸ .pair (held.2.2 one) two)
+  · obtain ⟨last, back, gone, short⟩ := held.given_back keeps gaveUp
+    change Gives heap log start cost (do let both ← (do let h ← heap.give_back h' x; ok (none, h)); f both) good'
     rw [back, bind_ok, bind_ok, left]
-    exact .inr ⟨last, rfl, gone⟩
+    exact .inr ⟨last, rfl, gone, short.mono part⟩
 
 end Gives
 
 /-- `places`: a block of `n` times `value`. -/
 theorem places_gives (keeps : Keeps heap log) {T : Type} (plain : Plain T) {clone : core.clone.Clone T}
     (copies : Copies clone) (start : H) (n : Usize) (value : T) :
-    Gives log start (heap.places clone start n value) (· = same value n) := by
+    Gives heap log start (costOf T A n) (heap.places clone start n value) (· = same value n) := by
   rcases keeps.places clone copies start n value with ⟨block, h, ran, vals, did⟩ | ⟨h, ran, did⟩
   · obtain rfl : block = same value n := alloc.vec.Vec.ext _ _ (vals.trans (same_val value n).symm)
-    refine .done ran rfl (.one did ?_ id)
+    refine .done ran rfl (.one did (places_cost copies ran) ?_ id)
     have owns := Owns.block plain (same value n)
     rwa [show alloc.vec.Vec.len (same value n) = n from same_len value n] at owns
-  · exact .inr ⟨h, ran, .one did⟩
+  · exact .inr ⟨h, ran, .one did (places_cost copies ran)⟩
 
 end NetCalls

@@ -48,7 +48,7 @@ theorem settings_kept : SettingsKept native where
     rfl
   builder _ _ _ := by
     unfold native
-      fictionet_net.net.NetBorrowTcpBorrowUdp0FalseMutSliceTcpEntryMutSliceU8MutSliceRunMutSliceConnMutSliceU8MutSliceRunMutSliceOwedMutSliceUdpEntryMutSliceMetaMutSliceU8MutSliceSocketMutSliceMetaMutSliceU8AddressesArrayU324ArrayU128471726080.builder
+      fictionet_net.net.NetOwnedTcpBorrowedOwnedUdpBorrowedFalseBlockTcpEntryBorrowedBlockU8BorrowedBlockRunBorrowedBlockConnBlockU8BorrowedBlockRunBorrowedBorrowedBlockOwedBorrowedBlockUdpEntryBorrowedBlockMetaBorrowedBlockU8BorrowedBlockSocketBlockMetaBorrowedBlockU8BorrowedBorrowedAddressesArrayU324ArrayU128471726080.builder
       fictionet_net.net.builder.BuilderGlobalFalse71726080.new
     exact thenOk (a := .mk) rfl rfl
   synCookies _ _ := by

@@ -17,13 +17,20 @@ universe u
 
 variable {A : Type} {H : Type u} {heap : fictionet_net.iface.heap.Heap H A} {log : H → List Event}
 
+/-- The octets of all the blocks. -/
+noncomputable def memoryCost (A : Type) (cfg : sockets.layout.SocketConfig) (flights : Usize) : ℕ∞ :=
+  tcpRowsCost A cfg.tcp flights + costOf fictionet_layer_tcp.Owed A cfg.tcp.resets +
+    costOf sockets.TcpEntry A cfg.tcp.connections + udpRowsCost A cfg.udp + costOf sockets.UdpEntry A cfg.udp.sockets
+
 /-- **`set_memory`**: new memory for `cfg`, which owns every block granted; or none, when one was refused and all the
 others went back. -/
 theorem set_memory_gives (keeps : Keeps heap log) (acquire : Bool) {cfg : sockets.layout.SocketConfig}
     {need : sockets.layout.SocketLayout} (tcp : need.tcp_entries = cfg.tcp.connections)
     (udp : need.udp_entries = cfg.udp.sockets) (start : H) :
-    Gives log start (fictionet_net.iface.owned.set_memory acquire heap start cfg need) (FreshMemory cfg) := by
-  obtain ⟨row, new, rows⟩ := tcp_rows_gives keeps cfg.tcp
+    ∃ flights : Usize, flights.val = 2 * (cfg.tcp.send_bytes.val / 17 + 2) ∧ Gives heap log start (memoryCost A cfg flights)
+      (fictionet_net.iface.owned.set_memory acquire heap start cfg need) (FreshMemory cfg) := by
+  obtain ⟨row, flights, new, count, rows⟩ := tcp_rows_gives keeps cfg.tcp
+  refine ⟨flights, count, ?_⟩
   unfold fictionet_net.iface.owned.set_memory
   rw [tcp, udp]
   refine (rows start).next (fun _ => rfl) ?_

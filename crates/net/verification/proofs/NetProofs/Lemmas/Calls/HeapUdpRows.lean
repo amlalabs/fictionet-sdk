@@ -19,9 +19,17 @@ universe u
 
 variable {A : Type} {H : Type u} {heap : fictionet_net.iface.heap.Heap H A} {log : H → List Event}
 
+/-- The octets of the blocks of one queue. -/
+noncomputable def queueCost (A : Type) (cfg : fictionet_layer_udp.memory.Config) : ℕ∞ :=
+  costOf fictionet_layer_udp.Meta A cfg.entries + costOf U8 A cfg.payload_bytes
+
+/-- And of all the rows, each on two queues. -/
+noncomputable def udpRowsCost (A : Type) (cfg : fictionet_layer_udp.memory.Config) : ℕ∞ :=
+  rowsCost HeapUdpRow A cfg.sockets cfg.sockets (queueCost A cfg + queueCost A cfg)
+
 /-- `queue`: an empty queue on new blocks. -/
 private theorem queue_gives (keeps : Keeps heap log) (cfg : fictionet_layer_udp.memory.Config) (start : H) :
-    Gives log start (fictionet_net.iface.owned.queue heap start cfg) (· = emptyQueue cfg) := by
+    Gives heap log start (queueCost A cfg) (fictionet_net.iface.owned.queue heap start cfg) (· = emptyQueue cfg) := by
   unfold fictionet_net.iface.owned.queue
   refine (places_gives keeps .datagram UdpClone.meta_copies start _ _).next (fun _ => rfl) ?_
   rintro _ h rfl held
@@ -33,7 +41,7 @@ private theorem queue_gives (keeps : Keeps heap log) (cfg : fictionet_layer_udp.
 
 /-- `udp_row`: an unbound row on two such queues. -/
 private theorem udp_row_gives (keeps : Keeps heap log) (cfg : fictionet_layer_udp.memory.Config) (start : H) :
-    Gives log start (fictionet_net.iface.owned.udp_row heap start cfg) (· = emptySocket cfg) := by
+    Gives heap log start (queueCost A cfg + queueCost A cfg) (fictionet_net.iface.owned.udp_row heap start cfg) (· = emptySocket cfg) := by
   unfold fictionet_net.iface.owned.udp_row
   refine (queue_gives keeps cfg start).next (fun _ => rfl) ?_
   rintro _ h rfl held
@@ -64,7 +72,8 @@ private theorem fills_rows (cfg : fictionet_layer_udp.memory.Config) :
 
 /-- **`udp_rows`**: `cfg.sockets` unbound rows, each on new blocks. -/
 theorem udp_rows_gives (keeps : Keeps heap log) (cfg : fictionet_layer_udp.memory.Config) (start : H) :
-    Gives log start (fictionet_net.iface.owned.udp_rows heap start cfg) (· = same (emptySocket cfg) cfg.sockets) := by
+    Gives heap log start (udpRowsCost A cfg) (fictionet_net.iface.owned.udp_rows heap start cfg)
+      (· = same (emptySocket cfg) cfg.sockets) := by
   unfold fictionet_net.iface.owned.udp_rows
   exact rows_give keeps (fills_rows cfg) (udp_row_gives keeps cfg) start
 

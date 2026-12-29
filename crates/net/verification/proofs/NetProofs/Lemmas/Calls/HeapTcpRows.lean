@@ -18,12 +18,22 @@ universe u
 
 variable {A : Type} {H : Type u} {heap : fictionet_net.iface.heap.Heap H A} {log : H → List Event}
 
+/-- The octets of the blocks of one row, `flights` of them the records of what is on its way. -/
+noncomputable def tcpRowCost (A : Type) (cfg : fictionet_layer_tcp.memory.Config) (flights : Usize) : ℕ∞ :=
+  let runs := costOf fictionet_layer_tcp.assemble.Run A
+  costOf U8 A cfg.receive_bytes + costOf U8 A cfg.send_bytes + runs cfg.early_runs + runs cfg.runs + runs flights
+
+/-- And of all the rows. -/
+noncomputable def tcpRowsCost (A : Type) (cfg : fictionet_layer_tcp.memory.Config) (flights : Usize) : ℕ∞ :=
+  rowsCost HeapTcpRow A cfg.connections cfg.connections (tcpRowCost A cfg flights)
+
 /-- `tcp_row`: a closed row on new blocks. -/
 private theorem tcp_row_gives (keeps : Keeps heap log) (cfg : fictionet_layer_tcp.memory.Config) :
-    ∃ row, NewTcpRow cfg row ∧ ∀ start, Gives log start (fictionet_net.iface.owned.tcp_row heap start cfg) (· = row) := by
+    ∃ row flights, NewTcpRow cfg row ∧ flights.val = 2 * (cfg.send_bytes.val / 17 + 2) ∧ ∀ start,
+      Gives heap log start (tcpRowCost A cfg flights) (fictionet_net.iface.owned.tcp_row heap start cfg) (· = row) := by
   obtain ⟨runs, counted, meaning⟩ := TcpTop.flight_runs_for_val cfg.send_bytes
   obtain ⟨row, made, _⟩ := closed_row_on cfg runs
-  refine ⟨row, ⟨runs, meaning, made⟩, fun start => ?_⟩
+  refine ⟨row, runs, ⟨runs, meaning, made⟩, meaning, fun start => ?_⟩
   unfold fictionet_net.iface.owned.tcp_row
   refine (places_gives keeps .octet (fun _ => rfl) start _ _).next (fun _ => rfl) ?_
   rintro _ h rfl held
@@ -60,10 +70,10 @@ private theorem fills_rows (cfg : fictionet_layer_tcp.memory.Config) :
 
 /-- **`tcp_rows`**: `cfg.connections` closed rows, each on new blocks. -/
 theorem tcp_rows_gives (keeps : Keeps heap log) (cfg : fictionet_layer_tcp.memory.Config) :
-    ∃ row, NewTcpRow cfg row ∧
-      ∀ start, Gives log start (fictionet_net.iface.owned.tcp_rows heap start cfg) (· = same row cfg.connections) := by
-  obtain ⟨row, new, gives⟩ := tcp_row_gives keeps cfg
-  refine ⟨row, new, fun start => ?_⟩
+    ∃ row flights, NewTcpRow cfg row ∧ flights.val = 2 * (cfg.send_bytes.val / 17 + 2) ∧ ∀ start,
+      Gives heap log start (tcpRowsCost A cfg flights) (fictionet_net.iface.owned.tcp_rows heap start cfg) (· = same row cfg.connections) := by
+  obtain ⟨row, flights, new, count, gives⟩ := tcp_row_gives keeps cfg
+  refine ⟨row, flights, new, count, fun start => ?_⟩
   unfold fictionet_net.iface.owned.tcp_rows
   exact rows_give keeps (fills_rows cfg) gives start
 

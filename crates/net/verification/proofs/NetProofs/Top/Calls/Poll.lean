@@ -2,9 +2,9 @@ import NetProofs.Lemmas.Calls.Base
 
 /-! # `Net::poll` and `Net::poll_at` are the stack's calls
 
-A network here is any value of the type `Net`. That `Builder::build` makes one
-the stack's theorems start from is in `NetProofs/Top/Calls/Build.lean`. That
-`Builder::build_in` does is not proved: it is not translated. -/
+A network here is any value of the type `Net`. That `Builder::build` and
+`Builder::build_in` make one the stack's theorems start from is in
+`NetProofs/Top/Calls/Build.lean`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll
