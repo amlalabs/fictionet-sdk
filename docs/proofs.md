@@ -173,8 +173,9 @@ If one of these is wrong, a theorem can be true and the program still fail:
 - **The translation.** [Charon](https://github.com/AeneasVerif/charon) and
   [Aeneas](https://github.com/AeneasVerif/aeneas) translate the Rust correctly, and
   Aeneas's model of the Rust standard library is right about arrays, slices and
-  `Vec`. They translate the code as it is built for x86-64. On aarch64 the Internet
-  checksum adds in another way, which has a proof of its own, `sum_le_widened_spec`.
+  `Vec`. They translate the code as it is built for x86-64, so the final theorem is about
+  the way the Internet checksum adds there. On aarch64 it adds in another way, which has
+  a proof of its own, `sum_le_widened_spec`.
   For `fictionet-net` we wrote by hand what Rust does when a program reads or writes
   through a reference
   ([References.lean](../crates/net/verification/proofs/NetProofs/Lemmas/Calls/References.lean)).
