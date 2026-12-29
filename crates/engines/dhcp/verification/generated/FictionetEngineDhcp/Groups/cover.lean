@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Index
 public import FictionetProtoDhcp.Groups.dhcp_Index_has
+public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Codes
 public import FictionetEngineDhcp.Groups.Codes_add
-public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.parameter_in
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

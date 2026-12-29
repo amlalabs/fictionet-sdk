@@ -407,6 +407,7 @@ public import FictionetCore.Groups.queue_Queue_front_mut
 public import FictionetCore.Groups.queue_Queue_discard
 public import FictionetCore.Groups.queue_Queue_move_to_back_loop_body
 public import FictionetCore.Groups.queue_Ring
+public import FictionetCore.Groups.queue_Ring_new_loop_body
 public import FictionetCore.Groups.queue_filled_len_loop_body
 public import FictionetCore.Groups.queue_Ring_filled_loop_body
 public import FictionetCore.Groups.queue_Ring_into_slots

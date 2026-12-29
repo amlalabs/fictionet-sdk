@@ -26,24 +26,4 @@ structure Received (B : Type _) where
   payload : B
   reading : fictionet_proto_dhcp.dhcp.Message
 
-/-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Received<B>}::clone]:
-    Source: 'crates/engines/dhcp/src/lib.rs'
-    Visibility: public -/
-def Received.Insts.CoreCloneClone.clone
-  {B : Type _} (corecloneCloneInst : core.clone.Clone B) (self : Received B) :
-  Result (Received B)
-  := do
-  let t ← corecloneCloneInst.clone self.payload
-  let m ←
-    fictionet_proto_dhcp.dhcp.Message.Insts.CoreCloneClone.clone self.reading
-  ok { payload := t, reading := m }
-
-/-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Received<B>}]
-    Source: 'crates/engines/dhcp/src/lib.rs' -/
-@[expose, reducible]
-def Received.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
-  core.clone.Clone B) : core.clone.Clone (Received B) := {
-  clone := Received.Insts.CoreCloneClone.clone corecloneCloneInst
-}
-
 end fictionet_engine_dhcp

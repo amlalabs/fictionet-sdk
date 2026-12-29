@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Span
+public import FictionetEngineDhcp.Groups.span_octets
 public import FictionetEngineDhcp.Groups.U8_Insts_Fictionet_engine_dhcpSame_same
 public import FictionetEngineDhcp.Groups.same_loop
-public import FictionetEngineDhcp.Groups.span_octets
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -2,12 +2,11 @@
 module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Index
+public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Codes
+public import FictionetEngineDhcp.Groups.CATALOG
 public import FictionetEngineDhcp.Groups.Codes_NONE
 public import FictionetEngineDhcp.Groups.Codes_has
-public import FictionetEngineDhcp.Groups.Received
-public import FictionetEngineDhcp.Groups.server_config_Span
-public import FictionetEngineDhcp.Groups.CATALOG
 public import FictionetEngineDhcp.Groups.cover
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -31,21 +30,21 @@ namespace fictionet_engine_dhcp
 @[rust_loop]
 def covered_codes_loop0
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (explicit : Slice Parameter)
-  (index : fictionet_proto_dhcp.dhcp.Index) (scratch : Slice Std.U8)
-  (message : Received B) (vendor : Bool) (covered : Codes) (i : Std.Usize) :
+  Std.U8)) (explicit : Slice Std.U8) (index : fictionet_proto_dhcp.dhcp.Index)
+  (scratch : Slice Std.U8) (message : Received B) (vendor : Bool)
+  (covered : Codes) (i : Std.Usize) :
   Result ((Slice Std.U8) × Codes)
   := do
   let i1 := Slice.len explicit
   if i < i1
   then
-    let p ← Slice.index_usize explicit i
+    let i2 ← Slice.index_usize explicit i
     let (covered1, scratch1) ←
       cover coreconvertAsRefBSliceU8Inst covered index scratch message vendor
-        p.code
-    let i2 ← i + 1#usize
+        i2
+    let i3 ← i + 1#usize
     covered_codes_loop0 coreconvertAsRefBSliceU8Inst explicit index scratch1
-      message vendor covered1 i2
+      message vendor covered1 i3
   else ok (scratch, covered)
 partial_fixpoint
 
@@ -84,7 +83,7 @@ partial_fixpoint
     Source: 'crates/engines/dhcp/src/lib.rs' -/
 def covered_codes
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (explicit : Slice Parameter) (host : Codes)
+  Std.U8)) (explicit : Slice Std.U8) (host : Codes)
   (index : fictionet_proto_dhcp.dhcp.Index) (scratch : Slice Std.U8)
   (message : Received B) (vendor : Bool) :
   Result (Codes × (Slice Std.U8))

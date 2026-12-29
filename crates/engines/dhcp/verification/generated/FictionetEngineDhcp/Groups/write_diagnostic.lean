@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Writer
 public import FictionetEngineDhcp.Groups.Diagnostic
-public import FictionetEngineDhcp.Groups.Send
+public import FictionetEngineDhcp.Groups.SendType
 public import FictionetEngineDhcp.Groups.put
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

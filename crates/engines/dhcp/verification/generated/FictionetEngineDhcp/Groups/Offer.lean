@@ -26,23 +26,4 @@ structure Offer (B : Type _) where
   message : Received B
   server : Std.U32
 
-/-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Offer<B>}::clone]:
-    Source: 'crates/engines/dhcp/src/lib.rs'
-    Visibility: public -/
-def Offer.Insts.CoreCloneClone.clone
-  {B : Type _} (corecloneCloneInst : core.clone.Clone B) (self : Offer B) :
-  Result (Offer B)
-  := do
-  let r ← Received.Insts.CoreCloneClone.clone corecloneCloneInst self.message
-  let i ← lift (core.clone.impls.CloneU32.clone self.server)
-  ok { message := r, server := i }
-
-/-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Offer<B>}]
-    Source: 'crates/engines/dhcp/src/lib.rs' -/
-@[expose, reducible]
-def Offer.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
-  core.clone.Clone B) : core.clone.Clone (Offer B) := {
-  clone := Offer.Insts.CoreCloneClone.clone corecloneCloneInst
-}
-
 end fictionet_engine_dhcp

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Writer
-public import FictionetEngineDhcp.Groups.ClientId
+public import FictionetEngineDhcp.Groups.server_config_Span
 public import FictionetEngineDhcp.Groups.span_octets
 public import FictionetEngineDhcp.Groups.hardware
 public import FictionetEngineDhcp.Groups.put
@@ -31,8 +31,8 @@ def write_client_id
   Result (Bool × fictionet_proto_dhcp.dhcp.Writer × (Slice Std.U8))
   := do
   match cfg.client_id with
-  | ClientId.Absent => ok (true, w, out)
-  | ClientId.Hardware =>
+  | Identifier.Absent => ok (true, w, out)
+  | Identifier.Hardware =>
     let hw ← hardware cfg
     let id := Array.repeat 17#usize 0#u8
     let id1 ← Array.update id 0#usize cfg.htype
@@ -51,7 +51,7 @@ def write_client_id
         (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) id2
         { «end» := i3 }
     put w 61#u8 s2 out
-  | ClientId.Octets id => let s ← span_octets values id
-                          put w 61#u8 s out
+  | Identifier.Octets id => let s ← span_octets values id
+                            put w 61#u8 s out
 
 end fictionet_engine_dhcp

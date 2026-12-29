@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.Time_earliest
 public import FictionetEngineDhcp.Groups.Phase
+public import FictionetEngineDhcp.Groups.Lease
 public import FictionetEngineDhcp.Groups.Memory
-public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.moment
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,17 +24,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::lease_wake]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Offers, Clause2_Outputs, Clause2_Values, Clause2_Vendors, Clause2_Scratch>}::lease_wake]:
     Source: 'crates/engines/dhcp/src/lib.rs' -/
 def Client.lease_wake
-  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
-  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
-  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  {B : Type _} {M : Type _} {Clause2_Offers : Type _} {Clause2_Outputs :
+  Type _} {Clause2_Values : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch
+  : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (corecloneCloneInst : core.clone.Clone B) (MemoryInst : Memory M B
+  Clause2_Offers Clause2_Outputs Clause2_Values Clause2_Vendors
   Clause2_Scratch)
-  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
-  Clause2_Scratch OFFERS OUT) :
+  (self : Client B M Clause2_Offers Clause2_Outputs Clause2_Values
+  Clause2_Vendors Clause2_Scratch) :
   Result (Option fictionet_core.Time)
   := do
   match self.lease with

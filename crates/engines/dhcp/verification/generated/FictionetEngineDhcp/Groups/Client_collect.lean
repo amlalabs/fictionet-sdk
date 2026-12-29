@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Offer
+public import FictionetEngineDhcp.Groups.Lease
 public import FictionetEngineDhcp.Groups.Memory
-public import FictionetEngineDhcp.Groups.Arenas
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,37 +22,43 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::collect]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Offers, Clause2_Outputs, Clause2_Values, Clause2_Vendors, Clause2_Scratch>}::collect]:
     Source: 'crates/engines/dhcp/src/lib.rs' -/
 def Client.collect
-  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
-  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
-  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  {B : Type _} {M : Type _} {Clause2_Offers : Type _} {Clause2_Outputs :
+  Type _} {Clause2_Values : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch
+  : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (corecloneCloneInst : core.clone.Clone B) (MemoryInst : Memory M B
+  Clause2_Offers Clause2_Outputs Clause2_Values Clause2_Vendors
   Clause2_Scratch)
-  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
-  Clause2_Scratch OFFERS OUT) (message : Received B) (server : Std.U32) :
-  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
-    Clause2_Scratch OFFERS OUT)
+  (self : Client B M Clause2_Offers Clause2_Outputs Clause2_Values
+  Clause2_Vendors Clause2_Scratch) (message : Received B) (server : Std.U32) :
+  Result (Client B M Clause2_Offers Clause2_Outputs Clause2_Values
+    Clause2_Vendors Clause2_Scratch)
   := do
-  massert ((¬ (self.offer_count < OFFERS)) || (self.offer_count < OFFERS))
-  let (i, a) ←
-    if self.offer_count < OFFERS
+  let (places, as_mut_back) ←
+    MemoryInst.coreconvertAsMutSelf_OffersSliceOptionOfferInst.as_mut
+      self.offers
+  let i := Slice.len places
+  let (i1, places1) ←
+    if self.offer_count < i
     then
       do
-      let (o, index_mut_back) ←
-        Array.index_mut_usize self.offers self.offer_count
-      let a1 := index_mut_back o
-      let a2 ←
-        Array.update a1 self.offer_count (some ({ message, server } : Offer B))
-      let i1 ← self.offer_count + 1#usize
-      ok (i1, a2)
-    else ok (self.offer_count, self.offers)
+      let (o, index_mut_back) ← Slice.index_mut_usize places self.offer_count
+      let places2 := index_mut_back o
+      let s ←
+        Slice.update places2 self.offer_count (some ({ message, server } :
+          Offer B))
+      let i2 ← self.offer_count + 1#usize
+      ok (i2, s)
+    else ok (self.offer_count, places)
   match self.choose_at with
   | none =>
-    let i1 ← self.now + self.config.collect_milliseconds
-    ok { self with choose_at := (some i1), offer_count := i, offers := a }
-  | some _ => ok { self with offer_count := i, offers := a }
+    let i2 ← self.now + self.config.collect_milliseconds
+    let t := as_mut_back places1
+    ok { self with choose_at := (some i2), offer_count := i1, offers := t }
+  | some _ =>
+    let t := as_mut_back places1
+    ok { self with offer_count := i1, offers := t }
 
 end fictionet_engine_dhcp

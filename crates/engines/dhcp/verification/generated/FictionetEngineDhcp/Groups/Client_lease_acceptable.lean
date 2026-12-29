@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
-public import FictionetEngineDhcp.Groups.dur_le
+public import FictionetEngineDhcp.Groups.Lease
 public import FictionetEngineDhcp.Groups.Memory
-public import FictionetEngineDhcp.Groups.Arenas
+public import FictionetEngineDhcp.Groups.dur_le
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,17 +22,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::lease_acceptable]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Offers, Clause2_Outputs, Clause2_Values, Clause2_Vendors, Clause2_Scratch>}::lease_acceptable]:
     Source: 'crates/engines/dhcp/src/lib.rs' -/
 def Client.lease_acceptable
-  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
-  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
-  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  {B : Type _} {M : Type _} {Clause2_Offers : Type _} {Clause2_Outputs :
+  Type _} {Clause2_Values : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch
+  : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (corecloneCloneInst : core.clone.Clone B) (MemoryInst : Memory M B
+  Clause2_Offers Clause2_Outputs Clause2_Values Clause2_Vendors
   Clause2_Scratch)
-  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
-  Clause2_Scratch OFFERS OUT) (lease : Option Duration) :
+  (self : Client B M Clause2_Offers Clause2_Outputs Clause2_Values
+  Clause2_Vendors Clause2_Scratch) (lease : Option Duration) :
   Result Bool
   := do
   match lease with

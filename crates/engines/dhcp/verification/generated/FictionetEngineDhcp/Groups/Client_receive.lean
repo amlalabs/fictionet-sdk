@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Received
-public import FictionetEngineDhcp.Groups.Entropy
+public import FictionetEngineDhcp.Groups.Lease
 public import FictionetEngineDhcp.Groups.Memory
-public import FictionetEngineDhcp.Groups.Arenas
+public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Client_within
 public import FictionetEngineDhcp.Groups.Client_room
 public import FictionetEngineDhcp.Groups.Client_pump_loop
@@ -26,20 +26,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::receive]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Offers, Clause2_Outputs, Clause2_Values, Clause2_Vendors, Clause2_Scratch>}::receive]:
     Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Client.receive
-  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
-  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
-  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
-  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
-  Clause2_Scratch) (EntropyInst : Entropy E)
-  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
-  Clause2_Scratch OFFERS OUT) (entropy : E) (message : Received B) :
-  Result ((Option (Received B)) × (Client B M Clause2_Values Clause2_Defaults
-    Clause2_Vendors Clause2_Scratch OFFERS OUT))
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Offers : Type _}
+  {Clause2_Outputs : Type _} {Clause2_Values : Type _} {Clause2_Vendors :
+  Type _} {Clause2_Scratch : Type _} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M B Clause2_Offers Clause2_Outputs Clause2_Values
+  Clause2_Vendors Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Offers Clause2_Outputs Clause2_Values
+  Clause2_Vendors Clause2_Scratch) (entropy : E) (message : Received B) :
+  Result ((Option (Received B)) × (Client B M Clause2_Offers Clause2_Outputs
+    Clause2_Values Clause2_Vendors Clause2_Scratch))
   := do
   let b ←
     Client.within coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst

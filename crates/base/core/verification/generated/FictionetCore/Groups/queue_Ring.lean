@@ -28,48 +28,24 @@ structure queue.Ring (T : Type _) (S : Type _) where
   len : Std.Usize
   marker : core.marker.PhantomData T
 
-/-- [fictionet_core::queue::{fictionet_core::queue::Ring<T, S>}::new]: loop body 0:
+/-- [fictionet_core::queue::{impl core::clone::Clone for fictionet_core::queue::Ring<T, S>}::clone]:
     Source: 'crates/base/core/src/queue.rs'
     Visibility: public -/
-@[rust_loop_body]
-def queue.Ring.new_loop.body
-  {T : Type _} (rows : Slice (Option T)) (i : Std.Usize) :
-  Result (ControlFlow ((Slice (Option T)) × Std.Usize) (Slice (Option T)))
-  := do
-  let i1 := Slice.len rows
-  if i < i1
-  then
-    let (o, index_mut_back) ← Slice.index_mut_usize rows i
-    let (_, o1) := core.option.Option.take o
-    let i2 ← i + 1#usize
-    let s := index_mut_back o1
-    ok (cont (s, i2))
-  else ok (done rows)
-
-/-- [fictionet_core::queue::{fictionet_core::queue::Ring<T, S>}::new]: loop 0:
-    Source: 'crates/base/core/src/queue.rs'
-    Visibility: public -/
-@[rust_loop]
-def queue.Ring.new_loop
-  {T : Type _} (rows : Slice (Option T)) (i : Std.Usize) :
-  Result (Slice (Option T))
-  := do
-  loop
-    (fun (rows1, i1) => queue.Ring.new_loop.body rows1 i1)
-    (rows, i)
-
-/-- [fictionet_core::queue::{fictionet_core::queue::Ring<T, S>}::new]:
-    Source: 'crates/base/core/src/queue.rs'
-    Visibility: public -/
-def queue.Ring.new
-  {T : Type _} {S : Type _} (coreconvertAsRefSSliceOptionInst :
-  core.convert.AsRef S (Slice (Option T))) (coreconvertAsMutSSliceOptionInst :
-  core.convert.AsMut S (Slice (Option T))) (slots : S) :
+def queue.Ring.Insts.CoreCloneClone.clone
+  {T : Type _} {S : Type _} (corecloneCloneInst : core.clone.Clone S)
+  (self : queue.Ring T S) :
   Result (queue.Ring T S)
   := do
-  let (rows, as_mut_back) ← coreconvertAsMutSSliceOptionInst.as_mut slots
-  let rows1 ← queue.Ring.new_loop rows 0#usize
-  let slots1 := as_mut_back rows1
-  ok { slots := slots1, head := 0#usize, len := 0#usize, marker := () }
+  let t ← corecloneCloneInst.clone self.slots
+  ok { self with slots := t, marker := () }
+
+/-- Trait implementation: [fictionet_core::queue::{impl core::clone::Clone for fictionet_core::queue::Ring<T, S>}]
+    Source: 'crates/base/core/src/queue.rs' -/
+@[expose, reducible]
+def queue.Ring.Insts.CoreCloneClone (T : Type _) {S : Type _}
+  (corecloneCloneInst : core.clone.Clone S) : core.clone.Clone (queue.Ring T S)
+  := {
+  clone := queue.Ring.Insts.CoreCloneClone.clone corecloneCloneInst
+}
 
 end fictionet_core

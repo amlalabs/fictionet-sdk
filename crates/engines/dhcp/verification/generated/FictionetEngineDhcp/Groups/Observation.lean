@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Received
-public import FictionetEngineDhcp.Groups.Notice
+public import FictionetEngineDhcp.Groups.SendType
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

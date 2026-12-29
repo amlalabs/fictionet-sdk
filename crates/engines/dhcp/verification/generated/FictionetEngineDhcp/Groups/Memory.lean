@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Span
+public import FictionetEngineDhcp.Groups.SendType
+public import FictionetEngineDhcp.Groups.Offer
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,16 +24,21 @@ namespace fictionet_engine_dhcp
 /-- Trait declaration: [fictionet_engine_dhcp::Memory]
     Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
-structure Memory (Self : Type _) (Self_Values : Type _) (Self_Defaults :
-  Type _) (Self_Vendors : Type _) (Self_Scratch : Type _) where
+structure Memory (Self : Type _) (B : Type _) (Self_Offers : Type _)
+  (Self_Outputs : Type _) (Self_Values : Type _) (Self_Vendors : Type _)
+  (Self_Scratch : Type _) where
+  coreconvertAsRefSelf_OffersSliceOptionOfferInst : core.convert.AsRef
+    Self_Offers (Slice (Option (Offer B)))
+  coreconvertAsMutSelf_OffersSliceOptionOfferInst : core.convert.AsMut
+    Self_Offers (Slice (Option (Offer B)))
+  coreconvertAsRefSelf_OutputsSliceOptionOutputInst : core.convert.AsRef
+    Self_Outputs (Slice (Option (Output B)))
+  coreconvertAsMutSelf_OutputsSliceOptionOutputInst : core.convert.AsMut
+    Self_Outputs (Slice (Option (Output B)))
   coreconvertAsRefSelf_ValuesSliceU8Inst : core.convert.AsRef Self_Values
     (Slice Std.U8)
   coreconvertAsMutSelf_ValuesSliceU8Inst : core.convert.AsMut Self_Values
     (Slice Std.U8)
-  coreconvertAsRefSelf_DefaultsSliceParameterInst : core.convert.AsRef
-    Self_Defaults (Slice Parameter)
-  coreconvertAsMutSelf_DefaultsSliceParameterInst : core.convert.AsMut
-    Self_Defaults (Slice Parameter)
   coreconvertAsRefSelf_VendorsSliceSpanInst : core.convert.AsRef Self_Vendors
     (Slice server.config.Span)
   coreconvertAsMutSelf_VendorsSliceSpanInst : core.convert.AsMut Self_Vendors
