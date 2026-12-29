@@ -7,12 +7,22 @@ use fictionet_net::socket::tcp;
 use fictionet_net::socket::{Endpoint, LocalEndpoint};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, Ipv4Address, Ipv6Address};
-use fictionet_net::{Limits, Net};
+use fictionet_net::{Limits, Net, Route};
 
 use super::memory::net_tcp_only;
 
 fn active_open(
     addresses: &[(Ipv4Address, u8)],
+    remote: Ipv4Address,
+    source: Option<Ipv4Address>,
+) -> Result<(), ConnectError> {
+    active_open_by(addresses, &[], remote, source)
+}
+
+/// As [`active_open`], on a host with `routes`.
+fn active_open_by(
+    addresses: &[(Ipv4Address, u8)],
+    routes: &[Route],
     remote: Ipv4Address,
     source: Option<Ipv4Address>,
 ) -> Result<(), ConnectError> {
@@ -22,13 +32,14 @@ fn active_open(
         super::secrets_of(1, 1),
         net_tcp_only(1, 64),
     )
-    .build(&mut device, Instant::from_millis(0))
+    .build(&mut device, Instant::from_millis(1000))
     .unwrap();
     let own: Vec<Cidr> = addresses
         .iter()
         .map(|&(addr, prefix)| Cidr::new(Address::from(addr), prefix).unwrap())
         .collect();
     net.set_ip_addrs(&own).unwrap();
+    net.set_routes(routes).unwrap();
     let remote = Endpoint::new(Address::from(remote), 80);
     let local = LocalEndpoint {
         address: source.map(Address::from),
@@ -108,13 +119,82 @@ fn active_open_accepts_point_to_point_peer_ending_in_all_ones() {
     );
 }
 
+/// A /32 address has no network of its own: a route leads to the peer.
 #[test]
 fn active_open_accepts_host_route_peer_ending_in_all_ones() {
     let local = Ipv4Address::new(10, 0, 0, 254);
+    let router = Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 1));
     assert_eq!(
-        active_open(&[(local, 32)], Ipv4Address::new(10, 0, 0, 255), None),
+        active_open_by(
+            &[(local, 32)],
+            &[router],
+            Ipv4Address::new(10, 0, 0, 255),
+            None
+        ),
         Ok(())
     );
+}
+
+/// A remote off every network of the host is refused at the call unless a
+/// route leads to it, as Linux's connect fails with `ENETUNREACH`. The routes
+/// are those of the last `set_routes`, with no poll between.
+#[test]
+fn active_open_rejects_a_remote_no_route_leads_to() {
+    let local = Ipv4Address::new(10, 0, 0, 1);
+    let remote = Ipv4Address::new(192, 0, 2, 1);
+    let default = Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 2));
+    let to = |a, prefix| Route {
+        cidr: Cidr::new(Address::from(a), prefix).unwrap(),
+        ..default
+    };
+    let expired = Route {
+        expires_at: Some(Instant::from_millis(500)),
+        ..default
+    };
+    // The host sends nothing to a router at a broadcast address.
+    let broadcast = Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 255));
+    for source in [None, Some(local)] {
+        for routes in [
+            &[][..],
+            &[to(Ipv4Address::new(198, 51, 100, 0), 24)],
+            &[expired],
+            &[broadcast],
+        ] {
+            assert_eq!(
+                active_open_by(&[(local, 24)], routes, remote, source),
+                Err(ConnectError::Unaddressable),
+                "{routes:?}"
+            );
+        }
+        for route in [default, to(Ipv4Address::new(192, 0, 2, 0), 24)] {
+            assert_eq!(
+                active_open_by(&[(local, 24)], &[route], remote, source),
+                Ok(()),
+                "{route:?}"
+            );
+        }
+    }
+}
+
+/// An address is on its own network alone: from another one, a remote there
+/// needs a route. With a link-local address at either end the remote is on the
+/// link (RFC 3927 section 2.6.2).
+#[test]
+fn active_open_needs_no_route_on_the_link_of_its_address() {
+    let one = Ipv4Address::new(10, 0, 0, 1);
+    let two = Ipv4Address::new(192, 168, 1, 1);
+    let own = [(one, 24), (two, 24)];
+    let remote = Ipv4Address::new(192, 168, 1, 2);
+    assert_eq!(active_open(&own, remote, None), Ok(()));
+    assert_eq!(active_open(&own, remote, Some(two)), Ok(()));
+    assert_eq!(
+        active_open(&own, remote, Some(one)),
+        Err(ConnectError::Unaddressable)
+    );
+    let link_local = Ipv4Address::new(169, 254, 1, 1);
+    assert_eq!(active_open(&own, link_local, None), Ok(()));
+    let far = Ipv4Address::new(8, 8, 8, 8);
+    assert_eq!(active_open(&[(link_local, 16)], far, None), Ok(()));
 }
 
 #[test]
@@ -130,6 +210,7 @@ fn active_open_rejects_limited_broadcast() {
 #[test]
 fn active_open_rejects_this_network_and_loopback() {
     let local = Ipv4Address::new(10, 0, 0, 1);
+    let router = Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 2));
     for remote in [
         [0, 0, 0, 1],
         [0, 255, 255, 255],
@@ -138,14 +219,14 @@ fn active_open_rejects_this_network_and_loopback() {
     ] {
         let remote = Ipv4Address::from(remote);
         assert_eq!(
-            active_open(&[(local, 24)], remote, None),
+            active_open_by(&[(local, 24)], &[router], remote, None),
             Err(ConnectError::Unaddressable),
             "accepted {remote}"
         );
     }
     for remote in [[1, 0, 0, 0], [126, 255, 255, 255], [128, 0, 0, 0]] {
         assert_eq!(
-            active_open(&[(local, 24)], Ipv4Address::from(remote), None),
+            active_open_by(&[(local, 24)], &[router], Ipv4Address::from(remote), None),
             Ok(())
         );
     }

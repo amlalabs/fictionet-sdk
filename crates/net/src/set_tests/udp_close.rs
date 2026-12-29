@@ -8,12 +8,12 @@ use std::collections::VecDeque;
 use std::vec;
 use std::vec::Vec;
 
-use crate::error::BindError;
+use crate::error::{BindError, ConnectError};
 use crate::phy::{Device, DeviceCapabilities, Medium};
-use crate::socket::Endpoint;
+use crate::socket::{Endpoint, LocalPort};
 use crate::time::Instant;
-use crate::wire::{EthernetAddress, HardwareAddress};
-use crate::{Limits, Net, OwnedNet, Secrets, UdpSocket};
+use crate::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
+use crate::{Limits, Net, OwnedNet, Route, Secrets, UdpSocket};
 use fictionet_core::{Address, Cidr};
 use fictionet_stack::sockets::{
     self, InvalidHandle, TcpMemory, UdpHandle, UdpMemory, UdpRecvError, UdpSendError, UdpTo,
@@ -552,5 +552,69 @@ fn a_closed_bootstrap_sockets_broadcast_is_refused_and_frees_its_row() {
     net.poll(Instant::ZERO, &mut port);
     assert!(port.tx.iter().all(|f| datagram(f).is_none()));
     let s = net.bind_udp(68).unwrap();
+    net.close(s).unwrap();
+}
+
+/// A refused connect puts the new routes in force and touches no socket: a
+/// queued datagram whose permission has ended waits for the next poll, which
+/// refuses it.
+#[test]
+fn a_refused_connect_leaves_the_datagrams_of_other_sockets() {
+    let mut port = Port::default();
+    let limits = ONE.tcp_sockets(1);
+    let mut net = Net::builder(station(1), secrets(1), limits)
+        .acquiring()
+        .build(&mut port, Instant::ZERO)
+        .unwrap();
+    let s = net.bind_udp(68).unwrap();
+    let s = net.start_bootstrap(s).unwrap();
+    net.send_broadcast(&s, 67, b"discover").unwrap();
+    let s = net.end_bootstrap(s).unwrap();
+    let router = Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 2));
+    net.set_routes(&[router]).unwrap();
+    let remote = Endpoint::new(address(Family::V4, 9), 80);
+    assert_eq!(
+        net.connect(remote, LocalPort::Any).err(),
+        Some(ConnectError::Unaddressable)
+    );
+    assert_eq!(net.udp_mut(&s).take_error(), Ok(None));
+    net.poll(Instant::ZERO, &mut port);
+    assert!(net.udp_mut(&s).take_error().unwrap().is_some());
+    net.close(s).unwrap();
+}
+
+/// The routes a refused connect puts in force are told to the sockets: a
+/// datagram that waits for the old router may go to the new one now.
+#[test]
+fn a_refused_connect_tells_a_waiting_datagram_of_the_new_routes() {
+    let mut port = Port::default();
+    let mut net = Net::builder(station(1), secrets(1), ONE.tcp_sockets(1))
+        .build(&mut port, Instant::ZERO)
+        .unwrap();
+    net.set_ip_addrs(&[Cidr::new(address(Family::V4, 1), 24).unwrap()])
+        .unwrap();
+    let by = |last| Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, last));
+    net.set_routes(&[by(2)]).unwrap();
+    let s = net.bind_udp(PORT).unwrap();
+    let far = Endpoint::new(Address::V4([192, 0, 2, 9]), PEER_PORT);
+    net.udp_mut(&s).send_to(b"data", far).unwrap();
+    let now = Instant::from_millis(50);
+    net.poll(now, &mut port);
+    assert!(net.poll_at(now).is_some_and(|due| due > now));
+    net.set_routes(&[by(3)]).unwrap();
+    let everyone = Endpoint::new(Address::V4([255; 4]), 80);
+    assert_eq!(
+        net.connect(everyone, LocalPort::Any).err(),
+        Some(ConnectError::Unaddressable)
+    );
+    assert_eq!(net.poll_at(now), Some(now));
+    port.tx.clear();
+    net.poll(now, &mut port);
+    // ARP asks for the new router.
+    assert!(
+        port.tx
+            .iter()
+            .any(|f| f[12..14] == [8, 6] && f[38..42] == [10, 0, 0, 3])
+    );
     net.close(s).unwrap();
 }

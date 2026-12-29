@@ -13,7 +13,7 @@ use fictionet_net::error::{
     AddressRefused, BindError, ConnectError, RecvError, UdpRecvError, UdpSendError,
 };
 use fictionet_net::socket::tcp::TcpOptions;
-use fictionet_net::{Limits, Net, TcpListener, TcpStream, UdpMetadata};
+use fictionet_net::{Limits, Net, Route, TcpListener, TcpStream, UdpMetadata};
 use fictionet_net::{
     PollIngressSingleResult, PollResult,
     memory::{OwnedTcp, OwnedUdp, message_arena, reassembly_arena},
@@ -26,9 +26,9 @@ use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
-use fictionet_net::socket::{Endpoint, LocalEndpoint};
+use fictionet_net::socket::{Endpoint, LocalEndpoint, LocalPort};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 
 use super::memory::net_sized;
 
@@ -2108,4 +2108,42 @@ fn a_dial_while_the_reset_for_its_pair_waits_for_the_link_address() {
         .map(|f| f[67])
         .collect();
     assert_eq!(segments, [0x14, 0x02], "RST,ACK and SYN");
+}
+
+/// Whether A may connect to `remote`: the socket is closed again.
+fn may_connect(w: &mut World, remote: Endpoint) -> Result<(), ConnectError> {
+    let stream = w.a.connect(remote, LocalPort::Any)?;
+    w.a.close(stream).unwrap();
+    Ok(())
+}
+
+/// An IPv6 connect to a remote off the link is refused at the call until a
+/// router is known, as Linux's connect fails with `ENETUNREACH`; one to a
+/// link-local address is taken.
+#[test]
+fn a_connect_off_the_link_needs_a_router() {
+    let off_link = Endpoint::new(v6(0x2001_0db8_0000_0000_0000_0000_0000_0099), 80);
+    let on_link = Endpoint::new(v6(B), 80);
+    let limits = net_sized(4, 65535, 4, 8, 8192);
+    let mut w = World::with_limits(Medium::Ethernet, 1514, limits, limits);
+    w.run(2000, 100);
+    assert_eq!(may_connect(&mut w, on_link), Ok(()));
+    let refused = Err(ConnectError::Unaddressable);
+    assert_eq!(may_connect(&mut w, off_link), refused);
+
+    let gateway = Route::new_ipv6_gateway(Ipv6Address::from_bits(B));
+    w.a.set_routes(&[gateway]).unwrap();
+    assert_eq!(
+        may_connect(&mut w, off_link),
+        Ok(()),
+        "with no poll between"
+    );
+    w.a.set_routes(&[]).unwrap();
+    assert_eq!(may_connect(&mut w, off_link), refused);
+
+    // Router Discovery finds one, whose lifetime is 60 s.
+    offer_router_mtu(&mut w, 1500);
+    assert_eq!(may_connect(&mut w, off_link), Ok(()));
+    w.run(63_000, 1000);
+    assert_eq!(may_connect(&mut w, off_link), refused);
 }
