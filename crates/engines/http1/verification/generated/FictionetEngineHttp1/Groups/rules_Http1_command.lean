@@ -7,6 +7,7 @@ public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Refusal
 public import FictionetEngineHttp1.Groups.Command
+public import FictionetEngineHttp1.Groups.Event
 public import FictionetEngineHttp1.Groups.Write
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_emit

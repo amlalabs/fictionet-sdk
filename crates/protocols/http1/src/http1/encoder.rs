@@ -542,6 +542,9 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
         if !matches!(self.state, Sending::Head) {
             return Err(self.refuse(Refused::Invalid));
         }
+        if out.len().saturating_sub(self.filled) < b"\r\n".len() {
+            return Err(self.refuse(Refused::Room));
+        }
         // `field` wrote each row as the decoder reads its line, so the
         // section is only the rows of each known field chained in order.
         // A head refused here chains the same when it is checked again.
@@ -740,6 +743,9 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
             return Err(Refused::Invalid);
         }
         if matches!(self.state, Sending::Trailers) {
+            if out.len().saturating_sub(self.filled) < b"\r\n".len() {
+                return Err(Refused::Room);
+            }
             let section = written_section(&mut self.rows, self.count);
             let trailers = Headers::new(part(out, 0, self.filled), &self.rows, self.count, section);
             self.trailer_names.build(trailers);

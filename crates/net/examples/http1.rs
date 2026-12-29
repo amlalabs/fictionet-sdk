@@ -87,33 +87,36 @@ fn serve(
     let _ = transport.drive(&mut net.tcp_mut(tcp), &mut Buffers);
     while http.room_below() {
         let Some(event) = transport.give() else { break };
-        http.take_event(now, event);
+        assert!(http.take_below(now, event).is_ok());
     }
     http.step(now);
-    while let Some(event) = http.event() {
+    while let Some(event) = http.give_above() {
         if matches!(event, Event::EndMessage { .. }) {
             assert!(http.room_above());
-            http.take_command(
-                now,
-                Command::Response {
-                    head: NoContent,
-                    context: ResponseContext {
-                        get_length: None,
-                        upgrade_acceptable: Span { start: 0, end: 0 },
-                        client_needs_downgrade: false,
+            assert!(
+                http.take_above(
+                    now,
+                    Command::Response {
+                        head: NoContent,
+                        context: ResponseContext {
+                            get_length: None,
+                            upgrade_acceptable: Span { start: 0, end: 0 },
+                            client_needs_downgrade: false,
+                        },
+                        version: Version::HTTP_11,
+                        status: 204,
+                        reason: Span { start: 0, end: 10 },
+                        room: vec![0; 512],
+                        kind: BodyKind::None,
+                        drain: true,
                     },
-                    version: Version::HTTP_11,
-                    status: 204,
-                    reason: Span { start: 0, end: 10 },
-                    room: vec![0; 512],
-                    kind: BodyKind::None,
-                    drain: true,
-                },
+                )
+                .is_ok()
             );
         }
     }
     while transport.command_room() {
-        let Some(command) = http.stream_command() else {
+        let Some(command) = http.give_below() else {
             break;
         };
         transport.take(command)?;

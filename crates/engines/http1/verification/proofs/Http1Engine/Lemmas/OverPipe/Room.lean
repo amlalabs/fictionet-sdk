@@ -5,7 +5,7 @@ public import Http1Engine.Effect.Http1.TakeEvent
 
 /-! # Taking the event returned by the stream adapter
 
-A caller checks room before requesting an event. One `take_event` then
+A caller offers one event to the lower port. A successful intake then
 runs the clock step, takes that event once, and settles enabled work. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
@@ -43,22 +43,21 @@ structure OneStepPost (u u₁ : Http1 B H K C HEAD LINES PENDING USER WIRE)
   steps : ∀ i < d.len, match d.kind i with
     | 0 => rules.Http1.time aR aM cB hH kK cC (d.st i) (d.tm i) = ok (d.st (i + 1))
     | 1 => rules.Http1.room_below aR aM cB hH kK cC (d.st i) = ok true ∧
-           rules.Http1.take_below aR aM cB hH kK cC (d.st i) (d.evs i) = ok (d.st (i + 1))
+           rules.Http1.receive_stream aR aM cB hH kK cC (d.st i) (d.evs i) = ok (d.st (i + 1))
     | 2 => rules.Http1.advance aR aM cB hH kK cC (d.st i) = ok (d.did i, d.st (i + 1))
     | _ => False
   taken : ((List.range d.len).filter fun i => d.kind i = 1).map d.evs = [ev]
 
-/-- An admitted `take_event` is a run that takes exactly the supplied event. -/
+/-- An admitted `take_below` is a run that takes exactly the supplied event. -/
 theorem one_step (u u₁ : Http1 B H K C HEAD LINES PENDING USER WIRE) (now : fictionet_core.Time)
     (ev : fictionet_interface_byte_stream.Event B)
-    (hroom : rules.Http1.room_below aR aM cB hH kK cC u = ok true)
-    (h : Http1.take_event aR aM cB hH kK cC u now ev = ok u₁) :
+    (h : Http1.take_below aR aM cB hH kK cC u now ev = ok (.Ok (), u₁)) :
     ∃ d : OneStepData B H K C HEAD LINES PENDING USER WIRE,
       OneStepPost aR aM cB hH kK cC u u₁ ev d := by
   obtain ⟨timed, fed, did, readback⟩ := Http1EngineRuns.take_event_readback
     aR aM cB hH kK cC u u₁ now ev h
   have hroomTimed : rules.Http1.room_below aR aM cB hH kK cC timed = ok true :=
-    (time_room aR aM cB hH kK cC u timed now readback.time).trans hroom
+    (time_room aR aM cB hH kK cC u timed now readback.time).trans readback.room
   obtain ⟨tailSteps, htail, tailKind⟩ := settle_loop_run aR aM cB hH kK cC
     (StepBelow aR aM cB hH kK cC) (fun d => { now := now, ev := .Closed, did := d })
     (fun _ _ _ ha => ha) fed false (did, u₁) (settle_eq aR aM cB hH kK cC fed ▸ readback.settle)

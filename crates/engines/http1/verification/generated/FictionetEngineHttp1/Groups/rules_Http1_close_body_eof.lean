@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Refusal
+public import FictionetEngineHttp1.Groups.Event
 public import FictionetEngineHttp1.Groups.ReceiveBoundary
 public import FictionetEngineHttp1.Groups.Read
 public import FictionetEngineHttp1.Groups.ConnectionStatus

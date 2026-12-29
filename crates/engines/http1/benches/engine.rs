@@ -145,7 +145,7 @@ fn command(engine: &mut Engine, now: Time, commands: &mut Commands) {
         let Some(command) = commands.0.pop_front() else {
             break;
         };
-        engine.take_command(now, command);
+        assert!(engine.take_above(now, command).is_ok());
     }
     engine.step(now);
 }
@@ -156,7 +156,7 @@ fn receive(engine: &mut Engine, now: Time, pipe: &mut Pipe<Buf, 16>, end: bool) 
         let Some(event) = pipe.give(end) else {
             break;
         };
-        engine.take_event(now, event);
+        assert!(engine.take_below(now, event).is_ok());
     }
     engine.step(now);
 }
@@ -209,13 +209,13 @@ impl World {
         let now = Time(0);
         command(&mut self.client, now, &mut self.to_client);
         while self.pipe.command_room(false) {
-            let Some(command) = self.client.stream_command() else {
+            let Some(command) = self.client.give_below() else {
                 break;
             };
             assert!(self.pipe.take(false, command).is_ok());
         }
         receive(&mut self.client, now, &mut self.pipe, false);
-        while let Some(event) = self.client.event() {
+        while let Some(event) = self.client.give_above() {
             match event {
                 Event::Content { bytes, .. } => self.octets += bytes.len() as u64,
                 Event::EndMessage { .. } => self.done += 1,
@@ -225,13 +225,13 @@ impl World {
         }
         command(&mut self.server, now, &mut self.to_server);
         while self.pipe.command_room(true) {
-            let Some(command) = self.server.stream_command() else {
+            let Some(command) = self.server.give_below() else {
                 break;
             };
             assert!(self.pipe.take(true, command).is_ok());
         }
         receive(&mut self.server, now, &mut self.pipe, true);
-        while let Some(event) = self.server.event() {
+        while let Some(event) = self.server.give_above() {
             match event {
                 Event::Content { bytes, .. } => self.octets += bytes.len() as u64,
                 Event::EndMessage { .. } => {

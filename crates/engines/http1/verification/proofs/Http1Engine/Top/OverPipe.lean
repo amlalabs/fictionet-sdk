@@ -258,9 +258,33 @@ theorem http1_over_pipe
     (eng 0 e) (hnew e), ?_⟩
   have ho : ∀ e, (ov 0 e).slot = e ∧ (ov 0 e).out = none := fun e =>
     over_new_post aR cB e (segment e) (ov 0 e) (hover e)
+  have steps : ∀ i < T,
+      JStep aR aM cB hH kK cC mk pp ov eng mw who act now fed command did up retry pending i := by
+    intro i hi
+    have call := hrun i hi
+    unfold JStep
+    refine ⟨call.1, ?_⟩
+    have made := call.2
+    by_cases again : retry i = true
+    · simpa only [again, ↓reduceIte, Delivery] using made
+    · simp only [again] at made ⊢
+      generalize act i = action at made ⊢
+      match action with
+      | 0 =>
+        refine ⟨made.1, made.2.1, ?_⟩
+        cases hfed : fed i <;> simpa only [Feed, Delivery, hfed] using made.2.2
+      | 1 => exact made
+      | 2 =>
+        refine ⟨?_, made.2⟩
+        rcases made.1 with taken | ⟨same, busy | ⟨needed, room⟩⟩
+        · exact Or.inl taken
+        · exact Or.inr ⟨same, .Busy _, busy⟩
+        · exact Or.inr ⟨same, .Room _ needed, room⟩
+      | 3 => exact made
+      | _ + 4 => exact made
   obtain ⟨r, hop⟩ :=
-    over_pipe aR aM cB hH kK cC mk pp ov eng mw who act now fed command did up hpipe
-      makeLaw ho hrun
+    over_pipe aR aM cB hH kK cC mk pp ov eng mw who act now fed command did up retry pending
+      hpipe makeLaw ho hstart steps
   let lr : pipe.End → List (Step B H K C HEAD LINES PENDING USER WIRE) := fun e =>
     match e with
     | .A => r.lA
@@ -269,7 +293,8 @@ theorem http1_over_pipe
     match e with
     | .A => r.ixA
     | .B => r.ixB
-  have hE : ∀ e, EndInv aR aM cB hH kK cC ov eng T e r.log (lr e) (lx e) := by
+  let refused := Refused aR aM cB hH kK cC eng who act now fed command retry
+  have hE : ∀ e, EndInv aR aM cB hH kK cC ov eng pending refused T e r.log (lr e) (lx e) := by
     intro e; cases e
     · exact hop.invA
     · exact hop.invB
@@ -301,6 +326,7 @@ theorem http1_over_pipe
     constructor; · exact hal.atI
     constructor; · exact hal.mono
     constructor; · exact hal.pass
+    constructor; · exact fun i hi owner rejected => hal.stays i hi ⟨owner, rejected⟩
     constructor; · exact fun j hj => hsteps j hj
     constructor; · exact fun j hj hk sp hsp => (hE e).dreads _ (mem_nth _ _ _ hj) hk sp hsp
     · exact fun j hj hk sp hsp => (hE e).wreads _ (mem_nth _ _ _ hj) hk sp hsp

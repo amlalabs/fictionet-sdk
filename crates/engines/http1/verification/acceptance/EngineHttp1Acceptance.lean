@@ -266,6 +266,76 @@ private theorem load_request_head :
       readback := readback
     }⟩
 
+/-! ## Refused lower intake -/
+
+/-- With a request head held, the public intake returns a second event intact. -/
+theorem intake_refusal_witness :
+    ∃ (fresh : FixtureEngine) (held : Held Unit)
+      (returned : fictionet_interface_byte_stream.Event Unit) (after : FixtureEngine),
+      Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize
+        aRU aMU cBU hHU kKU fixtureClock cfg true () () = ok (some fresh) ∧
+      rules.Http1.receive_stream aRU aMU cBU hHU kKU fixtureClock fresh
+        (.Data Http1AcceptanceInlineHead.headOctets) = ok { fresh with segment := some held } ∧
+      let blocked := { fresh with segment := some held }
+      let offered := fictionet_interface_byte_stream.Event.Data Http1AcceptanceInlineHead.headOctets
+      Http1.take_below aRU aMU cBU hHU kKU fixtureClock blocked 1#u64 offered =
+        ok (.Err returned, after) ∧
+      returned = offered ∧ after = blocked ∧ after.now = blocked.now := by
+  obtain ⟨fresh, held, _, _, _, _, loaded⟩ := load_request_head
+  let blocked := { fresh with segment := some held }
+  let offered := fictionet_interface_byte_stream.Event.Data Http1AcceptanceInlineHead.headOctets
+  have refused : Http1.take_below aRU aMU cBU hHU kKU fixtureClock blocked 1#u64 offered =
+      ok (.Err offered, blocked) := by
+    rw [Http1.take_below, Http1EngineRuns.room_below_eq]
+    simp [blocked]
+  exact ⟨fresh, held, offered, blocked, loaded.newCall, loaded.load, refused,
+    (Http1EnginePorts.intake_refusal aRU aMU cBU hHU kKU fixtureClock blocked blocked 1#u64).1
+      offered offered refused⟩
+
+/-- The lower intake returns the item but changes who holds the buffer. -/
+private def mutTakeBelow {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
+    (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
+    (cB : core.clone.Clone B) (hH : fields.Head H)
+    (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
+    (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (now : fictionet_core.Time) (event : fictionet_interface_byte_stream.Event B) :
+    Result (core.result.Result Unit (fictionet_interface_byte_stream.Event B) ×
+      Http1 B H K C HEAD LINES PENDING USER WIRE) := do
+  let (answer, after) ← Http1.take_below aR aM cB hH kK cC s now event
+  match answer with
+  | .Err returned => ok (.Err returned, { after with handed := !after.handed })
+  | .Ok () => ok (.Ok (), after)
+
+/-- The refusal contract with its lower intake replaced by the mutant is false. -/
+theorem intake_refusal_mutant_refuted :
+    ¬ (∀ {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
+      (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
+      (cB : core.clone.Clone B) (hH : fields.Head H)
+      (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
+      (s next : Http1 B H K C HEAD LINES PENDING USER WIRE) (now : fictionet_core.Time),
+      (∀ ev returned, mutTakeBelow aR aM cB hH kK cC s now ev = ok (.Err returned, next) →
+        returned = ev ∧ next = s ∧ next.now = s.now) ∧
+      (∀ cmd returned, Http1.take_above aR aM cB hH kK cC s now cmd = ok (.Err returned, next) →
+        next = s ∧ next.now = s.now ∧
+        (returned = .Busy cmd ∨ ∃ needed, returned = .Room cmd needed))) := by
+  intro claim
+  obtain ⟨fresh, held, returned, priorAfter, _, _, refused, sameItem, sameState, _⟩ :=
+    intake_refusal_witness
+  subst returned
+  subst priorAfter
+  let blocked := { fresh with segment := some held }
+  let after := { blocked with handed := !blocked.handed }
+  let offered := fictionet_interface_byte_stream.Event.Data Http1AcceptanceInlineHead.headOctets
+  have mutated : mutTakeBelow aRU aMU cBU hHU kKU fixtureClock blocked 1#u64 offered =
+      ok (.Err offered, after) := by
+    have run : Http1.take_below aRU aMU cBU hHU kKU fixtureClock blocked 1#u64 offered =
+        ok (.Err offered, blocked) := refused
+    simp [mutTakeBelow, run, after]
+  have unchanged := ((claim aRU aMU cBU hHU kKU fixtureClock blocked after 1#u64).1
+    offered offered mutated).2.1
+  have handed : (!blocked.handed) = blocked.handed := congrArg (·.handed) unchanged
+  exact (Bool.not_eq_self _).mp handed
+
 private theorem room_for_head (s : FixtureEngine) (needsUser needsWire : Usize)
     (userLen : s.user.len = 0#usize) (wireLen : s.wire.len = 0#usize)
     (userFits : needsUser ≤ 6#usize) (wireFits : needsWire ≤ 6#usize) :

@@ -70,13 +70,13 @@ def RunStep (st : Nat → Http1 B H K C HEAD LINES PENDING USER WIRE) (kind : Na
   match kind i with
   | 0 => rules.Http1.time aR aM cB hH kK cC (st i) (now i) = ok (st (i + 1))
   | 1 => rules.Http1.room_below aR aM cB hH kK cC (st i) = ok true ∧
-         rules.Http1.take_below aR aM cB hH kK cC (st i) (ev i) = ok (st (i + 1))
+         rules.Http1.receive_stream aR aM cB hH kK cC (st i) (ev i) = ok (st (i + 1))
   | 2 => rules.Http1.advance aR aM cB hH kK cC (st i) = ok (did i, st (i + 1))
   | 3 => rules.Http1.takes_command aR aM cB hH kK cC (st i) = ok true ∧
          rules.Http1.command aR aM cB hH kK cC (st i) (cmd i) = ok (st (i + 1))
-  | 4 => Http1.event aR aM cB hH kK cC (st i)
+  | 4 => Http1.give_above aR aM cB hH kK cC (st i)
            = ok (up i, st (i + 1))
-  | _ => Http1.stream_command aR aM cB hH kK cC (st i)
+  | _ => Http1.give_below aR aM cB hH kK cC (st i)
            = ok (down i, st (i + 1))
 
 /-- An event of the application queue read as the rule's events about `m`. -/

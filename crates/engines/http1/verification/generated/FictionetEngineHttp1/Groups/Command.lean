@@ -56,4 +56,12 @@ inductive Command (B : Type _) (H : Type _) where
 | Processed : Std.U64 → Command B H
 | Close : Command B H
 
+/-- [fictionet_engine_http1::CommandRefused]
+    Source: 'crates/engines/http1/src/lib.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive CommandRefused (B : Type _) (H : Type _) where
+| Busy : Command B H → CommandRefused B H
+| Room : Command B H → Std.Usize → CommandRefused B H
+
 end fictionet_engine_http1

@@ -305,7 +305,7 @@ impl Endpoint {
     }
 
     fn pull_app(&mut self) {
-        while let Some(event) = self.engine.event() {
+        while let Some(event) = self.engine.give_above() {
             match event {
                 Event::RequestHead { .. } => {
                     let head = *self.engine.request();
@@ -342,7 +342,7 @@ impl Endpoint {
     fn down(&mut self) {
         let mut remaining = STREAM_N;
         while remaining > 0 && self.stream.command_room() {
-            let Some(command) = self.engine.stream_command() else {
+            let Some(command) = self.engine.give_below() else {
                 break;
             };
             self.stream.take(command).expect("the stream takes it");
@@ -355,7 +355,7 @@ impl Endpoint {
             let Some(command) = self.pending.pop_front() else {
                 break;
             };
-            self.engine.take_command(now, command);
+            assert!(self.engine.take_above(now, command).is_ok());
         }
         self.engine.step(now);
 
@@ -365,7 +365,7 @@ impl Endpoint {
             let Some(event) = self.stream.give() else {
                 break;
             };
-            self.engine.take_event(now, event);
+            assert!(self.engine.take_below(now, event).is_ok());
         }
         self.engine.step(now);
         self.pull_app();

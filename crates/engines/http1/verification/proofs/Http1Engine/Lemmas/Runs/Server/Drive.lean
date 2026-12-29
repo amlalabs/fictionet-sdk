@@ -154,7 +154,7 @@ theorem server_take_below_step {ch : Choices} {config : Config}
     {ctx : ServerCtx ch config HEAD LINES}
     {s s' : Http1 B H K C HEAD LINES PENDING USER WIRE} {log : List ServerEvent}
     (hI : ServerInv ctx s log) (ev : fictionet_interface_byte_stream.Event B)
-    (h : rules.Http1.take_below aR aM cB hH kK cC s ev = ok s') :
+    (h : rules.Http1.receive_stream aR aM cB hH kK cC s ev = ok s') :
     ServerInv ctx s' log := by
   cases http1_take_below_effect aR aM cB hH kK cC s s' ev h with
   | sameCore sc _ => exact hI.of_sameCore_below sc
@@ -187,7 +187,7 @@ theorem server_give_down_step {ch : Choices} {config : Config}
     (hI : ServerInv ctx s log)
     {r : Option (fictionet_interface_byte_stream.Command B) ×
       Http1 B H K C HEAD LINES PENDING USER WIRE}
-    (h : Http1.stream_command aR aM cB hH kK cC s = ok r) :
+    (h : Http1.give_below aR aM cB hH kK cC s = ok r) :
     ServerInv ctx r.2 log :=
   hI.of_sameCore (http1_give_down_core aR aM cB hH kK cC s h).1
 
@@ -197,7 +197,7 @@ theorem server_pull_step {ch : Choices} {config : Config}
     (hI : ServerInv ctx s log)
     {r : Option (Event B) ×
       Http1 B H K C HEAD LINES PENDING USER WIRE}
-    (h : Http1.event aR aM cB hH kK cC s = ok r) :
+    (h : Http1.give_above aR aM cB hH kK cC s = ok r) :
     ServerInv ctx r.2 log :=
   hI.of_sameCore (http1_pull_core aR aM cB hH kK cC s h)
 

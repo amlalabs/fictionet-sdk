@@ -6,7 +6,7 @@ public import FictionetEngineHttp1.Groups.Error
 public import FictionetEngineHttp1.Groups.connection_Rules_content_failed
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Refusal
+public import FictionetEngineHttp1.Groups.Event
 public import FictionetEngineHttp1.Groups.ReceiveBoundary
 public import FictionetEngineHttp1.Groups.Read
 public import FictionetEngineHttp1.Groups.ConnectionStatus

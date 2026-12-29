@@ -176,6 +176,19 @@ pub enum Refusal {
     Closed,
 }
 
+/// A command and why the upper port could not accept it.
+pub enum CommandRefused<B, H> {
+    /// The engine has no room for another command.
+    Busy(Command<B, H>),
+    /// The supplied buffer is too small.
+    Room {
+        /// The original command and its buffer.
+        command: Command<B, H>,
+        /// The number of octets needed.
+        needed: usize,
+    },
+}
+
 /// What the application gets (`UserOut`). A head is read through the
 /// engine (`request`, `response`, `field`, `octets`) after its event is
 /// pulled and before the next step.
@@ -824,19 +837,43 @@ impl<
     /// so the stream keeps what follows while parsing or the application's
     /// output is blocked. Brings the engine to `now` and does everything
     /// the event enables.
-    pub fn take_event(&mut self, now: Time, event: StreamEvent<B>) {
+    ///
+    /// # Errors
+    /// Returns the event untouched if the lower port has no room.
+    pub fn take_below(&mut self, now: Time, event: StreamEvent<B>) -> Result<(), StreamEvent<B>> {
+        if !self.room_below() {
+            return Err(event);
+        }
         self.time(now);
-        self.take_below(event);
+        self.receive_stream(event);
         self.settle();
+        Ok(())
     }
 
     /// From above: one of the application's commands, taken only while
     /// `room_above`, so the queues have room for everything it can cause.
     /// Brings the engine to `now`; what the command enables is done by the
     /// next `step`.
-    pub fn take_command(&mut self, now: Time, command: Command<B, H>) {
+    ///
+    /// # Errors
+    /// Returns the command untouched if the upper port has no room or its
+    /// output buffer is too small. The buffer's readable slice is used to
+    /// measure its capacity. The encoder writes into the mutable slice of
+    /// that same buffer after intake.
+    pub fn take_above(
+        &mut self,
+        now: Time,
+        command: Command<B, H>,
+    ) -> Result<(), CommandRefused<B, H>> {
+        if !self.room_above() {
+            return Err(CommandRefused::Busy(command));
+        }
+        if let Some(needed) = self.short_room(&command) {
+            return Err(CommandRefused::Room { command, needed });
+        }
         self.time(now);
         self.command(command);
+        Ok(())
     }
 
     /// Brings the engine to `now` and does everything that is enabled and
@@ -847,7 +884,7 @@ impl<
     }
 
     /// Upward: the application's next event, oldest first (`drainUser`).
-    pub fn event(&mut self) -> Option<Event<B>> {
+    pub fn give_above(&mut self) -> Option<Event<B>> {
         let Some(event) = self.user.pop() else {
             return None;
         };
@@ -868,7 +905,7 @@ impl<
     /// Downward: what the stream is asked to do next (`drainTransport`, as
     /// octets). Queued writes and controls in order, transferring one owner
     /// per call.
-    pub fn stream_command(&mut self) -> Option<StreamCommand<B>> {
+    pub fn give_below(&mut self) -> Option<StreamCommand<B>> {
         self.give_down()
     }
 }

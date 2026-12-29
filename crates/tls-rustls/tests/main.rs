@@ -1261,10 +1261,10 @@ fn step_http_over_tls(
         let Some(event) = tls.give_event() else {
             break;
         };
-        engine.take_event(now, event);
+        assert!(engine.take_below(now, event).is_ok());
     }
     let _ = engine.step(now);
-    while let Some(ev) = engine.event() {
+    while let Some(ev) = engine.give_above() {
         if let HttpEvent::EndMessage { number, .. } = ev {
             *responses_sent += 1;
             let body: &[u8] = if *responses_sent == 1 {
@@ -1298,7 +1298,7 @@ fn step_http_over_tls(
                 if !engine.room_above() {
                     break;
                 }
-                engine.take_command(now, command);
+                assert!(engine.take_above(now, command).is_ok());
             }
             let _ = engine.step(now);
         }
@@ -1309,7 +1309,7 @@ fn step_http_over_tls(
 /// The engine's stream commands into the server while it has room.
 fn engine_down(engine: &mut TestHttp1, tls: &mut TlsServer<Vec<u8>, VecMake>) {
     while tls.command_room() {
-        let Some(command) = engine.stream_command() else {
+        let Some(command) = engine.give_below() else {
             break;
         };
         assert!(tls.take_command(command).is_ok(), "room for any command");

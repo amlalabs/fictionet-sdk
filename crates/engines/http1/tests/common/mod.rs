@@ -54,7 +54,7 @@ pub struct Parts {
 }
 
 impl Parts {
-    fn new(words: &[&[u8]], fields: &[(&[u8], &[u8])]) -> (Self, Vec<Span>) {
+    pub fn new(words: &[&[u8]], fields: &[(&[u8], &[u8])]) -> (Self, Vec<Span>) {
         let mut octets = Vec::new();
         let mut spans = Vec::new();
         for word in words {
@@ -220,7 +220,7 @@ pub fn command(engine: &mut Engine, now: u64, pending: &mut VecDeque<Cmd>) {
         let Some(command) = pending.pop_front() else {
             break;
         };
-        engine.take_command(Time(now), command);
+        assert!(engine.take_above(Time(now), command).is_ok());
     }
     engine.step(Time(now));
 }
@@ -236,7 +236,7 @@ pub struct Seen {
 
 /// Pulls every event `engine` has for its application.
 pub fn pull(engine: &mut Engine, seen: &mut Seen) {
-    while let Some(event) = engine.event() {
+    while let Some(event) = engine.give_above() {
         match event {
             Event::RequestHead { .. } => {
                 let head = *engine.request();

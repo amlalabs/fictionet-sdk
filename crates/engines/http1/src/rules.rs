@@ -53,6 +53,21 @@ const fn empty_body(kind: BodyKind) -> bool {
     }
 }
 
+/// Whether a final response closes the connection (RFC 9112 6.1 and 9.3).
+const fn closes_response(
+    exchange: Info,
+    facts: Facts,
+    kind: BodyKind,
+    version: Version,
+    drain: bool,
+) -> bool {
+    exchange.close
+        || matches!((drain, exchange.received), (false, false))
+        || facts.connection.close
+        || matches!(kind, BodyKind::UntilClose)
+        || matches!((facts.coded, version.minor), (true, 0))
+}
+
 /// What a server reads after a request (`afterRequest`): nothing more once
 /// the connection closes after it, nothing until the answer to a CONNECT,
 /// otherwise the next request.
@@ -179,6 +194,32 @@ fn write_fields<H: Head, K: proto::Knowledge, const LINES: usize>(
         i += 1;
     }
     ok
+}
+
+/// Octets occupied by the encoded fields and the terminating empty line.
+fn fields_room(head: &impl Head, lines: usize) -> Option<usize> {
+    let count = head.fields();
+    if count > lines {
+        return None;
+    }
+    let octets = head.octets();
+    let mut length = Some(b"\r\n".len());
+    let mut i = 0;
+    while length.is_some() && i < count {
+        length = match (length, head.field(i)) {
+            (Some(length), Some(field)) => {
+                let name = part(octets, field.name.start, field.name.end);
+                let value = part(octets, field.value.start, field.value.end);
+                let lengths = length
+                    .saturating_add(name.len())
+                    .saturating_add(value.len());
+                lengths.checked_add(b": \r\n".len())
+            }
+            _ => None,
+        };
+        i += 1;
+    }
+    length
 }
 
 /// `a + b`, or nothing past the last clock value.
@@ -766,7 +807,7 @@ impl<
 
     /// Keeps what the stream gave; the rules run from `advance`. Notices
     /// about the stream's own storage and shutdown change nothing here.
-    pub(crate) fn take_below(&mut self, event: StreamEvent<B>) {
+    pub(crate) fn receive_stream(&mut self, event: StreamEvent<B>) {
         match event {
             StreamEvent::Data { span } => {
                 if self.segment.is_some()
@@ -1634,6 +1675,75 @@ impl<
 
     // ---- From above ----
 
+    /// Whether an outgoing command needs a larger buffer before it can run.
+    pub(crate) fn short_room(&self, command: &Command<B, H>) -> Option<usize> {
+        if !self.connection.live {
+            return None;
+        }
+        let (room, prefix, head, lines) = match command {
+            Command::Request {
+                head,
+                method,
+                target,
+                room,
+                ..
+            } => {
+                let octets = head.octets();
+                let method = part(octets, method.start, method.end);
+                let target = part(octets, target.start, target.end);
+                let prefix = b"  HTTP/1.1\r\n"
+                    .len()
+                    .saturating_add(method.len())
+                    .saturating_add(target.len());
+                (room, prefix, head, LINES)
+            }
+            Command::Response {
+                head,
+                status,
+                reason,
+                room,
+                kind,
+                version,
+                drain,
+                ..
+            } => {
+                let octets = head.octets();
+                let reason = part(octets, reason.start, reason.end);
+                let facts = facts_of(head);
+                let extra = match self.rules.oldest() {
+                    Some(exchange)
+                        if *status >= 200
+                            && !(matches!(exchange.asked, Asked::Connect) && *status <= 299)
+                            && !facts.connection.close
+                            && closes_response(exchange, facts, *kind, *version, *drain) =>
+                    {
+                        b"Connection: close\r\n".len()
+                    }
+                    _ => 0,
+                };
+                let lines = LINES.saturating_sub(usize::from(extra != 0));
+                let prefix = b"HTTP/1.1 000 \r\n"
+                    .len()
+                    .saturating_add(reason.len())
+                    .saturating_add(extra);
+                (room, prefix, head, lines)
+            }
+            Command::FinishWith { trailers, room } => (room, b"0\r\n".len(), trailers, LINES),
+            _ => return None,
+        };
+        let Some(fields) = fields_room(head, lines) else {
+            return None;
+        };
+        let Some(needed) = prefix.checked_add(fields) else {
+            return None;
+        };
+        if room.as_ref().len() < needed {
+            Some(needed)
+        } else {
+            None
+        }
+    }
+
     /// Carries out a command, or queues why not.
     pub(crate) fn command(&mut self, command: Command<B, H>) {
         if !self.connection.live {
@@ -2005,14 +2115,7 @@ impl<
         {
             return false;
         }
-        let early = matches!((drain, exchange.received), (false, false));
-        // `closesResponse`, with RFC 9112 6.1 for an HTTP/1.0 response
-        // that has Transfer-Encoding.
-        let cl = exchange.close
-            || early
-            || facts.connection.close
-            || matches!(kind, BodyKind::UntilClose)
-            || matches!((facts.coded, response.version.minor), (true, 0));
+        let cl = closes_response(exchange, facts, kind, response.version, drain);
         if !self.rules.final_allowed(cl) {
             return false;
         }
@@ -2550,23 +2653,23 @@ impl<
         }
     }
 
-    /// Whether `take_event` may be called now: the owned segment slot is
+    /// Whether `take_below` may be called now: the owned segment slot is
     /// free.
     pub const fn room_below(&self) -> bool {
         !self.handed & self.segment.is_none()
     }
 
-    /// Whether `take_command` may be called now.
+    /// Whether `take_above` may be called now.
     pub const fn room_above(&self) -> bool {
         self.takes_command()
     }
 
-    /// Whether `event` gives the application an event now.
+    /// Whether `give_above` gives the application an event now.
     pub const fn holds_up(&self) -> bool {
         !self.user.is_empty()
     }
 
-    /// Whether `stream_command` gives the stream a command now.
+    /// Whether `give_below` gives the stream a command now.
     pub const fn holds_down(&self) -> bool {
         self.front.is_some()
     }

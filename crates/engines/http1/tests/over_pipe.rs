@@ -52,10 +52,10 @@ impl Side {
             if let StreamEvent::Data { span } = &event {
                 taken += span.bytes().len();
             }
-            self.engine.take_event(Time(now), event);
+            assert!(self.engine.take_below(Time(now), event).is_ok());
         }
         self.over
-            .down(pipe, Time(now), &mut || self.engine.stream_command());
+            .down(pipe, Time(now), &mut || self.engine.give_below());
         pull(&mut self.engine, &mut self.seen);
         if self.engine.wake().is_some_and(|due| due.0 <= now) {
             self.engine.step(Time(now));
@@ -131,4 +131,135 @@ fn pieces_smaller_than_a_message() {
     assert_eq!(server.seen.requests, vec![(b"GET".to_vec(), b"/".to_vec())]);
     assert_eq!(client.seen.content, BODY);
     assert_eq!(client.seen.ends, 1);
+}
+
+#[test]
+fn a_valid_request_with_short_room_is_retryable() {
+    use fictionet_engine_http1::{Command, CommandRefused};
+    use std::rc::Rc;
+
+    for spare in [0, 1] {
+        let mut config = common::config();
+        config.idle_timeout = Some(50);
+        let mut client = Engine::new(
+            config,
+            false,
+            common::Knowledge,
+            fictionet_engine_http1::NoClock,
+        )
+        .expect("the configuration fits");
+        let mut request = get();
+        let Command::Request { room, .. } = &mut request else {
+            panic!("expected a request");
+        };
+        let original = Rc::from([0xa5u8; 1]);
+        *room = Buf(Rc::clone(&original));
+        let wake = client.wake();
+        assert!(client.room_above());
+        let Err(CommandRefused::Room {
+            mut command,
+            needed,
+        }) = client.take_above(Time(100), request)
+        else {
+            panic!("a valid request needs a larger buffer");
+        };
+        assert_eq!(client.wake(), wake);
+        assert!(client.give_above().is_none());
+        assert!(client.give_below().is_none());
+        let Command::Request { room, .. } = &mut command else {
+            panic!("expected the original request");
+        };
+        assert!(Rc::ptr_eq(&room.0, &original));
+        assert_eq!(room.0.as_ref(), &[0xa5]);
+        *room = Buf(Rc::from(vec![0; needed + spare]));
+        assert!(client.take_above(Time(1), command).is_ok());
+        let Some(fictionet_interface_byte_stream::Command::Write { span }) = client.give_below()
+        else {
+            panic!("expected the encoded request");
+        };
+        assert_eq!(span.len(), needed);
+        assert!(span.bytes().starts_with(b"GET / HTTP/1.1\r\n"));
+        assert_eq!(client.wake(), Some(Time(51)));
+    }
+}
+
+#[test]
+fn a_response_and_its_trailers_report_the_exact_room() {
+    use common::Parts;
+    use fictionet_codec::parse::Span;
+    use fictionet_core::byte_stream::octets::Octets;
+    use fictionet_engine_http1::{Command, CommandRefused, ResponseContext};
+    use fictionet_interface_byte_stream::Command as StreamCommand;
+    use fictionet_proto_http1::http1::{BodyKind, Version};
+    use std::rc::Rc;
+
+    let mut server = engine(true);
+    let request = b"GET / HTTP/1.1\r\nHost: example.test\r\nConnection: close\r\n\r\n";
+    let data = StreamEvent::Data {
+        span: Octets::new(Buf(Rc::from(&request[..]))),
+    };
+    assert!(server.take_below(Time(1), data).is_ok());
+    while server.give_above().is_some() {}
+    let _ = server.step(Time(1));
+    while server.give_above().is_some() {}
+
+    let (head, spans) = Parts::new(&[b"OK"], &[(b"Transfer-Encoding", b"chunked")]);
+    let response = Command::Response {
+        head,
+        context: ResponseContext {
+            get_length: None,
+            upgrade_acceptable: Span { start: 0, end: 0 },
+            client_needs_downgrade: false,
+        },
+        version: Version::HTTP_11,
+        status: 200,
+        reason: spans[0],
+        room: Buf(Rc::from([])),
+        kind: BodyKind::Chunked,
+        drain: true,
+    };
+    let Err(CommandRefused::Room {
+        mut command,
+        needed,
+    }) = server.take_above(Time(2), response)
+    else {
+        panic!("response should ask for more room");
+    };
+    let response_wire =
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n";
+    assert_eq!(needed, response_wire.len());
+    assert!(server.give_below().is_none());
+    let Command::Response { room, .. } = &mut command else {
+        panic!("expected the original response");
+    };
+    *room = Buf(Rc::from(vec![0; needed]));
+    assert!(server.take_above(Time(2), command).is_ok());
+    assert!(
+        matches!(server.give_below(), Some(StreamCommand::Write { span })
+        if span.bytes() == response_wire)
+    );
+
+    let (trailers, _) = Parts::new(&[], &[]);
+    let finish = Command::FinishWith {
+        trailers,
+        room: Buf(Rc::from([0; 4])),
+    };
+    let Err(CommandRefused::Room {
+        mut command,
+        needed,
+    }) = server.take_above(Time(3), finish)
+    else {
+        panic!("final chunk should ask for more room");
+    };
+    assert_eq!(needed, 5);
+    assert!(server.give_below().is_none());
+    let Command::FinishWith { room, .. } = &mut command else {
+        panic!("expected the original final chunk");
+    };
+    *room = Buf(Rc::from(vec![0; needed]));
+    assert!(server.take_above(Time(3), command).is_ok());
+    assert!(
+        matches!(server.give_below(), Some(StreamCommand::Write { span })
+        if span.bytes() == b"0\r\n\r\n")
+    );
 }

@@ -1280,3 +1280,53 @@ fn known_accepts_repeated_standard_list_headers_and_rejects_singletons() {
         ("Host", "b.test"),
     ]));
 }
+
+#[test]
+fn short_room_is_retryable_for_heads_and_trailers() {
+    let mut encoder = Encoder::<_, 8>::new(Application, LIMITS);
+    let mut room = [0u8; 256];
+    let context = || SendContext::Response(response_context());
+    encoder
+        .status_line(&mut room, Version::HTTP_11, 200, b"")
+        .expect("a status line");
+    encoder
+        .field(&mut room, b"Transfer-Encoding", b"chunked")
+        .expect("a field");
+    encoder
+        .field(&mut room, b"Trailer", b"Checksum")
+        .expect("a field");
+
+    let head = b"HTTP/1.1 200 \r\nTransfer-Encoding: chunked\r\nTrailer: Checksum\r\n\r\n";
+    let mut wrong = Vec::new();
+    for size in 0..head.len() {
+        let before = room;
+        let result = encoder.head(&mut room[..size], context(), BodyKind::Chunked);
+        if !matches!(result, Err(Refused::Room)) {
+            wrong.push(("head", size, result));
+        }
+        assert_eq!(room, before);
+    }
+    let length = encoder
+        .head(&mut room, context(), BodyKind::Chunked)
+        .expect("the same head in sufficient room");
+    assert_eq!(&room[..length], head);
+
+    encoder.last_chunk(&mut room).expect("the last chunk");
+    encoder
+        .field(&mut room, b"Checksum", b"abc")
+        .expect("a trailer");
+    let trailers = b"0\r\nChecksum: abc\r\n\r\n";
+    for size in 0..trailers.len() {
+        let before = room;
+        let result = encoder.finish(&mut room[..size]);
+        if !matches!(result, Err(Refused::Room)) {
+            wrong.push(("trailers", size, result));
+        }
+        assert_eq!(room, before);
+    }
+    let length = encoder
+        .finish(&mut room)
+        .expect("the same trailers in sufficient room");
+    assert_eq!(&room[..length], trailers);
+    assert!(wrong.is_empty(), "short room reported as {wrong:?}");
+}

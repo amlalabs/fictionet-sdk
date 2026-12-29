@@ -146,7 +146,7 @@ def StepBelow (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (k : Nat)
   match k with
   | 0 => rules.Http1.time aR aM cB hH kK cC s x.now = ok s'
   | 1 => rules.Http1.room_below aR aM cB hH kK cC s = ok true ∧
-         rules.Http1.take_below aR aM cB hH kK cC s x.ev = ok s'
+         rules.Http1.receive_stream aR aM cB hH kK cC s x.ev = ok s'
   | 2 => rules.Http1.advance aR aM cB hH kK cC s = ok (x.did, s')
   | _ => False
 

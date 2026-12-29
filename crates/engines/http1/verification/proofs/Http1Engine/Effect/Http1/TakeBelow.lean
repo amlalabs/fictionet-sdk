@@ -1,10 +1,10 @@
 module
 public import Http1Engine.Effect.Http1.Shared
 public import Http1Engine.Effect.Core.Octets
-import all FictionetEngineHttp1.Groups.rules_Http1_take_below
+import all FictionetEngineHttp1.Groups.rules_Http1_receive_stream
 @[expose] public section
 
-/-! # Effect lemma for `rules.Http1.take_below` -/
+/-! # Effect lemma for `rules.Http1.receive_stream` -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
 open Http1EngineLengthBody (ok_eq_ok olen octets_len)
@@ -18,7 +18,7 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
   (cB : core.clone.Clone B) (hH : fields.Head H)
   (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
 
-/-- Exact run relation of `rules.Http1.take_below`. -/
+/-- Exact run relation of `rules.Http1.receive_stream`. -/
 inductive TakeBelowRun (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (ev : fictionet_interface_byte_stream.Event B) : Prop where
   | dataOverrun (span : fictionet_core.byte_stream.octets.Octets B)
@@ -49,12 +49,12 @@ inductive TakeBelowRun (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
   | writeFinished (hev : ev = .WriteFinished) (hs' : s' = s)
   | closed (hev : ev = .Closed) (hs' : s' = s)
 
-/-- Two-way effect lemma for `rules.Http1.take_below`. -/
+/-- Two-way effect lemma for `rules.Http1.receive_stream`. -/
 theorem http1_take_below_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (ev : fictionet_interface_byte_stream.Event B) :
-    rules.Http1.take_below aR aM cB hH kK cC s ev = ok s' ↔
+    rules.Http1.receive_stream aR aM cB hH kK cC s ev = ok s' ↔
       TakeBelowRun aR s s' ev := by
-  unfold rules.Http1.take_below
+  unfold rules.Http1.receive_stream
   constructor
   · intro h
     cases ev with
@@ -107,13 +107,13 @@ theorem take_below_data (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (hbacking : fictionet_core.byte_stream.octets.Octets.backing_len aR span = ok backing)
     (fits : ((core.option.Option.is_some s.segment || decide (len > s.config.stream_segment)) ||
       decide (backing > s.config.stream_backing)) = false) :
-    ∃ held, rules.Http1.take_below aR aM cB hH kK cC s (.Data span) =
+    ∃ held, rules.Http1.receive_stream aR aM cB hH kK cC s (.Data span) =
       ok { s with segment := some held } ∧ held.bytes = span ∧ held.«at» = 0#usize := by
-  unfold rules.Http1.take_below
+  unfold rules.Http1.receive_stream
   simp only [hlen, bind_ok, hbacking, fits, Bool.false_eq_true, ↓reduceIte]
   exact ⟨_, rfl, rfl, rfl⟩
 
-/-- Postcondition of `rules.Http1.take_below`. -/
+/-- Postcondition of `rules.Http1.receive_stream`. -/
 inductive TakeBelowOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) : Prop where
   | sameCore (h : SameCore { s with below := s'.below } s') (hu : s'.user = s.user)
   | loaded (held : Held B)
@@ -122,7 +122,7 @@ inductive TakeBelowOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) :
 
 theorem http1_take_below_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (ev : fictionet_interface_byte_stream.Event B)
-    (h : rules.Http1.take_below aR aM cB hH kK cC s ev = ok s') :
+    (h : rules.Http1.receive_stream aR aM cB hH kK cC s ev = ok s') :
     TakeBelowOutcome s s' := by
   cases (http1_take_below_iff aR aM cB hH kK cC s s' ev).mp h with
   | dataLoaded span _ len _ hlen _ hok held hbytes _ hs' =>

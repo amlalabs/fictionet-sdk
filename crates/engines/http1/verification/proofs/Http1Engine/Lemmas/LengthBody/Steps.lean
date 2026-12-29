@@ -40,7 +40,7 @@ theorem time_step (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (now : fictio
 theorem take_below_step (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (ev : fictionet_interface_byte_stream.Event B) (g : Good s)
     (room : rules.Http1.room_below aR aM cB hH kK cC s = ok true) :
-    Ok (rules.Http1.take_below aR aM cB hH kK cC s ev) (Keeps s) := fun s' h => by
+    Ok (rules.Http1.receive_stream aR aM cB hH kK cC s ev) (Keeps s) := fun s' h => by
   have hseg : s.segment = none := by
     rw [room_below_eq, ok_eq_ok] at room
     cases hh : s.handed <;> cases hs : s.segment <;> simp_all
@@ -67,14 +67,14 @@ theorem take_below_step (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     exact ⟨left, hstate, hsum, fun sp hsp => by simp [hca] at hsp⟩
 
 theorem give_down_step (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (g : Good s) :
-    Ok (Http1.stream_command aR aM cB hH kK cC s)
+    Ok (Http1.give_below aR aM cB hH kK cC s)
       fun r => Keeps s r.2 := fun r h => by
   obtain ⟨sc, hu⟩ := http1_give_down_core aR aM cB hH kK cC s h
   exact Keeps.of_same g sc.carry sc.segment sc.decoder sc.reading sc.read
     (by rw [sc.connection]) hu
 
 theorem pull_step (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (g : Good s) :
-    Ok (Http1.event aR aM cB hH kK cC s)
+    Ok (Http1.give_above aR aM cB hH kK cC s)
       fun r => Good r.2 ∧ ∀ m n e, Reads m n e s → Reads m n e r.2 := fun r h => by
   have sc := http1_pull_core aR aM cB hH kK cC s h
   exact ⟨g.frame sc.carry sc.segment sc.read,

@@ -45,12 +45,12 @@ def RS (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice 
   match k with
   | 0 => rules.Http1.time aR aM cB hH kK cC s x.now = ok s'
   | 1 => rules.Http1.room_below aR aM cB hH kK cC s = ok true ∧
-         rules.Http1.take_below aR aM cB hH kK cC s x.ev = ok s'
+         rules.Http1.receive_stream aR aM cB hH kK cC s x.ev = ok s'
   | 2 => rules.Http1.advance aR aM cB hH kK cC s = ok (x.did, s')
   | 3 => rules.Http1.takes_command aR aM cB hH kK cC s = ok true ∧
          rules.Http1.command aR aM cB hH kK cC s x.cmd = ok s'
-  | 4 => Http1.event aR aM cB hH kK cC s = ok (x.up, s')
-  | _ => Http1.stream_command aR aM cB hH kK cC s = ok (x.down, s')
+  | 4 => Http1.give_above aR aM cB hH kK cC s = ok (x.up, s')
+  | _ => Http1.give_below aR aM cB hH kK cC s = ok (x.down, s')
 
 /-- The octets of a `Data` event. -/
 def dataOct (aR : core.convert.AsRef B (Slice U8)) (ev : fictionet_interface_byte_stream.Event B) :
@@ -204,10 +204,9 @@ structure FedRunPost
 event is taken once and nothing is given down. -/
 theorem fed_run (u u₁ : Http1 B H K C HEAD LINES PENDING USER WIRE) (now : fictionet_core.Time)
     (ev : fictionet_interface_byte_stream.Event B)
-    (room : rules.Http1.room_below aR aM cB hH kK cC u = ok true)
-    (taken : Http1.take_event aR aM cB hH kK cC u now ev = ok u₁) :
+    (taken : Http1.take_below aR aM cB hH kK cC u now ev = ok (.Ok (), u₁)) :
     ∃ l, FedRunPost aR aM cB hH kK cC u u₁ ev l := by
-  obtain ⟨d, hp⟩ := one_step aR aM cB hH kK cC u u₁ now ev room taken
+  obtain ⟨d, hp⟩ := one_step aR aM cB hH kK cC u u₁ now ev taken
   let pay : Nat → Pay B H := fun i =>
     { now := d.tm i, ev := d.evs i, cmd := .Close, did := d.did i, up := none, down := none }
   have hk : ∀ i < d.len, d.kind i ≤ 2 := by
@@ -255,14 +254,28 @@ theorem fed_run (u u₁ : Http1 B H K C HEAD LINES PENDING USER WIRE) (now : fic
     show d.kind i ≠ 5
     omega
 
-/-- A caller feeds the optional event once. When no event is returned
-the engine state is unchanged. -/
+/-- The ordered octets of an event waiting at the lower port. -/
+def pendingOct (ev : Option (fictionet_interface_byte_stream.Event B)) : List U8 :=
+  ev.elim [] (dataOct aR)
+
+/-- The caller can read the bytes of a pending data event. -/
+def PendingReads (ev : Option (fictionet_interface_byte_stream.Event B)) : Prop :=
+  ∀ sp, ev = some (.Data sp) →
+    ∃ s, fictionet_core.byte_stream.octets.Octets.bytes aR sp = ok s
+
+/-- Taking an event consumes it. Refusing it leaves the state and item in place. -/
+def Delivery (u u' : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (t : fictionet_core.Time) (ev : fictionet_interface_byte_stream.Event B)
+    (pending : Option (fictionet_interface_byte_stream.Event B)) : Prop :=
+  (Http1.take_below aR aM cB hH kK cC u t ev = ok (.Ok (), u') ∧ pending = none) ∨
+  (Http1.take_below aR aM cB hH kK cC u t ev = ok (.Err ev, u) ∧ u' = u ∧ pending = some ev)
+
+/-- One read or retry offers at most one event. -/
 def Feed (u u' : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (t : fictionet_core.Time) (ev : Option (fictionet_interface_byte_stream.Event B)) : Prop :=
+    (t : fictionet_core.Time) (ev pending : Option (fictionet_interface_byte_stream.Event B)) : Prop :=
   match ev with
-  | none => u' = u
-  | some x => rules.Http1.room_below aR aM cB hH kK cC u = ok true ∧
-      Http1.take_event aR aM cB hH kK cC u t x = ok u'
+  | none => u' = u ∧ pending = none
+  | some x => Delivery aR aM cB hH kK cC u u' t x pending
 
 private theorem dataOf_one (ev : fictionet_interface_byte_stream.Event B) {os : List U8}
     (data : Streams.Over.DataOf aR [.fed ev] os) :
@@ -282,53 +295,80 @@ private theorem dataOf_one (ev : fictionet_interface_byte_stream.Event B) {os : 
     | Data sp => exact False.elim (noData sp rfl)
     | _ => rfl
 
-structure FeedRunPost (u u' : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (l : List (Step B H K C HEAD LINES PENDING USER WIRE)) (os : List U8) : Prop where
-  run : Run (RS aR aM cB hH kK cC) u l u'
-  observed : upOf aR l = os
-  reads : DataReads aR l
-  noWrites : wsOf aR l = []
-  writeReads : WriteReads aR l
-
-/-- The engine takes exactly the octets observed by the stream adapter
-    and gives no command down during this call. -/
-theorem feed_run {u u' : Http1 B H K C HEAD LINES PENDING USER WIRE}
-    {t : fictionet_core.Time} {ev : Option (fictionet_interface_byte_stream.Event B)}
-    {os : List U8} (feed : Feed aR aM cB hH kK cC u u' t ev)
+/-- A provider read identifies the octets of the single event it offers. -/
+theorem offered_octets {ev : Option (fictionet_interface_byte_stream.Event B)} {os : List U8}
     (data : Streams.Over.DataOf aR (ev.toList.map .fed) os) :
-    ∃ l, FeedRunPost aR aM cB hH kK cC u u' l os := by
+    pendingOct aR ev = os ∧ PendingReads aR ev := by
   cases ev with
   | none =>
-    have state : u' = u := feed
-    subst u'
     cases data
+    exact ⟨rfl, by simp [PendingReads]⟩
+  | some ev =>
+    obtain ⟨octets, reads⟩ := dataOf_one aR ev data
+    exact ⟨octets, fun sp eq => reads sp (Option.some.inj eq)⟩
+
+structure FeedRunPost (u u' : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (t : fictionet_core.Time) (ev pending : Option (fictionet_interface_byte_stream.Event B))
+    (l : List (Step B H K C HEAD LINES PENDING USER WIRE)) : Prop where
+  run : Run (RS aR aM cB hH kK cC) u l u'
+  observed : upOf aR l ++ pendingOct aR pending = pendingOct aR ev
+  reads : DataReads aR l
+  pendingReads : PendingReads aR pending
+  noWrites : wsOf aR l = []
+  writeReads : WriteReads aR l
+  skips : ∀ input, ev = some input →
+    Http1.take_below aR aM cB hH kK cC u t input = ok (.Err input, u) → l = []
+
+/-- A readable offered event contributes either one intake or a pending item. -/
+theorem feed_run {u u' : Http1 B H K C HEAD LINES PENDING USER WIRE}
+    {t : fictionet_core.Time} {ev pending : Option (fictionet_interface_byte_stream.Event B)}
+    (feed : Feed aR aM cB hH kK cC u u' t ev pending) (read : PendingReads aR ev) :
+    ∃ l, FeedRunPost aR aM cB hH kK cC u u' t ev pending l := by
+  cases ev with
+  | none =>
+    obtain ⟨rfl, rfl⟩ := (show u' = u ∧ pending = none from feed)
     exact ⟨[], {
       run := .nil _
       observed := rfl
       reads := by simp [DataReads]
+      pendingReads := by simp [PendingReads]
       noWrites := rfl
       writeReads := by simp [WriteReads]
+      skips := by simp
     }⟩
   | some ev =>
-    obtain ⟨room, taken⟩ := (show _ ∧ _ from feed)
-    obtain ⟨l, h⟩ := fed_run aR aM cB hH kK cC u u' t ev room taken
-    obtain ⟨observed, read⟩ := dataOf_one aR ev data
-    refine ⟨l, {
-      run := h.run
-      observed := h.up.trans observed
-      reads := ?_
-      noWrites := h.ws
-      writeReads := ?_
-    }⟩
-    · intro y hy kind sp hev
-      exact read sp ((h.ev_eq y hy kind).symm.trans hev)
-    · intro y hy kind
-      exact False.elim (h.no_down y hy kind)
+    rcases (show Delivery aR aM cB hH kK cC u u' t ev pending from feed) with
+      ⟨taken, rfl⟩ | ⟨_, rfl, rfl⟩
+    · obtain ⟨l, h⟩ := fed_run aR aM cB hH kK cC u u' t ev taken
+      refine ⟨l, {
+        run := h.run
+        observed := by simpa [pendingOct] using h.up
+        reads := ?_
+        pendingReads := by simp [PendingReads]
+        noWrites := h.ws
+        writeReads := fun y hy kind => False.elim (h.no_down y hy kind)
+        skips := ?_
+      }⟩
+      · intro y hy kind sp hev
+        exact read sp (congrArg some ((h.ev_eq y hy kind).symm.trans hev))
+      · intro input equal refused
+        cases equal
+        rw [taken] at refused
+        simp at refused
+    · exact ⟨[], {
+        run := .nil _
+        observed := rfl
+        reads := by simp [DataReads]
+        pendingReads := read
+        noWrites := rfl
+        writeReads := by simp [WriteReads]
+        skips := fun _ _ _ => rfl
+      }⟩
 
 /-- One command given down, or none. -/
 theorem gave_run (u u₁ : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (d : Option (fictionet_interface_byte_stream.Command B))
-    (h : Http1.stream_command aR aM cB hH kK cC u = ok (d, u₁)) :
+    (h : Http1.give_below aR aM cB hH kK cC u = ok (d, u₁)) :
     Run (RS aR aM cB hH kK cC) u
       [(5, { now := 0#u64, ev := .Closed, cmd := .Close, did := false, up := none, down := d }, u₁)] u₁ :=
   .cons h (.nil _)
@@ -336,14 +376,12 @@ theorem gave_run (u u₁ : Http1 B H K C HEAD LINES PENDING USER WIRE)
 /-- The engine advances its clock before taking one admitted command. -/
 theorem above_run (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (t : fictionet_core.Time) (cmd : Command B H)
-    (room : ∀ u, rules.Http1.time aR aM cB hH kK cC s t = ok u →
-      rules.Http1.takes_command aR aM cB hH kK cC u = ok true)
-    (h : Http1.take_command aR aM cB hH kK cC s t cmd = ok s') :
+    (h : Http1.take_above aR aM cB hH kK cC s t cmd = ok (.Ok (), s')) :
     ∃ l, Run (RS aR aM cB hH kK cC) s l s' ∧ ∀ y ∈ l, y.1 ≠ 1 ∧ y.1 ≠ 5 := by
-  rw [take_command_eq] at h
-  obtain ⟨u, time, command⟩ := Streams.Over.bind_ok_inv h
+  obtain ⟨room, u, time, command⟩ := take_above_readback aR aM cB hH kK cC s s' t cmd h
+  have ready := (Http1EngineRuns.http1_time_room_above aR aM cB hH kK cC s u t time).trans room
   let x : Pay B H := { now := t, ev := .Closed, cmd, did := false, up := none, down := none }
-  refine ⟨[(0, x, u), (3, x, s')], .cons time (.cons ⟨room u time, command⟩ (.nil _)), ?_⟩
+  refine ⟨[(0, x, u), (3, x, s')], .cons time (.cons ⟨ready, command⟩ (.nil _)), ?_⟩
   simp
 
 /-- An engine step advances its clock and runs its enabled internal steps. -/
@@ -371,9 +409,9 @@ def streamCommands :
     core.ops.function.FnMut (Http1 B H K C HEAD LINES PENDING USER WIRE) Unit
       (Option (fictionet_interface_byte_stream.Command B)) where
   FnOnceInst := { call_once := fun s _ => do
-    let (cmd, _) ← Http1.stream_command aR aM cB hH kK cC s
+    let (cmd, _) ← Http1.give_below aR aM cB hH kK cC s
     ok cmd }
-  call_mut := fun s _ => Http1.stream_command aR aM cB hH kK cC s
+  call_mut := fun s _ => Http1.give_below aR aM cB hH kK cC s
 
 structure GivesRunPost (u u' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (l : List (Step B H K C HEAD LINES PENDING USER WIRE))
@@ -458,7 +496,7 @@ theorem gives_run {u u' : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
 /-- One event pulled up. -/
 theorem pull_run (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (up : Option (Event B))
-    (h : Http1.event aR aM cB hH kK cC s = ok (up, s')) :
+    (h : Http1.give_above aR aM cB hH kK cC s = ok (up, s')) :
     Run (RS aR aM cB hH kK cC) s
       [(4, { now := 0#u64, ev := .Closed, cmd := .Close, did := false, up := up, down := none }, s')] s' :=
   .cons h (.nil _)

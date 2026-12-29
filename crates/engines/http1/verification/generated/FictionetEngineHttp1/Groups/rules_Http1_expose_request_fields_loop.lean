@@ -15,7 +15,7 @@ public import FictionetEngineHttp1.Groups.fields_part
 public import FictionetEngineHttp1.Groups.fields_same_loop
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Config
-public import FictionetEngineHttp1.Groups.Refusal
+public import FictionetEngineHttp1.Groups.Event
 public import FictionetEngineHttp1.Groups.RequestFacts
 public import FictionetEngineHttp1.Groups.Read
 public import FictionetEngineHttp1.Groups.Write

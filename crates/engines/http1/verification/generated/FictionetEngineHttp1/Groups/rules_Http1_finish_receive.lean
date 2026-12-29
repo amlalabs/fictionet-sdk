@@ -7,7 +7,7 @@ public import FictionetEngineHttp1.Groups.connection_Rules_is_pending
 public import FictionetEngineHttp1.Groups.connection_Rules_content_end
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Refusal
+public import FictionetEngineHttp1.Groups.Event
 public import FictionetEngineHttp1.Groups.ReceiveBoundary
 public import FictionetEngineHttp1.Groups.Read
 public import FictionetEngineHttp1.Groups.ConnectionStatus

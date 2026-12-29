@@ -16,6 +16,7 @@ public import FictionetEngineHttp1.Groups.rules_Http1_resume_after_connect
 public import FictionetEngineHttp1.Groups.rules_Http1_start_response
 public import FictionetEngineHttp1.Groups.rules_Http1_drop_oldest
 public import FictionetEngineHttp1.Groups.rules_ResponseMessage
+public import FictionetEngineHttp1.Groups.rules_closes_response
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -69,31 +70,10 @@ def rules.Http1.server_final
     then
       match kind with
       | fictionet_proto_http1.http1.head.BodyKind.None =>
-        let early ←
-          if drain
-          then ok false
-          else if exchange.received
-               then ok false
-               else ok true
-        let (v, cl) ←
-          if exchange.close
-          then ok (response.version, true)
-          else
-            if early
-            then ok (response.version, true)
-            else
-              if facts.connection.close
-              then ok (response.version, true)
-              else
-                do
-                let b1 ←
-                  if facts.coded
-                  then
-                    match response.version.minor with
-                    | 0#uscalar => ok true
-                    | _ => ok false
-                  else ok false
-                ok (response.version, b1)
+        let cl ←
+          rules.closes_response exchange facts
+            fictionet_proto_http1.http1.head.BodyKind.None response.version
+            drain
         let b1 ← connection.Rules.final_allowed self.rules cl
         if b1
         then
@@ -101,7 +81,7 @@ def rules.Http1.server_final
             rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
               fictionet_proto_http1http1sendKnowledgeInst ClockInst self head
-              { response with version := v } room cl
+              response room cl
           match o with
           | none => ok (false, self1)
           | some bytes =>
@@ -167,31 +147,10 @@ def rules.Http1.server_final
               ok (true, self4)
         else ok (false, self)
       | fictionet_proto_http1.http1.head.BodyKind.Tunnel =>
-        let early ←
-          if drain
-          then ok false
-          else if exchange.received
-               then ok false
-               else ok true
-        let (v, cl) ←
-          if exchange.close
-          then ok (response.version, true)
-          else
-            if early
-            then ok (response.version, true)
-            else
-              if facts.connection.close
-              then ok (response.version, true)
-              else
-                do
-                let b1 ←
-                  if facts.coded
-                  then
-                    match response.version.minor with
-                    | 0#uscalar => ok true
-                    | _ => ok false
-                  else ok false
-                ok (response.version, b1)
+        let cl ←
+          rules.closes_response exchange facts
+            fictionet_proto_http1.http1.head.BodyKind.Tunnel response.version
+            drain
         let b1 ← connection.Rules.final_allowed self.rules cl
         if b1
         then
@@ -199,7 +158,7 @@ def rules.Http1.server_final
             rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
               fictionet_proto_http1http1sendKnowledgeInst ClockInst self head
-              { response with version := v } room cl
+              response room cl
           match o with
           | none => ok (false, self1)
           | some bytes =>
@@ -265,31 +224,10 @@ def rules.Http1.server_final
               ok (true, self4)
         else ok (false, self)
       | fictionet_proto_http1.http1.head.BodyKind.Switched =>
-        let early ←
-          if drain
-          then ok false
-          else if exchange.received
-               then ok false
-               else ok true
-        let (v, cl) ←
-          if exchange.close
-          then ok (response.version, true)
-          else
-            if early
-            then ok (response.version, true)
-            else
-              if facts.connection.close
-              then ok (response.version, true)
-              else
-                do
-                let b1 ←
-                  if facts.coded
-                  then
-                    match response.version.minor with
-                    | 0#uscalar => ok true
-                    | _ => ok false
-                  else ok false
-                ok (response.version, b1)
+        let cl ←
+          rules.closes_response exchange facts
+            fictionet_proto_http1.http1.head.BodyKind.Switched response.version
+            drain
         let b1 ← connection.Rules.final_allowed self.rules cl
         if b1
         then
@@ -297,7 +235,7 @@ def rules.Http1.server_final
             rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
               fictionet_proto_http1http1sendKnowledgeInst ClockInst self head
-              { response with version := v } room cl
+              response room cl
           match o with
           | none => ok (false, self1)
           | some bytes =>
@@ -363,31 +301,10 @@ def rules.Http1.server_final
               ok (true, self4)
         else ok (false, self)
       | fictionet_proto_http1.http1.head.BodyKind.Chunked =>
-        let early ←
-          if drain
-          then ok false
-          else if exchange.received
-               then ok false
-               else ok true
-        let (v, cl) ←
-          if exchange.close
-          then ok (response.version, true)
-          else
-            if early
-            then ok (response.version, true)
-            else
-              if facts.connection.close
-              then ok (response.version, true)
-              else
-                do
-                let b1 ←
-                  if facts.coded
-                  then
-                    match response.version.minor with
-                    | 0#uscalar => ok true
-                    | _ => ok false
-                  else ok false
-                ok (response.version, b1)
+        let cl ←
+          rules.closes_response exchange facts
+            fictionet_proto_http1.http1.head.BodyKind.Chunked response.version
+            drain
         let b1 ← connection.Rules.final_allowed self.rules cl
         if b1
         then
@@ -395,7 +312,7 @@ def rules.Http1.server_final
             rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
               fictionet_proto_http1http1sendKnowledgeInst ClockInst self head
-              { response with version := v } room cl
+              response room cl
           match o with
           | none => ok (false, self1)
           | some bytes =>
@@ -461,19 +378,23 @@ def rules.Http1.server_final
               ok (true, self4)
         else ok (false, self)
       | fictionet_proto_http1.http1.head.BodyKind.UntilClose =>
-        let b1 ← connection.Rules.final_allowed self.rules true
+        let cl ←
+          rules.closes_response exchange facts
+            fictionet_proto_http1.http1.head.BodyKind.UntilClose
+            response.version drain
+        let b1 ← connection.Rules.final_allowed self.rules cl
         if b1
         then
           let (o, self1) ←
             rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
               fictionet_proto_http1http1sendKnowledgeInst ClockInst self head
-              response room true
+              response room cl
           match o with
           | none => ok (false, self1)
           | some bytes =>
             let number ← connection.Rules.impl.first self1.rules
-            let r ← connection.Rules.final_sent self1.rules true
+            let r ← connection.Rules.final_sent self1.rules cl
             match exchange.asked with
             | fictionet_proto_http1.http1.head.Asked.Head =>
               let self2 ←
@@ -490,7 +411,7 @@ def rules.Http1.server_final
                 rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self3 number true
+                  ClockInst self3 number cl
                   fictionet_proto_http1.http1.head.BodyKind.UntilClose
                   (response.status != 205#u16) bytes
               ok (true, self4)
@@ -509,7 +430,7 @@ def rules.Http1.server_final
                 rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self3 number true
+                  ClockInst self3 number cl
                   fictionet_proto_http1.http1.head.BodyKind.UntilClose
                   (response.status != 205#u16) bytes
               ok (true, self4)
@@ -528,7 +449,7 @@ def rules.Http1.server_final
                 rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst self3 number true
+                  ClockInst self3 number cl
                   fictionet_proto_http1.http1.head.BodyKind.UntilClose
                   (response.status != 205#u16) bytes
               ok (true, self4)
@@ -537,31 +458,8 @@ def rules.Http1.server_final
         if length != 0#u64
         then ok (false, self)
         else
-          let early ←
-            if drain
-            then ok false
-            else if exchange.received
-                 then ok false
-                 else ok true
-          let (v, cl) ←
-            if exchange.close
-            then ok (response.version, true)
-            else
-              if early
-              then ok (response.version, true)
-              else
-                if facts.connection.close
-                then ok (response.version, true)
-                else
-                  do
-                  let b1 ←
-                    if facts.coded
-                    then
-                      match response.version.minor with
-                      | 0#uscalar => ok true
-                      | _ => ok false
-                    else ok false
-                  ok (response.version, b1)
+          let cl ←
+            rules.closes_response exchange facts kind response.version drain
           let b1 ← connection.Rules.final_allowed self.rules cl
           if b1
           then
@@ -569,7 +467,7 @@ def rules.Http1.server_final
               rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
                 fictionet_proto_http1http1sendKnowledgeInst ClockInst self head
-                { response with version := v } room cl
+                response room cl
             match o with
             | none => ok (false, self1)
             | some bytes =>
@@ -632,48 +530,8 @@ def rules.Http1.server_final
                 ok (true, self4)
           else ok (false, self)
     else
-      let early ←
-        if drain
-        then ok false
-        else if exchange.received
-             then ok false
-             else ok true
-      let (v, kind1, cl) ←
-        if exchange.close
-        then ok (response.version, kind, true)
-        else
-          if early
-          then ok (response.version, kind, true)
-          else
-            if facts.connection.close
-            then ok (response.version, kind, true)
-            else
-              do
-              let b1 ←
-                match kind with
-                | fictionet_proto_http1.http1.head.BodyKind.None => ok false
-                | fictionet_proto_http1.http1.head.BodyKind.Tunnel => ok false
-                | fictionet_proto_http1.http1.head.BodyKind.Switched =>
-                  ok false
-                | fictionet_proto_http1.http1.head.BodyKind.Chunked => ok false
-                | fictionet_proto_http1.http1.head.BodyKind.UntilClose =>
-                  ok true
-                | fictionet_proto_http1.http1.head.BodyKind.Length _ =>
-                  ok false
-              let (v1, b2) ←
-                if b1
-                then ok (response.version, true)
-                else
-                  do
-                  let b3 ←
-                    if facts.coded
-                    then
-                      match response.version.minor with
-                      | 0#uscalar => ok true
-                      | _ => ok false
-                    else ok false
-                  ok (response.version, b3)
-              ok (v1, kind, b2)
+      let cl ←
+        rules.closes_response exchange facts kind response.version drain
       let b1 ← connection.Rules.final_allowed self.rules cl
       if b1
       then
@@ -681,7 +539,7 @@ def rules.Http1.server_final
           rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
             fictionet_proto_http1http1sendKnowledgeInst ClockInst self head
-            { response with version := v } room cl
+            response room cl
         match o with
         | none => ok (false, self1)
         | some bytes =>
@@ -702,7 +560,7 @@ def rules.Http1.server_final
               rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
                 fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
-                number cl kind1 (response.status != 205#u16) bytes
+                number cl kind (response.status != 205#u16) bytes
             ok (true, self4)
           | fictionet_proto_http1.http1.head.Asked.Connect =>
             let self2 ←
@@ -718,7 +576,7 @@ def rules.Http1.server_final
               rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
                 fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
-                number cl kind1 (response.status != 205#u16) bytes
+                number cl kind (response.status != 205#u16) bytes
             ok (true, self4)
           | fictionet_proto_http1.http1.head.Asked.Other =>
             let self2 ←
@@ -734,7 +592,7 @@ def rules.Http1.server_final
               rules.Http1.start_response coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
                 fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
-                number cl kind1 (response.status != 205#u16) bytes
+                number cl kind (response.status != 205#u16) bytes
             ok (true, self4)
       else ok (false, self)
 

@@ -8,7 +8,9 @@ public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Command
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_time
+public import FictionetEngineHttp1.Groups.rules_Http1_room_above
 public import FictionetEngineHttp1.Groups.rules_Http1_command
+public import FictionetEngineHttp1.Groups.rules_Http1_short_room
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,10 +28,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
-/-- [fictionet_engine_http1::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::take_command]:
+/-- [fictionet_engine_http1::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::take_above]:
     Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
-def Http1.take_command
+def Http1.take_above
   {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
   : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -39,14 +41,32 @@ def Http1.take_command
   fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
   (self : Http1 B H K C HEAD LINES PENDING USER WIRE)
   (now : fictionet_core.Time) (command : Command B H) :
-  Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
+  Result ((core.result.Result Unit (CommandRefused B H)) × (Http1 B H K C HEAD
+    LINES PENDING USER WIRE))
   := do
-  let self1 ←
-    rules.Http1.time coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst fieldsHeadInst
-      fictionet_proto_http1http1sendKnowledgeInst ClockInst self now
-  rules.Http1.command coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst fieldsHeadInst
-    fictionet_proto_http1http1sendKnowledgeInst ClockInst self1 command
+  let b ←
+    rules.Http1.room_above coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+  if b
+  then
+    let o ←
+      rules.Http1.short_room coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst self command
+    match o with
+    | none =>
+      let self1 ←
+        rules.Http1.time coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self now
+      let self2 ←
+        rules.Http1.command coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self1 command
+      ok (core.result.Result.Ok (), self2)
+    | some needed =>
+      ok (core.result.Result.Err (CommandRefused.Room command needed), self)
+  else ok (core.result.Result.Err (CommandRefused.Busy command), self)
 
 end fictionet_engine_http1

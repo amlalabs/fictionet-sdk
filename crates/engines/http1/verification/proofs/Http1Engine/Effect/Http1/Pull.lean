@@ -1,9 +1,9 @@
 module
 public import Http1Engine.Effect.Http1.Unpark
-import all FictionetEngineHttp1.Groups.Http1_event
+import all FictionetEngineHttp1.Groups.Http1_give_above
 @[expose] public section
 
-/-! # Effect lemma for `Http1.event` -/
+/-! # Effect lemma for `Http1.give_above` -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
 open Http1EngineLengthBody (ok_eq_ok)
@@ -23,7 +23,7 @@ def pullUnparks {B : Type} : Event B → Bool
   | .EndMessage _ trailers => decide (trailers > 0#usize)
   | _ => false
 
-/-- Exact run relation of `Http1.event`. -/
+/-- Exact run relation of `Http1.give_above`. -/
 inductive PullRun (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (out : Option (Event B)) : Prop where
   | empty (q : fictionet_core.queue.Queue (Event B) USER)
@@ -46,12 +46,12 @@ inductive PullRun (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (hncont : ∀ n b, ev ≠ .Content n b)
       (ho : out = some ev) (hs' : s' = { s with user := q })
 
-/-- Two-way effect lemma for `Http1.event`. -/
+/-- Two-way effect lemma for `Http1.give_above`. -/
 theorem pull_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (out : Option (Event B)) :
-    Http1.event aR aM cB hH kK cC s = ok (out, s') ↔
+    Http1.give_above aR aM cB hH kK cC s = ok (out, s') ↔
       PullRun aR aM cB hH kK cC s s' out := by
-  unfold Http1.event
+  unfold Http1.give_above
   constructor
   · intro h
     ok_simp h
@@ -114,7 +114,7 @@ theorem pull_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
 theorem http1_pull_core (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     {r : Option (Event B) ×
       Http1 B H K C HEAD LINES PENDING USER WIRE}
-    (h : Http1.event aR aM cB hH kK cC s = ok r) :
+    (h : Http1.give_above aR aM cB hH kK cC s = ok r) :
     SameCore s r.2 := by
   cases (pull_iff aR aM cB hH kK cC s r.2 r.1).mp h with
   | empty _ _ _ hs' | content _ _ _ _ _ _ _ hs' | other _ _ _ _ _ _ hs' =>

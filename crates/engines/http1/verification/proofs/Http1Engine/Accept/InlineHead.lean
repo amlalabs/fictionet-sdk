@@ -71,7 +71,7 @@ theorem take_head {H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
     (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
     (s : Http1 Unit H K C HEAD LINES PENDING USER WIRE)
     (empty : s.segment = none) (room : 48#usize ≤ s.config.stream_segment) :
-    ∃ held, rules.Http1.take_below aR aM cB hH kK cC s (.Data headOctets) =
+    ∃ held, rules.Http1.receive_stream aR aM cB hH kK cC s (.Data headOctets) =
       ok { s with segment := some held } ∧ held.bytes = headOctets ∧ held.«at» = 0#usize := by
   refine Http1EngineRuns.take_below_data aR aM cB hH kK cC s headOctets 48#usize 0#usize
     (headOctets_len aR) (headOctets_backing_len aR) ?_
