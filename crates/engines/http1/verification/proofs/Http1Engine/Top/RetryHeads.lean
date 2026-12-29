@@ -239,7 +239,7 @@ room refusal. It covers trailers, requests refused before encoding,
 and responses refused before selecting a server branch. -/
 theorem intake_room_retry_iff_heads :
     IntakeRoomRetryReturns (HEAD := HEAD) (LINES := LINES) (PENDING := PENDING)
-      (USER := USER) (WIRE := WIRE) aR aM cB hH kK cC ↔
+      (USER := USER) (WIRE := WIRE) aR aM cB hH kK cC (Http1.take_above aR aM cB hH kK cC) ↔
     RetryHeadDispatch (HEAD := HEAD) (LINES := LINES) (PENDING := PENDING)
       (USER := USER) (WIRE := WIRE) aR aM cB hH kK cC := by
   constructor

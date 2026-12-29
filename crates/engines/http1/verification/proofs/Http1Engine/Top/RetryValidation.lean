@@ -126,7 +126,7 @@ def RetryValidation : Prop :=
 trailer handler needs no further checks. -/
 theorem intake_room_retry_iff_validation :
     IntakeRoomRetryReturns (HEAD := HEAD) (LINES := LINES) (PENDING := PENDING)
-      (USER := USER) (WIRE := WIRE) aR aM cB hH kK cC ↔
+      (USER := USER) (WIRE := WIRE) aR aM cB hH kK cC (Http1.take_above aR aM cB hH kK cC) ↔
     RetryValidation (HEAD := HEAD) (LINES := LINES) (PENDING := PENDING)
       (USER := USER) (WIRE := WIRE) aR aM cB hH kK cC := by
   rw [intake_room_retry_iff_heads]

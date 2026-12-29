@@ -1,4 +1,5 @@
-import Http1Engine.Effect.Http1.RetryQueuePublic
+import Http1Engine.Effect.Http1.RetryRest
+import Http1Engine.Effect.Http1.RetryWriterPublic
 import Http1Engine.Effect.Http1.RetryCommandReturn
 import Http1Engine.Effect.Http1.Time
 import Http1Engine.Top.PortIntake
@@ -18,24 +19,9 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
 
 local notation "Engine" => Http1 B H K C HEAD LINES PENDING USER WIRE
 
-/-- The states after successive public calls. Once a call has no result,
-the rest of the run has no state either. -/
-def RetryPublicTurn (states : Nat → Option Engine) (i : Nat) : Prop :=
-  match states i with
-  | none => states (i + 1) = none
-  | some before =>
-    let stateOf := fun {A : Type} (call : Result (A × Engine)) => do
-      let (_, after) ← call
-      ok after
-    ∃ read,
-      ((∃ time event, read = stateOf (Http1.take_below aR aM cB hH kK cC before time event)) ∨
-        (∃ time command, read = stateOf (Http1.take_above aR aM cB hH kK cC before time command)) ∨
-        (∃ time, read = stateOf (Http1.step aR aM cB hH kK cC before time)) ∨
-        read = stateOf (Http1.give_above aR aM cB hH kK cC before) ∨
-        read = stateOf (Http1.give_below aR aM cB hH kK cC before)) ∧
-      states (i + 1) = match read.match with
-        | .ok after => some after
-        | _ => none
+/-- The public retry history specialized to the engine's own intake. -/
+abbrev RetryReached (s : Engine) : Prop :=
+  RetryReachedWith aR aM cB hH kK cC (Http1.take_above aR aM cB hH kK cC) s
 
 private theorem stateOf_ok {A : Type} {call : Result (A × Engine)} {after : Engine}
     (read : (do let (_, state) ← call; ok state) = ok after) :
@@ -45,9 +31,10 @@ private theorem stateOf_ok {A : Type} {call : Result (A × Engine)} {after : Eng
   exact ⟨answer, result⟩
 
 private theorem RetryPublicTurn.keeps {states : Nat → Option Engine} {i : Nat}
-    {after : Engine} (turn : RetryPublicTurn aR aM cB hH kK cC states i)
-    (holds : ∀ before, states i = some before → RetryQueues before)
-    (last : states (i + 1) = some after) : RetryQueues after := by
+    {after : Engine}
+    (turn : RetryPublicTurn aR aM cB hH kK cC (Http1.take_above aR aM cB hH kK cC) states i)
+    (holds : ∀ before, states i = some before → RetryQueues before ∧ WriterSafe before)
+    (last : states (i + 1) = some after) : RetryQueues after ∧ WriterSafe after := by
   unfold RetryPublicTurn at turn
   cases preceding : states i with
   | none =>
@@ -66,40 +53,55 @@ private theorem RetryPublicTurn.keeps {states : Nat → Option Engine} {i : Nat}
         obtain rfl := Option.some.inj last
         exact match_ok_iff.mp result
       | vis _ _ | div => simp [result] at last
-    rcases call with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl <;>
+    refine call.elim ?_ (fun rest => rest.elim ?_ (fun rest => rest.elim ?_ ?_))
+    · rintro ⟨_, _, rfl⟩
       obtain ⟨_, ran⟩ := stateOf_ok returned
-    · exact take_below_retryQueues aR aM cB hH kK cC held ran
-    · exact take_above_retryQueues aR aM cB hH kK cC held ran
-    · exact step_retryQueues aR aM cB hH kK cC held ran
-    · exact give_above_retryQueues aR aM cB hH kK cC held ran
-    · exact give_below_retryQueues aR aM cB hH kK cC held ran
+      exact ⟨take_below_retryQueues aR aM cB hH kK cC held.1 ran,
+        WriterSafe.input aR aM cB hH kK cC (.below ran) held.2⟩
+    · rintro ⟨_, _, rfl⟩
+      obtain ⟨_, ran⟩ := stateOf_ok returned
+      exact ⟨take_above_retryQueues aR aM cB hH kK cC held.1 ran,
+        WriterSafe.input aR aM cB hH kK cC (.above ran) held.2⟩
+    · rintro ⟨_, rfl⟩
+      obtain ⟨_, ran⟩ := stateOf_ok returned
+      exact ⟨step_retryQueues aR aM cB hH kK cC held.1 ran,
+        WriterSafe.input aR aM cB hH kK cC (.step ran) held.2⟩
+    · rintro (rfl | rfl | rfl) <;> obtain ⟨_, ran⟩ := stateOf_ok returned
+      · exact ⟨give_above_retryQueues aR aM cB hH kK cC held.1 ran,
+          WriterSafe.giveAbove aR aM cB hH kK cC ran held.2⟩
+      · exact ⟨give_below_retryQueues aR aM cB hH kK cC held.1 ran,
+          WriterSafe.giveBelow aR aM cB hH kK cC ran held.2⟩
+      · exact rest_keeps aR aM cB hH kK cC ran held
 
-/-- Every engine reached in the premise of the public retry statement
-has valid queues. -/
-theorem retry_queues_of_reached {s : Engine}
-    (reached : ∃ (states : Nat → Option Engine) (turns : Nat)
-        (config : Config) (server : Bool) (knowledge : K) (clock : C) (initial : Engine),
-      Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config server knowledge clock =
-        ok (some initial) ∧ states 0 = some initial ∧
-      (∀ i, i < turns → RetryPublicTurn aR aM cB hH kK cC states i) ∧ states turns = some s) :
-    RetryQueues s := by
-  obtain ⟨states, turns, config, following⟩ := reached
-  obtain ⟨server, knowledge, clock, following⟩ := following
-  obtain ⟨initial, following⟩ := following
-  obtain ⟨made, first, calls, last⟩ := following
-  have valid : ∀ i, i ≤ turns → ∀ after, states i = some after → RetryQueues after := by
+/-- All six public calls preserve the queues and the writer bounds. -/
+theorem retry_safe_of_reached {s : Engine} (reached : RetryReached aR aM cB hH kK cC s) :
+    RetryQueues s ∧ WriterSafe s := by
+  unfold RetryReached RetryReachedWith at reached
+  revert reached
+  simp only [forall_exists_index, and_imp]
+  intro states turns config server knowledge clock initial made first calls last
+  have valid : ∀ i, i ≤ turns → ∀ after, states i = some after →
+      RetryQueues after ∧ WriterSafe after := by
     intro i
     induction i with
     | zero =>
       intro _ after read
       rw [first] at read
       obtain rfl := Option.some.inj read
-      exact new_retryQueues aR aM cB hH kK cC made
+      exact ⟨new_retryQueues aR aM cB hH kK cC made, WriterSafe.initial aR aM cB hH kK cC made⟩
     | succ i ih =>
       intro bound after read
       exact RetryPublicTurn.keeps aR aM cB hH kK cC (calls i (by omega))
         (ih (by omega)) read
   exact valid turns (Nat.le_refl _) s last
+
+theorem retry_queues_of_reached {s : Engine} (reached : RetryReached aR aM cB hH kK cC s) :
+    RetryQueues s :=
+  (retry_safe_of_reached aR aM cB hH kK cC reached).1
+
+theorem WriterSafe.of_reached {s : Engine} (reached : RetryReached aR aM cB hH kK cC s) :
+    WriterSafe s :=
+  (retry_safe_of_reached aR aM cB hH kK cC reached).2
 
 /-- The retry preflight, timing and application-refusal bookkeeping return
 once dispatch of the replacement command returns. -/
