@@ -95,10 +95,12 @@ theorem EnoughForAll.one {blocks : List (Usize × Type × Usize)} : ∀ {m n}, E
     cases Library.ok_inj (is.symm.trans is')
     rw [ih all all']
 
-theorem Needs.one {cfg : sockets.layout.SocketConfig} {m n : Nat} (first : Needs cfg m) (second : Needs cfg n) : m = n := by
-  obtain ⟨flights, is, all⟩ := first
-  obtain ⟨flights', is', all'⟩ := second
-  obtain rfl : flights = flights' := UScalar.eq_of_val_eq (is.trans is'.symm)
+theorem Needs.one {limits : NetLimits} {m n : Nat} (first : Needs limits m) (second : Needs limits n) : m = n := by
+  obtain ⟨_, _, _, flights, neighbours, notices, all⟩ := first
+  obtain ⟨_, _, _, flights', neighbours', notices', all'⟩ := second
+  cases UScalar.eq_of_val_eq (flights.trans flights'.symm)
+  cases UScalar.eq_of_val_eq (neighbours.trans neighbours'.symm)
+  cases UScalar.eq_of_val_eq (notices.trans notices'.symm)
   exact all.one all'
 
 variable {needed : Usize}

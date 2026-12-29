@@ -1,4 +1,6 @@
 import RfcAcceptance
+import LayerLinkAcceptance.DeafCall
+import LayerLinkAcceptance.HostStarts
 import LayerLinkAcceptance.InUseShipped
 import LayerLinkAcceptance.InstallShipped
 import LayerLinkAcceptance.LearnShipped
@@ -6,12 +8,13 @@ import LayerLinkAcceptance.Refused
 import LayerLinkAcceptance.RequestedFull
 import LayerLinkAcceptance.RequestedShipped
 import LayerLinkAcceptance.RequestedWrong
+import LayerLinkAcceptance.Sample
 import LayerLinkAcceptance.Start
 import LayerLinkAcceptance.TaughtEvicts
 import LayerLinkAcceptance.TaughtWrong
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.Nd.HostRfc
-import LinkLayer.Top.Nd.Bridge
+import LinkLayer.Top.MeetsRfc
 import LinkLayer.Top.WakeOwed
 import RfcFormLinkClassWitnesses
 import LinkLayer.Effect.Nd.Source
@@ -25,16 +28,12 @@ The top theorems of `crates/layers/link`, each checked against the link spec
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open Link.Examples
+open _root_.Link.Calls (LinkMemory)
 
 namespace LinkLayerAcceptance
 
-/-- The link's memory of arrays (`memory::Arrays`): the default layout. -/
-abbrev Mem := memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-
-/-- The link over that memory. -/
-abbrev ArrayLink := Link memory.Arrays (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
-  (Std.Array nd.Own 4#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize)
-  (Std.Array nd.Dest6 8#usize) (Std.Array Owed 8#usize) (Std.Array OwedUp 32#usize)
+/-- The memory of station X. -/
+abbrev Mem := LinkMemory.owned.mem
 
 /-- A ChaCha20 stream state for station X's Neighbor Discovery draws, which
 the examples below never read. -/
@@ -47,7 +46,7 @@ def xRandom : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 :=
 
 /-- The link as station X: Ethernet at `xMac` (2:0:0:0:0:1), every arena
 empty, Neighbor Discovery at its defaults. -/
-def x : ArrayLink :=
+def x : LinkMemory.owned.State :=
   { medium := .Ethernet
     receive_limit := core.num.Usize.MAX
     device_mtu := 1500#u32
@@ -57,7 +56,7 @@ def x : ArrayLink :=
     ipv4_broadcasts := Std.Array.repeat 4#usize 0#u32
     broadcasts_capacity := 4#usize
     broadcasts_len := 0#usize
-    neighbours := Std.Array.repeat 8#usize NO_NEIGHBOUR
+    neighbours := ownedArenas.neighbours
     neighbours_used := 0#usize
     neighbour_hint := NeighbourHint.EMPTY
     keep_ms := 60000#u64
@@ -65,7 +64,7 @@ def x : ArrayLink :=
     nd :=
       { own := Std.Array.repeat 4#usize nd.NO_OWN
         own_len := 0#usize
-        cache := Std.Array.repeat 8#usize nd.NO_NEIGHBOUR6
+        cache := ownedArenas.neighbours6
         routers := Std.Array.repeat 2#usize nd.NO_ROUTER6
         base_reachable_ms := 30000#u64
         reachable_ms := 30000#u64
@@ -90,7 +89,7 @@ def x : ArrayLink :=
     owed := Std.Array.repeat 8#usize NOTHING_OWED
     owed_start := 0#usize
     owed_len := 0#usize
-    owed_up := Std.Array.repeat 32#usize NOTHING_UP
+    owed_up := ownedArenas.owed_up
     owed_up_start := 0#usize
     owed_up_len := 0#usize
     upward_notices := 16#usize
@@ -102,7 +101,7 @@ def x : ArrayLink :=
     prior_deferral := .Never }
 
 /-- The cache station X's neighbour arena holds. -/
-def xCache : Slice Neighbour := Slice.from (Std.Array.repeat 8#usize NO_NEIGHBOUR).val (by scalar_tac)
+def xCache : Slice Neighbour := ownedArenas.neighbours.slice
 
 theorem x_cache_view :
     Mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref x.neighbours = ok xCache := rfl
@@ -159,7 +158,7 @@ theorem x_hint_ok : x.neighbour_hint.until ≠ 0#u64 →
   exact absurd (by unfold x NeighbourHint.EMPTY; rfl) hnz
 
 #rfc_acceptance LinkStationSend.wrap_sends
-  (witness := ⟨memory.Arrays, _, _, _, _, _, _, _, _, Mem, x, xCache, x_cache_view,
+  (witness := ⟨LinkMemory.owned.M, _, _, _, _, _, _, _, _, Mem, x, xCache, x_cache_view,
     xBroadcasts, x_broadcasts_view, 0#u64, toAll, allOnes,
     buffer, xStation, [], ⟨HEADER, (), MIN_FRAME⟩, rfl, rfl, x, x_header,
     by simp [buffer, LinkEffect.header_eq], by simp [buffer], rfl, rfl, by decide, x_cache, x_hint_ok, trivial⟩)
@@ -197,14 +196,14 @@ theorem x_hint_ok : x.neighbour_hint.until ≠ 0#u64 →
   (pin := 15225688450919243004)
 
 /-- Station X with a frame in its queue. -/
-def owing : ArrayLink := { x with owed_len := 1#usize }
+def owing : LinkMemory.owned.State := { x with owed_len := 1#usize }
 
 theorem owing_queue : _root_.Link.Nd.Host.QueueCapacity owing.owed_len.val := by
   unfold _root_.Link.Nd.Host.QueueCapacity
   decide
 
 #rfc_acceptance LinkNdHostRfc.wake_iff_owed_rfc
-  (witness := ⟨memory.Arrays, _, _, _, _, _, _, _, _, Mem, owing, rfl, rfl, rfl, (fun _ h => nomatch h), trivial⟩)
+  (witness := ⟨LinkMemory.owned.M, _, _, _, _, _, _, _, _, Mem, owing, rfl, rfl, rfl, (fun _ h => nomatch h), trivial⟩)
   (mutant Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake :=
     fun {M A N O N6 R6 D6 W OU} _ _ => ok core.num.U64.MAX)
   (refutes := fun claim => by
@@ -214,7 +213,7 @@ theorem owing_queue : _root_.Link.Nd.Host.QueueCapacity owing.owed_len.val := by
   (pin := 8488013386244636404)
 
 #rfc_acceptance LinkNdHostRfc.wake_iff_owed_rfc_deferred
-  (witness := ⟨memory.Arrays, _, _, _, _, _, _, _, _, Mem, { owing with deferred := .At 0#u64 }, rfl, rfl, rfl, rfl, trivial⟩)
+  (witness := ⟨LinkMemory.owned.M, _, _, _, _, _, _, _, _, Mem, { owing with deferred := .At 0#u64 }, rfl, rfl, rfl, rfl, trivial⟩)
   (mutant Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake :=
     fun {M A N O N6 R6 D6 W OU} _ _ => ok core.num.U64.MAX)
   (refutes := fun claim => by
@@ -227,7 +226,7 @@ theorem owing_queue : _root_.Link.Nd.Host.QueueCapacity owing.owed_len.val := by
 
 /-- A link that always asks to be woken at once is refused: station X owes nothing. -/
 theorem wake_rejects_always_now :
-    ¬ (∀ s : ArrayLink, s.owed_up_len = 0#usize → s.due = core.num.U64.MAX → s.arp_due = core.num.U64.MAX →
+    ¬ (∀ s : LinkMemory.owned.State, s.owed_up_len = 0#usize → s.due = core.num.U64.MAX → s.arp_due = core.num.U64.MAX →
       ((ok 0#u64 : Result U64) = ok 0#u64 ↔ _root_.Link.Nd.Host.QueueCapacity s.owed_len.val)) := by
   intro claim
   have owed := (claim x rfl rfl rfl).mp rfl
@@ -237,72 +236,42 @@ theorem wake_rejects_always_now :
 #rfc_acceptance Link.Calls.request_meets_rfc
   (witness := by
     obtain ⟨s, made, -⟩ := LinkLayerAcceptance.started
-    exact ⟨s, 0#u64, .Withdraw 0#u128, .new made, trivial⟩)
+    exact ⟨.owned, s, 0#u64, .Withdraw 0#u128, .new made, trivial⟩)
   (mutant discovery.Link.request := fun {_ _ _ _ _ _ _ _ _} _ s _ _ => ok s)
-  (refutes := LinkRequested.deaf_refuted)
-  (pin := 10907286669844480323)
+  (refutes := fun claim => LinkRequested.deaf_refuted (claim .owned))
+  (pin := 0)
 
-#rfc_acceptance LinkLayerNdBridge.link_meets_rfc
-  (witness := ⟨memory.Config.DEFAULT, defaultArenas, .Ethernet, defaultMac, defaultSources, MTU,
-    Classical.choose link_starts_net_default, Classical.choose_spec link_starts_net_default, trivial⟩)
+#rfc_acceptance LinkLayerTop.owned_link_meets_rfc
+  (witness := ⟨Unit, memory.Config.DEFAULT, ownedArenas, .Ethernet, defaultMac, defaultSources, MTU,
+    Classical.choose (owned_link_starts Unit), Classical.choose_spec (owned_link_starts Unit), trivial⟩)
   (mutant Link.call :=
-    fun {M A N O N6 R6 D6 W OU} _ s _ _ => ok (fictionet_interface_packets.LinkAnswer.Done, s))
+    fun {_ _ _ _ _ _ _ _ _} _ s _ _ => ok (fictionet_interface_packets.LinkAnswer.Done, s))
   (refutes := fun claim => by
-    obtain ⟨s₀, hstart⟩ := link_starts_net_default
-    obtain ⟨Rel, hRel0, hMeets⟩ :=
-      claim memory.Config.DEFAULT defaultArenas .Ethernet defaultMac defaultSources MTU s₀ hstart
-    obtain ⟨ans, s1, es, hcall, hRel1, -, -⟩ :=
-      hMeets.call 0#u64 fictionet_interface_packets.LinkCall.Parameters trivial hRel0
-    change ok (fictionet_interface_packets.LinkAnswer.Done, s₀) = ok (ans, s1) at hcall
-    rw [ok.injEq, Prod.mk.injEq] at hcall
-    obtain ⟨hans, -⟩ := hcall
-    subst hans
-    have hkept := hMeets.kept hRel1
-    have habove := hkept.above
-    have hup := hkept.up
-    simp only [List.nil_append, Machines.Calls.tookAbove, Machines.Calls.ups,
-      List.filterMap, Machines.Calls.Ev.asUp, _root_.Link.Calls.linkReading] at habove hup
-    let c := _root_.Link.Calls.linkLayerConfig defaultMac defaultSources.nd false
-      nd.sample_from KEEP_MS memory.Config.DEFAULT.unreachable_ms
-      memory.Config.DEFAULT.upward_notices nd.REACHABLE_TIME_MS
-      (_root_.Link.Calls.linkRouterPlaces
-        Mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst defaultArenas.routers6)
-      MTU
-    have hmem_ab : _root_.Link.Calls.Above.queryParameters ∈
-        es.flatMap (_root_.Link.Calls.rfc c).above := by
-      rw [habove]; simp
-    obtain ⟨e, he_mem, he_ab⟩ := List.mem_flatMap.mp hmem_ab
-    cases e with
-    | queryParameters p =>
-      have hmem_up : _root_.Link.Calls.Up.answerParameters p ∈
-          (_root_.Link.Calls.rfc c).madeUp es :=
-        List.mem_flatMap.mpr ⟨.queryParameters p, he_mem, List.mem_singleton.mpr rfl⟩
-      generalize hm : (_root_.Link.Calls.rfc c).madeUp es = ups at hup hmem_up
-      cases hup with
-      | cons hu hnil =>
-        cases hnil
-        have heq := List.mem_singleton.mp hmem_up
-        dsimp only at hu
-        rw [← heq] at hu
-        cases hu
-    | station se =>
-      cases se <;>
-        first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h)
-    | _ =>
-      first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h))
-  (pin := 9729690952241056145)
+    obtain ⟨_, made⟩ := owned_link_starts Unit
+    obtain ⟨_, start, meets⟩ := claim Unit memory.Config.DEFAULT ownedArenas .Ethernet defaultMac defaultSources MTU _ made
+    rw [← LinkMemory.owned_is_translated] at meets
+    exact deaf_call_refused (m := .owned) start meets)
+  (pin := 0)
 
-#print axioms link_starts_net_default
-#print axioms LinkLayerNdBridge.link_meets_rfc
+#print axioms owned_link_starts
+#print axioms LinkLayerTop.owned_link_meets_rfc
+
+/-- `owned_link_meets_rfc` as a program runs it on the global allocator. `#stack_shape` reads a memory the compiler has
+fixed, so it reads this one. For any other allocator the memory is the same (`owned_is_translated`). -/
+theorem global_link_meets_rfc : type_of% (LinkLayerTop.owned_link_meets_rfc alloc.alloc.Global) :=
+  LinkLayerTop.owned_link_meets_rfc _
+
+/-- Such a link starts. -/
+theorem global_link_starts : type_of% (owned_link_starts alloc.alloc.Global) := owned_link_starts _
 
 /--
-info: #stack_shape LinkLayerNdBridge.link_meets_rfc: accepted
+info: #stack_shape LinkLayerAcceptance.global_link_meets_rfc: accepted
 constructor: start, fictionet_layer_link.Link.new on [config, arenas, medium, address, sources, deviceMtu] builds s₀
 form: Machines.Calls.MeetsRfc
-starts: LinkLayerAcceptance.link_starts_net_default
+starts: LinkLayerAcceptance.global_link_starts
 -/
 #guard_msgs in
-#stack_shape LinkLayerNdBridge.link_meets_rfc (starts := LinkLayerAcceptance.link_starts_net_default)
+#stack_shape global_link_meets_rfc (starts := global_link_starts)
 
 end LinkLayerAcceptance
 
@@ -436,7 +405,7 @@ def waiting : nd.Entry := ⟨.Incomplete, Array.repeat 6#usize 0#u8, .No⟩
   Link.Arp.FlushOk => not covered
 
 /-! The envelope rules (`LinkProtoSpec`), kept out of the link codec's list
-(`crates/protocols/link/verification/acceptance/ProtoLinkAcceptance.lean` gives each one's reason). `link_meets_rfc` reaches the first five through
+(`crates/protocols/link/verification/acceptance/ProtoLinkAcceptance.lean` gives each one's reason). The statements of `LinkLayer/Top/MeetsRfc.lean` reach the first five through
 `crates/layers/link/verification/rfc-form/RfcFormLinkCalls.lean`, which this test does not
 unfold, so none is covered here: `EncodesInEthernet`, `EthFrameOk` and
 `Ipv6PacketMatches` by every NA, NS and RS the layer sends
@@ -464,4 +433,4 @@ end LinkNdAcceptance
 `#stack_shape_report` (`RfcAcceptance.lean`, "The shape report").
 Report only: it prints what it reads and fails no build, so it has no
 `#guard_msgs`. -/
-#stack_shape_report LinkLayerNdBridge.link_meets_rfc
+#stack_shape_report LinkLayerTop.owned_link_meets_rfc

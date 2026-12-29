@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.WrongFrames
 import StackProofs.Acceptance.WholeStackWrong
 import StackProofs.Acceptance.NotAlone
+import StackProofs.Lemmas.SampleRoom
 
 /-! # A stack that sends no data on a device that takes every whole frame
 
@@ -166,7 +167,7 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   have station_ : LinkEffect.isInvalidEthAddress .Ethernet (Std.Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8] (by decide)) = false := by decide
   obtain ⟨_, middle, start, h, minted, dial, dev, _, address, reads⟩ := dial_run_on (wholeFrames reply) true
     (some (Std.Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8] (by decide)))
-    (fun links ports ids now => (standard_ethernet_interface_constructor (wholeFrames reply) true false _ links ports ids now rfl station_).imp
+    (fun links ports ids now => (standard_ethernet_interface_constructor StackEffect.sampleOwned_room (wholeFrames reply) true false _ links ports ids now rfl station_).imp
       fun _ => And.left) sources ports ipv4Ids fromHere (by decide) fromHere_named
   obtain ⟨said₁, next₁, ran₁⟩ := wholeFrames_poll_returns start dial ⟨0#i64⟩
   let one := join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _))
@@ -303,7 +304,7 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     · exact soon passed
     · cases (show g₀.timeout d.handle = none by rw [k.handle, k.timeout]).symm.trans set
   · exact soon long
-  · refine no_unsent ?_ (fun hop goes => joined ▸ replay.never_spaced (by simp)
+  · refine no_unsent ?_ (fun hop goes => joined ▸ replay.never_spaced made.has_places (by simp)
         (changed_all (P := fun step => step.refused = []) (fun _ => rfl) all)
         (fun x mem => by rw [went x mem]; decide) (goes_to_four goes ?six ?four)) (absurd rfl)
       (held₄.trans (shown₃.settings.addresses false |>.trans ?addresses)) k.remote k.source4 k.source why

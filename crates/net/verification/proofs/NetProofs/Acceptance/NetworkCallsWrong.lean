@@ -59,7 +59,7 @@ def neverDelay : NetworkCalls := { nativeNetwork with pollDelay := fun _ n _ => 
 def reads : NetworkCalls :=
   { nativeNetwork with
     pollEgress := fun p n now dev => do
-      let (answer, core, dev, sockets) ← iface.InterfaceOf.poll p.driver p.tcp p.udp n.iface.core now dev n.sockets
+      let (answer, core, dev, sockets) ← iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp n.iface.core now dev n.sockets
       ok (answer, { iface := { core }, sockets }, dev) }
 def leavesFrame : NetworkCalls := { nativeNetwork with pollIngressSingle := fun _ n _ dev => ok (.None, n, dev) }
 def refuses : NetworkCalls := { nativeNetwork with setIpAddrs := fun _ n _ => ok (.Err (), n) }
@@ -69,7 +69,7 @@ def cuts : NetworkCalls :=
 def takesNoRoute : NetworkCalls := { nativeNetwork with setRoutes := fun _ n _ => ok (.Err (), n) }
 def forgets : NetworkCalls := { nativeNetwork with ipAddrs := fun _ _ => ok (Slice.from [] (by scalar_tac)) }
 def denies : NetworkCalls :=
-  { nativeNetwork with anyIp := fun _ n => do let on ← iface.settings.InterfaceOf.any_ip n.iface.core; ok (!on) }
+  { nativeNetwork with anyIp := fun p n => do let on ← iface.settings.InterfaceOf.any_ip p.link.mem n.iface.core; ok (!on) }
 def deaf : NetworkCalls := { nativeNetwork with setReceiveLimit := fun _ n _ => ok n }
 def anyGroup : NetworkCalls :=
   { nativeNetwork with joinGroup := fun _ _ names n group => do let _ ← names.into group; ok (.Ok (), n) }
@@ -91,7 +91,7 @@ def leavesRecord : NetworkCalls :=
 def untold : NetworkCalls :=
   { nativeNetwork with
     learnNeighbour4 := fun p n address link => do
-      let (core, _) ← iface.settings.InterfaceOf.learn_neighbour4 p.tcp p.udp n.iface.core n.sockets (number4 address.octets) link
+      let (core, _) ← iface.settings.InterfaceOf.learn_neighbour4 p.link.mem p.tcp p.udp n.iface.core n.sockets (number4 address.octets) link
       ok (withInterface n core) }
 
 /-- What waited may go, and nothing else changed. -/
@@ -153,8 +153,8 @@ private theorem a_status_says_so (start : PublicNetStart Lo (OwnedLoopbackExchan
 /-- With a datagram waiting, neither read of the next poll says never. -/
 private theorem a_poll_is_due (start : PublicNetStart Lo (OwnedLoopbackExchange.initial iface0 ss)) (e : Exchange iface0 ss)
     (now : time.Instant) :
-    (∀ next, iface.InterfaceOf.poll_at Lo.tcp Lo.udp e.iface1 now (queuedNet e).sockets ≠ ok (none, next)) ∧
-    (∀ next, iface.InterfaceOf.poll_delay Lo.tcp Lo.udp e.iface1 now (queuedNet e).sockets ≠ ok (none, next)) := by
+    (∀ next, iface.InterfaceOf.poll_at Lo.link.mem Lo.tcp Lo.udp e.iface1 now (queuedNet e).sockets ≠ ok (none, next)) ∧
+    (∀ next, iface.InterfaceOf.poll_delay Lo.link.mem Lo.tcp Lo.udp e.iface1 now (queuedNet e).sockets ≠ ok (none, next)) := by
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
   obtain ⟨m, reached, kept⟩ := (e.setUp (one (sending e))).tablesKept first (start.tablesKept first)
   obtain ⟨wake, _, reads, inTime⟩ := reached.wake_in_time kept.tcp.ready
@@ -176,7 +176,7 @@ theorem idle_refuted : ¬ NetworkCallsMeet idle := by
   intro meets
   obtain ⟨_, _, _, ⟨e⟩⟩ := some_exchange
   have run := meets.1.poll Lo (queuedNet e) e.iface1.now ⟨[], none⟩
-  rw [show iface.InterfaceOf.poll Lo.driver Lo.tcp Lo.udp (queuedNet e).iface.core e.iface1.now ⟨[], none⟩
+  rw [show iface.InterfaceOf.poll Lo.link.mem Lo.driver Lo.tcp Lo.udp (queuedNet e).iface.core e.iface1.now ⟨[], none⟩
     (queuedNet e).sockets = _ from e.firstPoll, Std.bind_ok] at run
   cases (Prod.mk.inj (Result.ok_injective run)).1
 
@@ -215,7 +215,7 @@ theorem reads_refuted : ¬ NetworkCallsMeet reads := by
   obtain ⟨_, reached, _⟩ := (e.setUp (.cons (sending e) (one (polling e)))).tablesKept first (start.tablesKept first)
   have both := meets.1.pollEgress Lo (sentNet e) e.iface2.now ⟨[e.pkt], none⟩
   simp only [reads] at both
-  rw [show iface.InterfaceOf.poll Lo.driver Lo.tcp Lo.udp (sentNet e).iface.core e.iface2.now ⟨[e.pkt], none⟩
+  rw [show iface.InterfaceOf.poll Lo.link.mem Lo.driver Lo.tcp Lo.udp (sentNet e).iface.core e.iface2.now ⟨[e.pkt], none⟩
     (sentNet e).sockets = _ from e.secondPoll, Std.bind_ok] at both
   obtain ⟨⟨answer, core, dev, sockets⟩, ran, told⟩ := Library.bind_ok_inv both.symm
   obtain ⟨rfl, same⟩ := Library.ok_pair_inj told
@@ -243,7 +243,7 @@ theorem refuses_refuted : ¬ NetworkCallsMeet refuses := by
   intro meets
   obtain ⟨iface0, ss, _, ⟨e⟩⟩ := some_exchange
   have run := meets.2.1.setIpAddrs Lo { iface := { core := iface0 }, sockets := e.bound₂ } bareIpLoopbackCidrs
-  rw [show iface.InterfaceOf.set_ip_addrs Lo.tcp Lo.udp iface0 bareIpLoopbackCidrs e.bound₂ = _ from e.setIpAddrs,
+  rw [show iface.InterfaceOf.set_ip_addrs Lo.link.mem Lo.tcp Lo.udp iface0 bareIpLoopbackCidrs e.bound₂ = _ from e.setIpAddrs,
     Std.bind_ok] at run
   simp [refuses, accepted] at run
 
@@ -365,7 +365,7 @@ theorem late_refuted : ¬ NetworkCallsMeet late := by
   obtain ⟨iface0, ss, _, ⟨e⟩⟩ := some_exchange
   have at_ (now : U64) : e.told.tcp.now = now := by
     let n : NetOf Lo := { iface := { core := iface0 }, sockets := { e.bound₂ with tcp := { e.bound₂.tcp with now } } }
-    have taken : iface.InterfaceOf.set_ip_addrs Lo.tcp Lo.udp n.iface.core bareIpLoopbackCidrs n.sockets = _ :=
+    have taken : iface.InterfaceOf.set_ip_addrs Lo.link.mem Lo.tcp Lo.udp n.iface.core bareIpLoopbackCidrs n.sockets = _ :=
       set_ip_addrs_other_clock e.setIpAddrs now
     have run := meets.2.1.setIpAddrs Lo n bareIpLoopbackCidrs
     have made : late.setIpAddrs Lo n bareIpLoopbackCidrs = _ :=
@@ -416,10 +416,10 @@ theorem real_use : ∃ (initial : Lo.State) (fresh ready sent : NetOf Lo) (bound
     (now : Instant),
     Nonempty (PublicNetStart Lo initial) ∧ stateOf fresh initial.dev = initial ∧
       Nonempty (PublicTrace Lo initial ⟨fresh.iface.core, ⟨[], none⟩, bound⟩) ∧
-      iface.InterfaceOf.set_ip_addrs Lo.tcp Lo.udp fresh.iface.core bareIpLoopbackCidrs bound =
+      iface.InterfaceOf.set_ip_addrs Lo.link.mem Lo.tcp Lo.udp fresh.iface.core bareIpLoopbackCidrs bound =
         ok (true, ready.iface.core, told) ∧
       Nonempty (PublicTrace Lo initial (stateOf ready ⟨[], none⟩)) ∧
-      iface.InterfaceOf.poll Lo.driver Lo.tcp Lo.udp ready.iface.core now ⟨[], none⟩ ready.sockets =
+      iface.InterfaceOf.poll Lo.link.mem Lo.driver Lo.tcp Lo.udp ready.iface.core now ⟨[], none⟩ ready.sockets =
         ok (.SocketStateChanged, sent.iface.core, ⟨[pkt], none⟩, sent.sockets) := by
   obtain ⟨iface0, ss, start, ⟨e⟩⟩ := some_exchange
   exact ⟨_, { iface := { core := iface0 }, sockets := ss }, queuedNet e, sentNet e, e.bound₂, e.told, e.pkt,

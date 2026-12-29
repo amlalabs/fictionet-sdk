@@ -41,14 +41,14 @@ def swapsSecrets := over (fun b => { b with secrets := { b.secrets with
 
 theorem atZero_refuted : ¬ NewNetworkMeets atZero := by
   intro meets
-  obtain ⟨_, _, _, a, b, one, two⟩ := twice meets (one := plain false) (two := plain false)
+  obtain ⟨_, _, _, _, _, a, b, one, two⟩ := twice meets (one := plain false) (two := plain false)
     (then_ := ⟨0#i64⟩) (after := ⟨1#i64⟩) serves_bare few_good rfl
   have := (one.now.symm.trans (now_shown a).symm).trans ((now_shown b).trans two.now)
   exact absurd (congrArg (·.micros) this) (by decide)
 
 theorem fixedLimit_refuted : ¬ NewNetworkMeets fixedLimit := by
   intro meets
-  obtain ⟨_, _, _, a, b, one, two⟩ := twice meets (one := plain false)
+  obtain ⟨_, _, _, _, _, a, b, one, two⟩ := twice meets (one := plain false)
     (two := { plain false with receive_limit := 9000#usize })
     (then_ := ⟨0#i64⟩) (after := ⟨0#i64⟩) serves_bare few_good rfl
   have := (one.receiveLimit.symm.trans (limit_shown a).symm).trans ((limit_shown b).trans two.receiveLimit)
@@ -82,7 +82,7 @@ theorem anyStation_refuted : ¬ NewNetworkMeets anyStation := by
 
 theorem dropsCookies_refuted : ¬ NewNetworkMeets dropsCookies := by
   intro meets
-  obtain ⟨_, _, _, a, b, one, two⟩ := twice meets (one := plain false)
+  obtain ⟨_, _, _, _, _, a, b, one, two⟩ := twice meets (one := plain false)
     (two := { plain false with cookie_key := some ⟨key 1#u8⟩ })
     (then_ := ⟨0#i64⟩) (after := ⟨0#i64⟩) serves_bare few_good rfl
   have := (cookie_shown a).symm.trans (cookie_shown b)
@@ -91,7 +91,7 @@ theorem dropsCookies_refuted : ¬ NewNetworkMeets dropsCookies := by
 
 theorem sharesSecret_refuted : ¬ NewNetworkMeets sharesSecret := by
   intro meets
-  obtain ⟨_, _, _, a, b, one, two⟩ := twice meets (one := plain false)
+  obtain ⟨_, _, _, _, _, a, b, one, two⟩ := twice meets (one := plain false)
     (two := { plain false with secrets := { zeroSecrets with udp_ports := key 1#u8 } })
     (then_ := ⟨0#i64⟩) (after := ⟨0#i64⟩) serves_bare few_good rfl
   have := (udp_key_shown a).symm.trans (udp_key_shown b)
@@ -103,9 +103,9 @@ theorem swapsSecrets_refuted (right : NewNetworkMeets native.{1}) : ¬ NewNetwor
   let given : Builder Unit false R0 M0 := { plain false with secrets := { zeroSecrets with udp_ports := key 1#u8 } }
   let swapped : Builder Unit false R0 M0 := { plain false with secrets := { zeroSecrets with tcp_sequence_numbers := key 1#u8 } }
   obtain ⟨net, _, built⟩ := network meets (caps := bareCaps 1500#usize) (b := given) serves_bare few_good ⟨0#i64⟩
-  obtain ⟨_, -, a, one⟩ := started meets built
+  obtain ⟨_, _, -, -, a, one⟩ := started meets built
   have ran : native.build (quiet (bareCaps 1500#usize)) generous swapped nothing false ⟨0#i64⟩ = ok (.Ok net, _, false) := built
-  obtain ⟨_, -, b, two⟩ := started right ran
+  obtain ⟨_, _, -, -, b, two⟩ := started right ran
   exact keys_differ ((one.isnKey.symm.trans (isn_shown a).symm).trans ((isn_shown b).trans two.isnKey))
 
 /-! ## Another device -/

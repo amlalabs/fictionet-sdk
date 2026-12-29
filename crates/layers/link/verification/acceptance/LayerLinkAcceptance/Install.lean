@@ -4,7 +4,7 @@ import LayerLinkAcceptance.Start
 /-! # What an IPv6 address coming or going does to the link's rows
 
 `InstallRule calls`: in every state the stack's calls reach, `request` returns and leaves the rows
-`After` names. The theorem to prove is `InstallRule shipped`.
+`After` names. The theorem to prove is `InstallRule (shipped m)` for every memory `m`.
 
 * IPv6 runs only on a link that carries 1280 octets (RFC 8200 section 5).
 * `::` is assigned to no node (RFC 4291 section 2.5.2), `::1` to no interface but the loopback one
@@ -18,35 +18,38 @@ import LayerLinkAcceptance.Start
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
 open LinkLayerState LinkCalls
+open _root_.Link.Calls (LinkMemory)
 
 set_option autoImplicit false
 
 namespace LinkInstall
 
+variable {m : LinkMemory}
+
 /-- The link's IPv6 addresses. -/
-def rows (s : ArrayLink) : List nd.Own := s.nd.own.val.take s.nd.own_len.val
+def rows (s : m.State) : List nd.Own := s.nd.own.val.take s.nd.own_len.val
 
 /-- The rows but the one of `address`. -/
 def without (address : U128) (held : List nd.Own) : List nd.Own :=
   held.filter fun row => decide (row.address ≠ address)
 
 /-- An interface of the link `s` can have `address`. -/
-def Usable (s : ArrayLink) (address : U128) : Prop :=
+def Usable (s : m.State) (address : U128) : Prop :=
   1280 ≤ s.device_mtu.val ∧ 1 < address.val ∧ address.val / 2 ^ 120 ≠ 0xff
 
-instance (s : ArrayLink) (address : U128) : Decidable (Usable s address) :=
+instance (s : m.State) (address : U128) : Decidable (Usable s address) :=
   inferInstanceAs (Decidable (_ ∧ _))
 
 /-- The row a new address starts with (RFC 4862 section 5.4): under test with no solicitation sent on a
 link with Neighbor Discovery, unless it is anycast; assigned otherwise. -/
-def Fresh (s : ArrayLink) (address : U128) (anycast : Bool) (row : nd.Own) : Prop :=
+def Fresh (s : m.State) (address : U128) (anycast : Bool) (row : nd.Own) : Prop :=
   row.address = address ∧ row.anycast = anycast ∧
     match s.medium, anycast with
     | .Ethernet, false => row.state = .Tentative ∧ row.dad.sent.val = 0
     | _, _ => row.state = .Assigned
 
 /-- The rows after `request`. -/
-def After (s : ArrayLink) : fictionet_interface_packets.AddressRequest → List nd.Own → Prop
+def After (s : m.State) : fictionet_interface_packets.AddressRequest → List nd.Own → Prop
   | .Install address anycast none none, after =>
     (Usable s address ∧ (without address (rows s)).length < 4 ∧
       ∃ row, Fresh s address anycast row ∧ after = without address (rows s) ++ [row]) ∨
@@ -55,13 +58,13 @@ def After (s : ArrayLink) : fictionet_interface_packets.AddressRequest → List 
   | .Withdraw address, after => after = without address (rows s)
 
 /-- **What an IPv6 address coming or going does to the link's rows**. -/
-def InstallRule (calls : Calls) : Prop :=
-  ∀ (s : ArrayLink) (t : U64) (request : fictionet_interface_packets.AddressRequest), Reached calls s t →
+def InstallRule (calls : Calls m) : Prop :=
+  ∀ (s : m.State) (t : U64) (request : fictionet_interface_packets.AddressRequest), Reached calls s t →
     ∃ s', calls.request s t request = ok s' ∧ After s request (rows s')
 
 /-- The addresses after an install of one the link does not hold, as the stack reads them
 (`Stack::configure`). -/
-theorem After.addresses {s : ArrayLink} {address : U128} {after : List nd.Own}
+theorem After.addresses {s : m.State} {address : U128} {after : List nd.Own}
     (left : After s (.Install address false none none) after) (missing : ∀ row ∈ rows s, row.address ≠ address) :
     after.map (·.address) = if Usable s address ∧ (rows s).length < 4
       then (rows s).map (·.address) ++ [address] else (rows s).map (·.address) := by
@@ -77,7 +80,7 @@ theorem After.addresses {s : ArrayLink} {address : U128} {after : List nd.Own}
     rw [ite_eq_right fun both => refused.elim (fun no => no both.1) (fun full => absurd both.2 (by omega))]
 
 /-- A link that lets every request for an address go by. -/
-def deaf : Calls := { shipped with request := fun s _ _ => ok s }
+def deaf : Calls .owned := { shipped .owned with request := fun s _ _ => ok s }
 
 /-- fd00::1. -/
 def unique : U128 := 0xfd000000000000000000000000000001#u128

@@ -117,8 +117,8 @@ instance of the same text. `StepOf` is the native one.
   that a step is read by.
 * A source the host holds only through `any_ip` counts as not held, so nothing is asked of what
   waits to go from it, but for a datagram: it waits for its next hop.
-* The sizes of Link's tables are written out in `linkSettings`: a change of a size there is a change
-  of this text.
+* The sizes of Link's tables are written out in `linkSettings`, but for the places for neighbours and notices, which are
+  as many as the program gave: a change of a size there is a change of this text.
 * A packet that IP or Link refuses to send has the reasons of their own rules (`SendRefusable`,
   `SendResultUp4`, `SendResultUp6`).
 * The octets of the messages IP owes are read from the frames in the plain case alone (`MessagesAnswered`): Echo
@@ -407,12 +407,13 @@ def Resets (g : Program) (call : ProgramCall) : Prop :=
 
 /-- Why Link did not learn a neighbour the program named: there is no Ethernet, the address is not of
 one station, it had another link address less than a second ago (`rfc/link/DEVIATIONS.md`, "ARP merge lock time"),
-or the eight places of the table are taken: by a pair, by a request with no answer, or by the time of a request made less than a
+or the places of the table are all taken: by a pair, by a request with no answer, or by the time of a request made less than a
 second ago, which spaces the next one (RFC 1122 2.3.2.1). -/
 def NotLearned (s : Settings) (r : Records) (address : List UInt8) : Prop :=
   s.medium = .Ip ∨ 224 ≤ (address.headD 0).toNat ∨ LinkNow s r fun q => address ∈ q.broadcasts ∨
     (∃ entry ∈ q.state.arp.table, entry.1.spa = address ∧ q.state.arp.clock < entry.2 + 1000) ∨
-    ((∀ entry ∈ q.state.arp.table, entry.1.spa ≠ address) ∧ 8 ≤ q.state.arp.table.length + q.state.arp.unanswered.length +
+    ((∀ entry ∈ q.state.arp.table, entry.1.spa ≠ address) ∧
+      s.neighbours ≤ q.state.arp.table.length + q.state.arp.unanswered.length +
       (q.state.arp.asked.filter fun x => decide (q.state.arp.clock < x.2 + 1000 ∧ x.1 ∉ q.state.arp.unanswered.map Prod.fst ∧
         x.1 ∉ q.state.arp.table.map (·.1.spa))).length)
 
@@ -611,9 +612,13 @@ structure MadeAsAsked {p : PublicProfile} {state : p.State} (o : Offsets) (start
   /-- An estimate of a path's MTU is tried again after ten minutes (RFC 1191 6.3, RFC 8201 5.3). -/
   expiry : s.ip.path_mtu_expiry_ms = (600000#u64, 600000#u64)
   /-- The hardware address is the one asked for, and Link draws a reachable time between a half and
-  one and a half of 30 s (RFC 4861 6.3.2). -/
-  link : ∃ (address : Std.Array U8 6#usize) (reachable : Nat), s.link = linkSettings s.medium address s.mtu.val reachable ∧
+  one and a half of 30 s (RFC 4861 6.3.2). It has as many places for notices as the program gave. -/
+  link : ∃ (address : Std.Array U8 6#usize) (reachable : Nat), s.link = linkSettings s.medium address s.mtu.val reachable
+      (_root_.Link.Calls.placesOf p.link.noticesRef start.linkArenas.owed_up).length ∧
     15000 ≤ reachable ∧ reachable ≤ 45000 ∧ (s.medium = .Ethernet → start.address = some address)
+  /-- Link has as many places for neighbours as the program gave. -/
+  neighbours : s.neighbours = (_root_.Link.Calls.placesOf p.link.neighboursRef start.linkArenas.neighbours).length
+  neighbours6 : s.neighbours6 = (_root_.Link.Calls.placesOf p.link.neighbours6Ref start.linkArenas.neighbours6).length
   /-- The rows are the ones given: each has as many places for runs of reported text as its run table. -/
   tcp : s.tcp = tcpHostConfig p.tcp.fictionet_layer_tcpmemoryMemoryInst start.tcpCfg start.tcpArenas.rows
   tcpKey : s.tcpKey = start.tcpKey

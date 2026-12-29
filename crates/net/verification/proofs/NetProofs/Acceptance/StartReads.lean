@@ -21,7 +21,7 @@ variable {p : PublicProfile} {state : p.State} (start : PublicNetStart p state)
 include start
 
 theorem now_shown : state.ifaceState.now = start.now := by
-  obtain ⟨_, _, _, _, now, _⟩ := interface_new_some start.ifaceNew
+  obtain ⟨_, _, _, _, _, now, _⟩ := interface_new_some start.ifaceNew
   exact (congrArg (·.now) start.iface).trans now
 
 theorem limit_shown : state.ifaceState.stack.link.receive_limit = start.receiveLimit := by

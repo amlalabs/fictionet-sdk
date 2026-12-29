@@ -4,8 +4,8 @@ import NetProofs.Lemmas.FiniteVec
 /-! # A vector of octets that owns one block
 
 It owns a block with as many places as it has octets. `Owns` goes by the value, and by its type only as far as Lean can
-tell two types apart. It cannot tell most of them apart, so the proof goes by what is owned: a pair, a row and a
-queue own at least two blocks, and there are more rooms for octets than vectors of them. -/
+tell two types apart. It cannot tell most of them apart, so the proof goes by what is owned: a pair, a row, a
+queue and a link own at least two blocks, and there are more rooms for octets than vectors of them. -/
 
 open Aeneas Aeneas.Std Result
 
@@ -32,7 +32,7 @@ theorem Owns.one {X T : Type} {x : X} {n : Usize} {a : Multiset (Type × Usize)}
   | room =>
     cases Multiset.mem_singleton.mp (one ▸ Multiset.mem_cons_self _ _)
     exact .inr ⟨_, rfl⟩
-  | pair left right | queue left right | udpRow left right | tcpRow left right | memory left right =>
+  | pair left right | queue left right | udpRow left right | tcpRow left right | memory left right | link left right =>
     have := left.some
     have := right.some
     simp at card

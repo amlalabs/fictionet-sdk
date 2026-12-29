@@ -1,5 +1,6 @@
 import LayerLinkAcceptance.InUse.Kind
 import LayerLinkAcceptance.InUse.Resolving
+import LinkLayer.Top.Form.Address
 import LinkLayer.Top.Form.Ethernet.Meets
 import LinkLayer.Top.Form.Setters.LearnStep
 import LinkLayer.Top.Form.Setters.StationAddress
@@ -14,8 +15,10 @@ set_option autoImplicit false
 
 namespace LinkInUse
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 theorem ethernet_kind {c₀ : _root_.Link.Calls.Config} {mtu : U32} (same : c₀.station.deviceMtu = mtu.val) :
-    Kind .Ethernet mtu c₀ (LinkConfigRel c₀) (LinkClockRel c₀) where
+    Kind (lm := lm) .Ethernet mtu c₀ (LinkConfigRel c₀) (LinkClockRel c₀) where
   meets := linkConfigRel_meets_rfc_for_bundle mtu same
   medium_eq rel := (linkConfigRel_linkCoherent rel).1
   agrees := by
@@ -33,7 +36,7 @@ theorem ethernet_kind {c₀ : _root_.Link.Calls.Config} {mtu : U32} (same : c₀
   advance now rel le := by
     obtain ⟨s', ticks, ran, _, one_time, after⟩ := rel.recover_by_advance le
     have behind : _ ≤ (Machines.callNow now).val := Nat.le_trans (rel.choose_spec.clock_le) le
-    rw [LinkEffect.advance_told Mem behind, ok.injEq] at ran
+    rw [LinkEffect.advance_told lm.mem behind, ok.injEq] at ran
     exact ⟨ticks, one_time, ran ▸ after⟩
   bare := nofun
   address4 request rel := rel.address4_step request

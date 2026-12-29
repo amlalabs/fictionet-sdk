@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack
 import IpLayer.Top.Form.Groups
 import StackProofs.Lemmas.StackMemory
@@ -15,6 +16,8 @@ open IpLayerTop
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackAcceptance.IpRuns
 
@@ -88,11 +91,11 @@ def groupIp {R MB : Usize} (ip : IpState R MB) : MulticastCall → Result (Bool 
       ok (done, { ip with host := host })
 
 /-- The stack's function for a group call. -/
-def groupStack {R MB : Usize} (stack : Stack R MB) : MulticastCall → Result (Bool × Stack R MB)
-  | .join4 group => Stack.join_group4 stack group
-  | .leave4 group => Stack.leave_group4 stack group
-  | .join6 group => Stack.join_group6 stack group
-  | .leave6 group => Stack.leave_group6 stack group
+def groupStack {R MB : Usize} (stack : stackOn! lm R MB) : MulticastCall → Result (Bool × stackOn! lm R MB)
+  | .join4 group => Stack.join_group4 lm.mem stack group
+  | .leave4 group => Stack.leave_group4 lm.mem stack group
+  | .join6 group => Stack.join_group6 lm.mem stack group
+  | .leave6 group => Stack.leave_group6 lm.mem stack group
 
 /-- Every function of IP the stack calls, over IP with `R` octets for reassembly and `MB` for messages. -/
 structure Calls (R MB : Usize) where
@@ -146,12 +149,12 @@ def shipped (R MB : Usize) : Calls R MB where
   timeout := Ip.reassembly_timeout_ms (ipMem R MB)
   mtu := Ip.mtu (ipMem R MB)
 
-/-- The stack's configure and group functions, when they return, did to IP what `calls` does. -/
-structure Calls.AsStack {R MB : Usize} (calls : Calls R MB) : Prop where
-  configure : ∀ (stack after : Stack R MB) addrs4 n4 addrs6 n6 routing done,
-    Stack.configure stack addrs4 n4 addrs6 n6 routing = ok (done, after) →
+/-- The stack's configure and group functions, when they return, did to IP what `calls` does, on the memory `lm` of the link. -/
+structure Calls.AsStack (lm : _root_.Link.Calls.LinkMemory) {R MB : Usize} (calls : Calls R MB) : Prop where
+  configure : ∀ (stack after : stackOn! lm R MB) addrs4 n4 addrs6 n6 routing done,
+    Stack.configure lm.mem stack addrs4 n4 addrs6 n6 routing = ok (done, after) →
       calls.configure stack.ip stack.last_now addrs4 n4 addrs6 n6 routing = ok (done, after.ip)
-  group : ∀ (stack after : Stack R MB) call done, groupStack stack call = ok (done, after) →
+  group : ∀ (stack after : stackOn! lm R MB) call done, groupStack stack call = ok (done, after) →
     calls.group stack.ip call = ok (done, after.ip)
 
 end StackAcceptance.IpRuns

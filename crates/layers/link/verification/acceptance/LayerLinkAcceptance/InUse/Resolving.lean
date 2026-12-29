@@ -12,12 +12,14 @@ set_option autoImplicit false
 
 namespace LinkInUse
 
-variable {s : ArrayLink} {request : Request} {token : Option U128}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {s : lm.State} {request : Request} {token : Option U128}
 
 /-- With every row of the IPv6 table empty and no neighbour in the rules' cache, neither has one. -/
 theorem resolving_none {cs : LinkConfigState} (empty : ∀ row ∈ s.nd.cache.val, row.address = 0#u128)
     (none_ : ∀ address, cs.state.nd.cache address = none)
-    (ran : linkTakes.LayerInst.resolving_v6 s request = ok (token, s)) :
+    (ran : lm.takes.LayerInst.resolving_v6 s request = ok (token, s)) :
     token.isSome ↔ Resolving cs request := by
   obtain ⟨answer, read, names⟩ := LinkEffect.resolving_v6_read s request
   obtain rfl := (Library.ok_pair_inj (read.symm.trans ran)).1
@@ -34,7 +36,7 @@ theorem resolving_none {cs : LinkConfigState} (empty : ∀ row ∈ s.nd.cache.va
 
 /-- On a link in the invariant of Ethernet with IPv6. -/
 theorem resolving_iff {c : _root_.Link.Calls.Config} {cs : LinkConfigState} (inv : StateInv c s cs.state)
-    (ran : linkTakes.LayerInst.resolving_v6 s request = ok (token, s)) :
+    (ran : lm.takes.LayerInst.resolving_v6 s request = ok (token, s)) :
     token.isSome ↔ Resolving cs request := by
   obtain ⟨answer, read, names⟩ := LinkEffect.resolving_v6_read s request
   obtain rfl := (Library.ok_pair_inj (read.symm.trans ran)).1
@@ -50,16 +52,13 @@ theorem resolving_iff {c : _root_.Link.Calls.Config} {cs : LinkConfigState} (inv
     have is_other := List.find?_some eq
     simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at is_other
     have named := ip6Of_inj is_other.2
-    have lt_i : i < 8 := by
-      have := (List.getElem?_eq_some_iff.mp at_).1
-      simpa [cache_len_8] using this
-    have lt_j : j < 8 := by simpa [cache_len_8] using inside
+    have lt_i := (List.getElem?_eq_some_iff.mp at_).1
     have at_j : s.nd.cache.val[j]? = some other := by rw [List.getElem?_eq_getElem inside, at_j]
     by_cases same : i = j
     · subst same
       rw [eq, ← at_j, at_]
     · exact absurd (is.trans named.symm)
-        (inv.cache_nodup i j lt_i lt_j same row other at_ at_j (is ▸ used) is_other.1)
+        (inv.cache_nodup i j lt_i inside same row other at_ at_j (is ▸ used) is_other.1)
   constructor
   · intro named
     obtain ⟨t, rfl⟩ := Option.isSome_iff_exists.mp named
@@ -92,10 +91,9 @@ theorem resolving_iff {c : _root_.Link.Calls.Config} {cs : LinkConfigState} (inv
     have member := List.mem_of_find?_eq_some eq
     obtain ⟨i, inside, at_⟩ := List.getElem_of_mem member
     have at_ : s.nd.cache.val[i]? = some row := by rw [List.getElem?_eq_getElem inside, at_]
-    have lt_i : i < 8 := by simpa [cache_len_8] using inside
     obtain ⟨index, spec⟩ := place_spec s.nd address
     have used : address ≠ 0#u128 := named ▸ is_row.1
-    have hit : index.val < 8 := by
+    have hit : index.val < s.nd.cache.val.length := by
       by_contra missing
       have := spec.idx_le
       exact spec.no_dup used i (by omega) row at_ named

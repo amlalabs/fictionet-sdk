@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.WrongSends
+import StackProofs.Lemmas.SampleRoom
 
 /-! # A refusal of an earlier poll excuses nothing
 
@@ -61,7 +62,7 @@ theorem staleRefusal_refuted (sources : fictionet_layer_link.Sources) (ports : e
     ¬ MeetsRfc (changed staleRefusal) := by
   intro meets
   obtain ⟨_, _, start, h, _, dial, _, device, _, reads⟩ := dial_run_on shutAtFirst () none
-    (fun links ports ids now => (standard_bare_ip_interface_constructor shutAtFirst () false links ports ids now rfl).imp fun _ => And.left)
+    (fun links ports ids now => (standard_bare_ip_interface_constructor StackEffect.sampleOwned_room shutAtFirst () false links ports ids now rfl).imp fun _ => And.left)
     sources ports ipv4Ids fromHere (by decide) fromHere_named
   have returns {final : (OnNet shutAtFirst).State} (calls : PublicTrace _ _ final) (t : time.Instant) :
       (PublicAsk.poll t : PublicAsk (OnNet shutAtFirst)).Returns final :=

@@ -179,7 +179,8 @@ one the Rust constructor builds from its configuration.
 * `maxRouters`: from the router arena's size, at least two (`ROUTERS6 = 2`;
   RFC 4861 section 6.3.4).
 * `maxOwedUp`: from the configuration (`Config::upward_notices`).
-* `maxResolutionOwedUp`: the physical capacity including reserved failure reports.
+* `maxResolutionOwedUp`: the physical capacity including reserved failure reports, the size of the notice arena
+  (`Link::new` takes none with less than a place for each neighbour that can fail beside the ordinary ones).
 * `supportsLifetimes`: from the configuration (false: no finite lifetime is
   handed to the link while stateless autoconfiguration is outside the
   claim).
@@ -215,6 +216,12 @@ RFC 1112, verbatim:
    JoinLocalGroup requests, if it is unable to filter incoming packets
    adequately.
 -/
+/-- The places of a storage read through `AsRef`, in order. -/
+def placesOf {X T : Type} (asRef : core.convert.AsRef X (Slice T)) (storage : X) : List T :=
+  match (asRef.as_ref storage).match with
+  | .ok s => s.val
+  | _ => []
+
 /-- Number of places in the router arena read through `AsRef`, at least two
 (RFC 4861 section 6.3.4). -/
 def linkRouterPlaces {R T : Type}
@@ -230,7 +237,7 @@ def linkLayerConfig (address : Std.Array Std.U8 6#usize)
     (sampleFn : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 → Std.U64 →
       Result (Std.U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
     (keepMs : Std.U64) (unreachableMs : Std.U64) (upwardNotices : Std.Usize)
-    (reachableBase : Std.U64) (routerPlaces : Nat) (deviceMtu : Std.U32) : Link.Calls.Config :=
+    (reachableBase : Std.U64) (routerPlaces noticePlaces : Nat) (deviceMtu : Std.U32) : Link.Calls.Config :=
   let reachable : Nat :=
     match (do let random ← source.into_stream; sampleFn random reachableBase).match with
     | .ok (rm, _) => rm.val
@@ -253,7 +260,7 @@ def linkLayerConfig (address : Std.Array Std.U8 6#usize)
     maxAddrs6 := some 4
     maxRouters := some (max 2 routerPlaces)
     maxOwedUp := some upwardNotices.val
-    maxResolutionOwedUp := some 32
+    maxResolutionOwedUp := some noticePlaces
     supportsLifetimes := false
     unreachableMs := unreachableMs.val
     answerOnlyKnownNs := true
@@ -279,9 +286,9 @@ theorem linkLayerConfig_transmits (address : Std.Array Std.U8 6#usize)
     (sampleFn : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 → Std.U64 →
       Result (Std.U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
     (keepMs unreachableMs : Std.U64) (upwardNotices : Std.Usize) (reachableBase : Std.U64)
-    (routerPlaces : Nat) (deviceMtu : Std.U32) :
+    (routerPlaces noticePlaces : Nat) (deviceMtu : Std.U32) :
     (linkLayerConfig address source bareIp sampleFn keepMs unreachableMs upwardNotices reachableBase
-      routerPlaces deviceMtu).transmits =
+      routerPlaces noticePlaces deviceMtu).transmits =
       if bareIp then 0 else 1 := rfl
 
 /-- The reading's MAC accepts every group address, as the Rust hands up every
@@ -292,9 +299,9 @@ theorem linkLayerConfig_active (address : Std.Array Std.U8 6#usize)
     (sampleFn : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 → Std.U64 →
       Result (Std.U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
     (keepMs unreachableMs : Std.U64) (upwardNotices : Std.Usize) (reachableBase : Std.U64)
-    (routerPlaces : Nat) (deviceMtu : Std.U32) :
+    (routerPlaces noticePlaces : Nat) (deviceMtu : Std.U32) :
     (linkLayerConfig address source bareIp sampleFn keepMs unreachableMs upwardNotices reachableBase
-      routerPlaces deviceMtu).station.recog.active =
+      routerPlaces noticePlaces deviceMtu).station.recog.active =
       Link.Eth.isGroup := rfl
 
 /-- Request sizing predicate for `Link`: the payload octets equal `rq.bytes`. -/

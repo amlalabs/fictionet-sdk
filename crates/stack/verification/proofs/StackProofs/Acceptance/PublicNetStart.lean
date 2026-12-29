@@ -14,6 +14,7 @@ namespace StackGlue.Poll
 
 structure PublicNetStart (p : PublicProfile) (state : p.State) : Type where
   address : Option (Std.Array U8 6#usize)
+  linkArenas : p.link.Arenas
   linkSources : fictionet_layer_link.Sources
   ports : fictionet_core.entropy.PortSource
   ipv4Ids : fictionet_core.entropy.Ipv4IdKey
@@ -34,9 +35,9 @@ structure PublicNetStart (p : PublicProfile) (state : p.State) : Type where
   udp : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr
   udpEntries : p.UE
   caps : sockets.Capacities
-  ifaceNew : iface.InterfaceOf.new p.R p.MB p.driver address linkSources ports ipv4Ids device now =
+  ifaceNew : iface.InterfaceOf.new p.R p.MB p.link.mem p.driver linkArenas address linkSources ports ipv4Ids device now =
     ok (some fresh, state.dev)
-  limited : iface.settings.InterfaceOf.set_receive_limit fresh receiveLimit = ok state.ifaceState
+  limited : iface.settings.InterfaceOf.set_receive_limit p.link.mem fresh receiveLimit = ok state.ifaceState
   tcpNew : fictionet_layer_tcp.Tcp.new p.tcp.fictionet_layer_tcpmemoryMemoryInst tcpCfg tcpArenas tcpKey =
     ok (some tcpFresh)
   installed : TcpLayerTopStart.InstallsCookieKey p.tcp.fictionet_layer_tcpmemoryMemoryInst tcpFresh tcpHost cookieKey

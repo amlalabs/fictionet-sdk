@@ -159,11 +159,13 @@ abbrev atNet {D : Type} {driver : device.Device D} (i : (OnNet driver).Iface) (d
 
 /-- A start of the loopback run is one on another device, with that device's interface, which takes
 frames of 1514 octets. -/
-def onNet {D : Type} {driver : device.Device D} {i : Net.Iface} {ss : Net.Sockets} (start : PublicNetStart Net (rest i ss)) (dev : D)
+def onNet {arenas : _root_.Link.Calls.LinkMemory.owned.Arenas} {D : Type} {driver : device.Device D} {i : Net.Iface}
+    {ss : Net.Sockets} (start : PublicNetStart Net (rest i ss)) (dev : D)
     (address : Option (Std.Array U8 6#usize)) {fresh : (OnNet driver).Iface}
-    (made : iface.InterfaceOf.new 7172#usize standardMessages driver address start.linkSources start.ports start.ipv4Ids dev start.now =
+    (made : iface.InterfaceOf.new 7172#usize standardMessages _root_.Link.Calls.LinkMemory.owned.mem driver arenas address start.linkSources start.ports start.ipv4Ids dev start.now =
       ok (some fresh, dev)) : PublicNetStart (OnNet driver) (atNet (withReceiveLimit fresh 1514#usize) dev ss) where
   address := address
+  linkArenas := arenas
   linkSources := start.linkSources
   ports := start.ports
   ipv4Ids := start.ipv4Ids

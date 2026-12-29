@@ -44,6 +44,7 @@ foundations alone (`RestsOnFoundations`). -/
   NetAccept.forgetsRuns_refuted
   NetAccept.acquiringForgets_refuted
   NetAccept.cookieForIsn_refuted
+  NetAccept.forgetsNeighbours_refuted
   NetAccept.noRows_refuted
   NetAccept.shortBuffer_refuted
   NetAccept.shortFlights_refuted
@@ -53,6 +54,8 @@ foundations alone (`RestsOnFoundations`). -/
   NetAccept.losesFirst_refuted
   NetAccept.givesLonger_refuted
   NetAccept.losesRowsBlock_refuted
+  NetAccept.keepsNeighbours_refuted
+  NetAccept.losesNeighbours_refuted
   NetAccept.blamesStack_refuted
   NetAccept.lent_keeps
   NetAccept.lent_lends

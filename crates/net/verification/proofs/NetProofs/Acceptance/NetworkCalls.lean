@@ -90,31 +90,31 @@ structure NetworkCalls where
 
 /-- The ones that run. The list of routes is read as a slice, as a program reads it. -/
 def nativeNetwork : NetworkCalls where
-  poll p := fictionet_net.net.Net.poll p.tcp p.udp p.driver
-  pollIngressSingle p := fictionet_net.net.Net.poll_ingress_single p.tcp p.udp p.driver
-  pollEgress p := fictionet_net.net.Net.poll_egress p.tcp p.udp p.driver
-  pollAt p := fictionet_net.net.Net.poll_at p.tcp p.udp
-  pollDelay p := fictionet_net.net.Net.poll_delay p.tcp p.udp
-  setIpAddrs p := fictionet_net.net.Net.set_ip_addrs p.tcp p.udp
-  setRoutes p := fictionet_net.net.Net.set_routes p.tcp p.udp
-  setHardwareAddr p := fictionet_net.net.Net.set_hardware_addr p.tcp p.udp
-  setAnyIp p := fictionet_net.net.Net.set_any_ip p.tcp p.udp
-  setReceiveLimit p := fictionet_net.net.Net.set_receive_limit p.tcp p.udp
-  setReassemblyTimeout p := fictionet_net.net.Net.set_reassembly_timeout p.tcp p.udp
-  learnNeighbour4 p := fictionet_net.net.Net.learn_neighbour4 p.tcp p.udp
-  joinGroup p _ names := fictionet_net.net.Net.join_multicast_group p.tcp p.udp names
-  leaveGroup p _ names := fictionet_net.net.Net.leave_multicast_group p.tcp p.udp names
-  hasGroup p _ names := fictionet_net.net.Net.has_multicast_group p.tcp p.udp names
-  ipAddrs p := fictionet_net.net.Net.ip_addrs p.tcp p.udp
+  poll p := fictionet_net.net.Net.poll p.tcp p.udp p.link.mem p.driver
+  pollIngressSingle p := fictionet_net.net.Net.poll_ingress_single p.tcp p.udp p.link.mem p.driver
+  pollEgress p := fictionet_net.net.Net.poll_egress p.tcp p.udp p.link.mem p.driver
+  pollAt p := fictionet_net.net.Net.poll_at p.tcp p.udp p.link.mem
+  pollDelay p := fictionet_net.net.Net.poll_delay p.tcp p.udp p.link.mem
+  setIpAddrs p := fictionet_net.net.Net.set_ip_addrs p.tcp p.udp p.link.mem
+  setRoutes p := fictionet_net.net.Net.set_routes p.tcp p.udp p.link.mem
+  setHardwareAddr p := fictionet_net.net.Net.set_hardware_addr p.tcp p.udp p.link.mem
+  setAnyIp p := fictionet_net.net.Net.set_any_ip p.tcp p.udp p.link.mem
+  setReceiveLimit p := fictionet_net.net.Net.set_receive_limit p.tcp p.udp p.link.mem
+  setReassemblyTimeout p := fictionet_net.net.Net.set_reassembly_timeout p.tcp p.udp p.link.mem
+  learnNeighbour4 p := fictionet_net.net.Net.learn_neighbour4 p.tcp p.udp p.link.mem
+  joinGroup p _ names := fictionet_net.net.Net.join_multicast_group p.tcp p.udp p.link.mem names
+  leaveGroup p _ names := fictionet_net.net.Net.leave_multicast_group p.tcp p.udp p.link.mem names
+  hasGroup p _ names := fictionet_net.net.Net.has_multicast_group p.tcp p.udp p.link.mem names
+  ipAddrs p := fictionet_net.net.Net.ip_addrs p.tcp p.udp p.link.mem
   routes p n := do
-    let list ← fictionet_net.net.Net.routes p.tcp p.udp n
+    let list ← fictionet_net.net.Net.routes p.tcp p.udp p.link.mem n
     fictionet_net.iface.types.RouteList.Insts.CoreOpsDerefDerefSliceRoute.deref list
-  hardwareAddr p := fictionet_net.net.Net.hardware_addr p.tcp p.udp
-  anyIp p := fictionet_net.net.Net.any_ip p.tcp p.udp
-  receiveLimit p := fictionet_net.net.Net.receive_limit p.tcp p.udp
-  reassemblyTimeout p := fictionet_net.net.Net.reassembly_timeout p.tcp p.udp
-  udpMaxSizes p := fictionet_net.net.Net.udp_max_sizes p.tcp p.udp
-  sourceAddress p := fictionet_net.net.Net.source_address p.tcp p.udp
+  hardwareAddr p := fictionet_net.net.Net.hardware_addr p.tcp p.udp p.link.mem
+  anyIp p := fictionet_net.net.Net.any_ip p.tcp p.udp p.link.mem
+  receiveLimit p := fictionet_net.net.Net.receive_limit p.tcp p.udp p.link.mem
+  reassemblyTimeout p := fictionet_net.net.Net.reassembly_timeout p.tcp p.udp p.link.mem
+  udpMaxSizes p := fictionet_net.net.Net.udp_max_sizes p.tcp p.udp p.link.mem
+  sourceAddress p := fictionet_net.net.Net.source_address p.tcp p.udp p.link.mem
 
 /-! ## What they must do -/
 
@@ -145,28 +145,28 @@ def hardware : Option (Std.Array U8 6#usize) → Hardware
 /-- A poll is the stack's, at the program's time, on its device and its sockets. -/
 structure PollsMeet (calls : NetworkCalls) : Prop where
   poll : ∀ (p : PublicProfile) (n : NetOf p) (now : Instant) (dev : p.D), calls.poll p n now dev = do
-    let (answer, core, dev, sockets) ← iface.InterfaceOf.poll p.driver p.tcp p.udp n.iface.core now dev n.sockets
+    let (answer, core, dev, sockets) ← iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp n.iface.core now dev n.sockets
     ok (answer, { iface := { core }, sockets }, dev)
   pollIngressSingle : ∀ (p : PublicProfile) (n : NetOf p) (now : Instant) (dev : p.D),
     calls.pollIngressSingle p n now dev = do
       let (answer, core, dev, sockets) ←
-        iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp n.iface.core now dev n.sockets
+        iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.driver p.tcp p.udp n.iface.core now dev n.sockets
       ok (answer, { iface := { core }, sockets }, dev)
   pollEgress : ∀ (p : PublicProfile) (n : NetOf p) (now : Instant) (dev : p.D), calls.pollEgress p n now dev = do
     let (answer, core, dev, sockets) ←
-      iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp n.iface.core now dev n.sockets
+      iface.egress.InterfaceOf.poll_egress p.link.mem p.driver p.tcp p.udp n.iface.core now dev n.sockets
     ok (answer, { iface := { core }, sockets }, dev)
   pollAt : ∀ (p : PublicProfile) (n : NetOf p) (now : Instant), calls.pollAt p n now = do
-    let (answer, core) ← iface.InterfaceOf.poll_at p.tcp p.udp n.iface.core now n.sockets
+    let (answer, core) ← iface.InterfaceOf.poll_at p.link.mem p.tcp p.udp n.iface.core now n.sockets
     ok (answer, withInterface n core)
   pollDelay : ∀ (p : PublicProfile) (n : NetOf p) (now : Instant), calls.pollDelay p n now = do
-    let (answer, core) ← iface.InterfaceOf.poll_delay p.tcp p.udp n.iface.core now n.sockets
+    let (answer, core) ← iface.InterfaceOf.poll_delay p.link.mem p.tcp p.udp n.iface.core now n.sockets
     ok (answer, withInterface n core)
 
 /-- The two lists. `list` is the program's list of routes in the stack's type; there is one for each list. -/
 structure ListsMeet (calls : NetworkCalls) : Prop where
   setIpAddrs : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice Cidr), calls.setIpAddrs p n cidrs = do
-      let (taken, core, sockets) ← iface.InterfaceOf.set_ip_addrs p.tcp p.udp n.iface.core cidrs n.sockets
+      let (taken, core, sockets) ← iface.InterfaceOf.set_ip_addrs p.link.mem p.tcp p.udp n.iface.core cidrs n.sockets
       ok (accepted taken, { iface := { core }, sockets })
   tooManyAddrs : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice Cidr), 8 < cidrs.length →
     calls.setIpAddrs p n cidrs = ok (.Err (), n)
@@ -175,7 +175,7 @@ structure ListsMeet (calls : NetworkCalls) : Prop where
     calls.setIpAddrs p n cidrs = ok (.Err (), next) → next = n
   setRoutes : ∀ (p : PublicProfile) (n : NetOf p) (routes : Slice Route) (list : Slice fictionet_layer_ip.given.GivenRoute),
     routes.length ≤ 8 → list.val = routes.val.map givenRoute → calls.setRoutes p n routes = do
-      let (taken, core) ← iface.InterfaceOf.set_routes n.iface.core list
+      let (taken, core) ← iface.InterfaceOf.set_routes p.link.mem n.iface.core list
       ok (accepted taken, withInterface n core)
   /-- "with the routes as they were" -/
   tooManyRoutes : ∀ (p : PublicProfile) (n : NetOf p) (routes : Slice Route), 8 < routes.length →
@@ -186,9 +186,9 @@ structure ListsMeet (calls : NetworkCalls) : Prop where
     calls.setRoutes p n routes = ok (.Err (), next) → 8 < routes.length ∨
       ∃ route ∈ routes.val, StackAccept.NotForRouters route.via_router
   /-- Both reads return on any network, and the program is shown the stack's list. -/
-  ipAddrs : ∀ (p : PublicProfile) (n : NetOf p), ∃ held, iface.InterfaceOf.ip_addrs n.iface.core = ok held ∧
+  ipAddrs : ∀ (p : PublicProfile) (n : NetOf p), ∃ held, iface.InterfaceOf.ip_addrs p.link.mem n.iface.core = ok held ∧
     calls.ipAddrs p n = ok held
-  routes : ∀ (p : PublicProfile) (n : NetOf p), ∃ held shown, iface.InterfaceOf.routes n.iface.core = ok held ∧
+  routes : ∀ (p : PublicProfile) (n : NetOf p), ∃ held shown, iface.InterfaceOf.routes p.link.mem n.iface.core = ok held ∧
     calls.routes p n = ok shown ∧ shown.val = held.val.map shownRoute
 
 /-! ### What the program sees after `set_ip_addrs` -/
@@ -200,17 +200,17 @@ variable {p : PublicProfile}
 /-- A UDP bind to `address` and `port`, a number or any. -/
 def bindTo (n : NetOf p) (address : addresses.Address) (port : fictionet_net.socket.LocalPort) :
     Result (Refusable fictionet_net.net.handles.UdpSocket fictionet_net.error.BindError × NetOf p) :=
-  fictionet_net.net.Net.bind_udp p.tcp p.udp ⟨ok⟩ n { address := some address, port }
+  fictionet_net.net.Net.bind_udp p.tcp p.udp p.link.mem ⟨ok⟩ n { address := some address, port }
 
 /-- The program can use `address` as its own: a send that names it as the source has a source the host holds, and no
 bind to it is refused as one to another's address. -/
 structure Usable (n : NetOf p) (address : addresses.Address) : Prop where
-  sends : Stack.holds_source n.iface.core.stack address = ok true
+  sends : Stack.holds_source p.link.mem n.iface.core.stack address = ok true
   binds : ∀ port left, bindTo n address port ≠ ok (.Err .NotLocal, left)
 
 /-- It cannot: a send that names it is refused, and no bind to it is taken. -/
 structure Unusable (n : NetOf p) (address : addresses.Address) : Prop where
-  sends : Stack.holds_source n.iface.core.stack address = ok false
+  sends : Stack.holds_source p.link.mem n.iface.core.stack address = ok false
   binds : ∀ port left socket, bindTo n address port ≠ ok (.Ok socket, left)
 
 /-- The link tests an IPv6 address before the host uses it (RFC 4862 5.4): Ethernet, with one probe or more. -/
@@ -290,7 +290,7 @@ variable {p : PublicProfile}
 
 /-- The link address a send to `address` goes to now, `none` when the link must ask for it. -/
 def linkOf (n : NetOf p) (address : U32) : Result (Option (Std.Array U8 6#usize)) :=
-  fictionet_layer_link.Link.lookup StackEffect.Tx.linkMem n.iface.core.stack.link address n.iface.core.stack.last_now
+  fictionet_layer_link.Link.lookup p.link.mem n.iface.core.stack.link address n.iface.core.stack.last_now
 
 /-- One station may have `address`: it is no multicast address, not the limited broadcast, and no directed broadcast of
 the interface. -/
@@ -345,39 +345,39 @@ structure NeighbourMeetsItsUse (calls : NetworkCalls) : Prop where
 structure SettingsMeet (calls : NetworkCalls) : Prop where
   setHardwareAddr : ∀ (p : PublicProfile) (n : NetOf p) (address : Option (Std.Array U8 6#usize)),
     calls.setHardwareAddr p n (hardware address) = do
-      let (taken, core) ← iface.settings.InterfaceOf.set_hardware_addr n.iface.core address
+      let (taken, core) ← iface.settings.InterfaceOf.set_hardware_addr p.link.mem n.iface.core address
       ok (accepted taken, withInterface n core)
   /-- "with nothing changed" -/
   refusedHardware : ∀ (p : PublicProfile) (n next : NetOf p) (address : Hardware),
     calls.setHardwareAddr p n address = ok (.Err (), next) → next = n
   setAnyIp : ∀ (p : PublicProfile) (n : NetOf p) (on : Bool), calls.setAnyIp p n on = do
-    let (core, sockets) ← iface.InterfaceOf.set_any_ip p.tcp p.udp n.iface.core on n.sockets
+    let (core, sockets) ← iface.InterfaceOf.set_any_ip p.link.mem p.tcp p.udp n.iface.core on n.sockets
     ok { iface := { core }, sockets }
   setReceiveLimit : ∀ (p : PublicProfile) (n : NetOf p) (limit : Usize), calls.setReceiveLimit p n limit = do
-    let core ← iface.settings.InterfaceOf.set_receive_limit n.iface.core limit
+    let core ← iface.settings.InterfaceOf.set_receive_limit p.link.mem n.iface.core limit
     ok (withInterface n core)
   setReassemblyTimeout : ∀ (p : PublicProfile) (n : NetOf p) (timeout : time.Duration),
     calls.setReassemblyTimeout p n timeout = do
-      let (_, core) ← iface.settings.InterfaceOf.set_reassembly_timeout n.iface.core timeout
+      let (_, core) ← iface.settings.InterfaceOf.set_reassembly_timeout p.link.mem n.iface.core timeout
       ok (withInterface n core)
   learnNeighbour4 : ∀ (p : PublicProfile) (n : NetOf p) (address : fictionet_net.core.net.ip_addr.Ipv4Addr)
     (link : fictionet_net.wire.EthernetAddress), calls.learnNeighbour4 p n address link = do
-      let (core, sockets) ← iface.settings.InterfaceOf.learn_neighbour4 p.tcp p.udp n.iface.core n.sockets (number4 address.octets) link
+      let (core, sockets) ← iface.settings.InterfaceOf.learn_neighbour4 p.link.mem p.tcp p.udp n.iface.core n.sockets (number4 address.octets) link
       ok { withInterface n core with sockets }
   joinGroup : ∀ (p : PublicProfile) {A : Type} (names : NamesGroup A) (n : NetOf p) (group : A),
     calls.joinGroup p names n group = do
       let address ← names.into group
       let (joined, core) ← match address with
-        | .V4 a => iface.settings.InterfaceOf.join_group4 n.iface.core (number4 a)
-        | .V6 a => iface.settings.InterfaceOf.join_group6 n.iface.core (number6 a)
+        | .V4 a => iface.settings.InterfaceOf.join_group4 p.link.mem n.iface.core (number4 a)
+        | .V6 a => iface.settings.InterfaceOf.join_group6 p.link.mem n.iface.core (number6 a)
       ok (accepted joined, withInterface n core)
   /-- Leaving a group the interface had not joined is refused. -/
   leaveGroup : ∀ (p : PublicProfile) {A : Type} (names : NamesGroup A) (n : NetOf p) (group : A),
     calls.leaveGroup p names n group = do
       let address ← names.into group
       let (had, core) ← match address with
-        | .V4 a => iface.settings.InterfaceOf.leave_group4 n.iface.core (number4 a)
-        | .V6 a => iface.settings.InterfaceOf.leave_group6 n.iface.core (number6 a)
+        | .V4 a => iface.settings.InterfaceOf.leave_group4 p.link.mem n.iface.core (number4 a)
+        | .V6 a => iface.settings.InterfaceOf.leave_group6 p.link.mem n.iface.core (number6 a)
       ok (accepted had, withInterface n core)
 
 /-- The reads. -/
@@ -386,20 +386,20 @@ structure InterfaceReadsMeet (calls : NetworkCalls) : Prop where
     calls.hasGroup p names n group = do
       let address ← names.into group
       match address with
-        | .V4 a => iface.settings.InterfaceOf.has_group4 n.iface.core (number4 a)
-        | .V6 a => iface.settings.InterfaceOf.has_group6 n.iface.core (number6 a)
+        | .V4 a => iface.settings.InterfaceOf.has_group4 p.link.mem n.iface.core (number4 a)
+        | .V6 a => iface.settings.InterfaceOf.has_group6 p.link.mem n.iface.core (number6 a)
   hardwareAddr : ∀ (p : PublicProfile) (n : NetOf p), calls.hardwareAddr p n = do
-    let address ← iface.settings.InterfaceOf.hardware_addr n.iface.core
+    let address ← iface.settings.InterfaceOf.hardware_addr p.link.mem n.iface.core
     ok (hardware address)
-  anyIp : ∀ (p : PublicProfile) (n : NetOf p), calls.anyIp p n = iface.settings.InterfaceOf.any_ip n.iface.core
-  receiveLimit : ∀ (p : PublicProfile) (n : NetOf p), calls.receiveLimit p n = iface.settings.InterfaceOf.receive_limit n.iface.core
+  anyIp : ∀ (p : PublicProfile) (n : NetOf p), calls.anyIp p n = iface.settings.InterfaceOf.any_ip p.link.mem n.iface.core
+  receiveLimit : ∀ (p : PublicProfile) (n : NetOf p), calls.receiveLimit p n = iface.settings.InterfaceOf.receive_limit p.link.mem n.iface.core
   reassemblyTimeout : ∀ (p : PublicProfile) (n : NetOf p),
-    calls.reassemblyTimeout p n = iface.settings.InterfaceOf.reassembly_timeout n.iface.core
+    calls.reassemblyTimeout p n = iface.settings.InterfaceOf.reassembly_timeout p.link.mem n.iface.core
   udpMaxSizes : ∀ (p : PublicProfile) (n : NetOf p) («local» remote : addresses.Address) (tos : U8),
     calls.udpMaxSizes p n «local» remote tos =
-      iface.settings.InterfaceOf.udp_max_sizes n.iface.core «local» remote tos
+      iface.settings.InterfaceOf.udp_max_sizes p.link.mem n.iface.core «local» remote tos
   sourceAddress : ∀ (p : PublicProfile) (n : NetOf p) (destination : addresses.Address),
-    calls.sourceAddress p n destination = iface.settings.InterfaceOf.source_for n.iface.core destination
+    calls.sourceAddress p n destination = iface.settings.InterfaceOf.source_for p.link.mem n.iface.core destination
 
 /-- The statement, for the calls `calls`. -/
 def NetworkCallsMeet (calls : NetworkCalls) : Prop :=

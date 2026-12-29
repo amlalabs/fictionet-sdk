@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.WrongRuns
+import StackProofs.Lemmas.SampleRoom
 
 /-! # A run in which packets come that IP answers itself
 
@@ -120,7 +121,7 @@ theorem messages_run (most : Nat) {frames : List (List U8) → List (List U8)} (
     Replies (most < ·) false (asks.map (·.val)) ((frames (asks.map (·.val))).filter isIcmp4) := by
   obtain ⟨i, ss, old, _, _, _, _, _, began, _⟩ := tcp_loopback_rearmed_runs sources ports ipv4Ids 1#u32
     (Std.Array.repeat 32#usize 0#u8) 80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
-  obtain ⟨fresh, made, _⟩ := standard_bare_ip_interface_constructor (later most) asks false old.linkSources old.ports old.ipv4Ids old.now rfl
+  obtain ⟨fresh, made, _⟩ := standard_bare_ip_interface_constructor StackEffect.sampleOwned_room (later most) asks false old.linkSources old.ports old.ipv4Ids old.now rfl
   let start := onNet old asks none made
   have returns {final : (OnNet (later most)).State} (calls : PublicTrace _ _ final) (t : time.Instant) :
       (PublicAsk.poll t : PublicAsk (OnNet (later most))).Returns final :=

@@ -1,5 +1,6 @@
 import StackProofs.Acceptance.AskedOnDevice
 import StackProofs.Acceptance.WrongHop
+import StackProofs.Lemmas.SampleRoom
 
 /-! # A stack that asks for eight silent hosts for ever, and never for a ninth
 
@@ -197,7 +198,7 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     (Std.Array.repeat 32#usize 0#u8) (Std.Array.repeat 32#usize 0#u8) 1024#u16 80#u16 (by decide) (by decide) (by decide)
     hello hello (by decide) (by decide)
   let dev : PeerState := ⟨[], false, none⟩
-  obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor (peer ethernet silent) dev false station old.linkSources
+  obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor StackEffect.sampleOwned_room (peer ethernet silent) dev false station old.linkSources
     old.ports old.ipv4Ids old.now rfl (by decide)
   let start := onNet old dev (some station) made
   let calls₁ : PublicTrace (PeerNet ethernet silent) (atNet (withReceiveLimit fresh 1514#usize) dev ss) _ :=
@@ -362,7 +363,7 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     rw [from_here, here_octets] at goes
     obtain rfl := straight_there shown₈.inForce c₈ held₈ goes
     have fine {x : LinkHost} (asks : Asks x (silent8 ++ silent8 ++ silent8 ++ silent8)) :=
-      asks.no_excuse (all := silent8) (msOf (asksEight q₈).now) early (by decide) (by decide) (hop := [192, 0, 2, 7]) (by decide)
+      asks.no_excuse (all := silent8) (msOf (asksEight q₈).now) early asked.has_places (by decide) (by decide) (hop := [192, 0, 2, 7]) (by decide)
     have short (a : _root_.Link.Nd.Ip6) : a.toList ≠ [192, 0, 2, 7] := fun is => by
       have := congrArg List.length is
       simp at this

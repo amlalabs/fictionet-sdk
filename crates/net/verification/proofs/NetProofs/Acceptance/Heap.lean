@@ -1,4 +1,5 @@
 import FictionetNet
+import RfcFormLinkCalls.Memory
 
 /-! # The heap a network is made on
 
@@ -15,6 +16,7 @@ this promise when the allocator keeps the contract of Rust's `Allocator`. `docs/
 what stands behind that. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Link.Calls (LinkMemory)
 
 set_option autoImplicit false
 
@@ -92,6 +94,9 @@ abbrev HeapMemory := fictionet_net.iface.build.SetMemory Unit Unit (alloc.vec.Ve
   (alloc.vec.Vec sockets.UdpEntry) (alloc.vec.Vec fictionet_layer_udp.Meta) (alloc.vec.Vec U8)
   (alloc.vec.Vec HeapUdpRow) (fictionet_layer_udp.memory.Addresses (Std.Array U32 4#usize) (Std.Array U128 4#usize))
 
+/-- The memory of a link on the heap. -/
+abbrev HeapLink := LinkMemory.owned.Arenas
+
 /-- The types whose values own no block. -/
 inductive Plain : Type → Prop
   | octet : Plain U8
@@ -100,6 +105,9 @@ inductive Plain : Type → Prop
   | tcpEntry : Plain sockets.TcpEntry
   | datagram : Plain fictionet_layer_udp.Meta
   | udpEntry : Plain sockets.UdpEntry
+  | neighbour : Plain fictionet_layer_link.Neighbour
+  | neighbour6 : Plain fictionet_layer_link.nd.Neighbour6
+  | notice : Plain fictionet_layer_link.OwedUp
 
 /-- The blocks that go back when a value is dropped, each with its number of places. They follow from the value. A
 vector here stands for a block that is full, so its block has as many places as it has values, and an empty one stands
@@ -126,6 +134,9 @@ inductive Owns : {T : Type} → T → Multiset (Type × Usize) → Prop
   | memory {memory : HeapMemory} {a b c d e : Multiset (Type × Usize)} :
       Owns memory.tcp_rows a → Owns memory.tcp_owed b → Owns memory.tcp_entries c → Owns memory.udp_rows d →
       Owns memory.udp_entries e → Owns memory (a + b + c + d + e)
+  /-- The other tables of a link are its own, and no blocks. -/
+  | link {link : HeapLink} {a b c : Multiset (Type × Usize)} :
+      Owns link.neighbours a → Owns link.neighbours6 b → Owns link.owed_up c → Owns link (a + b + c)
 
 /-! ## What came back -/
 

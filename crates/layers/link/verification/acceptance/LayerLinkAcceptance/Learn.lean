@@ -6,24 +6,27 @@ import LinkLayer.Top.Learned
 /-! # When the link takes an ARP pair its user teaches
 
 `LearnRule calls`: in every state the stack's calls reach, `learn` returns and does what `Learned` says.
-The theorem to prove is `LearnRule shipped`.
+The theorem to prove is `LearnRule (shipped m)` for every memory `m`.
 `Learned`, with the RFC text it follows, is in `LinkLayer/Top/Learned.lean`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
 open LinkLayerState LinkCalls
+open _root_.Link.Calls (LinkMemory)
 
 set_option autoImplicit false
 
 namespace LinkLearn
 
+variable {m : LinkMemory}
+
 /-- **When the link takes a pair it is taught**. -/
-def LearnRule (calls : Calls) : Prop :=
-  ∀ (s : ArrayLink) (t : U64) (address : U32) (mac : Std.Array U8 6#usize), Reached calls s t →
+def LearnRule (calls : Calls m) : Prop :=
+  ∀ (s : m.State) (t : U64) (address : U32) (mac : Std.Array U8 6#usize), Reached calls s t →
     ∃ merged s', calls.learn s address mac t .Yes .No = ok (merged, s') ∧ Learned s t address mac s'
 
 /-- A link that lets every taught pair go by. -/
-def deaf : Calls := { shipped with learn := fun s _ _ _ _ _ => ok (false, s) }
+def deaf : Calls .owned := { shipped .owned with learn := fun s _ _ _ _ _ => ok (false, s) }
 
 /-- 10.0.0.2. -/
 def neighbour : U32 := 0x0a000002#u32

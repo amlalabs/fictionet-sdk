@@ -43,6 +43,10 @@ structure Settings where
   mtu : U32
   medium : fictionet_layer_link.Medium
   link : _root_.Link.Calls.Config
+  /-- The places Link has for IPv4 neighbours. -/
+  neighbours : Nat
+  /-- The places Link has for IPv6 neighbours. -/
+  neighbours6 : Nat
   ip : fictionet_layer_ip.Config
   /-- TCP's configuration, and the places each row has for runs of reported text. -/
   tcp : TcpHostConfig
@@ -98,8 +102,8 @@ noncomputable section
 
 /-- What Link starts with on a device whose packets have `mtu` octets at most, at the hardware address
 `address`: the times of RFC 4861 10 and the sizes of its tables. Everything is fixed but the
-reachable time, which Link draws. -/
-def linkSettings (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu reachable : Nat) :
+reachable time, which Link draws, and the places for notices, which the program gives. -/
+def linkSettings (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu reachable notices : Nat) :
     _root_.Link.Calls.Config where
   station := {
     st := ⟨_root_.Link.Arp.hrdEthernet, address.val.map _root_.Link.ofWire, []⟩
@@ -119,7 +123,7 @@ def linkSettings (medium : fictionet_layer_link.Medium) (address : Std.Array U8 
   maxAddrs6 := some 4
   maxRouters := some 2
   maxOwedUp := some 16
-  maxResolutionOwedUp := some 32
+  maxResolutionOwedUp := some notices
   supportsLifetimes := false
   unreachableMs := 3000
   answerOnlyKnownNs := true
@@ -130,9 +134,9 @@ def linkSettings (medium : fictionet_layer_link.Medium) (address : Std.Array U8 
 
 /-- These are the settings the Link layer is proved to start with. -/
 theorem linkSettings_eq (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : U32)
-    (source : entropy.NdSource) (sample : entropy.Stream entropy.ChaCha20 → U64 → Result (U64 × entropy.Stream entropy.ChaCha20)) :
-    ∃ reachable, _root_.Link.Calls.linkLayerConfig address source (match medium with | .Ethernet => false | .Ip => true)
-      sample 60000#u64 3000#u64 16#usize 30000#u64 2 mtu = linkSettings medium address mtu.val reachable :=
+    (source : entropy.NdSource) (sample : entropy.Stream entropy.ChaCha20 → U64 → Result (U64 × entropy.Stream entropy.ChaCha20))
+    (notices : Nat) : ∃ reachable, _root_.Link.Calls.linkLayerConfig address source (match medium with | .Ethernet => false | .Ip => true)
+      sample 60000#u64 3000#u64 16#usize 30000#u64 2 notices mtu = linkSettings medium address mtu.val reachable notices :=
   ⟨_, by cases medium <;> rfl⟩
 
 /-- Link's rules. The settings it changes later are events of its record. -/

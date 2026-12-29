@@ -44,7 +44,7 @@ def first (a b : Result U64) : Result U64 := do
   ok (if x < y then x else y)
 
 def linkWake (p : PublicProfile) (n : NetOf p) : Result U64 :=
-  fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake StackEffect.Tx.linkMem
+  fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake p.link.mem
     n.iface.core.stack.link
 
 def ipWake (p : PublicProfile) (n : NetOf p) : Result U64 :=

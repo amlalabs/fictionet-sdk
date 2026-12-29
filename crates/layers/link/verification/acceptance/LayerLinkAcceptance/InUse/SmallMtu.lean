@@ -1,5 +1,6 @@
 import LayerLinkAcceptance.InUse.Kind
 import LayerLinkAcceptance.InUse.Resolving
+import LinkLayer.Top.Form.Address
 import LinkLayer.Top.Form.DisabledV6.Clock
 import LinkLayer.Top.Form.DisabledV6.Meets
 import LinkLayer.Top.Form.Setters.LearnStep
@@ -15,9 +16,11 @@ set_option autoImplicit false
 
 namespace LinkInUse
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 theorem small_mtu_kind {c₀ : _root_.Link.Calls.Config} {mtu : U32} (same : c₀.station.deviceMtu = mtu.val)
     (small : mtu.val < 1280) :
-    Kind .Ethernet mtu c₀ (DisabledV6EthConfigRel c₀) (DisabledV6EthClockRel c₀) where
+    Kind (lm := lm) .Ethernet mtu c₀ (DisabledV6EthConfigRel c₀) (DisabledV6EthClockRel c₀) where
   meets := disabledV6EthConfigRel_meets_rfc_for_bundle mtu same
   medium_eq rel := (disabledV6EthConfigRel_readback rel).1
   agrees := by

@@ -50,21 +50,22 @@ private def station : Std.Array U8 6#usize := Array.make 6#usize [2#u8, 0#u8, 0#
 private theorem fresh_ethernet : ∃ n : NetOf Eth, ReachedInStamps n (2 ^ 61) ∧ LinkLayerTop.LinkCalled .DEFAULT False n.iface.core.stack.link ∧
     n.iface.core.stack.ip.host.config.any_ip = false ∧ n.iface.core.stack.link.medium = .Ethernet ∧
     n.iface.core.stack.link.nd.dad_transmits = 1#u8 ∧ n.iface.core.stack.link.broadcasts_len = 0#usize ∧
-    n.iface.core.stack.link.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR := by
+    0 < n.iface.core.stack.link.neighbours.val.length ∧
+    ∀ row ∈ n.iface.core.stack.link.neighbours.val, row = fictionet_layer_link.NO_NEIGHBOUR := by
   obtain ⟨iface0, ss, ⟨old⟩⟩ := some_start
-  obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor quiet () false station old.linkSources old.ports
-    old.ipv4Ids old.now rfl (by decide)
+  obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor StackEffect.sampleOwned_room quiet () false station
+    old.linkSources old.ports old.ipv4Ids old.now rfl (by decide)
   let limited : Eth.Iface := { fresh with stack := { fresh.stack with
     link := { fresh.stack.link with receive_limit := 1514#usize } } }
   let start : PublicNetStart Eth ⟨limited, (), ss⟩ :=
-    { address := some station, linkSources := old.linkSources, ports := old.ports, ipv4Ids := old.ipv4Ids, device := (), now := old.now, fresh
-      receiveLimit := 1514#usize, id := old.id, tcpCfg := old.tcpCfg, tcpArenas := old.tcpArenas, tcpKey := old.tcpKey
+    { address := some station, linkSources := old.linkSources, ports := old.ports, ipv4Ids := old.ipv4Ids, device := (), now := old.now
+      linkArenas := _, fresh, receiveLimit := 1514#usize, id := old.id, tcpCfg := old.tcpCfg, tcpArenas := old.tcpArenas, tcpKey := old.tcpKey
       cookieKey := old.cookieKey, tcpFresh := old.tcpFresh, tcpHost := old.tcpHost, tcpEntries := old.tcpEntries
       udpCfg := old.udpCfg, udpHost := old.udpHost, udpArenas := old.udpArenas, udp := old.udp
       udpEntries := old.udpEntries, caps := old.caps, ifaceNew := made
       limited := interface_set_receive_limit _ _
       tcpNew := old.tcpNew, installed := old.installed, udpNew := old.udpNew, socketsNew := old.socketsNew }
-  obtain ⟨caps, medium, _, _, _, link0, _, _, _, capable, ⟨_, linked⟩, _, linkNew, link, _, _, _, _, _, _, _, _, config, _⟩ :=
+  obtain ⟨caps, medium, _, _, link0, _, _, _, capable, ⟨_, linked⟩, linkNew, link, _, _, _, _, _, _, _, _, config, _⟩ :=
     (iface_new_initial_facts _ _ _ _ _ _ _ _ _ made).readback
   obtain ⟨linkMedium, _, _, _, broadcasts, rows, _⟩ := link_new_initial_fields _ _ _ _ _ _ linkNew
   have ethernet : medium = .Ethernet := by
@@ -75,7 +76,10 @@ private theorem fresh_ethernet : ∃ n : NetOf Eth, ReachedInStamps n (2 ^ 61) �
   exact ⟨{ iface := { core := limited }, sockets := ss }, ⟨_, _, ⟨start⟩, .nil _, by show (0 : Nat) < 2 ^ 61; decide⟩,
     start.linkCalled, congrArg (·.any_ip) config, (congrArg (·.medium) link).trans (linkMedium.trans ethernet),
     (congrArg (·.nd.dad_transmits) link).trans (LinkLayerTop.link_new_probes_once linkNew),
-    (congrArg (·.broadcasts_len) link).trans broadcasts, (congrArg (·.neighbours.val) link).trans rows⟩
+    (congrArg (·.broadcasts_len) link).trans broadcasts,
+    (congrArg (·.neighbours.val.length) link).symm ▸ (LinkLayerState.new_places linkNew).room.neighbour,
+    fun row member => List.eq_of_mem_replicate
+      ((congrArg (row ∈ ·) ((congrArg (·.neighbours.val) link).trans rows)).mp member)⟩
 
 /-- Nine IPv6 addresses, one of them on no list of eight. -/
 private def candidate (i : Fin 9) : Std.Array U8 16#usize := Array.repeat 16#usize ⟨BitVec.ofNat 8 (i.val + 1)⟩
@@ -105,7 +109,7 @@ theorem untested_refuted : ¬ NetworkCallsMeet untested := by
     (by rw [List.length_map]; exact StackEffect.interface_ip_addrs_within given)
   let mine : Slice Cidr := Slice.from [⟨.V6 (candidate i), 64#u8⟩] (by scalar_tac)
   have anyIp : nativeNetwork.anyIp Eth n = ok false := by
-    change fictionet_net.net.Net.any_ip Eth.tcp Eth.udp n = ok false
+    change fictionet_net.net.Net.any_ip Eth.tcp Eth.udp Eth.link.mem n = ok false
     simp only [fictionet_net.net.Net.any_ip, fictionet_net.iface.InterfaceOf.any_ip,
       iface.settings.InterfaceOf.any_ip, Stack.any_ip, fictionet_layer_ip.Ip.any_ip, off]
   have unusable := meets.2.2.2.2.1.tested Eth n _ mine before reached rfl anyIp ⟨ethernet, by rw [probes]; decide⟩ shown
@@ -125,17 +129,16 @@ theorem untested_refuted : ¬ NetworkCallsMeet untested := by
 
 theorem knowsNothing_refuted : ¬ NeighbourMeetsItsUse knowsNothing := by
   intro meets
-  obtain ⟨n, stamps, called, _, ethernet, _, broadcasts, rows⟩ := fresh_ethernet
+  obtain ⟨n, stamps, called, _, ethernet, _, broadcasts, places, empty⟩ := fresh_ethernet
   have reached := stamps.reached
   let address : fictionet_net.core.net.ip_addr.Ipv4Addr := { octets := Array.repeat 4#usize 1#u8 }
   have number : number4 address.octets = 16843009#u32 := by decide
-  have empty : ∀ row ∈ n.iface.core.stack.link.neighbours.val, row = fictionet_layer_link.NO_NEIGHBOUR := by
-    rw [rows]; exact fun _ mem => List.eq_of_mem_replicate mem
+  obtain ⟨row, member⟩ := List.exists_mem_of_length_pos places
   have none_ : linkOf n (number4 address.octets) = ok none :=
     called.knows_none (fun row mem => by rw [empty row mem]; unfold fictionet_layer_link.NO_NEIGHBOUR; rfl) _ _
   have knows := meets.known Eth n n address station reached rfl ethernet
     ⟨by rw [number]; decide, by rw [number]; decide, by rw [broadcasts]; simp⟩
-    ⟨fictionet_layer_link.NO_NEIGHBOUR, by rw [rows]; simp, .inr (by unfold fictionet_layer_link.NO_NEIGHBOUR; exact ⟨rfl, rfl⟩)⟩
+    ⟨row, member, .inr (by rw [empty row member]; unfold fictionet_layer_link.NO_NEIGHBOUR; exact ⟨rfl, rfl⟩)⟩
     none_
   cases Library.ok_inj (none_.symm.trans knows)
 

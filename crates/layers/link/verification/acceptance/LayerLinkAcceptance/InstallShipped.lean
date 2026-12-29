@@ -17,7 +17,7 @@ private theorem without_eq (address : U128) (held : List nd.Own) :
   List.filter_congr fun row _ => by by_cases same : row.address = address <;> simp [same]
 
 /-- **`InstallRule` holds of the code that ships.** -/
-theorem installRule_shipped : InstallRule shipped := by
+theorem installRule_shipped (m : Link.Calls.LinkMemory) : InstallRule (shipped m) := by
   intro s t request reached
   obtain ⟨s', ran, left⟩ := reached.called.choose_spec.requested t request
   refine ⟨s', ran, ?_⟩

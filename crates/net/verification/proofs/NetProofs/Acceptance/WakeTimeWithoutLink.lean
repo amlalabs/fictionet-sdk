@@ -32,7 +32,7 @@ theorem testing : ∃ (initial : Eth.State) (n : NetOf Eth) (dev : Eth.D) (_ : P
       (∀ m, PublicReached Eth (stateOf n dev) m → ∃ t, Deadline m.base.link.r₁ m.linkLog t) ∧
       ipWake Eth n = ok core.num.U64.MAX ∧ tcpWake Eth n = ok core.num.U64.MAX ∧
       udpWake Eth n = ok core.num.U64.MAX := by
-  obtain ⟨fresh, make, zero, ethernet, linkMtu, mtu, noOwn, limit, idle⟩ := tested_interface keys ports ipv4Ids
+  obtain ⟨fresh, make, zero, ethernet, linkMtu, mtu, noOwn, limit, idle⟩ := tested_interface StackEffect.sampleOwned_room keys ports ipv4Ids
   obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
   obtain ⟨start⟩ := startOf (driver := testedDevice) make set
   obtain ⟨_, m, _, _, _, _, _, _, reached, _⟩ := public_net_trace_correspondence Eth start (.nil _)
@@ -40,9 +40,10 @@ theorem testing : ∃ (initial : Eth.State) (n : NetOf Eth) (dev : Eth.D) (_ : P
   have same : (unlimitedStack fresh.stack).link = fresh.stack.link := by
     change { fresh.stack.link with receive_limit := core.num.Usize.MAX } = fresh.stack.link
     rw [← limit]
+  change LinkLayerForm.LinkConfigRel _ (unlimitedStack fresh.stack).link _ _ at rel
   rw [same] at rel
   obtain ⟨answer, next, told, ran⟩ : ∃ answer next told,
-      iface.InterfaceOf.set_ip_addrs Eth.tcp Eth.udp fresh testedCidrs ss = ok (answer, next, told) :=
+      iface.InterfaceOf.set_ip_addrs Eth.link.mem Eth.tcp Eth.udp fresh testedCidrs ss = ok (answer, next, told) :=
     reached.setIpAddrs_returns (addressesSet_owned _ _ _ _) testedCidrs
   obtain ⟨none_, -, given⟩ := StackEffect.iface_new_addresses make
   obtain ⟨sent, gives, told_⟩ := StackEffect.set_ip_addrs_ran ran

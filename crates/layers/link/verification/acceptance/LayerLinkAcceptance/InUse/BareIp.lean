@@ -15,7 +15,9 @@ set_option autoImplicit false
 
 namespace LinkInUse
 
-private theorem bare_advance {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {l : List LinkConfigEv}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+private theorem bare_advance {c₀ : _root_.Link.Calls.Config} {s : lm.State} {l : List LinkConfigEv}
     {h : LinkCrossed} (rel : BareIpConfigRel c₀ s l h) {now : U64}
     (behind : s.now.val ≤ (Machines.callNow now).val) :
     ∃ ticks, OnlyTime (Machines.callNow now).val ticks ∧
@@ -27,9 +29,9 @@ private theorem bare_advance {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {
   exact ⟨ticks, at_ ▸ just, after⟩
 
 theorem bare_kind {c₀ : _root_.Link.Calls.Config} {mtu : U32} (same : c₀.station.deviceMtu = mtu.val) :
-    Kind .Ip mtu c₀ (BareIpConfigRel c₀) (fun s t l h => s.now.val ≤ t.val ∧ BareIpConfigRel c₀ s l h) where
+    Kind (lm := lm) .Ip mtu c₀ (BareIpConfigRel c₀) (fun s t l h => s.now.val ≤ t.val ∧ BareIpConfigRel c₀ s l h) where
   meets := by
-    have meets := LinkReceiveLimit.meets_unlimited (bareIpConfig_meets_rfc c₀)
+    have meets := LinkReceiveLimit.meets_unlimited (bareIpConfig_meets_rfc (lm := lm) c₀)
     rw [same] at meets
     exact meets
   medium_eq rel := rel.medium_eq

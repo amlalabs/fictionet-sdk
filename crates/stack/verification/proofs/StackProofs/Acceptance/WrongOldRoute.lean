@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.WrongHop
+import StackProofs.Lemmas.SampleRoom
 
 /-! # A stack that answers by a route that had expired before the packet came
 
@@ -79,7 +80,7 @@ theorem byOldRoute_refuted (sources : fictionet_layer_link.Sources) (ports : ent
   obtain ⟨i, ss, old, _, _, _, _, _, began, _⟩ := tcp_loopback_rearmed_runs sources ports ipv4Ids 1#u32
     (Std.Array.repeat 32#usize 0#u8) 80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
   let dev : PeerState := ⟨[Slice.from asksFromFar (by simp [asksFromFar]; scalar_tac)], false, none⟩
-  obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor (peer ethernet silent) dev false station old.linkSources
+  obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor StackEffect.sampleOwned_room (peer ethernet silent) dev false station old.linkSources
     old.ports old.ipv4Ids old.now rfl (by decide)
   let start := onNet old dev (some station) made
   obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _ _)

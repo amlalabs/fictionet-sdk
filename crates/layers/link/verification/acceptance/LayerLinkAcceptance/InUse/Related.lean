@@ -16,49 +16,51 @@ set_option autoImplicit false
 
 namespace LinkInUse
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- With its limit taken away the link is in the relation `Base`. -/
-def related (Base : ArrayLink → List LinkConfigEv → LinkCrossed → Prop) (mtu : U32) (config : memory.Config) : Relation :=
+def related (Base : lm.State → List LinkConfigEv → LinkCrossed → Prop) (mtu : U32) (config : memory.Config) : Relation lm :=
   fun limit s l h => (Base (unboundedReceive s) l h ∧ s.receive_limit = limit) ∧ Settled mtu config s
 
 /-- The same for a caller ahead of the link's clock. -/
-def ahead (Behind : ArrayLink → U64 → List LinkConfigEv → LinkCrossed → Prop) (mtu : U32) (config : memory.Config) :
-    AheadRelation :=
+def ahead (Behind : lm.State → U64 → List LinkConfigEv → LinkCrossed → Prop) (mtu : U32) (config : memory.Config) :
+    AheadRelation lm :=
   fun limit s t l h => Behind (unboundedReceive s) t l h ∧ s.receive_limit = limit ∧ Settled mtu config s
 
 variable {medium : Medium} {mtu : U32} {config : memory.Config} {c₀ : _root_.Link.Calls.Config}
-  {Base : ArrayLink → List LinkConfigEv → LinkCrossed → Prop}
-  {Behind : ArrayLink → U64 → List LinkConfigEv → LinkCrossed → Prop}
+  {Base : lm.State → List LinkConfigEv → LinkCrossed → Prop}
+  {Behind : lm.State → U64 → List LinkConfigEv → LinkCrossed → Prop}
 
 theorem Kind.meets_limited (kind : Kind medium mtu c₀ Base Behind) (limit : Usize) :
-    Machines.Calls.MeetsRfc linkTakes noCalls (linkConfigRfc c₀) _root_.Link.Calls.linkReading
+    Machines.Calls.MeetsRfc lm.takes noCalls (linkConfigRfc c₀) _root_.Link.Calls.linkReading
       (_root_.Link.Calls.linkMaxFrameFor mtu) (fun _ _ => True) (fun _ _ => True)
       (related Base mtu config limit) _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor mtu)
       (arrivalEvidence := some fun frame => frame.bytes.length ≤ limit.val) := by
   have limited := kind.meets.seen (seen_without_limit limit) (api' := noCalls) fun _ _ no => no
-  have free : ∀ s, (unboundedReceive s).receive_limit = core.num.Usize.MAX := fun _ => rfl
+  have free : ∀ s : lm.State, (unboundedReceive s).receive_limit = core.num.Usize.MAX := fun _ => rfl
   simp only [Unlimited, AtLimit, free, and_true] at limited
   exact limited.restrict (settled_keeps _)
 
 /-- The link told the time, from any clock its caller can be at. -/
-theorem Kind.tell (kind : Kind medium mtu c₀ Base Behind) {limit : Usize} {s : ArrayLink} {t now : U64}
+theorem Kind.tell (kind : Kind medium mtu c₀ Base Behind) {limit : Usize} {s : lm.State} {t now : U64}
     {l : List LinkConfigEv} {h : LinkCrossed} (rel : ahead Behind mtu config limit s t l h)
     (le : t.val ≤ (Machines.callNow now).val) :
-    Link.advance Mem s now = ok (LinkEffect.told s now) ∧
+    Link.advance lm.mem s now = ok (LinkEffect.told s now) ∧
       ∃ events, JustTime now events ∧ related Base mtu config limit (LinkEffect.told s now) (l ++ events) h := by
-  have ran := LinkEffect.advance_told Mem (s := s) (now := now) (Nat.le_trans (kind.clock rel.1 :) le)
+  have ran := LinkEffect.advance_told lm.mem (s := s) (now := now) (Nat.le_trans (kind.clock rel.1 :) le)
   obtain ⟨ticks, one_time, after⟩ := kind.advance now rel.1 le
   have early : (Machines.callNow now).val ≤ now.val := by rw [Machines.callNow_val]; omega
   exact ⟨ran, _, justTime_of_only one_time early, ⟨after, rel.2.1⟩,
     rel.2.2.after (.advance · ran) fun K old => K.advanced old ran⟩
 
-theorem Kind.at_clock (kind : Kind medium mtu c₀ Base Behind) {limit : Usize} {s : ArrayLink}
+theorem Kind.at_clock (kind : Kind medium mtu c₀ Base Behind) {limit : Usize} {s : lm.State}
     {l : List LinkConfigEv} {h : LinkCrossed} (rel : related Base mtu config limit s l h) :
     ahead Behind mtu config limit s s.now l h := ⟨kind.here rel.1.1, rel.1.2, rel.2⟩
 
-theorem Kind.limited (kind : Kind medium mtu c₀ Base Behind) : Limited shipped (related Base mtu config) := by
+theorem Kind.limited (kind : Kind medium mtu c₀ Base Behind) : Limited (shipped lm) (related Base mtu config) := by
   intro limit s l h now frame rel over
   have over : s.receive_limit.val < frame.bytes.length := rel.1.2 ▸ over
-  have untaken {s' : ArrayLink} {events} (rel : related Base mtu config limit s' (l ++ events) h) :
+  have untaken {s' : lm.State} {events} (rel : related Base mtu config limit s' (l ++ events) h) :
       related Base mtu config limit s' (l ++ events) (h ++ [.offered frame]) :=
     ⟨⟨kind.offered frame rel.1.1, rel.1.2⟩, rel.2⟩
   have is : s.medium = medium := (kind.medium_eq rel.1.1 :)
@@ -69,11 +71,11 @@ theorem Kind.limited (kind : Kind medium mtu c₀ Base Behind) : Limited shipped
     rcases Nat.le_total s.now.val (Machines.callNow now).val with behind | past
     · obtain ⟨ran, events, one_time, after⟩ := kind.tell (kind.at_clock rel) behind
       exact ⟨_, events, arrive_over_ethernet is over ran, one_time, untaken after⟩
-    · exact ⟨s, [], arrive_over_ethernet is over (LinkEffect.advance_past Mem past), justTime_nil now,
+    · exact ⟨s, [], arrive_over_ethernet is over (LinkEffect.advance_past lm.mem past), justTime_nil now,
         untaken (by simpa using rel)⟩
 
 theorem Kind.unwraps (kind : Kind medium mtu c₀ Base Behind) :
-    Unwraps shipped medium (related Base mtu config) where
+    Unwraps (shipped lm) medium (related Base mtu config) where
   ethernet := by
     intro limit s l h now frame is rel least most fits own ether
     obtain ⟨_, _, _, address, _⟩ := kind.agrees rel.1.1
@@ -89,13 +91,13 @@ private theorem below_least {mtu : U32} : mtu < nd.MIN_LINK_MTU ↔ mtu.val < 12
   simp [nd.MIN_LINK_MTU, UScalar.lt_equiv]
 
 theorem Kind.reads (kind : Kind medium mtu c₀ Base Behind) :
-    Reads shipped medium mtu c₀ (related Base mtu config) where
+    Reads (shipped lm) medium mtu c₀ (related Base mtu config) where
   receive_limit rel := congrArg ok rel.1.2
   hardware_addr := by
     intro limit s l h rel
     have is : s.medium = medium := (kind.medium_eq rel.1.1 :)
     obtain ⟨_, _, _, address, _⟩ := kind.agrees rel.1.1
-    have read := LinkHardware.hardware_addr_spec Mem s
+    have read := LinkHardware.hardware_addr_spec lm.mem s
     rw [is] at read
     cases medium with
     | Ip => exact read
@@ -106,12 +108,12 @@ theorem Kind.reads (kind : Kind medium mtu c₀ Base Behind) :
     exact ⟨cs, runs, held.1.map fun _ _ same => bytes4_inj (Prod.mk.inj same).2, fun _ => held.2.mem_iff.symm⟩
   ipv6_disabled := by
     intro limit s l h rel
-    refine (LinkEffect.ipv6_disabled_eq Mem s).trans (congrArg ok ?_)
+    refine (LinkEffect.ipv6_disabled_eq lm.mem s).trans (congrArg ok ?_)
     rw [rel.2.device_mtu]
     exact decide_eq_decide.mpr below_least
   supports_family := by
     intro limit s l h address rel
-    refine (LinkEffect.supports_family_eq Mem s address).trans (congrArg ok ?_)
+    refine (LinkEffect.supports_family_eq lm.mem s address).trans (congrArg ok ?_)
     rw [rel.2.device_mtu]
     cases address with
     | V4 _ => rfl
@@ -120,7 +122,7 @@ theorem Kind.reads (kind : Kind medium mtu c₀ Base Behind) :
       rw [← decide_not, decide_eq_decide, below_least, Nat.not_lt]
 
 theorem Kind.sends (kind : Kind medium mtu c₀ Base Behind) :
-    Sends shipped medium c₀ (related Base mtu config) where
+    Sends (shipped lm) medium c₀ (related Base mtu config) where
   send_to := by
     intro limit s l h request rel
     obtain ⟨answer, s', ran, after, _⟩ := (kind.meets_limited limit).header request rel
@@ -133,13 +135,13 @@ theorem Kind.sends (kind : Kind medium mtu c₀ Base Behind) :
     intro limit s l h now request rel
     obtain ⟨s', _, wants, after, _⟩ := (kind.meets_limited limit).want now request rel
     obtain ⟨wake, wakes, _⟩ := (kind.meets_limited limit).wake after
-    exact ⟨s', wake, wants, wakes, LinkLayerTop.want_retry_of_want Mem wants wakes⟩
+    exact ⟨s', wake, wants, wakes, LinkLayerTop.want_retry_of_want lm.mem wants wakes⟩
   resolving_v6 := by
     intro limit s l h request rel
     obtain ⟨token, ran, after⟩ := kind.resolving request rel.1.1
     obtain ⟨cs, runs, _, _, names⟩ := kind.agrees rel.1.1
     obtain ⟨s', own, view, keeps⟩ := lift_snd
-      (call := (linkTakes.LayerInst.resolving_v6 · request)) (resolving_v6_kept Mem request) ran
+      (call := (lm.takes.LayerInst.resolving_v6 · request)) (resolving_v6_kept lm.mem request) ran
     obtain rfl : s' = s := (seen_without_limit limit).same (keeps.trans rel.1.2) rel.1.2 view
     exact ⟨token, own, ⟨⟨after, rel.1.2⟩, rel.2⟩, cs, runs, names ran⟩
 

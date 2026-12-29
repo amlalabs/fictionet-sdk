@@ -61,12 +61,12 @@ private theorem changed_ran {change : ∀ (p : PublicProfile), Bool → NetLimit
 private theorem made {make : Makers.{1}} (meets : NewNetworkMeets make) (acquire : Bool) :
     ∃ (net : Network (heapOf acquire R0 M0 (quiet (bareCaps 1500#usize)))) (h : Grants),
       make.build (quiet (bareCaps 1500#usize)) generous (plain acquire) nothing false ⟨0#i64⟩ = ok (.Ok net, h, false) ∧
-      ∃ (memory : MemoryOf (heapOf acquire R0 M0 (quiet (bareCaps 1500#usize))))
+      ∃ (link : HeapLink) (memory : MemoryOf (heapOf acquire R0 M0 (quiet (bareCaps 1500#usize))))
         (start : PublicNetStart (heapOf acquire R0 M0 (quiet (bareCaps 1500#usize))) (stateOf net false)),
-        OnSettings (plain acquire) memory false ⟨0#i64⟩ start := by
+        OnSettings (plain acquire) link memory false ⟨0#i64⟩ start := by
   obtain ⟨net, h, run⟩ := network meets (caps := bareCaps 1500#usize) (b := plain acquire) serves_bare few_good ⟨0#i64⟩
-  obtain ⟨memory, -, start, on⟩ := started meets run
-  exact ⟨net, h, run, memory, start, on⟩
+  obtain ⟨link, memory, -, -, start, on⟩ := started meets run
+  exact ⟨net, h, run, link, memory, start, on⟩
 
 theorem refusesAll_refuted : ¬ NewNetworkMeets refusesAll := by
   intro meets
@@ -82,7 +82,7 @@ theorem refusesAcquiring_refuted : ¬ NewNetworkMeets refusesAcquiring := by
 
 theorem oneNumber_refuted : ¬ NewNetworkMeets oneNumber := by
   intro meets
-  obtain ⟨net, _, run, _, start, on⟩ := made meets false
+  obtain ⟨net, _, run, _, _, start, on⟩ := made meets false
   have told := (set_shown start).1.trans on.id
   obtain ⟨was, is⟩ := changed_ran run
   cases was with
@@ -94,7 +94,7 @@ theorem oneNumber_refuted : ¬ NewNetworkMeets oneNumber := by
 
 theorem swapsCapacities_refuted : ¬ NewNetworkMeets swapsCapacities := by
   intro meets
-  obtain ⟨net, _, run, _, start, on⟩ := made meets false
+  obtain ⟨net, _, run, _, _, start, on⟩ := made meets false
   have told := (set_shown start).2.1.trans (congrArg (·.tcp_receive) on.capacities)
   obtain ⟨was, is⟩ := changed_ran run
   cases was with
@@ -110,10 +110,10 @@ def owing : NetLimits := { few with tcp := { few.tcp with resets := core.num.Usi
 theorem blamesLayout_refuted : ¬ NewNetworkMeets blamesLayout := by
   intro meets
   have most : (core.num.Usize.MAX : Usize).val = Usize.max := by scalar_tac
-  have taken : Taken (sizesOf owing) := by
-    unfold Taken sizesOf owing few; simp only [UScalar.ofNatCore_val_eq, most]; scalar_tac
-  have fits : Fits (sizesOf owing) := by
-    unfold Fits sizesOf owing few; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
+  have taken : Taken owing := by
+    unfold Taken neighboursFor owing few fictionet_layer_link.nd.ROUTERS6; simp only [UScalar.ofNatCore_val_eq, most]; scalar_tac
+  -- Only the resets are others, and no length counts them.
+  have fits : Fits owing := few_good.fits
   have many : ¬ RowsNumbered (sizesOf owing) := by
     intro numbered
     have half := numbered.2.2
@@ -167,6 +167,10 @@ def forgetsRuns : Makers.{1} :=
 def acquiringForgets : Makers.{1} :=
   { calls with acquiring := fun b => ok ⟨b.hardware, b.secrets,
       { b.limits with udp := { b.limits.udp with sockets := 0#usize } }, b.cookie_key, b.receive_limit, b.allocator⟩ }
+/-- The places for neighbours always follow the sockets, whatever number was set. -/
+def forgetsNeighbours : Makers.{1} :=
+  { calls with build := fun driver heap b h device now =>
+      native.build driver heap { b with limits := { b.limits with neighbours := .ForSockets } } h device now }
 /-- The key for cookies takes the place of the key of the sequence numbers. -/
 def cookieForIsn : Makers.{1} :=
   { calls with synCookies := fun b key => ok { b with secrets := { b.secrets with tcp_sequence_numbers := key } } }
@@ -193,6 +197,17 @@ theorem cookieForIsn_refuted : ¬ NewNetworkMeets cookieForIsn := by
   have := congrArg (·.cookie_key.isSome) (Library.ok_inj (meets.settings.synCookies (plain false) (key 1#u8)))
   exact absurd this (by decide)
 
+/-- 0 neighbours must be refused, and 3 may not be. -/
+theorem forgetsNeighbours_refuted : ¬ NewNetworkMeets forgetsNeighbours := by
+  intro meets
+  let none_ : NetLimits := { few with neighbours := .Set 0#usize }
+  obtain ⟨answer, _, _, run, -, right, -⟩ := on_generous meets (bareCaps 1500#usize) (limited none_) ⟨0#i64⟩
+  obtain ⟨same, _, _, run', logged, right', -⟩ := on_generous meets (bareCaps 1500#usize) (limited few) ⟨0#i64⟩
+  obtain rfl := (Prod.mk.inj (Library.ok_inj ((show _ = forgetsNeighbours.build _ generous (limited few) _ _ _ from
+    run.symm).trans run'))).1
+  obtain ⟨net, rfl⟩ := nothing_wrong right' serves_bare few_good (none_refused logged)
+  exact absurd right.2.1.2.2.2.2.2 (Nat.not_lt_zero _)
+
 #print axioms refusesAll_refuted
 #print axioms refusesAcquiring_refuted
 #print axioms oneNumber_refuted
@@ -203,5 +218,6 @@ theorem cookieForIsn_refuted : ¬ NewNetworkMeets cookieForIsn := by
 #print axioms forgetsRuns_refuted
 #print axioms acquiringForgets_refuted
 #print axioms cookieForIsn_refuted
+#print axioms forgetsNeighbours_refuted
 
 end NetAccept

@@ -41,11 +41,12 @@ def zeroSecrets : NetSecrets :=
   { tcp_sequence_numbers := key 0#u8, tcp_ports := key 0#u8, udp_ports := key 0#u8, ipv4_identifications := key 0#u8,
     neighbor_times := key 0#u8, duplicate_address_nonces := key 0#u8 }
 
-/-- One connection and one UDP socket. -/
+/-- One connection, one UDP socket and three neighbours of each family. -/
 def few : NetLimits where
   tcp := { connections := 1#usize, receive_bytes := 1024#usize, send_bytes := 512#usize, runs := 4#usize,
            early_runs := 4#usize, resets := 4#usize }
   udp := { sockets := 1#usize, entries := 2#usize, payload_bytes := 1500#usize }
+  neighbours := .Set 3#usize
 
 abbrev sizes : sockets.layout.SocketConfig := sizesOf few
 
@@ -101,14 +102,14 @@ theorem serves_no_ether_bare : ¬ Serves R0 M0 (etherCaps 1000#usize) .Ip := by
 
 /-- Limits that a network can have. -/
 structure Good (limits : NetLimits) : Prop where
-  taken : Taken (sizesOf limits)
-  fits : Fits (sizesOf limits)
+  taken : Taken limits
+  fits : Fits limits
   numbered : RowsNumbered (sizesOf limits)
 
 theorem few_good : Good few := by
   refine ⟨?_, ?_, ?_⟩
-  · unfold Taken sizesOf few; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
-  · unfold Fits sizesOf few; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
+  · unfold Taken neighboursFor few fictionet_layer_link.nd.ROUTERS6; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
+  · unfold Fits noticesFor neighboursFor few; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
   · unfold RowsNumbered sizesOf few; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
 
 /-! ## The heap -/
@@ -186,18 +187,18 @@ theorem network {acquire : Bool} {caps : device.DeviceCapabilities} {b : Builder
 theorem started {acquire : Bool} {caps : device.DeviceCapabilities} {b : Builder Unit acquire R0 M0}
     {now : time.Instant} {net : Network (heapOf acquire R0 M0 (quiet caps))} {h : Grants}
     (run : make.build (quiet caps) generous b nothing false now = ok (.Ok net, h, false)) :
-    ∃ memory : MemoryOf (heapOf acquire R0 M0 (quiet caps)), NewMemory (sizesOf b.limits) memory ∧
-      ∃ start : PublicNetStart (heapOf acquire R0 M0 (quiet caps)) (stateOf net false),
-        OnSettings b memory false now start := by
+    ∃ (link : HeapLink) (memory : MemoryOf (heapOf acquire R0 M0 (quiet caps))), NewLinkMemory b.limits link ∧
+      NewMemory (sizesOf b.limits) memory ∧ ∃ start : PublicNetStart (heapOf acquire R0 M0 (quiet caps)) (stateOf net false),
+        OnSettings b link memory false now start := by
   obtain ⟨answer, _, _, ran, -, -, starts⟩ := on_generous meets caps b now
-  obtain ⟨memory, new, -, start, on⟩ := starts net (Prod.mk.inj (Library.ok_inj (ran.symm.trans run))).1
-  exact ⟨memory, new, start, on⟩
+  obtain ⟨link, memory, newLink, new, -, start, on⟩ := starts net (Prod.mk.inj (Library.ok_inj (ran.symm.trans run))).1
+  exact ⟨link, memory, newLink, new, start, on⟩
 
 /-- One state that is a start on both settings, at both times. -/
 def Twice (caps : device.DeviceCapabilities) (one two : Builder Unit false R0 M0) (then_ after : time.Instant) : Prop :=
-  ∃ (state : (heapOf false R0 M0 (quiet caps)).State) (first second : MemoryOf (heapOf false R0 M0 (quiet caps)))
+  ∃ (state : (heapOf false R0 M0 (quiet caps)).State) (link link' : HeapLink) (first second : MemoryOf (heapOf false R0 M0 (quiet caps)))
     (a b : PublicNetStart (heapOf false R0 M0 (quiet caps)) state),
-    OnSettings one first false then_ a ∧ OnSettings two second false after b
+    OnSettings one link first false then_ a ∧ OnSettings two link' second false after b
 
 omit meets in
 /-- Two settings with one run give one state. -/
@@ -206,8 +207,8 @@ theorem twice (meets : NewNetworkMeets make) {caps : device.DeviceCapabilities} 
     (alike : make.build (quiet caps) generous one nothing false then_ =
       make.build (quiet caps) generous two nothing false after) : Twice caps one two then_ after := by
   obtain ⟨net, _, run⟩ := network meets serves good then_
-  obtain ⟨first, -, a, asked⟩ := started meets run
-  obtain ⟨second, -, b, asked'⟩ := started meets (alike.symm.trans run)
-  exact ⟨_, first, second, a, b, asked, asked'⟩
+  obtain ⟨link, first, -, -, a, asked⟩ := started meets run
+  obtain ⟨link', second, -, -, b, asked'⟩ := started meets (alike.symm.trans run)
+  exact ⟨_, link, link', first, second, a, b, asked, asked'⟩
 
 end NetAccept

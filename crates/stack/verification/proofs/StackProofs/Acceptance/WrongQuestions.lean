@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.WrongSends
+import StackProofs.Lemmas.SampleRoom
 
 /-! # Stacks that answer a question wrongly
 
@@ -52,7 +53,7 @@ theorem add_run (sources : fictionet_layer_link.Sources) (ports : entropy.PortSo
       (_ : h.tag ≠ 0#u64) (add : PublicCall _ initial added), shownBy add = .tcpAdd (.Ok h) := by
   obtain ⟨i, ss, old, run, _⟩ := tcp_loopback_rearmed_runs sources ports ipv4Ids 1#u32
     (Std.Array.repeat 32#usize 0#u8) 80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
-  obtain ⟨_, made, _⟩ := standard_bare_ip_interface_constructor (peer bareIp silent) idle false old.linkSources old.ports old.ipv4Ids
+  obtain ⟨_, made, _⟩ := standard_bare_ip_interface_constructor StackEffect.sampleOwned_room (peer bareIp silent) idle false old.linkSources old.ports old.ipv4Ids
     old.now rfl
   obtain ⟨added, add⟩ := run.adds
   exact ⟨_, _, onNet old idle none made, run.server, run.mintedServer,

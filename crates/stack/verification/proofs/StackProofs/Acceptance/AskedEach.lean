@@ -223,12 +223,12 @@ theorem asks_each {c : _root_.Link.Calls.Config} {log : List LinkEvent} {x : Lin
       exact ⟨congrArg (List.filter _) ih.owed, ih.asked, ih.unanswered, ih.failed⟩
 
 /-- Link asked four times for each of the addresses `all`, in the first three seconds, and for no other. Then none of them is
-in a lookup of three requests at most, and another address has nothing to wait for. -/
+in a lookup of three requests at most, and another address has nothing to wait for, whatever the number of places. -/
 theorem Asks.no_excuse {x : LinkHost} {made all : List _root_.Link.Bytes} (asks : Asks x made) (now : Nat) (early : now ≤ 3000)
-    (none_else : ∀ a ∈ made, a ∈ all) (often : ∀ a ∈ all, 3 < made.count a) {hop : _root_.Link.Bytes} (other : hop ∉ all) :
+    {places : Nat} (some_ : 0 < places) (none_else : ∀ a ∈ made, a ∈ all) (often : ∀ a ∈ all, 3 < made.count a) {hop : _root_.Link.Bytes} (other : hop ∉ all) :
     (∀ at_, (hop, at_) ∉ x.state.arp.unanswered) ∧
     ¬ (hop ∈ (x.state.arp.asked.filter fun row => now < row.2 + 1000).map Prod.fst ∨
-      8 ≤ (((x.state.arp.asked.filter fun row => now < row.2 + 1000).map Prod.fst).filter fun a =>
+      places ≤ (((x.state.arp.asked.filter fun row => now < row.2 + 1000).map Prod.fst).filter fun a =>
         a ≠ hop ∧ tries x.state a ≤ 3 ∧ ¬ x.state.failed4.any fun row => row.1 = a ∧ now < row.2).eraseDups.length) := by
   refine ⟨fun at_ mem => other (none_else _ (asks.unanswered ▸ List.mem_map_of_mem (f := Prod.fst) mem)), ?_⟩
   have listed : ∀ a ∈ (x.state.arp.asked.filter fun row => now < row.2 + 1000).map Prod.fst, a ∈ all := by
@@ -238,7 +238,7 @@ theorem Asks.no_excuse {x : LinkHost} {made all : List _root_.Link.Bytes} (asks 
   rintro (mem | many)
   · exact other (listed hop mem)
   rw [List.filter_eq_nil_iff.mpr ?_] at many
-  · simp at many
+  · exact absurd many (Nat.not_le.mpr some_)
   intro a mem keeps
   obtain ⟨-, few, fresh⟩ := of_decide_eq_true keeps
   have none_ : x.state.failed4.find? (·.1 == a) = none := by

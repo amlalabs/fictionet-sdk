@@ -27,10 +27,10 @@ def takes (gone address : U32) (t : U64) (n : Neighbour) : Neighbour :=
 
 /-- The link that ships, but for a full table. -/
 def evicts (gone : U32) : Learn := fun s address mac t insert announced =>
-  if fullWithout s.neighbours.val address then
-    ok (false, { s with neighbours := Std.Array.make 8#usize (s.neighbours.val.map (takes gone address t)) (by
+  if fullWithout (LinkMemory.rows s) address then
+    ok (false, { s with neighbours := .from ((LinkMemory.rows s).map (takes gone address t)) (by
       rw [List.length_map]; exact s.neighbours.property) })
-  else Link.learn ArraysMemory s address mac t insert announced
+  else Link.learn LinkMemory.owned.mem s address mac t insert announced
 
 /-- The pair of `address` at `neighbourMac`, updated at `t`. -/
 def pair (address : U32) (t : Nat) : Link.Arp.Entry × Nat := (entryOf address neighbourMac, t)
@@ -49,20 +49,17 @@ def fullTable : List (Link.Arp.Entry × Nat) :=
 theorem full_table : fullRows.filterMap (pairAt 8) = fullTable := by
   simp [fullRows, fullTable, held_pair]
 
-private theorem make_val (rows : List Neighbour) (eight : rows.length = (8#usize : Usize).val) :
-    (Std.Array.make 8#usize rows eight).val = rows := by simp [Std.Array.make]
-
 /-- What the rule says of `evicts gone` once a new pair meets the full table: a pair was given up, and the table holds
 every other. -/
 theorem on_full_table (gone : U32) (rule : TaughtRule (evicts gone)) :
-    ∃ s lost, s.neighbours.val.Perm fullRows ∧ GivenUp s 8 (entryOf newcomer neighbourMac) lost ∧
+    ∃ (s : LinkMemory.owned.State) (lost : Link.Arp.Entry × Nat), (LinkMemory.rows s).Perm fullRows ∧ GivenUp s 8 (entryOf newcomer neighbourMac) lost ∧
       ∀ x, x ∈ (fullRows.map (takes gone newcomer 8#u64)).filterMap (pairAt 8) ↔
         x ∈ fullTable ++ [pair newcomer 8] ∧ x ≠ lost := by
   obtain ⟨s, filled⟩ := full
-  have rows : s.neighbours.val.Perm fullRows := by simpa using filled.rows
+  have rows : (LinkMemory.rows s).Perm fullRows := by simpa using filled.rows
   obtain ⟨merged, s', ran, taught⟩ := rule s 8#u64 newcomer neighbourMac filled.reached
     (by rw [filled.now]; decide) (by scalar_tac)
-  have isFull : fullWithout s.neighbours.val newcomer = true := by
+  have isFull : fullWithout (LinkMemory.rows s) newcomer = true := by
     rw [fullWithout, rows.all_eq]
     decide
   rw [evicts, ite_eq_left isFull] at ran
@@ -92,11 +89,12 @@ theorem on_full_table (gone : U32) (rule : TaughtRule (evicts gone)) :
     rw [Link.Arp.learned, ite_eq_right fresh, List.mem_append, List.mem_append, before.mem_iff]
     rfl
   refine Iff.trans ?_ ((table x).trans (and_congr_left fun _ => learned x))
-  simp only [tableAt, make_val]
+  show _ ↔ x ∈ (alloc.vec.Vec.from ((LinkMemory.rows s).map (takes gone newcomer 8#u64)) _).val.filterMap (pairAt 8)
+  rw [alloc.vec.Vec.from_val]
   exact ((rows.map (takes gone newcomer 8#u64)).filterMap (pairAt 8)).mem_iff.symm
 
 /-- Of the full table the pairs a peer made give way, and the one this host resolved does not. -/
-theorem gives_way_iff {s : LinkOfArrays} (rows : s.neighbours.val.Perm fullRows) (x : Link.Arp.Entry × Nat) :
+theorem gives_way_iff {s : LinkMemory.owned.State} (rows : (LinkMemory.rows s).Perm fullRows) (x : Link.Arp.Entry × Nat) :
     GivesWay s 8 x ↔ x ∈ fullTable ∧ x ≠ pair neighbour 0 := by
   have never (address : U32) (t : U64) (origin : Origin) :
       ∀ asked, (held address t origin).asked = .At asked → asked.val + 1000 ≤ 8 := fun _ no => nomatch no
@@ -126,7 +124,7 @@ theorem gives_way_iff {s : LinkOfArrays} (rows : s.neighbours.val.Perm fullRows)
     · exact absurd rfl other
 
 /-- The pair given up is the least recently updated one a peer made, 10.0.0.4's. -/
-theorem given_up {s : LinkOfArrays} (rows : s.neighbours.val.Perm fullRows) {lost : Link.Arp.Entry × Nat}
+theorem given_up {s : LinkMemory.owned.State} (rows : (LinkMemory.rows s).Perm fullRows) {lost : Link.Arp.Entry × Nat}
     (given : GivenUp s 8 (entryOf newcomer neighbourMac) lost) : lost = pair 0x0a000004#u32 1 := by
   have oldest : GivesWay s 8 (pair 0x0a000004#u32 1) := (gives_way_iff rows _).mpr (by decide)
   rcases given with ⟨gives, first⟩ | ⟨none_, _⟩

@@ -11,12 +11,11 @@ import StackProofs.Top.Glue.PollNetTraceStart
   of these that does not (`Answers`);
 * **when the heap refuses a request, whichever it is, the answer is `Allocation`, and every block
   granted before has gone back**. For a device or limits that are refused, the heap is asked nothing;
-* the network it gives stands on new memory (`NewMemory`), which owns every block the heap gave, and
-  is one the whole-stack statement starts from, made on the user's settings, secrets and sizes, at
+* the network it gives stands on new memory (`NewLinkMemory` for its link, `NewMemory` for its sockets),
+  which owns every block the heap gave, and is one the whole-stack statement starts from, made on the user's settings, secrets and sizes, at
   the time the caller gave (`OnSettings`). The time is any `now`;
 * `Limits::try_memory_bytes` answers the octets the blocks of the network need together, no more and
-  no less, or what is wrong with the limits (`Sizes`), and `Limits::memory_bytes` the same number. The link's
-  tables are not among them: they are inside the `Net` that is answered, and take nothing of the lent memory;
+  no less, or what is wrong with the limits (`Sizes`), and `Limits::memory_bytes` the same number;
 * `Builder::build_in` refuses a device and limits as `Builder::build` does, then memory shorter than that number,
   with the number itself (`TooSmall`). With as many octets or more it does as `Builder::build` on any heap that has
   them (`Lends`), and **never answers `Allocation`: `memory_bytes` octets are enough**.
@@ -35,8 +34,9 @@ What it names beside the calls:
 * Of `net`, private: `iface::build::SetMemory`, the type of the memory. A new UDP row is written out.
 * Of the stack and the layers: `arena_mtu`, for the longest IPv4 datagram the arenas take;
   the device's `capabilities`; TCP's `Conn.closed_with_flight`, `Run.EMPTY` and `NO_RESET`, UDP's
-  `Queue.new`, `Meta.EMPTY`, a socket's fields and its addresses' `NONE`, and the set's `TcpEntry.EMPTY` and
-  `UdpEntry.EMPTY`, for new memory; `usize::MAX` for a receive limit the user did not give.
+  `Queue.new`, `Meta.EMPTY`, a socket's fields and its addresses' `NONE`, the set's `TcpEntry.EMPTY` and
+  `UdpEntry.EMPTY`, and the link's `NO_NEIGHBOUR`, `NO_NEIGHBOUR6`, `NOTHING_UP` and `Arenas.on`, for new memory;
+  `usize::MAX` for a receive limit the user did not give.
 * `PublicNetStart`, the start of the whole-stack statement. It names the constructors of the layers,
   the interface's `set_receive_limit`, and `TcpLayerTopStart.InstallsCookieKey`.
 
@@ -44,9 +44,10 @@ What it does not say: in which order the heap is asked, and that nothing is aske
 
 **Not proved: that the blocks go back after `ArenasRefused`.** The clause says that all were granted,
 and no call of the heap gives one back. The constructors of the layers own the memory by then, and
-drop it when they refuse it. The translation has no drop, so Lean cannot see it. A test does, in
-`crates/net/src/iface/owned/tests.rs`. `build` comes there only on a heap that grants more than 2^32 rows,
-or places for more resets than half of what a `usize` counts.
+drop it when they refuse it. The translation has no drop, so Lean cannot see it. Tests do:
+`crates/net/src/net/builder/tests.rs` for the link's and the sockets' blocks together, and
+`crates/net/src/iface/owned/tests.rs` for the sockets', whichever layer refuses. `build` comes there only on a
+heap that grants more than 2^32 rows, or places for more resets than half of what a `usize` counts.
 
 `NewNetworkWrong.lean` and `NewNetworkWrongSet.lean` have the wrong builders this refuses. Each is
 `native` with another `build`, made of `Builder::build` and nothing under it, and each is refused by
@@ -65,12 +66,13 @@ universe u
 
 /-- Each call on the settings changes its own and no other. -/
 structure SettingsKept (make : Makers.{u}) : Prop where
-  /-- No sockets, and the sizes `Limits` documents for each. The scoreboard has a run for each two segments of 536
+  /-- No sockets, the sizes `Limits` documents for each, and places for neighbours that follow the sockets. The scoreboard has a run for each two segments of 536
   octets (RFC 9293 3.7.1) that fit the send buffer, and one more. -/
   noSockets : make.noSockets = ok {
     tcp := { connections := 0#usize, receive_bytes := 65536#usize, send_bytes := 65536#usize, runs := 62#usize,
              early_runs := 256#usize, resets := 4#usize }
-    udp := { sockets := 0#usize, entries := 16#usize, payload_bytes := 65536#usize } }
+    udp := { sockets := 0#usize, entries := 16#usize, payload_bytes := 65536#usize }
+    neighbours := .ForSockets }
   tcpSockets : ∀ limits count, make.tcpSockets limits count =
     ok { limits with tcp := { limits.tcp with connections := count } }
   tcpReceiveBytes : ∀ limits octets, make.tcpReceiveBytes limits octets =
@@ -88,6 +90,7 @@ structure SettingsKept (make : Makers.{u}) : Prop where
     ok { limits with udp := { limits.udp with entries := count } }
   udpQueueBytes : ∀ limits octets, make.udpQueueBytes limits octets =
     ok { limits with udp := { limits.udp with payload_bytes := octets } }
+  neighbours : ∀ limits count, make.neighbours limits count = ok { limits with neighbours := .Set count }
   /-- No SYN cookies, no limit on a frame, and the global allocator. -/
   builder : ∀ hardware secrets limits,
     make.builder hardware secrets limits = ok ⟨hardware, secrets, limits, none, core.num.Usize.MAX, .mk⟩
@@ -136,22 +139,23 @@ def Serves (R MB : Usize) (caps : device.DeviceCapabilities) (hardware : fiction
 memory that is wrong gives the error. No other error is one of `build`'s. -/
 def Answers {A : Type} {acquire : Bool} {R MB : Usize} (caps : device.DeviceCapabilities) (b : Builder A acquire R MB)
     (events : List Event) {T : Type} : core.result.Result T NetError → Prop :=
-  let cfg := sizesOf b.limits
   let device := Serves R MB caps b.hardware
+  let taken := Taken b.limits
+  let fits := Fits b.limits
   fun
-  | .Ok _ => device ∧ Taken cfg ∧ Fits cfg ∧ RowsNumbered cfg ∧ AllGranted events
+  | .Ok _ => device ∧ taken ∧ fits ∧ RowsNumbered (sizesOf b.limits) ∧ AllGranted events
   | .Err .Device => ¬ device ∧ events = []
-  | .Err (.Layout .InvalidConfig) => device ∧ ¬ Taken cfg ∧ events = []
-  | .Err (.Layout .Overflow) => device ∧ Taken cfg ∧ ¬ Fits cfg ∧ events = []
-  | .Err .Allocation => device ∧ Taken cfg ∧ Fits cfg ∧ .refused ∈ events ∧ AllReturned events
-  | .Err .ArenasRefused => device ∧ Taken cfg ∧ Fits cfg ∧ ¬ RowsNumbered cfg ∧ AllGranted events
+  | .Err (.Layout .InvalidConfig) => device ∧ ¬ taken ∧ events = []
+  | .Err (.Layout .Overflow) => device ∧ taken ∧ ¬ fits ∧ events = []
+  | .Err .Allocation => device ∧ taken ∧ fits ∧ .refused ∈ events ∧ AllReturned events
+  | .Err .ArenasRefused => device ∧ taken ∧ fits ∧ ¬ RowsNumbered (sizesOf b.limits) ∧ AllGranted events
   | .Err _ => False
 
 /-! ## The network made -/
 
 /-- `start` is made on the user's settings, at the user's time, and on this memory. -/
 structure OnSettings {p : PublicProfile} {A : Type} {acquire : Bool} {R MB : Usize} (b : Builder A acquire R MB)
-    (memory : MemoryOf p) (device : p.D) (now : time.Instant) {state : p.State} (start : PublicNetStart p state) :
+    (link : p.link.Arenas) (memory : MemoryOf p) (device : p.D) (now : time.Instant) {state : p.State} (start : PublicNetStart p state) :
     Prop where
   now : start.now = now
   device : start.device = device
@@ -166,6 +170,7 @@ structure OnSettings {p : PublicProfile} {A : Type} {acquire : Bool} {R MB : Usi
   /-- A new network has no address, and no room for a datagram before it has one. -/
   udpHost : start.udpHost = ⟨0#u32, 0#u128, 0#usize, 0#usize, b.secrets.udp_ports⟩
   id : start.id = 0#u32
+  linkArenas : start.linkArenas = link
   tcpSizes : start.tcpCfg = b.limits.tcp
   udpSizes : start.udpCfg = b.limits.udp
   tcpRows : start.tcpArenas = { rows := memory.tcp_rows, owed := memory.tcp_owed }
@@ -181,17 +186,17 @@ def stateOf {p : PublicProfile} (n : Network p) (dev : p.D) : p.State :=
   { ifaceState := n.iface.core, dev := dev, sockets := n.sockets }
 
 /-- A run of `Builder::build` from the state `h` of the heap: it answers, with the device as it was, as `Answers`
-says, and a network it gives stands on new memory, which owns all that the heap gave, and is a start of the
-whole-stack statement on the settings asked for. -/
+says, and a network it gives stands on new memory, its link's and its sockets', which owns all that the heap gave, and
+is a start of the whole-stack statement on the settings asked for. -/
 def Builds {A D : Type} {H : Type u} {acquire : Bool} {R MB : Usize} (driver : device.Device D)
     (log : H → List Event) (b : Builder A acquire R MB) (caps : device.DeviceCapabilities) (h : H) (dev : D)
     (now : time.Instant) (run : Result (Answer (heapOf acquire R MB driver) × H × D)) : Prop :=
   ∃ answer h' events, run = ok (answer, h', dev) ∧ log h' = log h ++ events ∧ Answers caps b events answer ∧
     ∀ net, answer = .Ok net →
-      ∃ memory : MemoryOf (heapOf acquire R MB driver), NewMemory (sizesOf b.limits) memory ∧
-        Owns (memory : HeapMemory) (blocks events) ∧
+      ∃ (link : HeapLink) (memory : MemoryOf (heapOf acquire R MB driver)), NewLinkMemory b.limits link ∧
+        NewMemory (sizesOf b.limits) memory ∧ Owns (link, (memory : HeapMemory)) (blocks events) ∧
         ∃ start : PublicNetStart (heapOf acquire R MB driver) (stateOf net dev),
-          OnSettings b memory dev now start
+          OnSettings b link memory dev now start
 
 /-- A run of `Builder::build_in` from the state `h` of a heap with `octets` to give, when `sized` is what
 `Limits::try_memory_bytes` answers. The first of the device, the limits and the number of octets that is wrong gives
@@ -219,7 +224,7 @@ structure NewNetworkMeets (make : Makers.{u}) : Prop where
       driver.capabilities dev = ok caps → ∀ (now : time.Instant),
         Builds driver log b caps h dev now (make.build driver heap b h dev now)
   /-- `Limits::try_memory_bytes`. -/
-  sizes : ∀ limits, ∃ sized, make.tryMemoryBytes limits = ok sized ∧ Sizes (sizesOf limits) sized
+  sizes : ∀ limits, ∃ sized, make.tryMemoryBytes limits = ok sized ∧ Sizes limits sized
   /-- `Limits::memory_bytes` gives that number, and panics when there is none. -/
   size : ∀ limits octets, make.memoryBytes limits = ok octets ↔ make.tryMemoryBytes limits = ok (.Ok octets)
   /-- `Builder::build_in`, on any heap that has `octets` left. -/

@@ -18,12 +18,14 @@ set_option autoImplicit false
 
 namespace LinkInUse
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- `Base` is the relation of a link whose caller is at its clock, `Behind` that of one whose caller is at
 a later one. -/
 structure Kind (medium : Medium) (mtu : U32) (c₀ : _root_.Link.Calls.Config)
-    (Base : ArrayLink → List LinkConfigEv → LinkCrossed → Prop)
-    (Behind : ArrayLink → U64 → List LinkConfigEv → LinkCrossed → Prop) : Prop where
-  meets : Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀) _root_.Link.Calls.linkReading
+    (Base : lm.State → List LinkConfigEv → LinkCrossed → Prop)
+    (Behind : lm.State → U64 → List LinkConfigEv → LinkCrossed → Prop) : Prop where
+  meets : Machines.Calls.MeetsRfc lm.takes linkApi (linkConfigRfc c₀) _root_.Link.Calls.linkReading
     (_root_.Link.Calls.linkMaxFrameFor mtu) (fun _ _ => True) (fun _ _ => True) (LinkReceiveLimit.Unlimited Base)
     _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor mtu)
   medium_eq : ∀ {s l h}, Base s l h → s.medium = medium
@@ -32,10 +34,10 @@ structure Kind (medium : Medium) (mtu : U32) (c₀ : _root_.Link.Calls.Config)
     ((s.addresses.val.take s.addresses_len.val).Nodup ∧
       cs.state.addrs4.Perm ((s.addresses.val.take s.addresses_len.val).map (fun a => (0x0800, bytes4 a)))) ∧
     (medium = .Ethernet → macOf s.address = (linkAddress c₀ l).mac) ∧
-    ∀ {request token}, linkTakes.LayerInst.resolving_v6 s request = ok (token, s) →
+    ∀ {request token}, lm.takes.LayerInst.resolving_v6 s request = ok (token, s) →
       (token.isSome ↔ Resolving cs request)
   resolving : ∀ {s l h} (request : Request), Base s l h → ∃ token,
-    linkTakes.LayerInst.resolving_v6 s request = ok (token, s) ∧
+    lm.takes.LayerInst.resolving_v6 s request = ok (token, s) ∧
     Base s l (h ++ token.toList.map fun t => .resolving t.val)
   offered : ∀ {s l h} (frame : Received), Base s l h → Base s l (h ++ [.offered frame])
   here : ∀ {s l h}, Base s l h → Behind s s.now l h
@@ -48,14 +50,14 @@ structure Kind (medium : Medium) (mtu : U32) (c₀ : _root_.Link.Calls.Config)
       Base (LinkEffect.told s now) (l ++ ticks.map .normal) h
   bare : ∀ {s t l h}, medium = .Ip → Behind s t l h → Base s l h
   address4 : ∀ {s t l h} (request : fictionet_interface_packets.Address4Request), Behind s t l h →
-    ∃ s', Link.address4 Mem s request = ok s' ∧ s'.now = s.now ∧
+    ∃ s', Link.address4 lm.mem s request = ok s' ∧ s'.now = s.now ∧
       Behind s' t (l ++ [.directAddress4 (readAddress4Request request)]) h
   broadcasts : ∀ {config s t l h} (broadcasts : Slice U32), Behind s t l h → LinkCalled config True s →
-    ∃ s', Link.set_ipv4_broadcasts Mem s broadcasts = ok s' ∧ s'.now = s.now ∧
+    ∃ s', Link.set_ipv4_broadcasts lm.mem s broadcasts = ok s' ∧ s'.now = s.now ∧
       Behind s' t (l ++ [.directSetIpv4Broadcasts
         ((broadcasts.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h
   request : ∀ {s t l h} (request : fictionet_interface_packets.AddressRequest), Behind s t l h →
-    ∃ s' time own reports events, discovery.Link.request Mem s t request = ok s' ∧ s'.now = s.now ∧
+    ∃ s' time own reports events, discovery.Link.request lm.mem s t request = ok s' ∧ s'.now = s.now ∧
       CallStarts c₀ l t events ∧ time ≤ t.val ∧ (medium = .Ethernet → 1280 ≤ mtu.val → time = t.val) ∧
       Behind s' t (l ++ events ++
         [.directRequest6 time (readAddressRequest request) own reports]) h
@@ -63,7 +65,7 @@ structure Kind (medium : Medium) (mtu : U32) (c₀ : _root_.Link.Calls.Config)
     medium = .Ethernet → Behind s t l h →
     Behind { s with address := mac } t (l ++ [.directSetAddress (.ofMac (macOf mac) individual)]) h
   learn : ∀ {s s' t l h} {address : U32} {mac : Std.Array U8 6#usize} {merged : Bool}, Behind s t l h →
-    Link.learn Mem s address mac t .Yes .No = ok (merged, s') →
+    Link.learn lm.mem s address mac t .Yes .No = ok (merged, s') →
     match medium with
     | .Ethernet => s' = s ∨ Behind s' t (l ++ [.directLearn4 address mac t]) h
     | .Ip => Behind s' t l h

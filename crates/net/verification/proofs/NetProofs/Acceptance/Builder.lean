@@ -31,7 +31,10 @@ abbrev MemoryOf (p : PublicProfile) : Type :=
 
 /-- A network. -/
 abbrev Network (p : PublicProfile) : Type :=
-  fictionet_net.net.Net p.TM p.UM p.TE p.B p.G p.C p.O p.UE p.U p.P p.Rows p.Addr p.R p.MB
+  fictionet_net.net.Net p.TM p.UM p.link.M p.TE p.B p.G p.C p.O p.UE p.U p.P p.Rows p.Addr
+    (Std.Array U32 4#usize) p.link.Neighbours (Std.Array fictionet_layer_link.nd.Own 4#usize) p.link.Neighbours6
+    (Std.Array fictionet_layer_link.nd.Router6 2#usize) (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
+    (Std.Array fictionet_layer_link.Owed 8#usize) p.link.Notices p.R p.MB
 
 /-- What a builder answers. -/
 abbrev Answer (p : PublicProfile) : Type := core.result.Result (Network p) NetError
@@ -57,6 +60,7 @@ structure Makers where
   udpSockets : NetLimits → Usize → Result NetLimits
   udpDatagrams : NetLimits → Usize → Result NetLimits
   udpQueueBytes : NetLimits → Usize → Result NetLimits
+  neighbours : NetLimits → Usize → Result NetLimits
   builder : fictionet_net.wire.HardwareAddress → NetSecrets → NetLimits →
     Result (Builder alloc.alloc.Global false 7172#usize standardMessages)
   synCookies : ∀ {A : Type} {acquire R MB}, Builder A acquire R MB → Std.Array U8 32#usize → Result (Builder A acquire R MB)
@@ -86,7 +90,8 @@ def native : Makers.{u} where
   udpSockets := fictionet_net.net.limits.Limits.udp_sockets
   udpDatagrams := fictionet_net.net.limits.Limits.udp_datagrams
   udpQueueBytes := fictionet_net.net.limits.Limits.udp_queue_bytes
-  builder := fictionet_net.net.NetOwnedTcpBorrowedOwnedUdpBorrowedFalseBlockTcpEntryBorrowedBlockU8BorrowedBlockRunBorrowedBlockConnBlockU8BorrowedBlockRunBorrowedBorrowedBlockOwedBorrowedBlockUdpEntryBorrowedBlockMetaBorrowedBlockU8BorrowedBlockSocketBlockMetaBorrowedBlockU8BorrowedBorrowedAddressesArrayU324ArrayU128471726080.builder
+  neighbours := fictionet_net.net.limits.Limits.impl.neighbours
+  builder := fictionet_net.net.NetOwnedTcpBorrowedOwnedUdpBorrowedFalseOwnedLinkBorrowedBlockTcpEntryBorrowedBlockU8BorrowedBlockRunBorrowedBlockConnBlockU8BorrowedBlockRunBorrowedBorrowedBlockOwedBorrowedBlockUdpEntryBorrowedBlockMetaBorrowedBlockU8BorrowedBlockSocketBlockMetaBorrowedBlockU8BorrowedBorrowedAddressesArrayU324ArrayU1284ArrayU324BlockNeighbourBorrowedArrayOwn4BlockNeighbour6BorrowedArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpBorrowed71726080.builder
   synCookies := fictionet_net.net.builder.Builder.syn_cookies
   receiveLimit := fictionet_net.net.builder.Builder.impl.receive_limit
   allocator := fictionet_net.net.builder.Builder.impl.allocator

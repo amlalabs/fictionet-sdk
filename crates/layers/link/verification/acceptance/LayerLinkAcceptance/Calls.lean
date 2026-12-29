@@ -1,10 +1,12 @@
-import LinkLayer.Inv.State.Memory
+import RfcFormLinkCalls.Memory
+import CallTime
+import LayerRfc
 
 /-! # The calls the stack makes on its link
 
-`Calls` holds every call `crates/stack/src/lib.rs` and `crates/stack/src/tx.rs` make on the link, `shipped` is the
-translated code of each. The acceptance statements of the link are over `Calls`, so the theorem to prove
-is the statement at `shipped`, and a wrong link is `shipped` with one call changed.
+`Calls` holds every call `crates/stack/src/lib.rs` and `crates/stack/src/tx.rs` make on the link, `shipped m` is the
+translated code of each, over the memory `m`. The acceptance statements of the link are over `Calls`, so the theorem to
+prove is the statement at `shipped m` for every `m`, and a wrong link is `shipped` with one call changed.
 
 `Link::call`, `deferred`, `unsent` and `set_addresses` are not here: the stack never calls them.
 
@@ -15,7 +17,7 @@ only once the link has the caller's: the stack advances it before every send (`p
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
-open LinkLayerState
+open _root_.Link.Calls (LinkMemory)
 
 set_option autoImplicit false
 
@@ -28,48 +30,48 @@ abbrev Request := fictionet_interface_packets.Frame U32
 abbrev Received := fictionet_interface_frames.Wire (Slice U8)
 
 /-- The calls the stack makes on its link. -/
-structure Calls where
-  new : memory.Config → ArrayArenas → Medium → Std.Array U8 6#usize → Sources → U32 →
-    Result (Option ArrayLink)
+structure Calls (m : LinkMemory) where
+  new : memory.Config → m.Arenas → Medium → Std.Array U8 6#usize → Sources → U32 →
+    Result (Option m.State)
   /-- `arrive`, `refused`, `pull`, `header`, `want`, `want_retry`, `resolving_v6`, `prepare`, `emit`,
   `wrap` and `wake`. -/
-  takes : fictionet_core.layer.Takes ArrayLink Received (fictionet_interface_packets.ToIp (Slice U8))
+  takes : fictionet_core.layer.Takes m.State Received (fictionet_interface_packets.ToIp (Slice U8))
     fictionet_interface_frames.Device fictionet_interface_packets.Taken Request
     fictionet_interface_frames.Device fictionet_interface_datagrams.SendRefusal Unit
-  advance : ArrayLink → U64 → Result ArrayLink
-  send_to : ArrayLink → Request → Result (SendTo × ArrayLink)
-  wrap_resolved : ArrayLink → U64 → Request → Std.Array U8 6#usize → Slice U8 → Result (ArrayLink × Slice U8)
-  learn : ArrayLink → U32 → Std.Array U8 6#usize → U64 → Insert → Announced → Result (Bool × ArrayLink)
-  address4 : ArrayLink → fictionet_interface_packets.Address4Request → Result ArrayLink
-  set_ipv4_broadcasts : ArrayLink → Slice U32 → Result ArrayLink
-  request : ArrayLink → U64 → fictionet_interface_packets.AddressRequest → Result ArrayLink
-  set_hardware_addr : ArrayLink → Option (Std.Array U8 6#usize) → Result (Bool × ArrayLink)
-  set_receive_limit : ArrayLink → Usize → Result ArrayLink
-  receive_limit : ArrayLink → Result Usize
-  hardware_addr : ArrayLink → Result (Option (Std.Array U8 6#usize))
-  ipv6_disabled : ArrayLink → Result Bool
-  supports_family : ArrayLink → fictionet_core.addresses.Address → Result Bool
+  advance : m.State → U64 → Result m.State
+  send_to : m.State → Request → Result (SendTo × m.State)
+  wrap_resolved : m.State → U64 → Request → Std.Array U8 6#usize → Slice U8 → Result (m.State × Slice U8)
+  learn : m.State → U32 → Std.Array U8 6#usize → U64 → Insert → Announced → Result (Bool × m.State)
+  address4 : m.State → fictionet_interface_packets.Address4Request → Result m.State
+  set_ipv4_broadcasts : m.State → Slice U32 → Result m.State
+  request : m.State → U64 → fictionet_interface_packets.AddressRequest → Result m.State
+  set_hardware_addr : m.State → Option (Std.Array U8 6#usize) → Result (Bool × m.State)
+  set_receive_limit : m.State → Usize → Result m.State
+  receive_limit : m.State → Result Usize
+  hardware_addr : m.State → Result (Option (Std.Array U8 6#usize))
+  ipv6_disabled : m.State → Result Bool
+  supports_family : m.State → fictionet_core.addresses.Address → Result Bool
 
 /-- The code that ships. -/
-def shipped : Calls where
-  new := Link.new Mem
-  takes := linkTakes
-  advance := Link.advance Mem
-  send_to := Link.send_to Mem
-  wrap_resolved := Link.wrap_resolved Mem
-  learn := Link.learn Mem
-  address4 := Link.address4 Mem
-  set_ipv4_broadcasts := Link.set_ipv4_broadcasts Mem
-  request := discovery.Link.request Mem
-  set_hardware_addr := Link.set_hardware_addr Mem
-  set_receive_limit := Link.set_receive_limit Mem
-  receive_limit := Link.impl.receive_limit Mem
-  hardware_addr := Link.hardware_addr Mem
-  ipv6_disabled := Link.ipv6_disabled Mem
-  supports_family := Link.supports_family Mem
+def shipped (m : LinkMemory) : Calls m where
+  new := Link.new m.mem
+  takes := m.takes
+  advance := Link.advance m.mem
+  send_to := Link.send_to m.mem
+  wrap_resolved := Link.wrap_resolved m.mem
+  learn := Link.learn m.mem
+  address4 := Link.address4 m.mem
+  set_ipv4_broadcasts := Link.set_ipv4_broadcasts m.mem
+  request := discovery.Link.request m.mem
+  set_hardware_addr := Link.set_hardware_addr m.mem
+  set_receive_limit := Link.set_receive_limit m.mem
+  receive_limit := Link.impl.receive_limit m.mem
+  hardware_addr := Link.hardware_addr m.mem
+  ipv6_disabled := Link.ipv6_disabled m.mem
+  supports_family := Link.supports_family m.mem
 
 /-- `s` is reached from `Link::new` by the calls `calls`, and the caller's clock is at `t`. -/
-inductive Reached (calls : Calls) : ArrayLink → U64 → Prop
+inductive Reached {m : LinkMemory} (calls : Calls m) : m.State → U64 → Prop
   | new {config arenas medium address sources mtu s}
       (made : calls.new config arenas medium address sources mtu = ok (some s)) : Reached calls s 0#u64
   | later {s t t'} (before : Reached calls s t) (le : t.val ≤ t'.val) : Reached calls s t'

@@ -1,14 +1,16 @@
 import LayerLinkAcceptance.Calls
 import LinkLayer.Top.Learned
-import LinkLayer.Top.Form.Address
-import LinkLayer.Top.Form.Normal
+import LinkLayer.Top.Deps.Crossed
+import LinkLayer.Top.Form.Requests
+import LinkLayer.Top.Form.Rule
+import LinkLayer.Top.StationAddress
 import RfcFormLinkReading
 
 /-! # What the link must do in the running stack
 
 `Meets calls`: every link the constructor builds, on every medium and for every device MTU, meets the
 rules of `rfc/link` through the calls the stack makes, while its user changes the settings. The theorem
-to prove is `Meets shipped`.
+to prove is `Meets (shipped m)` for every memory `m`.
 
 The rules are `linkConfigRfc`: RFC 826, 894, 1122, 4861 and 4862 as `rfc/link` has them, with one event
 for each setting. `Machines.Calls.MeetsRfc` says what `arrive`, `refused`, `pull`, `header`, `wrap`,
@@ -29,27 +31,31 @@ waiting datagram is told is the one its failure notice carries. -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
 open LinkLayerState LinkLayerForm LinkCalls
+open _root_.Link.Calls (LinkMemory placesOf)
 
 set_option autoImplicit false
 
 namespace LinkInUse
 
+variable {m : LinkMemory}
+
 /-- The rules' reading of what the constructor is given. -/
-def configOf (config : memory.Config) (arenas : ArrayArenas) (medium : Medium)
+def configOf (config : memory.Config) (arenas : m.Arenas) (medium : Medium)
     (address : Std.Array U8 6#usize) (sources : Sources) (mtu : U32) : _root_.Link.Calls.Config :=
   _root_.Link.Calls.linkLayerConfig address sources.nd
     (match medium with | .Ip => true | .Ethernet => false) nd.sample_from KEEP_MS
     config.unreachable_ms config.upward_notices nd.REACHABLE_TIME_MS
-    (_root_.Link.Calls.linkRouterPlaces Mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6) mtu
+    (_root_.Link.Calls.linkRouterPlaces m.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
+    (placesOf m.noticesRef arenas.owed_up).length mtu
 
 /-- A link, the receive limit its user set, the log and what crossed. -/
-abbrev Relation := Usize → ArrayLink → List LinkConfigEv → LinkCrossed → Prop
+abbrev Relation (m : LinkMemory) := Usize → m.State → List LinkConfigEv → LinkCrossed → Prop
 
 /-- The same with the caller's clock, which can be ahead of the link's. -/
-abbrev AheadRelation := Usize → ArrayLink → U64 → List LinkConfigEv → LinkCrossed → Prop
+abbrev AheadRelation (m : LinkMemory) := Usize → m.State → U64 → List LinkConfigEv → LinkCrossed → Prop
 
 /-- The stack makes no call of `Link::call`. -/
-def noCalls : Machines.Calls.Api ArrayLink fictionet_interface_packets.LinkCall
+def noCalls : Machines.Calls.Api m.State fictionet_interface_packets.LinkCall
     fictionet_interface_packets.LinkAnswer where
   call s _ _ := ok (.Done, s)
   admits _ _ := False
@@ -60,14 +66,14 @@ def JustTime (t : U64) (events : List LinkConfigEv) : Prop :=
     ∃ u table after, u ≤ t.val ∧ e = .normal (.station (.flush u table after))
 
 /-- A frame longer than the limit is dropped, and only the clock moves. -/
-def Limited (calls : Calls) (Rel : Relation) : Prop :=
+def Limited (calls : Calls m) (Rel : Relation m) : Prop :=
   ∀ {limit s l h} (now : U64) (frame : Received), Rel limit s l h → limit.val < frame.bytes.length →
     ∃ s' events, calls.takes.arrive s now frame = ok (.Done, s') ∧ JustTime now events ∧
       Rel limit s' (l ++ events) (h ++ [.offered frame])
 
 /-- An IPv4 packet for the station, which the stack takes out of its frame itself: it only tells the link
 the time (`deliver_frame_eth`), or nothing on bare IP (`deliver_frame_ip`). That is what `arrive` does. -/
-structure Unwraps (calls : Calls) (medium : Medium) (Rel : Relation) : Prop where
+structure Unwraps (calls : Calls m) (medium : Medium) (Rel : Relation m) : Prop where
   ethernet : ∀ {limit s l h} (now : U64) (frame : Received), medium = .Ethernet → Rel limit s l h →
     60 ≤ frame.bytes.length → frame.bytes.length ≤ 1996 → frame.bytes.length ≤ limit.val →
     frame.bytes.val.take 6 = s.address.val → (frame.bytes.val.drop 12).take 2 = [0x08#u8, 0x00#u8] →
@@ -79,8 +85,8 @@ structure Unwraps (calls : Calls) (medium : Medium) (Rel : Relation) : Prop wher
 
 /-- What the stack reads: the limit, the address set last, and whether IPv6 runs (RFC 8200 5: on a link
 that carries 1280 octets). -/
-structure Reads (calls : Calls) (medium : Medium) (mtu : U32) (c₀ : _root_.Link.Calls.Config)
-    (Rel : Relation) : Prop where
+structure Reads (calls : Calls m) (medium : Medium) (mtu : U32) (c₀ : _root_.Link.Calls.Config)
+    (Rel : Relation m) : Prop where
   receive_limit : ∀ {limit s l h}, Rel limit s l h → calls.receive_limit s = ok limit
   hardware_addr : ∀ {limit s l h}, Rel limit s l h →
     match medium with
@@ -117,7 +123,7 @@ def CallStarts (c₀ : _root_.Link.Calls.Config) (l : List LinkConfigEv) (t : U6
     ∀ p ∈ cs.state.nd.owedNs, .normal (.nsUnsendable t.val p.1 p.2) ∈ events
 
 /-- The calls the stack sends through. -/
-structure Sends (calls : Calls) (medium : Medium) (c₀ : _root_.Link.Calls.Config) (Rel : Relation) : Prop where
+structure Sends (calls : Calls m) (medium : Medium) (c₀ : _root_.Link.Calls.Config) (Rel : Relation m) : Prop where
   /-- `send_to` answers what `header` does, with the destination in place of the lengths, which are the
   Ethernet header's 14 octets and the least frame's 60. `wrap_resolved` to that destination is the
   layer's `wrap`. To an IPv4 next hop it leaves the link as it was and writes the destination, the
@@ -148,8 +154,8 @@ structure Sends (calls : Calls) (medium : Medium) (c₀ : _root_.Link.Calls.Conf
 
 /-- The settings, at any clock of the caller, and what the link does while that clock is ahead of its
 own. -/
-structure Settings (c₀ : _root_.Link.Calls.Config) (calls : Calls) (config : memory.Config) (medium : Medium) (mtu : U32)
-    (Rel : Relation) (Ahead : AheadRelation) : Prop where
+structure Settings (c₀ : _root_.Link.Calls.Config) (calls : Calls m) (config : memory.Config) (medium : Medium) (mtu : U32)
+    (Rel : Relation m) (Ahead : AheadRelation m) : Prop where
   here : ∀ {limit s l h}, Rel limit s l h → Ahead limit s s.now l h
   /-- Time passes and the link is not told. -/
   later : ∀ {limit s t l h} (now : U64), Ahead limit s t l h → t.val ≤ now.val → now.val < U64.max →
@@ -208,15 +214,26 @@ structure Settings (c₀ : _root_.Link.Calls.Config) (calls : Calls) (config : m
       | .Ethernet => s' = s ∨ Ahead limit s' t (l ++ [.directLearn4 address mac t]) h
       | .Ip => Ahead limit s' t l h
 
-/-- **The link in the running stack**. -/
-def Meets (calls : Calls) : Prop :=
-  (∀ (arenas : ArrayArenas) (medium : Medium) (address : Std.Array U8 6#usize) (sources : Sources) (mtu : U32),
+/-- **The link in the running stack**. The first clause has the configurations the stack makes: the default one, with
+as many neighbours as the memory has places, more of them for IPv6 neighbours than for default routers, and places for
+the ordinary notices and for the failure of a lookup in every neighbour place. The second refuses memory with no IPv6
+place beside those of the default routers: the routers keep theirs, and no other host could be found. The third has
+every link the constructor builds. -/
+def Meets (calls : Calls m) : Prop :=
+  (∀ (neighbours neighbours6 : Usize) (arenas : m.Arenas) (medium : Medium) (address : Std.Array U8 6#usize) (sources : Sources) (mtu : U32),
+    neighbours.val = (placesOf m.neighboursRef arenas.neighbours).length → 0 < neighbours.val →
+    neighbours6.val = (placesOf m.neighbours6Ref arenas.neighbours6).length → nd.ROUTERS6.val < neighbours6.val →
+    neighbours.val + neighbours6.val + memory.Config.DEFAULT.upward_notices.val ≤
+      (placesOf m.noticesRef arenas.owed_up).length →
     68 ≤ mtu.val → mtu.val ≤ 65535 → LinkEffect.isInvalidEthAddress medium address = false →
-    ∃ s, calls.new memory.Config.DEFAULT arenas medium address sources mtu = ok (some s)) ∧
-  ∀ (config : memory.Config) (arenas : ArrayArenas) (medium : Medium) (address : Std.Array U8 6#usize)
-    (sources : Sources) (mtu : U32) (s₀ : ArrayLink),
+    ∃ s, calls.new { memory.Config.DEFAULT with neighbours, neighbours6 } arenas medium address sources mtu = ok (some s)) ∧
+  (∀ (config : memory.Config) (arenas : m.Arenas) (medium : Medium) (address : Std.Array U8 6#usize) (sources : Sources) (mtu : U32),
+    (placesOf m.neighbours6Ref arenas.neighbours6).length ≤ nd.ROUTERS6.val →
+    calls.new config arenas medium address sources mtu = ok none) ∧
+  ∀ (config : memory.Config) (arenas : m.Arenas) (medium : Medium) (address : Std.Array U8 6#usize)
+    (sources : Sources) (mtu : U32) (s₀ : m.State),
     calls.new config arenas medium address sources mtu = ok (some s₀) →
-    ∃ (Rel : Relation) (Ahead : AheadRelation), Rel core.num.Usize.MAX s₀ [] [] ∧
+    ∃ (Rel : Relation m) (Ahead : AheadRelation m), Rel core.num.Usize.MAX s₀ [] [] ∧
       (∀ limit, Machines.Calls.MeetsRfc calls.takes noCalls
         (linkConfigRfc (configOf config arenas medium address sources mtu)) _root_.Link.Calls.linkReading
         (_root_.Link.Calls.linkMaxFrameFor mtu) (fun _ _ => True) (fun _ _ => True) (Rel limit)

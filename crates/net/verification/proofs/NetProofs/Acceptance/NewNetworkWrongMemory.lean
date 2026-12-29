@@ -1,12 +1,13 @@
 import NetProofs.Acceptance.Sample
 import NetProofs.Acceptance.RowsRead
+import StackProofs.Top.Glue.PollLinkPlacesKept
 
 /-! # Networks on other memory do not meet the statement
 
-The builders here are `native` whose `build` puts other rows of TCP in the network that
-`Builder::build` gave: none, as a builder that leaves out the request for them has; rows whose
+The builders here are `native` whose `build` puts other memory in the network that `Builder::build`
+gave. The rows of TCP: none, as a builder that leaves out the request for them has; rows whose
 receive buffer has another length; and rows whose table of sent packets' boundaries has another
-length. -/
+length. And the link's table of IPv4 neighbours: an empty one, as a builder that loses the block has. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll SameVec
@@ -75,7 +76,7 @@ private theorem read {rows : alloc.vec.Vec HeapTcpRow → alloc.vec.Vec HeapTcpR
         row.send_buffer.storage.slice.val.length = sizes.tcp.send_bytes.val ∧
         ∃ flights, row.flight.arena = some flights ∧ flights.slice.val.length = 2 * (sizes.tcp.send_bytes.val / 17 + 2) := by
   obtain ⟨net, _, run⟩ := network meets (caps := bareCaps 1500#usize) (b := plain false) serves_bare few_good ⟨0#i64⟩
-  obtain ⟨memory, new, start, on⟩ := started meets run
+  obtain ⟨_, memory, -, new, start, on⟩ := started meets run
   obtain ⟨was, is⟩ := with_ran run
   have shown := rows_shown start new (congrArg (·.rows) on.tcpRows) (by rw [on.cookieKey]; rfl)
   refine ⟨was, ?_⟩
@@ -109,8 +110,39 @@ theorem shortFlights_refuted : ¬ NewNetworkMeets shortFlights := by
     obtain rfl := Option.some.inj given
     simp [same_val, few] at long
 
+/-! ## The link -/
+
+/-- The block for the link's IPv4 neighbours is lost, and the link stands on an empty table. -/
+def losesNeighbours : Makers.{1} :=
+  { calls with build := fun {_ _ _ acquire R MB} driver heap b h device now => do
+      let (answer, h, dev) ← native.build driver heap b h device now
+      match answer with
+      | .Ok net => ok (.Ok ({ net with iface := { net.iface with core := { net.iface.core with
+          stack := { net.iface.core.stack with link := { net.iface.core.stack.link with
+            neighbours := alloc.vec.Vec.new fictionet_layer_link.Neighbour } } } } } :
+            Network (heapOf acquire R MB driver)), h, dev)
+      | .Err e => ok (.Err e, h, dev) }
+
+theorem losesNeighbours_refuted : ¬ NewNetworkMeets losesNeighbours := by
+  intro meets
+  obtain ⟨net, _, run⟩ := network meets (caps := bareCaps 1500#usize) (b := plain false) serves_bare few_good ⟨0#i64⟩
+  obtain ⟨link, _, new, -, start, on⟩ := started meets run
+  have none_left : net.iface.core.stack.link.neighbours.val.length = 0 := by
+    obtain ⟨⟨was, _, _⟩, -, ran⟩ := Library.bind_ok_inv run
+    cases was with
+    | Err _ => cases (Prod.mk.inj (Library.ok_inj ran)).1
+    | Ok was =>
+      obtain rfl := core.result.Result.Ok.inj (Prod.mk.inj (Library.ok_inj ran)).1
+      rfl
+  have places := congrArg Prod.fst start.link_places
+  have asked := congrArg List.length new.neighbours
+  rw [on.linkArenas] at places
+  simp [neighboursFor] at asked
+  exact absurd (none_left.symm.trans (places.trans asked)) (by decide)
+
 #print axioms noRows_refuted
 #print axioms shortBuffer_refuted
 #print axioms shortFlights_refuted
+#print axioms losesNeighbours_refuted
 
 end NetAccept

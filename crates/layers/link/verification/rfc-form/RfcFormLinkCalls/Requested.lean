@@ -19,6 +19,8 @@ namespace Calls
 
 open Link.Nd Link.Nd.Host
 
+variable {m : LinkMemory}
+
 /-- A translated IPv6 address. -/
 def ip6Of (a : U128) : Ip6 := Vector.ofFn fun i : Fin 16 => (linkBytes16 a).getD i.val 0
 
@@ -31,15 +33,15 @@ def ownOf (row : nd.Own) : Option OwnAddress :=
   | .Duplicate => none
 
 /-- The rows for IPv6 addresses in use. -/
-def ownRows (s : LinkOfArrays) : List nd.Own := s.nd.own.val.take s.nd.own_len.val
+def ownRows (s : m.State) : List nd.Own := s.nd.own.val.take s.nd.own_len.val
 
 /-- The interface's addresses. -/
-def ownAddresses (s : LinkOfArrays) : List OwnAddress := (ownRows s).filterMap ownOf
+def ownAddresses (s : m.State) : List OwnAddress := (ownRows s).filterMap ownOf
 
 /-- The reports on addresses that IP has not taken yet, the first one first. -/
-def reportsOwed (s : LinkOfArrays) : List StackBoundary.AddressReport :=
+def reportsOwed (s : m.State) : List StackBoundary.AddressReport :=
   (List.range s.owed_up_len.val).filterMap fun k =>
-    match s.owed_up.val[(s.owed_up_start.val + k) % s.owed_up.val.length]? with
+    match (LinkMemory.notices s)[(s.owed_up_start.val + k) % (LinkMemory.notices s).length]? with
     | some (.Address report) => some (linkAddressReportOf report)
     | _ => none
 
@@ -50,21 +52,21 @@ def addressRequestOf : fictionet_interface_packets.AddressRequest → StackBound
   | .Withdraw address => .withdraw (linkBytes16 address)
 
 /-- `DupAddrDetectTransmits`: zero on a medium with no Neighbor Discovery (RFC 4862 5.1). -/
-def transmitsOf (s : LinkOfArrays) : Nat :=
+def transmitsOf (s : m.State) : Nat :=
   match s.medium with
   | .Ethernet => s.nd.dad_transmits.val
   | .Ip => 0
 
 /-- The link carries the request out: IPv6 runs on it ("IPv6 requires that every link in the Internet have an MTU of 1280
 octets or greater", RFC 8200 5), the address has no lifetime, and a row is left for it. -/
-def Carries (s : LinkOfArrays) : fictionet_interface_packets.AddressRequest → Prop
+def Carries (s : m.State) : fictionet_interface_packets.AddressRequest → Prop
   | .Install address _ preferred valid =>
     minLinkMtu ≤ s.device_mtu.val ∧ preferred = none ∧ valid = none ∧
       ((ownRows s).filter fun row => decide (row.address ≠ address)).length < s.nd.own.val.length
   | .Withdraw _ => True
 
 /-- `s'` is `s` after the request `asked` at `t`. -/
-structure Requested (s : LinkOfArrays) (t : U64) (asked : fictionet_interface_packets.AddressRequest) (s' : LinkOfArrays) :
+structure Requested (s : m.State) (t : U64) (asked : fictionet_interface_packets.AddressRequest) (s' : m.State) :
     Prop where
   /-- What the rule allows. IP is told what the rule reports, after what waited already, when the queue has room; with
   the queue full it is told nothing of the request (the defect named above), and what waited still waits. -/
@@ -75,8 +77,8 @@ structure Requested (s : LinkOfArrays) (t : U64) (asked : fictionet_interface_pa
   ignored : ¬ Carries s asked → ownAddresses s' = ownAddresses s ∧ reportsOwed s' = reportsOwed s
 
 /-- **What a request for an IPv6 address does**, in every state public calls lead to and at every time. -/
-def RequestRule (request : LinkOfArrays → U64 → fictionet_interface_packets.AddressRequest → Result LinkOfArrays) : Prop :=
-  ∀ (s : LinkOfArrays) (t : U64) (asked : fictionet_interface_packets.AddressRequest), Reached s →
+def RequestRule (request : m.State → U64 → fictionet_interface_packets.AddressRequest → Result m.State) : Prop :=
+  ∀ (s : m.State) (t : U64) (asked : fictionet_interface_packets.AddressRequest), Reached s →
     ∃ s', request s t asked = ok s' ∧ Requested s t asked s'
 
 end Calls

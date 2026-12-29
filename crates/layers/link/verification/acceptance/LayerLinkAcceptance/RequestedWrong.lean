@@ -15,7 +15,7 @@ set_option autoImplicit false
 namespace LinkRequested
 
 /-- A link's answer to a request. -/
-abbrev Request := LinkOfArrays → U64 → fictionet_interface_packets.AddressRequest → Result LinkOfArrays
+abbrev Request := LinkMemory.owned.State → U64 → fictionet_interface_packets.AddressRequest → Result LinkMemory.owned.State
 
 /-- fd00::1. -/
 def unique : U128 := 0xfd000000000000000000000000000001#u128
@@ -25,10 +25,10 @@ def assignedRow (address : U128) (anycast : Bool) : nd.Own :=
   { nd.NO_OWN with address, anycast, state := .Assigned }
 
 /-- `s` with that row alone. -/
-def holding (s : LinkOfArrays) (address : U128) (anycast : Bool) : LinkOfArrays :=
+def holding (s : LinkMemory.owned.State) (address : U128) (anycast : Bool) : LinkMemory.owned.State :=
   { s with nd := { s.nd with own := s.nd.own.set 0#usize (assignedRow address anycast), own_len := 1#usize } }
 
-theorem holding_addresses (s : LinkOfArrays) (address : U128) (anycast : Bool) :
+theorem holding_addresses (s : LinkMemory.owned.State) (address : U128) (anycast : Bool) :
     ownAddresses (holding s address anycast) = [⟨ip6Of address, anycast, .assigned false, none, none⟩] := by
   have long : 0 < s.nd.own.val.length := by have := s.nd.own.property; simp_all
   have first : (s.nd.own.val.set 0 (assignedRow address anycast)).take 1 = [assignedRow address anycast] := by

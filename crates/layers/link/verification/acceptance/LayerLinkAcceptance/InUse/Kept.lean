@@ -12,24 +12,26 @@ set_option autoImplicit false
 
 namespace LinkInUse
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- Calls lead to the link, and its device MTU is the constructor's. -/
-structure Settled (mtu : U32) (config : memory.Config) (s : ArrayLink) : Prop where
+structure Settled (mtu : U32) (config : memory.Config) (s : lm.State) : Prop where
   called : LinkCalled config True s
   device_mtu : s.device_mtu = mtu
 
-variable {mtu : U32} {config : memory.Config} {s s' : ArrayLink}
+variable {mtu : U32} {config : memory.Config} {s s' : lm.State}
 
 /-- A call that is made of the link's steps, and so keeps its MTU. -/
 theorem Settled.after (settled : Settled mtu config s) (called : LinkCalled config True s → LinkCalled config True s')
-    (keeps : ∀ {P : ArrayLink → Prop}, Keeper P → P s → P s') : Settled mtu config s' :=
+    (keeps : ∀ {P : lm.State → Prop}, Keeper P → P s → P s') : Settled mtu config s' :=
   ⟨called settled.called, keeps (heldKeeper fun same old => (congrArg (·.1.1) same).trans old) settled.device_mtu⟩
 
 /-- Every call of the layer keeps it. -/
-theorem settled_keeps (R : ArrayLink → Prop) :
-    Machines.Calls.Keeps linkTakes noCalls R (Settled mtu config) where
+theorem settled_keeps (R : lm.State → Prop) :
+    Machines.Calls.Keeps lm.takes noCalls R (Settled mtu config) where
   arrive _ p ran := p.after (.arrive · ran) fun K old => arrive_preserves K old ran
   refused {s _ now why} _ p ran := p.after (.refused (now := now) (why := why) · ran) fun _ old =>
-    Library.ok_inj ((LinkEffect.refused_eq Mem s now why).symm.trans ran) ▸ old
+    Library.ok_inj ((LinkEffect.refused_eq lm.mem s now why).symm.trans ran) ▸ old
   call _ p ran := (Library.ok_pair_inj ran).2 ▸ p
   pull _ p ran := p.after (.pull · ran) fun K old => pull_preserves K old ran
   header _ p ran := ⟨.header p.called ran, by

@@ -145,7 +145,7 @@ def Forgot6 (n : _root_.Link.Calls.NdState) (now : Nat) (hop : List UInt8) : Pro
     ∃ others : List _root_.Link.Nd.Ip6, others.Nodup ∧ a ∉ others ∧ 8 < others.length ∧
       ∀ b ∈ others, ∃ t ∈ n.lost b, now < t + n.vars.retransTimer
 
-/-- Every place of the Neighbor Cache is kept from a send to `hop` at the time `now`: by a neighbor that Link solicited
+/-- Every one of the `places` of the Neighbor Cache is kept from a send to `hop` at the time `now`: by a neighbor that Link solicited
 no more than three times, the last time less than RetransTimer ago, or by a router of the Default Router List. That time may
 be before the neighbor lost its place and got one again: its lookup is open, and Link may not solicit it yet ("Retransmissions
 MUST be rate-limited to at most one solicitation per neighbor every RetransTimer milliseconds", RFC 4861 7.2.2). A neighbor whose
@@ -155,9 +155,9 @@ as Link remembers that (`CoolingDown`): else hosts that are silent, looked up ag
 neighbor also waits for one that answers (REACHABLE, DELAY or PROBE) and has no failure that Link remembers: else it takes
 that place before the packets that waited for the answer go: "care must be taken to ensure that sufficient space is always
 present to hold the working set of active entries" (RFC 4861 5.3). For a listed router there is always a place. -/
-def Full6 (n : _root_.Link.Calls.NdState) (now : Nat) (hop : List UInt8) : Prop :=
+def Full6 (places : Nat) (n : _root_.Link.Calls.NdState) (now : Nat) (hop : List UInt8) : Prop :=
   ∃ a : _root_.Link.Nd.Ip6, a.toList = hop ∧ n.cache a = none ∧ n.routers a = none ∧
-    ∃ others : List _root_.Link.Nd.Ip6, others.Nodup ∧ 8 ≤ others.length ∧ ∀ b ∈ others, ∃ e, n.cache b = some e ∧
+    ∃ others : List _root_.Link.Nd.Ip6, others.Nodup ∧ places ≤ others.length ∧ ∀ b ∈ others, ∃ e, n.cache b = some e ∧
       ((n.routers b).isSome = true ∨ e.reach = .incomplete ∧ n.sent b ≤ 3 ∧
         (0 < n.sent b ∧ now < n.since b + n.vars.retransTimer ∨ (∃ t ∈ (n.nsTimes b).getLast?, now < t + n.vars.retransTimer) ∨
           Forgot6 n now b.toList) ∧
@@ -167,19 +167,19 @@ def Full6 (n : _root_.Link.Calls.NdState) (now : Nat) (hop : List UInt8) : Prop 
 /-- No request for the link address of `hop` may go at the time `now`, and Link has no pair for it. Of IPv4: "A mechanism to
 prevent ARP flooding (repeatedly sending an ARP Request for the same IP address, at a high rate) MUST be included. The
 recommended maximum rate is 1 per second per destination" (RFC 1122 2.3.2.1). Link asked for `hop` less than a second ago. Or
-every one of the eight places of its table (`rfc/link/DEVIATIONS.md`, "Bounded ARP table") is kept by another address that
+every place of its table (`rfc/link/DEVIATIONS.md`, "Bounded ARP table") is kept by another address that
 it asked for less than a second ago, in a lookup of no more than three requests. RFC 1122 has no number; three is that of
 RFC 4861 10, MAX_MULTICAST_SOLICIT, and of Linux (`NEIGH_VAR_MCAST_PROBES`, net/ipv4/arp.c, v6.12).
 
-Of IPv6 (`Full6`): each of the eight places of the Neighbor Cache is kept by the lookup of another neighbor, or by a listed router,
+Of IPv6 (`Full6`): each place of the Neighbor Cache is kept by the lookup of another neighbor, or by a listed router,
 and no send ends a lookup for its own: "If no Neighbor Advertisement is received after MAX_MULTICAST_SOLICIT
 solicitations, address resolution has failed" (RFC 4861 7.2.2), and not before. -/
 def NoRequestYet (now : Nat) (hop : List UInt8) : Prop :=
   (hop.length = 4 ∧ LinkNow s r fun q =>
     let asked := (q.state.arp.asked.filter fun x => now < x.2 + 1000).map Prod.fst
     (∀ entry ∈ q.state.arp.table, entry.1.spa = hop → entry.2 + s.link.station.timeout ≤ now) ∧
-      (hop ∈ asked ∨ 8 ≤ (asked.filter fun a => a ≠ hop ∧ tries q.state a ≤ 3 ∧ ¬ q.state.failed4.any fun x => x.1 = a ∧ now < x.2).eraseDups.length)) ∨
-  s.medium = .Ethernet ∧ LinkNow s r fun q => Full6 q.state.nd now hop ∨ Forgot6 q.state.nd now hop
+      (hop ∈ asked ∨ s.neighbours ≤ (asked.filter fun a => a ≠ hop ∧ tries q.state a ≤ 3 ∧ ¬ q.state.failed4.any fun x => x.1 = a ∧ now < x.2).eraseDups.length)) ∨
+  s.medium = .Ethernet ∧ LinkNow s r fun q => Full6 s.neighbours6 q.state.nd now hop ∨ Forgot6 q.state.nd now hop
 
 /-- The path's own next hop has no link address yet. -/
 def WaitsForHop (now : Nat) (path : PathKey) : Prop :=

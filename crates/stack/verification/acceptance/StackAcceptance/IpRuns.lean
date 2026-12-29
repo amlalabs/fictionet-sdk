@@ -190,6 +190,6 @@ def MeetsRules (asked : Clauses) {R MB : Usize} (calls : Calls R MB) : Prop :=
 
 /-- **What IP must do in the running stack**, with the clauses `asked`, whatever memory the user gives it. -/
 def Meets (asked : Clauses) (calls : ∀ R MB, Calls R MB) : Prop :=
-  ∀ R MB : Usize, (calls R MB).AsStack ∧ MeetsRules asked (calls R MB)
+  ∀ R MB : Usize, (∀ m : _root_.Link.Calls.LinkMemory, (calls R MB).AsStack m) ∧ MeetsRules asked (calls R MB)
 
 end StackAcceptance.IpRuns

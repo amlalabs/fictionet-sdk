@@ -16,7 +16,7 @@ set_option autoImplicit false
 namespace LinkTaught
 
 /-- A link's answer to a taught pair. -/
-abbrev Learn := LinkOfArrays → U32 → Std.Array U8 6#usize → U64 → Insert → Announced → Result (Bool × LinkOfArrays)
+abbrev Learn := LinkMemory.owned.State → U32 → Std.Array U8 6#usize → U64 → Insert → Announced → Result (Bool × LinkMemory.owned.State)
 
 /-- 10.0.0.2. -/
 def neighbour : U32 := 0x0a000002#u32
@@ -33,7 +33,7 @@ def pairRow (address : U32) (mac : Std.Array U8 6#usize) (until_ : U64) : Neighb
     asked := .Never, origin := .Peer, failed := NO_NEIGHBOUR.failed }
 
 /-- `s` with that row in its first place. -/
-def keeping (s : LinkOfArrays) (address : U32) (mac : Std.Array U8 6#usize) (until_ : U64) : LinkOfArrays :=
+def keeping (s : LinkMemory.owned.State) (address : U32) (mac : Std.Array U8 6#usize) (until_ : U64) : LinkMemory.owned.State :=
   { s with neighbours := s.neighbours.set 0#usize (pairRow address mac until_) }
 
 private theorem unused_rows (t k : Nat) : (List.replicate k NO_NEIGHBOUR).filterMap (pairAt t) = [] := by
@@ -42,15 +42,16 @@ private theorem unused_rows (t k : Nat) : (List.replicate k NO_NEIGHBOUR).filter
   obtain ⟨_, rfl⟩ := List.mem_replicate.mp mem
   simp [pairAt, LinkEffect.no_neighbour_eq]
 
-theorem new_table {s : LinkOfArrays} (start : LinkLayerAcceptance.Started s) (t : Nat) : tableAt s t = [] := by
+theorem new_table {s : LinkMemory.owned.State} (start : LinkLayerAcceptance.Started s) (t : Nat) : tableAt s t = [] := by
   rw [tableAt, start.neighbours, unused_rows]
 
-theorem keeping_table {s : LinkOfArrays} (start : LinkLayerAcceptance.Started s) (address : U32) (mac : Std.Array U8 6#usize)
+theorem keeping_table {s : LinkMemory.owned.State} (start : LinkLayerAcceptance.Started s) (address : U32) (mac : Std.Array U8 6#usize)
     (until_ : U64) (t : Nat) :
     tableAt (keeping s address mac until_) t = if t < until_.val then [(entryOf address mac, 0)] else [] := by
-  have rows : (keeping s address mac until_).neighbours.val = pairRow address mac until_ :: List.replicate 7 NO_NEIGHBOUR := by
+  have rows : LinkMemory.rows (keeping s address mac until_) = pairRow address mac until_ :: List.replicate 7 NO_NEIGHBOUR := by
     show (s.neighbours.set 0#usize _).val = _
-    simp [start.neighbours, List.replicate_succ]
+    rw [alloc.vec.Vec.set_val_eq]
+    exact congrArg (List.set · 0 (pairRow address mac until_)) start.neighbours
   rw [tableAt, rows, List.filterMap_cons, unused_rows]
   by_cases live : t < until_.val <;> simp [pairAt, pairRow, live]
 
@@ -63,15 +64,15 @@ theorem on_new_link {learn : Learn} (rule : TaughtRule learn) (address : U32) :
     rule s 0#u64 address neighbourMac (.new made) (by rw [start.now]) (by scalar_tac)
   exact ⟨s, merged, s', start, ran, taught⟩
 
-theorem not_group {s : LinkOfArrays} (start : LinkLayerAcceptance.Started s) : ¬ OfGroup s neighbour := by
+theorem not_group {s : LinkMemory.owned.State} (start : LinkLayerAcceptance.Started s) : ¬ OfGroup s neighbour := by
   simp [OfGroup, neighbour, start.broadcasts_len]
 
-theorem has_place {s : LinkOfArrays} (start : LinkLayerAcceptance.Started s) : HasPlace s 0 neighbour := by
+theorem has_place {s : LinkMemory.owned.State} (start : LinkLayerAcceptance.Started s) : HasPlace s 0 neighbour := by
   refine ⟨NO_NEIGHBOUR, by rw [start.neighbours]; simp, .inr (.inl ?_)⟩
   simp [LinkEffect.no_neighbour_eq]
 
 /-- The table of a new link that was taught the pair is that pair. -/
-theorem table_taught {s s' : LinkOfArrays} {merged : Bool} (start : LinkLayerAcceptance.Started s)
+theorem table_taught {s s' : LinkMemory.owned.State} {merged : Bool} (start : LinkLayerAcceptance.Started s)
     (taught : Taught s 0#u64 neighbour neighbourMac merged s') :
     ∀ x, x ∈ tableAt s' 0 ↔ x = (entryOf neighbour neighbourMac, 0) := by
   have whole := (taught.station (not_group start)).1 (has_place start)

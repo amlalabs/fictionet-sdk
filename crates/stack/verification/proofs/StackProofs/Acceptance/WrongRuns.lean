@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.NotAsked
 import StackProofs.Acceptance.WrongPeer
 import StackProofs.Lemmas.StandardMessages
+import StackProofs.Lemmas.SampleRoom
 
 /-! # Reading a run of a wrong stack
 
@@ -322,10 +323,11 @@ theorem polled {o : Offsets} {s : Settings} {steps : List Step} {step : Step} {g
     rw [call] at held
     exact held
 
-/-- What a run on bare IP has: the medium, and Link's settings for it. -/
+/-- What a run on bare IP has: the medium, Link's settings for it, and a place for a neighbour. -/
 structure OnBareIp (s : Settings) : Prop where
   medium : s.medium = .Ip
   link : s.link.bareIp = true
+  places : 0 < s.neighbours
 
 /-- On the network of the address, with no question for the next hop on the device and none that has to wait, only a
 refusal explains a segment that did not go. -/
@@ -369,7 +371,7 @@ theorem no_excuse {o : Offsets} {s : Settings} {r : Records} {g : Program} {noRo
     · rw [timeout] at set; cases set
   · omega
   · rw [bare.medium] at no; cases no
-  · refine no_unsent ?_ (fun _ _ => bare_never_spaced bare.medium bare.link) took held remote source4 source why
+  · refine no_unsent ?_ (fun _ _ => bare_never_spaced bare.medium bare.link bare.places) took held remote source4 source why
     rintro _ ⟨_, _, no, _⟩; rw [bare.medium] at no; cases no
 
 /-- The dial `d` is open and no frame came since. -/
@@ -412,7 +414,7 @@ theorem made_bare {p : PublicProfile} {state : p.State} {o : Offsets} {start : P
   obtain rfl := Result.ok_injective (says_.symm.trans run)
   have medium : s.medium = .Ip := by rw [medium, bare]
   obtain ⟨_, _, link, _⟩ := made.link
-  exact ⟨medium, by rw [link, medium]; rfl⟩
+  exact ⟨medium, by rw [link, medium]; rfl, made.has_places⟩
 
 theorem made_mtu {answer : List U8 → List (Slice U8)} {state : (PeerNet bareIp answer).State} {o : Offsets}
     {start : PublicNetStart (PeerNet bareIp answer) state} {s : Settings} (made : MadeAsAsked o start s)
@@ -436,8 +438,9 @@ structure Obliges (change : Step → Step) : Prop where
 
 /-- With the device `dev`, a program adds a socket, sets the address and dials. -/
 theorem dial_run_on {D : Type} (driver : device.Device D) (dev : D) (address : Option (Std.Array U8 6#usize))
-    (makes : ∀ sources ports ipv4Ids now, ∃ fresh, iface.InterfaceOf.new 7172#usize standardMessages driver address sources ports ipv4Ids dev now =
-      ok (some fresh, dev))
+    {arenas : _root_.Link.Calls.LinkMemory.owned.Arenas}
+    (makes : ∀ sources ports ipv4Ids now, ∃ fresh, iface.InterfaceOf.new 7172#usize standardMessages
+      _root_.Link.Calls.LinkMemory.owned.mem driver arenas address sources ports ipv4Ids dev now = ok (some fresh, dev))
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) (at_ : sockets.ListenEndpoint)
     (port : at_.port ≠ 0#u16) (named : ∀ a, at_.address = some a → a = here) :
     ∃ (initial middle : (OnNet driver).State) (start : PublicNetStart _ initial) (h : sockets.TcpHandle)
@@ -483,7 +486,8 @@ theorem dial_run (sources : fictionet_layer_link.Sources) (ports : entropy.PortS
       ∀ {change : Step → Step}, Obliges change → ∀ {o s}, MadeAsAsked o start s → OnBareIp s ∧ s.started = 0 ∧
         ∀ {x g r}, StepsOf (changed change _) dial x → Replay o s x g r → ∃ d, Dialled g h at_ d := by
   obtain ⟨initial, middle, start, h, minted, dial, at_dev, _, _, reads⟩ := dial_run_on (peer bareIp answer) dev none
-    (fun links ports ids now => (standard_bare_ip_interface_constructor (peer bareIp answer) dev false links ports ids now rfl).imp fun _ => And.left)
+    (fun links ports ids now => (standard_bare_ip_interface_constructor StackEffect.sampleOwned_room (peer bareIp answer)
+      dev false links ports ids now rfl).imp fun _ => And.left)
     sources ports ipv4Ids at_ port named
   exact ⟨initial, middle, start, h, minted, dial, at_dev, fun ob _ _ asked => ⟨made_bare asked rfl rfl, reads ob asked⟩⟩
 

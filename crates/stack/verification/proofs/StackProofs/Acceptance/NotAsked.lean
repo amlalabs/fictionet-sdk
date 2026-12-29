@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.WholeStack
+import StackProofs.Top.Glue.PollInterfaceConstructor
 
 /-! # A host that asked for no link address
 
@@ -97,7 +98,12 @@ theorem asks_nothing {c : _root_.Link.Calls.Config} {log : List LinkEvent} {x : 
     | neighbour address mac => cases step; exact ih
     | dropped address => obtain ⟨-, rfl⟩ := step; exact ih
 
-theorem not_spaced {s : Settings} {r : Records} {now : Nat} {hop : List UInt8} (four : s.medium = .Ethernet → hop.length = 4)
+/-- A network that was made has a place for a neighbour. -/
+theorem MadeAsAsked.has_places {p : StackGlue.Poll.PublicProfile} {state : p.State} {o : Offsets}
+    {start : StackGlue.Poll.PublicNetStart p state} {s : Settings} (made : MadeAsAsked o start s) : 0 < s.neighbours :=
+  made.neighbours ▸ (StackGlue.Poll.interface_new_some start.ifaceNew).1.neighbours
+
+theorem not_spaced {s : Settings} {r : Records} (places : 0 < s.neighbours) {now : Nat} {hop : List UInt8} (four : s.medium = .Ethernet → hop.length = 4)
     (none_ : ∀ x, Machines.Rfc.Runs (· = LinkHost.first s.link) (LinkStep s.link) r.linkLog x → x.state.arp.asked = []) :
     ¬ NoRequestYet s r now hop := by
   rintro (⟨-, q, runs, -, some_⟩ | ⟨ether, _, -, ⟨a, rfl, -⟩ | ⟨a, rfl, -⟩⟩)
@@ -105,8 +111,9 @@ theorem not_spaced {s : Settings} {r : Records} {now : Nat} {hop : List UInt8} (
   simp only [none_ q runs, List.filter_nil, List.map_nil, List.not_mem_nil, false_or, List.eraseDups_nil, List.length_nil] at some_
   omega
 
-theorem bare_never_spaced {s : Settings} {r : Records} (medium : s.medium = .Ip) (bare : s.link.bareIp = true) {now : Nat}
-    {hop : List UInt8} : ¬ NoRequestYet s r now hop := not_spaced (fun no => by rw [medium] at no; cases no) fun _ runs => asks_nothing runs (.inl bare)
+theorem bare_never_spaced {s : Settings} {r : Records} (medium : s.medium = .Ip) (bare : s.link.bareIp = true)
+    (places : 0 < s.neighbours) {now : Nat} {hop : List UInt8} : ¬ NoRequestYet s r now hop :=
+  not_spaced places (fun no => by rw [medium] at no; cases no) fun _ runs => asks_nothing runs (.inl bare)
 
 /-! ## On an Ethernet device -/
 
@@ -157,10 +164,10 @@ theorem Replay.linkMade {o : Offsets} {s : Settings} {steps : List Step} {g : Pr
 
 /-- No ARP frame went out and the device refused nothing, so no IPv4 hop has to wait for its turn to be asked for. -/
 theorem Replay.never_spaced {o : Offsets} {s : Settings} {steps : List Step} {g : Program} {r : Records} (replay : Replay o s steps g r)
-    (some_ : steps ≠ []) (none_ : ∀ step ∈ steps, step.refused = [])
+    (places : 0 < s.neighbours) (some_ : steps ≠ []) (none_ : ∀ step ∈ steps, step.refused = [])
     (noArp : ∀ sent ∈ g.sent, ¬ OfArp (sent.2.map _root_.Link.ofWire)) {now : Nat} {hop : List UInt8}
     (four : hop.length = 4) : ¬ NoRequestYet s r now hop := by
-  refine not_spaced (fun _ => four) fun _ runs => asks_nothing runs (.inr ⟨fun wire made arp => ?_, replay.linkMade.2 none_⟩)
+  refine not_spaced places (fun _ => four) fun _ runs => asks_nothing runs (.inr ⟨fun wire made arp => ?_, replay.linkMade.2 none_⟩)
   have kept : Machines.Calls.Kept (linkRules s) _root_.Link.Calls.linkReading r.linkLog r.linkEvents := by
     cases replay with
     | nil => exact (some_ rfl).elim

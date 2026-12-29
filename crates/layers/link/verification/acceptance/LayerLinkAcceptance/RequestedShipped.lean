@@ -14,6 +14,8 @@ namespace Link.Calls
 
 open Link.Nd Link.Nd.Host
 
+variable {m : LinkMemory}
+
 private theorem ip6_eq (a : U128) : Link.Calls.ip6Of a = LinkLayerState.ip6Of a := by
   apply Vector.ext
   intro i low
@@ -54,17 +56,19 @@ private def reportOf : OwedUp → Option StackBoundary.AddressReport
   | .Address report => some (linkAddressReportOf report)
   | _ => none
 
-private theorem reports_eq (s : LinkOfArrays) : reportsOwed s = (toldUp s).filterMap reportOf := by
-  have size : s.owed_up.val.length = 32 := s.owed_up.property
+private theorem reports_eq (s : m.State) : reportsOwed s = (toldUp s).filterMap reportOf := by
   unfold reportsOwed toldUp ringElems
-  rw [List.filterMap_map, size]
+  rw [List.filterMap_map]
   refine List.filterMap_congr fun k _ => ?_
-  have inside : (s.owed_up_start.val + k) % 32 < s.owed_up.val.length := by rw [size]; exact Nat.mod_lt _ (by decide)
-  simp only [Function.comp_apply]
-  rw [LinkStationSend.getD_eq _ _ _ inside, List.getElem?_eq_getElem inside]
-  cases s.owed_up.val[(s.owed_up_start.val + k) % 32] <;> rfl
+  simp only [Function.comp_apply, List.getD_eq_getElem?_getD]
+  cases s.owed_up.val[(s.owed_up_start.val + k) % s.owed_up.val.length]? with
+  | none =>
+    change none = reportOf NOTHING_UP
+    rw [NOTHING_UP]
+    rfl
+  | some item => cases item <;> rfl
 
-private theorem reports_told {s s' : LinkOfArrays} {more : List OwedUp} (told : toldUp s' = tells s more) :
+private theorem reports_told {s s' : m.State} {more : List OwedUp} (told : toldUp s' = tells s more) :
     reportsOwed s' = if s.owed_up_len.val < s.upward_notices.val then reportsOwed s ++ more.filterMap reportOf
       else reportsOwed s := by
   rw [reports_eq, reports_eq, told, tells]
@@ -95,14 +99,14 @@ private theorem filter_eq (address : U128) (rows : List nd.Own) :
     rows.filter (fun row => decide (row.address ≠ address)) = rows.filter fun row => row.address != address :=
   List.filter_congr fun row _ => by by_cases same : row.address = address <;> simp [same]
 
-private theorem withdrawn {s s' : LinkOfArrays} {t : U64} {address : U128} (left : Withdrawn s address s') :
+private theorem withdrawn {s s' : m.State} {t : U64} {address : U128} (left : Withdrawn s address s') :
     Requested s t (.Withdraw address) s' := by
   refine ⟨fun _ => ⟨[], .inl ⟨Link.Calls.ip6Of address, octets address, ?_, rfl⟩,
     reports_told ((told_of left.up).trans (tells_nil s).symm)⟩, fun no => absurd trivial no⟩
   unfold ownAddresses ownRows
   rw [left.rows, own_without]
 
-private theorem installed {s s' : LinkOfArrays} {t : U64} {address : U128} {anycast : Bool}
+private theorem installed {s s' : m.State} {t : U64} {address : U128} {anycast : Bool}
     (transmits : s.nd.dad_transmits = 1#u8) (left : Installed s address anycast s') :
     Requested s t (.Install address anycast none none) s' := by
   have places : s.nd.own.val.length = 4 := s.nd.own.property
@@ -152,10 +156,11 @@ private theorem installed {s s' : LinkOfArrays} {t : U64} {address : U128} {anyc
     have told := (left.told.resolve_left not_).2
     exact ⟨by unfold ownAddresses ownRows; rw [rows], by rw [reports_eq, reports_eq, told]⟩
 
-/-- **What a request for an IPv6 address does**, in every state public calls lead to and at every time. -/
-theorem request_meets_rfc (s : LinkOfArrays) (t : U64) (asked : fictionet_interface_packets.AddressRequest)
+/-- **What a request for an IPv6 address does**, on every memory a host's link can have, in every state public calls lead
+to and at every time. -/
+theorem request_meets_rfc (m : LinkMemory) (s : m.State) (t : U64) (asked : fictionet_interface_packets.AddressRequest)
     (reached : Reached s) :
-    ∃ s', discovery.Link.request ArraysMemory s t asked = ok s' ∧ Requested s t asked s' := by
+    ∃ s', discovery.Link.request m.mem s t asked = ok s' ∧ Requested s t asked s' := by
   obtain ⟨s', ran, left⟩ := reached.called.choose_spec.requested t asked
   refine ⟨s', ran, ?_⟩
   cases asked with
@@ -167,6 +172,6 @@ theorem request_meets_rfc (s : LinkOfArrays) (t : U64) (asked : fictionet_interf
       obtain rfl : s' = s := left
       exact ⟨fun carried => by simp [Carries] at carried, fun _ => ⟨rfl, rfl⟩⟩
 
-example : RequestRule (discovery.Link.request ArraysMemory) := request_meets_rfc
+example (m : LinkMemory) : RequestRule (discovery.Link.request m.mem) := request_meets_rfc m
 
 end Link.Calls

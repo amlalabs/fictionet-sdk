@@ -11,7 +11,9 @@ set_option autoImplicit false
 
 namespace LinkCalls
 
-theorem Reached.called {s : ArrayLink} {t : U64} (reached : Reached shipped s t) :
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem Reached.called {s : lm.State} {t : U64} (reached : Reached (shipped lm) s t) :
     ∃ config, LinkCalled config True s := by
   induction reached with
   | new made => exact ⟨_, .new made⟩
@@ -29,7 +31,7 @@ theorem Reached.called {s : ArrayLink} {t : U64} (reached : Reached shipped s t)
   | send_to _ _ ran ih => exact ⟨_, ih.choose_spec.send_to ran⟩
   | wrap_resolved _ _ answered _ ran ih => exact ⟨_, (ih.choose_spec.send_to answered).wrap_resolved ran⟩
   | @learn s t address mac merged s_ _ ran ih =>
-    have ran : Link.learn Mem s address mac t .Yes .No = ok (merged, s_) := ran
+    have ran : Link.learn lm.mem s address mac t .Yes .No = ok (merged, s_) := ran
     exact ⟨_, ih.choose_spec.learn ran⟩
   | address4 _ ran ih => exact ⟨_, ih.choose_spec.address4 ran⟩
   | set_ipv4_broadcasts _ ran ih => exact ⟨_, ih.choose_spec.set_ipv4_broadcasts ran⟩

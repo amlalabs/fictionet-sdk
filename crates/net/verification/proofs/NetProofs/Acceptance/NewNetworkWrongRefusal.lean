@@ -20,6 +20,10 @@ private theorem on_heapThat {make : Makers.{1}} (meets : NewNetworkMeets make) (
       (make.build (quiet (bareCaps 1500#usize)) (heapThat refuses) (plain false) [] false ⟨0#i64⟩) :=
   meets.build R0 M0 _ _ _ (heapThat_keeps refuses) _ _ _ _ rfl _
 
+/-- One block was granted, one refused, and nothing came back. -/
+private theorem none_back {T : Type} {n : Usize} : ∀ {came}, Returned [.granted T n, .refused] came → came = 0
+  | _, .granted (.refused .nil) => rfl
+
 /-- It asks for two octets one by one. When the second is refused, the first stays where it is. -/
 def keepsFirst : Makers.{1} :=
   { calls with build := fun driver heap b h device now => do
@@ -34,8 +38,24 @@ theorem keepsFirst_refuted : ¬ NewNetworkMeets keepsFirst := by
   obtain ⟨_, _, events, run, logged, right, -⟩ := on_heapThat meets (fun log => log.length == 1)
   obtain ⟨rfl, rfl⟩ : _ ∧ _ := by simpa [keepsFirst, heapThat] using run
   obtain rfl : _ = events := logged
-  have none_back : ∀ {came}, Returned [.granted U8 1#usize, .refused] came → came = 0
-    | _, .granted (.refused .nil) => rfl
+  exact Multiset.cons_ne_zero (none_back right.2.2.2.2)
+
+/-- It asks for the link's two tables of neighbours. When the second is refused, the first stays where it is. -/
+def keepsNeighbours : Makers.{1} :=
+  { calls with build := fun driver heap b h device now => do
+      let (_, h) ← heap.places fictionet_layer_link.Neighbour.Insts.CoreCloneClone h 3#usize
+        fictionet_layer_link.NO_NEIGHBOUR
+      let (second, h) ← heap.places fictionet_layer_link.nd.Neighbour6.Insts.CoreCloneClone h 3#usize
+        fictionet_layer_link.nd.NO_NEIGHBOUR6
+      match second with
+      | none => ok (.Err .Allocation, h, device)
+      | some _ => calls.build driver heap b h device now }
+
+theorem keepsNeighbours_refuted : ¬ NewNetworkMeets keepsNeighbours := by
+  intro meets
+  obtain ⟨_, _, events, run, logged, right, -⟩ := on_heapThat meets (fun log => log.length == 1)
+  obtain ⟨rfl, rfl⟩ : _ ∧ _ := by simpa [keepsNeighbours, heapThat] using run
+  obtain rfl : _ = events := logged
   exact Multiset.cons_ne_zero (none_back right.2.2.2.2)
 
 /-! ### Something else comes back -/
@@ -109,6 +129,7 @@ theorem blamesStack_refuted : ¬ NewNetworkMeets blamesStack := by
   exact right.2.2.2.1 few_good.numbered
 
 #print axioms keepsFirst_refuted
+#print axioms keepsNeighbours_refuted
 #print axioms losesFirst_refuted
 #print axioms givesLonger_refuted
 #print axioms losesRowsBlock_refuted

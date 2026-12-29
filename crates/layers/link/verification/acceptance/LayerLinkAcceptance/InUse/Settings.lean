@@ -17,18 +17,20 @@ set_option autoImplicit false
 
 namespace LinkInUse
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 variable {medium : Medium} {mtu : U32} {c₀ : _root_.Link.Calls.Config}
-  {Base : ArrayLink → List LinkConfigEv → LinkCrossed → Prop}
-  {Behind : ArrayLink → U64 → List LinkConfigEv → LinkCrossed → Prop}
+  {Base : lm.State → List LinkConfigEv → LinkCrossed → Prop}
+  {Behind : lm.State → U64 → List LinkConfigEv → LinkCrossed → Prop}
 
 /-- With its limit taken away the link is one that calls lead to as well. -/
-private theorem Settled.unlimited {mtu : U32} {config : memory.Config} {s : ArrayLink} (settled : Settled mtu config s) :
+private theorem Settled.unlimited {mtu : U32} {config : memory.Config} {s : lm.State} (settled : Settled mtu config s) :
     LinkCalled config True (unboundedReceive s) :=
   settled.called.set_receive_limit (limit := core.num.Usize.MAX) rfl
 
 theorem Kind.settings (kind : Kind medium mtu c₀ Base Behind) (config : memory.Config)
     (four : config.addresses.val ≤ 4) :
-    Settings c₀ shipped config medium mtu (related Base mtu config)
+    Settings c₀ (shipped lm) config medium mtu (related Base mtu config)
       (ahead Behind mtu config) where
   here := kind.at_clock
   later := by
@@ -41,23 +43,23 @@ theorem Kind.settings (kind : Kind medium mtu c₀ Base Behind) (config : memory
     have behind := Nat.le_trans (kind.clock rel.1 :) le
     refine ⟨_, events, ran, rfl, one_time, after, fun is => ⟨
       ReachedClock.arrive behind (Nat.le_refl _) ((kind.behind_medium rel.1 :).trans is),
-      ReachedClock.prepare behind (Nat.le_refl _), LinkEffect.pull_told Mem behind⟩, LinkEffect.wake_told Mem behind⟩
+      ReachedClock.prepare behind (Nat.le_refl _), LinkEffect.pull_told lm.mem behind⟩, LinkEffect.wake_told lm.mem behind⟩
   bare is rel := ⟨⟨kind.bare is rel.1, rel.2.1⟩, rel.2.2⟩
   set_receive_limit := by
     intro limit s t l h limit' rel
-    have ran : Link.set_receive_limit Mem s limit' = ok { s with receive_limit := limit' } := rfl
+    have ran : Link.set_receive_limit lm.mem s limit' = ok { s with receive_limit := limit' } := rfl
     exact ⟨_, ran, rfl, rel.1, rfl, .set_receive_limit rel.2.2.called ran, rel.2.2.device_mtu⟩
   address4 := by
     intro limit s t l h request rel
     obtain ⟨x, ran, clock, after⟩ := kind.address4 request rel.1
-    obtain ⟨s', own, rfl, keeps⟩ := lift_link (call := (Link.address4 Mem · request)) (address4_kept Mem request) ran
+    obtain ⟨s', own, rfl, keeps⟩ := lift_link (call := (Link.address4 lm.mem · request)) (address4_kept lm.mem request) ran
     exact ⟨s', own, clock, after, keeps.trans rel.2.1,
       rel.2.2.after (.address4 · own) fun K old => K.step old (address4_step_kept own) id⟩
   set_ipv4_broadcasts := by
     intro limit s t l h broadcasts rel
     obtain ⟨x, ran, clock, after⟩ := kind.broadcasts broadcasts rel.1 rel.2.2.unlimited
-    obtain ⟨s', own, rfl, keeps⟩ := lift_link (call := (Link.set_ipv4_broadcasts Mem · broadcasts))
-      (set_ipv4_broadcasts_kept Mem broadcasts) ran
+    obtain ⟨s', own, rfl, keeps⟩ := lift_link (call := (Link.set_ipv4_broadcasts lm.mem · broadcasts))
+      (set_ipv4_broadcasts_kept lm.mem broadcasts) ran
     have room : min (unboundedReceive s).broadcasts_capacity.val 4 = config.addresses.val := by
       rw [show (unboundedReceive s).broadcasts_capacity = config.addresses from rel.2.2.called.places.1]
       exact Nat.min_eq_left four
@@ -68,8 +70,8 @@ theorem Kind.settings (kind : Kind medium mtu c₀ Base Behind) (config : memory
   request := by
     intro limit s t l h request rel
     obtain ⟨x, time, addresses, reports, events, ran, clock, starts, early, on, after⟩ := kind.request request rel.1
-    obtain ⟨s', own, rfl, keeps⟩ := lift_link (call := (discovery.Link.request Mem · t request))
-      (request_kept Mem t request) ran
+    obtain ⟨s', own, rfl, keeps⟩ := lift_link (call := (discovery.Link.request lm.mem · t request))
+      (request_kept lm.mem t request) ran
     exact ⟨s', time, addresses, reports, events, own, clock, starts, early, on, after,
       keeps.trans rel.2.1,
       rel.2.2.after (.request · own) fun K old => K.step old (request_step_kept own)⟩
@@ -79,16 +81,16 @@ theorem Kind.settings (kind : Kind medium mtu c₀ Base Behind) (config : memory
     cases medium with
     | Ip =>
       cases address with
-      | none => exact LinkHardware.set_hardware_addr_ip_none Mem s is
-      | some mac => exact LinkHardware.set_hardware_addr_ip_some Mem s mac is
+      | none => exact LinkHardware.set_hardware_addr_ip_none lm.mem s is
+      | some mac => exact LinkHardware.set_hardware_addr_ip_some lm.mem s mac is
     | Ethernet =>
       cases address with
-      | none => exact LinkHardware.set_hardware_addr_ethernet_none Mem s is
+      | none => exact LinkHardware.set_hardware_addr_ethernet_none lm.mem s is
       | some mac =>
         cases bad : LinkEffect.isInvalidEthAddress .Ethernet mac with
-        | true => exact .inl ⟨bad, LinkHardware.set_hardware_addr_ethernet_invalid Mem s mac is bad⟩
+        | true => exact .inl ⟨bad, LinkHardware.set_hardware_addr_ethernet_invalid lm.mem s mac is bad⟩
         | false =>
-          have ran := LinkHardware.set_hardware_addr_ethernet_valid Mem s mac is bad
+          have ran := LinkHardware.set_hardware_addr_ethernet_valid lm.mem s mac is bad
           exact .inr ⟨station_individual bad, bad, ran, kind.station mac _ rfl rel.1, rel.2.1,
             .set_hardware_addr rel.2.2.called ran, rel.2.2.device_mtu⟩
   learn := by

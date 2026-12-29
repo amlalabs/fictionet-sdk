@@ -7,7 +7,7 @@ set_option autoImplicit false
 
 namespace Link.Calls
 
-theorem Reached.called {s : LinkOfArrays} (reached : Reached s) :
+theorem Reached.called {m : LinkMemory} {s : m.State} (reached : Reached s) :
     ∃ config, LinkLayerTop.LinkCalled config True s := by
   induction reached with
   | new ran => exact ⟨_, .new ran⟩
