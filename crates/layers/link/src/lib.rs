@@ -1448,6 +1448,9 @@ impl<M: Memory> Link<M> {
         if self.arp_group4(address) {
             return;
         }
+        if now >= self.arp_due {
+            self.fail_due_arp(now);
+        }
         if self.failed4(now, address) || self.owes_failure(Address::V4(address.to_be_bytes())) {
             return;
         }
