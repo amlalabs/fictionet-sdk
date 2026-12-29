@@ -1,5 +1,6 @@
 mod builder;
 mod difftest;
+mod loaded_zone;
 mod names;
 mod query;
 mod rate;
