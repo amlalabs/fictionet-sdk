@@ -31,6 +31,25 @@
 
 #define MAX_CONNS 2
 
+/* on_recv, for one connection: echoes what fits and takes only that. Closes
+ * the connection once the client has, and then gives FNET_ERR_FINISHED. */
+static fnet_err_t serve(fnet_net_t *net, fnet_tcp_stream_t *conn) {
+    uint8_t line[256];
+    size_t n = 0, sent = 0;
+    fnet_err_t e = fnet_tcp_peek_slice(net, *conn, line, sizeof line, &n);
+    if (e == FNET_ERR_FINISHED) { /* p == NULL: the client closed */
+        fnet_err_t closed = fnet_tcp_close(net, conn); /* tcp_close */
+        return closed == FNET_OK ? FNET_ERR_FINISHED : closed;
+    }
+    if (e == FNET_OK) {
+        e = fnet_tcp_send(net, *conn, line, n, &sent); /* tcp_write, tcp_output */
+    }
+    if (e == FNET_OK) {
+        e = fnet_tcp_consume(net, *conn, sent); /* tcp_recved */
+    }
+    return e; /* FNET_ERR_WOULD_BLOCK: nothing came, or no room */
+}
+
 int main(void) {
     struct ring ring = {0};
     /* The network's memory, sized once. fnet_layout says how much. */
@@ -79,23 +98,15 @@ int main(void) {
             CHECK(e);
         }
 
-        /* on_recv, for each connection: echo what fits, take only that. */
+        /* on_recv, for each connection. */
         for (int i = 0; i < nconns;) {
-            uint8_t line[256];
-            size_t n = 0, out = 0;
-            e = fnet_tcp_peek_slice(net, conns[i], line, sizeof line, &n);
+            e = serve(net, &conns[i]);
             if (e == FNET_ERR_FINISHED) {
-                /* p == NULL: the client closed. tcp_close. */
-                CHECK(fnet_tcp_close(net, &conns[i]));
                 conns[i] = conns[--nconns];
                 continue;
             }
-            if (e == FNET_OK) {
-                e = fnet_tcp_send(net, conns[i], line, n, &out);
-            }
-            if (e != FNET_ERR_WOULD_BLOCK) { /* nothing came, or no room */
+            if (e != FNET_ERR_WOULD_BLOCK) {
                 CHECK(e);
-                CHECK(fnet_tcp_consume(net, conns[i], out));
             }
             i++;
         }
