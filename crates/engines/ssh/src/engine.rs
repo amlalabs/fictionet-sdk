@@ -4,6 +4,7 @@
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
+use fictionet_core::Time;
 
 use crate::names;
 use crate::ring::{Ordered, Ring, Slab};
@@ -23,7 +24,7 @@ pub const NO_MORE_AUTH_METHODS: u32 = 14;
 
 /// RFC 4253 section 9: rekey after a gigabyte or an hour.
 pub const REKEY_BYTES: u64 = 1_073_741_824;
-pub const REKEY_MILLISECONDS: u64 = 3_600_000;
+const REKEY_MICROSECONDS: u64 = 3_600_000_000;
 
 /// RFC 4251 section 9.3.2: "rekeying SHOULD happen after 2**28 packets at
 /// the very most" (`SshSpec.rekeyPackets`).
@@ -66,6 +67,7 @@ pub enum ExtInfo {
 /// The engine's numeric configuration: the spec `Config`'s numbers.
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
+    /// Milliseconds allowed for authentication from the opening time.
     pub auth_timeout: u64,
     pub max_failures: u64,
     pub receive_window: u32,
@@ -323,8 +325,11 @@ pub struct Ssh<B, W: World<B>, A> {
     pub strict: Strict,
     /// RFC 8308 section 2.4: where the client's EXT_INFO may arrive.
     pub ext_info: ExtInfo,
-    pub now: u64,
-    pub key_since: u64,
+    started: Time,
+    /// The latest time accepted on the caller's clock.
+    pub now: Time,
+    /// When the current sending keys took effect.
+    pub key_since: Time,
     pub random_index: u64,
     pub output: Ring<TransportOutput<B, W::Num, W::Material>>,
     /// The service messages waiting to be sent, oldest first
@@ -692,7 +697,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// received, no keys. Refuses settings the spec's `Config.Valid` rules
     /// out: a zero limit, or room for fewer replies than a channel close
     /// can owe, or any limit past `LIMIT_MAX` (`Config.TableBounds`).
-    pub fn new(settings: Settings, services: W, store: A) -> Option<Self> {
+    /// The authentication interval starts at `now` on the caller's microsecond clock.
+    pub fn new(now: Time, settings: Settings, services: W, store: A) -> Option<Self> {
         if settings.inbox_limit == 0 {
             return None;
         }
@@ -750,8 +756,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             receive_keys_at: 0,
             strict: Strict::Off,
             ext_info: ExtInfo::NotOffered,
-            now: 0,
-            key_since: 0,
+            started: now,
+            now,
+            key_since: now,
             random_index: 0,
             output: Ring::new(output),
             ready: Ring::new(settings.ready_limit),
@@ -878,25 +885,25 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
 
     /// RFC 4253 section 9, RFC 4251 sections 9.3.2, 9.3.3, RFC 4344 section
     /// 3.1 (`SshSpec.rekeyDue`).
-    pub(crate) fn rekey_due(&self) -> bool {
-        if self.send_material.is_none() {
-            return false;
+    pub(crate) fn rekey_deadline(&self) -> Option<Time> {
+        if self.send_material.is_none() || self.exchange.is_some() {
+            return None;
         }
-        if self.transmitted >= REKEY_BYTES {
-            return true;
+        if self.transmitted >= REKEY_BYTES
+            || self.sent_under_keys >= REKEY_PACKETS
+            || self.receive_sequence.wrapping_sub(self.receive_keys_at) > REKEY_RECEIVED
+        {
+            return Some(Time(0));
         }
-        if self.sent_under_keys >= REKEY_PACKETS {
-            return true;
+        self.key_since.0.checked_add(REKEY_MICROSECONDS).map(Time)
+    }
+
+    pub(crate) fn auth_deadline(&self) -> Option<Time> {
+        if !self.active_is_none() {
+            return None;
         }
-        if self.receive_sequence.wrapping_sub(self.receive_keys_at) > REKEY_RECEIVED {
-            return true;
-        }
-        let since = if self.now >= self.key_since {
-            self.now - self.key_since
-        } else {
-            0
-        };
-        since >= REKEY_MILLISECONDS
+        let micros = self.settings.auth_timeout.checked_mul(1000)?;
+        self.started.0.checked_add(micros).map(Time)
     }
 
     /// RFC 4253 sections 7.1, 7.3, 9 (`SshSpec.maySendService`).
@@ -1160,7 +1167,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// rekeying is now due, without waiting for a send or a tick.
     pub(crate) fn receive(&mut self, message: Msg<B, W::Num>, payload: B) {
         self.receive_packet(message, payload);
-        if !self.closed && self.rekey_due() && self.exchange.is_none() {
+        if !self.closed && Time::due(self.rekey_deadline(), self.now) {
             self.begin_exchange();
         }
     }
@@ -1565,13 +1572,15 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     }
 
     /// RFC 4253 section 9, RFC 4252 section 4 (`SshSpec.tick`).
-    pub(crate) fn tick(&mut self, elapsed: u64) {
-        self.now += elapsed;
-        if self.active_is_none() && self.settings.auth_timeout <= self.now {
+    pub(crate) fn tick(&mut self) -> bool {
+        if Time::due(self.auth_deadline(), self.now) {
             self.disconnect(NO_MORE_AUTH_METHODS);
-        } else if self.rekey_due() && self.exchange.is_none() {
+        } else if Time::due(self.rekey_deadline(), self.now) {
             self.begin_exchange();
+        } else {
+            return false;
         }
+        true
     }
 
     /// RFC 4253 sections 6.4, 9 (`SshSpec.transmitted`).
@@ -1580,7 +1589,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if epoch == self.send_epoch {
             self.transmitted += bytes;
         }
-        if self.rekey_due() && self.exchange.is_none() {
+        if Time::due(self.rekey_deadline(), self.now) {
             self.begin_exchange();
         }
     }

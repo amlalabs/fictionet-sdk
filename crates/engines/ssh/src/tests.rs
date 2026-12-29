@@ -12,12 +12,13 @@ use crate::engine::{
     CONNECTION_LOST, KEY_EXCHANGE_FAILED, NO_MORE_AUTH_METHODS, Settings, Ssh, negotiate,
 };
 use crate::ring::{Ordered, Ring, Slab};
-use crate::step::{Input, Observation, preamble_ok};
+use crate::step::{Below, Command, TakeError, preamble_ok};
 use crate::types::{
     AuthMethod, AuthRequest, ChanReq, ChanType, GlobalReq, Ident, KexInit, Method, Msg, Negotiated,
     Notice, Ready, TerminalMode, TransportOutput,
 };
 use crate::world::{Accounts, Bytes, Field, Forward, Group, HashAlg, World};
+use fictionet_core::Time;
 
 /// A shared buffer and a range of it.
 #[derive(Clone, Debug)]
@@ -391,11 +392,11 @@ fn settings() -> Settings {
 }
 
 type Engine = Ssh<Buf, TestWorld, Store>;
-type Obs = Observation<Buf, u64, Material>;
 type Out = TransportOutput<Buf, u64, Material>;
 
 fn engine() -> Engine {
     Ssh::new(
+        Time(0),
         settings(),
         TestWorld {
             plans: vec![vec![Method::Password]],
@@ -411,7 +412,7 @@ fn builds(s: Settings) -> bool {
         plans: vec![],
         payload_limit_bytes: 32768,
     };
-    Ssh::<Buf, TestWorld, Store>::new(s, world, Store::default()).is_some()
+    Ssh::<Buf, TestWorld, Store>::new(Time(0), s, world, Store::default()).is_some()
 }
 
 #[test]
@@ -504,14 +505,10 @@ fn new_refuses_limits_past_limit_max() {
     }
 }
 
-fn step(e: &mut Engine, i: Input<Buf, u64>) -> Obs {
-    e.step(i).expect("the spec allows this step")
-}
-
 /// Drains every committed output.
 fn drain(e: &mut Engine) -> Vec<Out> {
     let mut out = Vec::new();
-    while let Observation::Transport(Some(o)) = step(e, Input::DrainTransport) {
+    while let Some(o) = e.give_below() {
         out.push(o);
     }
     out
@@ -520,7 +517,7 @@ fn drain(e: &mut Engine) -> Vec<Out> {
 /// Drains every notice.
 fn notices(e: &mut Engine) -> Vec<Notice<Buf>> {
     let mut out = Vec::new();
-    while let Observation::Notice(Some(n)) = step(e, Input::DrainNotice) {
+    while let Some(n) = e.give_above() {
         out.push(n);
     }
     out
@@ -530,14 +527,17 @@ fn notices(e: &mut Engine) -> Vec<Notice<Buf>> {
 fn flush(e: &mut Engine) -> Vec<Out> {
     let mut sent = Vec::new();
     loop {
-        let did = e.step(Input::FlushTransport).is_some() || e.step(Input::FlushService).is_some();
+        let did = e.flush_one();
         let out = drain(e);
         for o in out {
             if let TransportOutput::Packet(p) = &o {
                 let epoch = p.epoch;
                 let unaccounted = e.unaccounted;
                 if unaccounted == Some(epoch) {
-                    step(e, Input::Transmitted { epoch, bytes: 64 });
+                    assert!(
+                        e.take_below(e.now, Below::Transmitted { epoch, bytes: 64 })
+                            .is_ok()
+                    );
                 }
             }
             sent.push(o);
@@ -549,13 +549,7 @@ fn flush(e: &mut Engine) -> Vec<Out> {
 }
 
 fn receive(e: &mut Engine, m: Msg<Buf, u64>) {
-    step(
-        e,
-        Input::Receive {
-            message: m,
-            payload: b(b"payload"),
-        },
-    );
+    assert!(e.take_below(e.now, (m, b(b"payload"))).is_ok());
 }
 
 fn packets(out: &[Out]) -> Vec<(u32, u64, bool, u8)> {
@@ -575,14 +569,17 @@ fn packets(out: &[Out]) -> Vec<(u32, u64, bool, u8)> {
 /// Identification and one key exchange, from the client's side. Returns
 /// every packet the server sent.
 fn keyed(e: &mut Engine) -> Vec<Out> {
-    step(e, Input::Identify);
-    step(
-        e,
-        Input::PeerIdentification(Ident {
-            proto: b(b"2.0"),
-            software: b(b"client"),
-            comments: None,
-        }),
+    assert!(e.take_above(e.now, Command::Identify).is_ok());
+    assert!(
+        e.take_below(
+            e.now,
+            Below::PeerIdentification(Ident {
+                proto: b(b"2.0"),
+                software: b(b"client"),
+                comments: None,
+            })
+        )
+        .is_ok()
     );
     let mut sent = drain(e);
     let mut client = offer();
@@ -803,14 +800,17 @@ fn exchange_switches_each_direction_at_its_newkeys() {
 #[test]
 fn a_wrong_guess_discards_exactly_the_next_packet() {
     let mut e = engine();
-    step(&mut e, Input::Identify);
-    step(
-        &mut e,
-        Input::PeerIdentification(Ident {
-            proto: b(b"2.0"),
-            software: b(b"client"),
-            comments: None,
-        }),
+    assert!(e.take_above(e.now, Command::Identify).is_ok());
+    assert!(
+        e.take_below(
+            e.now,
+            Below::PeerIdentification(Ident {
+                proto: b(b"2.0"),
+                software: b(b"client"),
+                comments: None,
+            })
+        )
+        .is_ok()
     );
     let mut client = offer();
     client.kex = bs(&[b"ecdh-sha2-nistp256", b"diffie-hellman-group1-sha1"]);
@@ -831,14 +831,17 @@ fn a_wrong_guess_discards_exactly_the_next_packet() {
 
 /// Identifies both sides and receives the client's KEXINIT.
 fn guessed(e: &mut Engine, client: KexInit<Buf>) {
-    step(e, Input::Identify);
-    step(
-        e,
-        Input::PeerIdentification(Ident {
-            proto: b(b"2.0"),
-            software: b(b"client"),
-            comments: None,
-        }),
+    assert!(e.take_above(e.now, Command::Identify).is_ok());
+    assert!(
+        e.take_below(
+            e.now,
+            Below::PeerIdentification(Ident {
+                proto: b(b"2.0"),
+                software: b(b"client"),
+                comments: None,
+            })
+        )
+        .is_ok()
     );
     receive(e, Msg::Kexinit(Box::new(client)));
     flush(e);
@@ -889,7 +892,7 @@ fn userauth(e: &mut Engine, password: &[u8]) {
             label: b(b"ssh-userauth"),
         },
     );
-    step(e, Input::Process);
+    assert!(e.process_one());
     flush(e);
     receive(
         e,
@@ -901,7 +904,7 @@ fn userauth(e: &mut Engine, password: &[u8]) {
             },
         })),
     );
-    step(e, Input::Process);
+    assert!(e.process_one());
 }
 
 #[test]
@@ -980,20 +983,20 @@ fn session(e: &mut Engine) -> u32 {
             kind: Box::new(ChanType::Session),
         },
     );
-    step(e, Input::Process);
+    assert!(e.process_one());
     let id = match notices(e).as_slice() {
         [Notice::OpenRequested { id, .. }] => *id,
         _ => panic!("one open requested"),
     };
-    let r = step(
-        e,
-        Input::AnswerOpen {
+    let r = e.take_above(
+        e.now,
+        Command::AnswerOpen {
             id,
             accepted: true,
             reason: 1,
         },
     );
-    assert!(matches!(r, Observation::None));
+    assert!(matches!(r, Ok(())));
     flush(e);
     id
 }
@@ -1023,7 +1026,7 @@ fn received_data_never_exceeds_the_window() {
                 data: b(&data),
             },
         );
-        step(&mut e, Input::Process);
+        assert!(e.process_one());
         offered += size;
         let pos = e.find_channel(id).expect("channel");
         let ch = e.channels.get(pos).expect("channel");
@@ -1032,8 +1035,8 @@ fn received_data_never_exceeds_the_window() {
         assert_eq!(buffered(&e, id), offered.min(window));
     }
     // Reading a prefix leaves the rest, in order.
-    let r = step(&mut e, Input::Read { id, bytes: 4 });
-    assert!(matches!(r, Observation::None));
+    let r = e.take_above(e.now, Command::Read { id, bytes: 4 });
+    assert!(matches!(r, Ok(())));
     assert_eq!(buffered(&e, id), window - 4);
     let read: usize = notices(&mut e)
         .iter()
@@ -1060,7 +1063,7 @@ fn peer_opens_past_the_channel_limit_fail_for_resource_shortage() {
                 kind: Box::new(ChanType::Session),
             },
         );
-        step(&mut e, Input::Process);
+        assert!(e.process_one());
     }
     // One channel and limit - 1 pending opens hold every slot; the last
     // open failed with reason 4 and no opening was added for it.
@@ -1074,8 +1077,11 @@ fn peer_opens_past_the_channel_limit_fail_for_resource_shortage() {
         } if *recipient == 100 + limit as u32 - 1
     ));
     // A local open waits for room too.
-    let r = step(&mut e, Input::OpenLocal(ChanType::Session));
-    assert!(matches!(r, Observation::Refused));
+    let r = e.take_above(e.now, Command::OpenLocal(ChanType::Session));
+    assert!(matches!(
+        r,
+        Err(TakeError::Busy(Command::OpenLocal(ChanType::Session)))
+    ));
 }
 
 #[test]
@@ -1094,7 +1100,7 @@ fn small_data_waits_at_the_buffer_limit_until_read() {
     };
     for _ in 0..limit {
         one(&mut e);
-        step(&mut e, Input::Process);
+        assert!(e.process_one());
     }
     one(&mut e);
     let segments = |e: &Engine| {
@@ -1102,11 +1108,11 @@ fn small_data_waits_at_the_buffer_limit_until_read() {
         e.channels.get(pos).expect("channel").buffered.len()
     };
     assert_eq!(segments(&e), limit);
-    assert!(e.step(Input::Process).is_none());
+    assert!(!e.process_one());
     assert_eq!(e.inbox.len(), 1);
-    let r = step(&mut e, Input::Read { id, bytes: 1 });
-    assert!(matches!(r, Observation::None));
-    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    let r = e.take_above(e.now, Command::Read { id, bytes: 1 });
+    assert!(matches!(r, Ok(())));
+    assert!(e.process_one());
     assert_eq!(segments(&e), limit);
     assert!(e.inbox.is_empty());
 }
@@ -1130,9 +1136,9 @@ fn process_all_stops_at_the_first_packet_that_waits() {
     assert_eq!(e.process_all(), limit);
     assert_eq!(e.inbox.len(), 1);
     assert_eq!(buffered(&e, id), limit);
-    assert!(e.step(Input::Process).is_none());
-    let r = step(&mut e, Input::Read { id, bytes: 1 });
-    assert!(matches!(r, Observation::None));
+    assert!(!e.process_one());
+    let r = e.take_above(e.now, Command::Read { id, bytes: 1 });
+    assert!(matches!(r, Ok(())));
     assert_eq!(e.process_all(), 1);
     assert!(e.inbox.is_empty());
     assert_eq!(e.process_all(), 0);
@@ -1150,7 +1156,7 @@ fn data_larger_than_the_advertised_packet_disconnects() {
             data: b(&vec![0; size]),
         },
     );
-    step(&mut e, Input::Process);
+    assert!(e.process_one());
     assert!(e.closed);
 }
 
@@ -1165,7 +1171,7 @@ fn a_window_adjust_past_two_to_the_thirty_two_disconnects() {
             bytes: u32::MAX,
         },
     );
-    step(&mut e, Input::Process);
+    assert!(e.process_one());
     assert!(e.closed);
 }
 
@@ -1181,7 +1187,7 @@ fn a_window_adjust_up_to_the_limit_is_taken() {
                 bytes,
             },
         );
-        step(e, Input::Process);
+        assert!(e.process_one());
     };
     // The peer's window was 1000: this reaches 2^32 - 1 exactly.
     adjust(&mut e, u32::MAX - 1000);
@@ -1198,15 +1204,15 @@ fn a_window_adjust_up_to_the_limit_is_taken() {
 fn a_local_grant_of_zero_at_the_limit_is_taken() {
     let mut e = engine();
     let id = session(&mut e);
-    let grant = |e: &mut Engine, bytes| step(e, Input::GrantWindow { id, bytes });
+    let grant = |e: &mut Engine, bytes| e.take_above(e.now, Command::GrantWindow { id, bytes });
     let at = e.channels.get(id as usize).unwrap().receive_window;
-    assert!(matches!(grant(&mut e, u32::MAX - at), Observation::None));
-    assert!(matches!(grant(&mut e, 0), Observation::None));
+    assert!(matches!(grant(&mut e, u32::MAX - at), Ok(())));
+    assert!(matches!(grant(&mut e, 0), Ok(())));
     assert_eq!(
         e.channels.get(id as usize).unwrap().receive_window,
         u32::MAX
     );
-    assert!(matches!(grant(&mut e, 1), Observation::Refused));
+    assert!(matches!(grant(&mut e, 1), Err(TakeError::Refused)));
     assert_eq!(
         e.channels.get(id as usize).unwrap().receive_window,
         u32::MAX
@@ -1219,25 +1225,25 @@ fn a_refused_command_changes_nothing() {
     let id = session(&mut e);
     let ready = e.ready.len();
     let output = e.output.len();
-    let r = step(
-        &mut e,
-        Input::SendData {
+    let r = e.take_above(
+        e.now,
+        Command::SendData {
             id: id + 1,
             code: None,
             bytes: b(b"hi"),
         },
     );
-    assert!(matches!(r, Observation::Refused));
+    assert!(matches!(r, Err(TakeError::Refused)));
     // More than the peer's window is refused too.
-    let r = step(
-        &mut e,
-        Input::SendData {
+    let r = e.take_above(
+        e.now,
+        Command::SendData {
             id,
             code: None,
             bytes: b(&vec![0; 501]),
         },
     );
-    assert!(matches!(r, Observation::Refused));
+    assert!(matches!(r, Err(TakeError::Refused)));
     assert_eq!(e.ready.len(), ready);
     assert_eq!(e.output.len(), output);
 }
@@ -1247,27 +1253,27 @@ fn sent_data_spends_the_peers_window() {
     let mut e = engine();
     let id = session(&mut e);
     for size in [100usize, 400, 300] {
-        let r = step(
-            &mut e,
-            Input::SendData {
+        let r = e.take_above(
+            e.now,
+            Command::SendData {
                 id,
                 code: None,
                 bytes: b(&vec![1; size]),
             },
         );
-        assert!(matches!(r, Observation::None));
+        assert!(matches!(r, Ok(())));
     }
     let pos = e.find_channel(id).expect("channel");
     assert_eq!(e.channels.get(pos).expect("channel").send_window, 200);
-    let r = step(
-        &mut e,
-        Input::SendData {
+    let r = e.take_above(
+        e.now,
+        Command::SendData {
             id,
             code: None,
             bytes: b(&vec![1; 201]),
         },
     );
-    assert!(matches!(r, Observation::Refused));
+    assert!(matches!(r, Err(TakeError::Refused)));
 }
 
 /// The data of every CHANNEL_DATA and CHANNEL_EXTENDED_DATA packet sent, in order.
@@ -1293,15 +1299,15 @@ fn data_that_no_longer_fits_is_sent_in_pieces() {
     let ordinary: Vec<u8> = (0..400u32).map(|i| i as u8).collect();
     let extended: Vec<u8> = (0..300u32).map(|i| (i * 7) as u8).collect();
     for (code, bytes) in [(None, &ordinary), (Some(1), &extended)] {
-        let r = step(
-            &mut e,
-            Input::SendData {
+        let r = e.take_above(
+            e.now,
+            Command::SendData {
                 id,
                 code,
                 bytes: b(bytes),
             },
         );
-        assert!(matches!(r, Observation::None));
+        assert!(matches!(r, Ok(())));
     }
     // The new framing carries 213 payload octets: the cut is 200, and the
     // ready queue has no spare entry for a second piece.
@@ -1329,6 +1335,7 @@ fn data_that_no_longer_fits_is_sent_in_pieces() {
 #[test]
 fn split_needs_no_spare_ready_entry() {
     let mut e = Ssh::new(
+        Time(0),
         Settings {
             held_limit: 5,
             ..settings()
@@ -1348,15 +1355,15 @@ fn split_needs_no_spare_ready_entry() {
         expected.push(i);
     }
     for bytes in queued {
-        let r = step(
-            &mut e,
-            Input::SendData {
+        let r = e.take_above(
+            e.now,
+            Command::SendData {
                 id,
                 code: None,
                 bytes,
             },
         );
-        assert!(matches!(r, Observation::None));
+        assert!(matches!(r, Ok(())));
     }
     assert_eq!(e.held.len(), e.settings.held_limit);
     e.world.payload_limit_bytes = 113;
@@ -1373,11 +1380,11 @@ fn split_needs_no_spare_ready_entry() {
 fn closing_both_ways_and_retiring_frees_the_number() {
     let mut e = engine();
     let id = session(&mut e);
-    step(&mut e, Input::CloseChannel { id });
+    assert!(e.take_above(e.now, Command::CloseChannel { id }).is_ok());
     flush(&mut e);
     receive(&mut e, Msg::ChannelClose { recipient: id });
-    step(&mut e, Input::Process);
-    step(&mut e, Input::Retire { id });
+    assert!(e.process_one());
+    assert!(e.take_above(e.now, Command::Retire { id }).is_ok());
     assert!(e.find_channel(id).is_none());
     assert_eq!(e.allocate(), Some(id));
     // The retired channel's storage is kept, and the next channel takes it.
@@ -1392,16 +1399,16 @@ fn closing_both_ways_and_retiring_frees_the_number() {
             kind: Box::new(ChanType::Session),
         },
     );
-    step(&mut e, Input::Process);
-    let r = step(
-        &mut e,
-        Input::AnswerOpen {
+    assert!(e.process_one());
+    let r = e.take_above(
+        e.now,
+        Command::AnswerOpen {
             id,
             accepted: true,
             reason: 1,
         },
     );
-    assert!(matches!(r, Observation::None));
+    assert!(matches!(r, Ok(())));
     assert!(e.find_channel(id).is_some());
     assert!(e.spare.is_empty());
 }
@@ -1411,14 +1418,17 @@ fn closing_both_ways_and_retiring_frees_the_number() {
 fn dh_values_outside_the_open_range_fail() {
     for (value, fails) in [(1, true), (P - 1, true), (2, false), (P - 2, false)] {
         let mut e = engine();
-        step(&mut e, Input::Identify);
-        step(
-            &mut e,
-            Input::PeerIdentification(Ident {
-                proto: b(b"2.0"),
-                software: b(b"client"),
-                comments: None,
-            }),
+        assert!(e.take_above(e.now, Command::Identify).is_ok());
+        assert!(
+            e.take_below(
+                e.now,
+                Below::PeerIdentification(Ident {
+                    proto: b(b"2.0"),
+                    software: b(b"client"),
+                    comments: None,
+                })
+            )
+            .is_ok()
         );
         drain(&mut e);
         let mut client = offer();
@@ -1440,7 +1450,7 @@ fn authentication_times_out() {
     keyed(&mut e);
     drain(&mut e);
     notices(&mut e);
-    step(&mut e, Input::Tick { elapsed: 600_000 });
+    assert!(e.step(Time(600_000_000)));
     assert!(e.closed);
     let n = notices(&mut e);
     assert!(
@@ -1458,7 +1468,7 @@ fn authentication_times_out() {
 fn a_lost_transport_keeps_nothing_to_write() {
     let mut e = engine();
     keyed(&mut e);
-    step(&mut e, Input::TransportLost);
+    assert!(e.take_below(e.now, Below::TransportLost).is_ok());
     let out = drain(&mut e);
     assert!(matches!(out.as_slice(), [TransportOutput::Close]));
     let n = notices(&mut e);
@@ -1488,14 +1498,14 @@ fn a_full_request_queue_waits_for_the_applications_answer() {
     notices(&mut e);
     for k in 0..limit {
         exec(&mut e, &[b'a' + k as u8]);
-        step(&mut e, Input::Process);
+        assert!(e.process_one());
     }
     let shown = notices(&mut e).len();
     assert_eq!(shown, limit);
     // A request past the limit waits in the inbox: nothing the application
     // was shown is replaced.
     exec(&mut e, b"late");
-    assert!(e.step(Input::Process).is_none());
+    assert!(!e.process_one());
     assert_eq!(e.inbox.len(), 1);
     let held = |e: &Engine| {
         let pos = e.find_channel(id).expect("channel");
@@ -1504,15 +1514,15 @@ fn a_full_request_queue_waits_for_the_applications_answer() {
     assert_eq!(held(&e), limit);
     // The answer decides the oldest request shown; then the late one is
     // taken and shown.
-    let r = step(
-        &mut e,
-        Input::AnswerRequest {
+    let r = e.take_above(
+        e.now,
+        Command::AnswerRequest {
             id,
             accepted: false,
         },
     );
-    assert!(matches!(r, Observation::None));
-    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(matches!(r, Ok(())));
+    assert!(e.process_one());
     assert!(e.inbox.is_empty());
     assert_eq!(held(&e), limit);
     let late = notices(&mut e);
@@ -1542,20 +1552,20 @@ fn a_full_global_queue_waits_for_the_applications_answer() {
     };
     for _ in 0..limit {
         global(&mut e);
-        step(&mut e, Input::Process);
+        assert!(e.process_one());
     }
     global(&mut e);
-    assert!(e.step(Input::Process).is_none());
+    assert!(!e.process_one());
     assert_eq!(e.global_in.len(), limit);
-    let r = step(
-        &mut e,
-        Input::AnswerGlobal {
+    let r = e.take_above(
+        e.now,
+        Command::AnswerGlobal {
             accepted: false,
             allocated: 0,
         },
     );
-    assert!(matches!(r, Observation::None));
-    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(matches!(r, Ok(())));
+    assert!(e.process_one());
     assert_eq!(e.global_in.len(), limit);
     assert!(e.inbox.is_empty());
 }
@@ -1582,13 +1592,13 @@ fn a_request_during_an_exchange_disconnects_even_with_a_full_queue() {
     };
     for _ in 0..limit {
         global(&mut e);
-        step(&mut e, Input::Process);
+        assert!(e.process_one());
     }
     assert_eq!(e.global_in.len(), limit);
     receive(&mut e, Msg::Kexinit(Box::new(offer())));
     global(&mut e);
     assert!(!e.request_full());
-    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(e.process_one());
     assert!(e.closed);
     assert_eq!(e.global_in.len(), limit);
 }
@@ -1608,7 +1618,7 @@ fn fill_window(e: &mut Engine, id: u32) {
                 data: b(&vec![b'x'; size]),
             },
         );
-        step(e, Input::Process);
+        assert!(e.process_one());
     }
     assert_eq!(buffered(e, id), window);
 }
@@ -1629,7 +1639,7 @@ fn data_past_the_window_is_processed_while_the_buffer_is_full() {
         },
     );
     assert!(!e.buffer_full());
-    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(e.process_one());
     assert!(!e.closed);
     assert!(e.inbox.is_empty());
     assert_eq!(buffered(&e, id), settings().receive_window as usize);
@@ -1650,10 +1660,10 @@ fn data_after_eof_disconnects_while_the_buffer_is_full() {
                 data: b(b"x"),
             },
         );
-        step(&mut e, Input::Process);
+        assert!(e.process_one());
     }
     receive(&mut e, Msg::ChannelEof { recipient: id });
-    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(e.process_one());
     assert!(!e.closed);
     receive(
         &mut e,
@@ -1663,7 +1673,7 @@ fn data_after_eof_disconnects_while_the_buffer_is_full() {
         },
     );
     assert!(!e.buffer_full());
-    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(e.process_one());
     assert!(e.closed);
 }
 
@@ -1687,7 +1697,7 @@ fn data_past_the_window_disconnects_while_process_waits() {
                 data: b(&vec![b'x'; size]),
             },
         );
-        step(&mut e, Input::Process);
+        assert!(e.process_one());
     }
     assert_eq!(buffered(&e, id), window - 6);
     receive(
@@ -1698,7 +1708,7 @@ fn data_past_the_window_disconnects_while_process_waits() {
         },
     );
     assert!(e.buffer_full());
-    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(e.process_one());
     assert!(e.closed);
     assert!(e.inbox.is_empty());
 }
@@ -1706,7 +1716,7 @@ fn data_past_the_window_disconnects_while_process_waits() {
 /// Sends our KEXINIT for a key re-exchange. From here no service message
 /// may be sent until our NEWKEYS.
 fn begin_rekey(e: &mut Engine) {
-    assert!(matches!(step(e, Input::Rekey), Observation::None));
+    assert!(matches!(e.take_above(e.now, Command::Rekey), Ok(())));
     let sent = packets(&flush(e));
     assert!(sent.iter().any(|p| p.3 == 20), "our KEXINIT sent");
 }
@@ -1740,10 +1750,10 @@ fn request_and_answer(e: &mut Engine, id: u32, accepted: bool) {
             }),
         },
     );
-    assert!(matches!(step(e, Input::Process), Observation::None));
+    assert!(e.process_one());
     notices(e);
-    let r = step(e, Input::AnswerRequest { id, accepted });
-    assert!(matches!(r, Observation::None));
+    let r = e.take_above(e.now, Command::AnswerRequest { id, accepted });
+    assert!(matches!(r, Ok(())));
 }
 
 /// RFC 4253 section 7.1: after our KEXINIT the peer's in-flight requests
@@ -1757,6 +1767,7 @@ fn requests_in_flight_during_a_rekey_reach_the_peers_kexinit() {
     let held_limit = 4;
     let requests = 40;
     let mut e = Ssh::new(
+        Time(0),
         Settings {
             ready_limit: 64,
             held_limit,
@@ -1777,19 +1788,19 @@ fn requests_in_flight_during_a_rekey_reach_the_peers_kexinit() {
     for k in 0..requests {
         // The application's data takes its turn in the same queue until
         // the messages kept whole are full.
-        let r = step(
-            &mut e,
-            Input::SendData {
+        let r = e.take_above(
+            e.now,
+            Command::SendData {
                 id,
                 code: None,
                 bytes: b(&[k as u8]),
             },
         );
         if k < held_limit {
-            assert!(matches!(r, Observation::None));
+            assert!(matches!(r, Ok(())));
             queued.push(94);
         } else {
-            assert!(matches!(r, Observation::Refused));
+            assert!(matches!(r, Err(TakeError::Busy(Command::SendData { .. }))));
         }
         let accepted = k % 3 == 0;
         request_and_answer(&mut e, id, accepted);
@@ -1817,6 +1828,7 @@ fn requests_in_flight_during_a_rekey_reach_the_peers_kexinit() {
 #[test]
 fn processing_waits_at_the_ready_limit_during_a_rekey() {
     let mut e = Ssh::new(
+        Time(0),
         Settings {
             ready_limit: 8,
             ..settings()
@@ -1846,12 +1858,12 @@ fn processing_waits_at_the_ready_limit_during_a_rekey() {
         }),
     };
     receive(&mut e, late);
-    assert!(e.step(Input::Process).is_none());
+    assert!(!e.process_one());
     assert_eq!(e.inbox.len(), 1);
     assert!(!e.closed);
     let sent = packets(&finish_rekey(&mut e));
     assert_eq!(sent.iter().filter(|p| p.3 == 100).count(), room);
-    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(e.process_one());
     assert!(e.inbox.is_empty());
     assert!(matches!(
         notices(&mut e).as_slice(),
@@ -1877,15 +1889,15 @@ fn a_bound_port_reply_waits_as_a_record() {
             }),
         },
     );
-    assert!(matches!(step(&mut e, Input::Process), Observation::None));
-    let r = step(
-        &mut e,
-        Input::AnswerGlobal {
+    assert!(e.process_one());
+    let r = e.take_above(
+        e.now,
+        Command::AnswerGlobal {
             accepted: true,
             allocated: 40000,
         },
     );
-    assert!(matches!(r, Observation::None));
+    assert!(matches!(r, Ok(())));
     assert_eq!(e.held.len(), 0);
     let sent = finish_rekey(&mut e);
     let data: Vec<Vec<u8>> = sent
@@ -1903,6 +1915,7 @@ fn a_bound_port_reply_waits_as_a_record() {
 
 fn engine_with(settings: Settings) -> Engine {
     Ssh::new(
+        Time(0),
         settings,
         TestWorld {
             plans: vec![vec![Method::Password]],
@@ -1950,12 +1963,12 @@ fn authentication_requests_in_flight_during_a_rekey_reach_the_peers_kexinit() {
         };
         receive(&mut e, password_request(password));
     }
-    assert!(e.step(Input::Process).is_none());
+    assert!(!e.process_one());
     assert_eq!(e.arrivals.len(), requests);
     assert!(e.inbox.is_empty());
     let mut sent = packets(&finish_rekey(&mut e));
     for _ in 0..requests {
-        step(&mut e, Input::Process);
+        assert!(e.process_one());
         sent.extend(packets(&flush(&mut e)));
     }
     let newkeys = sent.iter().position(|p| p.3 == 21).expect("NEWKEYS sent");
@@ -1985,20 +1998,19 @@ fn receiving_waits_at_the_inbox_payload_limit() {
     for _ in 0..3 {
         receive(&mut e, password_request(b"guess"));
     }
-    let late = || Input::Receive {
-        message: password_request(b"secret"),
-        payload: b(b"payload"),
+    let late = (password_request(b"secret"), b(b"payload"));
+    let Err(TakeError::Busy(late)) = e.take_below(e.now, late) else {
+        panic!("the inbox is full");
     };
-    assert!(e.step(late()).is_none());
     assert_eq!(e.arrivals.len(), 3);
     assert!(!e.closed);
     flush(&mut e);
-    assert!(matches!(step(&mut e, Input::Process), Observation::None));
-    assert!(e.step(late()).is_some());
+    assert!(e.process_one());
+    assert!(e.take_below(e.now, late).is_ok());
     assert_eq!(e.arrivals.len(), 3);
     for _ in 0..3 {
         flush(&mut e);
-        step(&mut e, Input::Process);
+        assert!(e.process_one());
     }
     flush(&mut e);
     assert!(e.auth.accepted);
@@ -2025,7 +2037,7 @@ fn records_and_kept_packets_are_processed_in_arrival_order() {
     let mut sent = Vec::new();
     for _ in 0..4 {
         sent.extend(packets(&flush(&mut e)));
-        step(&mut e, Input::Process);
+        assert!(e.process_one());
     }
     sent.extend(packets(&flush(&mut e)));
     // 51 for USERAUTH_FAILURE, 3 for UNIMPLEMENTED.
@@ -2057,15 +2069,14 @@ fn receiving_waits_at_the_kept_limit() {
     receive(&mut e, unknown());
     receive(&mut e, unknown());
     assert_eq!(e.inbox.len(), 2);
-    let late = || Input::Receive {
-        message: password_request(b"secret"),
-        payload: b(b"payload"),
+    let late = (password_request(b"secret"), b(b"payload"));
+    let Err(TakeError::Busy(late)) = e.take_below(e.now, late) else {
+        panic!("the inbox is full");
     };
-    assert!(e.step(late()).is_none());
     flush(&mut e);
-    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(e.process_one());
     assert_eq!(e.inbox.len(), 1);
-    assert!(e.step(late()).is_some());
+    assert!(e.take_below(e.now, late).is_ok());
     assert!(!e.closed);
 }
 
@@ -2096,8 +2107,8 @@ fn queued_items_are_small() {
     use core::mem::size_of;
     assert_eq!(size_of::<Buf>(), 32);
     assert!(size_of::<Msg<Buf, u64>>() < 128);
-    assert!(size_of::<Input<Buf, u64>>() < 128);
-    assert!(size_of::<Obs>() < 128);
+    assert!(size_of::<Command<Buf, u64>>() < 128);
+    assert!(size_of::<Below<Buf, u64>>() < 128);
     assert!(size_of::<crate::engine::Inbound<Buf, u64>>() < 128);
     assert!(size_of::<Out>() < 128);
     assert!(size_of::<Notice<Buf>>() < 128);

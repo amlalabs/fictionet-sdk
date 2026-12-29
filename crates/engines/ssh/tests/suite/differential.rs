@@ -8,12 +8,15 @@ use support::*;
 #[test]
 fn identification_is_emitted_before_key_exchange() {
     let mut e = engine();
-    accepted(&mut e, Input::Identify);
+    accepted(&mut e, Command::Identify);
     assert!(matches!(
-        step(&mut e, Input::DrainTransport),
-        Observation::Transport(Some(TransportOutput::Identification(_)))
+        e.give_below(),
+        Some(TransportOutput::Identification(_))
     ));
-    assert!(e.step(Input::Identify).is_none());
+    assert!(matches!(
+        e.take_above(e.now, Command::Identify),
+        Err(TakeError::Disabled)
+    ));
 }
 
 /// RFC 4253 section 4.2: preamble lines must not masquerade as identification.
@@ -22,24 +25,21 @@ fn preamble_cannot_contain_an_identification_or_line_break() {
     let mut e = engine();
     for text in [b"SSH-2.0-other".as_slice(), b"hello\r", b"hello\n"] {
         assert!(matches!(
-            step(&mut e, Input::Preamble { text: b(text) }),
-            Observation::Refused
+            e.take_above(e.now, Command::Preamble { text: b(text) }),
+            Err(TakeError::Refused)
         ));
     }
     accepted(
         &mut e,
-        Input::Preamble {
+        Command::Preamble {
             text: b(b"welcome"),
         },
     );
-    accepted(&mut e, Input::Identify);
+    accepted(&mut e, Command::Identify);
+    assert!(matches!(e.give_below(), Some(TransportOutput::Preamble(_))));
     assert!(matches!(
-        step(&mut e, Input::DrainTransport),
-        Observation::Transport(Some(TransportOutput::Preamble(_)))
-    ));
-    assert!(matches!(
-        step(&mut e, Input::DrainTransport),
-        Observation::Transport(Some(TransportOutput::Identification(_)))
+        e.give_below(),
+        Some(TransportOutput::Identification(_))
     ));
 }
 
@@ -47,7 +47,7 @@ fn preamble_cannot_contain_an_identification_or_line_break() {
 #[test]
 fn unsupported_version_disconnect_reason() {
     let mut e = identified();
-    accepted(&mut e, Input::InvalidIdentification);
+    assert!(e.take_below(e.now, Below::InvalidIdentification).is_ok());
     assert!(
         messages(&mut e)
             .iter()
@@ -188,7 +188,7 @@ fn newkeys_switches_each_direction_separately() {
     assert_eq!(e.receive_epoch, 0);
     receive(&mut e, Msg::Newkeys);
     assert_eq!(e.receive_epoch, 1);
-    accepted(&mut e, Input::SendGeneric(Msg::Ignore { data: b(b"") }));
+    accepted(&mut e, Command::SendGeneric(Msg::Ignore { data: b(b"") }));
     assert!(
         flush(&mut e)
             .iter()
@@ -202,7 +202,7 @@ fn newkeys_switches_each_direction_separately() {
 fn in_flight_service_data_survives_local_rekey() {
     let mut e = connected();
     let id = channel(&mut e, 17, 64, 32);
-    accepted(&mut e, Input::Rekey);
+    accepted(&mut e, Command::Rekey);
     messages(&mut e);
     process(
         &mut e,
@@ -213,7 +213,7 @@ fn in_flight_service_data_survives_local_rekey() {
     );
     assert_eq!(e.channels.get(id as usize).unwrap().receive_window, 60);
     exchange(&mut e, offer());
-    accepted(&mut e, Input::Read { id, bytes: 4 });
+    accepted(&mut e, Command::Read { id, bytes: 4 });
     assert!(
         notices(&mut e)
             .iter()
@@ -226,11 +226,11 @@ fn in_flight_service_data_survives_local_rekey() {
 fn rekey_blocks_service_output_then_resumes() {
     let mut e = connected();
     let id = channel(&mut e, 17, 64, 32);
-    accepted(&mut e, Input::Rekey);
+    accepted(&mut e, Command::Rekey);
     messages(&mut e);
     accepted(
         &mut e,
-        Input::SendData {
+        Command::SendData {
             id,
             code: None,
             bytes: b(b"data"),
@@ -265,7 +265,7 @@ fn generic_messages_remain_allowed_during_rekey() {
     );
     accepted(
         &mut e,
-        Input::SendGeneric(Msg::Ignore {
+        Command::SendGeneric(Msg::Ignore {
             data: b(b"ignored"),
         }),
     );
@@ -439,9 +439,9 @@ fn pipelined_authentication_waits_for_failure_acknowledgement() {
             method: password(),
         })),
     );
-    assert!(e.step(Input::Process).is_none());
+    assert_eq!(e.process_all(), 0);
     failure(&messages(&mut e), false);
-    accepted(&mut e, Input::Process);
+    assert_eq!(e.process_all(), 1);
     assert!(
         messages(&mut e)
             .iter()
@@ -462,7 +462,7 @@ fn banner_is_limited_to_authentication() {
     let mut e = auth_started();
     accepted(
         &mut e,
-        Input::Banner {
+        Command::Banner {
             text: b(b"welcome"),
             lang: b(b""),
         },
@@ -474,14 +474,14 @@ fn banner_is_limited_to_authentication() {
     );
     auth(&mut e, b"alice", b"ssh-connection", password());
     assert!(matches!(
-        step(
-            &mut e,
-            Input::Banner {
+        e.take_above(
+            e.now,
+            Command::Banner {
                 text: b(b"late"),
                 lang: b(b"")
             }
         ),
-        Observation::Refused
+        Err(TakeError::Refused)
     ));
 }
 
@@ -580,7 +580,7 @@ fn unknown_global_obeys_want_reply() {
         );
         accepted(
             &mut e,
-            Input::AnswerGlobal {
+            Command::AnswerGlobal {
                 accepted: true,
                 allocated: 0,
             },
@@ -625,7 +625,7 @@ fn global_replies_keep_request_order() {
     for _ in 0..3 {
         accepted(
             &mut e,
-            Input::AnswerGlobal {
+            Command::AnswerGlobal {
                 accepted: true,
                 allocated: 0,
             },
@@ -657,7 +657,7 @@ fn dynamic_forward_reports_allocated_port() {
     );
     accepted(
         &mut e,
-        Input::AnswerGlobal {
+        Command::AnswerGlobal {
             accepted: true,
             allocated: 2222,
         },
@@ -685,7 +685,7 @@ fn dynamic_forward_does_not_allocate_a_privileged_port() {
     );
     accepted(
         &mut e,
-        Input::AnswerGlobal {
+        Command::AnswerGlobal {
             accepted: true,
             allocated: 22,
         },
@@ -712,7 +712,7 @@ fn cancelling_forward_removes_listener() {
     );
     accepted(
         &mut e,
-        Input::AnswerGlobal {
+        Command::AnswerGlobal {
             accepted: true,
             allocated: 0,
         },
@@ -729,7 +729,7 @@ fn cancelling_forward_removes_listener() {
     );
     accepted(
         &mut e,
-        Input::AnswerGlobal {
+        Command::AnswerGlobal {
             accepted: true,
             allocated: 0,
         },
@@ -754,7 +754,7 @@ fn forwarded(port: u32) -> ChanType<Buf> {
 fn ask_remote_forward(e: &mut Engine, request: GlobalReq<Buf>) {
     accepted(
         e,
-        Input::GlobalRequest {
+        Command::GlobalRequest {
             want_reply: true,
             request,
         },
@@ -908,7 +908,7 @@ fn rejected_channel_open_releases_pending_state() {
     let id = pending_open(&mut e, 17, 64, 32);
     accepted(
         &mut e,
-        Input::AnswerOpen {
+        Command::AnswerOpen {
             id,
             accepted: false,
             reason: 1,
@@ -930,7 +930,7 @@ fn rejected_channel_open_releases_pending_state() {
 #[test]
 fn local_open_confirmation_installs_peer_limits() {
     let mut e = connected();
-    accepted(&mut e, Input::OpenLocal(ChanType::Session));
+    accepted(&mut e, Command::OpenLocal(ChanType::Session));
     let id = messages(&mut e)
         .into_iter()
         .find_map(|m| match m {
@@ -963,7 +963,7 @@ fn local_open_confirmation_installs_peer_limits() {
 #[test]
 fn local_open_failure_releases_number() {
     let mut e = connected();
-    accepted(&mut e, Input::OpenLocal(ChanType::Session));
+    accepted(&mut e, Command::OpenLocal(ChanType::Session));
     let id = messages(&mut e)
         .into_iter()
         .find_map(|m| match m {
@@ -1010,8 +1010,8 @@ fn ordinary_and_extended_data_share_window() {
         },
     );
     assert_eq!(e.channels.get(id as usize).unwrap().receive_window, 0);
-    accepted(&mut e, Input::Read { id, bytes: 32 });
-    accepted(&mut e, Input::Read { id, bytes: 32 });
+    accepted(&mut e, Command::Read { id, bytes: 32 });
+    accepted(&mut e, Command::Read { id, bytes: 32 });
     let out = notices(&mut e);
     assert!(out.iter().any(
         |n| matches!(n, Notice::Data { code: None, bytes, .. } if bytes.as_ref().len() == 32)
@@ -1019,7 +1019,7 @@ fn ordinary_and_extended_data_share_window() {
     assert!(out.iter().any(
         |n| matches!(n, Notice::Data { code: Some(1), bytes, .. } if bytes.as_ref().len() == 32)
     ));
-    accepted(&mut e, Input::GrantWindow { id, bytes: 64 });
+    accepted(&mut e, Command::GrantWindow { id, bytes: 64 });
     assert!(messages(&mut e).iter().any(|m| matches!(
         m,
         Msg::ChannelWindowAdjust {
@@ -1036,19 +1036,19 @@ fn outgoing_data_respects_window_and_maximum_packet() {
     let mut e = connected();
     let id = channel(&mut e, 17, 40, 24);
     assert!(matches!(
-        step(
-            &mut e,
-            Input::SendData {
+        e.take_above(
+            e.now,
+            Command::SendData {
                 id,
                 code: None,
                 bytes: b(&[0; 25])
             }
         ),
-        Observation::Refused
+        Err(TakeError::Refused)
     ));
     accepted(
         &mut e,
-        Input::SendData {
+        Command::SendData {
             id,
             code: None,
             bytes: b(&[0; 24]),
@@ -1056,7 +1056,7 @@ fn outgoing_data_respects_window_and_maximum_packet() {
     );
     accepted(
         &mut e,
-        Input::SendData {
+        Command::SendData {
             id,
             code: Some(1),
             bytes: b(&[0; 16]),
@@ -1064,15 +1064,15 @@ fn outgoing_data_respects_window_and_maximum_packet() {
     );
     assert_eq!(e.channels.get(id as usize).unwrap().send_window, 0);
     assert!(matches!(
-        step(
-            &mut e,
-            Input::SendData {
+        e.take_above(
+            e.now,
+            Command::SendData {
                 id,
                 code: None,
                 bytes: b(b"x")
             }
         ),
-        Observation::Refused
+        Err(TakeError::Refused)
     ));
     let out = messages(&mut e);
     assert!(
@@ -1094,7 +1094,7 @@ fn outgoing_data_respects_window_and_maximum_packet() {
     assert_eq!(e.channels.get(id as usize).unwrap().send_window, 8);
     accepted(
         &mut e,
-        Input::SendData {
+        Command::SendData {
             id,
             code: None,
             bytes: b(&[0; 8]),
@@ -1109,15 +1109,15 @@ fn window_grants_do_not_wrap() {
     let id = channel(&mut e, 17, 64, 32);
     accepted(
         &mut e,
-        Input::GrantWindow {
+        Command::GrantWindow {
             id,
             bytes: u32::MAX - 64,
         },
     );
     messages(&mut e);
     assert!(matches!(
-        step(&mut e, Input::GrantWindow { id, bytes: 1 }),
-        Observation::Refused
+        e.take_above(e.now, Command::GrantWindow { id, bytes: 1 }),
+        Err(TakeError::Refused)
     ));
     assert_eq!(
         e.channels.get(id as usize).unwrap().receive_window,
@@ -1145,10 +1145,13 @@ fn peer_eof_preserves_reverse_direction_at_zero_window() {
         },
     );
     process(&mut e, Msg::ChannelEof { recipient: id });
-    assert!(e.step(Input::DeliverEof { id }).is_none());
-    accepted(&mut e, Input::Read { id, bytes: 32 });
-    accepted(&mut e, Input::Read { id, bytes: 32 });
-    accepted(&mut e, Input::DeliverEof { id });
+    assert!(matches!(
+        e.take_above(e.now, Command::DeliverEof { id }),
+        Err(TakeError::Disabled)
+    ));
+    accepted(&mut e, Command::Read { id, bytes: 32 });
+    accepted(&mut e, Command::Read { id, bytes: 32 });
+    accepted(&mut e, Command::DeliverEof { id });
     assert!(
         notices(&mut e)
             .iter()
@@ -1156,7 +1159,7 @@ fn peer_eof_preserves_reverse_direction_at_zero_window() {
     );
     accepted(
         &mut e,
-        Input::SendData {
+        Command::SendData {
             id,
             code: None,
             bytes: b(b"reverse"),
@@ -1174,7 +1177,7 @@ fn peer_eof_preserves_reverse_direction_at_zero_window() {
 fn local_eof_stops_output_but_keeps_input() {
     let mut e = connected();
     let id = channel(&mut e, 17, 0, 32);
-    accepted(&mut e, Input::EndOutput { id });
+    accepted(&mut e, Command::EndOutput { id });
     assert!(
         messages(&mut e)
             .iter()
@@ -1182,15 +1185,15 @@ fn local_eof_stops_output_but_keeps_input() {
     );
     for code in [None, Some(1)] {
         assert!(matches!(
-            step(
-                &mut e,
-                Input::SendData {
+            e.take_above(
+                e.now,
+                Command::SendData {
                     id,
                     code,
                     bytes: b(b"x")
                 }
             ),
-            Observation::Refused
+            Err(TakeError::Refused)
         ));
     }
     process(
@@ -1200,7 +1203,7 @@ fn local_eof_stops_output_but_keeps_input() {
             data: b(b"reverse"),
         },
     );
-    accepted(&mut e, Input::Read { id, bytes: 7 });
+    accepted(&mut e, Command::Read { id, bytes: 7 });
     assert!(
         notices(&mut e)
             .iter()
@@ -1219,7 +1222,7 @@ fn peer_close_without_eof_is_answered_and_retires() {
             .iter()
             .any(|m| matches!(m, Msg::ChannelClose { recipient: 17 }))
     );
-    accepted(&mut e, Input::Retire { id });
+    accepted(&mut e, Command::Retire { id });
     assert!(e.channels.get(id as usize).is_none());
 }
 
@@ -1228,20 +1231,23 @@ fn peer_close_without_eof_is_answered_and_retires() {
 fn crossed_close_is_not_sent_twice() {
     let mut e = connected();
     let id = channel(&mut e, 17, 64, 32);
-    accepted(&mut e, Input::CloseChannel { id });
+    accepted(&mut e, Command::CloseChannel { id });
     assert!(
         messages(&mut e)
             .iter()
             .any(|m| matches!(m, Msg::ChannelClose { .. }))
     );
-    assert!(e.step(Input::Retire { id }).is_none());
+    assert!(matches!(
+        e.take_above(e.now, Command::Retire { id }),
+        Err(TakeError::Disabled)
+    ));
     process(&mut e, Msg::ChannelClose { recipient: id });
     assert!(
         !messages(&mut e)
             .iter()
             .any(|m| matches!(m, Msg::ChannelClose { .. }))
     );
-    accepted(&mut e, Input::Retire { id });
+    accepted(&mut e, Command::Retire { id });
     assert!(e.channels.get(id as usize).is_none());
 }
 
@@ -1252,23 +1258,23 @@ fn local_close_stops_output_and_preserves_queued_data_order() {
     let id = channel(&mut e, 17, 64, 32);
     accepted(
         &mut e,
-        Input::SendData {
+        Command::SendData {
             id,
             code: None,
             bytes: b(b"data"),
         },
     );
-    accepted(&mut e, Input::CloseChannel { id });
+    accepted(&mut e, Command::CloseChannel { id });
     assert!(matches!(
-        step(
-            &mut e,
-            Input::SendData {
+        e.take_above(
+            e.now,
+            Command::SendData {
                 id,
                 code: None,
                 bytes: b(b"late")
             }
         ),
-        Observation::Refused
+        Err(TakeError::Refused)
     ));
     let out = messages(&mut e);
     let data = out
@@ -1297,7 +1303,7 @@ fn channel_requests_obey_want_reply() {
                 data: b(b""),
             },
         );
-        accepted(&mut e, Input::AnswerRequest { id, accepted: true });
+        accepted(&mut e, Command::AnswerRequest { id, accepted: true });
         let out = messages(&mut e);
         assert_eq!(
             out.iter()
@@ -1326,7 +1332,7 @@ fn channel_request_reply_order_is_per_channel() {
     );
     request(&mut e, c, true, ChanReq::Shell);
     for id in [c, a, a] {
-        accepted(&mut e, Input::AnswerRequest { id, accepted: true });
+        accepted(&mut e, Command::AnswerRequest { id, accepted: true });
     }
     let out = messages(&mut e);
     let independent = out
@@ -1350,7 +1356,7 @@ fn program_start_success_is_shared_across_request_kinds() {
     let mut e = connected();
     let id = channel(&mut e, 17, 64, 32);
     request(&mut e, id, true, ChanReq::Shell);
-    accepted(&mut e, Input::AnswerRequest { id, accepted: true });
+    accepted(&mut e, Command::AnswerRequest { id, accepted: true });
     assert!(
         messages(&mut e)
             .iter()
@@ -1363,7 +1369,7 @@ fn program_start_success_is_shared_across_request_kinds() {
         ChanReq::Subsystem { label: b(b"sftp") },
     ] {
         request(&mut e, id, true, r);
-        accepted(&mut e, Input::AnswerRequest { id, accepted: true });
+        accepted(&mut e, Command::AnswerRequest { id, accepted: true });
         assert!(
             messages(&mut e)
                 .iter()
@@ -1387,14 +1393,14 @@ fn failed_program_start_can_be_retried() {
     );
     accepted(
         &mut e,
-        Input::AnswerRequest {
+        Command::AnswerRequest {
             id,
             accepted: false,
         },
     );
     messages(&mut e);
     request(&mut e, id, true, ChanReq::Shell);
-    accepted(&mut e, Input::AnswerRequest { id, accepted: true });
+    accepted(&mut e, Command::AnswerRequest { id, accepted: true });
     assert!(
         messages(&mut e)
             .iter()
@@ -1409,12 +1415,12 @@ fn exit_status_precedes_close() {
     let id = channel(&mut e, 17, 64, 32);
     accepted(
         &mut e,
-        Input::ProgramExit {
+        Command::ProgramExit {
             id,
             exit: ChanReq::ExitStatus { status: 0 },
         },
     );
-    accepted(&mut e, Input::CloseAfterExit { id });
+    accepted(&mut e, Command::CloseAfterExit { id });
     let out = messages(&mut e);
     let status = out.iter().position(|m| matches!(m, Msg::ChannelRequest { want_reply: false, request, .. } if matches!(**request, ChanReq::ExitStatus { .. }))).unwrap();
     let close = out
@@ -1460,7 +1466,7 @@ fn unsolicited_x11_is_rejected() {
 #[test]
 fn x11_success_reply_does_not_restore_spent_single_grant() {
     let mut e = connected();
-    accepted(&mut e, Input::OpenLocal(ChanType::Session));
+    accepted(&mut e, Command::OpenLocal(ChanType::Session));
     let session = messages(&mut e)
         .into_iter()
         .find_map(|m| match m {
@@ -1481,7 +1487,7 @@ fn x11_success_reply_does_not_restore_spent_single_grant() {
     notices(&mut e);
     accepted(
         &mut e,
-        Input::ChannelRequest {
+        Command::ChannelRequest {
             id: session,
             want_reply: true,
             request: ChanReq::X11Req {
@@ -1512,7 +1518,7 @@ fn x11_success_reply_does_not_restore_spent_single_grant() {
         .unwrap();
     accepted(
         &mut e,
-        Input::AnswerOpen {
+        Command::AnswerOpen {
             id: first,
             accepted: true,
             reason: 1,
@@ -1683,20 +1689,20 @@ fn peer_close_stops_normal_and_extended_output() {
     messages(&mut e);
     for code in [None, Some(1)] {
         assert!(matches!(
-            step(
-                &mut e,
-                Input::SendData {
+            e.take_above(
+                e.now,
+                Command::SendData {
                     id,
                     code,
                     bytes: b(b"late")
                 }
             ),
-            Observation::Refused
+            Err(TakeError::Refused)
         ));
     }
     assert!(matches!(
-        step(&mut e, Input::EndOutput { id }),
-        Observation::Refused
+        e.take_above(e.now, Command::EndOutput { id }),
+        Err(TakeError::Refused)
     ));
 }
 
@@ -1855,7 +1861,7 @@ fn authentication_after_rekey_uses_first_session_identifier() {
 #[test]
 fn crossed_rekey_does_not_repeat_kexinit() {
     let mut e = connected();
-    accepted(&mut e, Input::Rekey);
+    accepted(&mut e, Command::Rekey);
     assert!(
         messages(&mut e)
             .iter()
@@ -2029,7 +2035,7 @@ fn closing_session_does_not_close_direct_tcp_channel() {
         .unwrap();
     accepted(
         &mut e,
-        Input::AnswerOpen {
+        Command::AnswerOpen {
             id,
             accepted: true,
             reason: 1,
@@ -2039,11 +2045,11 @@ fn closing_session_does_not_close_direct_tcp_channel() {
     notices(&mut e);
     process(&mut e, Msg::ChannelClose { recipient: session });
     messages(&mut e);
-    accepted(&mut e, Input::Retire { id: session });
+    accepted(&mut e, Command::Retire { id: session });
     notices(&mut e);
     accepted(
         &mut e,
-        Input::SendData {
+        Command::SendData {
             id,
             code: None,
             bytes: b(b"data"),
@@ -2061,7 +2067,7 @@ fn closing_session_does_not_close_direct_tcp_channel() {
             data: b(b"reply"),
         },
     );
-    accepted(&mut e, Input::Read { id, bytes: 5 });
+    accepted(&mut e, Command::Read { id, bytes: 5 });
     assert!(notices(&mut e).iter().any(|n| matches!(n, Notice::Data { id: channel, bytes, .. } if *channel == id && bytes.as_ref().len() == 5)));
 }
 
@@ -2069,14 +2075,14 @@ fn closing_session_does_not_close_direct_tcp_channel() {
 #[test]
 fn stalled_rekey_cannot_wrap_sequence_under_unchanged_keys() {
     let mut e = connected();
-    accepted(&mut e, Input::Rekey);
+    accepted(&mut e, Command::Rekey);
     messages(&mut e);
     // Seed a sequence already used under these keys, compressing the preceding packets.
     let compressed = (1u64 << 32) - u64::from(e.send_sequence);
     e.transmitted += compressed * 64;
     e.sent_under_keys += compressed;
     e.send_sequence = 0;
-    accepted(&mut e, Input::SendGeneric(Msg::Ignore { data: b(b"") }));
+    accepted(&mut e, Command::SendGeneric(Msg::Ignore { data: b(b"") }));
     let epoch = e.send_epoch;
     assert!(
         flush(&mut e).iter().any(
@@ -2091,7 +2097,7 @@ fn stalled_rekey_cannot_wrap_sequence_under_unchanged_keys() {
     e.send_sequence = u32::MAX;
     let mut out = Vec::new();
     for _ in 0..2 {
-        e.step(Input::SendGeneric(Msg::Ignore { data: b(b"") }));
+        let _ = e.take_above(e.now, Command::SendGeneric(Msg::Ignore { data: b(b"") }));
         out.extend(flush(&mut e));
     }
     assert!(
@@ -2107,7 +2113,7 @@ fn stalled_rekey_cannot_wrap_sequence_under_unchanged_keys() {
 #[test]
 fn stalled_rekey_spends_last_sequence_on_disconnect() {
     let mut e = connected();
-    accepted(&mut e, Input::Rekey);
+    accepted(&mut e, Command::Rekey);
     messages(&mut e);
     let epoch = e.send_epoch;
     // The first sequence number stamped under these keys.
@@ -2119,7 +2125,7 @@ fn stalled_rekey_spends_last_sequence_on_disconnect() {
     e.send_sequence = e.send_sequence.wrapping_add(compressed as u32);
     let mut out = Vec::new();
     for _ in 0..3 {
-        e.step(Input::SendGeneric(Msg::Ignore { data: b(b"") }));
+        let _ = e.take_above(e.now, Command::SendGeneric(Msg::Ignore { data: b(b"") }));
         out.extend(flush(&mut e));
     }
     let sent: Vec<_> = out
@@ -2150,13 +2156,13 @@ fn rekey_begins_after_two_to_the_28_packets() {
     let compressed = (1u64 << 28) - 2 - e.sent_under_keys;
     e.sent_under_keys += compressed;
     e.send_sequence = e.send_sequence.wrapping_add(compressed as u32);
-    accepted(&mut e, Input::SendGeneric(Msg::Ignore { data: b(b"") }));
+    accepted(&mut e, Command::SendGeneric(Msg::Ignore { data: b(b"") }));
     assert!(
         !messages(&mut e)
             .iter()
             .any(|m| matches!(m, Msg::Kexinit(_)))
     );
-    accepted(&mut e, Input::SendGeneric(Msg::Ignore { data: b(b"") }));
+    accepted(&mut e, Command::SendGeneric(Msg::Ignore { data: b(b"") }));
     assert!(
         messages(&mut e)
             .iter()

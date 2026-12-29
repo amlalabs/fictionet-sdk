@@ -1,44 +1,52 @@
-//! The engine's inputs and its step (`SshSpec.Input`, `SshSpec.EngineStep`
-//! and `SshSpec.Transition`). Each input is one handler that checks exactly
-//! the premises of its spec step: a step is taken only when the spec
-//! allows it, and an application command is refused only when no spec
-//! step exists for it.
+//! The decoded packet and application ports, and the work a step can run.
 
 use alloc::boxed::Box;
+use fictionet_core::Time;
 
 use crate::engine::{Ssh, VERSION_NOT_SUPPORTED};
 use crate::names;
 use crate::types::{ChanReq, ChanType, GlobalReq, Ident, Msg, Notice, Ready, TransportOutput};
 use crate::world::{Accounts, Bytes, World};
 
-/// Everything the engine can be asked to do (`SshSpec.Input`).
-pub enum Input<B, N> {
-    Identify,
-    Preamble {
-        text: B,
-    },
+/// An input from the packet adapter.
+pub enum Below<B, N> {
     PeerIdentification(Ident<B>),
     InvalidIdentification,
     /// An authenticated, decoded packet and its payload as received.
-    Receive {
-        message: Msg<B, N>,
-        payload: B,
-    },
+    Packet(Msg<B, N>, B),
     TransportError {
         reason: u32,
     },
     TransportLost,
-    Process,
-    Rekey,
-    FlushTransport,
-    FlushService,
     Transmitted {
         epoch: u64,
         bytes: u64,
     },
-    Tick {
-        elapsed: u64,
+}
+
+impl<B, N> From<(Msg<B, N>, B)> for Below<B, N> {
+    fn from((message, payload): (Msg<B, N>, B)) -> Self {
+        Self::Packet(message, payload)
+    }
+}
+
+/// Why a take could not run.
+pub enum TakeError<T> {
+    /// The item needs room. Its owner can offer it again.
+    Busy(T),
+    /// The protocol rejected an application command.
+    Refused,
+    /// There is no such transition in the current protocol state.
+    Disabled,
+}
+
+/// A command from the application.
+pub enum Command<B, N> {
+    Identify,
+    Preamble {
+        text: B,
     },
+    Rekey,
     Banner {
         text: B,
         lang: B,
@@ -102,17 +110,26 @@ pub enum Input<B, N> {
     Disconnect {
         reason: u32,
     },
-    DrainTransport,
-    DrainNotice,
 }
 
-/// What a step shows (`SshSpec.Observation`): a drain gives the oldest
-/// output, a refused command says so, any other step shows nothing.
-pub enum Observation<B, N, M> {
-    None,
-    Transport(Option<TransportOutput<B, N, M>>),
-    Notice(Option<Notice<B>>),
+// Only admission can return a busy item. Once it has moved into a
+// handler, the protocol decides whether the command can run.
+enum Decision {
+    Accepted,
     Refused,
+    Disabled,
+}
+
+enum Process {
+    Packet,
+    ExcessData,
+}
+
+enum Flush<B, N> {
+    Disconnect(u32),
+    Transport,
+    Service,
+    Prefix { cut: u64, prefix: Msg<B, N> },
 }
 
 /// RFC 4253 section 11.1 (`Ssh.disconnectReasonSendable`).
@@ -377,145 +394,220 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         self.world.send_valid(m) && self.fits(m)
     }
 
-    /// Takes one input (`SshSpec.Transition`). `None` when the spec has no
-    /// step for it here; `Refused` for an application command the spec
-    /// does not allow now.
-    pub fn step(&mut self, input: Input<B, W::Num>) -> Option<Observation<B, W::Num, W::Material>> {
-        match input {
-            Input::Identify => self.on_identify(),
-            Input::Preamble { text } => Some(self.on_preamble(text)),
-            Input::PeerIdentification(v) => self.on_peer_identification(v),
-            Input::InvalidIdentification => self.on_invalid_identification(),
-            Input::Receive { message, payload } => self.on_receive(message, payload),
-            Input::TransportError { reason } => self.on_transport_error(reason),
-            Input::TransportLost => Some(self.on_transport_lost()),
-            Input::Process => self.on_process(),
-            Input::Rekey => self.on_rekey(),
-            Input::FlushTransport => self.on_flush_transport(),
-            Input::FlushService => self.on_flush_service(),
-            Input::Transmitted { epoch, bytes } => self.on_transmitted(epoch, bytes),
-            Input::Tick { elapsed } => self.on_tick(elapsed),
-            Input::Banner { text, lang } => Some(self.on_banner(text, lang)),
-            Input::SendGeneric(m) => Some(self.on_send_generic(m)),
-            Input::AnswerOpen {
+    /// Whether one decoded packet fits, including the original payload.
+    pub fn room_below(&self) -> bool {
+        self.packets_enabled() && self.receive_room()
+    }
+
+    fn packets_enabled(&self) -> bool {
+        !self.closed && self.identification_sent && self.peer_identification.is_some()
+    }
+
+    /// Whether there is room for any application command. A command can
+    /// still be refused by the protocol. When a queue is full a command
+    /// that does not need it, such as a read during a rekey, can still run.
+    pub fn room_above(&self) -> bool {
+        !self.closed
+            && self.output_room()
+            && self.notice_room()
+            && self.transport_room()
+            && self.ready_batch_room()
+            && self.held_room()
+            && self.channel_room()
+            && self.pending_global_replies() < self.settings.global_limit
+    }
+
+    /// A reply kept as a record needs no space in the queue of whole
+    /// messages. Reserving every queue for every command could block the
+    /// very command that frees one.
+    fn command_room(&self, command: &Command<B, W::Num>) -> bool {
+        match command {
+            Command::Identify | Command::Preamble { .. } => self.output_room(),
+            Command::SendGeneric(_) => self.transport_room(),
+            Command::Read { .. } | Command::DeliverEof { .. } | Command::Retire { .. } => {
+                self.notice_room()
+            }
+            Command::CloseChannel { .. } | Command::CloseAfterExit { .. } => {
+                self.ready_batch_room()
+            }
+            Command::AnswerRequest { .. } => self.ready_room() && self.notice_room(),
+            Command::ChannelRequest { .. } => {
+                self.ready_room() && self.held_room() && self.notice_room()
+            }
+            Command::OpenLocal(_) => self.ready_room() && self.held_room() && self.channel_room(),
+            Command::GlobalRequest { .. } => {
+                self.ready_room()
+                    && self.held_room()
+                    && self.pending_global_replies() < self.settings.global_limit
+            }
+            Command::Banner { .. } | Command::SendData { .. } | Command::ProgramExit { .. } => {
+                self.ready_room() && self.held_room()
+            }
+            Command::AnswerOpen { .. }
+            | Command::AnswerGlobal { .. }
+            | Command::EndOutput { .. }
+            | Command::GrantWindow { .. } => self.ready_room(),
+            // The transport and failure paths have reserved space.
+            Command::Rekey | Command::Disconnect { .. } => true,
+        }
+    }
+
+    /// Accepts a decoded `(message, payload)` or a report from the adapter.
+    /// Reports such as [`Below::Transmitted`] never wait for inbox space.
+    /// Transport messages act at intake. Service messages wait in order.
+    ///
+    /// # Errors
+    /// A full inbox returns the exact pair in [`TakeError::Busy`] before
+    /// advancing time. An out-of-sequence report, or a packet outside
+    /// the identified connection, returns [`TakeError::Disabled`].
+    pub fn take_below(
+        &mut self,
+        now: Time,
+        item: impl Into<Below<B, W::Num>>,
+    ) -> Result<(), TakeError<(Msg<B, W::Num>, B)>> {
+        match item.into() {
+            Below::Packet(message, payload) => {
+                if !self.packets_enabled() {
+                    return Err(TakeError::Disabled);
+                }
+                if !self.receive_room() {
+                    return Err(TakeError::Busy((message, payload)));
+                }
+                self.now = self.now.max(now);
+                self.receive(message, payload);
+                return Ok(());
+            }
+            Below::PeerIdentification(v) => {
+                if self.closed
+                    || self.peer_identification.is_some()
+                    || !self.world.ident_valid(&v)
+                    || !names::is_version_2(v.proto.as_ref())
+                {
+                    return Err(TakeError::Disabled);
+                }
+                self.peer_identification = Some(v);
+            }
+            Below::InvalidIdentification if !self.closed => self.disconnect(VERSION_NOT_SUPPORTED),
+            Below::TransportError { reason }
+                if !self.closed && (!self.identification_sent || reason_sendable(reason)) =>
+            {
+                self.disconnect(reason);
+            }
+            Below::TransportLost => self.on_transport_lost(),
+            Below::Transmitted { epoch, bytes }
+                if !self.closed && crate::engine::holds_u64(self.unaccounted, epoch) =>
+            {
+                self.now = self.now.max(now);
+                self.transmitted(epoch, bytes);
+                return Ok(());
+            }
+            _ => return Err(TakeError::Disabled),
+        }
+        self.now = self.now.max(now);
+        Ok(())
+    }
+
+    /// Gives the oldest output for the packet adapter.
+    pub fn give_below(&mut self) -> Option<TransportOutput<B, W::Num, W::Material>> {
+        self.output.pop()
+    }
+
+    /// Gives the oldest notice for the application.
+    pub fn give_above(&mut self) -> Option<Notice<B>> {
+        self.notices.pop()
+    }
+
+    /// Takes a command using only the queues it needs.
+    ///
+    /// # Errors
+    /// [`TakeError::Busy`] returns the untouched command with no change to
+    /// the engine or clock. The other answers are protocol decisions.
+    pub fn take_above(
+        &mut self,
+        now: Time,
+        command: Command<B, W::Num>,
+    ) -> Result<(), TakeError<Command<B, W::Num>>> {
+        if !self.command_room(&command) {
+            return Err(TakeError::Busy(command));
+        }
+        match self.command(command) {
+            Decision::Accepted => {
+                self.now = self.now.max(now);
+                Ok(())
+            }
+            Decision::Refused => Err(TakeError::Refused),
+            Decision::Disabled => Err(TakeError::Disabled),
+        }
+    }
+
+    fn command(&mut self, command: Command<B, W::Num>) -> Decision {
+        match command {
+            Command::Identify => self.on_identify(),
+            Command::Preamble { text } => self.on_preamble(text),
+            Command::Rekey => self.on_rekey(),
+            Command::Banner { text, lang } => self.on_banner(text, lang),
+            Command::SendGeneric(m) => self.on_send_generic(m),
+            Command::AnswerOpen {
                 id,
                 accepted,
                 reason,
-            } => Some(self.on_answer_open(id, accepted, reason)),
-            Input::AnswerGlobal {
+            } => self.on_answer_open(id, accepted, reason),
+            Command::AnswerGlobal {
                 accepted,
                 allocated,
-            } => Some(self.on_answer_global(accepted, allocated)),
-            Input::AnswerRequest { id, accepted } => Some(self.on_answer_request(id, accepted)),
-            Input::OpenLocal(kind) => Some(self.on_open_local(kind)),
-            Input::GlobalRequest {
+            } => self.on_answer_global(accepted, allocated),
+            Command::AnswerRequest { id, accepted } => self.on_answer_request(id, accepted),
+            Command::OpenLocal(kind) => self.on_open_local(kind),
+            Command::GlobalRequest {
                 want_reply,
                 request,
-            } => Some(self.on_global_request(want_reply, request)),
-            Input::ChannelRequest {
+            } => self.on_global_request(want_reply, request),
+            Command::ChannelRequest {
                 id,
                 want_reply,
                 request,
-            } => Some(self.on_channel_request(id, want_reply, request)),
-            Input::SendData { id, code, bytes } => Some(self.on_send_data(id, code, bytes)),
-            Input::EndOutput { id } => Some(self.on_end_output(id)),
-            Input::CloseChannel { id } => Some(self.on_close_channel(id)),
-            Input::GrantWindow { id, bytes } => Some(self.on_grant_window(id, bytes)),
-            Input::Read { id, bytes } => Some(self.on_read(id, bytes)),
-            Input::DeliverEof { id } => self.on_deliver_eof(id),
-            Input::ProgramExit { id, exit } => Some(self.on_program_exit(id, exit)),
-            Input::CloseAfterExit { id } => self.on_close_after_exit(id),
-            Input::Retire { id } => self.on_retire(id),
-            Input::Disconnect { reason } => Some(self.on_disconnect(reason)),
-            Input::DrainTransport => Some(Observation::Transport(self.output.pop())),
-            Input::DrainNotice => Some(Observation::Notice(self.notices.pop())),
+            } => self.on_channel_request(id, want_reply, request),
+            Command::SendData { id, code, bytes } => self.on_send_data(id, code, bytes),
+            Command::EndOutput { id } => self.on_end_output(id),
+            Command::CloseChannel { id } => self.on_close_channel(id),
+            Command::GrantWindow { id, bytes } => self.on_grant_window(id, bytes),
+            Command::Read { id, bytes } => self.on_read(id, bytes),
+            Command::DeliverEof { id } => self.on_deliver_eof(id),
+            Command::ProgramExit { id, exit } => self.on_program_exit(id, exit),
+            Command::CloseAfterExit { id } => self.on_close_after_exit(id),
+            Command::Retire { id } => self.on_retire(id),
+            Command::Disconnect { reason } => self.on_disconnect(reason),
         }
     }
 
     /// `EngineStep.identify`.
     #[inline(never)]
-    fn on_identify(&mut self) -> Option<Observation<B, W::Num, W::Material>> {
-        if self.closed || self.identification_sent || !self.output_room() {
-            return None;
+    fn on_identify(&mut self) -> Decision {
+        if self.closed || self.identification_sent {
+            return Decision::Disabled;
         }
         self.identification_sent = true;
         let v = self.world.identification();
         let _ = self.output.push(TransportOutput::Identification(v));
-        Some(Observation::None)
+        Decision::Accepted
     }
 
     /// `EngineStep.preamble`.
     #[inline(never)]
-    fn on_preamble(&mut self, text: B) -> Observation<B, W::Num, W::Material> {
-        if self.closed || self.identification_sent || !self.output_room() {
-            return Observation::Refused;
+    fn on_preamble(&mut self, text: B) -> Decision {
+        if self.closed || self.identification_sent {
+            return Decision::Refused;
         }
         if !preamble_ok(text.as_ref()) {
-            return Observation::Refused;
+            return Decision::Refused;
         }
         let _ = self.output.push(TransportOutput::Preamble(text));
-        Observation::None
-    }
-
-    /// `EngineStep.peerIdentification`.
-    #[inline(never)]
-    fn on_peer_identification(
-        &mut self,
-        v: Ident<B>,
-    ) -> Option<Observation<B, W::Num, W::Material>> {
-        if self.closed || self.peer_identification.is_some() {
-            return None;
-        }
-        if !self.world.ident_valid(&v) || !names::is_version_2(v.proto.as_ref()) {
-            return None;
-        }
-        self.peer_identification = Some(v);
-        Some(Observation::None)
-    }
-
-    /// `EngineStep.invalidIdentification`.
-    #[inline(never)]
-    fn on_invalid_identification(&mut self) -> Option<Observation<B, W::Num, W::Material>> {
-        if self.closed {
-            return None;
-        }
-        self.disconnect(VERSION_NOT_SUPPORTED);
-        Some(Observation::None)
-    }
-
-    /// `EngineStep.receive`: admission needs room for one inbox entry and
-    /// one notice (`receive_room`).
-    fn on_receive(
-        &mut self,
-        message: Msg<B, W::Num>,
-        payload: B,
-    ) -> Option<Observation<B, W::Num, W::Material>> {
-        if self.closed || self.peer_identification.is_none() || !self.identification_sent {
-            return None;
-        }
-        if !self.receive_room() {
-            return None;
-        }
-        self.receive(message, payload);
-        Some(Observation::None)
-    }
-
-    /// `EngineStep.transportError`.
-    #[inline(never)]
-    fn on_transport_error(&mut self, reason: u32) -> Option<Observation<B, W::Num, W::Material>> {
-        if self.closed {
-            return None;
-        }
-        if self.identification_sent && !reason_sendable(reason) {
-            return None;
-        }
-        self.disconnect(reason);
-        Some(Observation::None)
+        Decision::Accepted
     }
 
     /// `EngineStep.transportLost` and `transportLostClosed`.
     #[inline(never)]
-    fn on_transport_lost(&mut self) -> Observation<B, W::Num, W::Material> {
+    fn on_transport_lost(&mut self) {
         self.output.clear();
         self.unaccounted = None;
         if self.closed {
@@ -523,33 +615,45 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         } else {
             self.stop(crate::engine::CONNECTION_LOST);
         }
-        Observation::None
     }
 
-    /// `Input::Process` until it waits: received packets are processed, the
-    /// oldest first, while there is room for what each one adds. Returns
-    /// the count taken; each is one `EngineStep.process` (or its
-    /// excess-data error), and when it returns the spec has no `process`
-    /// step. Each step removes one received packet, so this ends.
-    ///
-    /// Only `process` drains here. A flush waits for the adapter's report
-    /// of the last packet's size (`EngineStep.flushTransport` and
-    /// `flushService` need `unaccounted = none`), so flushes alternate with
-    /// `Input::Transmitted` in the adapter.
+    /// Runs due timers, processes waiting packets and commits up to one
+    /// normal packet for the adapter. Returns whether anything ran besides
+    /// advancing the clock. A committed packet ends this turn.
+    /// Report the size of each sent packet with [`Below::Transmitted`].
+    pub fn step(&mut self, now: Time) -> bool {
+        if self.closed {
+            return false;
+        }
+        self.now = self.now.max(now);
+        let timed = self.tick();
+        let processed = self.process_all();
+        self.flush_one() || processed != 0 || timed
+    }
+
+    /// When to step without new input. Zero means work is ready now.
+    /// Recheck after each take or give, which can unblock more work.
+    pub fn wake(&self) -> Option<Time> {
+        if self.closed {
+            return None;
+        }
+        if self.next_process().is_some() || self.flush_plan().is_some() {
+            return Some(Time(0));
+        }
+        Time::earliest(self.auth_deadline(), self.rekey_deadline())
+    }
+
+    /// Processes received service packets in order without committing
+    /// output. Returns the number taken. Each pass removes one packet.
     pub fn process_all(&mut self) -> usize {
         let mut taken = 0;
-        let mut more = true;
-        while more {
-            more = self.on_process().is_some();
-            if more {
-                taken += 1;
-            }
+        while self.process_one() {
+            taken += 1;
         }
         taken
     }
 
-    /// `EngineStep.process`.
-    fn on_process(&mut self) -> Option<Observation<B, W::Num, W::Material>> {
+    fn next_process(&self) -> Option<Process> {
         if self.closed || self.inbox_len() == 0 || self.auth.busy {
             return None;
         }
@@ -560,160 +664,105 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             & !self.request_full()
             & !self.held_full()
         {
-            self.process();
-            return Some(Observation::None);
-        }
-        // `EngineStep.excessError`: data past the receive window is a peer
-        // error that needs no room, so the engine takes it whenever
-        // `process` waits.
-        if self.excess_head() {
-            let _ = self.inbox.pop();
-            self.kept_taken();
-            self.disconnect(crate::engine::PROTOCOL_ERROR);
-            return Some(Observation::None);
-        }
-        None
-    }
-
-    /// `EngineStep.rekey`.
-    #[inline(never)]
-    fn on_rekey(&mut self) -> Option<Observation<B, W::Num, W::Material>> {
-        if self.closed || !self.identification_sent || self.exchange.is_some() {
-            return None;
-        }
-        self.begin_exchange();
-        Some(Observation::None)
-    }
-
-    /// `EngineStep.flushTransport`, `transportKeysSpent` and
-    /// `transportOutputFailure`.
-    #[inline(never)]
-    fn on_flush_transport(&mut self) -> Option<Observation<B, W::Num, W::Material>> {
-        if self.closed || self.unaccounted.is_some() {
-            return None;
-        }
-        let (number, ok) = match self.transport_ready.front() {
-            None => return None,
-            Some(m) => (m.number(), self.sendable(m)),
-        };
-        if self.keys_spent() {
-            self.disconnect(crate::engine::KEY_EXCHANGE_FAILED);
-            return Some(Observation::None);
-        }
-        if !ok {
-            let reason = if 20 <= number && number <= 49 {
-                crate::engine::KEY_EXCHANGE_FAILED
-            } else {
-                crate::engine::PROTOCOL_ERROR
-            };
-            self.disconnect(reason);
-            return Some(Observation::None);
-        }
-        if !self.output_room() || !self.notice_room() || !self.transport_send_allowed(number) {
-            return None;
-        }
-        self.flush_transport();
-        Some(Observation::None)
-    }
-
-    /// `EngineStep.flushService`, `splitData`, `serviceKeysSpent` and
-    /// `outputFailure`.
-    fn on_flush_service(&mut self) -> Option<Observation<B, W::Num, W::Material>> {
-        if self.closed {
-            return None;
-        }
-        let (data, ok) = match self.ready.front() {
-            None => return None,
-            Some(Ready::Held) => match self.held.front() {
-                None => return None,
-                Some(m) => (is_data(m), self.sendable(m)),
-            },
-            Some(r) => match self.message(*r) {
-                None => return None,
-                Some(m) => (false, self.sendable(&m)),
-            },
-        };
-        if self.keys_spent() {
-            self.disconnect(crate::engine::KEY_EXCHANGE_FAILED);
-            return Some(Observation::None);
-        }
-        if !ok && !data {
-            self.disconnect(crate::engine::PROTOCOL_ERROR);
-            return Some(Observation::None);
-        }
-        self.send_service(ok)
-    }
-
-    /// `EngineStep.flushService` when the head is sendable, else
-    /// `EngineStep.splitData` (the head is data): both send under the same
-    /// conditions.
-    fn send_service(&mut self, head_sendable: bool) -> Option<Observation<B, W::Num, W::Material>> {
-        if !self.output_room() || !self.notice_room() {
-            return None;
-        }
-        if self.unaccounted.is_some() || !self.may_send_service() {
-            return None;
-        }
-        if head_sendable {
-            self.flush_service();
-            return Some(Observation::None);
-        }
-        if self.send_prefix() {
-            Some(Observation::None)
+            Some(Process::Packet)
+        } else if self.excess_head() {
+            // Data past the receive window is a peer error even when
+            // the normal reply queues are full.
+            Some(Process::ExcessData)
         } else {
             None
         }
     }
 
-    /// `EngineStep.splitData` (RFC 4254 section 5.2): the
-    /// oldest data message no longer fits, so its `splitCut` prefix is sent and
-    /// the rest stays at the head, in the same slot (no spare slot needed).
-    #[inline(never)]
-    fn send_prefix(&mut self) -> bool {
-        let cut = split_cut(self.world.send_payload_limit(&self.send_material));
-        // Data is kept whole, so the oldest message is the oldest of `held`.
-        match self.ready.front() {
-            Some(Ready::Held) => {}
-            _ => return false,
-        }
-        let first = match self.held.front() {
-            Some(m) => match data_prefix(m, cut) {
-                Some(first) => first,
-                None => return false,
-            },
+    pub(crate) fn process_one(&mut self) -> bool {
+        match self.next_process() {
             None => return false,
-        };
-        if !self.sendable(&first) {
-            return false;
+            Some(Process::Packet) => self.process(),
+            Some(Process::ExcessData) => {
+                let _ = self.inbox.pop();
+                self.kept_taken();
+                self.disconnect(crate::engine::PROTOCOL_ERROR);
+            }
         }
-        if let Some(m) = self.held.front_mut() {
-            drop_data_prefix(m, cut);
-        }
-        self.emit(first);
         true
     }
 
-    /// `EngineStep.transmitted`.
-    fn on_transmitted(
-        &mut self,
-        epoch: u64,
-        bytes: u64,
-    ) -> Option<Observation<B, W::Num, W::Material>> {
-        if self.closed || !crate::engine::holds_u64(self.unaccounted, epoch) {
-            return None;
+    /// `EngineStep.rekey`.
+    #[inline(never)]
+    fn on_rekey(&mut self) -> Decision {
+        if self.closed || !self.identification_sent || self.exchange.is_some() {
+            return Decision::Disabled;
         }
-        self.transmitted(epoch, bytes);
-        Some(Observation::None)
+        self.begin_exchange();
+        Decision::Accepted
     }
 
-    /// `EngineStep.tick`.
-    #[inline(never)]
-    fn on_tick(&mut self, elapsed: u64) -> Option<Observation<B, W::Num, W::Material>> {
+    /// Transport work has first use of the output. An error, including
+    /// attempted use of exhausted keys, needs no space in the output.
+    fn flush_plan(&self) -> Option<Flush<B, W::Num>> {
         if self.closed {
             return None;
         }
-        self.tick(elapsed);
-        Some(Observation::None)
+        let room = self.output_room() && self.notice_room() && self.unaccounted.is_none();
+        if self.unaccounted.is_none() {
+            if let Some(m) = self.transport_ready.front() {
+                let number = m.number();
+                if self.keys_spent() {
+                    return Some(Flush::Disconnect(crate::engine::KEY_EXCHANGE_FAILED));
+                }
+                if !self.sendable(m) {
+                    return Some(Flush::Disconnect(if 20 <= number && number <= 49 {
+                        crate::engine::KEY_EXCHANGE_FAILED
+                    } else {
+                        crate::engine::PROTOCOL_ERROR
+                    }));
+                }
+                if room && self.transport_send_allowed(number) {
+                    return Some(Flush::Transport);
+                }
+            }
+        }
+        let (data, sendable) = match self.ready.front()? {
+            Ready::Held => {
+                let m = self.held.front()?;
+                (is_data(m), self.sendable(m))
+            }
+            r => (false, self.sendable(&self.message(*r)?)),
+        };
+        if self.keys_spent() {
+            return Some(Flush::Disconnect(crate::engine::KEY_EXCHANGE_FAILED));
+        }
+        if !sendable && !data {
+            return Some(Flush::Disconnect(crate::engine::PROTOCOL_ERROR));
+        }
+        if !room || !self.may_send_service() {
+            return None;
+        }
+        if sendable {
+            return Some(Flush::Service);
+        }
+        let cut = split_cut(self.world.send_payload_limit(&self.send_material));
+        let prefix = data_prefix(self.held.front()?, cut)?;
+        if !self.sendable(&prefix) {
+            return None;
+        }
+        Some(Flush::Prefix { cut, prefix })
+    }
+
+    pub(crate) fn flush_one(&mut self) -> bool {
+        match self.flush_plan() {
+            None => return false,
+            Some(Flush::Disconnect(reason)) => self.disconnect(reason),
+            Some(Flush::Transport) => self.flush_transport(),
+            Some(Flush::Service) => self.flush_service(),
+            Some(Flush::Prefix { cut, prefix }) => {
+                if let Some(m) = self.held.front_mut() {
+                    drop_data_prefix(m, cut);
+                }
+                self.emit(prefix);
+            }
+        }
+        true
     }
 
     /// Whether a USERAUTH_SUCCESS waits to be sent. It is kept whole.
@@ -747,32 +796,32 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
 
     /// `EngineStep.banner`.
     #[inline(never)]
-    fn on_banner(&mut self, text: B, lang: B) -> Observation<B, W::Num, W::Material> {
-        if self.closed || !self.ready_room() || !self.held_room() || self.auth.accepted {
-            return Observation::Refused;
+    fn on_banner(&mut self, text: B, lang: B) -> Decision {
+        if self.closed || self.auth.accepted {
+            return Decision::Refused;
         }
         if !self.in_userauth() || self.success_waiting() {
-            return Observation::Refused;
+            return Decision::Refused;
         }
         let m = Msg::UserauthBanner { text, lang };
         if !self.sendable(&m) {
-            return Observation::Refused;
+            return Decision::Refused;
         }
         self.hold(m);
-        Observation::None
+        Decision::Accepted
     }
 
     /// `EngineStep.sendGeneric`: IGNORE or DEBUG.
     #[inline(never)]
-    fn on_send_generic(&mut self, m: Msg<B, W::Num>) -> Observation<B, W::Num, W::Material> {
-        if self.closed || !self.identification_sent || !self.transport_room() {
-            return Observation::Refused;
+    fn on_send_generic(&mut self, m: Msg<B, W::Num>) -> Decision {
+        if self.closed || !self.identification_sent {
+            return Decision::Refused;
         }
         if !is_generic(&m) || !self.sendable(&m) {
-            return Observation::Refused;
+            return Decision::Refused;
         }
         let _ = self.transport_ready.push(m);
-        Observation::None
+        Decision::Accepted
     }
 
     /// The key of the open numbered `id`, when the peer asked for it.
@@ -786,27 +835,22 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
 
     /// `EngineStep.answerOpen` (`SshSpec.answerOpen`).
     #[inline(never)]
-    fn on_answer_open(
-        &mut self,
-        id: u32,
-        accepted: bool,
-        reason: u32,
-    ) -> Observation<B, W::Num, W::Material> {
-        if self.closed || !self.ready_room() {
-            return Observation::Refused;
+    fn on_answer_open(&mut self, id: u32, accepted: bool, reason: u32) -> Decision {
+        if self.closed {
+            return Decision::Refused;
         }
         if !open_reason_sendable(reason) {
-            return Observation::Refused;
+            return Decision::Refused;
         }
         let Some(key) = self.remote_open(id) else {
-            return Observation::Refused;
+            return Decision::Refused;
         };
         // Numbers are unique, so this removes every open numbered `id`.
         let Some(o) = self.openings.remove(key) else {
-            return Observation::Refused;
+            return Decision::Refused;
         };
         let Some(peer) = o.peer else {
-            return Observation::Refused;
+            return Decision::Refused;
         };
         if accepted && self.world.authorize_open(&self.auth.user, &o.kind) {
             let window = o.window;
@@ -823,27 +867,23 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 reason,
             });
         }
-        Observation::None
+        Decision::Accepted
     }
 
     /// `EngineStep.answerGlobal` (`SshSpec.answerGlobal`).
     #[inline(never)]
-    fn on_answer_global(
-        &mut self,
-        accepted: bool,
-        allocated: u32,
-    ) -> Observation<B, W::Num, W::Material> {
-        if self.closed || !self.ready_room() {
-            return Observation::Refused;
+    fn on_answer_global(&mut self, accepted: bool, allocated: u32) -> Decision {
+        if self.closed {
+            return Decision::Refused;
         }
         let Some(q) = self.global_in.pop() else {
-            return Observation::Refused;
+            return Decision::Refused;
         };
         let reply = self.forward_result(&q, accepted, allocated);
         if q.want_reply {
             let _ = self.ready.push(reply);
         }
-        Observation::None
+        Decision::Accepted
     }
 
     /// The place of the first channel numbered `local` that is not closing.
@@ -865,16 +905,12 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
 
     /// `EngineStep.answerRequest` (`SshSpec.answerRequest`).
     #[inline(never)]
-    fn on_answer_request(
-        &mut self,
-        id: u32,
-        accepted: bool,
-    ) -> Observation<B, W::Num, W::Material> {
-        if self.closed || !self.ready_room() || !self.notice_room() {
-            return Observation::Refused;
+    fn on_answer_request(&mut self, id: u32, accepted: bool) -> Decision {
+        if self.closed {
+            return Decision::Refused;
         }
         let Some(pos) = self.open_channel(id) else {
-            return Observation::Refused;
+            return Decision::Refused;
         };
         let pending = match self.channels.get_mut(pos) {
             Some(ch) => match ch.requests_in.pop() {
@@ -884,7 +920,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             None => None,
         };
         let Some((peer, q)) = pending else {
-            return Observation::Refused;
+            return Decision::Refused;
         };
         let allowed = self.request_allowed_at(pos, &q.request);
         let ok = accepted && allowed && self.world.authorize_request(&self.auth.user, &q.request);
@@ -898,7 +934,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 let _ = self.ready.push(Ready::Failure { recipient: peer });
             }
         }
-        Observation::None
+        Decision::Accepted
     }
 
     /// RFC 4254 sections 6.3.2, 7.2 (`SshSpec.outgoingOpenAllowed`).
@@ -931,19 +967,16 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
 
     /// `EngineStep.openLocal` (`SshSpec.openLocal`).
     #[inline(never)]
-    fn on_open_local(&mut self, kind: ChanType<B>) -> Observation<B, W::Num, W::Material> {
-        if self.closed || !self.ready_room() || !self.held_room() || !self.connection_active() {
-            return Observation::Refused;
-        }
-        if !self.channel_room() {
-            return Observation::Refused;
+    fn on_open_local(&mut self, kind: ChanType<B>) -> Decision {
+        if self.closed || !self.connection_active() {
+            return Decision::Refused;
         }
         let Some(id) = self.allocate() else {
-            return Observation::Refused;
+            return Decision::Refused;
         };
         if !self.outgoing_open_allowed(&kind) || !self.world.authorize_open(&self.auth.user, &kind)
         {
-            return Observation::Refused;
+            return Decision::Refused;
         }
         let window = self.settings.receive_window;
         let max_packet = self.settings.receive_max_packet;
@@ -954,10 +987,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             kind: Box::new(kind),
         };
         if !self.sendable(&m) {
-            return Observation::Refused;
+            return Decision::Refused;
         }
         let Msg::ChannelOpen { kind, .. } = m else {
-            return Observation::Refused;
+            return Decision::Refused;
         };
         self.spend_x11(&kind, false);
         let _ = self.openings.insert(
@@ -977,7 +1010,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             max_packet,
             kind,
         });
-        Observation::None
+        Decision::Accepted
     }
 
     /// `SshSpec.pendingGlobalReplies`.
@@ -1003,26 +1036,19 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
 
     /// `EngineStep.globalRequest`.
     #[inline(never)]
-    fn on_global_request(
-        &mut self,
-        want_reply: bool,
-        request: GlobalReq<B>,
-    ) -> Observation<B, W::Num, W::Material> {
-        if self.closed || !self.ready_room() || !self.held_room() || !self.connection_active() {
-            return Observation::Refused;
-        }
-        if self.pending_global_replies() >= self.settings.global_limit {
-            return Observation::Refused;
+    fn on_global_request(&mut self, want_reply: bool, request: GlobalReq<B>) -> Decision {
+        if self.closed || !self.connection_active() {
+            return Decision::Refused;
         }
         let m = Msg::GlobalRequest {
             want_reply,
             request: Box::new(request),
         };
         if !self.sendable(&m) {
-            return Observation::Refused;
+            return Decision::Refused;
         }
         self.hold(m);
-        Observation::None
+        Decision::Accepted
     }
 
     /// The peer number of the channel at `at` when this side may send it
@@ -1059,26 +1085,21 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
 
     /// `EngineStep.channelRequest` (`SshSpec.localRequest`).
     #[inline(never)]
-    fn on_channel_request(
-        &mut self,
-        id: u32,
-        want_reply: bool,
-        request: ChanReq<B>,
-    ) -> Observation<B, W::Num, W::Material> {
-        if self.closed || !self.ready_room() || !self.held_room() || !self.notice_room() {
-            return Observation::Refused;
+    fn on_channel_request(&mut self, id: u32, want_reply: bool, request: ChanReq<B>) -> Decision {
+        if self.closed {
+            return Decision::Refused;
         }
         let Some(pos) = self.find_channel(id) else {
-            return Observation::Refused;
+            return Decision::Refused;
         };
         let Some(peer) = self.request_peer(pos, &request) else {
-            return Observation::Refused;
+            return Decision::Refused;
         };
         if crate::connection::is_notice(&request) && want_reply {
-            return Observation::Refused;
+            return Decision::Refused;
         }
         if crate::connection::is_program(&request) && !want_reply {
-            return Observation::Refused;
+            return Decision::Refused;
         }
         // `SshSpec.localRequestValue`: a fresh fake cookie for X11.
         let (value, real) = match request {
@@ -1104,7 +1125,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             request: Box::new(value),
         };
         if !self.sendable(&m) {
-            return Observation::Refused;
+            return Decision::Refused;
         }
         self.hold(m);
         if let Some((protocol, real)) = real {
@@ -1117,7 +1138,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 real,
             });
         }
-        Observation::None
+        Decision::Accepted
     }
 
     /// The place of the first channel numbered `local` that may still send:
@@ -1139,21 +1160,16 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     }
 
     /// `EngineStep.sendData` (`SshSpec.sendData`).
-    fn on_send_data(
-        &mut self,
-        id: u32,
-        code: Option<u32>,
-        bytes: B,
-    ) -> Observation<B, W::Num, W::Material> {
-        if self.closed || !self.ready_room() || !self.held_room() {
-            return Observation::Refused;
+    fn on_send_data(&mut self, id: u32, code: Option<u32>, bytes: B) -> Decision {
+        if self.closed {
+            return Decision::Refused;
         }
         let Some(pos) = self.sending_channel(id) else {
-            return Observation::Refused;
+            return Decision::Refused;
         };
         let length = bytes.as_ref().len();
         let Some(peer) = self.data_peer(pos, length) else {
-            return Observation::Refused;
+            return Decision::Refused;
         };
         let m = match code {
             None => Msg::ChannelData {
@@ -1167,95 +1183,92 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             },
         };
         if !self.sendable(&m) {
-            return Observation::Refused;
+            return Decision::Refused;
         }
         if let Some(ch) = self.channels.get_mut(pos) {
             // `length <= send_window`, checked above.
             ch.send_window -= length as u32;
         }
         self.hold(m);
-        Observation::None
+        Decision::Accepted
     }
 
     /// `EngineStep.endOutput`.
     #[inline(never)]
-    fn on_end_output(&mut self, id: u32) -> Observation<B, W::Num, W::Material> {
-        if self.closed || !self.ready_room() {
-            return Observation::Refused;
+    fn on_end_output(&mut self, id: u32) -> Decision {
+        if self.closed {
+            return Decision::Refused;
         }
         let Some(pos) = self.sending_channel(id) else {
-            return Observation::Refused;
+            return Decision::Refused;
         };
         let peer = match self.channels.get_mut(pos) {
             Some(ch) => {
                 ch.sent_eof = true;
                 ch.peer
             }
-            None => return Observation::Refused,
+            None => return Decision::Refused,
         };
         let _ = self.ready.push(Ready::Eof { recipient: peer });
-        Observation::None
+        Decision::Accepted
     }
 
     /// `EngineStep.closeChannel`.
     #[inline(never)]
-    fn on_close_channel(&mut self, id: u32) -> Observation<B, W::Num, W::Material> {
-        if self.closed || !self.ready_batch_room() {
-            return Observation::Refused;
+    fn on_close_channel(&mut self, id: u32) -> Decision {
+        if self.closed {
+            return Decision::Refused;
         }
         let Some(pos) = self.open_channel(id) else {
-            return Observation::Refused;
+            return Decision::Refused;
         };
         self.close_channel(pos);
-        Observation::None
+        Decision::Accepted
     }
 
     /// `EngineStep.grantWindow`: never above 2^32 - 1.
     #[inline(never)]
-    fn on_grant_window(&mut self, id: u32, bytes: u32) -> Observation<B, W::Num, W::Material> {
-        if self.closed || !self.ready_room() {
-            return Observation::Refused;
+    fn on_grant_window(&mut self, id: u32, bytes: u32) -> Decision {
+        if self.closed {
+            return Decision::Refused;
         }
         let Some(pos) = self.open_channel(id) else {
-            return Observation::Refused;
+            return Decision::Refused;
         };
         let peer = match self.channels.get_mut(pos) {
             Some(ch) => {
                 if ch.received_close {
-                    return Observation::Refused;
+                    return Decision::Refused;
                 }
                 match crate::connection::grant_window(ch.receive_window, bytes) {
                     Some(next) => ch.receive_window = next,
-                    None => return Observation::Refused,
+                    None => return Decision::Refused,
                 }
                 ch.peer
             }
-            None => return Observation::Refused,
+            None => return Decision::Refused,
         };
         let _ = self.ready.push(Ready::WindowAdjust {
             recipient: peer,
             bytes,
         });
-        Observation::None
+        Decision::Accepted
     }
 
     /// `EngineStep.read` (`SshSpec.readData`): a prefix of the oldest
     /// buffered segment.
-    fn on_read(&mut self, id: u32, n: usize) -> Observation<B, W::Num, W::Material> {
-        if !self.notice_room() {
-            return Observation::Refused;
-        }
+    fn on_read(&mut self, id: u32, n: usize) -> Decision {
         let Some(pos) = self.find_channel(id) else {
-            return Observation::Refused;
+            return Decision::Refused;
         };
         let taken = match self.channels.get_mut(pos) {
             Some(ch) => {
                 let length = match ch.buffered.front() {
                     Some(segment) => segment.bytes.as_ref().len(),
-                    None => return Observation::Refused,
+                    None => return Decision::Refused,
                 };
                 if n == 0 || n > length {
-                    return Observation::Refused;
+                    return Decision::Refused;
                 }
                 if n == length {
                     match ch.buffered.pop() {
@@ -1276,44 +1289,37 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             None => None,
         };
         let Some((code, bytes)) = taken else {
-            return Observation::Refused;
+            return Decision::Refused;
         };
         let _ = self.notices.push(Notice::Data { id, code, bytes });
-        Observation::None
+        Decision::Accepted
     }
 
     /// `EngineStep.deliverEof`.
     #[inline(never)]
-    fn on_deliver_eof(&mut self, id: u32) -> Option<Observation<B, W::Num, W::Material>> {
-        if !self.notice_room() {
-            return None;
-        }
+    fn on_deliver_eof(&mut self, id: u32) -> Decision {
         let Some(pos) = self.find_channel(id) else {
-            return None;
+            return Decision::Disabled;
         };
         let Some(ch) = self.channels.get_mut(pos) else {
-            return None;
+            return Decision::Disabled;
         };
         if !ch.received_eof || ch.eof_delivered || !ch.buffered.is_empty() {
-            return None;
+            return Decision::Disabled;
         }
         ch.eof_delivered = true;
         let _ = self.notices.push(Notice::Eof { id });
-        Some(Observation::None)
+        Decision::Accepted
     }
 
     /// `EngineStep.programExit` (`SshSpec.reportExit`).
     #[inline(never)]
-    fn on_program_exit(
-        &mut self,
-        id: u32,
-        exit: ChanReq<B>,
-    ) -> Observation<B, W::Num, W::Material> {
-        if self.closed || !self.ready_room() || !self.held_room() || !is_exit(&exit) {
-            return Observation::Refused;
+    fn on_program_exit(&mut self, id: u32, exit: ChanReq<B>) -> Decision {
+        if self.closed || !is_exit(&exit) {
+            return Decision::Refused;
         }
         let Some(pos) = self.open_channel(id) else {
-            return Observation::Refused;
+            return Decision::Refused;
         };
         let peer = match self.channels.get(pos) {
             Some(ch) => {
@@ -1322,11 +1328,11 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                     _ => false,
                 };
                 if !session || ch.local_session || ch.exit_reported {
-                    return Observation::Refused;
+                    return Decision::Refused;
                 }
                 ch.peer
             }
-            None => return Observation::Refused,
+            None => return Decision::Refused,
         };
         let m = Msg::ChannelRequest {
             recipient: peer,
@@ -1334,47 +1340,44 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             request: Box::new(exit),
         };
         if !self.sendable(&m) {
-            return Observation::Refused;
+            return Decision::Refused;
         }
         if let Some(ch) = self.channels.get_mut(pos) {
             ch.exit_reported = true;
         }
         self.hold(m);
-        Observation::None
+        Decision::Accepted
     }
 
     /// `EngineStep.closeAfterExit`.
     #[inline(never)]
-    fn on_close_after_exit(&mut self, id: u32) -> Option<Observation<B, W::Num, W::Material>> {
-        if self.closed || !self.ready_batch_room() {
-            return None;
+    fn on_close_after_exit(&mut self, id: u32) -> Decision {
+        if self.closed {
+            return Decision::Disabled;
         }
         let Some(pos) = self.open_channel(id) else {
-            return None;
+            return Decision::Disabled;
         };
         if !self.exit_reported_at(pos) {
-            return None;
+            return Decision::Disabled;
         }
         self.close_channel(pos);
-        Some(Observation::None)
+        Decision::Accepted
     }
 
     /// `EngineStep.retire`: erase the channel and its requests.
     #[inline(never)]
-    fn on_retire(&mut self, id: u32) -> Option<Observation<B, W::Num, W::Material>> {
-        if !self.notice_room() {
-            return None;
-        }
+    fn on_retire(&mut self, id: u32) -> Decision {
         let Some(key) = self.find_channel(id) else {
-            return None;
+            return Decision::Disabled;
         };
         let Some(ch) = self.channels.get(key) else {
-            return None;
+            return Decision::Disabled;
         };
         let closed = ch.sent_close && ch.received_close;
         let eof_first = !ch.received_eof || ch.eof_delivered;
         if !closed || !ch.buffered.is_empty() || !eof_first {
-            return None;
+            return Decision::Disabled;
         }
         // Numbers are unique, so this removes every channel numbered `id`
         // (`Admission.eraseKey`).
@@ -1382,19 +1385,19 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             self.recycle(ch);
         }
         let _ = self.notices.push(Notice::Closed { id });
-        Some(Observation::None)
+        Decision::Accepted
     }
 
     /// `EngineStep.disconnect`.
     #[inline(never)]
-    fn on_disconnect(&mut self, reason: u32) -> Observation<B, W::Num, W::Material> {
+    fn on_disconnect(&mut self, reason: u32) -> Decision {
         if self.closed {
-            return Observation::Refused;
+            return Decision::Refused;
         }
         if self.identification_sent && !reason_sendable(reason) {
-            return Observation::Refused;
+            return Decision::Refused;
         }
         self.disconnect(reason);
-        Observation::None
+        Decision::Accepted
     }
 }

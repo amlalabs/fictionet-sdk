@@ -37,7 +37,7 @@ fn read_all(e: &mut Engine, id: u32) -> Vec<u8> {
             .and_then(|c| c.buffered.front())
             .map(|s| s.bytes.as_ref().len());
         match front {
-            Some(n) if n > 0 => accepted(e, Input::Read { id, bytes: n }),
+            Some(n) if n > 0 => accepted(e, Command::Read { id, bytes: n }),
             _ => break,
         }
         got.extend(delivered(&notices(e), id));
@@ -69,15 +69,10 @@ fn delivered(notices: &[Notice<Buf>], id: u32) -> Vec<u8> {
 fn unauthenticated_connection_ends_at_the_timeout() {
     let mut e = auth_started();
     let timeout = e.settings.auth_timeout;
-    accepted(
-        &mut e,
-        Input::Tick {
-            elapsed: timeout - 1,
-        },
-    );
+    e.step(Time(e.now.0 + (timeout - 1) * 1000));
     flush(&mut e);
     assert!(!e.closed, "not before the timeout");
-    accepted(&mut e, Input::Tick { elapsed: 1 });
+    e.step(Time(e.now.0 + 1000));
     let out = messages(&mut e);
     assert!(e.closed);
     assert!(out.iter().any(|m| matches!(m, Msg::Disconnect { .. })));
@@ -89,7 +84,7 @@ fn unauthenticated_connection_ends_at_the_timeout() {
 fn authenticated_connection_outlives_the_timeout() {
     let mut e = connected();
     let timeout = e.settings.auth_timeout;
-    accepted(&mut e, Input::Tick { elapsed: timeout });
+    e.step(Time(e.now.0 + timeout * 1000));
     flush(&mut e);
     assert!(!e.closed);
 }
@@ -177,7 +172,7 @@ fn closing_a_channel_with_its_window_used_up_does_not_stall_the_session() {
     let other = channel(&mut e, 18, 64, 32);
     accepted(
         &mut e,
-        Input::SendData {
+        Command::SendData {
             id: full,
             code: None,
             bytes: b(&[1; 16]),
@@ -193,7 +188,7 @@ fn closing_a_channel_with_its_window_used_up_does_not_stall_the_session() {
     );
     accepted(
         &mut e,
-        Input::SendData {
+        Command::SendData {
             id: other,
             code: None,
             bytes: b(&[2; 32]),
@@ -215,7 +210,7 @@ fn the_largest_window_is_handled() {
     for round in 0..4u8 {
         accepted(
             &mut e,
-            Input::SendData {
+            Command::SendData {
                 id,
                 code: None,
                 bytes: b(&[round; 32]),
@@ -256,12 +251,15 @@ fn window_adjust_past_the_limit_does_not_wrap() {
 fn window_adjust_releases_blocked_output() {
     let mut e = connected();
     let id = channel(&mut e, 17, 0, 32);
-    let one = || Input::SendData {
+    let one = || Command::SendData {
         id,
         code: None,
         bytes: b(b"x"),
     };
-    assert!(matches!(step(&mut e, one()), Observation::Refused));
+    assert!(matches!(
+        e.take_above(e.now, one()),
+        Err(TakeError::Refused)
+    ));
     process(
         &mut e,
         Msg::ChannelWindowAdjust {
@@ -271,13 +269,16 @@ fn window_adjust_releases_blocked_output() {
     );
     accepted(
         &mut e,
-        Input::SendData {
+        Command::SendData {
             id,
             code: None,
             bytes: b(&[7; 10]),
         },
     );
-    assert!(matches!(step(&mut e, one()), Observation::Refused));
+    assert!(matches!(
+        e.take_above(e.now, one()),
+        Err(TakeError::Refused)
+    ));
     assert_eq!(data_to(&messages(&mut e), 17), [7; 10]);
     process(
         &mut e,
@@ -311,11 +312,11 @@ fn received_data_is_delivered_in_order() {
         sent.extend_from_slice(&chunk);
         let mut got = Vec::new();
         for _ in 0..4 {
-            accepted(&mut e, Input::Read { id, bytes: 5 });
+            accepted(&mut e, Command::Read { id, bytes: 5 });
             got.extend(delivered(&notices(&mut e), id));
         }
         assert_eq!(got, chunk);
-        accepted(&mut e, Input::GrantWindow { id, bytes: 20 });
+        accepted(&mut e, Command::GrantWindow { id, bytes: 20 });
         messages(&mut e);
     }
     assert_eq!(sent.len(), 60);
@@ -430,10 +431,10 @@ fn opens_past_the_channel_limit_fail_and_room_returns() {
             .any(|m| matches!(m, Msg::ChannelOpenFailure { recipient: 999, .. }))
     );
     assert!(!e.closed);
-    accepted(&mut e, Input::CloseChannel { id: ids[0] });
+    accepted(&mut e, Command::CloseChannel { id: ids[0] });
     messages(&mut e);
     process(&mut e, Msg::ChannelClose { recipient: ids[0] });
-    accepted(&mut e, Input::Retire { id: ids[0] });
+    accepted(&mut e, Command::Retire { id: ids[0] });
     notices(&mut e);
     messages(&mut e);
     channel(&mut e, 1000, 64, 32);
@@ -496,7 +497,7 @@ fn pty_dimensions_follow_the_rfc_precedence() {
             },
         );
         notices(&mut e);
-        accepted(&mut e, Input::AnswerRequest { id, accepted: true });
+        accepted(&mut e, Command::AnswerRequest { id, accepted: true });
         assert_eq!(terminal(&notices(&mut e)), Some(expected));
     }
 }
@@ -548,11 +549,11 @@ fn exit_signal_precedes_close() {
         },
     );
     notices(&mut e);
-    accepted(&mut e, Input::AnswerRequest { id, accepted: true });
+    accepted(&mut e, Command::AnswerRequest { id, accepted: true });
     messages(&mut e);
     accepted(
         &mut e,
-        Input::ProgramExit {
+        Command::ProgramExit {
             id,
             exit: ChanReq::ExitSignal {
                 label: b(b"TERM"),
@@ -562,7 +563,7 @@ fn exit_signal_precedes_close() {
             },
         },
     );
-    accepted(&mut e, Input::CloseAfterExit { id });
+    accepted(&mut e, Command::CloseAfterExit { id });
     let out = messages(&mut e);
     let signal = out.iter().position(|m| {
         matches!(m, Msg::ChannelRequest { recipient: 17, want_reply: false, request }
@@ -598,7 +599,7 @@ fn environment_variables_follow_the_allowed_list() {
             },
         );
         notices(&mut e);
-        accepted(&mut e, Input::AnswerRequest { id, accepted: true });
+        accepted(&mut e, Command::AnswerRequest { id, accepted: true });
         let out = messages(&mut e);
         let refused = out
             .iter()
@@ -617,10 +618,10 @@ fn client_close_reaches_the_application() {
     let mut e = connected();
     let id = channel(&mut e, 17, 64, 32);
     process(&mut e, Msg::ChannelEof { recipient: id });
-    accepted(&mut e, Input::DeliverEof { id });
+    accepted(&mut e, Command::DeliverEof { id });
     process(&mut e, Msg::ChannelClose { recipient: id });
     let out = messages(&mut e);
-    accepted(&mut e, Input::Retire { id });
+    accepted(&mut e, Command::Retire { id });
     let closes = out
         .iter()
         .filter(|m| matches!(m, Msg::ChannelClose { recipient: 17 }))
@@ -663,14 +664,17 @@ fn no_open_answer_between_the_server_kexinit_and_its_newkeys() {
             kind: Box::new(ChanType::Session),
         },
     );
-    e.step(Input::Process);
+    e.process_all();
     for n in notices(&mut e) {
         if let Notice::OpenRequested { id, .. } = n {
-            e.step(Input::AnswerOpen {
-                id,
-                accepted: true,
-                reason: 1,
-            });
+            let _ = e.take_above(
+                e.now,
+                Command::AnswerOpen {
+                    id,
+                    accepted: true,
+                    reason: 1,
+                },
+            );
         }
     }
     during.extend(messages(&mut e));

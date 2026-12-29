@@ -3,10 +3,11 @@
 //! drive the engine through identification, key exchange, authentication and
 //! channels. Each test file uses part of it.
 
+pub use fictionet_core::Time;
 pub use fictionet_engine_ssh::{
-    Accounts, AuthMethod, AuthRequest, Bytes, ChanReq, ChanType, Field, Forward, GlobalReq, Group,
-    HashAlg, Ident, Input, KexInit, Method, Msg, Negotiated, Notice, Observation, Settings, Ssh,
-    TerminalMode, TransportOutput, World, number,
+    Accounts, AuthMethod, AuthRequest, Below, Bytes, ChanReq, ChanType, Command, Field, Forward,
+    GlobalReq, Group, HashAlg, Ident, KexInit, Method, Msg, Negotiated, Notice, Settings, Ssh,
+    TakeError, TerminalMode, TransportOutput, World, number,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -407,11 +408,15 @@ pub fn settings() -> Settings {
 }
 
 pub type Engine = Ssh<Buf, TestWorld, Store>;
-pub type Obs = Observation<Buf, u64, Material>;
 pub type Out = TransportOutput<Buf, u64, Material>;
 
 pub fn engine() -> Engine {
+    engine_at(Time(0))
+}
+
+pub fn engine_at(now: Time) -> Engine {
     Ssh::new(
+        now,
         settings(),
         TestWorld {
             plans: vec![vec![Method::Password]],
@@ -427,17 +432,13 @@ pub fn engine() -> Engine {
     .expect("valid settings")
 }
 
-pub fn step(e: &mut Engine, input: Input<Buf, u64>) -> Obs {
-    e.step(input).expect("scenario step is enabled")
-}
-
-pub fn accepted(e: &mut Engine, input: Input<Buf, u64>) {
-    assert!(matches!(step(e, input), Observation::None));
+pub fn accepted(e: &mut Engine, command: Command<Buf, u64>) {
+    assert!(e.take_above(e.now, command).is_ok());
 }
 
 pub fn notices(e: &mut Engine) -> Vec<Notice<Buf>> {
     let mut result = Vec::new();
-    while let Observation::Notice(Some(n)) = step(e, Input::DrainNotice) {
+    while let Some(n) = e.give_above() {
         result.push(n);
     }
     result
@@ -446,16 +447,20 @@ pub fn notices(e: &mut Engine) -> Vec<Notice<Buf>> {
 pub fn flush(e: &mut Engine) -> Vec<Out> {
     let mut result = Vec::new();
     loop {
-        let sent = e.step(Input::FlushTransport).is_some() || e.step(Input::FlushService).is_some();
-        while let Observation::Transport(Some(out)) = step(e, Input::DrainTransport) {
+        // These scenarios schedule processing separately from sending.
+        let sent = (!e.transport_ready.is_empty() || !e.ready.is_empty()) && e.step(e.now);
+        while let Some(out) = e.give_below() {
             if let TransportOutput::Packet(p) = &out {
                 if !e.closed && e.unaccounted == Some(p.epoch) {
-                    accepted(
-                        e,
-                        Input::Transmitted {
-                            epoch: p.epoch,
-                            bytes: 64,
-                        },
+                    assert!(
+                        e.take_below(
+                            e.now,
+                            Below::Transmitted {
+                                epoch: p.epoch,
+                                bytes: 64
+                            }
+                        )
+                        .is_ok()
                     );
                 }
             }
@@ -478,18 +483,12 @@ pub fn messages(e: &mut Engine) -> Vec<Msg<Buf, u64>> {
 }
 
 pub fn receive(e: &mut Engine, message: Msg<Buf, u64>) {
-    accepted(
-        e,
-        Input::Receive {
-            message,
-            payload: b(b"payload"),
-        },
-    );
+    assert!(e.take_below(e.now, (message, b(b"payload"))).is_ok());
 }
 
 pub fn process(e: &mut Engine, message: Msg<Buf, u64>) {
     receive(e, message);
-    accepted(e, Input::Process);
+    assert_eq!(e.process_all(), 1);
 }
 
 pub fn identified() -> Engine {
@@ -500,14 +499,17 @@ pub fn identified() -> Engine {
 pub fn identified_offering(offered: KexInit<Buf>) -> Engine {
     let mut e = engine();
     e.world.offered = offered;
-    accepted(&mut e, Input::Identify);
-    accepted(
-        &mut e,
-        Input::PeerIdentification(Ident {
-            proto: b(b"2.0"),
-            software: b(b"client"),
-            comments: None,
-        }),
+    accepted(&mut e, Command::Identify);
+    assert!(
+        e.take_below(
+            e.now,
+            Below::PeerIdentification(Ident {
+                proto: b(b"2.0"),
+                software: b(b"client"),
+                comments: None,
+            })
+        )
+        .is_ok()
     );
     flush(&mut e);
     e
@@ -603,7 +605,7 @@ pub fn channel(e: &mut Engine, peer: u32, window: u32, max_packet: u32) -> u32 {
     let id = pending_open(e, peer, window, max_packet);
     accepted(
         e,
-        Input::AnswerOpen {
+        Command::AnswerOpen {
             id,
             accepted: true,
             reason: 1,

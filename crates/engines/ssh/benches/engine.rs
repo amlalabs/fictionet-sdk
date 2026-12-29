@@ -15,22 +15,23 @@
 //! - `send-<n>`: data sent, flushed, the packet drained and its transmitted
 //!   size reported. `n` is at most 32755: the peer's maximum packet is
 //!   32768 and a data message encodes in its length plus 13 octets.
+//!   Long sends include each rekey due after a gigabyte.
 //!
 //! Every step is checked: a refused command, a missing packet or notice, or
 //! a payload of the wrong length stops the run. `iterations` times `n` must
 //! fit in the 2^32 - 1 octet windows, which nothing grows.
 //!
-//! The world is a stand-in (no cryptography; the engine never calls the
-//! world on these paths except to measure a message against the payload
-//! limit). Buffers are shared ranges: a message's bytes are never copied.
+//! The world is a stand-in. It measures messages and handles the test
+//! exchanges. A message's bytes stay in shared ranges of a buffer.
 
+use fictionet_core::Time;
 use std::hint::black_box;
 use std::rc::Rc;
 
 use fictionet_engine_ssh::{
-    Accounts, AuthMethod, AuthRequest, Bytes, ChanReq, ChanType, Field, Forward, Group, HashAlg,
-    Ident, Input, KexInit, Method, Msg, Negotiated, Notice, Observation, Settings, Ssh,
-    TerminalMode, TransportOutput, World,
+    Accounts, AuthMethod, AuthRequest, Below, Bytes, ChanReq, ChanType, Command, Field, Forward,
+    Group, HashAlg, Ident, KexInit, Method, Msg, Negotiated, Notice, Settings, Ssh, TerminalMode,
+    TransportOutput, World,
 };
 
 #[derive(Clone)]
@@ -282,33 +283,20 @@ impl Accounts<Buf> for Store {
 
 type Engine = Ssh<Buf, Stand, Store>;
 
-fn go(e: &mut Engine, i: Input<Buf, u64>) -> Observation<Buf, u64, Rc<Negotiated<Buf>>> {
-    match e.step(i) {
-        Some(o) => o,
-        None => panic!("the engine refused a step the bench needs"),
-    }
-}
-
-/// A step the engine takes: anything but a refusal.
-fn taken(e: &mut Engine, i: Input<Buf, u64>) {
-    if let Observation::Refused = go(e, i) {
-        panic!("the engine refused a command the bench needs");
-    }
+fn taken(e: &mut Engine, command: Command<Buf, u64>) {
+    assert!(e.take_above(e.now, command).is_ok());
 }
 
 /// Reads one whole buffered segment of `size` octets on channel `id` and
 /// drains its data notice.
 fn drain_data(e: &mut Engine, id: u32, size: usize) {
-    assert!(matches!(
-        go(e, Input::Read { id, bytes: size }),
-        Observation::None
-    ));
-    match go(e, Input::DrainNotice) {
-        Observation::Notice(Some(Notice::Data {
+    taken(e, Command::Read { id, bytes: size });
+    match e.give_above() {
+        Some(Notice::Data {
             id: seen,
             code: None,
             bytes,
-        })) => {
+        }) => {
             assert_eq!(seen, id);
             assert_eq!(black_box(bytes).as_ref().len(), size);
         }
@@ -319,15 +307,18 @@ fn drain_data(e: &mut Engine, id: u32, size: usize) {
 /// Sends everything that may be sent, drains it and reports its size.
 fn flush(e: &mut Engine) {
     loop {
-        let did = e.step(Input::FlushTransport).is_some() || e.step(Input::FlushService).is_some();
-        while let Observation::Transport(Some(out)) = go(e, Input::DrainTransport) {
+        let did = e.step(e.now);
+        while let Some(out) = e.give_below() {
             if let TransportOutput::Packet(p) = out {
-                go(
-                    e,
-                    Input::Transmitted {
-                        epoch: p.epoch,
-                        bytes: 64,
-                    },
+                assert!(
+                    e.take_below(
+                        e.now,
+                        Below::Transmitted {
+                            epoch: p.epoch,
+                            bytes: 64,
+                        }
+                    )
+                    .is_ok()
                 );
             }
         }
@@ -338,55 +329,48 @@ fn flush(e: &mut Engine) {
 }
 
 fn receive(e: &mut Engine, message: Msg<Buf, u64>) {
-    go(
-        e,
-        Input::Receive {
-            message,
-            payload: b(b""),
-        },
-    );
-    go(e, Input::Process);
+    assert!(e.take_below(e.now, (message, b(b""))).is_ok());
+    assert!(e.step(e.now));
 }
 
 fn drain_notices(e: &mut Engine) {
-    while let Observation::Notice(Some(_)) = go(e, Input::DrainNotice) {}
+    while e.give_above().is_some() {}
+}
+
+/// The adapter and peer complete the initial exchange or a later rekey.
+fn exchange(e: &mut Engine) {
+    let epoch = e.send_epoch;
+    assert!(
+        e.take_below(e.now, (Msg::Kexinit(Box::new(offer())), b(b"")))
+            .is_ok()
+    );
+    flush(e);
+    assert!(
+        e.take_below(e.now, (Msg::KexdhInit { e: 5 }, b(b"")))
+            .is_ok()
+    );
+    flush(e);
+    assert!(e.take_below(e.now, (Msg::Newkeys, b(b""))).is_ok());
+    flush(e);
+    assert!(e.exchange.is_none());
+    assert_eq!(e.send_epoch, epoch + 1);
 }
 
 /// A logged-in connection with one open session channel: its number.
 fn setup(e: &mut Engine) -> u32 {
-    go(e, Input::Identify);
-    go(
-        e,
-        Input::PeerIdentification(Ident {
-            proto: b(b"2.0"),
-            software: b(b"client"),
-            comments: None,
-        }),
+    taken(e, Command::Identify);
+    assert!(
+        e.take_below(
+            e.now,
+            Below::PeerIdentification(Ident {
+                proto: b(b"2.0"),
+                software: b(b"client"),
+                comments: None,
+            })
+        )
+        .is_ok()
     );
-    go(
-        e,
-        Input::Receive {
-            message: Msg::Kexinit(Box::new(offer())),
-            payload: b(b""),
-        },
-    );
-    flush(e);
-    go(
-        e,
-        Input::Receive {
-            message: Msg::KexdhInit { e: 5 },
-            payload: b(b""),
-        },
-    );
-    flush(e);
-    go(
-        e,
-        Input::Receive {
-            message: Msg::Newkeys,
-            payload: b(b""),
-        },
-    );
-    flush(e);
+    exchange(e);
     receive(
         e,
         Msg::ServiceRequest {
@@ -413,14 +397,14 @@ fn setup(e: &mut Engine) -> u32 {
         },
     );
     let mut id = 0;
-    while let Observation::Notice(Some(n)) = go(e, Input::DrainNotice) {
+    while let Some(n) = e.give_above() {
         if let Notice::OpenRequested { id: opened, .. } = n {
             id = opened;
         }
     }
-    go(
+    taken(
         e,
-        Input::AnswerOpen {
+        Command::AnswerOpen {
             id,
             accepted: true,
             reason: 1,
@@ -437,7 +421,8 @@ fn sizes() {
     use std::mem::size_of;
     println!("Ssh: {}", size_of::<Ssh<Buf, Stand, Store>>());
     println!("Msg: {}", size_of::<Msg<Buf, u64>>());
-    println!("Input: {}", size_of::<Input<Buf, u64>>());
+    println!("Command: {}", size_of::<Command<Buf, u64>>());
+    println!("Below: {}", size_of::<Below<Buf, u64>>());
     println!("Notice: {}", size_of::<Notice<Buf>>());
     println!(
         "TransportOutput: {}",
@@ -507,7 +492,7 @@ fn main() {
     let stand = Stand {
         plans: vec![vec![Method::Password]],
     };
-    let mut e = Ssh::new(settings, stand, Store).expect("valid settings");
+    let mut e = Ssh::new(Time(0), settings, stand, Store).expect("valid settings");
     let id = setup(&mut e);
     // Both windows (ours and the peer's) start at 2^32 - 1 and nothing
     // grants more, so every message measured must fit in them: otherwise
@@ -519,22 +504,17 @@ fn main() {
     );
     let data = b(&vec![0x5a; size]);
     let arrive = |e: &mut Engine| {
-        taken(
-            e,
-            Input::Receive {
-                message: Msg::ChannelData {
-                    recipient: id,
-                    data: data.clone(),
-                },
-                payload: data.clone(),
-            },
-        );
+        let message = Msg::ChannelData {
+            recipient: id,
+            data: data.clone(),
+        };
+        assert!(e.take_below(e.now, (message, data.clone())).is_ok());
     };
     match kind {
         "receive" => {
             for _ in 0..iterations {
                 arrive(&mut e);
-                taken(&mut e, Input::Process);
+                assert!(e.step(e.now));
                 drain_data(&mut e, id, size);
             }
         }
@@ -560,15 +540,15 @@ fn main() {
             for _ in 0..iterations {
                 taken(
                     &mut e,
-                    Input::SendData {
+                    Command::SendData {
                         id,
                         code: None,
                         bytes: data.clone(),
                     },
                 );
-                taken(&mut e, Input::FlushService);
-                let p = match go(&mut e, Input::DrainTransport) {
-                    Observation::Transport(Some(TransportOutput::Packet(p))) => p,
+                assert!(e.step(e.now));
+                let p = match e.give_below() {
+                    Some(TransportOutput::Packet(p)) => p,
                     _ => panic!("expected one packet"),
                 };
                 match &p.message {
@@ -578,13 +558,19 @@ fn main() {
                     }
                     _ => panic!("expected the CHANNEL_DATA just sent"),
                 }
-                taken(
-                    &mut e,
-                    Input::Transmitted {
-                        epoch: p.epoch,
-                        bytes: size as u64 + 64,
-                    },
+                assert!(
+                    e.take_below(
+                        e.now,
+                        Below::Transmitted {
+                            epoch: p.epoch,
+                            bytes: size as u64 + 64,
+                        }
+                    )
+                    .is_ok()
                 );
+                if e.exchange.is_some() {
+                    exchange(&mut e);
+                }
             }
         }
         _ => panic!("unknown workload {kind}"),

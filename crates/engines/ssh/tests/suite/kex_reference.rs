@@ -48,7 +48,7 @@ fn sequences(out: &[Out]) -> Vec<(u8, u32)> {
 
 /// The sequence number the engine sends its next packet under.
 fn next_send_sequence(e: &mut Engine) -> u32 {
-    accepted(e, Input::SendGeneric(Msg::Ignore { data: b(b"") }));
+    accepted(e, Command::SendGeneric(Msg::Ignore { data: b(b"") }));
     let out = flush(e);
     let seq = sequences(&out);
     assert_eq!(seq.len(), 1, "one IGNORE is sent");
@@ -90,7 +90,7 @@ fn peer_rekey(e: &mut Engine, client: KexInit<Buf>) {
 /// Runs a whole exchange the server starts.
 fn local_rekey(e: &mut Engine, client: KexInit<Buf>) {
     let epochs = (e.send_epoch, e.receive_epoch);
-    accepted(e, Input::Rekey);
+    accepted(e, Command::Rekey);
     assert!(
         messages(e).iter().any(|m| matches!(m, Msg::Kexinit(_))),
         "the server sends its KEXINIT first"
@@ -141,7 +141,7 @@ fn strict_kex_refuses_other_messages_during_the_initial_exchange() {
         flush(&mut e);
         assert!(!e.closed);
         receive(&mut e, other());
-        e.step(Input::Process);
+        e.process_all();
         flush(&mut e);
         assert!(e.closed, "message {} ends the connection", other().number());
     }
@@ -430,7 +430,7 @@ fn ignore_around_the_first_kexinit_is_accepted_without_strict_kex() {
 fn connection_message_before_key_exchange_is_not_processed() {
     let mut e = identified();
     receive(&mut e, Msg::ChannelSuccess { recipient: 0 });
-    e.step(Input::Process);
+    e.process_all();
     let out = messages(&mut e);
     let answered = out
         .iter()
@@ -789,7 +789,7 @@ fn receiving_two_to_the_31_packets_starts_a_rekey() {
     let mut e = connected();
     e.receive_sequence = e.receive_sequence.wrapping_add(1 << 31);
     receive(&mut e, Msg::Ignore { data: b(b"") });
-    accepted(&mut e, Input::Tick { elapsed: 1 });
+    e.step(Time(e.now.0 + 1000));
     assert!(
         messages(&mut e)
             .iter()
@@ -805,18 +805,13 @@ fn receiving_two_to_the_31_packets_starts_a_rekey() {
 #[test]
 fn an_hour_on_one_set_of_keys_starts_a_rekey() {
     let mut e = connected();
-    accepted(
-        &mut e,
-        Input::Tick {
-            elapsed: 3_600_000 - 1,
-        },
-    );
+    e.step(Time(e.now.0 + (3_600_000 - 1) * 1000));
     assert!(
         !messages(&mut e)
             .iter()
             .any(|m| matches!(m, Msg::Kexinit(_)))
     );
-    accepted(&mut e, Input::Tick { elapsed: 1 });
+    e.step(Time(e.now.0 + 1000));
     assert!(
         messages(&mut e)
             .iter()
@@ -864,7 +859,7 @@ fn data_survives_repeated_rekeys_in_order() {
         let chunk = [round; 8];
         accepted(
             &mut e,
-            Input::SendData {
+            Command::SendData {
                 id,
                 code: None,
                 bytes: b(&chunk),
@@ -872,7 +867,7 @@ fn data_survives_repeated_rekeys_in_order() {
         );
         sent.extend_from_slice(&chunk);
         if round % 2 == 0 {
-            accepted(&mut e, Input::Rekey);
+            accepted(&mut e, Command::Rekey);
         }
         for m in messages(&mut e) {
             if let Msg::ChannelData {
@@ -909,7 +904,7 @@ fn data_survives_repeated_rekeys_in_order() {
                 data: b(&[round + 100; 4]),
             },
         );
-        accepted(&mut e, Input::Read { id, bytes: 4 });
+        accepted(&mut e, Command::Read { id, bytes: 4 });
         let received: Vec<u8> = notices(&mut e)
             .into_iter()
             .filter_map(|n| match n {
