@@ -1,8 +1,73 @@
 # What is proved
 
 The TCP/IP stack is written in Rust and translated to Lean 4, a language in
-which a computer checks every step of a proof. This page says what the proof
-covers, what it does not, what it rests on, and how to check it.
+which a computer checks every step of a proof. This page says what is
+proved, what is not, what the proofs rest on, and how to check them.
+
+## Part by part
+
+What the second column says:
+
+- **whole**: the theorems cover every run of the stack.
+- **by itself**: the theorems cover every run or every input of the part, against its
+  own rules. They are not joined to those of the stack.
+- **in part**: they cover only what the row names.
+- **checked**: no proof in Lean. [Kani](https://github.com/model-checking/kani)
+  tries every case, for some checks only up to a size, and
+  [Miri](https://github.com/rust-lang/miri) looks for misuse of memory while the
+  tests run.
+- **tested**: tests only.
+
+The parts from `charsets` to `x509` read and write packets and other data. Where such
+a part is proved by itself, what it reads and what it writes is what its RFC says.
+
+| Part | How far | What, and the theorem |
+|---|---|---|
+| [The stack](../crates/stack/): link, IP, UDP and TCP | whole | Everything it does follows its RFCs, and every call returns: [`programMeetsRfc`](../crates/stack/verification/proofs/StackProofs/Top/Accept/Final.lean), [`public_net_calls_return`](../crates/stack/verification/proofs/StackProofs/Top/Glue/PollReturnsWhole.lean). [More below](#the-final-theorem-in-everyday-words) |
+| [`fictionet-net`](../crates/net/), the calls of a program | in part | A new network is the one you asked for, or you get an error: [`new_network_is_as_asked`](../crates/net/verification/proofs/NetProofs/Top/NewNetwork.lean). The calls that open sockets, move data and set or read a socket pass on the stack's calls: [`native_runs_meet`](../crates/net/verification/proofs/NetProofs/Top/OpenCalls.lean), [`data_calls_are_the_stacks`](../crates/net/verification/proofs/NetProofs/Top/DataCalls.lean), [`socket_calls_are_the_stacks`](../crates/net/verification/proofs/NetProofs/Top/SocketCalls.lean). [What is missing](#what-it-does-not-cover) |
+| [`ConnectedUdp`](../crates/layers/udp/), a UDP type that `net` does not use | by itself | What it receives and sends follows the UDP RFCs: [`connected_receive_rfc`](../crates/layers/udp/verification/proofs/UdpLayer/Top/Connected/Receives.lean), [`connected_send_rfc`](../crates/layers/udp/verification/proofs/UdpLayer/Top/Connected/Sends.lean) |
+| [`fictionet-wire`](../crates/wire/), the simulated network | by itself | No packet is made up, and each one taken is delivered, dropped or held, once: [`translated_refines`](../crates/wire/verification/proofs/WireProofs/Top/Refines.lean) |
+| [`fictionet-router`](../crates/router/) | in part | Every call returns, and the router comes to rest: [`router_answers`](../crates/router/verification/RouterAcceptance.lean). Not proved: that packets go only where the routes and your rule send them; a router on borrowed slices, or with a function as its rule |
+| [DHCP engine](../crates/engines/dhcp/) | by itself | Every run of the client and of the server is one the RFCs allow: [`client_meets_rfc_rfc`](../crates/engines/dhcp/verification/proofs/DhcpEngine/Top/Client/Rfc.lean), [`server_meets_rfc_rfc`](../crates/engines/dhcp/verification/proofs/DhcpEngine/Top/Server/Rfc.lean) |
+| [HTTP/1.1 engine](../crates/engines/http1/) | by itself | Every run of a client or a server whose calls return is one RFC 9112 allows: [`http1_client_meets_rfc`](../crates/engines/http1/verification/proofs/Http1EngineRuns/Rfc.lean), [`http1_server_meets_rfc`](../crates/engines/http1/verification/proofs/Http1EngineRuns/Rfc.lean) |
+| [DNS engine](../crates/engines/dns/) | in part | Single steps, such as which reply belongs to a question and what happens to it: [`reply_lookup_rfc`](../crates/engines/dns/verification/proofs/DnsEngine/Lemmas/Resolver/ReplyLookup.lean), [`take_reply_rfc`](../crates/engines/dns/verification/proofs/DnsEngine/Step/TakeReply.lean). Not proved: a whole lookup, or a whole answer of the server |
+| [`charsets`](../crates/protocols/charsets/) | by itself | Which characters each ASN.1 string type allows: [`Repertoire.lean`](../crates/protocols/charsets/verification/proofs/CharsetsProofs/Top/Repertoire.lean) |
+| [`dhcp`](../crates/protocols/dhcp/) | by itself | [`decoder_rfc`](../crates/protocols/dhcp/verification/proofs/DhcpRfc.lean), [`encoder_rfc`](../crates/protocols/dhcp/verification/proofs/DhcpRfc.lean) |
+| [`dns`](../crates/protocols/dns/) | by itself | [`read_message_rfc`](../crates/protocols/dns/verification/proofs/DnsMessage.lean), [`emitter_rfc`](../crates/protocols/dns/verification/proofs/DnsEncoder.lean) |
+| [`domain-names`](../crates/protocols/domain-names/) | by itself | [`conforms_rfc`](../crates/protocols/domain-names/verification/proofs/DomainNamesProofs/Top/Rfc.lean) |
+| [`hpack`](../crates/protocols/hpack/) | by itself | [`decoder_rfc`](../crates/protocols/hpack/verification/proofs/HpackProofs/Top/Top.lean), [`encoder_rfc`](../crates/protocols/hpack/verification/proofs/HpackProofs/Top/EncoderRfc.lean) |
+| [`http2`](../crates/protocols/http2/) | by itself | [`frame_reader_rfc`](../crates/protocols/http2/verification/proofs/Http2Proofs/Top/Top.lean), [`frame_emitter_rfc`](../crates/protocols/http2/verification/proofs/Http2Proofs/Top/Top.lean) |
+| [`http3`](../crates/protocols/http3/) | by itself | [`frames_rfc`](../crates/protocols/http3/verification/proofs/Http3Proofs/Top/FramesRfc.lean), [`frame_emit_sound`](../crates/protocols/http3/verification/proofs/Http3Proofs/Top/FrameEmitSound.lean) |
+| [`huffman`](../crates/protocols/huffman/) | by itself | [`decode_into_rfc`](../crates/protocols/huffman/verification/proofs/HuffmanProofs/Top/Top.lean), [`encode_rfc`](../crates/protocols/huffman/verification/proofs/HuffmanProofs/Top/Top.lean) |
+| [`ip`](../crates/protocols/ip/) | by itself | IPv4, IPv6 and ICMP: [`ipv4_datagram_decode`](../crates/protocols/ip/verification/proofs/Ipv4Decode.lean), [`ipv4_encoder_contract`](../crates/protocols/ip/verification/proofs/Ipv4EncodeComplete.lean), [`ipv6_datagram_decode`](../crates/protocols/ip/verification/proofs/Ipv6Valid.lean), [`ipv6_encoder_contract`](../crates/protocols/ip/verification/proofs/Ipv6Encoder.lean), [`icmp4_message_decode`](../crates/protocols/ip/verification/proofs/IcmpMessage.lean), [`icmp4_encoder_contract`](../crates/protocols/ip/verification/proofs/IcmpEncoder.lean) |
+| [`json`](../crates/protocols/json/) | by itself | [`decode_ijson`](../crates/protocols/json/verification/proofs/JsonProofs/Top/JsonRfc.lean), [`decode_complete`](../crates/protocols/json/verification/proofs/JsonProofs/Top/JsonRfc.lean), [`encode_decode_roundtrip`](../crates/protocols/json/verification/proofs/JsonProofs/Lemmas/DocumentRoundtrip.lean) |
+| [`link`](../crates/protocols/link/) | by itself | Ethernet, ARP and Neighbor Discovery: [`eth_decode_rfc`](../crates/protocols/link/verification/proofs/LinkRfc.lean), [`eth_encode_rfc`](../crates/protocols/link/verification/proofs/LinkRfc.lean), [`arp_decode_rfc`](../crates/protocols/link/verification/proofs/LinkRfc.lean), [`nd_receive_rfc`](../crates/protocols/link/verification/proofs/LinkRfc.lean), [`nd_put_message_rfc`](../crates/protocols/link/verification/proofs/LinkRfc.lean) |
+| [`modbus`](../crates/protocols/modbus/) | by itself | [`frame_stream_rfc`](../crates/protocols/modbus/verification/proofs/ModbusProofs/Top/Rfc.lean), [`encode_adu_rfc`](../crates/protocols/modbus/verification/proofs/ModbusProofs/Top/Rfc.lean), and one for each kind of request |
+| [`mptcp`](../crates/protocols/mptcp/) | by itself | [`decode_rfc`](../crates/protocols/mptcp/verification/proofs/MptcpProofs/Top/Rfc.lean), [`encode_rfc`](../crates/protocols/mptcp/verification/proofs/MptcpProofs/Top/Rfc.lean) |
+| [`prefix-int`](../crates/protocols/prefix-int/) | by itself | [`decode_rfc`](../crates/protocols/prefix-int/verification/proofs/PrefixIntProofs/Lemmas/Top.lean), [`encode_rfc`](../crates/protocols/prefix-int/verification/proofs/PrefixIntProofs/Lemmas/Top.lean) |
+| [`tcp`](../crates/protocols/tcp/) | by itself | [`decode_rfc`](../crates/protocols/tcp/verification/proofs/TcpSegment.lean), [`encode_rfc`](../crates/protocols/tcp/verification/proofs/TcpSegment.lean) |
+| [`udp`](../crates/protocols/udp/) | by itself | [`read_rfc`](../crates/protocols/udp/verification/proofs/UdpDatagram.lean), [`write_rfc`](../crates/protocols/udp/verification/proofs/UdpDatagram.lean) |
+| [`asn1`](../crates/protocols/asn1/) | in part | Headers and simple values: [`header_encode_rfc`](../crates/protocols/asn1/verification/proofs/Asn1Proofs/Top/Encode.lean), [`contents_decode_rfc`](../crates/protocols/asn1/verification/proofs/Asn1Proofs/Lemmas/Prim.lean). Not proved: values inside values |
+| [`http1`](../crates/protocols/http1/) | in part | Reading: [`server_request_rfc`](../crates/protocols/http1/verification/proofs/Http1DecoderRequestRfc.lean), [`client_response_rfc_of`](../crates/protocols/http1/verification/proofs/Http1DecoderResponseRfc.lean). Writing, its lines and bodies: [`send_body_encode`](../crates/protocols/http1/verification/proofs/Http1RfcSendFull.lean). Not proved: that it writes no field that a sender may not send |
+| [`httpsig`](../crates/protocols/httpsig/) | in part | Structured fields: [`field_rfc`](../crates/protocols/httpsig/verification/proofs/HttpsigProofs/Top/FieldRfc.lean). Not proved: reading `Signature-Input`, or the text that is signed |
+| [`jose`](../crates/protocols/jose/) | in part | A token it accepts is valid, if the Ed25519 check you give it is right: [`verify_jws_rfc`](../crates/protocols/jose/verification/proofs/JoseProofs/Top/PublicRfc.lean), [`verify_jwt_rfc`](../crates/protocols/jose/verification/proofs/JoseProofs/Top/PublicRfc.lean). Not proved: that it accepts every valid one |
+| [`keys`](../crates/protocols/keys/) | in part | Which private keys it accepts, once the DER is read: [`one_asymmetric_key_rfc`](../crates/protocols/keys/verification/proofs/KeysProofs/Top/Parse.lean), [`ec_private_key_rfc`](../crates/protocols/keys/verification/proofs/KeysProofs/Top/Parse.lean). Not proved: writing them |
+| [`qpack`](../crates/protocols/qpack/) | in part | [`decoder_rfc`](../crates/protocols/qpack/verification/proofs/QpackProofs/Lemmas/Top.lean), [`section_octets_rfc`](../crates/protocols/qpack/verification/proofs/QpackProofs/Top/Emitters.lean). Not proved: going on with a section that had to wait |
+| [`quic`](../crates/protocols/quic/) | in part | Frames, packets and transport parameters: [`frame_read_rfc`](../crates/protocols/quic/verification/proofs/QuicProofs/Top/FrameRfc.lean), [`frame_write_rfc`](../crates/protocols/quic/verification/proofs/QuicProofs/Top/FrameWriteRfc.lean), [`packet_read_rfc`](../crates/protocols/quic/verification/proofs/QuicProofs/Top/PacketRfc.lean). Not proved: `Route`, and the smoothed round-trip time |
+| [`ssh`](../crates/protocols/ssh/) | in part | Packets and transport messages: [`open_rfc`](../crates/protocols/ssh/verification/proofs/SshProofs/Top/Rfc.lean), [`seal_rfc`](../crates/protocols/ssh/verification/proofs/SshProofs/Top/Rfc.lean), [`message_parse_rfc`](../crates/protocols/ssh/verification/proofs/SshProofs/Lemmas/RfcMessages.lean). Not proved: reading login messages, and the messages of the key exchange |
+| [`tls`](../crates/protocols/tls/) | in part | Reading the records and messages of TLS 1.3: [`plaintext_decode`](../crates/protocols/tls/verification/acceptance/ProtoTlsAcceptanceRecords.lean), [`clientHello_decode`](../crates/protocols/tls/verification/acceptance/ProtoTlsAcceptanceBodies.lean). Not proved: writing message bodies, and TLS 1.2 |
+| [`x509`](../crates/protocols/x509/) | in part | Tags, names and PEM labels: [`certificate_tag_rfc`](../crates/protocols/x509/verification/proofs/X509Proofs/Lemmas/Codec.lean). Not proved: that a certificate is read right |
+| [`streams`](../crates/interfaces/streams/), one stream of many as a byte stream | in part | The adapter `Over` passes on what it is given, once and in order: [`up_run`, `down_run`](../crates/interfaces/streams/verification/proofs/StreamsProofs/Top/Over.lean) |
+| [`fictionet-kdf`](../crates/base/crypto/kdf/), key derivation | by itself | Each function is the one of its RFC, if the hash is right: [`translated_obligations`](../crates/base/crypto/kdf/verification/proofs/KdfProofs/Top/Obligations.lean), [`translatedSchedule_obligations`](../crates/base/crypto/kdf/verification/proofs/KdfProofs/Top/Obligations.lean) |
+| [`fictionet-codec`](../crates/base/codec/) and [`fictionet-core`](../crates/base/core/) | in part | The Internet checksum, numbers and timers: [`internet_calls_rfc`](../crates/base/codec/verification/proofs/CodecRfc/Checksum.lean), [`uint_read_be_rfc`](../crates/base/codec/verification/proofs/CodecRfc/Numbers.lean), [`timers_refines`](../crates/base/core/verification/proofs/Timers.lean) |
+| [`fictionet-block`](../crates/base/block/), the memory of a network | checked | Kani and Miri. [The memory of a network](#the-memory-of-a-network) has the list |
+| [The C API](../crates/fictionet-c/) | checked | Its allocator by Kani; its calls by tests, also under Miri |
+| [TLS adapter](../crates/tls-rustls/), over rustls; [ciphers and hashes](../crates/base/crypto/), over RustCrypto | tested | No proof |
+| The engines for [HTTP/2](../crates/engines/http2/), [HTTP/3](../crates/engines/http3/), [Modbus](../crates/engines/modbus/), [Multipath TCP](../crates/engines/mptcp/) and [SSH](../crates/engines/ssh/) | tested | No proof |
+
+Not in the table: `pz` and the other `interfaces`, whose lemmas the proofs above use;
+`simd`, which is [trusted](#what-it-rests-on); `fictionet`, which gives the crates one
+name; and the example in `web-apps`, which has tests only.
 
 ## The final theorem, in everyday words
 
@@ -27,8 +92,7 @@ The theorem is `StackAccept.programMeetsRfc` in
 [Final.lean](../crates/stack/verification/proofs/StackProofs/Top/Accept/Final.lean).
 What it says, `ProgramMeetsRfc`, is in
 [WholeStack.lean](../crates/stack/verification/proofs/StackProofs/Acceptance/WholeStack.lean),
-whose first pages explain each part. Files named `Wrong*.lean` beside it have
-broken stacks, and proofs that the statement refuses them.
+whose first pages explain each part.
 
 A second theorem, `public_net_calls_return` in
 [PollReturnsWhole.lean](../crates/stack/verification/proofs/StackProofs/Top/Glue/PollReturnsWhole.lean),
@@ -66,20 +130,18 @@ checks the logs we wrote from that run, not the run itself.
 
 ## What it does not cover
 
-**Other code.** The router, TLS, the other protocols, the C API, your device and
-your program. Many of the protocol crates and the DHCP, DNS and HTTP/1 engines
-have proofs of their own. `ConnectedUdp`, a public type of the UDP crate that the
-stack does not use, has none.
+**Your device and your program.** The theorems hold for any program, and for
+any device whose functions return. They do not say that yours are right.
 
 **The calls of `fictionet::net`.** The theorem is about the calls of the `stack`
-crate, which these pass on. That they do is proved, in
-[`NetProofs`](../crates/net/verification/proofs/NetProofs/), for the calls that open,
-use and close sockets. For the polls and the calls on addresses, routes and groups
-it is stated, and not yet proved as a whole. Nor is it proved that the free socket
-which a refused `listen` or `connect` took is clean again. `phy::Loopback` and the
-calls that take a closure to write (`send_with`) are not translated, so nothing is
-proved of them. For the calls that make a network, see
-[heap or memory of your own](#heap-or-memory-of-your-own).
+crate, which these pass on. Three things are not proved of them:
+
+- `poll`, and the calls on addresses, routes and groups. What they must do is
+  [stated](../crates/net/verification/proofs/NetProofs/Acceptance/NetworkCalls.lean),
+  and there is no proof of the whole statement yet.
+- That the free socket which a refused `listen` or `connect` took is clean again.
+- `phy::Loopback`, and the calls that take a closure to write, such as `send_with`.
+  They are not translated.
 
 **What the statement leaves open.**
 [WholeStack.lean](../crates/stack/verification/proofs/StackProofs/Acceptance/WholeStack.lean)
@@ -106,20 +168,31 @@ make a network, and one setup inside:
 
 ## What it rests on
 
-- [Charon](https://github.com/AeneasVerif/charon) and
-  [Aeneas](https://github.com/AeneasVerif/aeneas) translate the Rust correctly.
-- Lean is correct. The proof uses only Lean's three standard axioms:
-  `propext`, `Classical.choice` and `Quot.sound`. The translated UDP and IP code
-  declares four more, for comparing pairs, `mem::take` and `Option::default`, and
-  the theorem uses none of them.
-- Aeneas's model of the Rust standard library is right about arrays, slices and
-  `Vec`.
-- The memory of a network does what the proofs assume of it, on an allocator that
-  keeps its contract or in octets you lend. The [next
-  section](#the-memory-of-a-network) says what is
-  assumed, and what checks it.
-- The rules in Lean say what the RFCs say. People have to judge that, and
-  [the RFC rules](#the-rfc-rules-and-where-we-depart) is for them.
+If one of these is wrong, a theorem can be true and the program still fail:
+
+- **The translation.** [Charon](https://github.com/AeneasVerif/charon) and
+  [Aeneas](https://github.com/AeneasVerif/aeneas) translate the Rust correctly, and
+  Aeneas's model of the Rust standard library is right about arrays, slices and
+  `Vec`. They translate the code as it is built for x86-64. On aarch64 the Internet
+  checksum adds in another way, which has a proof of its own, `sum_le_widened_spec`.
+  For `fictionet-net` we wrote by hand what Rust does when a program reads or writes
+  through a reference
+  ([References.lean](../crates/net/verification/proofs/NetProofs/Lemmas/Calls/References.lean)).
+- **The compiler and the machine.** rustc and LLVM turn the Rust into machine code
+  that does the same, and the processor runs it as its manual says.
+- **Lean.** It accepts no wrong proof. The theorems use only its three standard
+  axioms: `propext`, `Classical.choice` and `Quot.sound`.
+- **The memory of a network** does what the proofs assume of it. The [next
+  section](#the-memory-of-a-network) says what is assumed, and what checks it.
+- **Vector instructions.** `json`, `jose` on top of it, and the checksum
+  `internet_simd` use them. The stack does not. The proofs see plain Rust in their place. Tests compare the
+  two, and [TRUSTED.md](../crates/base/simd/TRUSTED.md) lists each instruction and
+  the machines the tests ran on.
+- **The rules.** What we wrote in Lean says what the RFCs say. People have to judge
+  that, and two things help. `cargo xtask rfc-quotes` checks that each quote
+  of an RFC beside a rule is in that RFC, but not that the rule means the same. Files named
+  `Wrong*.lean` have broken programs, and proofs that a statement refuses them. That
+  shows that it asks for something, but not that it refuses every broken program.
 
 ## The memory of a network
 
@@ -156,8 +229,7 @@ When the stack refuses the memory it was given (`BuildError::ArenasRefused`,
 more sockets than it can number), Rust drops that memory. A test shows that it goes
 back, not a proof.
 
-[Kani](https://github.com/model-checking/kani) tries every answer an allocator may
-give. The proofs named `in_any_length`, `too_large_a_layout_is_refused` and
+Kani tries every answer an allocator may give. The proofs named `in_any_length`, `too_large_a_layout_is_refused` and
 `a_block_goes_back_as_it_came` hold for every length. `octets_stay_in_order` and
 `each_value_is_dropped_once` go up to 3 values, and
 `a_changed_block_keeps_its_octets` up to 8 octets: they say nothing of longer
@@ -175,8 +247,7 @@ cargo +nightly miri test -p fictionet-c --test main -- --skip c::
 ## The RFC rules, and where we depart
 
 The rules are in [`rfc/`](../rfc/), one folder for each protocol. They quote the
-RFC beside each rule; the RFC texts are in `rfc/texts/`, and
-`cargo xtask rfc-quotes` checks every quote against them. Where the stack does
+RFC beside each rule, and the RFC texts are in `rfc/texts/`. Where the stack does
 something else than the RFC says, or picks one of several readings, a file lists
 it with the reason:
 [TCP](../rfc/tcp/DEVIATIONS.md), [IP](../rfc/ip/DEVIATIONS.md) and
@@ -195,14 +266,15 @@ Each crate that is proved has its translation in `verification/generated/`,
 written by `cargo xtask aeneas`. `cargo xtask aeneas --check` translates again
 and compares. The proofs beside it are about that translation.
 
-The final theorem is built from one theorem for each layer:
+Each layer of the stack has a theorem of its own, and the proof of the final
+theorem joins the layers:
 
-| Layer | Theorem | File |
-|---|---|---|
-| TCP | `TcpTop.tcp_meets_rfc` | `crates/layers/tcp/verification/proofs/TcpLayer/Top/Calls/MeetsRfc.lean` |
-| UDP | `udp_meets_rfc` | `crates/layers/udp/verification/proofs/UdpLayer/Top/CallForm.lean` |
-| IP | `ip_meets_rfc` | `crates/layers/ip/verification/proofs/IpLayer/Top/Rfc/Reasm6Delivers.lean` |
-| Link | `link_meets_rfc` | `crates/layers/link/verification/proofs/LinkLayer/Top/Nd/Bridge.lean` |
+| Layer | Theorem |
+|---|---|
+| TCP | [`TcpTop.tcp_meets_rfc`](../crates/layers/tcp/verification/proofs/TcpLayer/Top/Calls/MeetsRfc.lean) |
+| UDP | [`UdpLayerTop.udp_meets_rfc`](../crates/layers/udp/verification/proofs/UdpLayer/Top/CallForm.lean) |
+| IP | [`IpLayerTop.ip_meets_rfc`](../crates/layers/ip/verification/proofs/IpLayer/Top/Rfc/Reasm6Delivers.lean) |
+| Link | [`LinkLayerTop.owned_link_meets_rfc`](../crates/layers/link/verification/proofs/LinkLayer/Top/MeetsRfc.lean) |
 
 To change a proof, read [writing-proofs.md](writing-proofs.md).
 
@@ -220,7 +292,7 @@ lake build +StackProofs.Top.Accept.Final
 ```
 
 The last command checks the final theorem and all it uses, and prints the axioms
-it rests on. It is a large build, for a machine with many cores.
+it rests on.
 
 `lake build` checks every proof in the repository, and `lake build layerTcp` (or
 `layerIp`, `layerUdp`, `layerLink`) one layer.
