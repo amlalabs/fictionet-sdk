@@ -52,9 +52,6 @@ structure ReadsThroughMeet (reads : ReadsThrough) : Prop where
   tcpOptions : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream),
     reads.stream p (fictionet_net.net.view.Tcp.options p.tcp) n stream =
       showing (sockets.tcp.TcpSockets.options p.tcp n.sockets.tcp stream.h) (·, n)
-  fillBuf : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream),
-    reads.stream p (fictionet_net.net.view.Tcp.fill_buf p.tcp) n stream =
-      showing (sockets.tcp_data.TcpSockets.readable p.tcp n.sockets.tcp stream.h) (·, n)
   tcpPeek : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream) (max : Usize),
     reads.stream p (fun table view => fictionet_net.net.view.Tcp.peek p.tcp table view max) n stream =
       showing (sockets.tcp_data.TcpSockets.peek p.tcp n.sockets.tcp stream.h max) (·, n)

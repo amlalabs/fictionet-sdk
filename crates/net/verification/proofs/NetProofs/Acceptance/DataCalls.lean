@@ -46,7 +46,6 @@ abbrev Names (T : Type) := core.convert.Into T UdpMetadata
 /-- The calls. The network is the one after the call; of `tcpReserve` and `udpReserve`, the one after
 the program left octets in the room. -/
 structure DataCalls where
-  fillBuf : ∀ p : PublicProfile, NetOf p → TcpStream → Result (SocketAnswer (Slice U8) RecvError)
   tcpPeek : ∀ p : PublicProfile, NetOf p → TcpStream → Usize → Result (SocketAnswer (Slice U8) RecvError)
   tcpPeekSlice : ∀ p : PublicProfile, NetOf p → TcpStream → Slice U8 → Result (SocketAnswer Usize RecvError × NetOf p × Slice U8)
   consume : ∀ p : PublicProfile, NetOf p → TcpStream → Usize → Result (SocketAnswer Unit RecvError × NetOf p)
@@ -82,9 +81,6 @@ def leftIn {E : Type} : core.result.Result (Slice U8) E → Slice U8 → core.re
 
 /-- The ones that run. -/
 def nativeData : DataCalls where
-  fillBuf p n stream := do
-    let view ← fictionet_net.net.Net.tcp p.tcp p.udp p.link.mem n stream
-    fictionet_net.net.view.Tcp.fill_buf p.tcp (sharedRef _) view
   tcpPeek p n stream max := do
     let view ← fictionet_net.net.Net.tcp p.tcp p.udp p.link.mem n stream
     fictionet_net.net.view.Tcp.peek p.tcp (sharedRef _) view max
@@ -160,8 +156,6 @@ def everyHost (port : U16) : sockets.udp.UdpTo where
 
 /-- The TCP calls. -/
 structure StreamMeets (calls : DataCalls) : Prop where
-  fillBuf : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream), calls.fillBuf p n stream =
-    sockets.tcp_data.TcpSockets.readable p.tcp n.sockets.tcp stream.h
   peek : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream) (max : Usize), calls.tcpPeek p n stream max =
     sockets.tcp_data.TcpSockets.peek p.tcp n.sockets.tcp stream.h max
   peekSlice : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream) (out : Slice U8),
@@ -178,7 +172,7 @@ structure StreamMeets (calls : DataCalls) : Prop where
   /-- The closure says how many it took. When that is more than it was lent, nothing is taken. -/
   recvWith : ∀ (p : PublicProfile) {F R : Type} (call : core.ops.function.FnOnce F (Slice U8) (Usize × R)) (n : NetOf p)
     (stream : TcpStream) (read : F), calls.recvWith p call n stream read = do
-      let ready ← sockets.tcp_data.TcpSockets.readable p.tcp n.sockets.tcp stream.h
+      let ready ← sockets.tcp_data.TcpSockets.peek p.tcp n.sockets.tcp stream.h core.num.Usize.MAX
       match ready with
       | .Err e => ok (.Err e, n)
       | .Ok octets => do

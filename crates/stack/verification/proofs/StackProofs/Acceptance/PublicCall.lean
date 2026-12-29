@@ -226,10 +226,6 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
     (answer : core.result.Result sockets.tcp.TcpOptions sockets.InvalidHandle)
       (ran : sockets.tcp.TcpSockets.options p.tcp before.sockets.tcp handle = ok answer) :
       PublicCall p before before
-  | tcpReadable (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (answer : core.result.Result
-    (Slice U8) sockets.tcp.RecvError)
-      (ran : sockets.tcp_data.TcpSockets.readable p.tcp before.sockets.tcp handle = ok answer) :
-      PublicCall p before before
   | tcpPeek (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (max : Usize) (answer : core.result.Result
     (Slice U8) sockets.tcp.RecvError)
       (ran : sockets.tcp_data.TcpSockets.peek p.tcp before.sockets.tcp handle max = ok answer) :

@@ -164,10 +164,10 @@ def TellsTcp (o : Offsets) (s : Settings) (r : Records) (step : Step) (calls : L
       ∀ nm, g.nm h = some nm → RunsWith (userCalls r.tcpEvents) nm asked
   | .tcpOptions h asked (.Err e) => calls = [] ∧ g' = g ∧
       (match e with | .InvalidHandle => h ∉ g.tcps | .InvalidOption => asked.hop_limit = some 0#u8)
-  -- It takes all the octets, or as many as fill the buffer.
+  -- It takes all the octets, or some, as many as fill the buffer.
   | .tcpSend h data (.Ok n) => g.over h = none ∧ n.val ≤ data.length ∧
       g' = { g with room := put g.room h [], gave := put g.gave h (g.gave h ++ data.take n.val) } ∧
-      (n.val = data.length ∨ BufferFull o s r g h) ∧ ∃ nm, g.nm h = some nm ∧ SendsOf calls nm (data.take n.val)
+      (n.val = data.length ∨ 0 < n.val ∧ BufferFull o s r g h) ∧ ∃ nm, g.nm h = some nm ∧ SendsOf calls nm (data.take n.val)
   | .tcpSend h _ (.Err e) => Refusals calls ∧ g' = { g with room := put g.room h [] } ∧ SendRefused o s r g h none e
   | .tcpRoom h (.Ok written) => calls = [] ∧ g.over h = none ∧ written ≠ [] ∧ (∃ nm, g.nm h = some nm ∧
       ConnectionNow o s r nm fun _ log => takesData log) ∧ g' = { g with room := put g.room h written }
@@ -177,12 +177,12 @@ def TellsTcp (o : Offsets) (s : Settings) (r : Records) (step : Step) (calls : L
       (count.val = 0 ∧ calls = [] ∨ g.over h = none ∧ ∃ nm, g.nm h = some nm ∧ SendsOf calls nm ((g.room h).take count.val))
   | .tcpWritten h count (.Err e) => Refusals calls ∧ g' = { g with room := put g.room h [] } ∧
       SendRefused o s r g h (some count) e
-  -- No octets are shown only when none wait, or none was asked for.
+  -- No octets are given only when some wait and none was asked for.
   | .tcpShown h most (.Ok octets) => calls = [] ∧ octets.length ≤ most ∧ ∃ nm, g.nm h = some nm ∧ Agree octets (g.shown h) ∧
-      (if octets = [] then most = 0 ∨ NoneYet o s r g h nm else Receivable o s r nm octets) ∧
+      (if octets = [] then most = 0 ∧ ¬ NoneWaits o s r nm else Receivable o s r nm octets) ∧
       g' = { g with shown := put g.shown h (if octets.length ≤ (g.shown h).length then g.shown h else octets) }
   | .tcpTaken h most (.Ok octets) => octets.length ≤ most ∧ ∃ nm, g.nm h = some nm ∧ Agree octets (g.shown h) ∧
-      ReceivesOf calls nm octets ∧ (octets = [] → most = 0 ∨ NoneYet o s r g h nm) ∧
+      ReceivesOf calls nm octets ∧ (octets = [] → most = 0 ∧ ¬ NoneWaits o s r nm) ∧
       g' = { g with shown := put g.shown h ((g.shown h).drop octets.length) }
   | .tcpConsume h count (.Ok ()) => ∃ nm octets, g.nm h = some nm ∧ octets.length = count.val ∧
       Agree octets (g.shown h) ∧ ReceivesOf calls nm octets ∧

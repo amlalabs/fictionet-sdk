@@ -182,7 +182,6 @@ def shownBy {p : PublicProfile} {before after : p.State} : PublicCall p before a
   | .tcpSendSlice handle _ data answer _ _ => .tcpSend handle data.val answer
   | .tcpSendRoom handle _ answer _ written _ _ => .tcpRoom handle (octetsLent (loanReturned answer written))
   | .tcpSendWritten handle _ count answer _ _ => .tcpWritten handle count answer
-  | .tcpReadable handle _ answer _ => .tcpShown handle Usize.max (octetsLent answer)
   | .tcpPeek handle _ most answer _ => .tcpShown handle most.val (octetsLent answer)
   | .tcpPeekSlice handle _ out answer _ filled _ => .tcpShown handle out.length (octetsRead answer filled)
   | .tcpRecvSlice handle _ out answer _ filled _ => .tcpTaken handle out.length (octetsRead answer filled)
