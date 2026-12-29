@@ -3,7 +3,7 @@ import TcpLayer.Lemmas.PureAck.Readback
 import TcpLayer.Lemmas.PureAck.RtoRange
 import TcpLayer.Lemmas.PureAck.Reachable
 import TcpLayer.Top.Join.CloseReportPull
-import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Effect.Tcp.ArriveReady
 import TcpLayer.Top.Join.PureAckArrivesParts
 
 /-! # An ACK that arrives at TCP: what the connection is after it
@@ -182,8 +182,10 @@ theorem tcp_pure_ack_arrives (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow}
   have ready : ReadyForAck b (TcpLayerStepClock.effNow h now) :=
     ⟨state, quiet.stamps, quiet.early, quiet.idle, quiet.keepAlive, sending, quiet.timers, quiet.notFar⟩
   obtain ⟨put, borrow⟩ := borrow_of_row laws row
+  obtain ⟨_, _, _, _, decodes, -, -, flagged, -⟩ := segment.segment
   obtain ⟨syns, arrive⟩ := arrive_of_take (mem := mem) (h := h) (now := now) (protocol := protocol)
     carried.ends carried.delivery carried.single carried.noCe carried.octets
+    decodes (by rw [flagged])
   obtain ⟨_, _, _, seqWire, _, _, _, _, _, _, _, _, at_, _⟩ := segment.segment
   obtain ⟨a, steps, taken⟩ := row_steps laws quiet.sound ready at_ segment.opened segment.new
   obtain ⟨rows, flows, run, same⟩ := host_takes_steps laws (mtu := h.device_mtu) (syns := syns)

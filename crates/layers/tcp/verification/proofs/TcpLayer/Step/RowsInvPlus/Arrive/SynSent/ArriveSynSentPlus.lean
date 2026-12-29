@@ -26,7 +26,7 @@ import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
 import TcpLayer.Lemmas.Data.PhaseSelect.Plus
 import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Arrive.CrossingHostReads
@@ -229,8 +229,8 @@ theorem arrive_synSent_due_sent_plus_obl
   have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
   have hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce (effNow s now) deviceMtu = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) :=
-    fun r final htg => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem s final now proto dg
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final) :=
+    fun r final htg => TcpLayerTopCloseArriveUntaken.arrive_ready_of_take_with_mtu mem s final now proto dg
       haddr hnet hbytes hsy ceRead (hroute r final htg) hunicast
   let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   obtain ⟨cs, reads, rowsPlus, nb, due⟩ := H.witness

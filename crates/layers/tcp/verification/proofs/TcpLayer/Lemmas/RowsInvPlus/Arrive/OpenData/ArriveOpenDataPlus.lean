@@ -75,7 +75,7 @@ import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Data.Tick.OutputTickSpec
 import TcpLayer.Lemmas.Dispatch.AcceptSynZero
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ArriveTransportUntakenWith
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ReplaceListenRowNowRel
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
@@ -103,6 +103,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.ClassifyGeneralPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.FinishOpenDueUntakenPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.RecordsPreservedArriveOfLeaves
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ReplaceListenRowNowWith
+import TcpLayer.Lemmas.RowsInvPlus.Host.TickEnds
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.RowsInvPlus.Steps
 import TcpLayer.Lemmas.Scoreboard
@@ -161,7 +162,8 @@ open TcpLayerTopDataArriveQuiet (effNow_route_eq fin_bit_u8_false_of_nat flags_f
 open TcpLayerTopDataArriveQuietInputs (DataQuietGoPlusStep sackUsed_ce_back recordsInv_of_now_bump
   tcpTopInvPlus_of_obsEq tcpTopInvPlus_clock_step)
 open TcpLayerTopCloseArriveCommon
-open TcpLayerTopCloseArriveUntaken (takes_arrive_of_take_with_ce decode_received_ok_hdr_facts
+open TcpLayerTopRowsInvPlusHost (TickEnds)
+open TcpLayerTopCloseArriveUntaken (arrive_ready_of_take_with_ce decode_received_ok_hdr_facts
   NetMatches dg_addresses_ok find_for_conn_ends toAddr)
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock sackUsed)
 open TcpLayerTopCloseArriveClosingGo (below_of_dgArrival takeSeg_facts runSack runSackLen)
@@ -193,7 +195,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Drop-in `openData` matched-arrival leaf over `TcpTopInvPlus`:**
-the open-data leaf of `TcpLayerTopRowsInvPlusArrive.recordsPreserved_arrive_of_leaves`. -/
+the open-data leaf of `TcpLayerTopRowsInvPlusArrive.recordsPreserved_arrive_of_leaves`.
+The segment is taken, unless a timer due with it closes the row. -/
 theorem arrive_openData_plus
     (res : OpenDataArriveResidual mem laws config key cookieKey deviceMtu)
     (prepareTotal : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
@@ -220,13 +223,16 @@ theorem arrive_openData_plus
     (hslot : SlotSome mem s slot row)
     (hopen : IsOpenDataState row.state)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now
+      (.Upward (.Transport proto dg)) ∨
+      TickEnds mem row (effNow s now) ∧
+        ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   let hasFin : Bool := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
   by_cases hq : TcpEffect.tickWakeDue row (arrivalClock s now) ≠ true
   · have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
       ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hbytes, hdec, hsy, hign,
         hfind, hslot, rfl⟩
-    exact openData_quiet_arrive_plus now (.Upward (.Transport proto dg)) H target hopen hq
+    exact .inl <| openData_quiet_arrive_plus now (.Upward (.Transport proto dg)) H target hopen hq
       quietGo peerFinGo (@OpenDataArriveResidual.goRecords M Bf Rn Rw Ow mem laws config key _ _ res)
   · have hdue : TcpEffect.tickWakeDue row (effNow s now) = true := by
       rw [← TcpLayerTopDataArriveQuiet.arrivalClock_eq_effNow]

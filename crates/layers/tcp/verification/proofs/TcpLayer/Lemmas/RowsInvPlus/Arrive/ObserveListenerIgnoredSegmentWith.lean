@@ -226,7 +226,7 @@ theorem arrive_closed_port_untaken_plus {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     (hans : TcpLayerCookieCongr.OverflowUntaken mem laws s now net decoded bytes deviceMtu) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) :=
   arriveOblPlus_of_rowsSame H fun _ =>
@@ -264,7 +264,7 @@ theorem arrive_listen_reset_full_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
@@ -306,7 +306,7 @@ theorem arrive_listen_reset_full_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     (v6ev : TcpLayerCookieListenSplit.SeatsAt mem s now proto dg net bytes decoded deviceMtu →
       TcpEffect.V6Device net deviceMtu) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) :=
@@ -328,7 +328,7 @@ theorem arrive_transport_discarded_same_records {s : Tcp M Bf Rn Rw Ow} {l : Lis
     (heff : eff.val = max s.clock.val (callTime now))
     (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
       ta ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
-    (harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, { s with clock := eff }))
+    (harr : Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, { s with clock := eff }))
     (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hnet_pair : ∀ sp dp : UInt16,
@@ -342,11 +342,13 @@ theorem arrive_transport_discarded_same_records {s : Tcp M Bf Rn Rw Ow} {l : Lis
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
-    ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) :=
-  arriveOblRecords_of_rowsKept
-    (TcpLayerTopHandshakeArriveBase.arrive_transport_discarded_same_with now eff proto dg srcA dstA
+    TakenOver mem config key cookieKey deviceMtu
+      (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
+        RecordsStep mem laws config key cookieKey deviceMtu s cs s' l') s l h now (.Upward (.Transport proto dg)) :=
+  (TcpLayerTopHandshakeArriveBase.arrive_transport_discarded_same_with now eff proto dg srcA dstA
       net bytes segIn decErr hRel heff hhost_le harr hbytes_eq hloc_eq hnet_pair hbelow_eq hrec_raw
-      hreads hrows hnb hdue)
+      hreads hrows hnb hdue).mono
+    fun _ _ _ kept => kept.records
 
 theorem arrive_transport_discarded_same_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
@@ -358,7 +360,7 @@ theorem arrive_transport_discarded_same_plus {s : Tcp M Bf Rn Rw Ow} {l : List (
     (heff : eff.val = max s.clock.val (callTime now))
     (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
       ta ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
-    (harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, { s with clock := eff }))
+    (harr : Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, { s with clock := eff }))
     (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hnet_pair : ∀ sp dp : UInt16,
@@ -368,8 +370,9 @@ theorem arrive_transport_discarded_same_plus {s : Tcp M Bf Rn Rw Ow} {l : List (
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val)
       (.drop (decodeErrorOf decErr))) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) :=
-  arriveOblPlus_of_records H fun _ reads rows notBefore due =>
+    TakenOver mem config key cookieKey deviceMtu (TcpTopInvPlus mem laws config key cookieKey deviceMtu) s l h now
+      (.Upward (.Transport proto dg)) :=
+  .plus H fun _ reads rows notBefore due =>
     arrive_transport_discarded_same_records now eff proto dg srcA dstA net bytes segIn decErr H.toRel
       heff hhost_le harr hbytes_eq hloc_eq hnet_pair hbelow_eq hrec_raw reads rows notBefore due
 
@@ -385,7 +388,7 @@ theorem arrive_transport_group_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     (effVal : eff.val = max s.clock.val (callTime now))
     (hostTime : ∀ e ∈ toHostLog l, ∀ t, e.time = some t →
       t ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
-    (arrived : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
+    (arrived : Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) =
       ok (.Done, { s with clock := eff }))
     (group : input.facts.broadcastDestination = true)
     (inputBytes : input.bytes = tcpOcts bytes.val)
@@ -400,11 +403,12 @@ theorem arrive_transport_group_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
-    ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) :=
-  arriveOblRecords_of_rowsKept
-    (TcpLayerTopHandshakeArriveBase.arrive_transport_group_with now eff proto dg src dst net bytes
+    TakenOver mem config key cookieKey deviceMtu
+      (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
+        RecordsStep mem laws config key cookieKey deviceMtu s cs s' l') s l h now (.Upward (.Transport proto dg)) :=
+  (TcpLayerTopHandshakeArriveBase.arrive_transport_group_with now eff proto dg src dst net bytes
       input seg rel effVal hostTime arrived group inputBytes localAddress pairNet below wire
-      hreads hrows hnb hdue).1
+      hreads hrows hnb hdue).mono fun _ _ _ kept => kept.records
 
 theorem arrive_transport_group_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
@@ -416,7 +420,7 @@ theorem arrive_transport_group_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     (effVal : eff.val = max s.clock.val (callTime now))
     (hostTime : ∀ e ∈ toHostLog l, ∀ t, e.time = some t →
       t ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
-    (arrived : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
+    (arrived : Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) =
       ok (.Done, { s with clock := eff }))
     (group : input.facts.broadcastDestination = true)
     (inputBytes : input.bytes = tcpOcts bytes.val)
@@ -427,8 +431,9 @@ theorem arrive_transport_group_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (wire : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg)) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) :=
-  arriveOblPlus_of_records H fun _ reads rows notBefore due =>
+    TakenOver mem config key cookieKey deviceMtu (TcpTopInvPlus mem laws config key cookieKey deviceMtu) s l h now
+      (.Upward (.Transport proto dg)) :=
+  .plus H fun _ reads rows notBefore due =>
     arrive_transport_group_records now eff proto dg src dst net bytes input seg H.toRel effVal
       hostTime arrived group inputBytes localAddress pairNet below wire reads rows notBefore due
 

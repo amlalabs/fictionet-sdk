@@ -29,7 +29,7 @@ import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Data.PhaseSelect.Plus
 import TcpLayer.Lemmas.Dispatch.AcceptSynZero
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ArriveTransportUntakenWith
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ReplaceListenRowNowRel
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
@@ -149,7 +149,7 @@ theorem arriveOblPlus_of_open_tick_taken
     (hAt_tick : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT_tick : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (htaken : TakenArriveOblPlus mem laws config key cookieKey deviceMtu after (l ++ events) h eff (.Upward (.Transport proto dg))) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRel_after := hPlus_after.toRel
@@ -190,7 +190,7 @@ theorem arriveOblPlus_of_open_tick_owed_pos
     {slot : Usize} {current : conn.Conn Bf Rn}
     (howed_pos : 0 < s.owed_len.val)
     (hprep : 0 < s.owed_len.val → OwesReply mem s now)
-    (hctrl_s : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+    (hctrl_s : MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
     (hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0))
     (hafter_clk : after.clock = eff)
@@ -230,7 +230,7 @@ theorem arriveOblPlus_of_open_tick_owed_pos
     (hAt_tick : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT_tick : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (hobl : ArriveOblPlus mem laws config key cookieKey deviceMtu after (l ++ events) h eff (.Upward (.Transport proto dg))) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRel_after := hPlus_after.toRel
@@ -298,7 +298,7 @@ theorem finish_synSent_due_closed_plus
     (hign_seg : syn_ignored seg.flags sy net = ok false)
     (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
     (hctrl_s : ((seg.flags &&& arrive.RST) != 0#u8) = false →
-      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
     (hfour : HasFourTuple row.state)
     (hnow_le : callTime now ≤ eff.val)
@@ -318,7 +318,7 @@ theorem finish_synSent_due_closed_plus
     (hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRel_after := hPlus_after.toRel

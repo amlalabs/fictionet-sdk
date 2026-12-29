@@ -37,7 +37,7 @@ import TcpLayer.Lemmas.Data.PhaseSelect.Plus
 import TcpLayer.Lemmas.Data.Reclaim.NoPendingSnocNonClosed
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Opening.Tick
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
@@ -203,7 +203,7 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hnetR : network inc.pair = some netR)
@@ -271,7 +271,7 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [hopen, TcpEffect.thenWaits_ok, waitedRow_syn (row := c1')
       ((hRows.syn_una_iss_sync at_ row hslot hft).1 (Or.inr hsr))]) hmarksR).2 s4
     (fun h0 => by cases h0) howe
-  have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sfT) :=
+  have harr : Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, sfT) :=
     htake_arr _ sfT htake
   have h4clk : s4.clock = eff := (owe_with_ts_clock howe).trans F.clock2
   have h4gen : s4.generation = s.generation :=
@@ -409,7 +409,7 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     (wr : Bool)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
@@ -620,9 +620,9 @@ theorem synRecv_unsent_quiet_selected_plus
   have htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes sy true now
        else Tcp.take mem s net bytes sy now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
     intro r s' ht
-    refine TcpLayerArriveSynMtu.takes_arrive_of_ceRoute (r := r)
+    refine TcpLayerArriveSynMtu.arrive_ready_of_ceRoute (r := r)
       (TcpLayerArriveSynMtu.ceRoute_of_quiet hRel
         ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode, syns,
           ignore, find, selected, rfl⟩ (by rw [state]; nofun) (by rw [state]; nofun) (by rw [state]; nofun)
@@ -794,8 +794,8 @@ theorem unsent_quiet_tick_carried
   have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
   have hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce (effNow s now) deviceMtu = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) :=
-    fun r final htg => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem s final now proto dg
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final) :=
+    fun r final htg => TcpLayerTopCloseArriveUntaken.arrive_ready_of_take_with_mtu mem s final now proto dg
       haddr hnet hbytes hsy ceRead (hroute r final htg) hunicast
   let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   obtain ⟨cs, reads, rowsPlus, nb, due⟩ := H.witness

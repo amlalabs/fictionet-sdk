@@ -165,7 +165,8 @@ theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
     exact (plus.reads prior last).recv_fin_state
   have takes := was.takes dialled (dialled.ran ▸ answer) finState
   have timed := dialled.timed four was.past.2.2.2
-  obtain ⟨_, bytes, _, _, sg, _, there, arrival⟩ := rowArrival laws run reads over accept plain enters
+  obtain ⟨_, bytes, _, _, sg, _, there, arrival⟩ := rowArrival laws run reads over accept plain
+    (by rw [accept.2.2.2.2.2.1]; rcases flags with is | is <;> rw [is] <;> rfl) enters
     (fun net sp dp => TcpLayerFlow.oneConnection_of_rowsInv dialled.rows net sp dp) prior four
     ((matched.pair_eq four).trans (paired.trans pairIs.symm)) fun _ _ tick => by
       rcases ticked (runsLaw laws) timed tick with is | ⟨-, kept⟩

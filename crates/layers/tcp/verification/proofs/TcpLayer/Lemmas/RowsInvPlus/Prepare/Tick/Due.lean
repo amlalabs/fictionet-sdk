@@ -378,7 +378,7 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
                 mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
                 r s.clock).trans run
               obtain ⟨out, es, kept, atNow, own, timed, _, cs', postReads,
-                postRows, postNotBefore, postDue, otherRecords⟩ :=
+                postRows, postNotBefore, postDue, otherRecords, _⟩ :=
                   tick_row_out_ecn_release_plus rel reads rows notBefore dueBefore rfl present
                     mutable release marker bumped tick
               exact ⟨out, es, kept, atNow, own, cs', postReads, postRows,
@@ -393,8 +393,10 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
             exact (deferred outstanding).unheld s s' cs l h i r closed rel reads rows notBefore dueBefore present
               { time_wait_not_due := tw, wake_due := wake, idle_kept := noIdle,
                 retransmit_due := retransmit, no_outstanding := outstanding, timer_unheld := noHold, orphan_not_due := orphan } tick
-      · exact tick_row_out_plain_plus rel reads rows notBefore dueBefore rfl present due
-          ⟨tw, fun _ => ⟨noIdle.1, noIdle.2.1, noIdle.2.2, retransmit⟩, orphan⟩ tick
+      · obtain ⟨out, es, kept, atNow, own, cs', postReads, postRows, postNotBefore, postDue, otherRecords, timed, _⟩ :=
+          tick_row_out_plain_plus rel reads rows notBefore dueBefore rfl present due
+            ⟨tw, fun _ => ⟨noIdle.1, noIdle.2.1, noIdle.2.2, retransmit⟩, orphan⟩ tick
+        exact ⟨out, es, kept, atNow, own, cs', postReads, postRows, postNotBefore, postDue, otherRecords, timed⟩
 
 /-- `RowsInvPlus` upgrade of `offer_after_tick_records`. -/
 theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow} {now : U64}

@@ -23,7 +23,8 @@ structure NewHost (mem : memory.Memory M Bf Rn Rw Ow) (before : Rw) (s : Tcp M B
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before
   rows : ∀ i row,
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
-      row.incarnation.state = .Closed ∧ row.owes = false ∧ row.incarnation.timers.wake = seq.FAR
+      row.incarnation.state = .Closed ∧ row.owes = false ∧ row.incarnation.timers.wake = seq.FAR ∧
+        row.reset = .None
   owed_len : s.owed_len = 0#usize
   deferred_mask : s.deferred_mask = 0#u8
   prepared : s.prepared = .Nothing
@@ -50,10 +51,10 @@ theorem new_host {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpLayerTopInv.TcpS
   swap
   · cases Library.ok_inj (present.symm.trans (laws.rows.2.2.1 table n i after (by omega)))
   obtain ⟨_, _, clear⟩ := cleared i inside row present
-  obtain ⟨state, owes, _, _, _, timers, _⟩ :=
+  obtain ⟨state, owes, _, _, _, timers, reset, _⟩ :=
     TcpLayerTopStart.reset_closed_in_place_spec _ _ _ _ _ _ clear
   have timers : row.incarnation.timers = conn.Timers.NONE := timers
-  exact ⟨state, owes, by rw [timers, conn.Timers.NONE_eq]⟩
+  exact ⟨state, owes, by rw [timers, conn.Timers.NONE_eq], reset⟩
 
 /-- `Tcp::new` answers `None` when the arenas do not fit the configuration. -/
 theorem new_refuses {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpLayerTopInv.TcpStorageLaws mem)

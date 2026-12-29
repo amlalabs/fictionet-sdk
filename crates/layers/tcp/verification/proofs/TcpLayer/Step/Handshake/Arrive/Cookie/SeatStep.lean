@@ -94,7 +94,7 @@ structure ListenFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
     .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn)
   take_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
     Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
-    (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')
+    Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')
 
 /-- The front of the take on the LISTEN row: the clock step to `eff`, the take
 as `take_general` on `s0` (rows-equivalent to the clocked host), the segment

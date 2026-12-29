@@ -73,7 +73,7 @@ theorem tcp_meets_settle_form :
     progress := ?_ }
   all_goals try simp only [settleForm_clock]
   · obtain ⟨a, s', run, hands, steps⟩ := base.arrive now b given.1 evidence
-    have done := TcpEffect.takes_arrive_answer_done mem run
+    have done := TcpEffect.takes_arrive_answer_done run
     subst a
     have rows : HoldersKept mem s s' := ((RowsKept.refl s).of_arrive (laws := laws) run).holders
     refine ⟨.Done, s', run, hands, steps.imp ?_ ?_⟩

@@ -111,7 +111,7 @@ theorem listen_seated_returns {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSto
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (seats : SeatsAt mem s now proto dg net bytes decoded deviceMtu) :
-    ∃ s', (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
+    ∃ s', Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
   obtain ⟨sy, ce, at_, row, eff, s0, s2, sg, hfind, hslot, hlis, clock, equiv, tick, segEq, ign,
     seated, publicRun⟩ := seats
   obtain ⟨events, hRel2, hclkAfter, hclk0, lookup, hslot2, -, bump, -⟩ :=

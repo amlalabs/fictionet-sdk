@@ -817,7 +817,7 @@ theorem finish_after_tick_plus {s final : Tcp M Bf Rn Rw Ow}
     (clockBefore : clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events clock.val clock.val)
-    (arrived : (tcpTakes mem).arrive s now b = ok (.Done, final))
+    (arrived : Tcp.arrive_ready mem s now b = ok (.Done, final))
     (related : TcpTopInvPlus mem laws config key cookieKey deviceMtu final (l ++ events ++ suffix) (h ++ [.below b]))
     (atTime : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val suffix)
     (onTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val) :

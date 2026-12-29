@@ -366,7 +366,7 @@ theorem bare_ip_loopback_tcp_reverse_fin_ingress_of_sockets_with_frame
   apply bare_ip_loopback_receive_one_tcp_frame ifc (tableClocked sockets 0#u64) packet datagram
     (.Row 1#usize) _ quiet count (by rw [frameLength]; decide) (by rw [frameLength]; decide)
     ipv4 ihl (total.trans frameLength.symm) tos mf offset
-    protocol source destination
+    protocol source destination (ack_frame_answers_at_once ipv4 ihl (encoded_ack payload))
   intro seg val
   have same : seg = bytes := by
     apply Slice.ext

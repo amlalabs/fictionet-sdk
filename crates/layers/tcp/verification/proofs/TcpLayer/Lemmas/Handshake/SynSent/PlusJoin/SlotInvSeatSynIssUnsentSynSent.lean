@@ -31,7 +31,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynSpec
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
@@ -108,7 +108,7 @@ theorem synSent_unsent_deferred_controlOnly
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot))
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
-    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+    MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨cs, reads, rowsPlus, _, _⟩ := H.witness
   have rows := rowsPlus.1
@@ -199,7 +199,7 @@ theorem synSent_unsent_zeroMss_controlOnly
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
       (core.option.Option.is_some decoded.options.timestamps) = ok 0#u64) :
-    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+    MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨cs, reads, rowsPlus, _, _⟩ := H.witness
   have rows := rowsPlus.1

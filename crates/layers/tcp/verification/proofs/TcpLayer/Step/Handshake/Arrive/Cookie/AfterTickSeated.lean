@@ -58,7 +58,7 @@ theorem arriveObl_of_seated_after_tick {cookieKey : Option TcpCookieKey} {device
       clock.val clock.val)
     (publicRun : ∀ r final,
       Tcp.take_general_with_mtu mem start net bytes sy ce startNow deviceMtu = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (seated : SeatedRun mem after at_ net decoded sg sy clock deviceMtu)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by

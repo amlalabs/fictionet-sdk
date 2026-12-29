@@ -257,12 +257,25 @@ theorem bare_ip_loopback_three_tcp_syn_ingress_with_mask_and_reports
   have mtu : p1.ss1.tcp.host.device_mtu = 1500#u32 := by
     rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]
     exact opened.hostDeviceMtu
+  obtain ⟨_, urgent, _, keepAliveFar⟩ := loopback_three_tcp_closed_fields f
+  have atOnce : AnswersAtOnce p1.ss1.tcp.host bytes := by
+    rw [p1.ss1TcpHost]
+    exact (LoopbackListening.of_open opened.openPassiveRow f.closedState f.closedRecvBuf f.closedSendBuf
+      f.closedNextRtt f.closedReset f.closedResend f.closedPending f.closedNow urgent keepAliveFar
+      opened.serverState).answersAtOnce (extra := some f.closedRow) (by rw [p1.synTx.hostAfterEq])
+      (by rw [p1.synTx.hostAfterEq]; exact opened.hostClock) (by rw [p1.synTx.hostAfterEq]; exact opened.hostOwedLen)
+      (loopback_three_find_for_syn opened p1.synTx portsDistinct)
+      (loopback_listen_row_quiet_fields_from_open f.closedRow opened.listenRow serverPort f.closedState f.closedOwes
+        f.closedReset f.closedNow opened.openPassiveRow).2.2.2.1
+      p1.synTx.afterReset (fun _ is => Option.some.inj is ▸ f.closedReset)
+      (by change bytes.val.length = _; rw [value]; exact dropLen) encoding
   refine ⟨server, cliIss, cliNext, cliEdge, ?_, iss, next, edge, ready, early, keepAlive, storage, hot, reports⟩
   apply bare_ip_loopback_receive_one_tcp_frame p1.iface1 (tableClocked p1.ss1 0#u64) p1.synFrame p1.ipDatagram
     (.Row 0#usize) _ p1.quiet1 (by rw [p1.ss1TcpCount]; decide)
     (by rw [p1.frameLen]; decide) (by rw [p1.frameLen]; decide)
     p1.ipv4Encodes p1.ipIhl (by rw [p1.ipTotalLen, p1.frameLen])
     p1.ipTos p1.ipMf p1.ipFragOff p1.ipProto p1.ipSrc p1.ipDst
+    (fun _ same => (Slice.ext _ _ (same.trans value.symm) : _ = bytes) ▸ atOnce)
   intro actual actualValue
   have exactBytes : actual = bytes := by
     apply Slice.ext

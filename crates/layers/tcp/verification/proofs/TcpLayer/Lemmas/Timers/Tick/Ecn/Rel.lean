@@ -135,6 +135,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     let after := written s back main
     (∃ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
       (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
+      owedState (l ++ es) = owedState l ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val ∧
       TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ es) h ∧
       ∃ cs',
@@ -256,7 +257,8 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       obtain rfl := List.mem_singleton.1 found
       exact ⟨rfl, rfl⟩
     refine ⟨[e0], by simpa only [hnow] using atClock,
-      timerMade_of_closeEvs (nm := nm) (p := p) (E := [.timerExpired now.val]) own, ?_⟩
+      timerMade_of_closeEvs (nm := nm) (p := p) (E := [.timerExpired now.val]) own,
+      by rw [owedState_append]; cases owedState l <;> rfl, ?_⟩
     have hntwI : rowI.state ≠ .TimeWait := by rw [keptIdleFields.state]; exact htw
     let installed : Tcp M Bf Rn Rw Ow := raiseFlags main { s with rows := back (some main) }
     let timing (records : Nat → List (Inc Msg)) : Prop :=

@@ -88,7 +88,7 @@ theorem listener_syn_reset_controlOnly {cookies : Option TcpProtoSpec.Cookie.Tag
     (offer : row.offer_timestamps = tsForNewAt cs (toHostLog log) nm)
     (localAddress : incoming.s.ip.localAddress = incoming.destination)
     (accepted : incoming.Accepted) (initial : incoming.seg.isInitialSyn = true) :
-    (HostCalls.form Message cfgOf secret tolPpm cfg cookies settled).controlOnly log
+    HostCalls.MayOweReset cfgOf secret tolPpm cfg cookies log
       (.host (.segment incoming.source incoming.destination incoming.s)) := by
   have evaluation := TcpLayerTier1.listen_syn_would_owe_reset_decoded mem host slot row d incoming.seg
     sg _ selected state offer stamps options flags
@@ -157,11 +157,11 @@ theorem arrive_listen_reset_full_of_guard_with
           (netSwap (netOf net)).localGroup) = false) ∨
       (∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg →
         Tcp.syn_would_owe_reset mem host slot sg decoded.options.mss net deviceMtu = ok true ∧
-        (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly log
+        MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) log
           (.host (.segment (tcpToAddr src) (tcpToAddr dst) input))))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
-      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next))
+      Tcp.arrive_ready mem host now (.Upward (.Transport proto dg)) = ok (.Done, next))
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu host cs log)
@@ -295,7 +295,7 @@ theorem arrive_listen_reset_full_of_guard_with
         Tcp.row_would_owe_reset mem next slot sg = ok legacy ∧
         (legacy = false →
           Tcp.syn_would_owe_reset mem next slot sg decoded.options.mss net deviceMtu = ok true) ∧
-        (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly log
+        MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) log
           (tcpReading.below (downs events) (.record (.Upward (.Transport proto dg)))) := by
     rcases reason with ⟨rst, ack, -⟩ | cold
     · have originalReset := listener_would_reset mem host slot row sg rowRun state

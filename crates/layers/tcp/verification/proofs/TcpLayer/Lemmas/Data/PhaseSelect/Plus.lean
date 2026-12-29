@@ -27,7 +27,7 @@ import TcpLayer.Lemmas.Data.PhaseSelect
 import TcpLayer.Lemmas.Data.Take.Predicted
 import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Host.Specs.StepHostNonConnEventWith
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ObserveListenerIgnoredSegmentWith
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
@@ -211,9 +211,9 @@ theorem arrive_selected_of_general_step_unicast_records
     obtain ⟨seg, wire, _⟩ := TcpLayerCalls.decode_received_rfc_detailed net bytes (.Ok decoded) decode
     have received : Received (TcpSegmentRfc.netOf net) (tcpOcts bytes.val) (.accept seg) := by
       cases net <;> exact wire
-    exact TcpLayerTopRowsInvPlusArrive.arrive_transport_group_records now eff proto dg src dst net
+    exact (TcpLayerTopRowsInvPlusArrive.arrive_transport_group_records now eff proto dg src dst net
       bytes input seg rel effVal hostTime (clockOnly s now eff group clock) group
-      inputBytes inputLocal pairNet below received reads rows notBefore due
+      inputBytes inputLocal pairNet below received reads rows notBefore due).over
   have unicast := broadcast.symm.trans (Bool.eq_false_iff.mpr group)
   have done : ∀ {i ce after es}, TcpEffect.dgCe dg = ce →
       Tcp.take_with_ce mem s net bytes sy ce now = ok (.Row i, after) →
@@ -225,7 +225,7 @@ theorem arrive_selected_of_general_step_unicast_records
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) →
       ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) := by
     intro i ce after es hce ht hrel hstep hat htime
-    have harr := TcpLayerArriveSynMtu.takes_arrive_of_ceRoute route
+    have harr := TcpLayerArriveSynMtu.arrive_ready_of_ceRoute route
       addr network datagram syns hce ht unicast
     exact arriveOblRecords_of_done harr hrel hstep hat htime
   cases marked
@@ -350,7 +350,7 @@ def TakenArriveOblPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-  ∃ s' es, (tcpTakes mem).arrive s now b = ok (.Done, s') ∧
+  ∃ s' es, Tcp.arrive_ready mem s now b = ok (.Done, s') ∧
     TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ [.below b]) ∧
     r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
 
@@ -463,7 +463,7 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
         (by simpa only [↓reduceIte, List.append_nil] using notBefore)
         (by simpa only [↓reduceIte, List.append_nil] using due) records
         (by simp only [↓reduceIte, List.append_nil]) target
-    have harr := TcpLayerArriveSynMtu.takes_arrive_of_ceRoute route
+    have harr := TcpLayerArriveSynMtu.arrive_ready_of_ceRoute route
       addr network datagram syns ce
       (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, ↓reduceIte] using take) unicast
     exact ⟨after, es, harr,
@@ -523,7 +523,7 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
       TcpLayerTopInv.relRecords_of_flows (a := folded)
         (TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq_with_records obs post reads' rows' notBefore'
         due')
-    have harr := TcpLayerArriveSynMtu.takes_arrive_of_ceRoute route
+    have harr := TcpLayerArriveSynMtu.arrive_ready_of_ceRoute route
       addr network datagram syns ce
       (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using takeFolded) unicast
     have foldedPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu folded (l ++ (clockEvents ++ es))

@@ -1,5 +1,5 @@
 import TcpLayer.Lemmas.Handshake.Arrive.Base.SynMtuFree
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Effect.Tcp.TakeWithCe
 
@@ -11,7 +11,7 @@ MTU 0 it is `take_with_ce`, which takes a SYN on the general path as well
 (`SynQuiet`), both are the same run (`run_syn_quiet`), so a `take_with_ce`
 answer is the `take_with_mtu` answer at every MTU
 (`take_with_mtu_of_take_with_ce_syn`), and the layer's arrival answers it
-(`takes_arrive_of_take_with_ce_syn`).
+(`arrive_ready_of_take_with_ce_syn`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -93,7 +93,7 @@ theorem take_with_mtu_of_take_with_ce_syn (laws : TcpStorageLaws mem) {s s' : Tc
 
 /-- The layer's arrival of a unicast SYN whose row reads no MTU answers what
 `take_with_ce` answers, at the host's device MTU. -/
-theorem takes_arrive_of_take_with_ce_syn (laws : TcpStorageLaws mem)
+theorem arrive_ready_of_take_with_ce_syn (laws : TcpStorageLaws mem)
     (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -110,8 +110,8 @@ theorem takes_arrive_of_take_with_ce_syn (laws : TcpStorageLaws mem)
     (ht : Tcp.take_with_ce mem s net bytes sy ce now = ok (r, s'))
     (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
         (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false) :
-    (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') :=
-  TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem s s' now proto dg haddr hnet hbytes
+    Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s') :=
+  TcpLayerTopCloseArriveUntaken.arrive_ready_of_take_with_mtu mem s s' now proto dg haddr hnet hbytes
     hsy hce (take_with_mtu_of_take_with_ce_syn laws s.device_mtu flags syn quiet ht) unicast
 
 end TcpLayerArriveSynMtu

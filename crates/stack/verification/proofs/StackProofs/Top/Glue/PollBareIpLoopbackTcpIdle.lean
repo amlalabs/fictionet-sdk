@@ -13,7 +13,7 @@ private abbrev rowsOf := vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst
 
 private theorem idle_closed_rows {tcp : AppVecTcpHost} (idle : OwnedTcpIdle tcp) :
     TcpLayerTop.ClosedRows rowsOf 1#usize tcp.rows := by
-  obtain ⟨row, _, closed, noOwed, far, first⟩ := idle.row
+  obtain ⟨row, _, closed, noOwed, far, noReset, first⟩ := idle.row
   refine ⟨idle.count, ?_⟩
   intro index actual bound read
   have zero : index = 0#usize := by
@@ -21,7 +21,7 @@ private theorem idle_closed_rows {tcp : AppVecTcpHost} (idle : OwnedTcpIdle tcp)
     scalar_tac
   rw [zero, first] at read
   obtain rfl := Option.some.inj (Result.ok_injective read.symm)
-  exact ⟨closed, noOwed, far⟩
+  exact ⟨closed, noOwed, far, noReset⟩
 
 /-- A closed owned TCP row with no queued work has the native distant wake time. -/
 theorem OwnedTcpIdle.wake {tcp : AppVecTcpHost} (idle : OwnedTcpIdle tcp) :

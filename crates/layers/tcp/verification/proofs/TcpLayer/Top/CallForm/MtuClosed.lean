@@ -5,7 +5,7 @@ import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Top.CallForm.ReportClosed
 import TcpLayer.Lemmas.Host.SendOfOwedOk
-import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Effect.Tcp.ArriveReady
 import TcpLayer.Effect.Tcp.DestinationGroup
 import TcpSegmentRfc.Constants
 
@@ -210,15 +210,14 @@ theorem arrive_unicast_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d = ok bytes)
     (readSyns : syns_of d = ok syns) (readCe : TcpEffect.dgCe d = ce)
     (taken : Tcp.take_with_ce mem s net bytes syns ce now = ok (r, s')) :
-    ∃ c, Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-      mem s now (.Upward (.Transport protocol d)) = ok (.Done, { s' with cookie_ack_mtu := c }) := by
+    ∃ c, Tcp.arrive_ready mem s now (.Upward (.Transport protocol d)) = ok (.Done, { s' with cookie_ack_mtu := c }) := by
   have source : source_syns d.source_class = ok syns := by
     rw [TcpEffect.syns_of_eq] at readSyns
     cases hc : d.source_class <;> simp_all [TcpEffect.datagramSyns, source_syns]
   obtain ⟨r', c, run⟩ := take_with_mtu_closed hRows s n hcl net bytes syns ce now s.device_mtu taken
   refine ⟨c, ?_⟩
   have kept : { d with delivery := .Unicast } = d := by rw [← delivery]
-  rw [TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq]
+  rw [TcpEffect.Tcp.arrive_ready_eq, TcpEffect.Tcp.arrive_slow_eq]
   simp only [delivery, bind_ok, uncurry_apply_pair, ↓reduceIte, TcpEffect.destination_group_eq, group,
     Bool.false_eq_true, network, source, lift, kept, datagram]
   have ceRead : decide (d.traffic_class &&& 3#u8 = 3#u8) = ce := (TcpEffect.traffic_ce d).trans readCe

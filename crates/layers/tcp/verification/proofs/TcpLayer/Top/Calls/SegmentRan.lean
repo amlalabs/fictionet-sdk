@@ -141,7 +141,7 @@ theorem dial_took (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
   have early := (List.getElem?_eq_some_iff.mp at_).1
   have joined (es) : toHostLog (project (l ++ es)) = toHostLog (project l) ++ toHostLog (project es) := by
     rw [project_append, toHostLog_append]
-  obtain ⟨_, ran, ⟨es, rel', -⟩ | ⟨-, -, -, es, rel', -⟩⟩ := taken_or_left_alone now b rel evidence <;>
+  obtain ⟨_, es, _, ran, rel', -, -, rfl | ⟨rfl, -⟩⟩ := taken_or_left_alone now b rel evidence <;>
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj (ran.symm.trans run) <;>
     have opened' := joined es ▸ List.mem_append_left (toHostLog (project es)) opened <;>
     have count := dial_ran_le rel rel' opened' <;>

@@ -136,6 +136,7 @@ theorem ecn_release_main_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu (written s back main) (l ++ es) h ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
       (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
+      owedState (l ++ es) = owedState l ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem s (written s back main) at_ ∧
       ∃ cs',
@@ -151,7 +152,7 @@ theorem ecn_release_main_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     hRows slot (clock.symm ▸ release) noHandoff
   have rowReads := TcpLayerTopTimersTickRecordInputs.ecnRelease_reads_of_rowsInvPlus hRows slot
     release noHandoff
-  obtain ⟨⟨es, atNow, own, timed, keptRel, cs', reads', rows', notBefore', due', off, lastLog⟩,
+  obtain ⟨⟨es, atNow, own, owed, timed, keptRel, cs', reads', rows', notBefore', due', off, lastLog⟩,
       gen, _, state⟩ :=
     TcpLayerTopTimersTickEcnRel.tick_row_ecn_release_rel_with_last rel hR hRows.1 oldNotBefore
       oldDue clock slot read release (fun inc hlast => by simpa only [clock] using noRetry inc hlast)
@@ -601,7 +602,7 @@ theorem ecn_release_main_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           (.of_none_out (by rw [g_send]; exact Nat.le_of_not_lt hnot_lt))
           (fun four => by rw [g_sc]; exact hr0.2.2.2.sack_dups_idle (g_st ▸ four) (Nat.le_of_not_lt hnot_lt))
           fun four => ((hr0.2.2.2.cursor (g_st ▸ four)).of_same (.of_state g_st) g_send (by rw [g_sc]) g_sack).toSendMark
-  exact ⟨es, keptRel, atNow, own, timed, frame, cs', reads', ⟨rows', hRecords'⟩,
+  exact ⟨es, keptRel, atNow, own, owed, timed, frame, cs', reads', ⟨rows', hRecords'⟩,
     notBefore', due', off, logged, gen, state⟩
 
 /-- The tick that releases an ECN hold, and then takes the probe step if a probe is due, keeps
@@ -634,14 +635,15 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
         RowsInvPlus mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
         NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧
         DueInv deviceMtu mem laws s' cs' (l ++ es) ∧
-        (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) := by
+        (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+        (closed = false → owedState (l ++ es) = owedState l) := by
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue hRows.1 oldNotBefore oldDue slot
   have bumped := TcpLayerTopTimersTickRelOut.slotInv_bumped rel hRows.1 oldNotBefore oldDue clock slot
   obtain ⟨main, released, probe, ready⟩ := tick_ecn_main _ _ _ _ bumped clock.symm
     (release.with_now _) noHandoff run
-  obtain ⟨es, kept, atNow, own, timed, _, records, reads, rows, notBefore, due, off, logged, gen, state⟩ :=
+  obtain ⟨es, kept, atNow, own, owed, timed, _, records, reads, rows, notBefore, due, off, logged, gen, state⟩ :=
     ecn_release_main_plus rel hR hRows oldNotBefore oldDue clock slot read release noHandoff released
-  obtain ⟨probes, cs', rel', atNow', own', timed', reads', rows', notBefore', due', off', _⟩ :=
+  obtain ⟨probes, cs', rel', atNow', own', timed', reads', rows', notBefore', due', off', probed⟩ :=
     probe_after_main_plus hR hRows (fun _ => .of_slot inv (release.four inv) release.idle_kept.1 release.idle_kept.2.1)
       logged gen state read slot clock atNow own timed kept reads rows notBefore due probe
       (fun probing _ => ready probing
@@ -654,12 +656,13 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
   have result := TcpLayerTopTimersTickRelOut.tick_row_out_of_due slot read (Or.inl release.wake_due)
     step (probe.state.imp (·.trans state) id) ⟨_, rel', atNow', own_of_timerMade own'⟩ tick
   rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s at_ now row row1 back read step] at tick
-  obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj tick)
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj tick)
   exact ⟨result, _, rel', atNow', own', timed',
     TcpLayerTopTimersTickRelOut.tickFrame_of_slotUpdate
       (TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row1) read) rfl rfl,
     cs', reads', rows', notBefore', due', fun n other => (off' n
-      (TcpLayerTopRowsInvPlusSteps.recordId_of_generation gen ▸ other)).trans (off n other)⟩
+      (TcpLayerTopRowsInvPlusSteps.recordId_of_generation gen ▸ other)).trans (off n other),
+    fun open_ => by rw [← List.append_assoc, probed.owedState open_, owed]⟩
 
 end RowTickOfferAndPreparePlus
 

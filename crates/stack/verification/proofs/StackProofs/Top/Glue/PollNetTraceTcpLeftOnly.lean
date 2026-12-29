@@ -6,7 +6,7 @@ import TcpLayer.Top.Calls.LeftAlone
 
 /-! # What TCP leaves alone, and the answer each segment got
 
-TCP leaves a packet alone only while it owes a reply it queued (`TcpTop.taken_or_left_alone`), so its rules are
+TCP leaves a packet alone only while it owes a reply or a reset (`TcpTop.taken_or_left_alone`), so its rules are
 not finished then. And TCP's log has a segment as refused exactly when it is (`StackAccept.RefusedOnRecord`).
 `TcpLeftRel` is TCP's relation with these clauses. A poll keeps them (`tcp_left_meets_rfc`), and so do
 the host's calls, which offer TCP no packet (`TcpHostRan.stepped_left`). -/
@@ -25,15 +25,15 @@ variable {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {log : List TcpSettleEv} {events : List LayerEvSettle}
 
-/-- TCP's relation, and every packet TCP was given and left alone is a control packet left while TCP's rules were
-not finished, and TCP's log has a segment as refused exactly when it is. -/
+/-- TCP's relation, and every packet TCP was given and left alone is one left while TCP was busy (`TcpTop.LeftBusy`),
+and TCP's log has a segment as refused exactly when it is. -/
 def TcpLeftRel (mem : fictionet_layer_tcp.memory.Memory TM B G C O) (laws : TcpLayerTopInv.TcpStorageLaws mem)
     (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (deviceMtu : U32) (host : fictionet_layer_tcp.Tcp TM B G C O) (log : List TcpSettleEv)
     (events : List LayerEvSettle) : Prop :=
   OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu host log events ∧
     StackAccept.LeftOnly (TcpTop.tcpForm config key cookieKey deviceMtu) TcpLayerTopJoin.tcpReadingWithSettle
-      (fun log _ => ¬ (TcpTop.tcpForm config key cookieKey deviceMtu).Finished log) log events ∧
+      (TcpTop.LeftBusy config key cookieKey deviceMtu) log events ∧
     StackAccept.RefusedOnRecord (TcpTop.tcpForm config key cookieKey deviceMtu) StackAccept.isRefusal log events
 
 /-- A step of TCP that passes no packet and no refusal keeps both clauses. -/
@@ -54,13 +54,12 @@ theorem tcp_left_meets_rfc :
     (fun before after call ⟨left, told⟩ => ⟨left.grows before after call,
       told.grows tcp_refuses_alone before after call⟩) ?_
   intro s l h now b rel evidence
-  obtain ⟨s', ran, ⟨es, after, at_, on⟩ | ⟨owes, control, unfinished, es, after, at_, on⟩⟩ :=
+  obtain ⟨s', es, _, ran, after, at_, on, rfl | ⟨rfl, held, control, _, before, later, rfl, mid, controlled, busy⟩⟩ :=
     TcpTop.taken_or_left_alone now b rel evidence
   · exact ⟨.Done, s', ran, trivial, .inl ⟨es, fun _ => after, at_, on, nofun, nofun⟩⟩
-  · exact ⟨.Done, s', ran, trivial,
-      .inr ⟨rfl, owes, control, es, after,
-        fun ⟨left, told⟩ => ⟨(left.leave rel.1 control unfinished).append_log,
-          told.left_alone tcp_refuses_alone rel.1 (StackAccept.kept_of_offered after.1) b⟩, at_, on⟩⟩
+  · exact ⟨.Done, s', ran, trivial, .inr ⟨rfl, .inr held, control, _, after,
+      fun ⟨left, told⟩ => ⟨List.append_assoc .. ▸ (left.append_log.leave mid.1 controlled busy).append_log,
+        told.left_alone tcp_refuses_alone rel.1 (StackAccept.kept_of_offered after.1) b⟩, at_, on⟩⟩
 
 /-- `TcpHostRan.stepped` with these clauses: the host's calls offer TCP no packet and hand none down. -/
 theorem TcpHostRan.stepped_left {opens : Usize → Prop} {now : U64}

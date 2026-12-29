@@ -31,7 +31,7 @@ import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsInvOfRowsEquiv
@@ -152,7 +152,7 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           checksum := UInt16.ofNat decoded.fields.checksum.val
           urgent := UInt16.ofNat decoded.fields.urgent.val } ∧
       (((sg.flags &&& arrive.RST) != 0#u8) = false →
-        (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+        MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) ∧
       Machines.callTime now ≤ (effNow s now).val ∧
       (effNow s now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
@@ -173,7 +173,7 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events (effNow s now).val
         (effNow s now).val ∧
       (∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce (effNow s now) deviceMtu = ok (r, final) →
-        (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) ∧
+        Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final)) ∧
       SynRecvDueTickOutcome row (effNow s now) closed current ∧
       (current.state = .Closed ∨
         (current.state = .Listen ∧ TcpLayerReturnsToListen.returnsToListen row = true)) := by
@@ -222,8 +222,8 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
   have hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce (effNow s now) deviceMtu =
-      ok (r, final) → (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) :=
-    fun r final htg => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem s final now proto dg
+      ok (r, final) → Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final) :=
+    fun r final htg => TcpLayerTopCloseArriveUntaken.arrive_ready_of_take_with_mtu mem s final now proto dg
       haddr hnet hbytes hsy ceRead (hroute r final htg) hunicast
   let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   obtain ⟨cs, reads, rowsPlus, nb, due⟩ := H.witness
@@ -276,7 +276,7 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     intro hrec
     simpa only [List.append_assoc] using onTimeTick (onTimeClock hrec)
   have hcontrol (notReset : ((sg.flags &&& arrive.RST) != 0#u8) = false) :
-      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) :=
     synRecv_sent_controlOnly (proto := proto) rel hslot hsr hsent haddr hnet hbytes hdec hsg
       hfind notReset
@@ -312,7 +312,7 @@ theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hign_sg : syn_ignored sg.flags sy net = ok false)
     (ceRead : TcpEffect.dgCe dg = ce)
     (hcontrol : ((sg.flags &&& arrive.RST) != 0#u8) = false →
-      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
     (hnow_le : Machines.callTime now ≤ (effNow s now).val)
     (heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
@@ -332,7 +332,7 @@ theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hOT : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events (effNow s now).val
       (effNow s now).val)
     (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce (effNow s now) deviceMtu = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (outcome : SynRecvDueTickOutcome row (effNow s now) closed current)
     (hcl : current.state = .Closed)
     (v6ev : TcpEffect.V6Device net deviceMtu) :

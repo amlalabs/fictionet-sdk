@@ -252,8 +252,8 @@ theorem taken_of_seatOut {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageL
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       eff.val eff.val)
     (publicRun : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes syns ce eff deviceMtu = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
-    TcpLayerTopRowsInvPlusArrive.TakenOver mem config key cookieKey deviceMtu
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
+    TakenOver mem config key cookieKey deviceMtu
       (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
         TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' l')
       s l h now (.Upward (.Transport proto dg)) := by
@@ -303,13 +303,13 @@ theorem listen_seated_taken_of_datagram {mem : memory.Memory M Bf Rn Rw Ow}
     (tick : Tcp.tick_row_for_take mem s0 at_ eff = ok (false, s2))
     (seated : SeatedRun mem s2 at_ net decoded sg sy eff deviceMtu)
     (publicRun : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
-    TcpLayerTopRowsInvPlusArrive.TakenOver mem config key cookieKey deviceMtu
+    TakenOver mem config key cookieKey deviceMtu
       (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
         TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' l')
       s l h now (.Upward (.Transport proto dg)) := by
@@ -346,7 +346,7 @@ theorem listen_seated_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStora
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
-    TcpLayerTopRowsInvPlusArrive.TakenOver mem config key cookieKey deviceMtu
+    TakenOver mem config key cookieKey deviceMtu
       (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
         TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' l')
       s l h now (.Upward (.Transport proto dg)) := by

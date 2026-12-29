@@ -85,6 +85,7 @@ theorem bare_ip_loopback_three_tcp_syn_ack_ingress_and_mask
     (by rw [p2.frameLen]; decide) (by rw [p2.frameLen]; decide)
     p2.ipv4Encodes p2.ipIhl (by rw [p2.ipTotalLen, p2.frameLen])
     p2.ipTos p2.ipMf p2.ipFragOff p2.ipProto p2.ipSrc p2.ipDst
+    (ack_frame_answers_at_once p2.ipv4Encodes p2.ipIhl (encoded_ack p2.ipPayloadSynAck))
   intro bytes same
   have exactBytes : bytes = payload := by
     apply Slice.ext

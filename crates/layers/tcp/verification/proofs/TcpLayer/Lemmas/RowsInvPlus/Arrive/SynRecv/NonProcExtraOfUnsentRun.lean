@@ -668,7 +668,7 @@ def TakenArriveOblPlus
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   ∃ (s' : Tcp M Bf Rn Rw Ow) (events : List (CallsEv Msg)),
-    (tcpTakes mem).arrive s now b = ok (.Done, s') ∧
+    Tcp.arrive_ready mem s now b = ok (.Done, s') ∧
     TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ events) (h ++ .below b :: answer .Done) ∧
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) events ∧
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events

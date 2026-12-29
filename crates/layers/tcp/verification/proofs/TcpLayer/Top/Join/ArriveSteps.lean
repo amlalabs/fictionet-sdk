@@ -1,13 +1,15 @@
 import TcpLayer.Effect.Arrive.OpenWithWaiter
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Tcp.ArriveRowWaiter
+import TcpLayer.Effect.Tcp.FlushRowReset
 import TcpLayer.Effect.Tcp.SettleTakenSynWaiter
 import TcpLayer.Top.Join.RowSteps
 
 /-! # The writes `arrive` makes to a row
 
-Before a segment reaches its row, `arrive` ticks a row, seats a cookie's connection on a listener and ends a TIME-WAIT
-that hands its place over. Then one row takes the segment, or the ICMP error. `ArriveSteps mem Ready Taken` says that
+Before a segment reaches its row, `arrive` ticks a row, gives the resets owed for the pair of a SYN to the host, seats a
+cookie's connection on a listener and ends a TIME-WAIT that hands its place over.
+Then one row takes the segment, or the ICMP error. `ArriveSteps mem Ready Taken` says that
 `Ready` holds over each step before and `Taken` over the last one. Then `Taken` holds of every row over the whole call
 (`ArriveSteps.arrive`). The rows are held as they were by `RowsKept.of_arrive`. -/
 
@@ -31,6 +33,8 @@ structure ArriveSteps (mem : memory.Memory M Bf Rn Rw Ow) (Ready Taken : conn.Co
   /-- A listener takes the connection of a cookie. -/
   seated : ∀ {row next}, SameHolder row next → row.incarnation.state = .Listen →
     next.incarnation.state = .SynReceived → Ready row next
+  /-- A row's reset goes to the host before a SYN of its pair is answered. -/
+  flushed : ∀ row, Ready row (TcpLayerFlushRowReset.flushed row)
   /-- TIME-WAIT hands its place over. -/
   ended : ∀ {row next}, SameHolder row next → next.incarnation.state = .Closed → Ready row next
   segment : ∀ {row next last key micros decoded text bytes network src dst ce tw now mtu reply floor},
@@ -86,6 +90,7 @@ theorem ArriveSteps.holders : ArriveSteps mem SameHolder SameHolder where
   clocked _ := .of_waiter (by keeps_row)
   ticked run := .of_waiter (TcpEffect.tick_waiter run)
   seated same _ _ := same
+  flushed _ := .of_waiter (by keeps_row)
   ended same _ := same
   segment same _ _ := same
   predicted kept _ := kept

@@ -25,7 +25,7 @@ import TcpLayer.Effect.Tcp.SynIgnored
 import TcpLayer.Effect.Tcp.SynIgnoredAt
 import TcpLayer.Effect.Tcp.SynSourceUnspecified
 import TcpLayer.Effect.Tcp.SynsOf
-import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Effect.Tcp.ArriveReady
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.DestinationGroup
 import TcpLayer.Effect.Tcp.TransportNetwork
@@ -73,7 +73,7 @@ local notation "connNet " n:max => (match n with
 
 /-! ## Reading IP's record -/
 
-private def transportLocalGroup (n : fictionet_proto_tcp.segment.Network) : Bool :=
+def transportLocalGroup (n : fictionet_proto_tcp.segment.Network) : Bool :=
   (connNet n).localGroup
 
 local notation "sourceAddress " n:max => (match n with
@@ -364,12 +364,12 @@ theorem arrive_discard_group (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
       ok (source, destination))
     (network : network_of source destination = ok (some n))
     (group : (groupDelivery d || transportLocalGroup n) = true) :
-    (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) =
+    Tcp.arrive_ready mem s now (.Upward (.Transport protocol d)) =
       ok (.Done, if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) := by
   have hlocal := endpoints_group_local n d addresses network
-  show Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+  show Tcp.arrive_ready
     mem s now (.Upward (.Transport protocol d)) = _
-  rw [TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq]
+  rw [TcpEffect.Tcp.arrive_ready_eq, TcpEffect.Tcp.arrive_slow_eq]
   have stepped : (do
       let (_, next) ← Tcp.step_clock mem s now
       ok (fictionet_core.layer.Arrival.Done, next) :
@@ -407,7 +407,7 @@ theorem arrive_discard_group_rfc {Message : Type} {mmsS : TcpProtoSpec.IpVersion
     (broadcast : a.s.facts.broadcastDestination = (groupDelivery d || transportLocalGroup n))
     (group : a.s.facts.broadcastDestination = true)
     (localAddress : a.s.ip.localAddress = a.destination) (accepted : a.Accepted) :
-    (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) =
+    Tcp.arrive_ready mem s now (.Upward (.Transport protocol d)) =
       ok (.Done, if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
     TcpProtoSpec.HostForm.EvOk mmsS cs pre (.ignored t a) :=
   ⟨arrive_discard_group mem s now protocol d source destination n addresses network
@@ -420,11 +420,11 @@ addresses. -/
 theorem arrive_discard_group_delivery (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
     (d : fictionet_interface_datagrams.Datagram (Slice U8))
     (group : groupDelivery d = true) :
-    (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) =
+    Tcp.arrive_ready mem s now (.Upward (.Transport protocol d)) =
       ok (.Done, if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) := by
-  show Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+  show Tcp.arrive_ready
     mem s now (.Upward (.Transport protocol d)) = _
-  rw [TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq]
+  rw [TcpEffect.Tcp.arrive_ready_eq, TcpEffect.Tcp.arrive_slow_eq]
   cases hd : d.delivery with
   | Unicast => simp [groupDelivery, hd] at group
   | Broadcast | Multicast =>
@@ -444,7 +444,7 @@ theorem arrive_discard_group_delivery_rfc {Message : Type} {mmsS : TcpProtoSpec.
     (broadcast : a.s.facts.broadcastDestination = (groupDelivery d || transportLocalGroup n))
     (group : groupDelivery d = true)
     (localAddress : a.s.ip.localAddress = a.destination) (accepted : a.Accepted) :
-    (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) =
+    Tcp.arrive_ready mem s now (.Upward (.Transport protocol d)) =
       ok (.Done, if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
     TcpProtoSpec.HostForm.EvOk mmsS cs pre (.ignored t a) :=
   ⟨arrive_discard_group_delivery mem s now protocol d group,
@@ -465,7 +465,7 @@ theorem arrive_unicast_eq (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
     (group : (groupDelivery d || transportLocalGroup n) = false)
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d = ok bytes)
     (readSyns : syns_of d = ok syns) (readCe : TcpEffect.dgCe d = ce) :
-    (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) =
+    Tcp.arrive_ready mem s now (.Upward (.Transport protocol d)) =
       ((if ce then Tcp.take_with_ce mem s n bytes syns true now
         else Tcp.take mem s n bytes syns now) >>= fun p => ok (.Done, p.2)) := by
   have unicast : d.delivery = .Unicast := by
@@ -475,12 +475,12 @@ theorem arrive_unicast_eq (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
     rw [TcpEffect.syns_of_eq] at readSyns
     cases hc : d.source_class <;>
       simp_all [TcpEffect.datagramSyns, source_syns]
-  show Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+  show Tcp.arrive_ready
     mem s now (.Upward (.Transport protocol d)) = _
   have notGroup : TcpEffect.endpointsGroup d.endpoints = false := by
     rw [endpoints_group_local n d addresses network]
     simp_all [groupDelivery]
-  rw [TcpEffect.Tcp.takes_arrive_zero_eq mem s now _ zero]
+  rw [TcpEffect.Tcp.arrive_ready_zero_eq mem s now _ zero]
   simp only [unicast, TcpEffect.destination_group_eq, notGroup, Bool.false_eq_true, ↓reduceIte,
     net, source, datagram, bind_ok, TcpEffect.traffic_ce, readCe]
   cases ce
@@ -507,7 +507,7 @@ theorem arrive_take_unicast (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
     (readSyns : syns_of d = ok syns) (readCe : TcpEffect.dgCe d = ce)
     (taken : (if ce then Tcp.take_with_ce mem s n bytes syns true now
       else Tcp.take mem s n bytes syns now) = ok (r, next)) :
-    (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) = ok (.Done, next) := by
+    Tcp.arrive_ready mem s now (.Upward (.Transport protocol d)) = ok (.Done, next) := by
   have unicast : d.delivery = .Unicast := by
     cases h : d.delivery <;> simp_all [groupDelivery]
   have net := TcpEffect.network_of_addresses d addresses network
@@ -515,12 +515,12 @@ theorem arrive_take_unicast (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
     rw [TcpEffect.syns_of_eq] at readSyns
     cases hc : d.source_class <;>
       simp_all [TcpEffect.datagramSyns, source_syns]
-  show Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+  show Tcp.arrive_ready
     mem s now (.Upward (.Transport protocol d)) = _
   have notGroup : TcpEffect.endpointsGroup d.endpoints = false := by
     rw [endpoints_group_local n d addresses network]
     simp_all [groupDelivery]
-  rw [TcpEffect.Tcp.takes_arrive_zero_eq mem s now _ zero]
+  rw [TcpEffect.Tcp.arrive_ready_zero_eq mem s now _ zero]
   simp only [unicast, TcpEffect.destination_group_eq, notGroup, Bool.false_eq_true, ↓reduceIte,
     net, source, datagram, bind_ok, TcpEffect.traffic_ce, readCe]
   cases ce

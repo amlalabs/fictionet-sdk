@@ -400,7 +400,8 @@ theorem bare_ip_loopback_tcp_poll3_ack
     (by rw [p2.ss2TcpCount]; decide)
     (by rw [p2.frameLen]; decide) (by rw [p2.frameLen]; decide)
     p2.ipv4Encodes p2.ipIhl (by rw [p2.ipTotalLen, p2.frameLen])
-    p2.ipTos p2.ipMf p2.ipFragOff p2.ipProto p2.ipSrc p2.ipDst hTakeAll
+    p2.ipTos p2.ipMf p2.ipFragOff p2.ipProto p2.ipSrc p2.ipDst
+    (ack_frame_answers_at_once p2.ipv4Encodes p2.ipIhl (encoded_ack p2.ipPayloadSynAck)) hTakeAll
   let ssRx : AppVecSockets :=
     { p2.ss2 with
       tcp := { p2.ss2.tcp with host := hostRx, now := 0#u64, due_at := 0#u64, input := true, touched := true },

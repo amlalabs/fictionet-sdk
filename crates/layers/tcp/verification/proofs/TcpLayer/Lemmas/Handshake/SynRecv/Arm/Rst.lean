@@ -23,7 +23,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.Reclaim.NoPendingSnocNonClosed
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst.Item
@@ -155,7 +155,7 @@ theorem arrive_replyRst_synRecv_arm {mem : memory.Memory M Bf Rn Rw Ow}
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hclk := hrel.clock_inv
@@ -213,7 +213,7 @@ theorem arrive_replyRst_synRecv_arm {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [hopen, TcpEffect.thenWaits_ok, waitedRow_syn (row := c1')
       ((hRows.syn_una_iss_sync at_ row hslot hft).1 (Or.inr hsr))]) hmarksR).2 s4
     (fun h0 => by cases h0) howe
-  have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sfT) :=
+  have harr : Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, sfT) :=
     htake_arr _ _ htake
   -- The host after the reset is queued.
   have h4clk : s4.clock = eff := (owe_with_ts_clock howe).trans F.clock2

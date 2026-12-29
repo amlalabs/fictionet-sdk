@@ -12,7 +12,7 @@ import TcpSegmentRfc.Constants
 /-! # A segment no ESTABLISHED row takes: the arrival at the device MTU
 
 `Takes::arrive` takes a segment through `take_with_mtu` at the host's device
-MTU (`Tcp.takes_arrive_mtu_eq`). When the row `find_for` names is not
+MTU (`Tcp.arrive_ready_mtu_eq`). When the row `find_for` names is not
 ESTABLISHED (and an ACK-five row has its timer due), every route of
 `take_with_mtu` is the general path at the device MTU on a host whose rows
 read as the clocked host's (`take_with_mtu_route`):

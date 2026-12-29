@@ -1,5 +1,5 @@
 import TcpLayer.Effect.Tcp.TakeGeneralLesson
-import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Effect.Tcp.ArriveReady
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Effect.Tcp.TakeUnfiled
@@ -116,13 +116,12 @@ theorem take_with_mtu_keeps_aside {ce : Bool} {mtu : U32}
       · exact take_general_with_mtu_keeps_aside mem run
     · exact take_general_with_mtu_keeps_aside mem run
 
-/-- The typed TCP arrival preserves the pending lesson and the mark for a segment. -/
-theorem arrives_transport_keeps_aside {protocol : U8}
+/-- `Tcp::arrive_ready` preserves the pending lesson and the mark for a segment. -/
+theorem arrive_ready_transport_keeps_aside {protocol : U8}
     {packet : fictionet_interface_datagrams.Datagram (Slice U8)} {answer : _}
-    (run : (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
-      mem).arrive s now (.Upward (.Transport protocol packet)) = ok (answer, t)) :
+    (run : Tcp.arrive_ready mem s now (.Upward (.Transport protocol packet)) = ok (answer, t)) :
     aside t = aside s := by
-  rw [Tcp.takes_arrive_transport_eq] at run
+  rw [Tcp.arrive_ready_transport_eq] at run
   cases delivery : packet.delivery with
   | Broadcast | Multicast =>
     rw [delivery] at run
@@ -143,13 +142,5 @@ theorem arrives_transport_keeps_aside {protocol : U8}
     · obtain ⟨⟨_, _⟩, clock, finish⟩ := Library.bind_ok_inv run
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj finish
       exact step_clock_keeps_aside mem clock
-
-/-- The typed TCP arrival preserves the pending lesson for a segment. -/
-theorem arrives_transport_keeps_lesson {protocol : U8}
-    {packet : fictionet_interface_datagrams.Datagram (Slice U8)} {answer : _}
-    (run : (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
-      mem).arrive s now (.Upward (.Transport protocol packet)) = ok (answer, t)) :
-    t.too_big = s.too_big :=
-  congrArg Prod.fst (arrives_transport_keeps_aside mem run)
 
 end TcpEffect.PathLesson

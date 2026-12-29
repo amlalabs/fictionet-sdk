@@ -22,7 +22,7 @@ import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.StepNoopEvent
@@ -136,9 +136,9 @@ theorem arrive_synSent_zeroMss_full_reset_with
   have finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes sy true now
         else Tcp.take mem s net bytes sy now) = ok (r, next) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
     intro r after take
-    refine TcpLayerArriveSynMtu.takes_arrive_of_take_with_ce_syn_slot laws s after now proto dg (r := r)
+    refine TcpLayerArriveSynMtu.arrive_ready_of_take_with_ce_syn_slot laws s after now proto dg (r := r)
       addresses network datagram syns ceRead decode synSet find selected
       (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
       (fun e => nomatch state.symm.trans e) (TcpLayerArriveSynMtu.wake_of_quiet rel quiet)

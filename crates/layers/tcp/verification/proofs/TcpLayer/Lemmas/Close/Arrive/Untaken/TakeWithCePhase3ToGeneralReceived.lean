@@ -20,7 +20,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TakeGeneral
@@ -380,7 +380,7 @@ theorem take_with_ce_no_match_eq
 
 #print axioms TcpLayerTopCloseArriveUntaken.take_with_ce_phase3_to_general_received
 #print axioms TcpLayerTopCloseArriveUntaken.accepted_syn_transport_unicast
-#print axioms TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce
+#print axioms TcpLayerTopCloseArriveUntaken.arrive_ready_of_take_with_ce
 #print axioms TcpLayerTopCloseArriveUntaken.below_transport_eq
 
 end TcpLayerTopCloseArriveUntaken

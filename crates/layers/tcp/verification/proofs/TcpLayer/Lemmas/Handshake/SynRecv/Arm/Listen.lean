@@ -168,7 +168,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now b = ok (.Done, s'))
+      Tcp.arrive_ready mem s now b = ok (.Done, s'))
     -- The reset ring: when it is full, the row would owe no reset.
     (hwr : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false)
@@ -193,7 +193,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
           { row with now := eff } m rs' ∧
           (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c')) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-    ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
+    ∃ final es, Tcp.arrive_ready mem s now b = ok (.Done, final) ∧
       TcpTopRel mem laws config key cookieKey deviceMtu final (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
       TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs final (l ++ es) := by
@@ -309,7 +309,7 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now b = ok (.Done, s'))
+      Tcp.arrive_ready mem s now b = ok (.Done, s'))
     -- The reset ring: when it is full, the row would owe no reset.
     (hwr : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false)
@@ -334,7 +334,7 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
           { row with now := eff } m rs' ∧
           (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c')) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-    ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
+    ∃ final es, Tcp.arrive_ready mem s now b = ok (.Done, final) ∧
       TcpTopRel mem laws config key cookieKey deviceMtu final (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r
@@ -376,7 +376,7 @@ theorem arm_toListen_passive {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now b = ok (.Done, s'))
+      Tcp.arrive_ready mem s now b = ok (.Done, s'))
     -- The reset ring: when it is full, the row would owe no reset.
     (hwr : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false)

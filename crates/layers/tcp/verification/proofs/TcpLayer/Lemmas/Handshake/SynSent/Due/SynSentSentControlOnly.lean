@@ -118,7 +118,7 @@ theorem synSent_sent_controlOnly
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot))
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
-    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+    MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rw [state]; trivial

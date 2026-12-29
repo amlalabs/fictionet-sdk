@@ -127,7 +127,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
     (hdue : DueInv deviceMtu mem laws s cs l)
     (hpath : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc → RowPathCong deviceMtu row inc)
     (heff : eff.val = max s.clock.val (callTime now))
-    (harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s'))
+    (harr : Tcp.arrive_ready mem s now (.Upward (.Error p e)) = ok (.Done, s'))
     (hslot : SlotSome mem s at_ row)
     (hft : HasFourTuple row.state)
     (hproto6 : (tcpErroredOf e).protocol = 6)

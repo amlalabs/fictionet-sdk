@@ -43,7 +43,7 @@ theorem arriveOblPlus_of_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : 
       clock.val clock.val)
     (publicRun : ∀ r final,
       Tcp.take_general_with_mtu mem start net bytes sy ce startNow deviceMtu = ok (r, final) →
-      ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
+      ∃ sf, Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
         TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := final.flows } final) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨r, final, suffix, run, related, atTime, onTime, step⟩ := out

@@ -3,7 +3,7 @@ import TcpLayer.Top.Join.ResolutionSettleMeets
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.Tcp.HostOpenPassive
-import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Effect.Tcp.ArriveReady
 import TcpLayer.Effect.Tcp.ArriveRowWithMtu
 import TcpLayer.Effect.Tcp.Listen
 import TcpLayer.Effect.User.OpenActive
@@ -317,7 +317,7 @@ theorem tcp_passive_syn_accept_reads_new_device_mtu {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {s s' : Tcp M Bf Rn Rw Ow} {newMtu : U32} {now : U64}
     (run : Tcp.set_device_mtu mem s newMtu = ok s') :
     (∀ below,
-      (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive
+      Tcp.arrive_ready mem
           s' now below = Tcp.arrive_slow mem s' now below newMtu) ∧
     (∀ {row out : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
         {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {ends : conn.Ends} {t : U64},
@@ -328,9 +328,7 @@ theorem tcp_passive_syn_accept_reads_new_device_mtu {M Bf Rn Rw Ow : Type}
       out.incarnation.agreed.receive_mss = TcpEffect.deviceMss ends.network newMtu) := by
   have hMtu := (tcp_set_device_mtu_frame run).1
   refine ⟨fun below => by
-    change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-      mem s' now below = _
-    rw [TcpEffect.Tcp.takes_arrive_eq, hMtu], ?_⟩
+    rw [TcpEffect.Tcp.arrive_ready_eq, hMtu], ?_⟩
   intro row out mss ws sack seg ends t hAcc
   cases TcpEffect.accept_syn_with_mtu_to_run _ _ _ _ hAcc with
   | accepted _ _ _ _ _ _ _ _ _ hAgree _ _ hRef hOff =>

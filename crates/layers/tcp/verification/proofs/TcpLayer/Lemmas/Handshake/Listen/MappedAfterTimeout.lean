@@ -1,7 +1,7 @@
 import TcpLayer.Lemmas.Handshake.Listen.Still
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
 import TcpLayer.Lemmas.Handshake.Arrive.Base.SynRoute
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.ListenerDispatch
 import TcpLayer.Lemmas.Handshake.Listen.TakeOutMtu
 import TcpLayer.Lemmas.Handshake.Listen.RowReadsMtu

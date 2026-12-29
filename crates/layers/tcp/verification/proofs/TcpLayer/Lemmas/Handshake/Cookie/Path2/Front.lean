@@ -1,5 +1,5 @@
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.SeatStep
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Calls.TakeSegSpec
 
 /-!

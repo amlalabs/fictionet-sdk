@@ -334,7 +334,7 @@ def ClosedRows {Rw Bf Rn : Type} (r : fictionet_core.layer.Rows Rw (conn.Conn Bf
     (n : Usize) (t : Rw) : Prop :=
   r.count t = ok n ∧
   ∀ i row, i.val < n.val → r.row t i = ok (some row) →
-    row.state = .Closed ∧ row.owes = false ∧ row.timers.wake = seq.FAR
+    row.state = .Closed ∧ row.owes = false ∧ row.timers.wake = seq.FAR ∧ row.reset = .None
 
 theorem offer_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -356,7 +356,7 @@ theorem offer_closed {mem : memory.Memory M Bf Rn Rw Ow}
     exact ⟨s.rows, rfl, hcl, fun _ => rfl⟩
   | some row =>
     dsimp only
-    obtain ⟨hst, howes, hwake⟩ := hcl.2 at' row hat ho
+    obtain ⟨hst, howes, hwake, -⟩ := hcl.2 at' row hat ho
     simp only [TcpLayerTier1.offerWakeActive, hst, hwake, lt_irrefl, decide_false,
       Bool.and_false, Bool.or_false, ↓reduceIte, bind_ok, uncurry_apply_pair, howes, Bool.false_eq_true]
     obtain ⟨hcnt', hrow'⟩ := hRows.2.1 s.rows at' row back hmut row

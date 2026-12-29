@@ -32,6 +32,7 @@ structure LoopbackTcpEchoDataFrame (pkt : Slice U8) (datagram : FictionetSpec.Ip
   protocol : datagram.header.protocol.toNat = 6
   source : datagram.header.src.toNat = bareIpLoopbackCidr.address.val
   destination : datagram.header.dst.toNat = bareIpLoopbackCidr.address.val
+  ack : (TcpProtoSpec.parseHeader datagram.payload).flags.ack = true
 
 /-- The first poll's emitted frame supplies every exact IPv4 data input field. -/
 theorem LoopbackTcpEchoFirstPoll.dataFrame
@@ -41,7 +42,7 @@ theorem LoopbackTcpEchoFirstPoll.dataFrame
     (first : LoopbackTcpEchoFirstPoll ifc ss hClient server client extra clientPort serverPort clientSeq serverSeq window) :
     LoopbackTcpEchoDataFrame first.frame first.datagram :=
   ⟨first.frameLength, first.ipv4, first.ihl, first.total, first.tos, first.mf,
-    first.offset, first.protocol, first.source, first.destination⟩
+    first.offset, first.protocol, first.source, first.destination, encoded_ack first.payload⟩
 
 /-- Receive-side row order shared by the server and client ACK polls. -/
 def loopbackEchoAckRows (clientAck : Bool) (receiver peer : LoopbackTcpRow) (extra : Option LoopbackTcpRow) :=
@@ -214,7 +215,7 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
   have receive := bare_ip_loopback_receive_one_tcp_frame ifc { tableClocked ss 0#u64 with udp_quiet := true } pkt datagram (.Row slot) hostRx quiet tcpCount
     (by rw [incoming.length]; decide) (by rw [incoming.length]; decide) incoming.encoding incoming.ihl
     (by rw [incoming.total, incoming.length]) incoming.tos incoming.mf incoming.offset incoming.protocol
-    incoming.source incoming.destination take
+    incoming.source incoming.destination (ack_frame_answers_at_once incoming.encoding incoming.ihl incoming.ack) take
   have pull := bare_ip_loopback_pull_phase_quiet ifc { received with udp_quiet := true } quiet reports udpErr udpCount
   have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
   obtain ⟨ip, frame, ackIp, egress, afterQuiet, frameLen, ipEncoding, ihl, total, tos, id, df, mf,

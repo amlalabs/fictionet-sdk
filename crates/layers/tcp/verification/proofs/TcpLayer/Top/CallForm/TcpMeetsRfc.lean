@@ -27,7 +27,7 @@ import DatagramsInterface.Effect.DatagramAddresses
 import DatagramsInterface.Lemmas.Read
 import TcpLayer.Effect.Tcp.EndsOf
 import TcpLayer.Effect.Tcp.NetworkOf
-import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Effect.Tcp.ArriveReady
 import TcpLayer.Top.Calls.Pull
 import TcpLayer.Top.CallForm.CookieClosedRows
 import LayerDeferred
@@ -37,7 +37,7 @@ import TcpLayer.Top.CallForm.HostNoConn
 import TcpLayer.Top.CallForm.TopRel
 import TcpLayer.Top.CallForm.MeetsRfcPrepare
 import TcpLayer.Top.CallForm.MeetsRfcProgress
-import TcpLayer.Top.CallForm.MtuClosed
+import TcpLayer.Top.CallForm.ArriveClosed
 import TcpLayer.Lemmas.Datagram.TypedAddresses
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -89,7 +89,8 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
     (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s₀.rows = ok n)
     (hclosed : ∀ i row, i.val < n.val →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₀.rows i = ok (some row) →
-      row.incarnation.state = .Closed ∧ row.owes = false ∧ row.incarnation.timers.wake = seq.FAR)
+      row.incarnation.state = .Closed ∧ row.owes = false ∧ row.incarnation.timers.wake = seq.FAR ∧
+        row.reset = .None)
     (rowsOk : Rw → Prop) (initialRows : rowsOk s₀.rows)
     (keepRows : ∀ {before after},
       (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after j =
@@ -236,7 +237,8 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
       | ProbeDue p pn =>
         have harr : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
             mem s now (.ProbeDue p pn) = ok (.Done, sClk) := by
-          simp only [TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq]
+          change Tcp.arrive_ready mem s now (.ProbeDue p pn) = _
+          simp only [TcpEffect.Tcp.arrive_ready_eq, TcpEffect.Tcp.arrive_slow_eq]
           rw [hsc, bind_ok]; simp only [uncurry_apply_pair]
         let ev : TcpProtoSpec.HostCalls.CallsEv Msg :=
           .unmatchedPath t (toAddrN pn.source) (toAddrN pn.destination) pn.tos.val pn.mtu.val
@@ -268,7 +270,8 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
           let sClk' : Tcp M Bf Rn Rw Ow := { sClk with too_big := none }
           have harr : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
               mem s now (.Upward (.Error proto e)) = ok (.Done, sClk') := by
-            simp only [TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq]
+            change Tcp.arrive_ready mem s now (.Upward (.Error proto e)) = _
+            simp only [TcpEffect.Tcp.arrive_ready_eq, TcpEffect.Tcp.arrive_slow_eq]
             rw [hsc, bind_ok]; simp only [uncurry_apply_pair, hrep_e, bind_ok, sClk']
           let ev : TcpProtoSpec.HostCalls.CallsEv Msg := .unmatchedIcmp t (erroredN e)
           have hnd' : TcpProtoSpec.HostCalls.NonDecreasing (l ++ [ev]) :=
@@ -304,7 +307,7 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
           have discardGroup (group : groupDest = true) :
               (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive
                 s now (.Upward (.Transport proto dg)) = ok (.Done, sClk) := by
-            apply TcpLayerHost.arrive_discard_group mem s now proto dg srcA dstA net haddr hnet_of
+            refine arrive_closed_group hRows' hcl hqm proto dg hbytes haddr hnet_of ?_
             cases net <;> exact group
           have htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
               groupDest = false →
@@ -318,7 +321,7 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
             have hgroup : TcpEffect.endpointsGroup dg.endpoints = false := by
               rw [TcpLayerHost.endpoints_group_local net dg haddr hnet_of]
               cases net <;> exact hor.2
-            exact arrive_unicast_closed hRows' s n hcl now proto dg net bytes syns ce hdeliv hgroup
+            exact arrive_closed_unicast hRows' hcl hqm proto dg hdeliv hgroup
               (TcpEffect.network_of_addresses dg haddr hnet_of) hbytes hsyns hce ht
           have htwc := take_with_ce_falls_to_general hRows' s n hcl net bytes syns ce now
           have hsrc_dst_net :
@@ -517,7 +520,7 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
                 have hctrl : rfc.controlOnly l (rd.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
                   rw [hbelow_eq]
                   obtain ⟨cs, hreads, -⟩ := hostFinished_of_noConn cfgOf secret tolPpm cfg hnc hnd
-                  refine ⟨cs, hreads, Or.inl ⟨?_, ?_⟩⟩ <;>
+                  refine .inl ⟨cs, hreads, Or.inl ⟨?_, ?_⟩⟩ <;>
                     simp [TcpProtoSpec.HostForm.held, names_nil_of_noConn hnc]
                 -- the call steps the clock and offers nothing: it logs a clock tick
                 let tick : TcpProtoSpec.HostCalls.CallsEv Msg := .clockTick t
@@ -739,7 +742,8 @@ theorem tcp_meets_rfc {Secret : Type}
     (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s₀.rows = ok n)
     (hclosed : ∀ i row, i.val < n.val →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₀.rows i = ok (some row) →
-      row.incarnation.state = .Closed ∧ row.owes = false ∧ row.incarnation.timers.wake = seq.FAR ∧ row.reset = .None) :
+      row.incarnation.state = .Closed ∧ row.owes = false ∧ row.incarnation.timers.wake = seq.FAR ∧
+        row.reset = .None) :
     ∃ Rel,
       Rel s₀ [] [] ∧
       MeetsRfc

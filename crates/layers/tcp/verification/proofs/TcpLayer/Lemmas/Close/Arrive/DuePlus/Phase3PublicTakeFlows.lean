@@ -6,7 +6,7 @@ import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCeRoute
 import TcpLayer.Lemmas.Data.General.Defs
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Effect.Tcp.TransportNetwork
 import TcpLayer.Effect.Tcp.TakeWithMtu
@@ -86,7 +86,7 @@ theorem phase3_public_take_flows
           ok (some i) ∧ SlotSome mem start i row ∧ TcpEffect.dgCe dg = ce) ∧
       TargetsRow mem start b i row hasFin ∧
       ∀ r after, Tcp.take_general_with_mtu mem start net bytes sy ce now deviceMtu = ok (r, after) →
-        ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧
+        ∃ sf, Tcp.arrive_ready mem s now b = ok (.Done, sf) ∧
           TcpObsEq mem { sf with flows := after.flows } after := by
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, input, addresses, network, datagram,
     decode, syns, keep, find, slot, fin⟩ := target
@@ -118,7 +118,7 @@ theorem phase3_public_take_flows
         TargetsRow mem start b i row hasFin ∧
         ∀ r after, Tcp.take_general_with_mtu mem start net bytes sy ce now deviceMtu =
             ok (r, after) →
-          ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧
+          ∃ sf, Tcp.arrive_ready mem s now b = ok (.Done, sf) ∧
             TcpObsEq mem { sf with flows := after.flows } after := by
     intro rows same run
     let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
@@ -143,7 +143,7 @@ theorem phase3_public_take_flows
     obtain ⟨sf, native, obs⟩ := run r after taken
     refine ⟨sf, ?_, obs⟩
     rw [input]
-    exact TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem s sf now proto dg
+    exact TcpLayerTopCloseArriveUntaken.arrive_ready_of_take_with_mtu mem s sf now proto dg
       addresses network datagram syns readCe native uni
   -- The general path on the clocked host itself.
   have direct (route : Tcp.take_with_mtu mem s net bytes sy ce now s.device_mtu =

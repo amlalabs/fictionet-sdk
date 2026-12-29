@@ -101,7 +101,7 @@ theorem unsent_arm_replyRst0_full_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     (hrstF : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
     (hackF : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -147,7 +147,7 @@ theorem unsent_arm_replyRst0_full_plus {mem : memory.Memory M Bf Rn Rw Ow}
   have howes_prep : OwesReply mem s now :=
     hprep (by rw [hlen_eq]; exact hclk.owed_cap_pos)
   -- Only the control path reads the segment: an <ACK> with no RST in SYN-RECEIVED.
-  have hctrl : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+  have hctrl : MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
     rw [hbelow_eq]
     obtain ⟨cs, reads, rows, _, _⟩ := hRel.witness

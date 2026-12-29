@@ -27,7 +27,7 @@ import TcpLayer.Lemmas.Data.General.Classify
 import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
@@ -140,7 +140,7 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     -- The row takes the segment.
     (wr : Bool)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
@@ -349,9 +349,9 @@ theorem synRecv_sent_quiet_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
   have htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
     intro r s' ht
-    refine TcpLayerArriveSynMtu.takes_arrive_of_ceRoute (r := r)
+    refine TcpLayerArriveSynMtu.arrive_ready_of_ceRoute (r := r)
       (TcpLayerArriveSynMtu.ceRoute_of_quiet hRel
         ⟨proto, dg, srcA, dstA, net, bytes, decoded, syns, rfl, haddr, hnet_of, hbytes, hdec, hsyns, hign,
           hfind, hslot, rfl⟩ (by rw [hsr]; nofun) (by rw [hsr]; nofun) (by rw [hsr]; nofun) hwake)

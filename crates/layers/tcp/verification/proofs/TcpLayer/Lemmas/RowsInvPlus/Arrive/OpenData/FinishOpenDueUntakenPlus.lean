@@ -72,6 +72,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Flow.WithFlowsPlus
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Data.PhaseSelect.Plus
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -96,7 +97,7 @@ open TcpLayerTopDataArriveQuiet (effNow_route_eq fin_bit_u8_false_of_nat flags_f
 open TcpLayerTopDataArriveQuietInputs (DataQuietGoPlusStep recordsInv_of_now_bump
   tcpTopInvPlus_of_obsEq)
 open TcpLayerTopCloseArriveCommon
-open TcpLayerTopCloseArriveUntaken (takes_arrive_of_take_with_ce decode_received_ok_hdr_facts
+open TcpLayerTopCloseArriveUntaken (arrive_ready_of_take_with_ce decode_received_ok_hdr_facts
   NetMatches dg_addresses_ok find_for_conn_ends toAddr)
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock sackUsed)
 open TcpLayerTopCloseArriveClosingGo (below_of_dgArrival takeSeg_facts runSack runSackLen)
@@ -745,23 +746,24 @@ theorem tcpObsEq_trans {a b c : Tcp M Bf Rn Rw Ow}
 
 /-- Compose a prior `events` burst (at effective arrival clock `clock`) with a second-lookup
 `TcpTopInvPlus` suffix (modulo `TcpObsEq`) into `ArriveOblPlus`. -/
-theorem compose_arriveOblPlus_after_events
+theorem taken_after_events
     {s sg sf : Tcp M Bf Rn Rw Ow} {l events suffix : List (CallsEv Msg)} {h : List LayerEv}
     (now clock : U64) (b : Bl)
     (clockBefore : clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events clock.val clock.val)
-    (arrived : (tcpTakes mem).arrive s now b = ok (.Done, sf))
+    (arrived : Tcp.arrive_ready mem s now b = ok (.Done, sf))
     {f : TcpLayerTopInv.FlowTable} (obs : TcpObsEq mem { sf with flows := f } sg)
     (related : TcpTopInvPlus mem laws config key cookieKey deviceMtu sg (l ++ events ++ suffix) (h ++ .below b :: answer .Done))
     (atTime : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val suffix)
-    (onTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
+    (onTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey))
+      (l ++ events) suffix clock.val clock.val) :
+    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
   have relatedSf : TcpTopInvPlus mem laws config key cookieKey deviceMtu sf (l ++ (events ++ suffix))
       (h ++ .below b :: answer .Done) := by
     simpa only [List.append_assoc] using
       TcpLayerFlow.tcpTopInvPlus_with_flows (tcpTopInvPlus_of_obsEq obs related) sf.flows
-  refine ⟨.Done, sf, arrived, trivial, .inl ⟨events ++ suffix, relatedSf, ?_, ?_, ?_, ?_⟩⟩
+  refine ⟨sf, events ++ suffix, arrived, relatedSf, ?_, ?_⟩
   · rw [← clockBefore]
     intro event member time recorded
     rcases List.mem_append.mp member with earlier | later
@@ -770,8 +772,23 @@ theorem compose_arriveOblPlus_after_events
   · rw [← clockBefore]
     intro recoverable
     simpa only [List.append_assoc] using onTime (priorOnTime recoverable)
-  · intro impossible; cases impossible
-  · intro _ impossible; cases impossible
+
+/-- The same as an arrival of either kind. -/
+theorem compose_arriveOblPlus_after_events
+    {s sg sf : Tcp M Bf Rn Rw Ow} {l events suffix : List (CallsEv Msg)} {h : List LayerEv}
+    (now clock : U64) (b : Bl)
+    (clockBefore : clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+    (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
+    (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events clock.val clock.val)
+    (arrived : Tcp.arrive_ready mem s now b = ok (.Done, sf))
+    {f : TcpLayerTopInv.FlowTable} (obs : TcpObsEq mem { sf with flows := f } sg)
+    (related : TcpTopInvPlus mem laws config key cookieKey deviceMtu sg (l ++ events ++ suffix) (h ++ .below b :: answer .Done))
+    (atTime : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val suffix)
+    (onTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey))
+      (l ++ events) suffix clock.val clock.val) :
+    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b :=
+  TcpLayerTopRowsInvPlusArriveSynSent.arriveOblPlus_of_takenArriveOblPlus
+    (taken_after_events now clock b clockBefore priorAt priorOnTime arrived obs related atTime onTime)
 
 /-- Full-queue untaken second-lookup arm over `TcpTopInvPlus`. -/
 theorem finish_open_due_untaken_plus
@@ -780,9 +797,9 @@ theorem finish_open_due_untaken_plus
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
     (prepare : 0 < s.owed_len.val → OwesReply mem s now)
-    (control : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+    (control : MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
       (tcpReading.below (downs h) (.record b)))
-    (arrived : (tcpTakes mem).arrive s now b = ok (.Done, sf))
+    (arrived : Tcp.arrive_ready mem s now b = ok (.Done, sf))
     {f : TcpLayerTopInv.FlowTable} (obs : TcpObsEq mem { sf with flows := f } after)
     (kept : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h)
     (atTime : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At

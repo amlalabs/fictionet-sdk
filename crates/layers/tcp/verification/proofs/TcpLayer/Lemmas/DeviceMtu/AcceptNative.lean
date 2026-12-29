@@ -78,12 +78,12 @@ theorem mtu_arrive_listen_syn_native {mem : memory.Memory M Bf Rn Rw Ow}
       (effectiveMtu initMtu dynLog) net row decoded)
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     let curMtu := effectiveMtu initMtu dynLog
     ∃ (eff : U64) (ts_off : U32) (s2 : Tcp M Bf Rn Rw Ow) (row' : conn.Conn Bf Rn)
       (sg : arrive.Seg) (ends : conn.Ends) (seated : conn.Conn Bf Rn),
       eff.val = max s.clock.val (callTime now) ∧
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s2) ∧
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s2) ∧
       arrive.seg_of decoded (Slice.len bytes) = ok sg ∧
       sg.seq = decoded.fields.sequence ∧
       sg.flags = decoded.fields.flags ∧

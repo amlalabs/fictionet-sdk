@@ -39,7 +39,7 @@ import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ObserveListenerIgnoredSegment
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
@@ -113,7 +113,7 @@ theorem finish_open_after_closing_tick
     (startTarget : TargetsRow mem { s with rows := rows } b i row hasFin)
     (publicRun : ∀ r final, Tcp.take_general_with_mtu mem { s with rows := rows } net bytes sy ce now deviceMtu =
         ok (r, final) →
-      (tcpTakes mem).arrive s now b = ok (.Done, final))
+      Tcp.arrive_ready mem s now b = ok (.Done, final))
     (step : Tcp.step_clock mem { s with rows := rows } now =
       ok (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now,
         stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now))
@@ -137,7 +137,7 @@ theorem finish_open_after_closing_tick
       arrive.seg_of decoded (Slice.len bytes) = ok seg →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
-      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
     (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
@@ -240,7 +240,7 @@ theorem finish_open_after_closing_tick
     cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
     · have resume (r next) (run : Tcp.take_general_with_mtu mem after net bytes sy ce
           (effNow start now) deviceMtu = ok (r, next)) :
-          (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) :=
+          Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, next) :=
         publicRun r next ((restart ce (.inl resetFlag)).trans run)
       refine TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row now (effNow start now) proto dg
         addresses network data decode syns ceRead keep broadcastFree unmatched
@@ -327,7 +327,7 @@ theorem arrive_open_tick_closed
     (startTarget : TargetsRow mem { s with rows := rows } b i row hasFin)
     (publicRun : ∀ r final, Tcp.take_general_with_mtu mem { s with rows := rows } net bytes sy ce now deviceMtu =
         ok (r, final) →
-      (tcpTakes mem).arrive s now b = ok (.Done, final))
+      Tcp.arrive_ready mem s now b = ok (.Done, final))
     (step : Tcp.step_clock mem { s with rows := rows } now =
       ok (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now,
         stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now))
@@ -351,7 +351,7 @@ theorem arrive_open_tick_closed
         fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
         arrive.seg_of decoded (Slice.len bytes) = ok seg →
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
-        (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+        MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))))
     (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by

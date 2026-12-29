@@ -71,7 +71,7 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     (wr : Bool)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
@@ -107,7 +107,7 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
     let s' : Tcp M Bf Rn Rw Ow := { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
         reports_owed := row'.reports.pending || s2.reports_owed, advice_owed := true }
     let inc1 : Inc Msg := { inc with own := inc.own ++ [.entry (.received x segIn.ip)] }
-    (∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
+    (∃ sf, Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
       TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := s'.flows } s') ∧
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev, adv]) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
     r.At t [ev, adv] ∧

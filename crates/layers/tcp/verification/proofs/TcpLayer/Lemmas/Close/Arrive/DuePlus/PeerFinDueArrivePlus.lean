@@ -179,7 +179,7 @@ def PeerFinKeptPlusArm (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     TargetsRow mem { s with rows := rows } b i row true →
     (∀ r final, Tcp.take_general_with_mtu mem { s with rows := rows } net bytes sy ce now mtu =
         ok (r, final) →
-      (tcpTakes mem).arrive s now b = ok (.Done, final)) →
+      Tcp.arrive_ready mem s now b = ok (.Done, final)) →
     Tcp.step_clock mem { s with rows := rows } now =
       ok (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now,
         stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) →

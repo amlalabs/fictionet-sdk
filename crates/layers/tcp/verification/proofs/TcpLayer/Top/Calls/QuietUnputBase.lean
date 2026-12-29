@@ -7,7 +7,7 @@ import TcpLayer.Effect.Tcp.ArriveSlow
 import TcpLayer.Effect.Tcp.LayerUnblocked
 import TcpLayer.Effect.Tcp.RunTimers
 import TcpLayer.Effect.Tcp.Settle
-import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Effect.Tcp.ArriveReady
 import TcpLayer.Lemmas.Timers.ColdWalk.OfferFrame
 import TcpLayer.Top.Calls.FailedV6
 import TcpLayer.Top.Calls.Relation
@@ -420,9 +420,8 @@ theorem QuietUnput.of_probe_due (quiet : QuietUnput mem t nm s) {now : U64} (by_
     {proto notice answer}
     (run : (tcpTakes mem).arrive s now (.ProbeDue proto notice) = ok (answer, next)) :
     QuietUnput mem t nm next := by
-  change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-    mem s now (.ProbeDue proto notice) = ok (answer, next) at run
-  rw [TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq] at run
+  change Tcp.arrive_ready mem s now (.ProbeDue proto notice) = ok (answer, next) at run
+  rw [TcpEffect.Tcp.arrive_ready_eq, TcpEffect.Tcp.arrive_slow_eq] at run
   obtain ⟨⟨_, clocked⟩, clock, run⟩ := Library.bind_ok_inv run
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
   exact (of_step_clock quiet by_ clock).1

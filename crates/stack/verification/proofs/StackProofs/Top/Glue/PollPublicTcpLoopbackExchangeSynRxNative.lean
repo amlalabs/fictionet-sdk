@@ -2,6 +2,7 @@ import TcpLayer.Top.Answers.NothingToSend
 import StackProofs.Top.Glue.PollPublicTcpLoopbackInitialReports
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeHotMask
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeDecode
+import StackProofs.Top.Glue.PollPublicTcpLoopbackListener
 import TcpLayer.Lemmas.Close.Arrive.Spec.Frames
 import TcpLayer.Inv.TopInv.RowDefs.PlanningFlightWf
 import TcpLayer.Effect.Tcp.TakeWithMtu
@@ -256,49 +257,9 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
       hMss, hWs, -, hSack, hSegOk, hSegSeq, -, hSegFlags, hSegWin, -, hSegStamps,
       hB13, hB13Syn⟩ :=
     loopback_syn_decode_and_seg serverPort clientPort clientIss synBytes hLen32 hEnc
-  have listenReadback :
-      (listenRow.settings = { conn.Settings.DEFAULT with ack_delay_ms := 10#u64 } ∧
-      listenRow.recv_buffer.storage = loopbackTcpBuf ∧
-      listenRow.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT ∧
-      listenRow.reset = .None ∧
-      listenRow.incarnation.resend = .No ∧
-      listenRow.incarnation.send_cold.urgent_active = false ∧
-      listenRow.incarnation.timers = conn.Timers.NONE ∧
-      listenRow.incarnation.tw_at_far = false ∧
-      listenRow.reopen.from_tw = false ∧
-      listenRow.incarnation.keep_alive_owed = .No ∧
-      listenRow.reports.pending = false ∧
-      listenRow.incarnation.retrans.negative_advice_owed = false ∧
-      listenRow.now = 0#u64 ∧
-      listenRow.incarnation.last_keep_alive = seq.FAR ∧
-      listenRow.send_buffer.storage = loopbackTcpBuf) ∧
-      listenRow.generation = 1#u64 ∧ listenRow.orphaned = false ∧
-      (listenRow.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val) =
-        (closedRow.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val) := by
-    obtain ⟨rowL0, hPass, hEq⟩ := listenCall
-    rw [TcpEffect.open_passive_eq, TcpEffect.open_passive_refusal_eq, TcpEffect.openPassiveRefusal,
-      closedState] at hPass
-    dsimp only at hPass
-    rw [Std.bind_ok, TcpEffect.reset_settings_eq, Std.bind_ok] at hPass
-    obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq bRef bMut eRef eMut
-      (TcpEffect.passiveInitialState (TcpEffect.settingsReset { closedRow with orphaned := false }))
-    have hMask := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of bRef bMut eRef eMut _ m hm
-    rw [hm, Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok] at hPass
-    have hRow : rowL0 = _ := (Prod.mk.inj (Result.ok_injective hPass)).2.symm
-    rw [hEq, hRow]
-    refine ⟨⟨rfl, closedRecvBuf, closedNextRtt, closedReset, closedResend,
-      hClosedUrg, rfl, rfl, rfl, rfl, closedPending,
-      by unfold TcpEffect.passiveRow TcpEffect.passiveInitialState TcpEffect.settingsReset conn.RetransLimits.DEFAULT; rfl,
-      closedNow, hClosedKeepAlive, closedSendBuf⟩, rfl, rfl, ?_⟩
-    change ((m &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_LIMITED.val) = _
-    rw [UScalar.val_and, Nat.and_assoc]
-    have limit : (~~~conn.COLD_DEFERRED : U8).val &&& conn.COLD_LIMITED.val =
-        conn.COLD_LIMITED.val := by
-      rw [conn.COLD_DEFERRED_eq, conn.COLD_LIMITED_eq]
-      decide
-    rw [limit]
-    exact hMask
-  obtain ⟨hListenFields, listenGeneration, listenOwned, listenLimited⟩ := listenReadback
+  obtain ⟨hListenFields, listenGeneration, listenOwned, listenLimited⟩ :=
+    loopback_listen_row_readback listenCall closedState closedRecvBuf closedSendBuf closedNextRtt closedReset
+      closedResend closedPending closedNow hClosedUrg hClosedKeepAlive
   have hClock : Tcp.step_clock vecTcpMemory host 0#u64 = ok (0#u64, host) :=
     loopback_step_clock_zero host hostClock
   have hKeep : syn_ignored seg.flags .Taken net = ok false := by
@@ -347,33 +308,9 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
       ok (some listenRow,
         fun next => alloc.vec.Vec.mk ((loopbackSynTable listenRow clientRow extra).slice.set_opt 0#usize next)) := by
     rw [hostRows, loopback_vec_row_mut]; cases extra <;> rfl
-  have hListenNowEta : ({ listenRow with now := 0#u64 } : LoopbackTcpRow) = listenRow := by
-    have hn := hListenFields.2.2.2.2.2.2.2.2.2.2.2.2.1
-    cases hR : listenRow; simp only [hR] at hn; cases hn; rfl
-  have hTick : Tcp.tick_row_for_take vecTcpMemory host 0#usize 0#u64 =
-      ok (false, host) := by
-    have hNotDue : ¬ ((listenRow.incarnation.timers.wake.val ≤ (0#u64 : U64).val ∧
-        listenRow.incarnation.timers.wake.val < seq.FAR.val) ∨
-        ((0#u64 : U64) = seq.FAR ∧ listenRow.incarnation.tw_at_far = true)) := by
-      rw [hListenFields.2.2.2.2.2.2.1, hListenFields.2.2.2.2.2.2.2.1]
-      unfold conn.Timers.NONE seq.FAR core.num.U64.MAX U64.rMax
-      decide
-    have hTickRun : TcpLayerTickRowForTake.TickRun bRef bMut eRef eMut
-        listenRow 0#u64 listenRow := by
-      unfold TcpLayerTickRowForTake.TickRun
-      rw [ite_eq_right hNotDue, hListenFields.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        ite_eq_right (by decide : ¬ ((0#u64 : U64) > 0#u64)), hListenNowEta]
-    have hSpec := TcpLayerTickRowForTake.tick_row_for_take_spec (mem := vecTcpMemory)
-      host 0#usize 0#u64 listenRow listenRow _ hMut0 hTickRun
-    rw [hSpec]
-    congr 1
-    refine Prod.ext (by rw [serverState]; rfl) ?_
-    unfold TcpLayerTickRowForTake.raiseFlags
-    rw [hListenFields.2.2.2.2.2.2.2.2.2.2.1, hListenFields.2.2.2.2.2.2.2.2.2.2.2.1]
-    have hBack0 : alloc.vec.Vec.mk ((loopbackSynTable listenRow clientRow extra).slice.set_opt
-        0#usize (some listenRow)) = host.rows := by
-      rw [hostRows]; cases extra <;> rfl
-    simp [hBack0]
+  have listening := LoopbackListening.of_open listenCall closedState closedRecvBuf closedSendBuf closedNextRtt
+    closedReset closedResend closedPending closedNow hClosedUrg hClosedKeepAlive serverState
+  have hTick : Tcp.tick_row_for_take vecTcpMemory host 0#usize 0#u64 = ok (false, host) := listening.tick hostRows
   have hConfirm : cookie.Tcp.confirm_cookie vecTcpMemory host 0#usize net
       decoded seg .Taken 0#u64 1500#u32 = ok host := by
     unfold cookie.Tcp.confirm_cookie
@@ -627,7 +564,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
         ok 0#u64 := by
       rw [hListenFields.2.2.2.2.2.2.2.2.2.2.2.2.1, ite_eq_right (by decide : ¬ ((0#u64 : U64) > 0#u64))]
     rw [hStep0, Std.bind_ok, hNotR, Std.bind_ok, ite_eq_right (by decide : ¬ false = true),
-      Std.bind_ok, hListenNowEta, serverState]
+      Std.bind_ok, listening.at_zero, serverState]
     dsimp only
     rw [hSrc, hDst]
     have hEndsOf : ends_of net clientPort serverPort = ok ends := by

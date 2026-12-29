@@ -313,9 +313,8 @@ theorem OwedFromPutOff.of_probe_due (kept : OwedFromPutOff mem t P s) {now : U64
     (by_ : callTime now ≤ t) {proto notice answer}
     (run : (tcpTakes mem).arrive s now (.ProbeDue proto notice) = ok (answer, next)) :
     OwedFromPutOff mem t P next := by
-  change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-    mem s now (.ProbeDue proto notice) = ok (answer, next) at run
-  rw [TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq] at run
+  change Tcp.arrive_ready mem s now (.ProbeDue proto notice) = ok (answer, next) at run
+  rw [TcpEffect.Tcp.arrive_ready_eq, TcpEffect.Tcp.arrive_slow_eq] at run
   obtain ⟨⟨_, _⟩, hClock, run⟩ := Library.bind_ok_inv run
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (hClock.symm.trans (TcpLayerStepClock.step_clock_eq mem s now)))

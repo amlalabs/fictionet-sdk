@@ -1,14 +1,15 @@
 import RfcFormTcpSettle.Form
 import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.GeneralTake.Decode
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Specs.AsksToOpen
 import TcpLayer.Top.Calls.SegmentOnRecord
 import TcpLayer.Top.Join.ResolutionArrival
 import TcpLayer.Top.Join.RowTakenText
 
 /-! # What a segment that IP hands up makes of the row of its connection
 
-`rowArrival`: IP hands TCP a segment without options for the connection of an open row. The row after the call is the
+`rowArrival`: IP hands TCP an acknowledgment without options for the connection of an open row. The row after the call is the
 row that `RowTaken` gives for the segment as the RFC decoder reads it. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -61,7 +62,7 @@ theorem rowArrival (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now :
     (reads : ∀ done, tcpReadingWithSettle.below done (.record b) = .host (.segment src dst x))
     {netR : Network} (over : network (arrivedFor src dst x.bytes) = some netR) {seg : Segment}
     (accept : Received netR x.bytes (.accept seg)) (plain : optionArea x.bytes = [])
-    (enters : Enters src x)
+    (ack : seg.header.flags.ack = true) (enters : Enters src x)
     (one : ∀ net sp dp, OneConnection mem s.rows net sp dp) {i : Usize} {row : conn.Conn Bf Rn}
     (slot : SlotSome mem s i row) (four : HasFourTuple row.incarnation.state)
     (pair : endsToPair row.incarnation.ends = arrivedFor src dst x.bytes)
@@ -81,7 +82,8 @@ theorem rowArrival (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now :
     have header := accept.2.2.2.2.2.1
     obtain ⟨arrives, notSyn⟩ := Bool.or_eq_false_iff.mp (enters (Arriving.mk _ (tcpToAddr dstA) x' seg).arrival header
       rfl rfl (.inr rfl))
-    rw [TcpLayerTopCloseArriveUntaken.arrive_unicast_mtu_eq mem s now proto dg addresses netOf_
+    rw [TcpLayerTopHandshakeSpecs.arrive_of_ack datagram (by rw [← ack, header, octets]),
+      TcpLayerTopCloseArriveUntaken.arrive_unicast_mtu_eq mem s now proto dg addresses netOf_
       datagram synsOf ceOf (group ▸ arrives)] at run
     obtain ⟨⟨_, _⟩, take, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run

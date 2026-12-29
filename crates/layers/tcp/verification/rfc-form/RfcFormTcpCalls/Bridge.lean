@@ -329,14 +329,14 @@ theorem controlOnly_of_listenSynNeedsReset {cookies : Option Cookie.Tag} {log : 
     {cs : Nat → List (Inc Message)} {src dst : Address} {input : SegmentIn}
     (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies)
     (needsReset : listenSynNeedsReset (cfgOf secret).mmsSAtOpen cs (toHostLog log) src dst input) :
-    (form Message cfgOf secret tolPpm cfg cookies settled).controlOnly log (.host (.segment src dst input)) :=
+    MayOweReset cfgOf secret tolPpm cfg cookies log (.host (.segment src dst input)) :=
   ⟨cs, reads, Or.inr (Or.inl (Or.inr (Or.inl needsReset)))⟩
 
 theorem controlOnly_of_synSentSynNeedsReset {cookies : Option Cookie.Tag} {log : List (CallsEv Message)}
     {cs : Nat → List (Inc Message)} {src dst : Address} {input : SegmentIn}
     (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies)
     (needsReset : synSentSynNeedsReset (cfgOf secret).mmsSAtOpen cs (toHostLog log) src dst input) :
-    (form Message cfgOf secret tolPpm cfg cookies settled).controlOnly log (.host (.segment src dst input)) :=
+    MayOweReset cfgOf secret tolPpm cfg cookies log (.host (.segment src dst input)) :=
   ⟨cs, reads, Or.inr (Or.inl (Or.inr (Or.inr needsReset)))⟩
 
 /-- The host's own events keep no refused segment: IP refuses it from below. -/

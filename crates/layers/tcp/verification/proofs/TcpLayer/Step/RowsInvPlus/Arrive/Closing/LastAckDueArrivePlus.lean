@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.Closing.ClosingDueKeptPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.ArriveOpenTickClosedPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.FinishOpenDueUntakenPlus
+import TcpLayer.Lemmas.RowsInvPlus.Host.TickEnds
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
@@ -93,6 +94,7 @@ open TcpLayerTopCloseArrivePeerFinInputs (PeerFinGoPlusStep)
 open TcpLayerTopDataGeneralDefs (TcpObsEq tcpTopRel_of_obsEq)
 open TcpLayerTopDataGeneralProcEvs (procEv)
 open TcpLayerTopRecoverable (extendLast)
+open TcpLayerTopRowsInvPlusHost (TickEnds tickEnds_of_closed)
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
@@ -137,13 +139,14 @@ theorem closing_due_unicast_plus
         fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
         arrive.seg_of decoded (Slice.len bytes) = ok seg →
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
-        (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+        MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))))
     (unicast : DestinationUnicast b)
     (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b ∧
       ((TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords cookieKey deviceMtu) →
-        ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b) := by
+        TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b ∨
+          TickEnds mem row (effNow s now) ∧ ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b) := by
   have rel := relPlus.toRel
   have offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead deviceMtu laws :=
     fun _ _ _ _ hm => hm.settings_reads.1
@@ -206,13 +209,14 @@ theorem closing_due_unicast_plus
         · exact control (.inl (.inl outstanding))
         · exact deferredControl defDue full proto' dg' net bytes _ seg' input' data' dec' segOf' noRst'
         · exact control (.inr (.inr ⟨unanswered, notTw, finPast⟩))
-      exact ⟨plus.toArriveObl, fun _ => plus⟩
+      exact ⟨plus.toArriveObl, fun _ => .inr ⟨tickEnds_of_closed laws steppedSlot tick, plus⟩⟩
     | false =>
       have notClosed : current.state ≠ .Closed := fun hc => Bool.false_ne_true (isClosed.mpr hc)
       have sameState : current.state = row.state := stateOf.resolve_right notClosed
       exact (closing_due_kept_plus (v6ev := v6ev) now b state unicast startRel observed startTarget publicRunMtu
         step tick frame currentSlot sameState keptPlus.toRel keptReads keptRowsPlus keptNb keptDue
-        atTime onTime closeGoInputs)
+        atTime onTime closeGoInputs).imp
+        (·.toArriveObl) (fun taken records => .inl (taken @records))
   · obtain ⟨step, sameRows, sameClock, clockTime, steppedRel, steppedReads, steppedRows,
       steppedNb, steppedDue, atClock, onTimeClock⟩ :=
       TcpLayerTopTimersReset.step_clock_rel_with_reads now startRel reads startRowsPlus.1
@@ -281,7 +285,8 @@ theorem closing_due_unicast_plus
         hup.count hup.other hup.at_row
     exact (closing_due_kept_plus (v6ev := v6ev) now b state unicast startRel observed startTarget publicRunMtu
       step htick frame curSlot rfl rel1 steppedReads ⟨rows1, rec1⟩ nb1 due1
-      atClock onTimeClock closeGoInputs)
+      atClock onTimeClock closeGoInputs).imp
+        (·.toArriveObl) (fun taken records => .inl (taken @records))
 
 /-- **Full (quiet + due) `CLOSING` / `LAST-ACK` arrival over `TcpTopInvPlus`:**
 discharges quiet ticks, closing ticks, and state-keeping due ticks from `TcpTopInvPlus`,
@@ -309,7 +314,7 @@ theorem closing_due_arrive_plus
         fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
         arrive.seg_of decoded (Slice.len bytes) = ok seg →
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
-        (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+        MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))))
     (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=

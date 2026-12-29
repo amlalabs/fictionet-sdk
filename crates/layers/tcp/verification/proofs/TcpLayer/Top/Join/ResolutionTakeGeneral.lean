@@ -70,7 +70,7 @@ private theorem hand_off (steps : ArriveSteps mem Ready Taken) (laws : TcpStorag
     obtain rfl := Library.ok_inj ended
     exact steps.toRowSteps.write laws held read rfl (steps.ended kept rfl)
 
-private theorem tick_row (steps : ArriveSteps mem Ready Taken) (laws : TcpStorageLaws mem) {at_ : Usize} {now : U64}
+theorem tick_row (steps : ArriveSteps mem Ready Taken) (laws : TcpStorageLaws mem) {at_ : Usize} {now : U64}
     {closed : Bool} (held : RowsRel mem (fun _ => Ready) origin before)
     (run : Tcp.tick_row_for_take mem before at_ now = ok (closed, after)) : RowsRel mem (fun _ => Ready) origin after := by
   cases (TcpLayerTickRowForTake.tick_row_for_take_effect mem before at_ now closed after).mp run with

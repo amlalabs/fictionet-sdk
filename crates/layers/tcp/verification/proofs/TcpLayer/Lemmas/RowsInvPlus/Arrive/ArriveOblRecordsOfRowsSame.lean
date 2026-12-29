@@ -130,36 +130,8 @@ theorem arriveOblRecords_of_rowsSame {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List 
     ⟨hr.1, recordsStep_of_rowsSame hr.2.1 hr.2.2.1 hr.2.2.2.1 hr.2.2.2.2.1 hr.2.2.2.2.2.1
       hr.2.2.2.2.2.2⟩) H
 
-/-- The taken branch of `ArriveOblOver` at `Rel`: the arrival is answered `Done` and its
-record is taken below. -/
-def TakenOver (mem : memory.Memory M Bf Rn Rw Ow) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
-    (Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop)
-    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (b : Bl) :
-    Prop :=
-  ∃ s' es, (tcpTakes mem).arrive s now b = ok (.Done, s') ∧ Rel s' (l ++ es) (h ++ [.below b]) ∧
-    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
-    OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
-      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
-      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
-
-/-- A taken arrival meets its obligation through the taken branch. -/
-theorem TakenOver.over {Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
-    (H : TakenOver mem config key cookieKey deviceMtu Rel s l h now b) : ArriveOblOver mem config key cookieKey deviceMtu Rel s l h now b := by
-  obtain ⟨s', es, arrived, related, atTime, onTime⟩ := H
-  exact ⟨.Done, s', arrived, trivial,
-    Or.inl ⟨es, related, atTime, onTime, (fun held => by cases held), (fun _ up => by cases up)⟩⟩
-
-theorem TakenOver.mono {Rel Rel' : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop}
-    (f : ∀ s l h, Rel s l h → Rel' s l h)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
-    (H : TakenOver mem config key cookieKey deviceMtu Rel s l h now b) : TakenOver mem config key cookieKey deviceMtu Rel' s l h now b := by
-  obtain ⟨s', es, arrived, related, atTime, onTime⟩ := H
-  exact ⟨s', es, arrived, f _ _ _ related, atTime, onTime⟩
-
 /-- A taken arrival with its records step at every witness is carried. -/
-theorem TakenOver.plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem _root_.TcpLayerTopArriveOver.TakenOver.plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (step : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →

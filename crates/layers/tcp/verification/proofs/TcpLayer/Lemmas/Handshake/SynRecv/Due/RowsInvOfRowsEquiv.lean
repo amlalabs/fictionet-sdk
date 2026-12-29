@@ -89,7 +89,7 @@ theorem synRecv_controlOnly_of_rto_or_ack
     (control : (∃ pos, earliestRtoPosition inc.agreed (entries inc.log) = some pos) ∨
       ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
-    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+    MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨pre, split⟩ := List.getLast?_eq_some_iff.mp last

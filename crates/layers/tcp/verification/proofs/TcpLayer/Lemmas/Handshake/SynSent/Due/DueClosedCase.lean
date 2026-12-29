@@ -34,7 +34,7 @@ import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Trans
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ObserveListenerIgnoredSegment
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
@@ -270,7 +270,7 @@ theorem finish_synSent_due_closed_case
     (hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
@@ -278,7 +278,7 @@ theorem finish_synSent_due_closed_case
   have hs0_clk_now : Tcp.step_clock mem s0 now = ok (eff, s0) := by
     rw [TcpLayerStepClock.step_clock_of_le mem s0 now (by rw [hs0_clk_eq]; exact hnow_le), hs0_clk_eq]
   have hpublic_now : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce now deviceMtu = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) := by
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final) := by
     intro r final htg
     exact hpublic r final (TcpLayerTakeGeneral.of_run_with_mtu mem
       (TcpLayerArriveSynMtu.run_restep (hs0_clk_now.trans hs0_clk.symm)

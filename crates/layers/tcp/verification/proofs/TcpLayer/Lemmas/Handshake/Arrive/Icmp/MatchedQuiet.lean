@@ -110,7 +110,7 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (heff : eff.val = max s.clock.val (callTime now))
-    (harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s'))
+    (harr : Tcp.arrive_ready mem s now (.Upward (.Error p e)) = ok (.Done, s'))
     (hslot : SlotSome mem s at_ row)
     (hft : HasFourTuple row.state)
     (hproto6 : (tcpErroredOf e).protocol = 6)

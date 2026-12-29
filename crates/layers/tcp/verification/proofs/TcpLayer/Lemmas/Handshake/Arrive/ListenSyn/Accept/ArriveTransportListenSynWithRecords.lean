@@ -624,12 +624,12 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
     (usableMss : ListenSynMssUsable deviceMtu net row decoded)
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     {cs : Nat → List (Inc Msg)}
     (pre : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s cs l ∧ NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
-    ∃ s', (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') ∧
+    ∃ s', Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s') ∧
       ListenSynAcceptResult mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) s' := by
   obtain ⟨eff, ts_off, s2, row', sg, ends, s', heff, harr, -, hsg_seq, hsg_flags, hsg_window, hsg_stamps, -, hhel,
       hher, hhen, htsOffset, hacc, finalOwed, finalOwedStart, finalOwedLen, finalKey, finalTurn,

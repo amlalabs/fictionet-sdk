@@ -481,7 +481,7 @@ theorem timeWait_controlOnly
     (localPort : inc.pair.localSocket.port = segment.header.dstPort)
     (remotePort : inc.pair.remoteSocket.port = segment.header.srcPort)
     (noReset : segment.header.flags.rst = false) :
-    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+    MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨input, read, dataRead, _⟩ := below_transport_eq h proto dg addr network data
   have header : parseHeader input.bytes = segment.header := by

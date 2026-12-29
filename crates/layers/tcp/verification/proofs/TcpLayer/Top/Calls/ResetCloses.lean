@@ -32,12 +32,12 @@ theorem control_of_reset {src dst : Address} {x : SegmentIn}
   have header {a : Arriving} (is : a.s = x) (accepted : a.Accepted) : a.seg.header = parseHeader x.bytes := by
     obtain ⟨_, _, _, _, _, _, _, header, -⟩ := accepted
     rw [← is]; exact header
-  obtain ⟨cs, reads, ⟨free, -⟩ | (⟨no, -⟩ | needs) | ⟨no, -⟩⟩ := control
+  obtain ⟨cs, reads, ⟨free, -⟩ | (⟨no, -⟩ | needs) | ⟨no, -⟩⟩ | ⟨_, _, -, -, -, -, -, no, -⟩ := control
   · exact ⟨cs, reads, fun held_ => free _ held_ ⟨rfl, rfl, rfl, rfl⟩⟩
   · exact (Bool.false_ne_true (no.symm.trans rst)).elim
   · rcases needs with ⟨_, _, _, -, accepted, -, no, -⟩ | ⟨_, _, _, _, -, accepted, -, no, -⟩ <;>
       exact (Bool.false_ne_true (no.symm.trans ((congrArg (·.flags.rst) (header rfl accepted)).trans rst))).elim
-  · exact (Bool.false_ne_true (no.symm.trans rst)).elim
+  all_goals exact (Bool.false_ne_true (no.symm.trans rst)).elim
 
 theorem reset_closes (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {nm : TcpName} {pair : Lookup.Pair Address} {seq window : Nat} (on : DialOn mem s l nm pair 0 seq window)
@@ -55,7 +55,7 @@ theorem reset_closes (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
     fun x inside r m is => List.countP_eq_zero.mp (Nat.le_zero.mp on.heard) x inside (by simp [is, Heard])
   obtain ⟨i, at_⟩ := List.mem_iff_getElem?.mp opened
   have early := (List.getElem?_eq_some_iff.mp at_).1
-  obtain ⟨_, ran, ⟨es, rel', -⟩ | ⟨-, control, -⟩⟩ := taken_or_left_alone now b rel evidence
+  obtain ⟨_, es, _, ran, rel', -, -, rfl | ⟨-, -, control, -⟩⟩ := taken_or_left_alone now b rel evidence
   · obtain ⟨-, rfl⟩ := Library.ok_pair_inj (ran.symm.trans run)
     have took : (project es).flatMap CallsEv.below = [.host (.segment src dst x)] := by
       have before := rel.1.below

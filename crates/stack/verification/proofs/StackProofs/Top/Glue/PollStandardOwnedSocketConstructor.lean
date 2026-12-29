@@ -172,7 +172,8 @@ private theorem one_row_of_count {rows : alloc.vec.Vec Row} (counted : tcpRows.c
 /-- The unused TCP allocation contains one reset row and has no queued work. -/
 structure OwnedTcpIdle (tcp : AppVecTcpHost) : Prop where
   row : ∃ next : Row, tcp.rows = oneRow next ∧ next.incarnation.state = .Closed ∧
-    next.owes = false ∧ next.incarnation.timers.wake = seq.FAR ∧ tcpRows.row tcp.rows 0#usize = ok (some next)
+    next.owes = false ∧ next.incarnation.timers.wake = seq.FAR ∧ next.reset = .None ∧
+    tcpRows.row tcp.rows 0#usize = ok (some next)
   count : tcpRows.count tcp.rows = ok 1#usize
   owed : tcp.owed_len = 0#usize
   deferred : tcp.deferred_mask = 0#u8
@@ -183,7 +184,7 @@ structure OwnedTcpIdle (tcp : AppVecTcpHost) : Prop where
 theorem OwnedTcpIdle.prepare {tcp : AppVecTcpHost} (idle : OwnedTcpIdle tcp) (now : U64) :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory tcp now =
       ok (none, tcp) := by
-  obtain ⟨row, rows, closed, noOwed, far, _⟩ := idle.row
+  obtain ⟨row, rows, closed, noOwed, far, -⟩ := idle.row
   have scan (time : U64) :
       Tcp.offer vecTcpMemory tcp 0#usize time = ok (none, tcp) := by
     rw [TcpEffect.Tcp.offer_eq]
@@ -217,9 +218,9 @@ private theorem owned_tcp_constructor (key : Array U8 32#usize) :
   have count : tcpRows.count tcp.rows = ok 1#usize := new.count.trans (row_count_one row)
   obtain ⟨next, same⟩ := one_row_of_count count
   have present : tcpRows.row tcp.rows 0#usize = ok (some next) := same ▸ row_at_zero next
-  obtain ⟨closed, noOwed, far⟩ := new.rows 0#usize next present
+  obtain ⟨closed, noOwed, far, noReset⟩ := new.rows 0#usize next present
   exact ⟨row, tcp, made, count,
-    ⟨⟨next, same, closed, noOwed, far, present⟩, count, new.owed_len, new.deferred_mask,
+    ⟨⟨next, same, closed, noOwed, far, noReset, present⟩, count, new.owed_len, new.deferred_mask,
       new.prepared, new.text_untimed⟩, new.reports_owed⟩
 
 end Tcp

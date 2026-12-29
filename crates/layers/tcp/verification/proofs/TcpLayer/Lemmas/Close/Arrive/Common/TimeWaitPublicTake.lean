@@ -1,7 +1,7 @@
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Effect.Tcp.TransportNetwork
@@ -61,7 +61,7 @@ theorem time_wait_public_take_general
           ok (some i) ∧ SlotSome mem start i row ∧ TcpEffect.dgCe dg = ce) ∧
       TargetsRow mem start b i row hasFin ∧
       ∀ r after, Tcp.take_general_with_mtu mem start net bytes sy ce now deviceMtu = ok (r, after) →
-        (tcpTakes mem).arrive s now b = ok (.Done, after) := by
+        Tcp.arrive_ready mem s now b = ok (.Done, after) := by
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, input, addresses, network, datagram,
     decode, syns, keep, find, slot, fin⟩ := target
   obtain ⟨ce, readCe⟩ : ∃ ce, TcpEffect.dgCe dg = ce := ⟨_, rfl⟩
@@ -90,7 +90,7 @@ theorem time_wait_public_take_general
             ok (some i) ∧ SlotSome mem start i row ∧ TcpEffect.dgCe dg = ce) ∧
         TargetsRow mem start b i row hasFin ∧
         ∀ r after, Tcp.take_general_with_mtu mem start net bytes sy ce now deviceMtu = ok (r, after) →
-          (tcpTakes mem).arrive s now b = ok (.Done, after) := by
+          Tcp.arrive_ready mem s now b = ok (.Done, after) := by
     intro rows same run
     let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
     have started : TcpTopRel mem laws config key cookieKey deviceMtu start l h :=
@@ -109,7 +109,7 @@ theorem time_wait_public_take_general
         decode, syns, keep, found, startSlot, fin⟩, ?_⟩
     intro r after taken
     rw [input]
-    exact takes_arrive_of_take_with_mtu mem s after now proto dg addresses network datagram syns
+    exact arrive_ready_of_take_with_mtu mem s after now proto dg addresses network datagram syns
       readCe (run r after taken) uni
   have one : ∀ sp dp, TcpLayerFlow.OneConnection mem s.rows net sp dp := by one_connection
   have octet := TcpLayerTimeWaitRoute.flags_octet decode

@@ -212,7 +212,7 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
   have receive := bare_ip_loopback_receive_one_tcp_frame prev.ifcAfter { tableClocked apps.consumed 0#u64 with udp_quiet := true } prev.frame prev.datagram
     (.Row 1#usize) hostRx prev.quiet count (by rw [prev.frameLength]; decide) (by rw [prev.frameLength]; decide)
     prev.ipv4 prev.ihl (by rw [prev.total, prev.frameLength]) prev.tos prev.mf prev.offset prev.protocol
-    prev.source prev.destination take
+    prev.source prev.destination (ack_frame_answers_at_once prev.ipv4 prev.ihl (encoded_ack prev.payload)) take
   have pull := bare_ip_loopback_pull_phase_quiet prev.ifcAfter { received with udp_quiet := true } prev.quiet reports
     (by show apps.consumed.udp.udp.send_error = none; rw [apps.consumedState]; rw [prev.readback.udp]; exact udpErr)
     (by show apps.consumed.udp.count = 0#usize; rw [apps.consumedState]; rw [prev.readback.udp]; exact udpCount)
@@ -275,7 +275,8 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
     sentPersist := persist
     sentRetransmit := sentRetrans
     sentQuiet := ⟨awake, clears⟩
-    dataFrame := ⟨frameLen, ipEncoding, ihl, total, tos, mf, offset, proto, source, dest⟩
+    dataFrame := ⟨frameLen, ipEncoding, ihl, total, tos, mf, offset, proto, source, dest,
+      encoded_ack payload⟩
     payload := payload }⟩
 
 #print axioms bare_ip_loopback_tcp_echo_third_poll_from_take

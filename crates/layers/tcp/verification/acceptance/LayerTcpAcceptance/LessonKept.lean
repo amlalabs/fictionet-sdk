@@ -3,7 +3,7 @@ import LayerTcpAcceptance.StackCalls
 import TcpLayer.Effect.Tcp.ArriveSlow
 import TcpLayer.Effect.Tcp.CallLesson
 import TcpLayer.Effect.Tcp.LowerLesson
-import TcpLayer.Effect.Tcp.TakeLesson
+import TcpLayer.Effect.Tcp.MarkKept
 import TcpLayer.Lemmas.Queue.PrepareLesson
 import TcpLayer.Top.Join.SettleRel
 
@@ -52,7 +52,7 @@ theorem quiet_arrive_keeps_lesson {b : Bl} {a : fictionet_core.layer.Arrival Ab 
     | Error proto e => exact absurd rfl (quiet proto e)
     | Transport _ _ => exact arrives_transport_keeps_lesson mem run
   | ProbeDue from_ to_ =>
-    replace run := (TcpEffect.Tcp.takes_arrive_eq mem s now (.ProbeDue from_ to_)).symm.trans run
+    replace run := (TcpEffect.Tcp.arrive_ready_eq mem s now (.ProbeDue from_ to_)).symm.trans run
     rw [TcpEffect.Tcp.arrive_slow_eq] at run
     obtain ⟨⟨_, _⟩, clock, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
@@ -96,7 +96,7 @@ theorem lesson_keeps {Rel : HostRel M Bf Rn Rw Ow}
   offered {s s' l h now b} es rel kept run control := by
     refine (kept.of_same (quiet_arrive_keeps_lesson ?_ run)).append _ _
     rintro proto e rfl
-    exact control
+    obtain control | ⟨_, _, -, -, -, control⟩ := control <;> exact control
   refused rel kept run := by
     obtain rfl := Library.ok_inj ((refused_eq mem _ _ _).symm.trans run)
     exact kept

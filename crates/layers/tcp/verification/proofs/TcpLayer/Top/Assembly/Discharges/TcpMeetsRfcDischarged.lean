@@ -252,14 +252,13 @@ theorem arriveMatchedLeaves : ArriveMatchedLeaves mem laws config key cookieKey 
         TcpLayerTopCloseArrivePeerFinKeptJoinStep.peerFinKeptJoinStep_holds)
     selectedDeferredTickReceiptsPlus.2 tickDeferredReceiptPlus
 
-/-- **One arrival at a related host**: it is taken, or a control reply was queued before it and it is
-left alone (`OwesReply`). -/
-theorem arrive_taken_or_owes_reply {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+/-- **One arrival at a related host**: it is taken, or it is left by a host with a reset or a reply to send. -/
+theorem arrive_taken_or_left {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} (now : U64) (b : Bl)
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (evidence : tcpArrivalEvidence deviceMtu b) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b :=
-  arriveOblPlus_of_matched_leaves (v6ev := evidence) prepare_total arriveMatchedLeaves now b rel
+    TcpLayerAnswers.TakenOrLeft mem laws config key cookieKey deviceMtu s l h now b :=
+  arrive_taken_or_left_of_leaves prepare_total arriveMatchedLeaves tickDeferredReceiptPlus now b rel evidence
 
 /-- **The TCP host meets its RFC spec on `TcpTopInvPlus`**: the relation
 `tcp_meets_rfc_strict` keeps without the names the host gave, so facts about it (the
@@ -312,7 +311,7 @@ theorem tcp_meets_rfc_plus
         (TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
         (arrivalEvidence := some (TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu)) :=
   tcp_meets_rfc_plus_of_matched_arrive_leaves mem hBuf hRuns hRows hOwed config key
-    arriveMatchedLeaves phaseFourTimersPlus
+    arriveMatchedLeaves tickDeferredReceiptPlus phaseFourTimersPlus
 
 /-- **The TCP host meets its RFC spec, RECEIVE included, with no name settled but those `settled`
 says**: a RECEIVE on a name the host still holds is not answered with "connection does not exist".

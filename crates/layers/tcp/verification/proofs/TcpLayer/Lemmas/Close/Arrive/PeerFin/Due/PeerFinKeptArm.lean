@@ -237,7 +237,7 @@ def PeerFinDeferredControl (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       arrive.seg_of decoded (Slice.len bytes) = ok seg →
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
-      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))
 
 /-- The arrival after a due tick that kept the open data row in its state: the
@@ -270,7 +270,7 @@ def PeerFinKeptArm (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32
     TargetsRow mem { s with rows := rows } b i row true →
     (∀ r final, Tcp.take_general mem { s with rows := rows } net bytes sy ce now =
         ok (r, final) →
-      (tcpTakes mem).arrive s now b = ok (.Done, final)) →
+      Tcp.arrive_ready mem s now b = ok (.Done, final)) →
     Tcp.step_clock mem { s with rows := rows } now =
       ok (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now,
         stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) →

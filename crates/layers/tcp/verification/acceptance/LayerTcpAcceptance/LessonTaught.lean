@@ -123,7 +123,7 @@ variable {c : TcpInit M Bf Rn Rw Ow} {s s' : Tcp M Bf Rn Rw Ow} {l : List TcpSet
 /-- The arrival of an ICMP error steps the clock and reports the error. -/
 private theorem finds (rel : TcpRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h)
     (run : (tcpTakes mem).arrive s now (.Upward (.Error proto e)) = ok (a, s')) : ReportFinds mem s s' e := by
-  replace run := (TcpEffect.Tcp.takes_arrive_mtu_eq mem s now (.Upward (.Error proto e))).symm.trans run
+  replace run := (TcpEffect.Tcp.arrive_ready_mtu_eq mem s now (.Upward (.Error proto e))).symm.trans run
   obtain ⟨⟨_, stepped⟩, clock, run⟩ := Library.bind_ok_inv run
   obtain ⟨reported, report, run⟩ := Library.bind_ok_inv run
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj run

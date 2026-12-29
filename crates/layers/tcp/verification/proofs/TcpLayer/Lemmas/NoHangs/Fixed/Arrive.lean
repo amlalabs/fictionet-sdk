@@ -1,5 +1,7 @@
 import TcpLayer.Lemmas.NoHangs.Fixed.General
 import TcpLayer.Lemmas.NoHangs.Fixed.Predicted
+import TcpLayer.Effect.Tcp.ArriveReady
+import TcpLayer.Effect.Tcp.ResetsBeforeAnswer
 import TcpLayer.Effect.Tcp.TakesArrive
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.TakeWithMtu
@@ -117,8 +119,8 @@ theorem take_with_mtu_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow
       · exact take_general_with_mtu_kept laws h hq
     · exact take_general_with_mtu_kept laws h hq
 
-/-- **The trait's `arrive` keeps the arena counts.** -/
-theorem arrive_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+/-- The arrival once the resets of its pair are on their way keeps the arena counts. -/
+private theorem arrive_ready_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {b : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
       (fictionet_interface_datagrams.Errored (Slice U8))}
     {a : fictionet_core.layer.Arrival
@@ -126,15 +128,30 @@ theorem arrive_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now 
         fictionet_interface_streams.tcp.TcpError)
       (fictionet_interface_datagrams.PortUnreachable
         (fictionet_interface_datagrams.Datagram (Slice U8)))}
-    (h : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-      mem s now b = ok (a, s'))
+    (h : Tcp.arrive_ready mem s now b = ok (a, s'))
     (hq : HostKept mem s₁ s) : HostKept mem s₁ s' := by
-  rw [TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq] at h
+  rw [TcpEffect.Tcp.arrive_ready_eq, TcpEffect.Tcp.arrive_slow_eq] at h
   host_walk_with with_reducible
     (have hb := Library.bind_ok_inv h; obtain ⟨_, hb, h⟩ := hb; split_pairs
      first
      | have hq := step_clock_kept hb hq
      | have hq := report_kept laws hb hq
      | have hq := take_with_mtu_kept laws hb hq)
+
+/-- The resets of a pair before the answer to its SYN keep the arena counts. -/
+theorem resets_before_answer_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {ends ready} {bytes}
+    (run : Tcp.resets_before_answer mem s now ends bytes = ok (ready, s')) (start : HostKept mem s₁ s) :
+    HostKept mem s₁ s' :=
+  TcpEffect.resets_before_answer_keeps start (fun kept step => step_clock_kept step kept)
+    (fun kept tick => tick_row_for_take_kept laws tick kept)
+    (fun kept flush => flush_resets_first_kept laws flush kept) run
+
+/-- **The trait's `arrive` keeps the arena counts.** -/
+theorem arrive_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {b : Bl} {a}
+    (run : (tcpTakes mem).arrive s now b = ok (a, s')) (start : HostKept mem s₁ s) : HostKept mem s₁ s' := by
+  cases TcpEffect.arrives_of_takes run with
+  | plain run => exact arrive_ready_kept laws run start
+  | after _ before run => exact arrive_ready_kept laws run (resets_before_answer_kept laws before start)
+  | left _ before => exact resets_before_answer_kept laws before start
 
 end TcpLayerNoHangs

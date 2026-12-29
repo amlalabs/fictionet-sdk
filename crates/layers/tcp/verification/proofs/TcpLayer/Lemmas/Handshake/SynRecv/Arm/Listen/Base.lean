@@ -181,7 +181,7 @@ theorem arriveObl_of_step {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorage
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now b = ok (.Done, s'))
+      Tcp.arrive_ready mem s now b = ok (.Done, s'))
     (htake : (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (.Row at_, s'))
     (hstep : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ [.below b]) ∧

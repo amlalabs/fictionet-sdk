@@ -70,7 +70,7 @@ def ArriveOblOver (mem : memory.Memory M Bf Rn Rw Ow)
     (now : U64) (b : Bl) : Prop :=
   let m := tcpTakes mem
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-  ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands tcpBack b a ∧
+  ∃ a s', Tcp.arrive_ready mem s now b = ok (a, s') ∧ Hands tcpBack b a ∧
     ((∃ es, Rel s' (l ++ es) (h ++ .below b :: answer a) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
       (a = .Held → HeldThen m r (fun _ _ => True) Rel s' (l ++ es) (h ++ [.below b]) now) ∧
@@ -78,7 +78,9 @@ def ArriveOblOver (mem : memory.Memory M Bf Rn Rw Ow)
         Rel s'' (l ++ es ++ es') (h ++ .below b :: answer a ++ [.above (.refusal why)]) ∧
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
-     (a = .Done ∧ OwesReply mem s now ∧ r.controlOnly l (tcpReading.below (downs h) (.record b)) ∧
+     (a = .Done ∧ OwesReply mem s now ∧
+      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+        (tcpReading.below (downs h) (.record b)) ∧
       ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
 
@@ -101,6 +103,37 @@ theorem ArriveOblOver.mono {Rel Rel' : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) 
     exact ⟨s'', es', ref, mono _ _ _ rel', rest⟩
   · obtain ⟨hd, owes, ctl, es, rel, rest⟩ := offered
     exact ⟨a, s', arr, hands, Or.inr ⟨hd, owes, ctl, es, mono _ _ _ rel, rest⟩⟩
+
+/-- The taken branch of `ArriveOblOver` at `Rel`: the arrival is answered `Done` and its
+record is taken below. -/
+def TakenOver (mem : memory.Memory M Bf Rn Rw Ow) (config : memory.Config)
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop)
+    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (b : Bl) :
+    Prop :=
+  ∃ s' es, Tcp.arrive_ready mem s now b = ok (.Done, s') ∧ Rel s' (l ++ es) (h ++ [.below b]) ∧
+    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
+    OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+
+/-- A taken arrival meets its obligation through the taken branch. -/
+theorem TakenOver.over {Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    (H : TakenOver mem config key cookieKey deviceMtu Rel s l h now b) :
+    ArriveOblOver mem config key cookieKey deviceMtu Rel s l h now b := by
+  obtain ⟨s', es, arrived, related, atTime, onTime⟩ := H
+  exact ⟨.Done, s', arrived, trivial,
+    Or.inl ⟨es, related, atTime, onTime, (fun held => by cases held), (fun _ up => by cases up)⟩⟩
+
+theorem TakenOver.mono {Rel Rel' : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop}
+    (f : ∀ s l h, Rel s l h → Rel' s l h)
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    (H : TakenOver mem config key cookieKey deviceMtu Rel s l h now b) :
+    TakenOver mem config key cookieKey deviceMtu Rel' s l h now b := by
+  obtain ⟨s', es, arrived, related, atTime, onTime⟩ := H
+  exact ⟨s', es, arrived, f _ _ _ related, atTime, onTime⟩
 
 /-- A state related to the grown log `l'` whose rows are those of `s` and whose
 witness is `cs`, the witness of `s`. -/

@@ -148,7 +148,7 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
         mem.coreconvertAsMutSelf_RunsSliceRunInst live frame.decoded frame.seg frame.bytes frame.ce
         frame.offers = ok (arrive.Reply.None, after) ∧
       (TcpLayerTier1.timeWaitDonorDiscards live frame.seg frame.offers = true → after = live) ∧
-      (tcpTakes mem).arrive s now input = ok (.Done,
+      Tcp.arrive_ready mem s now input = ok (.Done,
         { s with
           clock := effNow s now,
           rows := rowsFinal,

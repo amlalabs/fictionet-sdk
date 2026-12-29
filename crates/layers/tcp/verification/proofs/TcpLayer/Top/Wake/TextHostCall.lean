@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Late.HostText
+import TcpLayer.Lemmas.Late.Rest.Flushed
 import TcpLayer.Top.Join.NamesSettle
 import TcpLayer.Top.Join.OpenOthers
 import TcpLayer.Top.Join.ResolutionHost
@@ -41,12 +42,7 @@ private theorem open_kept {mark : Bool} (same : OpenSame mem s s') : RowsRel mem
     rcases same with shut | same | same
     · exact .of_not shut
     · exact same ▸ .refl old
-    · by_cases opened : TcpEffect.Opened old.incarnation.state
-      · have open_ : TcpLayerTickRowForTake.stateClosed old.incarnation.state = false := by
-          revert opened; cases old.incarnation.state <;> simp [TcpEffect.Opened, TcpLayerTickRowForTake.stateClosed]
-        rw [same, TcpLayerFlushRowReset.flushed, open_]
-        exact SameSend.resting { kept := fun _ waits => waits.of_frame id }
-      · exact .of_not (same ▸ opened)
+    · exact same ▸ .of_flushed old
 
 /-- A setting of such a row, and then its TIMESTAMP offset. -/
 private theorem setting_kept {mark : Bool} {iR iM eR eM} {old row : conn.Conn Bf Rn} {at_ : U64} {setting} (ts_offset : U32)

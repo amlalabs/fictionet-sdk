@@ -29,7 +29,7 @@ import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ArriveTransportUntakenWith
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ObserveListenerIgnoredSegment
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
@@ -91,7 +91,7 @@ theorem finish_time_wait_due_closed
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (resume : ∀ r next, Tcp.take_general_with_mtu mem after net bytes sy ce clock deviceMtu =
       ok (r, next) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   exact TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row now clock proto dg addresses network
     data decode syns mark keepsSyn unicast unmatched clockAfter clockBefore prior priorAt priorOnTime
@@ -159,7 +159,7 @@ theorem arrive_time_wait_due_room
       TcpLayerTopTimersReset.effNow_eq_clock now startRel.clock_inv
     have take (r next) (run : Tcp.take_general_with_mtu mem after net bytes sy ce (effNow start now)
         deviceMtu = ok (r, next)) :
-        (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
+        Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
       rw [← input]
       apply publicRunMtu r next
       rw [restart ce (.inr cap)]
@@ -202,7 +202,7 @@ theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn
     {mtu : U32}
     (publicRun : ∀ r final, Tcp.take_general_with_mtu mem starting net bytes sy ce now mtu =
       ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (onIgnored : ∀ (back : Option (conn.Conn Bf Rn) → Rw) (arriving : HostForm.Arriving),
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut after.rows index = ok (some row, back) →
       arriving.pair = ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
@@ -213,7 +213,7 @@ theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn
       (∀ mmsS offer, TcpProtoSpec.ListenOk mmsS offer arriving.arrival .ignore true) →
       tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
         .host (.segment arriving.source arriving.destination arriving.s) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) =
         ok (.Done, { after with
           rows := back (some { row with now := clock })
           reports_owed := row.reports.pending || after.reports_owed }) →
@@ -338,7 +338,7 @@ theorem finish_time_wait_due_listener_ignored {mem : memory.Memory M Bf Rn Rw Ow
     {mtu : U32}
     (publicRun : ∀ r final, Tcp.take_general_with_mtu mem starting net bytes sy ce now mtu =
       ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   refine finish_time_wait_due_listener_ignored_cases now clock proto dg addresses network data syns
     decode segment admitted unicast advance find tick next slot listens ignore clockAfter prior publicRun ?_

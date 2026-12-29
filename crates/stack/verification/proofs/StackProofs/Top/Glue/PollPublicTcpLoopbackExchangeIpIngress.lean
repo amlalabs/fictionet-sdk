@@ -1,7 +1,8 @@
 import IpLayer.Top.RouteEnds
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynEgress
 import IpLayer.Lemmas.V4.Base.Taken
-import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Effect.Tcp.ArriveReady
+import StackProofs.Top.Glue.PollPublicTcpLoopbackAnswersAtOnce
 import StackProofs.Lemmas.StandardMessages
 
 /-! # Bare-IP loopback IPv4+TCP frame ingress primitive
@@ -244,6 +245,7 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
     (hProto : d.header.protocol.toNat = 6)
     (hSrc : d.header.src.toNat = bareIpLoopbackCidr.address.val)
     (hDst : d.header.dst.toNat = bareIpLoopbackCidr.address.val)
+    (atOnce : ∀ segBytes : Slice U8, segBytes.val = pkt.val.drop 20 → AnswersAtOnce ss.tcp.host segBytes)
     (hTake : ∀ segBytes : Slice U8,
       segBytes.val = pkt.val.drop 20 →
       Tcp.take_with_mtu vecTcpMemory ss.tcp.host
@@ -390,7 +392,8 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
       (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple vecTcpMemory).arrive
         ss.tcp.host 0#u64 (.Upward (.Transport 6#u8 dg)) =
       ok (.Done, t') := by
-    rw [TcpEffect.Tcp.takes_arrive_transport_eq]
+    refine ((atOnce segBytes hSegDrop).arrive hDgBytes rfl 6#u8).trans ?_
+    rw [TcpEffect.Tcp.arrive_ready_transport_eq]
     dsimp only [dg]
     have hGrp : destination_group (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) = ok false := by
       unfold destination_group

@@ -94,12 +94,14 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
     (wire : Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)))
     (finish : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       Tcp.take mem s net bytes sy now = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l) :
-    ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) := by
+    TakenOver mem config key cookieKey deviceMtu
+      (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
+        RecordsStep mem laws config key cookieKey deviceMtu s cs s' l') s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨eff, clock, effVal, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   let t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
@@ -124,9 +126,8 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := same.2.2.2.2.2.2.2.2.2.2.2.2.1
     have rowsEq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_out.rows j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := same.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    exact ⟨.Done, s_out, finish .Dropped s_out took, trivial,
-      Or.inl ⟨[.host he], ⟨rel', recordsStep_of_rowsSame count rowsEq reads1 rows' notBefore' due'⟩,
-        atNow, onTime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+    exact ⟨s_out, [.host he], finish .Dropped s_out took,
+      ⟨rel', recordsStep_of_rowsSame count rowsEq reads1 rows' notBefore' due'⟩, atNow, onTime⟩
   · subst out
     let row2 : conn.Conn Bf Rn := { row with recv_buffer := r_buf }
     obtain ⟨count2, rows2⟩ := laws.rows.2.1 s.rows at_ row back rowMut row2
@@ -145,15 +146,15 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
       at_ row r_buf early0 bufLen bufStart bufLive bufBytes
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl count2 other atRow slot rel1 reads1 rows1
       notBefore1 due1
-    exact ⟨.Done, { s1 with rows := back (some row2) }, finish .Dropped _ took, trivial,
-      Or.inl ⟨[.host he], ⟨rel', ⟨cs, reads1, rows', notBefore', due',
+    exact ⟨{ s1 with rows := back (some row2) }, [.host he], finish .Dropped _ took,
+      ⟨rel', ⟨cs, reads1, rows', notBefore', due',
         fun hold => recordsInv_replace_recv_buf hold count2 other slot atRow bufLive
           (fun k lt => by
             unfold ringByteAt
             dsimp only
             rw [bufStart, bufLen, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
               bufBytes k lt])⟩⟩,
-        atNow, onTime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+      atNow, onTime⟩
 
 /-- **A unicast segment that does not decode, carried.** The type of
 `ArriveMatchedLeaves.discardedUnicast`. At every device MTU `take_with_mtu` answers what
@@ -179,13 +180,14 @@ theorem arrive_transport_discarded_unicast_plus {s : Tcp M Bf Rn Rw Ow}
     (wire : Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)))
     (finish : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_mtu mem s net bytes sy ce now s.device_mtu = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
+    TakenOver mem config key cookieKey deviceMtu (TcpTopInvPlus mem laws config key cookieKey deviceMtu) s l h now
+      (.Upward (.Transport proto dg)) := by
   -- The segment does not decode, so every route of `take_with_mtu` answers what
   -- `take_with_ce` answers (`take_with_mtu_of_take_with_ce_undecoded`).
   have finishCe : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_ce mem s net bytes sy ce now = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') :=
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s') :=
     fun r s' took => finish r s'
       (TcpLayerArriveSynMtu.take_with_mtu_of_take_with_ce_undecoded laws s.device_mtu
         H.toRel.clock_inv.cookie_ack_mtu_zero
@@ -203,7 +205,7 @@ theorem arrive_transport_discarded_unicast_plus {s : Tcp M Bf Rn Rw Ow}
       effVal hostTime (finishCe .Dropped { s with clock := eff } took) inputBytes localAddress pairNet
       below wire
   | false =>
-    exact arriveOblPlus_of_records H fun _ reads rows notBefore due =>
+    exact .plus H fun _ reads rows notBefore due =>
       arrive_transport_discarded_unicast_records now proto dg src dst net bytes sy input decErr
         H.toRel hostTime decode inputBytes localAddress pairNet below wire
         (fun r s' took => finishCe r s' (by rw [TcpLayerTakeWithCe.take_with_ce_eq]; simpa using took))

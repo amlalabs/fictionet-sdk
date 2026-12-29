@@ -85,7 +85,7 @@ theorem bare_ip_loopback_tcp_echo_quiet_poll
   have receive := bare_ip_loopback_receive_one_tcp_frame ack.ifcAfter { tableClocked ss 0#u64 with udp_quiet := true } ack.frame ack.datagram
     (.Row slot) hostRx ack.quiet tcpCount (by rw [ack.frameLength]; decide) (by rw [ack.frameLength]; decide)
     ack.ipv4 ack.ihl (by rw [ack.total, ack.frameLength]) ack.tos ack.mf ack.offset ack.protocol
-    ack.source ack.destination take
+    ack.source ack.destination (ack_frame_answers_at_once ack.ipv4 ack.ihl (encoded_ack ack.payload)) take
   have pull := bare_ip_loopback_pull_phase_quiet ack.ifcAfter { received with udp_quiet := true } ack.quiet reports
     udpErr udpCount
   have finish := finish_egress_poll_no_pending beforeFinish rfl room pending

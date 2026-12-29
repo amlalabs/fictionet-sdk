@@ -80,7 +80,7 @@ def TimeWaitTaken (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-  ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
+  ∃ final es, Tcp.arrive_ready mem s now b = ok (.Done, final) ∧
     TcpTopRel mem laws config key cookieKey deviceMtu final (l ++ es) (h ++ [.below b]) ∧
     form.At (form.clock l now) es ∧ OnTime form l es (form.clock l now) (form.clock l now)
 
@@ -100,7 +100,7 @@ def TimeWaitTakenRecords (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-  ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
+  ∃ final es, Tcp.arrive_ready mem s now b = ok (.Done, final) ∧
     TcpTopRel mem laws config key cookieKey deviceMtu final (l ++ es) (h ++ [.below b]) ∧
     TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs final (l ++ es) ∧
     form.At (form.clock l now) es ∧ OnTime form l es (form.clock l now) (form.clock l now)

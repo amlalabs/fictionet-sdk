@@ -4,7 +4,7 @@ import TcpLayer.Effect.Tcp.TakeUnfiled
 import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.TakeWithMtu
-import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Effect.Tcp.ArriveReady
 
 /-! Native TCP receive congruence across row-agreeing tables (`RowsAgree`) for
 `take_unfiled`, `take`, `take_with_ce`, `take_cookie_ack`, `take_with_mtu`, and

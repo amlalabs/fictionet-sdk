@@ -87,10 +87,10 @@ theorem finish_after_tick_no_row {s after : Tcp M Bf Rn Rw Ow} {l events : List 
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       clock.val clock.val)
     (resume : ∀ r next, Tcp.take_general_with_mtu mem after net bytes sy ce clock deviceMtu = ok (r, next) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, next))
     (untaken : after.owed_len.val = ((owedLaw laws).view after.owed).length →
       OwesReply mem s now ∧
-      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, reads, rows, nb, due⟩ := prior.witness
@@ -136,10 +136,10 @@ theorem finish_after_tick_no_row_plus {s after : Tcp M Bf Rn Rw Ow}
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       clock.val clock.val)
     (resume : ∀ r next, Tcp.take_general_with_mtu mem after net bytes sy ce clock deviceMtu = ok (r, next) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, next))
     (untaken : after.owed_len.val = ((owedLaw laws).view after.owed).length →
       OwesReply mem s now ∧
-      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, reads, rows, nb, due, records⟩ := prior.witness_records
@@ -191,10 +191,10 @@ theorem finish_after_tick_no_row_records {s after : Tcp M Bf Rn Rw Ow}
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       clock.val clock.val)
     (resume : ∀ r next, Tcp.take_general_with_mtu mem after net bytes sy ce clock deviceMtu = ok (r, next) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, next))
     (untaken : after.owed_len.val = ((owedLaw laws).view after.owed).length →
       OwesReply mem s now ∧
-      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
     ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs', reads, rows, nb, due, records⟩ := step

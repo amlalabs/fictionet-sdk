@@ -48,7 +48,7 @@ theorem public_handoff_of_selected_decoded
     (timing : NotBeforeInv deviceMtu mem laws stepped cs (l ++ beforeEvents))
     (due : DueInv deviceMtu mem laws stepped cs (l ++ beforeEvents))
     (publicRun : ∀ result after, Tcp.take_general_with_mtu mem start net bytes syns ce now deviceMtu =
-      ok (result, after) → (tcpTakes mem).arrive original now input = ok (.Done, after))
+      ok (result, after) → Tcp.arrive_ready mem original now input = ok (.Done, after))
     (clockRead : Tcp.step_clock mem start now = ok (clock, clocked))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
@@ -273,7 +273,7 @@ structure RetainedTimeWait {M B E R O : Type} (mem : memory.Memory M B E R O)
     decoded.fields.destination_port seg decoded.options.mss deviceMtu = ok (offers, none)
   publicRun : ∀ result after, Tcp.take_general_with_mtu mem start net bytes syns ce now deviceMtu =
     ok (result, after) →
-    (tcpTakes mem).arrive s now input = ok (.Done, after)
+    Tcp.arrive_ready mem s now input = ok (.Done, after)
 
 /-- The original transport entry follows the actual listener decision after
 the live donor tick. A selected listener yields both public record updates. -/

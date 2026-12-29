@@ -1,5 +1,8 @@
 import TcpLayer.Effect.Tcp.ArriveAnswer
+import TcpLayer.Effect.Tcp.ArriveReady
+import TcpLayer.Effect.Tcp.ResetsBeforeAnswer
 import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Top.Join.FlushedRows
 import TcpLayer.Top.Join.ResolutionReport
 import TcpLayer.Top.Join.ResolutionTakeGeneral
 import TcpLayer.Top.Join.ResolutionTakePredicted
@@ -44,16 +47,14 @@ private theorem take_with_mtu (steps : ArriveSteps mem Ready Taken) (laws : TcpS
   | general start _ run rows => exact taken_rows (steps.take_general_looked laws (moved start) run) rows.symm
   | predicted start _ _ run rows => exact taken_rows (steps.answered laws (moved start) run) rows.symm
 
-theorem arrive (steps : ArriveSteps mem Ready Taken) (laws : TcpStorageLaws mem)
+private theorem arrive_ready (steps : ArriveSteps mem Ready Taken) (laws : TcpStorageLaws mem)
     {before after : Tcp M Bf Rn Rw Ow} {now : U64} {b answer}
     (held : RowsRel mem (fun _ => Ready) origin before)
-    (run : (tcpTakes mem).arrive before now b = ok (answer, after)) :
+    (run : Tcp.arrive_ready mem before now b = ok (answer, after)) :
     RowsRel mem (fun _ => Taken) origin after := by
-  have done := TcpEffect.takes_arrive_answer_done mem run
+  have done := TcpEffect.arrive_ready_answer_done mem run
   subst answer
-  change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-    mem before now b = ok (.Done, after) at run
-  rw [TcpEffect.Tcp.takes_arrive_mtu_eq] at run
+  rw [TcpEffect.Tcp.arrive_ready_mtu_eq] at run
   cases b with
   | ProbeDue _ _ =>
     obtain ⟨⟨_, _⟩, step, run⟩ := Library.bind_ok_inv run
@@ -88,6 +89,24 @@ theorem arrive (steps : ArriveSteps mem Ready Taken) (laws : TcpStorageLaws mem)
         · obtain ⟨⟨_, _⟩, step, run⟩ := Library.bind_ok_inv run
           obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
           exact taken_rows (steps.none_taken held) (rows_of_step_clock step)
+
+/-- The step before the answer to a SYN: the timers of a row run, and rows give their resets to the host. -/
+theorem resets_before_answer (steps : ArriveSteps mem Ready Taken) (laws : TcpStorageLaws mem)
+    {before after : Tcp M Bf Rn Rw Ow} {now : U64} {ends bytes ready} (held : RowsRel mem (fun _ => Ready) origin before)
+    (run : Tcp.resets_before_answer mem before now ends bytes = ok (ready, after)) :
+    RowsRel mem (fun _ => Ready) origin after :=
+  TcpEffect.resets_before_answer_keeps held (fun held step => steps.rows held (rows_of_step_clock step))
+    (steps.tick_row laws) (fun held flush => steps.then_ held
+      ((RowsRel.of_resetsTaken (TcpLayerTier1.resetsTaken_of_flush_first laws flush)).mono fun _ old _ same =>
+        same.elim (· ▸ steps.refl _) (· ▸ steps.flushed old))) run
+
+theorem arrive (steps : ArriveSteps mem Ready Taken) (laws : TcpStorageLaws mem)
+    {before after : Tcp M Bf Rn Rw Ow} {now : U64} {b answer} (held : RowsRel mem (fun _ => Ready) origin before)
+    (run : (tcpTakes mem).arrive before now b = ok (answer, after)) : RowsRel mem (fun _ => Taken) origin after := by
+  cases TcpEffect.arrives_of_takes run with
+  | plain run => exact steps.arrive_ready laws held run
+  | after _ first run => exact steps.arrive_ready laws (steps.resets_before_answer laws held first) run
+  | left _ first => exact steps.none_taken (steps.resets_before_answer laws held first)
 
 end ArriveSteps
 

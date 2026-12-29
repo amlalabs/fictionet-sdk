@@ -242,7 +242,7 @@ theorem earliest_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
         exact earliest_loop_closed hRows s n hcl k at1 (by simp at hat1v; omega)
       | some row =>
         dsimp only
-        obtain ⟨-, howes, hwake⟩ := hcl.2 at' row hat ho
+        obtain ⟨-, howes, hwake, -⟩ := hcl.2 at' row hat ho
         simp only [howes, Bool.false_eq_true, ↓reduceIte, hwake, lt_irrefl, bind_ok, hat1]
         exact earliest_loop_closed hRows s n hcl k at1 (by simp at hat1v; omega)
     · simp only [hlt, ↓reduceIte]
@@ -330,7 +330,7 @@ private theorem earliest_deferred_loop_closed {mem : memory.Memory M Bf Rn Rw Ow
           (by simp at hat1v; omega)
       | some row =>
         dsimp only
-        obtain ⟨-, howes, hwake⟩ := hcl.2 at' row hat ho
+        obtain ⟨-, howes, hwake, -⟩ := hcl.2 at' row hat ho
         simp only [Bool.false_eq_true, ↓reduceIte, howes, hwake, lt_irrefl, bind_ok, hat1]
         exact earliest_deferred_loop_closed hRows fm1 s floor rf n hcl hpos k at1
           (by simp at hat1v; omega)

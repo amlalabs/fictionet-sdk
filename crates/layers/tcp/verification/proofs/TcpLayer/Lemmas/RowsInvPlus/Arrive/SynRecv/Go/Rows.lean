@@ -101,7 +101,7 @@ def GoRowRecovery (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
     ∀ wr : Bool,
     (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) →
@@ -193,7 +193,7 @@ def GoRowReads (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : 
     (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
     ∀ wr : Bool,
     (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) →

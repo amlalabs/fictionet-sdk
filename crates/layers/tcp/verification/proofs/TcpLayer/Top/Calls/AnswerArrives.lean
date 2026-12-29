@@ -147,7 +147,8 @@ theorem answer_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l
   have una := (clauses.syn_una_iss_sync four).1 (.inl state)
   have timed := was.timed four (by rw [state]; nofun)
   have header := accept.2.2.2.2.2.1
-  obtain ⟨_, _, _, _, sg, next', there, arrival⟩ := rowArrival laws run reads over accept plain enters
+  obtain ⟨_, _, _, _, sg, next', there, arrival⟩ := rowArrival laws run reads over accept plain
+    (by rw [header, flags]; rfl) enters
     (fun net sp dp => TcpLayerFlow.oneConnection_of_rowsInv was.rows net sp dp) prior four
     ((was.active.2.2.2.pair_eq four).trans (paired.trans pairIs.symm)) fun _ _ tick => by
       rcases ticked (runsLaw laws) timed tick with is | ⟨-, kept⟩

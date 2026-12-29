@@ -39,7 +39,7 @@ open TcpLayerScoreboard (ok_of_spec ok_inj bind_ok_inv)
 
 Provides the shared arrival-ingress helpers for Phase 3 (`IsPhase3Arrival`):
 * Datagram unpacking (`dg_addresses_ok`, `dg_datagram_ok`, `ce_of_ok`,
-  `below_transport_eq`, `takes_arrive_of_take_with_ce`).
+  `below_transport_eq`, `arrive_ready_of_take_with_ce`).
 * Segment decoding & `find_for` (`decode_ok_hdr_facts`, `seg_of_spec`,
   `find_for_congr_ok`, `find_for_conn_ends`).
 * Phase 3 fast-path bypass (`take_with_ce_phase3_to_general`): every

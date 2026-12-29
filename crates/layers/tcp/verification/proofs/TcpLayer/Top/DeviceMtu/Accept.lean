@@ -7,7 +7,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Prepare.SeatRow
 
 /-! Passive OPEN / SYN accept after a `Tcp.set_device_mtu` change under
 `TcpEventMtuOpenRel`:
-`TcpEventMtuOpenRel.step_listen_syn_accept` executes native `(tcpTakes mem).arrive`
+`TcpEventMtuOpenRel.step_listen_syn_accept` executes native `Tcp.arrive_ready mem`
 (through `Tcp.take_with_mtu`) on an initial `<SYN>` matching a `Listen` row opened
 either BEFORE or AFTER any `Tcp.set_device_mtu` write, at any real nonzero live
 device MTU `curMtu = effectiveMtu initMtu dynLog ≠ 0#u32`:
@@ -38,7 +38,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Passive SYN accept after any `Tcp.set_device_mtu` write (for a listener opened
 before or after the MTU write) at any real nonzero live device MTU `curMtu ≠ 0#u32`:
-runs native `(tcpTakes mem).arrive`, transitions slot `at_` from `Listen` to
+runs native `Tcp.arrive_ready mem`, transitions slot `at_` from `Listen` to
 `SynReceived` with `receive_mss = TcpEffect.deviceMss (swapNet net) curMtu` tied to
 the accepted SYN timestamp `t = eff.val`, advances `TcpEventMtuOpenRel`, and preserves
 every unaffected slot `j ≠ at_` and its effective open MTU verbatim. -/
@@ -100,11 +100,11 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
       (effectiveMtu initMtu dynLog) net row decoded)
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     let curMtu := effectiveMtu initMtu dynLog
     ∃ (eff : U64) (finalRow : conn.Conn Bf Rn) (s2 : Tcp M Bf Rn Rw Ow) (ev : CallsEv Msg) (rx : Rx),
       eff.val = max s.clock.val (callTime now) ∧
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s2) ∧
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s2) ∧
       s2.device_mtu = curMtu ∧
       SlotSome mem s2 at_ finalRow ∧
       slotRecordId at_ finalRow = slotRecordId at_ row ∧

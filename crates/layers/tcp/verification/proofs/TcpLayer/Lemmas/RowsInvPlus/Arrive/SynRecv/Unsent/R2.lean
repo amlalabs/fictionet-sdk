@@ -34,7 +34,7 @@ import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Timestamps
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
@@ -108,7 +108,8 @@ open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv)
 open TcpLayerTopTimersTickRelOut (TickFrame TickRowOut)
 open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowsInvPlusArrive (TakenOver TakenOver.plus recordsStep_of_rowBump
+open TcpLayerTopArriveOver (TakenOver)
+open TcpLayerTopRowsInvPlusArrive (recordsStep_of_rowBump
   arrive_transport_listen_non_syn_with arrive_transport_listener_zero_mss_records
   selected_listener_dispatch_arrive listenSynAcceptPlus arrive_listen_syn_usable_plus
   arrive_transport_decoded_plus)
@@ -175,8 +176,8 @@ theorem listen_room_or_rst_taken_plus
   subst actualSy
   have finishUnicast : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
-      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next) :=
-    fun r next ht => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem host next now proto dg
+      Tcp.arrive_ready mem host now (.Upward (.Transport proto dg)) = ok (.Done, next) :=
+    fun r next ht => TcpLayerTopCloseArriveUntaken.arrive_ready_of_take_with_mtu mem host next now proto dg
       addresses network datagram synsRead ceRead (by rw [rel.clock_inv.device_mtu_eq] at *; exact ht) unicast
   obtain ⟨seg, received, header, _⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
@@ -320,8 +321,8 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
   have hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce (effNow s now) deviceMtu =
-      ok (r, final) → (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) :=
-    fun r final htg => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem s final now proto dg
+      ok (r, final) → Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final) :=
+    fun r final htg => TcpLayerTopCloseArriveUntaken.arrive_ready_of_take_with_mtu mem s final now proto dg
       haddr hnet hbytes hsy ceRead (hroute r final htg) hunicast
   let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   obtain ⟨cs, reads, rowsPlus, nb, due⟩ := H.witness
@@ -431,7 +432,7 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   have hofferRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead deviceMtu laws :=
     fun _ _ _ _ hm => hm.settings_reads.1
   have hcontrol (notReset : ((sg.flags &&& arrive.RST) != 0#u8) = false) :
-      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
     obtain ⟨inc, last, matched, _⟩ :=
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows hslot hfour_s

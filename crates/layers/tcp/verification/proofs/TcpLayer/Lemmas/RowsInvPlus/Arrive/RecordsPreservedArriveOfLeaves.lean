@@ -14,7 +14,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Decoded
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
@@ -102,7 +102,7 @@ def ListenSynAcceptPlus (mem : memory.Memory M Bf Rn Rw Ow)
     ListenSynMssUsable deviceMtu net row decoded →
     TcpEffect.V6Device net deviceMtu →
     ∃ s' es,
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') ∧
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s') ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es)
         (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
@@ -124,7 +124,7 @@ theorem listenSynAcceptPlus :
       TcpLayerListenMappedAfterTimeout.listener_mapped_run_direct (ce := ce) now proto dg addresses network
         datagram syns decode admission unicast find selected listens rst ack syn fin hmap (.inr usable)
         H.toRel reads rows.1 nb due
-    have arrived := TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem s final now proto dg
+    have arrived := TcpLayerTopCloseArriveUntaken.arrive_ready_of_take_with_mtu mem s final now proto dg
       addresses network datagram syns ceRead taken unicast
     exact ⟨final, suffix, arrived,
       ⟨rel.kept, rel.clock_inv, rel.host_queue,
@@ -171,6 +171,66 @@ theorem arrive_listen_syn_usable_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
       datagram decode unicast syns admission find selected listens rst ack syn fin usable v6ev
   exact ⟨.Done, after, arrived, trivial, Or.inl ⟨events, plus, atTime, onTime,
     (fun held => by cases held), (fun _ up => by cases up)⟩⟩
+
+/-- A decoded unicast segment whose SYN the host ignores is taken. -/
+theorem arrive_transport_ignored_decoded_plus
+    {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
+    (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (decoded : fictionet_proto_tcp.segment.Decoded) {sy : Syns}
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu host log events)
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (network : network_of src dst = ok (some net))
+    (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (unicast : ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
+    (synsRead : syns_of dg = ok sy) (ignored : syn_ignored decoded.fields.flags sy net = ok true) :
+    TakenOver mem config key cookieKey deviceMtu (TcpTopInvPlus mem laws config key cookieKey deviceMtu)
+      host log events now (.Upward (.Transport proto dg)) := by
+  have rel := H.toRel
+  obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead, dataRead,
+    actualSyns, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, finish⟩ :=
+      arrive_transport_setup mem proto dg events
+  obtain ⟨srcEq, dstEq⟩ := Prod.mk.inj (ok_inj (addrRead.symm.trans addresses))
+  subst actualSrc actualDst
+  have netEq := Option.some.inj (ok_inj (netRead.symm.trans network))
+  have bytesEq := ok_inj (dataRead.symm.trans datagram)
+  subst actualNet actualBytes
+  obtain rfl := ok_inj (synsRead.symm.trans actualSyns)
+  have finishUnicast : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
+      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
+      Tcp.arrive_ready mem host now (.Upward (.Transport proto dg)) = ok (.Done, next) :=
+    fun r next ht => TcpLayerTopCloseArriveUntaken.arrive_ready_of_take_with_mtu mem host next now proto dg
+      addresses network datagram synsRead ceRead (by rw [rel.clock_inv.device_mtu_eq] at *; exact ht) unicast
+  obtain ⟨seg, received, header, -⟩ :=
+    TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
+  have receivedWire : Received (netOf net) (tcpOcts bytes.val) (.accept seg) := by
+    cases net <;> exact received
+  have flags : seg.header.flags = Flags.ofNat decoded.fields.flags.val := by rw [header]
+  have hostTime : ∀ event ∈ toHostLog log, ∀ time, event.time = some time →
+      time ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock log now := by
+    intro event member time recorded
+    have before := rel.clock_inv.host_time_le event member time recorded
+    rw [rel.clock_inv.clock_eq] at before
+    exact Nat.le_trans before (Nat.le_max_right _ _)
+  -- An ignored SYN reads no device MTU: its `take_with_ce` run is the run at `device_mtu`.
+  have synSet : ((decoded.fields.flags &&& arrive.SYN) != 0#u8) = true := by
+    cases bit : ((decoded.fields.flags &&& arrive.SYN) != 0#u8)
+    · rw [TcpEffect.syn_ignored_eq, TcpLayerHas.has_eq, bit] at ignored
+      simp at ignored
+    · rfl
+  have synWire : seg.header.flags.syn = true := by
+    have test := TcpLayerArrive.has_syn decoded.fields.flags
+    rw [TcpLayerHas.has_eq] at test
+    rw [flags, ← Result.ok_injective test]
+    exact synSet
+  obtain ⟨_, b, octet, synOctet⟩ := TcpLayerListenMtu.syn_byte_of_received receivedWire synWire
+  exact arrive_transport_ignored_plus now proto dg src dst net bytes sy ce input decoded seg H
+    hostTime decode synsRead ignored receivedWire header inputBytes inputLocal broadcast sourceValid
+    pairNet below (fun r s' ht => finishUnicast r s'
+      (TcpLayerListenMtu.take_with_mtu_of_take_with_ce_ignored mem host.device_mtu octet synOctet decode
+        ignored (by cases ce <;> simpa [TcpLayerTakeWithCe.take_with_ce_eq] using ht)))
 
 /-- Dispatch a decoded unicast transport arrival across all non-active arms (`syn_ignored = true`,
 `.closedPort` with room or full queue, `.listen` non-SYN with room or full queue, `.listen`
@@ -243,8 +303,8 @@ theorem arrive_transport_decoded_plus
   subst actualNet actualBytes
   have finishUnicast : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
-      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next) :=
-    fun r next ht => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem host next now proto dg
+      Tcp.arrive_ready mem host now (.Upward (.Transport proto dg)) = ok (.Done, next) :=
+    fun r next ht => TcpLayerTopCloseArriveUntaken.arrive_ready_of_take_with_mtu mem host next now proto dg
       addresses network datagram synsRead ceRead (by rw [rel.clock_inv.device_mtu_eq] at *; exact ht) unicast
   obtain ⟨seg, received, header, optionsRep⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
@@ -328,30 +388,15 @@ theorem arrive_transport_decoded_plus
       exact openData sy slot row synsRead ignored find selected state
     | closing slot row find selected state =>
       exact closing sy slot row synsRead ignored find selected state
-  · -- An ignored SYN reads no device MTU: its `take_with_ce` run is the run at `device_mtu`.
-    have synSet : ((decoded.fields.flags &&& arrive.SYN) != 0#u8) = true := by
-      cases bit : ((decoded.fields.flags &&& arrive.SYN) != 0#u8)
-      · rw [TcpEffect.syn_ignored_eq, TcpLayerHas.has_eq, bit] at ignored
-        simp at ignored
-      · rfl
-    have synWire : seg.header.flags.syn = true := by
-      have test := TcpLayerArrive.has_syn decoded.fields.flags
-      rw [TcpLayerHas.has_eq] at test
-      rw [flags, ← Result.ok_injective test]
-      exact synSet
-    obtain ⟨_, b, octet, synOctet⟩ := TcpLayerListenMtu.syn_byte_of_received receivedWire synWire
-    exact arrive_transport_ignored_plus now proto dg src dst net bytes sy ce input decoded seg H
-      hostTime decode synsRead ignored receivedWire header inputBytes inputLocal broadcast sourceValid
-      pairNet below (fun r s' ht => finishUnicast r s'
-        (TcpLayerListenMtu.take_with_mtu_of_take_with_ce_ignored mem host.device_mtu octet synOctet decode
-          ignored (by cases ce <;> simpa [TcpLayerTakeWithCe.take_with_ce_eq] using ht)))
+  · exact (arrive_transport_ignored_decoded_plus now proto dg src dst net bytes decoded H addresses network datagram
+      decode unicast synsRead ignored).over
 
 /-- Dispatch any `.Upward (.Transport proto dg)` arrival over `TcpTopInvPlus` into:
 - group decoded arrival (discharged via `arrive_transport_group_plus`),
 - group decode-error arrival (discharged via `arrive_transport_discarded_same_plus`),
 - unicast decode-error arrival (`discardedUnicast`),
 - unicast decoded arrival (dispatched through `arrive_transport_decoded_plus`). -/
-theorem arrive_transport_of_decoded_plus
+theorem arrive_transport_of_decoded_plus {Goal : Prop}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu host log events)
@@ -370,8 +415,8 @@ theorem arrive_transport_of_decoded_plus
       Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)) →
       (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
         Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, s') →
-        (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
-      ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)))
+        Tcp.arrive_ready mem host now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
+      Goal)
     (decoded : ∀ (src dst : fictionet_core.addresses.Address)
       (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
       (d : fictionet_proto_tcp.segment.Decoded),
@@ -380,8 +425,10 @@ theorem arrive_transport_of_decoded_plus
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d) →
       ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
-      ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg))) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) := by
+      Goal)
+    (taken : TakenOver mem config key cookieKey deviceMtu (TcpTopInvPlus mem laws config key cookieKey deviceMtu)
+      host log events now (.Upward (.Transport proto dg)) → Goal) :
+    Goal := by
   have rel := H.toRel
   obtain ⟨src, dst, net, bytes, sy, ce, input, addresses, network, datagram,
     synsRead, ceRead, inputBytes, inputLocal, broadcast, _, pairNet, below, clockOnly, _⟩ :=
@@ -403,8 +450,8 @@ theorem arrive_transport_of_decoded_plus
       obtain ⟨seg, received, _, _⟩ := decodedWire
       have wire : Received (netOf net) (tcpOcts bytes.val) (.accept seg) := by
         cases net <;> exact received
-      exact arrive_transport_group_plus now eff proto dg src dst net bytes input seg H effVal
-        hostTime (clockOnly host now eff group clock) group inputBytes inputLocal pairNet below wire
+      exact taken (arrive_transport_group_plus now eff proto dg src dst net bytes input seg H effVal
+        hostTime (clockOnly host now eff group clock) group inputBytes inputLocal pairNet below wire)
   | Err e =>
     have reason : TcpSegmentRfc.errOf e = decodeErrorOf e := by cases e <;> rfl
     have wire : Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf e)) := by
@@ -414,11 +461,11 @@ theorem arrive_transport_of_decoded_plus
     cases group : input.facts.broadcastDestination with
     | false =>
       exact discardedUnicast src dst net bytes sy ce input e hostTime decode inputBytes inputLocal
-        pairNet below wire (fun r s' ht => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem
+        pairNet below wire (fun r s' ht => TcpLayerTopCloseArriveUntaken.arrive_ready_of_take_with_mtu mem
           host s' now proto dg addresses network datagram synsRead ceRead ht (broadcast.symm.trans group))
     | true =>
-      exact arrive_transport_discarded_same_plus now eff proto dg src dst net bytes input e H effVal
-        hostTime (clockOnly host now eff group clock) inputBytes inputLocal pairNet below wire
+      exact taken (arrive_transport_discarded_same_plus now eff proto dg src dst net bytes input e H effVal
+        hostTime (clockOnly host now eff group clock) inputBytes inputLocal pairNet below wire)
 
 /-- Drop-in `recordsPreserved_arrive_of_leaves` matching the exact signature of
 `RecordsPreserved.arrive` (`TcpLayer/Top/Assembly/Discharges/`), routing every
@@ -457,7 +504,7 @@ theorem recordsPreserved_arrive_of_leaves
       Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)) →
       (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
         Tcp.take_with_mtu mem s net bytes sy ce now s.device_mtu = ok (r, s') →
-        (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
+        Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
       ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)))
     (listenSynUsable : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -574,7 +621,7 @@ theorem recordsPreserved_arrive_of_leaves
       refine arrive_transport_of_decoded_plus now proto dg H
         (fun src dst net bytes sy ce input decErr =>
           discardedUnicast now proto dg src dst net bytes sy ce input decErr H)
-        (fun src dst net bytes d addresses network datagram decode unicast => ?_)
+        (fun src dst net bytes d addresses network datagram decode unicast => ?_) (·.over)
       have v6ev : TcpEffect.V6Device net deviceMtu :=
         TcpEffect.v6Device_of_arrival v6ev addresses network
       exact arrive_transport_decoded_plus (v6ev := fun _ => v6ev) now proto dg src dst net bytes d H

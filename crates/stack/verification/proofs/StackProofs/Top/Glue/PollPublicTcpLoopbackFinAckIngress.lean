@@ -242,6 +242,7 @@ theorem bare_ip_loopback_tcp_first_fin_ack_ingress_of_sockets_with_quiet
     (.Row 1#usize) _ second.quiet count (by rw [second.packetLength]; decide) (by rw [second.packetLength]; decide)
     second.ipv4 second.ihl (second.total.trans second.packetLength.symm) second.tos second.mf second.offset
     second.protocol second.source second.destination
+    (ack_frame_answers_at_once second.ipv4 second.ihl (encoded_ack second.payload))
   intro seg val
   have same : seg = bytes := by
     apply Slice.ext

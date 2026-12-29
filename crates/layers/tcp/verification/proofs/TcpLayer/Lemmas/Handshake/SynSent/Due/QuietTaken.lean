@@ -36,7 +36,7 @@ import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.Frame.Trans
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Conn.Rst.Log
 import TcpLayer.Lemmas.Handshake.Conn.Rst.Step.ConnRstStepRel
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
@@ -197,7 +197,7 @@ theorem takenArrive_selected_of_general_step_unicast
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) →
       TakenArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
     intro i ce after es hce ht hrel hat htime
-    have harr := TcpLayerArriveSynMtu.takes_arrive_of_ceRoute route addr network datagram syns hce ht
+    have harr := TcpLayerArriveSynMtu.arrive_ready_of_ceRoute route addr network datagram syns hce ht
       unicast
     exact ⟨after, es, harr, hrel, hat, htime⟩
   cases marked

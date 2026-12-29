@@ -44,7 +44,7 @@ theorem CallRan.recordsHold (c : CallRan codeOffsets s n call m next seen entrie
   control := ip_controlled c.there c.records c.holds
   linkLeft := LinkLeft.of_reached c.there c.holds c.starts c.records
   ipLeft := ip_left c.there c.records c.holds
-  tcpLeft := tcp_left c.there c.records (tcpRules_code s) c.holds.tcp c.holds.mtu c.holds.tcpKey c.holds.cookieKey
+  tcpLeft := tcp_left c.there c.records c.holds.tcp c.holds.mtu c.holds.tcpKey c.holds.cookieKey
   udpLeft := udpLeft_reached c.there c.records
 
 end StackAccept

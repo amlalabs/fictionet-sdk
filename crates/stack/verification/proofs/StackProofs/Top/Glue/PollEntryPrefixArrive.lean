@@ -119,39 +119,7 @@ theorem tcp_arrive_ne_held
     (h : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
       mem t now record = ok (answer, t')) :
     answer ≠ .Held := by
-  rw [TcpEffect.Tcp.takes_arrive_mtu_eq] at h
-  cases record with
-  | Upward up =>
-    cases up with
-    | Transport _ d =>
-      dsimp only at h
-      cases hd : d.delivery with
-      | Unicast =>
-        rw [hd] at h
-        obtain ⟨grp, _, h⟩ := Library.bind_ok_inv h
-        cases grp with
-        | true =>
-          obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
-          cases (Library.ok_pair_inj h).1; intro hc; cases hc
-        | false =>
-          obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-          obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-          obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-          obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
-          cases (Library.ok_pair_inj h).1; intro hc; cases hc
-      | Broadcast | Multicast =>
-        rw [hd] at h
-        obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
-        cases (Library.ok_pair_inj h).1; intro hc; cases hc
-    | Error _ _ =>
-      dsimp only at h
-      obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      cases (Library.ok_pair_inj h).1; intro hc; cases hc
-  | ProbeDue _ _ =>
-    dsimp only at h
-    obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
-    cases (Library.ok_pair_inj h).1; intro hc; cases hc
+  exact (TcpEffect.takes_arrive_answer_done h).symm ▸ nofun
 
 /-- The TCP/UDP `Pair` `Takes.arrive` never returns `Arrival.Held`. -/
 theorem transports_arrive_ne_held

@@ -60,7 +60,7 @@ import TcpLayer.Lemmas.Data.General.RowWith
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Data.Take.FindForCongr
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
@@ -347,7 +347,7 @@ theorem peerFin_arrival_quiet_plus
     | true => exact Bool.or_true _
   have harrive_of : ∀ (after : Tcp M Bf Rn Rw Ow),
       Tcp.take_general mem s1 net bytes sy (dgCeBit dg) now1 = ok (.Row i, after) →
-      (tcpTakes mem).arrive s now b = ok (.Done, after) := by
+      Tcp.arrive_ready mem s now b = ok (.Done, after) := by
     intro after htake
     rw [hb_eq]
     have route := TcpLayerArriveSynMtu.ceRoute_of_quiet rel selected.target
@@ -356,7 +356,7 @@ theorem peerFin_arrival_quiet_plus
         show row.timers.wake.val ≤ (arrivalClock s now).val
         rw [arrivalClock_val]; exact due.1, due.2⟩)
     rw [hb_eq] at route
-    exact TcpLayerArriveSynMtu.takes_arrive_of_ceRoute route haddr hnet hbytes hsy hce
+    exact TcpLayerArriveSynMtu.arrive_ready_of_ceRoute route haddr hnet hbytes hsy hce
       (htwc.trans htake) (unicast _ _ _ _ _ hb_eq haddr hnet)
   obtain ⟨reply, final, hrun⟩ := peer_fin_returns now b rel selected openRow dg src dst net bytes decoded sg harrival
   have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst

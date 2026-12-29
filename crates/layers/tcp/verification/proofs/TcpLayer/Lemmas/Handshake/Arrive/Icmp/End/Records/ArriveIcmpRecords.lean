@@ -57,7 +57,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Icmp.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Report
-import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Effect.Tcp.ArriveReady
 import TcpLayer.Effect.Arrive.ReturnsToListen
 import TcpLayer.Lemmas.Cookie.Tag
 
@@ -107,9 +107,9 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have harr_of : ∀ s', Tcp.report mem s1 e = ok s' →
-      (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s') := fun s' hrep => by
+      Tcp.arrive_ready mem s now (.Upward (.Error p e)) = ok (.Done, s') := fun s' hrep => by
     simp only [tcpTakes,
-      TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq,
+      TcpEffect.Tcp.arrive_ready_eq, TcpEffect.Tcp.arrive_slow_eq,
       hclk, bind_ok, uncurry_apply_pair, s1]
     rw [hrep, bind_ok]
   have hnoop : Tcp.report mem s1 e = ok { s1 with too_big := none } →

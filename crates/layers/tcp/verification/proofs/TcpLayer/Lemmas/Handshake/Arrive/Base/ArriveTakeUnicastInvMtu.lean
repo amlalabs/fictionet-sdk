@@ -41,7 +41,7 @@ open TcpLayerArrive (ok_inj bind_ok_inv)
 variable {M Bf Rn Rw Ow : Type}
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-/-- Invert `(tcpTakes mem).arrive` on a decoded unicast transport segment
+/-- Invert `Tcp.arrive_ready mem` on a decoded unicast transport segment
 targeting a row that is not ESTABLISHED: `a = .Done` and the general path at
 the device MTU from a host that reads as `after` answers it. -/
 theorem arrive_take_unicast_inv_mtu
@@ -67,7 +67,7 @@ theorem arrive_take_unicast_inv_mtu
       ok (some slot))
     (hslot : SlotSome mem after slot current) (hnotEst : current.state ≠ .Established)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (harr : (tcpTakes mem).arrive after eff (.Upward (.Transport proto dg)) = ok (a, final_after)) :
+    (harr : Tcp.arrive_ready mem after eff (.Upward (.Transport proto dg)) = ok (a, final_after)) :
     a = .Done ∧ ∃ res after0 sg, TcpRowsEquiv mem after0 after ∧
       Tcp.take_general_with_mtu mem after0 net bytes sy ce eff deviceMtu = ok (res, sg) ∧
       TcpRowsEquiv mem sg final_after := by

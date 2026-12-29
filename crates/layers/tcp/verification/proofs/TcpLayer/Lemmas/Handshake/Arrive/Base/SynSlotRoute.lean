@@ -13,7 +13,7 @@ on the clock-stepped host (`rowQuiet_of_slot`), and `SynQuiet` for a SYN
 (`synQuiet_of_slot`), and the flags octet of the
 decoded SYN carries the SYN bit, so the layer's arrival answers what
 `take_with_ce` answers at the host's device MTU
-(`takes_arrive_of_take_with_ce_syn_slot`).
+(`arrive_ready_of_take_with_ce_syn_slot`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -92,7 +92,7 @@ theorem synQuiet_of_slot {s : Tcp M Bf Rn Rw Ow} {now : U64}
 
 /-- **The layer's arrival of a unicast SYN to a found row that reads no MTU
 answers what `take_with_ce` answers, at the host's device MTU.** -/
-theorem takes_arrive_of_take_with_ce_syn_slot (laws : TcpStorageLaws mem)
+theorem arrive_ready_of_take_with_ce_syn_slot (laws : TcpStorageLaws mem)
     (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -117,8 +117,8 @@ theorem takes_arrive_of_take_with_ce_syn_slot (laws : TcpStorageLaws mem)
     (ht : Tcp.take_with_ce mem s net bytes sy ce now = ok (r, s'))
     (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
         (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false) :
-    (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') :=
-  takes_arrive_of_take_with_ce_syn laws s s' now proto dg haddr hnet hbytes hsy hce
+    Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s') :=
+  arrive_ready_of_take_with_ce_syn laws s s' now proto dg haddr hnet hbytes hsy hce
     (TcpLayerTimeWaitRoute.flags_octet decode) (by simpa using synSet)
     (synQuiet_of_slot decode synSet find selected notListen notTw notClosed wake twFar) ht unicast
 

@@ -201,6 +201,31 @@ theorem ProbeRecord.timerMade {s' : Tcp M Bf Rn Rw Ow} {main after : conn.Conn B
   | none _ _ log | early _ _ _ _ log => subst log; exact fun _ found => absurd found List.not_mem_nil
   | owed _ _ _ _ _ _ _ log | closed _ log => subst log; exact timerMade_of_closeEvs own
 
+/-- A probe step that keeps the connection owes no reset and no reply. -/
+theorem ProbeRecord.owedState {s' : Tcp M Bf Rn Rw Ow} {main after : conn.Conn Bf Rn} {now : U64} {at_ : Usize}
+    {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)} (record : ProbeRecord laws s' main now after at_ cs cs' es)
+    (kept : TcpLayerTickRowForTake.stateClosed after.state = false) :
+    HostCalls.owedState (l ++ es) = HostCalls.owedState l := by
+  cases record with
+  | none _ _ log | early _ _ _ _ log => rw [log, List.append_nil]
+  | owed _ _ _ _ _ _ _ log =>
+    have quiet (st : OwedState) : owedFrom st es = some st :=
+      TcpLayerTopTimersTickShared.owedFrom_append_unchanged fun e there => by
+        rw [log] at there
+        obtain ⟨entry, inside, rfl⟩ := List.mem_map.mp there
+        simp only [rowProbeEntries, expiryEntries, List.mem_cons, List.mem_append] at inside
+        rcases inside with rfl | inside | inside
+        · rfl
+        all_goals
+          split at inside
+          · rw [List.mem_singleton.mp inside]; rfl
+          · cases inside
+    rw [owedState_append]
+    cases HostCalls.owedState l with
+    | none => rfl
+    | some st => exact quiet st
+  | closed row => rw [row] at kept; cases kept
+
 /-- **The probe step keeps the host's relation.** `mid` is the host with the main step's row
 in the slot, `s'` the host the tick leaves. -/
 theorem rel_probe_step {mid s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

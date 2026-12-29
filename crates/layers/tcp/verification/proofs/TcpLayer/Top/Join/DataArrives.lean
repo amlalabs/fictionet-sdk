@@ -82,8 +82,10 @@ theorem tcp_data_arrives (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {i 
       Holds (mem := mem) h' i a ∧ Elsewhere (mem := mem) h h' i ∧
       AfterData laws b text window (clockAfter h now) a := by
   have ready := quiet.sound
+  obtain ⟨_, _, _, _, decodes, -, -, flagged, -⟩ := segment.segment
   obtain ⟨syns, arrive⟩ := arrive_of_take (mem := mem) (h := h) (now := now) (protocol := protocol)
     carried.ends carried.delivery carried.single carried.noCe carried.octets
+    decodes (by rw [flagged])
   obtain ⟨a, h', run, clock', count, readA, others, cookie, owed, taken⟩ :=
     TcpLayerDataArrives.host_takes_data laws (mtu := h.device_mtu) (syns := syns) row host.counted
       (host.one net) host.noCookie quiet.sound quiet.sound.recvRing quiet.sound.edgeLimit state quiet.stamps quiet.early quiet.idle

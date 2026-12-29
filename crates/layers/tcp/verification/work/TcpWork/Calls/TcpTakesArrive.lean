@@ -1,11 +1,12 @@
 import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASlic_574c2b8d3bf1093c
-import TcpWork.Calls.TcpArriveSlow
-import TcpWork.Calls.TcpTake
+import TcpWork.Calls.TcpArriveReady
+import TcpWork.Calls.TcpResetsBeforeAnswer
+import FictionetLayerTcpCounted.asks_to_open
 
 /-! # The work of `Takes::arrive`
 
-A unicast IPv4 segment unmarked: taken at once (`take_with_mtu`, at the
-device MTU); anything else by `arrive_slow`. -/
+A segment that asks to open waits for the resets owed for its pair (`resets_before_answer`), and is left if they have no
+room; anything else is taken at once (`arrive_ready`). -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -27,34 +28,13 @@ theorem Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredShared
     (hL : belowLen below ≤ L) :
     Bounded (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
       memoryMemoryInst self now below)
-      (11 * belowLen below + 20 * n.val + 4 * K + 18 * F + 4900) := by
+      (11 * belowLen below + 41 * n.val + 4 * K + 18 * F + 5200) := by
   have dlen := DatagramsWork.datagram_run_len
-  cases below with
-  | Upward u =>
-    cases u with
-    | Transport x d =>
-      simp only [belowLen]
-      unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-      bound_walk
-      all_goals (try simp only [belowLen] at *)
-      all_goals (try assumption)
-      bound_prep
-      all_goals scalar_tac
-    | Error x e =>
-      simp only [belowLen]
-      unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-      bound_walk
-      all_goals (try simp only [belowLen] at *)
-      all_goals (try assumption)
-      bound_prep
-      all_goals scalar_tac
-  | ProbeDue x y =>
-    simp only [belowLen]
-    unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-    bound_walk
-    all_goals (try simp only [belowLen] at *)
-    all_goals (try assumption)
-    bound_prep
-    all_goals scalar_tac
+  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+  bound_walk
+  all_goals (try (exact Tcp.resets_before_answer_held laws rw ‹_› hh))
+  all_goals (try assumption)
+  bound_prep
+  all_goals scalar_tac
 
 end fictionet_layer_tcp.Counted

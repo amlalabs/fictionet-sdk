@@ -255,7 +255,7 @@ native handoff marker. -/
 theorem public_handoff_of_accepted
     (before : TcpTopRel mem laws config key cookieKey deviceMtu stepped (l ++ beforeEvents) h)
     (publicRun : ∀ result afterHost, Tcp.take_general_with_mtu mem start net bytes syns ce now deviceMtu =
-      ok (result, afterHost) → (tcpTakes mem).arrive original now input = ok (.Done, afterHost))
+      ok (result, afterHost) → Tcp.arrive_ready mem original now input = ok (.Done, afterHost))
     (clockRead : Tcp.step_clock mem start now = ok (clock, clocked))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)

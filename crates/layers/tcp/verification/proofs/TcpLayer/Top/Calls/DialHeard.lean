@@ -56,7 +56,7 @@ theorem dial_heard (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) 
   obtain ⟨y, tx, more, went, sent, syn, sequence, -⟩ := on.syn.resolve_left open_
   have silent : ∀ z ∈ subLog (tcpNameId nm) (toHostLog (project l)), ¬ Heard z.ev := by
     simpa using List.countP_eq_zero.mp (Nat.le_zero.mp on.heard)
-  obtain ⟨_, ran, ⟨es, rel', -⟩ | ⟨-, -, -, es, rel', -⟩⟩ := taken_or_left_alone now u rel evidence <;>
+  obtain ⟨_, es, _, ran, rel', -, -, rfl | ⟨rfl, -⟩⟩ := taken_or_left_alone now u rel evidence <;>
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj (ran.symm.trans run) <;>
     refine ⟨es, _, rel', by simp, ?_⟩ <;>
     have shaped : Shaped (subLog (tcpNameId nm) (toHostLog (project (l ++ es)))) :=

@@ -241,7 +241,7 @@ theorem retained_time_wait_taken
     change (_ || discardsSyn (dgArrival dg net segSpec)) = false
     exact Bool.or_eq_false_iff.mpr ⟨ingressUnicast, hdis_f⟩
   have stayRun : c'.reports = row.reports →
-      (tcpTakes mem).arrive s now b = ok (.Done, { s with clock := now1, rows := rows_final }) := by
+      Tcp.arrive_ready mem s now b = ok (.Done, { s with clock := now1, rows := rows_final }) := by
     intro reports
     have hrep_stay : (if c'.reports.pending = true then true else s.reports_owed) = s.reports_owed := by
       rw [reports]
@@ -325,7 +325,7 @@ theorem retained_time_wait_taken
         (by rw [hxt]; exact htw_lt) h2g.crossing_settled (hopen c' x now1 hstay) (ingress x hxarr)
     · have hrep_rst : (if c'.reports.pending = true then true else s.reports_owed) = true := by
         rw [hrst.reports]; rfl
-      have harr : (tcpTakes mem).arrive s now b =
+      have harr : Tcp.arrive_ready mem s now b =
           ok (.Done, { s with clock := now1, rows := rows_final, reports_owed := true }) := by
         rw [hrep_rst] at harr0
         exact harr0

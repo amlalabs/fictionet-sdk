@@ -64,7 +64,7 @@ theorem listen_syn_returns {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
     (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)
     (fin : (Flags.ofNat decoded.fields.flags.val).fin = false)
     (usableMss : ListenSynMssUsable deviceMtu net row decoded) :
-    ∃ s', (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
+    ∃ s', Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
   obtain ⟨ce, input, ceRead, -⟩ := arrive_transport_read mem proto dg h addresses network datagram
     readSyns
   obtain ⟨seg, received, header, -⟩ :=
@@ -79,7 +79,7 @@ theorem listen_syn_returns {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
       TcpLayerListenMappedAfterTimeout.listener_mapped_run_direct (ce := ce) now proto dg addresses network
         datagram readSyns decode admitSyn unicast find selected listen rst ack syn fin hmap (.inr usableMss)
         rel reads rows nb due
-    exact ⟨final, TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem s final now proto dg
+    exact ⟨final, TcpLayerTopCloseArriveUntaken.arrive_ready_of_take_with_mtu mem s final now proto dg
       addresses network datagram readSyns ceRead taken unicast⟩
   have unmapped : TcpEffect.mappedOf net = false := by simpa using hmap
   obtain ⟨_eff, _tsOff, _, _row', _sg, _ends, s2, -, arrived, -⟩ :=
@@ -87,7 +87,7 @@ theorem listen_syn_returns {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
       decoded seg at_ row rel decode admitSyn find selected listen
       (by rw [flags]; exact rst) (by rw [flags]; exact ack) (by rw [flags]; exact syn)
       (by rw [flags]; exact fin) receivedWire header usableMss
-      (fun r s' taken => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem s s' now
+      (fun r s' taken => TcpLayerTopCloseArriveUntaken.arrive_ready_of_take_with_mtu mem s s' now
         proto dg addresses network datagram readSyns ceRead taken unicast)
   exact ⟨s2, arrived⟩
 
@@ -120,6 +120,7 @@ theorem tcp_arrive_returns_off_device {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     (off : ¬ TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     ∃ a s', (tcpTakes mem).arrive s now b = ok (a, s') := by
   classical
+  refine TcpLayerAnswers.arrive_returns_of_ready (fun {s l} H => ?_) tickDeferredReceiptPlus H
   -- `prepare` returns under the invariant (as in `tcp_meets_rfc_plus`).
   have prepareTotal : ∀ (now : U64), ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s') := by
     intro now
@@ -136,8 +137,9 @@ theorem tcp_arrive_returns_off_device {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
       obtain ⟨a, s', arrived, -⟩ := TcpLayerTopRowsInvPlusArrive.arrive_transport_of_decoded_plus
         now proto dg H
         (fun src dst net bytes sy ce input decErr =>
-          TcpLayerTopRowsInvPlusArriveMatched.arrive_transport_discarded_unicast_plus now proto dg
-            src dst net bytes sy ce input decErr H)
+          fun time decode same address pair below wire finish =>
+            (TcpLayerTopRowsInvPlusArriveMatched.arrive_transport_discarded_unicast_plus now proto dg
+              src dst net bytes sy ce input decErr H time decode same address pair below wire finish).over)
         (fun src dst net bytes d addresses network datagram decode unicast => by
           have offNet : ¬ TcpEffect.V6Device net deviceMtu := fun device =>
             off (TcpEffect.arrival_of_v6Device device addresses network)
@@ -170,6 +172,7 @@ theorem tcp_arrive_returns_off_device {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
                 (no_row_off_device H offNet find selected (by
                   revert state; cases row.state <;> simp [IsClosingState, HasFourTuple])))
             exact stuck ⟨a, s', arrived⟩)
+        (·.over)
       exact stuck ⟨a, s', arrived⟩
 
 /-- The translated arrival returns on every record under the TCP invariant. -/

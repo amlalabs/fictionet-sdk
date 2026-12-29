@@ -50,7 +50,7 @@ def ArriveObl (mem : memory.Memory M Bf Rn Rw Ow)
   let m := tcpTakes mem
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let Rel := TcpTopRel mem laws config key cookieKey deviceMtu
-  ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands tcpBack b a ∧
+  ∃ a s', Tcp.arrive_ready mem s now b = ok (a, s') ∧ Hands tcpBack b a ∧
     ((∃ es, Rel s' (l ++ es) (h ++ .below b :: answer a) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
       (a = .Held → HeldThen m r (fun _ _ => True) Rel s' (l ++ es) (h ++ [.below b]) now) ∧
@@ -58,7 +58,9 @@ def ArriveObl (mem : memory.Memory M Bf Rn Rw Ow)
         Rel s'' (l ++ es ++ es') (h ++ .below b :: answer a ++ [.above (.refusal why)]) ∧
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
-     (a = .Done ∧ OwesReply mem s now ∧ r.controlOnly l (tcpReading.below (downs h) (.record b)) ∧
+     (a = .Done ∧ OwesReply mem s now ∧
+      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+        (tcpReading.below (downs h) (.record b)) ∧
       ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
 
@@ -131,9 +133,8 @@ def TakenArriveObl (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
-  let m := tcpTakes mem
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-  ∃ s' es, m.arrive s now b = ok (.Done, s') ∧
+  ∃ s' es, Tcp.arrive_ready mem s now b = ok (.Done, s') ∧
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ [.below b]) ∧
     r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
 

@@ -55,7 +55,7 @@ import TcpLayer.Lemmas.Data.Rfc.HostRx.IncOkSnocReceivedHostOffer
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Frame.Host.TimeWait
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Recoverable.Entry
@@ -146,7 +146,7 @@ theorem finish_tw_stay
     (hloc_port : segSpec.header.dstPort = inc.pair.localSocket.port)
     (hrem_port : segSpec.header.srcPort = inc.pair.remoteSocket.port)
     (hnet_pair : network inc.pair = some (netSwap (TcpSegmentRfc.netOf net)))
-    (harr : (tcpTakes mem).arrive s now b = ok (.Done, { s with clock := now1, rows := rows_final }))
+    (harr : Tcp.arrive_ready mem s now b = ok (.Done, { s with clock := now1, rows := rows_final }))
     (hcnt_f : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hget_fi : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some c'))

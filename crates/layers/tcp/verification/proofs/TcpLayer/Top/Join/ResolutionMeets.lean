@@ -78,7 +78,7 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
     progress := ?_ }
   · intro s log h now b rel evidence
     obtain ⟨answer, next, result, hands, steps⟩ := base.arrive now b rel.named evidence
-    have done := TcpEffect.takes_arrive_answer_done mem result
+    have done := TcpEffect.takes_arrive_answer_done result
     subst answer
     refine ⟨.Done, next, result, hands, ?_⟩
     rcases steps with delivered | untaken

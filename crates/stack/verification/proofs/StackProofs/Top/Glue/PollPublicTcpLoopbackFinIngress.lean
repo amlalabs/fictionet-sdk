@@ -266,7 +266,7 @@ theorem bare_ip_loopback_tcp_peer_fin_ingress_with_readback
   apply bare_ip_loopback_receive_one_tcp_frame first.ifcAfter (tableClocked first.socketsAfter 0#u64) first.frame first.datagram
     (.Row 0#usize) _ first.quiet count (by rw [first.frameLength]; decide) (by rw [first.frameLength]; decide)
     first.ipv4 first.ihl (first.total.trans first.frameLength.symm) first.tos first.mf first.offset first.protocol
-    first.source first.destination
+    first.source first.destination (ack_frame_answers_at_once first.ipv4 first.ihl (encoded_ack first.payload))
   intro seg val
   have same : seg = bytes := by
     apply Slice.ext

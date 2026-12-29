@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Late.Rest.ArriveOpen
+import TcpLayer.Lemmas.Late.Rest.Flushed
 import TcpLayer.Lemmas.Late.Rest.Reported
 import TcpLayer.Top.Join.ResolutionArrival
 import TcpLayer.Top.Wake.TextPredicted
@@ -35,6 +36,7 @@ private theorem ArriveSteps.rests (laws : TcpStorageLaws mem) :
   clocked later := .of_same rfl rfl rfl rfl fun _ => .of_clock later
   ticked := .of_tick
   seated same listens _ := .of_not (fun stands => stands.not_opening.2.1 listens) same.closed
+  flushed := .of_flushed
   ended _ closed := ⟨fun _ => closed, fun _ => .inl closed⟩
   segment same run settle := by
     refine ⟨same.closed, ?_⟩
@@ -52,6 +54,7 @@ private theorem ArriveSteps.carried (laws : TcpStorageLaws mem) : ArriveSteps me
   clocked later := (SameSend.resting { kept := .of_clock later })
   ticked := .of_tick
   seated _ _ opening := .of_not (by simp [TcpEffect.Opened, opening])
+  flushed := .of_flushed
   ended _ closed := .of_closed closed
   segment _ run settle := by
     obtain rfl | opening := TcpEffect.settle_taken_syn_opening settle

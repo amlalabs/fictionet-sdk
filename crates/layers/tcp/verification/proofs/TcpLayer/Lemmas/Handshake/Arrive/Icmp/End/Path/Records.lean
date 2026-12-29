@@ -715,7 +715,7 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
     (hdue : DueInv deviceMtu mem laws s cs l)
     (hrec : TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws s cs)
     (heff : eff.val = max s.clock.val (callTime now))
-    (harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done,
+    (harr : Tcp.arrive_ready mem s now (.Upward (.Error p e)) = ok (.Done,
       if row.reports.pending then
         { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with
           rows := row_mut_back (some row1), reports_owed := true, too_big := tb }

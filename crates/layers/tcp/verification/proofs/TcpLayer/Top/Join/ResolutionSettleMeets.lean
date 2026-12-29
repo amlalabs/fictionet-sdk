@@ -189,7 +189,7 @@ theorem tcp_meets_open_resolution_with_settle :
     have base := each log
     obtain ⟨hk, hBase, baseRel⟩ := rel
     obtain ⟨a, s', hrun, hhands, hsteps⟩ := base.arrive now b baseRel evidence
-    have hdone := TcpEffect.takes_arrive_answer_done mem hrun
+    have hdone := TcpEffect.takes_arrive_answer_done hrun
     subst a
     refine ⟨.Done, s', hrun, hhands, ?_⟩
     rcases hsteps with delivered | untaken

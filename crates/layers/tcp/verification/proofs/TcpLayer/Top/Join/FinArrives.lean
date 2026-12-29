@@ -87,8 +87,10 @@ theorem tcp_fin_arrives_fin_wait_two (laws : TcpStorageLaws mem) {h : Tcp M Bf R
       unfold coldTx
       simp [state, hz]
   have room' : b.recv.next.val < b.recv.edge.val := by unfold receiveWindow at room; omega
+  obtain ⟨_, _, _, _, decodes, -, -, flagged, -⟩ := segment.segment
   obtain ⟨syns, arrive⟩ := arrive_of_take (mem := mem) (h := h) (now := now) (protocol := protocol)
     carried.ends carried.delivery carried.single carried.noCe carried.octets
+    decodes (by rw [flagged])
   obtain ⟨d', sg, hdec, hsg, src, dst, atSeq, atAck, flags, win, -, empty, -, -, sack0⟩ :=
     TcpLayerFinArrives.fin_decoded segment.segment size
   obtain ⟨offered, next, mask, timers, offVal, hrw, taken⟩ := TcpLayerFinArrives.row_takes_fin laws

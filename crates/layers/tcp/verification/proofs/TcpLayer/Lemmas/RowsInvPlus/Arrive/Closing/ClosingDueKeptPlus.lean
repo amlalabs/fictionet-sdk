@@ -103,6 +103,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Effect.Tcp.TransportNetwork
 import TcpLayer.Effect.Conn.V6Arrival
+import TcpLayer.Lemmas.Data.PhaseSelect.Plus
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -202,7 +203,7 @@ theorem closing_due_kept_plus
     {mtu : U32}
     (publicRun : ∀ r final, Tcp.take_general_with_mtu mem { s with rows := rows } net bytes sy ce
         now mtu = ok (r, final) →
-      ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧
+      ∃ sf, Tcp.arrive_ready mem s now b = ok (.Done, sf) ∧
         TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := final.flows } final)
     (hstep : Tcp.step_clock mem { s with rows := rows } now =
       ok (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now,
@@ -225,9 +226,9 @@ theorem closing_due_kept_plus
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val)
     (closeGoInputs : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey deviceMtu))
     (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
-    ArriveObl mem laws config key cookieKey deviceMtu s l h now b ∧
+    TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey deviceMtu s l h now b ∧
       ((TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords cookieKey deviceMtu) →
-        ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b) := by
+        TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b) := by
   have v6b := v6ev
   clear v6ev
   have v6ev : TcpEffect.V6Device net deviceMtu := by
@@ -518,12 +519,13 @@ theorem closing_due_kept_plus
       Rel afterF (L1 ++ es') (h ++ [.below b]) →
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now1.val es' →
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) L1 es' now1.val now1.val →
-      TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu Rel s l h now b := by
+      let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
+      ∃ s' es, Tcp.arrive_ready mem s now b = ok (.Done, s') ∧ Rel s' (l ++ es) (h ++ [.below b]) ∧
+        r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
     intro Rel xfer afterF es' htake hrelF hatF honF
     obtain ⟨sf, arrived, obs⟩ := publicRun _ _ (TcpLayerTakeGeneral.of_run_with_mtu mem
       (TcpLayerArriveSynMtu.run_row_kept laws keptRow (TcpLayerTakeGeneral.to_run mem htake)))
-    refine ⟨.Done, sf, arrived, trivial,
-      Or.inl ⟨events ++ es', ?_, ?_, ?_, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+    refine ⟨sf, events ++ es', arrived, ?_, ?_, ?_⟩
     · exact xfer obs (by simpa only [L1, List.append_assoc] using hrelF :
         Rel afterF (l ++ (events ++ es')) (h ++ [.below b]))
     · intro ev hev te hte

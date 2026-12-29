@@ -36,7 +36,7 @@ theorem owe_with_ts_keeps_aside {s t : Tcp M Bf Rn Rw Ow} {ends : conn.Ends} {re
   | reset _ q => exact queueOwed_keeps_aside mem q
   | resetAck _ q => exact queueOwed_keeps_aside mem q
 
-private theorem tick_row_keeps_aside {s t : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now : U64} {b : Bool}
+theorem tick_row_keeps_aside {s t : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now : U64} {b : Bool}
     (h : Tcp.tick_row_for_take mem s at_ now = ok (b, t)) : aside t = aside s := by
   cases (TcpLayerTickRowForTake.tick_row_for_take_effect mem s at_ now b t).mp h <;> rfl
 

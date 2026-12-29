@@ -104,6 +104,13 @@ theorem ipv4_encodes_drop20_eq_payload (pkt : Slice U8) (d : FictionetSpec.Ip.Ip
     · cases hMean
   · cases hMean
 
+/-- A frame that carries a segment with an ACK is taken at once. -/
+theorem ack_frame_answers_at_once {host : AppVecTcpHost} {pkt : Slice U8} {d : FictionetSpec.Ip.Ipv4Datagram}
+    (encoding : FictionetSpec.Ip.Ipv4Encodes d (wireBytes pkt.val)) (ihl : d.header.ihl.toNat = 5)
+    (ack : (TcpProtoSpec.parseHeader d.payload).flags.ack = true)
+    (bytes : Slice U8) (same : bytes.val = pkt.val.drop 20) : AnswersAtOnce host bytes :=
+  .of_ack (by rwa [same, ipv4_encodes_drop20_eq_payload pkt d encoding ihl])
+
 /-- Reusable bare-IP loopback `receive_frames` step for a single queued
 unfragmented 20-byte-header IPv4+TCP frame (`192.0.2.1 -> 192.0.2.1`). -/
 theorem bare_ip_loopback_receive_one_tcp_frame
@@ -121,6 +128,7 @@ theorem bare_ip_loopback_receive_one_tcp_frame
     (hProto : d.header.protocol.toNat = 6)
     (hSrc : d.header.src.toNat = bareIpLoopbackCidr.address.val)
     (hDst : d.header.dst.toNat = bareIpLoopbackCidr.address.val)
+    (atOnce : ∀ segBytes : Slice U8, segBytes.val = pkt.val.drop 20 → AnswersAtOnce ss.tcp.host segBytes)
     (hTake : ∀ segBytes : Slice U8,
       segBytes.val = pkt.val.drop 20 →
       Tcp.take_with_mtu vecTcpMemory ss.tcp.host
@@ -133,7 +141,7 @@ theorem bare_ip_loopback_receive_one_tcp_frame
           tcp := { ss.tcp with host := t', due_at := 0#u64, input := true, touched := true },
           arrived_changed := true }) := by
   have hDeliver := bare_ip_loopback_deliver_frame_ip_tcp ifc.stack ss pkt d arr t'
-    hQuiet hCountNz hLenGe20 hLenLe1500 hEnc hIhl hTot hTos hMf hFrag hProto hSrc hDst hTake
+    hQuiet hCountNz hLenGe20 hLenLe1500 hEnc hIhl hTot hTos hMf hFrag hProto hSrc hDst atOnce hTake
   let ssRx : AppVecSockets :=
     { ss with
       tcp := { ss.tcp with host := t', due_at := 0#u64, input := true, touched := true },
@@ -279,6 +287,14 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
     have hEq : segBytes = synSlice := by apply Slice.ext; rw [hVal, hSynSliceVal]
     rw [hEq, hMtu1500, p1.ss1TcpHost]
     exact hTakeMtu
+  have atOnce : AnswersAtOnce p1.ss1.tcp.host synSlice := by
+    rw [p1.ss1TcpHost]
+    exact (LoopbackListening.of_open opened.openPassiveRow f.closedState f.closedRecvBuf f.closedSendBuf
+      f.closedNextRtt f.closedReset f.closedResend f.closedPending f.closedNow urgent keepAlive
+      opened.serverState).answersAtOnce (extra := none) (by rw [p1.synTx.hostAfterEq]; rfl)
+      (by rw [p1.synTx.hostAfterEq]; exact opened.hostClock) (by rw [p1.synTx.hostAfterEq]; exact opened.hostOwedLen)
+      (loopback_find_for_syn opened p1.synTx hPortsNe) (loopback_listen_row_quiet_fields opened).2.2.2.1
+      p1.synTx.afterReset (by simp) hSynSliceLen hSynSliceEnc
   have hPrePull := bare_ip_loopback_pull_phase_quiet p1.iface1 (tableClocked p1.ss1 0#u64) p1.quiet1
     (by rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]; exact opened.hostReportsOwed)
     p1.ss1UdpSendErr p1.ss1UdpCount
@@ -287,7 +303,8 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
     (by rw [p1.ss1TcpCount]; decide)
     (by rw [p1.frameLen]; decide) (by rw [p1.frameLen]; decide)
     p1.ipv4Encodes p1.ipIhl (by rw [p1.ipTotalLen, p1.frameLen])
-    p1.ipTos p1.ipMf p1.ipFragOff p1.ipProto p1.ipSrc p1.ipDst hTakeAll
+    p1.ipTos p1.ipMf p1.ipFragOff p1.ipProto p1.ipSrc p1.ipDst
+    (fun _ same => (Slice.ext _ _ (same.trans hSynSliceVal.symm) : _ = synSlice) ▸ atOnce) hTakeAll
   let ssRx : AppVecSockets :=
     { p1.ss1 with
       tcp := { p1.ss1.tcp with host := hostRx, now := 0#u64, due_at := 0#u64, input := true, touched := true },

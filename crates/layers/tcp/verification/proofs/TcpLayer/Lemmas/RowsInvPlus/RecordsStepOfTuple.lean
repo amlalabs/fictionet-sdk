@@ -431,7 +431,7 @@ theorem arriveOblPlus_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
 and records: its obligation at the witness. -/
 theorem arriveOblRecords_of_done {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l es : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
-    (arr : (tcpTakes mem).arrive s now b = ok (.Done, s'))
+    (arr : Tcp.arrive_ready mem s now b = ok (.Done, s'))
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ [.below b]))
     (step : RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ es))
     (at_ : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
@@ -689,14 +689,22 @@ theorem recordsStep_of_rows_eq {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     (due : DueInv deviceMtu mem laws s' cs l') : RecordsStep mem laws config key cookieKey deviceMtu s cs s' l' :=
   ⟨cs, reads, rows, notBefore, due, fun hold => recordsInv_of_rows_eq hold hrows⟩
 
+/-- A state that keeps the rows and the witness is reached by a records step. -/
+theorem _root_.TcpLayerTopArriveOver.RowsKeptAt.records {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l' : List (CallsEv Msg)} {h' : List LayerEv}
+    (H : RowsKeptAt mem laws config key cookieKey deviceMtu s cs s' l' h') :
+    TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
+      RecordsStep mem laws config key cookieKey deviceMtu s cs s' l' := by
+  obtain ⟨rel, kept, reads, rows, notBefore, due⟩ := H
+  exact ⟨rel, recordsStep_of_rows_eq kept reads rows notBefore due⟩
+
 /-- An arrival whose every state keeps the rows and the witness: its obligation at
 the witness. -/
 theorem arriveOblRecords_of_rowsKept {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     (H : ArriveOblOver mem config key cookieKey deviceMtu (RowsKeptAt mem laws config key cookieKey deviceMtu s cs) s l h now b) :
     ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now b :=
-  ArriveOblOver.mono (fun _ _ _ hr =>
-    ⟨hr.1, recordsStep_of_rows_eq hr.2.1 hr.2.2.1 hr.2.2.2.1 hr.2.2.2.2.1 hr.2.2.2.2.2⟩) H
+  ArriveOblOver.mono (fun _ _ _ kept => kept.records) H
 
 /-- A records step from the witness tuple of the grown log, given the records
 of every witness the tuple can name. -/

@@ -16,7 +16,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Assembly.Phase3Close
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
@@ -681,7 +681,7 @@ theorem arrive_close_transport_cases
       eff.val = max s.clock.val (callTime now) →
       (∀ e ∈ toHostLog l, ∀ t, e.time = some t →
         t ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) =
         ok (.Done, { s with clock := eff }) →
       input.facts.broadcastDestination = true →
       input.bytes = tcpOcts bytes.val →

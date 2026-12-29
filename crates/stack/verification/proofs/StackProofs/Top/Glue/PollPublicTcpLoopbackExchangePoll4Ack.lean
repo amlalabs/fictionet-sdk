@@ -107,7 +107,8 @@ theorem bare_ip_loopback_tcp_poll4_after_ack
     (by rw [p3.ss3TcpCount]; decide)
     (by rw [p3.frameLen]; decide) (by rw [p3.frameLen]; decide)
     p3.ipv4Encodes p3.ipIhl (by rw [p3.ipTotalLen, p3.frameLen])
-    p3.ipTos p3.ipMf p3.ipFragOff p3.ipProto p3.ipSrc p3.ipDst takeEverySlice
+    p3.ipTos p3.ipMf p3.ipFragOff p3.ipProto p3.ipSrc p3.ipDst
+    (ack_frame_answers_at_once p3.ipv4Encodes p3.ipIhl (encoded_ack p3.ipPayloadAck)) takeEverySlice
   let receivedSockets : AppVecSockets :=
     { p3.ss3 with
       tcp := { p3.ss3.tcp with host := ackedHost, now := 0#u64, due_at := 0#u64, input := true, touched := true },

@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Close.Arrive.Due.TickCloses
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
+import TcpLayer.Lemmas.Close.Arrive.Common.RecordOwes
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
@@ -44,11 +45,9 @@ import TcpLayer.Lemmas.Timers.Tick.Host.TickLoopDone
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Return.Run
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
-import TcpLayer.Lemmas.Timers.Tick.Row.FirstProbe
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
-import TcpLayer.Lemmas.Timers.Tick.Row.WindowWaitsOfProbing
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Slot
@@ -213,117 +212,13 @@ theorem due_controlOnly
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
     (selected : SlotSome mem s i row)
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
-    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+    MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
-  obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
-  have hiss_le_una := ((rows.slot_wf i row selected).connected four).iss_le_una
-  have huna_le_nxt := ((rows.slot_wf i row selected).connected four).una_le_next
-  have hnxt_le_max := ((rows.slot_wf i row selected).connected four).next_le_max
-  have hflight := ((rows.slot_wf i row selected).connected four).send_room
-  obtain ⟨inc, last, matched, _⟩ := ((rows.slot_wf i row selected).connected four).matched
-  have records : ∃ pre, cs (slotRecordId i row) = pre ++ [inc] := by
-    have nonempty : cs (slotRecordId i row) ≠ [] := by
-      intro empty
-      rw [empty] at last
-      cases last
-    rw [List.getLast?_eq_some_getLast nonempty] at last
-    exact ⟨_, ((List.dropLast_append_getLast nonempty).symm.trans
-      (congrArg (fun c => _ ++ [c]) (Option.some.inj last)))⟩
-  obtain ⟨pre, split⟩ := records
-  obtain ⟨localPort, remotePort, directions⟩ :=
-    find_for_conn_ends mem s net decoded.fields.source_port decoded.fields.destination_port i row find selected four
-  have reversed : NetMatches net row.ends.network := by
-    cases netEq : net <;> cases rowNet : row.ends.network <;> rw [netEq, rowNet] at directions <;>
-      unfold NetMatches at directions ⊢ <;>
-      first | exact False.elim directions | exact ⟨directions.2.symm, directions.1.symm⟩
-  obtain ⟨_, _, _, addresses, readFamily, _, _, families⟩ := dg_addresses_ok dg
-  rw [addr] at addresses
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective addresses)
-  rw [network] at readFamily
-  obtain rfl := Option.some.inj (Result.ok_injective readFamily)
-  obtain ⟨remote, local_, _⟩ :=
-    TcpLayerTopCloseArriveCommon.pair_addrs_and_network_of_match families reversed
-  let pair := matched.pair_eq four
-  obtain ⟨spec, received, header, _⟩ :=
-    TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
-  have wire : Received (TcpSegmentRfc.netOf net) (tcpOcts bytes.val) (.accept spec) := by
-    cases net <;> exact received
-  obtain ⟨_, _, _, offset, _⟩ := decode_received_ok_hdr_facts decode
-  obtain ⟨readSeg, read, _, _, flags, _⟩ := seg_of_spec decoded bytes offset
-  rw [segment] at read
-  obtain rfl := Result.ok_injective read
-  have nativeRst := TcpLayerArrive.has_rst seg.flags
-  rw [TcpLayerHas.has_eq, noReset] at nativeRst
-  have rstFalse : spec.header.flags.rst = false := by
-    rw [header, ← flags]
-    exact (Result.ok_injective nativeRst).symm
-  have wireSwap := TcpLayerTopCloseArriveCommon.received_netSwap wire
-  obtain ⟨input, belowEq, dataRead, _⟩ :=
-    TcpLayerTopCloseArriveUntaken.below_transport_eq h proto dg addr network data
-  have headerEq : parseHeader input.bytes = spec.header := by
-    rw [dataRead]
-    exact wireSwap.2.2.2.2.2.1.symm
-  let nm := slotRecordId i row
-  have readers := reads.1 nm matched.in_names
-  have currentRow : current (cs nm) (subLog nm (toHostLog l)).length = some (inc, inc.log) := by
-    have total : (subLog nm (toHostLog l)).length = TcpLayerTopHandshakeHostLog.totalOwn (cs nm) := by
-      simpa [TcpLayerTopHandshakeHostLog.totalOwn] using congrArg List.length readers.2.2.2.2.2.1
-    rw [total, split, TcpLayerTopHandshakeHostLog.current_end]
-    rfl
-  have reason :
-      (((phase inc.agreed (proj (entries inc.log)) = .synSent ∨
-          phase inc.agreed (proj (entries inc.log)) = .synReceived ∨
-          (phase inc.agreed (proj (entries inc.log)) = .start ∧ activeOpen inc.log = true)) ∧
-        (parseHeader input.bytes).flags.ack = true) ∨
-       timeWait inc.agreed (proj (entries inc.log)) = true ∨
-       (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true ∨
-       (((userTimeoutNow (entries inc.log)).isSome = true ∨
-         2 ≤ keepAlivesUnanswered inc.agreed (entries inc.log)) ∧
-        (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true) ∨
-       (finWait2 inc.agreed (proj (entries inc.log)) = true ∧
-        ∃ t, Entry.user t .release ∈ entries inc.log) ∨
-       (windowWaits inc.agreed (entries inc.log) = true ∧
-        (windowProbes inc.agreed (entries inc.log)).2.2.isSome = true)) := by
-    rcases guard with (hlt | ⟨hut, hka⟩) | ⟨owner, waiting⟩ | ⟨⟨probing, began⟩, notTw, finPast⟩
-    · have heo := TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched four
-        hiss_le_una (Nat.le_trans huna_le_nxt hnxt_le_max) (span_of_room hflight)
-      change earliestOutstanding inc.agreed (proj (entries inc.log)) =
-        if row.send.una.val < row.send.max.val then some (UInt32.ofNat row.send.una.val) else none at heo
-      rw [ite_eq_left hlt] at heo
-      exact Or.inr (Or.inr (Or.inl (by unfold earliestRtoPosition; rw [heo]; rfl)))
-    · have hut_or_ka : (userTimeoutNow (entries inc.log)).isSome = true ∨
-          2 ≤ keepAlivesUnanswered inc.agreed (entries inc.log) := by
-        rcases hut with hut | hprobes
-        · exact .inl (by rw [matched.settings_sync.2.2.2.1, ite_eq_right hut]; rfl)
-        · have hcounts := (matched.alive_sync four).1
-          change row.probes_unanswered.val ≤ keepAlivesUnanswered inc.agreed (entries inc.log) at hcounts
-          exact .inr (Nat.le_trans hprobes hcounts)
-      have hka_true : (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true := by
-        rw [matched.settings_sync.2.2.2.2.1]
-        exact bne_iff_ne.mpr hka
-      exact Or.inr (Or.inr (Or.inr (Or.inl ⟨hut_or_ka, hka_true⟩)))
-    · have notTw : row.state ≠ .TimeWait := by rw [waiting]; intro impossible; cases impossible
-      obtain ⟨_, t, released, _⟩ := matched.orphan_release four notTw
-        (matched.fin_in_closing (Or.inr (Or.inl waiting))) owner
-      exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
-        ⟨(TcpLayerTopDataGeneralGoTakesText.finWait2_record matched waiting).1,
-          t, List.mem_of_getElem? released⟩))))
-    · have wf := (rows.slot_wf i row selected).connected four
-      have noFin := TcpEffect.fin_not_sent_of_probing probing
-        (fun at' sent => (finPast four at' sent).2)
-        (fun at' sent => (wf.fin_sent at' sent).2) wf.una_le_next
-      have waits := TcpLayerTopTimersTickRow.windowWaits_true_of_probing matched four notTw
-        ⟨wf.una_le_next, wf.next_le_max⟩ probing noFin
-      have first := TcpLayerTopTimersTickRow.first_probe matched four notTw probing waits
-      exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
-        ⟨waits, by rw [first, ite_eq_right began]; rfl⟩))))
-  rw [belowEq]
-  exact ⟨cs, reads, Or.inr (Or.inr ⟨by rw [headerEq]; exact rstFalse,
-    nm, matched.in_names, inc, inc.log, currentRow, matched.not_ended,
-    pair ▸ local_, pair ▸ remote,
-    by rw [headerEq, ← pair, header]; unfold endsToPair; rw [localPort],
-    by rw [headerEq, ← pair, header]; unfold endsToPair; rw [remotePort],
-    reason⟩)⟩
+  obtain ⟨_, reads, rows, _, _⟩ := rel.witness
+  obtain ⟨sourcePort, destinationPort, _⟩ := header_of_decoded decode
+  exact mayOweReset_of_mayEnd reads rows addr network data sourcePort destinationPort
+    (noReset_of_decoded decode segment noReset) find selected four fun _ _ matched =>
+      mayEnd_of_row four ((rows.slot_wf i row selected).connected four) matched guard
 
 /-- Second-lookup classification after a closing `tick_row_for_take` on a
 selected connection row: either another slot holds a matching

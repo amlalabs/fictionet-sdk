@@ -43,6 +43,6 @@ def SeatsAt (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U
     syn_ignored sg.flags sy net = ok false ∧
     SeatedRun mem s2 at_ net decoded sg sy eff mtu ∧
     (∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff mtu = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
 
 end TcpLayerCookieListenSplit

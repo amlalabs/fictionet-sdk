@@ -150,6 +150,12 @@ theorem loopback_vec_row_mut (rows : alloc.vec.Vec LoopbackTcpRow) (idx : Usize)
     ok (old, fun next => alloc.vec.Vec.mk (back next))) = _
   exact thenOk rfl rfl
 
+theorem loopback_vec_count (rows : alloc.vec.Vec LoopbackTcpRow) : tcpRows.count rows = ok rows.slice.len := by
+  change (do
+    let s ← (alloc.vec.Vec.Insts.CoreConvertAsRefSlice LoopbackTcpRow).as_ref rows
+    ok s.len) = _
+  exact thenOk (vec_read _) rfl
+
 theorem loopback_row_at (r0 r1 : LoopbackTcpRow) (idx : Usize) :
     tcpRows.row (loopbackTwoTcpRows r0 r1) idx =
       ok (loopbackTwoTcpRows r0 r1).slice.val[idx.val]? :=
@@ -162,12 +168,8 @@ theorem loopback_row_mut (r0 r1 : LoopbackTcpRow) (idx : Usize) :
   loopback_vec_row_mut _ _
 
 theorem loopback_row_count (r0 r1 : LoopbackTcpRow) :
-    tcpRows.count (loopbackTwoTcpRows r0 r1) = ok 2#usize := by
-  change (do
-    let s ← (alloc.vec.Vec.Insts.CoreConvertAsRefSlice LoopbackTcpRow).as_ref
-      (loopbackTwoTcpRows r0 r1)
-    ok s.len) = _
-  exact thenOk (vec_read _) (congrArg ok (loopbackTwoTcpRows_len r0 r1))
+    tcpRows.count (loopbackTwoTcpRows r0 r1) = ok 2#usize :=
+  (loopback_vec_count _).trans (congrArg ok (loopbackTwoTcpRows_len r0 r1))
 
 theorem loopback_step_clock_zero (host : AppVecTcpHost) (hClk : host.clock = 0#u64) :
     fictionet_layer_tcp.Tcp.step_clock vecTcpMemory host 0#u64 = ok (0#u64, host) := by

@@ -24,7 +24,7 @@ import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Effect.Tcp.ArriveReady
 import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: the clocked ICMP report and the quoted Path MTU header -/
@@ -101,9 +101,9 @@ theorem arrive_icmp_clocked_report {M B E W O : Type}
   simp only [List.append_nil, advance] at clockRel clockRows clockTimers clockDue
   obtain ⟨es, final, atReport, onReport, records⟩ :=
     reportStep clockRel clockReads clockRows clockTimers clockDue
-  have ran : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s') := by
+  have ran : Tcp.arrive_ready mem s now (.Upward (.Error p e)) = ok (.Done, s') := by
     simp only [tcpTakes,
-      TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq,
+      TcpEffect.Tcp.arrive_ready_eq, TcpEffect.Tcp.arrive_slow_eq,
       clock, bind_ok, uncurry_apply_pair]
     rw [report, bind_ok]
   have logs : l ++ ([.clockTick t] ++ es) = (l ++ [.clockTick t]) ++ es := by simp

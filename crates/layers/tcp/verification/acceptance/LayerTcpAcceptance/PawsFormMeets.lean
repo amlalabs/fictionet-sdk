@@ -33,7 +33,7 @@ theorem tcp_meets_paws_form :
     progress := ?_ }
   all_goals try simp only [pawsForm_clock]
   · obtain ⟨a, s', run, hands, steps⟩ := base.arrive now b given evidence
-    have done := TcpEffect.takes_arrive_answer_done mem run
+    have done := TcpEffect.takes_arrive_answer_done run
     subst a
     refine ⟨.Done, s', run, hands, steps.imp ?_ ?_⟩
     · rintro ⟨es, rel, at_, onTime, -, -⟩

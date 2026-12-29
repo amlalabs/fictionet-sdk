@@ -153,7 +153,7 @@ theorem ceRoute_of_row {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaw
 
 /-- The layer's arrival of a unicast transport datagram with `CeRoute`
 answers what `take_with_ce` answers. -/
-theorem takes_arrive_of_ceRoute {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_ready_of_ceRoute {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -167,8 +167,8 @@ theorem takes_arrive_of_ceRoute {mem : memory.Memory M Bf Rn Rw Ow}
     (ht : Tcp.take_with_ce mem s net bytes sy ce now = ok (r, s'))
     (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
         (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false) :
-    (TcpLayerTopInv.tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') :=
-  TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem s s' now proto dg haddr hnet hbytes
+    Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s') :=
+  TcpLayerTopCloseArriveUntaken.arrive_ready_of_take_with_mtu mem s s' now proto dg haddr hnet hbytes
     hsy hce (route proto dg src dst net bytes sy ce r s' rfl haddr hnet hbytes ht) unicast
 
 end TcpLayerArriveSynMtu

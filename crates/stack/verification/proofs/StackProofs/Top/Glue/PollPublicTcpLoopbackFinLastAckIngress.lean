@@ -193,6 +193,7 @@ theorem bare_ip_loopback_tcp_last_ack_ingress_with_row_frame
     (.Row 0#usize) _ fourth.quiet count (by rw [fourth.frameLength]; decide) (by rw [fourth.frameLength]; decide)
     fourth.ipv4 fourth.ihl (fourth.total.trans fourth.frameLength.symm) fourth.tos fourth.mf fourth.offset
     fourth.protocol fourth.source fourth.destination
+    (ack_frame_answers_at_once fourth.ipv4 fourth.ihl (encoded_ack fourth.payload))
   intro seg val
   have same : seg = bytes := by
     apply Slice.ext

@@ -51,7 +51,7 @@ private theorem socket_arrive_told {now : U64} {record refusal turn holder answe
   · rename_i isTcp
     rw [ite_eq_left isTcp] at ran
     obtain ⟨⟨_, _⟩, arrived, ran⟩ := Library.bind_ok_inv ran
-    obtain rfl := TcpEffect.takes_arrive_answer_done _ arrived
+    obtain rfl := TcpEffect.takes_arrive_answer_done arrived
     obtain ⟨rfl, _⟩ := Library.ok_pair_inj ran
     exact .none ((socket_arrive_marks whole).2.1 (isTcp ▸ routed)).2
   · rename_i other

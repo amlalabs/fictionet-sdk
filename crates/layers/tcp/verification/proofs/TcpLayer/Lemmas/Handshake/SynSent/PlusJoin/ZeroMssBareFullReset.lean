@@ -20,7 +20,7 @@ import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.StepNoopEvent
@@ -117,7 +117,7 @@ theorem arrive_synSent_zeroMss_bare_full_reset_of_controlOnly
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
       (core.option.Option.is_some decoded.options.timestamps) = ok 0#u64)
     (full : s.owed_len.val = ((owedLaw laws).view s.owed).length)
-    (control : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+    (control : MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h := H.toRel
@@ -126,9 +126,9 @@ theorem arrive_synSent_zeroMss_bare_full_reset_of_controlOnly
   have finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes sy true now
         else Tcp.take mem s net bytes sy now) = ok (r, next) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
     intro r after take
-    refine TcpLayerArriveSynMtu.takes_arrive_of_take_with_ce_syn_slot laws s after now proto dg (r := r)
+    refine TcpLayerArriveSynMtu.arrive_ready_of_take_with_ce_syn_slot laws s after now proto dg (r := r)
       addresses network datagram syns ceRead decode synSet find selected
       (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
       (fun e => nomatch state.symm.trans e) (TcpLayerArriveSynMtu.wake_of_quiet rel quiet)

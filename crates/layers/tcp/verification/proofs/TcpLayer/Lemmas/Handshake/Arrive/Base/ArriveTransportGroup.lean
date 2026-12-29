@@ -265,7 +265,7 @@ def decodeErrorOf : fictionet_proto_tcp.segment.DecodeError → TcpProtoSpec.Dec
 variable {M Bf Rn Rw Ow : Type}
 
 /-- `ArriveObl` for any `Upward (.Transport proto dg)` whose `segment.decode`
-returns `.Err decErr` and where `(tcpTakes mem).arrive` advances `clock` to `eff`. -/
+returns `.Err decErr` and where `Tcp.arrive_ready mem` advances `clock` to `eff`. -/
 theorem arrive_transport_discarded_same_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -277,7 +277,7 @@ theorem arrive_transport_discarded_same_with {mem : memory.Memory M Bf Rn Rw Ow}
     (heff : eff.val = max s.clock.val (callTime now))
     (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
       ta ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
-    (harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, { s with clock := eff }))
+    (harr : Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, { s with clock := eff }))
     (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hnet_pair : ∀ sp dp : UInt16,
@@ -290,7 +290,7 @@ theorem arrive_transport_discarded_same_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
-    TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
+    TcpLayerTopArriveOver.TakenOver mem config key cookieKey deviceMtu
       (TcpLayerTopArriveOver.RowsKeptAt mem laws config key cookieKey deviceMtu s cs) s l h now
       (.Upward (.Transport proto dg)) := by
   let t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
@@ -305,8 +305,7 @@ theorem arrive_transport_discarded_same_with {mem : memory.Memory M Bf Rn Rw Ow}
     (by simp [he, CallsEv.above, HostEv.above, tookAbove, answer])
     (by simp [he, CallsEv.up, HostEv.up, ups, answer])
     (by simp [he, CallsEv.down, HostEv.down, downs, answer]) hreads hrows hnb hdue
-  exact ⟨.Done, { s with clock := eff }, harr, trivial, Or.inl ⟨[.host he], ⟨hRel', rfl, hwit⟩, hAt, hOT,
-    (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+  exact ⟨{ s with clock := eff }, [.host he], harr, ⟨hRel', rfl, hwit⟩, hAt, hOT⟩
 
 /-- A decoded group arrival records silent discard, with only the native
 host clock advanced. This holds for every connection phase. -/
@@ -321,7 +320,7 @@ theorem arrive_transport_group_with {mem : memory.Memory M Bf Rn Rw Ow}
     (effVal : eff.val = max s.clock.val (callTime now))
     (hostTime : ∀ e ∈ toHostLog l, ∀ t, e.time = some t →
       t ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
-    (arrived : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
+    (arrived : Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) =
       ok (.Done, { s with clock := eff }))
     (group : input.facts.broadcastDestination = true)
     (inputBytes : input.bytes = tcpOcts bytes.val)
@@ -336,10 +335,8 @@ theorem arrive_transport_group_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
-    TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
+    TcpLayerTopArriveOver.TakenOver mem config key cookieKey deviceMtu
       (TcpLayerTopArriveOver.RowsKeptAt mem laws config key cookieKey deviceMtu s cs) s l h now
-      (.Upward (.Transport proto dg)) ∧
-    TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey deviceMtu s l h now
       (.Upward (.Transport proto dg)) := by
   let arriving : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩
   let t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
@@ -356,8 +353,7 @@ theorem arrive_transport_group_with {mem : memory.Memory M Bf Rn Rw Ow}
     (by simp [event, CallsEv.above, HostEv.above, tookAbove, answer])
     (by simp [event, CallsEv.up, HostEv.up, ups, answer])
     (by simp [event, CallsEv.down, HostEv.down, downs, answer]) hreads hrows hnb hdue
-  exact ⟨⟨.Done, _, arrived, trivial, Or.inl ⟨[.host event], ⟨nextRel, rfl, hwit⟩, timing, onTime,
-    (fun h => by cases h), (fun _ h => by cases h)⟩⟩, ⟨_, [.host event], arrived, nextRel, timing, onTime⟩⟩
+  exact ⟨_, [.host event], arrived, ⟨nextRel, rfl, hwit⟩, timing, onTime⟩
 
 /-- `arrive_transport_group_with` at the relation's own witness. -/
 theorem arrive_transport_group {mem : memory.Memory M Bf Rn Rw Ow}
@@ -371,7 +367,7 @@ theorem arrive_transport_group {mem : memory.Memory M Bf Rn Rw Ow}
     (effVal : eff.val = max s.clock.val (callTime now))
     (hostTime : ∀ e ∈ toHostLog l, ∀ t, e.time = some t →
       t ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
-    (arrived : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
+    (arrived : Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) =
       ok (.Done, { s with clock := eff }))
     (group : input.facts.broadcastDestination = true)
     (inputBytes : input.bytes = tcpOcts bytes.val)
@@ -386,7 +382,7 @@ theorem arrive_transport_group {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := rel.witness
   exact TcpLayerTopArriveOver.ArriveOblOver.toArriveObl_of_rowsKept
     (arrive_transport_group_with now eff proto dg src dst net bytes input seg rel effVal hostTime
-      arrived group inputBytes localAddress pairNet below wire hreads hrows hnb hdue).1
+      arrived group inputBytes localAddress pairNet below wire hreads hrows hnb hdue).over
 
 #print axioms arrive_transport_group
 

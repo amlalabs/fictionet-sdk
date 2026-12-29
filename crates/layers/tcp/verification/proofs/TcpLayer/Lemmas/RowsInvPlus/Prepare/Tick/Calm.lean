@@ -294,7 +294,8 @@ theorem tick_row_out_plain_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
         NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧
         DueInv deviceMtu mem laws s' cs' (l ++ es) ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
-        OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val := by
+        OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val ∧
+        (closed = false → owedState (l ++ es) = owedState l) := by
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue rows.1
     notBefore due slot
   have four := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv dueTick
@@ -312,7 +313,7 @@ theorem tick_row_out_plain_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
   have waits (timeWait : row.state = .TimeWait) : ¬ TcpLayerTopTimersWaits.Waits row :=
     TcpLayerTopCloseArriveTimeWait.timeWait_not_waits reads rows.1 notBefore
       ⟨slot, fun gone => by rw [gone] at four; exact four, last, matched.1⟩ timeWait
-  obtain ⟨probes, cs', rel', atNow, own, timed, reads', rows', notBefore', due', off, _⟩ :=
+  obtain ⟨probes, cs', rel', atNow, own, timed, reads', rows', notBefore', due', off, probed⟩ :=
     probe_after_main_plus (es := []) reads rows
       (fun due => .of_slot inv four (plain.timers due.1).1 (plain.timers due.1).2.1) (.refl _) gen state read slot clock (fun _ found => absurd found List.not_mem_nil)
       (fun _ found => absurd found List.not_mem_nil) (fun before => by simpa only [List.append_nil] using before)
@@ -330,9 +331,9 @@ theorem tick_row_out_plain_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
   have result := TcpLayerTopTimersTickRelOut.tick_row_out_of_due slot read trigger ticked
     (probe.state.imp (·.trans state) id) ⟨_, rel', atNow, own_of_timerMade own⟩ tick
   rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s at_ now row row1 back read ticked] at tick
-  obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj tick)
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj tick)
   exact ⟨result, _, rel', atNow, own, cs', reads', rows', notBefore', due', fun n other => off n
-    (TcpLayerTopRowsInvPlusSteps.recordId_of_generation gen ▸ other), timed⟩
+    (TcpLayerTopRowsInvPlusSteps.recordId_of_generation gen ▸ other), timed, probed.owedState⟩
 
 /-- A due tick that logs nothing (`TickCalm`), with the row records. -/
 theorem tick_row_out_calm_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}

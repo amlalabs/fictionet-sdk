@@ -26,7 +26,7 @@ import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Data.Take.Predicted
 import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Lemmas.Flow.WithFlows
 import TcpLayer.Lemmas.Cookie.Tag
@@ -127,7 +127,8 @@ theorem arrive_selected_of_general_step_unicast_taken
     obtain ⟨_, reads, rows, notBefore, due⟩ := rel.witness
     exact (TcpLayerTopHandshakeArriveBase.arrive_transport_group_with now eff proto dg src dst net
       bytes input seg rel effVal hostTime (clockOnly s now eff group clock) group
-      inputBytes inputLocal pairNet below received reads rows notBefore due).2
+      inputBytes inputLocal pairNet below received reads rows notBefore due).mono
+        fun _ _ _ kept => kept.1
   have unicast := broadcast.symm.trans (Bool.eq_false_iff.mpr group)
   have done : ∀ {i ce after es}, TcpEffect.dgCe dg = ce →
       Tcp.take_with_ce mem s net bytes sy ce now = ok (.Row i, after) →
@@ -139,7 +140,7 @@ theorem arrive_selected_of_general_step_unicast_taken
       TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey deviceMtu s l h now
         (.Upward (.Transport proto dg)) := by
     intro i ce after es hce ht hrel hat htime
-    have harr := TcpLayerArriveSynMtu.takes_arrive_of_ceRoute route addr network datagram syns hce ht
+    have harr := TcpLayerArriveSynMtu.arrive_ready_of_ceRoute route addr network datagram syns hce ht
       unicast
     exact ⟨after, es, harr, hrel, hat, htime⟩
   cases marked

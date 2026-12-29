@@ -247,7 +247,7 @@ theorem arrive_transport_cookie_with {mem : memory.Memory M Bf Rn Rw Ow}
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     (hcookie : ∀ (eff : U64) (s0 : Tcp M Bf Rn Rw Ow) (sg : arrive.Seg),
       Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) →
       TcpRowsEquiv mem s0 { s with clock := eff } →
@@ -261,7 +261,7 @@ theorem arrive_transport_cookie_with {mem : memory.Memory M Bf Rn Rw Ow}
     let b : Bl := .Upward (.Transport proto dg)
     let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ next events,
-      (tcpTakes mem).arrive s now b = ok (.Done, next) ∧
+      Tcp.arrive_ready mem s now b = ok (.Done, next) ∧
       Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (.Cookie, next) ∧
       TcpLayerTopArriveOver.RowsSameAt mem laws config key cookieKey deviceMtu s cs next (l ++ events)
         (h ++ [.below b]) ∧
@@ -438,7 +438,7 @@ theorem arrive_transport_cookie_held_with {mem : memory.Memory M Bf Rn Rw Ow}
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
+      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     (hheld : ∀ (eff : U64) (s0 : Tcp M Bf Rn Rw Ow) (sg : arrive.Seg),
       Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) →
       TcpRowsEquiv mem s0 { s with clock := eff } →
@@ -452,7 +452,7 @@ theorem arrive_transport_cookie_held_with {mem : memory.Memory M Bf Rn Rw Ow}
     let b : Bl := .Upward (.Transport proto dg)
     let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ next events,
-      (tcpTakes mem).arrive s now b = ok (.Done, next) ∧
+      Tcp.arrive_ready mem s now b = ok (.Done, next) ∧
       Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (.Dropped, next) ∧
       TcpLayerTopArriveOver.RowsSameAt mem laws config key cookieKey deviceMtu s cs next (l ++ events)
         (h ++ [.below b]) ∧

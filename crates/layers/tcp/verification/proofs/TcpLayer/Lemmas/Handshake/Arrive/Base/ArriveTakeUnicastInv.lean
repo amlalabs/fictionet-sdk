@@ -1,4 +1,4 @@
-import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCeRoute
 import TcpLayer.Lemmas.Data.Take.PredictedRev
@@ -62,7 +62,7 @@ theorem rowsEquiv_of_obsEq' {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf 
     e Tcp.clock, hc, hr, e Tcp.generation, e Tcp.cookies, e Tcp.cookie_sent_at, e Tcp.cookie_ack_mtu, e Tcp.device_mtu,
       e Tcp.micros⟩
 
-/-- Invert `(tcpTakes mem).arrive` on a decoded unicast transport segment
+/-- Invert `Tcp.arrive_ready mem` on a decoded unicast transport segment
 targeting a non-`Established` row to recover `a = .Done` and a
 `Tcp.take_general` run answering a host that reads as the arrival's. -/
 theorem arrive_take_unicast_inv
@@ -88,13 +88,13 @@ theorem arrive_take_unicast_inv
       ok (some slot))
     (hslot : SlotSome mem after slot current) (hnotEst : current.state ≠ .Established)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (harr : (tcpTakes mem).arrive after eff (.Upward (.Transport proto dg)) = ok (a, final_after))
+    (harr : Tcp.arrive_ready mem after eff (.Upward (.Transport proto dg)) = ok (a, final_after))
     (route : Tcp.take_with_mtu mem after net bytes sy ce eff after.device_mtu =
       Tcp.take_with_ce mem after net bytes sy ce eff := by take_route) :
     a = .Done ∧ ∃ res after0 sg, TcpRowsEquiv mem after0 after ∧
       Tcp.take_general mem after0 net bytes sy ce eff = ok (res, sg) ∧ TcpRowsEquiv mem sg final_after := by
   have htake_eq :
-      (tcpTakes mem).arrive after eff (.Upward (.Transport proto dg)) =
+      Tcp.arrive_ready mem after eff (.Upward (.Transport proto dg)) =
         ((if ce then Tcp.take_with_ce mem after net bytes sy true eff
           else Tcp.take mem after net bytes sy eff) >>= fun p => ok (.Done, p.2)) := by
     rw [TcpLayerTopCloseArriveUntaken.arrive_unicast_mtu_eq mem after eff proto dg haddr hnet hbytes

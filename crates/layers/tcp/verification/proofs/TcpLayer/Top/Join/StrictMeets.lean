@@ -74,7 +74,7 @@ theorem meets_strict
     progress := ?_ }
   · intro s l h now b rel evidence
     obtain ⟨a, s', run, hands, steps⟩ := wide.arrive now b rel.1 evidence
-    obtain rfl := TcpEffect.takes_arrive_answer_done mem run
+    obtain rfl := TcpEffect.takes_arrive_answer_done run
     have rows : HoldersKept mem s s' := ((RowsKept.refl s).of_arrive (laws := laws) run).holders
     refine ⟨.Done, s', run, hands, ?_⟩
     simp only [strict_clock]

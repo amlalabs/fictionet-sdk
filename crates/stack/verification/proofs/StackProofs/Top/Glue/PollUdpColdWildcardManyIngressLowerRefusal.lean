@@ -20,45 +20,6 @@ section Layers
 variable {M B E R O U P A : Type}
 local notation "Record" => Up (Datagram (Slice U8)) (Errored (Slice U8))
 
-/-- TCP answers every arrival `Done`. -/
-theorem tcp_arrive_done (mem : fictionet_layer_tcp.memory.Memory M B E R O)
-    {before after : fictionet_layer_tcp.Tcp M B E R O} {now : U64} {record : Record} {answer : _}
-    (run : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-      mem before now record = ok (answer, after)) : answer = .Done := by
-  rw [TcpEffect.Tcp.takes_arrive_mtu_eq] at run
-  cases record with
-  | Upward up =>
-    cases up with
-    | Transport _ d =>
-      dsimp only at run
-      cases delivery : d.delivery with
-      | Unicast =>
-        rw [delivery] at run
-        obtain ⟨group, _, run⟩ := Library.bind_ok_inv run
-        cases group with
-        | true =>
-          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          exact (Library.ok_pair_inj run).1.symm
-        | false =>
-          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          exact (Library.ok_pair_inj run).1.symm
-      | Broadcast | Multicast =>
-        rw [delivery] at run
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        exact (Library.ok_pair_inj run).1.symm
-    | Error _ _ =>
-      dsimp only at run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      exact (Library.ok_pair_inj run).1.symm
-  | ProbeDue _ _ =>
-    dsimp only at run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    exact (Library.ok_pair_inj run).1.symm
-
 /-- UDP never refuses an ICMP error. -/
 private theorem udp_report_not_refused (mem : fictionet_layer_udp.memory.Memory M U P R A)
     {udp : fictionet_layer_udp.Udp M U P R A} {error : Errored (Slice U8)} {why}
@@ -183,12 +144,11 @@ theorem socket_arrive_refusal_holds {before after : Socks} {now : U64} {record w
     · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨⟨answer, _⟩, native, run⟩ := Library.bind_ok_inv run
-      obtain rfl := tcp_arrive_done _ native
+      obtain rfl := TcpEffect.takes_arrive_answer_done native
       cases (Library.ok_pair_inj run).1
     · cases (Library.ok_pair_inj run).1
       exact .inl rfl
 
-#print axioms tcp_arrive_done
 #print axioms udp_arrive_refusal_holds
 #print axioms socket_arrive_refusal_holds
 
