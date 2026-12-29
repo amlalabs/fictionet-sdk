@@ -1143,7 +1143,7 @@ theorem reached_room_retry_mutant_run :
     ∃ (states : Nat → Option RetryEngine) (s : RetryEngine),
       RetryStarted states ∧
       (∀ i, i < 1 → RetryTurn (mutRepeatRoom sliceRef sliceMut sliceClone hHU kKU fixtureClock)
-        states i) ∧ states 1 = some s ∧
+        states i) ∧ (∀ i, states i = some s) ∧
       mutRepeatRoom sliceRef sliceMut sliceClone hHU kKU fixtureClock
         s 0#u64 trailerCommand = ok (.Err (.Room trailerCommand 5#usize), s) ∧
       Http1EnginePorts.commandBuffer trailerCommand =
@@ -1162,7 +1162,7 @@ theorem reached_room_retry_mutant_run :
         ok (.Err (.Room (.FinishWith () trailerRetryBytes) 5#usize), s) := by
     simp [mutRepeatRoom, taken]
   refine ⟨fun _ => some s, s, ⟨cfg, true, (), (), s, made, rfl⟩,
-    retry_refusal_turn _ s same, rfl, same, rfl, retry_callbacks, ?_⟩
+    retry_refusal_turn _ s same, (fun _ => rfl), same, rfl, retry_callbacks, ?_⟩
   rintro ⟨answer, result, run, noRoom⟩
   have answered := (Prod.mk.inj (Library.ok_inj (run.symm.trans repeated))).1
   exact noRoom _ _ answered
