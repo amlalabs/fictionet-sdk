@@ -296,11 +296,11 @@ RfcFormLinkCalls.Memory 8784612730153465676
 RfcFormLinkReading 603344019658529579
 StackProofs.Acceptance.PublicProfile 9461640646950737659
 StackProofs.Effect.Stack.LinkLayer 6017174509473431286
-StackProofs.Effect.Tx.Memory 16644571115278321408
+StackProofs.Effect.Tx.Memory 2637821458886132575
 StackProofs.Lemmas.StackStorageSliceVec 1897624312680869462
 StackProofs.Top.Glue.PollBareIpLoopbackAddress 12987703794236348250
 StackProofs.Top.Glue.PollBareIpLoopbackDevice 4502993743856422897
-StackProofs.Top.Glue.PollBareIpLoopbackOwnedSend 16246771151831499788
+StackProofs.Top.Glue.PollBareIpLoopbackOwnedSend 2401219245835361406
 StackProofs.Top.Glue.PollBareIpLoopbackToldSend 11725074778707593587
 StackProofs.Top.Glue.PollConfiguredPublicApplicationsStorage 4952346034047669306
 StackProofs.Top.Glue.PollDeviceGrantEmit 3270761788760512546
@@ -309,7 +309,7 @@ StackProofs.Top.Glue.PollStandardOwnedUdpBind 6590116625046639746
 StackProofs.Top.Glue.PollStandardOwnedUdpReceive 2059258905603146666
 StackProofs.Top.Glue.PollStandardOwnedUdpSend 2505705087742784563
 StackProofs.Top.Glue.PollUdpSendLimits 15039270152751481927
-StackProofs.Top.Glue.UdpSourced 7729954553982525863
+StackProofs.Top.Glue.UdpSourced 17749990194542893909
 StorageLaws 2801115541096138724
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
 TcpLayer.Top.Calls.DefaultConfig 16994137481978273044
@@ -329,7 +329,7 @@ StackProofs.Top.Glue.PollBareIpLoopbackAddress 12987703794236348250
 StackProofs.Top.Glue.PollBareIpLoopbackDevice 4502993743856422897
 StackProofs.Top.Glue.PollDeviceGrantEmit 3270761788760512546
 StackProofs.Top.Glue.PollNetTraceConcreteProfile 17833541803846349349
-StackProofs.Top.Glue.PollNetTraceLoopbackExchange 7071277977736749890
+StackProofs.Top.Glue.PollNetTraceLoopbackExchange 3351332627854807261
 StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeSync 3224477104538329181
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
@@ -356,7 +356,7 @@ StackProofs.Top.Glue.PollBareIpLoopbackToldSend 11725074778707593587
 StackProofs.Top.Glue.PollBareIpLoopbackUdpEmit 10891562745568510854
 StackProofs.Top.Glue.PollDeviceGrantEmit 3270761788760512546
 StackProofs.Top.Glue.PollNetTraceConcreteProfile 7068443310966727553
-StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange 16105880085177081269
+StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange 8531706258856866039
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
 TcpLayer.Top.CookieTags 10362953974727193032
@@ -380,7 +380,7 @@ StackProofs.Top.Glue.PollBareIpLoopbackDevice 4502993743856422897
 StackProofs.Top.Glue.PollDeviceGrantEmit 3270761788760512546
 StackProofs.Top.Glue.PollNetTraceConcreteProfile 7068443310966727553
 StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycle 16275182485168112018
-StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleCalls 17477972020818436970
+StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleCalls 551155024715212443
 StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleRuns 11447298000835918071
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
@@ -402,7 +402,7 @@ StackProofs.Top.Glue.PollBareIpLoopbackDevice 4502993743856422897
 StackProofs.Top.Glue.PollDeviceGrantEmit 3270761788760512546
 StackProofs.Top.Glue.PollNetTraceConcreteProfile 7068443310966727553
 StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycle 16275182485168112018
-StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleCalls 17477972020818436970
+StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleCalls 551155024715212443
 StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleRuns 12509110755649730743
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876

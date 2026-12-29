@@ -76,11 +76,11 @@ UdpLayer.Top.AddressList 16667402201526275333
 /--
 info: BlockModels.Room 8429917742599781140
 CoreProofs.Lemmas.StorageSliceVec 5916820506733741818
-NetProofs.Acceptance.Builder 2927124606275849617
+NetProofs.Acceptance.Builder 17626745729970375100
 NetProofs.Acceptance.Heap 15331775223520108715
 NetProofs.Acceptance.LentMemory 8021420947498230014
 NetProofs.Acceptance.NewMemory 17673732872819272137
-NetProofs.Acceptance.NewNetwork 6747661147290640257
+NetProofs.Acceptance.NewNetwork 6413890744624814439
 NetProofs.Top.NewNetwork 9235179224611108504
 RfcFormLinkCalls.Memory 353277467924509090
 StackProofs.Acceptance.PublicNetStart 9679762421809321442
@@ -219,7 +219,7 @@ UdpLayer.Top.AddressList 16667402201526275333
 /--
 info: NetProofs.Acceptance.OpenCalls 13751566665593497889
 NetProofs.Acceptance.Options 17794283469858854461
-NetProofs.Acceptance.RefusedConnect 1451413738495804297
+NetProofs.Acceptance.RefusedConnect 2936418699010507990
 NetProofs.Acceptance.SocketCalls 8169342091406257207
 NetProofs.Lemmas.Calls.Base 15521238427588764032
 NetProofs.Top.OpensMeet 2173881139203708766

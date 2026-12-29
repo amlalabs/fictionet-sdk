@@ -1,5 +1,5 @@
 theorem StackDifftest.drain_link_up_quiescent_rfc
-statement 4231109582
+statement 2238655747
 spec StackBoundary StackBoundary.LinkParameters 12093483734618353266
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory 1173560914014073913
 framework RfcFormLinkReading Link.Calls.placesOf 16613089065464329020
@@ -32,7 +32,7 @@ spec Link.Spec.NdHost Link.Nd.Host.Variables.mk 5616508655692787105
 spec Link.Spec.NdHost Link.Nd.Host.Variables.parameters 17135496736742689620
 
 theorem StackDifftest.needs_ip_drain_complete_rfc
-statement 699140464
+statement 3152748946
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6MinMtu 17587227853999984808
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory 1173560914014073913
 framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
@@ -166,6 +166,6 @@ framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.State._proof_2 139158598
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.State._proof_3 11652677414149937131
 
 theorem StackDifftest.tcp_mss_fits_ip_payload_max_rfc
-statement 2194385168
+statement 2572056977
 spec TcpWireSpec TcpProtoSpec.fixedHeaderLen 4719347946796651432
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6MinMtu 17587227853999984808
