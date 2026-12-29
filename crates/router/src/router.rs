@@ -888,7 +888,9 @@ where
         let next_hop = address;
         let mut sent = held.sent;
         loop {
-            let octets = self.queue.slot(at).octets();
+            let slot = self.queue.slot(at);
+            let came = slot.time;
+            let octets = slot.octets();
             let Some(used) = self.table.port_mut(port) else {
                 return Sent::Ended(End::NoAnswer);
             };
@@ -912,7 +914,10 @@ where
                     return Sent::Waits;
                 }
                 Sending::Never(_) => {
-                    if used.link.resolution_failed(next_hop) {
+                    if !held.is_asked
+                        && ms < fictionet_core::micros_to_ms(came.total_micros()).saturating_add(1_000)
+                        && used.link.resolution_failed(next_hop)
+                    {
                         // The next lookup starts a millisecond after the last.
                         used.wake = ms.saturating_add(1);
                         return Sent::Waits;
