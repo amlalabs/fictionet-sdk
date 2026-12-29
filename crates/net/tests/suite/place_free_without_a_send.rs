@@ -3,8 +3,9 @@
 //! forgotten (RFC 4861 section 7.3.3). What waited for a place can go, so
 //! the host asks to be polled at once.
 
+use fictionet_core::Endpoint;
 use fictionet_net::OwnedNet;
-use fictionet_net::socket::{Endpoint, LocalPort};
+use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
 
 use super::neighbour_given_up::{ROUTERS, answer, behind, host, send, silent};

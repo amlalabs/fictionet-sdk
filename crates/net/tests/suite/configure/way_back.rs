@@ -3,10 +3,11 @@
 //! while the timers of the connection run.
 
 use super::*;
+use fictionet_core::Endpoint;
 use fictionet_net::TcpStream;
 use fictionet_net::memory::{OwnedTcp, OwnedUdp};
+use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::State;
-use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Duration;
 
 /// What is refused. `SynAgain` and `DataAgain` went once, and their timer

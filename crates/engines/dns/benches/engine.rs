@@ -6,9 +6,9 @@ use divan::Bencher;
 use fictionet_bench_support::Bench;
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 
+use fictionet_core::{Address, Endpoint};
 use fictionet_engine_dns::{
-    Address, Config, Connection, Dns, EdnsMode, Endpoint, Failure, Input, Lookup, Name, Output,
-    Question,
+    Config, Connection, Dns, EdnsMode, Failure, Input, Lookup, Name, Output, Question,
 };
 
 const SERVERS: usize = 4;
@@ -16,15 +16,7 @@ const SERVERS: usize = 4;
 type Engine = Dns<64, SERVERS, 8, 64, 64, 1, 1>;
 
 fn endpoint(last: u8, port: u16) -> Endpoint {
-    let mut addr = [0; 16];
-    addr[0] = 192;
-    addr[2] = 2;
-    addr[3] = last;
-    Endpoint {
-        addr,
-        wide: false,
-        port,
-    }
+    Endpoint::new(Address::V4([192, 0, 2, last]), port)
 }
 
 fn name() -> Name {
@@ -50,7 +42,7 @@ fn lookup(handle: u64, servers: usize) -> Lookup<SERVERS> {
             endpoint(56, 53),
         ],
         server_count: servers,
-        sources: [fictionet_engine_dns::Address::ZERO; SERVERS],
+        sources: [Address::V4([0; 4]); SERVERS],
         deadline: u64::MAX,
         tcp_first: false,
         edns: EdnsMode::Optional,
@@ -72,10 +64,7 @@ fn engine(work_limit: u32) -> Box<Engine> {
         source_count: 1,
         excluded: [0],
         excluded_count: 0,
-        unicast: [Address {
-            addr: endpoint(1, 53).addr,
-            wide: false,
-        }],
+        unicast: [endpoint(1, 53).address],
         unicast_count: 1,
     };
     match Engine::new(config) {

@@ -406,8 +406,7 @@ mod smol {
 mod ours {
 
     use super::support::{SECRETS, net_limits};
-    use fictionet_core::{Address, Cidr};
-    use fictionet_net::socket::Endpoint;
+    use fictionet_core::{Address, Cidr, Endpoint};
     use fictionet_net::socket::tcp;
     use fictionet_net::wire::{EthernetAddress, HardwareAddress};
     use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpMetadata, UdpSocket};

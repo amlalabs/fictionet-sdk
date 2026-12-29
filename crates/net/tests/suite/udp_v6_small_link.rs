@@ -8,10 +8,9 @@
 //! `EINVAL` with `IPV6_PKTINFO`).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::error::{AddressRefused, UdpSendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::{DfMode, UdpOptions};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};

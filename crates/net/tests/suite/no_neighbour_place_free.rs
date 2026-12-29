@@ -4,9 +4,8 @@
 //! the future, no poll repeats at one moment, and sends that need no
 //! neighbour still go. IPv4 (ARP) and IPv6 (Neighbor Discovery).
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::phy::Device;
-use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet};

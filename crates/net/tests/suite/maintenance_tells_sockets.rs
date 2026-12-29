@@ -3,11 +3,11 @@
 //! put off, and that a neighbour did not answer. A caller may split its
 //! polls without losing either.
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_interface_datagrams::{IcmpMessage, SendRefusal};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::udp::UdpError;
-use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net, OwnedNet};

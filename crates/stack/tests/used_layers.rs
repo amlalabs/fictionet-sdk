@@ -24,7 +24,7 @@ pub mod flow;
 pub mod flow_ends;
 
 use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
-use fictionet_core::{Address, Cidr, CookieKey, DadSource, NdSource, PortSource};
+use fictionet_core::{Address, Cidr, CookieKey, DadSource, Endpoint, NdSource, PortSource};
 use fictionet_interface_datagrams::{
     Datagram, DatagramDelivery, DatagramEndpoints, SendRefusal, Specific, Up, Upward,
 };
@@ -42,8 +42,8 @@ use fictionet_layer_udp::{
 use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
 use fictionet_stack::iface::InterfaceOf;
 use fictionet_stack::sockets::{
-    Capacities, ConnectError, Endpoint, Full, ListenEndpoint, ListenError, NewError, RecvError,
-    SocketSet, State, TcpEntry, TcpHandle, TcpMemory, UdpEntry, UdpMemory,
+    Capacities, ConnectError, Full, ListenEndpoint, ListenError, NewError, RecvError, SocketSet,
+    State, TcpEntry, TcpHandle, TcpMemory, UdpEntry, UdpMemory,
 };
 use fictionet_stack::time::Instant;
 use flow::{Flow, open_active, open_passive, state};

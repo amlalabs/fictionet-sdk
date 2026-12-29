@@ -4,10 +4,10 @@
 //! the one the socket is bound to, or the one chosen at the send. Either way the closed socket's row is free after, and the
 //! port's next socket is told nothing.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Endpoint};
 use fictionet_net::error::{BindError, UdpSendError};
+use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
-use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::wire::Ipv6Address;
 use fictionet_net::{UdpMetadata, UdpSocket};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};

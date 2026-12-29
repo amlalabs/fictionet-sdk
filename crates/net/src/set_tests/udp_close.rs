@@ -10,11 +10,11 @@ use std::vec::Vec;
 
 use crate::error::{BindError, ConnectError};
 use crate::phy::{Device, DeviceCapabilities, Medium};
-use crate::socket::{Endpoint, LocalPort};
+use crate::socket::LocalPort;
 use crate::time::Instant;
 use crate::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use crate::{Limits, Net, OwnedNet, Route, Secrets, UdpSocket};
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_stack::sockets::{
     self, InvalidHandle, TcpMemory, UdpHandle, UdpMemory, UdpRecvError, UdpSendError, UdpTo,
 };

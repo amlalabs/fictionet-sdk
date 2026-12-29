@@ -10,9 +10,10 @@
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
+use fictionet_core::Endpoint;
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4};
 use fictionet_net::error::RecvError;
-use fictionet_net::socket::{Endpoint, LocalPort};
+use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant as Moment;
 use fictionet_net::{Error, OwnedNet, TcpListener, TcpStream};
 

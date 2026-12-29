@@ -4,10 +4,9 @@
 //! 1122 section 3.2.2.2) while its path still goes through the router that
 //! sent it and its gateway is on a connected network.
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::Route;
 use fictionet_net::UdpSocket;
-use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 

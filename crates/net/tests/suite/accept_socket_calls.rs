@@ -2,14 +2,14 @@
 //! socket, each arm of each call, and after each that no other socket changed.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::error::{
     BindError, BootstrapError, BootstrapRefusal, CloseError, InvalidHandle, ListenError,
     OptionsError, RecvError, UdpOptionsError,
 };
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::State;
-use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, TcpListener, TcpStream, UdpMetadata, UdpSocket};

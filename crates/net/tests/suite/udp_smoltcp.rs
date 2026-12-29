@@ -31,12 +31,12 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
 use fictionet_net::error::{BindError, UdpOptionsError, UdpRecvError, UdpSendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::{UdpOptions, UdpStatus};
-use fictionet_net::socket::{Endpoint, LocalEndpoint, LocalPort};
+use fictionet_net::socket::{LocalEndpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, Ipv4Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata, UdpSocket};

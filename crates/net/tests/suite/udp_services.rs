@@ -1,11 +1,10 @@
 //! DHCP and DNS engines using ordinary UDP sockets on an Ethernet link.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_engine_dhcp as dhcp;
 use fictionet_engine_dns as dns;
 use fictionet_net::error::UdpSendError;
-use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::{AcquiringOwnedNet, BootstrapSocket, Net, UdpMetadata, UdpSocket};

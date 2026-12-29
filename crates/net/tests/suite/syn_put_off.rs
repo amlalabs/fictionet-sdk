@@ -3,10 +3,10 @@
 //! SYN goes at once, and again a second after it first went (RFC 6298 rule
 //! (2.1)).
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::socket::udp::{DfMode, UdpOptions};
-use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{

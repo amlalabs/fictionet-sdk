@@ -8,9 +8,8 @@
 //! (`sendmsg` from a held address), so it is never lost. IPv4 sends it here.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, Ipv6Address};

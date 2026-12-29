@@ -3,8 +3,7 @@
 //! (RFC 894), from a host with a routable address too. No ARP request asks
 //! for it, and no pair for it in the ARP table changes where it goes.
 
-use fictionet_core::{Address, Cidr};
-use fictionet_net::socket::Endpoint;
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{Limits, Net, OwnedNet};

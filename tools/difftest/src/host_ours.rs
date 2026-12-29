@@ -22,8 +22,7 @@
 // (`connection_setup.rs`) make them in SYN-RECEIVED.
 
 use fictionet_net::error::{BindError, RecvError};
-use fictionet_core::{Address, Cidr};
-use net::socket::Endpoint;
+use fictionet_core::{Address, Cidr, Endpoint};
 use net::Route;
 use net::socket::udp::UdpStatus;
 use net::{Error, TcpListener, TcpStream, UdpMetadata, UdpSocket};

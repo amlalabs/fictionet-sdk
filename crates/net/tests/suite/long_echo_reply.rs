@@ -6,10 +6,9 @@
 
 use std::ops::RangeInclusive;
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::Net;
 use fictionet_net::memory::{message_arena, reassembly_arena};
-use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
 

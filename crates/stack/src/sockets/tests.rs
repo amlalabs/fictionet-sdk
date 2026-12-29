@@ -2,7 +2,7 @@
 //! removed socket's handle names nothing, a room ends with the poll
 //! after it for good, and a taken list of addresses brings what TCP owes.
 
-use fictionet_core::{Address, Cidr, DadSource, NdSource, PortSource};
+use fictionet_core::{Address, Cidr, DadSource, Endpoint, NdSource, PortSource};
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
 use fictionet_layer_tcp::{Arenas, Config, Conn, NO_RESET, Owed, Run, Tcp};
 use fictionet_layer_udp::{
@@ -11,8 +11,8 @@ use fictionet_layer_udp::{
 
 use super::tcp::SendError;
 use super::{
-    BindError, Capacities, Endpoint, Full, InvalidHandle, ListenEndpoint, SocketSet, TcpEntry,
-    TcpHandle, TcpMemory, TcpSockets, UdpEntry, UdpMemory,
+    BindError, Capacities, Full, InvalidHandle, ListenEndpoint, SocketSet, TcpEntry, TcpHandle,
+    TcpMemory, TcpSockets, UdpEntry, UdpMemory,
 };
 use crate::device::{Device, DeviceCapabilities, Medium};
 use crate::iface::InterfaceOf;

@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 use std::mem::MaybeUninit;
 use std::rc::Rc;
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::error::{
     AcceptError, AddressRefused, BindError, BootstrapError, BootstrapRefusal, BuildError,
     ConnectError, InvalidHandle, ListenError, OptionsError, RecvError, SendError, UdpOptionsError,
@@ -18,7 +18,7 @@ use fictionet_net::error::{
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::{Algorithm, State, TcpOptions};
 use fictionet_net::socket::udp::{DfMode, UdpOptions};
-use fictionet_net::socket::{Endpoint, ListenEndpoint, LocalEndpoint, LocalPort};
+use fictionet_net::socket::{ListenEndpoint, LocalEndpoint, LocalPort};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{

@@ -1,7 +1,6 @@
 //! Datagrams to as many IPv6 neighbours as the Neighbor Cache has places.
 
-use fictionet_core::{Address, Cidr};
-use fictionet_net::socket::Endpoint;
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata, UdpSocket};

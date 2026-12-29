@@ -1,10 +1,10 @@
 //! TCP endpoint validation against configured interface address ranges.
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::error::{BindError, ConnectError, ListenError};
 use fictionet_net::phy::{Loopback, Medium};
+use fictionet_net::socket::LocalEndpoint;
 use fictionet_net::socket::tcp;
-use fictionet_net::socket::{Endpoint, LocalEndpoint};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::{Limits, Net, Route};

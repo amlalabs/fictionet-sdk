@@ -2,17 +2,11 @@
 //! `rate-limit` does it: BIND's defaults, the slip of replies over the
 //! rate, the bound on debt, and the table of accounts.
 
-use fictionet_engine_dns::Endpoint;
+use fictionet_core::{Address, Endpoint};
 use fictionet_engine_dns::responder::rate::{Account, RateConfig, RateLimit, Verdict};
 
 fn v4(a: [u8; 4]) -> Endpoint {
-    let mut addr = [0; 16];
-    addr[..4].copy_from_slice(&a);
-    Endpoint {
-        addr,
-        wide: false,
-        port: 4000,
-    }
+    Endpoint::new(Address::V4(a), 4000)
 }
 
 fn limit(config: RateConfig, rows: usize) -> RateLimit<Vec<Account>> {
@@ -113,11 +107,7 @@ fn ipv6_prefixes_and_a_full_table() {
     let mut b = a;
     b[7] = 0xff; // the same /56
     b[15] = 9;
-    let ep = |addr: [u8; 16]| Endpoint {
-        addr,
-        wide: true,
-        port: 1,
-    };
+    let ep = |a: [u8; 16]| Endpoint::new(Address::V6(a), 1);
     assert_eq!(r.reply(&ep(a), 0), Verdict::Send);
     assert_eq!(r.reply(&ep(b), 0), Verdict::Slip);
     let mut c = a;

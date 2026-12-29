@@ -5,11 +5,11 @@
 //! to do at its own time.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_net::Route;
+use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::udp::UdpError;
-use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};

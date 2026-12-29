@@ -3,8 +3,8 @@
 //! packet to or from it is lost. A new address is tested, and one left out
 //! is withdrawn.
 
-use fictionet_core::{Address, Cidr};
-use fictionet_net::socket::{Endpoint, LocalPort};
+use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::socket::LocalPort;
 use fictionet_net::wire::Ipv6Address;
 use fictionet_net::{Net, OwnedNet};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};

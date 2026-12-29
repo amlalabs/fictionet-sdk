@@ -10,8 +10,9 @@
 use crate::support;
 
 use fictionet_codec::parse::Span;
+use fictionet_core::Address;
 use fictionet_proto_mptcp::mptcp::{
-    AddAddr, Address, Capable, Dss, Error, Join, Keys, Mapping, MptcpOption, Sequence,
+    AddAddr, Capable, Dss, Error, Join, Keys, Mapping, MptcpOption, Sequence,
 };
 use support::{Rng, emit, parse};
 

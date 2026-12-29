@@ -9,11 +9,11 @@
 //! Over IPv6 A looks up as many silent hosts as its Neighbor Cache has places
 //! instead. TCP is told when a lookup ends.
 
-use fictionet_core::Cidr;
+use fictionet_core::{Cidr, Endpoint};
 use fictionet_layer_link::NEIGHBOURS;
 use fictionet_layer_link::nd::NEIGHBOURS6;
+use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{State, TcpOptions};
-use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream};

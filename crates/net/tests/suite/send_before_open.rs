@@ -3,10 +3,10 @@
 //! connection is established, and arrive once and in order. Each rule runs
 //! on owned and on borrowed memory.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Endpoint};
 use fictionet_net::error::{RecvError, SendError};
+use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::State;
-use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Net, TcpStream};

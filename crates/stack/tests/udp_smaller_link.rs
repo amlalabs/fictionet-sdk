@@ -6,7 +6,7 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::{Address, Cidr, DadSource, Ipv4IdKey, NdSource, PortSource};
+use fictionet_core::{Address, Cidr, DadSource, Endpoint, Ipv4IdKey, NdSource, PortSource};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_layer_tcp::{Conn, Run, Tcp};
 use fictionet_layer_udp::{
@@ -15,8 +15,8 @@ use fictionet_layer_udp::{
 use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
 use fictionet_stack::iface::InterfaceOf;
 use fictionet_stack::sockets::{
-    Capacities, Endpoint, ListenEndpoint, SocketSet, TcpEntry, TcpMemory, UdpEntry, UdpError,
-    UdpMemory, UdpSendError, UdpTo,
+    Capacities, ListenEndpoint, SocketSet, TcpEntry, TcpMemory, UdpEntry, UdpError, UdpMemory,
+    UdpSendError, UdpTo,
 };
 use fictionet_stack::time::Instant;
 use fictionet_stack::{STANDARD_MESSAGES, STANDARD_REASSEMBLY};

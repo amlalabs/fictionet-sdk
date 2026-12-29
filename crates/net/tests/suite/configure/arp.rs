@@ -3,7 +3,7 @@
 //! for an address the host gave up is dropped, and the others go. And the
 //! sender address of the ARP requests that go after the change.
 
-use fictionet_net::socket::Endpoint;
+use fictionet_core::Endpoint;
 use fictionet_net::time::Instant;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 

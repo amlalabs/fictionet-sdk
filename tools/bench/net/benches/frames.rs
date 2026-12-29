@@ -226,9 +226,8 @@ pub mod ours {
     use std::rc::Rc;
 
     use super::support::{SECRETS, net_limits};
-    use fictionet_core::{Address, Cidr};
+    use fictionet_core::{Address, Cidr, Endpoint};
     use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-    use fictionet_net::socket::Endpoint;
     use fictionet_net::time::Instant;
     use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
     use fictionet_net::{Net, OwnedNet};

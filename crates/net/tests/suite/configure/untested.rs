@@ -4,9 +4,8 @@
 //! the address assignment."). The address itself is no source and is not
 //! answered for (RFC 4862 sections 5.4 and 5.4.5).
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::error::BindError;
-use fictionet_net::socket::Endpoint;
 use fictionet_net::wire::Ipv6Address;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 

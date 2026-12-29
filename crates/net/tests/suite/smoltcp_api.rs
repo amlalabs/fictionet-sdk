@@ -18,12 +18,12 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_interface_byte_stream::socket::TcpSocketFacade;
 use fictionet_net::error::{RecvError, SendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::{self, TcpOptions, TcpStatus};
-use fictionet_net::socket::{Endpoint, LocalEndpoint, LocalPort};
+use fictionet_net::socket::{LocalEndpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Net, OwnedNet, TcpListener, TcpStream};

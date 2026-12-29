@@ -4,12 +4,12 @@ use std::collections::VecDeque;
 use std::format;
 use std::vec::Vec;
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_stack::sockets::{BindError, InvalidHandle, ListenEndpoint};
 
 use crate::phy::{Device, DeviceCapabilities, Medium};
+use crate::socket::LocalPort;
 use crate::socket::tcp::State;
-use crate::socket::{Endpoint, LocalPort};
 use crate::time::Instant;
 use crate::wire::HardwareAddress;
 use crate::{Limits, Net, OwnedNet, Secrets};

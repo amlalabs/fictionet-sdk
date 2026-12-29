@@ -3,9 +3,8 @@
 
 use std::mem::MaybeUninit;
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
-use fictionet_net::socket::Endpoint;
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{AcquiringBorrowedNet, Limits, Net};

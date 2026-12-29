@@ -4,6 +4,7 @@
 //! truncation and TCP, and the refusals of data that would break a zone.
 //! Every reply is also decoded by hickory-proto.
 
+use fictionet_core::{Address, Endpoint};
 use fictionet_engine_dns::responder::stream::{Served, serve};
 use fictionet_engine_dns::responder::{
     Arenas, Ask, BlockedRow, Config, Data, Limits, Memory, Outcome, RecordRow, Refusal, Server,
@@ -1150,42 +1151,26 @@ fn ds_records_are_only_at_cuts() {
         .expect("an apex NS record");
 }
 
-fn v4(a: [u8; 4], port: u16) -> fictionet_engine_dns::Endpoint {
-    let mut addr = [0; 16];
-    addr[..4].copy_from_slice(&a);
-    fictionet_engine_dns::Endpoint {
-        addr,
-        wide: false,
-        port,
-    }
-}
-
-fn own(a: [u8; 4]) -> fictionet_engine_dns::Address {
-    let mut addr = [0; 16];
-    addr[..4].copy_from_slice(&a);
-    fictionet_engine_dns::Address { addr, wide: false }
+fn v4(a: [u8; 4], port: u16) -> Endpoint {
+    Endpoint::new(Address::V4(a), port)
 }
 
 #[test]
 fn udp_replies_go_back_from_an_own_address() {
     use fictionet_engine_dns::responder::udp::udp_reply;
-    let held = [own([10, 0, 0, 2]), own([192, 0, 2, 1])];
+    let held = [Address::V4([10, 0, 0, 2]), Address::V4([192, 0, 2, 1])];
     let client = v4([10, 0, 0, 1], 40000);
     // Sent to one of the server's addresses: the reply comes from it.
     let to = v4([192, 0, 2, 1], 53);
     let reply = udp_reply(to, client, &held).unwrap();
-    assert!(reply.local.same(&to));
-    assert!(reply.remote.same(&client));
+    assert_eq!(reply.local, to);
+    assert_eq!(reply.remote, client);
     // Sent to the broadcast address: no reply (the server answers only on
     // its own addresses).
     let to = v4([10, 0, 0, 255], 5353);
     assert!(udp_reply(to, client, &held).is_none());
     // An IPv6 destination with no IPv6 address held: no reply.
-    let to = fictionet_engine_dns::Endpoint {
-        addr: [0xff; 16],
-        wide: true,
-        port: 53,
-    };
+    let to = v6([0xff; 16], 53);
     assert!(udp_reply(to, client, &held).is_none());
 }
 
@@ -1322,12 +1307,8 @@ fn any_over_udp_gets_one_rrset_and_over_tcp_every_rrset() {
     assert_eq!(kinds, vec![A, A, AAAA], "every RRset over TCP");
 }
 
-fn v6(addr: [u8; 16], port: u16) -> fictionet_engine_dns::Endpoint {
-    fictionet_engine_dns::Endpoint {
-        addr,
-        wide: true,
-        port,
-    }
+fn v6(addr: [u8; 16], port: u16) -> Endpoint {
+    Endpoint::new(Address::V6(addr), port)
 }
 
 /// A query sent to or from a group address gets no reply: the limited and
@@ -1338,7 +1319,7 @@ fn v6(addr: [u8; 16], port: u16) -> fictionet_engine_dns::Endpoint {
 #[test]
 fn queries_to_or_from_group_addresses_get_no_reply() {
     use fictionet_engine_dns::responder::udp::udp_reply;
-    let held = [own([10, 0, 0, 2]), own([192, 0, 2, 1])];
+    let held = [Address::V4([10, 0, 0, 2]), Address::V4([192, 0, 2, 1])];
     let client = v4([10, 0, 0, 1], 40000);
     for to in [[255, 255, 255, 255], [10, 0, 0, 255], [224, 0, 0, 251]] {
         assert!(
@@ -1354,10 +1335,7 @@ fn queries_to_or_from_group_addresses_get_no_reply() {
     v6_held[0] = 0x20;
     v6_held[1] = 0x01;
     v6_held[15] = 2;
-    let held6 = [fictionet_engine_dns::Address {
-        addr: v6_held,
-        wide: true,
-    }];
+    let held6 = [Address::V6(v6_held)];
     let mut client6 = v6_held;
     client6[15] = 1;
     assert!(udp_reply(v6(group, 53), v6(client6, 40000), &held6).is_none());

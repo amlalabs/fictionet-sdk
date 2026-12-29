@@ -5,13 +5,13 @@
 
 use std::mem::MaybeUninit;
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::error::{
     BindError, BootstrapError, BootstrapRefusal, BuildError, ListenError, UdpRecvError,
 };
 use fictionet_net::memory::LayoutError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::{Endpoint, LocalPort};
+use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Builder, Limits, Net, OwnedNet, Secrets};

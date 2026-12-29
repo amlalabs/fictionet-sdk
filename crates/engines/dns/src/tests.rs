@@ -26,32 +26,11 @@ fn config() -> Config<2, 2> {
 }
 
 fn address(last: u8) -> Address {
-    let mut addr = [0; 16];
-    addr[0] = 192;
-    addr[1] = 0;
-    addr[2] = 2;
-    addr[3] = last;
-    Address { addr, wide: false }
-}
-
-fn address_of(endpoint: Endpoint) -> Address {
-    Address {
-        addr: endpoint.addr,
-        wide: endpoint.wide,
-    }
+    Address::V4([192, 0, 2, last])
 }
 
 fn endpoint(last: u8, port: u16) -> Endpoint {
-    let mut addr = [0; 16];
-    addr[0] = 192;
-    addr[1] = 0;
-    addr[2] = 2;
-    addr[3] = last;
-    Endpoint {
-        addr,
-        wide: false,
-        port,
-    }
+    Endpoint::new(address(last), port)
 }
 
 fn name(labels: &[&[u8]]) -> Name {
@@ -74,7 +53,7 @@ fn request(handle: u64, deadline: u64) -> Lookup<2> {
         },
         servers: [endpoint(53, 53), endpoint(54, 53)],
         server_count: 2,
-        sources: [crate::Address::ZERO; 2],
+        sources: [Address::V4([0; 4]); 2],
         deadline,
         tcp_first: false,
         edns: EdnsMode::Optional,
@@ -467,8 +446,8 @@ fn a_due_udp_lookup_waits_for_a_draw_and_sends_with_it() {
             match route {
                 Route::Udp { local, remote } => {
                     assert_eq!(local.port, 40000);
-                    assert!(local.same_addr(&source));
-                    assert!(remote.same(&request(1, 0).servers[0]));
+                    assert_eq!(local.address, source.address);
+                    assert_eq!(*remote, request(1, 0).servers[0]);
                 }
                 Route::Tcp { .. } => panic!("UDP first"),
             }
@@ -493,7 +472,7 @@ fn a_due_udp_lookup_waits_for_a_draw_and_sends_with_it() {
     engine.step(Input::Tick { elapsed_ms: 7500 });
     match drain(&mut engine).as_slice() {
         [Output::Query { route, id: 78, .. }] => match route {
-            Route::Udp { remote, .. } => assert!(remote.same(&request(1, 0).servers[1])),
+            Route::Udp { remote, .. } => assert_eq!(*remote, request(1, 0).servers[1]),
             Route::Tcp { .. } => panic!("UDP"),
         },
         _ => panic!("one query"),
@@ -936,17 +915,7 @@ fn a_drained_query_keeps_its_question_after_its_slot_is_reused() {
 }
 
 fn endpoint6(last: u8, port: u16) -> Endpoint {
-    let mut addr = [0; 16];
-    addr[0] = 0x20;
-    addr[1] = 0x01;
-    addr[2] = 0x0d;
-    addr[3] = 0xb8;
-    addr[15] = last;
-    Endpoint {
-        addr,
-        wide: true,
-        port,
-    }
+    Endpoint::new(Address::v6((0x2001_0db8 << 96) | u128::from(last)), port)
 }
 
 /// An engine with sources `first` then `second`, two units of work.
@@ -955,7 +924,7 @@ fn two_sources(first: Endpoint, second: Endpoint) -> Engine {
         work_limit: 2,
         sources: [first, second],
         source_count: 2,
-        unicast: [address_of(first), address_of(second)],
+        unicast: [first.address, second.address],
         ..config()
     })
     .expect("valid config")
@@ -966,7 +935,7 @@ fn request6(handle: u64, tcp_first: bool) -> Lookup<2> {
     Lookup {
         servers: [endpoint6(53, 53), endpoint6(54, 53)],
         server_count: 1,
-        sources: [crate::Address::ZERO; 2],
+        sources: [Address::V4([0; 4]); 2],
         tcp_first,
         ..request(handle, 100_000)
     }
@@ -995,10 +964,9 @@ fn a_udp_query_goes_from_a_source_of_the_servers_family() {
                     ..
                 },
             ] => {
-                assert!(local.wide);
-                assert!(local.same_addr(&endpoint6(1, 50000)));
+                assert_eq!(local.address, endpoint6(1, 50000).address);
                 assert_eq!(local.port, 40000);
-                assert!(remote.same(&endpoint6(53, 53)));
+                assert_eq!(*remote, endpoint6(53, 53));
             }
             _ => panic!("one UDP query"),
         }
@@ -1018,8 +986,8 @@ fn a_tcp_open_goes_from_a_source_of_the_servers_family() {
         engine.step(Input::Tick { elapsed_ms: 0 });
         match drain(&mut engine).as_slice() {
             [Output::Connect { local, remote }] => {
-                assert!(local.same(&endpoint6(1, 50000)));
-                assert!(remote.same(&endpoint6(53, 53)));
+                assert_eq!(*local, endpoint6(1, 50000));
+                assert_eq!(*remote, endpoint6(53, 53));
             }
             _ => panic!("one open"),
         }
@@ -1406,7 +1374,7 @@ fn a_reply_to_the_one_transmission_on_its_route_updates_the_rtt_cache() {
 fn one_server(handle: u64) -> Lookup<2> {
     Lookup {
         server_count: 1,
-        sources: [crate::Address::ZERO; 2],
+        sources: [Address::V4([0; 4]); 2],
         ..request(handle, 100_000)
     }
 }
@@ -2195,7 +2163,7 @@ fn one_query_to(engine: &mut Roomy) -> (usize, Option<u16>) {
             Route::Udp { remote, .. } => {
                 let request = request(1, 0);
                 let server = (0..2)
-                    .find(|&s| remote.same(&request.servers[s]))
+                    .find(|&s| *remote == request.servers[s])
                     .expect("one of the servers");
                 (server, *opt)
             }
@@ -2524,7 +2492,7 @@ fn a_tcp_retry_never_prefers_a_removed_server() {
         out.push(o);
     }
     match out.as_slice() {
-        [Output::Connect { remote, .. }] => assert!(remote.same(&request(1, 0).servers[1])),
+        [Output::Connect { remote, .. }] => assert_eq!(*remote, request(1, 0).servers[1]),
         _ => panic!("one open to server 1"),
     }
 }
@@ -2544,7 +2512,7 @@ fn a_duplicate_connection_key_keeps_the_first_connection() {
         Some(Output::Connect { local, remote }) => (local, remote),
         _ => panic!("one open"),
     };
-    assert!(remote.same(&request(1, 0).servers[0]));
+    assert_eq!(remote, request(1, 0).servers[0]);
     for to in [remote, request(1, 0).servers[1]] {
         engine.step(Input::Established(Connection {
             key: 5,

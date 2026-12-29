@@ -9,8 +9,8 @@ use std::{iter, mem};
 
 use fictionet::net::error::{RecvError, SendError, UdpSendError};
 use fictionet::net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet::net::socket::LocalPort;
 use fictionet::net::socket::tcp::{State, TcpOptions};
-use fictionet::net::socket::{Endpoint, LocalPort};
 use fictionet::net::time::{Duration, Instant};
 use fictionet::net::wire::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet::net::{
@@ -20,7 +20,7 @@ use fictionet::wire::{
     Config as WireConfig, Dropped, Due, Lane, Link, Memory as WireMemory, Network, Node, Reason,
     Setup, Size, Tables,
 };
-use fictionet::{Address, Cidr, Time};
+use fictionet::{Address, Cidr, Endpoint, Time};
 
 struct WorldMem;
 

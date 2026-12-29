@@ -6,10 +6,10 @@ use fictionet_stack::sockets::{AcceptError, Listening, RecvError, TcpHandle};
 
 use super::rows::{Port, net, settle};
 use crate::OwnedNet;
+use crate::socket::LocalPort;
 use crate::socket::tcp::{State, TcpOptions};
-use crate::socket::{Endpoint, LocalPort};
 use crate::time::{Duration, Instant};
-use fictionet_core::Address;
+use fictionet_core::{Address, Endpoint};
 
 #[test]
 fn a_closed_row_with_unread_octets_is_handed_over() {

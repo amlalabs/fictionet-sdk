@@ -7,10 +7,9 @@
 //! at the call that UDP can no longer send at the poll is dropped, and its
 //! socket reads why at `take_error` (RFC 1122 section 4.1.4).
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::error::{BindError, UdpSendError};
 use fictionet_net::phy::{Device, Medium};
-use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, Ipv4Address, Ipv6Address};

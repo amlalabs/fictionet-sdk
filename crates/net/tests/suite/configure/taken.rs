@@ -2,11 +2,10 @@
 //! under `any_ip`: to the station it would send to from an address it
 //! holds, and never from a broadcast address of its own networks.
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::Route;
 use fictionet_net::UdpMetadata;
 use fictionet_net::UdpSocket;
-use fictionet_net::socket::Endpoint;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::{

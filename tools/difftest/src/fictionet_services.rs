@@ -419,32 +419,35 @@ type Engine = dns_engine::Dns<4, DNS_SERVERS, 4, 36, 36, DNS_SOURCES, 0>;
 
 struct Resolver {
     engine: Engine,
-    servers: [dns_engine::Endpoint; DNS_SERVERS],
-    sources: [dns_engine::Address; DNS_SERVERS],
+    servers: [Endpoint; DNS_SERVERS],
+    sources: [Address; DNS_SERVERS],
     server_count: usize,
     entropy: Stream,
     answers: Vec<Answer>,
-    bindings: Vec<(usize, UdpSocket, dns_engine::Endpoint)>,
+    bindings: Vec<(usize, UdpSocket, Endpoint)>,
     parser: ReadMessage,
     scratch: Scratch,
 }
 
 impl Resolver {
     fn new(net: &HostNet, servers: &[IpAddr], seed: [u8; 32]) -> Self {
-        use dns_engine::{Address, Config, Endpoint};
+        use dns_engine::Config;
 
-        let mut unicast = [Address::ZERO; DNS_SOURCES];
-        let mut local_endpoints = [Endpoint::ZERO; DNS_SOURCES];
+        const NONE: Address = Address::V4([0; 4]);
+
+        let mut unicast = [NONE; DNS_SOURCES];
+        let mut local_endpoints = [Endpoint::new(NONE, 0); DNS_SOURCES];
         let mut count = 0;
-        for ip in net.ip_addrs().iter().map(|cidr| from_net(cidr.address())) {
+        for address in net.ip_addrs().iter().map(|cidr| cidr.address()) {
+            let ip = from_net(address);
             if ip.is_unspecified() || ip.is_multicast() {
                 continue;
             }
             let Some(source) = local_endpoints.get_mut(count) else {
                 break;
             };
-            *source = dns_endpoint(ip, 53);
-            unicast[count] = dns_address(ip);
+            *source = Endpoint::new(address, 53);
+            unicast[count] = address;
             count += 1;
         }
         let engine = Engine::new(Config {
@@ -465,13 +468,11 @@ impl Resolver {
             unicast_count: count,
         })
         .expect("DNS resolver has bounded tables");
-        let mut remotes = [Endpoint::ZERO; DNS_SERVERS];
-        let mut sources = [Address::ZERO; DNS_SERVERS];
+        let mut remotes = [Endpoint::new(NONE, 0); DNS_SERVERS];
+        let mut sources = [NONE; DNS_SERVERS];
         for ((remote, source), addr) in remotes.iter_mut().zip(&mut sources).zip(servers) {
-            *remote = dns_endpoint(*addr, 53);
-            *source = net
-                .source_address((*addr).into())
-                .map_or(Address::ZERO, |source| dns_address(from_net(source)));
+            *remote = Endpoint::from((*addr, 53));
+            *source = net.source_address(remote.address).unwrap_or(NONE);
         }
         Self {
             engine,
@@ -570,10 +571,9 @@ impl Resolver {
                     ) else {
                         continue;
                     };
-                    let to = Endpoint::from((ip_of_dns(remote), remote.port));
                     sent |= net
                         .udp_mut(&self.bindings[socket].1)
-                        .send_to(&wire[..n], to)
+                        .send_to(&wire[..n], remote)
                         .is_ok();
                 }
                 Output::Connect { local, remote } => {
@@ -600,17 +600,17 @@ impl Resolver {
         &mut self,
         net: &mut HostNet,
         handle: usize,
-        local: dns_engine::Endpoint,
+        local: Endpoint,
     ) -> usize {
         if let Some(at) = self
             .bindings
             .iter()
-            .position(|(owner, _, endpoint)| *owner == handle && endpoint.same(&local))
+            .position(|(owner, _, endpoint)| *owner == handle && *endpoint == local)
         {
             return at;
         }
         let socket = net
-            .bind_udp((ip_of_dns(local), local.port))
+            .bind_udp(local)
             .expect("the resolver chose a bound source port");
         self.bindings.push((handle, socket, local));
         self.bindings.len() - 1
@@ -625,8 +625,10 @@ impl Resolver {
                 .recv_from_with(|payload, from| (payload.to_vec(), from.endpoint()))
             {
                 let payload = payload.as_slice();
-                let remote = dns_endpoint(from_net(from.address), from.port);
-                let route = Route::Udp { local, remote };
+                let route = Route::Udp {
+                    local,
+                    remote: from,
+                };
                 let Some(msg) = decode_reply(&mut self.parser, payload, 1232) else {
                     continue;
                 };
@@ -662,39 +664,6 @@ fn dns_name(name: &str) -> Option<EngineName> {
         wire.get_mut(start..used)?.copy_from_slice(label);
     }
     EngineName::from_wire(wire.get(..used + 1)?)
-}
-
-fn dns_address(ip: IpAddr) -> dns_engine::Address {
-    let endpoint = dns_endpoint(ip, 0);
-    dns_engine::Address {
-        addr: endpoint.addr,
-        wide: endpoint.wide,
-    }
-}
-
-fn dns_endpoint(ip: IpAddr, port: u16) -> dns_engine::Endpoint {
-    let (addr, wide) = match ip {
-        IpAddr::V4(v4) => {
-            let mut addr = [0; 16];
-            addr[..4].copy_from_slice(&v4.octets());
-            (addr, false)
-        }
-        IpAddr::V6(v6) => (v6.octets(), true),
-    };
-    dns_engine::Endpoint { addr, wide, port }
-}
-
-fn ip_of_dns(endpoint: dns_engine::Endpoint) -> IpAddr {
-    if endpoint.wide {
-        IpAddr::from(endpoint.addr)
-    } else {
-        IpAddr::from([
-            endpoint.addr[0],
-            endpoint.addr[1],
-            endpoint.addr[2],
-            endpoint.addr[3],
-        ])
-    }
 }
 
 struct ReplyBytes<'a>(&'a [u8]);

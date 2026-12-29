@@ -2,7 +2,7 @@
 //! what each of them leaves of the receive limit, of `any_ip` and of the clock, read back by public
 //! calls alone.
 
-use fictionet_core::{Address, Cidr, DadSource, Ipv4IdKey, NdSource, PortSource};
+use fictionet_core::{Address, Cidr, DadSource, Endpoint, Ipv4IdKey, NdSource, PortSource};
 use fictionet_layer_ip::given::GivenRoute;
 use fictionet_layer_tcp::{
     Arenas as TcpArenas, Config as TcpConfig, Conn, Memory as TcpLayerMemory, NO_RESET, Owed, Run,
@@ -15,8 +15,8 @@ use fictionet_layer_udp::{
 use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
 use fictionet_stack::iface::InterfaceOf;
 use fictionet_stack::sockets::{
-    Capacities, Endpoint, ListenEndpoint, Listening, SocketSet, State, TcpEntry, TcpHandle,
-    TcpMemory, UdpEntry, UdpMemory, UdpTo,
+    Capacities, ListenEndpoint, Listening, SocketSet, State, TcpEntry, TcpHandle, TcpMemory,
+    UdpEntry, UdpMemory, UdpTo,
 };
 use fictionet_stack::time::{Duration, Instant};
 

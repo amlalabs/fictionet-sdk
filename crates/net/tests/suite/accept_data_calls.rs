@@ -6,9 +6,9 @@
 use std::collections::VecDeque;
 
 use super::accept_socket_calls::{World, host, strangers, v4};
-use fictionet_core::Address;
+use fictionet_core::{Address, Endpoint};
 use fictionet_net::error::{RecvError, SendError, UdpRecvError, UdpSendError};
-use fictionet_net::socket::{Endpoint, LocalPort};
+use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
 use fictionet_net::{Limits, Net, TcpStream, UdpMetadata, UdpSocket};
 

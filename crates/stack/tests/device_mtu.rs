@@ -3,7 +3,7 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::{Address, Cidr, DadSource, Ipv4IdKey, NdSource, PortSource};
+use fictionet_core::{Address, Cidr, DadSource, Endpoint, Ipv4IdKey, NdSource, PortSource};
 use fictionet_layer_link::Sources;
 use fictionet_layer_tcp::{Conn, EARLY_RUNS, NO_RESET, Owed, RESETS, Run, Tcp, runs_for};
 use fictionet_layer_udp::{self as udp, Addresses, Bootstrap, MIN_RECEIVE_BUFFER, Meta, Udp};
@@ -11,7 +11,7 @@ use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
 use fictionet_stack::iface::InterfaceOf;
 use fictionet_stack::reassembly_arena;
 use fictionet_stack::sockets::{
-    Capacities, Endpoint, SocketSet, TcpEntry, TcpHandle, TcpMemory, UdpEntry, UdpMemory,
+    Capacities, SocketSet, TcpEntry, TcpHandle, TcpMemory, UdpEntry, UdpMemory,
 };
 use fictionet_stack::time::Instant;
 

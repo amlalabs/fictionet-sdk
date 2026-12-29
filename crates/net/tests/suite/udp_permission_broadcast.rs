@@ -5,11 +5,10 @@
 //! call.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Endpoint};
 use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::Loopback;
 use fictionet_net::phy::Medium;
-use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Limits, Net, UdpMetadata};

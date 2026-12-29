@@ -1,10 +1,10 @@
 //! What a new network holds, on memory it owns and on memory it is lent: as
 //! many free sockets as its limits say.
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::error::{BindError, ListenError};
 use fictionet_net::phy::{FixedLoopback, Medium};
-use fictionet_net::socket::{Endpoint, LocalPort};
+use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Limits, Net};

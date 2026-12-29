@@ -6,9 +6,8 @@
 
 use std::vec::Vec;
 
-use crate::socket::Endpoint;
 use crate::{UdpMetadata, UdpSocket};
-use fictionet_core::Address;
+use fictionet_core::{Address, Endpoint};
 use fictionet_stack::sockets::{
     InvalidHandle, TcpMemory, UdpMemory, UdpRecvError, UdpSendError, UdpTo,
 };

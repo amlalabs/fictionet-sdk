@@ -1,8 +1,8 @@
 //! Reference vectors exercised through the public endpoint interface.
 
+use fictionet_core::{Address, Endpoint};
 use fictionet_engine_dns::{
-    Address, Config, Connection, Dns, EdnsMode, Endpoint, Failure, Input, Lookup, Name, Output,
-    Question, Route,
+    Config, Connection, Dns, EdnsMode, Failure, Input, Lookup, Name, Output, Question, Route,
 };
 use hickory_proto::{
     rr::{Name as ReferenceName, domain::Label},
@@ -12,13 +12,7 @@ use hickory_proto::{
 type Engine = Dns<8, 2, 8, 64, 64, 1, 2>;
 
 fn endpoint(last: u8, port: u16) -> Endpoint {
-    let mut addr = [0; 16];
-    addr[..4].copy_from_slice(&[192, 0, 2, last]);
-    Endpoint {
-        addr,
-        wide: false,
-        port,
-    }
+    Endpoint::new(Address::V4([192, 0, 2, last]), port)
 }
 
 fn engine() -> Engine {
@@ -36,10 +30,7 @@ fn engine() -> Engine {
         source_count: 1,
         excluded: [40000, 40001],
         excluded_count: 2,
-        unicast: [Address {
-            addr: endpoint(1, 53).addr,
-            wide: false,
-        }],
+        unicast: [endpoint(1, 53).address],
         unicast_count: 1,
     })
     .expect("configuration fits the tables")
@@ -55,7 +46,7 @@ fn lookup(handle: u64, name: Name) -> Lookup<2> {
         },
         servers: [endpoint(53, 53), endpoint(54, 53)],
         server_count: 2,
-        sources: [fictionet_engine_dns::Address::ZERO; 2],
+        sources: [Address::V4([0; 4]); 2],
         deadline: 60000,
         tcp_first: false,
         edns: EdnsMode::Optional,
@@ -273,7 +264,7 @@ fn query_preserves_question_and_entropy() {
     match route {
         Route::Udp { local, remote } => {
             assert_eq!(local.port, 41000);
-            assert!(remote.same(&request.servers[0]));
+            assert_eq!(remote, request.servers[0]);
         }
         _ => panic!("expected UDP"),
     }
@@ -363,7 +354,7 @@ fn silent_server_is_retried_with_server_rotation() {
         if let Some(Output::Query { route, .. }) = engine.step(Input::Drain) {
             retried = true;
             if let (Route::Udp { remote: a, .. }, Route::Udp { remote: b, .. }) = (first, route) {
-                rotated |= !a.same(&b);
+                rotated |= a != b;
             }
         }
     }

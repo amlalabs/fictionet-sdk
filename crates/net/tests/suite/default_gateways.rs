@@ -3,8 +3,7 @@
 //! 3.3.1.5; for IPv6 as Linux does).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{Address, Cidr};
-use fictionet_net::socket::Endpoint;
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, Route, UdpSocket};
