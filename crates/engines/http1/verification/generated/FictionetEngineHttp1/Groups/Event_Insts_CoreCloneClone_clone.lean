@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_octets_Octets_Insts_CoreCloneClone_clone
 public import FictionetEngineHttp1.Groups.Error_Insts_CoreCloneClone_clone
+public import FictionetEngineHttp1.Groups.Event
 public import FictionetEngineHttp1.Groups.Refusal
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

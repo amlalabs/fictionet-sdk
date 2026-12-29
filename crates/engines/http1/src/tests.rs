@@ -2788,25 +2788,33 @@ fn nothing_is_pipelined_behind_an_offer_to_upgrade() {
 fn a_fork_finishes_a_request_head_split_across_segments() {
     let now = Time(0);
     let mut original = engine(config(), true);
-    original.take_event(
-        now,
-        StreamEvent::Data {
-            span: Octets::new(Buf::of(b"GET /fork HTTP/1.1\r\nHo")),
-        },
+    assert!(
+        original
+            .take_below(
+                now,
+                StreamEvent::Data {
+                    span: Octets::new(Buf::of(b"GET /fork HTTP/1.1\r\nHo")),
+                },
+            )
+            .is_ok()
     );
-    assert!(original.event().is_none());
+    assert!(original.give_above().is_none());
     let mut fork = original.clone();
 
     let finish = |engine: &mut Engine| {
         assert!(engine.room_below());
-        engine.take_event(
-            now,
-            StreamEvent::Data {
-                span: Octets::new(Buf::of(b"st: example.test\r\n\r\n")),
-            },
+        assert!(
+            engine
+                .take_below(
+                    now,
+                    StreamEvent::Data {
+                        span: Octets::new(Buf::of(b"st: example.test\r\n\r\n")),
+                    },
+                )
+                .is_ok()
         );
         let mut seen = Vec::new();
-        while let Some(event) = engine.event() {
+        while let Some(event) = engine.give_above() {
             see(engine, event, &mut seen);
         }
         seen

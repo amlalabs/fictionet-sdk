@@ -358,8 +358,6 @@ theorem finish_trailers_ok (inst : http1.send.Knowledge K) {e e' : http1.encoder
   split at h
   · exact absurd ‹_› hnot
   simp [hst, lift, Std.Array.to_slice_mut] at h
-  split at h
-  · simp at h
   obtain ⟨⟨sec, s2⟩, -, h⟩ := bind_ok_iff'.mp h
   simp at h
   obtain ⟨_, -, h⟩ := bind_ok_iff'.mp h

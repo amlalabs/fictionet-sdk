@@ -220,10 +220,6 @@ theorem head_written_of_facts
   have bytesRead : http1.class.part (padded headWithoutEmptyLine) 0#usize enc.filled = ok writtenHeader := by
     rw [filled]
     exact slice_part_exact _ _ _ _ (by decide +kernel)
-  have roomLeft : ¬ core.num.Usize.saturating_sub (Slice.len (padded headWithoutEmptyLine))
-      enc.filled < Slice.len crlf := by
-    simp only [UScalar.lt_equiv, Http1EngineLengthBody.usize_saturating_sub_val, Slice.len_val, host.filled]
-    decide +kernel
   have startBefore : enc.start_end.val ≤ enc.filled.val := by
     rw [start, host.filled]
     decide
@@ -239,7 +235,7 @@ theorem head_written_of_facts
   have crlfEq : (Array.make 2#usize [13#u8, 10#u8]).to_slice = crlf := rfl
   simp only [fieldCount] at checks
   unfold http1.encoder.Encoder.head
-  simp only [host.state, bind_ok, uncurry_apply_pair, ↓reduceIte, lift, crlfEq, roomLeft,
+  simp only [host.state, bind_ok, uncurry_apply_pair, ↓reduceIte, lift, crlfEq,
     Std.Array.to_slice_mut, fieldCount, written, bytesRead, roundTrip, headBytes, indexed,
     http1.encoder.Encoder.head_facts, checks, valid, Bool.and_false, Bool.false_eq_true, fieldsSmall,
     lastWrite]
