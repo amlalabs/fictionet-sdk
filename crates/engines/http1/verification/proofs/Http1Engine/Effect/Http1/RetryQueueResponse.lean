@@ -60,7 +60,7 @@ theorem continue_now_retryQueues {exchange} (held : RetryQueues s)
     exact held
   all_goals subst next; exact held
 
-private theorem encode_response_retryQueues {head response room cl out} (held : RetryQueues s)
+theorem encode_response_retryQueues {head response room cl out} (held : RetryQueues s)
     (run : rules.Http1.encode_response aR aM cB hH kK cC s head response room cl =
       ok (out, next)) : RetryQueues next := by
   have tailKeeps {octets buffer e outSlice}

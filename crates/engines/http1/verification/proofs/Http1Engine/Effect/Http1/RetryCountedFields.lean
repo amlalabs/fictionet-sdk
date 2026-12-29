@@ -8,7 +8,7 @@ set_option autoImplicit false
 namespace Http1EnginePorts
 namespace CountedFields
 
-private theorem at_returns (v : Slice U8) (i : Usize) : ∃ b, fields.at v i = ok b := by
+theorem at_returns (v : Slice U8) (i : Usize) : ∃ b, fields.at v i = ok b := by
   rw [fields.at, CodecMeaning.get_usize, bind_ok]
   split <;> exact ⟨_, rfl⟩
 
@@ -124,7 +124,7 @@ private theorem compare_loop (a b : Slice U8) (i : Usize) (equal : Bool) :
 termination_by a.val.length - i.val
 decreasing_by scalar_tac
 
-private theorem same (a b : Slice U8) : ∃ result, fields.same a b = ok result := by
+theorem same (a b : Slice U8) : ∃ result, fields.same a b = ok result := by
   simp only [fields.same]
   split
   · exact ⟨_, rfl⟩
