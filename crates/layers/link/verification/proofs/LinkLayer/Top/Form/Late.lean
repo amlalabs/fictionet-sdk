@@ -15,6 +15,8 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 variable {c₀ : _root_.Link.Calls.Config} {cs next : LinkConfigState} {t : Nat}
 
 def TooLate (c₀ : _root_.Link.Calls.Config) (cs : LinkConfigState) (t : Nat) : Prop :=
@@ -74,7 +76,7 @@ theorem address4_keeps_nd {rq : StackBoundary.Address4Request} {q : _root_.Link.
   | install _ => simp [_root_.Link.Calls.Step] at took; rw [took]; split <;> rfl
   | withdraw _ => simp [_root_.Link.Calls.Step] at took; rw [took]
 
-theorem LinkConfigRelBody.finishes_or_late {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+theorem LinkConfigRelBody.finishes_or_late {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (body : LinkConfigRelBody c₀ s l h cs) (le : s.now.val ≤ t) : Finishes c₀ cs t ∨ TooLate c₀ cs t := by
   by_cases missed : cs.state.nd.missedDeadline = true
   · exact .inr (.inl missed)

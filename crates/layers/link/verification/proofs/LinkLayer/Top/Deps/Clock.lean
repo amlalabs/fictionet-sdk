@@ -15,18 +15,10 @@ import LinkLayer.Record.Clause.Station
 import LinkLayer.Effect.Constants
 import LinkLayer.Top.Deps.Crossed
 
-/-! # Top-level RFC refinement proof for `Link<Arrays>`
+/-! # The clock of a link and of its log
 
-Wires `LinkLayerState`, `LinkLayerArp`, and the sibling ND/progress/Ethernet modules
-(`TopDeps`) into the full `Machines.Calls.MeetsRfc` and `Machines.Calls.RefinesRfc`
-proofs for `Link<Arrays>` against `_root_.Link.Calls.rfc`.
-
-All top-level theorem statements (`link_meets_rfc_of_deps`, `link_refines_rfc_of_deps`)
-use `local macro`s expanding exclusively to generated Aeneas translation constants,
-RFC spec constants, `core/verification` forms, Aeneas stdlib, and Lean core — satisfying
-`#rfc_acceptance` Rule 2 with zero constants from `crates/layers/link/verification/`.
-
-This file: `linkTakes_macro_eq`, `linkApi_macro_eq`, `linkCfg_macro_eq`, `linkReading_macro_eq`, `new_refines_none`, `station_step_clock`, and more. -/
+The facts every call of the top proof uses: what one step of the rules does to the clock, and that a log's latest time is
+the clock of the state it leads to. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp
@@ -37,286 +29,7 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-local macro "memInst!" : term =>
-  `(fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32)
-
-local macro "arrayLink!" : term =>
-  `(fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
-      (Std.Array Std.U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
-      (Std.Array fictionet_layer_link.nd.Own 4#usize)
-      (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
-      (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize)
-      (Std.Array fictionet_layer_link.OwedUp 32#usize))
-
-local macro "linkTakes!" : term =>
-  `(fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple memInst!)
-
-local macro "macOf!" a:term:max : term =>
-  `(Vector.ofFn fun i : Fin 6 => _root_.Link.ofWire (($a).val.getD i.val 0#u8))
-
-local macro "bytes4!" a:term:max : term =>
-  `((Wire.beBytes 4 ($a).val).map _root_.Link.ofWire)
-
-local macro "bytes16!" a:term:max : term =>
-  `((Wire.beBytes 16 ($a).val).map _root_.Link.ofWire)
-
-local macro "readSendRefusal!" f:term:max : term =>
-  `(match ($f : fictionet_interface_datagrams.SendRefusal) with
-    | .Arguments => StackBoundary.SendRefusal.arguments
-    | .NoRoute => StackBoundary.SendRefusal.noRoute
-    | .TooLarge _ => StackBoundary.SendRefusal.tooLarge
-    | .LocalNetwork => StackBoundary.SendRefusal.localNetwork
-    | .AddressUnreachable6 => StackBoundary.SendRefusal.addressUnreachable6)
-
-local macro "readAddress!" a:term:max : term =>
-  `(match ($a : fictionet_core.addresses.Address) with
-    | .V4 b => b.val.map _root_.Link.ofWire
-    | .V6 b => b.val.map _root_.Link.ofWire)
-
-local macro "readAddressReport!" r:term:max : term =>
-  `(match ($r : fictionet_interface_packets.AddressReport) with
-    | .Assigned a => StackBoundary.AddressReport.assigned (bytes16! a)
-    | .Duplicate a d => StackBoundary.AddressReport.duplicate (bytes16! a) d
-    | .Preferred a => StackBoundary.AddressReport.preferred (bytes16! a)
-    | .Deprecated a => StackBoundary.AddressReport.deprecated (bytes16! a)
-    | .Invalid a => StackBoundary.AddressReport.invalid (bytes16! a))
-
-local macro "readParameters!" p:term:max : term =>
-  `(StackBoundary.LinkParameters.mk ($p).link_mtu.val ($p).cur_hop_limit.val
-      (if ($p).router = 0#u128 then none else some (bytes16! ($p).router)))
-
-local macro "linkReading!" : term =>
-  `(Machines.Reading.mk
-      (B := _root_.Link.Calls.Below) (U := _root_.Link.Calls.Up)
-      (W := _root_.Link.Calls.Above) (D := _root_.Link.Calls.Down)
-      (B' := Machines.Calls.Took (fictionet_interface_frames.Wire (Aeneas.Std.Slice Aeneas.Std.U8))
-        fictionet_interface_datagrams.SendRefusal)
-      (U' := Machines.Calls.Told (fictionet_interface_packets.ToIp (Aeneas.Std.Slice Aeneas.Std.U8))
-        fictionet_interface_packets.LinkAnswer fictionet_interface_datagrams.SendRefusal)
-      (W' := Machines.Calls.Asked (fictionet_interface_packets.Frame Aeneas.Std.U32)
-        fictionet_interface_packets.Taken fictionet_interface_packets.LinkCall)
-      (D' := Machines.Calls.Item fictionet_interface_frames.Device fictionet_interface_frames.Device)
-      (fun _ t => match t with
-        | .record w => _root_.Link.Calls.Below.frame (w.bytes.val.map _root_.Link.ofWire)
-        | .never f => _root_.Link.Calls.Below.deviceRefused (readSendRefusal! f))
-      (fun _ a => match a with
-        | .unit rq body =>
-            _root_.Link.Calls.Above.send
-              ⟨readAddress! rq.next_hop, body.map _root_.Link.ofWire, rq.tos.val⟩
-        | .request rq =>
-            _root_.Link.Calls.Above.sendRequest (readAddress! rq.next_hop) rq.bytes.val
-        | .refusal _ => _root_.Link.Calls.Above.taken
-        | .call q => match q with
-          | .Address4 (.Install addr) =>
-              _root_.Link.Calls.Above.address4 (.install (bytes4! addr))
-          | .Address4 (.Withdraw addr) =>
-              _root_.Link.Calls.Above.address4 (.withdraw (bytes4! addr))
-          | .Address (.Install addr anyc pref val) =>
-              _root_.Link.Calls.Above.request
-                (.install (bytes16! addr) anyc (pref.map (·.val)) (val.map (·.val)))
-          | .Address (.Withdraw addr) =>
-              _root_.Link.Calls.Above.request (.withdraw (bytes16! addr))
-          | .Confirm cf =>
-              _root_.Link.Calls.Above.confirm ⟨bytes16! cf.neighbor⟩
-          | .Report addr =>
-              _root_.Link.Calls.Above.queryReport (bytes16! addr)
-          | .Parameters =>
-              _root_.Link.Calls.Above.queryParameters)
-      (fun t u => match t with
-        | .record x => u = match x with
-          | .Packet (.Ipv4 b cst) =>
-              _root_.Link.Calls.Up.ip (.ipv4 (b.val.map _root_.Link.ofWire)
-                (match cst with
-                  | .Unicast => StackBoundary.LinkCast.unicast
-                  | .Multicast => StackBoundary.LinkCast.multicast
-                  | .Broadcast => StackBoundary.LinkCast.broadcast))
-          | .Packet (.Ipv6 b m) =>
-              _root_.Link.Calls.Up.ip (.ipv6 (b.val.map _root_.Link.ofWire) m)
-          | .Packet (.Failure fl) =>
-              _root_.Link.Calls.Up.ip (.failure
-                { ipv6 := match fl.destination with | .V4 _ => false | .V6 _ => true
-                  source := readAddress! fl.source
-                  destination := readAddress! fl.destination
-                  tos := fl.tos.val
-                  nextHop := readAddress! fl.next_hop })
-          | .Address r => _root_.Link.Calls.Up.report (readAddressReport! r)
-          | .Parameters p => _root_.Link.Calls.Up.parameters (readParameters! p)
-          | .Unreachable un => _root_.Link.Calls.Up.unreachable (readAddress! un.next_hop) un.silent
-        | .answer a => u = match a with
-          | .Done => _root_.Link.Calls.Up.answerDone
-          | .Reported r => _root_.Link.Calls.Up.answerReport (some (readAddressReport! r))
-          | .Unreported => _root_.Link.Calls.Up.answerReport none
-          | .Parameters p => _root_.Link.Calls.Up.answerParameters (readParameters! p)
-        | .never f => u = _root_.Link.Calls.Up.sendRefused (readSendRefusal! f))
-      (fun d o => match d with
-        | .unit _ body => o = _root_.Link.Calls.Down.frame (body.map _root_.Link.ofWire)
-        | .request _ => o = _root_.Link.Calls.Down.deviceRequest
-        | .refusal _ => False)
-      none
-      (fun _ => some _root_.Link.Calls.Below.later)
-      (fun _ => none)
-      (fun _ => none))
-
-local macro "linkApi!" : term =>
-  `(Machines.Calls.Api.mk
-      (S := arrayLink!)
-      (Q := fictionet_interface_packets.LinkCall)
-      (A := fictionet_interface_packets.LinkAnswer)
-      (fun s now q => fictionet_layer_link.Link.call memInst! s now q)
-      (fun _ _ => True))
-
-local macro "linkCfg!" address:term:max individual:term:max reachable:term:max unreachable:term:max upwardNotices:term:max deviceMtu:term:max : term =>
-  `(_root_.Link.Calls.Config.mk
-      { st := ⟨_root_.Link.Arp.hrdEthernet, ($address).val.map _root_.Link.ofWire, []⟩
-        recog := ⟨macOf! ($address), ($individual), _root_.Link.Eth.isGroup, fun _ g => g, false⟩
-        timeout := fictionet_layer_link.KEEP_MS.val
-        flushes := ⟨by simp, by simp [LinkEffect.keep_ms_eq]⟩
-        deviceMtu := ($deviceMtu) }
-      ⟨($deviceMtu), 0, 30000, ($reachable), 1000⟩
-      1
-      false
-      600
-      198
-      1000
-      false
-      (some 4)
-      (some 4)
-      (some 2)
-      (some ($upwardNotices))
-      (some 32)
-      false
-      ($unreachable)
-      true
-      true
-      ($deviceMtu)
-      true
-      true)
-
-local macro "validCfg!" config:term:max : term =>
-  `(($config).addresses.val ≤ 4 ∧ ($config).neighbours.val ≤ 8 ∧ ($config).addresses6.val ≤ 4 ∧
-    ($config).neighbours6.val ≤ 8 ∧ ($config).routers6.val ≤ 2 ∧ ($config).destinations6.val ≤ 8 ∧ ($config).owed.val ≤ 8)
-
-/-! ## Section 1: `#rfc_acceptance`-clean `local macro`s and bridge lemmas -/
-
-theorem linkTakes_macro_eq : linkTakes! = linkTakes := rfl
-
-theorem linkApi_macro_eq : linkApi! = linkApi := rfl
-
-theorem linkCfg_macro_eq (address : Std.Array U8 6#usize)
-    (individual : _root_.Link.Eth.isGroup (macOf! address) = false)
-    (reachable unreachable upwardNotices deviceMtu : Nat) :
-    linkCfg! address individual reachable unreachable upwardNotices deviceMtu =
-      linkCfg address individual reachable unreachable upwardNotices deviceMtu := rfl
-
-theorem linkReading_macro_eq : linkReading! = linkReading := by
-  unfold linkReading
-  congr 1
-  · funext _ a
-    cases a with
-    | unit _ _ | request _ | refusal _ => rfl
-    | call q =>
-      cases q with
-      | Address4 r => cases r <;> rfl
-      | Address r => cases r <;> rfl
-      | Confirm _ | Report _ | Parameters => rfl
-  · funext t u
-    cases t with
-    | record x =>
-      cases x with
-      | Packet i =>
-        cases i with
-        | Ipv4 _ c => cases c <;> rfl
-        | Ipv6 _ _ | Failure _ => rfl
-      | Address r => cases r <;> rfl
-      | Parameters _ | Unreachable _ => rfl
-    | answer a => cases a <;> rfl
-    | never _ => rfl
-
-/-- When `config` exceeds the fixed `Arrays` arena capacities, `Link.new` returns `ok none`. -/
-theorem new_refines_none (config : memory.Config) (arenas : ArrayArenas)
-    (address : Std.Array U8 6#usize) (sources : Sources)
-    (deviceMtu : U32)
-    (hbad : ¬ validCfg! config) :
-    fictionet_layer_link.Link.new Mem config arenas .Ethernet address sources deviceMtu = ok none := by
-  have halo : ∀ x : Usize, ∃ y, memory.at_least_one x = ok y ∧
-      (x.val = 0 → y.val = 1) ∧ (x.val ≠ 0 → y = x) := by
-    intro x
-    unfold memory.at_least_one
-    split
-    · rename_i h
-      exact ⟨1#usize, rfl, fun _ => rfl, fun hne => absurd (by rw [h]; rfl) hne⟩
-    · rename_i h
-      exact ⟨x, rfl, fun h0 => absurd (UScalar.eq_of_val_eq h0) h, fun _ => rfl⟩
-  have halt : ∀ x : Usize, ∃ y, memory.at_least_two x = ok y ∧
-      (x.val < 2 → y.val = 2) ∧ (2 ≤ x.val → y = x) := by
-    intro x
-    unfold memory.at_least_two
-    split
-    · rename_i h
-      have hlt : x.val < 2 := by scalar_tac
-      exact ⟨2#usize, rfl, fun _ => rfl, fun hge => by omega⟩
-    · rename_i h
-      have hge : 2 ≤ x.val := by
-        have : ¬ (x.val < 2) := fun hc => h (by scalar_tac)
-        omega
-      exact ⟨x, rfl, fun hlt => by omega, fun _ => rfl⟩
-  obtain ⟨n1, hn1, hn1_0, hn1_ne⟩ := halo config.neighbours
-  obtain ⟨n2, hn2, hn2_0, hn2_ne⟩ := halo config.neighbours6
-  obtain ⟨n3, hn3, hn3_lt, hn3_ge⟩ := halt config.routers6
-  obtain ⟨n4, hn4, hn4_0, hn4_ne⟩ := halo config.owed
-  let upPlaces := core.num.Usize.saturating_add (core.num.Usize.saturating_add config.upward_notices n1) n2
-  have hupPlaces : memory.owed_up_places config.upward_notices n1 n2 = ok upPlaces := by
-    unfold memory.owed_up_places; simp [lift, Std.bind_ok]; rfl
-  have hlay : memory.layout config =
-      ok ⟨config.addresses, n1, config.addresses6, n2, n3, config.destinations6, n4,
-        config.upward_notices, upPlaces⟩ := by
-    unfold memory.layout
-    simp only [hn1, hn2, hn3, hn4, hupPlaces, Std.bind_ok]
-  have hge : ∀ (x y : Usize) (b : Nat), (x.val = 0 → y.val = 1) → (x.val ≠ 0 → y = x) →
-      1 ≤ b → (y.val ≤ b ↔ x.val ≤ b) := by
-    intro x y b h0 hne hb
-    by_cases hx : x.val = 0
-    · rw [h0 hx, hx]; omega
-    · rw [hne hx]
-  have hge2 : n3.val ≤ 2 → config.routers6.val ≤ 2 := by
-    intro hle
-    by_cases hx : config.routers6.val < 2
-    · omega
-    · rw [hn3_ge (by omega)] at hle; exact hle
-  have hbad_l : ¬ (config.addresses.val ≤ 4 ∧ n1.val ≤ 8 ∧ config.addresses6.val ≤ 4 ∧
-      n2.val ≤ 8 ∧ n3.val ≤ 2 ∧ config.destinations6.val ≤ 8 ∧ n4.val ≤ 8) := by
-    intro h
-    apply hbad
-    exact ⟨h.1, (hge _ _ 8 hn1_0 hn1_ne (by omega)).mp h.2.1, h.2.2.1,
-      (hge _ _ 8 hn2_0 hn2_ne (by omega)).mp h.2.2.2.1,
-      hge2 h.2.2.2.2.1,
-      h.2.2.2.2.2.1,
-      (hge _ _ 8 hn4_0 hn4_ne (by omega)).mp h.2.2.2.2.2.2⟩
-  have hfit_false : memory.Arenas.fit Mem arenas
-      ⟨config.addresses, n1, config.addresses6, n2, n3, config.destinations6, n4,
-        config.upward_notices, upPlaces⟩ = ok false := by
-    unfold memory.Arenas.fit
-    simp only [
-      array_as_ref_eq, Std.bind_ok]
-    by_cases h1 : 4 < config.addresses.val
-    · simp [h1]
-    · by_cases h2 : 8 < n1.val
-      · simp [h1, h2]
-      · by_cases h3 : 4 < config.addresses6.val
-        · simp [h1, h2, h3]
-        · by_cases h4 : 8 < n2.val
-          · simp [h1, h2, h3, h4]
-          · by_cases h5 : 2 < n3.val
-            · simp [h1, h2, h3, h4, h5]
-            · by_cases h5' : 8 < config.destinations6.val
-              · simp [h1, h2, h3, h4, h5, h5']
-              · have h6 : ¬ n4.val ≤ 8 := fun hle =>
-                  hbad_l ⟨by omega, by omega, by omega, by omega, by omega, by omega, hle⟩
-                simp [h1, h2, h3, h4, h5, h5', h6]
-  exact (LinkEffect.link_new_effect Mem config arenas .Ethernet address sources deviceMtu none).mpr
-    (.unfit hlay hfit_false)
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 /-! ## Section 2: Core `Runs`, `Kept`, `Clock`, `CleanAt`, `TopExtra`, and `TopRel` lemmas -/
 
@@ -485,7 +198,7 @@ theorem runs_clock_eq_latest {c : _root_.Link.Calls.Config}
       omega
 
 /-- Under `Runs` and `StateInv`, `(rfc c).clock l now = max s.now.val (min now.val (U64.max - 1))`. -/
-theorem clock_eq_max {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem clock_eq_max {c : _root_.Link.Calls.Config} {s : lm.State}
     {l : List _root_.Link.Calls.Ev} {q : _root_.Link.Calls.State}
     (hrun : Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q)
@@ -541,7 +254,7 @@ theorem kept_extend {c : _root_.Link.Calls.Config}
         exact forall₂_append hkept.down hd }
 
 /-- Body of `TopRel` for a concrete model state `q`. -/
-structure TopRelBody (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _root_.Link.Calls.Ev)
+structure TopRelBody (c : _root_.Link.Calls.Config) (s : lm.State) (l : List _root_.Link.Calls.Ev)
     (h : LinkCrossed)
     (q : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
@@ -560,11 +273,11 @@ structure TopRelBody (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _r
   after (`QuietNext`). -/
   quiet_next : QuietNext c s q
 
-/-- The concrete `Rel` predicate used to prove `MeetsRfc` for `ArrayLink`.
+/-- The concrete `Rel` predicate used to prove `MeetsRfc` for `lm.State`.
 Includes `SolicitAtInv s` and `∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout`
 so that untimed `header` `.Never .LocalNetwork` holds at every `now : U64` without emitting
 timed flushes. -/
-def TopRel (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _root_.Link.Calls.Ev)
+def TopRel (c : _root_.Link.Calls.Config) (s : lm.State) (l : List _root_.Link.Calls.Ev)
     (h : LinkCrossed) : Prop :=
   ∃ q : _root_.Link.Calls.State, TopRelBody c s l h q
 
@@ -576,7 +289,7 @@ theorem overdue_with_missedDeadline (c : _root_.Link.Calls.Config) (n : _root_.L
 
 /-- For recoverability, a solicitation waiting for an address test is not
 overdue. A call may separately use `CleanAt` after refreshing those timers. -/
-theorem onTime_of_cleanAt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem onTime_of_cleanAt {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {l es : List _root_.Link.Calls.Ev} {q q' : _root_.Link.Calls.State} {t t' : Nat}
     (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q)
@@ -590,7 +303,7 @@ theorem onTime_of_cleanAt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
 
 /-- Any `StateInv` state at `s'.now ≤ t` with `missedDeadline = false` and `¬ Overdue c t`
 automatically has `dropped = []`, hence satisfies `SettledAt c s' q' t`. -/
-theorem settledAt_of_not_overdue {c : _root_.Link.Calls.Config} {s' : ArrayLink}
+theorem settledAt_of_not_overdue {c : _root_.Link.Calls.Config} {s' : lm.State}
     {q' : _root_.Link.Calls.State} {t : Nat}
     (inv' : StateInv c s' q') (hle : s'.now.val ≤ t)
     (hnm' : q'.nd.missedDeadline = false) (hnod' : ¬ q'.nd.Overdue c t) :
@@ -616,7 +329,7 @@ theorem settledAt_of_not_overdue {c : _root_.Link.Calls.Config} {s' : ArrayLink}
   exact ⟨hnm', hnod', live, hperm, hlive⟩
 
 /-- The same inside a call, where nothing is late. -/
-theorem cleanAt_of_not_overdue {c : _root_.Link.Calls.Config} {s' : ArrayLink}
+theorem cleanAt_of_not_overdue {c : _root_.Link.Calls.Config} {s' : lm.State}
     {q' : _root_.Link.Calls.State} {t : Nat}
     (inv' : StateInv c s' q') (hle : s'.now.val ≤ t)
     (hnm' : q'.nd.missedDeadline = false) (hnod' : ¬ Late c q'.nd t) :
@@ -624,7 +337,7 @@ theorem cleanAt_of_not_overdue {c : _root_.Link.Calls.Config} {s' : ArrayLink}
   ⟨hnm', hnod', (settledAt_of_not_overdue inv' hle hnm' fun over => hnod' (.of_overdue over)).2.2⟩
 
 /-- `CleanAt` is preserved by advancing the clock from `s.now` to `now'` when `t = now'.val`. -/
-theorem cleanAt_tick {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem cleanAt_tick {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} {now' : U64}
     (inv : StateInv c s q) (hle : s.now.val ≤ now'.val)
     (hclean : CleanAt c s q now'.val) :
@@ -637,7 +350,7 @@ theorem cleanAt_tick {c : _root_.Link.Calls.Config} {s : ArrayLink}
 
 /-- `CleanAt` is preserved by any state update that leaves `q.nd` (except `missedDeadline`),
 `s.owed`, `s.owed_start`, `s.owed_len`, `s.address` unchanged and sets `q'.arp.clock ≥ q.arp.clock`. -/
-theorem cleanAt_of_nd_eq {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem cleanAt_of_nd_eq {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q q' : _root_.Link.Calls.State} {t : Nat}
     (hclean : CleanAt c s q t)
     (hclk : q.arp.clock ≤ q'.arp.clock)
@@ -688,7 +401,7 @@ theorem nd_with_missed_false {n : _root_.Link.Calls.NdState} (h : n.missedDeadli
 /-- Any single frame-emission step (`below = []`, `above = []`, `up = []`, `down = [.frame w]`,
 `time = some t`) preserves `CleanAt` at `t` when `StateInv c s' q'` holds. -/
 theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
-    {s s' : ArrayLink} {q q' : _root_.Link.Calls.State} {ev : _root_.Link.Calls.Ev}
+    {s s' : lm.State} {q q' : _root_.Link.Calls.State} {ev : _root_.Link.Calls.Ev}
     {w : _root_.Link.Bytes} {t : Nat}
     (hstep : _root_.Link.Calls.Step c q ev q')
     (hb : (_root_.Link.Calls.rfc c).below ev = [])
@@ -843,7 +556,7 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
   exact cleanAt_of_not_overdue inv' (le_of_eq hs'_now) hclean_nd.1 hclean_nd.2
 
 /-- Under `StateInv c s q`, `(q.nd.own.map (·.address)).Nodup`. -/
-theorem own_nodup_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem own_nodup_of_stateInv {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
     (q.nd.own.map (·.address)).Nodup := by
   rw [inv.own_eq]
@@ -890,7 +603,7 @@ def OwedNsMatchesCache (n : _root_.Link.Calls.NdState) : Prop :=
       ((act = .multicastNs ∧ en.reach = .incomplete) ∨
        (act = .unicastNs ∧ en.reach = .probe))
 
-theorem owedNsMatchesCache_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem owedNsMatchesCache_of_stateInv {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
     OwedNsMatchesCache q.nd := by
   intro x act hmem
@@ -911,7 +624,6 @@ theorem owedNsMatchesCache_of_stateInv {c : _root_.Link.Calls.Config} {s : Array
     have hcache_n : q.nd.cache (ip6Of n.address) = some (readEntry n.entry) := by
       rw [inv.cache_eq]
       obtain ⟨i, hi, hn_eq⟩ := List.getElem_of_mem hn_mem
-      have h8 : s.nd.cache.val.length = 8 := s.nd.cache.property
       have hsplit : s.nd.cache.val = s.nd.cache.val.take i ++ n :: s.nd.cache.val.drop (i + 1) := by
         rw [← hn_eq, ← List.drop_eq_getElem_cons hi, List.take_append_drop]
       have hnone : (s.nd.cache.val.take i).find?

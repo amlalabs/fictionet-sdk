@@ -19,15 +19,17 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 variable {c₀ : _root_.Link.Calls.Config} {pre l : List LinkConfigEv} {e : LinkConfigEv} {cs : LinkConfigState}
   {t t₀ : Nat}
 
 /-- The actual newly built link has no previous request time in any slot. -/
 theorem new_no_arp_request (config : fictionet_layer_link.memory.Config)
-    (arenas : LinkLayerState.ArrayArenas) (medium : fictionet_layer_link.Medium)
+    (arenas : lm.Arenas) (medium : fictionet_layer_link.Medium)
     (address : Array U8 6#usize) (sources : fictionet_layer_link.Sources) (mtu : U32)
-    (link : LinkLayerState.ArrayLink)
-    (run : fictionet_layer_link.Link.new LinkLayerState.Mem config arenas medium address sources mtu =
+    (link : lm.State)
+    (run : fictionet_layer_link.Link.new lm.mem config arenas medium address sources mtu =
       Aeneas.Std.Result.ok (some link)) :
     ∀ row ∈ link.neighbours.val, row.asked = .Never := by
   intro row member
@@ -320,7 +322,7 @@ private theorem runs_ticks {start : List LinkConfigEv} (ticks : OnlyTicks start)
     exact ⟨t', rfl⟩
 
 /-- The native link starts with a vacuously supported ARP record. -/
-theorem LinkArpTableHeld.of_only_ticks {s : LinkLayerState.ArrayLink} {start : List LinkConfigEv}
+theorem LinkArpTableHeld.of_only_ticks {s : lm.State} {start : List LinkConfigEv}
     (ticks : OnlyTicks start) (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) start cs) :
     LinkArpTableHeld c₀ s start := by
   refine ⟨cs, runs, ?_⟩
@@ -373,7 +375,7 @@ theorem linkConfigRuns_onlyTime_arp {start : List LinkConfigEv} {ticks : List _r
 
 /-- Advancing the recorded clock without a call leaves each native request timestamp
 in the same reached ARP log. -/
-theorem LinkArpRequestsRecorded.after_time {s s' : LinkLayerState.ArrayLink}
+theorem LinkArpRequestsRecorded.after_time {s s' : lm.State}
     {start : List LinkConfigEv} {ticks : List _root_.Link.Calls.Ev} {time : Nat}
     (recorded : LinkArpRequestsRecorded c₀ s start)
     (rows : s'.neighbours.val = s.neighbours.val) (timeOnly : LinkLayerState.OnlyTime time ticks)
@@ -405,7 +407,7 @@ theorem linkConfigRuns_broadcasts_requests {start : List LinkConfigEv} {broadcas
       state := filterBroadcastArp (LinkDriven.withBroadcasts c₀ broadcasts) prior.state } := step
   exact ⟨prior, earlier, by rw [returned]; rfl⟩
 
-private theorem LinkArpTableHeld.after_unchanged_setting {before after : LinkLayerState.ArrayLink}
+private theorem LinkArpTableHeld.after_unchanged_setting {before after : lm.State}
     {start : List LinkConfigEv} {event : LinkConfigEv} (held : LinkArpTableHeld c₀ before start)
     (rows : after.neighbours = before.neighbours) (clock : after.now = before.now)
     (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ [event]) cs)
@@ -416,7 +418,7 @@ private theorem LinkArpTableHeld.after_unchanged_setting {before after : LinkLay
   rw [same step] at member
   simpa only [LinkLayerState.ArpEntryHasRow, rows, clock] using held.read prefixRun entry member
 
-private theorem LinkArpRequestsRecorded.after_unchanged_setting {before after : LinkLayerState.ArrayLink}
+private theorem LinkArpRequestsRecorded.after_unchanged_setting {before after : lm.State}
     {start : List LinkConfigEv} {event : LinkConfigEv} (held : LinkArpRequestsRecorded c₀ before start)
     (rows : after.neighbours = before.neighbours)
     (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ [event]) cs)
@@ -429,7 +431,7 @@ private theorem LinkArpRequestsRecorded.after_unchanged_setting {before after : 
   exact recorded row member stamp asked
 
 /-- Installing or withdrawing an IPv4 address keeps the row's recorded request. -/
-theorem LinkArpRequestsRecorded.after_address4 {before after : LinkLayerState.ArrayLink}
+theorem LinkArpRequestsRecorded.after_address4 {before after : lm.State}
     {start : List LinkConfigEv} {asked : StackBoundary.Address4Request}
     (held : LinkArpRequestsRecorded c₀ before start) (rows : after.neighbours = before.neighbours)
     (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ [.directAddress4 asked]) cs) :
@@ -446,7 +448,7 @@ theorem LinkArpRequestsRecorded.after_address4 {before after : LinkLayerState.Ar
     rw [actual]
 
 /-- The IPv6 address setter keeps the IPv4 rows' recorded request times. -/
-theorem LinkArpRequestsRecorded.after_request6 {before after : LinkLayerState.ArrayLink}
+theorem LinkArpRequestsRecorded.after_request6 {before after : lm.State}
     {start : List LinkConfigEv} {time : Nat} {asked : StackBoundary.AddressRequest}
     {own : List _root_.Link.Nd.Host.OwnAddress} {reports : List StackBoundary.AddressReport}
     (held : LinkArpRequestsRecorded c₀ before start) (rows : after.neighbours = before.neighbours)
@@ -457,7 +459,7 @@ theorem LinkArpRequestsRecorded.after_request6 {before after : LinkLayerState.Ar
   rcases branches with ⟨_, _, _, returned⟩ | ⟨_, _, _, _, _, returned⟩ <;> rw [returned] <;> rfl
 
 /-- The IPv4 address setter keeps the already recorded neighbour pairs. -/
-theorem LinkArpTableHeld.after_address4 {before after : LinkLayerState.ArrayLink}
+theorem LinkArpTableHeld.after_address4 {before after : lm.State}
     {start : List LinkConfigEv} {asked : StackBoundary.Address4Request}
     (held : LinkArpTableHeld c₀ before start) (rows : after.neighbours = before.neighbours)
     (clock : after.now = before.now)
@@ -475,7 +477,7 @@ theorem LinkArpTableHeld.after_address4 {before after : LinkLayerState.ArrayLink
     rw [actual]
 
 /-- The IPv6 address setter keeps the already recorded IPv4 neighbour pairs. -/
-theorem LinkArpTableHeld.after_request6 {before after : LinkLayerState.ArrayLink}
+theorem LinkArpTableHeld.after_request6 {before after : lm.State}
     {start : List LinkConfigEv} {time : Nat} {asked : StackBoundary.AddressRequest}
     {own : List _root_.Link.Nd.Host.OwnAddress} {reports : List StackBoundary.AddressReport}
     (held : LinkArpTableHeld c₀ before start) (rows : after.neighbours = before.neighbours)
@@ -498,7 +500,7 @@ theorem linkConfigRuns_taught_requests {start : List LinkConfigEv}
 
 /-- Moving the recorded clock to the actual reached time preserves the live-row converse. -/
 theorem LinkArpTableHeld.after_time
-    {before after : LinkLayerState.ArrayLink} {start : List LinkConfigEv}
+    {before after : lm.State} {start : List LinkConfigEv}
     {ticks : List _root_.Link.Calls.Ev} {old : LinkConfigState}
     (held : LinkArpTableHeld c₀ before start)
     (priorRun : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) start old)

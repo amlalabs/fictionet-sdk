@@ -16,12 +16,14 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- With no address assigned and none tested, every owed solicitation is due after the link's time. -/
-theorem nsDue_of_native {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem nsDue_of_native {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (hnoa : ¬ ∃ a, q.nd.assigned a = true)
     (settled : LinkLayerNdBridge.Settled s)
-    (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < 32) (sends : ¬ q.nd.AwaitsTest) :
+    (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < s.owed_up.val.length) (sends : ¬ q.nd.AwaitsTest) :
     ∀ p ∈ q.nd.owedNs, s.now.val < LinkLayerProgress.nsDue q.nd p.1 := by
   rintro ⟨a, act⟩ hmem
   have hret_eq : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [inv.vars_eq]

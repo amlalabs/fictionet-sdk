@@ -33,7 +33,7 @@ import LinkLayer.Lemmas.WakeProgress.Rank
 import LinkLayer.Lemmas.WakeProgress.Timers
 import LinkLayer.Lemmas.Progress.NdBuild
 
-/-! # Progress rank, quiet non-overdue, and wake-step progress for `Link<Arrays>`
+/-! # Progress rank, quiet non-overdue, and wake-step progress for a host's link
 
 This file: `prune_owed_rank_post`, `prune_owed_rank_le`, `prepare_preserves_resolution_capacity`, `call_preserves_resolution_capacity`, `pull_preserves_resolution_capacity`, and more. -/
 
@@ -45,8 +45,10 @@ set_option autoImplicit false
 
 namespace LinkLayerWakeProgress
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The rank after `discovery.Link.prune_owed`, and what else it keeps. -/
-structure PruneOwedRankPost (s s' : ArrayLink) : Prop where
+structure PruneOwedRankPost (s s' : lm.State) : Prop where
   now : s'.now = s.now
   addresses_len : s'.addresses_len = s.addresses_len
   neighbours : s'.neighbours = s.neighbours
@@ -65,14 +67,14 @@ structure PruneOwedRankPost (s s' : ArrayLink) : Prop where
     s'.nd.last_rs = s.nd.last_rs
   settled : Settled s'
 
-theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} {s' : ArrayLink}
+theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : lm.State}
+    {q : _root_.Link.Calls.State} {s' : lm.State}
     (inv : StateInv c s q)
-    (hpr : discovery.Link.prune_owed Mem s s.now = ok s') :
+    (hpr : discovery.Link.prune_owed lm.mem s s.now = ok s') :
     PruneOwedRankPost s s' := by
   -- Stage 0: optional `timers`
   have hst0 : ∃ s1 q1,
-      (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok s1 ∧
+      (if s.now ≥ s.due then discovery.Link.timers lm.mem s s.now else ok s) = ok s1 ∧
       s1.now = s.now ∧
       s1.addresses_len = s.addresses_len ∧ s1.neighbours = s.neighbours ∧
       s1.keep_ms = s.keep_ms ∧ s1.arp_due = s.arp_due ∧
@@ -117,7 +119,7 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
   obtain ⟨hs2_eq, hcore2_le, hwake2_le⟩ := expire_anycast_owed_rank_post s1 hinv1.owed_start_lt hinv1.owed_len_le hexp
   have hs2_now : s2.now = s1.now := by rw [hs2_eq]
   have hs2_nd : s2.nd = s1.nd := by rw [hs2_eq]
-  have hpr_exec : discovery.Link.prune_owed Mem s s.now = ok s2 := by
+  have hpr_exec : discovery.Link.prune_owed lm.mem s s.now = ok s2 := by
     rw [LinkEffect.prune_owed_eq]
     rw [hs1_exec, Std.bind_ok, ← hnow1, hexp]
   rw [hpr_exec, ok.injEq] at hpr
@@ -139,16 +141,16 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         wake_rank_le := Nat.le_trans hwake2_le hrk1,
         solicit_at_inv := hsol_all,
         same_rank_fields := ?_,
-        settled := settled1.of_nd hs2_nd hs2_now (by rw [hu4_eq]) }
+        settled := settled1.of_nd hs2_nd hs2_now (by rw [hu4_eq]) (by rw [hs2_eq]) }
   intro hwk_eq
   rw [hs2_nd]
   exact hs1_eq_wk (by omega)
 
 /-- `discovery.Link.prune_owed` never increases `wakeRank`. -/
-theorem prune_owed_rank_le {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} {s' : ArrayLink}
+theorem prune_owed_rank_le {c : _root_.Link.Calls.Config} {s : lm.State}
+    {q : _root_.Link.Calls.State} {s' : lm.State}
     (inv : StateInv c s q)
-    (hpr : discovery.Link.prune_owed Mem s s.now = ok s') :
+    (hpr : discovery.Link.prune_owed lm.mem s s.now = ok s') :
     wakeRank s' ≤ wakeRank s :=
   (prune_owed_rank_post inv hpr).wake_rank_le
 
@@ -158,7 +160,7 @@ export LinkLayerNdCore (arp_scan_keeps_upper_queue owed_up_zero_of_pull_nothing 
 
 /-- Unclamped quietness implies that no deadline has passed at `s.now.val + 1`, at EVERY `s.now : U64`
 (even when `s.now ≥ U64.max - 1` and `activeAt` clamps). -/
-theorem timers_ahead_of_raw_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem timers_ahead_of_raw_quiet {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (quiet : LinkLayerNdCore.RowsQuiet s) :
     ¬ TimerPassed c q.nd (s.now.val + 1) := by

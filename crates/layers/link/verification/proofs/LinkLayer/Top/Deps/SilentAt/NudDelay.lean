@@ -1,4 +1,4 @@
-import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Deps.Clock
 
 /-! # `silentAt_step_preserves_not_overdue`: DelayTimeout on a DELAY entry -/
 

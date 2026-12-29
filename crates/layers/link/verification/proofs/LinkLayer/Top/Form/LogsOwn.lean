@@ -21,6 +21,8 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- What crossed is read into the rules' inputs and outputs. -/
 local notation "LinkReading" => Reading _root_.Link.Calls.Below _root_.Link.Calls.Up _root_.Link.Calls.Above
   _root_.Link.Calls.Down (Took (fictionet_interface_frames.Wire (Slice U8)) fictionet_interface_datagrams.SendRefusal)
@@ -31,22 +33,22 @@ local notation "LinkReading" => Reading _root_.Link.Calls.Below _root_.Link.Call
 
 /-- The clauses of `MeetsRfc` for `Rel`, each with what the call logs. -/
 structure LogsOwn (c₀ : _root_.Link.Calls.Config) (rd : LinkReading)
-    (Rel : ArrayLink → List LinkConfigEv → LinkCrossed → Prop) : Prop where
+    (Rel : lm.State → List LinkConfigEv → LinkCrossed → Prop) : Prop where
   kept : ∀ {s l h}, Rel s l h → Kept (linkConfigRfc c₀) rd l h
   arrive : ∀ {s l h} (now : U64) (b : fictionet_interface_frames.Wire (Slice U8)), Rel s l h →
     b.bytes.length ≤ s.receive_limit.val →
-    ∃ a s', linkTakes.arrive s now b = ok (a, s') ∧ Hands (fun _ _ => True) b a ∧
+    ∃ a s', lm.takes.arrive s now b = ok (a, s') ∧ Hands (fun _ _ => True) b a ∧
       ((∃ es, (a ≠ .Held → Rel s' (l ++ es) (h ++ .below b :: answer a)) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
         OnTime (linkConfigRfc c₀) l es ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
-        (∀ x, a = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
+        (∀ x, a = .Up x → ∀ why, True → ∃ s'' es', lm.takes.refused s' now why = ok s'' ∧
           Rel s'' (l ++ es ++ es') (h ++ .below b :: answer a ++ [.above (.refusal why)]) ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
           OnTime (linkConfigRfc c₀) (l ++ es) es' ((linkConfigRfc c₀).clock (l ++ es) now)
             ((linkConfigRfc c₀).clock (l ++ es) now) ∧
           ∀ e ∈ es', ¬ e.IsSetting) ∧
         ∀ e ∈ es, ¬ e.IsSetting) ∨
-       (a = .Done ∧ (OwesPrepare linkTakes s now ∨ HeldBack linkTakes s now) ∧
+       (a = .Done ∧ (OwesPrepare lm.takes s now ∨ HeldBack lm.takes s now) ∧
         (linkConfigRfc c₀).controlOnly l (rd.below (downs h) (.record b)) ∧
         ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
@@ -60,10 +62,10 @@ structure LogsOwn (c₀ : _root_.Link.Calls.Config) (rd : LinkReading)
       (∀ e ∈ es, ∃ ev, e = LinkConfigEv.normal ev) ∧
       ∀ e ∈ es, e.IsSetting → e.IsCall q
   pull : ∀ {s l h} (now : U64), Rel s l h →
-    ∃ p s' es, linkTakes.pull s now = ok (p, s') ∧ Rel s' (l ++ es) (h ++ pulled p) ∧
+    ∃ p s' es, lm.takes.pull s now = ok (p, s') ∧ Rel s' (l ++ es) (h ++ pulled p) ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
       OnTime (linkConfigRfc c₀) l es ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
-      (∀ x, p = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
+      (∀ x, p = .Up x → ∀ why, True → ∃ s'' es', lm.takes.refused s' now why = ok s'' ∧
         Rel s'' (l ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
         OnTime (linkConfigRfc c₀) (l ++ es) es' ((linkConfigRfc c₀).clock (l ++ es) now)
@@ -72,31 +74,31 @@ structure LogsOwn (c₀ : _root_.Link.Calls.Config) (rd : LinkReading)
       ∀ e ∈ es, ¬ e.IsSetting
   header : ∀ {s l h} (rq : fictionet_interface_packets.Frame U32), Rel s l h → AnswersHeader c₀ Rel s l h rq
   want : ∀ {s l h} (now : U64) (rq : fictionet_interface_packets.Frame U32), Rel s l h →
-    ∃ s' es, linkLayer.want s now rq = ok s' ∧ Rel s' (l ++ es) h ∧
+    ∃ s' es, lm.layer.want s now rq = ok s' ∧ Rel s' (l ++ es) h ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
       OnTime (linkConfigRfc c₀) l es ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
       ∀ e ∈ es, ¬ e.IsSetting
   prepare : ∀ {s l h} (now : U64), Rel s l h →
-    ∃ o s' es, linkLayer.prepare s now = ok (o, s') ∧ Rel s' (l ++ es) h ∧
+    ∃ o s' es, lm.layer.prepare s now = ok (o, s') ∧ Rel s' (l ++ es) h ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
       (∀ hd, o = some hd →
         hd.len.val ≤ max 60 (14 + c₀.station.deviceMtu) ∧ hd.len.val ≤ max 60 (14 + c₀.station.deviceMtu) ∧
         OnTime (linkConfigRfc c₀) l es ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
         (∀ out : Slice U8, out.length = hd.len.val →
-          ∃ s'' out' es', linkLayer.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
+          ∃ s'' out' es', lm.layer.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
             Rel s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
             (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
             OnTime (linkConfigRfc c₀) (l ++ es) es' ((linkConfigRfc c₀).clock (l ++ es) now)
               ((linkConfigRfc c₀).clock (l ++ es) now) ∧
             ∀ e ∈ es', ¬ e.IsSetting) ∧
         (∀ f : fictionet_interface_datagrams.SendRefusal,
-          ∃ s'' es', linkLayer.unsent s' now f = ok s'' ∧
+          ∃ s'' es', lm.layer.unsent s' now f = ok s'' ∧
             Rel s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
             (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
             OnTime (linkConfigRfc c₀) (l ++ es) es' ((linkConfigRfc c₀).clock (l ++ es) now)
               ((linkConfigRfc c₀).clock (l ++ es) now) ∧
             ∀ e ∈ es', ¬ e.IsSetting) ∧
-        (∃ s'' es', linkLayer.deferred s' now = ok s'' ∧
+        (∃ s'' es', lm.layer.deferred s' now = ok s'' ∧
           DeferredThen (linkConfigRfc c₀) rd Rel s'' (l ++ es) es' h hd.requested now ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
           OnTime (linkConfigRfc c₀) (l ++ es) es' ((linkConfigRfc c₀).clock (l ++ es) now)
@@ -104,40 +106,40 @@ structure LogsOwn (c₀ : _root_.Link.Calls.Config) (rd : LinkReading)
           ∀ e ∈ es', ¬ e.IsSetting)) ∧
       (o = none →
         OnTime (linkConfigRfc c₀) l es ((linkConfigRfc c₀).clock l now + 1) ((linkConfigRfc c₀).clock l now) ∧
-        ((∃ s'', linkTakes.pull s' now = ok (.Nothing, s'')) →
-          (∀ w : U64, linkLayer.wake s' = ok w → (linkConfigRfc c₀).clock l now < w.val →
+        ((∃ s'', lm.takes.pull s' now = ok (.Nothing, s'')) →
+          (∀ w : U64, lm.layer.wake s' = ok w → (linkConfigRfc c₀).clock l now < w.val →
             ¬ (linkConfigRfc c₀).Due (l ++ es) ((linkConfigRfc c₀).clock l now)) ∧
-          ∀ w : U64, linkLayer.wake s' = ok w → w.val = U64.max →
+          ∀ w : U64, lm.layer.wake s' = ok w → w.val = U64.max →
             (linkConfigRfc c₀).Recoverable (l ++ es) ((linkConfigRfc c₀).latest (l ++ es)) →
             (linkConfigRfc c₀).Finished (l ++ es))) ∧
       ∀ e ∈ es, ¬ e.IsSetting
-  unblocked : ∀ {s l h}, Rel s l h → ∃ s', linkLayer.unblocked s = ok s' ∧ Rel s' l h
-  wake : ∀ {s l h}, Rel s l h → ∃ w : U64, linkLayer.wake s = ok w ∧
+  unblocked : ∀ {s l h}, Rel s l h → ∃ s', lm.layer.unblocked s = ok s' ∧ Rel s' l h
+  wake : ∀ {s l h}, Rel s l h → ∃ w : U64, lm.layer.wake s = ok w ∧
     ((linkConfigRfc c₀).Recoverable l ((linkConfigRfc c₀).latest l) →
       ∀ t, ¬ (linkConfigRfc c₀).Recoverable l t → w.val ≠ U64.max ∧ w.val < t)
-  progress : ∃ (rank burst : ArrayLink → Nat),
-    (∀ {s l h} (now : U64) s', Rel s l h → linkTakes.pull s now = ok (.Taken, s') → rank s' < rank s) ∧
-    (∀ {s l h} (now : U64) s', Rel s l h → linkTakes.pull s now = ok (.Nothing, s') → rank s' ≤ rank s) ∧
-    (∀ {s l h} (now : U64) s', Rel s l h → linkLayer.prepare s now = ok (none, s') → rank s' ≤ rank s) ∧
-    (∀ {s l h} (now : U64) s' s'' (w : U64), Rel s l h → linkLayer.prepare s now = ok (none, s') →
-      linkTakes.pull s' now = ok (.Nothing, s'') → linkLayer.wake s' = ok w → w.val ≠ U64.max →
+  progress : ∃ (rank burst : lm.State → Nat),
+    (∀ {s l h} (now : U64) s', Rel s l h → lm.takes.pull s now = ok (.Taken, s') → rank s' < rank s) ∧
+    (∀ {s l h} (now : U64) s', Rel s l h → lm.takes.pull s now = ok (.Nothing, s') → rank s' ≤ rank s) ∧
+    (∀ {s l h} (now : U64) s', Rel s l h → lm.layer.prepare s now = ok (none, s') → rank s' ≤ rank s) ∧
+    (∀ {s l h} (now : U64) s' s'' (w : U64), Rel s l h → lm.layer.prepare s now = ok (none, s') →
+      lm.takes.pull s' now = ok (.Nothing, s'') → lm.layer.wake s' = ok w → w.val ≠ U64.max →
       (linkConfigRfc c₀).clock l now < U64.max / 2 →
       (linkConfigRfc c₀).clock l now < w.val ∧
-        ∃ o'' s3, linkLayer.prepare s' w = ok (o'', s3) ∧
-          (o''.isSome = true ∨ (∃ x s4, linkTakes.pull s3 w = ok (.Up x, s4)) ∨
-            (∃ w'' s4, linkLayer.wake s3 = ok w'' ∧ w''.val = U64.max ∧ linkTakes.pull s3 w = ok (.Nothing, s4)) ∨
+        ∃ o'' s3, lm.layer.prepare s' w = ok (o'', s3) ∧
+          (o''.isSome = true ∨ (∃ x s4, lm.takes.pull s3 w = ok (.Up x, s4)) ∨
+            (∃ w'' s4, lm.layer.wake s3 = ok w'' ∧ w''.val = U64.max ∧ lm.takes.pull s3 w = ok (.Nothing, s4)) ∨
             rank s3 < rank s')) ∧
-    (∀ {s l h} (now : U64) hd s' out s'' out', Rel s l h → linkLayer.prepare s now = ok (some hd, s') →
-      out.length = hd.len.val → linkLayer.emit s' now out = ok (s'', out') → burst s'' < burst s) ∧
-    (∀ {s l h} (now : U64) hd s' f s'', Rel s l h → linkLayer.prepare s now = ok (some hd, s') →
-      linkLayer.unsent s' now f = ok s'' → burst s'' < burst s)
+    (∀ {s l h} (now : U64) hd s' out s'' out', Rel s l h → lm.layer.prepare s now = ok (some hd, s') →
+      out.length = hd.len.val → lm.layer.emit s' now out = ok (s'', out') → burst s'' < burst s) ∧
+    (∀ {s l h} (now : U64) hd s' f s'', Rel s l h → lm.layer.prepare s now = ok (some hd, s') →
+      lm.layer.unsent s' now f = ok s'' → burst s'' < burst s)
 
-variable {c₀ : _root_.Link.Calls.Config} {rd : LinkReading} {Rel : ArrayLink → List LinkConfigEv → LinkCrossed → Prop}
+variable {c₀ : _root_.Link.Calls.Config} {rd : LinkReading} {Rel : lm.State → List LinkConfigEv → LinkCrossed → Prop}
 
 /-- The rules met on `Rel` and a fact `P` of the log that events of the link's own form keep. -/
 theorem LogsOwn.meets_with (logs : LogsOwn c₀ rd Rel) {P : List LinkConfigEv → Prop}
     (grow : ∀ {l es}, P l → (∀ e ∈ es, ∃ ev, e = LinkConfigEv.normal ev) → P (l ++ es)) (limit : Usize) :
-    MeetsRfc linkTakes linkApi (linkConfigRfc c₀) rd (max 60 (14 + c₀.station.deviceMtu))
+    MeetsRfc lm.takes linkApi (linkConfigRfc c₀) rd (max 60 (14 + c₀.station.deviceMtu))
       (fun _ _ => True) (fun _ _ => True) (AtLimit limit fun s l h => Rel s l h ∧ P l)
       _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c₀.station.deviceMtu))
       (arrivalEvidence := some fun frame => frame.bytes.length ≤ limit.val) := by
@@ -203,14 +205,14 @@ theorem LogsOwn.meets_with (logs : LogsOwn c₀ rd Rel) {P : List LinkConfigEv �
       logs.arrive now b rel fits
     · refine ⟨a, s', ran, hands, .inl ⟨es, fun open_ => ⟨after open_, own is plain⟩, at_, on, fun held => ?_,
         fun x up why back => ?_⟩⟩
-      · exact absurd (held ▸ ran) (LinkEffect.arrive_ne_held Mem _ _ now b)
+      · exact absurd (held ▸ ran) (LinkEffect.arrive_ne_held lm.mem _ _ now b)
       · obtain ⟨s'', es', refused, after', at', on', plain'⟩ := refusal x up why back
         exact ⟨s'', es', refused, ⟨after', own (own is plain) plain'⟩, at', on'⟩
     · exact ⟨a, s', ran, hands, .inr ⟨done, owes, left, es, ⟨after, own is plain⟩, at_, on⟩⟩
 
 /-- The rules met on `Rel`, whatever the receive limit. -/
 theorem LogsOwn.meets (logs : LogsOwn c₀ rd Rel) (limit : Usize) :
-    MeetsRfc linkTakes linkApi (linkConfigRfc c₀) rd (max 60 (14 + c₀.station.deviceMtu))
+    MeetsRfc lm.takes linkApi (linkConfigRfc c₀) rd (max 60 (14 + c₀.station.deviceMtu))
       (fun _ _ => True) (fun _ _ => True) (AtLimit limit Rel)
       _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c₀.station.deviceMtu))
       (arrivalEvidence := some fun frame => frame.bytes.length ≤ limit.val) := by
@@ -234,7 +236,7 @@ private theorem since_append {l₀ l es : List LinkConfigEv}
 form since `l₀`. `mtu` is asked of related states alone: without one there is nothing to show. -/
 theorem LogsOwn.meets_since (logs : LogsOwn c₀ rd Rel) (deviceMtu : U32)
     (mtu : ∀ {s l h}, Rel s l h → c₀.station.deviceMtu = deviceMtu.val) (l₀ : List LinkConfigEv) :
-    MeetsRfc linkTakes linkApi (linkConfigRfc c₀) rd (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
+    MeetsRfc lm.takes linkApi (linkConfigRfc c₀) rd (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) (fun _ _ => True)
       (fun s l h => Unlimited Rel s l h ∧
         (l₀ <+: l → ∀ e ∈ l.drop l₀.length, ∃ ev, e = LinkConfigEv.normal ev))

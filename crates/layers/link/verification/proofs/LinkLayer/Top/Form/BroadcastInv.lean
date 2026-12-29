@@ -20,6 +20,8 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 private theorem pendingArpCount_le_of_pointwise {a b : List Neighbour}
     (hlen : a.length = b.length)
     (hpt : ∀ j (hj : j < a.length),
@@ -64,12 +66,12 @@ private theorem Became.named {station : _root_.Link.Station.Config} {clock : U64
   · exact absurd empty kept
   · exact ⟨some_, rfl⟩
 
-private theorem row_became {c : _root_.Link.Calls.Config} {s s0 : ArrayLink} {q : _root_.Link.Calls.State}
+private theorem row_became {c : _root_.Link.Calls.Config} {s s0 : lm.State} {q : _root_.Link.Calls.State}
     {bs : Slice U32} {clock : U64} {station : _root_.Link.Station.Config} (inv : StateInv c s q)
-    (run : Link.set_ipv4_broadcasts Mem { s with now := clock } bs = ok s0) (agree : ArpBroadcastsAgree s0 station)
+    (run : Link.set_ipv4_broadcasts lm.mem { s with now := clock } bs = ok s0) (agree : ArpBroadcastsAgree s0 station)
     (place : Nat) (old n : Neighbour) (here : s.neighbours.val[place]? = some old)
     (there : s0.neighbours.val[place]? = some n) : Became station clock old n := by
-  have test (address : U32) : Link.broadcast_hop4 Mem s0 address = ok (isIpv4BroadcastBool station (bytes4 address)) := by
+  have test (address : U32) : Link.broadcast_hop4 lm.mem s0 address = ok (isIpv4BroadcastBool station (bytes4 address)) := by
     rw [broadcast_hop4_iff_station_isIpv4Broadcast agree]
   obtain ⟨visited, others⟩ := LinkLayerTop.set_ipv4_broadcasts_row run place old n here there
   simp only [test, ok.injEq] at visited
@@ -87,7 +89,7 @@ private theorem row_became {c : _root_.Link.Calls.Config} {s s0 : ArrayLink} {q 
         rw [(cleared empty).1] at asked
         cases asked
   · obtain rfl := others used
-    have low : place < 8 := (List.getElem?_eq_some_iff.mp here).1.trans_eq s.neighbours.property
+    have low : place < s.neighbours.val.length := (List.getElem?_eq_some_iff.mp here).1
     obtain ⟨empty, zero⟩ := inv.nb_used_bound.2 place (Nat.le_of_not_lt used) low n here
     refine ⟨?_, ?_⟩
     · cases struck : isIpv4BroadcastBool station (bytes4 n.failed.address) with
@@ -104,10 +106,10 @@ table, with the new list in the station (`withBroadcasts`) and the lookups of th
 broadcasts dropped (`filterBroadcastArp`). The call may be made while the Link's own
 clock is still at an earlier `clock`. -/
 theorem stateInv_set_ipv4_broadcasts_at
-    {c : _root_.Link.Calls.Config} {s s0 : ArrayLink}
+    {c : _root_.Link.Calls.Config} {s s0 : lm.State}
     {q : _root_.Link.Calls.State} {bs : Slice U32} {clock : U64}
     (inv : StateInv c s q) (early : clock.val ≤ s.now.val)
-    (run : Link.set_ipv4_broadcasts Mem { s with now := clock } bs = ok s0) :
+    (run : Link.set_ipv4_broadcasts lm.mem { s with now := clock } bs = ok s0) :
     let c' := withBroadcasts c ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)
     StateInv c' { s0 with now := s.now } (filterBroadcastArp c' q) ∧
       (ResolutionCapacity s → ResolutionCapacity s0) := by
@@ -123,23 +125,24 @@ theorem stateInv_set_ipv4_broadcasts_at
   have rows := row_became inv run agree
   obtain ⟨usedLe, trimmed, _⟩ := LinkLayerTop.set_ipv4_broadcasts_used run
   -- the old row behind each new one, and the new row in the place of each old one
-  have back : ∀ j < 8, ∀ n, s0.neighbours.val[j]? = some n → ∃ old, s.neighbours.val[j]? = some old ∧
+  have places := LinkLayerTop.set_ipv4_broadcasts_places run
+  have back : ∀ j < s0.neighbours.val.length, ∀ n, s0.neighbours.val[j]? = some n → ∃ old, s.neighbours.val[j]? = some old ∧
       Became c'.station clock old n := by
     intro j hj n read
-    have here := List.getElem?_eq_getElem (l := s.neighbours.val) (i := j) (by rw [s.neighbours.property]; exact hj)
+    have here := List.getElem?_eq_getElem (l := s.neighbours.val) (i := j) (hj.trans_eq places)
     exact ⟨_, here, rows j _ n here read⟩
   have backMem : ∀ n ∈ s0.neighbours.val, ∃ old ∈ s.neighbours.val,
       Became c'.station clock old n := by
     intro n member
     obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
-    obtain ⟨old, here, after⟩ := back j (by rwa [s0.neighbours.property] at inside) _ (List.getElem?_eq_getElem inside)
+    obtain ⟨old, here, after⟩ := back j inside _ (List.getElem?_eq_getElem inside)
     exact ⟨old, List.mem_of_getElem? here, after⟩
   have forth : ∀ old ∈ s.neighbours.val, ∃ n ∈ s0.neighbours.val,
       Became c'.station clock old n := by
     intro old member
     obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
     have there := List.getElem?_eq_getElem (l := s0.neighbours.val) (i := j)
-      (by rw [s0.neighbours.property]; rwa [s.neighbours.property] at inside)
+      (inside.trans_eq places.symm)
     exact ⟨_, List.mem_of_getElem? there, rows j _ _ (List.getElem?_eq_getElem inside) there⟩
   -- a row still being looked up is untouched, and no broadcast
   have looking : ∀ n ∈ s0.neighbours.val, isPending n.kept →
@@ -159,7 +162,7 @@ theorem stateInv_set_ipv4_broadcasts_at
   -- the station takes the new list
   have listed : StateInv c'
       { s with ipv4_broadcasts := s0.ipv4_broadcasts, broadcasts_len := s0.broadcasts_len } q :=
-    { inv with station_broadcasts := agree }
+    { inv with station_broadcasts := agree, notice_places := ⟨inv.notice_places.most, inv.notice_places.room.same rfl⟩ }
   have same : ∀ p, p ∉ [Part.neighbours, .neighboursUsed, .neighbourHint, .arpDue] → p.Same
       { s with ipv4_broadcasts := s0.ipv4_broadcasts, broadcasts_len := s0.broadcasts_len }
       { s0 with now := s.now } := by
@@ -180,7 +183,7 @@ theorem stateInv_set_ipv4_broadcasts_at
       obtain ⟨keptOld, eq⟩ := after.named keptN
       obtain ⟨keptOld', eq'⟩ := after'.named keptM
       rw [eq, eq']
-      exact inv.nb_nodup i j hi hj different old old' here here' keptOld keptOld'
+      exact inv.nb_nodup i j (places ▸ hi) (places ▸ hj) different old old' here here' keptOld keptOld'
     case nbResolvedInTable =>
       intro n member resolved live
       obtain ⟨old, oldMember, after⟩ := backMem n member
@@ -215,8 +218,9 @@ theorem stateInv_set_ipv4_broadcasts_at
       · exact ⟨never, none_⟩
       · cases empty
     case arpDueBound =>
-      obtain ⟨w, hw⟩ := set_ipv4_broadcasts_to_run Mem _ bs s0 run
-      exact (ArpRearmed.of_run (hw.rearmCall.trans (congrArg ok hw.outEq.symm))).retry
+      obtain ⟨w, hw⟩ := set_ipv4_broadcasts_to_run lm.mem _ bs s0 run
+      have same : s0.neighbours = w.afterTrim.neighbours := congrArg (·.neighbours) hw.outEq
+      exact (ArpRearmed.of_run (by rw [← same, places]; exact inv.notice_places.room.neighbour) (hw.rearmCall.trans (congrArg ok hw.outEq.symm))).retry
     case nbWantUnicast =>
       intro n member unresolved want
       obtain ⟨old, oldMember, _, _, rfl⟩ := looking n member unresolved
@@ -300,12 +304,18 @@ theorem stateInv_set_ipv4_broadcasts_at
           change (!isIpv4BroadcastBool c'.station (bytes4 old.failed.address)) = true
           rw [plain]
           rfl
+    case noticePlaces =>
+      have cache : s0.nd.cache = s.nd.cache := keeps .ndCache (by decide)
+      have ups : s0.owed_up = s.owed_up := keeps .owedUp (by decide)
+      have held : NoticePlaces c s0 := inv.notice_places.same (tablePlaces_eq.mpr ⟨places, congrArg (·.val.length) cache,
+        congrArg (·.val.length) ups⟩) (keeps .upwardNotices (by decide))
+      exact ⟨held.most, held.room.same rfl⟩
     case nbUsedBound =>
-      refine ⟨Nat.le_trans usedLe inv.nb_used_bound.1, fun j ge hj n read => ?_⟩
+      refine ⟨(usedLe.trans inv.nb_used_bound.1).trans_eq places.symm, fun j ge hj n read => ?_⟩
       by_cases ltOld : j < s.neighbours_used.val
       · exact trimmed j n ge ltOld read
       · obtain ⟨old, here, after⟩ := back j hj n read
-        have empty := inv.nb_used_bound.2 j (Nat.le_of_not_lt ltOld) hj old here
+        have empty := inv.nb_used_bound.2 j (Nat.le_of_not_lt ltOld) (hj.trans_eq places) old here
         refine ⟨?_, ?_⟩
         · rcases after.2 with ⟨_, _, rfl⟩ | ⟨_, _, gone, _⟩ | ⟨_, some_, _⟩
           · exact empty.1
@@ -338,12 +348,13 @@ theorem stateInv_set_ipv4_broadcasts_at
     unfold ResolutionCapacity pendingNdCount at room ⊢
     have len : s0.owed_up_len = s.owed_up_len := keeps .owedUpLen (by decide)
     have cache : s0.nd.cache = s.nd.cache := keeps .ndCache (by decide)
-    rw [len, cache]
+    have ups : s0.owed_up = s.owed_up := keeps .owedUp (by decide)
+    rw [len, cache, ups]
     have fewer : pendingArpCount s0 ≤ pendingArpCount s := by
       unfold pendingArpCount
-      refine pendingArpCount_le_of_pointwise (by rw [s.neighbours.property, s0.neighbours.property]) fun j hj => ?_
+      refine pendingArpCount_le_of_pointwise places.symm fun j hj => ?_
       rcases (rows j _ _ (List.getElem?_eq_getElem hj)
-        (List.getElem?_eq_getElem (by rw [s0.neighbours.property]; rwa [s.neighbours.property] at hj))).2 with
+        (List.getElem?_eq_getElem (hj.trans_eq places.symm))).2 with
         ⟨_, _, same⟩ | ⟨_, _, empty, _⟩ | ⟨_, _, _, stays⟩
       · exact .inl (by rw [same]; rfl)
       · right; unfold isPendingArp; rw [empty]; rfl

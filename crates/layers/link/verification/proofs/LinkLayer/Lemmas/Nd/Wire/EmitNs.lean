@@ -27,9 +27,11 @@ set_option autoImplicit false
 
 namespace LinkLayerNdWire
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- What `emit_ns_spec` gives about `s'`, `out'`, `act`, `opts`, `ip`, `icmp`, `r`, `q'`. -/
-structure EmitNsSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (place : Usize) (out : Slice U8) (n : nd.Neighbour6) (s' : ArrayLink) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (act : _root_.Link.Nd.Host.Action) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.emit_ns Mem s s.now place out = ok (s', out')
+structure EmitNsSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (place : Usize) (out : Slice U8) (n : nd.Neighbour6) (s' : lm.State) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (act : _root_.Link.Nd.Host.Action) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.emit_ns lm.mem s s.now place out = ok (s', out')
   out_len : out'.val.length = 86
   step : _root_.Link.Calls.Step c q
       (.ns s.now.val (ip6Of n.address) act opts ip icmp r (out'.val.map _root_.Link.ofWire)) q'
@@ -37,15 +39,14 @@ structure EmitNsSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _ro
   inv : StateInv c s' q'
 
 theorem emit_ns_spec
-    {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (place : Usize) (out : Slice U8)
-    (hplace : place.val < 8) (n : nd.Neighbour6)
+    (hplace : place.val < s.nd.cache.val.length) (n : nd.Neighbour6)
     (hn : s.nd.cache.val[place.val]? = some n)
     (hready : nsReadyPred s s.now n)
-    (src : U128) (hsrc : nd.Nd.assigned_source Mem s.nd = ok src) (hsrc_nz : src ≠ 0#u128)
+    (src : U128) (hsrc : nd.Nd.assigned_source lm.mem s.nd = ok src) (hsrc_nz : src ≠ 0#u128)
     (hlen : out.val.length = 86) :
     ∃ s' out' act opts ip icmp r q', EmitNsSpecPost c s q place out n s' out' act opts ip icmp r q' := by
-  have hcache8 : s.nd.cache.val.length = 8 := s.nd.cache.property
   have hn_mem : n ∈ s.nd.cache.val := by
     have h1 := List.getElem?_eq_getElem (l := s.nd.cache.val) (i := place.val) (by omega)
     rw [hn] at h1; rw [Option.some.inj h1]; exact List.getElem_mem (by omega)
@@ -148,20 +149,20 @@ theorem emit_ns_spec
   let out' := back sl1
   -- Execute remaining steps of `emit_ns`
   obtain ⟨n_idx, hn_idx, hn_idx_eq⟩ := LinkStationSend.ok_of_spec
-    (Slice.index_usize_spec s.nd.cache.to_slice place (by simp [Slice.length, Array.val_to_slice, hcache8]; omega))
+    (Slice.index_usize_spec s.nd.cache.to_slice place (by simp [Slice.length, cache_slice_val]; omega))
   have hn_idx_is_n : n_idx = n := by
     have h1 := List.getElem?_eq_getElem (l := s.nd.cache.val) (i := place.val) (by omega)
     rw [hn] at h1
-    have h2 : n_idx = s.nd.cache.val[place.val] := by simpa [Array.val_to_slice] using hn_idx_eq
+    have h2 : n_idx = s.nd.cache.val[place.val] := by simpa [cache_slice_val] using hn_idx_eq
     rw [h2]; exact (Option.some.inj h1).symm
   rw [hn_idx_is_n] at hn_idx
   obtain ⟨dl, hdl, hdlv, -⟩ := active_at_val (core.num.U64.saturating_add s.now s.nd.retrans_ms)
   obtain ⟨⟨ent, imback⟩, him, hent_eq, hback_eq⟩ := LinkStationSend.ok_of_spec
-    (Slice.index_mut_usize_spec s.nd.cache.to_slice place (by simp [Slice.length, Array.val_to_slice, hcache8]; omega))
+    (Slice.index_mut_usize_spec s.nd.cache.to_slice place (by simp [Slice.length, cache_slice_val]; omega))
   have hent_is_n : ent = n := by
     have h1 := List.getElem?_eq_getElem (l := s.nd.cache.val) (i := place.val) (by omega)
     rw [hn] at h1
-    have h2 : ent = s.nd.cache.val[place.val] := by simpa [Array.val_to_slice] using hent_eq
+    have h2 : ent = s.nd.cache.val[place.val] := by simpa [cache_slice_val] using hent_eq
     rw [h2]; exact (Option.some.inj h1).symm
   rw [hent_is_n] at him
   let sent1 := core.num.U8.saturating_add n.sent 1#u8
@@ -171,14 +172,15 @@ theorem emit_ns_spec
     { n with since := s.now, deadline := dl, sent := sent1, want_ns := .Nothing, ns_spaced_from := .At s.now }
   let s4 := imback n'
   have hs4_val : s4.val = s.nd.cache.val.set place.val n' := by
-    dsimp only [s4]; rw [hback_eq]; simp [Array.val_to_slice]
-  let cacheArr' := arrayMutBack s.nd.cache s4
+    dsimp only [s4]; rw [hback_eq]; simp [cache_slice_val]
+  let cacheArr' := s.nd.cache.back s4
   have hcacheArr'_val : cacheArr'.val = s.nd.cache.val.set place.val n' := by
-    dsimp only [cacheArr']; rw [arrayMutBack_val _ _ (by rw [hs4_val, List.length_set, hcache8]; simp), hs4_val]
-  let s_mid : ArrayLink := { s with nd := { s.nd with cache := cacheArr' } }
+    dsimp only [cacheArr']; rw [Neighbours6.back_val _ _ (by rw [hs4_val, List.length_set]), hs4_val]
+  have size : cacheArr'.val.length = s.nd.cache.val.length := by rw [hcacheArr'_val, List.length_set]
+  let s_mid : lm.State := { s with nd := { s.nd with cache := cacheArr' } }
   obtain ⟨due', hdue', hdue'_bound, -⟩ := LinkLayerNdCore.next_due_spec s_mid inv.own_len_le
-  let s' : ArrayLink := { s with nd := { s.nd with cache := cacheArr' }, due := due' }
-  have hrun : discovery.Link.emit_ns Mem s s.now place out = ok (s', out') := by
+  let s' : lm.State := { s with nd := { s.nd with cache := cacheArr' }, due := due' }
+  have hrun : discovery.Link.emit_ns lm.mem s s.now place out = ok (s', out') := by
     unfold discovery.Link.emit_ns
     have hsl1' : ndwire.write msg s.address sl = ok sl1 := hsl1
     rw [mem_cache_ref, Std.bind_ok, hn_idx, Std.bind_ok, hsrc, Std.bind_ok]
@@ -201,7 +203,7 @@ theorem emit_ns_spec
       rw [hbr', hbind3, hout1, Std.bind_ok, hidx_sl, bind_pair_ok, hsl1', Std.bind_ok]
       rcases hreach_ip with hr | hr <;> (
         simp only [hr, hdl_branch]
-        rw [bind_pair_ok, array_as_mut_eq, bind_pair_ok, him, bind_pair_ok]
+        rw [bind_pair_ok, _root_.Link.Calls.LinkMemory.neighbours6_mut, bind_pair_ok, him, bind_pair_ok]
         simp only [lift, Std.bind_ok]
         rw [hdue', Std.bind_ok]))
   -- Build `Step.ns`
@@ -266,12 +268,12 @@ theorem emit_ns_spec
         rw [hn] at h1; exact (Option.some.inj h1).symm
       refine ⟨s.nd.cache.val.take place.val, s.nd.cache.val.drop (place.val + 1), ?_, ?_, ?_⟩
       · rw [← hget, ← List.drop_eq_getElem_cons (by omega), List.take_append_drop]
-      · rw [List.length_take, hcache8]; omega
+      · rw [List.length_take]; omega
       · dsimp only [s']; rw [hcacheArr'_val]
         have h1 : s.nd.cache.val = s.nd.cache.val.take place.val ++ n :: s.nd.cache.val.drop (place.val + 1) := by
           rw [← hget, ← List.drop_eq_getElem_cons (by omega), List.take_append_drop]
         conv_lhs => rw [h1]
-        have hl : (s.nd.cache.val.take place.val).length = place.val := by rw [List.length_take, hcache8]; omega
+        have hl : (s.nd.cache.val.take place.val).length = place.val := by rw [List.length_take]; omega
         have hset := list_set_append_eq (s.nd.cache.val.take place.val) (s.nd.cache.val.drop (place.val + 1)) n n'
         rwa [hl] at hset
     obtain ⟨c1, c2, hcsplit, hc1_len, hc'split⟩ := hsplit_cache
@@ -281,6 +283,8 @@ theorem emit_ns_spec
         (by frame_same [hq_at])
         (by
           state_frame_rest
+          case noticePlaces =>
+            exact inv.notice_places.same (tablePlaces_eq.mpr ⟨rfl, size, rfl⟩)
           case clockEq =>
             dsimp only [q', s']; rw [hq_at]; exact inv.clock_eq
           case owedNdRel =>
@@ -295,18 +299,16 @@ theorem emit_ns_spec
             have hf1 : ∃ m1, s.nd.cache.val[i]? = some m1 ∧ m1.address = n1.address := by
               split at hn1
               · rename_i heq; subst heq
-                simp only [show place.val < s.nd.cache.val.length by omega, ↓reduceIte] at hn1
                 cases hn1; exact ⟨n, hn, rfl⟩
               · exact ⟨n1, hn1, rfl⟩
             have hf2 : ∃ m2, s.nd.cache.val[j]? = some m2 ∧ m2.address = n2.address := by
               split at hn2
               · rename_i heq; subst heq
-                simp only [show place.val < s.nd.cache.val.length by omega, ↓reduceIte] at hn2
                 cases hn2; exact ⟨n, hn, rfl⟩
               · exact ⟨n2, hn2, rfl⟩
             obtain ⟨m1, hm1, hm1a⟩ := hf1; obtain ⟨m2, hm2, hm2a⟩ := hf2
             rw [← hm1a, ← hm2a]
-            exact inv.cache_nodup i j hi hj hij m1 m2 hm1 hm2 (by rw [hm1a]; exact h1nz) (by rw [hm2a]; exact h2nz)
+            exact inv.cache_nodup i j (by rw [← size]; exact hi) (by rw [← size]; exact hj) hij m1 m2 hm1 hm2 (by rw [hm1a]; exact h1nz) (by rw [hm2a]; exact h2nz)
           case cacheNonmcast =>
             intro x hx hxz
             rw [hc'split, List.mem_append, List.mem_cons] at hx
@@ -357,8 +359,8 @@ theorem emit_ns_spec
                   rw [hcsplit, List.getElem?_append_right (by omega), hc1_len]
                   have : place.val + 1 + j - place.val = j + 1 := by omega
                   rw [this, List.getElem?_cons_succ, List.getElem?_eq_getElem hj]
-                have hlen_c2 : c2.length = 8 - (place.val + 1) := by
-                  have := congrArg List.length hcsplit; simp [hcache8, hc1_len] at this; omega
+                have hlen_c2 : c2.length = s.nd.cache.val.length - (place.val + 1) := by
+                  have := congrArg List.length hcsplit; simp [hc1_len] at this; omega
                 exact inv.cache_nodup (place.val + 1 + j) place.val (by omega) hplace (by omega) _ n hgx hn hxz hn_nz
               have hne_ip : ip6Of x.address ≠ ip6Of n.address := fun e => hne_addr (ip6Of_inj e)
               simpa [q', s', cacheDeadline, hne_ip] using inv.cache_fields x hmem_old hxz
@@ -442,18 +444,18 @@ theorem emit_ns_spec
                                                                                                            inv := hinv' }⟩
 
 /-- What `emit_rs_spec` gives about `s'`, `out'`, `opts`, `ip`, `icmp`, `r`, `q'`. -/
-structure EmitRsSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (out : Slice U8) (s' : ArrayLink) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.emit_rs Mem s s.now out = ok (s', out')
+structure EmitRsSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (out : Slice U8) (s' : lm.State) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.emit_rs lm.mem s s.now out = ok (s', out')
   out_len : out'.val.length = out.val.length
   step : _root_.Link.Calls.Step c q
       (.rs s.now.val opts ip icmp r (out'.val.map _root_.Link.ofWire)) q'
   inv : StateInv c s' q'
 
 theorem emit_rs_spec
-    {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (out : Slice U8)
     (hready : rsReadyPred s s.now)
-    (src : U128) (hsrc : nd.Nd.assigned_source Mem s.nd = ok src)
+    (src : U128) (hsrc : nd.Nd.assigned_source lm.mem s.nd = ok src)
     (hlen : out.val.length = if src = 0#u128 then 62 else 70) :
     ∃ s' out' opts ip icmp r q', EmitRsSpecPost c s q out s' out' opts ip icmp r q' := by
   obtain ⟨hsol_ne, hsol_lt3, hrs_time⟩ := hready
@@ -519,12 +521,12 @@ theorem emit_rs_spec
   have hanswered : when_is s.nd.last_rs s.now = ok answered := when_is_spec _ _
   let solAt' : U64 :=
     if (¬ answered) && (sol1 < nd.MAX_RTR_SOLICITATIONS) then dl else core.num.U64.MAX
-  let s_mid : ArrayLink :=
+  let s_mid : lm.State :=
     { s with nd := { s.nd with solicitations := sol1, solicit_at := solAt', last_rs := .At s.now } }
   obtain ⟨due', hdue', hdue'_bound, -⟩ := LinkLayerNdCore.next_due_spec s_mid inv.own_len_le
-  let s' : ArrayLink :=
+  let s' : lm.State :=
     { s with nd := { s.nd with solicitations := sol1, solicit_at := solAt', last_rs := .At s.now }, due := due' }
-  have hrun : discovery.Link.emit_rs Mem s s.now out = ok (s', out') := by
+  have hrun : discovery.Link.emit_rs lm.mem s s.now out = ok (s', out') := by
     unfold discovery.Link.emit_rs
     rw [hsrc, Std.bind_ok]
     have hopt_ok : (if src = 0#u128 then ok ndwire.LinkOption.Nothing else ok ndwire.LinkOption.Source) = ok opt := by

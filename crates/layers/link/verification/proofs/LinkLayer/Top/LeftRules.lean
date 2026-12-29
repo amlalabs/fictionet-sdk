@@ -22,12 +22,14 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c₀ : _root_.Link.Calls.Config} {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
 
 /-- Ethernet with IPv6. -/
 theorem LinkConfigRel.arrive_left (rel : LinkConfigRel c₀ s l h) (now : U64)
     (below : fictionet_interface_frames.Wire (Slice U8)) (fits : below.bytes.length ≤ s.receive_limit.val) :
-    ∃ a s' es, linkTakes.arrive s now below = ok (a, s') ∧
+    ∃ a s' es, lm.takes.arrive s now below = ok (a, s') ∧
       (LinkConfigRel c₀ s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a) ∨
         (a = .Done ∧ LinkConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
           ¬ (linkConfigRfc c₀).Finished (l ++ es))) := by
@@ -39,7 +41,7 @@ theorem LinkConfigRel.arrive_left (rel : LinkConfigRel c₀ s l h) (now : U64)
 /-- Ethernet without IPv6. -/
 theorem DisabledV6EthConfigRel.arrive_left (rel : DisabledV6EthConfigRel c₀ s l h) (now : U64)
     (below : fictionet_interface_frames.Wire (Slice U8)) (fits : below.bytes.length ≤ s.receive_limit.val) :
-    ∃ a s' es, linkTakes.arrive s now below = ok (a, s') ∧
+    ∃ a s' es, lm.takes.arrive s now below = ok (a, s') ∧
       ((a ≠ .Held → DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a)) ∨
         (a = .Done ∧ DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
           ¬ (linkConfigRfc c₀).Finished (l ++ es))) := by
@@ -50,7 +52,7 @@ theorem DisabledV6EthConfigRel.arrive_left (rel : DisabledV6EthConfigRel c₀ s 
 
 /-- Bare IP: the device's "later" holds back no frame of the link's own. -/
 theorem BareIpLogRel.nothing_held_back {ahead : Prop} (rel : BareIpLogRel ahead c₀ s l h) (now : U64) :
-    ¬ Machines.Calls.HeldBack linkTakes s now := by
+    ¬ Machines.Calls.HeldBack lm.takes s now := by
   rintro ⟨s₁, ran, owes⟩
   obtain ⟨s₂, ran', after⟩ := (bareIpLog_logsOwn c₀).unblocked rel
   cases Library.ok_inj (ran.symm.trans ran')

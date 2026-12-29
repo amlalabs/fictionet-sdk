@@ -12,7 +12,9 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {link : ArrayLink}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {link : lm.State}
 
 theorem _root_.LinkLayerForm.BareQuiet.rows_due (quiet : BareQuiet link) : RowsDue link := by
   obtain ⟨_, _, inv⟩ := quiet
@@ -23,7 +25,7 @@ theorem _root_.LinkLayerForm.BareQuiet.not_waits (quiet : BareQuiet link) {addre
   obtain ⟨_, _, inv⟩ := quiet
   rintro (⟨row, member, open_, -⟩ | rests)
   · exact (inv.nb_idle row member).1 open_
-  · have first : link.neighbours.val[0]'(by scalar_tac) ∈ link.neighbours.val := List.getElem_mem _
+  · have first : link.neighbours.val[0]'inv.enough_places.neighbour ∈ link.neighbours.val := List.getElem_mem _
     have idle := inv.nb_idle _ first
     have rest := (rests _ first).2
     rw [restsUntil, ite_eq_right idle.1, idle.2.2] at rest

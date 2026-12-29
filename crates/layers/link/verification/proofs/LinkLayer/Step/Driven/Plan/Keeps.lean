@@ -17,28 +17,30 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- What the plan's facts read of a link. -/
-structure PlanGround (s : ArrayLink) : Prop where
+structure PlanGround (s : lm.State) : Prop where
   inv : ∃ c q, StateInv c s q
   cap : ResolutionCapacity s
   sol : rsReadyPred s s.now → s.nd.solicit_at.val ≤ s.now.val
 
-variable {G : ArrayLink → Prop} (ground : ∀ {s}, G s → PlanGround s)
-  (prepG : ∀ {s : ArrayLink} {now : U64}
-    {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)} {s' : ArrayLink},
-    G s → linkLayer.prepare s now = ok (o, s') → G s')
-  (pullG : ∀ {s : ArrayLink} {now : U64}
-    {p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))} {s' : ArrayLink},
-    G s → linkTakes.pull s now = ok (p, s') → G s')
+variable {G : lm.State → Prop} (ground : ∀ {s}, G s → PlanGround s)
+  (prepG : ∀ {s : lm.State} {now : U64}
+    {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)} {s' : lm.State},
+    G s → lm.layer.prepare s now = ok (o, s') → G s')
+  (pullG : ∀ {s : lm.State} {now : U64}
+    {p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))} {s' : lm.State},
+    G s → lm.takes.pull s now = ok (p, s') → G s')
 include ground prepG pullG
 
 /-- **After the plan and a pull that hands up, the plan is settled.** -/
-theorem keeps_first {s s' s'' : ArrayLink} {now : U64}
+theorem keeps_first {s s' s'' : lm.State} {now : U64}
     {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
     {p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))}
-    (g : G s) (run : linkLayer.prepare s now = ok (some hd, s')) (owes : 0 < s'.owed_up_len.val)
-    (pull : linkTakes.pull s' now = ok (p, s'')) :
-    linkLayer.prepare s'' now = ok (some hd, s'') := by
+    (g : G s) (run : lm.layer.prepare s now = ok (some hd, s')) (owes : 0 < s'.owed_up_len.val)
+    (pull : lm.takes.pull s' now = ok (p, s'')) :
+    lm.layer.prepare s'' now = ok (some hd, s'') := by
   obtain ⟨⟨c, q, inv⟩, -, -⟩ := ground g
   have g' := prepG g run
   obtain ⟨⟨c', q', inv'⟩, cap', sol'⟩ := ground g'
@@ -50,12 +52,12 @@ theorem keeps_first {s s' s'' : ArrayLink} {now : U64}
 
 omit prepG in
 /-- **A pull keeps a settled plan settled.** -/
-theorem keeps_pulled {s s' : ArrayLink} {now : U64}
+theorem keeps_pulled {s s' : lm.State} {now : U64}
     {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
     {p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))}
-    (g : G s) (run : linkLayer.prepare s now = ok (some hd, s))
-    (pull : linkTakes.pull s now = ok (p, s')) :
-    linkLayer.prepare s' now = ok (some hd, s') := by
+    (g : G s) (run : lm.layer.prepare s now = ok (some hd, s))
+    (pull : lm.takes.pull s now = ok (p, s')) :
+    lm.layer.prepare s' now = ok (some hd, s') := by
   obtain ⟨⟨c, q, inv⟩, cap, sol⟩ := ground g
   obtain ⟨plan, le⟩ := plan_of_prepare inv run cap
   rcases plan_pull inv cap sol plan le pull with ⟨e, -⟩ | ⟨plan', now'⟩

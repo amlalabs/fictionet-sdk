@@ -16,7 +16,9 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c₀ : _root_.Link.Calls.Config} {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
 
 /-- A link that has no anycast address holds no advertisement for one. -/
 private theorem no_anycast_held {cs : LinkConfigState} (body : LinkConfigRelBody c₀ s l h cs) (none_ : NoAnycast l) :
@@ -30,8 +32,8 @@ private theorem no_anycast_held {cs : LinkConfigState} (body : LinkConfigRelBody
 
 /-- The link `s` with a deferral at its time on its log: it meets the rules by that log, what was in time stays so, and
 nothing on record is overdue at the next time. -/
-structure DeferralOnRecord (Rel : ArrayLink → List LinkConfigEv → LinkCrossed → Prop) (c₀ : _root_.Link.Calls.Config)
-    (s : ArrayLink) (l : List LinkConfigEv) (h : LinkCrossed) (now : U64) : Prop where
+structure DeferralOnRecord (Rel : lm.State → List LinkConfigEv → LinkCrossed → Prop) (c₀ : _root_.Link.Calls.Config)
+    (s : lm.State) (l : List LinkConfigEv) (h : LinkCrossed) (now : U64) : Prop where
   rel : Rel s (l ++ [.normal (.deferred s.now.val)]) (h ++ [.deferred (Machines.callTime now)])
   onTime : Machines.Calls.OnTime (linkConfigRfc c₀) l [.normal (.deferred s.now.val)] s.now.val s.now.val
   ahead : AheadBy id c₀ (l ++ [.normal (.deferred s.now.val)]) (s.now.val + 1)
@@ -40,7 +42,7 @@ theorem LinkConfigRel.record_deferral (rel : LinkConfigRel c₀ s l h) (offered 
     (now : U64) : DeferralOnRecord (LinkConfigRel c₀) c₀ s l h now := by
   obtain ⟨_, body⟩ := rel
   have mtu : 1280 ≤ s.device_mtu.val := body.inv.mtu_bounds.1.trans body.inv.mtu_bounds.2
-  obtain ⟨_, after, onTime, next⟩ := body.deferral (offered.2.resolve_left (by omega)) rfl rfl le_rfl body.solicit_at
+  obtain ⟨_, after, onTime, next⟩ := body.deferral (offered.2.resolve_left (by omega)) rfl rfl le_rfl rfl body.solicit_at
     body.cap_fresh.1 id
     (fun src m missed => body.inv.record_deferral src m missed (no_anycast_held body none_)) now
   exact ⟨⟨_, after⟩, onTime, ahead_of_run after.runs next⟩

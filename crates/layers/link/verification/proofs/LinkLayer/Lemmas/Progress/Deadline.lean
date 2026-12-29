@@ -5,10 +5,10 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Own
 
-/-! # Progress, recoverability, `wake`, quiescence, and `linkRank` for `Link<Arrays>`
+/-! # Progress, recoverability, `wake`, quiescence, and `linkRank` for a host's link
 
 Provides the progress and deadline infrastructure for proving `MeetsRfc` on
-`ArrayLink` against `Link.Calls.rfc`:
+`lm.State` against `Link.Calls.rfc`:
 
 1. **Deadline monotonicity & state-level impossibility**:
    `step_missedDeadline_mono`, `runs_missedDeadline_mono`,
@@ -41,6 +41,8 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 set_option autoImplicit false
 
 namespace LinkLayerProgress
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 /-! ## Section 1: `missedDeadline` & `Overdue` monotonicity and state-level impossibility -/
 
@@ -726,7 +728,7 @@ theorem overdue_not_finishable {c : _root_.Link.Calls.Config}
       have hm₁ := timed_step_sets_missed hstep htime hod'
       exact missedDeadline_not_finishable hm₁ rest q' hruns₁ hdone
 
-theorem dropped_not_finishable {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem dropped_not_finishable {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     {dropped live : List _root_.Link.Calls.Solicited}
     (hperm : q.nd.owedNa.Perm (dropped ++ live))

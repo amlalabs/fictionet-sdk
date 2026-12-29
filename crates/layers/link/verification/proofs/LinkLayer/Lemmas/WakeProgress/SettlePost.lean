@@ -13,15 +13,17 @@ set_option autoImplicit false
 
 namespace LinkLayerWakeProgress
 
-structure SettlePost (c : _root_.Link.Calls.Config) (s1 s3 : ArrayLink) (q3 : _root_.Link.Calls.State) : Prop where
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+structure SettlePost (c : _root_.Link.Calls.Config) (s1 s3 : lm.State) (q3 : _root_.Link.Calls.State) : Prop where
   now_eq : s3.now = s1.now
   inv : StateInv c s3 q3
   settled : Settled s3
   asks : SolicitAtInv s1 → SolicitAtInv s3
   capacity : ResolutionCapacity s1 → ResolutionCapacity s3
 
-theorem settle_post {c : _root_.Link.Calls.Config} {s s1 s2 s3 : ArrayLink} {q : _root_.Link.Calls.State} {now : U64}
-    (inv : StateInv c s q) (settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3) : ∃ q3, SettlePost c s1 s3 q3 := by
+theorem settle_post {c : _root_.Link.Calls.Config} {s s1 s2 s3 : lm.State} {q : _root_.Link.Calls.State} {now : U64}
+    (inv : StateInv c s q) (settle : LinkEffect.PrepareSettle lm.mem s now s1 s2 s3) : ∃ q3, SettlePost c s1 s3 q3 := by
   obtain ⟨clock, timers, prune⟩ := settle
   obtain rfl := Library.ok_inj ((advance_spec s now).symm.trans clock)
   have inv1 := inv.tick _ (le_of_le_of_eq (le_max_left _ _) (advance_now_val s now).symm)
@@ -32,7 +34,7 @@ theorem settle_post {c : _root_.Link.Calls.Config} {s s1 s2 s3 : ArrayLink} {q :
       obtain ⟨_, _, q2, post⟩ := timers_spec inv1
       obtain rfl := Library.ok_inj (run.symm.trans post.run)
       exact ⟨q2, post.now_eq, post.inv, timers_settled inv1 run, (timers_rank_post inv1 run).solicit_at_inv,
-        fun cap => (timers_preserves_resCapInv ⟨cap, inv1.cache_nodup, inv1.upward_notices_le⟩ run).1⟩
+        fun cap => (timers_preserves_resCapInv ⟨cap, inv1.cache_nodup, inv1.notice_places.room⟩ run).1⟩
   cases prune with
   | empty _ => exact ⟨q2, post⟩
   | owed _ run =>
@@ -41,7 +43,7 @@ theorem settle_post {c : _root_.Link.Calls.Config} {s s1 s2 s3 : ArrayLink} {q :
     obtain rfl := Library.ok_inj (run.symm.trans pruned.run)
     have rank := prune_owed_rank_post post.inv run
     exact ⟨q3, rank.now.trans post.now_eq, pruned.inv, rank.settled, fun asks => rank.solicit_at_inv (post.asks asks),
-      fun cap => (prune_owed_preserves_resCapInv ⟨post.capacity cap, post.inv.cache_nodup, post.inv.upward_notices_le⟩
+      fun cap => (prune_owed_preserves_resCapInv ⟨post.capacity cap, post.inv.cache_nodup, post.inv.notice_places.room⟩
         run).1⟩
 
 end LinkLayerWakeProgress

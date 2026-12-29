@@ -4,7 +4,7 @@ import LinkLayer.Lemmas.OwesFailure
 import LinkLayer.Effect.Discovery.Resolve6Now
 import LinkLayer.Effect.Constants
 
-/-! # Neighbor Discovery `resolve6_now` core proofs for `Link<Arrays>` -/
+/-! # Neighbor Discovery `resolve6_now` core proofs for a host's link -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -13,6 +13,8 @@ open LinkLayerState LinkLayerArp
 set_option autoImplicit false
 
 namespace LinkLayerNdCore
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
@@ -26,17 +28,17 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 /-! ## Part 4B: `resolve6_now`, `resolve6`, `pull_owed`, `pull`, and `prune_owed` -/
 
 /-- What the lookup of a hop the cache has no row for does, when row `v` gives way. -/
-private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : ArrayLink}
+private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (address : U128)
     (haddr_nz : address ≠ 0#u128) (haddr_ne1 : address ≠ 1#u128)
     (haddr_nm : address.val / 2 ^ 120 ≠ 0xff)
     (hno_cache_s : ∀ nb ∈ s.nd.cache.val, nb.address ≠ address)
-    (hcredit : s.owed_up_len.val < 32)
+    (hcredit : s.owed_up_len.val < s.owed_up.val.length)
     (told : ∀ silent, _root_.Link.Calls.Up.unreachable (ip6Of address).toList silent ∉ q.nd.owedUp) {v : Usize}
-    (hv_exec : nd.Nd.victim Mem s.nd (apply6ClaimVal s address .Multicast) = ok v)
-    (hv_lt : v.val < 8) :
+    (hv_exec : nd.Nd.victim lm.mem s.nd (apply6ClaimVal s address .Multicast) = ok v)
+    (hv_lt : v.val < s.nd.cache.val.length) :
     ∃ s' es q',
-      discovery.Link.apply6 Mem s s.now address
+      discovery.Link.apply6 lm.mem s s.now address
         (some (LinkEffect.lookupEntry (q.nd.routers (ip6Of address)).isSome))
         LinkEffect.lookupActions .No = ok s' ∧
       Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
@@ -82,7 +84,7 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
       change _root_.Link.Nd.Host.nudStep none (.send listed) = _
       cases listed <;> simp [readEntry, readReach, readActions, LinkEffect.no_actions_eq, _root_.Link.Nd.Host.nudStep]
     rw [hnud_r]; simp only [Bool.false_and]
-    have hcap_none : (if acts.queued = .Unreachable then some 32 else none) = none := by
+    have hcap_none : (if acts.queued = .Unreachable then some s.owed_up.val.length else none) = none := by
       simp [acts, LinkEffect.no_actions_eq]
     rw [hcap_none]
     have hsince_eq : (fun x => if x = ip6Of address ∧ acts.solicit ≠ .Nothing then s.now.val
@@ -158,8 +160,8 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
   exact ⟨by rw [hen], hsn, fun hass => hwant hass (by simp [acts])⟩
 
 /-- What `resolve6_now_spec_full` gives about `s'`, `es`, `q'`. -/
-structure Resolve6NowSpecFullPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (address : U128) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.resolve6_now Mem s s.now address = ok s'
+structure Resolve6NowSpecFullPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (address : U128) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.resolve6_now lm.mem s s.now address = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   now_eq : s'.now = s.now
@@ -188,17 +190,17 @@ structure Resolve6NowSpecFullPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
 /-- Full spec for `discovery.Link.resolve6_now`: it resolves `address` at `s.now` without running
 the timers (so `s.owed`, `s.owed_start`, `s.owed_len` are untouched). It starts a lookup for a hop
 the cache has no row for, when the interface has an address to ask from and a row gives way. -/
-theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address : U128) :
     ∃ s' es q', Resolve6NowSpecFullPost c s q address s' es q' := by
-  have stays (why : LinkEffect.Resolve6NowStays Mem s address)
+  have stays (why : LinkEffect.Resolve6NowStays lm.mem s address)
       (quiet : s.due = core.num.U64.MAX → s.owed_up_len = 0#usize →
         address ≠ 0#u128 → address ≠ 1#u128 → address.val / 2 ^ 120 ≠ 0xff →
         (∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Assigned) →
         ∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = address) :
       ∃ s' es q', Resolve6NowSpecFullPost c s q address s' es q' :=
     ⟨s, [], q, {
-      run := (LinkEffect.resolve6_now_effect Mem s s.now address s).mpr (.stays why)
+      run := (LinkEffect.resolve6_now_effect lm.mem s s.now address s).mpr (.stays why)
       runs := .nil rfl
       silent := by simp
       now_eq := rfl
@@ -221,15 +223,15 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
       (fun _ _ _ _ h => (h haddr_nm).elim)
   have unicast : nd.is_multicast address = ok false := by rw [hmcast, decide_eq_false haddr_nm]
   obtain ⟨pl, place_post⟩ := place_spec s.nd address
-  by_cases hpl8 : pl < 8#usize
-  · obtain ⟨_, nb, hnb, hnb_a⟩ := place_post.found hpl8
+  by_cases hpl8 : pl < s.nd.cache.to_slice.len
+  · obtain ⟨_, nb, hnb, hnb_a⟩ := place_post.found (by simpa using hpl8)
     exact stays (.held unicast place_post.run (cache_len_eq _) hpl8)
       (fun _ _ _ _ _ _ => ⟨nb, List.mem_of_getElem? hnb, hnb_a ▸ haddr_nz, hnb_a⟩)
   have hno : ∀ nb ∈ s.nd.cache.val, nb.address ≠ address := by
     intro nb hnb ha
-    have hpl_ge : ¬ pl.val < 8 := hpl8
+    have hpl_ge : ¬ pl.val < s.nd.cache.val.length := by simpa using hpl8
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
-    exact place_post.no_dup haddr_nz j (by rw [cache_len_8] at hj; omega) _
+    exact place_post.no_dup haddr_nz j (by omega) _
       (List.getElem?_eq_getElem hj) ha
   obtain ⟨owes, told_run, owes_iff⟩ := LinkLayerOwesFailure.owes_failure6 inv address
   cases owes with
@@ -237,15 +239,15 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
     exact stays (.owed haddr_nz haddr_ne1 unicast place_post.run (cache_len_eq _) hpl8 told_run)
       (fun _ quiet => absurd (LinkLayerOwesFailure.owes_failure_waits told_run) (by simp [quiet]))
   | false =>
-  have wanted : LinkEffect.Resolve6Wanted Mem s address 8#usize :=
+  have wanted : LinkEffect.Resolve6Wanted lm.mem s address s.nd.cache.to_slice.len :=
     ⟨haddr_nz, haddr_ne1, unicast, cache_len_eq _, ⟨pl, place_post.run, hpl8⟩, told_run⟩
   obtain ⟨asrc, hasrc, _, hasrc_z⟩ := assigned_source_spec s.nd inv.own_len_le
     (fun i hi o ho => (inv.own_nonzero i hi o ho).1)
   by_cases has0 : asrc = 0#u128
   · exact stays (.noSource wanted (has0 ▸ hasrc))
       (fun _ _ _ _ _ ⟨o, ho, hasg⟩ => absurd hasg (hasrc_z has0 o ho))
-  have credit := has_resolution_credit_spec s true inv.owed_up_len_le
-  obtain ⟨granted, credit_run⟩ : ∃ granted, Link.has_resolution_credit Mem s true = ok granted :=
+  have credit := has_resolution_credit_spec s true inv.owed_up_len_le inv.notice_places.room
+  obtain ⟨granted, credit_run⟩ : ∃ granted, Link.has_resolution_credit lm.mem s true = ok granted :=
     ⟨_, credit⟩
   cases granted with
   | false =>
@@ -259,33 +261,35 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
           simp_all [isPendingNd]
       omega
     have arp := pending_arp_count_le s
+    have some6 := inv.notice_places.room.neighbour6
+    have most := inv.notice_places.room.lookups
     rw [credit, ok.injEq, decide_eq_false_iff_not] at credit_run
     refine (credit_run ?_).elim
     rw [pending, quiet]
     simp
     omega
   | true =>
-    have hcredit : s.owed_up_len.val < 32 := by
+    have hcredit : s.owed_up_len.val < s.owed_up.val.length := by
       rw [credit, ok.injEq, decide_eq_true_eq] at credit_run
       omega
-    have allowed : LinkEffect.Resolve6Allowed Mem s address 8#usize :=
+    have allowed : LinkEffect.Resolve6Allowed lm.mem s address s.nd.cache.to_slice.len :=
       ⟨wanted, ⟨asrc, hasrc, has0⟩, credit_run⟩
     obtain ⟨v, victim_post⟩ := victim_spec s.nd (apply6ClaimVal s address .Multicast)
     have victim := victim_post.run
-    by_cases full : v = 8#usize
+    by_cases full : v = s.nd.cache.to_slice.len
     · refine stays (.full allowed (claim_of_spec s address .Multicast) (full ▸ victim)) (fun hmax => ?_)
-      have lookup := lookup_of_no_place inv (apply6ClaimVal_multicast s address) victim_post (by rw [full]; rfl)
+      have lookup := lookup_of_no_place inv (apply6ClaimVal_multicast s address) victim_post (by rw [full, cache_slice_len])
       exact absurd (activeCount_zero_of_due_max inv hmax) lookup.ne'
-    have hv_lt : v.val < 8 := by
+    have hv_lt : v.val < s.nd.cache.val.length := by
       have := victim_post.idx_le
-      have : v.val ≠ 8 := fun h => full (UScalar.eq_of_val_eq h)
+      have : v.val ≠ s.nd.cache.val.length := fun h => full (UScalar.eq_of_val_eq (h.trans (cache_slice_len _).symm))
       omega
     obtain ⟨s', es, q', run, runs, silent, now_eq, own_eq, own_len_eq, _, owed_eq, owed_start_eq,
       owed_len_eq, others, target, _, ⟨addresses_eq, neighbours_eq, keep_eq, arp_due_eq, due_le,
       due_lt, rs_kept, shape, events⟩, inv'⟩ :=
       resolve6_insert_helper inv address haddr_nz haddr_ne1 haddr_nm hno hcredit (not_exists.mp (mt owes_iff.mpr Bool.false_ne_true)) victim hv_lt
     refine ⟨s', es, q', {
-      run := (LinkEffect.resolve6_now_effect Mem s s.now address s').mpr
+      run := (LinkEffect.resolve6_now_effect lm.mem s s.now address s').mpr
         (.asks allowed (claim_of_spec s address .Multicast) victim full (is_router_iff inv address) run)
       runs := runs
       silent := silent

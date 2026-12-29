@@ -19,6 +19,8 @@ open PartFrame
 
 namespace LinkStateFrame
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- One field of `StateInv` in this group. -/
 inductive CacheFld where
   | cacheNodup | cacheNonmcast | cacheEq | cacheFields | cacheFailed
@@ -60,9 +62,9 @@ def CacheFld.Touched (f : CacheFld) (changed : List Part) (specChanged : List Sp
   touched f.reads f.specReads changed specChanged
 
 /-- Each field's exact statement in `StateInv`. -/
-def CacheFld.holds (f : CacheFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
+def CacheFld.holds (f : CacheFld) (_c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) : Prop :=
   match f with
-  | .cacheNodup => ∀ i j, i < 8 → j < 8 → i ≠ j →
+  | .cacheNodup => ∀ i j, i < s.nd.cache.val.length → j < s.nd.cache.val.length → i ≠ j →
         ∀ n1 n2, s.nd.cache.val[i]? = some n1 → s.nd.cache.val[j]? = some n2 →
           n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address
   | .cacheNonmcast => ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.address.val / 2 ^ 120 ≠ 0xff
@@ -91,7 +93,7 @@ def CacheFld.holds (f : CacheFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink
   | .retransChangedAtLe => q.nd.retransChangedAt ≤ s.now.val
 
 /-- Every field of this group holds of a state satisfying `StateInv`. -/
-theorem CacheFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem CacheFld.ofInv {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (h : StateInv c s q) :
     ∀ f : CacheFld, f.holds c s q := by
   intro f
@@ -110,7 +112,7 @@ theorem CacheFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | retransChangedAtLe => exact h.retransChangedAt_le
 
 /-- A field holds after a step that keeps every part it reads. -/
-theorem CacheFld.frame (f : CacheFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem CacheFld.frame (f : CacheFld) {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q q' : _root_.Link.Calls.State}
     (ha : LinkAgree f.reads s s') (hq : SpecAgree f.specReads q q')
     (h : f.holds c s q) : f.holds c s' q' := by

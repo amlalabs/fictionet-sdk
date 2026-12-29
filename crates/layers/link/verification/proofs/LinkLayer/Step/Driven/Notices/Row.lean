@@ -13,8 +13,10 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- `b` is `a` with `new` over `old` in the cache's place `at'`, but for parts the count does not read. -/
-structure RowWritten (a b : ArrayLink) (at' : Nat) (old new : nd.Neighbour6) : Prop where
+structure RowWritten (a b : lm.State) (at' : Nat) (old new : nd.Neighbour6) : Prop where
   read : a.nd.cache.val[at']? = some old
   write : b.nd.cache.val = a.nd.cache.val.set at' new
   kept : LinkRecord.Keeps [.ndCache, .due, .owed, .owedStart, .owedLen, .ndNsUnheld] a b
@@ -40,7 +42,7 @@ theorem sum_set_le {α : Type} {before after : α → Nat} {x : α} : ∀ {l : L
     omega
 
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer in
-theorem routerResolved_iff {s : ArrayLink} (distinct : CacheNodup s) (router : nd.Router6) :
+theorem routerResolved_iff {s : lm.State} (distinct : CacheNodup s) (router : nd.Router6) :
     routerResolved s.nd router = true ↔ ∃ row ∈ s.nd.cache.val, Known row ∧ row.address = router.address := by
   obtain ⟨sought, here, eq⟩ : ∃ sought : nd.Neighbour6 → Bool,
       (∀ row, sought row = true ↔ row.address ≠ 0#u128 ∧ row.address = router.address) ∧
@@ -73,14 +75,14 @@ theorem routerResolved_iff {s : ArrayLink} (distinct : CacheNodup s) (router : n
             (List.getElem?_eq_getElem inJ) (List.getElem?_eq_getElem inI) held' held)
       simp [one, live, known, ← same, held]
 
-theorem selectedRouter_congr {a b : ArrayNd} (routers : b.routers = a.routers) (next : b.router_next = a.router_next)
+theorem selectedRouter_congr {a b : lm.NdState} (routers : b.routers = a.routers) (next : b.router_next = a.router_next)
     (resolved : ∀ router ∈ a.routers.val, routerResolved b router = routerResolved a router) :
     selectedRouter b = selectedRouter a := by
   have first : ∀ (l : List nd.Router6), (∀ router ∈ l, routerResolved b router = routerResolved a router) →
       l.find? (routerResolved b) = l.find? (routerResolved a) := by
     intro l
     induction l with
-    | nil => intro _; rfl
+    | nil => simp
     | cons router l ih =>
       intro same
       rw [List.find?_cons, List.find?_cons, same router (by simp), ih fun r member => same r (by simp [member])]
@@ -89,7 +91,7 @@ theorem selectedRouter_congr {a b : ArrayNd} (routers : b.routers = a.routers) (
 
 namespace RowWritten
 
-variable {a b : ArrayLink} {at' : Nat} {old new : nd.Neighbour6}
+variable {a b : lm.State} {at' : Nat} {old new : nd.Neighbour6}
 
 theorem places (w : RowWritten a b at' old new) :
     (b.nd.cache.val.map (placeLeft b.nd b.now)).sum + placeLeft a.nd a.now old ≤

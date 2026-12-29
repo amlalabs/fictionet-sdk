@@ -25,6 +25,8 @@ set_option autoImplicit false
 
 namespace LinkLayerArp
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer
 
 /-! ## Part 2: Minimal reachable-state coherence invariant -/
@@ -49,8 +51,8 @@ structure NeighbourCacheCoherent
       n.kept = .Resolved ∧ n.address = s.neighbour_hint.address ∧
       n.link = s.neighbour_hint.link ∧ n.until = s.neighbour_hint.until
 
-/-- `NeighbourCacheCoherent` specialized to `ArrayLink`. -/
-abbrev LinkCoherent (s : ArrayLink) : Prop :=
+/-- `NeighbourCacheCoherent` specialized to `lm.State`. -/
+abbrev LinkCoherent (s : lm.State) : Prop :=
   NeighbourCacheCoherent s s.neighbours.to_slice
 
 /-- `NeighbourCacheCoherent` directly discharges the single added `hint_ok`
@@ -66,7 +68,7 @@ theorem NeighbourCacheCoherent.hint_ok
   fun hnz => (coh.hint_valid hnz).2
 
 /-- The end of a hold keeps the hint and the used places. -/
-theorem FailureForgotten.coherent {s s₁ : ArrayLink} {address : U32} (forgotten : FailureForgotten s address s₁)
+theorem FailureForgotten.coherent {s s₁ : lm.State} {address : U32} (forgotten : FailureForgotten s address s₁)
     (coherent : LinkCoherent s) : LinkCoherent s₁ := by
   have used := forgotten.used_bound ⟨by simpa using coherent.used_le, fun j past inside n at_ =>
     coherent.tail_empty j past (by simpa using inside) n (by simpa [Array.val_to_slice] using at_)⟩
@@ -75,20 +77,20 @@ theorem FailureForgotten.coherent {s s₁ : ArrayLink} {address : U32} (forgotte
   simpa [Array.val_to_slice] using forgotten.hint (by simpa [Array.val_to_slice] using coherent.hint_valid) set_
 
 /-- `StateInv` implies `LinkCoherent`. -/
-theorem LinkCoherent.of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem LinkCoherent.of_stateInv {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) : LinkCoherent s where
   used_le := by
-    simp only [Slice.length, Array.val_to_slice, s.neighbours.property]
+    simp only [Slice.length, nb_slice_val]
     exact inv.nb_used_bound.1
   tail_empty := fun j hge hlt n hn => by
-    simp only [Slice.length, Array.val_to_slice, s.neighbours.property] at hlt
-    simp only [Array.val_to_slice] at hn
+    simp only [Slice.length, nb_slice_val] at hlt
+    simp only [nb_slice_val] at hn
     exact inv.nb_used_bound.2 j hge hlt n hn
   hint_valid := fun hnz => by
     obtain ⟨hlt, n, hget, row⟩ := inv.nb_hint_valid hnz
-    exact ⟨hlt, n, by simpa [Array.val_to_slice] using hget, row⟩
+    exact ⟨hlt, n, by simpa [nb_slice_val] using hget, row⟩
 
-theorem LinkCoherent.of_unchanged {s s' : ArrayLink}
+theorem LinkCoherent.of_unchanged {s s' : lm.State}
     (coh : LinkCoherent s) (h : ArpCacheUnchanged s s') : LinkCoherent s' where
   used_le := by rw [h.1, h.2.1]; exact coh.used_le
   tail_empty := by rw [h.1, h.2.1]; exact coh.tail_empty
@@ -96,55 +98,55 @@ theorem LinkCoherent.of_unchanged {s s' : ArrayLink}
 
 /-- `LinkCoherent` is kept by a step that keeps the ARP table, its used
 prefix and its hint (`LinkRecord.Keeps`). -/
-theorem LinkCoherent.of_keeps {cs : List LinkRecord.Part} {s s' : ArrayLink}
+theorem LinkCoherent.of_keeps {cs : List LinkRecord.Part} {s s' : lm.State}
     (coh : LinkCoherent s) (h : LinkRecord.Keeps cs s s')
     (h1 : LinkRecord.Part.neighbours ∉ cs := by decide)
     (h2 : LinkRecord.Part.neighboursUsed ∉ cs := by decide)
     (h3 : LinkRecord.Part.neighbourHint ∉ cs := by decide) : LinkCoherent s' :=
   coh.of_unchanged ⟨h.neighbours h1, h.neighbours_used h2, h.neighbour_hint h3⟩
 
-theorem slice_len_8 (s : ArrayLink) : s.neighbours.to_slice.length = 8 := by
-  simp [Slice.length, Array.val_to_slice, s.neighbours.property]
+theorem table_len (s : lm.State) : s.neighbours.to_slice.length = s.neighbours.val.length := by
+  simp [Slice.length, nb_slice_val]
 
-theorem slice_getElem_eq_array (s : ArrayLink) (i : Nat) :
+theorem slice_getElem_eq_array (s : lm.State) (i : Nat) :
     s.neighbours.to_slice.val[i]? = s.neighbours.val[i]? := by
-  simp [Array.val_to_slice]
+  simp [nb_slice_val]
 
 /-! ## Part 3: Establishment by `Link::new` -/
 
-/-- A new Link's ARP table holds eight empty rows. -/
-theorem link_new_rows (config : memory.Config) (arenas : ArrayArenas)
+/-- A new Link's ARP table holds only empty rows. -/
+theorem link_new_rows (config : memory.Config) (arenas : lm.Arenas)
     (medium : Medium) (address : Std.Array U8 6#usize)
-    (sources : Sources) (deviceMtu : U32) (s : ArrayLink)
-    (h : Link.new Mem config arenas medium address sources deviceMtu = ok (some s)) :
-    s.neighbours.val = List.replicate 8 NO_NEIGHBOUR := by
-  match (link_new_effect Mem config arenas medium address sources deviceMtu (some s)).mp h with
+    (sources : Sources) (deviceMtu : U32) (s : lm.State)
+    (h : Link.new lm.mem config arenas medium address sources deviceMtu = ok (some s)) :
+    s.neighbours.val = List.replicate s.neighbours.val.length NO_NEIGHBOUR := by
+  match (link_new_effect lm.mem config arenas medium address sources deviceMtu (some s)).mp h with
   | .created (nbFilled := nbFilled) (nbMut := nbMut) (nbFill := nbFill) (fields := fields) .. =>
-    rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at nbMut
+    rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at nbMut
     obtain ⟨rfl, rfl⟩ := nbMut
-    have hfill : nbFilled.val = List.replicate 8 NO_NEIGHBOUR := by
+    have hfill : nbFilled.val = List.replicate arenas.neighbours.val.length NO_NEIGHBOUR := by
       obtain ⟨sFilled, hsFilled, -, hmem_f⟩ := LinkStationSend.ok_of_spec
         (core.slice.Slice.fill.spec Neighbour.Insts.CoreCloneClone
           arenas.neighbours.to_slice NO_NEIGHBOUR (nb_clone_eq _))
       rw [hsFilled, ok.injEq] at nbFill
       subst nbFill
-      have hlen8 : arenas.neighbours.to_slice.length = 8 := by
-        simp [Slice.length, Array.val_to_slice, arenas.neighbours.property]
+      have hlen8 : arenas.neighbours.to_slice.length = arenas.neighbours.val.length := by
+        simp [Slice.length, nb_slice_val]
       simpa [hlen8] using hmem_f
-    rw [fields.neighboursEq]
-    exact arrayMutBack_val arenas.neighbours nbFilled (by rw [hfill]; rfl) |>.trans hfill
+    have shown := (arenas.neighbours.back_val nbFilled (by rw [hfill, List.length_replicate])).trans hfill
+    rw [fields.neighboursEq, shown, List.length_replicate]
 
 /-- `Link::new` establishes `LinkCoherent` for every constructed link. -/
-theorem link_new_coherent (config : memory.Config) (arenas : ArrayArenas)
+theorem link_new_coherent (config : memory.Config) (arenas : lm.Arenas)
     (medium : Medium) (address : Std.Array U8 6#usize)
-    (sources : Sources) (deviceMtu : U32) (s : ArrayLink)
-    (h : Link.new Mem config arenas medium address sources deviceMtu = ok (some s)) :
+    (sources : Sources) (deviceMtu : U32) (s : lm.State)
+    (h : Link.new lm.mem config arenas medium address sources deviceMtu = ok (some s)) :
     LinkCoherent s := by
-  match (link_new_effect Mem config arenas medium address sources deviceMtu (some s)).mp h with
+  match (link_new_effect lm.mem config arenas medium address sources deviceMtu (some s)).mp h with
   | .created (fields := fields) .. =>
     have hnb_val := link_new_rows config arenas medium address sources deviceMtu s h
     refine ⟨?_, ?_, ?_⟩
-    · rw [fields.neighboursUsedEq, slice_len_8]; decide
+    · rw [fields.neighboursUsedEq, table_len]; exact Nat.zero_le _
     · intro j _ _ n hn
       rw [slice_getElem_eq_array, hnb_val] at hn
       have hmem := List.mem_of_getElem? hn

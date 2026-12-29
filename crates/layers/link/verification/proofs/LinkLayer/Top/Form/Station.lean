@@ -1,4 +1,4 @@
-import LinkLayer.Inv.State.Memory
+import LinkLayer.Lemmas.Octets
 import RfcFormLinkCalls.Step
 
 /-! # What the Link rule knows of the station's address, and what a setter changes

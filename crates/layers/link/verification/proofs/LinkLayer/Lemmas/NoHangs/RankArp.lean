@@ -19,6 +19,8 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 theorem sum_map_set {α : Type} (f : α → Nat) :
     ∀ (l : List α) (i : Nat) (v : α) (hi : i < l.length),
       ((l.set i v).map f).sum + f (l[i]'hi) = (l.map f).sum + f v
@@ -30,7 +32,7 @@ theorem sum_map_set {α : Type} (f : α → Nat) :
     simp only [List.set_cons_succ, List.map_cons, List.sum_cons, List.getElem_cons_succ]; omega
 
 /-- Each failed row lowers the requests left by one. -/
-theorem scan_asks {now : U64} {i : Nat} {s f : ArrayLink} {failed : List U32}
+theorem scan_asks {now : U64} {i : Nat} {s f : lm.State} {failed : List U32}
     (scan : ArpFailureScan now i s f failed) :
     arpAsksLeft f + failed.length = arpAsksLeft s := by
   induction scan with
@@ -52,7 +54,7 @@ theorem scan_asks {now : U64} {i : Nat} {s f : ArrayLink} {failed : List U32}
     omega
 
 /-- A pass that fails nothing changes nothing. -/
-theorem scan_nil {now : U64} {i : Nat} {s f : ArrayLink}
+theorem scan_nil {now : U64} {i : Nat} {s f : lm.State}
     (scan : ArpFailureScan now i s f []) : f = s := by
   generalize empty : ([] : List U32) = failed at scan
   induction scan with
@@ -61,7 +63,7 @@ theorem scan_nil {now : U64} {i : Nat} {s f : ArrayLink}
   | expire _ _ _ => cases empty
 
 /-- What of the rank the pass keeps. -/
-theorem scan_keeps {now : U64} {i : Nat} {s f : ArrayLink} {failed : List U32}
+theorem scan_keeps {now : U64} {i : Nat} {s f : lm.State} {failed : List U32}
     (scan : ArpFailureScan now i s f failed) :
     coreWakeRank f = coreWakeRank s ∧ dueFlag f = dueFlag s ∧
       f.arp_due = s.arp_due ∧ f.addresses_len = s.addresses_len ∧ f.nd = s.nd ∧ f.due = s.due ∧
@@ -74,7 +76,7 @@ theorem scan_keeps {now : U64} {i : Nat} {s f : ArrayLink} {failed : List U32}
 
 /-- **The ARP failure pass does not raise the rank**, and lowers it when
 it fails a row. -/
-theorem scan_rank {now : U64} {i : Nat} {s f : ArrayLink} {failed : List U32}
+theorem scan_rank {now : U64} {i : Nat} {s f : lm.State} {failed : List U32}
     (scan : ArpFailureScan now i s f failed) :
     nhRank f ≤ nhRank s ∧ (failed ≠ [] → nhRank f < nhRank s) := by
   obtain ⟨core, due, -⟩ := scan_keeps scan
@@ -88,9 +90,9 @@ theorem scan_rank {now : U64} {i : Nat} {s f : ArrayLink} {failed : List U32}
   | cons a l => exact le_of_lt (lt (List.cons_ne_nil _ _))
 
 /-- `fail_due_arp` does not raise the rank. -/
-theorem fail_rank {s f : ArrayLink} {now : U64}
-    (start : s.owed_up_start.val < 32) (length : s.owed_up_len.val ≤ 32)
-    (run : Link.fail_due_arp Mem s now = ok f) :
+theorem fail_rank {s f : lm.State} {now : U64}
+    (start : s.owed_up_start.val < s.owed_up.val.length) (length : s.owed_up_len.val ≤ s.owed_up.val.length)
+    (run : Link.fail_due_arp lm.mem s now = ok f) :
     ∃ failed, ArpFailureScan now 0 s f failed := by
   obtain ⟨f', failed, run', scan⟩ := fail_due_arp_read s now start length
   rw [run, ok.injEq] at run'
@@ -107,11 +109,11 @@ theorem idleDue_ge {wake now : U64} {place count : Usize} :
 
 /-- **`request_header` does not raise the rank.** The scan it runs keeps
 or lowers it; answering none it puts the ARP flag down. -/
-theorem request_header_rank {s s' : ArrayLink}
+theorem request_header_rank {s s' : lm.State}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    (start : s.owed_up_start.val < 32) (length : s.owed_up_len.val ≤ 32)
-    (run : Link.request_header Mem s = ok (o, s')) : nhRank s' ≤ nhRank s := by
-  cases (LinkEffect.request_header_effect Mem s o s').mp run with
+    (start : s.owed_up_start.val < s.owed_up.val.length) (length : s.owed_up_len.val ≤ s.owed_up.val.length)
+    (run : Link.request_header lm.mem s = ok (o, s')) : nhRank s' ≤ nhRank s := by
+  cases (LinkEffect.request_header_effect lm.mem s o s').mp run with
   | early _ => exact le_refl _
   | @scanned s1 _ _ _ fail scan =>
     obtain ⟨failed, trace⟩ := fail_rank start length fail

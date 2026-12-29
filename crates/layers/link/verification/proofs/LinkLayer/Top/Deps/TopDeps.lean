@@ -15,7 +15,7 @@ import LinkLayer.Lemmas.Nd.Core.PruneOwed
 import LinkLayer.Lemmas.Nd.Core.Query.Routers
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.WakeProgress.PruneOwed
-import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Deps.Clock
 import LinkLayer.Lemmas.WakeProgress.HeldQuiet
 import LinkLayer.Top.Deps.CallStart
 import LinkLayer.Top.Deps.SilentAtRuns
@@ -23,7 +23,7 @@ import LinkLayer.Top.Deps.SolicitAtInv
 import LinkLayer.Top.Deps.Takes
 import LinkLayer.Effect.Constants
 
-/-! # Top-level RFC refinement proof for `Link<Arrays>`
+/-! # Top-level RFC refinement proof for a host's link
 
 This file: `TopDeps`, `finish_topRel`, `prepare_eq_at_now`, `pull_ne_taken`, `pull_owed_spec`. -/
 
@@ -35,60 +35,62 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-! ## Section 3: Modular `TopDeps` bundle (remaining bridge & wake-progress interfaces) -/
 
 /-- Remaining sibling-module theorems (`LinkLayerWakeProgress` and `LinkLayerNdBridge`) required
-to instantiate `MeetsRfc` on `ArrayLink`. All 13 already-built fields from `LinkLayerProgress`,
+to instantiate `MeetsRfc` on `lm.State`. All 13 already-built fields from `LinkLayerProgress`,
 `LinkLayerNdWire`, and `LinkLayerNdCore` (including IPv6 `wrap` via `wrap_v6_full`) are
 discharged directly in this module, and all `SolicitAtInv` preservation for the 6 ND bridge
 operations is proved directly in this module. -/
 structure TopDeps (c : _root_.Link.Calls.Config) : Type where
   -- 1. From `LinkLayerWakeProgress` (rank + wake progress + quiet non-overdue)
-  rank : ArrayLink → Nat
-  rank_advance_le : ∀ (s : ArrayLink) (now' : U64),
+  rank : lm.State → Nat
+  rank_advance_le : ∀ (s : lm.State) (now' : U64),
     s.now.val ≤ now'.val → rank { s with now := now' } ≤ rank s
-  rank_next_due_le : ∀ {s : ArrayLink} {d : U64},
-    s.nd.own_len.val ≤ 4 → discovery.Link.next_due Mem s = ok d → rank { s with due := d } ≤ rank s
-  rank_request_header_none_le : ∀ {s : ArrayLink} {q : _root_.Link.Calls.State} {s' : ArrayLink},
-    StateInv c s q → fictionet_layer_link.Link.request_header Mem s = ok (none, s') →
+  rank_next_due_le : ∀ {s : lm.State} {d : U64},
+    s.nd.own_len.val ≤ 4 → discovery.Link.next_due lm.mem s = ok d → rank { s with due := d } ≤ rank s
+  rank_request_header_none_le : ∀ {s : lm.State} {q : _root_.Link.Calls.State} {s' : lm.State},
+    StateInv c s q → fictionet_layer_link.Link.request_header lm.mem s = ok (none, s') →
     rank s' ≤ rank s
-  prepare_none_not_overdue : ∀ {s s' : ArrayLink} {q q' : _root_.Link.Calls.State} (now : U64),
+  prepare_none_not_overdue : ∀ {s s' : lm.State} {q q' : _root_.Link.Calls.State} (now : U64),
     StateInv c s q →
     ResolutionCapacity s →
     StateInv c s' q' →
-    linkLayer.prepare s now = ok (none, s') →
+    lm.layer.prepare s now = ok (none, s') →
     NsLate s' q' →
     SettledAt c s' q' s'.now.val →
     SettledAt c s' q' (s'.now.val + 1)
   /-- `prepare`'s settle leaves the timers nothing to do. -/
-  prepare_settled : ∀ {s : ArrayLink} {q : _root_.Link.Calls.State} {now : U64} {s1 s2 s3 : ArrayLink},
-    StateInv c s q → LinkEffect.PrepareSettle Mem s now s1 s2 s3 → LinkLayerNdBridge.Settled s3
-  wake_step_progress : ∀ {s : ArrayLink} {q : _root_.Link.Calls.State} (now : U64)
-    (s' s'' : ArrayLink) (w : U64),
+  prepare_settled : ∀ {s : lm.State} {q : _root_.Link.Calls.State} {now : U64} {s1 s2 s3 : lm.State},
+    StateInv c s q → LinkEffect.PrepareSettle lm.mem s now s1 s2 s3 → LinkLayerNdBridge.Settled s3
+  wake_step_progress : ∀ {s : lm.State} {q : _root_.Link.Calls.State} (now : U64)
+    (s' s'' : lm.State) (w : U64),
     StateInv c s q → SolicitAtInv s →
-    linkLayer.prepare s now = ok (none, s') →
-    linkTakes.pull s' now = ok (.Nothing, s'') →
-    linkLayer.wake s' = ok w → w.val ≠ U64.max → max s.now.val (min now.val (U64.max - 1)) < U64.max / 2 →
+    lm.layer.prepare s now = ok (none, s') →
+    lm.takes.pull s' now = ok (.Nothing, s'') →
+    lm.layer.wake s' = ok w → w.val ≠ U64.max → max s.now.val (min now.val (U64.max - 1)) < U64.max / 2 →
     max s.now.val (min now.val (U64.max - 1)) < w.val ∧
-      ∃ o'' s3, linkLayer.prepare s' w = ok (o'', s3) ∧
-        (o''.isSome = true ∨ (∃ x s4, linkTakes.pull s3 w = ok (.Up x, s4)) ∨
-          (∃ w'' s4, linkLayer.wake s3 = ok w'' ∧ w''.val = U64.max ∧
-            linkTakes.pull s3 w = ok (.Nothing, s4)) ∨
+      ∃ o'' s3, lm.layer.prepare s' w = ok (o'', s3) ∧
+        (o''.isSome = true ∨ (∃ x s4, lm.takes.pull s3 w = ok (.Up x, s4)) ∨
+          (∃ w'' s4, lm.layer.wake s3 = ok w'' ∧ w''.val = U64.max ∧
+            lm.takes.pull s3 w = ok (.Nothing, s4)) ∨
           rank s3 < rank s')
   -- 2. From `LinkLayerNdBridge` (6 pure `StateInv` + `CleanAt` specs)
-  request_spec : ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
+  request_spec : ∀ {s : lm.State} {q : _root_.Link.Calls.State},
     StateInv c s q →
     ∀ (rq : fictionet_interface_packets.AddressRequest),
     ∃ s' es q', LinkLayerNdBridge.RequestTopSpecPost c s q rq s' es q'
-  confirm6_spec : ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
+  confirm6_spec : ∀ {s : lm.State} {q : _root_.Link.Calls.State},
     StateInv c s q →
     ∀ (cf : fictionet_interface_packets.Confirm),
     ∃ s' es q', LinkLayerNdBridge.Confirm6TopSpecPost c s q cf s' es q'
-  timers_spec : ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
+  timers_spec : ∀ {s : lm.State} {q : _root_.Link.Calls.State},
     StateInv c s q →
     s.due.val ≤ s.now.val →
     ∃ s' es q',
-      discovery.Link.timers Mem s s.now = ok s' ∧
+      discovery.Link.timers lm.mem s s.now = ok s' ∧
       Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
       es.flatMap (_root_.Link.Calls.rfc c).below = [] ∧
       es.flatMap (_root_.Link.Calls.rfc c).above = [] ∧
@@ -102,10 +104,10 @@ structure TopDeps (c : _root_.Link.Calls.Config) : Type where
       s'.neighbours = s.neighbours ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
       s.owed_up_len.val ≤ s'.owed_up_len.val ∧
       rank s' ≤ rank s ∧ ∀ e ∈ es, KeepsPlaces e
-  prune_owed_spec : ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
+  prune_owed_spec : ∀ {s : lm.State} {q : _root_.Link.Calls.State},
     StateInv c s q →
     ∃ s' es q',
-      discovery.Link.prune_owed Mem s s.now = ok s' ∧
+      discovery.Link.prune_owed lm.mem s s.now = ok s' ∧
       Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
       es.flatMap (_root_.Link.Calls.rfc c).below = [] ∧
       es.flatMap (_root_.Link.Calls.rfc c).above = [] ∧
@@ -126,10 +128,10 @@ structure TopDeps (c : _root_.Link.Calls.Config) : Type where
         (_root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
           ∀ en mac, q'.nd.cache (ip6Of out.destination) = some en →
             en.reach ≠ .incomplete → en.linkAddr = some mac → macOf out.to = mac))
-  resolve6_spec : ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
+  resolve6_spec : ∀ {s : lm.State} {q : _root_.Link.Calls.State},
     StateInv c s q → ∀ (addr : U128),
     ∃ s' es q', LinkLayerNdBridge.Resolve6TopSpecPost c s q addr s' es q'
-  arrive_dispatch_spec : ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
+  arrive_dispatch_spec : ∀ {s : lm.State} {q : _root_.Link.Calls.State},
     StateInv c s q →
     ∀ (now : U64) (below : fictionet_interface_frames.Wire (Slice U8)),
     below.bytes.length ≤ s.receive_limit.val →
@@ -138,33 +140,33 @@ structure TopDeps (c : _root_.Link.Calls.Config) : Type where
 /-! ## Section 4: Proofs of all 8 `MeetsRfc` fields from `TopDeps` -/
 
 /-- `prepare s now` equals `prepare s s.now` whenever `now ≤ s.now`. -/
-theorem prepare_eq_at_now (s : ArrayLink) (now : U64) (hle : min now.val (U64.max - 1) ≤ s.now.val) :
-    linkLayer.prepare s now = linkLayer.prepare s s.now := by
-  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s now =
-    fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s s.now
+theorem prepare_eq_at_now (s : lm.State) (now : U64) (hle : min now.val (U64.max - 1) ≤ s.now.val) :
+    lm.layer.prepare s now = lm.layer.prepare s s.now := by
+  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare lm.mem s now =
+    fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare lm.mem s s.now
   apply LinkEffect.prepare_advance_congr
   rw [advance_spec, advance_spec]
   have h1 : ¬ (callNow now > s.now) := not_callNow_gt hle
   have h2 : ¬ (callNow s.now > s.now) := not_callNow_gt (Nat.min_le_left _ _)
   simp only [h1, h2, ↓reduceIte]
 
-/-- `linkTakes.pull` never returns `Pulled.Taken`. -/
-theorem pull_ne_taken (s : ArrayLink) (now : U64) (s' : ArrayLink) :
-    linkTakes.pull s now ≠ ok (.Taken, s') := by
+/-- `lm.takes.pull` never returns `Pulled.Taken`. -/
+theorem pull_ne_taken (s : lm.State) (now : U64) (s' : lm.State) :
+    lm.takes.pull s now ≠ ok (.Taken, s') := by
   intro run
-  change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _ at run
+  change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull lm.mem s now = _ at run
   by_cases quiet : LinkEffect.Quiet s now
-  · rw [LinkEffect.pull_quiet Mem quiet, ok.injEq, Prod.mk.injEq] at run
+  · rw [LinkEffect.pull_quiet lm.mem quiet, ok.injEq, Prod.mk.injEq] at run
     cases run.1
-  · rw [LinkEffect.pull_busy Mem quiet] at run
-    cases (LinkEffect.pull_owed_effect Mem _ _ _ _).mp run
+  · rw [LinkEffect.pull_busy lm.mem quiet] at run
+    cases (LinkEffect.pull_owed_effect lm.mem _ _ _ _).mp run
 
 private theorem pull_scan_arp {c : _root_.Link.Calls.Config}
-    {swept : ArrayLink} {sweptState : _root_.Link.Calls.State} {now1 : U64}
+    {swept : lm.State} {sweptState : _root_.Link.Calls.State} {now1 : U64}
     (sweptInv : StateInv c swept sweptState) (sweptSolicit : SolicitAtInv swept)
     (sweptClock : swept.now = now1) :
   ∃ s2 arpEvents q2,
-    (if now1 ≥ swept.arp_due then Link.fail_due_arp Mem swept now1 else ok swept) = ok s2 ∧
+    (if now1 ≥ swept.arp_due then Link.fail_due_arp lm.mem swept now1 else ok swept) = ok s2 ∧
     Machines.Rfc.Runs (fun x => x = sweptState) (_root_.Link.Calls.Step c) arpEvents q2 ∧
     (∀ e ∈ arpEvents, QuietAt c now1.val e) ∧
     StateInv c s2 q2 ∧ SolicitAtInv s2 ∧ s2.now = now1 ∧
@@ -197,8 +199,8 @@ private theorem pull_scan_arp {c : _root_.Link.Calls.Config}
       sweptSolicit, sweptClock, id, fun _ => rfl⟩
 
 /-- What `pull_owed_spec` gives about `p`, `s'`, `es`, `q'`. -/
-structure PullOwedSpecPost (c : _root_.Link.Calls.Config) (deps : TopDeps c) (s : ArrayLink) (q : _root_.Link.Calls.State) (now : U64) (p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Aeneas.Std.Slice Aeneas.Std.U8))) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : fictionet_layer_link.Link.pull_owed Mem s now = ok (p, s')
+structure PullOwedSpecPost (c : _root_.Link.Calls.Config) (deps : TopDeps (lm := lm) c) (s : lm.State) (q : _root_.Link.Calls.State) (now : U64) (p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Aeneas.Std.Slice Aeneas.Std.U8))) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : fictionet_layer_link.Link.pull_owed lm.mem s now = ok (p, s')
   cases : (p = .Nothing ∨ ∃ x, p = .Up x)
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   below_nil : es.flatMap (_root_.Link.Calls.rfc c).below = []
@@ -222,12 +224,12 @@ structure PullOwedSpecPost (c : _root_.Link.Calls.Config) (deps : TopDeps c) (s 
 
 /-- `pull_owed` executes cleanly, pops `owed_up` when non-empty (emitting `Step.up`), and preserves
 `StateInv`, `SolicitAtInv`, and `SettledAt`. -/
-theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
-    {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps (lm := lm) c)
+    {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (hsol : SolicitAtInv s) (now : U64) :
     ∃ p s' es q', PullOwedSpecPost c deps s q now p s' es q' := by
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
-  let s1 : ArrayLink := { s with now := now1 }
+  let s1 : lm.State := { s with now := now1 }
   have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
   have hle : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
   obtain ⟨q1, es1, start⟩ := call_start inv hle
@@ -236,7 +238,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   -- Step 2: optional `timers`
   obtain ⟨swept, tickEvents, sweptState, htm, tickRun, tickBelow, tickAbove, tickUp, tickDown, tickTime, sweptInv, sweptSolicit, sweptClean, sweptClock, sweptRank, tickKeeps⟩ :
       ∃ swept tickEvents sweptState,
-        (if s1.now >= s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok swept ∧
+        (if s1.now >= s1.due then discovery.Link.timers lm.mem s1 s1.now else ok s1) = ok swept ∧
         Machines.Rfc.Runs (fun x => x = q1) (_root_.Link.Calls.Step c) tickEvents sweptState ∧
         tickEvents.flatMap (_root_.Link.Calls.rfc c).below = [] ∧
         tickEvents.flatMap (_root_.Link.Calls.rfc c).above = [] ∧
@@ -311,7 +313,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   have hrank_le (empty : s2.owed_up_len = 0#usize) : deps.rank s2 ≤ deps.rank s := by
     rw [unchanged empty]
     exact sweptRank.trans (deps.rank_advance_le s now1 hle)
-  have passes : LinkEffect.Swept Mem s now swept s2 := ⟨htm, scanRead⟩
+  have passes : LinkEffect.Swept lm.mem s now swept s2 := ⟨htm, scanRead⟩
   by_cases h0 : s2.owed_up_len = 0#usize
   · refine ⟨.Nothing, s2, es1 ++ es2, q2, {
       run := ?_
@@ -332,40 +334,31 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       arp_pairs := livePairs
       arp_requests := requests
       keeps }⟩
-    · exact LinkEffect.pull_owed_none Mem passes h0
+    · exact LinkEffect.pull_owed_none lm.mem passes h0
     · rw [← hnow1_val]
       exact timeOk
   · have hpos : 0 < s2.owed_up_len.val := by
       have : s2.owed_up_len.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq e); omega
-    have hst_lt : s2.owed_up_start.val < 32 := inv2.owed_up_start_lt
-    have hcap_32 : (32#usize).val = 32 := rfl
+    have hst_lt : s2.owed_up_start.val < s2.owed_up.val.length := inv2.owed_up_start_lt
     obtain ⟨item, hitem, hitem_v⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec s2.owed_up.to_slice s2.owed_up_start
-        (by simp [Slice.length, Array.val_to_slice, s2.owed_up.property]; scalar_tac))
-    simp only [Array.val_to_slice] at hitem_v
-    obtain ⟨nxt, hnxt, hnxt_v⟩ := after_spec s2.owed_up_start 32#usize
-      (by omega) (by scalar_tac)
+        (by simp [Slice.length, up_slice_val]; scalar_tac))
+    simp only [up_slice_val] at hitem_v
+    obtain ⟨nxt, hnxt, hnxt_v, hnxt_lt⟩ := up_next_spec s2 hst_lt
     obtain ⟨len1, hlen1, hlen1_v⟩ := LinkStationSend.ok_of_spec
       (Usize.sub_spec (x := s2.owed_up_len) (y := 1#usize) (by scalar_tac))
     have popLen : len1.val + 1 = s2.owed_up_len.val := by scalar_tac
-    let s3 : ArrayLink := { s2 with owed_up_start := nxt, owed_up_len := len1 }
+    let s3 : lm.State := { s2 with owed_up_start := nxt, owed_up_len := len1 }
     have hring_pop :
-        ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val 32 =
-          item :: ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val 32 := by
-      have hl_eq : s2.owed_up_len.val = len1.val + 1 := by scalar_tac
-      have hst_mod : s2.owed_up_start.val % 32 = s2.owed_up_start.val := Nat.mod_eq_of_lt hst_lt
-      have hnxt_eq : nxt.val = (s2.owed_up_start.val + 1) % 32 := by rw [hnxt_v, hcap_32]
-      rw [hl_eq, ringElems_pop s2.owed_up.val s2.owed_up_start.val len1.val 32 (by omega)]
-      simp only [s3, hnxt_eq, hst_mod]
-      congr 1
-      rw [LinkStationSend.getD_eq _ _ _ (by rw [s2.owed_up.property]; exact hst_lt)]
-      exact hitem_v.symm
+        ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val s2.owed_up.val.length =
+          item :: ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val s3.owed_up.val.length :=
+      up_pop hst_lt (by scalar_tac) hnxt_v hitem_v
     have hq2_up : q2.nd.owedUp = readOwedUp item ::
-        (ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val 32).map readOwedUp := by
+        (ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val s3.owed_up.val.length).map readOwedUp := by
       rw [inv2.owed_up_eq, hring_pop, List.map_cons]
     let q3 : _root_.Link.Calls.State :=
       { q2 with nd := { q2.nd with owedUp :=
-          (ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val 32).map readOwedUp } }
+          (ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val s3.owed_up.val.length).map readOwedUp } }
     have inv3 : StateInv c s3 q3 :=
       (LinkStateFrame.inv_frame inv2 [.owedUpStart, .owedUpLen] [.ndOwedUp]
         (by frame_same)
@@ -373,8 +366,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         (by
           state_frame_rest
           case nbTold => exact (hq2_up ▸ inv2.nb_told).tail
-          case owedUpStartLt =>
-            simp [s3, hnxt_v, hcap_32]; exact Nat.mod_lt _ (by decide)
+          case owedUpStartLt => exact hnxt_lt
           case owedUpLenLe =>
             have := inv2.owed_up_len_le; simp [s3]; scalar_tac))
     have queueLength : q2.nd.owedUp.length = s2.owed_up_len.val := by
@@ -386,7 +378,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       exact ⟨fun same => UScalar.eq_of_val_eq same.symm, fun same => by rw [same]⟩
     obtain ⟨s4, q4, selected, retry, step, inv4, frame⟩ :
         ∃ s4 q4 selected,
-          LinkEffect.retryAfterPop Mem s2 s3 = ok s4 ∧
+          LinkEffect.retryAfterPop lm.mem s2 s3 = ok s4 ∧
           _root_.Link.Calls.Step c q2 (.up (readOwedUp item) selected) q4 ∧
           StateInv c s4 q4 ∧
           s4 = { s3 with
@@ -403,7 +395,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         let router := routerOf (selectedRouter s2.nd)
         let next := { q3 with nd := toldOf c.maxOwedUp q3.nd router }
         refine ⟨out, next, router, ?_, ?_, related, ?_⟩
-        · rw [LinkEffect.retryAfterPop_ethernet Mem (popped := s3) inv2.medium rfl,
+        · rw [LinkEffect.retryAfterPop_ethernet lm.mem (popped := s3) inv2.medium rfl,
             ite_eq_left full, default_router_eq _ inv2.router_next.2, Std.bind_ok]
           exact retry
         · refine ⟨[], _, hq2_up, ?_⟩
@@ -451,7 +443,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         rw [frame, same]
         exact requests prior
       keeps := List.forall_mem_append.mpr ⟨keeps, by simp [event, KeepsPlaces]⟩ }⟩
-    · rw [LinkEffect.pull_owed_first Mem passes (mem_owed_up_ref _) hitem (up_capacity_spec _) hnxt
+    · rw [LinkEffect.pull_owed_first lm.mem passes (mem_owed_up_ref _) hitem (up_capacity_spec _) hnxt
         popLen, retry, Std.bind_ok]
     · rw [List.flatMap_append, List.flatMap_append, start.below_nil, hb2]; rfl
     · rw [List.flatMap_append, List.flatMap_append, start.above_nil, ha2]; rfl

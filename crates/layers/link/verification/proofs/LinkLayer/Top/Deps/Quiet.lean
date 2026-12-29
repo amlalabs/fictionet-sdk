@@ -1,6 +1,6 @@
 import LinkLayer.Inv.State.Quiet
 import LinkLayer.Lemmas.Progress.KeepsDeferrals
-import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Deps.Clock
 
 /-! # `Quiet` across a call that records no deferral
 
@@ -19,7 +19,9 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-theorem Quiet.of_clean {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem Quiet.of_clean {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q q' : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev}
     (hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
     (inv : StateInv c s q) (quiet : Quiet c s q)

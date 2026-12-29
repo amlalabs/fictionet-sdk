@@ -10,6 +10,8 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 open _root_.Link.Calls _root_.Link.Nd
 
 /-- Times used for solicitation spacing are bounded by the Link clock, and at
@@ -21,7 +23,7 @@ structure NeighbourRecordBounds (q : State) (clock : Nat) : Prop where
   listed : ∀ others : List Ip6, others.Nodup →
     (∀ a ∈ others, (q.nd.routers a).isSome = true) → others.length ≤ 2
 
-private theorem record_bounds {c : Config} {s : ArrayLink} {q : State} (inv : StateInv c s q) :
+private theorem record_bounds {c : Config} {s : lm.State} {q : State} (inv : StateInv c s q) :
     NeighbourRecordBounds q s.now.val where
   retrans := by rw [inv.vars_eq]; exact inv.retrans_bounds.2
   since := by
@@ -48,7 +50,7 @@ private theorem record_bounds {c : Config} {s : ArrayLink} {q : State} (inv : St
 /-- The bounds hold at the configuration clock, including after a setter moved
 that clock ahead of Link's native clock. -/
 theorem _root_.LinkLayerForm.LinkClockRel.neighbour_record_bounds
-    {c : Config} {s : ArrayLink} {clock : U64} {log : List LinkConfigEv} {crossed : LinkCrossed}
+    {c : Config} {s : lm.State} {clock : U64} {log : List LinkConfigEv} {crossed : LinkCrossed}
     (rel : LinkClockRel c s clock log crossed) :
     ∃ cs, Machines.Rfc.Runs (· = linkConfigInit c) (LinkConfigStep c) log cs ∧
       NeighbourRecordBounds cs.state clock.val := by
@@ -57,7 +59,7 @@ theorem _root_.LinkLayerForm.LinkClockRel.neighbour_record_bounds
 
 /-- With IPv6 disabled, no neighbour has a cache entry. -/
 theorem _root_.LinkLayerForm.DisabledV6EthClockRel.no_neighbour_entries
-    {c : Config} {s : ArrayLink} {clock : U64} {log : List LinkConfigEv} {crossed : LinkCrossed}
+    {c : Config} {s : lm.State} {clock : U64} {log : List LinkConfigEv} {crossed : LinkCrossed}
     (rel : DisabledV6EthClockRel c s clock log crossed) :
     ∃ cs, Machines.Rfc.Runs (· = linkConfigInit c) (LinkConfigStep c) log cs ∧
       ∀ a, cs.state.nd.cache a = none := by

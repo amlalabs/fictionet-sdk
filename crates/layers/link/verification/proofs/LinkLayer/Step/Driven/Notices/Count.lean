@@ -20,27 +20,29 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- How long an entry stays in `reach` when nothing happens; without end for STALE. -/
-def lasts (n : ArrayNd) : nd.Reach → Option Nat
+def lasts (n : lm.NdState) : nd.Reach → Option Nat
   | .Reachable => some n.reachable_ms.val
   | .Delay => some nd.DELAY_FIRST_PROBE_TIME_MS.val
   | .Incomplete | .Probe => some n.retrans_ms.val
   | .Stale => none
 
 /-- The timer of `row` ran out at `now`. -/
-def ranOut (n : ArrayNd) (now : U64) (row : nd.Neighbour6) : Bool :=
+def ranOut (n : lm.NdState) (now : U64) (row : nd.Neighbour6) : Bool :=
   (lasts n row.entry.reach).any fun time => decide (row.since.val + time ≤ now.val)
 
 /-- `address` is on the Default Router List. -/
-def Listed (n : ArrayNd) (address : U128) : Prop :=
+def Listed (n : lm.NdState) (address : U128) : Prop :=
   address ≠ 0#u128 ∧ ∃ router ∈ n.routers.val, router.address = address
 
-instance (n : ArrayNd) (address : U128) : Decidable (Listed n address) :=
+instance (n : lm.NdState) (address : U128) : Decidable (Listed n address) :=
   inferInstanceAs (Decidable (_ ∧ _))
 
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer in
 /-- What an entry counts because it may be looked up anew, or another may take its place. -/
-def takenLeft (n : ArrayNd) (row : nd.Neighbour6) : Nat :=
+def takenLeft (n : lm.NdState) (row : nd.Neighbour6) : Nat :=
   (if row.entry.reach = .Incomplete then 0 else 1) + if Listed n row.address then 0 else 1
 
 /-- `row` wants a Neighbor Solicitation. -/
@@ -50,11 +52,11 @@ def wantsNs (row : nd.Neighbour6) : Bool :=
   | _ => true
 
 /-- The host has no assigned IPv6 address to send a Neighbor Solicitation from. -/
-def noSource (n : ArrayNd) : Bool :=
+def noSource (n : lm.NdState) : Bool :=
   decide (sourceIn (n.own.val.take n.own_len.val) = 0#u128)
 
 /-- What a place of the Neighbor Cache counts. -/
-def placeLeft (n : ArrayNd) (now : U64) (row : nd.Neighbour6) : Nat :=
+def placeLeft (n : lm.NdState) (now : U64) (row : nd.Neighbour6) : Nat :=
   if row.address = 0#u128 ∨ row.failed = true then 2
   else (if ranOut n now row || (wantsNs row && noSource n) then 4 else 0) + takenLeft n row
 
@@ -68,24 +70,24 @@ def lifetimeOver (now : U64) (router : nd.Router6) : Bool :=
   router.address != 0#u128 && decide (router.since.val + router.lifetime_ms.val ≤ now.val)
 
 /-- The own addresses whose test still runs. -/
-def testsRunning (s : ArrayLink) : Nat := (s.nd.own.val.take s.nd.own_len.val).countP isTentative
+def testsRunning (s : lm.State) : Nat := (s.nd.own.val.take s.nd.own_len.val).countP isTentative
 
 open Classical in
 /-- The ARP lookups spent whose notice is due. -/
-noncomputable def lookupsSpent (s : ArrayLink) : Nat :=
+noncomputable def lookupsSpent (s : lm.State) : Nat :=
   s.neighbours.val.countP fun row => decide (ArpFailureDue row s.now)
 
 /-- The notices the link holds at its clock, and those it can still queue then. -/
-noncomputable def noticesDue (s : ArrayLink) : Nat :=
+noncomputable def noticesDue (s : lm.State) : Nat :=
   noticesLeft s + testsRunning s + lookupsSpent s + 3 * s.nd.routers.val.countP (lifetimeOver s.now) +
     (s.nd.cache.val.map (placeLeft s.nd s.now)).sum
 
 /-- The notices left to hand up before the link's clock passes `now`. -/
-noncomputable def pullsLeft (now : U64) (s : ArrayLink) : Nat :=
+noncomputable def pullsLeft (now : U64) (s : lm.State) : Nat :=
   noticesDue (LinkEffect.advancedLink s now)
 
 /-- What a place counts reads the routers, the times entries last, and whether a source address is assigned. -/
-theorem placeLeft_congr {a b : ArrayNd} (routers : b.routers = a.routers) (retrans : b.retrans_ms = a.retrans_ms)
+theorem placeLeft_congr {a b : lm.NdState} (routers : b.routers = a.routers) (retrans : b.retrans_ms = a.retrans_ms)
     (reachable : b.reachable_ms = a.reachable_ms) (source : noSource b = noSource a) (now : U64) :
     placeLeft b now = placeLeft a now := by
   funext row
@@ -94,7 +96,7 @@ theorem placeLeft_congr {a b : ArrayNd} (routers : b.routers = a.routers) (retra
   simp only [placeLeft, takenLeft, out, listed, source]
 
 /-- Gaining an assigned source address never raises what a place counts. -/
-theorem placeLeft_le_of_source {a b : ArrayNd} (routers : b.routers = a.routers)
+theorem placeLeft_le_of_source {a b : lm.NdState} (routers : b.routers = a.routers)
     (retrans : b.retrans_ms = a.retrans_ms) (reachable : b.reachable_ms = a.reachable_ms)
     (source : noSource b = true → noSource a = true) (now : U64) (row : nd.Neighbour6) :
     placeLeft b now row ≤ placeLeft a now row := by
@@ -123,7 +125,7 @@ def beside : List LinkRecord.Part :=
   .owedUpLen :: .ndRouterTold :: .ndRouterNext :: .ndOwn :: .neighbours :: uncounted
 
 /-- A step that keeps the routers, the cache, and whether a source address is assigned. -/
-theorem noticesDue_beside {a b : ArrayLink} (kept : LinkRecord.Keeps beside a b)
+theorem noticesDue_beside {a b : lm.State} (kept : LinkRecord.Keeps beside a b)
     (source : noSource b.nd = noSource a.nd) :
     noticesDue b + (noticesLeft a + testsRunning a + lookupsSpent a) =
       noticesDue a + (noticesLeft b + testsRunning b + lookupsSpent b) := by
@@ -134,7 +136,7 @@ theorem noticesDue_beside {a b : ArrayLink} (kept : LinkRecord.Keeps beside a b)
   omega
 
 /-- A step that keeps the routers and the cache and does not lose an assigned source address. -/
-theorem noticesDue_beside_le {a b : ArrayLink} (kept : LinkRecord.Keeps beside a b)
+theorem noticesDue_beside_le {a b : lm.State} (kept : LinkRecord.Keeps beside a b)
     (source : noSource b.nd = true → noSource a.nd = true) :
     noticesDue b + (noticesLeft a + testsRunning a + lookupsSpent a) ≤
       noticesDue a + (noticesLeft b + testsRunning b + lookupsSpent b) := by
@@ -147,7 +149,7 @@ theorem noticesDue_beside_le {a b : ArrayLink} (kept : LinkRecord.Keeps beside a
   omega
 
 /-- A step that queues a notice, or changes which router IP was told of or which is tried next. -/
-theorem noticesDue_told {a b : ArrayLink}
+theorem noticesDue_told {a b : lm.State}
     (kept : LinkRecord.Keeps (.owedUpLen :: .ndRouterTold :: .ndRouterNext :: uncounted) a b) :
     noticesDue b + noticesLeft a = noticesDue a + noticesLeft b := by
   have due := noticesDue_beside (kept.mono (cs₂ := beside)) (by unfold noSource; rw [kept.nd_own, kept.nd_own_len])
@@ -156,7 +158,7 @@ theorem noticesDue_told {a b : ArrayLink}
   omega
 
 /-- The router selected is the same, so only the notices queued since count more. -/
-theorem noticesLeft_le {a b : ArrayLink} {more : Nat} (routers : b.nd.routers = a.nd.routers)
+theorem noticesLeft_le {a b : lm.State} {more : Nat} (routers : b.nd.routers = a.nd.routers)
     (cache : b.nd.cache = a.nd.cache) (next : b.nd.router_next = a.nd.router_next)
     (told : b.nd.router_told = a.nd.router_told) (queued : b.owed_up_len.val ≤ a.owed_up_len.val + more) :
     noticesLeft b ≤ noticesLeft a + more := by
@@ -165,7 +167,7 @@ theorem noticesLeft_le {a b : ArrayLink} {more : Nat} (routers : b.nd.routers = 
   omega
 
 /-- A step that changes none of the parts the count reads. -/
-theorem noticesDue_unread {a b : ArrayLink} (kept : LinkRecord.Keeps uncounted a b) :
+theorem noticesDue_unread {a b : lm.State} (kept : LinkRecord.Keeps uncounted a b) :
     noticesDue b = noticesDue a := by
   have told := noticesDue_told (kept.mono fun _ part => by simp [part])
   have left : noticesLeft b = noticesLeft a := by
@@ -175,7 +177,7 @@ theorem noticesDue_unread {a b : ArrayLink} (kept : LinkRecord.Keeps uncounted a
 
 /-- What the count needs of the cache: an address has one entry, a failed entry was INCOMPLETE,
 the host's own addresses are nonzero, and the times entries last are not zero. -/
-structure CacheCounted (s : ArrayLink) : Prop where
+structure CacheCounted (s : lm.State) : Prop where
   ready : LinkLayerReady.LinkReady s
   next : s.nd.router_next.val < 2
   distinct : LinkLayerResCap.CacheNodup s

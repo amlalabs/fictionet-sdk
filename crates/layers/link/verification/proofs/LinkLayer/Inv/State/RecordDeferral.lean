@@ -12,8 +12,10 @@ set_option autoImplicit false
 
 namespace LinkLayerState
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The record takes a "later" at the link's time, and the link stays as it is. -/
-theorem StateInv.record_deferral {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem StateInv.record_deferral {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (src m : Bool) (missed : q.nd.missedDeadline = true ∨ q.nd.Overdue c s.now.val → m = true)
     (none_ : ∀ out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8), out.anycast_at = .Never) :
     StateInv c s { q with nd := { q.nd.withDeferral s.now.val src with missedDeadline := m } } := by

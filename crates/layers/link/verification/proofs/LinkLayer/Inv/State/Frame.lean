@@ -24,6 +24,8 @@ open PartFrame
 
 namespace LinkStateFrame
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- One field of `StateInv`, by group. -/
 inductive Fld where
   | conf (f : ConfFld)
@@ -35,7 +37,7 @@ inductive Fld where
   deriving DecidableEq, Repr
 
 /-- Each field's exact statement in `StateInv`. -/
-def Fld.holds : Fld → _root_.Link.Calls.Config → ArrayLink → _root_.Link.Calls.State → Prop
+def Fld.holds : Fld → _root_.Link.Calls.Config → lm.State → _root_.Link.Calls.State → Prop
   | .conf f, c, s, q => f.holds c s q
   | .arp f, c, s, q => f.holds c s q
   | .owed f, c, s, q => f.holds c s q
@@ -65,7 +67,7 @@ def Fld.specReads : Fld → List SpecPart
 def Fld.Touched (f : Fld) (changed : List Part) (specChanged : List SpecPart) : Bool :=
   touched f.reads f.specReads changed specChanged
 
-theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) :
+theorem inv_iff (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) :
     StateInv c s q ↔ ∀ f : Fld, f.holds c s q := by
   constructor
   · intro h f
@@ -102,8 +104,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         maxAddrs6_eq := h (.conf .maxAddrs6Eq)
         maxRouters_eq := h (.conf .maxRoutersEq)
         maxOwedUp_eq := h (.conf .maxOwedUpEq)
-        upward_notices_le := h (.conf .upwardNoticesLe)
-        maxResolutionOwedUp_eq := h (.conf .maxResolutionOwedUpEq)
+        notice_places := h (.conf .noticePlaces)
         supportsLifetimes_eq := h (.conf .supportsLifetimesEq)
         answerOnlyKnownNs_eq := h (.conf .answerOnlyKnownNsEq)
         allowClaimEviction_eq := h (.conf .allowClaimEvictionEq)
@@ -191,7 +192,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         nonces := h (.nd .nonces) }
 
 /-- A field holds after a step that keeps every part it reads. -/
-theorem Fld.frame (f : Fld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem Fld.frame (f : Fld) {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q q' : _root_.Link.Calls.State}
     (ha : LinkAgree f.reads s s') (hq : SpecAgree f.specReads q q')
     (h : f.holds c s q) : f.holds c s' q' := by
@@ -206,7 +207,7 @@ theorem Fld.frame (f : Fld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
 /-- Frame theorem for `StateInv`: a step that changes only the native parts
 `changed` and the RFC-state parts `specChanged` keeps every field that reads
 none of them. -/
-theorem inv_frame {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem inv_frame {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q q' : _root_.Link.Calls.State}
     (h : StateInv c s q) (changed : List Part) (specChanged : List SpecPart)
     (same : ∀ p, p ∉ changed → p.Same s s')
@@ -221,7 +222,7 @@ theorem inv_frame {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       (fun p hp => specSame p (untouched_spec ht p hp)) ((inv_iff c s q).1 h f)
 
 /-- `inv_frame` with the touched fields given group by group. -/
-theorem inv_frame_groups {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem inv_frame_groups {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q q' : _root_.Link.Calls.State}
     (h : StateInv c s q) (changed : List Part) (specChanged : List SpecPart)
     (same : ∀ p, p ∉ changed → p.Same s s')

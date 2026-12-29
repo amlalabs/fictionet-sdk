@@ -23,6 +23,8 @@ set_option autoImplicit false
 
 namespace LinkLayerArp
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer
 attribute [local instance] LinkLayerArp.instDecidableEqWant_linkLayer
 
@@ -35,13 +37,13 @@ theorem arp_header_bytes (dst src : _root_.Link.Eth.Mac) (d : _root_.Link.Bytes)
   simp only [_root_.Link.Eth.header, _root_.Link.Eth.Client.lengthType, List.append_nil,
     _root_.Link.u16, LinkStationSend.to_be16, e]
 
-theorem write_arp_spec (s : ArrayLink) (arp : ArpOut) (out : Slice U8)
+theorem write_arp_spec (s : lm.State) (arp : ArpOut) (out : Slice U8)
     (hlen : out.val.length = 60) :
     let pkt : _root_.Link.Arp.Packet :=
       ⟨1, 0x0800, arp.operation.val, s.address.val.map _root_.Link.ofWire,
         bytes4 arp.sender, arp.target_link.val.map _root_.Link.ofWire, bytes4 arp.target⟩
     let toArr : Std.Array U8 6#usize := if arp.operation = 1#u16 then BROADCAST else arp.target_link
-    ∃ out', fictionet_layer_link.Link.write_arp Mem s arp out = ok out' ∧
+    ∃ out', fictionet_layer_link.Link.write_arp lm.mem s arp out = ok out' ∧
       out'.val.length = 60 ∧
       out'.val.map _root_.Link.ofWire =
         _root_.Link.Eth.header ⟨macOf toArr, macOf s.address, none,
@@ -217,13 +219,13 @@ theorem eth_encodes_arp_frame (dst src : _root_.Link.Eth.Mac) (hsrc : _root_.Lin
   · simp [r, _root_.Link.Eth.padLengthOk, _root_.Link.Eth.minFrameNoFcs, _root_.Link.Eth.Client.data, hlen28]
 
 /-- What `arp_reply_step` gives about `out'`, `r`. -/
-structure ArpReplyStepPost (s : ArrayLink) (arp : ArpOut) (o : _root_.Link.Station.Owed) (out : Slice U8) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (r : _root_.Link.Eth.Request) : Prop where
-  run : fictionet_layer_link.Link.write_arp Mem s arp out = ok out'
+structure ArpReplyStepPost (s : lm.State) (arp : ArpOut) (o : _root_.Link.Station.Owed) (out : Slice U8) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (r : _root_.Link.Eth.Request) : Prop where
+  run : fictionet_layer_link.Link.write_arp lm.mem s arp out = ok out'
   out_len : out'.val.length = 60
   encodes : _root_.Link.Arp.EthReplyEncodes o.st o.chk o.before o.after o.request o.reply r
       (out'.val.map _root_.Link.ofWire)
 
-theorem arp_reply_step {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem arp_reply_step {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (arp : ArpOut) (o : _root_.Link.Station.Owed)
     (hrel : ArpOwedRel (s.address.val.map _root_.Link.ofWire) arp o)
     (out : Slice U8) (hout_len : out.val.length = 60) :
@@ -257,7 +259,7 @@ theorem arp_reply_step {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
   · rw [hbytes']
     exact eth_encodes_arp_frame (macOf arp.target_link) (macOf s.address) hsrc_ind o.reply.packet hwf_rp hlen28
 
-abbrev ExhaustedArpRow (s : ArrayLink) : Prop :=
+abbrev ExhaustedArpRow (s : lm.State) : Prop :=
   ∃ n ∈ s.neighbours.val, LinkEffect.isPending n.kept ∧ n.want = .Yes ∧ 3 ≤ n.sent.val
 
 abbrev ArpSilentAt (c : _root_.Link.Calls.Config) (now : U64)
@@ -271,7 +273,7 @@ def ArpPreservesNdAt (c : _root_.Link.Calls.Config) (now : U64)
     after.nd = { before.nd with owedUp := after.nd.owedUp }
 
 /-- What `arp_failure_scan_runs` gives about `es`, `q'`. -/
-structure ArpFailureScanRunsPost (c : _root_.Link.Calls.Config) (now : U64) (before : ArrayLink) (after : ArrayLink) (q : _root_.Link.Calls.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+structure ArpFailureScanRunsPost (c : _root_.Link.Calls.Config) (now : U64) (before : lm.State) (after : lm.State) (q : _root_.Link.Calls.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : ArpSilentAt c now es
   inv : StateInv c after q'
@@ -284,8 +286,8 @@ structure ArpFailureScanRunsPost (c : _root_.Link.Calls.Config) (now : U64) (bef
 
 /-- The failure scan can clear pending rows, retaining their request time, but cannot
 clear a live pair. Queueing the failure notice writes neither. -/
-theorem fail_due_arp_keeps_record_at {s next : ArrayLink} {now at_ : U64}
-    (ran : Link.fail_due_arp Mem s now = ok next) :
+theorem fail_due_arp_keeps_record_at {s next : lm.State} {now at_ : U64}
+    (ran : Link.fail_due_arp lm.mem s now = ok next) :
     (∀ entry, ArpEntryHasRow { s with now := at_ } entry → ArpEntryHasRow { next with now := at_ } entry) ∧
       (∀ q, ArpRequestsRecorded s q → ArpRequestsRecorded next q) := by
   refine LinkEffect.fail_due_arp_preserves
@@ -294,10 +296,10 @@ theorem fail_due_arp_keeps_record_at {s next : ArrayLink} {now at_ : U64}
       (∀ q, ArpRequestsRecorded s q → ArpRequestsRecorded link q))
     ?_ ?_ ⟨fun _ => id, fun _ => id⟩ ran
   · intro a b item limit flag available old queue
-    rw [LinkEffect.queue_up_frame Mem queue]
+    rw [LinkEffect.queue_up_frame lm.mem queue]
     exact old
   · intro start slot pending put free late old read waiting write
-    obtain ⟨_, _, rows⟩ := LinkLayerResCap.slice_index_mut_ok_bounds start.neighbours slot pending put write
+    obtain ⟨_, _, rows⟩ := nb_index_mut_bounds start.neighbours slot pending put write
     have updated := rows (LinkEffect.failedRow pending free)
     constructor
     · intro entry member
@@ -317,17 +319,17 @@ theorem fail_due_arp_keeps_record_at {s next : ArrayLink} {now at_ : U64}
       have kept := old.2 q prior
       exact kept.write updated nofun
 
-theorem fail_due_arp_keeps_record {s next : ArrayLink} {now : U64} {q : _root_.Link.Calls.State}
-    (ran : Link.fail_due_arp Mem s now = ok next) :
+theorem fail_due_arp_keeps_record {s next : lm.State} {now : U64} {q : _root_.Link.Calls.State}
+    (ran : Link.fail_due_arp lm.mem s now = ok next) :
     (∀ entry, ArpEntryHasRow s entry → ArpEntryHasRow next entry) ∧
       (ArpRequestsRecorded s q → ArpRequestsRecorded next q) := by
   obtain ⟨pairs, requests⟩ := fail_due_arp_keeps_record_at (at_ := s.now) ran
-  have time : next.now = s.now := congrArg (·.now) (LinkEffect.fail_due_arp_frame Mem ran)
+  have time : next.now = s.now := congrArg (·.now) (LinkEffect.fail_due_arp_frame lm.mem ran)
   exact ⟨fun entry member => by simpa only [ArpEntryHasRow, time] using pairs entry member, requests q⟩
 
 /-- Relate the native ordered failure scan to silent station events and queued notices. -/
 theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
-    {index : Nat} {before after : ArrayLink} {failed : List U32}
+    {index : Nat} {before after : lm.State} {failed : List U32}
     (scan : ArpFailureScan now index before after failed) :
     ∀ {q : _root_.Link.Calls.State}, StateInv c before q → before.now = now →
       ∃ es q', ArpFailureScanRunsPost c now before after q es q' := by
@@ -404,19 +406,18 @@ theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
       trivial
 
 theorem arp_failure_scan_finished {now : U64} {index : Nat}
-    {before after : ArrayLink} {failed : List U32}
+    {before after : lm.State} {failed : List U32}
     (scan : ArpFailureScan now index before after failed) :
     before.owed_up_len.val ≤ after.owed_up_len.val ∧
       (∀ j < index, after.neighbours.val[j]? = before.neighbours.val[j]?) ∧
-      (after.owed_up_len.val < 32 → ∀ j ≥ index, ∀ row,
+      (after.owed_up_len.val < after.owed_up.val.length → ∀ j ≥ index, ∀ row,
         after.neighbours.val[j]? = some row → ¬ ArpFailureDue row now) := by
   induction scan with
   | done s =>
     refine ⟨Nat.le_refl _, fun _ _ => rfl, fun _ j outside row read => ?_⟩
     have within := (List.getElem?_eq_some_iff.mp read).1
-    rw [nb_len_8] at within
     omega
-  | @skip i s final row skipped found blocked _ ih =>
+  | @skip i s final row skipped found blocked rest ih =>
     refine ⟨ih.1, fun j before => ih.2.1 j (by omega), ?_⟩
     intro room j visited r read
     by_cases same : j = i
@@ -426,6 +427,7 @@ theorem arp_failure_scan_finished {now : U64} {index : Nat}
       obtain rfl := Option.some.inj read
       rcases blocked with full | stillWaiting
       · have length := ih.1
+        rw [rest.places] at room
         omega
       · exact stillWaiting
     · exact ih.2.2 room j (by omega) r read
@@ -682,7 +684,7 @@ theorem arp_runs_sides {c : _root_.Link.Calls.Config} {es1 es2 : List _root_.Lin
     · exact keeps_of_below hb
     · exact keeps_of_untimed (h2 e h).time_eq
 
-theorem stationBroadcast4 {s : ArrayLink} {cfg : _root_.Link.Station.Config}
+theorem stationBroadcast4 {s : lm.State} {cfg : _root_.Link.Station.Config}
     (agree : ArpBroadcastsAgree s cfg) {wire : _root_.Link.Bytes}
     (native : LinkStationSend.IsIpv4Broadcast s.ipv4_broadcasts.to_slice s.broadcasts_len wire) :
     cfg.isIpv4Broadcast wire := by
@@ -715,7 +717,7 @@ theorem stationBroadcast4 {s : ArrayLink} {cfg : _root_.Link.Station.Config}
     decide
 
 /-- What `header4_network_refusal` gives about `es`, `q'`. -/
-structure Header4NetworkRefusalPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 4#usize) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+structure Header4NetworkRefusalPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 4#usize) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   below_out : (es.flatMap (_root_.Link.Calls.rfc c).below) = []
   above_out : (es.flatMap (_root_.Link.Calls.rfc c).above) = [.sendRequest (a.val.map _root_.Link.ofWire) rq.bytes.val]
@@ -725,7 +727,7 @@ structure Header4NetworkRefusalPost (c : _root_.Link.Calls.Config) (s : ArrayLin
       (_root_.Link.Calls.rfc c).time e = some s.now.val)
   inv : StateInv c s q'
 
-theorem header4_network_refusal {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem header4_network_refusal {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 4#usize)
     (hne_bc_arr : a.val.map _root_.Link.ofWire ≠ [255, 255, 255, 255])

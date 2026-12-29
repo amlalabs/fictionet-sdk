@@ -13,16 +13,18 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-theorem header_most {link next : ArrayLink} {request : fictionet_interface_packets.Frame U32} {most : U32}
-    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem link request =
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem header_most {link next : lm.State} {request : fictionet_interface_packets.Frame U32} {most : U32}
+    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header lm.mem link request =
       ok (.Never (.TooLarge most), next)) :
     ¬ LinkEffect.v6DisabledHop link request.next_hop ∧ most = LinkEffect.sendMtu link request.next_hop ∧
       (LinkEffect.sendMtu link request.next_hop).val < request.bytes.val := by
-  cases (LinkEffect.header_effect Mem _ _ _).mp (LinkEffect.header_answer_of_ok Mem _ _ _ _ run) with
+  cases (LinkEffect.header_effect lm.mem _ _ _).mp (LinkEffect.header_answer_of_ok lm.mem _ _ _ _ run) with
   | tooLarge enabled big => exact ⟨enabled, rfl, big⟩
   | v4 _ _ _ send | v6 _ _ _ _ send => cases send
 
-theorem mtu6_least {c : _root_.Link.Calls.Config} {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+theorem mtu6_least {c : _root_.Link.Calls.Config} {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : LinkConfigRel c s l h) : 1280 ≤ s.nd.link_mtu.val := by
   obtain ⟨_, body⟩ := rel
   exact body.inv.mtu_bounds.1

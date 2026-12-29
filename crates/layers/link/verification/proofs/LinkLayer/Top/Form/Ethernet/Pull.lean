@@ -17,9 +17,11 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- Pending Link-to-IP reports in `s.owed_up` match `cs.state.nd.owedUp` in exact FIFO order. -/
 theorem linkConfigRel_pending_reports_agree {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
+    {s : lm.State} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (hrel : LinkConfigRel c₀ s g₁ h₁) :
     ∃ cs, LinkConfigRelBody c₀ s g₁ h₁ cs ∧
       cs.state.nd.owedUp = (linkPendingReports s).map readOwedUp := by
@@ -27,31 +29,31 @@ theorem linkConfigRel_pending_reports_agree {c₀ : _root_.Link.Calls.Config}
   exact ⟨cs, body, LinkConfigRel.pending_reports_eq body⟩
 
 /-- Any state under `LinkConfigRel c₀` (including after arbitrary live broadcast
-updates, `address4`, and `request6`) replays actual `linkTakes.pull` and
-`linkTakes.refused` steps through the real Link-to-IP report path (`linkReading`),
+updates, `address4`, and `request6`) replays actual `lm.takes.pull` and
+`lm.takes.refused` steps through the real Link-to-IP report path (`linkReading`),
 strictly lowering `pullsLeft` on every `.Up` notice. -/
 theorem linkConfigRel_pull_step {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
+    {s : lm.State} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (now : U64) (hrel : LinkConfigRel c₀ s g₁ h₁) :
-    ∃ p s' es, linkTakes.pull s now = ok (p, s') ∧
+    ∃ p s' es, lm.takes.pull s now = ok (p, s') ∧
       (p = .Nothing ∨ ∃ x, p = .Up x) ∧
       LinkConfigRel c₀ s' (g₁ ++ es) (h₁ ++ Machines.Calls.pulled p) ∧
       (∀ x, p = .Up x →
         pullsLeft now s' < pullsLeft now s ∧
-        ∀ why, ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
+        ∀ why, ∃ s'' es', lm.takes.refused s' now why = ok s'' ∧
           LinkConfigRel c₀ s'' (g₁ ++ es ++ es') (h₁ ++ [.up (.record x), .above (.refusal why)])) := by
   obtain ⟨cs, body⟩ := hrel
   by_cases hfast : ((s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)) = true
   · refine ⟨.Nothing, s, [], ?_, Or.inl rfl, ⟨cs, by simpa [Machines.Calls.pulled] using body⟩,
       fun _ hc => by cases hc⟩
-    dsimp only [linkTakes,
+    dsimp only [_root_.Link.Calls.LinkMemory.takes,
       Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple]
     unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
     simp only [hfast, ↓reduceIte]
-  · let deps := LinkLayerNdBridge.topDeps (effectiveConfig c₀ cs)
+  · let deps := LinkLayerNdBridge.topDeps (lm := lm) (effectiveConfig c₀ cs)
     obtain ⟨p, s', es, q', post⟩ := pull_owed_spec deps body.inv body.solicit_at now
-    have hpull : linkTakes.pull s now = ok (p, s') := by
-      dsimp only [linkTakes,
+    have hpull : lm.takes.pull s now = ok (p, s') := by
+      dsimp only [_root_.Link.Calls.LinkMemory.takes,
         Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple]
       unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
       simp only [hfast, Bool.false_eq_true, ↓reduceIte]
@@ -100,38 +102,38 @@ theorem linkConfigRel_pull_step {c₀ : _root_.Link.Calls.Config}
           kept := hkept''
           plain := body'.plain.event }⟩⟩
 
-private theorem owes_nothing_after_pull {s s' : ArrayLink} {now : U64}
-    (ran : linkTakes.pull s now = ok (.Nothing, s')) : s'.owed_up_len = 0#usize := by
-  rcases pull_nothing_read Mem s now ran with ⟨none_, _, rfl⟩ | owed
+private theorem owes_nothing_after_pull {s s' : lm.State} {now : U64}
+    (ran : lm.takes.pull s now = ok (.Nothing, s')) : s'.owed_up_len = 0#usize := by
+  rcases pull_nothing_read lm.mem s now ran with ⟨none_, _, rfl⟩ | owed
   · exact none_
-  · obtain ⟨_, _, _, none_⟩ := pull_owed_nothing Mem s now owed
+  · obtain ⟨_, _, _, none_⟩ := pull_owed_nothing lm.mem s now owed
     exact none_
 
-/-- Inductive trace witnessing iterated native `linkTakes.pull` drain at fixed `now`
+/-- Inductive trace witnessing iterated native `lm.takes.pull` drain at fixed `now`
 producing Link-to-IP notices `reports` in FIFO order until `pull` returns `.Nothing`. -/
 inductive LinkPullDrain (now : U64) :
-    ArrayLink → ArrayLink →
+    lm.State → lm.State →
       List (fictionet_interface_packets.ToIp (Slice U8)) → Prop where
-  | stop {s s' : ArrayLink} :
-      linkTakes.pull s now = ok (.Nothing, s') →
+  | stop {s s' : lm.State} :
+      lm.takes.pull s now = ok (.Nothing, s') →
       LinkPullDrain now s s' []
-  | step {s s₁ s₂ : ArrayLink} {x : fictionet_interface_packets.ToIp (Slice U8)}
+  | step {s s₁ s₂ : lm.State} {x : fictionet_interface_packets.ToIp (Slice U8)}
       {rest : List (fictionet_interface_packets.ToIp (Slice U8))} :
-      linkTakes.pull s now = ok (.Up x, s₁) →
+      lm.takes.pull s now = ok (.Up x, s₁) →
       LinkPullDrain now s₁ s₂ rest →
       LinkPullDrain now s s₂ (x :: rest)
 
-/-- Iterated `linkTakes.pull` drain at fixed `now` terminates from any `LinkConfigRel c₀`
+/-- Iterated `lm.takes.pull` drain at fixed `now` terminates from any `LinkConfigRel c₀`
 state (strictly decreasing `pullsLeft`), replays every queued Link-to-IP notice through
 the actual report path into `h₁`, and ends with `s'.owed_up_len = 0#usize`. -/
 theorem linkConfigRel_drain_pending_reports {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
+    {s : lm.State} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (now : U64) (hrel : LinkConfigRel c₀ s g₁ h₁) :
     ∃ s' es reports,
       LinkPullDrain now s s' reports ∧
       LinkConfigRel c₀ s' (g₁ ++ es) (h₁ ++ reports.map (fun x => .up (.record x))) ∧
       s'.owed_up_len = 0#usize := by
-  have hMain : ∀ (n : Nat) (s : ArrayLink) (g₁ : List LinkConfigEv) (h₁ : LinkCrossed),
+  have hMain : ∀ (n : Nat) (s : lm.State) (g₁ : List LinkConfigEv) (h₁ : LinkCrossed),
       pullsLeft now s ≤ n → LinkConfigRel c₀ s g₁ h₁ →
       ∃ s' es reports,
         LinkPullDrain now s s' reports ∧

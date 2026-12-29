@@ -15,10 +15,12 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- `deferred` on `LinkConfigRel c₀`: marks the link at its current clock and
 records the single `.normal (.deferred N)` event satisfying `DeferredThen`. -/
 theorem linkConfig_deferred_keeps {c₀ : _root_.Link.Calls.Config}
-    {s' : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} {now : U64}
+    {s' : lm.State} {l : List LinkConfigEv} {h : LinkCrossed} {now : U64}
     (rq : fictionet_interface_frames.Device)
     (hle : min now.val (U64.max - 1) ≤ s'.now.val)
     (hrel : LinkConfigRel c₀ s' l h)
@@ -26,7 +28,7 @@ theorem linkConfig_deferred_keeps {c₀ : _root_.Link.Calls.Config}
       ∀ t0 : U64, out.anycast_at = .At t0 →
         s'.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s' s'.now = true)
     (settled : LinkLayerNdBridge.Settled s') :
-    ∃ s'' es', linkLayer.deferred s' now = ok s'' ∧
+    ∃ s'' es', lm.layer.deferred s' now = ok s'' ∧
       Machines.Calls.DeferredThen (linkConfigRfc c₀) linkReading (LinkConfigRel c₀) s'' l es' h rq now ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es' ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es'
@@ -43,13 +45,13 @@ theorem linkConfig_deferred_keeps {c₀ : _root_.Link.Calls.Config}
   have hclk : (linkConfigRfc c₀).clock l now = s'.now.val := by
     rw [linkConfig_clock_eq_max body.runs inv now]; omega
   let N := s'.now.val
-  obtain ⟨_, body'', onTime, -⟩ := body.deferral settled (s' := LinkEffect.markDeferred s') rfl rfl le_rfl body.solicit_at
+  obtain ⟨_, body'', onTime, -⟩ := body.deferral settled (s' := LinkEffect.markDeferred s') rfl rfl le_rfl rfl body.solicit_at
     (body.cap_fresh.1.frame rfl rfl le_rfl) id (fun src m missed => inv.markDeferred src m missed hfresh) now
   refine ⟨LinkEffect.markDeferred s', [.normal (.deferred N)], ?_,
     ⟨⟨_, body''⟩, Or.inr ⟨.normal (.deferred N), rfl, ⟨N, rfl⟩, by rw [hclk]; rfl, ?_⟩⟩,
     linkConfig_at_of_normal_time_eq (cs := cs) (es := [.deferred N]) (fun e he => by
       simp only [List.mem_singleton] at he; subst he; exact Or.inr (by rw [hclk]; rfl)), by rwa [hclk], by simp⟩
-  · change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred Mem s' now = _
+  · change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred lm.mem s' now = _
     rw [LinkEffect.deferred_eq, hadv]
   · intro e hw
     cases e with
@@ -64,16 +66,16 @@ theorem linkConfig_deferred_keeps {c₀ : _root_.Link.Calls.Config}
 
 /-- Emit and unsent branches for a ready DAD solicitation under `LinkConfigRel c₀`. -/
 theorem linkConfig_a1_dad_parts {c₀ : _root_.Link.Calls.Config}
-    {s3 : ArrayLink} {l es_all : List LinkConfigEv} {h : LinkCrossed}
+    {s3 : lm.State} {l es_all : List LinkConfigEv} {h : LinkCrossed}
     {now : U64} {len dad : Usize}
     (hrel_h : LinkConfigRel c₀ s3 (l ++ es_all) h)
-    (hadv3 : Link.advance Mem s3 now = ok s3)
+    (hadv3 : Link.advance lm.mem s3 now = ok s3)
     (hreq_eq : s3.owed_len = 0#usize)
-    (hlen_s3 : discovery.Link.nd_ready_len Mem s3 s3.now = ok len) (hlen_pos : len > 0#usize)
+    (hlen_s3 : discovery.Link.nd_ready_len lm.mem s3 s3.now = ok len) (hlen_pos : len > 0#usize)
     (hnow_le : min now.val (U64.max - 1) ≤ s3.now.val)
-    (hdad : discovery.Link.ready_dad Mem s3 s3.now = ok dad) (hdlt : dad.val < s3.nd.own_len.val) :
+    (hdad : discovery.Link.ready_dad lm.mem s3 s3.now = ok dad) (hdlt : dad.val < s3.nd.own_len.val) :
     (∀ out : Slice U8, out.length = len.val →
-      ∃ s'' out' es', linkLayer.emit s3 now out = ok (s'', out') ∧ out'.length = len.val ∧
+      ∃ s'' out' es', lm.layer.emit s3 now out = ok (s'', out') ∧ out'.length = len.val ∧
         LinkConfigRel c₀ s'' (l ++ es_all ++ es') (h ++ [Machines.Calls.Ev.down (.unit () out'.val)]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es_all) now) es' ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es_all) es'
@@ -81,7 +83,7 @@ theorem linkConfig_a1_dad_parts {c₀ : _root_.Link.Calls.Config}
           ((linkConfigRfc c₀).clock (l ++ es_all) now) ∧
         ∀ e ∈ es', ¬ e.IsSetting) ∧
     (∀ f : fictionet_interface_datagrams.SendRefusal,
-      ∃ s'' es', linkLayer.unsent s3 now f = ok s'' ∧
+      ∃ s'' es', lm.layer.unsent s3 now f = ok s'' ∧
         LinkConfigRel c₀ s'' (l ++ es_all ++ es')
           (h ++ [Machines.Calls.Ev.down (.request ()), Machines.Calls.Ev.unsent f]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es_all) now) es' ∧
@@ -116,7 +118,7 @@ theorem linkConfig_a1_dad_parts {c₀ : _root_.Link.Calls.Config}
         (by rw [p.down_eq]; simp [Machines.Calls.downs, List.filterMap, Machines.Calls.Ev.asDown, linkReading])
         (fun e he => Or.inr (p.times e he)) p.inv p.solicit_at
         (LinkLayerResCap.unsent_preserves_resolution_capacity body.inv body.cap_fresh.1
-          (show Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s3 now f = ok s_u from p.run))
+          (show Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent lm.mem s3 now f = ok s_u from p.run))
         p.clean
     exact ⟨s_u, es_all'.map LinkConfigEv.normal, p.run, fpost.rel, fpost.at_time, fpost.on_time, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp)⟩
 
@@ -124,8 +126,8 @@ theorem linkConfig_a1_dad_parts {c₀ : _root_.Link.Calls.Config}
 `LinkLayerTop.build_emit_unsent` over `linkConfigRfc c₀`. -/
 theorem linkConfig_build_emit_unsent_preserving {c₀ : _root_.Link.Calls.Config}
     {l es_all : List LinkConfigEv} {h : LinkCrossed} {now : U64}
-    {s' : ArrayLink} {Core : ArrayLink → _root_.Link.Calls.State → Prop}
-    {Kept : ArrayLink → List LinkConfigEv → Prop}
+    {s' : lm.State} {Core : lm.State → _root_.Link.Calls.State → Prop}
+    {Kept : lm.State → List LinkConfigEv → Prop}
     (finish : ∀ {s'' cs h' mid own events after},
       FinishLinkConfigPost c₀ s' s'' (l ++ es_all) cs now h h' mid own events after →
       Core s'' mid → Kept s'' ((l ++ es_all) ++ events.map .normal))
@@ -137,7 +139,7 @@ theorem linkConfig_build_emit_unsent_preserving {c₀ : _root_.Link.Calls.Config
       core.array.Array.index_mut
         (core.ops.index.IndexMutSlice (core.slice.index.SliceIndexRangeToUsizeSlice U8))
         (Array.repeat 96#usize 0#u8) { «end» := hd.len } = ok (s_scr, back) →
-      ∀ s'' out', linkLayer.emit s' now s_scr = ok (s'', out') → linkLayer.unsent s' now f = ok s'')
+      ∀ s'' out', lm.layer.emit s' now s_scr = ok (s'', out') → lm.layer.unsent s' now f = ok s'')
     (hcore : ∀ (cs : LinkConfigState) (q : _root_.Link.Calls.State),
       Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) (l ++ es_all) cs →
       q.arp = cs.state.arp →
@@ -147,7 +149,7 @@ theorem linkConfig_build_emit_unsent_preserving {c₀ : _root_.Link.Calls.Config
         EmitRun (effectiveConfig c₀ cs) s' now q out s'' out' es_w q'' ∧
         FramesNotDad (effectiveConfig c₀ cs) es_w ∧ Core s'' q'') :
     (∀ out : Slice U8, out.length = hd.len.val →
-      ∃ s'' out' es', linkLayer.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
+      ∃ s'' out' es', lm.layer.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
         LinkConfigRel c₀ s'' (l ++ es_all ++ es') (h ++ [Machines.Calls.Ev.down (.unit hd.requested out'.val)]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es_all) now) es' ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es_all) es'
@@ -155,7 +157,7 @@ theorem linkConfig_build_emit_unsent_preserving {c₀ : _root_.Link.Calls.Config
           ((linkConfigRfc c₀).clock (l ++ es_all) now) ∧
         (∀ e ∈ es', ¬ e.IsSetting) ∧ Kept s'' (l ++ es_all ++ es')) ∧
     (∀ f : fictionet_interface_datagrams.SendRefusal,
-      ∃ s'' es', linkLayer.unsent s' now f = ok s'' ∧
+      ∃ s'' es', lm.layer.unsent s' now f = ok s'' ∧
         LinkConfigRel c₀ s'' (l ++ es_all ++ es')
           (h ++ [Machines.Calls.Ev.down (.request hd.requested), Machines.Calls.Ev.unsent f]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es_all) now) es' ∧
@@ -184,7 +186,7 @@ theorem linkConfig_build_emit_unsent_preserving {c₀ : _root_.Link.Calls.Config
     obtain ⟨s_scr, back, hscr, hscr_len⟩ := scratch_slice_ok hd.len hle96
     obtain ⟨s'', out', es_w, q'', ran, hnd_w, extra⟩ :=
       hcore cs q1 body.runs harp start.inv body.solicit_at s_scr hscr_len
-    have hun : linkLayer.unsent s' now f = ok s'' := hunsent_via_emit f s_scr back hscr s'' out' ran.run
+    have hun : lm.layer.unsent s' now f = ok s'' := hunsent_via_emit f s_scr back hscr s'' out' ran.run
     obtain ⟨es_u, p⟩ := unsent_run_of_emit_run ran.runs ran.below_nil ran.above_nil ran.up_nil ran.down_eq ran.time_ok hnd_w f
     obtain ⟨es_all', _, fpost⟩ :=
       finish_linkConfigCall body start clock p.runs (now := now) (xs := [.down (.request hd.requested), .unsent f])
@@ -198,7 +200,7 @@ theorem linkConfig_build_emit_unsent_preserving {c₀ : _root_.Link.Calls.Config
 
 theorem linkConfig_build_emit_unsent {c₀ : _root_.Link.Calls.Config}
     {l es_all : List LinkConfigEv} {h : LinkCrossed} {now : U64}
-    {s' : ArrayLink}
+    {s' : lm.State}
     (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
     (hrel' : LinkConfigRel c₀ s' (l ++ es_all) h)
     (held : min now.val (U64.max - 1) ≤ s'.now.val)
@@ -207,7 +209,7 @@ theorem linkConfig_build_emit_unsent {c₀ : _root_.Link.Calls.Config}
       core.array.Array.index_mut
         (core.ops.index.IndexMutSlice (core.slice.index.SliceIndexRangeToUsizeSlice U8))
         (Array.repeat 96#usize 0#u8) { «end» := hd.len } = ok (s_scr, back) →
-      ∀ s'' out', linkLayer.emit s' now s_scr = ok (s'', out') → linkLayer.unsent s' now f = ok s'')
+      ∀ s'' out', lm.layer.emit s' now s_scr = ok (s'', out') → lm.layer.unsent s' now f = ok s'')
     (hcore : ∀ (cs : LinkConfigState) (q : _root_.Link.Calls.State),
       StateInv (effectiveConfig c₀ cs) s' q → SolicitAtInv s' →
       ∀ (out : Slice U8), out.length = hd.len.val →
@@ -215,7 +217,7 @@ theorem linkConfig_build_emit_unsent {c₀ : _root_.Link.Calls.Config}
         EmitRun (effectiveConfig c₀ cs) s' now q out s'' out' es_w q'' ∧
         FramesNotDad (effectiveConfig c₀ cs) es_w) :
     (∀ out : Slice U8, out.length = hd.len.val →
-      ∃ s'' out' es', linkLayer.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
+      ∃ s'' out' es', lm.layer.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
         LinkConfigRel c₀ s'' (l ++ es_all ++ es') (h ++ [Machines.Calls.Ev.down (.unit hd.requested out'.val)]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es_all) now) es' ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es_all) es'
@@ -223,7 +225,7 @@ theorem linkConfig_build_emit_unsent {c₀ : _root_.Link.Calls.Config}
           ((linkConfigRfc c₀).clock (l ++ es_all) now) ∧
         ∀ e ∈ es', ¬ e.IsSetting) ∧
     (∀ f : fictionet_interface_datagrams.SendRefusal,
-      ∃ s'' es', linkLayer.unsent s' now f = ok s'' ∧
+      ∃ s'' es', lm.layer.unsent s' now f = ok s'' ∧
         LinkConfigRel c₀ s'' (l ++ es_all ++ es')
           (h ++ [Machines.Calls.Ev.down (.request hd.requested), Machines.Calls.Ev.unsent f]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es_all) now) es' ∧
@@ -247,10 +249,10 @@ theorem linkConfig_build_emit_unsent {c₀ : _root_.Link.Calls.Config}
 /-- Core emit witness for a queued ARP reply or queued ND NA (`s3.owed_len ≠ 0#usize`),
 parametric in the effective Link configuration `c`. -/
 theorem linkConfig_owed_emit_core {c : _root_.Link.Calls.Config}
-    {s3 : ArrayLink} {q_r : _root_.Link.Calls.State} {now : U64}
+    {s3 : lm.State} {q_r : _root_.Link.Calls.State} {now : U64}
     {item : Owed} {n_len : Usize}
     (inv_r : StateInv c s3 q_r) (hsol_r : SolicitAtInv s3)
-    (hadv3 : Link.advance Mem s3 now = ok s3)
+    (hadv3 : Link.advance lm.mem s3 now = ok s3)
     (hreq_eq : s3.owed_len ≠ 0#usize)
     (hready_lt : (0#usize).val < s3.owed_len.val)
     (hring_get : (ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8)[0]? = some item)
@@ -330,12 +332,12 @@ theorem linkConfig_owed_emit_core {c : _root_.Link.Calls.Config}
                 List.Forall₂ (NdNaRel c q_r s3.address) (owedNds (ringElems s''.owed.val s''.owed_start.val s''.owed_len.val 8)) live
               rw [howed_nds'']; exact inv_r.owed_nd_rel)
         have hsol'' : SolicitAtInv s'' := by rw [hs''_eq]; exact hsol_r
-        have hemit : linkLayer.emit s3 now out = ok (s'', out') := by
-          change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem s3 now out = _
+        have hemit : lm.layer.emit s3 now out = ok (s'', out') := by
+          change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit lm.mem s3 now out = _
           unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
           rw [hadv3, Std.bind_ok, ite_eq_right hreq_eq, hpop, Std.bind_ok]
-          change (do let out1 ← Link.write_arp Mem s'' arp out; ok (s'', out1)) = ok (s'', out')
-          have hwa'' : Link.write_arp Mem s'' arp out = ok out' := by
+          change (do let out1 ← Link.write_arp lm.mem s'' arp out; ok (s'', out1)) = ok (s'', out')
+          have hwa'' : Link.write_arp lm.mem s'' arp out = ok out' := by
             unfold Link.write_arp at *; rw [hs''_addr]; exact arp_reply_step_post.run
           rw [hwa'', Std.bind_ok]
         let ev := _root_.Link.Calls.Ev.station (.reply r (out'.val.map _root_.Link.ofWire))
@@ -370,8 +372,8 @@ theorem linkConfig_owed_emit_core {c : _root_.Link.Calls.Config}
     rw [p.pop, ok.injEq, Prod.mk.injEq] at hpop_p; obtain ⟨-, rfl⟩ := hpop_p
     have hs''_eq := pop_owed_post.frame
     have hsol'' : SolicitAtInv s'' := by rw [hs''_eq]; exact hsol_r
-    have hemit : linkLayer.emit s3 now out = ok (s'', out') := by
-      change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem s3 now out = _
+    have hemit : lm.layer.emit s3 now out = ok (s'', out') := by
+      change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit lm.mem s3 now out = _
       unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
       rw [hadv3, Std.bind_ok, ite_eq_right hreq_eq, p.pop, Std.bind_ok]
       have haddr_eq : s''.address = s3.address := by rw [hs''_eq]
@@ -421,7 +423,7 @@ theorem linkConfig_owed_emit_core {c : _root_.Link.Calls.Config}
       fun e he _ _ _ _ _ _ _ _ heq => by simp only [List.mem_singleton] at he; subst he; simp [ev] at heq⟩
 
 private theorem LinkConfigRel.output_arp_record {c₀ : _root_.Link.Calls.Config}
-    {before after : ArrayLink}
+    {before after : lm.State}
     {start events : List LinkConfigEv} {crossed tail : LinkCrossed}
     (prior : LinkConfigRel c₀ before start crossed)
     (returned : LinkConfigRel c₀ after (start ++ events) (crossed ++ tail))
@@ -452,65 +454,65 @@ private theorem LinkConfigRel.output_arp_record {c₀ : _root_.Link.Calls.Config
 /-- A native Link output keeps its ARP pairs, and the request stamp it
 actually writes has the same address and time in the selected log. -/
 theorem LinkConfigRel.emit_arp_record {c₀ : _root_.Link.Calls.Config}
-    {before after : ArrayLink} {now : U64} {buffer wire : Slice U8}
+    {before after : lm.State} {now : U64} {buffer wire : Slice U8}
     {start events : List LinkConfigEv} {crossed : LinkCrossed}
     (prior : LinkConfigRel c₀ before start crossed)
     (returned : LinkConfigRel c₀ after (start ++ events)
       (crossed ++ [.down (.unit () wire.val)]))
     (normal : ∀ ev ∈ events, ∃ ordinary, ev = .normal ordinary)
-    (ran : linkLayer.emit before now buffer = ok (after, wire)) (within : after.now.val < U64.max)
+    (ran : lm.layer.emit before now buffer = ok (after, wire)) (within : after.now.val < U64.max)
     (record : LinkArpRecord c₀ before start) : LinkArpRecord c₀ after (start ++ events) :=
   prior.output_arp_record returned normal (by simp) (emit_arp_rows ran).to_record within record
 
 /-- Wrapping an actual transport frame retains the ARP record of the selected output run. -/
 theorem LinkConfigRel.wrap_arp_record {c₀ : _root_.Link.Calls.Config}
-    {before after : ArrayLink} {now : U64} {buffer wire : Slice U8}
+    {before after : lm.State} {now : U64} {buffer wire : Slice U8}
     {request : fictionet_interface_packets.Frame U32} {body padded : List U8}
     {start events : List LinkConfigEv} {crossed : LinkCrossed}
     (prior : LinkConfigRel c₀ before start crossed)
     (returned : LinkConfigRel c₀ after (start ++ events)
       (crossed ++ [.above (.unit request body), .down (.unit () padded)]))
     (normal : ∀ ev ∈ events, ∃ ordinary, ev = .normal ordinary)
-    (ran : linkLayer.wrap before now request buffer = ok (after, wire)) (within : after.now.val < U64.max)
+    (ran : lm.layer.wrap before now request buffer = ok (after, wire)) (within : after.now.val < U64.max)
     (record : LinkArpRecord c₀ before start) : LinkArpRecord c₀ after (start ++ events) :=
   prior.output_arp_record returned normal (by simp) (wrap_arp_rows ran).to_record within record
 
 /-- Discarding a prepared Ethernet frame preserves the record on the actual
 unsent suffix, including any internal request attempt. -/
 theorem LinkConfigRel.unsent_arp_record {c₀ : _root_.Link.Calls.Config}
-    {before after : ArrayLink} {now : U64} {why : fictionet_interface_datagrams.SendRefusal}
+    {before after : lm.State} {now : U64} {why : fictionet_interface_datagrams.SendRefusal}
     {start events : List LinkConfigEv} {crossed tail : LinkCrossed}
     (prior : LinkConfigRel c₀ before start crossed)
     (returned : LinkConfigRel c₀ after (start ++ events) (crossed ++ tail))
     (normal : ∀ ev ∈ events, ∃ ordinary, ev = .normal ordinary)
     (noFrame : ∀ frame, .below frame ∉ tail)
-    (ran : linkLayer.unsent before now why = ok after) (within : after.now.val < U64.max)
+    (ran : lm.layer.unsent before now why = ok after) (within : after.now.val < U64.max)
     (record : LinkArpRecord c₀ before start) : LinkArpRecord c₀ after (start ++ events) :=
   prior.output_arp_record returned normal noFrame (LinkLayerArp.unsent_arp_record ran) within record
 
 /-- Deferral can move Link's clock without writing any ARP row. -/
 theorem LinkConfigRel.deferred_arp_record {c₀ : _root_.Link.Calls.Config}
-    {before after : ArrayLink} {now : U64}
+    {before after : lm.State} {now : U64}
     {start events : List LinkConfigEv} {crossed tail : LinkCrossed}
     (prior : LinkConfigRel c₀ before start crossed)
     (returned : LinkConfigRel c₀ after (start ++ events) (crossed ++ tail))
     (normal : ∀ ev ∈ events, ∃ ordinary, ev = .normal ordinary)
     (noFrame : ∀ frame, .below frame ∉ tail)
-    (ran : linkLayer.deferred before now = ok after) (within : after.now.val < U64.max)
+    (ran : lm.layer.deferred before now = ok after) (within : after.now.val < U64.max)
     (record : LinkArpRecord c₀ before start) : LinkArpRecord c₀ after (start ++ events) := by
-  obtain rfl := Library.ok_inj ((LinkEffect.deferred_eq Mem before now).symm.trans ran)
+  obtain rfl := Library.ok_inj ((LinkEffect.deferred_eq lm.mem before now).symm.trans ran)
   have rows : (LinkEffect.markDeferred (LinkEffect.advancedLink before now)).neighbours = before.neighbours := rfl
   exact prior.output_arp_record returned normal noFrame (ArpOutputRows.of_rows rows).to_record within record
 
 /-- The upper call keeps the rows, interpreted at the clock of its returned history. -/
 theorem LinkConfigRel.call_arp_record {c₀ : _root_.Link.Calls.Config}
-    {before after : ArrayLink} {now : U64}
+    {before after : lm.State} {now : U64}
     {request : fictionet_interface_packets.LinkCall} {answer : fictionet_interface_packets.LinkAnswer}
     {start events : List LinkConfigEv} {crossed : LinkCrossed}
     (prior : LinkConfigRel c₀ before start crossed)
     (returned : LinkConfigRel c₀ after (start ++ events) (crossed ++ [.above (.call request), .up (.answer answer)]))
     (normal : ∀ ev ∈ events, ∃ ordinary, ev = .normal ordinary)
-    (ran : Link.call Mem before now request = ok (answer, after)) (within : after.now.val < U64.max)
+    (ran : Link.call lm.mem before now request = ok (answer, after)) (within : after.now.val < U64.max)
     (record : LinkArpRecord c₀ before start) : LinkArpRecord c₀ after (start ++ events) :=
   prior.output_arp_record returned normal (by simp) (ArpOutputRows.of_rows (call_keeps_arp_rows ran)).to_record within record
 

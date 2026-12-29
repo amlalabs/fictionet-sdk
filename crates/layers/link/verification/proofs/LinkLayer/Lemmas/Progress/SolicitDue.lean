@@ -13,7 +13,9 @@ set_option autoImplicit false
 
 namespace LinkLayerProgress
 
-theorem due_by_solicitation {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem due_by_solicitation {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     {e : Nat} (inv : StateInv c s q) (sol : LinkLayerTop.SolicitAtInv s) (enabled : q.nd.enabled = some e)
     (none_ : q.nd.rs = []) : s.due.val ≤ activeAt (e + 1000) := by
   obtain ⟨on, rfl⟩ : s.nd.enabled = .Yes ∧ s.nd.enabled_at.val = e := by

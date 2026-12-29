@@ -13,7 +13,9 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State} {row : Neighbour}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State} {row : Neighbour}
 
 theorem rests_until_ready (inv : StateInv c s q) (hold : s.unreachable_ms.val ≤ 3000) (member : row ∈ s.neighbours.val) :
     restsUntil row ≤ whenReady row.asked 1000 := by

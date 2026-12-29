@@ -9,7 +9,7 @@ import LinkWire.Constants
 
 /-! # Link layer ND wire encoding, on-demand ND emission, and IPv6 send path
 
-Proves the ND wire encoding and transmit paths of `ArrayLink` (`Link Mem`)
+Proves the ND wire encoding and transmit paths of `lm.State` (`Link lm.mem`)
 against `Link.Calls.Step`, `Link.Nd.EncodesInEthernet`, `Link.Nd.Ipv6Encodes`,
 and `StateInv`:
 
@@ -32,6 +32,8 @@ open LinkLayerState LinkLayerReceive
 set_option autoImplicit false
 
 namespace LinkLayerNdWire
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 /-! ## Part 1: ND wire helpers & Ethernet framing -/
 
@@ -257,8 +259,8 @@ theorem dad_probe_opt_len (o : nd.Own) (group : U128) (mac : Std.Array U8 6#usiz
   by_cases empty : o.nonce = 0#u64 <;> simp [optLen, empty]
 
 /-- A successful DAD send updates the selected own entry and the next due time. -/
-theorem emit_dad_own_update {s s' : ArrayLink} {now : U64} {idx : Usize} {out out' : Slice U8}
-    (run : discovery.Link.emit_dad Mem s now idx out = ok (s', out')) :
+theorem emit_dad_own_update {s s' : lm.State} {now : U64} {idx : Usize} {out out' : Slice U8}
+    (run : discovery.Link.emit_dad lm.mem s now idx out = ok (s', out')) :
     ∃ (tested : nd.Own) (back : nd.Own → Slice nd.Own) (sent : U32) (deadline due : U64),
       Slice.index_mut_usize s.nd.own.to_slice idx = ok (tested, back) ∧
       tested.dad.sent + 1#u32 = ok sent ∧
@@ -276,7 +278,7 @@ theorem emit_dad_own_update {s s' : ArrayLink} {now : U64} {idx : Usize} {out ou
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   simp only [lift, Std.bind_ok] at run
   obtain ⟨deadline, -, run⟩ := Library.bind_ok_inv run
-  simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at run
+  simp only [link_places, Std.bind_ok, uncurry_apply_pair] at run
   obtain ⟨⟨tested, back⟩, selected, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   obtain ⟨sent, incremented, run⟩ := Library.bind_ok_inv run
@@ -284,15 +286,15 @@ theorem emit_dad_own_update {s s' : ArrayLink} {now : U64} {idx : Usize} {out ou
   exact ⟨tested, back, sent, deadline, due, selected, incremented, (Prod.mk.inj (Result.ok_injective run)).1⟩
 
 /-- What `owed_len_of_spec` gives about `n`. -/
-structure OwedLenOfSpecPost (owed : Owed) (n : Aeneas.Std.Usize) : Prop where
-  run : fictionet_layer_link.Link.owed_len_of Mem owed = ok n
+structure OwedLenOfSpecPost (lm : _root_.Link.Calls.LinkMemory) (owed : Owed) (n : Aeneas.Std.Usize) : Prop where
+  run : fictionet_layer_link.Link.owed_len_of lm.mem owed = ok n
   len_ge : 60 ≤ n.val
   len_le : n.val ≤ 102
   arp_len : (∀ a, owed = .Arp a → n = MIN_FRAME)
   nd_len : (∀ out, owed = .Nd out → ∃ pl, ndwire.packet_len out = ok pl ∧ n.val = 14 + pl.val)
 
 theorem owed_len_of_spec (owed : Owed) :
-    ∃ n, OwedLenOfSpecPost owed n := by
+    ∃ n, OwedLenOfSpecPost lm owed n := by
   cases owed with
   | Arp a =>
     have h60 : MIN_FRAME.val = 60 := by simp [LinkEffect.min_frame_eq]
@@ -584,7 +586,7 @@ theorem option_slice_spec (out : ndwire.NdOut) (link : Std.Array U8 6#usize) :
       (by simp [optBytes, ho, LinkWire.option_nonce_eq])
 
 /-- `q.nd.sender c` is well-formed up to `c.station.deviceMtu` under `StateInv c s q`. -/
-theorem sender_wellFormed {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem sender_wellFormed {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) :
     (q.nd.sender c).WellFormedUpTo c.deviceMtu := by
   have hown_len : s.nd.own_len.val ≤ 4 := inv.own_len_le

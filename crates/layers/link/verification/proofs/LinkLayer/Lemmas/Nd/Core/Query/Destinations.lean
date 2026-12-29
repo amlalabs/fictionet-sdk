@@ -10,7 +10,9 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
-theorem dest_place_loop_spec (n : ArrayNd) (dst : U128) :
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem dest_place_loop_spec (n : lm.NdState) (dst : U128) :
     ∀ (k : Nat) (at' : Usize), 8 - at'.val = k → at'.val ≤ 8 →
       ∃ idx, DestPlaceLoopSpecPost n dst at' idx := by
   intro k
@@ -54,20 +56,20 @@ theorem dest_place_loop_spec (n : ArrayNd) (dst : U128) :
       · exact h4 j (by scalar_tac) hj2 d' hd'
 
 /-- What `dest_place_spec` gives about `idx`. -/
-structure DestPlaceSpecPost (n : ArrayNd) (dst : U128) (idx : Aeneas.Std.Usize) : Prop where
-  run : nd.Nd.dest_place Mem n dst = ok idx
+structure DestPlaceSpecPost (n : lm.NdState) (dst : U128) (idx : Aeneas.Std.Usize) : Prop where
+  run : nd.Nd.dest_place lm.mem n dst = ok idx
   idx_le : idx.val ≤ 8
   found : (idx.val < 8 → ∃ d, n.dests.val[idx.val]? = some d ∧ d.destination = dst)
   before : (∀ j < idx.val, ∀ d, n.dests.val[j]? = some d → d.destination ≠ dst)
 
-theorem dest_place_spec (n : ArrayNd) (dst : U128) :
+theorem dest_place_spec (n : lm.NdState) (dst : U128) :
     ∃ idx, DestPlaceSpecPost n dst idx := by
   obtain ⟨idx, hpost⟩ := dest_place_loop_spec n dst 8 0#usize (by decide) (by decide)
   have hne := hpost.before
   refine ⟨idx, { run := ?_, idx_le := hpost.idx_le, found := hpost.found,
                  before := fun j hj => hne j (Nat.zero_le _) hj }⟩
   unfold nd.Nd.dest_place nd.dest_place_in
-  simp only [array_as_ref_eq, Std.bind_ok]
+  simp only [link_places, Std.bind_ok]
   exact hpost.run
 
 /-- Updating slot `i` in a unique-keyed table (`cache`, `routers`, `dests`) updates `List.find?`
@@ -138,12 +140,12 @@ theorem find?_set_key {α : Type} (key : α → U128) (l : List α) (i : Nat) (v
         · rw [List.getElem_set_ne (Ne.symm hij)]
           exact hmin j hj
 
-theorem set_dest_pure (n : ArrayNd) (dst hop : U128) (hnext : n.dest_next.val < 8)
+theorem set_dest_pure (n : lm.NdState) (dst hop : U128) (hnext : n.dest_next.val < 8)
     (hdst_nz : dst ≠ 0#u128)
     (hnodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
       ∀ d1 d2, n.dests.val[i]? = some d1 → n.dests.val[j]? = some d2 →
         d1.destination ≠ 0#u128 → d2.destination ≠ 0#u128 → d1.destination ≠ d2.destination) :
-    ∃ (n' : ArrayNd) (at2 : Usize), SetDestPurePost n dst hop n' at2 := by
+    ∃ (n' : lm.NdState) (at2 : Usize), SetDestPurePost n dst hop n' at2 := by
   have hcap8 : n.dests.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
   have hcap_nz : ¬ (8#usize = 0#usize) := by decide
@@ -180,7 +182,7 @@ theorem set_dest_pure (n : ArrayNd) (dst hop : U128) (hnext : n.dest_next.val < 
           ite_eq_right_of_eq_false _ _ (eq_false hcap_nz), hp0.run, Std.bind_ok,
           ite_eq_left_of_eq_true _ _ (eq_true hfound), hp1.run, Std.bind_ok,
           ite_eq_left_of_eq_true _ _ (eq_true hemp), hi1, Std.bind_ok, hi2, Std.bind_ok]
-        simp only [Std.bind_ok, Std.uncurry_apply_pair, array_as_mut_eq, hsl']
+        simp only [Std.bind_ok, Std.uncurry_apply_pair, link_places, hsl']
         rfl
       · dsimp only
         have hmod : i2.val = i1.val % 8 := by simpa using hi2v
@@ -212,7 +214,7 @@ theorem set_dest_pure (n : ArrayNd) (dst hop : U128) (hnext : n.dest_next.val < 
           ite_eq_right_of_eq_false _ _ (eq_false hcap_nz), hp0.run, Std.bind_ok,
           ite_eq_left_of_eq_true _ _ (eq_true hfound), hp1.run, Std.bind_ok,
           ite_eq_right_of_eq_false _ _ (eq_false hemp)]
-        simp only [Std.bind_ok, Std.uncurry_apply_pair, array_as_mut_eq, hsl']
+        simp only [Std.bind_ok, Std.uncurry_apply_pair, link_places, hsl']
         rfl
       · intro j hj _ d hd; exact hat0_ne j (by omega) d hd
       · left; obtain ⟨d, hd, hdz⟩ := hat1_lt hat1_lt8; exact ⟨d, hd, Or.inr hdz⟩
@@ -238,15 +240,15 @@ theorem set_dest_pure (n : ArrayNd) (dst hop : U128) (hnext : n.dest_next.val < 
         ite_eq_right_of_eq_false _ _ (eq_false hcap_nz), hp0.run, Std.bind_ok,
         ite_eq_right_of_eq_false _ _ (eq_false hfound), Std.bind_ok,
         ite_eq_right_of_eq_false _ _ (eq_false hfound)]
-      simp only [Std.bind_ok, Std.uncurry_apply_pair, array_as_mut_eq, hsl']
+      simp only [Std.bind_ok, Std.uncurry_apply_pair, link_places, hsl']
       rfl
     · intro j hj hjne d hd heq
       exact hnodup j at0.val hj hat0_lt8 hjne d d0 hd hd0 (heq ▸ hdst_nz) (hd0_eq ▸ hdst_nz) (heq.trans hd0_eq.symm)
     · exact Or.inl ⟨d0, hd0, Or.inl hd0_eq⟩
 
 /-- What `set_dest_spec` gives about `nd'`, `es`, `q1`. -/
-structure SetDestSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (dst : U128) (hop : U128) (nd' : ArrayNd) (es : List _root_.Link.Calls.Ev) (q1 : _root_.Link.Calls.State) : Prop where
-  run : nd.Nd.set_dest Mem s.nd dst hop = ok nd'
+structure SetDestSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (dst : U128) (hop : U128) (nd' : lm.NdState) (es : List _root_.Link.Calls.Ev) (q1 : _root_.Link.Calls.State) : Prop where
+  run : nd.Nd.set_dest lm.mem s.nd dst hop = ok nd'
   frame : nd' = { s.nd with dests := nd'.dests, dest_next := nd'.dest_next }
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q1
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
@@ -254,7 +256,7 @@ structure SetDestSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _r
   inv : StateInv c { s with nd := nd' }
       { q1 with nd := { q1.nd with dest := q1.nd.dest.sent (ip6Of dst) (ip6Of hop) } }
 
-theorem set_dest_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem set_dest_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (dst hop : U128)
     (hdst_nz : dst ≠ 0#u128) (hdst_nm : dst.val / 2 ^ 120 ≠ 0xff)
     (hhop_nz : hop ≠ 0#u128) (hhop_nm : hop.val / 2 ^ 120 ≠ 0xff) :
@@ -444,24 +446,24 @@ theorem drop_router_loop_spec (router : U128) :
           rw [ite_eq_right_of_eq_false _ _ (eq_false hnot1), ite_eq_right_of_eq_false _ _ (eq_false hjgt)]
 
 /-- What `drop_router_spec` gives about `n'`. -/
-structure DropRouterSpecPost (n : ArrayNd) (router : U128) (n' : ArrayNd) : Prop where
-  run : nd.Nd.drop_router Mem n router = ok n'
+structure DropRouterSpecPost (n : lm.NdState) (router : U128) (n' : lm.NdState) : Prop where
+  run : nd.Nd.drop_router lm.mem n router = ok n'
   frame : n' = { n with dests := n'.dests }
   zero_eq : (router = 0#u128 → n' = n)
   dests_map : (router ≠ 0#u128 →
       n'.dests.val = n.dests.val.map (fun d => if d.hop = router then nd.NO_DEST6 else d))
 
-theorem drop_router_spec (n : ArrayNd) (router : U128) :
+theorem drop_router_spec (n : lm.NdState) (router : U128) :
     ∃ n', DropRouterSpecPost n router n' := by
   by_cases hz : router = 0#u128
   · refine ⟨n, { run := ?_, frame := rfl, zero_eq := fun _ => rfl, dests_map := fun h => absurd hz h }⟩
-    exact (LinkEffect.drop_router_effect Mem _ _ _).mpr (.none hz)
+    exact (LinkEffect.drop_router_effect lm.mem _ _ _).mpr (.none hz)
   · obtain ⟨s', hs', hs'len, hgets⟩ :=
       drop_router_loop_spec router 8 n.dests.to_slice 0#usize
         (by simp [Array.val_to_slice]) (by decide) (by decide)
-    let n' : ArrayNd := { n with dests := arrayMutBack n.dests s' }
+    let n' : lm.NdState := { n with dests := arrayMutBack n.dests s' }
     refine ⟨n', { run := ?_, frame := rfl, zero_eq := fun h => absurd h hz, dests_map := fun _ => ?_ }⟩
-    · exact (LinkEffect.drop_router_effect Mem _ _ _).mpr (.cleared hz (array_as_mut_eq _) hs')
+    · exact (LinkEffect.drop_router_effect lm.mem _ _ _).mpr (.cleared hz (array_as_mut_eq _) hs')
     · have hback : (arrayMutBack n.dests s').val = s'.val :=
         arrayMutBack_val n.dests s' (by rw [hs'len]; rfl)
       apply List.ext_getElem?

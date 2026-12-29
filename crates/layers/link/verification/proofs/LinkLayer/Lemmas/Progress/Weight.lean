@@ -14,7 +14,7 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.Progress.NdBuild
 import LinkLayer.Effect.Constants
 
-/-! # Progress, recoverability, `wake`, quiescence, and `linkRank` for `Link<Arrays>`
+/-! # Progress, recoverability, `wake`, quiescence, and `linkRank` for a host's link
 
 This file: `resolveWithoutLive`, `unresolvedNoCacheCount`, `cacheAny_set_eq`, `unresolvedNoCacheCount_expire`, `unresolvedNoCacheCount_fail_le`, `cacheSlotWeight_reachable_to_stale`, and more. -/
 
@@ -25,6 +25,8 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 set_option autoImplicit false
 
 namespace LinkLayerProgress
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 theorem cacheAny_set_eq {cache : List nd.Neighbour6} {slot : Nat} {before after : nd.Neighbour6}
     {p : nd.Neighbour6 → Bool} (hrow : cache[slot]? = some before) (hsame : p after = p before) :
@@ -151,7 +153,7 @@ private theorem le_foldl_min {α : Type} (l : List α) (f : α → Option Nat) (
         (fun y hy => hd_all y (List.mem_cons_of_mem _ hy))
 
 private theorem arp_scan_fields {now : U64} {i : Nat}
-    {s final : ArrayLink} {failed : List U32} (scan : ArpFailureScan now i s final failed) :
+    {s final : lm.State} {failed : List U32} (scan : ArpFailureScan now i s final failed) :
     final = { s with
       neighbours := final.neighbours
       owed_up := final.owed_up
@@ -163,14 +165,14 @@ private theorem arp_scan_fields {now : U64} {i : Nat}
     exact ih.trans (by rw [step.fields])
 
 theorem arp_scan_queue_length {now : U64} {i : Nat}
-    {s final : ArrayLink} {failed : List U32} (scan : ArpFailureScan now i s final failed) :
+    {s final : lm.State} {failed : List U32} (scan : ArpFailureScan now i s final failed) :
     final.owed_up_len.val = s.owed_up_len.val + failed.length := by
   induction scan with
   | done _ => simp
   | skip _ _ _ ih => exact ih
   | expire step _ ih => rw [ih, step.length]; simp only [List.length_cons]; omega
 
-theorem arp_scan_unchanged {now : U64} {i : Nat} {s final : ArrayLink}
+theorem arp_scan_unchanged {now : U64} {i : Nat} {s final : lm.State}
     (scan : ArpFailureScan now i s final []) : final = s := by
   generalize empty : ([] : List U32) = failed at scan
   induction scan with
@@ -179,30 +181,30 @@ theorem arp_scan_unchanged {now : U64} {i : Nat} {s final : ArrayLink}
   | expire _ _ _ => cases empty
 
 private theorem arp_scan_no_due {now : U64} {i : Nat}
-    {s final : ArrayLink} {failed : List U32} (scan : ArpFailureScan now i s final failed) :
-    final.owed_up_len.val = 0 →
-      ∀ j, i ≤ j → j < 8 → ∀ row, s.neighbours.val[j]? = some row → ¬ ArpFailureDue row now := by
+    {s final : lm.State} {failed : List U32} (scan : ArpFailureScan now i s final failed) :
+    0 < s.owed_up.val.length → final.owed_up_len.val = 0 →
+      ∀ j, i ≤ j → j < s.neighbours.val.length → ∀ row, s.neighbours.val[j]? = some row → ¬ ArpFailureDue row now := by
   induction scan with
   | done s =>
-    intro zero j lo hi
+    intro _ zero j lo hi
     omega
   | @skip i s final row failed entry blocked rest ih =>
-    intro zero j lo hi target current
+    intro room zero j lo hi target current
     by_cases equal : j = i
     · subst j
       have same : target = row := Option.some.inj (current.symm.trans entry)
       subst target
       have length := arp_scan_queue_length rest
       exact blocked.resolve_left (by omega)
-    · exact ih zero j (by omega) hi target current
+    · exact ih room zero j (by omega) hi target current
   | expire step rest ih =>
-    intro zero
+    intro _ zero
     have length := arp_scan_queue_length rest
     have appended := step.length
     omega
 
 /-- Pure `Nat` value of the exact ARP due time (matching `request_header` for `s.now < U64.max / 2`). -/
-def pureExactArpDue (s : ArrayLink) : Nat :=
+def pureExactArpDue (s : lm.State) : Nat :=
   if s.addresses_len.val = 0 then U64.max
   else
     s.neighbours.val.foldl (fun acc n =>
@@ -211,7 +213,7 @@ def pureExactArpDue (s : ArrayLink) : Nat :=
           min acc (activeAt (arpRetryAt n))
       | _, _ => acc) U64.max
 
-structure ArpHeaderNone (s s' : ArrayLink) : Prop where
+structure ArpHeaderNone (s s' : lm.State) : Prop where
   fields : s' = { s with
     neighbours := s'.neighbours
     owed_up := s'.owed_up
@@ -226,12 +228,12 @@ structure ArpHeaderNone (s s' : ArrayLink) : Prop where
 
 /-- An unsuccessful ARP header read schedules the scanned state. An empty
 upper queue certifies that the scan did not expire a neighbour. -/
-theorem request_header_none_exact {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} {s' : ArrayLink}
+theorem request_header_none_exact {c : _root_.Link.Calls.Config} {s : lm.State}
+    {q : _root_.Link.Calls.State} {s' : lm.State}
     (inv : StateInv c s q)
-    (hreq : fictionet_layer_link.Link.request_header Mem s = ok (none, s')) :
+    (hreq : fictionet_layer_link.Link.request_header lm.mem s = ok (none, s')) :
     ArpHeaderNone s s' := by
-  cases (LinkEffect.request_header_effect Mem s none s').mp hreq with
+  cases (LinkEffect.request_header_effect lm.mem s none s').mp hreq with
   | early before =>
     have more : s.now.val < s.arp_due.val := by simpa only [UScalar.lt_equiv] using before
     refine ⟨rfl, fun _ => rfl, fun hge _ => ?_, fun _ => rfl, fun hge _ _ _ => ?_⟩
@@ -256,8 +258,8 @@ theorem request_header_none_exact {c : _root_.Link.Calls.Config} {s : ArrayLink}
       rw [arp_scan_unchanged trace]
     · change scanned.owed_up_len.val = 0 at zero
       obtain ⟨j, bound, rfl⟩ := List.getElem_of_mem member
-      have inBounds : j < 8 := by rw [s.neighbours.property] at bound; exact bound
-      exact arp_scan_no_due trace zero j (Nat.zero_le j) inBounds _ (List.getElem?_eq_getElem bound)
+      have inBounds : j < s.neighbours.val.length := bound
+      exact arp_scan_no_due trace inv.notice_places.room.notice zero j (Nat.zero_le j) inBounds _ (List.getElem?_eq_getElem bound)
   cases scan with
   | @idle index count next place wanted len missing nextArp free =>
   obtain ⟨due, hdue, hdue0, hduepos⟩ := next_arp_spec scanned
@@ -316,8 +318,8 @@ theorem request_header_none_exact {c : _root_.Link.Calls.Config} {s : ArrayLink}
     omega
   · exact hdue1_val
 
-/-- Combined progress rank for `MeetsRfc.progress` on `ArrayLink`. -/
-noncomputable def linkRank (s : ArrayLink) : Nat :=
+/-- Combined progress rank for `MeetsRfc.progress` on `lm.State`. -/
+noncomputable def linkRank (s : lm.State) : Nat :=
   (if s.nd.solicit_at == core.num.U64.MAX then 0 else 10) +
   10 * (s.nd.routers.val.countP fun r => r.address != 0#u128) +
   10 * ((s.nd.own.val.take s.nd.own_len.val).countP fun o =>
@@ -326,7 +328,7 @@ noncomputable def linkRank (s : ArrayLink) : Nat :=
   (if s.due.val < pureNextDue s then 1 else 0) +
   (if s.arp_due.val < pureExactArpDue s ∧ s.now.val < U64.max / 2 then 1 else 0)
 
-theorem linkRank_advance_le (s : ArrayLink) (now' : U64) (hle : s.now.val ≤ now'.val) :
+theorem linkRank_advance_le (s : lm.State) (now' : U64) (hle : s.now.val ≤ now'.val) :
     linkRank { s with now := now' } ≤ linkRank s := by
   unfold linkRank
   have hnd : pureNextDue { s with now := now' } = pureNextDue s := rfl
@@ -341,7 +343,7 @@ theorem linkRank_advance_le (s : ArrayLink) (now' : U64) (hle : s.now.val ≤ no
   rw [hpa]
   exact Nat.add_le_add_left (hmono_ind (pureExactArpDue s) (pureExactArpDue s) rfl) _
 
-theorem linkRank_set_arp_due_exact (s : ArrayLink) (due' : U64)
+theorem linkRank_set_arp_due_exact (s : lm.State) (due' : U64)
     (heq : due'.val = pureExactArpDue s) :
     linkRank { s with arp_due := due' } ≤ linkRank s ∧
     (s.arp_due.val < pureExactArpDue s → s.now.val < U64.max / 2 →
@@ -358,7 +360,7 @@ theorem linkRank_set_arp_due_exact (s : ArrayLink) (due' : U64)
     rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
     omega
 
-theorem linkRank_set_due_exact (s : ArrayLink) (due' : U64)
+theorem linkRank_set_due_exact (s : lm.State) (due' : U64)
     (heq : due'.val = pureNextDue s) :
     linkRank { s with due := due' } ≤ linkRank s ∧
     (s.due.val < pureNextDue s → linkRank { s with due := due' } < linkRank s) := by
@@ -376,10 +378,10 @@ theorem linkRank_set_due_exact (s : ArrayLink) (due' : U64)
 /-- `Link.request_header` returning `none` never increases `linkRank`.
 The ARP scan only changes the rows and upward FIFO, and a nonterminal
 header attempt installs the recomputed deadline. -/
-theorem linkRank_request_header_none_le {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} {s' : ArrayLink}
+theorem linkRank_request_header_none_le {c : _root_.Link.Calls.Config} {s : lm.State}
+    {q : _root_.Link.Calls.State} {s' : lm.State}
     (inv : StateInv c s q)
-    (hreq : fictionet_layer_link.Link.request_header Mem s = ok (none, s')) :
+    (hreq : fictionet_layer_link.Link.request_header lm.mem s = ok (none, s')) :
     linkRank s' ≤ linkRank s := by
   have read := request_header_none_exact inv hreq
   by_cases early : s.now.val < s.arp_due.val
@@ -397,10 +399,10 @@ theorem linkRank_request_header_none_le {c : _root_.Link.Calls.Config} {s : Arra
 
 /-- Strict decrease after an exact ARP deadline recomputation with no queued
 notice. With a queued notice, the next pull already has work. -/
-theorem linkRank_request_header_none_strict {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} {s' : ArrayLink}
+theorem linkRank_request_header_none_strict {c : _root_.Link.Calls.Config} {s : lm.State}
+    {q : _root_.Link.Calls.State} {s' : lm.State}
     (inv : StateInv c s q)
-    (hreq : fictionet_layer_link.Link.request_header Mem s = ok (none, s'))
+    (hreq : fictionet_layer_link.Link.request_header lm.mem s = ok (none, s'))
     (hhalf : s.now.val < U64.max / 2)
     (hge : s.arp_due.val ≤ s.now.val)
     (hqueue : s'.owed_up_len.val = 0) :
@@ -446,10 +448,10 @@ private theorem foldl_arp_due_ge (l : List Neighbour) (k : Nat)
 
 /-- A header read that leaves no upper notice and has no reply ready
 sets an exact ARP wake strictly in the future. -/
-theorem lt_pureExactArpDue_of_request_header_none {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} {s' : ArrayLink}
+theorem lt_pureExactArpDue_of_request_header_none {c : _root_.Link.Calls.Config} {s : lm.State}
+    {q : _root_.Link.Calls.State} {s' : lm.State}
     (inv : StateInv c s q)
-    (hreq : fictionet_layer_link.Link.request_header Mem s = ok (none, s'))
+    (hreq : fictionet_layer_link.Link.request_header lm.mem s = ok (none, s'))
     (hge : s.arp_due.val ≤ s.now.val)
     (hhalf : s.now.val < U64.max / 2)
     (empty : s'.owed_up_len.val = 0) :
@@ -461,7 +463,7 @@ theorem lt_pureExactArpDue_of_request_header_none {c : _root_.Link.Calls.Config}
   have hnot_lt : ¬ (s.now < s.arp_due) := fun h => by
     have : s.now.val < s.arp_due.val := h
     omega
-  cases (LinkEffect.request_header_effect Mem s none s').mp hreq with
+  cases (LinkEffect.request_header_effect lm.mem s none s').mp hreq with
   | early before => exact absurd before hnot_lt
   | @scanned s1 s2 o due fail scanRun =>
   rw [scan] at fail
@@ -473,11 +475,11 @@ theorem lt_pureExactArpDue_of_request_header_none {c : _root_.Link.Calls.Config}
   have hidx := wanted_post.run
   have hidx_le := wanted_post.idx_le
   have hidx8 := wanted_post.none_ready
-  have h8 : idx = 8#usize := by
+  have h8 : idx = s.neighbours.to_slice.len := by
     have e1 := Result.ok_injective (hidx.symm.trans wanted)
     have e2 := Result.ok_injective ((neighbours_len_eq s).symm.trans len)
     rw [e1, missing, ← e2]
-  have h8v : idx.val = 8 := by rw [h8]; rfl
+  have h8v : idx.val = s.neighbours.val.length := by rw [h8, nb_slice_len]
   by_cases noAddress : s.addresses_len.val = 0
   · simp only [pureExactArpDue, noAddress, ↓reduceIte]
     omega

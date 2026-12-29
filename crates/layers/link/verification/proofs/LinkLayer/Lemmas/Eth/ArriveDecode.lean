@@ -11,6 +11,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdBridge
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 private theorem slice_index_eq (sl : Slice U8) (i : Usize) (hi : i.val < sl.val.length) :
     Slice.index_usize sl i = ok sl.val[i.val]! := by
   obtain ⟨byte, read, rfl⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec sl i hi)
@@ -22,8 +24,8 @@ private theorem array_index_eq (a : Std.Array U8 6#usize) (i : Usize) (hi : i.va
   obtain ⟨byte, read, rfl⟩ := LinkStationSend.ok_of_spec (Array.index_usize_spec a i (by simpa [Array.length] using hi))
   simpa only [getElem!_pos a.val i.val bound] using read
 
-theorem unicast4_here_spec (s : ArrayLink) (b : Slice U8) :
-    Link.unicast4_here Mem s b = ok (decide
+theorem unicast4_here_spec (s : lm.State) (b : Slice U8) :
+    Link.unicast4_here lm.mem s b = ok (decide
       (60 ≤ b.val.length ∧ b.val.length ≤ 1996 ∧
         b.val[12]! = 8#u8 ∧ b.val[13]! = 0#u8 ∧
         b.val[0]! &&& 1#u8 = 0#u8 ∧
@@ -47,8 +49,8 @@ theorem unicast4_here_spec (s : ArrayLink) (b : Slice U8) :
   · have min : ¬ Slice.len b ≥ MIN_FRAME := by simpa [LinkEffect.min_frame_eq] using length
     simp [min, length]
 
-private theorem unicast4_here_decode (s : ArrayLink) (b : Slice U8) (limit : Usize)
-    (wide : 1996 ≤ limit.val) (fast : Link.unicast4_here Mem s b = ok true) :
+private theorem unicast4_here_decode (s : lm.State) (b : Slice U8) (limit : Usize)
+    (wide : 1996 ≤ limit.val) (fast : Link.unicast4_here lm.mem s b = ok true) :
     60 ≤ b.val.length ∧
       (cast_of s.address = ok .Unicast) ∧
       fictionet_proto_link.ethernet.decode_up_to b limit =
@@ -246,10 +248,10 @@ private theorem complete_short_total (b : Slice U8) :
       (fun _ => ⟨room, Or.inr (Or.inr (Or.inr trivial))⟩)
 
 /-- What `Link::arrive` and `Link::arrive_short` answer for a frame decoded as `out`: a frame that does not decode, a frame of a VLAN, a unicast frame for another station and an LLC frame are done; a typed frame goes to `Link::client` with its span. -/
-inductive Dispatched (s : ArrayLink) (b : Slice U8) :
+inductive Dispatched (s : lm.State) (b : Slice U8) :
     core.result.Result fictionet_proto_link.ethernet.Frame fictionet_proto_link.ethernet.Error →
     Result (fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8))
-      fictionet_interface_frames.Device × ArrayLink) → Prop
+      fictionet_interface_frames.Device × lm.State) → Prop
   | bad (e) : Dispatched s b (.Err e) (ok (.Done, s))
   | tagged {f} (tag : LinkEthDecode.onVlan f.tag = true) : Dispatched s b (.Ok f) (ok (.Done, s))
   | other {f} (untagged : LinkEthDecode.onVlan f.tag = false) (unicast : cast_of f.destination = ok .Unicast)
@@ -261,7 +263,7 @@ inductive Dispatched (s : ArrayLink) (b : Slice U8) :
       (mine : cast = .Unicast → f.destination = s.address) (typed : f.payload = .Typed kind span) :
       Dispatched s b (.Ok f)
         (core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) b
-          { start := span.start, «end» := span.end } >>= Link.client Mem s f.source kind cast)
+          { start := span.start, «end» := span.end } >>= Link.client lm.mem s f.source kind cast)
 
 /-- Closes `Dispatched s b (.Ok f) r` for an `f` on no VLAN, where `r` is the generated dispatch after
 the tag test: the cast, the address test, then the payload. -/
@@ -305,8 +307,8 @@ theorem rangeToEnd (b : Slice U8) (start : Usize) (valid : start.val ≤ b.val.l
   rw [equalLength, ← List.length_drop, List.take_length]
   simp [Slice.drop]
 
-theorem short_arrive_decoded (s : ArrayLink) (b : Slice U8) (short : b.val.length < 60) :
-    ∃ out, Dispatched s b out (Link.arrive_short Mem s b) ∧
+theorem short_arrive_decoded (s : lm.State) (b : Slice U8) (short : b.val.length < 60) :
+    ∃ out, Dispatched s b out (Link.arrive_short lm.mem s b) ∧
       _root_.Link.Eth.Receives (b.val.map _root_.Link.ofWire) (LinkEthDecode.resultOf b.val out) ∧
       (∀ f kind span, out = .Ok f → f.payload = .Typed kind span →
         span.start.val ≤ span.end.val ∧ span.end.val ≤ b.val.length) := by
@@ -482,13 +484,13 @@ theorem short_arrive_decoded (s : ArrayLink) (b : Slice U8) (short : b.val.lengt
         exact ⟨by simpa [LinkEffect.header_eq] using room, le_refl _⟩
 
 theorem arrive_decoded
-    (s s1 : ArrayLink) (now now1 : U64) (below : fictionet_interface_frames.Wire (Slice U8))
+    (s s1 : lm.State) (now now1 : U64) (below : fictionet_interface_frames.Wire (Slice U8))
     (htime : fictionet_core.layer.call_time now = ok now1)
     (hmed : s.medium = .Ethernet)
-    (hadv : Link.advance Mem { s with medium := .Ethernet } now1 = ok s1)
+    (hadv : Link.advance lm.mem { s with medium := .Ethernet } now1 = ok s1)
     (hfits : ¬ Slice.len below.bytes > s.receive_limit) {longest : Usize}
-    (hlong : LinkEffect.longestAt Mem s1 below.bytes = ok longest) :
-    ∃ out, Dispatched s1 below.bytes out (linkTakes.arrive s now below) ∧
+    (hlong : LinkEffect.longestAt lm.mem s1 below.bytes = ok longest) :
+    ∃ out, Dispatched s1 below.bytes out (lm.takes.arrive s now below) ∧
       _root_.Link.Eth.Receives (below.bytes.val.map _root_.Link.ofWire)
         (LinkEthDecode.resultOf below.bytes.val out) ∧
       (∀ f kind span, out = .Ok f → f.payload = .Typed kind span →
@@ -500,11 +502,11 @@ theorem arrive_decoded
       span.start.val ≤ span.end.val ∧ span.end.val ≤ b.val.length := by
     intro f kind span eq payload
     exact eth_decode_up_to_typed_bounds b longest (eq ▸ decoded) payload
-  obtain ⟨fast, hfast⟩ : ∃ fast, Link.unicast4_here Mem s1 b = ok fast :=
+  obtain ⟨fast, hfast⟩ : ∃ fast, Link.unicast4_here lm.mem s1 b = ok fast :=
     ⟨_, unicast4_here_spec s1 b⟩
   change ∃ out, Dispatched s1 b out
     (Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-      Mem s now below) ∧ _
+      lm.mem s now below) ∧ _
   unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
   rw [htime, Std.bind_ok, hmed]
   dsimp only
@@ -532,7 +534,7 @@ theorem arrive_decoded
     subst out
     refine ⟨_, ?_, received, bounds⟩
     rw [ite_eq_left rfl]
-    have client : ∀ sub, Link.client Mem s1 (LinkEthRead.headerValue b.val).source IPV4 .Unicast sub =
+    have client : ∀ sub, Link.client lm.mem s1 (LinkEthRead.headerValue b.val).source IPV4 .Unicast sub =
         ok (.Up (.Packet (.Ipv4 sub .Unicast)), s1) := by
       intro sub
       simp [Link.client, Link.sent_here, input_of, LinkEffect.ipv4_eq, LinkEffect.ipv6_eq]

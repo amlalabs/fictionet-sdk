@@ -20,12 +20,14 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-! ## Evolving relation, lift, normal extension, readback, and separation -/
 
 /-- Witnessed body of `DisabledV6EthConfigRel` for an IPv6-disabled Ethernet link
 (`device_mtu < 1280`) at evolving RFC state `cs`. -/
 structure DisabledV6EthConfigRelBody (c₀ : _root_.Link.Calls.Config)
-    (s : ArrayLink) (l : List LinkConfigEv) (h : LinkCrossed)
+    (s : lm.State) (l : List LinkConfigEv) (h : LinkCrossed)
     (cs : LinkConfigState) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs
   kept : Machines.Calls.Kept (linkConfigRfc c₀) _root_.Link.Calls.linkReading l h
@@ -35,12 +37,12 @@ structure DisabledV6EthConfigRelBody (c₀ : _root_.Link.Calls.Config)
 /-- Evolving Link relation over `linkConfigRfc c₀` for IPv6-disabled Ethernet
 (`device_mtu < 1280`), separated from IPv6-capable `LinkConfigRel`. -/
 def DisabledV6EthConfigRel (c₀ : _root_.Link.Calls.Config)
-    (s : ArrayLink) (l : List LinkConfigEv) (h : LinkCrossed) : Prop :=
+    (s : lm.State) (l : List LinkConfigEv) (h : LinkCrossed) : Prop :=
   ∃ cs : LinkConfigState, DisabledV6EthConfigRelBody c₀ s l h cs
 
 /-- Lift any static `DisabledV6EthRel c₀` state into `DisabledV6EthConfigRel c₀`. -/
 theorem DisabledV6EthConfigRel.of_disabledV6EthRel {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List _root_.Link.Calls.Ev} {h : LinkCrossed}
+    {s : lm.State} {l : List _root_.Link.Calls.Ev} {h : LinkCrossed}
     (rel : DisabledV6EthRel c₀ s l h) (plain : ∀ e ∈ l, PlainFrame e) :
     DisabledV6EthConfigRel c₀ s (l.map LinkConfigEv.normal) h := by
   obtain ⟨q, hrun, hkept, hinv⟩ := rel
@@ -57,7 +59,7 @@ theorem DisabledV6EthConfigRel.of_disabledV6EthRel {c₀ : _root_.Link.Calls.Con
 /-- Extend a `DisabledV6EthConfigRelBody` by a normal `_root_.Link.Calls.Step` run
 at the current effective broadcasts `effectiveConfig c₀ cs`. -/
 theorem DisabledV6EthConfigRelBody.extend_normal {c₀ : _root_.Link.Calls.Config}
-    {s s' : ArrayLink} {l : List LinkConfigEv} {es : List _root_.Link.Calls.Ev}
+    {s s' : lm.State} {l : List LinkConfigEv} {es : List _root_.Link.Calls.Ev}
     {h xs : LinkCrossed} {cs : LinkConfigState} {q' : _root_.Link.Calls.State}
     (body : DisabledV6EthConfigRelBody c₀ s l h cs)
     (hes : Machines.Rfc.Runs (fun x => x = cs.state)
@@ -86,14 +88,14 @@ theorem DisabledV6EthConfigRelBody.extend_normal {c₀ : _root_.Link.Calls.Confi
 
 /-- Complete disabled-IPv6 Ethernet readback preserved by `DisabledV6EthConfigRel c₀`. -/
 theorem disabledV6EthConfigRel_readback {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : DisabledV6EthConfigRel c₀ s l h) :
     s.medium = .Ethernet ∧
     s.device_mtu.val < 1280 ∧
     c₀.deviceMtu = s.device_mtu.val ∧
     c₀.station.deviceMtu = s.device_mtu.val ∧
     s.nd.link_mtu = s.device_mtu ∧
-    Link.ipv6_disabled Mem s = ok true ∧
+    Link.ipv6_disabled lm.mem s = ok true ∧
     LinkLayerArp.LinkCoherent s ∧
     0 < s.nd.retrans_ms.val ∧
     s.now.val = (linkConfigRfc c₀).latest l ∧
@@ -114,31 +116,31 @@ theorem disabledV6EthConfigRel_readback {c₀ : _root_.Link.Calls.Config}
 
 /-! ## `withMtu` commutation and `nd` preservation for `Link.set_ipv4_broadcasts` -/
 
-private theorem broadcast_hop4_withMtu (mtu : U32) (s : ArrayLink) (addr : U32) :
-    Link.broadcast_hop4 Mem (withMtu mtu s) addr = Link.broadcast_hop4 Mem s addr := rfl
+private theorem broadcast_hop4_withMtu (mtu : U32) (s : lm.State) (addr : U32) :
+    Link.broadcast_hop4 lm.mem (withMtu mtu s) addr = Link.broadcast_hop4 lm.mem s addr := rfl
 
-private theorem trim_neighbours_withMtu (mtu : U32) {s s' : ArrayLink}
-    (htrim : Link.trim_neighbours Mem s = ok s') :
-    Link.trim_neighbours Mem (withMtu mtu s) = ok (withMtu mtu s') := by
-  cases (trim_neighbours_effect Mem s s').mp htrim with
+private theorem trim_neighbours_withMtu (mtu : U32) {s s' : lm.State}
+    (htrim : Link.trim_neighbours lm.mem s = ok s') :
+    Link.trim_neighbours lm.mem (withMtu mtu s) = ok (withMtu mtu s') := by
+  cases (trim_neighbours_effect lm.mem s s').mp htrim with
   | ok hasRef hloop =>
-    exact (trim_neighbours_effect Mem (withMtu mtu s) (withMtu mtu _)).mpr (.ok hasRef hloop)
+    exact (trim_neighbours_effect lm.mem (withMtu mtu s) (withMtu mtu _)).mpr (.ok hasRef hloop)
 
-private theorem forgotten_withMtu (mtu : U32) {cur start : ArrayLink} {at_ : Usize}
-    (forgot : FailureForgotten Mem cur at_ start) :
-    FailureForgotten Mem (withMtu mtu cur) at_ (withMtu mtu start) := by
+private theorem forgotten_withMtu (mtu : U32) {cur start : lm.State} {at_ : Usize}
+    (forgot : FailureForgotten lm.mem cur at_ start) :
+    FailureForgotten lm.mem (withMtu mtu cur) at_ (withMtu mtu start) := by
   cases forgot with
   | kept asRef read other => exact .kept asRef read other
   | cleared asRef read named asMut write => exact .cleared asRef read named asMut write
 
 private theorem set_ipv4_broadcasts_loop_withMtu (mtu : U32)
-    {cur final : ArrayLink} {at_ : Usize}
-    (r : SetIpv4BroadcastsLoopRun Mem cur at_ final) :
-    SetIpv4BroadcastsLoopRun Mem (withMtu mtu cur) at_ (withMtu mtu final) := by
+    {cur final : lm.State} {at_ : Usize}
+    (r : SetIpv4BroadcastsLoopRun lm.mem cur at_ final) :
+    SetIpv4BroadcastsLoopRun lm.mem (withMtu mtu cur) at_ (withMtu mtu final) := by
   induction r with
   | done hge => exact .done hge
   | @clear cur start mid final at_ atNext s sMut back entry row put hlt hForgot hRef hIdx hBcast hForget hMut hUpd hAdd _ ih =>
-    have hForg' : Link.forget_neighbour_hint Mem (withMtu mtu start) at_ = ok (withMtu mtu mid) :=
+    have hForg' : Link.forget_neighbour_hint lm.mem (withMtu mtu start) at_ = ok (withMtu mtu mid) :=
       (forget_neighbour_hint_withMtu mtu start at_ mid hForget).1
     exact .clear hlt (forgotten_withMtu mtu hForgot) hRef hIdx (by rw [broadcast_hop4_withMtu]; exact hBcast) hForg' hMut hUpd hAdd ih
   | keep hlt hForgot hRef hIdx hBcast hAdd _ ih =>
@@ -146,11 +148,11 @@ private theorem set_ipv4_broadcasts_loop_withMtu (mtu : U32)
 
 /-- Native `Link.set_ipv4_broadcasts` commutes with `withMtu` (it never reads
 `device_mtu` or `nd.link_mtu`). -/
-theorem set_ipv4_broadcasts_withMtu (mtu : U32) {s s' : ArrayLink} {bs : Slice U32}
-    (run : Link.set_ipv4_broadcasts Mem s bs = ok s') :
-    Link.set_ipv4_broadcasts Mem (withMtu mtu s) bs = ok (withMtu mtu s') := by
-  obtain ⟨w, hw⟩ := set_ipv4_broadcasts_to_run Mem s bs s' run
-  refine set_ipv4_broadcasts_of_run Mem (withMtu mtu s) bs (withMtu mtu s')
+theorem set_ipv4_broadcasts_withMtu (mtu : U32) {s s' : lm.State} {bs : Slice U32}
+    (run : Link.set_ipv4_broadcasts lm.mem s bs = ok s') :
+    Link.set_ipv4_broadcasts lm.mem (withMtu mtu s) bs = ok (withMtu mtu s') := by
+  obtain ⟨w, hw⟩ := set_ipv4_broadcasts_to_run lm.mem s bs s' run
+  refine set_ipv4_broadcasts_of_run lm.mem (withMtu mtu s) bs (withMtu mtu s')
     (w :=
       { places := w.places
         placesBack := w.placesBack
@@ -185,20 +187,20 @@ private theorem disabledV6EthConfigKept_append_silent {c₀ : _root_.Link.Calls.
 /-- Direct `Link.address4` under `DisabledV6EthConfigRel c₀`, made while the Link's own clock stands
 at `clock`, leaving Link-to-IP history `h` unchanged. -/
 theorem DisabledV6EthConfigRel.address4_step_at {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} {clock : U64}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed} {clock : U64}
     (rel : DisabledV6EthConfigRel c₀ s l h)
     (rq : fictionet_interface_packets.Address4Request) :
-    ∃ s', Link.address4 Mem { s with now := clock } rq = ok s' ∧
+    ∃ s', Link.address4 lm.mem { s with now := clock } rq = ok s' ∧
       DisabledV6EthConfigRel c₀ { s' with now := s.now } (l ++ [.directAddress4 (readAddress4Request rq)]) h := by
   obtain ⟨cs, body⟩ := rel
   have inv := body.inv
   obtain ⟨s0_sh, q2_sh, run, step, valid, frame⟩ := address4_spec_at inv.shadow rq
-  let s2_sh : ArrayLink := { s0_sh with now := s.now }
-  let s2 : ArrayLink := withMtu s.device_mtu s2_sh
+  let s2_sh : lm.State := { s0_sh with now := s.now }
+  let s2 : lm.State := withMtu s.device_mtu s2_sh
   obtain ⟨ha4_real, hd2, hnd2, hdue2⟩ :=
     address4_withMtu s.device_mtu { shadowLink s with now := clock } rq s0_sh run
   have own : withMtu s.device_mtu { shadowLink s with now := clock } = { s with now := clock } :=
-    congrArg (fun link : ArrayLink => { link with now := clock }) (withMtu_self inv.s_link_mtu)
+    congrArg (fun link : lm.State => { link with now := clock }) (withMtu_self inv.s_link_mtu)
   rw [own] at ha4_real
   have hsh_s2 : shadowLink s2 = s2_sh := by
     dsimp only [s2]; rw [shadowLink_withMtu]; dsimp only [shadowLink]
@@ -217,6 +219,7 @@ theorem DisabledV6EthConfigRel.address4_step_at {c₀ : _root_.Link.Calls.Config
   have hcap2 : ResolutionCapacity (shadowLink s2) := by
     rw [hsh_s2]
     exact inv.cap.frame (congrArg (·.neighbours) frame) (congrArg (·.nd.cache) frame) (congrArg (·.owed_up_len.val) frame).le
+      (congrArg (·.owed_up.val.length) frame)
   have hs2_nd : s2.nd = s.nd := by
     have h1 : s2.nd = { s2_sh.nd with link_mtu := s.device_mtu } := rfl
     have h2 : (shadowLink s).nd = { s.nd with link_mtu := 1500#u32 } := rfl
@@ -241,18 +244,18 @@ theorem DisabledV6EthConfigRel.address4_step_at {c₀ : _root_.Link.Calls.Config
 
 /-- The same at the Link's own clock. -/
 theorem DisabledV6EthConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : DisabledV6EthConfigRel c₀ s l h) (rq : fictionet_interface_packets.Address4Request) :
-    ∃ s', Link.address4 Mem s rq = ok s' ∧
+    ∃ s', Link.address4 lm.mem s rq = ok s' ∧
       DisabledV6EthConfigRel c₀ s' (l ++ [.directAddress4 (readAddress4Request rq)]) h := by
   obtain ⟨s', hrun, after⟩ := rel.address4_step_at (clock := s.now) rq
-  have hrun : Link.address4 Mem s rq = ok s' := hrun
-  have whole : ({ s' with now := s.now } : ArrayLink) = s' := by rw [← (LinkEffect.address4_keeps_parts Mem hrun).now]
+  have hrun : Link.address4 lm.mem s rq = ok s' := hrun
+  have whole : ({ s' with now := s.now } : lm.State) = s' := by rw [← (LinkEffect.address4_keeps_parts lm.mem hrun).now]
   exact ⟨s', hrun, whole ▸ after⟩
 
 /-- A step that keeps what `DisabledV6EthInv` reads outside the shadow link keeps it, given
 the shadow's invariant and room. -/
-theorem disabledV6EthInv_frame {c c' : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem disabledV6EthInv_frame {c c' : _root_.Link.Calls.Config} {s s' : lm.State}
     {q q' : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q)
     (cfg : c'.deviceMtu = c.deviceMtu) (station : c'.station.deviceMtu = c.station.deviceMtu)
     (timeout : c'.station.timeout = c.station.timeout) (hdm : s'.device_mtu = s.device_mtu)
@@ -296,9 +299,9 @@ theorem disabledV6EthInv_frame {c c' : _root_.Link.Calls.Config} {s s' : ArrayLi
 clock may still be at an earlier `clock`, updating effective broadcasts and filtering broadcast-matching ARP state via
 `filterBroadcastArp`, leaving Link-to-IP history `h` and `s.now` unchanged. -/
 theorem DisabledV6EthConfigRel.set_ipv4_broadcasts_step_at {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} {clock : U64}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed} {clock : U64}
     (rel : DisabledV6EthConfigRel c₀ s l h) (early : clock.val ≤ s.now.val) (bs : Slice U32) :
-    ∃ s', Link.set_ipv4_broadcasts Mem { s with now := clock } bs = ok s' ∧
+    ∃ s', Link.set_ipv4_broadcasts lm.mem { s with now := clock } bs = ok s' ∧
       DisabledV6EthConfigRel c₀ { s' with now := s.now }
         (l ++ [.directSetIpv4Broadcasts ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h := by
   obtain ⟨cs, body⟩ := rel
@@ -306,9 +309,9 @@ theorem DisabledV6EthConfigRel.set_ipv4_broadcasts_step_at {c₀ : _root_.Link.C
   obtain ⟨s0, hrun⟩ := LinkLayerTop.set_ipv4_broadcasts_returns { s with now := clock } bs inv.shadow.nb_used_bound.1
   let newBs := (bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4
   obtain ⟨hKeeps, _, _⟩ := link_set_ipv4_broadcasts_keeps_parts hrun
-  let s' : ArrayLink := { s0 with now := s.now }
+  let s' : lm.State := { s0 with now := s.now }
   have hnow : s'.now = s.now := rfl
-  have hrun_sh : Link.set_ipv4_broadcasts Mem { shadowLink s with now := clock } bs =
+  have hrun_sh : Link.set_ipv4_broadcasts lm.mem { shadowLink s with now := clock } bs =
       ok (shadowLink s0) :=
     set_ipv4_broadcasts_withMtu 1500#u32 hrun
   obtain ⟨hShInv', hShCap'⟩ := stateInv_set_ipv4_broadcasts_at inv.shadow early hrun_sh
@@ -339,14 +342,14 @@ theorem DisabledV6EthConfigRel.set_ipv4_broadcasts_step_at {c₀ : _root_.Link.C
 
 /-- The same at the Link's own clock. -/
 theorem DisabledV6EthConfigRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : DisabledV6EthConfigRel c₀ s l h) (bs : Slice U32) :
-    ∃ s', Link.set_ipv4_broadcasts Mem s bs = ok s' ∧
+    ∃ s', Link.set_ipv4_broadcasts lm.mem s bs = ok s' ∧
       DisabledV6EthConfigRel c₀ s'
         (l ++ [.directSetIpv4Broadcasts ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h := by
   obtain ⟨s', hrun, after⟩ := rel.set_ipv4_broadcasts_step_at (clock := s.now) (Nat.le_refl _) bs
-  have hrun : Link.set_ipv4_broadcasts Mem s bs = ok s' := hrun
-  have whole : ({ s' with now := s.now } : ArrayLink) = s' := by
+  have hrun : Link.set_ipv4_broadcasts lm.mem s bs = ok s' := hrun
+  have whole : ({ s' with now := s.now } : lm.State) = s' := by
     rw [← (link_set_ipv4_broadcasts_keeps_parts hrun).2.1]
   exact ⟨s', hrun, whole ▸ after⟩
 
@@ -354,10 +357,10 @@ theorem DisabledV6EthConfigRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Call
 unconditional no-op for every clock `reqNow : U64` (including future clocks and
 `U64.MAX`) and every `AddressRequest` (`Install` and `Withdraw`). -/
 theorem disabledV6EthInv_request6_noop {c : _root_.Link.Calls.Config}
-    {s : ArrayLink} {q : _root_.Link.Calls.State}
+    {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : DisabledV6EthInv c s q) (reqNow : U64)
     (rq : fictionet_interface_packets.AddressRequest) :
-    discovery.Link.request Mem s reqNow rq = ok s := by
+    discovery.Link.request lm.mem s reqNow rq = ok s := by
   unfold discovery.Link.request
   cases rq with
   | Install addr anyc pref val =>
@@ -374,9 +377,9 @@ theorem disabledV6EthInv_request6_noop {c : _root_.Link.Calls.Config}
   | Withdraw addr =>
     dsimp only
     unfold discovery.Link.withdraw
-    have hdrop : discovery.Link.drop_owed_na Mem s addr = ok s := by
+    have hdrop : discovery.Link.drop_owed_na lm.mem s addr = ok s := by
       have hloop : ∀ (m : Nat) (k : Usize), k.val ≤ s.owed_len.val → s.owed_len.val - k.val = m →
-          discovery.Link.drop_owed_na_loop Mem s addr 8#usize k =
+          discovery.Link.drop_owed_na_loop lm.mem s addr 8#usize k =
           ok (s.medium, s.receive_limit, s.device_mtu, s.address, s.addresses, s.addresses_len,
             s.ipv4_broadcasts, s.broadcasts_capacity, s.broadcasts_len, s.neighbours,
             s.neighbours_used, s.neighbour_hint, s.keep_ms, s.unreachable_ms, s.nd, s.owed, s.owed_start, s.owed_len, s.owed_up, s.owed_up_start, s.owed_up_len,
@@ -392,7 +395,7 @@ theorem disabledV6EthInv_request6_noop {c : _root_.Link.Calls.Config}
           have hlt : k < s.owed_len := hklt
           have hlen_le : s.owed_len.val ≤ 8 := inv.shadow.owed_len_le
           have hk8 : k.val < 8 := by omega
-          obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec s.owed_start k 8#usize inv.shadow.owed_start_lt hk8 (by decide)
+          obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec s.owed_start k 8#usize inv.shadow.owed_start_lt hk8
           have hidx8 : idx.val < 8 := by have h8v : (8#usize).val = 8 := rfl; rw [h8v] at hidxv; omega
           obtain ⟨item, hitem, -⟩ := LinkStationSend.ok_of_spec
             (Slice.index_usize_spec s.owed.to_slice idx
@@ -414,17 +417,17 @@ theorem disabledV6EthInv_request6_noop {c : _root_.Link.Calls.Config}
             obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
             have hk1_val : k1.val = k.val + 1 := by simpa using hk1v
             rw [discovery.Link.drop_owed_na_loop.eq_1, ite_eq_left hlt, hidx, Std.bind_ok]
-            simp only [array_as_ref_eq, Std.bind_ok]
+            simp only [link_places, Std.bind_ok]
             rw [hitem, Std.bind_ok, hitem_c]
             simp only [Bool.false_eq_true, ↓reduceIte, hk1, Std.bind_ok]
             exact ih k1 (by omega) (by omega)
       have h8 : s.owed.to_slice.len = 8#usize :=
         UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s.owed.property])
       unfold discovery.Link.drop_owed_na
-      simp only [array_as_ref_eq, Std.bind_ok, h8]
+      simp only [link_places, Std.bind_ok, h8]
       rw [hloop s.owed_len.val 0#usize (Nat.zero_le _) (by simp), Std.bind_ok]
       simp only [uncurry_apply_pair]
-    have hwo : discovery.Link.withdraw_own Mem s addr = ok s := by
+    have hwo : discovery.Link.withdraw_own lm.mem s addr = ok s := by
       unfold discovery.Link.withdraw_own
       obtain ⟨pl, post_pl⟩ := LinkLayerNdCore.own_place_spec s.nd addr
         (by rw [inv.nd_empty.own_len_zero]; decide)
@@ -439,10 +442,10 @@ theorem disabledV6EthInv_request6_noop {c : _root_.Link.Calls.Config}
 for ANY clock `reqNow : U64` (zero clock alignment premise): returns `ok s` verbatim
 and records `.directRequest6 s.now.val (readAddressRequest rq) [] []` silently. -/
 theorem DisabledV6EthConfigRel.request6_step {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : DisabledV6EthConfigRel c₀ s l h) (reqNow : U64)
     (rq : fictionet_interface_packets.AddressRequest) :
-    discovery.Link.request Mem s reqNow rq = ok s ∧
+    discovery.Link.request lm.mem s reqNow rq = ok s ∧
       DisabledV6EthConfigRel c₀ s
         (l ++ [.directRequest6 s.now.val (readAddressRequest rq) [] []]) h := by
   obtain ⟨cs, body⟩ := rel

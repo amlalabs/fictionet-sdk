@@ -12,6 +12,8 @@ set_option autoImplicit false
 
 namespace fictionet_layer_link.Counted
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 theorem Link.has_ipv4_broadcasts_loop_rounds_le (count : Usize) (broadcasts held : Slice U32) (at_ : Usize) :
     Bounded (Link.has_ipv4_broadcasts_loop count broadcasts held at_) ((Slice.len held).val - at_.val) := by
   generalize hk : (Slice.len held).val - at_.val = k
@@ -44,8 +46,8 @@ theorem Link.has_ipv4_broadcasts_loop_rounds_le (count : Usize) (broadcasts held
         exact IH
     · exact Bounded.pure_le _ _
 
-theorem Link.has_ipv4_broadcasts_configured_work (self : ArrayLink) (broadcasts : Slice U32) :
-    Bounded (Link.has_ipv4_broadcasts Mem self broadcasts) 6 := by
+theorem Link.has_ipv4_broadcasts_configured_work (self : lm.State) (broadcasts : Slice U32) :
+    Bounded (Link.has_ipv4_broadcasts lm.mem self broadcasts) 6 := by
   unfold Link.has_ipv4_broadcasts
   apply (Bounded.bind_tick (K := 5))
   apply (Bounded.bind_storage (K := 4))

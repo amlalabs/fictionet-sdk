@@ -18,7 +18,7 @@ import LinkLayer.Record.Clause.Calls
 import LinkLayer.Lemmas.Nd.Bridge.Base.TimersLoop2
 import LinkLayer.Effect.Constants
 
-/-! # Neighbor Discovery core proofs for `Link<Arrays>`
+/-! # Neighbor Discovery core proofs for a host's link
 
 This file: `DadTimerSpecPost`, `dad_timer_spec`, `TimersLoop0SpecPost`, `timers_loop0_spec`, and more. -/
 open Aeneas Aeneas.Std Result
@@ -28,6 +28,8 @@ open LinkLayerState LinkLayerArp
 set_option autoImplicit false
 
 namespace LinkLayerNdCore
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
@@ -39,8 +41,8 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 /-- What `dad_timer_spec` gives about `s'`, `es`, `q'`. -/
-structure DadTimerSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (at' : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.dad_timer Mem s s.now at' = ok s'
+structure DadTimerSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (at' : Usize) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.dad_timer lm.mem s s.now at' = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, QuietAt c s.now.val e)
   frame : s' = { s with
@@ -55,7 +57,7 @@ structure DadTimerSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _
 /-- Full spec for `discovery.Link.dad_timer`: when DAD completes (unique) and `owed_up_len < 16`,
 transitions `own[at']` to `.Assigned`, enqueues the report, emits silent `Step.dadEnd`, and
 preserves `StateInv`. -/
-theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (at' : Usize) (hat : at'.val < s.nd.own_len.val)
     (o : nd.Own) (ho : s.nd.own.val[at'.val]? = some o) (hst : o.state = .Tentative) :
     ∃ s' es q', DadTimerSpecPost c s q at' s' es q' := by
@@ -75,17 +77,17 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     obtain ⟨hdad_times, _, _⟩ := hsent1 hdone.1
     let o_new : nd.Own := { o with state := .Assigned, deadline := core.num.U64.MAX }
     have ht1_val : (s.nd.own.set at' o_new).val = s.nd.own.val.set at'.val o_new := Array.set_val_eq ..
-    let s1_pre : ArrayLink := { s with
+    let s1_pre : lm.State := { s with
       nd := { s.nd with own := s.nd.own.set at' o_new, generation := core.num.U64.wrapping_add s.nd.generation 1#u64 }
       due := 0#u64 }
     obtain ⟨b_up, s', owe_up_any_post⟩ := owe_up_any_spec s1_pre
       (OwedUp.Address (.Assigned o.address)) inv.owed_up_start_lt inv.owed_up_len_le
-      (Nat.le_trans inv.upward_notices_le (by decide))
+      inv.notice_places.room.notices
     have hs'_ust := owe_up_any_post.start_eq
     have hs'_ulen := owe_up_any_post.len_le
     have hs'_eq := owe_up_any_post.frame
     have hs'_ring := owe_up_any_post.ring
-    have hdad_exec : discovery.Link.dad_timer Mem s s.now at' = ok s' :=
+    have hdad_exec : discovery.Link.dad_timer lm.mem s s.now at' = ok s' :=
       (LinkEffect.dad_timer_effect ho).mpr (.ends (by rw [htr, hv_exec, hv_u]) owe_up_any_post.run)
     -- Build RFC `Step.dadEnd`
     obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
@@ -156,6 +158,10 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
           (by frame_same)
           (by
             state_frame_rest
+            case noticePlaces => exact inv.notice_places.same owe_up_any_post.places (by rw [hs'_eq])
+            case owedUpStartLt =>
+              rw [hs'_ust, (tablePlaces_eq.mp owe_up_any_post.places).2.2]
+              exact inv.owed_up_start_lt
             case owedNdRel =>
               obtain ⟨dr, lv, hp, hd, hl⟩ := inv.owed_nd_rel
               refine ⟨dr, lv, hp, fun x hx => ?_, ?_⟩
@@ -254,7 +260,7 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
               have now : s'.due.val = 0 := by rw [hs'_eq]; rfl
               simp [dueBound, now]))
   · -- `verdict ≠ .Unique`: no-op!
-    have hdad_exec : discovery.Link.dad_timer Mem s s.now at' = ok s :=
+    have hdad_exec : discovery.Link.dad_timer lm.mem s s.now at' = ok s :=
       (LinkEffect.dad_timer_effect ho).mpr (.waits hv_u (by rw [htr, hv_exec]))
     refine ⟨s, [], q, hdad_exec, .nil rfl, by simp, rfl, fun _ _ _ => rfl, ?_, inv⟩
     intro o' ho' _
@@ -267,8 +273,8 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
       exact hv_u (ready.mpr ⟨hs1, by omega⟩)
 
 /-- What `timers_loop0_spec` gives about `s'`, `es`, `q'`. -/
-structure TimersLoop0SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (at' : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.timers_loop0 Mem s s.now at' = ok
+structure TimersLoop0SpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (at' : Usize) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.timers_loop0 lm.mem s s.now at' = ok
       (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
        s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd.own, s'.nd.own_len,
        s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
@@ -288,7 +294,7 @@ structure TimersLoop0SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
 
 /-- Loop invariant for `discovery.Link.timers_loop0`. -/
 theorem timers_loop0_spec {c : _root_.Link.Calls.Config} :
-    ∀ (k : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State}, StateInv c s q → ∀ (at' : Usize),
+    ∀ (k : Nat) {s : lm.State} {q : _root_.Link.Calls.State}, StateInv c s q → ∀ (at' : Usize),
       at'.val ≤ s.nd.own_len.val → s.nd.own_len.val - at'.val = k →
       ∃ s' es q', TimersLoop0SpecPost c s q at' s' es q' := by
   intro k
@@ -311,7 +317,7 @@ theorem timers_loop0_spec {c : _root_.Link.Calls.Config} :
     have hstep1 : ∃ s1 es1 q1,
         (do
           let b ← match o.state with | .Tentative => ok true | .Assigned => ok false | .Duplicate => ok false
-          if b && (o.deadline <= s.now) then discovery.Link.dad_timer Mem s s.now at' else ok s) = ok s1 ∧
+          if b && (o.deadline <= s.now) then discovery.Link.dad_timer lm.mem s s.now at' else ok s) = ok s1 ∧
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 ∧
         (∀ e ∈ es1, QuietAt c s.now.val e) ∧
         s1 = { s with
@@ -347,7 +353,7 @@ theorem timers_loop0_spec {c : _root_.Link.Calls.Config} :
       fun e he => (List.mem_append.mp he).elim (hsil1 e) (fun h => hs1_now ▸ hsil2 e h),
       by rw [hs'_eq, hs1_eq], hinv'⟩
     rw [discovery.Link.timers_loop0, ite_eq_left hlt]
-    simp only [array_as_ref_eq, Std.bind_ok, ho]
+    simp only [link_places, Std.bind_ok, ho]
     cases hst : o.state <;> simp only [hst, Std.bind_ok, Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hs1_exec ⊢
     · by_cases hdl : o.deadline ≤ s.now
       · have hd_dl : decide (o.deadline ≤ s.now) = true := decide_eq_true hdl
@@ -362,7 +368,7 @@ theorem timers_loop0_spec {c : _root_.Link.Calls.Config} :
     · rw [ok.injEq] at hs1_exec; subst hs1_exec
       rw [hat1, Std.bind_ok]; exact hloop2
 
-abbrev linkOfFields (fields : LinkStateFields) : ArrayLink :=
+abbrev linkOfFields (fields : LinkStateFields (lm := lm)) : lm.State :=
   let payload := fields.2
   let device := payload.2
   let addresses := device.2.2
@@ -402,9 +408,9 @@ abbrev linkOfFields (fields : LinkStateFields) : ArrayLink :=
     prior_deferral := clocks.2.2.2.2.2 }
 
 /-- What `timers_loop2_spec` gives about `out`, `es`, `q'`. -/
-structure TimersLoop2SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State)
-    (r : Usize) (out : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.timers_loop2 Mem s s.now r = ok (LinkLayerNdBridge.timerLinkFields out)
+structure TimersLoop2SpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State)
+    (r : Usize) (out : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.timers_loop2 lm.mem s s.now r = ok (LinkLayerNdBridge.timerLinkFields out)
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, QuietAt c s.now.val e)
   frame : out = { s with
@@ -429,7 +435,7 @@ emits silent `Step.routerExpires` events naming the router selected after each (
 preserves `StateInv`, and leaves all remaining routers strictly live
 (`s.now < r.since + r.lifetime_ms`). -/
 theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
-    ∀ (k : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State}, StateInv c s q → ∀ (r : Usize),
+    ∀ (k : Nat) {s : lm.State} {q : _root_.Link.Calls.State}, StateInv c s q → ∀ (r : Usize),
       r.val ≤ 2 → 2 - r.val = k →
       ∃ out es q', TimersLoop2SpecPost c s q r out es q' := by
   intro k
@@ -453,10 +459,10 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
     -- One step at router slot `r`
     have hstep1 : ∃ s1 es1 q1,
         (if (rt.address != 0#u128) && decide (rt.since.val + rt.lifetime_ms.val ≤ s.now.val) then do
-            let (s1, as_mut_back) ← Mem.coreconvertAsMutSelf_Routers6SliceRouter6Inst.as_mut s.nd.routers
+            let (s1, as_mut_back) ← Array.Insts.CoreConvertAsMutSlice.as_mut s.nd.routers
             let s2 ← Slice.update s1 r nd.NO_ROUTER6
-            let n ← nd.Nd.drop_router Mem { s.nd with routers := as_mut_back s2 } rt.address
-            discovery.Link.routers_changed Mem { s with nd := n } 1#u64
+            let n ← nd.Nd.drop_router lm.mem { s.nd with routers := as_mut_back s2 } rt.address
+            discovery.Link.routers_changed lm.mem { s with nd := n } 1#u64
           else ok s) = ok s1 ∧
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 ∧
         (∀ e ∈ es1, QuietAt c s.now.val e) ∧
@@ -490,7 +496,7 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
         have hdrop_map := drop_router_post.dests_map
         have hdrop_dval : n_drop.dests.val = s.nd.dests.val.map (fun d => if d.hop = rt.address then nd.NO_DEST6 else d) :=
           hdrop_map hnz
-        let n1 : ArrayNd := n_drop
+        let n1 : lm.NdState := n_drop
         have hn1_eq : n1 = { s.nd with routers := r_arr, dests := n_drop.dests } := by
           dsimp only [n1]; rw [hdrop_eq]
         obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
@@ -635,7 +641,7 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
                   · rw [List.getElem_set_ne (Ne.symm hjr)] at hxz ⊢
                     exact d4 _ (List.getElem_mem (by simpa using hj)) hxz))
         obtain ⟨s_ch, notice⟩ := routers_changed_spec { s with nd := n1 } 1#u64
-          inv.owed_up_start_lt inv.owed_up_len_le (Nat.le_trans inv.upward_notices_le (by decide))
+          inv.owed_up_start_lt inv.owed_up_len_le inv.notice_places.room.notices
           (by change n1.router_next.val < 2; rw [hn1_eq]; exact inv.router_next.2)
         let d := routerOf (selectedRouter n1)
         have hd := selectedRouter_default hinv_r
@@ -648,12 +654,12 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
         have hch_frame := notice.frame
         refine ⟨s_ch, [.routerExpires s.now.val (ip6Of rt.address) d], _, ?_, runs_single_step hstep,
           fun e he => by simp at he; subst he; exact ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, trivial⟩, ?_, ?_, ?_, notice.len_le_max, ?_,
-          notice.stateInv hinv_r⟩
+          (notice.stateInv hinv_r :)⟩
         · rw [ite_eq_left_of_eq_true _ _ (eq_true hcond_t)]
-          simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair, hsl2]
+          simp only [link_places, Std.bind_ok, uncurry_apply_pair, hsl2]
           change (do
-            let n ← nd.Nd.drop_router Mem { s.nd with routers := r_arr } rt.address
-            discovery.Link.routers_changed Mem { s with nd := n } 1#u64) = ok s_ch
+            let n ← nd.Nd.drop_router lm.mem { s.nd with routers := r_arr } rt.address
+            discovery.Link.routers_changed lm.mem { s with nd := n } 1#u64) = ok s_ch
           rw [hdrop, Std.bind_ok]
           exact notice.run
         · rw [hch_frame]; dsimp only; rw [hn1_eq]

@@ -14,7 +14,9 @@ set_option autoImplicit false
 
 namespace LinkLayerState
 
-theorem StateInv.mark {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem StateInv.mark {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (d : When) (hd : ∀ t : U64, d = .At t → t.val ≤ s.now.val)
     (hl : ∀ t : U64, d = .At t → s.last_deferral = .At t) :
     StateInv c { s with deferred := d } q :=

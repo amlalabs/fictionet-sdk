@@ -1,7 +1,7 @@
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.Nd.Core.Apply6
 
-/-! # Neighbor Discovery core proofs for `Link<Arrays>` -/
+/-! # Neighbor Discovery core proofs for a host's link -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -10,6 +10,8 @@ open LinkLayerState LinkLayerArp
 set_option autoImplicit false
 
 namespace LinkLayerNdCore
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
@@ -20,7 +22,7 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
-abbrev apply6FailureQBase (s : ArrayLink) (q : _root_.Link.Calls.State)
+abbrev apply6FailureQBase (s : lm.State) (q : _root_.Link.Calls.State)
     (address : U128) (m : Bool) : _root_.Link.Calls.State :=
   let actions : nd.Actions := { routers := .Keep, solicit := .Nothing, queued := .Unreachable }
   let q' := apply6QBase s q address none actions discovery.Confirmed.No m
@@ -29,7 +31,7 @@ abbrev apply6FailureQBase (s : ArrayLink) (q : _root_.Link.Calls.State)
   { q' with nd := { q'.nd with
       failedUntil := fun a => if a = hop then some until' else q.nd.failedUntil a } }
 
-theorem apply6FailureQBase_failedUntil (s : ArrayLink) (q : _root_.Link.Calls.State)
+theorem apply6FailureQBase_failedUntil (s : lm.State) (q : _root_.Link.Calls.State)
     (address : U128) (m : Bool) (a : U128) :
     (apply6FailureQBase s q address m).nd.failedUntil (ip6Of a) =
       if a = address then some (min (2 ^ 64 - 2) (s.now.val + 1)) else q.nd.failedUntil (ip6Of a) := by

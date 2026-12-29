@@ -21,10 +21,12 @@ set_option autoImplicit false
 
 namespace LinkLayerArp
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer
 attribute [local instance] LinkLayerArp.instDecidableEqWant_linkLayer
 
-theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : _root_.Link.Calls.State}
+theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : lm.State} {q1 : _root_.Link.Calls.State}
     {sender target : U32} {sender_link : Std.Array U8 6#usize} {pkt : _root_.Link.Arp.Packet}
     {merged : Bool}
     (inv1 : StateInv c s q1)
@@ -50,7 +52,7 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
   have hs1_keep : s1.keep_ms = s.keep_ms := by rw [hs1_f]
   have hs1_addrs : s1.addresses = s.addresses ∧ s1.addresses_len = s.addresses_len := ⟨by rw [hs1_f], by rw [hs1_f]⟩
   -- The state after `learn(..., Insert.No)`
-  let s2 : ArrayLink := s1
+  let s2 : lm.State := s1
   have hs2_nb : s2.neighbours = s1.neighbours := rfl
   have hs2_now : s2.now = s.now := hs1_now
   have hs2_keep : s2.keep_ms = s.keep_ms := hs1_keep
@@ -98,7 +100,6 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
       (hunheld (fun n hn hr hl e => hnot_held n hn e ⟨hr, hl⟩) ea member))
   show StateInv c s2 q1_tbl1
   have hs2_f : s2 = { s with neighbours := s2.neighbours, neighbour_hint := s2.neighbour_hint } := hs1_f
-  have hnb_len_eq : s2.neighbours.val.length = 8 := nb_len_8 s2
   cases hm_b : merged with
   | true =>
     obtain ⟨idx, n, row⟩ := hmerge_t hm_b
@@ -155,7 +156,7 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
         have hj0 : j < s.neighbours.val.length := by rw [List.length_set] at hj; exact hj
         have haddr_ne : s.neighbours.val[j].address ≠ sender := by
           rw [← hnaddr]
-          exact inv1.nb_nodup j idx (by rw [nb_len_8] at hj0; exact hj0) hidx8 hji _ _
+          exact inv1.nb_nodup j idx (hj0) hidx8 hji _ _
             (List.getElem?_eq_getElem hj0) hn_get (by rw [hmr]; decide) (by rw [hnr]; decide)
         obtain ⟨tj, tj_held⟩ := inv1.nb_resolved_in_table _ (List.getElem_mem hj0) hmr hmu
         refine ⟨tj, { tj_held with mem := ?_ }⟩
@@ -169,14 +170,17 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
         (by frame_same [hq1_clk])
         (by
           state_frame_rest
+          case noticePlaces =>
+            exact inv1.notice_places.same (tablePlaces_eq.mpr ⟨by rw [hs2_nb_val, List.length_set], by rw [hs2_f], by rw [hs2_f]⟩) (by rw [hs2_f])
           case nbNodup =>
             exact fun i j hi hj hij m1 m2 hm1 hm2 hne1 hne2 => by
+                rw [hs2_nb_val, List.length_set] at hi hj
                 rw [hs2_nb_val] at hm1 hm2
-                have hg : ∀ k (hk : k < 8) m, (s.neighbours.val.set idx n_upd)[k]? = some m →
+                have hg : ∀ k (hk : k < s.neighbours.val.length) m, (s.neighbours.val.set idx n_upd)[k]? = some m →
                     ∃ m0, s.neighbours.val[k]? = some m0 ∧ m.kept = m0.kept ∧ m.address = m0.address := by
                   intro k hk m hm
                   by_cases hki : k = idx
-                  · subst hki; rw [List.getElem?_set_self (by rw [nb_len_8]; exact hk)] at hm; cases hm; exact ⟨n, hn_get, rfl, rfl⟩
+                  · subst hki; rw [List.getElem?_set_self hk] at hm; cases hm; exact ⟨n, hn_get, rfl, rfl⟩
                   · rw [List.getElem?_set_ne (Ne.symm hki)] at hm; exact ⟨m, hm, rfl, rfl⟩
                 obtain ⟨m1', hm1', hk1, ha1⟩ := hg i hi m1 hm1
                 obtain ⟨m2', hm2', hk2, ha2⟩ := hg j hj m2 hm2
@@ -307,9 +311,8 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
             exact inv1.arp_cooldown_set (replacement := n_upd) hn_get rfl address expiry live
           case nbUsedBound =>
             have hused_eq : s2.neighbours_used = s.neighbours_used := by rw [hs2_f]
-            rw [hused_eq]
+            rw [hused_eq, hs2_nb_val, List.length_set]
             refine ⟨inv1.nb_used_bound.1, fun j hj_ge hj8 m hm => ?_⟩
-            rw [hs2_nb_val] at hm
             by_cases hji : j = idx
             · subst hji
               have h0 := inv1.nb_used_bound.2 j hj_ge hidx8 n hn_get
@@ -329,7 +332,7 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
             refine ⟨by rw [hused_eq, show s2.neighbour_hint = s1.neighbour_hint from rfl, hat_eq]; exact hidx_lt_u,
               n_upd, ?_, hnr, ?_, ?_, ?_⟩
             · rw [hs2_nb_val, show s2.neighbour_hint = s1.neighbour_hint from rfl, hat_eq,
-                List.getElem?_set_self (by rw [nb_len_8]; exact hidx8)]
+                List.getElem?_set_self hidx8]
             · dsimp only [n_upd]
               rw [hnaddr, show s2.neighbour_hint = s1.neighbour_hint from rfl, haddr_eq]
             · dsimp only [n_upd]
@@ -383,7 +386,7 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
 /-- A pair entered now ends the count of the requests for its address: no row is an open lookup of an address that has a pair
 in date. -/
 theorem record_arp_learning {c : _root_.Link.Calls.Config}
-    {s : ArrayLink} {q : _root_.Link.Calls.State}
+    {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (previous : _root_.Link.Station.State)
     (sender : _root_.Link.Bytes) (t : Nat) (atNow : t = s.now.val)
     (same : previous.unanswered = q.arp.unanswered) :

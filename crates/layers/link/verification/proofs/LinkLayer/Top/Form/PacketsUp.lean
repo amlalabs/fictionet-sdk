@@ -19,6 +19,8 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 open _root_.Link.Calls
 
 /-- No packet waits for IP. -/
@@ -101,7 +103,7 @@ private theorem linkConfigRuns_arp_without_receive
 and keeps every earlier request. The caller supplies the unchanged native rows
 or their verified transfer across the operation it ran. -/
 theorem arp_record_of_no_frame {earlier later : List LinkConfigEv} {crossed tail : LinkMtu.Crossed}
-    {before after : LinkLayerState.ArrayLink}
+    {before after : lm.State}
     (kept : Kept (linkConfigRfc c) linkReading earlier crossed)
     (returned : Kept (linkConfigRfc c) linkReading (earlier ++ later) (crossed ++ tail))
     (normal : ∀ ev ∈ later, ∃ ordinary, ev = .normal ordinary)
@@ -147,7 +149,7 @@ theorem linkConfigRuns_arp_unanswered_in_asked {log : List LinkConfigEv} {out : 
       exact fun _ member => prior (List.mem_filter.mp member).1
 
 /-- A native pending row's latest positive attempt is recorded with its address and time. -/
-theorem arp_record_of_pending_attempt {link : LinkLayerState.ArrayLink} {out : LinkConfigState}
+theorem arp_record_of_pending_attempt {link : lm.State} {out : LinkConfigState}
     {physical : _root_.Link.Calls.State} {cfg : _root_.Link.Calls.Config}
     {log : List LinkConfigEv} {row : fictionet_layer_link.Neighbour} {at_ : U64}
     (ran : Runs (· = linkConfigInit c) (LinkConfigStep c) log out)
@@ -160,7 +162,7 @@ theorem arp_record_of_pending_attempt {link : LinkLayerState.ArrayLink} {out : L
   exact linkConfigRuns_arp_unanswered_in_asked ran (sameArp ▸ attempt.on_record)
 
 /-- The ARP record reads just the native rows and the clock at which they are read. -/
-theorem LinkArpRecord.of_rows {before after : LinkLayerState.ArrayLink} {log : List LinkConfigEv}
+theorem LinkArpRecord.of_rows {before after : lm.State} {log : List LinkConfigEv}
     (record : LinkArpRecord c before log) (rows : after.neighbours = before.neighbours)
     (clock : after.now = before.now) : LinkArpRecord c after log := by
   obtain ⟨⟨old, ran, held⟩, ⟨observed, seen, requests⟩⟩ := record
@@ -168,7 +170,7 @@ theorem LinkArpRecord.of_rows {before after : LinkLayerState.ArrayLink} {log : L
     ⟨observed, seen, requests.same (congrArg (·.val) rows)⟩⟩
 
 /-- A station change rewrites queued replies but keeps the table and all recorded request times. -/
-theorem LinkArpRecord.set_station {before after : LinkLayerState.ArrayLink} {log : List LinkConfigEv}
+theorem LinkArpRecord.set_station {before after : lm.State} {log : List LinkConfigEv}
     (record : LinkArpRecord c before log) (address : LinkStationAddress)
     (rows : after.neighbours = before.neighbours) (clock : after.now = before.now) :
     LinkArpRecord c after (log ++ [.directSetAddress address]) := by
@@ -184,16 +186,16 @@ theorem linkConfig_latest_set_station {log : List LinkConfigEv} (address : LinkS
 
 /-- A send header reads Link's rows and writes only the lookup hint.
 Both ARP facts stay on the actual lookup's returned log. -/
-theorem header_arp_record {s out : LinkLayerState.ArrayLink}
+theorem header_arp_record {s out : lm.State}
     {request : fictionet_interface_packets.Frame U32} {answer}
     {earlier later : List LinkConfigEv} {crossed tail : LinkMtu.Crossed}
-    (native : LinkLayerState.linkLayer.header s request = .ok (answer, out))
+    (native : lm.layer.header s request = .ok (answer, out))
     (prior : Kept (linkConfigRfc c) linkReading earlier crossed)
     (returned : Kept (linkConfigRfc c) linkReading (earlier ++ later) (crossed ++ tail))
     (normal : ∀ ev ∈ later, ∃ ordinary, ev = .normal ordinary)
     (noFrame : ∀ frame, .below frame ∉ tail)
     (record : LinkArpRecord c s earlier) : LinkArpRecord c out (earlier ++ later) := by
-  have physical := LinkEffect.header_frame LinkLayerState.Mem native
+  have physical := LinkEffect.header_frame lm.mem native
   refine arp_record_of_no_frame prior returned normal noFrame ?_ ?_ record
   · intro _ _ _ _ entry _ _ held
     rw [physical]

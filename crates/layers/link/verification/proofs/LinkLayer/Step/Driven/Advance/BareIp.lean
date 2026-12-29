@@ -13,8 +13,10 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The clock advance on bare IP adds exactly one tick to the existing log. -/
-theorem advance_keeps_bare_tick {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem advance_keeps_bare_tick {c : _root_.Link.Calls.Config} {s : lm.State}
     {l : List _root_.Link.Calls.Ev}
     {h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
       (fictionet_interface_packets.ToIp (Slice U8))
@@ -49,7 +51,7 @@ theorem advance_keeps_bare_tick {c : _root_.Link.Calls.Config} {s : ArrayLink}
   simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1]
 
 /-- **`BareIpRel`.** -/
-theorem advance_keeps_bare {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem advance_keeps_bare {c : _root_.Link.Calls.Config} {s : lm.State}
     {l : List _root_.Link.Calls.Ev}
     {h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
       (fictionet_interface_packets.ToIp (Slice U8))

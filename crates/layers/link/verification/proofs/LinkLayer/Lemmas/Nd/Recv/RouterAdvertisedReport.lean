@@ -14,6 +14,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdRecv
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 open _root_.Link.Calls in
 theorem ra_notice (n : NdState) (selected : Option Link.Nd.Ip6) (cap : Nat)
     (changed listed : Prop) [Decidable changed] [Decidable listed]
@@ -43,31 +45,32 @@ theorem ra_notice (n : NdState) (selected : Option Link.Nd.Ip6) (cap : Nat)
       by_cases params : changed <;>
         simp [hLen, hTold, requested, room, params, NdState.tell, pushOwedUp, full]
 
-theorem advertisement_report (before s : ArrayLink) (told : U128)
-    (head : s.owed_up_start.val < 32) (length : s.owed_up_len.val ≤ 32)
-    (limit : s.upward_notices.val ≤ 32) (next : s.nd.router_next.val < 2) :
+theorem advertisement_report (before s : lm.State) (told : U128)
+    (head : s.owed_up_start.val < s.owed_up.val.length) (length : s.owed_up_len.val ≤ s.owed_up.val.length)
+    (limit : s.upward_notices.val ≤ s.owed_up.val.length) (next : s.nd.router_next.val < 2) :
     let report := (((s.nd.cur_hop_limit != before.nd.cur_hop_limit) ||
       (s.nd.link_mtu != before.nd.link_mtu)) && (s.nd.router_told = told))
     let router := selectedRouter s.nd
-    ∃ out, LinkEffect.RaReport Mem before told s out ∧
+    ∃ out, LinkEffect.RaReport lm.mem before told s out ∧
       out = { s with
         nd := { s.nd with router_told := out.nd.router_told }
         owed_up := out.owed_up
         owed_up_len := out.owed_up_len } ∧
-      out.owed_up_len.val ≤ 32 ∧
+      out.owed_up_len.val ≤ out.owed_up.val.length ∧
       out.nd.router_told = (if report then toldOnceOwed s router else s.nd.router_told) ∧
-      (ringElems out.owed_up.val out.owed_up_start.val out.owed_up_len.val 32).map readOwedUp =
+      (ringElems out.owed_up.val out.owed_up_start.val out.owed_up_len.val out.owed_up.val.length).map readOwedUp =
         _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
-          ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
+          ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val s.owed_up.val.length).map readOwedUp)
           (if report then [.parameters (readParameters
-            { link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit, router := router })] else []) := by
+            { link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit, router := router })] else []) ∧
+      tablePlaces out = tablePlaces s := by
   intro report router
   by_cases changed : report = true
-  · obtain ⟨out, run, frame, len, notified, ring⟩ := owe_parameters_spec s head length limit next
-    refine ⟨out, .report changed run, frame, len, notified.trans (ite_eq_left changed).symm, ?_⟩
+  · obtain ⟨out, run, frame, len, notified, ring, places⟩ := owe_parameters_spec s head length limit next
+    refine ⟨out, .report changed run, frame, len, notified.trans (ite_eq_left changed).symm, ?_, places⟩
     · rw [ite_eq_left changed]
       exact ring
-  · refine ⟨s, .quiet (Bool.eq_false_iff.mpr changed), rfl, length, (ite_eq_right changed).symm, ?_⟩
+  · refine ⟨s, .quiet (Bool.eq_false_iff.mpr changed), rfl, length, (ite_eq_right changed).symm, ?_, rfl⟩
     · rw [ite_eq_right changed, _root_.Link.Calls.pushOwedUp_nil]
 
 end LinkLayerNdRecv

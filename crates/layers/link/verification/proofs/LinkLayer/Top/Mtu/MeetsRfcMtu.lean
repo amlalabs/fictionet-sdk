@@ -14,39 +14,7 @@ set_option autoImplicit false
 
 namespace LinkMtu
 
-local macro "memInst!" : term =>
-  `(fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32)
-
-local macro "arrayLink!" : term =>
-  `(fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
-      (Std.Array Std.U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
-      (Std.Array fictionet_layer_link.nd.Own 4#usize)
-      (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
-      (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize)
-      (Std.Array fictionet_layer_link.OwedUp 32#usize))
-
-local macro "arrayArenas!" : term =>
-  `(fictionet_layer_link.memory.Arenas fictionet_layer_link.memory.Arrays
-      (Std.Array Std.U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
-      (Std.Array fictionet_layer_link.nd.Own 4#usize)
-      (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
-      (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize)
-      (Std.Array fictionet_layer_link.OwedUp 32#usize))
-
-local macro "linkTakes!" : term =>
-  `(fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple memInst!)
-
-local macro "linkApi!" : term =>
-  `(Machines.Calls.Api.mk
-      (S := arrayLink!)
-      (Q := fictionet_interface_packets.LinkCall)
-      (A := fictionet_interface_packets.LinkAnswer)
-      (fun s now q => fictionet_layer_link.Link.call memInst! s now q)
-      (fun _ _ => True))
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 /-- **The link meets `rfc/link`, keeps its device MTU, and hands IPv6 up
 only on a device MTU of 1280 or more.** From `Link.new` with device MTU
@@ -56,16 +24,16 @@ and every IPv6 packet the link has handed IP, in every related state, was
 handed up with `1280 ≤ deviceMtu` (RFC 8200 section 5). -/
 theorem link_meets_rfc_mtu
     (config : fictionet_layer_link.memory.Config)
-    (arenas : arrayArenas!)
+    (arenas : lm.Arenas)
     (medium : fictionet_layer_link.Medium)
     (address : Std.Array Std.U8 6#usize)
     (sources : fictionet_layer_link.Sources)
     (deviceMtu : Std.U32)
-    (s₀ : arrayLink!)
-    (start : fictionet_layer_link.Link.new memInst! config arenas medium address sources deviceMtu = ok (some s₀)) :
+    (s₀ : lm.State)
+    (start : fictionet_layer_link.Link.new lm.mem config arenas medium address sources deviceMtu = ok (some s₀)) :
     ∃ Rel,
       Rel s₀ [] [] ∧
-      Machines.Calls.MeetsRfc linkTakes! linkApi!
+      Machines.Calls.MeetsRfc lm.takes LinkLayerState.linkApi
         (_root_.Link.Calls.rfc
           (_root_.Link.Calls.linkLayerConfig address sources.nd
             (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
@@ -75,8 +43,8 @@ theorem link_meets_rfc_mtu
             config.upward_notices
             fictionet_layer_link.nd.REACHABLE_TIME_MS
             (_root_.Link.Calls.linkRouterPlaces
-              (memInst!).coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
-            deviceMtu))
+              lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
+            arenas.owed_up.val.length deviceMtu))
         _root_.Link.Calls.linkReading
         (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
         (fun _ _ => True) (fun _ _ => True) Rel
@@ -86,7 +54,7 @@ theorem link_meets_rfc_mtu
         (fun x => ∀ b m, x = .Packet (.Ipv6 b m) → 1280 ≤ deviceMtu.val) := by
   obtain ⟨Rel, h₀, hm, hd⟩ :=
     link_meets_rfc_device_mtu config arenas medium address sources deviceMtu s₀ start
-  exact ⟨Rel, h₀, hm, hd, link_hands_ipv6_device_mtu _ _ _ _ _ _ _ _ _ deviceMtu
+  exact ⟨Rel, h₀, hm, hd, link_hands_ipv6_device_mtu _ _ _ _ _ _ _ _ _ _ deviceMtu
     (fun _ _ _ r => hm.kept r)⟩
 
 end LinkMtu

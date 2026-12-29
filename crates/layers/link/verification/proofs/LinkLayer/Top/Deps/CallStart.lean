@@ -1,5 +1,5 @@
 import LinkLayer.Lemmas.Nd.Recv.RefreshWaiting
-import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Deps.Clock
 
 /-! # The start of a call
 
@@ -13,10 +13,12 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {c : _root_.Link.Calls.Config} {s : ArrayLink} {q q1 : _root_.Link.Calls.State}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c : _root_.Link.Calls.Config} {s : lm.State} {q q1 : _root_.Link.Calls.State}
 
 /-- The state `q1` and the events `es` a call at `now` starts with. -/
-structure CallStart (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (now : U64)
+structure CallStart (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (now : U64)
     (q1 : _root_.Link.Calls.State) (es : List _root_.Link.Calls.Ev) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q1
   puts : PutsOff now.val q.nd es

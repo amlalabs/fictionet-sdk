@@ -14,12 +14,14 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {a b c : ArrayLink} {now : U64} {slot : Nat} {row new other : nd.Neighbour6}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {a b c : lm.State} {now : U64} {slot : Nat} {row new other : nd.Neighbour6}
 
 /-- An entry without a link address is looked up, or its lookup failed. -/
 theorem looks_of_unresolved (distinct : CacheNodup a)
     (cold : ∀ row ∈ a.nd.cache.val, row.address ≠ 0#u128 → row.failed = true → row.entry.reach = .Incomplete)
-    (member : row ∈ a.nd.cache.val) (some_ : row.address ≠ 0#u128) (none_ : nd.Nd.resolved Mem a.nd row.address = ok none) :
+    (member : row ∈ a.nd.cache.val) (some_ : row.address ≠ 0#u128) (none_ : nd.Nd.resolved lm.mem a.nd row.address = ok none) :
     row.entry.reach = .Incomplete := by
   obtain ⟨_, run, value⟩ := resolved_spec a.nd row.address
   obtain rfl := Library.ok_inj (none_.symm.trans run)
@@ -35,7 +37,7 @@ theorem looks_of_unresolved (distinct : CacheNodup a)
     simp [live, known] at value
 
 /-- The step keeps the Default Router List, and `more` is all it queues for IP. -/
-def Queues (a b : ArrayLink) (more : List OwedUp) : Prop :=
+def Queues (a b : lm.State) (more : List OwedUp) : Prop :=
   LinkReady a → b.nd.routers = a.nd.routers ∧ toldUp b = toldUp a ++ more
 
 /-- A change to other parts. -/
@@ -46,7 +48,7 @@ theorem Queues.keeps {more : List OwedUp} {changed : List LinkRecord.Part} (queu
   rw [keeps.nd_routers (apart _ (by decide)), told_of_keeps keeps fun part here => apart part (.tail _ here)]
   exact queues ready
 
-theorem Queues.refl (a : ArrayLink) : Queues a a [] := fun _ => ⟨rfl, (List.append_nil _).symm⟩
+theorem Queues.refl (a : lm.State) : Queues a a [] := fun _ => ⟨rfl, (List.append_nil _).symm⟩
 
 /-- What IP is told when the entry `row` goes: the lookup of its address was given up, if it was looked up. -/
 def gone (row : nd.Neighbour6) : List OwedUp :=
@@ -54,36 +56,38 @@ def gone (row : nd.Neighbour6) : List OwedUp :=
 
 theorem gone_idle (idle : ¬ LooksUp row) : gone row = [] := ite_eq_right fun looks => idle looks.2
 
-theorem Queues.given_up (some_ : row.address ≠ 0#u128) (run : discovery.Link.give_up_place Mem a row = ok (true, b)) :
+theorem Queues.given_up (some_ : row.address ≠ 0#u128) (run : discovery.Link.give_up_place lm.mem a row = ok (true, b)) :
     Queues a b (gone row) := by
-  cases (give_up_place_effect Mem _ _ _ _).mp run with
+  cases (give_up_place_effect lm.mem _ _ _ _).mp run with
   | resolving looks live capacity queue =>
     rw [gone, ite_eq_left ⟨some_, looks, live⟩]
-    exact fun ready => ⟨congrArg (·.routers) (queue_up_keeps_parts Mem queue).nd,
+    exact fun ready => ⟨congrArg (·.routers) (queue_up_keeps_parts lm.mem queue).nd,
       told_of_queue ready.owed_up_start (up_capacity_places capacity) queue⟩
   | idle not => exact gone_idle not ▸ .refl a
 
 /-- The lookup `row` had no answer in time to the last solicitation it may send. -/
-def Spent (n : ArrayNd) (now : U64) (row : nd.Neighbour6) : Prop :=
+def Spent (n : lm.NdState) (now : U64) (row : nd.Neighbour6) : Prop :=
   row.address ≠ 0#u128 ∧ LooksUp row ∧ ranOut n now row = true ∧ ¬ row.sent < nd.MAX_MULTICAST_SOLICIT
 
 /-- The host has no IPv6 address to ask from, and tests none. -/
-structure NoneAsks (n : ArrayNd) : Prop where
-  source : nd.Nd.assigned_source Mem n = ok 0#u128
-  untested : nd.Nd.has_tentative Mem n = ok false
+structure NoneAsks (n : lm.NdState) : Prop where
+  source : nd.Nd.assigned_source lm.mem n = ok 0#u128
+  untested : nd.Nd.has_tentative lm.mem n = ok false
 
 /-- What becomes of the entry `row` in a step at `now`. -/
-inductive RowGoes (a : ArrayLink) (now : U64) (row new : nd.Neighbour6) (b : ArrayLink) : Prop
+inductive RowGoes (a : lm.State) (now : U64) (row new : nd.Neighbour6) (b : lm.State) : Prop
   | stays (named : new.address = row.address) (known : row.entry.reach = .Incomplete ↔ new.entry.reach = .Incomplete)
       (since : new.failed = false → new.since = now) (cold : new.failed = true → row.failed = true ∨ Spent a.nd now row)
+      (turns : new.want_ns ≠ .Nothing → new.failed = false → row.entry.reach = .Incomplete →
+        LooksUp row ∧ ranOut a.nd now row = true ∧ new.ns_spaced_from = row.ns_spaced_from)
       (queues : Queues a b [] ∨ Spent a.nd now row)
   | goes (some_ : row.address ≠ 0#u128) (empty : new = nd.NO_NEIGHBOUR6)
       (why : row.failed = true ∨ ranOut a.nd now row = true ∧ row.entry.reach = .Probe ∧ ¬ row.sent < nd.MAX_UNICAST_SOLICIT ∨
-        NoneAsks a.nd) (queues : Queues a b (gone row))
+        Unsendable a now row) (queues : Queues a b (gone row))
 
 /-- What a step at `now` does to the Neighbor Cache. It queues nothing else for IP while no test of an address and no
 lifetime of a router is over. -/
-inductive CacheStep (now : U64) (a b : ArrayLink) : Prop
+inductive CacheStep (now : U64) (a b : lm.State) : Prop
   | same (cache : b.nd.cache = a.nd.cache)
       (queues : (Tested a now.val → Queues a b []) ∨ ∃ router ∈ a.nd.routers.val, lifetimeOver now router = true)
   | row {slot : Nat} {row new : nd.Neighbour6} (read : a.nd.cache.val[slot]? = some row)
@@ -106,7 +110,7 @@ theorem CacheStep.distinct (step : CacheStep now a b) (before : CacheNodup a) : 
 
 /-- Any number of steps at `now`, from a cache with one entry for an address. They leave the tests of the host's addresses
 while none is over. -/
-abbrev CacheSteps (now : U64) := Relation.ReflTransGen fun a b =>
+abbrev CacheSteps (now : U64) := Relation.ReflTransGen fun a b : lm.State =>
   CacheNodup a ∧ CacheStep now a b ∧ (LinkReady a → Tested a now.val → TellsNone a b)
 
 namespace CacheSteps
@@ -127,16 +131,16 @@ theorem one (before : CacheNodup a) (step : CacheStep now a b) (tells : TellsNon
 end CacheSteps
 
 /-- A new lookup of `address` at `now` takes the place `slot` of the Neighbor Cache. -/
-structure LookupTakes (now : U64) (a b : ArrayLink) (address : U128) (slot : Usize) (row new : nd.Neighbour6) : Prop where
-  victim : ∃ claim, discovery.Link.claim_of Mem a address .Multicast = ok claim ∧ nd.Nd.victim Mem a.nd claim = ok slot
+structure LookupTakes (now : U64) (a b : lm.State) (address : U128) (slot : Usize) (row new : nd.Neighbour6) : Prop where
+  victim : ∃ claim, discovery.Link.claim_of lm.mem a address .Multicast = ok claim ∧ nd.Nd.victim lm.mem a.nd claim = ok slot
   read : a.nd.cache.val[slot.val]? = some row
   write : b.nd.cache.val = a.nd.cache.val.set slot new
-  absent : nd.Nd.place Mem a.nd address = ok 8#usize
+  absent : nd.Nd.place lm.mem a.nd address = ok a.nd.cache.to_slice.len
   specified : address ≠ 0#u128
   named : new.address = address
   looks : LooksUp new
   since : new.since = now
-  source : nd.Nd.assigned_source Mem a.nd ≠ ok 0#u128
+  source : nd.Nd.assigned_source lm.mem a.nd ≠ ok 0#u128
   tells : TellsNone a b
   queues : Queues a b (gone row)
 
@@ -146,14 +150,14 @@ theorem LookupTakes.distinct {address : U128} {slot : Usize} (takes : LookupTake
     takes.named ▸ absent_of_place takes.specified takes.absent _ (List.mem_of_getElem? read)
 
 /-- What a step of the sending side does to the Neighbor Cache: with a lookup only if `looks`. -/
-inductive CacheRun (looks : Prop) (now : U64) (a b : ArrayLink) : Prop
+inductive CacheRun (looks : Prop) (now : U64) (a b : lm.State) : Prop
   | same (cache : b.nd.cache = a.nd.cache) (queues : Queues a b [])
   | steps (steps : CacheSteps now a b)
-  | lookup {mid : ArrayLink} {address : U128} {slot : Usize} {row new : nd.Neighbour6} (asked : looks)
+  | lookup {mid : lm.State} {address : U128} {slot : Usize} {row new : nd.Neighbour6} (asked : looks)
       (before : CacheSteps now a mid) (takes : LookupTakes now mid b address slot row new)
 
 /-- A step for the entry `row` in the place `slot` leaves the cache, or writes that place. -/
-private def Writes (a b : ArrayLink) (now : U64) (slot : Nat) (row : nd.Neighbour6) : Prop :=
+private def Writes (a b : lm.State) (now : U64) (slot : Nat) (row : nd.Neighbour6) : Prop :=
   b = a ∨ ∃ new, b.nd.cache.val = a.nd.cache.val.set slot new ∧ RowGoes a now row new b
 
 private theorem Writes.step (writes : Writes a b now slot row) (read : a.nd.cache.val[slot]? = some row) : CacheStep now a b :=
@@ -180,20 +184,20 @@ private theorem of_row (distinct : CacheNodup a) (read : a.nd.cache.val[slot]? =
       rfl | ⟨_, _, _, _, queue, drop, _, write, pass⟩
     · exact .inl rfl
     have spent : Spent a.nd now row := ⟨some_, looks, out, spent⟩
-    rw [(drop_owed_na_to_keeps_parts Mem drop).nd.trans (queue_up_keeps_parts Mem queue).nd,
-      ← (pass_router_keeps_parts Mem pass).nd_cache] at write
-    exact .inr ⟨_, write, .stays rfl .rfl nofun (fun _ => .inr spent) (.inr spent)⟩
+    rw [(drop_owed_na_to_keeps_parts lm.mem drop).nd.trans (queue_up_keeps_parts lm.mem queue).nd,
+      ← (pass_router_keeps_parts lm.mem pass).nd_cache] at write
+    exact .inr ⟨_, write, .stays rfl .rfl nofun (fun _ => .inr spent) nofun (.inr spent)⟩
   | forgets w idle over =>
     exact .inr ⟨_, w.write, .goes some_ rfl (over.imp_right .inl) (gone_idle idle ▸ (Queues.refl a).keeps w.kept)⟩
-  | restarts w named live since known =>
+  | restarts w named live since known turns =>
     exact .inr ⟨_, w.write, .stays named known (fun _ => since) (fun failed => by rw [live] at failed; cases failed)
-      (.inl ((Queues.refl a).keeps w.kept))⟩
+      (fun _ _ => turns) (.inl ((Queues.refl a).keeps w.kept))⟩
 
 private theorem neighbour_timer (distinct : CacheNodup a) (read : a.nd.cache.val[slot]? = some row)
-    (some_ : row.address ≠ 0#u128) (run : discovery.Link.neighbour_timer Mem a now row = ok b) : Writes a b now slot row :=
+    (some_ : row.address ≠ 0#u128) (run : discovery.Link.neighbour_timer lm.mem a now row = ok b) : Writes a b now slot row :=
   of_row distinct read some_ (neighbour_timer_held distinct read some_ run)
 
-private theorem unsendable {place : Usize} (run : discovery.Link.unsendable6 Mem a now place = ok b)
+private theorem unsendable {place : Usize} (run : discovery.Link.unsendable6 lm.mem a now place = ok b)
     (held : ∀ row, a.nd.cache.val[place.val]? = some row → row ≠ nd.NO_NEIGHBOUR6 → row.address ≠ 0#u128) : CacheStep now a b := by
   obtain ⟨row, read, run⟩ := unsendable6_run run
   cases run with
@@ -202,9 +206,9 @@ private theorem unsendable {place : Usize} (run : discovery.Link.unsendable6 Mem
     obtain ⟨_, -, emptied, keeps⟩ := forget6_fields forget
     rw [(give_up_place_fields giveUp).2.1] at emptied
     have some_ := held row read fun empty => unsendable.wants (by rw [empty, no_neighbour6_eq])
-    exact .row read emptied (.goes some_ rfl (.inr (.inr ⟨unsendable.source, unsendable.untested⟩)) ((Queues.given_up some_ giveUp).keeps keeps))
+    exact .row read emptied (.goes some_ rfl (.inr (.inr unsendable)) ((Queues.given_up some_ giveUp).keeps keeps))
 
-private theorem timers (distinct : CacheNodup a) (run : discovery.Link.timers Mem a now = ok b) : CacheSteps now a b := by
+private theorem timers (distinct : CacheNodup a) (run : discovery.Link.timers lm.mem a now = ok b) : CacheSteps now a b := by
   have walk := timers_walk run
   clear run
   induction walk with
@@ -218,7 +222,7 @@ private theorem timers (distinct : CacheNodup a) (run : discovery.Link.timers Me
         exact Queues.refl _ ready), fun ready tested => dad_waits ready read (tested _ inside _ read tentative) run ▸ .refl _⟩
       cases (dad_timer_effect read).mp run with
       | waits => rfl
-      | ends _ owe => exact (queue_up_keeps_parts Mem ((owe_up_run Mem).mp owe)).nd_cache
+      | ends _ owe => exact (queue_up_keeps_parts lm.mem ((owe_up_run lm.mem).mp owe)).nd_cache
     | neighbour read some_ timer run =>
       rcases timer with rfl | timer
       · exact before.after distinct (unsendable run fun _ there _ => Option.some.inj (read.symm.trans there) ▸ some_) (.unsendable6 run)
@@ -227,18 +231,18 @@ private theorem timers (distinct : CacheNodup a) (run : discovery.Link.timers Me
           (unsendable run fun _ after live => first.named read after live ▸ some_) (.unsendable6 run)
     | router read some_ over _ drop run =>
       rw [elapsed_spec, ok.injEq] at over
-      exact before.after distinct (.same ((routers_changed_keeps_parts Mem run).nd_cache.trans (by rw [drop_router_frame Mem drop]))
+      exact before.after distinct (.same ((routers_changed_keeps_parts lm.mem run).nd_cache.trans (by rw [drop_router_frame lm.mem drop]))
         (.inr ⟨_, List.mem_of_getElem? read, by simpa [lifetimeOver, some_] using over⟩))
-        ((TellsNone.routers_changed run).after (by rw [drop_router_frame Mem drop]; rfl) rfl (by rw [drop_router_frame Mem drop]))
+        ((TellsNone.routers_changed run).after (by rw [drop_router_frame lm.mem drop]; rfl) rfl (by rw [drop_router_frame lm.mem drop]))
     | due due => exact before.after distinct (.still (changed := [.due]) (by frame_same)) (.same rfl rfl)
 
 private theorem due_timers (distinct : CacheNodup a)
-    (run : (if now ≥ a.due then discovery.Link.timers Mem a now else ok a) = ok b) : CacheSteps now a b := by
+    (run : (if now ≥ a.due then discovery.Link.timers lm.mem a now else ok a) = ok b) : CacheSteps now a b := by
   split at run
   · exact timers distinct run
   · exact Library.ok_inj run ▸ .refl
 
-private theorem evicted (step : Apply6Evict Mem a true row b) : b.nd.cache = a.nd.cache ∧ Queues a b (gone row) := by
+private theorem evicted (step : Apply6Evict lm.mem a true row b) : b.nd.cache = a.nd.cache ∧ Queues a b (gone row) := by
   cases step with
   | keep spare => exact ⟨rfl, show Queues a a (gone row) from by
       rw [gone, ite_eq_right fun some_ => spare ⟨rfl, some_.1⟩]; exact .refl a⟩
@@ -247,9 +251,9 @@ private theorem evicted (step : Apply6Evict Mem a true row b) : b.nd.cache = a.n
     exact ⟨noted.nd_cache.trans (give_up_told giveUp).1.nd_cache, (Queues.given_up some_ giveUp).keeps noted⟩
 
 /-- A lookup changes nothing, or takes a place. -/
-theorem resolve6_now_takes {address : U128} (run : discovery.Link.resolve6_now Mem a now address = ok b) :
+theorem resolve6_now_takes {address : U128} (run : discovery.Link.resolve6_now lm.mem a now address = ok b) :
     b = a ∨ ∃ slot row new, LookupTakes now a b address slot row new := by
-  cases (resolve6_now_effect Mem _ _ _ _).mp run with
+  cases (resolve6_now_effect lm.mem _ _ _ _).mp run with
   | stays => exact .inl rfl
   | asks allowed _ _ _ _ run =>
     have absent := wanted_absent allowed.wanted
@@ -266,7 +270,7 @@ theorem resolve6_now_takes {address : U128} (run : discovery.Link.resolve6_now M
       exact asks (Library.ok_inj (some_.symm.trans none_))
 
 private theorem resolve6 {looks : Prop} (asked : looks) {address : U128} (distinct : CacheNodup a)
-    (run : discovery.Link.resolve6 Mem a now address = ok b) : CacheRun looks now a b := by
+    (run : discovery.Link.resolve6 lm.mem a now address = ok b) : CacheRun looks now a b := by
   rcases resolve6_steps run with rfl | ⟨timed, timers, look⟩
   · exact .same rfl (.refl b)
   have before := due_timers distinct timers
@@ -275,13 +279,13 @@ private theorem resolve6 {looks : Prop} (asked : looks) {address : U128} (distin
   · exact .lookup asked before takes
 
 private theorem sending6 {hop destination : U128} (distinct : CacheNodup a)
-    (run : discovery.Link.sending6 Mem a now hop destination = ok b) : CacheSteps now a b := by
+    (run : discovery.Link.sending6 lm.mem a now hop destination = ok b) : CacheSteps now a b := by
   obtain ⟨s1, dest, steps⟩ := sending6_steps run
   have first : CacheSteps now a s1 := by
     cases dest with
     | @remembered n set =>
-      have keeps : LinkRecord.Keeps [.ndDests, .ndDestNext] a { a with nd := n } := by frame_same [set_dest_frame Mem set]
-      exact .one distinct (.still keeps) (.same (by rw [set_dest_frame Mem set]; rfl) rfl (by rw [set_dest_frame Mem set]))
+      have keeps : LinkRecord.Keeps [.ndDests, .ndDestNext] a { a with nd := n } := by frame_same [set_dest_frame lm.mem set]
+      exact .one distinct (.still keeps) (.same (by rw [set_dest_frame lm.mem set]; rfl) rfl (by rw [set_dest_frame lm.mem set]))
     | passed => exact .refl
   have there := first.distinct distinct
   cases steps with
@@ -316,13 +320,13 @@ theorem _root_.LinkLayerArp.QuietStepIf.cache (step : QuietStepIf looks a b) (di
   | prune run =>
     rw [prune_owed_eq] at run
     obtain ⟨timed, ran, expire⟩ := Library.bind_ok_inv run
-    have keeps := expire_anycast_owed_keeps_parts Mem expire
+    have keeps := expire_anycast_owed_keeps_parts lm.mem expire
     exact .steps ((due_timers distinct ran).after distinct (.still keeps)
       (.of_keeps (expire_anycast_owed_step_kept expire) keeps))
   | sending6 run => exact .steps (sending6 distinct run)
   | resolve6 run asked => exact resolve6 asked distinct run
   | popOwed run =>
-    have keeps := pop_owed_keeps_parts Mem run
+    have keeps := pop_owed_keeps_parts lm.mem run
     exact .same keeps.nd_cache ((Queues.refl a).keeps keeps)
   | dadRefused run =>
     obtain ⟨_, _, _, _, keeps⟩ := dad_refused_row run
@@ -335,7 +339,7 @@ theorem _root_.LinkLayerArp.QuietStepIf.cache (step : QuietStepIf looks a b) (di
       exact .same rfl ((Queues.refl a).keeps (changed := [.ndOwn, .due]) (by frame_same))
     | ns run =>
       obtain ⟨_, _, _, read, write, keeps⟩ := emit_ns_row run
-      exact .steps (.one distinct (.row read write (.stays rfl .rfl (fun _ => rfl) .inl (.inl ((Queues.refl a).keeps keeps)))) (.of_keeps kept keeps))
+      exact .steps (.one distinct (.row read write (.stays rfl .rfl (fun _ => rfl) .inl (absurd rfl) (.inl ((Queues.refl a).keeps keeps)))) (.of_keeps kept keeps))
     | rs run =>
       have keeps := emit_rs_keeps_parts run
       exact .same keeps.nd_cache ((Queues.refl a).keeps keeps)
@@ -344,37 +348,37 @@ theorem _root_.LinkLayerArp.QuietStepIf.cache (step : QuietStepIf looks a b) (di
 /-- A step that is none of Neighbor Discovery leaves its state, and no step moves the clock. -/
 theorem _root_.LinkLayerArp.SendStepIf.quiet_or_nd (step : SendStepIf looks a b) :
     QuietStepIf looks a b ∨ b.nd = a.nd ∧ b.now = a.now := by
-  have failed {t : U64} {a b : ArrayLink} (run : Link.fail_due_arp Mem a t = ok b) : b.nd = a.nd ∧ b.now = a.now :=
-    have keeps := fail_due_arp_keeps_parts Mem run
+  have failed {t : U64} {a b : lm.State} (run : Link.fail_due_arp lm.mem a t = ok b) : b.nd = a.nd ∧ b.now = a.now :=
+    have keeps := fail_due_arp_keeps_parts lm.mem run
     ⟨keeps.nd, keeps.now⟩
   cases step with
   | quiet step => exact .inl step
   | resolve4 run => exact .inr ⟨(resolve4_keeps_parts run).nd, (resolve4_keeps_parts run).now⟩
   | failDueArp _ _ run => exact .inr (failed run)
   | requestHeader run =>
-    cases (request_header_effect Mem _ _ _).mp run with
+    cases (request_header_effect lm.mem _ _ _).mp run with
     | early => exact .inr ⟨rfl, rfl⟩
     | scanned _ run scan =>
       have same := failed run
       rw [scan.frame]
       exact .inr same
   | writeRequest run =>
-    obtain ⟨at_, count, -, -, stays, other⟩ := write_request_effect Mem run
+    obtain ⟨at_, count, -, -, stays, other⟩ := write_request_effect lm.mem run
     by_cases last : at_ = count
     · exact .inr (stays last ▸ ⟨rfl, rfl⟩)
     · exact .inr ⟨(other last).keeps.nd, (other last).keeps.now⟩
 
 /-- Link has a link address for `address`: the entry is not looked up. -/
-def Resolved6 (link : ArrayLink) (address : U128) : Prop :=
+def Resolved6 (link : lm.State) (address : U128) : Prop :=
   address ≠ 0#u128 ∧ ∃ row ∈ link.nd.cache.val, row.address = address ∧ row.entry.reach ≠ .Incomplete
 
 /-- An address has one entry at `b` if it had one at `a`, and each that has a link address at `b` had one at `a`. -/
-def NoneLearned (a b : ArrayLink) : Prop :=
+def NoneLearned (a b : lm.State) : Prop :=
   CacheNodup a → CacheNodup b ∧ ∀ {address}, Resolved6 b address → Resolved6 a address
 
 namespace NoneLearned
 
-theorem refl (a : ArrayLink) : NoneLearned a a := fun distinct => ⟨distinct, id⟩
+theorem refl (a : lm.State) : NoneLearned a a := fun distinct => ⟨distinct, id⟩
 
 theorem trans (first : NoneLearned a b) (second : NoneLearned b c) : NoneLearned a c := fun distinct =>
   have ⟨distinct, first⟩ := first distinct
@@ -417,7 +421,7 @@ theorem run (run : CacheRun looks now a b) : NoneLearned a b := by
 end NoneLearned
 
 /-- Link has no link address for `address`. -/
-def Unresolved6 (link : ArrayLink) (address : U128) : Prop := CacheNodup link ∧ ¬ Resolved6 link address
+def Unresolved6 (link : lm.State) (address : U128) : Prop := CacheNodup link ∧ ¬ Resolved6 link address
 
 theorem NoneLearned.unresolved (learns : NoneLearned a b) {address} (lacks : Unresolved6 a address) : Unresolved6 b address :=
   have ⟨distinct, back⟩ := learns lacks.1
@@ -427,9 +431,9 @@ theorem NoneLearned.unresolved (learns : NoneLearned a b) {address} (lacks : Unr
 theorem noneLearnedKeeper : SendKeeper now (NoneLearned a) where
   advance before := before.trans (.same rfl)
   dfs before ran := by
-    cases (destination_for_send_effect Mem _ _ _).mp ran with
+    cases (destination_for_send_effect lm.mem _ _ _).mp ran with
     | kept => exact before
-    | remembered _ _ remember => cases (remember_neighbour_effect Mem _ _ _).mp remember; exact before.trans (.same rfl)
+    | remembered _ _ remember => cases (remember_neighbour_effect lm.mem _ _ _).mp remember; exact before.trans (.same rfl)
   step _ before step :=
     before.trans <| step.quiet_or_nd.elim (fun step distinct => NoneLearned.run (step.cache distinct) distinct)
       fun nd => .same (congrArg (·.cache) nd.1)

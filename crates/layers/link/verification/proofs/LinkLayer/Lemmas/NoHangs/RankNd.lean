@@ -21,16 +21,18 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- A link that stored `next_due` of a link with its ND state has the ND
 flag down. -/
-theorem due_after_nd {s' t : ArrayLink} {d : U64} (hd : discovery.Link.next_due Mem t = ok d)
+theorem due_after_nd {s' t : lm.State} {d : U64} (hd : discovery.Link.next_due lm.mem t = ok d)
     (own : t.nd.own_len.val ≤ 4) (nd : s'.nd = t.nd) (due : s'.due = d) :
     dueFlag s' = 0 := by
   apply dueFlag_zero
   rw [due, next_due_eq_pureNextDue t own hd, pureNextDue_of_nd nd]
 
 /-- The tentative count reads the own addresses' states only. -/
-theorem tentative_congr {s s' : ArrayLink}
+theorem tentative_congr {s s' : lm.State}
     (states : s'.nd.own.val.map (·.state) = s.nd.own.val.map (·.state))
     (len : s'.nd.own_len = s.nd.own_len) :
     (s'.nd.own.val.take s'.nd.own_len.val).countP isTentative =
@@ -65,7 +67,7 @@ theorem array_index_mut_set {α : Type} {n : Usize} (a : Std.Array α n) (i : Us
   rw [value]
 
 /-- The core when only the own addresses changed, keeping their states. -/
-theorem core_own_states {s s' : ArrayLink}
+theorem core_own_states {s s' : lm.State}
     (frame : s'.nd = { s.nd with own := s'.nd.own }) (owed : s'.owed = s.owed)
     (start : s'.owed_start = s.owed_start) (len : s'.owed_len = s.owed_len)
     (states : s'.nd.own.val.map (·.state) = s.nd.own.val.map (·.state)) :
@@ -78,7 +80,7 @@ theorem core_own_states {s s' : ArrayLink}
 
 /-- Writing back one own address of the same state, then storing
 `next_due`, keeps the core and puts the ND flag down. -/
-theorem own_update_rank {s s' : ArrayLink}
+theorem own_update_rank {s s' : lm.State}
     (hnd : s'.nd = { s.nd with own := s'.nd.own }) (owed : s'.owed = s.owed)
     (start : s'.owed_start = s.owed_start) (len : s'.owed_len = s.owed_len)
     (nb : s'.neighbours = s.neighbours) (arp : s'.arp_due = s.arp_due)
@@ -90,10 +92,10 @@ theorem own_update_rank {s s' : ArrayLink}
     (by rw [zero]; exact Nat.zero_le _)
 
 /-- **`emit_dad` keeps the rank's core and puts the ND flag down.** -/
-theorem emit_dad_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem emit_dad_rank {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {now : U64} {idx : Usize}
     {out out' : Slice U8} (hidx : idx.val < s.nd.own_len.val)
-    (run : discovery.Link.emit_dad Mem s now idx out = ok (s', out')) :
+    (run : discovery.Link.emit_dad lm.mem s now idx out = ok (s', out')) :
     nhRank s' ≤ nhRank s := by
   unfold discovery.Link.emit_dad at run
   iterate 5 obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
@@ -102,7 +104,7 @@ theorem emit_dad_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   simp only [lift, Std.bind_ok] at run
   obtain ⟨deadline, -, run⟩ := Library.bind_ok_inv run
-  simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at run
+  simp only [link_places, Std.bind_ok, uncurry_apply_pair] at run
   obtain ⟨⟨tested, back⟩, selected, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   obtain ⟨sent, -, run⟩ := Library.bind_ok_inv run
@@ -122,15 +124,15 @@ theorem emit_dad_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (due_after_nd hdue inv.own_len_le (by rw [← hs']) (by rw [← hs']))
 
 /-- **`dad_refused` keeps the rank's core and puts the ND flag down.** -/
-theorem dad_refused_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem dad_refused_rank {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {now : U64} {idx : Usize}
     (hidx : idx.val < s.nd.own_len.val)
-    (run : discovery.Link.dad_refused Mem s now idx = ok s') :
+    (run : discovery.Link.dad_refused lm.mem s now idx = ok s') :
     nhRank s' ≤ nhRank s := by
   unfold discovery.Link.dad_refused at run
   simp only [lift, Std.bind_ok] at run
   obtain ⟨deadline, -, run⟩ := Library.bind_ok_inv run
-  simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at run
+  simp only [link_places, Std.bind_ok, uncurry_apply_pair] at run
   obtain ⟨⟨tested, back⟩, selected, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   obtain ⟨due, hdue, run⟩ := Library.bind_ok_inv run
@@ -149,10 +151,10 @@ theorem dad_refused_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (due_after_nd hdue inv.own_len_le (by rw [← hs']) (by rw [← hs']))
 
 /-- **`emit_rs` keeps or lowers the core and puts the ND flag down.** -/
-theorem emit_rs_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem emit_rs_rank {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {now : U64} {out out' : Slice U8}
     (timed : s.nd.solicit_at ≠ core.num.U64.MAX)
-    (run : discovery.Link.emit_rs Mem s now out = ok (s', out')) :
+    (run : discovery.Link.emit_rs lm.mem s now out = ok (s', out')) :
     nhRank s' ≤ nhRank s := by
   unfold discovery.Link.emit_rs at run
   iterate 4 obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
@@ -178,11 +180,11 @@ theorem emit_rs_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (by rw [zero]; exact Nat.zero_le _)
 
 /-- **`emit_ns` lowers the core and puts the ND flag down.** -/
-theorem emit_ns_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem emit_ns_rank {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {place : Usize} {out out' : Slice U8}
-    (hplace : place.val < 8) {n : nd.Neighbour6}
+    (hplace : place.val < s.nd.cache.val.length) {n : nd.Neighbour6}
     (hn : s.nd.cache.val[place.val]? = some n) (ready : LinkLayerNdWire.nsReadyPred s s.now n)
-    (run : discovery.Link.emit_ns Mem s s.now place out = ok (s', out')) :
+    (run : discovery.Link.emit_ns lm.mem s s.now place out = ok (s', out')) :
     nhRank s' ≤ nhRank s := by
   have lt := LinkLayerTop.emit_ns_burst_lt inv place out out' hplace n hn ready run
   unfold discovery.Link.emit_ns at run

@@ -14,7 +14,7 @@ import LinkLayer.Lemmas.Progress.Related
 import LinkLayer.Record.Clause.Sender
 import LinkLayer.Effect.Wake
 
-/-! # Progress, recoverability, `wake`, quiescence, and `linkRank` for `Link<Arrays>`
+/-! # Progress, recoverability, `wake`, quiescence, and `linkRank` for a host's link
 
 This file: `build_na_encodes`, `ready_owed_offset_loop_spec`, `ready_owed_offset_spec`, `wake_eval`, `list_mem_owedNds_iff`, `list_mem_owedArps_iff`, and more. -/
 
@@ -25,6 +25,8 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 set_option autoImplicit false
 
 namespace LinkLayerProgress
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 theorem build_na_encodes {maxMtu : Nat} {s : Sender} (hwf : s.WellFormedUpTo maxMtu) (hrole : s.role = .host)
     (hprox : ∀ a, ¬ s.proxied a)
@@ -130,10 +132,10 @@ theorem build_na_encodes {maxMtu : Nat} {s : Sender} (hwf : s.WellFormedUpTo max
 /-! ## Section 4: `wake` and quiescence -/
 
 /-- `wake` when nothing is deferred at the link's time. -/
-theorem wake_eval (s : ArrayLink) (hdef : LinkEffect.deferredAt s.deferred s.now = false) :
-    linkLayer.wake s = ok (if (s.owed_len > 0#usize) || (s.owed_up_len > 0#usize) then 0#u64
+theorem wake_eval (s : lm.State) (hdef : LinkEffect.deferredAt s.deferred s.now = false) :
+    lm.layer.wake s = ok (if (s.owed_len > 0#usize) || (s.owed_up_len > 0#usize) then 0#u64
       else if s.arp_due < s.due then s.arp_due else s.due) :=
-  LinkEffect.wake_plain Mem s hdef
+  LinkEffect.wake_plain lm.mem s hdef
 
 theorem list_mem_owedNds_iff {l : List Owed} {out : ndwire.NdOut} :
     out ∈ owedNds l ↔ Owed.Nd out ∈ l := by
@@ -160,7 +162,7 @@ theorem list_mem_owedArps_iff {l : List Owed} {a : ArpOut} :
     exact ⟨.Arp a, h, rfl⟩
 
 /-- Before the time the link asks to be woken at, no deadline passes. -/
-theorem wake_before_timers {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem wake_before_timers {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     {w : U64} (hplain : w = LinkEffect.plainWake s)
     {t : Nat} (pos : 0 < t) (ht : w.val = U64.max ∨ t ≤ w.val) :
@@ -357,7 +359,7 @@ theorem wake_before_timers {c : _root_.Link.Calls.Config} {s : ArrayLink}
       omega
 
 /-- With no reply owed by the link, none is late. -/
-theorem no_answer_of_empty {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem no_answer_of_empty {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     {live : List _root_.Link.Calls.Solicited} (hperm : q.nd.owedNa.Perm live)
     (hlive : List.Forall₂ (NdNaRel c q s.address)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live)
@@ -367,7 +369,7 @@ theorem no_answer_of_empty {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
   have there := list_mem_owedNds_iff.mp member
   simp [ringElems, empty] at there
 
-theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     {live : List _root_.Link.Calls.Solicited}
     (hperm : q.nd.owedNa.Perm live)
@@ -379,10 +381,10 @@ theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
   obtain ⟨empty, ahead⟩ := wake_before_timers inv hplain (by omega) ht
   exact fun overdue => (passed_of_overdue overdue).elim ahead (no_answer_of_empty hperm hnodrop empty t)
 
-theorem quiescent_owed_empty {s : ArrayLink}
-    {w : U64} (hw : linkLayer.wake s = ok w) (hw_max : w.val = U64.max) :
+theorem quiescent_owed_empty {s : lm.State}
+    {w : U64} (hw : lm.layer.wake s = ok w) (hw_max : w.val = U64.max) :
     s.owed_len.val = 0 ∧ s.owed_up_len.val = 0 := by
-  have hw_eq := LinkEffect.wake_max_plain Mem hw hw_max
+  have hw_eq := LinkEffect.wake_max_plain lm.mem hw hw_max
   unfold LinkEffect.plainWake at hw_eq
   have hmax := u64_max_nat
   by_cases hc : (s.owed_len > 0#usize) || (s.owed_up_len > 0#usize)
@@ -393,9 +395,9 @@ theorem quiescent_owed_empty {s : ArrayLink}
     have h2 : ¬ (0 < s.owed_up_len.val) := fun h => hc.2 (by scalar_tac)
     omega
 
-theorem quiescent_finished_state {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem quiescent_finished_state {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    {w : U64} (hw : linkLayer.wake s = ok w) (hw_max : w.val = U64.max)
+    {w : U64} (hw : lm.layer.wake s = ok w) (hw_max : w.val = U64.max)
     (howed0 : s.owed_len.val = 0)
     (hnm : q.nd.missedDeadline = false)
     {live : List _root_.Link.Calls.Solicited}
@@ -405,7 +407,7 @@ theorem quiescent_finished_state {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (htable_fresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout) :
     _root_.Link.Calls.Done c q := by
   have hup0 : s.owed_up_len.val = 0 := (quiescent_owed_empty hw hw_max).2
-  have hw_eq := LinkEffect.wake_max_plain Mem hw hw_max
+  have hw_eq := LinkEffect.wake_max_plain lm.mem hw hw_max
   unfold LinkEffect.plainWake at hw_eq
   have hmax := u64_max_nat
   have hdue_max : s.due.val = U64.max := by
@@ -734,7 +736,7 @@ theorem drain_arp_owed {c : _root_.Link.Calls.Config} (hbare : c.bareIp = false)
         rw [← hqeq]
         exact runs_append (runs_single_step hstep) hrun
 
-theorem arp_owed_encodable_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem arp_owed_encodable_of_stateInv {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
     ∀ o ∈ q.arp.owed, ∃ r w, _root_.Link.Arp.EthReplyEncodes o.st o.chk o.before o.after o.request o.reply r w := by
   intro o ho

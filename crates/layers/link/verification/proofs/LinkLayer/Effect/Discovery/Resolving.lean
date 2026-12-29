@@ -13,17 +13,19 @@ set_option autoImplicit false
 
 namespace LinkEffect
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- An address answered is the request's next hop, whose resolution in this cache is
 incomplete. The read leaves the state alone. -/
-theorem resolving_v6_read (s : ArrayLink) (request : fictionet_interface_packets.Frame U32) :
+theorem resolving_v6_read (s : lm.State) (request : fictionet_interface_packets.Frame U32) :
     ∃ answer,
-      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem s request =
+      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 lm.mem s request =
         ok (answer, s) ∧
       ∀ t, answer = some t →
         ∃ (address : Std.Array U8 16#usize) (index : Usize) (row : nd.Neighbour6),
           request.next_hop = .V6 address ∧
-          nd.Nd.place Mem s.nd (core.num.U128.from_be_bytes address) = ok index ∧
-          index.val < 8 ∧ s.nd.cache.val[index.val]? = some row ∧
+          nd.Nd.place lm.mem s.nd (core.num.U128.from_be_bytes address) = ok index ∧
+          index.val < s.nd.cache.val.length ∧ s.nd.cache.val[index.val]? = some row ∧
           row.address = core.num.U128.from_be_bytes address ∧
           row.failed = false ∧ row.entry.reach = .Incomplete ∧
           core.num.U128.from_be_bytes address = t ∧ t ≠ 0#u128 := by
@@ -35,8 +37,8 @@ theorem resolving_v6_read (s : ArrayLink) (request : fictionet_interface_packets
     have get : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice nd.Neighbour6)
         s.nd.cache.to_slice index = ok s.nd.cache.val[index.val]? := by
       change ok s.nd.cache.to_slice.val[index.val]? = _
-      rw [Array.val_to_slice]
-    simp only [lift, Std.bind_ok, Link.resolving6, place.run, array_as_ref_eq, get]
+      rw [cache_slice_val]
+    simp only [lift, Std.bind_ok, Link.resolving6, place.run, link_places, get]
     cases slot : s.nd.cache.val[index.val]? with
     | none => exact ⟨none, by simp only [Std.bind_ok], fun _ impossible => by cases impossible⟩
     | some row =>
@@ -52,7 +54,7 @@ theorem resolving_v6_read (s : ArrayLink) (request : fictionet_interface_packets
             intro t equal
             obtain rfl := Option.some.inj equal
             have inside := (List.getElem?_eq_some_iff.mp slot).1
-            have within : index.val < 8 := by simpa [cache_len_8] using inside
+            have within : index.val < s.nd.cache.val.length := by simpa using inside
             obtain ⟨_, found, read, addressEq⟩ := place.found within
             have same : found = row := Option.some.inj (read.symm.trans slot)
             subst found
@@ -61,33 +63,33 @@ theorem resolving_v6_read (s : ArrayLink) (request : fictionet_interface_packets
           exact ⟨none, by simp [failed, reach], fun _ impossible => by cases impossible⟩
 
 /-- What `resolving_v6` answers for a request to an IPv6 next hop. -/
-theorem resolving_v6_of_next (s : ArrayLink) (request : fictionet_interface_packets.Frame U32)
+theorem resolving_v6_of_next (s : lm.State) (request : fictionet_interface_packets.Frame U32)
     {octets : Std.Array U8 16#usize} (next : request.next_hop = .V6 octets) {token : Option U128}
-    (ran : Link.resolving6 Mem s (core.num.U128.from_be_bytes octets) = ok token) :
-    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem s request = ok (token, s) := by
+    (ran : Link.resolving6 lm.mem s (core.num.U128.from_be_bytes octets) = ok token) :
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 lm.mem s request = ok (token, s) := by
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
   simp only [next, lift, Std.bind_ok, ran]
 
 /-- Looking up an address whose row is live and incomplete returns the address. The row is
 identified by its cache position. -/
-theorem resolving6_at (s : ArrayLink) (address : U128) (index : Usize) (row : nd.Neighbour6)
-    (place : nd.Nd.place Mem s.nd address = ok index)
+theorem resolving6_at (s : lm.State) (address : U128) (index : Usize) (row : nd.Neighbour6)
+    (place : nd.Nd.place lm.mem s.nd address = ok index)
     (selected : s.nd.cache.val[index.val]? = some row)
     (live : row.failed = false) (incomplete : row.entry.reach = .Incomplete)
     (specified : address ≠ 0#u128) :
-    Link.resolving6 Mem s address = ok (some address) := by
+    Link.resolving6 lm.mem s address = ok (some address) := by
   have get : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice nd.Neighbour6)
       s.nd.cache.to_slice index = ok s.nd.cache.val[index.val]? := by
     change ok s.nd.cache.to_slice.val[index.val]? = _
-    rw [Array.val_to_slice]
-  simp [Link.resolving6, place, array_as_ref_eq, get, selected, live, incomplete, specified]
+    rw [cache_slice_val]
+  simp [Link.resolving6, place, link_places, get, selected, live, incomplete, specified]
 
 /-- `resolving_v6` reads only the Neighbor Discovery state `nd`, leaving the link unchanged. -/
-theorem resolving_v6_of_nd_eq {a b : ArrayLink} (sameNd : b.nd = a.nd)
+theorem resolving_v6_of_nd_eq {a b : lm.State} (sameNd : b.nd = a.nd)
     (request : fictionet_interface_packets.Frame U32) {answer : Option U128}
-    (ran : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem a request =
+    (ran : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 lm.mem a request =
       ok (answer, a)) :
-    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem b request =
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 lm.mem b request =
       ok (answer, b) := by
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 at ran ⊢
   cases hop : request.next_hop with
@@ -100,7 +102,7 @@ theorem resolving_v6_of_nd_eq {a b : ArrayLink} (sameNd : b.nd = a.nd)
     simp only [lift, Std.bind_ok] at ran ⊢
     obtain ⟨token, found, eq⟩ := Library.bind_ok_inv ran
     obtain ⟨rfl, -⟩ := Library.ok_pair_inj eq
-    have same6 : Link.resolving6 Mem b (core.num.U128.from_be_bytes address) = ok token := by
+    have same6 : Link.resolving6 lm.mem b (core.num.U128.from_be_bytes address) = ok token := by
       unfold Link.resolving6 at found ⊢
       rw [sameNd]
       exact found

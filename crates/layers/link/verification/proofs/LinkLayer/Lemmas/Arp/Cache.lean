@@ -28,24 +28,26 @@ set_option autoImplicit false
 
 namespace LinkLayerArp
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer
 attribute [local instance] LinkLayerArp.instDecidableEqWant_linkLayer
 
 /-! ## Part 3: ARP cache queries & timer helpers -/
 
 /-- What `place_of_spec` gives about `idx`. -/
-structure PlaceOfSpecPost (s : ArrayLink) (addr : U32) (idx : Aeneas.Std.Usize) : Prop where
-  run : fictionet_layer_link.Link.place_of Mem s addr = ok idx
-  idx_le : idx.val ≤ 8
-  found : (idx.val < 8 → ∃ n, s.neighbours.val[idx.val]? = some n ∧ n.kept ≠ .Empty ∧ n.address = addr)
+structure PlaceOfSpecPost (s : lm.State) (addr : U32) (idx : Aeneas.Std.Usize) : Prop where
+  run : fictionet_layer_link.Link.place_of lm.mem s addr = ok idx
+  idx_le : idx.val ≤ s.neighbours.val.length
+  found : (idx.val < s.neighbours.val.length → ∃ n, s.neighbours.val[idx.val]? = some n ∧ n.kept ≠ .Empty ∧ n.address = addr)
   none_before : (∀ j < idx.val, ∀ n, s.neighbours.val[j]? = some n → n.kept ≠ .Empty → n.address ≠ addr)
 
-theorem place_of_spec (s : ArrayLink) (addr : U32)
-    (hnodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
+theorem place_of_spec (s : lm.State) (addr : U32)
+    (hnodup : ∀ i j, i < s.neighbours.val.length → j < s.neighbours.val.length → i ≠ j →
       ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
         n1.kept ≠ .Empty → n2.kept ≠ .Empty → n1.address ≠ n2.address)
-    (hused : s.neighbours_used.val ≤ 8 ∧
-      ∀ j, s.neighbours_used.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
+    (hused : s.neighbours_used.val ≤ s.neighbours.val.length ∧
+      ∀ j, s.neighbours_used.val ≤ j → j < s.neighbours.val.length → ∀ n, s.neighbours.val[j]? = some n →
         n.kept = .Empty ∧ n.failed.until = 0#u64)
     (hhint : s.neighbour_hint.until ≠ 0#u64 →
       s.neighbour_hint.at.val < s.neighbours_used.val ∧
@@ -53,21 +55,21 @@ theorem place_of_spec (s : ArrayLink) (addr : U32)
         n.kept = .Resolved ∧ n.address = s.neighbour_hint.address ∧
         n.link = s.neighbour_hint.link ∧ n.until = s.neighbour_hint.until) :
     ∃ idx, PlaceOfSpecPost s addr idx := by
-  have hl : s.neighbours.to_slice.length = 8 := by simp [Slice.length, Array.val_to_slice, s.neighbours.property]
+  have hl : s.neighbours.to_slice.length = s.neighbours.val.length := by simp [Slice.length, nb_slice_val]
   have hused_le : s.neighbours_used.val ≤ s.neighbours.to_slice.length := by rw [hl]; exact hused.1
   have of_loop : ∀ (idx : Usize),
       ((idx.val < s.neighbours_used.val ∧ LinkStationSend.addrAt s.neighbours.to_slice idx.val = some addr ∧
         ∀ j, j < idx.val → LinkStationSend.addrAt s.neighbours.to_slice j ≠ some addr) ∨
        (idx.val = s.neighbours.to_slice.length ∧
         ∀ j, j < s.neighbours_used.val → LinkStationSend.addrAt s.neighbours.to_slice j ≠ some addr)) →
-      idx.val ≤ 8 ∧
-      (idx.val < 8 → ∃ n, s.neighbours.val[idx.val]? = some n ∧ n.kept ≠ .Empty ∧ n.address = addr) ∧
+      idx.val ≤ s.neighbours.val.length ∧
+      (idx.val < s.neighbours.val.length → ∃ n, s.neighbours.val[idx.val]? = some n ∧ n.kept ≠ .Empty ∧ n.address = addr) ∧
       (∀ j < idx.val, ∀ n, s.neighbours.val[j]? = some n → n.kept ≠ .Empty → n.address ≠ addr) := by
     intro idx hpost
     rcases hpost with ⟨hlt_u, hfound, hbefore⟩ | ⟨heq_len, hbefore⟩
     · refine ⟨by omega, fun _ => ?_, fun j hj n hn hne heq => ?_⟩
       · unfold LinkStationSend.addrAt at hfound
-        rw [Array.val_to_slice] at hfound
+        rw [nb_slice_val] at hfound
         cases hget : s.neighbours.val[idx.val]? with
         | none => simp [hget] at hfound
         | some n =>
@@ -78,7 +80,7 @@ theorem place_of_spec (s : ArrayLink) (addr : U32)
           | Resolved => simp [hk] at hfound; exact ⟨n, rfl, by simp [hk], hfound⟩
       · have hno := hbefore j hj
         unfold LinkStationSend.addrAt at hno
-        rw [Array.val_to_slice, hn] at hno
+        rw [nb_slice_val, hn] at hno
         cases hk : n.kept with
         | Empty => exact hne hk
         | Wanted | Unresolved => simp [hk, heq] at hno
@@ -88,7 +90,7 @@ theorem place_of_spec (s : ArrayLink) (addr : U32)
       by_cases hju : j < s.neighbours_used.val
       · have hno := hbefore j hju
         unfold LinkStationSend.addrAt at hno
-        rw [Array.val_to_slice, hn] at hno
+        rw [nb_slice_val, hn] at hno
         cases hk : n.kept with
         | Empty => exact hne hk
         | Wanted | Unresolved => simp [hk, heq] at hno
@@ -98,14 +100,14 @@ theorem place_of_spec (s : ArrayLink) (addr : U32)
   · have hne : (s.neighbour_hint.until != 0#u64) = true := by simp [hnz]
     by_cases ha : s.neighbour_hint.address = addr
     · obtain ⟨hat_lt, n, hget, hres, hna, -, -⟩ := hhint hnz
-      have hat8 : s.neighbour_hint.at.val < 8 := by omega
+      have hat8 : s.neighbour_hint.at.val < s.neighbours.val.length := by omega
       refine ⟨s.neighbour_hint.at, {
         run := ?_
         idx_le := by omega
         found := fun _ => ⟨n, hget, by rw [hres]; decide, hna.trans ha⟩
         none_before := fun j hj m hm hne' heq => ?_ }⟩
       · unfold fictionet_layer_link.Link.place_of
-        simp only [array_as_ref_eq, Std.bind_ok, hne, ↓reduceIte, ha]
+        simp only [link_places, Std.bind_ok, hne, ↓reduceIte, ha]
       · exact hnodup j s.neighbour_hint.at.val (by omega) hat8 (by omega) m n hm hget hne'
           (by rw [hres]; decide) (heq.trans (hna.trans ha).symm)
     · obtain ⟨idx, hidx, hpost⟩ := LinkStationSend.ok_of_spec
@@ -113,7 +115,7 @@ theorem place_of_spec (s : ArrayLink) (addr : U32)
       obtain ⟨h1, h2, h3⟩ := of_loop idx hpost
       refine ⟨idx, { run := ?_, idx_le := h1, found := h2, none_before := h3 }⟩
       unfold fictionet_layer_link.Link.place_of
-      simp only [array_as_ref_eq, Std.bind_ok, hne, ↓reduceIte, ha]
+      simp only [link_places, Std.bind_ok, hne, ↓reduceIte, ha]
       exact hidx
   · have hzero : s.neighbour_hint.until = 0#u64 := Classical.not_not.mp hnz
     have hne : (s.neighbour_hint.until != 0#u64) = false := by simp [hzero]
@@ -122,10 +124,10 @@ theorem place_of_spec (s : ArrayLink) (addr : U32)
     obtain ⟨h1, h2, h3⟩ := of_loop idx hpost
     refine ⟨idx, { run := ?_, idx_le := h1, found := h2, none_before := h3 }⟩
     unfold fictionet_layer_link.Link.place_of
-    simp only [array_as_ref_eq, Std.bind_ok, hne, Bool.false_eq_true, ↓reduceIte]
+    simp only [link_places, Std.bind_ok, hne, Bool.false_eq_true, ↓reduceIte]
     exact hidx
 
-theorem free_place_spec (s : ArrayLink) (now : U64) :
+theorem free_place_spec (s : lm.State) (now : U64) :
     type_of% (free_arp_place_read s now) :=
   free_arp_place_read s now
 
@@ -139,7 +141,7 @@ def repliesAfter (owed : List _root_.Link.Station.Owed) :
 
 /-- The RFC step of an IPv4 address request: its addresses become those the link holds after it, and the replies
 for a withdrawn address go. -/
-theorem address4_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {s s' : ArrayLink}
+theorem address4_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {s s' : lm.State}
     {rq : fictionet_interface_packets.Address4Request} (maxAddrs : c.maxAddrs4 = some 4)
     (entries : q.addrs4.Perm ((held4 s).map fun a => (_root_.Link.Eth.etherTypeIPv4, bytes4 a)))
     (nodup : (held4 s).Nodup) (done : Address4Done s rq s') :
@@ -203,9 +205,9 @@ theorem address4_step_keeps {c : _root_.Link.Calls.Config} {q q' : _root_.Link.C
     exact ⟨rfl, rfl, rfl⟩
 
 /-- A request puts no Neighbor Discovery message in the queue. -/
-theorem address4_no_nd {s s' : ArrayLink} {rq : fictionet_interface_packets.Address4Request}
+theorem address4_no_nd {s s' : lm.State} {rq : fictionet_interface_packets.Address4Request}
     (len : s.addresses_len.val ≤ 4) (start : s.owed_start.val < 8) (queued : s.owed_len.val ≤ 8)
-    (run : Link.address4 Mem s rq = ok s') (none : ∀ out, Owed.Nd out ∉ owedRing s) :
+    (run : Link.address4 lm.mem s rq = ok s') (none : ∀ out, Owed.Nd out ∉ owedRing s) :
     ∀ out, Owed.Nd out ∉ owedRing s' := by
   obtain ⟨_, done⟩ := address4_held s rq len start queued
   cases Library.ok_inj (run.symm.trans done.run)
@@ -230,9 +232,9 @@ theorem owedNds_after (owed : List Owed) (rq : fictionet_interface_packets.Addre
     | Nd out => simp [claims]
 
 /-- An IPv4 address request leaves the Neighbor Discovery messages in the queue as they were. -/
-theorem address4_owedNds {s s' : ArrayLink} {rq : fictionet_interface_packets.Address4Request}
+theorem address4_owedNds {s s' : lm.State} {rq : fictionet_interface_packets.Address4Request}
     (len : s.addresses_len.val ≤ 4) (start : s.owed_start.val < 8) (queued : s.owed_len.val ≤ 8)
-    (run : Link.address4 Mem s rq = ok s') : owedNds (owedRing s') = owedNds (owedRing s) := by
+    (run : Link.address4 lm.mem s rq = ok s') : owedNds (owedRing s') = owedNds (owedRing s) := by
   obtain ⟨_, done⟩ := address4_held s rq len start queued
   cases Library.ok_inj (run.symm.trans done.run)
   rw [done.owed]
@@ -271,8 +273,8 @@ theorem owedArps_after {mac : _root_.Link.Bytes} {owed : List Owed} {replies : L
         exact .cons one ih
 
 /-- What `address4_spec_with_frame` gives about `s'`, `q'`. -/
-structure Address4SpecWithFramePost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Address4Request) (s' : ArrayLink) (q' : _root_.Link.Calls.State) : Prop where
-  run : fictionet_layer_link.Link.address4 Mem s rq = ok s'
+structure Address4SpecWithFramePost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Address4Request) (s' : lm.State) (q' : _root_.Link.Calls.State) : Prop where
+  run : fictionet_layer_link.Link.address4 lm.mem s rq = ok s'
   step : _root_.Link.Calls.Step c q (.address4 (readAddress4Request rq)) q'
   inv : StateInv c s' q'
   frame : s' = { s with addresses := s'.addresses, addresses_len := s'.addresses_len, arp_due := s'.arp_due,
@@ -280,9 +282,9 @@ structure Address4SpecWithFramePost (c : _root_.Link.Calls.Config) (s : ArrayLin
 
 /-- Address commands change the local IPv4 addresses, the ARP deadline and the replies owed. Made while the
 Link's own clock may still be at an earlier `clock`: a poll with nothing due leaves it there. -/
-theorem address4_spec_at {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State} {clock : U64}
+theorem address4_spec_at {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State} {clock : U64}
     (inv : StateInv c s q) (rq : fictionet_interface_packets.Address4Request) :
-    ∃ s0 q', fictionet_layer_link.Link.address4 Mem { s with now := clock } rq = ok s0 ∧
+    ∃ s0 q', fictionet_layer_link.Link.address4 lm.mem { s with now := clock } rq = ok s0 ∧
       _root_.Link.Calls.Step c q (.address4 (readAddress4Request rq)) q' ∧
       StateInv c { s0 with now := s.now } q' ∧
       { s0 with now := s.now } =
@@ -291,11 +293,11 @@ theorem address4_spec_at {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _ro
   obtain ⟨s0, done⟩ := address4_held { s with now := clock } rq inv.addrs4_len inv.owed_start_lt inv.owed_len_le
   obtain ⟨addrs4, step, same, nodup⟩ :=
     address4_step (s := { s with now := clock }) inv.maxAddrs4_eq inv.addrs4_perm inv.addrs4_nodup done
-  have ran := address4_frame Mem done.run
+  have ran := address4_frame lm.mem done.run
   have keep : LinkRecord.Keeps [.addresses, .addressesLen, .arpDue, .owed, .owedStart, .owedLen]
       s { s0 with now := s.now } := by
     frame_same [ran]
-  refine ⟨s0, _, done.run, step, ?_, congrArg (fun link : ArrayLink => { link with now := s.now }) ran⟩
+  refine ⟨s0, _, done.run, step, ?_, congrArg (fun link : lm.State => { link with now := s.now }) ran⟩
   exact LinkStateFrame.inv_frame inv [.addresses, .addressesLen, .arpDue, .owed, .owedStart, .owedLen]
     [.addrs4, .arpOwed] keep
     (by frame_same)
@@ -323,19 +325,19 @@ theorem address4_spec_at {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _ro
         exact rel
       case arpDueBound =>
         intro pos n member kept want
-        rcases done.due with ⟨count, due⟩ | set
+        rcases done.due inv.notice_places.room.neighbour with ⟨count, due⟩ | set
         · refine Nat.le_trans (Nat.le_of_eq (congrArg UScalar.val due)) ?_
           exact inv.arp_due_bound (count ▸ pos) n (keep.neighbours ▸ member) kept want
         · exact set.retry pos n member kept want)
 
 /-- The same at the Link's own clock. -/
-theorem address4_spec_with_frame {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem address4_spec_with_frame {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (rq : fictionet_interface_packets.Address4Request) :
     ∃ s' q', Address4SpecWithFramePost c s q rq s' q' := by
   obtain ⟨s', q', run, step, valid, -⟩ := address4_spec_at (clock := s.now) inv rq
-  have run : fictionet_layer_link.Link.address4 Mem s rq = ok s' := run
-  have whole : ({ s' with now := s.now } : ArrayLink) = s' := by rw [← (address4_keeps_parts Mem run).now]
-  exact ⟨s', q', run, step, whole ▸ valid, address4_frame Mem run⟩
+  have run : fictionet_layer_link.Link.address4 lm.mem s rq = ok s' := run
+  have whole : ({ s' with now := s.now } : lm.State) = s' := by rw [← (address4_keeps_parts lm.mem run).now]
+  exact ⟨s', q', run, step, whole ▸ valid, address4_frame lm.mem run⟩
 
 /-- Receiving without a table change does not learn a pair. -/
 theorem station_learns_self (q : _root_.Link.Station.State)

@@ -12,7 +12,9 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q q1 q' : _root_.Link.Calls.State}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c : _root_.Link.Calls.Config} {s s' : lm.State} {q q1 q' : _root_.Link.Calls.State}
 
 /-- The end of a call at `now`: it started at `now1`, did `es`, and leaves `TopRel`. -/
 theorem finish_call {l es es1 : List _root_.Link.Calls.Ev} {now now1 : U64} {h xs : LinkCrossed}

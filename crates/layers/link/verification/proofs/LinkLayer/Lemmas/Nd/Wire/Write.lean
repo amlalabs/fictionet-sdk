@@ -20,6 +20,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdWire
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 theorem copy_from_slice_u8_spec (dst src : Slice U8) (h : dst.length = src.length) :
     ∃ r, core.slice.Slice.copy_from_slice core.marker.CopyU8 dst src = ok r ∧ r.val = src.val := by
   have sp : core.slice.Slice.copy_from_slice core.marker.CopyU8 dst src ⦃ r => r.val = src.val ⦄ := by
@@ -284,7 +286,7 @@ theorem ndwire_write_spec
 /-- Full Ethernet + IPv6 + ND framing: `write_header` followed by `ndwire.write` on a buffer
 of length `14 + packet_len msg` produces bytes satisfying `Link.Nd.EncodesInEthernet`. -/
 theorem ndwire_write_eth_spec
-    {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (msg : ndwire.NdOut) (out : Slice U8) (cause : _root_.Link.Nd.Cause)
     (data : Std.Array U8 6#usize)
     (hdata : msg.option = .Source ∨ msg.option = .Target → data = s.address)
@@ -402,7 +404,7 @@ theorem ndwire_write_eth_spec
 /-- Decomposed form of `ndwire_write_eth_spec`: exposes the intermediate `write_header`,
 `index_mut`, and `ndwire.write` steps directly. -/
 theorem ndwire_write_eth_parts
-    {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (msg : ndwire.NdOut) (out : Slice U8) (cause : _root_.Link.Nd.Cause)
     (data : Std.Array U8 6#usize)
     (hdata : msg.option = .Source ∨ msg.option = .Target → data = s.address)
@@ -506,24 +508,24 @@ theorem activeAt_min_u64_max (n : Nat) :
   have := u64_max_nat
   omega
 
-theorem ns_ready_spec (s : ArrayLink) (ns_spaced_from : When) (now : U64) :
-    discovery.Link.ns_ready Mem s ns_spaced_from now =
+theorem ns_ready_spec (s : lm.State) (ns_spaced_from : When) (now : U64) :
+    discovery.Link.ns_ready lm.mem s ns_spaced_from now =
       ok (match ns_spaced_from with
         | .Never => true
         | .At t => decide (t.val + s.nd.retrans_ms.val ≤ now.val)) := by
   unfold discovery.Link.ns_ready
   exact when_elapsed_spec _ _ _
 
-theorem ns_ready_at_spec (s : ArrayLink) (ns_spaced_from : When) :
-    ∃ r, discovery.Link.ns_ready_at Mem s ns_spaced_from = ok r ∧
+theorem ns_ready_at_spec (s : lm.State) (ns_spaced_from : When) :
+    ∃ r, discovery.Link.ns_ready_at lm.mem s ns_spaced_from = ok r ∧
       r.val = whenReady ns_spaced_from s.nd.retrans_ms.val := by
   unfold discovery.Link.ns_ready_at
   obtain ⟨r, hr, hrv⟩ := when_ready_at_spec ns_spaced_from s.nd.retrans_ms
   exact ⟨r, hr, by simpa [whenReady] using hrv⟩
 
-theorem assigned_source_iff_assigned {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem assigned_source_iff_assigned {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {src : U128}
-    (hsrc : nd.Nd.assigned_source Mem s.nd = ok src) :
+    (hsrc : nd.Nd.assigned_source lm.mem s.nd = ok src) :
     (src ≠ 0#u128 → q.nd.assigned (ip6Of src) = true) ∧
     (src = 0#u128 → ∀ a, q.nd.assigned a = false) := by
   obtain ⟨src', hsrc', hspec⟩ := LinkLayerNdCore.assigned_source_first s.nd inv.own_len_le

@@ -9,7 +9,9 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-private theorem advancedLink_eq_self {s : ArrayLink} {now : U64}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+private theorem advancedLink_eq_self {s : lm.State} {now : U64}
     (hle : (Machines.callNow now).val ≤ s.now.val) :
     LinkEffect.advancedLink s now = s := by
   have hnow : LinkEffect.advancedNow s.now now = s.now := by
@@ -23,13 +25,13 @@ private theorem advancedLink_eq_self {s : ArrayLink} {now : U64}
 `Link.call (.Address4 rq)` executes the exact native `Link.address4` called
 by `Stack.configure`. -/
 theorem link_address4_matches_link_call_when_clock_le
-    {s s' : ArrayLink} {now : U64}
+    {s s' : lm.State} {now : U64}
     {rq : fictionet_interface_packets.Address4Request}
     (hle : (Machines.callNow now).val ≤ s.now.val) :
-    Link.call Mem s now (.Address4 rq) = ok (.Done, s') ↔
-      Link.address4 Mem s rq = ok s' := by
+    Link.call lm.mem s now (.Address4 rq) = ok (.Done, s') ↔
+      Link.address4 lm.mem s rq = ok s' := by
   unfold Link.call
-  rw [LinkEffect.advance_eq Mem s now, advancedLink_eq_self hle, Std.bind_ok]
+  rw [LinkEffect.advance_eq lm.mem s now, advancedLink_eq_self hle, Std.bind_ok]
   dsimp only
   constructor
   · intro h

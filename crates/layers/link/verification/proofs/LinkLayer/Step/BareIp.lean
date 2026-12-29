@@ -10,7 +10,7 @@ import LinkLayer.Lemmas.BareIp.Obligations
 import LinkLayer.Lemmas.Progress.Encode
 import LinkLayer.Effect.Constants
 
-/-! # Bare IP (`Medium::Ip`) refinement of `Link<Arrays>` against `Link.Calls.rfc`
+/-! # Bare IP (`Medium::Ip`) refinement of a host's link against `Link.Calls.rfc`
 
 This file: `bare_ip_meets_rfc`, `new_ok_bare_ip_rel`. -/
 
@@ -23,14 +23,16 @@ set_option autoImplicit false
 
 namespace LinkLayerBareIp
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 private theorem bare_addrs_mut (a : Std.Array U32 4#usize) :
-    Mem.coreconvertAsMutSelf_AddressesSliceU32Inst.as_mut a = ok (a.to_slice, arrayMutBack a) := rfl
+    lm.mem.coreconvertAsMutSelf_AddressesSliceU32Inst.as_mut a = ok (a.to_slice, arrayMutBack a) := rfl
 
 /-! ## Section 6: Full Form 2 `MeetsRfc` theorem for `Medium.Ip` -/
 
 /-- `bare_ip_meets_rfc`, but for what it says of an arrival. -/
 theorem bare_ip_meets_rfc_but_arrive (c : _root_.Link.Calls.Config) :
-    Machines.Calls.MeetsRfc linkTakes linkApi (_root_.Link.Calls.rfc c)
+    Machines.Calls.MeetsRfc lm.takes linkApi (_root_.Link.Calls.rfc c)
       _root_.Link.Calls.linkReading (max 60 (14 + c.station.deviceMtu))
       (fun _ _ => True) (fun _ _ => True) (BareIpRel c)
       _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c.station.deviceMtu))
@@ -41,8 +43,8 @@ theorem bare_ip_meets_rfc_but_arrive (c : _root_.Link.Calls.Config) :
   pull := fun now hrel => bare_pull now hrel
   header := fun rq hrel => bare_header rq hrel
   want := fun {s l h} now rq ⟨q, hrun, hkept, inv⟩ => by
-    have hw : linkLayer.want s now rq = ok s := by
-      change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem s now rq = _
+    have hw : lm.layer.want s now rq = ok s := by
+      change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want lm.mem s now rq = _
       unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
       have hm := inv.medium
       have hs_ip : { s with medium := .Ip } = s := by cases s; simp only at hm; subst hm; rfl
@@ -52,7 +54,7 @@ theorem bare_ip_meets_rfc_but_arrive (c : _root_.Link.Calls.Config) :
   prepare := fun {s l h} now ⟨q, hrun, hkept, inv⟩ => by
     obtain ⟨hadv, hnow1, hstep_t, inv1⟩ := bare_tick inv now
     let now1 : U64 := if callNow now > s.now then callNow now else s.now
-    let s1 : ArrayLink := { s with now := now1 }
+    let s1 : lm.State := { s with now := now1 }
     let q1 : _root_.Link.Calls.State := q.at now1.val
     change now1.val = max s.now.val (min now.val (U64.max - 1)) at hnow1
     change BareIpInv c s1 q1 at inv1
@@ -77,7 +79,7 @@ theorem bare_ip_meets_rfc_but_arrive (c : _root_.Link.Calls.Config) :
     exact ⟨q1, hrun1, (bare_done_iff inv1).mpr (by rw [inv1.owed_up_eq, hup0]; simp [ringElems])⟩
   unblocked := fun {s l h} hrel => by
     obtain ⟨q, _, _, inv⟩ := id hrel
-    refine ⟨s, (LinkEffect.unblocked_eq Mem s).trans ?_, hrel⟩
+    refine ⟨s, (LinkEffect.unblocked_eq lm.mem s).trans ?_, hrel⟩
     have hd := inv.deferred_never
     cases s; simp only at hd; subst hd; rfl
   wake := fun {s l h} ⟨q, hrun, _, inv⟩ => by
@@ -113,7 +115,7 @@ theorem bare_ip_meets_rfc_but_arrive (c : _root_.Link.Calls.Config) :
 
 /-- Bare IP meets the rules, whatever its receive limit. -/
 theorem bare_ip_meets_rfc (c : _root_.Link.Calls.Config) (limit : Usize) :
-    Machines.Calls.MeetsRfc linkTakes linkApi (_root_.Link.Calls.rfc c)
+    Machines.Calls.MeetsRfc lm.takes linkApi (_root_.Link.Calls.rfc c)
       _root_.Link.Calls.linkReading (max 60 (14 + c.station.deviceMtu))
       (fun _ _ => True) (fun _ _ => True) (AtLimit limit (BareIpRel c))
       _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c.station.deviceMtu))
@@ -124,14 +126,14 @@ theorem bare_ip_meets_rfc (c : _root_.Link.Calls.Config) (limit : Usize) :
   · exact ⟨a, s', ran, hands, .inr ⟨done, .inl owes, left⟩⟩
 
 /-- `Link.new` with `Medium.Ip` establishes `BareIpRel` at the initial state. -/
-theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : ArrayArenas)
+theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : lm.Arenas)
     (address : Std.Array U8 6#usize) (sources : Sources)
-    (deviceMtu : U32) (s₀ : ArrayLink) (routerPlaces : Nat)
-    (hnew : fictionet_layer_link.Link.new Mem config arenas .Ip address sources deviceMtu = ok (some s₀)) :
+    (deviceMtu : U32) (s₀ : lm.State) (routerPlaces noticePlaces : Nat)
+    (hnew : fictionet_layer_link.Link.new lm.mem config arenas .Ip address sources deviceMtu = ok (some s₀)) :
     BareIpRel (_root_.Link.Calls.linkLayerConfig address sources.nd true
       fictionet_layer_link.nd.sample_from KEEP_MS config.unreachable_ms config.upward_notices
-      nd.REACHABLE_TIME_MS routerPlaces deviceMtu) s₀ [] [] := by
-  obtain ⟨hmed, -, hdmtu, hdmtu_le, ha4l, host, hol, houst, houl, huple, hnow, hdue, harpd, hkm,
+      nd.REACHABLE_TIME_MS routerPlaces noticePlaces deviceMtu) s₀ [] [] := by
+  obtain ⟨hmed, -, hdmtu, hdmtu_le, ha4l, host, hol, houst, houl, places, hnow, hdue, harpd, hkm,
     hownl, hmtu, hhop, hret, hen, hsol_at, hsols, hnb, hcache, hrtr, hrnext, hreach⟩ :=
     new_ok_bare_ip config arenas address sources deviceMtu s₀ hnew
   refine ⟨_root_.Link.Calls.State.initial _, .nil rfl,
@@ -144,14 +146,14 @@ theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : ArrayArenas)
       maxOwedUp_eq := by
         change some config.upward_notices.val = some s₀.upward_notices.val
         rw [LinkEffect.link_new_upward_notices _ config arenas _ address sources deviceMtu s₀ hnew]
-      upward_notices_le := huple
+      enough_places := places
       supportsLifetimes_eq := rfl
       medium := hmed
       device_mtu_eq := ⟨by simp [_root_.Link.Calls.linkLayerConfig, hdmtu],
         by simp [_root_.Link.Calls.linkLayerConfig, hdmtu]⟩
       device_mtu_le := by rw [hdmtu]; exact hdmtu_le
       station_broadcasts := by
-        match LinkEffect.link_new_to_run Mem config arenas .Ip address sources deviceMtu (some s₀) hnew with
+        match LinkEffect.link_new_to_run lm.mem config arenas .Ip address sources deviceMtu (some s₀) hnew with
         | .created (fields := made) .. =>
           simp [ArpBroadcastsAgree, readArpBroadcasts, _root_.Link.Calls.linkLayerConfig, made.broadcastsLenEq]
       clock := ⟨by rw [hnow]; exact Nat.zero_le _, .inr (by rw [hnow]; rfl)⟩
@@ -195,7 +197,7 @@ theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : ArrayArenas)
       due_max := hdue
       owed_start_lt := by rw [host]; decide
       owed_len_zero := hol
-      owed_up_start_lt := by rw [houst]; decide
+      owed_up_start_lt := by rw [houst]; exact places.notice
       owed_up_len_le := by rw [houl]; exact Nat.zero_le _
       owed_up_eq := by rw [houl]; rfl }
 

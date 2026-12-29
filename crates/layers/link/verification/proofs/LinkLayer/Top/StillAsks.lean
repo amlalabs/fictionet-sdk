@@ -13,9 +13,11 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {link headed asked a b : ArrayLink} {address : U32} {t u : U64}
+variable {lm : _root_.Link.Calls.LinkMemory}
 
-def StillAsks (link : ArrayLink) (address : U32) (t : U64) : Prop := NoPlaceUntil link address t ∨ LookupOwed link address
+variable {link headed asked a b : lm.State} {address : U32} {t u : U64}
+
+def StillAsks (link : lm.State) (address : U32) (t : U64) : Prop := NoPlaceUntil link address t ∨ LookupOwed link address
 
 theorem StillAsks.kept (asks : StillAsks a address t) (kept : LookupsKept a b) : StillAsks b address t :=
   asks.imp kept.lacks kept.owed
@@ -27,9 +29,9 @@ theorem StillAsks.later (asks : StillAsks a address t) (clock : a.now.val ≤ t.
 theorem LinkCalled.still_asks {config : memory.Config} {defers : Prop} (called : LinkCalled config defers link) (eth : EthernetAt headed)
     (hold : link.unreachable_ms.val ≤ 3000) (idle : Idle link) (low : link.now.val < U64.max / 2)
     {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 4#usize} (to_ : request.next_hop = .V4 hop)
-    (later : linkLayer.header link request = ok (.Later, headed)) (ran : linkLayer.want headed link.now request = ok asked) :
+    (later : lm.layer.header link request = ok (.Later, headed)) (ran : lm.layer.want headed link.now request = ok asked) :
     StillAsks asked (core.num.U32.from_be_bytes hop) link.now := by
-  have frame := header_frame Mem later
+  have frame := header_frame lm.mem later
   have clock : headed.now = link.now := by rw [frame]
   have idle : Idle headed := by rw [frame]; exact ⟨idle.frames, idle.timers⟩
   have again := called.later_again later

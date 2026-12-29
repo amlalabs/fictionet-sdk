@@ -19,6 +19,8 @@ open PartFrame
 
 namespace LinkStateFrame
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- One field of `StateInv` in this group. -/
 inductive OwnFld where
   | ipv6Enabled | ownLenLe | ownNonzero | ownNodup | ownEq | dupsMem | dupsFalse | ownDadInv
@@ -56,7 +58,7 @@ def OwnFld.Touched (f : OwnFld) (changed : List Part) (specChanged : List SpecPa
   touched f.reads f.specReads changed specChanged
 
 /-- Each field's exact statement in `StateInv`. -/
-def OwnFld.holds (f : OwnFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
+def OwnFld.holds (f : OwnFld) (_c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) : Prop :=
   match f with
   | .ipv6Enabled => q.nd.ipv6Disabled = false
   | .ownLenLe => s.nd.own_len.val ≤ 4
@@ -86,7 +88,7 @@ def OwnFld.holds (f : OwnFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q
         q.nd.dadNonce (ip6Of o.address) = (if o.nonce = 0#u64 then none else some o.nonce.val)
 
 /-- Every field of this group holds of a state satisfying `StateInv`. -/
-theorem OwnFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem OwnFld.ofInv {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (h : StateInv c s q) :
     ∀ f : OwnFld, f.holds c s q := by
   intro f
@@ -103,7 +105,7 @@ theorem OwnFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | ownNonceInv => exact h.own_nonce_inv
 
 /-- A field holds after a step that keeps every part it reads. -/
-theorem OwnFld.frame (f : OwnFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem OwnFld.frame (f : OwnFld) {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q q' : _root_.Link.Calls.State}
     (ha : LinkAgree f.reads s s') (hq : SpecAgree f.specReads q q')
     (h : f.holds c s q) : f.holds c s' q' := by

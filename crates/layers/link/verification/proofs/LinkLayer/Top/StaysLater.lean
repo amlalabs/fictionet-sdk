@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.PlacesKeeper
 import LinkLayer.Top.ArpRests
 import LinkLayer.Top.EthernetAt
 import LinkLayer.Top.LooksUp6
@@ -16,24 +17,26 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {a b c : ArrayLink} {now : U64} {address : U128}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {a b c : lm.State} {now : U64} {address : U128}
 
 /-- A frame that `a` answers `Later` for, `b` does too. -/
-def StaysLater (a b : ArrayLink) : Prop :=
-  ∀ {request a'}, linkLayer.header a request = ok (.Later, a') → ∃ b', linkLayer.header b request = ok (.Later, b')
+def StaysLater (a b : lm.State) : Prop :=
+  ∀ {request a'}, lm.layer.header a request = ok (.Later, a') → ∃ b', lm.layer.header b request = ok (.Later, b')
 
 /-- An address of the host is tested. -/
-def Testing (n : ArrayNd) : Prop := ∃ i < n.own_len.val, ∃ own, n.own.val[i]? = some own ∧ own.state = .Tentative
+def Testing (n : lm.NdState) : Prop := ∃ i < n.own_len.val, ∃ own, n.own.val[i]? = some own ∧ own.state = .Tentative
 
 /-- What a frame's answer reads of the settings: the host may change its own link address. -/
-def hostParts (s : ArrayLink) := (s.device_mtu, s.medium, s.upward_notices, broadcastParts s)
+def hostParts (s : lm.State) := (s.device_mtu, s.medium, s.upward_notices, broadcastParts s)
 
 private theorem hostParts_of_held (same : heldParts b = heldParts a) : hostParts b = hostParts a := by
   simp only [heldParts, settingParts, Prod.mk.injEq] at same
   simp only [hostParts, same]
 
 /-- `b` is the link of the same host at the same time: its MTUs, its addresses to ask from and its broadcasts are those of `a`. -/
-structure SameHost (a b : ArrayLink) : Prop where
+structure SameHost (a b : lm.State) : Prop where
   clock : b.now = a.now
   held : hostParts b = hostParts a
   own : addressParts b = addressParts a
@@ -43,7 +46,7 @@ structure SameHost (a b : ArrayLink) : Prop where
 
 namespace SameHost
 
-theorem refl (a : ArrayLink) : SameHost a a := ⟨rfl, rfl, rfl, rfl, rfl, .rfl⟩
+theorem refl (a : lm.State) : SameHost a a := ⟨rfl, rfl, rfl, rfl, rfl, .rfl⟩
 
 theorem trans (first : SameHost a b) (next : SameHost b c) : SameHost a c :=
   ⟨next.clock.trans first.clock, next.held.trans first.held, next.own.trans first.own, next.mtu.trans first.mtu,
@@ -79,11 +82,11 @@ theorem of_step (step : TestsStep now a b) : SameHost a b := by
 
 /-- Link has an IPv6 address to ask from, or tests one, where it had. -/
 theorem asks (same : SameHost a b) (ready : LinkReady a) (ready' : LinkReady b) {source : U128} {tentative : Bool}
-    (assigned : nd.Nd.assigned_source Mem a.nd = ok source) (tentatives : nd.Nd.has_tentative Mem a.nd = ok tentative)
+    (assigned : nd.Nd.assigned_source lm.mem a.nd = ok source) (tentatives : nd.Nd.has_tentative lm.mem a.nd = ok tentative)
     (some_ : ¬ (source = 0#u128 ∧ tentative = false)) :
-    ∃ source tentative, nd.Nd.assigned_source Mem b.nd = ok source ∧ nd.Nd.has_tentative Mem b.nd = ok tentative ∧
+    ∃ source tentative, nd.Nd.assigned_source lm.mem b.nd = ok source ∧ nd.Nd.has_tentative lm.mem b.nd = ok tentative ∧
       ¬ (source = 0#u128 ∧ tentative = false) := by
-  have testing {link : ArrayLink} (ready : LinkReady link) : ∃ found, nd.Nd.has_tentative Mem link.nd = ok found ∧
+  have testing {link : lm.State} (ready : LinkReady link) : ∃ found, nd.Nd.has_tentative lm.mem link.nd = ok found ∧
       (found = true ↔ Testing link.nd) := by
     obtain ⟨found, run, is⟩ := has_tentative_spec link.nd ready.own_len
     refine ⟨found, run, is.trans ⟨fun ⟨own, member, state⟩ => ?_, fun ⟨i, inside, own, read, state⟩ => ?_⟩⟩
@@ -104,18 +107,26 @@ theorem asks (same : SameHost a b) (ready : LinkReady a) (ready' : LinkReady b) 
       rw [is'.mpr (same.testing.mpr (is.mp tests))] at idle
       cases idle
 
+/-- Link has no IPv6 address to ask from, and tests none, only where it had none. -/
+theorem none_asks (same : SameHost a b) (ready : LinkReady a) (ready' : LinkReady b) (none_ : NoneAsks b.nd) : NoneAsks a.nd := by
+  obtain ⟨_, run, -⟩ := has_tentative_spec a.nd ready.own_len
+  by_contra asks
+  obtain ⟨_, _, assigned, tentatives, some_⟩ := same.asks ready ready' (assigned_source_eq a.nd ready.own_len) run
+    fun ⟨source, idle⟩ => asks ⟨by rw [assigned_source_eq a.nd ready.own_len, source], idle ▸ run⟩
+  exact some_ ⟨Library.ok_inj (assigned.symm.trans none_.source), Library.ok_inj (tentatives.symm.trans none_.untested)⟩
+
 end SameHost
 
 /-- A link in order with nothing due, and with room for what it reports to IP. -/
-structure LinkStart (a : ArrayLink) : Prop where
+structure LinkStart (a : lm.State) : Prop where
   ready : LinkReady a
   ether : a.medium = .Ethernet → EthernetAt a
   early : a.now.val < a.due.val
-  room : 8 < a.upward_notices.val
+  room : 2 < a.upward_notices.val
 
 /-- From `a`, where nothing was due, to `b` the sending side went on at `now`, no lookup ended, and no link address was
 learned. -/
-structure LinkSettled (now : U64) (a b : ArrayLink) : Prop where
+structure LinkSettled (now : U64) (a b : lm.State) : Prop where
   host : SameHost a b
   reached : min now.val (U64.max - 1) ≤ b.now.val
   tests : TestsRest now True b
@@ -134,23 +145,23 @@ private theorem tested (kept : LinkSettled now a b) : Tested b b.now.val := by
 
 /-- A step that writes the ARP table. -/
 private theorem table {changed : List LinkRecord.Part} (kept : LinkSettled now a b) (arp : ArpRests a c)
-    (keeps : LinkRecord.Keeps changed b c)
+    (keeps : LinkRecord.Keeps changed b c) (places : tablePlaces c = tablePlaces b := by exact rfl)
     (few : ∀ part ∈ changed, part ∈ [LinkRecord.Part.neighbours, .neighboursUsed, .neighbourHint, .arpDue] := by decide) :
     LinkSettled now a c := by
   have keeps := keeps.mono (cs₂ := [.neighbours, .neighboursUsed, .neighbourHint, .arpDue]) few
-  exact ⟨kept.host.trans (.of_keeps keeps), keeps.now ▸ kept.reached, kept.tests.unread_keeps keeps,
-    keeps.now ▸ kept.cache.same kept.ready (by rw [keeps.nd]) ((Queues.refl b).keeps keeps) (by rw [keeps.nd]; exact ⟨rfl, rfl⟩), arp,
+  exact ⟨kept.host.trans (.of_keeps keeps), keeps.now ▸ kept.reached, kept.tests.unread_keeps keeps places,
+    keeps.now ▸ kept.cache.same kept.ready (by rw [keeps.nd]) ((Queues.refl b).keeps keeps) (by rw [keeps.nd]; exact ⟨rfl, rfl, id⟩), arp,
     kept.learns.trans (.same (by rw [keeps.nd])), kept.start⟩
 
 /-- **Every call of the sending side** keeps it. -/
-theorem keeper : SendKeeper now (LinkSettled now a) where
+theorem keeper : SendKeeper (lm := lm) now (LinkSettled now a) where
   advance kept := (advancedLink_at kept.reached).symm ▸ kept
   dfs {b _ _ _} kept ran := by
     have table := neighbourReadyKeeper.dfs kept.arp.table ran
-    cases (destination_for_send_effect Mem _ _ _).mp ran with
+    cases (destination_for_send_effect lm.mem _ _ _).mp ran with
     | kept => exact kept
     | remembered _ _ remember =>
-      cases (remember_neighbour_effect Mem _ _ _).mp remember
+      cases (remember_neighbour_effect lm.mem _ _ _).mp remember
       exact kept.table (changed := [.neighbourHint]) (kept.arp.same table rfl rfl fun _ _ => rfl) (by frame_same)
   step {b c} reached kept step := by
     cases step with
@@ -162,20 +173,21 @@ theorem keeper : SendKeeper now (LinkSettled now a) where
         | tells step => have := step.tests; simp only [testParts, Prod.mk.injEq] at this; exact this.2.2.2.1
         | written _ keeps => exact keeps.nd_retrans_ms
       exact ⟨kept.host.trans same, same.clock ▸ kept.reached, kept.tests.quiet_step reached step,
-        same.clock ▸ kept.cache.quiet kept.ready kept.tested step ⟨retrans, same.source⟩,
+        same.clock ▸ kept.cache.quiet kept.ready kept.tested step
+          ⟨retrans, same.source, same.none_asks kept.ready (kept.tests.quiet_step reached step).ready⟩,
         kept.arp.same (neighbourReadyKeeper.step kept.arp.table step.kept) step.kept.unchanged.1 same.clock
           fun _ _ => step.kept.table.2.2.2.2.resolve_left id,
         noneLearnedKeeper.step reached kept.learns (.quiet step), kept.start⟩
-    | resolve4 run => exact kept.table (kept.arp.resolve4 run) (resolve4_keeps_parts run)
+    | resolve4 run => exact kept.table (kept.arp.resolve4 run) (resolve4_keeps_parts run) (resolve4_places run)
     | writeRequest run =>
       have arp := kept.arp.write_request run
-      obtain ⟨at_, count, -, -, none, some⟩ := write_request_effect Mem run
+      obtain ⟨at_, count, -, -, none, some⟩ := write_request_effect lm.mem run
       by_cases last : at_ = count
       · exact none last ▸ kept
-      · exact kept.table arp (some last).keeps
+      · exact kept.table arp (some last).keeps (write_request_places run)
     | failDueArp clock due run => exact kept.arp.fail_due_arp clock due run ▸ kept
     | requestHeader run =>
-      cases (request_header_effect Mem _ _ _).mp run with
+      cases (request_header_effect lm.mem _ _ _).mp run with
       | early => exact kept
       | scanned due fail scan =>
         have due := Nat.le_of_not_lt due
@@ -183,10 +195,10 @@ theorem keeper : SendKeeper now (LinkSettled now a) where
         rw [kept.arp.fail_due_arp le_rfl due fail] at frame
         have table := neighbourReadyKeeper.requestHeader kept.arp.table run
         exact kept.table (changed := [.arpDue]) (kept.arp.same table (by rw [frame]) (by rw [frame]) fun _ early => absurd due (by omega))
-          (by frame_same [frame])
+          (by frame_same [frame]) (request_header_places run)
 
 /-- Link has no link address for what has no entry with one. -/
-private theorem unresolved_none (unknown : ¬ Resolved6 b address) : nd.Nd.resolved Mem b.nd address = ok none := by
+private theorem unresolved_none (unknown : ¬ Resolved6 b address) : nd.Nd.resolved lm.mem b.nd address = ok none := by
   obtain ⟨found, run, value⟩ := resolved_spec b.nd address
   cases found with
   | none => exact run
@@ -200,7 +212,7 @@ private theorem unresolved_none (unknown : ¬ Resolved6 b address) : nd.Nd.resol
 
 /-- The link carries the families it carried. -/
 theorem supports_family (kept : LinkSettled now a b) (address : fictionet_core.addresses.Address) :
-    Link.supports_family Mem b address = Link.supports_family Mem a address := by
+    Link.supports_family lm.mem b address = Link.supports_family lm.mem a address := by
   have settings := kept.host.held
   simp only [hostParts, Prod.mk.injEq] at settings
   rw [LinkEffect.supports_family_eq, LinkEffect.supports_family_eq, settings.1]
@@ -220,10 +232,10 @@ theorem stays_later (kept : LinkSettled now a b) : StaysLater a b := by
     unfold sendMtu
     split
     exacts [device, kept.host.mtu]
-  suffices answer : HeaderRun Mem b request .Later from
+  suffices answer : HeaderRun lm.mem b request .Later from
     have ⟨b', run, _⟩ := header_from_run_stable b request kept.arp.table.1 _ answer
     ⟨b', run⟩
-  cases (header_effect Mem a request _).mp (header_answer_of_ok Mem a a' request _ later) with
+  cases (header_effect lm.mem a request _).mp (header_answer_of_ok lm.mem a a' request _ later) with
   | v4 fits eth hop send =>
     refine .v4 (mtu ▸ fits) (medium.trans eth) hop ?_
     cases send with
@@ -245,7 +257,7 @@ theorem stays_later (kept : LinkSettled now a b) : StaysLater a b := by
         obtain ⟨row, there, failed, -⟩ := read.check.mp is
         obtain ⟨_, post⟩ := nd_place_spec b.nd (core.num.U128.from_be_bytes hop)
         obtain rfl := Library.ok_inj (read.place_run.symm.trans post.run)
-        obtain ⟨_, _, there', named⟩ := post.found (by have := (List.getElem?_eq_some_iff.mp there).1; rwa [b.nd.cache.property] at this)
+        obtain ⟨_, _, there', named⟩ := post.found (by have := (List.getElem?_eq_some_iff.mp there).1; exact this)
         obtain rfl := Option.some.inj (there.symm.trans there')
         have some_ : core.num.U128.from_be_bytes hop ≠ 0#u128 := mt .inl usable
         obtain ⟨old, member, same, failed⟩ := kept.cache.failed row (List.mem_of_getElem? there) (named ▸ some_) failed
@@ -255,7 +267,7 @@ theorem stays_later (kept : LinkSettled now a b) : StaysLater a b := by
           early.trans_le (inv.due_bound.2.2.1 old member (same.trans named ▸ some_)).1⟩) Bool.false_ne_true
 
 /-- It holds where Link has nothing to do and owes IP nothing. -/
-theorem of_start (eth : EthernetAt a) (ready : LinkReady a) (room : 8 < a.upward_notices.val) (reached : min now.val (U64.max - 1) ≤ a.now.val) (idle : Idle a) (none_ : a.owed_up_len.val = 0) : LinkSettled now a a := by
+theorem of_start (eth : EthernetAt a) (ready : LinkReady a) (room : 2 < a.upward_notices.val) (reached : min now.val (U64.max - 1) ≤ a.now.val) (idle : Idle a) (none_ : a.owed_up_len.val = 0) : LinkSettled now a a := by
   obtain ⟨_, _, _, _, inv⟩ := eth.compared
   have ⟨arp, early⟩ := idle.timers none_
   have cache := NoneEnds.of_early inv early none_
@@ -264,7 +276,9 @@ theorem of_start (eth : EthernetAt a) (ready : LinkReady a) (room : 8 < a.upward
   have tests : TestsRest now True a := ⟨ready, by
     have tested := tested_of_early inv early
     rwa [callClock, Nat.max_eq_right reached], fun _ _ => trivial⟩
-  refine ⟨.refl a, reached, tests, { cache with rows := { rows with } }, .refl ⟨{ coherent with }, inv.nb_nodup⟩ ?_, .refl a,
+  refine ⟨.refl a, reached, tests, { cache with
+    rows := { rows with }
+    waits := fun row member some_ looks => (cache.waits row member some_ looks).of_same looks rfl fun none_ => ⟨none_.source, none_.untested⟩ }, .refl ⟨{ coherent with }, inv.nb_nodup⟩ ?_, .refl a,
     ⟨ready, fun _ => eth, early, room⟩⟩
   by_cases addressed : a.addresses_len = 0#usize
   · exact .inr ⟨addressed, arp⟩

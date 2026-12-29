@@ -20,7 +20,7 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Lemmas.Nd.Core.NeighbourTimerSpec
 
-/-! # Neighbor Discovery core proofs for `Link<Arrays>`
+/-! # Neighbor Discovery core proofs for a host's link
 
 This file: `Resolve6NowSpecPost`, `resolve6_now_spec`, `resolve6_now_cache_fresh`, `Resolve6SpecPost`, `resolve6_spec`. -/
 open Aeneas Aeneas.Std Result
@@ -30,6 +30,8 @@ open LinkLayerState LinkLayerArp
 set_option autoImplicit false
 
 namespace LinkLayerNdCore
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
@@ -41,8 +43,8 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 /-- What `resolve6_now_spec` gives about `s'`, `es`, `q'`. -/
-structure Resolve6NowSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (address : U128) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.resolve6_now Mem s s.now address = ok s'
+structure Resolve6NowSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (address : U128) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.resolve6_now lm.mem s s.now address = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   now_eq : s'.now = s.now
@@ -68,7 +70,7 @@ structure Resolve6NowSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
          (∃ cl a, e = .evict s.now.val cl a) ∨ e = .resolve s.now.val (ip6Of address)))
   inv : StateInv c s' q'
 
-theorem resolve6_now_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem resolve6_now_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address : U128) :
     ∃ s' es q', Resolve6NowSpecPost c s q address s' es q' := by
   obtain ⟨s', es, q', resolve6_now_spec_full_post⟩ := resolve6_now_spec_full inv address
@@ -86,9 +88,9 @@ theorem resolve6_now_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
 
 /-- Any non-empty neighbor cache row after `resolve6_now` either already existed in `s.nd.cache`
 or was newly inserted with `since = s.now`. -/
-theorem resolve6_now_cache_fresh {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem resolve6_now_cache_fresh {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (address : U128)
-    (hrun : discovery.Link.resolve6_now Mem s s.now address = ok s') :
+    (hrun : discovery.Link.resolve6_now lm.mem s s.now address = ok s') :
     s' = { s with
           nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld }
           owed_up := s'.owed_up, owed_up_len := s'.owed_up_len, due := s'.due } ∧
@@ -101,8 +103,8 @@ theorem resolve6_now_cache_fresh {c : _root_.Link.Calls.Config} {s s' : ArrayLin
   exact ⟨keptShape, hfresh⟩
 
 /-- What `resolve6_spec` gives about `s'`, `es`, `q'`. -/
-structure Resolve6SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (address : U128) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.resolve6 Mem s s.now address = ok s'
+structure Resolve6SpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (address : U128) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.resolve6 lm.mem s s.now address = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   now_eq : s'.now = s.now
@@ -111,10 +113,10 @@ structure Resolve6SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _
 
 /-- Full spec for `discovery.Link.resolve6`: skips zero/loopback/multicast, runs `timers` if
 `s.now ≥ s.due`, and delegates to `resolve6_now`. -/
-theorem resolve6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem resolve6_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address : U128) :
     ∃ s' es q', Resolve6SpecPost c s q address s' es q' := by
-  have hdis_f := LinkEffect.ipv6_disabled_false Mem s inv.device_mtu_bounds.1
+  have hdis_f := LinkEffect.ipv6_disabled_false lm.mem s inv.device_mtu_bounds.1
   have hmcast := (is_multicast_spec address).1
   by_cases hskip : address = 0#u128 ∨ address = 1#u128 ∨ address.val / 2 ^ 120 = 0xff
   · have hcond : (((decide (address = 0#u128) || decide (address = 1#u128)) || decide (address.val / 2 ^ 120 = 0xff))) = true := by
@@ -133,7 +135,7 @@ theorem resolve6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       have hdm : decide (address.val / 2 ^ 120 = 0xff) = false := decide_eq_false haddr_nm
       simp only [hd0, hd1, hdm, Bool.or_self]
     have htm : ∃ s1 es1 q1,
-        (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok s1 ∧
+        (if s.now ≥ s.due then discovery.Link.timers lm.mem s s.now else ok s) = ok s1 ∧
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 ∧
         (∀ e ∈ es1, SilentAt c s.now.val e) ∧
         s1.now = s.now ∧ RsFieldsUnchangedOrCleared s s1 ∧ StateInv c s1 q1 := by

@@ -18,9 +18,11 @@ set_option autoImplicit false
 
 namespace LinkLayerState
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- `markDeferred` keeps whether the layer below answered "later" at the
 time before the link's. -/
-theorem deferredBefore_markDeferred (s : ArrayLink)
+theorem deferredBefore_markDeferred (s : lm.State)
     (hlast : ∀ u : U64, s.last_deferral = .At u → u.val ≤ s.now.val)
     (hprior : ∀ u : U64, s.prior_deferral = .At u →
       ∃ v : U64, s.last_deferral = .At v ∧ u.val < v.val) :
@@ -55,7 +57,7 @@ theorem deferredBefore_markDeferred (s : ArrayLink)
           simp [LinkEffect.whenAt, LinkEffect.deferredAt, hun, hnn, hw]
 
 /-- From the time before the link's on, the two "later"s of `markDeferred` are the ones before it and the link's time. -/
-theorem told_markDeferred (s : ArrayLink)
+theorem told_markDeferred (s : lm.State)
     (hlast : ∀ u : U64, s.last_deferral = .At u → u.val ≤ s.now.val)
     (hprior : ∀ u : U64, s.prior_deferral = .At u → ∃ v : U64, s.last_deferral = .At v ∧ u.val < v.val)
     {t : Nat} (ht : s.now.val ≤ t + 1) (htn : t ≠ s.now.val) :
@@ -89,7 +91,7 @@ theorem told_markDeferred (s : ArrayLink)
         omega
     rw [hp, Bool.or_false]
 
-theorem StateInv.markDeferred {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem StateInv.markDeferred {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (src m : Bool)
     (hm : q.nd.missedDeadline = true ∨ q.nd.Overdue c s.now.val → m = true)
     (hfresh : ∀ out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8),

@@ -14,8 +14,10 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- An own address written in its place, its address and test state unchanged. -/
-theorem own_row_kept {s s' : ArrayLink} {i : Nat} {old new : nd.Own} (read : s.nd.own.val[i]? = some old)
+theorem own_row_kept {s s' : lm.State} {i : Nat} {old new : nd.Own} (read : s.nd.own.val[i]? = some old)
     (write : s'.nd.own.val = s.nd.own.val.set i new) (state : new.state = old.state)
     (addr : new.address = old.address)
     (kept : LinkRecord.Keeps [.ndOwn, .due] s s') (ready : LinkReady s → LinkReady s') : CountKept s s' := by
@@ -51,18 +53,18 @@ theorem own_row_kept {s s' : ArrayLink} {i : Nat} {old new : nd.Own} (read : s.n
     · rw [List.set_eq_of_length_le (by simp; omega)]
   omega
 
-theorem dad_refused_kept {s s' : ArrayLink} {now : U64} {at_ : Usize}
-    (run : discovery.Link.dad_refused Mem s now at_ = ok s') : CountKept s s' := by
+theorem dad_refused_kept {s s' : lm.State} {now : U64} {at_ : Usize}
+    (run : discovery.Link.dad_refused lm.mem s now at_ = ok s') : CountKept s s' := by
   obtain ⟨_, _, read, write, kept⟩ := dad_refused_row run
   exact own_row_kept read write rfl rfl kept (LinkLayerArp.dad_refused_step_kept run).ready
 
-theorem write_nd_ready_kept {s s' : ArrayLink} {out out' : Slice U8} {sent : Bool}
-    (run : discovery.Link.write_nd_ready Mem s s.now out = ok (sent, s', out')) : CountKept s s' := by
+theorem write_nd_ready_kept {s s' : lm.State} {out out' : Slice U8} {sent : Bool}
+    (run : discovery.Link.write_nd_ready lm.mem s s.now out = ok (sent, s', out')) : CountKept s s' := by
   have ready := (LinkLayerArp.write_nd_ready_step_kept run).ready
   cases write_nd_ready_steps run with
   | dad run =>
     obtain ⟨_, _, _, _, _, index, _, rfl⟩ := LinkLayerNdWire.emit_dad_own_update run
-    obtain ⟨_, read, write⟩ := slice_index_mut_ok_bounds _ _ _ _ index
+    obtain ⟨_, read, write⟩ := array_index_mut_bounds _ _ _ _ index
     exact own_row_kept read (write _) rfl rfl (by frame_same) ready
   | ns run =>
     obtain ⟨_, _, _, read, write, kept⟩ := emit_ns_row run
@@ -70,7 +72,7 @@ theorem write_nd_ready_kept {s s' : ArrayLink} {out out' : Slice U8} {sent : Boo
   | rs run => exact .unread (emit_rs_keeps_parts run).mono ready
   | none => exact .refl s
 
-theorem prune_owed_kept {s s' : ArrayLink} (run : discovery.Link.prune_owed Mem s s.now = ok s') : CountKept s s' := by
+theorem prune_owed_kept {s s' : lm.State} (run : discovery.Link.prune_owed lm.mem s s.now = ok s') : CountKept s s' := by
   rw [prune_owed_eq] at run
   obtain ⟨timed, timers, expire⟩ := Library.bind_ok_inv run
   have first : CountKept s timed := by
@@ -78,11 +80,11 @@ theorem prune_owed_kept {s s' : ArrayLink} (run : discovery.Link.prune_owed Mem 
     · exact timers_kept timers
     · obtain rfl := Library.ok_inj timers
       exact .refl _
-  exact first.trans (.unread (expire_anycast_owed_keeps_parts Mem expire).mono
+  exact first.trans (.unread (expire_anycast_owed_keeps_parts lm.mem expire).mono
     (LinkLayerArp.expire_anycast_owed_step_kept expire).ready)
 
-theorem pop_owed_kept {s s' : ArrayLink} {offset : Usize} {item : Owed}
-    (run : Link.pop_owed Mem s offset = ok (item, s')) : CountKept s s' :=
-  .unread (pop_owed_keeps_parts Mem run).mono (LinkLayerArp.pop_owed_step_kept run).ready
+theorem pop_owed_kept {s s' : lm.State} {offset : Usize} {item : Owed}
+    (run : Link.pop_owed lm.mem s offset = ok (item, s')) : CountKept s s' :=
+  .unread (pop_owed_keeps_parts lm.mem run).mono (LinkLayerArp.pop_owed_step_kept run).ready
 
 end LinkDriven

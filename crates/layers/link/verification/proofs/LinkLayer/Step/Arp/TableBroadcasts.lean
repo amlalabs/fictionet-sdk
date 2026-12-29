@@ -12,17 +12,17 @@ set_option autoImplicit false
 
 namespace LinkLayerArp
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- A row whose address is on the new list is emptied, or keeps its address and is out of date.
 No empty row is filled again: it names no request. -/
-theorem set_ipv4_broadcasts_table {a b : ArrayLink} {broadcasts : Slice U32} (ready : LinkCoherent a ∧ Distinct a)
+theorem set_ipv4_broadcasts_table {a b : lm.State} {broadcasts : Slice U32} (ready : LinkCoherent a ∧ Distinct a)
     (cleared : EmptyCleared a.neighbours)
-    (ran : Link.set_ipv4_broadcasts Mem a broadcasts = ok b) : LinkCoherent b ∧ Distinct b := by
+    (ran : Link.set_ipv4_broadcasts lm.mem a broadcasts = ok b) : LinkCoherent b ∧ Distinct b := by
   refine ⟨set_ipv4_broadcasts_preserves_coherent ready.1 ran,
     ready.2.traced fun i row here some_ => ?_⟩
-  have inside : i < a.neighbours.val.length := by
-    have := (List.getElem?_eq_some_iff.mp here).1
-    rw [nb_len_8] at this ⊢
-    exact this
+  have inside : i < a.neighbours.val.length :=
+    (List.getElem?_eq_some_iff.mp here).1.trans_eq (LinkLayerTop.set_ipv4_broadcasts_places ran)
   have old := List.getElem?_eq_getElem inside
   obtain ⟨visited, others⟩ := LinkLayerTop.set_ipv4_broadcasts_row ran i _ row old here
   refine ⟨_, old, ?_⟩
@@ -39,12 +39,12 @@ theorem set_ipv4_broadcasts_table {a b : ArrayLink} {broadcasts : Slice U32} (re
     subst same
     exact ⟨some_, rfl⟩
 
-theorem UnresolvedRequestsSent.broadcasts {a b : ArrayLink} {broadcasts : Slice U32}
-    (sent : UnresolvedRequestsSent a) (ran : Link.set_ipv4_broadcasts Mem a broadcasts = ok b) :
+theorem UnresolvedRequestsSent.broadcasts {a b : lm.State} {broadcasts : Slice U32}
+    (sent : UnresolvedRequestsSent a) (ran : Link.set_ipv4_broadcasts lm.mem a broadcasts = ok b) :
     UnresolvedRequestsSent b := by
   intro row found pending
   obtain ⟨i, inside, here⟩ := List.getElem_of_mem found
-  have earlier : i < a.neighbours.val.length := by simpa only [nb_len_8] using inside
+  have earlier : i < a.neighbours.val.length := inside.trans_eq (LinkLayerTop.set_ipv4_broadcasts_places ran)
   have now_ : b.neighbours.val[i]? = some row := by rw [List.getElem?_eq_getElem inside, here]
   obtain ⟨struck, others⟩ :=
     LinkLayerTop.set_ipv4_broadcasts_row ran i _ row (List.getElem?_eq_getElem earlier) now_

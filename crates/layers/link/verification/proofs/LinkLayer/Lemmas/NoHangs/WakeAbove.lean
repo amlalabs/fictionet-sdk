@@ -17,14 +17,16 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- **The wake is after the call's time.** -/
-theorem wake_gt {s : ArrayLink} {now w : U64}
+theorem wake_gt {s : lm.State} {now w : U64}
     (up : s.owed_up_len = 0#usize) (le : now.val ≤ s.now.val) (top : now.val < U64.max - 1)
     (h : LinkEffect.deferredAt s.deferred s.now = true ∨
       (s.owed_len = 0#usize ∧ now.val < s.arp_due.val ∧ now.val < s.due.val))
-    (ew : linkLayer.wake s = ok w) : now.val < w.val := by
-  obtain ⟨w0, hw0, wrun⟩ := LinkEffect.wake_effect Mem s
-  have ew' : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake Mem s = ok w := ew
+    (ew : lm.layer.wake s = ok w) : now.val < w.val := by
+  obtain ⟨w0, hw0, wrun⟩ := LinkEffect.wake_effect lm.mem s
+  have ew' : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake lm.mem s = ok w := ew
   rw [ew', ok.injEq] at hw0
   subst hw0
   cases wrun with

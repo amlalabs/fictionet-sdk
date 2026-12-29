@@ -18,8 +18,10 @@ set_option autoImplicit false
 
 namespace LinkLayerNdBridge
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The complete Link state returned by the generated router expiration loop. -/
-abbrev timerLinkFields (s : ArrayLink) : LinkStateFields :=
+abbrev timerLinkFields (s : lm.State) : LinkStateFields (lm := lm) :=
   (s.medium, s.receive_limit, s.device_mtu, s.address, s.addresses, s.addresses_len,
     s.ipv4_broadcasts, s.broadcasts_capacity, s.broadcasts_len, s.neighbours, s.neighbours_used,
     s.neighbour_hint, s.keep_ms, s.unreachable_ms, s.nd, s.owed, s.owed_start, s.owed_len,
@@ -28,11 +30,11 @@ abbrev timerLinkFields (s : ArrayLink) : LinkStateFields :=
 
 /-- Pure noop spec for `discovery.Link.timers_loop2` when all routers are strictly live. -/
 theorem timers_loop2_noop :
-    ∀ (m : Nat) (s : ArrayLink) (now : U64) (r : Usize),
+    ∀ (m : Nat) (s : lm.State) (now : U64) (r : Usize),
       r.val ≤ 2 → 2 - r.val = m →
       (∀ j, r.val ≤ j → j < 2 → ∀ rt, s.nd.routers.val[j]? = some rt →
         rt.address ≠ 0#u128 → now.val < rt.since.val + rt.lifetime_ms.val) →
-      discovery.Link.timers_loop2 Mem s now r = ok (timerLinkFields s) := by
+      discovery.Link.timers_loop2 lm.mem s now r = ok (timerLinkFields s) := by
   intro m; induction m with
   | zero =>
     intro s now r hle hm _
@@ -56,15 +58,14 @@ theorem timers_loop2_noop :
     have hr1_val : r1.val = r.val + 1 := by simpa using hr1v
     rw [discovery.Link.timers_loop2.eq_1]
     simp only [routers_len_eq, Std.bind_ok,
-      ite_eq_left hlt, array_as_ref_eq, hrt, elapsed_spec, hcond_f,
-      Bool.false_eq_true, ↓reduceIte, hr1]
+      ite_eq_left hlt, link_places, hrt, elapsed_spec, hcond_f, Bool.false_eq_true, ↓reduceIte, hr1]
     exact ih s now r1 (by omega) (by omega) (fun j hj1 hj2 => hlive j (by omega) hj2)
 
 /-- What `timers_loop2_pure` gives about the result. -/
-structure TimersLoop2PurePost (s : ArrayLink) (now : U64) (r : Usize) (out : ArrayLink) : Prop where
-  run : discovery.Link.timers_loop2 Mem s now r = ok (timerLinkFields out)
+structure TimersLoop2PurePost (s : lm.State) (now : U64) (r : Usize) (out : lm.State) : Prop where
+  run : discovery.Link.timers_loop2 lm.mem s now r = ok (timerLinkFields out)
   start_eq : out.owed_up_start = s.owed_up_start
-  len_le : out.owed_up_len.val ≤ 32
+  len_le : out.owed_up_len.val ≤ out.owed_up.val.length
   len_ge : s.owed_up_len.val ≤ out.owed_up_len.val
   now_eq : out.now = s.now
   notices_eq : out.upward_notices = s.upward_notices
@@ -80,11 +81,11 @@ structure TimersLoop2PurePost (s : ArrayLink) (now : U64) (r : Usize) (out : Arr
 
 /-- Pure totality and field-preservation spec for `discovery.Link.timers_loop2`. -/
 theorem timers_loop2_pure :
-    ∀ (m : Nat) (s : ArrayLink) (now : U64) (r : Usize),
+    ∀ (m : Nat) (s : lm.State) (now : U64) (r : Usize),
       r.val ≤ 2 → 2 - r.val = m →
-      s.owed_up_start.val < 32 → s.owed_up_len.val ≤ 32 → s.upward_notices.val ≤ 32 →
+      s.owed_up_start.val < s.owed_up.val.length → s.owed_up_len.val ≤ s.owed_up.val.length → s.upward_notices.val ≤ s.owed_up.val.length →
       s.nd.router_next.val < 2 →
-      ∃ out : ArrayLink, TimersLoop2PurePost s now r out := by
+      ∃ out : lm.State, TimersLoop2PurePost s now r out := by
   intro m; induction m with
   | zero =>
     intro s now r hle hm head len limit next
@@ -113,8 +114,9 @@ theorem timers_loop2_pure :
       have nextChanged : changed.nd.router_next = s.nd.router_next := by rw [update.frame]; exact nextDr
       have startEq : changed.owed_up_start = s.owed_up_start := by rw [update.frame]
       have noticeEq : changed.upward_notices = s.upward_notices := by rw [update.frame]
+      have ups : changed.owed_up.val.length = s.owed_up.val.length := (tablePlaces_eq.mp update.places).2.2
       obtain ⟨out, hf⟩ := ih changed now r1 (by omega) (by omega)
-        (by rw [startEq]; exact head) update.len_le (by rw [noticeEq]; exact limit)
+        (by rw [startEq, ups]; exact head) update.len_le (by rw [noticeEq, ups]; exact limit)
         (by rw [nextChanged]; exact next)
       refine ⟨out,
         { run := ?_
@@ -133,15 +135,14 @@ theorem timers_loop2_pure :
           enabled_at_eq := hf.enabled_at_eq.trans (by rw [update.frame]; change nd_dr.enabled_at = s.nd.enabled_at; rw [drop.frame])
           router_next_eq := hf.router_next_eq.trans nextChanged }⟩
       rw [discovery.Link.timers_loop2.eq_1]
-      simp only [routers_len_eq, Std.bind_ok, ite_eq_left hlt, array_as_ref_eq, hrt, elapsed_spec,
-        hcond, ↓reduceIte, array_as_mut_eq, hsl2, drop.run, update.run, uncurry_apply_pair, hr1]
+      simp only [routers_len_eq, Std.bind_ok, ite_eq_left hlt, link_places, hrt, elapsed_spec,
+        hcond, ↓reduceIte, hsl2, drop.run, update.run, uncurry_apply_pair, hr1]
       exact hf.run
     · obtain ⟨out, hf⟩ := ih s now r1 (by omega) (by omega) head len limit next
       refine ⟨out, { hf with run := ?_ }⟩
       rw [discovery.Link.timers_loop2.eq_1]
       simp only [routers_len_eq, Std.bind_ok,
-        ite_eq_left hlt, array_as_ref_eq, hrt, elapsed_spec, hcond,
-        Bool.false_eq_true, ↓reduceIte, hr1]
+        ite_eq_left hlt, link_places, hrt, elapsed_spec, hcond, Bool.false_eq_true, ↓reduceIte, hr1]
       exact hf.run
 
 end LinkLayerNdBridge

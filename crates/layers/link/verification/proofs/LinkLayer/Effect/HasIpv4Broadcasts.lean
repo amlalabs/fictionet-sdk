@@ -15,6 +15,8 @@ set_option autoImplicit false
 
 namespace LinkEffect
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 private theorem has_ipv4_broadcasts_loop_spec (count : Usize) (broadcasts held : Slice U32) :
     ∀ (left : Nat) (at_ : Usize), count.val - at_.val ≤ left → at_.val ≤ count.val →
       at_.val ≤ broadcasts.val.length → at_.val ≤ held.val.length →
@@ -90,8 +92,8 @@ private theorem has_ipv4_broadcasts_loop_spec (count : Usize) (broadcasts held :
         omega
 
 /-- `Link::has_ipv4_broadcasts` tells yes exactly for the list the link holds. -/
-theorem has_ipv4_broadcasts_spec (s : ArrayLink) (broadcasts : Slice U32) :
-    ∃ same, Link.has_ipv4_broadcasts Mem s broadcasts = ok same ∧
+theorem has_ipv4_broadcasts_spec (s : lm.State) (broadcasts : Slice U32) :
+    ∃ same, Link.has_ipv4_broadcasts lm.mem s broadcasts = ok same ∧
       (same = true ↔ s.broadcasts_len.val ≤ 4 ∧
         broadcasts.val = s.ipv4_broadcasts.val.take s.broadcasts_len.val) := by
   have four : s.ipv4_broadcasts.to_slice.val.length = 4 := by
@@ -100,7 +102,7 @@ theorem has_ipv4_broadcasts_spec (s : ArrayLink) (broadcasts : Slice U32) :
     s.ipv4_broadcasts.to_slice _ 0#usize (Nat.le_refl _) (Nat.zero_le _) (Nat.zero_le _) (Nat.zero_le _)
   refine ⟨same, ?_, ?_⟩
   · unfold Link.has_ipv4_broadcasts
-    simp only [array_as_ref_eq, Std.bind_ok]
+    simp only [link_places, Std.bind_ok]
     exact run
   · rw [tells, four]
     simp

@@ -25,8 +25,10 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The ARP failure pass changes only the ARP rows and the owed-up ring. -/
-theorem arp_scan_frame {now : U64} {k : Nat} {s f : ArrayLink} {failed : List U32}
+theorem arp_scan_frame {now : U64} {k : Nat} {s f : lm.State} {failed : List U32}
     (scan : ArpFailureScan now k s f failed) :
     f = { s with neighbours := f.neighbours, owed_up := f.owed_up, owed_up_len := f.owed_up_len } := by
   induction scan with
@@ -35,7 +37,7 @@ theorem arp_scan_frame {now : U64} {k : Nat} {s f : ArrayLink} {failed : List U3
   | expire st _ ih => rw [ih, st.fields]
 
 /-- The ARP failure pass does not raise `linkBurst` and keeps `dadRetryRank`. -/
-theorem arp_scan_burst_le {now : U64} {k : Nat} {s f : ArrayLink} {failed : List U32}
+theorem arp_scan_burst_le {now : U64} {k : Nat} {s f : lm.State} {failed : List U32}
     (scan : ArpFailureScan now k s f failed) :
     linkBurst f ≤ linkBurst s ∧ dadRetryRank f = dadRetryRank s := by
   refine ⟨?_, by rw [arp_scan_frame scan]; rfl⟩
@@ -66,13 +68,13 @@ theorem arp_scan_burst_le {now : U64} {k : Nat} {s f : ArrayLink} {failed : List
 
 /-- **A pull that hands a record up keeps the burst from rising**, keeps the
 deferral marks, and leaves the link at the call's clock. -/
-theorem pull_up_burst {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem pull_up_burst {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} {now : U64} {x : fictionet_interface_packets.ToIp (Slice U8)}
-    (inv : StateInv c s q) (run : linkTakes.pull s now = ok (.Up x, s')) :
+    (inv : StateInv c s q) (run : lm.takes.pull s now = ok (.Up x, s')) :
     linkBurst s' ≤ linkBurst s ∧ dadRetryRank s' ≤ dadRetryRank s ∧
       s'.deferred = s.deferred ∧ s'.now = (LinkEffect.advancedLink s now).now := by
   obtain ⟨s2, s3, popped, h2, h3, -, e, retry, _⟩ :=
-    LinkEffect.pull_owed_pops Mem s now (LinkEffect.pull_up_owed Mem s now run)
+    LinkEffect.pull_owed_pops lm.mem s now (LinkEffect.pull_up_owed lm.mem s now run)
   have le : s.now.val ≤ (LinkEffect.advancedLink s now).now.val := by
     change s.now.val ≤ (LinkEffect.advancedNow s.now now).val
     rw [LinkEffect.advancedNow_val]; exact le_max_right _ _
@@ -105,7 +107,7 @@ theorem pull_up_burst {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     · rw [ok.injEq] at h3
       subst h3
       exact ⟨le_refl _, rfl, rfl, rfl⟩
-  have kept := LinkEffect.retryAfterPop_fields Mem (by rw [e]) retry
+  have kept := LinkEffect.retryAfterPop_fields lm.mem (by rw [e]) retry
   have b' : linkBurst s' = linkBurst s3 := by rw [kept, e]; rfl
   have r' : dadRetryRank s' = dadRetryRank s3 := by rw [kept, e]; rfl
   have d' : s'.deferred = s3.deferred := by rw [kept, e]

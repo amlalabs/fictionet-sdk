@@ -9,6 +9,8 @@ open fictionet_layer_link LinkMarkFree LinkLayerState
 set_option autoImplicit false
 
 namespace LinkReceiveLimit
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 /-- `Link.deferred` with the receive limit zero in what it returns. -/
 def deferredN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) : Result (Link M A N O N6 R6 D6 Ow OU) :=
   Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred mem self now >>= fun r => ok (withLimit 0#usize r)
@@ -26,11 +28,11 @@ theorem deferred_kept {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N
 
 /-- `deferred` on the comparison Link leaves the same Link: its clock and its three
 times of holding back. The returned Link keeps the actual limit. -/
-theorem unboundedReceive_deferred {before after : ArrayLink} {now : U64}
-    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred Mem before now = ok after) :
-    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred Mem (unboundedReceive before) now =
+theorem unboundedReceive_deferred {before after : lm.State} {now : U64}
+    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred lm.mem before now = ok after) :
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred lm.mem (unboundedReceive before) now =
       ok (unboundedReceive after) ∧ after.receive_limit = before.receive_limit := by
-  obtain ⟨same, kept⟩ := deferred_kept Mem now run
+  obtain ⟨same, kept⟩ := deferred_kept lm.mem now run
   exact ⟨same core.num.Usize.MAX, (congrArg (fun p => p.receive_limit) kept).symm⟩
 
 end LinkReceiveLimit

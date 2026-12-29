@@ -21,6 +21,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdRecv
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-! ## Section 2: Helper-spec dependency bundle `NdRecvDeps` -/
 
 /-- Exact helper-spec bundle linking `LinkLayerNdCore` and `LinkLayerNdWire`
@@ -28,47 +30,47 @@ into `LinkLayerNdRecv`. Every field from `LinkLayerNdCore`/`LinkLayerNdWire`
 matches its proved theorem signature directly. -/
 structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
   owned_spec :
-    ∀ (n : ArrayNd), n.own_len.val ≤ 4 →
-      ∃ sl, nd.Nd.owned Mem n = ok sl ∧
+    ∀ (n : lm.NdState), n.own_len.val ≤ 4 →
+      ∃ sl, nd.Nd.owned lm.mem n = ok sl ∧
         sl.val = n.own.val.take n.own_len.val ∧ sl.length = n.own_len.val
   own_place_spec :
-    ∀ (n : ArrayNd) (addr : U128), n.own_len.val ≤ 4 →
+    ∀ (n : lm.NdState) (addr : U128), n.own_len.val ≤ 4 →
       ∃ idx, LinkLayerNdCore.OwnPlaceSpecPost n addr idx
   listens_spec :
-    ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
+    ∀ {s : lm.State} {q : _root_.Link.Calls.State},
       StateInv c s q → ∀ dst : U128,
-        nd.Nd.listens Mem s.nd dst =
+        nd.Nd.listens lm.mem s.nd dst =
           ok (decide (_root_.Link.Nd.Host.Identifies q.nd.own (fun _ => false) (ip6Of dst)))
   entry_spec :
-    ∀ (n : ArrayNd) (addr : U128),
-      ∃ r, nd.Nd.entry Mem n addr = ok r ∧
+    ∀ (n : lm.NdState) (addr : U128),
+      ∃ r, nd.Nd.entry lm.mem n addr = ok r ∧
         r = (n.cache.val.find? (fun nb => nb.address != 0#u128 && decide (ip6Of nb.address = ip6Of addr))).bind
           (fun nb => if nb.failed then none else some nb.entry)
   resolved_spec :
-    ∀ (n : ArrayNd) (addr : U128),
-      ∃ r, nd.Nd.resolved Mem n addr = ok r ∧
+    ∀ (n : lm.NdState) (addr : U128),
+      ∃ r, nd.Nd.resolved lm.mem n addr = ok r ∧
         r = (n.cache.val.find? (fun nb => nb.address != 0#u128 && decide (ip6Of nb.address = ip6Of addr))).bind
           (fun nb => if nb.failed then none else
             match nb.entry.reach with | .Incomplete => none | _ => some nb.entry.link)
   set_dest_pure :
-    ∀ (n : ArrayNd) (dst hop : U128),
+    ∀ (n : lm.NdState) (dst hop : U128),
       n.dest_next.val < 8 → dst ≠ 0#u128 →
       (∀ i j, i < 8 → j < 8 → i ≠ j →
         ∀ d1 d2, n.dests.val[i]? = some d1 → n.dests.val[j]? = some d2 →
           d1.destination ≠ 0#u128 → d2.destination ≠ 0#u128 → d1.destination ≠ d2.destination) →
-      ∃ (n' : ArrayNd) (at2 : Usize), LinkLayerNdCore.SetDestPurePost n dst hop n' at2
+      ∃ (n' : lm.NdState) (at2 : Usize), LinkLayerNdCore.SetDestPurePost n dst hop n' at2
   owe_up_spec :
-    ∀ (s : ArrayLink) (item : OwedUp),
-      s.owed_up_start.val < 32 → s.upward_notices.val ≤ 32 →
+    ∀ (s : lm.State) (item : OwedUp),
+      s.owed_up_start.val < s.owed_up.val.length → s.upward_notices.val ≤ s.owed_up.val.length →
       s.owed_up_len.val < s.upward_notices.val →
       ∃ s', OweUpSpecPost s item s'
   owe_up_any_spec :
-    ∀ (s : ArrayLink) (item : OwedUp),
-      s.owed_up_start.val < 32 → s.owed_up_len.val ≤ 32 → s.upward_notices.val ≤ 32 →
+    ∀ (s : lm.State) (item : OwedUp),
+      s.owed_up_start.val < s.owed_up.val.length → s.owed_up_len.val ≤ s.owed_up.val.length → s.upward_notices.val ≤ s.owed_up.val.length →
       ∃ b s', LinkLayerNdCore.OweUpAnySpecPost s item b s'
   next_due_spec :
-    ∀ (s : ArrayLink), s.nd.own_len.val ≤ 4 →
-      ∃ d, discovery.Link.next_due Mem s = ok d ∧
+    ∀ (s : lm.State), s.nd.own_len.val ≤ 4 →
+      ∃ d, discovery.Link.next_due lm.mem s = ok d ∧
         dueBound { s with due := d } ∧
         (d = s.nd.solicit_at ∨
           (∃ i < s.nd.own_len.val, ∃ o, s.nd.own.val[i]? = some o ∧ o.state = .Tentative ∧ d = o.deadline) ∨
@@ -77,15 +79,15 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
               d.val = nsDueAt s.nd n.ns_spaced_from))) ∨
           (∃ r ∈ s.nd.routers.val, r.address ≠ 0#u128 ∧ d = r.until))
   found_duplicate_spec :
-    ∀ (s : ArrayLink) (at' : Usize) (o : nd.Own),
+    ∀ (s : lm.State) (at' : Usize) (o : nd.Own),
       at'.val < 4 → s.nd.own.val[at'.val]? = some o → s.nd.own_len.val ≤ 4 →
-      s.owed_up_start.val < 32 → s.owed_up_len.val ≤ 32 → s.upward_notices.val ≤ 32 →
+      s.owed_up_start.val < s.owed_up.val.length → s.owed_up_len.val ≤ s.owed_up.val.length → s.upward_notices.val ≤ s.owed_up.val.length →
       ∃ s', LinkLayerNdCore.FoundDuplicateSpecPost s at' o s'
   refresh_deadlines_spec :
-    ∀ (s : ArrayLink), s.nd.own_len.val ≤ 4 →
+    ∀ (s : lm.State), s.nd.own_len.val ≤ 4 →
       ∃ s', LinkLayerNdCore.RefreshDeadlinesSpecPost s s'
   router_lifetime_spec :
-    ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
+    ∀ {s : lm.State} {q : _root_.Link.Calls.State},
       StateInv c s q → ∀ (router : U128) (seconds : U16),
       router ≠ 0#u128 →
       (∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val) →
@@ -93,12 +95,12 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
   group_link_spec :
     ∀ (g : U128), ∃ m, nd.group_link g = ok m ∧ macOf m = _root_.Link.Nd.multicastMac (ip6Of g)
   owe_nd_na_writable :
-    ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
+    ∀ {s : lm.State} {q : _root_.Link.Calls.State},
       StateInv c s q → ∀ (out : ndwire.NdOut) (sol : _root_.Link.Calls.Solicited),
         NdNaRel c q s.address out sol →
         ndwire.writable out s.address = ok true
   apply6_spec :
-    ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
+    ∀ {s : lm.State} {q : _root_.Link.Calls.State},
       StateInv c s q →
       (Late c q.nd s.now.val → q.nd.missedDeadline = true) →
       ∀ (addr : U128) (after : Option nd.Entry) (actions : nd.Actions) (confirmed : discovery.Confirmed),
@@ -119,7 +121,7 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
           (ip6Of addr) (readActions actions)
       ∃ d s' es q',
         ((readActions actions).contains .removeRouter = true → n1.DefaultRouter d) ∧
-        discovery.Link.apply6 Mem s s.now addr after actions confirmed = ok s' ∧
+        discovery.Link.apply6 lm.mem s s.now addr after actions confirmed = ok s' ∧
         s' = { s with
           nd := { s.nd with
             cache := s'.nd.cache
@@ -154,11 +156,11 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
           ∀ en, q'.nd.cache (ip6Of addr) = some en → after.map readEntry = some en) ∧
       StateInv c s' q'
   timers_spec :
-    ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
+    ∀ {s : lm.State} {q : _root_.Link.Calls.State},
       StateInv c s q →
       s.due.val ≤ s.now.val →
       ∃ s' es q',
-        discovery.Link.timers Mem s s.now = ok s' ∧
+        discovery.Link.timers lm.mem s s.now = ok s' ∧
         s'.now = s.now ∧
         s'.nd.solicitations = s.nd.solicitations ∧
         s'.nd.enabled_at = s.nd.enabled_at ∧
@@ -172,10 +174,10 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
         StateInv c s' q' ∧
         TimersQuiescent s'
   expire_anycast_owed_spec :
-    ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
+    ∀ {s : lm.State} {q : _root_.Link.Calls.State},
       StateInv c s q →
       ∃ s' es q',
-        discovery.Link.expire_anycast_owed Mem s s.now = ok s' ∧
+        discovery.Link.expire_anycast_owed lm.mem s s.now = ok s' ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         s'.owed_len.val ≤ s.owed_len.val ∧
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
@@ -188,7 +190,7 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
         NoExpiredAnycast s'
 
 /-- Read the receive event's refusal flag and the model run after observing an entry. -/
-theorem apply6_observation_run {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem apply6_observation_run {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q q' : _root_.Link.Calls.State} {address : U128} {after : Option nd.Entry}
     {es : List _root_.Link.Calls.Ev}
     (outcome : Machines.Rfc.Runs
@@ -207,7 +209,7 @@ theorem apply6_observation_run {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     exact .nil rfl
 
 /-- Preservation of the 5 Router Solicitation fields needed by `SolicitAtInv`. -/
-abbrev RsFieldsPreserved := LinkLayerState.RsFieldsKept
+abbrev RsFieldsPreserved := LinkLayerState.RsFieldsKept (lm := lm)
 
 /-- Events produced during ND packet receive/dispatch that preserve `missedDeadline = false`,
 `¬ Overdue c t`, and non-expired anycast NAs at `t`. -/

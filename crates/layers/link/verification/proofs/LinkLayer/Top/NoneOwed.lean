@@ -13,7 +13,9 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {t : U64} {l : List LinkConfigEv} {h : LinkCrossed}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c₀ : _root_.Link.Calls.Config} {s : lm.State} {t : U64} {l : List LinkConfigEv} {h : LinkCrossed}
 
 /-- No advertisement is owed, however late the link was polled, by the state that the fields read. -/
 theorem LinkClockRel.none_owed (rel : LinkClockRel c₀ s t l h) (none_ : NoAnycast l)

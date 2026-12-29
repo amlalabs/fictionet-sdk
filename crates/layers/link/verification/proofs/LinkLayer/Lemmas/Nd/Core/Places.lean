@@ -20,6 +20,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- A native place as the RFC state reads it. -/
 private theorem routerOf_eq_none {x : U128} : routerOf x = none ↔ x = 0#u128 := by
   unfold routerOf
@@ -101,7 +103,7 @@ theorem refresh_places (l : List nd.Router6) (i : Nat) (row : nd.Router6) (hi : 
   rw [get, List.set_getElem_self]
 
 /-- The RFC state's places hold exactly the routers it lists. -/
-theorem placesAgree_of_inv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem placesAgree_of_inv {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (x : _root_.Link.Nd.Ip6) :
     (q.nd.routers x).isSome = true ↔ some x ∈ q.nd.routerPlaces := by
   rw [inv.routers_eq, Option.isSome_map, List.find?_isSome, inv.router_places, List.mem_map]

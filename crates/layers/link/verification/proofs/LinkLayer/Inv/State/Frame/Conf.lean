@@ -19,13 +19,15 @@ open PartFrame
 
 namespace LinkStateFrame
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- One field of `StateInv` in this group. -/
 inductive ConfFld where
   | medium | deviceMtuEq | stationDeviceMtuEq | deviceMtuBounds
   | configuredMtuBound | stationHrd | stationHw | stationMac | stationActive | stationPromisc
   | stationTimeout | stationBroadcasts | keepMsEq | transmitsEq | dadOne | enhancedDadC
-  | timerSlackEq | bareIpFalse | maxAddrs4Eq | maxAddrs6Eq | maxRoutersEq | maxOwedUpEq | upwardNoticesLe
-  | maxResolutionOwedUpEq | supportsLifetimesEq | unreachableEq | unreachablePos
+  | timerSlackEq | bareIpFalse | maxAddrs4Eq | maxAddrs6Eq | maxRoutersEq | maxOwedUpEq | noticePlaces
+ | supportsLifetimesEq | unreachableEq | unreachablePos
   | answerOnlyKnownNsEq | allowClaimEvictionEq
   deriving DecidableEq, Repr
 
@@ -55,8 +57,7 @@ def ConfFld.reads : ConfFld → List Part
   | .maxAddrs6Eq => []
   | .maxRoutersEq => []
   | .maxOwedUpEq => [.upwardNotices]
-  | .upwardNoticesLe => [.upwardNotices]
-  | .maxResolutionOwedUpEq => []
+  | .noticePlaces => [.neighbours, .ndCache, .owedUp, .upwardNotices]
   | .supportsLifetimesEq => []
   | .answerOnlyKnownNsEq => []
   | .allowClaimEvictionEq => []
@@ -87,8 +88,7 @@ def ConfFld.specReads : ConfFld → List SpecPart
   | .maxAddrs6Eq => []
   | .maxRoutersEq => []
   | .maxOwedUpEq => []
-  | .upwardNoticesLe => []
-  | .maxResolutionOwedUpEq => []
+  | .noticePlaces => []
   | .supportsLifetimesEq => []
   | .answerOnlyKnownNsEq => []
   | .allowClaimEvictionEq => []
@@ -98,7 +98,7 @@ def ConfFld.Touched (f : ConfFld) (changed : List Part) (specChanged : List Spec
   touched f.reads f.specReads changed specChanged
 
 /-- Each field's exact statement in `StateInv`. -/
-def ConfFld.holds (f : ConfFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (_q : _root_.Link.Calls.State) : Prop :=
+def ConfFld.holds (f : ConfFld) (c : _root_.Link.Calls.Config) (s : lm.State) (_q : _root_.Link.Calls.State) : Prop :=
   match f with
   | .medium => s.medium = .Ethernet
   | .deviceMtuEq => c.deviceMtu = s.device_mtu.val
@@ -124,14 +124,13 @@ def ConfFld.holds (f : ConfFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   | .maxAddrs6Eq => c.maxAddrs6 = some 4
   | .maxRoutersEq => c.maxRouters = some 2
   | .maxOwedUpEq => c.maxOwedUp = some s.upward_notices.val
-  | .maxResolutionOwedUpEq => c.resolutionOwedUp = some 32
-  | .upwardNoticesLe => s.upward_notices.val ≤ 16
+  | .noticePlaces => NoticePlaces c s
   | .supportsLifetimesEq => c.supportsLifetimes = false
   | .answerOnlyKnownNsEq => c.answerOnlyKnownNs = true
   | .allowClaimEvictionEq => c.allowClaimEviction = true
 
 /-- Every field of this group holds of a state satisfying `StateInv`. -/
-theorem ConfFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem ConfFld.ofInv {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (h : StateInv c s q) :
     ∀ f : ConfFld, f.holds c s q := by
   intro f
@@ -160,14 +159,13 @@ theorem ConfFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | maxAddrs6Eq => exact h.maxAddrs6_eq
   | maxRoutersEq => exact h.maxRouters_eq
   | maxOwedUpEq => exact h.maxOwedUp_eq
-  | maxResolutionOwedUpEq => exact h.maxResolutionOwedUp_eq
-  | upwardNoticesLe => exact h.upward_notices_le
+  | noticePlaces => exact h.notice_places
   | supportsLifetimesEq => exact h.supportsLifetimes_eq
   | answerOnlyKnownNsEq => exact h.answerOnlyKnownNs_eq
   | allowClaimEvictionEq => exact h.allowClaimEviction_eq
 
 /-- A field holds after a step that keeps every part it reads. -/
-theorem ConfFld.frame (f : ConfFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem ConfFld.frame (f : ConfFld) {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q q' : _root_.Link.Calls.State}
     (ha : LinkAgree f.reads s s') (hq : SpecAgree f.specReads q q')
     (h : f.holds c s q) : f.holds c s' q' := by
@@ -274,14 +272,11 @@ theorem ConfFld.frame (f : ConfFld) {c : _root_.Link.Calls.Config} {s s' : Array
     simp only [ConfFld.holds] at h ⊢
     simp only [e0]
     exact h
-  | upwardNoticesLe =>
-    have e0 : s'.upward_notices = s.upward_notices := ha .upwardNotices (by decide)
-    simp only [ConfFld.holds] at h ⊢
-    simp only [e0]
-    exact h
-  | maxResolutionOwedUpEq =>
-    simp only [ConfFld.holds] at h ⊢
-    exact h
+  | noticePlaces =>
+    have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
+    have e1 : s'.nd.cache = s.nd.cache := ha .ndCache (by decide)
+    have e2 : s'.owed_up = s.owed_up := ha .owedUp (by decide)
+    exact h.same (by simp only [tablePlaces, e0, e1, e2]) (ha .upwardNotices (by decide))
   | supportsLifetimesEq =>
     simp only [ConfFld.holds] at h ⊢
     exact h

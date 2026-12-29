@@ -11,7 +11,9 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-variable {c₀ : _root_.Link.Calls.Config} {s : LinkLayerState.ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c₀ : _root_.Link.Calls.Config} {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
 
 theorem LinkConfigRel.device_mtu (rel : LinkConfigRel c₀ s l h) : s.device_mtu.val = c₀.deviceMtu :=
   let ⟨_, body⟩ := rel; body.inv.device_mtu_eq.symm

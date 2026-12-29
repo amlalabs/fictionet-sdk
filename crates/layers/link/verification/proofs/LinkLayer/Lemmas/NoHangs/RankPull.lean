@@ -16,12 +16,14 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- **A `pull` at the link's clock does not raise the rank.** -/
-theorem pull_rank {c : _root_.Link.Calls.Config} {y y' : ArrayLink} {q : _root_.Link.Calls.State}
+theorem pull_rank {c : _root_.Link.Calls.Config} {y y' : lm.State} {q : _root_.Link.Calls.State}
     {now : U64} {p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))}
     (inv : StateInv c y q) (le : min now.val (U64.max - 1) ≤ y.now.val)
-    (run : linkTakes.pull y now = ok (p, y')) : nhRank y' ≤ nhRank y := by
-  rcases LinkDriven.pull_rest le run with ⟨rfl, -⟩ | ⟨z, y2, hz, which, ey⟩
+    (run : lm.takes.pull y now = ok (p, y')) : nhRank y' ≤ nhRank y := by
+  rcases LinkDriven.pull_rest le run with ⟨rfl, -⟩ | ⟨z, y2, hz, which, ey, -⟩
   · exact le_refl _
   obtain ⟨qz, invz, rz⟩ : ∃ qz, StateInv c z qz ∧ nhRank z ≤ nhRank y := by
     by_cases hge : y.now ≥ y.due

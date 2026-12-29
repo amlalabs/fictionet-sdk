@@ -1,5 +1,5 @@
 import LinkLayer.Lemmas.Nd.Core.Lengths
-import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Deps.Clock
 import LinkLayer.Top.Deps.SilentAt.Missed
 import LinkLayer.Top.Deps.SilentAt.NudBoth
 import LinkLayer.Record.Clause.Calls

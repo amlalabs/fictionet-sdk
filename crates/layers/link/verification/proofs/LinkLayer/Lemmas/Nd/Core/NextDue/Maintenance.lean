@@ -9,15 +9,17 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 
 /-- Pure spec for `discovery.Link.found_duplicate` (marks `own[at']` as `Duplicate` with
 `deadline = U64.MAX`, increments `generation` with `wrapping_add`, pushes `AddressReport.Duplicate`, and takes
 the next deadline of what is left). -/
-theorem found_duplicate_spec (s : ArrayLink) (at' : Usize) (o : nd.Own)
+theorem found_duplicate_spec (s : lm.State) (at' : Usize) (o : nd.Own)
     (hat : at'.val < 4) (ho : s.nd.own.val[at'.val]? = some o) (small : s.nd.own_len.val ≤ 4)
-    (hup_st : s.owed_up_start.val < 32) (hup_len : s.owed_up_len.val ≤ 32)
-    (hcap : s.upward_notices.val ≤ 32) :
+    (hup_st : s.owed_up_start.val < s.owed_up.val.length) (hup_len : s.owed_up_len.val ≤ s.owed_up.val.length)
+    (hcap : s.upward_notices.val ≤ s.owed_up.val.length) :
     ∃ s', FoundDuplicateSpecPost s at' o s' := by
   have hat_len : at'.val < s.nd.own.val.length := by rw [own_len_4]; exact hat
   obtain ⟨o0, ho0, ho0v⟩ := LinkStationSend.ok_of_spec
@@ -49,36 +51,37 @@ theorem found_duplicate_spec (s : ArrayLink) (at' : Usize) (o : nd.Own)
         t.val.set at'.val { o2 with deadline := core.num.U64.MAX } := by
       rw [hback2, slice_set_val, Array.val_to_slice]
     rw [arrayMutBack_val t _ (by rw [hb, List.length_set, t.property]), hb, ht_val, ho2_eq, List.set_set]
-  let s0 : ArrayLink := { s with nd := { s.nd with own := t1, generation := core.num.U64.wrapping_add s.nd.generation 1#u64 } }
+  let s0 : lm.State := { s with nd := { s.nd with own := t1, generation := core.num.U64.wrapping_add s.nd.generation 1#u64 } }
   obtain ⟨_, s', owe_post⟩ :=
     owe_up_any_spec s0 (OwedUp.Address (.Duplicate o.address false)) hup_st hup_len hcap
   have hs' := owe_post.run
   have hs'_eq := owe_post.frame
   obtain ⟨due, next, bound, -⟩ := next_due_spec s' (by rw [hs'_eq]; exact small)
-  refine ⟨{ s' with due }, { run := ?_, frame := ?_, bound, own_set := ?_, len_le := owe_post.len_le, ring := owe_post.ring }⟩
+  refine ⟨{ s' with due }, { run := ?_, frame := ?_, bound, own_set := ?_, len_le := owe_post.len_le, ring := owe_post.ring,
+                             places := owe_post.places }⟩
   · unfold discovery.Link.found_duplicate
     rw [mem_own_ref, Std.bind_ok, ho0, Std.bind_ok, mem_own_mut, array_as_mut_eq, Std.bind_ok]
     change (do
       let (o1, index_mut_back) ← s.nd.own.to_slice.index_mut_usize at'
       let s2 := index_mut_back { o1 with state := .Duplicate }
       let t_ := arrayMutBack s.nd.own s2
-      let (s3, as_mut_back1) ← Mem.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut t_
+      let (s3, as_mut_back1) ← lm.mem.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut t_
       let (o2, index_mut_back1) ← s3.index_mut_usize at'
       let g ← lift (core.num.U64.wrapping_add s.nd.generation 1#u64)
       let s4 := index_mut_back1 { o2 with deadline := core.num.U64.MAX }
       let t1_ := as_mut_back1 s4
-      let (_, self1) ← Link.owe_up Mem { s with nd := { s.nd with own := t1_, generation := g } } (OwedUp.Address (.Duplicate o.address false))
-      let due ← discovery.Link.next_due Mem self1
+      let (_, self1) ← Link.owe_up lm.mem { s with nd := { s.nd with own := t1_, generation := g } } (OwedUp.Address (.Duplicate o.address false))
+      let due ← discovery.Link.next_due lm.mem self1
       ok { self1 with due }) = ok { s' with due }
     rw [hmut1, Std.bind_ok]
     change (do
-      let (s3, as_mut_back1) ← Mem.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut t
+      let (s3, as_mut_back1) ← lm.mem.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut t
       let (o2, index_mut_back1) ← s3.index_mut_usize at'
       let g ← lift (core.num.U64.wrapping_add s.nd.generation 1#u64)
       let s4 := index_mut_back1 { o2 with deadline := core.num.U64.MAX }
       let t1_ := as_mut_back1 s4
-      let (_, self1) ← Link.owe_up Mem { s with nd := { s.nd with own := t1_, generation := g } } (OwedUp.Address (.Duplicate o.address false))
-      let due ← discovery.Link.next_due Mem self1
+      let (_, self1) ← Link.owe_up lm.mem { s with nd := { s.nd with own := t1_, generation := g } } (OwedUp.Address (.Duplicate o.address false))
+      let due ← discovery.Link.next_due lm.mem self1
       ok { self1 with due }) = ok { s' with due }
     rw [mem_own_mut, array_as_mut_eq, Std.bind_ok]
     change (do
@@ -86,12 +89,12 @@ theorem found_duplicate_spec (s : ArrayLink) (at' : Usize) (o : nd.Own)
       let g ← lift (core.num.U64.wrapping_add s.nd.generation 1#u64)
       let s4 := index_mut_back1 { o2 with deadline := core.num.U64.MAX }
       let t1_ := arrayMutBack t s4
-      let (_, self1) ← Link.owe_up Mem { s with nd := { s.nd with own := t1_, generation := g } } (OwedUp.Address (.Duplicate o.address false))
-      let due ← discovery.Link.next_due Mem self1
+      let (_, self1) ← Link.owe_up lm.mem { s with nd := { s.nd with own := t1_, generation := g } } (OwedUp.Address (.Duplicate o.address false))
+      let due ← discovery.Link.next_due lm.mem self1
       ok { self1 with due }) = ok { s' with due }
     rw [hmut2, Std.bind_ok]; simp only [lift, Std.bind_ok]
-    change (do let (_, self1) ← Link.owe_up Mem s0 (OwedUp.Address (.Duplicate o.address false))
-               let due ← discovery.Link.next_due Mem self1
+    change (do let (_, self1) ← Link.owe_up lm.mem s0 (OwedUp.Address (.Duplicate o.address false))
+               let due ← discovery.Link.next_due lm.mem self1
                ok { self1 with due }) = ok { s' with due }
     rw [hs', Std.bind_ok, uncurry_apply_pair, next, Std.bind_ok]
   · rw [hs'_eq]
@@ -125,7 +128,7 @@ theorem dad_deadline_spec (o : nd.Own) (retrans_ms : U64) :
 theorem refresh_deadlines_loop0_spec (retrans_ms : U64) (own_len : Usize) (hlen : own_len.val ≤ 4) :
     ∀ (k : Nat) (arr : Std.Array nd.Own 4#usize) (at' : Usize),
       own_len.val - at'.val = k → at'.val ≤ own_len.val →
-      ∃ arr', discovery.Link.refresh_deadlines_loop0 Mem arr retrans_ms own_len at' = ok arr' ∧
+      ∃ arr', discovery.Link.refresh_deadlines_loop0 lm.mem arr retrans_ms own_len at' = ok arr' ∧
         ∀ j < 4, ∀ o, arr.val[j]? = some o →
           ∃ o', arr'.val[j]? = some o' ∧
             o' = { o with deadline := o'.deadline } ∧
@@ -145,7 +148,7 @@ theorem refresh_deadlines_loop0_spec (retrans_ms : U64) (own_len : Usize) (hlen 
     rw [discovery.Link.refresh_deadlines_loop0.eq_1]
     have hlt : at' < own_len := by scalar_tac
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-    simp only [array_as_ref_eq, Std.bind_ok]
+    simp only [link_places, Std.bind_ok]
     have hat4 : at'.val < arr.val.length := by
       have h4 : arr.val.length = 4 := arr.property
       omega
@@ -176,7 +179,7 @@ theorem refresh_deadlines_loop0_spec (retrans_ms : U64) (own_len : Usize) (hlen 
       refine ⟨arr', ?_, fun j hj m hm => ?_⟩
       · simp only [uncurry_apply_pair, ↓reduceIte]
         rw [hdl, Std.bind_ok]
-        rw [array_as_mut_eq, bind_pair_ok_nd, hmut1, bind_pair_ok_nd, hat1, Std.bind_ok]
+        rw [hmut1, bind_pair_ok_nd, hat1, Std.bind_ok]
         exact harr'
       · by_cases hjeq : j = at'.val
         · subst hjeq
@@ -208,10 +211,11 @@ theorem refresh_deadlines_loop0_spec (retrans_ms : U64) (own_len : Usize) (hlen 
           fun hnot => hkeep (fun ⟨h1, h2, h3⟩ => hnot ⟨by omega, h2, h3⟩)⟩
 
 theorem refresh_deadlines_loop1_spec (retrans_ms reachable_ms : U64) :
-    ∀ (k : Nat) (arr : Std.Array nd.Neighbour6 8#usize) (place : Usize),
-      8 - place.val = k → place.val ≤ 8 →
-      ∃ arr', discovery.Link.refresh_deadlines_loop1 Mem arr retrans_ms reachable_ms 8#usize place = ok arr' ∧
-        ∀ j < 8, ∀ n, arr.val[j]? = some n →
+    ∀ (k : Nat) (arr : lm.Neighbours6) (place : Usize),
+      arr.val.length - place.val = k → place.val ≤ arr.val.length →
+      ∃ arr', discovery.Link.refresh_deadlines_loop1 lm.mem arr retrans_ms reachable_ms arr.to_slice.len place = ok arr' ∧
+        arr'.val.length = arr.val.length ∧
+        ∀ j < arr.val.length, ∀ n, arr.val[j]? = some n →
           ∃ n', arr'.val[j]? = some n' ∧
             n' = { n with deadline := n'.deadline } ∧
             (place.val ≤ j ∧ n.address ≠ 0#u128 ∧ n.failed = false →
@@ -227,22 +231,21 @@ theorem refresh_deadlines_loop1_spec (retrans_ms reachable_ms : U64) :
   | zero =>
     intro arr place hk hle
     rw [discovery.Link.refresh_deadlines_loop1.eq_1]
-    have hnot : ¬ (place < 8#usize) := by scalar_tac
+    have hnot : ¬ (place < arr.to_slice.len) := by scalar_tac
     rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
-    exact ⟨arr, rfl, fun j hj n hn => ⟨n, hn, rfl, fun h => by omega, fun _ => rfl⟩⟩
+    exact ⟨arr, rfl, rfl, fun j hj n hn => ⟨n, hn, rfl, fun h => by omega, fun _ => rfl⟩⟩
   | succ k ih =>
     intro arr place hk hle
     rw [discovery.Link.refresh_deadlines_loop1.eq_1]
-    have hlt : place < 8#usize := by scalar_tac
+    have hlt : place < arr.to_slice.len := by scalar_tac
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-    simp only [array_as_ref_eq, Std.bind_ok]
-    have hpl8 : place.val < arr.val.length := by
-      have h8 : arr.val.length = 8 := arr.property; omega
+    simp only [link_places, Std.bind_ok]
+    have hpl8 : place.val < arr.val.length := by omega
     obtain ⟨n, hn, hnv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec arr.to_slice place (by simp [Slice.length, Array.val_to_slice, arr.property]; omega))
+      (Slice.index_usize_spec arr.to_slice place (by simp [Slice.length, link_places]; omega))
     rw [hn, Std.bind_ok]
     have hget : arr.val[place.val]? = some n := by
-      rw [List.getElem?_eq_getElem hpl8]; simp only [Array.val_to_slice] at hnv; rw [hnv]
+      rw [List.getElem?_eq_getElem hpl8]; simp only [cache_slice_val] at hnv; rw [hnv]
     have h1v : (1#usize).val = 1 := rfl
     obtain ⟨p1, hp1, hp1v⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := place) (y := 1#usize) (by scalar_tac))
@@ -293,34 +296,38 @@ theorem refresh_deadlines_loop1_spec (retrans_ms reachable_ms : U64) :
             exact ⟨core.num.U64.MAX, by simp, u64_max_val⟩
       obtain ⟨dl, hdl_eq, hdl_val⟩ := hdl
       obtain ⟨⟨n1, back1⟩, hmut1, hn1v, hback1⟩ := LinkStationSend.ok_of_spec
-        (Slice.index_mut_usize_spec arr.to_slice place (by simp [Slice.length, Array.val_to_slice, arr.property]; omega))
-      have hn1_eq : n1 = n := by simp only [Array.val_to_slice] at hnv hn1v; rw [hn1v, ← hnv]
-      let arr1 : Std.Array nd.Neighbour6 8#usize := arrayMutBack arr (back1 { n1 with deadline := dl })
+        (Slice.index_mut_usize_spec arr.to_slice place (by simp [Slice.length, link_places]; omega))
+      have hn1_eq : n1 = n := by simp only [cache_slice_val] at hnv hn1v; rw [hn1v, ← hnv]
+      let arr1 : lm.Neighbours6 := arr.back (back1 { n1 with deadline := dl })
       have harr1_val : arr1.val = arr.val.set place.val { n with deadline := dl } := by
         have hb : (back1 { n1 with deadline := dl }).val = arr.val.set place.val { n1 with deadline := dl } := by
-          rw [hback1, slice_set_val, Array.val_to_slice]
-        exact (arrayMutBack_val arr _ (by rw [hb, List.length_set, arr.property])).trans (by rw [hb, hn1_eq])
-      obtain ⟨arr', harr', hgets⟩ := ih arr1 p1 (by omega) (by omega)
-      refine ⟨arr', ?_, fun j hj m hm => ?_⟩
-      · refine Eq.trans (congrArg (· >>= _) hdl_eq) ?_
-        simp [array_as_mut_eq, hmut1, hp1, arr1, harr']
+          rw [hback1, slice_set_val, cache_slice_val]
+        exact (Neighbours6.back_val arr _ (by rw [hb, List.length_set])).trans (by rw [hb, hn1_eq])
+      have size1 : arr1.val.length = arr.val.length := by rw [harr1_val, List.length_set]
+      have lenEq : arr1.to_slice.len = arr.to_slice.len := UScalar.eq_of_val_eq (by simpa using size1)
+      obtain ⟨arr', harr', size', hgets⟩ := ih arr1 p1 (by omega) (by omega)
+      refine ⟨arr', ?_, size'.trans size1, fun j hj m hm => ?_⟩
+      · refine (congrArg (· >>= _) hdl_eq).trans ((Std.bind_ok _ _).trans ?_)
+        simp only [link_places, uncurry_apply_pair, hmut1, hp1, Std.bind_ok]
+        rw [lenEq] at harr'
+        exact harr'
       · by_cases hjeq : j = place.val
         · subst hjeq
           rw [hget] at hm; have hmn : m = n := Option.some.inj hm.symm; subst m
           have hm1 : arr1.val[place.val]? = some { n with deadline := dl } := by
             rw [harr1_val, List.getElem?_set_self hpl8]
-          obtain ⟨m', hm', hm'_eq, _, hm'_id⟩ := hgets place.val hj { n with deadline := dl } hm1
+          obtain ⟨m', hm', hm'_eq, _, hm'_id⟩ := hgets place.val (by rw [size1]; exact hj) { n with deadline := dl } hm1
           have hmeq : m' = { n with deadline := dl } := hm'_id (by omega)
           subst m'
           exact ⟨{ n with deadline := dl }, hm', rfl, fun _ => hdl_val, fun h => absurd ⟨le_refl _, normal.1, normal.2⟩ h⟩
         · have hm1 : arr1.val[j]? = some m := by rw [harr1_val, List.getElem?_set_ne (Ne.symm hjeq), hm]
-          obtain ⟨m', hm', hm'_eq, hupd, hkeep⟩ := hgets j hj m hm1
+          obtain ⟨m', hm', hm'_eq, hupd, hkeep⟩ := hgets j (by rw [size1]; exact hj) m hm1
           exact ⟨m', hm', hm'_eq, fun ⟨hge, hnz, live⟩ => hupd ⟨by omega, hnz, live⟩,
             fun hnot => hkeep (fun ⟨hge, hnz, live⟩ => hnot ⟨by omega, hnz, live⟩)⟩
     · have guard : ¬ (((n.address != 0#u128) && decide (¬ n.failed = true)) = true) := by simpa using normal
       rw [ite_eq_right_of_eq_false _ _ (eq_false guard), hp1, Std.bind_ok]
-      obtain ⟨arr', harr', hgets⟩ := ih arr p1 (by omega) (by omega)
-      refine ⟨arr', harr', fun j hj m hm => ?_⟩
+      obtain ⟨arr', harr', size', hgets⟩ := ih arr p1 (by omega) (by omega)
+      refine ⟨arr', harr', size', fun j hj m hm => ?_⟩
       obtain ⟨m', hm', hm'_eq, hupd, hkeep⟩ := hgets j hj m hm
       by_cases hjeq : j = place.val
       · subst hjeq
@@ -333,14 +340,14 @@ theorem refresh_deadlines_loop1_spec (retrans_ms reachable_ms : U64) :
 
 /-- Recomputes tentative address deadlines and live Neighbor Cache deadlines using the current
 retransmit and reachable parameters. Empty rows and rows in failure cooldown stay unchanged. -/
-theorem refresh_deadlines_spec (s : ArrayLink) (hown : s.nd.own_len.val ≤ 4) :
+theorem refresh_deadlines_spec (s : lm.State) (hown : s.nd.own_len.val ≤ 4) :
     ∃ s', RefreshDeadlinesSpecPost s s' := by
   obtain ⟨own', hown', hown'_gets⟩ :=
     refresh_deadlines_loop0_spec s.nd.retrans_ms s.nd.own_len hown s.nd.own_len.val s.nd.own 0#usize (by simp) (Nat.zero_le _)
-  obtain ⟨cache', hcache', hcache'_gets⟩ :=
-    refresh_deadlines_loop1_spec s.nd.retrans_ms s.nd.reachable_ms 8 s.nd.cache 0#usize (by decide) (by decide)
+  obtain ⟨cache', hcache', size, hcache'_gets⟩ :=
+    refresh_deadlines_loop1_spec s.nd.retrans_ms s.nd.reachable_ms s.nd.cache.val.length s.nd.cache 0#usize (by simp) (by simp)
   refine ⟨{ s with nd := { s.nd with own := own', cache := cache' } },
-    { run := ?_, frame := rfl, own_deadlines := ?_, cache_deadlines := ?_ }⟩
+    { run := ?_, frame := rfl, cache_size := size, own_deadlines := ?_, cache_deadlines := ?_ }⟩
   · unfold discovery.Link.refresh_deadlines
     rw [hown', Std.bind_ok, cache_len_eq, Std.bind_ok, hcache', Std.bind_ok]
   · intro j hj o ho
@@ -358,8 +365,8 @@ theorem refresh_deadlines_spec (s : ArrayLink) (hown : s.nd.own_len.val ≤ 4) :
     · exact Bool.noConfusion (failed.symm.trans live)
 
 /-- Refreshing reachability timers preserves each retained failure deadline. -/
-theorem refresh_deadlines_cooldown {s s' : ArrayLink} {before after : _root_.Link.Calls.NdState}
-    (hown : s.nd.own_len.val ≤ 4) (run : discovery.Link.refresh_deadlines Mem s = ok s')
+theorem refresh_deadlines_cooldown {s s' : lm.State} {before after : _root_.Link.Calls.NdState}
+    (hown : s.nd.own_len.val ≤ 4) (run : discovery.Link.refresh_deadlines lm.mem s = ok s')
     (inv : NdCooldownInv s.nd.cache.val s.now.val before)
     (kept : after.failedUntil = before.failedUntil) :
     NdCooldownInv s'.nd.cache.val s'.now.val after := by
@@ -376,7 +383,7 @@ theorem refresh_deadlines_cooldown {s s' : ArrayLink} {before after : _root_.Lin
   constructor
   · rintro ⟨row, member, same, failed, time⟩
     obtain ⟨i, inside, hrow⟩ := List.getElem_of_mem member
-    have hi : i < 8 := by simpa [cache_len_8] using inside
+    have hi : i < s.nd.cache.val.length := by simpa using inside
     obtain ⟨row', hrow', _, _, skip⟩ :=
       hcache i hi row (List.getElem?_eq_some_iff.mpr ⟨inside, hrow⟩)
     have exactRow := skip (Or.inr failed)
@@ -384,10 +391,9 @@ theorem refresh_deadlines_cooldown {s s' : ArrayLink} {before after : _root_.Lin
     exact ⟨row, List.mem_of_getElem? hrow', same, failed, time⟩
   · rintro ⟨row', member, same, failed, time⟩
     obtain ⟨i, inside, hrow'⟩ := List.getElem_of_mem member
-    have hi : i < 8 := by simpa [cache_len_8] using inside
-    have oldIndex : i < s.nd.cache.val.length := by simpa [cache_len_8] using hi
+    have hi : i < s.nd.cache.val.length := refresh_deadlines_post.cache_size ▸ inside
     let row := s.nd.cache.val[i]
-    have hrow : s.nd.cache.val[i]? = some row := List.getElem?_eq_getElem oldIndex
+    have hrow : s.nd.cache.val[i]? = some row := List.getElem?_eq_getElem hi
     obtain ⟨row'', hrow'', changes, _, skip⟩ := hcache i hi row hrow
     have eq : row'' = row' := Option.some.inj (hrow''.symm.trans
       (List.getElem?_eq_some_iff.mpr ⟨inside, hrow'⟩))

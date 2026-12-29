@@ -15,10 +15,12 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-! ## Recoverability, `unblocked`, `wake`, IPv6-free handoff, and `JoinResolution` -/
 
 theorem disabledV6EthConfig_clock_eq_max {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {cs : LinkConfigState}
+    {s : lm.State} {l : List LinkConfigEv} {cs : LinkConfigState}
     (hrun : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
     (inv : DisabledV6EthInv (effectiveConfig c₀ cs) s cs.state) (now : U64) :
     (linkConfigRfc c₀).clock l now = max s.now.val (min now.val (U64.max - 1)) := by
@@ -47,7 +49,7 @@ private theorem drain_owedUp_steps_cfg {c : _root_.Link.Calls.Config} :
 /-- Link's own events finish every state under `DisabledV6EthConfigRelBody`, from any time `t`:
 draining ARP replies and upward reports uses only untimed own events and reaches `Done`. -/
 theorem disabledV6EthConfig_finishes {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {cs : LinkConfigState}
+    {s : lm.State} {cs : LinkConfigState}
     (inv : DisabledV6EthInv (effectiveConfig c₀ cs) s cs.state) (t : Nat) :
     Finishes c₀ cs t := by
   have henc := LinkLayerProgress.arp_owed_encodable_of_stateInv inv.shadow
@@ -72,14 +74,14 @@ theorem disabledV6EthConfig_finishes {c₀ : _root_.Link.Calls.Config}
     exact inv.fresh ea hea
 
 theorem disabledV6EthConfig_onTime {c₀ : _root_.Link.Calls.Config}
-    {s' : ArrayLink} {l es : List LinkConfigEv} {cs' : LinkConfigState}
+    {s' : lm.State} {l es : List LinkConfigEv} {cs' : LinkConfigState}
     (hrun : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) (l ++ es) cs')
     (inv' : DisabledV6EthInv (effectiveConfig c₀ cs') s' cs'.state) (t t' : Nat) :
     Machines.Calls.OnTime (linkConfigRfc c₀) l es t t' :=
   fun _ => (disabledV6EthConfig_finishes inv' t).recoverable hrun
 
 /-- No event of such a link leaves anything late, at any time: it owes nothing with a deadline. -/
-theorem DisabledV6EthConfigRel.onTime {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem DisabledV6EthConfigRel.onTime {c₀ : _root_.Link.Calls.Config} {s : lm.State}
     {l es : List LinkConfigEv} {h : LinkCrossed} (rel : DisabledV6EthConfigRel c₀ s (l ++ es) h) (t t' : Nat) :
     Machines.Calls.OnTime (linkConfigRfc c₀) l es t t' := by
   obtain ⟨_, body⟩ := rel
@@ -87,11 +89,11 @@ theorem DisabledV6EthConfigRel.onTime {c₀ : _root_.Link.Calls.Config} {s : Arr
 
 /-- `MeetsRfc.unblocked` for `DisabledV6EthConfigRel c₀`. -/
 theorem disabledV6EthConfigRel_unblocked_spec {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : DisabledV6EthConfigRel c₀ s l h) :
-    ∃ s', linkLayer.unblocked s = ok s' ∧ DisabledV6EthConfigRel c₀ s' l h := by
+    ∃ s', lm.layer.unblocked s = ok s' ∧ DisabledV6EthConfigRel c₀ s' l h := by
   obtain ⟨cs, body⟩ := rel
-  exact ⟨_, LinkEffect.unblocked_eq Mem s, cs,
+  exact ⟨_, LinkEffect.unblocked_eq lm.mem s, cs,
     { runs := body.runs
       kept := body.kept
       plain := body.plain
@@ -100,12 +102,12 @@ theorem disabledV6EthConfigRel_unblocked_spec {c₀ : _root_.Link.Calls.Config}
 
 /-- `MeetsRfc.wake` for `DisabledV6EthConfigRel c₀`. -/
 theorem disabledV6EthConfigRel_wake_spec {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : DisabledV6EthConfigRel c₀ s l h) :
-    ∃ w, linkLayer.wake s = ok w ∧
+    ∃ w, lm.layer.wake s = ok w ∧
       ∀ (_ : w.val = U64.max) (t : Nat), ¬ (linkConfigRfc c₀).Recoverable l t → False := by
   obtain ⟨cs, body⟩ := rel
-  obtain ⟨w, hw, -⟩ := LinkEffect.wake_effect Mem s
+  obtain ⟨w, hw, -⟩ := LinkEffect.wake_effect lm.mem s
   exact ⟨w, hw, fun _ t hnot => absurd ((disabledV6EthConfig_finishes body.inv t).recoverable body.runs) hnot⟩
 
 /-- IPv6 is off at every state of a log with an MTU under 1280. -/
@@ -125,11 +127,11 @@ theorem linkConfigRuns_off {c₀ : _root_.Link.Calls.Config} (hc : c₀.deviceMt
 /-- `Link.resolving_v6` preserves `DisabledV6EthConfigRel c₀` and appends the
 optional resolution token. -/
 theorem disabledV6EthConfigRel_resolving_v6 {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : DisabledV6EthConfigRel c₀ s l h)
     (request : fictionet_interface_packets.Frame U32) :
     ∃ token,
-      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem s request =
+      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 lm.mem s request =
         ok (token, s) ∧
       DisabledV6EthConfigRel c₀ s l (h ++ token.toList.map fun t => Ev.resolving t.val) := by
   obtain ⟨token, run, _⟩ := LinkEffect.resolving_v6_read s request

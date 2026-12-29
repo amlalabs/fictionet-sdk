@@ -16,84 +16,86 @@ set_option autoImplicit false
 
 namespace LinkReceiveLimit
 
-variable {s s' : ArrayLink} {now : U64} {request : fictionet_interface_packets.Frame U32}
+variable {lm : _root_.Link.Calls.LinkMemory}
 
-theorem arrive_keeps {frame answer} (ran : linkTakes.arrive s now frame = ok (answer, s')) :
+variable {s s' : lm.State} {now : U64} {request : fictionet_interface_packets.Frame U32}
+
+theorem arrive_keeps {frame answer} (ran : lm.takes.arrive s now frame = ok (answer, s')) :
     s'.receive_limit = s.receive_limit := by
   cases public_link_receive_of_run ran with
   | fitting _ _ kept => exact kept
   | oversizedIp _ _ => rfl
   | oversizedEthernet _ _ => rfl
 
-theorem refused_keeps {why} (ran : linkTakes.refused s now why = ok s') : s'.receive_limit = s.receive_limit :=
+theorem refused_keeps {why} (ran : lm.takes.refused s now why = ok s') : s'.receive_limit = s.receive_limit :=
   (unboundedReceive_refused (now := now) (why := why) ran).2
 
-theorem pull_keeps {answer} (ran : linkTakes.pull s now = ok (answer, s')) : s'.receive_limit = s.receive_limit :=
+theorem pull_keeps {answer} (ran : lm.takes.pull s now = ok (answer, s')) : s'.receive_limit = s.receive_limit :=
   (unboundedReceive_pull ran).2
 
-theorem advance_keeps (ran : Link.advance Mem s now = ok s') : s'.receive_limit = s.receive_limit := by
+theorem advance_keeps (ran : Link.advance lm.mem s now = ok s') : s'.receive_limit = s.receive_limit := by
   rw [LinkEffect.advance_eq] at ran
   cases Library.ok_inj ran
   rfl
 
-theorem header_keeps {answer} (ran : linkLayer.header s request = ok (answer, s')) :
+theorem header_keeps {answer} (ran : lm.layer.header s request = ok (answer, s')) :
     s'.receive_limit = s.receive_limit := (unboundedReceive_header ran).2
 
-theorem send_to_keeps {answer} (ran : Link.send_to Mem s request = ok (answer, s')) :
+theorem send_to_keeps {answer} (ran : Link.send_to lm.mem s request = ok (answer, s')) :
     s'.receive_limit = s.receive_limit :=
-  let ⟨_, headed⟩ := LinkEffect.header_of_send_to Mem _ _ _ _ ran
+  let ⟨_, headed⟩ := LinkEffect.header_of_send_to lm.mem _ _ _ _ ran
   header_keeps headed
 
-theorem wrap_keeps {out out' : Slice U8} (ran : linkLayer.wrap s now request out = ok (s', out')) :
+theorem wrap_keeps {out out' : Slice U8} (ran : lm.layer.wrap s now request out = ok (s', out')) :
     s'.receive_limit = s.receive_limit := (unboundedReceive_wrap ran).2
 
 theorem wrap_resolved_keeps {mac : Std.Array U8 6#usize} {out out' : Slice U8}
-    (ran : Link.wrap_resolved Mem s now request mac out = ok (s', out')) : s'.receive_limit = s.receive_limit := by
-  have kept : KeptBy limitFst (fun s : ArrayLink => Link.wrap_resolved Mem s now request mac out) :=
-    keptBy_of_free (call := fun s => Link.wrap_resolved Mem s now request mac out)
-      (callN := fun s => wrapResolvedN Mem s now request mac out) (by intros; rfl) (by intros; rfl)
+    (ran : Link.wrap_resolved lm.mem s now request mac out = ok (s', out')) : s'.receive_limit = s.receive_limit := by
+  have kept : KeptBy limitFst (fun s : lm.State => Link.wrap_resolved lm.mem s now request mac out) :=
+    keptBy_of_free (call := fun s => Link.wrap_resolved lm.mem s now request mac out)
+      (callN := fun s => wrapResolvedN lm.mem s now request mac out) (by intros; rfl) (by intros; rfl)
       (by rintro ⟨⟩ limit; exact wrapResolved_limit ..)
   exact (congrArg (·.1.receive_limit) (kept ran).2).symm
 
-theorem want_keeps (ran : linkLayer.want s now request = ok s') : s'.receive_limit = s.receive_limit :=
+theorem want_keeps (ran : lm.layer.want s now request = ok s') : s'.receive_limit = s.receive_limit :=
   (unboundedReceive_want ran).2
 
-theorem want_retry_keeps {answer} (ran : linkLayer.want_retry s now request = ok (answer, s')) :
-    s'.receive_limit = s.receive_limit := want_keeps (LinkLayerTop.want_of_want_retry Mem ran)
+theorem want_retry_keeps {answer} (ran : lm.layer.want_retry s now request = ok (answer, s')) :
+    s'.receive_limit = s.receive_limit := want_keeps (LinkLayerTop.want_of_want_retry lm.mem ran)
 
-theorem resolving_v6_keeps {token} (ran : linkLayer.resolving_v6 s request = ok (token, s')) :
+theorem resolving_v6_keeps {token} (ran : lm.layer.resolving_v6 s request = ok (token, s')) :
     s'.receive_limit = s.receive_limit := (unboundedReceive_resolving_v6 ran).2
 
-theorem prepare_keeps {answer} (ran : linkLayer.prepare s now = ok (answer, s')) :
+theorem prepare_keeps {answer} (ran : lm.layer.prepare s now = ok (answer, s')) :
     s'.receive_limit = s.receive_limit := (unboundedReceive_prepare ran).2
 
-theorem emit_keeps {out out' : Slice U8} (ran : linkLayer.emit s now out = ok (s', out')) :
+theorem emit_keeps {out out' : Slice U8} (ran : lm.layer.emit s now out = ok (s', out')) :
     s'.receive_limit = s.receive_limit := (unboundedReceive_emit ran).2
 
-theorem unsent_keeps {why} (ran : linkLayer.unsent s now why = ok s') : s'.receive_limit = s.receive_limit :=
+theorem unsent_keeps {why} (ran : lm.layer.unsent s now why = ok s') : s'.receive_limit = s.receive_limit :=
   (unboundedReceive_unsent (why := why) ran).2
 
-theorem deferred_keeps (ran : linkLayer.deferred s now = ok s') : s'.receive_limit = s.receive_limit :=
+theorem deferred_keeps (ran : lm.layer.deferred s now = ok s') : s'.receive_limit = s.receive_limit :=
   (unboundedReceive_deferred ran).2
 
-theorem unblocked_keeps (ran : linkLayer.unblocked s = ok s') : s'.receive_limit = s.receive_limit :=
+theorem unblocked_keeps (ran : lm.layer.unblocked s = ok s') : s'.receive_limit = s.receive_limit :=
   (unboundedReceive_unblocked ran).2
 
-theorem address4_keeps {asked} (ran : Link.address4 Mem s asked = ok s') : s'.receive_limit = s.receive_limit :=
+theorem address4_keeps {asked} (ran : Link.address4 lm.mem s asked = ok s') : s'.receive_limit = s.receive_limit :=
   (unboundedReceive_address4 ran).2
 
-theorem request_keeps {asked} (ran : discovery.Link.request Mem s now asked = ok s') :
+theorem request_keeps {asked} (ran : discovery.Link.request lm.mem s now asked = ok s') :
     s'.receive_limit = s.receive_limit := (unboundedReceive_request ran).2
 
 theorem set_ipv4_broadcasts_keeps {broadcasts : Slice U32}
-    (ran : Link.set_ipv4_broadcasts Mem s broadcasts = ok s') : s'.receive_limit = s.receive_limit :=
+    (ran : Link.set_ipv4_broadcasts lm.mem s broadcasts = ok s') : s'.receive_limit = s.receive_limit :=
   (unboundedReceive_set_ipv4_broadcasts ran).2
 
 theorem learn_keeps {address : U32} {mac : Std.Array U8 6#usize} {insert announced merged}
-    (ran : Link.learn Mem s address mac now insert announced = ok (merged, s')) :
+    (ran : Link.learn lm.mem s address mac now insert announced = ok (merged, s')) :
     s'.receive_limit = s.receive_limit := (unbounded_receive_learn_neighbour core.num.Usize.MAX ran).2
 
-private theorem confirm6_keeps {confirm} (ran : discovery.Link.confirm6 Mem s now confirm = ok s') :
+private theorem confirm6_keeps {confirm} (ran : discovery.Link.confirm6 lm.mem s now confirm = ok s') :
     s'.receive_limit = s.receive_limit := by
   unfold discovery.Link.confirm6 at ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
@@ -106,7 +108,7 @@ private theorem confirm6_keeps {confirm} (ran : discovery.Link.confirm6 Mem s no
     have kept := unbounded_receive_apply_six core.num.Usize.MAX ran
     exact kept.2
 
-theorem call_keeps {asked answer} (ran : Link.call Mem s now asked = ok (answer, s')) :
+theorem call_keeps {asked answer} (ran : Link.call lm.mem s now asked = ok (answer, s')) :
     s'.receive_limit = s.receive_limit := by
   unfold Link.call at ran
   obtain ⟨told, advanced, ran⟩ := Library.bind_ok_inv ran

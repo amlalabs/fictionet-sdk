@@ -15,6 +15,8 @@ set_option autoImplicit false
 
 namespace LinkLayerArp
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 private theorem forget_failure_loop_spec (address : U32) (fuel : Nat) :
     ∀ (rows : Slice Neighbour) (at_ : Usize), rows.val.length - at_.val = fuel →
       ∃ left, Link.forget_failure_loop address rows at_ = ok left ∧
@@ -61,7 +63,7 @@ private theorem forget_failure_loop_spec (address : U32) (fuel : Nat) :
       rfl
 
 /-- `s₁` is `s` with every failure of `address` forgotten. -/
-structure FailureForgotten (s : ArrayLink) (address : U32) (s₁ : ArrayLink) : Prop where
+structure FailureForgotten (s : lm.State) (address : U32) (s₁ : lm.State) : Prop where
   rows : s₁.neighbours.val = s.neighbours.val.map (unfailed address)
   /-- The next work is due no later than it was, and no later than any lookup has something to do. -/
   sooner : s₁.arp_due.val ≤ s.arp_due.val
@@ -69,15 +71,15 @@ structure FailureForgotten (s : ArrayLink) (address : U32) (s₁ : ArrayLink) : 
     s₁.arp_due.val ≤ activeAt (arpRetryAt n)
   rest : s₁ = { s with neighbours := s₁.neighbours, arp_due := s₁.arp_due }
 
-theorem forget_failure_spec (s : ArrayLink) (address : U32) :
-    ∃ s₁, Link.forget_failure Mem s address = ok s₁ ∧ FailureForgotten s address s₁ := by
+theorem forget_failure_spec (s : lm.State) (address : U32) :
+    ∃ s₁, Link.forget_failure lm.mem s address = ok s₁ ∧ FailureForgotten s address s₁ := by
   obtain ⟨left, forgets, leftVal⟩ := forget_failure_loop_spec address _ s.neighbours.to_slice 0#usize rfl
-  have rows : (arrayMutBack s.neighbours left).val = s.neighbours.val.map (unfailed address) := by
-    have size : left.val.length = 8 := by simp [leftVal]
-    rw [arrayMutBack_val _ _ (by simpa using size), leftVal]
-    simp [Array.val_to_slice]
-  obtain ⟨due, next, _, addressed⟩ := next_arp_spec { s with neighbours := arrayMutBack s.neighbours left }
-  refine ⟨_, (forget_failure_effect Mem s _ address).mpr (.ran (by rw [mem_nb_mut, array_as_mut_eq]) forgets next),
+  have rows : (s.neighbours.back left).val = s.neighbours.val.map (unfailed address) := by
+    have size : left.val.length = s.neighbours.val.length := by simp [leftVal]
+    rw [Neighbours.back_val _ _ (by simpa using size), leftVal]
+    simp [nb_slice_val]
+  obtain ⟨due, next, _, addressed⟩ := next_arp_spec { s with neighbours := s.neighbours.back left }
+  refine ⟨_, (forget_failure_effect lm.mem s _ address).mpr (.ran (by rw [mem_nb_mut]) forgets next),
     { rows, sooner := ?_, due := fun some_ n member pending wanted => ?_, rest := rfl }⟩
   · dsimp only
     split <;> scalar_tac
@@ -85,23 +87,27 @@ theorem forget_failure_spec (s : ArrayLink) (address : U32) :
     dsimp only
     split <;> scalar_tac
 
-theorem FailureForgotten.of_run {s s₁ : ArrayLink} {address : U32}
-    (ran : Link.forget_failure Mem s address = ok s₁) : FailureForgotten s address s₁ := by
+theorem FailureForgotten.of_run {s s₁ : lm.State} {address : U32}
+    (ran : Link.forget_failure lm.mem s address = ok s₁) : FailureForgotten s address s₁ := by
   obtain ⟨_, same, forgotten⟩ := forget_failure_spec s address
   cases Result.ok_injective (ran.symm.trans same)
   exact forgotten
 
-theorem FailureForgotten.read {s s₁ : ArrayLink} {address : U32} (forgotten : FailureForgotten s address s₁) (i : Nat) :
+theorem FailureForgotten.read {s s₁ : lm.State} {address : U32} (forgotten : FailureForgotten s address s₁) (i : Nat) :
     s₁.neighbours.val[i]? = (s.neighbours.val[i]?).map (unfailed address) := by
   rw [forgotten.rows, List.getElem?_map]
 
+theorem FailureForgotten.size {s s₁ : lm.State} {address : U32} (forgotten : FailureForgotten s address s₁) :
+    s₁.neighbours.val.length = s.neighbours.val.length := by
+  rw [forgotten.rows, List.length_map]
+
 /-- The places past the used ones stay free, with no failure. -/
-theorem FailureForgotten.used_bound {s s₁ : ArrayLink} {address : U32} (forgotten : FailureForgotten s address s₁)
-    (bound : s.neighbours_used.val ≤ 8 ∧ ∀ j, s.neighbours_used.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
+theorem FailureForgotten.used_bound {s s₁ : lm.State} {address : U32} (forgotten : FailureForgotten s address s₁)
+    (bound : s.neighbours_used.val ≤ s.neighbours.val.length ∧ ∀ j, s.neighbours_used.val ≤ j → j < s.neighbours.val.length → ∀ n, s.neighbours.val[j]? = some n →
       n.kept = .Empty ∧ n.failed.until = 0#u64) :
-    s₁.neighbours_used.val ≤ 8 ∧ ∀ j, s₁.neighbours_used.val ≤ j → j < 8 → ∀ n, s₁.neighbours.val[j]? = some n →
+    s₁.neighbours_used.val ≤ s₁.neighbours.val.length ∧ ∀ j, s₁.neighbours_used.val ≤ j → j < s₁.neighbours.val.length → ∀ n, s₁.neighbours.val[j]? = some n →
       n.kept = .Empty ∧ n.failed.until = 0#u64 := by
-  rw [show s₁.neighbours_used = s.neighbours_used by rw [forgotten.rest]]
+  rw [show s₁.neighbours_used = s.neighbours_used by rw [forgotten.rest], forgotten.size]
   refine ⟨bound.1, fun j past inside m at_ => ?_⟩
   rw [forgotten.read] at at_
   obtain ⟨n, there, rfl⟩ := Option.map_eq_some_iff.mp at_
@@ -113,7 +119,7 @@ theorem FailureForgotten.used_bound {s s₁ : ArrayLink} {address : U32} (forgot
   · exact none_
 
 /-- The hint still reads its row. -/
-theorem FailureForgotten.hint {s s₁ : ArrayLink} {address : U32} (forgotten : FailureForgotten s address s₁)
+theorem FailureForgotten.hint {s s₁ : lm.State} {address : U32} (forgotten : FailureForgotten s address s₁)
     (valid : s.neighbour_hint.until ≠ 0#u64 → s.neighbour_hint.at.val < s.neighbours_used.val ∧
       ∃ n, s.neighbours.val[s.neighbour_hint.at.val]? = some n ∧ n.kept = .Resolved ∧
         n.address = s.neighbour_hint.address ∧ n.link = s.neighbour_hint.link ∧ n.until = s.neighbour_hint.until) :
@@ -135,7 +141,7 @@ def withoutHold (q : _root_.Link.Calls.State) (address : U32) (now : U64) : _roo
     failed4 := q.failed4.filter fun e => decide (¬ (e.1 = bytes4 address ∧ now.val < e.2)) }
 
 /-- With the hold on `address` over, a lookup of it goes on as before: none was in force for it. -/
-theorem FailureForgotten.inv {c : _root_.Link.Calls.Config} {s s₁ : ArrayLink} {q : _root_.Link.Calls.State}
+theorem FailureForgotten.inv {c : _root_.Link.Calls.Config} {s s₁ : lm.State} {q : _root_.Link.Calls.State}
     {address : U32} (forgotten : FailureForgotten s address s₁) (inv : StateInv c s q) :
     StateInv c s₁ (withoutHold q address s.now) := by
   have rest := forgotten.rest
@@ -161,7 +167,9 @@ theorem FailureForgotten.inv {c : _root_.Link.Calls.Config} {s s₁ : ArrayLink}
     intro i j hi hj apart _ _ hn hm
     obtain ⟨n, atI, rfl⟩ := read hn
     obtain ⟨m, atJ, rfl⟩ := read hm
+    rw [forgotten.size] at hi hj
     exact inv.nb_nodup i j hi hj apart n m atI atJ
+  case noticePlaces => exact inv.notice_places.same (tablePlaces_eq.mpr ⟨forgotten.size, by rw [rest], by rw [rest]⟩) (by rw [rest])
   case nbUnfailed =>
     intro _ member nonempty expiry found
     obtain ⟨n, there, rfl⟩ := row member
@@ -254,7 +262,7 @@ theorem FailureForgotten.inv {c : _root_.Link.Calls.Config} {s s₁ : ArrayLink}
   case nbHintValid => exact forgotten.hint inv.nb_hint_valid
 
 /-- No place remembers a failure of `address`. -/
-theorem FailureForgotten.none_in_force {s s₁ : ArrayLink} {address : U32} (forgotten : FailureForgotten s address s₁) :
+theorem FailureForgotten.none_in_force {s s₁ : lm.State} {address : U32} (forgotten : FailureForgotten s address s₁) :
     ∀ n ∈ s₁.neighbours.val, n.failed.address = address → n.failed.until.val ≤ s₁.now.val := by
   intro m member named
   rw [forgotten.rows] at member
@@ -267,7 +275,7 @@ theorem FailureForgotten.none_in_force {s s₁ : ArrayLink} {address : U32} (for
     exact absurd named other
 
 /-- The times of the requests stay on record. -/
-theorem FailureForgotten.requests_recorded {s s₁ : ArrayLink} {address : U32} {q : _root_.Link.Calls.State}
+theorem FailureForgotten.requests_recorded {s s₁ : lm.State} {address : U32} {q : _root_.Link.Calls.State}
     (forgotten : FailureForgotten s address s₁) (recorded : ArpRequestsRecorded s q) : ArpRequestsRecorded s₁ q := by
   intro row member at_ asked
   rw [forgotten.rows] at member

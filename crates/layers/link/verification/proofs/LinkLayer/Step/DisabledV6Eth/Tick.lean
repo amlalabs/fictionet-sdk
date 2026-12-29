@@ -11,6 +11,8 @@ set_option autoImplicit false
 
 namespace LinkLayerDisabledV6Eth
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-! ## Section 3: Recoverability, `OnTime`, `clock`, `tick`, and `wake` -/
 
 private theorem drain_owedUp_steps {c : _root_.Link.Calls.Config} :
@@ -35,7 +37,7 @@ private theorem drain_owedUp_steps {c : _root_.Link.Calls.Config} :
 
 /-- Any state under `DisabledV6EthInv` is `Recoverable` at every time `t`:
 draining ARP replies and upward reports uses only untimed own events and reaches `Done`. -/
-theorem disabled_recoverable_any {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem disabled_recoverable_any {c : _root_.Link.Calls.Config} {s : lm.State}
     {l : List _root_.Link.Calls.Ev} {q : _root_.Link.Calls.State}
     (hrun : Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q)
@@ -62,7 +64,7 @@ theorem disabled_recoverable_any {c : _root_.Link.Calls.Config} {s : ArrayLink}
     intro ea hea
     exact inv.fresh ea hea
 
-theorem disabled_onTime {c : _root_.Link.Calls.Config} {s' : ArrayLink}
+theorem disabled_onTime {c : _root_.Link.Calls.Config} {s' : lm.State}
     {l es : List _root_.Link.Calls.Ev} {q' : _root_.Link.Calls.State}
     (hrun : Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) (l ++ es) q')
@@ -70,7 +72,7 @@ theorem disabled_onTime {c : _root_.Link.Calls.Config} {s' : ArrayLink}
     Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es t t' :=
   fun _ => disabled_recoverable_any hrun inv' t
 
-theorem disabled_clock_eq_max {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem disabled_clock_eq_max {c : _root_.Link.Calls.Config} {s : lm.State}
     {l : List _root_.Link.Calls.Ev} {q : _root_.Link.Calls.State}
     (hrun : Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q)
@@ -81,7 +83,7 @@ theorem disabled_clock_eq_max {c : _root_.Link.Calls.Config} {s : ArrayLink}
   omega
 
 /-- Flush expired ARP table entries (keeping `q.arp.table` fresh) with zero RFC side-effects. -/
-theorem disabled_flush_arp {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem disabled_flush_arp {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv_sh : StateInv (shadowCfg c) (shadowLink s) (shadowState q))
     (hdis : q.nd.ipv6Disabled = true) (hmiss : q.nd.missedDeadline = false)
     (hmtu : q.nd.vars.linkMtu = s.device_mtu.val)
@@ -153,12 +155,12 @@ theorem disabled_flush_arp {c : _root_.Link.Calls.Config} {s : ArrayLink}
       exact .inl rfl
 
 /-- Advance `s` to `now` under `DisabledV6EthInv`, emitting `[.tick now1]` and flushing stale ARP. -/
-theorem disabled_tick {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem disabled_tick {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) (now : U64) :
     let now1 : U64 := if callNow now > s.now then callNow now else s.now
-    let s1 : ArrayLink := { s with now := now1 }
+    let s1 : lm.State := { s with now := now1 }
     ∃ es q1,
-      Link.advance Mem s now = ok s1 ∧
+      Link.advance lm.mem s now = ok s1 ∧
       now1.val = max s.now.val (min now.val (U64.max - 1)) ∧
       s.now.val ≤ now1.val ∧
       now1.val < U64.max ∧
@@ -171,7 +173,7 @@ theorem disabled_tick {c : _root_.Link.Calls.Config} {s : ArrayLink}
       DisabledV6EthInv c s1 q1 ∧
       OnlyTime now1.val es ∧ .tick now1.val ∈ es := by
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
-  let s1 : ArrayLink := { s with now := now1 }
+  let s1 : lm.State := { s with now := now1 }
   have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
   have hle : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
   have hlt_max : now1.val < U64.max := by

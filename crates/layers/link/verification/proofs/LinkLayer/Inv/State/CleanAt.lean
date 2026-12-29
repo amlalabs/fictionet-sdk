@@ -11,8 +11,10 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- No deadline missed, nothing `late`, and every owed advertisement still matches its rule. -/
-private def CleanWith (c : _root_.Link.Calls.Config) (s : ArrayLink)
+private def CleanWith (c : _root_.Link.Calls.Config) (s : lm.State)
     (q : _root_.Link.Calls.State) (late : Prop) : Prop :=
   q.nd.missedDeadline = false ∧
   ¬ late ∧
@@ -21,16 +23,16 @@ private def CleanWith (c : _root_.Link.Calls.Config) (s : ArrayLink)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live
 
 /-- The state inside a call, with waiting solicitations included in the lateness check. -/
-def CleanAt (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State)
+def CleanAt (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State)
     (t : Nat) : Prop :=
   CleanWith c s q (Late c q.nd t)
 
 /-- The state at a call boundary, where only work that is overdue is counted. -/
-def SettledAt (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State)
+def SettledAt (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State)
     (t : Nat) : Prop :=
   CleanWith c s q (q.nd.Overdue c t)
 
-theorem CleanAt.settled {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem CleanAt.settled {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} {t : Nat} (clean : CleanAt c s q t) : SettledAt c s q t :=
   ⟨clean.1, fun overdue => clean.2.1 (.of_overdue overdue), clean.2.2⟩
 

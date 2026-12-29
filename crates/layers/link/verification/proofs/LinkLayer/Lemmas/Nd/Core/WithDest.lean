@@ -13,6 +13,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqSolicit_linkLayer
@@ -151,7 +153,7 @@ theorem wrapping6_dst_spec (out : Slice U8) :
 theorem withdraw_own_loop_spec (i : Usize) (hi : i.val ≤ 4) :
     ∀ (k : Nat) (at' : Usize) (cur : Std.Array nd.Own 4#usize),
       i.val - 1 - at'.val = k → at'.val < i.val →
-      ∃ t', discovery.Link.withdraw_own_loop Mem cur i at' = ok t' ∧
+      ∃ t', discovery.Link.withdraw_own_loop lm.mem cur i at' = ok t' ∧
         (∀ j < at'.val, t'.val[j]? = cur.val[j]?) ∧
         (∀ j, at'.val ≤ j → j + 1 < i.val → t'.val[j]? = cur.val[j + 1]?) ∧
         (∀ j, i.val ≤ j → j < 4 → t'.val[j]? = cur.val[j]?) := by
@@ -233,8 +235,8 @@ private theorem take_remove_at_eq_filter {α : Type} (key : α → U128) (l : Li
   simp [hf1, hf2, hkey]
 
 /-- What `withdraw_own_pure` gives about `s'`. -/
-structure WithdrawOwnPurePost (s : ArrayLink) (address : U128) (s' : ArrayLink) : Prop where
-  run : discovery.Link.withdraw_own Mem s address = ok s'
+structure WithdrawOwnPurePost (s : lm.State) (address : U128) (s' : lm.State) : Prop where
+  run : discovery.Link.withdraw_own lm.mem s address = ok s'
   frame : s' = { s with
       nd := { s.nd with own := s'.nd.own, own_len := s'.nd.own_len, generation := s'.nd.generation }
       due := s'.due }
@@ -245,7 +247,7 @@ structure WithdrawOwnPurePost (s : ArrayLink) (address : U128) (s' : ArrayLink) 
 
 /-- Pure spec for `discovery.Link.withdraw_own`: removes `address` from `s.nd.own` (if present),
 recomputes `due := next_due`, and preserves `dueBound`. -/
-theorem withdraw_own_pure (s : ArrayLink) (address : U128)
+theorem withdraw_own_pure (s : lm.State) (address : U128)
     (hlen : s.nd.own_len.val ≤ 4)
     (hnodup : ((s.nd.own.val.take s.nd.own_len.val).map nd.Own.address).Nodup) :
     ∃ s', WithdrawOwnPurePost s address s' := by
@@ -335,9 +337,9 @@ theorem withdraw_own_pure (s : ArrayLink) (address : U128)
       exact take_remove_at_eq_filter nd.Own.address s.nd.own.val s.nd.own_len.val at0.val address
         (by rw [hown_len4]; exact hlen) hat_lt hnodup hkey_at
     let gen1 := core.num.U64.wrapping_add s.nd.generation 1#u64
-    let s2_pre : ArrayLink := { s with nd := { s.nd with own := t1, own_len := len1, generation := gen1 } }
+    let s2_pre : lm.State := { s with nd := { s.nd with own := t1, own_len := len1, generation := gen1 } }
     obtain ⟨d2, hd2, hd2_bound, _⟩ := next_due_spec s2_pre (by change len1.val ≤ 4; omega)
-    let s' : ArrayLink := { s2_pre with due := d2 }
+    let s' : lm.State := { s2_pre with due := d2 }
     refine ⟨s', { run := ?_,
                   frame := rfl,
                   own_len := by rw [ite_eq_left hex]; exact hlen1v',
@@ -347,14 +349,14 @@ theorem withdraw_own_pure (s : ArrayLink) (address : U128)
     rw [hat0, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hat_eq),
         ht_exec, Std.bind_ok, hlen1, Std.bind_ok, mem_own_mut, array_as_mut_eq, Std.bind_ok]
     simp only [uncurry_apply_pair, hsl1, Std.bind_ok, lift]
-    change (do let i2 ← discovery.Link.next_due Mem s2_pre; ok { s2_pre with due := i2 }) = ok s'
+    change (do let i2 ← discovery.Link.next_due lm.mem s2_pre; ok { s2_pre with due := i2 }) = ok s'
     rw [hd2, Std.bind_ok]
 
 /-- Spec for `discovery.Link.new_own` on an Ethernet link. -/
-theorem new_own_spec (s : ArrayLink) (hmed : s.medium = .Ethernet)
+theorem new_own_spec (s : lm.State) (hmed : s.medium = .Ethernet)
     (hnonces : LinkEffect.Nd.StreamOk s.nd.nonces) (address : U128) (anycast : Bool) :
     ∃ own s',
-      discovery.Link.new_own Mem s s.now address anycast = ok (own, s') ∧
+      discovery.Link.new_own lm.mem s s.now address anycast = ok (own, s') ∧
       if _root_.Link.Nd.Host.NeedsDad s.nd.dad_transmits.val anycast then
         ∃ (dl nonce : U64) (nonces' : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20),
           dl.val = activeAt s.now.val ∧
@@ -373,8 +375,8 @@ theorem new_own_spec (s : ArrayLink) (hmed : s.medium = .Ethernet)
   | true =>
     rw [hnd] at hb_eq; subst hb_eq
     obtain ⟨dl, hdl, hdlv, _⟩ := active_at_val s.now
-    obtain ⟨nonce, nonces', hdraw, hrun⟩ := LinkEffect.Nd.draw_nonce_spec Mem s.nd hnonces
-    let s_mid : ArrayLink := { s with nd := { s.nd with nonces := nonces' } }
+    obtain ⟨nonce, nonces', hdraw, hrun⟩ := LinkEffect.Nd.draw_nonce_spec lm.mem s.nd hnonces
+    let s_mid : lm.State := { s with nd := { s.nd with nonces := nonces' } }
     have hsch := schedule_spec s_mid dl
     have hs_mid_eq : { s with medium := Medium.Ethernet, nd := { s.nd with nonces := nonces' } } = s_mid := by
       cases s; simp at hmed; subst hmed; rfl
@@ -395,8 +397,8 @@ theorem new_own_spec (s : ArrayLink) (hmed : s.medium = .Ethernet)
 
 /-- On either medium, a run of `discovery.Link.new_own` that returned gives a row of the address, and leaves the
 rows held and the device MTU as they are. -/
-theorem new_own_rows_kept {s s' : ArrayLink} {now : U64} {address : U128} {anycast : Bool} {row : nd.Own}
-    (run : discovery.Link.new_own Mem s now address anycast = ok (row, s')) :
+theorem new_own_rows_kept {s s' : lm.State} {now : U64} {address : U128} {anycast : Bool} {row : nd.Own}
+    (run : discovery.Link.new_own lm.mem s now address anycast = ok (row, s')) :
     row.address = address ∧ s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧ s'.device_mtu = s.device_mtu := by
   unfold discovery.Link.new_own at run
   obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
@@ -407,7 +409,7 @@ theorem new_own_rows_kept {s s' : ArrayLink} {now : U64} {address : U128} {anyca
     obtain ⟨own, own_len⟩ := LinkEffect.Nd.draw_nonce_own nonce
     obtain ⟨_, schedule, run⟩ := Library.bind_ok_inv run
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    have keeps := LinkEffect.schedule_keeps_parts Mem schedule
+    have keeps := LinkEffect.schedule_keeps_parts lm.mem schedule
     exact ⟨rfl, Eq.trans (keeps .ndOwn (by decide)) own, Eq.trans (keeps .ndOwnLen (by decide)) own_len,
       keeps .deviceMtu (by decide)⟩
   · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
@@ -434,7 +436,7 @@ private theorem nodup_eraseDups {α : Type} [BEq α] [LawfulBEq α] (l : List α
 
 /-- Exact count of occupied IPv6 address slots in `s.nd.own`: live entries in
 `q.nd.own` plus distinct duplicate addresses in `q.dups`. -/
-theorem own_dups_count_eq {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem own_dups_count_eq {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) :
     q.nd.own.length + (q.dups.map Prod.fst).eraseDups.length = s.nd.own_len.val := by
   let l := s.nd.own.val.take s.nd.own_len.val

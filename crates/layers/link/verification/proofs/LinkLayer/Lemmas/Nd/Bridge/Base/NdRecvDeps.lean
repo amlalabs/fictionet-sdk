@@ -32,8 +32,10 @@ set_option autoImplicit false
 
 namespace LinkLayerNdBridge
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- Complete instantiation of all fields of `LinkLayerNdRecv.NdRecvDeps`. -/
-theorem ndRecvDeps (c : _root_.Link.Calls.Config) : LinkLayerNdRecv.NdRecvDeps c where
+theorem ndRecvDeps (c : _root_.Link.Calls.Config) : LinkLayerNdRecv.NdRecvDeps (lm := lm) c where
   owned_spec := LinkLayerNdCore.owned_spec
   own_place_spec := LinkLayerNdCore.own_place_spec
   listens_spec := LinkLayerNdCore.listens_spec

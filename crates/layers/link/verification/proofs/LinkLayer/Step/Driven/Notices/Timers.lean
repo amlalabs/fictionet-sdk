@@ -19,23 +19,25 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
-theorem dad_timer_kept {s s' : ArrayLink} {at_ : Usize} {own : nd.Own} (inside : at_ < s.nd.own_len)
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem dad_timer_kept {s s' : lm.State} {at_ : Usize} {own : nd.Own} (inside : at_ < s.nd.own_len)
     (read : s.nd.own.val[at_.val]? = some own) (tentative : own.state = .Tentative)
-    (run : discovery.Link.dad_timer Mem s s.now at_ = ok s') : CountKept s s' := by
+    (run : discovery.Link.dad_timer lm.mem s s.now at_ = ok s') : CountKept s s' := by
   have ready := (LinkLayerArp.dad_timer_step_kept run).ready
   cases (dad_timer_effect read).mp run with
   | waits => exact .refl _
   | ends _ owe =>
-    have queue := (owe_up_run Mem).mp owe
-    have owed := queue_up_keeps_parts Mem queue
+    have queue := (owe_up_run lm.mem).mp owe
+    have owed := queue_up_keeps_parts lm.mem queue
     have kept := LinkRecord.Keeps.trans (s := s) (cs₁ := [.ndOwn, .ndGeneration, .due]) (by frame_same [assignOwn]) owed
     have written : s'.nd.own.val = s.nd.own.val.set at_.val (assignedRow own) := by
       rw [owed.nd]
       exact Array.set_val_eq ..
     have longer : s'.owed_up_len.val ≤ s.owed_up_len.val + 1 := by
-      cases (queue_up_effect Mem _ _ _ _ _).mp queue with
+      cases (queue_up_effect lm.mem _ _ _ _ _).mp queue with
       | full => exact Nat.le_add_right _ _
-      | queued _ _ _ _ _ _ count => exact count.le
+      | queued _ _ _ _ _ count => exact count.le
     have left := noticesLeft_le kept.nd_routers kept.nd_cache kept.nd_router_next kept.nd_router_told longer
     have spent : lookupsSpent s' = lookupsSpent s := by unfold lookupsSpent; rw [kept.neighbours, kept.now]
     have tests : testsRunning s' + 1 = testsRunning s := by
@@ -81,7 +83,7 @@ theorem dad_timer_kept {s s' : ArrayLink} {at_ : Usize} {own : nd.Own} (inside :
         omega⟩
 
 /-- Without `router` on the list, only the entry of its address counts more: two, for its place. -/
-theorem router_gone_places {s s' : ArrayLink} {place : Nat} {router : nd.Router6}
+theorem router_gone_places {s s' : lm.State} {place : Nat} {router : nd.Router6}
     {routers : Std.Array nd.Router6 2#usize} (distinct : CacheNodup s) (held : router.address ≠ 0#u128)
     (list : s'.nd.routers = routers) (write : routers.val = s.nd.routers.val.set place nd.NO_ROUTER6)
     (retrans : s'.nd.retrans_ms = s.nd.retrans_ms)
@@ -129,16 +131,16 @@ theorem router_gone_places {s s' : ArrayLink} {place : Nat} {router : nd.Router6
     omega
   · exact (List.sum_le_sum fun row member => (other row fun is => found ⟨row, member, is⟩).le).trans (Nat.le_add_right _ _)
 
-theorem router_timer_kept {s s' : ArrayLink} {place : Nat} {router : nd.Router6}
-    {routers : Std.Array nd.Router6 2#usize} {n : ArrayNd}
+theorem router_timer_kept {s s' : lm.State} {place : Nat} {router : nd.Router6}
+    {routers : Std.Array nd.Router6 2#usize} {n : lm.NdState}
     (read : s.nd.routers.val[place]? = some router) (held : router.address ≠ 0#u128)
     (over : elapsed s.now router.since router.lifetime_ms = ok true)
     (write : routers.val = s.nd.routers.val.set place nd.NO_ROUTER6)
-    (drop : nd.Nd.drop_router Mem { s.nd with routers } router.address = ok n)
-    (run : discovery.Link.routers_changed Mem { s with nd := n } 1#u64 = ok s') : CountKept s s' := by
-  have dropped := drop_router_frame Mem drop
+    (drop : nd.Nd.drop_router lm.mem { s.nd with routers } router.address = ok n)
+    (run : discovery.Link.routers_changed lm.mem { s with nd := n } 1#u64 = ok s') : CountKept s s' := by
+  have dropped := drop_router_frame lm.mem drop
   have gone : LinkRecord.Keeps [.ndRouters, .ndDests] s { s with nd := n } := by frame_same [dropped]
-  have changed := routers_changed_keeps_parts Mem run
+  have changed := routers_changed_keeps_parts lm.mem run
   have kept := gone.trans changed
   have list : s'.nd.routers = routers := by rw [changed.nd_routers, dropped]
   refine .of fun counted => ?_
@@ -159,7 +161,7 @@ theorem router_timer_kept {s s' : ArrayLink} {place : Nat} {router : nd.Router6}
   omega
 
 /-- An entry kept with its timer started anew and no pending solicitation. -/
-theorem restart_kept {s s' : ArrayLink} {place : Nat} {row new : nd.Neighbour6} (w : RowWritten s s' place row new)
+theorem restart_kept {s s' : lm.State} {place : Nat} {row new : nd.Neighbour6} (w : RowWritten s s' place row new)
     (ready : LinkReady s → LinkReady s') (named : new.address = row.address)
     (entry : new.entry = row.entry) (failed : new.failed = row.failed)
     (since : new.since = s.now) (quiet : new.want_ns = .Nothing) : CountKept s s' := by
@@ -182,9 +184,9 @@ theorem restart_kept {s s' : ArrayLink} {place : Nat} {row new : nd.Neighbour6} 
   omega
 
 /-- Ending an unsendable solicitation leaves no more notices. -/
-theorem unsendable6_kept {s s' : ArrayLink} {place : Usize}
+theorem unsendable6_kept {s s' : lm.State} {place : Usize}
     (noZero : ∀ row, s.nd.cache.val[place.val]? = some row → row.address = 0#u128 → row.want_ns = .Nothing)
-    (run : discovery.Link.unsendable6 Mem s s.now place = ok s') : CountKept s s' := by
+    (run : discovery.Link.unsendable6 lm.mem s s.now place = ok s') : CountKept s s' := by
   obtain ⟨row, read, step⟩ := unsendable6_run run
   cases step with
   | stays | full => exact .refl s
@@ -203,7 +205,7 @@ theorem unsendable6_kept {s s' : ArrayLink} {place : Usize}
       simp only [readyParts, keptForget.nd_own, keptForget.nd_own_len, keptForget.nd_dad_transmits,
         keptForget.owed_start, keptForget.owed_len, keptForget.owed_up_start, keptForget.owed_up_len,
         keptForget.upward_notices, keptForget.nd_random, keptForget.nd_nonces,
-        keptForget.nd_retrans_ms])
+        keptForget.nd_retrans_ms, keptForget.neighbours, keptForget.owed_up, emptied, List.length_set, tablePlaces])
     have after : CacheCounted s' := countedTold.written w readyForget distinct fun h => absurd empty h
     refine ⟨fun _ => keptForget.now.trans keptGive.now, fun _ => after, fun _ => ?_⟩
     have notice := gave.due counted
@@ -233,7 +235,7 @@ theorem unsendable6_kept {s s' : ArrayLink} {place : Usize}
       have bound : (if true ∧ LooksUp row then 1 else 0) ≤ 1 := by split_ifs <;> omega
       omega
 
-theorem timer_step_kept {now : U64} {s s' : ArrayLink} (step : LinkLayerArp.TimerStep now s s') (clock : s.now = now) :
+theorem timer_step_kept {now : U64} {s s' : lm.State} (step : LinkLayerArp.TimerStep now s s') (clock : s.now = now) :
     CountKept s s' := by
   subst clock
   cases step with
@@ -254,9 +256,9 @@ theorem timer_step_kept {now : U64} {s s' : ArrayLink} (step : LinkLayerArp.Time
         rcases fail_resolution6_steps counted.distinct (by simpa using (List.getElem?_eq_some_iff.mp read).1) read rfl held fail with
           rfl | ⟨s1, s2, mid, deadline, queue, drop, marked, write, pass⟩
         · exact absurd zero (Option.some.inj (read'.symm.trans read) ▸ held)
-        · have sameNd : s2.nd = s.nd := (drop_owed_na_to_keeps_parts Mem drop).nd.trans (queue_up_keeps_parts Mem queue).nd
+        · have sameNd : s2.nd = s.nd := (drop_owed_na_to_keeps_parts lm.mem drop).nd.trans (queue_up_keeps_parts lm.mem queue).nd
           have cache : timed.nd.cache.val = s.nd.cache.val.set place.val (failedRow row deadline) := by
-            rw [(pass_router_keeps_parts Mem pass).nd_cache, write, sameNd]
+            rw [(pass_router_keeps_parts lm.mem pass).nd_cache, write, sameNd]
           rw [cache, List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1, Option.some.injEq] at read'
           rw [← read'] at zero
           exact absurd zero held
@@ -270,7 +272,7 @@ theorem timer_step_kept {now : U64} {s s' : ArrayLink} (step : LinkLayerArp.Time
   | router read held over write drop run => exact router_timer_kept read held over write drop run
   | due => exact .unread (by frame_same) (·.unread)
 
-theorem timers_kept {s s' : ArrayLink} (run : discovery.Link.timers Mem s s.now = ok s') : CountKept s s' := by
+theorem timers_kept {s s' : lm.State} (run : discovery.Link.timers lm.mem s s.now = ok s') : CountKept s s' := by
   refine .of fun counted => ?_
   have walk := LinkLayerArp.timers_walk run
   clear run
@@ -278,7 +280,7 @@ theorem timers_kept {s s' : ArrayLink} (run : discovery.Link.timers Mem s s.now 
   | refl => exact .refl s
   | tail _ step before => exact before.trans (timer_step_kept step (before.now counted))
 
-theorem arp_scan_kept {now : U64} {index : Nat} {s s' : ArrayLink} {failed : List U32}
+theorem arp_scan_kept {now : U64} {index : Nat} {s s' : lm.State} {failed : List U32}
     (scan : ArpFailureScan now index s s' failed) (clock : now.val ≤ s.now.val) : CountKept s s' := by
   induction scan with
   | done => exact .refl _
@@ -288,10 +290,12 @@ theorem arp_scan_kept {now : U64} {index : Nat} {s s' : ArrayLink} {failed : Lis
     refine .trans ?_ (rest (by rw [kept.now]; exact clock))
     refine ⟨fun _ => kept.now, fun counted => counted.carry ?_ (by rw [kept.nd]; exact counted.next) (by rw [kept.nd])
       (by rw [kept.nd]) (by rw [kept.nd]; exact counted.ownNonzero), fun _ => ?_⟩
-    · have room := step.room
-      have longer := step.length
-      rw [step.fields]
-      exact { counted.ready with owed_up_len := by change updated.owed_up_len.val ≤ 32; omega }
+    · have rest : LinkReady { updated with owed_up_len := s.owed_up_len } := counted.ready.unread (by
+        simp only [readyParts, kept.nd, kept.owed_start, kept.owed_len, kept.owed_up_start, kept.upward_notices, tablePlaces,
+          step.places, step.neighbours, List.length_set])
+      exact { rest with
+        owed_up_len := by rw [step.length, step.places]; exact step.room
+        enough_places := rest.enough_places.same rfl }
     · have due := noticesDue_beside (kept.mono (cs₂ := beside)) (by unfold noSource; rw [kept.nd])
       have left := noticesLeft_le (by rw [kept.nd]) (by rw [kept.nd]) (by rw [kept.nd]) (by rw [kept.nd]) step.length.le
       have tests : testsRunning updated = testsRunning s := by unfold testsRunning; rw [kept.nd]

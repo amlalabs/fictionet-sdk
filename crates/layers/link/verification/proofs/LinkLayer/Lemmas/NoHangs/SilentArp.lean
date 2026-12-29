@@ -19,15 +19,17 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The ARP replies in the ring of frames owed. -/
-def arpOwedCount (s : ArrayLink) : Nat :=
+def arpOwedCount (s : lm.State) : Nat :=
   (owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)).length
 
-theorem arpOwedCount_eq {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem arpOwedCount_eq {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) : arpOwedCount s = q.arp.owed.length :=
   inv.owed_arp_rel.length_eq
 
-theorem arpOwedCount_congr {s s' : ArrayLink} (owed : s'.owed = s.owed)
+theorem arpOwedCount_congr {s s' : lm.State} (owed : s'.owed = s.owed)
     (start : s'.owed_start = s.owed_start) (len : s'.owed_len = s.owed_len) :
     arpOwedCount s' = arpOwedCount s := by
   unfold arpOwedCount; rw [owed, start, len]
@@ -47,7 +49,7 @@ theorem countP_add_arps (p : Owed → Bool) (ha : ∀ a, p (.Arp a) = false)
       omega
 
 /-- **The ND messages and the ARP replies owed make up the ring.** -/
-theorem knownNd_add_arps (s : ArrayLink) : knownNdCount s + arpOwedCount s = s.owed_len.val := by
+theorem knownNd_add_arps (s : lm.State) : knownNdCount s + arpOwedCount s = s.owed_len.val := by
   have h := countP_add_arps (fun | .Arp _ => false | .Nd _ => true) (fun _ => rfl) (fun _ => rfl)
     (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)
   have len : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).length = s.owed_len.val := by
@@ -278,18 +280,18 @@ theorem runs_arp_owed {c : _root_.Link.Calls.Config} {at' : Nat} {q : _root_.Lin
   (runs_arp_record runs sil).1
 
 /-- **The timers keep the ARP replies owed.** -/
-theorem timers_arp_count {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem timers_arp_count {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (htm : discovery.Link.timers Mem s s.now = ok s') : arpOwedCount s' = arpOwedCount s := by
+    (htm : discovery.Link.timers lm.mem s s.now = ok s') : arpOwedCount s' = arpOwedCount s := by
   obtain ⟨s2, es, q2, post⟩ := LinkLayerNdCore.timers_spec inv
   rw [post.run, ok.injEq] at htm
   subst htm
   rw [arpOwedCount_eq post.inv, arpOwedCount_eq inv, runs_arp_owed post.runs (silent_of_quiet post.silent)]
 
 /-- **The prune keeps the ARP replies owed.** -/
-theorem prune_arp_count {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem prune_arp_count {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (hpr : discovery.Link.prune_owed Mem s s.now = ok s') : arpOwedCount s' = arpOwedCount s := by
+    (hpr : discovery.Link.prune_owed lm.mem s s.now = ok s') : arpOwedCount s' = arpOwedCount s := by
   obtain ⟨s2, es, q2, post⟩ := LinkLayerNdCore.prune_owed_spec inv
   rw [post.run, ok.injEq] at hpr
   subst hpr

@@ -23,6 +23,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdRecv
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 theorem bind_ok_pair {α β γ : Type _} (a : α) (b : β) (f : α → β → Result γ) :
     (do let (x, y) ← ok (a, b); f x y) = f a b := by
   simp [Std.bind_ok]
@@ -110,13 +112,13 @@ def readActions (a : nd.Actions) : List _root_.Link.Nd.Host.Action :=
 
 /-- DAD and router timers are in the future. The live cache timer may be due
 when an exhausted incomplete entry is waiting for space in the upward queue. -/
-def TimersQuiescent (s : ArrayLink) : Prop :=
+def TimersQuiescent (s : lm.State) : Prop :=
   (∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.state = .Tentative →
     o.dad.sent.val = 1 → s.now.val < o.last.val + s.nd.retrans_ms.val) ∧
   (∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = false → n.want_ns = .Nothing →
     (n.entry.reach = .Reachable → s.now.val < n.since.val + s.nd.reachable_ms.val) ∧
     (n.entry.reach = .Delay → s.now.val < n.since.val + 5000) ∧
-    ((n.entry.reach = .Incomplete ∧ (n.sent.val < 3 ∨ s.owed_up_len.val < 32) ∨
+    ((n.entry.reach = .Incomplete ∧ (n.sent.val < 3 ∨ s.owed_up_len.val < s.owed_up.val.length) ∨
         n.entry.reach = .Probe) →
       s.now.val < n.since.val + s.nd.retrans_ms.val)) ∧
   (∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val)
@@ -124,7 +126,7 @@ def TimersQuiescent (s : ArrayLink) : Prop :=
 /-- No queued anycast Neighbor Advertisement in `s.owed` has exceeded its
 `MAX_ANYCAST_DELAY_TIME` window at `s.now`, unless the layer below answered
 "later" at the time before (that moved its deadline to `s.now`). -/
-def NoExpiredAnycast (s : ArrayLink) : Prop :=
+def NoExpiredAnycast (s : lm.State) : Prop :=
   ∀ out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8),
     ∀ t : U64, out.anycast_at = .At t →
       s.now.val < t.val + 1001 ∨ LinkEffect.deferredBefore s s.now = true
@@ -136,7 +138,7 @@ def NaFresh (n : _root_.Link.Calls.NdState) (t : Nat) : Prop :=
     t ≤ sol.received + 1000 ∨
       n.Moved t (sol.received + _root_.Link.Nd.Host.maxAnycastDelayTime) (fun _ => True)
 
-theorem timersQuiescent_of_lt_due {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem timersQuiescent_of_lt_due {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hlt : s.now.val < s.due.val) :
     TimersQuiescent s := by
   refine ⟨?_, ?_, ?_⟩
@@ -535,7 +537,7 @@ theorem receives_accept_redirect {useNonce : Bool} {c : _root_.Link.Calls.Config
 
 /-! ### `StateInv` helpers for `own_place`, `found_duplicate`, and step lifting -/
 
-theorem own_take_getElem_of_lt {s : ArrayLink} {i : Nat} (hi : i < s.nd.own_len.val)
+theorem own_take_getElem_of_lt {s : lm.State} {i : Nat} (hi : i < s.nd.own_len.val)
     (hlen : s.nd.own_len.val ≤ 4) :
     ∃ o, s.nd.own.val[i]? = some o ∧ o ∈ s.nd.own.val.take s.nd.own_len.val := by
   have hlen4 : s.nd.own.val.length = 4 := s.nd.own.property
@@ -546,7 +548,7 @@ theorem own_take_getElem_of_lt {s : ArrayLink} {i : Nat} (hi : i < s.nd.own_len.
   have hmem := List.getElem_mem htake_lt
   simpa [List.getElem_take] using hmem
 
-theorem own_nodup_unique {s : ArrayLink} (hnodup : ((s.nd.own.val.take s.nd.own_len.val).map nd.Own.address).Nodup)
+theorem own_nodup_unique {s : lm.State} (hnodup : ((s.nd.own.val.take s.nd.own_len.val).map nd.Own.address).Nodup)
     (hlen : s.nd.own_len.val ≤ 4) {i j : Nat} (hi : i < s.nd.own_len.val) (hj : j < s.nd.own_len.val)
     {o1 o2 : nd.Own} (h1 : s.nd.own.val[i]? = some o1) (h2 : s.nd.own.val[j]? = some o2)
     (heq : o1.address = o2.address) : i = j := by
@@ -569,7 +571,7 @@ theorem own_nodup_unique {s : ArrayLink} (hnodup : ((s.nd.own.val.take s.nd.own_
   · exact hpair i j hlt_map1 hlt_map2 hlt (hm1.trans (heq.trans hm2.symm))
   · exact hpair j i hlt_map2 hlt_map1 hgt (hm2.trans (heq.symm.trans hm1.symm))
 
-theorem own_mem_iff_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem own_mem_iff_of_stateInv {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (addr : U128) :
     (q.nd.test (ip6Of addr) = none ∧ q.nd.assigned (ip6Of addr) = false ↔
       ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.address = addr → o.state = .Duplicate) ∧
@@ -691,7 +693,7 @@ theorem own_mem_iff_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
     exact ⟨htest_none (fun i hi o hg ha h => by rw [hdup i hi o hg ha] at h; cases h),
            hass_false (fun i hi o hg ha h => by rw [hdup i hi o hg ha] at h; cases h)⟩
 
-theorem missed_of_dropped_mem {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem missed_of_dropped_mem {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     {dropped live : List _root_.Link.Calls.Solicited}
     (hperm : q.nd.owedNa.Perm (dropped ++ live))

@@ -11,13 +11,15 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {c : _root_.Link.Calls.Config} {s : ArrayLink} {now now1 : U64} {q1 : _root_.Link.Calls.State}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c : _root_.Link.Calls.Config} {s : lm.State} {now now1 : U64} {q1 : _root_.Link.Calls.State}
 
 /-- `call` at `now` answers `x`: its events `es` after the clock moved to `now1`. -/
-structure CallRun (c : _root_.Link.Calls.Config) (s : ArrayLink) (now now1 : U64) (q1 : _root_.Link.Calls.State)
-    (call : fictionet_interface_packets.LinkCall) (x : fictionet_interface_packets.LinkAnswer) (s' : ArrayLink)
+structure CallRun (c : _root_.Link.Calls.Config) (s : lm.State) (now now1 : U64) (q1 : _root_.Link.Calls.State)
+    (call : fictionet_interface_packets.LinkCall) (x : fictionet_interface_packets.LinkAnswer) (s' : lm.State)
     (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : fictionet_layer_link.Link.call Mem s now call = ok (x, s')
+  run : fictionet_layer_link.Link.call lm.mem s now call = ok (x, s')
   runs : Machines.Rfc.Runs (fun x => x = q1) (_root_.Link.Calls.Step c) es q'
   below_nil : es.flatMap (_root_.Link.Calls.rfc c).below = []
   above_eq : es.flatMap (_root_.Link.Calls.rfc c).above = [readLinkCall call]
@@ -30,8 +32,8 @@ structure CallRun (c : _root_.Link.Calls.Config) (s : ArrayLink) (now now1 : U64
 
 /-- One untimed event that answers `call`. -/
 private theorem callRun_of_step {call : fictionet_interface_packets.LinkCall}
-    {x : fictionet_interface_packets.LinkAnswer} {s' : ArrayLink} {e : _root_.Link.Calls.Ev}
-    {q' : _root_.Link.Calls.State} (run : fictionet_layer_link.Link.call Mem s now call = ok (x, s'))
+    {x : fictionet_interface_packets.LinkAnswer} {s' : lm.State} {e : _root_.Link.Calls.Ev}
+    {q' : _root_.Link.Calls.State} (run : fictionet_layer_link.Link.call lm.mem s now call = ok (x, s'))
     (step : _root_.Link.Calls.Step c q1 e q') (below : (_root_.Link.Calls.rfc c).below e = [])
     (above : (_root_.Link.Calls.rfc c).above e = [readLinkCall call])
     (up : (_root_.Link.Calls.rfc c).up e = [readLinkAnswer x]) (down : (_root_.Link.Calls.rfc c).down e = [])
@@ -49,11 +51,11 @@ private theorem callRun_of_step {call : fictionet_interface_packets.LinkCall}
   solicit_at := solicit
   clean := clean
 
-theorem call_run (deps : TopDeps c) (advanced : now1 = if callNow now > s.now then callNow now else s.now)
+theorem call_run (deps : TopDeps (lm := lm) c) (advanced : now1 = if callNow now > s.now then callNow now else s.now)
     (inv : StateInv c { s with now := now1 } q1) (solicit : SolicitAtInv s)
     (call : fictionet_interface_packets.LinkCall) : ∃ x s' es q', CallRun c s now now1 q1 call x s' es q' := by
   have solicit1 : SolicitAtInv { s with now := now1 } := solicitAtInv_tick solicit now1
-  have moved : fictionet_layer_link.Link.advance Mem s now = ok { s with now := now1 } := by
+  have moved : fictionet_layer_link.Link.advance lm.mem s now = ok { s with now := now1 } := by
     rw [advanced]; exact LinkLayerState.advance_spec s now
   cases call with
   | Address4 rq =>
@@ -91,25 +93,25 @@ theorem call_run (deps : TopDeps c) (advanced : now1 = if callNow now > s.now th
       ⟨⟨_, LinkLayerNdCore.selectedRouter_default inv, same⟩, rfl⟩ rfl rfl rfl rfl rfl inv solicit1 id⟩
 
 /-- A `want` for an IPv4 next hop is a lookup at the call's time. -/
-theorem want_v4 {rq : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 4#usize} {s' : ArrayLink}
+theorem want_v4 {rq : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 4#usize} {s' : lm.State}
     (medium : s.medium = .Ethernet) (advanced : now1 = if callNow now > s.now then callNow now else s.now)
     (v4 : rq.next_hop = .V4 hop)
-    (run : Link.resolve4 Mem { s with now := now1 } now1 (core.num.U32.from_be_bytes hop) = ok s') :
-    linkLayer.want s now rq = ok s' := by
-  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem s now rq = _
+    (run : Link.resolve4 lm.mem { s with now := now1 } now1 (core.num.U32.from_be_bytes hop) = ok s') :
+    lm.layer.want s now rq = ok s' := by
+  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want lm.mem s now rq = _
   rw [fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want, medium]
   simp only [Std.bind_ok, LinkLayerState.advance_spec, v4, lift, ← advanced, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-  rwa [show ({ s with medium := .Ethernet, now := now1 } : ArrayLink) = { s with now := now1 } by rw [← medium]]
+  rwa [show ({ s with medium := .Ethernet, now := now1 } : lm.State) = { s with now := now1 } by rw [← medium]]
 
 /-- The same for an IPv6 next hop. -/
-theorem want_v6 {rq : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 16#usize} {s' : ArrayLink}
+theorem want_v6 {rq : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 16#usize} {s' : lm.State}
     (medium : s.medium = .Ethernet) (advanced : now1 = if callNow now > s.now then callNow now else s.now)
     (v6 : rq.next_hop = .V6 hop)
-    (run : discovery.Link.resolve6 Mem { s with now := now1 } now1 (core.num.U128.from_be_bytes hop) = ok s') :
-    linkLayer.want s now rq = ok s' := by
-  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem s now rq = _
+    (run : discovery.Link.resolve6 lm.mem { s with now := now1 } now1 (core.num.U128.from_be_bytes hop) = ok s') :
+    lm.layer.want s now rq = ok s' := by
+  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want lm.mem s now rq = _
   rw [fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want, medium]
   simp only [Std.bind_ok, LinkLayerState.advance_spec, v6, lift, ← advanced, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-  rwa [show ({ s with medium := .Ethernet, now := now1 } : ArrayLink) = { s with now := now1 } by rw [← medium]]
+  rwa [show ({ s with medium := .Ethernet, now := now1 } : lm.State) = { s with now := now1 } by rw [← medium]]
 
 end LinkLayerTop

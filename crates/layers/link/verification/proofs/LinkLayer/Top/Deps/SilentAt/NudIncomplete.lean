@@ -1,4 +1,4 @@
-import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Deps.Clock
 
 /-! # `silentAt_step_preserves_not_overdue`: RetransTimeout on an INCOMPLETE entry -/
 

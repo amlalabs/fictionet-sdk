@@ -19,6 +19,8 @@ open PartFrame
 
 namespace LinkStateFrame
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- One field of `StateInv` in this group. -/
 inductive ArpFld where
   | clockEq | addrs4Len | addrs4Nodup | addrs4Perm | nbNodup | nbUnfailed | nbResolvedInTable
@@ -87,14 +89,14 @@ def ArpFld.Touched (f : ArpFld) (changed : List Part) (specChanged : List SpecPa
   touched f.reads f.specReads changed specChanged
 
 /-- Each field's exact statement in `StateInv`. -/
-def ArpFld.holds (f : ArpFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
+def ArpFld.holds (f : ArpFld) (_c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) : Prop :=
   match f with
   | .clockEq => q.arp.clock = s.now.val
   | .addrs4Len => s.addresses_len.val ≤ 4
   | .addrs4Nodup => (s.addresses.val.take s.addresses_len.val).Nodup
   | .addrs4Perm => q.addrs4.Perm
         ((s.addresses.val.take s.addresses_len.val).map (fun a => (0x0800, bytes4 a)))
-  | .nbNodup => ∀ i j, i < 8 → j < 8 → i ≠ j →
+  | .nbNodup => ∀ i j, i < s.neighbours.val.length → j < s.neighbours.val.length → i ≠ j →
         ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
           n1.kept ≠ .Empty → n2.kept ≠ .Empty → n1.address ≠ n2.address
   | .nbUnfailed => ∀ n ∈ s.neighbours.val, n.kept ≠ .Empty →
@@ -128,8 +130,8 @@ def ArpFld.holds (f : ArpFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q
   | .nbArpCooldown => ∀ (address : U32) (expiry : Nat), s.now.val < expiry →
         ((bytes4 address, expiry) ∈ q.failed4 ↔
           ∃ row ∈ s.neighbours.val, row.failed.address = address ∧ row.failed.until.val = expiry)
-  | .nbUsedBound => s.neighbours_used.val ≤ 8 ∧
-        ∀ j, s.neighbours_used.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
+  | .nbUsedBound => s.neighbours_used.val ≤ s.neighbours.val.length ∧
+        ∀ j, s.neighbours_used.val ≤ j → j < s.neighbours.val.length → ∀ n, s.neighbours.val[j]? = some n →
           n.kept = .Empty ∧ n.failed.until = 0#u64
   | .nbHintValid => s.neighbour_hint.until ≠ 0#u64 →
         s.neighbour_hint.at.val < s.neighbours_used.val ∧
@@ -138,7 +140,7 @@ def ArpFld.holds (f : ArpFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q
           n.link = s.neighbour_hint.link ∧ n.until = s.neighbour_hint.until
 
 /-- Every field of this group holds of a state satisfying `StateInv`. -/
-theorem ArpFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem ArpFld.ofInv {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (h : StateInv c s q) :
     ∀ f : ArpFld, f.holds c s q := by
   intro f
@@ -169,7 +171,7 @@ theorem ArpFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | nbHintValid => exact h.nb_hint_valid
 
 /-- A field holds after a step that keeps every part it reads. -/
-theorem ArpFld.frame (f : ArpFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem ArpFld.frame (f : ArpFld) {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q q' : _root_.Link.Calls.State}
     (ha : LinkAgree f.reads s s') (hq : SpecAgree f.specReads q q')
     (h : f.holds c s q) : f.holds c s' q' := by

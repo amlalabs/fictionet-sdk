@@ -9,6 +9,8 @@ open fictionet_layer_link LinkMarkFree LinkLayerState
 set_option autoImplicit false
 
 namespace LinkReceiveLimit
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 /-- `Link.unblocked` with the receive limit zero in what it returns. -/
 def unblockedN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) : Result (Link M A N O N6 R6 D6 Ow OU) :=
   Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unblocked mem self >>= fun r => ok (withLimit 0#usize r)
@@ -25,11 +27,11 @@ theorem unblocked_kept {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A 
     (by intros; rfl) (by intros; rfl) (by rintro ⟨⟩ limit; exact unblocked_limit ..)
 
 /-- `unblocked` on the comparison Link leaves the same Link. -/
-theorem unboundedReceive_unblocked {before after : ArrayLink}
-    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unblocked Mem before  = ok after) :
-    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unblocked Mem (unboundedReceive before)  =
+theorem unboundedReceive_unblocked {before after : lm.State}
+    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unblocked lm.mem before  = ok after) :
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unblocked lm.mem (unboundedReceive before)  =
       ok (unboundedReceive after) ∧ after.receive_limit = before.receive_limit := by
-  obtain ⟨same, kept⟩ := unblocked_kept Mem  run
+  obtain ⟨same, kept⟩ := unblocked_kept lm.mem  run
   exact ⟨same core.num.Usize.MAX, (congrArg (fun p => p.receive_limit) kept).symm⟩
 
 end LinkReceiveLimit

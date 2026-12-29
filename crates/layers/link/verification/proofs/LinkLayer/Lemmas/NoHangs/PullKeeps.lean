@@ -15,8 +15,10 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- A link already at the clock of a call keeps it. -/
-theorem advancedLink_self {s : ArrayLink} {now : U64} (le : min now.val (U64.max - 1) ≤ s.now.val) :
+theorem advancedLink_self {s : lm.State} {now : U64} (le : min now.val (U64.max - 1) ≤ s.now.val) :
     LinkEffect.advancedLink s now = s := by
   unfold LinkEffect.advancedLink LinkEffect.advancedNow
   have h : ¬ (Machines.callNow now > s.now) := Machines.not_callNow_gt le
@@ -24,18 +26,18 @@ theorem advancedLink_self {s : ArrayLink} {now : U64} (le : min now.val (U64.max
 
 /-- **A pull that finds nothing keeps the clock and the deferral mark** and
 leaves nothing owed up. -/
-theorem pull_nothing_keeps {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem pull_nothing_keeps {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} {now : U64}
     (inv : StateInv c s q) (le : min now.val (U64.max - 1) ≤ s.now.val)
-    (run : linkTakes.pull s now = ok (.Nothing, s')) :
+    (run : lm.takes.pull s now = ok (.Nothing, s')) :
     s'.deferred = s.deferred ∧ s'.now = s.now ∧ s'.owed_up_len = 0#usize := by
-  rcases LinkEffect.pull_nothing_read Mem s now run with ⟨up, -, e⟩ | owed
+  rcases LinkEffect.pull_nothing_read lm.mem s now run with ⟨up, -, e⟩ | owed
   · subst e
     exact ⟨rfl, rfl, up⟩
-  · obtain ⟨s2, h2, h3, up⟩ := LinkEffect.pull_owed_nothing Mem s now owed
+  · obtain ⟨s2, h2, h3, up⟩ := LinkEffect.pull_owed_nothing lm.mem s now owed
     rw [advancedLink_self le] at h2 h3
     obtain ⟨d2, n2, start2, cap2⟩ : s2.deferred = s.deferred ∧ s2.now = s.now ∧
-        s2.owed_up_start.val < 32 ∧ s2.owed_up_len.val ≤ 32 := by
+        s2.owed_up_start.val < s2.owed_up.val.length ∧ s2.owed_up_len.val ≤ s2.owed_up.val.length := by
       split_ifs at h2 with hge
       · obtain ⟨t, es, q', post⟩ := LinkLayerNdCore.timers_spec inv
         have e := post.run.symm.trans h2

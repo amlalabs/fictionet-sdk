@@ -17,7 +17,9 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
-theorem knownNd_of_core {s1 s2 : ArrayLink} (core : coreWakeRank s1 = coreWakeRank s2)
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem knownNd_of_core {s1 s2 : lm.State} (core : coreWakeRank s1 = coreWakeRank s2)
     (h1 : s1.nd.own = s2.nd.own) (h2 : s1.nd.own_len = s2.nd.own_len)
     (h3 : s1.nd.cache = s2.nd.cache) (h4 : s1.nd.routers = s2.nd.routers)
     (h7 : s1.nd.solicit_at = s2.nd.solicit_at) :
@@ -28,7 +30,7 @@ theorem knownNd_of_core {s1 s2 : ArrayLink} (core : coreWakeRank s1 = coreWakeRa
 
 /-- `wakeRank` is the core, the ND flag and two terms a step that keeps the
 clock, the ARP deadline, the addresses and the ARP rows keeps. -/
-theorem wakeRank_eq_of_core {s s' : ArrayLink} (core : coreWakeRank s' = coreWakeRank s)
+theorem wakeRank_eq_of_core {s s' : lm.State} (core : coreWakeRank s' = coreWakeRank s)
     (due : dueFlag s' = dueFlag s) (now : s'.now = s.now) (arp : s'.arp_due = s.arp_due)
     (addr : s'.addresses_len = s.addresses_len) (nb : s'.neighbours = s.neighbours) :
     wakeRank s' = wakeRank s := by
@@ -42,10 +44,10 @@ theorem wakeRank_eq_of_core {s s' : ArrayLink} (core : coreWakeRank s' = coreWak
 
 /-- **Timers that keep the rank found the ND deadline exact and keep the
 next deadline and the ND messages owed.** -/
-theorem timers_same {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem timers_same {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State}
     (inv : StateInv c s q)
-    (htm : discovery.Link.timers Mem s s.now = ok s') (eq : nhRank s ≤ nhRank s') :
+    (htm : discovery.Link.timers lm.mem s s.now = ok s') (eq : nhRank s ≤ nhRank s') :
     dueFlag s = 0 ∧ pureNextDue s' = pureNextDue s ∧ knownNdCount s' = knownNdCount s := by
   have post := timers_rank_post inv htm
   obtain ⟨core, unres, arp, due0, -⟩ := timers_rank inv htm
@@ -61,9 +63,9 @@ theorem timers_same {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
 
 /-- **A prune that keeps the rank keeps the next deadline and the ND
 messages owed.** -/
-theorem prune_same {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem prune_same {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) (hpr : discovery.Link.prune_owed Mem s s.now = ok s')
+    (inv : StateInv c s q) (hpr : discovery.Link.prune_owed lm.mem s s.now = ok s')
     (eq : nhRank s ≤ nhRank s') :
     pureNextDue s' = pureNextDue s ∧ knownNdCount s' = knownNdCount s := by
   have post := prune_owed_rank_post inv hpr

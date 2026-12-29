@@ -19,12 +19,14 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- At most `n` notices are left to hand up at `now`, and what the count rests on holds. -/
-def NoticesLeft (now : U64) (n : Nat) (s : ArrayLink) : Prop := Counted now n s
+def NoticesLeft (now : U64) (n : Nat) (s : lm.State) : Prop := Counted now n s
 
 namespace NoticesLeft
 
-variable {c : _root_.Link.Calls.Config} {s t : ArrayLink} {q : _root_.Link.Calls.State} {config : memory.Config} {defers : Prop}
+variable {c : _root_.Link.Calls.Config} {s t : lm.State} {q : _root_.Link.Calls.State} {config : memory.Config} {defers : Prop}
 
 /-- Of an Ethernet link. The count reads only the ND state of the related link. -/
 theorem of_ethernet (called : LinkCalled config defers s) (inv : StateInv c t q) (nd : s.nd = t.nd) (now : U64) :
@@ -52,21 +54,21 @@ theorem of_bare {ahead : Prop} (called : LinkCalled config defers s) (inv : Link
     ownNonzero := fun i hi o ho => (inv.own_assigned i (nd ▸ hi) o (nd ▸ ho)).nonzero
     reachable := nd ▸ inv.s_reachable_pos }
 
-variable {now : U64} {n : Nat} {a b : ArrayLink} {out out' : Slice U8}
+variable {now : U64} {n : Nat} {a b : lm.State} {out out' : Slice U8}
 
 theorem most (old : NoticesLeft now n a) : pullsLeft now a ≤ n := old.left
 
 theorem retrans_pos (old : NoticesLeft now n a) : 0 < a.nd.retrans_ms.val := old.cache.ready.retrans
 
 /-- A pull that hands nothing up finds no notice held, and leaves none. -/
-theorem pull_nothing (old : NoticesLeft now n a) (ran : linkTakes.pull a now = ok (.Nothing, b)) :
+theorem pull_nothing (old : NoticesLeft now n a) (ran : lm.takes.pull a now = ok (.Nothing, b)) :
     a.owed_up_len = 0#usize ∧ b.owed_up_len = 0#usize := by
-  rcases pull_nothing_read Mem a now ran with ⟨empty, _, rfl⟩ | owed
+  rcases pull_nothing_read lm.mem a now ran with ⟨empty, _, rfl⟩ | owed
   · exact ⟨empty, empty⟩
-  cases (pull_owed_effect Mem _ _ _ _).mp owed with
+  cases (pull_owed_effect lm.mem _ _ _ _).mp owed with
   | @nothing timed _ passes empty =>
-    have K := countKeeper now n
-    have ready := (K.timed (K.start old (advance_eq Mem a now)) passes.timers).holds.cache.ready
+    have K := countKeeper (lm := lm) now n
+    have ready := (K.timed (K.start old (advance_eq lm.mem a now)) passes.timers).holds.cache.ready
     have first : a.owed_up_len.val ≤ timed.owed_up_len.val := by
       have timers := passes.timers
       split at timers
@@ -84,15 +86,15 @@ theorem pull_nothing (old : NoticesLeft now n a) (ran : linkTakes.pull a now = o
     exact ((first.trans second).trans_eq (by rw [empty]; rfl))
 
 /-- A pull that hands a notice up leaves fewer. -/
-theorem pull_up {x} (old : NoticesLeft now n a) (ran : linkTakes.pull a now = ok (.Up x, b)) :
+theorem pull_up {x} (old : NoticesLeft now n a) (ran : lm.takes.pull a now = ok (.Up x, b)) :
     ∃ fewer < n, NoticesLeft now fewer b :=
   have ⟨cache, fewer⟩ := old.cache.pull_lowers ran
   ⟨_, fewer.trans_le old.left, cache, le_rfl⟩
 
-theorem advance (old : NoticesLeft now n a) (ran : Link.advance Mem a now = ok b) : NoticesLeft now n b :=
+theorem advance (old : NoticesLeft now n a) (ran : Link.advance lm.mem a now = ok b) : NoticesLeft now n b :=
   ((countKeeper now n).start old ran).holds
 
-theorem pull {answer} (old : NoticesLeft now n a) (ran : linkTakes.pull a now = ok (answer, b)) :
+theorem pull {answer} (old : NoticesLeft now n a) (ran : lm.takes.pull a now = ok (answer, b)) :
     NoticesLeft now n b := by
   cases answer with
   | Up _ =>
@@ -100,41 +102,41 @@ theorem pull {answer} (old : NoticesLeft now n a) (ran : linkTakes.pull a now = 
     exact ⟨cache, left.trans fewer.le⟩
   | Taken => exact absurd ran (pull_ne_taken a now b)
   | Nothing =>
-    rcases pull_nothing_read Mem a now ran with ⟨_, _, rfl⟩ | owed
+    rcases pull_nothing_read lm.mem a now ran with ⟨_, _, rfl⟩ | owed
     · exact old
-    · cases (pull_owed_effect Mem _ _ _ _).mp owed with
+    · cases (pull_owed_effect lm.mem _ _ _ _).mp owed with
       | nothing passes _ => exact (swept_advanced (countKeeper now n) old passes).holds
 
-theorem prepare {answer} (old : NoticesLeft now n a) (ran : linkLayer.prepare a now = ok (answer, b)) :
+theorem prepare {answer} (old : NoticesLeft now n a) (ran : lm.layer.prepare a now = ok (answer, b)) :
     NoticesLeft now n b :=
   prepare_preserves (countKeeper now n) old ran
 
-theorem emit (old : NoticesLeft now n a) (ran : linkLayer.emit a now out = ok (b, out')) : NoticesLeft now n b :=
+theorem emit (old : NoticesLeft now n a) (ran : lm.layer.emit a now out = ok (b, out')) : NoticesLeft now n b :=
   emit_preserves (countKeeper now n) old ran
 
-theorem want {request} (old : NoticesLeft now n a) (ran : linkLayer.want a now request = ok b) : NoticesLeft now n b :=
+theorem want {request} (old : NoticesLeft now n a) (ran : lm.layer.want a now request = ok b) : NoticesLeft now n b :=
   want_preserves (countKeeper now n) old ran
 
 theorem want_retry {request answer} (old : NoticesLeft now n a)
-    (ran : linkLayer.want_retry a now request = ok (answer, b)) :
+    (ran : lm.layer.want_retry a now request = ok (answer, b)) :
     NoticesLeft now n b :=
-  old.want (want_of_want_retry Mem ran)
+  old.want (want_of_want_retry lm.mem ran)
 
-theorem header {request answer} (old : NoticesLeft now n a) (ran : linkLayer.header a request = ok (answer, b)) :
+theorem header {request answer} (old : NoticesLeft now n a) (ran : lm.layer.header a request = ok (answer, b)) :
     NoticesLeft now n b := by
-  rw [header_frame Mem ran]
+  rw [header_frame lm.mem ran]
   exact old.unread (by frame_same) (by frame_same [advancedLink]) (old.cache.ready.unread rfl)
 
-theorem send_to {request answer} (old : NoticesLeft now n a) (ran : Link.send_to Mem a request = ok (answer, b)) :
+theorem send_to {request answer} (old : NoticesLeft now n a) (ran : Link.send_to lm.mem a request = ok (answer, b)) :
     NoticesLeft now n b :=
-  old.header (header_of_send_to Mem _ _ _ _ ran).choose_spec
+  old.header (header_of_send_to lm.mem _ _ _ _ ran).choose_spec
 
-theorem wrap {request} (old : NoticesLeft now n a) (ran : linkLayer.wrap a now request out = ok (b, out')) :
+theorem wrap {request} (old : NoticesLeft now n a) (ran : lm.layer.wrap a now request out = ok (b, out')) :
     NoticesLeft now n b :=
   wrap_preserves (countKeeper now n) old ran
 
 theorem wrap_resolved {request mac} (old : NoticesLeft now n a)
-    (ran : Link.wrap_resolved Mem a now request mac out = ok (b, out')) : NoticesLeft now n b :=
+    (ran : Link.wrap_resolved lm.mem a now request mac out = ok (b, out')) : NoticesLeft now n b :=
   wrap_resolved_preserves (countKeeper now n) old ran
 
 end NoticesLeft

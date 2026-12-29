@@ -11,16 +11,18 @@ set_option autoImplicit false
 
 namespace LinkLayerNdRecv
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-! ## Section 3: `owe_nd_spec`, `advertised_spec`, and `redirected_spec` -/
 
 /-- `discovery.Link.owe_nd` queues an NA `out` matching `sol` when `s.owed_len < 8`. -/
-theorem owe_nd_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
-    {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+theorem owe_nd_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps (lm := lm) c)
+    {s : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (out : ndwire.NdOut) (sol : _root_.Link.Calls.Solicited)
     (hlen : s.owed_len.val < 8)
     (hrel : NdNaRel c q s.address out sol)
     (hfresh : ∀ t0 : U64, out.anycast_at = .At t0 → s.now.val ≤ t0.val) :
-    ∃ s', discovery.Link.owe_nd Mem s out = ok (true, s') ∧
+    ∃ s', discovery.Link.owe_nd lm.mem s out = ok (true, s') ∧
       s' = { s with owed := s'.owed, owed_len := s'.owed_len } ∧
       StateInv c s' { q with nd := { q.nd with owedNa := q.nd.owedNa ++ [sol] } } := by
   unfold discovery.Link.owe_nd
@@ -103,7 +105,7 @@ private theorem setEntry_act_missed (n : _root_.Link.Calls.NdState) (t : Nat)
   simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, hm_or]
 
 private theorem na_update_after_lb {c : _root_.Link.Calls.Config}
-    {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    {s : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (router solicited overrides : Bool) (target : U128)
     (tlla : Option _root_.Link.Eth.Mac) (after : Option nd.Entry) (acts : nd.Actions)
     (hna_eq : (after.map readEntry, readActions acts) =
@@ -190,12 +192,12 @@ private theorem toldOf_missed (cap : Option Nat) (n : _root_.Link.Calls.NdState)
   · split <;> rfl
 
 /-- What `advertised_cache_branch` gives about `s'`, `es`, `q'`. -/
-structure AdvertisedCacheBranchPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (b : _root_.Link.Bytes) (router : Bool) (solicited : Bool) (overrides : Bool) (target : U128) (tlla : Option (Std.Array U8 6#usize)) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+structure AdvertisedCacheBranchPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (b : _root_.Link.Bytes) (router : Bool) (solicited : Bool) (overrides : Bool) (target : U128) (tlla : Option (Std.Array U8 6#usize)) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : (do
-      let before ← nd.Nd.entry Mem s.nd target
+      let before ← nd.Nd.entry lm.mem s.nd target
       let (after1, actions) ← nd.na_update router solicited overrides tlla before
       let confirmed ← if solicited then ok discovery.Confirmed.Yes else ok discovery.Confirmed.No
-      discovery.Link.apply6 Mem s s.now target after1 actions confirmed) = ok s'
+      discovery.Link.apply6 lm.mem s s.now target after1 actions confirmed) = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   below_eq : es.flatMap (_root_.Link.Calls.rfc c).below = [.frame b]
   above_nil : es.flatMap (_root_.Link.Calls.rfc c).above = []
@@ -207,8 +209,8 @@ structure AdvertisedCacheBranchPost (c : _root_.Link.Calls.Config) (s : ArrayLin
   inv : StateInv c s' q'
   places : PlacesForHeard (AbsentAfter c q) es := by exact .inl (by simp [KeepsPlaces])
 
-theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
-    {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDeps (lm := lm) c)
+    {s : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (late_accounted : Late c q.nd s.now.val → q.nd.missedDeadline = true ∨ q.nd.Overdue c s.now.val)
     (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame)
     (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes)

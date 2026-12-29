@@ -18,12 +18,14 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- **A header read that answers nothing and leaves nothing owed up sets the
 ARP timer at the clock or later** (to `u64::MAX - 1`). -/
-theorem floor_le_arp_due_of_request_header_none {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} {s' : ArrayLink}
+theorem floor_le_arp_due_of_request_header_none {c : _root_.Link.Calls.Config} {s : lm.State}
+    {q : _root_.Link.Calls.State} {s' : lm.State}
     (inv : StateInv c s q)
-    (hreq : fictionet_layer_link.Link.request_header Mem s = ok (none, s'))
+    (hreq : fictionet_layer_link.Link.request_header lm.mem s = ok (none, s'))
     (hge : s.arp_due.val ≤ s.now.val)
     (empty : s'.owed_up_len.val = 0) :
     min s.now.val (U64.max - 1) ≤ s'.arp_due.val := by
@@ -33,7 +35,7 @@ theorem floor_le_arp_due_of_request_header_none {c : _root_.Link.Calls.Config} {
   have hnot_lt : ¬ (s.now < s.arp_due) := fun h => by
     have : s.now.val < s.arp_due.val := h
     omega
-  cases (LinkEffect.request_header_effect Mem s none s').mp hreq with
+  cases (LinkEffect.request_header_effect lm.mem s none s').mp hreq with
   | early before => exact absurd before hnot_lt
   | @scanned s1 s2 o due fail scanRun =>
   rw [scan] at fail
@@ -44,11 +46,11 @@ theorem floor_le_arp_due_of_request_header_none {c : _root_.Link.Calls.Config} {
   obtain ⟨idx, wanted_post⟩ := wanted_spec s s.now
   have hidx := wanted_post.run
   have hidx8 := wanted_post.none_ready
-  have h8 : idx = 8#usize := by
+  have h8 : idx = s.neighbours.to_slice.len := by
     have e1 := Result.ok_injective (hidx.symm.trans found)
     have e2 := Result.ok_injective ((neighbours_len_eq s).symm.trans len)
     rw [e1, missing, ← e2]
-  have h8v : idx.val = 8 := by rw [h8]; rfl
+  have h8v : idx.val = s.neighbours.val.length := by rw [h8, nb_slice_len]
   obtain ⟨res, hres, hres0, hrespos⟩ := next_arp_spec s
   rw [hres] at nextArp
   have sameNext := Result.ok_injective nextArp

@@ -11,20 +11,22 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- When `deferred` is not one of the calls, the link holds no deferral. -/
-theorem LinkCalled.never_deferred {config : fictionet_layer_link.memory.Config} {s : ArrayLink}
+theorem LinkCalled.never_deferred {config : fictionet_layer_link.memory.Config} {s : lm.State}
     (called : LinkCalled config False s) : s.deferred = .Never := by
   induction called with
   | new ran => exact link_new_deferred _ _ _ _ _ _ _ _ ran
   | advance _ ran ih => exact (advance_mark _ ran).trans ih
   | arrive _ ran ih => exact (arrive_mark _ ran).trans ih
-  | @refused _ now why _ _ ran ih => exact (refused_mark Mem (now := now) (why := why) ran).trans ih
+  | @refused _ now why _ _ ran ih => exact (refused_mark lm.mem (now := now) (why := why) ran).trans ih
   | pull _ ran ih => exact (pull_mark _ ran).trans ih
   | prepare _ ran ih => exact (prepare_mark _ ran).trans ih
   | emit _ ran ih => exact (emit_mark _ ran).trans ih
   | @unsent _ _ why _ _ ran ih => exact (unsent_mark _ (why := why) ran).trans ih
   | deferred may => exact may.elim
-  | unblocked _ ran => cases Library.ok_inj ((unblocked_eq Mem _).symm.trans ran); rfl
+  | unblocked _ ran => cases Library.ok_inj ((unblocked_eq lm.mem _).symm.trans ran); rfl
   | want _ ran ih => exact (want_mark _ ran).trans ih
   | want_retry _ ran ih => exact (want_retry_mark _ ran).trans ih
   | header _ ran ih => exact (header_mark _ ran).trans ih
@@ -40,7 +42,7 @@ theorem LinkCalled.never_deferred {config : fictionet_layer_link.memory.Config} 
   | set_receive_limit _ ran ih => exact (set_receive_limit_mark _ ran).trans ih
 
 /-- So it puts off nothing now, and its wake is that of its timers. -/
-theorem LinkCalled.puts_nothing_off {config : fictionet_layer_link.memory.Config} {s : ArrayLink}
+theorem LinkCalled.puts_nothing_off {config : fictionet_layer_link.memory.Config} {s : lm.State}
     (called : LinkCalled config False s) : deferredAt s.deferred s.now = false := by
   rw [called.never_deferred]; rfl
 

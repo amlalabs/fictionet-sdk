@@ -19,6 +19,8 @@ open PartFrame
 
 namespace LinkStateFrame
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- One field of `StateInv` in this group. -/
 inductive NdFld where
   | routersNodup | routersEq | routersFields | routerTold | routerPlaces | routerNext | destsNodup | destsNonmcast | destNextLt | destsEq
@@ -83,7 +85,7 @@ def NdFld.Touched (f : NdFld) (changed : List Part) (specChanged : List SpecPart
   touched f.reads f.specReads changed specChanged
 
 /-- Each field's exact statement in `StateInv`. -/
-def NdFld.holds (f : NdFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
+def NdFld.holds (f : NdFld) (_c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) : Prop :=
   match f with
   | .routersNodup => ∀ i j, i < 2 → j < 2 → i ≠ j →
         ∀ r1 r2, s.nd.routers.val[i]? = some r1 → s.nd.routers.val[j]? = some r2 →
@@ -135,7 +137,7 @@ def NdFld.holds (f : NdFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q :
   | .nonces => LinkEffect.Nd.StreamOk s.nd.nonces
 
 /-- Every field of this group holds of a state satisfying `StateInv`. -/
-theorem NdFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem NdFld.ofInv {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (h : StateInv c s q) :
     ∀ f : NdFld, f.holds c s q := by
   intro f
@@ -165,7 +167,7 @@ theorem NdFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | nonces => exact h.nonces
 
 /-- A field holds after a step that keeps every part it reads. -/
-theorem NdFld.frame (f : NdFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem NdFld.frame (f : NdFld) {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q q' : _root_.Link.Calls.State}
     (ha : LinkAgree f.reads s s') (hq : SpecAgree f.specReads q q')
     (h : f.holds c s q) : f.holds c s' q' := by

@@ -19,6 +19,8 @@ set_option autoImplicit false
 
 namespace LinkEffect
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 local macro "pop" h:ident : tactic =>
   `(tactic| obtain ⟨_, _, $h⟩ := Library.bind_ok_inv $h)
 
@@ -46,7 +48,7 @@ private theorem active_at_saturating_add_gt {now delta d : U64}
 
 /-- Fields read by `Link.prepare` when `now < due` and `owed_len = 0` (including
 every field read by `Link.request_header` / `Link.fail_due_arp`). -/
-structure LinkQuietFields (a b : ArrayLink) : Prop where
+structure LinkQuietFields (a b : lm.State) : Prop where
   now : a.now = b.now
   arp_due : a.arp_due = b.arp_due
   owed_len : a.owed_len = b.owed_len
@@ -60,10 +62,10 @@ structure LinkQuietFields (a b : ArrayLink) : Prop where
   owed_up_start : a.owed_up_start = b.owed_up_start
   owed_up_len : a.owed_up_len = b.owed_up_len
 
-theorem LinkQuietFields.refl (a : ArrayLink) : LinkQuietFields a a :=
+theorem LinkQuietFields.refl (a : lm.State) : LinkQuietFields a a :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-theorem LinkQuietFields.trans {a b c : ArrayLink}
+theorem LinkQuietFields.trans {a b c : lm.State}
     (h1 : LinkQuietFields a b) (h2 : LinkQuietFields b c) : LinkQuietFields a c :=
   ⟨h1.now.trans h2.now, h1.arp_due.trans h2.arp_due, h1.owed_len.trans h2.owed_len,
    h1.deferred.trans h2.deferred, h1.addresses_len.trans h2.addresses_len,
@@ -72,18 +74,18 @@ theorem LinkQuietFields.trans {a b c : ArrayLink}
    h1.owed_up.trans h2.owed_up, h1.owed_up_start.trans h2.owed_up_start,
    h1.owed_up_len.trans h2.owed_up_len⟩
 
-private theorem LinkQuietFields.with_nd (a : ArrayLink) (n : ArrayNd) :
+private theorem LinkQuietFields.with_nd (a : lm.State) (n : lm.NdState) :
     LinkQuietFields a { a with nd := n } :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-private theorem note_ns_evicted_quiet {l l' : ArrayLink} {row : nd.Neighbour6}
-    (h : discovery.Link.note_ns_evicted Mem l row = ok l') :
+private theorem note_ns_evicted_quiet {l l' : lm.State} {row : nd.Neighbour6}
+    (h : discovery.Link.note_ns_evicted lm.mem l row = ok l') :
     LinkQuietFields l l' ∧ l'.due = l.due := by
   unfold discovery.Link.note_ns_evicted at h
   pop h; cases Library.ok_inj h; exact ⟨LinkQuietFields.with_nd _ _, rfl⟩
 
-private theorem forget6_quiet {l l' : ArrayLink} {place : Usize}
-    (h : discovery.Link.forget6 Mem l place = ok l') : LinkQuietFields l l' ∧ l'.due = l.due := by
+private theorem forget6_quiet {l l' : lm.State} {place : Usize}
+    (h : discovery.Link.forget6 lm.mem l place = ok l') : LinkQuietFields l l' ∧ l'.due = l.due := by
   unfold discovery.Link.forget6 at h
   obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
   obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
@@ -94,21 +96,21 @@ private theorem forget6_quiet {l l' : ArrayLink} {place : Usize}
   obtain ⟨quiet, due⟩ := note_ns_evicted_quiet noted
   exact ⟨quiet.trans (LinkQuietFields.with_nd _ _), due⟩
 
-theorem resolve_owed_na_eq_self_of_empty {l l' : ArrayLink} {now : U64}
+theorem resolve_owed_na_eq_self_of_empty {l l' : lm.State} {now : U64}
     {dst : U128} {en : nd.Entry}
     (hempty : l.owed_len = 0#usize)
-    (h : discovery.Link.resolve_owed_na Mem l now dst en = ok l') :
+    (h : discovery.Link.resolve_owed_na lm.mem l now dst en = ok l') :
     l' = l := by
   unfold discovery.Link.resolve_owed_na at h
   obtain ⟨b, _, h⟩ := Library.bind_ok_inv h
   simp only [hempty, decide_true, Bool.or_true, Bool.true_or, ↓reduceIte] at h
   exact (Library.ok_inj h).symm
 
-private theorem finish_apply6_no_solicit_quiet {l l' : ArrayLink} {now : U64}
+private theorem finish_apply6_no_solicit_quiet {l l' : lm.State} {now : U64}
     {at_ : Usize} {place : nd.Neighbour6}
     (hempty : l.owed_len = 0#usize)
     (hns : place.want_ns = .Nothing)
-    (h : discovery.Link.finish_apply6 Mem l now at_ place = ok l') :
+    (h : discovery.Link.finish_apply6 lm.mem l now at_ place = ok l') :
     LinkQuietFields l l' ∧
       (l.now < l.due → l.now < place.deadline → l'.now < l'.due) := by
   unfold discovery.Link.finish_apply6 at h
@@ -154,12 +156,12 @@ private theorem slice_update_ok_val {α : Type} {sl sl' : Slice α} {i : Usize} 
     cases Library.ok_inj h
     exact ⟨(List.getElem?_eq_some_iff.mp hnot).1, by simp⟩
 
-private theorem nd_place_addr_eq {n : ArrayNd} {addr : U128}
+private theorem nd_place_addr_eq {n : lm.NdState} {addr : U128}
     {at_ len : Usize} {sl : Slice nd.Neighbour6} {row : nd.Neighbour6}
-    (hpl : nd.Nd.place Mem n addr = ok at_)
-    (hlen : nd.Nd.cache_len Mem n = ok len)
+    (hpl : nd.Nd.place lm.mem n addr = ok at_)
+    (hlen : nd.Nd.cache_len lm.mem n = ok len)
     (hne : at_ ≠ len)
-    (has : Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref n.cache = ok sl)
+    (has : lm.mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref n.cache = ok sl)
     (hrow : Slice.index_usize sl at_ = ok row) :
     addr ≠ 0#u128 ∧ row.address = addr := by
   have hLoop : ∀ (idx r : Usize),
@@ -190,17 +192,17 @@ private theorem nd_place_addr_eq {n : ArrayNd} {addr : U128}
     rw [hrow] at hrow'; cases Library.ok_inj hrow'
     exact ⟨hz, haddr'⟩
 
-private theorem nd_place_update_same_addr {n : ArrayNd} {addr : U128}
-    {at_ len : Usize} {sl sl' : Slice nd.Neighbour6} {back : Slice nd.Neighbour6 → Std.Array nd.Neighbour6 8#usize}
+private theorem nd_place_update_same_addr {n : lm.NdState} {addr : U128}
+    {at_ len : Usize} {sl sl' : Slice nd.Neighbour6} {back : Slice nd.Neighbour6 → lm.Neighbours6}
     {row' : nd.Neighbour6}
-    (hpl : nd.Nd.place Mem n addr = ok at_)
-    (hlen : nd.Nd.cache_len Mem n = ok len)
+    (hpl : nd.Nd.place lm.mem n addr = ok at_)
+    (hlen : nd.Nd.cache_len lm.mem n = ok len)
     (hne : at_ ≠ len)
-    (has : Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref n.cache = ok sl)
-    (hmut : Mem.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut n.cache = ok (sl, back))
+    (has : lm.mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref n.cache = ok sl)
+    (hmut : lm.mem.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut n.cache = ok (sl, back))
     (hupd : Slice.update sl at_ row' = ok sl')
     (haddr : row'.address = addr) :
-    nd.Nd.place Mem { n with cache := back sl' } addr = ok at_ := by
+    nd.Nd.place lm.mem { n with cache := back sl' } addr = ok at_ := by
   obtain ⟨hatLt, hsl'Val⟩ := slice_update_ok_val hupd
   have hlenEq : Slice.len sl' = Slice.len sl ∧ sl'.val.length = sl.val.length := by
     have hv : sl'.val.length = sl.val.length := by rw [hsl'Val, List.length_set]
@@ -244,35 +246,33 @@ private theorem nd_place_update_same_addr {n : ArrayNd} {addr : U128}
       · rename_i hnlt
         rw [ite_eq_right hnlt]
         exact hrun
-  have has' : Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref (back sl') = ok sl' := by
-    rw [LinkLayerState.mem_cache_mut, LinkLayerState.array_as_mut_eq] at hmut
+  have has' : lm.mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref (back sl') = ok sl' := by
+    rw [LinkLayerState.mem_cache_mut] at hmut
     cases Library.ok_inj hmut
     rw [LinkLayerState.mem_cache_ref]
     congr 1; apply Slice.ext
-    rw [Array.val_to_slice]
-    exact LinkLayerState.arrayMutBack_val n.cache sl' (by
-      rw [hlenEq.2, Array.val_to_slice]; exact n.cache.property)
+    rw [cache_slice_val, Neighbours6.back_val _ _ (by rw [hlenEq.2, cache_slice_val])]
   unfold nd.Nd.place
   rw [has', Std.bind_ok, ite_eq_right hnz]
   unfold nd.Nd.place at hpl; rw [has, Std.bind_ok, ite_eq_right hnz] at hpl
   exact hLoop 0#usize at_ hpl rfl
 
-theorem apply6_update_no_actions_quiet {l l' : ArrayLink} {now : U64}
+theorem apply6_update_no_actions_quiet {l l' : lm.State} {now : U64}
     {addr : U128} {after1 : Option nd.Entry} {at_ len : Usize}
     (hempty : l.owed_len = 0#usize)
-    (hpl : nd.Nd.place Mem l.nd addr = ok at_)
-    (hlen : nd.Nd.cache_len Mem l.nd = ok len)
+    (hpl : nd.Nd.place lm.mem l.nd addr = ok at_)
+    (hlen : nd.Nd.cache_len lm.mem l.nd = ok len)
     (hne : at_ ≠ len)
     (hreach : ∀ en, after1 = some en → en.reach = .Stale ∨ en.reach = .Delay)
     (hdiff : ∀ sl before en,
-      Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref l.nd.cache = ok sl →
+      lm.mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref l.nd.cache = ok sl →
       Slice.index_usize sl at_ = ok before →
       after1 = some en → before.entry.reach ≠ en.reach)
-    (h : discovery.Link.apply6 Mem l now addr after1 nd.NO_ACTIONS discovery.Confirmed.No = ok l') :
+    (h : discovery.Link.apply6 lm.mem l now addr after1 nd.NO_ACTIONS discovery.Confirmed.No = ok l') :
     LinkQuietFields l l' ∧
       (l.now < l.due → now = l.now → l.now.val < U64.max - 1 → l'.now < l'.due) ∧
-      (∀ en, after1 = some en → nd.Nd.place Mem l'.nd addr = ok at_) := by
-  cases (LinkEffect.apply6_effect Mem l now addr after1 nd.NO_ACTIONS .No l').mp h with
+      (∀ en, after1 = some en → nd.Nd.place lm.mem l'.nd addr = ok at_) := by
+  cases (LinkEffect.apply6_effect lm.mem l now addr after1 nd.NO_ACTIONS .No l').mp h with
   | unreachable _ hq _ => simp [nd.NO_ACTIONS] at hq
   | kept settle rest =>
     cases settle.routers with
@@ -330,7 +330,7 @@ theorem apply6_update_no_actions_quiet {l l' : ArrayLink} {now : U64}
                       (by simp [nd.DELAY_FIRST_PROBE_TIME_MS]) hact
                   | incomplete hs | reachable hs | stale hs | probe hs => rw [hrD] at hs; cases hs
               exact hdueFin hnd hltDl
-          have hpl' : nd.Nd.place Mem l'.nd addr = ok at_ := by
+          have hpl' : nd.Nd.place lm.mem l'.nd addr = ok at_ := by
             unfold discovery.Link.finish_apply6 at hfin
             simp only [hwant, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte] at hfin
             obtain ⟨⟨sl2, back⟩, hmut, hfin⟩ := Library.bind_ok_inv hfin
@@ -343,24 +343,19 @@ theorem apply6_update_no_actions_quiet {l l' : ArrayLink} {now : U64}
             have hs1nd : s1.nd = { l.nd with cache := back sl3 } := by
               unfold Link.schedule at hsched; split at hsched <;> (cases Library.ok_inj hsched; rfl)
             rw [hndEq, hs1nd]
-            have hslEq : sl2 = sl := by
-              have h1 := place.slice
-              rw [LinkLayerState.mem_cache_ref] at h1
-              rw [LinkLayerState.array_as_mut_eq] at hmut
-              exact (Library.ok_pair_inj hmut).1.symm.trans (Library.ok_inj h1)
-            subst hslEq
-            have hmutR : Mem.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut l.nd.cache = ok (sl2, back) := by
-              rw [LinkLayerState.mem_cache_mut]; exact hmut
-            exact nd_place_update_same_addr settle.place settle.size hne place.slice hmutR hupd rfl
+            obtain rfl : sl2 = sl :=
+              (Library.ok_pair_inj ((LinkLayerState.mem_cache_mut _).symm.trans hmut)).1.symm.trans
+                (Library.ok_inj ((LinkLayerState.mem_cache_ref _).symm.trans place.slice))
+            exact nd_place_update_same_addr settle.place settle.size hne place.slice hmut hupd rfl
           exact ⟨hqFin, hndPres, fun _ _ => hpl'⟩
 
 /-- `discovery.Link.sending6` on an empty owed queue (`l.owed_len = 0#usize`)
 preserves all quiet-prepare fields (`now`, `arp_due`, `owed_len`, `deferred`,
 ARP cache, and `owed_up`), and keeps `now < due` whenever `l.now.val < U64.max - 1`. -/
-theorem link_sending6_preserves_quiet_fields {l l' : ArrayLink}
+theorem link_sending6_preserves_quiet_fields {l l' : lm.State}
     {addr dst : U128}
     (hempty : l.owed_len = 0#usize)
-    (h : discovery.Link.sending6 Mem l l.now addr dst = ok l') :
+    (h : discovery.Link.sending6 lm.mem l l.now addr dst = ok l') :
     LinkQuietFields l l' ∧ (l.now < l.due → l.now.val < U64.max - 1 → l'.now < l'.due) := by
   unfold discovery.Link.sending6 at h
   pop h; split at h
@@ -384,12 +379,16 @@ theorem link_sending6_preserves_quiet_fields {l l' : ArrayLink}
       obtain ⟨⟨r, b3⟩, hb3, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
       obtain ⟨⟨w, b4⟩, hb4, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
       obtain ⟨s2, hs2, h⟩ := Library.bind_ok_inv h
+      have size2 : s2.nd.cache.val.length = s1.nd.cache.val.length := by
+        split at hs2
+        · exact (tablePlaces_eq.mp (LinkLayerArp.neighbour_timer_step_kept hs2).places).2.1
+        · cases Library.ok_inj hs2; rfl
       have hStep2 : LinkQuietFields s1 s2 ∧
           (s1.now < s1.due → s1.now.val < U64.max - 1 → s2.now < s2.due) ∧
           (∀ sl2 n1,
-            Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref s2.nd.cache = ok sl2 →
+            lm.mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref s2.nd.cache = ok sl2 →
             Slice.index_usize sl2 at_ = ok n1 →
-            n1.entry.reach = .Stale → nd.Nd.place Mem s2.nd addr = ok at_) := by
+            n1.entry.reach = .Stale → nd.Nd.place lm.mem s2.nd addr = ok at_) := by
         by_cases hrun2 : (b3 && b4) = true
         · rw [ite_eq_left hrun2] at hs2
           have hb3t : b3 = true := (Bool.and_eq_true _ _).mp hrun2 |>.1
@@ -410,7 +409,7 @@ theorem link_sending6_preserves_quiet_fields {l l' : ArrayLink}
                 rw [LinkLayerState.mem_cache_ref] at has2
                 cases Library.ok_inj has2
                 have there := (slice_index_ok_val hrow2).2
-                rw [Array.val_to_slice, emptied,
+                rw [cache_slice_val, emptied,
                   List.getElem?_set_self (List.getElem?_eq_some_iff.mp found).1] at there
                 exact (Option.some.inj there).symm
               rw [hrow_no] at hStale; simp [nd.NO_NEIGHBOUR6] at hStale
@@ -448,18 +447,16 @@ theorem link_sending6_preserves_quiet_fields {l l' : ArrayLink}
         unfold nd.nud_step at h
         rw [hrStale.2] at h
         simp only [Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte, nd.in_state] at h
-        have has2' : Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref s2.nd.cache = ok sl2 := by
-          rw [LinkLayerState.mem_cache_ref, ← LinkLayerState.array_as_ref_eq]; exact has2
-        have hpl2 := hStep2.2.2 sl2 n1 has2' hrow2 hrStale.1
-        have hlen2 : nd.Nd.cache_len Mem s2.nd = ok len := by
+        have hpl2 := hStep2.2.2 sl2 n1 has2 hrow2 hrStale.1
+        have hlen2 : nd.Nd.cache_len lm.mem s2.nd = ok len := by
           unfold nd.Nd.cache_len at hlen ⊢
           rw [LinkLayerState.mem_cache_ref, Std.bind_ok] at hlen ⊢
           cases Library.ok_inj hlen
-          simp [Array.to_slice, Slice.len]
+          exact congrArg ok (UScalar.eq_of_val_eq (by rw [cache_slice_len, cache_slice_len, size2]))
         obtain ⟨hq3, hnd3, _⟩ := apply6_update_no_actions_quiet hempty2 hpl2 hlen2 hmiss
           (fun en he => Or.inr (by cases he; rfl))
           (fun sl0 b0 en has0 hr0 he => by
-            rw [has2'] at has0; cases Library.ok_inj has0
+            rw [has2] at has0; cases Library.ok_inj has0
             rw [hrow2] at hr0; cases Library.ok_inj hr0
             cases he; rw [hrStale.1]; intro hcon; cases hcon)
           h

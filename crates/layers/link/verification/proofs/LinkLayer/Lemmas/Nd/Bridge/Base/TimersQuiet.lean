@@ -35,6 +35,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdBridge
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerNdBridge.instDecidableEqSolicit_linkLayer
 attribute [local instance] LinkLayerNdBridge.instDecidableEqRouters_linkLayer
 attribute [local instance] LinkLayerNdBridge.instDecidableEqQueued_linkLayer
@@ -44,8 +46,8 @@ attribute [local instance] LinkLayerNdBridge.instDecidableEqReach_linkLayer
 with `ns_unheld := noted s.nd.ns_unheld n` preserves `StateInv c s' q` with
 zero RFC steps (same `q`). -/
 private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
-    {s s' : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (place : Nat) (hpl8 : place < 8) (n : nd.Neighbour6)
+    {s s' : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    (place : Nat) (hpl8 : place < s.nd.cache.val.length) (n : nd.Neighbour6)
     (hn_get : s.nd.cache.val[place]? = some n) (hnz : n.address ≠ 0#u128)
     (hfl : n.failed = true) (hdue : n.deadline.val ≤ s.now.val)
     (hs'_eq : s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := noted s.nd.ns_unheld n } })
@@ -57,7 +59,7 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
   have hwn0 : n.want_ns = .Nothing := hfailed.2.1
   have hs'_nd : s'.nd = { s.nd with cache := s'.nd.cache, ns_unheld := noted s.nd.ns_unheld n } := by rw [hs'_eq]
   have hs'_now : s'.now = s.now := by rw [hs'_eq]
-  have huniq : ∀ j < 8, j ≠ place → ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ 0#u128 → nb.address ≠ n.address :=
+  have huniq : ∀ j < s.nd.cache.val.length, j ≠ place → ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ 0#u128 → nb.address ≠ n.address :=
     fun j hj hne nb hnb hnbz => inv.cache_nodup j place hj hpl8 hne nb n hnb hn_get hnbz hnz
   refine
     (LinkStateFrame.inv_frame inv [.ndCache, .ndNsUnheld] [.ndCache]
@@ -65,15 +67,18 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
       (by frame_same)
       (by
         state_frame_rest
+        case noticePlaces =>
+          exact inv.notice_places.same (tablePlaces_eq.mpr ⟨by rw [hs'_eq], by rw [hc_val, List.length_set], by rw [hs'_eq]⟩) (by rw [hs'_eq])
         case owedNdRel =>
           rw [hs'_eq]; exact inv.owed_nd_rel
         case cacheNodup =>
           intro i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
+          rw [hc_val, List.length_set] at hi hj
           rw [hc_val] at hn1 hn2
           by_cases hip : i = place
-          · subst hip; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)] at hn1; cases hn1; simp [LinkEffect.no_neighbour6_eq] at h1nz
+          · subst hip; rw [List.getElem?_set_self hpl8] at hn1; cases hn1; simp [LinkEffect.no_neighbour6_eq] at h1nz
           · by_cases hjp : j = place
-            · subst hjp; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)] at hn2; cases hn2; simp [LinkEffect.no_neighbour6_eq] at h2nz
+            · subst hjp; rw [List.getElem?_set_self hpl8] at hn2; cases hn2; simp [LinkEffect.no_neighbour6_eq] at h2nz
             · rw [List.getElem?_set_ne (Ne.symm hip)] at hn1; rw [List.getElem?_set_ne (Ne.symm hjp)] at hn2
               exact inv.cache_nodup i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
         case cacheNonmcast =>
@@ -96,7 +101,7 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
                 have hmem := List.mem_of_find?_eq_some hf
                 simp only [p, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hpm
                 obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hmem
-                have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
+                have hj8 : j < s.nd.cache.val.length := hj
                 have hjp : j = place := by
                   by_contra hne
                   exact huniq j hj8 hne _ (List.getElem?_eq_getElem hj) hpm.1 (ip6Of_inj hpm.2)
@@ -107,12 +112,12 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
               rw [List.find?_eq_none]
               intro nb hnb hpt
               obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
-              have hj8 : j < 8 := by rw [List.length_set, cache_len_8] at hj; exact hj
+              have hj8 : j < s.nd.cache.val.length := by rw [List.length_set] at hj; exact hj
               by_cases hjp : j = place
               · subst hjp; rw [List.getElem_set_self] at hpt; simp [p, LinkEffect.no_neighbour6_eq] at hpt
               · rw [List.getElem_set_ne (Ne.symm hjp)] at hpt
                 simp only [p, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hpt
-                exact huniq j hj8 hjp _ (List.getElem?_eq_getElem (by rw [cache_len_8]; exact hj8)) hpt.1 (ip6Of_inj hpt.2)
+                exact huniq j hj8 hjp _ (List.getElem?_eq_getElem hj8) hpt.1 (ip6Of_inj hpt.2)
             rw [hl, hr]; rfl
           · have hfind_eq : (s.nd.cache.val.set place nd.NO_NEIGHBOUR6).find? p = s.nd.cache.val.find? p := by
               have hgen : ∀ (l : List nd.Neighbour6) (k : Nat) (x : nd.Neighbour6),
@@ -169,7 +174,7 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
           intro a t ht
           rcases inv.nsTimes_bound a t ht with ⟨nb, hnb, hnbz, ha, l, hl, htl⟩ | ⟨habs, u, hu, htu⟩
           · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
-            have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
+            have hj8 : j < s.nd.cache.val.length := hj
             by_cases hjp : j = place
             · subst hjp
               have hge := List.getElem?_eq_getElem hj; rw [hn_get, Option.some.injEq] at hge
@@ -178,11 +183,11 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
               refine ⟨?_, ?_⟩
               · intro nb' hnb' hnb'z heq; rw [hc_val] at hnb'
                 obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hnb'
-                have hk8 : k < 8 := by rw [List.length_set, cache_len_8] at hk; exact hk
+                have hk8 : k < s.nd.cache.val.length := by rw [List.length_set] at hk; exact hk
                 by_cases hkp : k = j
                 · subst hkp; rw [List.getElem_set_self] at hnb'z; simp [LinkEffect.no_neighbour6_eq] at hnb'z
                 · rw [List.getElem_set_ne (Ne.symm hkp)] at hnb'z heq
-                  exact huniq k hk8 hkp _ (List.getElem?_eq_getElem (by rw [cache_len_8]; exact hk8)) hnb'z
+                  exact huniq k hk8 hkp _ (List.getElem?_eq_getElem hk8) hnb'z
                     (ip6Of_inj (heq.trans ha.symm))
               · rw [hs'_nd]; dsimp only
                 obtain ⟨u', hu', hle'⟩ := lastAsked_noted_own s.nd.ns_unheld hl
@@ -232,18 +237,18 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
 
 /-- When every row is quiet but for failures whose time is over, `timers_loop1` only empties those, and the record
 takes no step. -/
-private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} (m : Nat) {s : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (place : Usize) (left : 8 - place.val = m)
-    (quiet : ∀ j row, place.val ≤ j → j < 8 → s.nd.cache.val[j]? = some row → row.address ≠ 0#u128 →
+private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} (m : Nat) {s : lm.State}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (place : Usize) (left : s.nd.cache.val.length - place.val = m)
+    (quiet : ∀ j row, place.val ≤ j → j < s.nd.cache.val.length → s.nd.cache.val[j]? = some row → row.address ≠ 0#u128 →
       (row.failed = false → row.want_ns = .Nothing → LiveRowQuiet s row) ∧ ¬ Ends s row) :
-    ∃ s', discovery.Link.timers_loop1 Mem s s.now place = ok (LinkMarkFree.rowOf s') ∧
+    ∃ s', discovery.Link.timers_loop1 lm.mem s s.now place = ok (LinkMarkFree.rowOf s') ∧
       LinkRecord.Keeps [.ndCache, .ndNsUnheld] s s' ∧ StateInv c s' q ∧
       (∀ j, j < place.val → s'.nd.cache.val[j]? = s.nd.cache.val[j]?) ∧
-      ∀ j, place.val ≤ j → j < 8 → QuietRow s s' j := by
+      ∀ j, place.val ≤ j → j < s.nd.cache.val.length → QuietRow s s' j := by
   induction m generalizing s place with
   | zero => exact ⟨s, LinkEffect.timers_loop1_end (by omega), .refl _ _, inv, fun _ _ => rfl, fun _ _ _ => by omega⟩
   | succ m ih =>
-    have inside : place.val < 8 := by omega
+    have inside : place.val < s.nd.cache.val.length := by omega
     obtain ⟨row, read⟩ : ∃ row, s.nd.cache.val[place.val]? = some row :=
       ⟨_, List.getElem?_eq_getElem (by simpa using inside)⟩
     have pure := cachePure_of_stateInv inv
@@ -279,26 +284,26 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} (m : 
         refine ⟨_, run, .refl _ _, inv, fun _ _ => rfl, .inl ⟨rfl, fun other there held failed => ?_⟩⟩
         obtain rfl := Option.some.inj (read.symm.trans there)
         exact later held failed
-    obtain ⟨next, -, after⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := place) (y := 1#usize) (usize_add1_bound (by omega)))
-    have after : next.val = place.val + 1 := by simpa using after
+    obtain ⟨next, -, after⟩ := Loop.loopIndex_next place s.nd.cache.to_slice.len (by simpa using inside)
+    have size := (tablePlaces_eq.mp (LinkLayerArp.row_timers_step_kept run).places).2.1
     obtain ⟨s', rest, kept', inv', before, rows⟩ := ih inv₁ next (by omega) fun j row from_ below there held => by
+      rw [size] at below
       rw [others j (by omega)] at there
       obtain ⟨still, goes_on⟩ := quiet j row (by omega) below there held
       exact ⟨fun live waits => liveRowQuiet_mono (still live waits) kept.now kept.nd_retrans_ms kept.nd_reachable_ms
-          (by rw [kept.owed_up_len]),
+          (by rw [kept.owed_up_len]) (by rw [kept.owed_up]),
         fun ends => goes_on (ends.of_later kept.now kept.nd_own kept.nd_own_len kept.nd_retrans_ms
-          (by rw [kept.owed_up_len]))⟩
+          (by rw [kept.owed_up_len]) (by rw [kept.owed_up]))⟩
     refine ⟨s', (LinkEffect.timers_loop1_next inside read run after).trans (kept.now ▸ rest), (kept.trans kept').mono,
       inv', fun j below => (before j (by omega)).trans (others j (by omega)), fun j from_ below => ?_⟩
     by_cases here_ : j = place.val
     · subst here_
       simpa only [QuietRow, before place.val (by omega)] using here
-    · simpa only [QuietRow, others j here_, kept.now] using rows j (by omega) below
+    · simpa only [QuietRow, others j here_, kept.now] using rows j (by omega) (below.trans_eq size.symm)
 
 /-- What `timers_quiescent_full` gives about `s'`, `es`, `q'`. -/
-structure TimersQuiescentFullPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.timers Mem s s.now = ok s'
+structure TimersQuiescentFullPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.timers lm.mem s s.now = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, QuietAt c s.now.val e)
   now_eq : s'.now = s.now
@@ -313,21 +318,21 @@ structure TimersQuiescentFullPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
   quiescent : TimersQuiescentFull s'
   failed_live : (s.now.val + 1 < U64.max →
       (∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 → nb.failed = true → s'.now.val < nb.deadline.val) ∧
-      discovery.Link.timers Mem s' s'.now = ok s')
+      discovery.Link.timers lm.mem s' s'.now = ok s')
   failed_end : (U64.max ≤ s.now.val + 1 →
       ∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 → nb.failed = true → U64.max - 1 ≤ nb.deadline.val)
   goes_on : ∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 → ¬ Ends s' nb
-  due_set : discovery.Link.next_due Mem s' = ok s'.due
+  due_set : discovery.Link.next_due lm.mem s' = ok s'.due
   quiet : (TimersQuiescentFull s →
       (∀ nb ∈ s.nd.cache.val, nb.address ≠ 0#u128 → ¬ Ends s nb) →
       LinkRecord.Keeps [.ndCache, .ndNsUnheld, .due] s s' ∧ StateInv c s' q ∧
-      ∀ j < 8, QuietRow s s' j)
+      ∀ j < s.nd.cache.val.length, QuietRow s s' j)
 
 /-- Helper: `timers` unconditionally establishes `TimersQuiescentFull s'`, leaves no lookup that
 ends for want of an address, leaves all surviving failed rows non-due when `s.now + 1 < U64.max`
 (hence is idempotent when `s.now + 1 < U64.max`), and when `TimersQuiescentFull s` already holds
 and no lookup ends, only clears due failed rows (updating `cache`, `ns_unheld`, `due`) while preserving `StateInv c s' q` with zero RFC steps (`q' = q`). -/
-theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
     ∃ s' es q', TimersQuiescentFullPost c s q s' es q' := by
   obtain ⟨s', es, q', timers_post⟩ := LinkLayerNdCore.timers_spec inv
@@ -350,13 +355,13 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hs1_now : s1.now = s.now := by rw [hs1_eq]
   have hs1_ret : s1.nd.retrans_ms = s.nd.retrans_ms := by rw [hs1_eq]
   have hs1_own_len : s1.nd.own_len = s.nd.own_len := by rw [hs1_eq]
-  obtain ⟨s2, hl1, pass⟩ := timers_loop1_pass 8 (cachePure_of_stateInv inv1) 0#usize rfl
+  obtain ⟨s2, hl1, pass⟩ := timers_loop1_pass _ (cachePure_of_stateInv inv1) 0#usize rfl
   have hs2_now := pass.now_eq
   have hs2_own := pass.own_eq
   have hs2_ownl := pass.own_len_eq
   have hs2_ret := pass.retrans_ms_eq
   have hs2_reach := pass.reachable_ms_eq
-  obtain ⟨s2_spec, _, q2, loop1⟩ := timers_loop1_spec 8 inv1 0#usize rfl
+  obtain ⟨s2_spec, _, q2, loop1⟩ := timers_loop1_spec _ inv1 0#usize rfl
   have hs2_same : s2_spec = s2 := by
     have equal := loop1.run.symm.trans hl1
     rw [ok.injEq] at equal
@@ -374,9 +379,9 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
   rw [hs2_now, hs1_now] at hl2
   obtain ⟨d', hd', -, -⟩ := LinkLayerNdCore.next_due_spec n3 loop2.inv.own_len_le
   have htim_u := htim
-  rw [LinkEffect.timers_of_steps Mem hl0 (hs1_now ▸ hl1) hl2 hd', ok.injEq] at htim_u
+  rw [LinkEffect.timers_of_steps lm.mem hl0 (hs1_now ▸ hl1) hl2 hd', ok.injEq] at htim_u
   have hs'_eq_s2 : s' = { n3 with due := s'.due } := by rw [← htim_u]
-  have hnd_eq : discovery.Link.next_due Mem s' = ok s'.due := by
+  have hnd_eq : discovery.Link.next_due lm.mem s' = ok s'.due := by
     rw [← htim_u]; exact LinkLayerNdCore.next_due_congr rfl loop2.inv.own_len_le hd'
   have hs'_own : s'.nd.own = s1.nd.own := by rw [hs'_eq_s2]; exact hn3_own.trans hs2_own
   have hs'_ownl : s'.nd.own_len = s1.nd.own_len := by rw [hs'_eq_s2]; exact hn3_ownl.trans hs2_ownl
@@ -387,10 +392,11 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
     intro nb hnb hnbz
     rw [hs'_cache] at hnb
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
-    exact (pass.passed j _ (Nat.zero_le _) (by simpa using hj) (List.getElem?_eq_getElem hj) hnbz).of_same
+    exact (pass.passed j _ (Nat.zero_le _) ((tablePlaces_eq.mp pass.places).2.1 ▸ hj) (List.getElem?_eq_getElem hj) hnbz).of_same
       (hnow'.trans (hs2_now.trans hs1_now).symm) (hs'_own.trans hs2_own.symm) (hs'_ownl.trans hs2_ownl.symm)
       (hs'_ret.trans (hs2_ret.trans hs1_ret).symm) (hs'_reach.trans (hs2_reach.trans (by rw [hs1_eq])).symm)
       (by rw [hs'_eq_s2]; exact notice_mono)
+      (Option.some.inj (inv'.notice_places.most.symm.trans loop1.inv.notice_places.most))
   have hquiesc' : TimersQuiescentFull s' := by
     refine ⟨?_, ?_, ?_⟩
     · intro i hi o ho ht hs
@@ -429,7 +435,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have hs1_id : s1 = s := hnoop0 (fun j _ hj o ho ht hs => hq_s.1 j hj o ho ht hs)
     subst s1
     obtain ⟨s2_q, hl1_q, hs2_q_kept, inv2_q, -, hrows_q⟩ :=
-      timers_loop1_quiet_stateInv 8 inv 0#usize rfl fun j nb _ _ hnb hnbz =>
+      timers_loop1_quiet_stateInv _ inv 0#usize rfl fun j nb _ _ hnb hnbz =>
         have member := List.mem_of_getElem? hnb
         ⟨hq_s.2.1 nb member hnbz, hnw0 nb member hnbz⟩
     rw [hl1, ok.injEq] at hl1_q
@@ -443,7 +449,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
     rw [hl2, ok.injEq] at hl2_id
     have hn3_same : n3 = s2_q := congrArg linkOfFields hl2_id
     subst n3
-    have hrows' : ∀ j < 8, QuietRow s s' j := by
+    have hrows' : ∀ j < s.nd.cache.val.length, QuietRow s s' j := by
       intro j hj
       have r := hrows_q j (Nat.zero_le _) hj
       have hc2 : s'.nd.cache = s2_q.nd.cache := by rw [hs'_eq_s2]

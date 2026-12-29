@@ -15,15 +15,17 @@ set_option autoImplicit false
 
 namespace LinkLayerState
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- With a "later" recorded at the link's time and no deadline missed,
 nothing is overdue at the link's time. -/
-def Quiet (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
+def Quiet (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) : Prop :=
   (q.nd.deferrals s.now.val).isSome → q.nd.missedDeadline = false →
     ¬ q.nd.Overdue c s.now.val
 
 /-- A deferral the RFC state records at or after the link's time is at the
 link's time. -/
-theorem StateInv.deferral_at_now {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem StateInv.deferral_at_now {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {x : Nat} (hx : s.now.val ≤ x)
     (h : (q.nd.deferrals x).isSome) : x = s.now.val := by
   refine Nat.le_antisymm ?_ hx
@@ -45,7 +47,7 @@ theorem StateInv.deferral_at_now {c : _root_.Link.Calls.Config} {s : ArrayLink}
         omega
 
 /-- The RFC state records no deferral past the link's time. -/
-theorem StateInv.no_deferral_after {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem StateInv.no_deferral_after {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {t : Nat} (ht : s.now.val < t) :
     ∀ x, t ≤ x → q.nd.deferrals x = none := by
   intro x hx
@@ -57,7 +59,7 @@ theorem StateInv.no_deferral_after {c : _root_.Link.Calls.Config} {s : ArrayLink
 
 /-- Overdue at a time no earlier than the link's, with no deadline missed:
 the RFC state records no deferral from then on. -/
-theorem no_deferral_of_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem no_deferral_of_quiet {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (quiet : Quiet c s q)
     (hnm : q.nd.missedDeadline = false) {t : Nat} (ht : s.now.val ≤ t)
     (hod : q.nd.Overdue c t) : ∀ x, t ≤ x → q.nd.deferrals x = none := by
@@ -75,7 +77,7 @@ theorem no_deferral_of_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
 
 /-- With no deadline missed and a deferral at the link's time, the RFC state
 owes no advertisement the link dropped (`StateInv.owed_nd_rel`). -/
-theorem StateInv.no_dropped_of_deferral {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem StateInv.no_dropped_of_deferral {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (hsome : (q.nd.deferrals s.now.val).isSome) (hnm : q.nd.missedDeadline = false) :
     ∃ live, q.nd.owedNa.Perm live ∧
@@ -91,7 +93,7 @@ theorem StateInv.no_dropped_of_deferral {c : _root_.Link.Calls.Config} {s : Arra
     · rw [hnone s.now.val (by omega)] at hsome; cases hsome
 
 /-- The initial state records no deferral. -/
-theorem quiet_of_no_deferral {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem quiet_of_no_deferral {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (h : q.nd.deferrals s.now.val = none) : Quiet c s q := by
   intro hsome
   rw [h] at hsome
@@ -100,10 +102,10 @@ theorem quiet_of_no_deferral {c : _root_.Link.Calls.Config} {s : ArrayLink}
 /-- With a "later" recorded at the link's time, nothing is overdue the time
 after: every frame due by then is moved there, and every other timer was
 settled by the `prepare` that offered the deferred frame. -/
-def QuietNext (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
+def QuietNext (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) : Prop :=
   (q.nd.deferrals s.now.val).isSome → ¬ q.nd.Overdue c (s.now.val + 1)
 
-theorem quietNext_of_no_deferral {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem quietNext_of_no_deferral {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (h : q.nd.deferrals s.now.val = none) : QuietNext c s q := by
   intro hsome
   rw [h] at hsome

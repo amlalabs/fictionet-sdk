@@ -25,11 +25,11 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_link
 open LinkEffect
 open LinkLayerState
+open _root_.Link.Calls (LinkMemory)
 
 set_option autoImplicit false
 
 namespace LinkLayerArp
-
 
 /-! ## Part 1: Concrete counterexample without hint coherence -/
 
@@ -53,9 +53,9 @@ private def dummyStream : fictionet_core.entropy.Stream fictionet_core.entropy.C
     block := Std.Array.repeat 64#usize 0#u8
     used := 64#usize }
 
-/-- An unreachable `ArrayLink`: empty ARP cache, zero `neighbours_used`, and a
+/-- An unreachable `LinkMemory.owned.State`: empty ARP table without a place, zero `neighbours_used`, and a
 fabricated live hint pointing `255.255.255.255` at `fabricatedMac`. -/
-def fabricatedHintLink : ArrayLink :=
+def fabricatedHintLink : LinkMemory.owned.State :=
   { medium := .Ethernet
     receive_limit := core.num.Usize.MAX
     device_mtu := 1500#u32
@@ -65,7 +65,7 @@ def fabricatedHintLink : ArrayLink :=
     ipv4_broadcasts := Std.Array.repeat 4#usize 0#u32
     broadcasts_capacity := 4#usize
     broadcasts_len := 0#usize
-    neighbours := Std.Array.repeat 8#usize NO_NEIGHBOUR
+    neighbours := alloc.vec.Vec.from [] (Nat.zero_le _)
     neighbours_used := 0#usize
     neighbour_hint :=
       { NeighbourHint.EMPTY with
@@ -78,7 +78,7 @@ def fabricatedHintLink : ArrayLink :=
     nd :=
       { own := Std.Array.repeat 4#usize nd.NO_OWN
         own_len := 0#usize
-        cache := Std.Array.repeat 8#usize nd.NO_NEIGHBOUR6
+        cache := alloc.vec.Vec.from [] (Nat.zero_le _)
         routers := Std.Array.repeat 2#usize nd.NO_ROUTER6
         base_reachable_ms := 30000#u64
         reachable_ms := 30000#u64
@@ -103,10 +103,10 @@ def fabricatedHintLink : ArrayLink :=
     owed := Std.Array.repeat 8#usize NOTHING_OWED
     owed_start := 0#usize
     owed_len := 0#usize
-    owed_up := Std.Array.repeat 32#usize NOTHING_UP
+    owed_up := alloc.vec.Vec.from [] (Nat.zero_le _)
     owed_up_start := 0#usize
     owed_up_len := 0#usize
-    upward_notices := 16#usize
+    upward_notices := 0#usize
     now := 0#u64
     due := core.num.U64.MAX
     arp_due := core.num.U64.MAX
@@ -116,7 +116,7 @@ def fabricatedHintLink : ArrayLink :=
 
 /-- Empty neighbour cache slice held by `fabricatedHintLink`. -/
 def emptyNeighboursSlice : Slice Neighbour :=
-  Slice.from (Std.Array.repeat 8#usize NO_NEIGHBOUR).val (by scalar_tac)
+  Slice.from [] (Nat.zero_le _)
 
 /-- A 60-octet zeroed transmit buffer (14-octet Ethernet header + 46-octet payload). -/
 def zeroFrameBuf : Slice U8 :=
@@ -131,13 +131,13 @@ private theorem limitedBroadcast_from_be_bytes :
   decide
 
 private theorem fabricated_cached_link :
-    Link.cached_link Mem fabricatedHintLink core.num.U32.MAX 0#u64 = ok (some fabricatedMac) := by
+    Link.cached_link LinkMemory.owned.mem fabricatedHintLink core.num.U32.MAX 0#u64 = ok (some fabricatedMac) := by
   rw [cached_link_eq]
   have hgt : (0#u64 : U64) < (1#u64 : U64) := by decide
   simp [fabricatedHintLink, hgt]
 
 private theorem fabricated_destination_slot :
-    Link.destination_slot Mem fabricatedHintLink (.V4 limitedBroadcastV4) =
+    Link.destination_slot LinkMemory.owned.mem fabricatedHintLink (.V4 limitedBroadcastV4) =
       ok (some fabricatedMac, core.num.Usize.MAX) := by
   apply destination_slot_v4_cached
   · rw [limitedBroadcast_from_be_bytes, link_local_broadcast_eq]
@@ -146,13 +146,13 @@ private theorem fabricated_destination_slot :
     exact fabricated_cached_link
 
 private theorem fabricated_destination :
-    Link.destination Mem fabricatedHintLink (.V4 limitedBroadcastV4) = ok (some fabricatedMac) := by
-  exact (destination_effect Mem _ _ _).mpr ⟨_, fabricated_destination_slot⟩
+    Link.destination LinkMemory.owned.mem fabricatedHintLink (.V4 limitedBroadcastV4) = ok (some fabricatedMac) := by
+  exact (destination_effect LinkMemory.owned.mem _ _ _).mpr ⟨_, fabricated_destination_slot⟩
 
 private theorem fabricated_destination_for_send :
-    Link.destination_for_send Mem fabricatedHintLink (.V4 limitedBroadcastV4) =
+    Link.destination_for_send LinkMemory.owned.mem fabricatedHintLink (.V4 limitedBroadcastV4) =
       ok (some fabricatedMac, fabricatedHintLink) := by
-  exact destination_for_send_of_run Mem (.kept fabricated_destination_slot rfl)
+  exact destination_for_send_of_run LinkMemory.owned.mem (.kept fabricated_destination_slot rfl)
 
 /-- Without hint coherence, the old `wrap_sends` theorem statement is false,
 field by field: `fabricatedHintLink` has an empty ARP cache (so the old
@@ -164,13 +164,13 @@ test, emitting `fabricatedMac` instead of `ff:ff:ff:ff:ff:ff`, which
 structure WrapSendsNeedsCoherentHint : Prop where
   /-- The ARP cache the link reads is empty. -/
   neighbours_empty :
-    Mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref fabricatedHintLink.neighbours =
+    LinkMemory.owned.mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref fabricatedHintLink.neighbours =
       ok emptyNeighboursSlice
   ethernet : fabricatedHintLink.medium = .Ethernet
   hop : toLimitedBroadcast.next_hop = .V4 limitedBroadcastV4
   /-- `header` answers a frame to send now. -/
   header :
-    LinkEffect.headerAnswer Mem fabricatedHintLink
+    LinkEffect.headerAnswer LinkMemory.owned.mem fabricatedHintLink
       toLimitedBroadcast = ok (.Now ⟨HEADER, (), MIN_FRAME⟩)
   room : HEADER.val ≤ zeroFrameBuf.length
   frame_max : zeroFrameBuf.length ≤ 1514
@@ -187,13 +187,13 @@ structure WrapSendsNeedsCoherentHint : Prop where
   /-- `wrap` writes the fabricated hardware address. -/
   wraps_fabricated :
     ∃ out',
-      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem fabricatedHintLink
+      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap LinkMemory.owned.mem fabricatedHintLink
         0#u64 toLimitedBroadcast zeroFrameBuf = ok (fabricatedHintLink, out') ∧
       out'.val.take 6 = fabricatedMac.val
   /-- What `wrap` writes is not a frame `Eth.SendsIpv4` allows. -/
   not_sends :
     ¬ ∃ s' out',
-      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem fabricatedHintLink
+      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap LinkMemory.owned.mem fabricatedHintLink
         0#u64 toLimitedBroadcast zeroFrameBuf = ok (s', out') ∧
       _root_.Link.Eth.SendsIpv4 fabricatedStation []
         ⟨limitedBroadcastV4.val.map _root_.Link.ofWire,
@@ -215,12 +215,12 @@ theorem wrap_sends_needs_coherent_hint : WrapSendsNeedsCoherentHint := by
   obtain ⟨out', ew, hw'⟩ := LinkStationSend.ok_of_spec
     (LinkStationSend.write_header_spec zeroFrameBuf fabricatedMac fabricatedHintLink.address IPV4 hroom14)
   have hwrap :
-      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem fabricatedHintLink
+      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap LinkMemory.owned.mem fabricatedHintLink
         0#u64 toLimitedBroadcast zeroFrameBuf = ok (fabricatedHintLink, out') := by
-    rw [LinkStationSend.wrap_eth Mem fabricatedHintLink 0#u64 toLimitedBroadcast zeroFrameBuf
+    rw [LinkStationSend.wrap_eth LinkMemory.owned.mem fabricatedHintLink 0#u64 toLimitedBroadcast zeroFrameBuf
       limitedBroadcastV4 rfl rfl, fabricated_destination_for_send, Std.bind_ok]
     simp only [Std.uncurry_apply_pair]
-    exact wrap_resolved_of_run Mem (.v4 (k := IPV4) rfl rfl (ether_type_eq _) ew)
+    exact wrap_resolved_of_run LinkMemory.owned.mem (.v4 (k := IPV4) rfl rfl (ether_type_eq _) ew)
   have htake6 : out'.val.take 6 = fabricatedMac.val := by
     rw [hw']
     have h6 : fabricatedMac.val.length = 6 := fabricatedMac.property
@@ -230,14 +230,10 @@ theorem wrap_sends_needs_coherent_hint : WrapSendsNeedsCoherentHint := by
             frame_max := by simp [zeroFrameBuf], station_hrd := rfl, station_hw := rfl,
             address_individual := by decide, cache := ?_, wraps_fabricated := ⟨out', hwrap, htake6⟩,
             not_sends := ?_ }
-  · exact (LinkEffect.header_effect Mem fabricatedHintLink toLimitedBroadcast _).mpr
+  · exact (LinkEffect.header_effect LinkMemory.owned.mem fabricatedHintLink toLimitedBroadcast _).mpr
       (.v4 (by simp [toLimitedBroadcast, LinkEffect.sendMtu, fabricatedHintLink]) rfl rfl
         (.resolved fabricated_destination))
-  · intro n hn hres
-    change n ∈ List.replicate 8 NO_NEIGHBOUR at hn
-    obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
-    rw [LinkEffect.no_neighbour_eq] at hres
-    cases hres
+  · exact fun n member => absurd member List.not_mem_nil
   · rintro ⟨s', out1, hwr1, hsends⟩
     rw [hwrap, ok.injEq, Prod.mk.injEq] at hwr1
     obtain ⟨rfl, rfl⟩ := hwr1

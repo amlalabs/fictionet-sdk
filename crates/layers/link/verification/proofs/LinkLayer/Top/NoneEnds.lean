@@ -1,12 +1,13 @@
+import LinkLayer.Step.Driven.Notices.TimerRuns
 import LinkLayer.Top.PlacesKept
 
 /-! # No lookup ends by its timer while the sending side goes on at one time
 
-`NoneEnds now a b`: from `a` to `b` no lookup of an IPv6 address failed, Link owes IP only that addresses are unreachable
-whose lookup gave up its place, and only a few. It holds at a link that owes IP nothing where no timer is over, and each
-step at `now` keeps it (`NoneEnds.step`, `NoneEnds.takes`): an entry written has its whole time before it, and only the
-lookup of a default router takes the place of an entry looked up. Such a place is taken once for each router. With no
-address left to ask from, the entries looked up go, and no lookup starts. -/
+`NoneEnds now a b`: from `a` to `b` no lookup of an IPv6 address failed, and Link owes IP only that addresses are
+unreachable whose lookup gave up its place, no more than there are default routers. It holds at a link that owes IP nothing
+where no timer is over, and each step at `now` keeps it (`NoneEnds.step`, `NoneEnds.takes`): an entry written has its whole
+time before it, and only the lookup of a default router takes the place of an entry looked up. Such a place is taken once
+for each router. With no address left to ask from no lookup starts, and none that goes on has to ask. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkDriven LinkEffect LinkLayerArp LinkLayerNdCore LinkLayerReady LinkLayerResCap LinkLayerState
@@ -15,7 +16,9 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {a b c : ArrayLink} {now : U64} {slot : Nat} {row new : nd.Neighbour6} {address : U128}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {a b c : lm.State} {now : U64} {slot : Nat} {row new : nd.Neighbour6} {address : U128}
 
 theorem noSource_same (tests : testParts b = testParts a) : noSource b.nd = noSource a.nd := by
   simp only [testParts, Prod.mk.injEq] at tests
@@ -23,24 +26,22 @@ theorem noSource_same (tests : testParts b = testParts a) : noSource b.nd = noSo
   rw [tests.2.1, tests.2.2.1]
 
 /-- `address` has an entry whose lookup did not fail. -/
-def Lives (n : ArrayNd) (address : U128) : Prop := ∃ row ∈ n.cache.val, row.address = address ∧ row.failed = false
+def Lives (n : lm.NdState) (address : U128) : Prop := ∃ row ∈ n.cache.val, row.address = address ∧ row.failed = false
 
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
 
 open Classical in
 /-- The places that entries looked up may still give up while no timer is over: one for each default router without an
-entry, or with no address to ask from, their own. -/
-noncomputable def placesLeft (n : ArrayNd) : Nat :=
-  if noSource n = true then n.cache.val.countP fun row => decide (row.address ≠ 0#u128 ∧ row.entry.reach = .Incomplete)
+entry, while there is an address to ask from. -/
+noncomputable def placesLeft (n : lm.NdState) : Nat :=
+  if noSource n = true then 0
   else n.routers.val.countP fun router => decide (router.address ≠ 0#u128 ∧ ¬ Lives n router.address)
 
-theorem placesLeft_le (n : ArrayNd) : placesLeft n ≤ 8 := by
-  have cache : n.cache.val.length = 8 := n.cache.property
-  have routers : n.routers.val.length = 2 := n.routers.property
+theorem placesLeft_le (n : lm.NdState) : placesLeft n ≤ 2 := by
   unfold placesLeft
   split
-  · exact List.countP_le_length.trans cache.le
-  · exact List.countP_le_length.trans (by omega)
+  · exact Nat.zero_le 2
+  · exact List.countP_le_length.trans n.routers.property.le
 
 private theorem countP_drops {α : Type} {p q : α → Bool} {x : α} : ∀ {l : List α}, (∀ y ∈ l, p y = true → q y = true) →
     x ∈ l → p x = false → q x = true → l.countP p < l.countP q
@@ -54,14 +55,17 @@ private theorem countP_drops {α : Type} {p q : α → Bool} {x : α} : ∀ {l :
       have := less y (.head _)
       split_ifs <;> first | omega | exact absurd (this ‹_›) ‹_›
 
-/-- With an address to ask from: what has an entry keeps one. -/
-private theorem places_mono (routers : c.nd.routers = b.nd.routers) (sourced : noSource b.nd = false)
-    (source : noSource c.nd = noSource b.nd)
-    (lives : ∀ address, address ≠ 0#u128 → Lives b.nd address → Lives c.nd address) : placesLeft c.nd ≤ placesLeft b.nd := by
-  simp only [placesLeft, source, sourced, routers, Bool.false_eq_true, ↓reduceIte]
-  exact List.countP_mono_left fun router _ lacks => by
-    simp only [decide_eq_true_eq] at lacks ⊢
-    exact ⟨lacks.1, fun lived => lacks.2 (lives _ lacks.1 lived)⟩
+/-- What has an entry keeps one. -/
+private theorem places_mono (routers : c.nd.routers = b.nd.routers) (source : noSource c.nd = noSource b.nd)
+    (lives : noSource b.nd = false → ∀ address, address ≠ 0#u128 → Lives b.nd address → Lives c.nd address) :
+    placesLeft c.nd ≤ placesLeft b.nd := by
+  simp only [placesLeft, source, routers]
+  split
+  · exact le_rfl
+  · rename_i sourced
+    exact List.countP_mono_left fun router _ lacks => by
+      simp only [decide_eq_true_eq] at lacks ⊢
+      exact ⟨lacks.1, fun lived => lacks.2 (lives (Bool.eq_false_iff.mpr sourced) _ lacks.1 lived)⟩
 
 /-- The other entries stay where one is written. -/
 private theorem Lives.set (read : b.nd.cache.val[slot]? = some row) (write : c.nd.cache.val = b.nd.cache.val.set slot new)
@@ -73,16 +77,29 @@ private theorem Lives.set (read : b.nd.cache.val[slot]? = some row) (write : c.n
   by_cases is : slot = j
   · subst is
     obtain rfl := Option.some.inj (there.symm.trans read)
-    exact ⟨new, write ▸ List.mem_set inside new, stays named live⟩
-  · exact ⟨other, List.mem_of_getElem? (write ▸ (List.getElem?_set_ne is).trans there), named, live⟩
+    exact ⟨new, by rw [write]; exact List.mem_set inside new, stays named live⟩
+  · exact ⟨other, List.mem_of_getElem? (i := j) (by rw [write, List.getElem?_set_ne is]; exact there), named, live⟩
+
+/-- The lookup `row` goes on at `now`: its time runs, or it has a solicitation to send. -/
+structure GoesOn (b : lm.State) (now : U64) (row : nd.Neighbour6) : Prop where
+  runs : row.want_ns = .Nothing → ranOut b.nd now row = false
+  sendable : ¬ Unsendable b now row
+
+theorem GoesOn.of_same (on : GoesOn b now row) (looks : LooksUp row) (retrans : c.nd.retrans_ms = b.nd.retrans_ms)
+    (asks : NoneAsks c.nd → NoneAsks b.nd) : GoesOn c now row where
+  runs none_ := by simpa only [ranOut, lasts, looks.1, retrans] using on.runs none_
+  sendable ends :=
+    have none_ := asks ⟨ends.source, ends.untested⟩
+    on.sendable ⟨ends.wants, none_.source, none_.untested, by simpa only [discovery.Link.ns_ready, retrans] using ends.spaced⟩
 
 /-- From `a` to `b` no lookup of an IPv6 address failed, and at `now` no wait of `b` is over. -/
-structure NoneEnds (now : U64) (a b : ArrayLink) : Prop where
+structure NoneEnds (now : U64) (a b : lm.State) : Prop where
   rows : RowsRest now b
   asks : ∀ row ∈ b.nd.cache.val, ¬ Spent b.nd now row
+  waits : ∀ row ∈ b.nd.cache.val, row.address ≠ 0#u128 → LooksUp row → GoesOn b now row
   lives : ∀ router ∈ b.nd.routers.val, lifetimeOver now router = false
   told : ∀ item ∈ toldUp b, ∃ address, item = .GivenUp address
-  few : (toldUp b).length + placesLeft b.nd ≤ 8
+  few : (toldUp b).length + placesLeft b.nd ≤ 2
   failed : ∀ row ∈ b.nd.cache.val, row.address ≠ 0#u128 → row.failed = true →
     ∃ old ∈ a.nd.cache.val, old.address = row.address ∧ old.failed = true
 
@@ -94,32 +111,47 @@ private theorem unspent (retrans : c.nd.retrans_ms = b.nd.retrans_ms) (spent : S
 
 /-- A step that leaves the cache and queues nothing. -/
 theorem same (kept : NoneEnds now a b) (ready : LinkReady b) (cache : c.nd.cache = b.nd.cache) (queues : Queues b c [])
-    (tests : c.nd.retrans_ms = b.nd.retrans_ms ∧ noSource c.nd = noSource b.nd) : NoneEnds now a c := by
+    (tests : c.nd.retrans_ms = b.nd.retrans_ms ∧ noSource c.nd = noSource b.nd ∧ (NoneAsks c.nd → NoneAsks b.nd)) :
+    NoneEnds now a c := by
   obtain ⟨routers, told⟩ := queues ready
+  obtain ⟨retrans, source, asks⟩ := tests
   rw [List.append_nil] at told
-  refine ⟨kept.rows.same cache tests.1, ?_, routers ▸ kept.lives, told ▸ kept.told, ?_, cache ▸ kept.failed⟩
-  · exact fun row member spent => kept.asks row (cache ▸ member) (unspent tests.1 spent)
-  · have places : placesLeft c.nd ≤ placesLeft b.nd := by
-      cases sourced : noSource b.nd with
-      | true => simp only [placesLeft, tests.2, sourced, cache, ↓reduceIte, le_refl]
-      | false => exact places_mono routers sourced tests.2 fun _ _ lived => by unfold Lives; rwa [cache]
-    rw [told]
-    exact (Nat.add_le_add_left places _).trans kept.few
+  refine ⟨kept.rows.same cache retrans, fun row member spent => kept.asks row (cache ▸ member) (unspent retrans spent),
+    fun row member some_ looks => (kept.waits row (cache ▸ member) some_ looks).of_same looks retrans asks,
+    routers ▸ kept.lives, by rw [told]; exact kept.told, ?_, cache ▸ kept.failed⟩
+  rw [told]
+  exact (Nat.add_le_add_left (places_mono routers source fun _ _ _ lived => by unfold Lives; rwa [cache]) _).trans kept.few
+
+private theorem retrans_same (tells : TellsNone b c) : c.nd.retrans_ms = b.nd.retrans_ms := by
+  have := tells.tests
+  simp only [testParts, Prod.mk.injEq] at this
+  exact this.2.2.2.1
+
+/-- The time of a lookup that starts now runs. -/
+private theorem runs_anew (ready : LinkReady b) (tells : TellsNone b c) (since : new.failed = false → new.since = now)
+    (looks : LooksUp new) : ranOut c.nd now new = false := by
+  have wait := ready.retrans
+  simp only [ranOut, lasts, looks.1, since looks.2, retrans_same tells, Option.any_some, decide_eq_false_iff_not]
+  omega
 
 /-- One entry written. -/
 private theorem written (kept : NoneEnds now a b) (rows : RowsRest now c)
-    (write : c.nd.cache.val = b.nd.cache.val.set slot new) (retrans : c.nd.retrans_ms = b.nd.retrans_ms)
+    (write : c.nd.cache.val = b.nd.cache.val.set slot new) (tells : TellsNone b c)
     (routers : c.nd.routers = b.nd.routers) {more : List OwedUp} (told : toldUp c = toldUp b ++ more)
     (given_up : ∀ item ∈ more, ∃ address, item = .GivenUp address)
     (few : more.length + placesLeft c.nd ≤ placesLeft b.nd)
-    (asks : ¬ Spent c.nd now new)
+    (on : new.address ≠ 0#u128 → LooksUp new → ranOut c.nd now new = false ∧ ¬ Unsendable c now new)
     (failed : new.address ≠ 0#u128 → new.failed = true → ∃ old ∈ b.nd.cache.val, old.address = new.address ∧ old.failed = true) :
     NoneEnds now a c where
   rows := rows
   asks row member spent := by
     rcases List.mem_or_eq_of_mem_set (write ▸ member) with old | rfl
-    · exact kept.asks row old (unspent retrans spent)
-    · exact asks spent
+    · exact kept.asks row old (unspent (retrans_same tells) spent)
+    · exact Bool.false_ne_true ((on spent.1 spent.2.1).1.symm.trans spent.2.2.1)
+  waits row member some_ looks := by
+    rcases List.mem_or_eq_of_mem_set (write ▸ member) with old | rfl
+    · exact (kept.waits row old some_ looks).of_same looks (retrans_same tells) (·.tests tells.tests.symm)
+    · exact ⟨fun _ => (on some_ looks).1, (on some_ looks).2⟩
   lives := routers ▸ kept.lives
   told item owed := (List.mem_append.mp (told ▸ owed)).elim (kept.told item) (given_up item)
   few := by
@@ -140,74 +172,60 @@ private theorem gone_given_up (row : nd.Neighbour6) : ∀ item ∈ gone row, ∃
 theorem step (kept : NoneEnds now a b) (ready : LinkReady b) (tested : Tested b now.val) (step : CacheStep now b c)
     (tells : TellsNone b c) : NoneEnds now a c := by
   have source := noSource_same tells.tests
-  have retrans : c.nd.retrans_ms = b.nd.retrans_ms := by
-    have := tells.tests; simp only [testParts, Prod.mk.injEq] at this; exact this.2.2.2.1
-  have rows := (kept.rows.step ready step retrans).1
+  have rows := (kept.rows.step ready step (retrans_same tells)).1
   cases step with
   | same cache queues =>
     rcases queues with queues | ⟨router, inside, over⟩
-    · exact kept.same ready cache (queues tested) ⟨retrans, source⟩
+    · exact kept.same ready cache (queues tested) ⟨retrans_same tells, source, (·.tests tells.tests.symm)⟩
     · exact absurd over (by simp [kept.lives router inside])
   | @row slot row new read write goes =>
     have member := List.mem_of_getElem? read
-    have count := countP_set_slot (fun row => decide (row.address ≠ 0#u128 ∧ row.entry.reach = .Incomplete)) _ slot row new read
     cases goes with
-    | stays named known since cold queues =>
-      have asks := kept.asks row member
-      obtain ⟨routers, told⟩ := queues.resolve_right asks ready
-      refine kept.written rows write retrans routers told nofun ?_ (fun ⟨_, looks, out, _⟩ => ?_)
-        fun some_ failed => ⟨row, member, named.symm, (cold failed).resolve_right asks⟩
+    | stays named known since cold turns queues =>
+      have cold failed := (cold failed).resolve_right (kept.asks row member)
+      obtain ⟨routers, told⟩ := queues.resolve_right (kept.asks row member) ready
+      refine kept.written rows write tells routers told nofun ?_
+        (fun some_ looks => ⟨runs_anew ready tells since looks, fun ends => ?_⟩)
+        fun _ failed => ⟨row, member, named.symm, cold failed⟩
       · rw [List.length_nil, Nat.zero_add]
-        cases sourced : noSource b.nd with
-        | true =>
-          simp only [placesLeft, source, sourced, ↓reduceIte, write]
-          simp only [named, known] at count
-          omega
-        | false =>
-          exact places_mono routers sourced source fun _ _ lived => lived.set read write fun is live =>
-            ⟨named.trans is, Bool.eq_false_iff.mpr fun failed =>
-              ((cold failed).resolve_right asks).symm.trans live |> Bool.noConfusion⟩
-      · have wait := ready.retrans
-        simp only [ranOut, lasts, looks.1, since looks.2, retrans, Option.any_some, decide_eq_true_eq] at out
-        omega
+        exact places_mono routers source fun _ _ _ lived => lived.set read write fun is live =>
+          ⟨named.trans is, Bool.eq_false_iff.mpr fun failed => Bool.false_ne_true (live.symm.trans (cold failed))⟩
+      · obtain ⟨looked, out, spaced⟩ := turns ends.wants looks.2 (known.mpr looks.1)
+        have on := kept.waits row member (named ▸ some_) looked
+        have none_ : NoneAsks b.nd := NoneAsks.tests ⟨ends.source, ends.untested⟩ tells.tests.symm
+        exact on.sendable ⟨fun rests => Bool.false_ne_true ((on.runs rests).symm.trans out), none_.source, none_.untested, by
+          simpa only [discovery.Link.ns_ready, spaced, retrans_same tells] using ends.spaced⟩
     | goes some_ empty why queues =>
       have none_ : new.address = 0#u128 := by rw [empty, no_neighbour6_eq]
+      have idle : ¬ LooksUp row := fun looks => by
+        rcases why with failed | ⟨_, probe, _⟩ | ends
+        · exact Bool.false_ne_true (looks.2.symm.trans failed)
+        · exact nomatch looks.1.symm.trans probe
+        · exact (kept.waits row member some_ looks).sendable ends
       obtain ⟨routers, told⟩ := queues ready
-      refine kept.written rows write retrans routers told (gone_given_up row) ?_ (absurd none_ ·.1) (absurd none_)
-      cases sourced : noSource b.nd with
-      | true =>
-        simp only [placesLeft, source, sourced, ↓reduceIte, write]
-        simp only [none_, ne_eq, not_true_eq_false, false_and, decide_false, Bool.false_eq_true, ↓reduceIte] at count
-        unfold gone
-        split_ifs at count ⊢ <;> simp_all [LooksUp] <;> omega
-      | false =>
-        have failed : row.failed = true := by
-          rcases why with failed | ⟨out, probe, spent⟩ | none_
-          · exact failed
-          · exact absurd (kept.rows.probes row member some_ probe out) spent
-          · exact absurd ((assigned_source_eq b.nd ready.own_len).symm.trans none_.source) (by simpa [noSource] using sourced)
-        rw [gone_idle fun looks => absurd (failed.symm.trans looks.2) nofun, List.length_nil, Nat.zero_add]
-        exact places_mono routers sourced source fun _ _ lived => lived.set read write fun _ live => by rw [failed] at live; cases live
+      rw [gone_idle idle] at told
+      refine kept.written rows write tells routers told nofun ?_ (absurd none_) (absurd none_)
+      rw [List.length_nil, Nat.zero_add]
+      refine places_mono routers source fun sourced _ _ lived => lived.set read write fun _ live => ?_
+      rcases why with failed | ⟨out, probe, spent⟩ | ends
+      · exact absurd (live.symm.trans failed) Bool.false_ne_true
+      · exact absurd (kept.rows.probes row member some_ probe out) spent
+      · exact absurd (Library.ok_inj ((assigned_source_eq b.nd ready.own_len).symm.trans ends.source))
+          (of_decide_eq_false sourced)
 
 /-- A lookup starts. -/
 theorem takes {slot : Usize} (kept : NoneEnds now a b) (ready : LinkReady b) (takes : LookupTakes now b c address slot row new) :
     NoneEnds now a c := by
   have source := noSource_same takes.tells.tests
-  have retrans : c.nd.retrans_ms = b.nd.retrans_ms := by
-    have := takes.tells.tests; simp only [testParts, Prod.mk.injEq] at this; exact this.2.2.2.1
   have sourced : noSource b.nd = false := Bool.eq_false_iff.mpr fun none_ =>
     takes.source ((assigned_source_eq b.nd ready.own_len).trans (congrArg ok (of_decide_eq_true none_)))
   obtain ⟨routers, told⟩ := takes.queues ready
-  have reach := takes.looks.1
   have some_ : new.address ≠ 0#u128 := takes.named ▸ takes.specified
-  have rows := kept.rows.set takes.write (takes.distinct kept.rows.distinct) retrans (fun _ _ => reach)
-    (fun _ probe => by rw [reach] at probe; cases probe) ready.retrans
-  refine kept.written rows takes.write retrans routers told (gone_given_up row) ?_ (fun ⟨_, looks, out, _⟩ => ?_)
-    fun _ failed => by rw [takes.looks.2] at failed; cases failed
-  swap
-  · have wait := ready.retrans
-    simp only [ranOut, lasts, reach, takes.since, retrans, Option.any_some, decide_eq_true_eq] at out
-    omega
+  have rows := kept.rows.set takes.write (takes.distinct kept.rows.distinct) (retrans_same takes.tells)
+    (fun _ _ => takes.looks.1) (fun _ probe => nomatch takes.looks.1.symm.trans probe) ready.retrans
+  refine kept.written rows takes.write takes.tells routers told (gone_given_up row) ?_
+    (fun _ looks => ⟨runs_anew ready takes.tells (fun _ => takes.since) looks, fun ends => takes.source (NoneAsks.tests ⟨ends.source, ends.untested⟩ takes.tells.tests.symm).source⟩)
+    fun _ failed => absurd (takes.looks.2.symm.trans failed) Bool.false_ne_true
   obtain ⟨claim, claimed, victim⟩ := takes.victim
   obtain ⟨_, post⟩ := victim_spec b.nd claim
   obtain rfl := Library.ok_inj (post.run.symm.trans victim)
@@ -229,8 +247,8 @@ theorem takes {slot : Usize} (kept : NoneEnds now a b) (ready : LinkReady b) (ta
   · rw [List.length_nil, Nat.zero_add]
     exact List.countP_mono_left (by simpa using mono)
   rename_i looks
-  have listed : nd.Nd.is_router Mem b.nd address = ok true := by
-    cases (claim_of_effect Mem _ _ _ _).mp claimed with
+  have listed : nd.Nd.is_router lm.mem b.nd address = ok true := by
+    cases (claim_of_effect lm.mem _ _ _ _).mp claimed with
     | router listed => exact listed
     | peer _ idle => cases idle
     | send =>
@@ -259,7 +277,8 @@ theorem steps (kept : NoneEnds now a b) (ready : LinkReady b) (tested : Tested b
 
 /-- A step of the sending side for Neighbor Discovery. -/
 theorem quiet (kept : NoneEnds b.now a b) (ready : LinkReady b) (tested : Tested b b.now.val) (step : QuietStep b c)
-    (tests : c.nd.retrans_ms = b.nd.retrans_ms ∧ noSource c.nd = noSource b.nd) : NoneEnds b.now a c := by
+    (tests : c.nd.retrans_ms = b.nd.retrans_ms ∧ noSource c.nd = noSource b.nd ∧ (NoneAsks c.nd → NoneAsks b.nd)) :
+    NoneEnds b.now a c := by
   cases step.cache kept.rows.distinct with
   | same cache queues => exact kept.same ready cache queues tests
   | steps steps => exact (kept.steps ready tested steps).2
@@ -267,19 +286,33 @@ theorem quiet (kept : NoneEnds b.now a b) (ready : LinkReady b) (tested : Tested
     obtain ⟨tells, kept⟩ := kept.steps ready tested before
     exact kept.takes (tells.kept.ready ready) takes
 
+/-- Before Link's timer the time of a lookup that has nothing to send runs. -/
+private theorem runs_early {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c a q)
+    (early : now.val < a.due.val) (member : row ∈ a.nd.cache.val) (some_ : row.address ≠ 0#u128) (looks : LooksUp row)
+    (idle : row.want_ns = .Nothing) : ranOut a.nd now row = false := by
+  have due := early.trans_le (inv.due_bound.2.2.1 row member some_).1
+  rw [(inv.cache_fields row member some_).deadline_eq looks.2] at due
+  simp only [cacheDeadline, looks.1, idle] at due
+  simp only [ranOut, lasts, looks.1, Option.any_some, decide_eq_false_iff_not, not_le]
+  exact due.trans_le (activeAt_le _)
+
 /-- It holds at a link that owes IP nothing, before its timer. -/
 theorem of_early {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c a q)
     (early : now.val < a.due.val) (none_ : a.owed_up_len.val = 0) : NoneEnds now a a where
   rows := .of_early inv early
-  asks row member := fun ⟨some_, looks, out, spent⟩ => by
-    have fields := inv.cache_fields row member some_
-    have idle : row.want_ns = .Nothing := by_contra fun owes => spent
+  asks row member spent := by
+    have fields := inv.cache_fields row member spent.1
+    have idle : row.want_ns = .Nothing := by_contra fun owes => spent.2.2.2
       (by rw [max_multicast_solicit_eq]; exact (fields.want_ns_sent owes).1)
-    have due := early.trans_le (inv.due_bound.2.2.1 row member some_).1
-    rw [fields.deadline_eq looks.2] at due
-    simp only [cacheDeadline, looks.1, idle] at due
-    simp only [ranOut, lasts, looks.1, Option.any_some, decide_eq_true_eq] at out
-    exact absurd (due.trans_le (activeAt_le _)) (by omega)
+    exact Bool.false_ne_true ((runs_early inv early member spent.1 spent.2.1 idle).symm.trans spent.2.2.1)
+  waits row member some_ looks := ⟨runs_early inv early member some_ looks, fun ends => by
+    obtain ⟨tested, run, is⟩ := has_tentative_spec a.nd inv.own_len_le
+    obtain rfl := Library.ok_inj (ends.untested.symm.trans run)
+    obtain ⟨_, spaced, lately⟩ := spaced_lately inv (fun waits => Bool.false_ne_true (is.mpr waits.2)) (.inr early) member some_
+      ends.wants
+    have ready := ends.spaced
+    simp only [LinkLayerNdWire.ns_ready_spec, spaced, ok.injEq, decide_eq_true_eq] at ready
+    omega⟩
   lives router member := by
     by_cases some_ : router.address = 0#u128
     · simp [lifetimeOver, some_]

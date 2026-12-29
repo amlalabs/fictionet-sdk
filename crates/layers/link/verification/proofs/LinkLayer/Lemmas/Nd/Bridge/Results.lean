@@ -20,9 +20,11 @@ set_option autoImplicit false
 
 namespace LinkLayerNdBridge
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- What `request_top_spec` gives about `s'`, `es`, `q'`. -/
-structure RequestTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.AddressRequest) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.request Mem s s.now rq = ok s'
+structure RequestTopSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.AddressRequest) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.request lm.mem s s.now rq = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   below_nil : es.flatMap (_root_.Link.Calls.rfc c).below = []
   above_eq : es.flatMap (_root_.Link.Calls.rfc c).above = [.request (readAddressRequest rq)]
@@ -34,8 +36,8 @@ structure RequestTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q :
   clean : (CleanAt c s q s.now.val → CleanAt c s' q' s.now.val)
 
 /-- What `confirm6_top_spec` gives about `s'`, `es`, `q'`. -/
-structure Confirm6TopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (cf : fictionet_interface_packets.Confirm) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.confirm6 Mem s s.now cf = ok s'
+structure Confirm6TopSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (cf : fictionet_interface_packets.Confirm) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.confirm6 lm.mem s s.now cf = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   below_nil : es.flatMap (_root_.Link.Calls.rfc c).below = []
   above_eq : es.flatMap (_root_.Link.Calls.rfc c).above = [.confirm (readConfirm cf)]
@@ -47,8 +49,8 @@ structure Confirm6TopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
   clean : (CleanAt c s q s.now.val → CleanAt c s' q' s.now.val)
 
 /-- What `resolve6_top_spec` gives about `s'`, `es`, `q'`. -/
-structure Resolve6TopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (addr : U128) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.resolve6 Mem s s.now addr = ok s'
+structure Resolve6TopSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (addr : U128) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.resolve6 lm.mem s s.now addr = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   below_nil : es.flatMap (_root_.Link.Calls.rfc c).below = []
   above_nil : es.flatMap (_root_.Link.Calls.rfc c).above = []
@@ -60,24 +62,24 @@ structure Resolve6TopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
   clean : (CleanAt c s q s.now.val → CleanAt c s' q' s.now.val)
   now_eq : s'.now = s.now
   waiting : ∀ (a : Std.Array U8 16#usize), addr = core.num.U128.from_be_bytes a →
-      (Link.destination Mem s (.V6 a) = ok none ∧
+      (Link.destination lm.mem s (.V6 a) = ok none ∧
         addr ≠ 0#u128 ∧ addr ≠ 1#u128 ∧ addr.val / 2 ^ 120 ≠ 0xff ∧
-        (∃ src, nd.Nd.assigned_source Mem s.nd = ok src ∧
-          (src ≠ 0#u128 ∨ nd.Nd.has_tentative Mem s.nd = ok true))) →
-      Machines.Calls.Busy linkTakes s' s'.now ∧
-      ∀ s'', linkLayer.prepare s' s'.now = ok (none, s'') →
-        ∃ w, linkLayer.wake s'' = ok w ∧ w.val ≠ U64.max
+        (∃ src, nd.Nd.assigned_source lm.mem s.nd = ok src ∧
+          (src ≠ 0#u128 ∨ nd.Nd.has_tentative lm.mem s.nd = ok true))) →
+      Machines.Calls.Busy lm.takes s' s'.now ∧
+      ∀ s'', lm.layer.prepare s' s'.now = ok (none, s'') →
+        ∃ w, lm.layer.wake s'' = ok w ∧ w.val ≠ U64.max
 
 /-- The ARP record on the very state and log chosen by a receive. The table is read
 after expiry removes entries that are no longer fresh at the new clock. -/
 structure ArriveArpRecord (c : _root_.Link.Calls.Config)
-    (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (q' : _root_.Link.Calls.State) : Prop where
+    (s : lm.State) (q : _root_.Link.Calls.State) (s' : lm.State) (q' : _root_.Link.Calls.State) : Prop where
   table : (∀ entry ∈ q.arp.table, ArpEntryHasRow s entry) → s'.now.val < U64.max →
     ∀ entry ∈ q'.arp.table, q'.arp.clock < entry.2 + c.station.timeout → ArpEntryHasRow s' entry
   requests : ArpRequestsRecorded s q → ArpRequestsRecorded s' q'
 
 theorem ArriveArpRecord.of_rows {c : _root_.Link.Calls.Config}
-    {s s' : ArrayLink} {q q' : _root_.Link.Calls.State}
+    {s s' : lm.State} {q q' : _root_.Link.Calls.State}
     (prior : StateInv c s q) (returned : StateInv c s' q')
     (rows : s'.neighbours = s.neighbours) (table : q'.arp.table.Sublist q.arp.table)
     (asked : q.arp.asked ⊆ q'.arp.asked) : ArriveArpRecord c s q s' q' := by
@@ -90,8 +92,8 @@ theorem ArriveArpRecord.of_rows {c : _root_.Link.Calls.Config}
     exact asked (requests.same (congrArg (·.val) rows) row member at_ stamp)
 
 /-- What `arrive_dispatch_top_spec` gives about `a`, `s'`, `es`, `q'`. -/
-structure ArriveDispatchTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (now : U64) (below : fictionet_interface_frames.Wire (Slice U8)) (a : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Aeneas.Std.Slice Aeneas.Std.U8)) fictionet_interface_frames.Device) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : linkTakes.arrive s now below = ok (a, s')
+structure ArriveDispatchTopSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (now : U64) (below : fictionet_interface_frames.Wire (Slice U8)) (a : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Aeneas.Std.Slice Aeneas.Std.U8)) fictionet_interface_frames.Device) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : lm.takes.arrive s now below = ok (a, s')
   cases : (a = .Done ∨ ∃ x, a = .Up x)
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   above_nil : es.flatMap (_root_.Link.Calls.rfc c).above = []
@@ -107,7 +109,7 @@ structure ArriveDispatchTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLin
   puts : LinkLayerProgress.PutsOff s'.now.val q.nd es
   below_eq : ((es.flatMap (_root_.Link.Calls.rfc c).below = [.frame (below.bytes.val.map _root_.Link.ofWire)] ∧
        es.flatMap (_root_.Link.Calls.rfc c).up = (match (generalizing := false) a with | .Up x => [readToIp x] | _ => [])) ∨
-      (a = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
+      (a = .Done ∧ (Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now) ∧
        0 < s'.owed_len.val ∧
        (_root_.Link.Calls.rfc c).controlOnly [] (.frame (below.bytes.val.map _root_.Link.ofWire)) ∧
        es.flatMap (_root_.Link.Calls.rfc c).below = [] ∧
@@ -117,7 +119,7 @@ structure ArriveDispatchTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLin
       f.payload = .typed kind data) ∨ ∀ e ∈ es, LinkLayerArp.PlainFrame e := by exact .inr (by simp [LinkLayerArp.PlainFrame])
 
 /-- What the arrival takes came under its EtherType. -/
-theorem ArriveDispatchTopSpecPost.plainFrame {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem ArriveDispatchTopSpecPost.plainFrame {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q q' : _root_.Link.Calls.State} {now : U64} {below : fictionet_interface_frames.Wire (Slice U8)}
     {a : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8)) fictionet_interface_frames.Device}
     {es : List _root_.Link.Calls.Ev} (post : ArriveDispatchTopSpecPost c s q now below a s' es q') :

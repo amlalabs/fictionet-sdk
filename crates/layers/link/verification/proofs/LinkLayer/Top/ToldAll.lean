@@ -16,10 +16,12 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {a b : ArrayLink}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {a b : lm.State}
 
 /-- Link on Ethernet, with nothing left to tell IP of an assigned address. -/
-structure ToldAll (link : ArrayLink) : Prop where
+structure ToldAll (link : lm.State) : Prop where
   called : LinkCalled .DEFAULT False link
   ethernet : link.medium = .Ethernet
   none_owed : ∀ address, ¬ AssignedOwed link address
@@ -30,19 +32,19 @@ def Plain (asked : fictionet_interface_packets.AddressRequest) : Prop :=
 
 namespace ToldAll
 
-theorem address4 {asked} (told : ToldAll a) (ran : Link.address4 Mem a asked = ok b) : ToldAll b :=
-  have keeps := address4_keeps_parts Mem ran
+theorem address4 {asked} (told : ToldAll a) (ran : Link.address4 lm.mem a asked = ok b) : ToldAll b :=
+  have keeps := address4_keeps_parts lm.mem ran
   ⟨told.called.address4 ran, (keeps.medium (by decide)).trans told.ethernet,
     fun address owed => told.none_owed address (show _ ∈ toldUp a from told_of_keeps keeps ▸ owed)⟩
 
-theorem set_ipv4_broadcasts {addresses} (told : ToldAll a) (ran : Link.set_ipv4_broadcasts Mem a addresses = ok b) :
+theorem set_ipv4_broadcasts {addresses} (told : ToldAll a) (ran : Link.set_ipv4_broadcasts lm.mem a addresses = ok b) :
     ToldAll b := by
   have called := told.called.set_ipv4_broadcasts ran
   rw [set_ipv4_broadcasts_frame ran] at called ⊢
   exact ⟨called, told.ethernet, told.none_owed⟩
 
 theorem request {asked} {now : U64} (told : ToldAll a) (plain : Plain asked)
-    (ran : discovery.Link.request Mem a now asked = ok b) : ToldAll b := by
+    (ran : discovery.Link.request lm.mem a now asked = ok b) : ToldAll b := by
   refine ⟨told.called.request ran, mediumKeeper.step told.ethernet (request_step_kept ran), fun address => ?_⟩
   obtain ⟨_, again, rows⟩ := told.called.requested now asked
   obtain rfl := Library.ok_inj (ran.symm.trans again)
@@ -58,13 +60,13 @@ theorem request {asked} {now : U64} (told : ToldAll a) (plain : Plain asked)
       · exact same
     all_goals exact congrArg toldUp rows
 
-theorem set_receive_limit {limit} (told : ToldAll a) (ran : Link.set_receive_limit Mem a limit = ok b) : ToldAll b := by
+theorem set_receive_limit {limit} (told : ToldAll a) (ran : Link.set_receive_limit lm.mem a limit = ok b) : ToldAll b := by
   have called := told.called.set_receive_limit ran
-  cases Library.ok_inj ((set_receive_limit_eq Mem a limit).symm.trans ran)
+  cases Library.ok_inj ((set_receive_limit_eq lm.mem a limit).symm.trans ran)
   exact ⟨called, told.ethernet, told.none_owed⟩
 
 theorem set_hardware_addr {address taken} (told : ToldAll a)
-    (ran : Link.set_hardware_addr Mem a address = ok (taken, b)) : ToldAll b := by
+    (ran : Link.set_hardware_addr lm.mem a address = ok (taken, b)) : ToldAll b := by
   have called := told.called.set_hardware_addr ran
   rw [LinkHardware.set_hardware_addr_spec, ok.injEq] at ran
   split at ran

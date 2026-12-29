@@ -17,27 +17,30 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {a b link headed asked : ArrayLink} {address : U128} {t : U64}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {a b link headed asked : lm.State} {address : U128} {t : U64}
 
 /-- The Default Router List is shorter than the Neighbor Cache: with no place left, an entry is looked up. -/
 private theorem looked_up_among (distinct : CacheNodup a)
+    (more : 2 < a.nd.cache.val.length)
     (rows : ∀ row ∈ a.nd.cache.val, row.address ≠ 0#u128 ∧ (row.entry.reach = .Incomplete ∨ Listed a.nd row.address)) :
     ∃ row ∈ a.nd.cache.val, row.entry.reach = .Incomplete := by
   by_contra none_
-  have eight : a.nd.cache.val.length = 8 := a.nd.cache.property
   have two : a.nd.routers.val.length = 2 := a.nd.routers.property
   have once : (a.nd.cache.val.map (·.address)).Nodup :=
     List.pairwise_map.mpr (List.pairwise_iff_getElem.mpr fun i j first second lt same =>
-      distinct i j (eight ▸ first) (eight ▸ second) lt.ne _ _ (List.getElem?_eq_getElem first)
+      distinct i j (by simpa using first) (by simpa using second) lt.ne _ _ (List.getElem?_eq_getElem first)
         (List.getElem?_eq_getElem second) (rows _ (List.getElem_mem _)).1 (rows _ (List.getElem_mem _)).1 same)
   have fits := (once.subperm (l₂ := a.nd.routers.val.map (·.address)) fun x member => by
     obtain ⟨row, there, rfl⟩ := List.mem_map.mp member
     obtain ⟨-, router, listed, same⟩ := (rows row there).2.resolve_left fun looks => none_ ⟨row, there, looks⟩
     exact same ▸ List.mem_map_of_mem listed).length_le
-  simp [eight, two] at fits
+  simp [two] at fits
+  omega
 
 /-- Link may look `address` up, or looks it up, and does not know it. It finds no place for it only if there is none up to `t`. -/
-private structure MayAsk6 (link : ArrayLink) (address : U128) (t : U64) : Prop where
+private structure MayAsk6 (link : lm.State) (address : U128) (t : U64) : Prop where
   specified : address ≠ 0#u128
   notLoopback : address ≠ 1#u128
   unicast : nd.is_multicast address = ok false
@@ -45,25 +48,25 @@ private structure MayAsk6 (link : ArrayLink) (address : U128) (t : U64) : Prop w
   unasked : noSource link.nd = true → NoSource6 link t
   unknown : ∀ row ∈ link.nd.cache.val, row.address = address → LooksUp row
   full : noSource link.nd = false → (∀ row ∈ link.nd.cache.val, row.address ≠ address) → ∀ {claim},
-    discovery.Link.claim_of Mem link address .Multicast = ok claim → nd.Nd.victim Mem link.nd claim = ok 8#usize →
+    discovery.Link.claim_of lm.mem link address .Multicast = ok claim → nd.Nd.victim lm.mem link.nd claim = ok link.nd.cache.to_slice.len →
       NoPlace6 link t address
 
 /-- What a lookup of `address` comes to: Link owes IP a notice, or the wait goes on, in an entry of `address` or with the link
 as it was. -/
-private def Asked6 (a b : ArrayLink) (address : U128) (t : U64) : Prop :=
+private def Asked6 (a b : lm.State) (address : U128) (t : U64) : Prop :=
   0 < b.owed_up_len.val ∨ WaitsUntil6 b address t ∧ (RowOpen6 b address ∨ b = a)
 
 private theorem MayAsk6.looked_up (ask : MayAsk6 a address t) (distinct : CacheNodup a) (ready : LinkReady a)
-    (run : discovery.Link.resolve6_now Mem a a.now address = ok b) : Asked6 a b address t := by
+    (notices : 0 < a.upward_notices.val) (run : discovery.Link.resolve6_now lm.mem a a.now address = ok b) : Asked6 a b address t := by
   have stays waits : Asked6 a a address t := .inr ⟨⟨distinct, ready, waits⟩, .inr rfl⟩
-  have lacks {len claim} (allowed : Resolve6Allowed Mem a address len)
-      (claimed : discovery.Link.claim_of Mem a address .Multicast = ok claim)
-      (victim : nd.Nd.victim Mem a.nd claim = ok 8#usize) : Asked6 a a address t := by
+  have lacks {len claim} (allowed : Resolve6Allowed lm.mem a address len)
+      (claimed : discovery.Link.claim_of lm.mem a address .Multicast = ok claim)
+      (victim : nd.Nd.victim lm.mem a.nd claim = ok a.nd.cache.to_slice.len) : Asked6 a a address t := by
     obtain ⟨_, source, some_⟩ := allowed.source
     obtain rfl := Library.ok_inj ((assigned_source_eq a.nd ask.width).symm.trans source)
     exact stays fun _ => .inr (.inr (.inr (ask.full (decide_eq_false some_)
       (absent_of_place ask.specified (wanted_absent allowed.wanted)) claimed victim)))
-  cases (resolve6_now_effect Mem _ _ _ _).mp run with
+  cases (resolve6_now_effect lm.mem _ _ _ _).mp run with
   | stays why =>
     cases why with
     | unaskable group no =>
@@ -82,7 +85,7 @@ private theorem MayAsk6.looked_up (ask : MayAsk6 a address t) (distinct : CacheN
     | noSource _ none_ =>
       have none_ := Library.ok_inj ((assigned_source_eq a.nd ask.width).symm.trans none_)
       exact stays fun _ => .inr (.inr (.inl (ask.unasked (decide_eq_true none_))))
-    | noCredit _ _ _ denied => exact .inl (denied_resolution_has_upward_work ready.owed_up_len denied)
+    | noCredit _ _ _ denied => exact .inl (denied_resolution_has_upward_work ready.owed_up_len ready.enough_places (.inr notices) denied)
     | full allowed claim full =>
       obtain rfl := Library.ok_inj ((cache_len_eq _).symm.trans allowed.wanted.size)
       exact lacks allowed claim full
@@ -92,20 +95,20 @@ private theorem MayAsk6.looked_up (ask : MayAsk6 a address t) (distinct : CacheN
     | full _ claim full => exact lacks allowed claim full
     | update found => exact absurd rfl found
     | evictRefused _ _ _ _ _ _ _ _ giveUp =>
-      cases (give_up_place_effect Mem _ _ _ _).mp giveUp with
+      cases (give_up_place_effect lm.mem _ _ _ _).mp giveUp with
       | resolving _ _ capacity queue =>
         obtain rfl := Library.ok_inj ((up_capacity_spec _).symm.trans capacity)
-        cases (queue_up_effect Mem _ _ _ _ _).mp queue with
-        | full full => exact .inl (Nat.lt_of_lt_of_le (by decide) full)
+        cases (queue_up_effect lm.mem _ _ _ _ _).mp queue with
+        | full full => exact .inl (ready.enough_places.notice.trans_le (by simpa using full))
     | fresh _ _ _ _ new =>
       have opened := WaitsAt.opened (t := t) rfl distinct ready ask.specified (absent_of_place ask.specified absent) rfl new
       exact .inr ⟨opened.1.until, .inl opened.2⟩
 
 /-- Link answers `Later` for no group. -/
 theorem later_no_group {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 16#usize}
-    (to_ : request.next_hop = .V6 hop) (later : linkLayer.header a request = ok (.Later, headed)) :
+    (to_ : request.next_hop = .V6 hop) (later : lm.layer.header a request = ok (.Later, headed)) :
     hop.val[0]'(by simp) ≠ 255#u8 := by
-  cases (header_effect Mem a request _).mp (header_answer_of_ok Mem a headed request _ later) with
+  cases (header_effect lm.mem a request _).mp (header_answer_of_ok lm.mem a headed request _ later) with
   | v4 _ _ hop4 => rw [to_] at hop4; cases hop4
   | v6 enabled _ _ hop6 send =>
     obtain rfl := fictionet_core.addresses.Address.V6.inj (to_.symm.trans hop6)
@@ -119,9 +122,9 @@ theorem later_no_group {request : fictionet_interface_packets.Frame U32} {hop : 
 theorem later_looks (distinct : CacheNodup a)
     (cold : ∀ row ∈ a.nd.cache.val, row.address ≠ 0#u128 → row.failed = true → row.entry.reach = .Incomplete)
     {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 16#usize}
-    (to_ : request.next_hop = .V6 hop) (later : linkLayer.header a request = ok (.Later, headed)) :
+    (to_ : request.next_hop = .V6 hop) (later : lm.layer.header a request = ok (.Later, headed)) :
     Unresolved6 a (core.num.U128.from_be_bytes hop) := by
-  cases (header_effect Mem a request _).mp (header_answer_of_ok Mem a headed request _ later) with
+  cases (header_effect lm.mem a request _).mp (header_answer_of_ok lm.mem a headed request _ later) with
   | v4 _ _ hop4 => rw [to_] at hop4; cases hop4
   | v6 enabled _ _ hop6 send =>
     obtain rfl := fictionet_core.addresses.Address.V6.inj (to_.symm.trans hop6)
@@ -134,16 +137,16 @@ theorem later_looks (distinct : CacheNodup a)
 
 /-- **Link has no link address for an IPv6 hop that it answers `Later` for.** -/
 theorem later_unresolved (eth : EthernetAt a) {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 16#usize}
-    (to_ : request.next_hop = .V6 hop) (later : linkLayer.header a request = ok (.Later, headed)) :
+    (to_ : request.next_hop = .V6 hop) (later : lm.layer.header a request = ok (.Later, headed)) :
     Unresolved6 a (core.num.U128.from_be_bytes hop) :=
   have ⟨_, _, _, _, inv⟩ := eth.compared
   later_looks (a := a) inv.cache_nodup (fun row member some_ failed => (inv.cache_failed row member some_ failed).1) to_ later
 
 /-- **Link answers `Later` for an IPv6 hop only** where the host has an address to ask from, or tests one. -/
 theorem later_asks {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 16#usize}
-    (to_ : request.next_hop = .V6 hop) (later : linkLayer.header a request = ok (.Later, headed)) : ¬ NoneAsks a.nd := by
+    (to_ : request.next_hop = .V6 hop) (later : lm.layer.header a request = ok (.Later, headed)) : ¬ NoneAsks a.nd := by
   intro none_
-  cases (header_effect Mem a request _).mp (header_answer_of_ok Mem a headed request _ later) with
+  cases (header_effect lm.mem a request _).mp (header_answer_of_ok lm.mem a headed request _ later) with
   | v4 _ _ hop4 => rw [to_] at hop4; cases hop4
   | v6 _ _ _ _ send =>
     cases send with
@@ -153,10 +156,10 @@ theorem later_asks {request : fictionet_interface_packets.Frame U32} {hop : Std.
 /-- Link answers `Later` for an IPv6 hop before its timer, which is past `t`. -/
 private theorem may_ask6 (eth : EthernetAt a) (upTo : a.now.val ≤ t.val) (early : t.val < a.due.val)
     {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 16#usize} (to_ : request.next_hop = .V6 hop)
-    (later : linkLayer.header a request = ok (.Later, headed)) :
-    a.medium = .Ethernet ∧ Link.ipv6_disabled Mem a = ok false ∧ MayAsk6 a (core.num.U128.from_be_bytes hop) t := by
+    (later : lm.layer.header a request = ok (.Later, headed)) :
+    a.medium = .Ethernet ∧ Link.ipv6_disabled lm.mem a = ok false ∧ MayAsk6 a (core.num.U128.from_be_bytes hop) t := by
   obtain ⟨_, _, _, _, inv⟩ := eth.compared
-  cases (header_effect Mem a request _).mp (header_answer_of_ok Mem a headed request _ later) with
+  cases (header_effect lm.mem a request _).mp (header_answer_of_ok lm.mem a headed request _ later) with
   | v4 _ _ hop4 => rw [to_] at hop4; cases hop4
   | v6 enabled _ ethernet hop6 send =>
     obtain rfl := fictionet_core.addresses.Address.V6.inj (to_.symm.trans hop6)
@@ -168,7 +171,7 @@ private theorem may_ask6 (eth : EthernetAt a) (upTo : a.now.val ≤ t.val) (earl
       obtain rfl := Library.ok_inj (dest.symm.trans unknown)
       have single := later_no_group to_ later
       have unresolved := (host single).symm.trans unknown
-      refine ⟨ethernet, ipv6_disabled_false Mem a mtu, specified, notLoopback, ?_, inv.own_len_le,
+      refine ⟨ethernet, ipv6_disabled_false lm.mem a mtu, specified, notLoopback, ?_, inv.own_len_le,
         fun source => ⟨source, tested_of_early inv early, fun i inside own read tentative =>
           test_ends_soon inv upTo early inside read tentative⟩,
         fun row member named => ?_, fun source absent claim claimed victim => ?_⟩
@@ -183,8 +186,8 @@ private theorem may_ask6 (eth : EthernetAt a) (upTo : a.now.val ≤ t.val) (earl
           some_ (named ▸ unresolved), live⟩
       · obtain ⟨_, post⟩ := victim_spec a.nd claim
         obtain rfl := Library.ok_inj (post.run.symm.trans victim)
-        have full := post.full rfl
-        cases (claim_of_effect Mem _ _ _ _).mp claimed with
+        have full := post.full (by simp)
+        cases (claim_of_effect lm.mem _ _ _ _).mp claimed with
         | peer _ idle => cases idle
         | router =>
           obtain ⟨_, other⟩ := victim_spec _ .Router
@@ -216,7 +219,7 @@ private theorem may_ask6 (eth : EthernetAt a) (upTo : a.now.val ≤ t.val) (earl
               have due := early.trans_le (inv.due_bound.2.2.2 router member some_)
               have := due.trans_le (lasts.le.trans (activeAt_le _))
               simpa [lifetimeOver, some_] using this
-          · obtain ⟨row, member, looks⟩ := looked_up_among inv.cache_nodup fun row member =>
+          · obtain ⟨row, member, looks⟩ := looked_up_among inv.cache_nodup inv.notice_places.room.neighbour6 fun row member =>
               have ⟨some_, _, keeps⟩ := kept row member
               ⟨some_, keeps⟩
             obtain ⟨some_, live, -⟩ := kept row member
@@ -229,15 +232,16 @@ private theorem may_ask6 (eth : EthernetAt a) (upTo : a.now.val ≤ t.val) (earl
 private theorem LinkCalled.asked6 {defers : Prop} (called : LinkCalled .DEFAULT defers link) (eth : EthernetAt headed)
     (idle : Idle link) (upTo : link.now.val ≤ t.val) (rests : link.owed_up_len.val = 0 → t.val < link.due.val)
     {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 16#usize}
-    (to_ : request.next_hop = .V6 hop) (later : linkLayer.header link request = ok (.Later, headed))
-    (ran : linkLayer.want headed link.now request = ok asked) :
+    (to_ : request.next_hop = .V6 hop) (later : lm.layer.header link request = ok (.Later, headed))
+    (ran : lm.layer.want headed link.now request = ok asked) :
     Asked6 headed asked (core.num.U128.from_be_bytes hop) t := by
-  have frame := header_frame Mem later
+  have frame := header_frame lm.mem later
   have clock : headed.now = link.now := by rw [frame]
   have idle : Idle headed := by rw [frame]; exact ⟨idle.frames, idle.timers⟩
   have rests : headed.owed_up_len.val = 0 → t.val < headed.due.val := by rw [frame]; exact rests
   have again := called.later_again later
   have called := called.header later
+  have notices := called.notices
   obtain ⟨_, _, _, _, inv⟩ := eth.compared
   have distinct : CacheNodup headed := inv.cache_nodup
   rcases Nat.eq_zero_or_pos headed.owed_up_len.val with none_ | owed
@@ -254,14 +258,14 @@ private theorem LinkCalled.asked6 {defers : Prop} (called : LinkCalled .DEFAULT 
       · rename_i late
         exact absurd (show headed.due.val ≤ headed.now.val from late) (Nat.not_le.mpr early)
       · obtain rfl := Library.ok_inj timers
-        exact ask.looked_up distinct called.ready.1 look
+        exact ask.looked_up distinct called.ready.1 notices look
   · exact .inl (want_preserves noticeKeeper owed ran)
 
 theorem LinkCalled.still_asks6 {defers : Prop} (called : LinkCalled .DEFAULT defers link) (eth : EthernetAt headed)
     (idle : Idle link) (upTo : link.now.val ≤ t.val) (rests : link.owed_up_len.val = 0 → t.val < link.due.val)
     {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 16#usize}
-    (to_ : request.next_hop = .V6 hop) (later : linkLayer.header link request = ok (.Later, headed))
-    (ran : linkLayer.want headed link.now request = ok asked) :
+    (to_ : request.next_hop = .V6 hop) (later : lm.layer.header link request = ok (.Later, headed))
+    (ran : lm.layer.want headed link.now request = ok asked) :
     StillAsks6 asked (core.num.U128.from_be_bytes hop) t :=
   (called.asked6 eth idle upTo rests to_ later ran).imp_right (·.1)
 
@@ -270,24 +274,24 @@ Link named, the lookup waits. Where Link named none, it owes IP a notice, or the
 until Link's wake. -/
 theorem LinkCalled.asked_waits6 {defers : Prop} (called : LinkCalled .DEFAULT defers link) (never : link.deferred = .Never)
     (idle : Idle link) {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 16#usize}
-    (to_ : request.next_hop = .V6 hop) (later : linkLayer.header link request = ok (.Later, headed))
-    {first : fictionet_core.layer.Retry} {waiting next : ArrayLink}
-    (wanted : linkLayer.want_retry headed link.now request = ok (some first, waiting)) {o}
-    (again : linkLayer.prepare waiting link.now = ok (o, next)) (eth : EthernetAt headed) :
+    (to_ : request.next_hop = .V6 hop) (later : lm.layer.header link request = ok (.Later, headed))
+    {first : fictionet_core.layer.Retry} {waiting next : lm.State}
+    (wanted : lm.layer.want_retry headed link.now request = ok (some first, waiting)) {o}
+    (again : lm.layer.prepare waiting link.now = ok (o, next)) (eth : EthernetAt headed) :
     (∀ w, first = .At w → ∀ t : U64, t.val < w.val → WaitsUntil6 next (core.num.U128.from_be_bytes hop) t) ∧
       (first = .OnLowerProgress →
         (0 < next.owed_up_len.val ∨ ∀ t : U64, t.val < U64.max → WaitsUntil6 next (core.num.U128.from_be_bytes hop) t) ∧
-          ∀ w, linkLayer.wake next = ok w → ∀ t : U64, t.val < w.val → WaitsUntil6 next (core.num.U128.from_be_bytes hop) t) := by
-  have want := want_of_want_retry Mem wanted
+          ∀ w, lm.layer.wake next = ok w → ∀ t : U64, t.val < w.val → WaitsUntil6 next (core.num.U128.from_be_bytes hop) t) := by
+  have want := want_of_want_retry lm.mem wanted
   have kept := LookupsKept.prepare again
   have marked : waiting.deferred = .Never :=
-    (LinkMarkKept.want_retry_mark Mem wanted).trans ((LinkMarkKept.header_mark Mem later).trans never)
+    (LinkMarkKept.want_retry_mark lm.mem wanted).trans ((LinkMarkKept.header_mark lm.mem later).trans never)
   have free : waiting.deferred ≠ .At waiting.now := by simp [marked]
-  have markedNext : next.deferred = .Never := (LinkMarkKept.prepare_mark Mem again).trans marked
-  have wakes := wake_plain Mem waiting (Bool.eq_false_iff.mpr (mt deferredAt_true.mp free))
+  have markedNext : next.deferred = .Never := (LinkMarkKept.prepare_mark lm.mem again).trans marked
+  have wakes := wake_plain lm.mem waiting (Bool.eq_false_iff.mpr (mt deferredAt_true.mp free))
   obtain rfl : retryAt waiting.now (plainWake waiting) = first :=
-    Option.some.inj (Library.ok_pair_inj ((want_retry_of_want Mem want wakes).symm.trans wanted)).1
-  have frame := header_frame Mem later
+    Option.some.inj (Library.ok_pair_inj ((want_retry_of_want lm.mem want wakes).symm.trans wanted)).1
+  have frame := header_frame lm.mem later
   have due : headed.due = link.due := by rw [frame]
   have clock : headed.now = link.now := by rw [frame]
   have idle' : Idle headed := by rw [frame]; exact ⟨idle.frames, idle.timers⟩

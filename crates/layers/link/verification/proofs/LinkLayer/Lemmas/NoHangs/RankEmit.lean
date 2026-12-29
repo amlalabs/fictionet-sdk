@@ -21,14 +21,16 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- **Writing the ARP request lowers the rank**: one request less is left. -/
-theorem write_request_rank {s s' : ArrayLink} {out out' : Slice U8}
-    (run : fictionet_layer_link.Link.write_request Mem s out = ok (s', out')) :
+theorem write_request_rank {s s' : lm.State} {out out' : Slice U8}
+    (run : fictionet_layer_link.Link.write_request lm.mem s out = ok (s', out')) :
     nhRank s' ≤ nhRank s := by
   unfold fictionet_layer_link.Link.write_request at run
   obtain ⟨idx, hidx, run⟩ := Library.bind_ok_inv run
   rw [neighbours_len_eq, Std.bind_ok] at run
-  by_cases hne : idx = 8#usize
+  by_cases hne : idx = s.neighbours.to_slice.len
   · rw [ite_eq_left hne] at run
     cases (Prod.mk.inj (Result.ok_injective run)).1
     exact le_refl _
@@ -37,11 +39,11 @@ theorem write_request_rank {s s' : ArrayLink} {out out' : Slice U8}
   have same := wpost.run
   rw [hidx, ok.injEq] at same
   subst same
-  have hlt : idx.val < 8 := by
+  have hlt : idx.val < s.neighbours.val.length := by
     have := wpost.idx_le
-    have : idx.val ≠ 8 := fun e => hne (UScalar.eq_of_val_eq e)
+    have : idx.val ≠ s.neighbours.val.length := fun e => hne (UScalar.eq_of_val_eq (by rw [nb_slice_len]; exact e))
     omega
-  simp only [array_as_ref_eq, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at run
+  simp only [link_places, Std.bind_ok, uncurry_apply_pair] at run
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨n1, back⟩, hmut, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
@@ -49,12 +51,10 @@ theorem write_request_rank {s s' : ArrayLink} {out out' : Slice U8}
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, rearmed, run⟩ := Library.bind_ok_inv run
-  obtain ⟨due, rfl⟩ := LinkLayerArp.rearm_arp_frame Mem rearmed
+  obtain ⟨due, rfl⟩ := LinkLayerArp.rearm_arp_frame lm.mem rearmed
   obtain ⟨hs', -⟩ := Prod.mk.inj (Result.ok_injective run)
-  have nb8 : s.neighbours.val.length = 8 := nb_len_8 s
-  have hi : idx.val < s.neighbours.val.length := by omega
-  obtain ⟨set, entry⟩ := array_index_mut_set s.neighbours idx hi hmut
-    { n1 with kept := .Unresolved, sent := sent, asked := .At s.now }
+  obtain ⟨hi, entry, put⟩ := nb_index_mut_bounds s.neighbours _ _ _ hmut
+  have set := put { n1 with kept := .Unresolved, sent := sent, asked := .At s.now }
   have hget : s.neighbours.val[idx.val]'hi = n1 := by
     rw [List.getElem?_eq_getElem hi] at entry; exact Option.some.inj entry
   have fewer : arpAsksLeft s' < arpAsksLeft s := by
@@ -75,10 +75,10 @@ theorem write_request_rank {s s' : ArrayLink} {out out' : Slice U8}
 
 /-- **Popping the head owed frame keeps or lowers the core and nothing
 else of the rank moves.** -/
-theorem pop_owed_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem pop_owed_rank {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {item : Owed}
     (pos : 0 < s.owed_len.val)
-    (run : fictionet_layer_link.Link.pop_owed Mem s 0#usize = ok (item, s')) :
+    (run : fictionet_layer_link.Link.pop_owed lm.mem s 0#usize = ok (item, s')) :
     nhRank s' ≤ nhRank s := by
   obtain ⟨item', s2, post⟩ := pop_owed_spec s 0#usize inv.owed_start_lt inv.owed_len_le pos
   have same := post.run
@@ -102,9 +102,9 @@ theorem pop_owed_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
 
 /-- **Writing the ND frame ready keeps or lowers the rank**, and writing
 none changes nothing. -/
-theorem write_nd_ready_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem write_nd_ready_rank {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {b : Bool} {out out' : Slice U8}
-    (run : discovery.Link.write_nd_ready Mem s s.now out = ok (b, s', out')) :
+    (run : discovery.Link.write_nd_ready lm.mem s s.now out = ok (b, s', out')) :
     nhRank s' ≤ nhRank s ∧ (b = false → s' = s) := by
   unfold discovery.Link.write_nd_ready at run
   obtain ⟨dad, hdad, run⟩ := Library.bind_ok_inv run
@@ -119,8 +119,8 @@ theorem write_nd_ready_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   rw [ite_eq_right hlt] at run
   obtain ⟨ns, hns, run⟩ := Library.bind_ok_inv run
   rw [LinkLayerNdCore.cache_len_eq, Std.bind_ok] at run
-  by_cases hns8 : ns < 8#usize
-  · rw [ite_eq_left hns8] at run
+  by_cases inside : ns < s.nd.cache.to_slice.len
+  · rw [ite_eq_left inside] at run
     obtain ⟨⟨t1, o1⟩, hem, run⟩ := Library.bind_ok_inv run
     have e := Result.ok_injective run
     simp only [Prod.mk.injEq] at e
@@ -130,10 +130,10 @@ theorem write_nd_ready_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     have same := npost.run
     rw [hns, ok.injEq] at same
     subst same
-    have hlt8 : ns.val < 8 := hns8
-    obtain ⟨-, n, hn, ready⟩ := npost.found hlt8
-    exact ⟨emit_ns_rank inv hlt8 hn ready hem, fun h => by rw [← hb] at h; cases h⟩
-  rw [ite_eq_right hns8] at run
+    have below : ns.val < s.nd.cache.val.length := by simpa [UScalar.lt_equiv] using inside
+    obtain ⟨-, n, hn, ready⟩ := npost.found below
+    exact ⟨emit_ns_rank inv below hn ready hem, fun h => by rw [← hb] at h; cases h⟩
+  rw [ite_eq_right inside] at run
   obtain ⟨r, hr, run⟩ := Library.bind_ok_inv run
   obtain ⟨r', hr', iff⟩ := LinkLayerNdWire.ready_rs_spec s s.now
   rw [hr, ok.injEq] at hr'
@@ -156,8 +156,8 @@ theorem write_nd_ready_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     exact ⟨le_refl _, fun _ => rfl⟩
 
 /-- `advance` moves only the clock, keeping the invariant. -/
-theorem advance_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) {now : U64} (run : fictionet_layer_link.Link.advance Mem s now = ok s1) :
+theorem advance_inv {c : _root_.Link.Calls.Config} {s s1 : lm.State} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) {now : U64} (run : fictionet_layer_link.Link.advance lm.mem s now = ok s1) :
     (∃ q1, StateInv c s1 q1) ∧ nhRank s1 = nhRank s ∧
       s1.now.val = max s.now.val (min now.val (U64.max - 1)) := by
   rw [advance_spec, ok.injEq] at run
@@ -168,10 +168,10 @@ theorem advance_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q : _root
   exact ⟨⟨_, inv.tick _ hle⟩, rfl, hval⟩
 
 /-- **`emit` does not raise the rank.** -/
-theorem emit_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem emit_rank {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {now : U64} {out out' : Slice U8}
     (run : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-      Mem s now out = ok (s', out')) :
+      lm.mem s now out = ok (s', out')) :
     nhRank s' ≤ nhRank s := by
   unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at run
   obtain ⟨s1, hadv, run⟩ := Library.bind_ok_inv run
@@ -189,7 +189,7 @@ theorem emit_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     | false =>
       have e : s2 = s1 := keep rfl
       subst e
-      have tail' : fictionet_layer_link.Link.write_request Mem s2 o1 = ok (s', out') := tail
+      have tail' : fictionet_layer_link.Link.write_request lm.mem s2 o1 = ok (s', out') := tail
       exact write_request_rank tail'
   · rw [ite_eq_right h0] at run
     obtain ⟨⟨owed, s2⟩, hpop, run⟩ := Library.bind_ok_inv run
@@ -214,9 +214,9 @@ theorem emit_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       exact r2
 
 /-- **Dropping the offered frame does not raise the rank.** -/
-theorem drop_unsent_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem drop_unsent_rank {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {now : U64}
-    (run : fictionet_layer_link.Link.drop_unsent Mem s now = ok s') :
+    (run : fictionet_layer_link.Link.drop_unsent lm.mem s now = ok s') :
     nhRank s' ≤ nhRank s := by
   unfold fictionet_layer_link.Link.drop_unsent at run
   by_cases h0 : s.owed_len = 0#usize
@@ -284,11 +284,11 @@ theorem drop_unsent_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       exact le_refl _
 
 /-- **`unsent` does not raise the rank.** -/
-theorem unsent_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem unsent_rank {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {now : U64}
     {f : fictionet_interface_datagrams.SendRefusal}
     (run : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent
-      Mem s now f = ok s') :
+      lm.mem s now f = ok s') :
     nhRank s' ≤ nhRank s := by
   unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent at run
   obtain ⟨s1, hadv, run⟩ := Library.bind_ok_inv run

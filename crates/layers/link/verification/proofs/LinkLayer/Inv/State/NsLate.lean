@@ -18,19 +18,21 @@ set_option autoImplicit false
 
 namespace LinkLayerState
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- With a "later" recorded at the link's time while no address was
 assigned, every owed solicitation waits for an address test or is due no earlier than the link's time. -/
-def NsLate (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
+def NsLate (s : lm.State) (q : _root_.Link.Calls.State) : Prop :=
   q.nd.deferrals s.now.val = some false → ¬ q.nd.AwaitsTest →
     ∀ p ∈ q.nd.owedNs, s.now.val ≤ LinkLayerProgress.nsDue q.nd p.1
 
-theorem nsLate_of_no_deferral {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem nsLate_of_no_deferral {s : lm.State} {q : _root_.Link.Calls.State}
     (h : q.nd.deferrals s.now.val = none) : NsLate s q := by
   intro hd
   rw [h] at hd
   cases hd
 
-theorem NsLate.of_runs {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem NsLate.of_runs {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q q' : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev}
     (hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
     (inv : StateInv c s q) (late : NsLate s q)

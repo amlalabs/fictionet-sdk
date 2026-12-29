@@ -12,8 +12,10 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- **A host with an assigned IPv6 address has one to ask from.** -/
-theorem EthernetAt.assigned_asks {link : ArrayLink} (eth : EthernetAt link) {own : nd.Own}
+theorem EthernetAt.assigned_asks {link : lm.State} (eth : EthernetAt link) {own : nd.Own}
     (given : own ∈ LinkLayerForm.givenOwn link) (assigned : own.state = .Assigned) : ¬ NoneAsks link.nd := by
   intro none_
   obtain ⟨_, _, _, _, inv⟩ := eth.compared

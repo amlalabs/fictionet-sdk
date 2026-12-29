@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.ArpKeptNd
 import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -19,7 +20,7 @@ import LinkLayer.Record.Clause.Calls
 import LinkLayer.Effect.Nd.NudStep
 import LinkLayer.Effect.Constants
 
-/-! # Neighbor Discovery core proofs for `Link<Arrays>`
+/-! # Neighbor Discovery core proofs for a host's link
 
 This file: `pendingFor`, `pendingFor_nd`, `drop_oldest_unresolved_loop_spec`, `drop_oldest_unresolved_pure`, `replace_pending_reply_spec`, `drop_oldest_unresolved_step`, and more. -/
 
@@ -31,6 +32,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqSolicit_linkLayer
@@ -41,8 +44,8 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 /-- What `confirm6_spec_with_capacity` gives about `s'`, `es`, `q'`. -/
-structure Confirm6SpecWithCapacityPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (confirm : fictionet_interface_packets.Confirm) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.confirm6 Mem s s.now confirm = ok s'
+structure Confirm6SpecWithCapacityPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (confirm : fictionet_interface_packets.Confirm) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.confirm6 lm.mem s s.now confirm = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c)
       (.confirm s.now.val (readConfirm confirm) :: es) q'
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
@@ -52,7 +55,7 @@ structure Confirm6SpecWithCapacityPost (c : _root_.Link.Calls.Config) (s : Array
 
 /-- Upper-layer reachability confirmation (`discovery.Link.confirm6`) refines `Step.confirm`
 followed by silent internal steps, preserving `StateInv` and all 5 RS fields. -/
-theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (confirm : fictionet_interface_packets.Confirm) :
     ∃ s' es q', Confirm6SpecWithCapacityPost c s q confirm s' es q' := by
   obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
@@ -86,7 +89,7 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
     refine ⟨by rw [inv.clock_eq], m, hm, Or.inl ⟨ip6Of confirm.neighbor, ha_list, ?_⟩⟩
     dsimp only [_root_.Link.Nd.Host.Confirm.event, apply6QBase, readConfirmed, _root_.Link.Calls.NdState.setObservedEntry]
     rw [state_at_self q s.now.val inv.clock_eq, ← hread_en]
-    have hcap_none : (if nd.NO_ACTIONS.queued = .Unreachable then some 32 else none) = none := by
+    have hcap_none : (if nd.NO_ACTIONS.queued = .Unreachable then some s.owed_up.val.length else none) = none := by
       simp [LinkEffect.no_actions_eq]
     rw [hcap_none]
     simp [LinkEffect.no_actions_eq, readActions, _root_.Link.Calls.NdState.act,
@@ -113,9 +116,9 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
           (fun _ h => by cases h) (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])
           (fun _ h => by cases h) (fun _ h => by cases h) true (by simp)
       have hruns := hruns.resolve_right Apply6Refusal.no_proposal
-      have hconfirm_exec : discovery.Link.confirm6 Mem s s.now confirm = ok s' := by
-        have hdis_f : Link.ipv6_disabled Mem s = ok false :=
-          LinkEffect.ipv6_disabled_false Mem s (Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2)
+      have hconfirm_exec : discovery.Link.confirm6 lm.mem s s.now confirm = ok s' := by
+        have hdis_f : Link.ipv6_disabled lm.mem s = ok false :=
+          LinkEffect.ipv6_disabled_false lm.mem s (Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2)
         unfold discovery.Link.confirm6
         rw [hdis_f, Std.bind_ok, ite_eq_right_of_eq_false _ _ (by decide), hbefore, Std.bind_ok, hnud, Std.bind_ok]; simp only [uncurry_apply_pair]; exact happly
       exact ⟨s', es, q', { run := hconfirm_exec,
@@ -123,7 +126,8 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
                            silent := fun e he => (hsil e he).1,
                            solicit := ⟨by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], Or.inl (by rw [hs'_eq])⟩,
                            inv := hinv',
-                           capacity := confirm_apply_preserves_resolution_capacity hinv' (by rw [hs'_eq]) post
+                           capacity := confirm_apply_preserves_resolution_capacity hinv' (by rw [hs'_eq])
+                               (LinkLayerArp.apply6_step_kept happly).places post
                                (fun _ found => by cases found) }⟩
     | none =>
       obtain ⟨pl, place_post⟩ := place_spec s.nd confirm.neighbor
@@ -132,22 +136,22 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
       have hpl_hz := place_post.zero_full
       have hpl_lt := place_post.found
       have hpl_ne := place_post.no_dup
-      have hpl8 : nd.Nd.place Mem s.nd confirm.neighbor = ok 8#usize := by
+      have hpl8 : nd.Nd.place lm.mem s.nd confirm.neighbor = ok s.nd.cache.to_slice.len := by
         have hcf := cache_find_iff_place s.nd confirm.neighbor pl hpl_le hpl_hz hpl_lt hpl_ne
         rw [hfind_none] at hcf
-        by_cases hlt : pl.val < 8
+        by_cases hlt : pl.val < s.nd.cache.val.length
         · rw [ite_eq_left hlt] at hcf
           obtain ⟨_, nb, hnb_get, _⟩ := hpl_lt hlt
           rw [hnb_get] at hcf; cases hcf
-        · have h8 : pl = 8#usize := UScalar.eq_of_val_eq (by have : (8#usize).val = 8 := rfl; omega)
+        · have h8 : pl = s.nd.cache.to_slice.len := UScalar.eq_of_val_eq (by rw [cache_slice_len]; omega)
           rwa [h8] at hpl
-      have happly_id : discovery.Link.apply6 Mem s s.now confirm.neighbor none nd.NO_ACTIONS discovery.Confirmed.Yes = ok s := by
+      have happly_id : discovery.Link.apply6 lm.mem s s.now confirm.neighbor none nd.NO_ACTIONS discovery.Confirmed.Yes = ok s := by
         unfold discovery.Link.apply6
         simp only [LinkEffect.no_actions_eq, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hpl8, cache_len_eq]
-        rw [ite_eq_right_of_eq_false _ _ (by decide)]
-      have hconfirm_exec : discovery.Link.confirm6 Mem s s.now confirm = ok s := by
-        have hdis_f : Link.ipv6_disabled Mem s = ok false :=
-          LinkEffect.ipv6_disabled_false Mem s (Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2)
+        rw [ite_eq_right (lt_irrefl _)]
+      have hconfirm_exec : discovery.Link.confirm6 lm.mem s s.now confirm = ok s := by
+        have hdis_f : Link.ipv6_disabled lm.mem s = ok false :=
+          LinkEffect.ipv6_disabled_false lm.mem s (Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2)
         unfold discovery.Link.confirm6
         rw [hdis_f, Std.bind_ok, ite_eq_right_of_eq_false _ _ (by decide), hbefore, Std.bind_ok, hnud, Std.bind_ok]; simp only [uncurry_apply_pair]; exact happly_id
       have hq_none : q.nd.cache (ip6Of confirm.neighbor) = none := by simpa using hbef_eq.symm
@@ -229,9 +233,9 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
           (fun _ _ hall => absurd hnb_addr (hall nb hnb_mem))
           (fun _ _ hall => absurd hnb_addr (hall nb hnb_mem)) true (by simp)
       have hruns := hruns.resolve_right (fun refused => refused.fresh nb hnb_mem hnb_addr)
-      have hconfirm_exec : discovery.Link.confirm6 Mem s s.now confirm = ok s' := by
-        have hdis_f : Link.ipv6_disabled Mem s = ok false :=
-          LinkEffect.ipv6_disabled_false Mem s (Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2)
+      have hconfirm_exec : discovery.Link.confirm6 lm.mem s s.now confirm = ok s' := by
+        have hdis_f : Link.ipv6_disabled lm.mem s = ok false :=
+          LinkEffect.ipv6_disabled_false lm.mem s (Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2)
         unfold discovery.Link.confirm6
         rw [hdis_f, Std.bind_ok, ite_eq_right_of_eq_false _ _ (by decide), hbefore, Std.bind_ok, hnud, Std.bind_ok]; simp only [uncurry_apply_pair]; exact happly
       exact ⟨s', es, q', { run := hconfirm_exec,
@@ -239,7 +243,8 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
                            silent := fun e he => (hsil e he).1,
                            solicit := ⟨by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], Or.inl (by rw [hs'_eq])⟩,
                            inv := hinv',
-                           capacity := confirm_apply_preserves_resolution_capacity hinv' (by rw [hs'_eq]) post (by
+                           capacity := confirm_apply_preserves_resolution_capacity hinv' (by rw [hs'_eq])
+                               (LinkLayerArp.apply6_step_kept happly).places post (by
                                intro entry found incomplete
                                rw [hafter1] at found
                                simp only [Option.map_some, Option.some.injEq] at found
@@ -250,15 +255,15 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
                                  ⟨hnb_pred.1, hnb_live, by rw [hnb_en, earlier]⟩, hnb_addr⟩) }⟩
 
 /-- What `confirm6_spec` gives about `s'`, `es`, `q'`. -/
-structure Confirm6SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (confirm : fictionet_interface_packets.Confirm) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.confirm6 Mem s s.now confirm = ok s'
+structure Confirm6SpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (confirm : fictionet_interface_packets.Confirm) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.confirm6 lm.mem s s.now confirm = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c)
       (.confirm s.now.val (readConfirm confirm) :: es) q'
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   solicit : RsFieldsUnchangedOrCleared s s'
   inv : StateInv c s' q'
 
-theorem confirm6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem confirm6_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (confirm : fictionet_interface_packets.Confirm) :
     ∃ s' es q', Confirm6SpecPost c s q confirm s' es q' := by
   obtain ⟨s', es, q', confirm6_spec_with_capacity_post⟩ := confirm6_spec_with_capacity inv confirm
@@ -274,8 +279,8 @@ theorem confirm6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                        inv := valid }⟩
 
 /-- What `neighbour_timer_aged_spec` gives about `s'`, `es`, `q'`, `nb'`. -/
-structure NeighbourTimerAgedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (place : Usize) (n : nd.Neighbour6) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) (nb' : fictionet_layer_link.nd.Neighbour6) : Prop where
-  run : discovery.Link.neighbour_timer Mem s s.now n = ok s'
+structure NeighbourTimerAgedSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (place : Usize) (n : nd.Neighbour6) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) (nb' : fictionet_layer_link.nd.Neighbour6) : Prop where
+  run : discovery.Link.neighbour_timer lm.mem s s.now n = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, QuietAt c s.now.val e)
   shapes : (∀ e ∈ es, DestFreeEv e)
@@ -296,8 +301,8 @@ structure NeighbourTimerAgedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLi
 /-- RFC 4861 7.3.3: the timer of a `Reachable` entry whose ReachableTime has run out moves it to
 `Stale`. `neighbour_timer` does it in place: the slot `place` of the new cache holds the `Stale`
 entry, the log is the `.nud … .reachableTimeout` event and what `apply6` adds to it. -/
-theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) (place : Usize) (hpl : place.val < 8) (n : nd.Neighbour6)
+theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (place : Usize) (hpl : place.val < s.nd.cache.val.length) (n : nd.Neighbour6)
     (hn : s.nd.cache.val[place.val]? = some n) (hnz : n.address ≠ 0#u128)
     (hrc : n.entry.reach = .Reachable) (hel : n.since.val + s.nd.reachable_ms.val ≤ s.now.val) :
     ∃ s' es q' nb', NeighbourTimerAgedSpecPost c s q place n s' es q' nb' := by
@@ -342,7 +347,7 @@ theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (fun _ _ hall => absurd rfl (hall n hn_mem)) false
       (fun _ => cacheRow_failure_due inv hn hnz (by simp [hlive]))
   have hruns := hruns.resolve_right (fun refused => refused.fresh n hn_mem rfl)
-  have hnt_exec : discovery.Link.neighbour_timer Mem s s.now n = ok s' := by
+  have hnt_exec : discovery.Link.neighbour_timer lm.mem s s.now n = ok s' := by
     unfold discovery.Link.neighbour_timer
     rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_t, Std.bind_ok]; simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair]
     exact happly

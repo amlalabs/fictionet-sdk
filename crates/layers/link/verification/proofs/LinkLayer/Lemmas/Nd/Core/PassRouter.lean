@@ -20,25 +20,27 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- What `pass_router` does with `router`: nothing when it is zero or not on
 the Default Router List; otherwise `router_next` becomes the place after its
 first place, wrapping, and `routers_changed` runs. -/
-structure PassRouterPost (s : ArrayLink) (router : U128) (s' : ArrayLink) : Prop where
-  run : discovery.Link.pass_router Mem s router = ok s'
+structure PassRouterPost (s : lm.State) (router : U128) (s' : lm.State) : Prop where
+  run : discovery.Link.pass_router lm.mem s router = ok s'
   result : ((router = 0#u128 ∨ ∀ r ∈ s.nd.routers.val, r.address ≠ router) ∧ s' = s) ∨
     ∃ place : Nat, place < 2 ∧ (∃ r, s.nd.routers.val[place]? = some r ∧ r.address = router) ∧
       (∀ j < place, ∀ r, s.nd.routers.val[j]? = some r → r.address ≠ router) ∧ router ≠ 0#u128 ∧
       ∃ next : Usize, next.val = (place + 1) % 2 ∧
         RoutersChangedPost { s with nd := { s.nd with router_next := next } } 1#u64 s'
 
-theorem pass_router_spec (s : ArrayLink) (router : U128)
-    (head : s.owed_up_start.val < 32) (length : s.owed_up_len.val ≤ 32)
-    (limit : s.upward_notices.val ≤ 32) :
+theorem pass_router_spec (s : lm.State) (router : U128)
+    (head : s.owed_up_start.val < s.owed_up.val.length) (length : s.owed_up_len.val ≤ s.owed_up.val.length)
+    (limit : s.upward_notices.val ≤ s.owed_up.val.length) :
     ∃ s', PassRouterPost s router s' := by
   obtain ⟨place, placed⟩ := router_place_spec s router
   by_cases skip : ((router = 0#u128) || (place >= 2#usize)) = true
   · refine ⟨s, ⟨?_, Or.inl ⟨?_, rfl⟩⟩⟩
-    · exact (LinkEffect.pass_router_effect Mem _ _ _).mpr
+    · exact (LinkEffect.pass_router_effect lm.mem _ _ _).mpr
         (.absent (routers_len_eq _) placed.run (by simpa using skip))
     · simp only [Bool.or_eq_true, decide_eq_true_eq] at skip
       rcases skip with zero | far
@@ -58,13 +60,13 @@ theorem pass_router_spec (s : ArrayLink) (router : U128)
     obtain ⟨s', post⟩ := routers_changed_spec { s with nd := { s.nd with router_next := next } } 1#u64
       head length limit (by change next.val < 2; rw [nextVal]; omega)
     refine ⟨s', ⟨?_, Or.inr ⟨place.val, lt, placed.found lt, placed.before, nz, next, nextVal, post⟩⟩⟩
-    exact (LinkEffect.pass_router_effect Mem _ _ _).mpr
+    exact (LinkEffect.pass_router_effect lm.mem _ _ _).mpr
       (.passed (routers_len_eq _) placed.run nz lt (by rw [nextVal, two]; split <;> omega)
-        ((LinkEffect.routers_changed_effect Mem _ _ _).mp post.run))
+        ((LinkEffect.routers_changed_effect lm.mem _ _ _).mp post.run))
 
 /-- `pass_router` changes only the router generation, where selection in
 turn starts, the router IP was told of and the notices up. -/
-theorem PassRouterPost.frame {s s' : ArrayLink} {router : U128} (post : PassRouterPost s router s') :
+theorem PassRouterPost.frame {s s' : lm.State} {router : U128} (post : PassRouterPost s router s') :
     s' = { s with
       nd := { s.nd with
         generation := s'.nd.generation, router_told := s'.nd.router_told,
@@ -75,21 +77,28 @@ theorem PassRouterPost.frame {s s' : ArrayLink} {router : U128} (post : PassRout
   · rw [changed.frame]
 
 /-- `pass_router` keeps every notice owed up. -/
-theorem PassRouterPost.len_ge {s s' : ArrayLink} {router : U128} (post : PassRouterPost s router s') :
+theorem PassRouterPost.len_ge {s s' : lm.State} {router : U128} (post : PassRouterPost s router s') :
     s.owed_up_len.val ≤ s'.owed_up_len.val := by
   rcases post.result with ⟨-, same⟩ | ⟨_place, _lt, _found, _before, _nz, _next, _nextVal, changed⟩
   · subst same; exact Nat.le_refl _
   · exact changed.len_ge
 
-/-- `pass_router` keeps the upward queue within its 32 places. -/
-theorem PassRouterPost.len_le {s s' : ArrayLink} {router : U128} (post : PassRouterPost s router s')
-    (length : s.owed_up_len.val ≤ 32) : s'.owed_up_len.val ≤ 32 := by
+/-- `pass_router` changes no number of places. -/
+theorem PassRouterPost.places {s s' : lm.State} {router : U128} (post : PassRouterPost s router s') :
+    tablePlaces s' = tablePlaces s := by
+  rcases post.result with ⟨-, same⟩ | ⟨_place, _lt, _found, _before, _nz, _next, _nextVal, changed⟩
+  · rw [same]
+  · exact changed.places
+
+/-- `pass_router` keeps the upward queue within its places. -/
+theorem PassRouterPost.len_le {s s' : lm.State} {router : U128} (post : PassRouterPost s router s')
+    (length : s.owed_up_len.val ≤ s.owed_up.val.length) : s'.owed_up_len.val ≤ s'.owed_up.val.length := by
   rcases post.result with ⟨-, same⟩ | ⟨_place, _lt, _found, _before, _nz, _next, _nextVal, changed⟩
   · subst same; exact length
   · exact changed.len_le
 
 /-- `pass_router` keeps where selection in turn starts on the list. -/
-theorem PassRouterPost.next_lt {s s' : ArrayLink} {router : U128} (post : PassRouterPost s router s')
+theorem PassRouterPost.next_lt {s s' : lm.State} {router : U128} (post : PassRouterPost s router s')
     (next : s.nd.router_next.val < 2) : s'.nd.router_next.val < 2 := by
   rcases post.result with ⟨-, same⟩ | ⟨_place, _lt, _found, _before, _nz, after, afterVal, changed⟩
   · subst same; exact next
@@ -98,7 +107,7 @@ theorem PassRouterPost.next_lt {s s' : ArrayLink} {router : U128} (post : PassRo
     exact Nat.mod_lt _ (by decide)
 
 /-- `pass_router` queues a notice only within the ordinary notices' limit. -/
-theorem PassRouterPost.len_le_max {s s' : ArrayLink} {router : U128} (post : PassRouterPost s router s') :
+theorem PassRouterPost.len_le_max {s s' : lm.State} {router : U128} (post : PassRouterPost s router s') :
     s'.owed_up_len.val ≤ max s.owed_up_len.val s.upward_notices.val := by
   rcases post.result with ⟨-, same⟩ | ⟨_place, _lt, _found, _before, _nz, _next, _nextVal, changed⟩
   · subst same; exact Nat.le_max_left _ _
@@ -106,17 +115,18 @@ theorem PassRouterPost.len_le_max {s s' : ArrayLink} {router : U128} (post : Pas
 
 /-- `pass_router` keeps room for each resolution under way to report its
 failure: it changes no neighbour row, and a notice it queues stays within
-the ordinary notices' limit (at most 16). -/
-theorem ResolutionCapacity.pass_router {s s' : ArrayLink} {router : U128} (cap : ResolutionCapacity s)
-    (post : PassRouterPost s router s') (limit : s.upward_notices.val ≤ 16) : ResolutionCapacity s' := by
+the ordinary notices' limit (no more than the ring has places). -/
+theorem ResolutionCapacity.pass_router {s s' : lm.State} {router : U128} (cap : ResolutionCapacity s)
+    (post : PassRouterPost s router s') (room : EnoughPlaces s) : ResolutionCapacity s' := by
   have bound := post.len_le_max
   by_cases grew : s'.owed_up_len.val ≤ s.owed_up_len.val
   · have arp : s'.neighbours = s.neighbours := by rw [post.frame]
     have cache : s'.nd.cache = s.nd.cache := by rw [post.frame]
     unfold ResolutionCapacity pendingArpCount pendingNdCount at *
-    rw [arp, cache]
+    rw [arp, cache, (tablePlaces_eq.mp post.places).2.2]
     omega
-  · exact resolution_capacity_of_ordinary_length s' (by omega)
+  · have same : s'.upward_notices = s.upward_notices := by rw [post.frame]
+    exact resolution_capacity_of_ordinary_length s' (room.same post.places same) (by rw [same]; omega)
 
 /-- The RFC state after router `a` is passed over (RFC 4861 section 6.3.6):
 when `a` is listed, selection in turn starts after its place
@@ -159,16 +169,16 @@ theorem findIdx_places (l : List nd.Router6) (router : U128) (nz : router ≠ 0#
 /-- `pass_router`, related to the RFC state: a router not listed changes
 nothing; a listed router is passed over (`passedQ`), in a state `mid` that
 changed only `router_next`, and `routers_changed` follows from `mid`. -/
-theorem pass_router_inv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem pass_router_inv {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (router : U128) (nz : router ≠ 0#u128) :
-    ∃ s', discovery.Link.pass_router Mem s router = ok s' ∧
+    ∃ s', discovery.Link.pass_router lm.mem s router = ok s' ∧
       (((q.nd.routers (ip6Of router)).isSome = false ∧ s' = s) ∨
        ((q.nd.routers (ip6Of router)).isSome = true ∧
-        ∃ mid : ArrayLink, StateInv c mid (passedQ q (ip6Of router)) ∧
+        ∃ mid : lm.State, StateInv c mid (passedQ q (ip6Of router)) ∧
           mid = { s with nd := { s.nd with router_next := mid.nd.router_next } } ∧
           RoutersChangedPost mid 1#u64 s')) := by
   obtain ⟨s', post⟩ := pass_router_spec s router inv.owed_up_start_lt inv.owed_up_len_le
-    (Nat.le_trans inv.upward_notices_le (by decide))
+    inv.notice_places.room.notices
   refine ⟨s', post.run, ?_⟩
   rcases post.result with ⟨absent, same⟩ | ⟨place, lt, found, before, -, next, nextVal, changed⟩
   · refine Or.inl ⟨?_, same⟩

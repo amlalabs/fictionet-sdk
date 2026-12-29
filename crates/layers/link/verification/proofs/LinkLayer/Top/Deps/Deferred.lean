@@ -20,8 +20,10 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- An owed ring of no frames holds no advertisement. -/
-theorem owedNds_len_zero {s : ArrayLink} (h : s.owed_len = 0#usize) :
+theorem owedNds_len_zero {s : lm.State} (h : s.owed_len = 0#usize) :
     owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) = [] := by
   rw [h]
   simp [ringElems, owedNds]
@@ -38,7 +40,7 @@ theorem asks_frame (rq : fictionet_interface_frames.Device) (w : _root_.Link.Byt
     | nil => rfl
     | cons x xs ih => rw [List.map_cons, ← ih]; rfl⟩
 
-theorem deferred_keeps_top {c : _root_.Link.Calls.Config} {s' : ArrayLink}
+theorem deferred_keeps_top {c : _root_.Link.Calls.Config} {s' : lm.State}
     {l : List _root_.Link.Calls.Ev}
     {h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
       (fictionet_interface_packets.ToIp (Slice U8))
@@ -55,7 +57,7 @@ theorem deferred_keeps_top {c : _root_.Link.Calls.Config} {s' : ArrayLink}
       ∀ t0 : U64, out.anycast_at = .At t0 →
         s'.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s' s'.now = true)
     (settled : LinkLayerNdBridge.Settled s') :
-    ∃ s'' es', linkLayer.deferred s' now = ok s'' ∧
+    ∃ s'' es', lm.layer.deferred s' now = ok s'' ∧
       Machines.Calls.DeferredThen (_root_.Link.Calls.rfc c) linkReading (TopRel c) s'' l es' h rq now ∧
       (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es' ∧
       Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es'
@@ -110,7 +112,7 @@ theorem deferred_keeps_top {c : _root_.Link.Calls.Config} {s' : ArrayLink}
     at_of_time_eq (fun e he => by
       simp only [List.mem_singleton] at he; subst he
       exact Or.inr (by rw [hclk]; rfl)), ?_⟩
-  · change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred Mem s' now = _
+  · change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred lm.mem s' now = _
     rw [LinkEffect.deferred_eq, hadv]
   · intro e hw
     cases e <;> simp only [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hw <;>

@@ -11,6 +11,8 @@ set_option autoImplicit false
 
 namespace LinkEffect
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 open LinkMarkFree (bind_congr' ite_congr')
 
 variable {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
@@ -87,18 +89,18 @@ theorem drop_owed_arp_ring (s t : Link M A N O N6 R6 D6 Ow OU) (address : U32)
 
 /-- `Link::drop_owed_arp` on `s` answers `s'`: the replies that claim `address` are gone, the other frames
 keep their order. -/
-structure DropOwedArpDone (s : ArrayLink) (address : U32) (s' : ArrayLink) : Prop where
-  run : Link.drop_owed_arp Mem s address = ok s'
+structure DropOwedArpDone (s : lm.State) (address : U32) (s' : lm.State) : Prop where
+  run : Link.drop_owed_arp lm.mem s address = ok s'
   start : s'.owed_start.val < 8
   len : s'.owed_len.val ≤ s.owed_len.val
   owed : owedRing s' = (owedRing s).filter fun item => !claims address item
 
-theorem drop_owed_arp_spec (s : ArrayLink) (address : U32) (start : s.owed_start.val < 8)
+theorem drop_owed_arp_spec (s : lm.State) (address : U32) (start : s.owed_start.val < 8)
     (len : s.owed_len.val ≤ 8) : ∃ s', DropOwedArpDone s address s' := by
   obtain ⟨s', sweep⟩ := sweep_total (gone := fun _ item => ok (claims address item)) (fun _ item => ⟨_, rfl⟩) _ s
     0#usize start len (le_refl _)
   obtain ⟨start', len', -⟩ := sweep_sublist sweep start len
   refine ⟨s', { run := ?_, start := start', len := len', owed := (sweep_filter sweep start len).trans (by simp) }⟩
-  exact (drop_owed_arp_effect Mem s address s').mpr ⟨_, mem_owed_ref _, by rw [owed_slice_len]; exact sweep⟩
+  exact (drop_owed_arp_effect lm.mem s address s').mpr ⟨_, mem_owed_ref _, by rw [owed_slice_len]; exact sweep⟩
 
 end LinkEffect

@@ -16,7 +16,9 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c₀ : _root_.Link.Calls.Config} {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
   {cs : LinkConfigState}
 
 /-- The state of the rules after a deferral at `t`. -/
@@ -26,7 +28,8 @@ abbrev deferredState (q : _root_.Link.Calls.State) (t : Nat) (src m : Bool) : _r
 /-- `s'` is the link with the deferral, told of it or not. What was in time stays so, and after it nothing is overdue at
 the next time, under any slack. -/
 theorem LinkConfigRelBody.deferral (body : LinkConfigRelBody c₀ s l h cs) (settled : LinkLayerNdBridge.Settled s)
-    {s' : ArrayLink} (nd : s'.nd = s.nd) (time : s'.now = s.now) (longer : s.owed_up_len.val ≤ s'.owed_up_len.val)
+    {s' : lm.State} (nd : s'.nd = s.nd) (time : s'.now = s.now) (longer : s.owed_up_len.val ≤ s'.owed_up_len.val)
+    (ups : s'.owed_up.val.length = s.owed_up.val.length)
     (solicit : SolicitAtInv s') (cap : ResolutionCapacity s')
     (clean : ∀ {q t}, SettledAt (effectiveConfig c₀ cs) s q t → SettledAt (effectiveConfig c₀ cs) s' q t)
     (inv : ∀ src m, (cs.state.nd.missedDeadline = true ∨ cs.state.nd.Overdue (effectiveConfig c₀ cs) s.now.val →
@@ -54,7 +57,7 @@ theorem LinkConfigRelBody.deferral (body : LinkConfigRelBody c₀ s l h cs) (set
     exact nsDue_of_native body.inv (of_decide_eq_false unplaced) settled (fun _ => body.cap_fresh.1.room_for_nd) sends
   have next (slack : Nat) := LinkLayerWakeProgress.not_overdue_next_of_held_under (slack := slack) inv
     (fun unplaced sends p owed => Nat.lt_add_right _ (late unplaced sends p owed)) (by rw [put]; rfl)
-    (settled.of_nd nd time longer) fun _ => cap.room_for_nd
+    (settled.of_nd nd time longer ups) fun _ => cap.room_for_nd
   refine ⟨{ cs with state := deferredState cs.state s.now.val src m },
     { runs := linkConfigRuns_append_normal body.runs (runs_single step)
       kept := linkConfigKept_extend_normal body.runs (runs_single step) body.kept

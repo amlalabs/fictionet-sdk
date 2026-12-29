@@ -19,64 +19,66 @@ set_option autoImplicit false
 
 namespace LinkLayerArp
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer
 attribute [local instance] LinkLayerArp.instDecidableEqWant_linkLayer
 
-theorem ready_at_spec (s : ArrayLink) (at' : Usize) (hlt : at'.val < 8) :
-    ∃ r, fictionet_layer_link.Link.ready_at Mem s at' = ok r ∧
+theorem ready_at_spec (s : lm.State) (at' : Usize) (hlt : at'.val < s.neighbours.val.length) :
+    ∃ r, fictionet_layer_link.Link.ready_at lm.mem s at' = ok r ∧
       ∀ n, s.neighbours.val[at'.val]? = some n →
         r.val = whenReady n.asked 1000 := by
-  have hat8 : at'.val < s.neighbours.val.length := by rw [nb_len_8]; exact hlt
+  have hat8 : at'.val < s.neighbours.val.length := hlt
   obtain ⟨n, hn, hnv⟩ := LinkStationSend.ok_of_spec
-    (Slice.index_usize_spec s.neighbours.to_slice at' (by simp [Slice.length, Array.val_to_slice]; exact hlt))
+    (Slice.index_usize_spec s.neighbours.to_slice at' (by simp [Slice.length, nb_slice_val]; exact hlt))
   have hget : s.neighbours.val[at'.val]? = some n := by
-    rw [List.getElem?_eq_getElem hat8]; simp only [Array.val_to_slice] at hnv; rw [hnv]
+    rw [List.getElem?_eq_getElem hat8]; simp only [nb_slice_val] at hnv; rw [hnv]
   refine ⟨readyTime n,
-    (ready_at_effect Mem s at' _).mpr (.ready (mem_nb_ref s.neighbours) hn), fun n' hn' => ?_⟩
+    (ready_at_effect lm.mem s at' _).mpr (.ready (mem_nb_ref s.neighbours) hn), fun n' hn' => ?_⟩
   rw [hget] at hn'
   cases hn'
   exact readyTime_val n
 
 /-- What `next_arp_loop_spec` gives about `res`. -/
-structure NextArpLoopSpecPost (s : ArrayLink) (due : U64) (at' : Usize) (res : Aeneas.Std.U64) : Prop where
-  run : fictionet_layer_link.Link.next_arp_loop Mem s.medium s.receive_limit s.device_mtu s.address s.addresses s.addresses_len s.ipv4_broadcasts
+structure NextArpLoopSpecPost (s : lm.State) (due : U64) (at' : Usize) (res : Aeneas.Std.U64) : Prop where
+  run : fictionet_layer_link.Link.next_arp_loop lm.mem s.medium s.receive_limit s.device_mtu s.address s.addresses s.addresses_len s.ipv4_broadcasts
       s.broadcasts_capacity s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms s.nd s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
-      s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred s.last_deferral s.prior_deferral 8#usize due at' = ok res
+      s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred s.last_deferral s.prior_deferral s.neighbours.to_slice.len due at' = ok res
   le : res.val ≤ due.val
-  before : (∀ j, at'.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
+  before : (∀ j, at'.val ≤ j → j < s.neighbours.val.length → ∀ n, s.neighbours.val[j]? = some n →
       isPending n.kept → n.want = .Yes →
       res.val ≤ activeAt (arpRetryAt n))
   found : (res.val = due.val ∨
-      ∃ j, at'.val ≤ j ∧ j < 8 ∧ ∃ n, s.neighbours.val[j]? = some n ∧
+      ∃ j, at'.val ≤ j ∧ j < s.neighbours.val.length ∧ ∃ n, s.neighbours.val[j]? = some n ∧
         isPending n.kept ∧ n.want = .Yes ∧
         res.val = activeAt (arpRetryAt n))
 
-theorem next_arp_loop_spec (s : ArrayLink) :
-    ∀ (k : Nat) (due : U64) (at' : Usize), 8 - at'.val = k → at'.val ≤ 8 →
+theorem next_arp_loop_spec (s : lm.State) :
+    ∀ (k : Nat) (due : U64) (at' : Usize), s.neighbours.val.length - at'.val = k → at'.val ≤ s.neighbours.val.length →
       ∃ res, NextArpLoopSpecPost s due at' res := by
   intro k
   induction k with
   | zero =>
     intro due at' hk hle
-    have hnot : ¬ (at' < 8#usize) := by scalar_tac
+    have hnot : ¬ (at' < s.neighbours.to_slice.len) := by scalar_tac
     refine ⟨due, { run := ?_, le := le_refl _, before := fun j h1 h2 => by omega, found := Or.inl rfl }⟩
     rw [fictionet_layer_link.Link.next_arp_loop.eq_1, ite_eq_right_of_eq_false _ _ (eq_false hnot)]
   | succ k ih =>
     intro due at' hk hle
-    have hlt : at' < 8#usize := by scalar_tac
-    have hat8 : at'.val < s.neighbours.val.length := by rw [nb_len_8]; omega
+    have hlt : at' < s.neighbours.to_slice.len := by scalar_tac
+    have hat8 : at'.val < s.neighbours.val.length := by omega
     obtain ⟨n, hn, hnv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s.neighbours.to_slice at' (by simp [Slice.length, Array.val_to_slice]; omega))
+      (Slice.index_usize_spec s.neighbours.to_slice at' (by simp [Slice.length, nb_slice_val]; omega))
     have hget : s.neighbours.val[at'.val]? = some n := by
-      rw [List.getElem?_eq_getElem hat8]; simp only [Array.val_to_slice] at hnv; rw [hnv]
+      rw [List.getElem?_eq_getElem hat8]; simp only [nb_slice_val] at hnv; rw [hnv]
     cases hk' : isPending n.kept <;> cases hw' : n.want
     case true.Yes =>
       have hs_eta : (Link.mk s.medium s.receive_limit s.device_mtu s.address s.addresses s.addresses_len s.ipv4_broadcasts
           s.broadcasts_capacity s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint
           s.keep_ms s.unreachable_ms s.nd s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
-          s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred s.last_deferral s.prior_deferral : ArrayLink) = s := rfl
+          s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred s.last_deferral s.prior_deferral : lm.State) = s := rfl
       obtain ⟨rdy, hrdy, hrdy'⟩ : ∃ rdy,
-          (do let ready ← fictionet_layer_link.Link.ready_at Mem s at'
+          (do let ready ← fictionet_layer_link.Link.ready_at lm.mem s at'
               if (n.sent = ARP_ATTEMPTS) && (n.failed.until > ready) then ok n.failed.until else ok ready) = ok rdy ∧
           rdy.val = arpRetryAt n := by
         obtain ⟨ready, run, value⟩ := ready_at_spec s at' (by omega)
@@ -128,7 +130,7 @@ theorem next_arp_loop_spec (s : ArrayLink) :
       refine ⟨res, { run := ?_, le := by omega, before := fun j hj1 hj2 n' hn' hku hwy => ?_,
                      found := ?_ }⟩
       · rw [fictionet_layer_link.Link.next_arp_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-        simp only [array_as_ref_eq, Std.bind_ok]
+        simp only [link_places, Std.bind_ok]
         rw [hn, Std.bind_ok]
         simp only [pending_eq, hk', hw', Std.bind_ok, Bool.and_self, ↓reduceIte]
         rw [hs_eta]
@@ -156,7 +158,7 @@ theorem next_arp_loop_spec (s : ArrayLink) :
       refine ⟨res, { run := ?_, le := post.le, before := fun j hj1 hj2 n' hn' hku hwy => ?_,
                      found := ?_ }⟩
       · rw [fictionet_layer_link.Link.next_arp_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-        simp only [array_as_ref_eq, Std.bind_ok]
+        simp only [link_places, Std.bind_ok]
         rw [hn, Std.bind_ok]
         simp only [pending_eq, hk', hw', Std.bind_ok, Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
         rw [hat1, Std.bind_ok]
@@ -171,15 +173,15 @@ theorem next_arp_loop_spec (s : ArrayLink) :
 /-- What `next_arp` answers while the link has an IPv4 address: a time no
 later than any wanted unresolved place's next request, and either
 `u64::MAX` or one such place's time. -/
-structure NextArpAddressed (s : ArrayLink) (res : U64) : Prop where
+structure NextArpAddressed (s : lm.State) (res : U64) : Prop where
   below : ∀ n ∈ s.neighbours.val, isPending n.kept → n.want = .Yes →
     res.val ≤ activeAt (arpRetryAt n)
   reached : res.val = U64.max ∨
     ∃ n ∈ s.neighbours.val, isPending n.kept ∧ n.want = .Yes ∧
       res.val = activeAt (arpRetryAt n)
 
-theorem next_arp_spec (s : ArrayLink) :
-    ∃ res, fictionet_layer_link.Link.next_arp Mem s = ok res ∧
+theorem next_arp_spec (s : lm.State) :
+    ∃ res, fictionet_layer_link.Link.next_arp lm.mem s = ok res ∧
       (s.addresses_len.val = 0 → res.val = U64.max) ∧
       (s.addresses_len.val > 0 → NextArpAddressed s res) := by
   unfold fictionet_layer_link.Link.next_arp
@@ -187,22 +189,22 @@ theorem next_arp_spec (s : ArrayLink) :
   · rw [ite_eq_left_of_eq_true _ _ (eq_true h0)]
     exact ⟨core.num.U64.MAX, rfl, fun _ => u64_max_val, fun h => by rw [h0] at h; simp at h⟩
   · rw [ite_eq_right_of_eq_false _ _ (eq_false h0), neighbours_len_eq, Std.bind_ok]
-    obtain ⟨res, next_arp_loop_post⟩ := next_arp_loop_spec s 8 core.num.U64.MAX 0#usize (by decide) (by decide)
+    obtain ⟨res, next_arp_loop_post⟩ := next_arp_loop_spec s s.neighbours.val.length core.num.U64.MAX 0#usize (by simp) (by simp)
     have hres := next_arp_loop_post.run
     have hall := next_arp_loop_post.before
     have hex := next_arp_loop_post.found
     refine ⟨res, hres, fun hz => absurd (UScalar.eq_of_val_eq hz) h0, fun _ => ⟨fun n hn hku hwy => ?_, ?_⟩⟩
     · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
-      have hj8 : j < 8 := by rw [s.neighbours.property] at hj; exact hj
+      have hj8 : j < s.neighbours.val.length := hj
       exact hall j (Nat.zero_le _) hj8 _ (List.getElem?_eq_getElem hj) hku hwy
     · rcases hex with heq | ⟨j, -, hj8, n, hn, hku, hwy, heq⟩
       · exact Or.inl (heq.trans u64_max_val)
       · exact Or.inr ⟨n, List.mem_of_getElem? hn, hku, hwy, heq⟩
 
 /-- `next_arp` reads the ARP table and the number of addresses alone. -/
-theorem next_arp_same {s t : ArrayLink} (rows : t.neighbours = s.neighbours)
+theorem next_arp_same {s t : lm.State} (rows : t.neighbours = s.neighbours)
     (count : t.addresses_len = s.addresses_len) :
-    fictionet_layer_link.Link.next_arp Mem t = fictionet_layer_link.Link.next_arp Mem s := by
+    fictionet_layer_link.Link.next_arp lm.mem t = fictionet_layer_link.Link.next_arp lm.mem s := by
   obtain ⟨r1, run1, none1, some1⟩ := next_arp_spec t
   obtain ⟨r2, run2, none2, some2⟩ := next_arp_spec s
   rw [run1, run2]

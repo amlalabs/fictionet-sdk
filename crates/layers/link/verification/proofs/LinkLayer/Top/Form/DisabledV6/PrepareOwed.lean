@@ -12,10 +12,12 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- `MeetsRfc.prepare` postcondition shape for `DisabledV6EthConfigRel c₀`. -/
 abbrev DisabledV6EthConfigPreparePost (c₀ : _root_.Link.Calls.Config)
-    (s : ArrayLink) (l : List LinkConfigEv) (h : LinkCrossed) (now : U64) : Prop :=
-  ∃ o s' es, linkLayer.prepare s now = ok (o, s') ∧
+    (s : lm.State) (l : List LinkConfigEv) (h : LinkCrossed) (now : U64) : Prop :=
+  ∃ o s' es, lm.layer.prepare s now = ok (o, s') ∧
     DisabledV6EthConfigRel c₀ s' (l ++ es) h ∧
     (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
     (∀ hd, o = some hd → hd.len.val ≤ max 60 (14 + c₀.station.deviceMtu) ∧
@@ -23,7 +25,7 @@ abbrev DisabledV6EthConfigPreparePost (c₀ : _root_.Link.Calls.Config)
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
         ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
       (∀ out : Slice U8, out.length = hd.len.val →
-        ∃ s'' out' es', linkLayer.emit s' now out = ok (s'', out') ∧
+        ∃ s'' out' es', lm.layer.emit s' now out = ok (s'', out') ∧
           out'.length = hd.len.val ∧
           DisabledV6EthConfigRel c₀ s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
@@ -31,13 +33,13 @@ abbrev DisabledV6EthConfigPreparePost (c₀ : _root_.Link.Calls.Config)
             ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now) ∧
           ∀ e ∈ es', ¬ e.IsSetting) ∧
       (∀ f : fictionet_interface_datagrams.SendRefusal,
-        ∃ s'' es', linkLayer.unsent s' now f = ok s'' ∧
+        ∃ s'' es', lm.layer.unsent s' now f = ok s'' ∧
           DisabledV6EthConfigRel c₀ s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
           Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
             ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now) ∧
           ∀ e ∈ es', ¬ e.IsSetting) ∧
-      (∃ s'' es', linkLayer.deferred s' now = ok s'' ∧
+      (∃ s'' es', lm.layer.deferred s' now = ok s'' ∧
         Machines.Calls.DeferredThen (linkConfigRfc c₀) _root_.Link.Calls.linkReading
           (DisabledV6EthConfigRel c₀) s'' (l ++ es) es' h hd.requested now ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
@@ -47,21 +49,21 @@ abbrev DisabledV6EthConfigPreparePost (c₀ : _root_.Link.Calls.Config)
     (o = none →
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
         ((linkConfigRfc c₀).clock l now + 1) ((linkConfigRfc c₀).clock l now) ∧
-      ((∃ s'', linkTakes.pull s' now = ok (.Nothing, s'')) →
-        (∀ w : U64, linkLayer.wake s' = ok w → (linkConfigRfc c₀).clock l now < w.val →
+      ((∃ s'', lm.takes.pull s' now = ok (.Nothing, s'')) →
+        (∀ w : U64, lm.layer.wake s' = ok w → (linkConfigRfc c₀).clock l now < w.val →
           ¬ (linkConfigRfc c₀).Due (l ++ es) ((linkConfigRfc c₀).clock l now)) ∧
-        ∀ w : U64, linkLayer.wake s' = ok w → w.val = U64.max →
+        ∀ w : U64, lm.layer.wake s' = ok w → w.val = U64.max →
           (linkConfigRfc c₀).Recoverable (l ++ es) ((linkConfigRfc c₀).latest (l ++ es)) →
           (linkConfigRfc c₀).Finished (l ++ es))) ∧
     ∀ e ∈ es, ¬ e.IsSetting
 
 /-- Held-deferral (`deferredAt s1.deferred s1.now = true`) branch of `MeetsRfc.prepare`. -/
 theorem disabledV6EthConfigRel_prepare_held {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     {cs : LinkConfigState} {now : U64}
     {es_t : List _root_.Link.Calls.Ev} {q1 : _root_.Link.Calls.State}
     (body : DisabledV6EthConfigRelBody c₀ s l h cs)
-    (now1 : U64) (s1 : ArrayLink)
+    (now1 : U64) (s1 : lm.State)
     (hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)))
     (hrun_t : Machines.Rfc.Runs (fun x => x = cs.state) (_root_.Link.Calls.Step (effectiveConfig c₀ cs)) es_t q1)
     (hsil_t : ∀ e ∈ es_t,
@@ -72,14 +74,14 @@ theorem disabledV6EthConfigRel_prepare_held {c₀ : _root_.Link.Calls.Config}
       ((_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).time e = none ∨
         (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).time e = some now1.val))
     (inv1 : DisabledV6EthInv (effectiveConfig c₀ cs) s1 q1)
-    (hsettle : LinkEffect.PrepareSettle Mem s now s1 s1 s1)
+    (hsettle : LinkEffect.PrepareSettle lm.mem s now s1 s1 s1)
     (hnot_due : ¬ (s1.now ≥ s1.due))
     (hheld : LinkEffect.deferredAt s1.deferred s1.now = true) :
     DisabledV6EthConfigPreparePost c₀ s l h now := by
   let c := effectiveConfig c₀ cs
   have hclk_eq := disabledV6EthConfig_clock_eq_max body.runs body.inv now
-  have hprep : linkLayer.prepare s now = ok (none, s1) :=
-    (LinkEffect.prepare_effect Mem s now _ s1).mpr (.held hsettle hheld (by
+  have hprep : lm.layer.prepare s now = ok (none, s1) :=
+    (LinkEffect.prepare_effect lm.mem s now _ s1).mpr (.held hsettle hheld (by
       by_cases hz : s1.owed_len = 0#usize
       · exact .idle hz hnot_due
       · exact .owed hz))
@@ -102,7 +104,7 @@ theorem disabledV6EthConfigRel_prepare_held {c₀ : _root_.Link.Calls.Config}
   refine ⟨disabledV6EthConfig_onTime body1.runs body1.inv _ _,
     fun _ => ⟨fun _ _ _ => linkConfig_not_due_without_ipv6 body1.runs body1.inv,
           fun w hw hw_max _ => ?_⟩⟩
-  have hw_eq := LinkEffect.wake_max_plain Mem hw hw_max
+  have hw_eq := LinkEffect.wake_max_plain lm.mem hw hw_max
   unfold LinkEffect.plainWake at hw_eq
   have hup0 : s1.owed_up_len = 0#usize := by
     by_contra hne
@@ -127,11 +129,11 @@ theorem disabledV6EthConfigRel_prepare_held {c₀ : _root_.Link.Calls.Config}
 
 /-- Non-empty ARP reply queue (`s1.owed_len ≠ 0#usize`) branch of `MeetsRfc.prepare`. -/
 theorem disabledV6EthConfigRel_prepare_owed {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     {cs : LinkConfigState} {now : U64}
     {es_t : List _root_.Link.Calls.Ev} {q1 : _root_.Link.Calls.State}
     (body : DisabledV6EthConfigRelBody c₀ s l h cs)
-    (now1 : U64) (s1 : ArrayLink)
+    (now1 : U64) (s1 : lm.State)
     (hs1_now : s1.now = now1)
     (hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)))
     (hlt_max : now1.val < U64.max)
@@ -144,7 +146,7 @@ theorem disabledV6EthConfigRel_prepare_owed {c₀ : _root_.Link.Calls.Config}
       ((_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).time e = none ∨
         (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).time e = some now1.val))
     (inv1 : DisabledV6EthInv (effectiveConfig c₀ cs) s1 q1)
-    (hsettle : LinkEffect.PrepareSettle Mem s now s1 s1 s1)
+    (hsettle : LinkEffect.PrepareSettle lm.mem s now s1 s1 s1)
     (hdef : LinkEffect.deferredAt s1.deferred s1.now = false)
     (h0 : s1.owed_len ≠ 0#usize) :
     DisabledV6EthConfigPreparePost c₀ s l h now := by
@@ -163,11 +165,11 @@ theorem disabledV6EthConfigRel_prepare_owed {c₀ : _root_.Link.Calls.Config}
   cases hitem_c : item with
   | Nd out_nd => rw [hitem_c] at hitem_mem; exact absurd hitem_mem (inv1.nd_empty.owed_no_nd out_nd)
   | Arp arp =>
-    obtain ⟨n_len, post_len⟩ := LinkLayerNdWire.owed_len_of_spec (.Arp arp)
+    obtain ⟨n_len, post_len⟩ := LinkLayerNdWire.owed_len_of_spec (lm := lm) (.Arp arp)
     have hn60 : n_len = MIN_FRAME := UScalar.eq_of_val_eq (by rw [post_len.arp_len arp rfl, h60])
     subst hn60
-    have hprep : linkLayer.prepare s now = ok (some ⟨MIN_FRAME, (), 0#usize⟩, s1) :=
-      (LinkEffect.prepare_effect Mem s now _ s1).mpr
+    have hprep : lm.layer.prepare s now = ok (some ⟨MIN_FRAME, (), 0#usize⟩, s1) :=
+      (LinkEffect.prepare_effect lm.mem s now _ s1).mpr
         (.owed hsettle hdef h0 (mem_owed_ref s1.owed) (by rw [← hitem_c]; exact hitem) post_len.run)
     have body1 : DisabledV6EthConfigRelBody c₀ s1 (l ++ es_t.map LinkConfigEv.normal) h { cs with state := q1 } := by
       simpa only [List.append_nil] using body.extend_normal hrun_t (xs := [])
@@ -239,7 +241,7 @@ theorem disabledV6EthConfigRel_prepare_owed {c₀ : _root_.Link.Calls.Config}
                 change out ∈ owedNds (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8) at hout
                 rw [hnds2] at hout; cases hout)
         have hcap2 : ResolutionCapacity (shadowLink s2) :=
-          inv1.cap.frame (by rw [hsh2_f]) (by rw [hsh2_f]) (by rw [hsh2_f])
+          inv1.cap.frame (by rw [hsh2_f]) (by rw [hsh2_f]) (by rw [hsh2_f]) (by rw [hsh2_f])
         have inv2 : DisabledV6EthInv c s2 q2 :=
           mk_disabled_inv inv1 (by rw [hs2_f]) (by rw [hs2_f]) (by rw [hs2_f])
             (by rw [hs2_f, hs1_now]; exact hlt_max) hno_nd2
@@ -249,18 +251,18 @@ theorem disabledV6EthConfigRel_prepare_owed {c₀ : _root_.Link.Calls.Config}
             inv1.nd_empty.q_enabled_none inv1.nd_empty.q_rs_nil hsh_inv2 hcap2 inv1.fresh
         have hnot_gt : ¬ (callNow now > s1.now) := by
           intro hgt; have hlt : s1.now.val < (callNow now).val := hgt; rw [hs1_now, callNow_val] at hlt; omega
-        have hno_adv : Link.advance Mem s1 now = ok s1 := by rw [advance_spec, ite_eq_right hnot_gt]
+        have hno_adv : Link.advance lm.mem s1 now = ok s1 := by rw [advance_spec, ite_eq_right hnot_gt]
         have hemit_any : ∀ (out : Slice U8), out.length = 60 →
             ∃ out' r, ArpReplyStepPost (shadowLink s1) arp o_arp out out' r ∧
-              linkLayer.emit s1 now out = ok (s2, out') := by
+              lm.layer.emit s1 now out = ok (s2, out') := by
           intro out hout60
           obtain ⟨out', r, post_rep⟩ := arp_reply_step inv1.shadow arp o_arp hrel_o out hout60
           refine ⟨out', r, post_rep, ?_⟩
-          change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem s1 now out = _
+          change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit lm.mem s1 now out = _
           unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
           rw [hno_adv, Std.bind_ok, ite_eq_right h0, post_pop.run, Std.bind_ok]
           simp only [uncurry_apply_pair]
-          have hwr_eq : Link.write_arp Mem s2 arp out = Link.write_arp Mem (shadowLink s1) arp out := by rw [hs2_f]; rfl
+          have hwr_eq : Link.write_arp lm.mem s2 arp out = Link.write_arp lm.mem (shadowLink s1) arp out := by rw [hs2_f]; rfl
           rw [hwr_eq, post_rep.run, Std.bind_ok]
         refine ⟨some ⟨MIN_FRAME, (), 0#usize⟩, s1, es_t.map LinkConfigEv.normal, hprep,
           ⟨{ cs with state := q1 }, body1⟩, hat1, ?_, (fun hc => by cases hc), linkConfigKept_quiet_no_setting body.kept body1.kept (by simp)⟩
@@ -286,15 +288,15 @@ theorem disabledV6EthConfigRel_prepare_owed {c₀ : _root_.Link.Calls.Config}
         · intro f
           obtain ⟨s_scr, _, hscr, hscr_len⟩ := LinkLayerTop.scratch_slice_ok MIN_FRAME (by rw [h60]; omega)
           obtain ⟨out', r, post_rep, hemit_scr⟩ := hemit_any s_scr (by rw [hscr_len, h60])
-          have hemit_s1_now : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem s1 s1.now s_scr = ok (s2, out') := by
-            change linkLayer.emit s1 s1.now s_scr = ok (s2, out')
+          have hemit_s1_now : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit lm.mem s1 s1.now s_scr = ok (s2, out') := by
+            change lm.layer.emit s1 s1.now s_scr = ok (s2, out')
             rw [LinkLayerTop.emit_eq_at_now s1 now (by rw [hs1_now]; exact hnow_le_now1) s_scr]; exact hemit_scr
           have hle_scr : MIN_FRAME ≤ Slice.len (Array.repeat 96#usize 0#u8).to_slice := by
             have hsz : (Slice.len (Array.repeat 96#usize 0#u8).to_slice).val = 96 := by
               simp [Slice.len, Array.val_to_slice, Array.repeat_val]
             change MIN_FRAME.val ≤ (Slice.len (Array.repeat 96#usize 0#u8).to_slice).val; omega
-          have huns_real : linkLayer.unsent s1 now f = ok s2 := by
-            change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s1 now f = _
+          have huns_real : lm.layer.unsent s1 now f = ok s2 := by
+            change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent lm.mem s1 now f = _
             unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent
             rw [hno_adv, Std.bind_ok, ite_eq_right h0]
             unfold Link.drop_unsent

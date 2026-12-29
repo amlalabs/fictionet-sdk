@@ -18,13 +18,15 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- **A ready ND frame has its timer due.** The Router Solicitation's time
 is past when one is ready (`rs`), as the link's relation keeps it. -/
-theorem due_le_of_nd_ready {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem due_le_of_nd_ready {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (rs : rsReadyPred s s.now → s.nd.solicit_at.val ≤ s.now.val)
-    {len : Usize} (hlen : discovery.Link.nd_ready_len Mem s s.now = ok len) (pos : len > 0#usize)
-    {d : U64} (hd : discovery.Link.next_due Mem s = ok d) : d.val ≤ s.now.val := by
+    {len : Usize} (hlen : discovery.Link.nd_ready_len lm.mem s s.now = ok len) (pos : len > 0#usize)
+    {d : U64} (hd : discovery.Link.next_due lm.mem s = ok d) : d.val ≤ s.now.val := by
   have own := inv.own_len_le
   obtain ⟨l, dad, ns, src, r, post⟩ := nd_ready_len_spec s s.now own
   have el : l = len := by have := post.len_run; rw [hlen, ok.injEq] at this; exact this.symm
@@ -34,7 +36,7 @@ theorem due_le_of_nd_ready {c : _root_.Link.Calls.Config} {s : ArrayLink}
   subst ed
   unfold dueBound at hdb
   dsimp only at hdb
-  have notZero : ¬ (dad.val = s.nd.own_len.val ∧ ns.val = 8 ∧ r = false) := by
+  have notZero : ¬ (dad.val = s.nd.own_len.val ∧ ns.val = s.nd.cache.val.length ∧ r = false) := by
     intro h
     have z := post.len_zero_iff.mpr h
     have : 0 < l.val := pos
@@ -72,7 +74,7 @@ theorem due_le_of_nd_ready {c : _root_.Link.Calls.Config} {s : ArrayLink}
     obtain ⟨j, sr, npost⟩ := ready_ns_spec s s.now own
     have ej : j = ns := by have := npost.run; rw [post.ns_run, ok.injEq] at this; exact this.symm
     subst ej
-    by_cases hns : j.val < 8
+    by_cases hns : j.val < s.nd.cache.val.length
     · obtain ⟨source, n, hn, pred⟩ := npost.found hns
       obtain ⟨nz, want, spacedNs⟩ := pred
       have assigned := Library.ok_inj (npost.assigned.symm.trans (assigned_source_eq s.nd own))
@@ -88,7 +90,7 @@ theorem due_le_of_nd_ready {c : _root_.Link.Calls.Config} {s : ArrayLink}
           simp only at spacedNs ⊢
           omega
       omega
-    · have hns8 : j.val = 8 := by have := npost.idx_le; omega
+    · have hns8 : j.val = s.nd.cache.val.length := by have := npost.idx_le; omega
       have rt : r = true := by
         cases r
         · exact absurd ⟨hdad', hns8, rfl⟩ notZero

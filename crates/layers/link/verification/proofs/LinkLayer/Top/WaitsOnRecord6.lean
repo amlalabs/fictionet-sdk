@@ -18,18 +18,21 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- No IPv6 address of the host is assigned. -/
-def NoneAssigned6 (link : ArrayLink) : Prop :=
+def NoneAssigned6 (link : lm.State) : Prop :=
   ∀ own ∈ givenOwn link, own.state ≠ .Assigned
 
-/-- The rules' state at a hop `a` that Link still asks for at `now`. -/
-def WaitRecorded6 (n : _root_.Link.Calls.NdState) (a : _root_.Link.Nd.Ip6) (now : Nat) : Prop :=
+/-- The rules' state at a hop `a` that Link, with `places` for neighbours, still asks for at `now`. -/
+def WaitRecorded6 (places : Nat) (n : _root_.Link.Calls.NdState) (a : _root_.Link.Nd.Ip6) (now : Nat) : Prop :=
   (∃ e, n.cache a = some e ∧ e.reach = .incomplete) ∨
     n.cache a = none ∧ n.routers a = none ∧
-      ∃ others : List _root_.Link.Nd.Ip6, others.Nodup ∧ 8 ≤ others.length ∧ ∀ b ∈ others, ∃ e, n.cache b = some e ∧ ¬ n.CoolingDown b now ∧
+      ∃ others : List _root_.Link.Nd.Ip6, others.Nodup ∧ places ≤ others.length ∧
+        ∀ b ∈ others, ∃ e, n.cache b = some e ∧ ¬ n.CoolingDown b now ∧
         ((n.routers b).isSome = true ∨ e.reach = .incomplete ∧ LookupKeepsPlace n now b)
 
-variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} {address : U128} {t : U64}
+variable {c₀ : _root_.Link.Calls.Config} {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed} {address : U128} {t : U64}
   {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
 
 /-- An entry that is looked up, on the record. -/
@@ -41,7 +44,7 @@ private theorem looked_up (inv : StateInv c s q) {row : nd.Neighbour6} (member :
 
 private theorem recorded (inv : StateInv c s q) (early : t.val < s.due.val) (known : ∀ {b e}, q.nd.cache b = some e → ¬ q.nd.CoolingDown b t.val) {u : U64}
     (asks : RowOpen6 s address ∨ noSource s.nd = true ∨ NoPlace6 s u address) :
-    NoneAssigned6 s ∨ WaitRecorded6 q.nd (ip6Of address) t.val := by
+    NoneAssigned6 s ∨ WaitRecorded6 s.nd.cache.val.length q.nd (ip6Of address) t.val := by
   cases source : noSource s.nd with
   | true =>
     refine .inl fun own given is => ?_
@@ -52,15 +55,14 @@ private theorem recorded (inv : StateInv c s q) (early : t.val < s.due.val) (kno
   rcases asks with ⟨some_, row, member, looks, rfl⟩ | none_ | none_
   · exact .inl (looked_up inv member some_ looks)
   · exact absurd none_ (by simp [source])
-  have eight : s.nd.cache.val.length = 8 := s.nd.cache.property
-  refine .inr ⟨?_, ?_, s.nd.cache.val.map fun row => ip6Of row.address, ?_, by simp [eight], fun b other => ?_⟩
+  refine .inr ⟨?_, ?_, s.nd.cache.val.map fun row => ip6Of row.address, ?_, by simp, fun b other => ?_⟩
   · rw [inv.cache_eq, List.find?_eq_none.mpr fun row member => ?_, Option.bind_none]
     simpa using fun _ same => (none_.rows row member).2.1 (ip6Of_inj same)
   · rw [inv.routers_eq, List.find?_eq_none.mpr fun router member => ?_, Option.map_none]
     simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq, not_and]
     exact fun some_ same => none_.unlisted ⟨ip6Of_inj same ▸ some_, router, member, ip6Of_inj same⟩
   · refine List.pairwise_map.mpr (List.pairwise_iff_getElem.mpr fun i j first second lt same => ?_)
-    exact inv.cache_nodup i j (eight ▸ first) (eight ▸ second) lt.ne _ _ (List.getElem?_eq_getElem first)
+    exact inv.cache_nodup i j first second lt.ne _ _ (List.getElem?_eq_getElem first)
       (List.getElem?_eq_getElem second) (none_.rows _ (List.getElem_mem _)).1 (none_.rows _ (List.getElem_mem _)).1
       (ip6Of_inj same)
   · obtain ⟨row, member, rfl⟩ := List.mem_map.mp other
@@ -80,7 +82,7 @@ theorem _root_.LinkLayerForm.LinkClockRel.wait_recorded6 {target u : U64} (rel :
     (past : target.val ≤ t.val) (early : t.val < s.due.val) (told : s.owed_up_len.val = 0) (late : s.now.val ≤ u.val)
     (asks : StillAsks6 s address u) :
     NoneAssigned6 s ∨ ∃ cs, Machines.Rfc.Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
-      WaitRecorded6 cs.state.nd (ip6Of address) t.val := by
+      WaitRecorded6 s.nd.cache.val.length cs.state.nd (ip6Of address) t.val := by
   obtain ⟨cs, body⟩ := rel
   have there := body.at_target
   have waits := ((asks.resolve_left (by omega)).waits late).resolve_left fun owed => owed.owed.ne' told

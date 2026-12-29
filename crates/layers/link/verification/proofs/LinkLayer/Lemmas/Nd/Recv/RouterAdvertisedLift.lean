@@ -18,9 +18,11 @@ set_option autoImplicit false
 
 namespace LinkLayerNdRecv
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 theorem router_advertised_nd_and_lift
     (c : Link.Calls.Config)
-    (s : ArrayLink)
+    (s : lm.State)
     (q : Link.Calls.State)
     (inv : StateInv c s q)
     (fresh : NoExpiredAnycast s)
@@ -50,7 +52,7 @@ theorem router_advertised_nd_and_lift
     (marked : Late c q.nd s.now.val → m0 = true)
     (after : Option nd.Entry)
     (hra_eq : Option.map readEntry after = raLearn (Link.Calls.slla os) (q.nd.cache (ip6Of env.source)))
-    (s1 : ArrayLink)
+    (s1 : lm.State)
     (es1 : List Link.Calls.Ev)
     (q1 : Link.Calls.State)
     (hkind1 : ∀ e ∈ es1,
@@ -79,7 +81,7 @@ theorem router_advertised_nd_and_lift
         ((if retrans_timer.val = 0 then none else some retrans_timer.val).getD 0)
         (_root_.Link.Calls.mtus os) c.station.deviceMtu reach_new.val) →
     ∀ (fullOmit : Bool),
-    ∀ (s3 : ArrayLink),
+    ∀ (s3 : lm.State),
     let q_app0 : _root_.Link.Calls.State :=
       { q with nd :=
           (({ q with nd := { q.nd with missedDeadline := m0 } }).nd.observe s.now.val (ip6Of env.source)
@@ -111,7 +113,7 @@ theorem router_advertised_nd_and_lift
     let selected := routerOf (selectedRouter s3.nd)
     let routerTold := routerOf s3.nd.router_told
     let owedUp_ra : List _root_.Link.Calls.Up :=
-      (ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val 32).map readOwedUp
+      (ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val s3.owed_up.val.length).map readOwedUp
     (∀ (n : _root_.Link.Calls.NdState), n.routers = routers_ra → n.cache = q1.nd.cache →
         n.routerPlaces = places_ra → n.routerNext = q1.nd.routerNext → n.DefaultRouter selected) →
     let changed := vars'.linkMtu ≠ q.nd.vars.linkMtu ∨ vars'.curHopLimit ≠ q.nd.vars.curHopLimit

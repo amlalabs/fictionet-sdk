@@ -23,7 +23,7 @@ import LinkLayer.Step.Arp.Free
 import LinkLayer.Step.Arp.Resolve4
 import LinkLayer.Top.Deps.CallFinish
 import LinkLayer.Top.Deps.Calls
-import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Deps.Clock
 import LinkLayer.Top.Deps.Now
 import LinkLayer.Top.Deps.SolicitAtInv
 import LinkLayer.Top.Deps.Takes
@@ -31,7 +31,7 @@ import LinkLayer.Top.Deps.TopDeps
 import LinkLayer.Top.Deps.Wrap
 import LinkLayer.Effect.Constants
 
-/-! # Top-level RFC refinement proof for `Link<Arrays>`
+/-! # Top-level RFC refinement proof for a host's link
 
 This file: `link_header_spec`. -/
 
@@ -44,14 +44,16 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-/-- `MeetsRfc.header` for `ArrayLink` (both IPv4 and IPv6, `Now`, `Later`, and `Never`). -/
-private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
-    {s l h} (rq : fictionet_interface_packets.Frame U32) (hrel : TopRel c s l h) :
-    ∃ o, LinkEffect.headerAnswer Mem s rq = ok o ∧
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+/-- `MeetsRfc.header` for `lm.State` (both IPv4 and IPv6, `Now`, `Later`, and `Never`). -/
+private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : TopDeps (lm := lm) c)
+    {s : lm.State} {l h} (rq : fictionet_interface_packets.Frame U32) (hrel : TopRel c s l h) :
+    ∃ o, LinkEffect.headerAnswer lm.mem s rq = ok o ∧
       (∀ hd, o = .Now hd → hd.len.val ≤ max 60 (14 + c.station.deviceMtu) ∧ hd.least.val ≤ max 60 (14 + c.station.deviceMtu) ∧
         (∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
           out.length - hd.len.val = rq.bytes.val →
-          ∃ s' out' es, linkLayer.wrap s now rq out = ok (s', out') ∧
+          ∃ s' out' es, lm.layer.wrap s now rq out = ok (s', out') ∧
             out'.length = out.length ∧
             out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
             (Machines.Calls.pad hd.least.val out'.val).length ≤ max 60 (14 + c.station.deviceMtu) ∧
@@ -63,17 +65,17 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
             Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
               ((_root_.Link.Calls.rfc c).clock l now + 1) ((_root_.Link.Calls.rfc c).clock l now + 1)) ∧
         ∀ (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool), ∃ g,
-            Machines.Calls.headerRefusal linkLayer s hd.len selected f = ok g ∧ ∀ now : U64,
+            Machines.Calls.headerRefusal lm.layer s hd.len selected f = ok g ∧ ∀ now : U64,
           ∃ es, TopRel c s (l ++ es)
               (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
             Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
               ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) ∧
-      (o = .Later → ∀ (now : U64) s', linkLayer.want s now rq = ok s' →
-        ((∃ s₀, linkLayer.prepare s₀ now = ok (none, s)) ∨ LinkEffect.headerAnswer Mem s' rq = ok .Later) →
-        Machines.Calls.Busy linkTakes s' now ∧
-        ∀ s'', linkLayer.prepare s' now = ok (none, s'') →
-          ∃ w, linkLayer.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
+      (o = .Later → ∀ (now : U64) s', lm.layer.want s now rq = ok s' →
+        ((∃ s₀, lm.layer.prepare s₀ now = ok (none, s)) ∨ LinkEffect.headerAnswer lm.mem s' rq = ok .Later) →
+        Machines.Calls.Busy lm.takes s' now ∧
+        ∀ s'', lm.layer.prepare s' now = ok (none, s'') →
+          ∃ w, lm.layer.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
       (∀ f, o = .Never f → ∀ now : U64, ∃ es,
         TopRel c s (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
         (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
@@ -159,7 +161,7 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
         have h1 : s'.neighbours = s.neighbours := by rw [hs'_f]
         have h2 : s'.nd = s.nd := by rw [hs'_f]
         have h3 : s'.owed_up_len = s.owed_up_len := by rw [hs'_f]
-        exact hcap.frame h1 (congrArg nd.Nd.cache h2) (by rw [h3])
+        exact hcap.frame h1 (congrArg nd.Nd.cache h2) (by rw [h3]) (by rw [hs'_f])
       exact ⟨s', out', [ev], hwr, hlen', by rw [h14]; exact hdrop, hpad_len,
         ⟨q, runs_append hrun hrun_es, hkept', inv', hsol', ⟨hcap', hfresh⟩,
           (by unfold Quiet; rw [show s'.now = s.now by rw [hs'_f]]; exact hquiet),
@@ -169,32 +171,32 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
         hon _ le_rfl, hon _ (Nat.le_succ _)⟩
     · intro hlat now s' hwant hguard
       subst hlat
-      have nativeLater : LinkEffect.headerAnswer Mem s rq = ok .Later := ho
+      have nativeLater : LinkEffect.headerAnswer lm.mem s rq = ok .Later := ho
       obtain ⟨sourceGroup, sourceFailure⟩ := later_v4_guards inv rq a hhop nativeLater
       obtain ⟨hcond, hne_max, hne_14, hnot⟩ := hlater rfl
       let now1 : U64 := if callNow now > s.now then callNow now else s.now
-      let s1 : ArrayLink := { s with now := now1 }
+      let s1 : lm.State := { s with now := now1 }
       have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
       have hle : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
-      have hs_eth : ({ s with medium := .Ethernet } : ArrayLink) = s := by
+      have hs_eth : ({ s with medium := .Ethernet } : lm.State) = s := by
         have hm := inv.medium; cases s; simp only at hm; subst hm; rfl
-      have hres4 : fictionet_layer_link.Link.resolve4 Mem s1 s1.now (core.num.U32.from_be_bytes a) = ok s' := by
-        change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem s now rq = _ at hwant
+      have hres4 : fictionet_layer_link.Link.resolve4 lm.mem s1 s1.now (core.num.U32.from_be_bytes a) = ok s' := by
+        change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want lm.mem s now rq = _ at hwant
         unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want at hwant
         rw [inv.medium] at hwant
         simp only [Std.bind_ok, advance_spec, hhop, lift] at hwant
         have hs_m : { s with medium := Medium.Ethernet, now := now1 } = s1 := by
           have hm := inv.medium; cases s; simp only [s1] at *; rw [hm]
-        change (if false = true then _ else Link.resolve4 Mem { s with medium := Medium.Ethernet, now := now1 } now1 (core.num.U32.from_be_bytes a)) = ok s' at hwant
+        change (if false = true then _ else Link.resolve4 lm.mem { s with medium := Medium.Ethernet, now := now1 } now1 (core.num.U32.from_be_bytes a)) = ok s' at hwant
         simp only [Bool.false_eq_true, ↓reduceIte, hs_m] at hwant
         exact hwant
       have inv1 : StateInv c s1 (q.at now1.val) := inv.tick now1 hle
       let target := core.num.U32.from_be_bytes a
-      have unicast : Link.arp_group4 Mem s1 target = ok false := by
+      have unicast : Link.arp_group4 lm.mem s1 target = ok false := by
         have first := arp_group4_matches_station s c.station inv.station_broadcasts target
         have second := arp_group4_matches_station s1 c.station inv1.station_broadcasts target
         exact second.trans (first.symm.trans sourceGroup)
-      have fresh : Link.failed4 Mem s1 s1.now target = ok false := by
+      have fresh : Link.failed4 lm.mem s1 s1.now target = ok false := by
         obtain ⟨before, original, reflected⟩ := failed4_read_at s s.now target
         rw [sourceFailure, ok.injEq] at original
         obtain ⟨read, result, witnessed⟩ := failed4_read_at s1 s1.now target
@@ -216,10 +218,10 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
         have scheduled := resolve4_post.scheduled
         rw [hres4, ok.injEq] at hres4'; subst hres4'
         have progress := scheduled hcond1 unicast fresh hnot1
-        have hwake_of_arp : ∀ (st : ArrayLink), st.owed_start.val < 8 → st.owed_len.val ≤ 8 →
-            (st.arp_due.val < U64.max ∨ 0 < st.owed_up_len.val) → ∃ w, linkLayer.wake st = ok w ∧ w.val ≠ U64.max := by
+        have hwake_of_arp : ∀ (st : lm.State), st.owed_start.val < 8 → st.owed_len.val ≤ 8 →
+            (st.arp_due.val < U64.max ∨ 0 < st.owed_up_len.val) → ∃ w, lm.layer.wake st = ok w ∧ w.val ≠ U64.max := by
           intro st _ _ hlt
-          apply LinkEffect.wake_ne_max_of_plain Mem st
+          apply LinkEffect.wake_ne_max_of_plain lm.mem st
           unfold LinkEffect.plainWake
           split
           · have := u64_max_nat; intro h0; change (0 : Nat) = _ at h0; omega
@@ -245,13 +247,13 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
         have hs'_now : s'.now = now1 := by rw [hs'_f]
         have hnow_le_s' : min now.val (U64.max - 1) ≤ s'.now.val := by rw [hs'_now, hnow1_val]; exact le_max_right _ _
         rw [prepare_eq_at_now s' now hnow_le_s'] at hprep
-        change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s' s'.now = _ at hprep
-        have run := (LinkEffect.prepare_effect Mem s' s'.now none s'').mp hprep
+        change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare lm.mem s' s'.now = _ at hprep
+        have run := (LinkEffect.prepare_effect lm.mem s' s'.now none s'').mp hprep
         have hnot_gt : ¬ (callNow s'.now > s'.now) := not_callNow_gt (Nat.min_le_left _ _)
-        have hadv' : fictionet_layer_link.Link.advance Mem s' s'.now = ok s' := by
+        have hadv' : fictionet_layer_link.Link.advance lm.mem s' s'.now = ok s' := by
           rw [advance_spec]; simp only [hnot_gt, ↓reduceIte]
         obtain ⟨s2, q2, htm, inv2, ⟨now2, addresses2, neighbours2, keep2, arpDue2⟩, h2_up⟩ : ∃ s2 q2,
-            LinkEffect.PrepareTimers Mem s' s2 ∧
+            LinkEffect.PrepareTimers lm.mem s' s2 ∧
             StateInv c s2 q2 ∧
             (s2.now = s'.now ∧ s2.addresses_len = s'.addresses_len ∧
              s2.neighbours = s'.neighbours ∧ s2.keep_ms = s'.keep_ms ∧ s2.arp_due = s'.arp_due) ∧
@@ -262,7 +264,7 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
             exact ⟨s2, q2, .due hge htm, inv2, ⟨h1, h2, h3, h5, h6⟩, up⟩
           · exact ⟨s', q.at now1.val, .early hge, inv', ⟨rfl, rfl, rfl, rfl, rfl⟩, Nat.le_refl _⟩
         obtain ⟨s3, q3, hpr, inv3, h3_arp, h3_up⟩ : ∃ s3 q3,
-            LinkEffect.PreparePrune Mem s2 s'.now s3 ∧
+            LinkEffect.PreparePrune lm.mem s2 s'.now s3 ∧
             StateInv c s3 q3 ∧
             (s3.now = s'.now ∧ s3.addresses_len = s'.addresses_len ∧
              s3.neighbours = s'.neighbours ∧ s3.keep_ms = s'.keep_ms ∧ s3.arp_due = s'.arp_due) ∧
@@ -275,7 +277,7 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
             exact ⟨s3, q3, .owed hpos_o hpr, inv3, ⟨h1, h2.trans addresses2,
               h3.trans neighbours2, h5.trans keep2, h6.trans arpDue2⟩, h2_up.trans up⟩
           · exact ⟨s2, q2, .empty hpos_o, inv2, ⟨now2, addresses2, neighbours2, keep2, arpDue2⟩, h2_up⟩
-        have settle : LinkEffect.PrepareSettle Mem s' s'.now s' s2 s3 :=
+        have settle : LinkEffect.PrepareSettle lm.mem s' s'.now s' s2 s3 :=
           { advance := hadv', timers := htm, prune := hpr }
         by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
         · obtain ⟨-, held⟩ := run.held_of settle hheld
@@ -288,7 +290,7 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
             (s3d.now = s'.now ∧ s3d.addresses_len = s'.addresses_len ∧
               s3d.neighbours = s'.neighbours ∧ s3d.keep_ms = s'.keep_ms ∧ s3d.arp_due = s'.arp_due) ∧
             s'.owed_up_len.val ≤ s3d.owed_up_len.val ∧
-            LinkEffect.PrepareArp Mem s'.now s3d none s'' := by
+            LinkEffect.PrepareArp lm.mem s'.now s3d none s'' := by
           by_cases hreq_eq : s3.owed_len = 0#usize
           · by_cases hgd : s'.now >= s3.due
             · obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ :=
@@ -304,7 +306,7 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
             obtain ⟨item, hitem, -⟩ := LinkStationSend.ok_of_spec
               (Slice.index_usize_spec s3.owed.to_slice s3.owed_start
                 (by simp [Slice.length, Array.val_to_slice, s3.owed.property]; exact inv3.owed_start_lt))
-            obtain ⟨n, owed_len_of_post⟩ := LinkLayerNdWire.owed_len_of_spec item
+            obtain ⟨n, owed_len_of_post⟩ := LinkLayerNdWire.owed_len_of_spec (lm := lm) item
             have hn := owed_len_of_post.run
             cases (run.owed_of settle hdef hreq_eq (mem_owed_ref s3.owed) hitem hn).1
         by_cases hlt_a : s'.now < s3d.arp_due
@@ -329,14 +331,14 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
           have hcond3 : s3d.addresses_len.val > 0 ∧
               ((∃ n ∈ s3d.neighbours.val, LinkEffect.isPending n.kept ∧ n.want = .Yes) ∨
                 (s3d.now.val ≥ U64.max - 1 ∧
-                  fictionet_layer_link.Link.free_place Mem s3d s3d.now = ok 8#usize)) := by
+                  fictionet_layer_link.Link.free_place lm.mem s3d s3d.now = ok s3d.neighbours.to_slice.len)) := by
             obtain ⟨hpos, hunres | ⟨capacity, hfp8, hlt_m1⟩⟩ := hpost
             · refine ⟨by rw [addresses3d]; exact hpos, Or.inl ?_⟩
               rw [neighbours3d]; exact hunres
             · refine ⟨by rw [addresses3d]; exact hpos, Or.inr ⟨?_, ?_⟩⟩
               · rw [now3d]; by_contra hlt_n; exact absurd (hlt_m1 (by omega)) (by omega)
               · obtain ⟨index, read, bound, reusable, _⟩ := free_place_spec s3d s3d.now
-                have atEnd : index.val = 8 := by
+                have atEnd : index.val = s3d.neighbours.val.length := by
                   by_contra smaller
                   obtain ⟨row, found, eligible⟩ := reusable (by omega)
                   have member := List.mem_of_getElem? found
@@ -344,8 +346,8 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
                   have beforeClock : s3d.now = s1.now := by rw [now3d, hs'_f]
                   rw [beforeClock] at eligible
                   exact capacity row member eligible
-                have eight : index = 8#usize := UScalar.eq_of_val_eq atEnd
-                rwa [eight] at read
+                have isEnd : index = s3d.neighbours.to_slice.len := UScalar.eq_of_val_eq (by rw [nb_slice_len]; exact atEnd)
+                rwa [isEnd] at read
           have hs''_arp := request_header_busy_of_resolve4 inv3d
             (by rw [arpDue3d]; exact harp_lt) hreq_or_lt hcond3
           obtain ⟨_, s3', _, qFinal, request_header_post⟩ := request_header_spec inv3d
@@ -367,14 +369,14 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
           obtain ⟨o', header_v4_post⟩ := header_v4_spec inv' rq a hhop
           have ho' := header_v4_post.run
           have hlater' := header_v4_post.later_case
-          change LinkEffect.headerAnswer Mem s' rq = ok o' at ho'
+          change LinkEffect.headerAnswer lm.mem s' rq = ok o' at ho'
           rw [hhd', ok.injEq] at ho'; subst ho'
           obtain ⟨hcond', -, -, -⟩ := hlater' rfl
           rw [hs'_f] at hcond'
           exact hcond1 hcond'
     · intro f heq now
       subst heq
-      change LinkEffect.headerAnswer Mem s rq = _ at ho
+      change LinkEffect.headerAnswer lm.mem s rq = _ at ho
       obtain ⟨esF, qF, hrunsF, hsilF, hclkF, hndF, invF, hfreshF, hstep⟩ : ∃ esF qF,
           Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) esF qF ∧
           (∀ e ∈ esF,
@@ -383,7 +385,7 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
           (∀ ea ∈ qF.arp.table, qF.arp.clock < ea.2 + c.station.timeout) ∧
           _root_.Link.Calls.Step c qF
             (.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val (readSendRefusal f)) qF := by
-        cases (LinkEffect.header_effect Mem s rq _).mp ho with
+        cases (LinkEffect.header_effect lm.mem s rq _).mp ho with
         | disabledV6 dis =>
           obtain ⟨⟨_, h⟩, -⟩ := dis; rw [hhop] at h; cases h
         | tooLarge _ big =>
@@ -399,7 +401,7 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
           rw [hhop] at hop'
           cases hop'
           obtain ⟨failure, readFailure, reflects⟩ := resolution_failed4_read s a
-          have ⟨refusal, er, reason⟩ : f = .LocalNetwork ∧ Link.destination Mem s (.V4 a) = ok none ∧
+          have ⟨refusal, er, reason⟩ : f = .LocalNetwork ∧ Link.destination lm.mem s (.V4 a) = ok none ∧
               ((∃ row ∈ s.neighbours.val,
                 row.failed.address = core.num.U32.from_be_bytes a ∧ s.now.val < row.failed.until.val) ∨
                 s.addresses_len = 0#usize) := by
@@ -490,7 +492,7 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
       obtain ⟨_, known⟩ := (hnow _ rfl).2.2.2.2
       obtain ⟨s1, out', es, q', post⟩ := wrap_v6_full start.inv rq a hhop _ (header_v6_started inv.medium hhop ho now1)
         now out hout_ge hout_eq (clock ▸ le_max_right _ _)
-      have hwr : linkLayer.wrap s now rq out = ok (s1, out') :=
+      have hwr : lm.layer.wrap s now rq out = ok (s1, out') :=
         (wrap_v6_started inv.medium hhop known rfl out).symm.trans post.run
       have hpad_len : (Machines.Calls.pad MIN_FRAME.val out'.val).length ≤ max 60 (14 + c.station.deviceMtu) := by
         rw [Machines.Calls.pad_length, h60, inv.station_device_mtu_eq]
@@ -522,19 +524,19 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
       subst hlat
       obtain ⟨-, hcond6⟩ := hlater rfl
       let now1 : U64 := if callNow now > s.now then callNow now else s.now
-      let s1 : ArrayLink := { s with now := now1 }
+      let s1 : lm.State := { s with now := now1 }
       have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
       have hle : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
-      have hs_eth : ({ s with medium := .Ethernet } : ArrayLink) = s := by
+      have hs_eth : ({ s with medium := .Ethernet } : lm.State) = s := by
         have hm := inv.medium; cases s; simp only at hm; subst hm; rfl
-      have hres6 : discovery.Link.resolve6 Mem s1 s1.now (core.num.U128.from_be_bytes a) = ok s' := by
-        change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem s now rq = _ at hwant
+      have hres6 : discovery.Link.resolve6 lm.mem s1 s1.now (core.num.U128.from_be_bytes a) = ok s' := by
+        change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want lm.mem s now rq = _ at hwant
         unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want at hwant
         rw [inv.medium] at hwant
         simp only [Std.bind_ok, advance_spec, hhop, lift] at hwant
         have hs_m : { s with medium := Medium.Ethernet, now := now1 } = s1 := by
           have hm := inv.medium; cases s; simp only [s1] at *; rw [hm]
-        change (if false = true then _ else discovery.Link.resolve6 Mem { s with medium := Medium.Ethernet, now := now1 } now1 (core.num.U128.from_be_bytes a)) = ok s' at hwant
+        change (if false = true then _ else discovery.Link.resolve6 lm.mem { s with medium := Medium.Ethernet, now := now1 } now1 (core.num.U128.from_be_bytes a)) = ok s' at hwant
         simp only [Bool.false_eq_true, ↓reduceIte, hs_m] at hwant
         exact hwant
       have inv1 : StateInv c s1 (q.at now1.val) := inv.tick now1 hle
@@ -573,14 +575,14 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
         at_of_time_eq (by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]), hon⟩
 
 /-- The mutable header preserves the Link refinement while it records the hint. -/
-theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
-    {s l h} (rq : fictionet_interface_packets.Frame U32) (hrel : TopRel c s l h) :
-    ∃ o prepared, linkLayer.header s rq = ok (o, prepared) ∧ TopRel c prepared l h ∧
-      linkLayer.header prepared rq = ok (o, prepared) ∧
+theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps (lm := lm) c)
+    {s : lm.State} {l h} (rq : fictionet_interface_packets.Frame U32) (hrel : TopRel c s l h) :
+    ∃ o prepared, lm.layer.header s rq = ok (o, prepared) ∧ TopRel c prepared l h ∧
+      lm.layer.header prepared rq = ok (o, prepared) ∧
       (∀ hd, o = .Now hd → hd.len.val ≤ max 60 (14 + c.station.deviceMtu) ∧ hd.least.val ≤ max 60 (14 + c.station.deviceMtu) ∧
         (∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
           out.length - hd.len.val = rq.bytes.val →
-          ∃ s' out' es, linkLayer.wrap prepared now rq out = ok (s', out') ∧
+          ∃ s' out' es, lm.layer.wrap prepared now rq out = ok (s', out') ∧
             out'.length = out.length ∧
             out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
             (Machines.Calls.pad hd.least.val out'.val).length ≤ max 60 (14 + c.station.deviceMtu) ∧
@@ -590,24 +592,24 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
               ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) ∧
         ∀ (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool), ∃ g,
-            Machines.Calls.headerRefusal linkLayer prepared hd.len selected f = ok g ∧ ∀ now : U64,
+            Machines.Calls.headerRefusal lm.layer prepared hd.len selected f = ok g ∧ ∀ now : U64,
           ∃ es, TopRel c prepared (l ++ es)
               (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
             Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
               ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) ∧
-      (o = .Later → ∀ (now : U64) s', linkLayer.want prepared now rq = ok s' →
-        ((∃ s₀, linkLayer.prepare s₀ now = ok (none, s)) ∨ ∃ waiting, linkLayer.header s' rq = ok (.Later, waiting)) →
-        Machines.Calls.Busy linkTakes s' now ∧
-        ∀ s'', linkLayer.prepare s' now = ok (none, s'') →
-          ∃ w, linkLayer.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
+      (o = .Later → ∀ (now : U64) s', lm.layer.want prepared now rq = ok s' →
+        ((∃ s₀, lm.layer.prepare s₀ now = ok (none, s)) ∨ ∃ waiting, lm.layer.header s' rq = ok (.Later, waiting)) →
+        Machines.Calls.Busy lm.takes s' now ∧
+        ∀ s'', lm.layer.prepare s' now = ok (none, s'') →
+          ∃ w, lm.layer.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
       (∀ f, o = .Never f → ∀ now : U64, ∃ es,
         TopRel c prepared (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
         (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
         Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
           ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) := by
   obtain ⟨answer, before, _⟩ := link_header_answer_spec deps rq hrel
-  have read := (LinkEffect.header_effect Mem s rq answer).mp before
+  have read := (LinkEffect.header_effect lm.mem s rq answer).mp before
   obtain ⟨q, related⟩ := hrel
   obtain ⟨prepared, header, stable, frame, coh⟩ :=
     LinkLayerArp.header_from_run_stable s rq (LinkLayerArp.LinkCoherent.of_stateInv related.inv) answer read
@@ -626,7 +628,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     · rw [frame]
       exact related.quiet_next
   obtain ⟨answer', answerEq, nowCase, laterCase, neverCase⟩ := link_header_answer_spec deps rq stillRelated
-  have same := LinkEffect.header_answer_of_ok Mem prepared prepared rq answer stable
+  have same := LinkEffect.header_answer_of_ok lm.mem prepared prepared rq answer stable
   rw [same, ok.injEq] at answerEq
   subst answer'
   refine ⟨answer, prepared, header, stillRelated, stable, fun hd now => ?_, ?_, neverCase⟩
@@ -635,7 +637,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     obtain ⟨s', out', es, ran, length, kept, wire, rel, at', on, -⟩ := sent now out room size
     exact ⟨s', out', es, ran, length, kept, wire, rel, at', on⟩
   intro later now wanted want condition
-  have leave := LinkEffect.header_without_destination Mem s rq answer read (by
+  have leave := LinkEffect.header_without_destination lm.mem s rq answer read (by
     intro hd h
     rw [later] at h
     cases h)
@@ -644,16 +646,16 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   apply laterCase later now wanted want
   rcases condition with empty | ⟨waiting, checked⟩
   · exact Or.inl empty
-  · exact Or.inr (LinkEffect.header_answer_of_ok Mem wanted waiting rq .Later checked)
+  · exact Or.inr (LinkEffect.header_answer_of_ok lm.mem wanted waiting rq .Later checked)
 
 /-- A sent packet leaves nothing late, at the time of the call or the time after: the rules that
 could still be met then before the packet can be met then after it. -/
-theorem link_wrap_next_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
-    {s l h} (rq : fictionet_interface_packets.Frame U32) (hrel : TopRel c s l h)
-    {hd : fictionet_core.layer.Header fictionet_interface_frames.Device} {prepared : ArrayLink}
-    (asked : linkLayer.header s rq = ok (.Now hd, prepared)) (now : U64) (out : Slice U8)
+theorem link_wrap_next_spec {c : _root_.Link.Calls.Config} (deps : TopDeps (lm := lm) c)
+    {s : lm.State} {l h} (rq : fictionet_interface_packets.Frame U32) (hrel : TopRel c s l h)
+    {hd : fictionet_core.layer.Header fictionet_interface_frames.Device} {prepared : lm.State}
+    (asked : lm.layer.header s rq = ok (.Now hd, prepared)) (now : U64) (out : Slice U8)
     (room : hd.len.val ≤ out.length) (size : out.length - hd.len.val = rq.bytes.val) :
-    ∃ s' out' es, linkLayer.wrap prepared now rq out = ok (s', out') ∧
+    ∃ s' out' es, lm.layer.wrap prepared now rq out = ok (s', out') ∧
       TopRel c s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
         .down (.unit hd.requested (Machines.Calls.pad hd.least.val out'.val))]) ∧
       (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
@@ -665,7 +667,7 @@ theorem link_wrap_next_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   rw [asked, ok.injEq, Prod.mk.injEq] at again
   obtain ⟨rfl, rfl⟩ := again
   obtain ⟨answer', read, sends, -⟩ := link_header_answer_spec deps rq related
-  rw [LinkEffect.header_answer_of_ok Mem prepared prepared rq _ repeated, ok.injEq] at read
+  rw [LinkEffect.header_answer_of_ok lm.mem prepared prepared rq _ repeated, ok.injEq] at read
   subst read
   obtain ⟨-, -, sent, -⟩ := sends hd rfl
   obtain ⟨s', out', es, ran, -, -, -, rel, at', on, next⟩ := sent now out room size

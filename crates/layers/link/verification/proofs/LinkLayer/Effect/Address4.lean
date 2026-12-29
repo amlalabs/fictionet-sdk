@@ -21,6 +21,8 @@ set_option autoImplicit false
 
 namespace LinkEffect
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 variable {M A N O N6 R6 D6 Ow OU : Type}
 
 /-- Installing an address changes the IPv4 addresses, their count and the ARP timer alone. -/
@@ -100,7 +102,7 @@ theorem address4_keeps_parts (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
   frame_same [frame]
 
 /-- The IPv4 addresses the link holds, the first one the sender of its ARP requests. -/
-abbrev held4 (s : ArrayLink) : List U32 := s.addresses.val.take s.addresses_len.val
+abbrev held4 (s : lm.State) : List U32 := s.addresses.val.take s.addresses_len.val
 
 /-- The addresses held after `rq`: one held already goes last, a new one goes last unless four are held; a
 withdrawn one leaves. -/
@@ -117,15 +119,15 @@ def owedAfter (owed : List Owed) : fictionet_interface_packets.Address4Request �
   | .Withdraw address => owed.filter fun item => !claims address item
 
 /-- `Link::address4` on `s` answers `s'`. The ARP timer is set again when the count of addresses changes. -/
-structure Address4Done (s : ArrayLink) (rq : fictionet_interface_packets.Address4Request) (s' : ArrayLink) :
+structure Address4Done (s : lm.State) (rq : fictionet_interface_packets.Address4Request) (s' : lm.State) :
     Prop where
-  run : Link.address4 Mem s rq = ok s'
+  run : Link.address4 lm.mem s rq = ok s'
   held : held4 s' = heldAfter (held4 s) rq
   len : s'.addresses_len.val ≤ 4
   owed : owedRing s' = owedAfter (owedRing s) rq
   owedStart : s.owed_start.val < 8 → s'.owed_start.val < 8
   owedLen : s'.owed_len.val ≤ s.owed_len.val
-  due : (s'.addresses_len = s.addresses_len ∧ s'.arp_due = s.arp_due) ∨ ArpRearmed s'
+  due : 0 < s.neighbours.val.length → (s'.addresses_len = s.addresses_len ∧ s'.arp_due = s.arp_due) ∨ ArpRearmed s'
   /-- One held already, or one more than four, changes at most the order of the addresses. -/
   again : ∀ address, rq = .Install address → address ∈ held4 s ∨ (held4 s).length = 4 →
     s'.addresses_len = s.addresses_len ∧ s'.arp_due = s.arp_due ∧
@@ -191,11 +193,11 @@ private theorem close_up_spec (len : Usize) (hlen : len.val ≤ 4) :
     rw [hsub, List.take_succ_cons]
     rfl
 
-private theorem held4_length {s : ArrayLink} (len : s.addresses_len.val ≤ 4) :
+private theorem held4_length {s : lm.State} (len : s.addresses_len.val ≤ 4) :
     (held4 s).length = s.addresses_len.val := by
   rw [List.length_take, addrs_len_4, Nat.min_eq_left len]
 
-private theorem not_held {s : ArrayLink} {a : U32} {idx : Usize} (len : s.addresses_len.val ≤ 4)
+private theorem not_held {s : lm.State} {a : U32} {idx : Usize} (len : s.addresses_len.val ≤ 4)
     (place : Place4SpecPost s a idx) (absent : ¬ idx < s.addresses_len) : a ∉ held4 s := by
   intro member
   obtain ⟨j, inHeld, read⟩ := List.getElem_of_mem member
@@ -204,14 +206,14 @@ private theorem not_held {s : ArrayLink} {a : U32} {idx : Usize} (len : s.addres
   rw [List.getElem?_eq_getElem (by rw [addrs_len_4]; omega), ← read, List.getElem_take]
 
 /-- What closing the gap at the place `idx` of the address `a` leaves in `moved`. -/
-structure ClosedUp (s : ArrayLink) (a : U32) (idx : Usize) (moved : Slice U32) : Prop where
+structure ClosedUp (s : lm.State) (a : U32) (idx : Usize) (moved : Slice U32) : Prop where
   run : close_up s.addresses.to_slice idx s.addresses_len = ok moved
   size : moved.val.length = 4
   left : moved.val.take (s.addresses_len.val - 1) = (held4 s).erase a
   past : moved.val.drop s.addresses_len.val = s.addresses.val.drop s.addresses_len.val
   holds : a ∈ held4 s
 
-private theorem closed_up {s : ArrayLink} {a : U32} {idx : Usize} (len : s.addresses_len.val ≤ 4)
+private theorem closed_up {s : lm.State} {a : U32} {idx : Usize} (len : s.addresses_len.val ≤ 4)
     (place : Place4SpecPost s a idx) (below : idx.val < s.addresses_len.val) : ∃ moved, ClosedUp s a idx moved := by
   have four : idx.val < s.addresses.val.length := by rw [addrs_len_4]; omega
   have here : s.addresses.val[idx.val]'four = a := by
@@ -236,11 +238,12 @@ private theorem closed_up {s : ArrayLink} {a : U32} {idx : Usize} (len : s.addre
                    holds := by rw [split]; simp }⟩
   rw [left, split, List.erase_append_right _ first, List.erase_cons_head, Array.val_to_slice]
 
-private theorem places_len (s : ArrayLink) : s.addresses.to_slice.len = 4#usize := by
+private theorem places_len (s : lm.State) : s.addresses.to_slice.len = 4#usize := by
   apply UScalar.eq_of_val_eq
   simp [Slice.len, Array.val_to_slice]
 
-theorem install_held (s : ArrayLink) (a : U32) (len : s.addresses_len.val ≤ 4) : ∃ s', Address4Done s (.Install a) s' := by
+theorem install_held (s : lm.State) (a : U32) (len : s.addresses_len.val ≤ 4) :
+    ∃ s', Address4Done s (.Install a) s' := by
   obtain ⟨idx, place⟩ := place4_spec s a len
   by_cases below : idx < s.addresses_len
   · obtain ⟨moved, closed⟩ := closed_up len place below
@@ -252,9 +255,9 @@ theorem install_held (s : ArrayLink) (a : U32) (len : s.addresses_len.val ≤ 4)
     have tableIs : table.val = moved.val.set last.val a := by rw [tableVal, slice_set_val]
     refine ⟨{ s with addresses := arrayMutBack s.addresses table },
       { run := ?_, held := ?_, len := len, owed := rfl, owedStart := id, owedLen := le_refl _,
-        due := .inl ⟨rfl, rfl⟩, again := fun _ _ _ => ⟨rfl, rfl, ?_⟩ }⟩
+        due := fun _ => .inl ⟨rfl, rfl⟩, again := fun _ _ _ => ⟨rfl, rfl, ?_⟩ }⟩
     · unfold Link.address4
-      simp only [place.run, Std.bind_ok, array_as_mut_eq, Std.uncurry_apply_pair, below, ↓reduceIte, closed.run,
+      simp only [place.run, Std.bind_ok, link_places, Std.uncurry_apply_pair, below, ↓reduceIte, closed.run,
         less, put]
     · rw [heldAfter, ite_eq_left closed.holds, ← closed.left, ← lastIs]
       change (arrayMutBack s.addresses table).val.take s.addresses_len.val = _
@@ -274,9 +277,9 @@ theorem install_held (s : ArrayLink) (a : U32) (len : s.addresses_len.val ≤ 4)
         rw [Std.Array.eq_iff, arrayMutBack_val s.addresses s.addresses.to_slice (by simp [Array.val_to_slice]),
           Array.val_to_slice]
       refine ⟨s, { run := ?_, held := ?_, len := len, owed := rfl, owedStart := id, owedLen := le_refl _,
-                   due := .inl ⟨rfl, rfl⟩, again := fun _ _ _ => ⟨rfl, rfl, rfl⟩ }⟩
+                   due := fun _ => .inl ⟨rfl, rfl⟩, again := fun _ _ _ => ⟨rfl, rfl, rfl⟩ }⟩
       · unfold Link.address4
-        simp only [place.run, Std.bind_ok, array_as_mut_eq, Std.uncurry_apply_pair, below, places_len, noRoom,
+        simp only [place.run, Std.bind_ok, link_places, Std.uncurry_apply_pair, below, places_len, noRoom,
           ↓reduceIte, back]
       · rw [heldAfter, ite_eq_right holds, ite_eq_left full]
     · have room : s.addresses_len.val < 4 := by rw [held4_length len] at full; omega
@@ -287,14 +290,14 @@ theorem install_held (s : ArrayLink) (a : U32) (len : s.addresses_len.val ≤ 4)
         (Usize.add_spec (x := s.addresses_len) (y := 1#usize) (by scalar_tac))
       obtain ⟨due, next, set⟩ := rearm_arp_spec
         { s with addresses := arrayMutBack s.addresses table, addresses_len := more }
-      refine ⟨_, { run := ?_, held := ?_, len := ?_, owed := ?_, owedStart := ?_, owedLen := ?_, due := .inr set
+      refine ⟨_, { run := ?_, held := ?_, len := ?_, owed := ?_, owedStart := ?_, owedLen := ?_, due := fun some_ => .inr (set some_)
                    again := fun other named stays => by
                      cases named
                      rcases stays with held | most
                      exacts [absurd held holds, absurd most full] }⟩
       · unfold Link.address4
         have fits : s.addresses_len < 4#usize := by scalar_tac
-        simp only [place.run, Std.bind_ok, array_as_mut_eq, Std.uncurry_apply_pair, below, places_len, fits,
+        simp only [place.run, Std.bind_ok, link_places, Std.uncurry_apply_pair, below, places_len, fits,
           ↓reduceIte, put, sum, next]
       · rw [heldAfter, ite_eq_right holds, ite_eq_right full]
         have tableIs : table.val = s.addresses.val.set s.addresses_len.val a := by
@@ -310,19 +313,19 @@ theorem install_held (s : ArrayLink) (a : U32) (len : s.addresses_len.val ≤ 4)
       · exact id
       · exact le_refl _
 
-private theorem withdraw_done (s : ArrayLink) (a : U32) (len : s.addresses_len.val ≤ 4)
+private theorem withdraw_done (s : lm.State) (a : U32) (len : s.addresses_len.val ≤ 4)
     (start : s.owed_start.val < 8) (queued : s.owed_len.val ≤ 8) : ∃ s', Address4Done s (.Withdraw a) s' := by
   obtain ⟨left, dropped⟩ := drop_owed_arp_spec s a start queued
   obtain ⟨owed, first, count, rfl⟩ : ∃ owed first count,
       left = { s with owed := owed, owed_start := first, owed_len := count } :=
-    ⟨_, _, _, drop_owed_arp_frame Mem dropped.run⟩
+    ⟨_, _, _, drop_owed_arp_frame lm.mem dropped.run⟩
   obtain ⟨idx, place⟩ := place4_spec s a len
-  have found : Link.place4 Mem { s with owed := owed, owed_start := first, owed_len := count } a = ok idx :=
+  have found : Link.place4 lm.mem { s with owed := owed, owed_start := first, owed_len := count } a = ok idx :=
     (place4_same (s := s) rfl rfl a).trans place.run
   by_cases absent : idx = s.addresses_len
   · refine ⟨{ s with owed := owed, owed_start := first, owed_len := count },
       { run := ?_, held := ?_, len := len, owed := dropped.owed, owedStart := fun _ => dropped.start,
-                 owedLen := dropped.len, due := .inl ⟨rfl, rfl⟩, again := fun _ named => by cases named }⟩
+                 owedLen := dropped.len, due := fun _ => .inl ⟨rfl, rfl⟩, again := fun _ named => by cases named }⟩
     · unfold Link.address4 Link.withdraw4
       simp only [dropped.run, found, Std.bind_ok]
       rw [ite_eq_left absent]
@@ -340,11 +343,11 @@ private theorem withdraw_done (s : ArrayLink) (a : U32) (len : s.addresses_len.v
     refine ⟨{ s with owed := owed, owed_start := first, owed_len := count
                      addresses := arrayMutBack s.addresses table, addresses_len := fewer, arp_due := due },
       { run := ?_, held := ?_, len := ?_, owed := dropped.owed, owedStart := fun _ => dropped.start,
-                 owedLen := dropped.len, due := .inr set, again := fun _ named => by cases named }⟩
+                 owedLen := dropped.len, due := fun some_ => .inr (set some_), again := fun _ named => by cases named }⟩
     · unfold Link.address4 Link.withdraw4
       simp only [dropped.run, found, Std.bind_ok]
       rw [ite_eq_right absent]
-      simp only [array_as_mut_eq, Std.bind_ok, Std.uncurry_apply_pair, closed.run, less, clear, next]
+      simp only [link_places, Std.bind_ok, Std.uncurry_apply_pair, closed.run, less, clear, next]
     · have tableIs : table.val = moved.val.set fewer.val 0#u32 := by rw [tableVal, slice_set_val]
       have fewerIs : fewer.val = s.addresses_len.val - 1 := by scalar_tac
       change (arrayMutBack s.addresses table).val.take fewer.val = (held4 s).erase a
@@ -355,8 +358,8 @@ private theorem withdraw_done (s : ArrayLink) (a : U32) (len : s.addresses_len.v
       scalar_tac
 
 /-- The addresses a withdrawal leaves, whatever the queue of frames owed is. -/
-theorem withdraw4_held {s s' : ArrayLink} {a : U32} (len : s.addresses_len.val ≤ 4)
-    (run : Link.address4 Mem s (.Withdraw a) = ok s') :
+theorem withdraw4_held {s s' : lm.State} {a : U32} (len : s.addresses_len.val ≤ 4)
+    (run : Link.address4 lm.mem s (.Withdraw a) = ok s') :
     held4 s' = (held4 s).erase a ∧ s'.addresses_len.val ≤ 4 := by
   obtain ⟨t, done⟩ := withdraw_done { s with owed_start := 0#usize, owed_len := 0#usize } a len
     (by scalar_tac) (by scalar_tac)
@@ -370,10 +373,10 @@ theorem withdraw4_held {s s' : ArrayLink} {a : U32} (len : s.addresses_len.val �
   obtain ⟨left0, dropped0, other⟩ := Library.bind_ok_inv other
   obtain ⟨owed, first, count, rfl⟩ : ∃ owed first count,
       left = { s with owed := owed, owed_start := first, owed_len := count } :=
-    ⟨_, _, _, drop_owed_arp_frame Mem dropped⟩
+    ⟨_, _, _, drop_owed_arp_frame lm.mem dropped⟩
   obtain ⟨owed0, first0, count0, rfl⟩ : ∃ owed first count,
       left0 = { s with owed := owed, owed_start := first, owed_len := count } := by
-    have frame := drop_owed_arp_frame Mem dropped0
+    have frame := drop_owed_arp_frame lm.mem dropped0
     exact ⟨_, _, _, frame⟩
   obtain ⟨idx, found, run⟩ := Library.bind_ok_inv run
   obtain ⟨idx0, found0, other⟩ := Library.bind_ok_inv other
@@ -386,7 +389,7 @@ theorem withdraw4_held {s s' : ArrayLink} {a : U32} (len : s.addresses_len.val �
     cases Library.ok_inj other
     exact ⟨rfl, rfl⟩
   · rw [ite_eq_right absent] at run other
-    simp only [array_as_mut_eq, Std.bind_ok, Std.uncurry_apply_pair] at run other
+    simp only [link_places, Std.bind_ok, Std.uncurry_apply_pair] at run other
     obtain ⟨moved, closed, run⟩ := Library.bind_ok_inv run
     obtain ⟨moved0, closed0, other⟩ := Library.bind_ok_inv other
     obtain rfl := Library.ok_inj (closed.symm.trans closed0)
@@ -396,11 +399,11 @@ theorem withdraw4_held {s s' : ArrayLink} {a : U32} (len : s.addresses_len.val �
     obtain ⟨table, clear, run⟩ := Library.bind_ok_inv run
     obtain ⟨table0, clear0, other⟩ := Library.bind_ok_inv other
     obtain rfl := Library.ok_inj (clear.symm.trans clear0)
-    obtain ⟨_, rfl⟩ := rearm_arp_frame Mem run
-    obtain ⟨_, rfl⟩ := rearm_arp_frame Mem other
+    obtain ⟨_, rfl⟩ := rearm_arp_frame lm.mem run
+    obtain ⟨_, rfl⟩ := rearm_arp_frame lm.mem other
     exact ⟨rfl, rfl⟩
 
-theorem address4_held (s : ArrayLink) (rq : fictionet_interface_packets.Address4Request)
+theorem address4_held (s : lm.State) (rq : fictionet_interface_packets.Address4Request)
     (len : s.addresses_len.val ≤ 4) (start : s.owed_start.val < 8) (queued : s.owed_len.val ≤ 8) :
     ∃ s', Address4Done s rq s' := by
   cases rq with
@@ -408,8 +411,8 @@ theorem address4_held (s : ArrayLink) (rq : fictionet_interface_packets.Address4
   | Withdraw a => exact withdraw_done s a len start queued
 
 /-- The bounds of the queue hold after it. -/
-theorem address4_queue {s s' : ArrayLink} {rq : fictionet_interface_packets.Address4Request}
-    (run : Link.address4 Mem s rq = ok s') (start : s.owed_start.val < 8) (queued : s.owed_len.val ≤ 8) :
+theorem address4_queue {s s' : lm.State} {rq : fictionet_interface_packets.Address4Request}
+    (run : Link.address4 lm.mem s rq = ok s') (start : s.owed_start.val < 8) (queued : s.owed_len.val ≤ 8) :
     s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ 8 := by
   unfold Link.address4 at run
   cases rq with
@@ -426,7 +429,7 @@ theorem address4_queue {s s' : ArrayLink} {rq : fictionet_interface_packets.Addr
     · split at run
       · obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, rfl⟩ := rearm_arp_frame Mem run
+        obtain ⟨_, rfl⟩ := rearm_arp_frame lm.mem run
         exact ⟨start, queued⟩
       · cases Library.ok_inj run
         exact ⟨start, queued⟩
@@ -447,13 +450,13 @@ theorem address4_queue {s s' : ArrayLink} {rq : fictionet_interface_packets.Addr
       obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, rfl⟩ := rearm_arp_frame Mem run
+      obtain ⟨_, rfl⟩ := rearm_arp_frame lm.mem run
       exact bounds
 
 /-- `Link::rearm_arp` after a change of the addresses, on two links. -/
-private theorem rearm_same {s t s' : ArrayLink} {places : Std.Array U32 4#usize} {len : Usize}
-    (ran : Link.rearm_arp Mem { s with addresses := places, addresses_len := len } = ok s') :
-    ∃ due, Link.rearm_arp Mem { t with addresses := places, addresses_len := len } =
+private theorem rearm_same {s t s' : lm.State} {places : Std.Array U32 4#usize} {len : Usize}
+    (ran : Link.rearm_arp lm.mem { s with addresses := places, addresses_len := len } = ok s') :
+    ∃ due, Link.rearm_arp lm.mem { t with addresses := places, addresses_len := len } =
         ok { t with addresses := places, addresses_len := len, arp_due := due } ∧
       (t.neighbours = s.neighbours → t.now = s.now → due = s'.arp_due) := by
   obtain ⟨due, again, -⟩ := rearm_arp_spec { t with addresses := places, addresses_len := len }
@@ -462,7 +465,7 @@ private theorem rearm_same {s t s' : ArrayLink} {places : Std.Array U32 4#usize}
       (rearm_arp_same (s := { s with addresses := places, addresses_len := len }) rows rfl now ran)))⟩
 
 /-- What `address4_reads` says of the links `s'` and `t'` that one request leaves of `s` and `t`. -/
-structure Address4Same (s t s' t' : ArrayLink) : Prop where
+structure Address4Same (s t s' t' : lm.State) : Prop where
   addresses : t'.addresses = s'.addresses
   count : t'.addresses_len = s'.addresses_len
   owed : t'.owed = s'.owed
@@ -471,19 +474,19 @@ structure Address4Same (s t s' t' : ArrayLink) : Prop where
   due : t.neighbours = s.neighbours → t.now = s.now → t.arp_due = s.arp_due → t'.arp_due = s'.arp_due
 
 /-- What it does depends on the addresses and the queue alone; the new ARP timer also on the ARP table and the clock. -/
-theorem address4_reads {s t s' : ArrayLink} {rq : fictionet_interface_packets.Address4Request}
+theorem address4_reads {s t s' : lm.State} {rq : fictionet_interface_packets.Address4Request}
     (table : t.addresses = s.addresses) (count : t.addresses_len = s.addresses_len) (owed : t.owed = s.owed)
     (first : t.owed_start = s.owed_start) (queued : t.owed_len = s.owed_len)
-    (run : Link.address4 Mem s rq = ok s') : ∃ t', Link.address4 Mem t rq = ok t' ∧ Address4Same s t s' t' := by
+    (run : Link.address4 lm.mem s rq = ok s') : ∃ t', Link.address4 lm.mem t rq = ok t' ∧ Address4Same s t s' t' := by
   unfold Link.address4 at run ⊢
   cases rq with
   | Install a =>
-    have place : Link.place4 Mem t a = Link.place4 Mem s a := place4_same table count a
+    have place : Link.place4 lm.mem t a = Link.place4 lm.mem s a := place4_same table count a
     dsimp only at run ⊢
     rw [place]
     obtain ⟨idx, found, run⟩ := Library.bind_ok_inv run
     rw [found, Std.bind_ok]
-    simp only [array_as_mut_eq, Std.bind_ok, Std.uncurry_apply_pair, table, count] at run ⊢
+    simp only [link_places, Std.bind_ok, Std.uncurry_apply_pair, table, count] at run ⊢
     by_cases below : idx < s.addresses_len
     · rw [ite_eq_left below] at run ⊢
       obtain ⟨_, shift, run⟩ := Library.bind_ok_inv run
@@ -498,7 +501,7 @@ theorem address4_reads {s t s' : ArrayLink} {rq : fictionet_interface_packets.Ad
         obtain ⟨_, put, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, sum, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, again, same⟩ := rearm_same (t := t) run
-        obtain ⟨_, rfl⟩ := rearm_arp_frame Mem run
+        obtain ⟨_, rfl⟩ := rearm_arp_frame lm.mem run
         rw [put, Std.bind_ok, sum, Std.bind_ok, again]
         exact ⟨_, rfl, rfl, rfl, owed, first, queued, fun rows now _ => same rows now⟩
       · simp only [room, ↓reduceIte] at run ⊢
@@ -510,10 +513,10 @@ theorem address4_reads {s t s' : ArrayLink} {rq : fictionet_interface_packets.Ad
     obtain ⟨left, dropped, run⟩ := Library.bind_ok_inv run
     obtain ⟨ring, start, len, rfl⟩ : ∃ ring start len,
         left = { s with owed := ring, owed_start := start, owed_len := len } :=
-      ⟨_, _, _, drop_owed_arp_frame Mem dropped⟩
-    have dropped' : Link.drop_owed_arp Mem t a =
+      ⟨_, _, _, drop_owed_arp_frame lm.mem dropped⟩
+    have dropped' : Link.drop_owed_arp lm.mem t a =
         ok { t with owed := ring, owed_start := start, owed_len := len } := by
-      rw [drop_owed_arp_ring Mem s t a owed first queued, dropped]
+      rw [drop_owed_arp_ring lm.mem s t a owed first queued, dropped]
       simp only [bind_tc_eq, Std.bind_ok]
     rw [dropped', Std.bind_ok]
     have place := place4_same (s := { s with owed := ring, owed_start := start, owed_len := len })
@@ -528,20 +531,20 @@ theorem address4_reads {s t s' : ArrayLink} {rq : fictionet_interface_packets.Ad
       cases Library.ok_inj run
       exact ⟨_, rfl, table, rfl, rfl, rfl, rfl, fun _ _ due => due⟩
     · rw [ite_eq_right absent] at run ⊢
-      simp only [array_as_mut_eq, Std.bind_ok, Std.uncurry_apply_pair, table] at run ⊢
+      simp only [link_places, Std.bind_ok, Std.uncurry_apply_pair, table] at run ⊢
       obtain ⟨_, shift, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, less, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, clear, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, again, same⟩ :=
         rearm_same (s := { s with owed := ring, owed_start := start, owed_len := len })
           (t := { t with owed := ring, owed_start := start, owed_len := len }) run
-      obtain ⟨_, rfl⟩ := rearm_arp_frame Mem run
+      obtain ⟨_, rfl⟩ := rearm_arp_frame lm.mem run
       rw [shift, Std.bind_ok, less, Std.bind_ok, clear, Std.bind_ok, again]
       exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, fun rows now _ => same rows now⟩
 
 /-- Withdrawing an address the link holds leaves it one address fewer, and no more frames owed. -/
-theorem withdraw4_fewer {s s' : ArrayLink} {a : U32} (holds : a ∈ held4 s)
-    (run : Link.address4 Mem s (.Withdraw a) = ok s') :
+theorem withdraw4_fewer {s s' : lm.State} {a : U32} (holds : a ∈ held4 s)
+    (run : Link.address4 lm.mem s (.Withdraw a) = ok s') :
     s'.addresses_len.val < s.addresses_len.val ∧ s'.owed_len.val ≤ s.owed_len.val := by
   obtain ⟨j, here⟩ := List.mem_iff_getElem?.mp holds
   obtain ⟨below, here⟩ : j < s.addresses_len.val ∧ s.addresses.val[j]? = some a := by
@@ -551,10 +554,10 @@ theorem withdraw4_fewer {s s' : ArrayLink} {a : U32} (holds : a ∈ held4 s)
     · cases here
   unfold Link.address4 Link.withdraw4 at run
   obtain ⟨left, dropped, run⟩ := Library.bind_ok_inv run
-  have fewer := drop_owed_arp_no_more Mem dropped
+  have fewer := drop_owed_arp_no_more lm.mem dropped
   obtain ⟨owed, start, len, rfl⟩ : ∃ owed start len,
       left = { s with owed := owed, owed_start := start, owed_len := len } :=
-    ⟨_, _, _, drop_owed_arp_frame Mem dropped⟩
+    ⟨_, _, _, drop_owed_arp_frame lm.mem dropped⟩
   obtain ⟨idx, placed, run⟩ := Library.bind_ok_inv run
   have before : idx.val < s.addresses_len.val := place4_held (j := j) below here placed
   split at run
@@ -566,7 +569,7 @@ theorem withdraw4_fewer {s s' : ArrayLink} {a : U32} (holds : a ∈ held4 s)
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
     obtain ⟨count, less, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, rfl⟩ := rearm_arp_frame Mem run
+    obtain ⟨_, rfl⟩ := rearm_arp_frame lm.mem run
     obtain ⟨down, sub, value⟩ := Library.ok_of_spec
       (Usize.sub_spec (x := s.addresses_len) (y := 1#usize) (by scalar_tac))
     cases Library.ok_inj (sub.symm.trans less)

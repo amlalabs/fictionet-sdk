@@ -27,24 +27,27 @@ set_option autoImplicit false
 
 namespace LinkLayerNdBridge
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerNdBridge.instDecidableEqSolicit_linkLayer
 attribute [local instance] LinkLayerNdBridge.instDecidableEqRouters_linkLayer
 attribute [local instance] LinkLayerNdBridge.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdBridge.instDecidableEqReach_linkLayer
 
 /-- Quiescence of a live (`failed = false`, `want_ns = .Nothing`) neighbor cache row, accounting for
-the upward-queue capacity boundary (`owed_up_len = 32`) where an exhausted `Incomplete` row stays
+the upward-queue capacity boundary (`owed_up_len = owed_up.val.length`) where an exhausted `Incomplete` row stays
 live unchanged via `fail_resolution6_full`. -/
-def LiveRowQuiet (s : ArrayLink) (n : nd.Neighbour6) : Prop :=
+def LiveRowQuiet (s : lm.State) (n : nd.Neighbour6) : Prop :=
   (n.entry.reach = .Reachable → s.now.val < n.since.val + s.nd.reachable_ms.val) ∧
   (n.entry.reach = .Delay → s.now.val < n.since.val + 5000) ∧
-  ((n.entry.reach = .Incomplete ∧ (n.sent.val < 3 ∨ s.owed_up_len.val < 32)) ∨
+  ((n.entry.reach = .Incomplete ∧ (n.sent.val < 3 ∨ s.owed_up_len.val < s.owed_up.val.length)) ∨
     n.entry.reach = .Probe → s.now.val < n.since.val + s.nd.retrans_ms.val)
 
-theorem liveRowQuiet_mono {s s' : ArrayLink} {n : nd.Neighbour6}
+theorem liveRowQuiet_mono {s s' : lm.State} {n : nd.Neighbour6}
     (hq : LiveRowQuiet s n) (hnow : s'.now = s.now)
     (hret : s'.nd.retrans_ms = s.nd.retrans_ms) (hrch : s'.nd.reachable_ms = s.nd.reachable_ms)
-    (hup : s.owed_up_len.val ≤ s'.owed_up_len.val) : LiveRowQuiet s' n := by
+    (hup : s.owed_up_len.val ≤ s'.owed_up_len.val)
+    (ups : s'.owed_up.val.length = s.owed_up.val.length := by rfl) : LiveRowQuiet s' n := by
   refine ⟨fun h => by rw [hnow, hrch]; exact hq.1 h,
     fun h => by rw [hnow]; exact hq.2.1 h,
     fun h => by
@@ -52,8 +55,8 @@ theorem liveRowQuiet_mono {s s' : ArrayLink} {n : nd.Neighbour6}
       exact hq.2.2 (h.imp_left fun ⟨hr, hs⟩ => ⟨hr, hs.imp_right fun hlt => by omega⟩)⟩
 
 /-- What `neighbour_timer_quiescent_pure` gives about `s1`. -/
-structure NeighbourTimerQuiescentPurePost (s : ArrayLink) (place : Usize) (n : nd.Neighbour6) (s1 : ArrayLink) : Prop where
-  run : discovery.Link.neighbour_timer Mem s s.now n = ok s1
+structure NeighbourTimerQuiescentPurePost (s : lm.State) (place : Usize) (n : nd.Neighbour6) (s1 : lm.State) : Prop where
+  run : discovery.Link.neighbour_timer lm.mem s s.now n = ok s1
   cache_pure : CachePure s1
   now_eq : s1.now = s.now
   own_eq : s1.nd.own = s.nd.own
@@ -62,7 +65,7 @@ structure NeighbourTimerQuiescentPurePost (s : ArrayLink) (place : Usize) (n : n
   reachable_ms_eq : s1.nd.reachable_ms = s.nd.reachable_ms
   notices_eq : s1.upward_notices = s.upward_notices
   owed_up_len_ge : s.owed_up_len.val ≤ s1.owed_up_len.val
-  others_kept : (∀ j < 8, j ≠ place.val → s1.nd.cache.val[j]? = s.nd.cache.val[j]?)
+  others_kept : (∀ j < s1.nd.cache.val.length, j ≠ place.val → s1.nd.cache.val[j]? = s.nd.cache.val[j]?)
   quiet_row : (∀ nb, s1.nd.cache.val[place.val]? = some nb →
       nb.address ≠ 0#u128 → nb.failed = false → nb.want_ns = .Nothing → LiveRowQuiet s1 nb)
   failed_row : (∀ nb, s1.nd.cache.val[place.val]? = some nb →
@@ -76,7 +79,7 @@ structure NeighbourTimerQuiescentPurePost (s : ArrayLink) (place : Usize) (n : n
   active : (n.failed = false →
       (n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨
         (n.entry.reach = .Probe ∧ (n.sent.val < 3 ∨ s.now.val < n.since.val + s.nd.retrans_ms.val))) →
-      s.owed_up_len.val < 32 →
+      s.owed_up_len.val < s.owed_up.val.length →
       s1.owed_up_len.val = s.owed_up_len.val →
       ∃ nb, s1.nd.cache.val[place.val]? = some nb ∧ nb.address ≠ 0#u128 ∧ nb.failed = false ∧
         (nb.entry.reach = .Incomplete ∨ nb.entry.reach = .Delay ∨
@@ -84,22 +87,22 @@ structure NeighbourTimerQuiescentPurePost (s : ArrayLink) (place : Usize) (n : n
         (n.entry.reach = .Incomplete → nb.entry.reach = .Incomplete))
 
 /-- Pure quiescent + noop + active-preservation spec for `discovery.Link.neighbour_timer`. -/
-theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
-    (place : Usize) (hpl8 : place.val < 8)
+theorem neighbour_timer_quiescent_pure (s : lm.State) (hcp : CachePure s)
+    (place : Usize) (hpl8 : place.val < s.nd.cache.val.length)
     (n : nd.Neighbour6) (hn_get : s.nd.cache.val[place.val]? = some n)
     (hnz : n.address ≠ 0#u128) (hn_wn0 : n.want_ns = .Nothing) :
-    ∃ s1 : ArrayLink, NeighbourTimerQuiescentPurePost s place n s1 := by
+    ∃ s1 : lm.State, NeighbourTimerQuiescentPurePost s place n s1 := by
   have hret_pos : 0 < s.nd.retrans_ms.val := hcp.retrans_pos
   have hreach_pos : 0 < s.nd.reachable_ms.val := hcp.reachable_pos
-  have hou_le : s.owed_up_len.val ≤ 32 := hcp.owed_up_len_le
+  have hou_le : s.owed_up_len.val ≤ s.owed_up.val.length := hcp.owed_up_len_le
   cases hfl : n.failed with
   | true =>
     obtain ⟨c_arr, hc_val, forgets⟩ := forget6_spec s place hn_get
     have hslot0 : c_arr.val[place.val]? = some nd.NO_NEIGHBOUR6 := by
-      rw [hc_val, List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)]
+      rw [hc_val, List.getElem?_set_self hpl8]
     refine ⟨_, {
       run := (neighbour_timer_forgets s s.now (place_of_row s.nd hcp.cache_nodup hpl8 hn_get hnz) hpl8 hfl).trans forgets
-      cache_pure := hcp.empty (by frame_same) hc_val hou_le
+      cache_pure := hcp.empty (by frame_same) hc_val rfl hou_le
       now_eq := rfl
       own_eq := rfl
       own_len_eq := rfl
@@ -341,7 +344,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
               Std.bind_ok, uncurry_apply_pair]
             exact a6.run
           · intro nb hnb _ hblive _
-            by_cases hroom : s.owed_up_len.val < 32
+            by_cases hroom : s.owed_up_len.val < s.owed_up.val.length
             · obtain ⟨dl, _, hslot⟩ := hroom_case hroom
               rw [hslot, Option.some.injEq] at hnb; subst hnb; cases hblive
             · have hs1_eq := hfull_case hroom; subst hs1_eq
@@ -352,7 +355,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
               · exact absurd hlt16 hroom
               · rw [hrc] at hp; cases hp
           · intro nb hnb _ hbf hnsat
-            by_cases hroom : s.owed_up_len.val < 32
+            by_cases hroom : s.owed_up_len.val < s.owed_up.val.length
             · obtain ⟨dl, hdlv, hslot⟩ := hroom_case hroom
               rw [hslot, Option.some.injEq] at hnb; subst hnb
               dsimp only; rw [hdlv]; unfold activeAt
@@ -360,7 +363,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
             · have hs1_eq := hfull_case hroom; subst hs1_eq
               rw [hn_get, Option.some.injEq] at hnb; subst hnb; rw [hfl] at hbf; cases hbf
           · intro nb hnb _ hbf hnsat
-            by_cases hroom : s.owed_up_len.val < 32
+            by_cases hroom : s.owed_up_len.val < s.owed_up.val.length
             · obtain ⟨dl, hdlv, hslot⟩ := hroom_case hroom
               rw [hslot, Option.some.injEq] at hnb; subst hnb
               dsimp only; rw [hdlv]; unfold activeAt
@@ -368,7 +371,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
             · have hs1_eq := hfull_case hroom; subst hs1_eq
               rw [hn_get, Option.some.injEq] at hnb; subst hnb; rw [hfl] at hbf; cases hbf
           · intro _ hq
-            by_cases hroom : s.owed_up_len.val < 32
+            by_cases hroom : s.owed_up_len.val < s.owed_up.val.length
             · exfalso; have := hq.2.2 (Or.inl ⟨hrc, Or.inr hroom⟩); omega
             · exact hfull_case hroom
       · refine ⟨s, {
@@ -501,7 +504,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
         · intro _ _ _ _; exact ⟨n, hn_get, hnz, hfl, Or.inr (Or.inr ⟨hrc, Or.inr (Or.inr (by omega))⟩), id⟩
 
 /-- What `neighbour_timer_inactive_slot` gives about `nb'`. -/
-structure NeighbourTimerInactiveSlotPost (place : Usize) (n : nd.Neighbour6) (s1 : ArrayLink) (nb' : fictionet_layer_link.nd.Neighbour6) : Prop where
+structure NeighbourTimerInactiveSlotPost (place : Usize) (n : nd.Neighbour6) (s1 : lm.State) (nb' : fictionet_layer_link.nd.Neighbour6) : Prop where
   slot : s1.nd.cache.val[place.val]? = some nb'
   address_eq : nb'.address = n.address
   failed_eq : nb'.failed = false
@@ -509,12 +512,12 @@ structure NeighbourTimerInactiveSlotPost (place : Usize) (n : nd.Neighbour6) (s1
 
 /-- The timer of a live `Stale` or `Reachable` entry leaves its slot holding a live entry of the same
 address, still `Stale` or `Reachable`. -/
-theorem neighbour_timer_inactive_slot (s : ArrayLink) (hcp : CachePure s)
-    (place : Usize) (hpl8 : place.val < 8)
+theorem neighbour_timer_inactive_slot (s : lm.State) (hcp : CachePure s)
+    (place : Usize) (hpl8 : place.val < s.nd.cache.val.length)
     (n : nd.Neighbour6) (hn_get : s.nd.cache.val[place.val]? = some n)
     (hnz : n.address ≠ 0#u128) (hn_live : n.failed = false) (hn_wn0 : n.want_ns = .Nothing)
-    (hinact : n.entry.reach = .Stale ∨ n.entry.reach = .Reachable) (s1 : ArrayLink)
-    (hnt : discovery.Link.neighbour_timer Mem s s.now n = ok s1) :
+    (hinact : n.entry.reach = .Stale ∨ n.entry.reach = .Reachable) (s1 : lm.State)
+    (hnt : discovery.Link.neighbour_timer lm.mem s s.now n = ok s1) :
     ∃ nb', NeighbourTimerInactiveSlotPost place n s1 nb' := by
   rcases hinact with hrc | hrc
   · unfold discovery.Link.neighbour_timer at hnt
@@ -533,7 +536,7 @@ theorem neighbour_timer_inactive_slot (s : ArrayLink) (hcp : CachePure s)
       have happ := apply6_existing_slot_pure_post.run
       have hpl1 := apply6_existing_slot_pure_post.some_slot
       obtain ⟨nb1, hnb1_get, hnb1_a, hnb1_e, hnb1_fl, _⟩ := hpl1 (by simp [LinkEffect.no_actions_eq]) en' rfl
-      have hexec : discovery.Link.neighbour_timer Mem s s.now n = ok s1' := by
+      have hexec : discovery.Link.neighbour_timer lm.mem s s.now n = ok s1' := by
         unfold discovery.Link.neighbour_timer
         simp only [hn_live, Bool.false_eq_true, ↓reduceIte, hrc, elapsed_spec, decide_eq_true hel, hnud,
           Std.bind_ok, uncurry_apply_pair]
@@ -550,14 +553,14 @@ theorem neighbour_timer_inactive_slot (s : ArrayLink) (hcp : CachePure s)
 /-- Full quiescence predicate established unconditionally by `discovery.Link.timers`:
 all DAD timers, all live (`failed = false`) non-capacity-blocked Neighbor Cache rows,
 and all Default Router List timers are strictly in the future relative to `s.now`. -/
-def TimersQuiescentFull (s : ArrayLink) : Prop :=
+def TimersQuiescentFull (s : lm.State) : Prop :=
   (∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.state = .Tentative →
     o.dad.sent.val = 1 → s.now.val < o.last.val + s.nd.retrans_ms.val) ∧
   (∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = false → n.want_ns = .Nothing →
     LiveRowQuiet s n) ∧
   (∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val)
 
-theorem timersQuiescentFull_of_timersQuiescent {s : ArrayLink} (hq : TimersQuiescent s) :
+theorem timersQuiescentFull_of_timersQuiescent {s : lm.State} (hq : TimersQuiescent s) :
     TimersQuiescentFull s := hq
 
 end LinkLayerNdBridge

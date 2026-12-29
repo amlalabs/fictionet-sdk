@@ -17,14 +17,14 @@ import LinkLayer.Lemmas.WakeProgress.PruneOwed
 import LinkLayer.Lemmas.WakeProgress.Rank
 import LinkLayer.Step.Arp.Free
 import LinkLayer.Step.Nd.Wire
-import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Deps.Clock
 import LinkLayer.Top.Deps.SilentAt
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Own
 import LinkLayer.Lemmas.Progress.StateAgree
 import LinkLayer.Top.Deps.SilentAtRuns
 
-/-! # Top-level RFC refinement proof for `Link<Arrays>`
+/-! # Top-level RFC refinement proof for a host's link
 
 This file: `unsent_run_of_emit_run`, `nd_ready_len_zero_of_nd`, `nd_ready_len_zero_with_due`, `nd_na_len_le_96`, `countP_set_local`, `sum_map_set_local`, and more. -/
 open Aeneas Aeneas.Std Result fictionet_layer_link
@@ -34,6 +34,8 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 set_option autoImplicit false
 
 namespace LinkLayerTop
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 theorem unsent_run_of_emit_run {c : _root_.Link.Calls.Config}
     {q q' : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev} {w : _root_.Link.Bytes}
@@ -104,11 +106,11 @@ theorem unsent_run_of_emit_run {c : _root_.Link.Calls.Config}
         · exact ht_pre e h1
         · rw [List.mem_singleton] at h2; subst h2; rw [hte']; exact ht_e0
 
-theorem nd_ready_len_zero_of_nd (s next : ArrayLink) (now : U64)
+theorem nd_ready_len_zero_of_nd (s next : lm.State) (now : U64)
     (same : next.nd = s.nd)
     (hown : s.nd.own_len.val ≤ 4)
-    (hzero : discovery.Link.nd_ready_len Mem s now = ok 0#usize) :
-    discovery.Link.nd_ready_len Mem next now = ok 0#usize := by
+    (hzero : discovery.Link.nd_ready_len lm.mem s now = ok 0#usize) :
+    discovery.Link.nd_ready_len lm.mem next now = ok 0#usize := by
   have nextOwn : next.nd.own_len.val ≤ 4 := by rw [same]; exact hown
   obtain ⟨len1, dad1, ns1, src1, rs1, nd_ready_len_post⟩ :=
     LinkLayerNdWire.nd_ready_len_spec s now hown
@@ -159,13 +161,13 @@ theorem nd_ready_len_zero_of_nd (s next : ArrayLink) (now : U64)
   rw [hsrc2, ok.injEq] at hsrc2'; subst hsrc2'; rw [hns2, ok.injEq] at hns2'; subst hns2'
   have hsrc_eq : src2 = src1 := by
     rw [same, hsrc1, ok.injEq] at hsrc2; exact hsrc2.symm
-  have hns2_eq : ns2.val = 8 := by
+  have hns2_eq : ns2.val = next.nd.cache.val.length := by
     by_contra hne
-    have hlt : ns2.val < 8 := by change ns2.val ≤ 8 at hns2_le; omega
+    have hlt : ns2.val < next.nd.cache.val.length := by omega
     obtain ⟨hsnz, n, hn, hpred⟩ := hns2_lt hlt
     rcases hns1_all hns1_eq with hs0 | hnone
     · exact hsnz (hsrc_eq.trans hs0)
-    · apply hnone ns2.val hlt n (by rwa [same] at hn)
+    · apply hnone ns2.val (by rwa [same] at hlt) n (by rwa [same] at hn)
       simpa only [LinkLayerNdWire.nsReadyPred, same] using hpred
   obtain ⟨rs2', hrs2', hrs2_iff⟩ := LinkLayerNdWire.ready_rs_spec next now
   rw [hrs2, ok.injEq] at hrs2'; subst hrs2'
@@ -179,15 +181,15 @@ theorem nd_ready_len_zero_of_nd (s next : ArrayLink) (now : U64)
   have hlen2_0 : len2.val = 0 := hiff2.mpr ⟨hdad2_eq, hns2_eq, hrs2_f⟩
   rw [hrl2]; congr 1; exact UScalar.eq_of_val_eq hlen2_0
 
-private theorem nd_ready_len_zero_with_due (s : ArrayLink) (d now : U64)
+private theorem nd_ready_len_zero_with_due (s : lm.State) (d now : U64)
     (hown : s.nd.own_len.val ≤ 4)
-    (hzero : discovery.Link.nd_ready_len Mem s now = ok 0#usize) :
-    discovery.Link.nd_ready_len Mem { s with due := d } now = ok 0#usize :=
+    (hzero : discovery.Link.nd_ready_len lm.mem s now = ok 0#usize) :
+    discovery.Link.nd_ready_len lm.mem { s with due := d } now = ok 0#usize :=
   nd_ready_len_zero_of_nd s { s with due := d } now rfl hown hzero
 
 theorem nd_na_len_le_96 (out_nd : ndwire.NdOut) (n_len : Usize)
     (hhdr : ∃ r s o target, out_nd.header = .NeighborAdvertisement r s o target)
-    (hn : fictionet_layer_link.Link.owed_len_of Mem (.Nd out_nd) = ok n_len) :
+    (hn : fictionet_layer_link.Link.owed_len_of lm.mem (.Nd out_nd) = ok n_len) :
     n_len.val ≤ 96 := by
   obtain ⟨r, s, o, target, hhdr⟩ := hhdr
   obtain ⟨len, owed⟩ := LinkLayerNdWire.owed_len_of_spec (.Nd out_nd)

@@ -19,6 +19,8 @@ open PartFrame
 
 namespace LinkStateFrame
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- One field of `StateInv` in this group. -/
 inductive OwedFld where
   | owedStartLt | owedLenLe | deferredLe | deferredLast | lastDeferralLe | priorDeferralLt
@@ -38,8 +40,8 @@ def OwedFld.reads : OwedFld → List Part
   | .deferredNowFresh => [.lastDeferral, .priorDeferral, .now, .owed, .owedStart, .owedLen]
   | .owedArpRel => [.address, .owed, .owedStart, .owedLen]
   | .owedNdRel => [.now, .address, .owed, .owedStart, .owedLen]
-  | .owedUpStartLt => [.owedUpStart]
-  | .owedUpLenLe => [.owedUpLen]
+  | .owedUpStartLt => [.owedUpStart, .owedUp]
+  | .owedUpLenLe => [.owedUpLen, .owedUp]
   | .owedUpEq => [.owedUp, .owedUpStart, .owedUpLen]
 
 /-- The `SpecPart`s of the RFC state that each field reads. -/
@@ -63,7 +65,7 @@ def OwedFld.Touched (f : OwedFld) (changed : List Part) (specChanged : List Spec
   touched f.reads f.specReads changed specChanged
 
 /-- Each field's exact statement in `StateInv`. -/
-def OwedFld.holds (f : OwedFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
+def OwedFld.holds (f : OwedFld) (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) : Prop :=
   match f with
   | .owedStartLt => s.owed_start.val < 8
   | .owedLenLe => s.owed_len.val ≤ 8
@@ -88,13 +90,13 @@ def OwedFld.holds (f : OwedFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
           ∀ t, s.now.val ≤ t + 1 → q.nd.deferrals t = none)) ∧
         List.Forall₂ (NdNaRel c q s.address)
           (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live
-  | .owedUpStartLt => s.owed_up_start.val < 32
-  | .owedUpLenLe => s.owed_up_len.val ≤ 32
+  | .owedUpStartLt => s.owed_up_start.val < s.owed_up.val.length
+  | .owedUpLenLe => s.owed_up_len.val ≤ s.owed_up.val.length
   | .owedUpEq => q.nd.owedUp =
-        (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp
+        (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val s.owed_up.val.length).map readOwedUp
 
 /-- Every field of this group holds of a state satisfying `StateInv`. -/
-theorem OwedFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem OwedFld.ofInv {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (h : StateInv c s q) :
     ∀ f : OwedFld, f.holds c s q := by
   intro f
@@ -114,7 +116,7 @@ theorem OwedFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | owedUpEq => exact h.owed_up_eq
 
 /-- A field holds after a step that keeps every part it reads. -/
-theorem OwedFld.frame (f : OwedFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem OwedFld.frame (f : OwedFld) {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q q' : _root_.Link.Calls.State}
     (ha : LinkAgree f.reads s s') (hq : SpecAgree f.specReads q q')
     (h : f.holds c s q) : f.holds c s' q' := by
@@ -200,13 +202,15 @@ theorem OwedFld.frame (f : OwedFld) {c : _root_.Link.Calls.Config} {s s' : Array
     exact h
   | owedUpStartLt =>
     have e0 : s'.owed_up_start = s.owed_up_start := ha .owedUpStart (by decide)
+    have e1 : s'.owed_up = s.owed_up := ha .owedUp (by decide)
     simp only [OwedFld.holds] at h ⊢
-    simp only [e0]
+    simp only [e0, e1]
     exact h
   | owedUpLenLe =>
     have e0 : s'.owed_up_len = s.owed_up_len := ha .owedUpLen (by decide)
+    have e1 : s'.owed_up = s.owed_up := ha .owedUp (by decide)
     simp only [OwedFld.holds] at h ⊢
-    simp only [e0]
+    simp only [e0, e1]
     exact h
   | owedUpEq =>
     have e0 : s'.owed_up = s.owed_up := ha .owedUp (by decide)

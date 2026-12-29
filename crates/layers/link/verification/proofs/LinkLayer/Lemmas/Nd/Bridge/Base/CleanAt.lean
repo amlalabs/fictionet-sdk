@@ -9,6 +9,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdBridge
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 local instance : DecidableEq nd.Solicit := fun a b => by
   cases a <;> cases b <;> first | exact isTrue rfl | exact isFalse (fun h => by cases h)
 
@@ -489,16 +491,16 @@ theorem runs_silent_preserves_not_overdue {c : _root_.Link.Calls.Config}
   simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb
 
 /-- A solicitation has an address to go from, or a test under way may give it one. -/
-def CanSolicit (s : ArrayLink) : Prop :=
-  ¬ (nd.Nd.assigned_source Mem s.nd = ok 0#u128 ∧ nd.Nd.has_tentative Mem s.nd = ok false)
+def CanSolicit (s : lm.State) : Prop :=
+  ¬ (nd.Nd.assigned_source lm.mem s.nd = ok 0#u128 ∧ nd.Nd.has_tentative lm.mem s.nd = ok false)
 
-theorem CanSolicit.of_same {s s' : ArrayLink} (can : CanSolicit s) (own : s'.nd.own = s.nd.own)
+theorem CanSolicit.of_same {s s' : lm.State} (can : CanSolicit s) (own : s'.nd.own = s.nd.own)
     (len : s'.nd.own_len = s.nd.own_len) : CanSolicit s' := by
   simpa only [CanSolicit, nd.Nd.assigned_source, nd.Nd.owned, nd.Nd.has_tentative, own, len] using can
 
 /-- A cache entry that is live-active at `s.now`: a failed row not yet let go (`failed = true ∧ now < deadline`),
 an `.Incomplete` entry, or a `.Delay` or `.Probe` entry the timers do not drop now. -/
-def IsLiveActive (s : ArrayLink) (n : nd.Neighbour6) : Prop :=
+def IsLiveActive (s : lm.State) (n : nd.Neighbour6) : Prop :=
   n.address ≠ 0#u128 ∧
   ((n.failed = true ∧ s.now.val < n.deadline.val) ∨
    (n.failed = false ∧
@@ -508,7 +510,7 @@ def IsLiveActive (s : ArrayLink) (n : nd.Neighbour6) : Prop :=
         (n.want_ns ≠ .Nothing ∨ s.now.val < n.since.val + s.nd.retrans_ms.val ∨ (n.sent.val < 3 ∧ CanSolicit s))))))
 
 /-- It rests on the entry, the clock, the own addresses and `RetransTimer` only. -/
-theorem IsLiveActive.of_same {s s' : ArrayLink} {n : nd.Neighbour6} (live : IsLiveActive s n) (now : s'.now = s.now)
+theorem IsLiveActive.of_same {s s' : lm.State} {n : nd.Neighbour6} (live : IsLiveActive s n) (now : s'.now = s.now)
     (own : s'.nd.own = s.nd.own) (len : s'.nd.own_len = s.nd.own_len) (retrans : s'.nd.retrans_ms = s.nd.retrans_ms) :
     IsLiveActive s' n := by
   have can : CanSolicit s' ↔ CanSolicit s := ⟨(·.of_same own.symm len.symm), (·.of_same own len)⟩
@@ -517,7 +519,7 @@ theorem IsLiveActive.of_same {s s' : ArrayLink} {n : nd.Neighbour6} (live : IsLi
   simpa only [IsLiveActive, can, unsendable, now, retrans] using live
 
 /-- With an address to solicit from, the timers drop no entry they kept without one. -/
-theorem IsLiveActive.of_can {s s' : ArrayLink} {n : nd.Neighbour6} (live : IsLiveActive s n) (now : s'.now = s.now)
+theorem IsLiveActive.of_can {s s' : lm.State} {n : nd.Neighbour6} (live : IsLiveActive s n) (now : s'.now = s.now)
     (retrans : s'.nd.retrans_ms = s.nd.retrans_ms) (can : CanSolicit s') : IsLiveActive s' n := by
   have sendable : ¬ LinkEffect.Unsendable s' s'.now n := fun u => can ⟨u.source, u.untested⟩
   unfold IsLiveActive at live ⊢
@@ -528,7 +530,7 @@ theorem IsLiveActive.of_can {s s' : ArrayLink} {n : nd.Neighbour6} (live : IsLiv
 /-- A tentative own address that will not finish cleanly to quiet state at `s.now`:
 either ordinary upward notices are enabled (`0 < s.upward_notices.val`, so promotion
 records an `AddressReport.Assigned`), or DAD has not completed at `s.now`. -/
-def IsLiveTentative (s : ArrayLink) (o : nd.Own) : Prop :=
+def IsLiveTentative (s : lm.State) (o : nd.Own) : Prop :=
   o.state = .Tentative ∧
   (0 < s.upward_notices.val ∨
     o.dad.sent.val = 0 ∨ s.now.val < o.last.val + s.nd.retrans_ms.val)
@@ -536,9 +538,9 @@ def IsLiveTentative (s : ArrayLink) (o : nd.Own) : Prop :=
 /-- State has pending upward delivery, a live-active neighbor cache entry,
 or a live-tentative own address — all of which guarantee `wake ≠ U64.max` and are preserved across
 `timers`, `prune_owed`, `resolve6_now`, and `prepare = none`. -/
-def HasActiveOrTentative (s : ArrayLink) : Prop :=
+def HasActiveOrTentative (s : lm.State) : Prop :=
   0 < s.owed_up_len.val ∨
-  (∃ j < 8, ∃ n, s.nd.cache.val[j]? = some n ∧ IsLiveActive s n) ∨
+  (∃ j < s.nd.cache.val.length, ∃ n, s.nd.cache.val[j]? = some n ∧ IsLiveActive s n) ∨
   ∃ i < s.nd.own_len.val, ∃ o, s.nd.own.val[i]? = some o ∧ IsLiveTentative s o
 
 end LinkLayerNdBridge

@@ -13,19 +13,21 @@ set_option autoImplicit false
 
 namespace LinkLayerDeferred
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- No deferral mark at the time `t`. -/
-def Undeferred (s : ArrayLink) (t : Nat) : Prop :=
+def Undeferred (s : lm.State) (t : Nat) : Prop :=
   ∀ x : U64, s.deferred = .At x → x.val ≠ t
 
 /-- `prepare`'s prefix keeps the mark, and leaves the advanced clock. -/
-structure SettleKeeps (s s1 s3 : ArrayLink) (now : U64) : Prop where
+structure SettleKeeps (s s1 s3 : lm.State) (now : U64) : Prop where
   deferred_eq : s3.deferred = s.deferred
   now_eq : s3.now = s1.now
   now_val : s1.now.val = max s.now.val (min now.val (U64.max - 1))
 
-theorem settle_keeps {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) {now : U64} {s1 s2 s3 : ArrayLink}
-    (settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3) : SettleKeeps s s1 s3 now := by
+theorem settle_keeps {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) {now : U64} {s1 s2 s3 : lm.State}
+    (settle : LinkEffect.PrepareSettle lm.mem s now s1 s2 s3) : SettleKeeps s s1 s3 now := by
   have hadv := settle.advance
   rw [advance_spec, ok.injEq] at hadv
   have hnow1 : s1.now.val = max s.now.val (min now.val (U64.max - 1)) := by
@@ -33,7 +35,7 @@ theorem settle_keeps {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
   have hle : s.now.val ≤ s1.now.val := by rw [hnow1]; exact Nat.le_max_left _ _
   have inv1 : StateInv c s1 (q.at s1.now.val) := by
     have h := inv.tick s1.now hle
-    have e : ({ s with now := s1.now } : ArrayLink) = s1 := by rw [← hadv]
+    have e : ({ s with now := s1.now } : lm.State) = s1 := by rw [← hadv]
     rw [e] at h; exact h
   have hd1 : s1.deferred = s.deferred := by rw [← hadv]
   have h2 : s2.deferred = s.deferred ∧ s2.now = s1.now ∧ ∃ q2, StateInv c s2 q2 := by
@@ -59,9 +61,9 @@ theorem settle_keeps {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           now_val := hnow1 }
 
 /-- With no mark at the advanced clock, `prepare` reads no deferral. -/
-theorem settle_not_deferred {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) {now : U64} {s1 s2 s3 : ArrayLink}
-    (settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3)
+theorem settle_not_deferred {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) {now : U64} {s1 s2 s3 : lm.State}
+    (settle : LinkEffect.PrepareSettle lm.mem s now s1 s2 s3)
     (und : Undeferred s (max s.now.val (min now.val (U64.max - 1)))) :
     LinkEffect.deferredAt s3.deferred s3.now = false := by
   have k := settle_keeps inv settle

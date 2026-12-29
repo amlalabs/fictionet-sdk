@@ -14,25 +14,27 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
-theorem takenLeft_le (n : ArrayNd) (row : nd.Neighbour6) : takenLeft n row ≤ 2 := by
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem takenLeft_le (n : lm.NdState) (row : nd.Neighbour6) : takenLeft n row ≤ 2 := by
   unfold takenLeft
   split_ifs <;> omega
 
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer in
-theorem takenLeft_congr {a b : ArrayNd} {old new : nd.Neighbour6} (routers : b.routers = a.routers)
+theorem takenLeft_congr {a b : lm.NdState} {old new : nd.Neighbour6} (routers : b.routers = a.routers)
     (named : new.address = old.address) (looks : new.entry.reach = .Incomplete ↔ old.entry.reach = .Incomplete) :
     takenLeft b new = takenLeft a old := by
   have listed : Listed b new.address ↔ Listed a old.address := by unfold Listed; rw [routers, named]
   simp only [takenLeft, listed, looks]
 
-theorem takenLeft_le_placeLeft {n : ArrayNd} {now : U64} {row : nd.Neighbour6}
+theorem takenLeft_le_placeLeft {n : lm.NdState} {now : U64} {row : nd.Neighbour6}
     (live : ¬ (row.address = 0#u128 ∨ row.failed = true)) : takenLeft n row ≤ placeLeft n now row := by
   unfold placeLeft
   rw [ite_eq_right live]
   exact Nat.le_add_left _ _
 
 /-- An entry whose timer starts now has not run out, and counts `takenLeft` when it has no unsendable solicitation. -/
-theorem placeLeft_restarted {s : ArrayLink} {now : U64} {row : nd.Neighbour6} (counted : CacheCounted s)
+theorem placeLeft_restarted {s : lm.State} {now : U64} {row : nd.Neighbour6} (counted : CacheCounted s)
     (held : row.address ≠ 0#u128) (live : row.failed = false) (restarted : row.since = now)
     (sendable : wantsNs row = false ∨ noSource s.nd = false) :
     placeLeft s.nd now row = takenLeft s.nd row := by
@@ -49,36 +51,37 @@ theorem placeLeft_restarted {s : ArrayLink} {now : U64} {row : nd.Neighbour6} (c
   rw [ite_eq_right (by simp [held, live]), fits, clear]
   simp
 
-theorem placeLeft_empty {n : ArrayNd} {now : U64} {row : nd.Neighbour6}
+theorem placeLeft_empty {n : lm.NdState} {now : U64} {row : nd.Neighbour6}
     (idle : row.address = 0#u128 ∨ row.failed = true) : placeLeft n now row = 2 :=
   ite_eq_left idle
 
 /-- What the write of the entry `en` for `address` over `before` leaves, when it restarts the entry's timer,
-recording the solicitation field of the written row. -/
-theorem placed_ns {s s2 s' : ArrayLink} {now : U64} {address : U128} {en : nd.Entry} {actions : nd.Actions}
+recording the solicitation field of the written row and, in the entry's own place, what its solicitations are spaced from. -/
+theorem placed_ns {s s2 s' : lm.State} {now : U64} {address : U128} {en : nd.Entry} {actions : nd.Actions}
     {fresh same : Bool} {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6}
     {since deadline : U64} {sent : U8} {spaced : When}
-    (place : Apply6Place Mem s now address en actions .No fresh slot sl before s2 same since deadline sent
+    (place : Apply6Place lm.mem s now address en actions .No fresh slot sl before s2 same since deadline sent
       spaced s')
     (cache : s2.nd.cache = s.nd.cache)
     (restarts : apply6Restamp (apply6Moved fresh before same) .No en.reach actions.solicit = true) :
     ∃ new, RowWritten s2 s' slot.val before new ∧ new.address = address ∧ new.entry = en ∧ new.failed = false ∧
-      new.since = now ∧ new.want_ns = apply6WantNs actions.solicit (apply6Moved fresh before same) before.want_ns := by
+      new.since = now ∧ new.want_ns = apply6WantNs actions.solicit (apply6Moved fresh before same) before.want_ns ∧
+        (fresh = false → new.ns_spaced_from = before.ns_spaced_from) := by
   obtain ⟨kept, _, _, written⟩ := finish_apply6_cache_update place.finish
   have clock : since = now := by
     cases place.stamp with
     | stamp => rfl
     | keep no => rw [restarts] at no; cases no
-  obtain rfl : s.nd.cache.to_slice = sl := Library.ok_inj place.slice
-  obtain ⟨_, read⟩ := slice_index_ok_bounds s.nd.cache slot before place.row
+  obtain rfl := Library.ok_inj ((mem_cache_ref _).symm.trans place.slice)
+  obtain ⟨_, read⟩ := cache_index_bounds s.nd.cache slot before place.row
   exact ⟨_, ⟨by rw [cache]; exact read, written, kept.mono⟩, rfl, rfl, rfl,
-    clock, rfl⟩
+    clock, rfl, by rintro rfl; exact (Library.ok_inj place.spacing).symm⟩
 
 /-- What the write of the entry `en` for `address` over `before` leaves, when it restarts the entry's timer. -/
-theorem placed {s s2 s' : ArrayLink} {now : U64} {address : U128} {en : nd.Entry} {actions : nd.Actions}
+theorem placed {s s2 s' : lm.State} {now : U64} {address : U128} {en : nd.Entry} {actions : nd.Actions}
     {fresh same : Bool} {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6}
     {since deadline : U64} {sent : U8} {spaced : When}
-    (place : Apply6Place Mem s now address en actions .No fresh slot sl before s2 same since deadline sent
+    (place : Apply6Place lm.mem s now address en actions .No fresh slot sl before s2 same since deadline sent
       spaced s')
     (cache : s2.nd.cache = s.nd.cache)
     (restarts : apply6Restamp (apply6Moved fresh before same) .No en.reach actions.solicit = true) :
@@ -88,17 +91,17 @@ theorem placed {s s2 s' : ArrayLink} {now : U64} {address : U128} {en : nd.Entry
   exact ⟨new, w, named, entry, live, clock⟩
 
 /-- An entry written in its own place evicts none. -/
-theorem update_evicts_none {s s2 s' : ArrayLink} {now : U64} {address : U128} {en : nd.Entry} {actions : nd.Actions}
+theorem update_evicts_none {s s2 s' : lm.State} {now : U64} {address : U128} {en : nd.Entry} {actions : nd.Actions}
     {same : Bool} {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6}
     {since deadline : U64} {sent : U8} {spaced : When}
-    (place : Apply6Place Mem s now address en actions .No false slot sl before s2 same since deadline sent
+    (place : Apply6Place lm.mem s now address en actions .No false slot sl before s2 same since deadline sent
       spaced s') : s = s2 := by
   cases place.evict with
   | keep => rfl
   | note isFresh => cases isFresh
 
 /-- An entry written in its own place, its timer restarted. -/
-theorem update_kept {s s' : ArrayLink} {slot : Nat} {before new : nd.Neighbour6} (w : RowWritten s s' slot before new)
+theorem update_kept {s s' : lm.State} {slot : Nat} {before new : nd.Neighbour6} (w : RowWritten s s' slot before new)
     (ready : LinkReady s → LinkReady s') (held : before.address ≠ 0#u128) (same : new.address = before.address)
     (live : new.failed = false) (restarted : new.since = s.now)
     (known : before.entry.reach = .Incomplete ↔ new.entry.reach = .Incomplete)
@@ -139,7 +142,7 @@ theorem update_kept {s s' : ArrayLink} {slot : Nat} {before new : nd.Neighbour6}
   omega
 
 /-- A failed entry's place, or that of an entry whose timer ran out, emptied. -/
-theorem forget_kept {s s' : ArrayLink} {slot : Nat} {old : nd.Neighbour6}
+theorem forget_kept {s s' : lm.State} {slot : Nat} {old : nd.Neighbour6}
     (w : RowWritten s s' slot old nd.NO_NEIGHBOUR6) (ready : LinkReady s → LinkReady s')
     (over : old.failed = true ∨ (old.address ≠ 0#u128 ∧ ranOut s.nd s.now old = true)) : CountKept s s' := by
   have empty : nd.NO_NEIGHBOUR6.address = 0#u128 := by rw [no_neighbour6_eq]
@@ -162,23 +165,23 @@ theorem forget_kept {s s' : ArrayLink} {slot : Nat} {old : nd.Neighbour6}
     omega
 
 /-- The lookup of `row`'s address failed at the end of its timer. -/
-theorem fail_kept {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6}
+theorem fail_kept {s s' : lm.State} {slot : Nat} {row : nd.Neighbour6}
     (read : s.nd.cache.val[slot]? = some row) (held : row.address ≠ 0#u128) (live : row.failed = false)
     (waits : row.entry.reach = .Incomplete) (out : ranOut s.nd s.now row = true)
-    (run : discovery.Link.fail_resolution6 Mem s s.now row.address = ok s') : CountKept s s' := by
-  have eight : slot < 8 := by simpa using (List.getElem?_eq_some_iff.mp read).1
+    (run : discovery.Link.fail_resolution6 lm.mem s s.now row.address = ok s') : CountKept s s' := by
+  have slotInside : slot < s.nd.cache.val.length := by simpa using (List.getElem?_eq_some_iff.mp read).1
   suffices steps : CacheCounted s → s'.now = s.now ∧ CacheCounted s' ∧ noticesDue s' ≤ noticesDue s from
     ⟨fun counted => (steps counted).1, fun counted => (steps counted).2.1,
       fun counted => (steps counted).2.2⟩
   intro counted
-  rcases fail_resolution6_steps counted.distinct eight read rfl held run with
+  rcases fail_resolution6_steps counted.distinct slotInside read rfl held run with
     rfl | ⟨s1, s2, mid, deadline, queue, drop, marked, write, pass⟩
   · exact ⟨rfl, counted, le_refl _⟩
-  have queued := queue_up_told queue (by decide)
-  have queuedNd := (queue_up_keeps_parts Mem queue).nd
+  have queued := queue_up_told queue (up_slice_len _).le
+  have queuedNd := (queue_up_keeps_parts lm.mem queue).nd
   have dropped : CountKept s1 s2 :=
-    .unread (drop_owed_na_to_keeps_parts Mem drop).mono (LinkLayerArp.drop_owed_na_to_step_kept drop).ready
-  have sameNd : s2.nd = s.nd := (drop_owed_na_to_keeps_parts Mem drop).nd.trans queuedNd
+    .unread (drop_owed_na_to_keeps_parts lm.mem drop).mono (LinkLayerArp.drop_owed_na_to_step_kept drop).ready
+  have sameNd : s2.nd = s.nd := (drop_owed_na_to_keeps_parts lm.mem drop).nd.trans queuedNd
   have sameNow : s2.now = s.now := (dropped.now (queued.counted counted)).trans queued.kept.now
   have counted2 := dropped.counted (queued.counted counted)
   have w : RowWritten s2 mid slot row (failedRow row deadline) :=
@@ -187,7 +190,8 @@ theorem fail_kept {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6}
   have countedMid : CacheCounted mid := counted2.written w
     (counted2.ready.unread (by simp only [readyParts, marked.nd_own, marked.nd_own_len, marked.nd_dad_transmits,
       marked.owed_start, marked.owed_len, marked.owed_up_start, marked.owed_up_len, marked.upward_notices,
-      marked.nd_random, marked.nd_nonces, marked.nd_retrans_ms]))
+      marked.nd_random, marked.nd_nonces, marked.nd_retrans_ms, tablePlaces, marked.neighbours, write,
+      List.length_set, marked.owed_up]))
     distinct fun _ _ => waits
   have passed := pass_router_told pass
   refine ⟨passed.kept.now.trans (marked.now.trans sameNow), passed.counted countedMid, ?_⟩

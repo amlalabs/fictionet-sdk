@@ -28,18 +28,20 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The frames of its own that the link has still to send. -/
-def owedFrames (s : ArrayLink) : List Owed := ringElems s.owed.val s.owed_start.val s.owed_len.val 8
+def owedFrames (s : lm.State) : List Owed := ringElems s.owed.val s.owed_start.val s.owed_len.val 8
 
 /-- A link whose queue is empty has no frame of its own to send. -/
-theorem owedFrames_nil {s : ArrayLink} (empty : s.owed_len.val = 0) : owedFrames s = [] := by
+theorem owedFrames_nil {s : lm.State} (empty : s.owed_len.val = 0) : owedFrames s = [] := by
   simp [owedFrames, ringElems, empty]
 
 /-- The IPv6 addresses the link was given, those found a duplicate included. -/
-def givenOwn (s : ArrayLink) : List nd.Own := s.nd.own.val.take s.nd.own_len.val
+def givenOwn (s : lm.State) : List nd.Own := s.nd.own.val.take s.nd.own_len.val
 
 /-- The state `cs` of the rules, read off an Ethernet link. -/
-structure EthernetReads (s : ArrayLink) (cs : LinkConfigState) : Prop where
+structure EthernetReads (s : lm.State) (cs : LinkConfigState) : Prop where
   addrs4 : cs.state.addrs4.Perm ((s.addresses.val.take s.addresses_len.val).map fun a => (0x0800, bytes4 a))
   addrs4_once : (s.addresses.val.take s.addresses_len.val).Nodup
   broadcasts : cs.broadcasts = readArpBroadcasts s
@@ -62,12 +64,12 @@ structure EthernetReads (s : ArrayLink) (cs : LinkConfigState) : Prop where
       ∃ n ∈ s.nd.cache.val, n.address = a ∧ n.failed = false ∧ n.entry.reach = .Incomplete)
 
 /-- A link whose queue is empty owes no ARP reply. -/
-theorem EthernetReads.replies_nil {s : ArrayLink} {cs : LinkConfigState} (reads : EthernetReads s cs)
+theorem EthernetReads.replies_nil {s : lm.State} {cs : LinkConfigState} (reads : EthernetReads s cs)
     (empty : s.owed_len.val = 0) : cs.state.arp.owed = [] :=
   reads.replies.mpr (congrArg owedArps (owedFrames_nil empty))
 
 /-- The state `cs` of the rules, read off a link on bare IP. -/
-structure BareIpReads (s : ArrayLink) (cs : LinkConfigState) : Prop where
+structure BareIpReads (s : lm.State) (cs : LinkConfigState) : Prop where
   addrs4 : cs.state.addrs4.Perm ((s.addresses.val.take s.addresses_len.val).map fun a => (0x0800, bytes4 a))
   addrs4_once : (s.addresses.val.take s.addresses_len.val).Nodup
   broadcasts : cs.broadcasts = readArpBroadcasts s
@@ -80,7 +82,7 @@ structure BareIpReads (s : ArrayLink) (cs : LinkConfigState) : Prop where
   no_duplicate6 : cs.state.dups = []
   no_question6 : ∀ a, cs.state.nd.cache a = none
 
-variable {c c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {t : U64} {l : List LinkConfigEv} {h : LinkCrossed}
+variable {c c₀ : _root_.Link.Calls.Config} {s : lm.State} {t : U64} {l : List LinkConfigEv} {h : LinkCrossed}
   {cs : LinkConfigState}
 
 private theorem forall₂_nil_iff {α β : Type} {R : α → β → Prop} {a : List α} {b : List β}
@@ -201,7 +203,6 @@ theorem reads_of_stateInv (inv : StateInv c s cs.state)
         have same : m = n := by
           obtain ⟨i, inside, at_⟩ := List.getElem_of_mem (List.mem_of_find?_eq_some found)
           obtain ⟨j, inside', at'⟩ := List.getElem_of_mem member
-          have eight : s.nd.cache.val.length = 8 := s.nd.cache.property
           by_contra differ
           have other : i ≠ j := by rintro rfl; exact differ (at_.symm.trans at')
           exact inv.cache_nodup i j (by omega) (by omega) other m n

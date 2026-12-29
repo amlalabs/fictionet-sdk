@@ -14,8 +14,10 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- Every reading of a reached Ethernet link with an assigned IPv6 address has IPv6 on. -/
-theorem ipv6_on_of_assigned {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {t : U64}
+theorem ipv6_on_of_assigned {c₀ : _root_.Link.Calls.Config} {s : lm.State} {t : U64}
     {l : List LinkConfigEv} {h : LinkCrossed} {cs : LinkConfigState}
     (rel : LinkClockRel c₀ s t l h ∨ DisabledV6EthClockRel c₀ s t l h)
     (runs : Machines.Rfc.Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
@@ -60,7 +62,7 @@ private theorem no_name_below_minimum {c : _root_.Link.Calls.Config}
       exact ih
 
 /-- Every reading of a reached bare IP link with an assigned IPv6 address has IPv6 on. -/
-theorem BareIpLogRel.ipv6_on_of_assigned {ahead : Prop} {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem BareIpLogRel.ipv6_on_of_assigned {ahead : Prop} {c₀ : _root_.Link.Calls.Config} {s : lm.State}
     {l : List LinkConfigEv} {h : LinkCrossed} {cs : LinkConfigState} (rel : BareIpLogRel ahead c₀ s l h)
     (runs : Machines.Rfc.Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
     {address : _root_.Link.Nd.Ip6} (assigned : cs.state.nd.assigned address = true) :

@@ -12,6 +12,8 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The lookup of `b` keeps its place at `now`: its last solicitation went less than RetransTimer ago, or it is owed one and
 may not send it yet. More than eight others may have lost their places since they were solicited: then Link does not know
 when `b` was. -/
@@ -21,7 +23,7 @@ def LookupKeepsPlace (n : _root_.Link.Calls.NdState) (now : Nat) (b : _root_.Lin
       ∃ others : List _root_.Link.Nd.Ip6, others.Nodup ∧ b ∉ others ∧ 8 < others.length ∧
         ∀ c ∈ others, ∃ t ∈ n.lost c, now < t + n.vars.retransTimer)
 
-theorem lookup_keeps {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+theorem lookup_keeps {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (sends : ¬ awaitsTest s.nd) {t : Nat} (rests : s.due.val = U64.max ∨ t < s.due.val) {b : _root_.Link.Nd.Ip6}
     {e : _root_.Link.Nd.Host.Entry} (cached : q.nd.cache b = some e) (looks : e.reach = .incomplete) :
     LookupKeepsPlace q.nd t b := by

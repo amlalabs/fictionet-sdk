@@ -14,6 +14,8 @@ set_option autoImplicit false
 
 namespace LinkLayerProgress
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- Two states a log leaves owe the solicitation at the same times. -/
 theorem StateAgree.solicitationOwed {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgree q₁ q₂) {t : Nat}
     (owed : q₁.SolicitationOwed t) : q₂.SolicitationOwed t := by
@@ -21,16 +23,16 @@ theorem StateAgree.solicitationOwed {q₁ q₂ : _root_.Link.Calls.State} (h : S
   rwa [← h.ipv6Disabled_eq, ← h.enabled_eq, ← h.rs_eq, ← h.ras_eq, ← h.deferrals_eq]
 
 /-- The solicitation is not owed at the link's time when `wake` is later. -/
-theorem solicitation_not_owed {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem solicitation_not_owed {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} {w : U64} (inv : StateInv c s q) (sol : LinkLayerTop.SolicitAtInv s)
-    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake Mem s = ok w)
+    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake lm.mem s = ok w)
     (later : s.now.val < w.val) : ¬ q.SolicitationOwed s.now.val := by
   rintro ⟨-, ⟨e, enabled, rs, -, over⟩, notDeferred⟩
   have due := due_by_solicitation inv sol enabled rs
   have reached : s.due.val ≤ s.now.val := by
     simp only [_root_.Link.Nd.Host.maxRtrSolicitationDelay] at over
     exact due.trans ((activeAt_le _).trans over)
-  obtain ⟨w', run', answer⟩ := LinkEffect.wake_effect Mem s
+  obtain ⟨w', run', answer⟩ := LinkEffect.wake_effect lm.mem s
   rw [run, ok.injEq] at run'
   subst run'
   cases answer with

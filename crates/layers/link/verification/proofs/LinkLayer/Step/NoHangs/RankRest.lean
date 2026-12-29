@@ -14,11 +14,13 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 set_option linter.unusedVariables false in
 /-- **No rest of a due link raises the rank.** -/
-theorem rank_rest {s s' : ArrayLink} {now w : U64} (g : NhGround s) (early : now.val < U64.max / 2)
-    (ew : linkTakes.LayerInst.wake s = ok w) (due : w.val ≤ now.val)
-    (rest : Rest linkTakes now s s') : nhRank s' ≤ nhRank s := by
+theorem rank_rest {s s' : lm.State} {now w : U64} (g : NhGround s) (early : now.val < U64.max / 2)
+    (ew : lm.takes.LayerInst.wake s = ok w) (due : w.val ≤ now.val)
+    (rest : Rest lm.takes now s s') : nhRank s' ≤ nhRank s := by
   obtain ⟨c, q, inv, -, -⟩ := g
   obtain ⟨s₁, hp, hpull⟩ := rest
   obtain ⟨r1, ⟨q1, inv1⟩, hn1⟩ := prepare_rank inv hp

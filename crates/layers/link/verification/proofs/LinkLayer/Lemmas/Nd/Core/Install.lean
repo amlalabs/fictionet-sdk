@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.KeptPlaces
 import LinkLayer.Lemmas.Nd.Core.DropOwed
 import LinkLayer.Lemmas.Nd.Core.InstallEnable
 import LinkLayer.Lemmas.Nd.Core.InstallOwedNd
@@ -16,6 +17,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqSolicit_linkLayer
@@ -26,8 +29,8 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 /-- What `install_spec` gives about `s'`, `own'`, `reports`, `q'`. -/
-structure InstallSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (address : U128) (anycast : Bool) (s' : ArrayLink) (own' : List _root_.Link.Nd.Host.OwnAddress) (reports : List StackBoundary.AddressReport) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.install Mem s s.now address anycast = ok s'
+structure InstallSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (address : U128) (anycast : Bool) (s' : lm.State) (own' : List _root_.Link.Nd.Host.OwnAddress) (reports : List StackBoundary.AddressReport) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.install lm.mem s s.now address anycast = ok s'
   step : _root_.Link.Calls.Step c q
       (.request s.now.val (.install (bytes16 address) anycast none none) own' reports) q'
   rs_fields : (RsFieldsUnchangedOrCleared s s' ∨
@@ -38,7 +41,7 @@ structure InstallSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _r
 
 /-- Spec for `discovery.Link.install` on a valid IPv6 address when either
 already present or below the 4-slot table capacity. -/
-theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem install_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address : U128) (anycast : Bool)
     (hvalid : address ≠ 0#u128 ∧ address ≠ 1#u128 ∧ address.val / 2 ^ 120 ≠ 0xff ∧
       ((∃ i < s.nd.own_len.val, (s.nd.own.val[i]?).map nd.Own.address = some address) ∨
@@ -59,7 +62,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         (do
           let keep_na' ←
             if prev < s.nd.own_len then do
-              let sl ← Mem.coreconvertAsRefSelf_OwnSliceOwnInst.as_ref s.nd.own
+              let sl ← lm.mem.coreconvertAsRefSelf_OwnSliceOwnInst.as_ref s.nd.own
               let old ← Slice.index_usize sl prev
               let b1 ← match old.state with | .Tentative => ok false | .Assigned => ok true | .Duplicate => ok false
               ok ((b1 && old.anycast) && anycast)
@@ -139,8 +142,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       · subst hfm; dsimp only at hoqp
         exact ⟨hany, o, ho, ip6Of_inj hoqp.1.1, hst, hoqp.1.2.trans hany⟩
   -- Step 1b: conditional `drop_owed_na` -> `s1_a`, then `withdraw_own` -> `s1`
-  have hdrop_step : ∃ s1_a : ArrayLink,
-      (if keep_na = true then ok s else discovery.Link.drop_owed_na Mem s address) = ok s1_a ∧
+  have hdrop_step : ∃ s1_a : lm.State,
+      (if keep_na = true then ok s else discovery.Link.drop_owed_na lm.mem s address) = ok s1_a ∧
       s1_a = { s with owed := s1_a.owed, owed_start := s1_a.owed_start, owed_len := s1_a.owed_len } ∧
       s1_a.owed_start.val < 8 ∧ s1_a.owed_len.val ≤ 8 ∧
       owedArps (ringElems s1_a.owed.val s1_a.owed_start.val s1_a.owed_len.val 8) =
@@ -200,7 +203,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
     split_ifs with hex
     · have := inv.own_len_le; omega
     · exact hcap.resolve_left hex
-  have hs1_cap : nd.Nd.own_capacity Mem s1.nd = ok 4#usize := by
+  have hs1_cap : nd.Nd.own_capacity lm.mem s1.nd = ok 4#usize := by
     unfold nd.Nd.own_capacity; rw [mem_own_ref, Std.bind_ok]
     have h4 : s1.nd.own.val.length = 4 := s1.nd.own.property
     exact congrArg ok (UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, h4]))
@@ -281,7 +284,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
     have hlt : s1.nd.own_len.val < s1.nd.own.val.length := by omega
     rw [List.take_succ_eq_append_getElem (by rw [List.length_set]; exact hlt),
         List.take_set_of_le (le_refl _), List.getElem_set_self]
-  let s4_pre : ArrayLink := { s3 with
+  let s4_pre : lm.State := { s3 with
     nd := { s3.nd with own := t_own, own_len := len2, generation := gen2 }
     due := match own_new.state with | .Assigned => 0#u64 | _ => s3.due }
   -- Step 4: optional `owe_up` if `assigned_now`
@@ -307,13 +310,13 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       _root_.Link.Nd.Host.without q.nd.own (ip6Of address) ++ [entry_q (.assigned false)]
   let reports : List StackBoundary.AddressReport :=
     if _root_.Link.Nd.Host.NeedsDad c.transmits anycast then [] else [.assigned (bytes16 address)]
-  have howe_step : ∃ s' : ArrayLink,
+  have howe_step : ∃ s' : lm.State,
       (do
         let (os, assigned_now) ← match own_new.state with
           | .Tentative => ok (nd.OwnState.Tentative, false)
           | .Assigned => ok (nd.OwnState.Assigned, true)
           | .Duplicate => ok (nd.OwnState.Duplicate, false)
-        let (s_, as_mut_back) ← Mem.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut s3.nd.own
+        let (s_, as_mut_back) ← lm.mem.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut s3.nd.own
         let (_, index_mut_back) ← Slice.index_mut_usize s_ s3.nd.own_len
         let i1 ← s3.nd.own_len + 1#usize
         let i2 ← lift (core.num.U64.wrapping_add s3.nd.generation 1#u64)
@@ -321,7 +324,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           let i3 ← if true = true then ok 0#u64 else ok s3.due
           let s1_ := index_mut_back { own_new with state := os }
           let t := as_mut_back s1_
-          let (_, self4) ← Link.owe_up Mem
+          let (_, self4) ← Link.owe_up lm.mem
             { s3 with nd := { s3.nd with own := t, own_len := i1, generation := i2 }, due := i3 }
             (OwedUp.Address (fictionet_interface_packets.AddressReport.Assigned address))
           ok self4
@@ -330,10 +333,11 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           let t := as_mut_back s1_
           ok { s3 with nd := { s3.nd with own := t, own_len := i1, generation := i2 } }) = ok s' ∧
       s' = { s4_pre with owed_up := s'.owed_up, owed_up_len := s'.owed_up_len } ∧
-      s'.owed_up_start.val < 32 ∧ s'.owed_up_len.val ≤ 32 ∧
-      (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
-        if c.maxOwedUp.any (· ≤ q.nd.owedUp.length) then q.nd.owedUp
-        else q.nd.owedUp ++ reports.map _root_.Link.Calls.Up.report := by
+      s'.owed_up_start.val < s'.owed_up.val.length ∧ s'.owed_up_len.val ≤ s'.owed_up.val.length ∧
+      (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val s'.owed_up.val.length).map readOwedUp =
+        (if c.maxOwedUp.any (· ≤ q.nd.owedUp.length) then q.nd.owedUp
+        else q.nd.owedUp ++ reports.map _root_.Link.Calls.Up.report) ∧
+      s'.owed_up.val.length = s.owed_up.val.length := by
     have hs4_ust : s4_pre.owed_up_start = s.owed_up_start := by
       dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]
     have hs4_ulen : s4_pre.owed_up_len = s.owed_up_len := by
@@ -348,8 +352,9 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
     · have hnd_t : _root_.Link.Nd.Host.NeedsDad c.transmits anycast = true := hown_props.tentative_iff.mp hst
       have hrec : { own_new with state := nd.OwnState.Tentative } = own_new := by
         cases own_new; simp at hst; subst hst; rfl
-      refine ⟨s4_pre, ?_, rfl, by rw [hs4_ust]; exact inv.owed_up_start_lt, by rw [hs4_ulen]; exact inv.owed_up_len_le, ?_⟩
-      · rw [hst]; simp only [Std.bind_ok, uncurry_apply_pair, array_as_mut_eq, ho_mut, hlen2, lift,
+      refine ⟨s4_pre, ?_, rfl, by rw [hs4_ust, hs4_up]; exact inv.owed_up_start_lt,
+        by rw [hs4_ulen, hs4_up]; exact inv.owed_up_len_le, ?_, by rw [hs4_up]⟩
+      · rw [hst]; simp only [Std.bind_ok, uncurry_apply_pair, link_places, ho_mut, hlen2, lift,
           Bool.false_eq_true, ↓reduceIte, hrec]
         simp only [s4_pre, hst]
         rfl
@@ -361,10 +366,10 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       have hs4 : s4_pre = { s3 with
           nd := { s3.nd with own := t_own, own_len := len2, generation := gen2 }, due := 0#u64 } := by
         simp only [s4_pre, hst]
-      have told {b : Bool} {after : ArrayLink} (owe : Link.owe_up Mem s4_pre
+      have told {b : Bool} {after : lm.State} (owe : Link.owe_up lm.mem s4_pre
           (OwedUp.Address (fictionet_interface_packets.AddressReport.Assigned address)) = ok (b, after)) :
           (do
-            let (_, self4) ← Link.owe_up Mem
+            let (_, self4) ← Link.owe_up lm.mem
               { s3 with nd := { s3.nd with own := t_own, own_len := len2, generation := gen2 }, due := 0#u64 }
               (OwedUp.Address (fictionet_interface_packets.AddressReport.Assigned address))
             ok self4) = ok after := by
@@ -372,19 +377,21 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       by_cases hulen_lt16 : s4_pre.owed_up_len.val < s4_pre.upward_notices.val
       · obtain ⟨s', owe_up_post⟩ := owe_up_spec s4_pre
           (OwedUp.Address (fictionet_interface_packets.AddressReport.Assigned address))
-          (by rw [hs4_ust]; exact inv.owed_up_start_lt)
-          (by rw [hs4_unot]; have := inv.upward_notices_le; omega)
+          (by rw [hs4_ust, hs4_up]; exact inv.owed_up_start_lt)
+          (by rw [hs4_unot, hs4_up]; exact inv.notice_places.room.notices)
           hulen_lt16
         have howe_exec := owe_up_post.run
+        have placesKept : s'.owed_up.val.length = s.owed_up.val.length := by
+          rw [(tablePlaces_eq.mp (owe_up_places howe_exec)).2.2, hs4_up]
         have hs'_ust' := owe_up_post.start_eq
         have hs'_len := owe_up_post.len_eq
         have hs'_eq := owe_up_post.frame
         have hs'_ring := owe_up_post.ring
         have hcap_up : c.maxOwedUp.any (· ≤ q.nd.owedUp.length) = false := by
           rw [inv.maxOwedUp_eq, hqup_len]; rw [hs4_ulen, hs4_unot] at hulen_lt16; simp; omega
-        refine ⟨s', ?_, hs'_eq, by rw [hs'_ust', hs4_ust]; exact inv.owed_up_start_lt,
-          by have := inv.upward_notices_le; rw [hs4_unot] at hulen_lt16; omega, ?_⟩
-        · rw [hst]; simp only [Std.bind_ok, uncurry_apply_pair, array_as_mut_eq, ho_mut, hlen2, lift,
+        refine ⟨s', ?_, hs'_eq, by rw [hs'_ust', hs4_ust, placesKept]; exact inv.owed_up_start_lt,
+          by have := inv.notice_places.room.notices; rw [hs4_unot] at hulen_lt16; rw [placesKept]; omega, ?_, placesKept⟩
+        · rw [hst]; simp only [Std.bind_ok, uncurry_apply_pair, link_places, ho_mut, hlen2, lift,
             ↓reduceIte, hrec]
           exact told howe_exec
         · simp only [hcap_up, Bool.false_eq_true, ↓reduceIte, reports, hnd_f, List.map_cons, List.map_nil]
@@ -394,24 +401,25 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           intro h
           have hlt : s4_pre.owed_up_len.val < s4_pre.upward_notices.val := h
           omega
-        have howe_noop : Link.owe_up Mem s4_pre
+        have howe_noop : Link.owe_up lm.mem s4_pre
             (OwedUp.Address (fictionet_interface_packets.AddressReport.Assigned address)) = ok (false, s4_pre) :=
-          (LinkEffect.owe_up_effect Mem _ _ _ _).mpr (.full (Nat.le_of_not_lt hnot_lt))
+          (LinkEffect.owe_up_effect lm.mem _ _ _ _).mpr (.full (Nat.le_of_not_lt hnot_lt))
         have hcap_up : c.maxOwedUp.any (· ≤ q.nd.owedUp.length) = true := by
           rw [inv.maxOwedUp_eq, hqup_len]; rw [hs4_ulen, hs4_unot] at hulen_lt16; simp; omega
-        refine ⟨s4_pre, ?_, rfl, by rw [hs4_ust]; exact inv.owed_up_start_lt, by rw [hs4_ulen]; exact inv.owed_up_len_le, ?_⟩
-        · rw [hst]; simp only [Std.bind_ok, uncurry_apply_pair, array_as_mut_eq, ho_mut, hlen2, lift,
+        refine ⟨s4_pre, ?_, rfl, by rw [hs4_ust, hs4_up]; exact inv.owed_up_start_lt,
+        by rw [hs4_ulen, hs4_up]; exact inv.owed_up_len_le, ?_, by rw [hs4_up]⟩
+        · rw [hst]; simp only [Std.bind_ok, uncurry_apply_pair, link_places, ho_mut, hlen2, lift,
             ↓reduceIte, hrec]
           exact told howe_noop
         · simp only [hcap_up, ↓reduceIte]
           rw [hs4_up, hs4_ust, hs4_ulen]; exact inv.owed_up_eq.symm
-  obtain ⟨s', hs'_step4, hs'_eq4, hs'_ust, hs'_ulen, hs'_upeq⟩ := howe_step
+  obtain ⟨s', hs'_step4, hs'_eq4, hs'_ust, hs'_ulen, hs'_upeq, upPlaces⟩ := howe_step
   -- Full execution of `install`
   have hcond_f : ¬ (((decide (address = 0#u128) || decide (address = 1#u128)) || decide (address.val / 2 ^ 120 = 0xff)) = true) := by
     rw [decide_eq_false haddr_nz, decide_eq_false haddr_ne1, decide_eq_false haddr_nm]; decide
-  have hinst_exec : discovery.Link.install Mem s s.now address anycast = ok s' := by
-    have hdis_f : Link.ipv6_disabled Mem s = ok false :=
-      LinkEffect.ipv6_disabled_false Mem s (Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2)
+  have hinst_exec : discovery.Link.install lm.mem s s.now address anycast = ok s' := by
+    have hdis_f : Link.ipv6_disabled lm.mem s = ok false :=
+      LinkEffect.ipv6_disabled_false lm.mem s (Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2)
     unfold discovery.Link.install
     rw [hdis_f, Std.bind_ok, hmc_exec, Std.bind_ok]
     simp only [Bool.false_or]
@@ -601,13 +609,15 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         rs_delay := by rw [hs'_nd]; exact hs2_en.2.2.2.1.trans (by rw [hs1_nd_eq])
         last_rs := by rw [hs'_nd]; exact hs2_en.2.2.2.2.trans (by rw [hs1_nd_eq])
         solicit_at := by rw [hs'_nd]; exact Or.inl (hs2_en.2.2.1.trans (by rw [hs1_nd_eq])) }
+  have placesKept : tablePlaces s' = tablePlaces s :=
+    tablePlaces_eq.mpr ⟨by rw [hs'_keep.neighbours], by rw [hs'_nd], upPlaces⟩
   have keepsCapacity (cap : ResolutionCapacity s) : ResolutionCapacity s' := by
     have oldLength : q.nd.owedUp.length = s.owed_up_len.val := by
       rw [inv.owed_up_eq]
       simp [ringElems]
     have length := congrArg List.length hs'_upeq
     by_cases ordinary : s.owed_up_len.val < s.upward_notices.val
-    · have upCap := inv.upward_notices_le
+    · have upCap := inv.notice_places.room.notices
       have room : c.maxOwedUp.any (· ≤ q.nd.owedUp.length) = false := by
         simp [inv.maxOwedUp_eq, oldLength, Nat.not_le.mpr ordinary]
       have single : reports.length ≤ 1 := by
@@ -615,12 +625,13 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         split <;> simp
       rw [room] at length
       simp [ringElems, oldLength] at length
-      exact resolution_capacity_of_ordinary_length s' (by omega)
+      exact resolution_capacity_of_ordinary_length s'
+        (inv.notice_places.room.same placesKept hs'_keep.upward_notices) (by rw [hs'_keep.upward_notices]; omega)
     · have full : c.maxOwedUp.any (· ≤ q.nd.owedUp.length) = true := by
         simp [inv.maxOwedUp_eq, oldLength, Nat.le_of_not_gt ordinary]
       rw [full] at length
       simp [ringElems, oldLength] at length
-      exact cap.frame hs'_keep.neighbours (by rw [hs'_nd]) (by omega)
+      exact cap.frame hs'_keep.neighbours (by rw [hs'_nd]) (by omega) upPlaces
   refine ⟨s', own', reports, q', hinst_exec, hstep, hrs_post, ?_, keepsCapacity⟩
   exact
     (LinkStateFrame.inv_frame hinv_m [.addresses, .addressesLen, .ipv4Broadcasts, .neighbours, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .now, .due, .arpDue, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndDadTransmits, .ndNonces, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext, .ndRouterTold, .ndRouterNext] [.dups, .ndCache, .ndOwn, .ndStarted, .ndDadTimes, .ndRouters, .ndOwedNa, .ndEnabled, .ndOwedUp, .ndDadRefused, .ndDadNonce]
@@ -628,6 +639,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       (by frame_same [hqen])
       (by
         state_frame_rest
+        case noticePlaces => exact inv.notice_places.same placesKept hs'_keep.upward_notices
         case routerTold => rw [hrt]; exact hinv_m.router_told
         case routerNext => rw [hrn]; exact hinv_m.router_next
         case routerPlaces => rw [hs'_nd]; exact hinv_m.router_places

@@ -11,6 +11,8 @@ set_option autoImplicit false
 
 namespace LinkLayerDisabledV6Eth
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 private theorem act_owedUp_cases (n : _root_.Link.Calls.NdState) (a : Ip6)
     (acts : List Action) (cap : Option Nat) :
     (n.act a acts cap).owedUp = n.owedUp ∨
@@ -618,7 +620,7 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
       | bareIpOut _ => exact absurd hst.1 (by simp [shadowCfg, hbare])
   exact haux hrun habove hup hbelow_ok hdown_ok howedUp_v4
 
-theorem stateInv_replace_nd {c : _root_.Link.Calls.Config} {s1 s2 : ArrayLink}
+theorem stateInv_replace_nd {c : _root_.Link.Calls.Config} {s1 s2 : lm.State}
     {q1 q2 : _root_.Link.Calls.State}
     (inv1 : StateInv c s1 q1) (inv2 : StateInv c s2 q2)
     (hnd : s2.nd = s1.nd) (hnow : s2.now = s1.now)

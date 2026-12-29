@@ -1,4 +1,7 @@
-import LinkLayer.Inv.State.Ring
+import LayerRfc
+import FictionetInterfaceDatagrams
+import FictionetInterfaceFrames
+import FictionetInterfacePackets
 
 /-! # What crossed between the link and the layers beside it -/
 

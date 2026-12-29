@@ -16,7 +16,9 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {a b c popped : ArrayLink} {now : U64} {item : OwedUp}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {a b c popped : lm.State} {now : U64} {item : OwedUp}
 
 /-- What goes up to IP is that the lookup of an IPv6 address was given up. No router was silent. -/
 def GivenUp6 (up : fictionet_interface_packets.ToIp (Slice U8)) : Prop :=
@@ -29,7 +31,8 @@ private theorem took (kept : LinkSettled now a b) (notice : TookNotice b item po
   obtain ⟨parts, told, ready⟩ := notice
   obtain ⟨start, count, rfl⟩ : ∃ start count, popped = { b with owed_up_start := start, owed_up_len := count } := ⟨_, _, parts⟩
   refine ⟨kept.host.trans ⟨rfl, rfl, rfl, rfl, rfl, .rfl⟩, kept.reached, ⟨ready, kept.tests.tested, fun _ _ => trivial⟩,
-    ⟨{ kept.cache.rows with }, kept.cache.asks, kept.cache.lives, fun item owed => kept.cache.told item (told ▸ .tail _ owed), ?_,
+    ⟨{ kept.cache.rows with }, kept.cache.asks,
+      fun row member some_ looks => (kept.cache.waits row member some_ looks).of_same looks rfl id, kept.cache.lives, fun item owed => kept.cache.told item (told ▸ .tail _ owed), ?_,
       kept.cache.failed⟩, ⟨⟨{ kept.arp.table.1 with }, kept.arp.table.2⟩, kept.arp.spent, kept.arp.known, kept.arp.failed⟩,
     kept.learns.trans (.same rfl), kept.start⟩
   have few := kept.cache.few
@@ -37,11 +40,11 @@ private theorem took (kept : LinkSettled now a b) (notice : TookNotice b item po
   exact (Nat.add_le_add_right (Nat.le_succ _) _).trans few
 
 /-- **A pull keeps it**, and what it hands up is that the lookup of an IPv6 address was given up. -/
-theorem pull {answer} (kept : LinkSettled now a b) (run : linkTakes.pull b now = ok (answer, c)) : LinkSettled now a c ∧ ∀ up, answer = .Up up → GivenUp6 up := by
+theorem pull {answer} (kept : LinkSettled now a b) (run : lm.takes.pull b now = ok (answer, c)) : LinkSettled now a c ∧ ∀ up, answer = .Up up → GivenUp6 up := by
   by_cases quiet : Quiet b now
-  · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((pull_quiet Mem quiet).symm.trans run)
+  · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((pull_quiet lm.mem quiet).symm.trans run)
     exact ⟨kept, nofun⟩
-  replace run := (pull_busy Mem quiet).symm.trans run
+  replace run := (pull_busy lm.mem quiet).symm.trans run
   cases answer with
   | Up up =>
     obtain ⟨_, mid, item, popped, passes, rfl, notice, -, -, -, -, -, free⟩ := pull_owed_up run
@@ -55,9 +58,9 @@ theorem pull {answer} (kept : LinkSettled now a b) (run : linkTakes.pull b now =
     have room := kept.start.room
     rw [count, full, places] at few
     omega
-  | Taken => cases (pull_owed_effect Mem _ _ _ _).mp run
+  | Taken => cases (pull_owed_effect lm.mem _ _ _ _).mp run
   | Nothing =>
-    cases (pull_owed_effect Mem _ _ _ _).mp run with
+    cases (pull_owed_effect lm.mem _ _ _ _).mp run with
     | nothing passes => exact ⟨(swept_advanced keeper kept passes).holds, nofun⟩
 
 /-- A call that writes the station's address, the receive limit or the hint of the ARP table, and nothing else. -/
@@ -68,21 +71,22 @@ private theorem of_frame (kept : LinkSettled now a b)
   generalize c.address = address, c.neighbour_hint = hint, c.receive_limit = limit at frame
   subst frame
   exact ⟨kept.host.trans ⟨rfl, rfl, rfl, rfl, rfl, .rfl⟩, kept.reached, kept.tests.unread,
-    ⟨{ kept.cache.rows with }, kept.cache.asks, kept.cache.lives, kept.cache.told, kept.cache.few, kept.cache.failed⟩,
+    ⟨{ kept.cache.rows with }, kept.cache.asks,
+      fun row member some_ looks => (kept.cache.waits row member some_ looks).of_same looks rfl id, kept.cache.lives, kept.cache.told, kept.cache.few, kept.cache.failed⟩,
     ⟨⟨coherent, kept.arp.table.2⟩, kept.arp.spent, kept.arp.known, kept.arp.failed⟩, kept.learns.trans (.same rfl),
     kept.start⟩
 
 /-- The header of a frame reads the caches, and may move the hint of the ARP table. -/
-theorem header {request answer} (kept : LinkSettled now a b) (run : linkLayer.header b request = ok (answer, c)) : LinkSettled now a c :=
-  kept.of_frame (by rw [header_frame Mem run]) fun held => (header_preserves_coherent held run).2
+theorem header {request answer} (kept : LinkSettled now a b) (run : lm.layer.header b request = ok (answer, c)) : LinkSettled now a c :=
+  kept.of_frame (by rw [header_frame lm.mem run]) fun held => (header_preserves_coherent held run).2
 
-theorem set_receive_limit {limit} (kept : LinkSettled now a b) (run : Link.set_receive_limit Mem b limit = ok c) :
+theorem set_receive_limit {limit} (kept : LinkSettled now a b) (run : Link.set_receive_limit lm.mem b limit = ok c) :
     LinkSettled now a c := by
-  cases Library.ok_inj ((LinkLayerTop.set_receive_limit_eq Mem b limit).symm.trans run)
+  cases Library.ok_inj ((LinkLayerTop.set_receive_limit_eq lm.mem b limit).symm.trans run)
   exact kept.of_frame rfl (LinkCoherent.of_unchanged · ⟨rfl, rfl, rfl⟩)
 
 theorem set_hardware_addr {address taken} (kept : LinkSettled now a b)
-    (run : Link.set_hardware_addr Mem b address = ok (taken, c)) : LinkSettled now a c := by
+    (run : Link.set_hardware_addr lm.mem b address = ok (taken, c)) : LinkSettled now a c := by
   rw [LinkHardware.set_hardware_addr_spec, ok.injEq] at run
   split at run
   · split at run <;> cases run
@@ -90,13 +94,13 @@ theorem set_hardware_addr {address taken} (kept : LinkSettled now a b)
     · exact kept.of_frame rfl (LinkCoherent.of_unchanged · ⟨rfl, rfl, rfl⟩)
   all_goals cases run; exact kept
 
-theorem send_to {request answer} (kept : LinkSettled now a b) (run : Link.send_to Mem b request = ok (answer, c)) : LinkSettled now a c :=
-  have ⟨_, header⟩ := header_of_send_to Mem _ _ _ _ run
+theorem send_to {request answer} (kept : LinkSettled now a b) (run : Link.send_to lm.mem b request = ok (answer, c)) : LinkSettled now a c :=
+  have ⟨_, header⟩ := header_of_send_to lm.mem _ _ _ _ run
   kept.header header
 
 /-- A link on the IP medium that owes IP nothing. -/
 theorem of_bare {config : memory.Config} {defers : Prop} (quiet : BareQuiet a) (bare : a.medium = .Ip) (called : LinkCalled config defers a)
-    (room : 8 < a.upward_notices.val) (reached : min now.val (U64.max - 1) ≤ a.now.val) (idle : Idle a)
+    (room : 2 < a.upward_notices.val) (reached : min now.val (U64.max - 1) ≤ a.now.val) (idle : Idle a)
     (none_ : a.owed_up_len.val = 0) : LinkSettled now a a := by
   obtain ⟨_, _, inv⟩ := quiet
   have empty (row : nd.Neighbour6) (member : row ∈ a.nd.cache.val) (some_ : row.address ≠ 0#u128) : False :=
@@ -107,7 +111,7 @@ theorem of_bare {config : memory.Config} {defers : Prop} (quiet : BareQuiet a) (
     ⟨ready.1, fun ether => (nomatch bare.symm.trans ether), (idle.timers none_).2, room⟩⟩
   refine ⟨⟨fun _ _ _ _ _ _ _ read _ some_ _ => (empty _ (List.mem_of_getElem? read) some_).elim,
       fun row member some_ => (empty row member some_).elim, fun row member some_ => (empty row member some_).elim⟩,
-    fun row member spent => empty row member spent.1, fun router member => by simp [lifetimeOver, inv.routers_empty router member],
+    fun row member spent => empty row member spent.1, fun row member some_ => (empty row member some_).elim, fun router member => by simp [lifetimeOver, inv.routers_empty router member],
     by simp [toldUp, none_, ringElems_zero], by simpa [toldUp, none_, ringElems_zero] using placesLeft_le a.nd,
     fun row member some_ => (empty row member some_).elim⟩
 

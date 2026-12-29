@@ -16,14 +16,16 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- **Why a link with nothing owed up is due at `now`.** -/
-theorem due_reason {s : ArrayLink} {now w : U64}
+theorem due_reason {s : lm.State} {now w : U64}
     (up : s.owed_up_len = 0#usize) (top : now.val < U64.max - 1)
-    (ew : linkLayer.wake s = ok w) (due : w.val ≤ now.val) :
+    (ew : lm.layer.wake s = ok w) (due : w.val ≤ now.val) :
     (0 < s.owed_len.val ∨ s.arp_due.val ≤ now.val ∨ s.due.val ≤ now.val) ∧
       (LinkEffect.deferredAt s.deferred s.now = true → s.now.val < now.val) := by
-  obtain ⟨w0, hw0, wrun⟩ := LinkEffect.wake_effect Mem s
-  have ew' : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake Mem s = ok w := ew
+  obtain ⟨w0, hw0, wrun⟩ := LinkEffect.wake_effect lm.mem s
+  have ew' : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake lm.mem s = ok w := ew
   rw [ew', ok.injEq] at hw0
   subst hw0
   cases wrun with

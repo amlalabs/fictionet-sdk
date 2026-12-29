@@ -15,7 +15,7 @@ import Library
 import LinkLayer.Lemmas.U64
 import LinkLayer.Effect.Constants
 
-/-! # Neighbor Discovery core proofs for `Link<Arrays>`
+/-! # Neighbor Discovery core proofs for a host's link
 
 This file: `router_place_spec`, `router_victim_spec`, `router_lifetime_spec`, `same_reach_spec`, `note_ns_evicted_spec`, `readActions`, and more. -/
 
@@ -27,6 +27,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqSolicit_linkLayer
@@ -37,13 +39,13 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 /-- What `router_place_spec` gives about `idx`. -/
-structure RouterPlaceSpecPost (s : ArrayLink) (router : U128) (idx : Aeneas.Std.Usize) : Prop where
-  run : discovery.Link.router_place Mem s router = ok idx
+structure RouterPlaceSpecPost (s : lm.State) (router : U128) (idx : Aeneas.Std.Usize) : Prop where
+  run : discovery.Link.router_place lm.mem s router = ok idx
   le : idx.val ≤ 2
   found : (idx.val < 2 → ∃ r, s.nd.routers.val[idx.val]? = some r ∧ r.address = router)
   before : (∀ j < idx.val, ∀ r, s.nd.routers.val[j]? = some r → r.address ≠ router)
 
-theorem router_place_spec (s : ArrayLink) (router : U128) :
+theorem router_place_spec (s : lm.State) (router : U128) :
     ∃ idx, RouterPlaceSpecPost s router idx := by
   obtain ⟨idx, hpost⟩ :=
     router_place_loop_spec s.nd.routers.to_slice router (by simp [Array.val_to_slice]) 2 0#usize (by decide) (by decide)
@@ -52,7 +54,7 @@ theorem router_place_spec (s : ArrayLink) (router : U128) :
   refine ⟨idx, { run := ?_, le := hpost.le, found := fun h => by simpa [Array.val_to_slice] using hlt h,
                  before := fun j hj r hr => hne j (Nat.zero_le _) hj r (by simpa [Array.val_to_slice] using hr) }⟩
   unfold discovery.Link.router_place
-  simp only [array_as_ref_eq, Std.bind_ok]
+  simp only [link_places, Std.bind_ok]
   exact hpost.run
 
 /-- `router_victim_loop` returns the first index `≥ r` whose router has elapsed
@@ -111,8 +113,8 @@ theorem router_victim_loop_spec (now : U64) (routers : Slice nd.Router6)
         · subst hjr; rw [hget] at hrt'; cases hrt'; exact hlive_r
         · exact hbefore j (by omega) hj2 rt' hrt'
 
-theorem router_victim_spec (s : ArrayLink) (now : U64) :
-    ∃ idx, discovery.Link.router_victim Mem s now = ok idx ∧
+theorem router_victim_spec (s : lm.State) (now : U64) :
+    ∃ idx, discovery.Link.router_victim lm.mem s now = ok idx ∧
       idx.val ≤ 2 ∧
       (idx.val < 2 →
         (∃ r, s.nd.routers.val[idx.val]? = some r ∧ r.address = 0#u128) ∨
@@ -139,7 +141,7 @@ theorem router_victim_spec (s : ArrayLink) (now : U64) :
     have hemp2 : emp.val = 2 := by
       have : ¬ (emp.val < 2) := fun h => hlt (by scalar_tac)
       omega
-    simp only [array_as_ref_eq, Std.bind_ok]
+    simp only [link_places, Std.bind_ok]
     have hlen2 : s.nd.routers.to_slice.val.length = 2 := by
       simp [Array.val_to_slice]
     obtain ⟨idx, hidx, -, hidx_le, hfound, hbefore⟩ :=
@@ -185,17 +187,17 @@ def lifetimeTold (cap : Option Nat) (n : _root_.Link.Calls.NdState) (router : U1
     lifetimeListed n router seconds now
   else toldOf cap (lifetimeListed n router seconds now) (routerOf sel)
 
-private theorem selectedRouter_preserved_by_change {s after : ArrayLink} {count : U64}
+private theorem selectedRouter_preserved_by_change {s after : lm.State} {count : U64}
     (post : RoutersChangedPost s count after) :
     selectedRouter after.nd = selectedRouter s.nd := by
   rw [post.frame]
   rfl
 
 /-- The exact lifetime update includes any parameter notice owed to IP. -/
-abbrev RouterLifetimePost (c : _root_.Link.Calls.Config) (s : ArrayLink)
+abbrev RouterLifetimePost (c : _root_.Link.Calls.Config) (s : lm.State)
     (q : _root_.Link.Calls.State) (router : U128) (seconds : U16)
-    (s' : ArrayLink) (fullOmit : Bool) : Prop :=
-  discovery.Link.router_lifetime Mem s s.now router seconds = ok s' ∧
+    (s' : lm.State) (fullOmit : Bool) : Prop :=
+  discovery.Link.router_lifetime lm.mem s s.now router seconds = ok s' ∧
   s' = { s with
     nd := { s.nd with
       routers := s'.nd.routers
@@ -215,7 +217,7 @@ abbrev RouterLifetimePost (c : _root_.Link.Calls.Config) (s : ArrayLink)
 /-- Pure spec for `discovery.Link.router_lifetime` when all prior routers are
 live: returns `fullOmit = true` iff an unlisted positive-lifetime router finds
 every place occupied by a live router, otherwise updates the list in place. -/
-theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (router : U128) (seconds : U16)
     (hrouter_nz : router ≠ 0#u128)
     (hlive : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val) :
@@ -237,7 +239,7 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hfound)]
       have hat0_2 : at0.val < 2 := by scalar_tac
       obtain ⟨r0, hr0, hr0_eq⟩ := hat0_lt hat0_2
-      simp only [array_as_mut_eq, Std.bind_ok]
+      simp only [link_places, Std.bind_ok]
       obtain ⟨sl1, hsl1, hsl1v⟩ := LinkStationSend.ok_of_spec
         (Slice.update_spec s.nd.routers.to_slice at0 nd.NO_ROUTER6 (by simp [Slice.length, Array.val_to_slice, hrlen2]; omega))
       let r_arr : Std.Array nd.Router6 2#usize := arrayMutBack s.nd.routers sl1
@@ -248,19 +250,19 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
       have hdrop := drop_router_post.run
       have hn1_eq := drop_router_post.frame
       have hdrop_map := drop_router_post.dests_map
-      let s' : ArrayLink := { s with nd := n1 }
+      let s' : lm.State := { s with nd := n1 }
       obtain ⟨notified, notice⟩ := routers_changed_spec s' 1#u64
-        inv.owed_up_start_lt inv.owed_up_len_le (Nat.le_trans inv.upward_notices_le (by decide))
+        inv.owed_up_start_lt inv.owed_up_len_le inv.notice_places.room.notices
         (by change n1.router_next.val < 2; rw [hn1_eq]; exact inv.router_next.2)
       have hrl_exec : (let (s1, as_mut_back) := (s.nd.routers.to_slice, arrayMutBack s.nd.routers)
           do
           let s2 ← Slice.update s1 at0 nd.NO_ROUTER6
-          let n ← nd.Nd.drop_router Mem { s.nd with routers := as_mut_back s2 } router
-          discovery.Link.routers_changed Mem { s with nd := n } 1#u64) = ok notified := by
+          let n ← nd.Nd.drop_router lm.mem { s.nd with routers := as_mut_back s2 } router
+          discovery.Link.routers_changed lm.mem { s with nd := n } 1#u64) = ok notified := by
         simp only [hsl1, Std.bind_ok]
         change (do
-          let n ← nd.Nd.drop_router Mem { s.nd with routers := r_arr } router
-          discovery.Link.routers_changed Mem { s with nd := n } 1#u64) = ok notified
+          let n ← nd.Nd.drop_router lm.mem { s.nd with routers := r_arr } router
+          discovery.Link.routers_changed lm.mem { s with nd := n } 1#u64) = ok notified
         rw [hdrop, Std.bind_ok]
         exact notice.run
       have hwas_some : (q.nd.routers (ip6Of router)).isSome = true := by
@@ -454,20 +456,20 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
       have hb := seconds.hBounds; simp [UScalarTy.numBits] at hb
       simp only [UScalar.cast_val_eq, UScalarTy.numBits]
       exact Nat.mod_eq_of_lt (by omega)
-    obtain ⟨lm, hlm, hlmv⟩ := LinkStationSend.ok_of_spec
+    obtain ⟨life, hlm, hlmv⟩ := LinkStationSend.ok_of_spec
       (U64.mul_spec (x := 1000#u64) (y := UScalar.cast .U64 seconds) (by
         have hsb := seconds.hBounds; have hm64 := u64_max_nat; simp [UScalarTy.numBits] at hsb
         have h1000 : (1000#u64).val = 1000 := rfl
         rw [h1000, hcast_val]; omega))
-    have hlm_val : lm.val = 1000 * seconds.val := by
+    have hlm_val : life.val = 1000 * seconds.val := by
       have : (1000#u64).val = 1000 := rfl
       rw [hlmv, this, hcast_val]
     rw [hlm, Std.bind_ok]
-    obtain ⟨unt, hunt, huntv, _⟩ := active_at_val (core.num.U64.saturating_add s.now lm)
-    have hunt_val : unt.val = activeAt (s.now.val + lm.val) := by
+    obtain ⟨unt, hunt, huntv, _⟩ := active_at_val (core.num.U64.saturating_add s.now life)
+    have hunt_val : unt.val = activeAt (s.now.val + life.val) := by
       rw [huntv, Library.u64_saturating_add_val]; unfold activeAt; omega
     rw [hunt, Std.bind_ok, routers_len_eq, Std.bind_ok]
-    -- Helper: write `{ address := router, since := s.now, lifetime_ms := lm, until := unt }` into `at1 < 2`
+    -- Helper: write `{ address := router, since := s.now, lifetime_ms := life, until := unt }` into `at1 < 2`
     -- (either an empty slot when unlisted or the existing slot `at0` when listed) and schedule `unt`.
     have hwrite : ∀ (at1 : Usize) (added : Bool),
         at1.val < 2 →
@@ -478,12 +480,12 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         (added = false → ∀ r, s.nd.routers.val[at1.val]? = some r → r.address = router) →
         ∃ s',
           (do
-            let (s1_, as_mut_back) ← Mem.coreconvertAsMutSelf_Routers6SliceRouter6Inst.as_mut s.nd.routers
+            let (s1_, as_mut_back) ← lm.mem.coreconvertAsMutSelf_Routers6SliceRouter6Inst.as_mut s.nd.routers
             let (_, indexBack) ← Slice.index_mut_usize s1_ at1
-            let slot := indexBack { address := router, since := s.now, lifetime_ms := lm, «until» := unt }
+            let slot := indexBack { address := router, since := s.now, lifetime_ms := life, «until» := unt }
             let t := { s with nd := { s.nd with routers := as_mut_back slot } }
-            let ready ← if added then discovery.Link.routers_changed Mem t 1#u64 else ok t
-            Link.schedule Mem ready unt) = ok s' ∧
+            let ready ← if added then discovery.Link.routers_changed lm.mem t 1#u64 else ok t
+            Link.schedule lm.mem ready unt) = ok s' ∧
           s' = { s with
             nd := { s.nd with
               routers := s'.nd.routers
@@ -503,15 +505,15 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
       obtain ⟨⟨_, restore⟩, index, _, writes⟩ := LinkStationSend.ok_of_spec
         (Slice.index_mut_usize_spec s.nd.routers.to_slice at1
           (by simp [Slice.length, Array.val_to_slice, hrlen2]; omega))
-      let row : nd.Router6 := ⟨router, s.now, lm, unt⟩
+      let row : nd.Router6 := ⟨router, s.now, life, unt⟩
       let r_arr := arrayMutBack s.nd.routers (restore row)
       have hr_arr_val : r_arr.val = s.nd.routers.val.set at1.val row := by
         have bytes : (restore row).val = s.nd.routers.val.set at1.val row := by
           rw [congrFun writes row, slice_set_val, Array.val_to_slice]
         exact (arrayMutBack_val _ _ (by rw [bytes, List.length_set, hrlen2]; rfl)).trans bytes
-      let s1 : ArrayLink := { s with nd := { s.nd with routers := r_arr } }
+      let s1 : lm.State := { s with nd := { s.nd with routers := r_arr } }
       have hs' := schedule_spec s1 unt
-      let s' : ArrayLink := { s1 with due := if unt < s1.due then unt else s1.due }
+      let s' : lm.State := { s1 with due := if unt < s1.due then unt else s1.due }
       have hs'_due_val : s'.due.val = min s.due.val unt.val := by
         change (if unt < s.due then unt else s.due).val = min s.due.val unt.val
         by_cases h : unt < s.due
@@ -542,7 +544,7 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         have hrs : s'.nd.routers = r_arr := by rw [hs'_nd]
         rw [hrs, hr_arr_val]
         rw [find?_set_key nd.Router6.address s.nd.routers.val at1.val
-          { address := router, since := s.now, lifetime_ms := lm, «until» := unt } (by omega)
+          { address := router, since := s.now, lifetime_ms := life, «until» := unt } (by omega)
           (fun i j hi hj hij x y hx hy h1 h2 => inv.routers_nodup i j (by omega) (by omega) hij x y hx hy h1 h2)
           (fun _ j hj hjne x hx => hother j (by omega) hjne x hx) a]
         have hcur := hslot (s.nd.routers.val[at1.val]'(by omega)) (List.getElem?_eq_getElem (by omega))
@@ -622,35 +624,35 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
       cases added with
       | false =>
         refine ⟨s', ?_, rfl, ?_⟩
-        · simp only [array_as_mut_eq, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+        · simp only [link_places, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
           change (do
             let (_, back) ← s.nd.routers.to_slice.index_mut_usize at1
-            Link.schedule Mem { s with nd := { s.nd with routers := arrayMutBack s.nd.routers (back row) } } unt) = ok s'
+            Link.schedule lm.mem { s with nd := { s.nd with routers := arrayMutBack s.nd.routers (back row) } } unt) = ok s'
           rw [index, Std.bind_ok]
           exact hs'
         · exact scheduledInv
       | true =>
         obtain ⟨notified, notice⟩ := routers_changed_spec s1 1#u64
-          inv.owed_up_start_lt inv.owed_up_len_le (Nat.le_trans inv.upward_notices_le (by decide))
+          inv.owed_up_start_lt inv.owed_up_len_le inv.notice_places.room.notices
           inv.router_next.2
-        let result : ArrayLink := { notified with due := s'.due }
+        let result : lm.State := { notified with due := s'.due }
         have dueSame : notified.due = s1.due := by rw [notice.frame]
-        have ret : Link.schedule Mem notified unt = ok result := by
+        have ret : Link.schedule lm.mem notified unt = ok result := by
           rw [schedule_spec, dueSame]
         have sameRouter : selectedRouter result.nd = selectedRouter s1.nd := by
           change selectedRouter notified.nd = selectedRouter s1.nd
           exact selectedRouter_preserved_by_change notice
         refine ⟨result, ?_, ?_, ?_⟩
-        · simp only [array_as_mut_eq, Std.bind_ok, ↓reduceIte]
+        · simp only [link_places, Std.bind_ok, ↓reduceIte]
           change (do
             let (_, back) ← s.nd.routers.to_slice.index_mut_usize at1
-            let ready ← discovery.Link.routers_changed Mem
+            let ready ← discovery.Link.routers_changed lm.mem
               { s with nd := { s.nd with routers := arrayMutBack s.nd.routers (back row) } } 1#u64
-            Link.schedule Mem ready unt) = ok result
+            Link.schedule lm.mem ready unt) = ok result
           rw [index, Std.bind_ok]
           change (do
-            let ready ← discovery.Link.routers_changed Mem s1 1#u64
-            Link.schedule Mem ready unt) = ok result
+            let ready ← discovery.Link.routers_changed lm.mem s1 1#u64
+            Link.schedule lm.mem ready unt) = ok result
           rw [notice.run, Std.bind_ok]
           exact ret
         · unfold result
@@ -661,7 +663,7 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             frame_same
           rw [sameRouter]
           exact stateInv_told scheduledInv (by frame_same using changedFrame) notice.len_le
-            notice.router_told notice.ring
+            notice.router_told notice.ring notice.places
     by_cases hnotfound : at0 = 2#usize
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hnotfound)]
       have hat0_2 : at0.val = 2 := by rw [hnotfound]; rfl
@@ -716,7 +718,7 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         have hat2_lt : at2.val < 2 := by
           have : at2.val ≠ 2 := fun e => hfull_at (UScalar.eq_of_val_eq e)
           omega
-        simp only [array_as_ref_eq, Std.bind_ok]
+        simp only [link_places, Std.bind_ok]
         obtain ⟨rv, hrv, hrvv⟩ := LinkStationSend.ok_of_spec
           (Slice.index_usize_spec s.nd.routers.to_slice at2 (by simp [Slice.length, Array.val_to_slice, hrlen2]; omega))
         rw [hrv, Std.bind_ok]
@@ -763,7 +765,7 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
               fun j hj r hr => hvic_first rv hget_v hrv_z j hj r hr⟩)
             (fun h => by cases h)
         refine ⟨s', false, ?_, hs'_eq, ⟨by simp, fun h => (hnot_full h).elim⟩, ?_⟩
-        · simpa only [hnotfound, ↓reduceIte, Std.bind_ok] using hrun'
+        · simpa only [hnotfound, ↓reduceIte, array_as_mut_eq, uncurry_apply_pair, Std.bind_ok] using hrun'
         · simpa only [Bool.false_eq_true, ↓reduceIte, lifetimeTold, hnone, Option.isSome_none,
             Option.isNone_none, lifetimeListed, hsec, Option.isSome_some] using hinv'
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hnotfound)]
@@ -815,7 +817,7 @@ theorem readReach_inj {a b : nd.Reach} (h : readReach a = readReach b) : a = b :
 /-- If `missedAt c q.nd s.now.val m` holds and the `dropped` expired-anycast list of
 `inv.owed_nd_rel` is nonempty, then `m = true` (because any entry in `dropped` already makes
 `q.nd.missedDeadline = true ∨ Late c q.nd s.now.val`). -/
-theorem missedAt_of_dropped_mem {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem missedAt_of_dropped_mem {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) {m : Bool} (hm : _root_.Link.Calls.missedAt c q.nd s.now.val m)
     {dropped live : List _root_.Link.Calls.Solicited}
     (hperm : q.nd.owedNa.Perm (dropped ++ live))
@@ -837,9 +839,9 @@ theorem missedAt_of_dropped_mem {c : _root_.Link.Calls.Config} {s : ArrayLink} {
       fun ⟨_, hs, _⟩ => by rw [hexp.2 _ (by omega)] at hs; cases hs⟩)))⟩
     exact hperm.symm.subset (List.mem_append_left live hx)
 
-theorem report_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem report_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address : U128) :
-    ∃ rep, discovery.Link.report Mem s address = ok rep ∧
+    ∃ rep, discovery.Link.report lm.mem s address = ok rep ∧
       rep.map readAddressReport = q.reportOf (bytes16 address) := by
   unfold discovery.Link.report _root_.Link.Calls.State.reportOf
   obtain ⟨at', own_place_post⟩ := own_place_spec s.nd address inv.own_len_le

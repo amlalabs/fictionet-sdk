@@ -37,21 +37,23 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 set_option linter.unusedVariables false in
 /-- **A due link that rests with a later wake has a lower rank.** It does
 not read the wake after the rest: every rest of a due link lowers the rank. -/
-theorem rank_wake {s s' : ArrayLink} {now w w' : U64} (g : NhGround s)
+theorem rank_wake {s s' : lm.State} {now w w' : U64} (g : NhGround s)
     (early : now.val < U64.max / 2)
-    (ew : linkTakes.LayerInst.wake s = ok w) (due : w.val ≤ now.val)
-    (rest : Rest linkTakes now s s')
-    (ew' : linkTakes.LayerInst.wake s' = ok w') (later : now.val < w'.val) :
+    (ew : lm.takes.LayerInst.wake s = ok w) (due : w.val ≤ now.val)
+    (rest : Rest lm.takes now s s')
+    (ew' : lm.takes.LayerInst.wake s' = ok w') (later : now.val < w'.val) :
     w'.val = U64.max ∨ nhRank s' < nhRank s := by
   right
   have hmax := u64_max_nat
   obtain ⟨c, q, inv, hsol, -⟩ := g
   obtain ⟨p, hp, hpull⟩ := rest
-  have hp' : linkLayer.prepare s now = ok (none, p) := hp
-  have ew0 : linkLayer.wake s = ok w := ew
+  have hp' : lm.layer.prepare s now = ok (none, p) := hp
+  have ew0 : lm.layer.wake s = ok w := ew
   obtain ⟨⟨qp, invp⟩, clock, cases₁⟩ := prepare_none_read inv hsol hp'
   have clockv : p.now.val = max s.now.val (min now.val (U64.max - 1)) := by
     rw [clock, LinkEffect.advancedNow_val]
@@ -61,12 +63,12 @@ theorem rank_wake {s s' : ArrayLink} {now w w' : U64} (g : NhGround s)
     LinkLayerNdCore.owed_up_zero_of_pull_nothing invp le' hpull
   have upp' : p.owed_up_len.val = 0 := by rw [upp]; rfl
   have rp : nhRank s' ≤ nhRank p := pull_rank invp le' hpull
-  obtain ⟨a, s2, s3, settle, tail⟩ : ∃ a s2 s3, LinkEffect.PrepareSettle Mem s now a s2 s3 ∧
+  obtain ⟨a, s2, s3, settle, tail⟩ : ∃ a s2 s3, LinkEffect.PrepareSettle lm.mem s now a s2 s3 ∧
       ((LinkEffect.deferredAt s3.deferred s3.now = true ∧ p = { s3 with due := p.due }) ∨
         (LinkEffect.deferredAt s3.deferred s3.now = false ∧ s3.owed_len = 0#usize ∧
-          ∃ t, (t = s3 ∨ ∃ d, discovery.Link.next_due Mem s3 = ok d ∧ t = { s3 with due := d }) ∧
-            LinkEffect.PrepareArp Mem a.now t none p)) := by
-    cases (LinkEffect.prepare_effect Mem s now none p).mp hp' with
+          ∃ t, (t = s3 ∨ ∃ d, discovery.Link.next_due lm.mem s3 = ok d ∧ t = { s3 with due := d }) ∧
+            LinkEffect.PrepareArp lm.mem a.now t none p)) := by
+    cases (LinkEffect.prepare_effect lm.mem s now none p).mp hp' with
     | due settle hdef howed _ _ _ hnext arp =>
       exact ⟨_, _, _, settle, .inr ⟨hdef, howed, _, .inr ⟨_, hnext, rfl⟩, arp⟩⟩
     | idle settle hdef howed _ arp => exact ⟨_, _, _, settle, .inr ⟨hdef, howed, _, .inl rfl, arp⟩⟩
@@ -169,7 +171,7 @@ theorem rank_wake {s s' : ArrayLink} {now w w' : U64} (g : NhGround s)
       omega
 
 /-- **`NoHangs.wakes`' strict clause for the Ethernet link.** -/
-theorem rank_wake_holds : RankWake := fun g early ew due rest ew' later =>
+theorem rank_wake_holds : RankWake (lm := lm) := fun g early ew due rest ew' later =>
   rank_wake g early ew due rest ew' later
 
 #print axioms rank_wake_holds

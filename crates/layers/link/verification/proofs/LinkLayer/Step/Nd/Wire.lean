@@ -33,6 +33,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdWire
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- `ndwire.writable` for a Neighbor Advertisement guarantees the destination is neither
 unspecified, loopback, nor multicast when `solicited = true`. -/
 theorem na_writable_dst_ok (out : ndwire.NdOut) (link : Std.Array U8 6#usize)
@@ -83,8 +85,8 @@ theorem na_writable_dst_ok (out : ndwire.NdOut) (link : Std.Array U8 6#usize)
     exact hav.2 hsol
 
 /-- What `owed_na_emit_spec` gives about `s'`, `outBuf'`, `sol`, `reply`, `opts`, `ip`, `icmp`, `r`, `q'`. -/
-structure OwedNaEmitSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (ready : Usize) (outBuf : Slice U8) (out : ndwire.NdOut) (s' : ArrayLink) (outBuf' : Aeneas.Std.Slice Aeneas.Std.U8) (sol : _root_.Link.Calls.Solicited) (reply : _root_.Link.Nd.Host.Reply) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (q' : _root_.Link.Calls.State) : Prop where
-  pop : fictionet_layer_link.Link.pop_owed Mem s ready = ok (.Nd out, s')
+structure OwedNaEmitSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (ready : Usize) (outBuf : Slice U8) (out : ndwire.NdOut) (s' : lm.State) (outBuf' : Aeneas.Std.Slice Aeneas.Std.U8) (sol : _root_.Link.Calls.Solicited) (reply : _root_.Link.Nd.Host.Reply) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (q' : _root_.Link.Calls.State) : Prop where
+  pop : fictionet_layer_link.Link.pop_owed lm.mem s ready = ok (.Nd out, s')
   writable : ndwire.writable out s.address = ok true
   write : (do
       let out1 ← write_header outBuf out.to s.address IPV6
@@ -103,7 +105,7 @@ proves `ndwire.writable out s.address = ok true`, writes the Ethernet + IPv6 + N
 `outBuf` of length `14 + packet_len out`, steps `Link.Calls.Step c q (.na s.now.val sol ...) q'`,
 and preserves `StateInv c s' q'`. -/
 theorem owed_na_emit_spec
-    {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (ready : Usize) (outBuf : Slice U8)
     (hready : ready.val < s.owed_len.val)
     (out : ndwire.NdOut)
@@ -360,8 +362,8 @@ theorem owed_na_emit_spec
                                                                                                                                       inv := hinv' }⟩
 
 /-- What `dad_refused_spec` gives about `s'`. -/
-structure DadRefusedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (idx : Usize) (o : nd.Own) (m : Bool) (s' : ArrayLink) : Prop where
-  run : discovery.Link.dad_refused Mem s s.now idx = ok s'
+structure DadRefusedSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (idx : Usize) (o : nd.Own) (m : Bool) (s' : lm.State) : Prop where
+  run : discovery.Link.dad_refused lm.mem s s.now idx = ok s'
   step_own : _root_.Link.Calls.StepOwn c q (.dadNs s.now.val (ip6Of o.address))
       { q with nd := { q.nd with
         dadRefused := fun x => if x = ip6Of o.address then some s.now.val else q.nd.dadRefused x
@@ -377,7 +379,7 @@ structure DadRefusedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q :
 refusal time and sets the next try `RetransTimer` later, as the reading's
 refused `dadNs` says. -/
 theorem dad_refused_spec
-    {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (idx : Usize)
     (hidx : idx.val < s.nd.own_len.val) (o : nd.Own)
     (ho : s.nd.own.val[idx.val]? = some o)
@@ -413,10 +415,10 @@ theorem dad_refused_spec
   let ownArr' := arrayMutBack s.nd.own s4
   have hownArr'_val : ownArr'.val = s.nd.own.val.set idx.val o' := by
     dsimp only [ownArr']; rw [arrayMutBack_val _ _ (by rw [hs4_val, List.length_set, hown4]; simp), hs4_val]
-  let s_mid : ArrayLink := { s with nd := { s.nd with own := ownArr' } }
+  let s_mid : lm.State := { s with nd := { s.nd with own := ownArr' } }
   obtain ⟨due', hdue', hdue'_bound, -⟩ := LinkLayerNdCore.next_due_spec s_mid inv.own_len_le
-  let s' : ArrayLink := { s with nd := { s.nd with own := ownArr' }, due := due' }
-  have hrun : discovery.Link.dad_refused Mem s s.now idx = ok s' := by
+  let s' : lm.State := { s with nd := { s.nd with own := ownArr' }, due := due' }
+  have hrun : discovery.Link.dad_refused lm.mem s s.now idx = ok s' := by
     unfold discovery.Link.dad_refused
     simp only [lift, Std.bind_ok]
     rw [hdl, Std.bind_ok]
@@ -551,8 +553,8 @@ theorem dad_refused_spec
             exact hdue'_bound))
 
 /-- What `write_nd_ready_spec` gives about `s'`, `out'`, `ev`, `q'`. -/
-structure WriteNdReadySpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (out : Slice U8) (len : Usize) (s' : ArrayLink) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (ev : _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.write_nd_ready Mem s s.now out = ok (true, s', out')
+structure WriteNdReadySpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (out : Slice U8) (len : Usize) (s' : lm.State) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (ev : _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.write_nd_ready lm.mem s s.now out = ok (true, s', out')
   out_len : out'.val.length = len.val
   step : _root_.Link.Calls.Step c q ev q'
   below_out : (_root_.Link.Calls.rfc c).below ev = []
@@ -569,9 +571,9 @@ neighbor NS, or RS), returns `ok (true, s', out')`, steps `Link.Calls.Step c q e
 `down = [.frame (out'.val.map Link.ofWire)]`, `below = []`, `above = []`, `up = []`,
 `time = some s.now.val`, and preserves `StateInv c s' q'`. -/
 theorem write_nd_ready_spec
-    {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (out : Slice U8) (len : Usize)
-    (hlen_ready : discovery.Link.nd_ready_len Mem s s.now = ok len)
+    (hlen_ready : discovery.Link.nd_ready_len lm.mem s s.now = ok len)
     (hpos : 0 < len.val)
     (hbuf : out.val.length = len.val) :
     ∃ s' out' ev q', WriteNdReadySpecPost c s q out len s' out' ev q' := by
@@ -602,8 +604,8 @@ theorem write_nd_ready_spec
   · have h1v : dad.val = s.nd.own_len.val := by
       have : ¬ dad.val < s.nd.own_len.val := fun h => h1 (by scalar_tac)
       omega
-    by_cases h2 : ns < 8#usize
-    · have h2v : ns.val < 8 := by scalar_tac
+    by_cases h2 : ns < s.nd.cache.to_slice.len
+    · have h2v : ns.val < s.nd.cache.val.length := by scalar_tac
       have h86 : len.val = 86 := hns_l h1v h2v
       obtain ⟨hsrc_nz, n, hn, hns_p⟩ := hns_found h2v
       obtain ⟨s', out', act, opts, ip, icmp, r, q', hemit, hout'_len, hstep, no_headers, hinv'⟩ :=
@@ -617,8 +619,8 @@ theorem write_nd_ready_spec
       simp only [h2, ↓reduceIte]
       rw [hemit, Std.bind_ok]
       rfl
-    · have h2v : ns.val = 8 := by
-        have : ¬ ns.val < 8 := fun h => h2 (by scalar_tac)
+    · have h2v : ns.val = s.nd.cache.val.length := by
+        have : ¬ ns.val < s.nd.cache.val.length := fun h => h2 (by scalar_tac)
         omega
       cases hrs_val : rs
       · exfalso; have := h0_l h1v h2v hrs_val; omega
@@ -678,8 +680,8 @@ theorem wrapping6_loop_spec (out : Slice U8) (hlen : 14 ≤ out.val.length) :
     rfl
 
 /-- What `wrap_v6_eth_spec` gives about `out'`, `r`. -/
-structure WrapV6EthSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 16#usize) (now : U64) (out : Slice U8) (s1 : ArrayLink) (qa : _root_.Link.Calls.State) (q1 : _root_.Link.Calls.State) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (r : _root_.Link.Eth.Request) : Prop where
-  run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem s now rq out = ok (s1, out')
+structure WrapV6EthSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 16#usize) (now : U64) (out : Slice U8) (s1 : lm.State) (qa : _root_.Link.Calls.State) (q1 : _root_.Link.Calls.State) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (r : _root_.Link.Eth.Request) : Prop where
+  run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap lm.mem s now rq out = ok (s1, out')
   len_eq : out'.length = out.length
   drop_eq : out'.val.drop 14 = out.val.drop 14
   step : _root_.Link.Calls.Step c qa
@@ -689,16 +691,16 @@ structure WrapV6EthSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (rq :
         ((out'.val.map _root_.Link.ofWire) ++ List.replicate (60 - out.length) 0)) q1
 
 theorem wrap_v6_eth_spec
-    {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q)
     (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 16#usize)
     (hhop : rq.next_hop = .V6 a)
     (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
-    (hhdr : LinkEffect.headerAnswer Mem s rq = ok (.Now hd))
+    (hhdr : LinkEffect.headerAnswer lm.mem s rq = ok (.Now hd))
     (now : U64) (out : Slice U8)
     (hout_ge : hd.len.val ≤ out.length) (hout_eq : out.length - hd.len.val = rq.bytes.val)
-    (s1 : ArrayLink) (qa q1 : _root_.Link.Calls.State) (m : Bool)
-    (hwrap6 : Link.wrapping6 Mem s now (core.num.U128.from_be_bytes a) out = ok s1)
+    (s1 : lm.State) (qa q1 : _root_.Link.Calls.State) (m : Bool)
+    (hwrap6 : Link.wrapping6 lm.mem s now (core.num.U128.from_be_bytes a) out = ok s1)
     (hs1_addr : s1.address = s.address)
     (hqa_clk : qa.arp.clock ≤ max s.now.val (min now.val (U64.max - 1)))
     (hqa_dis : qa.nd.ipv6Disabled = false)
@@ -728,11 +730,11 @@ theorem wrap_v6_eth_spec
   have hout_sub : out.length - 14 = rq.bytes.val := by
     change out.length - HEADER.val = rq.bytes.val at hout_eq; omega
   have hmed : s.medium = Medium.Ethernet := inv.medium
-  have hs_eth : ({ s with medium := Medium.Ethernet } : ArrayLink) = s := by
+  have hs_eth : ({ s with medium := Medium.Ethernet } : lm.State) = s := by
     cases s; simp only at hmed; subst hmed; rfl
   obtain ⟨out', hwh, hwhv, hwh_len⟩ := write_header_spec out toMac s.address IPV6 hout_ge14
-  have hdst_send : Link.destination_for_send Mem s (.V6 a) = ok (some toMac, s) := by
-    have hslot : Link.destination_slot Mem s (.V6 a) = ok (some toMac, core.num.Usize.MAX) := by
+  have hdst_send : Link.destination_for_send lm.mem s (.V6 a) = ok (some toMac, s) := by
+    have hslot : Link.destination_slot lm.mem s (.V6 a) = ok (some toMac, core.num.Usize.MAX) := by
       unfold Link.destination at hdst
       obtain ⟨⟨o, slot⟩, eslot, ho⟩ := Library.bind_ok_inv hdst
       simp only [Std.uncurry_apply_pair, ok.injEq] at ho
@@ -761,7 +763,7 @@ theorem wrap_v6_eth_spec
     unfold Link.destination_for_send
     rw [hslot, Std.bind_ok]
     simp [Std.uncurry_apply_pair]
-  have hrun : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem s now rq out = ok (s1, out') := by
+  have hrun : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap lm.mem s now rq out = ok (s1, out') := by
     unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
     rw [hmed]
     simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hs_eth, hhop, hdst_send,
@@ -851,7 +853,7 @@ theorem wrap_v6_eth_spec
     simp only [hm, Bool.false_eq_true, ↓reduceIte] at hq1 ⊢
     have ha0_ne : a.val[0]'(by have h16 : a.val.length = 16 := a.property; omega) ≠ 255#u8 :=
       ha0_ne_of hm
-    have hres_some : nd.Nd.resolved Mem s.nd (core.num.U128.from_be_bytes a) = ok (some toMac) := by
+    have hres_some : nd.Nd.resolved lm.mem s.nd (core.num.U128.from_be_bytes a) = ok (some toMac) := by
       rw [← hunicast_dst ha0_ne, hdst]
     obtain ⟨om'', hom'', hres_s, -⟩ := nd_resolved_spec s.nd (core.num.U128.from_be_bytes a)
     rw [hres_some, ok.injEq] at hom''; subst hom''

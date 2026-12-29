@@ -13,7 +13,7 @@ import LinkLayer.Record.Clause.Calls
 import LinkLayer.Effect.Constants
 import LinkLayer.Effect.QueueUp
 
-/-! # Neighbor Discovery core proofs for `Link<Arrays>`
+/-! # Neighbor Discovery core proofs for a host's link
 
 This file: `parameters_spec`, `resolve_owed_na_loop_repair`, `resolve_owed_na_repair_spec`, `countP_set`, and more. -/
 
@@ -24,6 +24,8 @@ open LinkLayerState LinkLayerArp
 set_option autoImplicit false
 
 namespace LinkLayerNdCore
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
@@ -40,7 +42,7 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
     (hdst_ne : dst ≠ nd.ALL_NODES)
     (hreach : en.reach ≠ .Incomplete)
     (hnm_dst : dst.val / 2 ^ 120 ≠ 0xff) :
-    ∀ (m : Nat) (s : ArrayLink) (q : _root_.Link.Calls.State) (k : Usize),
+    ∀ (m : Nat) (s : lm.State) (q : _root_.Link.Calls.State) (k : Usize),
       q.arp.clock = s.now.val →
       q.nd.ipv6Disabled = false →
       q.nd.cache (ip6Of dst) = some (readEntry en) →
@@ -66,8 +68,8 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
       DeferredNowFresh q.nd.deferrals s →
       (∀ u : U64, s.last_deferral = .At u → u.val ≤ s.now.val) →
       (∀ u : U64, s.prior_deferral = .At u → ∃ v : U64, s.last_deferral = .At v ∧ u.val < v.val) →
-      ∃ (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State),
-        LinkEffect.ResolveOwed Mem s.now dst en.link 8#usize s k s' ∧
+      ∃ (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State),
+        LinkEffect.ResolveOwed lm.mem s.now dst en.link 8#usize s k s' ∧
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
         (∀ e ∈ es, SilentAt c s.now.val e ∧ ∃ sol mac, e = .retargetNa sol mac) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
@@ -114,12 +116,12 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
     have hlt : k < s.owed_len := by scalar_tac
     have h8v : (8#usize).val = 8 := rfl
     have h1v : (1#usize).val = 1 := rfl
-    obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec s.owed_start k 8#usize hs (by omega) (by decide)
+    obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec s.owed_start k 8#usize hs (by omega)
     rw [h8v] at hidxv
     have hidx8 : idx.val < 8 := by rw [hidxv]; exact Nat.mod_lt _ (by decide)
     obtain ⟨item, hitem, hitemv⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec s.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice]; exact hidx8))
-    have at_ : LinkEffect.OwedAt Mem 8#usize s k item := ⟨hlt, idx, _, hidx, mem_owed_ref _, hitem⟩
+    have at_ : LinkEffect.OwedAt lm.mem 8#usize s k item := ⟨hlt, idx, _, hidx, mem_owed_ref _, hitem⟩
     have hrl : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).length = s.owed_len.val := by
       simp [ringElems]
     have hitem_eq : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[k.val]'(by omega) = item := by
@@ -160,7 +162,7 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
               Owed.Nd out :: (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (k.val + 1) := by
           rw [← hdrop_cons, List.take_append_drop]
         by_cases hdeq : out.destination = dst
-        · obtain ⟨expired, hexp_eq, hexp_iff⟩ := LinkEffect.anycastOver_spec Mem s.now s out
+        · obtain ⟨expired, hexp_eq, hexp_iff⟩ := LinkEffect.anycastOver_spec lm.mem s.now s out
           have hre_ne : (readEntry en).reach ≠ .incomplete := by
             cases hrc : en.reach <;> simp [readEntry, readReach, hrc] at hreach ⊢
           have hre_link : (readEntry en).linkAddr = some (macOf en.link) := by
@@ -232,7 +234,7 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
             obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec
               (Usize.add_spec (x := k) (y := 1#usize) (usize_add1_bound (by omega)))
             have hk1e : k1.val = k.val + 1 := by rw [hk1v, h1v]
-            let s1 : ArrayLink := { s with owed := arrayMutBack s.owed s2 }
+            let s1 : lm.State := { s with owed := arrayMutBack s.owed s2 }
             have hs1_len_eq : s1.owed_len = s.owed_len := rfl
             have hs1_val : s1.owed.val = s.owed.val.set ((s.owed_start.val + k.val) % 8) (Owed.Nd out') := by
               have hpl : s2.val = s.owed.val.set idx.val (Owed.Nd out') := by
@@ -349,9 +351,9 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
           exact ⟨s', es, q', .other at_ (fun _ h => by cases h; exact hdeq) hk1 hs', hruns, hsil, hs'_eq, hq'_eq, hmd', hst', hlen', harp', hnd', hdnf'⟩
 
 /-- What `resolve_owed_na_repair_spec` gives about `s'`, `es`, `q'`. -/
-structure ResolveOwedNaRepairSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State)
-    (dst : U128) (en : nd.Entry) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.resolve_owed_na Mem s s.now dst en = ok s'
+structure ResolveOwedNaRepairSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State)
+    (dst : U128) (en : nd.Entry) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.resolve_owed_na lm.mem s s.now dst en = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : ∀ e ∈ es, SilentAt c s.now.val e ∧ ∃ sol mac, e = .retargetNa sol mac
   incomplete_nil : en.reach = .Incomplete → es = []
@@ -375,7 +377,7 @@ structure ResolveOwedNaRepairSpecPost (c : _root_.Link.Calls.Config) (s : ArrayL
         (owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) live)
   dnf : DeferredNowFresh q'.nd.deferrals s'
 
-theorem resolve_owed_na_repair_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem resolve_owed_na_repair_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (dst : U128) (en : nd.Entry)
     (hknown : c.answerOnlyKnownNs = true)
     (hdis : q.nd.ipv6Disabled = false)
@@ -406,7 +408,7 @@ theorem resolve_owed_na_repair_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
                         frame := rfl, model_frame := rfl, missed_mono := id,
                         owed_start_lt := hs, owed_len_le := ⟨hlen, le_refl _⟩,
                         arp_rel := harp, nd_rel := ?_, dnf := hdnf }⟩
-    · exact LinkEffect.resolve_owed_na_skip Mem _ (.inl hinc)
+    · exact LinkEffect.resolve_owed_na_skip lm.mem _ (.inl hinc)
     · obtain ⟨dropped, live, perm, expired, rows⟩ := hnd
       refine ⟨dropped, live, perm, expired, rows.imp fun _ _ rel => rel.repaired ?_⟩
       intro _ _ _ _ found resolved _
@@ -419,7 +421,7 @@ theorem resolve_owed_na_repair_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
                           frame := rfl, model_frame := rfl, missed_mono := id,
                           owed_start_lt := hs, owed_len_le := ⟨hlen, le_refl _⟩,
                           arp_rel := harp, nd_rel := ?_, dnf := hdnf }⟩
-      · exact LinkEffect.resolve_owed_na_skip Mem _ (.inr hskip)
+      · exact LinkEffect.resolve_owed_na_skip lm.mem _ (.inr hskip)
       · obtain ⟨dropped, live, perm, expired, rows⟩ := hnd
         refine ⟨dropped, live, perm, expired, ?_⟩
         rcases hskip with h0 | allNodes
@@ -441,7 +443,7 @@ theorem resolve_owed_na_repair_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
           s.owed_len.val s q 0#usize hclk hdis hcache hs hlen harp
           ⟨dropped, [], live, hperm, hdrop, by simp [owedNds], by simpa using hl⟩
           (Nat.zero_le _) (by simp) hdnf hlast hprior
-      have run := (LinkEffect.resolve_owed_na_effect Mem s s.now dst en s').mpr
+      have run := (LinkEffect.resolve_owed_na_effect lm.mem s s.now dst en s').mpr
         (.inr ⟨not_or.mpr ⟨hinc, hskip⟩, _, mem_owed_ref _, by rw [owed_slice_len]; exact hs'⟩)
       exact ⟨s', es, q', { run, runs := hruns, silent := hsil,
                            incomplete_nil := fun h => absurd h hinc,
@@ -547,7 +549,7 @@ structure Apply6BaseStateFields (before after : _root_.Link.Calls.State) (missed
   router_told : after.nd.routerTold = before.nd.routerTold
 
 /-- Auxiliary structural postconditions of `discovery.Link.apply6`. -/
-theorem routers_mem_of_find?_eq {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem routers_mem_of_find?_eq {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) {rs : List nd.Router6} (hr_len : rs.length = 2)
     (hr_nodup : ∀ i j, i < 2 → j < 2 → i ≠ j → ∀ r1 r2, rs[i]? = some r1 → rs[j]? = some r2 →
       r1.address ≠ 0#u128 → r2.address ≠ 0#u128 → r1.address ≠ r2.address)
@@ -597,7 +599,7 @@ theorem routers_mem_of_find?_eq {c : _root_.Link.Calls.Config} {s : ArrayLink} {
 
 /-- What `apply6` keeps when it neither removes a router nor marks the
 address unreachable. -/
-structure Apply6RoutersKept (s s' : ArrayLink) : Prop where
+structure Apply6RoutersKept (s s' : lm.State) : Prop where
   routers : s'.nd.routers = s.nd.routers
   dests : s'.nd.dests = s.nd.dests
   generation : s'.nd.generation = s.nd.generation
@@ -609,13 +611,13 @@ structure Apply6RoutersKept (s s' : ArrayLink) : Prop where
         ∀ nb' ∈ s'.nd.cache.val, nb'.address ≠ nb.address)
 
 /-- The eviction claim `apply6` computes for `address` and `solicit`. -/
-def apply6ClaimVal (s : ArrayLink) (address : U128) (solicit : nd.Solicit) : nd.Claim :=
+def apply6ClaimVal (s : lm.State) (address : U128) (solicit : nd.Solicit) : nd.Claim :=
   if decide (address ≠ 0#u128 ∧ ∃ r ∈ s.nd.routers.val, r.address = address) then .Router
   else match solicit with
     | .Nothing => .Peer
     | .Multicast | .Unicast => .Send
 
-theorem apply6ClaimVal_multicast (s : ArrayLink) (address : U128) :
+theorem apply6ClaimVal_multicast (s : lm.State) (address : U128) :
     apply6ClaimVal s address .Multicast ≠ .Peer := by
   unfold apply6ClaimVal
   split <;> simp
@@ -626,8 +628,8 @@ def readEvictClaim (requester : _root_.Link.Nd.Ip6) : nd.Claim → _root_.Link.C
   | .Send => .send requester
   | .Router => .router requester
 
-structure Apply6Post (s : ArrayLink) (address : U128) (after1 : Option nd.Entry) (actions : nd.Actions)
-    (s' : ArrayLink) : Prop where
+structure Apply6Post (s : lm.State) (address : U128) (after1 : Option nd.Entry) (actions : nd.Actions)
+    (s' : lm.State) : Prop where
   due_le : s'.due.val ≤ s.due.val
   owed_unchanged : actions.queued ≠ .Unreachable →
     (∀ en, after1 = some en → en.reach = .Incomplete) →
@@ -644,18 +646,18 @@ structure Apply6Post (s : ArrayLink) (address : U128) (after1 : Option nd.Entry)
     ∃ r0 ∈ s.nd.routers.val, r0.address ≠ 0#u128 ∧ r0.since.val + r0.lifetime_ms.val = r.since.val + r.lifetime_ms.val
   target_cache_exists : ∀ en, after1 = some en →
     ((∃ nb ∈ s.nd.cache.val, nb.address = address) ∨
-      ((∃ v, nd.Nd.victim Mem s.nd (apply6ClaimVal s address actions.solicit) = ok v ∧ v.val < 8) ∧
-        s.owed_up_len.val < 32)) →
+      ((∃ v, nd.Nd.victim lm.mem s.nd (apply6ClaimVal s address actions.solicit) = ok v ∧ v.val < s.nd.cache.val.length) ∧
+        s.owed_up_len.val < s.owed_up.val.length)) →
     ∃ nb' ∈ s'.nd.cache.val, nb'.address = address
   owed_len_le : s'.owed_len.val ≤ s.owed_len.val
   routers_kept : actions.routers = .Keep → actions.queued ≠ .Unreachable → Apply6RoutersKept s s'
   target_cache_set : ∀ en, after1 = some en →
     ((∃ nb ∈ s.nd.cache.val, nb.address = address) ∨
-      ((∃ v, nd.Nd.victim Mem s.nd (apply6ClaimVal s address actions.solicit) = ok v ∧ v.val < 8) ∧
-        s.owed_up_len.val < 32)) →
-    ∃ k, k < 8 ∧ ∃ nb', s'.nd.cache.val = s.nd.cache.val.set k nb' ∧
+      ((∃ v, nd.Nd.victim lm.mem s.nd (apply6ClaimVal s address actions.solicit) = ok v ∧ v.val < s.nd.cache.val.length) ∧
+        s.owed_up_len.val < s.owed_up.val.length)) →
+    ∃ k, k < s.nd.cache.val.length ∧ ∃ nb', s'.nd.cache.val = s.nd.cache.val.set k nb' ∧
       nb'.address = address ∧ nb'.entry = en ∧
-      ∀ j < 8, j ≠ k → ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ address
+      ∀ j < s.nd.cache.val.length, j ≠ k → ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ address
   target_cache_live : ∀ en, after1 = some en → ∀ nb' ∈ s'.nd.cache.val, nb'.address = address → nb'.failed = false
 
 structure Apply6ProtocolFields (before base after : _root_.Link.Calls.State)
@@ -751,7 +753,7 @@ theorem step_retargetNa_failed4 {c : _root_.Link.Calls.Config} {q q'' : _root_.L
     q''.failed4 = q.failed4 := by
   replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next; rfl
 
-structure Apply6PlacementFields (before routed queued placed : ArrayLink) : Prop where
+structure Apply6PlacementFields (before routed queued placed : lm.State) : Prop where
   nd_own : placed.nd.own = before.nd.own
   nd_own_len : placed.nd.own_len = before.nd.own_len
   nd_cache : placed.nd.cache = before.nd.cache
@@ -786,17 +788,17 @@ theorem ndNaRel_congr {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
 /-- `fail_resolution6` with the upward queue full changes nothing: the
 notice cannot be queued, so the row stays as it was and its timer runs out
 again on the next sweep. -/
-theorem fail_resolution6_full (s : ArrayLink) (now : U64) (address : U128)
-    (hfull : ¬ s.owed_up_len.val < 32) :
-    discovery.Link.fail_resolution6 Mem s now address = ok s := by
+theorem fail_resolution6_full (s : lm.State) (now : U64) (address : U128)
+    (hfull : ¬ s.owed_up_len.val < s.owed_up.val.length) :
+    discovery.Link.fail_resolution6 lm.mem s now address = ok s := by
   obtain ⟨_, placed⟩ := place_spec s.nd address
-  have refused : Link.queue_up Mem s (OwedUp.Unreachable address) 32#usize = ok (false, s) :=
-    (LinkEffect.queue_up_effect Mem _ _ _ _ _).mpr (.full (Nat.le_of_not_lt hfull))
+  have refused : Link.queue_up lm.mem s (OwedUp.Unreachable address) s.owed_up.to_slice.len = ok (false, s) :=
+    (LinkEffect.queue_up_effect lm.mem _ _ _ _ _).mpr (.full (by simpa using hfull))
   rw [discovery.Link.fail_resolution6, placed.run, Std.bind_ok, up_capacity_spec, Std.bind_ok, refused,
     Std.bind_ok]
   rfl
 
-theorem cacheRow_failure_due {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem cacheRow_failure_due {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {index : Nat} {chosen : nd.Neighbour6}
     (selected : s.nd.cache.val[index]? = some chosen) (valid : chosen.address ≠ 0#u128)
     (due : chosen.failed = true → chosen.deadline.val ≤ s.now.val) :
@@ -805,9 +807,9 @@ theorem cacheRow_failure_due {c : _root_.Link.Calls.Config} {s : ArrayLink}
   obtain ⟨i, hi, hread⟩ := List.getElem_of_mem member
   have sameSlot : i = index := by
     by_contra different
-    have hi8 : i < 8 := by simpa [cache_len_8] using hi
+    have hi8 : i < s.nd.cache.val.length := by simpa using hi
     obtain ⟨hindex, _⟩ := List.getElem?_eq_some_iff.mp selected
-    have hindex8 : index < 8 := by simpa [cache_len_8] using hindex
+    have hindex8 : index < s.nd.cache.val.length := by simpa using hindex
     exact inv.cache_nodup i index hi8 hindex8 different row chosen
       (List.getElem?_eq_some_iff.mpr ⟨hi, hread⟩) selected (same ▸ valid) valid same
   subst i

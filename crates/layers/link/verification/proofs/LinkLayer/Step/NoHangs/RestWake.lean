@@ -25,9 +25,11 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- What a `prepare` that offers nothing leaves while nothing is owed up. -/
-theorem prepared_quiet {s s₁ : ArrayLink} {now : U64} (g : NhGround s) (early : now.val < U64.max / 2)
-    (run : linkLayer.prepare s now = ok (none, s₁)) (up : s₁.owed_up_len = 0#usize) :
+theorem prepared_quiet {s s₁ : lm.State} {now : U64} (g : NhGround s) (early : now.val < U64.max / 2)
+    (run : lm.layer.prepare s now = ok (none, s₁)) (up : s₁.owed_up_len = 0#usize) :
     now.val ≤ s₁.now.val ∧ (LinkEffect.deferredAt s₁.deferred s₁.now = true ∨
       (s₁.owed_len = 0#usize ∧ now.val < s₁.arp_due.val ∧ now.val < s₁.due.val)) := by
   have hmax := u64_max_nat
@@ -46,18 +48,18 @@ theorem prepared_quiet {s s₁ : ArrayLink} {now : U64} (g : NhGround s) (early 
 
 /-- **A link that offers nothing and owes nothing up wakes after the call's time.** No premise says that no
 frame is held back. -/
-theorem prepared_wake_later {s s₁ : ArrayLink} {now w : U64} (g : NhGround s) (early : now.val < U64.max / 2)
-    (run : linkLayer.prepare s now = ok (none, s₁)) (up : s₁.owed_up_len = 0#usize)
-    (read : linkLayer.wake s₁ = ok w) : now.val < w.val := by
+theorem prepared_wake_later {s s₁ : lm.State} {now w : U64} (g : NhGround s) (early : now.val < U64.max / 2)
+    (run : lm.layer.prepare s now = ok (none, s₁)) (up : s₁.owed_up_len = 0#usize)
+    (read : lm.layer.wake s₁ = ok w) : now.val < w.val := by
   obtain ⟨behind, quiet⟩ := prepared_quiet g early run up
   exact wake_gt up behind (by have := u64_max_nat; omega) quiet read
 
 /-- **A poll of the link that finds nothing leaves a wake after the call's
 time.** -/
-theorem rest_wake_later {s s' : ArrayLink} {now w : U64} (g : NhGround s)
+theorem rest_wake_later {s s' : lm.State} {now w : U64} (g : NhGround s)
     (early : now.val < U64.max / 2)
-    (rest : Rest linkTakes now s s')
-    (ew : linkTakes.LayerInst.wake s' = ok w) : now.val < w.val := by
+    (rest : Rest lm.takes now s s')
+    (ew : lm.takes.LayerInst.wake s' = ok w) : now.val < w.val := by
   have hmax := u64_max_nat
   obtain ⟨s₁, run, pulled⟩ := rest
   have ⟨c, q, inv, hsol, _⟩ := g
@@ -68,7 +70,7 @@ theorem rest_wake_later {s s' : ArrayLink} {now w : U64} (g : NhGround s)
   rcases quiet with held | ⟨owed, arp, due⟩
   · obtain ⟨mark, now', up'⟩ := pull_nothing_keeps inv₁ reached pulled
     exact wake_gt up' (by rw [now']; exact behind) (by omega) (.inl (by rw [mark, now']; exact held)) ew
-  · obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj ((LinkEffect.pull_fast Mem s₁ now up due arp).symm.trans pulled))
+  · obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj ((LinkEffect.pull_fast lm.mem s₁ now up due arp).symm.trans pulled))
     exact wake_gt up behind (by omega) (.inr ⟨owed, arp, due⟩) ew
 
 #print axioms prepared_wake_later

@@ -10,6 +10,8 @@ open fictionet_layer_link LinkMarkFree LinkLayerState
 set_option autoImplicit false
 
 namespace LinkReceiveLimit
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 /-- `Link.header` with the receive limit zero in what it returns. -/
 def headerN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (request : fictionet_interface_packets.Frame U32) : Result (fictionet_core.layer.Sending fictionet_interface_frames.Device fictionet_interface_datagrams.SendRefusal × Link M A N O N6 R6 D6 Ow OU) :=
   Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header mem self request >>= fun r => ok (limitSnd 0#usize r)
@@ -37,11 +39,11 @@ theorem header_kept {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O
 
 /-- `header` on the comparison Link gives the same answer: the header's length, later,
 or the refusal. The returned Link is the same and keeps the actual limit. -/
-theorem unboundedReceive_header {before after : ArrayLink} {request : fictionet_interface_packets.Frame U32} {answer : fictionet_core.layer.Sending fictionet_interface_frames.Device fictionet_interface_datagrams.SendRefusal}
-    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem before request = ok (answer, after)) :
-    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem (unboundedReceive before) request =
+theorem unboundedReceive_header {before after : lm.State} {request : fictionet_interface_packets.Frame U32} {answer : fictionet_core.layer.Sending fictionet_interface_frames.Device fictionet_interface_datagrams.SendRefusal}
+    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header lm.mem before request = ok (answer, after)) :
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header lm.mem (unboundedReceive before) request =
       ok (answer, unboundedReceive after) ∧ after.receive_limit = before.receive_limit := by
-  obtain ⟨same, kept⟩ := header_kept Mem request run
+  obtain ⟨same, kept⟩ := header_kept lm.mem request run
   exact ⟨same core.num.Usize.MAX, (congrArg (fun p => p.2.receive_limit) kept).symm⟩
 
 end LinkReceiveLimit

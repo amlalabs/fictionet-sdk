@@ -10,6 +10,8 @@ open fictionet_layer_link LinkMarkFree LinkLayerState
 set_option autoImplicit false
 
 namespace LinkReceiveLimit
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 /-- `Link.want` with the receive limit zero in what it returns. -/
 def wantN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) (request : fictionet_interface_packets.Frame U32) : Result (Link M A N O N6 R6 D6 Ow OU) :=
   Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want mem self now request >>= fun r => ok (withLimit 0#usize r)
@@ -28,11 +30,11 @@ theorem want_kept {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N
 /-- `want` on the comparison Link leaves the same Link: the neighbour asked for, or
 nothing on bare IP, at a full table or for a group address. The returned Link
 keeps the actual limit. -/
-theorem unboundedReceive_want {before after : ArrayLink} {now : U64} {request : fictionet_interface_packets.Frame U32}
-    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem before now request = ok after) :
-    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem (unboundedReceive before) now request =
+theorem unboundedReceive_want {before after : lm.State} {now : U64} {request : fictionet_interface_packets.Frame U32}
+    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want lm.mem before now request = ok after) :
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want lm.mem (unboundedReceive before) now request =
       ok (unboundedReceive after) ∧ after.receive_limit = before.receive_limit := by
-  obtain ⟨same, kept⟩ := want_kept Mem now request run
+  obtain ⟨same, kept⟩ := want_kept lm.mem now request run
   exact ⟨same core.num.Usize.MAX, (congrArg (fun p => p.receive_limit) kept).symm⟩
 
 end LinkReceiveLimit

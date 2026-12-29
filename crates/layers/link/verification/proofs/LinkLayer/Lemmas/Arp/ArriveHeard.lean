@@ -16,6 +16,8 @@ set_option autoImplicit false
 
 namespace LinkLayerArp
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- What `arrive` cuts out of a decoded frame on no VLAN is what the frame carries. -/
 theorem typed_carried {b sub : Slice U8} {f : fictionet_proto_link.ethernet.Frame} {kind : U16}
     {span : fictionet_codec.parse.Span}
@@ -42,22 +44,22 @@ private theorem decode_received {b : Slice U8} {longest : Usize} {f : fictionet_
   · exact ⟨.envelope, false, .inl meaning.symm⟩
 
 /-- `arrive` keeps what its steps keep, when the packet of an ARP frame keeps it. -/
-theorem arrive_heard {P : ArrayLink → Prop} {heard : Slice U8 → Prop} (K : Keeper P heard) {s s_ : ArrayLink}
+theorem arrive_heard {P : lm.State → Prop} {heard : Slice U8 → Prop} (K : Keeper P heard) {s s_ : lm.State}
     {now : U64} {below : fictionet_interface_frames.Wire (Slice U8)}
     {answer : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8)) fictionet_interface_frames.Device}
     (start : P s)
     (said : ∀ p : Slice U8, _root_.Link.Eth.carried (below.bytes.val.map _root_.Link.ofWire) =
       some (_root_.Link.Eth.etherTypeArp, p.val.map _root_.Link.ofWire) → heard p)
-    (ran : linkTakes.arrive s now below = ok (answer, s_)) : P s_ := by
+    (ran : lm.takes.arrive s now below = ok (answer, s_)) : P s_ := by
   have hears {kind : U16} {sub : Slice U8}
       (is : kind.val ≠ _root_.Link.Eth.tpidCTag → _root_.Link.Eth.carried (below.bytes.val.map _root_.Link.ofWire) =
         some (kind.val, sub.val.map _root_.Link.ofWire))
       (arp : kind = ARP) : heard sub :=
     said sub (by rw [is (by rw [arp, LinkEffect.arp_eq]; decide), arp, LinkEffect.arp_eq]; rfl)
-  have moved {now1 : U64} {s1 : ArrayLink} (med : s.medium = .Ethernet)
-      (ran : Link.advance Mem { s with medium := .Ethernet } now1 = ok s1) : P s1 :=
+  have moved {now1 : U64} {s1 : lm.State} (med : s.medium = .Ethernet)
+      (ran : Link.advance lm.mem { s with medium := .Ethernet } now1 = ok s1) : P s1 :=
     K.advanced start (LinkEffect.medium_same med ▸ ran)
-  cases (LinkEffect.arrive_effect Mem s now below (answer, s_)).mp ran with
+  cases (LinkEffect.arrive_effect lm.mem s now below (answer, s_)).mp ran with
   | overLimitIp _ med _ | ip _ med _ _ => exact (LinkEffect.medium_same med).symm ▸ start
   | overLimitEth _ med advance _ | fast4 _ med advance _ _ _ => exact moved med advance
   | @short _ s1 _ _ med advance _ _ short run =>

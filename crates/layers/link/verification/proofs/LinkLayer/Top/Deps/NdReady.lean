@@ -8,7 +8,7 @@ import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.StationSend
-import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Deps.Clock
 import LinkLayer.Lemmas.Nd.NowRs
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Top.Deps.RouterAdvertisedSolicit
@@ -18,7 +18,7 @@ import LinkLayer.Lemmas.U64
 import LinkLayer.Effect.Discovery.AdmitSolicited
 import LinkLayer.Effect.Constants
 
-/-! # Top-level RFC refinement proof for `Link<Arrays>`
+/-! # Top-level RFC refinement proof for a host's link
 
 This file: `write_nd_ready_preserves_solicitAtInv`. -/
 
@@ -30,9 +30,11 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-theorem write_nd_ready_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem write_nd_ready_preserves_solicitAtInv {s s' : lm.State} {now : U64}
     {out out' : Slice U8} {b : Bool}
-    (h : discovery.Link.write_nd_ready Mem s now out = ok (b, s', out'))
+    (h : discovery.Link.write_nd_ready lm.mem s now out = ok (b, s', out'))
     (hsol : SolicitAtInv s) : SolicitAtInv s' := by
   unfold discovery.Link.write_nd_ready at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
@@ -136,22 +138,22 @@ theorem write_nd_ready_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
       · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
         rw [← h.2.1]; exact hsol
 
-theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
+theorem arrive_preserves_solicitAtInv {s s' : lm.State} {now : U64}
     {below : fictionet_interface_frames.Wire (Slice U8)}
     {a : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8))
       fictionet_interface_frames.Device}
-    (h : linkTakes.arrive s now below = ok (a, s'))
+    (h : lm.takes.arrive s now below = ok (a, s'))
     (hmed : s.medium = .Ethernet) (hsol : SolicitAtInv s) :
     SolicitAtInv s' := by
-  have hlearn_rs : ∀ (st st' : ArrayLink) (addr : U32) (lk : Std.Array U8 6#usize) (t : U64)
+  have hlearn_rs : ∀ (st st' : lm.State) (addr : U32) (lk : Std.Array U8 6#usize) (t : U64)
       (ins : Insert) (ann : Announced) (b : Bool),
-      Link.learn Mem st addr lk t ins ann = ok (b, st') → rsFields st'.nd = rsFields st.nd := by
+      Link.learn lm.mem st addr lk t ins ann = ok (b, st') → rsFields st'.nd = rsFields st.nd := by
     intro st st' addr lk t ins ann b hl
-    rw [((LinkEffect.learn_effect Mem st addr lk t ins ann b st').mp hl).frame]
-  have harp_rs : ∀ (st st' : ArrayLink) (t : U64) (p : Slice U8),
-      Link.arp Mem st t p = ok st' → rsFields st'.nd = rsFields st.nd := by
+    rw [((LinkEffect.learn_effect lm.mem st addr lk t ins ann b st').mp hl).frame]
+  have harp_rs : ∀ (st st' : lm.State) (t : U64) (p : Slice U8),
+      Link.arp lm.mem st t p = ok st' → rsFields st'.nd = rsFields st.nd := by
     intro st st' t p ha
-    cases (LinkEffect.arp_effect Mem st t p st').mp ha with
+    cases (LinkEffect.arp_effect lm.mem st t p st').mp ha with
     | undecoded _ => rfl
     | refused _ _ _ _ => rfl
     | unaddressed _ _ _ _ _ => rfl
@@ -168,8 +170,8 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
       cases answer with
       | request _ owe => exact (owe_now_rs owe).2.trans (h3.trans h1)
       | other _ _ => exact h3.trans h1
-  have hfd_rs : ∀ (st st' : ArrayLink) (at' : Usize),
-      discovery.Link.found_duplicate Mem st at' = ok st' → rsFields st'.nd = rsFields st.nd := by
+  have hfd_rs : ∀ (st st' : lm.State) (at' : Usize),
+      discovery.Link.found_duplicate lm.mem st at' = ok st' → rsFields st'.nd = rsFields st.nd := by
     intro st st' at' hfd
     unfold discovery.Link.found_duplicate at hfd
     obtain ⟨_, -, hfd⟩ := bind_ok_elim hfd
@@ -183,9 +185,9 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
     obtain ⟨_, -, hfd⟩ := bind_ok_elim hfd
     rw [ok.injEq] at hfd; rw [← hfd]
     simpa [rsFields] using (owe_up_now_rs how).2
-  have hsol_step : ∀ (st st' : ArrayLink) (t : U64) (env : ndwire.Envelope) (tgt : U128)
+  have hsol_step : ∀ (st st' : lm.State) (t : U64) (env : ndwire.Envelope) (tgt : U128)
       (read : ndwire.Read),
-      discovery.Link.solicited Mem st t env tgt read = ok st' →
+      discovery.Link.solicited lm.mem st t env tgt read = ok st' →
       SolicitAtInv st → SolicitAtInv st' := by
     intro st st' t env tgt read hs hso
     unfold discovery.Link.solicited at hs
@@ -204,8 +206,8 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
         · rw [ok.injEq] at hs; rw [← hs]; exact hso
       · obtain ⟨_, -, hs⟩ := bind_ok_elim hs
         split at hs
-        · have oweFields : ∀ (base after : ArrayLink) (out : ndwire.NdOut) (wrote : Bool),
-              discovery.Link.owe_nd Mem base out = ok (wrote, after) →
+        · have oweFields : ∀ (base after : lm.State) (out : ndwire.NdOut) (wrote : Bool),
+              discovery.Link.owe_nd lm.mem base out = ok (wrote, after) →
               rsFields after.nd = rsFields base.nd := by
             intro base after out wrote run
             unfold discovery.Link.owe_nd at run
@@ -214,9 +216,9 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
             · exact (owe_now_rs run).2
             · rw [ok.injEq, Prod.mk.injEq] at run
               rw [← run.2]
-          have appended : ∀ (base : ArrayLink) (out : ndwire.NdOut),
+          have appended : ∀ (base : lm.State) (out : ndwire.NdOut),
               SolicitAtInv base →
-              (do let (_, updated) ← discovery.Link.owe_nd Mem base out; ok updated) = ok st' →
+              (do let (_, updated) ← discovery.Link.owe_nd lm.mem base out; ok updated) = ok st' →
               SolicitAtInv st' := by
             intro base out solicit run
             obtain ⟨_, after, wrote, run⟩ := bind_pair_ok_elim run
@@ -224,7 +226,7 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
             exact solicitAtInv_of_rsFields (oweFields base after out _ wrote) solicit
           obtain ⟨b_adm, base, hadm, hs⟩ := bind_pair_ok_elim hs
           have baseInv : SolicitAtInv base := by
-            cases (LinkEffect.admit_solicited_effect Mem _ _ b_adm base).mp hadm with
+            cases (LinkEffect.admit_solicited_effect lm.mem _ _ b_adm base).mp hadm with
             | run _ prune _ =>
               cases prune with
               | pruned _ run => exact (prune_owed_now_solicit run).2 hso
@@ -252,9 +254,9 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
               obtain ⟨_, -, hs⟩ := bind_ok_elim hs
               split at hs <;> exact appended s1 _ hso1 hs
         · rw [ok.injEq] at hs; rw [← hs]; exact hso
-  have hadv_step : ∀ (st st' : ArrayLink) (t : U64) (tgt : U128) (fl : Bool × Bool × Bool)
+  have hadv_step : ∀ (st st' : lm.State) (t : U64) (tgt : U128) (fl : Bool × Bool × Bool)
       (tlla : Option (Std.Array U8 6#usize)),
-      discovery.Link.advertised Mem st t tgt fl tlla = ok st' → rsFields st'.nd = rsFields st.nd := by
+      discovery.Link.advertised lm.mem st t tgt fl tlla = ok st' → rsFields st'.nd = rsFields st.nd := by
     intro st st' t tgt fl tlla ha
     unfold discovery.Link.advertised at ha
     obtain ⟨_, -, ha⟩ := bind_ok_elim ha
@@ -275,9 +277,9 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
       obtain ⟨_, _, -, ha⟩ := bind_pair_ok_elim ha
       obtain ⟨_, -, ha⟩ := bind_ok_elim ha
       exact (apply6_now_rs ha).2
-  have hred_step : ∀ (st st' : ArrayLink) (t : U64) (tgt dst : U128)
+  have hred_step : ∀ (st st' : lm.State) (t : U64) (tgt dst : U128)
       (tlla : Option (Std.Array U8 6#usize)),
-      discovery.Link.redirected Mem st t tgt dst tlla = ok st' → rsFields st'.nd = rsFields st.nd := by
+      discovery.Link.redirected lm.mem st t tgt dst tlla = ok st' → rsFields st'.nd = rsFields st.nd := by
     intro st st' t tgt dst tlla hr
     unfold discovery.Link.redirected at hr
     rw [LinkLayerState.host_does] at hr
@@ -287,36 +289,36 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
     obtain ⟨n2, hsd, hr⟩ := bind_ok_elim hr
     rw [ok.injEq] at hr; rw [← hr]
     exact (set_dest_rs hsd).trans (apply6_now_rs ha1).2
-  have hra_step : ∀ (st st' : ArrayLink) (t : U64) (env : ndwire.Envelope) (rd : ndwire.Read),
-      discovery.Link.router_advertised Mem st t env rd = ok st' →
+  have hra_step : ∀ (st st' : lm.State) (t : U64) (env : ndwire.Envelope) (rd : ndwire.Read),
+      discovery.Link.router_advertised lm.mem st t env rd = ok st' →
       SolicitAtInv st → SolicitAtInv st' := by
     intro st st' t env rd hra hso
     exact router_advertised_solicitAtInv hra hso
-  have hdisc_step : ∀ (st st' : ArrayLink) (t : U64) (fr : Std.Array U8 6#usize) (p : Slice U8) (b : Bool),
-      discovery.Link.discovery Mem st t fr p = ok (b, st') → SolicitAtInv st → SolicitAtInv st' := by
+  have hdisc_step : ∀ (st st' : lm.State) (t : U64) (fr : Std.Array U8 6#usize) (p : Slice U8) (b : Bool),
+      discovery.Link.discovery lm.mem st t fr p = ok (b, st') → SolicitAtInv st → SolicitAtInv st' := by
     intro st st' t fr p b hd hso
-    have hread_branch : ∀ (st0 : ArrayLink) (env : ndwire.Envelope),
+    have hread_branch : ∀ (st0 : lm.State) (env : ndwire.Envelope),
         SolicitAtInv st0 →
         (do
-          let b0 ← nd.Nd.listens Mem st0.nd env.destination
+          let b0 ← nd.Nd.listens lm.mem st0.nd env.destination
           let b1 ← nd.is_multicast env.source
           if ((¬ b0) || (env.source = 1#u128)) || b1 then ok (true, st0)
           else do
-            let s4 ← nd.Nd.owned Mem st0.nd
+            let s4 ← nd.Nd.owned lm.mem st0.nd
             let s5 ← lift (Array.to_slice st0.nd.dests)
-            let s6 ← Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref st0.nd.cache
-            let s7 ← Mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref st0.nd.routers
+            let s6 ← lm.mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref st0.nd.cache
+            let s7 ← lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref st0.nd.routers
             let o1 ← ndwire.read p env s4 s5 s6 s7 st0.device_mtu
             match o1 with
             | none => ok (true, st0)
             | some read => do
-              let st4 ← if st0.owed_len > 0#usize then discovery.Link.expire_anycast_owed Mem st0 t else ok st0
+              let st4 ← if st0.owed_len > 0#usize then discovery.Link.expire_anycast_owed lm.mem st0 t else ok st0
               match read.header with
               | .RouterSolicitation => ok (true, st4)
-              | .RouterAdvertisement _ _ _ _ _ _ => do let st5 ← discovery.Link.router_advertised Mem st4 t env read; ok (true, st5)
-              | .NeighborSolicitation target => do let st5 ← discovery.Link.solicited Mem st4 t env target read; ok (true, st5)
-              | .NeighborAdvertisement router solicited overrides target => do let st5 ← discovery.Link.advertised Mem st4 t target (router, solicited, overrides) read.tlla; ok (true, st5)
-              | .Redirect target destination => do let st5 ← discovery.Link.redirected Mem st4 t target destination read.tlla; ok (true, st5)) = ok (b, st') →
+              | .RouterAdvertisement _ _ _ _ _ _ => do let st5 ← discovery.Link.router_advertised lm.mem st4 t env read; ok (true, st5)
+              | .NeighborSolicitation target => do let st5 ← discovery.Link.solicited lm.mem st4 t env target read; ok (true, st5)
+              | .NeighborAdvertisement router solicited overrides target => do let st5 ← discovery.Link.advertised lm.mem st4 t target (router, solicited, overrides) read.tlla; ok (true, st5)
+              | .Redirect target destination => do let st5 ← discovery.Link.redirected lm.mem st4 t target destination read.tlla; ok (true, st5)) = ok (b, st') →
         SolicitAtInv st' := by
       intro st0 env hso0 hrb
       obtain ⟨_, -, hrb⟩ := bind_ok_elim hrb
@@ -369,8 +371,8 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
           · rw [← ok.injEq.mp timed]
             exact hso
         exact hread_branch after env solicit hd
-  have hclient_step : ∀ (s1 final : ArrayLink) answer source kind cast bytes,
-      Link.client Mem s1 source kind cast bytes = ok (answer, final) →
+  have hclient_step : ∀ (s1 final : lm.State) answer source kind cast bytes,
+      Link.client lm.mem s1 source kind cast bytes = ok (answer, final) →
       SolicitAtInv s1 → SolicitAtInv final := by
     intro s1 final answer source kind cast bytes h hso1
     unfold Link.client at h
@@ -398,10 +400,10 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
         · obtain ⟨b, s2, hdisc, h⟩ := bind_pair_ok_elim h
           split at h <;> (rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hdisc_step s1 s2 _ _ _ b hdisc hso1)
       · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hso1
-  change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem s now below = ok (a, s') at h
-  have hs_eth : ({ s with medium := .Ethernet } : ArrayLink) = s := by
+  change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive lm.mem s now below = ok (a, s') at h
+  have hs_eth : ({ s with medium := .Ethernet } : lm.State) = s := by
     cases s; simp only at hmed; subst hmed; rfl
-  cases (LinkEffect.arrive_effect Mem s now below (a, s')).mp h with
+  cases (LinkEffect.arrive_effect lm.mem s now below (a, s')).mp h with
   | overLimitIp _ hm => exact absurd (hm.symm.trans hmed) (fun h => by cases h)
   | ip _ hm => exact absurd (hm.symm.trans hmed) (fun h => by cases h)
   | @overLimitEth now1 _ htime _ hadv _ =>
@@ -438,12 +440,12 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
     | llc => exact hso1
     | client _ _ _ _ _ _ _ h => exact hclient_step _ _ _ _ _ _ _ h hso1
 
-theorem request_header_now_eq {s s' : ArrayLink}
+theorem request_header_now_eq {s s' : lm.State}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    (h : Link.request_header Mem s = ok (o, s')) : s'.now = s.now := by
-  rcases (LinkEffect.request_header_effect Mem s o s').mp h with ⟨before⟩ | ⟨due, fail, scan⟩
+    (h : Link.request_header lm.mem s = ok (o, s')) : s'.now = s.now := by
+  rcases (LinkEffect.request_header_effect lm.mem s o s').mp h with ⟨before⟩ | ⟨due, fail, scan⟩
   · rfl
-  · have time := (LinkEffect.fail_due_arp_keeps_parts Mem fail).now
+  · have time := (LinkEffect.fail_due_arp_keeps_parts lm.mem fail).now
     rw [scan.frame]
     exact time
 

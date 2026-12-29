@@ -27,9 +27,11 @@ set_option autoImplicit false
 
 namespace LinkLayerNdBridge
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- Bridge for `LinkLayerTop.TopDeps.request_spec`. -/
 theorem request_top_spec {c : _root_.Link.Calls.Config}
-    {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    {s : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (rq : fictionet_interface_packets.AddressRequest) :
     ∃ s' es q', RequestTopSpecPost c s q rq s' es q' := by
   obtain ⟨s', own', reports, q', request_post⟩ := LinkLayerNdCore.request_spec inv rq
@@ -77,7 +79,7 @@ theorem request_top_spec {c : _root_.Link.Calls.Config}
 
 /-- Bridge for `LinkLayerTop.TopDeps.confirm6_spec`. -/
 theorem confirm6_top_spec {c : _root_.Link.Calls.Config}
-    {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    {s : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (cf : fictionet_interface_packets.Confirm) :
     ∃ s' es q', Confirm6TopSpecPost c s q cf s' es q' := by
   obtain ⟨s', es_tail, q', confirm6_post⟩ := LinkLayerNdCore.confirm6_spec inv cf
@@ -141,8 +143,8 @@ theorem confirm6_top_spec {c : _root_.Link.Calls.Config}
 /-! ## Section 5: `timers_top_spec` and `prune_owed_top_spec` -/
 
 /-- What `timers_top_spec` gives about `s'`, `es`, `q'`. -/
-structure TimersTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.timers Mem s s.now = ok s'
+structure TimersTopSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.timers lm.mem s s.now = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   below_nil : es.flatMap (_root_.Link.Calls.rfc c).below = []
   above_nil : es.flatMap (_root_.Link.Calls.rfc c).above = []
@@ -162,7 +164,7 @@ structure TimersTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : 
 
 /-- Bridge for `LinkLayerTop.TopDeps.timers_spec` (all non-rank conjuncts). -/
 theorem timers_top_spec {c : _root_.Link.Calls.Config}
-    {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    {s : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (_ : s.due.val ≤ s.now.val) :
     ∃ s' es q', TimersTopSpecPost c s q s' es q' := by
   obtain ⟨s', es, q', timers_post⟩ := LinkLayerNdCore.timers_spec inv
@@ -193,8 +195,8 @@ theorem timers_top_spec {c : _root_.Link.Calls.Config}
   exact hnow' ▸ cleanAt_of_not_overdue inv' hnm' (hnow'.symm ▸ hnod')
 
 /-- What `prune_owed_top_spec` gives about `s'`, `es`, `q'`. -/
-structure PruneOwedTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.prune_owed Mem s s.now = ok s'
+structure PruneOwedTopSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.prune_owed lm.mem s s.now = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   below_nil : es.flatMap (_root_.Link.Calls.rfc c).below = []
   above_nil : es.flatMap (_root_.Link.Calls.rfc c).above = []
@@ -220,7 +222,7 @@ structure PruneOwedTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q
 /-- Bridge for `LinkLayerTop.TopDeps.prune_owed_spec` (all non-rank conjuncts, including
 post-prune invariants). -/
 theorem prune_owed_top_spec {c : _root_.Link.Calls.Config}
-    {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
+    {s : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
     ∃ s' es q', PruneOwedTopSpecPost c s q s' es q' := by
   obtain ⟨s', es, q', prune_owed_post⟩ := LinkLayerNdCore.prune_owed_spec inv
   have hpr := prune_owed_post.run

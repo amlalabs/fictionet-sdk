@@ -11,19 +11,21 @@ set_option autoImplicit false
 
 namespace fictionet_layer_link.Counted
 
-theorem Link.up_capacity_configured_work (self : ArrayLink) :
-    Bounded (Link.up_capacity Mem self) 2 := by
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem Link.up_capacity_configured_work (self : lm.State) :
+    Bounded (Link.up_capacity lm.mem self) 2 := by
   unfold Link.up_capacity
   bound_done
 
-theorem Link.queue_up_configured_work (self : ArrayLink) (item : OwedUp) (limit : Usize) :
-    Bounded (Link.queue_up Mem self item limit) 4 := by
+theorem Link.queue_up_configured_work (self : lm.State) (item : OwedUp) (limit : Usize) :
+    Bounded (Link.queue_up lm.mem self item limit) 5 := by
   unfold Link.queue_up
   have cap := Link.up_capacity_configured_work self
   bound_done
 
-theorem Link.owe_up_configured_work (self : ArrayLink) (item : OwedUp) :
-    Bounded (Link.owe_up Mem self item) 5 := by
+theorem Link.owe_up_configured_work (self : lm.State) (item : OwedUp) :
+    Bounded (Link.owe_up lm.mem self item) 6 := by
   unfold Link.owe_up
   have queue := Link.queue_up_configured_work self item self.upward_notices
   bound_done

@@ -3,13 +3,14 @@ import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Arp.Ring
+import LinkLayer.Lemmas.KeptPlaces
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Effect.OweUp
 import LinkLayer.Effect.Discovery.Apply6
 
-/-! # Neighbor Discovery core proofs for `Link<Arrays>`
+/-! # Neighbor Discovery core proofs for a host's link
 
 This file: `schedule_spec`, `owe_up_any_spec`, `owedArps_append`, `owedNds_append`, `ndNaRel_non_allNodes_src`, `perm_replace_mid`, `retarget_na_step`, `resolve_owed_na_loop_spec`, and more. -/
 
@@ -21,55 +22,57 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-! ## Part 2: Owed and owed-up queue helpers -/
 
-theorem schedule_spec (s : ArrayLink) (at' : U64) :
-    fictionet_layer_link.Link.schedule Mem s at' =
+theorem schedule_spec (s : lm.State) (at' : U64) :
+    fictionet_layer_link.Link.schedule lm.mem s at' =
       ok { s with due := if at' < s.due then at' else s.due } := by
   unfold fictionet_layer_link.Link.schedule
   split <;> rfl
 
-theorem note_ns_evicted_spec (s : ArrayLink) (row : nd.Neighbour6) :
-    discovery.Link.note_ns_evicted Mem s row =
+theorem note_ns_evicted_spec (s : lm.State) (row : nd.Neighbour6) :
+    discovery.Link.note_ns_evicted lm.mem s row =
       ok { s with nd := { s.nd with ns_unheld := noted s.nd.ns_unheld row } } := by
   unfold discovery.Link.note_ns_evicted
   rw [unheld_note_eq, Std.bind_ok]
 
 /-- `discovery.Link.forget6` notes when the neighbor of place `at'` was asked, and empties the place. -/
-theorem forget6_spec (s : ArrayLink) (at' : Usize) {row : nd.Neighbour6} (read : s.nd.cache.val[at'.val]? = some row) :
-    ∃ cache : Std.Array nd.Neighbour6 8#usize, cache.val = s.nd.cache.val.set at'.val nd.NO_NEIGHBOUR6 ∧
-      discovery.Link.forget6 Mem s at' =
+theorem forget6_spec (s : lm.State) (at' : Usize) {row : nd.Neighbour6} (read : s.nd.cache.val[at'.val]? = some row) :
+    ∃ cache : lm.Neighbours6, cache.val = s.nd.cache.val.set at'.val nd.NO_NEIGHBOUR6 ∧
+      discovery.Link.forget6 lm.mem s at' =
         ok { s with nd := { s.nd with ns_unheld := noted s.nd.ns_unheld row, cache } } := by
   obtain ⟨inside, value⟩ := List.getElem?_eq_some_iff.mp read
   obtain ⟨_, index, found⟩ := LinkStationSend.ok_of_spec
-    (Slice.index_usize_spec s.nd.cache.to_slice at' (by simpa [Slice.length, Array.val_to_slice] using inside))
+    (Slice.index_usize_spec s.nd.cache.to_slice at' (by simpa [Slice.length, cache_slice_val] using inside))
   obtain ⟨rows, update, written⟩ := LinkStationSend.ok_of_spec
-    (Slice.update_spec s.nd.cache.to_slice at' nd.NO_NEIGHBOUR6 (by simpa [Slice.length, Array.val_to_slice] using inside))
-  have set : rows.val = s.nd.cache.val.set at'.val nd.NO_NEIGHBOUR6 := by rw [written, slice_set_val, Array.val_to_slice]
-  refine ⟨arrayMutBack s.nd.cache rows, by rw [arrayMutBack_val _ _ (by simp [set]), set], ?_⟩
-  obtain rfl : row = _ := value.symm.trans (by simpa [Array.val_to_slice] using found.symm)
+    (Slice.update_spec s.nd.cache.to_slice at' nd.NO_NEIGHBOUR6 (by simpa [Slice.length, cache_slice_val] using inside))
+  have set : rows.val = s.nd.cache.val.set at'.val nd.NO_NEIGHBOUR6 := by rw [written, slice_set_val, cache_slice_val]
+  refine ⟨s.nd.cache.back rows, by rw [Neighbours6.back_val _ _ (by simp [set]), set], ?_⟩
+  obtain rfl : row = _ := value.symm.trans (by simpa [cache_slice_val] using found.symm)
   unfold discovery.Link.forget6
-  rw [mem_cache_ref, Std.bind_ok, index, Std.bind_ok, note_ns_evicted_spec, Std.bind_ok, mem_cache_mut, array_as_mut_eq,
+  rw [mem_cache_ref, Std.bind_ok, index, Std.bind_ok, note_ns_evicted_spec, Std.bind_ok, mem_cache_mut,
     Std.bind_ok, uncurry_apply_pair, update, Std.bind_ok]
 
 /-- A row of the cache says whether its lookup failed. -/
-theorem row_failed (s : ArrayLink) {at' : Usize} {row : nd.Neighbour6} (read : s.nd.cache.val[at'.val]? = some row) :
-    LinkEffect.RowFailed Mem s at' row.failed := by
+theorem row_failed (s : lm.State) {at' : Usize} {row : nd.Neighbour6} (read : s.nd.cache.val[at'.val]? = some row) :
+    LinkEffect.RowFailed lm.mem s at' row.failed := by
   obtain ⟨inside, value⟩ := List.getElem?_eq_some_iff.mp read
   obtain ⟨_, index, found⟩ := LinkStationSend.ok_of_spec
-    (Slice.index_usize_spec s.nd.cache.to_slice at' (by simpa [Slice.length, Array.val_to_slice] using inside))
-  obtain rfl : row = _ := value.symm.trans (by simpa [Array.val_to_slice] using found.symm)
+    (Slice.index_usize_spec s.nd.cache.to_slice at' (by simpa [Slice.length, cache_slice_val] using inside))
+  obtain rfl : row = _ := value.symm.trans (by simpa [cache_slice_val] using found.symm)
   exact ⟨_, _, mem_cache_ref _, index, rfl⟩
 
 /-- `apply6` with no entry to write and nothing to tell forgets the live row it finds. -/
-theorem apply6_forgets (s : ArrayLink) (now : U64) {address : U128} {place : Usize} {actions : nd.Actions}
-    {row : nd.Neighbour6} (found : nd.Nd.place Mem s.nd address = ok place)
+theorem apply6_forgets (s : lm.State) (now : U64) {address : U128} {place : Usize} {actions : nd.Actions}
+    {row : nd.Neighbour6} (found : nd.Nd.place lm.mem s.nd address = ok place)
     (read : s.nd.cache.val[place.val]? = some row) (live : row.failed = false)
     (keeps : actions.routers = .Keep) (quiet : actions.queued ≠ .Unreachable) :
-    discovery.Link.apply6 Mem s now address none actions .No = discovery.Link.forget6 Mem s place := by
-  have inside : place < 8#usize := by simpa using (List.getElem?_eq_some_iff.mp read).1
+    discovery.Link.apply6 lm.mem s now address none actions .No = discovery.Link.forget6 lm.mem s place := by
+  have inside : place < s.nd.cache.to_slice.len := by simpa using (List.getElem?_eq_some_iff.mp read).1
   obtain ⟨_, _, slice, index, failed⟩ := row_failed s read
-  change Array.Insts.CoreConvertAsRefSlice.as_ref s.nd.cache = _ at slice
+  change lm.neighbours6Ref.as_ref s.nd.cache = _ at slice
   unfold discovery.Link.apply6
   cases queued : actions.queued <;>
     simp only [keeps, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, found, cache_len_eq, inside, slice, index,
@@ -77,30 +80,31 @@ theorem apply6_forgets (s : ArrayLink) (now : U64) {address : U128} {place : Usi
   exact absurd queued quiet
 
 /-- The timer of a failed row forgets the row. -/
-theorem neighbour_timer_forgets (s : ArrayLink) (now : U64) {row : nd.Neighbour6} {place : Usize}
-    (found : nd.Nd.place Mem s.nd row.address = ok place) (inside : place.val < 8) (failed : row.failed = true) :
-    discovery.Link.neighbour_timer Mem s now row = discovery.Link.forget6 Mem s place := by
-  have inside : place < 8#usize := inside
+theorem neighbour_timer_forgets (s : lm.State) (now : U64) {row : nd.Neighbour6} {place : Usize}
+    (found : nd.Nd.place lm.mem s.nd row.address = ok place) (inside : place.val < s.nd.cache.val.length) (failed : row.failed = true) :
+    discovery.Link.neighbour_timer lm.mem s now row = discovery.Link.forget6 lm.mem s place := by
+  have inside : place < s.nd.cache.to_slice.len := by scalar_tac
   unfold discovery.Link.neighbour_timer
   simp only [failed, ↓reduceIte, found, Std.bind_ok, cache_len_eq, inside]
 
 export LinkLayerState (owe_up_spec)
 
 /-- What `owe_up_any_spec` gives about `b`, `s'`. -/
-structure OweUpAnySpecPost (s : ArrayLink) (item : OwedUp) (b : Bool) (s' : ArrayLink) : Prop where
-  run : fictionet_layer_link.Link.owe_up Mem s item = ok (b, s')
+structure OweUpAnySpecPost (s : lm.State) (item : OwedUp) (b : Bool) (s' : lm.State) : Prop where
+  run : fictionet_layer_link.Link.owe_up lm.mem s item = ok (b, s')
   start_eq : s'.owed_up_start = s.owed_up_start
-  len_le : s'.owed_up_len.val ≤ 32
+  len_le : s'.owed_up_len.val ≤ s'.owed_up.val.length
   owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
   frame : s' = { s with owed_up := s'.owed_up, owed_up_len := s'.owed_up_len }
-  ring : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
+  ring : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val s'.owed_up.val.length).map readOwedUp =
       _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
-        ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
+        ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val s.owed_up.val.length).map readOwedUp)
         [readOwedUp item]
+  places : tablePlaces s' = tablePlaces s
 
-theorem owe_up_any_spec (s : ArrayLink) (item : OwedUp)
-    (hs : s.owed_up_start.val < 32) (hlen : s.owed_up_len.val ≤ 32)
-    (hcap : s.upward_notices.val ≤ 32) :
+theorem owe_up_any_spec (s : lm.State) (item : OwedUp)
+    (hs : s.owed_up_start.val < s.owed_up.val.length) (hlen : s.owed_up_len.val ≤ s.owed_up.val.length)
+    (hcap : s.upward_notices.val ≤ s.owed_up.val.length) :
     ∃ b s', OweUpAnySpecPost s item b s' := by
   by_cases hlt : s.owed_up_len.val < s.upward_notices.val
   · obtain ⟨s', owe_up_post⟩ := owe_up_spec s item hs hcap hlt
@@ -109,14 +113,17 @@ theorem owe_up_any_spec (s : ArrayLink) (item : OwedUp)
     have hlen' := owe_up_post.len_eq
     have heq := owe_up_post.frame
     have hring := owe_up_post.ring
+    have places := owe_up_places howe
+    have rows := (tablePlaces_eq.mp places).2.2
     refine ⟨true, s', { run := howe,
                         start_eq := hst,
                         len_le := by omega,
                         owed_up_len_le := by omega,
                         frame := heq,
-                        ring := ?_ }⟩
+                        ring := ?_,
+                        places }⟩
     rw [hring, List.map_append, List.map_singleton]
-    have hrl : ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp).length =
+    have hrl : ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val s.owed_up.val.length).map readOwedUp).length =
         s.owed_up_len.val := by simp [ringElems]
     simp [_root_.Link.Calls.pushOwedUp, hrl, Nat.not_le.mpr hlt]
   · have hnot : ¬ (s.owed_up_len < s.upward_notices) := fun h => hlt (by scalar_tac)
@@ -125,10 +132,11 @@ theorem owe_up_any_spec (s : ArrayLink) (item : OwedUp)
                         len_le := hlen,
                         owed_up_len_le := le_refl _,
                         frame := rfl,
-                        ring := ?_ }⟩
-    · exact (LinkEffect.owe_up_effect Mem _ _ _ _).mpr (.full (Nat.le_of_not_lt hnot))
+                        ring := ?_,
+                        places := rfl }⟩
+    · exact (LinkEffect.owe_up_effect lm.mem _ _ _ _).mpr (.full (Nat.le_of_not_lt hnot))
     · have hrl :
-          ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp).length =
+          ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val s.owed_up.val.length).map readOwedUp).length =
             s.owed_up_len.val := by simp [ringElems]
       simp [_root_.Link.Calls.pushOwedUp, hrl, Nat.le_of_not_gt hlt]
 

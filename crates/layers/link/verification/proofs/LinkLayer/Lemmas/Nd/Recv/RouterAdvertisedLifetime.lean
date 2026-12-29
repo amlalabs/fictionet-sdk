@@ -16,16 +16,18 @@ set_option autoImplicit false
 
 namespace LinkLayerNdRecv
 
-theorem drop_router_congr (n1 n2 : ArrayNd) (router : U128) (hdeq : n1.dests = n2.dests)
-    {n1' : ArrayNd} (hok : nd.Nd.drop_router Mem n1 router = ok n1') :
-    nd.Nd.drop_router Mem n2 router = ok { n2 with dests := n1'.dests } ∧
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem drop_router_congr (n1 n2 : lm.NdState) (router : U128) (hdeq : n1.dests = n2.dests)
+    {n1' : lm.NdState} (hok : nd.Nd.drop_router lm.mem n1 router = ok n1') :
+    nd.Nd.drop_router lm.mem n2 router = ok { n2 with dests := n1'.dests } ∧
     n1' = { n1 with dests := n1'.dests } := by
-  refine ⟨(LinkEffect.drop_router_effect Mem _ _ _).mpr ?_, LinkEffect.drop_router_frame Mem hok⟩
-  cases (LinkEffect.drop_router_effect Mem _ _ _).mp hok with
+  refine ⟨(LinkEffect.drop_router_effect lm.mem _ _ _).mpr ?_, LinkEffect.drop_router_frame lm.mem hok⟩
+  cases (LinkEffect.drop_router_effect lm.mem _ _ _).mp hok with
   | none zero => rw [hdeq]; exact .none zero
   | cleared some read clear => exact .cleared some (hdeq ▸ read) clear
 
-def withAdvertisedValues (s : ArrayLink) (values : ArrayNd) : ArrayLink :=
+def withAdvertisedValues (s : lm.State) (values : lm.NdState) : lm.State :=
   { s with nd := { s.nd with
       base_reachable_ms := values.base_reachable_ms
       reachable_ms := values.reachable_ms
@@ -34,27 +36,27 @@ def withAdvertisedValues (s : ArrayLink) (values : ArrayNd) : ArrayLink :=
       link_mtu := values.link_mtu
       random := values.random } }
 
-theorem lifetime_before_notice (s : ArrayLink) (values : ArrayNd)
-    (now : U64) (router : U128) (seconds : U16) {out : ArrayLink}
-    (run : discovery.Link.router_lifetime Mem s now router seconds = ok out) :
-    ∃ (ready : ArrayLink) (changed : Bool) (deadline : Option U64),
+theorem lifetime_before_notice (s : lm.State) (values : lm.NdState)
+    (now : U64) (router : U128) (seconds : U16) {out : lm.State}
+    (run : discovery.Link.router_lifetime lm.mem s now router seconds = ok out) :
+    ∃ (ready : lm.State) (changed : Bool) (deadline : Option U64),
       (do
-        let reported ← if changed then discovery.Link.routers_changed Mem ready 1#u64 else ok ready
+        let reported ← if changed then discovery.Link.routers_changed lm.mem ready 1#u64 else ok ready
         match (generalizing := false) deadline with
         | none => ok reported
-        | some due => Link.schedule Mem reported due) = ok out ∧
-      discovery.Link.router_lifetime Mem (withAdvertisedValues s values) now router seconds = (do
+        | some due => Link.schedule lm.mem reported due) = ok out ∧
+      discovery.Link.router_lifetime lm.mem (withAdvertisedValues s values) now router seconds = (do
         let base := withAdvertisedValues ready values
-        let reported ← if changed then discovery.Link.routers_changed Mem base 1#u64 else ok base
+        let reported ← if changed then discovery.Link.routers_changed lm.mem base 1#u64 else ok base
         match (generalizing := false) deadline with
         | none => ok reported
-        | some due => Link.schedule Mem reported due) ∧
+        | some due => Link.schedule lm.mem reported due) ∧
       ready = { s with nd := { s.nd with routers := ready.nd.routers, dests := ready.nd.dests } } := by
   let configured := withAdvertisedValues s values
-  have place : ∀ x, discovery.Link.router_place Mem configured x = discovery.Link.router_place Mem s x := by
+  have place : ∀ x, discovery.Link.router_place lm.mem configured x = discovery.Link.router_place lm.mem s x := by
     intro x
     rfl
-  have victim : discovery.Link.router_victim Mem configured now = discovery.Link.router_victim Mem s now := by
+  have victim : discovery.Link.router_victim lm.mem configured now = discovery.Link.router_victim lm.mem s now := by
     unfold discovery.Link.router_victim
     rw [place]
     rfl
@@ -65,7 +67,7 @@ theorem lifetime_before_notice (s : ArrayLink) (values : ArrayNd)
   by_cases zero : seconds = 0#u16
   · simp only [zero, ↓reduceIte, routers_len_eq, Std.bind_ok] at run ⊢
     by_cases found : slot < 2#usize
-    · simp only [found, ↓reduceIte, array_as_mut_eq, bind_ok_pair] at run ⊢
+    · simp only [found, ↓reduceIte, link_places, bind_ok_pair] at run ⊢
       obtain ⟨updated, write, run⟩ := Library.bind_ok_inv run
       rw [show configured.nd.routers = s.nd.routers from rfl, write, Std.bind_ok]
       let removed := arrayMutBack s.nd.routers updated
@@ -102,14 +104,14 @@ theorem lifetime_before_notice (s : ArrayLink) (values : ArrayNd)
         refine ⟨s, false, none, ?_, ?_, rfl⟩
         · simpa only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok] using run
         · simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
-      · simp only [full, ↓reduceIte, array_as_ref_eq, Std.bind_ok] at run ⊢
+      · simp only [full, ↓reduceIte, link_places, Std.bind_ok] at run ⊢
         rw [show configured.nd.routers = s.nd.routers from rfl]
         obtain ⟨evicted, fetched, run⟩ := Library.bind_ok_inv run
         rw [fetched, Std.bind_ok]
         obtain ⟨nd', dropped, run⟩ := Library.bind_ok_inv run
         obtain ⟨configuredNd, droppedOther, sameOld, sameNew⟩ :
             ∃ configuredNd,
-              (if evicted.address != 0#u128 then nd.Nd.drop_router Mem configured.nd evicted.address
+              (if evicted.address != 0#u128 then nd.Nd.drop_router lm.mem configured.nd evicted.address
                 else ok configured.nd) = ok configuredNd ∧
               nd' = { s.nd with dests := nd'.dests } ∧
               configuredNd = { configured.nd with dests := nd'.dests } := by
@@ -121,7 +123,7 @@ theorem lifetime_before_notice (s : ArrayLink) (values : ArrayNd)
             refine ⟨configured.nd, ?_, rfl, rfl⟩
             rw [ite_eq_right (by assumption)]
         rw [droppedOther, Std.bind_ok]
-        simp only [array_as_mut_eq, bind_ok_pair] at run ⊢
+        simp only [uncurry_apply_pair] at run ⊢
         have sameRouters : configuredNd.routers = nd'.routers := by
           rw [sameOld, sameNew]
           rfl
@@ -136,7 +138,7 @@ theorem lifetime_before_notice (s : ArrayLink) (values : ArrayNd)
           rw [sameOld, sameNew]
           rfl
         · rw [sameOld]
-    · simp only [added, ↓reduceIte, array_as_mut_eq, bind_ok_pair] at run ⊢
+    · simp only [added, ↓reduceIte, link_places, bind_ok_pair] at run ⊢
       rw [show configured.nd.routers = s.nd.routers from rfl]
       obtain ⟨⟨old, put⟩, indexed, run⟩ := Library.bind_ok_inv run
       rw [indexed, Std.bind_ok, uncurry_apply_pair]
@@ -147,27 +149,27 @@ theorem lifetime_before_notice (s : ArrayLink) (values : ArrayNd)
       · simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
         rfl
 
-theorem router_lifetime_with_advertised_values (s : ArrayLink) (values : ArrayNd)
-    (now : U64) (router : U128) (seconds : U16) {original : ArrayLink}
-    (head : s.owed_up_start.val < 32) (length : s.owed_up_len.val ≤ 32)
-    (limit : s.upward_notices.val ≤ 32) (next : s.nd.router_next.val < 2)
-    (run : discovery.Link.router_lifetime Mem s now router seconds = ok original) :
-    ∃ out, discovery.Link.router_lifetime Mem (withAdvertisedValues s values) now router seconds = ok out ∧
+theorem router_lifetime_with_advertised_values (s : lm.State) (values : lm.NdState)
+    (now : U64) (router : U128) (seconds : U16) {original : lm.State}
+    (head : s.owed_up_start.val < s.owed_up.val.length) (length : s.owed_up_len.val ≤ s.owed_up.val.length)
+    (limit : s.upward_notices.val ≤ s.owed_up.val.length) (next : s.nd.router_next.val < 2)
+    (run : discovery.Link.router_lifetime lm.mem s now router seconds = ok original) :
+    ∃ out, discovery.Link.router_lifetime lm.mem (withAdvertisedValues s values) now router seconds = ok out ∧
       out = { withAdvertisedValues original values with owed_up := out.owed_up, owed_up_len := out.owed_up_len } ∧
       out.owed_up_len = original.owed_up_len ∧
-      (ringElems out.owed_up.val out.owed_up_start.val out.owed_up_len.val 32).map readOwedUp =
-        (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp ++
+      (ringElems out.owed_up.val out.owed_up_start.val out.owed_up_len.val out.owed_up.val.length).map readOwedUp =
+        (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val s.owed_up.val.length).map readOwedUp ++
           (if s.owed_up_len.val < original.owed_up_len.val then [.parameters (readParameters
             { link_mtu := values.link_mtu, cur_hop_limit := values.cur_hop_limit,
               router := selectedRouter original.nd })] else []) := by
   obtain ⟨ready, changed, deadline, originalRun, configuredRun, readyFrame⟩ :=
     lifetime_before_notice s values now router seconds run
-  let finish (x : ArrayLink) := { x with due := match (generalizing := false) deadline with
+  let finish (x : lm.State) := { x with due := match (generalizing := false) deadline with
     | none => x.due
     | some due => if due < x.due then due else x.due }
-  have finishes (x : ArrayLink) : (match (generalizing := false) deadline with
+  have finishes (x : lm.State) : (match (generalizing := false) deadline with
     | none => ok x
-    | some due => Link.schedule Mem x due) = ok (finish x) := by
+    | some due => Link.schedule lm.mem x due) = ok (finish x) := by
     cases deadline with
     | none => rfl
     | some due => exact schedule_spec x due
@@ -186,9 +188,9 @@ theorem router_lifetime_with_advertised_values (s : ArrayLink) (values : ArrayNd
       (by rw [readyFrame]; exact head) (by rw [readyFrame]; exact length) (by rw [readyFrame]; exact limit)
       (by rw [readyFrame]; exact next)
     obtain ⟨new, newPost⟩ := routers_changed_spec configured 1#u64
-      (by change ready.owed_up_start.val < 32; rw [readyFrame]; exact head)
-      (by change ready.owed_up_len.val ≤ 32; rw [readyFrame]; exact length)
-      (by change ready.upward_notices.val ≤ 32; rw [readyFrame]; exact limit)
+      (by change ready.owed_up_start.val < ready.owed_up.val.length; rw [readyFrame]; exact head)
+      (by change ready.owed_up_len.val ≤ ready.owed_up.val.length; rw [readyFrame]; exact length)
+      (by change ready.upward_notices.val ≤ ready.owed_up.val.length; rw [readyFrame]; exact limit)
       (by change ready.nd.router_next.val < 2; rw [readyFrame]; exact next)
     simp only [↓reduceIte, oldPost.run, Std.bind_ok, finishes, ok.injEq] at originalRun
     subst original
@@ -202,8 +204,8 @@ theorem router_lifetime_with_advertised_values (s : ArrayLink) (values : ArrayNd
     have modelOld := oldPost.ring
     have modelNew := newPost.ring
     rw [selection] at modelNew
-    let readBefore (x : ArrayLink) :=
-      (ringElems x.owed_up.val x.owed_up_start.val x.owed_up_len.val 32).map readOwedUp
+    let readBefore (x : lm.State) :=
+      (ringElems x.owed_up.val x.owed_up_start.val x.owed_up_len.val x.owed_up.val.length).map readOwedUp
     have hOld : readBefore old = _ := modelOld
     have hNew : readBefore new = _ := modelNew
     have sameLengths : new.owed_up_len = old.owed_up_len := by
@@ -222,7 +224,7 @@ theorem router_lifetime_with_advertised_values (s : ArrayLink) (values : ArrayNd
       · simp [configured, withAdvertisedValues, _root_.Link.Calls.pushOwedUp, ringElems, reports] at h1 h2
         omega
     refine ⟨finish new, ?_, ?_, sameLengths, ?_⟩
-    · have native : discovery.Link.routers_changed Mem (withAdvertisedValues ready values) 1#u64 = ok new :=
+    · have native : discovery.Link.routers_changed lm.mem (withAdvertisedValues ready values) 1#u64 = ok new :=
         newPost.run
       simpa only [↓reduceIte, native, Std.bind_ok, finishes] using configuredRun
     · have frameNew := newPost.frame

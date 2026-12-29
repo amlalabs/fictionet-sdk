@@ -15,19 +15,21 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The IPv4 addresses the link holds. -/
-def givenOwn4 (s : ArrayLink) : List U32 := s.addresses.val.take s.addresses_len.val
+def givenOwn4 (s : lm.State) : List U32 := s.addresses.val.take s.addresses_len.val
 
 /-- The directed broadcasts the link holds. -/
-def givenBroadcasts (s : ArrayLink) : List U32 := s.ipv4_broadcasts.val.take s.broadcasts_len.val
+def givenBroadcasts (s : lm.State) : List U32 := s.ipv4_broadcasts.val.take s.broadcasts_len.val
 
 /-- The two links hold the same directed broadcasts, in the same order, and the same IPv4 and IPv6 addresses. -/
-structure SameGiven (s s' : ArrayLink) : Prop where
+structure SameGiven (s s' : lm.State) : Prop where
   addrs4 : (givenOwn4 s').Perm (givenOwn4 s)
   broadcasts : givenBroadcasts s' = givenBroadcasts s
   addrs6 : ∀ a : U128, a ∈ (givenOwn s').map (·.address) ↔ a ∈ (givenOwn s).map (·.address)
 
-variable {c₀ : _root_.Link.Calls.Config} {s s' : ArrayLink} {t t' : U64} {l more : List LinkConfigEv}
+variable {c₀ : _root_.Link.Calls.Config} {s s' : lm.State} {t t' : U64} {l more : List LinkConfigEv}
   {h h' : LinkCrossed} {cs cs' : LinkConfigState}
 
 /-- What events that are no setting leave of the rules' state. -/
@@ -93,7 +95,7 @@ private theorem none_named (off : c₀.deviceMtu < 1280)
     | directLearn4 _ _ _ => rw [step.2]; exact ⟨still, none_⟩
 
 /-- What the rules' state `cs` says of the addresses the link `s` holds. -/
-private structure Reads (s : ArrayLink) (cs : LinkConfigState) : Prop where
+private structure Reads (s : lm.State) (cs : LinkConfigState) : Prop where
   addrs4 : cs.state.addrs4.Perm ((givenOwn4 s).map fun a => (0x0800, bytes4 a))
   broadcasts : cs.broadcasts = (givenBroadcasts s).map bytes4
   untimed : Untimed cs.state.nd

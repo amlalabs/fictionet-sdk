@@ -1,3 +1,4 @@
+import RfcFormLinkCalls.Memory
 import LinkWork.Loops.TimerWork
 import LinkWork.SearchCalls
 import LinkWork.ReportQuery
@@ -13,14 +14,16 @@ set_option autoImplicit false
 
 namespace fictionet_layer_link.Counted
 
-theorem nd.Nd.assigned_source_configured_work (self : ArrayNd) :
-    Bounded (nd.Nd.assigned_source Mem self) (1 + (nd.Nd.owned.cost + 4)) := by
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem nd.Nd.assigned_source_configured_work (self : lm.NdState) :
+    Bounded (nd.Nd.assigned_source lm.mem self) (1 + (nd.Nd.owned.cost + 4)) := by
   apply nd.Nd.assigned_source.work (N := 4)
   exact owned_success_len_le self
 
-theorem discovery.Link.forget6_configured_work (self : ArrayLink) (at_ : Usize) :
-    Bounded (discovery.Link.forget6 Mem self at_) (3 + noteWork) := by
-  have noteCost := discovery.Link.note_ns_evicted_work Mem
+theorem discovery.Link.forget6_configured_work (self : lm.State) (at_ : Usize) :
+    Bounded (discovery.Link.forget6 lm.mem self at_) (3 + noteWork) := by
+  have noteCost := discovery.Link.note_ns_evicted_work lm.mem
   unfold discovery.Link.forget6
   bound_done
 
@@ -28,11 +31,11 @@ noncomputable def discovery.Link.configured_unsendable6_cost : Nat :=
   15 + 2 * nd.Nd.owned.cost + discovery.Link.ns_ready.cost +
     discovery.Link.give_up_place.cost + noteWork
 
-theorem discovery.Link.unsendable6_configured_work (self : ArrayLink) (now : U64) (place : Usize) :
-    Bounded (discovery.Link.unsendable6 Mem self now place) discovery.Link.configured_unsendable6_cost := by
+theorem discovery.Link.unsendable6_configured_work (self : lm.State) (now : U64) (place : Usize) :
+    Bounded (discovery.Link.unsendable6 lm.mem self now place) discovery.Link.configured_unsendable6_cost := by
   have src := nd.Nd.assigned_source_configured_work self.nd
-  have tent := nd.Nd.has_tentative.work (N := 4) Mem self.nd (owned_success_len_le self.nd)
-  have forget := discovery.Link.forget6_configured_work
+  have tent := nd.Nd.has_tentative.work (N := 4) lm.mem self.nd (owned_success_len_le self.nd)
+  have forget := discovery.Link.forget6_configured_work (lm := lm)
   unfold discovery.Link.unsendable6 discovery.Link.configured_unsendable6_cost
   rw [show 15 + 2 * nd.Nd.owned.cost + discovery.Link.ns_ready.cost +
       discovery.Link.give_up_place.cost + noteWork =
@@ -53,34 +56,34 @@ theorem discovery.Link.unsendable6_configured_work (self : ArrayLink) (now : U64
     intro b1
     bound_done_split
 
-theorem discovery.Link.neighbour_timer_work (self : ArrayLink) (now : U64)
-    (entry : nd.Neighbour6) (A : Nat)
-    (applyCost : ∀ self address after actions, Bounded
-      (discovery.Link.apply6 Mem self now address after actions discovery.Confirmed.No) A)
-    (forgets : 15 + noteWork ≤ A) :
-    Bounded (discovery.Link.neighbour_timer Mem self now entry)
+theorem discovery.Link.neighbour_timer_work (self : lm.State) (now : U64)
+    (entry : nd.Neighbour6) (P A : Nat) (places : self.nd.cache.val.length = P)
+    (applyCost : ∀ (self : lm.State) address after actions, self.nd.cache.val.length = P → Bounded
+      (discovery.Link.apply6 lm.mem self now address after actions discovery.Confirmed.No) A)
+    (forgets : 7 + P + noteWork ≤ A) :
+    Bounded (discovery.Link.neighbour_timer lm.mem self now entry)
       (1 + (elapsed.cost + nd.nud_step.cost + A)) := by
-  have cacheLength := cache_capacity
-  have placeCost := nd.Nd.place_configured_work
-  have lenCost := nd.Nd.cache_len_configured_work
-  have forgetCost := discovery.Link.forget6_configured_work
+  have cacheLength := cache_capacity self.nd
+  rw [places] at cacheLength
+  have lenCost := nd.Nd.cache_len_configured_work (lm := lm)
+  have forgetCost := discovery.Link.forget6_configured_work (lm := lm)
   unfold discovery.Link.neighbour_timer
   bound_walk
   bound_prep
   all_goals omega
 
 theorem discovery.Link.timers_loop1_configured_source_work
-    (self : ArrayLink) (now : U64) (at_ : Usize) (A : Nat)
-    (applyCost : ∀ self address after actions, Bounded
-      (discovery.Link.apply6 Mem self now address after actions discovery.Confirmed.No) A)
-    (forgets : 15 + noteWork ≤ A) :
-    Bounded (discovery.Link.timers_loop1 Mem self now at_)
-      (2 + (8 - at_.val) *
+    (self : lm.State) (now : U64) (at_ : Usize) (P A : Nat) (places : self.nd.cache.val.length = P)
+    (applyCost : ∀ (self : lm.State) address after actions, self.nd.cache.val.length = P → Bounded
+      (discovery.Link.apply6 lm.mem self now address after actions discovery.Confirmed.No) A)
+    (forgets : 7 + P + noteWork ≤ A) :
+    Bounded (discovery.Link.timers_loop1 lm.mem self now at_)
+      (2 + (P - at_.val) *
         (4 + (1 + (elapsed.cost + nd.nud_step.cost + A)) +
           discovery.Link.configured_unsendable6_cost)) := by
-  apply discovery.Link.timers_loop1_work self now at_ _ _
-  · intro next entry
-    exact discovery.Link.neighbour_timer_work next now entry A applyCost forgets
+  apply discovery.Link.timers_loop1_work self now at_ P _ _ places
+  · intro next entry places
+    exact discovery.Link.neighbour_timer_work next now entry P A places applyCost forgets
   · intro next place
     exact discovery.Link.unsendable6_configured_work next now place
 

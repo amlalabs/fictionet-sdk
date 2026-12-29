@@ -9,6 +9,8 @@ open fictionet_layer_link LinkMarkFree LinkLayerState
 set_option autoImplicit false
 
 namespace LinkReceiveLimit
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 /-- `Link.Insts.Fictionet_coreLayerHoldsTuple.release` with the receive limit zero in what it returns. -/
 def releaseN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) (refused : Option Unit) : Result (Link M A N O N6 R6 D6 Ow OU) :=
   Link.Insts.Fictionet_coreLayerHoldsTuple.release mem self now refused >>= fun r => ok (withLimit 0#usize r)
@@ -25,11 +27,11 @@ theorem release_kept {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N 
     (by intros; rfl) (by intros; rfl) (by rintro ⟨⟩ limit; exact release_limit ..)
 
 /-- `release` on the comparison Link leaves the same Link. -/
-theorem unboundedReceive_release {before after : ArrayLink} {now : U64} {refused : Option Unit}
-    (run : Link.Insts.Fictionet_coreLayerHoldsTuple.release Mem before now refused = ok after) :
-    Link.Insts.Fictionet_coreLayerHoldsTuple.release Mem (unboundedReceive before) now refused =
+theorem unboundedReceive_release {before after : lm.State} {now : U64} {refused : Option Unit}
+    (run : Link.Insts.Fictionet_coreLayerHoldsTuple.release lm.mem before now refused = ok after) :
+    Link.Insts.Fictionet_coreLayerHoldsTuple.release lm.mem (unboundedReceive before) now refused =
       ok (unboundedReceive after) ∧ after.receive_limit = before.receive_limit := by
-  obtain ⟨same, kept⟩ := release_kept Mem now refused run
+  obtain ⟨same, kept⟩ := release_kept lm.mem now refused run
   exact ⟨same core.num.Usize.MAX, (congrArg (fun p => p.receive_limit) kept).symm⟩
 
 end LinkReceiveLimit

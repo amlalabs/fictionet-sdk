@@ -21,8 +21,10 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The relation of the same Link at a later clock, for the whole range of the facade's clock. -/
-theorem DisabledV6EthConfigRel.tick_to {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem DisabledV6EthConfigRel.tick_to {c₀ : _root_.Link.Calls.Config} {s : lm.State}
     {later : U64} {l : List LinkConfigEv} {h : LinkCrossed} (rel : DisabledV6EthConfigRel c₀ s l h)
     (le : s.now.val ≤ later.val) (cap : later.val < U64.max) :
     ∃ ticks : List _root_.Link.Calls.Ev, (OnlyTime later.val ticks ∧ .tick later.val ∈ ticks) ∧
@@ -43,13 +45,13 @@ theorem DisabledV6EthConfigRel.tick_to {c₀ : _root_.Link.Calls.Config} {s : Ar
   rw [List.append_nil] at after
   exact ⟨ticks, just, _, after⟩
 
-theorem DisabledV6EthConfigRel.now_lt_max {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {l : List LinkConfigEv}
+theorem DisabledV6EthConfigRel.now_lt_max {c₀ : _root_.Link.Calls.Config} {s : lm.State} {l : List LinkConfigEv}
     {h : LinkCrossed} (rel : DisabledV6EthConfigRel c₀ s l h) : s.now.val < U64.max := by
   obtain ⟨_, body⟩ := rel
   exact body.inv.now_lt_max
 
 /-- A later time is a step of the link's log, by events of its own form. -/
-theorem DisabledV6EthConfigRel.clock_step_normal {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem DisabledV6EthConfigRel.clock_step_normal {c₀ : _root_.Link.Calls.Config} {s : lm.State}
     {l : List LinkConfigEv} {h : LinkCrossed} (rel : DisabledV6EthConfigRel c₀ s l h) (now : U64) :
     ∃ es, DisabledV6EthConfigRel c₀ (advancedLink s now) (l ++ es) h ∧ ∀ e ∈ es, ∃ ev, e = LinkConfigEv.normal ev := by
   have below := rel.now_lt_max
@@ -58,14 +60,14 @@ theorem DisabledV6EthConfigRel.clock_step_normal {c₀ : _root_.Link.Calls.Confi
   exact ⟨_, after, linkEvents_map_normal _⟩
 
 /-- The Link at its own clock, and the relation of the same Link at `targetClock`. -/
-structure DisabledV6EthClockRel (c₀ : _root_.Link.Calls.Config) (s : ArrayLink) (targetClock : U64)
+structure DisabledV6EthClockRel (c₀ : _root_.Link.Calls.Config) (s : lm.State) (targetClock : U64)
     (l : List LinkConfigEv) (h : LinkCrossed) : Prop where
   clock_le : s.now.val ≤ targetClock.val
   at_target : DisabledV6EthConfigRel c₀ { s with now := targetClock } l h
 
 namespace DisabledV6EthClockRel
 
-variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {t : U64} {l : List LinkConfigEv}
+variable {c₀ : _root_.Link.Calls.Config} {s : lm.State} {t : U64} {l : List LinkConfigEv}
   {h : LinkCrossed}
 
 theorem of_configRel (rel : DisabledV6EthConfigRel c₀ s l h) : DisabledV6EthClockRel c₀ s s.now l h :=
@@ -73,7 +75,7 @@ theorem of_configRel (rel : DisabledV6EthConfigRel c₀ s l h) : DisabledV6EthCl
 
 theorem to_configRel (rel : DisabledV6EthClockRel c₀ s t l h) (same : s.now = t) :
     DisabledV6EthConfigRel c₀ s l h := by
-  have whole : ({ s with now := t } : ArrayLink) = s := by rw [← same]
+  have whole : ({ s with now := t } : lm.State) = s := by rw [← same]
   exact whole ▸ rel.at_target
 
 private theorem small (rel : DisabledV6EthClockRel c₀ s t l h) :
@@ -85,33 +87,33 @@ private theorem small (rel : DisabledV6EthClockRel c₀ s t l h) :
 
 theorem address4_step (rel : DisabledV6EthClockRel c₀ s t l h)
     (request : fictionet_interface_packets.Address4Request) :
-    ∃ next, Link.address4 Mem s request = ok next ∧
+    ∃ next, Link.address4 lm.mem s request = ok next ∧
       DisabledV6EthClockRel c₀ next t (l ++ [.directAddress4 (readAddress4Request request)]) h ∧
       next.now = s.now := by
   obtain ⟨next, native, after⟩ := rel.at_target.address4_step_at (clock := s.now) request
-  have native : Link.address4 Mem s request = ok next := native
+  have native : Link.address4 lm.mem s request = ok next := native
   have clock := (link_address4_native_frame native).2.1
   exact ⟨next, native, ⟨by rw [clock]; exact rel.clock_le, after⟩, clock⟩
 
 theorem set_ipv4_broadcasts_step (rel : DisabledV6EthClockRel c₀ s t l h) (addresses : Slice U32) :
-    ∃ next, Link.set_ipv4_broadcasts Mem s addresses = ok next ∧
+    ∃ next, Link.set_ipv4_broadcasts lm.mem s addresses = ok next ∧
       DisabledV6EthClockRel c₀ next t (l ++ [.directSetIpv4Broadcasts
         ((addresses.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h ∧ next.now = s.now := by
   obtain ⟨next, native, after⟩ :=
     rel.at_target.set_ipv4_broadcasts_step_at (clock := s.now) rel.clock_le addresses
-  have native : Link.set_ipv4_broadcasts Mem s addresses = ok next := native
+  have native : Link.set_ipv4_broadcasts lm.mem s addresses = ok next := native
   have clock := (link_set_ipv4_broadcasts_keeps_parts native).2.1
   exact ⟨next, native, ⟨by rw [clock]; exact rel.clock_le, after⟩, clock⟩
 
 /-- A request for an IPv6 address leaves the Link as it was, at any clock. -/
 theorem request6_run (rel : DisabledV6EthClockRel c₀ s t l h) (now : U64)
-    (request : fictionet_interface_packets.AddressRequest) : discovery.Link.request Mem s now request = ok s := by
+    (request : fictionet_interface_packets.AddressRequest) : discovery.Link.request lm.mem s now request = ok s := by
   obtain ⟨own, start, len⟩ := rel.small
   obtain ⟨next, run, same⟩ :=
     (link_request6_with_now s t now request _ own start len).mp (rel.at_target.request6_step now request).1
   have clock : next.now = s.now := (request6_keeps run).1.2.1
   have back : { next with now := s.now } = s :=
-    (congrArg (fun x : ArrayLink => { x with now := s.now }) same).symm
+    (congrArg (fun x : lm.State => { x with now := s.now }) same).symm
   rw [← clock] at back
   rw [run]
   exact congrArg ok back

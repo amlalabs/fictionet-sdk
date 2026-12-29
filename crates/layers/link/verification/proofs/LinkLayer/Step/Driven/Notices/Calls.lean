@@ -14,19 +14,21 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- What the count needs holds, and at most `n` notices are left at `now`. -/
-structure Counted (now : U64) (n : Nat) (s : ArrayLink) : Prop where
+structure Counted (now : U64) (n : Nat) (s : lm.State) : Prop where
   cache : CacheCounted s
   left : pullsLeft now s ≤ n
 
 /-- A change to parts the count does not read, whatever the clock. -/
-theorem Counted.unread {now : U64} {n : Nat} {a b : ArrayLink} (old : Counted now n a)
+theorem Counted.unread {now : U64} {n : Nat} {a b : lm.State} (old : Counted now n a)
     (kept : LinkRecord.Keeps uncounted a b) (advanced : LinkRecord.Keeps uncounted (advancedLink a now) (advancedLink b now))
     (ready : LinkReady b) : Counted now n b where
   cache := (CountKept.unread kept fun _ => ready).counted old.cache
   left := (noticesDue_unread advanced).trans_le old.left
 
-theorem send_count_kept {a b : ArrayLink} (step : SendStep a b) : CountKept a b := by
+theorem send_count_kept {a b : lm.State} (step : SendStep a b) : CountKept a b := by
   cases step with
   | quiet step =>
     cases step with
@@ -43,7 +45,7 @@ theorem send_count_kept {a b : ArrayLink} (step : SendStep a b) : CountKept a b 
   | writeRequest run => exact write_request_kept run
   | failDueArp clock _ run => exact fail_due_arp_kept clock run
 
-theorem countKeeper (now : U64) (n : Nat) : SendKeeper now (Counted now n) where
+theorem countKeeper (now : U64) (n : Nat) : SendKeeper (lm := lm) now (Counted now n) where
   advance {s} old := ⟨old.cache.carry (old.cache.ready.unread rfl) old.cache.next rfl rfl old.cache.ownNonzero, by
     unfold pullsLeft; rw [advancedLink_at (advancedLink_reaches s now)]; exact old.left⟩
   dfs old run := by

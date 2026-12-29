@@ -16,6 +16,8 @@ set_option autoImplicit false
 
 namespace LinkReceiveLimit
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- What crossed the link. -/
 local notation "Crossing" => List (Ev (fictionet_interface_frames.Wire (Slice U8))
   (fictionet_interface_packets.ToIp (Slice U8)) (fictionet_interface_packets.Frame U32)
@@ -26,16 +28,16 @@ local notation "Crossing" => List (Ev (fictionet_interface_frames.Wire (Slice U8
 variable {E B U W D : Type} {r : Rfc E B U W D}
 
 /-- `Rel`, of a link whose receive limit is `limit`. -/
-abbrev AtLimit (limit : Usize) (Rel : ArrayLink → List E → Crossing → Prop) : ArrayLink → List E → Crossing → Prop :=
+abbrev AtLimit (limit : Usize) (Rel : lm.State → List E → Crossing → Prop) : lm.State → List E → Crossing → Prop :=
   fun s l h => Rel s l h ∧ s.receive_limit = limit
 
 /-- `Rel`, of a link that takes a frame of any length, as a new one does. -/
-abbrev Unlimited (Rel : ArrayLink → List E → Crossing → Prop) : ArrayLink → List E → Crossing → Prop :=
+abbrev Unlimited (Rel : lm.State → List E → Crossing → Prop) : lm.State → List E → Crossing → Prop :=
   AtLimit core.num.Usize.MAX Rel
 
 /-- Every call keeps the limit. -/
-theorem limit_keeps (R : ArrayLink → Prop) (limit : Usize) :
-    Keeps linkTakes linkApi R (fun s => s.receive_limit = limit) where
+theorem limit_keeps (R : lm.State → Prop) (limit : Usize) :
+    Keeps lm.takes linkApi R (fun s => s.receive_limit = limit) where
   arrive _ at_ ran := (arrive_keeps ran).trans at_
   refused _ at_ ran := (refused_keeps ran).trans at_
   call _ at_ ran := (call_keeps ran).trans at_
@@ -50,7 +52,7 @@ theorem limit_keeps (R : ArrayLink → Prop) (limit : Usize) :
   unblocked _ at_ ran := (unblocked_keeps ran).trans at_
   release at_ ran := Library.ok_inj ran ▸ at_
 
-variable {Rel : ArrayLink → List E → Crossing → Prop} {bound : Nat}
+variable {Rel : lm.State → List E → Crossing → Prop} {bound : Nat}
   {rd : Reading B U W D (Took (fictionet_interface_frames.Wire (Slice U8)) fictionet_interface_datagrams.SendRefusal)
     (Told (fictionet_interface_packets.ToIp (Slice U8)) fictionet_interface_packets.LinkAnswer
       fictionet_interface_datagrams.SendRefusal)
@@ -63,24 +65,24 @@ variable {Rel : ArrayLink → List E → Crossing → Prop} {bound : Nat}
 /-- The rules met at `limit`: from the arrival of a frame that fits the link's own limit, and from every other
 clause. `others` is asked for no arrival at all, so it is `MeetsRfc` without its clause `arrive`. -/
 theorem meets_at_limit
-    (others : MeetsRfc linkTakes linkApi r rd bound (fun _ _ => True) (fun _ _ => True) Rel sized sizedDown
+    (others : MeetsRfc lm.takes linkApi r rd bound (fun _ _ => True) (fun _ _ => True) Rel sized sizedDown
       (arrivalEvidence := some fun _ => False))
     (arrive : ∀ {s l h} (now : U64) (b : fictionet_interface_frames.Wire (Slice U8)), Rel s l h →
       b.bytes.length ≤ s.receive_limit.val →
-      ∃ a s', linkTakes.arrive s now b = ok (a, s') ∧ Hands (fun _ _ => True) b a ∧
+      ∃ a s', lm.takes.arrive s now b = ok (a, s') ∧ Hands (fun _ _ => True) b a ∧
         ((∃ es, (a ≠ .Held → Rel s' (l ++ es) (h ++ .below b :: answer a)) ∧
           r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
-          (a = .Held → HeldThen linkTakes r (fun _ _ => True) Rel s' (l ++ es) (h ++ [.below b]) now) ∧
-          ∀ x, a = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
+          (a = .Held → HeldThen lm.takes r (fun _ _ => True) Rel s' (l ++ es) (h ++ [.below b]) now) ∧
+          ∀ x, a = .Up x → ∀ why, True → ∃ s'' es', lm.takes.refused s' now why = ok s'' ∧
             Rel s'' (l ++ es ++ es') (h ++ .below b :: answer a ++ [.above (.refusal why)]) ∧
             r.At (r.clock (l ++ es) now) es' ∧
             OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
-         (a = .Done ∧ (OwesPrepare linkTakes s now ∨ HeldBack linkTakes s now) ∧
+         (a = .Done ∧ (OwesPrepare lm.takes s now ∨ HeldBack lm.takes s now) ∧
           r.controlOnly l (rd.below (downs h) (.record b)) ∧
           ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
           r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))))
     (limit : Usize) :
-    MeetsRfc linkTakes linkApi r rd bound (fun _ _ => True) (fun _ _ => True) (AtLimit limit Rel) sized sizedDown
+    MeetsRfc lm.takes linkApi r rd bound (fun _ _ => True) (fun _ _ => True) (AtLimit limit Rel) sized sizedDown
       (arrivalEvidence := some fun b => b.bytes.length ≤ limit.val) :=
   have keep := limit_keeps (fun s => ∃ l h, Rel s l h) limit
   have rest := others.restrict keep
@@ -107,9 +109,9 @@ theorem meets_at_limit
 
 /-- With no limit every frame fits. -/
 theorem meets_unlimited
-    (meets : ∀ limit, MeetsRfc linkTakes linkApi r rd bound (fun _ _ => True) (fun _ _ => True)
+    (meets : ∀ limit, MeetsRfc lm.takes linkApi r rd bound (fun _ _ => True) (fun _ _ => True)
       (AtLimit limit Rel) sized sizedDown (arrivalEvidence := some fun b => b.bytes.length ≤ limit.val)) :
-    MeetsRfc linkTakes linkApi r rd bound (fun _ _ => True) (fun _ _ => True) (Unlimited Rel) sized sizedDown :=
+    MeetsRfc lm.takes linkApi r rd bound (fun _ _ => True) (fun _ _ => True) (Unlimited Rel) sized sizedDown :=
   { meets core.num.Usize.MAX with
     arrive := fun now b rel => (meets core.num.Usize.MAX).arrive now b rel
       (Nat.not_lt.mp (LinkEffect.slice_len_not_gt_max b.bytes)) }

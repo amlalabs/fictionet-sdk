@@ -19,10 +19,12 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- **The timers lower or keep the core and put the ND flag down.** -/
-theorem timers_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q : _root_.Link.Calls.State}
+theorem timers_rank {c : _root_.Link.Calls.Config} {s s' : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q)
-    (htm : discovery.Link.timers Mem s s.now = ok s') :
+    (htm : discovery.Link.timers lm.mem s s.now = ok s') :
     coreWakeRank s' ≤ coreWakeRank s ∧ arpAsksLeft s' = arpAsksLeft s ∧
       arpFlag s' = arpFlag s ∧ dueFlag s' = 0 ∧ nhRank s' ≤ nhRank s := by
   have post := timers_rank_post inv htm
@@ -34,8 +36,8 @@ theorem timers_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q : _root
 
 /-- **The prune lowers or keeps the rank**: the core, and the ND flag when
 it runs the timers. -/
-theorem prune_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) (hpr : discovery.Link.prune_owed Mem s s.now = ok s') :
+theorem prune_rank {c : _root_.Link.Calls.Config} {s s' : lm.State} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (hpr : discovery.Link.prune_owed lm.mem s s.now = ok s') :
     coreWakeRank s' ≤ coreWakeRank s ∧ arpAsksLeft s' = arpAsksLeft s ∧
       arpFlag s' = arpFlag s ∧ dueFlag s' ≤ dueFlag s ∧
       (s.due.val ≤ s.now.val → dueFlag s' = 0) ∧ nhRank s' ≤ nhRank s := by

@@ -14,7 +14,9 @@ set_option autoImplicit false
 
 namespace LinkLayerState
 
-theorem QuietNext.of_runs {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem QuietNext.of_runs {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q q' : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev}
     {l : List _root_.Link.Calls.Ev}
     (hrun : Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)

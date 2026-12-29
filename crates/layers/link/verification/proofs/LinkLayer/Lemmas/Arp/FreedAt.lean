@@ -3,7 +3,7 @@ import LinkLayer.Lemmas.Arp.NextArp
 
 /-! # `Link::freed_at` and `Link::ask_at`: when the first place of the ARP table comes free
 
-`freed_at_spec`: the scan answers the first of the times at which a row gives its place (`arpFreeAt`). `ask_at_spec`: a time asked for lowers the ARP timer to it, short of the never-deadline. -/
+`freed_at_spec`: the scan answers the first of the times at which a row gives its place (`arpFreeAt`), and the last number of the clock for a table with no rows. `ask_at_spec`: a time asked for lowers the ARP timer to it, short of the never-deadline. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -13,6 +13,8 @@ open LinkLayerState
 set_option autoImplicit false
 
 namespace LinkLayerArp
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 /-- When the native scan finds this ARP place free for a lookup of this
 host's: an unresolved place once its remaining requests have gone, a second
@@ -55,15 +57,15 @@ private theorem failsAt_val (n : Neighbour) (spent : U64) :
 
 /-- Each place has its step of `freed_at`'s fold: to the earlier of the
 value and the time the place frees (`arpFreeAt`). -/
-private theorem freed_step (s : ArrayLink) (at' : Usize) (hlt : at'.val < 8) (earliest : U64) :
-    ∃ earliest', FreedAtStep Mem s s.neighbours.to_slice at' earliest earliest' ∧
+private theorem freed_step (s : lm.State) (at' : Usize) (hlt : at'.val < s.neighbours.val.length) (earliest : U64) :
+    ∃ earliest', FreedAtStep lm.mem s s.neighbours.to_slice at' earliest earliest' ∧
       ∀ n, s.neighbours.val[at'.val]? = some n →
         earliest'.val = min (arpFreeAt n) earliest.val := by
-  have hat8 : at'.val < s.neighbours.val.length := by rw [nb_len_8]; exact hlt
+  have hat8 : at'.val < s.neighbours.val.length := hlt
   obtain ⟨n, read, hnv⟩ := LinkStationSend.ok_of_spec
-    (Slice.index_usize_spec s.neighbours.to_slice at' (by simp [Slice.length, Array.val_to_slice]; exact hlt))
+    (Slice.index_usize_spec s.neighbours.to_slice at' (by simp [Slice.length, nb_slice_val]; exact hlt))
   have hget : s.neighbours.val[at'.val]? = some n := by
-    rw [List.getElem?_eq_getElem hat8]; simp only [Array.val_to_slice] at hnv; rw [hnv]
+    rw [List.getElem?_eq_getElem hat8]; simp only [nb_slice_val] at hnv; rw [hnv]
   cases kept : isPending n.kept with
   | false =>
     refine ⟨_, .settled read kept, fun n' hn' => ?_⟩
@@ -99,16 +101,16 @@ private theorem freed_step (s : ArrayLink) (at' : Usize) (hlt : at'.val < 8) (ea
 
 /-- `freed_at`'s fold from place `i`: it runs, and answers the least of the
 value and the times the places from `i` free. -/
-private theorem freed_fold (s : ArrayLink) :
-    ∀ (k : Nat) (i : Usize) (earliest : U64), 8 - i.val = k → i.val ≤ 8 →
-      ∃ r, Loop.LoopFold (Slice.len s.neighbours.to_slice) (FreedAtStep Mem s s.neighbours.to_slice)
+private theorem freed_fold (s : lm.State) :
+    ∀ (k : Nat) (i : Usize) (earliest : U64), s.neighbours.val.length - i.val = k → i.val ≤ s.neighbours.val.length →
+      ∃ r, Loop.LoopFold (Slice.len s.neighbours.to_slice) (FreedAtStep lm.mem s s.neighbours.to_slice)
           i earliest r ∧
         r.val ≤ earliest.val ∧
-        (∀ j, i.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n → r.val ≤ arpFreeAt n) ∧
+        (∀ j, i.val ≤ j → j < s.neighbours.val.length → ∀ n, s.neighbours.val[j]? = some n → r.val ≤ arpFreeAt n) ∧
         (r.val = earliest.val ∨
-          ∃ j, i.val ≤ j ∧ j < 8 ∧ ∃ n, s.neighbours.val[j]? = some n ∧ r.val = arpFreeAt n) := by
-  have hlen8 : (Slice.len s.neighbours.to_slice).val = 8 := by
-    simp [Slice.len, Array.val_to_slice, s.neighbours.property]
+          ∃ j, i.val ≤ j ∧ j < s.neighbours.val.length ∧ ∃ n, s.neighbours.val[j]? = some n ∧ r.val = arpFreeAt n) := by
+  have hlen8 : (Slice.len s.neighbours.to_slice).val = s.neighbours.val.length := by
+    simp [Slice.len, nb_slice_val]
   intro k
   induction k with
   | zero =>
@@ -116,11 +118,11 @@ private theorem freed_fold (s : ArrayLink) :
     refine ⟨earliest, .done (by omega), le_refl _, fun j h1 h2 => by omega, Or.inl rfl⟩
   | succ k ih =>
     intro i earliest hk hle
-    have hlt : i.val < 8 := by omega
+    have hlt : i.val < s.neighbours.val.length := by omega
     obtain ⟨i1, inc, i1v⟩ := Loop.loopIndex_next i (Slice.len s.neighbours.to_slice) (by omega)
     obtain ⟨e1, step, e1v⟩ := freed_step s i hlt earliest
     obtain ⟨r, fold, rle, rall, rwit⟩ := ih i1 e1 (by omega) (by omega)
-    have hat8 : i.val < s.neighbours.val.length := by rw [nb_len_8]; exact hlt
+    have hat8 : i.val < s.neighbours.val.length := hlt
     have hget : s.neighbours.val[i.val]? = some (s.neighbours.val[i.val]'hat8) :=
       List.getElem?_eq_getElem hat8
     have here := e1v _ hget
@@ -134,34 +136,42 @@ private theorem freed_fold (s : ArrayLink) :
         · exact Or.inl (by omega)
       · exact Or.inr ⟨j, by omega, hj2, n, hn, heq⟩
 
-theorem freed_at_spec (s : ArrayLink) :
-    ∃ res, fictionet_layer_link.Link.freed_at Mem s = ok res ∧
+theorem freed_at_spec (s : lm.State) :
+    ∃ res, fictionet_layer_link.Link.freed_at lm.mem s = ok res ∧
       (∀ n ∈ s.neighbours.val,
         res.val ≤ arpFreeAt n) ∧
-      (∃ n ∈ s.neighbours.val,
-        res.val = arpFreeAt n) := by
-  obtain ⟨res, fold, hle, hall, hex⟩ := freed_fold s 8 0#usize core.num.U64.MAX (by decide) (by decide)
-  refine ⟨res, (freed_at_effect Mem s res).mpr (.scan (mem_nb_ref s.neighbours) fold), fun n hn => ?_, ?_⟩
+      (s.neighbours.val = [] ∧ res.val = U64.max ∨ ∃ n ∈ s.neighbours.val, res.val = arpFreeAt n) := by
+  obtain ⟨res, fold, hle, hall, hex⟩ := freed_fold s s.neighbours.val.length 0#usize core.num.U64.MAX (by simp) (by simp)
+  refine ⟨res, (freed_at_effect lm.mem s res).mpr (.scan (mem_nb_ref s.neighbours) fold), fun n hn => ?_, ?_⟩
   · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
-    have hj8 : j < 8 := by rw [s.neighbours.property] at hj; exact hj
+    have hj8 : j < s.neighbours.val.length := hj
     exact hall j (Nat.zero_le _) hj8 _ (List.getElem?_eq_getElem hj)
   · rcases hex with heq | ⟨j, -, hj8, n, hn, heq⟩
-    · have h0 : 0 < s.neighbours.val.length := by rw [s.neighbours.property]; decide
-      let n0 := s.neighbours.val[0]'h0
-      have hget0 : s.neighbours.val[0]? = some n0 := List.getElem?_eq_getElem h0
-      have hle0 := hall 0 (Nat.zero_le _) (by decide) n0 hget0
+    · rcases Nat.eq_zero_or_pos s.neighbours.val.length with none_ | some_
+      · exact .inl ⟨List.length_eq_zero_iff.mp none_, heq.trans u64_max_val⟩
+      let n0 := s.neighbours.val[0]'some_
+      have hget0 : s.neighbours.val[0]? = some n0 := List.getElem?_eq_getElem some_
+      have hle0 := hall 0 (Nat.zero_le _) some_ n0 hget0
       have hmax0 := arpFreeAt_le_max n0
-      exact ⟨n0, List.mem_of_getElem? hget0, by rw [heq, u64_max_val] at hle0 ⊢; omega⟩
-    · exact ⟨n, List.mem_of_getElem? hn, heq⟩
+      exact .inr ⟨n0, List.mem_of_getElem? hget0, by rw [heq, u64_max_val] at hle0 ⊢; omega⟩
+    · exact .inr ⟨n, List.mem_of_getElem? hn, heq⟩
+
+/-- `freed_at` reads the ARP table alone. -/
+theorem freed_at_same {s t : lm.State} (rows : t.neighbours = s.neighbours) :
+    Link.freed_at lm.mem t = Link.freed_at lm.mem s := by
+  obtain ⟨first, ran, least, reached⟩ := freed_at_spec t
+  obtain ⟨second, ran', least', reached'⟩ := freed_at_spec s
+  rw [rows] at least reached
+  rw [ran, ran', UScalar.eq_of_val_eq (show first.val = second.val by grind)]
 
 /-- What `ask_at_spec` gives about `s'`. -/
-structure AskAtSpecPost (s : ArrayLink) (at' : U64) (s' : ArrayLink) : Prop where
-  run : fictionet_layer_link.Link.ask_at Mem s at' = ok s'
+structure AskAtSpecPost (s : lm.State) (at' : U64) (s' : lm.State) : Prop where
+  run : fictionet_layer_link.Link.ask_at lm.mem s at' = ok s'
   frame : s' = { s with arp_due := s'.arp_due }
   due_eq : s'.arp_due.val = min (activeAt at'.val) s.arp_due.val
   due_lt : s'.arp_due.val < U64.max
 
-theorem ask_at_spec (s : ArrayLink) (at' : U64) :
+theorem ask_at_spec (s : lm.State) (at' : U64) :
     ∃ s', AskAtSpecPost s at' s' := by
   have hmax := u64_max_val
   have hnat := u64_max_nat

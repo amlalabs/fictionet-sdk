@@ -10,6 +10,8 @@ set_option autoImplicit false
 
 namespace LinkLayerReceive
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 local notation "wire " p => List.map _root_.Link.ofWire (Slice.val p)
 
 /-- What `ndp_feed_loop_drive` gives about `s1`, `input1`, `did1`. -/
@@ -42,7 +44,7 @@ private theorem arpFailure_unicast {a : U32}
 /-- One real failure scan update appends the IPv4 notice, cools exactly the
 selected slot, and advances the RFC failure record for the same next hop. -/
 theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
-    {now : U64} {index : Nat} {before after : ArrayLink} {row : Neighbour}
+    {now : U64} {index : Nat} {before after : lm.State} {row : Neighbour}
     (inv : StateInv c before q) (run : ArpFailureUpdate now index before after row)
     (clock : before.now = now) (wanted : row.want = .Yes)
     (history : ArpFailureAttemptHistory q row)
@@ -60,6 +62,8 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
   intro target cooldown q'
   let cooled : Neighbour := LinkEffect.failedRow row (core.num.U64.saturating_add now before.unreachable_ms)
   have inside := (List.getElem?_eq_some_iff.mp run.entry).1
+  have sameSize : after.neighbours.val.length = before.neighbours.val.length := by
+    rw [run.neighbours, List.length_set]
   have slot : after.neighbours.val[index]? = some cooled := by
     rw [run.neighbours, List.getElem?_set_self inside]
   have other j (different : j ≠ index) : after.neighbours.val[j]? = before.neighbours.val[j]? := by
@@ -88,7 +92,7 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     exact List.mem_of_getElem? ((other j neIndex).trans read)
   have clockEq : q.arp.clock = now.val := inv.clock_eq.trans (congrArg UScalar.val clock)
   have queued : q'.nd.owedUp =
-      (ringElems after.owed_up.val after.owed_up_start.val after.owed_up_len.val 32).map readOwedUp := by
+      (ringElems after.owed_up.val after.owed_up_start.val after.owed_up_len.val after.owed_up.val.length).map readOwedUp := by
     dsimp only [q']
     rw [run.queue, List.map_append, ← inv.owed_up_eq]
     rfl
@@ -115,9 +119,9 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     (inv.nb_want_unicast row (List.mem_of_getElem? run.entry) run.due.1 wanted)
   have event : _root_.Link.Calls.Step c q (.arpResolutionFailed target) q' := by
     refine LinkStep.arpResolutionFailed_iff.mpr { ethernet := inv.bareIp_false, ipv4_hop := bytes4_length _, not_broadcast := notBroadcast, not_multicast := notMulticast, not_cooling := noCooldown, exhausted := attempts, unresolved := table, room := ?_, next := rfl }
-    rw [inv.maxResolutionOwedUp_eq, length]
+    rw [inv.notice_places.most, length]
     simp [Nat.not_le_of_lt run.room]
-  have bound : after.owed_up_len.val ≤ 32 := by rw [run.length]; have := run.room; omega
+  have bound : after.owed_up_len.val ≤ after.owed_up.val.length := by rw [run.length, run.places]; have := run.room; omega
   have start : after.owed_up_start = before.owed_up_start := by
     conv_lhs => rw [run.fields]
   have cooldownValue : cooled.failed.until.val = cooldown := by
@@ -138,12 +142,7 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
       have identical := Option.some.inj read
       rw [← identical] at kept
       exact kept rfl
-    have within' : index' < 8 := by
-      change index' < after.neighbours.val.length at within
-      rwa [show after.neighbours.val.length = 8 from after.neighbours.property] at within
-    have indexWithin : index < 8 := by
-      rwa [show before.neighbours.val.length = 8 from before.neighbours.property] at inside
-    have distinct := inv.nb_nodup index' index within' indexWithin otherIndex n row
+    have distinct := inv.nb_nodup index' index (by rwa [sameSize] at within) inside otherIndex n row
       (keptAt index' n read kept) run.entry kept (LinkEffect.isPending_ne_empty run.due.1)
     exact ⟨oldMember n member kept, fun h => distinct (bytes4_inj h)⟩
   have preserved : StateInv c after q' := by
@@ -151,6 +150,13 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     refine LinkStateFrame.inv_frame inv [.neighbours, .owedUp, .owedUpLen] [.failed4, .ndOwedUp]
       (by frame_same) (by frame_same) ?_
     state_frame_rest
+    case noticePlaces =>
+      exact inv.notice_places.same
+        (tablePlaces_eq.mpr ⟨sameSize, by conv_lhs => rw [run.fields], run.places⟩)
+    case owedUpStartLt =>
+      change before.owed_up_start.val < after.owed_up.val.length
+      rw [run.places]
+      exact inv.owed_up_start_lt
     case nbUnfailed =>
       intro n member kept expiry found
       obtain ⟨prior, different⟩ := others n member kept
@@ -203,6 +209,8 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
       · exact inv.nb_empty_cleared n old empty
       · exact ⟨rfl, rfl⟩
     case nbUsedBound =>
+      change _ ≤ after.neighbours.val.length ∧ ∀ j, _ → j < after.neighbours.val.length → _
+      rw [sameSize]
       refine ⟨inv.nb_used_bound.1, fun j hge hlt8 n hn => ?_⟩
       have hne_idx : index ≠ j := by
         intro eq
@@ -225,7 +233,7 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     case owedUpLenLe => exact bound
     case owedUpEq => rw [← start]; exact queued
     · intro i j hi hj different n m nRead mRead nKept mKept
-      exact inv.nb_nodup i j hi hj different n m
+      exact inv.nb_nodup i j (by rw [← sameSize]; exact hi) (by rw [← sameSize]; exact hj) different n m
         (keptAt i n nRead nKept) (keptAt j m mRead mKept) nKept mKept
     · intro n mem resolved live
       have keeps : n.kept ≠ .Empty := by rw [resolved]; intro same; cases same

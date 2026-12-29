@@ -23,11 +23,13 @@ open PartFrame
 
 namespace LinkBareIpFrame
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 variable {ahead : Prop}
 
 /-- One field of `BareIpInv`. -/
 inductive BareFld where
-  | bareIpTrue | transmitsZero | maxAddrs4Eq | maxAddrs6Eq | maxOwedUpEq | upwardNoticesLe | supportsLifetimesEq
+  | bareIpTrue | transmitsZero | maxAddrs4Eq | maxAddrs6Eq | maxOwedUpEq | enoughPlaces | supportsLifetimesEq
   | medium | deviceMtuEq | deviceMtuLe | stationBroadcasts | clock | arpTableNil | arpOwedNil | arpAskedNil | addrs4Len | addrs4Nodup
   | addrs4Perm | nbIdle | arpDueMax | deferredNever | keepMsPos | ndCacheNone | ndRoutersNone
   | ndDestNone | ndOwedNaNil | ndOwedNsNil | ndEnabledNone | ndRsNil | ndIpv6Disabled
@@ -44,7 +46,7 @@ def BareFld.reads : BareFld → List Part
   | .maxAddrs4Eq => []
   | .maxAddrs6Eq => []
   | .maxOwedUpEq => [.upwardNotices]
-  | .upwardNoticesLe => [.upwardNotices]
+  | .enoughPlaces => [.neighbours, .ndCache, .owedUp, .upwardNotices]
   | .supportsLifetimesEq => []
   | .medium => [.medium]
   | .deviceMtuEq => [.deviceMtu]
@@ -90,7 +92,7 @@ def BareFld.reads : BareFld → List Part
   | .dueMax => [.due]
   | .owedStartLt => [.owedStart]
   | .owedLenZero => [.owedLen]
-  | .owedUpStartLt => [.owedUpStart]
+  | .owedUpStartLt => [.owedUpStart, .owedUp]
   | .owedUpLenLe => [.owedUpLen, .upwardNotices]
   | .owedUpEq => [.owedUp, .owedUpStart, .owedUpLen]
 
@@ -101,7 +103,7 @@ def BareFld.specReads : BareFld → List SpecPart
   | .maxAddrs4Eq => []
   | .maxAddrs6Eq => []
   | .maxOwedUpEq => []
-  | .upwardNoticesLe => []
+  | .enoughPlaces => []
   | .supportsLifetimesEq => []
   | .medium => []
   | .deviceMtuEq => []
@@ -156,7 +158,7 @@ def BareFld.Touched (f : BareFld) (changed : List Part) (specChanged : List Spec
   touched f.reads f.specReads changed specChanged
 
 /-- Each field's exact statement in `BareIpInv`. -/
-def BareFld.holds (f : BareFld) (ahead : Prop) (c : _root_.Link.Calls.Config) (s : ArrayLink)
+def BareFld.holds (f : BareFld) (ahead : Prop) (c : _root_.Link.Calls.Config) (s : lm.State)
     (q : _root_.Link.Calls.State) : Prop :=
   match f with
   | .bareIpTrue => c.bareIp = true
@@ -164,7 +166,7 @@ def BareFld.holds (f : BareFld) (ahead : Prop) (c : _root_.Link.Calls.Config) (s
   | .maxAddrs4Eq => c.maxAddrs4 = some 4
   | .maxAddrs6Eq => c.maxAddrs6 = some 4
   | .maxOwedUpEq => c.maxOwedUp = some s.upward_notices.val
-  | .upwardNoticesLe => s.upward_notices.val ≤ 16
+  | .enoughPlaces => EnoughPlaces s
   | .supportsLifetimesEq => c.supportsLifetimes = false
   | .medium => s.medium = .Ip
   | .deviceMtuEq => c.deviceMtu = s.device_mtu.val ∧ c.station.deviceMtu = s.device_mtu.val
@@ -212,12 +214,12 @@ def BareFld.holds (f : BareFld) (ahead : Prop) (c : _root_.Link.Calls.Config) (s
   | .dueMax => s.due = core.num.U64.MAX
   | .owedStartLt => s.owed_start.val < 8
   | .owedLenZero => s.owed_len = 0#usize
-  | .owedUpStartLt => s.owed_up_start.val < 32
+  | .owedUpStartLt => s.owed_up_start.val < s.owed_up.val.length
   | .owedUpLenLe => s.owed_up_len.val ≤ s.upward_notices.val
-  | .owedUpEq => q.nd.owedUp = (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp
+  | .owedUpEq => q.nd.owedUp = (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val s.owed_up.val.length).map readOwedUp
 
 /-- Every field holds of a state satisfying `BareIpInv`. -/
-theorem BareFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem BareFld.ofInv {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (h : BareIpInv (ahead := ahead) c s q) :
     ∀ f : BareFld, f.holds ahead c s q := by
   intro f
@@ -227,7 +229,7 @@ theorem BareFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | maxAddrs4Eq => exact h.maxAddrs4_eq
   | maxAddrs6Eq => exact h.maxAddrs6_eq
   | maxOwedUpEq => exact h.maxOwedUp_eq
-  | upwardNoticesLe => exact h.upward_notices_le
+  | enoughPlaces => exact h.enough_places
   | supportsLifetimesEq => exact h.supportsLifetimes_eq
   | medium => exact h.medium
   | deviceMtuEq => exact h.device_mtu_eq
@@ -278,7 +280,7 @@ theorem BareFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | owedUpEq => exact h.owed_up_eq
 
 /-- A field holds after a step that keeps every part it reads. -/
-theorem BareFld.frame (f : BareFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem BareFld.frame (f : BareFld) {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q q' : _root_.Link.Calls.State}
     (ha : LinkAgree f.reads s s') (hq : SpecAgree f.specReads q q')
     (h : f.holds ahead c s q) : f.holds ahead c s' q' := by
@@ -300,11 +302,11 @@ theorem BareFld.frame (f : BareFld) {c : _root_.Link.Calls.Config} {s s' : Array
     simp only [BareFld.holds] at h ⊢
     simp only [e0]
     exact h
-  | upwardNoticesLe =>
-    have e0 : s'.upward_notices = s.upward_notices := ha .upwardNotices (by decide)
-    simp only [BareFld.holds] at h ⊢
-    simp only [e0]
-    exact h
+  | enoughPlaces =>
+    have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
+    have e1 : s'.nd.cache = s.nd.cache := ha .ndCache (by decide)
+    have e2 : s'.owed_up = s.owed_up := ha .owedUp (by decide)
+    exact h.same (by simp only [tablePlaces, e0, e1, e2]) (ha .upwardNotices (by decide))
   | supportsLifetimesEq =>
     simp only [BareFld.holds] at h ⊢
     exact h
@@ -542,8 +544,9 @@ theorem BareFld.frame (f : BareFld) {c : _root_.Link.Calls.Config} {s s' : Array
     exact h
   | owedUpStartLt =>
     have e0 : s'.owed_up_start = s.owed_up_start := ha .owedUpStart (by decide)
+    have e1 : s'.owed_up = s.owed_up := ha .owedUp (by decide)
     simp only [BareFld.holds] at h ⊢
-    simp only [e0]
+    simp only [e0, e1]
     exact h
   | owedUpLenLe =>
     have e0 : s'.owed_up_len = s.owed_up_len := ha .owedUpLen (by decide)
@@ -560,7 +563,7 @@ theorem BareFld.frame (f : BareFld) {c : _root_.Link.Calls.Config} {s s' : Array
     simp only [e0, e1, e2, g0]
     exact h
 
-theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) :
+theorem inv_iff (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) :
     BareIpInv (ahead := ahead) c s q ↔ ∀ f : BareFld, f.holds ahead c s q := by
   constructor
   · exact BareFld.ofInv
@@ -571,7 +574,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         maxAddrs4_eq := h .maxAddrs4Eq
         maxAddrs6_eq := h .maxAddrs6Eq
         maxOwedUp_eq := h .maxOwedUpEq
-        upward_notices_le := h .upwardNoticesLe
+        enough_places := h .enoughPlaces
         supportsLifetimes_eq := h .supportsLifetimesEq
         medium := h .medium
         device_mtu_eq := h .deviceMtuEq
@@ -624,7 +627,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
 /-- Frame theorem for `BareIpInv`: a step that changes only the native parts
 `changed` and the RFC-state parts `specChanged` keeps every field that reads
 none of them. -/
-theorem inv_frame {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem inv_frame {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q q' : _root_.Link.Calls.State}
     (h : BareIpInv (ahead := ahead) c s q) (changed : List Part) (specChanged : List SpecPart)
     (same : ∀ p, p ∉ changed → p.Same s s')

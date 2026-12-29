@@ -12,6 +12,8 @@ open fictionet_layer_link LinkMarkFree LinkLayerState
 set_option autoImplicit false
 
 namespace LinkReceiveLimit
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 /-- `Link.pull` with the receive limit zero in what it returns. -/
 def pullN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) : Result (fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8)) × Link M A N O N6 R6 D6 Ow OU) :=
   Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull mem self now >>= fun r => ok (limitSnd 0#usize r)
@@ -32,11 +34,11 @@ theorem pull_kept {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N
 the same Link: its timers, the ARP requests failed, the record taken off the
 queue and the router parameters owed after it. The returned Link keeps the
 actual limit. -/
-theorem unboundedReceive_pull {before after : ArrayLink} {now : U64} {answer : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))}
-    (run : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem before now = ok (answer, after)) :
-    Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem (unboundedReceive before) now =
+theorem unboundedReceive_pull {before after : lm.State} {now : U64} {answer : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))}
+    (run : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull lm.mem before now = ok (answer, after)) :
+    Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull lm.mem (unboundedReceive before) now =
       ok (answer, unboundedReceive after) ∧ after.receive_limit = before.receive_limit := by
-  obtain ⟨same, kept⟩ := pull_kept Mem now run
+  obtain ⟨same, kept⟩ := pull_kept lm.mem now run
   exact ⟨same core.num.Usize.MAX, (congrArg (fun p => p.2.receive_limit) kept).symm⟩
 
 end LinkReceiveLimit

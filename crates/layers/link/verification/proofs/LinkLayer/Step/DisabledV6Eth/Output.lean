@@ -11,45 +11,47 @@ set_option autoImplicit false
 
 namespace LinkLayerDisabledV6Eth
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-! ## Section 5: `pull`, `prepare`, `emit`, `unsent` commutation under `DisabledV6EthInv` -/
 
-private theorem retry_after_pop_no_router (s : ArrayLink) (start len : Usize)
+private theorem retry_after_pop_no_router (s : lm.State) (start len : Usize)
     (empty : ∀ r ∈ s.nd.routers.val, r.address = 0#u128)
     (told : s.nd.router_told = 0#u128) (next : s.nd.router_next = 0#usize) :
-    LinkEffect.retryAfterPop Mem s { s with owed_up_start := start, owed_up_len := len } =
+    LinkEffect.retryAfterPop lm.mem s { s with owed_up_start := start, owed_up_len := len } =
       ok { s with owed_up_start := start, owed_up_len := len } := by
-  let popped : ArrayLink := { s with owed_up_start := start, owed_up_len := len }
-  change LinkEffect.retryAfterPop Mem s popped = ok popped
+  let popped : lm.State := { s with owed_up_start := start, owed_up_len := len }
+  change LinkEffect.retryAfterPop lm.mem s popped = ok popped
   have same : popped.medium = s.medium := rfl
   cases medium : s.medium with
-  | Ip => exact LinkEffect.retryAfterPop_bare Mem medium same
+  | Ip => exact LinkEffect.retryAfterPop_bare lm.mem medium same
   | Ethernet =>
-    rw [LinkEffect.retryAfterPop_ethernet Mem medium same]
+    rw [LinkEffect.retryAfterPop_ethernet lm.mem medium same]
     by_cases full : s.owed_up_len = s.upward_notices
     · rw [ite_eq_left full, LinkLayerNdCore.default_router_eq _ (by rw [next]; decide),
         LinkLayerNdCore.selectedRouter_eq_zero empty, told, Std.bind_ok]
       rfl
     · rw [ite_eq_right full]
 
-theorem pull_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem pull_shadow_comm {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) (now : U64) :
-    ∀ p s', linkTakes.pull s now = ok (p, s') →
-      linkTakes.pull (shadowLink s) now = ok (p, shadowLink s') ∧
+    ∀ p s', lm.takes.pull s now = ok (p, s') →
+      lm.takes.pull (shadowLink s) now = ok (p, shadowLink s') ∧
       s'.device_mtu = s.device_mtu ∧ s'.nd = s.nd ∧ s'.due = s.due ∧
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len := by
   intro p s' h
-  change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _ at h
-  dsimp only [linkTakes]
+  change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull lm.mem s now = _ at h
+  dsimp only [_root_.Link.Calls.LinkMemory.takes]
   by_cases quiet : LinkEffect.Quiet s now
   · have shadowQuiet : LinkEffect.Quiet (shadowLink s) now := quiet
-    rw [LinkEffect.pull_quiet Mem quiet, ok.injEq, Prod.mk.injEq] at h
+    rw [LinkEffect.pull_quiet lm.mem quiet, ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
-    exact ⟨LinkEffect.pull_quiet Mem shadowQuiet, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨LinkEffect.pull_quiet lm.mem shadowQuiet, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · have shadowBusy : ¬ LinkEffect.Quiet (shadowLink s) now := quiet
-    rw [LinkEffect.pull_busy Mem quiet] at h
-    rw [LinkEffect.pull_busy Mem shadowBusy]
+    rw [LinkEffect.pull_busy lm.mem quiet] at h
+    rw [LinkEffect.pull_busy lm.mem shadowBusy]
     let now1 : U64 := if callNow now > s.now then callNow now else s.now
-    let s1 : ArrayLink := { s with now := now1 }
+    let s1 : lm.State := { s with now := now1 }
     have hlt_max : now1.val < U64.max := by
       have hval := advance_now_val s now
       have h1 := inv.now_lt_max
@@ -62,9 +64,9 @@ theorem pull_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
       rw [u64_max_val] at hge'; omega
     have hnot_due' : ¬ (s1.now >= s1.due) := hnot_due
     have hnot_due_sh : ¬ ((shadowLink s1).now >= (shadowLink s1).due) := hnot_due
-    have shadowed {s3 : ArrayLink}
-        (hs3 : (if s1.now >= s1.arp_due then Link.fail_due_arp Mem s1 s1.now else ok s1) = ok s3) :
-        (if (shadowLink s1).now >= (shadowLink s1).arp_due then Link.fail_due_arp Mem (shadowLink s1) (shadowLink s1).now
+    have shadowed {s3 : lm.State}
+        (hs3 : (if s1.now >= s1.arp_due then Link.fail_due_arp lm.mem s1 s1.now else ok s1) = ok s3) :
+        (if (shadowLink s1).now >= (shadowLink s1).arp_due then Link.fail_due_arp lm.mem (shadowLink s1) (shadowLink s1).now
          else ok (shadowLink s1)) = ok (shadowLink s3) ∧
         s3.device_mtu = s.device_mtu ∧ s3.nd = s.nd ∧ s3.due = s.due ∧
         s3.owed = s.owed ∧ s3.owed_start = s.owed_start ∧ s3.owed_len = s.owed_len := by
@@ -72,22 +74,22 @@ theorem pull_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
       · rw [ite_eq_left hdue] at hs3
         have hdue' : (shadowLink s1).now >= (shadowLink s1).arp_due := hdue
         rw [ite_eq_left hdue']
-        exact fail_due_arp_run_withMtu 1500#u32 hs3
+        exact fail_due_arp_withMtu 1500#u32 hs3
       · rw [ite_eq_right hdue] at hs3
         have hdue' : ¬ ((shadowLink s1).now >= (shadowLink s1).arp_due) := hdue
         rw [ite_eq_right hdue']
         rw [ok.injEq] at hs3; subst hs3
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    have passed {timed s3 : ArrayLink} (passes : LinkEffect.Swept Mem s now timed s3) :
-        LinkEffect.Swept Mem (shadowLink s) now (shadowLink s1) (shadowLink s3) ∧
+    have passed {timed s3 : lm.State} (passes : LinkEffect.Swept lm.mem s now timed s3) :
+        LinkEffect.Swept lm.mem (shadowLink s) now (shadowLink s1) (shadowLink s3) ∧
         s3.device_mtu = s.device_mtu ∧ s3.nd = s.nd ∧ s3.due = s.due ∧
         s3.owed = s.owed ∧ s3.owed_start = s.owed_start ∧ s3.owed_len = s.owed_len := by
       cases Library.ok_inj ((ite_eq_right hnot_due').symm.trans passes.timers)
       have same := shadowed passes.arp
       exact ⟨⟨ite_eq_right hnot_due_sh, same.1⟩, same.2⟩
-    cases (LinkEffect.pull_owed_effect Mem _ _ _ _).mp h with
+    cases (LinkEffect.pull_owed_effect lm.mem _ _ _ _).mp h with
     | nothing passes empty =>
-      exact ⟨LinkEffect.pull_owed_none Mem (passed passes).1 empty, (passed passes).2⟩
+      exact ⟨LinkEffect.pull_owed_none lm.mem (passed passes).1 empty, (passed passes).2⟩
     | @up _ s3 _ ring item cap i1 i2 passes read found places next count retry =>
       obtain ⟨shadowPasses, same⟩ := passed passes
       have empty : ∀ r ∈ s3.nd.routers.val, r.address = 0#u128 := by
@@ -97,22 +99,22 @@ theorem pull_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
         rw [same.2.1]; exact inv.nd_empty.router_next_zero
       cases Library.ok_inj ((retry_after_pop_no_router s3 i1 i2 empty told nextRouter).symm.trans retry)
       refine ⟨?_, same⟩
-      rw [LinkEffect.pull_owed_first Mem (s := shadowLink s) shadowPasses read found
+      rw [LinkEffect.pull_owed_first lm.mem (s := shadowLink s) shadowPasses read found
         ((up_capacity_withMtu _ s3).trans places) next count,
         retry_after_pop_no_router (shadowLink s3) i1 i2 empty told nextRouter, Std.bind_ok]
       rfl
 
-theorem prepare_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem prepare_shadow_comm {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) (now : U64) :
-    ∀ o s', linkLayer.prepare s now = ok (o, s') →
-      linkLayer.prepare (shadowLink s) now = ok (o, shadowLink s') ∧
+    ∀ o s', lm.layer.prepare s now = ok (o, s') →
+      lm.layer.prepare (shadowLink s) now = ok (o, shadowLink s') ∧
       s'.device_mtu = s.device_mtu ∧ s'.nd = s.nd ∧ s'.due = s.due ∧
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len := by
   intro o s' h
-  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s now = _ at h
-  dsimp only [linkLayer]
+  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare lm.mem s now = _ at h
+  dsimp only [_root_.Link.Calls.LinkMemory.layer]
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
-  obtain ⟨s1, hs1_def⟩ : ∃ s1 : ArrayLink, s1 = { s with now := now1 } := ⟨_, rfl⟩
+  obtain ⟨s1, hs1_def⟩ : ∃ s1 : lm.State, s1 = { s with now := now1 } := ⟨_, rfl⟩
   have hlt_max : now1.val < U64.max := by
     have hval := advance_now_val s now
     have h1 := inv.now_lt_max
@@ -124,26 +126,26 @@ theorem prepare_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
     intro hge
     have hge' : (core.num.U64.MAX).val ≤ now1.val := hge
     rw [u64_max_val] at hge'; omega
-  have hpr : LinkEffect.PreparePrune Mem s1 s1.now s1 := by
+  have hpr : LinkEffect.PreparePrune lm.mem s1 s1.now s1 := by
     by_cases hpos : s1.owed_len > 0#usize
     · exact .owed hpos (prune_owed_noop hnot_due (by rw [hs1_def]; exact inv.shadow.owed_start_lt)
         (by rw [hs1_def]; exact inv.shadow.owed_len_le) (by rw [hs1_def]; exact inv.nd_empty.owed_no_nd))
     · exact .empty hpos
-  have hpr_sh : LinkEffect.PreparePrune Mem (shadowLink s1) (shadowLink s1).now (shadowLink s1) := by
+  have hpr_sh : LinkEffect.PreparePrune lm.mem (shadowLink s1) (shadowLink s1).now (shadowLink s1) := by
     by_cases hpos : s1.owed_len > 0#usize
     · exact .owed hpos (prune_owed_noop hnot_due (by rw [hs1_def]; exact inv.shadow.owed_start_lt)
         (by rw [hs1_def]; exact inv.shadow.owed_len_le) (by rw [hs1_def]; exact inv.nd_empty.owed_no_nd))
     · exact .empty hpos
-  have hsettle : LinkEffect.PrepareSettle Mem s now s1 s1 s1 :=
+  have hsettle : LinkEffect.PrepareSettle lm.mem s now s1 s1 s1 :=
     { advance := by rw [hs1_def]; exact advance_spec s now, timers := .early hnot_due, prune := hpr }
-  have hsettle_sh : LinkEffect.PrepareSettle Mem (shadowLink s) now (shadowLink s1) (shadowLink s1) (shadowLink s1) :=
+  have hsettle_sh : LinkEffect.PrepareSettle lm.mem (shadowLink s) now (shadowLink s1) (shadowLink s1) (shadowLink s1) :=
     { advance := by rw [hs1_def]; exact advance_spec (shadowLink s) now, timers := .early hnot_due, prune := hpr_sh }
-  have hrun := (LinkEffect.prepare_effect Mem s now o s').mp h
+  have hrun := (LinkEffect.prepare_effect lm.mem s now o s').mp h
   clear h
   by_cases hheld : LinkEffect.deferredAt s1.deferred s1.now = true
   · obtain ⟨rfl, held⟩ := hrun.held_of hsettle hheld
     rw [held.eq_of_not_due hnot_due]
-    exact ⟨(LinkEffect.prepare_effect Mem (shadowLink s) now none (shadowLink s1)).mpr
+    exact ⟨(LinkEffect.prepare_effect lm.mem (shadowLink s) now none (shadowLink s1)).mpr
         (.held hsettle_sh hheld (by
           by_cases hz : (shadowLink s1).owed_len = 0#usize
           · exact .idle hz hnot_due
@@ -155,14 +157,14 @@ theorem prepare_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
     clear hrun
     cases hreq_br with
     | quiet hlt =>
-      exact ⟨(LinkEffect.prepare_effect Mem (shadowLink s) now none (shadowLink s')).mpr
+      exact ⟨(LinkEffect.prepare_effect lm.mem (shadowLink s) now none (shadowLink s')).mpr
           (.idle hsettle_sh hdef h0 hnot_due (.quiet hlt)),
         by rw [hs1_def], by rw [hs1_def], by rw [hs1_def],
         by rw [hs1_def], by rw [hs1_def], by rw [hs1_def]⟩
     | request hmed hreq =>
       obtain ⟨hreq', hd', hnd', hdue', ho', hos', hol'⟩ :=
         request_header_withMtu 1500#u32 s1 o s' hreq
-      exact ⟨(LinkEffect.prepare_effect Mem (shadowLink s) now o (shadowLink s')).mpr
+      exact ⟨(LinkEffect.prepare_effect lm.mem (shadowLink s) now o (shadowLink s')).mpr
           (.idle hsettle_sh hdef h0 hnot_due (.request hmed hreq')),
         by rw [hd', hs1_def], by rw [hnd', hs1_def], by rw [hdue', hs1_def],
         by rw [ho', hs1_def], by rw [hos', hs1_def], by rw [hol', hs1_def]⟩
@@ -173,28 +175,28 @@ theorem prepare_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
     obtain ⟨n_len, post_len⟩ := LinkLayerNdWire.owed_len_of_spec item
     obtain ⟨ho_eq, hs'_eq⟩ := hrun.owed_of hsettle hdef h0 (mem_owed_ref s1.owed) hitem post_len.run
     rw [← ho_eq, ← hs'_eq]
-    exact ⟨(LinkEffect.prepare_effect Mem (shadowLink s) now _ (shadowLink s1)).mpr
+    exact ⟨(LinkEffect.prepare_effect lm.mem (shadowLink s) now _ (shadowLink s1)).mpr
         (.owed hsettle_sh hdef h0 (mem_owed_ref s1.owed) hitem post_len.run),
       by rw [hs1_def], by rw [hs1_def], by rw [hs1_def], by rw [hs1_def], by rw [hs1_def], by rw [hs1_def]⟩
 
-theorem emit_shadow_comm_raw {s : ArrayLink}
+theorem emit_shadow_comm_raw {s : lm.State}
     (hst : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8)
     (hown0 : s.nd.own_len = 0#usize)
     (hce : ∀ nb ∈ s.nd.cache.val, nb.address = 0#u128)
     (hsol : s.nd.solicit_at = core.num.U64.MAX)
     (hno_nd : ∀ out, Owed.Nd out ∉ ringElems s.owed.val s.owed_start.val s.owed_len.val 8)
     (now : U64) (out : Slice U8) :
-    ∀ s' out', linkLayer.emit s now out = ok (s', out') →
-      linkLayer.emit (shadowLink s) now out = ok (shadowLink s', out') ∧
+    ∀ s' out', lm.layer.emit s now out = ok (s', out') →
+      lm.layer.emit (shadowLink s) now out = ok (shadowLink s', out') ∧
       s'.device_mtu = s.device_mtu ∧ s'.nd = s.nd ∧ s'.due = s.due := by
   intro s' out' h
-  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem s now out = _ at h
-  dsimp only [linkLayer]
+  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit lm.mem s now out = _ at h
+  dsimp only [_root_.Link.Calls.LinkMemory.layer]
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at h ⊢
   rw [advance_spec s now, Std.bind_ok] at h
   rw [advance_spec (shadowLink s) now, Std.bind_ok]
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
-  let s1 : ArrayLink := { s with now := now1 }
+  let s1 : lm.State := { s with now := now1 }
   have hsh_s1 : { shadowLink s with now := if callNow now > (shadowLink s).now then callNow now else (shadowLink s).now } = shadowLink s1 := rfl
   rw [hsh_s1]
   by_cases h0 : s.owed_len = 0#usize
@@ -202,16 +204,16 @@ theorem emit_shadow_comm_raw {s : ArrayLink}
     have h0_sh : (shadowLink s1).owed_len = 0#usize := h0
     rw [ite_eq_left h0_1] at h
     rw [ite_eq_left h0_sh]
-    have hnd_false : ∀ (st : ArrayLink), st.nd.own_len = 0#usize →
+    have hnd_false : ∀ (st : lm.State), st.nd.own_len = 0#usize →
         (∀ nb ∈ st.nd.cache.val, nb.address = 0#u128) →
         st.nd.solicit_at = core.num.U64.MAX →
-        discovery.Link.write_nd_ready Mem st st.now out = ok (false, st, out) := by
+        discovery.Link.write_nd_ready lm.mem st st.now out = ok (false, st, out) := by
       intro st hown0' hce' hsol'
       obtain ⟨hdad, hns, hrs, -⟩ := nd_ready_idle_raw (now := st.now) hown0' hce' hsol'
       unfold discovery.Link.write_nd_ready
       rw [hdad, Std.bind_ok, ite_eq_right (by rw [hown0']; decide), hns, Std.bind_ok]
-      have hcl : nd.Nd.cache_len Mem st.nd = ok 8#usize := LinkLayerNdCore.cache_len_eq _
-      rw [hcl, Std.bind_ok, ite_eq_right (by decide), hrs, Std.bind_ok]
+      have hcl : nd.Nd.cache_len lm.mem st.nd = ok st.nd.cache.to_slice.len := LinkLayerNdCore.cache_len_eq _
+      rw [hcl, Std.bind_ok, ite_eq_right (lt_irrefl _), hrs, Std.bind_ok]
       rfl
     rw [hnd_false s1 hown0 hce hsol, Std.bind_ok] at h
     rw [hnd_false (shadowLink s1) hown0 hce hsol, Std.bind_ok]
@@ -239,32 +241,32 @@ theorem emit_shadow_comm_raw {s : ArrayLink}
     | Arp arp =>
       dsimp only at h ⊢
       obtain ⟨out1, hwa, h⟩ := bind_ok_elim h
-      rw [show Link.write_arp Mem (shadowLink s2) arp out = ok out1 from hwa, Std.bind_ok]
+      rw [show Link.write_arp lm.mem (shadowLink s2) arp out = ok out1 from hwa, Std.bind_ok]
       rw [ok.injEq, Prod.mk.injEq] at h; rcases h with ⟨rfl, rfl⟩
       exact ⟨rfl, hd2, hnd2, hdue2⟩
 
-theorem emit_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem emit_shadow_comm {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) (now : U64) (out : Slice U8) :
-    ∀ s' out', linkLayer.emit s now out = ok (s', out') →
-      linkLayer.emit (shadowLink s) now out = ok (shadowLink s', out') ∧
+    ∀ s' out', lm.layer.emit s now out = ok (s', out') →
+      lm.layer.emit (shadowLink s) now out = ok (shadowLink s', out') ∧
       s'.device_mtu = s.device_mtu ∧ s'.nd = s.nd ∧ s'.due = s.due :=
   emit_shadow_comm_raw (s := s) inv.shadow.owed_start_lt inv.shadow.owed_len_le inv.nd_empty.own_len_zero
     inv.nd_empty.cache_empty inv.nd_empty.solicit_at_max inv.nd_empty.owed_no_nd now out
 
-theorem unsent_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem unsent_shadow_comm {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) (now : U64)
     (why : fictionet_interface_datagrams.SendRefusal) :
-    ∀ s', linkLayer.unsent s now why = ok s' →
-      linkLayer.unsent (shadowLink s) now why = ok (shadowLink s') ∧
+    ∀ s', lm.layer.unsent s now why = ok s' →
+      lm.layer.unsent (shadowLink s) now why = ok (shadowLink s') ∧
       s'.device_mtu = s.device_mtu ∧ s'.nd = s.nd ∧ s'.due = s.due := by
   intro s' h
-  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s now why = _ at h
-  dsimp only [linkLayer]
+  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent lm.mem s now why = _ at h
+  dsimp only [_root_.Link.Calls.LinkMemory.layer]
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent at h ⊢
   rw [advance_spec s now, Std.bind_ok] at h
   rw [advance_spec (shadowLink s) now, Std.bind_ok]
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
-  let s1 : ArrayLink := { s with now := now1 }
+  let s1 : lm.State := { s with now := now1 }
   have hsh_s1 : { shadowLink s with now := if callNow now > (shadowLink s).now then callNow now else (shadowLink s).now } = shadowLink s1 := rfl
   rw [hsh_s1]
   by_cases h0 : s.owed_len = 0#usize
@@ -284,8 +286,8 @@ theorem unsent_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
         q_routers_none := inv.nd_empty.q_routers_none, q_owedNa_nil := inv.nd_empty.q_owedNa_nil,
         q_owedNs_nil := inv.nd_empty.q_owedNs_nil, q_enabled_none := inv.nd_empty.q_enabled_none,
         q_rs_nil := inv.nd_empty.q_rs_nil }
-    have hdad : discovery.Link.ready_dad Mem s1 s1.now = ok 0#usize := ready_dad_zero hne1
-    have hdad_sh : discovery.Link.ready_dad Mem (shadowLink s1) (shadowLink s1).now = ok 0#usize := ready_dad_zero hne1_sh
+    have hdad : discovery.Link.ready_dad lm.mem s1 s1.now = ok 0#usize := ready_dad_zero hne1
+    have hdad_sh : discovery.Link.ready_dad lm.mem (shadowLink s1) (shadowLink s1).now = ok 0#usize := ready_dad_zero hne1_sh
     rw [hdad, Std.bind_ok] at h
     rw [hdad_sh, Std.bind_ok]
     have hndad : ¬ (0#usize < s1.nd.own_len) := by rw [inv.nd_empty.own_len_zero]; decide
@@ -295,8 +297,8 @@ theorem unsent_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
     unfold Link.drop_unsent at h ⊢
     rw [ite_eq_left h0_1] at h
     rw [ite_eq_left h0_sh]
-    have hnd0 : discovery.Link.nd_ready_len Mem s1 s1.now = ok 0#usize := nd_ready_len_zero hne1
-    have hnd0_sh : discovery.Link.nd_ready_len Mem (shadowLink s1) (shadowLink s1).now = ok 0#usize := nd_ready_len_zero hne1_sh
+    have hnd0 : discovery.Link.nd_ready_len lm.mem s1 s1.now = ok 0#usize := nd_ready_len_zero hne1
+    have hnd0_sh : discovery.Link.nd_ready_len lm.mem (shadowLink s1) (shadowLink s1).now = ok 0#usize := nd_ready_len_zero hne1_sh
     rw [hnd0, Std.bind_ok] at h
     rw [hnd0_sh, Std.bind_ok]
     simp only [show ¬ (0#usize > 0#usize) by decide, ↓reduceIte] at h ⊢
@@ -326,7 +328,7 @@ theorem unsent_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
             (by rw [hnd2]; exact inv.nd_empty.solicit_at_max)
             (by rw [ho2, hos2, hol2]; exact inv.nd_empty.owed_no_nd)
             s1.now scr s3 out3 hemit
-        have hemit'' : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem (shadowLink s2) (shadowLink s1).now scr = ok (shadowLink s3, out3) := hemit'
+        have hemit'' : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit lm.mem (shadowLink s2) (shadowLink s1).now scr = ok (shadowLink s3, out3) := hemit'
         rw [hemit'', Std.bind_ok]
         exact ⟨rfl, hd3.trans hd2, hnd3.trans hnd2, hdue3.trans hdue2⟩
       · simp only [hle_buf, ↓reduceIte, ok.injEq] at h ⊢; subst h; exact ⟨rfl, hd2, hnd2, hdue2⟩
@@ -337,7 +339,7 @@ theorem unsent_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
     unfold Link.drop_unsent at h ⊢
     rw [ite_eq_right h0_1] at h
     rw [ite_eq_right h0_sh]
-    simp only [array_as_ref_eq, Std.bind_ok, lift] at h ⊢
+    simp only [link_places, Std.bind_ok, lift] at h ⊢
     obtain ⟨it, hit, h⟩ := bind_ok_elim h
     rw [show (shadowLink s1).owed.to_slice.index_usize (shadowLink s1).owed_start = ok it from hit, Std.bind_ok]
     obtain ⟨len, hlen, h⟩ := bind_ok_elim h; rw [hlen, Std.bind_ok]
@@ -352,7 +354,7 @@ theorem unsent_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
           inv.shadow.owed_start_lt inv.shadow.owed_len_le inv.nd_empty.own_len_zero
           inv.nd_empty.cache_empty inv.nd_empty.solicit_at_max inv.nd_empty.owed_no_nd
           s1.now scr s2 out2 hemit
-      have hemit'' : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem (shadowLink s1) (shadowLink s1).now scr = ok (shadowLink s2, out2) := hemit'
+      have hemit'' : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit lm.mem (shadowLink s1) (shadowLink s1).now scr = ok (shadowLink s2, out2) := hemit'
       rw [hemit'', Std.bind_ok]
       exact ⟨rfl, hd2, hnd2, hdue2⟩
     · simp only [hle_buf, ↓reduceIte, ok.injEq] at h ⊢; subst h
@@ -362,7 +364,7 @@ theorem unsent_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
 
 /-- The disabled invariant with the deferral mark set or cleared: only the
 shadow's `deferred_le` reads it. -/
-theorem DisabledV6EthInv.mark {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem DisabledV6EthInv.mark {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : DisabledV6EthInv c s q) (d : When)
     (sh : StateInv (shadowCfg c) (shadowLink { s with deferred := d }) (shadowState q)) :
     DisabledV6EthInv c { s with deferred := d } q where
@@ -380,7 +382,7 @@ theorem DisabledV6EthInv.mark {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
   fresh := inv.fresh
 
 /-- Helper: rebuild `DisabledV6EthInv` after an ARP-only transition from `(s, q)` to `(s', q')`. -/
-theorem mk_disabled_inv {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem mk_disabled_inv {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q q' : _root_.Link.Calls.State}
     (inv : DisabledV6EthInv c s q)
     (hd : s'.device_mtu = s.device_mtu) (hnd : s'.nd = s.nd) (hdue : s'.due = s.due)
@@ -448,10 +450,10 @@ theorem disabled_kept_extend {c : _root_.Link.Calls.Config}
   rw [← linkReading_eq_core] at hkept hb ha hu hd ⊢
   exact kept_extend hrun hes hkept hb ha hu hd
 
-theorem disabled_refused {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem disabled_refused {c : _root_.Link.Calls.Config} {s : lm.State}
     {l : List _root_.Link.Calls.Ev} {h} (now : U64) (why : fictionet_interface_packets.Taken)
     (hrel : DisabledV6EthRel c s l h) :
-    ∃ s'' es', linkTakes.refused s now why = ok s'' ∧
+    ∃ s'' es', lm.takes.refused s now why = ok s'' ∧
       DisabledV6EthRel c s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
       (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es' ∧
       Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es'
@@ -471,10 +473,10 @@ theorem disabled_refused {c : _root_.Link.Calls.Config} {s : ArrayLink}
     fun e he => by simp at he; subst he; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
     disabled_onTime hrun' inv _ _⟩
 
-private theorem arpFailureScan_ring {now : U64} {idx : Nat} {s final : ArrayLink} {failed : List U32}
+private theorem arpFailureScan_ring {now : U64} {idx : Nat} {s final : lm.State} {failed : List U32}
     (scan : ArpFailureScan now idx s final failed) :
-    ringElems final.owed_up.val final.owed_up_start.val final.owed_up_len.val 32 =
-      ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 ++
+    ringElems final.owed_up.val final.owed_up_start.val final.owed_up_len.val final.owed_up.val.length =
+      ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val s.owed_up.val.length ++
         failed.map OwedUp.Unreachable4 := by
   induction scan with
   | done _ => simp
@@ -483,14 +485,14 @@ private theorem arpFailureScan_ring {now : U64} {idx : Nat} {s final : ArrayLink
     rw [ih, step.queue, List.append_assoc]; rfl
 
 /-- `MeetsRfc.pull` for `DisabledV6EthRel`. -/
-theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
+theorem disabled_pull {c : _root_.Link.Calls.Config} {s : lm.State} {l h} (now : U64)
     (hrel : DisabledV6EthRel c s l h) :
-    ∃ p s' es, linkTakes.pull s now = ok (p, s') ∧
+    ∃ p s' es, lm.takes.pull s now = ok (p, s') ∧
       DisabledV6EthRel c s' (l ++ es) (h ++ Machines.Calls.pulled p) ∧
       (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
       Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
         ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) ∧
-      ∀ x, p = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
+      ∀ x, p = .Up x → ∀ why, True → ∃ s'' es', lm.takes.refused s' now why = ok s'' ∧
         DisabledV6EthRel c s'' (l ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
         (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock (l ++ es) now) es' ∧
         Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es) es'
@@ -500,12 +502,12 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
   · refine ⟨.Nothing, s, [], ?_, ⟨q, by simpa using hrun, by simpa [Machines.Calls.pulled] using hkept, inv⟩,
       by simp [Machines.Rfc.At], disabled_onTime (es := []) (by simpa using hrun) inv _ _,
       fun _ hc => by cases hc⟩
-    change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _
-    exact LinkEffect.pull_quiet Mem hfast
+    change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull lm.mem s now = _
+    exact LinkEffect.pull_quiet lm.mem hfast
   · obtain ⟨es_t, q1, hadv, hnow1_val, hle, hlt_max, hrun_t, hsil_t, hclk1, hnd1, hdups1, inv1, -⟩ :=
       disabled_tick inv now
     let now1 : U64 := if callNow now > s.now then callNow now else s.now
-    let s1 : ArrayLink := { s with now := now1 }
+    let s1 : lm.State := { s with now := now1 }
     have hclk_eq := disabled_clock_eq_max hrun inv now
     have hnot_due : ¬ (now1 >= s1.due) := by
       change ¬ (now1 >= s.due)
@@ -517,7 +519,7 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
     -- Step 2: optional `fail_due_arp` scan
     obtain ⟨s2, es_a, q2, hscan_real, hrun_a, hsil_a, hd2, hnd2, hdue2, hnow2, ho2, hos2, hol2, inv2⟩ :
         ∃ s2 es_a q2,
-          (if now1 >= s1.arp_due then Link.fail_due_arp Mem s1 now1 else ok s1) = ok s2 ∧
+          (if now1 >= s1.arp_due then Link.fail_due_arp lm.mem s1 now1 else ok s1) = ok s2 ∧
           Machines.Rfc.Runs (fun x => x = q1) (_root_.Link.Calls.Step c) es_a q2 ∧
           (∀ e ∈ es_a, (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
             (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
@@ -528,7 +530,7 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       by_cases harp : now1 >= s1.arp_due
       · obtain ⟨s2, failed, hread, trace⟩ := fail_due_arp_read s1 now1 inv1.shadow.owed_up_start_lt inv1.shadow.owed_up_len_le
         obtain ⟨hread_sh, hd2, hnd2, hdue2, ho2, hos2, hol2⟩ :=
-          fail_due_arp_run_withMtu 1500#u32 hread
+          fail_due_arp_withMtu 1500#u32 hread
         obtain ⟨s2_sh, failed_sh, hread_sh2, trace_sh⟩ :=
           fail_due_arp_read (shadowLink s1) now1 inv1.shadow.owed_up_start_lt inv1.shadow.owed_up_len_le
         have hs2_sh_eq : s2_sh = shadowLink s2 := ok.injEq.mp (hread_sh2.symm.trans hread_sh)
@@ -537,7 +539,7 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         have hring_sh := arpFailureScan_ring trace_sh
         have hou_v4 : ∀ u ∈ q_sh2.nd.owedUp.drop q1.nd.owedUp.length, ∃ nh silent, u = .unreachable nh silent ∧ nh.length = 4 := by
           intro u hu
-          have hq1_ou : q1.nd.owedUp = (ringElems (shadowLink s1).owed_up.val (shadowLink s1).owed_up_start.val (shadowLink s1).owed_up_len.val 32).map readOwedUp :=
+          have hq1_ou : q1.nd.owedUp = (ringElems (shadowLink s1).owed_up.val (shadowLink s1).owed_up_start.val (shadowLink s1).owed_up_len.val (shadowLink s1).owed_up.val.length).map readOwedUp :=
             inv1.shadow.owed_up_eq
           rw [post_a.inv.owed_up_eq, hring_sh, List.map_append, hq1_ou, List.drop_left] at hu
           rw [List.mem_map] at hu
@@ -638,11 +640,11 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       List.flatMap_eq_nil_iff.mpr fun e he => (hsil_pre e he).2.2.1
     have hd_pre : es_pre.flatMap (_root_.Link.Calls.rfc c).down = [] :=
       List.flatMap_eq_nil_iff.mpr fun e he => (hsil_pre e he).2.2.2.1
-    have passes : LinkEffect.Swept Mem s now s1 s2 := ⟨ite_eq_right hnot_due, hscan_real⟩
-    have hpo_step : linkTakes.pull s now = Link.pull_owed Mem s now := LinkEffect.pull_busy Mem hfast
+    have passes : LinkEffect.Swept lm.mem s now s1 s2 := ⟨ite_eq_right hnot_due, hscan_real⟩
+    have hpo_step : lm.takes.pull s now = Link.pull_owed lm.mem s now := LinkEffect.pull_busy lm.mem hfast
     by_cases h0 : s2.owed_up_len = 0#usize
-    · have hpull : linkTakes.pull s now = ok (.Nothing, s2) := by
-        rw [hpo_step, LinkEffect.pull_owed_none Mem passes h0]
+    · have hpull : lm.takes.pull s now = ok (.Nothing, s2) := by
+        rw [hpo_step, LinkEffect.pull_owed_none lm.mem passes h0]
       have hrun2 := runs_append hrun hrun_pre
       have hkept2 := disabled_kept_extend hrun hrun_pre hkept (xs := Machines.Calls.pulled .Nothing)
         (by rw [hb_pre]; rfl)
@@ -658,35 +660,27 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         disabled_onTime hrun2 inv2 _ _, fun _ hc => by cases hc⟩
     · have hpos : 0 < s2.owed_up_len.val := by
         have : s2.owed_up_len.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq e); omega
-      have hst_lt : s2.owed_up_start.val < 32 := inv2.shadow.owed_up_start_lt
-      have hcap_32 : (32#usize).val = 32 := rfl
+      have hst_lt : s2.owed_up_start.val < s2.owed_up.val.length := inv2.shadow.owed_up_start_lt
       obtain ⟨item, hitem, hitem_v⟩ := LinkStationSend.ok_of_spec
         (Slice.index_usize_spec s2.owed_up.to_slice s2.owed_up_start
-          (by simp [Slice.length, Array.val_to_slice, s2.owed_up.property]; scalar_tac))
-      simp only [Array.val_to_slice] at hitem_v
-      obtain ⟨nxt, hnxt, hnxt_v⟩ := after_spec s2.owed_up_start 32#usize (by omega) (by scalar_tac)
+          (by rw [up_slice_length]; exact hst_lt))
+      simp only [up_slice_val] at hitem_v
+      obtain ⟨nxt, hnxt, hnxt_v, hnxt_lt⟩ := up_next_spec s2 hst_lt
       obtain ⟨len1, hlen1, hlen1_v⟩ := LinkStationSend.ok_of_spec
         (Usize.sub_spec (x := s2.owed_up_len) (y := 1#usize) (by scalar_tac))
-      let s3 : ArrayLink := { s2 with owed_up_start := nxt, owed_up_len := len1 }
+      let s3 : lm.State := { s2 with owed_up_start := nxt, owed_up_len := len1 }
       have hring_pop :
-          ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val 32 =
-            item :: ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val 32 := by
-        have hl_eq : s2.owed_up_len.val = len1.val + 1 := by scalar_tac
-        have hst_mod : s2.owed_up_start.val % 32 = s2.owed_up_start.val := Nat.mod_eq_of_lt hst_lt
-        have hnxt_eq : nxt.val = (s2.owed_up_start.val + 1) % 32 := by rw [hnxt_v, hcap_32]
-        rw [hl_eq, ringElems_pop s2.owed_up.val s2.owed_up_start.val len1.val 32 (by omega)]
-        simp only [s3, hnxt_eq, hst_mod]
-        congr 1
-        rw [LinkStationSend.getD_eq _ _ _ (by rw [s2.owed_up.property]; exact hst_lt)]
-        exact hitem_v.symm
+          ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val s2.owed_up.val.length =
+            item :: ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val s3.owed_up.val.length :=
+        up_pop hst_lt (by scalar_tac) hnxt_v hitem_v
       have hq2_up : q2.nd.owedUp = readOwedUp item ::
-          (ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val 32).map readOwedUp := by
-        have h_ou : q2.nd.owedUp = (ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val 32).map readOwedUp :=
+          (ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val s3.owed_up.val.length).map readOwedUp := by
+        have h_ou : q2.nd.owedUp = (ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val s2.owed_up.val.length).map readOwedUp :=
           inv2.shadow.owed_up_eq
         rw [h_ou, hring_pop, List.map_cons]
       let q3 : _root_.Link.Calls.State :=
         { q2 with nd := { q2.nd with owedUp :=
-            (ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val 32).map readOwedUp } }
+            (ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val s3.owed_up.val.length).map readOwedUp } }
       have hstep3 : _root_.Link.Calls.Step c q2 (.up (readOwedUp item) none) q3 :=
         disabled_up_step inv2.nd_empty.q_routers_none inv2.router_told_none hq2_up
       have hsh3 : StateInv (shadowCfg c) (shadowLink s3) (shadowState q3) :=
@@ -696,11 +690,10 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
           (by
             state_frame_rest
             case nbTold => exact (hq2_up ▸ inv2.shadow.nb_told).tail
-            case owedUpStartLt =>
-              simp [s3, shadowLink, withMtu, hnxt_v, hcap_32]; exact Nat.mod_lt _ (by decide)
+            case owedUpStartLt => exact hnxt_lt
             case owedUpLenLe =>
-              have hle2 : s2.owed_up_len.val ≤ 32 := inv2.shadow.owed_up_len_le
-              change len1.val ≤ 32; omega
+              have hle2 : s2.owed_up_len.val ≤ s2.owed_up.val.length := inv2.shadow.owed_up_len_le
+              change len1.val ≤ s2.owed_up.val.length; omega
             case owedUpEq => rfl))
       have hcap3 : ResolutionCapacity (shadowLink s3) :=
         inv2.cap.frame rfl rfl (by change len1.val ≤ s2.owed_up_len.val; omega)
@@ -724,14 +717,14 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
           · rw [hsome] at ht'; exact Option.some.inj ht'.symm
         · simp at h2; subst h2; cases ht'
       have finish_up : ∀ (x : fictionet_interface_packets.ToIp (Slice U8)),
-          linkTakes.pull s now = ok (.Up x, s3) →
+          lm.takes.pull s now = ok (.Up x, s3) →
           _root_.Link.Calls.linkReading.up (.record x) (readOwedUp item) →
-          ∃ p s' es, linkTakes.pull s now = ok (p, s') ∧
+          ∃ p s' es, lm.takes.pull s now = ok (p, s') ∧
             DisabledV6EthRel c s' (l ++ es) (h ++ Machines.Calls.pulled p) ∧
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
             Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
               ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) ∧
-            ∀ x0, p = .Up x0 → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
+            ∀ x0, p = .Up x0 → ∀ why, True → ∃ s'' es', lm.takes.refused s' now why = ok s'' ∧
               DisabledV6EthRel c s'' (l ++ es ++ es') (h ++ [.up (.record x0), .above (.refusal why)]) ∧
               (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock (l ++ es) now) es' ∧
               Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es) es'
@@ -751,10 +744,10 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
             simpa [Machines.Calls.pulled, List.append_assoc] using
               disabled_refused now why ⟨q3, hrun3, hkept3, inv3⟩⟩
       apply finish_up (queuedNotice item)
-      · have retry : LinkEffect.retryAfterPop Mem s2 s3 = ok s3 :=
+      · have retry : LinkEffect.retryAfterPop lm.mem s2 s3 = ok s3 :=
           retry_after_pop_no_router s2 nxt len1 inv2.nd_empty.routers_empty inv2.nd_empty.router_told_zero
             inv2.nd_empty.router_next_zero
-        rw [hpo_step, LinkEffect.pull_owed_first Mem passes (mem_owed_up_ref _) hitem (up_capacity_spec _)
+        rw [hpo_step, LinkEffect.pull_owed_first lm.mem passes (mem_owed_up_ref _) hitem (up_capacity_spec _)
           hnxt (len := len1) (by scalar_tac), retry, Std.bind_ok]
       · cases item with
         | Address report => cases report <;> rfl
@@ -767,9 +760,9 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
             _root_.Link.Calls.linkAddressOf, LinkLayerArp.to_be_bytes4_eq]
 
 /-- `MeetsRfc.want` for `DisabledV6EthRel`. -/
-theorem disabled_want {c : _root_.Link.Calls.Config} {s l h} (now : U64)
+theorem disabled_want {c : _root_.Link.Calls.Config} {s : lm.State} {l h} (now : U64)
     (rq : fictionet_interface_packets.Frame U32) (hrel : DisabledV6EthRel c s l h) :
-    ∃ s' es, linkLayer.want s now rq = ok s' ∧
+    ∃ s' es, lm.layer.want s now rq = ok s' ∧
       DisabledV6EthRel c s' (l ++ es) h ∧
       (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
       Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
@@ -778,7 +771,7 @@ theorem disabled_want {c : _root_.Link.Calls.Config} {s l h} (now : U64)
   obtain ⟨es_t, q1, hadv, hnow1_val, hle, hlt_max, hrun_t, hsil_t, hclk1, hnd1, hdups1, inv1, -⟩ :=
     disabled_tick inv now
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
-  let s1 : ArrayLink := { s with now := now1 }
+  let s1 : lm.State := { s with now := now1 }
   have hclk_eq := disabled_clock_eq_max hrun inv now
   have hrun1 := runs_append hrun hrun_t
   have ht_b : es_t.flatMap (_root_.Link.Calls.rfc c).below = [] := List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).1
@@ -798,8 +791,8 @@ theorem disabled_want {c : _root_.Link.Calls.Config} {s l h} (now : U64)
     cases s; simp only at hm_eth ⊢; rw [hm_eth]
   cases hhop : rq.next_hop with
   | V6 a =>
-    have hwant : linkLayer.want s now rq = ok s1 := by
-      change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem s now rq = _
+    have hwant : lm.layer.want s now rq = ok s1 := by
+      change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want lm.mem s now rq = _
       unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
       rw [hm_eth]
       simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hs_eth, hadv, Std.bind_ok, hhop, lift]
@@ -811,13 +804,13 @@ theorem disabled_want {c : _root_.Link.Calls.Config} {s l h} (now : U64)
   | V4 a =>
     let addr := core.num.U32.from_be_bytes a
     obtain ⟨s2_sh, post_r4⟩ := resolve4_spec inv1.shadow addr
-    let s2 : ArrayLink := withMtu s.device_mtu s2_sh
+    let s2 : lm.State := withMtu s.device_mtu s2_sh
     obtain ⟨hr4_real, hd2, hnd2, hdue2, ho2, hos2, hol2⟩ :=
       resolve4_withMtu s.device_mtu (shadowLink s1) s1.now addr s2_sh post_r4.run
     have hs1_eq : withMtu s.device_mtu (shadowLink s1) = s1 := withMtu_self inv1.s_link_mtu
     rw [hs1_eq] at hr4_real
-    have hwant : linkLayer.want s now rq = ok s2 := by
-      change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem s now rq = _
+    have hwant : lm.layer.want s now rq = ok s2 := by
+      change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want lm.mem s now rq = _
       unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
       rw [hm_eth]
       simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hs_eth, hadv, Std.bind_ok, hhop, lift]
@@ -844,7 +837,7 @@ theorem disabled_want {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         inv1.nd_empty.q_routers_none inv1.nd_empty.q_owedNa_nil inv1.nd_empty.q_owedNs_nil
         inv1.nd_empty.q_enabled_none inv1.nd_empty.q_rs_nil
         (by rw [hsh_s2]; exact post_r4.inv)
-        (by rw [hsh_s2]; exact LinkLayerResCap.resolve4_preserves_resolution_capacity inv1.cap post_r4.run)
+        (by rw [hsh_s2]; exact LinkLayerResCap.resolve4_preserves_resolution_capacity inv1.cap inv1.shadow.notice_places.room post_r4.run)
         inv1.fresh
     exact ⟨s2, es_t, hwant, ⟨q1, hrun1, hkept1, inv2⟩, hat1, disabled_onTime hrun1 inv2 _ _⟩
 

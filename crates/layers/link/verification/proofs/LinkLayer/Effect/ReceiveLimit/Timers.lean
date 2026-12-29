@@ -11,6 +11,8 @@ open LinkEffect LinkLayerState
 set_option autoImplicit false
 
 namespace LinkReceiveLimit
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 /-- `call` runs the same with any receive limit and returns the one it got. -/
 def Kept {M A N O N6 R6 D6 Ow OU : Type}
     (call : Link M A N O N6 R6 D6 Ow OU → Result (Link M A N O N6 R6 D6 Ow OU)) : Prop :=
@@ -51,22 +53,22 @@ theorem prune_owed_kept {M A N O N6 R6 D6 Ow OU : Type}
   kept_of_free (call := fun s => discovery.Link.prune_owed mem s now)
     (callN := fun s => pruneOwedN mem s now) (by rintro ⟨⟩ limit; exact pruneOwed_limit ..)
 
-theorem unboundedReceive_timers {before after : ArrayLink} {now : U64}
-    (run : discovery.Link.timers Mem before now = ok after) :
-    discovery.Link.timers Mem (unboundedReceive before) now = ok (unboundedReceive after) ∧
+theorem unboundedReceive_timers {before after : lm.State} {now : U64}
+    (run : discovery.Link.timers lm.mem before now = ok after) :
+    discovery.Link.timers lm.mem (unboundedReceive before) now = ok (unboundedReceive after) ∧
       after.receive_limit = before.receive_limit :=
-  (timers_kept Mem now run).imp_left (· core.num.Usize.MAX)
+  (timers_kept lm.mem now run).imp_left (· core.num.Usize.MAX)
 
-theorem unboundedReceive_expire_anycast_owed {before after : ArrayLink} {now : U64}
-    (run : discovery.Link.expire_anycast_owed Mem before now = ok after) :
-    discovery.Link.expire_anycast_owed Mem (unboundedReceive before) now = ok (unboundedReceive after) ∧
+theorem unboundedReceive_expire_anycast_owed {before after : lm.State} {now : U64}
+    (run : discovery.Link.expire_anycast_owed lm.mem before now = ok after) :
+    discovery.Link.expire_anycast_owed lm.mem (unboundedReceive before) now = ok (unboundedReceive after) ∧
       after.receive_limit = before.receive_limit :=
-  (expire_anycast_owed_kept Mem now run).imp_left (· core.num.Usize.MAX)
+  (expire_anycast_owed_kept lm.mem now run).imp_left (· core.num.Usize.MAX)
 
-theorem unboundedReceive_prune_owed {before after : ArrayLink} {now : U64}
-    (run : discovery.Link.prune_owed Mem before now = ok after) :
-    discovery.Link.prune_owed Mem (unboundedReceive before) now = ok (unboundedReceive after) ∧
+theorem unboundedReceive_prune_owed {before after : lm.State} {now : U64}
+    (run : discovery.Link.prune_owed lm.mem before now = ok after) :
+    discovery.Link.prune_owed lm.mem (unboundedReceive before) now = ok (unboundedReceive after) ∧
       after.receive_limit = before.receive_limit :=
-  (prune_owed_kept Mem now run).imp_left (· core.num.Usize.MAX)
+  (prune_owed_kept lm.mem now run).imp_left (· core.num.Usize.MAX)
 
 end LinkReceiveLimit

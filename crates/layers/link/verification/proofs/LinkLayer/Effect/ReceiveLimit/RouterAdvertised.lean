@@ -11,6 +11,8 @@ open fictionet_layer_link LinkMarkFree LinkLayerState
 set_option autoImplicit false
 
 namespace LinkReceiveLimit
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 /-- `discovery.Link.router_advertised` with the receive limit zero in what it returns. -/
 def routerAdvertisedN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) (envelope : ndwire.Envelope) (read : ndwire.Read) : Result (Link M A N O N6 R6 D6 Ow OU) :=
   discovery.Link.router_advertised mem self now envelope read >>= fun r => ok (withLimit 0#usize r)
@@ -30,10 +32,10 @@ theorem router_advertised_kept {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Mem
 
 /-- The Link's work on a Router Advertisement runs the same on the comparison
 Link, whatever the message says. The returned Link keeps the actual limit. -/
-theorem unboundedReceive_router_advertised {before after : ArrayLink} {now : U64} {envelope : ndwire.Envelope} {read : ndwire.Read}
-    (run : discovery.Link.router_advertised Mem before now envelope read = ok after) :
-    discovery.Link.router_advertised Mem (unboundedReceive before) now envelope read =
+theorem unboundedReceive_router_advertised {before after : lm.State} {now : U64} {envelope : ndwire.Envelope} {read : ndwire.Read}
+    (run : discovery.Link.router_advertised lm.mem before now envelope read = ok after) :
+    discovery.Link.router_advertised lm.mem (unboundedReceive before) now envelope read =
       ok (unboundedReceive after) ∧ after.receive_limit = before.receive_limit :=
-  (router_advertised_kept Mem now envelope read run).imp_left (· core.num.Usize.MAX)
+  (router_advertised_kept lm.mem now envelope read run).imp_left (· core.num.Usize.MAX)
 
 end LinkReceiveLimit

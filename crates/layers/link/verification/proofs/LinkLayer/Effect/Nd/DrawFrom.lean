@@ -136,4 +136,13 @@ theorem draw_own {M A N O N6 R6 D6 W OU : Type} {mi : memory.Memory M A N O N6 R
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
   exact ⟨rfl, rfl⟩
 
+/-- `Nd::draw` leaves the Neighbor Cache as it is. -/
+theorem draw_cache {M A N O N6 R6 D6 W OU : Type} {mi : memory.Memory M A N O N6 R6 D6 W OU}
+    {n n' : nd.Nd M A N O N6 R6 D6 W OU} {most drawn : U64} (run : nd.Nd.draw mi n most = ok (drawn, n')) :
+    n'.cache = n.cache := by
+  unfold nd.Nd.draw at run
+  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
+  rfl
+
 end LinkEffect.Nd

@@ -1,5 +1,5 @@
 import LinkLayer.Inv.State.Mark
-import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Deps.Clock
 
 /-! # `TopRel` with the deferral mark set or cleared
 
@@ -13,7 +13,9 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-theorem TopRel.mark {c : _root_.Link.Calls.Config} {s : ArrayLink} {l h} (hrel : TopRel c s l h)
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem TopRel.mark {c : _root_.Link.Calls.Config} {s : lm.State} {l h} (hrel : TopRel c s l h)
     (d : When) (hd : ∀ t : U64, d = .At t → t.val ≤ s.now.val)
     (hl : ∀ t : U64, d = .At t → s.last_deferral = .At t) :
     TopRel c { s with deferred := d } l h := by

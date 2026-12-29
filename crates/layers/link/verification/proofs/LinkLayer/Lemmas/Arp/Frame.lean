@@ -15,8 +15,10 @@ set_option autoImplicit false
 
 namespace LinkLayerArp
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- A receive keeps the actual reply and forgets exactly the entries with no live returned row. -/
-theorem arp_spec_kept {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem arp_spec_kept {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame) (p : Slice U8)
     (receives : _root_.Link.Eth.Receives b (.ok f))
     (recognizes : c.station.recog.Recognizes f.dst) (untagged : f.NoVlan)
@@ -67,8 +69,8 @@ theorem arp_spec_kept {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
 #print axioms arp_spec_kept
 
 /-- `asked_by` always answers. -/
-theorem asked_by_total {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) (p : Slice U8) : ∃ asked, Link.asked_by Mem s p = ok asked := by
+theorem asked_by_total {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (p : Slice U8) : ∃ asked, Link.asked_by lm.mem s p = ok asked := by
   obtain ⟨decoded, decode, -⟩ := LinkRfc.arp_decode_rfc p
   refine LinkEffect.asked_by_returns ⟨decoded, decode⟩ (fun d decode length => ?_)
     fun target => ⟨_, ours_spec s target inv.addrs4_len⟩

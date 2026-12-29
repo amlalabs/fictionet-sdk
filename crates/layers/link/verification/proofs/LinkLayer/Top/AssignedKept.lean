@@ -17,7 +17,9 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {l more : List LinkConfigEv} {cs cs' : LinkConfigState} {a : Ip6}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c₀ : _root_.Link.Calls.Config} {s : lm.State} {l more : List LinkConfigEv} {cs cs' : LinkConfigState} {a : Ip6}
 
 /-- The request for an IPv6 address that an event of the log is, if it is one. -/
 def LinkConfigEv.request6 : LinkConfigEv → Option StackBoundary.AddressRequest

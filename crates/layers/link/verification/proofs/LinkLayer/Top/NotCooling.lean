@@ -13,7 +13,9 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {clock : U64} {log : List LinkConfigEv}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c₀ : _root_.Link.Calls.Config} {s : lm.State} {clock : U64} {log : List LinkConfigEv}
   {crossed : LinkCrossed} {cs : LinkConfigState}
 
 /-- A neighbour in the Neighbor Cache, INCOMPLETE or not, is not cooling down at the log's clock or later. -/

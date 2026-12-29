@@ -15,13 +15,15 @@ set_option autoImplicit false
 
 namespace LinkLayerOwesFailure
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- From place `k` on, the loop finds the hop's failure when a notice there reads as it. -/
-private theorem loop_spec (s : ArrayLink) (hop : fictionet_core.addresses.Address)
-    (start : s.owed_up_start.val < 32) (len : s.owed_up_len.val ≤ 32) :
+private theorem loop_spec (s : lm.State) (hop : fictionet_core.addresses.Address)
+    (start : s.owed_up_start.val < s.owed_up.val.length) (len : s.owed_up_len.val ≤ s.owed_up.val.length) :
     ∀ (left : Nat) (k : Usize), s.owed_up_len.val - k.val = left →
       ∃ owes, Link.owes_failure_loop s.owed_up_start s.owed_up_len hop s.owed_up.to_slice k = ok owes ∧
         (owes = true ↔ ∃ j, k.val ≤ j ∧ j < s.owed_up_len.val ∧
-          ∃ silent, readOwedUp (s.owed_up.val.getD ((s.owed_up_start.val + j) % 32) default) =
+          ∃ silent, readOwedUp (s.owed_up.val.getD ((s.owed_up_start.val + j) % s.owed_up.val.length) default) =
             .unreachable (readAddress hop) silent) := by
   intro left
   induction left with
@@ -31,16 +33,16 @@ private theorem loop_spec (s : ArrayLink) (hop : fictionet_core.addresses.Addres
     exact ⟨false, rfl, by simp only [Bool.false_eq_true, false_iff]; rintro ⟨j, _, _, _⟩; omega⟩
   | succ left ih =>
     intro k more
-    have size : (Slice.len s.owed_up.to_slice).val = 32 := by simp
+    have size : (Slice.len s.owed_up.to_slice).val = s.owed_up.val.length := up_slice_len _
     obtain ⟨place, ringAt, placeVal⟩ := ring_at_spec s.owed_up_start k (Slice.len s.owed_up.to_slice)
-      (by omega) (by omega) (by omega)
+      (by omega) (by omega)
     rw [size] at placeVal
-    have inside : place.val < s.owed_up.val.length := by rw [s.owed_up.property]; simp; omega
+    have inside : place.val < s.owed_up.val.length := placeVal ▸ Nat.mod_lt _ (by omega)
     obtain ⟨item, read, itemVal⟩ := Library.ok_of_spec
       (Slice.index_usize_spec s.owed_up.to_slice place (by simpa [Slice.length] using inside))
-    have here : s.owed_up.val.getD ((s.owed_up_start.val + k.val) % 32) default = item := by
+    have here : s.owed_up.val.getD ((s.owed_up_start.val + k.val) % s.owed_up.val.length) default = item := by
       rw [← placeVal, itemVal, List.getD_eq_getElem _ _ inside]
-      simp only [Array.val_to_slice]
+      simp only [up_slice_val]
     obtain ⟨next, nextRun, nextVal⟩ := Library.ok_of_spec
       (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
     obtain ⟨later, laterRun, laterIff⟩ := ih next (by simp at nextVal; omega)
@@ -53,7 +55,7 @@ private theorem loop_spec (s : ArrayLink) (hop : fictionet_core.addresses.Addres
               let k1 ← k + 1#usize
               Link.owes_failure_loop s.owed_up_start s.owed_up_len hop s.owed_up.to_slice k1) = ok owes ∧
           (owes = true ↔ ∃ j, k.val ≤ j ∧ j < s.owed_up_len.val ∧
-            ∃ silent, readOwedUp (s.owed_up.val.getD ((s.owed_up_start.val + j) % 32) default) =
+            ∃ silent, readOwedUp (s.owed_up.val.getD ((s.owed_up_start.val + j) % s.owed_up.val.length) default) =
               .unreachable (readAddress hop) silent) := by
       rw [tested, Std.bind_ok]
       cases same with
@@ -94,33 +96,33 @@ private theorem loop_spec (s : ArrayLink) (hop : fictionet_core.addresses.Addres
         simp [bytes4_length, readAddress] at lengths
 
 /-- `owes_failure` is whether a notice owed to IP reads as the hop's failure. -/
-theorem owes_failure_spec (s : ArrayLink) (hop : fictionet_core.addresses.Address)
-    (start : s.owed_up_start.val < 32) (len : s.owed_up_len.val ≤ 32) :
-    ∃ owes, Link.owes_failure Mem s hop = ok owes ∧
+theorem owes_failure_spec (s : lm.State) (hop : fictionet_core.addresses.Address)
+    (start : s.owed_up_start.val < s.owed_up.val.length) (len : s.owed_up_len.val ≤ s.owed_up.val.length) :
+    ∃ owes, Link.owes_failure lm.mem s hop = ok owes ∧
       (owes = true ↔ ∃ silent, .unreachable (readAddress hop) silent ∈
-        (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp) := by
+        (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val s.owed_up.val.length).map readOwedUp) := by
   obtain ⟨owes, run, iff⟩ := loop_spec s hop start len _ 0#usize rfl
   refine ⟨owes, by rw [Link.owes_failure, mem_owed_up_ref, Std.bind_ok]; exact run, iff.trans ?_⟩
   simp [ringElems, and_or_left, exists_or]
 
 /-- With nothing owed to IP, no failure is. -/
-theorem owes_failure_quiet {s : ArrayLink} (quiet : s.owed_up_len.val = 0)
-    (hop : fictionet_core.addresses.Address) : Link.owes_failure Mem s hop = ok false := by
+theorem owes_failure_quiet {s : lm.State} (quiet : s.owed_up_len.val = 0)
+    (hop : fictionet_core.addresses.Address) : Link.owes_failure lm.mem s hop = ok false := by
   rw [Link.owes_failure, mem_owed_up_ref, Std.bind_ok, Link.owes_failure_loop, ite_eq_right (by scalar_tac)]
 
 /-- A failure owed to IP is a notice owed to it. -/
-theorem owes_failure_waits {s : ArrayLink} {hop : fictionet_core.addresses.Address}
-    (owes : Link.owes_failure Mem s hop = ok true) : 0 < s.owed_up_len.val := by
+theorem owes_failure_waits {s : lm.State} {hop : fictionet_core.addresses.Address}
+    (owes : Link.owes_failure lm.mem s hop = ok true) : 0 < s.owed_up_len.val := by
   by_contra none_
   exact Bool.false_ne_true (Library.ok_inj ((owes_failure_quiet (by omega) hop).symm.trans owes))
 
 section Invariant
 
-variable {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+variable {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
 
 /-- For an IPv6 hop: whether the specification owes IP its failure. -/
 theorem owes_failure6 (inv : StateInv c s q) (address : U128) :
-    ∃ owes, Link.owes_failure Mem s (.V6 (core.num.U128.to_be_bytes address)) = ok owes ∧
+    ∃ owes, Link.owes_failure lm.mem s (.V6 (core.num.U128.to_be_bytes address)) = ok owes ∧
       (owes = true ↔ ∃ silent, .unreachable (ip6Of address).toList silent ∈ q.nd.owedUp) := by
   have spec := owes_failure_spec s (.V6 (core.num.U128.to_be_bytes address)) inv.owed_up_start_lt
     inv.owed_up_len_le
@@ -128,7 +130,7 @@ theorem owes_failure6 (inv : StateInv c s q) (address : U128) :
 
 /-- For an IPv4 hop: whether the specification owes IP its failure. -/
 theorem owes_failure4 (inv : StateInv c s q) (address : U32) :
-    ∃ owes, Link.owes_failure Mem s (.V4 (core.num.U32.to_be_bytes address)) = ok owes ∧
+    ∃ owes, Link.owes_failure lm.mem s (.V4 (core.num.U32.to_be_bytes address)) = ok owes ∧
       (owes = true ↔ ∃ silent, .unreachable (bytes4 address) silent ∈ q.nd.owedUp) := by
   have spec := owes_failure_spec s (.V4 (core.num.U32.to_be_bytes address)) inv.owed_up_start_lt
     inv.owed_up_len_le

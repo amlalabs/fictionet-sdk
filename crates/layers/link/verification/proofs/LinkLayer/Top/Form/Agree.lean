@@ -14,6 +14,8 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 theorem linkStep_dadNonce_bound {c : _root_.Link.Calls.Config}
     {q q' : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev}
     (hb : LinkLayerProgress.DadNonceBound c q) (hstep : _root_.Link.Calls.Step c q e q') :
@@ -389,12 +391,12 @@ private theorem step_failure_requests {c : _root_.Link.Calls.Config}
 termination_by match e with | .deviceRefusedOwn _ _ => 1 | _ => 0
 
 /-- At the returned native link, each entry of the same recorded ARP table has a live row. -/
-def LinkArpTableHeld (c : _root_.Link.Calls.Config) (s : ArrayLink)
+def LinkArpTableHeld (c : _root_.Link.Calls.Config) (s : lm.State)
     (events : List LinkConfigEv) : Prop :=
   ∃ cs, Machines.Rfc.Runs (· = linkConfigInit c) (LinkConfigStep c) events cs ∧
     ∀ entry ∈ cs.state.arp.table, ArpEntryHasRow s entry
 
-theorem LinkArpTableHeld.read {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem LinkArpTableHeld.read {c : _root_.Link.Calls.Config} {s : lm.State}
     {events : List LinkConfigEv} {cs : LinkConfigState} (held : LinkArpTableHeld c s events)
     (runs : Machines.Rfc.Runs (· = linkConfigInit c) (LinkConfigStep c) events cs) :
     ∀ entry ∈ cs.state.arp.table, ArpEntryHasRow s entry := by
@@ -404,12 +406,12 @@ theorem LinkArpTableHeld.read {c : _root_.Link.Calls.Config} {s : ArrayLink}
   exact table
 
 /-- Each request time retained in the native rows was logged for the same address. -/
-def LinkArpRequestsRecorded (c : _root_.Link.Calls.Config) (s : ArrayLink)
+def LinkArpRequestsRecorded (c : _root_.Link.Calls.Config) (s : lm.State)
     (events : List LinkConfigEv) : Prop :=
   ∃ cs, Machines.Rfc.Runs (· = linkConfigInit c) (LinkConfigStep c) events cs ∧
     ArpRequestsRecorded s cs.state
 
-theorem LinkArpRequestsRecorded.read {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem LinkArpRequestsRecorded.read {c : _root_.Link.Calls.Config} {s : lm.State}
     {events : List LinkConfigEv} {cs : LinkConfigState} (recorded : LinkArpRequestsRecorded c s events)
     (runs : Machines.Rfc.Runs (· = linkConfigInit c) (LinkConfigStep c) events cs) :
     ArpRequestsRecorded s cs.state := by
@@ -420,7 +422,7 @@ theorem LinkArpRequestsRecorded.read {c : _root_.Link.Calls.Config} {s : ArrayLi
   exact requests row member at_ when_
 
 /-- Both ARP facts hold at the same native Link and for the same recorded log. -/
-def LinkArpRecord (c : _root_.Link.Calls.Config) (s : ArrayLink)
+def LinkArpRecord (c : _root_.Link.Calls.Config) (s : lm.State)
     (events : List LinkConfigEv) : Prop :=
   LinkArpTableHeld c s events ∧ LinkArpRequestsRecorded c s events
 

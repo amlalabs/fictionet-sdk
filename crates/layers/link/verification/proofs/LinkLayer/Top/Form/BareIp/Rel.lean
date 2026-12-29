@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.Install
 import LinkLayer.Step.BareIp
 import LinkLayer.Top.Form.BareIp.Request
 import LinkLayer.Top.Form.Finish
@@ -15,6 +16,8 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 variable {ahead : Prop}
 
 /-! ## Evolving bare-IP relation, constructor applicability, and readbacks -/
@@ -22,30 +25,30 @@ variable {ahead : Prop}
 /-- Witnessed body of `BareIpConfigRel` for a bare-IP (`Medium.Ip`) Link at
 evolving RFC state `cs`. -/
 structure BareIpConfigRelBody (c₀ : _root_.Link.Calls.Config)
-    (s : ArrayLink) (l : List LinkConfigEv) (h : LinkCrossed)
+    (s : lm.State) (l : List LinkConfigEv) (h : LinkCrossed)
     (cs : LinkConfigState) (ahead : Prop := False) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs
   kept : Machines.Calls.Kept (linkConfigRfc c₀) _root_.Link.Calls.linkReading l h
   inv : BareIpInv (ahead := ahead) (effectiveConfig c₀ cs) s cs.state
-  used_le : s.neighbours_used.val ≤ 8
+  used_le : s.neighbours_used.val ≤ s.neighbours.val.length
 
 /-- Evolving bare-IP Link relation over `linkConfigRfc c₀`. With `ahead` the log may be at a later time than the
 link was told. -/
 def BareIpLogRel (ahead : Prop) (c₀ : _root_.Link.Calls.Config)
-    (s : ArrayLink) (l : List LinkConfigEv) (h : LinkCrossed) : Prop :=
+    (s : lm.State) (l : List LinkConfigEv) (h : LinkCrossed) : Prop :=
   ∃ cs : LinkConfigState, BareIpConfigRelBody (ahead := ahead) c₀ s l h cs
 
 /-- The native link and the log have the same clock. -/
-abbrev BareIpConfigRel (c₀ : _root_.Link.Calls.Config) : ArrayLink → List LinkConfigEv → LinkCrossed → Prop :=
+abbrev BareIpConfigRel (c₀ : _root_.Link.Calls.Config) : lm.State → List LinkConfigEv → LinkCrossed → Prop :=
   BareIpLogRel False c₀
 
 /-- Keep the same state and log while allowing the next log event to advance time. -/
-theorem BareIpLogRel.to_ahead {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {l : List LinkConfigEv}
+theorem BareIpLogRel.to_ahead {c₀ : _root_.Link.Calls.Config} {s : lm.State} {l : List LinkConfigEv}
     {h : LinkCrossed} (rel : BareIpLogRel ahead c₀ s l h) : BareIpLogRel True c₀ s l h :=
   rel.imp fun _ body => { body with inv := body.inv.to_ahead }
 
 /-- A relation at one clock is one at any lag. -/
-theorem BareIpConfigRel.to_log {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {l : List LinkConfigEv}
+theorem BareIpConfigRel.to_log {c₀ : _root_.Link.Calls.Config} {s : lm.State} {l : List LinkConfigEv}
     {h : LinkCrossed} (rel : BareIpConfigRel c₀ s l h) : BareIpLogRel ahead c₀ s l h :=
   rel.imp fun _ body =>
     { body with inv := { body.inv with clock := ⟨body.inv.clock.1, .inr body.inv.clock_eq⟩ } }
@@ -72,8 +75,8 @@ private theorem bareConfigKept_of_normal {c₀ : _root_.Link.Calls.Config}
 /-- Lift any reachable static `BareIpRel c₀` state carrying the explicit
 bound on its ARP rows into `BareIpLogRel False c₀`. -/
 theorem BareIpLogRel.of_bareIpRel {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List _root_.Link.Calls.Ev} {h : LinkCrossed}
-    (rel : BareIpRel c₀ s l h) (used_le : s.neighbours_used.val ≤ 8) :
+    {s : lm.State} {l : List _root_.Link.Calls.Ev} {h : LinkCrossed}
+    (rel : BareIpRel c₀ s l h) (used_le : s.neighbours_used.val ≤ s.neighbours.val.length) :
     BareIpLogRel False c₀ s (l.map LinkConfigEv.normal) h := by
   obtain ⟨q, hrun, hkept, inv⟩ := rel
   have heff : effectiveConfig c₀ ⟨c₀.station.ipv4Broadcasts, .ofConfig c₀, q⟩ = c₀ := effectiveConfig_start c₀ q
@@ -85,33 +88,33 @@ theorem BareIpLogRel.of_bareIpRel {c₀ : _root_.Link.Calls.Config}
 
 /-- Constructor applicability: `Link.new` on `Medium.Ip` directly establishes
 `BareIpLogRel False` with zero extra premises. -/
-theorem new_ok_bareIpConfigRel (config : memory.Config) (arenas : ArrayArenas)
+theorem new_ok_bareIpConfigRel (config : memory.Config) (arenas : lm.Arenas)
     (address : Std.Array U8 6#usize) (sources : Sources)
-    (deviceMtu : U32) (s₀ : ArrayLink) (routerPlaces : Nat)
-    (hnew : Link.new Mem config arenas .Ip address sources deviceMtu = ok (some s₀)) :
+    (deviceMtu : U32) (s₀ : lm.State) (routerPlaces noticePlaces : Nat)
+    (hnew : Link.new lm.mem config arenas .Ip address sources deviceMtu = ok (some s₀)) :
     BareIpLogRel False (_root_.Link.Calls.linkLayerConfig address sources.nd true
       nd.sample_from KEEP_MS config.unreachable_ms config.upward_notices
-      nd.REACHABLE_TIME_MS routerPlaces deviceMtu) s₀ [] [] := by
-  have hrel := new_ok_bare_ip_rel config arenas address sources deviceMtu s₀ routerPlaces hnew
+      nd.REACHABLE_TIME_MS routerPlaces noticePlaces deviceMtu) s₀ [] [] := by
+  have hrel := new_ok_bare_ip_rel config arenas address sources deviceMtu s₀ routerPlaces noticePlaces hnew
   have hunused : s₀.neighbours_used = 0#usize := by
-    match LinkEffect.link_new_to_run Mem config arenas .Ip address sources deviceMtu _ hnew with
+    match LinkEffect.link_new_to_run lm.mem config arenas .Ip address sources deviceMtu _ hnew with
     | .created (fields := fields) .. => exact fields.neighboursUsedEq
   simpa using BareIpLogRel.of_bareIpRel hrel (by rw [hunused]; exact Nat.zero_le _)
 
 theorem BareIpLogRel.medium_eq {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : BareIpLogRel ahead c₀ s l h) : s.medium = .Ip := by
   obtain ⟨_, body⟩ := rel; exact body.inv.medium
 
 theorem BareIpLogRel.neighbours_used_le {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
-    (rel : BareIpLogRel ahead c₀ s l h) : s.neighbours_used.val ≤ 8 := by
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
+    (rel : BareIpLogRel ahead c₀ s l h) : s.neighbours_used.val ≤ s.neighbours.val.length := by
   obtain ⟨_, body⟩ := rel; exact body.used_le
 
 /-- Readback of medium and BOTH outgoing Link MTUs (`s.device_mtu`,
 `s.nd.link_mtu`, and `LinkEffect.sendMtu`) from `BareIpConfigRel`. -/
 theorem BareIpLogRel.outgoing_mtus {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : BareIpLogRel ahead c₀ s l h) :
     s.medium = .Ip ∧
     s.device_mtu.val = c₀.deviceMtu ∧
@@ -127,7 +130,7 @@ theorem BareIpLogRel.outgoing_mtus {c₀ : _root_.Link.Calls.Config}
 /-- Both outgoing Link MTUs (`s.device_mtu` and `s.nd.link_mtu`) stay equal to
 the initial link's `device_mtu` along any `BareIpConfigRel` run. -/
 theorem BareIpLogRel.mtu_eq_start {c₀ : _root_.Link.Calls.Config}
-    {s₀ s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s₀ s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (start : BareIpLogRel ahead c₀ s₀ [] []) (live : BareIpLogRel ahead c₀ s l h) :
     s.device_mtu = s₀.device_mtu ∧ s.nd.link_mtu = s₀.device_mtu := by
   obtain ⟨_, hD0, _, _, _, _⟩ := start.outgoing_mtus
@@ -137,7 +140,7 @@ theorem BareIpLogRel.mtu_eq_start {c₀ : _root_.Link.Calls.Config}
 
 /-- The clock of a link told of all time that passed is the log's. -/
 theorem BareIpLogRel.now_eq_latest {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : BareIpLogRel False c₀ s l h) :
     s.now.val = (linkConfigRfc c₀).latest l := by
   obtain ⟨_, body⟩ := rel
@@ -146,21 +149,21 @@ theorem BareIpLogRel.now_eq_latest {c₀ : _root_.Link.Calls.Config}
 
 /-- The clock of a link is not past the log's. -/
 theorem BareIpLogRel.now_le_latest {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : BareIpLogRel ahead c₀ s l h) :
     s.now.val ≤ (linkConfigRfc c₀).latest l := by
   obtain ⟨_, body⟩ := rel
   exact body.inv.clock.1.trans_eq (linkConfigRuns_clock_eq_latest body.runs)
 
 theorem BareIpConfigRelBody.log_clock_eq_max {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} {cs : LinkConfigState}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed} {cs : LinkConfigState}
     (body : BareIpConfigRelBody (ahead := ahead) c₀ s l h cs) (now : U64) :
     (linkConfigRfc c₀).clock l now = max cs.state.arp.clock (min now.val (U64.max - 1)) := by
   simp only [Machines.Rfc.clock, Machines.callTime, ← linkConfigRuns_clock_eq_latest body.runs]
   omega
 
 theorem BareIpConfigRelBody.clock_eq_max {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} {cs : LinkConfigState}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed} {cs : LinkConfigState}
     (body : BareIpConfigRelBody c₀ s l h cs) (now : U64) :
     (linkConfigRfc c₀).clock l now = max s.now.val (min now.val (U64.max - 1)) := by
   simp only [Machines.Rfc.clock, Machines.callTime,
@@ -190,7 +193,7 @@ private theorem bareConfig_drain_owedUp {c : _root_.Link.Calls.Config} (bare : c
     simpa using LinkLayerState.runs_append (LinkLayerProgress.runs_single_step hstep) hrun'
 
 /-- Link's own events finish any state on the IP medium, from any time. -/
-theorem bareConfig_finishes {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {cs : LinkConfigState}
+theorem bareConfig_finishes {c₀ : _root_.Link.Calls.Config} {s : lm.State} {cs : LinkConfigState}
     (inv : BareIpInv (ahead := ahead) (effectiveConfig c₀ cs) s cs.state) (t : Nat) : Finishes c₀ cs t := by
   obtain ⟨q', hrun', hq'⟩ := bareConfig_drain_owedUp inv.bareIp_true cs.state.nd.owedUp cs.state rfl
   refine ⟨_, q', ?_, ?_, hrun', ?_⟩
@@ -211,14 +214,14 @@ theorem bareConfig_finishes {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {c
     exact (bare_done_iff inv').mpr (by rw [hq'])
 
 theorem bareConfig_onTime {c₀ : _root_.Link.Calls.Config}
-    {s' : ArrayLink} {l es : List LinkConfigEv} {cs' : LinkConfigState}
+    {s' : lm.State} {l es : List LinkConfigEv} {cs' : LinkConfigState}
     (hrun' : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) (l ++ es) cs')
     (inv' : BareIpInv (ahead := ahead) (effectiveConfig c₀ cs') s' cs'.state) (t1 t2 : Nat) :
     Machines.Calls.OnTime (linkConfigRfc c₀) l es t1 t2 :=
   fun _ => (bareConfig_finishes inv' t1).recoverable hrun'
 
 /-- No event of such a link leaves anything late, at any time: it owes nothing with a deadline. -/
-theorem BareIpLogRel.onTime {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem BareIpLogRel.onTime {c₀ : _root_.Link.Calls.Config} {s : lm.State}
     {l es : List LinkConfigEv} {h : LinkCrossed} (rel : BareIpLogRel ahead c₀ s (l ++ es) h) (t t' : Nat) :
     Machines.Calls.OnTime (linkConfigRfc c₀) l es t t' := by
   obtain ⟨_, body⟩ := rel
@@ -227,13 +230,13 @@ theorem BareIpLogRel.onTime {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
 /-- Extend `BareIpConfigRelBody` along a normal `_root_.Link.Calls.Step` run at the
 current effective configuration. -/
 theorem BareIpConfigRelBody.extend_normal {c₀ : _root_.Link.Calls.Config}
-    {s s' : ArrayLink} {l : List LinkConfigEv} {es : List _root_.Link.Calls.Ev}
+    {s s' : lm.State} {l : List LinkConfigEv} {es : List _root_.Link.Calls.Ev}
     {h xs : LinkCrossed} {cs : LinkConfigState} {q' : _root_.Link.Calls.State}
     (body : BareIpConfigRelBody (ahead := ahead) c₀ s l h cs)
     (hstep : Machines.Rfc.Runs (fun x => x = cs.state)
       (_root_.Link.Calls.Step (effectiveConfig c₀ cs)) es q')
     (inv' : BareIpInv (ahead := ahead) (effectiveConfig c₀ cs) s' q')
-    (used' : s'.neighbours_used.val ≤ 8)
+    (used' : s'.neighbours_used.val ≤ s'.neighbours.val.length)
     (hb : es.flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).below =
       Machines.Calls.tookBelow _root_.Link.Calls.linkReading h xs)
     (ha : es.flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).above =
@@ -287,9 +290,9 @@ private theorem linkConfigKept_append_silent_bare {c₀ : _root_.Link.Calls.Conf
     down := by simpa [Machines.Rfc.madeDown, List.flatMap_append, hd] using hkept.down }
 
 theorem BareIpLogRel.address4_step {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : BareIpLogRel ahead c₀ s l h) (rq : fictionet_interface_packets.Address4Request) :
-    ∃ s', Link.address4 Mem s rq = ok s' ∧
+    ∃ s', Link.address4 lm.mem s rq = ok s' ∧
       BareIpLogRel ahead c₀ s' (l ++ [.directAddress4 (readAddress4Request rq)]) h ∧
       s'.now = s.now := by
   obtain ⟨cs, body⟩ := rel
@@ -300,12 +303,12 @@ theorem BareIpLogRel.address4_step {c₀ : _root_.Link.Calls.Config}
     { runs := .snoc body.runs hstep'
       kept := linkConfigKept_append_silent_bare body.runs body.kept hstep' rfl rfl rfl rfl
       inv := hinv'
-      used_le := by rw [hnb']; exact body.used_le }⟩, hnow⟩
+      used_le := by rw [hnb', (tablePlaces_eq.mp (address4_step_kept hrun).places).1]; exact body.used_le }⟩, hnow⟩
 
 theorem BareIpLogRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : BareIpLogRel ahead c₀ s l h) (bs : Slice U32) :
-    ∃ s', Link.set_ipv4_broadcasts Mem s bs = ok s' ∧
+    ∃ s', Link.set_ipv4_broadcasts lm.mem s bs = ok s' ∧
       BareIpLogRel ahead c₀ s'
         (l ++ [.directSetIpv4Broadcasts ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h ∧
       s'.now = s.now := by
@@ -323,10 +326,10 @@ theorem BareIpLogRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Calls.Config}
       used_le := hused' }⟩, hnow⟩
 
 theorem BareIpLogRel.request6_step {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : BareIpLogRel ahead c₀ s l h) (now : U64)
     (rq : fictionet_interface_packets.AddressRequest) :
-    ∃ s' own' reports, discovery.Link.request Mem s now rq = ok s' ∧
+    ∃ s' own' reports, discovery.Link.request lm.mem s now rq = ok s' ∧
       BareIpLogRel ahead c₀ s'
         (l ++ [.directRequest6 ((linkConfigRfc c₀).latest l) (readAddressRequest rq) own' reports]) h ∧
       s'.now = s.now := by
@@ -340,23 +343,23 @@ theorem BareIpLogRel.request6_step {c₀ : _root_.Link.Calls.Config}
     { runs := .snoc body.runs hstep'
       kept := linkConfigKept_append_silent_bare body.runs body.kept hstep' rfl rfl rfl rfl
       inv := hinv'
-      used_le := by rw [hnb']; exact body.used_le }⟩, hnow⟩
+      used_le := by rw [hnb', (tablePlaces_eq.mp (request_step_kept hrun).places).1]; exact body.used_le }⟩, hnow⟩
 
 theorem BareIpConfigRel.of_bareIpRel {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List _root_.Link.Calls.Ev} {h : LinkCrossed}
-    (rel : BareIpRel c₀ s l h) (used_le : s.neighbours_used.val ≤ 8) :
+    {s : lm.State} {l : List _root_.Link.Calls.Ev} {h : LinkCrossed}
+    (rel : BareIpRel c₀ s l h) (used_le : s.neighbours_used.val ≤ s.neighbours.val.length) :
     BareIpConfigRel c₀ s (l.map LinkConfigEv.normal) h :=
   BareIpLogRel.of_bareIpRel rel used_le
 theorem BareIpConfigRel.medium_eq {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : BareIpConfigRel c₀ s l h) : s.medium = .Ip :=
   BareIpLogRel.medium_eq rel
 theorem BareIpConfigRel.neighbours_used_le {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
-    (rel : BareIpConfigRel c₀ s l h) : s.neighbours_used.val ≤ 8 :=
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
+    (rel : BareIpConfigRel c₀ s l h) : s.neighbours_used.val ≤ s.neighbours.val.length :=
   BareIpLogRel.neighbours_used_le rel
 theorem BareIpConfigRel.outgoing_mtus {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : BareIpConfigRel c₀ s l h) :
     s.medium = .Ip ∧
     s.device_mtu.val = c₀.deviceMtu ∧
@@ -366,40 +369,40 @@ theorem BareIpConfigRel.outgoing_mtus {c₀ : _root_.Link.Calls.Config}
     s.device_mtu.val ≤ 65535 :=
   BareIpLogRel.outgoing_mtus rel
 theorem BareIpConfigRel.mtu_eq_start {c₀ : _root_.Link.Calls.Config}
-    {s₀ s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s₀ s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (start : BareIpConfigRel c₀ s₀ [] []) (live : BareIpConfigRel c₀ s l h) :
     s.device_mtu = s₀.device_mtu ∧ s.nd.link_mtu = s₀.device_mtu :=
   BareIpLogRel.mtu_eq_start start live
 theorem BareIpConfigRel.now_eq_latest {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : BareIpConfigRel c₀ s l h) :
     s.now.val = (linkConfigRfc c₀).latest l :=
   BareIpLogRel.now_eq_latest rel
-theorem BareIpConfigRel.onTime {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem BareIpConfigRel.onTime {c₀ : _root_.Link.Calls.Config} {s : lm.State}
     {l es : List LinkConfigEv} {h : LinkCrossed} (rel : BareIpConfigRel c₀ s (l ++ es) h) (t t' : Nat) :
     Machines.Calls.OnTime (linkConfigRfc c₀) l es t t' :=
   BareIpLogRel.onTime rel t t'
 theorem BareIpConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : BareIpConfigRel c₀ s l h) (rq : fictionet_interface_packets.Address4Request) :
-    ∃ s', Link.address4 Mem s rq = ok s' ∧
+    ∃ s', Link.address4 lm.mem s rq = ok s' ∧
       BareIpConfigRel c₀ s' (l ++ [.directAddress4 (readAddress4Request rq)]) h ∧
       s'.now = s.now :=
   BareIpLogRel.address4_step rel rq
 theorem BareIpConfigRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : BareIpConfigRel c₀ s l h) (bs : Slice U32) :
-    ∃ s', Link.set_ipv4_broadcasts Mem s bs = ok s' ∧
+    ∃ s', Link.set_ipv4_broadcasts lm.mem s bs = ok s' ∧
       BareIpConfigRel c₀ s'
         (l ++ [.directSetIpv4Broadcasts ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h ∧
       s'.now = s.now :=
   BareIpLogRel.set_ipv4_broadcasts_step rel bs
 
 theorem BareIpConfigRel.request6_step {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : BareIpConfigRel c₀ s l h) (now : U64)
     (rq : fictionet_interface_packets.AddressRequest) :
-    ∃ s' own' reports, discovery.Link.request Mem s now rq = ok s' ∧
+    ∃ s' own' reports, discovery.Link.request lm.mem s now rq = ok s' ∧
       BareIpConfigRel c₀ s' (l ++ [.directRequest6 s.now.val (readAddressRequest rq) own' reports]) h ∧
       s'.now = s.now := by
   simpa only [← rel.now_eq_latest] using (BareIpLogRel.request6_step rel now rq)

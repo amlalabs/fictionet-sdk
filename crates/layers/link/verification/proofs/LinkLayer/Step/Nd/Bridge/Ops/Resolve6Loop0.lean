@@ -14,10 +14,12 @@ set_option autoImplicit false
 
 namespace LinkLayerNdBridge
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 theorem timers_loop0_assigned_of_assigned_or_ready {c : _root_.Link.Calls.Config} :
-    ∀ (m : Nat) {s s' : ArrayLink} {q : _root_.Link.Calls.State}, StateInv c s q →
+    ∀ (m : Nat) {s s' : lm.State} {q : _root_.Link.Calls.State}, StateInv c s q →
       ∀ (at' : Usize), at'.val ≤ s.nd.own_len.val → s.nd.own_len.val - at'.val = m →
-      discovery.Link.timers_loop0 Mem s s.now at' = ok
+      discovery.Link.timers_loop0 lm.mem s s.now at' = ok
         (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
          s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd.own, s'.nd.own_len,
          s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
@@ -61,7 +63,7 @@ theorem timers_loop0_assigned_of_assigned_or_ready {c : _root_.Link.Calls.Config
       (Usize.add_spec (x := at') (y := 1#usize) (usize_add1_bound (by omega)))
     have hat1e : at1.val = at'.val + 1 := by simpa using hat1v
     rw [discovery.Link.timers_loop0.eq_1] at hl0
-    simp only [ite_eq_left hlt, array_as_ref_eq, Std.bind_ok, ho_at] at hl0
+    simp only [ite_eq_left hlt, link_places, Std.bind_ok, ho_at] at hl0
     cases hst_at : o_at.state with
     | Tentative =>
       by_cases hdl_at : o_at.deadline ≤ s.now
@@ -88,7 +90,7 @@ theorem timers_loop0_assigned_of_assigned_or_ready {c : _root_.Link.Calls.Config
                 rw [htr, hv_exec] at test
                 exact absurd ((Library.ok_inj test).symm.trans (ready.mpr ⟨hsent, hle_now⟩)) goes_on
               | ends _ owe =>
-                rw [(LinkEffect.queue_up_keeps_parts Mem ((LinkEffect.owe_up_run Mem).mp owe)).nd]
+                rw [(LinkEffect.queue_up_keeps_parts lm.mem ((LinkEffect.owe_up_run lm.mem).mp owe)).nd]
                 exact (congrArg (·[at'.val]?) (Array.set_val_eq ..)).trans (List.getElem?_set_self (by omega))
             exact ih inv1 at1 (by rw [hs1_ownl]; omega) (by rw [hs1_ownl]; omega) (hs1_now ▸ hl0)
               at'.val (by rw [hs1_ownl]; exact hj) _ row (Or.inl rfl)

@@ -23,14 +23,16 @@ set_option autoImplicit false
 
 namespace LinkLayerArp
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] instDecidableEqKept_linkLayer
 
 namespace EmptyCleared
 
-variable {a b : ArrayLink}
+variable {a b : lm.State}
 
 /-- One row written that is no empty row, or a cleared one. -/
-theorem written {rows out : Std.Array Neighbour 8#usize} {i : Nat} {row : Neighbour}
+theorem written {rows out : lm.Neighbours} {i : Nat} {row : Neighbour}
     (h : EmptyCleared rows) (wrote : out.val = rows.val.set i row)
     (good : row.kept = .Empty → row.asked = .Never ∧ row.until = 0#u64) : EmptyCleared out := by
   intro n member
@@ -47,42 +49,37 @@ theorem forgotten {address : U32} (h : EmptyCleared a.neighbours) (forgotten : F
   obtain ⟨n, there, rfl⟩ := List.mem_map.mp member
   exact h n there
 
-private theorem remember_same {i : Usize} (ran : Link.remember_neighbour Mem a i = ok b) :
+private theorem remember_same {i : Usize} (ran : Link.remember_neighbour lm.mem a i = ok b) :
     b.neighbours = a.neighbours := by
-  cases (remember_neighbour_effect Mem a b i).mp ran
+  cases (remember_neighbour_effect lm.mem a b i).mp ran
   rfl
 
 theorem learn {address : U32} {mac : Std.Array U8 6#usize} {now : U64} {insert : Insert}
     {announced : Announced} {merged : Bool} (h : EmptyCleared a.neighbours)
-    (ran : Link.learn Mem a address mac now insert announced = ok (merged, b)) : EmptyCleared b.neighbours := by
-  cases (learn_effect Mem a address mac now insert announced merged b).mp ran with
-  | group _ | refused _ _ _ _ _ => exact h
+    (ran : Link.learn lm.mem a address mac now insert announced = ok (merged, b)) : EmptyCleared b.neighbours := by
+  cases (learn_effect lm.mem a address mac now insert announced merged b).mp ran with
+  | group _ | refused _ _ _ _ _ | locked _ _ _ _ _ _ _ => exact h
   | full _ _ _ _ _ forget _ _ => exact h.forgotten (.of_run forget)
-  | @locked count i rows back n put _ _ _ _ asMut write _ =>
-    rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
+  | @merged _ i _ _ _ _ n put _ _ _ _ held _ _ _ asMut write remember =>
+    rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
-    obtain ⟨_, here, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours i n put write
-    exact h.written (wrote n) (h n (List.mem_of_getElem? here))
-  | @merged count i rows back n put _ _ _ _ held asMut write _ remember =>
-    rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
-    obtain ⟨rfl, rfl⟩ := asMut
-    obtain ⟨_, here, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours i n put write
+    obtain ⟨_, here, wrote⟩ := nb_index_mut_bounds a.neighbours i n put write
     refine h.written (rows := a.neighbours) (by rw [remember_same remember]; exact wrote _) fun empty => ?_
     rw [held_eq_spec, here, ok.injEq, decide_eq_true_eq] at held
     exact absurd (held.1.symm.trans empty) (by decide)
   | @added count i at1 used1 before rows back n put s₁ _ _ _ _ _ _ forget _ _ _ _ asMut write remember =>
-    rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
+    rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
-    obtain ⟨_, _, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds s₁.neighbours at1 n put write
+    obtain ⟨_, _, wrote⟩ := nb_index_mut_bounds s₁.neighbours at1 n put write
     exact (h.forgotten (.of_run forget)).written (rows := s₁.neighbours) (by rw [remember_same remember]; exact wrote _)
       fun empty => by cases empty
 
 theorem resolve4 {now : U64} {address : U32} (h : EmptyCleared a.neighbours)
-    (ran : Link.resolve4 Mem a now address = ok b) : EmptyCleared b.neighbours := by
-  cases (resolve4_effect Mem a now address b).mp ran with
+    (ran : Link.resolve4 lm.mem a now address = ok b) : EmptyCleared b.neighbours := by
+  cases (resolve4_effect lm.mem a now address b).mp ran with
   | group _ | failed _ _ | unaddressed _ _ _ | held _ _ _ _ _ _ _ => exact h
   | full _ _ _ _ _ _ _ _ _ ask =>
-    rw [(ask_at_keeps_parts Mem ask).neighbours]
+    rw [(ask_at_keeps_parts lm.mem ask).neighbours]
     exact h
   | @taken count at_ p _ _ _ _ len place spot tail =>
     cases tail with
@@ -90,19 +87,19 @@ theorem resolve4 {now : U64} {address : U32} (h : EmptyCleared a.neighbours)
     | @write rows rowsMut before n back put used1 due s1 _ asRef read _ _ forget asMut write _ ask =>
       rw [forget_neighbour_hint_eq, ok.injEq] at forget
       subst forget
-      change Mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut a.neighbours = ok (rowsMut, back) at asMut
-      rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
+      change lm.mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut a.neighbours = ok (rowsMut, back) at asMut
+      rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
       obtain ⟨rfl, rfl⟩ := asMut
       rw [mem_nb_ref, ok.injEq] at asRef
       subst asRef
-      obtain ⟨_, here, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours p n put write
-      obtain rfl := Option.some.inj ((LinkLayerResCap.slice_index_ok_bounds a.neighbours p before read).2.symm.trans here)
-      refine h.written (rows := a.neighbours) (by rw [(ask_at_keeps_parts Mem ask).neighbours]; exact wrote _) fun empty => ?_
+      obtain ⟨_, here, wrote⟩ := nb_index_mut_bounds a.neighbours p n put write
+      obtain rfl := Option.some.inj ((nb_index_bounds a.neighbours p before read).2.symm.trans here)
+      refine h.written (rows := a.neighbours) (by rw [(ask_at_keeps_parts lm.mem ask).neighbours]; exact wrote _) fun empty => ?_
       exact (isPending_ne_empty (lookupRow_pending _ _ _ _) empty).elim
 
-theorem arp {now : U64} {p : Slice U8} (h : EmptyCleared a.neighbours) (ran : Link.arp Mem a now p = ok b) :
+theorem arp {now : U64} {p : Slice U8} (h : EmptyCleared a.neighbours) (ran : Link.arp lm.mem a now p = ok b) :
     EmptyCleared b.neighbours := by
-  cases (arp_effect Mem a now p b).mp ran with
+  cases (arp_effect lm.mem a now p b).mp ran with
   | undecoded _ | refused _ _ _ _ | unaddressed _ _ _ _ _ | badSender _ _ | groupSender _ _ _ _ _
   | groupTarget _ _ _ _ _ _ => exact h
   | elsewhere _ _ _ _ _ _ merge _ => exact h.learn merge
@@ -114,21 +111,21 @@ theorem arp {now : U64} {p : Slice U8} (h : EmptyCleared a.neighbours) (ran : Li
     cases answer with
     | other _ _ => exact second
     | request _ owe =>
-      rw [(owe_keeps_parts Mem owe).neighbours]
+      rw [(owe_keeps_parts lm.mem owe).neighbours]
       exact second
 
 /-- The step that empties rows. -/
-theorem failDueArp {now : U64} (h : EmptyCleared a.neighbours) (ran : Link.fail_due_arp Mem a now = ok b) :
+theorem failDueArp {now : U64} (h : EmptyCleared a.neighbours) (ran : Link.fail_due_arp lm.mem a now = ok b) :
     EmptyCleared b.neighbours :=
   fail_due_arp_preserves (P := fun s => EmptyCleared s.neighbours)
-    (fun old queue => by rw [(queue_up_keeps_parts Mem queue).neighbours]; exact old)
+    (fun old queue => by rw [(queue_up_keeps_parts lm.mem queue).neighbours]; exact old)
     (fun {a at_ n put hold late} old here _ write => by
-      obtain ⟨_, _, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours at_ n put write
+      obtain ⟨_, _, wrote⟩ := nb_index_mut_bounds a.neighbours at_ n put write
       exact old.written (rows := a.neighbours) (wrote _) fun _ => ⟨rfl, rfl⟩) h ran
 
 theorem requestHeader {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    (h : EmptyCleared a.neighbours) (ran : Link.request_header Mem a = ok (o, b)) : EmptyCleared b.neighbours := by
-  cases (request_header_effect Mem a o b).mp ran with
+    (h : EmptyCleared a.neighbours) (ran : Link.request_header lm.mem a = ok (o, b)) : EmptyCleared b.neighbours := by
+  cases (request_header_effect lm.mem a o b).mp ran with
   | early _ => exact h
   | scanned _ failed scan =>
     have kept := h.failDueArp failed
@@ -136,21 +133,21 @@ theorem requestHeader {o : Option (fictionet_core.layer.Header fictionet_interfa
     exact kept
 
 theorem writeRequest {out out' : Slice U8} (h : EmptyCleared a.neighbours)
-    (ran : Link.write_request Mem a out = ok (b, out')) : EmptyCleared b.neighbours := by
-  obtain ⟨at_, count, wanted, len, same, other⟩ := write_request_effect Mem ran
+    (ran : Link.write_request lm.mem a out = ok (b, out')) : EmptyCleared b.neighbours := by
+  obtain ⟨at_, count, wanted, len, same, other⟩ := write_request_effect lm.mem ran
   rw [neighbours_len_eq, ok.injEq] at len
   subst len
-  by_cases last : at_ = 8#usize
+  by_cases last : at_ = a.neighbours.to_slice.len
   · rw [same last]; exact h
   · obtain ⟨_, _, asMut, n, put, sent, index, rows⟩ := (other last).rows
-    rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
+    rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
-    obtain ⟨_, _, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours at_ n put index
+    obtain ⟨_, _, wrote⟩ := nb_index_mut_bounds a.neighbours at_ n put index
     exact h.written (rows := a.neighbours) (by rw [rows]; exact wrote _) fun empty => by cases empty
 
 theorem destination {hop : fictionet_core.addresses.Address} {o : Option (Std.Array U8 6#usize)}
-    (h : EmptyCleared a.neighbours) (ran : Link.destination_for_send Mem a hop = ok (o, b)) : EmptyCleared b.neighbours := by
-  cases (destination_for_send_effect Mem _ _ _).mp ran with
+    (h : EmptyCleared a.neighbours) (ran : Link.destination_for_send lm.mem a hop = ok (o, b)) : EmptyCleared b.neighbours := by
+  cases (destination_for_send_effect lm.mem _ _ _).mp ran with
   | kept => exact h
   | remembered _ _ remember =>
     rw [remember_same remember]

@@ -20,16 +20,18 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 variable {ahead : Prop}
 
 /-! ## `Link.address4` and `Link.set_ipv4_broadcasts` on `BareIpInv` -/
 
 /-- Direct `Link.address4` on `BareIpInv`, preserving `neighbours_used` and `now`. -/
 theorem bareIp_address4_spec_unused {c : _root_.Link.Calls.Config}
-    {s : ArrayLink} {q : _root_.Link.Calls.State}
+    {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : BareIpInv (ahead := ahead) c s q) (rq : fictionet_interface_packets.Address4Request) :
     ∃ s' q',
-      Link.address4 Mem s rq = ok s' ∧
+      Link.address4 lm.mem s rq = ok s' ∧
       _root_.Link.Calls.Step c q (.address4 (readAddress4Request rq)) q' ∧
       BareIpInv (ahead := ahead) c s' q' ∧
       s'.neighbours_used = s.neighbours_used ∧
@@ -41,33 +43,35 @@ theorem bareIp_address4_spec_unused {c : _root_.Link.Calls.Config}
 /-- `Link.set_ipv4_broadcasts` on `BareIpInv` with zero `CallsOnly` premise, whatever the user
 taught the ARP table. It keeps `now` and adds no row. -/
 theorem bareIp_set_ipv4_broadcasts_spec {c : _root_.Link.Calls.Config}
-    {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : BareIpInv (ahead := ahead) c s q) (used : s.neighbours_used.val ≤ 8) (bs : Slice U32) :
+    {s : lm.State} {q : _root_.Link.Calls.State}
+    (inv : BareIpInv (ahead := ahead) c s q) (used : s.neighbours_used.val ≤ s.neighbours.val.length) (bs : Slice U32) :
     let newBs := (bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4
     ∃ s',
-      Link.set_ipv4_broadcasts Mem s bs = ok s' ∧
+      Link.set_ipv4_broadcasts lm.mem s bs = ok s' ∧
       BareIpInv (ahead := ahead) (withBroadcasts c newBs) s' (filterBroadcastArp (withBroadcasts c newBs) q) ∧
-      s'.neighbours_used.val ≤ 8 ∧
+      s'.neighbours_used.val ≤ s'.neighbours.val.length ∧
       s'.now = s.now := by
   intro newBs
   obtain ⟨s', hrun⟩ := LinkLayerTop.set_ipv4_broadcasts_returns s bs used
-  obtain ⟨w, run⟩ := (LinkEffect.set_ipv4_broadcasts_effect Mem _ _ _).mp hrun
-  obtain ⟨idle, same⟩ := broadcasts_rows_idle inv.nb_idle run
+  obtain ⟨w, run⟩ := (LinkEffect.set_ipv4_broadcasts_effect lm.mem _ _ _).mp hrun
+  obtain ⟨idle, same⟩ := broadcasts_rows_idle inv.enough_places.neighbour inv.nb_idle run
   have agree := LinkLayerReceive.set_ipv4_broadcasts_agrees s s' c.station bs hrun
   have inv' : BareIpInv (ahead := ahead) (withBroadcasts c newBs) s' (filterBroadcastArp (withBroadcasts c newBs) q) := by
     change ArpBroadcastsAgree s' (withBroadcasts c newBs).station at agree
     unfold SameButNeighbours at same
     unfold RowsIdle at idle
-    generalize s'.neighbours = rows at same idle
+    have places := LinkLayerTop.set_ipv4_broadcasts_places hrun
+    generalize s'.neighbours = rows at same idle places
     rw [same] at agree ⊢
     exact { inv with
       station_broadcasts := agree
+      enough_places := inv.enough_places.same (tablePlaces_eq.mpr ⟨places, rfl, rfl⟩)
       nb_idle := idle
       arp_due_max := rfl
       arp_asked_nil := by simp [filterBroadcastArp, inv.arp_asked_nil] }
   have fewer : s'.neighbours_used.val ≤ s.neighbours_used.val :=
     (LinkLayerTop.set_ipv4_broadcasts_used hrun).1
-  exact ⟨s', hrun, inv', fewer.trans used,
+  exact ⟨s', hrun, inv', (fewer.trans used).trans_eq (LinkLayerTop.set_ipv4_broadcasts_places hrun).symm,
     (link_set_ipv4_broadcasts_keeps_parts hrun).2.1⟩
 
 /-! ## `discovery.Link.request` on `BareIpInv` for arbitrary `now : U64` -/
@@ -75,7 +79,7 @@ theorem bareIp_set_ipv4_broadcasts_spec {c : _root_.Link.Calls.Config}
 private theorem bare_withdraw_own_loop_spec (own_len : Usize) (hlen : own_len.val ≤ 4) :
     ∀ (k : Nat) (arr : Std.Array nd.Own 4#usize) (at' : Usize),
       at'.val < own_len.val → own_len.val - 1 - at'.val = k →
-      ∃ arr', discovery.Link.withdraw_own_loop Mem arr own_len at' = ok arr' ∧
+      ∃ arr', discovery.Link.withdraw_own_loop lm.mem arr own_len at' = ok arr' ∧
         arr'.val.take (own_len.val - 1) =
           arr.val.take at'.val ++ (arr.val.drop (at'.val + 1)).take (own_len.val - 1 - at'.val) := by
   intro k; induction k with
@@ -148,9 +152,9 @@ private theorem bare_own_filter_map (xs : List nd.Own) (addr : U128) :
     · have hne : ip6Of x.address ≠ ip6Of addr := fun h => hx (ip6Of_inj h)
       simp [bne_iff_ne, hx, hne, ih]
 
-private theorem bare_withdraw_own_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
+private theorem bare_withdraw_own_spec {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : BareIpInv (ahead := ahead) c s q) (addr : U128) :
-    ∃ s', discovery.Link.withdraw_own Mem s addr = ok s' ∧
+    ∃ s', discovery.Link.withdraw_own lm.mem s addr = ok s' ∧
       s' = { s with nd := { s.nd with own := s'.nd.own, own_len := s'.nd.own_len, generation := s'.nd.generation }, due := core.num.U64.MAX } ∧
       s'.nd.own_len.val ≤ s.nd.own_len.val ∧
       s'.nd.own.val.take s'.nd.own_len.val =
@@ -238,7 +242,7 @@ private theorem bare_withdraw_own_spec {c : _root_.Link.Calls.Config} {s : Array
         intro heq'; have heq'' : x.address = addr := UScalar.eq_of_val_eq heq'
         exact hnd.2.1.1 (by rw [hop_addr, ← heq'']; exact List.mem_map_of_mem hx)
       rw [hf1, hf2]
-    let s_mid : ArrayLink :=
+    let s_mid : lm.State :=
       { s with nd := { s.nd with own := arr2, own_len := l1, generation := core.num.U64.wrapping_add s.nd.generation 1#u64 }, due := core.num.U64.MAX }
     let q' : _root_.Link.Calls.State := { q with nd := { q.nd with own := q.nd.own.filter (fun o => o.address != ip6Of addr) } }
     have hmap_flt : (arr2.val.take l1.val).map (·.address) =
@@ -274,17 +278,17 @@ private theorem bare_withdraw_own_spec {c : _root_.Link.Calls.Config} {s : Array
     rw [harr', Std.bind_ok, hl1, Std.bind_ok, bare_own_mut, Std.bind_ok]
     simp only [uncurry_apply_pair]
     rw [hsl2, Std.bind_ok, lift, Std.bind_ok]
-    have hs_mid_eq : ({ s with nd := { s.nd with own := arr2, own_len := l1, generation := core.num.U64.wrapping_add s.nd.generation 1#u64 } } : ArrayLink) = s_mid := by
+    have hs_mid_eq : ({ s with nd := { s.nd with own := arr2, own_len := l1, generation := core.num.U64.wrapping_add s.nd.generation 1#u64 } } : lm.State) = s_mid := by
       have hd := inv.due_max; dsimp only [s_mid]; cases s; simp only at hd; subst hd; rfl
     rw [hs_mid_eq, hnd_max, Std.bind_ok]
 
 /-- `BareIpInv`-level specification of `discovery.Link.request` at `s.now`,
 preserving `neighbours_used` and `now`. -/
-theorem bareIp_request_at_self_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem bareIp_request_at_self_spec {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : BareIpInv (ahead := ahead) c s q)
     (rq : fictionet_interface_packets.AddressRequest) :
     ∃ s' own' reps q',
-      discovery.Link.request Mem s s.now rq = ok s' ∧
+      discovery.Link.request lm.mem s s.now rq = ok s' ∧
       _root_.Link.Calls.Step c q (.request q.arp.clock (readAddressRequest rq) own' reps) q' ∧
       BareIpInv (ahead := ahead) c s' q' ∧
       s'.neighbours_used = s.neighbours_used ∧
@@ -369,7 +373,7 @@ theorem bareIp_request_at_self_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
           rw [ite_eq_right_of_eq_false _ _ (eq_false hb_f)]
           obtain ⟨prev, own_place_post⟩ := LinkLayerNdCore.own_place_spec s.nd addr inv.own_len_le
           rw [own_place_post.run, Std.bind_ok]
-          have hdrop_any : ∀ b : Bool, (if b = true then ok s else discovery.Link.drop_owed_na Mem s addr) = ok s := by
+          have hdrop_any : ∀ b : Bool, (if b = true then ok s else discovery.Link.drop_owed_na lm.mem s addr) = ok s := by
             intro b; cases b
             · simp only [Bool.false_eq_true, ↓reduceIte]; exact bare_drop_owed_na_noop inv addr
             · rfl
@@ -388,7 +392,7 @@ theorem bareIp_request_at_self_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
             · rw [ite_eq_right hlt]; exact ⟨false, rfl⟩)]
           obtain ⟨s1, hw1, hs1_eq, hs1_len_le, hs1_take, inv1⟩ := bare_withdraw_own_spec inv addr
           rw [hw1, Std.bind_ok]
-          have hcap4 : nd.Nd.own_capacity Mem s1.nd = ok 4#usize := by
+          have hcap4 : nd.Nd.own_capacity lm.mem s1.nd = ok 4#usize := by
             unfold nd.Nd.own_capacity; rw [bare_own_ref, Std.bind_ok]
             congr 1; exact UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s1.nd.own.property])
           rw [hcap4, Std.bind_ok]
@@ -442,11 +446,11 @@ theorem bareIp_request_at_self_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
                 owed := s1.owed, owed_start := s1.owed_start, owed_len := s1.owed_len,
                 owed_up := s1.owed_up, owed_up_start := s1.owed_up_start, owed_up_len := s1.owed_up_len,
                 upward_notices := s1.upward_notices,
-                now := s1.now, due := s1.due, arp_due := s1.arp_due, deferred := s1.deferred, last_deferral := s1.last_deferral, prior_deferral := s1.prior_deferral } : ArrayLink) = s1 := by
+                now := s1.now, due := s1.due, arp_due := s1.arp_due, deferred := s1.deferred, last_deferral := s1.last_deferral, prior_deferral := s1.prior_deferral } : lm.State) = s1 := by
               cases s1 with | mk m _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ _ _ =>
                 cases nd0; simp only at hm1 hen1; subst hm1 hen1; rfl
             simp only [hm1, hen1, Std.bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hs1_re]
-            have hnew_own : discovery.Link.new_own Mem s1 s.now addr anyc =
+            have hnew_own : discovery.Link.new_own lm.mem s1 s.now addr anyc =
                 ok ({ nd.NO_OWN with address := addr, anycast := anyc, state := .Assigned }, s1) := by
               unfold discovery.Link.new_own
               obtain ⟨b_nd, hb_nd⟩ : ∃ b, nd.needs_dad s1.nd.dad_transmits anyc = ok b := by
@@ -479,11 +483,11 @@ theorem bareIp_request_at_self_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
                 · subst hjeq; simp [List.getElem_take, List.getElem_set_self, List.getElem_append_right, List.length_take, hs1own4, Nat.min_eq_left (Nat.le_of_lt hs1_lt4)]
                 · have hjlt : j < s1.nd.own_len.val := by omega
                   simp [List.getElem_take, List.getElem_set_ne (Ne.symm hjeq), List.getElem_append_left, List.length_take, hs1own4, Nat.min_eq_left (Nat.le_of_lt hs1_lt4), hjlt]
-            let s2 : ArrayLink := { s1 with nd := { s1.nd with own := arr1, own_len := l1, generation := core.num.U64.wrapping_add s1.nd.generation 1#u64 } }
+            let s2 : lm.State := { s1 with nd := { s1.nd with own := arr1, own_len := l1, generation := core.num.U64.wrapping_add s1.nd.generation 1#u64 } }
             obtain ⟨_, s3, owe_up_any_post⟩ :=
               LinkLayerNdCore.owe_up_any_spec s2 (.Address (.Assigned addr)) inv1.owed_up_start_lt
-                (Nat.le_trans inv1.owed_up_len_le (Nat.le_trans inv1.upward_notices_le (by decide)))
-                (Nat.le_trans inv1.upward_notices_le (by decide))
+                (Nat.le_trans inv1.owed_up_len_le inv1.enough_places.notices)
+                inv1.enough_places.notices
             have howe := owe_up_any_post.run
             have hs3_st := owe_up_any_post.start_eq
             have hs3_eq := owe_up_any_post.frame
@@ -546,6 +550,11 @@ theorem bareIp_request_at_self_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
                   (by frame_same)
                   (by
                     bare_frame_rest
+                    case enoughPlaces =>
+                      exact inv1.enough_places.same (by rw [← hs3_eq]; exact owe_up_any_post.places)
+                    case owedUpStartLt =>
+                      rw [← hs3_eq, hs3_st, (tablePlaces_eq.mp owe_up_any_post.places).2.2]
+                      exact inv1.owed_up_start_lt
                     case ownLenLe => change l1.val ≤ 4; omega
                     case ownNodup =>
                       change ((arr1.val.take l1.val).map (·.address)).Nodup
@@ -571,7 +580,7 @@ theorem bareIp_request_at_self_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
                     case owedUpLenLe => rw [← hs3_eq]; exact hs3_le
                     case owedUpEq =>
                       change _root_.Link.Calls.pushOwedUp c.maxOwedUp q.nd.owedUp [.report rep] =
-                        (ringElems s3.owed_up.val s2.owed_up_start.val s3.owed_up_len.val 32).map readOwedUp
+                        (ringElems s3.owed_up.val s2.owed_up_start.val s3.owed_up_len.val s3.owed_up.val.length).map readOwedUp
                       rw [← hs3_st, hs3_ring, inv.maxOwedUp_eq]; dsimp only [s2]; rw [hs1_eq]
                       rw [← inv.owed_up_eq]; rfl))
             have hs3_nb : s3.neighbours_used = s.neighbours_used := by
@@ -583,24 +592,24 @@ theorem bareIp_request_at_self_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
             rw [ho_mut, Std.bind_ok]; simp only [uncurry_apply_pair]
             rw [hl1, Std.bind_ok, lift, Std.bind_ok]
             simp only [↓reduceIte]
-            change (do let (_, self5) ← Link.owe_up Mem s2 (.Address (.Assigned addr)); ok self5) = ok s3
+            change (do let (_, self5) ← Link.owe_up lm.mem s2 (.Address (.Assigned addr)); ok self5) = ok s3
             rw [howe, Std.bind_ok]; simp only [uncurry_apply_pair]
 
 /-- Unconditional `BareIpInv`-level specification of `discovery.Link.request` for
 arbitrary `now : U64`, using `request6_bareIp_ignores_now` to rewrite `now` to
 `s.now`. The rules' clock is where it was. -/
 theorem bareIp_request_spec_unused {c : _root_.Link.Calls.Config}
-    {s : ArrayLink} {q : _root_.Link.Calls.State}
+    {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : BareIpInv (ahead := ahead) c s q) (now : U64)
     (rq : fictionet_interface_packets.AddressRequest) :
     ∃ s' own' reps q',
-      discovery.Link.request Mem s now rq = ok s' ∧
+      discovery.Link.request lm.mem s now rq = ok s' ∧
       _root_.Link.Calls.Step c q (.request q.arp.clock (readAddressRequest rq) own' reps) q' ∧
       BareIpInv (ahead := ahead) c s' q' ∧
       s'.neighbours_used = s.neighbours_used ∧
       s'.now = s.now := by
-  have hIgn : discovery.Link.request Mem s now rq =
-      discovery.Link.request Mem s s.now rq :=
+  have hIgn : discovery.Link.request lm.mem s now rq =
+      discovery.Link.request lm.mem s s.now rq :=
     request6_bareIp_ignores_now s now s.now rq inv.medium inv.owed_start_lt
       (by rw [inv.owed_len_zero]; decide)
   rw [hIgn]

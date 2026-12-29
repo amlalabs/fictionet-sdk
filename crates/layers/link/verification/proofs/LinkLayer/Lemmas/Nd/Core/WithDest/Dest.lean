@@ -10,6 +10,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqSolicit_linkLayer
@@ -75,7 +77,7 @@ theorem pending_nd_fields (row : nd.Neighbour6) :
   cases live : row.failed <;> cases reach : row.entry.reach <;>
     simp [isPendingNd, live, reach, bne_iff_ne]
 
-private theorem pending_nd_count_le_of_addresses {c : _root_.Link.Calls.Config} {s later : ArrayLink}
+private theorem pending_nd_count_le_of_addresses {c : _root_.Link.Calls.Config} {s later : lm.State}
     {q : _root_.Link.Calls.State} (valid : StateInv c later q)
     (old : ∀ row ∈ later.nd.cache.val, isPendingNd row = true →
       ∃ entry ∈ s.nd.cache.val, isPendingNd entry = true ∧ entry.address = row.address) :
@@ -85,7 +87,7 @@ private theorem pending_nd_count_le_of_addresses {c : _root_.Link.Calls.Config} 
   have encoded (row : nd.Neighbour6) (key : U128) :
       encode row = some key ↔ isPendingNd row = true ∧ row.address = key := by
     by_cases active : isPendingNd row = true <;> simp [encode, active]
-  have length (state : ArrayLink) :
+  have length (state : lm.State) :
       (state.nd.cache.val.filterMap encode).length = pendingNdCount state := by
     rw [List.length_filterMap_eq_countP]
     unfold pendingNdCount
@@ -96,8 +98,8 @@ private theorem pending_nd_count_le_of_addresses {c : _root_.Link.Calls.Config} 
       isPendingNd x = true → isPendingNd y = true → x.address ≠ y.address) := by
     apply List.pairwise_iff_getElem.mpr
     intro i j hi hj order pendingI pendingJ
-    have insideI : i < 8 := by simpa [cache_len_8] using hi
-    have insideJ : j < 8 := by simpa [cache_len_8] using hj
+    have insideI : i < later.nd.cache.val.length := by simpa using hi
+    have insideJ : j < later.nd.cache.val.length := by simpa using hj
     exact valid.cache_nodup i j insideI insideJ (Nat.ne_of_lt order) _ _
       (List.getElem?_eq_getElem hi) (List.getElem?_eq_getElem hj)
       ((pending_nd_fields _).mp pendingI).1 ((pending_nd_fields _).mp pendingJ).1
@@ -116,7 +118,7 @@ private theorem pending_nd_count_le_of_addresses {c : _root_.Link.Calls.Config} 
   have bound := unique.length_le_of_subset subset
   rwa [length, length] at bound
 
-private theorem pending_nd_count_le_of_addresses_lt {c : _root_.Link.Calls.Config} {s later : ArrayLink}
+private theorem pending_nd_count_le_of_addresses_lt {c : _root_.Link.Calls.Config} {s later : lm.State}
     {q : _root_.Link.Calls.State} (valid : StateInv c later q)
     (old : ∀ row ∈ later.nd.cache.val, isPendingNd row = true →
       ∃ entry ∈ s.nd.cache.val, isPendingNd entry = true ∧ entry.address = row.address)
@@ -128,7 +130,7 @@ private theorem pending_nd_count_le_of_addresses_lt {c : _root_.Link.Calls.Confi
   have encoded (row : nd.Neighbour6) (key : U128) :
       encode row = some key ↔ isPendingNd row = true ∧ row.address = key := by
     by_cases active : isPendingNd row = true <;> simp [encode, active]
-  have length (state : ArrayLink) :
+  have length (state : lm.State) :
       (state.nd.cache.val.filterMap encode).length = pendingNdCount state := by
     rw [List.length_filterMap_eq_countP]
     unfold pendingNdCount
@@ -139,8 +141,8 @@ private theorem pending_nd_count_le_of_addresses_lt {c : _root_.Link.Calls.Confi
       isPendingNd x = true → isPendingNd y = true → x.address ≠ y.address) := by
     apply List.pairwise_iff_getElem.mpr
     intro i j hi hj order pendingI pendingJ
-    have insideI : i < 8 := by simpa [cache_len_8] using hi
-    have insideJ : j < 8 := by simpa [cache_len_8] using hj
+    have insideI : i < later.nd.cache.val.length := by simpa using hi
+    have insideJ : j < later.nd.cache.val.length := by simpa using hj
     exact valid.cache_nodup i j insideI insideJ (Nat.ne_of_lt order) _ _
       (List.getElem?_eq_getElem hi) (List.getElem?_eq_getElem hj)
       ((pending_nd_fields _).mp pendingI).1 ((pending_nd_fields _).mp pendingJ).1
@@ -171,8 +173,8 @@ private theorem pending_nd_count_le_of_addresses_lt {c : _root_.Link.Calls.Confi
   exact bound
 
 theorem confirm_apply_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
-    {s later : ArrayLink} {q : _root_.Link.Calls.State} {address : U128} {after : Option nd.Entry}
-    (valid : StateInv c later q) (neighbours : later.neighbours = s.neighbours)
+    {s later : lm.State} {q : _root_.Link.Calls.State} {address : U128} {after : Option nd.Entry}
+    (valid : StateInv c later q) (neighbours : later.neighbours = s.neighbours) (places : tablePlaces later = tablePlaces s)
     (post : Apply6Post s address after nd.NO_ACTIONS later)
     (previous : ∀ entry, after = some entry → entry.reach = .Incomplete →
       ∃ row ∈ s.nd.cache.val, isPendingNd row = true ∧ row.address = address)
@@ -195,15 +197,15 @@ theorem confirm_apply_preserves_resolution_capacity {c : _root_.Link.Calls.Confi
   rcases (post.routers_kept (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])).owed_up_step with
     ⟨_, upper⟩ | ⟨upper, missing⟩
   · have count := pending_nd_count_le_of_addresses valid old
-    rw [upper, harp]
+    rw [upper, harp, (tablePlaces_eq.mp places).2.2]
     omega
   · have count := pending_nd_count_le_of_addresses_lt valid old missing
-    rw [upper, harp]
+    rw [upper, harp, (tablePlaces_eq.mp places).2.2]
     omega
 
 /-- Helper: the Neighbor Cache read of `q` at a neighbor held in slot `place` of `s`. -/
-theorem neighbour_cache_read {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (place : Usize) (hpl : place.val < 8)
+theorem neighbour_cache_read {c : _root_.Link.Calls.Config} {s : lm.State}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (place : Usize) (hpl : place.val < s.nd.cache.val.length)
     (n : nd.Neighbour6) (hn : s.nd.cache.val[place.val]? = some n) (hnz : n.address ≠ 0#u128)
     (hlive : n.failed = false) :
     q.nd.cache (ip6Of n.address) = some (readEntry n.entry) := by
@@ -224,7 +226,7 @@ theorem nud_step_send_stale (en : nd.Entry) (hr : en.reach = .Stale) :
   exact LinkEffect.nud_step_send_stale en.router hr
 
 /-- Helper: `nudStep` on `Send` for a `Reachable`/`Delay`/`Probe` entry leaves `q` unchanged. -/
-theorem sending6_set_same {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem sending6_set_same {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address : U128) (t : Nat) (en : _root_.Link.Nd.Host.Entry)
     (haddr_nz : address ≠ 0#u128)
     (hen : q.nd.cache (ip6Of address) = some en)
@@ -266,8 +268,8 @@ theorem sending6_set_same {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
           have hce := inv.cache_eq (ip6Of address)
           rw [hen, cache_find_iff_place s.nd address pl hpl_le hpl_hz hpl_lt hpl_ne] at hce
           obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
-          have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
-          have hpl_lt' : pl.val < 8 := by
+          have hj8 : j < s.nd.cache.val.length := hj
+          have hpl_lt' : pl.val < s.nd.cache.val.length := by
             by_contra hge
             exact hpl_ne haddr_nz j (by omega) _ (List.getElem?_eq_getElem hj) hnb_a
           rw [ite_eq_left hpl_lt'] at hce
@@ -388,22 +390,22 @@ theorem runs_withDest {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
       (step_withDest d (hes _ (List.mem_append_right _ (List.mem_singleton_self _))) hstep)
 
 /-- A `Reachable` entry whose ReachableTime has not run out is left alone by its timer. -/
-theorem neighbour_timer_reachable_idle (s : ArrayLink) (n : nd.Neighbour6)
+theorem neighbour_timer_reachable_idle (s : lm.State) (n : nd.Neighbour6)
     (hlive : n.failed = false)
     (hrc : n.entry.reach = .Reachable) (hel : ¬ (n.since.val + s.nd.reachable_ms.val ≤ s.now.val)) :
-    discovery.Link.neighbour_timer Mem s s.now n = ok s := by
+    discovery.Link.neighbour_timer lm.mem s s.now n = ok s := by
   have hel_f : elapsed s.now n.since s.nd.reachable_ms = ok false := by
     rw [elapsed_spec, decide_eq_false hel]
   unfold discovery.Link.neighbour_timer
   rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_f, Std.bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
 
 /-- Helper for step 1 of `sending6_spec`: optional `set_dest` update plus `missedAt`. -/
-theorem sending6_dest_step {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem sending6_dest_step {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address destination : U128) (haddr_nz : address ≠ 0#u128) :
     ∃ s1 es_pre q1 m q_d d1,
       (if ((¬ decide (address.val / 2 ^ 120 = 0xff)) && (¬ decide (destination.val / 2 ^ 120 = 0xff))) &&
           (destination != 0#u128)
-       then do let n ← nd.Nd.set_dest Mem s.nd destination address; ok { s with nd := n }
+       then do let n ← nd.Nd.set_dest lm.mem s.nd destination address; ok { s with nd := n }
        else ok s) = ok s1 ∧
       s1 = { s with nd := { s.nd with dests := s1.nd.dests, dest_next := s1.nd.dest_next } } ∧
       Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_pre q1 ∧
@@ -430,7 +432,7 @@ theorem sending6_dest_step {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
   have h1 : ∃ s1 es_pre q1,
       (if ((¬ decide (address.val / 2 ^ 120 = 0xff)) && (¬ decide (destination.val / 2 ^ 120 = 0xff))) &&
           (destination != 0#u128)
-       then do let n ← nd.Nd.set_dest Mem s.nd destination address; ok { s with nd := n }
+       then do let n ← nd.Nd.set_dest lm.mem s.nd destination address; ok { s with nd := n }
        else ok s) = ok s1 ∧
       s1 = { s with nd := { s.nd with dests := s1.nd.dests, dest_next := s1.nd.dest_next } } ∧
       Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_pre q1 ∧

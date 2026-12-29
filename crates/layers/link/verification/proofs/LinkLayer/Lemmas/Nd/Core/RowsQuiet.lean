@@ -18,9 +18,11 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
-variable {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q q' : _root_.Link.Calls.State}
+variable {lm : _root_.Link.Calls.LinkMemory}
 
-structure RowsQuiet (s : ArrayLink) : Prop where
+variable {c : _root_.Link.Calls.Config} {s s' : lm.State} {q q' : _root_.Link.Calls.State}
+
+structure RowsQuiet (s : lm.State) : Prop where
   tests : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.state = .Tentative →
     (o.dad.sent.val = 1 ∧ s.now.val < o.last.val + s.nd.retrans_ms.val) ∨
     (o.dad.sent.val = 0 ∧ s.now.val < ownRetryAt o s.nd.retrans_ms)
@@ -35,7 +37,7 @@ structure RowsQuiet (s : ArrayLink) : Prop where
   routers : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val
 
 /-- The parts `RowsQuiet` reads. -/
-def quietParts (s : ArrayLink) :=
+def quietParts (s : lm.State) :=
   (s.now, s.nd.own, s.nd.own_len, s.nd.retrans_ms, s.nd.cache, s.nd.routers)
 
 /-- A change to parts it does not read. -/

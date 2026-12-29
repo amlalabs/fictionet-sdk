@@ -9,7 +9,7 @@ import LinkLayer.Effect.Constants
 
 /-! # Ethernet frame reception (`arrive`) and trivial `Takes`/`Layer`/`Holds` specs
 
-Proves the Ethernet reception dispatch of `ArrayLink` (`Link Mem`) against
+Proves the Ethernet reception dispatch of `lm.State` (`Link lm.mem`) against
 `Link.Calls.Step`, `Link.Eth.HandsUp`, and `StateInv`:
 
 1. `cast_of_spec` and `input_of_spec`: exact correspondence between `cast_of`,
@@ -34,6 +34,8 @@ open LinkLayerState LinkLayerReceive
 set_option autoImplicit false
 
 namespace LinkLayerEthArrive
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 /-! ## Section 1: MAC helpers, `cast_of_spec`, `input_of_spec`, and `HandsUp` -/
 
@@ -127,7 +129,7 @@ theorem cast_of_spec (dst : Std.Array U8 6#usize) :
     · simp only [hbr, ↓reduceIte, decide_eq_false_iff_not]
       by_cases hg : (dst.val.getD 0 0#u8).val % 2 = 1 <;> simp
 
-theorem recognizes_iff_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem recognizes_iff_of_stateInv {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (dst : Std.Array U8 6#usize) :
     c.station.recog.Recognizes (macOf dst) ↔
       (_root_.Link.Eth.isGroup (macOf dst) = true ∨ dst.val = s.address.val) := by
@@ -236,9 +238,9 @@ theorem handsUp_own {r : _root_.Link.Eth.Recognition} {f : _root_.Link.Eth.Frame
   simp [hown]
 
 /-- `Link.sent_here`: a multicast IPv4 frame from the link's own address. -/
-theorem sent_here_spec (s : ArrayLink) (fr : Std.Array U8 6#usize) (kind : U16)
+theorem sent_here_spec (s : lm.State) (fr : Std.Array U8 6#usize) (kind : U16)
     (cast : fictionet_interface_packets.LinkCast) :
-    ∃ b, Link.sent_here Mem s fr kind cast = ok b ∧
+    ∃ b, Link.sent_here lm.mem s fr kind cast = ok b ∧
       (b = true ↔ (cast = .Multicast ∧ kind = IPV4 ∧ fr.val = s.address.val)) := by
   unfold Link.sent_here
   cases cast
@@ -250,7 +252,7 @@ theorem sent_here_spec (s : ArrayLink) (fr : Std.Array U8 6#usize) (kind : U16)
 
 /-- A typed frame from `fr` to `dst` is a multicast IPv4 packet this station
 sent exactly when the Rust's `sent_here` says so. -/
-theorem ownMulticast_iff {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem ownMulticast_iff {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {f : _root_.Link.Eth.Frame}
     {fr dst : Std.Array U8 6#usize} {cast : fictionet_interface_packets.LinkCast}
     {kind : U16} {data : _root_.Link.Bytes}
@@ -424,7 +426,7 @@ theorem not_carriesNd_of_llc {b : _root_.Link.Bytes} {f : _root_.Link.Eth.Frame}
 
 /-- A frame of a VLAN goes nowhere: not to IP (`HandsUp`), not to ARP
 (`Arp.ofFrame`), not to Neighbor Discovery (`CarriesNd`). -/
-theorem tagged_ip_step {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem tagged_ip_step {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) {b : _root_.Link.Bytes} {f : _root_.Link.Eth.Frame}
     (hrec : _root_.Link.Eth.Receives b (.ok f)) (htag : ¬ f.NoVlan) :
     _root_.Link.Calls.Step c q (.station (.ip b f none)) q := by

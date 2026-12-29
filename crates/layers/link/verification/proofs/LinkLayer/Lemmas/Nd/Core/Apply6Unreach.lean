@@ -14,6 +14,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqSolicit_linkLayer
@@ -28,14 +30,14 @@ resolution failed). With room in the upward queue the link queues the
 unreachable notice, drops the advertisements waiting on the neighbour and
 keeps the row hidden until the next millisecond; the model deletes the entry,
 which the hidden row stands for. With the queue full nothing changes. -/
-theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) (place : Usize) (hpl : place.val < 8) (n : nd.Neighbour6)
+theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (place : Usize) (hpl : place.val < s.nd.cache.val.length) (n : nd.Neighbour6)
     (hn : s.nd.cache.val[place.val]? = some n) (hnz : n.address ≠ 0#u128)
     (hlive : n.failed = false) (hrc : n.entry.reach = .Incomplete) (hwn : n.want_ns = .Nothing)
     (m : Bool) (hm : _root_.Link.Calls.missedAt c q.nd s.now.val m) :
     let acts : nd.Actions := { routers := .Keep, solicit := .Nothing, queued := .Unreachable }
-    ∃ s', discovery.Link.apply6 Mem s s.now n.address none acts discovery.Confirmed.No =
-        (if s.owed_up_len.val < 32 then discovery.Link.pass_router Mem s' n.address else ok s') ∧
+    ∃ s', discovery.Link.apply6 lm.mem s s.now n.address none acts discovery.Confirmed.No =
+        (if s.owed_up_len.val < s.owed_up.val.length then discovery.Link.pass_router lm.mem s' n.address else ok s') ∧
       s' = { s with
         nd := { s.nd with
           cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
@@ -44,9 +46,9 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
         owed_up := s'.owed_up, owed_up_len := s'.owed_up_len
         due := s'.due } ∧
       s'.due.val ≤ s.due.val ∧
-      ((s.owed_up_len.val < 32 ∧
+      ((s.owed_up_len.val < s.owed_up.val.length ∧
           StateInv c s' (apply6FailureQBase s q n.address m)) ∨
-        (¬ s.owed_up_len.val < 32 ∧ s' = s)) := by
+        (¬ s.owed_up_len.val < s.owed_up.val.length ∧ s' = s)) := by
   intro acts
   have hn_mem : n ∈ s.nd.cache.val := List.mem_of_getElem? hn
   have hn_cf := inv.cache_fields n hn_mem hnz
@@ -54,16 +56,16 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
   have hfirst : ∀ j < place.val, ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ n.address := by
     intro j hj nb hnb heq
     exact inv.cache_nodup j place.val (by omega) hpl (by omega) _ _ hnb hn (heq ▸ hnz) hnz heq
-  have hother : ∀ j < 8, j ≠ place.val → ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ n.address := by
+  have hother : ∀ j < s.nd.cache.val.length, j ≠ place.val → ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ n.address := by
     intro j hj hne nb hnb heq
     exact inv.cache_nodup j place.val hj hpl hne _ _ hnb hn (heq ▸ hnz) hnz heq
-  have hexec_of : ∀ r, discovery.Link.fail_resolution6 Mem s s.now n.address = r →
-      discovery.Link.apply6 Mem s s.now n.address none acts discovery.Confirmed.No = r := by
+  have hexec_of : ∀ r, discovery.Link.fail_resolution6 lm.mem s s.now n.address = r →
+      discovery.Link.apply6 lm.mem s s.now n.address none acts discovery.Confirmed.No = r := by
     intro r h
     unfold discovery.Link.apply6
     simp only [acts, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
     exact h
-  by_cases hroom : s.owed_up_len.val < 32
+  by_cases hroom : s.owed_up_len.val < s.owed_up.val.length
   swap
   · exact ⟨s, by rw [ite_eq_right hroom]; exact hexec_of _ (fail_resolution6_full s s.now n.address hroom),
       rfl, le_refl _, Or.inr ⟨hroom, rfl⟩⟩
@@ -77,6 +79,7 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
   have hcache' := fail_resolution6_room_post.cache_val
   have hdue' := fail_resolution6_room_post.due
   have hulen' := fail_resolution6_room_post.len_eq
+  have upPlaces := fail_resolution6_room_post.up_places
   have hupring' := fail_resolution6_room_post.up_ring
   have hos' := fail_resolution6_room_post.owed_start_lt
   have hol' := fail_resolution6_room_post.owed_len_le
@@ -106,7 +109,7 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
   have huniq : ∀ nb ∈ s.nd.cache.val, nb.address = n.address → nb = n := by
     intro nb hnb ha
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
-    have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
+    have hj8 : j < s.nd.cache.val.length := hj
     by_cases hjp : j = place.val
     · subst hjp
       have h := List.getElem?_eq_getElem hj; rw [hn] at h; exact Option.some.inj h.symm
@@ -176,7 +179,7 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
     rw [hna, ← List.filter_append]
     exact List.Perm.filter p_sol hperm0
   have hup_eq : q_base.nd.owedUp =
-      (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp := by
+      (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val s'.owed_up.val.length).map readOwedUp := by
     have hst' : s'.owed_up_start = s.owed_up_start := by rw [hs'_eq]
     rw [hupring', List.map_append, ← inv.owed_up_eq]
     have hlen : q.nd.owedUp.length = s.owed_up_len.val := by
@@ -186,32 +189,32 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
     simp [hlen]; omega
   -- The new cache.
   have hx_addr : x.address = n.address := rfl
-  have hcache_nodup' : ∀ i j, i < 8 → j < 8 → i ≠ j → ∀ n1 n2,
+  have hcache_nodup' : ∀ i j, i < s.nd.cache.val.length → j < s.nd.cache.val.length → i ≠ j → ∀ n1 n2,
       s'.nd.cache.val[i]? = some n1 → s'.nd.cache.val[j]? = some n2 →
       n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address := by
     intro i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
     rw [hcache'] at hn1 hn2
     by_cases hi0 : i = place.val
-    · subst hi0; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hpl)] at hn1; cases hn1
+    · subst hi0; rw [List.getElem?_set_self hpl] at hn1; cases hn1
       rw [List.getElem?_set_ne hij] at hn2
       exact Ne.symm (hother j hj (Ne.symm hij) n2 hn2)
     · rw [List.getElem?_set_ne (Ne.symm hi0)] at hn1
       by_cases hj0 : j = place.val
-      · subst hj0; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hpl)] at hn2; cases hn2
+      · subst hj0; rw [List.getElem?_set_self hpl] at hn2; cases hn2
         exact hother i hi hi0 n1 hn1
       · rw [List.getElem?_set_ne (Ne.symm hj0)] at hn2
         exact inv.cache_nodup i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
-  have hn_el : s.nd.cache.val[place.val]'(by rw [cache_len_8]; exact hpl) = n := by
-    have h := List.getElem?_eq_getElem (by rw [cache_len_8]; exact hpl : place.val < s.nd.cache.val.length)
+  have hn_el : s.nd.cache.val[place.val]'hpl = n := by
+    have h := List.getElem?_eq_getElem (by exact hpl : place.val < s.nd.cache.val.length)
     rw [hn] at h; exact Option.some.inj h.symm
   have hcache_eq' : ∀ a, q_base.nd.cache a =
       (s'.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).bind
         (fun n => if n.failed then none else some (readEntry n.entry)) := by
     intro a
-    rw [hcache', cache_find?_set_other s.nd.cache.val place.val x (by rw [cache_len_8]; exact hpl)
-      (fun i j hi hj hij x y hx hy h1 h2 => inv.cache_nodup i j (by rw [cache_len_8] at hi; exact hi)
-        (by rw [cache_len_8] at hj; exact hj) hij x y hx hy h1 h2)
-      (fun _ j hj hne nb hnb => hother j (by rw [cache_len_8] at hj; exact hj) hne nb hnb) a, hn_el, hqb_cache]
+    rw [hcache', cache_find?_set_other s.nd.cache.val place.val x hpl
+      (fun i j hi hj hij x y hx hy h1 h2 => inv.cache_nodup i j (hi)
+        (hj) hij x y hx hy h1 h2)
+      (fun _ j hj hne nb hnb => hother j (hj) hne nb hnb) a, hn_el, hqb_cache]
     by_cases ha : a = ip6Of n.address
     · simp [ha, x, hnz]
     · have ha' : ¬ (a = ip6Of x.address) := ha
@@ -221,12 +224,12 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
     intro nb hnb
     rw [hcache'] at hnb
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
-    have hj8 : j < 8 := by rw [List.length_set, cache_len_8] at hj; exact hj
+    have hj8 : j < s.nd.cache.val.length := by rw [List.length_set] at hj; exact hj
     by_cases hjp : j = place.val
     · subst hjp; left; exact List.getElem_set_self _
     · right
       rw [List.getElem_set_ne (Ne.symm hjp)]
-      by_cases hz : (s.nd.cache.val[j]'(by rw [cache_len_8]; exact hj8)).address = 0#u128
+      by_cases hz : (s.nd.cache.val[j]'hj8).address = 0#u128
       · exact Or.inr hz
       · exact Or.inl ⟨List.getElem_mem _, hother j hj8 hjp _ (List.getElem?_eq_getElem _)⟩
   have hinv_m := inv.with_missedDeadline m (fun h => hm.mpr (Or.inl h))
@@ -241,6 +244,9 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
           | rfl)
       (by
         state_frame_rest
+        case noticePlaces =>
+          exact inv.notice_places.same (tablePlaces_eq.mpr ⟨rfl, by rw [hcache', List.length_set], upPlaces⟩)
+        case owedUpStartLt => exact inv.owed_up_start_lt.trans_eq upPlaces.symm
         case owedStartLt =>
           exact hos'
         case owedLenLe =>
@@ -264,13 +270,14 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
           exact hlive'.imp (fun a b hab => hcongr a b hab)
         case nbTold => exact inv.nb_told.of_failures4 (failures4_act ..)
         case owedUpLenLe =>
-          show s'.owed_up_len.val ≤ 32; omega
+          show s'.owed_up_len.val ≤ s'.owed_up.val.length; omega
         case owedUpEq =>
           have hst : s'.owed_up_start = s.owed_up_start := by rw [hs'_eq]
-          show q_base.nd.owedUp = (ringElems s'.owed_up.val s.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp
+          show q_base.nd.owedUp = (ringElems s'.owed_up.val s.owed_up_start.val s'.owed_up_len.val s'.owed_up.val.length).map readOwedUp
           rw [← hst]; exact hup_eq
         case cacheNodup =>
-          exact hcache_nodup'
+          have rows : s'.nd.cache.val.length = s.nd.cache.val.length := by rw [hcache', List.length_set]
+          exact fun i j hi hj => hcache_nodup' i j (hi.trans_eq rows) (hj.trans_eq rows)
         case cacheNonmcast =>
           intro nb hnb hnbz
           rcases hmem_set nb hnb with rfl | ⟨hm', -⟩ | hz
@@ -302,7 +309,7 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
           · intro i row hrow same
             obtain ⟨hi, _⟩ := List.getElem?_eq_some_iff.mp hrow
             by_contra different
-            exact hother i (by simpa [cache_len_8] using hi) different row hrow same
+            exact hother i (by simpa using hi) different row hrow same
           · intro _ different
             exact (different rfl).elim
           · intro _ different
@@ -318,7 +325,7 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
           rw [hqb_ns, hcache']
           let f : nd.Neighbour6 → Option (_root_.Link.Nd.Ip6 × _root_.Link.Nd.Host.Action) :=
             fun n => if n.address == 0#u128 then none else (readSolicit n.want_ns).map (ip6Of n.address, ·)
-          have hfm := filterMap_set_perm f s.nd.cache.val place.val x (by rw [cache_len_8]; exact hpl)
+          have hfm := filterMap_set_perm f s.nd.cache.val place.val x hpl
           have hfx : f x = f n := rfl
           rw [hn_el] at hfm
           change q.nd.owedNs.Perm ((s.nd.cache.val.set place.val x).filterMap f)
@@ -331,11 +338,11 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
           · by_cases hna : nb.address = n.address
             · have := huniq nb hnb hna; subst this
               refine Or.inl ⟨x, ?_, hnbz, hnba, l, hnl, htl⟩
-              rw [hcache']; exact List.mem_of_getElem? (List.getElem?_set_self (by rw [cache_len_8]; exact hpl))
+              rw [hcache']; exact List.mem_of_getElem? (List.getElem?_set_self hpl)
             · refine Or.inl ⟨nb, ?_, hnbz, hnba, l, hnl, htl⟩
               rw [hcache']
               obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
-              have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
+              have hj8 : j < s.nd.cache.val.length := hj
               have hjp : j ≠ place.val := fun e => by subst e; rw [hn_el] at hna; exact hna rfl
               have hms : (s.nd.cache.val.set place.val x)[j]'(by rw [List.length_set]; exact hj) =
                   s.nd.cache.val[j]'hj := List.getElem_set_ne (Ne.symm hjp) _

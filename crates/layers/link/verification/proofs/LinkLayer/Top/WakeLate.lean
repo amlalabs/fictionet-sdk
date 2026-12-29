@@ -17,18 +17,20 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-/-- The link always says when to wake it. -/
-theorem wake_returns (s : ArrayLink) : ∃ w, linkLayer.wake s = ok w :=
-  (LinkEffect.wake_effect Mem s).imp fun _ => And.left
+variable {lm : _root_.Link.Calls.LinkMemory}
 
-variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {clock : U64} {l : List LinkConfigEv} {h : LinkCrossed}
+/-- The link always says when to wake it. -/
+theorem wake_returns (s : lm.State) : ∃ w, lm.layer.wake s = ok w :=
+  (LinkEffect.wake_effect lm.mem s).imp fun _ => And.left
+
+variable {c₀ : _root_.Link.Calls.Config} {s : lm.State} {clock : U64} {l : List LinkConfigEv} {h : LinkCrossed}
 
 /-- What is late, the link asks to be woken for at `t` or before, or the device put a frame off at the link's time. -/
 theorem LinkClockRel.wake_late_or_put_off (rel : LinkClockRel c₀ s clock l h) (none_ : NoAnycast l) :
-    ∃ w, linkLayer.wake s = ok w ∧ ∀ t, ¬ Ahead c₀ l (t + 1) → w.val ≠ U64.max ∧
+    ∃ w, lm.layer.wake s = ok w ∧ ∀ t, ¬ Ahead c₀ l (t + 1) → w.val ≠ U64.max ∧
       (w.val ≤ t ∨ LinkEffect.deferredAt s.deferred s.now = true ∧ t ≤ s.now.val ∧ w.val ≤ s.now.val + 1) := by
   obtain ⟨cs, body⟩ := rel
-  obtain ⟨w, run, read⟩ := LinkEffect.wake_effect Mem s
+  obtain ⟨w, run, read⟩ := LinkEffect.wake_effect lm.mem s
   refine ⟨w, run, fun t late => ?_⟩
   have plain : (LinkEffect.plainWake s).val ≠ U64.max ∧ (LinkEffect.plainWake s).val ≤ t := by
     by_contra after
@@ -55,7 +57,7 @@ theorem LinkClockRel.wake_late_or_put_off (rel : LinkClockRel c₀ s clock l h) 
 /-- What is late, the link asks to be woken for at `t` or before, also while its clock is behind its log. -/
 theorem LinkClockRel.wake_late (rel : LinkClockRel c₀ s clock l h)
     (free : LinkEffect.deferredAt s.deferred s.now = false) (none_ : NoAnycast l) :
-    ∃ w, linkLayer.wake s = ok w ∧ ∀ t, ¬ Ahead c₀ l (t + 1) → w.val ≠ U64.max ∧ w.val ≤ t := by
+    ∃ w, lm.layer.wake s = ok w ∧ ∀ t, ¬ Ahead c₀ l (t + 1) → w.val ≠ U64.max ∧ w.val ≤ t := by
   obtain ⟨w, run, wakes⟩ := rel.wake_late_or_put_off none_
   refine ⟨w, run, fun t late => ⟨(wakes t late).1, (wakes t late).2.resolve_right ?_⟩⟩
   rw [free]
@@ -64,7 +66,7 @@ theorem LinkClockRel.wake_late (rel : LinkClockRel c₀ s clock l h)
 /-- The same for a link whose clock is at its log. -/
 theorem LinkConfigRel.wake_late (rel : LinkConfigRel c₀ s l h)
     (free : LinkEffect.deferredAt s.deferred s.now = false) (none_ : NoAnycast l) :
-    ∃ w, linkLayer.wake s = ok w ∧ ∀ t, ¬ Ahead c₀ l (t + 1) → w.val ≠ U64.max ∧ w.val ≤ t :=
+    ∃ w, lm.layer.wake s = ok w ∧ ∀ t, ¬ Ahead c₀ l (t + 1) → w.val ≠ U64.max ∧ w.val ≤ t :=
   (LinkClockRel.of_linkConfigRel rel).wake_late free none_
 
 #print axioms LinkClockRel.wake_late_or_put_off

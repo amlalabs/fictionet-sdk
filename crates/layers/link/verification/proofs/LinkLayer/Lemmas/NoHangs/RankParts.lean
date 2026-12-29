@@ -19,69 +19,71 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The ARP flag of `nhRank`. -/
-def arpFlag (s : ArrayLink) : Nat :=
+def arpFlag (s : lm.State) : Nat :=
   if s.arp_due.val < min (pureExactArpDue s) (U64.max - 1) then 1 else 0
 
 /-- The ND flag of `nhRank`. -/
-noncomputable def dueFlag (s : ArrayLink) : Nat :=
+noncomputable def dueFlag (s : lm.State) : Nat :=
   if s.due.val < pureNextDue s then 1 else 0
 
-theorem nhRank_eq (s : ArrayLink) :
+theorem nhRank_eq (s : lm.State) :
     nhRank s = 4 * (coreWakeRank s + arpAsksLeft s) + 2 * arpFlag s + dueFlag s := rfl
 
-theorem arpFlag_le (s : ArrayLink) : arpFlag s ≤ 1 := by
+theorem arpFlag_le (s : lm.State) : arpFlag s ≤ 1 := by
   unfold arpFlag; split <;> omega
 
-theorem dueFlag_le (s : ArrayLink) : dueFlag s ≤ 1 := by
+theorem dueFlag_le (s : lm.State) : dueFlag s ≤ 1 := by
   unfold dueFlag; split <;> omega
 
-theorem nhRank_le {s s' : ArrayLink} (core : coreWakeRank s' ≤ coreWakeRank s)
+theorem nhRank_le {s s' : lm.State} (core : coreWakeRank s' ≤ coreWakeRank s)
     (unres : arpAsksLeft s' ≤ arpAsksLeft s) (arp : arpFlag s' ≤ arpFlag s)
     (due : dueFlag s' ≤ dueFlag s) : nhRank s' ≤ nhRank s := by
   rw [nhRank_eq, nhRank_eq]; omega
 
 /-- A failed ARP resolution, or a request written, outweighs the ARP flag. -/
-theorem nhRank_lt_of_asks {s s' : ArrayLink} (core : coreWakeRank s' ≤ coreWakeRank s)
+theorem nhRank_lt_of_asks {s s' : lm.State} (core : coreWakeRank s' ≤ coreWakeRank s)
     (unres : arpAsksLeft s' < arpAsksLeft s) (due : dueFlag s' ≤ dueFlag s) :
     nhRank s' < nhRank s := by
   have := arpFlag_le s'
   rw [nhRank_eq, nhRank_eq]; omega
 
-theorem dueFlag_zero {s : ArrayLink} (h : s.due.val = pureNextDue s) : dueFlag s = 0 := by
+theorem dueFlag_zero {s : lm.State} (h : s.due.val = pureNextDue s) : dueFlag s = 0 := by
   unfold dueFlag; rw [h]; simp
 
-theorem arpFlag_zero {s : ArrayLink} (h : min (pureExactArpDue s) (U64.max - 1) ≤ s.arp_due.val) :
+theorem arpFlag_zero {s : lm.State} (h : min (pureExactArpDue s) (U64.max - 1) ≤ s.arp_due.val) :
     arpFlag s = 0 := by
   unfold arpFlag; split <;> omega
 
-theorem coreWakeRank_congr {s s' : ArrayLink} (nd : s'.nd = s.nd) (owed : s'.owed = s.owed)
+theorem coreWakeRank_congr {s s' : lm.State} (nd : s'.nd = s.nd) (owed : s'.owed = s.owed)
     (start : s'.owed_start = s.owed_start) (len : s'.owed_len = s.owed_len) :
     coreWakeRank s' = coreWakeRank s := by
   unfold coreWakeRank knownNdCount; rw [nd, owed, start, len]
 
-theorem arpAsksLeft_congr {s s' : ArrayLink} (nb : s'.neighbours = s.neighbours) :
+theorem arpAsksLeft_congr {s s' : lm.State} (nb : s'.neighbours = s.neighbours) :
     arpAsksLeft s' = arpAsksLeft s := by
   unfold arpAsksLeft; rw [nb]
 
-theorem pureExactArpDue_congr {s s' : ArrayLink} (addr : s'.addresses_len = s.addresses_len)
+theorem pureExactArpDue_congr {s s' : lm.State} (addr : s'.addresses_len = s.addresses_len)
     (nb : s'.neighbours = s.neighbours) : pureExactArpDue s' = pureExactArpDue s := by
   unfold pureExactArpDue; rw [addr, nb]
 
-theorem arpFlag_congr {s s' : ArrayLink} (arp : s'.arp_due = s.arp_due)
+theorem arpFlag_congr {s s' : lm.State} (arp : s'.arp_due = s.arp_due)
     (addr : s'.addresses_len = s.addresses_len) (nb : s'.neighbours = s.neighbours) :
     arpFlag s' = arpFlag s := by
   unfold arpFlag; rw [arp, pureExactArpDue_congr addr nb]
 
-theorem pureNextDue_of_nd {s s' : ArrayLink} (nd : s'.nd = s.nd) : pureNextDue s' = pureNextDue s := by
+theorem pureNextDue_of_nd {s s' : lm.State} (nd : s'.nd = s.nd) : pureNextDue s' = pureNextDue s := by
   unfold pureNextDue; rw [nd]
 
-theorem dueFlag_congr {s s' : ArrayLink} (due : s'.due = s.due) (nd : s'.nd = s.nd) :
+theorem dueFlag_congr {s s' : lm.State} (due : s'.due = s.due) (nd : s'.nd = s.nd) :
     dueFlag s' = dueFlag s := by
   unfold dueFlag; rw [due, pureNextDue_of_nd nd]
 
 /-- **`nhRank` reads these fields only.** -/
-theorem nhRank_congr {s s' : ArrayLink} (nd : s'.nd = s.nd) (owed : s'.owed = s.owed)
+theorem nhRank_congr {s s' : lm.State} (nd : s'.nd = s.nd) (owed : s'.owed = s.owed)
     (start : s'.owed_start = s.owed_start) (len : s'.owed_len = s.owed_len)
     (nb : s'.neighbours = s.neighbours) (arp : s'.arp_due = s.arp_due)
     (addr : s'.addresses_len = s.addresses_len) (due : s'.due = s.due) :
@@ -130,8 +132,8 @@ theorem le_foldl_min' {α : Type} (l : List α) (f : α → Option Nat) (acc d :
         (fun y hy => hd_all y (List.mem_cons_of_mem _ hy))
 
 /-- **`next_arp` answers `pureExactArpDue`.** -/
-theorem next_arp_val {s : ArrayLink} {due : U64}
-    (run : fictionet_layer_link.Link.next_arp Mem s = ok due) : due.val = pureExactArpDue s := by
+theorem next_arp_val {s : lm.State} {due : U64}
+    (run : fictionet_layer_link.Link.next_arp lm.mem s = ok due) : due.val = pureExactArpDue s := by
   obtain ⟨due', hdue, hdue0, hduepos⟩ := next_arp_spec s
   rw [run] at hdue
   cases Result.ok_injective hdue
@@ -168,7 +170,7 @@ theorem next_arp_val {s : ArrayLink} {due : U64}
       (fun a x => match f x with | some v => min a v | none => a) U64.max by omega).trans hfold_eq.symm
 
 /-- `pureExactArpDue` is at most `U64.max`. -/
-theorem pureExactArpDue_le (s : ArrayLink) : pureExactArpDue s ≤ U64.max := by
+theorem pureExactArpDue_le (s : lm.State) : pureExactArpDue s ≤ U64.max := by
   obtain ⟨due, run, -⟩ := next_arp_spec s
   rw [← next_arp_val run]
   have := due.hBounds; have := u64_max_nat; simp [UScalarTy.numBits] at *; omega

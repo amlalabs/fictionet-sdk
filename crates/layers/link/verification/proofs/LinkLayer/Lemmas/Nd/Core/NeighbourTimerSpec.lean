@@ -13,6 +13,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqSolicit_linkLayer
@@ -23,14 +25,14 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 /-- What the timers do at one place of the Neighbor Cache. -/
-theorem row_timers_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) {place : Usize} {row : nd.Neighbour6} (inside : place.val < 8)
+theorem row_timers_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) {place : Usize} {row : nd.Neighbour6} (inside : place.val < s.nd.cache.val.length)
     (read : s.nd.cache.val[place.val]? = some row) :
     ∃ s' es q', LinkEffect.rowTimers s s.now place row = ok s' ∧ NeighboursTimed c s q s' es q' := by
   by_cases held : row.address = 0#u128
   · exact ⟨s, [], q, ite_eq_left held, .refl inv⟩
   obtain ⟨s₁, es₁, q₁, first, timed, new, there, named⟩ : ∃ s₁ es₁ q₁,
-      (if row.want_ns = .Nothing ∧ row.deadline.val ≤ s.now.val then discovery.Link.neighbour_timer Mem s s.now row
+      (if row.want_ns = .Nothing ∧ row.deadline.val ≤ s.now.val then discovery.Link.neighbour_timer lm.mem s s.now row
         else ok s) = ok s₁ ∧ NeighboursTimed c s q s₁ es₁ q₁ ∧
       ∃ new, s₁.nd.cache.val[place.val]? = some new ∧ (new.address = row.address ∨ new = nd.NO_NEIGHBOUR6) := by
     split
@@ -42,36 +44,36 @@ theorem row_timers_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _roo
     rcases named with same | rfl
     · exact fun _ => same ▸ held
     · simp [LinkEffect.no_neighbour6_eq]
-  obtain ⟨s₂, es₂, q₂, post⟩ := unsendable6_spec timed.inv inside there wanted
+  obtain ⟨s₂, es₂, q₂, post⟩ := unsendable6_spec timed.inv (List.getElem?_eq_some_iff.mp there).1 there wanted
   refine ⟨s₂, es₁ ++ es₂, q₂, ?_, timed.trans ⟨post.runs, post.silent, by rw [post.frame], by rw [post.frame], post.inv⟩⟩
   rw [LinkEffect.rowTimers, ite_eq_right held, first, Std.bind_ok, ← timed.now_eq]
   exact post.run
 
 /-- What `timers_loop1_spec` gives about `s'`, `es`, `q'`. -/
-structure TimersLoop1SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (place : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop
+structure TimersLoop1SpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (place : Usize) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop
     extends NeighboursTimed c s q s' es q' where
-  run : discovery.Link.timers_loop1 Mem s s.now place = ok (LinkMarkFree.rowOf s')
+  run : discovery.Link.timers_loop1 lm.mem s s.now place = ok (LinkMarkFree.rowOf s')
 
 /-- The timers of the Neighbor Cache from `place` on. -/
-theorem timers_loop1_spec {c : _root_.Link.Calls.Config} (k : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) (place : Usize) (left : 8 - place.val = k) :
+theorem timers_loop1_spec {c : _root_.Link.Calls.Config} (k : Nat) {s : lm.State} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (place : Usize) (left : Usize.max - place.val = k) :
     ∃ s' es q', TimersLoop1SpecPost c s q place s' es q' := by
   induction k generalizing s q place with
-  | zero => exact ⟨s, [], q, .refl inv, LinkEffect.timers_loop1_end (by omega)⟩
+  | zero => exact ⟨s, [], q, .refl inv, LinkEffect.timers_loop1_end (by have := _root_.Link.Calls.LinkMemory.cache_length_le s.nd.cache; omega)⟩
   | succ k ih =>
-    have inside : place.val < 8 := by omega
+    by_cases past : s.nd.cache.val.length ≤ place.val
+    · exact ⟨s, [], q, .refl inv, LinkEffect.timers_loop1_end past⟩
+    have inside := Nat.lt_of_not_le past
     obtain ⟨s₁, es₁, q₁, pass, timed⟩ := row_timers_spec inv inside
       (List.getElem?_eq_getElem (by simpa using inside))
-    obtain ⟨next, -, after⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := place) (y := 1#usize) (usize_add1_bound (by omega)))
-    have after : next.val = place.val + 1 := by simpa using after
+    obtain ⟨next, -, after⟩ := Loop.loopIndex_next place s.nd.cache.to_slice.len (by simpa using inside)
     obtain ⟨s', es, q', rest⟩ := ih timed.inv next (by omega)
     exact ⟨s', es₁ ++ es, q', timed.trans rest.toNeighboursTimed,
       (LinkEffect.timers_loop1_next inside (List.getElem?_eq_getElem _) pass after).trans (timed.now_eq ▸ rest.run)⟩
 
 /-- What `timers_spec` gives about `s'`, `es`, `q'`. -/
-structure TimersSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.timers Mem s s.now = ok s'
+structure TimersSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.timers lm.mem s s.now = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, QuietAt c s.now.val e)
   now_eq : s'.now = s.now
@@ -87,7 +89,7 @@ structure TimersSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _ro
 /-- Full spec for `discovery.Link.timers`:
 runs DAD timers, neighbor timers (and `nsEnds`) and router expirations, and recomputes `due := next_due`, preserving `StateInv` and leaving all
 remaining routers strictly live. -/
-theorem timers_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem timers_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) : ∃ s' es q', TimersSpecPost c s q s' es q' := by
   obtain ⟨s1, es0, q1, timers_loop0_post⟩ :=
     timers_loop0_spec s.nd.own_len.val inv 0#usize (Nat.zero_le _) (by simp)
@@ -98,7 +100,7 @@ theorem timers_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
   have hinv1 := timers_loop0_post.inv
   have hs1_now : s1.now = s.now := by rw [hs1_eq]
   obtain ⟨s2, es1, q2, timers_loop1_post⟩ :=
-    timers_loop1_spec 8 hinv1 0#usize rfl
+    timers_loop1_spec _ hinv1 0#usize rfl
   have hl1 := timers_loop1_post.run
   have hruns1 := timers_loop1_post.runs
   have hsil1 := timers_loop1_post.silent
@@ -115,9 +117,9 @@ theorem timers_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
   have hlive3 := timers_loop2_post.routers_live
   have hinv3 := timers_loop2_post.inv
   obtain ⟨d4, hd4, hd4_bound, _⟩ := next_due_spec n3 hinv3.own_len_le
-  let s' : ArrayLink := { n3 with due := d4 }
-  have ht_exec : discovery.Link.timers Mem s s.now = ok s' :=
-    LinkEffect.timers_of_steps Mem hl0 (hs1_now ▸ hl1) (hs2_now ▸ hl2) hd4
+  let s' : lm.State := { n3 with due := d4 }
+  have ht_exec : discovery.Link.timers lm.mem s s.now = ok s' :=
+    LinkEffect.timers_of_steps lm.mem hl0 (hs1_now ▸ hl1) (hs2_now ▸ hl2) hd4
   have hs'_live : ∀ r ∈ s'.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val := by
     intro r hr hnz; change r ∈ n3.nd.routers.val at hr
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hr

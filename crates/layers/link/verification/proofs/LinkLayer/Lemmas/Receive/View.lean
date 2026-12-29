@@ -19,6 +19,8 @@ set_option autoImplicit false
 
 namespace LinkLayerReceive
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 local notation "wire " p => List.map _root_.Link.ofWire (Slice.val p)
 
 theorem own_in_spec (own : Slice nd.Own) (address : U128) (state : nd.OwnState)
@@ -148,7 +150,7 @@ theorem cache_is_router_in_spec (cache : Slice nd.Neighbour6) (address : U128) :
     simpa using cache_is_router_in_loop_spec cache address cache.val.length 0#usize rfl (Nat.zero_le _)
 
 /-- `ndwire.View` for a `StateInv` state satisfies `LinkNdHeader.ReceiverCalls` with `q.nd.rx c`. -/
-theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (ownSl : Slice nd.Own) (hownSl : ownSl.val = s.nd.own.val.take s.nd.own_len.val)
     (hlive : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val) :
@@ -370,8 +372,7 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
                   (decide (n.address = h) && decide (¬ n.failed = true)) &&
                     match n.entry.router with | .No => false | .Yes => true) =
                   (q.nd.cache (LinkWire.ip6 h.val)).any (·.isRouter) := by
-                rw [hip, inv.cache_eq]
-                simp only [Array.val_to_slice]
+                rw [hip, inv.cache_eq, cache_slice_val]
                 by_cases hh0 : h = 0#u128
                 · subst hh0
                   simp only [bne_self_eq_false, Bool.false_and]
@@ -403,7 +404,6 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
                       intro n' hn' hEq
                       obtain ⟨i1, hi1, rfl⟩ := List.getElem_of_mem hmem
                       obtain ⟨i2, hi2, rfl⟩ := List.getElem_of_mem hn'
-                      have hlen : s.nd.cache.val.length = 8 := s.nd.cache.property
                       have hieq : i1 = i2 := by
                         by_contra hne
                         exact inv.cache_nodup i1 i2 (by omega) (by omega) hne
@@ -858,15 +858,15 @@ theorem bind_eq_ok_iff {α β : Type} {x : Result α} {f : α → Result β} {y 
 
 /-- Updating the native directed broadcast arena establishes agreement with the
 active prefix accepted by the configured capacity and arena size. -/
-theorem set_ipv4_broadcasts_agrees (s next : ArrayLink) (cfg : _root_.Link.Station.Config)
+theorem set_ipv4_broadcasts_agrees (s next : lm.State) (cfg : _root_.Link.Station.Config)
     (broadcasts : Slice U32)
-    (run : fictionet_layer_link.Link.set_ipv4_broadcasts Mem s broadcasts = ok next) :
+    (run : fictionet_layer_link.Link.set_ipv4_broadcasts lm.mem s broadcasts = ok next) :
     ArpBroadcastsAgree next
       { cfg with ipv4Broadcasts := (broadcasts.val.take (min s.broadcasts_capacity.val 4)).map bytes4 } := by
   obtain ⟨places, places1, href, hlen, hblen, htake, _, _, _⟩ :=
-    LinkEffect.set_ipv4_broadcasts_prefix_and_tail Mem s next broadcasts run
+    LinkEffect.set_ipv4_broadcasts_prefix_and_tail lm.mem s next broadcasts run
       (fun a s s' back hmut hlen => by
-        simp only [array_as_mut_eq, ok.injEq, Prod.mk.injEq] at hmut
+        simp only [link_places, ok.injEq, Prod.mk.injEq] at hmut
         obtain ⟨rfl, rfl⟩ := hmut
         have hs' : s'.val.length = 4 := by
           rw [hlen]; simp [Array.val_to_slice, a.property]
@@ -875,9 +875,9 @@ theorem set_ipv4_broadcasts_agrees (s next : ArrayLink) (cfg : _root_.Link.Stati
         apply Slice.ext
         simp [Array.val_to_slice, hs'])
   have hplacesLen : places.val.length = 4 := by
-    obtain ⟨w, hw⟩ := LinkEffect.set_ipv4_broadcasts_to_run Mem s broadcasts next run
+    obtain ⟨w, hw⟩ := LinkEffect.set_ipv4_broadcasts_to_run lm.mem s broadcasts next run
     have hmut := hw.bcastMut
-    simp only [array_as_mut_eq, ok.injEq, Prod.mk.injEq] at hmut
+    simp only [link_places, ok.injEq, Prod.mk.injEq] at hmut
     have h4 : w.places.val.length = 4 := by
       rw [← hmut.1]; simp [Array.val_to_slice, s.ipv4_broadcasts.property]
     have hp : places1.val.length = 4 := by

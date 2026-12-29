@@ -19,25 +19,28 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
-theorem ready_dad_congr {s s' : ArrayLink} (nd : s'.nd = s.nd) (now : U64) :
-    discovery.Link.ready_dad Mem s' now = discovery.Link.ready_dad Mem s now := by
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem ready_dad_congr {s s' : lm.State} (nd : s'.nd = s.nd) (now : U64) :
+    discovery.Link.ready_dad lm.mem s' now = discovery.Link.ready_dad lm.mem s now := by
   unfold discovery.Link.ready_dad
   rw [nd]
 
-theorem ready_rs_congr {s s' : ArrayLink} (nd : s'.nd = s.nd) (now : U64) :
-    discovery.Link.ready_rs Mem s' now = discovery.Link.ready_rs Mem s now := by
+theorem ready_rs_congr {s s' : lm.State} (nd : s'.nd = s.nd) (now : U64) :
+    discovery.Link.ready_rs lm.mem s' now = discovery.Link.ready_rs lm.mem s now := by
   unfold discovery.Link.ready_rs
   rw [nd]
 
 /-- Whether a solicitation is ready reads only the source address and which
 rows hold a ready one. -/
-theorem ns_ready_congr' {s s' : ArrayLink} (own : s.nd.own_len.val ≤ 4)
+theorem ns_ready_congr' {s s' : lm.State} (own : s.nd.own_len.val ≤ 4)
     (own' : s'.nd.own_len.val ≤ 4) {now : U64}
-    (src : nd.Nd.assigned_source Mem s'.nd = nd.Nd.assigned_source Mem s.nd)
-    (ready : (∃ j < 8, ∃ n, s'.nd.cache.val[j]? = some n ∧ nsReadyPred s' now n) ↔
-      (∃ j < 8, ∃ n, s.nd.cache.val[j]? = some n ∧ nsReadyPred s now n))
-    {i i' : Usize} (h : discovery.Link.ready_ns Mem s now = ok i)
-    (h' : discovery.Link.ready_ns Mem s' now = ok i') : i'.val < 8 ↔ i.val < 8 := by
+    (src : nd.Nd.assigned_source lm.mem s'.nd = nd.Nd.assigned_source lm.mem s.nd)
+    (ready : (∃ j < s'.nd.cache.val.length, ∃ n, s'.nd.cache.val[j]? = some n ∧ nsReadyPred s' now n) ↔
+      (∃ j < s.nd.cache.val.length, ∃ n, s.nd.cache.val[j]? = some n ∧ nsReadyPred s now n))
+    {i i' : Usize} (h : discovery.Link.ready_ns lm.mem s now = ok i)
+    (h' : discovery.Link.ready_ns lm.mem s' now = ok i') :
+    i'.val < s'.nd.cache.val.length ↔ i.val < s.nd.cache.val.length := by
   obtain ⟨j, sr, post⟩ := ready_ns_spec s now own
   obtain ⟨j', sr', post'⟩ := ready_ns_spec s' now own'
   have ej : j = i := by have := post.run; rw [h, ok.injEq] at this; exact this.symm
@@ -68,16 +71,16 @@ theorem ns_ready_congr' {s s' : ArrayLink} (own : s.nd.own_len.val ≤ 4)
 
 /-- **`nd_ready_len` reads the DAD probe, Router Solicitation and source
 address that are ready, and whether a row holds a ready solicitation.** -/
-theorem nd_ready_len_congr' {s s' : ArrayLink} (own : s.nd.own_len.val ≤ 4)
+theorem nd_ready_len_congr' {s s' : lm.State} (own : s.nd.own_len.val ≤ 4)
     (own' : s'.nd.own_len.val ≤ 4) {now : U64}
-    (dad : discovery.Link.ready_dad Mem s' now = discovery.Link.ready_dad Mem s now)
-    (rs : discovery.Link.ready_rs Mem s' now = discovery.Link.ready_rs Mem s now)
-    (src : nd.Nd.assigned_source Mem s'.nd = nd.Nd.assigned_source Mem s.nd)
+    (dad : discovery.Link.ready_dad lm.mem s' now = discovery.Link.ready_dad lm.mem s now)
+    (rs : discovery.Link.ready_rs lm.mem s' now = discovery.Link.ready_rs lm.mem s now)
+    (src : nd.Nd.assigned_source lm.mem s'.nd = nd.Nd.assigned_source lm.mem s.nd)
     (ownLen : s'.nd.own_len = s.nd.own_len) (owns : s'.nd.own = s.nd.own)
-    (ready : (∃ j < 8, ∃ n, s'.nd.cache.val[j]? = some n ∧ nsReadyPred s' now n) ↔
-      (∃ j < 8, ∃ n, s.nd.cache.val[j]? = some n ∧ nsReadyPred s now n))
-    {len : Usize} (h : discovery.Link.nd_ready_len Mem s now = ok len) :
-    discovery.Link.nd_ready_len Mem s' now = ok len := by
+    (ready : (∃ j < s'.nd.cache.val.length, ∃ n, s'.nd.cache.val[j]? = some n ∧ nsReadyPred s' now n) ↔
+      (∃ j < s.nd.cache.val.length, ∃ n, s.nd.cache.val[j]? = some n ∧ nsReadyPred s now n))
+    {len : Usize} (h : discovery.Link.nd_ready_len lm.mem s now = ok len) :
+    discovery.Link.nd_ready_len lm.mem s' now = ok len := by
   obtain ⟨l, d, ns, sr, r, post⟩ := nd_ready_len_spec s now own
   obtain ⟨l', d', ns', sr', r', post'⟩ := nd_ready_len_spec s' now own'
   have el : l = len := by have := post.len_run; rw [h, ok.injEq] at this; exact this.symm
@@ -104,12 +107,12 @@ theorem nd_ready_len_congr' {s s' : ArrayLink} (own : s.nd.own_len.val ≤ 4)
     have := dpost.run
     rw [post.dad_run, ok.injEq] at this
     rw [this]; exact dpost.le
-  have nle : ns.val ≤ 8 := by
+  have nle : ns.val ≤ s.nd.cache.val.length := by
     obtain ⟨j, sr0, npost⟩ := ready_ns_spec s now own
     have := npost.run
     rw [post.ns_run, ok.injEq] at this
     rw [this]; exact npost.idx_le
-  have nle' : ns'.val ≤ 8 := by
+  have nle' : ns'.val ≤ s'.nd.cache.val.length := by
     obtain ⟨j, sr0, npost⟩ := ready_ns_spec s' now own'
     have := npost.run
     rw [post'.ns_run, ok.injEq] at this
@@ -122,18 +125,18 @@ theorem nd_ready_len_congr' {s s' : ArrayLink} (own : s.nd.own_len.val ≤ 4)
       post'.len_dad (by rw [ownLen]; exact hd) o (by rw [owns]; exact ho)]
   · have hd' : d'.val = s.nd.own_len.val := by omega
     have hd'' : d'.val = s'.nd.own_len.val := by rw [ownLen]; exact hd'
-    by_cases hn : ns.val < 8
+    by_cases hn : ns.val < s.nd.cache.val.length
     · rw [post.len_ns hd' hn, post'.len_ns hd'' (ens.mpr hn)]
-    · have hn8 : ns.val = 8 := by omega
-      have hn8' : ns'.val = 8 := by have := fun h => hn (ens.mp h); omega
+    · have hn8 : ns.val = s.nd.cache.val.length := by omega
+      have hn8' : ns'.val = s'.nd.cache.val.length := by have := fun h => hn (ens.mp h); omega
       cases r'
       · rw [post.len_idle hd' hn8 rfl, post'.len_idle hd'' hn8' rfl]
       · rw [post.len_rs hd' hn8 rfl, post'.len_rs hd'' hn8' rfl]
 
 /-- **`nd_ready_len` reads only Neighbor Discovery's state.** -/
-theorem nd_ready_len_congr {s s' : ArrayLink} (nd : s'.nd = s.nd) (own : s.nd.own_len.val ≤ 4)
-    {now : U64} {len : Usize} (h : discovery.Link.nd_ready_len Mem s now = ok len) :
-    discovery.Link.nd_ready_len Mem s' now = ok len := by
+theorem nd_ready_len_congr {s s' : lm.State} (nd : s'.nd = s.nd) (own : s.nd.own_len.val ≤ 4)
+    {now : U64} {len : Usize} (h : discovery.Link.nd_ready_len lm.mem s now = ok len) :
+    discovery.Link.nd_ready_len lm.mem s' now = ok len := by
   have pred : ∀ n, nsReadyPred s' now n ↔ nsReadyPred s now n := by
     intro n; unfold nsReadyPred; rw [nd]
   refine nd_ready_len_congr' own (by rw [nd]; exact own) (ready_dad_congr nd now)
@@ -143,39 +146,40 @@ theorem nd_ready_len_congr {s s' : ArrayLink} (nd : s'.nd = s.nd) (own : s.nd.ow
     and_congr_right fun _ => pred n
 
 /-- Reporting the default router does not change the frame ready to send. -/
-theorem nd_ready_len_told {s s' : ArrayLink}
+theorem nd_ready_len_told {s s' : lm.State}
     (frame : s'.nd = { s.nd with router_told := s'.nd.router_told }) (own : s.nd.own_len.val ≤ 4)
-    {now : U64} {len : Usize} (h : discovery.Link.nd_ready_len Mem s now = ok len) :
-    discovery.Link.nd_ready_len Mem s' now = ok len := by
+    {now : U64} {len : Usize} (h : discovery.Link.nd_ready_len lm.mem s now = ok len) :
+    discovery.Link.nd_ready_len lm.mem s' now = ok len := by
   refine nd_ready_len_congr' own (by rw [frame]; exact own) ?_ ?_ ?_
     (by rw [frame]) (by rw [frame]) ?_ h
   · unfold discovery.Link.ready_dad
-    rw [LinkLayerNdCore.owned_same Mem (n := s.nd) (by rw [frame]) (by rw [frame]), frame]
+    rw [LinkLayerNdCore.owned_same lm.mem (n := s.nd) (by rw [frame]) (by rw [frame]), frame]
   · unfold discovery.Link.ready_rs
     rw [frame]
-  · exact LinkLayerNdCore.assigned_source_same Mem (by rw [frame]) (by rw [frame])
+  · exact LinkLayerNdCore.assigned_source_same lm.mem (by rw [frame]) (by rw [frame])
   · unfold nsReadyPred
     rw [frame]
 
 /-- **A quiet pass of the timers leaves `nd_ready_len` as it was**: it only
 empties failed rows, and a failed row holds no solicitation. -/
-theorem nd_ready_len_quiet {c : _root_.Link.Calls.Config} {s z : ArrayLink}
+theorem nd_ready_len_quiet {c : _root_.Link.Calls.Config} {s z : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (frame : z.nd = { s.nd with cache := z.nd.cache, ns_unheld := z.nd.ns_unheld })
-    (rows : ∀ j < 8, QuietRow s z j)
-    {now : U64} {len : Usize} (h : discovery.Link.nd_ready_len Mem s now = ok len) :
-    discovery.Link.nd_ready_len Mem z now = ok len := by
+    (size : z.nd.cache.val.length = s.nd.cache.val.length) (rows : ∀ j < s.nd.cache.val.length, QuietRow s z j)
+    {now : U64} {len : Usize} (h : discovery.Link.nd_ready_len lm.mem s now = ok len) :
+    discovery.Link.nd_ready_len lm.mem z now = ok len := by
   have own := inv.own_len_le
   have pred : ∀ n, nsReadyPred z now n ↔ nsReadyPred s now n := by
     intro n; unfold nsReadyPred; rw [frame]
-  have dad : discovery.Link.ready_dad Mem z now = discovery.Link.ready_dad Mem s now := by
+  have dad : discovery.Link.ready_dad lm.mem z now = discovery.Link.ready_dad lm.mem s now := by
     unfold discovery.Link.ready_dad nd.Nd.owned; rw [frame]
-  have rs : discovery.Link.ready_rs Mem z now = discovery.Link.ready_rs Mem s now := by
+  have rs : discovery.Link.ready_rs lm.mem z now = discovery.Link.ready_rs lm.mem s now := by
     unfold discovery.Link.ready_rs; rw [frame]
-  have src : nd.Nd.assigned_source Mem z.nd = nd.Nd.assigned_source Mem s.nd := by
+  have src : nd.Nd.assigned_source lm.mem z.nd = nd.Nd.assigned_source lm.mem s.nd := by
     unfold nd.Nd.assigned_source nd.Nd.owned; rw [frame]
   refine nd_ready_len_congr' own (by rw [frame]; exact own) dad rs src (by rw [frame])
     (by rw [frame]) ?_ h
+  rw [size]
   constructor
   · rintro ⟨j, hj, n, hn, hp⟩
     refine ⟨j, hj, n, ?_, (pred n).mp hp⟩

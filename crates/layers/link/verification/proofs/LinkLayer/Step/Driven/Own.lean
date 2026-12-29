@@ -19,6 +19,8 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 variable {h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
       (fictionet_interface_packets.ToIp (Slice U8))
       (fictionet_interface_packets.Frame U32)
@@ -31,7 +33,7 @@ variable {h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8
 
 /-- **Ethernet (`TopRel`).** The clock is the log's latest time; the medium
 is Ethernet. -/
-theorem top_own {c : _root_.Link.Calls.Config} {s : ArrayLink} {l : List _root_.Link.Calls.Ev}
+theorem top_own {c : _root_.Link.Calls.Config} {s : lm.State} {l : List _root_.Link.Calls.Ev}
     (rel : TopRel c s l h) :
     s.now.val = (_root_.Link.Calls.rfc c).latest l ∧ s.medium = .Ethernet := by
   obtain ⟨q, body⟩ := rel
@@ -39,7 +41,7 @@ theorem top_own {c : _root_.Link.Calls.Config} {s : ArrayLink} {l : List _root_.
 
 /-- **Ethernet with IPv6 disabled.** The clock is the log's latest time; the
 medium is Ethernet. -/
-theorem disabled_v6_own {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem disabled_v6_own {c : _root_.Link.Calls.Config} {s : lm.State}
     {l : List _root_.Link.Calls.Ev} (rel : LinkLayerDisabledV6Eth.DisabledV6EthRel c s l h) :
     s.now.val = (_root_.Link.Calls.rfc c).latest l ∧ s.medium = .Ethernet := by
   obtain ⟨q, runs, -, inv⟩ := rel
@@ -49,7 +51,7 @@ theorem disabled_v6_own {c : _root_.Link.Calls.Config} {s : ArrayLink}
 /-- **The bare IP medium.** The clock is the log's latest time; the medium
 is IP; the device MTU is the configuration's and Neighbor Discovery's link
 MTU the device MTU. -/
-theorem bare_ip_own {c : _root_.Link.Calls.Config} {s : ArrayLink} {l : List _root_.Link.Calls.Ev}
+theorem bare_ip_own {c : _root_.Link.Calls.Config} {s : lm.State} {l : List _root_.Link.Calls.Ev}
     (rel : LinkLayerBareIp.BareIpRel c s l h) :
     s.now.val = (_root_.Link.Calls.rfc c).latest l ∧ s.medium = .Ip ∧
       s.device_mtu.val = c.deviceMtu ∧ s.nd.link_mtu = s.device_mtu := by
@@ -59,9 +61,9 @@ theorem bare_ip_own {c : _root_.Link.Calls.Config} {s : ArrayLink} {l : List _ro
 
 /-- **The bare IP medium plans no frame.** A related link's `prepare`
 answers nothing: no Neighbor Discovery or ARP runs on it. -/
-theorem bare_ip_plans_none {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem bare_ip_plans_none {c : _root_.Link.Calls.Config} {s : lm.State}
     {l : List _root_.Link.Calls.Ev} (rel : LinkLayerBareIp.BareIpRel c s l h) (now : U64) :
-    ∃ s', linkLayer.prepare s now = ok (none, s') := by
+    ∃ s', lm.layer.prepare s now = ok (none, s') := by
   obtain ⟨q, -, -, inv⟩ := rel
   exact ⟨_, LinkLayerBareIp.bare_prepare_none inv now⟩
 

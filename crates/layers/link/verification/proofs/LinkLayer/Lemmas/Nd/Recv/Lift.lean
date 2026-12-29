@@ -16,6 +16,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdRecv
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-! ### Step-lifting helpers for `collect` / `resolve` / `dropUnresolvedNa` -/
 
 theorem overdue_dest_irrel (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
@@ -153,7 +155,7 @@ theorem overdue_after_failed_cleared {c : _root_.Link.Calls.Config} {n : _root_.
     (h : Late c ({ n with failedUntil := f, missedDeadline := m } : _root_.Link.Calls.NdState) t) :
     Late c n t := h
 
-theorem owedNs_reach_compat {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem owedNs_reach_compat {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     {x : _root_.Link.Nd.Ip6} {ex : _root_.Link.Nd.Host.Entry}
     (hcx : q.nd.cache x = some ex) :
@@ -175,8 +177,6 @@ theorem owedNs_reach_compat {c : _root_.Link.Calls.Config} {s : ArrayLink}
       readEntry nb.entry = ex := by
     intro nb hnb hnz hx
     obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hnb
-    have hlen8 : s.nd.cache.val.length = 8 := s.nd.cache.property
-    have hi8 : i < 8 := by omega
     rw [inv.cache_eq x] at hcx
     cases hf : s.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = x)) with
     | none => rw [hf] at hcx; cases hcx
@@ -187,10 +187,9 @@ theorem owedNs_reach_compat {c : _root_.Link.Calls.Config} {s : ArrayLink}
       simp only [Option.some.injEq] at hcx
       obtain ⟨hpred, j, hj, hj_eq, _⟩ := List.find?_eq_some_iff_getElem.mp hf
       simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hpred
-      have hj8 : j < 8 := by omega
       have hij : i = j := by
         by_contra hne
-        have h1 := inv.cache_nodup i j hi8 hj8 hne _ _
+        have h1 := inv.cache_nodup i j hi hj hne _ _
           (List.getElem?_eq_getElem hi) (List.getElem?_eq_getElem hj) hnz (hj_eq ▸ hpred.1)
         exact h1 (ip6Of_inj (hx.trans (hj_eq ▸ hpred.2).symm))
       subst hij; rw [← hj_eq] at hcx; exact hcx

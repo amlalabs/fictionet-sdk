@@ -18,11 +18,13 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 theorem linkConfigRel_refused_tail_with_arp_record {c₀ : _root_.Link.Calls.Config}
-    {s' : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} {cs : LinkConfigState}
+    {s' : lm.State} {l : List LinkConfigEv} {h : LinkCrossed} {cs : LinkConfigState}
     (body_r : LinkConfigRelBody c₀ s' l h cs) (now : U64)
     (why : fictionet_interface_packets.Taken) :
-    ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
+    ∃ s'' es', lm.takes.refused s' now why = ok s'' ∧
       LinkConfigRel c₀ s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es' ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es'
@@ -63,14 +65,14 @@ theorem linkConfigRel_refused_tail_with_arp_record {c₀ : _root_.Link.Calls.Con
 
 /-- Pulling an actual notice or finding none keeps the ARP record before the callback. -/
 theorem linkConfigRel_pull_with_arp_record {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (now : U64) (hrel : LinkConfigRel c₀ s l h) :
-    ∃ p s' es, linkTakes.pull s now = ok (p, s') ∧
+    ∃ p s' es, lm.takes.pull s now = ok (p, s') ∧
       LinkConfigRel c₀ s' (l ++ es) (h ++ Machines.Calls.pulled p) ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
         ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
-      (∀ x, p = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
+      (∀ x, p = .Up x → ∀ why, True → ∃ s'' es', lm.takes.refused s' now why = ok s'' ∧
         LinkConfigRel c₀ s'' (l ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
@@ -89,13 +91,13 @@ theorem linkConfigRel_pull_with_arp_record {c₀ : _root_.Link.Calls.Config}
       by simp [Machines.Rfc.At], (fun hrec => by simpa using hrec), (fun _ hc => by cases hc), by simp,
       fun _ held => by simpa only [List.append_nil] using held, fun requests => by
         simpa only [List.append_nil] using requests, ⟨[], rfl, .inl (by simp)⟩⟩
-    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _
+    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull lm.mem s now = _
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
     rw [ite_eq_left_of_eq_true _ _ (eq_true hfast)]
-  · let deps := LinkLayerNdBridge.topDeps (effectiveConfig c₀ cs)
+  · let deps := LinkLayerNdBridge.topDeps (lm := lm) (effectiveConfig c₀ cs)
     obtain ⟨p, s', es, q', post⟩ := pull_owed_spec deps body.inv body.solicit_at now
-    have hpull : linkTakes.pull s now = ok (p, s') := by
-      change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _
+    have hpull : lm.takes.pull s now = ok (p, s') := by
+      change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull lm.mem s now = _
       unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
       rw [ite_eq_right_of_eq_false _ _ (eq_false hfast)]
       exact post.run
@@ -143,14 +145,14 @@ theorem linkConfigRel_pull_with_arp_record {c₀ : _root_.Link.Calls.Config}
 
 /-- `MeetsRfc.pull` (including `refused`, `At`, and `OnTime`) for `LinkConfigRel c₀`. -/
 theorem linkConfigRel_pull_spec {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (now : U64) (hrel : LinkConfigRel c₀ s l h) :
-    ∃ p s' es, linkTakes.pull s now = ok (p, s') ∧
+    ∃ p s' es, lm.takes.pull s now = ok (p, s') ∧
       LinkConfigRel c₀ s' (l ++ es) (h ++ Machines.Calls.pulled p) ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
         ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
-      (∀ x, p = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
+      (∀ x, p = .Up x → ∀ why, True → ∃ s'' es', lm.takes.refused s' now why = ok s'' ∧
         LinkConfigRel c₀ s'' (l ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
@@ -166,10 +168,10 @@ theorem linkConfigRel_pull_spec {c₀ : _root_.Link.Calls.Config}
 
 /-- Each native lookup keeps the record supported by its actual returned ARP rows. -/
 theorem linkConfigRel_want_with_arp_record {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (now : U64) (rq : fictionet_interface_packets.Frame U32)
     (hrel : LinkConfigRel c₀ s l h) :
-    ∃ s' es, linkLayer.want s now rq = ok s' ∧
+    ∃ s' es, lm.layer.want s now rq = ok s' ∧
       LinkConfigRel c₀ s' (l ++ es) h ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
@@ -180,9 +182,9 @@ theorem linkConfigRel_want_with_arp_record {c₀ : _root_.Link.Calls.Config}
       (LinkArpRequestsRecorded c₀ s l → LinkArpRequestsRecorded c₀ s' (l ++ es)) := by
   obtain ⟨cs, body⟩ := hrel
   let c := effectiveConfig c₀ cs
-  let deps := LinkLayerNdBridge.topDeps c
+  let deps := LinkLayerNdBridge.topDeps (lm := lm) c
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
-  let s1 : ArrayLink := { s with now := now1 }
+  let s1 : lm.State := { s with now := now1 }
   have hcap1 : ResolutionCapacity s1 := body.cap_fresh.1.frame rfl rfl (le_refl _)
   have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
   have hle : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
@@ -192,7 +194,7 @@ theorem linkConfigRel_want_with_arp_record {c₀ : _root_.Link.Calls.Config}
   | V4 a =>
     let addr := core.num.U32.from_be_bytes a
     obtain ⟨s2, post⟩ := resolve4_spec start.inv addr
-    have hwant : linkLayer.want s now rq = ok s2 := want_v4 body.inv.medium rfl hhop post.run
+    have hwant : lm.layer.want s now rq = ok s2 := want_v4 body.inv.medium rfl hhop post.run
     have hsol2 : SolicitAtInv s2 := by rw [post.frame]; exact hsol1
     obtain ⟨forgot, record, forgetRun, silent, recordInv, recordFrame, recordedSublist, kept, _, _, _⟩ :=
       post.inv.forget_entries (fun entry => ArpEntryHasRow s1 entry ∧ ¬ ArpEntryHasRow s2 entry)
@@ -212,7 +214,7 @@ theorem linkConfigRel_want_with_arp_record {c₀ : _root_.Link.Calls.Config}
         (by rw [silentUp]; exact .nil)
         (by rw [silentDown]; exact .nil)
         (fun e he => .inl (silent e he).time_eq)
-        recordInv hsol2 (LinkLayerResCap.resolve4_preserves_resolution_capacity hcap1 post.run)
+        recordInv hsol2 (LinkLayerResCap.resolve4_preserves_resolution_capacity hcap1 start.inv.notice_places.room post.run)
         (fun hcl => by rw [recordFrame, post.frame]; exact hcl)
     refine ⟨s2, es_all.map LinkConfigEv.normal, hwant, by simpa using fpost.rel, fpost.at_time, fpost.on_time,
       linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp), ?_⟩
@@ -245,7 +247,7 @@ theorem linkConfigRel_want_with_arp_record {c₀ : _root_.Link.Calls.Config}
     let addr := core.num.U128.from_be_bytes a
     obtain ⟨s2, es2, q2, post⟩ := deps.resolve6_spec start.inv addr
     have hsol2 : SolicitAtInv s2 := (resolve6_now_solicit post.run).2 hsol1
-    have hwant : linkLayer.want s now rq = ok s2 := want_v6 body.inv.medium rfl hhop post.run
+    have hwant : lm.layer.want s now rq = ok s2 := want_v6 body.inv.medium rfl hhop post.run
     have hb2 : es2.flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).below = [] := post.below_nil
     have ha2 : es2.flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).above = [] := post.above_nil
     have hu2 : es2.flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).up = [] := post.up_nil
@@ -281,10 +283,10 @@ theorem linkConfigRel_want_with_arp_record {c₀ : _root_.Link.Calls.Config}
 
 
 theorem linkConfigRel_want_with_arp_table {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (now : U64) (rq : fictionet_interface_packets.Frame U32)
     (hrel : LinkConfigRel c₀ s l h) :
-    ∃ s' es, linkLayer.want s now rq = ok s' ∧
+    ∃ s' es, lm.layer.want s now rq = ok s' ∧
       LinkConfigRel c₀ s' (l ++ es) h ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
@@ -298,10 +300,10 @@ theorem linkConfigRel_want_with_arp_table {c₀ : _root_.Link.Calls.Config}
 
 /-- `MeetsRfc.want` (IPv4 and IPv6 resolution triggers) for `LinkConfigRel c₀`. -/
 theorem linkConfigRel_want_spec {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (now : U64) (rq : fictionet_interface_packets.Frame U32)
     (hrel : LinkConfigRel c₀ s l h) :
-    ∃ s' es, linkLayer.want s now rq = ok s' ∧
+    ∃ s' es, lm.layer.want s now rq = ok s' ∧
       LinkConfigRel c₀ s' (l ++ es) h ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
@@ -312,19 +314,19 @@ theorem linkConfigRel_want_spec {c₀ : _root_.Link.Calls.Config}
 
 /-- The taken or held-back frame, with both ARP facts and the place given up on that exact Link run. -/
 theorem linkConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (now : U64) (below : fictionet_interface_frames.Wire (Slice U8))
     (hrel : LinkConfigRel c₀ s l h)
     (fits : below.bytes.length ≤ s.receive_limit.val) :
-    ∃ a s', linkTakes.arrive s now below = ok (a, s') ∧
+    ∃ a s', lm.takes.arrive s now below = ok (a, s') ∧
       Machines.Calls.Hands (fun _ _ => True) below a ∧
       ((∃ es, LinkConfigRel c₀ s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) l es
           ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
-        (a = .Held → Machines.Calls.HeldThen linkTakes (linkConfigRfc c₀)
+        (a = .Held → Machines.Calls.HeldThen lm.takes (linkConfigRfc c₀)
           (fun _ _ => True) (LinkConfigRel c₀) s' (l ++ es) (h ++ [.below below]) now) ∧
-        (∀ x, a = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
+        (∀ x, a = .Up x → ∀ why, True → ∃ s'' es', lm.takes.refused s' now why = ok s'' ∧
           LinkConfigRel c₀ s'' (l ++ es ++ es') (h ++ .below below :: Machines.Calls.answer a ++ [.above (.refusal why)]) ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
           Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
@@ -336,7 +338,7 @@ theorem linkConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.Config}
         (∀ e ∈ es, ¬ e.IsSetting) ∧
         (s'.now.val < U64.max → LinkArpRecord c₀ s l → LinkArpRecord c₀ s' (l ++ es)) ∧
         LinkPlacesForHeard c₀ l es) ∨
-       (a = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
+       (a = .Done ∧ (Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now) ∧
         0 < s'.owed_len.val ∧
         (linkConfigRfc c₀).controlOnly l (linkReading.below (Machines.Calls.downs h) (.record below)) ∧
         ∃ es, LinkConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
@@ -347,7 +349,7 @@ theorem linkConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.Config}
           (s'.now.val < U64.max → LinkArpRecord c₀ s l → LinkArpRecord c₀ s' (l ++ es)) ∧
           LinkPlacesForHeard c₀ l es)) := by
   obtain ⟨cs, body⟩ := hrel
-  let deps := LinkLayerNdBridge.topDeps (effectiveConfig c₀ cs)
+  let deps := LinkLayerNdBridge.topDeps (lm := lm) (effectiveConfig c₀ cs)
   obtain ⟨a, s', es, q', post⟩ := deps.arrive_dispatch_spec body.inv now below fits
   have hsol' : SolicitAtInv s' := arrive_preserves_solicitAtInv post.run body.inv.medium body.solicit_at
   have hcap' : ResolutionCapacity s' :=
@@ -403,19 +405,19 @@ theorem linkConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.Config}
 
 /-- `MeetsRfc.arrive` (frame intake, held-back control drop, and `refused`) for `LinkConfigRel c₀`. -/
 theorem linkConfigRel_arrive_spec {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (now : U64) (below : fictionet_interface_frames.Wire (Slice U8))
     (hrel : LinkConfigRel c₀ s l h)
     (fits : below.bytes.length ≤ s.receive_limit.val) :
-    ∃ a s', linkTakes.arrive s now below = ok (a, s') ∧
+    ∃ a s', lm.takes.arrive s now below = ok (a, s') ∧
       Machines.Calls.Hands (fun _ _ => True) below a ∧
       ((∃ es, LinkConfigRel c₀ s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) l es
           ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
-        (a = .Held → Machines.Calls.HeldThen linkTakes (linkConfigRfc c₀)
+        (a = .Held → Machines.Calls.HeldThen lm.takes (linkConfigRfc c₀)
           (fun _ _ => True) (LinkConfigRel c₀) s' (l ++ es) (h ++ [.below below]) now) ∧
-        (∀ x, a = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
+        (∀ x, a = .Up x → ∀ why, True → ∃ s'' es', lm.takes.refused s' now why = ok s'' ∧
           LinkConfigRel c₀ s'' (l ++ es ++ es') (h ++ .below below :: Machines.Calls.answer a ++ [.above (.refusal why)]) ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
           Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
@@ -423,7 +425,7 @@ theorem linkConfigRel_arrive_spec {c₀ : _root_.Link.Calls.Config}
             ((linkConfigRfc c₀).clock (l ++ es) now) ∧
           ∀ e ∈ es', ¬ e.IsSetting) ∧
         ∀ e ∈ es, ¬ e.IsSetting) ∨
-       (a = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
+       (a = .Done ∧ (Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now) ∧
         0 < s'.owed_len.val ∧
         (linkConfigRfc c₀).controlOnly l (linkReading.below (Machines.Calls.downs h) (.record below)) ∧
         ∃ es, LinkConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
@@ -442,7 +444,7 @@ theorem linkConfigRel_arrive_spec {c₀ : _root_.Link.Calls.Config}
 
 /-- `MeetsRfc.call` (all 5 `LinkCall` constructors) for `LinkConfigRel c₀`. -/
 theorem linkConfigRel_call_spec {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (now : U64) (call : fictionet_interface_packets.LinkCall)
     (_hadm : linkApi.admits s call) (hrel : LinkConfigRel c₀ s l h) :
     ∃ x s' es, linkApi.call s now call = ok (x, s') ∧
@@ -454,7 +456,7 @@ theorem linkConfigRel_call_spec {c₀ : _root_.Link.Calls.Config}
       ∀ e ∈ es, e.IsSetting → e.IsCall call := by
   obtain ⟨cs, body⟩ := hrel
   let c := effectiveConfig c₀ cs
-  let deps := LinkLayerNdBridge.topDeps c
+  let deps := LinkLayerNdBridge.topDeps (lm := lm) c
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
   have hle : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _

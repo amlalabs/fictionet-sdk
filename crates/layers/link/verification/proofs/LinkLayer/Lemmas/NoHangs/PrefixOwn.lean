@@ -19,11 +19,13 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- **The prefix of `prepare` does not raise a weight of the tentative
 addresses.** -/
-theorem settle_ownSum_le {c : _root_.Link.Calls.Config} {s s1 s2 s3 : ArrayLink}
+theorem settle_ownSum_le {c : _root_.Link.Calls.Config} {s s1 s2 s3 : lm.State}
     {q : _root_.Link.Calls.State} {now : U64} (inv : StateInv c s q)
-    (settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3)
+    (settle : LinkEffect.PrepareSettle lm.mem s now s1 s2 s3)
     (f : nd.Own → Nat) (hf : TentOnly f) :
     ownSum f s3 ≤ ownSum f s := by
   obtain ⟨a, tm, pr⟩ := settle
@@ -58,9 +60,9 @@ theorem settle_ownSum_le {c : _root_.Link.Calls.Config} {s s1 s2 s3 : ArrayLink}
 /-- **The prefix of `prepare` does not raise the frames the link can still
 offer** (`tightCore`): the clock touches none of them, and the timers and
 the prune raise none (`timers_parts`, `prune_owed_parts`). -/
-theorem settle_tightCore_le {c : _root_.Link.Calls.Config} {s s1 s2 s3 : ArrayLink}
+theorem settle_tightCore_le {c : _root_.Link.Calls.Config} {s s1 s2 s3 : lm.State}
     {q : _root_.Link.Calls.State} {now : U64} (inv : StateInv c s q)
-    (settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3) :
+    (settle : LinkEffect.PrepareSettle lm.mem s now s1 s2 s3) :
     tightCore s3 ≤ tightCore s := by
   obtain ⟨a, tm, pr⟩ := settle
   rw [LinkEffect.advance_eq, ok.injEq] at a
@@ -71,7 +73,7 @@ theorem settle_tightCore_le {c : _root_.Link.Calls.Config} {s s1 s2 s3 : ArrayLi
   have inva : StateInv c (LinkEffect.advancedLink s now)
       (q.at (LinkEffect.advancedLink s now).now.val) := inv.tick _ le
   have h1 : tightCore (LinkEffect.advancedLink s now) = tightCore s := rfl
-  have core_of : ∀ {a b : ArrayLink}, TimersParts a b → tightCore b ≤ tightCore a := by
+  have core_of : ∀ {a b : lm.State}, TimersParts a b → tightCore b ≤ tightCore a := by
     intro a b parts
     have := parts.owed_le
     have := parts.rs_le

@@ -17,20 +17,22 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
-theorem bare_prepare_some_false {c : _root_.Link.Calls.Config} {s s₁ : ArrayLink}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem bare_prepare_some_false {c : _root_.Link.Calls.Config} {s s₁ : lm.State}
     {l : List _root_.Link.Calls.Ev} {h} {now : U64}
     {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
-    (rel : BareIpRel c s l h) (e : linkTakes.LayerInst.prepare s now = ok (some hd, s₁)) : False := by
+    (rel : BareIpRel c s l h) (e : lm.takes.LayerInst.prepare s now = ok (some hd, s₁)) : False := by
   obtain ⟨q, -, -, inv⟩ := rel
   have hnone := bare_prepare_none inv now
-  have e' : linkLayer.prepare s now = ok (some hd, s₁) := e
+  have e' : lm.layer.prepare s now = ok (some hd, s₁) := e
   rw [hnone] at e'
   cases (Library.ok_pair_inj e').1
 
 /-- No move of the bare link at one time is silent. -/
-theorem bare_no_silent_step {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem bare_no_silent_step {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {l : List _root_.Link.Calls.Ev} {h} {now : U64}
-    (rel : BareIpRel c s l h) (st : Step linkTakes now s false s') : False := by
+    (rel : BareIpRel c s l h) (st : Step lm.takes now s false s') : False := by
   cases st with
   | taken e =>
     obtain ⟨q, -, -, inv⟩ := rel
@@ -39,16 +41,16 @@ theorem bare_no_silent_step {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   | deferred e _ => exact bare_prepare_some_false rel e
 
 /-- A poll of the bare link that finds nothing leaves no wake. -/
-theorem bare_rest_never {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem bare_rest_never {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {l : List _root_.Link.Calls.Ev} {h} {now w : U64}
-    (rel : BareIpRel c s l h) (rest : Rest linkTakes now s s')
-    (ew : linkTakes.LayerInst.wake s' = ok w) : w.val = U64.max := by
+    (rel : BareIpRel c s l h) (rest : Rest lm.takes now s s')
+    (ew : lm.takes.LayerInst.wake s' = ok w) : w.val = U64.max := by
   obtain ⟨l', h', rel'⟩ := keepsRest_of_meetsRfc (bare_ip_meets_rfc_but_arrive c) ⟨l, h, rel⟩ rest
   obtain ⟨q', -, -, inv'⟩ := rel'
   obtain ⟨s₁, e, pl⟩ := rest
   obtain ⟨q, -, -, inv⟩ := rel
   have hnone := bare_prepare_none inv now
-  have e' : linkLayer.prepare s now = ok (none, s₁) := e
+  have e' : lm.layer.prepare s now = ok (none, s₁) := e
   rw [hnone] at e'
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj e'
   obtain ⟨-, -, -, inv1⟩ := bare_tick inv now
@@ -56,7 +58,7 @@ theorem bare_rest_never {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   have z' : s'.owed_up_len = 0#usize := up.trans z
   have wk := bare_wake_eq inv'
   rw [z'] at wk
-  have ew' : linkLayer.wake s' = ok w := ew
+  have ew' : lm.layer.wake s' = ok w := ew
   rw [wk, ok.injEq] at ew'
   simp only [show ¬ (0#usize > 0#usize) by decide, ↓reduceIte] at ew'
   rw [← ew']
@@ -66,8 +68,8 @@ theorem bare_rest_never {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
 pulls that hand up pop the owed-up ring, and a poll that finds nothing
 leaves no wake. -/
 theorem bare_no_hangs (c : _root_.Link.Calls.Config) :
-    NoHangs linkTakes (fun s => ∃ l h, BareIpRel c s l h) 0 := by
-  have hm := bare_ip_meets_rfc_but_arrive c
+    NoHangs lm.takes (fun s => ∃ l h, BareIpRel c s l h) 0 := by
+  have hm := bare_ip_meets_rfc_but_arrive (lm := lm) c
   refine { keepsStep := fun p st => keepsStep_of_meetsRfc hm p st,
            keepsRest := fun p re => keepsRest_of_meetsRfc hm p re,
            silent := ?_, ends := ?_, wakes := ?_ }
@@ -91,7 +93,7 @@ theorem bare_no_hangs (c : _root_.Link.Calls.Config) :
     · intro now s s' w _ _ _ _ _
       exact le_refl _
     · intro now s s₁ s' n w w' _ p _ _ run re ew' _
-      have keep : ∀ {a b : ArrayLink} {k : Nat}, Quiet linkTakes now a k b →
+      have keep : ∀ {a b : lm.State} {k : Nat}, Quiet lm.takes now a k b →
           (∃ l h, BareIpRel c a l h) → ∃ l h, BareIpRel c b l h := by
         intro a b k r
         induction r with

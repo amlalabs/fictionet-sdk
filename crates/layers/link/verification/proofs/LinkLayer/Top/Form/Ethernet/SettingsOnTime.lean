@@ -16,8 +16,10 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- Each address the link holds is one a host may have. -/
-private theorem own_hosts {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
+private theorem own_hosts {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
     ∀ o ∈ q.nd.own,
       _root_.Link.Nd.isUnspecified o.address = false ∧
       _root_.Link.Nd.isLoopback o.address = false ∧
@@ -247,7 +249,7 @@ private theorem InTime.run {l es : List LinkConfigEv} {start : LinkConfigState}
     | directSetIpv4Broadcasts _ | directSetAddress _ => exact ok_pre.same (by rw [took]; rfl)
     | directLearn4 _ _ _ => exact ok_pre.same (by rw [took.2]; rfl)
 
-theorem LinkConfigRel.onTime_settings {s s' : ArrayLink} {l es : List LinkConfigEv} {h h' : LinkCrossed}
+theorem LinkConfigRel.onTime_settings {s s' : lm.State} {l es : List LinkConfigEv} {h h' : LinkCrossed}
     (before : LinkConfigRel c₀ s l h) (after : LinkConfigRel c₀ s' (l ++ es) h')
     (reached : (linkConfigRfc c₀).latest l ≤ t) (settings : ∀ e ∈ es, SettingAt t e)
     (starts : RequestsPutOff c₀ t l es) :

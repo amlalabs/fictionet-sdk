@@ -26,9 +26,11 @@ set_option autoImplicit false
 
 namespace LinkLayerNdRecv
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- What `advertised_spec` gives about `s'`, `es`, `q'`. -/
-structure AdvertisedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (b : _root_.Link.Bytes) (router : Bool) (solicited : Bool) (overrides : Bool) (target : U128) (tlla : Option (Std.Array U8 6#usize)) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.advertised Mem s s.now target (router, solicited, overrides) tlla = ok s'
+structure AdvertisedSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (b : _root_.Link.Bytes) (router : Bool) (solicited : Bool) (overrides : Bool) (target : U128) (tlla : Option (Std.Array U8 6#usize)) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.advertised lm.mem s s.now target (router, solicited, overrides) tlla = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   below_eq : es.flatMap (_root_.Link.Calls.rfc c).below = [.frame b]
   above_nil : es.flatMap (_root_.Link.Calls.rfc c).above = []
@@ -42,26 +44,26 @@ structure AdvertisedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q :
 
 /-- An `AdvertisedCacheBranchPost` gives `AdvertisedSpecPost` once `hrun` shows
 `discovery.Link.advertised` reaches the same state. -/
-private theorem advertisedSpecPost_of_cache {c : _root_.Link.Calls.Config} {s : ArrayLink}
+private theorem advertisedSpecPost_of_cache {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} {b : _root_.Link.Bytes} {router solicited overrides : Bool}
-    {target : U128} {tlla : Option (Std.Array U8 6#usize)} {s' : ArrayLink}
+    {target : U128} {tlla : Option (Std.Array U8 6#usize)} {s' : lm.State}
     {es : List _root_.Link.Calls.Ev} {q' : _root_.Link.Calls.State}
     (h : AdvertisedCacheBranchPost c s q b router solicited overrides target tlla s' es q')
-    (hrun : discovery.Link.advertised Mem s s.now target (router, solicited, overrides) tlla = ok s') :
+    (hrun : discovery.Link.advertised lm.mem s s.now target (router, solicited, overrides) tlla = ok s') :
     AdvertisedSpecPost c s q b router solicited overrides target tlla s' es q' :=
   { run := hrun, runs := h.runs, below_eq := h.below_eq, above_nil := h.above_nil,
     up_nil := h.up_nil, down_nil := h.down_nil, time_ok := h.time_ok, clean := h.clean,
     inv := h.inv, places := h.places }
 
 /-- Refinement of `discovery.Link.advertised` against `Step.nd (.accept (.na ...) os)`. -/
-theorem advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
-    {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+theorem advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps (lm := lm) c)
+    {s : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (late_accounted : Late c q.nd s.now.val → q.nd.missedDeadline = true ∨ q.nd.Overdue c s.now.val)
     (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame)
     (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes)
     (router solicited overrides : Bool) (target : U128)
     (tlla : Option (Std.Array U8 6#usize)) (os : List _root_.Link.Nd.Option')
-    (hup_len : s.owed_up_len.val ≤ 32)
+    (hup_len : s.owed_up_len.val ≤ s.owed_up.val.length)
     (hcarries : _root_.Link.Calls.CarriesNd b f ip icmp)
     (hrecog : c.station.recog.Recognizes f.dst)
     (hident : _root_.Link.Nd.Host.Identifies q.nd.own (fun _ => false) ip.dst)
@@ -91,11 +93,11 @@ theorem advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     cases host : o.state with
     | Tentative =>
       have hidx4 : idx.val < 4 := by have := inv.own_len_le; omega
-      obtain ⟨s', hfd_ok, hs'_eq, hbound, hown_val, hup_len', hup_ring⟩ :=
+      obtain ⟨s', hfd_ok, hs'_eq, hbound, hown_val, hup_len', hup_ring, places⟩ :=
         deps.found_duplicate_spec s idx o hidx4 ho inv.own_len_le inv.owed_up_start_lt hup_len
-          (Nat.le_trans inv.upward_notices_le (by decide))
+          inv.notice_places.room.notices
       obtain ⟨hends, _, ht_b, ht_a, ha_a, inv'⟩ :=
-        found_duplicate_stateInv inv idx o o.dad hlt_val ho host hs'_eq hbound hown_val hup_len' hup_ring hm
+        found_duplicate_stateInv inv idx o o.dad hlt_val ho host hs'_eq hbound hown_val hup_len' hup_ring places hm
       have hta := ((own_mem_iff_of_stateInv inv target).2 idx.val hlt_val o ho ho_addr).1 host
       let n' : _root_.Link.Calls.NdState :=
         { q.nd with
@@ -122,7 +124,7 @@ theorem advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
           inv := inv' }⟩
       · unfold discovery.Link.advertised
         rw [hidx_ok, Std.bind_ok]
-        simp only [hlt, ↓reduceIte, array_as_ref_eq, Std.bind_ok]
+        simp only [hlt, ↓reduceIte, link_places, Std.bind_ok]
         rw [hidx_get, Std.bind_ok]
         simp only [host, bind_ok_pair, ↓reduceIte]
         exact hfd_ok
@@ -148,7 +150,7 @@ theorem advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
           inv := inv.with_missedDeadline m hm_mono }⟩
       · unfold discovery.Link.advertised
         rw [hidx_ok, Std.bind_ok]
-        simp only [hlt, ↓reduceIte, array_as_ref_eq, Std.bind_ok]
+        simp only [hlt, ↓reduceIte, link_places, Std.bind_ok]
         rw [hidx_get, Std.bind_ok]
         simp only [host, bind_ok_pair, Bool.false_eq_true, ↓reduceIte]
         simp only [Std.bind_ok, ↓reduceIte]
@@ -160,7 +162,7 @@ theorem advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       refine ⟨s', es, q', advertisedSpecPost_of_cache cache_post ?_⟩
       unfold discovery.Link.advertised
       rw [hidx_ok, Std.bind_ok]
-      simp only [hlt, ↓reduceIte, array_as_ref_eq, Std.bind_ok]
+      simp only [hlt, ↓reduceIte, link_places, Std.bind_ok]
       rw [hidx_get, Std.bind_ok]
       simp only [host, bind_ok_pair, Bool.false_eq_true, ↓reduceIte]
       simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
@@ -179,8 +181,8 @@ theorem advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     exact cache_post.run
 
 /-- What `redirected_spec` gives about `s'`, `es`, `q'`. -/
-structure RedirectedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (b : _root_.Link.Bytes) (target : U128) (destination : U128) (tlla : Option (Std.Array U8 6#usize)) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.redirected Mem s s.now target destination tlla = ok s'
+structure RedirectedSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (b : _root_.Link.Bytes) (target : U128) (destination : U128) (tlla : Option (Std.Array U8 6#usize)) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.redirected lm.mem s s.now target destination tlla = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   below_eq : es.flatMap (_root_.Link.Calls.rfc c).below = [.frame b]
   above_nil : es.flatMap (_root_.Link.Calls.rfc c).above = []
@@ -193,8 +195,8 @@ structure RedirectedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q :
   places : PlacesForHeard (AbsentAfter c q) es := by exact .inl (by simp [KeepsPlaces])
 
 /-- Refinement of `discovery.Link.redirected` against `Step.nd (.accept (.redirect ...) os)`. -/
-theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
-    {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (fresh : NoExpiredAnycast s)
+theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps (lm := lm) c)
+    {s : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (fresh : NoExpiredAnycast s)
     (late_accounted : Late c q.nd s.now.val → q.nd.missedDeadline = true ∨ q.nd.Overdue c s.now.val)
     (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame)
     (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes)
@@ -354,7 +356,7 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry] using haux observationRun hkind2
   obtain ⟨nd', at2, hset_ok, hat2, hnd'_eq, hnext', hdests', hother, hcase⟩ :=
     deps.set_dest_pure s1.nd destination target inv1.dest_next_lt hdst_nz inv1.dests_nodup
-  let s' : ArrayLink := { s1 with nd := nd' }
+  let s' : lm.State := { s1 with nd := nd' }
   let q' : _root_.Link.Calls.State := { q1 with nd := { q1.nd with dest := dest_new } }
   -- The place is given up first, unless the Redirect's own sender loses it.
   obtain ⟨given, rest, q0, split, place, source, sender, order, run⟩ : ∃ before rest q0, es2 = before ++ rest ∧
@@ -536,7 +538,7 @@ theorem foldl_mtu_range (ms : List Nat) (cur : Nat) (hcur : cur = 0 ∨ (1280 �
 `RetransTimer` `r` (`refresh_deadlines`, or none changed): the address
 fields of `StateInv` hold of the new state, whose reading keeps the tests'
 start times, solicitation times and refusals. -/
-theorem own_inv_after_refresh {c : _root_.Link.Calls.Config} {s1 sf : ArrayLink}
+theorem own_inv_after_refresh {c : _root_.Link.Calls.Config} {s1 sf : lm.State}
     {q1 qf : _root_.Link.Calls.State} (inv1 : StateInv c s1 q1) (r : U64)
     (hlen : sf.nd.own_len = s1.nd.own_len) (hnow : sf.now = s1.now) (hrn : sf.nd.retrans_ms = r)
     (hstarted : qf.nd.started = q1.nd.started) (hdt : qf.nd.dadTimes = q1.nd.dadTimes)
@@ -608,7 +610,7 @@ theorem own_inv_after_refresh {c : _root_.Link.Calls.Config} {s1 sf : ArrayLink}
 
 /-- What a Router Advertisement changes from `s1_rl` to `sf`: the parts in
 `keeps`'s list, of which these fields get their new values. -/
-structure RouterRefreshFields (sf s1_rl s2 s4 : ArrayLink)
+structure RouterRefreshFields (sf s1_rl s2 s4 : lm.State)
     (base_new reach_new retrans_new : U64) (hop_new : U8) (mtu_new : U32)
     (random_new : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) : Prop where
   keeps : LinkRecord.Keeps [.ipv4Broadcasts, .owedUp, .owedUpLen, .due, .ndOwn, .ndCache, .ndBaseReachableMs,

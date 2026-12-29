@@ -17,6 +17,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- `toldOf` reads neither `missedDeadline` nor writes it. -/
 theorem toldOf_missed (cap : Option Nat) (n : _root_.Link.Calls.NdState) (m : Bool)
     (d : Option _root_.Link.Nd.Ip6) :
@@ -34,12 +36,12 @@ it runs, and the state it gives is related to the RFC state after the
 timer (`afterNud`) for the default router `r` it hands up, which the host
 selects (`passedNud`, `DefaultRouter`) when the timer passes over a router. -/
 theorem nud_pass_router {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
-    {t : Nat} {ev : _root_.Link.Nd.Host.Event} {m : Bool} {mid : ArrayLink} {router : U128}
+    {t : Nat} {ev : _root_.Link.Nd.Host.Event} {m : Bool} {mid : lm.State} {router : U128}
     (inv : StateInv c mid { q.at t with nd :=
       { q.nd.applyNud c.resolutionOwedUp t (ip6Of router) ev with missedDeadline := m } })
     (nz : router ≠ 0#u128)
     (passes : q.nd.passesRouter c.resolutionOwedUp (ip6Of router) ev = (q.nd.routers (ip6Of router)).isSome) :
-    ∃ s' r, discovery.Link.pass_router Mem mid router = ok s' ∧
+    ∃ s' r, discovery.Link.pass_router lm.mem mid router = ok s' ∧
       s' = { mid with
         nd := { mid.nd with
           generation := s'.nd.generation, router_told := s'.nd.router_told,

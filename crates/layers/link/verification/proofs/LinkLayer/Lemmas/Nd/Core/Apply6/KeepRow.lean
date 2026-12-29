@@ -10,6 +10,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqSolicit_linkLayer
@@ -20,7 +22,7 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 /-- After the first steps of `apply6`, nothing more is done for an address the cache does not hold or holds as failed. -/
-theorem apply6_keep_row {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem apply6_keep_row {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address : U128) (actions : nd.Actions) (confirmed : discovery.Confirmed)
     (m : Bool) (hm : _root_.Link.Calls.missedAt c q.nd s.now.val m) (haddr_nz : address ≠ 0#u128)
     (hsol_none : actions.solicit = .Nothing) (h12 : Apply6Step12 c s q address none actions confirmed m) (observed : Bool)
@@ -29,7 +31,7 @@ theorem apply6_keep_row {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _roo
   let q_base := apply6QBase s q address none actions confirmed m observed
   obtain ⟨s1, s2, hs1_eq, hs2_eq, hs12_step, hr_nodup1, hr_eq1, hr_f1, hr_due1, hd_nodup1, hd_nm1, hd_eq1,
     hs2_ost, hs2_olen, hs2_arp, hs2_ust, hs2_ulen, hs2_upeq, hs2_nd, hs2_dnf, hs2_keep, hs2_no_unr, hs12_keep,
-    at0, hat0, hat0_le, hat0_lt, hat0_ne, hqb_keep, hqb_routers, hqb_dests, _, hqb_places⟩ := h12
+    at0, hat0, hat0_le, hat0_lt, hat0_ne, hqb_keep, hqb_routers, hqb_dests, _, hqb_places, hs2_places⟩ := h12
   change WithoutEntry c s q address actions confirmed m observed s2
   have hs2_nd_eq : s2.nd = { s.nd with routers := s2.nd.routers, dests := s2.nd.dests, generation := s2.nd.generation } := by
     rw [hs2_eq, hs1_eq]
@@ -91,6 +93,8 @@ theorem apply6_keep_row {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _roo
         frame_same [hqb_keep.arp, hqb_keep.addrs4, hqb_keep.missed_deadline, hqb_cache, hqb_keep.own, hqb_keep.dups, hqb_keep.started, hqb_keep.dad_times, hqb_failed, hqb_since, hqb_sent, hqb_lost, hqb_ns, hqb_keep.ns_times, hqb_keep.retrans_changed_at, hqb_keep.vars, hqb_keep.enabled, hqb_keep.rs, hqb_keep.ras])
       (by
         state_frame_rest
+        case noticePlaces => exact inv.notice_places.same hs2_places hs2_keep.upward_notices
+        case owedUpStartLt => exact hs2_ust
         case owedStartLt =>
           exact hs2_ost
         case owedLenLe =>

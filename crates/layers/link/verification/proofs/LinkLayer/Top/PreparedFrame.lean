@@ -21,11 +21,13 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {s ready s_ : ArrayLink} {now : U64} {out out_ : Slice U8}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {s ready s_ : lm.State} {now : U64} {out out_ : Slice U8}
 
 /-- The frame `emit` writes for a `prepare` that offered one is of ARP or of Neighbor Discovery. -/
-private theorem emit_framed {header} (prepared : linkLayer.prepare s now = ok (some header, ready))
-    (ran : linkLayer.emit ready now out = ok (s_, out_)) :
+private theorem emit_framed {header} (prepared : lm.layer.prepare s now = ok (some header, ready))
+    (ran : lm.layer.emit ready now out = ok (s_, out_)) :
     Framed out out_ ready.address ARP ∨ Discovery out out_ ready.address := by
   obtain ⟨clock, frame⟩ := prepared_ready prepared
   have same : advancedLink ready now = ready := by rw [advancedLink, clock, advancedNow_twice, ← clock]
@@ -45,15 +47,15 @@ private theorem framed_word {frame : Slice U8} {source : Std.Array U8 6#usize} {
   exact congrArg₂ (· * 256 + ·) (at_ 0 (by decide)) (at_ 1 (by decide))
 
 /-- **The frame `emit` writes for a `prepare` that offered one is not of IPv4.** -/
-theorem emit_not_ipv4 {header} (prepared : linkLayer.prepare s now = ok (some header, ready))
-    (ran : linkLayer.emit ready now out = ok (s_, out_)) : word out_.val 12 ≠ 0x0800 := by
+theorem emit_not_ipv4 {header} (prepared : lm.layer.prepare s now = ok (some header, ready))
+    (ran : lm.layer.emit ready now out = ok (s_, out_)) : word out_.val 12 ≠ 0x0800 := by
   obtain framed | discovery := emit_framed prepared ran
   · rw [framed_word framed, arp_eq]; decide +kernel
   · rw [framed_word discovery.toFramed, ipv6_eq]; decide +kernel
 
 /-- **A frame of IPv6 that `emit` writes for a `prepare` that offered one does not name TCP in its header.** -/
-theorem emit_not_tcp6 {header} (prepared : linkLayer.prepare s now = ok (some header, ready))
-    (ran : linkLayer.emit ready now out = ok (s_, out_)) (ipv6 : word out_.val 12 = 0x86DD) :
+theorem emit_not_tcp6 {header} (prepared : lm.layer.prepare s now = ok (some header, ready))
+    (ran : lm.layer.emit ready now out = ok (s_, out_)) (ipv6 : word out_.val 12 = 0x86DD) :
     octet out_.val 20 ≠ 6 := by
   obtain framed | discovery := emit_framed prepared ran
   · rw [framed_word framed, arp_eq] at ipv6; exact absurd ipv6 (by decide +kernel)
@@ -67,13 +69,13 @@ theorem emit_not_tcp6 {header} (prepared : linkLayer.prepare s now = ok (some he
 /-- **A frame of IPv4 that `wrap` writes, after `header` answered that it may go, is for a next hop of IPv4.** -/
 theorem wrap_ipv4 {config : memory.Config} {defers : Prop} (called : LinkCalled config defers s) (ethernet : s.medium = .Ethernet)
     {request : fictionet_interface_packets.Frame U32} {header : fictionet_core.layer.Header fictionet_interface_frames.Device}
-    (answered : linkLayer.header s request = ok (.Now header, ready))
-    (ran : linkLayer.wrap ready now request out = ok (s_, out_)) (ipv4 : word out_.val 12 = 0x0800) :
+    (answered : lm.layer.header s request = ok (.Now header, ready))
+    (ran : lm.layer.wrap ready now request out = ok (s_, out_)) (ipv4 : word out_.val 12 = 0x0800) :
     ∃ hop, request.next_hop = .V4 hop := by
-  obtain ⟨mac, prepared, _⟩ := send_to_of_header Mem answered
+  obtain ⟨mac, prepared, _⟩ := send_to_of_header lm.mem answered
   obtain ⟨_, chosen, medium⟩ := LinkLayerArp.ethernet_header_destination called.ready.2.1.1 ethernet prepared
-  have wrote := (wrap_to_destination Mem medium chosen now out).symm.trans ran
-  cases (wrap_resolved_effect Mem ready now request mac out (s_, out_)).mp wrote with
+  have wrote := (wrap_to_destination lm.mem medium chosen now out).symm.trans ran
+  cases (wrap_resolved_effect lm.mem ready now request mac out (s_, out_)).mp wrote with
   | bare ip => rw [medium] at ip; cases ip
   | v4 _ hop _ _ => exact ⟨_, hop⟩
   | v6 _ hop _ kind write =>

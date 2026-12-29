@@ -18,18 +18,20 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {s s_ : ArrayLink} {t : U64}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {s s_ : lm.State} {t : U64}
 
 /-- A lookup writes one row at most, and that row then waits for its answer. It keeps the time of the last
 request there, or the row it replaces was free or its last request a second old. Beside the table only the time
 of the next ARP work moves. -/
-theorem resolve4_table {address : U32} (ran : Link.resolve4 Mem s t address = ok s_) :
+theorem resolve4_table {address : U32} (ran : Link.resolve4 lm.mem s t address = ok s_) :
     s_ = { s with
       neighbours := s_.neighbours, neighbours_used := s_.neighbours_used
       neighbour_hint := s_.neighbour_hint, arp_due := s_.arp_due } ∧
     (rows s_ = rows s ∨ ∃ i n new, (rows s)[i]? = some n ∧ rows s_ = (rows s).set i new ∧ Waiting new ∧
       (new.asked = n.asked ∨ Free n t ∨ Spaced n t)) := by
-  cases (resolve4_effect Mem s t address s_).mp ran with
+  cases (resolve4_effect lm.mem s t address s_).mp ran with
   | group _ | failed _ _ | unaddressed _ _ _ | held _ _ _ _ _ _ _ => exact ⟨rfl, .inl rfl⟩
   | full _ _ _ _ _ _ _ _ _ ask =>
     obtain ⟨_, asked⟩ := ask_at_spec _ _
@@ -45,12 +47,12 @@ theorem resolve4_table {address : U32} (ran : Link.resolve4 Mem s t address = ok
       subst asRef
       rw [forget_neighbour_hint_eq, ok.injEq] at forget
       subst forget
-      change Mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours = _ at asMut
-      rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
+      change lm.mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours = _ at asMut
+      rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
       obtain ⟨rfl, rfl⟩ := asMut
-      obtain ⟨_, here, written⟩ := LinkLayerResCap.slice_index_mut_ok_bounds s.neighbours p n put write
+      obtain ⟨_, here, written⟩ := nb_index_mut_bounds s.neighbours p n put write
       obtain rfl : before = n :=
-        Option.some.inj ((LinkLayerResCap.slice_index_ok_bounds s.neighbours p before read).2.symm.trans here)
+        Option.some.inj ((nb_index_bounds s.neighbours p before read).2.symm.trans here)
       obtain ⟨_, asked⟩ := ask_at_spec _ _
       obtain rfl := Library.ok_inj (asked.run.symm.trans ask)
       rw [asked.frame]
@@ -62,7 +64,7 @@ theorem resolve4_table {address : U32} (ran : Link.resolve4 Mem s t address = ok
       | fresh _ offered _ =>
         obtain ⟨_, place⟩ := place_for_spec s t .Ours
         obtain rfl := Library.ok_inj (place.run.symm.trans offered)
-        obtain ⟨m, there, gives⟩ := place.found (by have := (List.getElem?_eq_some_iff.mp here).1; rwa [nb_len_8] at this)
+        obtain ⟨m, there, gives⟩ := place.found (by simpa using (List.getElem?_eq_some_iff.mp here).1)
         obtain rfl := Option.some.inj (here.symm.trans there)
         rcases gives with free | gives | ⟨_, gives⟩
         · exact .inr (.inl (free_iff.mp free))
@@ -81,25 +83,25 @@ private theorem forall₂_set {α β : Type} {R : α → β → Prop} {xs : List
 /-- Ending the lookups that got no answer: every row stays as it was, but for some that waited and whose last
 request is a second old. Those places are empty now and remember the failure for that address. Beside the table
 only the notices owed up move. -/
-theorem fail_due_arp_table (ran : Link.fail_due_arp Mem s t = ok s_) :
+theorem fail_due_arp_table (ran : Link.fail_due_arp lm.mem s t = ok s_) :
     s_ = { s with neighbours := s_.neighbours, owed_up := s_.owed_up, owed_up_len := s_.owed_up_len } ∧
     List.Forall₂ (fun n new => new = n ∨ Waiting n ∧ Spaced n t ∧ ∃ hold, new = failedRow n hold) (rows s) (rows s_) := by
   refine fail_due_arp_preserves (P := fun a =>
     a = { s with neighbours := a.neighbours, owed_up := a.owed_up, owed_up_len := a.owed_up_len } ∧
       List.Forall₂ _ (rows s) (rows a)) (fun {a b _ _ _ _} sofar queued => ?_)
     (fun {a at_ n put _ late} sofar here waits write => ?_) ⟨rfl, List.forall₂_same.mpr fun _ _ => .inl rfl⟩ ran
-  · rw [queue_up_frame Mem queued]
+  · rw [queue_up_frame lm.mem queued]
     exact ⟨by rw [sofar.1], sofar.2⟩
   · refine ⟨by rw [sofar.1], ?_⟩
-    unfold rows
-    rw [(LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours at_ n put write).2.2]
+    change List.Forall₂ _ _ (a.neighbours.back (put _)).val
+    rw [(nb_index_mut_bounds a.neighbours at_ n put write).2.2]
     refine forall₂_set sofar.2 here fun old related => .inr ?_
     rcases related with rfl | ⟨_, _, _, rfl⟩
     · exact ⟨waiting_iff.mp waits, spaced_iff.mp late.1, _, rfl⟩
     · cases waits
 
-/-- With 32 notices owed up no lookup is ended: there is no room to tell of it. -/
-theorem fail_due_arp_full (full : 32 ≤ s.owed_up_len.val) : Link.fail_due_arp Mem s t = ok s :=
+/-- With a notice in every place no lookup is ended: there is no room to tell of it. -/
+theorem fail_due_arp_full (full : s.owed_up.val.length ≤ s.owed_up_len.val) : Link.fail_due_arp lm.mem s t = ok s :=
   fail_due_arp_stalled s t (.inl full)
 
 #print axioms resolve4_table

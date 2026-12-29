@@ -19,32 +19,34 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- `MeetsRfc.progress` for `DisabledV6EthConfigRel c₀` using the
 configuration-independent `LinkLayerWakeProgress.wakeRank` and `linkBurst`
 on `shadowLink s`. -/
 theorem disabledV6EthConfigRel_progress (c₀ : _root_.Link.Calls.Config) :
-    ∃ (rank burst : ArrayLink → Nat),
-      (∀ {s l h} (now : U64) s', DisabledV6EthConfigRel c₀ s l h → linkTakes.pull s now = ok (.Taken, s') → rank s' < rank s) ∧
-      (∀ {s l h} (now : U64) s', DisabledV6EthConfigRel c₀ s l h → linkTakes.pull s now = ok (.Nothing, s') → rank s' ≤ rank s) ∧
-      (∀ {s l h} (now : U64) s', DisabledV6EthConfigRel c₀ s l h → linkLayer.prepare s now = ok (none, s') → rank s' ≤ rank s) ∧
+    ∃ (rank burst : lm.State → Nat),
+      (∀ {s l h} (now : U64) s', DisabledV6EthConfigRel c₀ s l h → lm.takes.pull s now = ok (.Taken, s') → rank s' < rank s) ∧
+      (∀ {s l h} (now : U64) s', DisabledV6EthConfigRel c₀ s l h → lm.takes.pull s now = ok (.Nothing, s') → rank s' ≤ rank s) ∧
+      (∀ {s l h} (now : U64) s', DisabledV6EthConfigRel c₀ s l h → lm.layer.prepare s now = ok (none, s') → rank s' ≤ rank s) ∧
       (∀ {s l h} (now : U64) s' s'' (w : U64),
-        DisabledV6EthConfigRel c₀ s l h → linkLayer.prepare s now = ok (none, s') →
-        linkTakes.pull s' now = ok (.Nothing, s'') →
-        linkLayer.wake s' = ok w → w.val ≠ U64.max →
+        DisabledV6EthConfigRel c₀ s l h → lm.layer.prepare s now = ok (none, s') →
+        lm.takes.pull s' now = ok (.Nothing, s'') →
+        lm.layer.wake s' = ok w → w.val ≠ U64.max →
         (linkConfigRfc c₀).clock l now < U64.max / 2 →
         (linkConfigRfc c₀).clock l now < w.val ∧
-          ∃ o'' s3, linkLayer.prepare s' w = ok (o'', s3) ∧
-            (o''.isSome = true ∨ (∃ x s4, linkTakes.pull s3 w = ok (.Up x, s4)) ∨
-              (∃ w'' s4, linkLayer.wake s3 = ok w'' ∧ w''.val = U64.max ∧
-                linkTakes.pull s3 w = ok (.Nothing, s4)) ∨
+          ∃ o'' s3, lm.layer.prepare s' w = ok (o'', s3) ∧
+            (o''.isSome = true ∨ (∃ x s4, lm.takes.pull s3 w = ok (.Up x, s4)) ∨
+              (∃ w'' s4, lm.layer.wake s3 = ok w'' ∧ w''.val = U64.max ∧
+                lm.takes.pull s3 w = ok (.Nothing, s4)) ∨
               rank s3 < rank s')) ∧
       (∀ {s l h} (now : U64) hd s' out s'' out',
-        DisabledV6EthConfigRel c₀ s l h → linkLayer.prepare s now = ok (some hd, s') →
-        out.length = hd.len.val → linkLayer.emit s' now out = ok (s'', out') →
+        DisabledV6EthConfigRel c₀ s l h → lm.layer.prepare s now = ok (some hd, s') →
+        out.length = hd.len.val → lm.layer.emit s' now out = ok (s'', out') →
         burst s'' < burst s) ∧
       (∀ {s l h} (now : U64) hd s' f s'',
-        DisabledV6EthConfigRel c₀ s l h → linkLayer.prepare s now = ok (some hd, s') →
-        linkLayer.unsent s' now f = ok s'' →
+        DisabledV6EthConfigRel c₀ s l h → lm.layer.prepare s now = ok (some hd, s') →
+        lm.layer.unsent s' now f = ok s'' →
         burst s'' < burst s) := by
   refine ⟨fun s => LinkLayerWakeProgress.wakeRank (shadowLink s),
     fun s => LinkLayerWakeProgress.linkBurst (shadowLink s) * 147573952589676412928 +
@@ -53,10 +55,10 @@ theorem disabledV6EthConfigRel_progress (c₀ : _root_.Link.Calls.Config) :
     exact absurd hpull (pull_ne_taken s now s')
   · intro s _ _ now s' hrel hpull
     obtain ⟨cs, body⟩ := hrel
-    let deps := LinkLayerNdBridge.topDeps (shadowCfg (effectiveConfig c₀ cs))
+    let deps := LinkLayerNdBridge.topDeps (lm := lm) (shadowCfg (effectiveConfig c₀ cs))
     have inv := body.inv
     obtain ⟨hpull_sh, -⟩ := pull_shadow_comm inv now .Nothing s' hpull
-    change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem (shadowLink s) now = _ at hpull_sh
+    change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull lm.mem (shadowLink s) now = _ at hpull_sh
     unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at hpull_sh
     by_cases hfast : ((shadowLink s).owed_up_len = 0#usize) && (now < (shadowLink s).due) &&
         (now < (shadowLink s).arp_due)
@@ -69,11 +71,11 @@ theorem disabledV6EthConfigRel_progress (c₀ : _root_.Link.Calls.Config) :
       exact post.rank_le rfl
   · intro s _ _ now s' hrel hprep
     obtain ⟨cs, body⟩ := hrel
-    let deps := LinkLayerNdBridge.topDeps (shadowCfg (effectiveConfig c₀ cs))
+    let deps := LinkLayerNdBridge.topDeps (lm := lm) (shadowCfg (effectiveConfig c₀ cs))
     have inv := body.inv
     obtain ⟨hprep_sh, -⟩ := prepare_shadow_comm inv now none s' hprep
     let now1 : U64 := if callNow now > s.now then callNow now else s.now
-    let s1 : ArrayLink := { s with now := now1 }
+    let s1 : lm.State := { s with now := now1 }
     have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
     have hle : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
     have hsh_s1 : shadowLink s1 = { shadowLink s with now := now1 } := rfl
@@ -86,14 +88,14 @@ theorem disabledV6EthConfigRel_progress (c₀ : _root_.Link.Calls.Config) :
       rw [inv.nd_empty.due_max]
       intro hge; have hge' : (core.num.U64.MAX).val ≤ now1.val := hge; have hlt' : now1.val < U64.max := hlt_max; rw [u64_max_val] at hge'; omega
     have hnot_due1 : ¬ ((shadowLink s1).now ≥ (shadowLink s1).due) := by rw [hsh_s1]; exact hnot_due
-    have hpr_sh : LinkEffect.PreparePrune Mem (shadowLink s1) (shadowLink s1).now (shadowLink s1) := by
+    have hpr_sh : LinkEffect.PreparePrune lm.mem (shadowLink s1) (shadowLink s1).now (shadowLink s1) := by
       rw [hsh_s1]
       by_cases hpos : (shadowLink s).owed_len > 0#usize
       · exact .owed hpos (prune_owed_noop hnot_due inv.shadow.owed_start_lt inv.shadow.owed_len_le inv.nd_empty.owed_no_nd)
       · exact .empty hpos
-    have hsettle_sh : LinkEffect.PrepareSettle Mem (shadowLink s) now (shadowLink s1) (shadowLink s1) (shadowLink s1) :=
+    have hsettle_sh : LinkEffect.PrepareSettle lm.mem (shadowLink s) now (shadowLink s1) (shadowLink s1) (shadowLink s1) :=
       { advance := by rw [hsh_s1]; exact advance_spec (shadowLink s) now, timers := .early hnot_due1, prune := hpr_sh }
-    have hrun := (LinkEffect.prepare_effect Mem (shadowLink s) now none (shadowLink s')).mp hprep_sh
+    have hrun := (LinkEffect.prepare_effect lm.mem (shadowLink s) now none (shadowLink s')).mp hprep_sh
     by_cases hheld : LinkEffect.deferredAt (shadowLink s1).deferred (shadowLink s1).now = true
     · obtain ⟨-, hs'⟩ := hrun.held_of hsettle_sh hheld
       dsimp only; rw [hs'.eq_of_not_due hnot_due1]; exact hrk1
@@ -108,7 +110,7 @@ theorem disabledV6EthConfigRel_progress (c₀ : _root_.Link.Calls.Config) :
       exact Nat.le_trans (deps.rank_request_header_none_le (inv.shadow.tick now1 hle) hreq) (by rw [← hsh_s1]; exact hrk1)
   · intro s l h now s' s'' w hrel hprep hpull hwake hw_ne hhalf
     obtain ⟨cs, body⟩ := hrel
-    let deps := LinkLayerNdBridge.topDeps (shadowCfg (effectiveConfig c₀ cs))
+    let deps := LinkLayerNdBridge.topDeps (lm := lm) (shadowCfg (effectiveConfig c₀ cs))
     have inv := body.inv
     rw [disabledV6EthConfig_clock_eq_max body.runs inv now] at hhalf ⊢
     obtain ⟨hprep_sh, -⟩ := prepare_shadow_comm inv now none s' hprep
@@ -116,7 +118,7 @@ theorem disabledV6EthConfigRel_progress (c₀ : _root_.Link.Calls.Config) :
     rw [hprep, ok.injEq, Prod.mk.injEq] at hprep_p
     obtain ⟨-, rfl⟩ := hprep_p
     obtain ⟨hpull_sh, -⟩ := pull_shadow_comm body_p.inv now .Nothing s'' hpull
-    have hwake_sh : linkLayer.wake (shadowLink s') = ok w := by rw [← wake_eq_shadow]; exact hwake
+    have hwake_sh : lm.layer.wake (shadowLink s') = ok w := by rw [← wake_eq_shadow]; exact hwake
     obtain ⟨hlt_w, o'', s3_sh, hprep3_sh, hdisj⟩ :=
       deps.wake_step_progress now (shadowLink s') (shadowLink s'') w inv.shadow inv.solicit_inv
         hprep_sh hpull_sh hwake_sh hw_ne hhalf
@@ -141,7 +143,7 @@ theorem disabledV6EthConfigRel_progress (c₀ : _root_.Link.Calls.Config) :
     · right; right; right; dsimp only; rw [← hs3_sh_eq]; exact hrk
   · intro s l h now hd s' out s'' out' hrel hprep hout hemit
     obtain ⟨cs, body⟩ := hrel
-    let deps := LinkLayerNdBridge.topDeps (shadowCfg (effectiveConfig c₀ cs))
+    let deps := LinkLayerNdBridge.topDeps (lm := lm) (shadowCfg (effectiveConfig c₀ cs))
     have inv := body.inv
     obtain ⟨hprep_sh, -⟩ := prepare_shadow_comm inv now (some hd) s' hprep
     obtain ⟨o_p, s'_p, _, hprep_p, ⟨cs_p, body_p⟩, -⟩ := disabledV6EthConfigRel_prepare now ⟨cs, body⟩
@@ -154,7 +156,7 @@ theorem disabledV6EthConfigRel_progress (c₀ : _root_.Link.Calls.Config) :
     dsimp only; omega
   · intro s l h now hd s' f s'' hrel hprep huns
     obtain ⟨cs, body⟩ := hrel
-    let deps := LinkLayerNdBridge.topDeps (shadowCfg (effectiveConfig c₀ cs))
+    let deps := LinkLayerNdBridge.topDeps (lm := lm) (shadowCfg (effectiveConfig c₀ cs))
     have inv := body.inv
     obtain ⟨hprep_sh, -⟩ := prepare_shadow_comm inv now (some hd) s' hprep
     obtain ⟨o_p, s'_p, _, hprep_p, ⟨cs_p, body_p⟩, -⟩ := disabledV6EthConfigRel_prepare now ⟨cs, body⟩
@@ -168,7 +170,7 @@ theorem disabledV6EthConfigRel_progress (c₀ : _root_.Link.Calls.Config) :
 
 /-- What each call of an Ethernet link without IPv6 gives and logs. -/
 theorem disabledV6EthConfigRel_logsOwn (c₀ : _root_.Link.Calls.Config) :
-    LogsOwn c₀ _root_.Link.Calls.linkReading (DisabledV6EthConfigRel c₀) where
+    LogsOwn (lm := lm) c₀ _root_.Link.Calls.linkReading (DisabledV6EthConfigRel c₀) where
   kept := fun ⟨_, body⟩ => body.kept
   arrive := fun now b rel fits => by
     obtain ⟨a, s', ran, hands, ⟨es, after, at_, on, -, rest⟩ | ⟨done, owes, -, left⟩⟩ := disabledV6EthConfigRel_arrive now b rel fits
@@ -188,7 +190,7 @@ theorem disabledV6EthConfigRel_logsOwn (c₀ : _root_.Link.Calls.Config) :
 
 /-- Ethernet without IPv6 meets the rules, whatever its receive limit. -/
 theorem disabledV6EthConfigRel_meets_rfc (c₀ : _root_.Link.Calls.Config) (limit : Usize) :
-    Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀)
+    Machines.Calls.MeetsRfc lm.takes linkApi (linkConfigRfc c₀)
       _root_.Link.Calls.linkReading (max 60 (14 + c₀.station.deviceMtu))
       (fun _ _ => True) (fun _ _ => True) (AtLimit limit (DisabledV6EthConfigRel c₀))
       _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c₀.station.deviceMtu))
@@ -198,7 +200,7 @@ theorem disabledV6EthConfigRel_meets_rfc (c₀ : _root_.Link.Calls.Config) (limi
 /-- An Ethernet link without IPv6 meets the rules, and logs only events of the link's own form after `l₀`. -/
 theorem disabledV6EthConfigRel_normal_meets_rfc_for_bundle {c₀ : _root_.Link.Calls.Config}
     (deviceMtu : U32) (hmtu : c₀.deviceMtu = deviceMtu.val) (l₀ : List LinkConfigEv) :
-    Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀)
+    Machines.Calls.MeetsRfc lm.takes linkApi (linkConfigRfc c₀)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) (fun _ _ => True)
       (fun s l h => Unlimited (DisabledV6EthConfigRel c₀) s l h ∧
@@ -210,7 +212,7 @@ theorem disabledV6EthConfigRel_normal_meets_rfc_for_bundle {c₀ : _root_.Link.C
 second Ethernet media bundle (`deviceMtu.val < 1280`). -/
 theorem disabledV6EthConfigRel_meets_rfc_for_bundle {c₀ : _root_.Link.Calls.Config}
     (deviceMtu : Std.U32) (hmtu : c₀.station.deviceMtu = deviceMtu.val) :
-    Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀)
+    Machines.Calls.MeetsRfc lm.takes linkApi (linkConfigRfc c₀)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) (fun _ _ => True) (Unlimited (DisabledV6EthConfigRel c₀))
       _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) := by
@@ -226,38 +228,31 @@ theorem disabledV6EthConfigRel_meets_rfc_for_bundle {c₀ : _root_.Link.Calls.Co
 the explicit IPv6-disabled Ethernet medium scope (`medium = .Ethernet ∧ deviceMtu.val < 1280`). -/
 theorem disabledV6EthConfigRel_start_of_new
     (config : fictionet_layer_link.memory.Config)
-    (arenas : fictionet_layer_link.memory.Arenas fictionet_layer_link.memory.Arrays
-      (Std.Array Std.U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
-      (Std.Array fictionet_layer_link.nd.Own 4#usize)
-      (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
-      (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize)
-      (Std.Array fictionet_layer_link.OwedUp 32#usize))
+    (arenas : lm.Arenas)
     (medium : fictionet_layer_link.Medium)
     (address : Std.Array Std.U8 6#usize)
     (sources : fictionet_layer_link.Sources)
     (deviceMtu : Std.U32)
-    (s₀ : ArrayLink)
+    (s₀ : lm.State)
     (hEth : medium = .Ethernet)
     (hLt : deviceMtu.val < 1280)
-    (start : fictionet_layer_link.Link.new Mem config arenas medium address sources deviceMtu = ok (some s₀)) :
+    (start : fictionet_layer_link.Link.new lm.mem config arenas medium address sources deviceMtu = ok (some s₀)) :
     let c₀ := _root_.Link.Calls.linkLayerConfig address sources.nd false
       fictionet_layer_link.nd.sample_from fictionet_layer_link.KEEP_MS
       config.unreachable_ms config.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
       (_root_.Link.Calls.linkRouterPlaces
-        Mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
-      deviceMtu
+        lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
+      arenas.owed_up.val.length deviceMtu
     c₀.station.deviceMtu = deviceMtu.val ∧
     Unlimited (DisabledV6EthConfigRel c₀) s₀ [] [] ∧
-    Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀)
+    Machines.Calls.MeetsRfc lm.takes linkApi (linkConfigRfc c₀)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) (fun _ _ => True) (Unlimited (DisabledV6EthConfigRel c₀))
       _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) := by
   subst hEth
   have hrouters_eq : max 2
       (_root_.Link.Calls.linkRouterPlaces
-        Mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6) = 2 := by
+        lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6) = 2 := by
     change max 2 (max 2 arenas.routers6.to_slice.val.length) = 2
     simp [Array.val_to_slice, arenas.routers6.property]
   have hrel0 := LinkLayerDisabledV6Eth.new_ok_disabled_v6_eth_rel config arenas address sources _
@@ -265,8 +260,8 @@ theorem disabledV6EthConfigRel_start_of_new
   have hmtu_eq : (_root_.Link.Calls.linkLayerConfig address sources.nd false
       nd.sample_from KEEP_MS config.unreachable_ms config.upward_notices nd.REACHABLE_TIME_MS
       (_root_.Link.Calls.linkRouterPlaces
-        Mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
-      deviceMtu).station.deviceMtu = deviceMtu.val := rfl
+        lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
+      arenas.owed_up.val.length deviceMtu).station.deviceMtu = deviceMtu.val := rfl
   exact ⟨hmtu_eq, ⟨by simpa using DisabledV6EthConfigRel.of_disabledV6EthRel hrel0 nofun,
       LinkLayerTop.new_receive_limit start⟩,
     disabledV6EthConfigRel_meets_rfc_for_bundle deviceMtu hmtu_eq⟩

@@ -12,7 +12,9 @@ set_option autoImplicit false
 
 namespace LinkLayerArp
 
-theorem emptyClearedKeeper : Keeper fun s => EmptyCleared s.neighbours where
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem emptyClearedKeeper : Keeper (lm := lm) fun s => EmptyCleared s.neighbours where
   advance _ h := h
   unch h same _ := by rw [same.1]; exact h
   dfs h run := h.destination run
@@ -24,19 +26,19 @@ theorem emptyClearedKeeper : Keeper fun s => EmptyCleared s.neighbours where
   notice _ _ h := h
 
 /-- A new link's rows are cleared. -/
-theorem EmptyCleared.new {config : memory.Config} {arenas : ArrayArenas} {medium : Medium}
-    {address : Std.Array U8 6#usize} {sources : Sources} {deviceMtu : U32} {s : ArrayLink}
-    (ran : Link.new Mem config arenas medium address sources deviceMtu = ok (some s)) : EmptyCleared s.neighbours := by
+theorem EmptyCleared.new {config : memory.Config} {arenas : lm.Arenas} {medium : Medium}
+    {address : Std.Array U8 6#usize} {sources : Sources} {deviceMtu : U32} {s : lm.State}
+    (ran : Link.new lm.mem config arenas medium address sources deviceMtu = ok (some s)) : EmptyCleared s.neighbours := by
   intro n member _
   rw [link_new_rows config arenas medium address sources deviceMtu s ran] at member
   rw [List.eq_of_mem_replicate member]
   simp [LinkEffect.no_neighbour_eq]
 
 /-- A new list of broadcasts keeps the empty rows cleared, and clears the rows it empties. -/
-theorem EmptyCleared.set_ipv4_broadcasts {a b : ArrayLink} {broadcasts : Slice U32} (h : EmptyCleared a.neighbours)
-    (ran : Link.set_ipv4_broadcasts Mem a broadcasts = ok b) : EmptyCleared b.neighbours := by
-  obtain ⟨w, run⟩ := (set_ipv4_broadcasts_effect Mem a broadcasts b).mp ran
-  have looped : ∀ {x y : ArrayLink} {at_ : Usize}, LinkLayerBroadcasts.Visits x at_ y →
+theorem EmptyCleared.set_ipv4_broadcasts {a b : lm.State} {broadcasts : Slice U32} (h : EmptyCleared a.neighbours)
+    (ran : Link.set_ipv4_broadcasts lm.mem a broadcasts = ok b) : EmptyCleared b.neighbours := by
+  obtain ⟨w, run⟩ := (set_ipv4_broadcasts_effect lm.mem a broadcasts b).mp ran
+  have looped : ∀ {x y : lm.State} {at_ : Usize}, LinkLayerBroadcasts.Visits x at_ y →
       EmptyCleared x.neighbours → EmptyCleared y.neighbours := by
     classical
     intro x y at_ visits old
@@ -50,7 +52,7 @@ theorem EmptyCleared.set_ipv4_broadcasts {a b : ArrayLink} {broadcasts : Slice U
       · exact ⟨rfl, rfl⟩
       · cases empty
   have after := looped (LinkLayerBroadcasts.visits_of_run run.loopRun) h
-  have trimmed := (trim_neighbours_effect Mem w.afterLoop w.afterTrim).mp run.trimCall
+  have trimmed := (trim_neighbours_effect lm.mem w.afterLoop w.afterTrim).mp run.trimCall
   rw [run.outEq]
   generalize w.afterTrim = afterTrim at trimmed
   cases trimmed

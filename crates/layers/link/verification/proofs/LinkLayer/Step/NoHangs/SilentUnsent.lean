@@ -20,12 +20,14 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- **`unsent` lowers what the link can still offer at one time.** -/
-theorem unsent_tight_lt {s s₁ s' : ArrayLink} {now : U64}
+theorem unsent_tight_lt {s s₁ s' : lm.State} {now : U64}
     {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
     {f : fictionet_interface_datagrams.SendRefusal}
-    (g : NhGround s) (hp : linkLayer.prepare s now = ok (some hd, s₁))
-    (hu : linkLayer.unsent s₁ now f = ok s') :
+    (g : NhGround s) (hp : lm.layer.prepare s now = ok (some hd, s₁))
+    (hu : lm.layer.unsent s₁ now f = ok s') :
     tightMeasure now s' < tightMeasure now s := by
   obtain ⟨c, q, inv, hsol, -⟩ := g
   obtain ⟨hlt, hnow⟩ :=

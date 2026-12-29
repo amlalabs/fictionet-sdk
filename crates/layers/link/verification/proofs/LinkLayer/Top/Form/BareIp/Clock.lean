@@ -10,8 +10,10 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- A bare IP link's clock moves by a tick. -/
-theorem BareIpConfigRel.tick_to {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {l : List LinkConfigEv}
+theorem BareIpConfigRel.tick_to {c₀ : _root_.Link.Calls.Config} {s : lm.State} {l : List LinkConfigEv}
     {h : LinkCrossed} (rel : BareIpConfigRel c₀ s l h) (now : U64) :
     ∃ ticks : List _root_.Link.Calls.Ev, (OnlyTime (LinkEffect.advancedNow s.now now).val ticks ∧
         .tick (LinkEffect.advancedNow s.now now).val ∈ ticks) ∧

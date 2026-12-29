@@ -1,6 +1,6 @@
 import LinkLayer.Lemmas.Progress.NsKind
 import LinkLayer.Lemmas.Progress.OwnNodup
-import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Deps.Clock
 import LinkLayer.Top.Form.Rule
 
 /-! # What every run of the form keeps: its clock, its solicitations, its addresses -/
@@ -11,6 +11,8 @@ open LinkLayerState LinkLayerTop LinkDriven
 set_option autoImplicit false
 
 namespace LinkLayerForm
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 theorem linkConfigRuns_clock_eq_latest {c₀ : _root_.Link.Calls.Config}
     {l : List LinkConfigEv} {cs : LinkConfigState}
@@ -66,7 +68,7 @@ theorem linkConfigRuns_clock_eq_latest {c₀ : _root_.Link.Calls.Config}
 
 /-- The last event of the log is at Link's clock. -/
 theorem linkConfigRuns_latest {c₀ c : _root_.Link.Calls.Config} {l : List LinkConfigEv} {cs : LinkConfigState}
-    {s : ArrayLink} (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
+    {s : lm.State} (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
     (inv : StateInv c s cs.state) : (linkConfigRfc c₀).latest l = s.now.val := by
   rw [← linkConfigRuns_clock_eq_latest runs]
   exact inv.clock_eq

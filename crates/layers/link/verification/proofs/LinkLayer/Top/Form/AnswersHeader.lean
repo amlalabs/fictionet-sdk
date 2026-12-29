@@ -17,17 +17,19 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-variable {c₀ : _root_.Link.Calls.Config} {Rel : ArrayLink → List LinkConfigEv → LinkCrossed → Prop}
-  {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} {rq : fictionet_interface_packets.Frame U32}
+variable {lm : _root_.Link.Calls.LinkMemory}
 
-def AnswersHeader (c₀ : _root_.Link.Calls.Config) (Rel : ArrayLink → List LinkConfigEv → LinkCrossed → Prop)
-    (s : ArrayLink) (l : List LinkConfigEv) (h : LinkCrossed) (rq : fictionet_interface_packets.Frame U32) : Prop :=
+variable {c₀ : _root_.Link.Calls.Config} {Rel : lm.State → List LinkConfigEv → LinkCrossed → Prop}
+  {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed} {rq : fictionet_interface_packets.Frame U32}
+
+def AnswersHeader (c₀ : _root_.Link.Calls.Config) (Rel : lm.State → List LinkConfigEv → LinkCrossed → Prop)
+    (s : lm.State) (l : List LinkConfigEv) (h : LinkCrossed) (rq : fictionet_interface_packets.Frame U32) : Prop :=
   ∃ o prepared,
-  linkLayer.header s rq = ok (o, prepared) ∧ Rel prepared l h ∧ linkLayer.header prepared rq = ok (o, prepared) ∧
+  lm.layer.header s rq = ok (o, prepared) ∧ Rel prepared l h ∧ lm.layer.header prepared rq = ok (o, prepared) ∧
   (∀ hd, o = .Now hd →
     hd.len.val ≤ max 60 (14 + c₀.station.deviceMtu) ∧ hd.least.val ≤ max 60 (14 + c₀.station.deviceMtu) ∧
     (∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length → out.length - hd.len.val = rq.bytes.val →
-      ∃ s' out' es, linkLayer.wrap prepared now rq out = ok (s', out') ∧ out'.length = out.length ∧
+      ∃ s' out' es, lm.layer.wrap prepared now rq out = ok (s', out') ∧ out'.length = out.length ∧
         out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
         (pad hd.least.val out'.val).length ≤ max 60 (14 + c₀.station.deviceMtu) ∧
         Rel s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
@@ -37,16 +39,16 @@ def AnswersHeader (c₀ : _root_.Link.Calls.Config) (Rel : ArrayLink → List Li
           OnTime (linkConfigRfc c₀) l es t t) ∧
         ∀ e ∈ es, ¬ e.IsSetting) ∧
     ∀ (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool), ∃ g,
-      headerRefusal linkLayer prepared hd.len selected f = ok g ∧ ∀ now : U64, ∃ es,
+      headerRefusal lm.layer prepared hd.len selected f = ok g ∧ ∀ now : U64, ∃ es,
         Rel prepared (l ++ es)
           (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
         (∀ t, (linkConfigRfc c₀).clock l now ≤ t → OnTime (linkConfigRfc c₀) l es t t) ∧
         ∀ e ∈ es, ¬ e.IsSetting) ∧
-  (o = .Later → ∀ (now : U64) s', linkLayer.want prepared now rq = ok s' →
-    ((∃ s₀, linkLayer.prepare s₀ now = ok (none, s)) ∨ ∃ waiting, linkLayer.header s' rq = ok (.Later, waiting)) →
-    Busy linkTakes s' now ∧ ∀ s'', linkLayer.prepare s' now = ok (none, s'') →
-      ∃ w, linkLayer.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
+  (o = .Later → ∀ (now : U64) s', lm.layer.want prepared now rq = ok s' →
+    ((∃ s₀, lm.layer.prepare s₀ now = ok (none, s)) ∨ ∃ waiting, lm.layer.header s' rq = ok (.Later, waiting)) →
+    Busy lm.takes s' now ∧ ∀ s'', lm.layer.prepare s' now = ok (none, s'') →
+      ∃ w, lm.layer.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
   (∀ f, o = .Never f → ∀ now : U64, ∃ es,
     Rel prepared (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
     (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧

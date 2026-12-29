@@ -18,9 +18,11 @@ set_option autoImplicit false
 
 namespace LinkLayerNdRecv
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 theorem router_advertised_mk_inv
     (c : Link.Calls.Config)
-    (s : ArrayLink)
+    (s : lm.State)
     (q : Link.Calls.State)
     (inv : StateInv c s q)
     (env : ndwire.Envelope)
@@ -28,7 +30,7 @@ theorem router_advertised_mk_inv
     (hop : U8)
     (lifetime : U16)
     (retrans_timer : U32)
-    (s1 : ArrayLink)
+    (s1 : lm.State)
     (q1 : Link.Calls.State)
     (hs1_eq : s1 = { s with
               nd := { s.nd with
@@ -57,11 +59,11 @@ theorem router_advertised_mk_inv
     (1280 ≤ mtu_new.val ∧ mtu_new.val ≤ s.device_mtu.val) →
     let vars' : _root_.Link.Nd.Host.Variables :=
       ⟨mtu_new.val, hop_new.val, base_new.val, reach_new.val, retrans_new.val⟩
-    let nd_vars : ArrayNd :=
+    let nd_vars : lm.NdState :=
       { s1.nd with
         base_reachable_ms := base_new, reachable_ms := reach_new, retrans_ms := retrans_new,
         cur_hop_limit := hop_new, link_mtu := mtu_new, random := seed_new }
-    ∀ (s1_rl : ArrayLink),
+    ∀ (s1_rl : lm.State),
     ∀ (fullOmit : Bool),
     (s1_rl = { s1 with
         nd := { s1.nd with
@@ -75,8 +77,9 @@ theorem router_advertised_mk_inv
     (StateInv c s1_rl
         (if fullOmit then q1
          else { q1 with nd := lifetimeTold c.maxOwedUp q1.nd env.source lifetime s1.now.val (selectedRouter s1_rl.nd) })) →
-    ∀ (s3 : ArrayLink),
-    (s3.owed_up_len.val ≤ 32) →
+    ∀ (s3 : lm.State),
+    (s3.owed_up_len.val ≤ s3.owed_up.val.length) →
+    (tablePlaces s3 = tablePlaces s1_rl) →
     (s3 = { withAdvertisedValues s1_rl nd_vars with
         nd := { (withAdvertisedValues s1_rl nd_vars).nd with router_told := s3.nd.router_told }
         owed_up := s3.owed_up
@@ -108,7 +111,7 @@ theorem router_advertised_mk_inv
       else q.nd.retransChangedAt
     let routerTold := routerOf s3.nd.router_told
     let owedUp_ra : List _root_.Link.Calls.Up :=
-      (ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val 32).map readOwedUp
+      (ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val s3.owed_up.val.length).map readOwedUp
     ∀ (o_rl : List Link.Calls.Up),
     ∀ (r_rl : Option Ip6),
     (q1_rl =
@@ -118,7 +121,7 @@ theorem router_advertised_mk_inv
     let q_final : _root_.Link.Calls.State :=
       { q1_rl with nd := { q1_rl.nd with
         vars := vars', ras := ras_ra, retransChangedAt := rca_ra, owedUp := owedUp_ra, routerTold := routerTold, missedDeadline := m1_ra } }
-    let s4 : ArrayLink := LinkEffect.raSolicited lifetime s.now s3
+    let s4 : lm.State := LinkEffect.raSolicited lifetime s.now s3
     (RouterRefreshFields s4 s1_rl s3 s4 base_new reach_new retrans_new hop_new mtu_new seed_new) →
     (s4.nd.own = s1_rl.nd.own) →
     (s4.nd.cache = s1_rl.nd.cache) →
@@ -128,15 +131,16 @@ theorem router_advertised_mk_inv
       (s4.nd.solicit_at = core.num.U64.MAX ∧ s1_rl.nd.solicitations ≠ 0#u8)) →
     (s4.nd.last_rs = if lifetime ≠ 0#u16 ∧ s1_rl.nd.solicitations = 0#u8 then .At s.now
       else s1_rl.nd.last_rs) →
-    ∀ (sf : ArrayLink),
+    ∀ (sf : lm.State),
             sf = { s4 with nd := { s4.nd with own := sf.nd.own, cache := sf.nd.cache }, due := sf.due } →
+            (sf.nd.cache.val.length = s4.nd.cache.val.length) →
             (∀ j < 4, ∀ o, s4.nd.own.val[j]? = some o →
               ∃ o', sf.nd.own.val[j]? = some o' ∧
                 o' = { o with deadline := o'.deadline } ∧
                 (j < s4.nd.own_len.val ∧ o.state = .Tentative →
                   o'.deadline.val = dadDeadlineVal o retrans_new) ∧
                 (¬ (j < s4.nd.own_len.val ∧ o.state = .Tentative) → o' = o)) →
-            (∀ j < 8, ∀ n, s4.nd.cache.val[j]? = some n →
+            (∀ j < s4.nd.cache.val.length, ∀ n, s4.nd.cache.val[j]? = some n →
               ∃ n', sf.nd.cache.val[j]? = some n' ∧
                 n' = { n with deadline := n'.deadline } ∧
                 (n.address ≠ 0#u128 ∧ n.failed = false → n'.deadline.val = cacheDeadline sf.nd n') ∧
@@ -145,7 +149,7 @@ theorem router_advertised_mk_inv
             NdCooldownInv sf.nd.cache.val sf.now.val q_final.nd →
             failures4 owedUp_ra = failures4 q1_rl.nd.owedUp →
             StateInv c sf q_final := by
-  intro hop_new base_new reach_new seed_new hreach_pos hbase_le hreach_rok hseed_ok retrans_most retrans_new hretrans_bounds' mtu_new hmtu_bounds' vars' nd_vars s1_rl fullOmit hs1_rl_eq inv1_rl s3 hs3_up_le hs3_eq q1_rl hq1_rd dl_ra routers_ra places_ra dest_ra ras_ra rca_ra routerTold owedUp_ra o_rl r_rl hq1_rl_eq m1_ra hm_rl_mono q_final s4 hs4_f hs4_own hs4_cache hbc4 hbcl4 hs4_sol hs4_last sf hsf_eq hown_ref hcache_ref hdue_sf hcool told
+  intro hop_new base_new reach_new seed_new hreach_pos hbase_le hreach_rok hseed_ok retrans_most retrans_new hretrans_bounds' mtu_new hmtu_bounds' vars' nd_vars s1_rl fullOmit hs1_rl_eq inv1_rl s3 hs3_up_le hs3_places hs3_eq q1_rl hq1_rd dl_ra routers_ra places_ra dest_ra ras_ra rca_ra routerTold owedUp_ra o_rl r_rl hq1_rl_eq m1_ra hm_rl_mono q_final s4 hs4_f hs4_own hs4_cache hbc4 hbcl4 hs4_sol hs4_last sf hsf_eq size hown_ref hcache_ref hdue_sf hcool told
   have hsf_f : RouterRefreshFields sf s1_rl s3 s4 base_new reach_new retrans_new hop_new mtu_new seed_new := by
     rw [hsf_eq]
     exact {
@@ -188,18 +192,19 @@ theorem router_advertised_mk_inv
     rw [hs4_own] at ho
     rw [hs4_f.keeps.nd_own_len] at h1 h2
     exact ⟨o, ho, heq1, h1, h2⟩
-  have hcache_get : ∀ j < 8, ∀ n', sf.nd.cache.val[j]? = some n' →
+  have hcache_get : ∀ j < sf.nd.cache.val.length, ∀ n', sf.nd.cache.val[j]? = some n' →
       ∃ n, s1_rl.nd.cache.val[j]? = some n ∧ n' = { n with deadline := n'.deadline } ∧
         (n.address ≠ 0#u128 ∧ n.failed = false → n'.deadline.val = cacheDeadline sf.nd n') ∧
         (n.address = 0#u128 ∨ n.failed = true → n' = n) := by
     intro j hj n' hn'
-    have hlen8 : s4.nd.cache.val.length = 8 := s4.nd.cache.property
-    let n := s4.nd.cache.val[j]'(by omega)
-    have hn : s4.nd.cache.val[j]? = some n := List.getElem?_eq_getElem (by omega)
+    rw [size] at hj
+    let n := s4.nd.cache.val[j]
+    have hn : s4.nd.cache.val[j]? = some n := List.getElem?_eq_getElem hj
     obtain ⟨n'', hn'', heq1, h1, h2⟩ := hcache_ref j hj n hn
     rw [hn'] at hn''; cases hn''
     rw [hs4_cache] at hn
     exact ⟨n, hn, heq1, h1, h2⟩
+  have sizes : sf.nd.cache.val.length = s1_rl.nd.cache.val.length := size.trans (by rw [hs4_cache])
   have hown_len_eq : sf.nd.own_len = s1_rl.nd.own_len := hsf_f.keeps.nd_own_len
   have hown_addr_map : (sf.nd.own.val.take sf.nd.own_len.val).map nd.Own.address =
       (s1_rl.nd.own.val.take s1_rl.nd.own_len.val).map nd.Own.address := by
@@ -288,11 +293,10 @@ theorem router_advertised_mk_inv
             have h := hall (i + 1) (Nat.succ_lt_succ h1) (Nat.succ_lt_succ h2)
             simpa only [List.getElem_cons_succ] using h)
           simp only [List.countP_cons, h0, htl]
-    apply hgen _ _ (by rw [sf.nd.cache.property, s1_rl.nd.cache.property])
+    apply hgen _ _ sizes
     intro i h1 h2
-    have hi8 : i < 8 := by rw [sf.nd.cache.property] at h1; exact h1
     have hn' := List.getElem?_eq_getElem h1
-    obtain ⟨n, hn, heq, -, -⟩ := hcache_get i hi8 _ hn'
+    obtain ⟨n, hn, heq, -, -⟩ := hcache_get i h1 _ hn'
     have hn_g := List.getElem?_eq_getElem h2
     rw [hn] at hn_g; cases hn_g
     rw [heq, hinv_d]
@@ -322,11 +326,10 @@ theorem router_advertised_mk_inv
           · exact ih t2 (by simpa using hl) (fun i h1 h2 => by
               have h := hall (i + 1) (Nat.succ_lt_succ h1) (Nat.succ_lt_succ h2)
               simpa only [List.getElem_cons_succ] using h)
-    apply hgen _ _ (by rw [sf.nd.cache.property, s1_rl.nd.cache.property])
+    apply hgen _ _ sizes
     intro i h1 h2
-    have hi8 : i < 8 := by rw [sf.nd.cache.property] at h1; exact h1
     have hn' := List.getElem?_eq_getElem h1
-    obtain ⟨n, hn, heq, -, -⟩ := hcache_get i hi8 _ hn'
+    obtain ⟨n, hn, heq, -, -⟩ := hcache_get i h1 _ hn'
     have hn_g := List.getElem?_eq_getElem h2
     rw [hn] at hn_g; cases hn_g
     rw [heq]; exact ⟨rfl, rfl, rfl⟩
@@ -356,14 +359,15 @@ theorem router_advertised_mk_inv
             have h := hall (i + 1) (Nat.succ_lt_succ h1) (Nat.succ_lt_succ h2)
             simpa only [List.getElem_cons_succ] using h)
           simp only [List.filterMap_cons, h0.1, h0.2, htl]
-    apply hgen _ _ (by rw [sf.nd.cache.property, s1_rl.nd.cache.property])
+    apply hgen _ _ sizes
     intro i h1 h2
-    have hi8 : i < 8 := by rw [sf.nd.cache.property] at h1; exact h1
     have hn' := List.getElem?_eq_getElem h1
-    obtain ⟨n, hn, heq, -, -⟩ := hcache_get i hi8 _ hn'
+    obtain ⟨n, hn, heq, -, -⟩ := hcache_get i h1 _ hn'
     have hn_g := List.getElem?_eq_getElem h2
     rw [hn] at hn_g; cases hn_g
     rw [heq]; exact ⟨rfl, rfl⟩
+  have ups : sf.owed_up.val.length = s1_rl.owed_up.val.length := by
+    rw [hsf_f.owed_up]; exact (tablePlaces_eq.mp hs3_places).2.2
   have hnow_eq : sf.now = s.now := hsf_f.keeps.now.trans (by rw [hs1_rl_eq]; exact hs1_now)
   refine
     (LinkStateFrame.inv_frame inv1_rl [.medium, .ipv4Broadcasts, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .due, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext, .ndRouterTold] [.ndCache, .ndOwn, .ndRouters, .ndVars, .ndRas, .ndEnabled, .ndOwedUp, .ndRetransChangedAt, .ndMissedDeadline, .ndRouterTold]
@@ -397,13 +401,16 @@ theorem router_advertised_mk_inv
             exact (hdrop x hx).imp_right (.imp_left hm_rl_mono)
           · rw [hsf_f.keeps.address, hsf_f.keeps.owed, hsf_f.keeps.owed_start, hsf_f.keeps.owed_len]
             exact hlive_nd.imp fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned] using h
+        case noticePlaces =>
+          exact inv1_rl.notice_places.same (tablePlaces_eq.mpr ⟨by rw [hsf_f.keeps.neighbours],
+            size.trans (by rw [hs4_cache]), ups⟩) hsf_f.keeps.upward_notices
         case owedUpStartLt =>
-          rw [hsf_f.keeps.owed_up_start]; exact inv1_rl.owed_up_start_lt
+          rw [hsf_f.keeps.owed_up_start, ups]; exact inv1_rl.owed_up_start_lt
         case nbTold =>
           rw [hsf_f.keeps.neighbours]
           exact inv1_rl.nb_told.of_failures4 told
         case owedUpLenLe =>
-          rw [hsf_f.owed_up_len]; exact hs3_up_le
+          rw [hsf_f.owed_up_len, hsf_f.owed_up]; exact hs3_up_le
         case routerTold =>
           exact (congrArg routerOf hsf_f.router_told).symm
         case owedUpEq =>
@@ -480,12 +487,11 @@ theorem router_advertised_mk_inv
           obtain ⟨n1, hn1, heq1, -, -⟩ := hcache_get i hi n1' hn1'
           obtain ⟨n2, hn2, heq2, -, -⟩ := hcache_get j hj n2' hn2'
           rw [heq1] at h1nz ⊢; rw [heq2] at h2nz ⊢
-          exact inv1_rl.cache_nodup i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
+          exact inv1_rl.cache_nodup i j (sizes ▸ hi) (sizes ▸ hj) hij n1 n2 hn1 hn2 h1nz h2nz
         case cacheNonmcast =>
           intro n' hn' hnz
           obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn'
-          have hj8 : j < 8 := by rw [sf.nd.cache.property] at hj; exact hj
-          obtain ⟨n, hn, heq, -, -⟩ := hcache_get j hj8 _ (List.getElem?_eq_getElem hj)
+          obtain ⟨n, hn, heq, -, -⟩ := hcache_get j hj _ (List.getElem?_eq_getElem hj)
           rw [heq] at hnz ⊢
           exact inv1_rl.cache_nonmcast n (List.mem_of_getElem? hn) hnz
         case cacheEq =>
@@ -493,8 +499,7 @@ theorem router_advertised_mk_inv
         case cacheFields =>
           intro n' hn' hnz
           obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn'
-          have hj8 : j < 8 := by rw [sf.nd.cache.property] at hj; exact hj
-          obtain ⟨n, hn, heq, hdl, -⟩ := hcache_get j hj8 _ (List.getElem?_eq_getElem hj)
+          obtain ⟨n, hn, heq, hdl, -⟩ := hcache_get j hj _ (List.getElem?_eq_getElem hj)
           have hnz0 : n.address ≠ 0#u128 := by rw [heq] at hnz; exact hnz
           have hcf := inv1_rl.cache_fields n (List.mem_of_getElem? hn) hnz0
           rw [hsf_f.keeps.now]
@@ -506,8 +511,7 @@ theorem router_advertised_mk_inv
         case cacheFailed =>
           intro n' hn' hnz hfl
           obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn'
-          have hj8 : j < 8 := by rw [sf.nd.cache.property] at hj; exact hj
-          obtain ⟨n, hn, heq, -, hsame⟩ := hcache_get j hj8 _ (List.getElem?_eq_getElem hj)
+          obtain ⟨n, hn, heq, -, hsame⟩ := hcache_get j hj _ (List.getElem?_eq_getElem hj)
           have hfl0 : n.failed = true := by rw [heq] at hfl; exact hfl
           rw [hsame (Or.inr hfl0)] at hnz ⊢
           exact inv1_rl.cache_failed n (List.mem_of_getElem? hn) hnz hfl0
@@ -519,9 +523,8 @@ theorem router_advertised_mk_inv
           intro a t ht
           rcases inv1_rl.nsTimes_bound a t ht with ⟨n, hn, hnz, ha, l, hl, hle⟩ | h2
           · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
-            have hj8 : j < 8 := by rw [s1_rl.nd.cache.property] at hj; exact hj
-            have hlt' : j < sf.nd.cache.val.length := by rw [sf.nd.cache.property]; exact hj8
-            obtain ⟨n0, hn0, heq, -, -⟩ := hcache_get j hj8 _ (List.getElem?_eq_getElem hlt')
+            have hlt' : j < sf.nd.cache.val.length := hj.trans_eq sizes.symm
+            obtain ⟨n0, hn0, heq, -, -⟩ := hcache_get j hlt' _ (List.getElem?_eq_getElem hlt')
             have hge := List.getElem?_eq_getElem hj
             rw [hn0] at hge; cases hge
             exact Or.inl ⟨sf.nd.cache.val[j]'hlt', List.getElem_mem hlt',
@@ -529,16 +532,14 @@ theorem router_advertised_mk_inv
           · rw [hsf_f.keeps.nd_ns_unheld]
             refine Or.inr ⟨fun n' hn' hnz' => ?_, h2.2⟩
             obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn'
-            have hj8 : j < 8 := by rw [sf.nd.cache.property] at hj; exact hj
-            obtain ⟨n, hn, heq, -, -⟩ := hcache_get j hj8 _ (List.getElem?_eq_getElem hj)
+            obtain ⟨n, hn, heq, -, -⟩ := hcache_get j hj _ (List.getElem?_eq_getElem hj)
             rw [heq] at hnz' ⊢
             exact h2.1 n (List.mem_of_getElem? hn) hnz'
         case nsSourced =>
           rw [hsf_f.keeps.nd_ns_unheld]
           refine { inv1_rl.ns_sourced with rows := fun n' hn' hnz' l hl => ?_ }
           obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn'
-          have hj8 : j < 8 := by rw [sf.nd.cache.property] at hj; exact hj
-          obtain ⟨n, hn, heq, -, -⟩ := hcache_get j hj8 _ (List.getElem?_eq_getElem hj)
+          obtain ⟨n, hn, heq, -, -⟩ := hcache_get j hj _ (List.getElem?_eq_getElem hj)
           rw [heq] at hnz' hl ⊢
           exact inv1_rl.ns_sourced.rows n (List.mem_of_getElem? hn) hnz' l hl
         case nsUnheldLe =>
@@ -548,8 +549,7 @@ theorem router_advertised_mk_inv
         case cacheSpacedLeSince =>
           intro n' hn' hnz l hl
           obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn'
-          have hj8 : j < 8 := by rw [sf.nd.cache.property] at hj; exact hj
-          obtain ⟨n, hn, heq, -, -⟩ := hcache_get j hj8 _ (List.getElem?_eq_getElem hj)
+          obtain ⟨n, hn, heq, -, -⟩ := hcache_get j hj _ (List.getElem?_eq_getElem hj)
           rw [heq] at hnz hl ⊢
           exact inv1_rl.cache_spaced_le_since n (List.mem_of_getElem? hn) hnz l hl
         case retransChangedAtLe =>

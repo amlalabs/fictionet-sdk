@@ -11,7 +11,9 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-theorem LinkTold.called {told : List (Nat × List U8)} {s : ArrayLink} (h : LinkTold told s) :
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem LinkTold.called {told : List (Nat × List U8)} {s : lm.State} (h : LinkTold told s) :
     ∃ config, LinkCalled config True s := by
   induction h with
   | new ran => exact ⟨_, .new ran⟩
@@ -41,7 +43,7 @@ theorem LinkTold.called {told : List (Nat × List U8)} {s : ArrayLink} (h : Link
     | set_receive_limit ran => exact ⟨_, ih.choose_spec.set_receive_limit ran⟩
 
 private theorem toldKeeper (told : List (Nat × List U8)) :
-    Keeper (fun s => (LinkCoherent s ∧ Distinct s) ∧ ToldRows told s) (fun p => packetClaim p.val ∈ told) where
+    Keeper (lm := lm) (fun s => (LinkCoherent s ∧ Distinct s) ∧ ToldRows told s) (fun p => packetClaim p.val ∈ told) where
   advance {a now} _ h := ⟨neighbourReadyKeeper.advance trivial h.1,
     h.2.step (le_advancedNow a.now now) rfl fun _ member => .inl member⟩
   unch h same step := ⟨neighbourReadyKeeper.unch h.1 same step,
@@ -54,18 +56,18 @@ private theorem toldKeeper (told : List (Nat × List U8)) :
   arp named h ran := ⟨neighbourReadyKeeper.arp trivial h.1 ran, h.2.arp h.1 named ran⟩
   notice _ fewer h := ⟨neighbourReadyKeeper.notice trivial fewer h.1, h.2.same rfl rfl⟩
 
-theorem other_told {told : List (Nat × List U8)} {config : memory.Config} {defers : Prop} {s s_ : ArrayLink}
+theorem other_told {told : List (Nat × List U8)} {config : memory.Config} {defers : Prop} {s s_ : lm.State}
     (called : LinkCalled config defers s)
     (h : ToldRows told s) (call : OtherCall s s_) : ToldRows told s_ := by
-  have K := toldKeeper told
+  have K := toldKeeper (lm := lm) told
   have both := And.intro called.ready.2.1 h
-  have hintOnly {request answer} (ran : linkLayer.header s request = ok (answer, s_)) : ToldRows told s_ := by
+  have hintOnly {request answer} (ran : lm.layer.header s request = ok (answer, s_)) : ToldRows told s_ := by
     have frame := (header_preserves_coherent both.1.1 ran).1
     exact h.same ((congrArg clockParts frame).trans rfl) ((congrArg (·.neighbours) frame).trans rfl)
   cases call with
   | advance ran => exact (K.advanced both ran).2
   | @refused now why _ ran =>
-    rw [← Library.ok_inj ((refused_eq Mem s now why).symm.trans ran)]
+    rw [← Library.ok_inj ((refused_eq lm.mem s now why).symm.trans ran)]
     exact h
   | pull ran => exact (pull_preserves K both ran).2
   | prepare ran => exact (prepare_preserves K.sending both ran).2
@@ -74,10 +76,10 @@ theorem other_told {told : List (Nat × List U8)} {config : memory.Config} {defe
   | deferred ran => exact (deferred_preserves K both ran).2
   | unblocked ran => exact (unblocked_preserves K both ran).2
   | want ran => exact (want_preserves K.sending both ran).2
-  | want_retry ran => exact (want_preserves K.sending both (want_of_want_retry Mem ran)).2
+  | want_retry ran => exact (want_preserves K.sending both (want_of_want_retry lm.mem ran)).2
   | header ran => exact hintOnly ran
   | wrap ran => exact (wrap_preserves K.sending both ran).2
-  | send_to ran => exact hintOnly (header_of_send_to Mem _ _ _ _ ran).choose_spec
+  | send_to ran => exact hintOnly (header_of_send_to lm.mem _ _ _ _ ran).choose_spec
   | wrap_resolved ran => exact (wrap_resolved_preserves K.sending both ran).2
   | call ran => exact (call_preserves K both ran).2
   | address4 ran => exact (K.step both (address4_step_kept ran) id).2
@@ -91,11 +93,11 @@ theorem other_told {told : List (Nat × List U8)} {config : memory.Config} {defe
       · exact h
     all_goals cases ran; exact h
   | set_receive_limit ran =>
-    have keep := set_receive_limit_keeps_parts Mem ran
+    have keep := set_receive_limit_keeps_parts lm.mem ran
     exact h.step (by rw [keep.now]) (by simp only [broadcastParts, keep.ipv4_broadcasts, keep.broadcasts_len])
       fun _ member => .inl (by rwa [keep.neighbours] at member)
 
-theorem LinkTold.rows {told : List (Nat × List U8)} {s : ArrayLink} (h : LinkTold told s) : ToldRows told s := by
+theorem LinkTold.rows {told : List (Nat × List U8)} {s : lm.State} (h : LinkTold told s) : ToldRows told s := by
   induction h with
   | @new config arenas medium address sources deviceMtu s ran =>
     intro n member live

@@ -15,6 +15,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 variable {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
 
 theorem owned_same {n n' : nd.Nd M A N O N6 R6 D6 Ow OU} (own : n'.own = n.own) (len : n'.own_len = n.own_len) :
@@ -27,11 +29,11 @@ theorem assigned_source_same {n n' : nd.Nd M A N O N6 R6 D6 Ow OU} (own : n'.own
   unfold nd.Nd.assigned_source
   rw [owned_same mem own len]
 
-theorem owned_spec (n : ArrayNd) (hlen : n.own_len.val ≤ 4) :
-    ∃ sl, nd.Nd.owned Mem n = ok sl ∧
+theorem owned_spec (n : lm.NdState) (hlen : n.own_len.val ≤ 4) :
+    ∃ sl, nd.Nd.owned lm.mem n = ok sl ∧
       sl.val = n.own.val.take n.own_len.val ∧ sl.length = n.own_len.val := by
   unfold nd.Nd.owned
-  simp only [array_as_ref_eq, Std.bind_ok]
+  simp only [link_places, Std.bind_ok]
   have hsp := core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
     { «end» := n.own_len } n.own.to_slice
     (by simp [Slice.length, Array.val_to_slice]; exact hlen)
@@ -59,16 +61,16 @@ private theorem assigned_source_loop_eq (owned : Slice nd.Own) (k : Usize) (hk :
       simp [sourceIn, isAssigned, state, next, ih k1 (by omega) (by omega), value1]
 
 /-- `Nd::assigned_source` answers the first assigned address of the own table. -/
-theorem assigned_source_eq (n : ArrayNd) (hlen : n.own_len.val ≤ 4) :
-    nd.Nd.assigned_source Mem n = ok (sourceIn (n.own.val.take n.own_len.val)) := by
+theorem assigned_source_eq (n : lm.NdState) (hlen : n.own_len.val ≤ 4) :
+    nd.Nd.assigned_source lm.mem n = ok (sourceIn (n.own.val.take n.own_len.val)) := by
   obtain ⟨owned, run, value, -⟩ := owned_spec n hlen
   unfold nd.Nd.assigned_source
   rw [run, Std.bind_ok, assigned_source_loop_eq owned 0#usize (Nat.zero_le _), ← value]
   rfl
 
 /-- `Nd::assigned_source` answers an assigned address of the own table, or 0 when it has none. -/
-theorem assigned_source_first (ndState : ArrayNd) (hlen : ndState.own_len.val ≤ 4) :
-    ∃ src, nd.Nd.assigned_source Mem ndState = ok src ∧
+theorem assigned_source_first (ndState : lm.NdState) (hlen : ndState.own_len.val ≤ 4) :
+    ∃ src, nd.Nd.assigned_source lm.mem ndState = ok src ∧
       ((∃ i < ndState.own_len.val, ∃ o, ndState.own.val[i]? = some o ∧
           o.state = .Assigned ∧ o.address = src) ∨
        (src = 0#u128 ∧ ∀ i < ndState.own_len.val, ∀ o, ndState.own.val[i]? = some o →
@@ -90,9 +92,9 @@ theorem assigned_source_first (ndState : ArrayNd) (hlen : ndState.own_len.val �
     have := List.find?_eq_none.mp first o (List.mem_of_getElem? ((used i inside).trans found))
     simp [isAssigned, assigned] at this
 
-theorem assigned_source_spec (n : ArrayNd) (hlen : n.own_len.val ≤ 4)
+theorem assigned_source_spec (n : lm.NdState) (hlen : n.own_len.val ≤ 4)
     (hnz : ∀ i < n.own_len.val, ∀ o, n.own.val[i]? = some o → o.address ≠ 0#u128) :
-    ∃ a, nd.Nd.assigned_source Mem n = ok a ∧
+    ∃ a, nd.Nd.assigned_source lm.mem n = ok a ∧
       (a ≠ 0#u128 → ∃ o ∈ n.own.val.take n.own_len.val, o.state = .Assigned ∧ o.address = a) ∧
       (a = 0#u128 → ∀ o ∈ n.own.val.take n.own_len.val, o.state ≠ .Assigned) := by
   obtain ⟨a, run, answer⟩ := assigned_source_first n hlen

@@ -100,4 +100,10 @@ def linkConfigRfc (c₀ : _root_.Link.Calls.Config) :
     (Due := fun log t => ∃ cs, Machines.Rfc.Runs (fun cs => cs = linkConfigInit c₀) (LinkConfigStep c₀) log cs ∧
       cs.state.SolicitationOwed t)
 
+/-- The station's address after the events `l`. -/
+def linkAddress (c₀ : _root_.Link.Calls.Config) (l : List LinkConfigEv) : LinkStationAddress :=
+  l.foldl (fun now ev => match ev with
+    | .directSetAddress address => address
+    | _ => now) (.ofConfig c₀)
+
 end LinkLayerForm

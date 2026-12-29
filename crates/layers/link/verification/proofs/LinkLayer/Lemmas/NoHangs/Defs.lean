@@ -28,8 +28,10 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The facts the no-hangs lemmas read. -/
-def NhGround (s : ArrayLink) : Prop :=
+def NhGround (s : lm.State) : Prop :=
   ∃ c q, StateInv c s q ∧ SolicitAtInv s ∧ ResolutionCapacity s
 
 /-- The requests left to an ARP row being resolved, and one more until it fails. -/
@@ -37,11 +39,11 @@ def asksLeft (n : Neighbour) : Nat :=
   if LinkEffect.isPending n.kept then 4 - n.sent.val else 0
 
 /-- `asksLeft` of all ARP rows. -/
-def arpAsksLeft (s : ArrayLink) : Nat :=
+def arpAsksLeft (s : lm.State) : Nat :=
   (s.neighbours.val.map asksLeft).sum
 
 /-- **The rank of `NoHangs.wakes`.** -/
-noncomputable def nhRank (s : ArrayLink) : Nat :=
+noncomputable def nhRank (s : lm.State) : Nat :=
   4 * (coreWakeRank s + arpAsksLeft s) +
     2 * (if s.arp_due.val < min (pureExactArpDue s) (U64.max - 1) then 1 else 0) +
     (if s.due.val < pureNextDue s then 1 else 0)

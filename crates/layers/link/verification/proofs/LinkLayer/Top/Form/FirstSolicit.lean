@@ -15,6 +15,8 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 variable {c₀ : _root_.Link.Calls.Config} {l : List LinkConfigEv} {cs : LinkConfigState} {t : Nat}
 
 /-- Nothing is due after a log that leaves a state which owes no solicitation. -/
@@ -24,15 +26,15 @@ theorem linkConfig_not_due
   fun ⟨_, runs', owed⟩ => silent ((linkConfigRuns_agree runs' runs).2.solicitationOwed owed)
 
 /-- A link with IPv6 has nothing due at its time while `wake` names a later one. -/
-theorem linkConfig_not_due_before_wake {c : _root_.Link.Calls.Config} {s : ArrayLink} {w : U64}
+theorem linkConfig_not_due_before_wake {c : _root_.Link.Calls.Config} {s : lm.State} {w : U64}
     (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
     (inv : StateInv c s cs.state) (sol : LinkLayerTop.SolicitAtInv s)
-    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake Mem s = ok w)
+    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake lm.mem s = ok w)
     (later : s.now.val < w.val) : ¬ (linkConfigRfc c₀).Due l s.now.val :=
   linkConfig_not_due runs (LinkLayerProgress.solicitation_not_owed inv sol run later)
 
 /-- An Ethernet link without IPv6 never has it due. -/
-theorem linkConfig_not_due_without_ipv6 {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem linkConfig_not_due_without_ipv6 {c : _root_.Link.Calls.Config} {s : lm.State}
     (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
     (inv : LinkLayerDisabledV6Eth.DisabledV6EthInv c s cs.state) : ¬ (linkConfigRfc c₀).Due l t :=
   linkConfig_not_due runs fun owed => by
@@ -40,7 +42,7 @@ theorem linkConfig_not_due_without_ipv6 {c : _root_.Link.Calls.Config} {s : Arra
     rw [inv.q_ipv6_disabled] at on; cases on
 
 /-- A bare IP link never has it due. -/
-theorem linkConfig_not_due_bareIp {ahead : Prop} {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem linkConfig_not_due_bareIp {ahead : Prop} {c : _root_.Link.Calls.Config} {s : lm.State}
     (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
     (inv : LinkLayerBareIp.BareIpInv (ahead := ahead) c s cs.state) : ¬ (linkConfigRfc c₀).Due l t :=
   linkConfig_not_due runs fun ⟨_, ⟨_, on, _⟩, _⟩ => by

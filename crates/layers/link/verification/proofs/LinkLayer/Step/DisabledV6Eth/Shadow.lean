@@ -32,6 +32,8 @@ set_option autoImplicit false
 
 namespace LinkLayerDisabledV6Eth
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-! ## Section 1: Shadow maps, invariant, and relation -/
 
 /-- Replace the configured device and initial link MTUs with 1500 while keeping
@@ -43,13 +45,13 @@ def shadowCfg (c : _root_.Link.Calls.Config) : _root_.Link.Calls.Config :=
     deviceMtu := 1500 }
 
 /-- Replace `device_mtu` and `nd.link_mtu` with `mtu`. -/
-def withMtu (mtu : U32) (s : ArrayLink) : ArrayLink :=
+def withMtu (mtu : U32) (s : lm.State) : lm.State :=
   { s with
     device_mtu := mtu
     nd := { s.nd with link_mtu := mtu } }
 
 /-- Shadow 1500-octet link state sharing all non-MTU fields with `s`. -/
-abbrev shadowLink (s : ArrayLink) : ArrayLink := withMtu 1500#u32 s
+abbrev shadowLink (s : lm.State) : lm.State := withMtu 1500#u32 s
 
 /-- Shadow RFC state with `ipv6Disabled = false` and `vars.linkMtu = 1500`. -/
 def shadowState (q : _root_.Link.Calls.State) : _root_.Link.Calls.State :=
@@ -66,14 +68,14 @@ def unshadowState (mtu : Nat) (q : _root_.Link.Calls.State) : _root_.Link.Calls.
       missedDeadline := false
       vars := { q.nd.vars with linkMtu := mtu } } }
 
-@[simp] theorem withMtu_withMtu (m1 m2 : U32) (s : ArrayLink) :
+@[simp] theorem withMtu_withMtu (m1 m2 : U32) (s : lm.State) :
     withMtu m1 (withMtu m2 s) = withMtu m1 s := rfl
 
-theorem withMtu_self {s : ArrayLink} (h : s.nd.link_mtu = s.device_mtu) :
+theorem withMtu_self {s : lm.State} (h : s.nd.link_mtu = s.device_mtu) :
     withMtu s.device_mtu s = s :=
-  congrArg (fun mtu => ({ s with nd := { s.nd with link_mtu := mtu } } : ArrayLink)) h.symm
+  congrArg (fun mtu => ({ s with nd := { s.nd with link_mtu := mtu } } : lm.State)) h.symm
 
-theorem shadowLink_withMtu (mtu : U32) (s : ArrayLink) :
+theorem shadowLink_withMtu (mtu : U32) (s : lm.State) :
     shadowLink (withMtu mtu s) = shadowLink s := rfl
 
 theorem shadowState_unshadowState {q : _root_.Link.Calls.State} {mtu : Nat}
@@ -107,7 +109,7 @@ theorem unshadowState_shadowState {q : _root_.Link.Calls.State} {mtu : Nat}
       rfl
 
 /-- All Neighbor Discovery structures are permanently empty and idle. -/
-structure NdEmpty (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
+structure NdEmpty (s : lm.State) (q : _root_.Link.Calls.State) : Prop where
   due_max : s.due = core.num.U64.MAX
   own_len_zero : s.nd.own_len = 0#usize
   cache_empty : ∀ nb ∈ s.nd.cache.val, nb.address = 0#u128
@@ -126,8 +128,8 @@ structure NdEmpty (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
   q_enabled_none : q.nd.enabled = none
   q_rs_nil : q.nd.rs = []
 
-/-- Invariant for an Ethernet `ArrayLink` with `device_mtu < 1280` (IPv6 disabled). -/
-structure DisabledV6EthInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
+/-- Invariant for an Ethernet `lm.State` with `device_mtu < 1280` (IPv6 disabled). -/
+structure DisabledV6EthInv (c : _root_.Link.Calls.Config) (s : lm.State)
     (q : _root_.Link.Calls.State) : Prop where
   device_mtu_eq : c.deviceMtu = s.device_mtu.val
   station_device_mtu_eq : c.station.deviceMtu = s.device_mtu.val
@@ -143,7 +145,7 @@ structure DisabledV6EthInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
   fresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout
 
 /-- Refinement relation for an Ethernet link with IPv6 disabled (`device_mtu < 1280`). -/
-def DisabledV6EthRel (c : _root_.Link.Calls.Config) (s : ArrayLink)
+def DisabledV6EthRel (c : _root_.Link.Calls.Config) (s : lm.State)
     (l : List _root_.Link.Calls.Ev)
     (h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
       (fictionet_interface_packets.ToIp (Slice U8))
@@ -160,7 +162,7 @@ def DisabledV6EthRel (c : _root_.Link.Calls.Config) (s : ArrayLink)
     Machines.Calls.Kept (_root_.Link.Calls.rfc c) _root_.Link.Calls.linkReading l h ∧
     DisabledV6EthInv c s q
 
-theorem DisabledV6EthInv.router_told_none {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem DisabledV6EthInv.router_told_none {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) :
     q.nd.routerTold = none := by
   have read := inv.shadow.router_told
@@ -179,14 +181,14 @@ theorem disabled_up_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.S
   · exact ⟨empty, by simp only [told, ↓reduceIte, List.nil_append]⟩
   · rfl
 
-theorem DisabledV6EthInv.solicit_inv {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem DisabledV6EthInv.solicit_inv {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) :
     SolicitAtInv (shadowLink s) :=
   fun h => absurd inv.nd_empty.solicit_at_max h
 
-theorem DisabledV6EthInv.ipv6_disabled_true {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem DisabledV6EthInv.ipv6_disabled_true {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) :
-    Link.ipv6_disabled Mem s = ok true := by
+    Link.ipv6_disabled lm.mem s = ok true := by
   rw [LinkEffect.ipv6_disabled_eq]
   have hlt : s.device_mtu < nd.MIN_LINK_MTU := by
     change s.device_mtu.val < nd.MIN_LINK_MTU.val
@@ -194,7 +196,7 @@ theorem DisabledV6EthInv.ipv6_disabled_true {c : _root_.Link.Calls.Config} {s : 
     exact inv.device_mtu_lt
   simp [hlt]
 
-theorem DisabledV6EthInv.not_overdue_real {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem DisabledV6EthInv.not_overdue_real {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) (t : Nat) :
     ¬ q.nd.Overdue c t := by
   intro hod
@@ -202,7 +204,7 @@ theorem DisabledV6EthInv.not_overdue_real {c : _root_.Link.Calls.Config} {s : Ar
   rw [inv.q_ipv6_disabled] at h
   cases h
 
-theorem DisabledV6EthInv.not_overdue_shadow {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem DisabledV6EthInv.not_overdue_shadow {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) (t : Nat) :
     ¬ (shadowState q).nd.Overdue (shadowCfg c) t := by
   intro hod
@@ -247,7 +249,7 @@ theorem station_step_shadow_iff {c : _root_.Link.Calls.Config} {q : _root_.Link.
   | _ => rfl
 
 /-- Lift an `.address4` step on `(shadowCfg c, shadowState q)` back to `(c, q)`. -/
-theorem unshadow_address4 {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem unshadow_address4 {c : _root_.Link.Calls.Config} {s : lm.State}
     {q q_sh' : _root_.Link.Calls.State} {rq : StackBoundary.Address4Request}
     (inv : DisabledV6EthInv c s q)
     (hst : _root_.Link.Calls.Step (shadowCfg c) (shadowState q) (.address4 rq) q_sh') :

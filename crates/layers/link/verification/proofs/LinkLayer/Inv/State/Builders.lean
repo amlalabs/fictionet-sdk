@@ -11,9 +11,11 @@ set_option autoImplicit false
 
 namespace LinkLayerState
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- Setting the wake deadline `due` keeps `StateInv` once `dueBound` holds
 for the new deadline. -/
-theorem StateInv.with_due {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem StateInv.with_due {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} {d : U64}
     (inv : StateInv c s q) (hdb : dueBound { s with due := d }) :
     StateInv c { s with due := d } q :=

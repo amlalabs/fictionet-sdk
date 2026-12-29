@@ -13,9 +13,11 @@ set_option autoImplicit false
 
 namespace LinkLayerDisabledV6Eth
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- With no IPv6 frame owed, `drop_owed_na` changes nothing. -/
-private theorem drop_owed_na_none (s : ArrayLink) (address : U128) (start : s.owed_start.val < 8) (len : s.owed_len.val ≤ 8)
-    (none : ∀ out, Owed.Nd out ∉ owedRing s) : discovery.Link.drop_owed_na Mem s address = ok s := by
+private theorem drop_owed_na_none (s : lm.State) (address : U128) (start : s.owed_start.val < 8) (len : s.owed_len.val ≤ 8)
+    (none : ∀ out, Owed.Nd out ∉ owedRing s) : discovery.Link.drop_owed_na lm.mem s address = ok s := by
   obtain ⟨final, sweep⟩ := sweep_total (gone := fun _ item => ok (LinkEffect.advertises address item)) (fun _ _ => ⟨_, rfl⟩) _ s
     0#usize start len (le_refl _)
   have same : final = s := sweep_none sweep start len fun item owed => by
@@ -23,13 +25,13 @@ private theorem drop_owed_na_none (s : ArrayLink) (address : U128) (start : s.ow
     | Arp _ => rfl
     | Nd out => exact absurd owed (none out)
   rw [same] at sweep
-  exact (LinkEffect.drop_owed_na_effect Mem _ _ _).mpr ⟨_, mem_owed_ref _, by rw [owed_slice_len]; exact sweep⟩
+  exact (LinkEffect.drop_owed_na_effect lm.mem _ _ _).mpr ⟨_, mem_owed_ref _, by rw [owed_slice_len]; exact sweep⟩
 
 /-- Without IPv6, with no address of its own and no IPv6 frame owed, an IPv6 address request changes nothing. -/
-theorem address_off (s : ArrayLink) (now : U64) (rq : fictionet_interface_packets.AddressRequest)
-    (off : Link.ipv6_disabled Mem s = ok true) (own : s.nd.own_len = 0#usize)
+theorem address_off (s : lm.State) (now : U64) (rq : fictionet_interface_packets.AddressRequest)
+    (off : Link.ipv6_disabled lm.mem s = ok true) (own : s.nd.own_len = 0#usize)
     (start : s.owed_start.val < 8) (len : s.owed_len.val ≤ 8) (none : ∀ out, Owed.Nd out ∉ owedRing s) :
-    discovery.Link.request Mem s now rq = ok s := by
+    discovery.Link.request lm.mem s now rq = ok s := by
   unfold discovery.Link.request
   cases rq with
   | Install addr anycast preferred valid =>

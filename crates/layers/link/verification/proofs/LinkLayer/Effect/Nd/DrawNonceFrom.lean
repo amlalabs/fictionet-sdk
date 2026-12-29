@@ -136,4 +136,13 @@ theorem draw_nonce_own {M A N O N6 R6 D6 W OU : Type} {mi : memory.Memory M A N 
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
   exact ⟨rfl, rfl⟩
 
+/-- `Nd::draw_nonce` leaves the Neighbor Cache as it is. -/
+theorem draw_nonce_cache {M A N O N6 R6 D6 W OU : Type} {mi : memory.Memory M A N O N6 R6 D6 W OU}
+    {n n' : nd.Nd M A N O N6 R6 D6 W OU} {drawn : U64} (run : nd.Nd.draw_nonce mi n = ok (drawn, n')) :
+    n'.cache = n.cache := by
+  unfold nd.Nd.draw_nonce at run
+  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
+  rfl
+
 end LinkEffect.Nd

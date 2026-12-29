@@ -25,6 +25,8 @@ set_option autoImplicit false
 
 namespace LinkLayerReceive
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 local notation "wire " p => List.map _root_.Link.ofWire (Slice.val p)
 
 /-- What `ndp_feed_loop_drive` gives about `s1`, `input1`, `did1`. -/
@@ -437,7 +439,7 @@ theorem read_loop_eq_drive (rx : _root_.Link.Nd.Receiver) (v : ndwire.View)
 /-- `ndwire.read` refines the configured MTU and Nonce delivery profiles
 against `q.nd.rx c`, reading the exact header, link addresses, accepted MTU,
 and first six-octet Nonce. -/
-theorem read_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem read_spec {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (p : Slice U8) (env : ndwire.Envelope)
     (hstart : 40 ≤ env.start.val) (hlt : env.start.val < env.end.val)

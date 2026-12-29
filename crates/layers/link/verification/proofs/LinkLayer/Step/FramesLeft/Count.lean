@@ -16,7 +16,9 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {t : U64} {a b c : ArrayLink} {changed : List Part}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {t : U64} {a b c : lm.State} {changed : List Part}
 
 /-- Whether `apart` milliseconds have passed at `t`. -/
 def spacedAt (t : U64) (apart : Nat) : When → Bool
@@ -34,16 +36,16 @@ noncomputable def arpMayAsk (t : U64) (row : Neighbour) : Bool := decide (row.ke
 theorem arpMayAsk_iff {t : U64} {row : Neighbour} : arpMayAsk t row = true ↔ row.kept = .Empty ∨ Spaced row t := by
   simp [arpMayAsk]
 
-def testsLeft (t : U64) (s : ArrayLink) : Nat :=
+def testsLeft (t : U64) (s : lm.State) : Nat :=
   (s.nd.own.val.take s.nd.own_len.val).countP (dadMayAsk t s.nd.retrans_ms)
 
-noncomputable def solicitsLeft (t : U64) (s : ArrayLink) : Nat :=
+noncomputable def solicitsLeft (t : U64) (s : lm.State) : Nat :=
   asksLeft (spacedAt t s.nd.retrans_ms.val) s.nd.cache.val s.nd.ns_unheld
 
-noncomputable def requestsLeft (t : U64) (s : ArrayLink) : Nat := (rows s).countP (arpMayAsk t)
+noncomputable def requestsLeft (t : U64) (s : lm.State) : Nat := (rows s).countP (arpMayAsk t)
 
 /-- The frames the link can still send at `t`. -/
-noncomputable def framesAt (t : U64) (s : ArrayLink) : Nat :=
+noncomputable def framesAt (t : U64) (s : lm.State) : Nat :=
   s.owed_len.val + testsLeft t s + solicitsLeft t s + rsBurst s + requestsLeft t s
 
 theorem testsLeft_same (keeps : Keeps changed a b)
@@ -64,15 +66,15 @@ theorem rsBurst_same (keeps : Keeps changed a b)
 
 theorem requestsLeft_same (keeps : Keeps changed a b) (same : Part.neighbours ∉ changed := by decide) :
     requestsLeft t b = requestsLeft t a := by
-  unfold requestsLeft rows
+  unfold requestsLeft rows _root_.Link.Calls.LinkMemory.rows
   rw [keeps.neighbours same]
 
 /-- `b` can send no more frames at `t` than `a`, and its clock is that of `a`. -/
-structure FramesLe (t : U64) (a b : ArrayLink) : Prop where
+structure FramesLe (t : U64) (a b : lm.State) : Prop where
   left : framesAt t b ≤ framesAt t a
   now : b.now = a.now
 
-theorem FramesLe.refl (t : U64) (s : ArrayLink) : FramesLe t s s := ⟨Nat.le_refl _, rfl⟩
+theorem FramesLe.refl (t : U64) (s : lm.State) : FramesLe t s s := ⟨Nat.le_refl _, rfl⟩
 
 theorem FramesLe.trans (first : FramesLe t a b) (second : FramesLe t b c) : FramesLe t a c :=
   ⟨second.left.trans first.left, second.now.trans first.now⟩

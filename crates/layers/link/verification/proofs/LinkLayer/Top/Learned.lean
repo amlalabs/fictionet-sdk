@@ -1,5 +1,5 @@
 import LinkLayer.Effect.ForgetFailure
-import LinkLayer.Inv.State.Memory
+import RfcFormLinkCalls.Memory
 
 /-! # What teaching the link an ARP pair does
 
@@ -29,18 +29,21 @@ function of the code. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
-open LinkEffect LinkLayerState
+open LinkEffect
+open _root_.Link.Calls (LinkMemory)
 
 set_option autoImplicit false
 
 namespace LinkLearn
 
+variable {m : LinkMemory}
+
 /-- The rows of the ARP table. -/
-def rows (s : ArrayLink) : List Neighbour := s.neighbours.val
+def rows (s : m.State) : List Neighbour := LinkMemory.rows s
 
 /-- `address` is no neighbour's: multicast, the limited broadcast, or a directed broadcast set for the
 interface (RFC 1122 3.2.1.3: its host number, of two bits or more, is all ones). -/
-def Group (s : ArrayLink) (address : U32) : Prop :=
+def Group (s : m.State) (address : U32) : Prop :=
   address.val / 2 ^ 28 = 14 ∨ address.val = 2 ^ 32 - 1 ∨
     address.val % 4 = 3 ∧ address ∈ s.ipv4_broadcasts.val.take s.broadcasts_len.val
 
@@ -71,13 +74,13 @@ def Unasked (n : Neighbour) (t : U64) : Prop := n.kept = .Wanted ∧ Spaced n t
 
 /-- The row for `address` at `mac`, taken at `t` over the row `n`: its place goes on remembering the
 failure of a resolution. -/
-def taught (s : ArrayLink) (n : Neighbour) (address : U32) (mac : Std.Array U8 6#usize) (t : U64) (asked : When)
+def taught (s : m.State) (n : Neighbour) (address : U32) (mac : Std.Array U8 6#usize) (t : U64) (asked : When)
     (origin : Origin) : Neighbour :=
   { kept := .Resolved, address, link := mac, «until» := core.num.U64.saturating_add t s.keep_ms
     updated := t, sent := 0#u8, want := .No, asked, origin, failed := n.failed }
 
 /-- What teaching `address` at `mac` at `t` makes of the table. -/
-inductive Table (s : ArrayLink) (t : U64) (address : U32) (mac : Std.Array U8 6#usize) :
+inductive Table (s : m.State) (t : U64) (address : U32) (mac : Std.Array U8 6#usize) :
     List Neighbour → Prop
   | group (group : Group s address) : Table s t address mac (rows s)
   /-- Updated less than a second ago with another address: it stays. -/
@@ -109,10 +112,10 @@ inductive Table (s : ArrayLink) (t : U64) (address : U32) (mac : Std.Array U8 6#
 
 /-- `s'` is `s` after `address` was taught at `mac` at `t`: the table is as `Table` says, a send reads
 that table for every address (`Link::lookup`), its next ARP work is due no later, and nothing else moved. -/
-structure Learned (s : ArrayLink) (t : U64) (address : U32) (mac : Std.Array U8 6#usize) (s' : ArrayLink) :
+structure Learned (s : m.State) (t : U64) (address : U32) (mac : Std.Array U8 6#usize) (s' : m.State) :
     Prop where
   table : Table s t address mac (rows s')
-  read : ∀ other, ∃ found, Link.lookup Mem s' other t = ok found ∧
+  read : ∀ other, ∃ found, Link.lookup m.mem s' other t = ok found ∧
     ∀ link, found = some link ↔ ∃ n ∈ rows s', n.address = other ∧ Live n t ∧ n.link = link
   rest : s' = { s with
     neighbours := s'.neighbours, neighbours_used := s'.neighbours_used

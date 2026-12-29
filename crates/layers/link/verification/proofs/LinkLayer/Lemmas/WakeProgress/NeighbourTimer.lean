@@ -17,20 +17,24 @@ set_option autoImplicit false
 
 namespace LinkLayerWakeProgress
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The rank of `s'` is lower than that of `s`, or the two are the same. -/
-structure Lighter (s s' : ArrayLink) : Prop where
+structure Lighter (s s' : lm.State) : Prop where
+  size : s'.nd.cache.val.length = s.nd.cache.val.length
   rank_le : coreWakeRank s' ≤ coreWakeRank s
   same : coreWakeRank s' = coreWakeRank s → s' = s
   owed_len_le : s'.owed_len.val ≤ s.owed_len.val
   rows_le : ∀ (j : Nat) (a b : nd.Neighbour6), s.nd.cache.val[j]? = some a → s'.nd.cache.val[j]? = some b →
     cacheSlotWeight b ≤ cacheSlotWeight a
 
-variable {s s₁ s' : ArrayLink} {now : U64} {row : nd.Neighbour6}
+variable {s s₁ s' : lm.State} {now : U64} {row : nd.Neighbour6}
 
-theorem Lighter.refl (s : ArrayLink) : Lighter s s :=
-  ⟨le_rfl, fun _ => rfl, le_rfl, fun _ _ _ read again => by rw [Option.some.inj (read.symm.trans again)]⟩
+theorem Lighter.refl (s : lm.State) : Lighter s s :=
+  ⟨rfl, le_rfl, fun _ => rfl, le_rfl, fun _ _ _ read again => by rw [Option.some.inj (read.symm.trans again)]⟩
 
 theorem Lighter.trans (first : Lighter s s₁) (second : Lighter s₁ s') : Lighter s s' where
+  size := second.size.trans first.size
   rank_le := second.rank_le.trans first.rank_le
   same equal := by
     have := first.rank_le
@@ -38,7 +42,7 @@ theorem Lighter.trans (first : Lighter s s₁) (second : Lighter s₁ s') : Ligh
     exact (second.same (by omega)).trans (first.same (by omega))
   owed_len_le := second.owed_len_le.trans first.owed_len_le
   rows_le j a b readA readB := by
-    have inside : j < s₁.nd.cache.val.length := by simpa using (List.getElem?_eq_some_iff.mp readA).1
+    have inside : j < s₁.nd.cache.val.length := (List.getElem?_eq_some_iff.mp readA).1.trans_eq first.size.symm
     have mid := List.getElem?_eq_getElem inside
     exact (second.rows_le j _ b mid readB).trans (first.rows_le j a _ readA mid)
 
@@ -54,7 +58,7 @@ theorem Lighter.of_row {slot : Nat} {new : nd.Neighbour6} (read : s.nd.cache.val
     unfold coreWakeRank
     rw [kept.nd_solicit_at, kept.nd_routers, kept.nd_own, kept.nd_own_len, written]
     omega
-  refine ⟨less.le, fun equal => absurd equal less.ne, owed, fun j a b readA readB => ?_⟩
+  refine ⟨by rw [written, List.length_set], less.le, fun equal => absurd equal less.ne, owed, fun j a b readA readB => ?_⟩
   rw [written, List.getElem?_set] at readB
   split at readB
   · subst_vars
@@ -63,9 +67,9 @@ theorem Lighter.of_row {slot : Nat} {new : nd.Neighbour6} (read : s.nd.cache.val
     exact readA ▸ readB ▸ lighter.le
   · rw [Option.some.inj (readA.symm.trans readB)]
 
-theorem finish_apply6_known_le {place : Usize} (run : discovery.Link.finish_apply6 Mem s now place row = ok s')
+theorem finish_apply6_known_le {place : Usize} (run : discovery.Link.finish_apply6 lm.mem s now place row = ok s')
     (start : s.owed_start.val < 8) (len : s.owed_len.val ≤ 8) : knownNdCount s' ≤ knownNdCount s := by
-  obtain ⟨mid, kept, settles⟩ := finish_apply6_settles Mem run
+  obtain ⟨mid, kept, settles⟩ := finish_apply6_settles lm.mem run
   have fewer := (resolve_owed_na_count (fun | .Arp _ => false | .Nd _ => true) (fun _ _ => rfl) settles
     (by rw [kept.owed_start]; exact start) (by rw [kept.owed_len]; exact len)).2.2
   exact fewer.trans_eq (knownNdCount_congr kept.owed kept.owed_start kept.owed_len)
@@ -73,14 +77,14 @@ theorem finish_apply6_known_le {place : Usize} (run : discovery.Link.finish_appl
 theorem fail_resolution6_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     {slot : Nat} (read : s.nd.cache.val[slot]? = some row) (held : row.address ≠ 0#u128) (live : row.failed = false)
     (looked : row.entry.reach = .Incomplete)
-    (run : discovery.Link.fail_resolution6 Mem s now row.address = ok s') : Lighter s s' := by
-  have inside : slot < 8 := by simpa using (List.getElem?_eq_some_iff.mp read).1
+    (run : discovery.Link.fail_resolution6 lm.mem s now row.address = ok s') : Lighter s s' := by
+  have inside : slot < s.nd.cache.val.length := by simpa using (List.getElem?_eq_some_iff.mp read).1
   rcases fail_resolution6_steps inv.cache_nodup inside read rfl held run with
     rfl | ⟨s1, s2, mid, deadline, queued, dropped, marked, written, passed⟩
   · exact .refl _
-  have queued := queue_up_keeps_parts Mem queued
-  have passed := pass_router_keeps_parts Mem passed
-  have settled := drop_owed_na_to_keeps_parts Mem dropped
+  have queued := queue_up_keeps_parts lm.mem queued
+  have passed := pass_router_keeps_parts lm.mem passed
+  have settled := drop_owed_na_to_keeps_parts lm.mem dropped
   obtain ⟨_, again, -, -, shorter, kept⟩ := drop_owed_na_to_spec s1 row.address
     (by rw [queued.owed_start]; exact inv.owed_start_lt) (by rw [queued.owed_len]; exact inv.owed_len_le)
   obtain rfl := Library.ok_inj (dropped.symm.trans again)
@@ -103,8 +107,8 @@ theorem apply6_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.Sta
     (changed : ∀ new : nd.Neighbour6, new.address = row.address → new.failed = false → after = some new.entry →
       (actions.solicit ≠ .Nothing → row.failed = false → new.entry.reach = row.entry.reach →
         new.sent = row.sent ∧ new.want_ns = actions.solicit) → cacheSlotWeight new < cacheSlotWeight row)
-    (run : discovery.Link.apply6 Mem s now row.address after actions .No = ok s') : Lighter s s' := by
-  cases (apply6_effect Mem _ _ _ _ _ _ _).mp run with
+    (run : discovery.Link.apply6 lm.mem s now row.address after actions .No = ok s') : Lighter s s' := by
+  cases (apply6_effect lm.mem _ _ _ _ _ _ _).mp run with
   | unreachable routers queued fail =>
     cases routers with
     | remove removed => rw [keeps] at removed; cases removed
@@ -112,7 +116,7 @@ theorem apply6_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.Sta
       obtain ⟨live, looked⟩ := fails queued
       exact fail_resolution6_lighter inv read held live looked fail
   | kept settle rest =>
-    obtain ⟨same, rfl, eight, size⟩ := apply6_held_settle inv.cache_nodup read held keeps settle
+    obtain ⟨same, rfl, slotInside, size⟩ := apply6_held_settle inv.cache_nodup read held keeps settle
     obtain rfl := same.symm
     cases rest with
     | full missing | evictRefused missing | fresh missing =>
@@ -130,8 +134,8 @@ theorem apply6_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.Sta
       refine .of_row read post.cache_set (changed _ rfl rfl rfl ?_) post.keeps.mono post.owed_len_le
         (finish_apply6_known_le place.finish inv.owed_start_lt inv.owed_len_le)
       intro asks live reach
-      obtain rfl := Library.ok_inj ((array_as_ref_eq _).symm.trans place.slice)
-      have found := (slice_index_ok_bounds s.nd.cache _ _ place.row).2
+      obtain rfl := Library.ok_inj ((mem_cache_ref _).symm.trans place.slice)
+      have found := (cache_index_bounds s.nd.cache _ _ place.row).2
       obtain rfl := Option.some.inj (read.symm.trans found)
       obtain rfl := Library.ok_inj ((same_reach_spec _ _).symm.trans place.sameReach)
       have solicits : apply6Solicits actions.solicit = true := by
@@ -153,7 +157,7 @@ theorem cacheSlotWeight_looks_le (row : nd.Neighbour6) (looks : row.entry.reach 
 
 theorem neighbour_timer_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     {slot : Nat} (read : s.nd.cache.val[slot]? = some row) (held : row.address ≠ 0#u128) (waits : row.want_ns = .Nothing)
-    (run : discovery.Link.neighbour_timer Mem s now row = ok s') : Lighter s s' := by
+    (run : discovery.Link.neighbour_timer lm.mem s now row = ok s') : Lighter s s' := by
   have sent := (inv.cache_fields row (List.mem_of_getElem? read) held).sent_le
   by_cases failed : row.failed = true
   · obtain ⟨emptied, kept⟩ := failed_timer inv.cache_nodup read held failed run
@@ -169,7 +173,7 @@ theorem neighbour_timer_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.
     split at run
     case isFalse => exact Library.ok_inj run ▸ .refl s
     obtain ⟨⟨after, actions⟩, step, run⟩ := Library.bind_ok_inv run
-    replace run : discovery.Link.apply6 Mem s now row.address after actions .No = ok s' := run
+    replace run : discovery.Link.apply6 lm.mem s now row.address after actions .No = ok s' := run
   case Reachable.isTrue =>
     rw [nud_step_reachable_timeout reach] at step
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj step)
@@ -215,7 +219,7 @@ theorem neighbour_timer_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.
 
 theorem unsendable6_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     {place : Usize} (read : s.nd.cache.val[place.val]? = some row) (wanted : row.want_ns ≠ .Nothing → row.address ≠ 0#u128)
-    (run : discovery.Link.unsendable6 Mem s s.now place = ok s') : Lighter s s' := by
+    (run : discovery.Link.unsendable6 lm.mem s s.now place = ok s') : Lighter s s' := by
   obtain ⟨_, again, steps⟩ := unsendable6_pure (cachePure_of_stateInv inv) read
   obtain rfl := Library.ok_inj (run.symm.trans again)
   cases steps with
@@ -230,7 +234,7 @@ theorem unsendable6_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.Call
       (knownNdCount_congr kept.owed kept.owed_start kept.owed_len).le
 
 theorem row_timers_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    {place : Usize} (inside : place.val < 8) (read : s.nd.cache.val[place.val]? = some row)
+    {place : Usize} (inside : place.val < s.nd.cache.val.length) (read : s.nd.cache.val[place.val]? = some row)
     (run : rowTimers s s.now place row = ok s') : Lighter s s' := by
   unfold rowTimers at run
   split at run
@@ -252,9 +256,9 @@ theorem row_timers_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls
 
 /-- The pass over the Neighbor Cache: steps nobody sees, what each row is after it, and a lower rank. -/
 theorem timers_loop1_rank {c : _root_.Link.Calls.Config} (k : Nat) {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (place : Usize) (left : 8 - place.val = k) :
-    ∃ s' es q', TimersLoop1SpecPost c s q place s' es q' ∧ CachePass s s' place.val 8 ∧ Lighter s s' := by
-  obtain ⟨s', es, q', timed⟩ := timers_loop1_spec k inv place left
+    (place : Usize) (left : s.nd.cache.val.length - place.val = k) :
+    ∃ s' es q', TimersLoop1SpecPost c s q place s' es q' ∧ CachePass s s' place.val s.nd.cache.val.length ∧ Lighter s s' := by
+  obtain ⟨s', es, q', timed⟩ := timers_loop1_spec _ inv place rfl
   obtain ⟨_, run, pass⟩ := timers_loop1_pass k (cachePure_of_stateInv inv) place left
   obtain rfl : _ = s' := congrArg linkOfFields (Library.ok_inj (run.symm.trans timed.run))
   refine ⟨_, es, q', timed, pass, ?_⟩
@@ -265,13 +269,12 @@ theorem timers_loop1_rank {c : _root_.Link.Calls.Config} (k : Nat) {q : _root_.L
     rw [timers_loop1_end (by omega)] at run
     exact congrArg linkOfFields (Library.ok_inj run) ▸ .refl s
   | succ k ih =>
-    have inside : place.val < 8 := by omega
+    have inside : place.val < s.nd.cache.val.length := by omega
     have read := List.getElem?_eq_getElem (l := s.nd.cache.val) (i := place.val) (by simpa using inside)
     obtain ⟨s₁, _, _, first, timed⟩ := row_timers_spec inv inside read
-    obtain ⟨next, -, after⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := place) (y := 1#usize) (usize_add1_bound (by omega)))
-    have after : next.val = place.val + 1 := by simpa using after
+    obtain ⟨next, -, after⟩ := Loop.loopIndex_next place s.nd.cache.to_slice.len (by simpa using inside)
     rw [timers_loop1_next inside read first after, ← timed.now_eq] at run
-    exact (row_timers_lighter inv inside read first).trans (ih timed.inv next (by omega) run)
+    have lighter := row_timers_lighter inv inside read first
+    exact lighter.trans (ih timed.inv next (by rw [lighter.size]; omega) run)
 
 end LinkLayerWakeProgress

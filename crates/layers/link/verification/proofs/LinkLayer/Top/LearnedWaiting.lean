@@ -4,15 +4,17 @@ import LinkLayer.Top.Learned
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
-open LinkEffect LinkLayerState
+open LinkEffect
 
 set_option autoImplicit false
 
 namespace LinkLearn
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- A lookup of another address stays in its place, unless its request is not written yet (`Unasked`) and no place is free
 (`Free`); the place may forget a failure of the taught address, and no other. -/
-theorem Learned.waiting {s s' : ArrayLink} {t : U64} {address : U32} {mac : Std.Array U8 6#usize} (learned : Learned s t address mac s')
+theorem Learned.waiting {s s' : lm.State} {t : U64} {address : U32} {mac : Std.Array U8 6#usize} (learned : Learned s t address mac s')
     {i : Nat} {row : Neighbour} (read : (rows s)[i]? = some row) (waiting : Waiting row) (other : row.address ≠ address)
     (keeps : Unasked row t → ∃ m ∈ rows s, Free m t) :
     ∃ failed, (rows s')[i]? = some { row with failed } ∧ (failed = row.failed ∨ row.failed.address = address) := by

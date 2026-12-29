@@ -11,9 +11,9 @@ import LinkLayer.Lemmas.Deferred.Settle
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Core.Sending6
 
-/-! # Neighbor Discovery core proofs for `Link<Arrays>`
+/-! # Neighbor Discovery core proofs for a host's link
 
-This file: `owed_up_len_32`, `dropped_forces_missed`, `assigned_source_iff_assigned`, `has_tentative_iff`, `schedule_due_val`, and more. -/
+This file: `dropped_forces_missed`, `assigned_source_iff_assigned`, `has_tentative_iff`, `schedule_due_val`, and more. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -22,6 +22,8 @@ open LinkLayerState LinkLayerArp
 set_option autoImplicit false
 
 namespace LinkLayerNdCore
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
@@ -32,10 +34,8 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
-theorem owed_up_len_32 (s : ArrayLink) : s.owed_up.val.length = 32 := s.owed_up.property
-
 /-- If `dropped` is non-empty under `StateInv`, any `missedAt` at `t ≥ s.now` yields `m = true`. -/
-theorem dropped_forces_missed {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem dropped_forces_missed {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} {dropped live : List _root_.Link.Calls.Solicited}
     (hdis : q.nd.ipv6Disabled = false)
     (hperm : q.nd.owedNa.Perm (dropped ++ live))
@@ -57,9 +57,9 @@ theorem dropped_forces_missed {c : _root_.Link.Calls.Config} {s : ArrayLink}
       fun ⟨b, hb, _⟩ => by rw [hnd _ (by omega)] at hb; cases hb⟩)))⟩
     exact hperm.mem_iff.mpr (List.mem_append_left live hx)
 
-theorem assigned_source_iff_assigned {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem assigned_source_iff_assigned {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
-    ∃ a, nd.Nd.assigned_source Mem s.nd = ok a ∧
+    ∃ a, nd.Nd.assigned_source lm.mem s.nd = ok a ∧
       (a ≠ 0#u128 → q.nd.assigned (ip6Of a) = true) ∧
       (a = 0#u128 ↔ ¬ ∃ x, q.nd.assigned x = true) := by
   obtain ⟨a, ha, hne, hz⟩ := assigned_source_spec s.nd inv.own_len_le
@@ -91,9 +91,9 @@ theorem assigned_source_iff_assigned {c : _root_.Link.Calls.Config} {s : ArrayLi
       exact ⟨⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩,
         List.mem_filterMap.mpr ⟨o, ho, by simp [hasg]⟩, by simp⟩
 
-theorem has_tentative_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem has_tentative_iff {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) :
-    ∃ b, nd.Nd.has_tentative Mem s.nd = ok b ∧
+    ∃ b, nd.Nd.has_tentative lm.mem s.nd = ok b ∧
       (b = true ↔ ∃ oa ∈ q.nd.own, ∃ d, oa.status = .tentative d) := by
   obtain ⟨b, hb, hbf⟩ := has_tentative_spec s.nd inv.own_len_le
   refine ⟨b, hb, hbf.trans ?_⟩
@@ -109,7 +109,7 @@ theorem has_tentative_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
     | Assigned => simp [hs] at hfm; subst hfm; simp at hd
     | Duplicate => simp [hs] at hfm
 
-theorem schedule_due_val (s : ArrayLink) (at' : U64) :
+theorem schedule_due_val (s : lm.State) (at' : U64) :
     (if at' < s.due then at' else s.due).val = min at'.val s.due.val := by
   split <;> rename_i h
   · have : at'.val < s.due.val := by scalar_tac
@@ -119,8 +119,8 @@ theorem schedule_due_val (s : ArrayLink) (at' : U64) :
 
 /-- `next_due = U64.MAX` iff there are no active timers (no tentative own, no active/reachable cache
 entry, no `want_ns ≠ Nothing`, no router, and `solicit_at = U64.MAX`). -/
-theorem next_due_eq_max_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) {d : U64} (hd : discovery.Link.next_due Mem s = ok d) :
+theorem next_due_eq_max_iff {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) {d : U64} (hd : discovery.Link.next_due lm.mem s = ok d) :
     d = core.num.U64.MAX ↔
       s.nd.solicit_at = core.num.U64.MAX ∧
       (∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.state ≠ .Tentative) ∧
@@ -213,10 +213,10 @@ theorem next_due_eq_max_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
     · exact absurd (hrt r hr) hnz
 
 /-- Confirmation can preserve or retire a terminal credit in the Neighbor Cache. -/
-theorem confirm6_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem confirm6_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} {confirm : fictionet_interface_packets.Confirm}
     (inv : StateInv c s q) (cap : ResolutionCapacity s)
-    (run : discovery.Link.confirm6 Mem s s.now confirm = ok s') : ResolutionCapacity s' := by
+    (run : discovery.Link.confirm6 lm.mem s s.now confirm = ok s') : ResolutionCapacity s' := by
   obtain ⟨next, _, _, confirm6_spec_with_capacity_post⟩ := confirm6_spec_with_capacity inv confirm
   have native := confirm6_spec_with_capacity_post.run
   have preserves := confirm6_spec_with_capacity_post.capacity
@@ -225,10 +225,10 @@ theorem confirm6_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s
   exact preserves cap
 
 /-- An IPv6 address command preserves every pending resolution's terminal credit. -/
-theorem request_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem request_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} {rq : fictionet_interface_packets.AddressRequest}
     (inv : StateInv c s q) (cap : ResolutionCapacity s)
-    (run : discovery.Link.request Mem s s.now rq = ok s') : ResolutionCapacity s' := by
+    (run : discovery.Link.request lm.mem s s.now rq = ok s') : ResolutionCapacity s' := by
   obtain ⟨next, _, _, _, request_spec_with_capacity_post⟩ := request_spec_with_capacity inv rq
   have native := request_spec_with_capacity_post.run
   have preserves := request_spec_with_capacity_post.capacity
@@ -261,11 +261,11 @@ private theorem take_remove_mem_take_succ {α : Type} (l : List α) (j k : Nat) 
 
 /-- The actual quiet prepared state contains no selectable outbound frame. -/
 theorem prepare_none_owed_len_before_due {c : _root_.Link.Calls.Config}
-    {s next : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    {s next : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (now : U64) (early : max (min now.val (U64.max - 1)) s.now.val < s.due.val)
     (arpEarly : max (min now.val (U64.max - 1)) s.now.val < s.arp_due.val)
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-      Mem s now = ok (none, next))
+      lm.mem s now = ok (none, next))
     (und : LinkLayerDeferred.Undeferred s (max s.now.val (min now.val (U64.max - 1)))) :
     next.owed_len = 0#usize := by
   rcases (prepare_before_due_frame_spec inv now early arpEarly none run).2 rfl with h | ⟨_, _, _, settle, hdef⟩
@@ -276,16 +276,16 @@ theorem prepare_none_owed_len_before_due {c : _root_.Link.Calls.Config}
 /-- A real before-deadline selection and its completed emission keep an
 initially empty upward queue empty. This says nothing about device supply. -/
 theorem prepare_emit_owed_up_empty_before_due {c : _root_.Link.Calls.Config}
-    {s prepared next : ArrayLink} {q : _root_.Link.Calls.State}
+    {s prepared next : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (now : U64)
     (early : max (min now.val (U64.max - 1)) s.now.val < s.due.val)
     (arpEarly : max (min now.val (U64.max - 1)) s.now.val < s.arp_due.val) (empty : s.owed_up_len = 0#usize)
     (header : fictionet_core.layer.Header fictionet_interface_frames.Device)
     (out written : Slice U8)
     (ready : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-      Mem s now = ok (some header, prepared))
+      lm.mem s now = ok (some header, prepared))
     (emitted : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-      Mem prepared now out = ok (next, written)) :
+      lm.mem prepared now out = ok (next, written)) :
     prepared.owed_up_len = 0#usize ∧ next.owed_up_len = 0#usize := by
   have hp := prepare_owed_up_eq_before_due inv now early arpEarly (some header) ready
   have he := LinkLayerState.emit_owed_up_eq prepared next now out written emitted

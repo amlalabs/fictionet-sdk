@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.PlacesKeeper
 import LinkLayer.Top.Form.BareIp.Meets
 import LinkLayer.Top.Form.DisabledV6.Meets
 import LinkLayer.Top.Form.Ethernet.Meets
@@ -14,10 +15,12 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-variable {c₀ : _root_.Link.Calls.Config} {s s' : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} {t : U64}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c₀ : _root_.Link.Calls.Config} {s s' : lm.State} {l : List LinkConfigEv} {h : LinkCrossed} {t : U64}
   {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
 
-def FrameOffered (s : ArrayLink) : Prop :=
+def FrameOffered (s : lm.State) : Prop :=
   s.medium = .Ethernet ∧ (s.device_mtu.val < 1280 ∨ Settled s)
 
 /-- It does not read the receive limit. -/
@@ -27,21 +30,22 @@ theorem FrameOffered.any_limit {limit : Usize} (offered : FrameOffered { s with 
 
 /-- Asking for an ARP request leaves the timers settled. -/
 private theorem settled_of_asked {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {o} (inv : StateInv c s q)
-    (settled : Settled s) (asked : LinkEffect.PrepareArp Mem t s o s') : Settled s' := by
+    (settled : Settled s) (asked : LinkEffect.PrepareArp lm.mem t s o s') : Settled s' := by
   cases asked with
   | quiet => exact settled
   | request _ run =>
     obtain ⟨_, _, _, _, post⟩ := request_header_spec_with_nd inv
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj (run.symm.trans post.run)
     exact settled.of_nd (by rw [post.frame]) (by rw [post.frame]) (request_header_upward_length_le inv run)
+      (tablePlaces_eq.mp (LinkLayerArp.request_header_places run)).2.2
 
 theorem LinkConfigRel.offered_of_prepare (rel : LinkConfigRel c₀ s l h)
-    (run : linkLayer.prepare s t = ok (some hd, s')) : FrameOffered s' := by
+    (run : lm.layer.prepare s t = ok (some hd, s')) : FrameOffered s' := by
   obtain ⟨_, _, _, ran, ⟨_, after⟩, -⟩ := (linkConfigRel_logsOwn c₀).prepare t rel
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (ran.symm.trans run)
   obtain ⟨_, body⟩ := rel
   refine ⟨after.inv.medium, .inr ?_⟩
-  cases (LinkEffect.prepare_effect Mem _ _ _ _).mp run with
+  cases (LinkEffect.prepare_effect lm.mem _ _ _ _).mp run with
   | owed settle | nd settle => exact (settle_post body.inv settle).choose_spec.settled
   | due settle _ _ _ _ _ next asked =>
     obtain ⟨_, post⟩ := settle_post body.inv settle
@@ -53,7 +57,7 @@ theorem LinkConfigRel.offered_of_prepare (rel : LinkConfigRel c₀ s l h)
     exact settled_of_asked post.inv post.settled asked
 
 theorem DisabledV6EthConfigRel.offered_of_prepare (rel : DisabledV6EthConfigRel c₀ s l h)
-    (run : linkLayer.prepare s t = ok (some hd, s')) : FrameOffered s' := by
+    (run : lm.layer.prepare s t = ok (some hd, s')) : FrameOffered s' := by
   obtain ⟨_, _, _, ran, after, -⟩ := (disabledV6EthConfigRel_logsOwn c₀).prepare t rel
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (ran.symm.trans run)
   obtain ⟨medium, small, -⟩ := disabledV6EthConfigRel_readback after
@@ -61,7 +65,7 @@ theorem DisabledV6EthConfigRel.offered_of_prepare (rel : DisabledV6EthConfigRel 
 
 /-- Bare IP offers no frame of its own. -/
 theorem BareIpLogRel.offered_of_prepare {ahead : Prop} (rel : BareIpLogRel ahead c₀ s l h)
-    (run : linkLayer.prepare s t = ok (some hd, s')) : FrameOffered s' := by
+    (run : lm.layer.prepare s t = ok (some hd, s')) : FrameOffered s' := by
   obtain ⟨_, body⟩ := rel
   exact nomatch (Library.ok_pair_inj ((LinkLayerBareIp.bare_prepare_none body.inv t).symm.trans run)).1
 

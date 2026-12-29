@@ -17,31 +17,33 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- Link has queued for IP that `address` is assigned. -/
-def AssignedOwed (link : ArrayLink) (address : U128) : Prop := .Address (.Assigned address) ∈ toldUp link
+def AssignedOwed (link : lm.State) (address : U128) : Prop := .Address (.Assigned address) ∈ toldUp link
 
 /-- What the tests of the host's addresses read. -/
-def testParts (link : ArrayLink) :=
+def testParts (link : lm.State) :=
   (link.now, link.nd.own, link.nd.own_len, link.nd.retrans_ms, link.nd.dad_transmits)
 
 /-- `item` tells IP that `address` is unreachable: it did not answer, or its lookup was given up. -/
 def ToldFailed (address : U128) (item : OwedUp) : Prop := item = .Unreachable address ∨ item = .GivenUp address
 
 /-- Link has queued for IP that `address` is unreachable. -/
-def FailureOwed (link : ArrayLink) (address : U128) : Prop := ∃ item ∈ toldUp link, ToldFailed address item
+def FailureOwed (link : lm.State) (address : U128) : Prop := ∃ item ∈ toldUp link, ToldFailed address item
 
-theorem FailureOwed.mono {a b : ArrayLink} {address : U128} (told : ∀ item ∈ toldUp a, item ∈ toldUp b)
+theorem FailureOwed.mono {a b : lm.State} {address : U128} (told : ∀ item ∈ toldUp a, item ∈ toldUp b)
     (owed : FailureOwed a address) : FailureOwed b address :=
   owed.imp fun _ => .imp_left (told _)
 
-theorem FailureOwed.owed {link : ArrayLink} {address : U128} (owed : FailureOwed link address) :
+theorem FailureOwed.owed {link : lm.State} {address : U128} (owed : FailureOwed link address) :
     0 < link.owed_up_len.val := by
   obtain ⟨_, here, -⟩ := owed
   obtain ⟨_, inside, -⟩ := List.mem_map.mp here
   exact Nat.zero_lt_of_lt (List.mem_range.mp inside)
 
 /-- A step that writes no part of the queue to IP. -/
-theorem told_of_keeps {a b : ArrayLink} {changed : List LinkRecord.Part} (keeps : LinkRecord.Keeps changed a b)
+theorem told_of_keeps {a b : lm.State} {changed : List LinkRecord.Part} (keeps : LinkRecord.Keeps changed a b)
     (apart : ∀ part ∈ [LinkRecord.Part.owedUp, .owedUpStart, .owedUpLen], part ∉ changed := by decide) :
     toldUp b = toldUp a := by
   unfold toldUp
@@ -49,23 +51,23 @@ theorem told_of_keeps {a b : ArrayLink} {changed : List LinkRecord.Part} (keeps 
     keeps.owed_up_len (apart _ (by decide))]
 
 /-- A report queued goes behind the others. -/
-theorem told_of_queue {a b : ArrayLink} (start : a.owed_up_start.val < 32) {item : OwedUp} {limit : Usize} (places : limit.val ≤ 32)
-    (run : Link.queue_up Mem a item limit = ok (true, b)) : toldUp b = toldUp a ++ [item] := by
-  cases (queue_up_effect Mem _ _ _ _ _).mp run with
+theorem told_of_queue {a b : lm.State} (start : a.owed_up_start.val < a.owed_up.val.length) {item : OwedUp} {limit : Usize} (places : limit.val ≤ a.owed_up.val.length)
+    (run : Link.queue_up lm.mem a item limit = ok (true, b)) : toldUp b = toldUp a ++ [item] := by
+  cases (queue_up_effect lm.mem _ _ _ _ _).mp run with
   | queued room =>
     obtain ⟨_, post⟩ := queue_up_spec a item limit start places room
     obtain ⟨-, same⟩ := Library.ok_pair_inj (post.run.symm.trans run)
     exact same ▸ post.ring
 
-theorem told_stays {a b : ArrayLink} (start : a.owed_up_start.val < 32) {item kept : OwedUp} {limit : Usize}
-    {queued : Bool} (places : limit.val ≤ 32) (run : Link.queue_up Mem a item limit = ok (queued, b))
+theorem told_stays {a b : lm.State} (start : a.owed_up_start.val < a.owed_up.val.length) {item kept : OwedUp} {limit : Usize}
+    {queued : Bool} (places : limit.val ≤ a.owed_up.val.length) (run : Link.queue_up lm.mem a item limit = ok (queued, b))
     (told : kept ∈ toldUp a) : kept ∈ toldUp b := by
   cases queued with
   | true => exact told_of_queue start places run ▸ List.mem_append_left _ told
-  | false => cases (queue_up_effect Mem _ _ _ _ _).mp run; exact told
+  | false => cases (queue_up_effect lm.mem _ _ _ _ _).mp run; exact told
 
 /-- A step that leaves the tests, what is queued and the MTU for IPv6, and queues no report of an assigned address. -/
-structure TellsNone (a b : ArrayLink) : Prop where
+structure TellsNone (a b : lm.State) : Prop where
   kept : StepKept a b
   tests : testParts b = testParts a
   mtu : b.nd.link_mtu = a.nd.link_mtu
@@ -73,7 +75,7 @@ structure TellsNone (a b : ArrayLink) : Prop where
 
 namespace TellsNone
 
-variable {a b c : ArrayLink} {now : U64}
+variable {a b c : lm.State} {now : U64}
 
 /-- A report of an assigned address was queued before the step. -/
 theorem assigned (step : TellsNone a b) (ready : LinkReady a) {address : U128} (owed : AssignedOwed b address) :
@@ -90,7 +92,7 @@ theorem failure (step : TellsNone a b) (ready : LinkReady a) {address : U128} (o
 private theorem silent (kept : StepKept a b) (tests : testParts b = testParts a)
     (mtu : b.nd.link_mtu = a.nd.link_mtu) (told : toldUp b = toldUp a) : TellsNone a b := ⟨kept, tests, mtu, fun _ => ⟨[], by simp [told], by simp⟩⟩
 
-theorem refl (a : ArrayLink) : TellsNone a a := silent (.refl a) rfl rfl rfl
+theorem refl (a : lm.State) : TellsNone a a := silent (.refl a) rfl rfl rfl
 
 theorem trans (first : TellsNone a b) (next : TellsNone b c) : TellsNone a c := by
   refine ⟨first.kept.trans next.kept, next.tests.trans first.tests, next.mtu.trans first.mtu, fun ready => ?_⟩
@@ -102,7 +104,7 @@ theorem trans (first : TellsNone a b) (next : TellsNone b c) : TellsNone a c := 
 theorem same (parts : keptParts b = keptParts a) (queue : b.owed_up = a.owed_up)
     (mtu : b.nd.link_mtu = a.nd.link_mtu := by exact rfl) : TellsNone a b := by
   have kept := StepKept.kept parts
-  simp only [keptParts, readyParts, Prod.mk.injEq] at parts
+  simp only [keptParts, readyParts, Prod.mk.injEq, tablePlaces] at parts
   exact silent kept (by simp only [testParts, parts]) mtu (by simp only [toldUp, queue, parts])
 
 /-- `step`, after a change to other parts. -/
@@ -125,55 +127,55 @@ theorem of_keeps {changed : List LinkRecord.Part} (kept : StepKept a b) (keeps :
     keeps.nd_dad_transmits (apart _ (by decide))]
 
 /-- Any other report queued. -/
-theorem queue_up {item : OwedUp} {limit : Usize} {queued : Bool} (run : Link.queue_up Mem a item limit = ok (queued, b))
-    (places : LinkReady a → limit.val ≤ 32) (other : ∀ address, item ≠ .Address (.Assigned address)) :
+theorem queue_up {item : OwedUp} {limit : Usize} {queued : Bool} (run : Link.queue_up lm.mem a item limit = ok (queued, b))
+    (places : LinkReady a → limit.val ≤ a.owed_up.val.length) (other : ∀ address, item ≠ .Address (.Assigned address)) :
     TellsNone a b := by
-  have keeps := queue_up_keeps_parts Mem run
+  have keeps := queue_up_keeps_parts lm.mem run
   refine ⟨queue_up_step_kept run places, by simp only [testParts, keeps.now, keeps.nd], by rw [keeps.nd], fun ready => ?_⟩
   cases queued with
   | true => exact ⟨_, told_of_queue ready.owed_up_start (places ready) run, fun address => by simp [(other address).symm]⟩
   | false =>
-    cases (queue_up_effect Mem _ _ _ _ _).mp run
+    cases (queue_up_effect lm.mem _ _ _ _ _).mp run
     exact (refl a).told ready
 
-theorem owe_parameters (run : discovery.Link.owe_parameters Mem a = ok b) : TellsNone a b := by
-  cases (owe_parameters_effect Mem _ _).mp run with
+theorem owe_parameters (run : discovery.Link.owe_parameters lm.mem a = ok b) : TellsNone a b := by
+  cases (owe_parameters_effect lm.mem _ _).mp run with
   | full => exact .same rfl rfl
   | told _ queued =>
-    exact (queue_up ((queue_up_effect Mem _ _ _ _ _).mpr queued)
-      (fun ready => ready.upward_notices.trans (by decide)) nofun).before
+    exact (queue_up ((queue_up_effect lm.mem _ _ _ _ _).mpr queued)
+      (fun ready => ready.enough_places.notices) nofun).before
 
-theorem routers_changed {count : U64} (run : discovery.Link.routers_changed Mem a count = ok b) : TellsNone a b := by
-  cases (routers_changed_effect Mem _ _ _).mp run with
+theorem routers_changed {count : U64} (run : discovery.Link.routers_changed lm.mem a count = ok b) : TellsNone a b := by
+  cases (routers_changed_effect lm.mem _ _ _).mp run with
   | same => exact .same rfl rfl
-  | moved _ _ told => exact (owe_parameters ((owe_parameters_effect Mem _ _).mpr told)).after
+  | moved _ _ told => exact (owe_parameters ((owe_parameters_effect lm.mem _ _).mpr told)).after
 
-theorem pass_router {router : U128} (run : discovery.Link.pass_router Mem a router = ok b) : TellsNone a b := by
-  cases (pass_router_effect Mem _ _ _).mp run with
+theorem pass_router {router : U128} (run : discovery.Link.pass_router lm.mem a router = ok b) : TellsNone a b := by
+  cases (pass_router_effect lm.mem _ _ _).mp run with
   | absent => exact .refl a
-  | passed _ _ _ _ _ changed => exact (routers_changed ((routers_changed_effect Mem _ _ _).mpr changed)).after
+  | passed _ _ _ _ _ changed => exact (routers_changed ((routers_changed_effect lm.mem _ _ _).mpr changed)).after
 
-theorem remove_router {router : U128} (run : discovery.Link.remove_router Mem a router = ok b) : TellsNone a b := by
-  cases (remove_router_effect Mem _ _ _).mp run with
+theorem remove_router {router : U128} (run : discovery.Link.remove_router lm.mem a router = ok b) : TellsNone a b := by
+  cases (remove_router_effect lm.mem _ _ _).mp run with
   | none => exact .refl a
   | removed _ _ _ dropped changed =>
-    exact (routers_changed ((routers_changed_effect Mem _ _ _).mpr changed)).after
-      (by rw [drop_router_frame Mem dropped]; rfl) rfl (by rw [drop_router_frame Mem dropped])
+    exact (routers_changed ((routers_changed_effect lm.mem _ _ _).mpr changed)).after
+      (by rw [drop_router_frame lm.mem dropped]; rfl) rfl (by rw [drop_router_frame lm.mem dropped])
 
 theorem give_up_place {row : nd.Neighbour6} {given : Bool}
-    (run : discovery.Link.give_up_place Mem a row = ok (given, b)) : TellsNone a b := by
-  cases (give_up_place_effect Mem _ _ _ _).mp run with
+    (run : discovery.Link.give_up_place lm.mem a row = ok (given, b)) : TellsNone a b := by
+  cases (give_up_place_effect lm.mem _ _ _ _).mp run with
   | resolving _ _ capacity queue => exact queue_up queue (fun _ => up_capacity_places capacity) nofun
   | idle => exact .refl a
 
-theorem forget6 {place : Usize} (run : discovery.Link.forget6 Mem a place = ok b) : TellsNone a b :=
+theorem forget6 {place : Usize} (run : discovery.Link.forget6 lm.mem a place = ok b) : TellsNone a b :=
   have ⟨_, _, _, keeps⟩ := LinkLayerResCap.forget6_fields run
   of_keeps (forget6_step_kept run) keeps
 
 /-- A failed lookup queues that its address is unreachable, or the queue is full. -/
 private theorem fail_resolution6_queue {address : U128}
-    (run : discovery.Link.fail_resolution6 Mem a now address = ok b) :
-    ∃ mid limit queued, Link.queue_up Mem a (.Unreachable address) limit = ok (queued, mid) ∧ limit.val ≤ 32 ∧
+    (run : discovery.Link.fail_resolution6 lm.mem a now address = ok b) :
+    ∃ mid limit queued, Link.queue_up lm.mem a (.Unreachable address) limit = ok (queued, mid) ∧ limit.val ≤ a.owed_up.val.length ∧
       if queued then TellsNone mid b else b = mid := by
   unfold discovery.Link.fail_resolution6 at run
   obtain ⟨_, -, run⟩ := bind_ok_elim run
@@ -187,17 +189,18 @@ private theorem fail_resolution6_queue {address : U128}
     obtain ⟨_, drop, run⟩ := bind_ok_elim run
     obtain ⟨_, -, run⟩ := bind_ok_elim run
     obtain ⟨_, marked, pass⟩ := bind_ok_elim run
-    refine (of_keeps (drop_owed_na_to_step_kept drop) (drop_owed_na_to_keeps_parts Mem drop)).trans
+    refine (of_keeps (drop_owed_na_to_step_kept drop) (drop_owed_na_to_keeps_parts lm.mem drop)).trans
       (.trans ?_ (pass_router pass))
     split at marked
     · obtain ⟨_, -, marked⟩ := bind_ok_elim marked
       obtain ⟨_, -, marked⟩ := bind_ok_elim marked
-      obtain ⟨_, _, -, marked⟩ := bind_pair_ok_elim marked
-      obtain ⟨_, _, -, marked⟩ := bind_pair_ok_elim marked
-      exact (of_keeps (schedule_step_kept marked) (schedule_keeps_parts Mem marked)).after
+      obtain ⟨_, _, asMut, marked⟩ := bind_pair_ok_elim marked
+      obtain ⟨_, _, lent, marked⟩ := bind_pair_ok_elim marked
+      exact (of_keeps (changed := [.ndCache]) (cache_row_step_kept asMut lent) (by frame_same)).trans
+        (of_keeps (schedule_step_kept marked) (schedule_keeps_parts lm.mem marked))
     · exact Library.ok_inj marked ▸ .refl _
 
-theorem fail_resolution6 {address : U128} (run : discovery.Link.fail_resolution6 Mem a now address = ok b) :
+theorem fail_resolution6 {address : U128} (run : discovery.Link.fail_resolution6 lm.mem a now address = ok b) :
     TellsNone a b := by
   obtain ⟨_, _, queued, queue, places, rest⟩ := fail_resolution6_queue run
   have told := queue_up queue (fun _ => places) nofun
@@ -207,25 +210,25 @@ theorem fail_resolution6 {address : U128} (run : discovery.Link.fail_resolution6
 
 /-- A lookup that failed is reported, or the queue is full and nothing changes. -/
 theorem _root_.LinkLayerTop.FailureOwed.of_failed {address : U128} (ready : LinkReady a)
-    (run : discovery.Link.fail_resolution6 Mem a now address = ok b) : b = a ∨ FailureOwed b address := by
+    (run : discovery.Link.fail_resolution6 lm.mem a now address = ok b) : b = a ∨ FailureOwed b address := by
   obtain ⟨_, _, queued, queue, places, rest⟩ := fail_resolution6_queue run
   cases queued with
-  | false => cases (queue_up_effect Mem _ _ _ _ _).mp queue; exact .inl rest
+  | false => cases (queue_up_effect lm.mem _ _ _ _ _).mp queue; exact .inl rest
   | true =>
     refine .inr (TellsNone.failure rest ((queue_up_step_kept queue fun _ => places).ready ready) ?_)
     exact ⟨_, by rw [told_of_queue ready.owed_up_start places queue]; simp, .inl rfl⟩
 
 /-- So is one whose place is given up. -/
 theorem _root_.LinkLayerTop.FailureOwed.of_given_up {row : nd.Neighbour6} (ready : LinkReady a)
-    (looks : LinkDriven.LooksUp row) (run : discovery.Link.give_up_place Mem a row = ok (true, b)) :
+    (looks : LinkDriven.LooksUp row) (run : discovery.Link.give_up_place lm.mem a row = ok (true, b)) :
     FailureOwed b row.address := by
-  cases (give_up_place_effect Mem _ _ _ _).mp run with
+  cases (give_up_place_effect lm.mem _ _ _ _).mp run with
   | resolving _ _ capacity queue =>
     exact ⟨_, by rw [told_of_queue ready.owed_up_start (up_capacity_places capacity) queue]; simp, .inr rfl⟩
   | idle not => exact absurd looks not
 
 /-- The entry whose place a new lookup takes. -/
-theorem evicted {fresh : Bool} {row : nd.Neighbour6} (evict : Apply6Evict Mem a fresh row b) : TellsNone a b := by
+theorem evicted {fresh : Bool} {row : nd.Neighbour6} (evict : Apply6Evict lm.mem a fresh row b) : TellsNone a b := by
   cases evict with
   | keep => exact .refl a
   | note _ _ giveUp note =>
@@ -237,17 +240,17 @@ theorem evicted {fresh : Bool} {row : nd.Neighbour6} (evict : Apply6Evict Mem a 
 /-- An entry written. -/
 theorem placed {address : U128} {en : nd.Entry} {actions : nd.Actions} {confirmed : discovery.Confirmed}
     {fresh same : Bool} {slot : Usize} {rows : Slice nd.Neighbour6} {row : nd.Neighbour6} {since deadline : U64} {sent : U8}
-    {spaced : When} (place : Apply6Place Mem a now address en actions confirmed fresh slot rows row b same since deadline sent
+    {spaced : When} (place : Apply6Place lm.mem a now address en actions confirmed fresh slot rows row b same since deadline sent
       spaced c) : TellsNone b c :=
-  (of_keeps (finish_apply6_step_kept place.finish) (finish_apply6_keeps_parts Mem place.finish)).after
+  (of_keeps (finish_apply6_step_kept place.finish) (finish_apply6_keeps_parts lm.mem place.finish)).after
 
 theorem apply6 {address : U128} {entry : Option nd.Entry} {actions : nd.Actions} {confirmed : discovery.Confirmed}
-    (run : discovery.Link.apply6 Mem a now address entry actions confirmed = ok b) : TellsNone a b := by
-  have routed {mid : ArrayLink} (routers : Apply6Routers Mem a address actions.routers mid) : TellsNone a mid := by
+    (run : discovery.Link.apply6 lm.mem a now address entry actions confirmed = ok b) : TellsNone a b := by
+  have routed {mid : lm.State} (routers : Apply6Routers lm.mem a address actions.routers mid) : TellsNone a mid := by
     cases routers with
     | keep => exact .refl a
     | remove _ run => exact remove_router run
-  cases (apply6_effect Mem _ _ _ _ _ _ _).mp run with
+  cases (apply6_effect lm.mem _ _ _ _ _ _ _).mp run with
   | unreachable routers _ fail => exact (routed routers).trans (fail_resolution6 fail)
   | kept settle rest =>
     have routers := routed settle.routers
@@ -257,23 +260,23 @@ theorem apply6 {address : U128} {entry : Option nd.Entry} {actions : nd.Actions}
     | evictRefused _ _ _ _ _ _ _ _ giveUp => exact routers.trans (give_up_place giveUp)
     | fresh _ _ _ _ place | update _ place => exact (routers.trans (evicted place.evict)).trans (placed place)
 
-theorem unsendable6 {place : Usize} (run : discovery.Link.unsendable6 Mem a now place = ok b) : TellsNone a b := by
+theorem unsendable6 {place : Usize} (run : discovery.Link.unsendable6 lm.mem a now place = ok b) : TellsNone a b := by
   obtain ⟨_, -, run⟩ := unsendable6_run run
   cases run with
   | stays | full => exact .refl a
   | ends _ giveUp forget => exact (give_up_place giveUp).trans (forget6 forget)
 
-theorem neighbour_timer {row : nd.Neighbour6} (run : discovery.Link.neighbour_timer Mem a now row = ok b) :
+theorem neighbour_timer {row : nd.Neighbour6} (run : discovery.Link.neighbour_timer lm.mem a now row = ok b) :
     TellsNone a b := by
   rcases neighbour_timer_applies run with rfl | ⟨-, _, -, run⟩ | ⟨-, _, _, run⟩
   exacts [.refl _, forget6 run, apply6 run]
 
-theorem sending6 {hop destination : U128} (run : discovery.Link.sending6 Mem a now hop destination = ok b) :
+theorem sending6 {hop destination : U128} (run : discovery.Link.sending6 lm.mem a now hop destination = ok b) :
     TellsNone a b := by
   obtain ⟨mid, dest, steps⟩ := sending6_steps run
   have first : TellsNone a mid := by
     cases dest with
-    | remembered set => exact .same (by rw [set_dest_frame Mem set]; rfl) rfl (by rw [set_dest_frame Mem set])
+    | remembered set => exact .same (by rw [set_dest_frame lm.mem set]; rfl) rfl (by rw [set_dest_frame lm.mem set])
     | passed => exact .refl a
   refine first.trans ?_
   cases steps with
@@ -291,7 +294,7 @@ theorem sending6 {hop destination : U128} (run : discovery.Link.sending6 Mem a n
 /-- The timer of a test that is not over at `now` changes nothing. -/
 theorem _root_.LinkLayerTop.dad_waits (ready : LinkReady a) {place : Usize} {own : nd.Own} (read : a.nd.own.val[place.val]? = some own)
     (waits : own.dad.sent.val = 1 → now.val < own.last.val + a.nd.retrans_ms.val)
-    (run : discovery.Link.dad_timer Mem a now place = ok b) : b = a := by
+    (run : discovery.Link.dad_timer lm.mem a now place = ok b) : b = a := by
   cases (dad_timer_effect read).mp run with
   | waits => rfl
   | ends test =>
@@ -305,7 +308,7 @@ theorem _root_.LinkLayerTop.dad_waits (ready : LinkReady a) {place : Usize} {own
 theorem timers (ready : LinkReady a)
     (tested : ∀ i < a.nd.own_len.val, ∀ own, a.nd.own.val[i]? = some own → own.state = .Tentative → own.dad.sent.val = 1 →
       now.val < own.last.val + a.nd.retrans_ms.val)
-    (run : discovery.Link.timers Mem a now = ok b) : TellsNone a b := by
+    (run : discovery.Link.timers lm.mem a now = ok b) : TellsNone a b := by
   have walk := timers_walk run
   clear run
   induction walk with
@@ -324,7 +327,7 @@ theorem timers (ready : LinkReady a)
       rcases timer with rfl | timer
       exacts [.refl _, neighbour_timer timer]
     | router _ _ _ _ drop run =>
-      exact (routers_changed run).after (by rw [drop_router_frame Mem drop]; rfl) rfl (by rw [drop_router_frame Mem drop])
+      exact (routers_changed run).after (by rw [drop_router_frame lm.mem drop]; rfl) rfl (by rw [drop_router_frame lm.mem drop])
     | due => exact .same rfl rfl
 
 end TellsNone

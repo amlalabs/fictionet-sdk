@@ -13,7 +13,9 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
-variable {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State} {row : nd.Neighbour6}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State} {row : nd.Neighbour6}
 
 theorem not_awaitsTest (source : noSource s.nd = false) : ¬ awaitsTest s.nd :=
   fun waits => of_decide_eq_false source waits.1

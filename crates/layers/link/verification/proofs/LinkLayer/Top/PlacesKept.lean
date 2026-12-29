@@ -17,10 +17,12 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {a b c : ArrayLink} {now : U64} {slot : Nat} {row new : nd.Neighbour6} {looks : Prop}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {a b c : lm.State} {now : U64} {slot : Nat} {row new : nd.Neighbour6} {looks : Prop}
 
 /-- An address has one entry, a lookup that failed left no link address, and at `now` no last probe waited its time. -/
-structure RowsRest (now : U64) (a : ArrayLink) : Prop where
+structure RowsRest (now : U64) (a : lm.State) : Prop where
   distinct : CacheNodup a
   cold : ∀ row ∈ a.nd.cache.val, row.address ≠ 0#u128 → row.failed = true → row.entry.reach = .Incomplete
   probes : ∀ row ∈ a.nd.cache.val, row.address ≠ 0#u128 → row.entry.reach = .Probe → ranOut a.nd now row = true →
@@ -100,8 +102,8 @@ private theorem resolved_set {address : U128} (read : a.nd.cache.val[slot]? = so
   by_cases is : slot = j
   · subst is
     obtain rfl := Option.some.inj (there.symm.trans read)
-    exact ⟨some_, new, write ▸ List.mem_set inside new, stays named known⟩
-  · exact ⟨some_, other, List.mem_of_getElem? (write ▸ (List.getElem?_set_ne is).trans there), named, known⟩
+    exact ⟨some_, new, by rw [write]; exact List.mem_set inside new, stays named known⟩
+  · exact ⟨some_, other, List.mem_of_getElem? (i := j) (by rw [write, List.getElem?_set_ne is]; exact there), named, known⟩
 
 /-- By Link's invariant, where no entry that owes no solicitation waited its time as a last probe. -/
 private theorem of_inv {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c a q)
@@ -155,7 +157,7 @@ theorem step (rests : RowsRest now a) (ready : LinkReady a) (step : CacheStep no
       rcases why with failed | ⟨out, probe, spent⟩ | none_
       · exact .inl (resolved_set read write held fun is looks => absurd (rests.cold row member (is ▸ some_) failed) looks)
       · exact .inl (resolved_set read write held fun is _ => absurd (rests.probes row member (is ▸ some_) probe out) spent)
-      · exact .inr none_
+      · exact .inr ⟨none_.source, none_.untested⟩
 
 /-- Any number of them, while no test of an address is over. -/
 private theorem steps (rests : RowsRest now a) (ready : LinkReady a) (tested : Tested a now.val) (steps : CacheSteps now a b) :
@@ -173,7 +175,7 @@ private theorem steps (rests : RowsRest now a) (ready : LinkReady a) (tested : T
 end RowsRest
 
 /-- At `now` no test of an address and no wait for the answer to a last probe is over. -/
-structure PlacesRest (now : U64) (a : ArrayLink) : Prop where
+structure PlacesRest (now : U64) (a : lm.State) : Prop where
   tests : TestsRest now True a
   rows : RowsRest (advancedNow a.now now) a
 
@@ -183,7 +185,7 @@ theorem PlacesRest.any_limit {limit : Usize} (rests : PlacesRest now a) : Places
 
 /-- They are not over at `b`, and a neighbor whose link address Link had at `a` has it at `b`, or the host has no address left
 to ask from and tests none. -/
-structure PlacesKept (now : U64) (a b : ArrayLink) : Prop extends PlacesRest now b where
+structure PlacesKept (now : U64) (a b : lm.State) : Prop extends PlacesRest now b where
   known : ∀ address, Resolved6 a address → Resolved6 b address ∨ NoneAsks b.nd
 
 namespace PlacesKept
@@ -192,7 +194,7 @@ theorem refl (rests : PlacesRest now a) : PlacesKept now a a := ⟨rests, fun _ 
 
 /-- **An IPv6 hop that Link answers `Later` for at `b`** had no link address at `a`. -/
 theorem later (kept : PlacesKept now a b) {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 16#usize}
-    (to_ : request.next_hop = .V6 hop) (later : linkLayer.header b request = ok (.Later, c)) :
+    (to_ : request.next_hop = .V6 hop) (later : lm.layer.header b request = ok (.Later, c)) :
     ¬ Resolved6 a (core.num.U128.from_be_bytes hop) := fun known =>
   (kept.known _ known).elim (later_looks kept.rows.distinct kept.rows.cold to_ later).2 (later_asks to_ later)
 
@@ -215,28 +217,28 @@ private theorem run (kept : PlacesKept now a b) (reached : min now.val (U64.max 
 /-- Where `takes_known` answers no, the entry that a lookup replaces has no link address. -/
 private theorem _root_.LinkLayerTop.LookupTakes.victim_unresolved {hop : Std.Array U8 16#usize} {slot : Usize} {early : U64}
     (takes : LookupTakes now { b with now := early } c (core.num.U128.from_be_bytes hop) slot row new)
-    (unknown : Link.takes_known Mem b (.V6 hop) = ok false) : nd.Nd.resolved Mem b.nd row.address = ok none := by
+    (unknown : Link.takes_known lm.mem b (.V6 hop) = ok false) : nd.Nd.resolved lm.mem b.nd row.address = ok none := by
   obtain ⟨claim, claimed, victim⟩ := takes.victim
-  replace claimed : discovery.Link.claim_of Mem b (core.num.U128.from_be_bytes hop) .Multicast = ok claim := claimed
+  replace claimed : discovery.Link.claim_of lm.mem b (core.num.U128.from_be_bytes hop) .Multicast = ok claim := claimed
   have inside : slot.val < b.nd.cache.val.length := (List.getElem?_eq_some_iff.mp takes.read).1
   obtain ⟨found, index, value⟩ := Library.ok_of_spec (Slice.index_usize_spec b.nd.cache.to_slice slot
-    (by simpa [Array.val_to_slice] using inside))
-  obtain rfl : found = row := by simpa [Array.val_to_slice, value] using (List.getElem?_eq_some_iff.mp takes.read).2
+    (by simpa [cache_slice_val] using inside))
+  obtain rfl : found = row := by simpa [cache_slice_val, value] using (List.getElem?_eq_some_iff.mp takes.read).2
   obtain ⟨link, resolved, -⟩ := resolved_spec b.nd found.address
   simp only [Link.takes_known, lift, Std.bind_ok, discovery.Link.takes_known6, cache_len_eq,
-    show nd.Nd.place Mem b.nd _ = _ from takes.absent, claimed, show nd.Nd.victim Mem b.nd claim = ok slot from victim] at unknown
-  rw [ite_eq_right (lt_irrefl _), ite_eq_left (show slot < 8#usize by simpa using inside),
-    show Array.Insts.CoreConvertAsRefSlice.as_ref b.nd.cache = ok b.nd.cache.to_slice from rfl, Std.bind_ok, index, Std.bind_ok,
+    show nd.Nd.place lm.mem b.nd _ = _ from takes.absent, claimed, show nd.Nd.victim lm.mem b.nd claim = ok slot from victim] at unknown
+  rw [ite_eq_right (lt_irrefl _), ite_eq_left (show slot < b.nd.cache.to_slice.len by simpa using inside),
+    show lm.neighbours6Ref.as_ref b.nd.cache = _ from lm.neighbours6_ref _, Std.bind_ok, index, Std.bind_ok,
     resolved, Std.bind_ok] at unknown
   cases link with
   | none => exact resolved
   | some => exact nomatch Library.ok_inj unknown
 
 /-- What a pull does after its timers leaves the cache, and whether there is an address to ask from. -/
-private theorem pulled {answer} (run : Link.pull_owed Mem a now = ok (answer, b)) : ∃ timed mid, Swept Mem a now timed mid ∧
+private theorem pulled {answer} (run : Link.pull_owed lm.mem a now = ok (answer, b)) : ∃ timed mid, Swept lm.mem a now timed mid ∧
     b.now = mid.now ∧ b.nd.cache = mid.nd.cache ∧ b.nd.retrans_ms = mid.nd.retrans_ms ∧
       (NoneAsks mid.nd → NoneAsks b.nd) := by
-  cases (pull_owed_effect Mem _ _ _ _).mp run with
+  cases (pull_owed_effect lm.mem _ _ _ _).mp run with
   | nothing passes => exact ⟨_, _, passes, rfl, rfl, rfl, id⟩
   | up =>
     obtain ⟨_, _, _, popped, passes, -, -, tells, cache, -, nd, clock, -⟩ := pull_owed_up run
@@ -255,10 +257,10 @@ theorem keeper : SendKeeperIf False now (PlacesKept now a) where
     exact kept.rows.same rfl rfl
   dfs {b _ _ _} kept ran := by
     have tests := testsRestKeeper.dfs kept.tests ran
-    cases (destination_for_send_effect Mem _ _ _).mp ran with
+    cases (destination_for_send_effect lm.mem _ _ _).mp ran with
     | kept => exact kept
     | remembered _ _ remember =>
-      cases (remember_neighbour_effect Mem _ _ _).mp remember
+      cases (remember_neighbour_effect lm.mem _ _ _).mp remember
       exact kept.same tests rfl rfl rfl (·.same rfl rfl)
   step {b _} reached kept step := by
     have tests := testsRestKeeper.step reached kept.tests step.any
@@ -276,7 +278,7 @@ theorem keeper : SendKeeperIf False now (PlacesKept now a) where
 
 /-- **A lookup** keeps the places before Link's timer, where it takes the place of no known neighbor. -/
 theorem want {request} (kept : PlacesKept now a b) (early : advancedNow b.now now < b.due)
-    (unknown : Link.takes_known Mem b request.next_hop = ok false) (run : linkLayer.want b now request = ok c) :
+    (unknown : Link.takes_known lm.mem b request.next_hop = ok false) (run : lm.layer.want b now request = ok c) :
     PlacesKept now a c := by
   by_cases looks : b.medium = .Ethernet ∧ ∃ hop, request.next_hop = .V6 hop
   swap
@@ -303,25 +305,25 @@ theorem want {request} (kept : PlacesKept now a b) (early : advancedNow b.now no
     absurd (cold (is ▸ there.1)) known) (·.tests takes.tells.tests)
 
 /-- The header of a frame reads the caches. -/
-theorem header {request answer} (kept : PlacesKept now a b) (run : linkLayer.header b request = ok (answer, c)) :
+theorem header {request answer} (kept : PlacesKept now a b) (run : lm.layer.header b request = ok (answer, c)) :
     PlacesKept now a c := by
   have tests := kept.tests.header run
-  rw [header_frame Mem run] at tests ⊢
+  rw [header_frame lm.mem run] at tests ⊢
   exact kept.same tests rfl rfl rfl id
 
-theorem send_to {request answer} (kept : PlacesKept now a b) (run : Link.send_to Mem b request = ok (answer, c)) :
+theorem send_to {request answer} (kept : PlacesKept now a b) (run : Link.send_to lm.mem b request = ok (answer, c)) :
     PlacesKept now a c :=
-  have ⟨_, header⟩ := header_of_send_to Mem _ _ _ _ run
+  have ⟨_, header⟩ := header_of_send_to lm.mem _ _ _ _ run
   kept.header header
 
 theorem any_limit {limit : Usize} (kept : PlacesKept now a b) : PlacesKept now a { b with receive_limit := limit } :=
   ⟨kept.toPlacesRest.any_limit, kept.known⟩
 
 /-- Another pull at the same time keeps the places, whatever it hands up. -/
-theorem pull {answer} (kept : PlacesKept now a b) (run : linkTakes.pull b now = ok (answer, c)) : PlacesKept now a c := by
+theorem pull {answer} (kept : PlacesKept now a b) (run : lm.takes.pull b now = ok (answer, c)) : PlacesKept now a c := by
   by_cases quiet : Quiet b now
-  · exact (Library.ok_pair_inj ((pull_quiet Mem quiet).symm.trans run)).2 ▸ kept
-  obtain ⟨_, _, passes, clock, cache, retrans, source⟩ := pulled ((pull_busy Mem quiet).symm.trans run)
+  · exact (Library.ok_pair_inj ((pull_quiet lm.mem quiet).symm.trans run)).2 ▸ kept
+  obtain ⟨_, _, passes, clock, cache, retrans, source⟩ := pulled ((pull_busy lm.mem quiet).symm.trans run)
   exact (swept_advanced keeper kept passes).holds.same (kept.tests.pull run) clock cache retrans source
 
 end PlacesKept
@@ -331,15 +333,15 @@ namespace PlacesRest
 /-- **After a `pull`** at `now`, on a link whose clock may be behind the one its rules have. -/
 theorem of_pull {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {clock : U64} {answer} (ready : LinkReady a)
     (inv : StateInv c { a with now := clock } q) (behind : a.now.val ≤ clock.val)
-    (reached : clock.val ≤ min now.val (U64.max - 1)) (run : linkTakes.pull a now = ok (answer, b)) : PlacesRest now b := by
+    (reached : clock.val ≤ min now.val (U64.max - 1)) (run : lm.takes.pull a now = ok (answer, b)) : PlacesRest now b := by
   refine ⟨.of_pull ready inv behind reached run, ?_⟩
   have moved : (advancedNow a.now now).val = min now.val (U64.max - 1) := by rw [advancedNow_val]; omega
   by_cases quiet : Quiet a now
-  · obtain ⟨-, rfl⟩ := Library.ok_pair_inj ((pull_quiet Mem quiet).symm.trans run)
+  · obtain ⟨-, rfl⟩ := Library.ok_pair_inj ((pull_quiet lm.mem quiet).symm.trans run)
     simp only [Bool.and_eq_true, decide_eq_true_eq] at quiet
     have early : now.val < a.due.val := quiet.1.2
     exact (RowsRest.of_early inv (show (advancedNow a.now now).val < a.due.val by omega)).same rfl rfl
-  obtain ⟨timed, mid, passes, clock_, cache, retrans, -⟩ := PlacesKept.pulled ((pull_busy Mem quiet).symm.trans run)
+  obtain ⟨timed, mid, passes, clock_, cache, retrans, -⟩ := PlacesKept.pulled ((pull_busy lm.mem quiet).symm.trans run)
   have inv := inv.tick (advancedLink a now).now (moved ▸ reached)
   have ⟨there, rows⟩ : timed.now = advancedNow a.now now ∧ RowsRest (advancedNow a.now now) timed := by
     have timers := passes.timers
@@ -355,7 +357,7 @@ theorem of_pull {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {cl
   have ⟨nd, now_⟩ : mid.nd = timed.nd ∧ mid.now = timed.now := by
     have arp := passes.arp
     split at arp
-    · exact ⟨(fail_due_arp_keeps_parts Mem arp).nd, (fail_due_arp_keeps_parts Mem arp).now⟩
+    · exact ⟨(fail_due_arp_keeps_parts lm.mem arp).nd, (fail_due_arp_keeps_parts lm.mem arp).now⟩
     · exact Library.ok_inj arp ▸ ⟨rfl, rfl⟩
   have at_ : advancedNow b.now now = advancedNow a.now now :=
     UScalar.eq_of_val_eq (by rw [advancedNow_val, clock_, now_, there]; omega)

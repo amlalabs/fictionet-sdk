@@ -13,18 +13,20 @@ set_option autoImplicit false
 
 namespace LinkEffect
 
-variable {s s_ : ArrayLink} {now : U64} {out out_ : Slice U8}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {s s_ : lm.State} {now : U64} {out out_ : Slice U8}
 
 /-- What a link leaves of the buffer `out` when it sends at its clock. -/
-inductive Emitted (s : ArrayLink) (out frame : Slice U8) : Prop
+inductive Emitted (s : lm.State) (out frame : Slice U8) : Prop
   | arp (framed : Framed out frame s.address ARP)
   | discovery (framed : Discovery out frame s.address)
   | nothing (same : frame = out) (owes : s.owed_len = 0#usize)
-      (quiet : discovery.Link.nd_ready_len Mem s s.now = ok 0#usize)
-      (idle : ∃ place, Link.wanted Mem s s.now = ok place ∧ Link.neighbours_len Mem s = ok place)
+      (quiet : discovery.Link.nd_ready_len lm.mem s s.now = ok 0#usize)
+      (idle : ∃ place, Link.wanted lm.mem s s.now = ok place ∧ Link.neighbours_len lm.mem s = ok place)
 
 theorem emit_frame
-    (ran : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem s now out = ok (s_, out_)) :
+    (ran : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit lm.mem s now out = ok (s_, out_)) :
     Emitted (advancedLink s now) out out_ := by
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at ran
   rw [advance_eq, Std.bind_ok] at ran

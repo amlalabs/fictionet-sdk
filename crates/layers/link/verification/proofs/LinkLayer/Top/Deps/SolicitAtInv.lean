@@ -8,7 +8,7 @@ import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.Nd.Core.DadTimer
 import LinkLayer.Lemmas.StationSend
-import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Deps.Clock
 import LinkLayer.Top.Deps.Now
 import LinkLayer.Top.Deps.Takes
 import Library
@@ -18,7 +18,7 @@ import LinkLayer.Effect.Discovery.Apply6
 import LinkLayer.Effect.Discovery.Resolve6Now
 import LinkLayer.Effect.Constants
 
-/-! # Top-level RFC refinement proof for `Link<Arrays>`
+/-! # Top-level RFC refinement proof for a host's link
 
 This file: `wrapping6_rs_eq`. -/
 
@@ -30,30 +30,32 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-theorem expire_anycast_owed_now_rs {s s' : ArrayLink} {now : U64}
-    (h : discovery.Link.expire_anycast_owed Mem s now = ok s') :
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem expire_anycast_owed_now_rs {s s' : lm.State} {now : U64}
+    (h : discovery.Link.expire_anycast_owed lm.mem s now = ok s') :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  have kept := LinkEffect.expire_anycast_owed_keeps_parts Mem h
+  have kept := LinkEffect.expire_anycast_owed_keeps_parts lm.mem h
   exact ⟨kept.now, congrArg rsFields kept.nd⟩
 
-private theorem dad_timer_now_rs {s s' : ArrayLink} {now : U64} {at' : Usize}
-    (h : discovery.Link.dad_timer Mem s now at' = ok s') :
+private theorem dad_timer_now_rs {s s' : lm.State} {now : U64} {at' : Usize}
+    (h : discovery.Link.dad_timer lm.mem s now at' = ok s') :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
   obtain ⟨_, -, ran⟩ := LinkEffect.dad_timer_run h
   cases ran with
   | waits => exact ⟨rfl, rfl⟩
   | ends _ owe => exact (owe_up_now_rs owe).imp_right (·.trans rfl)
 
-private theorem neighbour_timer_now_rs {s s' : ArrayLink} {now : U64} {n : nd.Neighbour6}
-    (h : discovery.Link.neighbour_timer Mem s now n = ok s') :
+private theorem neighbour_timer_now_rs {s s' : lm.State} {now : U64} {n : nd.Neighbour6}
+    (h : discovery.Link.neighbour_timer lm.mem s now n = ok s') :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
   rcases LinkEffect.neighbour_timer_applies h with rfl | ⟨-, _, -, run⟩ | ⟨-, _, _, run⟩
   · exact ⟨rfl, rfl⟩
   · exact forget6_now_rs run
   · exact apply6_now_rs run
 
-private theorem unsendable6_now_rs {s s' : ArrayLink} {now : U64} {place : Usize}
-    (h : discovery.Link.unsendable6 Mem s now place = ok s') :
+private theorem unsendable6_now_rs {s s' : lm.State} {now : U64} {place : Usize}
+    (h : discovery.Link.unsendable6 lm.mem s now place = ok s') :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
   obtain ⟨_, -, ran⟩ := LinkEffect.unsendable6_run h
   cases ran with
@@ -63,7 +65,7 @@ private theorem unsendable6_now_rs {s s' : ArrayLink} {now : U64} {place : Usize
     have gone := forget6_now_rs forget
     exact ⟨gone.1.trans told.1, gone.2.trans told.2⟩
 
-private theorem timerStep_now_rs {s s' : ArrayLink} {now : U64} (step : LinkLayerArp.TimerStep now s s') :
+private theorem timerStep_now_rs {s s' : lm.State} {now : U64} (step : LinkLayerArp.TimerStep now s s') :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
   cases step with
   | dad _ _ _ run => exact dad_timer_now_rs run
@@ -79,8 +81,8 @@ private theorem timerStep_now_rs {s s' : ArrayLink} {now : U64} (step : LinkLaye
     exact ⟨changed.1, changed.2.trans dropped⟩
   | due => exact ⟨rfl, rfl⟩
 
-theorem timers_now_solicit {s s' : ArrayLink} {now : U64}
-    (h : discovery.Link.timers Mem s now = ok s') :
+theorem timers_now_solicit {s s' : lm.State} {now : U64}
+    (h : discovery.Link.timers lm.mem s now = ok s') :
     s'.now = s.now ∧ (SolicitAtInv s → SolicitAtInv s') := by
   have walk := LinkLayerArp.timers_walk h
   clear h
@@ -90,15 +92,15 @@ theorem timers_now_solicit {s s' : ArrayLink} {now : U64}
     have kept := timerStep_now_rs step
     exact ⟨kept.1.trans before.1, fun solicit => solicitAtInv_of_rsFields kept.2 (before.2 solicit)⟩
 
-private theorem resolve6_now_now_rs {s s' : ArrayLink} {now : U64} {addr : U128}
-    (h : discovery.Link.resolve6_now Mem s now addr = ok s') :
+private theorem resolve6_now_now_rs {s s' : lm.State} {now : U64} {addr : U128}
+    (h : discovery.Link.resolve6_now lm.mem s now addr = ok s') :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  cases (LinkEffect.resolve6_now_effect Mem s now addr s').mp h with
+  cases (LinkEffect.resolve6_now_effect lm.mem s now addr s').mp h with
   | stays _ => exact ⟨rfl, rfl⟩
   | asks _ _ _ _ _ run => exact apply6_now_rs run
 
-theorem resolve6_now_solicit {s s' : ArrayLink} {now : U64} {addr : U128}
-    (h : discovery.Link.resolve6 Mem s now addr = ok s') :
+theorem resolve6_now_solicit {s s' : lm.State} {now : U64} {addr : U128}
+    (h : discovery.Link.resolve6 lm.mem s now addr = ok s') :
     s'.now = s.now ∧ (SolicitAtInv s → SolicitAtInv s') := by
   unfold discovery.Link.resolve6 at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
@@ -113,8 +115,8 @@ theorem resolve6_now_solicit {s s' : ArrayLink} {now : U64} {addr : U128}
     have h2 := resolve6_now_now_rs h
     exact ⟨h2.1.trans h1.1, fun hsol => solicitAtInv_of_rsFields h2.2 (h1.2 hsol)⟩
 
-theorem prune_owed_now_solicit {s s' : ArrayLink} {now : U64}
-    (h : discovery.Link.prune_owed Mem s now = ok s') :
+theorem prune_owed_now_solicit {s s' : lm.State} {now : U64}
+    (h : discovery.Link.prune_owed lm.mem s now = ok s') :
     s'.now = s.now ∧ (SolicitAtInv s → SolicitAtInv s') := by
   rw [LinkEffect.prune_owed_eq] at h
   obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
@@ -125,8 +127,8 @@ theorem prune_owed_now_solicit {s s' : ArrayLink} {now : U64}
   have h2 := expire_anycast_owed_now_rs h
   exact ⟨h2.1.trans h1.1, fun hsol => solicitAtInv_of_rsFields h2.2 (h1.2 hsol)⟩
 
-theorem confirm6_rs_eq {s s' : ArrayLink} {now : U64} {cf : fictionet_interface_packets.Confirm}
-    (h : discovery.Link.confirm6 Mem s now cf = ok s') : rsFields s'.nd = rsFields s.nd := by
+theorem confirm6_rs_eq {s s' : lm.State} {now : U64} {cf : fictionet_interface_packets.Confirm}
+    (h : discovery.Link.confirm6 lm.mem s now cf = ok s') : rsFields s'.nd = rsFields s.nd := by
   unfold discovery.Link.confirm6 at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   split at h
@@ -135,8 +137,8 @@ theorem confirm6_rs_eq {s s' : ArrayLink} {now : U64} {cf : fictionet_interface_
     obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
     exact (apply6_now_rs h).2
 
-private theorem sending6_rs_eq {s s' : ArrayLink} {now : U64} {addr dst : U128}
-    (h : discovery.Link.sending6 Mem s now addr dst = ok s') : rsFields s'.nd = rsFields s.nd := by
+private theorem sending6_rs_eq {s s' : lm.State} {now : U64} {addr dst : U128}
+    (h : discovery.Link.sending6 lm.mem s now addr dst = ok s') : rsFields s'.nd = rsFields s.nd := by
   unfold discovery.Link.sending6 at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   split at h
@@ -170,8 +172,8 @@ private theorem sending6_rs_eq {s s' : ArrayLink} {now : U64} {addr dst : U128}
         exact (apply6_now_rs h).2.trans (h2.trans h1)
       · rw [ok.injEq] at h; rw [← h]; exact h2.trans h1
 
-theorem wrapping6_rs_eq {s s' : ArrayLink} {now : U64} {hop : U128} {out : Slice U8}
-    (h : Link.wrapping6 Mem s now hop out = ok s') : rsFields s'.nd = rsFields s.nd := by
+theorem wrapping6_rs_eq {s s' : lm.State} {now : U64} {hop : U128} {out : Slice U8}
+    (h : Link.wrapping6 lm.mem s now hop out = ok s') : rsFields s'.nd = rsFields s.nd := by
   unfold Link.wrapping6 at h
   obtain ⟨s1, hadv, h⟩ := bind_ok_elim h
   rw [advance_spec, ok.injEq] at hadv
@@ -179,12 +181,12 @@ theorem wrapping6_rs_eq {s s' : ArrayLink} {now : U64} {hop : U128} {out : Slice
   have h2 := sending6_rs_eq h
   rw [← hadv] at h2; exact h2
 
-theorem request_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
+theorem request_preserves_solicitAtInv {s s' : lm.State} {now : U64}
     {rq : fictionet_interface_packets.AddressRequest}
-    (h : discovery.Link.request Mem s now rq = ok s') (hsol : SolicitAtInv s) :
+    (h : discovery.Link.request lm.mem s now rq = ok s') (hsol : SolicitAtInv s) :
     SolicitAtInv s' := by
-  have hwo : ∀ (st st' : ArrayLink) (addr : U128),
-      discovery.Link.withdraw_own Mem st addr = ok st' → rsFields st'.nd = rsFields st.nd := by
+  have hwo : ∀ (st st' : lm.State) (addr : U128),
+      discovery.Link.withdraw_own lm.mem st addr = ok st' → rsFields st'.nd = rsFields st.nd := by
     intro st st' addr hwo
     unfold discovery.Link.withdraw_own at hwo
     obtain ⟨_, -, hwo⟩ := bind_ok_elim hwo
@@ -197,8 +199,8 @@ theorem request_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
       obtain ⟨_, -, hwo⟩ := bind_ok_elim hwo
       obtain ⟨_, -, hwo⟩ := bind_ok_elim hwo
       rw [ok.injEq] at hwo; rw [← hwo]; rfl
-  have hno : ∀ (st st' : ArrayLink) (own : nd.Own) (addr : U128) (anyc : Bool),
-      discovery.Link.new_own Mem st now addr anyc = ok (own, st') → rsFields st'.nd = rsFields st.nd := by
+  have hno : ∀ (st st' : lm.State) (own : nd.Own) (addr : U128) (anyc : Bool),
+      discovery.Link.new_own lm.mem st now addr anyc = ok (own, st') → rsFields st'.nd = rsFields st.nd := by
     intro st st' own addr anyc hno
     unfold discovery.Link.new_own at hno
     obtain ⟨_, _, hm, hno⟩ := bind_pair_ok_elim hno

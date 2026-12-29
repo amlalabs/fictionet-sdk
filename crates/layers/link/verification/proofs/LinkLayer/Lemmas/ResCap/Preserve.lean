@@ -1,5 +1,6 @@
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Effect.ArpFrame
+import LinkLayer.Effect.ArpKept
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.Arp
 import LinkLayer.Effect.Resolve4
@@ -30,6 +31,8 @@ set_option autoImplicit false
 
 namespace LinkLayerResCap
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- An entry `ra_learn` leaves INCOMPLETE was INCOMPLETE before. -/
 private theorem ra_learn_incomplete {slla : Option (Std.Array U8 6#usize)} {bef aft : Option nd.Entry}
     (haft : nd.ra_learn slla bef = ok aft) :
@@ -50,38 +53,38 @@ private theorem ra_learn_incomplete {slla : Option (Std.Array U8 6#usize)} {bef 
       · rw [ok.injEq] at haft; rw [← haft] at heq; cases heq; cases hinc
 
 /-- The Reachable Time step of a Router Advertisement keeps the cache. -/
-private theorem raReachable_cache {n n1 : ArrayNd} {hop : U8} {reachable : U64}
-    (h : LinkEffect.RaReachable Mem n hop reachable n1) : n1.cache = n.cache := by
+private theorem raReachable_cache {n n1 : lm.NdState} {hop : U8} {reachable : U64}
+    (h : LinkEffect.RaReachable lm.mem n hop reachable n1) : n1.cache = n.cache := by
   cases h with
-  | draw _ sample => rw [LinkEffect.Nd.sample_reachable_keeps Mem sample]
+  | draw _ sample => rw [LinkEffect.Nd.sample_reachable_keeps lm.mem sample]
   | keep _ => rfl
 
 /-- The parameters report of a Router Advertisement keeps the invariant. -/
-private theorem raReport_resCapInv {before after out : ArrayLink} {told : U128}
-    (h : LinkEffect.RaReport Mem before told after out) (hr : ResCapInv after) :
+private theorem raReport_resCapInv {before after out : lm.State} {told : U128}
+    (h : LinkEffect.RaReport lm.mem before told after out) (hr : ResCapInv after) :
     ResCapInv out := by
   cases h with
   | report _ owe => exact owe_parameters_preserves_resCapInv owe hr
   | quiet _ => exact hr
 
 /-- The router solicitations' step keeps the invariant. -/
-private theorem raSolicited_resCapInv {s : ArrayLink} (lifetime : U16) (now : U64)
+private theorem raSolicited_resCapInv {s : lm.State} (lifetime : U16) (now : U64)
     (hr : ResCapInv s) : ResCapInv (LinkEffect.raSolicited lifetime now s) := by
   unfold LinkEffect.raSolicited
   split_ifs <;> exact resCapInv_frame hr rfl rfl (le_refl _)
 
 /-- The deadlines step of a Router Advertisement keeps the invariant. -/
-private theorem raDeadlines_resCapInv {s s' : ArrayLink} {timing : Bool} (hr : ResCapInv s)
-    (h : LinkEffect.RaDeadlines Mem s timing s') : ResCapInv s' := by
+private theorem raDeadlines_resCapInv {s s' : lm.State} {timing : Bool} (hr : ResCapInv s)
+    (h : LinkEffect.RaDeadlines lm.mem s timing s') : ResCapInv s' := by
   cases h with
   | refresh _ refresh _ => exact resCapInv_frame (refresh_deadlines_resCapInv refresh hr) rfl rfl (le_refl _)
   | keep _ => exact hr
 
-private theorem router_advertised_preserves_resCapInv {s s' : ArrayLink} {now : U64}
+private theorem router_advertised_preserves_resCapInv {s s' : lm.State} {now : U64}
     {env : ndwire.Envelope} {rd : ndwire.Read}
-    (hr : ResCapInv s) (h : discovery.Link.router_advertised Mem s now env rd = ok s') :
+    (hr : ResCapInv s) (h : discovery.Link.router_advertised lm.mem s now env rd = ok s') :
     ResCapInv s' := by
-  cases (LinkEffect.router_advertised_effect Mem s now env rd s').mp h with
+  cases (LinkEffect.router_advertised_effect lm.mem s now env rd s').mp h with
   | other _ => exact hr
   | advertised steps =>
     have hra := ra_learn_incomplete steps.learn
@@ -94,9 +97,9 @@ private theorem router_advertised_preserves_resCapInv {s s' : ArrayLink} {now : 
     have hr3 := raReport_resCapInv steps.report hr2
     exact raDeadlines_resCapInv (raSolicited_resCapInv _ _ hr3) steps.deadlines
 
-private theorem redirected_preserves_resCapInv {s s' : ArrayLink} {now : U64}
+private theorem redirected_preserves_resCapInv {s s' : lm.State} {now : U64}
     {target dst : U128} {tlla : Option (Std.Array U8 6#usize)}
-    (hr : ResCapInv s) (h : discovery.Link.redirected Mem s now target dst tlla = ok s') :
+    (hr : ResCapInv s) (h : discovery.Link.redirected lm.mem s now target dst tlla = ok s') :
     ResCapInv s' := by
   unfold discovery.Link.redirected at h
   rw [LinkLayerState.host_does] at h
@@ -134,9 +137,9 @@ private theorem redirected_preserves_resCapInv {s s' : ArrayLink} {now : U64}
   rw [ok.injEq] at h; subst h
   exact resCapInv_frame hr1 rfl (set_dest_cache hsd) (le_refl _)
 
-private theorem discovery_preserves_resCapInv {s s' : ArrayLink} {now : U64}
+private theorem discovery_preserves_resCapInv {s s' : lm.State} {now : U64}
     {src : Std.Array U8 6#usize} {p : Slice U8} {b : Bool}
-    (hr : ResCapInv s) (h : discovery.Link.discovery Mem s now src p = ok (b, s')) :
+    (hr : ResCapInv s) (h : discovery.Link.discovery lm.mem s now src p = ok (b, s')) :
     ResCapInv s' := by
   unfold discovery.Link.discovery at h
   obtain ⟨bdis, -, h⟩ := result_bind_eq_ok h
@@ -172,7 +175,7 @@ private theorem discovery_preserves_resCapInv {s s' : ArrayLink} {now : U64}
           have hr2 : ResCapInv s2 := by
             split_ifs at hs2
             · have he := expire_anycast_owed_fields hs2
-              exact resCapInv_frame hr1 he.1 (congrArg nd.Nd.cache he.2.1) (by rw [he.2.2.1]) he.2.2.2
+              exact resCapInv_frame hr1 he.1 (congrArg nd.Nd.cache he.2.1) (by rw [he.2.2.1]) he.2.2.2.1 (by rw [he.2.2.2.2])
             · rw [ok.injEq] at hs2; subst hs2; exact hr1
           cases hhdr : rd.header with
           | RouterSolicitation => rw [hhdr, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hr2
@@ -197,52 +200,51 @@ private theorem discovery_preserves_resCapInv {s s' : ArrayLink} {now : U64}
             rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
             exact redirected_preserves_resCapInv hr2 hs3
 
-private theorem forgotten_preserves_resCapInv {s s₁ : ArrayLink} {address : U32} (hr : ResCapInv s)
+private theorem forgotten_preserves_resCapInv {s s₁ : lm.State} {address : U32} (hr : ResCapInv s)
     (forgotten : FailureForgotten s address s₁) : ResCapInv s₁ := by
   have same : pendingArpCount s₁ = pendingArpCount s := by
     unfold pendingArpCount
     rw [forgotten.rows, List.countP_map]
     rfl
-  unfold ResCapInv ResolutionCapacity at hr ⊢
-  rw [same, forgotten.rest]
-  exact hr
+  obtain ⟨cap, nodup, room⟩ := hr
+  refine ⟨?_, by rw [forgotten.rest]; exact nodup, room.same ?_ (by rw [forgotten.rest])⟩
+  · unfold ResolutionCapacity at cap ⊢
+    rw [same, forgotten.rest]
+    exact cap
+  · exact tablePlaces_eq.mpr ⟨by rw [forgotten.rows, List.length_map], by rw [forgotten.rest], by rw [forgotten.rest]⟩
 
-private theorem learn_preserves_resCapInv {s s' : ArrayLink} {addr : U32}
+private theorem learn_preserves_resCapInv {s s' : lm.State} {addr : U32}
     {link : Std.Array U8 6#usize} {now : U64} {ins : Insert} {ann : Announced} {b : Bool}
-    (hr : ResCapInv s) (h : Link.learn Mem s addr link now ins ann = ok (b, s')) :
+    (hr : ResCapInv s) (h : Link.learn lm.mem s addr link now ins ann = ok (b, s')) :
     ResCapInv s' := by
-  cases (LinkEffect.learn_effect Mem s addr link now ins ann b s').mp h with
+  cases (LinkEffect.learn_effect lm.mem s addr link now ins ann b s').mp h with
   | group _ => exact hr
-  | @merged count at_ rows back n put s2 group len place held asMut write _ rem =>
-    rw [mem_nb_mut, array_as_mut_eq] at asMut
+  | @merged _ at_ _ _ _ _ n put _ _ _ _ _ _ _ _ asMut write rem =>
+    rw [mem_nb_mut] at asMut
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)
-    obtain ⟨_, hread, hback⟩ := slice_index_mut_ok_bounds s.neighbours at_ n put write
-    have hrem := ((LinkEffect.remember_neighbour_effect Mem _ _ _).mp rem).frame
+    obtain ⟨_, hread, hback⟩ := nb_index_mut_bounds s.neighbours at_ n put write
+    have hrem := ((LinkEffect.remember_neighbour_effect lm.mem _ _ _).mp rem).frame
     rw [hrem]
-    exact ⟨hr.1.replace_arp hread (hback _) rfl (Nat.le_of_eq rfl), hr.2⟩
-  | @locked count at_ rows back n put group len place held asMut write _ =>
-    rw [mem_nb_mut, array_as_mut_eq] at asMut
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)
-    obtain ⟨_, hread, hback⟩ := slice_index_mut_ok_bounds s.neighbours at_ n put write
-    obtain ⟨cap, nodup⟩ := hr
-    exact ⟨cap.replace_arp hread (hback _) rfl (Nat.le_of_eq rfl), nodup⟩
-  | refused _ _ _ _ _ => exact hr
+    exact ⟨hr.1.replace_arp hread (hback _) rfl (Nat.le_of_eq rfl), hr.2.1,
+      hr.2.2.same (tablePlaces_eq.mpr ⟨by rw [hback, List.length_set], rfl, rfl⟩)⟩
+  | refused _ _ _ _ _ | locked _ _ _ _ _ _ _ => exact hr
   | full _ _ _ _ _ forget _ _ => exact forgotten_preserves_resCapInv hr (.of_run forget)
   | @added count at_ at1 used1 before rows back n put s₁ s2 group len place held add forget kept taken room
       nextUsed asMut write rem =>
-    rw [mem_nb_mut, array_as_mut_eq] at asMut
+    rw [mem_nb_mut] at asMut
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)
-    obtain ⟨_, here, hset⟩ := slice_index_mut_ok_bounds s₁.neighbours at1 n put write
-    have hrem := ((LinkEffect.remember_neighbour_effect Mem _ _ _).mp rem).frame
+    obtain ⟨_, here, hset⟩ := nb_index_mut_bounds s₁.neighbours at1 n put write
+    have hrem := ((LinkEffect.remember_neighbour_effect lm.mem _ _ _).mp rem).frame
     rw [hrem]
-    obtain ⟨cap, nodup⟩ := forgotten_preserves_resCapInv hr (.of_run forget)
+    obtain ⟨cap, nodup, places⟩ := forgotten_preserves_resCapInv hr (.of_run forget)
     exact ⟨cap.replace_arp here (hset _) rfl
-      (by simp [isPendingArp, LinkEffect.learnedRow]), nodup⟩
+      (by simp [isPendingArp, LinkEffect.learnedRow]), nodup,
+      places.same (tablePlaces_eq.mpr ⟨by rw [hset, List.length_set], rfl, rfl⟩)⟩
 
-theorem arp_preserves_resCapInv {s s' : ArrayLink} {now : U64} {p : Slice U8}
-    (hr : ResCapInv s) (h : Link.arp Mem s now p = ok s') :
+theorem arp_preserves_resCapInv {s s' : lm.State} {now : U64} {p : Slice U8}
+    (hr : ResCapInv s) (h : Link.arp lm.mem s now p = ok s') :
     ResCapInv s' := by
-  cases (LinkEffect.arp_effect Mem s now p s').mp h with
+  cases (LinkEffect.arp_effect lm.mem s now p s').mp h with
   | undecoded _ => exact hr
   | refused _ _ _ _ => exact hr
   | unaddressed _ _ _ _ _ => exact hr
@@ -259,11 +261,11 @@ theorem arp_preserves_resCapInv {s s' : ArrayLink} {now : U64} {p : Slice U8}
     cases answer with
     | request _ owe =>
       have ho := owe_fields owe
-      exact resCapInv_frame hr2 ho.1 (congrArg nd.Nd.cache ho.2.1) (by rw [ho.2.2.1]) ho.2.2.2
+      exact resCapInv_frame hr2 ho.1 (congrArg nd.Nd.cache ho.2.1) (by rw [ho.2.2.1]) ho.2.2.2.1 (by rw [ho.2.2.2.2])
     | other _ _ => exact hr2
 
-theorem arp_frame_preserves_resCapInv {s s' : ArrayLink} {p : Slice U8}
-    (hr : ResCapInv s) (h : Link.arp_frame Mem s p = ok s') :
+theorem arp_frame_preserves_resCapInv {s s' : lm.State} {p : Slice U8}
+    (hr : ResCapInv s) (h : Link.arp_frame lm.mem s p = ok s') :
     ResCapInv s' := by
   exact LinkEffect.arp_frame_preserves hr timers_preserves_resCapInv
     prune_owed_preserves_resCapInv arp_preserves_resCapInv h
@@ -271,11 +273,11 @@ theorem arp_frame_preserves_resCapInv {s s' : ArrayLink} {p : Slice U8}
 /-! ## Section 5: Exported Preservation Theorems (`resolve4`, `resolve6`, `wrap`, `emit`, `unsent`, `arrive`) -/
 
 /-- IPv4 `resolve4` preserves `ResolutionCapacity`. -/
-theorem resolve4_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {addr : U32}
-    (cap : ResolutionCapacity s) (h : Link.resolve4 Mem s now addr = ok s') :
+theorem resolve4_preserves_resolution_capacity {s s' : lm.State} {now : U64} {addr : U32}
+    (cap : ResolutionCapacity s) (room : EnoughPlaces s) (h : Link.resolve4 lm.mem s now addr = ok s') :
     ResolutionCapacity s' := by
-  have hwidth : s.owed_up_len.val ≤ 32 := by unfold ResolutionCapacity at cap; omega
-  cases (LinkEffect.resolve4_effect Mem s now addr s').mp h with
+  have hwidth : s.owed_up_len.val ≤ s.owed_up.val.length := by unfold ResolutionCapacity at cap; omega
+  cases (LinkEffect.resolve4_effect lm.mem s now addr s').mp h with
   | group _ => exact cap
   | failed _ _ => exact cap
   | unaddressed _ _ _ => exact cap
@@ -283,6 +285,7 @@ theorem resolve4_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {a
   | full _ _ _ _ _ _ _ _ _ ask =>
     obtain ⟨keptNeighbours, keptNd, keptOwed⟩ := ask_at_fields ask
     exact cap.frame keptNeighbours (congrArg nd.Nd.cache keptNd) (by rw [keptOwed])
+      (tablePlaces_eq.mp (ask_at_step_kept ask).places).2.2
   | @taken count at_ p s2 _ _ _ _ _ _ tail =>
     cases tail with
     | noCredit _ _ _ _ => exact cap
@@ -292,11 +295,12 @@ theorem resolve4_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {a
       subst forget
       rw [mem_nb_ref] at asRef
       cases Result.ok_injective asRef
-      rw [mem_nb_mut, array_as_mut_eq] at asMut
+      rw [mem_nb_mut] at asMut
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)
-      obtain ⟨hidx8, hread_b⟩ := slice_index_ok_bounds s.neighbours p before read
-      obtain ⟨_, _, hback⟩ := slice_index_mut_ok_bounds s.neighbours p n put write
+      obtain ⟨hidx8, hread_b⟩ := nb_index_bounds s.neighbours p before read
+      obtain ⟨_, _, hback⟩ := nb_index_mut_bounds s.neighbours p n put write
       obtain ⟨keptNeighbours, keptNd, keptOwed⟩ := ask_at_fields ask
+      have keptUps := (tablePlaces_eq.mp (ask_at_step_kept ask).places).2.2
       generalize hp : LinkEffect.pendingAt at_ count before = pend at credit keptNeighbours
       cases credit with
       | pending =>
@@ -308,7 +312,7 @@ theorem resolve4_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {a
             cases hk : before.kept <;> simp_all
         have hcap1 : ResolutionCapacity { LinkEffect.forgottenHintLink
             { s with neighbours_used := LinkEffect.grownUsed s.neighbours_used used1 } p with
-            neighbours := (arrayMutBack s.neighbours
+            neighbours := (s.neighbours.back
               (put (LinkEffect.lookupRow at_ count true addr n))) } :=
           cap.replace_arp hread_b (hback _) (by simp [LinkEffect.forgottenHintLink])
             (by
@@ -316,12 +320,12 @@ theorem resolve4_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {a
               rw [ite_eq_left waited]
               dsimp only [LinkEffect.forgottenHintLink]
               split <;> omega)
-        exact hcap1.frame keptNeighbours (congrArg nd.Nd.cache keptNd) (by rw [keptOwed])
+        exact hcap1.frame keptNeighbours (congrArg nd.Nd.cache keptNd) (by rw [keptOwed]) keptUps
       | credit granted =>
-        apply ResolutionCapacity.admitted hwidth granted keptOwed
+        refine .admitted hwidth room granted keptOwed ?_ keptUps
         unfold pendingArpCount pendingNdCount
         rw [keptNeighbours, congrArg nd.Nd.cache keptNd]
-        change (arrayMutBack s.neighbours (put (LinkEffect.lookupRow at_ count false addr n))).val.countP
+        change (s.neighbours.back (put (LinkEffect.lookupRow at_ count false addr n))).val.countP
             isPendingArp + s.nd.cache.val.countP isPendingNd ≤
           s.neighbours.val.countP isPendingArp + s.nd.cache.val.countP isPendingNd + 1
         rw [hback]
@@ -331,20 +335,20 @@ theorem resolve4_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {a
 
 /-- IPv6 `resolve6` preserves `ResolutionCapacity`. -/
 theorem resolve6_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
-    {s s' : ArrayLink} {q : _root_.Link.Calls.State} {now : U64} {addr : U128}
+    {s s' : lm.State} {q : _root_.Link.Calls.State} {now : U64} {addr : U128}
     (inv : StateInv c s q) (cap : ResolutionCapacity s)
-    (h : discovery.Link.resolve6 Mem s now addr = ok s') :
+    (h : discovery.Link.resolve6 lm.mem s now addr = ok s') :
     ResolutionCapacity s' :=
-  (resolve6_preserves_resCapInv ⟨cap, inv.cache_nodup, inv.upward_notices_le⟩ h).1
+  (resolve6_preserves_resCapInv ⟨cap, inv.cache_nodup, inv.notice_places.room⟩ h).1
 
 /-- `Link.wrap` (IPv4 & IPv6) preserves `ResolutionCapacity`. -/
 theorem wrap_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
-    {s s' : ArrayLink} {q : _root_.Link.Calls.State} {now : U64}
+    {s s' : lm.State} {q : _root_.Link.Calls.State} {now : U64}
     {rq : fictionet_interface_packets.Frame U32} {out out' : Slice U8}
     (inv : StateInv c s q) (cap : ResolutionCapacity s)
-    (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem s now rq out = ok (s', out')) :
+    (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap lm.mem s now rq out = ok (s', out')) :
     ResolutionCapacity s' := by
-  have hr : ResCapInv s := ⟨cap, inv.cache_nodup, inv.upward_notices_le⟩
+  have hr : ResCapInv s := ⟨cap, inv.cache_nodup, inv.notice_places.room⟩
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap at h
   obtain ⟨⟨m, b⟩, hmb, h⟩ := result_bind_eq_ok h
   simp only [uncurry_apply_pair] at h
@@ -359,14 +363,14 @@ theorem wrap_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
       split_ifs at hdfs
       · obtain ⟨sr, hrem, hdfs⟩ := result_bind_eq_ok hdfs
         rw [ok.injEq, Prod.mk.injEq] at hdfs
-        have hf := ((LinkEffect.remember_neighbour_effect Mem _ _ _).mp hrem).frame
+        have hf := ((LinkEffect.remember_neighbour_effect lm.mem _ _ _).mp hrem).frame
         rw [← hdfs.2, hf]
       · rw [ok.injEq, Prod.mk.injEq] at hdfs
         rw [← hdfs.2]
     have cap_d : ResolutionCapacity sd := by
       rw [hsd]; exact cap.frame rfl rfl (le_refl _)
     have hr_d : ResCapInv sd := by
-      rw [hsd]; exact hr
+      rw [hsd]; exact ⟨cap.frame rfl rfl (le_refl _), hr.2.1, hr.2.2.same rfl⟩
     cases od with
     | none => rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact cap_d
     | some _ =>
@@ -414,10 +418,9 @@ theorem wrap_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
             rw [cache_len_eq, Std.bind_ok] at hw6
             split_ifs at hw6
             · rw [ok.injEq] at hw6; subst hw6; exact hra.1
-            · simp only [array_as_ref_eq, Std.bind_ok] at hw6
+            · simp only [link_places, Std.bind_ok] at hw6
               obtain ⟨n, hn, hw6⟩ := result_bind_eq_ok hw6
-              obtain ⟨hpl8, hread_n⟩ := slice_index_ok_bounds sa.nd.cache pl n hn
-              rw [cache_len_8] at hpl8
+              obtain ⟨hpl8, hread_n⟩ := cache_index_bounds sa.nd.cache pl n hn
               obtain ⟨⟨r0, b2⟩, hr0, hw6⟩ := result_bind_eq_ok hw6
               simp only [uncurry_apply_pair] at hw6
               obtain ⟨⟨s0, b3⟩, -, hw6⟩ := result_bind_eq_ok hw6
@@ -459,14 +462,14 @@ theorem wrap_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
                   (Or.inl fun _ heq hinc => by cases heq; cases hinc) hw6).1.1
 
 /-- `Link.emit` preserves `ResolutionCapacity`. -/
-theorem emit_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {out out' : Slice U8}
+theorem emit_preserves_resolution_capacity {s s' : lm.State} {now : U64} {out out' : Slice U8}
     (cap : ResolutionCapacity s)
-    (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem s now out = ok (s', out')) :
+    (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit lm.mem s now out = ok (s', out')) :
     ResolutionCapacity s' := by
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at h
   rw [advance_spec, Std.bind_ok] at h
   generalize hnow1 : (if callNow now > s.now then callNow now else s.now) = now1 at h
-  let s1 : ArrayLink := { s with now := now1 }
+  let s1 : lm.State := { s with now := now1 }
   have cap1 : ResolutionCapacity s1 := cap.frame rfl rfl (le_refl _)
   by_cases hrdy : s1.owed_len = 0#usize
   · rw [ite_eq_left hrdy] at h
@@ -494,10 +497,10 @@ theorem emit_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {out o
           obtain ⟨⟨_, _⟩, -, hens⟩ := result_bind_eq_ok hens; simp only [uncurry_apply_pair] at hens
           obtain ⟨_, -, hens⟩ := result_bind_eq_ok hens
           obtain ⟨⟨_, _⟩, -, hens⟩ := result_bind_eq_ok hens; simp only [uncurry_apply_pair] at hens
-          simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at hens
+          simp only [link_places, Std.bind_ok, uncurry_apply_pair] at hens
           obtain ⟨⟨entry, back⟩, him, hens⟩ := result_bind_eq_ok hens
           simp only [uncurry_apply_pair] at hens
-          obtain ⟨_, hread, hback⟩ := slice_index_mut_ok_bounds s1.nd.cache ns entry back him
+          obtain ⟨_, hread, hback⟩ := cache_index_mut_bounds s1.nd.cache ns entry back him
           obtain ⟨_, -, hens⟩ := result_bind_eq_ok hens
           obtain ⟨_, -, hens⟩ := result_bind_eq_ok hens
           simp only [ok.injEq, Prod.mk.injEq] at hens; rw [← hens.1]
@@ -524,28 +527,29 @@ theorem emit_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {out o
     | true => simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact cap2
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨at_, count, wants, len, same, other⟩ := LinkEffect.write_request_effect Mem h
+      obtain ⟨at_, count, wants, len, same, other⟩ := LinkEffect.write_request_effect lm.mem h
       rw [neighbours_len_eq] at len
       cases Result.ok_injective len
-      by_cases none_ : at_ = 8#usize
+      by_cases none_ : at_ = s2.neighbours.to_slice.len
       · rw [same none_]; exact cap2
       · have written := other none_
         have keeps := written.keeps
         obtain ⟨_, _, asMut, n1, put, _, index, rows⟩ := written.rows
-        rw [mem_nb_mut, array_as_mut_eq] at asMut
+        rw [mem_nb_mut] at asMut
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)
-        obtain ⟨inside, read, back⟩ := slice_index_mut_ok_bounds s2.neighbours at_ n1 put index
+        obtain ⟨inside, read, back⟩ := nb_index_mut_bounds s2.neighbours at_ n1 put index
         obtain ⟨found, wanted⟩ := wanted_spec s2 s2.now
         cases Result.ok_injective (wants.symm.trans wanted.run)
-        obtain ⟨_, n, at_n, pending, _⟩ := wanted.found (by rwa [nb_len_8] at inside)
+        obtain ⟨_, n, at_n, pending, _⟩ := wanted.found inside
         obtain rfl := Option.some.inj (read.symm.trans at_n)
-        refine cap2.replace_arp read (by rw [rows]; exact back _) (congrArg nd.Nd.cache keeps.nd) ?_
+        refine cap2.replace_arp read (by rw [rows]; exact back _) (congrArg nd.Nd.cache keeps.nd) ?_ (by rw [keeps.owed_up])
         rw [keeps.owed_up_len]
         simp [isPendingArp, pending]
   · rw [ite_eq_right hrdy] at h
     obtain ⟨⟨ow, s2⟩, hpop, h⟩ := result_bind_eq_ok h
     have hp := pop_owed_fields hpop
     have cap2 : ResolutionCapacity s2 := cap1.frame hp.1 (congrArg nd.Nd.cache hp.2.1) (by rw [hp.2.2.1])
+      (by rw [(LinkEffect.pop_owed_keeps_parts lm.mem hpop).owed_up])
     cases ow with
     | Arp _ =>
       dsimp only at h
@@ -560,14 +564,14 @@ theorem emit_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {out o
 
 /-- `Link.unsent` preserves `ResolutionCapacity`. -/
 theorem unsent_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
-    {s s' : ArrayLink} {q : _root_.Link.Calls.State} {now : U64}
+    {s s' : lm.State} {q : _root_.Link.Calls.State} {now : U64}
     {f : fictionet_interface_datagrams.SendRefusal}
     (inv : StateInv c s q) (cap : ResolutionCapacity s)
-    (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s now f = ok s') :
+    (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent lm.mem s now f = ok s') :
     ResolutionCapacity s' := by
-  have hdrop : ∀ (x : ArrayLink) (qx : _root_.Link.Calls.State),
+  have hdrop : ∀ (x : lm.State) (qx : _root_.Link.Calls.State),
       StateInv c x qx → ResolutionCapacity x →
-      Link.drop_unsent Mem x x.now = ok s' → ResolutionCapacity s' := by
+      Link.drop_unsent lm.mem x x.now = ok s' → ResolutionCapacity s' := by
     intro x qx invx capx hd
     unfold Link.drop_unsent at hd
     by_cases hrdy : x.owed_len = 0#usize
@@ -617,7 +621,7 @@ theorem unsent_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent at h
   rw [advance_spec, Std.bind_ok] at h
   generalize hnow1 : (if callNow now > s.now then callNow now else s.now) = now1 at h
-  let s1 : ArrayLink := { s with now := now1 }
+  let s1 : lm.State := { s with now := now1 }
   have hle : s.now.val ≤ now1.val := by
     rw [← hnow1]; split_ifs with hlt
     · exact Nat.le_of_lt hlt
@@ -641,16 +645,16 @@ theorem unsent_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
 
 /-- `Link.arrive` preserves `ResolutionCapacity`. -/
 theorem arrive_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
-    {s s' : ArrayLink} {q : _root_.Link.Calls.State} {now : U64}
+    {s s' : lm.State} {q : _root_.Link.Calls.State} {now : U64}
     {below : fictionet_interface_frames.Wire (Slice U8)} {a}
     (inv : StateInv c s q) (cap : ResolutionCapacity s)
     (h : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-      Mem s now below = ok (a, s')) :
+      lm.mem s now below = ok (a, s')) :
     ResolutionCapacity s' := by
-  have hr : ResCapInv s := ⟨cap, inv.cache_nodup, inv.upward_notices_le⟩
-  have clientPreserves {s1 : ArrayLink} {source : Std.Array U8 6#usize} {kind : U16}
+  have hr : ResCapInv s := ⟨cap, inv.cache_nodup, inv.notice_places.room⟩
+  have clientPreserves {s1 : lm.State} {source : Std.Array U8 6#usize} {kind : U16}
       {cast : fictionet_interface_packets.LinkCast} {bytes : Slice U8}
-      (hr1 : ResCapInv s1) (hcli : Link.client Mem s1 source kind cast bytes = ok (a, s')) :
+      (hr1 : ResCapInv s1) (hcli : Link.client lm.mem s1 source kind cast bytes = ok (a, s')) :
       ResolutionCapacity s' := by
     unfold Link.client at hcli
     obtain ⟨b_own, -, hcli⟩ := result_bind_eq_ok hcli
@@ -681,7 +685,7 @@ theorem arrive_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
             simp only [uncurry_apply_pair] at hcli
             split_ifs at hcli <;> (rw [ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]; exact (discovery_preserves_resCapInv hr1 hd).1)
         · rw [ite_eq_right hv6, ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]; exact hr1.1
-  cases (LinkEffect.arrive_effect Mem s now below (a, s')).mp h with
+  cases (LinkEffect.arrive_effect lm.mem s now below (a, s')).mp h with
   | overLimitIp => exact cap.frame rfl rfl (le_refl _)
   | ip => exact cap.frame rfl rfl (le_refl _)
   | @overLimitEth now1 _ htime _ hadv _ =>

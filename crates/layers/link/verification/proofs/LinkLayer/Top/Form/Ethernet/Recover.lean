@@ -21,9 +21,11 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- `linkConfigRfc c₀` clock at `(l, now)` matches `max s.now (min now (U64.max - 1))`. -/
 theorem linkConfig_clock_eq_max {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {cs : LinkConfigState}
+    {s : lm.State} {l : List LinkConfigEv} {cs : LinkConfigState}
     (hrun : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
     (inv : StateInv (effectiveConfig c₀ cs) s cs.state) (now : U64) :
     (linkConfigRfc c₀).clock l now = max s.now.val (min now.val (U64.max - 1)) := by
@@ -32,7 +34,7 @@ theorem linkConfig_clock_eq_max {c₀ : _root_.Link.Calls.Config}
 
 /-- A `linkConfigRfc c₀` state with any dropped owed NA cannot recover at any `t ≥ s.now`. -/
 theorem linkConfig_dropped_not_recoverable {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {cs : LinkConfigState}
+    {s : lm.State} {l : List LinkConfigEv} {cs : LinkConfigState}
     (inv : StateInv (effectiveConfig c₀ cs) s cs.state)
     (hrun : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
     {dropped live : List _root_.Link.Calls.Solicited}
@@ -58,7 +60,7 @@ theorem linkConfig_dropped_not_recoverable {c₀ : _root_.Link.Calls.Config}
 
 /-- Link's own events finish any clean `StateInv` state at `clock ≤ t`. -/
 theorem linkConfig_not_overdue_finishes {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {cs : LinkConfigState} {t : Nat}
+    {s : lm.State} {cs : LinkConfigState} {t : Nat}
     (inv : StateInv (effectiveConfig c₀ cs) s cs.state)
     (hnm : cs.state.nd.missedDeadline = false)
     (hnod : ¬ cs.state.nd.Overdue (effectiveConfig c₀ cs) t)
@@ -86,7 +88,7 @@ theorem linkConfig_at_of_normal_time_eq {c₀ : _root_.Link.Calls.Config}
 
 /-- `OnTime` for mapped normal extensions under `linkConfigRfc c₀` from `SettledAt` preservation. -/
 theorem linkConfig_onTime_of_cleanAt {c₀ : _root_.Link.Calls.Config}
-    {s s' : ArrayLink} {l : List LinkConfigEv} {es : List _root_.Link.Calls.Ev}
+    {s s' : lm.State} {l : List LinkConfigEv} {es : List _root_.Link.Calls.Ev}
     {cs : LinkConfigState} {q' : _root_.Link.Calls.State} {t t' : Nat}
     (hrun : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
     (hrun_es : Machines.Rfc.Runs (fun x => x = cs.state)
@@ -121,7 +123,7 @@ theorem linkConfig_onTime_of_cleanAt {c₀ : _root_.Link.Calls.Config}
 
 /-- Result bundle returned by `finish_linkConfigRel`. -/
 structure FinishLinkConfigPost (c₀ : _root_.Link.Calls.Config)
-    (s s' : ArrayLink) (l : List LinkConfigEv) (cs : LinkConfigState)
+    (s s' : lm.State) (l : List LinkConfigEv) (cs : LinkConfigState)
     (now : U64) (h xs : LinkCrossed) (q' : _root_.Link.Calls.State)
     (es es_all : List _root_.Link.Calls.Ev) (q_fin : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = cs.state)
@@ -152,7 +154,7 @@ def LinkPlacesForHeard (c₀ : _root_.Link.Calls.Config) (l es : List LinkConfig
       cs.state.nd.cache x = none) events
 
 theorem FinishLinkConfigPost.places {c₀ : _root_.Link.Calls.Config}
-    {s s' : ArrayLink} {l : List LinkConfigEv} {cs : LinkConfigState}
+    {s s' : lm.State} {l : List LinkConfigEv} {cs : LinkConfigState}
     {now : U64} {h xs : LinkCrossed} {before after : _root_.Link.Calls.State}
     {own events : List _root_.Link.Calls.Ev}
     (post : FinishLinkConfigPost c₀ s s' l cs now h xs before own events after)
@@ -166,7 +168,7 @@ theorem FinishLinkConfigPost.places {c₀ : _root_.Link.Calls.Config}
 /-- Expiry at the end of the call keeps each remaining pair and each request time
 in the very run used by the returned Link relation. -/
 theorem FinishLinkConfigPost.arp_record {c₀ : _root_.Link.Calls.Config}
-    {s s' : ArrayLink} {l : List LinkConfigEv} {cs : LinkConfigState}
+    {s s' : lm.State} {l : List LinkConfigEv} {cs : LinkConfigState}
     {now : U64} {h xs : LinkCrossed} {before after : _root_.Link.Calls.State}
     {own events : List _root_.Link.Calls.Ev}
     (post : FinishLinkConfigPost c₀ s s' l cs now h xs before own events after)
@@ -182,7 +184,7 @@ theorem FinishLinkConfigPost.arp_record {c₀ : _root_.Link.Calls.Config}
 /-- If the native call keeps the rows and its RFC run only removes pairs, advancing
 the clock and expiring entries keeps the reached ARP record. -/
 theorem FinishLinkConfigPost.arp_record_of_unchanged_rows {c₀ : _root_.Link.Calls.Config}
-    {s s' : ArrayLink} {l : List LinkConfigEv} {cs : LinkConfigState}
+    {s s' : lm.State} {l : List LinkConfigEv} {cs : LinkConfigState}
     {now : U64} {h xs : LinkCrossed} {before after : _root_.Link.Calls.State}
     {own events : List _root_.Link.Calls.Ev}
     (post : FinishLinkConfigPost c₀ s s' l cs now h xs before own events after)
@@ -205,7 +207,7 @@ theorem FinishLinkConfigPost.arp_record_of_unchanged_rows {c₀ : _root_.Link.Ca
 /-- Generic timed-step packager for `LinkConfigRel`: appends `flush_expired_clean`
 to produce `LinkConfigRel`, `At`, and `OnTime` at `linkConfigRfc c₀`. -/
 theorem finish_linkConfigRel {c₀ : _root_.Link.Calls.Config}
-    {s s' : ArrayLink} {l : List LinkConfigEv} {es : List _root_.Link.Calls.Ev}
+    {s s' : lm.State} {l : List LinkConfigEv} {es : List _root_.Link.Calls.Ev}
     {cs : LinkConfigState} {q' : _root_.Link.Calls.State} {now : U64}
     {h xs : LinkCrossed}
     (body : LinkConfigRelBody c₀ s l h cs)
@@ -319,7 +321,7 @@ theorem finish_linkConfigRel {c₀ : _root_.Link.Calls.Config}
 
 /-- The end of a call at `now`: it started at `now1`, did `es`, and leaves `LinkConfigRel`. -/
 theorem finish_linkConfigCall {c₀ : _root_.Link.Calls.Config}
-    {s s' : ArrayLink} {l : List LinkConfigEv} {es es1 : List _root_.Link.Calls.Ev}
+    {s s' : lm.State} {l : List LinkConfigEv} {es es1 : List _root_.Link.Calls.Ev}
     {cs : LinkConfigState} {q1 q' : _root_.Link.Calls.State} {now now1 : U64}
     {h xs : LinkCrossed}
     (body : LinkConfigRelBody c₀ s l h cs)
@@ -362,7 +364,7 @@ theorem finish_linkConfigCall {c₀ : _root_.Link.Calls.Config}
 
 /-- Updating only `s.deferred` preserves `LinkConfigRel` under the same bounds as `TopRel.mark`. -/
 theorem LinkConfigRel.mark {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (hrel : LinkConfigRel c₀ s l h) (d : When)
     (hd : ∀ t : U64, d = .At t → t.val ≤ s.now.val)
     (hl : ∀ t : U64, d = .At t → s.last_deferral = .At t) :
@@ -372,18 +374,18 @@ theorem LinkConfigRel.mark {c₀ : _root_.Link.Calls.Config}
 
 /-- `MeetsRfc.unblocked` for `LinkConfigRel c₀`. -/
 theorem linkConfigRel_unblocked_spec {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (hrel : LinkConfigRel c₀ s l h) :
-    ∃ s', linkLayer.unblocked s = ok s' ∧ LinkConfigRel c₀ s' l h :=
-  ⟨_, LinkEffect.unblocked_eq Mem s,
+    ∃ s', lm.layer.unblocked s = ok s' ∧ LinkConfigRel c₀ s' l h :=
+  ⟨_, LinkEffect.unblocked_eq lm.mem s,
     hrel.mark .Never (fun _ hn => nomatch hn) (fun _ hn => nomatch hn)⟩
 
 /-- Quiescence (`wake = U64.max ∧ Recoverable → Finished`) for `LinkConfigRel c₀`. -/
 theorem linkConfigRel_quiescent_finished {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {cs : LinkConfigState}
+    {s : lm.State} {l : List LinkConfigEv} {cs : LinkConfigState}
     (inv : StateInv (effectiveConfig c₀ cs) s cs.state)
     (hrun : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
-    {w : U64} (hw : linkLayer.wake s = ok w) (hw_max : w.val = U64.max)
+    {w : U64} (hw : lm.layer.wake s = ok w) (hw_max : w.val = U64.max)
     (htable_fresh : ∀ ea ∈ cs.state.arp.table,
       cs.state.arp.clock < ea.2 + (effectiveConfig c₀ cs).station.timeout)
     (hrec : (linkConfigRfc c₀).Recoverable l ((linkConfigRfc c₀).latest l)) :

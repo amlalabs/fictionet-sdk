@@ -10,7 +10,9 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {config : memory.Config} {defers : Prop} {s : ArrayLink}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {config : memory.Config} {defers : Prop} {s : lm.State}
 
 /-- A link keeps the room for directed broadcasts it was made with, and holds no more of them than that. -/
 theorem LinkCalled.places (called : LinkCalled config defers s) :

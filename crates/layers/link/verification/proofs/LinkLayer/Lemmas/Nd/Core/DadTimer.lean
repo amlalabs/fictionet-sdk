@@ -15,7 +15,7 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Lemmas.Nd.Core.DadTimerSpec
 
-/-! # Neighbor Discovery core proofs for `Link<Arrays>`
+/-! # Neighbor Discovery core proofs for a host's link
 
 This file: `silent_step_owedUp_le`, `silent_runs_owedUp_le`, `owed_up_len_le_of_silent_runs`, `clean_owedNa_of_not_overdue`, `activeCount_zero_of_due_max`. -/
 open Aeneas Aeneas.Std Result
@@ -25,6 +25,8 @@ open LinkLayerState LinkLayerArp
 set_option autoImplicit false
 
 namespace LinkLayerNdCore
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
@@ -164,7 +166,7 @@ private theorem silent_runs_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
     exact Nat.le_trans h1 h2
 
 theorem owed_up_len_le_of_silent_runs {c : _root_.Link.Calls.Config} {t : Nat}
-    {s s' : ArrayLink} {q q' : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev}
+    {s s' : lm.State} {q q' : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev}
     (inv : StateInv c s q) (inv' : StateInv c s' q')
     (hruns : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
     (hsil : ∀ e ∈ es, SilentAt c t e) :
@@ -173,7 +175,7 @@ theorem owed_up_len_le_of_silent_runs {c : _root_.Link.Calls.Config} {t : Nat}
   rw [inv.owed_up_eq, inv'.owed_up_eq] at h
   simpa [ringElems] using h
 
-theorem clean_owedNa_of_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem clean_owedNa_of_not_overdue {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (hnm : q.nd.missedDeadline = false) (hno : ¬ q.nd.Overdue c s.now.val) :
     ∃ live, q.nd.owedNa.Perm live ∧
@@ -195,7 +197,7 @@ theorem clean_owedNa_of_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLin
           fun ⟨b, hb, _⟩ => by rw [hnd _ (by omega)] at hb; cases hb⟩)))⟩
   subst hdr; exact ⟨lv, hperm, hrel⟩
 
-theorem activeCount_zero_of_due_max {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem activeCount_zero_of_due_max {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (hdue : s.due = core.num.U64.MAX) :
     activeCount s.nd.cache.val = 0 := by

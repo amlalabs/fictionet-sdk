@@ -17,6 +17,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdRecv
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 theorem filterMap_set_duplicate (l : List nd.Own) (idx : Nat) (o : nd.Own) (dad' : nd.Dad)
     (hget : l[idx]? = some o) (hnodup : (l.map nd.Own.address).Nodup) :
     ((l.set idx { o with dad := dad', state := .Duplicate, deadline := core.num.U64.MAX }).filterMap fun x =>
@@ -71,7 +73,7 @@ theorem filterMap_set_duplicate (l : List nd.Own) (idx : Nat) (o : nd.Own) (dad'
 
 /-- Shared StateInv preservation when `found_duplicate` transitions a tentative
 address `o` at `at'` to `Duplicate` under `Step.nd`. -/
-theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (at' : Usize) (o : nd.Own) (dad' : nd.Dad)
     (hat_lt : at'.val < s.nd.own_len.val)
@@ -82,11 +84,12 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
       owed_up := s'.owed_up, owed_up_len := s'.owed_up_len, due := s'.due })
     (hbound : dueBound s')
     (hown_val : s'.nd.own.val = s.nd.own.val.set at'.val { o with dad := dad', state := .Duplicate, deadline := core.num.U64.MAX })
-    (hup_len' : s'.owed_up_len.val ≤ 32)
-    (hup_ring : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
+    (hup_len' : s'.owed_up_len.val ≤ s'.owed_up.val.length)
+    (hup_ring : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val s'.owed_up.val.length).map readOwedUp =
       _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
-        ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
+        ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val s.owed_up.val.length).map readOwedUp)
         [readOwedUp (OwedUp.Address (.Duplicate o.address false))])
+    (places : tablePlaces s' = tablePlaces s)
     {m : Bool} (hm : _root_.Link.Calls.missedAt c q.nd s.now.val m) :
     let n' : _root_.Link.Calls.NdState :=
       { q.nd with
@@ -247,6 +250,10 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
         case nbTold =>
           rw [hinv_fields.neighbours]
           exact inv.nb_told.of_failures4 (failures4_push _ _ rfl)
+        case noticePlaces =>
+          exact inv.notice_places.same places hinv_fields.upward_notices
+        case owedUpStartLt =>
+          rw [hinv_fields.owed_up_start, (tablePlaces_eq.mp places).2.2]; exact inv.owed_up_start_lt
         case owedUpLenLe =>
           exact hup_len'
         case owedUpEq =>

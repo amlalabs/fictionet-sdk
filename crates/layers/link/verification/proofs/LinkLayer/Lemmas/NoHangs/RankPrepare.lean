@@ -22,10 +22,12 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- **The prefix of `prepare` does not raise the rank.** -/
-theorem settle_rank {c : _root_.Link.Calls.Config} {s s1 s2 s3 : ArrayLink}
+theorem settle_rank {c : _root_.Link.Calls.Config} {s s1 s2 s3 : lm.State}
     {q : _root_.Link.Calls.State} {now : U64}
-    (inv : StateInv c s q) (settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3) :
+    (inv : StateInv c s q) (settle : LinkEffect.PrepareSettle lm.mem s now s1 s2 s3) :
     nhRank s3 ≤ nhRank s ∧ (∃ q3, StateInv c s3 q3) ∧ s3.now = s1.now ∧
       s1.now.val = max s.now.val (min now.val (U64.max - 1)) := by
   have hadv := settle.advance
@@ -57,9 +59,9 @@ theorem settle_rank {c : _root_.Link.Calls.Config} {s s1 s2 s3 : ArrayLink}
   exact ⟨by omega, ⟨q3, inv3⟩, hn3.trans hn2, hn1⟩
 
 /-- **Storing `next_due` puts the ND flag down.** -/
-theorem with_next_due_rank {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem with_next_due_rank {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} {d : U64}
-    (inv : StateInv c s q) (hd : discovery.Link.next_due Mem s = ok d) :
+    (inv : StateInv c s q) (hd : discovery.Link.next_due lm.mem s = ok d) :
     nhRank { s with due := d } ≤ nhRank s ∧ StateInv c { s with due := d } q ∧
       dueFlag { s with due := d } = 0 := by
   obtain ⟨d', hd', hdb, -⟩ := LinkLayerNdCore.next_due_spec s inv.own_len_le
@@ -71,10 +73,10 @@ theorem with_next_due_rank {c : _root_.Link.Calls.Config} {s : ArrayLink}
     inv.with_due hdb, zero⟩
 
 /-- **The ARP step of `prepare` does not raise the rank.** -/
-theorem arp_step_rank {c : _root_.Link.Calls.Config} {t s' : ArrayLink}
+theorem arp_step_rank {c : _root_.Link.Calls.Config} {t s' : lm.State}
     {q : _root_.Link.Calls.State} {now : U64}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    (inv : StateInv c t q) (arp : LinkEffect.PrepareArp Mem now t o s') :
+    (inv : StateInv c t q) (arp : LinkEffect.PrepareArp lm.mem now t o s') :
     nhRank s' ≤ nhRank t ∧ (∃ q', StateInv c s' q') ∧ s'.now = t.now := by
   cases arp with
   | quiet _ => exact ⟨le_refl _, ⟨q, inv⟩, rfl⟩
@@ -88,15 +90,15 @@ theorem arp_step_rank {c : _root_.Link.Calls.Config} {t s' : ArrayLink}
 
 /-- **`prepare` does not raise the rank**, keeps the invariant, and leaves
 the link at the call's clock. -/
-theorem prepare_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem prepare_rank {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} {now : U64}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    (inv : StateInv c s q) (hprep : linkTakes.LayerInst.prepare s now = ok (o, s')) :
+    (inv : StateInv c s q) (hprep : lm.takes.LayerInst.prepare s now = ok (o, s')) :
     nhRank s' ≤ nhRank s ∧ (∃ q', StateInv c s' q') ∧
       s'.now.val = max s.now.val (min now.val (U64.max - 1)) := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-    Mem s now = _ at hprep
-  have run := (LinkEffect.prepare_effect Mem s now o s').mp hprep
+    lm.mem s now = _ at hprep
+  have run := (LinkEffect.prepare_effect lm.mem s now o s').mp hprep
   cases run with
   | owed settle _ _ _ _ _ =>
     obtain ⟨r, i, n3, n1⟩ := settle_rank inv settle

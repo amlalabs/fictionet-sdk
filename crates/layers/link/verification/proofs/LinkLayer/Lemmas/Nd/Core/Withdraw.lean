@@ -12,6 +12,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqSolicit_linkLayer
@@ -23,7 +25,7 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 /-- Pure + `StateInv`-preserving core lemma for `discovery.Link.withdraw`: drops owed NAs for
 `address`, removes `address` from `own` via `withdraw_own_pure`, and preserves `StateInv`. -/
-theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem withdraw_core {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address : U128)
     (m : Bool) (hm : _root_.Link.Calls.missedAt c q.nd s.now.val m) :
     let own' := _root_.Link.Nd.Host.without q.nd.own (ip6Of address)
@@ -35,7 +37,7 @@ theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           owedNa := _root_.Link.Calls.filterAssignedNa own' q.nd.owedNa
           missedDeadline := m } }
     ∃ s',
-      discovery.Link.withdraw Mem s address = ok s' ∧
+      discovery.Link.withdraw lm.mem s address = ok s' ∧
       s' = { s with
         nd := { s.nd with own := s'.nd.own, own_len := s'.nd.own_len, generation := s'.nd.generation }
         owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len, due := s'.due } ∧
@@ -79,7 +81,7 @@ theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
   have hs'_len := withdraw_own_pure_post.own_len
   have hs'_take := withdraw_own_pure_post.take_eq
   have hs'_due := withdraw_own_pure_post.due_bound
-  have hw_exec : discovery.Link.withdraw Mem s address = ok s' := by
+  have hw_exec : discovery.Link.withdraw lm.mem s address = ok s' := by
     unfold discovery.Link.withdraw; rw [hs1_exec, Std.bind_ok]; exact hs'_wo
   have hs'_eq_s : s' = { s with
       nd := { s.nd with own := s'.nd.own, own_len := s'.nd.own_len, generation := s'.nd.generation }

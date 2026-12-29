@@ -12,6 +12,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdRecv
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- Only a Redirect reads the receiver's first hop. -/
 theorem receives_accept_firstHop {useNonce : Bool} {rx : Receiver} {ip : IpFields} {icmp : _root_.Link.Bytes}
     {body : Body} {os : List Option'} (hop : Ip6 → Option Ip6) (role : rx.role = .host)
@@ -64,7 +66,7 @@ theorem PlaceGiven.receives {useNonce : Bool} {c : _root_.Link.Calls.Config} {q 
     · cases first
 
 /-- The step of an accepted message in the state after a place was given up. -/
-theorem PlaceGiven.learns {c : _root_.Link.Calls.Config} {s : ArrayLink} {q q' : _root_.Link.Calls.State}
+theorem PlaceGiven.learns {c : _root_.Link.Calls.Config} {s : lm.State} {q q' : _root_.Link.Calls.State}
     (inv : StateInv c s q) {m0 : Bool} {before : List _root_.Link.Calls.Ev}
     (given : PlaceGiven c q s.now.val m0 before q') {b : _root_.Link.Bytes} {f : Frame} {ip : IpFields}
     {icmp : _root_.Link.Bytes} {body : Body} {os : List Option'} {declined : Bool} {router : Option Ip6}

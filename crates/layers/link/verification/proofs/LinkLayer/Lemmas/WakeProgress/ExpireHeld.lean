@@ -23,18 +23,20 @@ set_option autoImplicit false
 
 namespace LinkLayerWakeProgress
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The time after a "later", `expire_anycast_owed` keeps the link. -/
-theorem expire_anycast_owed_held {s s' : ArrayLink} (hst : s.owed_start.val < 8)
+theorem expire_anycast_owed_held {s s' : lm.State} (hst : s.owed_start.val < 8)
     (hlen : s.owed_len.val ≤ 8) (hdb : LinkEffect.deferredBefore s s.now = true)
-    (hexp : discovery.Link.expire_anycast_owed Mem s s.now = ok s') : s' = s := by
-  obtain ⟨_, read, sweep⟩ := (LinkEffect.expire_anycast_owed_effect Mem s s.now s').mp hexp
+    (hexp : discovery.Link.expire_anycast_owed lm.mem s s.now = ok s') : s' = s := by
+  obtain ⟨_, read, sweep⟩ := (LinkEffect.expire_anycast_owed_effect lm.mem s s.now s').mp hexp
   obtain rfl := Library.ok_inj ((mem_owed_ref _).symm.trans read)
   rw [owed_slice_len] at sweep
   refine sweep_none sweep hst hlen fun item _ => ?_
   cases item with
   | Arp _ => rfl
   | Nd out =>
-    obtain ⟨over, test, iff⟩ := LinkEffect.anycastOver_spec Mem s.now s out
+    obtain ⟨over, test, iff⟩ := LinkEffect.anycastOver_spec lm.mem s.now s out
     cases over with
     | false => exact test
     | true =>

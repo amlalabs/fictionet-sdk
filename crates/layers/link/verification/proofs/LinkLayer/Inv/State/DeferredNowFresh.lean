@@ -14,10 +14,12 @@ set_option autoImplicit false
 
 namespace LinkLayerState
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 variable {d : Nat → Option Bool}
 
 /-- `deferredBefore` reads only the link's time and its two "later" times. -/
-theorem deferredBefore_congr {s s' : ArrayLink} (hnow : s'.now = s.now)
+theorem deferredBefore_congr {s s' : lm.State} (hnow : s'.now = s.now)
     (hl : s'.last_deferral = s.last_deferral) (hp : s'.prior_deferral = s.prior_deferral) :
     LinkEffect.deferredBefore s' s'.now = LinkEffect.deferredBefore s s.now := by
   simp only [LinkEffect.deferredBefore, hnow, hl, hp]
@@ -25,7 +27,7 @@ theorem deferredBefore_congr {s s' : ArrayLink} (hnow : s'.now = s.now)
 /-- A step that keeps the link's time and its two "later" times, and leaves
 owed only anycast advertisements owed before or whose window starts now, keeps
 the clause. -/
-theorem deferredNowFresh_of_sub {s s' : ArrayLink} (h : DeferredNowFresh d s)
+theorem deferredNowFresh_of_sub {s s' : lm.State} (h : DeferredNowFresh d s)
     (hnow : s'.now = s.now) (hl : s'.last_deferral = s.last_deferral)
     (hp : s'.prior_deferral = s.prior_deferral)
     (hsub : ∀ out ∈ owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8),
@@ -49,7 +51,7 @@ theorem deferredNowFresh_of_sub {s s' : ArrayLink} (h : DeferredNowFresh d s)
 
 /-- The same when the owed advertisements after are a sublist of those
 before. -/
-theorem deferredNowFresh_of_sublist {s s' : ArrayLink} (h : DeferredNowFresh d s)
+theorem deferredNowFresh_of_sublist {s s' : lm.State} (h : DeferredNowFresh d s)
     (hnow : s'.now = s.now) (hl : s'.last_deferral = s.last_deferral)
     (hp : s'.prior_deferral = s.prior_deferral)
     (hsub : ∀ out ∈ owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8),
@@ -59,7 +61,7 @@ theorem deferredNowFresh_of_sublist {s s' : ArrayLink} (h : DeferredNowFresh d s
 
 /-- Pushing an item keeps the clause: an ARP item, or an advertisement
 whose window starts at the link's time. -/
-theorem deferredNowFresh_push {s s' : ArrayLink} (h : DeferredNowFresh d s)
+theorem deferredNowFresh_push {s s' : lm.State} (h : DeferredNowFresh d s)
     (hnow : s'.now = s.now) (hl : s'.last_deferral = s.last_deferral)
     (hp : s'.prior_deferral = s.prior_deferral) (it : Owed)
     (hring : ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
@@ -79,7 +81,7 @@ theorem deferredNowFresh_push {s s' : ArrayLink} (h : DeferredNowFresh d s)
       exact Or.inr (hit _ rfl t0 hat)
 
 /-- Removing an item keeps the clause. -/
-theorem deferredNowFresh_remove {s s' : ArrayLink} (h : DeferredNowFresh d s)
+theorem deferredNowFresh_remove {s s' : lm.State} (h : DeferredNowFresh d s)
     (hnow : s'.now = s.now) (hl : s'.last_deferral = s.last_deferral)
     (hp : s'.prior_deferral = s.prior_deferral) (pre post : List Owed) (it : Owed)
     (hs : ringElems s.owed.val s.owed_start.val s.owed_len.val 8 = pre ++ it :: post)
@@ -98,7 +100,7 @@ theorem deferredNowFresh_remove {s s' : ArrayLink} (h : DeferredNowFresh d s)
 
 /-- Replacing an advertisement by one with the same window keeps the
 clause. -/
-theorem deferredNowFresh_replace {s s' : ArrayLink} (h : DeferredNowFresh d s)
+theorem deferredNowFresh_replace {s s' : lm.State} (h : DeferredNowFresh d s)
     (hnow : s'.now = s.now) (hl : s'.last_deferral = s.last_deferral)
     (hp : s'.prior_deferral = s.prior_deferral) (pre post : List Owed) (o o' : ndwire.NdOut)
     (hs : ringElems s.owed.val s.owed_start.val s.owed_len.val 8 = pre ++ .Nd o :: post)
@@ -117,7 +119,7 @@ theorem deferredNowFresh_replace {s s' : ArrayLink} (h : DeferredNowFresh d s)
 
 /-- An owed advertisement past its window that no "later" the link knows of at the time before moved shows there is no
 "later" on record from the time before on. -/
-theorem DeferredNowFresh.no_deferral {s : ArrayLink} (h : DeferredNowFresh d s)
+theorem DeferredNowFresh.no_deferral {s : lm.State} (h : DeferredNowFresh d s)
     (hlast : ∀ u : U64, s.last_deferral = .At u → u.val ≤ s.now.val)
     (hprior : ∀ u : U64, s.prior_deferral = .At u → ∃ v : U64, s.last_deferral = .At v ∧ u.val < v.val)
     {out : ndwire.NdOut} (hmem : out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8))
@@ -153,7 +155,7 @@ theorem DeferredNowFresh.no_deferral {s : ArrayLink} (h : DeferredNowFresh d s)
 /-- With the link's later times and the owed ring as before, and the link's
 time no earlier, the clause holds: a later time is never past the link's,
 so a step that moves the time on leaves no "later" at it. -/
-theorem deferredNowFresh_of_tick {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem deferredNowFresh_of_tick {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (now' : U64) (hle : s.now.val ≤ now'.val) :
     DeferredNowFresh q.nd.deferrals { s with now := now' } := by
   refine ⟨fun hlast out hout t0 hat => ?_, fun t ht some_ untold => ?_⟩

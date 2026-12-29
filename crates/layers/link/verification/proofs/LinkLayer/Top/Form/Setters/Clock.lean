@@ -23,6 +23,8 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 private theorem bind_congr_ok {α β : Type} {x : Result α} {f g : α → Result β}
     (same : ∀ a, x = ok a → f a = g a) : Std.bind x f = Std.bind x g := by
   cases x with
@@ -33,14 +35,14 @@ private theorem bind_congr_ok {α β : Type} {x : Result α} {f g : α → Resul
   | div => simp only [bind_div]
 
 private theorem with_now_iff_of_dir
-    (f : ArrayLink → Result ArrayLink)
+    (f : lm.State → Result lm.State)
     (hDir : ∀ a u out, f a = ok out → f { a with now := u } = ok { out with now := u })
-    (s : ArrayLink) (t : U64) (s' : ArrayLink) :
+    (s : lm.State) (t : U64) (s' : lm.State) :
     f { s with now := t } = ok s' ↔ ∃ s0, f s = ok s0 ∧ s' = { s0 with now := t } := by
   constructor
   · intro h
     have hback := hDir { s with now := t } s.now s' h
-    have hs_eta : ({ { s with now := t } with now := s.now } : ArrayLink) = s := by cases s; rfl
+    have hs_eta : ({ { s with now := t } with now := s.now } : lm.State) = s := by cases s; rfl
     rw [hs_eta] at hback
     have hs'_now : s'.now = t := by
       have h1 := hDir s t { s' with now := s.now } hback
@@ -50,9 +52,9 @@ private theorem with_now_iff_of_dir
   · rintro ⟨s0, h0, rfl⟩
     exact hDir s t s0 h0
 
-private theorem pop_owed_with_now {s s' : ArrayLink} {off : Usize} {item : Owed}
-    (u : U64) (h : Link.pop_owed Mem s off = ok (item, s')) :
-    Link.pop_owed Mem { s with now := u } off = ok (item, { s' with now := u }) := by
+private theorem pop_owed_with_now {s s' : lm.State} {off : Usize} {item : Owed}
+    (u : U64) (h : Link.pop_owed lm.mem s off = ok (item, s')) :
+    Link.pop_owed lm.mem { s with now := u } off = ok (item, { s' with now := u }) := by
   unfold Link.pop_owed at h ⊢
   obtain ⟨sl, hsl, h⟩ := Library.bind_ok_inv h; rw [hsl, bind_ok]
   dsimp only at h ⊢
@@ -65,12 +67,10 @@ private theorem pop_owed_with_now {s s' : ArrayLink} {off : Usize} {item : Owed}
 
 private def linkOfDropTuple
     (r : Medium × Usize × U32 × Array U8 6#usize × Array U32 4#usize × Usize ×
-      Array U32 4#usize × Usize × Usize × Array Neighbour 8#usize × Usize × NeighbourHint ×
-      U64 × U64 × nd.Nd memory.Arrays (Array U32 4#usize) (Array Neighbour 8#usize)
-        (Array nd.Own 4#usize) (Array nd.Neighbour6 8#usize) (Array nd.Router6 2#usize)
-        (Array nd.Dest6 8#usize) (Array Owed 8#usize) (Array OwedUp 32#usize) ×
-      Array Owed 8#usize × Usize × Usize × Array OwedUp 32#usize × Usize × Usize × Usize ×
-      U64 × U64 × U64 × When × When × When) : ArrayLink :=
+      Array U32 4#usize × Usize × Usize × lm.Neighbours × Usize × NeighbourHint ×
+      U64 × U64 × lm.NdState ×
+      Array Owed 8#usize × Usize × Usize × lm.Notices × Usize × Usize × Usize ×
+      U64 × U64 × U64 × When × When × When) : lm.State :=
   let (m, i, i1, a, t, i2, t1, i3, i4, t2, i5, nh, i6, i7, n, t3, i9, i10, t4, i11, i12, i13,
     i14, i15, i16, w, w1, w2) := r
   { medium := m, receive_limit := i, device_mtu := i1, address := a, addresses := t,
@@ -81,16 +81,16 @@ private def linkOfDropTuple
     upward_notices := i13, now := i14, due := i15, arp_due := i16, deferred := w,
     last_deferral := w1, prior_deferral := w2 }
 
-private theorem drop_owed_na_with_now {s s' : ArrayLink} {addr : U128} (u : U64)
+private theorem drop_owed_na_with_now {s s' : lm.State} {addr : U128} (u : U64)
     (hSt : s.owed_start.val < 8) (hLen : s.owed_len.val ≤ 8)
-    (h : discovery.Link.drop_owed_na Mem s addr = ok s') :
-    discovery.Link.drop_owed_na Mem { s with now := u } addr = ok { s' with now := u } := by
-  have hLoop : ∀ (m : Nat) (a : ArrayLink) (k : Usize),
+    (h : discovery.Link.drop_owed_na lm.mem s addr = ok s') :
+    discovery.Link.drop_owed_na lm.mem { s with now := u } addr = ok { s' with now := u } := by
+  have hLoop : ∀ (m : Nat) (a : lm.State) (k : Usize),
       a.owed_start.val < 8 → a.owed_len.val ≤ 8 → k.val ≤ a.owed_len.val →
       a.owed_len.val - k.val ≤ m →
       ∀ r1 r2,
-        discovery.Link.drop_owed_na_loop Mem a addr 8#usize k = ok r1 →
-        discovery.Link.drop_owed_na_loop Mem { a with now := u } addr 8#usize k = ok r2 →
+        discovery.Link.drop_owed_na_loop lm.mem a addr 8#usize k = ok r1 →
+        discovery.Link.drop_owed_na_loop lm.mem { a with now := u } addr 8#usize k = ok r2 →
         linkOfDropTuple r2 = { linkOfDropTuple r1 with now := u } := by
     intro m
     induction m with
@@ -132,7 +132,7 @@ private theorem drop_owed_na_with_now {s s' : ArrayLink} {addr : U128} (u : U64)
   have hs2_eq : s2 = { s' with now := u } := by
     have h1 := h; have h2 := hs2
     unfold discovery.Link.drop_owed_na at h1 h2
-    simp only [LinkLayerState.array_as_ref_eq, bind_ok] at h1 h2
+    simp only [link_places, bind_ok] at h1 h2
     have hlen8 : s.owed.to_slice.len = 8#usize := by
       apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
     rw [hlen8] at h1 h2
@@ -144,9 +144,9 @@ private theorem drop_owed_na_with_now {s s' : ArrayLink} {addr : U128} (u : U64)
     exact hLoop s.owed_len.val s 0#usize hSt hLen (Nat.zero_le _) (by simp) r1 r2 hr1 hr2
   rw [← hs2_eq]; exact hs2
 
-private theorem next_due_with_now {s : ArrayLink} {d : U64} (u : U64)
-    (hOwn : s.nd.own_len.val ≤ 4) (h : discovery.Link.next_due Mem s = ok d) :
-    discovery.Link.next_due Mem { s with now := u } = ok d := by
+private theorem next_due_with_now {s : lm.State} {d : U64} (u : U64)
+    (hOwn : s.nd.own_len.val ≤ 4) (h : discovery.Link.next_due lm.mem s = ok d) :
+    discovery.Link.next_due lm.mem { s with now := u } = ok d := by
   obtain ⟨d1, hd1, hdb1, hwit1⟩ := LinkLayerNdCore.next_due_spec s hOwn
   obtain ⟨d2, hd2, hdb2, hwit2⟩ := LinkLayerNdCore.next_due_spec { s with now := u } hOwn
   cases Library.ok_inj (h.symm.trans hd1)
@@ -170,10 +170,10 @@ private theorem next_due_with_now {s : ArrayLink} {d : U64} (u : U64)
   have heq : d2 = d := UScalar.eq_of_val_eq (by omega)
   rw [← heq]; exact hd2
 
-private theorem withdraw_own_with_now {s s' : ArrayLink} {addr : U128} (u : U64)
+private theorem withdraw_own_with_now {s s' : lm.State} {addr : U128} (u : U64)
     (hOwn : s.nd.own_len.val ≤ 4)
-    (h : discovery.Link.withdraw_own Mem s addr = ok s') :
-    discovery.Link.withdraw_own Mem { s with now := u } addr = ok { s' with now := u } := by
+    (h : discovery.Link.withdraw_own lm.mem s addr = ok s') :
+    discovery.Link.withdraw_own lm.mem { s with now := u } addr = ok { s' with now := u } := by
   unfold discovery.Link.withdraw_own at h ⊢
   obtain ⟨at_, hat, h⟩ := Library.bind_ok_inv h; rw [hat, bind_ok]
   by_cases heq : at_ = s.nd.own_len
@@ -197,23 +197,22 @@ private theorem withdraw_own_with_now {s s' : ArrayLink} {addr : U128} (u : U64)
     rw [next_due_with_now u hi_le hi2, bind_ok]
     simp only [ok.injEq] at h ⊢; subst h; rfl
 
-private theorem schedule_with_now {s s' : ArrayLink} {at_ : U64} (u : U64)
-    (h : Link.schedule Mem s at_ = ok s') :
-    Link.schedule Mem { s with now := u } at_ = ok { s' with now := u } := by
+private theorem schedule_with_now {s s' : lm.State} {at_ : U64} (u : U64)
+    (h : Link.schedule lm.mem s at_ = ok s') :
+    Link.schedule lm.mem { s with now := u } at_ = ok { s' with now := u } := by
   unfold Link.schedule at h ⊢
   split at h <;> (simp only [*, ↓reduceIte, ok.injEq] at h ⊢; subst h; rfl)
 
-private theorem owe_up_with_now {s s' : ArrayLink} {item : OwedUp} {b : Bool} (u : U64)
-    (h : Link.owe_up Mem s item = ok (b, s')) :
-    Link.owe_up Mem { s with now := u } item = ok (b, { s' with now := u }) := by
+private theorem owe_up_with_now {s s' : lm.State} {item : OwedUp} {b : Bool} (u : U64)
+    (h : Link.owe_up lm.mem s item = ok (b, s')) :
+    Link.owe_up lm.mem { s with now := u } item = ok (b, { s' with now := u }) := by
   unfold Link.owe_up Link.queue_up at h ⊢
   by_cases hlt : s.owed_up_len < s.upward_notices
   · simp only [hlt, ↓reduceIte] at h ⊢
     obtain ⟨cap, hcap, h⟩ := Library.bind_ok_inv h
-    have hcap' : Link.up_capacity Mem { s with now := u } = ok cap := hcap
+    have hcap' : Link.up_capacity lm.mem { s with now := u } = ok cap := hcap
     rw [hcap', bind_ok]
     obtain ⟨at_, hat, h⟩ := Library.bind_ok_inv h; rw [hat, bind_ok]
-    obtain ⟨at1, hat1, h⟩ := Library.bind_ok_inv h; rw [hat1, bind_ok]
     obtain ⟨⟨sl, back⟩, hmut, h⟩ := Library.bind_ok_inv h; rw [hmut, bind_ok]
     simp only [uncurry_apply_pair] at h ⊢
     obtain ⟨sl1, hsl1, h⟩ := Library.bind_ok_inv h; rw [hsl1, bind_ok]
@@ -225,16 +224,16 @@ private theorem owe_up_with_now {s s' : ArrayLink} {item : OwedUp} {b : Bool} (u
 
 /-- Native `discovery.Link.request` never reads `self.now`: running on
 `{ s with now := t }` is equivalent to running on `s` and setting `.now := t`. -/
-theorem link_request6_with_now (s : ArrayLink) (t reqNow : U64)
-    (rq : fictionet_interface_packets.AddressRequest) (s' : ArrayLink)
+theorem link_request6_with_now (s : lm.State) (t reqNow : U64)
+    (rq : fictionet_interface_packets.AddressRequest) (s' : lm.State)
     (hOwn : s.nd.own_len.val ≤ 4) (hSt : s.owed_start.val < 8) (hLen : s.owed_len.val ≤ 8) :
-    discovery.Link.request Mem { s with now := t } reqNow rq = ok s' ↔
-      ∃ s0, discovery.Link.request Mem s reqNow rq = ok s0 ∧
+    discovery.Link.request lm.mem { s with now := t } reqNow rq = ok s' ↔
+      ∃ s0, discovery.Link.request lm.mem s reqNow rq = ok s0 ∧
         s' = { s0 with now := t } := by
-  have hDir : ∀ (a : ArrayLink) (u : U64) (out : ArrayLink),
+  have hDir : ∀ (a : lm.State) (u : U64) (out : lm.State),
       a.nd.own_len.val ≤ 4 → a.owed_start.val < 8 → a.owed_len.val ≤ 8 →
-      discovery.Link.request Mem a reqNow rq = ok out →
-      discovery.Link.request Mem { a with now := u } reqNow rq = ok { out with now := u } := by
+      discovery.Link.request lm.mem a reqNow rq = ok out →
+      discovery.Link.request lm.mem { a with now := u } reqNow rq = ok { out with now := u } := by
     intro a u out haOwn haSt haLen h
     unfold discovery.Link.request at h ⊢
     cases rq with
@@ -255,7 +254,7 @@ theorem link_request6_with_now (s : ArrayLink) (t reqNow : U64)
         simp only [hl] at h ⊢
         unfold discovery.Link.install at h ⊢
         obtain ⟨b, hb, h⟩ := Library.bind_ok_inv h
-        have hb' : Link.ipv6_disabled Mem { a with now := u } = ok b := hb
+        have hb' : Link.ipv6_disabled lm.mem { a with now := u } = ok b := hb
         rw [hb', bind_ok]
         obtain ⟨b1, hb1, h⟩ := Library.bind_ok_inv h; rw [hb1, bind_ok]
         split at h
@@ -266,7 +265,7 @@ theorem link_request6_with_now (s : ArrayLink) (t reqNow : U64)
           obtain ⟨keepNa, hkeep, h⟩ := Library.bind_ok_inv h; rw [hkeep, bind_ok]
           obtain ⟨s1, hs1, h⟩ := Library.bind_ok_inv h
           have hs1' : (if keepNa = true then ok { a with now := u }
-              else discovery.Link.drop_owed_na Mem { a with now := u } addr) =
+              else discovery.Link.drop_owed_na lm.mem { a with now := u } addr) =
               ok { s1 with now := u } ∧ s1.nd = a.nd := by
             cases keepNa with
             | true => simp only [↓reduceIte, ok.injEq] at hs1 ⊢; subst hs1; exact ⟨rfl, rfl⟩
@@ -300,7 +299,7 @@ theorem link_request6_with_now (s : ArrayLink) (t reqNow : U64)
               · simp only [hfl, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hs3 ⊢; subst hs3; rfl
             rw [bind_ok]
             obtain ⟨⟨own, s4⟩, hnew, h⟩ := Library.bind_ok_inv h
-            have hnew' : discovery.Link.new_own Mem { s3 with now := u } reqNow addr anycast =
+            have hnew' : discovery.Link.new_own lm.mem { s3 with now := u } reqNow addr anycast =
                 ok (own, { s4 with now := u }) := by
               unfold discovery.Link.new_own at hnew ⊢
               obtain ⟨⟨m1, b3⟩, hm1, hnew⟩ := Library.bind_ok_inv hnew; rw [hm1, bind_ok]
@@ -340,7 +339,7 @@ theorem link_request6_with_now (s : ArrayLink) (t reqNow : U64)
   constructor
   · intro h
     have hback := hDir { s with now := t } s.now s' hOwn hSt hLen h
-    have hs_eta : ({ { s with now := t } with now := s.now } : ArrayLink) = s := by cases s; rfl
+    have hs_eta : ({ { s with now := t } with now := s.now } : lm.State) = s := by cases s; rfl
     rw [hs_eta] at hback
     have hs'_now : s'.now = t := by
       have h1 := hDir s t { s' with now := s.now } hOwn hSt hLen hback
@@ -352,11 +351,11 @@ theorem link_request6_with_now (s : ArrayLink) (t reqNow : U64)
 
 /-- On `Medium.Ip` (`BareIp`), `discovery.Link.request` never takes the Ethernet
 router-solicitation or DAD branches and therefore ignores `now` completely. -/
-theorem request6_bareIp_ignores_now (s : ArrayLink) (now₁ now₂ : U64)
+theorem request6_bareIp_ignores_now (s : lm.State) (now₁ now₂ : U64)
     (rq : fictionet_interface_packets.AddressRequest)
     (hIp : s.medium = .Ip) (hSt : s.owed_start.val < 8) (hLen : s.owed_len.val ≤ 8) :
-    discovery.Link.request Mem s now₁ rq =
-      discovery.Link.request Mem s now₂ rq := by
+    discovery.Link.request lm.mem s now₁ rq =
+      discovery.Link.request lm.mem s now₂ rq := by
   cases rq with
   | Withdraw addr => rfl
   | Install addr anycast pref val =>
@@ -407,20 +406,20 @@ at `reqNow`: native `new_own` schedules `s'.due.val ≤ reqNow.val`, and when
 `s.nd.enabled = .No`, native `install` sets `s'.nd.enabled = .Yes` and
 `s'.nd.enabled_at = reqNow`. -/
 theorem request6_valid_unicast_due_and_enabled
-    {s s' : ArrayLink} {reqNow : U64} {addr : U128}
+    {s s' : lm.State} {reqNow : U64} {addr : U128}
     (hMed : s.medium = .Ethernet) (hMtu : 1280 ≤ s.device_mtu.val)
     (hDad : s.nd.dad_transmits = 1#u8) (hOwnLe : s.nd.own_len.val ≤ 4)
     (hOwedSt : s.owed_start.val < 8) (hOwedLen : s.owed_len.val ≤ 8)
     (hNz : addr ≠ 0#u128) (hLb : addr ≠ 1#u128) (hMc : addr.val / 2 ^ 120 ≠ 0xff)
     (hFit : (∃ i < s.nd.own_len.val, (s.nd.own.val[i]?).map nd.Own.address = some addr) ∨
       s.nd.own_len.val < 4)
-    (hrun : discovery.Link.request Mem s reqNow (.Install addr false none none) = ok s') :
+    (hrun : discovery.Link.request lm.mem s reqNow (.Install addr false none none) = ok s') :
     s'.due.val ≤ reqNow.val ∧
     (s.nd.enabled = .No → s'.nd.enabled = .Yes ∧ s'.nd.enabled_at = reqNow) := by
   unfold discovery.Link.request at hrun
   simp only [core.option.Option.is_some, Option.isSome, Bool.or_self, Bool.false_eq_true, ↓reduceIte] at hrun
   unfold discovery.Link.install at hrun
-  have hdis_f : Link.ipv6_disabled Mem s = ok false := by
+  have hdis_f : Link.ipv6_disabled lm.mem s = ok false := by
     unfold Link.ipv6_disabled
     have hnot : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
       intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
@@ -473,7 +472,7 @@ theorem request6_valid_unicast_due_and_enabled
   obtain ⟨cap, hcap, hrun⟩ := Library.bind_ok_inv hrun
   have hcap4 : cap = 4#usize := by
     unfold nd.Nd.own_capacity at hcap
-    simp only [LinkLayerState.array_as_ref_eq, bind_ok, ok.injEq] at hcap
+    simp only [link_places, bind_ok, ok.injEq] at hcap
     subst hcap; apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice, s2.nd.own.property]
   have hnotFull : ¬ (s2.nd.own_len = cap) := by
     rw [hcap4]; intro hc

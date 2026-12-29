@@ -13,8 +13,10 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- A row written in the ARP table, whose failure is due only if the old row's was. -/
-theorem arp_row_kept {s s' : ArrayLink} {i : Nat} {old new : Neighbour} (read : s.neighbours.val[i]? = some old)
+theorem arp_row_kept {s s' : lm.State} {i : Nat} {old new : Neighbour} (read : s.neighbours.val[i]? = some old)
     (write : s'.neighbours.val = s.neighbours.val.set i new)
     (kept : LinkRecord.Keeps [.neighbours, .neighboursUsed, .neighbourHint, .arpDue] s s')
     (ready : LinkReady s → LinkReady s') (spent : ArpFailureDue new s.now → ArpFailureDue old s.now) : CountKept s s' := by
@@ -46,54 +48,54 @@ theorem lookupRow_spent {at_ count : Usize} {address : U32} {row : Neighbour} {n
     rw [pendingAt, ite_eq_right other] at pending
     cases kept : row.kept <;> simp [kept] at pending ⊢
 
-theorem resolve4_kept {s s' : ArrayLink} {now : U64} {address : U32}
-    (run : Link.resolve4 Mem s now address = ok s') : CountKept s s' := by
+theorem resolve4_kept {s s' : lm.State} {now : U64} {address : U32}
+    (run : Link.resolve4 lm.mem s now address = ok s') : CountKept s s' := by
   have ready := (resolve4_ready · run)
-  cases (resolve4_effect Mem _ _ _ _).mp run with
+  cases (resolve4_effect lm.mem _ _ _ _).mp run with
   | group | failed | unaddressed | held => exact .refl s
   | full _ _ _ _ _ _ _ _ _ ask =>
-    refine .unread (LinkRecord.Keeps.trans (cs₁ := [.arpDue]) (by frame_same) (ask_at_keeps_parts Mem ask)).mono ready
+    refine .unread (LinkRecord.Keeps.trans (cs₁ := [.arpDue]) (by frame_same) (ask_at_keeps_parts lm.mem ask)).mono ready
   | taken _ _ _ _ _ _ tail =>
     cases tail with
     | noCredit => exact .refl s
     | write asRef read _ _ forget asMut index _ ask =>
       rw [forget_neighbour_hint_eq, ok.injEq] at forget
       subst forget
-      obtain rfl := Library.ok_inj asRef
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj asMut)
-      obtain ⟨_, here⟩ := slice_index_ok_bounds _ _ _ read
-      obtain ⟨_, here', write⟩ := slice_index_mut_ok_bounds _ _ _ _ index
+      obtain rfl := Library.ok_inj ((mem_nb_ref _).symm.trans asRef)
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((mem_nb_mut _).symm.trans asMut)
+      obtain ⟨_, here⟩ := nb_index_bounds _ _ _ read
+      obtain ⟨_, here', write⟩ := nb_index_mut_bounds _ _ _ _ index
       obtain rfl := Option.some.inj (here.symm.trans here')
-      have asked := ask_at_keeps_parts Mem ask
+      have asked := ask_at_keeps_parts lm.mem ask
       exact arp_row_kept here (by rw [asked.neighbours]; exact write _)
         (LinkRecord.Keeps.trans (cs₁ := [.neighbours, .neighboursUsed, .neighbourHint]) (by frame_same) asked).mono
         ready lookupRow_spent
 
-theorem fail_due_arp_kept {s s' : ArrayLink} {now : U64} (clock : now.val ≤ s.now.val)
-    (run : Link.fail_due_arp Mem s now = ok s') : CountKept s s' := by
+theorem fail_due_arp_kept {s s' : lm.State} {now : U64} (clock : now.val ≤ s.now.val)
+    (run : Link.fail_due_arp lm.mem s now = ok s') : CountKept s s' := by
   refine .of fun counted => ?_
   obtain ⟨_, _, ran, scan⟩ := fail_due_arp_read s now counted.ready.owed_up_start counted.ready.owed_up_len
   obtain rfl := Library.ok_inj (run.symm.trans ran)
   exact arp_scan_kept scan clock
 
-theorem request_header_kept {s s' : ArrayLink}
+theorem request_header_kept {s s' : lm.State}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    (run : Link.request_header Mem s = ok (o, s')) : CountKept s s' := by
-  cases (request_header_effect Mem _ _ _).mp run with
+    (run : Link.request_header lm.mem s = ok (o, s')) : CountKept s s' := by
+  cases (request_header_effect lm.mem _ _ _).mp run with
   | early => exact .refl s
   | scanned _ fail scan =>
     have frame := scan.frame
     exact (fail_due_arp_kept (Nat.le_refl _) fail).trans (.unread (by frame_same [frame]) (·.unread (by rw [frame]; rfl)))
 
-theorem write_request_kept {s s' : ArrayLink} {out out' : Slice U8}
-    (run : Link.write_request Mem s out = ok (s', out')) : CountKept s s' := by
+theorem write_request_kept {s s' : lm.State} {out out' : Slice U8}
+    (run : Link.write_request lm.mem s out = ok (s', out')) : CountKept s s' := by
   have ready := (write_request_ready · run)
-  obtain ⟨at_, count, _, _, none, some⟩ := write_request_effect Mem run
+  obtain ⟨at_, count, _, _, none, some⟩ := write_request_effect lm.mem run
   by_cases same : at_ = count
   · rw [none same]; exact .refl s
   · obtain ⟨⟨_, _, asMut, row, _, sent, index, write⟩, kept⟩ := some same
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj asMut)
-    obtain ⟨_, read, wrote⟩ := slice_index_mut_ok_bounds _ _ _ _ index
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((mem_nb_mut _).symm.trans asMut)
+    obtain ⟨_, read, wrote⟩ := nb_index_mut_bounds _ _ _ _ index
     refine arp_row_kept read (by rw [write.1]; exact wrote _) kept.mono ready fun due => ?_
     have late := due.2.2
     rw [LinkLayerArp.spaced_spec, ok.injEq, decide_eq_true_eq] at late

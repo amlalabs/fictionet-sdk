@@ -9,10 +9,12 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The last reported router does not affect the next deadline. -/
-theorem next_due_congr {s s' : ArrayLink} {d : U64}
+theorem next_due_congr {s s' : lm.State} {d : U64}
     (nd : s'.nd = { s.nd with router_told := s'.nd.router_told }) (own : s.nd.own_len.val ≤ 4)
-    (h : discovery.Link.next_due Mem s = ok d) : discovery.Link.next_due Mem s' = ok d := by
+    (h : discovery.Link.next_due lm.mem s = ok d) : discovery.Link.next_due lm.mem s' = ok d := by
   obtain ⟨d1, hd1, hdb1, hw1⟩ := next_due_spec s' (by rw [nd]; exact own)
   obtain ⟨d2, hd2, hdb2, hw2⟩ := next_due_spec s own
   rw [h, ok.injEq] at hd2

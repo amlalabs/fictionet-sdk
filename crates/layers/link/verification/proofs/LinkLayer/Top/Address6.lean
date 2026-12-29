@@ -14,16 +14,18 @@ set_option autoImplicit false
 
 namespace LinkAddress6
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The rows of the link's IPv6 addresses, in the order they were installed. -/
-abbrev held6 (s : ArrayLink) : List nd.Own := s.nd.own.val.take s.nd.own_len.val
+abbrev held6 (s : lm.State) : List nd.Own := s.nd.own.val.take s.nd.own_len.val
 
 /-- An address is known by its octets. -/
 theorem octets_inj {a b : U128} (same : bytes16 a = bytes16 b) : a = b :=
   bytes16_inj same
 
 /-- `Nd::own_place` answers the count of rows exactly for an address the link does not hold. -/
-theorem own_place_missing_iff {s : ArrayLink} {address : U128} (small : s.nd.own_len.val ≤ 4) :
-    nd.Nd.own_place Mem s.nd address = ok s.nd.own_len ↔ ∀ row ∈ held6 s, row.address ≠ address := by
+theorem own_place_missing_iff {s : lm.State} {address : U128} (small : s.nd.own_len.val ≤ 4) :
+    nd.Nd.own_place lm.mem s.nd address = ok s.nd.own_len ↔ ∀ row ∈ held6 s, row.address ≠ address := by
   obtain ⟨place, post⟩ := LinkLayerNdCore.own_place_spec s.nd address small
   constructor
   · intro missing row held same
@@ -45,7 +47,7 @@ theorem own_place_missing_iff {s : ArrayLink} {address : U128} (small : s.nd.own
     rw [post.run, last]
 
 /-- What an install of `address` leaves on a link that did not hold it. -/
-structure InstalledMissing (s : ArrayLink) (address : U128) (s' : ArrayLink) : Prop where
+structure InstalledMissing (s : lm.State) (address : U128) (s' : lm.State) : Prop where
   /-- The address comes last if the device MTU carries IPv6 (RFC 8200 section 5), the address is neither `::`,
   `::1` nor multicast (RFC 4291 sections 2.5.2, 2.5.3 and 2.7) and one of the four rows is free; otherwise it is
   not taken. -/
@@ -59,10 +61,10 @@ structure InstalledMissing (s : ArrayLink) (address : U128) (s' : ArrayLink) : P
   device_mtu : s'.device_mtu = s.device_mtu
 
 /-- An install of an address the link does not hold, on either medium. -/
-theorem install_missing_held {s s' : ArrayLink} {now : U64} {address : U128} {anycast : Bool}
+theorem install_missing_held {s s' : lm.State} {now : U64} {address : U128} {anycast : Bool}
     (small : s.nd.own_len.val ≤ 4) (distinct : ((held6 s).map nd.Own.address).Nodup)
     (missing : ∀ row ∈ held6 s, row.address ≠ address)
-    (run : discovery.Link.request Mem s now (.Install address anycast none none) = ok s') :
+    (run : discovery.Link.request lm.mem s now (.Install address anycast none none) = ok s') :
     InstalledMissing s address s' := by
   obtain ⟨mtu, ⟨usable, room, len, row, named, rows⟩ | ⟨refused, len, rows⟩⟩ :=
     LinkEffect.install_missing_rows small distinct missing run
@@ -77,15 +79,15 @@ theorem install_missing_held {s s' : ArrayLink} {now : U64} {address : U128} {an
     exact ⟨by rw [same, ite_eq_right refused], by rw [same], by omega, by rw [same]; exact distinct, mtu⟩
 
 /-- A withdrawal removes the rows of that address and keeps the others, in their order. -/
-theorem withdraw_held {s s' : ArrayLink} {now : U64} {address : U128}
+theorem withdraw_held {s s' : lm.State} {now : U64} {address : U128}
     (small : s.nd.own_len.val ≤ 4) (distinct : ((held6 s).map nd.Own.address).Nodup)
-    (run : discovery.Link.request Mem s now (.Withdraw address) = ok s') :
+    (run : discovery.Link.request lm.mem s now (.Withdraw address) = ok s') :
     held6 s' = (held6 s).filter (·.address != address) ∧ s'.nd.own_len.val ≤ 4 := by
   unfold discovery.Link.request at run
   dsimp only at run
   unfold discovery.Link.withdraw at run
   obtain ⟨dropped, drop, run⟩ := Library.bind_ok_inv run
-  have same := (LinkEffect.drop_owed_na_keeps_parts Mem drop).nd
+  have same := (LinkEffect.drop_owed_na_keeps_parts lm.mem drop).nd
   rw [← same] at small
   rw [held6, ← same] at distinct
   obtain ⟨_, post⟩ := LinkLayerNdCore.withdraw_own_pure dropped address small distinct

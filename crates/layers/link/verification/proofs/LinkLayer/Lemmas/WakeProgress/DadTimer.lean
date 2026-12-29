@@ -17,7 +17,7 @@ import LinkLayer.Lemmas.WakeProgress.Rank
 import Library
 import LinkLayer.Effect.Constants
 
-/-! # Progress rank, quiet non-overdue, and wake-step progress for `Link<Arrays>`
+/-! # Progress rank, quiet non-overdue, and wake-step progress for a host's link
 
 This file: `dad_timer_rank_post`, `timers_loop0_rank_post`. -/
 
@@ -29,9 +29,11 @@ set_option autoImplicit false
 
 namespace LinkLayerWakeProgress
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- What `dad_timer_rank_post` gives about `s'`, `es`, `q'`. -/
-structure DadTimerRankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (at' : Usize) (o : nd.Own) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.dad_timer Mem s s.now at' = ok s'
+structure DadTimerRankPostPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (at' : Usize) (o : nd.Own) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.dad_timer lm.mem s s.now at' = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   frame : s' = { s with
@@ -44,7 +46,7 @@ structure DadTimerRankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q
   inv : StateInv c s' q'
 
 /-- `coreWakeRank` decreases strictly when `dad_timer` transitions a tentative address to `.Assigned`. -/
-theorem dad_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem dad_timer_rank_post {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (at' : Usize) (hat : at'.val < s.nd.own_len.val)
     (o : nd.Own) (ho : s.nd.own.val[at'.val]? = some o) (hst : o.state = .Tentative) :
     ∃ s' es q', DadTimerRankPostPost c s q at' o s' es q' := by
@@ -102,7 +104,7 @@ theorem dad_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
     | ends test owe =>
       rw [htr, hv_exec] at test
       obtain ⟨_, after, post⟩ := owe_up_any_spec (LinkEffect.assignOwn s at' o) (.Address (.Assigned o.address))
-        inv.owed_up_start_lt inv.owed_up_len_le (Nat.le_trans inv.upward_notices_le (by decide))
+        inv.owed_up_start_lt inv.owed_up_len_le inv.notice_places.room.notices
       obtain ⟨-, same⟩ := Prod.mk.inj (Library.ok_inj (owe.symm.trans post.run))
       subst same
       refine .inl ⟨ready.mp (Library.ok_inj test), ?_, post.owed_up_len_le⟩
@@ -135,8 +137,8 @@ theorem dad_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
   · rw [hs'_s]
 
 /-- What `timers_loop0_rank_post` gives about `s'`, `es`, `q'`. -/
-structure TimersLoop0RankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (at' : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.timers_loop0 Mem s s.now at' = ok
+structure TimersLoop0RankPostPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (at' : Usize) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.timers_loop0 lm.mem s s.now at' = ok
       (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
        s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd.own, s'.nd.own_len,
        s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
@@ -159,7 +161,7 @@ structure TimersLoop0RankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
 
 /-- The rank after `discovery.Link.timers_loop0`. -/
 theorem timers_loop0_rank_post {c : _root_.Link.Calls.Config} :
-    ∀ (k : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State} (_inv : StateInv c s q) (at' : Usize),
+    ∀ (k : Nat) {s : lm.State} {q : _root_.Link.Calls.State} (_inv : StateInv c s q) (at' : Usize),
       at'.val ≤ s.nd.own_len.val → s.nd.own_len.val - at'.val = k →
       ∃ s' es q', TimersLoop0RankPostPost c s q at' s' es q' := by
   intro k
@@ -182,7 +184,7 @@ theorem timers_loop0_rank_post {c : _root_.Link.Calls.Config} :
     have hstep1 : ∃ s1 es1 q1,
         (do
           let b ← match o.state with | .Tentative => ok true | .Assigned => ok false | .Duplicate => ok false
-          if b && (o.deadline <= s.now) then discovery.Link.dad_timer Mem s s.now at' else ok s) = ok s1 ∧
+          if b && (o.deadline <= s.now) then discovery.Link.dad_timer lm.mem s s.now at' else ok s) = ok s1 ∧
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 ∧
         (∀ e ∈ es1, SilentAt c s.now.val e) ∧
         s1 = { s with
@@ -226,7 +228,7 @@ theorem timers_loop0_rank_post {c : _root_.Link.Calls.Config} :
       by rw [hs'_eq, hs1_eq], by omega, by omega,
       fun hceq => (hceq2 (by omega)).trans (hceq1 (by omega)), hinv'⟩
     · rw [discovery.Link.timers_loop0, ite_eq_left hlt]
-      simp only [array_as_ref_eq, Std.bind_ok, ho]
+      simp only [link_places, Std.bind_ok, ho]
       cases hst : o.state <;> simp only [hst, Std.bind_ok, Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hs1_exec ⊢
       · by_cases hdl : o.deadline ≤ s.now
         · have hd_dl : decide (o.deadline ≤ s.now) = true := decide_eq_true hdl

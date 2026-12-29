@@ -11,7 +11,9 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c₀ : _root_.Link.Calls.Config} {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
 
 /-- A neighbor whose link address the record of an Ethernet link has is one whose link address the link has. -/
 theorem LinkConfigRel.resolved6 (rel : LinkConfigRel c₀ s l h) :

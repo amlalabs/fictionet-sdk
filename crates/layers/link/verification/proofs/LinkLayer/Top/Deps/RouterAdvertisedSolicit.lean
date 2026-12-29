@@ -16,22 +16,24 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The Reachable Time step keeps the Router Solicitation fields. -/
-private theorem raReachable_rs {n n1 : ArrayNd} {hop : U8} {reachable : U64}
-    (h : LinkEffect.RaReachable Mem n hop reachable n1) : rsFields n1 = rsFields n := by
+private theorem raReachable_rs {n n1 : lm.NdState} {hop : U8} {reachable : U64}
+    (h : LinkEffect.RaReachable lm.mem n hop reachable n1) : rsFields n1 = rsFields n := by
   cases h with
-  | draw _ sample => rw [LinkEffect.Nd.sample_reachable_keeps Mem sample]; rfl
+  | draw _ sample => rw [LinkEffect.Nd.sample_reachable_keeps lm.mem sample]; rfl
   | keep _ => rfl
 
 /-- The parameters report keeps the Router Solicitation fields. -/
-private theorem raReport_rs {before after out : ArrayLink} {told : U128}
-    (h : LinkEffect.RaReport Mem before told after out) : rsFields out.nd = rsFields after.nd := by
+private theorem raReport_rs {before after out : lm.State} {told : U128}
+    (h : LinkEffect.RaReport lm.mem before told after out) : rsFields out.nd = rsFields after.nd := by
   cases h with
   | report _ owe => exact (owe_parameters_now_rs owe).2
   | quiet _ => rfl
 
 /-- The router solicitations' step keeps `SolicitAtInv`. -/
-private theorem raSolicited_solicitAtInv {s : ArrayLink} (lifetime : U16) (now : U64)
+private theorem raSolicited_solicitAtInv {s : lm.State} (lifetime : U16) (now : U64)
     (hso : SolicitAtInv s) : SolicitAtInv (LinkEffect.raSolicited lifetime now s) := by
   unfold LinkEffect.raSolicited
   split_ifs with _ none_sent
@@ -43,8 +45,8 @@ private theorem raSolicited_solicitAtInv {s : ArrayLink} (lifetime : U16) (now :
   · exact hso
 
 /-- The deadlines step keeps `SolicitAtInv`. -/
-private theorem raDeadlines_solicitAtInv {s s' : ArrayLink} {timing : Bool} (hso : SolicitAtInv s)
-    (h : LinkEffect.RaDeadlines Mem s timing s') : SolicitAtInv s' := by
+private theorem raDeadlines_solicitAtInv {s s' : lm.State} {timing : Bool} (hso : SolicitAtInv s)
+    (h : LinkEffect.RaDeadlines lm.mem s timing s') : SolicitAtInv s' := by
   cases h with
   | refresh _ refresh _ =>
     refine solicitAtInv_of_rsFields ?_ hso
@@ -56,10 +58,10 @@ private theorem raDeadlines_solicitAtInv {s s' : ArrayLink} {timing : Bool} (hso
   | keep _ => exact hso
 
 /-- A Router Advertisement keeps `SolicitAtInv`. -/
-theorem router_advertised_solicitAtInv {st st' : ArrayLink} {t : U64} {env : ndwire.Envelope}
-    {rd : ndwire.Read} (hra : discovery.Link.router_advertised Mem st t env rd = ok st')
+theorem router_advertised_solicitAtInv {st st' : lm.State} {t : U64} {env : ndwire.Envelope}
+    {rd : ndwire.Read} (hra : discovery.Link.router_advertised lm.mem st t env rd = ok st')
     (hso : SolicitAtInv st) : SolicitAtInv st' := by
-  cases (LinkEffect.router_advertised_effect Mem st t env rd st').mp hra with
+  cases (LinkEffect.router_advertised_effect lm.mem st t env rd st').mp hra with
   | other _ => exact hso
   | advertised steps =>
     have hso1 := solicitAtInv_of_rsFields (apply6_now_rs steps.apply6).2 hso

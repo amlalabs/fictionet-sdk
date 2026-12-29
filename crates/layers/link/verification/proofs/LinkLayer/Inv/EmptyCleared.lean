@@ -12,8 +12,10 @@ set_option autoImplicit false
 
 namespace LinkLayerArp
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The empty rows among `rows` name no request and no time. -/
-def EmptyCleared (rows : Std.Array Neighbour 8#usize) : Prop :=
+def EmptyCleared (rows : lm.Neighbours) : Prop :=
   ∀ n ∈ rows.val, n.kept = .Empty → n.asked = .Never ∧ n.until = 0#u64
 
 end LinkLayerArp

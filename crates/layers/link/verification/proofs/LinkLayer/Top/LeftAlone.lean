@@ -15,7 +15,9 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c₀ : _root_.Link.Calls.Config} {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
 
 /-- A frame that waits is an ARP message or one of Neighbor Discovery. -/
 private theorem owed_kinds (waits : 0 < s.owed_len.val) :
@@ -60,7 +62,7 @@ theorem DisabledV6EthConfigRel.not_finished (rel : DisabledV6EthConfigRel c₀ s
 
 /-- Bare IP: no frame is ever the link's own. -/
 theorem BareIpLogRel.nothing_to_prepare {ahead : Prop} (rel : BareIpLogRel ahead c₀ s l h) (now : U64) :
-    ¬ Machines.Calls.OwesPrepare linkTakes s now := by
+    ¬ Machines.Calls.OwesPrepare lm.takes s now := by
   rintro ⟨hd, s', ran⟩
   obtain ⟨cs, body⟩ := rel
   exact absurd (Library.ok_pair_inj ((LinkLayerBareIp.bare_prepare_none body.inv now).symm.trans ran)).1 nofun

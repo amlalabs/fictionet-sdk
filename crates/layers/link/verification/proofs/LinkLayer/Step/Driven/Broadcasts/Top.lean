@@ -1,7 +1,7 @@
 import LinkLayer.Lemmas.Driven.Broadcasts
 import LinkLayer.Lemmas.Receive.View
 import LinkLayer.Step.Driven.Broadcasts.Native
-import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Deps.Clock
 
 /-! # Configuration bridge on Ethernet with IPv6 (`TopRel`): `Link::set_ipv4_broadcasts`
 
@@ -23,8 +23,10 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- **`set_ipv4_broadcasts`, `TopRel`.** -/
-theorem set_broadcasts_keeps_top {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem set_broadcasts_keeps_top {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {l : List _root_.Link.Calls.Ev}
     {h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
       (fictionet_interface_packets.ToIp (Slice U8))
@@ -37,19 +39,19 @@ theorem set_broadcasts_keeps_top {c : _root_.Link.Calls.Config} {s s' : ArrayLin
       fictionet_interface_datagrams.SendRefusal)}
     (bs : Slice U32) (rel : TopRel c s l h) (calls : CallsOnly h)
     (unused : s.neighbours_used = 0#usize)
-    (run : Link.set_ipv4_broadcasts Mem s bs = ok s') :
+    (run : Link.set_ipv4_broadcasts lm.mem s bs = ok s') :
     TopRel (withBroadcasts c ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)) s' l h := by
   obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet, hlate, hqn⟩ := rel
   rw [linkReading_eq_core] at hkept
   have quiet := quiet_of_callsOnly hkept calls
   have agree := LinkLayerReceive.set_ipv4_broadcasts_agrees s s' c.station bs run
-  obtain ⟨places, len, due, -, rfl⟩ := set_broadcasts_unused Mem s s' bs unused run
+  obtain ⟨places, len, due, -, rfl⟩ := set_broadcasts_unused lm.mem s s' bs unused run
   have empty : ∀ n ∈ s.neighbours.val, n.kept = .Empty := by
     intro n hn
     obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp hn
-    have hlt : j < 8 := by
+    have hlt : j < s.neighbours.val.length := by
       have := (List.getElem?_eq_some_iff.mp hj).1
-      rwa [s.neighbours.property] at this
+      exact this
     exact (inv.nb_used_bound.2 j (by rw [unused]; exact Nat.zero_le _) hlt n hj).1
   have kept' := kept_withBroadcasts ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)
     quiet hkept
@@ -57,6 +59,7 @@ theorem set_broadcasts_keeps_top {c : _root_.Link.Calls.Config} {s s' : ArrayLin
   refine ⟨q, runs_withBroadcasts _ quiet hrun, kept', ?_, hsol, ⟨hcap, hfresh⟩, hquiet, hlate, hqn⟩
   exact { inv with
     station_broadcasts := agree
+    notice_places := ⟨inv.notice_places.most, inv.notice_places.room.same rfl⟩
     arp_due_bound := fun _ n hn unresolved => by
       rw [empty n hn] at unresolved
       cases unresolved }

@@ -20,6 +20,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdBridge
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- `advance` commutes with setting the deferral mark. -/
 theorem withMark_advance {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     (s : Link M A N O N6 R6 D6 Ow OU) (e : When) (now : U64) :
@@ -49,28 +51,28 @@ theorem withMark_prune_owed {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory
 
 /-- When `prepare`'s prefix (`advance`, due timers, `prune_owed`) leaves an
 owed frame, `unblocked` then `prepare` offers it. -/
-theorem heldBack_of_settle {s s1 s2 s3 : ArrayLink} {now : U64}
-    (settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3)
+theorem heldBack_of_settle {s s1 s2 s3 : lm.State} {now : U64}
+    (settle : LinkEffect.PrepareSettle lm.mem s now s1 s2 s3)
     (owed : 0 < s3.owed_len.val) (startBelow : s3.owed_start.val < 8) :
-    Machines.Calls.HeldBack linkTakes s now := by
-  have hadv : Link.advance Mem (withMark .Never s) now = ok (withMark .Never s1) := by
+    Machines.Calls.HeldBack lm.takes s now := by
+  have hadv : Link.advance lm.mem (withMark .Never s) now = ok (withMark .Never s1) := by
     rw [withMark_advance, settle.advance, bind_tc_ok]
-  have htim : LinkEffect.PrepareTimers Mem (withMark .Never s1) (withMark .Never s2) := by
+  have htim : LinkEffect.PrepareTimers lm.mem (withMark .Never s1) (withMark .Never s2) := by
     cases settle.timers with
     | due hdue run =>
       refine .due hdue ?_
-      change discovery.Link.timers Mem (withMark .Never s1) s1.now = _
+      change discovery.Link.timers lm.mem (withMark .Never s1) s1.now = _
       rw [withMark_timers, run, bind_tc_ok]
     | early hdue => exact .early hdue
-  have hpr : LinkEffect.PreparePrune Mem (withMark .Never s2) (withMark .Never s1).now
+  have hpr : LinkEffect.PreparePrune lm.mem (withMark .Never s2) (withMark .Never s1).now
       (withMark .Never s3) := by
     cases settle.prune with
     | owed hpos run =>
       refine .owed hpos ?_
-      change discovery.Link.prune_owed Mem (withMark .Never s2) s1.now = _
+      change discovery.Link.prune_owed lm.mem (withMark .Never s2) s1.now = _
       rw [withMark_prune_owed, run, bind_tc_ok]
     | empty hpos => exact .empty hpos
-  have settle' : LinkEffect.PrepareSettle Mem (withMark .Never s) now (withMark .Never s1)
+  have settle' : LinkEffect.PrepareSettle lm.mem (withMark .Never s) now (withMark .Never s1)
       (withMark .Never s2) (withMark .Never s3) :=
     { advance := hadv, timers := htim, prune := hpr }
   have notEmpty : (withMark .Never s3).owed_len ≠ 0#usize := by
@@ -83,8 +85,8 @@ theorem heldBack_of_settle {s s1 s2 s3 : ArrayLink} {now : U64}
     (Slice.index_usize_spec (withMark .Never s3).owed.to_slice (withMark .Never s3).owed_start
       (by simpa [withMark, Slice.length, Array.val_to_slice, s3.owed.property] using startBelow))
   obtain ⟨n_len, post_len⟩ := LinkLayerNdWire.owed_len_of_spec item
-  exact ⟨withMark .Never s, LinkEffect.unblocked_eq Mem s, { len := n_len, requested := (), least := 0#usize },
-    withMark .Never s3, (LinkEffect.prepare_effect Mem _ now _ _).mpr
+  exact ⟨withMark .Never s, LinkEffect.unblocked_eq lm.mem s, { len := n_len, requested := (), least := 0#usize },
+    withMark .Never s3, (LinkEffect.prepare_effect lm.mem _ now _ _).mpr
       (.owed settle' rfl notEmpty (mem_owed_ref _) hitem post_len.run)⟩
 
 end LinkLayerNdBridge

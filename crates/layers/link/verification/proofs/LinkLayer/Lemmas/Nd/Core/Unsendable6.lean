@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.KeptPlaces
 import LinkLayer.Effect.Discovery.Unsendable6
 import LinkLayer.Effect.WhenElapsed
 import LinkLayer.Inv.State.Awaits
@@ -15,29 +16,31 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- `unsendable6` answers on every cache row. -/
-theorem unsendable6_ok (s : ArrayLink) (now : U64) (place : Usize) {row : nd.Neighbour6}
+theorem unsendable6_ok (s : lm.State) (now : U64) (place : Usize) {row : nd.Neighbour6}
     (read : s.nd.cache.val[place.val]? = some row) (own : s.nd.own_len.val ≤ 4)
-    (start : s.owed_up_start.val < 32) : ∃ s', discovery.Link.unsendable6 Mem s now place = ok s' := by
+    (start : s.owed_up_start.val < s.owed_up.val.length) : ∃ s', discovery.Link.unsendable6 lm.mem s now place = ok s' := by
   obtain ⟨inside, value⟩ := List.getElem?_eq_some_iff.mp read
   obtain ⟨_, index, found⟩ := LinkStationSend.ok_of_spec
-    (Slice.index_usize_spec s.nd.cache.to_slice place (by simpa [Slice.length, Array.val_to_slice] using inside))
-  obtain rfl : row = _ := value.symm.trans (by simpa [Array.val_to_slice] using found.symm)
+    (Slice.index_usize_spec s.nd.cache.to_slice place (by simpa [Slice.length, cache_slice_val] using inside))
+  obtain rfl : row = _ := value.symm.trans (by simpa [cache_slice_val] using found.symm)
   obtain ⟨tests, test, -⟩ := has_tentative_spec s.nd own
   have ends : ∃ s', (do
-      let (told, s₁) ← discovery.Link.give_up_place Mem s row
-      if told then discovery.Link.forget6 Mem s₁ place else ok s₁) = ok s' := by
+      let (told, s₁) ← discovery.Link.give_up_place lm.mem s row
+      if told then discovery.Link.forget6 lm.mem s₁ place else ok s₁) = ok s' := by
     by_cases looked : row.entry.reach = .Incomplete ∧ row.failed = false
-    · by_cases room : s.owed_up_len.val < 32
-      · obtain ⟨told, post⟩ := queue_up_spec s (.GivenUp row.address) 32#usize start (by decide) room
-        rw [(give_up_place_effect Mem s row true told).mpr (.resolving looked.1 looked.2 (up_capacity_spec s) post.run)]
+    · by_cases room : s.owed_up_len.val < s.owed_up.val.length
+      · obtain ⟨told, post⟩ := queue_up_spec s (.GivenUp row.address) s.owed_up.to_slice.len start (by simp) (by simpa using room)
+        rw [(give_up_place_effect lm.mem s row true told).mpr (.resolving looked.1 looked.2 (up_capacity_spec s) post.run)]
         obtain ⟨_, -, forget⟩ := forget6_spec told place (row := row) (by rw [post.frame]; exact read)
         exact ⟨_, by simpa using forget⟩
-      · have full := (queue_up_effect Mem s (.GivenUp row.address) 32#usize false s).mpr
-          (.full (Nat.le_of_not_lt room))
-        rw [(give_up_place_effect Mem s row false s).mpr (.resolving looked.1 looked.2 (up_capacity_spec s) full)]
+      · have full := (queue_up_effect lm.mem s (.GivenUp row.address) s.owed_up.to_slice.len false s).mpr
+          (.full (by simpa using room))
+        rw [(give_up_place_effect lm.mem s row false s).mpr (.resolving looked.1 looked.2 (up_capacity_spec s) full)]
         exact ⟨s, by simp⟩
-    · rw [(give_up_place_effect Mem s row true s).mpr (.idle looked)]
+    · rw [(give_up_place_effect lm.mem s row true s).mpr (.idle looked)]
       obtain ⟨_, -, forget⟩ := forget6_spec s place read
       exact ⟨_, by simpa using forget⟩
   unfold discovery.Link.unsendable6 discovery.Link.ns_ready
@@ -46,8 +49,8 @@ theorem unsendable6_ok (s : ArrayLink) (now : U64) (place : Usize) {row : nd.Nei
     first | exact ⟨_, rfl⟩ | exact ends
 
 /-- What `give_up_place` leaves of a row it lets go: IP is told if it was looked up. -/
-structure LetGo (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (row : nd.Neighbour6)
-    (told : ArrayLink) : Prop where
+structure LetGo (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (row : nd.Neighbour6)
+    (told : lm.State) : Prop where
   frame : told = { s with owed_up := told.owed_up, owed_up_len := told.owed_up_len }
   longer : s.owed_up_len.val ≤ told.owed_up_len.val
   room : (readEntry row.entry).reach = .incomplete → !(c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length))
@@ -55,43 +58,49 @@ structure LetGo (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
     owedUp := q.nd.owedUp ++ if (readEntry row.entry).reach = .incomplete
       then [_root_.Link.Calls.Up.unreachable (ip6Of row.address).toList false] else [] } }
 
-variable {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State} {row : nd.Neighbour6}
+variable {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State} {row : nd.Neighbour6}
 
-theorem let_go {told : ArrayLink} (inv : StateInv c s q) (live : row.failed = false)
-    (run : discovery.Link.give_up_place Mem s row = ok (true, told)) : LetGo c s q row told := by
+theorem let_go {told : lm.State} (inv : StateInv c s q) (live : row.failed = false)
+    (run : discovery.Link.give_up_place lm.mem s row = ok (true, told)) : LetGo c s q row told := by
   have reach : (readEntry row.entry).reach = .incomplete ↔ row.entry.reach = .Incomplete := by
     cases is : row.entry.reach <;> simp [readEntry, readReach, is]
-  cases (give_up_place_effect Mem s row true told).mp run with
+  cases (give_up_place_effect lm.mem s row true told).mp run with
   | idle other =>
     have other : (readEntry row.entry).reach ≠ .incomplete := fun looked => other ⟨reach.mp looked, live⟩
     exact ⟨rfl, le_rfl, fun looked => absurd looked other, by rw [ite_eq_right other, List.append_nil]; exact inv⟩
   | resolving looked _ capacity queue =>
     obtain rfl := Library.ok_inj ((up_capacity_spec s).symm.trans capacity)
-    have room : s.owed_up_len.val < 32 := by
-      cases (queue_up_effect Mem _ _ _ _ _).mp queue with | queued room => exact room
-    obtain ⟨_, post⟩ := queue_up_spec s (.GivenUp row.address) 32#usize inv.owed_up_start_lt
-      (by decide) room
+    have room : s.owed_up_len.val < s.owed_up.val.length := by
+      cases (queue_up_effect lm.mem _ _ _ _ _).mp queue with | queued room => simpa using room
+    obtain ⟨_, post⟩ := queue_up_spec s (.GivenUp row.address) s.owed_up.to_slice.len inv.owed_up_start_lt
+      (by simp) (by simpa using room)
     obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj (queue.symm.trans post.run))
     have longer := post.len_eq
     refine ⟨post.frame, by omega, fun _ => ?_, ?_⟩
-    · rw [inv.maxResolutionOwedUp_eq, inv.owed_up_eq]
+    · rw [inv.notice_places.most, inv.owed_up_eq]
       simpa [ringElems] using room
     · rw [ite_eq_left (reach.mpr looked)]
       exact LinkStateFrame.inv_frame inv [.owedUp, .owedUpLen] [.ndOwedUp]
         (by frame_same [post.frame]) (by frame_same)
         (by
           state_frame_rest
+          case noticePlaces => exact inv.notice_places.same (queue_up_places queue) (by rw [post.frame])
+          case owedUpStartLt =>
+            rw [post.start_eq, (tablePlaces_eq.mp (queue_up_places queue)).2.2]
+            exact inv.owed_up_start_lt
           case nbTold =>
             rw [post.frame]
             refine inv.nb_told.of_failures4 ?_
             rw [failures4_append, failures4_unreachable6, List.append_nil]
-          case owedUpLenLe => omega
+          case owedUpLenLe =>
+            rw [(tablePlaces_eq.mp (queue_up_places queue)).2.2]
+            omega
           case owedUpEq => rw [post.ring, List.map_append, ← inv.owed_up_eq]; rfl)
 
 /-- What `unsendable6` does to the row at `place` and to the record. -/
-structure Unsendable6Post (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (place : Usize)
-    (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.unsendable6 Mem s s.now place = ok s'
+structure Unsendable6Post (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (place : Usize)
+    (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.unsendable6 lm.mem s s.now place = ok s'
   runs : Machines.Rfc.Runs (· = q) (_root_.Link.Calls.Step c) es q'
   silent : ∀ e ∈ es, QuietAt c s.now.val e
   frame : s' = { s with
@@ -100,7 +109,7 @@ structure Unsendable6Post (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _r
   longer : s.owed_up_len.val ≤ s'.owed_up_len.val
   inv : StateInv c s' q'
 
-theorem unsendable6_spec (inv : StateInv c s q) {place : Usize} (inside : place.val < 8)
+theorem unsendable6_spec (inv : StateInv c s q) {place : Usize} (inside : place.val < s.nd.cache.val.length)
     (read : s.nd.cache.val[place.val]? = some row) (wanted : row.want_ns ≠ .Nothing → row.address ≠ 0#u128) :
     ∃ s' es q', Unsendable6Post c s q place s' es q' := by
   obtain ⟨s', run⟩ := unsendable6_ok s s.now place read inv.own_len_le inv.owed_up_start_lt
@@ -124,7 +133,8 @@ theorem unsendable6_spec (inv : StateInv c s q) {place : Usize} (inside : place.
       (by simp [no_actions_eq]) (by simp [no_actions_eq])
     obtain ⟨_, forgets, left⟩ := apply6_without_entry gone.inv row.address nd.NO_ACTIONS .No m missedTold held
       (by simp [no_actions_eq]) first false
-    rw [apply6_forgets told told.now (place_of_row told.nd gone.inv.cache_nodup inside readTold held) readTold live
+    rw [apply6_forgets told told.now (place_of_row told.nd gone.inv.cache_nodup (by rw [sameNd]; exact inside)
+      readTold held) readTold live
       (by simp [no_actions_eq]) (by simp [no_actions_eq]), forget] at forgets
     obtain rfl := Library.ok_inj forgets
     obtain ⟨_, -, forgotten⟩ := forget6_spec told place readTold
@@ -155,7 +165,7 @@ theorem unsendable6_spec (inv : StateInv c s q) {place : Usize} (inside : place.
       rcases inv.nsTimes_bound _ last (List.mem_of_mem_getLast? went) with
         ⟨other, there, used, address, l, from_, le⟩ | ⟨absent, -⟩
       · obtain ⟨i, insideI, rfl⟩ := List.getElem_of_mem there
-        have inI : i < 8 := by simpa using insideI
+        have inI : i < s.nd.cache.val.length := by simpa using insideI
         obtain rfl : i = place.val := by
           by_contra differ
           exact inv.cache_nodup i _ inI inside differ _ _ (List.getElem?_eq_getElem insideI) read used held

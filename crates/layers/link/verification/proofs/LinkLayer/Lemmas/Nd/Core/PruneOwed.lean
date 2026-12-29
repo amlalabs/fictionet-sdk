@@ -17,7 +17,7 @@ import LinkLayer.Step.Driven.Plan.ArpRest
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Inv.State.DeferredNowFresh
 
-/-! # Neighbor Discovery core proofs for `Link<Arrays>`
+/-! # Neighbor Discovery core proofs for a host's link
 
 This file: `prune_owed_with_up_spec`, `prune_owed_spec`, `prune_owed_up_eq_before_due`, and more. -/
 
@@ -29,6 +29,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqSolicit_linkLayer
@@ -39,8 +41,8 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 /-- What `prune_owed_with_up_spec` gives about `s'`, `es`, `q'`. -/
-structure PruneOwedWithUpSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.prune_owed Mem s s.now = ok s'
+structure PruneOwedWithUpSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.prune_owed lm.mem s s.now = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, QuietAt c s.now.val e)
   now_eq : s'.now = s.now
@@ -63,11 +65,11 @@ structure PruneOwedWithUpSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
 
 /-- Pruning runs due timers and expires anycast advertisements. The cached
 link of each queued advertisement agrees with the final state invariant. -/
-theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) :
     ∃ s' es q', PruneOwedWithUpSpecPost c s q s' es q' := by
   have htm : ∃ s1 es1 q1,
-      (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok s1 ∧
+      (if s.now ≥ s.due then discovery.Link.timers lm.mem s s.now else ok s) = ok s1 ∧
       Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 ∧
       (∀ e ∈ es1, QuietAt c s.now.val e) ∧
       s1.now = s.now ∧
@@ -133,8 +135,8 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
     rw [hs2_eq, hident1 early]
 
 /-- What `prune_owed_spec` gives about `s'`, `es`, `q'`. -/
-structure PruneOwedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.prune_owed Mem s s.now = ok s'
+structure PruneOwedSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.prune_owed lm.mem s s.now = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, QuietAt c s.now.val e)
   now_eq : s'.now = s.now
@@ -154,7 +156,7 @@ structure PruneOwedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : 
   inv : StateInv c s' q'
   deferred_eq : s'.deferred = s.deferred
 
-theorem prune_owed_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem prune_owed_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) :
     ∃ s' es q', PruneOwedSpecPost c s q s' es q' := by
   obtain ⟨s', es, q', prune_owed_with_up_post⟩ :=
@@ -179,9 +181,9 @@ theorem prune_owed_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _roo
 
 /-- Before its effective deadline, pruning does not enqueue upward notices. -/
 theorem prune_owed_up_eq_before_due {c : _root_.Link.Calls.Config}
-    {s next : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    {s next : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (early : s.now.val < s.due.val)
-    (run : discovery.Link.prune_owed Mem s s.now = ok next) :
+    (run : discovery.Link.prune_owed lm.mem s s.now = ok next) :
     next.owed_up_len = s.owed_up_len := by
   obtain ⟨actual, es, q', prune_owed_with_up_post⟩ := prune_owed_with_up_spec inv
   have source := prune_owed_with_up_post.run
@@ -193,16 +195,16 @@ theorem prune_owed_up_eq_before_due {c : _root_.Link.Calls.Config}
 /-- Before the effective ND and ARP deadlines, actual Link preparation retains
 its upward notice count even when it prunes queued frames. -/
 theorem prepare_before_due_frame_spec {c : _root_.Link.Calls.Config}
-    {s next : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    {s next : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (now : U64) (early : max (min now.val (U64.max - 1)) s.now.val < s.due.val)
     (arpEarly : max (min now.val (U64.max - 1)) s.now.val < s.arp_due.val)
     (result : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-      Mem s now = ok (result, next)) : next.owed_up_len = s.owed_up_len ∧
-      (result = none → next.owed_len = 0#usize ∨ ∃ s1 s2 s3, LinkEffect.PrepareSettle Mem s now s1 s2 s3 ∧
+      lm.mem s now = ok (result, next)) : next.owed_up_len = s.owed_up_len ∧
+      (result = none → next.owed_len = 0#usize ∨ ∃ s1 s2 s3, LinkEffect.PrepareSettle lm.mem s now s1 s2 s3 ∧
         LinkEffect.deferredAt s3.deferred s3.now = true) := by
   let clock : U64 := if callNow now > s.now then callNow now else s.now
-  let advanced : ArrayLink := { s with now := clock }
+  let advanced : lm.State := { s with now := clock }
   have clockVal : clock.val = max (min now.val (U64.max - 1)) s.now.val := by
     dsimp only [clock]; rw [advance_now_val]; omega
   have advances : s.now.val ≤ clock.val := by rw [clockVal]; exact Nat.le_max_right _ _
@@ -211,10 +213,10 @@ theorem prepare_before_due_frame_spec {c : _root_.Link.Calls.Config}
     change ¬ clock.val ≥ s.due.val
     rw [clockVal]
     omega
-  have prep := (LinkEffect.prepare_effect Mem s now result next).mp run
+  have prep := (LinkEffect.prepare_effect lm.mem s now result next).mp run
   -- The prefix every answer shares: the clock step, no timers (not due), maybe a prune.
-  have settled : ∀ {s1 s2 s3 : ArrayLink},
-      LinkEffect.PrepareSettle Mem s now s1 s2 s3 →
+  have settled : ∀ {s1 s2 s3 : lm.State},
+      LinkEffect.PrepareSettle lm.mem s now s1 s2 s3 →
       s1 = advanced ∧ s3.owed_up_len = s.owed_up_len ∧ s3.arp_due = s.arp_due := by
     intro s1 s2 s3 settle
     have clockStep : s1 = advanced := Result.ok_injective (settle.advance.symm.trans (advance_spec s now))
@@ -238,7 +240,7 @@ theorem prepare_before_due_frame_spec {c : _root_.Link.Calls.Config}
         obtain rfl := Result.ok_injective prune
         exact ⟨retained, had⟩
       | empty _ => exact ⟨rfl, rfl⟩
-  have arpQuiet : ∀ (base : ArrayLink), base.arp_due = s.arp_due → advanced.now < base.arp_due := by
+  have arpQuiet : ∀ (base : lm.State), base.arp_due = s.arp_due → advanced.now < base.arp_due := by
     intro base same
     change clock.val < base.arp_due.val
     rw [same, clockVal]; exact arpEarly
@@ -264,16 +266,16 @@ theorem prepare_before_due_frame_spec {c : _root_.Link.Calls.Config}
     cases held <;> exact ⟨retained, fun _ => Or.inr ⟨_, _, _, settle, hdef⟩⟩
 
 theorem prepare_owed_up_eq_before_due {c : _root_.Link.Calls.Config}
-    {s next : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    {s next : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (now : U64) (early : max (min now.val (U64.max - 1)) s.now.val < s.due.val)
     (arpEarly : max (min now.val (U64.max - 1)) s.now.val < s.arp_due.val)
     (result : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-      Mem s now = ok (result, next)) : next.owed_up_len = s.owed_up_len :=
+      lm.mem s now = ok (result, next)) : next.owed_up_len = s.owed_up_len :=
   (prepare_before_due_frame_spec inv now early arpEarly result run).1
 
 /-- The ordered ARP scan appends notices, preserving the head and any existing work. -/
-theorem arp_scan_keeps_upper_queue {now : U64} {index : Nat} {s final : ArrayLink}
+theorem arp_scan_keeps_upper_queue {now : U64} {index : Nat} {s final : lm.State}
     {failed : List U32} (scan : ArpFailureScan now index s final failed) :
     s.owed_up_len.val ≤ final.owed_up_len.val ∧ final.owed_up_start = s.owed_up_start ∧
       (final.owed_up_len.val = 0 → final = s) := by
@@ -291,13 +293,13 @@ theorem arp_scan_keeps_upper_queue {now : U64} {index : Nat} {s final : ArrayLin
       have kept := ih.1
       omega
 
-private theorem pull_nothing_after_timers {s swept result : ArrayLink} {now : U64}
+private theorem pull_nothing_after_timers {s swept result : lm.State} {now : U64}
     (heldClock : min now.val (U64.max - 1) ≤ s.now.val)
-    (timers : (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok swept)
-    (start : swept.owed_up_start.val < 32) (capacity : swept.owed_up_len.val ≤ 32)
-    (pull : Link.pull_owed Mem s now = ok (.Nothing, result)) :
+    (timers : (if s.now ≥ s.due then discovery.Link.timers lm.mem s s.now else ok s) = ok swept)
+    (start : swept.owed_up_start.val < swept.owed_up.val.length) (capacity : swept.owed_up_len.val ≤ swept.owed_up.val.length)
+    (pull : Link.pull_owed lm.mem s now = ok (.Nothing, result)) :
     swept.owed_up_len.val = 0 := by
-  cases (LinkEffect.pull_owed_effect Mem _ _ _ _).mp pull with
+  cases (LinkEffect.pull_owed_effect lm.mem _ _ _ _).mp pull with
   | @nothing timed _ passes empty =>
     have still : LinkEffect.advancedLink s now = s := by
       simp [LinkEffect.advancedLink, LinkEffect.advancedNow, not_callNow_gt heldClock]
@@ -314,12 +316,12 @@ private theorem pull_nothing_after_timers {s swept result : ArrayLink} {now : U6
       exact none
 
 /-- The timer pass a pull runs first reads `s` into a state whose upper queue is in range and no shorter. -/
-private theorem pull_timers_read {c : _root_.Link.Calls.Config} {s : ArrayLink}
+private theorem pull_timers_read {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
     ∃ swept,
-      (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok swept ∧
-      swept.owed_up_start.val < 32 ∧ swept.owed_up_len.val ≤ 32 ∧
-      s.owed_up_len.val ≤ swept.owed_up_len.val ∧ swept.upward_notices.val ≤ 32 ∧
+      (if s.now ≥ s.due then discovery.Link.timers lm.mem s s.now else ok s) = ok swept ∧
+      swept.owed_up_start.val < swept.owed_up.val.length ∧ swept.owed_up_len.val ≤ swept.owed_up.val.length ∧
+      s.owed_up_len.val ≤ swept.owed_up_len.val ∧ swept.upward_notices.val ≤ swept.owed_up.val.length ∧
       swept.medium = .Ethernet ∧ swept.nd.router_next.val < 2 := by
   by_cases due : s.due ≤ s.now
   · obtain ⟨swept, es, q', timers_post⟩ := timers_spec inv
@@ -332,67 +334,64 @@ private theorem pull_timers_read {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have valid := timers_post.inv
     rw [ite_eq_left due]
     exact ⟨swept, read, valid.owed_up_start_lt, valid.owed_up_len_le, keptOwnLen,
-      valid.upward_notices_le.trans (by decide), valid.medium, valid.router_next.2⟩
+      valid.notice_places.room.notices, valid.medium, valid.router_next.2⟩
   · exact ⟨s, by rw [ite_eq_right due], inv.owed_up_start_lt, inv.owed_up_len_le, le_refl _,
-      inv.upward_notices_le.trans (by decide), inv.medium, inv.router_next.2⟩
+      inv.notice_places.room.notices, inv.medium, inv.router_next.2⟩
 
-/-- If `pull Mem s now = ok (.Nothing, s')` at `now ≤ s.now`, then `s.owed_up_len = 0#usize`. -/
-theorem owed_up_zero_of_pull_nothing {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} {now : U64} {s' : ArrayLink}
+/-- If `pull lm.mem s now = ok (.Nothing, s')` at `now ≤ s.now`, then `s.owed_up_len = 0#usize`. -/
+theorem owed_up_zero_of_pull_nothing {c : _root_.Link.Calls.Config} {s : lm.State}
+    {q : _root_.Link.Calls.State} {now : U64} {s' : lm.State}
     (inv : StateInv c s q) (hle : min now.val (U64.max - 1) ≤ s.now.val)
-    (hpull : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = ok (.Nothing, s')) :
+    (hpull : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull lm.mem s now = ok (.Nothing, s')) :
     s.owed_up_len = 0#usize := by
   by_cases quiet : LinkEffect.Quiet s now
   · simp only [LinkEffect.Quiet, Bool.and_eq_true, decide_eq_true_eq] at quiet; exact quiet.1.1
-  · rw [LinkEffect.pull_busy Mem quiet] at hpull
+  · rw [LinkEffect.pull_busy lm.mem quiet] at hpull
     obtain ⟨swept, read, start, capacity, queue, _, _⟩ := pull_timers_read inv
     have empty := pull_nothing_after_timers hle read start capacity hpull
     exact UScalar.eq_of_val_eq (Nat.eq_zero_of_le_zero (empty ▸ queue))
 
-/-- If `s.owed_up_len > 0` and `now ≤ s.now`, then `pull Mem s now` returns `ok (.Up x, s')`. -/
-theorem pull_up_of_owed_up_pos {c : _root_.Link.Calls.Config} {s : ArrayLink}
+/-- If `s.owed_up_len > 0` and `now ≤ s.now`, then `pull lm.mem s now` returns `ok (.Up x, s')`. -/
+theorem pull_up_of_owed_up_pos {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} {now : U64}
     (inv : StateInv c s q) (hle : min now.val (U64.max - 1) ≤ s.now.val) (hpos : 0 < s.owed_up_len.val) :
-    ∃ x s', Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = ok (.Up x, s') := by
+    ∃ x s', Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull lm.mem s now = ok (.Up x, s') := by
   have hne : s.owed_up_len ≠ 0#usize := fun h => by rw [h] at hpos; simp at hpos
-  rw [LinkEffect.pull_busy Mem (by simp [LinkEffect.Quiet, hne])]
+  rw [LinkEffect.pull_busy lm.mem (by simp [LinkEffect.Quiet, hne])]
   have still : LinkEffect.advancedLink s now = s := by
     simp [LinkEffect.advancedLink, LinkEffect.advancedNow, not_callNow_gt hle]
   obtain ⟨swept, read, start, capacity, queue, limit, medium, sweptNext⟩ := pull_timers_read inv
-  obtain ⟨scanned, read2, queue2, offset, scanLimit, scanMedium, scanNext⟩ :
+  obtain ⟨scanned, read2, places, queue2, offset, scanLimit, scanMedium, scanNext⟩ :
       ∃ scanned,
-        (if s.now ≥ swept.arp_due then Link.fail_due_arp Mem swept s.now else ok swept) = ok scanned ∧
-        swept.owed_up_len.val ≤ scanned.owed_up_len.val ∧
-        scanned.owed_up_start = swept.owed_up_start ∧ scanned.upward_notices.val ≤ 32 ∧
+        (if s.now ≥ swept.arp_due then Link.fail_due_arp lm.mem swept s.now else ok swept) = ok scanned ∧
+        scanned.owed_up.val.length = swept.owed_up.val.length ∧ swept.owed_up_len.val ≤ scanned.owed_up_len.val ∧
+        scanned.owed_up_start = swept.owed_up_start ∧ scanned.upward_notices.val ≤ scanned.owed_up.val.length ∧
         scanned.medium = .Ethernet ∧ scanned.nd.router_next.val < 2 := by
     by_cases due : s.now ≥ swept.arp_due
     · obtain ⟨scanned, _, read, trace⟩ := fail_due_arp_read swept s.now start capacity
       rw [ite_eq_left due]
       have kept := arp_scan_keeps_upper_queue trace
-      exact ⟨scanned, read, kept.1, kept.2.1, by rw [trace.frame]; exact limit, by rw [trace.frame]; exact medium,
+      have places := trace.up_places
+      exact ⟨scanned, read, places, kept.1, kept.2.1, by rw [places, trace.frame]; exact limit, by rw [trace.frame]; exact medium,
         by rw [trace.frame]; exact sweptNext⟩
-    · exact ⟨swept, by rw [ite_eq_right due], le_refl _, rfl, limit, medium, sweptNext⟩
-  have passes : LinkEffect.Swept Mem s now swept scanned := ⟨by rw [still]; exact read, by rw [still]; exact read2⟩
-  have inside : scanned.owed_up_start.val < 32 := by rw [offset]; exact start
+    · exact ⟨swept, by rw [ite_eq_right due], rfl, le_refl _, rfl, limit, medium, sweptNext⟩
+  have passes : LinkEffect.Swept lm.mem s now swept scanned := ⟨by rw [still]; exact read, by rw [still]; exact read2⟩
+  have inside : scanned.owed_up_start.val < scanned.owed_up.val.length := by rw [offset, places]; exact start
   obtain ⟨item, itemRead, -⟩ := LinkStationSend.ok_of_spec
     (Slice.index_usize_spec scanned.owed_up.to_slice scanned.owed_up_start
-      (by simpa [Slice.length, Array.val_to_slice, scanned.owed_up.property] using inside))
-  obtain ⟨next, nextRead, nextVal⟩ := after_spec scanned.owed_up_start 32#usize
-    inside (by scalar_tac)
+      (by simpa [Slice.length, up_slice_val] using inside))
+  obtain ⟨next, nextRead, -, nextBound⟩ := up_next_spec scanned inside
   have positive : 0 < scanned.owed_up_len.val := by omega
   obtain ⟨remaining, remainingRead, remainingVal⟩ := LinkStationSend.ok_of_spec
     (Usize.sub_spec (x := scanned.owed_up_len) (y := 1#usize) (by scalar_tac))
   let popped := { scanned with owed_up_start := next, owed_up_len := remaining }
   obtain ⟨final, retry⟩ : ∃ final,
-      LinkEffect.retryAfterPop Mem scanned popped = ok final := by
-    rw [LinkEffect.retryAfterPop_ethernet Mem (popped := popped) scanMedium rfl]
+      LinkEffect.retryAfterPop lm.mem scanned popped = ok final := by
+    rw [LinkEffect.retryAfterPop_ethernet lm.mem (popped := popped) scanMedium rfl]
     by_cases full : scanned.owed_up_len = scanned.upward_notices
     · rw [ite_eq_left full, default_router_eq _ scanNext, Std.bind_ok]
       by_cases changed : selectedRouter scanned.nd ≠ scanned.nd.router_told
-      · have nextBound : next.val < 32 := by
-          rw [nextVal]
-          exact Nat.mod_lt _ (by decide)
-        have room : popped.owed_up_len.val < popped.upward_notices.val := by
+      · have room : popped.owed_up_len.val < popped.upward_notices.val := by
           change remaining.val < scanned.upward_notices.val
           rw [← full]
           scalar_tac
@@ -400,7 +399,7 @@ theorem pull_up_of_owed_up_pos {c : _root_.Link.Calls.Config} {s : ArrayLink}
         exact ⟨out, by simpa [changed] using run⟩
       · exact ⟨popped, by simp [Classical.not_not.mp changed]⟩
     · exact ⟨popped, by rw [ite_eq_right full]⟩
-  rw [LinkEffect.pull_owed_first Mem passes (mem_owed_up_ref _) itemRead (up_capacity_spec _) nextRead
+  rw [LinkEffect.pull_owed_first lm.mem passes (mem_owed_up_ref _) itemRead (up_capacity_spec _) nextRead
     (len := remaining) (by scalar_tac), retry, Std.bind_ok]
   exact ⟨_, _, rfl⟩
 

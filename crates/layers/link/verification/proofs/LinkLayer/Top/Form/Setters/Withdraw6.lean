@@ -9,10 +9,12 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- Native `discovery.Link.request` on `.Withdraw` ignores its `now` argument. -/
-theorem request6_withdraw_ignores_now (link : ArrayLink) (now₁ now₂ : U64) (addr : U128) :
-    discovery.Link.request Mem link now₁ (.Withdraw addr) =
-      discovery.Link.request Mem link now₂ (.Withdraw addr) :=
+theorem request6_withdraw_ignores_now (link : lm.State) (now₁ now₂ : U64) (addr : U128) :
+    discovery.Link.request lm.mem link now₁ (.Withdraw addr) =
+      discovery.Link.request lm.mem link now₂ (.Withdraw addr) :=
   rfl
 
 end LinkLayerForm

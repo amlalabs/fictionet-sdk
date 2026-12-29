@@ -11,6 +11,8 @@ open fictionet_layer_link LinkEffect LinkMarkFree LinkLayerState
 set_option autoImplicit false
 
 namespace LinkReceiveLimit
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 variable {M A N O N6 R6 D6 Ow OU : Type} {mem : memory.Memory M A N O N6 R6 D6 Ow OU}
 
 private theorem forgotten_withLimit (limit : Usize) {cur start : Link M A N O N6 R6 D6 Ow OU} {at_ : Usize}
@@ -64,11 +66,11 @@ theorem set_ipv4_broadcasts_kept (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (b
 
 /-- The same call on the comparison Link returns the comparison of the actual Link,
 which keeps its limit. -/
-theorem unboundedReceive_set_ipv4_broadcasts {before after : ArrayLink} {broadcasts : Slice U32}
-    (run : Link.set_ipv4_broadcasts Mem before broadcasts = ok after) :
-    Link.set_ipv4_broadcasts Mem (unboundedReceive before) broadcasts = ok (unboundedReceive after) ∧
+theorem unboundedReceive_set_ipv4_broadcasts {before after : lm.State} {broadcasts : Slice U32}
+    (run : Link.set_ipv4_broadcasts lm.mem before broadcasts = ok after) :
+    Link.set_ipv4_broadcasts lm.mem (unboundedReceive before) broadcasts = ok (unboundedReceive after) ∧
       after.receive_limit = before.receive_limit := by
-  obtain ⟨same, kept⟩ := set_ipv4_broadcasts_kept Mem broadcasts run
+  obtain ⟨same, kept⟩ := set_ipv4_broadcasts_kept lm.mem broadcasts run
   exact ⟨same core.num.Usize.MAX, (congrArg (fun p => p.receive_limit) kept).symm⟩
 
 end LinkReceiveLimit

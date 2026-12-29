@@ -15,6 +15,8 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- An address the rule takes: no group. Every address the public setter takes is one. -/
 theorem station_individual {address : Std.Array U8 6#usize} (allowed : LinkEffect.isInvalidEthAddress .Ethernet address = false) :
     _root_.Link.Eth.isGroup (macOf address) = false := by
@@ -107,7 +109,7 @@ private theorem kept_setAddress {reading} {c₀ : _root_.Link.Calls.Config} {l :
   down := by simpa [Machines.Rfc.madeDown, List.flatMap_append, linkConfigRfc, Machines.Rfc.ofSteps] using kept.down
 
 /-- The invariant at the new address: the station's, and the sender of each ARP reply owed. -/
-theorem stateInv_set_station {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem stateInv_set_station {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address : Std.Array U8 6#usize)
     (individual : _root_.Link.Eth.isGroup (macOf address) = false) :
     StateInv (withStation c (.ofMac (macOf address) individual)) (withStationAddress s address)
@@ -116,6 +118,7 @@ theorem stateInv_set_station {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
   exact { inv with
     station_hw := read
     station_mac := rfl
+    notice_places := ⟨inv.notice_places.most, inv.notice_places.room.same rfl rfl⟩
     owed_arp_rel := by
       rw [← read]
       exact List.forall₂_map_right_iff.mpr (inv.owed_arp_rel.imp fun _ _ rel => rel.readdressed (by
@@ -125,7 +128,7 @@ theorem stateInv_set_station {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
       exact ⟨dropped, live, order, late, answers.imp fun _ _ rel => rel.readdressed address⟩ }
 
 /-- Ethernet with IPv6. -/
-theorem LinkConfigRel.set_address_step {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem LinkConfigRel.set_address_step {c₀ : _root_.Link.Calls.Config} {s : lm.State}
     {l : List LinkConfigEv} {h : LinkCrossed} (rel : LinkConfigRel c₀ s l h) (address : Std.Array U8 6#usize)
     (individual : _root_.Link.Eth.isGroup (macOf address) = false) :
     LinkConfigRel c₀ (withStationAddress s address) (l ++ [setAddressEv address individual]) h := by
@@ -140,7 +143,7 @@ theorem LinkConfigRel.set_address_step {c₀ : _root_.Link.Calls.Config} {s : Ar
     inv := stateInv_set_station body.inv address individual }⟩
 
 /-- Ethernet with IPv6, the Link's clock behind the stack's. -/
-theorem LinkClockRel.set_address_step {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {targetClock : U64}
+theorem LinkClockRel.set_address_step {c₀ : _root_.Link.Calls.Config} {s : lm.State} {targetClock : U64}
     {l : List LinkConfigEv} {h : LinkCrossed} (rel : LinkClockRel c₀ s targetClock l h)
     (address : Std.Array U8 6#usize) (individual : _root_.Link.Eth.isGroup (macOf address) = false) :
     LinkClockRel c₀ (withStationAddress s address) targetClock (l ++ [setAddressEv address individual]) h := by
@@ -149,7 +152,7 @@ theorem LinkClockRel.set_address_step {c₀ : _root_.Link.Calls.Config} {s : Arr
   exact ⟨next, body.clock_le, after⟩
 
 /-- Ethernet with IPv6 off. -/
-theorem DisabledV6EthConfigRel.set_address_step {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem DisabledV6EthConfigRel.set_address_step {c₀ : _root_.Link.Calls.Config} {s : lm.State}
     {l : List LinkConfigEv} {h : LinkCrossed} (rel : DisabledV6EthConfigRel c₀ s l h)
     (address : Std.Array U8 6#usize) (individual : _root_.Link.Eth.isGroup (macOf address) = false) :
     DisabledV6EthConfigRel c₀ (withStationAddress s address) (l ++ [setAddressEv address individual]) h := by

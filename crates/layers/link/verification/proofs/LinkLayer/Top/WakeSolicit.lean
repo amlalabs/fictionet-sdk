@@ -16,7 +16,9 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {clock : U64} {l : List LinkConfigEv} {h : LinkCrossed}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c₀ : _root_.Link.Calls.Config} {s : lm.State} {clock : U64} {l : List LinkConfigEv} {h : LinkCrossed}
   {t : Nat}
 
 /-- IPv6 is on, the longest delay before the first Router Solicitation is over at `t`, and none went. -/
@@ -41,9 +43,9 @@ theorem Unsolicited.after_start {start : List LinkConfigEv} (late : Unsolicited 
 /-- While the first solicitation has not gone, the link asks to be woken by the end of the longest delay before it. -/
 theorem LinkClockRel.wake_by_solicitation (rel : LinkClockRel c₀ s clock l h)
     (free : LinkEffect.deferredAt s.deferred s.now = false) :
-    ∃ w, linkLayer.wake s = ok w ∧ ∀ t, Unsolicited c₀ l t → w.val ≠ U64.max ∧ w.val ≤ t := by
+    ∃ w, lm.layer.wake s = ok w ∧ ∀ t, Unsolicited c₀ l t → w.val ≠ U64.max ∧ w.val ≤ t := by
   obtain ⟨_, body⟩ := rel
-  refine ⟨_, LinkEffect.wake_plain Mem s free, fun t ⟨_, runs, _, none_, e, enabled, over⟩ => ?_⟩
+  refine ⟨_, LinkEffect.wake_plain lm.mem s free, fun t ⟨_, runs, _, none_, e, enabled, over⟩ => ?_⟩
   have agree := (linkConfigRuns_agree runs body.at_target.runs).2
   have due := due_by_solicitation body.at_target.inv body.at_target.solicit_at (agree.enabled_eq ▸ enabled)
     (agree.rs_eq ▸ none_)

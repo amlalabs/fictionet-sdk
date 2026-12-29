@@ -1,5 +1,5 @@
 import LinkLayer.Inv.State.Ring
-import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Deps.Clock
 import LinkLayer.Top.Form.Rule
 
 /-! # The events of `Link.Calls.rfc` as events of the form -/

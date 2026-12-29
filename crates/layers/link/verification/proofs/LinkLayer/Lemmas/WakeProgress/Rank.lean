@@ -12,7 +12,7 @@ import LinkLayer.Lemmas.Progress.Weight
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Effect.Constants
 
-/-! # Progress rank, quiet non-overdue, and wake-step progress for `Link<Arrays>`
+/-! # Progress rank, quiet non-overdue, and wake-step progress for a host's link
 
 Provides the progress and quiescence bridge for `LinkLayerTop`:
 1. `wakeRank` (`LinkLayerProgress.linkRank + 100 * knownNdCount`), `SolicitAtInv`,
@@ -32,24 +32,26 @@ set_option autoImplicit false
 
 namespace LinkLayerWakeProgress
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-! ## Section 1: `knownNdCount`, `wakeRank`, `SolicitAtInv`, and pure helpers -/
 
 /-- Number of `Owed.Nd` entries in `s.owed`. -/
-def knownNdCount (s : ArrayLink) : Nat :=
+def knownNdCount (s : lm.State) : Nat :=
   (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).countP fun
     | .Arp _ => false
     | .Nd _ => true
 
-theorem knownNdCount_congr {s s' : ArrayLink} (owed : s'.owed = s.owed)
+theorem knownNdCount_congr {s s' : lm.State} (owed : s'.owed = s.owed)
     (start : s'.owed_start = s.owed_start) (len : s'.owed_len = s.owed_len) :
     knownNdCount s' = knownNdCount s := by
   unfold knownNdCount; rw [owed, start, len]
 
-/-- True monotonic progress rank for `ArrayLink` (extends `LinkLayerProgress.linkRank`
+/-- True monotonic progress rank for `lm.State` (extends `LinkLayerProgress.linkRank`
 with `100 * knownNdCount s` so expiring anycast NAs strictly decreases the rank,
 plus `(if s.now.val < U64.max / 2 then 1 else 0)` so any wake advance crossing
 `U64.max / 2` strictly decreases the rank). -/
-noncomputable def wakeRank (s : ArrayLink) : Nat :=
+noncomputable def wakeRank (s : lm.State) : Nat :=
   LinkLayerProgress.linkRank s + 100 * knownNdCount s +
     (if s.now.val < U64.max / 2 then 1 else 0)
 
@@ -58,14 +60,14 @@ def isTentative (o : nd.Own) : Bool :=
 
 /-- Core rank terms before `due < pureNextDue`, `arp_due < pureExactArpDue`,
 and `now < U64.max / 2`. -/
-def coreWakeRank (s : ArrayLink) : Nat :=
+def coreWakeRank (s : lm.State) : Nat :=
   (if s.nd.solicit_at == core.num.U64.MAX then 0 else 10) +
   10 * (s.nd.routers.val.countP fun r => r.address != 0#u128) +
   10 * ((s.nd.own.val.take s.nd.own_len.val).countP isTentative) +
   (s.nd.cache.val.map cacheSlotWeight).sum +
   100 * knownNdCount s
 
-theorem wakeRank_eq_core (s : ArrayLink) :
+theorem wakeRank_eq_core (s : lm.State) :
     wakeRank s = coreWakeRank s +
       (if s.due.val < pureNextDue s then 1 else 0) +
       (if s.arp_due.val < pureExactArpDue s ∧ s.now.val < U64.max / 2 then 1 else 0) +
@@ -78,7 +80,7 @@ theorem wakeRank_eq_core (s : ArrayLink) :
   omega
 
 /-- The next deadline reads only these fields. -/
-theorem pureNextDue_congr {s1 s2 : ArrayLink} (own : s1.nd.own = s2.nd.own) (len : s1.nd.own_len = s2.nd.own_len)
+theorem pureNextDue_congr {s1 s2 : lm.State} (own : s1.nd.own = s2.nd.own) (len : s1.nd.own_len = s2.nd.own_len)
     (cache : s1.nd.cache = s2.nd.cache) (routers : s1.nd.routers = s2.nd.routers)
     (retrans : s1.nd.retrans_ms = s2.nd.retrans_ms) (asks : s1.nd.solicit_at = s2.nd.solicit_at) :
     pureNextDue s1 = pureNextDue s2 := by
@@ -86,7 +88,7 @@ theorem pureNextDue_congr {s1 s2 : ArrayLink} (own : s1.nd.own = s2.nd.own) (len
   simp only [nsDueAt_congr own len retrans, own, len, cache, routers, asks]
 
 /-- Exact value invariant for `s.nd.solicit_at` (tracked in `TopExtra`). -/
-def SolicitAtInv (s : ArrayLink) : Prop :=
+def SolicitAtInv (s : lm.State) : Prop :=
   s.nd.solicit_at ≠ core.num.U64.MAX →
     (s.nd.solicitations = 0#u8 ∧
       s.nd.solicit_at.val = activeAt (s.nd.enabled_at.val + s.nd.rs_delay.val)) ∨
@@ -94,7 +96,7 @@ def SolicitAtInv (s : ArrayLink) : Prop :=
       ∃ l : U64, s.nd.last_rs = .At l ∧
         s.nd.solicit_at.val = activeAt (l.val + 4000))
 
-theorem wakeRank_advance_le (s : ArrayLink) (now' : U64) (hle : s.now.val ≤ now'.val) :
+theorem wakeRank_advance_le (s : lm.State) (now' : U64) (hle : s.now.val ≤ now'.val) :
     wakeRank { s with now := now' } ≤ wakeRank s := by
   unfold wakeRank
   have hk : knownNdCount { s with now := now' } = knownNdCount s := rfl
@@ -103,7 +105,7 @@ theorem wakeRank_advance_le (s : ArrayLink) (now' : U64) (hle : s.now.val ≤ no
   by_cases h1 : s.now.val < U64.max / 2 <;> by_cases h2 : now'.val < U64.max / 2 <;>
     simp only [h1, h2, ↓reduceIte] <;> omega
 
-theorem wakeRank_advance_strict_half (s : ArrayLink) (now' : U64)
+theorem wakeRank_advance_strict_half (s : lm.State) (now' : U64)
     (hs : s.now.val < U64.max / 2) (hn : U64.max / 2 ≤ now'.val) :
     wakeRank { s with now := now' } < wakeRank s := by
   unfold wakeRank
@@ -114,10 +116,10 @@ theorem wakeRank_advance_strict_half (s : ArrayLink) (now' : U64)
   simp only [hs, h1, ↓reduceIte]
   omega
 
-theorem wakeRank_request_header_none_le {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} {s' : ArrayLink}
+theorem wakeRank_request_header_none_le {c : _root_.Link.Calls.Config} {s : lm.State}
+    {q : _root_.Link.Calls.State} {s' : lm.State}
     (inv : StateInv c s q)
-    (hreq : fictionet_layer_link.Link.request_header Mem s = ok (none, s')) :
+    (hreq : fictionet_layer_link.Link.request_header lm.mem s = ok (none, s')) :
     wakeRank s' ≤ wakeRank s := by
   have hs'_eq := (request_header_none_exact inv hreq).fields
   unfold wakeRank
@@ -126,10 +128,10 @@ theorem wakeRank_request_header_none_le {c : _root_.Link.Calls.Config} {s : Arra
   have hl := linkRank_request_header_none_le inv hreq
   rw [hk, hnow]; omega
 
-theorem wakeRank_request_header_none_strict {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} {s' : ArrayLink}
+theorem wakeRank_request_header_none_strict {c : _root_.Link.Calls.Config} {s : lm.State}
+    {q : _root_.Link.Calls.State} {s' : lm.State}
     (inv : StateInv c s q)
-    (hreq : fictionet_layer_link.Link.request_header Mem s = ok (none, s'))
+    (hreq : fictionet_layer_link.Link.request_header lm.mem s = ok (none, s'))
     (hhalf : s.now.val < U64.max / 2)
     (hge : s.arp_due.val ≤ s.now.val)
     (hqueue : s'.owed_up_len.val = 0) :
@@ -198,8 +200,8 @@ private theorem le_foldl_min {α : Type} (l : List α) (f : α → Nat) (acc d :
       (fun y hy => hd_all y (List.mem_cons_of_mem _ hy))
 
 /-- Exact equality between `discovery.Link.next_due` and `LinkLayerProgress.pureNextDue`. -/
-theorem next_due_eq_pureNextDue (s : ArrayLink) (hown : s.nd.own_len.val ≤ 4) {d : U64}
-    (hd : discovery.Link.next_due Mem s = ok d) :
+theorem next_due_eq_pureNextDue (s : lm.State) (hown : s.nd.own_len.val ≤ 4) {d : U64}
+    (hd : discovery.Link.next_due lm.mem s = ok d) :
     d.val = pureNextDue s := by
   obtain ⟨d', hd', hdb, hwit⟩ := LinkLayerNdCore.next_due_spec s hown
   rw [hd, ok.injEq] at hd'; subst hd'

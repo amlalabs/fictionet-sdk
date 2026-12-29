@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.KeptPlaces
 import LinkLayer.Effect.Discovery.DropOwedNaTo
 import LinkLayer.Effect.Discovery.DropOwedNa
 import LinkLayer.Lemmas.Arp.SweepOwed
@@ -20,7 +21,7 @@ import Library
 import LinkLayer.Lemmas.U64
 import LinkLayer.Inv.State.DeferredNowFresh
 
-/-! # Neighbor Discovery core proofs for `Link<Arrays>`
+/-! # Neighbor Discovery core proofs for a host's link
 
 This file: `owedArps_filter_nd_only`, `owedNds_filter_nd_only`, `drop_owed_na_spec`, `drop_owed_na_to_spec`, `FailResolution6RoomPost`, `fail_resolution6_room`. -/
 
@@ -31,6 +32,8 @@ open LinkLayerState LinkLayerArp
 set_option autoImplicit false
 
 namespace LinkLayerNdCore
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
@@ -71,14 +74,14 @@ theorem owedNds_filter_nd_only (l : List Owed) (p : ndwire.NdOut → Bool) :
       · simp only [h, ↓reduceIte, List.filterMap_cons]; exact congrArg (List.cons out) ih
       · simp only [h]; exact ih
 
-theorem drop_owed_na_spec (s : ArrayLink) (addr : U128)
+theorem drop_owed_na_spec (s : lm.State) (addr : U128)
     (hs : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8) :
     let keep : Owed → Bool := fun
       | .Arp _ => true
       | .Nd out => match out.header with
           | .NeighborAdvertisement _ _ _ target => target != addr
           | _ => true
-    ∃ s', discovery.Link.drop_owed_na Mem s addr = ok s' ∧
+    ∃ s', discovery.Link.drop_owed_na lm.mem s addr = ok s' ∧
       s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
       s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
       ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
@@ -86,7 +89,7 @@ theorem drop_owed_na_spec (s : ArrayLink) (addr : U128)
   intro keep
   obtain ⟨s', sweep⟩ := sweep_total (gone := fun _ item => ok (LinkEffect.advertises addr item)) (fun _ item => ⟨_, rfl⟩) _ s 0#usize
     hs hlen (le_refl _)
-  have run := (LinkEffect.drop_owed_na_effect Mem s _ s').mpr ⟨_, mem_owed_ref _, by rw [owed_slice_len]; exact sweep⟩
+  have run := (LinkEffect.drop_owed_na_effect lm.mem s _ s').mpr ⟨_, mem_owed_ref _, by rw [owed_slice_len]; exact sweep⟩
   obtain ⟨start, len, -⟩ := sweep_sublist sweep hs hlen
   refine ⟨s', run, LinkEffect.sweep_frame sweep, start, len, (sweep_filter sweep hs hlen).trans ?_⟩
   have same : keep = fun item => !LinkEffect.advertises addr item := by
@@ -99,12 +102,12 @@ theorem drop_owed_na_spec (s : ArrayLink) (addr : U128)
   rw [same]
   rfl
 
-theorem drop_owed_na_to_spec (s : ArrayLink) (dst : U128)
+theorem drop_owed_na_to_spec (s : lm.State) (dst : U128)
     (hs : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8) :
     let keep : Owed → Bool := fun
       | .Arp _ => true
       | .Nd out => !((out.destination == dst) && (out.destination != nd.ALL_NODES))
-    ∃ s', discovery.Link.drop_owed_na_to Mem s dst = ok s' ∧
+    ∃ s', discovery.Link.drop_owed_na_to lm.mem s dst = ok s' ∧
       s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
       s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
       ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
@@ -112,7 +115,7 @@ theorem drop_owed_na_to_spec (s : ArrayLink) (dst : U128)
   intro keep
   obtain ⟨s', sweep⟩ := sweep_total (gone := fun _ item => ok (LinkEffect.sentTo dst item)) (fun _ item => ⟨_, rfl⟩) _ s 0#usize
     hs hlen (le_refl _)
-  have run := (LinkEffect.drop_owed_na_to_effect Mem s _ s').mpr ⟨_, mem_owed_ref _, by rw [owed_slice_len]; exact sweep⟩
+  have run := (LinkEffect.drop_owed_na_to_effect lm.mem s _ s').mpr ⟨_, mem_owed_ref _, by rw [owed_slice_len]; exact sweep⟩
   obtain ⟨start, len, -⟩ := sweep_sublist sweep hs hlen
   refine ⟨s', run, LinkEffect.sweep_frame sweep, start, len, (sweep_filter sweep hs hlen).trans ?_⟩
   have same : keep = fun item => !LinkEffect.sentTo dst item := by
@@ -125,8 +128,8 @@ theorem drop_owed_na_to_spec (s : ArrayLink) (dst : U128)
 
 /-- What `fail_resolution6_room` gives about `s'`, the state before the
 failed router is passed over (`pass_router`), and `dl`. -/
-structure FailResolution6RoomPost (s : ArrayLink) (now : U64) (address : U128) (place : Usize) (n : nd.Neighbour6) (s' : ArrayLink) (dl : Aeneas.Std.U64) : Prop where
-  run : discovery.Link.fail_resolution6 Mem s now address = discovery.Link.pass_router Mem s' address
+structure FailResolution6RoomPost (s : lm.State) (now : U64) (address : U128) (place : Usize) (n : nd.Neighbour6) (s' : lm.State) (dl : Aeneas.Std.U64) : Prop where
+  run : discovery.Link.fail_resolution6 lm.mem s now address = discovery.Link.pass_router lm.mem s' address
   deadline_val : dl.val = min (min U64.max (now.val + 1)) (U64.max - 1)
   deadline_lt : dl.val < U64.max
   frame : s' = { s with
@@ -137,8 +140,9 @@ structure FailResolution6RoomPost (s : ArrayLink) (now : U64) (address : U128) (
   cache_val : s'.nd.cache.val = s.nd.cache.val.set place.val { n with deadline := dl, failed := true }
   due : s'.due = (if dl < s.due then dl else s.due)
   len_eq : s'.owed_up_len.val = s.owed_up_len.val + 1
-  up_ring : ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32 =
-      ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 ++ [OwedUp.Unreachable address]
+  up_places : s'.owed_up.val.length = s.owed_up.val.length
+  up_ring : ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val s'.owed_up.val.length =
+      ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val s.owed_up.val.length ++ [OwedUp.Unreachable address]
   owed_start_lt : s'.owed_start.val < 8
   owed_len_le : s'.owed_len.val ≤ s.owed_len.val
   owed_ring : ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
@@ -150,10 +154,10 @@ structure FailResolution6RoomPost (s : ArrayLink) (now : U64) (address : U128) (
 unreachable notice, drops the advertisements waiting on the neighbour, marks
 the neighbour's row failed until the millisecond after `now` and schedules that deadline, giving `s'`; then it passes over
 the neighbour when it is a listed router (`pass_router`). -/
-theorem fail_resolution6_room (s : ArrayLink) (now : U64) (address : U128)
-    (hst : s.owed_up_start.val < 32) (hroom : s.owed_up_len.val < 32)
+theorem fail_resolution6_room (s : lm.State) (now : U64) (address : U128)
+    (hst : s.owed_up_start.val < s.owed_up.val.length) (hroom : s.owed_up_len.val < s.owed_up.val.length)
     (hos : s.owed_start.val < 8) (hol : s.owed_len.val ≤ 8)
-    (place : Usize) (hpl : place.val < 8) (n : nd.Neighbour6)
+    (place : Usize) (hpl : place.val < s.nd.cache.val.length) (n : nd.Neighbour6)
     (hn : s.nd.cache.val[place.val]? = some n) (haddr : n.address = address) (hnz : address ≠ 0#u128)
     (hfirst : ∀ j < place.val, ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ address) :
     ∃ s' dl, FailResolution6RoomPost s now address place n s' dl := by
@@ -164,13 +168,10 @@ theorem fail_resolution6_room (s : ArrayLink) (now : U64) (address : U128)
     · obtain ⟨_, nb, hnb, hnba⟩ := place_post.found (by omega)
       exact hfirst idx.val h nb hnb hnba
     · exact place_post.no_dup hnz place.val h n hn haddr
-  have hidx_lt : idx < 8#usize := by
-    have : idx.val < 8 := by omega
-    exact this
-  have hrun : discovery.Link.fail_resolution6 Mem s now address = _ := discovery.Link.fail_resolution6.eq_1 ..
+  have hrun : discovery.Link.fail_resolution6 lm.mem s now address = _ := discovery.Link.fail_resolution6.eq_1 ..
   rw [place_post.run, Std.bind_ok, up_capacity_spec, Std.bind_ok] at hrun
   obtain ⟨s1, queue_up_post⟩ :=
-    queue_up_spec s (OwedUp.Unreachable address) 32#usize hst (by decide) hroom
+    queue_up_spec s (OwedUp.Unreachable address) s.owed_up.to_slice.len hst (by simp) (by simpa using hroom)
   have hs1_len := queue_up_post.len_eq
   have hs1_eq := queue_up_post.frame
   have hs1_ring := queue_up_post.ring
@@ -179,38 +180,40 @@ theorem fail_resolution6_room (s : ArrayLink) (now : U64) (address : U128)
     rw [hs1_eq]; exact ⟨rfl, rfl, rfl, rfl⟩
   obtain ⟨s2, hs2, hs2_eq, hs2_st, hs2_len, hs2_ring⟩ :=
     drop_owed_na_to_spec s1 address (by rw [hs1_owed.2.1]; exact hos) (by rw [hs1_owed.2.2.1]; exact hol)
+  have hnd2 : s2.nd = s.nd := by rw [hs2_eq]; exact hs1_owed.2.2.2
+  have hs2_idx_len : idx.val < s2.nd.cache.val.length := by rw [hnd2]; omega
+  have hidx_lt : idx < s2.nd.cache.to_slice.len := by rw [UScalar.lt_equiv, cache_slice_len]; exact hs2_idx_len
   rw [hs2, Std.bind_ok, cache_len_eq, Std.bind_ok,
     ite_eq_left_of_eq_true _ _ (eq_true hidx_lt)] at hrun
-  have hnd2 : s2.nd = s.nd := by rw [hs2_eq]; exact hs1_owed.2.2.2
   obtain ⟨dl, hdl, hdlv, hdl_lt⟩ := active_at_val (core.num.U64.saturating_add now 1#u64)
-  simp only [lift, Std.bind_ok, hdl, array_as_mut_eq, uncurry_apply_pair] at hrun
-  have hs2_idx_len : idx.val < s2.nd.cache.val.length := by rw [cache_len_8]; omega
+  simp only [lift, Std.bind_ok, hdl, link_places, uncurry_apply_pair] at hrun
   obtain ⟨⟨n1, back⟩, hmut, hn1v, hback⟩ := LinkStationSend.ok_of_spec
-    (Slice.index_mut_usize_spec s2.nd.cache.to_slice idx (by simp [Slice.length, Array.val_to_slice]; omega))
+    (Slice.index_mut_usize_spec s2.nd.cache.to_slice idx (by simp [Slice.length, cache_slice_val]; omega))
   have hn1 : n1 = n := by
-    simp only [Array.val_to_slice] at hn1v
+    simp only [cache_slice_val] at hn1v
     have hget2 : s2.nd.cache.val[idx.val]? = some n := by rw [hnd2, hidx_v]; exact hn
     have h := List.getElem?_eq_getElem hs2_idx_len
     rw [hget2] at h
     rw [hn1v]; exact (Option.some.inj h).symm
   simp only [hmut, Std.bind_ok, uncurry_apply_pair, schedule_spec] at hrun
   subst hn1
-  let t : Std.Array nd.Neighbour6 8#usize := arrayMutBack s2.nd.cache (back { n1 with deadline := dl, failed := true })
+  let t : lm.Neighbours6 := s2.nd.cache.back (back { n1 with deadline := dl, failed := true })
   have ht_val : t.val = s.nd.cache.val.set place.val { n1 with deadline := dl, failed := true } := by
     have hb : (back { n1 with deadline := dl, failed := true }).val =
         s2.nd.cache.val.set idx.val { n1 with deadline := dl, failed := true } := by
-      rw [hback, slice_set_val, Array.val_to_slice]
-    rw [arrayMutBack_val s2.nd.cache _ (by rw [hb, List.length_set, cache_len_8]; rfl), hb, hnd2, hidx_v]
+      rw [hback, slice_set_val, cache_slice_val]
+    rw [s2.nd.cache.back_val _ (by rw [hb, List.length_set]), hb, hnd2, hidx_v]
   have hs2_f : s2.owed_up = s1.owed_up ∧ s2.owed_up_start = s1.owed_up_start ∧ s2.owed_up_len = s1.owed_up_len ∧
       s2.now = s.now ∧ s2.due = s.due := by
     rw [hs2_eq, hs1_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   refine ⟨_, dl, { run := hrun, deadline_val := ?_, deadline_lt := hdl_lt, frame := ?_, cache_val := ht_val,
-                   due := ?_, len_eq := ?_, up_ring := ?_, owed_start_lt := ?_, owed_len_le := ?_,
+                   due := ?_, len_eq := ?_, up_places := ?_, up_ring := ?_, owed_start_lt := ?_, owed_len_le := ?_,
                    owed_ring := ?_ }⟩
   · rw [hdlv, Library.u64_saturating_add_val]; rfl
   · rw [hs2_eq, hs1_eq]
   · simp only [hs2_f.2.2.2.2]
   · simp only [hs2_f.2.2.1, hs1_len]
+  · simp only [hs2_f.1]; exact (tablePlaces_eq.mp (queue_up_places queue_up_post.run)).2.2
   · simp only [hs2_f.1, hs2_f.2.1, hs2_f.2.2.1]; exact hs1_ring
   · exact hs2_st
   · rw [← hs1_owed.2.2.1]; exact hs2_len

@@ -84,33 +84,33 @@ inductive LearnRun (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std
       LearnRun s address link now insert announced false s
   /-- The address is held and the lock does not hold: its link address,
   timeout, update time, and hint updated. -/
-  | merged {count at_ : Usize} {rows : Slice Neighbour} {back : Slice Neighbour → N}
-      {n : Neighbour} {put : Neighbour → Slice Neighbour} {s' : Link M A N O N6 R6 D6 Ow OU}
+  | merged {count at_ : Usize} {read rows : Slice Neighbour} {back : Slice Neighbour → N}
+      {row n : Neighbour} {put : Neighbour → Slice Neighbour} {s' : Link M A N O N6 R6 D6 Ow OU}
       (group : Link.arp_group4 mem s address = ok false)
       (len : Link.neighbours_len mem s = ok count)
       (place : Link.place_of mem s address = ok at_)
       (held : Link.held mem s at_ now = ok true)
+      (asRef : mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok read)
+      (look : Slice.index_usize read at_ = ok row)
+      (unlocked : learnLocks announced row link now = false)
       (asMut : mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
         ok (rows, back))
       (write : Slice.index_mut_usize rows at_ = ok (n, put))
-      (unlocked : learnLocks announced n link now = false)
       (remember : Link.remember_neighbour mem
         { s with
           neighbours := back (put { n with link := link, «until» := learnUntil now s.keep_ms, updated := now }) }
         at_ = ok s') :
       LearnRun s address link now insert announced true s'
-  /-- The address is held and the lock holds: the row written back as it was. -/
-  | locked {count at_ : Usize} {rows : Slice Neighbour} {back : Slice Neighbour → N}
-      {n : Neighbour} {put : Neighbour → Slice Neighbour}
+  /-- The address is held and the lock holds: nothing. -/
+  | locked {count at_ : Usize} {read : Slice Neighbour} {row : Neighbour}
       (group : Link.arp_group4 mem s address = ok false)
       (len : Link.neighbours_len mem s = ok count)
       (place : Link.place_of mem s address = ok at_)
       (held : Link.held mem s at_ now = ok true)
-      (asMut : mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
-        ok (rows, back))
-      (write : Slice.index_mut_usize rows at_ = ok (n, put))
-      (lock : learnLocks announced n link now = true) :
-      LearnRun s address link now insert announced true { s with neighbours := back (put n) }
+      (asRef : mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok read)
+      (look : Slice.index_usize read at_ = ok row)
+      (lock : learnLocks announced row link now = true) :
+      LearnRun s address link now insert announced true s
   /-- Not held, and not to be added: nothing. -/
   | refused {count at_ : Usize}
       (group : Link.arp_group4 mem s address = ok false)
@@ -242,28 +242,29 @@ private theorem learn_to_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
   cases isHeld with
   | true =>
     rw [ite_eq_left rfl] at h
-    obtain ⟨⟨rows, back⟩, asMut, h⟩ := Library.bind_ok_inv h
-    obtain ⟨⟨n, put⟩, write, h⟩ := Library.bind_ok_inv h
-    have tail : (if learnLocks announced n link now = true then
-          ok (true, { s with neighbours := back (put n) })
-        else do
+    obtain ⟨read, asRef, h⟩ := Library.bind_ok_inv h
+    obtain ⟨row, look, h⟩ := Library.bind_ok_inv h
+    have tail : (if learnLocks announced row link now = true then ok (true, s) else do
+          let (rows, back) ← mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours
+          let (n, put) ← Slice.index_mut_usize rows at_
           let self1 ← Link.remember_neighbour mem
             { s with
               neighbours := back (put { n with link := link, «until» := learnUntil now s.keep_ms, updated := now }) }
             at_
-          ok (true, self1)) =
-        ok (merged, s') := by
+          ok (true, self1)) = ok (merged, s') := by
       cases announced <;> simp only [Std.bind_ok, CodecMeaning.byte_array_ne_value] at h <;> exact h
-    cases lock : learnLocks announced n link now with
+    cases lock : learnLocks announced row link now with
     | true =>
       rw [lock, ite_eq_left rfl] at tail
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective tail)
-      exact .locked group len place held asMut write lock
+      exact .locked group len place held asRef look lock
     | false =>
       rw [lock, ite_eq_right Bool.false_ne_true] at tail
+      obtain ⟨⟨rows, back⟩, asMut, tail⟩ := Library.bind_ok_inv tail
+      obtain ⟨⟨n, put⟩, write, tail⟩ := Library.bind_ok_inv tail
       obtain ⟨self1, rem, tail⟩ := Library.bind_ok_inv tail
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective tail)
-      exact .merged group len place held asMut write lock rem
+      exact .merged group len place held asRef look lock asMut write rem
   | false =>
   rw [ite_eq_right Bool.false_ne_true] at h
   by_cases refuse : insert = .No
@@ -301,36 +302,35 @@ private theorem learn_of_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
   unfold Link.learn
   cases run with
   | group group => rw [group, Std.bind_ok, ite_eq_left rfl]
-  | @merged count at_ rows back n put s' group len place held asMut write unlocked rem =>
+  | @merged _ at_ _ _ _ row _ _ _ group len place held asRef look unlocked asMut write rem =>
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     simp only [lift, Std.bind_ok]
     rw [len, Std.bind_ok, place, Std.bind_ok, held, Std.bind_ok, ite_eq_left rfl]
-    refine Library.bind_eq_ok.mpr ⟨_, asMut, ?_⟩
-    refine Library.bind_eq_ok.mpr ⟨_, write, ?_⟩
-    have tail : (if learnLocks announced n link now = true then
-          ok (true, { s with neighbours := back (put n) })
-        else do
+    refine Library.bind_eq_ok.mpr ⟨_, asRef, Library.bind_eq_ok.mpr ⟨_, look, ?_⟩⟩
+    have tail : (if learnLocks announced row link now = true then ok (true, s) else do
+          let (rows, back) ← mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours
+          let (n, put) ← Slice.index_mut_usize rows at_
           let self1 ← Link.remember_neighbour mem
             { s with
               neighbours := back (put { n with link := link, «until» := learnUntil now s.keep_ms, updated := now }) }
             at_
           ok (true, self1)) = ok (true, s') := by
-      rw [unlocked, ite_eq_right Bool.false_ne_true, rem, Std.bind_ok]
+      rw [unlocked, ite_eq_right Bool.false_ne_true]
+      exact Library.bind_eq_ok.mpr ⟨_, asMut, Library.bind_eq_ok.mpr ⟨_, write, Library.bind_eq_ok.mpr ⟨_, rem, rfl⟩⟩⟩
     cases announced <;> simp only [Std.bind_ok, CodecMeaning.byte_array_ne_value] <;> exact tail
-  | @locked count at_ rows back n put group len place held asMut write lock =>
+  | @locked _ at_ _ row group len place held asRef look lock =>
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     simp only [lift, Std.bind_ok]
     rw [len, Std.bind_ok, place, Std.bind_ok, held, Std.bind_ok, ite_eq_left rfl]
-    refine Library.bind_eq_ok.mpr ⟨_, asMut, ?_⟩
-    refine Library.bind_eq_ok.mpr ⟨_, write, ?_⟩
-    have tail : (if learnLocks announced n link now = true then
-          ok (true, { s with neighbours := back (put n) })
-        else do
+    refine Library.bind_eq_ok.mpr ⟨_, asRef, Library.bind_eq_ok.mpr ⟨_, look, ?_⟩⟩
+    have tail : (if learnLocks announced row link now = true then ok (true, s) else do
+          let (rows, back) ← mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours
+          let (n, put) ← Slice.index_mut_usize rows at_
           let self1 ← Link.remember_neighbour mem
             { s with
               neighbours := back (put { n with link := link, «until» := learnUntil now s.keep_ms, updated := now }) }
             at_
-          ok (true, self1)) = ok (true, { s with neighbours := back (put n) }) := by
+          ok (true, self1)) = ok (true, s) := by
       rw [lock, ite_eq_left rfl]
     cases announced <;> simp only [Std.bind_ok, CodecMeaning.byte_array_ne_value] <;> exact tail
   | refused group len place held refuse =>
@@ -383,7 +383,7 @@ theorem LearnRun.frame {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {lin
       neighbour_hint := s'.neighbour_hint
       arp_due := s'.arp_due } := by
   cases run with
-  | merged _ _ _ _ _ _ _ rem => rw [((remember_neighbour_effect mem _ _ _).mp rem).frame]
+  | merged _ _ _ _ _ _ _ _ _ rem => rw [((remember_neighbour_effect mem _ _ _).mp rem).frame]
   | full _ _ _ _ _ forget _ _ => rw [((forget_failure_effect mem _ _ _).mp forget).frame]
   | added _ _ _ _ _ forget _ _ _ _ _ _ rem =>
     rw [((remember_neighbour_effect mem _ _ _).mp rem).frame, ((forget_failure_effect mem _ _ _).mp forget).frame]

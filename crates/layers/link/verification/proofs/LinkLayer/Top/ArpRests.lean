@@ -17,14 +17,16 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {a b c : ArrayLink}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {a b c : lm.State}
 
 /-- No lookup is over, or with no address to ask from Link ends none before its timer. -/
-def NoneOver (link : ArrayLink) : Prop :=
+def NoneOver (link : lm.State) : Prop :=
   NoSpent link link.now ∨ link.addresses_len = 0#usize ∧ link.now.val < link.arp_due.val
 
 /-- No lookup of `b` is over, and what `b` knows or holds back `a` did too. -/
-structure ArpRests (a b : ArrayLink) : Prop where
+structure ArpRests (a b : lm.State) : Prop where
   table : LinkCoherent b ∧ Distinct b
   spent : NoneOver b
   known : ∀ row ∈ b.neighbours.val, row.kept = .Resolved → row ∈ a.neighbours.val
@@ -67,12 +69,12 @@ private theorem lookupRow_failed (at_ count : Usize) (pending : Bool) (address :
   unfold lookupRow startRow
   exact (roundRow_failed _ _).trans (by split <;> rfl)
 
-theorem resolve4 {address : U32} (rests : ArpRests a b) (run : Link.resolve4 Mem b b.now address = ok c) : ArpRests a c := by
+theorem resolve4 {address : U32} (rests : ArpRests a b) (run : Link.resolve4 lm.mem b b.now address = ok c) : ArpRests a c := by
   have table := neighbourReadyKeeper.resolve4 rests.table le_rfl run
-  cases (resolve4_effect Mem _ _ _ _).mp run with
+  cases (resolve4_effect lm.mem _ _ _ _).mp run with
   | group | failed | unaddressed | held => exact rests
   | full _ _ addressed _ _ _ _ _ _ ask =>
-    have asked := ask_at_keeps_parts Mem ask
+    have asked := ask_at_keeps_parts lm.mem ask
     exact rests.same table asked.neighbours asked.now fun none_ => absurd none_ addressed
   | @taken count at_ _ _ _ _ addressed _ _ _ tail =>
     cases tail with
@@ -80,29 +82,29 @@ theorem resolve4 {address : U32} (rests : ArpRests a b) (run : Link.resolve4 Mem
     | @write _ _ before _ _ _ _ _ _ _ asRef read _ _ forget asMut index _ ask =>
       rw [forget_neighbour_hint_eq, ok.injEq] at forget
       subst forget
-      obtain rfl := Library.ok_inj asRef
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj asMut)
-      obtain ⟨_, here⟩ := slice_index_ok_bounds _ _ _ read
-      obtain ⟨_, here', write⟩ := slice_index_mut_ok_bounds _ _ _ _ index
+      obtain rfl := Library.ok_inj ((mem_nb_ref _).symm.trans asRef)
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((mem_nb_mut _).symm.trans asMut)
+      obtain ⟨_, here⟩ := nb_index_bounds _ _ _ read
+      obtain ⟨_, here', write⟩ := nb_index_mut_bounds _ _ _ _ index
       obtain rfl := Option.some.inj (here.symm.trans here')
-      have asked := ask_at_keeps_parts Mem ask
+      have asked := ask_at_keeps_parts lm.mem ask
       refine rests.written table addressed here (by rw [asked.neighbours]; exact write _) asked.now lookupRow_spent (fun known => ?_)
         (lookupRow_failed ..)
       have pending := lookupRow_pending at_ count address before
       rw [known] at pending
       cases pending
 
-theorem write_request {out out' : Slice U8} (rests : ArpRests a b) (run : Link.write_request Mem b out = ok (c, out')) :
+theorem write_request {out out' : Slice U8} (rests : ArpRests a b) (run : Link.write_request lm.mem b out = ok (c, out')) :
     ArpRests a c := by
   have table := neighbourReadyKeeper.writeRequest rests.table run
-  obtain ⟨at_, count, wanted, len, none, some⟩ := write_request_effect Mem run
+  obtain ⟨at_, count, wanted, len, none, some⟩ := write_request_effect lm.mem run
   by_cases same : at_ = count
   · rw [none same]; exact rests
   · have addressed : b.addresses_len ≠ 0#usize := fun none_ => same
-      (Library.ok_inj (wanted.symm.trans ((wanted_effect Mem _ _ _).mpr (.unaddressed len none_))))
+      (Library.ok_inj (wanted.symm.trans ((wanted_effect lm.mem _ _ _).mpr (.unaddressed len none_))))
     obtain ⟨⟨_, _, asMut, row, _, sent, index, write⟩, kept⟩ := some same
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj asMut)
-    obtain ⟨_, read, wrote⟩ := slice_index_mut_ok_bounds _ _ _ _ index
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((mem_nb_mut _).symm.trans asMut)
+    obtain ⟨_, read, wrote⟩ := nb_index_mut_bounds _ _ _ _ index
     refine rests.written (new := { row with kept := .Unresolved, sent, asked := .At b.now }) table addressed read
       ((congrArg (·.val) write.1).trans (wrote _)) kept.now (fun due => ?_) (by simp) rfl
     have late := due.2.2.1
@@ -111,7 +113,7 @@ theorem write_request {out out' : Slice U8} (rests : ArpRests a b) (run : Link.w
 
 /-- No lookup is over, so none is ended. -/
 theorem fail_due_arp {now : U64} (rests : ArpRests a b) (clock : now.val ≤ b.now.val) (due : b.arp_due.val ≤ now.val)
-    (run : Link.fail_due_arp Mem b now = ok c) :
+    (run : Link.fail_due_arp lm.mem b now = ok c) :
     c = b := by
   have rest := rests.spent.resolve_right (by omega)
   refine Library.ok_inj (run.symm.trans (fail_rest fun row member due => rest row member ⟨due.1, due.2.1, ?_, ?_⟩))
@@ -127,15 +129,15 @@ theorem fail_due_arp {now : U64} (rests : ArpRests a b) (clock : now.val ≤ b.n
 /-- **What had no link address and did not fail still has none and did not.** -/
 theorem unanswered (rests : ArpRests a b) (table : LinkCoherent a ∧ Distinct a) (clock : b.now = a.now)
     (broadcasts : broadcastParts b = broadcastParts a) {hop : Std.Array U8 4#usize}
-    (unknown : Link.destination Mem a (.V4 hop) = ok none) (open_ : Link.resolution_failed Mem a (.V4 hop) = ok false) :
-    Link.destination Mem b (.V4 hop) = ok none ∧ Link.resolution_failed Mem b (.V4 hop) = ok false := by
+    (unknown : Link.destination lm.mem a (.V4 hop) = ok none) (open_ : Link.resolution_failed lm.mem a (.V4 hop) = ok false) :
+    Link.destination lm.mem b (.V4 hop) = ok none ∧ Link.resolution_failed lm.mem b (.V4 hop) = ok false := by
   obtain ⟨list, count⟩ := Prod.mk.inj broadcasts
   constructor
   · have coherent := table.1
     obtain ⟨limited, multicast, group, held⟩ := destination_v4_none_group_spec a hop table.2
       ⟨by simpa using coherent.used_le, fun j past inside n at_ => coherent.tail_empty j past (by simpa using inside) n
         (by simpa [Array.val_to_slice] using at_)⟩ (by simpa [Array.val_to_slice] using coherent.hint_valid) unknown
-    obtain ⟨found, run, is⟩ := Library.ok_of_spec (LinkStationSend.destination_v4_spec Mem b b.neighbours.to_slice
+    obtain ⟨found, run, is⟩ := Library.ok_of_spec (LinkStationSend.destination_v4_spec lm.mem b b.neighbours.to_slice
       (mem_nb_ref _) b.ipv4_broadcasts.to_slice rfl rests.table.1.used_le rests.table.1.hint_ok hop)
     cases found with
     | none => exact run
@@ -146,15 +148,15 @@ theorem unanswered (rests : ArpRests a b) (table : LinkCoherent a ∧ Distinct a
         · exact limited all
         · obtain rfl : hop = other := Std.Array.ext _ _ (LinkLayerReceive.map_ofWire_inj octets)
           obtain ⟨_, grouped, is⟩ := Library.ok_of_spec
-            (LinkStationSend.arp_group4_spec Mem a a.ipv4_broadcasts.to_slice rfl (core.num.U32.from_be_bytes hop))
+            (LinkStationSend.arp_group4_spec lm.mem a a.ipv4_broadcasts.to_slice rfl (core.num.U32.from_be_bytes hop))
           obtain rfl := Library.ok_inj (group.symm.trans grouped)
           rcases all with max | listed | linkLocal
           · exact absurd (is.mpr (.inr (.inl max))) Bool.false_ne_true
           · exact absurd (is.mpr (.inr (.inr (by rw [← list, ← count]; exact listed)))) Bool.false_ne_true
-          · have := (destination_effect Mem a _ _).mpr ⟨_, destination_slot_link_local Mem a hop linkLocal⟩
+          · have := (destination_effect lm.mem a _ _).mpr ⟨_, destination_slot_link_local lm.mem a hop linkLocal⟩
             exact nomatch Library.ok_inj (this.symm.trans unknown)
       · exact multicast (by simpa [_root_.Link.byteAt, List.getD_eq_getElem?_getD, Option.getD_map] using multi)
-      · rw [Array.val_to_slice] at member
+      · rw [nb_slice_val] at member
         exact held row (rests.known row member known) named ⟨known, clock ▸ live⟩
   · obtain ⟨failed, run, is⟩ := resolution_failed4_read b hop
     obtain ⟨_, run', is'⟩ := resolution_failed4_read a hop

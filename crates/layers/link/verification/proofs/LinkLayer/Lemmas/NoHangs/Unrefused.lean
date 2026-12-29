@@ -21,6 +21,8 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- 1 for a tentative address whose solicitation was not refused at `t`. -/
 def unrefusedAt (t : U64) (o : nd.Own) : Nat :=
   match o.state with
@@ -45,7 +47,7 @@ theorem unrefusedAt_le (t : U64) (o : nd.Own) : unrefusedAt t o ≤ 1 := by
     · omega
   · omega
 
-theorem ownSum_unrefused_le (t : U64) (s : ArrayLink) : ownSum (unrefusedAt t) s ≤ 4 := by
+theorem ownSum_unrefused_le (t : U64) (s : lm.State) : ownSum (unrefusedAt t) s ≤ 4 := by
   unfold ownSum
   have own4 : s.nd.own.val.length = 4 := s.nd.own.property
   have take4 : (s.nd.own.val.take s.nd.own_len.val).length ≤ 4 := by
@@ -63,13 +65,13 @@ theorem ownSum_unrefused_le (t : U64) (s : ArrayLink) : ownSum (unrefusedAt t) s
 /-- **A refusal of the ready DAD solicitation at the link's clock takes that
 address out of the unrefused count**, keeps the other addresses, and leaves
 the clock. -/
-theorem dad_refused_unrefused {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem dad_refused_unrefused {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (idx : Usize)
     (hidx : idx.val < s.nd.own_len.val) (o : nd.Own)
     (ho : s.nd.own.val[idx.val]? = some o) (hst : o.state = .Tentative)
     (hsent : o.dad.sent.val < s.nd.dad_transmits.val)
-    (hpass : LinkLayerNdWire.dadRefusedPassed s.nd.retrans_ms s.now o) {s' : ArrayLink}
-    (hrun : discovery.Link.dad_refused Mem s s.now idx = ok s') :
+    (hpass : LinkLayerNdWire.dadRefusedPassed s.nd.retrans_ms s.now o) {s' : lm.State}
+    (hrun : discovery.Link.dad_refused lm.mem s s.now idx = ok s') :
     ownSum (unrefusedAt s.now) s' + 1 = ownSum (unrefusedAt s.now) s ∧ s'.now = s.now := by
   obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
   obtain ⟨s1, post⟩ := LinkLayerNdWire.dad_refused_spec inv idx hidx o ho hst hsent hpass m hm

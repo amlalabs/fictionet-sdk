@@ -13,11 +13,13 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer
 attribute [local instance] LinkLayerArp.instDecidableEqWant_linkLayer
 
 /-- The invariant reads of the table only which pairs it has. -/
-private theorem retable {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+private theorem retable {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (table : List (_root_.Link.Arp.Entry × Nat))
     (nodup : (table.map fun entry => entry.1.spa).Nodup) (known : ∀ entry ∈ table, entry ∈ q.arp.table)
     (live : ∀ row ∈ s.neighbours.val, row.kept = .Resolved → s.now.val < row.until.val →
@@ -43,21 +45,21 @@ private theorem spa_sublist {table : List (_root_.Link.Arp.Entry × Nat)} (p : _
 
 /-- `learn` in the form of the public call at the Link's own clock does what `Learned` says. It changes nothing, or
 the rule's table has the pair taught and the invariant holds. -/
-theorem stateInv_learn_neighbour4 {c : _root_.Link.Calls.Config} {s out : ArrayLink}
+theorem stateInv_learn_neighbour4 {c : _root_.Link.Calls.Config} {s out : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (fresh : ∀ entry ∈ q.arp.table, q.arp.clock < entry.2 + c.station.timeout)
     {address : U32} {mac : Std.Array U8 6#usize} {merged : Bool}
-    (ran : Link.learn Mem s address mac s.now .Yes .No = ok (merged, out)) :
+    (ran : Link.learn lm.mem s address mac s.now .Yes .No = ok (merged, out)) :
     LinkLearn.Learned s s.now address mac out ∧ (out = s ∨ StateInv c out (taughtState q address mac s.now)) := by
   obtain ⟨_, _, returned, learned⟩ :=
     LinkLearn.learned_of_table ⟨LinkCoherent.of_stateInv inv, inv.nb_nodup⟩ s.now address mac
   cases Library.ok_inj (returned.symm.trans ran)
   refine ⟨learned, ?_⟩
   obtain ⟨isGroup, read, _⟩ := LinkStationSend.ok_of_spec
-    (LinkStationSend.arp_group4_spec Mem s s.ipv4_broadcasts.to_slice rfl address)
+    (LinkStationSend.arp_group4_spec lm.mem s s.ipv4_broadcasts.to_slice rfl address)
   cases isGroup with
   | true =>
-    have group := (learn_effect Mem s address mac s.now .Yes .No false s).mpr (.group read)
+    have group := (learn_effect lm.mem s address mac s.now .Yes .No false s).mpr (.group read)
     exact .inl (Library.ok_pair_inj (ran.symm.trans group)).2
   | false =>
   by_cases held : ∀ n ∈ s.neighbours.val, n.address = address → ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val)
@@ -82,13 +84,13 @@ theorem stateInv_learn_neighbour4 {c : _root_.Link.Calls.Config} {s out : ArrayL
       · exact ⟨0#u32, zero⟩
     have quiet : arpAnnounced address target = .No := by unfold arpAnnounced; rw [ite_eq_right other]
     obtain ⟨found, next, post⟩ := learn_no_spec s address mac .No read inv.nb_nodup inv.nb_used_bound inv.nb_hint_valid
-    have yes : Link.learn Mem s address mac s.now .Yes .No = ok (found, next) ∧ found = true := by
+    have yes : Link.learn lm.mem s address mac s.now .Yes .No = ok (found, next) ∧ found = true := by
       cases found with
       | false => exact absurd ⟨resolved, lives⟩ ((post.merge_false rfl).2 row member named)
       | true =>
-        refine ⟨(learn_effect Mem s address mac s.now .Yes .No true next).mpr ?_, rfl⟩
-        cases (learn_effect Mem s address mac s.now .No .No true next).mp post.run with
-        | merged a b c d e f g h => exact .merged a b c d e f g h
+        refine ⟨(learn_effect lm.mem s address mac s.now .Yes .No true next).mpr ?_, rfl⟩
+        cases (learn_effect lm.mem s address mac s.now .No .No true next).mp post.run with
+        | merged a b c d e f g h i j => exact .merged a b c d e f g h i j
         | locked a b c d e f g => exact .locked a b c d e f g
     obtain ⟨yes, rfl⟩ := yes
     cases (Library.ok_pair_inj (yes.symm.trans ran)).2

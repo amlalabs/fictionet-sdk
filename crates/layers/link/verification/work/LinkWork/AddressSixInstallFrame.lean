@@ -9,23 +9,25 @@ set_option autoImplicit false
 
 namespace fictionet_layer_link.Counted
 
-private def ringFields (self : ArrayLink) : Usize × Usize :=
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+private def ringFields (self : lm.State) : Usize × Usize :=
   (self.owed_start, self.owed_len)
 
-private theorem scheduleRing (self : ArrayLink) (deadline : U64) (next : ArrayLink)
-    (run : fictionet_layer_link.Link.schedule Mem self deadline = ok next) :
+private theorem scheduleRing (self : lm.State) (deadline : U64) (next : lm.State)
+    (run : fictionet_layer_link.Link.schedule lm.mem self deadline = ok next) :
     ringFields next = ringFields self := by
   unfold fictionet_layer_link.Link.schedule at run
   split at run <;> have e := Library.ok_inj run <;> subst next <;> rfl
 
-private theorem oweRing (self : ArrayLink) (item : OwedUp) (accepted : Bool) (next : ArrayLink)
-    (run : fictionet_layer_link.Link.owe_up Mem self item = ok (accepted, next)) :
+private theorem oweRing (self : lm.State) (item : OwedUp) (accepted : Bool) (next : lm.State)
+    (run : fictionet_layer_link.Link.owe_up lm.mem self item = ok (accepted, next)) :
     ringFields next = ringFields self := by
-  have keep := LinkEffect.queue_up_keeps_parts Mem ((LinkEffect.owe_up_run Mem).mp run)
+  have keep := LinkEffect.queue_up_keeps_parts lm.mem ((LinkEffect.owe_up_run lm.mem).mp run)
   simp only [ringFields, keep.owed_start, keep.owed_len]
 
-private theorem withdrawOwnRing (self : ArrayLink) (address : U128) (next : ArrayLink)
-    (run : fictionet_layer_link.discovery.Link.withdraw_own Mem self address = ok next) :
+private theorem withdrawOwnRing (self : lm.State) (address : U128) (next : lm.State)
+    (run : fictionet_layer_link.discovery.Link.withdraw_own lm.mem self address = ok next) :
     ringFields next = ringFields self := by
   unfold fictionet_layer_link.discovery.Link.withdraw_own at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -40,9 +42,9 @@ private theorem withdrawOwnRing (self : ArrayLink) (address : U128) (next : Arra
     subst next
     rfl
 
-private theorem newOwnRing (self : ArrayLink) (now : U64) (address : U128) (anycast : Bool)
-    (own : nd.Own) (next : ArrayLink)
-    (run : fictionet_layer_link.discovery.Link.new_own Mem self now address anycast = ok (own, next)) :
+private theorem newOwnRing (self : lm.State) (now : U64) (address : U128) (anycast : Bool)
+    (own : nd.Own) (next : lm.State)
+    (run : fictionet_layer_link.discovery.Link.new_own lm.mem self now address anycast = ok (own, next)) :
     ringFields next = ringFields self := by
   unfold fictionet_layer_link.discovery.Link.new_own at run
   obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
@@ -59,14 +61,14 @@ private theorem newOwnRing (self : ArrayLink) (now : U64) (address : U128) (anyc
     subst next
     rfl
 
-theorem discovery.Link.request_install_ring_keeps (self : ArrayLink) (now : U64)
-    (address : U128) (anycast : Bool) (next : ArrayLink) (cost : Nat)
+theorem discovery.Link.request_install_ring_keeps (self : lm.State) (now : U64)
+    (address : U128) (anycast : Bool) (next : lm.State) (cost : Nat)
     (start : self.owed_start.val < 8) (len : self.owed_len.val ≤ 8)
-    (run : (discovery.Link.request Mem self now (.Install address anycast none none)).run =
+    (run : (discovery.Link.request lm.mem self now (.Install address anycast none none)).run =
       ok (next, cost)) : next.owed_start.val < 8 ∧ next.owed_len.val ≤ self.owed_len.val := by
-  have native := (discovery.Link.request.erase Mem self now (.Install address anycast none none) next).mpr
+  have native := (discovery.Link.request.erase lm.mem self now (.Install address anycast none none) next).mpr
     ⟨cost, run⟩
-  change fictionet_layer_link.discovery.Link.install Mem self now address anycast = ok next at native
+  change fictionet_layer_link.discovery.Link.install lm.mem self now address anycast = ok next at native
   unfold fictionet_layer_link.discovery.Link.install at native
   iterate 2 obtain ⟨_, _, native⟩ := Library.bind_ok_inv native
   split at native

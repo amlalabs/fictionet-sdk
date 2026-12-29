@@ -23,9 +23,11 @@ set_option autoImplicit false
 
 namespace LinkLayerNdWire
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-! ### `emit_dad`, `emit_ns`, `emit_rs`, `write_nd_ready` -/
 
-theorem setTest_own_at {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem setTest_own_at {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (idx : Usize) (o : nd.Own) (hidx : idx.val < s.nd.own_len.val)
     (ho : s.nd.own.val[idx.val]? = some o) (hst : o.state = .Tentative)
     (sent' : U32) (deadline' last' : U64) (refused' : When) :
@@ -107,15 +109,15 @@ theorem setTest_own_at {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
   rfl
 
 /-- What `emit_dad_spec` gives about `s'`, `out'`, `opts`, `ip`, `icmp`, `r`, `q'`. -/
-structure EmitDadSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (idx : Usize) (out : Slice U8) (o : nd.Own) (s' : ArrayLink) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.emit_dad Mem s s.now idx out = ok (s', out')
+structure EmitDadSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (idx : Usize) (out : Slice U8) (o : nd.Own) (s' : lm.State) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.emit_dad lm.mem s s.now idx out = ok (s', out')
   out_len : out'.val.length = if o.nonce = 0#u64 then 78 else 86
   step : _root_.Link.Calls.Step c q
       (.dadNs s.now.val (ip6Of o.address) opts ip icmp r (out'.val.map _root_.Link.ofWire)) q'
   inv : StateInv c s' q'
 
 theorem emit_dad_spec
-    {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (idx : Usize) (out : Slice U8)
     (hidx : idx.val < s.nd.own_len.val) (o : nd.Own)
     (ho : s.nd.own.val[idx.val]? = some o)
@@ -238,10 +240,10 @@ theorem emit_dad_spec
   let ownArr' := arrayMutBack s.nd.own s4
   have hownArr'_val : ownArr'.val = s.nd.own.val.set idx.val o' := by
     dsimp only [ownArr']; rw [arrayMutBack_val _ _ (by rw [hs4_val, List.length_set, hown4]; simp), hs4_val]
-  let s_mid : ArrayLink := { s with nd := { s.nd with own := ownArr' } }
+  let s_mid : lm.State := { s with nd := { s.nd with own := ownArr' } }
   obtain ⟨due', hdue', hdue'_bound, -⟩ := LinkLayerNdCore.next_due_spec s_mid inv.own_len_le
-  let s' : ArrayLink := { s with nd := { s.nd with own := ownArr' }, due := due' }
-  have hrun : discovery.Link.emit_dad Mem s s.now idx out = ok (s', out') := by
+  let s' : lm.State := { s with nd := { s.nd with own := ownArr' }, due := due' }
+  have hrun : discovery.Link.emit_dad lm.mem s s.now idx out = ok (s', out') := by
     unfold discovery.Link.emit_dad
     have probe : discovery.dad_probe o = ok msg := dad_probe_eq o group macArr hgroup hmacArr
     rw [mem_own_ref, Std.bind_ok, ho_idx, Std.bind_ok, probe, Std.bind_ok,

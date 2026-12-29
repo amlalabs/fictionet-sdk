@@ -68,32 +68,33 @@ theorem link_copies {m : core.clone.Clone M} {a : core.clone.Clone A} {n : core.
 
 end
 
-private theorem copies_of_spec {T : Type} {c : core.clone.Clone T}
+/-- A `clone` whose result is its argument, as a run. -/
+theorem copies_of_spec {T : Type} {c : core.clone.Clone T}
     (h : ∀ v, c.clone v ⦃ fun v' => v' = v ⦄) : Copies c := by
   intro v
   have h := h v
   cases r : c.clone v <;> simp_all
 
-/-- The same on the link layer's own arrays, with no hypothesis. -/
-theorem arrays_copies : Copies (Link.Insts.CoreCloneClone
-    memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-    (nd.Nd.Insts.CoreCloneClone memory.Arrays.Insts.CoreCloneClone
-      memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+/-- The same on a link that owns its memory, with no hypothesis. -/
+theorem owned_copies (A : Type) : Copies (Link.Insts.CoreCloneClone
+    _root_.Link.Calls.LinkMemory.owned.mem
+    (nd.Nd.Insts.CoreCloneClone (memory.OwnedLink.Insts.CoreCloneClone A)
+      _root_.Link.Calls.LinkMemory.owned.mem
       (core.clone.CloneArray 4#usize nd.Own.Insts.CoreCloneClone)
-      (core.clone.CloneArray 8#usize nd.Neighbour6.Insts.CoreCloneClone)
+      (core.clone.CloneallocvecVec nd.Neighbour6.Insts.CoreCloneClone)
       (core.clone.CloneArray 2#usize nd.Router6.Insts.CoreCloneClone)
       (core.clone.CloneArray 8#usize nd.Dest6.Insts.CoreCloneClone))
     (core.clone.CloneArray 4#usize core.clone.CloneU32)
-    (core.clone.CloneArray 8#usize Neighbour.Insts.CoreCloneClone)
+    (core.clone.CloneallocvecVec Neighbour.Insts.CoreCloneClone)
     (core.clone.CloneArray 8#usize Owed.Insts.CoreCloneClone)
-    (core.clone.CloneArray 32#usize OwedUp.Insts.CoreCloneClone)) :=
+    (core.clone.CloneallocvecVec OwedUp.Insts.CoreCloneClone)) :=
   link_copies _ (copies_array (fun _ => rfl) _)
-    (copies_array (copies_of_spec LinkLayerState.nb_clone_eq) _)
+    (copies_vec (copies_of_spec LinkLayerState.nb_clone_eq))
     (copies_array (copies_of_spec LinkLayerState.own_clone_eq) _)
-    (copies_array (copies_of_spec LinkLayerState.nb6_clone_eq) _)
+    (copies_vec (copies_of_spec LinkLayerState.nb6_clone_eq))
     (copies_array (copies_of_spec LinkLayerState.router6_clone_eq) _)
     (copies_array (copies_of_spec LinkLayerState.dest6_clone_eq) _)
     (copies_array (fun _ => rfl) _)
-    (copies_array (copies_of_spec LinkLayerState.up_clone_eq) _)
+    (copies_vec (copies_of_spec LinkLayerState.up_clone_eq))
 
 end LinkClone

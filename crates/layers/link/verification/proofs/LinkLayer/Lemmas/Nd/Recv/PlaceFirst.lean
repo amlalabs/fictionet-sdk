@@ -14,6 +14,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdRecv
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- Learning `a` and removing another neighbour `v` commute. -/
 theorem setObservedEntry_remove (n : _root_.Link.Calls.NdState) (t : Nat) {a v : Ip6} (e : Option Entry)
     (other : v ≠ a) :
@@ -61,7 +63,7 @@ theorem late_of_evict {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
     · exact overdue_after_failed_cleared late
 
 /-- What a message makes late was late, and marked, before it. -/
-theorem marked_of_late_observed {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem marked_of_late_observed {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (fresh : NoExpiredAnycast s) {m0 : Bool}
     (kept : q.nd.missedDeadline = true → m0 = true) (marked : Late c q.nd s.now.val → m0 = true)
     {a : Ip6} {after : Option Entry} {declined : Bool}

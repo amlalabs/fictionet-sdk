@@ -10,8 +10,10 @@ set_option autoImplicit false
 
 namespace LinkLayerState
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- Advancing `s.now` to `now'` (`s.now ≤ now'`) preserves `StateInv` via `State.at`. -/
-theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (now' : U64) (hle : s.now.val ≤ now'.val) :
     StateInv c { s with now := now' } (q.at now'.val) := by
   refine
@@ -106,7 +108,7 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               ⟨l, h1, Nat.le_trans h2 hle, h3⟩⟩))
 
 /-- Updating `q.nd.missedDeadline` monotonically preserves `StateInv`. -/
-theorem StateInv.with_missedDeadline {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem StateInv.with_missedDeadline {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (m : Bool)
     (hmono : q.nd.missedDeadline = true → m = true) :
     StateInv c s { q with nd := { q.nd with missedDeadline := m } } :=
@@ -122,7 +124,7 @@ theorem StateInv.with_missedDeadline {c : _root_.Link.Calls.Config} {s : ArrayLi
         exact (hdrop x hx).imp_right (.imp_left hmono)))
 
 /-- Erasing one expired ARP table entry preserves `StateInv`. -/
-theorem StateInv.flush_one {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem StateInv.flush_one {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (e : _root_.Link.Arp.Entry) (a : Nat)
     (hmem : (e, a) ∈ q.arp.table) (hexp : a + c.station.timeout ≤ q.arp.clock) :
@@ -230,7 +232,7 @@ theorem runs_append {S E : Type} {init : S → Prop} {step : S → E → S → P
     exact .snoc ih hstep
 
 /-- What `flush_expired_with_nd` gives about `es`, `q'`. -/
-structure FlushExpiredWithNdPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+structure FlushExpiredWithNdPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es,
       LinkSilentStamped c q.arp.clock e)
@@ -243,7 +245,7 @@ structure FlushExpiredWithNdPost (c : _root_.Link.Calls.Config) (s : ArrayLink) 
   flushes : ∀ e ∈ es, ∃ entry after, e = .station (.flush q.arp.clock entry after)
 
 /-- Flush all expired ARP table entries via a silent sequence of `.station (.flush ...)` events. -/
-private theorem StateInv.flush_expired_nd_aux (n : Nat) {c : _root_.Link.Calls.Config} {s : ArrayLink}
+private theorem StateInv.flush_expired_nd_aux (n : Nat) {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hlen : q.arp.table.length ≤ n) :
     ∃ es q', FlushExpiredWithNdPost c s q es q' := by
   induction n generalizing q with
@@ -309,13 +311,13 @@ private theorem StateInv.flush_expired_nd_aux (n : Nat) {c : _root_.Link.Calls.C
         exact quiet'
 
 /-- Clearing expired ARP entries preserves neighbor discovery when its deadlines are current. -/
-theorem StateInv.flush_expired_with_nd {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem StateInv.flush_expired_with_nd {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
     ∃ es q', FlushExpiredWithNdPost c s q es q' :=
   inv.flush_expired_nd_aux q.arp.table.length (le_refl _)
 
 /-- What `flush_expired` gives about `es`, `q'`. -/
-structure FlushExpiredPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+structure FlushExpiredPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es,
       LinkSilentStamped c q.arp.clock e)
@@ -324,7 +326,7 @@ structure FlushExpiredPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _
   table_sublist : q'.arp.table.Sublist q.arp.table
   fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
 
-theorem StateInv.flush_expired {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem StateInv.flush_expired {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
     ∃ es q', FlushExpiredPost c s q es q' :=
   by
@@ -337,7 +339,7 @@ theorem StateInv.flush_expired {c : _root_.Link.Calls.Config} {s : ArrayLink}
                         fresh := post.fresh }⟩
 
 /-- What `forget_unkept` gives about `es`, `q'`. -/
-structure ForgetUnkeptPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (x : U32) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+structure ForgetUnkeptPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (x : U32) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun y => y = q) (_root_.Link.Calls.Step c) es q'
   quiet : (∀ e ∈ es,
       LinkSilentUntimed c e)
@@ -351,7 +353,7 @@ structure ForgetUnkeptPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _
   spa_ne : (∀ ea ∈ q'.arp.table, ea.1.spa ≠ bytes4 x)
 
 /-- Erasing a recorded pair for an address absent from the native cache keeps the native relation. -/
-theorem StateInv.forget_unkept_entry {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem StateInv.forget_unkept_entry {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {e : _root_.Link.Arp.Entry} {a : Nat}
     (hmem : (e, a) ∈ q.arp.table)
     (hnot : ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val → bytes4 n.address ≠ e.spa) :
@@ -389,18 +391,18 @@ theorem StateInv.forget_unkept_entry {c : _root_.Link.Calls.Config} {s : ArrayLi
   exact ⟨hstep, hinv'⟩
 
 /-- Each request time that a reached native row remembers belongs to its address in the record. -/
-def ArpRequestsRecorded (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
+def ArpRequestsRecorded (s : lm.State) (q : _root_.Link.Calls.State) : Prop :=
   ∀ row ∈ s.neighbours.val, ∀ at_ : U64, row.asked = .At at_ →
     (bytes4 row.address, at_.val) ∈ q.arp.asked
 
-theorem ArpRequestsRecorded.same {s next : ArrayLink} {q : _root_.Link.Calls.State}
+theorem ArpRequestsRecorded.same {s next : lm.State} {q : _root_.Link.Calls.State}
     (recorded : ArpRequestsRecorded s q) (rows : next.neighbours.val = s.neighbours.val) :
     ArpRequestsRecorded next q := by
   unfold ArpRequestsRecorded
   rw [rows]
   exact recorded
 
-theorem ArpRequestsRecorded.write {s next : ArrayLink} {q : _root_.Link.Calls.State} {i : Nat} {row : Neighbour}
+theorem ArpRequestsRecorded.write {s next : lm.State} {q : _root_.Link.Calls.State} {i : Nat} {row : Neighbour}
     (recorded : ArpRequestsRecorded s q) (rows : next.neighbours.val = s.neighbours.val.set i row)
     (pair : ∀ at_ : U64, row.asked = .At at_ → (bytes4 row.address, at_.val) ∈ q.arp.asked) :
     ArpRequestsRecorded next q := by
@@ -411,11 +413,11 @@ theorem ArpRequestsRecorded.write {s next : ArrayLink} {q : _root_.Link.Calls.St
   · exact pair at_ asked
 
 /-- The recorded address has a live native row. -/
-def ArpEntryHasRow (s : ArrayLink) (entry : _root_.Link.Arp.Entry × Nat) : Prop :=
+def ArpEntryHasRow (s : lm.State) (entry : _root_.Link.Arp.Entry × Nat) : Prop :=
   ∃ row ∈ s.neighbours.val, row.kept = .Resolved ∧ s.now.val < row.until.val ∧ bytes4 row.address = entry.1.spa
 
 /-- The row behind a recorded address agrees on both addresses and the update time. -/
-theorem StateInv.arp_entry_exact {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem StateInv.arp_entry_exact {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) {entry : _root_.Link.Arp.Entry × Nat} (member : entry ∈ q.arp.table)
     (hasRow : ArpEntryHasRow s entry) :
     ∃ row ∈ s.neighbours.val, row.kept = .Resolved ∧ s.now.val < row.until.val ∧
@@ -459,7 +461,7 @@ theorem OnlyTime.arp_table_sublist {c : _root_.Link.Calls.Config} {q q' : _root_
   (just.arp_record runs).1
 
 /-- A retained, fresh record still has its live row when read at the returned clock. -/
-theorem StateInv.arp_entry_held_at {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem StateInv.arp_entry_held_at {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) {entry : _root_.Link.Arp.Entry × Nat} (member : entry ∈ q.arp.table)
     (recorded : ArpEntryHasRow s entry) {now : U64}
     (fresh : now.val < entry.2 + s.keep_ms.val) (withinClock : now.val < U64.max) :
@@ -474,7 +476,7 @@ theorem StateInv.arp_entry_held_at {c : _root_.Link.Calls.Config} {s : ArrayLink
 
 /-- When an operation keeps the native rows, every retained and fresh table entry still has its row. -/
 theorem StateInv.arp_table_held_of_fresh_sublist {c c' : _root_.Link.Calls.Config}
-    {before after : ArrayLink} {q q' : _root_.Link.Calls.State}
+    {before after : lm.State} {q q' : _root_.Link.Calls.State}
     (inv : StateInv c before q) (recorded : ∀ entry ∈ q.arp.table, ArpEntryHasRow before entry)
     (returned : StateInv c' after q') (sameRows : after.neighbours = before.neighbours)
     (sameKeep : after.keep_ms = before.keep_ms)
@@ -490,7 +492,7 @@ theorem StateInv.arp_table_held_of_fresh_sublist {c c' : _root_.Link.Calls.Confi
     inv.arp_entry_held_at old (recorded entry old) recent withinClock
 
 /-- Expiry removes the entries whose previously live rows have reached their deadline. -/
-theorem FlushExpiredPost.arp_table_held {c : _root_.Link.Calls.Config} {before : ArrayLink}
+theorem FlushExpiredPost.arp_table_held {c : _root_.Link.Calls.Config} {before : lm.State}
     {q q' : _root_.Link.Calls.State} {events : List _root_.Link.Calls.Ev} {now : U64}
     (inv : StateInv c before q) (recorded : ∀ entry ∈ q.arp.table, ArpEntryHasRow before entry)
     (post : FlushExpiredPost c { before with now } (q.at now.val) events q')
@@ -501,7 +503,7 @@ theorem FlushExpiredPost.arp_table_held {c : _root_.Link.Calls.Config} {before :
 #print axioms FlushExpiredPost.arp_table_held
 
 /-- Drop exactly the selected ARP entries when they have no live row in the returned cache. -/
-theorem StateInv.forget_entries {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem StateInv.forget_entries {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (drop : _root_.Link.Arp.Entry × Nat → Prop)
     (gone : ∀ entry ∈ q.arp.table, drop entry → ¬ ArpEntryHasRow s entry) :
     ∃ es q',
@@ -559,7 +561,7 @@ theorem StateInv.forget_entries {c : _root_.Link.Calls.Config} {s : ArrayLink} {
 /-- With every entry within its timeout, the pair of an address `x` the
 cache does not hold is dropped (`Station.Ev.forget`, the bounded-memory
 relaxation), so RFC 826's table holds no pair for `x`. -/
-theorem StateInv.forget_unkept {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem StateInv.forget_unkept {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (x : U32)
     (hnot : ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val → n.address ≠ x)
     (hfresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout) :
@@ -598,7 +600,7 @@ theorem StateInv.forget_unkept {c : _root_.Link.Calls.Config} {s : ArrayLink}
 
 /-- What `forget_if_unheld` gives about `es`, `q'`: as `ForgetUnkeptPost`,
 with no pair for `x` left when the cache does not hold `x`. -/
-structure ForgetIfUnheldPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (x : U32) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+structure ForgetIfUnheldPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (x : U32) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun y => y = q) (_root_.Link.Calls.Step c) es q'
   quiet : (∀ e ∈ es, LinkSilentUntimed c e)
   clock_eq : q'.arp.clock = q.arp.clock
@@ -610,7 +612,7 @@ structure ForgetIfUnheldPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q :
 
 /-- With every entry within its timeout, the pair of `x` is dropped when the
 cache does not hold `x` (`forget_unkept`); otherwise nothing happens. -/
-theorem StateInv.forget_if_unheld {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem StateInv.forget_if_unheld {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (x : U32)
     (hfresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout) :
     ∃ es q', ForgetIfUnheldPost c s q x es q' := by
@@ -629,30 +631,30 @@ theorem bind_success {α β : Type} {r : Result α} {f : α → Result β} {y : 
   | vis e k => simp only [bind_tc_vis, vis_not_ok] at h
   | div => simp only [bind_tc_div, div_not_ok] at h
 
-private theorem emit_dad_owed_up_eq (s next : ArrayLink) (now : U64) (idx : Usize)
-    (out written : Slice U8) (run : discovery.Link.emit_dad Mem s now idx out = ok (next, written)) :
+private theorem emit_dad_owed_up_eq (s next : lm.State) (now : U64) (idx : Usize)
+    (out written : Slice U8) (run : discovery.Link.emit_dad lm.mem s now idx out = ok (next, written)) :
     next.owed_up_len = s.owed_up_len := by
   unfold discovery.Link.emit_dad at run
   repeat' obtain ⟨_, _, run⟩ := bind_success run
   exact (congrArg (fun result => result.1.owed_up_len) (Result.ok_injective run)).symm
 
-private theorem emit_ns_owed_up_eq (s next : ArrayLink) (now : U64) (idx : Usize)
-    (out written : Slice U8) (run : discovery.Link.emit_ns Mem s now idx out = ok (next, written)) :
+private theorem emit_ns_owed_up_eq (s next : lm.State) (now : U64) (idx : Usize)
+    (out written : Slice U8) (run : discovery.Link.emit_ns lm.mem s now idx out = ok (next, written)) :
     next.owed_up_len = s.owed_up_len := by
   unfold discovery.Link.emit_ns at run
   repeat' obtain ⟨_, _, run⟩ := bind_success run
   exact (congrArg (fun result => result.1.owed_up_len) (Result.ok_injective run)).symm
 
-private theorem emit_rs_owed_up_eq (s next : ArrayLink) (now : U64)
-    (out written : Slice U8) (run : discovery.Link.emit_rs Mem s now out = ok (next, written)) :
+private theorem emit_rs_owed_up_eq (s next : lm.State) (now : U64)
+    (out written : Slice U8) (run : discovery.Link.emit_rs lm.mem s now out = ok (next, written)) :
     next.owed_up_len = s.owed_up_len := by
   unfold discovery.Link.emit_rs at run
   repeat' obtain ⟨_, _, run⟩ := bind_success run
   exact (congrArg (fun result => result.1.owed_up_len) (Result.ok_injective run)).symm
 
-private theorem write_nd_ready_owed_up_eq (s next : ArrayLink) (now : U64)
+private theorem write_nd_ready_owed_up_eq (s next : lm.State) (now : U64)
     (out written : Slice U8) (ready : Bool)
-    (run : discovery.Link.write_nd_ready Mem s now out = ok (ready, next, written)) :
+    (run : discovery.Link.write_nd_ready lm.mem s now out = ok (ready, next, written)) :
     next.owed_up_len = s.owed_up_len := by
   unfold discovery.Link.write_nd_ready at run
   obtain ⟨idx, _, run⟩ := bind_success run
@@ -676,23 +678,23 @@ private theorem write_nd_ready_owed_up_eq (s next : ArrayLink) (now : U64)
         exact emit_rs_owed_up_eq s after now out wire emitted
       · exact (congrArg (fun result => result.2.1.owed_up_len) (Result.ok_injective run)).symm
 
-private theorem write_request_owed_up_eq (s next : ArrayLink) (out written : Slice U8)
-    (run : Link.write_request Mem s out = ok (next, written)) :
+private theorem write_request_owed_up_eq (s next : lm.State) (out written : Slice U8)
+    (run : Link.write_request lm.mem s out = ok (next, written)) :
     next.owed_up_len = s.owed_up_len := by
-  obtain ⟨at_, count, -, -, same, other⟩ := LinkEffect.write_request_effect Mem run
+  obtain ⟨at_, count, -, -, same, other⟩ := LinkEffect.write_request_effect lm.mem run
   by_cases none_ : at_ = count
   · rw [same none_]
   · exact (other none_).keeps.owed_up_len
 
-private theorem pop_owed_up_eq (s next : ArrayLink) (offset : Usize) (item : Owed)
-    (run : Link.pop_owed Mem s offset = ok (item, next)) :
+private theorem pop_owed_up_eq (s next : lm.State) (offset : Usize) (item : Owed)
+    (run : Link.pop_owed lm.mem s offset = ok (item, next)) :
     next.owed_up_len = s.owed_up_len :=
-  (LinkEffect.pop_owed_keeps_parts Mem run).owed_up_len
+  (LinkEffect.pop_owed_keeps_parts lm.mem run).owed_up_len
 
 /-- A Link control emission itself neither enqueues nor removes upward records. -/
-theorem emit_owed_up_eq (s next : ArrayLink) (now : U64) (out written : Slice U8)
+theorem emit_owed_up_eq (s next : lm.State) (now : U64) (out written : Slice U8)
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-      Mem s now out = ok (next, written)) :
+      lm.mem s now out = ok (next, written)) :
     next.owed_up_len = s.owed_up_len := by
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at run
   rw [advance_spec, Std.bind_ok] at run

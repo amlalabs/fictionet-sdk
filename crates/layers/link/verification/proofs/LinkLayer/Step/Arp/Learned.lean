@@ -12,7 +12,9 @@ set_option autoImplicit false
 
 namespace LinkLearn
 
-variable {s out : ArrayLink} {t : U64} {address : U32} {mac : Std.Array U8 6#usize}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {s out : lm.State} {t : U64} {address : U32} {mac : Std.Array U8 6#usize}
 
 /-- A row that gives way to a peer's pair, and is not free, is live. -/
 private theorem givesWay_peer {n : Neighbour} (gives : givesWay n .Peer t = true) : GivesWay n t := by
@@ -52,7 +54,8 @@ private theorem table_of_learned (learned : NeighbourLearned s t address mac out
     obtain ⟨other, recent⟩ := locks_iff.mp locks
     exact .locked (not_group ordinary) at_ named ⟨resolved, live⟩ other recent
   | merged ordinary at_ resolved named live unlocked written =>
-    rw [rows, written.rows]
+    change Table _ _ _ _ out.neighbours.val
+    rw [written.rows]
     refine .merged (not_group ordinary) at_ named ⟨resolved, live⟩ ?_
     by_contra both
     obtain ⟨other, recent⟩ := not_or.mp both
@@ -61,14 +64,16 @@ private theorem table_of_learned (learned : NeighbourLearned s t address mac out
   | renewed ordinary forgotten at_ kept named stale written =>
     rw [forgotten.read] at at_
     obtain ⟨n, there, rfl⟩ := Option.map_eq_some_iff.mp at_
-    rw [rows, written.rows, forgotten.rows]
+    change Table _ _ _ _ out.neighbours.val
+    rw [written.rows, forgotten.rows]
     exact .renewed (not_group ordinary) there named kept stale
   | full ordinary unknown forgotten noPlace =>
     obtain ⟨given, place⟩ := place_to_teach_spec out t
-    obtain rfl : given = 8#usize := Result.ok_injective (place.run.symm.trans noPlace)
-    rw [rows, forgotten.rows]
+    obtain rfl : given = s.neighbours.to_slice.len := Result.ok_injective (place.run.symm.trans noPlace)
+    change Table _ _ _ _ out.neighbours.val
+    rw [forgotten.rows]
     refine .full (not_group ordinary) unknown fun n held => ?_
-    obtain ⟨notUnused, notWaiting, notPeer⟩ := place.none rfl (unfailed address n)
+    obtain ⟨notUnused, notWaiting, notPeer⟩ := place.none ((nb_slice_len _).trans forgotten.size.symm) (unfailed address n)
       (by rw [forgotten.rows]; exact List.mem_map_of_mem held)
     refine ⟨fun gives => ?_, fun waits => notWaiting (unasked_iff.mpr waits)⟩
     rcases peer_givesWay gives with free | peer
@@ -77,11 +82,12 @@ private theorem table_of_learned (learned : NeighbourLearned s t address mac out
   | @added i row l₁ _ ordinary unknown forgotten there chosen written =>
     obtain ⟨given, place⟩ := place_to_teach_spec l₁ t
     obtain rfl : given = i := Result.ok_injective (place.run.symm.trans chosen)
-    obtain ⟨_, at_, goes⟩ := place.found written.place
+    obtain ⟨_, at_, goes⟩ := place.found (by simpa [written.rows] using written.place)
     obtain rfl := Option.some.inj (there.symm.trans at_)
     rw [forgotten.read] at at_
     obtain ⟨n, was, rfl⟩ := Option.map_eq_some_iff.mp at_
-    rw [rows, written.rows, forgotten.rows]
+    change Table _ _ _ _ out.neighbours.val
+    rw [written.rows, forgotten.rows]
     have inside {m : Neighbour} (held : m ∈ rows s) : unfailed address m ∈ l₁.neighbours.val := by
       rw [forgotten.rows]
       exact List.mem_map_of_mem held
@@ -97,7 +103,7 @@ private theorem table_of_learned (learned : NeighbourLearned s t address mac out
 what `Learned` says, at every clock. -/
 theorem learned_of_table (table : LinkCoherent s ∧ Distinct s) (t : U64) (address : U32)
     (mac : Std.Array U8 6#usize) :
-    ∃ merged s', Link.learn Mem s address mac t .Yes .No = ok (merged, s') ∧ Learned s t address mac s' := by
+    ∃ merged s', Link.learn lm.mem s address mac t .Yes .No = ok (merged, s') ∧ Learned s t address mac s' := by
   obtain ⟨merged, s', ran⟩ := neighbour_learn_returns table t address mac
   have learned := neighbourLearned_of_run table ran
   exact ⟨merged, s', ran, table_of_learned learned,

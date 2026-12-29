@@ -9,8 +9,10 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- It leaves whether the host has an address to send from, when the address and its state are the same. -/
-theorem own_row_source {s s' : ArrayLink} {i : Nat} {old new : nd.Own} (read : s.nd.own.val[i]? = some old)
+theorem own_row_source {s s' : lm.State} {i : Nat} {old new : nd.Own} (read : s.nd.own.val[i]? = some old)
     (write : s'.nd.own.val = s.nd.own.val.set i new) (state : new.state = old.state)
     (addr : new.address = old.address) (kept : LinkRecord.Keeps [.ndOwn, .due] s s') :
     noSource s'.nd = noSource s.nd := by

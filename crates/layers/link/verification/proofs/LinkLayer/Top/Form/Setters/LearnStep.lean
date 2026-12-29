@@ -19,25 +19,27 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-theorem arp_keeps_now {s out : ArrayLink} {now : U64} {packet : Slice U8}
-    (ran : Link.arp Mem s now packet = ok out) : out.now = s.now :=
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem arp_keeps_now {s out : lm.State} {now : U64} {packet : Slice U8}
+    (ran : Link.arp lm.mem s now packet = ok out) : out.now = s.now :=
   clock_of_clockParts (arp_clockParts ran)
 
-theorem learn_neighbour4_frame {s next : ArrayLink} {address : U32} {mac : Std.Array U8 6#usize}
-    {now : U64} {merged : Bool} (ran : Link.learn Mem s address mac now .Yes .No = ok (merged, next)) :
+theorem learn_neighbour4_frame {s next : lm.State} {address : U32} {mac : Std.Array U8 6#usize}
+    {now : U64} {merged : Bool} (ran : Link.learn lm.mem s address mac now .Yes .No = ok (merged, next)) :
     next = { s with
       neighbours := next.neighbours
       neighbours_used := next.neighbours_used
       neighbour_hint := next.neighbour_hint
       arp_due := next.arp_due } :=
-  ((LinkEffect.learn_effect Mem _ _ _ _ _ _ _ _).mp ran).frame
+  ((LinkEffect.learn_effect lm.mem _ _ _ _ _ _ _ _).mp ran).frame
 
 attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer
 
-variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {t : U64} {l : List LinkConfigEv} {h : LinkCrossed}
+variable {c₀ : _root_.Link.Calls.Config} {s : lm.State} {t : U64} {l : List LinkConfigEv} {h : LinkCrossed}
 
 /-- A taught row is no open lookup, so there is room for every failure notice as before. -/
-theorem capacity_learned {link out : ArrayLink} {now : U64} {address : U32} {mac : Std.Array U8 6#usize}
+theorem capacity_learned {link out : lm.State} {now : U64} {address : U32} {mac : Std.Array U8 6#usize}
     (learned : LinkLearn.Learned link now address mac out) (room : ResolutionCapacity link) :
     ResolutionCapacity out := by
   have fewer : pendingArpCount out ≤ pendingArpCount link := by
@@ -66,7 +68,8 @@ theorem capacity_learned {link out : ArrayLink} {now : U64} {address : U32} {mac
   unfold ResolutionCapacity at room ⊢
   have up : out.owed_up_len = link.owed_up_len := by rw [same]
   have nd : pendingNdCount out = pendingNdCount link := by unfold pendingNdCount; rw [same]
-  rw [up, nd]
+  have places : out.owed_up.val.length = link.owed_up.val.length := by rw [same]
+  rw [up, nd, places]
   omega
 
 /-- The event crosses no side of the link. -/
@@ -96,13 +99,13 @@ private theorem taught_fresh {timeout : Nat} {q : _root_.Link.Calls.State} {addr
 
 /-- What the call gives on Ethernet: it returns, leaves the clock, does what `LinkLearn.Learned` says, and
 the rule takes the pair as `directLearn4` unless nothing changed. -/
-def LearnStep (Ahead : ArrayLink → U64 → List LinkConfigEv → LinkCrossed → Prop) (s : ArrayLink) (t : U64)
+def LearnStep (Ahead : lm.State → U64 → List LinkConfigEv → LinkCrossed → Prop) (s : lm.State) (t : U64)
     (l : List LinkConfigEv) (h : LinkCrossed) (address : U32) (mac : Std.Array U8 6#usize) : Prop :=
-  ∃ held s', Link.learn Mem s address mac t .Yes .No = ok (held, s') ∧ s'.now = s.now ∧
+  ∃ held s', Link.learn lm.mem s address mac t .Yes .No = ok (held, s') ∧ s'.now = s.now ∧
     LinkLearn.Learned s t address mac s' ∧
     (Ahead s' t (l ++ [.directLearn4 address mac t]) h ∨ s' = s)
 
-private theorem unchanged_of_rows {out : ArrayLink} {address : U32} {mac : Std.Array U8 6#usize}
+private theorem unchanged_of_rows {out : lm.State} {address : U32} {mac : Std.Array U8 6#usize}
     (learned : LinkLearn.Learned s t address mac out) (rows : out.neighbours = s.neighbours)
     (used : out.neighbours_used = s.neighbours_used) (hint : out.neighbour_hint = s.neighbour_hint)
     (due : out.arp_due = s.arp_due) : out = s := by
@@ -122,7 +125,7 @@ theorem LinkClockRel.learn_step (rel : LinkClockRel c₀ s t l h) (address : U32
   refine ⟨held, out, ran, clock, outcome, ?_⟩
   rcases (stateInv_learn_neighbour4 facts.inv facts.cap_fresh.2 (learn_at_clock t ran)).2 with
     unchanged | inv
-  · have rows := congrArg (fun x : ArrayLink => (x.neighbours, x.neighbours_used, x.neighbour_hint, x.arp_due)) unchanged
+  · have rows := congrArg (fun x : lm.State => (x.neighbours, x.neighbours_used, x.neighbour_hint, x.arp_due)) unchanged
     simp only [Prod.mk.injEq] at rows
     exact .inr (unchanged_of_rows outcome rows.1 rows.2.1 rows.2.2.1 rows.2.2.2)
   · have step : LinkConfigStep c₀ cs (.directLearn4 address mac t)
@@ -155,7 +158,7 @@ theorem DisabledV6EthClockRel.learn_step (rel : DisabledV6EthClockRel c₀ s t l
   refine ⟨held, out, ran, clock, outcome, ?_⟩
   have shadowed := (learn_withMtu 1500#u32 _ _ _ _ _ _ _ _ (learn_at_clock t ran)).1
   rcases (stateInv_learn_neighbour4 inv.shadow inv.fresh shadowed).2 with unchanged | shadow
-  · have rows := congrArg (fun x : ArrayLink => (x.neighbours, x.neighbours_used, x.neighbour_hint, x.arp_due)) unchanged
+  · have rows := congrArg (fun x : lm.State => (x.neighbours, x.neighbours_used, x.neighbour_hint, x.arp_due)) unchanged
     simp only [shadowLink, withMtu, Prod.mk.injEq] at rows
     exact .inr (unchanged_of_rows outcome rows.1 rows.2.1 rows.2.2.1 rows.2.2.2)
   · have step : LinkConfigStep c₀ cs (.directLearn4 address mac t)
@@ -181,10 +184,10 @@ theorem DisabledV6EthClockRel.learn_step (rel : DisabledV6EthClockRel c₀ s t l
 
 /-- The native teaching result and the silent forget events of the pairs that have no row after it: the ones it
 displaced, and the pair itself where the table had no place for it. -/
-def LearnStepWithForget (Ahead : ArrayLink → U64 → List LinkConfigEv → LinkCrossed → Prop)
-    (s : ArrayLink) (t : U64) (l : List LinkConfigEv) (h : LinkCrossed)
+def LearnStepWithForget (Ahead : lm.State → U64 → List LinkConfigEv → LinkCrossed → Prop)
+    (s : lm.State) (t : U64) (l : List LinkConfigEv) (h : LinkCrossed)
     (address : U32) (mac : Std.Array U8 6#usize) : Prop :=
-  ∃ held out events, Link.learn Mem s address mac t .Yes .No = ok (held, out) ∧ out.now = s.now ∧
+  ∃ held out events, Link.learn lm.mem s address mac t .Yes .No = ok (held, out) ∧ out.now = s.now ∧
     LinkLearn.Learned s t address mac out ∧
     (out = s ∧ events = [] ∨
       out ≠ s ∧ ∃ forgot : List _root_.Link.Calls.Ev,
@@ -196,7 +199,7 @@ def LearnStepWithForget (Ahead : ArrayLink → U64 → List LinkConfigEv → Lin
     (LinkArpRequestsRecorded c₀ { s with now := t } l →
       LinkArpRequestsRecorded c₀ { out with now := t } (l ++ events))
 
-private theorem taught_requests_recorded {out : ArrayLink} {cs : LinkConfigState}
+private theorem taught_requests_recorded {out : lm.State} {cs : LinkConfigState}
     {address : U32} {mac : Std.Array U8 6#usize}
     (ran : Machines.Rfc.Runs (· = linkConfigInit c₀) (LinkConfigStep c₀)
       (l ++ [.directLearn4 address mac t]) cs)
@@ -210,7 +213,7 @@ private theorem taught_requests_recorded {out : ArrayLink} {cs : LinkConfigState
   rw [same]
   exact kept row member at_ asked
 
-private theorem LinkConfigRelBody.forget_displaced {after : ArrayLink} {cs : LinkConfigState}
+private theorem LinkConfigRelBody.forget_displaced {after : lm.State} {cs : LinkConfigState}
     (body : LinkConfigRelBody c₀ after l h cs) :
     ∃ forgot : List _root_.Link.Calls.Ev, LinkConfigRel c₀ after (l ++ forgot.map .normal) h ∧
       (∀ e ∈ forgot, ∃ entry, ¬ ArpEntryHasRow after entry ∧ e = .station (.forget entry.1 entry.2)) ∧
@@ -292,7 +295,7 @@ theorem LinkClockRel.learn_step_with_forget (rel : LinkClockRel c₀ s t l h)
       simpa [same] using recorded, fun requests => by simpa [same] using requests⟩
 
 
-private theorem DisabledV6EthConfigRelBody.forget_displaced {after : ArrayLink} {cs : LinkConfigState}
+private theorem DisabledV6EthConfigRelBody.forget_displaced {after : lm.State} {cs : LinkConfigState}
     (body : DisabledV6EthConfigRelBody c₀ after l h cs) :
     ∃ forgot : List _root_.Link.Calls.Ev, DisabledV6EthConfigRel c₀ after (l ++ forgot.map .normal) h ∧
       (∀ e ∈ forgot, ∃ entry, ¬ ArpEntryHasRow after entry ∧ e = .station (.forget entry.1 entry.2)) ∧
@@ -371,10 +374,10 @@ theorem DisabledV6EthClockRel.learn_step_with_forget (rel : DisabledV6EthClockRe
       simpa [same] using recorded, fun requests => by simpa [same] using requests⟩
 
 /-- A broadcast update keeps its actual setting event and adds the silent losses at that call. -/
-def SetIpv4BroadcastsWithForget (Ahead : ArrayLink → U64 → List LinkConfigEv → LinkCrossed → Prop)
-    (s : ArrayLink) (t : U64) (l : List LinkConfigEv) (h : LinkCrossed) (addresses : Slice U32) : Prop :=
-  ∃ (out : ArrayLink) (forgot : List _root_.Link.Calls.Ev),
-    Link.set_ipv4_broadcasts Mem s addresses = ok out ∧ out.now = s.now ∧
+def SetIpv4BroadcastsWithForget (Ahead : lm.State → U64 → List LinkConfigEv → LinkCrossed → Prop)
+    (s : lm.State) (t : U64) (l : List LinkConfigEv) (h : LinkCrossed) (addresses : Slice U32) : Prop :=
+  ∃ (out : lm.State) (forgot : List _root_.Link.Calls.Ev),
+    Link.set_ipv4_broadcasts lm.mem s addresses = ok out ∧ out.now = s.now ∧
     Ahead out t ((l ++ [.directSetIpv4Broadcasts
       ((addresses.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) ++ forgot.map .normal) h ∧
     (∀ e ∈ forgot, ∃ entry, ¬ ArpEntryHasRow { out with now := t } entry ∧ e = .station (.forget entry.1 entry.2)) ∧

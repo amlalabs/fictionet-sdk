@@ -11,6 +11,8 @@ open fictionet_layer_link LinkMarkFree LinkLayerState
 set_option autoImplicit false
 
 namespace LinkReceiveLimit
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 /-- `Link.withdraw4` with the receive limit zero in what it returns. -/
 def withdraw4N {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (address : U32) : Result (Link M A N O N6 R6 D6 Ow OU) :=
   Link.withdraw4 mem self address >>= fun r => ok (withLimit 0#usize r)
@@ -38,11 +40,11 @@ theorem address4_kept {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N
 
 /-- The same call on the comparison Link returns the comparison of the actual Link,
 which keeps its limit. -/
-theorem unboundedReceive_address4 {before after : ArrayLink} {request : fictionet_interface_packets.Address4Request}
-    (run : Link.address4 Mem before request = ok after) :
-    Link.address4 Mem (unboundedReceive before) request = ok (unboundedReceive after) ∧
+theorem unboundedReceive_address4 {before after : lm.State} {request : fictionet_interface_packets.Address4Request}
+    (run : Link.address4 lm.mem before request = ok after) :
+    Link.address4 lm.mem (unboundedReceive before) request = ok (unboundedReceive after) ∧
       after.receive_limit = before.receive_limit := by
-  obtain ⟨same, kept⟩ := address4_kept Mem request run
+  obtain ⟨same, kept⟩ := address4_kept lm.mem request run
   exact ⟨same core.num.Usize.MAX, (congrArg (fun p => p.receive_limit) kept).symm⟩
 
 end LinkReceiveLimit

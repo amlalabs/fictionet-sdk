@@ -17,6 +17,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdWire
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-! ### `ready_dad`, `ready_ns`, `ready_rs`, `nd_ready_len` -/
 
 /-- A refused solicitation of `o` was refused at least `retrans` before `now`
@@ -121,8 +123,8 @@ theorem ready_dad_loop_spec (now : U64) (transmits : U32) (retrans : U64) (owned
         · exact hprev j (by omega) hjidx o' ho'
 
 /-- What `ready_dad_spec` gives about `idx`. -/
-structure ReadyDadSpecPost (s : ArrayLink) (now : U64) (idx : Aeneas.Std.Usize) : Prop where
-  run : discovery.Link.ready_dad Mem s now = ok idx
+structure ReadyDadSpecPost (s : lm.State) (now : U64) (idx : Aeneas.Std.Usize) : Prop where
+  run : discovery.Link.ready_dad lm.mem s now = ok idx
   le : idx.val ≤ s.nd.own_len.val
   found : (idx.val < s.nd.own_len.val → ∃ o, s.nd.own.val[idx.val]? = some o ∧
       o.state = .Tentative ∧ o.dad.sent.val < s.nd.dad_transmits.val ∧
@@ -133,7 +135,7 @@ structure ReadyDadSpecPost (s : ArrayLink) (now : U64) (idx : Aeneas.Std.Usize) 
         (o.dad.sent.val = 0 ∨ o.last.val + s.nd.retrans_ms.val ≤ now.val) ∧
         dadRefusedPassed s.nd.retrans_ms now o))
 
-theorem ready_dad_spec (s : ArrayLink) (now : U64) (hlen : s.nd.own_len.val ≤ 4) :
+theorem ready_dad_spec (s : lm.State) (now : U64) (hlen : s.nd.own_len.val ≤ 4) :
     ∃ idx, ReadyDadSpecPost s now idx := by
   let tr : U32 := core.convert.num.FromU32U8.from s.nd.dad_transmits
   have htr : tr.val = s.nd.dad_transmits.val := by
@@ -162,15 +164,15 @@ theorem ready_dad_spec (s : ArrayLink) (now : U64) (hlen : s.nd.own_len.val ≤ 
     have ho' : owned.val[j]? = some o := by rw [hownv, List.getElem?_take_of_lt hj_lt]; exact ho
     exact hprev j (by simp) hj o ho' ⟨hpred.1, by omega, hpred.2.2.1, hpred.2.2.2⟩
 
-def nsReadyPred (s : ArrayLink) (now : U64) (n : nd.Neighbour6) : Prop :=
+def nsReadyPred (s : lm.State) (now : U64) (n : nd.Neighbour6) : Prop :=
   n.address ≠ 0#u128 ∧ n.want_ns ≠ .Nothing ∧
     match n.ns_spaced_from with
     | .Never => True
     | .At t => t.val + s.nd.retrans_ms.val ≤ now.val
 
 /-- What `ready_ns_loop_spec` gives about `idx`. -/
-structure ReadyNsLoopSpecPost (s : ArrayLink) (now : U64) (count : Usize) (cache : Slice nd.Neighbour6) (k : Usize) (idx : Aeneas.Std.Usize) : Prop where
-  run : discovery.Link.ready_ns_loop Mem s.medium s.receive_limit s.device_mtu s.address s.addresses s.addresses_len
+structure ReadyNsLoopSpecPost (s : lm.State) (now : U64) (count : Usize) (cache : Slice nd.Neighbour6) (k : Usize) (idx : Aeneas.Std.Usize) : Prop where
+  run : discovery.Link.ready_ns_loop lm.mem s.medium s.receive_limit s.device_mtu s.address s.addresses s.addresses_len
       s.ipv4_broadcasts s.broadcasts_capacity s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms s.nd.own s.nd.own_len s.nd.cache s.nd.routers
       s.nd.base_reachable_ms s.nd.reachable_ms s.nd.retrans_ms s.nd.cur_hop_limit
       s.nd.link_mtu s.nd.dad_transmits s.nd.solicitations s.nd.solicit_at
@@ -183,7 +185,7 @@ structure ReadyNsLoopSpecPost (s : ArrayLink) (now : U64) (count : Usize) (cache
   found : (idx.val < count.val → ∃ n, cache.val[idx.val]? = some n ∧ nsReadyPred s now n)
   none_between : (∀ j, k.val ≤ j → j < idx.val → ∀ n, cache.val[j]? = some n → ¬ nsReadyPred s now n)
 
-theorem ready_ns_loop_spec (s : ArrayLink) (now : U64) (count : Usize) (cache : Slice nd.Neighbour6)
+theorem ready_ns_loop_spec (s : lm.State) (now : U64) (count : Usize) (cache : Slice nd.Neighbour6)
     (k : Usize) (hcnt : count.val = cache.val.length) (hk : k.val ≤ count.val) :
     ∃ idx, ReadyNsLoopSpecPost s now count cache k idx := by
   generalize hm : count.val - k.val = m
@@ -204,10 +206,10 @@ theorem ready_ns_loop_spec (s : ArrayLink) (now : U64) (count : Usize) (cache : 
       (Slice.index_usize_spec cache k (by simp [Slice.length]; omega))
     have hn_get : cache.val[k.val]? = some n := by
       rw [List.getElem?_eq_getElem (by omega), hn_eq]
-    have hnsr : discovery.Link.ns_ready Mem
+    have hnsr : discovery.Link.ns_ready lm.mem
         { medium := s.medium, receive_limit := s.receive_limit, device_mtu := s.device_mtu, address := s.address, addresses := s.addresses,
           addresses_len := s.addresses_len, ipv4_broadcasts := s.ipv4_broadcasts, broadcasts_capacity := s.broadcasts_capacity, broadcasts_len := s.broadcasts_len,
-              neighbours := s.neighbours, neighbours_used := s.neighbours_used, neighbour_hint := s.neighbour_hint, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms, 
+              neighbours := s.neighbours, neighbours_used := s.neighbours_used, neighbour_hint := s.neighbour_hint, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms,
           nd :=
             { own := s.nd.own, own_len := s.nd.own_len, cache := s.nd.cache,
               routers := s.nd.routers, base_reachable_ms := s.nd.base_reachable_ms,
@@ -337,45 +339,45 @@ theorem ready_ns_loop_spec (s : ArrayLink) (now : U64) (count : Usize) (cache : 
         · exact hprev j (by omega) hjidx n' hn'
 
 /-- What `ready_ns_spec` gives about `idx`, `src`. -/
-structure ReadyNsSpecPost (s : ArrayLink) (now : U64) (idx : Aeneas.Std.Usize) (src : Aeneas.Std.U128) : Prop where
-  assigned : nd.Nd.assigned_source Mem s.nd = ok src
-  run : discovery.Link.ready_ns Mem s now = ok idx
-  idx_le : idx.val ≤ 8
-  found : (idx.val < 8 → src ≠ 0#u128 ∧ ∃ n, s.nd.cache.val[idx.val]? = some n ∧ nsReadyPred s now n)
-  none : (idx.val = 8 → src = 0#u128 ∨
-      ∀ j < 8, ∀ n, s.nd.cache.val[j]? = some n → ¬ nsReadyPred s now n)
+structure ReadyNsSpecPost (s : lm.State) (now : U64) (idx : Aeneas.Std.Usize) (src : Aeneas.Std.U128) : Prop where
+  assigned : nd.Nd.assigned_source lm.mem s.nd = ok src
+  run : discovery.Link.ready_ns lm.mem s now = ok idx
+  idx_le : idx.val ≤ s.nd.cache.val.length
+  found : (idx.val < s.nd.cache.val.length → src ≠ 0#u128 ∧ ∃ n, s.nd.cache.val[idx.val]? = some n ∧ nsReadyPred s now n)
+  none : (idx.val = s.nd.cache.val.length → src = 0#u128 ∨
+      ∀ j < s.nd.cache.val.length, ∀ n, s.nd.cache.val[j]? = some n → ¬ nsReadyPred s now n)
 
-theorem ready_ns_spec (s : ArrayLink) (now : U64) (hlen : s.nd.own_len.val ≤ 4) :
+theorem ready_ns_spec (s : lm.State) (now : U64) (hlen : s.nd.own_len.val ≤ 4) :
     ∃ idx src, ReadyNsSpecPost s now idx src := by
   obtain ⟨src, hsrc, -⟩ := LinkLayerNdCore.assigned_source_first s.nd hlen
   by_cases h0 : src = 0#u128
-  · refine ⟨8#usize, 0#u128, { assigned := by rw [← h0]; exact hsrc,
-                               run := ?_,
-                               idx_le := (by simp),
-                               found := fun h => by simp at h,
-                               none := fun _ => Or.inl rfl }⟩
+  · refine ⟨s.nd.cache.to_slice.len, 0#u128, { assigned := by rw [← h0]; exact hsrc,
+                                               run := ?_,
+                                               idx_le := (by simp),
+                                               found := fun h => by simp at h,
+                                               none := fun _ => Or.inl rfl }⟩
     unfold discovery.Link.ready_ns
     rw [LinkLayerNdCore.cache_len_eq, Std.bind_ok, hsrc, Std.bind_ok]
     simp only [h0, ↓reduceIte]
-  · obtain ⟨idx, ready_ns_loop_post⟩ := ready_ns_loop_spec s now 8#usize
-      s.nd.cache.to_slice 0#usize (by simp [Array.val_to_slice, s.nd.cache.property]) (by decide)
+  · obtain ⟨idx, ready_ns_loop_post⟩ := ready_ns_loop_spec s now s.nd.cache.to_slice.len
+      s.nd.cache.to_slice 0#usize (by simp [cache_slice_val]) (Nat.zero_le _)
     have hloop := ready_ns_loop_post.run
     have hile := ready_ns_loop_post.idx_le
     have hfound := ready_ns_loop_post.found
     have hprev := ready_ns_loop_post.none_between
-    refine ⟨idx, src, { assigned := hsrc, run := ?_, idx_le := hile, found := ?_, none := ?_ }⟩
+    refine ⟨idx, src, { assigned := hsrc, run := ?_, idx_le := by simpa using hile, found := ?_, none := ?_ }⟩
     · unfold discovery.Link.ready_ns
       rw [LinkLayerNdCore.cache_len_eq, Std.bind_ok, hsrc, Std.bind_ok]
-      simp only [h0, ↓reduceIte, array_as_ref_eq, Std.bind_ok]
+      simp only [h0, ↓reduceIte, link_places, Std.bind_ok]
       exact hloop
     · intro hlt
-      obtain ⟨n, hn, hp⟩ := hfound hlt
-      exact ⟨h0, n, by simpa [Array.val_to_slice] using hn, hp⟩
+      obtain ⟨n, hn, hp⟩ := hfound (by simpa using hlt)
+      exact ⟨h0, n, by simpa [cache_slice_val] using hn, hp⟩
     · intro heq
       right; intro j hj n hn
-      exact hprev j (by simp) (by omega) n (by simpa [Array.val_to_slice] using hn)
+      exact hprev j (by simp) (by omega) n (by simpa [cache_slice_val] using hn)
 
-def rsReadyPred (s : ArrayLink) (now : U64) : Prop :=
+def rsReadyPred (s : lm.State) (now : U64) : Prop :=
   s.nd.solicit_at ≠ core.num.U64.MAX ∧
   s.nd.solicitations.val < 3 ∧
   ((s.nd.solicitations = 0#u8 ∧
@@ -385,8 +387,8 @@ def rsReadyPred (s : ArrayLink) (now : U64) : Prop :=
     | .Never => True
     | .At t => t.val + 4000 ≤ now.val))
 
-theorem ready_rs_spec (s : ArrayLink) (now : U64) :
-    ∃ b, discovery.Link.ready_rs Mem s now = ok b ∧
+theorem ready_rs_spec (s : lm.State) (now : U64) :
+    ∃ b, discovery.Link.ready_rs lm.mem s now = ok b ∧
       (b = true ↔ rsReadyPred s now) := by
   unfold discovery.Link.ready_rs
   have hmax3 : nd.MAX_RTR_SOLICITATIONS = 3#u8 := by simp [LinkEffect.max_rtr_solicitations_eq]
@@ -427,22 +429,22 @@ theorem ready_rs_spec (s : ArrayLink) (now : U64) :
       cases hlr : s.nd.last_rs <;> simp [hstop1, hlt3]
 
 /-- What `nd_ready_len_spec` gives about `len`, `dad`, `ns`, `src`, `rs`. -/
-structure NdReadyLenSpecPost (s : ArrayLink) (now : U64) (len : Aeneas.Std.Usize) (dad : Aeneas.Std.Usize) (ns : Aeneas.Std.Usize) (src : Aeneas.Std.U128) (rs : Bool) : Prop where
-  dad_run : discovery.Link.ready_dad Mem s now = ok dad
-  ns_run : discovery.Link.ready_ns Mem s now = ok ns
-  assigned : nd.Nd.assigned_source Mem s.nd = ok src
-  rs_run : discovery.Link.ready_rs Mem s now = ok rs
-  len_run : discovery.Link.nd_ready_len Mem s now = ok len
+structure NdReadyLenSpecPost (s : lm.State) (now : U64) (len : Aeneas.Std.Usize) (dad : Aeneas.Std.Usize) (ns : Aeneas.Std.Usize) (src : Aeneas.Std.U128) (rs : Bool) : Prop where
+  dad_run : discovery.Link.ready_dad lm.mem s now = ok dad
+  ns_run : discovery.Link.ready_ns lm.mem s now = ok ns
+  assigned : nd.Nd.assigned_source lm.mem s.nd = ok src
+  rs_run : discovery.Link.ready_rs lm.mem s now = ok rs
+  len_run : discovery.Link.nd_ready_len lm.mem s now = ok len
   len_le : len.val ≤ 86
   len_dad : (dad.val < s.nd.own_len.val → ∀ o, s.nd.own.val[dad.val]? = some o →
       len.val = if o.nonce = 0#u64 then 78 else 86)
-  len_ns : (dad.val = s.nd.own_len.val → ns.val < 8 → len.val = 86)
-  len_rs : (dad.val = s.nd.own_len.val → ns.val = 8 → rs = true →
+  len_ns : (dad.val = s.nd.own_len.val → ns.val < s.nd.cache.val.length → len.val = 86)
+  len_rs : (dad.val = s.nd.own_len.val → ns.val = s.nd.cache.val.length → rs = true →
       len.val = if src = 0#u128 then 62 else 70)
-  len_idle : (dad.val = s.nd.own_len.val → ns.val = 8 → rs = false → len.val = 0)
-  len_zero_iff : (len.val = 0 ↔ dad.val = s.nd.own_len.val ∧ ns.val = 8 ∧ rs = false)
+  len_idle : (dad.val = s.nd.own_len.val → ns.val = s.nd.cache.val.length → rs = false → len.val = 0)
+  len_zero_iff : (len.val = 0 ↔ dad.val = s.nd.own_len.val ∧ ns.val = s.nd.cache.val.length ∧ rs = false)
 
-theorem nd_ready_len_spec (s : ArrayLink) (now : U64) (hlen : s.nd.own_len.val ≤ 4) :
+theorem nd_ready_len_spec (s : lm.State) (now : U64) (hlen : s.nd.own_len.val ≤ 4) :
     ∃ len dad ns src rs, NdReadyLenSpecPost s now len dad ns src rs := by
   obtain ⟨dad, ready_dad_post⟩ := ready_dad_spec s now hlen
   have hdad := ready_dad_post.run
@@ -494,13 +496,13 @@ theorem nd_ready_len_spec (s : ArrayLink) (now : U64) (hlen : s.nd.own_len.val �
         len_zero_iff := by omega }⟩
     · unfold discovery.Link.nd_ready_len
       rw [hdad, Std.bind_ok]
-      simp only [h1, ↓reduceIte, array_as_ref_eq, Std.bind_ok, ho_idx, probe, packet.run, sum]
+      simp only [h1, ↓reduceIte, link_places, Std.bind_ok, ho_idx, probe, packet.run, sum]
     · rw [length]; split <;> decide
   · have h1v : dad.val = s.nd.own_len.val := by
       have : ¬ dad.val < s.nd.own_len.val := fun h => h1 (by scalar_tac)
       omega
-    by_cases h2 : ns < 8#usize
-    · have h2v : ns.val < 8 := by scalar_tac
+    by_cases h2 : ns < s.nd.cache.to_slice.len
+    · have h2v : ns.val < s.nd.cache.val.length := by scalar_tac
       obtain ⟨i54, hi54, hi54v⟩ := LinkStationSend.ok_of_spec
         (Usize.add_spec (x := HEADER) (y := ndwire.IPV6_HEADER) (by scalar_tac))
       obtain ⟨i78, hi78, hi78v⟩ := LinkStationSend.ok_of_spec
@@ -524,8 +526,8 @@ theorem nd_ready_len_spec (s : ArrayLink) (now : U64) (hlen : s.nd.own_len.val �
       simp only [h1, ↓reduceIte]
       rw [hns, Std.bind_ok, LinkLayerNdCore.cache_len_eq, Std.bind_ok]
       simp only [h2, ↓reduceIte, hi54, Std.bind_ok, hi78, hi86]
-    · have h2v : ns.val = 8 := by
-        have : ¬ ns.val < 8 := fun h => h2 (by scalar_tac)
+    · have h2v : ns.val = s.nd.cache.val.length := by
+        have : ¬ ns.val < s.nd.cache.val.length := fun h => h2 (by scalar_tac)
         omega
       cases hrs_val : rs
       · refine ⟨0#usize, dad, ns, src, false, { dad_run := hdad,

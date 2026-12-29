@@ -10,6 +10,8 @@ open fictionet_layer_link LinkMarkFree LinkLayerState
 set_option autoImplicit false
 
 namespace LinkReceiveLimit
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 /-- `Link.wrap` with the receive limit zero in what it returns. -/
 def wrapN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) (request : fictionet_interface_packets.Frame U32) (out : Slice U8) : Result (Link M A N O N6 R6 D6 Ow OU × Slice U8) :=
   Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap mem self now request out >>= fun r => ok (limitFst 0#usize r)
@@ -28,11 +30,11 @@ theorem wrap_kept {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N
 /-- `wrap` on the comparison Link writes the same octets and leaves the same Link:
 the neighbour used, the destination noted, a neighbour probed. The returned Link
 keeps the actual limit. -/
-theorem unboundedReceive_wrap {before after : ArrayLink} {now : U64} {request : fictionet_interface_packets.Frame U32} {out : Slice U8} {written : Slice U8}
-    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem before now request out = ok (after, written)) :
-    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem (unboundedReceive before) now request out =
+theorem unboundedReceive_wrap {before after : lm.State} {now : U64} {request : fictionet_interface_packets.Frame U32} {out : Slice U8} {written : Slice U8}
+    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap lm.mem before now request out = ok (after, written)) :
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap lm.mem (unboundedReceive before) now request out =
       ok (unboundedReceive after, written) ∧ after.receive_limit = before.receive_limit := by
-  obtain ⟨same, kept⟩ := wrap_kept Mem now request out run
+  obtain ⟨same, kept⟩ := wrap_kept lm.mem now request out run
   exact ⟨same core.num.Usize.MAX, (congrArg (fun p => p.1.receive_limit) kept).symm⟩
 
 end LinkReceiveLimit

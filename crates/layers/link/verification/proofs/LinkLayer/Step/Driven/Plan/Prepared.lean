@@ -24,36 +24,38 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The frame of header `hd` is planned at the link's clock, the link at
 rest as `R` says (`AtRest`, or `AlmostRest` as `prepare` leaves it). -/
-inductive PlanAt (R : ArrayLink → Prop) (y : ArrayLink) :
+inductive PlanAt (R : lm.State → Prop) (y : lm.State) :
     fictionet_core.layer.Header fictionet_interface_frames.Device → Prop
   /-- The head of the owed ring. -/
   | owed {slice : Slice Owed} {o : Owed} {len : Usize} :
       R y → LinkEffect.deferredAt y.deferred y.now = false → y.owed_len ≠ 0#usize →
-      Mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref y.owed = ok slice →
+      lm.mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref y.owed = ok slice →
       Slice.index_usize slice y.owed_start = ok o →
-      Link.owed_len_of Mem o = ok len →
+      Link.owed_len_of lm.mem o = ok len →
       PlanAt R y { len, requested := (), least := 0#usize }
   /-- The Neighbor Discovery frame ready at a due timer. -/
   | nd {len : Usize} :
       R y → LinkEffect.deferredAt y.deferred y.now = false → y.owed_len = 0#usize → y.now ≥ y.due →
-      discovery.Link.nd_ready_len Mem y y.now = ok len → len > 0#usize →
+      discovery.Link.nd_ready_len lm.mem y y.now = ok len → len > 0#usize →
       PlanAt R y { len, requested := (), least := 0#usize }
   /-- The ARP request that goes next, no resolution spent. -/
   | arp {index count : Usize} :
       R y → LinkEffect.deferredAt y.deferred y.now = false → y.owed_len = 0#usize →
-      (y.now ≥ y.due → ∃ len, discovery.Link.nd_ready_len Mem y y.now = ok len ∧ ¬ len > 0#usize) →
+      (y.now ≥ y.due → ∃ len, discovery.Link.nd_ready_len lm.mem y y.now = ok len ∧ ¬ len > 0#usize) →
       ¬ (y.now < y.arp_due) → NoSpent y y.now →
-      Link.wanted Mem y y.now = ok index → Link.neighbours_len Mem y = ok count → index ≠ count →
+      Link.wanted lm.mem y y.now = ok index → Link.neighbours_len lm.mem y = ok count → index ≠ count →
       PlanAt R y { len := MIN_FRAME, requested := (), least := 0#usize }
 
-theorem PlanAt.rest {R : ArrayLink → Prop} {y : ArrayLink}
+theorem PlanAt.rest {R : lm.State → Prop} {y : lm.State}
     {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
     (plan : PlanAt R y hd) : R y := by
   cases plan <;> assumption
 
-theorem PlanAt.mono {R R' : ArrayLink → Prop} {y : ArrayLink}
+theorem PlanAt.mono {R R' : lm.State → Prop} {y : lm.State}
     {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
     (plan : PlanAt R y hd) (r : R' y) : PlanAt R' y hd := by
   cases plan with
@@ -63,19 +65,19 @@ theorem PlanAt.mono {R R' : ArrayLink → Prop} {y : ArrayLink}
 
 /-- **A plan at rest is settled**: `prepare` at its instant answers the
 same header and changes nothing. -/
-theorem plan_prepare {c : _root_.Link.Calls.Config} {y : ArrayLink} {q : _root_.Link.Calls.State}
+theorem plan_prepare {c : _root_.Link.Calls.Config} {y : lm.State} {q : _root_.Link.Calls.State}
     {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
     (inv : StateInv c y q) (plan : PlanAt AtRest y hd) {now : U64}
     (le : min now.val (U64.max - 1) ≤ y.now.val) :
-    linkLayer.prepare y now = ok (some hd, y) := by
-  apply (LinkEffect.prepare_effect Mem y now _ _).mpr
+    lm.layer.prepare y now = ok (some hd, y) := by
+  apply (LinkEffect.prepare_effect lm.mem y now _ _).mpr
   have settle := settle_rest inv plan.rest le
   cases plan with
   | owed _ hu howed hslice ho hlen => exact .owed settle hu howed hslice ho hlen
   | nd _ hu hempty hdue hlen hpos => exact .nd settle hu hempty hdue hlen hpos
   | arp rest hu hempty hnd harp hnone hwanted hcount hfound =>
-    have req : Link.request_header Mem y = ok (some { len := MIN_FRAME, requested := (), least := 0#usize }, y) :=
-      (LinkEffect.request_header_effect Mem y _ _).mpr
+    have req : Link.request_header lm.mem y = ok (some { len := MIN_FRAME, requested := (), least := 0#usize }, y) :=
+      (LinkEffect.request_header_effect lm.mem y _ _).mpr
         (.scanned harp (fail_rest hnone) (.ready hwanted hcount hfound))
     by_cases hdue : y.now ≥ y.due
     · obtain ⟨len, hlen, hpos⟩ := hnd hdue
@@ -83,7 +85,7 @@ theorem plan_prepare {c : _root_.Link.Calls.Config} {y : ArrayLink} {q : _root_.
     · exact .idle settle hu hempty hdue (.request harp req)
 
 /-- No anycast advertisement is late in an empty owed ring. -/
-theorem anycastOwedFresh_of_empty {s : ArrayLink} (empty : ¬ s.owed_len > 0#usize) :
+theorem anycastOwedFresh_of_empty {s : lm.State} (empty : ¬ s.owed_len > 0#usize) :
     AnycastOwedFresh s := by
   intro out hout
   have z : s.owed_len.val = 0 := by
@@ -95,9 +97,9 @@ theorem anycastOwedFresh_of_empty {s : ArrayLink} (empty : ¬ s.owed_len > 0#usi
 /-- `prepare`'s prefix leaves the link with the invariant at the advanced
 clock, almost at rest: the timers it ran, run again, would only clear
 failed holds. -/
-theorem settle_almost {c : _root_.Link.Calls.Config} {x s1 s2 s3 : ArrayLink}
+theorem settle_almost {c : _root_.Link.Calls.Config} {x s1 s2 s3 : lm.State}
     {q : _root_.Link.Calls.State} {now : U64} (inv : StateInv c x q)
-    (settle : LinkEffect.PrepareSettle Mem x now s1 s2 s3) :
+    (settle : LinkEffect.PrepareSettle lm.mem x now s1 s2 s3) :
     ∃ q3, StateInv c s3 q3 ∧ s3.now = s1.now ∧ AlmostRest s3 ∧
       min now.val (U64.max - 1) ≤ s1.now.val := by
   obtain ⟨adv, tim, pru⟩ := settle
@@ -107,9 +109,9 @@ theorem settle_almost {c : _root_.Link.Calls.Config} {x s1 s2 s3 : ArrayLink}
     rw [e1]; exact inv.tick _ (by rw [advance_now_val]; exact le_max_left _ _)
   have le1 : min now.val (U64.max - 1) ≤ s1.now.val := by
     rw [e1]; dsimp only; rw [advance_now_val]; exact le_max_right _ _
-  have viaExpire : ∀ {u : ArrayLink} {qu : _root_.Link.Calls.State}, StateInv c u qu →
+  have viaExpire : ∀ {u : lm.State} {qu : _root_.Link.Calls.State}, StateInv c u qu →
       (u.now ≥ u.due → TimersAlmost u) →
-      discovery.Link.expire_anycast_owed Mem u u.now = ok s3 →
+      discovery.Link.expire_anycast_owed lm.mem u u.now = ok s3 →
       ∃ q3, StateInv c s3 q3 ∧ s3.now = u.now ∧ AlmostRest s3 := by
     intro u qu invu alm run
     obtain ⟨v, _, qv, ex⟩ := expire_anycast_owed_spec invu
@@ -123,7 +125,7 @@ theorem settle_almost {c : _root_.Link.Calls.Config} {x s1 s2 s3 : ArrayLink}
     · have a := alm (by rw [← vnow, ← vdue]; exact h)
       exact a.frame vnow (by rw [vnd]) vdue invu.own_len_le (Or.inl (by rw [vup])) (fun n hn hnz hl hw =>
         liveRowQuiet_mono (a.quiescent.2.1 n hn hnz hl hw) vnow (by rw [vnd]) (by rw [vnd])
-          (by rw [vup]))
+          (by rw [vup]) (by rw [ex.frame])) (by rw [ex.frame])
     · intro out hout t0 h
       have vlast : v.last_deferral = u.last_deferral := by rw [ex.frame]
       have vprior : v.prior_deferral = u.prior_deferral := by rw [ex.frame]
@@ -169,19 +171,19 @@ theorem settle_almost {c : _root_.Link.Calls.Config} {x s1 s2 s3 : ArrayLink}
 /-- The ARP request `request_header` answers from a link almost at rest is
 planned almost at rest, when the link it leaves has room reserved for every
 live resolution. -/
-theorem plan_of_request {c : _root_.Link.Calls.Config} {t y : ArrayLink}
+theorem plan_of_request {c : _root_.Link.Calls.Config} {t y : lm.State}
     {qt : _root_.Link.Calls.State}
     {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
     (inv : StateInv c t qt) (rest : AlmostRest t)
     (undeferred : LinkEffect.deferredAt t.deferred t.now = false) (empty : t.owed_len = 0#usize)
-    (nd : t.now ≥ t.due → ∃ len, discovery.Link.nd_ready_len Mem t t.now = ok len ∧ ¬ len > 0#usize)
-    (due : ¬ (t.now < t.arp_due)) (run : Link.request_header Mem t = ok (some hd, y))
+    (nd : t.now ≥ t.due → ∃ len, discovery.Link.nd_ready_len lm.mem t t.now = ok len ∧ ¬ len > 0#usize)
+    (due : ¬ (t.now < t.arp_due)) (run : Link.request_header lm.mem t = ok (some hd, y))
     (cap : ResolutionCapacity y) : PlanAt AlmostRest y hd ∧ y.now = t.now := by
-  have r := (LinkEffect.request_header_effect Mem t _ _).mp run
+  have r := (LinkEffect.request_header_effect lm.mem t _ _).mp run
   cases r with
   | scanned _ fail scan =>
     obtain ⟨ey, ehd, index, count, wanted, len, found⟩ :=
-      LinkEffect.RequestHeaderScan.ready_of_some Mem scan
+      LinkEffect.RequestHeaderScan.ready_of_some lm.mem scan
     subst ey ehd
     have frame := fail_frame inv.owed_up_start_lt inv.owed_up_len_le fail
     have ynow : y.now = t.now := by rw [frame.1]
@@ -194,7 +196,7 @@ theorem plan_of_request {c : _root_.Link.Calls.Config} {t y : ArrayLink}
     have ydef : y.deferred = t.deferred := by rw [frame.1]
     have ylast : y.last_deferral = t.last_deferral := by rw [frame.1]
     have yprior : y.prior_deferral = t.prior_deferral := by rw [frame.1]
-    refine ⟨.arp (rest.frame ynow (by rw [ynd]) ydue yowed ystart ylen inv.own_len_le frame.2 ylast yprior)
+    refine ⟨.arp (rest.frame ynow (by rw [ynd]) ydue yowed ystart ylen inv.own_len_le frame.2.1 ylast yprior frame.2.2)
       (by rw [ydef, ynow]; exact undeferred) (ylen.trans empty) ?_ (by rw [ynow, yarp]; exact due)
       (by rw [ynow]; exact no_spent_of_fail inv.owed_up_start_lt inv.owed_up_len_le fail cap)
       (by rw [ynow]; exact wanted) len found, ynow⟩
@@ -205,12 +207,12 @@ theorem plan_of_request {c : _root_.Link.Calls.Config} {t y : ArrayLink}
 /-- **Every frame `prepare` plans is planned almost at rest**, from a link
 with the invariant, when the link it leaves has room reserved for every
 live resolution. -/
-theorem plan_of_prepare {c : _root_.Link.Calls.Config} {x y : ArrayLink}
+theorem plan_of_prepare {c : _root_.Link.Calls.Config} {x y : lm.State}
     {q : _root_.Link.Calls.State} {now : U64}
     {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
-    (inv : StateInv c x q) (run : linkLayer.prepare x now = ok (some hd, y))
+    (inv : StateInv c x q) (run : lm.layer.prepare x now = ok (some hd, y))
     (cap : ResolutionCapacity y) : PlanAt AlmostRest y hd ∧ min now.val (U64.max - 1) ≤ y.now.val := by
-  have r := (LinkEffect.prepare_effect Mem x now _ _).mp run
+  have r := (LinkEffect.prepare_effect lm.mem x now _ _).mp run
   cases r with
   | owed settle hdef hreq hslice ho hlen =>
     obtain ⟨q3, -, e3, rest, le1⟩ := settle_almost inv settle

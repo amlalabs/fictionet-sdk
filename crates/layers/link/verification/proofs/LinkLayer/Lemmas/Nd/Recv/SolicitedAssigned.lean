@@ -24,6 +24,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdRecv
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 private theorem nsLearn_some_link {src : Ip6} {mac : Mac} {old : Option Entry} {en : Entry}
     (source : src ≠ unspecified) (learned : nsLearn src (some mac) old = some en) :
     en.linkAddr = some mac := by
@@ -41,14 +43,14 @@ private theorem nsLearn_some_link {src : Ip6} {mac : Mac} {old : Option Entry} {
       exact congrArg Entry.linkAddr (Option.some.inj learned).symm
 
 /-- What `solicited_assigned_branch` gives about `s'`, `es`, `q'`. -/
-structure SolicitedAssignedBranchPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State)
+structure SolicitedAssignedBranchPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State)
     (b : _root_.Link.Bytes) (env : ndwire.Envelope) (target : U128)
     (slla : Option (Std.Array U8 6#usize)) (o : nd.Own)
-    (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+    (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : (do
-      let before ← nd.Nd.entry Mem s.nd env.source
+      let before ← nd.Nd.entry lm.mem s.nd env.source
       let after1 ← nd.ns_learn env.source slla before
-      let applied ← discovery.Link.apply6 Mem s s.now env.source after1 nd.NO_ACTIONS discovery.Confirmed.No
+      let applied ← discovery.Link.apply6 lm.mem s s.now env.source after1 nd.NO_ACTIONS discovery.Confirmed.No
       assignedReply applied s.now env target slla o.anycast) = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   below_eq : es.flatMap (_root_.Link.Calls.rfc c).below = [.frame b]
@@ -61,8 +63,8 @@ structure SolicitedAssignedBranchPost (c : _root_.Link.Calls.Config) (s : ArrayL
   inv : StateInv c s' q'
   places : PlacesForHeard (AbsentAfter c q) es := by exact .inl (by simp [KeepsPlaces])
 
-theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
-    {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (fresh : NoExpiredAnycast s)
+theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDeps (lm := lm) c)
+    {s : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (fresh : NoExpiredAnycast s)
     (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame)
     (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes)
     (env : ndwire.Envelope) (target : U128)
@@ -259,7 +261,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
     cases h : reply.tlla <;> simp [opt, h, core.option.Option.is_some]
   -- Shared finisher when a reply link `to1` is chosen (`reply_link = ok (some to1)`) and `sol` is queued.
   have hfin_some : ∀ (to1 : Std.Array U8 6#usize) (rmac : Option _root_.Link.Eth.Mac),
-      discovery.Link.reply_link Mem s1 reply.destination slla = ok (some to1) →
+      discovery.Link.reply_link lm.mem s1 reply.destination slla = ok (some to1) →
       let sol : _root_.Link.Calls.Solicited := ⟨s.now.val, ip, icmp, ip6Of target, rmac⟩
       _root_.Link.Calls.Accepts c q0.nd s.now.val ip icmp (.ns (ip6Of target)) os
         { learned with owedNa := q0.nd.owedNa ++ [sol] } declined →
@@ -323,9 +325,9 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
         · cases hat; rw [hs1_f.2.1]
         · cases hat)
     have hrun_full : (do
-        let before ← nd.Nd.entry Mem s.nd env.source
+        let before ← nd.Nd.entry lm.mem s.nd env.source
         let after1 ← nd.ns_learn env.source slla before
-        let applied ← discovery.Link.apply6 Mem s s.now env.source after1 nd.NO_ACTIONS discovery.Confirmed.No
+        let applied ← discovery.Link.apply6 lm.mem s s.now env.source after1 nd.NO_ACTIONS discovery.Confirmed.No
         assignedReply applied s.now env target slla o.anycast) = ok s3 := by
       rw [hbefore_ok, Std.bind_ok, hns_ok, Std.bind_ok, happ_ok, Std.bind_ok]
       unfold assignedReply
@@ -335,7 +337,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
       cases hoa : o.anycast with
       | true =>
         simp only [↓reduceIte]
-        have h1 : discovery.Link.owe_nd Mem s1
+        have h1 : discovery.Link.owe_nd lm.mem s1
             { header := .NeighborAdvertisement reply.router reply.solicited reply.overrides target
               source := target, destination := reply.destination, «to» := to1, option := opt,
               anycast_at := .At s.now } = ok (true, s3) := by
@@ -343,7 +345,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
         rw [h1, bind_ok_pair]
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
-        have h1 : discovery.Link.owe_nd Mem s1
+        have h1 : discovery.Link.owe_nd lm.mem s1
             { header := .NeighborAdvertisement reply.router reply.solicited reply.overrides target
               source := target, destination := reply.destination, «to» := to1, option := opt,
               anycast_at := .Never } = ok (true, s3) := by
@@ -368,8 +370,8 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
     have hmcast_dst : _root_.Link.Nd.isMulticast (ip6Of reply.destination) = true := by
       rw [hdst_all, ip6Of_allNodes]; decide
     obtain ⟨m_all, hm_all_ok, hm_all_mac⟩ := deps.group_link_spec nd.ALL_NODES
-    have hrl : discovery.Link.reply_link Mem s1 reply.destination slla = ok (some m_all) := by
-      exact (LinkEffect.reply_link_effect Mem s1 _ _ _).mpr (.allNodes hdst_all hm_all_ok)
+    have hrl : discovery.Link.reply_link lm.mem s1 reply.destination slla = ok (some m_all) := by
+      exact (LinkEffect.reply_link_effect lm.mem s1 _ _ _).mpr (.allNodes hdst_all hm_all_ok)
     exact hfin_some m_all none hrl
       (by
         simp only [_root_.Link.Calls.Accepts, untested0, assigned0, ↓reduceIte, _root_.Link.Calls.NdState.WithObservation]
@@ -391,8 +393,8 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
         rw [← hslla, hslla_v]; rfl
       have hrmac : _root_.Link.Calls.nsReplyMac os (q0.nd.cache ip.src) = some (macOf m) := by
         simp [_root_.Link.Calls.nsReplyMac, hslla_os]
-      have hrl : discovery.Link.reply_link Mem s1 reply.destination slla = ok (some m) := by
-        exact (LinkEffect.reply_link_effect Mem s1 _ _ _).mpr (.fromSlla hne_all hslla_v)
+      have hrl : discovery.Link.reply_link lm.mem s1 reply.destination slla = ok (some m) := by
+        exact (LinkEffect.reply_link_effect lm.mem s1 _ _ _).mpr (.fromSlla hne_all hslla_v)
       rw [← hslla_v]
       exact hfin_some m (some (macOf m)) hrl
         (by
@@ -434,8 +436,8 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
               exact ⟨nb, hmem, ip6Of_inj hp.2⟩
         rw [hcache1.1 hcond, hafter_bef, hbefore_map]
       obtain ⟨res, hres_ok, resolved, unresolved⟩ := LinkLayerNdCore.resolved_iff_cache inv1 env.source
-      have hrl : discovery.Link.reply_link Mem s1 reply.destination slla = ok res := by
-        exact (LinkEffect.reply_link_effect Mem s1 _ _ _).mpr
+      have hrl : discovery.Link.reply_link lm.mem s1 reply.destination slla = ok res := by
+        exact (LinkEffect.reply_link_effect lm.mem s1 _ _ _).mpr
           (.fromCache hne_all hslla_v (hdst_src.symm ▸ hres_ok))
       cases hres_v : res with
       | some m =>
@@ -468,9 +470,9 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
           simp only [_root_.Link.Calls.Accepts, untested0, assigned0, ↓reduceIte, _root_.Link.Calls.NdState.WithObservation]
           exact ⟨declines, by simp only [learned, inv.answerOnlyKnownNs_eq, hunsp, Bool.false_eq_true, ↓reduceIte, hrmac]⟩
         have hrun_full : (do
-            let before ← nd.Nd.entry Mem s.nd env.source
+            let before ← nd.Nd.entry lm.mem s.nd env.source
             let after1 ← nd.ns_learn env.source slla before
-            let applied ← discovery.Link.apply6 Mem s s.now env.source after1 nd.NO_ACTIONS discovery.Confirmed.No
+            let applied ← discovery.Link.apply6 lm.mem s s.now env.source after1 nd.NO_ACTIONS discovery.Confirmed.No
             assignedReply applied s.now env target slla o.anycast) = ok s1 := by
           rw [hbefore_ok, Std.bind_ok, hns_ok, Std.bind_ok, happ_ok, Std.bind_ok]
           unfold assignedReply

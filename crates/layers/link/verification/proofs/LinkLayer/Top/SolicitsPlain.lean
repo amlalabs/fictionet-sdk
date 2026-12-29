@@ -12,7 +12,9 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} {t target act opts ip icmp r w}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c₀ : _root_.Link.Calls.Config} {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed} {t target act opts ip icmp r w}
 
 theorem LinkConfigRel.solicits_plain (rel : LinkConfigRel c₀ s l h)
     (logged : .normal (.ns t target act opts ip icmp r w) ∈ l) : ip.extensionHeaders = [] ∧ ip.securityOverhead = 0 :=

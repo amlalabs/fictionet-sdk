@@ -26,7 +26,7 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.StationSend.DestinationSlot
 import LinkLayer.Step.Nd.Core
 import LinkLayer.Step.Nd.Wire
-import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Deps.Clock
 import LinkLayer.Top.Deps.NdReady
 import LinkLayer.Top.Deps.Now
 import LinkLayer.Top.Deps.SolicitAtInv
@@ -35,7 +35,7 @@ import LinkLayer.Record.Clause.Calls
 import LinkLayer.Effect.Nd.NudStep
 import LinkLayer.Effect.Constants
 
-/-! # Top-level RFC refinement proof for `Link<Arrays>`
+/-! # Top-level RFC refinement proof for a host's link
 
 This file: `wrap_v6_full`. -/
 
@@ -47,9 +47,11 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The clock after `prepare`'s timers and prune: the clock `advance` set. -/
-private theorem settle_now {s₀ s1 s2 s3 : ArrayLink} {now : U64}
-    (settle : LinkEffect.PrepareSettle Mem s₀ now s1 s2 s3) :
+private theorem settle_now {s₀ s1 s2 s3 : lm.State} {now : U64}
+    (settle : LinkEffect.PrepareSettle lm.mem s₀ now s1 s2 s3) :
     s3.now.val = max s₀.now.val (min now.val (U64.max - 1)) := by
   have hadv := settle.advance
   have hnow1 : s1.now.val = max s₀.now.val (min now.val (U64.max - 1)) := by
@@ -67,11 +69,11 @@ private theorem settle_now {s₀ s1 s2 s3 : ArrayLink} {now : U64}
     | empty _ => rfl
   rw [h3, h2]; exact hnow1
 
-theorem prepare_now_eq {s₀ s : ArrayLink} {now : U64}
+theorem prepare_now_eq {s₀ s : lm.State} {now : U64}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    (h : linkLayer.prepare s₀ now = ok (o, s)) : s.now.val = max s₀.now.val (min now.val (U64.max - 1)) := by
-  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s₀ now = ok (o, s) at h
-  cases (LinkEffect.prepare_effect Mem s₀ now o s).mp h with
+    (h : lm.layer.prepare s₀ now = ok (o, s)) : s.now.val = max s₀.now.val (min now.val (U64.max - 1)) := by
+  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare lm.mem s₀ now = ok (o, s) at h
+  cases (LinkEffect.prepare_effect lm.mem s₀ now o s).mp h with
   | owed settle => exact settle_now settle
   | nd settle => exact settle_now settle
   | held settle _ held => cases held <;> (have h := settle_now settle; exact h)
@@ -88,12 +90,12 @@ theorem prepare_now_eq {s₀ s : ArrayLink} {now : U64}
 
 /-- Preparing advances time, may prune owed frames and scan failed ARP requests.
 It can neither replace a live resolved row nor invent a remembered request. -/
-theorem prepare_keeps_arp_rows {before after : ArrayLink} {now : U64}
+theorem prepare_keeps_arp_rows {before after : lm.State} {now : U64}
     {offer : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    {q : _root_.Link.Calls.State} (ran : linkLayer.prepare before now = ok (offer, after)) :
+    {q : _root_.Link.Calls.State} (ran : lm.layer.prepare before now = ok (offer, after)) :
     (∀ entry, ArpEntryHasRow { before with now := after.now } entry → ArpEntryHasRow after entry) ∧
       (ArpRequestsRecorded before q → ArpRequestsRecorded after q) := by
-  have rowsOfSettle {s1 s2 s3 : ArrayLink} (settle : LinkEffect.PrepareSettle Mem before now s1 s2 s3) :
+  have rowsOfSettle {s1 s2 s3 : lm.State} (settle : LinkEffect.PrepareSettle lm.mem before now s1 s2 s3) :
       s3.neighbours = before.neighbours := by
     have first := (advance_arp_unchanged settle.advance).1
     have second : s2.neighbours = s1.neighbours := by
@@ -105,13 +107,13 @@ theorem prepare_keeps_arp_rows {before after : ArrayLink} {now : U64}
       | empty _ => rfl
       | owed _ run => exact (prune_owed_step_kept run).unchanged.1
     exact third.trans (second.trans first)
-  have sameRows {out : ArrayLink} (rows : out.neighbours = before.neighbours) :
+  have sameRows {out : lm.State} (rows : out.neighbours = before.neighbours) :
       (∀ entry, ArpEntryHasRow { before with now := out.now } entry → ArpEntryHasRow out entry) ∧
       (ArpRequestsRecorded before q → ArpRequestsRecorded out q) :=
     ⟨fun entry held => by simpa only [ArpEntryHasRow, rows] using held,
       fun requests => requests.same (congrArg (·.val) rows)⟩
-  have tailRows {a b : ArrayLink} {tick : U64} {o}
-      (tail : LinkEffect.PrepareArp Mem tick a o b) (rows : a.neighbours = before.neighbours) :
+  have tailRows {a b : lm.State} {tick : U64} {o}
+      (tail : LinkEffect.PrepareArp lm.mem tick a o b) (rows : a.neighbours = before.neighbours) :
       (∀ entry, ArpEntryHasRow { before with now := b.now } entry → ArpEntryHasRow b entry) ∧
       (ArpRequestsRecorded before q → ArpRequestsRecorded b q) := by
     cases tail with
@@ -119,7 +121,7 @@ theorem prepare_keeps_arp_rows {before after : ArrayLink} {now : U64}
     | request _ request =>
       have clock := request_header_now_eq request
       obtain ⟨live, stamps⟩ := sameRows rows
-      cases (LinkEffect.request_header_effect Mem _ _ _).mp request with
+      cases (LinkEffect.request_header_effect lm.mem _ _ _).mp request with
       | early _ => exact ⟨live, stamps⟩
       | scanned _ fail scan =>
         have saved := fail_due_arp_keeps_record (q := q) fail
@@ -131,7 +133,7 @@ theorem prepare_keeps_arp_rows {before after : ArrayLink} {now : U64}
         · intro requests
           rw [scan.frame]
           exact saved.2 (stamps requests)
-  cases (LinkEffect.prepare_effect Mem before now offer after).mp ran with
+  cases (LinkEffect.prepare_effect lm.mem before now offer after).mp ran with
   | owed settle => exact sameRows (rowsOfSettle settle)
   | nd settle => exact sameRows (rowsOfSettle settle)
   | held settle _ held =>
@@ -142,23 +144,23 @@ theorem prepare_keeps_arp_rows {before after : ArrayLink} {now : U64}
     exact tailRows tail rows
   | idle settle _ _ _ tail => exact tailRows tail (rowsOfSettle settle)
 
-theorem prepare_now_ge {s₀ s : ArrayLink} {now : U64}
+theorem prepare_now_ge {s₀ s : lm.State} {now : U64}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    (h : linkLayer.prepare s₀ now = ok (o, s)) : min now.val (U64.max - 1) ≤ s.now.val := by
+    (h : lm.layer.prepare s₀ now = ok (o, s)) : min now.val (U64.max - 1) ≤ s.now.val := by
   rw [prepare_now_eq h]; exact le_max_right _ _
 
-theorem prepare_at_output_now {s₀ s : ArrayLink} {now : U64}
+theorem prepare_at_output_now {s₀ s : lm.State} {now : U64}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    (h : linkLayer.prepare s₀ now = ok (o, s)) : linkLayer.prepare s₀ s.now = ok (o, s) := by
+    (h : lm.layer.prepare s₀ now = ok (o, s)) : lm.layer.prepare s₀ s.now = ok (o, s) := by
   have heq_now : s.now.val = max s₀.now.val (min now.val (U64.max - 1)) := prepare_now_eq h
-  have hadv_eq : Link.advance Mem s₀ s.now = Link.advance Mem s₀ now := by
+  have hadv_eq : Link.advance lm.mem s₀ s.now = Link.advance lm.mem s₀ now := by
     rw [advance_spec, advance_spec]
     congr 1; congr 1
     apply UScalar.eq_of_val_eq
     rw [advance_now_val, advance_now_val, heq_now]
     omega
-  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s₀ s.now = ok (o, s)
-  rw [LinkEffect.prepare_advance_congr Mem s₀ now s.now hadv_eq]
+  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare lm.mem s₀ s.now = ok (o, s)
+  rw [LinkEffect.prepare_advance_congr lm.mem s₀ now s.now hadv_eq]
   exact h
 
 private def v6DummyState (q : _root_.Link.Calls.State) (t : Nat) (hop dst : _root_.Link.Nd.Ip6) (m0 : Bool) :
@@ -219,21 +221,21 @@ private theorem send6_step_extract {c : _root_.Link.Calls.Config}
   exact ⟨en, m', hcache_q, hne_inc, hlink, hrdst⟩
 
 private theorem wrap_v6_extract_eth {c : _root_.Link.Calls.Config}
-    {s s1 : ArrayLink} {q q1 : _root_.Link.Calls.State} {m : Bool}
+    {s s1 : lm.State} {q q1 : _root_.Link.Calls.State} {m : Bool}
     (inv : StateInv c s q)
     (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 16#usize)
     (hhop : rq.next_hop = .V6 a)
     (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
-    (hhdr : LinkEffect.headerAnswer Mem s rq = ok (.Now hd))
+    (hhdr : LinkEffect.headerAnswer lm.mem s rq = ok (.Now hd))
     (now : U64) (out : Slice U8)
     (hout_ge : hd.len.val ≤ out.length) (hout_eq : out.length - hd.len.val = rq.bytes.val)
-    (hwrap6 : Link.wrapping6 Mem s now (core.num.U128.from_be_bytes a) out = ok s1)
+    (hwrap6 : Link.wrapping6 lm.mem s now (core.num.U128.from_be_bytes a) out = ok s1)
     (hs1_addr : s1.address = s.address)
     (hq1_clk : q1.arp.clock = max s.now.val (min now.val (U64.max - 1))) (hq1_en : q1.nd.ipv6Disabled = false)
     (hq1_pre : LinkLayerState.Sending6Pre q q1 (ip6Of (core.num.U128.from_be_bytes a)) (max s.now.val (min now.val (U64.max - 1))))
     (hm_at : _root_.Link.Calls.missedAt c q1.nd (max s.now.val (min now.val (U64.max - 1))) m) :
     ∃ out' r,
-      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem s now rq out = ok (s1, out') ∧
+      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap lm.mem s now rq out = ok (s1, out') ∧
       out'.length = out.length ∧
       out'.val.drop 14 = out.val.drop 14 ∧
       (ip6Of (core.num.U128.from_be_bytes a)).toList = a.val.map _root_.Link.ofWire ∧
@@ -334,18 +336,18 @@ private theorem wrap_v6_step_join {c : _root_.Link.Calls.Config}
       dsimp only [qm, qt2, qt, ns]; rw [hq1_at]
 
 /-- When `header` lets a packet to an IPv6 hop go, the hop is neither the unspecified nor the loopback address. -/
-theorem header_v6_usable {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem header_v6_usable {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) {rq : fictionet_interface_packets.Frame U32} {a : Std.Array U8 16#usize}
     (hhop : rq.next_hop = .V6 a) {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
-    (hhdr : LinkEffect.headerAnswer Mem s rq = ok (.Now hd)) :
+    (hhdr : LinkEffect.headerAnswer lm.mem s rq = ok (.Now hd)) :
     core.num.U128.from_be_bytes a ≠ 0#u128 ∧ core.num.U128.from_be_bytes a ≠ 1#u128 := by
   obtain ⟨_, post⟩ := LinkLayerNdWire.header_v6_spec inv rq a hhop
   obtain ⟨-, -, used, other, -⟩ := post.now _ (Library.ok_inj (post.run.symm.trans hhdr))
   exact ⟨used, other⟩
 
 /-- What `wrap_v6_full` gives about `s1`, `out'`, `es`, `q1`. -/
-structure WrapV6FullPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 16#usize) (now : U64) (out : Slice U8) (s1 : ArrayLink) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (es : List _root_.Link.Calls.Ev) (q1 : _root_.Link.Calls.State) : Prop where
-  run : linkLayer.wrap s now rq out = ok (s1, out')
+structure WrapV6FullPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 16#usize) (now : U64) (out : Slice U8) (s1 : lm.State) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (es : List _root_.Link.Calls.Ev) (q1 : _root_.Link.Calls.State) : Prop where
+  run : lm.layer.wrap s now rq out = ok (s1, out')
   len_eq : out'.length = out.length
   drop_eq : out'.val.drop 14 = out.val.drop 14
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q1
@@ -364,42 +366,42 @@ structure WrapV6FullPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _ro
   clean_next : CleanAt c s q s.now.val → CleanAt c s q (s.now.val + 1) → CleanAt c s1 q1 (s.now.val + 1)
 
 /-- To an IPv6 hop with a known address `wrap` reads the clock only to move it. -/
-theorem wrap_v6_started {s : ArrayLink} (medium : s.medium = .Ethernet) {rq : fictionet_interface_packets.Frame U32}
+theorem wrap_v6_started {s : lm.State} (medium : s.medium = .Ethernet) {rq : fictionet_interface_packets.Frame U32}
     {a : Std.Array U8 16#usize} (hop : rq.next_hop = .V6 a) {mac : Std.Array U8 6#usize}
-    (known : Link.destination Mem s (.V6 a) = ok (some mac)) {now now1 : U64}
+    (known : Link.destination lm.mem s (.V6 a) = ok (some mac)) {now now1 : U64}
     (advanced : now1 = if callNow now > s.now then callNow now else s.now) (out : Slice U8) :
-    linkLayer.wrap { s with now := now1 } now rq out = linkLayer.wrap s now rq out := by
-  have chosen (t : U64) : Link.destination_for_send Mem { s with now := t } rq.next_hop =
+    lm.layer.wrap { s with now := now1 } now rq out = lm.layer.wrap s now rq out := by
+  have chosen (t : U64) : Link.destination_for_send lm.mem { s with now := t } rq.next_hop =
       ok (some mac, { s with now := t }) := by
-    have placed : Link.destination_slot Mem { s with now := t } (.V6 a) = Link.destination_slot Mem s (.V6 a) := by
+    have placed : Link.destination_slot lm.mem { s with now := t } (.V6 a) = Link.destination_slot lm.mem s (.V6 a) := by
       unfold Link.destination_slot Link.ipv6_disabled; rfl
     unfold Link.destination at known
     obtain ⟨⟨_, slot⟩, found, known⟩ := Library.bind_ok_inv known
     obtain rfl := Library.ok_inj known
-    obtain rfl := LinkEffect.destination_slot_v6_slot Mem found
+    obtain rfl := LinkEffect.destination_slot_v6_slot lm.mem found
     unfold Link.destination_for_send
     rw [hop, placed, found, Std.bind_ok]
     simp
-  have moved : Link.wrapping6 Mem { s with now := now1 } now (core.num.U128.from_be_bytes a) out =
-      Link.wrapping6 Mem s now (core.num.U128.from_be_bytes a) out := by
+  have moved : Link.wrapping6 lm.mem { s with now := now1 } now (core.num.U128.from_be_bytes a) out =
+      Link.wrapping6 lm.mem s now (core.num.U128.from_be_bytes a) out := by
     unfold Link.wrapping6
     rw [advance_spec, advance_spec, ← advanced]
     have still : (if callNow now > now1 then callNow now else now1) = now1 := by
       rw [advanced]; split <;> simp_all
     simp only [still]
-  refine (LinkEffect.wrap_to_destination Mem (s := { s with now := now1 }) medium (chosen now1) now out).trans
-    (Eq.trans ?_ (LinkEffect.wrap_to_destination Mem medium (chosen s.now) now out).symm)
-  rw [LinkEffect.wrap_resolved_eth6 Mem (s := { s with now := now1 }) medium now hop,
-    LinkEffect.wrap_resolved_eth6 Mem medium now hop, wrapping6_callNow, wrapping6_callNow, moved]
+  refine (LinkEffect.wrap_to_destination lm.mem (s := { s with now := now1 }) medium (chosen now1) now out).trans
+    (Eq.trans ?_ (LinkEffect.wrap_to_destination lm.mem medium (chosen s.now) now out).symm)
+  rw [LinkEffect.wrap_resolved_eth6 lm.mem (s := { s with now := now1 }) medium now hop,
+    LinkEffect.wrap_resolved_eth6 lm.mem medium now hop, wrapping6_callNow, wrapping6_callNow, moved]
 
 /-- So does `header`. -/
-theorem header_v6_started {s : ArrayLink} (medium : s.medium = .Ethernet) {rq : fictionet_interface_packets.Frame U32}
+theorem header_v6_started {s : lm.State} (medium : s.medium = .Ethernet) {rq : fictionet_interface_packets.Frame U32}
     {a : Std.Array U8 16#usize} (hop : rq.next_hop = .V6 a)
     {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
-    (answer : LinkEffect.headerAnswer Mem s rq = ok (.Now hd)) (t : U64) :
-    LinkEffect.headerAnswer Mem { s with now := t } rq = ok (.Now hd) := by
-  refine (LinkEffect.header_effect Mem _ rq _).mpr ?_
-  cases (LinkEffect.header_effect Mem s rq _).mp answer with
+    (answer : LinkEffect.headerAnswer lm.mem s rq = ok (.Now hd)) (t : U64) :
+    LinkEffect.headerAnswer lm.mem { s with now := t } rq = ok (.Now hd) := by
+  refine (LinkEffect.header_effect lm.mem _ rq _).mpr ?_
+  cases (LinkEffect.header_effect lm.mem s rq _).mp answer with
   | v4 _ _ other _ => cases hop.symm.trans other
   | bare _ _ ip => cases medium.symm.trans ip
   | v6 enabled fits eth sameHop sent =>
@@ -411,12 +413,12 @@ theorem header_v6_started {s : ArrayLink} (medium : s.medium = .Ethernet) {rq : 
 /-- Complete IPv6 `wrap` bridge wiring `LinkLayerNdWire.header_v6_spec` +
 `LinkLayerNdCore.wrapping6_spec` + `LinkLayerNdWire.wrap_v6_eth_spec` + `CleanAt` preservation. -/
 theorem wrap_v6_full {c : _root_.Link.Calls.Config}
-    {s : ArrayLink} {q : _root_.Link.Calls.State}
+    {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q)
     (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 16#usize)
     (hhop : rq.next_hop = .V6 a)
     (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
-    (hhdr : LinkEffect.headerAnswer Mem s rq = ok (.Now hd))
+    (hhdr : LinkEffect.headerAnswer lm.mem s rq = ok (.Now hd))
     (now : U64) (out : Slice U8)
     (hout_ge : hd.len.val ≤ out.length) (hout_eq : out.length - hd.len.val = rq.bytes.val)
     (held : min now.val (U64.max - 1) ≤ s.now.val) :
@@ -424,7 +426,7 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
   obtain ⟨o, header_v6_post⟩ := LinkLayerNdWire.header_v6_spec inv rq a hhop
   have ho := header_v6_post.run
   have hnow := header_v6_post.now
-  change LinkEffect.headerAnswer Mem s rq = ok o at ho
+  change LinkEffect.headerAnswer lm.mem s rq = ok o at ho
   rw [hhdr, ok.injEq] at ho; subst ho
   obtain ⟨rfl, -, haddr_nz, hne1, ⟨toMac, hdst⟩⟩ := hnow _ rfl
   let addr := core.num.U128.from_be_bytes a
@@ -444,7 +446,7 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
       simp only [_root_.Link.ofWire] at hnat
       exact hnat
     exact (Std.Array.eq_iff s1.address s.address).mpr hval
-  have hhdr_raw : LinkEffect.headerAnswer Mem s rq = ok (.Now _) := hhdr
+  have hhdr_raw : LinkEffect.headerAnswer lm.mem s rq = ok (.Now _) := hhdr
   obtain ⟨out', r, hwrap_ok, hout'_len, hdrop14, hhop_list, hr_src, hr_tag, hipv6_enc, hunic_eth⟩ :=
     wrap_v6_extract_eth inv rq a hhop _ hhdr_raw now out hout_ge hout_eq hwrap6 hs1_addr hq1_clk hq1_en
       hq1_pre hm_at
@@ -544,14 +546,14 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
     · exact plainFrame_of_silent (hsil_post e last).below_nil (hsil_post e last).down_nil
 
 private theorem timers_due_max_of_next_due_max {c : _root_.Link.Calls.Config}
-    {s s' : ArrayLink} {q' : _root_.Link.Calls.State} {now : U64}
+    {s s' : lm.State} {q' : _root_.Link.Calls.State} {now : U64}
     (inv' : StateInv c s' q')
-    (ht : discovery.Link.timers Mem s now = ok s')
-    (hd : discovery.Link.next_due Mem s' = ok core.num.U64.MAX) :
+    (ht : discovery.Link.timers lm.mem s now = ok s')
+    (hd : discovery.Link.next_due lm.mem s' = ok core.num.U64.MAX) :
     s'.due = core.num.U64.MAX := by
   obtain ⟨hsol_max, hno_tent, hall_stale, hno_rtr⟩ :=
     (LinkLayerNdCore.next_due_eq_max_iff inv' hd).mp rfl
-  obtain ⟨_, _, r2, d, -, -, -, next, hs'⟩ := LinkEffect.timers_steps Mem ht
+  obtain ⟨_, _, r2, d, -, -, -, next, hs'⟩ := LinkEffect.timers_steps lm.mem ht
   have hnd_eq : (LinkEffect.linkOfRow r2).nd = s'.nd := by rw [hs']
   have hdue_eq : s'.due = d := by rw [hs']
   have hown_le : (LinkEffect.linkOfRow r2).nd.own_len.val ≤ 4 := by rw [hnd_eq]; exact inv'.own_len_le
@@ -578,16 +580,16 @@ private theorem timers_due_max_of_next_due_max {c : _root_.Link.Calls.Config}
   · rw [hnd_eq] at hr; exact absurd (hno_rtr r hr) hnz
 
 theorem prune_owed_due_max_of_next_due_max {c : _root_.Link.Calls.Config}
-    {s s' : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (hpr : discovery.Link.prune_owed Mem s s.now = ok s')
+    {s s' : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    (hpr : discovery.Link.prune_owed lm.mem s s.now = ok s')
     (hge : s'.due.val ≤ s'.now.val)
-    (hd : discovery.Link.next_due Mem s' = ok core.num.U64.MAX) :
+    (hd : discovery.Link.next_due lm.mem s' = ok core.num.U64.MAX) :
     s'.due = core.num.U64.MAX := by
   rw [LinkEffect.prune_owed_eq] at hpr
   obtain ⟨s1, q1, hs1_exec, hnow1, inv1, htm_or_lt⟩ : ∃ s1 q1,
-      (if s.now >= s.due then discovery.Link.timers Mem s s.now else ok s) = ok s1 ∧
+      (if s.now >= s.due then discovery.Link.timers lm.mem s s.now else ok s) = ok s1 ∧
       s1.now = s.now ∧ StateInv c s1 q1 ∧
-      (discovery.Link.timers Mem s s.now = ok s1 ∨ s1.now.val < s1.due.val) := by
+      (discovery.Link.timers lm.mem s s.now = ok s1 ∨ s1.now.val < s1.due.val) := by
     by_cases hgd : s.now >= s.due
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hgd)]
       obtain ⟨s1, _, q1, timers_post⟩ := LinkLayerNdCore.timers_spec inv

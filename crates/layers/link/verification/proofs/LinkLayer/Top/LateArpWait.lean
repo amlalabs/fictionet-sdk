@@ -10,7 +10,9 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-theorem EthernetAt.no_waits4_after {link : ArrayLink} (eth : EthernetAt link)
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem EthernetAt.no_waits4_after {link : lm.State} (eth : EthernetAt link)
     (hold : link.unreachable_ms.val ≤ 3000) {address : U32} {time : U64}
     (late : link.now.val + 1000 ≤ time.val) : ¬ Waits4 link address time := by
   obtain ⟨_, _, _, _, inv⟩ := eth.compared
@@ -26,9 +28,9 @@ theorem EthernetAt.no_waits4_after {link : ArrayLink} (eth : EthernetAt link)
   · exact (Nat.not_lt_of_ge (ready row member)) still
   · have nonempty : link.neighbours.val ≠ [] := by
       intro empty
-      have length := link.neighbours.property
-      rw [empty] at length
-      contradiction
+      have places := inv.notice_places.room.neighbour
+      rw [empty] at places
+      exact absurd places (lt_irrefl _)
     obtain ⟨row, member⟩ := List.exists_mem_of_ne_nil _ nonempty
     exact (Nat.not_lt_of_ge (ready row member)) (every row member).2
 

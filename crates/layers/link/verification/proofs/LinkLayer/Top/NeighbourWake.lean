@@ -14,16 +14,18 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {clock : U64} {log : List LinkConfigEv}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c₀ : _root_.Link.Calls.Config} {s : lm.State} {clock : U64} {log : List LinkConfigEv}
   {crossed : LinkCrossed} {cs : LinkConfigState} {config : memory.Config}
 
 private theorem wake_by_timer (called : LinkCalled config False s) {t : Nat}
     (timer : s.due.val < U64.max ∧ s.due.val ≤ t) :
-    ∃ w, linkLayer.wake s = ok w ∧ w.val ≠ U64.max ∧ w.val ≤ t := by
+    ∃ w, lm.layer.wake s = ok w ∧ w.val ≠ U64.max ∧ w.val ≤ t := by
   have free : LinkEffect.deferredAt s.deferred s.now = false := by
     rw [called.never_deferred]
     rfl
-  refine ⟨LinkEffect.plainWake s, LinkEffect.wake_plain Mem s free, ?_⟩
+  refine ⟨LinkEffect.plainWake s, LinkEffect.wake_plain lm.mem s free, ?_⟩
   have early : (LinkEffect.plainWake s).val ≤ s.due.val := by
     unfold LinkEffect.plainWake
     split
@@ -38,7 +40,7 @@ theorem LinkClockRelBody.lookup_keeps_or_wakes (rel : LinkClockRelBody c₀ s cl
     (called : LinkCalled config False s) (assigned : ∃ a, cs.state.nd.assigned a = true)
     {hop : Ip6} {entry : Entry} (cached : cs.state.nd.cache hop = some entry)
     (incomplete : entry.reach = .incomplete) (t : Nat) :
-    LookupKeepsPlace cs.state.nd t hop ∨ ∃ w, linkLayer.wake s = ok w ∧ w.val ≠ U64.max ∧ w.val ≤ t := by
+    LookupKeepsPlace cs.state.nd t hop ∨ ∃ w, lm.layer.wake s = ok w ∧ w.val ≠ U64.max ∧ w.val ≤ t := by
   have inv := rel.at_target.inv
   by_cases rests : s.due.val = U64.max ∨ t < s.due.val
   · exact .inl (lookup_keeps inv (fun waits => (inv.awaitsTest_iff.mp waits).1 assigned) rests cached incomplete)
@@ -49,7 +51,7 @@ theorem LinkClockRelBody.wake_by_cooldown (rel : LinkClockRelBody c₀ s clock l
     (called : LinkCalled config False s) {hop : U128} (nonzero : hop ≠ 0#u128)
     {from_ t : Nat} (clock_le : clock.val ≤ from_) (cooling : cs.state.nd.CoolingDown (ip6Of hop) from_)
     (ended : ¬ cs.state.nd.CoolingDown (ip6Of hop) t) :
-    ∃ w, linkLayer.wake s = ok w ∧ w.val ≠ U64.max ∧ w.val ≤ t := by
+    ∃ w, lm.layer.wake s = ok w ∧ w.val ≠ U64.max ∧ w.val ≤ t := by
   obtain ⟨expiry, recorded, live⟩ := cooling
   have inv := rel.at_target.inv
   obtain ⟨row, member, rfl, failed, deadline⟩ :=

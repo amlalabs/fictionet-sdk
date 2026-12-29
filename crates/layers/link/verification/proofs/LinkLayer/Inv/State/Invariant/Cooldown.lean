@@ -15,6 +15,8 @@ set_option autoImplicit false
 
 namespace LinkLayerState
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-! ## Helper views on `nd` types -/
 
 /-- `nd.Reach` to `Link.Nd.Host.Reach`. -/
@@ -205,7 +207,7 @@ theorem LinkSilentUntimed.silentAt {c : _root_.Link.Calls.Config} {e : _root_.Li
   { h with time_eq := Or.inl h.time_eq }
 
 /-- Fields of `RsFieldsKept`, parameterized only by the five RS fields it reads
-so unrelated updates to `ArrayLink` preserve it definitionally. -/
+so unrelated updates to `lm.State` preserve it definitionally. -/
 structure RsFieldsKeptFields (sols : U8) (enAt rsDelay : U64) (lastRs : When) (solAt : U64)
     (sols' : U8) (enAt' rsDelay' : U64) (lastRs' : When) (solAt' : U64) : Prop where
   solicitations : sols' = sols
@@ -215,7 +217,7 @@ structure RsFieldsKeptFields (sols : U8) (enAt rsDelay : U64) (lastRs : When) (s
   solicit_at : solAt' = solAt ∨ solAt' = core.num.U64.MAX
 
 /-- Preservation of the five Router Solicitation fields needed by `SolicitAtInv`. -/
-abbrev RsFieldsKept (s s' : ArrayLink) : Prop :=
+abbrev RsFieldsKept (s s' : lm.State) : Prop :=
   RsFieldsKeptFields s.nd.solicitations s.nd.enabled_at s.nd.rs_delay s.nd.last_rs s.nd.solicit_at
     s'.nd.solicitations s'.nd.enabled_at s'.nd.rs_delay s'.nd.last_rs s'.nd.solicit_at
 
@@ -246,7 +248,7 @@ def owedNds (l : List Owed) : List ndwire.NdOut :=
   l.filterMap fun | .Arp _ => none | .Nd m => some m
 
 /-- Expected deadline for a Neighbor Cache entry. -/
-def cacheDeadline (ndState : ArrayNd) (n : nd.Neighbour6) : Nat :=
+def cacheDeadline (ndState : lm.NdState) (n : nd.Neighbour6) : Nat :=
   match n.entry.reach with
   | .Reachable => activeAt (n.since.val + ndState.reachable_ms.val)
   | .Delay => activeAt (n.since.val + 5000)
@@ -296,20 +298,20 @@ theorem mem_set_swap {α : Type _} {c : List α} {i : Nat} {x y n : α} (h : n �
 /-- In a cache whose places hold distinct neighbors, the neighbor of place `p`
 is held by no place once `p` is set to an entry that is not for it. -/
 theorem uncached_of_replaced {c : List nd.Neighbour6} {p : Nat} {nb0 n' : nd.Neighbour6}
-    (hlen : c.length = 8) (hget : c[p]? = some nb0) (hnz0 : nb0.address ≠ 0#u128)
-    (hnodup : ∀ i j, i < 8 → j < 8 → i ≠ j → ∀ n1 n2, c[i]? = some n1 → c[j]? = some n2 →
+    (hget : c[p]? = some nb0) (hnz0 : nb0.address ≠ 0#u128)
+    (hnodup : ∀ i j, i < c.length → j < c.length → i ≠ j → ∀ n1 n2, c[i]? = some n1 → c[j]? = some n2 →
       n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address)
     (hn' : n'.address ≠ 0#u128 → ip6Of n'.address ≠ ip6Of nb0.address) :
     ∀ n ∈ c.set p n', n.address ≠ 0#u128 → ip6Of n.address ≠ ip6Of nb0.address := by
   intro n hn hnz
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
-  have hj8 : j < 8 := by rw [List.length_set, hlen] at hj; exact hj
+  have inside : j < c.length := by rwa [List.length_set] at hj
   obtain ⟨hp, -⟩ := List.getElem?_eq_some_iff.mp hget
   by_cases hjp : j = p
   · subst hjp; rw [List.getElem_set_self] at hnz ⊢; exact hn' hnz
   · rw [List.getElem_set_ne (Ne.symm hjp)] at hnz ⊢
     intro e
-    exact hnodup j p hj8 (hlen ▸ hp) hjp _ _ (List.getElem?_eq_getElem (by rw [hlen]; exact hj8)) hget hnz hnz0
+    exact hnodup j p inside hp hjp _ _ (List.getElem?_eq_getElem inside) hget hnz hnz0
       (ip6Of_inj e)
 
 /-- An own address the host may send from. -/
@@ -325,32 +327,32 @@ def sourceIn (owned : List nd.Own) : U128 :=
 
 /-- The host has no source for a solicitation yet, and an own address is under
 test: a solicitation waits for the test. -/
-def awaitsTest (n : ArrayNd) : Prop :=
+def awaitsTest (n : lm.NdState) : Prop :=
   sourceIn (n.own.val.take n.own_len.val) = 0#u128 ∧ ∃ o ∈ n.own.val.take n.own_len.val, o.state = .Tentative
 
 open Classical in
 /-- The timer of a solicitation spaced from `spaced`: none while it waits for
 the test of an own address. -/
-noncomputable def nsDueAt (n : ArrayNd) (spaced : When) : Nat :=
+noncomputable def nsDueAt (n : lm.NdState) (spaced : When) : Nat :=
   if awaitsTest n then U64.max else activeAt (whenReady spaced n.retrans_ms.val)
 
 /-- The timer reads the own addresses and `RetransTimer` alone. -/
-theorem nsDueAt_congr {n n' : ArrayNd} (own : n'.own = n.own) (len : n'.own_len = n.own_len)
+theorem nsDueAt_congr {n n' : lm.NdState} (own : n'.own = n.own) (len : n'.own_len = n.own_len)
     (retrans : n'.retrans_ms = n.retrans_ms) (spaced : When) : nsDueAt n' spaced = nsDueAt n spaced := by
   unfold nsDueAt awaitsTest
   rw [own, len, retrans]
 
 /-- A solicitation that waits for no test has the timer of its spacing. -/
-theorem nsDueAt_sends {n : ArrayNd} (sends : ¬ awaitsTest n) (spaced : When) :
+theorem nsDueAt_sends {n : lm.NdState} (sends : ¬ awaitsTest n) (spaced : When) :
     nsDueAt n spaced = activeAt (whenReady spaced n.retrans_ms.val) := ite_eq_right sends
 
-theorem activeAt_le_nsDueAt (n : ArrayNd) (spaced : When) :
+theorem activeAt_le_nsDueAt (n : lm.NdState) (spaced : When) :
     activeAt (whenReady spaced n.retrans_ms.val) ≤ nsDueAt n spaced := by
   unfold nsDueAt activeAt
   split <;> omega
 
 /-- Expected earliest ND due time for `s`. -/
-def dueBound (s : ArrayLink) : Prop :=
+def dueBound (s : lm.State) : Prop :=
   s.due.val ≤ s.nd.solicit_at.val ∧
   (∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.state = .Tentative →
     s.due.val ≤ o.deadline.val) ∧

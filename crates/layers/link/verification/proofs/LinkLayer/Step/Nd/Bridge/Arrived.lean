@@ -11,14 +11,16 @@ set_option autoImplicit false
 
 namespace LinkLayerNdBridge
 
-variable {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q q1 q' : _root_.Link.Calls.State} {now now1 : U64}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c : _root_.Link.Calls.Config} {s s' : lm.State} {q q1 q' : _root_.Link.Calls.State} {now now1 : U64}
   {below : fictionet_interface_frames.Wire (Slice U8)}
   {a : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8)) fictionet_interface_frames.Device}
   {es1 es : List _root_.Link.Calls.Ev}
 
 theorem arrived (start : CallStart c s q now1 q1 es1)
     (clock : now1.val = max s.now.val (min now.val (U64.max - 1)))
-    (run : linkTakes.arrive s now below = ok (a, s')) (cases : a = .Done ∨ ∃ x, a = .Up x)
+    (run : lm.takes.arrive s now below = ok (a, s')) (cases : a = .Done ∨ ∃ x, a = .Up x)
     (runs : Machines.Rfc.Runs (fun x => x = q1) (_root_.Link.Calls.Step c) es q')
     (above : es.flatMap (_root_.Link.Calls.rfc c).above = []) (down : es.flatMap (_root_.Link.Calls.rfc c).down = [])
     (times : ∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some now1.val)
@@ -27,7 +29,7 @@ theorem arrived (start : CallStart c s q now1 q1 es1)
       q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd now1.val)
     (took : (es.flatMap (_root_.Link.Calls.rfc c).below = [.frame (below.bytes.val.map _root_.Link.ofWire)] ∧
          es.flatMap (_root_.Link.Calls.rfc c).up = (match (generalizing := false) a with | .Up x => [readToIp x] | _ => [])) ∨
-        (a = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
+        (a = .Done ∧ (Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now) ∧
          0 < s'.owed_len.val ∧
          (_root_.Link.Calls.rfc c).controlOnly [] (.frame (below.bytes.val.map _root_.Link.ofWire)) ∧
          es.flatMap (_root_.Link.Calls.rfc c).below = [] ∧ es.flatMap (_root_.Link.Calls.rfc c).up = []))
@@ -63,7 +65,7 @@ theorem arrived (start : CallStart c s q now1 q1 es1)
 /-- A frame of which the link only takes note, or which it hands up: one event that changes nothing. -/
 theorem arrived_by_station {e : _root_.Link.Calls.Ev} (inv : StateInv c s q) (start : CallStart c s q now1 q1 es1)
     (clock : now1.val = max s.now.val (min now.val (U64.max - 1)))
-    (run : linkTakes.arrive s now below = ok (a, { s with now := now1 })) (cases : a = .Done ∨ ∃ x, a = .Up x)
+    (run : lm.takes.arrive s now below = ok (a, { s with now := now1 })) (cases : a = .Done ∨ ∃ x, a = .Up x)
     (step : _root_.Link.Calls.Step c q1 e q1) (above : (_root_.Link.Calls.rfc c).above e = [])
     (down : (_root_.Link.Calls.rfc c).down e = []) (untimed : (_root_.Link.Calls.rfc c).time e = none)
     (took : (_root_.Link.Calls.rfc c).below e = [.frame (below.bytes.val.map _root_.Link.ofWire)])

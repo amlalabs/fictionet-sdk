@@ -10,6 +10,7 @@ set_option autoImplicit false
 
 namespace LinkLayerState
 
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 /-- What `StateInv` says of one live Neighbor Cache row `n`, by name. It
 takes only the values it reads (the clock `now`, the row's expected
@@ -124,7 +125,7 @@ theorem overdue_withDeferral (c : _root_.Link.Calls.Config) (n : _root_.Link.Cal
 
 /-- What the "later"s on record, `deferrals`, say of the anycast advertisements owed. The link gives one up when its window
 is over and it knows of no "later" at the time before, so a "later" that the link was not told of may move none. -/
-def DeferredNowFresh (deferrals : Nat → Option Bool) (s : ArrayLink) : Prop :=
+def DeferredNowFresh (deferrals : Nat → Option Bool) (s : lm.State) : Prop :=
   /- After the layer below answered "later" at the link's time, every one is inside its window or was moved by a "later"
   at the time before: `prepare` expired the rest before it offered the frame the layer below deferred, and one owed since
   is newer. -/
@@ -138,8 +139,8 @@ def DeferredNowFresh (deferrals : Nat → Option Bool) (s : ArrayLink) : Prop :=
     t ≤ s.now.val ∧ ∀ out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8),
       ∀ t0 : U64, out.anycast_at = .At t0 → t < t0.val + 1000
 
-/-- Complete state invariant relating `s : ArrayLink` and `q : Link.Calls.State`. -/
-structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
+/-- Complete state invariant relating `s : lm.State` and `q : Link.Calls.State`. -/
+structure StateInv (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) : Prop where
   -- 1. Static configuration
   medium : s.medium = .Ethernet
   device_mtu_eq : c.deviceMtu = s.device_mtu.val
@@ -167,8 +168,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   maxAddrs6_eq : c.maxAddrs6 = some 4
   maxRouters_eq : c.maxRouters = some 2
   maxOwedUp_eq : c.maxOwedUp = some s.upward_notices.val
-  upward_notices_le : s.upward_notices.val ≤ 16
-  maxResolutionOwedUp_eq : c.resolutionOwedUp = some 32
+  notice_places : NoticePlaces c s
   supportsLifetimes_eq : c.supportsLifetimes = false
   answerOnlyKnownNs_eq : c.answerOnlyKnownNs = true
   allowClaimEviction_eq : c.allowClaimEviction = true
@@ -181,7 +181,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   addrs4_perm : q.addrs4.Perm
     ((s.addresses.val.take s.addresses_len.val).map (fun a => (0x0800, bytes4 a)))
   -- 4. ARP cache & spacing
-  nb_nodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
+  nb_nodup : ∀ i j, i < s.neighbours.val.length → j < s.neighbours.val.length → i ≠ j →
     ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
       n1.kept ≠ .Empty → n2.kept ≠ .Empty → n1.address ≠ n2.address
   /-- No failure is in force for the address of a row in use. -/
@@ -218,8 +218,8 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   nb_arp_cooldown : ∀ (address : U32) (expiry : Nat), s.now.val < expiry →
     ((bytes4 address, expiry) ∈ q.failed4 ↔
       ∃ row ∈ s.neighbours.val, row.failed.address = address ∧ row.failed.until.val = expiry)
-  nb_used_bound : s.neighbours_used.val ≤ 8 ∧
-    ∀ j, s.neighbours_used.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
+  nb_used_bound : s.neighbours_used.val ≤ s.neighbours.val.length ∧
+    ∀ j, s.neighbours_used.val ≤ j → j < s.neighbours.val.length → ∀ n, s.neighbours.val[j]? = some n →
       n.kept = .Empty ∧ n.failed.until = 0#u64
   nb_hint_valid : s.neighbour_hint.until ≠ 0#u64 →
     s.neighbour_hint.at.val < s.neighbours_used.val ∧
@@ -258,10 +258,10 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     List.Forall₂ (NdNaRel c q s.address)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live
   -- 6. Owed-up ring
-  owed_up_start_lt : s.owed_up_start.val < 32
-  owed_up_len_le : s.owed_up_len.val ≤ 32
+  owed_up_start_lt : s.owed_up_start.val < s.owed_up.val.length
+  owed_up_len_le : s.owed_up_len.val ≤ s.owed_up.val.length
   owed_up_eq : q.nd.owedUp =
-    (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp
+    (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val s.owed_up.val.length).map readOwedUp
   -- 7. ND own addresses & DAD
   ipv6_enabled : q.nd.ipv6Disabled = false
   own_len_le : s.nd.own_len.val ≤ 4
@@ -290,7 +290,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     o.nonce.val < 2 ^ 48 ∧
     q.nd.dadNonce (ip6Of o.address) = (if o.nonce = 0#u64 then none else some o.nonce.val)
   -- 8. ND Neighbor Cache & NsSpacing
-  cache_nodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
+  cache_nodup : ∀ i j, i < s.nd.cache.val.length → j < s.nd.cache.val.length → i ≠ j →
     ∀ n1 n2, s.nd.cache.val[i]? = some n1 → s.nd.cache.val[j]? = some n2 →
       n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address
   cache_nonmcast : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.address.val / 2 ^ 120 ≠ 0xff
@@ -386,7 +386,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   nonces : LinkEffect.Nd.StreamOk s.nd.nonces
 
 /-- The raw cache and RFC state agree about a live IPv6 failure cooldown. -/
-theorem StateInv.nd_coolingDown_iff {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem StateInv.nd_coolingDown_iff {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (address : U128) (nonzero : address ≠ 0#u128) :
     q.nd.CoolingDown (ip6Of address) s.now.val ↔
       ∃ row ∈ s.nd.cache.val, row.address = address ∧ row.failed = true ∧ s.now.val < row.deadline.val := by
@@ -398,7 +398,7 @@ theorem StateInv.nd_coolingDown_iff {c : _root_.Link.Calls.Config} {s : ArrayLin
     exact ⟨row.deadline.val, (inv.nd_cooldown address nonzero _ live).mpr ⟨row, member, same, failed, rfl⟩, live⟩
 
 /-- The native neighbor table and RFC record agree about the live cooldown on an IPv4 next hop. -/
-theorem StateInv.arp_coolingDown_iff {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem StateInv.arp_coolingDown_iff {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (address : U32) :
     q.ArpCoolingDown (bytes4 address) ↔ ∃ row ∈ s.neighbours.val,
       row.failed.address = address ∧ s.now.val < row.failed.until.val := by
@@ -411,7 +411,7 @@ theorem StateInv.arp_coolingDown_iff {c : _root_.Link.Calls.Config} {s : ArrayLi
     exact ⟨row.failed.until.val, (inv.nb_arp_cooldown address _ active).mpr ⟨row, member, same, rfl⟩,
       by simpa only [inv.clock_eq] using active⟩
 
-theorem StateInv.owed_cache_agree {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem StateInv.owed_cache_agree {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {out : ndwire.NdOut}
     (queued : Owed.Nd out ∈ ringElems s.owed.val s.owed_start.val s.owed_len.val 8) :
     _root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
@@ -425,7 +425,7 @@ theorem StateInv.owed_cache_agree {c : _root_.Link.Calls.Config} {s : ArrayLink}
   simpa only [List.get_eq_getElem, found] using (rows.get left right).cache_agree
 
 /-- Rewriting a row that keeps the failure its place remembers preserves the failure lookup. -/
-theorem StateInv.arp_cooldown_set {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem StateInv.arp_cooldown_set {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {index : Nat} {row replacement : Neighbour}
     (read : s.neighbours.val[index]? = some row) (kept : replacement.failed = row.failed)
     (address : U32) (expiry : Nat) (active : s.now.val < expiry) :
@@ -449,7 +449,7 @@ theorem StateInv.arp_cooldown_set {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · exact ⟨row, List.mem_of_getElem? read, kept ▸ same⟩
 
 /-- No place remembers a failure still in force for the address of a row in use. -/
-theorem StateInv.no_failed_of_used {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem StateInv.no_failed_of_used {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {used row : Neighbour}
     (member : used ∈ s.neighbours.val) (nonempty : used.kept ≠ .Empty)
     (inside : row ∈ s.neighbours.val) (same : row.failed.address = used.address) : row.failed.until.val ≤ s.now.val := by
@@ -458,7 +458,7 @@ theorem StateInv.no_failed_of_used {c : _root_.Link.Calls.Config} {s : ArrayLink
   exact absurd (inv.nb_unfailed used member nonempty _ found) (Nat.not_le.mpr live)
 
 /-- An address has one row in use. -/
-theorem StateInv.row_unique {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem StateInv.row_unique {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) {row other : Neighbour} (member : row ∈ s.neighbours.val) (there : other ∈ s.neighbours.val)
     (used : row.kept ≠ .Empty) (busy : other.kept ≠ .Empty) (same : row.address = other.address) : row = other := by
   obtain ⟨i, insideI, rfl⟩ := List.getElem_of_mem member
@@ -468,7 +468,7 @@ theorem StateInv.row_unique {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
     (List.getElem?_eq_getElem insideI) (List.getElem?_eq_getElem insideJ) used busy same
 
 /-- The row in use for an address counts all the requests for it since its last failure on record. -/
-theorem StateInv.row_counts {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem StateInv.row_counts {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) {row : Neighbour} (member : row ∈ s.neighbours.val) (used : row.kept ≠ .Empty) :
     arpAttempts q.arp.unanswered q.failed4 (bytes4 row.address) = [] ∨
       RowCounts row row.address (arpAttempts q.arp.unanswered q.failed4 (bytes4 row.address)) := by
@@ -477,7 +477,7 @@ theorem StateInv.row_counts {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
   exact counts
 
 /-- Taking away the failures of an address of which none is in force changes no hold. -/
-theorem StateInv.arp_cooldown_filter {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem StateInv.arp_cooldown_filter {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (sender : U32)
     (none : ∀ row ∈ s.neighbours.val, row.failed.address = sender → row.failed.until.val ≤ s.now.val)
     (address : U32) (expiry : Nat) (active : s.now.val < expiry) :
@@ -491,7 +491,7 @@ theorem StateInv.arp_cooldown_filter {c : _root_.Link.Calls.Config} {s : ArrayLi
 
 /-- Two different places of the interface's addresses hold different
 addresses. -/
-theorem StateInv.own_addr_ne {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem StateInv.own_addr_ne {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {i j : Nat}
     (hi : i < s.nd.own_len.val) (hj : j < s.nd.own_len.val) (hij : i ≠ j) {x y : nd.Own}
     (hx : s.nd.own.val[i]? = some x) (hy : s.nd.own.val[j]? = some y) : x.address ≠ y.address := by
@@ -510,7 +510,7 @@ theorem StateInv.own_addr_ne {c : _root_.Link.Calls.Config} {s : ArrayLink}
 
 /-- A tentative address's deadline is the one `discovery.dad_deadline` gives
 it with the current `RetransTimer`. -/
-theorem StateInv.own_deadline {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem StateInv.own_deadline {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {i : Nat} (hi : i < s.nd.own_len.val)
     {o : nd.Own} (ho : s.nd.own.val[i]? = some o) (ht : o.state = .Tentative) :
     o.deadline.val = dadDeadlineVal o s.nd.retrans_ms := by
@@ -534,7 +534,7 @@ theorem StateInv.own_deadline {c : _root_.Link.Calls.Config} {s : ArrayLink}
 
 /-- What the reading's retry time of a tentative address is in the Rust
 state. -/
-theorem StateInv.dadRetryAt_eq {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem StateInv.dadRetryAt_eq {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {i : Nat} (hi : i < s.nd.own_len.val)
     {o : nd.Own} (ho : s.nd.own.val[i]? = some o) (ht : o.state = .Tentative) :
     q.nd.dadRetryAt (ip6Of o.address) = ownRetryAt o s.nd.retrans_ms := by
@@ -545,7 +545,7 @@ theorem StateInv.dadRetryAt_eq {c : _root_.Link.Calls.Config} {s : ArrayLink}
   cases o.refused <;> simp [hrt]
 
 /-- The layer relation `Rel` for `MeetsRfc`. -/
-def LinkRel (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _root_.Link.Calls.Ev)
+def LinkRel (c : _root_.Link.Calls.Config) (s : lm.State) (l : List _root_.Link.Calls.Ev)
     (h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
       (fictionet_interface_packets.ToIp (Slice U8))
       (fictionet_interface_packets.Frame U32)
@@ -587,7 +587,7 @@ theorem up_clone_eq (v : OwedUp) :
   simp [OwedUp.Insts.CoreCloneClone.clone]
 
 /-- Each solicitation on record went at the link's time or before. -/
-theorem StateInv.nsTimes_le {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem StateInv.nsTimes_le {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) {a : _root_.Link.Nd.Ip6} {t : Nat} (went : t ∈ q.nd.nsTimes a) : t ≤ s.now.val := by
   rcases inv.nsTimes_bound a t went with ⟨n, member, live, -, l, spaced, le⟩ | ⟨-, u, asked, le⟩
   · exact le.trans ((inv.cache_fields n member live).spaced_le l spaced)

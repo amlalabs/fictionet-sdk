@@ -16,10 +16,12 @@ set_option autoImplicit false
 
 namespace LinkLayerArp
 
-variable {a b : ArrayLink}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {a b : lm.State}
 
 /-- The link's clock, its settings, its directed broadcasts and its IPv4 addresses. -/
-def clockParts (s : ArrayLink) := (s.now, heldParts s, addressParts s)
+def clockParts (s : lm.State) := (s.now, heldParts s, addressParts s)
 
 private theorem clockParts_kept {changed : List LinkRecord.Part} (keep : LinkRecord.Keeps changed a b)
     (now : LinkRecord.Part.now ∉ changed := by decide) (mtu : LinkRecord.Part.deviceMtu ∉ changed := by decide)
@@ -46,37 +48,37 @@ theorem addresses_of_clockParts (same : clockParts b = clockParts a) : addressPa
 theorem broadcasts_of_clockParts (same : clockParts b = clockParts a) : broadcastParts b = broadcastParts a :=
   congrArg (·.2.1.2) same
 
-private theorem remember_clockParts {i : Usize} (ran : Link.remember_neighbour Mem a i = ok b) : clockParts b = clockParts a := by
-  cases (remember_neighbour_effect Mem a b i).mp ran
+private theorem remember_clockParts {i : Usize} (ran : Link.remember_neighbour lm.mem a i = ok b) : clockParts b = clockParts a := by
+  cases (remember_neighbour_effect lm.mem a b i).mp ran
   rfl
 
 theorem learn_clockParts {address : U32} {mac : Std.Array U8 6#usize} {now : U64} {insert : Insert}
     {announced : Announced} {merged : Bool}
-    (ran : Link.learn Mem a address mac now insert announced = ok (merged, b)) : clockParts b = clockParts a := by
-  cases (learn_effect Mem a address mac now insert announced merged b).mp ran with
+    (ran : Link.learn lm.mem a address mac now insert announced = ok (merged, b)) : clockParts b = clockParts a := by
+  cases (learn_effect lm.mem a address mac now insert announced merged b).mp ran with
   | group _ | refused _ _ _ _ _ | locked _ _ _ _ _ _ _ => rfl
-  | full _ _ _ _ _ forget _ _ => rw [((forget_failure_effect Mem _ _ _).mp forget).frame]; rfl
-  | merged _ _ _ _ _ _ _ remember => exact (remember_clockParts remember :)
+  | full _ _ _ _ _ forget _ _ => rw [((forget_failure_effect lm.mem _ _ _).mp forget).frame]; rfl
+  | merged _ _ _ _ _ _ _ _ _ remember => exact (remember_clockParts remember :)
   | added _ _ _ _ _ forget _ _ _ _ _ _ remember =>
     refine (remember_clockParts remember :).trans ?_
-    rw [((forget_failure_effect Mem _ _ _).mp forget).frame]
+    rw [((forget_failure_effect lm.mem _ _ _).mp forget).frame]
     rfl
 
-theorem resolve4_clockParts {now : U64} {address : U32} (ran : Link.resolve4 Mem a now address = ok b) :
+theorem resolve4_clockParts {now : U64} {address : U32} (ran : Link.resolve4 lm.mem a now address = ok b) :
     clockParts b = clockParts a := by
-  cases (resolve4_effect Mem a now address b).mp ran with
+  cases (resolve4_effect lm.mem a now address b).mp ran with
   | group _ | failed _ _ | unaddressed _ _ _ | held _ _ _ _ _ _ _ => rfl
-  | full _ _ _ _ _ _ _ _ _ ask => exact (clockParts_kept (ask_at_keeps_parts Mem ask) :)
+  | full _ _ _ _ _ _ _ _ _ ask => exact (clockParts_kept (ask_at_keeps_parts lm.mem ask) :)
   | taken _ _ _ _ _ _ tail =>
     cases tail with
     | noCredit _ _ _ _ => rfl
     | @write _ _ _ _ _ _ _ _ _ _ _ _ _ _ forget _ _ _ ask =>
       rw [forget_neighbour_hint_eq, ok.injEq] at forget
       subst forget
-      exact (clockParts_kept (ask_at_keeps_parts Mem ask) :)
+      exact (clockParts_kept (ask_at_keeps_parts lm.mem ask) :)
 
-theorem arp_clockParts {now : U64} {p : Slice U8} (ran : Link.arp Mem a now p = ok b) : clockParts b = clockParts a := by
-  cases (arp_effect Mem a now p b).mp ran with
+theorem arp_clockParts {now : U64} {p : Slice U8} (ran : Link.arp lm.mem a now p = ok b) : clockParts b = clockParts a := by
+  cases (arp_effect lm.mem a now p b).mp ran with
   | undecoded _ | refused _ _ _ _ | unaddressed _ _ _ _ _ | badSender _ _ | groupSender _ _ _ _ _
   | groupTarget _ _ _ _ _ _ => rfl
   | elsewhere _ _ _ _ _ _ merge _ => exact learn_clockParts merge
@@ -87,41 +89,41 @@ theorem arp_clockParts {now : U64} {p : Slice U8} (ran : Link.arp Mem a now p = 
       | added more => exact (learn_clockParts more).trans (learn_clockParts merge)
     cases answer with
     | other _ _ => exact second
-    | request _ owe => exact (clockParts_kept (owe_keeps_parts Mem owe)).trans second
+    | request _ owe => exact (clockParts_kept (owe_keeps_parts lm.mem owe)).trans second
 
-theorem fail_due_arp_clockParts {now : U64} (ran : Link.fail_due_arp Mem a now = ok b) : clockParts b = clockParts a :=
+theorem fail_due_arp_clockParts {now : U64} (ran : Link.fail_due_arp lm.mem a now = ok b) : clockParts b = clockParts a :=
   fail_due_arp_preserves (P := fun s => clockParts s = clockParts a)
-    (fun old queue => (clockParts_kept (queue_up_keeps_parts Mem queue)).trans old) (fun old _ _ _ => old) rfl ran
+    (fun old queue => (clockParts_kept (queue_up_keeps_parts lm.mem queue)).trans old) (fun old _ _ _ => old) rfl ran
 
 theorem request_header_clockParts {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    (ran : Link.request_header Mem a = ok (o, b)) : clockParts b = clockParts a := by
-  cases (request_header_effect Mem a o b).mp ran with
+    (ran : Link.request_header lm.mem a = ok (o, b)) : clockParts b = clockParts a := by
+  cases (request_header_effect lm.mem a o b).mp ran with
   | early _ => rfl
   | scanned _ failed scan =>
     exact (congrArg clockParts scan.frame).trans (fail_due_arp_clockParts failed :)
 
-theorem write_request_clockParts {out out' : Slice U8} (ran : Link.write_request Mem a out = ok (b, out')) :
+theorem write_request_clockParts {out out' : Slice U8} (ran : Link.write_request lm.mem a out = ok (b, out')) :
     clockParts b = clockParts a := by
-  obtain ⟨at_, count, _, _, same, other⟩ := write_request_effect Mem ran
+  obtain ⟨at_, count, _, _, same, other⟩ := write_request_effect lm.mem ran
   by_cases last : at_ = count
   · rw [same last]
   · exact (clockParts_kept (other last).keeps :)
 
 theorem destination_for_send_clockParts {hop : fictionet_core.addresses.Address} {o : Option (Std.Array U8 6#usize)}
-    (ran : Link.destination_for_send Mem a hop = ok (o, b)) : clockParts b = clockParts a := by
-  cases (destination_for_send_effect Mem _ _ _).mp ran with
+    (ran : Link.destination_for_send lm.mem a hop = ok (o, b)) : clockParts b = clockParts a := by
+  cases (destination_for_send_effect lm.mem _ _ _).mp ran with
   | kept => rfl
   | remembered _ _ remember => exact (remember_clockParts remember :)
 
 /-- A new list of broadcasts leaves the clock and the settings. -/
 theorem set_ipv4_broadcasts_settings {broadcasts : Slice U32}
-    (ran : Link.set_ipv4_broadcasts Mem a broadcasts = ok b) : b.now = a.now ∧ settingParts b = settingParts a := by
+    (ran : Link.set_ipv4_broadcasts lm.mem a broadcasts = ok b) : b.now = a.now ∧ settingParts b = settingParts a := by
   rw [LinkLayerTop.set_ipv4_broadcasts_frame ran]
   exact ⟨rfl, rfl⟩
 
 /-- Every step keeps a fact of the clock that the clock's move to a time keeps. -/
 theorem clockKeeper {R told : U64 → Prop} (on : ∀ {clock now : U64}, told now → R clock → R (advancedNow clock now)) :
-    Keeper (fun s => R s.now) (told := told) where
+    Keeper (lm := lm) (fun s => R s.now) (told := told) where
   advance time old := on time old
   unch old _ step := step.clock ▸ old
   dfs old run := clock_of_clockParts (destination_for_send_clockParts run) ▸ old
@@ -133,8 +135,8 @@ theorem clockKeeper {R told : U64 → Prop} (on : ∀ {clock now : U64}, told no
   notice _ _ old := old
 
 /-- Every step keeps a fact of the settings and the directed broadcasts. -/
-theorem heldKeeper {R : ArrayLink → Prop}
-    (reads : ∀ {a b : ArrayLink}, heldParts b = heldParts a → R a → R b) : Keeper R where
+theorem heldKeeper {R : lm.State → Prop}
+    (reads : ∀ {a b : lm.State}, heldParts b = heldParts a → R a → R b) : Keeper R where
   advance {a _} _ old := reads (a := a) rfl old
   unch old _ step := reads step.held old
   dfs old run := reads (held_of_clockParts (destination_for_send_clockParts run)) old
@@ -146,8 +148,8 @@ theorem heldKeeper {R : ArrayLink → Prop}
   notice {a _} _ _ old := reads (a := a) rfl old
 
 /-- Every step but `Link::address4` keeps a fact of the IPv4 addresses. -/
-theorem addressKeeper {R : ArrayLink → Prop}
-    (reads : ∀ {a b : ArrayLink}, addressParts b = addressParts a → R a → R b) : Keeper R (moved := False) where
+theorem addressKeeper {R : lm.State → Prop}
+    (reads : ∀ {a b : lm.State}, addressParts b = addressParts a → R a → R b) : Keeper R (moved := False) where
   advance {a _} _ old := reads (a := a) rfl old
   unch old _ step := reads step.own old
   dfs old run := reads (addresses_of_clockParts (destination_for_send_clockParts run)) old

@@ -19,14 +19,16 @@ set_option autoImplicit false
 
 namespace LinkLayerWakeProgress
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- After a "later" at the link's time nothing is overdue at the next time, under any slack, when a solicitation put off
 with no address assigned waits for an address test or is due, with the slack, after the link's time. -/
-theorem not_overdue_next_of_held_under {c : _root_.Link.Calls.Config} {s : ArrayLink} {slack : Nat}
+theorem not_overdue_next_of_held_under {c : _root_.Link.Calls.Config} {s : lm.State} {slack : Nat}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (late : q.nd.deferrals s.now.val = some false → ¬ q.nd.AwaitsTest →
       ∀ p ∈ q.nd.owedNs, s.now.val < nsDue q.nd p.1 + slack)
     (hdef : (q.nd.deferrals s.now.val).isSome)
-    (settled : Settled s) (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < 32) :
+    (settled : Settled s) (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < s.owed_up.val.length) :
     ¬ q.nd.Overdue { c with timerSlack := slack } (s.now.val + 1) := by
   have hvars := inv.vars_eq
   have hret_eq : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [hvars]
@@ -142,11 +144,11 @@ theorem not_overdue_next_of_held_under {c : _root_.Link.Calls.Config} {s : Array
       omega
 
 /-- The same under the slack of the configuration. -/
-theorem not_overdue_next_of_held {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem not_overdue_next_of_held {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (late : NsLate s q)
     (hdef : (q.nd.deferrals s.now.val).isSome)
-    (settled : Settled s) (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < 32) :
+    (settled : Settled s) (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < s.owed_up.val.length) :
     ¬ q.nd.Overdue c (s.now.val + 1) :=
   not_overdue_next_of_held_under (slack := c.timerSlack) inv
     (fun none_ sends p owed => by have := late none_ sends p owed; have := inv.timerSlack_eq; omega) hdef settled room

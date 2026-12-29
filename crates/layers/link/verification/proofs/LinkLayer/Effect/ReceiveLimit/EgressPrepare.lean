@@ -13,6 +13,8 @@ open fictionet_layer_link LinkMarkFree LinkLayerState
 set_option autoImplicit false
 
 namespace LinkReceiveLimit
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 /-- `Link.prepare` with the receive limit zero in what it returns. -/
 def prepareN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) : Result (Option (fictionet_core.layer.Header fictionet_interface_frames.Device) × Link M A N O N6 R6 D6 Ow OU) :=
   Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare mem self now >>= fun r => ok (limitSnd 0#usize r)
@@ -32,11 +34,11 @@ theorem prepare_kept {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N 
 /-- `prepare` on the comparison Link gives the same header, or none, and the same
 Link: its timers, the frames pruned, a frame held back, an ARP request failed.
 The returned Link keeps the actual limit. -/
-theorem unboundedReceive_prepare {before after : ArrayLink} {now : U64} {header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem before now = ok (header, after)) :
-    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem (unboundedReceive before) now =
+theorem unboundedReceive_prepare {before after : lm.State} {now : U64} {header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
+    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare lm.mem before now = ok (header, after)) :
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare lm.mem (unboundedReceive before) now =
       ok (header, unboundedReceive after) ∧ after.receive_limit = before.receive_limit := by
-  obtain ⟨same, kept⟩ := prepare_kept Mem now run
+  obtain ⟨same, kept⟩ := prepare_kept lm.mem now run
   exact ⟨same core.num.Usize.MAX, (congrArg (fun p => p.2.receive_limit) kept).symm⟩
 
 end LinkReceiveLimit

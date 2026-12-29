@@ -15,22 +15,25 @@ set_option autoImplicit false
 
 namespace LinkLayerNdBridge
 
-structure Settled (s : ArrayLink) : Prop where
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+structure Settled (s : lm.State) : Prop where
   quiescent : TimersQuiescentFull s
   neighbors : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → Passed s n
 
-variable {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q : _root_.Link.Calls.State} {n : nd.Neighbour6}
+variable {c : _root_.Link.Calls.Config} {s s' : lm.State} {q : _root_.Link.Calls.State} {n : nd.Neighbour6}
 
 theorem Settled.of_nd (settled : Settled s) (nd : s'.nd = s.nd) (now : s'.now = s.now)
-    (longer : s.owed_up_len.val ≤ s'.owed_up_len.val) : Settled s' where
+    (longer : s.owed_up_len.val ≤ s'.owed_up_len.val)
+    (ups : s'.owed_up.val.length = s.owed_up.val.length := by rfl) : Settled s' where
   quiescent := by
     obtain ⟨tests, neighbors, routers⟩ := settled.quiescent
     refine ⟨by rw [now, nd]; exact tests, fun n member used live none_ => ?_, by rw [now, nd]; exact routers⟩
-    exact liveRowQuiet_mono (neighbors n (nd ▸ member) used live none_) now (by rw [nd]) (by rw [nd]) longer
+    exact liveRowQuiet_mono (neighbors n (nd ▸ member) used live none_) now (by rw [nd]) (by rw [nd]) longer ups
   neighbors n member used := (settled.neighbors n (nd ▸ member) used).of_same now (by rw [nd]) (by rw [nd]) (by rw [nd])
-    (by rw [nd]) longer
+    (by rw [nd]) longer ups
 
-theorem timers_settled (inv : StateInv c s q) (run : discovery.Link.timers Mem s s.now = ok s') : Settled s' := by
+theorem timers_settled (inv : StateInv c s q) (run : discovery.Link.timers lm.mem s s.now = ok s') : Settled s' := by
   obtain ⟨_, _, _, post⟩ := timers_quiescent_full inv
   obtain rfl := Library.ok_inj (run.symm.trans post.run)
   have now := congrArg UScalar.val post.now_eq
@@ -51,12 +54,12 @@ theorem spaced_iff (used : n.address ≠ 0#u128) (wants : n.want_ns ≠ .Nothing
 /-- A solicitation that is ready cannot be sent when no address is assigned and none is tested. -/
 theorem unsendable_iff (own : s.nd.own_len.val ≤ 4) (used : n.address ≠ 0#u128) :
     Unsendable s s.now n ↔
-      nsReadyPred s s.now n ∧ nd.Nd.assigned_source Mem s.nd = ok 0#u128 ∧ ¬ awaitsTest s.nd := by
+      nsReadyPred s s.now n ∧ nd.Nd.assigned_source lm.mem s.nd = ok 0#u128 ∧ ¬ awaitsTest s.nd := by
   obtain ⟨tested, test, isTested⟩ := has_tentative_spec s.nd own
-  have tests : nd.Nd.has_tentative Mem s.nd = ok false ↔ ¬ ∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Tentative := by
+  have tests : nd.Nd.has_tentative lm.mem s.nd = ok false ↔ ¬ ∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Tentative := by
     rw [test, ← isTested, ok.injEq, Bool.not_eq_true]
   have ready : nsReadyPred s s.now n ↔
-      n.want_ns ≠ .Nothing ∧ discovery.Link.ns_ready Mem s n.ns_spaced_from s.now = ok true := by
+      n.want_ns ≠ .Nothing ∧ discovery.Link.ns_ready lm.mem s n.ns_spaced_from s.now = ok true := by
     rw [ns_ready_spec, nsReadyPred]
     cases n.ns_spaced_from <;> simp [used]
   rw [ready, awaitsTest, assigned_source_eq s.nd own, ok.injEq]
@@ -87,7 +90,7 @@ theorem Settled.of_early (inv : StateInv c s q) (early : s.now.val < s.due.val) 
 
 /-- A neighbor in DELAY, INCOMPLETE or PROBE waits, when IP has room for the end of every lookup. -/
 theorem Settled.waits (settled : Settled s) (inv : StateInv c s q)
-    (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < 32)
+    (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < s.owed_up.val.length)
     (member : n ∈ s.nd.cache.val) (used : n.address ≠ 0#u128) (live : n.failed = false) :
     (n.entry.reach = .Delay → s.now.val < n.since.val + 5000) ∧
     ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) → n.want_ns = .Nothing →
@@ -104,16 +107,16 @@ theorem Settled.waits (settled : Settled s) (inv : StateInv c s q)
 
 /-- A solicitation with no address to send it from is not ready, unless it waits for a test. -/
 theorem Settled.unready (settled : Settled s) (inv : StateInv c s q)
-    (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < 32)
-    (source : nd.Nd.assigned_source Mem s.nd = ok 0#u128) (sends : ¬ awaitsTest s.nd)
+    (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < s.owed_up.val.length)
+    (source : nd.Nd.assigned_source lm.mem s.nd = ok 0#u128) (sends : ¬ awaitsTest s.nd)
     (member : n ∈ s.nd.cache.val) (used : n.address ≠ 0#u128) : ¬ nsReadyPred s s.now n := fun ready =>
   (settled.neighbors n member used).goes_on ⟨(unsendable_iff inv.own_len_le used).mpr ⟨ready, source, sends⟩,
     fun looked live => room n member (by simp [isPendingNd, used, live, looked])⟩
 
 /-- Nothing is due when no frame is ready either. -/
 theorem Settled.rowsQuiet (settled : Settled s) (inv : StateInv c s q)
-    (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < 32)
-    (idle : discovery.Link.nd_ready_len Mem s s.now = ok 0#usize) : RowsQuiet s := by
+    (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < s.owed_up.val.length)
+    (idle : discovery.Link.nd_ready_len lm.mem s s.now = ok 0#usize) : RowsQuiet s := by
   obtain ⟨_, _, _, _, _, ready⟩ := nd_ready_len_spec s s.now inv.own_len_le
   obtain rfl := Library.ok_inj (idle.symm.trans ready.len_run)
   obtain ⟨noTest, noSolicitation, -⟩ := ready.len_zero_iff.mp rfl

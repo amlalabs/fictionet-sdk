@@ -18,6 +18,8 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 variable {h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
       (fictionet_interface_packets.ToIp (Slice U8))
       (fictionet_interface_packets.Frame U32)
@@ -29,18 +31,18 @@ variable {h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8
       fictionet_interface_datagrams.SendRefusal)}
 
 /-- **Ethernet (`TopRel`): a pull that hands up lowers `pullsLeft`.** -/
-theorem top_pulls_end {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem top_pulls_end {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {l : List _root_.Link.Calls.Ev} {now : U64} {x : fictionet_interface_packets.ToIp (Slice U8)}
-    (rel : TopRel c s l h) (run : linkTakes.pull s now = ok (.Up x, s')) :
+    (rel : TopRel c s l h) (run : lm.takes.pull s now = ok (.Up x, s')) :
     pullsLeft now s' < pullsLeft now s := by
   obtain ⟨⟨c', q, inv⟩, -⟩ := top_ground rel
   exact pullsLeft_lowers inv run
 
 /-- **Ethernet with IPv6 disabled: a pull that hands up lowers `pullsLeft`
 of the shadow.** -/
-theorem disabled_pulls_end {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem disabled_pulls_end {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {l : List _root_.Link.Calls.Ev} {now : U64} {x : fictionet_interface_packets.ToIp (Slice U8)}
-    (rel : DisabledV6EthRel c s l h) (run : linkTakes.pull s now = ok (.Up x, s')) :
+    (rel : DisabledV6EthRel c s l h) (run : lm.takes.pull s now = ok (.Up x, s')) :
     pullsLeft now (shadowLink s') < pullsLeft now (shadowLink s) := by
   obtain ⟨⟨c', q', inv'⟩, -⟩ := shadowLinks_ground ⟨c, s, l, h, rel, rfl⟩
   obtain ⟨q, -, -, inv⟩ := id rel
@@ -48,9 +50,9 @@ theorem disabled_pulls_end {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
 
 /-- **Bare IP: a pull that hands up pops the owed-up ring**: no timer and no
 ARP failure is due on the bare IP medium. -/
-theorem bare_pulls_end {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem bare_pulls_end {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {l : List _root_.Link.Calls.Ev} {now : U64} {x : fictionet_interface_packets.ToIp (Slice U8)}
-    (rel : BareIpRel c s l h) (run : linkTakes.pull s now = ok (.Up x, s')) :
+    (rel : BareIpRel c s l h) (run : lm.takes.pull s now = ok (.Up x, s')) :
     s'.owed_up_len.val < s.owed_up_len.val := by
   obtain ⟨_, -, -, inv⟩ := rel
   exact bare_pull_lowers inv run

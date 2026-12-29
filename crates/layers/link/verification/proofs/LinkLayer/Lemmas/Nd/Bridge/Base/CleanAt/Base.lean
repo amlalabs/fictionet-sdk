@@ -20,7 +20,7 @@ consumed by `LinkLayerTop`:
 4. `timers_top_spec`: `discovery.Link.timers` (for `s.due ≤ s.now`) with `CleanAt` preservation.
 5. `prune_owed_top_spec`: `discovery.Link.prune_owed` with `CleanAt` and post-prune invariants.
 6. `resolve6_top_spec`: `discovery.Link.resolve6` with `CleanAt`, `Busy`, and `wake ≠ U64.max`.
-7. `arrive_dispatch_top_spec`: `linkTakes.arrive` with `CleanAt` and `Owes` on full queues.
+7. `arrive_dispatch_top_spec`: `lm.takes.arrive` with `CleanAt` and `Owes` on full queues.
 
 This file: `result_bind_eq_ok`, `CleanAt`, `cleanAt_of_not_overdue`, `missedAt_false`, `overdue_with_missed_iff`, and more. -/
 
@@ -31,6 +31,8 @@ open LinkLayerProgress
 set_option autoImplicit false
 
 namespace LinkLayerNdBridge
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 local instance : DecidableEq nd.Solicit := fun a b => by
   cases a <;> cases b <;> first | exact isTrue rfl | exact isFalse (fun h => by cases h)
@@ -52,7 +54,7 @@ theorem result_bind_eq_ok {α β : Type} {r : Result α} {f : α → Result β} 
 /-! ## Section 1: `CleanAt` and universal `Overdue`-preservation for non-`.nd` steps -/
 
 /-- Clean non-overdue state at time `t` (defeq to `LinkLayerTop.CleanAt`). -/
-def CleanAt (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State)
+def CleanAt (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State)
     (t : Nat) : Prop :=
   q.nd.missedDeadline = false ∧
   ¬ Late c q.nd t ∧
@@ -60,7 +62,7 @@ def CleanAt (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Call
     List.Forall₂ (NdNaRel c q s.address)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live
 
-theorem cleanAt_of_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem cleanAt_of_not_overdue {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd s.now.val) :
     CleanAt c s q s.now.val :=
@@ -133,7 +135,7 @@ theorem OwedNsMatched.forgotten {n : _root_.Link.Calls.NdState} (matched : OwedN
   have owed : (b, act) ∈ n.owedNs ∧ b ≠ a := by simpa [_root_.Link.Calls.NdState.setEntry] using owed
   simpa [_root_.Link.Calls.NdState.setEntry, owed.2] using matched.1 b act owed.1
 
-theorem owedNsMatched_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem owedNsMatched_of_stateInv {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) : OwedNsMatched q.nd := by
   refine ⟨?_, ?_⟩
   · intro a act hmem
@@ -151,7 +153,7 @@ theorem owedNsMatched_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have hcf_m := hcf_all.multicast_incomplete
       have hcf_nz := hcf_all.want_ns_sent hwn_nz
       obtain ⟨idx, hidx, hget⟩ := List.getElem_of_mem hnb
-      have hidx8 : idx < 8 := by rw [cache_len_8] at hidx; exact hidx
+      have hidx8 : idx < s.nd.cache.val.length := hidx
       have hfind : s.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a)) = some nb := by
         have hex : ∃ x ∈ s.nd.cache.val, (x.address != 0#u128 && decide (ip6Of x.address = a)) = true :=
           ⟨nb, hnb, by simp [hnz, ha_eq]⟩
@@ -164,7 +166,7 @@ theorem owedNsMatched_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
           have hp' := List.find?_some hf
           simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hp'
           obtain ⟨j, hj, hget'⟩ := List.getElem_of_mem hmem'
-          have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
+          have hj8 : j < s.nd.cache.val.length := hj
           have haddr_eq : nb'.address = nb.address := ip6Of_inj (hp'.2.trans ha_eq.symm)
           have hji : j = idx := by
             by_contra hne

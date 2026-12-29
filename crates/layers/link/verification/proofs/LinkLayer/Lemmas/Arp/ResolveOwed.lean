@@ -15,19 +15,21 @@ set_option autoImplicit false
 
 namespace LinkLayerArp
 
-variable {now : U64} {destination : U128} {link : Std.Array U8 6#usize} {s s' : ArrayLink} {k : Usize}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {now : U64} {destination : U128} {link : Std.Array U8 6#usize} {s s' : lm.State} {k : Usize}
 
 /-- A frame written in place `k` replaces the one there, and no other. -/
 theorem owedRing_write {item new : Owed} {place : Usize} {ring written : Slice Owed}
     {put : Slice Owed → Std.Array Owed 8#usize} (start : s.owed_start.val < 8) (len : s.owed_len.val ≤ 8)
-    (at_ : OwedAt Mem 8#usize s k item) (ringAt : ring_at s.owed_start k 8#usize = ok place)
-    (read : Mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut s.owed = ok (ring, put))
+    (at_ : OwedAt lm.mem 8#usize s k item) (ringAt : ring_at s.owed_start k 8#usize = ok place)
+    (read : lm.mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut s.owed = ok (ring, put))
     (set : Slice.update ring place new = ok written) :
     owedRing { s with owed := put written } =
       (owedRing s).take k.val ++ new :: (owedRing s).drop (k.val + 1) := by
   have inRing : k.val < s.owed_len.val := at_.here
   have eight : (8#usize).val = 8 := rfl
-  obtain ⟨place', ringAt', placeVal⟩ := ring_at_spec s.owed_start k 8#usize start (by omega) (by decide)
+  obtain ⟨place', ringAt', placeVal⟩ := ring_at_spec s.owed_start k 8#usize start (by omega)
   obtain rfl := Library.ok_inj (ringAt.symm.trans ringAt')
   rw [eight] at placeVal
   rw [mem_owed_mut, array_as_mut_eq] at read
@@ -46,7 +48,7 @@ theorem owedRing_write {item new : Owed} {place : Usize} {ring written : Slice O
 /-- The bounds of the ring hold after the pass, and no more frames of a kind are owed when
 the kind does not tell two ND frames apart. -/
 theorem resolve_count (kind : Owed → Bool) (alike : ∀ a b, kind (.Nd a) = kind (.Nd b))
-    (pass : ResolveOwed Mem now destination link 8#usize s k s') :
+    (pass : ResolveOwed lm.mem now destination link 8#usize s k s') :
     s.owed_start.val < 8 → s.owed_len.val ≤ 8 →
       s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
         (owedRing s').countP kind ≤ (owedRing s).countP kind := by
@@ -74,8 +76,8 @@ theorem resolve_count (kind : Owed → Bool) (alike : ∀ a b, kind (.Nd a) = ki
     rw [alike { out with «to» := link } out]
 
 /-- The pass ends. -/
-theorem resolve_total : ∀ (n : Nat) (s : ArrayLink) (k : Usize), s.owed_start.val < 8 → s.owed_len.val ≤ 8 →
-    s.owed_len.val - k.val ≤ n → ∃ s', ResolveOwed Mem now destination link 8#usize s k s' := by
+theorem resolve_total : ∀ (n : Nat) (s : lm.State) (k : Usize), s.owed_start.val < 8 → s.owed_len.val ≤ 8 →
+    s.owed_len.val - k.val ≤ n → ∃ s', ResolveOwed lm.mem now destination link 8#usize s k s' := by
   intro n
   induction n with
   | zero => exact fun s k _ _ left => ⟨s, .past (by scalar_tac)⟩
@@ -88,7 +90,7 @@ theorem resolve_total : ∀ (n : Nat) (s : ArrayLink) (k : Usize), s.owed_start.
       have one : (1#usize).val = 1 := rfl
       by_cases here : ∃ out, item = .Nd out ∧ out.destination = destination
       · obtain ⟨out, rfl, here⟩ := here
-        obtain ⟨over, test⟩ := anycastOver_total Mem now s (.Nd out)
+        obtain ⟨over, test⟩ := anycastOver_total lm.mem now s (.Nd out)
         cases over with
         | true =>
           obtain ⟨_, popped, post⟩ := pop_owed_spec s k start len inRing
@@ -97,7 +99,7 @@ theorem resolve_total : ∀ (n : Nat) (s : ArrayLink) (k : Usize), s.owed_start.
           exact ⟨s', .drop at_ here test post.run rest⟩
         | false =>
           have eight : (8#usize).val = 8 := rfl
-          obtain ⟨place, ringAt, placeVal⟩ := ring_at_spec s.owed_start k 8#usize start (by omega) (by decide)
+          obtain ⟨place, ringAt, placeVal⟩ := ring_at_spec s.owed_start k 8#usize start (by omega)
           rw [eight] at placeVal
           obtain ⟨written, set, -⟩ := Library.ok_of_spec (Slice.update_spec s.owed.to_slice place
             (.Nd { out with «to» := link }) (by simp only [Slice.length, Array.val_to_slice, owed_len_8]; omega))
@@ -109,23 +111,23 @@ theorem resolve_total : ∀ (n : Nat) (s : ArrayLink) (k : Usize), s.owed_start.
     · exact ⟨s, .past more⟩
 
 /-- `resolve_owed_na` returns. -/
-theorem resolve_owed_na_total (s : ArrayLink) (now : U64) (destination : U128) (en : nd.Entry)
+theorem resolve_owed_na_total (s : lm.State) (now : U64) (destination : U128) (en : nd.Entry)
     (start : s.owed_start.val < 8) (len : s.owed_len.val ≤ 8) :
-    ∃ s', discovery.Link.resolve_owed_na Mem s now destination en = ok s' := by
+    ∃ s', discovery.Link.resolve_owed_na lm.mem s now destination en = ok s' := by
   by_cases skips : ResolveSkips s destination en
-  · exact ⟨s, resolve_owed_na_skip Mem now skips⟩
+  · exact ⟨s, resolve_owed_na_skip lm.mem now skips⟩
   · obtain ⟨s', pass⟩ := resolve_total (now := now) (destination := destination) (link := en.link) _ s 0#usize
       start len (le_refl _)
-    exact ⟨s', (resolve_owed_na_effect Mem s now destination en s').mpr
+    exact ⟨s', (resolve_owed_na_effect lm.mem s now destination en s').mpr
       (.inr ⟨skips, _, mem_owed_ref _, by rw [owed_slice_len]; exact pass⟩)⟩
 
 /-- What it leaves in the ring: the bounds, and no more frames of a kind that has every ND frame or none. -/
 theorem resolve_owed_na_count (kind : Owed → Bool) (alike : ∀ a b, kind (.Nd a) = kind (.Nd b)) {en : nd.Entry}
-    (run : discovery.Link.resolve_owed_na Mem s now destination en = ok s') (start : s.owed_start.val < 8)
+    (run : discovery.Link.resolve_owed_na lm.mem s now destination en = ok s') (start : s.owed_start.val < 8)
     (len : s.owed_len.val ≤ 8) :
     s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
       (owedRing s').countP kind ≤ (owedRing s).countP kind := by
-  rcases (resolve_owed_na_effect Mem s now destination en s').mp run with ⟨_, rfl⟩ | ⟨_, ring, read, pass⟩
+  rcases (resolve_owed_na_effect lm.mem s now destination en s').mp run with ⟨_, rfl⟩ | ⟨_, ring, read, pass⟩
   · exact ⟨start, le_refl _, le_refl _⟩
   · obtain rfl := Library.ok_inj ((mem_owed_ref _).symm.trans read)
     rw [owed_slice_len] at pass

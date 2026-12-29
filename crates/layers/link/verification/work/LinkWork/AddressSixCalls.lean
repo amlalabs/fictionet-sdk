@@ -1,6 +1,7 @@
 import LinkWork.ReportQuery
 import LinkWork.Deadline
 import LinkWork.Loops.ShiftTable
+import LinkWork.PlacesKept
 import LinkWork.Loops.DropOwedNa
 import FictionetLayerLinkCounted.nd_needs_dad
 import LinkLayer.Lemmas.Nd.Core.DropOwed
@@ -16,22 +17,19 @@ set_option autoImplicit false
 
 namespace fictionet_layer_link.Counted
 
-noncomputable def discovery.Link.configured_due_cost : Nat :=
-  1 + (nd.Nd.owned.cost + (4 + 2 +
-    8 * (4 + 2 * nd.Nd.owned.cost + 2 * 4 + discovery.Link.ns_ready_at.cost + discovery.active_at.cost) + 2))
+variable {lm : _root_.Link.Calls.LinkMemory}
 
-theorem discovery.Link.next_due_configured_work (self : ArrayLink) :
-    Bounded (discovery.Link.next_due Mem self) discovery.Link.configured_due_cost := by
+/-- The work of finding the next deadline with `P` places in the Neighbor Cache. -/
+noncomputable def discovery.Link.configured_due_cost (P : Nat) : Nat :=
+  1 + (nd.Nd.owned.cost + (4 + 2 +
+    P * (4 + 2 * nd.Nd.owned.cost + 2 * 4 + discovery.Link.ns_ready_at.cost + discovery.active_at.cost) + 2))
+
+theorem discovery.Link.next_due_configured_work (self : lm.State) :
+    Bounded (discovery.Link.next_due lm.mem self) (discovery.Link.configured_due_cost self.nd.cache.val.length) := by
   unfold discovery.Link.configured_due_cost
-  apply discovery.Link.next_due.work (O := 4) (N := 8) (R := 2)
+  apply discovery.Link.next_due.work (O := 4) (N := self.nd.cache.val.length) (R := 2)
   · exact owned_success_len_le self.nd
-  · intro cache read
-    change Array.Insts.CoreConvertAsRefSlice.as_ref self.nd.cache = ok cache at read
-    rw [array_as_ref_eq] at read
-    have e := Library.ok_inj read
-    subst cache
-    simp only [Slice.len_val, Slice.length, Array.val_to_slice, self.nd.cache.property]
-    scalar_tac
+  · exact cache_capacity self.nd
   · intro routers read
     change Array.Insts.CoreConvertAsRefSlice.as_ref self.nd.routers = ok routers at read
     rw [array_as_ref_eq] at read
@@ -40,19 +38,19 @@ theorem discovery.Link.next_due_configured_work (self : ArrayLink) :
     simp only [Slice.len_val, Slice.length, Array.val_to_slice, self.nd.routers.property]
     scalar_tac
 
-theorem discovery.Link.withdraw_own_configured_work (self : ArrayLink) (address : U128) :
-    Bounded (discovery.Link.withdraw_own Mem self address) (1 + (8 + (12 + (1 + discovery.Link.configured_due_cost)))) := by
+theorem discovery.Link.withdraw_own_configured_work (self : lm.State) (address : U128) :
+    Bounded (discovery.Link.withdraw_own lm.mem self address) (1 + (8 + (12 + (1 + discovery.Link.configured_due_cost self.nd.cache.val.length)))) := by
   unfold discovery.Link.withdraw_own
   apply Bounded.bind_tick
   apply Bounded.bind_dep (nd.Nd.own_place_configured_work self.nd address)
   intro at_ c run
-  have native := (nd.Nd.own_place.erase Mem self.nd address at_).mpr ⟨c, run⟩
+  have native := (nd.Nd.own_place.erase lm.mem self.nd address at_).mpr ⟨c, run⟩
   have length := nd.Nd.own_place_success_len_le self.nd address at_ native
   bound_ite
   · exact Bounded.pure_le _ _
   · have shiftCost : Bounded
-        (discovery.Link.withdraw_own_loop Mem self.nd.own self.nd.own_len at_) 12 := by
-      apply (discovery.Link.withdraw_own_loop_rounds_le Mem self.nd.own self.nd.own_len at_).mono
+        (discovery.Link.withdraw_own_loop lm.mem self.nd.own self.nd.own_len at_) 12 := by
+      apply (discovery.Link.withdraw_own_loop_rounds_le lm.mem self.nd.own self.nd.own_len at_).mono
       omega
     apply Bounded.bind shiftCost
     intro own
@@ -69,52 +67,52 @@ theorem discovery.Link.withdraw_own_configured_work (self : ArrayLink) (address 
     intro due
     exact Bounded.pure _
 
-theorem discovery.Link.drop_owed_na_configured_work (self : ArrayLink) (address : U128)
+theorem discovery.Link.drop_owed_na_configured_work (self : lm.State) (address : U128)
     (N : Nat) (held : self.owed_len.val ≤ N) :
-    Bounded (discovery.Link.drop_owed_na Mem self address) (2 + N * (9 + 3 * N)) := by
+    Bounded (discovery.Link.drop_owed_na lm.mem self address) (2 + N * (9 + 3 * N)) := by
   unfold discovery.Link.drop_owed_na
   rw [show 2 + N * (9 + 3 * N) = 1 + (1 + N * (9 + 3 * N)) by omega]
   apply Bounded.bind_tick
   apply Bounded.bind_storage
   intro rows _
-  have loop := (discovery.Link.drop_owed_na_loop_rounds_le Mem self address (Slice.len rows)
+  have loop := (discovery.Link.drop_owed_na_loop_rounds_le lm.mem self address (Slice.len rows)
     0#usize held).mono (show (self.owed_len.val - (0#usize).val) * (9 + 3 * N) ≤ N * (9 + 3 * N) by
       exact Nat.mul_le_mul_right _ (by omega))
   apply Bounded.bind (K₂ := 0) loop
   intro result
   exact Bounded.pure_le _ _
 
-theorem discovery.Link.withdraw_configured_work (self : ArrayLink) (address : U128)
+theorem discovery.Link.withdraw_configured_work (self : lm.State) (address : U128)
     (N : Nat) (held : self.owed_len.val ≤ N) :
-    Bounded (discovery.Link.withdraw Mem self address)
-      (1 + ((2 + N * (9 + 3 * N)) + (1 + (8 + (12 + (1 + discovery.Link.configured_due_cost)))))) := by
+    Bounded (discovery.Link.withdraw lm.mem self address)
+      (1 + ((2 + N * (9 + 3 * N)) + (1 + (8 + (12 + (1 + discovery.Link.configured_due_cost self.nd.cache.val.length)))))) := by
   unfold discovery.Link.withdraw
   apply Bounded.bind_tick
-  apply Bounded.bind (discovery.Link.drop_owed_na_configured_work self address N held)
-  intro next
-  exact discovery.Link.withdraw_own_configured_work next address
+  apply Bounded.bind_dep (discovery.Link.drop_owed_na_configured_work self address N held)
+  intro next c run
+  exact discovery.Link.drop_owed_na_places run ▸ discovery.Link.withdraw_own_configured_work next address
 
-theorem discovery.Link.request_withdraw_configured_work (self : ArrayLink) (now : U64)
+theorem discovery.Link.request_withdraw_configured_work (self : lm.State) (now : U64)
     (address : U128) (N : Nat) (held : self.owed_len.val ≤ N) :
-    Bounded (discovery.Link.request Mem self now (.Withdraw address))
-      (1 + (1 + ((2 + N * (9 + 3 * N)) + (1 + (8 + (12 + (1 + discovery.Link.configured_due_cost))))))) := by
+    Bounded (discovery.Link.request lm.mem self now (.Withdraw address))
+      (1 + (1 + ((2 + N * (9 + 3 * N)) + (1 + (8 + (12 + (1 + discovery.Link.configured_due_cost self.nd.cache.val.length))))))) := by
   unfold discovery.Link.request
   apply Bounded.bind_tick
   exact discovery.Link.withdraw_configured_work self address N held
 
 /-- Removing a held address leaves the other configured table capacities
 unchanged and decreases the active address count. -/
-theorem discovery.Link.request_withdraw_progress (self : ArrayLink) (now : U64)
-    (at_ : Usize) (own : nd.Own) (next : ArrayLink) (cost : Nat)
+theorem discovery.Link.request_withdraw_progress (self : lm.State) (now : U64)
+    (at_ : Usize) (own : nd.Own) (next : lm.State) (cost : Nat)
     (ringStart : self.owed_start.val < 8) (ringLen : self.owed_len.val ≤ 8)
     (ownLen : self.nd.own_len.val ≤ 4) (active : at_.val < self.nd.own_len.val)
     (held : Array.index_usize self.nd.own at_ = ok own)
-    (run : (discovery.Link.request Mem self now (.Withdraw own.address)).run = ok (next, cost)) :
+    (run : (discovery.Link.request lm.mem self now (.Withdraw own.address)).run = ok (next, cost)) :
     next.owed_start.val < 8 ∧ next.owed_len.val ≤ 8 ∧
       next.nd.own_len.val ≤ 4 ∧ next.nd.own_len.val < self.nd.own_len.val := by
-  have native := (discovery.Link.request.erase Mem self now (.Withdraw own.address) next).mpr
+  have native := (discovery.Link.request.erase lm.mem self now (.Withdraw own.address) next).mpr
     ⟨cost, run⟩
-  change fictionet_layer_link.discovery.Link.withdraw Mem self own.address = ok next at native
+  change fictionet_layer_link.discovery.Link.withdraw lm.mem self own.address = ok next at native
   unfold fictionet_layer_link.discovery.Link.withdraw at native
   obtain ⟨mid, dropRun, native⟩ := Library.bind_ok_inv native
   obtain ⟨out, outRun, frame, start, len, _⟩ :=
@@ -123,7 +121,7 @@ theorem discovery.Link.request_withdraw_progress (self : ArrayLink) (now : U64)
   have e := Library.ok_inj dropRun
   subst mid
   have ndEq : out.nd = self.nd := by
-    have projected := congrArg (fun (s : ArrayLink) => s.nd) frame
+    have projected := congrArg (fun (s : lm.State) => s.nd) frame
     exact projected
   have outLen : out.nd.own_len.val ≤ 4 := by rw [ndEq]; exact ownLen
   obtain ⟨idx, place⟩ := LinkLayerNdCore.own_place_spec out.nd own.address outLen

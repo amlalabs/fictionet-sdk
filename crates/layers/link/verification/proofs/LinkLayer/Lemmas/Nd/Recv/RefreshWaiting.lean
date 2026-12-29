@@ -13,7 +13,9 @@ set_option autoImplicit false
 
 namespace LinkLayerNdRecv
 
-variable {c : Config} {s : ArrayLink} {q : State}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c : Config} {s : lm.State} {q : State}
 
 /-- Moving the timers of owed solicitations in the record leaves the native link related. -/
 theorem putOff_keeps_inv (inv : StateInv c s q) {owed : List (Ip6 × Action)}
@@ -39,10 +41,9 @@ theorem putOff_keeps_inv (inv : StateInv c s q) {owed : List (Ip6 × Action)}
   have addresses := ip6Of_inj (atRow.symm.trans named.symm)
   obtain ⟨i, hi, rowAt⟩ := List.getElem_of_mem member
   obtain ⟨j, hj, nAt⟩ := List.getElem_of_mem mem
-  have bound : s.nd.cache.val.length = 8 := s.nd.cache.property
   have sameSlot : i = j := by
     by_contra different
-    exact inv.cache_nodup i j (bound ▸ hi) (bound ▸ hj) different row n
+    exact inv.cache_nodup i j hi hj different row n
       (by rw [List.getElem?_eq_getElem hi, rowAt])
       (by rw [List.getElem?_eq_getElem hj, nAt]) valid nonzero addresses
   have sameRow : row = n := rowAt.symm.trans (by simpa only [sameSlot] using nAt)

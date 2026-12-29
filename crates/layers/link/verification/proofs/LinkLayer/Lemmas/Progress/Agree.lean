@@ -7,7 +7,7 @@ import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Own
 import LinkLayer.Record.Clause.Station
 
-/-! # Progress, recoverability, `wake`, quiescence, and `linkRank` for `Link<Arrays>`
+/-! # Progress, recoverability, `wake`, quiescence, and `linkRank` for a host's link
 
 This file: `step_agree_send6`, `step_agree`, `runs_agree`, `runs_split_append`, `step_clock_eq`, `latest_append_singleton`, and more. -/
 
@@ -18,6 +18,8 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 set_option autoImplicit false
 
 namespace LinkLayerProgress
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 theorem step_agree_send6 {c : _root_.Link.Calls.Config}
     {q₁ q₂ q₁' q₂' : _root_.Link.Calls.State}
@@ -837,7 +839,7 @@ theorem overdue_not_recoverable {c : _root_.Link.Calls.Config}
     rw [← hag.deferrals_eq]; exact hnd
   exact overdue_not_finishable hod₁ hnd₁ ext q_fin hrun_ext hown hfrom hdone
 
-theorem dropped_not_recoverable {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem dropped_not_recoverable {c : _root_.Link.Calls.Config} {s : lm.State}
     {l : List _root_.Link.Calls.Ev} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q)
     (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c) (_root_.Link.Calls.Step c) l q)

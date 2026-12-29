@@ -13,39 +13,41 @@ set_option autoImplicit false
 
 namespace LinkEffect
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The link once a full owed queue has had its due timers and pruning. -/
-def arpSettle (s : ArrayLink) : Result ArrayLink :=
+def arpSettle (s : lm.State) : Result lm.State :=
   if s.owed_len = 8#usize then do
-    let timed ← if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s
-    discovery.Link.prune_owed Mem timed s.now
+    let timed ← if s.now ≥ s.due then discovery.Link.timers lm.mem s s.now else ok s
+    discovery.Link.prune_owed lm.mem timed s.now
   else ok s
 
 /-- The link leaves `p` unread: `p` asks for a reply and the queue has no room. -/
-def ArpUnread (s : ArrayLink) (p : Slice U8) : Prop :=
-  s.owed_len = 8#usize ∧ Link.asked_by Mem s p = ok true
+def ArpUnread (s : lm.State) (p : Slice U8) : Prop :=
+  s.owed_len = 8#usize ∧ Link.asked_by lm.mem s p = ok true
 
-theorem arp_frame_eq (s : ArrayLink) (p : Slice U8) :
-    Link.arp_frame Mem s p = (do
+theorem arp_frame_eq (s : lm.State) (p : Slice U8) :
+    Link.arp_frame lm.mem s p = (do
       let settled ← arpSettle s
       if settled.owed_len = 8#usize then do
-        let asked ← Link.asked_by Mem settled p
-        if asked then ok settled else Link.arp Mem settled s.now p
-      else Link.arp Mem settled s.now p) := by
-  have capacity (state : ArrayLink) : state.owed.to_slice.len = 8#usize := by
+        let asked ← Link.asked_by lm.mem settled p
+        if asked then ok settled else Link.arp lm.mem settled s.now p
+      else Link.arp lm.mem settled s.now p) := by
+  have capacity (state : lm.State) : state.owed.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq
     simp [Slice.len, Array.val_to_slice]
-  simp only [Link.arp_frame, arpSettle, array_as_ref_eq, Std.bind_ok, capacity]
+  simp only [Link.arp_frame, arpSettle, link_places, Std.bind_ok, capacity]
 
-variable {s settled : ArrayLink} {p : Slice U8}
+variable {s settled : lm.State} {p : Slice U8}
 
 theorem arp_frame_unread (settle : arpSettle s = ok settled) (unread : ArpUnread settled p) :
-    Link.arp_frame Mem s p = ok settled := by
+    Link.arp_frame lm.mem s p = ok settled := by
   rw [arp_frame_eq, settle, Std.bind_ok, ite_eq_left unread.1, unread.2, Std.bind_ok]
   exact ite_eq_left rfl
 
 theorem arp_frame_read (settle : arpSettle s = ok settled)
-    (returns : ∃ asked, Link.asked_by Mem settled p = ok asked) (read : ¬ ArpUnread settled p) :
-    Link.arp_frame Mem s p = Link.arp Mem settled s.now p := by
+    (returns : ∃ asked, Link.asked_by lm.mem settled p = ok asked) (read : ¬ ArpUnread settled p) :
+    Link.arp_frame lm.mem s p = Link.arp lm.mem settled s.now p := by
   obtain ⟨asked, returns⟩ := returns
   rw [arp_frame_eq, settle, Std.bind_ok]
   split
@@ -55,9 +57,9 @@ theorem arp_frame_read (settle : arpSettle s = ok settled)
   · rfl
 
 /-- A run settles the queue, then leaves the packet unread or reads it. -/
-theorem arp_frame_run {s' : ArrayLink} (run : Link.arp_frame Mem s p = ok s') :
+theorem arp_frame_run {s' : lm.State} (run : Link.arp_frame lm.mem s p = ok s') :
     ∃ settled, arpSettle s = ok settled ∧
-      (s' = settled ∧ ArpUnread settled p ∨ Link.arp Mem settled s.now p = ok s') := by
+      (s' = settled ∧ ArpUnread settled p ∨ Link.arp lm.mem settled s.now p = ok s') := by
   rw [arp_frame_eq] at run
   obtain ⟨settled, settle, finish⟩ := Library.bind_ok_inv run
   refine ⟨settled, settle, ?_⟩
@@ -69,15 +71,15 @@ theorem arp_frame_run {s' : ArrayLink} (run : Link.arp_frame Mem s p = ok s') :
   · exact .inr finish
 
 /-- A frame preserves any property preserved by its timer, prune and receive steps. -/
-theorem arp_frame_preserves {P : ArrayLink → Prop} {s s' : ArrayLink} {p : Slice U8}
+theorem arp_frame_preserves {P : lm.State → Prop} {s s' : lm.State} {p : Slice U8}
     (initial : P s)
     (timers : ∀ {before after now}, P before →
-      discovery.Link.timers Mem before now = ok after → P after)
+      discovery.Link.timers lm.mem before now = ok after → P after)
     (prune : ∀ {before after now}, P before →
-      discovery.Link.prune_owed Mem before now = ok after → P after)
+      discovery.Link.prune_owed lm.mem before now = ok after → P after)
     (receive : ∀ {before after now}, P before →
-      Link.arp Mem before now p = ok after → P after)
-    (run : Link.arp_frame Mem s p = ok s') : P s' := by
+      Link.arp lm.mem before now p = ok after → P after)
+    (run : Link.arp_frame lm.mem s p = ok s') : P s' := by
   obtain ⟨settled, settle, finish⟩ := arp_frame_run run
   have ready : P settled := by
     unfold arpSettle at settle

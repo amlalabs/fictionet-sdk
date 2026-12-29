@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Discovery.Sending6
+import LinkLayer.Effect.Discovery.TimersLoop1
 import LinkLayer.Effect.Discovery.TimersWalk
 import LinkLayer.Effect.Discovery.Unsendable6
 import LinkLayer.Effect.Discovery.ExpireAnycastOwed
@@ -27,32 +28,34 @@ set_option autoImplicit false
 
 namespace LinkLayerArp
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-! ## Public ND mutators (`discovery.Link.*`) -/
 
-theorem give_up_place_step_kept {s s' : ArrayLink} {ev : nd.Neighbour6} {b : Bool}
-    (h : discovery.Link.give_up_place Mem s ev = ok (b, s')) : StepKept s s' := by
-  cases (LinkEffect.give_up_place_effect Mem s ev b s').mp h with
+theorem give_up_place_step_kept {s s' : lm.State} {ev : nd.Neighbour6} {b : Bool}
+    (h : discovery.Link.give_up_place lm.mem s ev = ok (b, s')) : StepKept s s' := by
+  cases (LinkEffect.give_up_place_effect lm.mem s ev b s').mp h with
   | resolving _ _ capacity queue => exact queue_up_step_kept queue fun _ => up_capacity_places capacity
   | idle => exact .kept rfl
 
-theorem apply6_step_kept {s s' : ArrayLink} {now : U64} {address : U128}
+theorem apply6_step_kept {s s' : lm.State} {now : U64} {address : U128}
     {after1 : Option nd.Entry} {actions : nd.Actions} {confirmed : discovery.Confirmed}
-    (h : discovery.Link.apply6 Mem s now address after1 actions confirmed = ok s') :
+    (h : discovery.Link.apply6 lm.mem s now address after1 actions confirmed = ok s') :
     StepKept s s' := by
-  have routersKept {s1 : ArrayLink}
-      (routers : LinkEffect.Apply6Routers Mem s address actions.routers s1) :
+  have routersKept {s1 : lm.State}
+      (routers : LinkEffect.Apply6Routers lm.mem s address actions.routers s1) :
       StepKept s s1 := by
     cases routers with
     | keep => exact StepKept.refl s
     | remove _ run => exact remove_router_step_kept run
-  have evictionKept {before after : ArrayLink} {fresh : Bool} {row : nd.Neighbour6}
-      (eviction : LinkEffect.Apply6Evict Mem before fresh row after) :
+  have evictionKept {before after : lm.State} {fresh : Bool} {row : nd.Neighbour6}
+      (eviction : LinkEffect.Apply6Evict lm.mem before fresh row after) :
       StepKept before after := by
     cases eviction with
     | keep => exact StepKept.refl before
     | note _ _ giveUp note =>
       exact (give_up_place_step_kept giveUp).trans (note_ns_evicted_step_kept note)
-  cases (LinkEffect.apply6_effect Mem s now address after1 actions confirmed s').mp h with
+  cases (LinkEffect.apply6_effect lm.mem s now address after1 actions confirmed s').mp h with
   | unreachable routers _ fail =>
     exact (routersKept routers).trans (fail_resolution6_step_kept fail)
   | kept settle rest =>
@@ -64,23 +67,34 @@ theorem apply6_step_kept {s s' : ArrayLink} {now : U64} {address : U128}
     | fresh _ _ _ _ place | update _ place =>
       exact (routerStep.trans (evictionKept place.evict)).trans (finish_apply6_step_kept place.finish).after
 
-theorem unsendable6_step_kept {s s' : ArrayLink} {now : U64} {place : Usize}
-    (h : discovery.Link.unsendable6 Mem s now place = ok s') : StepKept s s' := by
+theorem unsendable6_step_kept {s s' : lm.State} {now : U64} {place : Usize}
+    (h : discovery.Link.unsendable6 lm.mem s now place = ok s') : StepKept s s' := by
   obtain ⟨_, -, run⟩ := LinkEffect.unsendable6_run h
   cases run with
   | stays _ | full _ _ => exact .refl s
   | ends _ giveUp forget => exact (give_up_place_step_kept giveUp).trans (forget6_step_kept forget)
 
-theorem neighbour_timer_step_kept {s s' : ArrayLink} {now : U64} {n : nd.Neighbour6}
-    (h : discovery.Link.neighbour_timer Mem s now n = ok s') : StepKept s s' := by
+theorem neighbour_timer_step_kept {s s' : lm.State} {now : U64} {n : nd.Neighbour6}
+    (h : discovery.Link.neighbour_timer lm.mem s now n = ok s') : StepKept s s' := by
   rcases neighbour_timer_applies h with rfl | ⟨-, _, -, run⟩ | ⟨-, _, _, run⟩
   · exact .refl _
   · exact forget6_step_kept run
   · exact apply6_step_kept run
 
-theorem confirm6_step_kept {s s' : ArrayLink} {now : U64}
+theorem row_timers_step_kept {s s' : lm.State} {now : U64} {place : Usize} {row : nd.Neighbour6}
+    (h : rowTimers s now place row = ok s') : StepKept s s' := by
+  unfold rowTimers at h
+  split at h
+  · rw [Library.ok_inj h]; exact .refl _
+  · obtain ⟨_, timer, ends⟩ := bind_ok_elim h
+    refine .trans ?_ (unsendable6_step_kept ends)
+    split at timer
+    · exact neighbour_timer_step_kept timer
+    · rw [Library.ok_inj timer]; exact .refl _
+
+theorem confirm6_step_kept {s s' : lm.State} {now : U64}
     {confirm : fictionet_interface_packets.Confirm}
-    (h : discovery.Link.confirm6 Mem s now confirm = ok s') : StepKept s s' := by
+    (h : discovery.Link.confirm6 lm.mem s now confirm = ok s') : StepKept s s' := by
   unfold discovery.Link.confirm6 at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   split at h
@@ -89,13 +103,13 @@ theorem confirm6_step_kept {s s' : ArrayLink} {now : U64}
     obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
     exact apply6_step_kept h
 
-theorem sending6_step_kept {s s' : ArrayLink} {now : U64} {address destination : U128}
-    (h : discovery.Link.sending6 Mem s now address destination = ok s') :
+theorem sending6_step_kept {s s' : lm.State} {now : U64} {address destination : U128}
+    (h : discovery.Link.sending6 lm.mem s now address destination = ok s') :
     StepKept s s' := by
   obtain ⟨s1, dest, steps⟩ := sending6_steps h
   have first : StepKept s s1 := by
     cases dest with
-    | remembered run => exact .kept (by rw [set_dest_frame Mem run]; rfl)
+    | remembered run => exact .kept (by rw [set_dest_frame lm.mem run]; rfl)
     | passed => exact .refl s
   refine first.trans ?_
   cases steps with
@@ -110,8 +124,8 @@ theorem sending6_step_kept {s s' : ArrayLink} {now : U64} {address destination :
     | stale _ _ run => exact apply6_step_kept run
     | passed => exact .refl _
 
-theorem dad_timer_step_kept {s s' : ArrayLink} {now : U64} {at_ : Usize}
-    (h : discovery.Link.dad_timer Mem s now at_ = ok s') : StepKept s s' := by
+theorem dad_timer_step_kept {s s' : lm.State} {now : U64} {at_ : Usize}
+    (h : discovery.Link.dad_timer lm.mem s now at_ = ok s') : StepKept s s' := by
   obtain ⟨own, read, ran⟩ := dad_timer_run h
   cases ran with
   | waits _ _ => exact .refl s
@@ -123,7 +137,7 @@ theorem dad_timer_step_kept {s s' : ArrayLink} {now : U64} {at_ : Usize}
     change (s.nd.own.set at_ (assignedRow own)).val.map _ = _
     rw [Array.set_val_eq, List.map_set, same, List.set_getElem_self]
 
-theorem TimerStep.step_kept {now : U64} {s s' : ArrayLink} (step : TimerStep now s s') : StepKept s s' := by
+theorem TimerStep.step_kept {now : U64} {s s' : lm.State} (step : TimerStep now s s') : StepKept s s' := by
   cases step with
   | dad _ _ _ run => exact dad_timer_step_kept run
   | neighbour _ _ timer run =>
@@ -131,25 +145,25 @@ theorem TimerStep.step_kept {now : U64} {s s' : ArrayLink} (step : TimerStep now
     rcases timer with rfl | timer
     · exact .refl _
     · exact neighbour_timer_step_kept timer
-  | router _ _ _ _ drop run => exact (routers_changed_step_kept run).after (by rw [drop_router_frame Mem drop]; rfl)
+  | router _ _ _ _ drop run => exact (routers_changed_step_kept run).after (by rw [drop_router_frame lm.mem drop]; rfl)
   | due => exact .kept rfl
 
-theorem timers_step_kept {s s' : ArrayLink} {now : U64}
-    (h : discovery.Link.timers Mem s now = ok s') : StepKept s s' := by
+theorem timers_step_kept {s s' : lm.State} {now : U64}
+    (h : discovery.Link.timers lm.mem s now = ok s') : StepKept s s' := by
   have walk := timers_walk h
   clear h
   induction walk with
   | refl => exact .refl s
   | tail _ step before => exact before.trans step.step_kept
 
-theorem resolve6_now_step_kept {s s' : ArrayLink} {now : U64} {address : U128}
-    (h : discovery.Link.resolve6_now Mem s now address = ok s') : StepKept s s' := by
-  cases (LinkEffect.resolve6_now_effect Mem s now address s').mp h with
+theorem resolve6_now_step_kept {s s' : lm.State} {now : U64} {address : U128}
+    (h : discovery.Link.resolve6_now lm.mem s now address = ok s') : StepKept s s' := by
+  cases (LinkEffect.resolve6_now_effect lm.mem s now address s').mp h with
   | stays _ => exact .kept rfl
   | asks _ _ _ _ _ run => exact apply6_step_kept run
 
-theorem resolve6_step_kept {s s' : ArrayLink} {now : U64} {address : U128}
-    (h : discovery.Link.resolve6 Mem s now address = ok s') : StepKept s s' := by
+theorem resolve6_step_kept {s s' : lm.State} {now : U64} {address : U128}
+    (h : discovery.Link.resolve6 lm.mem s now address = ok s') : StepKept s s' := by
   rcases resolve6_steps h with rfl | ⟨timed, timers, look⟩
   · exact .refl _
   refine StepKept.trans ?_ (resolve6_now_step_kept look)
@@ -158,8 +172,8 @@ theorem resolve6_step_kept {s s' : ArrayLink} {now : U64} {address : U128}
   · obtain rfl := Library.ok_inj timers
     exact .refl _
 
-theorem prune_owed_step_kept {s s' : ArrayLink} {now : U64}
-    (h : discovery.Link.prune_owed Mem s now = ok s') : StepKept s s' := by
+theorem prune_owed_step_kept {s s' : lm.State} {now : U64}
+    (h : discovery.Link.prune_owed lm.mem s now = ok s') : StepKept s s' := by
   rw [LinkEffect.prune_owed_eq] at h
   obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
   have h1 : StepKept s s1 := by

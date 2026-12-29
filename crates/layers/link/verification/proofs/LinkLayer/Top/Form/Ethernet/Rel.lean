@@ -20,10 +20,12 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- Witnessed body of `LinkConfigRel` for an IPv6-capable Ethernet link at
 evolving RFC state `cs`. -/
 structure LinkConfigRelBody (c₀ : _root_.Link.Calls.Config)
-    (s : ArrayLink) (l : List LinkConfigEv) (h : LinkCrossed)
+    (s : lm.State) (l : List LinkConfigEv) (h : LinkCrossed)
     (cs : LinkConfigState) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs
   kept : Machines.Calls.Kept (linkConfigRfc c₀) linkReading l h
@@ -38,13 +40,13 @@ structure LinkConfigRelBody (c₀ : _root_.Link.Calls.Config)
 
 /-- Evolving Link relation over `linkConfigRfc c₀`, lifting `LinkLayerTop.TopRel`. -/
 def LinkConfigRel (c₀ : _root_.Link.Calls.Config)
-    (s : ArrayLink) (l : List LinkConfigEv) (h : LinkCrossed) : Prop :=
+    (s : lm.State) (l : List LinkConfigEv) (h : LinkCrossed) : Prop :=
   ∃ cs : LinkConfigState, LinkConfigRelBody c₀ s l h cs
 
 /-- Pending Link-to-IP reports in `s.owed_up` agree verbatim (in FIFO order)
 with `cs.state.nd.owedUp`. -/
 theorem LinkConfigRel.pending_reports_eq {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} {cs : LinkConfigState}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed} {cs : LinkConfigState}
     (body : LinkConfigRelBody c₀ s l h cs) :
     cs.state.nd.owedUp = (linkPendingReports s).map readOwedUp :=
   body.inv.owed_up_eq
@@ -52,7 +54,7 @@ theorem LinkConfigRel.pending_reports_eq {c₀ : _root_.Link.Calls.Config}
 /-- Zero-loss lift of any reachable static `LinkLayerTop.TopRel c₀` state into
 `LinkConfigRel c₀`. -/
 theorem LinkConfigRel.of_topRel {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List _root_.Link.Calls.Ev} {h : LinkCrossed}
+    {s : lm.State} {l : List _root_.Link.Calls.Ev} {h : LinkCrossed}
     (rel : TopRel c₀ s l h) (plain : PlainLog (l.map .normal)) :
     LinkConfigRel c₀ s (l.map LinkConfigEv.normal) h := by
   obtain ⟨q, hrun, hkept, hinv, hsol, hcf, hq, hl, hqn⟩ := rel
@@ -85,14 +87,14 @@ private theorem linkConfigKept_append_silent {c₀ : _root_.Link.Calls.Config}
 /-- Direct `Link.address4` under `LinkConfigRel`, made while the Link's own clock stands at `clock`:
 a poll with nothing due leaves it behind. The Link-to-IP history `h` is unchanged. -/
 theorem LinkConfigRel.address4_step_at {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} {clock : U64}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed} {clock : U64}
     (rel : LinkConfigRel c₀ s l h)
     (rq : fictionet_interface_packets.Address4Request) :
-    ∃ s', Link.address4 Mem { s with now := clock } rq = ok s' ∧
+    ∃ s', Link.address4 lm.mem { s with now := clock } rq = ok s' ∧
       LinkConfigRel c₀ { s' with now := s.now } (l ++ [.directAddress4 (readAddress4Request rq)]) h := by
   obtain ⟨cs, body⟩ := rel
   obtain ⟨s0, q', hrun, hstep, hinv', hframe⟩ := address4_spec_at body.inv rq
-  let s' : ArrayLink := { s0 with now := s.now }
+  let s' : lm.State := { s0 with now := s.now }
   obtain ⟨hNd, hTable, hClock⟩ := address4_step_keeps hstep
   let cs' : LinkConfigState := { cs with state := q' }
   have heff : effectiveConfig c₀ cs' = effectiveConfig c₀ cs := rfl
@@ -110,7 +112,7 @@ theorem LinkConfigRel.address4_step_at {c₀ : _root_.Link.Calls.Config}
       cap_fresh := ⟨by
         have hcap := body.cap_fresh.1
         unfold ResolutionCapacity pendingArpCount pendingNdCount at hcap ⊢
-        rwa [hOwedUpLenEq, hNbEq, hNdEq], by
+        rwa [hOwedUpLenEq, hNbEq, hNdEq, show s'.owed_up = s.owed_up from congrArg (·.owed_up) hframe], by
         simpa [cs', heff, hTable, hClock] using body.cap_fresh.2⟩
       quiet := by
         intro hsome hnm
@@ -128,13 +130,13 @@ theorem LinkConfigRel.address4_step_at {c₀ : _root_.Link.Calls.Config}
 
 /-- The same at the Link's own clock. -/
 theorem LinkConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : LinkConfigRel c₀ s l h) (rq : fictionet_interface_packets.Address4Request) :
-    ∃ s', Link.address4 Mem s rq = ok s' ∧
+    ∃ s', Link.address4 lm.mem s rq = ok s' ∧
       LinkConfigRel c₀ s' (l ++ [.directAddress4 (readAddress4Request rq)]) h := by
   obtain ⟨s', hrun, after⟩ := rel.address4_step_at (clock := s.now) rq
-  have hrun : Link.address4 Mem s rq = ok s' := hrun
-  have whole : ({ s' with now := s.now } : ArrayLink) = s' := by rw [← (LinkEffect.address4_keeps_parts Mem hrun).now]
+  have hrun : Link.address4 lm.mem s rq = ok s' := hrun
+  have whole : ({ s' with now := s.now } : lm.State) = s' := by rw [← (LinkEffect.address4_keeps_parts lm.mem hrun).now]
   exact ⟨s', hrun, whole ▸ after⟩
 
 /-- Direct `Link.set_ipv4_broadcasts` under `LinkConfigRel` (any ARP table), made
@@ -142,9 +144,9 @@ while the Link's own clock may still be at an earlier `clock`: a poll with nothi
 leaves it there. The step sets the station's broadcasts
 and leaves the Link-to-IP history `h`. -/
 theorem LinkConfigRel.set_ipv4_broadcasts_step_at {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} {clock : U64}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed} {clock : U64}
     (rel : LinkConfigRel c₀ s l h) (early : clock.val ≤ s.now.val) (bs : Slice U32) :
-    ∃ s', Link.set_ipv4_broadcasts Mem { s with now := clock } bs = ok s' ∧
+    ∃ s', Link.set_ipv4_broadcasts lm.mem { s with now := clock } bs = ok s' ∧
       LinkConfigRel c₀ { s' with now := s.now }
         (l ++ [.directSetIpv4Broadcasts ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h := by
   obtain ⟨cs, body⟩ := rel
@@ -153,7 +155,7 @@ theorem LinkConfigRel.set_ipv4_broadcasts_step_at {c₀ : _root_.Link.Calls.Conf
   obtain ⟨hKeeps, _, _⟩ := link_set_ipv4_broadcasts_keeps_parts hrun
   obtain ⟨hInv', hCap'⟩ := stateInv_set_ipv4_broadcasts_at body.inv early hrun
   refine ⟨s0, hrun, ?_⟩
-  let s' : ArrayLink := { s0 with now := s.now }
+  let s' : lm.State := { s0 with now := s.now }
   have hnow : s'.now = s.now := rfl
   let cs' : LinkConfigState :=
     { cs with broadcasts := newBs, state := filterBroadcastArp (withBroadcasts c₀ newBs) cs.state }
@@ -189,14 +191,14 @@ theorem LinkConfigRel.set_ipv4_broadcasts_step_at {c₀ : _root_.Link.Calls.Conf
 
 /-- The same at the Link's own clock. -/
 theorem LinkConfigRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : LinkConfigRel c₀ s l h) (bs : Slice U32) :
-    ∃ s', Link.set_ipv4_broadcasts Mem s bs = ok s' ∧
+    ∃ s', Link.set_ipv4_broadcasts lm.mem s bs = ok s' ∧
       LinkConfigRel c₀ s'
         (l ++ [.directSetIpv4Broadcasts ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h := by
   obtain ⟨s', hrun, after⟩ := rel.set_ipv4_broadcasts_step_at (clock := s.now) (Nat.le_refl _) bs
-  have hrun : Link.set_ipv4_broadcasts Mem s bs = ok s' := hrun
-  have whole : ({ s' with now := s.now } : ArrayLink) = s' := by
+  have hrun : Link.set_ipv4_broadcasts lm.mem s bs = ok s' := hrun
+  have whole : ({ s' with now := s.now } : lm.State) = s' := by
     rw [← (link_set_ipv4_broadcasts_keeps_parts hrun).2.1]
   exact ⟨s', hrun, whole ▸ after⟩
 
@@ -205,9 +207,9 @@ under `LinkConfigRel`, preceded by `startEvents` putting off any waiting
 solicitations at `s.now`, preserving FIFO report order and leaving Link-to-IP
 history `h` unchanged. -/
 theorem LinkConfigRel.request6_step {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : LinkConfigRel c₀ s l h) (rq : fictionet_interface_packets.AddressRequest) :
-    ∃ s' own' reports cs, discovery.Link.request Mem s s.now rq = ok s' ∧
+    ∃ s' own' reports cs, discovery.Link.request lm.mem s s.now rq = ok s' ∧
       LinkConfigRelBody c₀ s l h cs ∧
       LinkConfigRel c₀ s'
         (l ++ (LinkLayerProgress.startEvents cs.state.nd s.now.val).map LinkConfigEv.normal ++
@@ -225,7 +227,7 @@ theorem LinkConfigRel.request6_step {c₀ : _root_.Link.Calls.Config}
   have hinv1 : StateInv c s q1 := by
     have moved := (LinkLayerNdRecv.putOff_keeps_inv (body.inv.tick s.now (le_refl _)) held).with_missedDeadline missed
       fun old => seen.mpr (.inl old)
-    have s_eq : ({ s with now := s.now } : ArrayLink) = s := by cases s; rfl
+    have s_eq : ({ s with now := s.now } : lm.State) = s := by cases s; rfl
     exact s_eq ▸ moved
   have hsil1 : ∀ e ∈ es1, LinkSilentStamped c s.now.val e := fun e member => by
     rcases LinkLayerProgress.mem_startEvents member with rfl | ⟨a, act, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
@@ -327,7 +329,7 @@ theorem LinkConfigRel.request6_step {c₀ : _root_.Link.Calls.Config}
 fresh and discharging `Quiet`, `NsLate`, and `QuietNext` without needing a
 static run from `State.initial`. -/
 theorem LinkConfigRelBody.normal_extend {c₀ : _root_.Link.Calls.Config}
-    {s s' : ArrayLink} {l : List LinkConfigEv} {es : List _root_.Link.Calls.Ev}
+    {s s' : lm.State} {l : List LinkConfigEv} {es : List _root_.Link.Calls.Ev}
     {h xs : LinkCrossed} {cs : LinkConfigState} {q' : _root_.Link.Calls.State}
     (body : LinkConfigRelBody c₀ s l h cs)
     (hes : Machines.Rfc.Runs (fun x => x = cs.state)

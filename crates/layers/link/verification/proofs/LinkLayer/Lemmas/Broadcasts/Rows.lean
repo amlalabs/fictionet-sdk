@@ -9,9 +9,11 @@ set_option autoImplicit false
 
 namespace LinkLayerBroadcasts
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 open scoped Classical in
 /-- What the loop leaves of `row` at place `j`, from place `at_` on. -/
-noncomputable def left (cur : ArrayLink) (at_ : Nat) (j : Nat) (row : Neighbour) : Neighbour :=
+noncomputable def left (cur : lm.State) (at_ : Nat) (j : Nat) (row : Neighbour) : Neighbour :=
   if at_ ≤ j ∧ j < cur.neighbours_used.val then visited cur row else row
 
 private theorem step_val {at_ next used : Usize} (inside : at_ < used) (add : at_ + 1#usize = ok next) :
@@ -21,7 +23,7 @@ private theorem step_val {at_ next used : Usize} (inside : at_ < used) (add : at
   scalar_tac
 
 /-- The loop leaves the list as it is, and each row as `left` says. -/
-theorem loop_rows {cur final : ArrayLink} {at_ : Usize} (run : SetIpv4BroadcastsLoopRun Mem cur at_ final) :
+theorem loop_rows {cur final : lm.State} {at_ : Usize} (run : SetIpv4BroadcastsLoopRun lm.mem cur at_ final) :
     final.ipv4_broadcasts = cur.ipv4_broadcasts ∧ final.broadcasts_len = cur.broadcasts_len ∧
     ∀ (j : Nat) (row : Neighbour), cur.neighbours.val[j]? = some row →
       final.neighbours.val[j]? = some (left cur at_.val j row) := by
@@ -47,5 +49,14 @@ theorem loop_rows {cur final : ArrayLink} {at_ : Usize} (run : SetIpv4Broadcasts
     · rw [rows j row (by rw [wrote, List.getElem?_set_ne same]; exact here)]
       have from_ : next.val ≤ j ↔ at_.val ≤ j := by omega
       exact congrArg some (if_congr (and_congr from_ Iff.rfl) rfl rfl)
+
+/-- The visits leave the number of rows. -/
+theorem loop_places {cur final : lm.State} {at_ : Usize} (run : SetIpv4BroadcastsLoopRun lm.mem cur at_ final) :
+    final.neighbours.val.length = cur.neighbours.val.length := by
+  have visits := visits_of_run run
+  clear run
+  induction visits with
+  | done => rfl
+  | step _ _ _ wrote _ ih => exact ih.trans ((congrArg List.length wrote).trans List.length_set)
 
 end LinkLayerBroadcasts

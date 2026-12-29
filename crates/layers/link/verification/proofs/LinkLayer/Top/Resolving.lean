@@ -11,10 +11,12 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- Querying an in-progress IPv6 resolution leaves the link unchanged. -/
-theorem resolving_v6_same {s s' : ArrayLink} {request : fictionet_interface_packets.Frame U32}
+theorem resolving_v6_same {s s' : lm.State} {request : fictionet_interface_packets.Frame U32}
     {answer : Option U128}
-    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem s request =
+    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 lm.mem s request =
       ok (answer, s')) :
     s' = s := by
   obtain ⟨_, read, _⟩ := LinkEffect.resolving_v6_read s request

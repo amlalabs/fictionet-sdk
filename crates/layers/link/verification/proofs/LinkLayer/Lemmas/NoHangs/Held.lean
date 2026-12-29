@@ -16,9 +16,11 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The layer below answered "later" at the clock a call at `now` moves the
 link to. -/
-def heldAt (now : U64) (s : ArrayLink) : Bool :=
+def heldAt (now : U64) (s : lm.State) : Bool :=
   LinkEffect.deferredAt s.deferred (LinkEffect.advancedNow s.now now)
 
 /-- The clock a call moves the link to stays there for a second call at the
@@ -30,13 +32,13 @@ theorem advancedNow_twice (t now : U64) :
   omega
 
 /-- A `prepare` that offers a frame finds no deferral mark at the call's clock. -/
-theorem prepare_some_unheld {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem prepare_some_unheld {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} {now : U64}
     {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
-    (inv : StateInv c s q) (h : linkLayer.prepare s now = ok (some hd, s')) :
+    (inv : StateInv c s q) (h : lm.layer.prepare s now = ok (some hd, s')) :
     heldAt now s = false := by
-  have run := (LinkEffect.prepare_effect Mem s now (some hd) s').mp h
-  have read : ∀ {s1 s2 s3 : ArrayLink}, LinkEffect.PrepareSettle Mem s now s1 s2 s3 →
+  have run := (LinkEffect.prepare_effect lm.mem s now (some hd) s').mp h
+  have read : ∀ {s1 s2 s3 : lm.State}, LinkEffect.PrepareSettle lm.mem s now s1 s2 s3 →
       LinkEffect.deferredAt s3.deferred s3.now = false → heldAt now s = false := by
     intro s1 s2 s3 settle hdef
     have k := LinkLayerDeferred.settle_keeps inv settle
@@ -53,11 +55,11 @@ theorem prepare_some_unheld {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   | idle settle hdef => exact read settle hdef
 
 /-- `deferred` leaves the deferral mark at the call's clock. -/
-theorem deferred_held {s s' : ArrayLink} {now : U64}
-    (h : linkLayer.deferred s now = ok s') : heldAt now s' = true := by
-  have e := LinkEffect.deferred_eq Mem s now
-  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred Mem s now = _ at e
-  have h' : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred Mem s now = ok s' := h
+theorem deferred_held {s s' : lm.State} {now : U64}
+    (h : lm.layer.deferred s now = ok s') : heldAt now s' = true := by
+  have e := LinkEffect.deferred_eq lm.mem s now
+  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred lm.mem s now = _ at e
+  have h' : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred lm.mem s now = ok s' := h
   rw [h', ok.injEq] at e
   subst e
   unfold heldAt LinkEffect.markDeferred LinkEffect.advancedLink

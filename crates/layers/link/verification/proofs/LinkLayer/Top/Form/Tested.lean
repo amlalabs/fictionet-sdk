@@ -2,7 +2,7 @@ import LinkLayer.Inv.State.Quiet
 import LinkLayer.Lemmas.Nd.Core.Results
 import LinkLayer.Lemmas.Nd.Core.Sending6
 import LinkLayer.Lemmas.Progress.MissedFrom
-import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Deps.Clock
 import LinkLayer.Top.Form.Missed
 
 /-! # The deadline of an address being tested
@@ -20,6 +20,8 @@ open LinkLayerState LinkLayerNdCore LinkDriven
 set_option autoImplicit false
 
 namespace LinkLayerForm
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 variable {c₀ : _root_.Link.Calls.Config} {l : List LinkConfigEv} {cs : LinkConfigState}
 
@@ -44,11 +46,11 @@ theorem linkConfig_none_missed (runs : Machines.Rfc.Runs (fun x => x = linkConfi
     | directLearn4 _ _ _ => rw [step.2] at start ⊢; exact ih start
 
 /-- Link holds an address it is testing. -/
-def TestsAddress (s : ArrayLink) : Prop :=
+def TestsAddress (s : lm.State) : Prop :=
   ∃ i, i < s.nd.own_len.val ∧ ∃ row, s.nd.own.val[i]? = some row ∧ row.state = .Tentative
 
 /-- Past `t` the address is overdue, and no refusal by the device moves that. -/
-theorem tested_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem tested_overdue {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (tested : TestsAddress s) :
     ∃ t, s.now.val < t ∧ q.nd.Overdue c t ∧ ∀ x, t ≤ x → q.nd.deferrals x = none := by
   obtain ⟨i, held, row, read, tentative⟩ := tested
@@ -76,7 +78,7 @@ theorem tested_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     cases some_
   · exact .inr ⟨by omega, by change last + _ < _; omega⟩
 
-private theorem install_tested {c : _root_.Link.Calls.Config} {s : ArrayLink} {q q' : _root_.Link.Calls.State} {t : Nat}
+private theorem install_tested {c : _root_.Link.Calls.Config} {s : lm.State} {q q' : _root_.Link.Calls.State} {t : Nat}
     {a : _root_.Link.Nd.Ip6} {own' : List _root_.Link.Nd.Host.OwnAddress} {reports : List StackBoundary.AddressReport}
     (inv : StateInv c s q) (empty : s.nd.own_len = 0#usize) (some_ : _root_.Link.Nd.isUnspecified a = false)
     (away : _root_.Link.Nd.isLoopback a = false) (one : _root_.Link.Nd.isMulticast a = false)
@@ -105,10 +107,10 @@ private theorem install_tested {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
     · exact absurd ⟨a, rfl, some_, away, one⟩ bad
 
 /-- A link that holds no address and is asked for a valid one tests it. -/
-theorem request_tests {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q : _root_.Link.Calls.State}
+theorem request_tests {c : _root_.Link.Calls.Config} {s s' : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (empty : s.nd.own_len = 0#usize) {address : U128} (some_ : address ≠ 0#u128)
     (away : address ≠ 1#u128) (one : address.val / 2 ^ 120 ≠ 0xff)
-    (run : discovery.Link.request Mem s s.now (.Install address false none none) = ok s') : TestsAddress s' := by
+    (run : discovery.Link.request lm.mem s s.now (.Install address false none none) = ok s') : TestsAddress s' := by
   obtain ⟨_, own', reports, q', post⟩ := request_spec_with_capacity inv (.Install address false none none)
   cases Library.ok_inj (run.symm.trans post.run)
   have step := post.step
@@ -128,15 +130,15 @@ theorem request_tests {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q : _ro
   | Duplicate => rw [state] at made; cases made
 
 /-- In an empty table the search for a row ends at its end. -/
-theorem own_place_empty {n : ArrayNd} (empty : n.own_len = 0#usize) {address : U128} {place : Usize}
-    (run : nd.Nd.own_place Mem n address = ok place) : place = n.own_len := by
+theorem own_place_empty {n : lm.NdState} (empty : n.own_len = 0#usize) {address : U128} {place : Usize}
+    (run : nd.Nd.own_place lm.mem n address = ok place) : place = n.own_len := by
   have count : n.own_len.val = 0 := by rw [empty]; rfl
   obtain ⟨_, post⟩ := own_place_spec n address (by omega)
   cases Library.ok_inj (run.symm.trans post.run)
   exact UScalar.eq_of_val_eq (by have := post.le; omega)
 
 /-- At time 0 the advertisements Link still holds are all those it owes. -/
-theorem owed_na_live {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem owed_na_live {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (zero : s.now.val = 0) (clean : q.nd.missedDeadline = false) :
     ∃ live, q.nd.owedNa.Perm live ∧ List.Forall₂ (NdNaRel c q s.address)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live := by

@@ -18,7 +18,7 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Effect.Constants
 
-/-! # Neighbor Discovery core proofs for `Link<Arrays>`
+/-! # Neighbor Discovery core proofs for a host's link
 
 This file: `expire_anycast_owed_loop_spec`, `expire_anycast_owed_spec`, `expire_anycast_owed_eq_of_len_eq`. -/
 
@@ -30,6 +30,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqSolicit_linkLayer
@@ -40,7 +42,7 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 /-- Every anycast reply in the owed ring is still within its reply window. -/
-def AnycastOwedFresh (s : ArrayLink) : Prop :=
+def AnycastOwedFresh (s : lm.State) : Prop :=
   ∀ out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8),
     ∀ t : U64, out.anycast_at = .At t → s.now.val < t.val + 1001
 
@@ -50,13 +52,13 @@ emitting silent `.expireUnresolvedAnycastNa` when unresolved or moving ready one
 (which is impossible when `¬ Late c q.nd s.now.val`), leaving all other fields of `s` unchanged
 and leaving no expired anycast NA in `s'.owed`. -/
 theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
-    ∀ (m : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State}, StateInv c s q →
+    ∀ (m : Nat) {s : lm.State} {q : _root_.Link.Calls.State}, StateInv c s q →
       ∀ (k : Usize), k.val ≤ s.owed_len.val → s.owed_len.val - k.val ≤ m →
       (∀ out ∈ owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take k.val),
         ∀ t0 : U64, out.anycast_at = .At t0 →
           s.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s s.now = true) →
       ∃ s' es q',
-        LinkEffect.SweepOwed Mem (LinkEffect.anycastOver Mem s.now) 8#usize s k s' ∧
+        LinkEffect.SweepOwed lm.mem (LinkEffect.anycastOver lm.mem s.now) 8#usize s k s' ∧
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
         (∀ e ∈ es, QuietAt c s.now.val e) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
@@ -115,7 +117,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
         refine ⟨s', es, q', ?_, hruns, hsil, hs'_eq, hs'_len, hkept, hpost_exp, hclean, hinv'⟩
         exact .keep at_ (by rw [hitem_c]; rfl) hk1 hloop
       | Nd out =>
-        obtain ⟨expired, hexp_exec, hexp_iff⟩ := LinkEffect.anycastOver_spec Mem s.now s out
+        obtain ⟨expired, hexp_exec, hexp_iff⟩ := LinkEffect.anycastOver_spec lm.mem s.now s out
         by_cases hexp_t : expired = true
         · obtain ⟨t_a, hat_eq, ht_le, hdb⟩ := hexp_iff.mp hexp_t
           obtain ⟨popped, s1, pop_owed_post⟩ :=
@@ -338,8 +340,8 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
       exact ⟨s, [], q, .past hge, .nil rfl, by simp, rfl, le_refl _, fun _ => rfl, htake ▸ hpre, fun h1 h2 => ⟨h1, h2⟩, inv⟩
 
 /-- What `expire_anycast_owed_spec` gives about `s'`, `es`, `q'`. -/
-structure ExpireAnycastOwedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.expire_anycast_owed Mem s s.now = ok s'
+structure ExpireAnycastOwedSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.expire_anycast_owed lm.mem s s.now = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, QuietAt c s.now.val e)
   frame : s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len }
@@ -358,7 +360,7 @@ structure ExpireAnycastOwedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLin
 /-- Full spec for `discovery.Link.expire_anycast_owed`: pops expired anycast NAs from `s.owed`,
 preserving `StateInv`, every non-`owed` field of `s`, and `CleanAt` (when `missedDeadline = false`
 and `¬ Late c q.nd s.now.val`), and leaving no expired anycast NA in `s'.owed`. -/
-theorem expire_anycast_owed_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem expire_anycast_owed_spec {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
     ∃ s' es q', ExpireAnycastOwedSpecPost c s q s' es q' := by
   have hlen8 : s.owed.to_slice.len = 8#usize := by
@@ -373,12 +375,12 @@ theorem expire_anycast_owed_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       let ⟨hnm', hno'⟩ := hclean hnm hno
       ⟨hnm', hno', clean_owedNa_of_not_overdue hinv' hnm' fun over => hno' (.of_overdue (hs'_now ▸ over))⟩,
     hinv'⟩
-  exact (LinkEffect.expire_anycast_owed_effect Mem _ _ _).mpr ⟨_, mem_owed_ref _, by rw [hlen8]; exact hloop⟩
+  exact (LinkEffect.expire_anycast_owed_effect lm.mem _ _ _).mpr ⟨_, mem_owed_ref _, by rw [hlen8]; exact hloop⟩
 
 /-- If `expire_anycast_owed` preserves `owed_len`, no entry was popped, so the state is unchanged. -/
-theorem expire_anycast_owed_eq_of_len_eq {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem expire_anycast_owed_eq_of_len_eq {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (hexp : discovery.Link.expire_anycast_owed Mem s s.now = ok s')
+    (hexp : discovery.Link.expire_anycast_owed lm.mem s s.now = ok s')
     (hlen : s'.owed_len = s.owed_len) : s' = s := by
   obtain ⟨out, _, _, post⟩ := expire_anycast_owed_spec inv
   obtain rfl := Result.ok_injective (post.run.symm.trans hexp)

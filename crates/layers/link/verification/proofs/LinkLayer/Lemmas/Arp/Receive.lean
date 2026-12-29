@@ -35,12 +35,14 @@ set_option autoImplicit false
 
 namespace LinkLayerArp
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer
 attribute [local instance] LinkLayerArp.instDecidableEqWant_linkLayer
 
 /-- What `arp_spec` gives about `s'`, `es`, `q'`. -/
-structure ArpSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (b : _root_.Link.Bytes) (p : Slice U8) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : fictionet_layer_link.Link.arp Mem s s.now p = ok s'
+structure ArpSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (b : _root_.Link.Bytes) (p : Slice U8) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : fictionet_layer_link.Link.arp lm.mem s s.now p = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   below_out : (es.flatMap (_root_.Link.Calls.rfc c).below) = [.frame b]
   above_out : (es.flatMap (_root_.Link.Calls.rfc c).above) = []
@@ -51,7 +53,7 @@ structure ArpSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_
   requests_recorded : ArpRequestsRecorded s q → ArpRequestsRecorded s' q'
   keeps : ∀ e ∈ es, KeepsPlaces e := by simp [KeepsPlaces]
 
-theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem arp_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame) (p : Slice U8)
     (hrec : _root_.Link.Eth.Receives b (.ok f))
     (hrecog : c.station.recog.Recognizes f.dst) (htag : f.NoVlan)
@@ -67,7 +69,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
     have hstep : _root_.Link.Calls.Step c q (.station (.arpBad b f .truncated)) q := by
       refine LinkStep.station_iff.mpr ⟨q.arp, q.nd.missedDeadline, { station := ⟨hrec, hrecog, ?_, rfl⟩, missed := rfl, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv.bareIp_false }⟩
       rw [hof, hbad]
-    exact ⟨s, [.station (.arpBad b f .truncated)], q, { run := (LinkEffect.arp_effect Mem s s.now p _).mpr (.undecoded hdec), runs := show Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ([] ++ [_]) q from .snoc (.nil rfl) hstep, below_out := rfl, above_out := rfl, up_out := rfl, down_out := rfl, time_ok := fun ev hev => by simp at hev; subst hev; exact Or.inl rfl, inv := inv, requests_recorded := id }⟩
+    exact ⟨s, [.station (.arpBad b f .truncated)], q, { run := (LinkEffect.arp_effect lm.mem s s.now p _).mpr (.undecoded hdec), runs := show Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ([] ++ [_]) q from .snoc (.nil rfl) hstep, below_out := rfl, above_out := rfl, up_out := rfl, down_out := rfl, time_ok := fun ev hev => by simp at hev; subst hev; exact Or.inl rfl, inv := inv, requests_recorded := id }⟩
   | Ok decoded =>
     obtain ⟨hok, hwf, hsha_len, hspa_len, hsh_b, hsh_l, hsp_b, hsp_l, htp_b, htp_l⟩ :=
       arp_decode_spans p decoded hdec
@@ -87,7 +89,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
         fictionet_pz.byteorder.U16.get x = ok (core.num.U16.from_be_bytes x) := fun x => rfl
     let chk : _root_.Link.Arp.OptionalChecks := ⟨true, true, true⟩
     -- Helper when RFC 826 ignores the packet (returns `(tbl, none)`, the timed table unchanged)
-    have hignore : fictionet_layer_link.Link.arp Mem s s.now p = ok s →
+    have hignore : fictionet_layer_link.Link.arp lm.mem s s.now p = ok s →
         _root_.Link.Arp.receive (q.station c).st chk q.arp.tbl pkt = (q.arp.tbl, none) →
         (_root_.Link.Arp.receiveWithLock _root_.Link.Station.lockMs s.now.val (q.station c).st chk
           q.arp.table pkt).1 = q.arp.table →
@@ -163,7 +165,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 obtain ⟨a, -, heq⟩ := hmem
                 have hlen4 : pair.2.length = 4 := by rw [← heq]; exact bytes4_length a
                 simp [chk, hlen4, h4]
-      exact ⟨s, hignore ((LinkEffect.arp_effect Mem s s.now p _).mpr (.refused hdec (hu16_get _) (hu16_get _) hbad_hdr)) (hrec_eq q.arp.tbl) (congrArg Prod.fst (receiveWithLock_of_ignores hrec_eq))⟩
+      exact ⟨s, hignore ((LinkEffect.arp_effect lm.mem s s.now p _).mpr (.refused hdec (hu16_get _) (hu16_get _) hbad_hdr)) (hrec_eq q.arp.tbl) (congrArg Prod.fst (receiveWithLock_of_ignores hrec_eq))⟩
     · have hgood : pkt.hrd = 1 ∧ pkt.pro = 0x0800 ∧ decoded.header.hardware_len = 6#u8 ∧ decoded.header.protocol_len = 4#u8 := by
         simp only [Bool.or_eq_true, bne_iff_ne, not_or, not_not] at hbad_hdr
         refine ⟨?_, ?_, hbad_hdr.1.2, hbad_hdr.2⟩
@@ -176,7 +178,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
           intro tbl; unfold _root_.Link.Arp.receive
           have hsha6 : pkt.sha.length = 6 := by rw [hsha_len, hgood_hln]; rfl
           simp [_root_.Link.Calls.State.station, haddrs_nil, inv.station_hrd, hgood_hrd, chk, inv.station_hw, s.address.property, hsha6]
-        exact ⟨s, hignore ((LinkEffect.arp_effect Mem s s.now p _).mpr (.unaddressed hdec (hu16_get _) (hu16_get _) (Bool.eq_false_iff.mpr hbad_hdr) h0)) (hrec_eq q.arp.tbl) (congrArg Prod.fst (receiveWithLock_of_ignores hrec_eq))⟩
+        exact ⟨s, hignore ((LinkEffect.arp_effect lm.mem s s.now p _).mpr (.unaddressed hdec (hu16_get _) (hu16_get _) (Bool.eq_false_iff.mpr hbad_hdr) h0)) (hrec_eq q.arp.tbl) (congrArg Prod.fst (receiveWithLock_of_ignores hrec_eq))⟩
       · have hpos : s.addresses_len.val > 0 := by
           have : s.addresses_len.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq e)
           omega
@@ -214,7 +216,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
           have filtered : station.discardsSenderHw pkt :=
             ⟨by rw [hgood_hrd]; rfl, by rw [hw_eq, hsha_eq, ← senderUnusable_eq]; exact unusable⟩
           exact ⟨s, [discard], q, {
-            run := (LinkEffect.arp_effect Mem s s.now p _).mpr (.badSender header unusable)
+            run := (LinkEffect.arp_effect lm.mem s s.now p _).mpr (.badSender header unusable)
             runs := .snoc (log := []) (.nil rfl) (discardStep (Or.inr filtered))
             below_out := rfl, above_out := rfl, up_out := rfl, down_out := rfl
             time_ok := fun e member => by
@@ -231,7 +233,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
           exact Bool.false_ne_true bad
         by_cases senderGroup : station.ipv4ArpGroup (bytes4 sender) = true
         · exact ⟨s, [discard], q, {
-            run := (LinkEffect.arp_effect Mem s s.now p _).mpr (.groupSender header usable hsp htp (senderRead.trans (congrArg ok senderGroup)))
+            run := (LinkEffect.arp_effect lm.mem s s.now p _).mpr (.groupSender header usable hsp htp (senderRead.trans (congrArg ok senderGroup)))
             runs := .snoc (log := []) (.nil rfl) (discardStep (Or.inl ⟨hgood_pro, Or.inl (by rw [hspa_eq]; exact senderGroup)⟩))
             below_out := rfl, above_out := rfl, up_out := rfl, down_out := rfl
             time_ok := fun e member => by
@@ -242,7 +244,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
         have senderOrdinary0 : station.ipv4ArpGroup (bytes4 sender) = false := Bool.eq_false_iff.mpr senderGroup
         by_cases targetGroup : station.ipv4ArpGroup (bytes4 target) = true
         · exact ⟨s, [discard], q, {
-            run := (LinkEffect.arp_effect Mem s s.now p _).mpr (.groupTarget header usable hsp htp (senderRead.trans (congrArg ok senderOrdinary0)) (targetRead.trans (congrArg ok targetGroup)))
+            run := (LinkEffect.arp_effect lm.mem s s.now p _).mpr (.groupTarget header usable hsp htp (senderRead.trans (congrArg ok senderOrdinary0)) (targetRead.trans (congrArg ok targetGroup)))
             runs := .snoc (log := []) (.nil rfl) (discardStep (Or.inl ⟨hgood_pro, Or.inr (by rw [htpa_eq]; exact targetGroup)⟩))
             below_out := rfl, above_out := rfl, up_out := rfl, down_out := rfl
             time_ok := fun e member => by
@@ -250,11 +252,11 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
               subst member
               exact Or.inl rfl
             inv := inv, requests_recorded := id }⟩
-        have targetOrdinary : fictionet_layer_link.Link.arp_group4 Mem s target = ok false :=
+        have targetOrdinary : fictionet_layer_link.Link.arp_group4 lm.mem s target = ok false :=
           targetRead.trans (congrArg ok (Bool.eq_false_iff.mpr targetGroup))
         have senderOrdinary : station.ipv4ArpGroup (bytes4 sender) = false :=
           Bool.eq_false_iff.mpr senderGroup
-        have ordinary : fictionet_layer_link.Link.arp_group4 Mem s sender = ok false :=
+        have ordinary : fictionet_layer_link.Link.arp_group4 lm.mem s sender = ok false :=
           senderRead.trans (congrArg ok senderOrdinary)
         -- Flush expired entries first so `q1` has only live ARP entries, and
         -- drop the sender's pair when the cache does not hold the sender
@@ -335,7 +337,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
         have hs1_owed : s1.owed = s.owed ∧ s1.owed_start = s.owed_start ∧ s1.owed_len = s.owed_len :=
           ⟨by rw [hs1_f], by rw [hs1_f], by rw [hs1_f]⟩
         -- The state after `learn(..., Insert.No)`
-        let s2 : ArrayLink := s1
+        let s2 : lm.State := s1
         have hs2_nb : s2.neighbours = s1.neighbours := rfl
         have requests2 (before : ArpRequestsRecorded s q) : ArpRequestsRecorded s2 q1 := by
           have kept := requests1 before
@@ -358,7 +360,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
         have hs2_addrs : s2.addresses = s.addresses ∧ s2.addresses_len = s.addresses_len := hs1_addrs
         have hs2_owed : s2.owed = s.owed ∧ s2.owed_start = s.owed_start ∧ s2.owed_len = s.owed_len := hs1_owed
         -- Check `s2.ours target`
-        have hours_eq : fictionet_layer_link.Link.ours Mem s1 target =
+        have hours_eq : fictionet_layer_link.Link.ours lm.mem s1 target =
             ok (decide (target ∈ s.addresses.val.take s.addresses_len.val)) := by
           rw [ours_spec s1 target (by rw [hs1_addrs.2]; exact inv1.addrs4_len), hs1_addrs.1, hs1_addrs.2]
         -- The merge of `tbl1` over the timed table
@@ -434,7 +436,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
         -- Now branch on whether `target` is one of our IPv4 addresses
         by_cases ht_ours : target ∈ s.addresses.val.take s.addresses_len.val
         · -- We ARE the target!
-          have oursYes : fictionet_layer_link.Link.ours Mem s1 target = ok true := hours_eq.trans (by simp [ht_ours])
+          have oursYes : fictionet_layer_link.Link.ours lm.mem s1 target = ok true := hours_eq.trans (by simp [ht_ours])
           have hcont : (0x0800, bytes4 target) ∈ (q1.station c).st.addrs := by
             simpa [_root_.Link.Calls.State.station] using (ours_iff_mem_addrs4 inv1 target).mpr ht_ours
           let tbl2 := if mergeSpec then tbl1 else tbl1 ++ [⟨0x0800, bytes4 sender, pkt.sha⟩]
@@ -450,7 +452,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
             failed4 := failedAfter table2 }
           -- Step 3: `if merged then ok s2 else learn(s2, sender, sender_link, now, Insert.Peer)`
           have hs3_step : ∃ s3,
-              LinkEffect.ArpAdd Mem s2 s.now sender sender_link (LinkEffect.arpAnnounced sender target) merged s3 ∧
+              LinkEffect.ArpAdd lm.mem s2 s.now sender sender_link (LinkEffect.arpAnnounced sender target) merged s3 ∧
               s3.owed = s.owed ∧ s3.owed_start = s.owed_start ∧ s3.owed_len = s.owed_len ∧
               StateInv c s3 q2_tbl ∧ (ArpRequestsRecorded s q → ArpRequestsRecorded s3 q1) := by
             cases hm_b : merged with
@@ -478,13 +480,13 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
               have hnot_held2 : ∀ m ∈ s2.neighbours.val, m.address = sender → ¬ (m.kept = .Resolved ∧ s2.now.val < m.until.val) := by
                 rw [hs2_nb, hs1_eq, hs2_now]; exact hnot_held
               have hs2_now' : s.now = s2.now := hs2_now.symm
-              have ordinary2 : fictionet_layer_link.Link.arp_group4 Mem s2 sender = ok false :=
+              have ordinary2 : fictionet_layer_link.Link.arp_group4 lm.mem s2 sender = ok false :=
                 (arp_group4_matches_station s2 station hinv_s2.station_broadcasts sender).trans
                   (congrArg ok senderOrdinary)
               obtain ⟨s3, hlearn2, hs3_f, added, requests3⟩ :=
                 insert_keeps_stateInv hinv_s2 sender sender_link (insert := .Peer) nofun
                   (LinkEffect.arpAnnounced sender target) ordinary2 hnot_held2 (unpaired1 hm_b)
-              have hadd : LinkEffect.ArpAdd Mem s2 s.now sender sender_link (LinkEffect.arpAnnounced sender target) false s3 :=
+              have hadd : LinkEffect.ArpAdd lm.mem s2 s.now sender sender_link (LinkEffect.arpAnnounced sender target) false s3 :=
                 .added (by rw [hs2_now']; exact hlearn2)
               obtain ⟨owed3, owedStart3, owedLen3⟩ : s3.owed = s.owed ∧ s3.owed_start = s.owed_start ∧ s3.owed_len = s.owed_len := by
                 rw [hs3_f]; exact hs2_owed
@@ -513,7 +515,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
           · have hpkt_op1 : pkt.op = 1 := by simp [pkt, hop1]
             let arpOut : ArpOut := { operation := 2#u16, target_link := sender_link, target := sender, sender := target }
             have howed_lt : s.owed_len.val < 8 := by
-              have own : fictionet_layer_link.Link.ours Mem s target = ok true := by
+              have own : fictionet_layer_link.Link.ours lm.mem s target = ok true := by
                 rw [ours_spec s target inv.addrs4_len]
                 exact congrArg ok (decide_eq_true ht_ours)
               have room : s.owed_len ≠ 8#usize := fun full =>
@@ -580,7 +582,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
               (ev := .station (.arp b f s.now.val chk pkt)) (now := s.now.val) (b := b)
               hsil1
               hsil2 rfl rfl rfl rfl rfl
-            exact ⟨s4, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, qfin, { run := (LinkEffect.arp_effect Mem s s.now p _).mpr (.toUs header usable hsp htp ordinary targetOrdinary hlearn1 oursYes hs3_run (.request ((hu16_get _).trans (congrArg ok hop1)) howe)), runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, keeps := sides.keeps, inv := hinv4, requests_recorded := fun before => (requests3 before).same (by rw [hs4_f]) }⟩
+            exact ⟨s4, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, qfin, { run := (LinkEffect.arp_effect lm.mem s s.now p _).mpr (.toUs header usable hsp htp ordinary targetOrdinary hlearn1 oursYes hs3_run (.request ((hu16_get _).trans (congrArg ok hop1)) howe)), runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, keeps := sides.keeps, inv := hinv4, requests_recorded := fun before => (requests3 before).same (by rw [hs4_f]) }⟩
           · have hpkt_op_ne : pkt.op ≠ 1 := fun e => hop1 (UScalar.eq_of_val_eq e)
             have hrecv_eq : _root_.Link.Arp.receive (q1.station c).st chk q1.arp.tbl pkt = (tbl2, none) := by
               rw [hrecv_unfold]; simp [hcont, hpkt_op_ne, tbl2, mergeSpec, tbl1]
@@ -598,9 +600,9 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
               (ev := .station (.arp b f s.now.val chk pkt)) (now := s.now.val) (b := b)
               hsil1
               hsil2 rfl rfl rfl rfl rfl
-            exact ⟨s3, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, _, { run := (LinkEffect.arp_effect Mem s s.now p _).mpr (.toUs header usable hsp htp ordinary targetOrdinary hlearn1 oursYes hs3_run (.other (hu16_get _) hop1)), runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, keeps := sides.keeps, inv := hinv3.with_missedDeadline m (fun h => hm.mpr (Or.inl h)), requests_recorded := requests3 }⟩
+            exact ⟨s3, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, _, { run := (LinkEffect.arp_effect lm.mem s s.now p _).mpr (.toUs header usable hsp htp ordinary targetOrdinary hlearn1 oursYes hs3_run (.other (hu16_get _) hop1)), runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, keeps := sides.keeps, inv := hinv3.with_missedDeadline m (fun h => hm.mpr (Or.inl h)), requests_recorded := requests3 }⟩
         · -- We are NOT the target
-          have oursNo : fictionet_layer_link.Link.ours Mem s1 target = ok false := hours_eq.trans (by simp [ht_ours])
+          have oursNo : fictionet_layer_link.Link.ours lm.mem s1 target = ok false := hours_eq.trans (by simp [ht_ours])
           have hnot_cont : (0x0800, bytes4 target) ∉ (q1.station c).st.addrs := by
             intro h
             exact ht_ours ((ours_iff_mem_addrs4 inv1 target).mp (by simpa [_root_.Link.Calls.State.station] using h))
@@ -623,6 +625,6 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
             (ev := .station (.arp b f s.now.val chk pkt)) (now := s.now.val) (b := b)
             hsil1
             hsil2 rfl rfl rfl rfl rfl
-          exact ⟨s2, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, _, { run := (LinkEffect.arp_effect Mem s s.now p _).mpr (.elsewhere header usable hsp htp ordinary targetOrdinary hlearn1 oursNo), runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, keeps := sides.keeps, inv := received, requests_recorded := requests2 }⟩
+          exact ⟨s2, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, _, { run := (LinkEffect.arp_effect lm.mem s s.now p _).mpr (.elsewhere header usable hsp htp ordinary targetOrdinary hlearn1 oursNo), runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, keeps := sides.keeps, inv := received, requests_recorded := requests2 }⟩
 
 end LinkLayerArp

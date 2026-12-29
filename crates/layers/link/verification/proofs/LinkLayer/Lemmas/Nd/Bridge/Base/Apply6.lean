@@ -28,6 +28,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdBridge
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerNdBridge.instDecidableEqSolicit_linkLayer
 attribute [local instance] LinkLayerNdBridge.instDecidableEqRouters_linkLayer
 attribute [local instance] LinkLayerNdBridge.instDecidableEqQueued_linkLayer
@@ -47,7 +49,7 @@ private theorem isUnspecified_eq_true_iff (a : _root_.Link.Nd.Ip6) :
   simp [_root_.Link.Nd.unspecified, h0]
 
 /-- Any `NdNaRel`-related queued Neighbor Advertisement passes `ndwire.writable`. -/
-theorem owe_nd_na_writable_bridge {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem owe_nd_na_writable_bridge {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (out : ndwire.NdOut) (sol : _root_.Link.Calls.Solicited)
     (hrel : NdNaRel c q s.address out sol) :
@@ -163,7 +165,7 @@ theorem owe_nd_na_writable_bridge {c : _root_.Link.Calls.Config} {s : ArrayLink}
 /-- Helper: `apply6` preserves `TimersQuiescent` when `actions = nd.NO_ACTIONS` and every
 new reachability state is `.Stale` or matches the previous reachability state. -/
 private theorem apply6_preserves_quiescent {c : _root_.Link.Calls.Config}
-    {s s' : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    {s s' : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (addr : U128) (after : Option nd.Entry)
     (hs'_eq : s' = { s with
       nd := { s.nd with
@@ -172,7 +174,7 @@ private theorem apply6_preserves_quiescent {c : _root_.Link.Calls.Config}
       owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len,
       owed_up := s'.owed_up, owed_up_len := s'.owed_up_len, due := s'.due })
     (hpost : Apply6Post s addr after nd.NO_ACTIONS s')
-    (hq : TimersQuiescent s)
+    (places : s'.owed_up.val.length = s.owed_up.val.length) (hq : TimersQuiescent s)
     (hafter : ∀ en, after = some en → en.reach = .Stale ∨
       ∃ en0, (s.nd.cache.val.find? (fun nb => nb.address != 0#u128 && decide (ip6Of nb.address = ip6Of addr))).bind
         (fun nb => if nb.failed then none else some nb.entry) = some en0 ∧
@@ -207,8 +209,8 @@ private theorem apply6_preserves_quiescent {c : _root_.Link.Calls.Config}
               simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hp'
               obtain ⟨j, hj, hget'⟩ := List.getElem_of_mem hmem'
               obtain ⟨i, hi, hget⟩ := List.getElem_of_mem hnb_mem
-              have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
-              have hi8 : i < 8 := by rw [cache_len_8] at hi; exact hi
+              have hj8 : j < s.nd.cache.val.length := hj
+              have hi8 : i < s.nd.cache.val.length := hi
               have haddr_eq : nb'.address = nb.address := (ip6Of_inj hp'.2).trans hnb_addr.symm
               have hji : j = i := by
                 by_contra hne
@@ -237,7 +239,7 @@ private theorem apply6_preserves_quiescent {c : _root_.Link.Calls.Config}
 addresses (via `LinkLayerNdCore.apply6_spec`) and `after = none` with zero/multicast address
 (direct cache-miss execution). -/
 theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
-    {s : ArrayLink} {q : _root_.Link.Calls.State}
+    {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q)
     (hmiss : Late c q.nd s.now.val → q.nd.missedDeadline = true)
     (addr : U128) (after : Option nd.Entry) (actions : nd.Actions) (confirmed : discovery.Confirmed)
@@ -258,7 +260,7 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
           ((q.nd.setObservedEntry s.now.val (ip6Of addr) (after.map readEntry) confBool).act
             (ip6Of addr) (LinkLayerNdRecv.readActions actions)) }
     ∃ s' es q',
-      discovery.Link.apply6 Mem s s.now addr after actions confirmed = ok s' ∧
+      discovery.Link.apply6 lm.mem s s.now addr after actions confirmed = ok s' ∧
       s' = { s with
         nd := { s.nd with
           cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
@@ -301,7 +303,7 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
       (let n1 := (q.nd.setEntry s.now.val (ip6Of addr) (after.map readEntry)
           (LinkLayerNdCore.readConfirmed confirmed && (after.map readEntry).any (·.reach == .reachable))).act
           (ip6Of addr) (LinkLayerNdCore.readActions actions)
-          (if actions.queued = .Unreachable then some 32 else none)
+          (if actions.queued = .Unreachable then some s.owed_up.val.length else none)
        let hop := ip6Of addr
        ({ q with nd := { n1 with
             failedUntil := if true then
@@ -334,8 +336,8 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
     have hfull_or_refused : ∀ en, after = some en →
         (∀ nb ∈ s.nd.cache.val, nb.address ≠ addr) →
         (en.reach = .Stale ∨ en.reach = .Reachable) ∨
-        ((∃ v, nd.Nd.victim Mem s.nd (apply6ClaimVal s addr actions.solicit) = ok v ∧ v.val < 8) ∧
-          s.owed_up_len.val < 32) := by
+        ((∃ v, nd.Nd.victim lm.mem s.nd (apply6ClaimVal s addr actions.solicit) = ok v ∧ v.val < s.nd.cache.val.length) ∧
+          s.owed_up_len.val < s.owed_up.val.length) := by
       intro en ha habs
       left
       cases hrc : en.reach with
@@ -388,11 +390,11 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
         rw [ha, Option.some.injEq] at ha'; subst ha'
         have hf : s'.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = ip6Of addr)) = some nb' := by
           obtain ⟨i, hi, hget⟩ := List.getElem_of_mem hnb'_mem
-          have hi8 : i < 8 := by rw [cache_len_8] at hi; exact hi
+          have hi8 : i < s'.nd.cache.val.length := hi
           rw [List.find?_eq_some_iff_getElem]
           refine ⟨by simp [hnb'_a, haddr_nz], i, hi, hget, ?_⟩
           intro j hj
-          have hj8 : j < 8 := by omega
+          have hj8 : j < s'.nd.cache.val.length := by omega
           rw [Bool.not_eq_true']
           by_contra h
           simp only [Bool.not_eq_false, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at h
@@ -405,7 +407,8 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
       subst hno
       have hnm := hpost.routers_kept (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])
       exact ⟨hnm.routers, hnm.dests, hnm.generation, hpost.owed_len_le,
-        fun hq_s ha_r => apply6_preserves_quiescent inv addr after hs'_eq hpost hq_s ha_r⟩
+        fun hq_s ha_r => apply6_preserves_quiescent inv addr after hs'_eq hpost
+          (tablePlaces_eq.mp (LinkLayerArp.apply6_step_kept happ).places).2.2 hq_s ha_r⟩
     · intro e he
       refine (hsil e he).2.imp_left fun room => ?_
       obtain ⟨cl, a, other, named, taken⟩ := room.evicts hsol_none
@@ -417,7 +420,7 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
       | none => rfl
       | some en => exact absurd (hafter_nz (by simp [ha])) hgood
     subst hafter_none
-    -- Check `q.nd.cache (ip6Of addr) = none` and `nd.Nd.place s.nd addr = ok 8#usize`
+    -- Check `q.nd.cache (ip6Of addr) = none` and `nd.Nd.place s.nd addr = ok s.nd.cache.to_slice.len`
     have hno_cache : ∀ nb ∈ s.nd.cache.val, nb.address ≠ 0#u128 → nb.address ≠ addr := by
       intro nb hnb hnbz hna
       rcases not_and_or.mp hgood with h0 | hm_a
@@ -430,7 +433,7 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
         simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq, not_and]
         intro hnbz heq; exact hno_cache nb hnb hnbz (ip6Of_inj heq)
       rw [inv.cache_eq, hf]; rfl
-    have hplace8 : ∀ n : ArrayNd, n.cache = s.nd.cache → nd.Nd.place Mem n addr = ok 8#usize := by
+    have hplace8 : ∀ n : lm.NdState, n.cache = s.nd.cache → nd.Nd.place lm.mem n addr = ok s.nd.cache.to_slice.len := by
       intro n hnc
       obtain ⟨p, place_post⟩ := place_spec n addr
       have hp := place_post.run
@@ -438,14 +441,13 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
       have hpz := place_post.zero_full
       have hplt := place_post.found
       by_cases h0 : addr = 0#u128
-      · have hp8 : p = 8#usize := UScalar.eq_of_val_eq (hpz h0)
+      · have hp8 : p = s.nd.cache.to_slice.len := UScalar.eq_of_val_eq (by rw [hpz h0, hnc, cache_slice_len])
         rwa [hp8] at hp
-      · by_cases hlt : p.val < 8
-        · obtain ⟨hnz, nb, hnb_get, hnb_a⟩ := hplt hlt
+      · by_cases hlt : p.val < s.nd.cache.val.length
+        · obtain ⟨hnz, nb, hnb_get, hnb_a⟩ := hplt (hnc ▸ hlt)
           rw [hnc] at hnb_get
           exact absurd hnb_a (hno_cache nb (List.mem_of_getElem? hnb_get) (hnb_a ▸ hnz))
-        · have h8v : (8#usize).val = 8 := rfl
-          have hp8 : p = 8#usize := UScalar.eq_of_val_eq (by have : p.val ≤ 8 := hple; omega)
+        · have hp8 : p = s.nd.cache.to_slice.len := UScalar.eq_of_val_eq (by rw [hnc] at hple; rw [cache_slice_len]; omega)
           rwa [hp8] at hp
     have hnot_in_owedNs : ∀ act, (ip6Of addr, act) ∉ q.nd.owedNs := by
       intro act hm_ns
@@ -458,9 +460,9 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
         obtain ⟨_, _, ha_eq, _⟩ := hfp
         exact hno_cache nb hnb hnz (ip6Of_inj ha_eq)
     -- Step 1: `actions.routers`
-    have hstep1 : ∃ s1 : ArrayLink,
+    have hstep1 : ∃ s1 : lm.State,
         (do let b ← match actions.routers with | .Keep => ok false | .Remove => ok true
-            if b then discovery.Link.remove_router Mem s addr else ok s) = ok s1 ∧
+            if b then discovery.Link.remove_router lm.mem s addr else ok s) = ok s1 ∧
         s1 = { s with nd := { s.nd with routers := s1.nd.routers, dests := s1.nd.dests, generation := s1.nd.generation } } ∧
         (actions.routers = .Keep → s1 = s) ∧
         StateInv c s1 { q with nd :=
@@ -473,7 +475,7 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
       | Keep => exact ⟨s, by simp, rfl, fun _ => rfl, by simpa using inv⟩
       | Remove => rw [hrr] at hkeep; cases hkeep
     obtain ⟨s1, hs1_exec, hs1_eq, hs1_keep, hinv1⟩ := hstep1
-    -- Step 2: `actions.queued ≠ .Unreachable` (`hnu`), so `actions.queued` is `.Keep` or `.Send` and `apply6` is a no-op on the cache (`place = 8`)!
+    -- Step 2: `actions.queued ≠ .Unreachable` (`hnu`), so `actions.queued` is `.Keep` or `.Send` and `apply6` is a no-op on the cache (no place holds the address)!
     let q1 : _root_.Link.Calls.State := { q with nd :=
       if actions.routers = .Remove then
         { q.nd with
@@ -514,10 +516,11 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
       rw [Option.map_none, hset_id, hsol_nil, hrm_iff, hunr_f]
       simp [hkeep]
     have hinv_app : StateInv c s1 q_app := hqa_eq ▸ hinv1
-    have hpl8 : nd.Nd.place Mem s1.nd addr = ok 8#usize := hplace8 s1.nd hs1_cache
-    have happ_ok : discovery.Link.apply6 Mem s s.now addr none actions confirmed = ok s1 := by
+    have hpl8 : nd.Nd.place lm.mem s1.nd addr = ok s1.nd.cache.to_slice.len := by
+      rw [hplace8 s1.nd hs1_cache, hs1_cache]
+    have happ_ok : discovery.Link.apply6 lm.mem s s.now addr none actions confirmed = ok s1 := by
       unfold discovery.Link.apply6
-      have hlt_f : ¬ (8#usize < 8#usize) := by decide
+      have hlt_f : ¬ s1.nd.cache.to_slice.len < s1.nd.cache.to_slice.len := lt_irrefl _
       cases hrr : actions.routers <;> simp only [hrr, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at hs1_exec ⊢
       · rw [ok.injEq] at hs1_exec; subst hs1_exec
         cases hqq : actions.queued with
@@ -569,7 +572,7 @@ private theorem toldOf_setObserved_act (cap : Option Nat) (n : _root_.Link.Calls
 by `apply6_ndRecv_keep`; a removed router by `remove_router` first
 (`remove_router_stateInv`), whose default router the event names. -/
 theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
-    {s : ArrayLink} {q : _root_.Link.Calls.State}
+    {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q)
     (hmiss : Late c q.nd s.now.val → q.nd.missedDeadline = true)
     (addr : U128) (after : Option nd.Entry) (actions : nd.Actions) (confirmed : discovery.Confirmed) :
@@ -590,7 +593,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
         (ip6Of addr) (LinkLayerNdRecv.readActions actions)
     ∃ d s' es q',
       ((LinkLayerNdRecv.readActions actions).contains .removeRouter = true → n1.DefaultRouter d) ∧
-      discovery.Link.apply6 Mem s s.now addr after actions confirmed = ok s' ∧
+      discovery.Link.apply6 lm.mem s s.now addr after actions confirmed = ok s' ∧
       s' = { s with
         nd := { s.nd with
           cache := s'.nd.cache
@@ -641,7 +644,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
     obtain ⟨haddr, nb0, hnb0, hnb0a⟩ := hrm hkr
     have head := inv.owed_up_start_lt
     have length := inv.owed_up_len_le
-    have limit : s.upward_notices.val ≤ 32 := Nat.le_trans inv.upward_notices_le (by decide)
+    have limit : s.upward_notices.val ≤ s.owed_up.val.length := inv.notice_places.room.notices
     obtain ⟨s1, post⟩ := remove_router_spec s addr head length limit inv.router_next.2
     obtain ⟨d, hd, inv1⟩ := remove_router_stateInv inv haddr post
     let q1 : _root_.Link.Calls.State := { q with nd := toldOf c.maxOwedUp (routerRemoved q.nd (ip6Of addr)) d }
@@ -664,7 +667,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
       confirmed rfl hafter_nz hafter_lb hnu hsol_none
       (by rw [hs1_cache]; exact hact_ex)
       (fun en hen hnone => absurd hnb0a (by rw [← hs1_cache] at hnb0; exact hnone nb0 hnb0))
-    have hrun : discovery.Link.apply6 Mem s s.now addr after actions confirmed = ok s' := by
+    have hrun : discovery.Link.apply6 lm.mem s s.now addr after actions confirmed = ok s' := by
       rw [apply6_remove_eq s s.now addr after actions confirmed hkr, post.run, Std.bind_ok, ← hs1_now]
       exact h1
     have hrm_true : (LinkLayerNdRecv.readActions actions).contains .removeRouter = true := by

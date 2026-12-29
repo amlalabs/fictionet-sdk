@@ -14,7 +14,9 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} {t : Nat}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c₀ : _root_.Link.Calls.Config} {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed} {t : Nat}
 
 /-- An entry that is owed a multicast solicitation began less than RetransTimer ago, and so did the last one to its neighbor go
 out, or more than eight others lost their entries that were solicited since. -/

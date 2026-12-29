@@ -25,6 +25,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdRecv
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- An entry a solicitation teaches is STALE, or keeps its state. -/
 theorem nsLearn_reach {source : Ip6} {slla : Option Mac} {old : Option Entry} :
     ∀ en, nsLearn source slla old = some en →
@@ -44,7 +46,7 @@ theorem redirectLearn_reach {target destination : Ip6} {tlla : Option Mac} {old 
   cases old <;> cases tlla <;> grind [redirectLearn]
 
 /-- Each owed solicitation is for an entry whose state asks for it. -/
-theorem owedNsReachCompat_of_inv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem owedNsReachCompat_of_inv {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) : OwedNsReachCompat q.nd := by
   intro a act hm
   have hm' := inv.owedNs_perm.mem_iff.mp hm
@@ -515,7 +517,7 @@ theorem runs_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
     exact step_recv_clean_preserves hstep (hclean _ (List.mem_append_right _ (List.mem_singleton_self _))) h1 h2 h3 h4
 
 theorem no_expired_of_clean_noExpiredAnycast {c : _root_.Link.Calls.Config}
-    {s : ArrayLink} {q : _root_.Link.Calls.State}
+    {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (hnoexp : NoExpiredAnycast s)
     (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd s.now.val) :
     NaFresh q.nd s.now.val := by
@@ -563,7 +565,7 @@ theorem no_expired_of_clean_noExpiredAnycast {c : _root_.Link.Calls.Config}
       obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (hrel_d hdb)
       exact ⟨b, hb, by unfold _root_.Link.Nd.Host.maxAnycastDelayTime; omega, trivial⟩
 
-theorem active_existing_of_find {s : ArrayLink} {addr : U128} {after : Option nd.Entry}
+theorem active_existing_of_find {s : lm.State} {addr : U128} {after : Option nd.Entry}
     (hres : ∀ en, after = some en → en.reach = .Stale ∨ en.reach = .Reachable ∨
       ∃ en0, (s.nd.cache.val.find? (fun nb => nb.address != 0#u128 && decide (ip6Of nb.address = ip6Of addr))).bind
         (fun nb => if nb.failed then none else some nb.entry) = some en0 ∧ en0.reach = en.reach) :

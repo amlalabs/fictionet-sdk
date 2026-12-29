@@ -12,12 +12,6 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-/-- The station's address after the events `l`. -/
-def linkAddress (c₀ : _root_.Link.Calls.Config) (l : List LinkConfigEv) : LinkStationAddress :=
-  l.foldl (fun now ev => match ev with
-    | .directSetAddress address => address
-    | _ => now) (.ofConfig c₀)
-
 /-- The address in the rule's state is the one its history gives. -/
 theorem linkConfigRuns_address {c₀ : _root_.Link.Calls.Config} {l : List LinkConfigEv} {cs : LinkConfigState}
     (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs) :

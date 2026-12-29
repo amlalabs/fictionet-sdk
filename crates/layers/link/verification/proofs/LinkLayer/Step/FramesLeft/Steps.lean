@@ -17,7 +17,9 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {t now : U64} {s s' : ArrayLink}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {t now : U64} {s s' : lm.State}
 
 private theorem spacedAt_early {apart : Nat} {v w : When} (le : whenRank v ≤ whenRank w)
     (spaced : spacedAt t apart w = true) : spacedAt t apart v = true := by
@@ -25,13 +27,13 @@ private theorem spacedAt_early {apart : Nat} {v w : When} (le : whenRank v ≤ w
   omega
 
 private theorem give_up_place_frames {row : nd.Neighbour6} {told : Bool}
-    (run : discovery.Link.give_up_place Mem s row = ok (told, s')) : FramesLe t s s' := by
-  cases (give_up_place_effect Mem s row told s').mp run with
-  | resolving _ _ _ queue => exact frames_kept (queue_up_keeps_parts Mem queue)
+    (run : discovery.Link.give_up_place lm.mem s row = ok (told, s')) : FramesLe t s s' := by
+  cases (give_up_place_effect lm.mem s row told s').mp run with
+  | resolving _ _ _ queue => exact frames_kept (queue_up_keeps_parts lm.mem queue)
   | idle => exact .refl t s
 
 /-- A row that loses its neighbor. -/
-private theorem forget6_frames {place : Usize} (run : discovery.Link.forget6 Mem s place = ok s') : FramesLe t s s' := by
+private theorem forget6_frames {place : Usize} (run : discovery.Link.forget6 lm.mem s place = ok s') : FramesLe t s s' := by
   obtain ⟨row, read, -, keeps⟩ := forget6_fields run
   obtain ⟨cache, emptied, same⟩ := forget6_spec s place read
   obtain rfl := Library.ok_inj (same.symm.trans run)
@@ -42,8 +44,8 @@ private theorem forget6_frames {place : Usize} (run : discovery.Link.forget6 Mem
   exact asksLeft_lost spacedAt_early read (by simp [nd.NO_NEIGHBOUR6])
 
 /-- A row written where the neighbors without one are those of `s`, or one more. -/
-private theorem finish_apply6_frames {row : ArrayLink} {place : Usize} {p : nd.Neighbour6}
-    (run : discovery.Link.finish_apply6 Mem row now place p = ok s') (state : Keeps [.ndNsUnheld] s row)
+private theorem finish_apply6_frames {row : lm.State} {place : Usize} {p : nd.Neighbour6}
+    (run : discovery.Link.finish_apply6 lm.mem row now place p = ok s') (state : Keeps [.ndNsUnheld] s row)
     (asks : asksLeft (spacedAt t s.nd.retrans_ms.val) (s.nd.cache.val.set place.val p) row.nd.ns_unheld ≤ solicitsLeft t s) :
     FramesLe t s s' := by
   have written := finish_apply6_cache_update run
@@ -53,16 +55,16 @@ private theorem finish_apply6_frames {row : ArrayLink} {place : Usize} {p : nd.N
   exact asks
 
 private theorem fail_resolution6_frames {address : U128}
-    (run : discovery.Link.fail_resolution6 Mem s now address = ok s') : FramesLe t s s' := by
+    (run : discovery.Link.fail_resolution6 lm.mem s now address = ok s') : FramesLe t s s' := by
   rcases fail_resolution6_run run with rfl | ⟨place, s1, s2, mid, -, queue, drop, keeps, marked, pass⟩
   · exact .refl t _
-  obtain ⟨_, -, sweep⟩ := (drop_owed_na_to_effect Mem _ _ _).mp drop
-  have before : FramesLe t s s2 := (frames_kept (queue_up_keeps_parts Mem queue)).trans
+  obtain ⟨_, -, sweep⟩ := (drop_owed_na_to_effect lm.mem _ _ _).mp drop
+  have before : FramesLe t s s2 := (frames_kept (queue_up_keeps_parts lm.mem queue)).trans
     (frames_owed (sweep_keeps_parts sweep) (sweep_no_more sweep))
   refine (before.trans (frames_cache keeps (congrArg (·.val) keeps.owed_len).le ?_)).trans
-    (frames_kept (pass_router_keeps_parts Mem pass))
+    (frames_kept (pass_router_keeps_parts lm.mem pass))
   unfold solicitsLeft
-  rw [keeps.nd_retrans_ms, keeps.nd_ns_unheld, (sweep_keeps_parts sweep).nd, (queue_up_keeps_parts Mem queue).nd]
+  rw [keeps.nd_retrans_ms, keeps.nd_ns_unheld, (sweep_keeps_parts sweep).nd, (queue_up_keeps_parts lm.mem queue).nd]
   rcases marked with ⟨-, same⟩ | ⟨row, deadline, read, write⟩
   · rw [same]
   · rw [write]
@@ -70,12 +72,12 @@ private theorem fail_resolution6_frames {address : U128}
 
 /-- `apply6` drops a row, writes the one of its neighbor, or gives the neighbor a free one or that of another. -/
 theorem apply6_frames {address : U128} {after : Option nd.Entry} {actions : nd.Actions} {confirmed : discovery.Confirmed}
-    (run : discovery.Link.apply6 Mem s now address after actions confirmed = ok s') : FramesLe t s s' := by
-  have routed {s1 : ArrayLink} (routers : Apply6Routers Mem s address actions.routers s1) : FramesLe t s s1 := by
+    (run : discovery.Link.apply6 lm.mem s now address after actions confirmed = ok s') : FramesLe t s s' := by
+  have routed {s1 : lm.State} (routers : Apply6Routers lm.mem s address actions.routers s1) : FramesLe t s s1 := by
     cases routers with
     | keep => exact .refl t s
-    | remove _ run => exact frames_kept (remove_router_keeps_parts Mem run)
-  cases (apply6_effect Mem s now address after actions confirmed s').mp run with
+    | remove _ run => exact frames_kept (remove_router_keeps_parts lm.mem run)
+  cases (apply6_effect lm.mem s now address after actions confirmed s').mp run with
   | unreachable routers _ fail => exact (routed routers).trans (fail_resolution6_frames fail)
   | @kept s1 place _ settle rest =>
     refine (routed settle.routers).trans ?_
@@ -89,9 +91,9 @@ theorem apply6_frames {address : U128} {after : Option nd.Entry} {actions : nd.A
     | @fresh _ _ taken _ before _ _ _ _ _ _ _ missing _ _ _ placed =>
       have rowless : address ≠ 0#u128 → ∀ n ∈ s1.nd.cache.val, n.address ≠ address := fun used n member => by
         obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
-        exact spec.no_dup used j (by simpa [missing, LinkLayerNdCore.cache_len_8] using inside) _ (List.getElem?_eq_getElem inside)
-      obtain rfl := Library.ok_inj placed.slice
-      have read := (slice_index_ok_bounds s1.nd.cache taken before placed.row).2
+        exact spec.no_dup used j (by simpa [missing] using inside) _ (List.getElem?_eq_getElem inside)
+      obtain rfl := Library.ok_inj ((mem_cache_ref _).symm.trans placed.slice)
+      have read := (cache_index_bounds s1.nd.cache taken before placed.row).2
       have spacing := placed.spacing
       rw [ite_eq_left rfl, unheld_asked_eq, ok.injEq] at spacing
       cases placed.evict with
@@ -113,11 +115,11 @@ theorem apply6_frames {address : U128} {after : Option nd.Entry} {actions : nd.A
         · exact rowless used n old
         · exact zero ▸ used.symm
     | @update _ _ before _ _ _ _ _ _ _ found placed =>
-      obtain rfl := Library.ok_inj placed.slice
-      have read := (slice_index_ok_bounds s1.nd.cache place before placed.row).2
+      obtain rfl := Library.ok_inj ((mem_cache_ref _).symm.trans placed.slice)
+      have read := (cache_index_bounds s1.nd.cache place before placed.row).2
       have spacing := placed.spacing
       rw [ite_eq_right Bool.false_ne_true, ok.injEq] at spacing
-      obtain ⟨_, _, read', own⟩ := spec.found (lt_of_le_of_ne spec.idx_le fun eight => found (UScalar.eq_of_val_eq eight))
+      obtain ⟨_, _, read', own⟩ := spec.found (lt_of_le_of_ne spec.idx_le fun isEnd => found (UScalar.eq_of_val_eq (by rw [cache_slice_len]; exact isEnd)))
       obtain rfl := Option.some.inj (read.symm.trans read')
       cases placed.evict with
       | note fresh => cases fresh
@@ -126,32 +128,32 @@ theorem apply6_frames {address : U128} {after : Option nd.Entry} {actions : nd.A
         exact asksLeft_same read own.symm (by rw [← spacing]; exact id)
 
 private theorem neighbour_timer_frames {row : nd.Neighbour6}
-    (run : discovery.Link.neighbour_timer Mem s now row = ok s') : FramesLe t s s' := by
+    (run : discovery.Link.neighbour_timer lm.mem s now row = ok s') : FramesLe t s s' := by
   rcases neighbour_timer_applies run with rfl | ⟨-, _, -, run⟩ | ⟨-, _, _, run⟩
   · exact .refl t _
   · exact forget6_frames run
   · exact apply6_frames run
 
-private theorem unsendable6_frames {place : Usize} (run : discovery.Link.unsendable6 Mem s now place = ok s') :
+private theorem unsendable6_frames {place : Usize} (run : discovery.Link.unsendable6 lm.mem s now place = ok s') :
     FramesLe t s s' := by
   obtain ⟨_, -, run⟩ := unsendable6_run run
   cases run with
   | stays | full => exact .refl t s
   | ends _ giveUp forget => exact (give_up_place_frames giveUp).trans (forget6_frames forget)
 
-private theorem dad_timer_frames {at_ : Usize} (run : discovery.Link.dad_timer Mem s now at_ = ok s') : FramesLe t s s' := by
+private theorem dad_timer_frames {at_ : Usize} (run : discovery.Link.dad_timer lm.mem s now at_ = ok s') : FramesLe t s s' := by
   obtain ⟨own, read, run⟩ := dad_timer_run run
   cases run with
   | waits => exact .refl t s
   | ends _ owe =>
     refine .trans (frames_tests (b := assignOwn s at_ own) (by unfold assignOwn; frame_same) ?_)
-      (frames_kept (queue_up_keeps_parts Mem ((owe_up_run Mem).mp owe)))
+      (frames_kept (queue_up_keeps_parts lm.mem ((owe_up_run lm.mem).mp owe)))
     unfold testsLeft assignOwn
     dsimp only
     rw [Array.set_val_eq]
     exact countP_take_set_le read (by simp [dadMayAsk, assignedRow])
 
-private theorem timers_frames (run : discovery.Link.timers Mem s now = ok s') : FramesLe t s s' := by
+private theorem timers_frames (run : discovery.Link.timers lm.mem s now = ok s') : FramesLe t s s' := by
   have walk := timers_walk run
   clear run
   induction walk with
@@ -166,29 +168,29 @@ private theorem timers_frames (run : discovery.Link.timers Mem s now = ok s') : 
       · exact .refl t _
       · exact neighbour_timer_frames timer
     | router _ _ _ _ drop run =>
-      exact .trans (frames_kept (changed := [.ndRouters, .ndDests]) (by rw [drop_router_frame Mem drop]; frame_same))
-        (frames_kept (routers_changed_keeps_parts Mem run))
+      exact .trans (frames_kept (changed := [.ndRouters, .ndDests]) (by rw [drop_router_frame lm.mem drop]; frame_same))
+        (frames_kept (routers_changed_keeps_parts lm.mem run))
     | due => exact frames_kept (changed := [.due]) (by frame_same)
 
-private theorem timed_frames {timed : ArrayLink} {at_ : U64}
-    (run : (if at_ ≥ s.due then discovery.Link.timers Mem s at_ else ok s) = ok timed) : FramesLe t s timed := by
+private theorem timed_frames {timed : lm.State} {at_ : U64}
+    (run : (if at_ ≥ s.due then discovery.Link.timers lm.mem s at_ else ok s) = ok timed) : FramesLe t s timed := by
   split at run
   · exact timers_frames run
   · obtain rfl := Library.ok_inj run
     exact .refl t _
 
-private theorem prune_owed_frames (run : discovery.Link.prune_owed Mem s now = ok s') : FramesLe t s s' := by
+private theorem prune_owed_frames (run : discovery.Link.prune_owed lm.mem s now = ok s') : FramesLe t s s' := by
   rw [prune_owed_eq] at run
   obtain ⟨_, timed, expire⟩ := Library.bind_ok_inv run
-  obtain ⟨_, -, sweep⟩ := (expire_anycast_owed_effect Mem _ _ _).mp expire
+  obtain ⟨_, -, sweep⟩ := (expire_anycast_owed_effect lm.mem _ _ _).mp expire
   exact (timed_frames timed).trans (frames_owed (sweep_keeps_parts sweep) (sweep_no_more sweep))
 
-private theorem sending6_frames {hop destination : U128} (run : discovery.Link.sending6 Mem s now hop destination = ok s') :
+private theorem sending6_frames {hop destination : U128} (run : discovery.Link.sending6 lm.mem s now hop destination = ok s') :
     FramesLe t s s' := by
   obtain ⟨s1, dest, run⟩ := sending6_steps run
   have remembered : FramesLe t s s1 := by
     cases dest with
-    | remembered set => exact frames_kept (changed := [.ndDests, .ndDestNext]) (by rw [set_dest_frame Mem set]; frame_same)
+    | remembered set => exact frames_kept (changed := [.ndDests, .ndDestNext]) (by rw [set_dest_frame lm.mem set]; frame_same)
     | passed => exact .refl t s
   refine remembered.trans ?_
   cases run with
@@ -203,7 +205,7 @@ private theorem sending6_frames {hop destination : U128} (run : discovery.Link.s
     | stale _ _ run => exact apply6_frames run
     | passed => exact .refl t _
 
-private theorem resolve6_frames {hop : U128} (run : discovery.Link.resolve6 Mem s now hop = ok s') : FramesLe t s s' := by
+private theorem resolve6_frames {hop : U128} (run : discovery.Link.resolve6 lm.mem s now hop = ok s') : FramesLe t s s' := by
   rcases resolve6_steps run with rfl | ⟨_, timed, look⟩
   · exact .refl t _
   refine (timed_frames timed).trans ?_
@@ -211,7 +213,7 @@ private theorem resolve6_frames {hop : U128} (run : discovery.Link.resolve6 Mem 
   · exact .refl t _
   · exact apply6_frames run
 
-private theorem dad_refused_frames {at_ : Usize} (run : discovery.Link.dad_refused Mem s now at_ = ok s') :
+private theorem dad_refused_frames {at_ : Usize} (run : discovery.Link.dad_refused lm.mem s now at_ = ok s') :
     FramesLe t s s' := by
   obtain ⟨own, deadline, read, write, keeps⟩ := dad_refused_row run
   refine frames_tests keeps.mono ?_
@@ -220,10 +222,10 @@ private theorem dad_refused_frames {at_ : Usize} (run : discovery.Link.dad_refus
   exact countP_take_set_le read id
 
 /-- A frame owed goes, or is dropped. -/
-theorem pop_owed_frames {offset : Usize} {item : Owed} (run : Link.pop_owed Mem s offset = ok (item, s')) :
+theorem pop_owed_frames {offset : Usize} {item : Owed} (run : Link.pop_owed lm.mem s offset = ok (item, s')) :
     framesAt t s' < framesAt t s ∧ s'.now = s.now := by
-  have keeps := pop_owed_keeps_parts Mem run
-  have one := pop_owed_len Mem run
+  have keeps := pop_owed_keeps_parts lm.mem run
+  have one := pop_owed_len lm.mem run
   have tests := testsLeft_same (t := t) keeps
   have solicits := solicitsLeft_same (t := t) keeps
   have routers := rsBurst_same keeps
@@ -245,7 +247,7 @@ private theorem spaced_later {row : Neighbour} (spaced : Spaced row now) (le : n
   grind [LinkLearn.Spaced]
 
 /-- A failed lookup leaves a free place, and its request was a second old. -/
-private theorem fail_due_arp_frames (clock : now.val ≤ t.val) (run : Link.fail_due_arp Mem s now = ok s') :
+private theorem fail_due_arp_frames (clock : now.val ≤ t.val) (run : Link.fail_due_arp lm.mem s now = ok s') :
     FramesLe t s s' := by
   obtain ⟨frame, ended⟩ := fail_due_arp_table run
   refine frames_requests (by rw [frame]; frame_same) (countP_forall₂ (fun {row new} change may => ?_) ended)
@@ -254,7 +256,7 @@ private theorem fail_due_arp_frames (clock : now.val ≤ t.val) (run : Link.fail
   · exact arpMayAsk_iff.mpr (.inr (spaced_later spaced clock))
 
 /-- The row of a lookup may ask no sooner than the row it is written over. -/
-private theorem resolve4_frames {address : U32} (run : Link.resolve4 Mem s t address = ok s') : FramesLe t s s' := by
+private theorem resolve4_frames {address : U32} (run : Link.resolve4 lm.mem s t address = ok s') : FramesLe t s s' := by
   obtain ⟨frame, table⟩ := resolve4_table run
   refine frames_requests (by rw [frame]; frame_same) ?_
   unfold requestsLeft
@@ -272,8 +274,8 @@ private theorem resolve4_frames {address : U32} (run : Link.resolve4 Mem s t add
 
 /-- `request_header` ends the lookups that failed, and sets when it looks again. -/
 private theorem request_header_frames {header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    (run : Link.request_header Mem s = ok (header, s')) : FramesLe s.now s s' := by
-  cases (request_header_effect Mem _ _ _).mp run with
+    (run : Link.request_header lm.mem s = ok (header, s')) : FramesLe s.now s s' := by
+  cases (request_header_effect lm.mem _ _ _).mp run with
   | early _ => exact .refl _ s
   | scanned _ fail scan =>
     exact (fail_due_arp_frames (Nat.le_refl _) fail).trans
@@ -283,7 +285,7 @@ private theorem request_header_frames {header : Option (fictionet_core.layer.Hea
 
 /-- The steps of the sending side that write no frame. -/
 theorem quiet_frames (step : QuietStep s s') (writes : ∀ {out out' : Slice U8} {sent : Bool},
-      discovery.Link.write_nd_ready Mem s s.now out = ok (sent, s', out') → FramesLe s.now s s') : FramesLe s.now s s' := by
+      discovery.Link.write_nd_ready lm.mem s s.now out = ok (sent, s', out') → FramesLe s.now s s') : FramesLe s.now s s' := by
   cases step with
   | due => exact frames_kept (changed := [.due]) (by frame_same)
   | timers run => exact timers_frames run
@@ -296,8 +298,8 @@ theorem quiet_frames (step : QuietStep s s') (writes : ∀ {out out' : Slice U8}
 
 /-- Every step of the sending side, given that a frame written takes one away. -/
 theorem send_frames (step : SendStep s s') (writes : ∀ {out out' : Slice U8} {sent : Bool},
-      discovery.Link.write_nd_ready Mem s s.now out = ok (sent, s', out') → FramesLe s.now s s')
-    (asks : ∀ {out out' : Slice U8}, Link.write_request Mem s out = ok (s', out') → FramesLe s.now s s') :
+      discovery.Link.write_nd_ready lm.mem s s.now out = ok (sent, s', out') → FramesLe s.now s s')
+    (asks : ∀ {out out' : Slice U8}, Link.write_request lm.mem s out = ok (s', out') → FramesLe s.now s s') :
     FramesLe s.now s s' := by
   cases step with
   | quiet step => exact quiet_frames step writes

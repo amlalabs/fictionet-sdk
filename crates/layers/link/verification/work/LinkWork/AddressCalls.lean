@@ -1,5 +1,6 @@
 import FictionetLayerLinkCounted.close_up_loop
 import FictionetLayerLinkCounted.Link_place4_loop
+import LinkWork.PlacesKept
 import LinkWork.RearmArp
 import LinkLayer.Lemmas.Arp.Ring
 import Library
@@ -13,6 +14,8 @@ open LinkLayerState
 set_option autoImplicit false
 
 namespace fictionet_layer_link.Counted
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 theorem Link.place4_loop_storage_rounds_le (limit : Usize) (address : U32)
     (rows : Slice U32) (at_ : Usize) :
@@ -54,8 +57,8 @@ theorem Link.place4_loop_storage_rounds_le (limit : Usize) (address : U32)
         simp [outside] at native
     · bound_done
 
-theorem Link.place4_configured_work (self : ArrayLink) (address : U32) :
-    Bounded (Link.place4 Mem self address) 6 := by
+theorem Link.place4_configured_work (self : lm.State) (address : U32) :
+    Bounded (Link.place4 lm.mem self address) 6 := by
   unfold Link.place4
   apply (Bounded.bind_tick (K := 5))
   apply (Bounded.bind_storage (K := 4))
@@ -68,14 +71,9 @@ theorem Link.place4_configured_work (self : ArrayLink) (address : U32) :
   simp only [Slice.len_val, Slice.length, Array.val_to_slice, self.addresses.property]
   decide
 
-theorem Link.rearm_arp_configured_work (self : ArrayLink) :
-    Bounded (Link.rearm_arp Mem self) (Link.rearmWork 8) := by
-  apply Link.rearm_arp.work (N := 8)
-  intro count run
-  rw [LinkLayerArp.neighbours_len_eq] at run
-  have eq := Library.ok_inj run
-  subst count
-  decide
+theorem Link.rearm_arp_configured_work (self : lm.State) :
+    Bounded (Link.rearm_arp lm.mem self) (Link.rearmWork self.neighbours.val.length) :=
+  Link.rearm_arp.work lm.mem self (neighbours_capacity self)
 
 private theorem update_length (places : Slice U32) (at_ : Usize) (value : U32)
     (out : Slice U32) (run : Slice.update places at_ value = ok out) :
@@ -134,12 +132,12 @@ theorem close_up_configured_work (table : Array U32 4#usize) (at_ limit : Usize)
   simp only [Slice.len_val, Slice.length, Array.val_to_slice, table.property]
   scalar_tac
 
-theorem Link.install4_configured_work (self : ArrayLink) (address : U32) :
-    Bounded (Link.address4 Mem self (fictionet_interface_packets.Address4Request.Install address))
-      (8 + Link.rearmWork 8) := by
-  let D := Link.rearmWork 8
-  have most : 5 ≤ D := by dsimp only [D]; unfold Link.rearmWork; omega
-  change Bounded (Link.address4 Mem self (.Install address)) (1 + (6 + (1 + D)))
+theorem Link.install4_configured_work (self : lm.State) (address : U32) :
+    Bounded (Link.address4 lm.mem self (fictionet_interface_packets.Address4Request.Install address))
+      (8 + Link.rearmWork self.neighbours.val.length) := by
+  let D := Link.rearmWork self.neighbours.val.length
+  have most : 5 ≤ D := by dsimp only [D]; unfold Link.rearmWork Link.neighbours_len.cost; omega
+  rw [show 8 + Link.rearmWork self.neighbours.val.length = 1 + (6 + (1 + D)) by dsimp only [D]; omega]
   unfold Link.address4
   apply Bounded.bind_tick
   apply (Bounded.bind (K₂ := 1 + D) (Link.place4_configured_work self address))

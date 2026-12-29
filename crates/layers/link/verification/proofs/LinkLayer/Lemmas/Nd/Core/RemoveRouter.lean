@@ -21,6 +21,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The RFC state with the router `a` and the destinations through it taken off. -/
 def routerRemoved (n : _root_.Link.Calls.NdState) (a : _root_.Link.Nd.Ip6) : _root_.Link.Calls.NdState :=
   { n with
@@ -30,13 +32,13 @@ def routerRemoved (n : _root_.Link.Calls.NdState) (a : _root_.Link.Nd.Ip6) : _ro
 
 /-- A router removed from the native list is removed from the RFC state, and
 IP is told of the default router left. -/
-theorem remove_router_stateInv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink}
+theorem remove_router_stateInv {c : _root_.Link.Calls.Config} {s s1 : lm.State}
     {q : _root_.Link.Calls.State} {addr : U128} (inv : StateInv c s q) (haddr : addr ≠ 0#u128)
     (post : RemoveRouterSpecPost s addr s1) :
     ∃ d, (routerRemoved q.nd (ip6Of addr)).DefaultRouter d ∧
       StateInv c s1 { q with nd := toldOf c.maxOwedUp (routerRemoved q.nd (ip6Of addr)) d } := by
   obtain ⟨count, changed⟩ := post.changed haddr
-  let sR : ArrayLink := { s with nd := { s.nd with routers := s1.nd.routers, dests := s1.nd.dests } }
+  let sR : lm.State := { s with nd := { s.nd with routers := s1.nd.routers, dests := s1.nd.dests } }
   have hr_gets : ∀ j < 2, s1.nd.routers.val[j]? =
       (s.nd.routers.val[j]?).map (fun r => if r.address = addr then nd.NO_ROUTER6 else r) := fun j hj => by
     simpa [haddr] using post.routers j hj
@@ -144,12 +146,12 @@ theorem remove_router_stateInv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink}
 
 /-- `apply6` removing a router is `remove_router`, then `apply6` keeping the
 list: nothing after reads `actions.routers`. -/
-theorem apply6_remove_eq (s : ArrayLink) (now : U64) (addr : U128) (after : Option nd.Entry)
+theorem apply6_remove_eq (s : lm.State) (now : U64) (addr : U128) (after : Option nd.Entry)
     (actions : nd.Actions) (confirmed : discovery.Confirmed) (h : actions.routers = .Remove) :
-    discovery.Link.apply6 Mem s now addr after actions confirmed =
+    discovery.Link.apply6 lm.mem s now addr after actions confirmed =
       (do
-        let s1 ← discovery.Link.remove_router Mem s addr
-        discovery.Link.apply6 Mem s1 now addr after { actions with routers := .Keep } confirmed) := by
+        let s1 ← discovery.Link.remove_router lm.mem s addr
+        discovery.Link.apply6 lm.mem s1 now addr after { actions with routers := .Keep } confirmed) := by
   unfold discovery.Link.apply6
   simp only [h, Std.bind_ok, ↓reduceIte, Bool.false_eq_true]
 

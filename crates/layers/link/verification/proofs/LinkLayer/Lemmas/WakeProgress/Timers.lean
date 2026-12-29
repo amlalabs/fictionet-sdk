@@ -19,7 +19,7 @@ import LinkLayer.Lemmas.WakeProgress.NeighbourTimer
 import LinkLayer.Lemmas.WakeProgress.Rank
 import LinkLayer.Effect.Constants
 
-/-! # Progress rank, quiet non-overdue, and wake-step progress for `Link<Arrays>`
+/-! # Progress rank, quiet non-overdue, and wake-step progress for a host's link
 
 This file: `timers_loop2_rank_post`, `timers_rank_post`, `timers_rank_le`, `goodKnownCount`, `badKnownNoCacheCount`, and more. -/
 
@@ -31,9 +31,11 @@ set_option autoImplicit false
 
 namespace LinkLayerWakeProgress
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- What `timers_loop2_rank_post` gives about `n'`, `es`, `q'`. -/
-structure TimersLoop2RankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (n' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.timers_loop2 Mem s s.now 0#usize = ok (LinkLayerNdBridge.timerLinkFields n')
+structure TimersLoop2RankPostPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (n' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.timers_loop2 lm.mem s s.now 0#usize = ok (LinkLayerNdBridge.timerLinkFields n')
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   frame : n' = { s with
@@ -50,7 +52,7 @@ structure TimersLoop2RankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
   inv : StateInv c n' q'
 
 /-- Loop rank & strict-decrease postcondition for `discovery.Link.timers_loop2`. -/
-theorem timers_loop2_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem timers_loop2_rank_post {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) :
     ∃ n' es q', TimersLoop2RankPostPost c s q n' es q' := by
   obtain ⟨n', es, q', timers_loop2_post⟩ :=
@@ -157,7 +159,7 @@ theorem timers_loop2_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
   exact (Std.Array.eq_iff n'.nd.routers s.nd.routers).mpr (by rw [hp', hp, ha', hb'])
 
 /-- The rank after `discovery.Link.timers`, and what else it keeps. -/
-structure TimersRankPost (s s' : ArrayLink) : Prop where
+structure TimersRankPost (s s' : lm.State) : Prop where
   now : s'.now = s.now
   addresses_len : s'.addresses_len = s.addresses_len
   neighbours : s'.neighbours = s.neighbours
@@ -177,10 +179,10 @@ structure TimersRankPost (s s' : ArrayLink) : Prop where
     s'.nd.enabled_at = s.nd.enabled_at ∧ s'.nd.rs_delay = s.nd.rs_delay ∧
     s'.nd.last_rs = s.nd.last_rs
 
-theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} {s' : ArrayLink}
+theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : lm.State}
+    {q : _root_.Link.Calls.State} {s' : lm.State}
     (inv : StateInv c s q)
-    (htm : discovery.Link.timers Mem s s.now = ok s') :
+    (htm : discovery.Link.timers lm.mem s s.now = ok s') :
     TimersRankPost s s' := by
   obtain ⟨s1, _, q1, timers_loop0_rank_post_post⟩ :=
     timers_loop0_rank_post s.nd.own_len.val inv 0#usize (Nat.zero_le _) (by simp)
@@ -191,7 +193,7 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hown_eq0 := timers_loop0_rank_post_post.rank_eq
   have inv1 := timers_loop0_rank_post_post.inv
   have hs1_now : s1.now = s.now := by rw [hs1_eq]
-  obtain ⟨s2, _, q2, loop1, pass, lighter⟩ := timers_loop1_rank 8 inv1 0#usize rfl
+  obtain ⟨s2, _, q2, loop1, pass, lighter⟩ := timers_loop1_rank _ inv1 0#usize rfl
   have hl1 := loop1.run
   have hs2_eq := loop1.frame
   have hup2 := pass.owed_up_len_le
@@ -209,9 +211,9 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hup3 := timers_loop2_rank_post_post.notice_len_ge
   obtain ⟨d4, hd4, -, -⟩ := LinkLayerNdCore.next_due_spec n3 inv3.own_len_le
   have hd4_pure : d4.val = pureNextDue n3 := next_due_eq_pureNextDue n3 inv3.own_len_le hd4
-  let s_out : ArrayLink := { n3 with due := d4 }
-  have ht_exec : discovery.Link.timers Mem s s.now = ok s_out :=
-    LinkEffect.timers_of_steps Mem hl0 (hs1_now ▸ hl1) (hs2_now ▸ hl2) hd4
+  let s_out : lm.State := { n3 with due := d4 }
+  have ht_exec : discovery.Link.timers lm.mem s s.now = ok s_out :=
+    LinkEffect.timers_of_steps lm.mem hl0 (hs1_now ▸ hl1) (hs2_now ▸ hl2) hd4
   rw [ht_exec, ok.injEq] at htm; subst htm
   -- Unchanged fields
   have hnow' : s_out.now = s.now := hs3_now
@@ -268,22 +270,22 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       hn3_rs.2.1, hn3_rs.2.2.1, hn3_rs.2.2.2.1, hn3_rs.2.2.2.2⟩
 
 /-- `discovery.Link.timers` never increases `wakeRank`. -/
-theorem timers_rank_le {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} {s' : ArrayLink}
+theorem timers_rank_le {c : _root_.Link.Calls.Config} {s : lm.State}
+    {q : _root_.Link.Calls.State} {s' : lm.State}
     (inv : StateInv c s q)
-    (htm : discovery.Link.timers Mem s s.now = ok s') :
+    (htm : discovery.Link.timers lm.mem s s.now = ok s') :
     wakeRank s' ≤ wakeRank s :=
   (timers_rank_post inv htm).wake_rank_le
 
 /-! ## Section 3: `midRank`, `expire_anycast_owed`, `resolve6_now`, and `prune_owed_rank_le` -/
 
-theorem expire_anycast_owed_rank_post (s : ArrayLink) (hst : s.owed_start.val < 8)
-    (hlen : s.owed_len.val ≤ 8) {s' : ArrayLink}
-    (hexp : discovery.Link.expire_anycast_owed Mem s s.now = ok s') :
+theorem expire_anycast_owed_rank_post (s : lm.State) (hst : s.owed_start.val < 8)
+    (hlen : s.owed_len.val ≤ 8) {s' : lm.State}
+    (hexp : discovery.Link.expire_anycast_owed lm.mem s s.now = ok s') :
     s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
     coreWakeRank s' ≤ coreWakeRank s ∧
     wakeRank s' ≤ wakeRank s := by
-  obtain ⟨_, read, sweep⟩ := (LinkEffect.expire_anycast_owed_effect Mem s s.now s').mp hexp
+  obtain ⟨_, read, sweep⟩ := (LinkEffect.expire_anycast_owed_effect lm.mem s s.now s').mp hexp
   obtain rfl := Library.ok_inj ((mem_owed_ref _).symm.trans read)
   rw [owed_slice_len] at sweep
   have hs'_eq := LinkEffect.sweep_frame sweep

@@ -10,7 +10,9 @@ set_option autoImplicit false
 
 namespace LinkLayerState
 
-variable {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
 
 /-- An own table without a zero address answers zero exactly when no address of it is assigned. -/
 theorem sourceIn_eq_zero {owned : List nd.Own} (used : ∀ o ∈ owned, o.address ≠ 0#u128) :
@@ -58,7 +60,7 @@ theorem StateInv.awaitsTest_iff (inv : StateInv c s q) : awaitsTest s.nd ↔ q.n
   and_congr inv.sourceIn_eq_zero_iff inv.tests_iff
 
 /-- An address test that begins puts no solicitation forward. -/
-theorem nsDueAt_le_of_test_begins {n n' : ArrayNd} {o : nd.Own} (tested : o.state = .Tentative)
+theorem nsDueAt_le_of_test_begins {n n' : lm.NdState} {o : nd.Own} (tested : o.state = .Tentative)
     (own : n'.own.val.take n'.own_len.val = n.own.val.take n.own_len.val ++ [o])
     (retrans : n'.retrans_ms = n.retrans_ms) (spaced : When) : nsDueAt n spaced ≤ nsDueAt n' spaced := by
   by_cases waits : awaitsTest n

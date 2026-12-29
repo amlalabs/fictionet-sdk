@@ -16,7 +16,7 @@ import LinkLayer.Lemmas.WakeProgress.PruneOwed
 import LinkLayer.Lemmas.WakeProgress.Rank
 import LinkLayer.Step.Arp.Free
 import LinkLayer.Step.Nd.Wire
-import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Deps.Clock
 import LinkLayer.Top.Deps.Quiet
 import LinkLayer.Inv.State.QuietNext
 import LinkLayer.Top.Deps.SilentAt
@@ -25,7 +25,7 @@ import LinkLayer.Record.Clause.Own
 import LinkLayer.Lemmas.Progress.StateAgree
 import LinkLayer.Effect.Constants
 
-/-! # Top-level RFC refinement proof for `Link<Arrays>`
+/-! # Top-level RFC refinement proof for a host's link
 
 This file: `silentAt_runs_preserves_not_overdue`, `send6_nud_preserves`, `send6_preserves_not_overdue`, `nd_ready_len_zero_of_lt_due`, `FlushExpiredCleanPost`, `flush_expired_clean`, and more. -/
 open Aeneas Aeneas.Std Result fictionet_layer_link
@@ -36,6 +36,8 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 set_option autoImplicit false
 
 namespace LinkLayerTop
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 /-- Multi-step lift of `silentAt_step_preserves_not_overdue`. -/
 theorem silentAt_runs_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : Nat}
@@ -182,10 +184,10 @@ theorem send6_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : Nat}
         hc hne_inc hm_f hnod hnd_own hmatch
 
 /-- Under `StateInv c s q` and `SolicitAtInv s`, if `s.now < s.due` then `nd_ready_len s s.now = 0`. -/
-theorem nd_ready_len_zero_of_lt_due {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem nd_ready_len_zero_of_lt_due {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hsol : SolicitAtInv s)
     (hlt : s.now.val < s.due.val) :
-    ∀ len, discovery.Link.nd_ready_len Mem s s.now = ok len → len.val = 0 := by
+    ∀ len, discovery.Link.nd_ready_len lm.mem s s.now = ok len → len.val = 0 := by
   intro len hlen
   obtain ⟨len', dad, ns, src, rs, nd_ready_len_post⟩ :=
     LinkLayerNdWire.nd_ready_len_spec s s.now inv.own_len_le
@@ -223,7 +225,7 @@ theorem nd_ready_len_zero_of_lt_due {c : _root_.Link.Calls.Config} {s : ArrayLin
     have hact : activeAt (max (q.nd.started (ip6Of o.address)) (ownRetryAt o s.nd.retrans_ms)) ≤
         max (q.nd.started (ip6Of o.address)) (ownRetryAt o s.nd.retrans_ms) := Nat.min_le_left _ _
     omega
-  · -- `ns.val = 8`
+  · -- `ns.val = s.nd.cache.val.length`
     obtain ⟨ns', src', ready_ns_post⟩ :=
       LinkLayerNdWire.ready_ns_spec s s.now inv.own_len_le
     have hns' := ready_ns_post.run
@@ -231,7 +233,7 @@ theorem nd_ready_len_zero_of_lt_due {c : _root_.Link.Calls.Config} {s : ArrayLin
     have hns_found := ready_ns_post.found
     rw [hns, ok.injEq] at hns'; subst hns'
     by_contra hne
-    have hlt_n : ns.val < 8 := by omega
+    have hlt_n : ns.val < s.nd.cache.val.length := by omega
     obtain ⟨source, n, hn, hnz, hwn, hsp⟩ := hns_found hlt_n
     have sends : ¬ awaitsTest s.nd := fun waits =>
       source ((Library.ok_inj (ready_ns_post.assigned.symm.trans
@@ -271,7 +273,7 @@ theorem nd_ready_len_zero_of_lt_due {c : _root_.Link.Calls.Config} {s : ArrayLin
           omega
 
 /-- What `flush_expired_clean` gives about `es`, `q'`. -/
-structure FlushExpiredCleanPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+structure FlushExpiredCleanPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es,
       LinkSilentStamped c q.arp.clock e)
@@ -285,7 +287,7 @@ structure FlushExpiredCleanPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   flushes : ∀ e ∈ es, ∃ entry after, e = .station (.flush q.arp.clock entry after)
 
 /-- `StateInv.flush_expired` preserves `SettledAt` and does not modify `s`. -/
-theorem flush_expired_clean {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem flush_expired_clean {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (quiet : Quiet c s q) :
     ∃ es q', FlushExpiredCleanPost c s q es q' := by
   obtain ⟨es, q', run, silent, clock, asked, valid, sublist, fresh, sameNd, flushes⟩ := inv.flush_expired_with_nd
@@ -314,8 +316,8 @@ theorem flush_expired_clean {c : _root_.Link.Calls.Config} {s : ArrayLink}
                      (keep s.now.val (le_of_eq inv.clock_eq)) }⟩
 
 /-- What `write_request_preserves_nd` gives about `s'`, `out'`, `es`, `q'`. -/
-structure WriteRequestPreservesNdPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (out : Slice U8) (s' : ArrayLink) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : fictionet_layer_link.Link.write_request Mem s out = ok (s', out')
+structure WriteRequestPreservesNdPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (out : Slice U8) (s' : lm.State) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : fictionet_layer_link.Link.write_request lm.mem s out = ok (s', out')
   out_len : out'.val.length = 60
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   below_out : (es.flatMap (_root_.Link.Calls.rfc c).below) = []
@@ -333,10 +335,10 @@ structure WriteRequestPreservesNdPost (c : _root_.Link.Calls.Config) (s : ArrayL
 
 /-- `Link.write_request` preserves `StateInv`, `s.nd`, and `CleanAt` (using `flush_expired_clean`
 followed by a single `.station (.request ...)` step). -/
-theorem write_request_preserves_nd {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem write_request_preserves_nd {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (idx : Usize)
-    (hwanted : fictionet_layer_link.Link.wanted Mem s s.now = ok idx)
-    (hidx_lt : idx.val < 8) (out : Slice U8) (hout_len : out.val.length = 60) :
+    (hwanted : fictionet_layer_link.Link.wanted lm.mem s s.now = ok idx)
+    (hidx_lt : idx.val < s.neighbours.val.length) (out : Slice U8) (hout_len : out.val.length = 60) :
     ∃ s' out' es q', WriteRequestPreservesNdPost c s q out s' out' es q' := by
   obtain ⟨s', out', events, q', write_request_post⟩ := write_request_spec inv idx hwanted hidx_lt out hout_len
   have read := write_request_post.run
@@ -374,9 +376,9 @@ theorem write_request_preserves_nd {c : _root_.Link.Calls.Config} {s : ArrayLink
 /-! ### Trivial `Takes` / `Layer` / `Holds` trait method specs (self-contained) -/
 
 /-- Postcondition for `Takes.refused` at the top layer. -/
-structure RefusedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
+structure RefusedSpecPost (c : _root_.Link.Calls.Config) (s : lm.State)
     (q : _root_.Link.Calls.State) (now : U64) (why : fictionet_interface_packets.Taken) : Prop where
-  refused_ok : linkTakes.refused s now why = ok s
+  refused_ok : lm.takes.refused s now why = ok s
   step : _root_.Link.Calls.Step c q (.station .taken) q
   below_nil : (_root_.Link.Calls.rfc c).below (.station .taken) = []
   above_eq : (_root_.Link.Calls.rfc c).above (.station .taken) = [.taken]
@@ -385,7 +387,7 @@ structure RefusedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
   time_none : (_root_.Link.Calls.rfc c).time (.station .taken) = none
   inv : StateInv c s q
 
-theorem refused_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem refused_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (now : U64) (why : fictionet_interface_packets.Taken) :
     RefusedSpecPost c s q now why := by
   refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, rfl, inv⟩
@@ -465,11 +467,11 @@ theorem ownRefused_of_step {c : _root_.Link.Calls.Config}
 
 /-- A Duplicate Address Detection solicitation the reading allows at `s.now`
 is one `ready_dad` finds. -/
-theorem dad_ready_of_step {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem dad_ready_of_step {c : _root_.Link.Calls.Config} {s : lm.State}
     {q q' : _root_.Link.Calls.State} (inv : StateInv c s q)
     {a : _root_.Link.Nd.Ip6} {opts ip icmp r w}
     (hstep : _root_.Link.Calls.Step c q (.dadNs s.now.val a opts ip icmp r w) q') :
-    ∃ dad, discovery.Link.ready_dad Mem s s.now = ok dad ∧ dad.val < s.nd.own_len.val := by
+    ∃ dad, discovery.Link.ready_dad lm.mem s s.now = ok dad ∧ dad.val < s.nd.own_len.val := by
   replace hstep := LinkStep.dadNs_iff.mp hstep
   obtain ⟨d, _, hstep⟩ := hstep
   have htest := hstep.test_eq
@@ -522,8 +524,8 @@ theorem dad_ready_of_step {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | Duplicate => simp [hst] at ho_eq
 
 /-- What `dad_unsent_spec` gives about `s_u`, `es_u`, `q_u`. -/
-structure DadUnsentSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (now : U64) (f : fictionet_interface_datagrams.SendRefusal) (s_u : ArrayLink) (es_u : List _root_.Link.Calls.Ev) (q_u : _root_.Link.Calls.State) : Prop where
-  run : linkLayer.unsent s now f = ok s_u
+structure DadUnsentSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (now : U64) (f : fictionet_interface_datagrams.SendRefusal) (s_u : lm.State) (es_u : List _root_.Link.Calls.Ev) (q_u : _root_.Link.Calls.State) : Prop where
+  run : lm.layer.unsent s now f = ok s_u
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_u q_u
   below_eq : es_u.flatMap (_root_.Link.Calls.rfc c).below = [.deviceRefused (readSendRefusal f)]
   above_nil : es_u.flatMap (_root_.Link.Calls.rfc c).above = []
@@ -537,14 +539,14 @@ structure DadUnsentSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : 
 
 /-- `unsent` of a ready Duplicate Address Detection solicitation the layer
 below refused: the reading's refused `dadNs`, which counts nothing. -/
-theorem dad_unsent_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem dad_unsent_spec {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hsol : SolicitAtInv s)
     (now : U64) (hnow : min now.val (U64.max - 1) ≤ s.now.val)
     (hready : s.owed_len = 0#usize)
-    (dad : Usize) (hdad : discovery.Link.ready_dad Mem s s.now = ok dad)
+    (dad : Usize) (hdad : discovery.Link.ready_dad lm.mem s s.now = ok dad)
     (hlt : dad.val < s.nd.own_len.val) (f : fictionet_interface_datagrams.SendRefusal) :
     ∃ s_u es_u q_u, DadUnsentSpecPost c s q now f s_u es_u q_u := by
-  have hadv : fictionet_layer_link.Link.advance Mem s now = ok s := by
+  have hadv : fictionet_layer_link.Link.advance lm.mem s now = ok s := by
     rw [advance_spec]
     have hnot : ¬ (callNow now > s.now) := by intro h; have : s.now.val < (callNow now).val := h; rw [callNow_val] at this; omega
     simp only [hnot, ↓reduceIte]
@@ -560,8 +562,8 @@ theorem dad_unsent_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hstep_own := dad_refused_post.step_own
   have inv' := dad_refused_post.inv
   have hs' := dad_refused_post.frame
-  have hun : linkLayer.unsent s now f = ok s' := by
-    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s now f = _
+  have hun : lm.layer.unsent s now f = ok s' := by
+    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent lm.mem s now f = _
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent
     have hlt' : dad < s.nd.own_len := hlt
     rw [hadv, Std.bind_ok, ite_eq_left hready, hdad, Std.bind_ok,
@@ -624,13 +626,13 @@ theorem dad_unsent_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
 
 /-- A refusal of the ready Duplicate Address Detection solicitation leaves
 `linkBurst` as it was and lowers `dadRetryRank`. -/
-theorem dad_refused_burst {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem dad_refused_burst {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (idx : Usize)
     (hidx : idx.val < s.nd.own_len.val) (o : nd.Own)
     (ho : s.nd.own.val[idx.val]? = some o) (hst : o.state = .Tentative)
     (hsent : o.dad.sent.val < s.nd.dad_transmits.val)
-    (hpass : LinkLayerNdWire.dadRefusedPassed s.nd.retrans_ms s.now o) {s' : ArrayLink}
-    (hrun : discovery.Link.dad_refused Mem s s.now idx = ok s') :
+    (hpass : LinkLayerNdWire.dadRefusedPassed s.nd.retrans_ms s.now o) {s' : lm.State}
+    (hrun : discovery.Link.dad_refused lm.mem s s.now idx = ok s') :
     LinkLayerWakeProgress.linkBurst s' = LinkLayerWakeProgress.linkBurst s ∧
       LinkLayerWakeProgress.dadRetryRank s' < LinkLayerWakeProgress.dadRetryRank s := by
   obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
@@ -703,7 +705,7 @@ structure UnsentRunOfEmitRunPost (c : _root_.Link.Calls.Config) (q : _root_.Link
   time_ok : (∀ e ∈ es', (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some t)
 
 /-- What `finish_topRel` gives about `es_all`, `q_fin`. -/
-structure FinishTopRelPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (s' : ArrayLink) (l : List _root_.Link.Calls.Ev) (q : _root_.Link.Calls.State) (now : U64) (h : LinkCrossed) (xs : LinkCrossed) (q' : _root_.Link.Calls.State) (es_all : List _root_.Link.Calls.Ev) (q_fin : _root_.Link.Calls.State) : Prop where
+structure FinishTopRelPost (c : _root_.Link.Calls.Config) (s : lm.State) (s' : lm.State) (l : List _root_.Link.Calls.Ev) (q : _root_.Link.Calls.State) (now : U64) (h : LinkCrossed) (xs : LinkCrossed) (q' : _root_.Link.Calls.State) (es_all : List _root_.Link.Calls.Ev) (q_fin : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_all q_fin
   rel : TopRel c s' (l ++ es_all) (h ++ xs)
   at_time : (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es_all
@@ -719,7 +721,7 @@ structure FinishTopRelPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (s' : 
 /-- Helper: given any timed step `(s, q) → (s', q')` via `es` with `q'.arp.clock = max s.now.val (min now.val (U64.max - 1))`,
 append `flush_expired_clean` to produce `TopRel c s' (l ++ es_all) (h ++ xs)`, `At`, and `OnTime`. -/
 theorem finish_topRel {c : _root_.Link.Calls.Config}
-    {s s' : ArrayLink} {l es : List _root_.Link.Calls.Ev}
+    {s s' : lm.State} {l es : List _root_.Link.Calls.Ev}
     {q q' : _root_.Link.Calls.State} {now : U64}
     {h xs : LinkCrossed}
     (hrun : Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)

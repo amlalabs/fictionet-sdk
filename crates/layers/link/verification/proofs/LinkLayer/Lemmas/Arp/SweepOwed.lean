@@ -15,31 +15,33 @@ set_option autoImplicit false
 
 namespace LinkLayerArp
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The frames owed, first one first. -/
-abbrev owedRing (s : ArrayLink) : List Owed := ringElems s.owed.val s.owed_start.val s.owed_len.val 8
+abbrev owedRing (s : lm.State) : List Owed := ringElems s.owed.val s.owed_start.val s.owed_len.val 8
 
-theorem owedRing_length (s : ArrayLink) : (owedRing s).length = s.owed_len.val := by simp [ringElems]
+theorem owedRing_length (s : lm.State) : (owedRing s).length = s.owed_len.val := by simp [ringElems]
 
-variable {gone : ArrayLink → Owed → Result Bool} {s s' : ArrayLink} {k : Usize} {item : Owed}
+variable {gone : lm.State → Owed → Result Bool} {s s' : lm.State} {k : Usize} {item : Owed}
 
 /-- A frame is owed at every place before the count. -/
 theorem owedAt_exists (start : s.owed_start.val < 8) (len : s.owed_len.val ≤ 8) (more : k < s.owed_len) :
-    ∃ item, OwedAt Mem 8#usize s k item := by
+    ∃ item, OwedAt lm.mem 8#usize s k item := by
   have inRing : k.val < s.owed_len.val := more
   have eight : (8#usize).val = 8 := rfl
-  obtain ⟨place, ringAt, placeVal⟩ := ring_at_spec s.owed_start k 8#usize start (by omega) (by decide)
+  obtain ⟨place, ringAt, placeVal⟩ := ring_at_spec s.owed_start k 8#usize start (by omega)
   rw [eight] at placeVal
   obtain ⟨item, found, -⟩ := Library.ok_of_spec (Slice.index_usize_spec s.owed.to_slice place
     (by simp only [Slice.length, Array.val_to_slice, owed_len_8]; omega))
   exact ⟨item, more, place, _, ringAt, mem_owed_ref _, found⟩
 
 theorem owedAt_eq (start : s.owed_start.val < 8) (len : s.owed_len.val ≤ 8)
-    (at_ : OwedAt Mem 8#usize s k item) :
+    (at_ : OwedAt lm.mem 8#usize s k item) :
     item = s.owed.val.getD ((s.owed_start.val + k.val) % 8) NOTHING_OWED := by
   obtain ⟨more, place, ring, ringAt, read, found⟩ := at_
   have inRing : k.val < s.owed_len.val := more
   have eight : (8#usize).val = 8 := rfl
-  obtain ⟨place', ringAt', placeVal⟩ := ring_at_spec s.owed_start k 8#usize start (by omega) (by decide)
+  obtain ⟨place', ringAt', placeVal⟩ := ring_at_spec s.owed_start k 8#usize start (by omega)
   obtain rfl := Library.ok_inj (ringAt.symm.trans ringAt')
   rw [eight] at placeVal
   rw [mem_owed_ref] at read
@@ -52,7 +54,7 @@ theorem owedAt_eq (start : s.owed_start.val < 8) (len : s.owed_len.val ≤ 8)
 
 /-- The ring, split at the frame in place `k`. -/
 theorem owedAt_split (start : s.owed_start.val < 8) (len : s.owed_len.val ≤ 8)
-    (at_ : OwedAt Mem 8#usize s k item) :
+    (at_ : OwedAt lm.mem 8#usize s k item) :
     owedRing s = (owedRing s).take k.val ++ item :: (owedRing s).drop (k.val + 1) := by
   have inRing : k.val < s.owed_len.val := at_.here
   have get : (owedRing s)[k.val]'(by rw [owedRing_length]; exact inRing) = item := by
@@ -62,7 +64,7 @@ theorem owedAt_split (start : s.owed_start.val < 8) (len : s.owed_len.val ≤ 8)
   rw [List.drop_eq_getElem_cons (by rw [owedRing_length]; exact inRing), get]
 
 /-- The bounds of the ring hold after the pass, and what is left was owed before, in the same order. -/
-theorem sweep_sublist (sweep : SweepOwed Mem gone 8#usize s k s') :
+theorem sweep_sublist (sweep : SweepOwed lm.mem gone 8#usize s k s') :
     s.owed_start.val < 8 → s.owed_len.val ≤ 8 →
       s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧ (owedRing s').Sublist (owedRing s) := by
   induction sweep with
@@ -82,8 +84,8 @@ theorem sweep_sublist (sweep : SweepOwed Mem gone 8#usize s k s') :
 
 /-- The pass ends when the test always answers. -/
 theorem sweep_total (answers : ∀ t item, ∃ goes, gone t item = ok goes) :
-    ∀ (n : Nat) (s : ArrayLink) (k : Usize), s.owed_start.val < 8 → s.owed_len.val ≤ 8 →
-      s.owed_len.val - k.val ≤ n → ∃ s', SweepOwed Mem gone 8#usize s k s' := by
+    ∀ (n : Nat) (s : lm.State) (k : Usize), s.owed_start.val < 8 → s.owed_len.val ≤ 8 →
+      s.owed_len.val - k.val ≤ n → ∃ s', SweepOwed lm.mem gone 8#usize s k s' := by
   intro n
   induction n with
   | zero => exact fun s k _ _ left => ⟨s, .past (by scalar_tac)⟩
@@ -107,7 +109,7 @@ theorem sweep_total (answers : ∀ t item, ∃ goes, gone t item = ok goes) :
     · exact ⟨s, .past more⟩
 
 /-- When no frame owed fails the test, the link is as it was. -/
-theorem sweep_none (sweep : SweepOwed Mem gone 8#usize s k s') :
+theorem sweep_none (sweep : SweepOwed lm.mem gone 8#usize s k s') :
     s.owed_start.val < 8 → s.owed_len.val ≤ 8 → (∀ item ∈ owedRing s, gone s item = ok false) → s' = s := by
   induction sweep with
   | past _ => exact fun _ _ _ => rfl
@@ -118,7 +120,7 @@ theorem sweep_none (sweep : SweepOwed Mem gone 8#usize s k s') :
     exact absurd (Library.ok_inj (goes.symm.trans (none _ member))) (by decide)
 
 /-- A pass whose test looks at the frame alone filters the places from `k` on. -/
-theorem sweep_filter {goes : Owed → Bool} (sweep : SweepOwed Mem (fun _ item => ok (goes item)) 8#usize s k s') :
+theorem sweep_filter {goes : Owed → Bool} (sweep : SweepOwed lm.mem (fun _ item => ok (goes item)) 8#usize s k s') :
     s.owed_start.val < 8 → s.owed_len.val ≤ 8 →
       owedRing s' = (owedRing s).take k.val ++ ((owedRing s).drop k.val).filter fun item => !goes item := by
   induction sweep with
@@ -158,7 +160,7 @@ theorem sweep_filter {goes : Owed → Bool} (sweep : SweepOwed Mem (fun _ item =
     simp
 
 /-- The slice the pass reads has eight places. -/
-theorem owed_slice_len (s : ArrayLink) : s.owed.to_slice.len = 8#usize :=
+theorem owed_slice_len (s : lm.State) : s.owed.to_slice.len = 8#usize :=
   UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice])
 
 end LinkLayerArp

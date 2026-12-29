@@ -30,14 +30,16 @@ end LinkEffect
 
 namespace LinkLayerArp
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 open LinkEffect LinkLayerState
 
 /-- What `first_wanted_spec` gives about `r`. -/
-structure FirstWantedPost (s : ArrayLink) (now : U64) (r : Usize) : Prop where
-  run : Link.first_wanted Mem s now = ok r
-  le : r.val ≤ 8
-  found : r.val < 8 → ∃ n, s.neighbours.val[r.val]? = some n ∧ MayForget n now
-  none : r.val = 8 → ∀ n ∈ s.neighbours.val, ¬ MayForget n now
+structure FirstWantedPost (s : lm.State) (now : U64) (r : Usize) : Prop where
+  run : Link.first_wanted lm.mem s now = ok r
+  le : r.val ≤ s.neighbours.val.length
+  found : r.val < s.neighbours.val.length → ∃ n, s.neighbours.val[r.val]? = some n ∧ MayForget n now
+  none : r.val = s.neighbours.val.length → ∀ n ∈ s.neighbours.val, ¬ MayForget n now
 
 private theorem wanted_from (rows : Slice Neighbour) (now : U64) :
     ∀ (left : Nat) (i : Usize), rows.length - i.val = left → i.val ≤ rows.length →
@@ -79,12 +81,12 @@ private theorem wanted_from (rows : Slice Neighbour) (now : U64) :
           exact may
         · exact none_ last j (by scalar_tac) m at_
 
-theorem first_wanted_spec (s : ArrayLink) (now : U64) : ∃ r, FirstWantedPost s now r := by
-  have length : s.neighbours.to_slice.length = 8 := by
-    simp [Slice.length, Array.val_to_slice, s.neighbours.property]
+theorem first_wanted_spec (s : lm.State) (now : U64) : ∃ r, FirstWantedPost s now r := by
+  have length : s.neighbours.to_slice.length = s.neighbours.val.length := by
+    simp [Slice.length, nb_slice_val]
   obtain ⟨r, run, le, found, none_⟩ := wanted_from s.neighbours.to_slice now _ 0#usize rfl (Nat.zero_le _)
   rw [length] at le found none_
-  rw [Array.val_to_slice] at found none_
+  rw [nb_slice_val] at found none_
   refine ⟨r, ?_, le, found, fun last n member => ?_⟩
   · unfold Link.first_wanted
     rw [mem_nb_ref, Std.bind_ok]

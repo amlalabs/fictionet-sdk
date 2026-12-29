@@ -17,9 +17,11 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- What `prepare`'s prefix from `s` at `now` (clock step to `a`) leaves in
 `s3`. -/
-structure SettleWake (c : _root_.Link.Calls.Config) (now : U64) (s a s3 : ArrayLink) : Prop where
+structure SettleWake (c : _root_.Link.Calls.Config) (now : U64) (s a s3 : lm.State) : Prop where
   rank : nhRank s3 ≤ nhRank s
   inv : ∃ q3, StateInv c s3 q3
   now3 : s3.now = a.now
@@ -33,9 +35,9 @@ structure SettleWake (c : _root_.Link.Calls.Config) (now : U64) (s a s3 : ArrayL
       (s.due.val ≤ a.now.val → dueFlag s = 0)
 
 /-- **What `prepare`'s prefix keeps.** -/
-theorem settle_wake {c : _root_.Link.Calls.Config} {s a s2 s3 : ArrayLink}
+theorem settle_wake {c : _root_.Link.Calls.Config} {s a s2 s3 : lm.State}
     {q : _root_.Link.Calls.State} {now : U64}
-    (inv : StateInv c s q) (settle : LinkEffect.PrepareSettle Mem s now a s2 s3) :
+    (inv : StateInv c s q) (settle : LinkEffect.PrepareSettle lm.mem s now a s2 s3) :
     SettleWake c now s a s3 := by
   obtain ⟨r, i3, n3, n1⟩ := settle_rank inv settle
   have hadv := settle.advance
@@ -43,7 +45,7 @@ theorem settle_wake {c : _root_.Link.Calls.Config} {s a s2 s3 : ArrayLink}
   have hle : s.now.val ≤ a.now.val := by rw [n1]; omega
   have inv1 : StateInv c a (q.at a.now.val) := by
     have h := inv.tick a.now hle
-    have e : ({ s with now := a.now } : ArrayLink) = a := by rw [← hadv]
+    have e : ({ s with now := a.now } : lm.State) = a := by rw [← hadv]
     rw [e] at h; exact h
   have r1 : nhRank a = nhRank s := by rw [← hadv]; rfl
   have up1 : a.owed_up_len = s.owed_up_len := by rw [← hadv]

@@ -44,15 +44,17 @@ set_option autoImplicit false
 
 namespace LinkLayerNdBridge
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- Bridge for `LinkLayerTop.TopDeps.arrive_dispatch_spec` with exact refused-control readback. -/
 theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
-    {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    {s : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (now : U64) (below : fictionet_interface_frames.Wire (Slice U8))
     (fits : below.bytes.length ≤ s.receive_limit.val) :
     ∃ a s' es q', ArriveDispatchTopSpecPost c s q now below a s' es q' := by
   let b : _root_.Link.Bytes := below.bytes.val.map _root_.Link.ofWire
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
-  let s1 : ArrayLink := { s with now := now1 }
+  let s1 : lm.State := { s with now := now1 }
   have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
   have hnow_le : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
   have hs_eth : { s with medium := Medium.Ethernet } = s := by
@@ -60,13 +62,13 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
   obtain ⟨q1, es1, start⟩ := LinkLayerTop.call_start inv hnow_le
   have inv1 := start.inv
   -- Unfold arrive through medium check and advance
-  obtain ⟨lng, hlong⟩ := LinkEffect.longestAt_ok Mem s1 below.bytes inv.device_mtu_bounds.2
+  obtain ⟨lng, hlong⟩ := LinkEffect.longestAt_ok lm.mem s1 below.bytes inv.device_mtu_bounds.2
   have hlim : ¬ Slice.len below.bytes > s.receive_limit := Nat.not_lt.mpr fits
-  have hadv : Link.advance Mem { s with medium := .Ethernet } (callNow now) = ok s1 := by
+  have hadv : Link.advance lm.mem { s with medium := .Ethernet } (callNow now) = ok s1 := by
     rw [hs_eth, advance_spec, callNow_callNow]
   obtain ⟨dec_out, hdisp, hreceives, hbounds⟩ :=
     arrive_decoded s s1 now (callNow now) below (call_time_eq now) inv.medium hadv hlim hlong
-  obtain ⟨E, hE0⟩ : ∃ E, linkTakes.arrive s now below = E := ⟨_, rfl⟩
+  obtain ⟨E, hE0⟩ : ∃ E, lm.takes.arrive s now below = E := ⟨_, rfl⟩
   rw [hE0] at hdisp
   -- Helper: any run of ARP events (`below = [.frame b]` where `f.payload = .typed etherTypeArp _`) contains no `.nd` event!
   have hno_nd_of_arp : ∀ (f : _root_.Link.Eth.Frame) (d_arp : _root_.Link.Bytes)
@@ -196,7 +198,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
         have hE : (do
             let sub ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) below.bytes
               { start := span.start, «end» := span.end }
-            Link.client Mem s1 frame.source kind cast sub) = E := by
+            Link.client lm.mem s1 frame.source kind cast sub) = E := by
           cases hdisp with
           | tagged tag => exact absurd tag htagged
           | other _ unicast away => exact hnot_other unicast away
@@ -262,13 +264,13 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
           exact ⟨_, _, _, _, arrived_by_station inv start hnow1_val (hE0.trans hE.symm) (Or.inr ⟨_, rfl⟩) hstep_ip rfl rfl rfl rfl rfl (.inl ⟨f, _, _, hrec_f, hf_typed⟩)⟩
         · by_cases hk6 : kind = IPV6
           · rw [ho6 hk6] at hE
-            have hdis_f : Link.ipv6_disabled Mem s1 = ok false :=
-              LinkEffect.ipv6_disabled_false Mem s1 (Nat.le_trans inv1.mtu_bounds.1 inv1.mtu_bounds.2)
+            have hdis_f : Link.ipv6_disabled lm.mem s1 = ok false :=
+              LinkEffect.ipv6_disabled_false lm.mem s1 (Nat.le_trans inv1.mtu_bounds.1 inv1.mtu_bounds.2)
             simp only [hk6, ↓reduceIte, hdis_f, Std.bind_ok, Bool.false_eq_true] at hE
             have hf_v6 : f.payload = .typed _root_.Link.Eth.etherTypeIPv6 (sub.val.map _root_.Link.ofWire) := by rw [hf_typed, hk6, ipv6_val]
             obtain ⟨env_opt, henv_ok, henv_spec⟩ := LinkLayerReceive.envelope_spec sub
             have physical := hE
-            have rowsOfDone {out : ArrayLink} (done : ok (.Done, out) = E) :
+            have rowsOfDone {out : lm.State} (done : ok (.Done, out) = E) :
                 out.neighbours = s.neighbours := by
               obtain ⟨⟨consumed, reached⟩, read, returned⟩ := Library.bind_ok_inv (physical.trans done.symm)
               have rows := (discovery_step_kept read).unchanged.1
@@ -302,7 +304,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   cases seen.ok_unique hrec_f
                   simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hf_v6] at arp
                   exact (by decide : _root_.Link.Eth.etherTypeIPv6 ≠ _root_.Link.Eth.etherTypeArp) arp.2.1
-            have ndRecord {out : ArrayLink} {es : List _root_.Link.Calls.Ev} {q' : _root_.Link.Calls.State}
+            have ndRecord {out : lm.State} {es : List _root_.Link.Calls.Ev} {q' : _root_.Link.Calls.State}
                 (state : StateInv c out q')
                 (runs : Machines.Rfc.Runs (· = q1) (_root_.Link.Calls.Step c) es q')
                 (done : ok (.Done, out) = E)
@@ -348,7 +350,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                 Or.inr ⟨f, _, _, hcarries⟩
               -- Step 1: `if now1 ≥ s1.due then timers s1 now1 else ok s1`
               have hstep_tim : ∃ st es_t qt,
-                  (if now1 ≥ s1.due then discovery.Link.timers Mem s1 now1 else ok s1) = ok st ∧
+                  (if now1 ≥ s1.due then discovery.Link.timers lm.mem s1 now1 else ok s1) = ok st ∧
                   st.now = now1 ∧
                   Machines.Rfc.Runs (fun x => x = q1) (_root_.Link.Calls.Step c) es_t qt ∧
                   (∀ e ∈ es_t, QuietAt c now1.val e) ∧
@@ -370,7 +372,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   exact ⟨s1, [], q1, by rw [ite_eq_right hdue1], rfl,
                     .nil rfl, by simp, inv1, timersQuiescent_of_lt_due inv1 hlt_due⟩
               obtain ⟨st, es_t, qt, htim_ok, hst_now, hrun_t, hsil_t, inv_t, hq_t⟩ := hstep_tim
-              have htim_ok' : (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok st := htim_ok
+              have htim_ok' : (if s1.now ≥ s1.due then discovery.Link.timers lm.mem s1 s1.now else ok s1) = ok st := htim_ok
               dsimp only at hE
               rw [htim_ok', Std.bind_ok] at hE
               by_cases hst_lt8 : st.owed_len.val < 8
@@ -436,20 +438,20 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     (.inl ⟨by simp [flatMap_silent_below (silent_of_quiet hsil_t), hbel_d, b], by simp [flatMap_silent_up (silent_of_quiet hsil_t), hup_d]⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩)
                     (disp_post.places.after hrun_t (keeps_of_quiet hsil_t))⟩
                 · have hst_pos : st.owed_len > 0#usize := by change 0 < st.owed_len.val; omega
-                  have hpr_if : (if st.owed_len > 0#usize then discovery.Link.prune_owed Mem st s1.now else ok st) = ok s_out := by
+                  have hpr_if : (if st.owed_len > 0#usize then discovery.Link.prune_owed lm.mem st s1.now else ok st) = ok s_out := by
                     rw [ite_eq_left hst_pos]
-                    change discovery.Link.prune_owed Mem st now1 = ok s_out
+                    change discovery.Link.prune_owed lm.mem st now1 = ok s_out
                     rw [← hst_now]; exact hpr_st
-                  have howes_ns : Machines.Calls.OwesPrepare linkTakes s now ∨
-                      Machines.Calls.HeldBack linkTakes s now := by
+                  have howes_ns : Machines.Calls.OwesPrepare lm.takes s now ∨
+                      Machines.Calls.HeldBack lm.takes s now := by
                     rcases owes_of_prepare_prefix_ready inv now htim_ok' hpr_if (Or.inl (by omega)) with h | _
                     · exact Or.inl h
                     · -- The owed queue is full and its front frame was deferred at the
                       -- link's time: `prepare` answers none, and after `unblocked` it offers
                       -- that frame.
                       exact Or.inr (heldBack_of_settle
-                        { advance := advance_spec s now, timers := LinkEffect.timers_of_ite Mem htim_ok',
-                          prune := LinkEffect.prune_of_ite Mem hpr_if } (by omega) inv_out.owed_start_lt)
+                        { advance := advance_spec s now, timers := LinkEffect.timers_of_ite lm.mem htim_ok',
+                          prune := LinkEffect.prune_of_ite lm.mem hpr_if } (by omega) inv_out.owed_start_lt)
                   have done : ok (.Done, s_out) = E :=
                     (hE.symm.trans <| (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
                       fun h => by rw [h, bind_tc_ok]) hdisp').symm
@@ -465,9 +467,9 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
               have hf_arp : f.payload = .typed _root_.Link.Eth.etherTypeArp (sub.val.map _root_.Link.ofWire) := by rw [hf_typed, hkarp, arp_val]
               by_cases full : s1.owed_len = 8#usize
               · have hfull : s1.owed_len.val = 8 := congrArg UScalar.val full
-                -- Step 1: `if s1.now ≥ s1.due then timers Mem s1 s1.now else ok s1 = ok s_t`
+                -- Step 1: `if s1.now ≥ s1.due then timers lm.mem s1 s1.now else ok s1 = ok s_t`
                 have hstep_t : ∃ s_t es_t q_t,
-                    (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s_t ∧
+                    (if s1.now ≥ s1.due then discovery.Link.timers lm.mem s1 s1.now else ok s1) = ok s_t ∧
                     Machines.Rfc.Runs (fun x => x = q1) (_root_.Link.Calls.Step c) es_t q_t ∧
                     (∀ e ∈ es_t, QuietAt c s1.now.val e) ∧
                     s_t.now = s1.now ∧
@@ -483,7 +485,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     exact ⟨s_t, es_t, q_t, by rw [ite_eq_left hdue]; exact htim, hrun_t, hsil_t, hnow_t, inv_t⟩
                   · exact ⟨s1, [], q1, by rw [ite_eq_right hdue], .nil rfl, by simp, rfl, inv1⟩
                 obtain ⟨s_t, es_t, q_t, htim_ok, hrun_t, hsil_t, hs_t_now, inv_t⟩ := hstep_t
-                -- Step 2: `prune_owed Mem s_t s1.now = ok s_p`
+                -- Step 2: `prune_owed lm.mem s_t s1.now = ok s_p`
                 obtain ⟨s_p, es_p, q_p, prune_post⟩ := LinkLayerNdCore.prune_owed_spec inv_t
                 have hpr_raw := prune_post.run
                 have hrun_p := prune_post.runs
@@ -491,7 +493,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   fun e he => hs_t_now ▸ prune_post.silent e he
                 have hs_p_now : s_p.now = s1.now := prune_post.now_eq.trans hs_t_now
                 have inv_p := prune_post.inv
-                have hpr_ok : discovery.Link.prune_owed Mem s_t s1.now = ok s_p := by
+                have hpr_ok : discovery.Link.prune_owed lm.mem s_t s1.now = ok s_p := by
                   rw [← hs_t_now]; exact hpr_raw
                 have hrun_pre := LinkLayerState.runs_append hrun_t hrun_p
                 have hsil_pre : ∀ e ∈ es_t ++ es_p, QuietAt c s1.now.val e :=
@@ -525,7 +527,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     have hst0 : s_t.owed_len.val = 0 := by
                       have : ¬ (0 < s_t.owed_len.val) := hnot; omega
                     rw [LinkEffect.prune_owed_eq] at hpr_raw
-                    have hle_t : ∃ s_a q_a, (if s_t.now ≥ s_t.due then discovery.Link.timers Mem s_t s_t.now else ok s_t) = ok s_a ∧
+                    have hle_t : ∃ s_a q_a, (if s_t.now ≥ s_t.due then discovery.Link.timers lm.mem s_t s_t.now else ok s_t) = ok s_a ∧
                         s_a.owed_len.val ≤ s_t.owed_len.val ∧ StateInv c s_a q_a := by
                       by_cases hd : s_t.due ≤ s_t.now
                       · obtain ⟨s_a, _, q_a, tp⟩ := LinkLayerNdCore.timers_spec inv_t
@@ -546,18 +548,18 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     have hsp8 : s_p.owed_len.val = 8 := by rw [hsp_full]; rfl
                     have := ep.owed_len_le
                     omega
-                  have hpr_if : (if s_t.owed_len > 0#usize then discovery.Link.prune_owed Mem s_t s1.now else ok s_t) = ok s_p := by
+                  have hpr_if : (if s_t.owed_len > 0#usize then discovery.Link.prune_owed lm.mem s_t s1.now else ok s_t) = ok s_p := by
                     rw [ite_eq_left hst_pos]; exact hpr_ok
-                  have howes_arp : Machines.Calls.OwesPrepare linkTakes s now ∨
-                      Machines.Calls.HeldBack linkTakes s now := by
+                  have howes_arp : Machines.Calls.OwesPrepare lm.takes s now ∨
+                      Machines.Calls.HeldBack lm.takes s now := by
                     rcases owes_of_prepare_prefix_ready inv now htim_ok hpr_if (Or.inl (by rw [hsp_full]; decide)) with h | _
                     · exact Or.inl h
                     · -- The owed queue is full and its front frame was deferred at the
                       -- link's time: `prepare` answers none, and after `unblocked` it offers
                       -- that frame.
                       exact Or.inr (heldBack_of_settle
-                        { advance := advance_spec s now, timers := LinkEffect.timers_of_ite Mem htim_ok,
-                          prune := LinkEffect.prune_of_ite Mem hpr_if } (by rw [hsp_full]; decide)
+                        { advance := advance_spec s now, timers := LinkEffect.timers_of_ite lm.mem htim_ok,
+                          prune := LinkEffect.prune_of_ite lm.mem hpr_if } (by rw [hsp_full]; decide)
                         inv_p.owed_start_lt)
                   have hctrl_arp : (_root_.Link.Calls.rfc c).controlOnly [] (.frame b) :=
                     Or.inl ⟨f, hrec_f, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hftag, hf_arp]⟩

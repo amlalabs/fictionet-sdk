@@ -18,8 +18,10 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- **`set_ipv4_broadcasts`, `BareIpRel`.** -/
-theorem set_broadcasts_keeps_bare {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem set_broadcasts_keeps_bare {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {l : List _root_.Link.Calls.Ev}
     {h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
       (fictionet_interface_packets.ToIp (Slice U8))
@@ -32,16 +34,16 @@ theorem set_broadcasts_keeps_bare {c : _root_.Link.Calls.Config} {s s' : ArrayLi
       fictionet_interface_datagrams.SendRefusal)}
     (bs : Slice U32) (rel : BareIpRel c s l h) (calls : CallsOnly h)
     (unused : s.neighbours_used = 0#usize)
-    (run : Link.set_ipv4_broadcasts Mem s bs = ok s') :
+    (run : Link.set_ipv4_broadcasts lm.mem s bs = ok s') :
     BareIpRel (withBroadcasts c ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4))
       s' l h := by
   obtain ⟨q, hrun, hkept, inv⟩ := rel
   have quiet := quiet_of_callsOnly hkept calls
   have agree := LinkLayerReceive.set_ipv4_broadcasts_agrees s s' c.station bs run
-  obtain ⟨places, len, due, rearm, rfl⟩ := set_broadcasts_unused Mem s s' bs unused run
-  obtain rfl := (LinkLayerArp.ArpRearmed.of_run rearm).idle fun n member =>
+  obtain ⟨places, len, due, rearm, rfl⟩ := set_broadcasts_unused lm.mem s s' bs unused run
+  obtain rfl := (LinkLayerArp.ArpRearmed.of_run (by exact inv.enough_places.neighbour) rearm).idle fun n member =>
     ⟨(inv.nb_idle n member).1, (inv.nb_idle n member).2.2⟩
   exact ⟨q, runs_withBroadcasts _ quiet hrun, kept_withBroadcasts _ quiet hkept,
-    { inv with arp_due_max := rfl, station_broadcasts := agree }⟩
+    { inv with arp_due_max := rfl, station_broadcasts := agree, enough_places := inv.enough_places.same rfl }⟩
 
 end LinkDriven

@@ -13,20 +13,22 @@ set_option autoImplicit false
 
 namespace LinkEffect
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- If a resolution reported for the request is failed in the same
 cache, the queued notice names precisely the reported address. -/
-theorem resolving_failure_names_reported {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem resolving_failure_names_reported {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (room : s.owed_up_len.val < 32) (now : U64)
+    (room : s.owed_up_len.val < s.owed_up.val.length) (now : U64)
     {request : fictionet_interface_packets.Frame U32} {token : U128}
-    (resolving : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem s request =
+    (resolving : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 lm.mem s request =
       ok (some token, s)) :
     ∃ address beforePass,
       request.next_hop = .V6 address ∧
-      discovery.Link.fail_resolution6 Mem s now (core.num.U128.from_be_bytes address) =
-        discovery.Link.pass_router Mem beforePass (core.num.U128.from_be_bytes address) ∧
-      ringElems beforePass.owed_up.val beforePass.owed_up_start.val beforePass.owed_up_len.val 32 =
-        ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 ++
+      discovery.Link.fail_resolution6 lm.mem s now (core.num.U128.from_be_bytes address) =
+        discovery.Link.pass_router lm.mem beforePass (core.num.U128.from_be_bytes address) ∧
+      ringElems beforePass.owed_up.val beforePass.owed_up_start.val beforePass.owed_up_len.val beforePass.owed_up.val.length =
+        ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val s.owed_up.val.length ++
           [.Unreachable token] := by
   obtain ⟨answer, run, read⟩ := resolving_v6_read s request
   have reported := (Prod.mk.inj (Result.ok_injective (run.symm.trans resolving))).1
@@ -45,6 +47,8 @@ end LinkEffect
 
 namespace LinkLayerTop
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 open Machines.Calls
 
 private theorem kept_resolving {c : _root_.Link.Calls.Config} {l : List _root_.Link.Calls.Ev}
@@ -59,11 +63,11 @@ private theorem kept_resolving {c : _root_.Link.Calls.Config} {l : List _root_.L
 
 /-- The link's resolution read keeps the RFC relation and records the
 answer from its live, incomplete neighbour entry. -/
-theorem TopRel.resolving_v6 {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem TopRel.resolving_v6 {c : _root_.Link.Calls.Config} {s : lm.State}
     {l : List _root_.Link.Calls.Ev} {h : _} (rel : TopRel c s l h)
     (request : fictionet_interface_packets.Frame U32) :
     ∃ token,
-      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem s request =
+      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 lm.mem s request =
         ok (token, s) ∧
       TopRel c s l (h ++ token.toList.map fun t => Ev.resolving t.val) := by
   obtain ⟨token, run, _⟩ := LinkEffect.resolving_v6_read s request
@@ -85,10 +89,10 @@ established, including bare IP and Ethernet below the IPv6 minimum MTU. -/
 theorem link_rel_resolving {Rel : _}
     (shape : (∃ c, Rel = Unlimited (TopRel c)) ∨ (∃ c, Rel = Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel c)) ∨
       (∃ c, Rel = Unlimited (LinkLayerBareIp.BareIpRel c)))
-    {s : ArrayLink} {l : List _root_.Link.Calls.Ev} {h : _}
+    {s : lm.State} {l : List _root_.Link.Calls.Ev} {h : _}
     (rel : Rel s l h) (request : fictionet_interface_packets.Frame U32) :
     ∃ token,
-      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem s request =
+      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 lm.mem s request =
         ok (token, s) ∧
       Rel s l (h ++ token.toList.map fun t => Ev.resolving t.val) := by
   rcases shape with ⟨c, rfl⟩ | ⟨c, rfl⟩ | ⟨c, rfl⟩

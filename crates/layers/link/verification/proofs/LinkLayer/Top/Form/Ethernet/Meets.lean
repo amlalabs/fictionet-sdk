@@ -22,15 +22,17 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- `MeetsRfc.wake` for `LinkConfigRel c₀`. -/
 theorem linkConfigRel_wake_spec {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (hrel : LinkConfigRel c₀ s l h) :
-    ∃ w : U64, linkLayer.wake s = ok w ∧
+    ∃ w : U64, lm.layer.wake s = ok w ∧
       ((linkConfigRfc c₀).Recoverable l ((linkConfigRfc c₀).latest l) →
         ∀ t, ¬ (linkConfigRfc c₀).Recoverable l t → w.val ≠ U64.max ∧ w.val < t) := by
   obtain ⟨cs, body⟩ := hrel
-  obtain ⟨w, hw, wrun⟩ := LinkEffect.wake_effect Mem s
+  obtain ⟨w, hw, wrun⟩ := LinkEffect.wake_effect lm.mem s
   refine ⟨w, hw, ?_⟩
   intro hrec t hnrec
   have big : 2 ≤ U64.max := by simp [U64.max, U64.numBits]
@@ -96,28 +98,28 @@ theorem linkConfigRel_wake_spec {c₀ : _root_.Link.Calls.Config}
 
 /-- `MeetsRfc.progress` (all 6 clauses: `rank` + per-instant `burst`) for `LinkConfigRel c₀`. -/
 theorem linkConfigRel_progress_spec (c₀ : _root_.Link.Calls.Config) :
-    ∃ (rank burst : ArrayLink → Nat),
-      (∀ {s l h} (now : U64) s', LinkConfigRel c₀ s l h → linkTakes.pull s now = ok (.Taken, s') → rank s' < rank s) ∧
-      (∀ {s l h} (now : U64) s', LinkConfigRel c₀ s l h → linkTakes.pull s now = ok (.Nothing, s') → rank s' ≤ rank s) ∧
-      (∀ {s l h} (now : U64) s', LinkConfigRel c₀ s l h → linkLayer.prepare s now = ok (none, s') → rank s' ≤ rank s) ∧
+    ∃ (rank burst : lm.State → Nat),
+      (∀ {s l h} (now : U64) s', LinkConfigRel c₀ s l h → lm.takes.pull s now = ok (.Taken, s') → rank s' < rank s) ∧
+      (∀ {s l h} (now : U64) s', LinkConfigRel c₀ s l h → lm.takes.pull s now = ok (.Nothing, s') → rank s' ≤ rank s) ∧
+      (∀ {s l h} (now : U64) s', LinkConfigRel c₀ s l h → lm.layer.prepare s now = ok (none, s') → rank s' ≤ rank s) ∧
       (∀ {s l h} (now : U64) s' s'' (w : U64),
-        LinkConfigRel c₀ s l h → linkLayer.prepare s now = ok (none, s') →
-        linkTakes.pull s' now = ok (.Nothing, s'') →
-        linkLayer.wake s' = ok w → w.val ≠ U64.max →
+        LinkConfigRel c₀ s l h → lm.layer.prepare s now = ok (none, s') →
+        lm.takes.pull s' now = ok (.Nothing, s'') →
+        lm.layer.wake s' = ok w → w.val ≠ U64.max →
         (linkConfigRfc c₀).clock l now < U64.max / 2 →
         (linkConfigRfc c₀).clock l now < w.val ∧
-          ∃ o'' s3, linkLayer.prepare s' w = ok (o'', s3) ∧
-            (o''.isSome = true ∨ (∃ x s4, linkTakes.pull s3 w = ok (.Up x, s4)) ∨
-              (∃ w'' s4, linkLayer.wake s3 = ok w'' ∧ w''.val = U64.max ∧
-                linkTakes.pull s3 w = ok (.Nothing, s4)) ∨
+          ∃ o'' s3, lm.layer.prepare s' w = ok (o'', s3) ∧
+            (o''.isSome = true ∨ (∃ x s4, lm.takes.pull s3 w = ok (.Up x, s4)) ∨
+              (∃ w'' s4, lm.layer.wake s3 = ok w'' ∧ w''.val = U64.max ∧
+                lm.takes.pull s3 w = ok (.Nothing, s4)) ∨
               rank s3 < rank s')) ∧
       (∀ {s l h} (now : U64) hd s' out s'' out',
-        LinkConfigRel c₀ s l h → linkLayer.prepare s now = ok (some hd, s') →
-        out.length = hd.len.val → linkLayer.emit s' now out = ok (s'', out') →
+        LinkConfigRel c₀ s l h → lm.layer.prepare s now = ok (some hd, s') →
+        out.length = hd.len.val → lm.layer.emit s' now out = ok (s'', out') →
         burst s'' < burst s) ∧
       (∀ {s l h} (now : U64) hd s' f s'',
-        LinkConfigRel c₀ s l h → linkLayer.prepare s now = ok (some hd, s') →
-        linkLayer.unsent s' now f = ok s'' →
+        LinkConfigRel c₀ s l h → lm.layer.prepare s now = ok (some hd, s') →
+        lm.layer.unsent s' now f = ok s'' →
         burst s'' < burst s) := by
   refine ⟨LinkLayerWakeProgress.wakeRank,
     fun s => LinkLayerWakeProgress.linkBurst s * 147573952589676412928 +
@@ -127,8 +129,8 @@ theorem linkConfigRel_progress_spec (c₀ : _root_.Link.Calls.Config) :
     exact absurd hpull (pull_ne_taken s now s')
   · intro s _ _ now s' hrel hpull
     obtain ⟨cs, body⟩ := hrel
-    let deps := LinkLayerNdBridge.topDeps (effectiveConfig c₀ cs)
-    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _ at hpull
+    let deps := LinkLayerNdBridge.topDeps (lm := lm) (effectiveConfig c₀ cs)
+    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull lm.mem s now = _ at hpull
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at hpull
     by_cases hfast : (s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hfast), ok.injEq, Prod.mk.injEq] at hpull
@@ -141,17 +143,17 @@ theorem linkConfigRel_progress_spec (c₀ : _root_.Link.Calls.Config) :
   · intro s _ _ now s' hrel hprep
     obtain ⟨cs, body⟩ := hrel
     let c := effectiveConfig c₀ cs
-    let deps := LinkLayerNdBridge.topDeps c
+    let deps := LinkLayerNdBridge.topDeps (lm := lm) c
     let now1 : U64 := if callNow now > s.now then callNow now else s.now
-    let s1 : ArrayLink := { s with now := now1 }
+    let s1 : lm.State := { s with now := now1 }
     have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
     have hle : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
     have inv1 : StateInv c s1 (cs.state.at now1.val) := body.inv.tick now1 hle
     have hrk1 : deps.rank s1 ≤ deps.rank s := deps.rank_advance_le s now1 hle
-    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s now = _ at hprep
-    have run := (LinkEffect.prepare_effect Mem s now none s').mp hprep
+    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare lm.mem s now = _ at hprep
+    have run := (LinkEffect.prepare_effect lm.mem s now none s').mp hprep
     obtain ⟨s2, q2, htm, inv2, hs2_now, hrk2⟩ : ∃ s2 q2,
-        LinkEffect.PrepareTimers Mem s1 s2 ∧
+        LinkEffect.PrepareTimers lm.mem s1 s2 ∧
         StateInv c s2 q2 ∧ s2.now = now1 ∧ deps.rank s2 ≤ deps.rank s1 := by
       by_cases hge : s1.now >= s1.due
       · obtain ⟨s2, -, q2, htm, -, -, -, -, -, -, inv2, -, hs2n, -, -, -, -, -, hrk2, -⟩ :=
@@ -159,7 +161,7 @@ theorem linkConfigRel_progress_spec (c₀ : _root_.Link.Calls.Config) :
         exact ⟨s2, q2, .due hge htm, inv2, hs2n, hrk2⟩
       · exact ⟨s1, cs.state.at now1.val, .early hge, inv1, rfl, le_refl _⟩
     obtain ⟨s3, q3, hpr, inv3, hrk3⟩ : ∃ s3 q3,
-        LinkEffect.PreparePrune Mem s2 s1.now s3 ∧
+        LinkEffect.PreparePrune lm.mem s2 s1.now s3 ∧
         StateInv c s3 q3 ∧ deps.rank s3 ≤ deps.rank s2 := by
       by_cases hpos : s2.owed_len > 0#usize
       · have : s1.now = s2.now := hs2_now.symm; rw [this]
@@ -167,7 +169,7 @@ theorem linkConfigRel_progress_spec (c₀ : _root_.Link.Calls.Config) :
           deps.prune_owed_spec inv2
         exact ⟨s3, q3, .owed hpos hpr, inv3, hrk3⟩
       · exact ⟨s2, q2, .empty hpos, inv2, le_refl _⟩
-    have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 :=
+    have settle : LinkEffect.PrepareSettle lm.mem s now s1 s2 s3 :=
       { advance := LinkLayerState.advance_spec s now, timers := htm, prune := hpr }
     by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
     · obtain ⟨-, held⟩ := run.held_of settle hheld
@@ -181,10 +183,10 @@ theorem linkConfigRel_progress_spec (c₀ : _root_.Link.Calls.Config) :
       obtain ⟨item, hitem, -⟩ := LinkStationSend.ok_of_spec
         (Slice.index_usize_spec s3.owed.to_slice s3.owed_start
           (by simp [Slice.length, Array.val_to_slice, s3.owed.property]; exact inv3.owed_start_lt))
-      obtain ⟨n, owed_len_of_post⟩ := LinkLayerNdWire.owed_len_of_spec item
+      obtain ⟨n, owed_len_of_post⟩ := LinkLayerNdWire.owed_len_of_spec (lm := lm) item
       cases (run.owed_of settle hdef hne (mem_owed_ref s3.owed) hitem owed_len_of_post.run).1
     obtain ⟨s3d, inv3d, hrk3d, hreq_branch⟩ : ∃ s3d, StateInv c s3d q3 ∧
-        deps.rank s3d ≤ deps.rank s3 ∧ LinkEffect.PrepareArp Mem s1.now s3d none s' := by
+        deps.rank s3d ≤ deps.rank s3 ∧ LinkEffect.PrepareArp lm.mem s1.now s3d none s' := by
       by_cases hge : s1.now >= s3.due
       · obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ :=
           LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
@@ -203,19 +205,19 @@ theorem linkConfigRel_progress_spec (c₀ : _root_.Link.Calls.Config) :
         (Nat.le_trans hrk3d (Nat.le_trans hrk3 (Nat.le_trans hrk2 hrk1)))
   · intro s l _ now s' s'' w hrel hprep hpull hwake hw_ne hhalf
     obtain ⟨cs, body⟩ := hrel
-    let deps := LinkLayerNdBridge.topDeps (effectiveConfig c₀ cs)
+    let deps := LinkLayerNdBridge.topDeps (lm := lm) (effectiveConfig c₀ cs)
     rw [linkConfig_clock_eq_max body.runs body.inv now] at hhalf ⊢
     exact deps.wake_step_progress now s' s'' w body.inv body.solicit_at hprep hpull hwake hw_ne hhalf
   · intro s _ _ now hd s' out s'' out' hrel hprep hout hemit
     obtain ⟨cs, body⟩ := hrel
-    let deps := LinkLayerNdBridge.topDeps (effectiveConfig c₀ cs)
+    let deps := LinkLayerNdBridge.topDeps (lm := lm) (effectiveConfig c₀ cs)
     have hlt := (prepare_some_burst_lt deps now hd body.inv body.solicit_at hprep).1 out s'' out' hout hemit
     have hb := LinkLayerWakeProgress.dadRetryRank_lt s''
     rw [show (2 : Nat) ^ 67 = 147573952589676412928 by norm_num] at hb
     dsimp only; omega
   · intro s _ _ now hd s' f s'' hrel hprep huns
     obtain ⟨cs, body⟩ := hrel
-    let deps := LinkLayerNdBridge.topDeps (effectiveConfig c₀ cs)
+    let deps := LinkLayerNdBridge.topDeps (lm := lm) (effectiveConfig c₀ cs)
     have hb := LinkLayerWakeProgress.dadRetryRank_lt s''
     rw [show (2 : Nat) ^ 67 = 147573952589676412928 by norm_num] at hb
     dsimp only
@@ -225,7 +227,7 @@ theorem linkConfigRel_progress_spec (c₀ : _root_.Link.Calls.Config) :
 
 /-- What each call of an Ethernet link with IPv6 gives and logs. -/
 theorem linkConfigRel_logsOwn (c₀ : _root_.Link.Calls.Config) :
-    LogsOwn c₀ _root_.Link.Calls.linkReading (LinkConfigRel c₀) := by
+    LogsOwn (lm := lm) c₀ _root_.Link.Calls.linkReading (LinkConfigRel c₀) := by
   rw [← linkReading_eq_core]
   exact
     { kept := fun ⟨_, body⟩ => body.kept
@@ -244,7 +246,7 @@ theorem linkConfigRel_logsOwn (c₀ : _root_.Link.Calls.Config) :
 
 /-- Ethernet with IPv6 meets the rules, whatever its receive limit. -/
 theorem linkConfigRel_meets_rfc (c₀ : _root_.Link.Calls.Config) (limit : Usize) :
-    Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀)
+    Machines.Calls.MeetsRfc lm.takes linkApi (linkConfigRfc c₀)
       _root_.Link.Calls.linkReading (max 60 (14 + c₀.station.deviceMtu))
       (fun _ _ => True) (fun _ _ => True) (AtLimit limit (LinkConfigRel c₀))
       _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c₀.station.deviceMtu))
@@ -254,7 +256,7 @@ theorem linkConfigRel_meets_rfc (c₀ : _root_.Link.Calls.Config) (limit : Usize
 /-- An Ethernet link with IPv6 meets the rules, and logs only events of the link's own form after `l₀`. -/
 theorem linkConfigRel_normal_meets_rfc_for_bundle {c₀ : _root_.Link.Calls.Config}
     (deviceMtu : U32) (hmtu : c₀.deviceMtu = deviceMtu.val) (l₀ : List LinkConfigEv) :
-    Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀)
+    Machines.Calls.MeetsRfc lm.takes linkApi (linkConfigRfc c₀)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) (fun _ _ => True)
       (fun s l h => Unlimited (LinkConfigRel c₀) s l h ∧
@@ -267,7 +269,7 @@ theorem linkConfigRel_normal_meets_rfc_for_bundle {c₀ : _root_.Link.Calls.Conf
 (`linkApi`, `linkMaxFrameFor deviceMtu`, `linkSizedDownFor deviceMtu`). -/
 theorem linkConfigRel_meets_rfc_for_bundle {c₀ : _root_.Link.Calls.Config}
     (deviceMtu : U32) (hmtu : c₀.station.deviceMtu = deviceMtu.val) :
-    Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀)
+    Machines.Calls.MeetsRfc lm.takes linkApi (linkConfigRfc c₀)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) (fun _ _ => True) (Unlimited (LinkConfigRel c₀))
       _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) := by
@@ -284,38 +286,31 @@ theorem linkConfigRel_meets_rfc_for_bundle {c₀ : _root_.Link.Calls.Config}
 Ethernet medium scope (`medium = .Ethernet ∧ 1280 ≤ deviceMtu.val`). -/
 theorem linkConfigRel_start_of_new
     (config : fictionet_layer_link.memory.Config)
-    (arenas : fictionet_layer_link.memory.Arenas fictionet_layer_link.memory.Arrays
-      (Std.Array Std.U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
-      (Std.Array fictionet_layer_link.nd.Own 4#usize)
-      (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
-      (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize)
-      (Std.Array fictionet_layer_link.OwedUp 32#usize))
+    (arenas : lm.Arenas)
     (medium : fictionet_layer_link.Medium)
     (address : Std.Array Std.U8 6#usize)
     (sources : fictionet_layer_link.Sources)
     (deviceMtu : Std.U32)
-    (s₀ : ArrayLink)
+    (s₀ : lm.State)
     (hEth : medium = .Ethernet)
     (h1280 : 1280 ≤ deviceMtu.val)
-    (start : fictionet_layer_link.Link.new Mem config arenas medium address sources deviceMtu = ok (some s₀)) :
+    (start : fictionet_layer_link.Link.new lm.mem config arenas medium address sources deviceMtu = ok (some s₀)) :
     let c₀ := _root_.Link.Calls.linkLayerConfig address sources.nd false
       fictionet_layer_link.nd.sample_from fictionet_layer_link.KEEP_MS
       config.unreachable_ms config.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
       (_root_.Link.Calls.linkRouterPlaces
-        Mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
-      deviceMtu
+        lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
+      arenas.owed_up.val.length deviceMtu
     c₀.station.deviceMtu = deviceMtu.val ∧
     Unlimited (LinkConfigRel c₀) s₀ [] [] ∧
-    Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀)
+    Machines.Calls.MeetsRfc lm.takes linkApi (linkConfigRfc c₀)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) (fun _ _ => True) (Unlimited (LinkConfigRel c₀))
       _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) := by
   subst hEth
   have hrouters_eq : max 2
       (_root_.Link.Calls.linkRouterPlaces
-        Mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6) = 2 := by
+        lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6) = 2 := by
     change max 2 (max 2 arenas.routers6.to_slice.val.length) = 2
     simp [Array.val_to_slice, arenas.routers6.property]
   obtain ⟨individual, -, hsol_max, hrm_fn, q₀, hrun₀, hkept₀, inv₀⟩ :=
@@ -323,18 +318,19 @@ theorem linkConfigRel_start_of_new
   obtain ⟨rm, st', hsam, -⟩ := LinkEffect.Nd.first_sample_spec sources.nd
   have hrm_eq : s₀.nd.reachable_ms = rm := hrm_fn rm st' hsam
   have hcfg_eq : linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val
-      s₀.upward_notices.val deviceMtu.val =
+      s₀.upward_notices.val s₀.owed_up.val.length deviceMtu.val =
       _root_.Link.Calls.linkLayerConfig address sources.nd false nd.sample_from KEEP_MS
         config.unreachable_ms config.upward_notices nd.REACHABLE_TIME_MS
         (_root_.Link.Calls.linkRouterPlaces
-          Mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
-        deviceMtu := by
+          lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
+        arenas.owed_up.val.length deviceMtu := by
     rw [hrm_eq, ← LinkEffect.link_new_unreachable_ms _ config arenas _ address sources deviceMtu s₀ start,
-      ← LinkEffect.link_new_upward_notices _ config arenas _ address sources deviceMtu s₀ start]
+      ← LinkEffect.link_new_upward_notices _ config arenas _ address sources deviceMtu s₀ start,
+          (new_places start).notices]
     exact linkCfg_eq_linkLayerConfig address sources.nd individual rm s₀.unreachable_ms
-      s₀.upward_notices _ hrouters_eq deviceMtu st' hsam
+      s₀.upward_notices _ _ hrouters_eq deviceMtu st' hsam
   have hq0_eq : q₀ = _root_.Link.Calls.State.initial
-      (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val s₀.upward_notices.val deviceMtu.val) := by
+      (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val s₀.upward_notices.val s₀.owed_up.val.length deviceMtu.val) := by
     generalize hl : ([] : List _root_.Link.Calls.Ev) = l₀ at hrun₀
     cases hrun₀ with
     | nil h => exact h
@@ -343,17 +339,17 @@ theorem linkConfigRel_start_of_new
   have hfresh₀ : ∀ ea ∈ q₀.arp.table,
       q₀.arp.clock < ea.2 +
         (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val
-          s₀.upward_notices.val deviceMtu.val).station.timeout := by
+          s₀.upward_notices.val s₀.owed_up.val.length deviceMtu.val).station.timeout := by
     intro ea hea; rw [hq0_eq] at hea; simp [_root_.Link.Calls.State.initial] at hea
   have htop₀ : TopRel
       (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val
-        s₀.upward_notices.val deviceMtu.val) s₀ [] [] :=
+        s₀.upward_notices.val s₀.owed_up.val.length deviceMtu.val) s₀ [] [] :=
     ⟨q₀, hrun₀, hkept₀, inv₀, hsol₀,
       ⟨new_resolution_capacity config arenas .Ethernet address sources deviceMtu s₀ start, hfresh₀⟩,
       quiet_of_no_deferral (by rw [hq0_eq]; rfl), nsLate_of_no_deferral (by rw [hq0_eq]; rfl),
       quietNext_of_no_deferral (by rw [hq0_eq]; rfl)⟩
   have hmtu_eq : (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val
-      s₀.upward_notices.val deviceMtu.val).station.deviceMtu = deviceMtu.val := rfl
+      s₀.upward_notices.val s₀.owed_up.val.length deviceMtu.val).station.deviceMtu = deviceMtu.val := rfl
   rw [← hcfg_eq]
   exact ⟨hmtu_eq, ⟨by simpa using LinkConfigRel.of_topRel htop₀ fun _ => nofun,
       LinkLayerTop.new_receive_limit start⟩,
@@ -361,11 +357,11 @@ theorem linkConfigRel_start_of_new
 
 /-- `Link.resolving_v6` preserves `LinkConfigRel c₀` and appends the optional resolution token. -/
 theorem linkConfigRel_resolving_v6 {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (hrel : LinkConfigRel c₀ s l h)
     (request : fictionet_interface_packets.Frame U32) :
     ∃ token,
-      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem s request =
+      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 lm.mem s request =
         ok (token, s) ∧
       LinkConfigRel c₀ s l (h ++ token.toList.map fun t => Ev.resolving t.val) := by
   obtain ⟨token, run, _⟩ := LinkEffect.resolving_v6_read s request
@@ -383,7 +379,7 @@ theorem linkConfigRel_resolving_v6 {c₀ : _root_.Link.Calls.Config}
 
 /-- Every `LinkConfigRel c₀` state is Ethernet (`s.medium = .Ethernet`) and `LinkCoherent`. -/
 theorem linkConfigRel_linkCoherent {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (hrel : LinkConfigRel c₀ s l h) :
     s.medium = .Ethernet ∧ LinkLayerArp.LinkCoherent s := by
   obtain ⟨_, body⟩ := hrel

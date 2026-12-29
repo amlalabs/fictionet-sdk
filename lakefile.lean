@@ -268,6 +268,13 @@ input_file coreAcceptancePins where
 @[default_target] lean_lib FictionetBlock where
   srcDir := "crates/base/block/verification/generated"
 
+-- What the proofs of the crates on blocks say of a block.
+@[default_target] lean_lib blockProofs where
+  srcDir := "crates/base/block/verification/proofs"
+  roots := #[`BlockProofs]
+  globs := #[.submodules `BlockProofs]
+  plugins := #[`@fictionet/lintPlugin]
+
 @[default_target] lean_lib FictionetSimd where
   srcDir := "crates/base/simd/verification/generated"
 

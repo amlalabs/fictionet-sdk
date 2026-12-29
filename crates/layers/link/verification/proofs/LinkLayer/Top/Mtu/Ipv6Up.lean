@@ -163,11 +163,11 @@ theorem link_hands_ipv6_device_mtu {S : Type}
     (sample : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 → Aeneas.Std.U64 →
       Aeneas.Std.Result (Aeneas.Std.U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
     (keepMs unreachableMs : Aeneas.Std.U64) (upwardNotices : Aeneas.Std.Usize) (reachableBase : Aeneas.Std.U64)
-    (routerPlaces : Nat) (deviceMtu : Aeneas.Std.U32)
+    (routerPlaces noticePlaces : Nat) (deviceMtu : Aeneas.Std.U32)
     {Rel : S → List Ev → Crossed → Prop}
     (kept : ∀ ⦃s l h⦄, Rel s l h →
       Kept (rfc (linkLayerConfig address source bareIp sample keepMs unreachableMs upwardNotices
-        reachableBase routerPlaces deviceMtu)) _root_.Link.Calls.linkReading l h) :
+        reachableBase routerPlaces noticePlaces deviceMtu)) _root_.Link.Calls.linkReading l h) :
     HandsOff (fun s h => ∃ l, Rel s l h)
       (fun x => ∀ b m, x = .Packet (.Ipv6 b m) → 1280 ≤ deviceMtu.val) :=
   link_hands_ipv6_mtu kept

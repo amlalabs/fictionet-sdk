@@ -13,8 +13,10 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- **`DisabledV6EthRel`.** -/
-theorem advance_keeps_disabled_v6 {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem advance_keeps_disabled_v6 {c : _root_.Link.Calls.Config} {s : lm.State}
     {l : List _root_.Link.Calls.Ev}
     {h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
       (fictionet_interface_packets.ToIp (Slice U8))

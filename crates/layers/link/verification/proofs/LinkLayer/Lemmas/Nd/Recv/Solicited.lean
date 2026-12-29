@@ -30,9 +30,11 @@ set_option autoImplicit false
 
 namespace LinkLayerNdRecv
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- What `solicited_spec` gives about `s'`, `es`, `q'`. -/
-structure SolicitedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (b : _root_.Link.Bytes) (env : ndwire.Envelope) (target : U128) (rd : ndwire.Read) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.solicited Mem s s.now env target rd = ok s'
+structure SolicitedSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (b : _root_.Link.Bytes) (env : ndwire.Envelope) (target : U128) (rd : ndwire.Read) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  run : discovery.Link.solicited lm.mem s s.now env target rd = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   below_eq : es.flatMap (_root_.Link.Calls.rfc c).below = [.frame b]
   above_nil : es.flatMap (_root_.Link.Calls.rfc c).above = []
@@ -46,12 +48,12 @@ structure SolicitedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : 
 
 /-- A `SolicitedAssignedBranchPost` gives `SolicitedSpecPost` once `hrun` shows
 `discovery.Link.solicited` reaches the same state. -/
-private theorem solicitedSpecPost_of_branch {c : _root_.Link.Calls.Config} {s : ArrayLink}
+private theorem solicitedSpecPost_of_branch {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} {b : _root_.Link.Bytes} {env : ndwire.Envelope} {target : U128}
-    {rd : ndwire.Read} {o : nd.Own} {s' : ArrayLink}
+    {rd : ndwire.Read} {o : nd.Own} {s' : lm.State}
     {es : List _root_.Link.Calls.Ev} {q' : _root_.Link.Calls.State}
     (h : SolicitedAssignedBranchPost c s q b env target rd.slla o s' es q')
-    (hrun : discovery.Link.solicited Mem s s.now env target rd = ok s') :
+    (hrun : discovery.Link.solicited lm.mem s s.now env target rd = ok s') :
     SolicitedSpecPost c s q b env target rd s' es q' :=
   { run := hrun, runs := h.runs, below_eq := h.below_eq, above_nil := h.above_nil,
     up_nil := h.up_nil, down_nil := h.down_nil, time_ok := h.time_ok, clean := h.clean,
@@ -59,16 +61,16 @@ private theorem solicitedSpecPost_of_branch {c : _root_.Link.Calls.Config} {s : 
 
 /-- Refinement of `discovery.Link.solicited` against
 `Step.nd (.accept (.ns (ip6Of target)) os)`. -/
-theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
-    {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (fresh : NoExpiredAnycast s)
+theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps (lm := lm) c)
+    {s : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (fresh : NoExpiredAnycast s)
     (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame)
     (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes)
     (env : ndwire.Envelope) (target : U128)
     (rd : ndwire.Read) (os : List _root_.Link.Nd.Option')
-    (hroom : ∀ idx o, nd.Nd.own_place Mem s.nd target = ok idx →
+    (hroom : ∀ idx o, nd.Nd.own_place lm.mem s.nd target = ok idx →
       idx ≠ s.nd.own_len → s.nd.own.val[idx.val]? = some o → o.state = .Assigned →
       s.owed_len.val < 8)
-    (hup_len : s.owed_up_len.val ≤ 32)
+    (hup_len : s.owed_up_len.val ≤ s.owed_up.val.length)
     (hcarries : _root_.Link.Calls.CarriesNd b f ip icmp)
     (hrecog : c.station.recog.Recognizes f.dst)
     (hident : _root_.Link.Nd.Host.Identifies q.nd.own (fun _ => false) ip.dst)
@@ -92,7 +94,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
   let event := _root_.Link.Calls.Ev.nd b f s.now.val ip icmp (.accept (.ns (ip6Of target)) os) false
   have unchanged
       (accept : _root_.Link.Calls.Accepts c q.nd s.now.val ip icmp (.ns (ip6Of target)) os q.nd false)
-      (run : discovery.Link.solicited Mem s s.now env target rd = ok s) :
+      (run : discovery.Link.solicited lm.mem s s.now env target rd = ok s) :
       ∃ s' es q', SolicitedSpecPost c s q b env target rd s' es q' := by
     let q' : _root_.Link.Calls.State := { q with nd := { q.nd with missedDeadline := m0 } }
     have step : _root_.Link.Calls.Step c q event q' := by
@@ -142,12 +144,12 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       | Duplicate =>
         have hdad_dup : _root_.Link.Nd.Host.dadOnNsNonce ip.src (_root_.Link.Nd.Host.firstNonceSix os)
             (q.nd.dadNonce (ip6Of target)) o.dad.sent.val = .duplicate := hdad_rfc.symm
-        obtain ⟨s', hfd_ok, hs'_eq, hbound, hown_val', hup_len', hup_ring'⟩ :=
+        obtain ⟨s', hfd_ok, hs'_eq, hbound, hown_val', hup_len', hup_ring', places⟩ :=
           deps.found_duplicate_spec s idx o hidx4 ho inv.own_len_le inv.owed_up_start_lt hup_len
-            (Nat.le_trans inv.upward_notices_le (by decide))
+            inv.notice_places.room.notices
         obtain ⟨hends, _, ht_b, ht_a, ha_a, inv'⟩ :=
           found_duplicate_stateInv inv idx o o.dad hlt_val ho host
-            hs'_eq hbound hown_val' hup_len' hup_ring' hm0
+            hs'_eq hbound hown_val' hup_len' hup_ring' places hm0
         let n' : _root_.Link.Calls.NdState :=
           { q.nd with
             own := _root_.Link.Nd.Host.without q.nd.own (ip6Of o.address)
@@ -181,7 +183,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         · unfold discovery.Link.solicited
           simp -zeta only [↓LinkLayerState.host_bind]
           rw [hidx_ok, Std.bind_ok]
-          simp only [heq_len, ↓reduceIte, array_as_ref_eq, Std.bind_ok]
+          simp only [heq_len, ↓reduceIte, link_places, Std.bind_ok]
           rw [hidx_get, Std.bind_ok]
           simp only [host, bind_ok_pair, ↓reduceIte]
           rw [hdad_ok, Std.bind_ok]
@@ -197,7 +199,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         · unfold discovery.Link.solicited
           simp -zeta only [↓LinkLayerState.host_bind]
           rw [hidx_ok, Std.bind_ok]
-          simp only [heq_len, ↓reduceIte, array_as_ref_eq, Std.bind_ok]
+          simp only [heq_len, ↓reduceIte, link_places, Std.bind_ok]
           rw [hidx_get, Std.bind_ok]
           simp only [host, bind_ok_pair, ↓reduceIte]
           rw [hdad_ok, Std.bind_ok]
@@ -233,10 +235,10 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       unfold discovery.Link.solicited
       simp -zeta only [↓LinkLayerState.host_bind]
       rw [hidx_ok, Std.bind_ok]
-      simp only [heq_len, ↓reduceIte, array_as_ref_eq, Std.bind_ok]
+      simp only [heq_len, ↓reduceIte, link_places, Std.bind_ok]
       rw [hidx_get, Std.bind_ok]
       simp only [host, bind_ok_pair, Bool.false_eq_true, ↓reduceIte]
-      simp only [discovery.Link.admit_solicited, array_as_ref_eq, Std.bind_ok,
+      simp only [discovery.Link.admit_solicited, link_places, Std.bind_ok,
         hsize, hne8, hlt8, ↓reduceIte, decide_true]
       change (if true = true then _ else _) = ok s'
       simp only [↓reduceIte, hbefore, hafter1, Std.bind_ok]
@@ -248,7 +250,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       · unfold discovery.Link.solicited
         simp -zeta only [↓LinkLayerState.host_bind]
         rw [hidx_ok, Std.bind_ok]
-        simp only [heq_len, ↓reduceIte, array_as_ref_eq, Std.bind_ok]
+        simp only [heq_len, ↓reduceIte, link_places, Std.bind_ok]
         rw [hidx_get, Std.bind_ok]
         simp only [host, bind_ok_pair, Bool.false_eq_true, ↓reduceIte]
         simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
@@ -256,34 +258,34 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
 /-! ## Section 6: `discovery_spec` -/
 
 /-- What `discovery_read_dispatch_spec` gives about `s'`, `es`, `q'`. -/
-structure DiscoveryReadDispatchSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (b : _root_.Link.Bytes) (p : Slice U8) (env : ndwire.Envelope) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+structure DiscoveryReadDispatchSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (b : _root_.Link.Bytes) (p : Slice U8) (env : ndwire.Envelope) (s' : lm.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : (do
-      let b_l ← nd.Nd.listens Mem s.nd env.destination
+      let b_l ← nd.Nd.listens lm.mem s.nd env.destination
       let b1 ← nd.is_multicast env.source
       if ((¬ b_l) || (env.source = 1#u128)) || b1 then ok (true, s)
       else do
-        let s4 ← nd.Nd.owned Mem s.nd
+        let s4 ← nd.Nd.owned lm.mem s.nd
         let s5 ← lift (Array.to_slice s.nd.dests)
-        let s6 ← Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref s.nd.cache
-        let s7 ← Mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref s.nd.routers
+        let s6 ← lm.mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref s.nd.cache
+        let s7 ← lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref s.nd.routers
         let o1 ← ndwire.read p env s4 s5 s6 s7 s.device_mtu
         match o1 with
         | none => ok (true, s)
         | some read => do
-          let self3 ← if s.owed_len > 0#usize then discovery.Link.expire_anycast_owed Mem s s.now else ok s
+          let self3 ← if s.owed_len > 0#usize then discovery.Link.expire_anycast_owed lm.mem s s.now else ok s
           match read.header with
           | .RouterSolicitation => ok (true, self3)
           | .RouterAdvertisement _ _ _ _ _ _ => do
-            let self4 ← discovery.Link.router_advertised Mem self3 s.now env read
+            let self4 ← discovery.Link.router_advertised lm.mem self3 s.now env read
             ok (true, self4)
           | .NeighborSolicitation target => do
-            let self4 ← discovery.Link.solicited Mem self3 s.now env target read
+            let self4 ← discovery.Link.solicited lm.mem self3 s.now env target read
             ok (true, self4)
           | .NeighborAdvertisement router solicited overrides target => do
-            let self4 ← discovery.Link.advertised Mem self3 s.now target (router, solicited, overrides) read.tlla
+            let self4 ← discovery.Link.advertised lm.mem self3 s.now target (router, solicited, overrides) read.tlla
             ok (true, self4)
           | .Redirect target destination => do
-            let self4 ← discovery.Link.redirected Mem self3 s.now target destination read.tlla
+            let self4 ← discovery.Link.redirected lm.mem self3 s.now target destination read.tlla
             ok (true, self4)) = ok (true, s')
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   below_eq : es.flatMap (_root_.Link.Calls.rfc c).below = [.frame b]
@@ -298,16 +300,16 @@ structure DiscoveryReadDispatchSpecPost (c : _root_.Link.Calls.Config) (s : Arra
   places : PlacesForHeard (AbsentAfter c q) es := by exact .inl (by simp [KeepsPlaces])
 
 /-- Shared read-and-dispatch tail of `discovery.Link.discovery` once
-`owed_up_len ≤ 32` and `TimersQuiescent` hold, and a Neighbor Solicitation
+`owed_up_len ≤ owed_up.val.length` and `TimersQuiescent` hold, and a Neighbor Solicitation
 finds room for its answer in the owed ring (`hroom`). -/
-theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
-    {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps (lm := lm) c)
+    {s : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame) (p : Slice U8) (env : ndwire.Envelope)
     (hstart : 40 ≤ env.start.val) (hlt : env.start.val < env.end.val)
     (hend : env.end.val ≤ p.val.length) (hsize : env.end.val - env.start.val ≤ 65535)
     (hroom : _root_.Link.byteAt (LinkLayerReceive.wireSlice p env.start.val env.end.val) 0 =
         _root_.Link.Nd.Kind.neighborSolicitation.type → s.owed_len.val < 8)
-    (hup_len : s.owed_up_len.val ≤ 32)
+    (hup_len : s.owed_up_len.val ≤ s.owed_up.val.length)
     (hquiesc : TimersQuiescent s)
     (hcarries :
       let ip : _root_.Link.Nd.IpFields :=
@@ -378,7 +380,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
       · rw [deps.listens_spec inv env.destination, Std.bind_ok, is_multicast_ok, Std.bind_ok]
         simp only [hdrop0, Bool.false_eq_true, ↓reduceIte]
         rw [hown_ok, Std.bind_ok]
-        simp only [lift, array_as_ref_eq, Std.bind_ok]
+        simp only [lift, link_places, Std.bind_ok]
         rw [hread_ok, Std.bind_ok]
       · intro e he; simp only [List.mem_singleton] at he; subst he; exact Or.inr rfl
       · intro hnm hnod
@@ -399,7 +401,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
       obtain ⟨s_e, es_e, q_e, hexp_ok, hs_e_eq, hs_e_len, hrun_e, hsil_e, hqe_own, hqe_cache,
         hqe_routers, hqe_dest, hqe_vars, hqe_dis, hqe_clean, inv_e, hnoexp_e⟩ :
           ∃ s_e es_e q_e,
-            (if s.owed_len > 0#usize then discovery.Link.expire_anycast_owed Mem s s.now else ok s) = ok s_e ∧
+            (if s.owed_len > 0#usize then discovery.Link.expire_anycast_owed lm.mem s s.now else ok s) = ok s_e ∧
             s_e = { s with owed := s_e.owed, owed_start := s_e.owed_start, owed_len := s_e.owed_len } ∧
             s_e.owed_len.val ≤ s.owed_len.val ∧
             Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_e q_e ∧
@@ -421,7 +423,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             rfl, rfl, rfl, rfl, rfl, rfl, (fun h1 h2 => ⟨h1, h2⟩), inv, ?_⟩
           intro out hout; rw [h0, ringElems_zero] at hout; simp [owedNds] at hout
       have hs_e_now : s_e.now = s.now := by rw [hs_e_eq]
-      have hs_e_up : s_e.owed_up_len.val ≤ 32 := by rw [hs_e_eq]; exact hup_len
+      have hs_e_up : s_e.owed_up_len.val ≤ s_e.owed_up.val.length := by rw [hs_e_eq]; exact hup_len
       have hs_e_quiesc : TimersQuiescent s_e := by
         unfold TimersQuiescent at hquiesc ⊢; rw [hs_e_eq]; exact hquiesc
       have hident_e : _root_.Link.Nd.Host.Identifies q_e.nd.own (fun _ => false) ip.dst := by
@@ -456,7 +458,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
       have hrec_e : _root_.Link.Nd.ReceivesConfiguredFor true (q_e.nd.rx c s_e.now.val) ip icmp
           (.accept (LinkNdValidate.bodyView rd.header) os) := hrec_e
       -- Builds the result from a run of the whole tail and the dispatched step's facts.
-      have hfinish_e := fun {s' : ArrayLink} {es_d : List _root_.Link.Calls.Ev} {q' : _root_.Link.Calls.State}
+      have hfinish_e := fun {s' : lm.State} {es_d : List _root_.Link.Calls.Ev} {q' : _root_.Link.Calls.State}
           hrun_top
           (hrun_d : Machines.Rfc.Runs (fun x => x = q_e) (_root_.Link.Calls.Step c) es_d q')
           (hb_d : es_d.flatMap (_root_.Link.Calls.rfc c).below = [.frame b])
@@ -507,7 +509,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             rw [deps.listens_spec inv env.destination, Std.bind_ok, is_multicast_ok, Std.bind_ok]
             simp only [hdrop0, Bool.false_eq_true, ↓reduceIte]
             rw [hown_ok, Std.bind_ok]
-            simp only [lift, array_as_ref_eq, Std.bind_ok]
+            simp only [lift, link_places, Std.bind_ok]
             rw [hread_ok, Std.bind_ok]
             dsimp only
             rw [hexp_ok, Std.bind_ok]
@@ -527,7 +529,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             rw [deps.listens_spec inv env.destination, Std.bind_ok, is_multicast_ok, Std.bind_ok]
             simp only [hdrop0, Bool.false_eq_true, ↓reduceIte]
             rw [hown_ok, Std.bind_ok]
-            simp only [lift, array_as_ref_eq, Std.bind_ok]
+            simp only [lift, link_places, Std.bind_ok]
             rw [hread_ok, Std.bind_ok]
             dsimp only
             rw [hexp_ok, Std.bind_ok]
@@ -548,7 +550,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             rw [deps.listens_spec inv env.destination, Std.bind_ok, is_multicast_ok, Std.bind_ok]
             simp only [hdrop0, Bool.false_eq_true, ↓reduceIte]
             rw [hown_ok, Std.bind_ok]
-            simp only [lift, array_as_ref_eq, Std.bind_ok]
+            simp only [lift, link_places, Std.bind_ok]
             rw [hread_ok, Std.bind_ok]
             dsimp only
             rw [hexp_ok, Std.bind_ok]
@@ -569,7 +571,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             rw [deps.listens_spec inv env.destination, Std.bind_ok, is_multicast_ok, Std.bind_ok]
             simp only [hdrop0, Bool.false_eq_true, ↓reduceIte]
             rw [hown_ok, Std.bind_ok]
-            simp only [lift, array_as_ref_eq, Std.bind_ok]
+            simp only [lift, link_places, Std.bind_ok]
             rw [hread_ok, Std.bind_ok]
             dsimp only
             rw [hexp_ok, Std.bind_ok]
@@ -590,7 +592,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             rw [deps.listens_spec inv env.destination, Std.bind_ok, is_multicast_ok, Std.bind_ok]
             simp only [hdrop0, Bool.false_eq_true, ↓reduceIte]
             rw [hown_ok, Std.bind_ok]
-            simp only [lift, array_as_ref_eq, Std.bind_ok]
+            simp only [lift, link_places, Std.bind_ok]
             rw [hread_ok, Std.bind_ok]
             dsimp only
             rw [hexp_ok, Std.bind_ok]

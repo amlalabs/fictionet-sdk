@@ -12,16 +12,18 @@ set_option autoImplicit false
 
 namespace LinkEffect
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- Row `row` wants a solicitation and its last went `RetransTimer` ago, but the host has no address to send it
 from and tests none. -/
-structure Unsendable (s : ArrayLink) (now : U64) (row : nd.Neighbour6) : Prop where
+structure Unsendable (s : lm.State) (now : U64) (row : nd.Neighbour6) : Prop where
   wants : row.want_ns ≠ .Nothing
-  source : nd.Nd.assigned_source Mem s.nd = ok 0#u128
-  untested : nd.Nd.has_tentative Mem s.nd = ok false
-  spaced : discovery.Link.ns_ready Mem s row.ns_spaced_from now = ok true
+  source : nd.Nd.assigned_source lm.mem s.nd = ok 0#u128
+  untested : nd.Nd.has_tentative lm.mem s.nd = ok false
+  spaced : discovery.Link.ns_ready lm.mem s row.ns_spaced_from now = ok true
 
 /-- Only the own addresses, `RetransTimer` and the row matter. -/
-theorem Unsendable.of_same {s s' : ArrayLink} {now : U64} {row : nd.Neighbour6} (unsendable : Unsendable s now row)
+theorem Unsendable.of_same {s s' : lm.State} {now : U64} {row : nd.Neighbour6} (unsendable : Unsendable s now row)
     (own : s'.nd.own = s.nd.own) (len : s'.nd.own_len = s.nd.own_len) (retrans : s'.nd.retrans_ms = s.nd.retrans_ms) :
     Unsendable s' now row := by
   obtain ⟨wants, source, untested, spaced⟩ := unsendable
@@ -31,21 +33,21 @@ theorem Unsendable.of_same {s s' : ArrayLink} {now : U64} {row : nd.Neighbour6} 
   · simpa only [discovery.Link.ns_ready, retrans] using spaced
 
 /-- The effect relation of `discovery::Link::unsendable6` on row `row` at `place`. -/
-inductive Unsendable6Run (s : ArrayLink) (now : U64) (place : Usize) (row : nd.Neighbour6) : ArrayLink → Prop
+inductive Unsendable6Run (s : lm.State) (now : U64) (place : Usize) (row : nd.Neighbour6) : lm.State → Prop
   | stays (sendable : ¬ Unsendable s now row) : Unsendable6Run s now place row s
   | full (unsendable : Unsendable s now row)
-      (refused : discovery.Link.give_up_place Mem s row = ok (false, s)) : Unsendable6Run s now place row s
-  | ends {told s' : ArrayLink} (unsendable : Unsendable s now row)
-      (giveUp : discovery.Link.give_up_place Mem s row = ok (true, told))
-      (forget : discovery.Link.forget6 Mem told place = ok s') : Unsendable6Run s now place row s'
+      (refused : discovery.Link.give_up_place lm.mem s row = ok (false, s)) : Unsendable6Run s now place row s
+  | ends {told s' : lm.State} (unsendable : Unsendable s now row)
+      (giveUp : discovery.Link.give_up_place lm.mem s row = ok (true, told))
+      (forget : discovery.Link.forget6 lm.mem told place = ok s') : Unsendable6Run s now place row s'
 
-theorem unsendable6_run {s s' : ArrayLink} {now : U64} {place : Usize}
-    (run : discovery.Link.unsendable6 Mem s now place = ok s') :
+theorem unsendable6_run {s s' : lm.State} {now : U64} {place : Usize}
+    (run : discovery.Link.unsendable6 lm.mem s now place = ok s') :
     ∃ row, s.nd.cache.val[place.val]? = some row ∧ Unsendable6Run s now place row s' := by
   unfold discovery.Link.unsendable6 at run
   rw [mem_cache_ref, Std.bind_ok] at run
   obtain ⟨row, index, run⟩ := result_bind_eq_ok run
-  refine ⟨row, (slice_index_ok_bounds s.nd.cache place row index).2, ?_⟩
+  refine ⟨row, (cache_index_bounds s.nd.cache place row index).2, ?_⟩
   obtain ⟨⟨wanted, nothing⟩, read, run⟩ := result_bind_eq_ok run
   obtain ⟨rfl, same⟩ : wanted = row.want_ns ∧ (nothing = true ↔ row.want_ns = .Nothing) := by
     cases asked : row.want_ns <;> rw [asked] at read <;>

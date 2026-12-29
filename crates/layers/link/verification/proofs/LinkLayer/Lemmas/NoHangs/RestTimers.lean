@@ -18,20 +18,22 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- Before `u64::MAX / 2`, with nothing deferred at the clock and nothing owed
 up, a `prepare` that offers nothing leaves no frame owed and both timers after
 the clock. -/
-theorem rest_timers_after {c : _root_.Link.Calls.Config} {s s₁ : ArrayLink}
+theorem rest_timers_after {c : _root_.Link.Calls.Config} {s s₁ : lm.State}
     {q : _root_.Link.Calls.State} {now : U64}
     (inv : StateInv c s q) (hsol : SolicitAtInv s)
-    (hp : linkLayer.prepare s now = ok (none, s₁))
+    (hp : lm.layer.prepare s now = ok (none, s₁))
     (up : s₁.owed_up_len = 0#usize)
     (clock : s₁.now.val = max s.now.val (min now.val (U64.max - 1)))
     (low : s₁.now.val < U64.max / 2)
     (hdef : LinkEffect.deferredAt s₁.deferred s₁.now = false) :
     s₁.owed_len = 0#usize ∧ s₁.now.val < s₁.arp_due.val ∧ s₁.now.val < s₁.due.val := by
   have hmax := u64_max_nat
-  have plain := LinkEffect.wake_plain Mem s₁ hdef
+  have plain := LinkEffect.wake_plain lm.mem s₁ hdef
   have big : (LinkEffect.plainWake s₁).val = U64.max ∨
       s₁.now.val < (LinkEffect.plainWake s₁).val := by
     by_cases hm : (LinkEffect.plainWake s₁).val = U64.max

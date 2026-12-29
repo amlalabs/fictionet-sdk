@@ -14,6 +14,8 @@ set_option autoImplicit false
 
 namespace LinkLayerNdCore
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqSolicit_linkLayer
@@ -25,7 +27,7 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 theorem install_owed_nd
     (c : Link.Calls.Config)
-    (s : ArrayLink)
+    (s : lm.State)
     (q : Link.Calls.State)
     (inv : StateInv c s q)
     (address : U128)
@@ -36,7 +38,7 @@ theorem install_owed_nd
     (hkeep_q_iff : keep_na = true ↔ anycast = true ∧
         (q.nd.own.any fun o => o.address == ip6Of address && o.anycast == anycast &&
           match o.status with | .assigned _ => true | .tentative _ => false) = true)
-    (s1_a : ArrayLink)
+    (s1_a : lm.State)
     (hs1a_nds : owedNds (ringElems (s1_a.owed.val) (s1_a.owed_start.val) (s1_a.owed_len.val) 8) =
         if keep_na = true then owedNds (ringElems (s.owed.val) (s.owed_start.val) (s.owed_len.val) 8)
         else
@@ -52,7 +54,7 @@ theorem install_owed_nd
         _root_.Link.Nd.Host.without q.nd.own (ip6Of address) ++ [entry_q (.assigned false)]
     let reports : List StackBoundary.AddressReport :=
       if _root_.Link.Nd.Host.NeedsDad c.transmits anycast then [] else [.assigned (bytes16 address)]
-    ∀ (s' : ArrayLink),
+    ∀ (s' : lm.State),
     let p_inner : _root_.Link.Calls.Solicited → Bool := fun sol =>
       if sol.target.toList == bytes16 address then
         q.nd.own.any fun o => o.address == sol.target && o.anycast == anycast &&

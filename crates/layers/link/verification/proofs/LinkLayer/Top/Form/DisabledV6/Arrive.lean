@@ -15,20 +15,22 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- Ethernet with IPv6 disabled keeps both ARP facts in the receive log it chooses. -/
 theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} (now : U64)
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed} (now : U64)
     (below : fictionet_interface_frames.Wire (Slice U8)) (hrel : DisabledV6EthConfigRel c₀ s l h)
     (fits : below.bytes.length ≤ s.receive_limit.val) :
-    ∃ a s', linkTakes.arrive s now below = ok (a, s') ∧
+    ∃ a s', lm.takes.arrive s now below = ok (a, s') ∧
       Machines.Calls.Hands (fun _ _ => True) below a ∧
       ((∃ es, (a ≠ .Held → DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a)) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) l es
           ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
-        (a = .Held → Machines.Calls.HeldThen linkTakes (linkConfigRfc c₀)
+        (a = .Held → Machines.Calls.HeldThen lm.takes (linkConfigRfc c₀)
           (fun _ _ => True) (DisabledV6EthConfigRel c₀) s' (l ++ es) (h ++ [.below below]) now) ∧
-        (∀ x, a = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
+        (∀ x, a = .Up x → ∀ why, True → ∃ s'' es', lm.takes.refused s' now why = ok s'' ∧
           DisabledV6EthConfigRel c₀ s'' (l ++ es ++ es') (h ++ .below below :: Machines.Calls.answer a ++ [.above (.refusal why)]) ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
           Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
@@ -37,7 +39,7 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
           (LinkArpRecord c₀ s' (l ++ es) → LinkArpRecord c₀ s'' (l ++ es ++ es'))) ∧
         (∀ e ∈ es, ¬ e.IsSetting) ∧
         (LinkArpRecord c₀ s l → LinkArpRecord c₀ s' (l ++ es))) ∨
-       (a = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
+       (a = .Done ∧ (Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now) ∧
         0 < s'.owed_len.val ∧
         (linkConfigRfc c₀).controlOnly l (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
         ∃ es, DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
@@ -52,7 +54,7 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
   obtain ⟨es_t, q1, hadv, hnow1_val, hle, hlt_max, hrun_t, hsil_t, hclk1, hnd1, hdups1, inv1, timeOnly⟩ :=
     disabled_tick inv now
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
-  let s1 : ArrayLink := { s with now := now1 }
+  let s1 : lm.State := { s with now := now1 }
   have hclk_eq := disabledV6EthConfig_clock_eq_max body.runs inv now
   have hlim : ¬ Slice.len below.bytes > s.receive_limit := Nat.not_lt.mpr fits
   have hm_eth : s.medium = .Ethernet := inv.shadow.medium
@@ -74,7 +76,7 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
   let raw := below.bytes.val.map _root_.Link.ofWire
   have hfinish_same : ∀ (a : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8)) fictionet_interface_frames.Device)
       (ev : _root_.Link.Calls.Ev),
-      linkTakes.arrive s now below = ok (a, s1) →
+      lm.takes.arrive s now below = ok (a, s1) →
       (a = .Done ∨ ∃ x, a = .Up x) →
       _root_.Link.Calls.Step c q1 ev q1 →
       (_root_.Link.Calls.rfc c).below ev = [.frame raw] →
@@ -83,15 +85,15 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
       (_root_.Link.Calls.rfc c).down ev = [] →
       ((_root_.Link.Calls.rfc c).time ev = none ∨ (_root_.Link.Calls.rfc c).time ev = some now1.val) →
       PlainFrame ev →
-      ∃ a' s', linkTakes.arrive s now below = ok (a', s') ∧
+      ∃ a' s', lm.takes.arrive s now below = ok (a', s') ∧
         Machines.Calls.Hands (fun _ _ => True) below a' ∧
         ((∃ es, (a' ≠ .Held → DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a')) ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
           Machines.Calls.OnTime (linkConfigRfc c₀) l es
             ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
-          (a' = .Held → Machines.Calls.HeldThen linkTakes (linkConfigRfc c₀)
+          (a' = .Held → Machines.Calls.HeldThen lm.takes (linkConfigRfc c₀)
             (fun _ _ => True) (DisabledV6EthConfigRel c₀) s' (l ++ es) (h ++ [.below below]) now) ∧
-          (∀ x, a' = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
+          (∀ x, a' = .Up x → ∀ why, True → ∃ s'' es', lm.takes.refused s' now why = ok s'' ∧
             DisabledV6EthConfigRel c₀ s'' (l ++ es ++ es') (h ++ .below below :: Machines.Calls.answer a' ++ [.above (.refusal why)]) ∧
             (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
             Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
@@ -100,7 +102,7 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
             (LinkArpRecord c₀ s' (l ++ es) → LinkArpRecord c₀ s'' (l ++ es ++ es'))) ∧
           (∀ e ∈ es, ¬ e.IsSetting) ∧
           (LinkArpRecord c₀ s l → LinkArpRecord c₀ s' (l ++ es))) ∨
-         (a' = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
+         (a' = .Done ∧ (Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now) ∧
         0 < s'.owed_len.val ∧
           (linkConfigRfc c₀).controlOnly l (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
           ∃ es, DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
@@ -146,18 +148,18 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
         obtain ⟨next, tail, run, there, at_, time, ordinary, table, requests⟩ :=
           disabledV6EthConfigRel_refused_with_arp_record now why ⟨{ cs with state := q1 }, body2⟩
         exact ⟨next, tail, run, there, at_, time, ordinary, fun record => ⟨table record.1, requests record.2⟩⟩), linkConfigKept_logs_no_setting body.kept body2.kept (fun e he => by simp at he; rcases he with ⟨a, -, rfl⟩ | rfl <;> exact ⟨_, rfl⟩) (linkUncalled_arrived below a), tickRecord body2.runs⟩⟩
-  obtain ⟨_, hlong⟩ := LinkEffect.longestAt_ok Mem s1 below.bytes
+  obtain ⟨_, hlong⟩ := LinkEffect.longestAt_ok lm.mem s1 below.bytes
     (by have := inv.device_mtu_lt; show s.device_mtu.val ≤ 65535; omega)
-  have hadv_c : Link.advance Mem { s with medium := .Ethernet } (callNow now) = ok s1 := by
+  have hadv_c : Link.advance lm.mem { s with medium := .Ethernet } (callNow now) = ok s1 := by
     rw [hs_eth, advance_spec, callNow_callNow]
   obtain ⟨decOut, hdisp, hdec_rfc, hbounds⟩ :=
     LinkLayerNdBridge.arrive_decoded s s1 now (callNow now) below
       (LinkLayerState.call_time_eq now) hm_eth hadv_c hlim hlong
-  obtain ⟨E, hE⟩ : ∃ E, linkTakes.arrive s now below = E := ⟨_, rfl⟩
+  obtain ⟨E, hE⟩ : ∃ E, lm.takes.arrive s now below = E := ⟨_, rfl⟩
   rw [hE] at hdisp
   cases decOut with
   | Err err =>
-    have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
+    have harr : lm.takes.arrive s now below = ok (.Done, s1) := by
       cases hdisp; exact hE
     let err' : _root_.Link.Eth.Error :=
       match err with
@@ -181,18 +183,18 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
               (((below.bytes.val.drop sp.start.val).take (sp.end.val - sp.start.val)).map _root_.Link.ofWire) }
     have hf_rec : _root_.Link.Eth.Receives raw (.ok f) := hdec_rfc
     have hdone_drop :
-        linkTakes.arrive s now below = ok (.Done, s1) →
+        lm.takes.arrive s now below = ok (.Done, s1) →
         _root_.Link.Eth.HandsUp c.station.recog f none →
         (∀ x, _root_.Link.Arp.ofFrame f = some x → ¬ c.station.recog.Recognizes f.dst) →
-        ∃ a' s', linkTakes.arrive s now below = ok (a', s') ∧
+        ∃ a' s', lm.takes.arrive s now below = ok (a', s') ∧
           Machines.Calls.Hands (fun _ _ => True) below a' ∧
           ((∃ es, (a' ≠ .Held → DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a')) ∧
             (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
             Machines.Calls.OnTime (linkConfigRfc c₀) l es
               ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
-            (a' = .Held → Machines.Calls.HeldThen linkTakes (linkConfigRfc c₀)
+            (a' = .Held → Machines.Calls.HeldThen lm.takes (linkConfigRfc c₀)
               (fun _ _ => True) (DisabledV6EthConfigRel c₀) s' (l ++ es) (h ++ [.below below]) now) ∧
-            (∀ x, a' = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
+            (∀ x, a' = .Up x → ∀ why, True → ∃ s'' es', lm.takes.refused s' now why = ok s'' ∧
               DisabledV6EthConfigRel c₀ s'' (l ++ es ++ es') (h ++ .below below :: Machines.Calls.answer a' ++ [.above (.refusal why)]) ∧
               (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
               Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
@@ -201,7 +203,7 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
               (LinkArpRecord c₀ s' (l ++ es) → LinkArpRecord c₀ s'' (l ++ es ++ es'))) ∧
             (∀ e ∈ es, ¬ e.IsSetting) ∧
             (LinkArpRecord c₀ s l → LinkArpRecord c₀ s' (l ++ es))) ∨
-           (a' = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
+           (a' = .Done ∧ (Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now) ∧
         0 < s'.owed_len.val ∧
             (linkConfigRfc c₀).controlOnly l (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
             ∃ es, DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
@@ -233,7 +235,7 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
                 medium := Or.inr inv1.shadow.bareIp_false }⟩
           exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl) trivial
     by_cases htag_some : LinkEthDecode.onVlan frame.tag = true
-    · have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
+    · have harr : lm.takes.arrive s now below = ok (.Done, s1) := by
         cases hdisp with
         | typed untagged => rw [untagged] at htag_some; cases htag_some
         | _ => exact hE
@@ -247,7 +249,7 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
       by_cases hother : ((!LinkLayerEthArrive.isGroupCast cast) && decide (frame.destination.val ≠ s1.address.val)) = true
       · simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hother
         have hcast_u : cast = .Unicast := by cases hcg : cast <;> simp [hcg, LinkLayerEthArrive.isGroupCast] at hother ⊢
-        have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
+        have harr : lm.takes.arrive s now below = ok (.Done, s1) := by
           cases hdisp with
           | typed _ casting mine =>
             rw [hcast_ok, ok.injEq] at casting
@@ -264,7 +266,7 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
       · have hother_f : ((!LinkLayerEthArrive.isGroupCast cast) && decide (frame.destination.val ≠ s1.address.val)) = false :=
           Bool.eq_false_iff.mpr hother
         have hnot_other : ∀ {r}, cast_of frame.destination = ok .Unicast →
-            frame.destination ≠ s1.address → linkTakes.arrive s now below = r := by
+            frame.destination ≠ s1.address → lm.takes.arrive s now below = r := by
           intro r unicast away
           rw [hcast_ok, ok.injEq] at unicast
           subst unicast
@@ -280,7 +282,7 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
             exact hne
         cases hpl : frame.payload with
         | Llc sp =>
-          have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
+          have harr : lm.takes.arrive s now below = ok (.Done, s1) := by
             cases hdisp with
             | typed _ _ _ typed => rw [hpl] at typed; cases typed
             | _ => exact hE
@@ -308,7 +310,7 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
           obtain ⟨hb1_le, hb2_le⟩ := hbounds frame kind span rfl hpl
           obtain ⟨sub, hsub_ok, hsub_val⟩ := LinkLayerEthArrive.eth_slice_range_spec below.bytes span.start span.end hb1_le hb2_le
           have hf_pay' : f.payload = .typed kind.val (sub.val.map _root_.Link.ofWire) := by simp [f, hpl, hsub_val]
-          have harr_client : linkTakes.arrive s now below = Link.client Mem s1 frame.source kind cast sub := by
+          have harr_client : lm.takes.arrive s now below = Link.client lm.mem s1 frame.source kind cast sub := by
             cases hdisp with
             | tagged tag => exact absurd tag htag_some
             | other _ unicast away => exact hnot_other unicast away
@@ -322,7 +324,7 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
           obtain ⟨own, hown_ok, hown_iff⟩ := LinkLayerEthArrive.sent_here_spec s1 frame.source kind cast
           by_cases hown_t : own = true
           · have hsent := hown_iff.mp hown_t
-            have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
+            have harr : lm.takes.arrive s now below = ok (.Done, s1) := by
               rw [harr_client]; unfold Link.client; rw [hown_ok, Std.bind_ok, hown_t]; simp only [↓reduceIte]
             have hf_v4 : f.payload = .typed _root_.Link.Eth.etherTypeIPv4 (sub.val.map _root_.Link.ofWire) := by
               rw [hf_pay', hsent.2.1, LinkLayerEthArrive.ipv4_val]
@@ -346,7 +348,7 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
             have ho6 := input_of_post.ipv6; have ho_none := input_of_post.other
             by_cases hk4 : kind = IPV4
             · have hne6 : kind ≠ IPV6 := fun h => by have := hk4.symm.trans h; simp [IPV4, IPV6] at this
-              have harr : linkTakes.arrive s now below = ok (.Up (.Packet (.Ipv4 sub cast)), s1) := by
+              have harr : lm.takes.arrive s now below = ok (.Up (.Packet (.Ipv4 sub cast)), s1) := by
                 rw [harr_client]; unfold Link.client
                 rw [hown_ok, Std.bind_ok, hown_f, ho_in, Std.bind_ok, ho4 hk4]
                 simp only [Bool.false_eq_true, hne6, ↓reduceIte]
@@ -365,7 +367,7 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
               exact hfinish_same (.Up (.Packet (.Ipv4 sub cast))) _ harr (Or.inr ⟨_, rfl⟩) hst rfl rfl
                 (.cons (by cases cast <;> rfl) .nil) rfl (Or.inl rfl) hf_v4
             · by_cases hk6 : kind = IPV6
-              · have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
+              · have harr : lm.takes.arrive s now below = ok (.Done, s1) := by
                   rw [harr_client]; unfold Link.client
                   rw [hown_ok, Std.bind_ok, hown_f, ho_in, Std.bind_ok, ho6 hk6]
                   simp only [Bool.false_eq_true, hk6, ↓reduceIte]; rw [inv1.ipv6_disabled_true, Std.bind_ok]
@@ -382,7 +384,7 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
                     change ¬ (now1 ≥ s.due); rw [inv.nd_empty.due_max]
                     intro hge; have hge' : (core.num.U64.MAX).val ≤ now1.val := hge; have hlt' : now1.val < U64.max := hlt_max; rw [u64_max_val] at hge'; omega
                   -- Pruning leaves the ARP queue as it is.
-                  have hpr : discovery.Link.prune_owed Mem s1 s1.now = ok s1 :=
+                  have hpr : discovery.Link.prune_owed lm.mem s1 s1.now = ok s1 :=
                     prune_owed_noop hnot_due inv1.shadow.owed_start_lt inv1.shadow.owed_len_le inv1.nd_empty.owed_no_nd
                   have settle : LinkEffect.arpSettle s1 = ok s1 := by
                     simp only [LinkEffect.arpSettle, ite_eq_right hnot_due, Std.bind_ok, hpr, ite_self]
@@ -390,24 +392,24 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
                   · have queueFull : s1.owed_len = 8#usize := unread.1
                     have hfull : s1.owed_len.val = 8 := congrArg UScalar.val queueFull
                     have hpos_o : s1.owed_len > 0#usize := by change (0 : Nat) < s1.owed_len.val; omega
-                    have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
+                    have harr : lm.takes.arrive s now below = ok (.Done, s1) := by
                       rw [harr_client]; unfold Link.client
                       rw [hown_ok, Std.bind_ok, hown_f, ho_in, Std.bind_ok, ho_none hk4 hk6]
                       simp only [Bool.false_eq_true, hka, ↓reduceIte, LinkEffect.arp_frame_unread settle unread, Std.bind_ok]
-                    have howes : Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now := by
+                    have howes : Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now := by
                       have startBelowCapacity : s1.owed_start.val < 8 := inv1.shadow.owed_start_lt
                       obtain ⟨item, hitem, -⟩ := Library.ok_of_spec
                         (Slice.index_usize_spec s1.owed.to_slice s1.owed_start
                           (by simpa [Slice.length, Array.val_to_slice, s1.owed.property] using startBelowCapacity))
-                      obtain ⟨n_len, post_len⟩ := LinkLayerNdWire.owed_len_of_spec item
-                      have hsettle : LinkEffect.PrepareSettle Mem s now s1 s1 s1 :=
+                      obtain ⟨n_len, post_len⟩ := LinkLayerNdWire.owed_len_of_spec (lm := lm) item
+                      have hsettle : LinkEffect.PrepareSettle lm.mem s now s1 s1 s1 :=
                         { advance := hadv, timers := .early hnot_due, prune := .owed hpos_o hpr }
                       have notEmpty : s1.owed_len ≠ 0#usize := by rw [queueFull]; decide
                       by_cases hheld : LinkEffect.deferredAt s1.deferred s1.now = true
                       · exact Or.inr (LinkLayerNdBridge.heldBack_of_settle hsettle (by omega) startBelowCapacity)
                       have hdef : LinkEffect.deferredAt s1.deferred s1.now = false := by simpa using hheld
                       exact Or.inl ⟨{ len := n_len, requested := (), least := 0#usize }, s1,
-                        (LinkEffect.prepare_effect Mem s now _ s1).mpr
+                        (LinkEffect.prepare_effect lm.mem s now _ s1).mpr
                           (.owed hsettle hdef notEmpty (mem_owed_ref s1.owed) hitem post_len.run)⟩
                     have hctrl : (linkConfigRfc c₀).controlOnly l
                         (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) :=
@@ -429,7 +431,7 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
                   · obtain ⟨s2_sh, observed, mid, forgot, q2_sh, beforeForget, post_arp,
                         suffix, heldPairs, removed, _⟩ :=
                       arp_spec_kept inv1.shadow raw f sub hf_rec hrecog hftag0 hf_pay_arp unread
-                    let s2 : ArrayLink := withMtu s.device_mtu s2_sh
+                    let s2 : lm.State := withMtu s.device_mtu s2_sh
                     obtain ⟨harp_real, hd2, hnd2, hdue2, hnow2, hou2, hous2, houl2, hno_nd2⟩ :=
                       arp_withMtu s.device_mtu (shadowLink s1) s1.now sub s2_sh post_arp.run
                     rw [withMtu_withMtu, withMtu_self inv1.s_link_mtu] at harp_real
@@ -507,7 +509,7 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
                     have hcap2 : ResolutionCapacity (shadowLink s2) := by
                       rw [hsh_s2]
                       exact (LinkLayerResCap.arp_preserves_resCapInv
-                        ⟨inv1.cap, inv1.shadow.cache_nodup, inv1.shadow.upward_notices_le⟩ post_arp.run).1
+                        ⟨inv1.cap, inv1.shadow.cache_nodup, inv1.shadow.notice_places.room⟩ post_arp.run).1
                     have hs2_nd_arp : s2.nd = s1.nd := by
                       have h1 : s2.nd = { s2_sh.nd with link_mtu := s.device_mtu } := rfl
                       have h2 : (shadowLink s1).nd = { s.nd with link_mtu := 1500#u32 } := rfl
@@ -522,7 +524,7 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
                         (by rw [hnd2_fl]; exact hne2.q_owedNa_nil) (by rw [hnd2_fl]; exact hne2.q_owedNs_nil)
                         (by rw [hnd2_fl]; exact hne2.q_enabled_none) (by rw [hnd2_fl]; exact hne2.q_rs_nil)
                         inv2_sh' hcap2 hfresh_fl
-                    have harr : linkTakes.arrive s now below = ok (.Done, s2) := by
+                    have harr : lm.takes.arrive s now below = ok (.Done, s2) := by
                       rw [harr_client]; unfold Link.client
                       rw [hown_ok, Std.bind_ok, hown_f, ho_in, Std.bind_ok, ho_none hk4 hk6]
                       simp only [Bool.false_eq_true, hka, ↓reduceIte]
@@ -594,7 +596,7 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
                           rw [hclk2] at ht0; exact Option.some.inj ht0.symm),
                       disabledV6EthConfig_onTime body2.runs body2.inv _ _,
                       (fun hc => by cases hc), (fun _ hc => by cases hc), linkConfigKept_logs_no_setting body.kept body2.kept (fun e he => by simp at he; rcases he with ⟨a, -, rfl⟩ | ⟨a, -, rfl⟩ | ⟨a, -, rfl⟩ <;> exact ⟨_, rfl⟩) (linkUncalled_arrived below .Done), recordAfter⟩⟩
-                · have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
+                · have harr : lm.takes.arrive s now below = ok (.Done, s1) := by
                     rw [harr_client]; unfold Link.client
                     rw [hown_ok, Std.bind_ok, hown_f, ho_in, Std.bind_ok, ho_none hk4 hk6]; simp [hka]
                   have hne4_v : kind.val ≠ _root_.Link.Eth.etherTypeIPv4 := fun h => hk4 (UScalar.eq_of_val_eq (by rw [h, LinkLayerEthArrive.ipv4_val]))
@@ -613,25 +615,25 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
 
 /-- `MeetsRfc.arrive` for `DisabledV6EthConfigRel c₀`. -/
 theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} (now : U64)
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed} (now : U64)
     (below : fictionet_interface_frames.Wire (Slice U8)) (hrel : DisabledV6EthConfigRel c₀ s l h)
     (fits : below.bytes.length ≤ s.receive_limit.val) :
-    ∃ a s', linkTakes.arrive s now below = ok (a, s') ∧
+    ∃ a s', lm.takes.arrive s now below = ok (a, s') ∧
       Machines.Calls.Hands (fun _ _ => True) below a ∧
       ((∃ es, (a ≠ .Held → DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a)) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) l es
           ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
-        (a = .Held → Machines.Calls.HeldThen linkTakes (linkConfigRfc c₀)
+        (a = .Held → Machines.Calls.HeldThen lm.takes (linkConfigRfc c₀)
           (fun _ _ => True) (DisabledV6EthConfigRel c₀) s' (l ++ es) (h ++ [.below below]) now) ∧
-        (∀ x, a = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
+        (∀ x, a = .Up x → ∀ why, True → ∃ s'' es', lm.takes.refused s' now why = ok s'' ∧
           DisabledV6EthConfigRel c₀ s'' (l ++ es ++ es') (h ++ .below below :: Machines.Calls.answer a ++ [.above (.refusal why)]) ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
           Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
             ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now) ∧
           ∀ e ∈ es', ¬ e.IsSetting) ∧
         ∀ e ∈ es, ¬ e.IsSetting) ∨
-       (a = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
+       (a = .Done ∧ (Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now) ∧
         0 < s'.owed_len.val ∧
         (linkConfigRfc c₀).controlOnly l (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
         ∃ es, DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
@@ -650,7 +652,7 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
       events, rel, at_, time, ordinary⟩⟩
 
 /-- The log takes a deferral at the link's time. `s'` is the link with it, told of it or not. -/
-theorem DisabledV6EthConfigRelBody.deferral {c₀ : _root_.Link.Calls.Config} {s s' : ArrayLink} {l : List LinkConfigEv}
+theorem DisabledV6EthConfigRelBody.deferral {c₀ : _root_.Link.Calls.Config} {s s' : lm.State} {l : List LinkConfigEv}
     {h : LinkCrossed} {cs : LinkConfigState} (body : DisabledV6EthConfigRelBody c₀ s l h cs)
     (inv : ∀ src, DisabledV6EthInv (effectiveConfig c₀ cs) s'
       { cs.state with nd := { cs.state.nd.withDeferral s.now.val src with missedDeadline := false } }) (now : U64) :
@@ -680,10 +682,10 @@ theorem DisabledV6EthConfigRelBody.deferral {c₀ : _root_.Link.Calls.Config} {s
 
 /-- `deferred` transition for `DisabledV6EthConfigRel c₀` (`DeferredThen`, second branch). -/
 theorem disabledV6EthConfigRel_deferred {c₀ : _root_.Link.Calls.Config}
-    {s_p : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s_p : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     {now : U64} (rq : fictionet_interface_frames.Device)
     (hle : min now.val (U64.max - 1) ≤ s_p.now.val) (hrel : DisabledV6EthConfigRel c₀ s_p l h) :
-    ∃ s'' es', linkLayer.deferred s_p now = ok s'' ∧
+    ∃ s'' es', lm.layer.deferred s_p now = ok s'' ∧
       Machines.Calls.DeferredThen (linkConfigRfc c₀) _root_.Link.Calls.linkReading
         (DisabledV6EthConfigRel c₀) s'' l es' h rq now ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es' ∧
@@ -707,7 +709,7 @@ theorem disabledV6EthConfigRel_deferred {c₀ : _root_.Link.Calls.Config}
       have : t' = N := Option.some.inj ht'.symm
       rw [this, hclk],
     disabledV6EthConfig_onTime body''.runs body''.inv _ _, by simp⟩
-  · change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred Mem s_p now = _
+  · change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred lm.mem s_p now = _
     rw [LinkEffect.deferred_eq, hadv]
   · intro e hw
     cases e with

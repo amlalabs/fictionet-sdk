@@ -16,7 +16,9 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} {cs : LinkConfigState}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c₀ : _root_.Link.Calls.Config} {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed} {cs : LinkConfigState}
 
 /-- A call of `Link::learn` names the pair, or an ARP frame that came from below does. -/
 def Named (l : List LinkConfigEv) (h : LinkCrossed) (pair : Nat × List U8) : Prop :=

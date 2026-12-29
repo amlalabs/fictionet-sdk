@@ -10,7 +10,7 @@ import LinkLayer.Lemmas.Progress.SimInv
 import LinkLayer.Lemmas.Progress.SimStep
 import LinkLayer.Lemmas.Progress.SimFinish
 
-/-! # Progress, recoverability, `wake`, quiescence, and `linkRank` for `Link<Arrays>`
+/-! # Progress, recoverability, `wake`, quiescence, and `linkRank` for a host's link
 
 This file: `stateInv_to_simInv`, `settled_finishes`, `not_overdue_recoverable`, `onTime_of_not_overdue`, `onTime_of_stateInv`, `wake_spec`, `quiescent_finished`, and more. -/
 open Aeneas Aeneas.Std Result fictionet_layer_link
@@ -21,8 +21,10 @@ set_option autoImplicit false
 
 namespace LinkLayerProgress
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- Build `SimInv` from `StateInv` (after draining `q.arp.owed`) with ZERO extra side-conditions. -/
-theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} {t : Nat}
     (inv : StateInv c s q)
     (hnod : ¬ q.nd.Overdue c t)
@@ -90,7 +92,6 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
     exact hsub _ hnd
   have howedNs_nodup_raw : (s.nd.cache.val.filterMap fun n =>
       if n.address == 0#u128 then none else (readSolicit n.want_ns).map (ip6Of n.address, ·)).Nodup := by
-    have hlen8 : s.nd.cache.val.length = 8 := s.nd.cache.property
     have haux : ∀ (l : List nd.Neighbour6),
         (∀ i j, i < l.length → j < l.length → i ≠ j →
           ∀ n1 n2, l[i]? = some n1 → l[j]? = some n2 →
@@ -158,7 +159,6 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have haddr := ip6Of_inj heq
     obtain ⟨i1, hi1, hg1⟩ := List.getElem_of_mem h1
     obtain ⟨i2, hi2, hg2⟩ := List.getElem_of_mem h2
-    have hlen8 : s.nd.cache.val.length = 8 := s.nd.cache.property
     by_cases hij : i1 = i2
     · subst hij; rw [← hg1, ← hg2]
     · exfalso
@@ -386,7 +386,7 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
       places_agree := fun x => LinkLayerNdCore.placesAgree_of_inv (q := q) inv x }
 
 /-- The link's own events finish any `StateInv` state that missed no deadline and is not overdue at `t`. -/
-theorem settled_finishes {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State} {t : Nat}
+theorem settled_finishes {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State} {t : Nat}
     (inv : StateInv c s q)
     (hnm : q.nd.missedDeadline = false)
     (hnod : ¬ q.nd.Overdue c t)
@@ -400,7 +400,7 @@ theorem settled_finishes {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _ro
     drain_arp_owed inv.bareIp_false q.arp.owed.length q rfl (arp_owed_encodable_of_stateInv inv)
   obtain ⟨dom, rdom, si⟩ := stateInv_to_simInv inv hnod hclk hperm hnodrop
   obtain ⟨ext, fin, post⟩ := sim_finish inv.answerOnlyKnownNs_eq
-    (fun k hk => by rw [inv.maxResolutionOwedUp_eq] at hk; cases hk; decide) si
+    (fun k hk => by rw [inv.notice_places.most] at hk; cases hk; exact Nat.zero_lt_of_lt inv.owed_up_start_lt) si
   have post := SimFinishPost.started (q := { q with arp := { q.arp with owed := [] } }) hclk le_rfl
     inv.ipv6_enabled hnm hnod post
   exact ⟨_, fin, own_append own post.own,
@@ -409,7 +409,7 @@ theorem settled_finishes {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _ro
 
 /-- Constructive `Recoverable`: any `StateInv` state with no missed deadline, not overdue at `t`,
 `q.arp.clock ≤ t`, and `dropped = []` is `Recoverable` from `t` (zero extra side-conditions). -/
-theorem not_overdue_recoverable {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem not_overdue_recoverable {c : _root_.Link.Calls.Config} {s : lm.State}
     {l : List _root_.Link.Calls.Ev} {q : _root_.Link.Calls.State} {t : Nat}
     (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q)
@@ -428,7 +428,7 @@ theorem not_overdue_recoverable {c : _root_.Link.Calls.Config} {s : ArrayLink}
 /-! ### Top-level `MeetsRfc` wrappers (`OnTime`, `wake`, `quiescent_finished`) -/
 
 /-- General `OnTime` helper directly from post-step `StateInv` (no dropped NAs, not overdue at `t`). -/
-theorem onTime_of_not_overdue {c : _root_.Link.Calls.Config} {s' : ArrayLink}
+theorem onTime_of_not_overdue {c : _root_.Link.Calls.Config} {s' : lm.State}
     {l es : List _root_.Link.Calls.Ev} {q' : _root_.Link.Calls.State} {t t' : Nat}
     (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) (l ++ es) q')
@@ -446,7 +446,7 @@ theorem onTime_of_not_overdue {c : _root_.Link.Calls.Config} {s' : ArrayLink}
 /-- General `OnTime` helper for `LinkLayer/Top/Deps/`: discharges `OnTime` by assuming pre-step
 recoverability (`missedDeadline = false`, `¬ Overdue c t'`, and `dropped = []`) and showing the
 post-step state preserves them at `t`. -/
-theorem onTime_of_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem onTime_of_stateInv {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {l es : List _root_.Link.Calls.Ev} {q q' : _root_.Link.Calls.State} {t t' : Nat}
     (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q)
@@ -483,16 +483,16 @@ theorem onTime_of_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   obtain ⟨hnm', hnod', live', hperm', hlive'⟩ := hpres hnm hnod live hperm hlive
   exact not_overdue_recoverable (runs_append hrun hrun_es) inv' hnm' hnod' hclk_post hperm' hlive'
 
-/-- Exact `MeetsRfc.wake` theorem for `ArrayLink`. -/
-theorem wake_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
+/-- Exact `MeetsRfc.wake` theorem for `lm.State`. -/
+theorem wake_spec {c : _root_.Link.Calls.Config} {s : lm.State}
     {l : List _root_.Link.Calls.Ev} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q)
     (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q) (qnext : QuietNext c s q) :
-    ∃ w : U64, linkLayer.wake s = ok w ∧
+    ∃ w : U64, lm.layer.wake s = ok w ∧
       ((_root_.Link.Calls.rfc c).Recoverable l ((_root_.Link.Calls.rfc c).latest l) →
         ∀ t, ¬ (_root_.Link.Calls.rfc c).Recoverable l t → w.val ≠ U64.max ∧ w.val < t) := by
-  obtain ⟨w, hw, wrun⟩ := LinkEffect.wake_effect Mem s
+  obtain ⟨w, hw, wrun⟩ := LinkEffect.wake_effect lm.mem s
   refine ⟨w, hw, ?_⟩
   intro hrec t hnrec
   have big : 2 ≤ U64.max := by simp [U64.max, U64.numBits]
@@ -561,12 +561,12 @@ theorem wake_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
   exact ⟨hnot_ok.1, by omega⟩
 
 /-- Exact `MeetsRfc.prepare` (`o = none`) quiescence theorem (`Recoverable → Finished`). -/
-theorem quiescent_finished {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem quiescent_finished {c : _root_.Link.Calls.Config} {s : lm.State}
     {l : List _root_.Link.Calls.Ev} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q)
     (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q)
-    {w : U64} (hw : linkLayer.wake s = ok w) (hw_max : w.val = U64.max)
+    {w : U64} (hw : lm.layer.wake s = ok w) (hw_max : w.val = U64.max)
     (htable_fresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout)
     (hrec : (_root_.Link.Calls.rfc c).Recoverable l ((_root_.Link.Calls.rfc c).latest l)) :
     (_root_.Link.Calls.rfc c).Finished l := by
@@ -591,7 +591,7 @@ theorem quiescent_finished {c : _root_.Link.Calls.Config} {s : ArrayLink}
 /-! ## Section 5: Combined progress rank `linkRank` -/
 
 /-- Pure `Nat` value of `discovery.Link.next_due`. -/
-noncomputable def pureNextDue (s : ArrayLink) : Nat :=
+noncomputable def pureNextDue (s : lm.State) : Nat :=
   let d0 := s.nd.solicit_at.val
   let d1 := (s.nd.own.val.take s.nd.own_len.val).foldl
     (fun acc o => match o.state with | .Tentative => min acc o.deadline.val | _ => acc) d0

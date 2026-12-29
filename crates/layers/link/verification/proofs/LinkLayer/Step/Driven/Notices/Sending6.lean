@@ -11,12 +11,14 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
-theorem Told.none {a b : ArrayLink} (told : Told a b 0) : CountKept a b := ⟨fun _ => told.kept.now, told.counted, told.due⟩
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem Told.none {a b : lm.State} (told : Told a b 0) : CountKept a b := ⟨fun _ => told.kept.now, told.counted, told.due⟩
 
 /-- A lookup starts for an address without an entry. -/
-theorem lookup_kept {s s' : ArrayLink} {address : U128} {listed : Bool} (held : address ≠ 0#u128)
-    (absent : nd.Nd.place Mem s.nd address = ok 8#usize) (source : noSource s.nd = false)
-    (run : discovery.Link.apply6 Mem s s.now address (some (lookupEntry listed)) lookupActions .No = ok s') :
+theorem lookup_kept {s s' : lm.State} {address : U128} {listed : Bool} (held : address ≠ 0#u128)
+    (absent : nd.Nd.place lm.mem s.nd address = ok s.nd.cache.to_slice.len) (source : noSource s.nd = false)
+    (run : discovery.Link.apply6 lm.mem s s.now address (some (lookupEntry listed)) lookupActions .No = ok s') :
     CountKept s s' := by
   have ready := (LinkLayerArp.apply6_step_kept run).ready
   cases lookup_steps absent run with
@@ -29,8 +31,8 @@ theorem lookup_kept {s s' : ArrayLink} {address : U128} {listed : Bool} (held : 
   | fresh _ claimed victim _ new =>
     exact fresh_kept claimed victim new ready (absent_of_place held absent) held (by simp [lookupActions]) rfl source
 
-theorem resolve6_kept {s s' : ArrayLink} {address : U128}
-    (run : discovery.Link.resolve6 Mem s s.now address = ok s') : CountKept s s' := by
+theorem resolve6_kept {s s' : lm.State} {address : U128}
+    (run : discovery.Link.resolve6 lm.mem s s.now address = ok s') : CountKept s s' := by
   rcases resolve6_steps run with rfl | ⟨timed, timers, look⟩
   · exact .refl _
   have first : CountKept s timed := by
@@ -40,7 +42,7 @@ theorem resolve6_kept {s s' : ArrayLink} {address : U128}
       exact .refl _
   refine .of fun counted => first.trans ?_
   rw [← first.now counted] at look
-  cases (resolve6_now_effect Mem _ _ _ _).mp look with
+  cases (resolve6_now_effect lm.mem _ _ _ _).mp look with
   | stays => exact .refl _
   | asks allowed _ _ _ _ run =>
     obtain ⟨src, assigned, nonzero⟩ := allowed.source
@@ -51,13 +53,13 @@ theorem resolve6_kept {s s' : ArrayLink} {address : U128}
       exact decide_eq_false nonzero
     exact lookup_kept allowed.wanted.specified (wanted_absent allowed.wanted) hasSrc run
 
-theorem sending6_kept {s s' : ArrayLink} {address destination : U128}
-    (run : discovery.Link.sending6 Mem s s.now address destination = ok s') : CountKept s s' := by
+theorem sending6_kept {s s' : lm.State} {address destination : U128}
+    (run : discovery.Link.sending6 lm.mem s s.now address destination = ok s') : CountKept s s' := by
   obtain ⟨s1, dest, steps⟩ := sending6_steps run
   have first : LinkRecord.Keeps [.ndDests, .ndDestNext] s s1 ∧ CountKept s s1 := by
     cases dest with
     | @remembered n set =>
-      have frame := set_dest_frame Mem set
+      have frame := set_dest_frame lm.mem set
       have kept : LinkRecord.Keeps [.ndDests, .ndDestNext] s { s with nd := n } := by frame_same [frame]
       exact ⟨kept, .unread kept.mono (·.unread (by rw [frame]; rfl))⟩
     | passed => exact ⟨.refl _ _, .refl s⟩
@@ -84,8 +86,6 @@ theorem sending6_kept {s s' : ArrayLink} {address destination : U128}
     cases use with
     | passed => exact .refl _
     | stale state step run =>
-      exact apply6_held_kept reread (named ▸ live) (stale_quiet state step)
-        (by rw [LinkEffect.nud_step_send_stale _ state, ok.injEq, Prod.mk.injEq] at step; rw [← step.2, no_actions_eq]; nofun)
-        run
+      exact apply6_held_kept reread (named ▸ live) (stale_quiet state step) run
 
 end LinkDriven

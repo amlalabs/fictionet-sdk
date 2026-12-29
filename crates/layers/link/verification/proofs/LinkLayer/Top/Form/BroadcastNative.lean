@@ -12,14 +12,16 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- Under `ArpBroadcastsAgree`, native `Link.broadcast_hop4` matches
 `Station.Config.isIpv4Broadcast` (and `isIpv4BroadcastBool`) on every `U32`. -/
-theorem broadcast_hop4_iff_station_isIpv4Broadcast {s : ArrayLink}
+theorem broadcast_hop4_iff_station_isIpv4Broadcast {s : lm.State}
     {sc : _root_.Link.Station.Config}
     (hagree : ArpBroadcastsAgree s sc) (address : U32) :
-    Link.broadcast_hop4 Mem s address = ok (isIpv4BroadcastBool sc (bytes4 address)) := by
+    Link.broadcast_hop4 lm.mem s address = ok (isIpv4BroadcastBool sc (bytes4 address)) := by
   obtain ⟨r, hr, hiff⟩ := LinkStationSend.ok_of_spec
-    (LinkStationSend.broadcast_hop4_spec Mem s s.ipv4_broadcasts.to_slice rfl address)
+    (LinkStationSend.broadcast_hop4_spec lm.mem s s.ipv4_broadcasts.to_slice rfl address)
   rw [hr]; congr 1
   apply Bool.eq_iff_iff.mpr
   rw [hiff, isIpv4BroadcastBool_eq_true_iff]

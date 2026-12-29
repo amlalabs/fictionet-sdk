@@ -3,7 +3,7 @@ import LinkLayer.Inv.State.Invariant
 
 /-! # Bare IP (`Medium::Ip`) invariant and relation
 
-`BareIpInv`, the state invariant for a `Link<Arrays>` running on
+`BareIpInv`, the state invariant for a a host's link running on
 `Medium.Ip`, and `BareIpRel`, the top-level relation built on it. The
 proofs about them are in `Inv.lean`; the frame lemma is in `Frame.lean`. -/
 
@@ -14,11 +14,13 @@ set_option autoImplicit false
 
 namespace LinkLayerBareIp
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-! ## Section 1: Invariant and relation -/
 
 /-- With no open lookup, the ARP failure pass changes nothing. -/
-theorem fail_due_arp_idle (s : ArrayLink) (t : U64)
-    (idle : ∀ n ∈ s.neighbours.val, ¬ LinkEffect.isPending n.kept) : Link.fail_due_arp Mem s t = ok s :=
+theorem fail_due_arp_idle (s : lm.State) (t : U64)
+    (idle : ∀ n ∈ s.neighbours.val, ¬ LinkEffect.isPending n.kept) : Link.fail_due_arp lm.mem s t = ok s :=
   fail_due_arp_stalled s t (.inr fun n member due => idle n member due.1)
 
 /-- What `BareIpInv` says of each own address `o`, by name. -/
@@ -29,16 +31,16 @@ structure OwnAssignedFacts (o : nd.Own) : Prop where
   assigned : o.state = .Assigned
   deadline_max : o.deadline = core.num.U64.MAX
 
-/-- State invariant for a `Link<Arrays>` running on `Medium.Ip` (`c.bareIp = true`). With `ahead` the rules'
+/-- State invariant for a a host's link running on `Medium.Ip` (`c.bareIp = true`). With `ahead` the rules'
 clock may be ahead of the link's: time passed and the link was not told. -/
-structure BareIpInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
+structure BareIpInv (c : _root_.Link.Calls.Config) (s : lm.State)
     (q : _root_.Link.Calls.State) (ahead : Prop := False) : Prop where
   bareIp_true : c.bareIp = true
   transmits_zero : c.transmits = 0
   maxAddrs4_eq : c.maxAddrs4 = some 4
   maxAddrs6_eq : c.maxAddrs6 = some 4
   maxOwedUp_eq : c.maxOwedUp = some s.upward_notices.val
-  upward_notices_le : s.upward_notices.val ≤ 16
+  enough_places : EnoughPlaces s
   supportsLifetimes_eq : c.supportsLifetimes = false
   medium : s.medium = .Ip
   device_mtu_eq : c.deviceMtu = s.device_mtu.val ∧ c.station.deviceMtu = s.device_mtu.val
@@ -87,11 +89,11 @@ structure BareIpInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
   due_max : s.due = core.num.U64.MAX
   owed_start_lt : s.owed_start.val < 8
   owed_len_zero : s.owed_len = 0#usize
-  owed_up_start_lt : s.owed_up_start.val < 32
+  owed_up_start_lt : s.owed_up_start.val < s.owed_up.val.length
   owed_up_len_le : s.owed_up_len.val ≤ s.upward_notices.val
-  owed_up_eq : q.nd.owedUp = (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp
+  owed_up_eq : q.nd.owedUp = (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val s.owed_up.val.length).map readOwedUp
 
-variable {ahead : Prop} {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+variable {ahead : Prop} {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
 
 theorem BareIpInv.clock_eq (inv : BareIpInv c s q) : q.arp.clock = s.now.val :=
   inv.clock.2.resolve_left id
@@ -100,7 +102,7 @@ theorem BareIpInv.to_ahead (inv : BareIpInv (ahead := ahead) c s q) : BareIpInv 
   { inv with clock := ⟨inv.clock.1, .inl trivial⟩ }
 
 /-- Top-level relation for `Medium.Ip`: `Runs` + `Kept` + `BareIpInv`, with the link told of all time that passed. -/
-def BareIpRel (c : _root_.Link.Calls.Config) (s : ArrayLink)
+def BareIpRel (c : _root_.Link.Calls.Config) (s : lm.State)
     (l : List _root_.Link.Calls.Ev)
     (h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
       (fictionet_interface_packets.ToIp (Slice U8))

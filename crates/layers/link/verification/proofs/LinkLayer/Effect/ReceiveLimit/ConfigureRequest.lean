@@ -12,6 +12,8 @@ open fictionet_layer_link LinkMarkFree LinkLayerState
 set_option autoImplicit false
 
 namespace LinkReceiveLimit
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 /-- `discovery.Link.install` with the receive limit zero in what it returns. -/
 def installN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U128) (anycast : Bool) : Result (Link M A N O N6 R6 D6 Ow OU) :=
   discovery.Link.install mem self now address anycast >>= fun r => ok (withLimit 0#usize r)
@@ -39,11 +41,11 @@ theorem request_kept {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N 
 
 /-- The same call on the comparison Link returns the comparison of the actual Link,
 which keeps its limit. -/
-theorem unboundedReceive_request {before after : ArrayLink} {now : U64} {request : fictionet_interface_packets.AddressRequest}
-    (run : discovery.Link.request Mem before now request = ok after) :
-    discovery.Link.request Mem (unboundedReceive before) now request = ok (unboundedReceive after) ∧
+theorem unboundedReceive_request {before after : lm.State} {now : U64} {request : fictionet_interface_packets.AddressRequest}
+    (run : discovery.Link.request lm.mem before now request = ok after) :
+    discovery.Link.request lm.mem (unboundedReceive before) now request = ok (unboundedReceive after) ∧
       after.receive_limit = before.receive_limit := by
-  obtain ⟨same, kept⟩ := request_kept Mem now request run
+  obtain ⟨same, kept⟩ := request_kept lm.mem now request run
   exact ⟨same core.num.Usize.MAX, (congrArg (fun p => p.receive_limit) kept).symm⟩
 
 end LinkReceiveLimit

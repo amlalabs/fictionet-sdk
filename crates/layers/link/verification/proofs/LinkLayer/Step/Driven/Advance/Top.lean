@@ -17,11 +17,13 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 open LinkLayerTop
 
 /-- **`TopRel`.** `Link::advance` keeps the relation: the log grows by
 events at the call's clock that take nothing, and stays as finishable. -/
-theorem advance_keeps_top {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem advance_keeps_top {c : _root_.Link.Calls.Config} {s : lm.State}
     {l : List _root_.Link.Calls.Ev}
     {h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
       (fictionet_interface_packets.ToIp (Slice U8))

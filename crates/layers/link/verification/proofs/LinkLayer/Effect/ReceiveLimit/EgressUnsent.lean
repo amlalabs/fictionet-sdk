@@ -10,6 +10,8 @@ open fictionet_layer_link LinkMarkFree LinkLayerState
 set_option autoImplicit false
 
 namespace LinkReceiveLimit
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 /-- `Link.unsent` with the receive limit zero in what it returns. -/
 def unsentN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) (why : fictionet_interface_datagrams.SendRefusal) : Result (Link M A N O N6 R6 D6 Ow OU) :=
   Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent mem self now why >>= fun r => ok (withLimit 0#usize r)
@@ -27,11 +29,11 @@ theorem unsent_kept {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O
 
 /-- `unsent` on the comparison Link leaves the same Link: an address test tried
 again, or the frame dropped. The returned Link keeps the actual limit. -/
-theorem unboundedReceive_unsent {before after : ArrayLink} {now : U64} {why : fictionet_interface_datagrams.SendRefusal}
-    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem before now why = ok after) :
-    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem (unboundedReceive before) now why =
+theorem unboundedReceive_unsent {before after : lm.State} {now : U64} {why : fictionet_interface_datagrams.SendRefusal}
+    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent lm.mem before now why = ok after) :
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent lm.mem (unboundedReceive before) now why =
       ok (unboundedReceive after) ∧ after.receive_limit = before.receive_limit := by
-  obtain ⟨same, kept⟩ := unsent_kept Mem now why run
+  obtain ⟨same, kept⟩ := unsent_kept lm.mem now why run
   exact ⟨same core.num.Usize.MAX, (congrArg (fun p => p.receive_limit) kept).symm⟩
 
 end LinkReceiveLimit

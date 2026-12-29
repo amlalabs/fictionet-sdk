@@ -18,11 +18,13 @@ set_option autoImplicit false
 
 namespace LinkLayerArp
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer
 attribute [local instance] LinkLayerArp.instDecidableEqWant_linkLayer
 
 /-- The failures of `address` end where none is in force and no request for it is on record. -/
-theorem _root_.LinkLayerState.StateInv.hold_ended {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem _root_.LinkLayerState.StateInv.hold_ended {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (address : U32)
     (over : ∀ row ∈ s.neighbours.val, row.failed.address = address → row.failed.until.val ≤ s.now.val)
     (unasked : ∀ e ∈ q.arp.unanswered, e.1 ≠ bytes4 address) :
@@ -49,12 +51,12 @@ theorem _root_.LinkLayerState.StateInv.hold_ended {c : _root_.Link.Calls.Config}
 
 /-- `learn` at an address no live row has, while the rule's table has no pair for it either. The
 table takes the new pair whether or not the cache had a place, and the requests for its address and the hold on it end. -/
-theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (sender : U32) (sender_link : Std.Array U8 6#usize) {insert : Insert}
-    (adds : insert ≠ .No) (announced : Announced) (ordinary : Link.arp_group4 Mem s sender = ok false)
+    (adds : insert ≠ .No) (announced : Announced) (ordinary : Link.arp_group4 lm.mem s sender = ok false)
     (notHeld : ∀ n ∈ s.neighbours.val, n.address = sender → ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val))
     (unpaired : ∀ ea ∈ q.arp.table, ea.1.spa ≠ bytes4 sender) :
-    ∃ out, Link.learn Mem s sender sender_link s.now insert announced = ok (false, out) ∧
+    ∃ out, Link.learn lm.mem s sender sender_link s.now insert announced = ok (false, out) ∧
       out = { s with
         neighbours := out.neighbours
         neighbours_used := out.neighbours_used
@@ -127,6 +129,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           exact fun row member pending => paired_waiting row member pending (different row member pending))
     exact ⟨paired.hold_ended sender over unasked, forgotten.requests_recorded⟩
   · -- Inserted at slot `idx` in `s3.neighbours`
+    replace hidx8 : idx < s₁.neighbours.val.length := by rw [forgotten.size]; exact hidx8
     let n_ins : Neighbour :=
       LinkEffect.learnedRow old sender sender_link (LinkEffect.learnUntil s₁.now s₁.keep_ms) s₁.now asked origin
     have hs3_now : s3.now = s₁.now := by rw [frame]
@@ -154,7 +157,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
         have notEmpty := LinkEffect.isPending_ne_empty unresolved
         refine ⟨there, ?_⟩
         by_cases same : old.kept ≠ .Empty ∧ old.address = sender
-        · exact fun named => inv₁.nb_nodup j idx (by rwa [nb_len_8] at oldInside) hidx8 sameIndex _ old
+        · exact fun named => inv₁.nb_nodup j idx oldInside hidx8 sameIndex _ old
             (List.getElem?_eq_getElem oldInside) hold_get notEmpty same.1 (named.trans same.2.symm)
         · exact (hask_new same).2.2 _ there notEmpty
     have written : StateInv c s3 { withoutHold q sender s₁.now with
@@ -164,12 +167,15 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
         (by frame_same)
         (by
           state_frame_rest
+          case noticePlaces =>
+            exact inv₁.notice_places.same (tablePlaces_eq.mpr ⟨by rw [hs3_nb_val, List.length_set], by rw [frame], by rw [frame]⟩) (by rw [frame])
           case nbNodup =>
             exact fun i j hi hj hij m1 m2 hm1 hm2 hne1 hne2 => by
+                rw [hs3_nb_val, List.length_set] at hi hj
                 rw [hs3_nb_val] at hm1 hm2
                 by_cases hi_eq : i = idx
                 · subst hi_eq
-                  rw [List.getElem?_set_self (by rw [nb_len_8]; exact hidx8)] at hm1; cases hm1
+                  rw [List.getElem?_set_self hidx8] at hm1; cases hm1
                   rw [List.getElem?_set_ne (Ne.symm (Ne.symm hij))] at hm2
                   by_cases hsame : old.kept ≠ .Empty ∧ old.address = sender
                   · rw [← hsame.2]
@@ -178,7 +184,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                     exact (othersDiffer m2 (List.mem_of_getElem? hm2) hne2).symm
                 · by_cases hj_eq : j = idx
                   · subst hj_eq
-                    rw [List.getElem?_set_self (by rw [nb_len_8]; exact hidx8)] at hm2; cases hm2
+                    rw [List.getElem?_set_self hidx8] at hm2; cases hm2
                     rw [List.getElem?_set_ne (Ne.symm hi_eq)] at hm1
                     by_cases hsame : old.kept ≠ .Empty ∧ old.address = sender
                     · rw [← hsame.2]
@@ -307,7 +313,8 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
             rw [hs3_nb_val]
             exact inv₁.arp_cooldown_set (replacement := learnedRow old sender sender_link
               (learnUntil s₁.now s₁.keep_ms) s₁.now asked origin) hold_get rfl address expiry live
-          case nbUsedBound => exact used3
+          case nbUsedBound =>
+            exact ⟨used3.1, fun j low high => used3.2 j low (by rwa [hs3_nb_val, List.length_set, forgotten.size] at high)⟩
           case nbHintValid => exact hint3)
     refine ⟨written.hold_ended sender ?_ unasked, fun before => ?_⟩
     · intro row member named

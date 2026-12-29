@@ -18,13 +18,15 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- No resolution is spent at `now`: the ARP failure pass has nothing to
 fail. -/
-def NoSpent (s : ArrayLink) (now : U64) : Prop :=
+def NoSpent (s : lm.State) (now : U64) : Prop :=
   ∀ row ∈ s.neighbours.val, ¬ ArpFailureDue row now
 
 /-- The scan writes only the neighbour table and the owed-up ring. -/
-theorem _root_.LinkLayerState.ArpFailureScan.frame {now : U64} {i : Nat} {s final : ArrayLink} {failed : List U32}
+theorem _root_.LinkLayerState.ArpFailureScan.frame {now : U64} {i : Nat} {s final : lm.State} {failed : List U32}
     (scan : ArpFailureScan now i s final failed) :
     final = { s with
       neighbours := final.neighbours, owed_up := final.owed_up, owed_up_len := final.owed_up_len } := by
@@ -34,8 +36,16 @@ theorem _root_.LinkLayerState.ArpFailureScan.frame {now : U64} {i : Nat} {s fina
   | expire step _ ih =>
     exact ih.trans (by conv_lhs => rw [step.fields])
 
+/-- The scan leaves the places of the notices. -/
+theorem _root_.LinkLayerState.ArpFailureScan.up_places {now : U64} {i : Nat} {s final : lm.State} {failed : List U32}
+    (scan : ArpFailureScan now i s final failed) : final.owed_up.val.length = s.owed_up.val.length := by
+  induction scan with
+  | done _ => rfl
+  | skip _ _ _ ih => exact ih
+  | expire step _ ih => exact ih.trans step.places
+
 /-- The scan only queues notices. -/
-theorem _root_.LinkLayerState.ArpFailureScan.len_le {now : U64} {i : Nat} {s final : ArrayLink} {failed : List U32}
+theorem _root_.LinkLayerState.ArpFailureScan.len_le {now : U64} {i : Nat} {s final : lm.State} {failed : List U32}
     (scan : ArpFailureScan now i s final failed) : s.owed_up_len.val ≤ final.owed_up_len.val := by
   induction scan with
   | done s => exact le_refl _
@@ -43,7 +53,7 @@ theorem _root_.LinkLayerState.ArpFailureScan.len_le {now : U64} {i : Nat} {s fin
   | expire step _ ih => rw [step.length] at ih; omega
 
 /-- The scan from `i` leaves the rows before `i` as they are. -/
-theorem _root_.LinkLayerState.ArpFailureScan.rows_before {now : U64} {i : Nat} {s final : ArrayLink} {failed : List U32}
+theorem _root_.LinkLayerState.ArpFailureScan.rows_before {now : U64} {i : Nat} {s final : lm.State} {failed : List U32}
     (scan : ArpFailureScan now i s final failed) :
     ∀ j < i, final.neighbours.val[j]? = s.neighbours.val[j]? := by
   induction scan with
@@ -54,14 +64,13 @@ theorem _root_.LinkLayerState.ArpFailureScan.rows_before {now : U64} {i : Nat} {
     rw [ih j (by omega), step.neighbours, List.getElem?_set_ne (by omega)]
 
 /-- A row the scan from `i` left spent was skipped for a full ring. -/
-theorem _root_.LinkLayerState.ArpFailureScan.spent {now : U64} {i : Nat} {s final : ArrayLink} {failed : List U32}
+theorem _root_.LinkLayerState.ArpFailureScan.spent {now : U64} {i : Nat} {s final : lm.State} {failed : List U32}
     (scan : ArpFailureScan now i s final failed) :
     ∀ j, i ≤ j → ∀ row, final.neighbours.val[j]? = some row → ArpFailureDue row now →
-      32 ≤ final.owed_up_len.val := by
+      final.owed_up.val.length ≤ final.owed_up_len.val := by
   induction scan with
   | done s =>
     intro j hj row entry _
-    have size : s.neighbours.val.length = 8 := s.neighbours.property
     rw [List.getElem?_eq_none (by omega)] at entry
     cases entry
   | @skip index s final r failed entry blocked rest ih =>
@@ -71,14 +80,15 @@ theorem _root_.LinkLayerState.ArpFailureScan.spent {now : U64} {i : Nat} {s fina
       rw [rest.rows_before j (by omega), entry] at entry'
       cases entry'
       rcases blocked with full | notDue
-      · have := rest.len_le; omega
+      · have := rest.len_le
+        have := rest.places
+        omega
       · exact absurd due notDue
     · exact ih j (by omega) row entry' due
   | @expire index s updated final r failed step rest ih =>
     intro j hj row entry' due
     by_cases at_i : j = index
     · subst at_i
-      have size : s.neighbours.val.length = 8 := s.neighbours.property
       have inside : j < s.neighbours.val.length := (List.getElem?_eq_some_iff.mp step.entry).1
       rw [rest.rows_before j (by omega), step.neighbours, List.getElem?_set_self inside] at entry'
       cases entry'
@@ -88,9 +98,9 @@ theorem _root_.LinkLayerState.ArpFailureScan.spent {now : U64} {i : Nat} {s fina
 
 /-- **After the ARP failure pass no resolution is spent**, when the link it
 leaves has room reserved for every live resolution. -/
-theorem no_spent_of_fail {s final : ArrayLink} {now : U64}
-    (start : s.owed_up_start.val < 32) (length : s.owed_up_len.val ≤ 32)
-    (run : Link.fail_due_arp Mem s now = ok final) (cap : ResolutionCapacity final) :
+theorem no_spent_of_fail {s final : lm.State} {now : U64}
+    (start : s.owed_up_start.val < s.owed_up.val.length) (length : s.owed_up_len.val ≤ s.owed_up.val.length)
+    (run : Link.fail_due_arp lm.mem s now = ok final) (cap : ResolutionCapacity final) :
     NoSpent final now := by
   obtain ⟨final', failed, run', scan⟩ := fail_due_arp_read s now start length
   rw [run, ok.injEq] at run'
@@ -103,21 +113,21 @@ theorem no_spent_of_fail {s final : ArrayLink} {now : U64}
 
 /-- **The ARP failure pass, run where no resolution is spent, changes
 nothing.** -/
-theorem fail_rest {s : ArrayLink} {now : U64} (none : NoSpent s now) :
-    Link.fail_due_arp Mem s now = ok s :=
+theorem fail_rest {s : lm.State} {now : U64} (none : NoSpent s now) :
+    Link.fail_due_arp lm.mem s now = ok s :=
   fail_due_arp_stalled s now (Or.inr none)
 
 /-- What the ARP failure pass writes: the neighbour table and the owed-up
-ring, the latter only growing. -/
-theorem fail_frame {s final : ArrayLink} {now : U64}
-    (start : s.owed_up_start.val < 32) (length : s.owed_up_len.val ≤ 32)
-    (run : Link.fail_due_arp Mem s now = ok final) :
+ring, the latter only growing and with as many places. -/
+theorem fail_frame {s final : lm.State} {now : U64}
+    (start : s.owed_up_start.val < s.owed_up.val.length) (length : s.owed_up_len.val ≤ s.owed_up.val.length)
+    (run : Link.fail_due_arp lm.mem s now = ok final) :
     final = { s with
       neighbours := final.neighbours, owed_up := final.owed_up, owed_up_len := final.owed_up_len } ∧
-      s.owed_up_len.val ≤ final.owed_up_len.val := by
+      s.owed_up_len.val ≤ final.owed_up_len.val ∧ final.owed_up.val.length = s.owed_up.val.length := by
   obtain ⟨final', failed, run', scan⟩ := fail_due_arp_read s now start length
   rw [run, ok.injEq] at run'
   subst run'
-  exact ⟨scan.frame, scan.len_le⟩
+  exact ⟨scan.frame, scan.len_le, scan.up_places⟩
 
 end LinkDriven

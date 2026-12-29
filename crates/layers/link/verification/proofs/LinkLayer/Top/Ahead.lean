@@ -24,7 +24,9 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-variable {c₀ : _root_.Link.Calls.Config} {s s' : ArrayLink} {l l' : List LinkConfigEv} {h h' : LinkCrossed}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c₀ : _root_.Link.Calls.Config} {s s' : lm.State} {l l' : List LinkConfigEv} {h h' : LinkCrossed}
   {cs : LinkConfigState} {t : Nat} {read : (Nat → Option Bool) → Nat → Option Bool}
 
 /-- At every state the rules reach by the history `l`, nothing is overdue at `t`, whatever slack the timers have, when
@@ -118,7 +120,7 @@ theorem LinkConfigRel.ahead_of_quiet (rel : LinkConfigRel c₀ s l h) (rows : Li
 
 /-- A `prepare` that has nothing to send, with nothing put off, leaves no row whose deadline is reached. -/
 theorem LinkConfigRel.quiet_of_prepare {now : U64} (before : LinkConfigRel c₀ s l h)
-    (run : linkLayer.prepare s now = ok (none, s'))
+    (run : lm.layer.prepare s now = ok (none, s'))
     (free : LinkEffect.deferredAt s'.deferred s'.now = false) : LinkLayerNdCore.RowsQuiet s' := by
   obtain ⟨cs, body⟩ := before
   rcases LinkLayerWakeProgress.prepare_none_cases body.inv body.cap_fresh.1 run with ⟨held, -⟩ | ⟨-, -, rows⟩
@@ -128,18 +130,18 @@ theorem LinkConfigRel.quiet_of_prepare {now : U64} (before : LinkConfigRel c₀ 
 
 /-- After a `prepare` that has nothing to send, nothing is overdue at the next time. -/
 theorem LinkConfigRel.ahead_of_prepare {now : U64} (before : LinkConfigRel c₀ s l h)
-    (run : linkLayer.prepare s now = ok (none, s')) (after : LinkConfigRel c₀ s' l' h')
+    (run : lm.layer.prepare s now = ok (none, s')) (after : LinkConfigRel c₀ s' l' h')
     (free : LinkEffect.deferredAt s'.deferred s'.now = false) (none_ : NoAnycast l') :
     Ahead c₀ l' (s'.now.val + 1) :=
   after.ahead_of_quiet (before.quiet_of_prepare run free) none_
 
 /-- Nothing is overdue at any time up to the one the link asks to be woken at. -/
-theorem LinkConfigRel.ahead_of_wake {w : U64} (rel : LinkConfigRel c₀ s l h) (wakes : linkLayer.wake s = ok w)
+theorem LinkConfigRel.ahead_of_wake {w : U64} (rel : LinkConfigRel c₀ s l h) (wakes : lm.layer.wake s = ok w)
     (free : LinkEffect.deferredAt s.deferred s.now = false) (none_ : NoAnycast l)
     (pos : 0 < t) (le : w.val = U64.max ∨ t ≤ w.val) : Ahead c₀ l t := by
   obtain ⟨cs, body⟩ := rel
   have plain : w = LinkEffect.plainWake s :=
-    (Library.ok_inj ((LinkEffect.wake_plain Mem s free).symm.trans wakes)).symm
+    (Library.ok_inj ((LinkEffect.wake_plain lm.mem s free).symm.trans wakes)).symm
   exact ahead_of body.runs (wake_before_timers body.inv plain pos le).2
     (no_answer_of_no_anycast (none_.own body.runs))
 

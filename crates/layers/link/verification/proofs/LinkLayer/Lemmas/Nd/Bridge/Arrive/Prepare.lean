@@ -32,7 +32,7 @@ consumed by `LinkLayerTop`:
 4. `timers_top_spec`: `discovery.Link.timers` (for `s.due ≤ s.now`) with `CleanAt` preservation.
 5. `prune_owed_top_spec`: `discovery.Link.prune_owed` with `CleanAt` and post-prune invariants.
 6. `resolve6_top_spec`: `discovery.Link.resolve6` with `CleanAt`, `Busy`, and `wake ≠ U64.max`.
-7. `arrive_dispatch_top_spec`: `linkTakes.arrive` with `CleanAt` and exact refused-control readback.
+7. `arrive_dispatch_top_spec`: `lm.takes.arrive` with `CleanAt` and exact refused-control readback.
 
 This file: `prepare_prefix_spec`, `owes_of_prepare_prefix_ready`. -/
 
@@ -43,6 +43,8 @@ open LinkLayerNdRecv LinkLayerProgress
 set_option autoImplicit false
 
 namespace LinkLayerNdBridge
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 /-! ## Section 7: `arrive_dispatch_top_spec` (`CleanAt` + exact refused-control readback) -/
 
@@ -60,20 +62,20 @@ theorem eth_receives_ok_det {b : _root_.Link.Bytes} {f1 f2 : _root_.Link.Eth.Fra
 (`advance` → due `timers` → `if owed_len > 0 then prune_owed else ok`), with zero clock-margin
 assumptions. -/
 theorem prepare_prefix_spec {c : _root_.Link.Calls.Config}
-    {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (now : U64) :
+    {s : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (now : U64) :
     ∃ s_t s_p q_p,
-      let s1 : ArrayLink := { s with now := if callNow now > s.now then callNow now else s.now };
-      (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s_t ∧
-      (if s_t.owed_len > 0#usize then discovery.Link.prune_owed Mem s_t s1.now else ok s_t) = ok s_p ∧
+      let s1 : lm.State := { s with now := if callNow now > s.now then callNow now else s.now };
+      (if s1.now ≥ s1.due then discovery.Link.timers lm.mem s1 s1.now else ok s1) = ok s_t ∧
+      (if s_t.owed_len > 0#usize then discovery.Link.prune_owed lm.mem s_t s1.now else ok s_t) = ok s_p ∧
       s_t.now = s1.now ∧ s_p.now = s1.now ∧ StateInv c s_p q_p := by
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
-  let s1 : ArrayLink := { s with now := now1 }
+  let s1 : lm.State := { s with now := now1 }
   have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
   have hnow_le : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
   have inv1 : StateInv c s1 (q.at now1.val) := inv.tick now1 hnow_le
   obtain ⟨s_t, q_t, hs_t, hs_t_now, inv_t⟩ :
       ∃ s_t q_t,
-        (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s_t ∧
+        (if s1.now ≥ s1.due then discovery.Link.timers lm.mem s1 s1.now else ok s1) = ok s_t ∧
         s_t.now = s1.now ∧ StateInv c s_t q_t := by
     by_cases hdue : s1.due ≤ s1.now
     · obtain ⟨s_t, _, q_t, timers_post⟩ := LinkLayerNdCore.timers_spec inv1
@@ -94,43 +96,43 @@ theorem prepare_prefix_spec {c : _root_.Link.Calls.Config}
 /-- Unconditional `OwesPrepare` readback on `prepare`'s actual post-timer and post-prune state
 `(s_t, s_p)`, with zero `max s.now now + 1 < U64.max` clock-margin hypothesis: whenever `s_p` has
 any owed frame (`0 < s_p.owed_len.val`), or any ready due ND frame (`nd_ready_len > 0`), or any
-ready due ARP request (`request_header = some`), `Machines.Calls.OwesPrepare linkTakes s now`
+ready due ARP request (`request_header = some`), `Machines.Calls.OwesPrepare lm.takes s now`
 holds. -/
 theorem owes_of_prepare_prefix_ready {c : _root_.Link.Calls.Config}
-    {s s_t s_p : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (now : U64)
-    (ht : let s1 : ArrayLink := { s with now := if callNow now > s.now then callNow now else s.now };
-      (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s_t)
-    (hpr : let s1 : ArrayLink := { s with now := if callNow now > s.now then callNow now else s.now };
-      (if s_t.owed_len > 0#usize then discovery.Link.prune_owed Mem s_t s1.now else ok s_t) = ok s_p)
+    {s s_t s_p : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (now : U64)
+    (ht : let s1 : lm.State := { s with now := if callNow now > s.now then callNow now else s.now };
+      (if s1.now ≥ s1.due then discovery.Link.timers lm.mem s1 s1.now else ok s1) = ok s_t)
+    (hpr : let s1 : lm.State := { s with now := if callNow now > s.now then callNow now else s.now };
+      (if s_t.owed_len > 0#usize then discovery.Link.prune_owed lm.mem s_t s1.now else ok s_t) = ok s_p)
     (hready_branch :
       0 < s_p.owed_len.val ∨
-      (let s1 : ArrayLink := { s with now := if callNow now > s.now then callNow now else s.now };
-       ∃ len : Usize, s1.now ≥ s_p.due ∧ discovery.Link.nd_ready_len Mem s_p s1.now = ok len ∧ 0 < len.val) ∨
-      (let s1 : ArrayLink := { s with now := if callNow now > s.now then callNow now else s.now };
+      (let s1 : lm.State := { s with now := if callNow now > s.now then callNow now else s.now };
+       ∃ len : Usize, s1.now ≥ s_p.due ∧ discovery.Link.nd_ready_len lm.mem s_p s1.now = ok len ∧ 0 < len.val) ∨
+      (let s1 : lm.State := { s with now := if callNow now > s.now then callNow now else s.now };
        ∃ hd s_req, s1.now ≥ s_p.arp_due ∧
          (if s1.now ≥ s_p.due then
-            (do let due ← discovery.Link.next_due Mem s_p; Link.request_header Mem { s_p with due := due })
-          else Link.request_header Mem s_p) = ok (some hd, s_req))) :
-    Machines.Calls.OwesPrepare linkTakes s now ∨ LinkEffect.deferredAt s_p.deferred s_p.now = true := by
+            (do let due ← discovery.Link.next_due lm.mem s_p; Link.request_header lm.mem { s_p with due := due })
+          else Link.request_header lm.mem s_p) = ok (some hd, s_req))) :
+    Machines.Calls.OwesPrepare lm.takes s now ∨ LinkEffect.deferredAt s_p.deferred s_p.now = true := by
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
-  let s1 : ArrayLink := { s with now := now1 }
+  let s1 : lm.State := { s with now := now1 }
   obtain ⟨s_t', s_p', q_p, ht', hpr', _, hs_p_now, inv_p⟩ := prepare_prefix_spec inv now
   have hs_t_eq : s_t' = s_t := by
-    have h1 : (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s_t := ht
-    have h2 : (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s_t' := ht'
+    have h1 : (if s1.now ≥ s1.due then discovery.Link.timers lm.mem s1 s1.now else ok s1) = ok s_t := ht
+    have h2 : (if s1.now ≥ s1.due then discovery.Link.timers lm.mem s1 s1.now else ok s1) = ok s_t' := ht'
     rw [h1, ok.injEq] at h2; exact h2.symm
   subst hs_t_eq
   have hs_p_eq : s_p' = s_p := by
-    have h1 : (if s_t'.owed_len > 0#usize then discovery.Link.prune_owed Mem s_t' s1.now else ok s_t') = ok s_p := hpr
-    have h2 : (if s_t'.owed_len > 0#usize then discovery.Link.prune_owed Mem s_t' s1.now else ok s_t') = ok s_p' := hpr'
+    have h1 : (if s_t'.owed_len > 0#usize then discovery.Link.prune_owed lm.mem s_t' s1.now else ok s_t') = ok s_p := hpr
+    have h2 : (if s_t'.owed_len > 0#usize then discovery.Link.prune_owed lm.mem s_t' s1.now else ok s_t') = ok s_p' := hpr'
     rw [h1, ok.injEq] at h2; exact h2.symm
   subst hs_p_eq
-  have settle : LinkEffect.PrepareSettle Mem s now s1 s_t' s_p' :=
-    { advance := advance_spec s now, timers := LinkEffect.timers_of_ite Mem (s1 := s1) ht'
-      prune := LinkEffect.prune_of_ite Mem (s2 := s_t') (now := s1.now) hpr' }
-  have prepared : ∀ {header s'}, LinkEffect.PrepareRun Mem s now header s' →
-      linkTakes.LayerInst.prepare s now = ok (header, s') := fun run =>
-    (LinkEffect.prepare_effect Mem s now _ _).mpr run
+  have settle : LinkEffect.PrepareSettle lm.mem s now s1 s_t' s_p' :=
+    { advance := advance_spec s now, timers := LinkEffect.timers_of_ite lm.mem (s1 := s1) ht'
+      prune := LinkEffect.prune_of_ite lm.mem (s2 := s_t') (now := s1.now) hpr' }
+  have prepared : ∀ {header s'}, LinkEffect.PrepareRun lm.mem s now header s' →
+      lm.takes.LayerInst.prepare s now = ok (header, s') := fun run =>
+    (LinkEffect.prepare_effect lm.mem s now _ _).mpr run
   by_cases hheld : LinkEffect.deferredAt s_p'.deferred s_p'.now = true
   · exact Or.inr hheld
   have hdef : LinkEffect.deferredAt s_p'.deferred s_p'.now = false := by simpa using hheld
@@ -152,13 +154,13 @@ theorem owes_of_prepare_prefix_ready {c : _root_.Link.Calls.Config}
         · exact ⟨{ len := len, requested := (), least := 0#usize }, s_p',
             prepared (.nd settle hdef hready_eq hdue lenPost.len_run hpos)⟩
         · obtain ⟨due, hdue_ok, -, -⟩ := LinkLayerNdCore.next_due_spec s_p' inv_p.own_len_le
-          have hreq' : Link.request_header Mem { s_p' with due := due } = ok (some hd, s_req) := by
+          have hreq' : Link.request_header lm.mem { s_p' with due := due } = ok (some hd, s_req) := by
             dsimp only at hreq
             rw [ite_eq_left hdue, hdue_ok, Std.bind_ok] at hreq
             exact hreq
           exact ⟨hd, s_req,
             prepared (.due settle hdef hready_eq hdue lenPost.len_run hpos hdue_ok (.request hnot_lt_arp hreq'))⟩
-      · have hreq' : Link.request_header Mem s_p' = ok (some hd, s_req) := by
+      · have hreq' : Link.request_header lm.mem s_p' = ok (some hd, s_req) := by
           dsimp only at hreq
           rw [ite_eq_right hdue] at hreq
           exact hreq

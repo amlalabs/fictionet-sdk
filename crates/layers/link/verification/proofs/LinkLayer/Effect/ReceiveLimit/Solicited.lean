@@ -10,6 +10,8 @@ open fictionet_layer_link LinkMarkFree LinkLayerState
 set_option autoImplicit false
 
 namespace LinkReceiveLimit
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 /-- `discovery.Link.solicited` with the receive limit zero in what it returns. -/
 def solicitedN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) (envelope : ndwire.Envelope) (target : U128) (read : ndwire.Read) : Result (Link M A N O N6 R6 D6 Ow OU) :=
   discovery.Link.solicited mem self now envelope target read >>= fun r => ok (withLimit 0#usize r)
@@ -29,10 +31,10 @@ theorem solicited_kept {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A 
 /-- The Link's work on a Neighbor Solicitation runs the same on the comparison
 Link: the address test, the room made in a full queue, the neighbour learned
 and the answer owed. The returned Link keeps the actual limit. -/
-theorem unboundedReceive_solicited {before after : ArrayLink} {now : U64} {envelope : ndwire.Envelope} {target : U128} {read : ndwire.Read}
-    (run : discovery.Link.solicited Mem before now envelope target read = ok after) :
-    discovery.Link.solicited Mem (unboundedReceive before) now envelope target read =
+theorem unboundedReceive_solicited {before after : lm.State} {now : U64} {envelope : ndwire.Envelope} {target : U128} {read : ndwire.Read}
+    (run : discovery.Link.solicited lm.mem before now envelope target read = ok after) :
+    discovery.Link.solicited lm.mem (unboundedReceive before) now envelope target read =
       ok (unboundedReceive after) ∧ after.receive_limit = before.receive_limit :=
-  (solicited_kept Mem now envelope target read run).imp_left (· core.num.Usize.MAX)
+  (solicited_kept lm.mem now envelope target read run).imp_left (· core.num.Usize.MAX)
 
 end LinkReceiveLimit

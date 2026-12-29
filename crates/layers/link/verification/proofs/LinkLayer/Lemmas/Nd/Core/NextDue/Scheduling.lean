@@ -12,7 +12,7 @@ import Library
 import LinkLayer.Lemmas.U64
 import LinkLayer.Effect.Constants
 
-/-! # Neighbor Discovery core proofs for `Link<Arrays>`
+/-! # Neighbor Discovery core proofs for a host's link
 
 This file: `next_due_loop0_spec`, `ns_ready_at_spec`, `next_due_loop1_spec`, `next_due_loop2_spec`, `next_due_spec`, `remove_router_loop_spec`, and more. -/
 
@@ -23,6 +23,8 @@ open LinkLayerState LinkLayerArp
 set_option autoImplicit false
 
 namespace LinkLayerNdCore
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer
@@ -108,16 +110,16 @@ theorem next_due_loop0_spec (sl : Slice nd.Own) :
         · exact Or.inr ⟨at'.val, le_refl _, hat_lt, o, hget, ht, rfl⟩
       · exact Or.inr ⟨j, by omega, hj2, o', ho', ht, rfl⟩
 
-theorem ns_ready_at_spec (s : ArrayLink) (ns_spaced_from : When) :
-    ∃ r, discovery.Link.ns_ready_at Mem s ns_spaced_from = ok r ∧
+theorem ns_ready_at_spec (s : lm.State) (ns_spaced_from : When) :
+    ∃ r, discovery.Link.ns_ready_at lm.mem s ns_spaced_from = ok r ∧
       r.val = whenReady ns_spaced_from s.nd.retrans_ms.val := by
   unfold discovery.Link.ns_ready_at
   obtain ⟨r, hr, hrv⟩ := when_ready_at_spec ns_spaced_from s.nd.retrans_ms
   exact ⟨r, hr, by cases h : ns_spaced_from <;> simpa [whenReady, h] using hrv⟩
 
 /-- What `discovery.Link.ns_due` answers: the timer of the solicitation that row `n` wants. -/
-theorem ns_due_spec (s : ArrayLink) (n : nd.Neighbour6) (small : s.nd.own_len.val ≤ 4) :
-    ∃ r, discovery.Link.ns_due Mem s n = ok r ∧ r.val = nsDueAt s.nd n.ns_spaced_from := by
+theorem ns_due_spec (s : lm.State) (n : nd.Neighbour6) (small : s.nd.own_len.val ≤ 4) :
+    ∃ r, discovery.Link.ns_due lm.mem s n = ok r ∧ r.val = nsDueAt s.nd n.ns_spaced_from := by
   obtain ⟨tested, test, isTested⟩ := has_tentative_spec s.nd small
   obtain ⟨ready, spaced, readyValue⟩ := ns_ready_at_spec s n.ns_spaced_from
   obtain ⟨due, active, dueValue, -⟩ := active_at_val ready
@@ -128,8 +130,8 @@ theorem ns_due_spec (s : ArrayLink) (n : nd.Neighbour6) (small : s.nd.own_len.va
   · exact ⟨due, by simp [waits, active], by simp [waits, dueValue, readyValue, activeAt]⟩
 
 /-- What `next_due_loop1_spec` gives about `d`. -/
-structure NextDueLoop1SpecPost (s : ArrayLink) (due : U64) (place : Usize) (d : Aeneas.Std.U64) : Prop where
-  run : discovery.Link.next_due_loop1 Mem
+structure NextDueLoop1SpecPost (s : lm.State) (due : U64) (place : Usize) (d : Aeneas.Std.U64) : Prop where
+  run : discovery.Link.next_due_loop1 lm.mem
       s.medium s.receive_limit s.device_mtu s.address s.addresses s.addresses_len s.ipv4_broadcasts s.broadcasts_capacity s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms
       s.nd.own s.nd.own_len s.nd.cache s.nd.routers
       s.nd.base_reachable_ms s.nd.reachable_ms s.nd.retrans_ms
@@ -140,36 +142,32 @@ structure NextDueLoop1SpecPost (s : ArrayLink) (due : U64) (place : Usize) (d : 
       s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
       s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred s.last_deferral s.prior_deferral due s.nd.cache.to_slice place = ok d
   d_le : d.val ≤ due.val
-  cache_ge : (∀ j, place.val ≤ j → j < 8 → ∀ n, s.nd.cache.val[j]? = some n → n.address ≠ 0#u128 →
+  cache_ge : (∀ j, place.val ≤ j → j < s.nd.cache.val.length → ∀ n, s.nd.cache.val[j]? = some n → n.address ≠ 0#u128 →
       d.val ≤ n.deadline.val ∧
       (n.want_ns ≠ .Nothing →
         d.val ≤ nsDueAt s.nd n.ns_spaced_from))
-  d_wit : (d = due ∨ ∃ j, place.val ≤ j ∧ j < 8 ∧ ∃ n, s.nd.cache.val[j]? = some n ∧ n.address ≠ 0#u128 ∧
+  d_wit : (d = due ∨ ∃ j, place.val ≤ j ∧ j < s.nd.cache.val.length ∧ ∃ n, s.nd.cache.val[j]? = some n ∧ n.address ≠ 0#u128 ∧
       (d = n.deadline ∨ (n.want_ns ≠ .Nothing ∧
         d.val = nsDueAt s.nd n.ns_spaced_from)))
 
-theorem next_due_loop1_spec (s : ArrayLink) (small : s.nd.own_len.val ≤ 4) :
-    ∀ (k : Nat) (due : U64) (place : Usize), 8 - place.val = k → place.val ≤ 8 →
+theorem next_due_loop1_spec (s : lm.State) (small : s.nd.own_len.val ≤ 4) :
+    ∀ (k : Nat) (due : U64) (place : Usize), s.nd.cache.val.length - place.val = k → place.val ≤ s.nd.cache.val.length →
       ∃ d, NextDueLoop1SpecPost s due place d := by
   intro k
   induction k with
   | zero =>
     intro due place hk hle
-    have hlen8 : s.nd.cache.to_slice.len = 8#usize := by
-      apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
-    have hnot : ¬ (place < 8#usize) := by scalar_tac
-    exact ⟨due, { run := (by rw [discovery.Link.next_due_loop1.eq_1, hlen8, ite_eq_right_of_eq_false _ _ (eq_false hnot)]),
+    have hnot : ¬ (place < s.nd.cache.to_slice.len) := by scalar_tac
+    exact ⟨due, { run := (by rw [discovery.Link.next_due_loop1.eq_1, ite_eq_right_of_eq_false _ _ (eq_false hnot)]),
                   d_le := le_refl _, cache_ge := fun j h1 h2 => by omega, d_wit := Or.inl rfl }⟩
   | succ k ih =>
     intro due place hk hle
-    have hlen8 : s.nd.cache.to_slice.len = 8#usize := by
-      apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
-    have hlt : place < 8#usize := by scalar_tac
-    have hpl8 : place.val < s.nd.cache.val.length := by rw [cache_len_8]; omega
+    have hlt : place < s.nd.cache.to_slice.len := by scalar_tac
+    have hpl8 : place.val < s.nd.cache.val.length := by omega
     obtain ⟨n, hn, hnv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s.nd.cache.to_slice place (by simp [Slice.length, Array.val_to_slice]; omega))
+      (Slice.index_usize_spec s.nd.cache.to_slice place (by simp [Slice.length, cache_slice_val]; omega))
     have hget : s.nd.cache.val[place.val]? = some n := by
-      rw [List.getElem?_eq_getElem hpl8]; simp only [Array.val_to_slice] at hnv; rw [hnv]
+      rw [List.getElem?_eq_getElem hpl8]; simp only [cache_slice_val] at hnv; rw [hnv]
     have h1v : (1#usize).val = 1 := rfl
     obtain ⟨p1, hp1, hp1v⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := place) (y := 1#usize) (by scalar_tac))
@@ -183,7 +181,7 @@ theorem next_due_loop1_spec (s : ArrayLink) (small : s.nd.own_len.val ≤ 4) :
             | nd.Solicit.Unicast => ok (nd.Solicit.Unicast, false)
           if b then ok due2
           else do
-            let ready ← discovery.Link.ns_due Mem s { n with want_ns := wanted }
+            let ready ← discovery.Link.ns_due lm.mem s { n with want_ns := wanted }
             if ready < due2 then ok ready else ok due2
         else ok due) = ok due1 ∧
         due1.val ≤ due.val ∧
@@ -206,7 +204,7 @@ theorem next_due_loop1_spec (s : ArrayLink) (small : s.nd.own_len.val ≤ 4) :
             exact ⟨due, rfl, le_refl _, by scalar_tac, Or.inl rfl⟩
         obtain ⟨due2, hdue2_eq, hle2_d, hle2_n, hcase2⟩ := hdue2
         rw [hdue2_eq, Std.bind_ok]
-        simp only [show ∀ wanted, discovery.Link.ns_due Mem s { n with want_ns := wanted } = discovery.Link.ns_due Mem s n
+        simp only [show ∀ wanted, discovery.Link.ns_due lm.mem s { n with want_ns := wanted } = discovery.Link.ns_due lm.mem s n
           from fun _ => rfl]
         cases hwn : n.want_ns with
         | Nothing =>
@@ -235,7 +233,7 @@ theorem next_due_loop1_spec (s : ArrayLink) (small : s.nd.own_len.val ≤ 4) :
     have hd_all := d_post.cache_ge
     have hd_wit := d_post.d_wit
     refine ⟨d, { run := ?_, d_le := by omega, cache_ge := fun j hj1 hj2 n' hn' hnz => ?_, d_wit := ?_ }⟩
-    · rw [discovery.Link.next_due_loop1.eq_1, hlen8, ite_eq_left_of_eq_true _ _ (eq_true hlt), hn, Std.bind_ok]
+    · rw [discovery.Link.next_due_loop1.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt), hn, Std.bind_ok]
       refine Eq.trans (congrArg (· >>= _) hdue1) ?_
       simp [hp1, hd]
     · by_cases hj : j = place.val
@@ -315,8 +313,8 @@ theorem next_due_loop2_spec (sl : Slice nd.Router6) (hlen : sl.val.length = 2) :
         · exact Or.inr ⟨j, by omega, hj2, rt', hrt', hnz, rfl⟩
 
 /-- Exact minimum and `dueBound` characterization of `discovery.Link.next_due`. -/
-theorem next_due_spec (s : ArrayLink) (hown : s.nd.own_len.val ≤ 4) :
-    ∃ d, discovery.Link.next_due Mem s = ok d ∧
+theorem next_due_spec (s : lm.State) (hown : s.nd.own_len.val ≤ 4) :
+    ∃ d, discovery.Link.next_due lm.mem s = ok d ∧
       dueBound { s with due := d } ∧
       (d = s.nd.solicit_at ∨
         (∃ i < s.nd.own_len.val, ∃ o, s.nd.own.val[i]? = some o ∧ o.state = .Tentative ∧ d = o.deadline) ∨
@@ -337,7 +335,7 @@ theorem next_due_spec (s : ArrayLink) (hown : s.nd.own_len.val ≤ 4) :
   have hd0_wit := next_due_loop0_post.found
   rw [hd0, Std.bind_ok, mem_cache_ref, Std.bind_ok]
   obtain ⟨d1, next_due_loop1_post⟩ :=
-    next_due_loop1_spec s hown 8 d0 0#usize (by decide) (by decide)
+    next_due_loop1_spec s hown s.nd.cache.val.length d0 0#usize (by simp) (by simp)
   have hd1 := next_due_loop1_post.run
   have hd1_le := next_due_loop1_post.d_le
   have hd1_all := next_due_loop1_post.cache_ge
@@ -358,7 +356,7 @@ theorem next_due_spec (s : ArrayLink) (hown : s.nd.own_len.val ≤ 4) :
   · intro n hn hnz
     dsimp only at hn ⊢
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
-    have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
+    have hj8 : j < s.nd.cache.val.length := hj
     obtain ⟨h1, h2⟩ := hd1_all j (Nat.zero_le _) hj8 _ (List.getElem?_eq_getElem hj) hnz
     exact ⟨by omega, fun hwn => Nat.le_trans hd2_le (h2 hwn)⟩
   · intro r hr hnz
@@ -489,8 +487,8 @@ theorem routers_find?_remove (l : List nd.Router6) (router : U128) (l' : List nd
         cases h : (r.address != 0#u128 && decide (ip6Of r.address = a)) <;> simp only [ih, Option.map_some]
 
 /-- What `remove_router_spec` gives about `s'`. -/
-structure RemoveRouterSpecPost (s : ArrayLink) (router : U128) (s' : ArrayLink) : Prop where
-  run : discovery.Link.remove_router Mem s router = ok s'
+structure RemoveRouterSpecPost (s : lm.State) (router : U128) (s' : lm.State) : Prop where
+  run : discovery.Link.remove_router lm.mem s router = ok s'
   frame : s' = { s with
     nd := { s.nd with
       routers := s'.nd.routers
@@ -499,7 +497,7 @@ structure RemoveRouterSpecPost (s : ArrayLink) (router : U128) (s' : ArrayLink) 
       router_told := s'.nd.router_told }
     owed_up := s'.owed_up
     owed_up_len := s'.owed_up_len }
-  len_le : s'.owed_up_len.val ≤ 32
+  len_le : s'.owed_up_len.val ≤ s'.owed_up.val.length
   /-- The address zero is no router: nothing changes. -/
   zero : router = 0#u128 → s' = s
   /-- Otherwise the router list changed (`routers_changed`) after the router
@@ -514,12 +512,12 @@ structure RemoveRouterSpecPost (s : ArrayLink) (router : U128) (s' : ArrayLink) 
       else (s.nd.dests.val[j]?).map (fun d => if d.hop = router then nd.NO_DEST6 else d))
 
 /-- Removing a router updates its slots, invalidates destinations using it, and records any newly selected router. -/
-theorem remove_router_spec (s : ArrayLink) (router : U128)
-    (head : s.owed_up_start.val < 32) (length : s.owed_up_len.val ≤ 32)
-    (limit : s.upward_notices.val ≤ 32) (next : s.nd.router_next.val < 2) :
+theorem remove_router_spec (s : lm.State) (router : U128)
+    (head : s.owed_up_start.val < s.owed_up.val.length) (length : s.owed_up_len.val ≤ s.owed_up.val.length)
+    (limit : s.upward_notices.val ≤ s.owed_up.val.length) (next : s.nd.router_next.val < 2) :
     ∃ s', RemoveRouterSpecPost s router s' := by
   by_cases hz : router = 0#u128
-  · exact ⟨s, { run := (LinkEffect.remove_router_effect Mem _ _ _).mpr (.none hz),
+  · exact ⟨s, { run := (LinkEffect.remove_router_effect lm.mem _ _ _).mpr (.none hz),
                 frame := rfl, len_le := length
                 zero := fun _ => rfl
                 changed := fun h => absurd hz h
@@ -531,7 +529,7 @@ theorem remove_router_spec (s : ArrayLink) (router : U128)
     have hloop := loop_post.run
     have hsl'_len := loop_post.len_eq
     have hgets_r := loop_post.slots
-    let n0 : ArrayNd := { s.nd with routers := arrayMutBack s.nd.routers sl' }
+    let n0 : lm.NdState := { s.nd with routers := arrayMutBack s.nd.routers sl' }
     obtain ⟨n1, drop_post⟩ := drop_router_spec n0 router
     have hdrop := drop_post.run
     have hn1_eq := drop_post.frame
@@ -547,8 +545,8 @@ theorem remove_router_spec (s : ArrayLink) (router : U128)
     have told : n1.router_told = s.nd.router_told := by rw [hn1_eq]
     have nonzero : (router ≠ 0#u128) ↔ True := iff_true_intro hz
     refine ⟨s', ⟨?_, ?_, changed.len_le, ?_, ?_, fun j hj => ?_, fun j hj => ?_⟩⟩
-    · exact (LinkEffect.remove_router_effect Mem _ _ _).mpr
-        (.removed hz (array_as_mut_eq _) hloop hdrop ((LinkEffect.routers_changed_effect Mem _ _ _).mp changed.run))
+    · exact (LinkEffect.remove_router_effect lm.mem _ _ _).mpr
+        (.removed hz (array_as_mut_eq _) hloop hdrop ((LinkEffect.routers_changed_effect lm.mem _ _ _).mp changed.run))
     · conv_lhs => rw [changed.frame]
       generalize s'.nd.router_told = told
       generalize s'.owed_up = owed
@@ -562,7 +560,7 @@ theorem remove_router_spec (s : ArrayLink) (router : U128)
       refine ⟨rem', ?_⟩
       have routers : s'.nd.routers = n1.routers := by rw [changed.frame]
       have destinations : s'.nd.dests = n1.dests := by rw [changed.frame]
-      have prior : ({ s with nd := { s.nd with routers := s'.nd.routers, dests := s'.nd.dests } } : ArrayLink) =
+      have prior : ({ s with nd := { s.nd with routers := s'.nd.routers, dests := s'.nd.dests } } : lm.State) =
           { s with nd := n1 } := by
         rw [routers, destinations, hn1_eq]
       rw [prior]
@@ -574,13 +572,13 @@ theorem remove_router_spec (s : ArrayLink) (router : U128)
       rw [destinations, hdrop_map hz, List.getElem?_map]
 
 /-- Updating a router lifetime can change the reported default router only after a router-set change. -/
-structure RouterLifetimeReadback (s after : ArrayLink) : Prop where
+structure RouterLifetimeReadback (s after : lm.State) : Prop where
   router_told : after.nd.router_told =
     if after.nd.generation ≠ s.nd.generation ∧ selectedRouter after.nd ≠ s.nd.router_told then
       toldOnceOwed s (selectedRouter after.nd) else s.nd.router_told
-  ring : (ringElems after.owed_up.val after.owed_up_start.val after.owed_up_len.val 32).map readOwedUp =
+  ring : (ringElems after.owed_up.val after.owed_up_start.val after.owed_up_len.val after.owed_up.val.length).map readOwedUp =
     _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
-      ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
+      ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val s.owed_up.val.length).map readOwedUp)
       (if after.nd.generation ≠ s.nd.generation ∧ selectedRouter after.nd ≠ s.nd.router_told then
         [.parameters (readParameters
           { link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit, router := selectedRouter after.nd })]
@@ -602,26 +600,26 @@ private theorem router_generation_advance_ne (generation : U64) :
     omega
 
 /-- The native lifetime update reports exactly the newly selected router and parameters, subject to ring capacity. -/
-theorem router_lifetime_readback {s after : ArrayLink} {now : U64} {router : U128} {seconds : U16}
-    (head : s.owed_up_start.val < 32) (length : s.owed_up_len.val ≤ 32) (limit : s.upward_notices.val ≤ 32)
+theorem router_lifetime_readback {s after : lm.State} {now : U64} {router : U128} {seconds : U16}
+    (head : s.owed_up_start.val < s.owed_up.val.length) (length : s.owed_up_len.val ≤ s.owed_up.val.length) (limit : s.upward_notices.val ≤ s.owed_up.val.length)
     (next : s.nd.router_next.val < 2)
-    (run : discovery.Link.router_lifetime Mem s now router seconds = ok after) : RouterLifetimeReadback s after := by
+    (run : discovery.Link.router_lifetime lm.mem s now router seconds = ok after) : RouterLifetimeReadback s after := by
   have unchanged {rows : Std.Array nd.Router6 2#usize} :
       RouterLifetimeReadback s { s with nd := { s.nd with routers := rows } } := by
     constructor <;> simp [_root_.Link.Calls.pushOwedUp]
-  have dropped {n out : ArrayNd} {address : U128} (h : nd.Nd.drop_router Mem n address = ok out) :
+  have dropped {n out : lm.NdState} {address : U128} (h : nd.Nd.drop_router lm.mem n address = ok out) :
       out = { n with dests := out.dests } := by
     obtain ⟨_, result⟩ := drop_router_spec n address
     rw [result.run, ok.injEq] at h
     subst h
     exact result.frame
   have notify {rows : Std.Array nd.Router6 2#usize} {dests : Std.Array nd.Dest6 8#usize}
-      {out : ArrayLink}
-      (h : discovery.Link.routers_changed Mem { s with nd := { s.nd with routers := rows, dests := dests } } 1#u64 = ok out) :
+      {out : lm.State}
+      (h : discovery.Link.routers_changed lm.mem { s with nd := { s.nd with routers := rows, dests := dests } } 1#u64 = ok out) :
       RouterLifetimeReadback s out := by
-    let prior : ArrayLink := { s with nd := { s.nd with routers := rows, dests := dests } }
+    let prior : lm.State := { s with nd := { s.nd with routers := rows, dests := dests } }
     obtain ⟨notified, report⟩ := routers_changed_spec prior 1#u64 head length limit next
-    change discovery.Link.routers_changed Mem prior 1#u64 = ok out at h
+    change discovery.Link.routers_changed lm.mem prior 1#u64 = ok out at h
     rw [report.run, ok.injEq] at h
     subst out
     have selectedEq : selectedRouter notified.nd = selectedRouter prior.nd := by rw [report.frame]; rfl
@@ -633,8 +631,8 @@ theorem router_lifetime_readback {s after : ArrayLink} {now : U64} {router : U12
     · simp only [advanced, true_and, selectedEq]
       exact report.router_told
     · simpa only [advanced, true_and, selectedEq] using report.ring
-  have scheduled {before out : ArrayLink} {due : U64}
-      (reads : RouterLifetimeReadback s before) (h : Link.schedule Mem before due = ok out) :
+  have scheduled {before out : lm.State} {due : U64}
+      (reads : RouterLifetimeReadback s before) (h : Link.schedule lm.mem before due = ok out) :
       RouterLifetimeReadback s out := by
     rw [schedule_spec, ok.injEq] at h
     rw [← h]

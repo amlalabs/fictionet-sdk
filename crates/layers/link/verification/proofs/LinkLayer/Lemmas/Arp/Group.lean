@@ -11,7 +11,9 @@ set_option autoImplicit false
 
 namespace LinkLearn
 
-variable {s : ArrayLink} {address : U32}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {s : lm.State} {address : U32}
 
 /-- The test of `Link::broadcast4`, in numbers. -/
 theorem broadcast_iff : (address = core.num.U32.MAX ∨ (address &&& 3#u32) = 3#u32 ∧
@@ -31,10 +33,10 @@ theorem broadcast_iff : (address = core.num.U32.MAX ∨ (address &&& 3#u32) = 3#
   rw [limited, directed]
 
 /-- `Link::arp_group4` answers whether the address is no neighbour's. -/
-theorem group_iff : Link.arp_group4 Mem s address = ok true ↔ Group s address := by
+theorem group_iff : Link.arp_group4 lm.mem s address = ok true ↔ Group s address := by
   rw [neighbour_group_iff, broadcast_iff, Group]
 
-theorem not_group (ordinary : Link.arp_group4 Mem s address = ok false) : ¬ Group s address := by
+theorem not_group (ordinary : Link.arp_group4 lm.mem s address = ok false) : ¬ Group s address := by
   intro group
   rw [group_iff.mpr group] at ordinary
   exact absurd (Result.ok_injective ordinary) (by decide)

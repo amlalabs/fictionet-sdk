@@ -25,46 +25,48 @@ set_option autoImplicit false
 
 namespace LinkReceiveLimit
 
-theorem unbounded_withLimit {x : ArrayLink} (own : x.receive_limit = core.num.Usize.MAX) (limit : Usize) :
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+theorem unbounded_withLimit {x : lm.State} (own : x.receive_limit = core.num.Usize.MAX) (limit : Usize) :
     unboundedReceive (withLimit limit x) = x := by
   cases x
   cases own
   rfl
 
 /-- A run on the link without the limit is one on the link itself. -/
-theorem lift_link {call : ArrayLink → Result ArrayLink} (kept : KeptBy withLimit call) {s x : ArrayLink}
+theorem lift_link {call : lm.State → Result lm.State} (kept : KeptBy withLimit call) {s x : lm.State}
     (ran : call (unboundedReceive s) = ok x) :
     ∃ s', call s = ok s' ∧ unboundedReceive s' = x ∧ s'.receive_limit = s.receive_limit := by
   obtain ⟨other, own⟩ := kept ran
   exact ⟨withLimit s.receive_limit x, other s.receive_limit, own, rfl⟩
 
-theorem lift_snd {α : Type} {call : ArrayLink → Result (α × ArrayLink)} (kept : KeptBy limitSnd call)
-    {s x : ArrayLink} {answer : α} (ran : call (unboundedReceive s) = ok (answer, x)) :
+theorem lift_snd {α : Type} {call : lm.State → Result (α × lm.State)} (kept : KeptBy limitSnd call)
+    {s x : lm.State} {answer : α} (ran : call (unboundedReceive s) = ok (answer, x)) :
     ∃ s', call s = ok (answer, s') ∧ unboundedReceive s' = x ∧ s'.receive_limit = s.receive_limit := by
   obtain ⟨other, own⟩ := kept ran
   exact ⟨withLimit s.receive_limit x, other s.receive_limit, congrArg Prod.snd own, rfl⟩
 
-theorem lift_fst {β : Type} {call : ArrayLink → Result (ArrayLink × β)} (kept : KeptBy limitFst call)
-    {s x : ArrayLink} {written : β} (ran : call (unboundedReceive s) = ok (x, written)) :
+theorem lift_fst {β : Type} {call : lm.State → Result (lm.State × β)} (kept : KeptBy limitFst call)
+    {s x : lm.State} {written : β} (ran : call (unboundedReceive s) = ok (x, written)) :
     ∃ s', call s = ok (s', written) ∧ unboundedReceive s' = x ∧ s'.receive_limit = s.receive_limit := by
   obtain ⟨other, own⟩ := kept ran
   exact ⟨withLimit s.receive_limit x, other s.receive_limit, congrArg Prod.fst own, rfl⟩
 
 /-- An arrival of a frame that fits, run on the link without the limit, is one on the link itself. -/
-theorem lift_arrive {s x : ArrayLink} {now : U64}
+theorem lift_arrive {s x : lm.State} {now : U64}
     {frame : fictionet_interface_frames.Wire (Slice U8)}
     {answer : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8))
       fictionet_interface_frames.Device}
     (fits : frame.bytes.length ≤ s.receive_limit.val)
-    (ran : linkTakes.arrive (unboundedReceive s) now frame = ok (answer, x)) :
-    ∃ s', linkTakes.arrive s now frame = ok (answer, s') ∧ unboundedReceive s' = x ∧
+    (ran : lm.takes.arrive (unboundedReceive s) now frame = ok (answer, x)) :
+    ∃ s', lm.takes.arrive s now frame = ok (answer, s') ∧ unboundedReceive s' = x ∧
       s'.receive_limit = s.receive_limit := by
   obtain ⟨other, own⟩ := receive_fitting_of_run s.receive_limit
     (Nat.not_lt.mp (LinkEffect.slice_len_not_gt_max frame.bytes)) fits ran
   exact ⟨withLimit s.receive_limit x, other, unbounded_withLimit own _, rfl⟩
 
 theorem seen_without_limit (limit : Usize) :
-    Machines.Calls.Seen linkTakes unboundedReceive (fun s => s.receive_limit = limit)
+    Machines.Calls.Seen lm.takes unboundedReceive (fun s => s.receive_limit = limit)
       (fun frame => frame.bytes.length ≤ limit.val) where
   same := by
     rintro ⟨⟩ ⟨⟩ rfl one eq
@@ -75,41 +77,41 @@ theorem seen_without_limit (limit : Usize) :
     exact lift_arrive fits ran
   refused := by
     rintro s x now why rfl ran
-    exact lift_link (call := (linkTakes.refused · now why)) (refused_kept Mem now why) ran
+    exact lift_link (call := (lm.takes.refused · now why)) (refused_kept lm.mem now why) ran
   held := fun _ => rfl
   held_refused := fun _ _ => rfl
   release := by
     rintro s x now k rfl ran
-    exact lift_link (call := (linkTakes.HoldsInst.release · now k)) (release_kept Mem now k) ran
+    exact lift_link (call := (lm.takes.HoldsInst.release · now k)) (release_kept lm.mem now k) ran
   pull := by
     rintro s x now p rfl ran
-    exact lift_snd (call := (linkTakes.pull · now)) (pull_kept Mem now) ran
+    exact lift_snd (call := (lm.takes.pull · now)) (pull_kept lm.mem now) ran
   header := by
     rintro s x rq o rfl ran
-    exact lift_snd (call := (linkTakes.LayerInst.header · rq)) (header_kept Mem rq) ran
+    exact lift_snd (call := (lm.takes.LayerInst.header · rq)) (header_kept lm.mem rq) ran
   forward_refusal := fun _ _ => rfl
   forward_prepared_refusal := fun _ _ _ => rfl
   wrap := by
     rintro s x now rq out out' rfl ran
-    exact lift_fst (call := (linkTakes.LayerInst.wrap · now rq out)) (wrap_kept Mem now rq out) ran
+    exact lift_fst (call := (lm.takes.LayerInst.wrap · now rq out)) (wrap_kept lm.mem now rq out) ran
   want := by
     rintro s x now rq rfl ran
-    exact lift_link (call := (linkTakes.LayerInst.want · now rq)) (want_kept Mem now rq) ran
+    exact lift_link (call := (lm.takes.LayerInst.want · now rq)) (want_kept lm.mem now rq) ran
   prepare := by
     rintro s x now o rfl ran
-    exact lift_snd (call := (linkTakes.LayerInst.prepare · now)) (prepare_kept Mem now) ran
+    exact lift_snd (call := (lm.takes.LayerInst.prepare · now)) (prepare_kept lm.mem now) ran
   emit := by
     rintro s x now out out' rfl ran
-    exact lift_fst (call := (linkTakes.LayerInst.emit · now out)) (emit_kept Mem now out) ran
+    exact lift_fst (call := (lm.takes.LayerInst.emit · now out)) (emit_kept lm.mem now out) ran
   unsent := by
     rintro s x now why rfl ran
-    exact lift_link (call := (linkTakes.LayerInst.unsent · now why)) (unsent_kept Mem now why) ran
+    exact lift_link (call := (lm.takes.LayerInst.unsent · now why)) (unsent_kept lm.mem now why) ran
   deferred := by
     rintro s x now rfl ran
-    exact lift_link (call := (linkTakes.LayerInst.deferred · now)) (deferred_kept Mem now) ran
+    exact lift_link (call := (lm.takes.LayerInst.deferred · now)) (deferred_kept lm.mem now) ran
   unblocked := by
     rintro s x rfl ran
-    exact lift_link (call := (linkTakes.LayerInst.unblocked)) (unblocked_kept Mem) ran
+    exact lift_link (call := (lm.takes.LayerInst.unblocked)) (unblocked_kept lm.mem) ran
   wake := fun s => unboundedReceive_wake s
   pull_seen := fun ran => (unboundedReceive_pull ran).1
   header_seen := fun ran => (unboundedReceive_header ran).1

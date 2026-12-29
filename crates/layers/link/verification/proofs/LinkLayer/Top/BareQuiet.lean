@@ -22,9 +22,11 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-def BareQuiet (s : ArrayLink) : Prop := ∃ c q, BareIpInv (ahead := True) c (unboundedReceive s) q
+variable {lm : _root_.Link.Calls.LinkMemory}
 
-variable {s s' : ArrayLink}
+def BareQuiet (s : lm.State) : Prop := ∃ c q, BareIpInv (ahead := True) c (unboundedReceive s) q
+
+variable {s s' : lm.State}
 
 theorem BareQuiet.medium (quiet : BareQuiet s) : s.medium = .Ip := by
   obtain ⟨_, _, inv⟩ := quiet
@@ -35,14 +37,14 @@ theorem BareIpLogRel.quiet {ahead : Prop} {c₀ : _root_.Link.Calls.Config} {l :
   obtain ⟨_, body⟩ := rel
   exact ⟨_, _, body.inv.to_ahead⟩
 
-theorem BareQuiet.advance {now : U64} (quiet : BareQuiet s) (ran : Link.advance Mem s now = ok s') :
+theorem BareQuiet.advance {now : U64} (quiet : BareQuiet s) (ran : Link.advance lm.mem s now = ok s') :
     BareQuiet s' ∧ s'.device_mtu = s.device_mtu ∧ s'.owed_up_len = s.owed_up_len := by
   obtain ⟨_, _, inv⟩ := quiet
-  obtain rfl := Library.ok_inj ((advance_eq Mem s now).symm.trans ran)
+  obtain rfl := Library.ok_inj ((advance_eq lm.mem s now).symm.trans ran)
   exact ⟨⟨_, _, (bare_log_tick inv now).2.2.2⟩, rfl, rfl⟩
 
 theorem BareQuiet.prepare {now : U64} {offer} (quiet : BareQuiet s)
-    (ran : linkLayer.prepare s now = ok (offer, s')) :
+    (ran : lm.layer.prepare s now = ok (offer, s')) :
     offer = none ∧ BareQuiet s' ∧ s'.device_mtu = s.device_mtu ∧ s'.owed_up_len = s.owed_up_len := by
   obtain ⟨_, _, inv⟩ := quiet
   obtain ⟨rfl, moved⟩ := Library.ok_pair_inj ((bare_prepare_none inv now).symm.trans (unboundedReceive_prepare ran).1)
@@ -51,11 +53,11 @@ theorem BareQuiet.prepare {now : U64} {offer} (quiet : BareQuiet s)
 
 /-- A frame over IPv4 goes now if it fits the device, and no frame has to wait. -/
 theorem BareQuiet.header {request : fictionet_interface_packets.Frame U32} {answer} (quiet : BareQuiet s)
-    (ran : linkLayer.header s request = ok (answer, s')) :
+    (ran : lm.layer.header s request = ok (answer, s')) :
     s' = s ∧ ((∃ why, answer = .Never why ∧
         ∀ a, request.next_hop = .V4 a → s.device_mtu.val < request.bytes.val) ∨
       answer = .Now ⟨0#usize, (), 0#usize⟩) := by
-  have run := (header_effect Mem s request answer).mp (header_answer_of_ok Mem s s' request answer ran)
+  have run := (header_effect lm.mem s request answer).mp (header_answer_of_ok lm.mem s s' request answer ran)
   refine ⟨?_, ?_⟩
   · have again := LinkLayerArp.header_bare_state s request quiet.medium answer run
     exact (Library.ok_pair_inj (ran.symm.trans again)).2
@@ -67,18 +69,18 @@ theorem BareQuiet.header {request : fictionet_interface_packets.Frame U32} {answ
 
 /-- `wrap` leaves the link and the octets as they were. -/
 theorem BareQuiet.wrap {now : U64} {request : fictionet_interface_packets.Frame U32} {out out' : Slice U8}
-    (quiet : BareQuiet s) (ran : linkLayer.wrap s now request out = ok (s', out')) : s' = s ∧ out' = out :=
-  Library.ok_pair_inj (ran.symm.trans (LinkEffect.wrap_bare Mem quiet.medium now request out))
+    (quiet : BareQuiet s) (ran : lm.layer.wrap s now request out = ok (s', out')) : s' = s ∧ out' = out :=
+  Library.ok_pair_inj (ran.symm.trans (LinkEffect.wrap_bare lm.mem quiet.medium now request out))
 
 /-- The link asks for a call at once when it has a notice for IP, else never. -/
 theorem BareQuiet.wake (quiet : BareQuiet s) :
-    linkLayer.wake s = ok (if s.owed_up_len > 0#usize then 0#u64 else core.num.U64.MAX) := by
+    lm.layer.wake s = ok (if s.owed_up_len > 0#usize then 0#u64 else core.num.U64.MAX) := by
   obtain ⟨_, _, inv⟩ := quiet
   exact (unboundedReceive_wake s).symm.trans (bare_wake_eq inv)
 
 /-- With no notice for IP a pull hands nothing up, and there is none after it. -/
 theorem BareQuiet.pull {now : U64} {answer} (quiet : BareQuiet s) (none_ : s.owed_up_len = 0#usize)
-    (ran : linkTakes.pull s now = ok (answer, s')) :
+    (ran : lm.takes.pull s now = ok (answer, s')) :
     answer = .Nothing ∧ BareQuiet s' ∧ s'.owed_up_len = 0#usize := by
   obtain ⟨_, _, inv⟩ := quiet
   have ran := (unboundedReceive_pull ran).1
@@ -86,9 +88,9 @@ theorem BareQuiet.pull {now : U64} {answer} (quiet : BareQuiet s) (none_ : s.owe
   cases answer with
   | Nothing =>
     refine ⟨rfl, ?_, held.2.trans held.1⟩
-    rcases pull_nothing_read Mem _ now ran with ⟨_, _, same⟩ | owed
+    rcases pull_nothing_read lm.mem _ now ran with ⟨_, _, same⟩ | owed
     · exact ⟨_, _, same ▸ inv⟩
-    · cases (pull_owed_effect Mem _ _ _ _).mp owed with
+    · cases (pull_owed_effect lm.mem _ _ _ _).mp owed with
       | nothing passes _ =>
         obtain ⟨idle, idleArp⟩ := LinkLayerTop.bare_passes_idle inv now
         cases Library.ok_inj (idle.symm.trans passes.timers)

@@ -13,17 +13,19 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
-    (hdeps : ∀ c : _root_.Link.Calls.Config, TopDeps c)
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    (hdeps : ∀ c : _root_.Link.Calls.Config, TopDeps (lm := lm) c)
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rq : fictionet_interface_packets.Frame U32) (hrel : LinkConfigRel c₀ s l h) :
-    ∃ o, LinkEffect.headerAnswer Mem s rq = ok o ∧
+    ∃ o, LinkEffect.headerAnswer lm.mem s rq = ok o ∧
       (∀ hd, o = .Now hd →
         hd.len.val ≤ max 60 (14 + c₀.station.deviceMtu) ∧
         hd.least.val ≤ max 60 (14 + c₀.station.deviceMtu) ∧
         (∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
           out.length - hd.len.val = rq.bytes.val →
-          ∃ s' out' es, linkLayer.wrap s now rq out = ok (s', out') ∧
+          ∃ s' out' es, lm.layer.wrap s now rq out = ok (s', out') ∧
             out'.length = out.length ∧
             out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
             (Machines.Calls.pad hd.least.val out'.val).length ≤ max 60 (14 + c₀.station.deviceMtu) ∧
@@ -34,17 +36,17 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
               Machines.Calls.OnTime (linkConfigRfc c₀) l es t t) ∧
             ∀ e ∈ es, ¬ e.IsSetting) ∧
         ∀ (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool), ∃ g,
-            Machines.Calls.headerRefusal linkLayer s hd.len selected f = ok g ∧ ∀ now : U64,
+            Machines.Calls.headerRefusal lm.layer s hd.len selected f = ok g ∧ ∀ now : U64,
           ∃ es, LinkConfigRel c₀ s (l ++ es)
               (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
             (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
             (∀ t, (linkConfigRfc c₀).clock l now ≤ t → Machines.Calls.OnTime (linkConfigRfc c₀) l es t t) ∧
             ∀ e ∈ es, ¬ e.IsSetting) ∧
-      (o = .Later → ∀ (now : U64) s', linkLayer.want s now rq = ok s' →
-        ((∃ s₀, linkLayer.prepare s₀ now = ok (none, s)) ∨ LinkEffect.headerAnswer Mem s' rq = ok .Later) →
-        Machines.Calls.Busy linkTakes s' now ∧
-        ∀ s'', linkLayer.prepare s' now = ok (none, s'') →
-          ∃ w, linkLayer.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
+      (o = .Later → ∀ (now : U64) s', lm.layer.want s now rq = ok s' →
+        ((∃ s₀, lm.layer.prepare s₀ now = ok (none, s)) ∨ LinkEffect.headerAnswer lm.mem s' rq = ok .Later) →
+        Machines.Calls.Busy lm.takes s' now ∧
+        ∀ s'', lm.layer.prepare s' now = ok (none, s'') →
+          ∃ w, lm.layer.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
       (∀ f, o = .Never f → ∀ now : U64, ∃ es,
         LinkConfigRel c₀ s (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
@@ -138,7 +140,7 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
             settled.1 settled.2.1)
       have hsol' : SolicitAtInv s' := solicitAtInv_of_rsFields (by rw [hs'_f]) hsol
       have hcap' : ResolutionCapacity s' :=
-        hcap.frame (by rw [hs'_f]) (congrArg nd.Nd.cache (by rw [hs'_f])) (by rw [hs'_f])
+        hcap.frame (by rw [hs'_f]) (congrArg nd.Nd.cache (by rw [hs'_f])) (by rw [hs'_f]) (by rw [hs'_f])
       exact ⟨s', out', [ev].map LinkConfigEv.normal, hwr, hlen', by rw [h14]; exact hdrop, hpad_len,
         ⟨cs, { runs := linkConfigRuns_append_normal body.runs hrun_es
                kept := hkept', plain := body.plain.event, inv := inv', solicit_at := hsol', cap_fresh := ⟨hcap', hfresh⟩,
@@ -153,7 +155,7 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
       exact linkConfig_header_v4_later (hdeps c) inv rq a hhop ho hcond hnot now hwant hguard
     · intro f heq now
       subst heq
-      change LinkEffect.headerAnswer Mem s rq = _ at ho
+      change LinkEffect.headerAnswer lm.mem s rq = _ at ho
       obtain ⟨esF, qF, hrunsF, hsilF, hclkF, hndF, invF, hfreshF, hstep⟩ : ∃ esF qF,
           Machines.Rfc.Runs (fun x => x = cs.state) (_root_.Link.Calls.Step c) esF qF ∧
           (∀ e ∈ esF, LinkSilentUntimed c e) ∧
@@ -161,7 +163,7 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
           (∀ ea ∈ qF.arp.table, qF.arp.clock < ea.2 + c.station.timeout) ∧
           _root_.Link.Calls.Step c qF
             (.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val (readSendRefusal f)) qF := by
-        cases (LinkEffect.header_effect Mem s rq _).mp ho with
+        cases (LinkEffect.header_effect lm.mem s rq _).mp ho with
         | disabledV6 dis => obtain ⟨⟨_, h⟩, -⟩ := dis; rw [hhop] at h; cases h
         | tooLarge _ big =>
           rw [hhop] at big
@@ -173,7 +175,7 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
         | v4 _ _ hop' send =>
           rw [hhop] at hop'; cases hop'
           obtain ⟨failure, readFailure, reflects⟩ := resolution_failed4_read s a
-          have ⟨refusal, er, reason⟩ : f = .LocalNetwork ∧ Link.destination Mem s (.V4 a) = ok none ∧
+          have ⟨refusal, er, reason⟩ : f = .LocalNetwork ∧ Link.destination lm.mem s (.V4 a) = ok none ∧
               ((∃ row ∈ s.neighbours.val,
                 row.failed.address = core.num.U32.from_be_bytes a ∧ s.now.val < row.failed.until.val) ∨
                 s.addresses_len = 0#usize) := by
@@ -265,7 +267,7 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
       obtain ⟨_, known⟩ := (header_v6_post.now _ rfl).2.2.2.2
       obtain ⟨s1, out', es, q', post⟩ := wrap_v6_full start.inv rq a hhop _
         (header_v6_started inv.medium hhop ho now1) now out hout_ge hout_eq (clock ▸ le_max_right _ _)
-      have hwr : linkLayer.wrap s now rq out = ok (s1, out') :=
+      have hwr : lm.layer.wrap s now rq out = ok (s1, out') :=
         (wrap_v6_started inv.medium hhop known rfl out).symm.trans post.run
       have hpad_len : (Machines.Calls.pad MIN_FRAME.val out'.val).length ≤ max 60 (14 + c₀.station.deviceMtu) := by
         rw [Machines.Calls.pad_length, h60]
@@ -328,13 +330,13 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
 
 /-- `MeetsRfc.header` for the evolving Link relation `LinkConfigRel c₀`. -/
 theorem linkConfigRel_header_spec {c₀ : _root_.Link.Calls.Config}
-    (hdeps : ∀ c : _root_.Link.Calls.Config, TopDeps c)
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    (hdeps : ∀ c : _root_.Link.Calls.Config, TopDeps (lm := lm) c)
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (rq : fictionet_interface_packets.Frame U32) (hrel : LinkConfigRel c₀ s l h) :
     AnswersHeader c₀ (LinkConfigRel c₀) s l h rq := by
   unfold AnswersHeader
   obtain ⟨answer, before, _⟩ := linkConfig_header_answer_spec hdeps rq hrel
-  have read := (LinkEffect.header_effect Mem s rq answer).mp before
+  have read := (LinkEffect.header_effect lm.mem s rq answer).mp before
   obtain ⟨cs, related⟩ := hrel
   obtain ⟨prepared, header, stable, frame, coh⟩ :=
     LinkLayerArp.header_from_run_stable s rq (LinkLayerArp.LinkCoherent.of_stateInv related.inv) answer read
@@ -347,16 +349,16 @@ theorem linkConfigRel_header_spec {c₀ : _root_.Link.Calls.Config}
            ns_late := by rw [frame]; exact related.ns_late,
            quiet_next := by rw [frame]; exact related.quiet_next }⟩
   obtain ⟨answer', answerEq, nowCase, laterCase, neverCase⟩ := linkConfig_header_answer_spec hdeps rq stillRelated
-  have same := LinkEffect.header_answer_of_ok Mem prepared prepared rq answer stable
+  have same := LinkEffect.header_answer_of_ok lm.mem prepared prepared rq answer stable
   rw [same, ok.injEq] at answerEq; subst answer'
   refine ⟨answer, prepared, header, stillRelated, stable, nowCase, ?_, neverCase⟩
   intro later now wanted want condition
-  have leave := LinkEffect.header_without_destination Mem s rq answer read (fun hd h => by rw [later] at h; cases h)
+  have leave := LinkEffect.header_without_destination lm.mem s rq answer read (fun hd h => by rw [later] at h; cases h)
   rw [leave, ok.injEq, Prod.mk.injEq] at header
   obtain ⟨-, rfl⟩ := header
   apply laterCase later now wanted want
   rcases condition with empty | ⟨waiting, checked⟩
   · exact Or.inl empty
-  · exact Or.inr (LinkEffect.header_answer_of_ok Mem wanted waiting rq .Later checked)
+  · exact Or.inr (LinkEffect.header_answer_of_ok lm.mem wanted waiting rq .Later checked)
 
 end LinkLayerForm

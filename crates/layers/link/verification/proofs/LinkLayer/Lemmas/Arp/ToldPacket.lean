@@ -12,6 +12,8 @@ set_option autoImplicit false
 
 namespace LinkLayerArp
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- The sender in an ARP packet: `ar$spa` at octet 14 and `ar$sha` at octet 8. -/
 def packetClaim (p : List U8) : Nat × List U8 := (word p 14 * 65536 + word p 16, (p.drop 8).take 6)
 
@@ -70,7 +72,7 @@ theorem packetClaim_of_decode {p : List U8} {packet : _root_.Link.Arp.Packet} {a
     exact (Nat.mod_eq_of_lt (by scalar_tac)).symm
   rw [packetClaim, value, four_octets _ _ (by omega), LinkLayerReceive.map_ofWire_inj sha]
 
-private theorem reads {s : ArrayLink} {p : Slice U8} {d : fictionet_proto_link.arp.Decoded} {hardware protocol : U16}
+private theorem reads {s : lm.State} {p : Slice U8} {d : fictionet_proto_link.arp.Decoded} {hardware protocol : U16}
     {mac : Std.Array U8 6#usize} {sender : U32} (header : ArpHeader s p d hardware protocol mac)
     (spa : be32 p d.sender_protocol.start = ok sender) : (sender.val, mac.val) = packetClaim p.val := by
   have accepted := header.accepted
@@ -89,10 +91,10 @@ private theorem reads {s : ArrayLink} {p : Slice U8} {d : fictionet_proto_link.a
   rw [hwSpan, prSpan, ← octets, ← octets_] at decoded
   exact (packetClaim_of_decode decoded rfl rfl read.property).symm
 
-theorem ToldRows.arp {told : List (Nat × List U8)} {a b : ArrayLink} {now : U64} {p : Slice U8}
+theorem ToldRows.arp {told : List (Nat × List U8)} {a b : lm.State} {now : U64} {p : Slice U8}
     (h : ToldRows told a) (ready : LinkCoherent a ∧ Distinct a) (named : packetClaim p.val ∈ told)
-    (ran : Link.arp Mem a now p = ok b) : ToldRows told b := by
-  cases (arp_effect Mem a now p b).mp ran with
+    (ran : Link.arp lm.mem a now p = ok b) : ToldRows told b := by
+  cases (arp_effect lm.mem a now p b).mp ran with
   | undecoded _ | refused _ _ _ _ | unaddressed _ _ _ _ _ | badSender _ _ | groupSender _ _ _ _ _
   | groupTarget _ _ _ _ _ _ => exact h
   | elsewhere header _ spa _ _ _ merge _ => exact h.learn ready (reads header spa ▸ named) merge

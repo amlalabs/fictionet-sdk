@@ -15,19 +15,21 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- `b` is `a` but for the ARP table, its used count and its hint. -/
-def SameButNeighbours (a b : ArrayLink) : Prop :=
+def SameButNeighbours (a b : lm.State) : Prop :=
   b = { a with
     neighbours := b.neighbours
     neighbours_used := b.neighbours_used
     neighbour_hint := b.neighbour_hint }
 
 /-- No row is an open lookup, wanted or asked for. -/
-def RowsIdle (link : ArrayLink) : Prop :=
+def RowsIdle (link : lm.State) : Prop :=
   ∀ n ∈ link.neighbours.val, ¬ isPending n.kept ∧ n.want = .No ∧ n.asked = .Never
 
 /-- With no open lookup, no ARP request is ever due. -/
-theorem next_arp_idle {s : ArrayLink} (idle : RowsIdle s) : Link.next_arp Mem s = ok core.num.U64.MAX := by
+theorem next_arp_idle {s : lm.State} (idle : RowsIdle s) : Link.next_arp lm.mem s = ok core.num.U64.MAX := by
   obtain ⟨res, read, none_, some_⟩ := LinkLayerArp.next_arp_spec s
   have most : res.val = U64.max := by
     by_cases zero : s.addresses_len.val = 0
@@ -38,16 +40,16 @@ theorem next_arp_idle {s : ArrayLink} (idle : RowsIdle s) : Link.next_arp Mem s 
   rw [read, show res = core.num.U64.MAX from UScalar.eq_of_val_eq (most.trans u64_max_val.symm)]
 
 /-- What the call leaves: the list it copied, no ARP request due, and a table with no open lookup. -/
-theorem broadcasts_rows_idle {s s' : ArrayLink} {addresses : Slice U32} (idle : RowsIdle s)
-    {w : SetIpv4BroadcastsWitness} (run : SetIpv4BroadcastsRun Mem s addresses s' w) :
+theorem broadcasts_rows_idle {s s' : lm.State} {addresses : Slice U32} (some_ : 0 < s.neighbours.val.length) (idle : RowsIdle s)
+    {w : SetIpv4BroadcastsWitness} (run : SetIpv4BroadcastsRun lm.mem s addresses s' w) :
     RowsIdle s' ∧ SameButNeighbours { s with
       ipv4_broadcasts := w.placesBack w.places1, broadcasts_len := w.broadcastsLen, arp_due := core.num.U64.MAX } s' := by
-  have ran := set_ipv4_broadcasts_of_run Mem s addresses s' run
+  have ran := set_ipv4_broadcasts_of_run lm.mem s addresses s' run
   have idle' : RowsIdle s' := by
     intro n member
     obtain ⟨place, inside, rfl⟩ := List.getElem_of_mem member
     have here := List.getElem?_eq_getElem (l := s.neighbours.val) (i := place)
-      (by rw [s.neighbours.property]; rwa [s'.neighbours.property] at inside)
+      (set_ipv4_broadcasts_places ran ▸ inside)
     have before := idle _ (List.mem_of_getElem? here)
     obtain ⟨visited, others⟩ :=
       LinkLayerTop.set_ipv4_broadcasts_row ran place _ _ here (List.getElem?_eq_getElem inside)
@@ -58,8 +60,9 @@ theorem broadcasts_rows_idle {s s' : ArrayLink} {addresses : Slice U32} (idle : 
       · rw [before.2.2] at asked; cases asked
     · rw [others used]; exact before
   have due : s'.arp_due = core.num.U64.MAX := by
-    have rearm : Link.rearm_arp Mem w.afterTrim = ok s' := run.rearmCall.trans (congrArg ok run.outEq.symm)
-    exact (LinkLayerArp.ArpRearmed.of_run rearm).idle fun n member => ⟨(idle' n member).1, (idle' n member).2.2⟩
+    have rearm : Link.rearm_arp lm.mem w.afterTrim = ok s' := run.rearmCall.trans (congrArg ok run.outEq.symm)
+    have rows : s'.neighbours = w.afterTrim.neighbours := congrArg (·.neighbours) run.outEq
+    exact (LinkLayerArp.ArpRearmed.of_run (by rw [← rows, set_ipv4_broadcasts_places ran]; exact some_) rearm).idle fun n member => ⟨(idle' n member).1, (idle' n member).2.2⟩
   -- the list is the one the call copied
   obtain ⟨size, taken, rest⟩ := LinkLayerTop.set_ipv4_broadcasts_list ran
   obtain ⟨places, count, copy, length, size', _, taken', rest'⟩ :=

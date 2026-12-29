@@ -13,14 +13,16 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q q1 q' : _root_.Link.Calls.State} {now : U64}
+variable {lm : _root_.Link.Calls.LinkMemory}
+
+variable {c : _root_.Link.Calls.Config} {s s' : lm.State} {q q1 q' : _root_.Link.Calls.State} {now : U64}
   {log es es1 : List _root_.Link.Calls.Ev} {h : LinkLayerForm.LinkCrossed} {out out' : Slice U8}
 
 /-- `emit` wrote one frame into `out`: the events `es` from `q`, at the link's time. -/
-structure EmitRun (c : _root_.Link.Calls.Config) (s : ArrayLink) (now : U64) (q : _root_.Link.Calls.State)
-    (out : Slice U8) (s' : ArrayLink) (out' : Slice U8) (es : List _root_.Link.Calls.Ev)
+structure EmitRun (c : _root_.Link.Calls.Config) (s : lm.State) (now : U64) (q : _root_.Link.Calls.State)
+    (out : Slice U8) (s' : lm.State) (out' : Slice U8) (es : List _root_.Link.Calls.Ev)
     (q' : _root_.Link.Calls.State) : Prop where
-  run : linkLayer.emit s now out = ok (s', out')
+  run : lm.layer.emit s now out = ok (s', out')
   out_len : out'.length = out.length
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   below_nil : es.flatMap (_root_.Link.Calls.rfc c).below = []

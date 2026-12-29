@@ -14,6 +14,8 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 /-- What a request says of the address `a`: take it (`true`), give it up (`false`), or nothing. -/
 def says6 (a : _root_.Link.Bytes) : StackBoundary.AddressRequest → Option Bool
   | .install b .. => if b = a then some true else none
@@ -29,7 +31,7 @@ def asks6 (a : _root_.Link.Bytes) : LinkConfigEv → Option Bool
 def Given6 (l : List LinkConfigEv) (a : _root_.Link.Bytes) : Prop :=
   (l.filterMap (asks6 a)).getLast? = some true
 
-variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {t : U64} {l es : List LinkConfigEv} {h : LinkCrossed}
+variable {c₀ : _root_.Link.Calls.Config} {s : lm.State} {t : U64} {l es : List LinkConfigEv} {h : LinkCrossed}
   {a : _root_.Link.Bytes}
 
 /-- Events that do not give `a` up leave it given. -/

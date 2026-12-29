@@ -13,22 +13,24 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {s s_ : ArrayLink} {now : U64}
+variable {lm : _root_.Link.Calls.LinkMemory}
 
-private theorem prepare_advanced (s : ArrayLink) (now : U64) :
-    linkLayer.prepare (advancedLink s now) now = linkLayer.prepare s now := by
+variable {s s_ : lm.State} {now : U64}
+
+private theorem prepare_advanced (s : lm.State) (now : U64) :
+    lm.layer.prepare (advancedLink s now) now = lm.layer.prepare s now := by
   have twice : advancedLink (advancedLink s now) now = advancedLink s now := by
     rw [advancedLink, advancedLink, advancedNow_twice]
-  dsimp only [linkLayer, Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal]
+  dsimp only [_root_.Link.Calls.LinkMemory.layer, Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal]
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
   rw [advance_eq, advance_eq, twice]
 
 /-- **A row in date after `prepare` was one before it**, in date at the clock of the call. -/
-theorem prepare_row {config : memory.Config} {defers : Prop} (called : LinkCalled config defers s) {answer} (ran : linkLayer.prepare s now = ok (answer, s_)) {row : Neighbour}
+theorem prepare_row {config : memory.Config} {defers : Prop} (called : LinkCalled config defers s) {answer} (ran : lm.layer.prepare s now = ok (answer, s_)) {row : Neighbour}
     (member : row ∈ LinkLearn.rows s_) (live : LinkLearn.Live row s_.now) :
     ∃ old ∈ LinkLearn.rows s, LinkLearn.Live old (advancedNow s.now now) ∧ old.address = row.address ∧ old.link = row.link := by
   classical
-  have start := called.advance (advance_eq Mem s now)
+  have start := called.advance (advance_eq lm.mem s now)
   obtain ⟨_, history⟩ := start.told
   obtain ⟨old, there, same⟩ := List.mem_map.mp (other_told
     (told := ((LinkLearn.rows s).filter (LinkLearn.Live · (advancedNow s.now now))).map fun n => (n.address.val, n.link.val))
