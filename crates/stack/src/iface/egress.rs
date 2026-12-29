@@ -139,11 +139,22 @@ impl<LM: LinkMemory, const R: usize, const MB: usize> InterfaceOf<LM, R, MB> {
     }
 
     /// One TCP segment prepared and sent.
+    ///
+    /// On a 64-bit processor it is part of each send loop: called, it cost
+    /// more instructions there. On a 32-bit one (measured on a Cortex-M4)
+    /// the call costs none, and fewer copies save flash.
     #[allow(
         clippy::inline_always,
         reason = "keeps the poll fused in each medium's body"
     )]
-    #[cfg_attr(not(feature = "small"), inline(always))]
+    #[cfg_attr(
+        not(any(feature = "small", target_pointer_width = "32")),
+        inline(always)
+    )]
+    #[cfg_attr(
+        all(not(feature = "small"), target_pointer_width = "32"),
+        inline(never)
+    )]
     fn tcp_step<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
         &mut self,
         timestamp: Instant,
@@ -289,11 +300,20 @@ impl<LM: LinkMemory, const R: usize, const MB: usize> InterfaceOf<LM, R, MB> {
 
     /// The link's and IP's own output until they have none; `false` when
     /// the device took no frame.
+    ///
+    /// Inlined on 64-bit processors only, as `tcp_step` is.
     #[allow(
         clippy::inline_always,
         reason = "keeps the poll fused in each medium's body"
     )]
-    #[cfg_attr(not(feature = "small"), inline(always))]
+    #[cfg_attr(
+        not(any(feature = "small", target_pointer_width = "32")),
+        inline(always)
+    )]
+    #[cfg_attr(
+        all(not(feature = "small"), target_pointer_width = "32"),
+        inline(never)
+    )]
     pub(crate) fn lower_drain<D: Device + ?Sized>(
         &mut self,
         timestamp: Instant,
