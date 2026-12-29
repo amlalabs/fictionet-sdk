@@ -1050,6 +1050,7 @@ theorem intake_room_retry_callbacks :
     ∃ bytes : Slice U8,
       sliceRef.as_ref bytes = ok bytes ∧ 5 ≤ bytes.length ∧
       returns (sliceMut.as_mut bytes) ∧
+      (∀ b, returns (sliceRef.as_ref b)) ∧
       (∀ b, returns (sliceClone.clone b)) ∧
       (∀ head, returns (hHU.octets head) ∧ returns (hHU.fields head) ∧
         ∀ i, returns (hHU.field head i)) ∧
@@ -1065,7 +1066,8 @@ theorem intake_room_retry_callbacks :
         (∀ below above, returns (kKU.layer_below knowledge below above)) ∧
         (∀ actual offered, returns (kKU.prefers knowledge actual offered))) := by
   let bytes := Slice.from [0#u8, 0#u8, 0#u8, 0#u8, 0#u8] (by simp; scalar_tac)
-  refine ⟨bytes, rfl, by simp [bytes], ⟨(bytes, id), rfl⟩, fun b => ⟨b, rfl⟩, ?_, ?_, ?_⟩
+  refine ⟨bytes, rfl, by simp [bytes], ⟨(bytes, id), rfl⟩,
+    (fun b => ⟨b, rfl⟩), (fun b => ⟨b, rfl⟩), ?_, ?_, ?_⟩
   · exact fun _ => ⟨⟨_, rfl⟩, ⟨_, rfl⟩, fun _ => ⟨_, rfl⟩⟩
   · exact fun _ _ => ⟨_, rfl⟩
   · intro _
