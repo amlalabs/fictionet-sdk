@@ -22,10 +22,11 @@ workspace = true
 
 [features]
 # Inline hints stop forcing inlining, for the smallest code.
-small = ["fictionet-codec/small", "fictionet-pz/small"]
+small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-pz/small"]
 
 [dependencies]
 fictionet-codec = { version = "0.1.0", path = "../../base/codec" }
+fictionet-core = { version = "0.1.0", path = "../../base/core" }
 fictionet-pz = { version = "0.1.0", path = "../../base/pz" }
 
 [dev-dependencies]

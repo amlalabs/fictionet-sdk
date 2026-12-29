@@ -59,97 +59,13 @@ pub use names::Name;
 pub use reply::Taken;
 use slots::Slots;
 
-use fictionet_core::Queue;
+use fictionet_core::{Address, Endpoint, Queue};
 
-/// An IP endpoint: four address octets (`wide` false) or sixteen (`wide`
-/// true), and a port. The IP layer supplies only those two lengths
-/// (`Endpoint.Valid`); a port of zero is not valid.
-#[derive(Clone, Copy)]
-pub struct Endpoint {
-    pub addr: [u8; 16],
-    pub wide: bool,
-    pub port: u16,
-}
-
-impl Endpoint {
-    pub const ZERO: Endpoint = Endpoint {
-        addr: [0; 16],
-        wide: false,
-        port: 0,
-    };
-
-    /// The address octets the endpoint has.
-    pub fn octets(&self) -> usize {
-        if self.wide { 16 } else { 4 }
-    }
-
-    /// The same address: the same length and the same octets.
-    pub fn same_addr(&self, other: &Endpoint) -> bool {
-        if self.wide != other.wide {
-            return false;
-        }
-        let count = self.octets();
-        let mut at = 0;
-        while at < count {
-            if self.addr[at] != other.addr[at] {
-                return false;
-            }
-            at += 1;
-        }
-        true
-    }
-
-    /// The same endpoint: the same address and port.
-    pub fn same(&self, other: &Endpoint) -> bool {
-        if self.port != other.port {
-            return false;
-        }
-        self.same_addr(other)
-    }
-
-    /// `Endpoint.Valid`: a nonzero port (the length is four or sixteen by
-    /// construction).
-    pub fn valid(&self) -> bool {
-        self.port > 0
-    }
-}
-
-/// An IP address with no port: four octets (`wide` false) or sixteen.
-#[derive(Clone, Copy)]
-pub struct Address {
-    pub addr: [u8; 16],
-    pub wide: bool,
-}
-
-impl Address {
-    pub const ZERO: Address = Address {
-        addr: [0; 16],
-        wide: false,
-    };
-
-    /// Whether every octet of the address is zero: the unspecified
-    /// address of its family.
-    pub fn unspecified(&self) -> bool {
-        let a = self.addr;
-        let four = a[0] | a[1] | a[2] | a[3];
-        if !self.wide {
-            return four == 0;
-        }
-        let rest = a[4] | a[5] | a[6] | a[7] | a[8] | a[9] | a[10] | a[11];
-        let last = a[12] | a[13] | a[14] | a[15];
-        (four | rest | last) == 0
-    }
-
-    /// Whether this is `endpoint`'s address: the same length and octets.
-    pub fn is_of(&self, endpoint: &Endpoint) -> bool {
-        let own = Endpoint {
-            addr: self.addr,
-            wide: self.wide,
-            port: 0,
-        };
-        own.same_addr(endpoint)
-    }
-}
+/// What fills a place of a table that holds no endpoint.
+const NO_ENDPOINT: Endpoint = Endpoint {
+    address: Address::V4([0; 4]),
+    port: 0,
+};
 
 /// RFC 2181 section 4: exact endpoints for UDP, connection identity for TCP.
 #[derive(Clone, Copy)]
@@ -174,12 +90,7 @@ impl Route {
                 Route::Udp {
                     local: other_local,
                     remote: other_remote,
-                } => {
-                    if !local.same(other_local) {
-                        return false;
-                    }
-                    remote.same(other_remote)
-                }
+                } => (*local == *other_local) & (*remote == *other_remote),
                 Route::Tcp { .. } => false,
             },
             Route::Tcp { key } => other.is_tcp(*key),
@@ -202,8 +113,8 @@ pub struct Connection {
 impl Connection {
     pub const ZERO: Connection = Connection {
         key: 0,
-        local: Endpoint::ZERO,
-        remote: Endpoint::ZERO,
+        local: NO_ENDPOINT,
+        remote: NO_ENDPOINT,
         client: false,
         activity: 0,
     };
@@ -219,8 +130,8 @@ pub struct Open {
 
 impl Open {
     pub const ZERO: Open = Open {
-        local: Endpoint::ZERO,
-        remote: Endpoint::ZERO,
+        local: NO_ENDPOINT,
+        remote: NO_ENDPOINT,
         deadline: 0,
     };
 }
@@ -607,17 +518,14 @@ pub struct Rtt {
 
 impl Rtt {
     pub const ZERO: Rtt = Rtt {
-        local: Endpoint::ZERO,
-        remote: Endpoint::ZERO,
+        local: NO_ENDPOINT,
+        remote: NO_ENDPOINT,
         value: 0,
     };
 
     /// The row for a query from `local`'s address to `remote` (`rttKey`).
     pub fn is_for(&self, local: &Endpoint, remote: &Endpoint) -> bool {
-        if !self.local.same_addr(local) {
-            return false;
-        }
-        self.remote.same(remote)
+        (self.local.address == local.address) & (self.remote == *remote)
     }
 }
 

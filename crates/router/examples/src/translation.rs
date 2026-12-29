@@ -4,10 +4,9 @@
 use std::error::Error;
 use std::io;
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::Route;
 use fictionet_net::phy::Device;
-use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpProtocol, Ipv4Address};
 use fictionet_router::{Hop, LinkSecrets, Packet, Port, Refusal, Router, Rule, Slot};

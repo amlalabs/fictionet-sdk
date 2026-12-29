@@ -161,8 +161,8 @@ loopback device, sending it one line:
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
-use fictionet_core::{Address, Cidr};
-use fictionet_net::socket::{Endpoint, LocalPort};
+use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::socket::LocalPort;
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, Secrets};
 
@@ -293,9 +293,9 @@ connects after the first is accepted.
 ```rust
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::time::Instant;
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::error::RecvError;
-use fictionet_net::socket::{Endpoint, LocalPort};
+use fictionet_net::socket::LocalPort;
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, Secrets, TcpStream};
 

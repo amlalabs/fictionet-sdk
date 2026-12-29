@@ -11,7 +11,7 @@
 //! broadcast or multicast address gets no reply, so that one spoofed query
 //! cannot draw a reply from every host of a link or send one to a group.
 
-use crate::{Address, Endpoint};
+use fictionet_core::{Address, Endpoint};
 
 /// The endpoints of a reply datagram.
 #[derive(Clone, Copy)]
@@ -26,7 +26,7 @@ pub struct UdpReply {
 /// holds `addresses`. `None` when `local`'s address is not the server's, or
 /// `remote`'s is a group address.
 pub fn udp_reply(local: Endpoint, remote: Endpoint, addresses: &[Address]) -> Option<UdpReply> {
-    if group(&remote) {
+    if remote.address.is_group() {
         return None;
     }
     if own(&local, addresses) {
@@ -35,23 +35,11 @@ pub fn udp_reply(local: Endpoint, remote: Endpoint, addresses: &[Address]) -> Op
     None
 }
 
-/// Whether `endpoint`'s address is a group address: IPv4 multicast
-/// (224.0.0.0/4, RFC 5771) or the limited broadcast 255.255.255.255 (RFC
-/// 919), or IPv6 multicast (ff00::/8, RFC 4291 section 2.7).
-fn group(endpoint: &Endpoint) -> bool {
-    let a = endpoint.addr;
-    if endpoint.wide {
-        return a[0] == 0xff;
-    }
-    let broadcast = (a[0] & a[1] & a[2] & a[3]) == 0xff;
-    ((a[0] & 0xf0) == 0xe0) | broadcast
-}
-
 /// Whether `local`'s address is one of `addresses`.
 fn own(local: &Endpoint, addresses: &[Address]) -> bool {
     let mut at = 0;
     while at < addresses.len() {
-        if addresses[at].is_of(local) {
+        if addresses[at] == local.address {
             return true;
         }
         at += 1;

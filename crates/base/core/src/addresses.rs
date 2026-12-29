@@ -1,5 +1,6 @@
-//! The IP address, and the address with the length of its prefix: the two
-//! small types every part that names a host or a network shares.
+//! The IP address, the address with a port, and the address with the length
+//! of its prefix: the small types every part that names a host or a network
+//! shares.
 
 use core::fmt;
 use core::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -66,6 +67,53 @@ impl fmt::Display for Address {
         match *self {
             Self::V4(octets) => Ipv4Addr::from(octets).fmt(f),
             Self::V6(octets) => Ipv6Addr::from(octets).fmt(f),
+        }
+    }
+}
+
+/// An address and a port: the other side of a connection or a datagram.
+///
+/// Most calls also take the pair `(address, port)`, so you rarely write it:
+///
+/// ```
+/// use fictionet_core::{Address, Endpoint};
+///
+/// let server = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);
+/// assert_eq!(server, Endpoint::from((Address::V4([10, 0, 0, 1]), 80)));
+/// assert_eq!(server.to_string(), "10.0.0.1:80");
+///
+/// let server = Endpoint::new(Address::v6(1), 80);
+/// assert_eq!(server.to_string(), "[::1]:80");
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Endpoint {
+    /// The address.
+    pub address: Address,
+    /// The port.
+    pub port: u16,
+}
+
+impl Endpoint {
+    /// The address and the port together.
+    #[inline]
+    #[must_use]
+    pub const fn new(address: Address, port: u16) -> Self {
+        Self { address, port }
+    }
+}
+
+impl<T: Into<Address>> From<(T, u16)> for Endpoint {
+    #[inline]
+    fn from((address, port): (T, u16)) -> Self {
+        Self::new(address.into(), port)
+    }
+}
+
+impl fmt::Display for Endpoint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.address {
+            Address::V4(_) => write!(f, "{}:{}", self.address, self.port),
+            Address::V6(_) => write!(f, "[{}]:{}", self.address, self.port),
         }
     }
 }

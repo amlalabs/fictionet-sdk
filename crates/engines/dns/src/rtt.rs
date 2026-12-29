@@ -4,8 +4,10 @@
 //! transmission on the reply's route (`recordRtt`: a reply that could
 //! answer a retransmission gives none, RFC 1035 sections 7.2 and 7.3).
 
+use fictionet_core::Endpoint;
+
 use crate::table::Test;
-use crate::{Attempt, Dns, Endpoint, Pending, RTT_ROWS, Route, Rtt};
+use crate::{Attempt, Dns, Pending, RTT_ROWS, Route, Rtt};
 
 /// The RTT row for a query from `local`'s address to `remote` (`rttKey`).
 pub(crate) struct RttFor {

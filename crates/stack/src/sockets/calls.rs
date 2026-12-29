@@ -3,15 +3,16 @@
 //! place. Every table reads through [`Deref`].
 
 use core::ops::{Deref, DerefMut};
+use fictionet_core::Endpoint;
 
 use fictionet_interface_datagrams::IcmpMessage;
 
 use crate::iface::InterfaceOf;
 
 use super::{
-    CloseError, ConnectError, Endpoint, InvalidHandle, ListenEndpoint, ListenError, OptionsError,
-    RecvError, SendError, TcpHandle, TcpMemory, TcpOptions, TcpSockets, UdpError, UdpHandle,
-    UdpMemory, UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError, UdpSockets, UdpTo,
+    CloseError, ConnectError, InvalidHandle, ListenEndpoint, ListenError, OptionsError, RecvError,
+    SendError, TcpHandle, TcpMemory, TcpOptions, TcpSockets, UdpError, UdpHandle, UdpMemory,
+    UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError, UdpSockets, UdpTo,
 };
 
 /// The TCP table of a set, to change: from [`SocketSet::tcp_mut`](super::SocketSet::tcp_mut).

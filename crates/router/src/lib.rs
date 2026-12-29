@@ -105,7 +105,7 @@
 //! [`Rule`]:
 //!
 //! ```
-//! use fictionet_net::socket::Endpoint;
+//! use fictionet_core::Endpoint;
 //! use fictionet_router::{Hop, Origin, Packet, Refusal, Rule};
 //! use std::collections::HashSet;
 //!

@@ -4,7 +4,9 @@
 //! generic over the row test, so it is translated and proved once. The
 //! output queue gets the same two operations (`drop_where`, `queue_any`).
 
-use crate::{Address, Attempt, Connection, Endpoint, Open, Pending, Queued, Route};
+use fictionet_core::{Address, Endpoint};
+
+use crate::{Attempt, Connection, Open, Pending, Queued, Route};
 use fictionet_core::Queue;
 
 /// A test on rows of type `T`.
@@ -65,10 +67,7 @@ pub struct Between {
 
 impl Test<Open> for Between {
     fn test(&self, row: &Open) -> bool {
-        if !row.local.same(&self.local) {
-            return false;
-        }
-        row.remote.same(&self.remote)
+        (row.local == self.local) & (row.remote == self.remote)
     }
 }
 
@@ -86,7 +85,7 @@ pub struct SameEndpoint(pub Endpoint);
 
 impl Test<Endpoint> for SameEndpoint {
     fn test(&self, row: &Endpoint) -> bool {
-        row.same(&self.0)
+        *row == self.0
     }
 }
 
@@ -116,7 +115,7 @@ pub struct AddressOf(pub Endpoint);
 
 impl Test<Address> for AddressOf {
     fn test(&self, row: &Address) -> bool {
-        row.is_of(&self.0)
+        *row == self.0.address
     }
 }
 
@@ -189,7 +188,7 @@ pub struct OpeningTo(pub Endpoint);
 
 impl Test<Open> for OpeningTo {
     fn test(&self, row: &Open) -> bool {
-        row.remote.same(&self.0)
+        row.remote == self.0
     }
 }
 
@@ -198,10 +197,7 @@ pub struct ClientTo(pub Endpoint);
 
 impl Test<Connection> for ClientTo {
     fn test(&self, row: &Connection) -> bool {
-        if !row.client {
-            return false;
-        }
-        row.remote.same(&self.0)
+        row.client & (row.remote == self.0)
     }
 }
 

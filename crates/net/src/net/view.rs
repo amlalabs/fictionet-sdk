@@ -5,13 +5,12 @@
 
 use core::ops::{Deref, DerefMut};
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Endpoint};
 use fictionet_interface_byte_stream::socket::{RecvOutcome, SendOutcome, TcpSocketFacade};
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_stack::iface::InterfaceOf;
 use fictionet_stack::sockets::{
-    Endpoint, TcpCalls, TcpHandle, TcpMemory, TcpSockets, UdpCalls, UdpHandle, UdpMemory,
-    UdpSockets, UdpTo,
+    TcpCalls, TcpHandle, TcpMemory, TcpSockets, UdpCalls, UdpHandle, UdpMemory, UdpSockets, UdpTo,
 };
 
 use super::TcpListener;
@@ -60,7 +59,7 @@ impl UdpMetadata {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
     /// use fictionet_net::UdpMetadata;
-    /// use fictionet_net::socket::Endpoint;
+    /// use fictionet_core::Endpoint;
     ///
     /// // This network has several addresses, and the answer must come from this one.
     /// let socket = net.bind_udp(7000)?;

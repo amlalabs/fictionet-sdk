@@ -12,6 +12,7 @@
 use crate::udp::{self, HEADER_LEN, Header};
 use fictionet_codec::checksum::{Internet, internet};
 use fictionet_codec::parse::Bytewise;
+use fictionet_core::Address;
 
 /// UDP's protocol number in IPv4 and its Next Header value in IPv6, in the
 /// pseudo-header (RFC 768 Fields; RFC 8200 section 8.1).
@@ -276,27 +277,6 @@ pub fn write_header(
     true
 }
 
-/// An IPv4 or IPv6 address (RFC 768; RFC 8200).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum IpAddress {
-    /// A 32-bit IPv4 address.
-    V4([u8; 4]),
-    /// A 128-bit IPv6 address.
-    V6([u8; 16]),
-}
-
-/// The specific-destination address supplied by IP for a received datagram
-/// (RFC 1122 sections 3.2.1.3 and 4.1.3.5; RFC 2131 section 2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SpecificDestination {
-    /// No IPv4 address is assigned to the arrival interface.
-    None,
-    /// An IPv4 specific-destination address.
-    V4([u8; 4]),
-    /// An IPv6 specific-destination address.
-    V6([u8; 16]),
-}
-
 /// Whether the IP layer classified an IPv4 destination as a subnet-directed
 /// broadcast (RFC 1122 section 3.2.1.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -416,7 +396,7 @@ impl SendTunnels for NoTunnels {
 
 /// Receive context supplied by IP and the application (RFC 768 IP Interface;
 /// RFC 1122 sections 4.1.3.4 to 4.1.3.6).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Eq)]
 pub struct ReceiveContext {
     /// Source and destination addresses from the IP header.
     pub addresses: Addresses,
@@ -424,8 +404,26 @@ pub struct ReceiveContext {
     pub source: SourceAddress,
     /// Application policy for IPv4 datagrams without a checksum.
     pub no_checksum: NoChecksumPolicy,
-    /// Specific-destination address supplied by IP.
-    pub specific_destination: SpecificDestination,
+    /// The specific-destination address supplied by IP (RFC 1122 sections
+    /// 3.2.1.3 and 4.1.3.5; RFC 2131 section 2); none when the arrival
+    /// interface has no IPv4 address.
+    pub specific_destination: Option<Address>,
+}
+
+/// Written out: the derived `PartialEq` compares the `Option` field with the
+/// standard library's `Option::eq`, which Aeneas translates to an axiom.
+impl PartialEq for ReceiveContext {
+    fn eq(&self, other: &Self) -> bool {
+        let same_destination = match (self.specific_destination, other.specific_destination) {
+            (Some(a), Some(b)) => a == b,
+            (None, None) => true,
+            _ => false,
+        };
+        self.addresses == other.addresses
+            && self.source == other.source
+            && self.no_checksum == other.no_checksum
+            && same_destination
+    }
 }
 
 /// Why a received UDP datagram was discarded (RFC 768; RFC 1122 4.1.3.4,
@@ -477,7 +475,7 @@ pub struct Received<'a> {
     /// Whether the datagram carried a verified nonzero checksum.
     pub checksummed: bool,
     /// Specific-destination address passed up from IP.
-    pub specific_destination: SpecificDestination,
+    pub specific_destination: Option<Address>,
 }
 
 /// The outcome of receiving one UDP datagram.
@@ -628,28 +626,28 @@ pub fn is_zero_checksum_error<T: ReceiveTunnels>(
 }
 
 /// Whether `entry` is the IPv4 address `target`.
-const fn is_v4_eq(entry: &IpAddress, target: [u8; 4]) -> bool {
+const fn is_v4_eq(entry: &Address, target: [u8; 4]) -> bool {
     match *entry {
-        IpAddress::V4(addr) => eq_v4(addr, target),
-        IpAddress::V6(_) => false,
+        Address::V4(addr) => eq_v4(addr, target),
+        Address::V6(_) => false,
     }
 }
 
 /// Whether `entry` is the IPv6 address `target`.
-const fn is_v6_eq(entry: &IpAddress, target: [u8; 16]) -> bool {
+const fn is_v6_eq(entry: &Address, target: [u8; 16]) -> bool {
     match *entry {
-        IpAddress::V4(_) => false,
-        IpAddress::V6(addr) => eq_v6(addr, target),
+        Address::V4(_) => false,
+        Address::V6(addr) => eq_v6(addr, target),
     }
 }
 
 /// Whether `entry` is an IPv4 address.
-const fn is_v4_addr(entry: &IpAddress) -> bool {
-    matches!(*entry, IpAddress::V4(_))
+const fn is_v4_addr(entry: &Address) -> bool {
+    matches!(*entry, Address::V4(_))
 }
 
 /// Whether `target` appears as an IPv4 address in `addresses`.
-const fn contains_v4(addresses: &[IpAddress], target: [u8; 4]) -> bool {
+const fn contains_v4(addresses: &[Address], target: [u8; 4]) -> bool {
     let mut i = 0;
     while i < addresses.len() {
         if is_v4_eq(&addresses[i], target) {
@@ -661,7 +659,7 @@ const fn contains_v4(addresses: &[IpAddress], target: [u8; 4]) -> bool {
 }
 
 /// Whether `target` appears as an IPv6 address in `addresses`.
-const fn contains_v6(addresses: &[IpAddress], target: [u8; 16]) -> bool {
+const fn contains_v6(addresses: &[Address], target: [u8; 16]) -> bool {
     let mut i = 0;
     while i < addresses.len() {
         if is_v6_eq(&addresses[i], target) {
@@ -673,7 +671,7 @@ const fn contains_v6(addresses: &[IpAddress], target: [u8; 16]) -> bool {
 }
 
 /// Whether any address in `addresses` is an IPv4 address.
-const fn has_any_v4(addresses: &[IpAddress]) -> bool {
+const fn has_any_v4(addresses: &[Address]) -> bool {
     let mut i = 0;
     while i < addresses.len() {
         if is_v4_addr(&addresses[i]) {
@@ -691,13 +689,13 @@ const fn has_any_v4(addresses: &[IpAddress]) -> bool {
 pub const fn specific_destination_valid(
     addresses: &Addresses,
     broadcast: BroadcastKind,
-    specific_destination: SpecificDestination,
-    interface_addresses: &[IpAddress],
+    specific_destination: Option<Address>,
+    interface_addresses: &[Address],
 ) -> bool {
     match addresses {
         Addresses::V6 { destination, .. } => match specific_destination {
-            SpecificDestination::V6(sd) => eq_v6(sd, *destination),
-            SpecificDestination::None | SpecificDestination::V4(_) => false,
+            Some(Address::V6(sd)) => eq_v6(sd, *destination),
+            None | Some(Address::V4(_)) => false,
         },
         Addresses::V4 { destination, .. } => {
             let is_directed = matches!(broadcast, BroadcastKind::DirectedBroadcast);
@@ -706,14 +704,14 @@ pub const fn specific_destination_valid(
             let is_multicast = (224 <= first) & (first < 240);
             if is_directed | is_limited | is_multicast {
                 match specific_destination {
-                    SpecificDestination::V4(sd) => contains_v4(interface_addresses, sd),
-                    SpecificDestination::None => !has_any_v4(interface_addresses),
-                    SpecificDestination::V6(_) => false,
+                    Some(Address::V4(sd)) => contains_v4(interface_addresses, sd),
+                    None => !has_any_v4(interface_addresses),
+                    Some(Address::V6(_)) => false,
                 }
             } else {
                 match specific_destination {
-                    SpecificDestination::V4(sd) => eq_v4(sd, *destination),
-                    SpecificDestination::None | SpecificDestination::V6(_) => false,
+                    Some(Address::V4(sd)) => eq_v4(sd, *destination),
+                    None | Some(Address::V6(_)) => false,
                 }
             }
         }
@@ -912,7 +910,7 @@ pub fn write_recommended<T: SendTunnels>(
 #[must_use]
 pub fn quote_originated<T: LocalPorts>(
     quote: &IcmpQuote,
-    local_addresses: &[IpAddress],
+    local_addresses: &[Address],
     ports: &T,
 ) -> bool {
     let owned = match quote.addresses {
@@ -934,7 +932,7 @@ pub fn quote_originated<T: LocalPorts>(
 pub fn icmp_act_allowed<T: LocalPorts>(
     quote: &IcmpQuote,
     checksum: Checksum,
-    local_addresses: &[IpAddress],
+    local_addresses: &[Address],
     ports: &T,
 ) -> bool {
     if !matches!(quote.addresses, Addresses::V6 { .. }) {
@@ -1120,23 +1118,30 @@ mod tests {
     #[test]
     fn specific_destination_rules() {
         let iface = [
-            IpAddress::V4([192, 0, 2, 1]),
-            IpAddress::V6([0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]),
+            Address::V4([192, 0, 2, 1]),
+            Address::V6([0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]),
         ];
-        let v6_only = [IpAddress::V6([
+        let v6_only = [Address::V6([
             0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
         ])];
         // Unicast IPv4: must match header destination.
         assert!(specific_destination_valid(
             &V4,
             BroadcastKind::Other,
-            SpecificDestination::V4([198, 51, 100, 7]),
+            Some(Address::V4([198, 51, 100, 7])),
             &iface
         ));
         assert!(!specific_destination_valid(
             &V4,
             BroadcastKind::Other,
-            SpecificDestination::V4([192, 0, 2, 1]),
+            Some(Address::V4([192, 0, 2, 1])),
+            &iface
+        ));
+        // An IPv6 address: refused, whatever the interface holds.
+        assert!(!specific_destination_valid(
+            &V4,
+            BroadcastKind::Other,
+            Some(iface[1]),
             &iface
         ));
         // Multicast IPv4: must be an assigned interface IPv4 address.
@@ -1147,13 +1152,13 @@ mod tests {
         assert!(specific_destination_valid(
             &mcast,
             BroadcastKind::Other,
-            SpecificDestination::V4([192, 0, 2, 1]),
+            Some(Address::V4([192, 0, 2, 1])),
             &iface
         ));
         assert!(!specific_destination_valid(
             &mcast,
             BroadcastKind::Other,
-            SpecificDestination::V4([224, 0, 0, 1]),
+            Some(Address::V4([224, 0, 0, 1])),
             &iface
         ));
         // Broadcast on interface without IPv4 address (DHCP): None valid.
@@ -1164,20 +1169,22 @@ mod tests {
         assert!(specific_destination_valid(
             &bcast,
             BroadcastKind::Other,
-            SpecificDestination::None,
+            None,
             &v6_only
         ));
         assert!(!specific_destination_valid(
             &bcast,
             BroadcastKind::Other,
-            SpecificDestination::None,
+            None,
             &iface
         ));
         // IPv6: must match header destination.
         assert!(specific_destination_valid(
             &V6,
             BroadcastKind::Other,
-            SpecificDestination::V6([0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]),
+            Some(Address::V6([
+                0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2
+            ])),
             &v6_only
         ));
     }
@@ -1191,7 +1198,7 @@ mod tests {
             addresses: V4,
             source: SourceAddress::Valid,
             no_checksum: NoChecksumPolicy::Accept,
-            specific_destination: SpecificDestination::V4([198, 51, 100, 7]),
+            specific_destination: Some(Address::V4([198, 51, 100, 7])),
         };
         match receive(&buf, &ctx4, &NoTunnels) {
             ReceiveOutcome::Accept(d) => {
@@ -1225,9 +1232,9 @@ mod tests {
             addresses: V6,
             source: SourceAddress::Valid,
             no_checksum: NoChecksumPolicy::Refuse,
-            specific_destination: SpecificDestination::V6([
+            specific_destination: Some(Address::V6([
                 0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2,
-            ]),
+            ])),
         };
         assert!(matches!(
             receive(&v6_zero, &ctx6, &NoTunnels),
@@ -1376,7 +1383,7 @@ mod tests {
 
     #[test]
     fn icmp_zero_checksum_origin_check() {
-        let local = [IpAddress::V6([
+        let local = [Address::V6([
             0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
         ])];
         let quote = IcmpQuote {

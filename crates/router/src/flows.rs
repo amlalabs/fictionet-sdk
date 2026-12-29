@@ -1,8 +1,7 @@
 //! The conversation a packet is part of: read from it, and written into it.
 
 use fictionet_codec::checksum::{Internet, internet};
-use fictionet_core::Address;
-use fictionet_net::socket::Endpoint;
+use fictionet_core::{Address, Endpoint};
 use fictionet_net::wire::IpProtocol;
 use fictionet_proto_ip::icmp::valid_v4_quote;
 use fictionet_proto_ip::ip::protocol::{ICMP, TCP, UDP};

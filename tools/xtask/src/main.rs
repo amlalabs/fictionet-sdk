@@ -851,8 +851,8 @@ fn used_files(
 ///   does not model: it would translate to axioms;
 /// - `Hash`, `Ord` and `PartialOrd` of every type, and `==` of `Route`, call
 ///   `core`'s own on integers, arrays and options, which would translate to
-///   axioms too. The first three of `Address` and `Cidr` in core and of
-///   `Endpoint` in stack are left out for the same reason.
+///   axioms too. The first three of `Address`, `Endpoint` and `Cidr` in core are left out
+///   for the same reason.
 ///
 /// `router` leaves out `room::borrowed`, whose calls borrow a borrow to change:
 /// Aeneas has no form for it. It also leaves out
@@ -885,7 +885,6 @@ fn left_out(name: &str) -> Vec<String> {
     }
     let compared = match name {
         "core" => "fictionet_core::addresses",
-        "stack" => "fictionet_stack::sockets::Endpoint",
         "net" => "fictionet_net",
         _ => return items,
     };

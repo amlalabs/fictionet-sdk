@@ -4,8 +4,8 @@
 //! set's last poll: the application calls after the poll, so at no earlier
 //! moment, and TCP's own clock moves only with its segments.
 
-use fictionet_core::Address;
 use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
+use fictionet_core::{Address, Endpoint};
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_interface_streams::Notice;
 use fictionet_interface_streams::tcp::{
@@ -15,8 +15,7 @@ use fictionet_interface_streams::tcp::{
 use fictionet_layer_tcp::{Tcp, full_limit};
 
 use super::{
-    Endpoint, Full, InvalidHandle, ListenEndpoint, TcpEntry, TcpHandle, TcpMemory, Use, row_u32,
-    tag_of,
+    Full, InvalidHandle, ListenEndpoint, TcpEntry, TcpHandle, TcpMemory, Use, row_u32, tag_of,
 };
 use crate::time::Duration;
 

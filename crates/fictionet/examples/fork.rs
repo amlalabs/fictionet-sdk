@@ -6,11 +6,11 @@
 //! ```
 
 use fictionet::net::phy::{Loopback, Medium};
-use fictionet::net::socket::{Endpoint, LocalPort};
+use fictionet::net::socket::LocalPort;
 use fictionet::net::time::Instant;
 use fictionet::net::wire::HardwareAddress;
 use fictionet::net::{Error, Limits, Net, OwnedNet, Secrets, TcpStream};
-use fictionet::{Address, Cidr};
+use fictionet::{Address, Cidr, Endpoint};
 
 /// Polls `net` for 100 ms from `start`, and gives what `reader` then reads.
 fn run(

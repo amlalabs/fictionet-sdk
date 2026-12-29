@@ -45,7 +45,7 @@ mod sizes;
 mod table;
 mod timers;
 
-pub use addresses::{Address, Cidr, PrefixTooLong};
+pub use addresses::{Address, Cidr, Endpoint, PrefixTooLong};
 pub use clock::micros_to_ms;
 pub use deque::Deque;
 pub use entropy::{

@@ -21,7 +21,7 @@ mod upper;
 
 use core::fmt;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Endpoint};
 use fictionet_layer_tcp::Tcp;
 use fictionet_layer_udp::{Addresses as UdpAddresses, Udp};
 
@@ -50,43 +50,6 @@ pub trait UdpMemory: fictionet_layer_udp::Memory {
 
     /// Gives `held` the interface's addresses `addresses`.
     fn set_addresses(held: &mut Self::Addresses, addresses: UdpAddresses);
-}
-
-/// An address and a port: the other side of a connection or a datagram.
-///
-/// Most calls also take the pair `(address, port)`, so you rarely write it. `{}` prints
-/// `10.0.0.1:80` or `[fd00::1]:80`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Endpoint {
-    /// The address.
-    pub address: Address,
-    /// The port.
-    pub port: u16,
-}
-
-impl Endpoint {
-    /// The address and the port together.
-    #[inline]
-    #[must_use]
-    pub const fn new(address: Address, port: u16) -> Self {
-        Self { address, port }
-    }
-}
-
-impl<T: Into<Address>> From<(T, u16)> for Endpoint {
-    #[inline]
-    fn from((address, port): (T, u16)) -> Self {
-        Self::new(address.into(), port)
-    }
-}
-
-impl fmt::Display for Endpoint {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.address {
-            Address::V4(_) => write!(f, "{}:{}", self.address, self.port),
-            Address::V6(_) => write!(f, "[{}]:{}", self.address, self.port),
-        }
-    }
 }
 
 /// Where a listener listens: a port, and an address if it is for that one only.

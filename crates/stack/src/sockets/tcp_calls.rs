@@ -13,10 +13,10 @@ use super::tcp::{
 };
 use crate::Stack;
 use crate::iface::{Context, InterfaceOf};
-use fictionet_core::Address;
+use fictionet_core::{Address, Endpoint};
 use fictionet_layer_link::nd::MIN_LINK_MTU;
 
-use super::{Endpoint, InvalidHandle, ListenEndpoint, TcpHandle, TcpMemory, TcpSockets};
+use super::{InvalidHandle, ListenEndpoint, TcpHandle, TcpMemory, TcpSockets};
 
 /// Copies as much of `src` as fits into the front of `dst`.
 fn copy_prefix(dst: &mut [u8], src: &[u8]) -> usize {

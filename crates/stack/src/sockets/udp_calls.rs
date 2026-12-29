@@ -1,8 +1,8 @@
 //! The calls a UDP socket's user makes: bind and close it, and send and
 //! receive whole datagrams, in place or by copy.
 
-use fictionet_core::Address;
 use fictionet_core::layer::Rows;
+use fictionet_core::{Address, Endpoint};
 use fictionet_interface_datagrams::DfMode;
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRefusal, BindRequest};
 use fictionet_layer_udp::{Bootstrap, Entry, Meta, SourceCheck, bootstrap_send};
@@ -11,7 +11,7 @@ use super::udp::{
     BindError, Pending, UdpError, UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError,
     UdpStatus, UdpTo, payload_max,
 };
-use super::{Endpoint, InvalidHandle, ListenEndpoint, UdpHandle, UdpMemory, UdpSockets};
+use super::{InvalidHandle, ListenEndpoint, UdpHandle, UdpMemory, UdpSockets};
 use crate::Stack;
 use crate::iface::InterfaceOf;
 

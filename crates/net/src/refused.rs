@@ -6,8 +6,8 @@
 //! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
-//! # use fictionet_core::Address;
-//! # use fictionet_net::socket::{Endpoint, LocalPort};
+//! # use fictionet_core::{Address, Endpoint};
+//! # use fictionet_net::socket::LocalPort;
 //! # use fictionet_net::wire::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = Secrets {
@@ -105,8 +105,8 @@
 //! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
-//! # use fictionet_core::Address;
-//! # use fictionet_net::socket::{Endpoint, LocalPort};
+//! # use fictionet_core::{Address, Endpoint};
+//! # use fictionet_net::socket::LocalPort;
 //! # use fictionet_net::wire::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = Secrets {
@@ -151,8 +151,8 @@
 //! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
-//! # use fictionet_core::Address;
-//! # use fictionet_net::socket::{Endpoint, LocalPort};
+//! # use fictionet_core::{Address, Endpoint};
+//! # use fictionet_net::socket::LocalPort;
 //! # use fictionet_net::wire::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = Secrets {

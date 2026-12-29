@@ -6,6 +6,8 @@
 //! Lookups are visited by list position `at`; their rows live in slot
 //! `self.lookups.slot(at)`.
 
+use fictionet_core::Endpoint;
+
 use crate::message::{Message, Octets};
 use crate::slots::Slots;
 use crate::table::Test;
@@ -279,14 +281,14 @@ pub enum Taken {
 /// count when it is none of them.
 pub(crate) fn server_at<const S: usize, const A: usize>(
     p: &Pending<S, A>,
-    remote: &crate::Endpoint,
+    remote: &Endpoint,
 ) -> usize {
     let count = crate::lookup::server_count(&p.request);
     let mut found = count;
     let mut server = 0;
     while server < count {
         if (server < S) & (found == count) {
-            if p.request.servers[server].same(remote) {
+            if p.request.servers[server] == *remote {
                 found = server;
             }
         }
@@ -301,7 +303,7 @@ pub(crate) fn connection_remote<const C: usize>(
     connections: &[crate::Connection; C],
     count: usize,
     key: u64,
-) -> Option<crate::Endpoint> {
+) -> Option<Endpoint> {
     let mut found = None;
     let mut at = 0;
     while at < count {

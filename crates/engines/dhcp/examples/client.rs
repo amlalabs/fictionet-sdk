@@ -12,12 +12,11 @@ use std::collections::VecDeque;
 use std::error::Error;
 use std::rc::Rc;
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_engine_dhcp as dhcp;
 use fictionet_engine_dhcp::server;
 use fictionet_net::error::{BuildError, UdpRecvError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{AcquiringOwnedNet, BootstrapSocket, Limits, Net, Secrets, UdpSocket};

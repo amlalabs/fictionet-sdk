@@ -1,11 +1,11 @@
 //! The header's structs to the Rust API's types and back.
 
-use fictionet_core::{Address, Cidr as RustCidr};
+use fictionet_core::{Address, Cidr as RustCidr, Endpoint as RustEndpoint};
 use fictionet_net::socket::tcp::{
     Algorithm, State, TcpOptions as RustTcpOptions, TcpStatus as RustTcpStatus,
 };
 use fictionet_net::socket::udp::UdpStatus as RustUdpStatus;
-use fictionet_net::socket::{Endpoint as RustEndpoint, ListenEndpoint, LocalEndpoint, LocalPort};
+use fictionet_net::socket::{ListenEndpoint, LocalEndpoint, LocalPort};
 use fictionet_net::time::Duration;
 
 use crate::error::Code;

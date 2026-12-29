@@ -8,10 +8,10 @@
 //! cargo run -p fictionet-net --example tcp_echo
 //! ```
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::error::{RecvError, SendError};
 use fictionet_net::phy::{Loopback, Medium};
-use fictionet_net::socket::{Endpoint, LocalPort};
+use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, OwnedNet, Secrets, TcpStream};

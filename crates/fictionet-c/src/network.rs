@@ -4,11 +4,11 @@
 //! reaches either through [`Network`], so a program links the code of the
 //! ones it makes and no other.
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::memory::{TcpMemory, UdpMemory};
 use fictionet_net::socket::tcp::{TcpOptions, TcpStatus};
 use fictionet_net::socket::udp::UdpStatus;
-use fictionet_net::socket::{Endpoint, ListenEndpoint, LocalEndpoint};
+use fictionet_net::socket::{ListenEndpoint, LocalEndpoint};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{
     BootstrapSocket, BoundUdp, Net, PollResult, Route, RouteList, SocketError, TcpListener,

@@ -1,7 +1,9 @@
 //! `wake`: when the driver must next step the engine with no new input.
 
+use fictionet_core::Endpoint;
+
 use crate::table::{self, OnTcp, Test};
-use crate::{Connection, Dns, Endpoint, Open, Pending, lookup};
+use crate::{Connection, Dns, Open, Pending, lookup};
 
 /// The earlier of a wake so far and a time.
 fn earlier(best: Option<u64>, time: u64) -> Option<u64> {
@@ -53,7 +55,7 @@ fn next_to<const S: usize, const A: usize>(
     while server < count {
         if server < S {
             if lookup::is_next(pending, server, retry, all_in) {
-                if pending.request.servers[server].same(remote) {
+                if pending.request.servers[server] == *remote {
                     return true;
                 }
             }

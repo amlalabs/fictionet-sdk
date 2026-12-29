@@ -4,8 +4,8 @@
 
 use core::fmt;
 
-use fictionet_core::Address;
-pub use fictionet_stack::sockets::{Endpoint, ListenEndpoint};
+use fictionet_core::{Address, Endpoint};
+pub use fictionet_stack::sockets::ListenEndpoint;
 
 /// The port on this side of a connection or a UDP socket.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

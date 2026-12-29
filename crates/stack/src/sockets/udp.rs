@@ -1,15 +1,14 @@
 //! The UDP table: the UDP layer, one entry per row, and the calls a UDP
 //! socket's user makes on its row's two queues.
 
-use fictionet_core::Address;
 use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
+use fictionet_core::{Address, Endpoint};
 use fictionet_interface_datagrams::{DfMode, IcmpMessage, SendRefusal, SendResult, length};
 use fictionet_interface_datagrams_with_ports::{FromUdp, SendRefusal as UdpRefusal};
 use fictionet_layer_udp::{Bootstrap, BootstrapRefusal, Udp};
 
 use super::{
-    Endpoint, Full, InvalidHandle, ListenEndpoint, UdpEntry, UdpHandle, UdpMemory, Use, row_u32,
-    tag_of,
+    Full, InvalidHandle, ListenEndpoint, UdpEntry, UdpHandle, UdpMemory, Use, row_u32, tag_of,
 };
 
 /// The addresses of a datagram: its remote end and, when given, the local

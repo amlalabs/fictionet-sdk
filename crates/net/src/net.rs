@@ -20,10 +20,10 @@ mod secrets;
 mod view;
 
 use fictionet_block::Borrowed;
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_stack::sockets::{
-    self, Endpoint, ListenEndpoint, Listening, SocketSet, TcpCalls, TcpMemory, TcpSockets,
-    UdpMemory, UdpSockets, UdpTo,
+    self, ListenEndpoint, Listening, SocketSet, TcpCalls, TcpMemory, TcpSockets, UdpMemory,
+    UdpSockets, UdpTo,
 };
 
 pub use builder::Builder;

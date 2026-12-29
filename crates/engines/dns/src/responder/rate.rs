@@ -20,7 +20,7 @@
 //! account takes a free one, or else the account used least recently, as
 //! BIND recycles its oldest entry when its table is full.
 
-use crate::Endpoint;
+use fictionet_core::{Address, Endpoint};
 
 /// BIND's `responses-per-second` default: 0, no limit.
 pub const RESPONSES_PER_SECOND_DEFAULT: u32 = 0;
@@ -84,8 +84,7 @@ pub struct Account {
     pub used: bool,
     /// The prefix: the source address with the bits past the prefix
     /// cleared.
-    pub prefix: [u8; 16],
-    pub wide: bool,
+    pub prefix: Address,
     /// The credits held: from minus `window_s` times the rate to the rate.
     pub balance: i64,
     /// The second of the last reply counted.
@@ -99,8 +98,7 @@ impl Account {
     /// A row holding no account.
     pub const EMPTY: Self = Self {
         used: false,
-        prefix: [0; 16],
-        wide: false,
+        prefix: Address::V4([0; 4]),
         balance: 0,
         second: 0,
         slipped: 0,
@@ -174,7 +172,7 @@ impl<T: AsRef<[Account]> + AsMut<[Account]>> RateLimit<T> {
         }
         let prefix = self.prefix_of(client);
         let now_s = now_ms / 1000;
-        let row = self.row_for(&prefix, client.wide, now_s);
+        let row = self.row_for(prefix, now_s);
         let rows = self.accounts.as_mut();
         if row >= rows.len() {
             return Verdict::Send;
@@ -188,31 +186,16 @@ impl<T: AsRef<[Account]> + AsMut<[Account]>> RateLimit<T> {
     }
 
     /// `client`'s address with the bits past its family's prefix cleared.
-    fn prefix_of(&self, client: &Endpoint) -> [u8; 16] {
-        let bits = if client.wide {
-            self.config.ipv6_prefix_bits as usize
-        } else {
-            self.config.ipv4_prefix_bits as usize
-        };
-        let mut out = [0u8; 16];
-        let mut at = 0;
-        while at < 16 {
-            let first = at * 8;
-            if first + 8 <= bits {
-                out[at] = client.addr[at];
-            } else if first < bits {
-                let kept = bits - first;
-                let mask = (0xff00_u16 >> kept) as u8;
-                out[at] = client.addr[at] & mask;
-            }
-            at += 1;
+    fn prefix_of(&self, client: &Endpoint) -> Address {
+        match client.address {
+            Address::V4(octets) => Address::V4(cut(octets, self.config.ipv4_prefix_bits)),
+            Address::V6(octets) => Address::V6(cut(octets, self.config.ipv6_prefix_bits)),
         }
-        out
     }
 
     /// The row of `prefix`'s account: its own, else a free row, else the
     /// row used least recently, made a new account at `now_s`.
-    fn row_for(&mut self, prefix: &[u8; 16], wide: bool, now_s: u64) -> usize {
+    fn row_for(&mut self, prefix: Address, now_s: u64) -> usize {
         let rate = self.config.responses_per_second;
         let rows = self.accounts.as_mut();
         let mut free = rows.len();
@@ -222,7 +205,7 @@ impl<T: AsRef<[Account]> + AsMut<[Account]>> RateLimit<T> {
         while at < rows.len() {
             let row = rows[at];
             if row.used {
-                if (row.wide == wide) & same_prefix(&row.prefix, prefix) {
+                if row.prefix == prefix {
                     return at;
                 }
                 if (oldest == rows.len()) | (row.second < oldest_second) {
@@ -238,8 +221,7 @@ impl<T: AsRef<[Account]> + AsMut<[Account]>> RateLimit<T> {
         if row < rows.len() {
             rows[row] = Account {
                 used: true,
-                prefix: *prefix,
-                wide,
+                prefix,
                 balance: signed(rate),
                 second: now_s,
                 slipped: 0,
@@ -258,16 +240,22 @@ const fn signed(value: u32) -> i64 {
     value as i64
 }
 
-/// Whether two prefixes are the same octets.
-fn same_prefix(a: &[u8; 16], b: &[u8; 16]) -> bool {
+/// `octets` with the bits after the first `bits` cleared.
+fn cut<const N: usize>(octets: [u8; N], bits: u8) -> [u8; N] {
+    let bits = bits as usize;
+    let mut out = [0; N];
     let mut at = 0;
-    while at < 16 {
-        if a[at] != b[at] {
-            return false;
+    while at < N {
+        let first = at * 8;
+        if first + 8 <= bits {
+            out[at] = octets[at];
+        } else if first < bits {
+            let mask = (0xff00_u16 >> (bits - first)) as u8;
+            out[at] = octets[at] & mask;
         }
         at += 1;
     }
-    true
+    out
 }
 
 /// The credits `account` earned since its last reply: the rate per

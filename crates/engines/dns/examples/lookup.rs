@@ -13,7 +13,7 @@ use std::error::Error;
 
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::parse::{Fed, Parse};
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_engine_dns::query::query_wire;
 use fictionet_engine_dns::responder::{
     Arenas, Ask, BlockedRow, Config as ServerConfig, Data, Limits, Memory, Outcome, RecordRow,
@@ -21,7 +21,7 @@ use fictionet_engine_dns::responder::{
 };
 use fictionet_engine_dns::{Name, Question};
 use fictionet_net::phy::{Loopback, Medium};
-use fictionet_net::socket::{Endpoint, LocalPort};
+use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Net, Secrets};

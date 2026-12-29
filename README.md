@@ -20,8 +20,8 @@ one network, joined by a loopback device:
 ```rust
 use fictionet::net::phy::{Loopback, Medium};
 use fictionet::net::time::Instant;
-use fictionet::{Address, Cidr};
-use fictionet::net::socket::{Endpoint, LocalPort};
+use fictionet::{Address, Cidr, Endpoint};
+use fictionet::net::socket::LocalPort;
 use fictionet::net::wire::HardwareAddress;
 use fictionet::net::{Error, Limits, Net, Secrets};
 

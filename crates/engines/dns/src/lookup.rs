@@ -1,9 +1,11 @@
 //! One outstanding lookup (`Pending`): admission, server choice, the record
 //! of a send, and its share of a lost connection.
 
+use fictionet_core::Endpoint;
+
 use crate::slots::Slots;
 use crate::table::{self, HandleIs, OnTcp, SameEndpoint};
-use crate::{Address, Attempt, EdnsMode, Endpoint, Lookup, Name, Pending, Question, Sent};
+use crate::{Attempt, EdnsMode, Lookup, NO_ENDPOINT, Name, Pending, Question, Sent};
 
 /// A row no lookup holds.
 pub fn empty<const S: usize, const A: usize>() -> Pending<S, A> {
@@ -15,9 +17,9 @@ pub fn empty<const S: usize, const A: usize>() -> Pending<S, A> {
                 qtype: 0,
                 qclass: 0,
             },
-            servers: [Endpoint::ZERO; S],
+            servers: [NO_ENDPOINT; S],
             server_count: 0,
-            sources: [Address::ZERO; S],
+            sources: [NO_ENDPOINT.address; S],
             deadline: 0,
             tcp_first: false,
             edns: EdnsMode::Off,
@@ -69,13 +71,19 @@ pub fn valid<const S: usize>(request: &Lookup<S>) -> bool {
     servers_valid(&request.servers, count)
 }
 
+/// `Endpoint.Valid`: a port other than zero. An address has four octets or
+/// sixteen by its type.
+const fn server_valid(server: &Endpoint) -> bool {
+    server.port > 0
+}
+
 /// The first `count` servers are valid and distinct.
 fn servers_valid<const S: usize>(servers: &[Endpoint; S], count: usize) -> bool {
     let mut at = 0;
     while at < count {
         if at < S {
             let server = servers[at];
-            if !server.valid() {
+            if !server_valid(&server) {
                 return false;
             }
             if table::any(servers, at, &SameEndpoint(server)) {

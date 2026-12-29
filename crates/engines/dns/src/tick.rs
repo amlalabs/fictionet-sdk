@@ -5,10 +5,11 @@
 //! Lookups are visited by list position `at`; their rows live in slot
 //! `self.lookups.slot(at)`.
 
+use fictionet_core::{Address, Endpoint};
+
 use crate::table::{self, ClientTo, Expired, KeyIs, OpeningTo, PortTaken, QueryOf};
 use crate::{
-    Address, Attempt, Config, Dns, Draw, Endpoint, Failure, Lookup, Open, Pending, Question,
-    Queued, Route, lookup,
+    Attempt, Config, Dns, Draw, Failure, Lookup, Open, Pending, Question, Queued, Route, lookup,
 };
 
 impl<
@@ -219,8 +220,7 @@ impl<
                 if fits(&from, &remote, &wanted) {
                     let route = Route::Udp {
                         local: Endpoint {
-                            addr: from.addr,
-                            wide: from.wide,
+                            address: from.address,
                             port,
                         },
                         remote,
@@ -487,13 +487,18 @@ impl<
 /// Whether source `from` may send to `remote`: of its family, and the
 /// address `wanted` when one is named.
 fn fits(from: &Endpoint, remote: &Endpoint, wanted: &Address) -> bool {
-    if from.wide != remote.wide {
+    if from.address.is_v4() != remote.address.is_v4() {
         return false;
     }
-    if wanted.unspecified() {
-        return true;
+    unspecified(wanted) | (*wanted == from.address)
+}
+
+/// Whether `address` is the unspecified address of its family.
+fn unspecified(address: &Address) -> bool {
+    match address {
+        Address::V4(octets) => *octets == [0; 4],
+        Address::V6(octets) => *octets == [0; 16],
     }
-    wanted.is_of(from)
 }
 
 impl<const P: usize, const X: usize> Config<P, X> {
@@ -540,7 +545,7 @@ impl<const P: usize, const X: usize> Config<P, X> {
         let mut source = 0;
         while source < self.source_count {
             if source < P {
-                if self.sources[source].wide == remote.wide {
+                if self.sources[source].address.is_v4() == remote.address.is_v4() {
                     return source;
                 }
             }

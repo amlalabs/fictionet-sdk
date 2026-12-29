@@ -14,6 +14,8 @@
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
+use fictionet_core::Address;
+
 use fictionet_codec::parse::Span;
 use fictionet_codec::{
     emit::Emit,
@@ -287,13 +289,6 @@ impl Dss {
             true
         }
     }
-}
-
-/// Network order address octets, whose family is determined by Length.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Address {
-    V4([u8; 4]),
-    V6([u8; 16]),
 }
 
 /// An advertised address; no HMAC means an echo.
