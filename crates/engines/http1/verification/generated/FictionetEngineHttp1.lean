@@ -10,6 +10,7 @@ public import FictionetEngineHttp1.Groups.connection_Info_IDLE
 public import FictionetEngineHttp1.Groups.connection_Info_is_last
 public import FictionetEngineHttp1.Groups.connection_Owed
 public import FictionetEngineHttp1.Groups.connection_Rules
+public import FictionetEngineHttp1.Groups.connection_ring_slot
 public import FictionetEngineHttp1.Groups.connection_Rules_new
 public import FictionetEngineHttp1.Groups.connection_Rules_impl_pending
 public import FictionetEngineHttp1.Groups.connection_Rules_impl_first

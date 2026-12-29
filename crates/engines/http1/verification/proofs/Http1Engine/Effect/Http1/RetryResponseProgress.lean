@@ -37,16 +37,8 @@ theorem remove {r : connection.Rules PENDING} {info}
     obtain ⟨last, decL⟩ := decrement r.last (isLast info)
     obtain ⟨p, dec, _⟩ := Library.ok_of_spec
       (Usize.sub_spec (x := r.pending) (y := 1#usize) (by scalar_tac))
-    obtain ⟨j, inc, _⟩ := Http1Bridge.usize_add_ok r.start 1#usize (by scalar_tac)
-    have slot : ∃ i, connection.Rules.slot { r with errors := errors, last := last } 1#usize = ok i := by
-      unfold connection.Rules.slot
-      simp only [inc, bind_ok]
-      split
-      · exact ⟨_, rfl⟩
-      · obtain ⟨_, sub, _⟩ := Library.ok_of_spec
-          (Usize.sub_spec (x := j) (y := PENDING) (by scalar_tac))
-        exact ⟨_, sub⟩
-    obtain ⟨_, step⟩ := slot
+    obtain ⟨_, step⟩ := slot_returns { r with errors := errors, last := last } 1#usize
+      (by dsimp only; scalar_tac) (by scalar_tac)
     exact ⟨_, (remove_oldest_iff _ _).mpr (.some info first _ decE _ decL _ step p dec rfl)⟩
 
 theorem drop (s : Engine) : ∃ next, rules.Http1.drop_oldest aR aM cB hH kK cC s = ok next := by

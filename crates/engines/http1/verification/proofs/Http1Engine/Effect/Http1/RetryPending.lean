@@ -27,16 +27,11 @@ private theorem insert {info number} (fit : PendingFits r)
     (run : connection.Rules.insert r info = ok (number, next)) : PendingFits next := by
   cases (insert_iff _ _ _ _).mp run with
   | full _ _ eq | badSlot _ _ _ _ _ eq => subst next; exact fit
-  | withError _ _ slot _ _ _ _ inc _ _ _ _ _ _ eq
-  | noError _ _ slot _ _ _ _ inc _ _ _ _ eq =>
+  | withError room _ _ _ _ _ _ inc _ _ _ _ _ _ eq
+  | noError room _ _ _ _ _ _ inc _ _ _ _ eq =>
     subst next
-    have step := uadd_ok inc
-    cases (slot_iff _ _ _).mp slot with
-    | inRange x add _ _ | wrap x add _ _ =>
-      have sum := uadd_ok add
-      simp only [PendingFits, step]
-      refine ⟨fit.1, ?_⟩
-      scalar_tac
+    simp only [PendingFits, uadd_ok inc]
+    exact ⟨fit.1, by scalar_tac⟩
 
 theorem remove (fit : PendingFits r)
     (run : connection.Rules.remove_oldest r = ok next) : PendingFits next := by
@@ -44,10 +39,7 @@ theorem remove (fit : PendingFits r)
   · exact fit
   unfold PendingFits at *
   rw [removed.start, removed.pending]
-  refine ⟨Nat.mod_lt _ (by omega), ?_⟩
-  have := removed.pend
-  have := Nat.mod_le (r.start.val + 1) P.val
-  omega
+  exact ⟨Nat.mod_lt _ (by omega), by omega⟩
 
 theorem receive {info number} (fit : PendingFits r)
     (run : connection.Rules.receive_request r info = ok (number, next)) : PendingFits next := by

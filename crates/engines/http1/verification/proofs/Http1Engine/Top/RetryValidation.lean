@@ -18,45 +18,27 @@ local notation "Engine" => Http1 B H K C HEAD LINES PENDING USER WIRE
 
 variable {s : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
-/-- Only an encoding that produces bytes needs a slot. The public
-invariant allows just one sum outside the machine range. -/
-def RequestChecks (s : Engine) (h : H) (line : rules.RequestLine) (room : B)
-    (kind : fictionet_proto_http1.http1.head.BodyKind) (wait : Bool) (ctx : RequestContext) : Prop :=
-  RequestValidation aM hH kK s h line room kind wait ctx ∧
-  (Usize.max < 2 * (PENDING.val - 1) →
-    s.rules.start.val + s.rules.pending.val = Usize.max + 1 →
-    ∀ payload next, rules.Http1.encode_request aR aM cB hH kK cC s h line room kind wait ctx =
-      ok (payload, next) → payload = none)
-
 theorem request_encoding_iff_checks {now} {timed : Engine} {h line room kind wait ctx}
     (reached : RetryReached aR aM cB hH kK cC s)
     (time : rules.Http1.time aR aM cB hH kK cC s now = ok timed)
-    (allowed : connection.Rules.request_allowed timed.rules = ok true)
     (refs : ∀ b, ∃ bytes, aR.as_ref b = ok bytes)
     (writable : ∃ view, aM.as_mut room = ok view) (heads : HeadCalls hH) :
     RequestEncodingReturns aR aM cB hH kK cC timed h line room kind wait ctx ↔
-      RequestChecks aR aM cB hH kK cC timed h line room kind wait ctx := by
-  obtain ⟨width, safe⟩ := pending_bound_of_reached aR aM cB hH kK cC reached time allowed
+      RequestValidation aM hH kK timed h line room kind wait ctx := by
+  have slot := pending_slot_of_reached aR aM cB hH kK cC reached time
   have validation := encode_request_iff_validation aR aM cB hH kK cC (s := timed) (h := h)
     (line := line) (kind := kind) (wait := wait) (ctx := ctx) refs writable heads
   constructor
-  · rintro ⟨payload, next, ran, fits⟩
-    refine ⟨validation.mp ⟨_, ran⟩, ?_⟩
-    intro _ off other after encoded
-    cases Result.ok_injective (ran.symm.trans encoded)
-    by_contra some
-    have := fits some
-    omega
-  · rintro ⟨valid, boundary⟩
+  · rintro ⟨_, _, ran, _⟩
+    exact validation.mp ⟨_, ran⟩
+  · intro valid
     obtain ⟨⟨payload, next⟩, ran⟩ := validation.mpr valid
-    refine ⟨_, _, ran, fun some => ?_⟩
-    by_contra bad
-    exact some (boundary (by omega) (by omega) payload next ran)
+    exact ⟨_, _, ran, fun _ => slot⟩
 
 /-- Checks on actual encoder outputs and on the exchange being answered. -/
 def RequiredChecks (s : Engine) : Command B H → Prop
   | .Request h ctx method target version room kind wait =>
-    RequestChecks aR aM cB hH kK cC s h
+    RequestValidation aM hH kK s h
       (rules.RequestLine.mk (method := method) (target := target) (version := version))
       room kind wait ctx
   | .Response h ctx version status reason room kind drain =>
@@ -81,8 +63,7 @@ theorem result_iff_required {now cmd returned needed next old replace buffer} {t
   | Request h ctx method target version room kind wait =>
     have same := (Prod.mk.inj (Option.some.inj eq)).2
     subst replace
-    change RetryRequestReady hH timed h kind wait at active
-    exact request_encoding_iff_checks aR aM cB hH kK cC reached time active.allowed refs writable heads
+    exact request_encoding_iff_checks aR aM cB hH kK cC reached time refs writable heads
   | Response h ctx version status reason room kind drain =>
     have same := (Prod.mk.inj (Option.some.inj eq)).2
     subst replace

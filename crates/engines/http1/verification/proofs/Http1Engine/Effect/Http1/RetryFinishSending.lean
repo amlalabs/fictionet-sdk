@@ -187,9 +187,9 @@ theorem finish_closure_returns (held : RetryQueues s) :
     exact ⟨_, (finish_closure_iff aR aM cB hH kK cC _ _).mpr (.close endNow.1 endNow.2 close)⟩
   · exact ⟨_, (finish_closure_iff aR aM cB hH kK cC _ _).mpr (.keep endNow rfl)⟩
 
-/-- The cursor stays in the ring and the last occupied offset can be added before wrapping. -/
+/-- The cursor stays in the ring and at most one full turn is occupied. -/
 def PendingFits (r : connection.Rules PENDING) : Prop :=
-  r.start.val < PENDING.val ∧ r.start.val + r.pending.val ≤ Usize.max + 1
+  r.start.val < PENDING.val ∧ r.pending.val ≤ PENDING.val
 
 private theorem request_sent_returns {r : connection.Rules PENDING} (fit : PendingFits r) (n : U64) :
     ∃ next, connection.Rules.request_sent r n = ok next := by
@@ -200,17 +200,11 @@ private theorem request_sent_returns {r : connection.Rules PENDING} (fit : Pendi
     have small : offset.val < r.pending.val := by
       have lower := (UScalar.le_equiv _ _).not.mp missed
       simpa using lower
-    have bound : r.start.val + (UScalar.cast .Usize offset).val ≤ Usize.max := by
+    have bound : (UScalar.cast .Usize offset).val ≤ PENDING.val := by
       rw [UScalar.cast_val_eq]
-      unfold PendingFits at fit
-      have := Nat.mod_le offset.val (2 ^ UScalarTy.Usize.numBits)
-      omega
-    obtain ⟨pos, add, _⟩ := Http1Bridge.usize_add_ok _ _ bound
-    by_cases inside : pos < PENDING
-    · exact ⟨_, (row_iff _ _ _).mpr (.found missed ((slot_iff _ _ _).mpr (.inRange _ add inside rfl)))⟩
-    obtain ⟨_, sub, _⟩ := TableProofs.ok_of_spec
-      (Usize.sub_spec (x := pos) (y := PENDING) (by scalar_tac))
-    exact ⟨_, (row_iff _ _ _).mpr (.found missed ((slot_iff _ _ _).mpr (.wrap _ add inside sub)))⟩
+      exact (Nat.mod_le _ _).trans (small.le.trans fit.2)
+    obtain ⟨_, slot⟩ := slot_returns r (UScalar.cast .Usize offset) fit.1 bound
+    exact ⟨_, (row_iff _ _ _).mpr (.found missed slot)⟩
   obtain ⟨j, read⟩ := row
   by_cases inside : j < PENDING
   · have len : j.val < r.rows.val.length := by

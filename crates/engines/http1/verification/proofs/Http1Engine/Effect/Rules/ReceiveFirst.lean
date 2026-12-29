@@ -16,10 +16,6 @@ theorem receive_first (r : connection.Rules 1#usize) (info : connection.Info)
       next.pending = 1#usize := by
   have initial := rules_new_post created
   have room : ¬ r.pending ≥ 1#usize := by rw [initial.pending]; decide
-  have slot : connection.Rules.slot r r.pending = ok 0#usize :=
-    (slot_iff r r.pending 0#usize).mpr
-      (.inRange 0#usize (by rw [initial.start, initial.pending]; exact usize_zero_add _)
-        (by decide) rfl)
   have inside : 0 < r.rows.val.length := by simp
   let old := r.rows.val[0]'inside
   have read : r.rows.val[(0#usize).val]? = some old := List.getElem?_eq_getElem inside
@@ -37,7 +33,7 @@ theorem receive_first (r : connection.Rules 1#usize) (info : connection.Info)
     last := repeats }
   have insertion : connection.Rules.insert r info = ok (some 0#u64, inserted) :=
     (insert_iff r info _ inserted).mpr
-      (.noError room 0#usize slot (by decide) old read 1#usize
+      (.noError room 0#usize (first_slot created (by decide)) (by decide) old read 1#usize
         (by rw [initial.pending]; exact usize_zero_add _) repeats updateRepeats
         (by rw [clean]; rfl) (by rw [initial.next_number]) rfl)
   cases closes : info.close with

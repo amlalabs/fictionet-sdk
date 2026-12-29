@@ -1,5 +1,5 @@
 module
-public import FictionetEngineHttp1
+public import Http1Engine.Effect.Rules.Slot
 import all FictionetEngineHttp1.Groups.connection_Rules_new
 @[expose] public section
 
@@ -53,5 +53,17 @@ theorem rules_new_post {failed_pipeline : Bool} {r : connection.Rules P}
     (h : connection.Rules.new P failed_pipeline = ok r) :
     RulesNewPost P failed_pipeline r :=
   (rules_new_iff P failed_pipeline r).mp h
+
+/-- The next insertion in a fresh, nonempty ring uses row zero. -/
+theorem first_slot {r : connection.Rules P} {failed : Bool}
+    (created : connection.Rules.new P failed = ok r) (pos : 0 < P.val) :
+    connection.Rules.slot r r.pending = ok 0#usize := by
+  have initial := rules_new_post created
+  obtain ⟨a, run⟩ := slot_returns r r.pending (by rw [initial.start]; exact pos)
+    (by rw [initial.pending]; exact Nat.zero_le _)
+  have eq : a = 0#usize := UScalar.eq_of_val_eq (by
+    rw [slot_math run, initial.start, initial.pending]
+    simp [pos])
+  exact eq ▸ run
 
 end Http1EngineRules

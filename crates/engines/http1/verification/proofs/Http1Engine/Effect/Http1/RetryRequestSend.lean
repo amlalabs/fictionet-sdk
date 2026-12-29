@@ -4,7 +4,7 @@ import Http1Engine.Effect.Rules.EmptyBody
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
 open Http1EngineRuns Http1EngineRules
-open Http1EngineLengthBody (bind_eq_ok uadd_ok)
+open Http1EngineLengthBody (bind_eq_ok)
 
 set_option autoImplicit false
 
@@ -19,13 +19,12 @@ local notation "Engine" => Http1 B H K C HEAD LINES PENDING USER WIRE
 
 variable {s : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
-/-- Insertion indexes one slot past all pending requests. Reading an
-existing request only needs the smaller bound in `PendingFits`. -/
-theorem send_request_iff_fits {r : connection.Rules PENDING}
+/-- Insertion uses the slot just past the pending requests. -/
+theorem send_request_iff_slot {r : connection.Rules PENDING}
     (allowed : connection.Rules.request_allowed r = ok true)
     (info : connection.Info) (clean : info.error = none) :
     (∃ number next, connection.Rules.send_request r info = ok (number, next)) ↔
-      r.start.val + r.pending.val ≤ Usize.max := by
+      ∃ i, connection.Rules.slot r r.pending = ok i := by
   obtain ⟨_, _, last, capacity⟩ := request_allowed_true allowed
   have room : ¬ r.pending ≥ PENDING := by scalar_tac
   constructor
@@ -34,21 +33,8 @@ theorem send_request_iff_fits {r : connection.Rules PENDING}
     obtain ⟨_, ran, _⟩ := bind_eq_ok.mp sent
     simp only [connection.Rules.insert, room, ↓reduceIte] at ran
     obtain ⟨_, slot, _⟩ := bind_eq_ok.mp ran
-    unfold connection.Rules.slot at slot
-    obtain ⟨_, add, _⟩ := bind_eq_ok.mp slot
-    have := uadd_ok add
-    scalar_tac
-  · intro fits
-    obtain ⟨sum, add, eq⟩ := Http1Bridge.usize_add_ok r.start r.pending fits
-    have index : ∃ i, connection.Rules.slot r r.pending = ok i := by
-      unfold connection.Rules.slot
-      rw [add, bind_ok]
-      split
-      · exact ⟨_, rfl⟩
-      · obtain ⟨_, sub, _⟩ := Library.ok_of_spec
-          (Usize.sub_spec (x := sum) (y := PENDING) (by scalar_tac))
-        exact ⟨_, sub⟩
-    obtain ⟨i, index⟩ := index
+    exact ⟨_, slot⟩
+  · rintro ⟨i, index⟩
     by_cases outside : i ≥ PENDING
     · have ran := (insert_iff _ _ _ _).mpr
         (InsertRun.badSlot (r := r) (info := info) room i index outside rfl rfl)
@@ -102,12 +88,11 @@ private theorem start_returns (s : Engine) (number : U64) (kind : fictionet_prot
       simp only [rules.Http1.start_request_body, rules.later, Bool.false_eq_true,
         ↓reduceIte, bind_ok, uncurry_apply_pair] <;> exact ⟨_, rfl, held⟩
 
-/-- An encoder refusal returns immediately. A produced request also
-needs the addition used to index its pending slot to fit. -/
+/-- An encoder refusal returns immediately. A produced request uses a pending slot. -/
 def RequestEncodingReturns (s : Engine) (h : H) (line : rules.RequestLine) (room : B)
     (kind : fictionet_proto_http1.http1.head.BodyKind) (wait : Bool) (ctx : RequestContext) : Prop :=
   ∃ payload next, rules.Http1.encode_request aR aM cB hH kK cC s h line room kind wait ctx =
-    ok (payload, next) ∧ (payload ≠ none → s.rules.start.val + s.rules.pending.val ≤ Usize.max)
+    ok (payload, next) ∧ (payload ≠ none → ∃ i, connection.Rules.slot s.rules s.rules.pending = ok i)
 
 theorem request_iff_encoded {h line room kind wait ctx facts} (held : RetryQueues s)
     (client : s.server = false) (ready : s.write = .Ready) (read : clientRequestReadOk s.read = true)
@@ -126,7 +111,7 @@ theorem request_iff_encoded {h line room kind wait ctx facts} (held : RetryQueue
         (send : connection.Rules.send_request next.rules info = ok (number, updated)) :
         RequestEncodingReturns aR aM cB hH kK cC s h line room kind wait ctx := by
       rw [(encode_keeps aR aM cB hH kK cC enc).1] at send
-      exact ⟨_, _, enc, fun _ => (send_request_iff_fits allow info clean).mp ⟨_, _, send⟩⟩
+      exact ⟨_, _, enc, fun _ => (send_request_iff_slot allow info clean).mp ⟨_, _, send⟩⟩
     cases (client_request_iff aR aM cB hH kK cC _ _ _ _ _ _ _ _).mp run with
     | notReady bad _ => simp [client, ready] at bad
     | badRead _ _ bad _ => simp [read] at bad
@@ -148,7 +133,7 @@ theorem request_iff_encoded {h line room kind wait ctx facts} (held : RetryQueue
     | sent =>
       rename_i enc _ post send _ _ _ _ _
       exact encoded enc post.error_eq send
-  · rintro ⟨payload, next, enc, bound⟩
+  · rintro ⟨payload, next, enc, slot⟩
     have empty := empty_body_eq kind
     cases payload with
     | none =>
@@ -167,7 +152,7 @@ theorem request_iff_encoded {h line room kind wait ctx facts} (held : RetryQueue
         constructor <;> simp [info, connection.Info.IDLE]
       obtain ⟨rulesEq, keep⟩ := encode_keeps aR aM cB hH kK cC enc
       obtain ⟨number, rules, send⟩ :=
-        (send_request_iff_fits allow info post.error_eq).mpr (bound (by simp))
+        (send_request_iff_slot allow info post.error_eq).mpr (slot (by simp))
       rw [← rulesEq] at send
       cases number with
       | none =>

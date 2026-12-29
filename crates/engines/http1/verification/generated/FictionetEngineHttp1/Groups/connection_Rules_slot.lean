@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp1.Groups.connection_Rules
+public import FictionetEngineHttp1.Groups.connection_ring_slot
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,9 +27,6 @@ def connection.Rules.slot
   :
   Result Std.Usize
   := do
-  let «at» ← self.start + offset
-  if «at» < PENDING
-  then ok «at»
-  else «at» - PENDING
+  connection.ring_slot PENDING self.start offset
 
 end fictionet_engine_http1

@@ -131,6 +131,22 @@ impl<const PENDING: usize> Clone for Rules<PENDING> {
     }
 }
 
+/// The sum fits when the ring uses at most half the address space.
+/// For larger rings, compare the offset with the distance to the end first.
+const fn ring_slot<const CAPACITY: usize>(start: usize, offset: usize) -> usize {
+    if CAPACITY <= usize::MAX / 2 + 1 {
+        let at = start + offset;
+        if at < CAPACITY { at } else { at - CAPACITY }
+    } else {
+        let remaining = CAPACITY - start;
+        if offset < remaining {
+            start + offset
+        } else {
+            offset - remaining
+        }
+    }
+}
+
 impl<const PENDING: usize> Rules<PENDING> {
     /// No request yet. `failed_pipeline`: this connection replaces one whose
     /// pipeline failed.
@@ -177,8 +193,7 @@ impl<const PENDING: usize> Rules<PENDING> {
 
     /// The ring row `offset` places after the oldest.
     const fn slot(&self, offset: usize) -> usize {
-        let at = self.start + offset;
-        if at < PENDING { at } else { at - PENDING }
+        ring_slot::<PENDING>(self.start, offset)
     }
 
     /// The row of pending request `number`, or `PENDING` when it is not
@@ -561,4 +576,15 @@ impl<const PENDING: usize> Rules<PENDING> {
         self.recovery_gate = false;
         self.stop_requests |= closes;
     }
+}
+
+#[test]
+fn a_ring_can_wrap_past_the_largest_index() {
+    const HALF: usize = usize::MAX / 2 + 1;
+    const LARGE: usize = HALF + 1;
+    assert_eq!(ring_slot::<HALF>(HALF - 1, HALF), HALF - 1);
+    assert_eq!(ring_slot::<LARGE>(HALF, 0), HALF);
+    assert_eq!(ring_slot::<LARGE>(HALF, 1), 0);
+    assert_eq!(ring_slot::<LARGE>(HALF, HALF - 1), HALF - 2);
+    assert_eq!(ring_slot::<LARGE>(HALF, HALF), HALF - 1);
 }
