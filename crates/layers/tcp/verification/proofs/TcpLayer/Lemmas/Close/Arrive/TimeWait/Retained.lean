@@ -322,7 +322,7 @@ theorem retained_time_wait_taken
         huna_max hiss_lt hclk_le hnow1_clk hb_eq haddr hnet hbytes hrem_a.symm hloc_a.symm hloc_port hrem_port
         hnet_pair (stayRun hstay.reports) hcnt_f (staySlot hstay) hget_fne hxt hxb hxarr hnsyn hact_stay hrecv_ok
         offerDropped offerOwn challenge hag_ok hrs hq hdone hstay
-        (keepsMarker fun ended => by rw [hstay.state] at ended; cases ended) (hports x hxs)
+        (keepsMarker fun ended => conn.State.noConfusion (hstay.state.symm.trans ended)) (hports x hxs)
         (by rw [hxt]; exact htw_lt) h2g.crossing_settled (hopen c' x now1 hstay) (ingress x hxarr)
     · have hrep_rst : (if c'.reports.pending = true then true else s.reports_owed) = true := by
         rw [hrst.reports]; rfl
