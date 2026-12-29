@@ -1481,7 +1481,7 @@ spec TcpWireSpec TcpProtoSpec.wrongLength.match_1 924399071903100163
 spec TcpWireSpec TcpProtoSpec.instReprNetwork.repr.match_1 12326392417445592968
 
 theorem TcpLayerHost.syn_ignored_rfc
-statement 853479330
+statement 77534149
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec AddressesRoutes AddressesRoutes.thisNetwork4 269072063244187191
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
@@ -1508,6 +1508,7 @@ own TcpLayer.Lemmas.Host.SendOfOwedOk TcpLayerHost.groupDelivery._sparseCasesOn_
 own TcpLayer.Lemmas.Host.SendOfOwedOk TcpLayerHost.groupDelivery.match_1 5564780429860303966
 own TcpLayer.Lemmas.Host.SendOfOwedOk TcpLayerHost.sourceInvalid._sparseCasesOn_1 17622352666105381135
 own TcpLayer.Lemmas.Host.SendOfOwedOk TcpLayerHost.sourceInvalid.match_1 11704426230191797267
+own TcpLayer.Lemmas.Host.SendOfOwedOk TcpLayerHost.transportLocalGroup.match_1 10863771222097001621
 spec TcpWireSpec TcpProtoSpec.Flags.mk 3002964516766917233
 spec TcpWireSpec TcpProtoSpec.Flags.ofNat 4601022994952237856
 spec TcpWireSpec TcpProtoSpec.Flags.syn 10190794488152031331
@@ -1529,7 +1530,6 @@ spec TcpWireSpec TcpProtoSpec.TcpOption.timestamps 7057550271499245898
 spec TcpWireSpec TcpProtoSpec.TcpOption.unknown 3393029884017589129
 spec TcpWireSpec TcpProtoSpec.TcpOption.windowScale 80931561279594232
 spec TcpProtoSpec.Lookup TcpProtoSpec.unspecifiedSource.match_1 4907404553031497824
-own TcpLayer.Lemmas.Host.SendOfOwedOk _private.TcpLayer.Lemmas.Host.SendOfOwedOk.0.TcpLayerHost.transportLocalGroup.match_1 10863771222097001621
 spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.Network.remoteGroup.match_1 12326392417445592968
 spec TcpProtoSpec.Core.Segment TcpProtoSpec.Network.version.match_1 12326392417445592968
 
