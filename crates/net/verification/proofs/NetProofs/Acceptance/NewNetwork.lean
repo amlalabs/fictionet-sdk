@@ -72,7 +72,7 @@ structure SettingsKept (make : Makers.{u}) : Prop where
     tcp := { connections := 0#usize, receive_bytes := 65536#usize, send_bytes := 65536#usize, runs := 62#usize,
              early_runs := 256#usize, resets := 4#usize }
     udp := { sockets := 0#usize, entries := 16#usize, payload_bytes := 65536#usize }
-    neighbours := .ForSockets }
+    neighbors := .ForSockets }
   tcpSockets : ∀ limits count, make.tcpSockets limits count =
     ok { limits with tcp := { limits.tcp with connections := count } }
   tcpReceiveBytes : ∀ limits octets, make.tcpReceiveBytes limits octets =
@@ -90,7 +90,7 @@ structure SettingsKept (make : Makers.{u}) : Prop where
     ok { limits with udp := { limits.udp with entries := count } }
   udpQueueBytes : ∀ limits octets, make.udpQueueBytes limits octets =
     ok { limits with udp := { limits.udp with payload_bytes := octets } }
-  neighbours : ∀ limits count, make.neighbours limits count = ok { limits with neighbours := .Set count }
+  neighbors : ∀ limits count, make.neighbors limits count = ok { limits with neighbors := .Set count }
   /-- No SYN cookies, no limit on a frame, and the global allocator. -/
   builder : ∀ hardware secrets limits,
     make.builder hardware secrets limits = ok ⟨hardware, secrets, limits, none, core.num.Usize.MAX, .mk⟩
@@ -108,7 +108,7 @@ structure SettingsKept (make : Makers.{u}) : Prop where
 /-! ## What is refused, and with what -/
 
 /-- The Ethernet address asked for; none on bare IP. -/
-def etherOf : fictionet_net.wire.HardwareAddress → Option (Std.Array U8 6#usize)
+def etherOf : fictionet_net.address.HardwareAddress → Option (Std.Array U8 6#usize)
   | .Ip => none
   | .Ethernet a => some a
 
@@ -121,7 +121,7 @@ def UsesMtu (R MB : Usize) (caps : device.DeviceCapabilities) (mtu : Nat) : Prop
       | .Ip => caps.max_transmission_unit.val)
 
 /-- The device is one a network can be made on. -/
-def Serves (R MB : Usize) (caps : device.DeviceCapabilities) (hardware : fictionet_net.wire.HardwareAddress) : Prop :=
+def Serves (R MB : Usize) (caps : device.DeviceCapabilities) (hardware : fictionet_net.address.HardwareAddress) : Prop :=
   ∃ mtu most, UsesMtu R MB caps mtu ∧ arena_mtu R MB = ok most ∧
     -- RFC 791 section 3.2: every link carries 68 octets.
     68 ≤ mtu ∧

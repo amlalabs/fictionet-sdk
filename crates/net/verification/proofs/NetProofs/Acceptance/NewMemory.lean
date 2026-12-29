@@ -40,10 +40,10 @@ structure NewMemory {D : Type} {acquire : Bool} {R MB : Usize} {driver : device.
 
 /-! ## The places for neighbours -/
 
-/-- The places for neighbours of each family: as many as `Limits::neighbours` set; and when it set none, one for each
+/-- The places for neighbours of each family: as many as `Limits::neighbors` set; and when it set none, one for each
 socket or for each datagram in one socket's queue, whichever is more, and 64 at least. -/
 def neighboursFor (limits : NetLimits) : Nat :=
-  match limits.neighbours with
+  match limits.neighbors with
   | .Set count => count.val
   | .ForSockets => max 64 (max (limits.tcp.connections.val + limits.udp.sockets.val) limits.udp.entries.val)
 

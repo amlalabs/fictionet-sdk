@@ -60,8 +60,8 @@ structure Makers where
   udpSockets : NetLimits → Usize → Result NetLimits
   udpDatagrams : NetLimits → Usize → Result NetLimits
   udpQueueBytes : NetLimits → Usize → Result NetLimits
-  neighbours : NetLimits → Usize → Result NetLimits
-  builder : fictionet_net.wire.HardwareAddress → NetSecrets → NetLimits →
+  neighbors : NetLimits → Usize → Result NetLimits
+  builder : fictionet_net.address.HardwareAddress → NetSecrets → NetLimits →
     Result (Builder alloc.alloc.Global false 7172#usize standardMessages)
   synCookies : ∀ {A : Type} {acquire R MB}, Builder A acquire R MB → Std.Array U8 32#usize → Result (Builder A acquire R MB)
   receiveLimit : ∀ {A : Type} {acquire R MB}, Builder A acquire R MB → Usize → Result (Builder A acquire R MB)
@@ -90,7 +90,7 @@ def native : Makers.{u} where
   udpSockets := fictionet_net.net.limits.Limits.udp_sockets
   udpDatagrams := fictionet_net.net.limits.Limits.udp_datagrams
   udpQueueBytes := fictionet_net.net.limits.Limits.udp_queue_bytes
-  neighbours := fictionet_net.net.limits.Limits.impl.neighbours
+  neighbors := fictionet_net.net.limits.Limits.impl.neighbors
   builder := fictionet_net.net.NetOwnedTcpBorrowedOwnedUdpBorrowedFalseOwnedLinkBorrowedBlockTcpEntryBorrowedBlockU8BorrowedBlockRunBorrowedBlockConnBlockU8BorrowedBlockRunBorrowedBorrowedBlockOwedBorrowedBlockUdpEntryBorrowedBlockMetaBorrowedBlockU8BorrowedBlockSocketBlockMetaBorrowedBlockU8BorrowedBorrowedAddressesArrayU324ArrayU1284ArrayU324BlockNeighbourBorrowedArrayOwn4BlockNeighbour6BorrowedArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpBorrowed71726080.builder
   synCookies := fictionet_net.net.builder.Builder.syn_cookies
   receiveLimit := fictionet_net.net.builder.Builder.impl.receive_limit

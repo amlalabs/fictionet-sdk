@@ -19,7 +19,7 @@ abbrev IpCidr := fictionet_core.addresses.Cidr
 /-- What a port is made with: the facts of its device, the hardware address, randomness and addresses. -/
 structure PortSet where
   device : fictionet_stack.device.DeviceCapabilities
-  hardware : fictionet_net.wire.HardwareAddress
+  hardware : fictionet_net.address.HardwareAddress
   random : fictionet_router.interface.LinkSecrets
   addrs : List IpCidr
 

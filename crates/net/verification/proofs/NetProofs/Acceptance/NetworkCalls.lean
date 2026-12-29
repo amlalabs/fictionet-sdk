@@ -13,7 +13,7 @@ A clause written as an equation says too that the call returns whenever the stac
 lists say that the read returns, and three say only what a refusal means. What the stack's calls do on the
 wire is `ProgramMeetsRfc`.
 
-`set_ip_addrs` and `learn_neighbour4` are two calls of the stack each, and for them `AddressesMeetTheirUse` and
+`set_ip_addrs` and `learn_neighbor` are two calls of the stack each, and for them `AddressesMeetTheirUse` and
 `NeighbourMeetsItsUse` say what the program sees after the call:
 
 * the program reads the list it gave. From the call on it can bind to and send from each IPv4 address of it, and
@@ -51,7 +51,7 @@ abbrev Refusable (α E : Type) := core.result.Result α E
 abbrev Instant := time.Instant
 abbrev Cidr := addresses.Cidr
 abbrev Route := fictionet_net.iface.types.Route
-abbrev Hardware := fictionet_net.wire.HardwareAddress
+abbrev Hardware := fictionet_net.address.HardwareAddress
 /-- The refusals of a setting. Each is one value: the call that gives it says why. -/
 abbrev AddressRefused := fictionet_net.iface.AddressRefused
 abbrev RouteTableFull := fictionet_net.iface.types.RouteTableFull
@@ -74,8 +74,8 @@ structure NetworkCalls where
   setAnyIp : ∀ p : PublicProfile, NetOf p → Bool → Result (NetOf p)
   setReceiveLimit : ∀ p : PublicProfile, NetOf p → Usize → Result (NetOf p)
   setReassemblyTimeout : ∀ p : PublicProfile, NetOf p → time.Duration → Result (NetOf p)
-  learnNeighbour4 : ∀ p : PublicProfile, NetOf p → fictionet_net.core.net.ip_addr.Ipv4Addr →
-    fictionet_net.wire.EthernetAddress → Result (NetOf p)
+  learnNeighbor : ∀ p : PublicProfile, NetOf p → fictionet_net.core.net.ip_addr.Ipv4Addr →
+    fictionet_net.address.EthernetAddress → Result (NetOf p)
   joinGroup : ∀ (p : PublicProfile) {A : Type}, NamesGroup A → NetOf p → A → Result (Refusable Unit GroupError × NetOf p)
   leaveGroup : ∀ (p : PublicProfile) {A : Type}, NamesGroup A → NetOf p → A → Result (Refusable Unit GroupError × NetOf p)
   hasGroup : ∀ (p : PublicProfile) {A : Type}, NamesGroup A → NetOf p → A → Result Bool
@@ -101,7 +101,7 @@ def nativeNetwork : NetworkCalls where
   setAnyIp p := fictionet_net.net.Net.set_any_ip p.tcp p.udp p.link.mem
   setReceiveLimit p := fictionet_net.net.Net.set_receive_limit p.tcp p.udp p.link.mem
   setReassemblyTimeout p := fictionet_net.net.Net.set_reassembly_timeout p.tcp p.udp p.link.mem
-  learnNeighbour4 p := fictionet_net.net.Net.learn_neighbour4 p.tcp p.udp p.link.mem
+  learnNeighbor p := fictionet_net.net.Net.learn_neighbor p.tcp p.udp p.link.mem
   joinGroup p _ names := fictionet_net.net.Net.join_multicast_group p.tcp p.udp p.link.mem names
   leaveGroup p _ names := fictionet_net.net.Net.leave_multicast_group p.tcp p.udp p.link.mem names
   hasGroup p _ names := fictionet_net.net.Net.has_multicast_group p.tcp p.udp p.link.mem names
@@ -282,7 +282,7 @@ structure AddressesMeetTheirUse (calls : NetworkCalls) : Prop where
   told : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs : Slice Cidr), Reached n →
     calls.setIpAddrs p n cidrs = ok (.Ok (), next) → next.iface.core.stack.link.owed_up_len = 0#usize
 
-/-! ### What the program sees after `learn_neighbour4` -/
+/-! ### What the program sees after `learn_neighbor` -/
 
 section
 
@@ -316,16 +316,16 @@ end
 structure NeighbourMeetsItsUse (calls : NetworkCalls) : Prop where
   /-- A neighbour whose link address was not known: a send to it now goes to `link`. -/
   known : ∀ (p : PublicProfile) (n next : NetOf p) (address : fictionet_net.core.net.ip_addr.Ipv4Addr)
-    (link : fictionet_net.wire.EthernetAddress), Reached n → calls.learnNeighbour4 p n address link = ok next →
+    (link : fictionet_net.address.EthernetAddress), Reached n → calls.learnNeighbor p n address link = ok next →
       n.iface.core.stack.link.medium = .Ethernet → OfStation n (number4 address.octets) → HasPlace n (number4 address.octets) →
       linkOf n (number4 address.octets) = ok none → linkOf next (number4 address.octets) = ok (some link)
   /-- What waited may go, whatever the link did with the pair. -/
   waits : ∀ (p : PublicProfile) (n next : NetOf p) (address : fictionet_net.core.net.ip_addr.Ipv4Addr)
-    (link : fictionet_net.wire.EthernetAddress), calls.learnNeighbour4 p n address link = ok next → NothingWaits next
+    (link : fictionet_net.address.EthernetAddress), calls.learnNeighbor p n address link = ok next → NothingWaits next
   /-- So with a datagram queued on a socket the next poll is due at once. -/
   due : ∀ (p : PublicProfile) (n next : NetOf p) (address : fictionet_net.core.net.ip_addr.Ipv4Addr)
-    (link : fictionet_net.wire.EthernetAddress) (h : sockets.UdpHandle) (status : sockets.udp.UdpStatus) (now : Instant),
-    Reached n → calls.learnNeighbour4 p n address link = ok next →
+    (link : fictionet_net.address.EthernetAddress) (h : sockets.UdpHandle) (status : sockets.udp.UdpStatus) (now : Instant),
+    Reached n → calls.learnNeighbor p n address link = ok next →
       sockets.udp_calls.UdpSockets.status p.udp next.sockets.udp h = ok (.Ok status) → 0 < status.send_queue.val →
       next.iface.core.now.micros.val ≤ now.micros.val →
       ∃ due after, calls.pollAt p next now = ok (some due, after) ∧ due.micros.val ≤ now.micros.val
@@ -333,7 +333,7 @@ structure NeighbourMeetsItsUse (calls : NetworkCalls) : Prop where
   /-- And with a segment that waited: when TCP, told that it may send (`heard`), has a segment to send, the next poll is
   due at once. -/
   segment : ∀ (p : PublicProfile) (n next : NetOf p) (address : fictionet_net.core.net.ip_addr.Ipv4Addr)
-    (link : fictionet_net.wire.EthernetAddress) (now : Instant), Reached n → calls.learnNeighbour4 p n address link = ok next →
+    (link : fictionet_net.address.EthernetAddress) (now : Instant), Reached n → calls.learnNeighbor p n address link = ok next →
       (∃ heard unit left, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
           p.tcp.fictionet_layer_tcpmemoryMemoryInst n.sockets.tcp.host = ok heard ∧
         fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -360,8 +360,8 @@ structure SettingsMeet (calls : NetworkCalls) : Prop where
     calls.setReassemblyTimeout p n timeout = do
       let (_, core) ← iface.settings.InterfaceOf.set_reassembly_timeout p.link.mem n.iface.core timeout
       ok (withInterface n core)
-  learnNeighbour4 : ∀ (p : PublicProfile) (n : NetOf p) (address : fictionet_net.core.net.ip_addr.Ipv4Addr)
-    (link : fictionet_net.wire.EthernetAddress), calls.learnNeighbour4 p n address link = do
+  learnNeighbor : ∀ (p : PublicProfile) (n : NetOf p) (address : fictionet_net.core.net.ip_addr.Ipv4Addr)
+    (link : fictionet_net.address.EthernetAddress), calls.learnNeighbor p n address link = do
       let (core, sockets) ← iface.settings.InterfaceOf.learn_neighbour4 p.link.mem p.tcp p.udp n.iface.core n.sockets (number4 address.octets) link
       ok { withInterface n core with sockets }
   joinGroup : ∀ (p : PublicProfile) {A : Type} (names : NamesGroup A) (n : NetOf p) (group : A),
