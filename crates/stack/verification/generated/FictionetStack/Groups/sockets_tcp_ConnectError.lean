@@ -10,6 +10,7 @@ public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.sockets_Endpoint
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.Stack_source_for
+public import FictionetStack.Groups.Stack_reaches
 public import FictionetStack.Groups.sockets_udp_calls_unspecified
 public import FictionetStack.Groups.sockets_tcp_calls_bad_remote
 public section
@@ -61,29 +62,33 @@ def sockets.tcp_calls.active_ends
         | none =>
           ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
         | some a =>
-          let same ←
-            match a with
-            | fictionet_core.addresses.Address.V4 _ => ok true
-            | fictionet_core.addresses.Address.V6 _ => ok false
           let b1 ← sockets.tcp_calls.bad_remote remote.address
-          if ((¬ same) || (remote.port = 0#u16)) || b1
+          if (remote.port = 0#u16) || b1
           then
             ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
-          else ok (core.result.Result.Ok (a, «local».port = 0#u16))
+          else
+            let b2 ← Stack.reaches stack a remote.address
+            if b2
+            then ok (core.result.Result.Ok (a, «local».port = 0#u16))
+            else
+              ok (core.result.Result.Err
+                sockets.tcp.ConnectError.Unaddressable)
       | some a =>
         let b1 ← sockets.udp_calls.unspecified a
         if b1
         then ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
         else
-          let same ←
-            match a with
-            | fictionet_core.addresses.Address.V4 _ => ok true
-            | fictionet_core.addresses.Address.V6 _ => ok false
           let b2 ← sockets.tcp_calls.bad_remote remote.address
-          if ((¬ same) || (remote.port = 0#u16)) || b2
+          if (remote.port = 0#u16) || b2
           then
             ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
-          else ok (core.result.Result.Ok (a, «local».port = 0#u16))
+          else
+            let b3 ← Stack.reaches stack a remote.address
+            if b3
+            then ok (core.result.Result.Ok (a, «local».port = 0#u16))
+            else
+              ok (core.result.Result.Err
+                sockets.tcp.ConnectError.Unaddressable)
   | fictionet_core.addresses.Address.V6 _ =>
     let i ← iface.context.Context.impl.device_ip_mtu cx
     if i < fictionet_layer_link.nd.MIN_LINK_MTU
@@ -96,28 +101,32 @@ def sockets.tcp_calls.active_ends
         | none =>
           ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
         | some a =>
-          let same ←
-            match a with
-            | fictionet_core.addresses.Address.V4 _ => ok false
-            | fictionet_core.addresses.Address.V6 _ => ok true
           let b ← sockets.tcp_calls.bad_remote remote.address
-          if ((¬ same) || (remote.port = 0#u16)) || b
+          if (remote.port = 0#u16) || b
           then
             ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
-          else ok (core.result.Result.Ok (a, «local».port = 0#u16))
+          else
+            let b1 ← Stack.reaches stack a remote.address
+            if b1
+            then ok (core.result.Result.Ok (a, «local».port = 0#u16))
+            else
+              ok (core.result.Result.Err
+                sockets.tcp.ConnectError.Unaddressable)
       | some a =>
         let b ← sockets.udp_calls.unspecified a
         if b
         then ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
         else
-          let same ←
-            match a with
-            | fictionet_core.addresses.Address.V4 _ => ok false
-            | fictionet_core.addresses.Address.V6 _ => ok true
           let b1 ← sockets.tcp_calls.bad_remote remote.address
-          if ((¬ same) || (remote.port = 0#u16)) || b1
+          if (remote.port = 0#u16) || b1
           then
             ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
-          else ok (core.result.Result.Ok (a, «local».port = 0#u16))
+          else
+            let b2 ← Stack.reaches stack a remote.address
+            if b2
+            then ok (core.result.Result.Ok (a, «local».port = 0#u16))
+            else
+              ok (core.result.Result.Err
+                sockets.tcp.ConnectError.Unaddressable)
 
 end fictionet_stack

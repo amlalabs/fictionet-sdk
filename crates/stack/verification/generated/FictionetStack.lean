@@ -271,6 +271,7 @@ public import FictionetStack.Groups.iface_InterfaceOf_sync_sockets
 public import FictionetStack.Groups.iface_InterfaceOf_tell_ip_addrs
 public import FictionetStack.Groups.iface_InterfaceOf_set_ip_addrs
 public import FictionetStack.Groups.iface_InterfaceOf_set_routes
+public import FictionetStack.Groups.iface_InterfaceOf_apply_routes
 public import FictionetStack.Groups.Stack_set_any_ip
 public import FictionetStack.Groups.iface_InterfaceOf_set_any_ip
 public import FictionetStack.Groups.iface_InterfaceOf_ip_addrs
@@ -298,6 +299,7 @@ public import FictionetStack.Groups.Stack_Insts_CoreCloneClone
 public import FictionetStack.Groups.Lookups_Insts_CoreCloneClone
 public import FictionetStack.Groups.Lookups_Insts_CoreMarkerStructuralPartialEq
 public import FictionetStack.Groups.Lookups_Insts_CoreCmpPartialEqLookups_eq
+public import FictionetStack.Groups.Stack_reaches
 public import FictionetStack.Groups.Stack_holds_source
 public import FictionetStack.Groups.Stack_path_mtu
 public import FictionetStack.Groups.Upper_unblocked_default
