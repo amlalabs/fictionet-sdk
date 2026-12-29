@@ -60,6 +60,11 @@ unsafe impl Allocator for Ledger {
     }
 }
 
+/// How many blocks the network of [`builder`] is made of: three TCP rows of
+/// five, two UDP rows of four, the tables of the rows, the entries and the
+/// resets owed, and the link's two tables of neighbours and its notices.
+const BLOCKS: usize = 3 * 5 + 2 * 4 + 5 + 3;
+
 const fn builder() -> Builder {
     let limits = Limits::new().tcp_sockets(3).udp_sockets(2);
     let secrets = Secrets {
@@ -81,11 +86,9 @@ fn every_block_comes_from_the_allocator_and_goes_back() {
         .allocator(&ledger)
         .build(&mut device, Instant::ZERO)
         .expect("a network");
-    // Three TCP rows of five blocks, two UDP rows of four, and the tables
-    // of the rows, the entries and the resets owed.
-    assert_eq!(ledger.live(), 3 * 5 + 2 * 4 + 5);
+    assert_eq!(ledger.live(), BLOCKS);
     let copy = net.clone();
-    assert_eq!(ledger.live(), 2 * (3 * 5 + 2 * 4 + 5));
+    assert_eq!(ledger.live(), 2 * BLOCKS);
     drop(net);
     drop(copy);
     assert_eq!(ledger.live(), 0);
@@ -93,8 +96,7 @@ fn every_block_comes_from_the_allocator_and_goes_back() {
 
 #[test]
 fn a_refusal_at_any_request_gives_everything_back() {
-    let requests = 3 * 5 + 2 * 4 + 5;
-    for room in 0..requests {
+    for room in 0..BLOCKS {
         let ledger = Ledger::new(room);
         let mut device = Loopback::new(Medium::Ip);
         let refused = builder()
@@ -103,7 +105,7 @@ fn a_refusal_at_any_request_gives_everything_back() {
         assert_eq!(refused.err(), Some(BuildError::Allocation), "after {room}");
         assert_eq!((ledger.granted.get(), ledger.live()), (room, 0));
     }
-    let ledger = Ledger::new(requests);
+    let ledger = Ledger::new(BLOCKS);
     let mut device = Loopback::new(Medium::Ip);
     let net = builder()
         .allocator(&ledger)
