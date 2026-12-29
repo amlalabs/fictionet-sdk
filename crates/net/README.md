@@ -76,6 +76,90 @@ Run one with `cargo run -p fictionet-net --example tcp_echo`.
 With `default-features = false` it needs no standard library and no heap, and
 builds for targets such as `thumbv7em-none-eabihf`. It has no `unsafe` code.
 
+## Size and speed
+
+Measured on 2026-12-29 beside smoltcp 0.14.0 and lwIP 2.1.3, with the
+network code of commit `72d5cbb1bee` and Rust 1.101.0.
+
+**Size.** One small program: a TCP echo and a UDP echo on Ethernet, IPv4 and
+IPv6, 2 KiB TCP buffers, no heap, and tables of about the same size. Bytes on a
+Cortex-M4 at `opt-level = "z"`, unless the row says otherwise.
+
+| | Fictionet | with `small` | smoltcp | lwIP |
+|---|---|---|---|---|
+| Flash | 240,033 | 203,333 | 51,625 | 38,230 |
+| Flash, `opt-level = 3` | 396,585 | 341,557 | 81,636 | 60,178 |
+| Flash, Cortex-M33 | 239,987 | 203,287 | 51,647 | 38,352 |
+| Code and constants, x86-64, `opt-level = 3` | 483,674 | 362,954 | 90,078 | 76,848 |
+| RAM the stack keeps | 43,000 | 43,000 | 18,312 | 13,764 |
+| Call stack of a poll | 4,532 | 3,036 | 4,724 | 532 |
+| Call stack of a poll, `opt-level = 3` | 4,684 | 3,044 | 2,452 | 588 |
+| Call stack of a poll, x86-64, `opt-level = 3` | 5,676 | 3,132 | 2,840 | 764 |
+| Call stack to make the network, once | 143,936 | 143,936 | 13,012 | 284 |
+
+Fictionet takes about four to seven times the flash of the other two, two to three
+times the RAM, and far more call stack to make the network. The call stack is the
+deepest seen in one test run, not a bound. Only Fictionet has CUBIC in this program
+(`small` without it takes 192,965 bytes of flash) and SYN cookies. smoltcp and lwIP
+send selective acknowledgments, but their senders do not use the ones they get.
+smoltcp does no path MTU discovery, lwIP only for IPv6. How much of the difference
+each of these takes was not measured.
+
+**Speed.** One connection or one UDP socket at each end, on an AMD Ryzen 9 9900X.
+Instructions count both ends, from the write to the read and, for TCP, the
+acknowledgment. Goodput is that of one 16 MiB transfer over a simulated link, so
+the machine does not change it.
+
+| | Fictionet | smoltcp | lwIP |
+|---|---|---|---|
+| Instructions, 64 bytes over TCP | 4,449 | 5,284 | 4,196 |
+| Instructions, 64 bytes over TCP on Ethernet | 4,740 | 5,630 | 4,638 |
+| Instructions, 1,460 bytes over TCP | 5,933 | 7,137 | 6,123 |
+| Instructions, 64 bytes over UDP | 2,126 | 2,230 | 1,770 |
+| Mbit/s, link of 1,000 Mbit/s and 1 ms | 833.6 | 114.6 | 36.8 |
+| Mbit/s, 100 Mbit/s and 50 ms | 67.0 | 63.5 | 70.5 |
+| Mbit/s, the same with 1% loss | 2.43 | 1.44 | 2.14 |
+| Mbit/s, the same with 1% out of order | 3.98 | 4.76 | 4.13 |
+| Mbit/s, 10 Mbit/s and 200 ms | 7.78 | 6.78 | 6.45 |
+| Mbit/s, the same with 1% loss | 0.62 | 0.44 | 0.60 |
+
+The time after a link is a round trip. All three use their Reno here, which
+smoltcp leaves off unless you ask for it, and 1 MiB buffers. The first link has a
+short queue: it overflows early, and smoltcp and lwIP then wait for their
+retransmission timers for most of the transfer. The lost and late packets come
+from one fixed seed, so a small difference in those rows says little. With 1% loss
+at 100 Mbit/s, Fictionet's sender was silent for more than a round trip once,
+smoltcp's 14 times and lwIP's 6 times. UDP has no goodput row, since no stack
+sends a lost datagram again.
+
+What else differs: in the speed programs smoltcp and lwIP are built for IPv4
+only, and Fictionet has both. lwIP acknowledges every second segment in the
+transfers, sends no selective acknowledgments there, and copies each packet once
+more. lwIP is C, built by clang 23.1.7 for the size and gcc 16.2.1 for the speed.
+
+To repeat it, unpack [lwIP 2.1.3](https://download.savannah.nongnu.org/releases/lwip/lwip-2.1.3.zip)
+and name its folder in `LWIP_SRC`. In `tools/bench/size`, which holds the compiler
+flags and the table sizes:
+
+```sh
+# fictionet,cubic or fictionet,cubic,small or smoltcp or lwip
+cargo build --release --target thumbv7em-none-eabihf --bin echo --features fictionet,cubic
+size -A target/thumbv7em-none-eabihf/release/echo   # flash: .text + .rodata + .data
+cargo run --release --target thumbv7em-none-eabihf --bin stack --features fictionet,cubic   # in QEMU 11.2.0
+```
+
+The RAM is the memory that `stack` prints and the `.data` and `.bss` of `echo`.
+`CARGO_PROFILE_RELEASE_OPT_LEVEL=3` sets the other level, and the other targets are
+`thumbv8m.main-none-eabihf`, where only the flash was measured, and
+`x86_64-unknown-linux-gnu`, where `.data.rel.ro` counts as constants. For the
+speed, with the repository's own release profile and compiler flags
+(`.cargo/config.toml`):
+
+```sh
+cargo bench -p fictionet-net-bench --features bench-lwip --bench against
+cargo bench -p fictionet-net-bench --features bench-lwip,bench-smoltcp-cc --bench goodput
+```
+
 ## More
 
 - [Porting from smoltcp or lwIP](https://github.com/amlalabs/fictionet-sdk/blob/main/crates/net/docs/porting.md).
