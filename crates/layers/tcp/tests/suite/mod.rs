@@ -112,6 +112,7 @@ mod recovery_round_fin_credit;
 mod recovery_round_srtt_shrink;
 mod recovery_round_zero_window_fin;
 mod refused_answer_in_time;
+mod release_is_close;
 mod resource_bounds;
 mod retransmission_deadline;
 mod row_reads_by_state;
