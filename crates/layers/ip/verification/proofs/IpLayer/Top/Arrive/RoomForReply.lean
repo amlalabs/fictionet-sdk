@@ -88,7 +88,7 @@ private theorem silent_of_aged {H : Whole.Hosts} {c : Config} {e4 : List Cidr4} 
 
 private theorem silent_of_turns {H : Whole.Hosts} {hc : HostConfig} {t : Nat} {q1 qn : Whole.State} {es : List Whole.Ev}
     {c : Config} {i i' : Whole.Ids4} (turns : Turns6 hc c t q1 i es qn i') : ∀ e ∈ es, SilentAt H t e := fun e inside => by
-  rcases turns.events e inside with ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ | ⟨_, _, _, _, _, rfl⟩ <;>
+  rcases turns.events e inside with (⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ | ⟨_, rfl⟩) | ⟨_, _, _, _, _, rfl⟩ <;>
     exact { below := rfl, above := rfl, up := rfl, down := rfl, time := rfl, answered := id }
 
 /-- No reassembly of `q` is finished. -/
@@ -349,7 +349,7 @@ theorem arrive_makes_room {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
             refine ⟨_, mid, e, qn, joined hpre host0 io step hbel habv hup hdown (htm.imp (·.1) (·.1)) before
               (fun x i => all x (List.mem_append_left _ i)) last quiet.below quiet.above quiet.up quiet.down
               (.inr quiet.time) (fun refused => ?_), inv'⟩
-            rcases kind with ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ | ⟨_, _, _, _, _, rfl⟩ <;> exact refused.elim
+            rcases kind with (⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ | ⟨_, rfl⟩) | ⟨_, _, _, _, _, rfl⟩ <;> exact refused.elim
         · obtain ⟨drops, room⟩ := aged.room
           exact ⟨_, qa, ev2, q2, joined hpre host0 io step hbel habv hup hdown (htm.imp (·.1) (·.1))
             (IpLayerExpire.runs_append turns.ids.runs aged.runs)

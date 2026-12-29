@@ -43,7 +43,7 @@ theorem native_prepare_settle_queue {aged settled : StackHost R MB} {clock : U64
     ∃ gone left, frames = gone ++ left ∧ (∀ f ∈ gone, byteAt f.bytes 0 / 16 = 6) ∧
       Owes (ipMem R MB) settled.icmp left ∧ NativePrepareHostFrame { aged with icmp := settled.icmp } settled := by
   split at ran
-  · obtain ⟨gone, left, parts, six, owes⟩ :=
+  · obtain ⟨gone, left, parts, six, owes, -⟩ :=
       IpLayerFrontFitting.settle_owed_drops_six StackDriven.ipMem_laws small owed ran
     exact ⟨gone, left, parts, six, owes, settle_preserves_frame ran⟩
   · cases Library.ok_inj ran

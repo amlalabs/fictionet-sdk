@@ -28,7 +28,8 @@ theorem FrontFitted.front {paths : Slice Pmtu6} {link : U32} {now expiry : U64}
 theorem settle_owed_drops_six (laws : MemLaws mem) {host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
     (small : host.payload_max.2.val ≤ 65535) {owed : List StackBoundary.Frame} (owes : Owes mem host.icmp owed)
     (ran : Host.settle_owed mem host now = ok after) :
-    ∃ gone left, owed = gone ++ left ∧ (∀ f ∈ gone, byteAt f.bytes 0 / 16 = 6) ∧ Owes mem after.icmp left := by
+    ∃ gone left, owed = gone ++ left ∧ (∀ f ∈ gone, byteAt f.bytes 0 / 16 = 6) ∧
+      Owes mem after.icmp left ∧ after.icmp.count = host.icmp.count := by
   unfold Host.settle_owed at ran
   obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
@@ -49,8 +50,8 @@ theorem settle_owed_drops_six (laws : MemLaws mem) {host after : Host M A4 A6 R4
     obtain ⟨_, _, ticked⟩ := host_tick_val mem _ now
     cases (Library.ok_pair_inj (ticked.run.symm.trans tick)).2
     rw [ticked.host_eq]
-    exact fitted.owes
+    exact ⟨fitted.owes, fitted.count⟩
   · cases Library.ok_inj ran
-    exact fitted.owes
+    exact ⟨fitted.owes, fitted.count⟩
 
 end IpLayerFrontFitting

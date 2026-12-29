@@ -40,24 +40,12 @@ theorem IpOwesFirst.unblocked (owes : IpOwesFirst rest before)
   rw [unblocked_shape (mem := ipMem R MB) ran] at waits ⊢
   exact ⟨owes.owes, owes.gathers, waits, owes.clock, owes.payload⟩
 
-private theorem drop_six {q : icmp.Icmp _ _ _ _ _ _ _ _ _ _ _} {more gone left : List StackBoundary.Frame}
-    (parts : rest ++ more = gone ++ left)
-    (four : ∀ f ∈ rest, byteAt f.bytes 0 / 16 ≠ 6) (six : ∀ f ∈ more, byteAt f.bytes 0 / 16 = 6)
-    (gone_ : ∀ f ∈ gone, byteAt f.bytes 0 / 16 = 6) (owes : Owes (ipMem R MB) q left) :
-    OwesThenSix (ipMem R MB) q rest := by
-  cases rest with
-  | nil => exact ⟨_, owes,
-      fun f here => six f (by rw [← List.nil_append more, parts]; exact List.mem_append_right _ here)⟩
-  | cons f tail =>
-    cases gone with
-    | nil => exact ⟨more, by rwa [parts], six⟩
-    | cons g => cases (List.cons.inj parts).1; exact absurd (gone_ f List.mem_cons_self) (four f List.mem_cons_self)
-
 /-- An ended slot puts at most an IPv6 message behind. -/
 private theorem end_slot_first {at_ : Usize} {now : U64} (run : Ip.end_slot (ipMem R MB) before at_ now = ok after)
-    (first : IpOwesFirst rest before) : IpOwesFirst rest after := by
+    (first : IpOwesFirst rest before)
+    (four : ∀ f ∈ rest, byteAt f.bytes 0 / 16 ≠ 6) : IpOwesFirst rest after := by
   obtain ⟨call, moved, slot, time, pick, read, writer, freed, same⟩ := native_ip_end_slot_writer run
-  obtain ⟨more, owes, six⟩ := first.owes
+  obtain ⟨_, owes, _⟩ := first.owes
   have gathers : GathersSix after := fun i ⟨slot, at_, busy, version⟩ =>
     have ⟨old, was, life, busy'⟩ := (IpLayerMoves.reasm_free_slots StackDriven.ipMem_laws freed).1 i slot at_
     first.gathers i ⟨old, was, busy' busy, life.key ▸ version⟩
@@ -73,13 +61,15 @@ private theorem end_slot_first {at_ : Usize} {now : U64} (run : Ip.end_slot (ipM
     obtain ⟨_, slots, read⟩ := Library.bind_ok_inv read
     exact (first.gathers at_.val ⟨slot, IpLayerMoves.slot_read slots read, by rw [gathering]; nofun, family⟩).elim
   | v6 _ _ _ ran =>
-    obtain ⟨later, owes, six'⟩ := v6_timed_out_owes StackDriven.ipMem_laws (host := { before.host with now := moved })
-      owes (ring_count_fits owes) ran
+    have left := v6_timed_out_owes StackDriven.ipMem_laws (host := { before.host with now := moved })
+      first.owes four first.payload.2 (ring_count_fits owes) ran
+    have reached : (Machines.callNow call).val ≤ moved.val := by
+      rw [Machines.callNow_val, IpLayerHost.later_clock_val pick]
+      exact (Nat.min_le_left _ _).trans (Nat.le_max_right _ _)
     have kept := IpLayerMoves.v6_timed_out_owed (ipMem R MB) { before.host with now := moved } before.reasm at_
-      (now := call)
+      reached
     rw [ran, bind_ok, ok.injEq] at kept
-    refine ⟨⟨more ++ later, by rwa [← List.append_assoc], fun f here => (List.mem_append.mp here).elim (six f) (six' f)⟩,
-      gathers, waits, ?_, ?_⟩ <;> rw [kept]
+    refine ⟨left, gathers, waits, ?_, ?_⟩ <;> rw [kept]
     exacts [clock, first.payload]
 
 /-- IP's `prepare` keeps this, and offers the first message there is. -/
@@ -93,13 +83,13 @@ theorem IpOwesFirst.prepare {now : U64} {offer : Option (layer.Header (fictionet
   obtain ⟨gone, left, parts, gone_, owes, frame'⟩ :=
     native_prepare_settle_queue (by rw [frame.payload]; exact first.payload.2) (frame.ring ▸ owes) settle
   have settled_ : IpOwesFirst rest { before with host := settled } := by
-    refine ⟨drop_six parts four six gone_ owes, first.gathers, first.waits, frame'.clock (frame.clock first.clock), ?_⟩
+    refine ⟨.after_drop parts four six gone_ owes, first.gathers, first.waits, frame'.clock (frame.clock first.clock), ?_⟩
     change settled.payload_max.1.val ≤ _ ∧ settled.payload_max.2.val ≤ _
     rw [frame'.payload]; exact frame.payload ▸ first.payload
   have expired_ : IpOwesFirst rest expired := by
     cases scan with
     | idle | waits => exact settled_
-    | expires _ _ _ _ slots => exact slots.keeps (fun _ ran first => end_slot_first ran first) settled_
+    | expires _ _ _ _ slots => exact slots.keeps (fun _ ran first => end_slot_first ran first four) settled_
   obtain ⟨rfl, rfl⟩ := (offered expired_.waits.1 expired_.waits.2).2.2 expired_.clock
   exact ⟨expired_, read⟩
 
