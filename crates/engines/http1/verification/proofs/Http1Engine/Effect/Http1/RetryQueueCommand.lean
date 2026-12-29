@@ -32,10 +32,4 @@ theorem command_retryQueues {command} (held : RetryQueues s)
   | processed _ _ call => exact processed_retryQueues aR aM cB hH kK cC held call
   | close _ call => exact application_close_retryQueues aR aM cB hH kK cC held call
 
-theorem take_above_retryQueues {now command answer} (held : RetryQueues s)
-    (run : Http1.take_above aR aM cB hH kK cC s now command = ok (answer, next)) :
-    RetryQueues next :=
-  take_above_retryQueues_of_command aR aM cB hH kK cC held
-    (command_retryQueues aR aM cB hH kK cC) run
-
 end Http1EnginePorts
