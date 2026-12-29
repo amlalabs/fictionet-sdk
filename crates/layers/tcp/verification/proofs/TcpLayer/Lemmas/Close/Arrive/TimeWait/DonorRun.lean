@@ -297,9 +297,12 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
     simp only [different, ↓reduceIte] at changed
     exact changed.trans ((other1 j different).trans (sameRows.2 j))
   · intro openRow
-    exact ((TcpEffect.arrive_open_with_waiter arrived).active_waits
-      (by rw [show liveRow.incarnation.state = .TimeWait from rowStep.pres.state];
-        exact ⟨nofun, nofun, nofun, nofun⟩) openRow).trans (hostStep.trans rowStep).pres.marker
+    have liveState : liveRow.incarnation.state = .TimeWait := rowStep.pres.state
+    have synchronized : TcpEffect.Synchronized liveRow.incarnation.state := by
+      rw [liveState]
+      exact ⟨nofun, nofun, nofun, nofun⟩
+    exact ((TcpEffect.arrive_open_with_waiter arrived).active_waits synchronized openRow).trans
+      (hostStep.trans rowStep).pres.marker
 
 #print axioms tick_row_for_take_timeWait_live_step
 #print axioms TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
