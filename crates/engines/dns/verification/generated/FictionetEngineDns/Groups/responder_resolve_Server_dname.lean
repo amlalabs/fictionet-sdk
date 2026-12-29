@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_names_NAME_MAX
+public import FictionetEngineDns.Groups.responder_Arenas
+public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.zones_skip_loop
 public import FictionetEngineDns.Groups.zones_labels_loop
 public import FictionetEngineDns.Groups.responder_resolve_ANY
@@ -9,8 +11,6 @@ public import FictionetEngineDns.Groups.responder_resolve_Part
 public import FictionetEngineDns.Groups.responder_resolve_Full
 public import FictionetEngineDns.Groups.responder_resolve_Step
 public import FictionetEngineDns.Groups.responder_write_AnyAnswer
-public import FictionetEngineDns.Groups.responder_Arenas
-public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_store_Server_record
 public import FictionetEngineDns.Groups.responder_store_Server_octets
 public import FictionetEngineDns.Groups.responder_write_Server_stage_octets

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_Config
-public import FictionetEngineDns.Groups.responder_Config_Insts_CoreCmpPartialEqConfig_eq
+public import FictionetEngineDns.Groups.responder_Config_Insts_CoreCloneClone_clone
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,19 +20,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::responder::{impl core::cmp::Eq for fictionet_engine_dns::responder::Config}::assert_fields_are_eq]:
-    Source: 'crates/engines/dns/src/responder.rs'
-    Visibility: public -/
-def responder.Config.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : responder.Config) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::Eq for fictionet_engine_dns::responder::Config}]
+/-- Trait implementation: [fictionet_engine_dns::responder::{impl core::clone::Clone for fictionet_engine_dns::responder::Config}]
     Source: 'crates/engines/dns/src/responder.rs' -/
 @[expose, reducible]
-def responder.Config.Insts.CoreCmpEq : core.cmp.Eq responder.Config := {
-  partialEqInst := responder.Config.Insts.CoreCmpPartialEqConfig
-  assert_fields_are_eq := responder.Config.Insts.CoreCmpEq.assert_fields_are_eq
+def responder.Config.Insts.CoreCloneClone : core.clone.Clone responder.Config
+  := {
+  clone := responder.Config.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_dns::responder::{impl core::marker::Copy for fictionet_engine_dns::responder::Config}]
+    Source: 'crates/engines/dns/src/responder.rs' -/
+@[expose, reducible]
+def responder.Config.Insts.CoreMarkerCopy : core.marker.Copy responder.Config
+  := {
+  cloneInst := responder.Config.Insts.CoreCloneClone
 }
 
 end fictionet_engine_dns

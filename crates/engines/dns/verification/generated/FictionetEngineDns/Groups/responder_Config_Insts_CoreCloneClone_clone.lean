@@ -26,20 +26,4 @@ def responder.Config.Insts.CoreCloneClone.clone
   (self : responder.Config) : Result responder.Config := do
   ok self
 
-/-- Trait implementation: [fictionet_engine_dns::responder::{impl core::clone::Clone for fictionet_engine_dns::responder::Config}]
-    Source: 'crates/engines/dns/src/responder.rs' -/
-@[expose, reducible]
-def responder.Config.Insts.CoreCloneClone : core.clone.Clone responder.Config
-  := {
-  clone := responder.Config.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_dns::responder::{impl core::marker::Copy for fictionet_engine_dns::responder::Config}]
-    Source: 'crates/engines/dns/src/responder.rs' -/
-@[expose, reducible]
-def responder.Config.Insts.CoreMarkerCopy : core.marker.Copy responder.Config
-  := {
-  cloneInst := responder.Config.Insts.CoreCloneClone
-}
-
 end fictionet_engine_dns

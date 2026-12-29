@@ -19,10 +19,9 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::Config]
-    Source: 'crates/engines/dns/src/responder.rs'
-    Visibility: public -/
+    Source: 'crates/engines/dns/src/responder.rs' -/
 structure responder.Config where
   udp_payload : Std.U16
-  nocookie_udp_bytes_max : Std.U16
+  udp_reply_bytes : Std.U16
 
 end fictionet_engine_dns

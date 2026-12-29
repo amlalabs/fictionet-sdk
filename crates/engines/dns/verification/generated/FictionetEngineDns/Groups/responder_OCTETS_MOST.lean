@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_names_NAME_MAX
-public import FictionetEngineDns.Groups.responder_Limits
-public import FictionetEngineDns.Groups.responder_Layout
 public import FictionetEngineDns.Groups.responder_STAGE_FIXED
+public import FictionetEngineDns.Groups.responder_STAGE_HEADROOM
+public import FictionetEngineDns.Groups.responder_REPLY_RECORDS_MOST
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,25 +22,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::responder::layout]:
-    Source: 'crates/engines/dns/src/responder.rs'
-    Visibility: public -/
-def responder.layout
-  (limits : responder.Limits) : Result responder.Layout := do
-  let i ← limits.reply_records * 2#usize
-  let i1 ← i * responder.names.NAME_MAX
-  let i2 ← limits.octets + i1
-  let i3 ← responder.STAGE_FIXED
-  let i4 ← i2 + i3
-  let i5 ← limits.reply_records + 1#usize
-  ok
-    {
-      zones := limits.zones,
-      records := limits.records,
-      blocked := limits.blocked,
-      octets := limits.octets,
-      stage := i4,
-      sections := i5
-    }
+/-- [fictionet_engine_dns::responder::OCTETS_MOST]
+    Source: 'crates/engines/dns/src/responder.rs' -/
+@[global_simps, irreducible]
+def responder.OCTETS_MOST : Result Std.Usize := do
+  let i ← core.num.Usize.MAX - responder.STAGE_HEADROOM
+  let i1 ← responder.STAGE_FIXED
+  let i2 ← i - i1
+  let i3 ← responder.REPLY_RECORDS_MOST * 2#usize
+  let i4 ← i3 * responder.names.NAME_MAX
+  i2 - i4
 
 end fictionet_engine_dns

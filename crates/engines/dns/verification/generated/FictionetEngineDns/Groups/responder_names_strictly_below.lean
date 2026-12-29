@@ -21,8 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::names::strictly_below]:
-    Source: 'crates/engines/dns/src/responder/names.rs'
-    Visibility: public -/
+    Source: 'crates/engines/dns/src/responder/names.rs' -/
 def responder.names.strictly_below
   (x : Slice Std.U8) (a : Std.Usize) (y : Slice Std.U8) (b : Std.Usize) :
   Result Bool

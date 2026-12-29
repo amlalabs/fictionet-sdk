@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Record
-public import FictionetEngineDns.Groups.responder_read_Query
-public import FictionetEngineDns.Groups.responder_write_AnyAnswer
 public import FictionetEngineDns.Groups.responder_BlockedRow
 public import FictionetEngineDns.Groups.responder_RecordRow
 public section
@@ -62,31 +60,5 @@ structure responder.Memory (Self : Type _) (Self_Zones : Type _) (Self_Records
     Self_Sections (Slice fictionet_proto_dns.dns_message.Record)
   coreconvertAsMutSelf_SectionsSliceRecordInst : core.convert.AsMut
     Self_Sections (Slice fictionet_proto_dns.dns_message.Record)
-
-/-- [fictionet_engine_dns::responder::write::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::flags]:
-    Source: 'crates/engines/dns/src/responder/write.rs' -/
-def responder.write.Server.flags
-  {M : Type _} {Clause0_Zones : Type _} {Clause0_Records : Type _}
-  {Clause0_Blocked : Type _} {Clause0_Octets : Type _} {Clause0_Stage : Type _}
-  {Clause0_Sections : Type _} (MemoryInst : responder.Memory M Clause0_Zones
-  Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
-  Clause0_Sections) (query : responder.read.Query)
-  (reply : responder.write.Reply) (tc : Bool) :
-  Result Std.U16
-  := do
-  let i ← lift (query.flags &&& 30720#u16)
-  let i1 ← lift (32768#u16 ||| i)
-  let i2 ← lift (query.flags &&& 256#u16)
-  let i3 ← lift (i1 ||| i2)
-  let i4 ← lift (query.flags &&& 16#u16)
-  let flags ← lift (i3 ||| i4)
-  let flags1 ← if reply.aa
-                 then ok (flags ||| 1024#u16)
-                 else ok flags
-  let flags2 ← if tc
-                 then ok (flags1 ||| 512#u16)
-                 else ok flags1
-  let i5 ← lift (reply.rcode &&& 15#u16)
-  ok (flags2 ||| i5)
 
 end fictionet_engine_dns

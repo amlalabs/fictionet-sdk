@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Record
+public import FictionetProtoDns.Groups.dns_message_Record_EMPTY
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
-public import FictionetEngineDns.Groups.responder_write_EMPTY
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,6 +40,6 @@ def responder.write.Server.row
   let i := Slice.len rows
   if n < i
   then Slice.index_usize rows n
-  else ok responder.write.EMPTY
+  else ok fictionet_proto_dns.dns_message.Record.EMPTY
 
 end fictionet_engine_dns
