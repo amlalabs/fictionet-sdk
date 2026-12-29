@@ -8,11 +8,14 @@
 //! its record rows.
 
 use super::names::{self, octet};
-use super::{BlockedRow, Memory, RecordRow, Refusal, Server, ZoneRow};
+use super::{BlockedRow, Memory, RecordRow, Refusal, Server, ZoneId, ZoneRow, data};
 use crate::zones;
+use crate::{Class, Data, Name, Record, Soa};
 use fictionet_codec::emit::Emit;
 use fictionet_codec::parse::Span;
-use fictionet_proto_dns::dns_message::{Message as ProtoMessage, Name as ProtoName, Record};
+use fictionet_proto_dns::dns_message::{
+    Message as ProtoMessage, Name as ProtoName, Record as ProtoRecord,
+};
 
 /// TYPE NS (RFC 1035 section 3.2.2).
 pub(crate) const NS: u16 = 2;
@@ -373,6 +376,19 @@ impl<M: Memory> Server<M> {
         Ok(at)
     }
 
+    /// Appends the first `len` octets of the stage to the octets arena; where
+    /// they start.
+    fn append_staged(&mut self, len: usize) -> Result<usize, Refusal> {
+        let at = self.octets_len;
+        let x = &self.arenas.stage.as_ref()[..len];
+        let out = self.arenas.octets.as_mut();
+        if !names::copy(x, 0, x.len(), out, at) {
+            return Err(Refusal::NoRoom);
+        }
+        self.octets_len = at + x.len();
+        Ok(at)
+    }
+
     /// Whether the record at `owner`, `data` in the octets arena with TYPE
     /// `kind` and CLASS `class` is one the encoder writes: its owner and
     /// RDATA meet the reader's rules (RFC 1035 sections 3.1 and 3.3, RFC
@@ -393,7 +409,7 @@ impl<M: Memory> Server<M> {
         data: usize,
         data_len: usize,
     ) -> bool {
-        let rec = [Record {
+        let rec = [ProtoRecord {
             name: ProtoName {
                 wire: Span {
                     start: owner,
@@ -431,20 +447,24 @@ impl<M: Memory> Server<M> {
     }
 }
 
-/// One record to add: its owner, TYPE, TTL and RDATA, every name in line.
-#[derive(Clone, Copy)]
-pub struct Data<'a> {
-    pub owner: &'a [u8],
-    pub kind: u16,
-    pub ttl: u32,
-    pub data: &'a [u8],
+/// A zone to add, with the two records every zone starts with: its SOA and
+/// one NS record (RFC 1035 section 4.2.1).
+#[derive(Clone, Copy, Debug)]
+pub struct Zone<'a> {
+    /// The highest name of the zone, which owns both records.
+    pub origin: &'a Name,
+    pub class: Class,
+    pub soa: Soa<'a>,
+    pub soa_ttl_s: u32,
+    /// The name of a server for the zone. More are added with
+    /// [`Server::add_record`].
+    pub name_server: &'a Name,
+    pub name_server_ttl_s: u32,
 }
 
 impl<M: Memory> Server<M> {
-    /// Adds a zone with origin `origin` in class `class`, its SOA record
-    /// (`soa_ttl`, `soa`) and one NS record at the origin (RFC 1035 section
-    /// 4.2.1, RFC 2181 section 6.1: "the mandatory records in every zone"):
-    /// `ns` is refused unless it is an NS record owned by the origin.
+    /// Adds a zone with its SOA record and one NS record (RFC 2181 section
+    /// 6.1: "the mandatory records in every zone").
     /// Where an outer zone held here delegates the origin, the NS records
     /// of that cut and of the new origin are the same RRSet and are kept in
     /// both. The DS records of that cut stay in the outer zone, which is
@@ -456,22 +476,11 @@ impl<M: Memory> Server<M> {
     /// Refused when the origin is blocked or already a zone of the class,
     /// when the origin is in an outer zone held here that does not delegate
     /// it, or when an outer zone holds other data at or below the origin
-    /// than NS records and that cut's DS records. Returns the zone's index.
-    pub fn add_zone(
-        &mut self,
-        origin: &[u8],
-        class: u16,
-        soa_ttl: u32,
-        soa: &[u8],
-        ns: Data<'_>,
-    ) -> Result<usize, Refusal> {
-        if !names::valid(origin) {
-            return Err(Refusal::Name);
-        }
-        if (class == 0) | (class >= 254) | (soa_ttl >= 0x8000_0000) {
-            return Err(Refusal::Data);
-        }
-        if (ns.kind != NS) | !zones::same_name(ns.owner, 0, origin, 0) {
+    /// than NS records and that cut's DS records.
+    pub fn add_zone(&mut self, zone: &Zone<'_>) -> Result<ZoneId, Refusal> {
+        let origin = zone.origin.wire();
+        let class = zone.class.0;
+        if (class == 0) | (class >= 254) | (zone.soa_ttl_s >= 0x8000_0000) {
             return Err(Refusal::Data);
         }
         if self.is_blocked(origin, 0) {
@@ -487,7 +496,7 @@ impl<M: Memory> Server<M> {
         let mark = self.octets_len;
         let before = self.records_len;
         let z = self.zones_len;
-        let made = self.zone_rows(z, origin, class, soa_ttl, soa);
+        let made = self.zone_rows(z, origin, class, zone.soa_ttl_s, zone.soa);
         if let Err(why) = made {
             self.octets_len = mark;
             return Err(why);
@@ -498,8 +507,13 @@ impl<M: Memory> Server<M> {
         if let Some(p) = outer {
             self.move_below(p, z, origin);
         }
-        match self.add_record(z, ns) {
-            Ok(()) => Ok(z),
+        let name_server = Record {
+            owner: zone.origin,
+            ttl_s: zone.name_server_ttl_s,
+            data: Data::Ns(zone.name_server),
+        };
+        match self.add_record(ZoneId(z), &name_server) {
+            Ok(()) => Ok(ZoneId(z)),
             Err(why) => {
                 self.zones_len = z;
                 self.records_len = before;
@@ -609,11 +623,12 @@ impl<M: Memory> Server<M> {
         origin: &[u8],
         class: u16,
         soa_ttl: u32,
-        soa: &[u8],
+        soa: Soa<'_>,
     ) -> Result<(), Refusal> {
+        let data_len = data::write_soa(soa, self.arenas.stage.as_mut())?;
         let at = self.append(origin)?;
-        let data = self.append(soa)?;
-        if !self.encodable(at, origin.len(), SOA, class, data, soa.len()) {
+        let data = self.append_staged(data_len)?;
+        if !self.encodable(at, origin.len(), SOA, class, data, data_len) {
             return Err(Refusal::Data);
         }
         let soa_row = self.records_len;
@@ -631,7 +646,7 @@ impl<M: Memory> Server<M> {
             class,
             ttl: soa_ttl,
             data,
-            data_len: soa.len(),
+            data_len,
         };
         Ok(())
     }
@@ -675,17 +690,26 @@ impl<M: Memory> Server<M> {
     /// here, or at the origin of a zone an outer zone held here delegates,
     /// is added to both zones. A DS record is held only at a cut of the
     /// zone (RFC 4034 section 5).
-    pub fn add_record(&mut self, zone: usize, rec: Data<'_>) -> Result<(), Refusal> {
+    pub fn add_record(&mut self, zone: ZoneId, record: &Record<'_>) -> Result<(), Refusal> {
+        let len = data::write_data(record.data, self.arenas.stage.as_mut())?;
+        let kind = record.data.kind().0;
+        self.add_staged(zone.0, record.owner.wire(), kind, record.ttl_s, len)
+    }
+
+    /// Adds the record whose RDATA is the first `len` octets of the stage.
+    fn add_staged(
+        &mut self,
+        zone: usize,
+        name: &[u8],
+        kind: u16,
+        ttl: u32,
+        len: usize,
+    ) -> Result<(), Refusal> {
         if zone >= self.zones_len {
             return Err(Refusal::Zone);
         }
         let z = self.zone(zone);
-        let Data {
-            owner: name,
-            kind,
-            ttl,
-            data: rdata,
-        } = rec;
+        let rdata = &self.arenas.stage.as_ref()[..len];
         self.record_ok(zone, name, kind, ttl, rdata)?;
         let pair = self.cut_partner(zone, name, kind)?;
         self.delegation_ok(zone, name, kind)?;
@@ -701,14 +725,14 @@ impl<M: Memory> Server<M> {
         }
         let mark = self.octets_len;
         let owner = self.append(name)?;
-        let data = match self.append(rdata) {
+        let data = match self.append_staged(len) {
             Ok(at) => at,
             Err(why) => {
                 self.octets_len = mark;
                 return Err(why);
             }
         };
-        if !self.encodable(owner, name.len(), kind, z.class, data, rdata.len()) {
+        if !self.encodable(owner, name.len(), kind, z.class, data, len) {
             self.octets_len = mark;
             return Err(Refusal::Data);
         }
@@ -720,7 +744,7 @@ impl<M: Memory> Server<M> {
             class: z.class,
             ttl,
             data,
-            data_len: rdata.len(),
+            data_len: len,
         };
         self.push_row(row);
         match pair {
@@ -740,7 +764,7 @@ impl<M: Memory> Server<M> {
         }
     }
 
-    /// The checks of one record that need no other zone: a valid owner at
+    /// The checks of one record that need no other zone: an owner at
     /// or below the origin and not blocked, a TYPE a zone holds, a TTL
     /// below 2^31 (RFC 2181 section 8), and the rules of the zone's data.
     fn record_ok(
@@ -751,9 +775,6 @@ impl<M: Memory> Server<M> {
         ttl: u32,
         data: &[u8],
     ) -> Result<(), Refusal> {
-        if !names::valid(owner) {
-            return Err(Refusal::Name);
-        }
         if !storable(kind) | (ttl >= 0x8000_0000) {
             return Err(Refusal::Data);
         }
@@ -992,10 +1013,8 @@ impl<M: Memory> Server<M> {
     /// RFC 4592 section 3.3.1). Every NXDOMAIN for a blocked name carries
     /// the Blocked extended error (RFC 8914 section 4.16) when the query has
     /// OPT. Refused when any zone holds data at or below the name.
-    pub fn block(&mut self, name: &[u8]) -> Result<(), Refusal> {
-        if !names::valid(name) {
-            return Err(Refusal::Name);
-        }
+    pub fn block(&mut self, name: &Name) -> Result<(), Refusal> {
+        let name = name.wire();
         if self.any_data_below(name) {
             return Err(Refusal::Blocked);
         }

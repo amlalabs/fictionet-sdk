@@ -10,28 +10,19 @@
 //! ```
 
 use std::error::Error;
+use std::net::Ipv4Addr;
 
 use fictionet_codec::parse::{Bytewise, Fed, Parse};
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_engine_dns::query::query_wire;
-use fictionet_engine_dns::responder::{Ask, Data, Limits, Outcome, Owned, Server, Transport};
-use fictionet_engine_dns::{Name, Question};
+use fictionet_engine_dns::responder::{Ask, Limits, Outcome, Owned, Server, Transport, Zone};
+use fictionet_engine_dns::{Class, Data, Name, Question, Record, RecordType, Soa};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
 use fictionet_net::{Net, Secrets};
 use fictionet_proto_dns::dns_message::{Event, Message, Scratch, Section};
-
-/// Names as they are on the wire: each label after its length, then 0.
-const ORIGIN: &[u8] = b"\x07example\0";
-const WWW: &[u8] = b"\x03www\x07example\0";
-const NS: &[u8] = b"\x02ns\x07example\0";
-/// Record types (RFC 1035 section 3.2.2).
-const TYPE_A: u16 = 1;
-const TYPE_NS: u16 = 2;
-/// The Internet class.
-const IN: u16 = 1;
 
 /// A server holding `example.` with one address record.
 fn server() -> Result<Server<Owned>, Box<dyn Error>> {
@@ -44,27 +35,30 @@ fn server() -> Result<Server<Owned>, Box<dyn Error>> {
     };
     let mut server = Server::builder(limits).build()?;
 
-    // Every zone starts with its SOA and NS records. The SOA data is the
-    // primary server's name, a mailbox name and five numbers: serial,
-    // refresh, retry, expire and the negative-answer TTL.
-    let mut soa = [NS, b"\x05admin\x07example\0"].concat();
-    for number in [1_u32, 3600, 600, 86_400, 300] {
-        soa.extend_from_slice(&number.to_be_bytes());
-    }
-    let ns = Data {
-        owner: ORIGIN,
-        kind: TYPE_NS,
-        ttl: 3600,
-        data: NS,
+    let origin = Name::from_text("example.")?;
+    let name_server = Name::from_text("ns.example.")?;
+    let zone = server.add_zone(&Zone {
+        origin: &origin,
+        class: Class::IN,
+        soa: Soa {
+            primary: &name_server,
+            mailbox: &Name::from_text("admin.example.")?,
+            serial: 1,
+            refresh_s: 3600,
+            retry_s: 600,
+            expire_s: 86_400,
+            minimum_s: 300,
+        },
+        soa_ttl_s: 3600,
+        name_server: &name_server,
+        name_server_ttl_s: 3600,
+    })?;
+    let address = Record {
+        owner: &Name::from_text("www.example.")?,
+        ttl_s: 300,
+        data: Data::A(Ipv4Addr::new(192, 0, 2, 42)),
     };
-    let zone = server.add_zone(ORIGIN, IN, 3600, &soa, ns)?;
-    let address = Data {
-        owner: WWW,
-        kind: TYPE_A,
-        ttl: 300,
-        data: &[192, 0, 2, 42],
-    };
-    server.add_record(zone, address)?;
+    server.add_record(zone, &address)?;
     Ok(server)
 }
 
@@ -81,7 +75,8 @@ fn print_addresses(reply: &[u8]) -> Result<usize, Box<dyn Error>> {
             None => return Err("the reply is cut short".into()),
         };
         if let Event::Record(Section::Answer, record) = event
-            && let (TYPE_A, Some(&[a, b, c, d])) = (record.kind, record.data.of(reply))
+            && record.kind == RecordType::A.0
+            && let Some(&[a, b, c, d]) = record.data.of(reply)
         {
             println!("www.example. is {a}.{b}.{c}.{d}, TTL {} s", record.ttl);
             found += 1;
@@ -116,9 +111,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     // Ask for the address of www.example. The ID matches reply to query; a
     // real resolver draws it at random.
     let question = Question {
-        name: Name::from_wire(WWW).ok_or("name too long")?,
-        qtype: TYPE_A,
-        qclass: IN,
+        name: Name::from_text("www.example.")?,
+        qtype: RecordType::A.0,
+        qclass: Class::IN.0,
     };
     let mut query = [0; 512];
     let len = query_wire(0x1234, &question, None, &mut Scratch::new(), &mut query)

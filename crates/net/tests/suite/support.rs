@@ -182,24 +182,3 @@ pub mod dhcp_fixture {
         Server::new(cfg, arenas, 0, nothing).expect("DHCP server config is sound")
     }
 }
-
-pub mod dns_fixture {
-    pub fn wire_name(dotted: &str) -> Vec<u8> {
-        let mut out = Vec::new();
-        for label in dotted.split('.').filter(|l| !l.is_empty()) {
-            out.push(label.len() as u8);
-            out.extend_from_slice(label.as_bytes());
-        }
-        out.push(0);
-        out
-    }
-
-    pub fn soa_rdata(primary: &str) -> Vec<u8> {
-        let mut data = wire_name(primary);
-        data.extend(wire_name(&format!("hostmaster.{primary}")));
-        for v in [1u32, 3600, 600, 86400, 300] {
-            data.extend_from_slice(&v.to_be_bytes());
-        }
-        data
-    }
-}

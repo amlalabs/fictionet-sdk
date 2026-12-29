@@ -18,7 +18,7 @@ use fictionet_proto_domain_names::case_equal;
 /// section 11): every label 1 to 63 octets, the whole name, length octets
 /// and root octet included, at most 255 octets. A label of 64 to 255
 /// octets can be written in the zone set, so it is checked here.
-pub(crate) fn valid_name(x: &[u8], a: usize) -> bool {
+pub(crate) const fn valid_name(x: &[u8], a: usize) -> bool {
     let mut here = a;
     while here < x.len() {
         let tag = x[here];
@@ -34,7 +34,7 @@ pub(crate) fn valid_name(x: &[u8], a: usize) -> bool {
 }
 
 /// Where the name at `a` ends: the position after its root octet.
-pub(crate) fn name_end(x: &[u8], a: usize) -> usize {
+pub(crate) const fn name_end(x: &[u8], a: usize) -> usize {
     let mut here = a;
     while here < x.len() {
         let tag = x[here];

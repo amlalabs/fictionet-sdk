@@ -50,8 +50,6 @@ fn the_longest_name_with_opt_fits_512_octets() {
     let mut scratch = Scratch::new();
     let len = query_wire(1, &q, Some(4096), &mut scratch, &mut out).unwrap();
     assert_eq!(len, 12 + 255 + 4 + 11);
-    // Too small a buffer, or a name not ending in the root: nothing.
+    // Too small a buffer: nothing.
     assert!(query_wire(1, &q, Some(4096), &mut scratch, &mut out[..100]).is_none());
-    let bad = question(b"\x03www", 1);
-    assert!(query_wire(1, &bad, None, &mut scratch, &mut out).is_none());
 }

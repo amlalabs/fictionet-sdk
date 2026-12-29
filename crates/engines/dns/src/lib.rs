@@ -46,6 +46,7 @@ mod lookup;
 pub mod message;
 mod names;
 pub mod query;
+mod records;
 mod reply;
 pub mod responder;
 mod retry;
@@ -56,7 +57,8 @@ mod tick;
 mod wake;
 mod zones;
 
-pub use names::Name;
+pub use names::{Name, NameError};
+pub use records::{Class, Data, Record, RecordType, Soa};
 pub use reply::Taken;
 use slots::Slots;
 

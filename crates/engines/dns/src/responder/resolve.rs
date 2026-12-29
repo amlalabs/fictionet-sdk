@@ -17,7 +17,7 @@ use super::write::{
     AnyAnswer, BADVERS, FORMERR, NOERROR, NOTIMP, NXDOMAIN, REFUSED, Reply, SERVFAIL, YXDOMAIN,
 };
 use super::{Ask, Memory, Outcome, RecordRow, Server, Transport, Truncate};
-use crate::zones;
+use crate::{Name, zones};
 use fictionet_codec::parse::Span;
 use fictionet_proto_dns::dns_message::{Name as ProtoName, Record};
 
@@ -288,11 +288,7 @@ impl<M: Memory> Server<M> {
         }
         match self.follow(&mut reply, ask) {
             Ok(Step::Missing { at, len }) => {
-                let stage = self.arenas.stage.as_ref();
-                if names::copy(stage, at, len, out, 0) {
-                    return Outcome::Missing { length: len };
-                }
-                Outcome::NoRoom { length: len }
+                Outcome::Missing(Name::copied(self.arenas.stage.as_ref(), at, len))
             }
             Ok(_) => {
                 // The lookup leaves the OPT record its room in the stage,

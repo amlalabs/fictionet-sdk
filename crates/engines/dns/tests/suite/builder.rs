@@ -1,11 +1,14 @@
 //! How a server is made: the settings and limits that are refused, tables of
 //! the program, and a copy.
 
+use std::net::Ipv4Addr;
+
 use fictionet_engine_dns::responder::{
-    Arenas, Ask, BlockedRow, BuildError, Data, LayoutError, Limits, Memory, Outcome, RecordRow,
-    Server, Table, Transport, ZoneRow, layout,
+    Arenas, Ask, BlockedRow, BuildError, LayoutError, Limits, Memory, Outcome, RecordRow, Server,
+    Table, Transport, Zone, ZoneRow, layout,
 };
-use fictionet_proto_dns::dns_message::Record;
+use fictionet_engine_dns::{Class, Data, Name, Record, Soa};
+use fictionet_proto_dns::dns_message;
 
 const LIMITS: Limits = Limits {
     zones: 1,
@@ -15,10 +18,6 @@ const LIMITS: Limits = Limits {
     reply_records: 60,
 };
 
-const ORIGIN: &[u8] = b"\x07example\0";
-const NS: &[u8] = b"\x02ns\x07example\0";
-const SOA: &[u8] = b"\x02ns\x07example\0\x05admin\x07example\0\
-    \x00\x00\x00\x01\x00\x00\x0e\x10\x00\x00\x02\x58\x00\x01\x51\x80\x00\x00\x01\x2c";
 /// A query for the addresses of `ns.example.`, from a client that takes 4,096
 /// octets over UDP.
 const QUERY: &[u8] = b"\0\x01\0\0\0\x01\0\0\0\0\0\x01\x02ns\x07example\0\0\x01\0\x01\
@@ -26,21 +25,32 @@ const QUERY: &[u8] = b"\0\x01\0\0\0\x01\0\0\0\0\0\x01\x02ns\x07example\0\0\x01\0
 
 /// Adds `example.` with `addresses` addresses of `ns.example.`.
 fn fill<M: Memory>(server: &mut Server<M>, addresses: u8) {
-    let ns = Data {
-        owner: ORIGIN,
-        kind: 2,
-        ttl: 3600,
-        data: NS,
+    let origin = Name::from_text("example.").unwrap();
+    let name_server = Name::from_text("ns.example.").unwrap();
+    let zone = Zone {
+        origin: &origin,
+        class: Class::IN,
+        soa: Soa {
+            primary: &name_server,
+            mailbox: &Name::from_text("admin.example.").unwrap(),
+            serial: 1,
+            refresh_s: 3600,
+            retry_s: 600,
+            expire_s: 86400,
+            minimum_s: 300,
+        },
+        soa_ttl_s: 3600,
+        name_server: &name_server,
+        name_server_ttl_s: 3600,
     };
-    let zone = server.add_zone(ORIGIN, 1, 3600, SOA, ns).unwrap();
+    let zone = server.add_zone(&zone).unwrap();
     for host in 0..addresses {
-        let address = Data {
-            owner: NS,
-            kind: 1,
-            ttl: 300,
-            data: &[192, 0, 2, host],
+        let address = Record {
+            owner: &name_server,
+            ttl_s: 300,
+            data: Data::A(Ipv4Addr::new(192, 0, 2, host)),
         };
-        server.add_record(zone, address).unwrap();
+        server.add_record(zone, &address).unwrap();
     }
 }
 
@@ -151,7 +161,7 @@ impl Memory for Vectors {
     type Blocked = Vec<BlockedRow>;
     type Octets = Vec<u8>;
     type Stage = Vec<u8>;
-    type Sections = Vec<Record>;
+    type Sections = Vec<dns_message::Record>;
 }
 
 fn vectors() -> Arenas<Vectors> {
@@ -162,7 +172,7 @@ fn vectors() -> Arenas<Vectors> {
         blocked: vec![BlockedRow::EMPTY; size.blocked],
         octets: vec![0; size.octets],
         stage: vec![0; size.stage],
-        sections: vec![Record::EMPTY; size.sections],
+        sections: vec![dns_message::Record::EMPTY; size.sections],
     }
 }
 

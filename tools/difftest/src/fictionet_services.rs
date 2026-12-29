@@ -493,7 +493,7 @@ impl Resolver {
         if !self.engine.lookup_room() {
             return Err("DNS query table is full".into());
         }
-        let name = dns_name(name).ok_or("invalid DNS name")?;
+        let name = EngineName::from_text(name).map_err(|error| error.to_string())?;
         let handle = self.answers.len();
         let question = Question {
             name,
@@ -648,22 +648,6 @@ impl Resolver {
             }
         }
     }
-}
-
-fn dns_name(name: &str) -> Option<EngineName> {
-    let name = name.strip_suffix('.').unwrap_or(name);
-    let mut wire = [0; DNS_MAX_NAME_SIZE];
-    let mut used = 0;
-    for label in name.as_bytes().split(|byte| *byte == b'.') {
-        if label.is_empty() || label.len() > 63 {
-            return None;
-        }
-        *wire.get_mut(used)? = label.len() as u8;
-        let start = used + 1;
-        used = start + label.len();
-        wire.get_mut(start..used)?.copy_from_slice(label);
-    }
-    EngineName::from_wire(wire.get(..used + 1)?)
 }
 
 struct ReplyBytes<'a>(&'a [u8]);
@@ -836,8 +820,7 @@ fn expand_wire_name(payload: &[u8], start: usize, end: usize) -> Option<EngineNa
     }
     *wire.get_mut(len)? = 0;
     len = len.saturating_add(1);
-    let name = EngineName::from_wire(wire.get(..len)?)?;
-    if name.valid() { Some(name) } else { None }
+    EngineName::from_wire(wire.get(..len)?).ok()
 }
 
 #[cfg(test)]

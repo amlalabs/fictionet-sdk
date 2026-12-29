@@ -5,7 +5,10 @@
 #![allow(missing_docs, clippy::all, clippy::pedantic, clippy::nursery)]
 
 use fictionet_engine_dns::responder::stream::serve;
-use fictionet_engine_dns::responder::{Ask, Data, Limits, Outcome, Owned, Server, Transport};
+use fictionet_engine_dns::responder::{
+    Ask, Limits, Outcome, Owned, Server, Transport, Zone, ZoneId,
+};
+use fictionet_engine_dns::{Class, Data, Name, Record, RecordType, Soa};
 
 fn server_with(reply_records: usize, payload: u16) -> Server<Owned> {
     Server::builder(Limits {
@@ -24,34 +27,39 @@ fn server() -> Server<Owned> {
     server_with(64, 1232)
 }
 
-fn name(dotted: &str) -> Vec<u8> {
-    let mut out = Vec::new();
-    for label in dotted.split('.') {
-        if label.is_empty() {
-            continue;
-        }
-        out.push(label.len() as u8);
-        out.extend_from_slice(label.as_bytes());
-    }
-    out.push(0);
-    out
+fn name(text: &str) -> Name {
+    Name::from_text(text).unwrap()
 }
 
-fn soa(primary: &str, minimum: u32) -> Vec<u8> {
-    let mut d = name(primary);
-    d.extend(name(&format!("hostmaster.{primary}")));
-    for v in [1u32, 3600, 600, 86400, minimum] {
-        d.extend_from_slice(&v.to_be_bytes());
+/// The zone `origin` with one name server, and a TTL for both its records.
+fn zone<'a>(origin: &'a Name, name_server: &'a Name, ttl_s: u32, minimum_s: u32) -> Zone<'a> {
+    Zone {
+        origin,
+        class: Class::IN,
+        soa: Soa {
+            primary: name_server,
+            mailbox: name_server,
+            serial: 1,
+            refresh_s: 3600,
+            retry_s: 600,
+            expire_s: 86400,
+            minimum_s,
+        },
+        soa_ttl_s: ttl_s,
+        name_server,
+        name_server_ttl_s: ttl_s,
     }
-    d
 }
 
-fn rec<'a>(owner: &'a [u8], kind: u16, ttl: u32, data: &'a [u8]) -> Data<'a> {
-    Data {
+/// A record from the octets of its data.
+fn rec<'a>(owner: &'a Name, kind: u16, ttl_s: u32, octets: &'a [u8]) -> Record<'a> {
+    Record {
         owner,
-        kind,
-        ttl,
-        data,
+        ttl_s,
+        data: Data::Other {
+            kind: RecordType(kind),
+            octets,
+        },
     }
 }
 
@@ -67,28 +75,26 @@ const DS: u16 = 43;
 const OPT: u16 = 41;
 
 /// example. with a cut at sub.example. (glue ns.sub.example.).
-fn example(s: &mut Server<Owned>) -> usize {
+fn example(s: &mut Server<Owned>) -> ZoneId {
     let origin = name("example.");
     let ns1 = name("ns1.example.");
-    let z = s
-        .add_zone(
-            &origin,
-            1,
-            3600,
-            &soa("ns1.example.", 300),
-            rec(&origin, NS, 3600, &ns1),
-        )
-        .expect("zone");
+    let z = s.add_zone(&zone(&origin, &ns1, 3600, 300)).expect("zone");
     let add = |s: &mut Server<Owned>, owner: &str, kind: u16, ttl: u32, data: &[u8]| {
         let o = name(owner);
-        s.add_record(z, rec(&o, kind, ttl, data)).expect(owner);
+        s.add_record(z, &rec(&o, kind, ttl, data)).expect(owner);
     };
     add(s, "ns1.example.", A, 3600, &[192, 0, 2, 53]);
     add(s, "www.example.", A, 600, &[192, 0, 2, 80]);
-    add(s, "alias.example.", CNAME, 600, &name("www.example."));
-    add(s, "out.example.", CNAME, 600, &name("www.elsewhere.test."));
+    add(s, "alias.example.", CNAME, 600, name("www.example.").wire());
+    add(
+        s,
+        "out.example.",
+        CNAME,
+        600,
+        name("www.elsewhere.test.").wire(),
+    );
     add(s, "*.wild.example.", A, 60, &[192, 0, 2, 99]);
-    add(s, "sub.example.", NS, 3600, &name("ns.sub.example."));
+    add(s, "sub.example.", NS, 3600, name("ns.sub.example.").wire());
     add(s, "ns.sub.example.", A, 3600, &[192, 0, 2, 54]);
     z
 }
@@ -251,7 +257,7 @@ impl Q {
         Q {
             id: 0x1234,
             flags: 0x0100,
-            qname: name(qname),
+            qname: name(qname).wire().to_vec(),
             qtype,
             qclass: 1,
             opt: Some((1232, 0, vec![])),
@@ -415,7 +421,7 @@ fn ds_at_a_cut_is_answered_from_the_parent() {
         0x30, 0x39, 8, 2, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
         21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
     ];
-    s.add_record(z, rec(&o, DS, 3600, &ds))
+    s.add_record(z, &rec(&o, DS, 3600, &ds))
         .expect("DS at the cut is accepted");
     let r = run(&mut s, Transport::Udp, &Q::new("sub.example.", DS).wire()).expect("reply");
     println!(
@@ -440,26 +446,15 @@ fn ds_at_a_held_child_apex_is_answered_from_the_parent() {
     let z = example(&mut s);
     let child = name("child.example.");
     let ns = name("ns1.example.");
-    s.add_record(z, rec(&child, NS, 3600, &ns))
+    s.add_record(z, &rec(&child, NS, 3600, ns.wire()))
         .expect("the cut");
-    s.add_zone(
-        &child,
-        1,
-        3600,
-        &soa("ns1.example.", 300),
-        Data {
-            owner: &child,
-            kind: NS,
-            ttl: 3600,
-            data: &ns,
-        },
-    )
-    .expect("the child zone");
+    s.add_zone(&zone(&child, &ns, 3600, 300))
+        .expect("the child zone");
     let ds = [
         0x30, 0x39, 8, 2, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
         21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
     ];
-    s.add_record(z, rec(&child, DS, 3600, &ds))
+    s.add_record(z, &rec(&child, DS, 3600, &ds))
         .expect("the parent holds the DS at the child's apex");
     let r = run(&mut s, Transport::Udp, &Q::new("child.example.", DS).wire()).expect("reply");
     assert!(r.answer.iter().any(|x| x.kind == DS));
@@ -484,19 +479,13 @@ fn ds_at_a_held_apex_below_an_outer_cut_uses_the_child_soa() {
     let ns = name("ns.c.b.example.");
     s.add_record(
         outer,
-        rec(&name("b.example."), NS, 3600, &name("ns.b.example.")),
+        &rec(&name("b.example."), NS, 3600, name("ns.b.example.").wire()),
     )
     .expect("the outer cut");
-    s.add_record(outer, rec(&child, NS, 3600, &ns))
+    s.add_record(outer, &rec(&child, NS, 3600, ns.wire()))
         .expect("the NS below the outer cut");
-    s.add_zone(
-        &child,
-        1,
-        3600,
-        &soa("ns.c.b.example.", 300),
-        rec(&child, NS, 3600, &ns),
-    )
-    .expect("the child zone");
+    s.add_zone(&zone(&child, &ns, 3600, 300))
+        .expect("the child zone");
 
     let r = run(&mut s, Transport::Udp, &Q::new("c.b.example.", DS).wire()).expect("reply");
     assert_eq!(r.rcode(), 0);
@@ -504,7 +493,7 @@ fn ds_at_a_held_apex_below_an_outer_cut_uses_the_child_soa() {
     assert!(r.answer.is_empty());
     assert_eq!(r.authority.len(), 1);
     assert_eq!(r.authority[0].kind, SOA);
-    assert_eq!(r.authority[0].owner, child);
+    assert_eq!(r.authority[0].owner, child.wire());
 }
 
 /// CNAME to a name in no zone held here: the CNAME, NOERROR, AA set.
@@ -526,7 +515,7 @@ fn truncation_without_opt() {
     let z = example(&mut s);
     let o = name("big.example.");
     for i in 0..60u8 {
-        s.add_record(z, rec(&o, A, 60, &[10, 0, 0, i])).unwrap();
+        s.add_record(z, &rec(&o, A, 60, &[10, 0, 0, i])).unwrap();
     }
     let mut q = Q::new("big.example.", A);
     q.opt = None;
@@ -572,17 +561,17 @@ fn root_zone() {
     let mut s = server();
     let root = name(".");
     let z = s
-        .add_zone(
-            &root,
-            1,
-            86400,
-            &soa("a.root-servers.net.", 86400),
-            rec(&root, NS, 518400, &name("a.root-servers.net.")),
-        )
+        .add_zone(&Zone {
+            name_server_ttl_s: 518400,
+            ..zone(&root, &name("a.root-servers.net."), 86400, 86400)
+        })
         .unwrap();
-    s.add_record(z, rec(&name("com."), NS, 172800, &name("a.gtld.com.")))
-        .unwrap();
-    s.add_record(z, rec(&name("a.gtld.com."), A, 172800, &[192, 5, 6, 30]))
+    s.add_record(
+        z,
+        &rec(&name("com."), NS, 172800, name("a.gtld.com.").wire()),
+    )
+    .unwrap();
+    s.add_record(z, &rec(&name("a.gtld.com."), A, 172800, &[192, 5, 6, 30]))
         .unwrap();
     for (qn, qt) in [
         (".", SOA),
@@ -601,7 +590,7 @@ fn root_zone() {
             r.additional.iter().map(|x| x.kind).collect::<Vec<_>>()
         );
     }
-    s.add_record(z, rec(&name("*."), TXT, 60, b"\x01w"))
+    s.add_record(z, &rec(&name("*."), TXT, 60, b"\x01w"))
         .unwrap();
     let r = run(&mut s, Transport::Udp, &Q::new("nope.", TXT).wire()).unwrap();
     assert_eq!(r.rcode(), 0);
@@ -625,7 +614,7 @@ fn data_types_from_256_are_held_and_tkey_is_not() {
     ];
     let mut refused = vec![];
     for kind in [256u16, 257, 32768, 65280] {
-        let r = s.add_record(z, rec(&o, kind, 60, &caa));
+        let r = s.add_record(z, &rec(&o, kind, 60, &caa));
         println!("TYPE {kind}: {r:?}");
         if r.is_err() {
             refused.push(kind);
@@ -633,7 +622,7 @@ fn data_types_from_256_are_held_and_tkey_is_not() {
     }
     assert!(refused.is_empty(), "data TYPEs refused: {refused:?}");
     assert!(
-        s.add_record(z, rec(&o, 249, 60, &[1, 2, 3])).is_err(),
+        s.add_record(z, &rec(&o, 249, 60, &[1, 2, 3])).is_err(),
         "TKEY"
     );
     let r = run(&mut s, Transport::Udp, &Q::new("t.example.", 257).wire()).unwrap();
@@ -649,7 +638,7 @@ fn a_dname_is_in_the_answer_once() {
     let mut s = server();
     let z = example(&mut s);
     let o = name("d.example.");
-    s.add_record(z, rec(&o, DNAME, 600, &name("example.")))
+    s.add_record(z, &rec(&o, DNAME, 600, name("example.").wire()))
         .unwrap();
     for qtype in [DNAME, 255] {
         let r = run(
@@ -675,15 +664,15 @@ fn beside_data(kind: u16) -> Vec<u8> {
             let mut d = vec![
                 0, 1, 8, 3, 0, 0, 1, 44, 0x70, 0, 0, 0, 0x60, 0, 0, 0, 0x12, 0x34,
             ];
-            d.extend(name("csig."));
+            d.extend(name("csig.").wire());
             d.extend([1, 2, 3, 4]);
             d
         }
         25 => vec![1, 0, 3, 8, 1, 2, 3, 4],
         // NXT's next name and bit map of CNAME, SIG and NXT (RFC 2535
         // section 5.2).
-        30 => [name("data.csig."), vec![0x04, 0, 0, 0x82]].concat(),
-        _ => [name("data.csig."), vec![0, 6, 0x04, 0, 0, 0, 0, 0x03]].concat(),
+        30 => [name("data.csig.").wire(), &[0x04, 0, 0, 0x82]].concat(),
+        _ => [name("data.csig.").wire(), &[0, 6, 0x04, 0, 0, 0, 0, 0x03]].concat(),
     }
 }
 
@@ -694,24 +683,18 @@ fn beside_data(kind: u16) -> Vec<u8> {
 fn csig(s: &mut Server<Owned>) {
     let origin = name("csig.");
     let z = s
-        .add_zone(
-            &origin,
-            1,
-            600,
-            &soa("ns2.other.", 600),
-            rec(&origin, NS, 600, &name("ns2.other.")),
-        )
+        .add_zone(&zone(&origin, &name("ns2.other."), 600, 600))
         .expect("zone");
     let add = |s: &mut Server<Owned>, owner: &str, kind: u16, data: &[u8]| {
         let o = name(owner);
-        s.add_record(z, rec(&o, kind, 600, data)).expect(owner);
+        s.add_record(z, &rec(&o, kind, 600, data)).expect(owner);
     };
-    add(s, "sub.csig.", NS, &name("ns2.other."));
+    add(s, "sub.csig.", NS, name("ns2.other.").wire());
     add(s, "data.csig.", A, &[192, 0, 2, 7]);
     for t in BESIDE_CNAME {
         for (prefix, target) in [("r", "sub.csig."), ("n", "data.csig.")] {
             for owner in [format!("*.{prefix}{t}.csig."), format!("{prefix}{t}.csig.")] {
-                add(s, &owner, CNAME, &name(target));
+                add(s, &owner, CNAME, name(target).wire());
                 add(s, &owner, t, &beside_data(t));
             }
         }
@@ -738,7 +721,7 @@ fn a_type_beside_a_cname_is_answered_without_the_cname() {
                 assert_eq!(kinds(&r.answer), vec![t], "{qname} {t}: answer");
                 assert_eq!(
                     lower(&r.answer[0].owner),
-                    name(&qname),
+                    name(&qname).wire(),
                     "{qname} {t}: owner"
                 );
                 assert_eq!(r.answer[0].data, beside_data(t), "{qname} {t}: RDATA");
@@ -811,7 +794,9 @@ fn rand_name(r: &mut Rng, origin: &str) -> String {
         s.push_str(l);
         s.push('.');
     }
-    s.push_str(origin);
+    if origin != "." || s.is_empty() {
+        s.push_str(origin);
+    }
     s
 }
 
@@ -839,16 +824,13 @@ fn rand_zones(r: &mut Rng, s: &mut Server<Owned>) -> Vec<(Vec<u8>, u16, u16, u32
         let ns = name(&format!("ns.{origin}"));
         let minimum = *r.pick(&[0u32, 60, 300, 0x8000_0001]);
         let soa_ttl = *r.pick(&[30u32, 600, 3600]);
-        if let Ok(z) = s.add_zone(
-            &o,
-            1,
-            soa_ttl,
-            &soa(&format!("ns.{origin}"), minimum),
-            rec(&o, NS, 3600, &ns),
-        ) {
+        if let Ok(z) = s.add_zone(&Zone {
+            name_server_ttl_s: 3600,
+            ..zone(&o, &ns, soa_ttl, minimum)
+        }) {
             zs.push((z, origin.to_string()));
-            added.push((lower(&o), SOA, 1, soa_ttl, vec![]));
-            added.push((lower(&o), NS, 1, 3600, ns.clone()));
+            added.push((lower(o.wire()), SOA, 1, soa_ttl, vec![]));
+            added.push((lower(o.wire()), NS, 1, 3600, ns.wire().to_vec()));
         }
     }
     for _ in 0..r.below(120) {
@@ -866,18 +848,18 @@ fn rand_zones(r: &mut Rng, s: &mut Server<Owned>) -> Vec<(Vec<u8>, u16, u16, u32
                 v.push(r.below(256) as u8);
                 v
             }
-            CNAME | NS | DNAME => target,
+            CNAME | NS | DNAME => target.wire().to_vec(),
             MX => {
                 let mut v = vec![0, r.below(20) as u8];
-                v.extend(target);
+                v.extend(target.wire());
                 v
             }
             TXT => vec![3, b'a', b'b', r.below(26) as u8 + b'a'],
             _ => vec![r.below(256) as u8; r.below(8) as usize],
         };
         let ttl = *r.pick(&[60u32, 600]);
-        if s.add_record(z, rec(&o, kind, ttl, &data)).is_ok() {
-            added.push((lower(&o), kind, 1, ttl, data));
+        if s.add_record(z, &rec(&o, kind, ttl, &data)).is_ok() {
+            added.push((lower(o.wire()), kind, 1, ttl, data));
         }
     }
     if r.below(3) == 0 {
@@ -1082,7 +1064,7 @@ fn check(
         && (rc == 3 || (rc == 0 && m.answer.is_empty() && m.authority.iter().all(|x| x.kind != NS)))
         && !m.tc()
     {
-        let blocked_out = lower(&q.qname).ends_with(&name("blocked.org."));
+        let blocked_out = lower(&q.qname).ends_with(name("blocked.org.").wire());
         if !blocked_out {
             let soas: Vec<_> = m.authority.iter().filter(|x| x.kind == SOA).collect();
             if soas.len() != 1 {
@@ -1280,14 +1262,14 @@ fn rdata_with_a_compression_pointer_is_refused() {
     ] {
         let o = name(owner);
         assert!(
-            s.add_record(z, rec(&o, kind, 600, &data)).is_err(),
+            s.add_record(z, &rec(&o, kind, 600, &data)).is_err(),
             "{owner} TYPE {kind} with a pointer is refused"
         );
     }
     let mut mx = vec![0u8, 10];
-    mx.extend(name("mx2.example."));
+    mx.extend(name("mx2.example.").wire());
     let o = name("mail.example.");
-    s.add_record(z, rec(&o, MX, 600, &mx)).expect("in line");
+    s.add_record(z, &rec(&o, MX, 600, &mx)).expect("in line");
     let r = run(&mut s, Transport::Udp, &Q::new("mail.example.", MX).wire()).unwrap();
     assert_eq!(r.answer.len(), 1);
 }
@@ -1302,10 +1284,10 @@ fn a_fork_answers_from_the_same_zone_and_adds_its_own_records() {
     let address = [192, 0, 2, 81];
     let fresh = || rec(&owner, A, 600, &address);
 
-    original.add_record(zone, fresh()).expect("room in zone");
+    original.add_record(zone, &fresh()).expect("room in zone");
     let before = run(&mut fork, Transport::Udp, &query).expect("negative reply");
     assert_eq!(before.rcode(), 3);
-    fork.add_record(zone, fresh())
+    fork.add_record(zone, &fresh())
         .expect("room in the forked zone");
 
     let after = run(&mut original, Transport::Udp, &query).expect("positive reply");

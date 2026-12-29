@@ -22,6 +22,7 @@
 
 mod builder;
 pub use builder::{BuildError, Builder, Table};
+mod data;
 mod names;
 mod owned;
 pub use owned::Owned;
@@ -29,7 +30,7 @@ pub mod rate;
 mod read;
 mod resolve;
 mod store;
-pub use store::Data;
+pub use store::Zone;
 pub mod stream;
 pub mod udp;
 mod write;
@@ -37,6 +38,7 @@ mod write;
 use core::error::Error;
 use core::fmt;
 
+use crate::Name;
 use fictionet_proto_dns::dns_message::{Record, Scratch};
 
 /// One zone: where its origin's name is in the octets arena, and its class.
@@ -301,18 +303,20 @@ pub enum Outcome {
     /// Send the first `length` octets of the output buffer back on the
     /// transport and between the endpoints the query came on.
     Reply { length: usize },
-    /// The name in the first `length` octets of the output buffer does not
-    /// exist (asked with [`Ask::Missing`]). Nothing was answered.
-    Missing { length: usize },
+    /// This name does not exist (asked with [`Ask::Missing`]). Nothing was
+    /// answered.
+    Missing(Name),
 }
+
+/// A zone of a server, from [`Server::add_zone`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ZoneId(usize);
 
 /// Why data was not added.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
     /// An arena is full.
     NoRoom,
-    /// A name is not one valid uncompressed name.
-    Name,
     /// The RDATA is not valid for its TYPE, or the TYPE, CLASS or TTL may
     /// not be held in a zone.
     Data,
@@ -335,7 +339,6 @@ impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::NoRoom => "a table of the server is full",
-            Self::Name => "not one valid uncompressed name",
             Self::Data => "record data, type, class or TTL that a zone does not hold",
             Self::Zone => "no such zone",
             Self::Outside => "the owner is not in this zone, or not where its type belongs",

@@ -5,14 +5,14 @@
 
 use std::net::Ipv4Addr;
 
-use fictionet_engine_dns::responder::{Ask, Data, Limits, Outcome, Owned, Server, Transport};
+use fictionet_engine_dns::responder::{Ask, Limits, Outcome, Owned, Server, Transport, Zone};
+use fictionet_engine_dns::{Class, Data, Name, Record, Soa};
 use hickory_proto::op::{Message, ResponseCode};
 use hickory_proto::rr::{RData, RecordType};
 
-const ORIGIN: &[u8] = b"\x07example\x03com\0";
-const NS: &[u8] = b"\x02ns\x07example\x03com\0";
-const SOA: &[u8] = b"\x02ns\x07example\x03com\0\x0ahostmaster\x07example\x03com\0\
-    \x00\x00\x00\x01\x00\x00\x0e\x10\x00\x00\x02\x58\x00\x01\x51\x80\x00\x00\x01\x2c";
+fn name(text: &str) -> Name {
+    Name::from_text(text).unwrap()
+}
 
 /// A server of `example.com` with the addresses of `ns`, `www` and `mail`.
 fn server() -> Server<Owned> {
@@ -24,25 +24,35 @@ fn server() -> Server<Owned> {
         reply_records: 8,
     };
     let mut server = Server::builder(limits).build().unwrap();
-    let ns = Data {
-        owner: ORIGIN,
-        kind: 2,
-        ttl: 3600,
-        data: NS,
+    let name_server = name("ns.example.com.");
+    let zone = Zone {
+        origin: &name("example.com."),
+        class: Class::IN,
+        soa: Soa {
+            primary: &name_server,
+            mailbox: &name("hostmaster.example.com."),
+            serial: 1,
+            refresh_s: 3600,
+            retry_s: 600,
+            expire_s: 86400,
+            minimum_s: 300,
+        },
+        soa_ttl_s: 3600,
+        name_server: &name_server,
+        name_server_ttl_s: 3600,
     };
-    let zone = server.add_zone(ORIGIN, 1, 3600, SOA, ns).unwrap();
-    for (owner, address) in [
-        (NS, [192, 0, 2, 1]),
-        (b"\x03www\x07example\x03com\0", [192, 0, 2, 80]),
-        (b"\x04mail\x07example\x03com\0", [192, 0, 2, 25]),
+    let zone = server.add_zone(&zone).unwrap();
+    for (owner, last) in [
+        (name_server, 1),
+        (name("www.example.com."), 80),
+        (name("mail.example.com."), 25),
     ] {
-        let record = Data {
-            owner,
-            kind: 1,
-            ttl: 300,
-            data: &address,
+        let record = Record {
+            owner: &owner,
+            ttl_s: 300,
+            data: Data::A(Ipv4Addr::new(192, 0, 2, last)),
         };
-        server.add_record(zone, record).unwrap();
+        server.add_record(zone, &record).unwrap();
     }
     server
 }

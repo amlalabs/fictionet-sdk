@@ -2,7 +2,8 @@
 
 use fictionet_core::{Address, Endpoint};
 use fictionet_engine_dns::{
-    Config, Connection, Dns, EdnsMode, Failure, Input, Lookup, Name, Output, Question, Route,
+    Config, Connection, Dns, EdnsMode, Failure, Input, Lookup, Name, NameError, Output, Question,
+    Route,
 };
 use hickory_proto::{
     rr::{Name as ReferenceName, domain::Label},
@@ -58,7 +59,7 @@ fn ordinary_name() -> Name {
 }
 
 fn reference(name: Name) -> ReferenceName {
-    ReferenceName::read(&mut BinDecoder::new(name.bytes())).expect("valid reference name")
+    ReferenceName::read(&mut BinDecoder::new(name.wire())).expect("valid reference name")
 }
 
 fn draw(engine: &mut Engine, id: u16, port: u16, elapsed_ms: u64) {
@@ -100,17 +101,7 @@ fn sent_name(wire: &[u8]) {
 
 fn rejected_name(wire: &[u8]) {
     assert!(ReferenceName::read(&mut BinDecoder::new(wire)).is_err());
-    let mut engine = engine();
-    let name = Name::from_wire(wire).unwrap();
-    assert!(engine.step(Input::Lookup(lookup(1, name))).is_none());
-    assert!(matches!(
-        engine.step(Input::Drain),
-        Some(Output::Failed {
-            handle: 1,
-            why: Failure::BadRequest
-        })
-    ));
-    assert_eq!(engine.lookups(), 0);
+    assert_eq!(Name::from_wire(wire), Err(NameError::NotOneName));
 }
 
 #[test]
@@ -169,7 +160,7 @@ fn maximum_wire_name_is_sent() {
 }
 
 #[test]
-fn oversized_label_is_a_bad_request() {
+fn oversized_label_is_refused() {
     // hickory-proto 0.26.3 src/rr/domain/label.rs test_label_too_long_raw.
     let label = b"alwaystestingcodewithatoolonglabeltoolongtofitin63bytesisagoodhabit";
     assert!(Label::from_raw_bytes(label).is_err());
@@ -180,7 +171,7 @@ fn oversized_label_is_a_bad_request() {
 }
 
 #[test]
-fn reserved_label_types_are_bad_requests() {
+fn reserved_label_types_are_refused() {
     // dnspython 2.8.0 tests/test_name.py testBadFromWire3 and testBadFromWire4;
     // RFC 1035 section 3.1 reserves these high label bits.
     rejected_name(b"\xbffoo");
@@ -188,38 +179,30 @@ fn reserved_label_types_are_bad_requests() {
 }
 
 #[test]
-fn missing_root_is_a_bad_request() {
+fn missing_root_is_refused() {
     // RFC 1035 section 3.1: the root terminates a wire name.
     rejected_name(b"\x03www");
 }
 
 #[test]
-fn incomplete_label_is_a_bad_request() {
+fn incomplete_label_is_refused() {
     // RFC 1035 section 3.1: the length octet precedes that many label octets.
     rejected_name(b"\x03ww");
 }
 
 #[test]
-fn empty_wire_name_is_a_bad_request() {
+fn empty_wire_name_is_refused() {
     // RFC 1035 section 3.1: even the root needs its length octet.
     rejected_name(&[]);
 }
 
 #[test]
-fn octets_after_root_are_a_bad_request() {
+fn octets_after_root_are_refused() {
     // RFC 1035 section 3.1: root terminates the supplied uncompressed name.
-    let mut engine = engine();
-    engine.step(Input::Lookup(lookup(
-        1,
-        Name::from_wire(b"\x00\x01a\x00").unwrap(),
-    )));
-    assert!(matches!(
-        engine.step(Input::Drain),
-        Some(Output::Failed {
-            why: Failure::BadRequest,
-            ..
-        })
-    ));
+    assert_eq!(
+        Name::from_wire(b"\x00\x01a\x00"),
+        Err(NameError::NotOneName)
+    );
 }
 
 #[test]
@@ -233,7 +216,7 @@ fn name_larger_than_wire_limit_is_unrepresentable() {
         wire.extend(label);
     }
     wire.push(0);
-    assert!(Name::from_wire(&wire).is_none());
+    assert_eq!(Name::from_wire(&wire), Err(NameError::NotOneName));
 }
 
 #[test]
@@ -444,7 +427,7 @@ fn a_fork_keeps_the_pending_query_and_can_retry_it() {
         assert!(route.same(&fork_route));
         assert_eq!(query_id, id);
         assert_eq!(query_id, fork_id);
-        assert_eq!(question.name.bytes(), fork_question.name.bytes());
+        assert_eq!(question.name.wire(), fork_question.name.wire());
         assert_eq!(
             (question.qtype, question.qclass, opt),
             (fork_question.qtype, fork_question.qclass, fork_opt)

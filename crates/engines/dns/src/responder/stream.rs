@@ -6,6 +6,7 @@
 //! connection (RFC 7766 section 5).
 
 use super::{Ask, Memory, Outcome, Server};
+use crate::Name;
 use fictionet_proto_dns::dns_framing::StreamMessage;
 
 /// What one call took and wrote.
@@ -31,9 +32,9 @@ pub enum Stop {
     OutFull { length: usize },
     /// `buffer` has no room for a server failure, which needs `length` octets.
     BufferFull { length: usize },
-    /// The next frame asks about a missing name, which is in the first
-    /// `length` octets of `buffer` ([`Ask::Missing`]).
-    Missing { length: usize },
+    /// The next frame asks about this name, which does not exist
+    /// ([`Ask::Missing`]).
+    Missing(Name),
 }
 
 /// Answers the whole frames at the front of `stream`. `buffer` holds one
@@ -68,8 +69,8 @@ pub fn serve<M: Memory>(
                 served.stop = Stop::BufferFull { length };
                 return served;
             }
-            Outcome::Missing { length } => {
-                served.stop = Stop::Missing { length };
+            Outcome::Missing(name) => {
+                served.stop = Stop::Missing(name);
                 return served;
             }
             Outcome::Reply { length } => {

@@ -22,8 +22,8 @@ fn endpoint(last: u8, port: u16) -> Endpoint {
 fn name() -> Name {
     let wire = b"\x03www\x07example\x03com\x00";
     match Name::from_wire(wire) {
-        Some(name) => name,
-        None => Name::ROOT,
+        Ok(name) => name,
+        Err(_) => Name::ROOT,
     }
 }
 

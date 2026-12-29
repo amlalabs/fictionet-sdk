@@ -68,22 +68,6 @@ fn drain(engine: &mut Engine) -> std::vec::Vec<Output> {
     out
 }
 
-#[test]
-fn names_are_valid_exactly_when_labels_fit() {
-    assert!(Name::ROOT.valid());
-    assert!(name(&[b"a", b"bc"]).valid());
-    let long = [b'x'; 63];
-    assert!(name(&[&long]).valid());
-    let too_long = [b'x'; 64];
-    assert!(!name(&[&too_long]).valid());
-    // Four 63-octet labels and the root are 257 octets: no wire form.
-    assert!(Name::from_wire(&[0u8; 256]).is_none());
-    // Missing root, or octets after it.
-    assert!(!Name::from_wire(&[1, b'a']).expect("fits").valid());
-    assert!(!Name::from_wire(&[0, 0]).expect("fits").valid());
-    assert!(!Name::from_wire(&[]).expect("fits").valid());
-}
-
 /// `max_lookups` bounds the outstanding lookups apart from the credits:
 /// the table must hold that many, and a lookup past it is busy while
 /// credit remains.
@@ -899,7 +883,7 @@ fn a_drained_query_keeps_its_question_after_its_slot_is_reused() {
     engine.step(Input::Tick { elapsed_ms: 0 });
     match drain(&mut engine).as_slice() {
         [Output::Query { question, .. }] => {
-            assert_eq!(question.name.bytes(), other.question.name.bytes());
+            assert_eq!(question.name.wire(), other.question.name.wire());
             assert_eq!(question.qtype, 28);
         }
         _ => panic!("one query"),
@@ -907,7 +891,7 @@ fn a_drained_query_keeps_its_question_after_its_slot_is_reused() {
     match held {
         Output::Query { id, question, .. } => {
             assert_eq!(id, 7);
-            assert_eq!(question.name.bytes(), name(&[b"www", b"example"]).bytes());
+            assert_eq!(question.name.wire(), name(&[b"www", b"example"]).wire());
             assert_eq!(question.qtype, 1);
         }
         _ => panic!("a query"),
@@ -1295,7 +1279,7 @@ fn a_query_name_goes_out_in_the_draws_case_and_its_reply_must_echo_it() {
     assert_eq!(out.len(), 1);
     match &out[0] {
         Output::Query { question, .. } => {
-            assert_eq!(&question.name.bytes()[..4], b"\x03WwW");
+            assert_eq!(&question.name.wire()[..4], b"\x03WwW");
         }
         _ => panic!("a query"),
     }
@@ -1837,10 +1821,10 @@ fn the_wake_is_the_earliest_time_work_is_due() {
 fn placed(first: &Name, second: &Name) -> (std::vec::Vec<u8>, usize, usize) {
     let mut octets = std::vec![0xee, 0x41];
     let a = octets.len();
-    octets.extend_from_slice(first.bytes());
+    octets.extend_from_slice(first.wire());
     octets.push(0x5a);
     let b = octets.len();
-    octets.extend_from_slice(second.bytes());
+    octets.extend_from_slice(second.wire());
     octets.push(0x07);
     (octets, a, b)
 }
@@ -1861,18 +1845,13 @@ fn flat_names_compare_without_case_label_by_label() {
         let (octets, a, b) = placed(&www, &other);
         assert_eq!(zones::same_name(&octets, a, &octets, b), same);
         assert_eq!(zones::same_name(&octets, b, &octets, a), same);
-        assert_eq!(zones::same_name(www.bytes(), 0, other.bytes(), 0), same);
+        assert_eq!(zones::same_name(www.wire(), 0, other.wire(), 0), same);
     }
     // '@' (0x40) and '`' (0x60) are not letters: they fold to themselves.
     let at = name(&[b"a@"]);
     let tick = name(&[b"a`"]);
-    assert!(!zones::same_name(at.bytes(), 0, tick.bytes(), 0));
-    assert!(zones::same_name(
-        Name::ROOT.bytes(),
-        0,
-        Name::ROOT.bytes(),
-        0
-    ));
+    assert!(!zones::same_name(at.wire(), 0, tick.wire(), 0));
+    assert!(zones::same_name(Name::ROOT.wire(), 0, Name::ROOT.wire(), 0));
 }
 
 #[test]
@@ -1963,7 +1942,7 @@ fn a_flat_name_is_valid_with_short_labels_and_255_octets_at_most() {
         assert_eq!(zones::valid_name(&name, 0), valid);
         assert_eq!(zones::name_end(&name, 0), name.len());
     }
-    assert!(zones::valid_name(Name::ROOT.bytes(), 0));
+    assert!(zones::valid_name(Name::ROOT.wire(), 0));
     // A name the octets cut off before its root is not valid.
     assert!(!zones::valid_name(&[3, b'w', b'w', b'w'], 0));
 }
@@ -1971,7 +1950,7 @@ fn a_flat_name_is_valid_with_short_labels_and_255_octets_at_most() {
 /// One record in the zone set's layout: owner, TYPE, CLASS, TTL, a
 /// 4-octet RDATA length, RDATA.
 fn zone_record(owner: &Name, kind: u16, class: u16, ttl: u32, rdata: &[u8]) -> std::vec::Vec<u8> {
-    let mut out = owner.bytes().to_vec();
+    let mut out = owner.wire().to_vec();
     out.extend_from_slice(&kind.to_be_bytes());
     out.extend_from_slice(&class.to_be_bytes());
     out.extend_from_slice(&ttl.to_be_bytes());
@@ -1985,7 +1964,7 @@ fn a_zone_record_has_a_valid_owner_the_zone_class_a_ttl_and_a_data_type() {
     let origin = name(&[b"example", b"com"]);
     let www = name(&[b"WWW", b"example", b"com"]);
     let check = |owner: &Name, kind: u16, class: u16, ttl: u32| {
-        let mut octets = origin.bytes().to_vec();
+        let mut octets = origin.wire().to_vec();
         let at = octets.len();
         octets.extend(zone_record(owner, kind, class, ttl, &[192, 0, 2, 1]));
         zones::record_fields_ok(&octets, at, 0, 1)
@@ -2002,11 +1981,11 @@ fn a_zone_record_has_a_valid_owner_the_zone_class_a_ttl_and_a_data_type() {
     assert!(check(&www, 250, 1, 3600));
     assert!(check(&www, 256, 1, 3600));
     // An owner with a 64-octet label is not valid.
-    let mut octets = origin.bytes().to_vec();
+    let mut octets = origin.wire().to_vec();
     let at = octets.len();
     octets.push(64);
     octets.extend_from_slice(&[b'a'; 64]);
-    octets.extend_from_slice(origin.bytes());
+    octets.extend_from_slice(origin.wire());
     octets.extend_from_slice(&[0, 1, 0, 1, 0, 0, 0, 60, 0, 0, 0, 0]);
     assert!(!zones::record_fields_ok(&octets, at, 0, 1));
 }
@@ -2019,9 +1998,9 @@ fn zone_octets(
     primary: &Name,
     records: &[std::vec::Vec<u8>],
 ) -> std::vec::Vec<u8> {
-    let mut out = origin.bytes().to_vec();
+    let mut out = origin.wire().to_vec();
     out.extend_from_slice(&class.to_be_bytes());
-    out.extend_from_slice(primary.bytes());
+    out.extend_from_slice(primary.wire());
     out.extend_from_slice(&(records.len() as u32).to_be_bytes());
     for record in records {
         out.extend_from_slice(record);
@@ -2033,7 +2012,7 @@ fn zone_octets(
 fn a_zone_header_and_every_record_pass_the_field_checks() {
     let origin = name(&[b"example", b"com"]);
     let primary = name(&[b"ns1", b"example", b"com"]);
-    let ns = zone_record(&origin, 2, 1, 3600, primary.bytes());
+    let ns = zone_record(&origin, 2, 1, 3600, primary.wire());
     let www = zone_record(
         &name(&[b"www", b"example", b"com"]),
         1,
@@ -2053,7 +2032,7 @@ fn a_zone_header_and_every_record_pass_the_field_checks() {
     let mut placed = std::vec![0x11, 0x22, 0x33];
     placed.extend_from_slice(&zone);
     assert!(zones::zone_fields_ok(&placed, 3));
-    let first = origin.bytes().len() + 2 + primary.bytes().len() + 4;
+    let first = origin.wire().len() + 2 + primary.wire().len() + 4;
     assert_eq!(zones::record_end(&zone, first), first + ns.len());
     assert_eq!(zones::record_end(&zone, first + ns.len()), zone.len());
     // The last record is the one that fails.
@@ -2076,7 +2055,7 @@ fn a_zone_header_and_every_record_pass_the_field_checks() {
         &zone_octets(&origin, 1, &primary, &[]),
         0
     ));
-    let mut long_primary = origin.bytes().to_vec();
+    let mut long_primary = origin.wire().to_vec();
     long_primary.extend_from_slice(&[0, 1]);
     long_primary.push(64);
     long_primary.extend_from_slice(&[b'n'; 64]);
@@ -2089,14 +2068,14 @@ fn a_zone_header_and_every_record_pass_the_field_checks() {
 fn a_zone_has_an_apex_ns_only_if_a_record_of_type_ns_is_owned_by_the_origin() {
     let origin = name(&[b"Example", b"com"]);
     let primary = name(&[b"ns1", b"example", b"com"]);
-    let first = origin.bytes().len() + 2 + primary.bytes().len() + 4;
-    let apex_ns = zone_record(&name(&[b"example", b"COM"]), 2, 1, 3600, primary.bytes());
+    let first = origin.wire().len() + 2 + primary.wire().len() + 4;
+    let apex_ns = zone_record(&name(&[b"example", b"COM"]), 2, 1, 3600, primary.wire());
     let below_ns = zone_record(
         &name(&[b"sub", b"example", b"com"]),
         2,
         1,
         3600,
-        primary.bytes(),
+        primary.wire(),
     );
     let apex_a = zone_record(&origin, 1, 1, 3600, &[192, 0, 2, 1]);
     let check = |records: &[std::vec::Vec<u8>]| {
@@ -2128,13 +2107,13 @@ fn a_flat_name_is_below_its_ancestors_only() {
     for (parent, is_below) in cases {
         let (octets, a, b) = placed(&www, &parent);
         assert_eq!(zones::below(&octets, a, &octets, b), is_below);
-        assert_eq!(zones::below(www.bytes(), 0, parent.bytes(), 0), is_below);
+        assert_eq!(zones::below(www.wire(), 0, parent.wire(), 0), is_below);
     }
-    assert!(zones::below(Name::ROOT.bytes(), 0, Name::ROOT.bytes(), 0));
+    assert!(zones::below(Name::ROOT.wire(), 0, Name::ROOT.wire(), 0));
     assert!(!zones::below(
-        Name::ROOT.bytes(),
+        Name::ROOT.wire(),
         0,
-        name(&[b"com"]).bytes(),
+        name(&[b"com"]).wire(),
         0
     ));
 }

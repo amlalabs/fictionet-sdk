@@ -10,7 +10,7 @@ use fictionet_net::time::Instant;
 use fictionet_net::{AcquiringOwnedNet, BootstrapSocket, Net, UdpMetadata, UdpSocket};
 
 use super::memory::net_sized;
-use super::support::{dhcp_fixture, dns_fixture, fixed_pipe::FixedPipe};
+use super::support::{dhcp_fixture, fixed_pipe::FixedPipe};
 
 const CLIENT_MAC: EthernetAddress = EthernetAddress([2, 0, 0, 0, 0, 2]);
 const SERVER_MAC: EthernetAddress = EthernetAddress([2, 0, 0, 0, 0, 1]);
@@ -216,7 +216,8 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
 
 #[test]
 fn dns_engines_query_an_authoritative_server_over_udp() {
-    use dns::responder::{Ask, Data, Limits, Outcome, Server, Transport};
+    use dns::responder::{Ask, Limits, Outcome, Server, Transport, Zone};
+    use dns::{Class, Data, Name, Record, Soa};
     use hickory_proto::op::{Message, MessageType};
 
     let (mut client_device, mut server_device) = FixedPipe::pair();
@@ -235,37 +236,35 @@ fn dns_engines_query_an_authoritative_server_over_udp() {
         reply_records: 16,
     };
     let mut server = Server::builder(limits).build().unwrap();
-    let origin = dns_fixture::wire_name("example.");
-    let primary = dns_fixture::wire_name("ns.example.");
-    let name = dns_fixture::wire_name("www.example.");
-    let zone = server
-        .add_zone(
-            &origin,
-            1,
-            3600,
-            &dns_fixture::soa_rdata("ns.example."),
-            Data {
-                owner: &origin,
-                kind: 2,
-                ttl: 3600,
-                data: &primary,
-            },
-        )
-        .unwrap();
-    server
-        .add_record(
-            zone,
-            Data {
-                owner: &name,
-                kind: 1,
-                ttl: 300,
-                data: &[192, 0, 2, 42],
-            },
-        )
-        .unwrap();
+    let origin = Name::from_text("example.").unwrap();
+    let primary = Name::from_text("ns.example.").unwrap();
+    let name = Name::from_text("www.example.").unwrap();
+    let zone = Zone {
+        origin: &origin,
+        class: Class::IN,
+        soa: Soa {
+            primary: &primary,
+            mailbox: &Name::from_text("hostmaster.example.").unwrap(),
+            serial: 1,
+            refresh_s: 3600,
+            retry_s: 600,
+            expire_s: 86400,
+            minimum_s: 300,
+        },
+        soa_ttl_s: 3600,
+        name_server: &primary,
+        name_server_ttl_s: 3600,
+    };
+    let zone = server.add_zone(&zone).unwrap();
+    let address = Record {
+        owner: &name,
+        ttl_s: 300,
+        data: Data::A(Ipv4Address::new(192, 0, 2, 42)),
+    };
+    server.add_record(zone, &address).unwrap();
 
     let question = dns::Question {
-        name: dns::Name::from_wire(&name).unwrap(),
+        name,
         qtype: 1,
         qclass: 1,
     };

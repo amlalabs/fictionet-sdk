@@ -15,16 +15,6 @@ pub(crate) fn octet(x: &[u8], at: usize) -> u8 {
     if at < x.len() { x[at] } else { 0 }
 }
 
-/// Whether `x` is exactly one valid name: labels of 1 to 63 octets ending
-/// in the root, at most 255 octets in all (RFC 1035 sections 2.3.4 and
-/// 3.1; `zones::valid_name`, proved in `DnsEngineNames`).
-pub(crate) fn valid(x: &[u8]) -> bool {
-    if !zones::valid_name(x, 0) {
-        return false;
-    }
-    zones::name_end(x, 0) == x.len()
-}
-
 /// Whether the name at `a` in `x` is strictly below the name at `b` in
 /// `y`: at or below it (`zones::below`, `Name.AtOrBelow`) with more labels.
 pub(crate) fn strictly_below(x: &[u8], a: usize, y: &[u8], b: usize) -> bool {

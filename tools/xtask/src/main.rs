@@ -877,7 +877,9 @@ fn used_files(
 ///
 /// `engine-dns` leaves out the server's `Builder::build`, which asks an
 /// allocator for tables and hands them to `build_in`. That one is translated and
-/// checks their lengths.
+/// checks their lengths. Of `Name::from_text` the step from the text to its
+/// octets is left out, with the root's `"."`: `from_ascii` reads every other
+/// name and is translated.
 fn left_out(name: &str) -> Vec<String> {
     let krate = identifier(name);
     let mut items = vec![
@@ -906,6 +908,7 @@ fn left_out(name: &str) -> Vec<String> {
     if name == "engine-dns" {
         items.push(format!("{krate}::responder::builder::_::build"));
         items.push(format!("{krate}::responder::owned::tables"));
+        items.push(format!("{krate}::names::_::from_text"));
     }
     let compared = match name {
         "core" => "fictionet_core::addresses",
@@ -1041,8 +1044,9 @@ fn charon_command(run: &Run<'_>, output: &Path, translation: &Translation, llbc:
             extract.args(["--exclude", &item]);
         }
     }
-    // An address is made from one of `core::net`, and net's calls take those.
-    if name == "core" || name == "net" {
+    // An address is made from one of `core::net`, and net's calls and the
+    // DNS server's records take those.
+    if name == "core" || name == "net" || name == "engine-dns" {
         extract.args(["--include", "core::net::ip_addr"]);
     }
     // Translate the same Rust target on every host, including standard-library MIR.

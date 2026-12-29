@@ -51,7 +51,7 @@ pub fn query_wire(
     if !question.name.valid() {
         return None;
     }
-    let qbytes = question.name.bytes();
+    let qbytes = question.name.wire();
     let qlen = qbytes.len();
     let questions = [ProtoQuestion {
         name: ProtoName {
