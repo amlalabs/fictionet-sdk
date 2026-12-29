@@ -225,7 +225,7 @@ theorem recvOk_unsent (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
     (hrs : receiveState a p = some rs) (hnext : rs.next = rxRcvNxt c)
     (hwins : ∀ sa ∈ sentAcks a p, ∀ w, remainingWindow (rxRcvNxt c) sa = some w →
       w.1 = rxRcvNxt c ∧ w.2 ≤ rxRcvWnd c)
-    (hwnd : rxRcvWnd c < 65536)
+    (hwnd : rxRcvWnd c ≤ 65535)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (hne : act ≠ .process)
     (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false)

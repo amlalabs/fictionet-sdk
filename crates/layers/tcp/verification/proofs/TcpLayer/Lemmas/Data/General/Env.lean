@@ -173,8 +173,6 @@ theorem openEnv_of_slot
       wnd_bound := by
         rw [htr.rcv_shift]
         unfold rxRcvWnd
-        have : 65535 * 2 ^ row.agreed.receive_shift.val < 65536 * 2 ^ row.agreed.receive_shift.val :=
-          Nat.mul_lt_mul_of_pos_right (by decide) (Nat.two_pow_pos _)
         omega
       snd_una := hs_una
       snd_nxt := hs_nxt

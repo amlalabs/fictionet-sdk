@@ -182,7 +182,7 @@ theorem cookie_probe_trace {net : Network} {cfg : LocalConfig} {a : Agreed} {tag
     · rfl
     · exfalso
       have h := (inWin.mp w)
-      rw [nxt, acks, synAckAck, probe_outside probe closed (by simpa using wndLt)] at h
+      rw [nxt, acks, synAckAck, probe_outside probe closed (Nat.lt_succ_of_le (by simpa using wndLt))] at h
       simp [remainingWindow, le32] at h
   have tw := timeWait_rs (r := r) a synAckFlags
   have action : y.d.action = .replyAck ∨ y.d.action = .dropSilent := by

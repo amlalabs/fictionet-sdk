@@ -106,7 +106,7 @@ structure UnsentEnv (deviceMtu : Aeneas.Std.U32) (c : conn.Conn B E) (a : Agreed
   windows : ∀ sa ∈ sentAcks a p, ∀ w, remainingWindow (rxRcvNxt c) sa = some w →
     w.1 = rxRcvNxt c ∧ w.2 ≤ rxRcvWnd c
   /-- RCV.WND fits the unscaled window field. -/
-  wnd_bound : rxRcvWnd c < 65536
+  wnd_bound : rxRcvWnd c ≤ 65535
   /-- `RowMatchesInc.invalid_ack_sync`. -/
   invalid_ack_sync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
     match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) a p with
@@ -215,7 +215,7 @@ theorem unsentEnv_of_slot
       rcv_next := hrs_nxt
       windows := hrem
       wnd_bound := by
-        show row.recv.edge.val - row.recv.next.val < 65536
+        show row.recv.edge.val - row.recv.next.val ≤ 65535
         omega
       invalid_ack_sync := hm.invalid_ack_sync hft }
 

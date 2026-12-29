@@ -128,9 +128,9 @@ theorem seated_synRecvEnv
         rw [hxn, hxw]
         exact hrem
       wnd_bound := by
-        show accepted.recv.next.val - accepted.recv.next.val < _
+        show accepted.recv.next.val - accepted.recv.next.val ≤ _
         rw [Nat.sub_self]
-        exact Nat.mul_pos (by decide) (Nat.two_pow_pos _)
+        exact Nat.zero_le _
       snd_una := by rw [huna]; exact op.synAck_seq hstart
       snd_nxt := by
         rw [hnxt, op.synAck_seq hstart]

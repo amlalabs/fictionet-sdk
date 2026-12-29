@@ -132,7 +132,7 @@ structure SynRecvEnv (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful iR iM
   eff_wnd : ∀ x : Rx, x.d.rcvNxt = rxRcvNxt c → x.d.rcvWnd = rxRcvWnd c →
     effectiveRcvWnd a p x = rxRcvWnd c
   /-- The window field can announce RCV.WND (`RowsInv.slot_wf`, the shift in force). -/
-  wnd_bound : rxRcvWnd c < 65536 * 2 ^ rcvShiftNow a p
+  wnd_bound : rxRcvWnd c ≤ 65535 * 2 ^ rcvShiftNow a p
   /-- `RowMatchesInc.snd_sync` (its SND.ISS < SND.MAX: the SYN,ACK sent). -/
   snd_una : (sndState a p).una = UInt32.ofNat c.send.una.val
   /-- `RowMatchesInc.snd_sync`. -/

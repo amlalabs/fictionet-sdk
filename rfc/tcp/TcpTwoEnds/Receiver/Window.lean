@@ -113,9 +113,9 @@ private theorem scale_le (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe
     · rcases agreed with ⟨⟨none_, _⟩, _⟩ | ⟨is, _⟩ <;> omega
   · exact Nat.zero_le _
 
-theorem window_lt (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe) {w : Nat} (small : w < 65536 * 2 ^ rcvShiftNow a p) :
-    w < 2 ^ 30 :=
-  small.trans_le (Nat.mul_le_mul_left 65536 (Nat.pow_le_pow_right (by decide) (scale_le events)))
+theorem window_le (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe) {w : Nat} (small : w ≤ 65535 * 2 ^ rcvShiftNow a p) :
+    w ≤ flight :=
+  small.trans (Nat.mul_le_mul_left 65535 (Nat.pow_le_pow_right (by decide) (scale_le events)))
 
 theorem synced_of_syn (syn : (peerSyn p).isSome = true) : synced a p = true := by
   unfold synced phase

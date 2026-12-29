@@ -296,11 +296,9 @@ theorem synRecvEnv_of_slot
         rw [hxn', hxw']
         exact hrem
       wnd_bound := by
-        show rxRcvWnd row < 65536 * 2 ^ rcvShiftNow inc.agreed inc.proto
+        show rxRcvWnd row ≤ 65535 * 2 ^ rcvShiftNow inc.agreed inc.proto
         rw [hrcv_sh]
         unfold rxRcvWnd
-        have : 65535 * 2 ^ row.agreed.receive_shift.val < 65536 * 2 ^ row.agreed.receive_shift.val :=
-          Nat.mul_lt_mul_of_pos_right (by decide) (Nat.two_pow_pos _)
         omega
       snd_una := hs_una
       snd_nxt := hs_nxt

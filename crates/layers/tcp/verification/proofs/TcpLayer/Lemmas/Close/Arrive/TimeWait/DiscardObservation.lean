@@ -279,7 +279,7 @@ theorem time_wait_discard_observation
       change inWin = true ↔ _
       exact decide_eq_true_iff
     · unfold RcvNxtOk; rw [hrs]; exact hrs_nxt.symm
-    · dsimp only [x, d, dPre]; exact Nat.mul_pos (by decide) (Nat.pow_pos (by decide))
+    · dsimp only [x, d, dPre]; exact Nat.zero_le _
     · intro _ _ hproc; cases hproc
 
 #print axioms time_wait_discard_observation

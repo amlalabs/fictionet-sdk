@@ -83,7 +83,7 @@ private theorem Walked.received (walked : Walked a p) (events : ∀ pe ∈ withP
       have process : r.d.action = .process := by
         unfold Rx.taken at taken
         exact beq_iff_eq.mp ((Bool.and_eq_true _ _).mp taken).2
-      have offered := announced.positions is_ next (window_lt events small)
+      have offered := announced.positions is_ next ((window_le events small).trans_lt (by decide))
       rw [open_] at offered announced_
       obtain ⟨c, d, now_, moved, short, at'⟩ := at_.busy (by rw [state]; rfl) queue taken open_
         (fun y there => (offered y there).1)
@@ -147,8 +147,8 @@ private theorem Walked.sent {t : Tx} (walked : Walked a p) (events : ∀ pe ∈ 
           exact ⟨(announced.left w old).1, _, (announced.left w old).2, Nat.le_refl _, Nat.le_add_right _ _⟩
         · cases List.mem_singleton.mp new_
           refine ⟨?_, _, next, Nat.le_refl _, Nat.le_add_right _ _⟩
-          have scaled := window_lt events (Nat.mul_lt_mul_of_pos_right t.seg.header.window.toNat_lt
-            (Nat.two_pow_pos (rcvShiftNow a p)))
+          have scaled := (window_le events (Nat.mul_le_mul_right (2 ^ rcvShiftNow a p)
+            (Nat.le_of_lt_succ t.seg.header.window.toNat_lt))).trans_lt (by decide : flight < 2 ^ 30)
           have := t.seg.header.window.toNat_lt
           dsimp only
           split <;> omega
