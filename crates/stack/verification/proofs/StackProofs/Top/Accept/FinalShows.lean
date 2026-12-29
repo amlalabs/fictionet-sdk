@@ -16,6 +16,7 @@ import StackProofs.Top.Accept.SettingsOnlyAsked
 import StackProofs.Top.Accept.RoutesRefused
 import StackProofs.Top.Accept.InForceCalls
 import StackProofs.Top.Accept.NoAddresses
+import StackProofs.Top.Accept.OptionsOnRecord
 import StackProofs.Top.Accept.ReadsMedium
 import StackProofs.Top.Accept.ReadsSource
 import StackProofs.Top.Accept.ReadsStored
@@ -136,6 +137,12 @@ theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls it
   refusedOwn := fun _ => run_refusedOwn c.stood.with_.reached c.ordered.valid c.there items
   clock := clocked_of_stands c.stood.with_.standsAt call c.ran.shown
   tcpClock := tcpClock g step
+  calls quiet x member := by
+    rw [c.ran.shown.said, StackAcceptJoin.setsTcpClock_shownBy] at quiet
+    obtain ⟨_, events, -⟩ := c.saw.madeCalls quiet c.stood.with_.reached c.stood.with_.table
+    rw [show (recordsSeen seen items).tcpEvents = PublicObservation.tcps seen from rfl, events] at member
+    obtain ⟨_, -, here⟩ := List.mem_flatMap.mp member
+    exact (List.mem_pair.mp here).imp (⟨_, ·⟩) (⟨_, ·⟩)
   settings := c.settingsAsked
   inForce := c.inForce hold
   polled := c.polled

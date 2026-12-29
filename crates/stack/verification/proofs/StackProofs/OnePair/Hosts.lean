@@ -54,8 +54,7 @@ theorem Trail.start : Trail o s [] [({ limit := s.receiveLimit, now := s.started
 theorem Trail.step {steps : List Step} {states : List (Program × Records)} {g : Program} {r : Records} (trail : Trail o s steps states)
     (last : states[steps.length]? = some (g, r)) (step : Step) (more : Records) (told : Program) (now : Nat)
     (hold : RecordsHold o s (r.and more)) (shown : CallShows o s g r more step now) (tells : Tells o s (r.and more) more g told step)
-    (does : sends step.call = true → PollDoes o s (told.after o s step (r.and more) more now) r more step)
-    (bare : setsTcpClock step.call = false → CallsOnly more) :
+    (does : sends step.call = true → PollDoes o s (told.after o s step (r.and more) more now) r more step) :
     Trail o s (steps ++ [step]) (states ++ [(told.after o s step (r.and more) more now, r.and more)]) where
   length := by simp [trail.length]
   replay k state at_ := by
@@ -89,7 +88,7 @@ theorem Trail.step {steps : List Step} {states : List (Program × Records)} {g :
       obtain rfl := Option.some.inj at₁
       rw [List.getElem?_append_left (by omega), last] at at₂
       obtain rfl := Option.some.inj at₂
-      exact ⟨more, told, now, tells, bare, by rw [List.getElem?_append_right (by omega), long, Nat.sub_self]; rfl⟩
+      exact ⟨more, told, now, tells, shown.calls, by rw [List.getElem?_append_right (by omega), long, Nat.sub_self]; rfl⟩
 
 /-- An OPEN is the first event that TCP has on record of its name. -/
 def OpensFirst (r : Records) : Prop :=
@@ -106,8 +105,8 @@ theorem trail_of_calls {p : PublicProfile} {initial : p.State} (start : PublicNe
   obtain ⟨_, g, r, listed, ⟨states, trail, last⟩, _, _, stood⟩ :=
     CallReplays.through (callReplays s m.linkLog.length)
       (Done := fun done g r => ∃ states, Trail codeOffsets s done states ∧ states[done.length]? = some (g, r))
-      (fun step more told now ⟨states, trail, last⟩ hold shown tells does bare =>
-        ⟨_, trail.step last step more told now hold shown tells does bare, by
+      (fun step more told now ⟨states, trail, last⟩ hold shown tells does =>
+        ⟨_, trail.step last step more told now hold shown tells does, by
           rw [List.length_append, List.length_singleton, ← trail.length, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]
           rfl⟩)
       calls ⟨_, .start, rfl⟩ (stands_start start run made reached)
