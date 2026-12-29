@@ -546,7 +546,7 @@ input_file layerTcpAcceptanceReleasePins where
     `RfcFormTcpR3FourTuple, `RfcFormTcpR3CrossInc, `RfcFormTcpR3Icmp,
     `RfcFormTcpR3Reopened, `RfcFormTcpR3Relisten, `RfcFormTcpR3TimeWaitSyn,
     `RfcFormTcpR3Handoff, `RfcFormTcpR3Witnesses, `RfcFormTcpInPlace, `CookieWitnesses,
-    `RfcFormTcpDeferredCeilingWitness, `RfcFormTcpReceiveRefusedWitness,
+    `RfcFormTcpDeferredCeilingWitness, `RfcFormTcpReceiveRefusedWitness, `RfcFormTcpReleaseWitness,
     `RfcFormTcpSettle.Events, `RfcFormTcpSettle.Form]
   leanOptions := #[⟨`autoImplicit, false⟩]
   plugins := #[`@fictionet/lintPlugin]

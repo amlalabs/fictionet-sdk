@@ -218,8 +218,8 @@ inductive CallsEv (Message : Type) where
   connection record (e.g. stale/nonexistent handle, out-of-range slot, or
   invalid remote address). -/
   | hostRefused (t : Nat) (ask : Above) (why : CallError)
-  /-- The application relinquished this name. An open send side also receives
-  the ordinary CLOSE on this connection. -/
+  /-- The application relinquished this name. With `startsClose` the connection
+  also receives the ordinary CLOSE (`ReleaseClosesOk`). -/
   | release (t : Nat) (nm : Nat) (startsClose : Bool)
   /-- An implementation-local per-connection tuning setting (`R1Ms`,
   `Timestamps`, `Ecn`, `AckDelayMs`, `Cubic`, or ignored
@@ -948,14 +948,30 @@ def SynBehindResets {Message : Type} (log : List (CallsEv Message)) (b : CallsBe
           ∀ reset ∈ first, reset.2.pair = ⟨⟨dst, hdr.dstPort⟩, ⟨src, hdr.srcPort⟩⟩
     | _ => False
 
+/-- RELEASE counts as CLOSE (RFC 9293 §3.10.4), as Linux's `close` of a socket.
+An event that puts a RELEASE in the host log and no CLOSE with it, whatever its
+constructor, is of a name with no live connection, or one on which the
+application called CLOSE before, under every reading of the log before it.
+ABORT ends the connection by itself (`AbortCallOk`). -/
+def ReleaseClosesOk {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+    (tolPpm : Nat) (cfg : EndpointConfig) (log : List (CallsEv Message))
+    (cookies : Option Cookie.Tag) : Prop :=
+  ∀ i e t nm x, log[i]? = some e → toHostLog [e] = [.conn nm x] → x.ev = .entry (.user t .release) →
+    let before := toHostLog (log.take i)
+    ∀ cs, HostReads cfgOf secret tolPpm cfg before cs cookies →
+      ∀ c evs, current (cs nm) (subLog nm before).length = some (c, evs) →
+        connectionLive c.agreed (entries evs) c.start.isReopened = true →
+          (entries evs).any Entry.closeCall = true
+
 /-- `rfc/tcp` read as core's `Rfc` for a whole TCP host in the call form:
 * `Allowed` asks for one reading of the whole log that `HostForm.form` allows
   and in which the timer of each kept segment runs (`TimerRunsWhileKept`). A
   peer whose SYN names two Window Scales leaves open which one the host took,
   so not every reading need have the window that the host saw. `Allowed` keeps
   two-stage pending resets (`owedState`) and pending upward reports
-  (`pendingReports`) exact, has non-decreasing times, and loses no received
-  octets behind a refusal (`HostReceiveRefusedOk`).
+  (`pendingReports`) exact, has non-decreasing times, loses no received
+  octets behind a refusal (`HostReceiveRefusedOk`), and closes the connections
+  its application releases (`ReleaseClosesOk`).
 * `Finished` holds when in one such reading every live incarnation satisfies `IncFinishedCalls`
   (requiring every `needsAck` arrival acked within 500 ms unless witnessed by
   `AckDeferredBelow`), every owed reply and abort reset has been drained
@@ -975,7 +991,8 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
     UnmatchedIcmpOk cfgOf secret tolPpm cfg log cookies ∧
     HostChallengeThrottleOk cfgOf secret tolPpm cfg log cookies ∧
     PathLimitOk cfgOf secret tolPpm cfg log cookies ∧
-    HostReceiveRefusedOk log settled
+    HostReceiveRefusedOk log settled ∧
+    ReleaseClosesOk cfgOf secret tolPpm cfg log cookies
   Finished log :=
     (∃ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies ∧ TimerRunsWhileKept cs log ∧
       (∀ nm ∈ names (toHostLog log), ∀ c ∈ cs nm,
@@ -989,7 +1006,8 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
     UnmatchedIcmpOk cfgOf secret tolPpm cfg log cookies ∧
     HostChallengeThrottleOk cfgOf secret tolPpm cfg log cookies ∧
     PathLimitOk cfgOf secret tolPpm cfg log cookies ∧
-    HostReceiveRefusedOk log settled
+    HostReceiveRefusedOk log settled ∧
+    ReleaseClosesOk cfgOf secret tolPpm cfg log cookies
   below := CallsEv.below
   above := CallsEv.above
   up := CallsEv.up
