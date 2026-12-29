@@ -2768,6 +2768,25 @@ fn segments_in(out: &Outcome, keep: impl Fn(&[u8]) -> bool) -> Vec<Segment> {
         .collect()
 }
 
+/// When the script of connection `c` wrote octet `n` of its stream (µs,
+/// `n` from 0), if it did.
+fn written_at(c: &super::plan::Conn, side: &SubjectSide, n: u32) -> Option<i64> {
+    let mut writes: Vec<(i64, u64)> = c
+        .actions
+        .iter()
+        .filter_map(|x| match x.act {
+            Act::Send(k) => Some((side.ran_at(x.when)?, k)),
+            _ => None,
+        })
+        .collect();
+    writes.sort_by_key(|(at, _)| *at);
+    let mut sum = 0;
+    writes.into_iter().find_map(|(at, k)| {
+        sum += k;
+        (sum > u64::from(n)).then_some(at)
+    })
+}
+
 /// What `sender` does after the peer refused its window probe (one octet at
 /// SND.UNA, answered by an ACK of SND.UNA): the octet is not in the window.
 /// An empty probe at SND.UNA - 1 (Linux `tcp_xmit_probe_skb`), answered by
@@ -2789,13 +2808,17 @@ fn segments_in(out: &Outcome, keep: impl Fn(&[u8]) -> bool) -> Vec<Segment> {
 ///
 /// An ACK sent from the octet after it is past the closed window, and the
 /// peer may take nothing from it (Linux `tcp_sequence`). When the window
-/// opens again, text goes within the sender's override timeout at the latest.
+/// opens again, text goes within the sender's override timeout at the latest,
+/// counted from the time the program wrote it when that is later (`written`,
+/// from the octet's sequence number): an empty segment at SND.UNA - 1 is a
+/// keep-alive as well, and with nothing to send no text is late.
 #[allow(clippy::too_many_lines, reason = "three findings of one walk")]
 fn refused_probe(
     segs: &[Segment],
     (sport, dport): (u16, u16),
     sender: Direction,
     item: &str,
+    written: &dyn Fn(u32) -> Option<i64>,
 ) -> Vec<Finding> {
     let mut found = Vec::new();
     // The peer's highest ACK and its window by the SND.WL1/SND.WL2 rule.
@@ -2913,7 +2936,7 @@ fn refused_probe(
                         item.to_owned(),
                         format!("at {at} us: text from {}, without the refused octet {seq}", t.seq),
                     ));
-                } else if let Some(open) = open
+                } else if let Some(open) = open.map(|o| written(t.seq).map_or(o, |w| o.max(w)))
                     && *at - open > OVERRIDE_US
                     && !unused
                 {
@@ -3373,8 +3396,28 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
             }
         }
         for sender in [Direction::Out, Direction::In] {
-            j.findings
-                .extend(refused_probe(&segs, ports(c, sender), sender, &item));
+            let isn = segs
+                .iter()
+                .find(|(_, d, sent, _, t)| {
+                    *sent
+                        && *d == sender
+                        && (t.sport, t.dport) == ports(c, sender)
+                        && t.has(flag::SYN)
+                })
+                .map(|(.., t)| t.seq);
+            let written = |seq: u32| {
+                let n = seq.wrapping_sub(isn?).wrapping_sub(1);
+                (sender == Direction::Out)
+                    .then(|| written_at(c, &out.subject[i], n))
+                    .flatten()
+            };
+            j.findings.extend(refused_probe(
+                &segs,
+                ports(c, sender),
+                sender,
+                &item,
+                &written,
+            ));
         }
         // Sequence and timestamp wrap.
         for (k, sender) in [Direction::Out, Direction::In].into_iter().enumerate() {
@@ -3777,13 +3820,10 @@ fn pushed_at(s: &Scenario, out: &Outcome) -> Vec<i64> {
             if !matches!(x.act, Act::Send(_) | Act::Set(TcpSetting::Nagle(false))) {
                 continue;
             }
-            let t = match x.when {
+            at.extend(match x.when {
                 When::At(t) => Some(t),
-                When::OnState(st, after) => side
-                    .and_then(|d| d.states.iter().find(|(_, k)| *k == st))
-                    .map(|(t, _)| t + after),
-            };
-            at.extend(t);
+                when @ When::OnState(..) => side.and_then(|d| d.ran_at(when)),
+            });
         }
     }
     at
@@ -4517,6 +4557,56 @@ mod tests {
         c.strip = None;
         c.extra = super::super::plan::Extra::default();
         s
+    }
+
+    #[test]
+    fn a_keep_alive_into_a_zero_window_leaves_no_text_waiting() {
+        // 300018824082 (ours>ours): the program writes at the start and
+        // 14.1 s later. Between them a keep-alive meets a window of zero,
+        // and the next is answered with the window open.
+        use super::super::plan::{Act, Action};
+        let mut s = plain();
+        let write = |after, n| Action {
+            when: When::OnState(TcpState::Established, after),
+            act: Act::Send(n),
+        };
+        let (out, back, a) = (Direction::Out, Direction::In, flag::ACK);
+        let shut = |mut e: crate::monitor::Event| {
+            let t = super::super::frames::ETH + 20;
+            super::super::edge::patch(&mut e.frame, t, t + 16, t + 14, &[0, 0]);
+            e
+        };
+        let mut late = |written: i64, text: i64| {
+            s.conns[0].actions = vec![write(0, 100), write(written, 200)];
+            let mut events = vec![
+                ev(&s, 0, out, true, 5, 0, flag::SYN, 0, &[]),
+                ev(&s, 1, back, false, 900, 6, flag::SYN | a, 0, &[]),
+                ev(&s, 20, out, true, 6, 901, a, 100, &[]),
+                shut(ev(&s, 1_000_000, back, false, 901, 106, a, 0, &[])),
+            ];
+            for (at, window) in [(1_500_000, false), (2_000_000, true)] {
+                let answer = |at, sent| {
+                    let e = ev(&s, at, back, sent, 901, 106, a, 0, &[]);
+                    if window { e } else { shut(e) }
+                };
+                events.push(ev(&s, at, out, true, 105, 901, a, 0, &[]));
+                events.push(ev(&s, at + 1, out, false, 105, 901, a, 0, &[]));
+                events.push(answer(at + 2, true));
+                events.push(answer(at + 3, false));
+            }
+            events.push(ev(&s, text, out, true, 106, 901, a, 200, &[]));
+            rules(&s, &outcome(&s, events, EdgeLog::default()))
+                .contains(&"window-unused-after-probe")
+        };
+        assert!(!late(14_000_000, 14_000_010));
+        assert!(
+            late(14_000_000, 15_000_011),
+            "control: more than 1 s after the write"
+        );
+        assert!(
+            late(1_200_000, 14_000_010),
+            "control: the text waited when the window opened"
+        );
     }
 
     /// A TCP frame going `d` (sent, or delivered) on conn 0's 4-tuple
@@ -5779,7 +5869,7 @@ mod tests {
                 segs.remove(3);
             }
             segs.sort_by_key(|x| x.0);
-            let found = refused_probe(&segs, (us, peer), out, "conn 0");
+            let found = refused_probe(&segs, (us, peer), out, "conn 0", &|_| None);
             found.iter().map(|f| f.rule).collect::<Vec<_>>()
         };
         assert_eq!(found(1_032, true), Vec::<&str>::new());
@@ -5803,7 +5893,7 @@ mod tests {
                 segs.push(seg(1_351, inn, false, 7, 321, 65, 0));
             }
             segs.push(seg(1_400, out, true, 322, 7, 500, 63));
-            refused_probe(&segs, (us, peer), out, "conn 0").len()
+            refused_probe(&segs, (us, peer), out, "conn 0", &|_| None).len()
         };
         assert_eq!((twice(false), twice(true)), (0, 1));
         // 267 (formal>ours): every probe is lost, the window opens, and the
@@ -5819,7 +5909,7 @@ mod tests {
                 seg(3_000_000, out, true, 321, 7, 500, 1440),
             ];
             segs.sort_by_key(|x| x.0);
-            refused_probe(&segs, (us, peer), out, "conn 0").len()
+            refused_probe(&segs, (us, peer), out, "conn 0", &|_| None).len()
         };
         assert_eq!(texted(2_500), 0);
         // Control: the first text goes 3 s after the window opened.
@@ -5857,7 +5947,7 @@ mod tests {
                 seg(1_000_000, out, true, 100, 7, 500, 1),
             ];
             segs.extend(after);
-            refused_probe(&at_both_ends(&segs), (us, peer), out, "conn 0")
+            refused_probe(&at_both_ends(&segs), (us, peer), out, "conn 0", &|_| None)
                 .into_iter()
                 .map(|f| f.rule)
                 .collect::<Vec<_>>()
@@ -5937,7 +6027,7 @@ mod tests {
                 seg(inn, (7, 100), 0, ack, 0, late),
                 seg(out, (101, answer.0), 500, ack, 0, answer.1),
             ]);
-            refused_probe(&at_both_ends(&segs), (us, peer), out, "conn 0")
+            refused_probe(&at_both_ends(&segs), (us, peer), out, "conn 0", &|_| None)
                 .into_iter()
                 .map(|f| f.rule)
                 .collect::<Vec<_>>()
@@ -5992,7 +6082,7 @@ mod tests {
         let found = |before: Vec<Segment>, after: Vec<Segment>| {
             let mut segs = before;
             segs.extend(after);
-            refused_probe(&at_both_ends(&segs), (us, peer), out, "conn 0")
+            refused_probe(&at_both_ends(&segs), (us, peer), out, "conn 0", &|_| None)
                 .into_iter()
                 .map(|f| f.rule)
                 .collect::<Vec<_>>()

@@ -119,6 +119,19 @@ impl SubjectSide {
         self.states.last().map(|(_, s)| *s)
     }
 
+    /// When an action of the script ran (µs), if its state was entered.
+    #[must_use]
+    pub fn ran_at(&self, when: When) -> Option<i64> {
+        match when {
+            When::At(t) => Some(t),
+            When::OnState(state, after) => self
+                .states
+                .iter()
+                .find(|(_, s)| *s == state)
+                .map(|(t, _)| t + after),
+        }
+    }
+
     /// Notes the socket's state at `now`.
     fn record(&mut self, now: i64, state: TcpState) {
         if self.state() != Some(state) {

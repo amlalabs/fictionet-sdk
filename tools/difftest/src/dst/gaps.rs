@@ -17,7 +17,7 @@
 )]
 
 use super::judge::{Finding, Level, Who};
-use super::plan::{Act, Icmp, Net, Scenario, When};
+use super::plan::{Act, Icmp, Net, Scenario};
 use super::world::Outcome;
 use crate::link::Direction;
 use crate::stack::{TcpSetting, TcpState};
@@ -328,14 +328,7 @@ fn write_times(s: &Scenario, out: &Outcome, i: usize) -> Vec<i64> {
         .actions
         .iter()
         .filter(|x| matches!(x.act, Act::Send(_)))
-        .filter_map(|x| match x.when {
-            When::At(t) => Some(t),
-            When::OnState(st, after) => side
-                .states
-                .iter()
-                .find(|(_, k)| *k == st)
-                .map(|(t, _)| t + after),
-        })
+        .filter_map(|x| side.ran_at(x.when))
         .collect()
 }
 
