@@ -26,6 +26,14 @@ fn a_port_is_refused_what_no_router_may_hold() {
     let small = Wire::new(Medium::Ip, 67);
     let made = Port::new(small, HardwareAddress::Ip, link_secrets(0), &[]);
     assert_eq!(made.err(), Some(Error::Device));
+    if let Ok(over) = usize::try_from(u64::from(u32::MAX) + 69) {
+        let huge_ip = Wire::new(Medium::Ip, over);
+        let made = Port::new(huge_ip, HardwareAddress::Ip, link_secrets(0), &[]);
+        assert_eq!(made.err(), Some(Error::Device));
+        let huge_eth = Wire::new(Medium::Ethernet, over);
+        let made = Port::new(huge_eth, good, link_secrets(0), &[]);
+        assert_eq!(made.err(), Some(Error::Device));
+    }
     let narrow = Wire::new(Medium::Ip, 1279);
     let made = Port::new(
         narrow,
