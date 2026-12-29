@@ -799,3 +799,38 @@ fn a_late_poll_conflict_on_the_sole_unprobed_address_reports_address_unreachable
         "conflict failing the sole unprobed IPv6 address must emit ICMPv6 Address Unreachable"
     );
 }
+
+#[test]
+fn an_old_packet_behind_a_failed_lookup_does_not_wait_past_a_second() {
+    let mut r = rig(&[IP, ETHERNET], vec![]);
+    let now = settled(&mut r);
+    let known = [10, 0, 1, 8];
+    let router1 = (station(1), [10, 0, 1, 1]);
+    let reply = frame(station(1), HOST, 0x0806, &arp(2, (HOST, known), router1));
+    r.give(now, 1, &reply);
+
+    // Start an ARP lookup for B and let all three requests go out.
+    let p_b = packet4(A, B, 100, 0, 64);
+    r.give(now, 0, &p_b);
+    r.poll(now + 1_000);
+    r.poll(now + 2_000);
+
+    // Queue a resolved packet ahead of a second packet for B while port 1 takes
+    // no frames, so the second packet stays unasked with timestamp now + 2000.
+    r.wire(1).room = 0;
+    r.wire(0)
+        .received
+        .push_back(packet4(A, known, 100, 0, 64));
+    r.wire(0).received.push_back(p_b);
+    r.router.poll(at_ms(now + 2_000));
+
+    // At now + 3000 with port 1 accepting frames, the lookup fails, the first
+    // packet for B is dropped, the resolved packet goes out, and the second
+    // packet (already a full second old) must not wait on the failed lookup.
+    r.wire(1).room = usize::MAX;
+    r.router.poll(at_ms(now + 3_000));
+
+    let counts = r.router.counts(0).unwrap();
+    assert_eq!(counts.forwarded, 1);
+    assert_eq!(counts.no_answer, 2);
+}
