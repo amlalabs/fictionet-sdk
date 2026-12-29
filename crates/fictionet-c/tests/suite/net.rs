@@ -4,7 +4,7 @@
 use std::ffi::CStr;
 use std::ptr;
 
-use super::common::{Host, OK, Queue, Wire, c, config, ipv4, limits};
+use super::common::{Host, OK, Queue, Shared, Wire, c, config, ipv4, limits, loopback};
 use fictionet_c::types::{Cidr, Device, FAMILY_IPV4, FAMILY_IPV6, Ip, Limits};
 use fictionet_c::*;
 
@@ -19,10 +19,8 @@ fn size_of(limits: &Limits) -> Result<usize, i32> {
 }
 
 /// A device on a fresh loopback, and its queue and wire.
-fn device() -> (Device, Box<Wire>, Box<Queue>) {
-    let mut q = Box::<Queue>::default();
-    let p = ptr::from_mut(q.as_mut());
-    let mut w = Box::new(Wire::new(p, p));
+fn device() -> (Device, Shared<Wire>, Shared<Queue>) {
+    let (w, q) = loopback();
     (w.device(), w, q)
 }
 

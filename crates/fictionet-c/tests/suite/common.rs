@@ -3,6 +3,7 @@
 
 use std::collections::VecDeque;
 use std::ffi::c_void;
+use std::ops::{Deref, DerefMut};
 use std::ptr;
 
 use fictionet_c::types::{
@@ -16,6 +17,47 @@ pub const OK: i32 = 0;
 /// The code of `c`, as C reads it.
 pub const fn c(code: Code) -> i32 {
     code as i32
+}
+
+/// A value that C callbacks reach by a pointer while the test holds it.
+///
+/// A `Box` says that nothing else has a pointer to its value, so moving one
+/// ends the pointers taken before. This makes no such promise.
+pub struct Shared<T>(*mut T);
+
+impl<T> Shared<T> {
+    pub fn new(value: T) -> Self {
+        Self(Box::into_raw(Box::new(value)))
+    }
+
+    /// The pointer for C, valid as long as this lives.
+    pub const fn raw(&self) -> *mut T {
+        self.0
+    }
+}
+
+impl<T> Deref for Shared<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        // SAFETY: the value lives, and no callback runs while a test reads it.
+        unsafe { &*self.0 }
+    }
+}
+
+impl<T> DerefMut for Shared<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        // SAFETY: the value lives, and no callback runs while a test uses it.
+        unsafe { &mut *self.0 }
+    }
+}
+
+impl<T> Drop for Shared<T> {
+    fn drop(&mut self) {
+        // SAFETY: the pointer is from `Box::into_raw`, and nothing uses it
+        // after this.
+        drop(unsafe { Box::from_raw(self.0) });
+    }
 }
 
 /// Frames waiting at one end of a link.
@@ -63,11 +105,13 @@ impl Wire {
             self.reentered.push(r);
         }
     }
+}
 
+impl Shared<Wire> {
     /// The device of this wire.
-    pub fn device(&mut self) -> Device {
+    pub fn device(&self) -> Device {
         Device {
-            user: ptr::from_mut(self).cast(),
+            user: self.raw().cast(),
             medium: MEDIUM_IP,
             loopback: u8::from(self.rx == self.tx),
             mtu: self.mtu,
@@ -117,6 +161,12 @@ unsafe extern "C" fn send(user: *mut c_void) {
     let frame = std::mem::take(&mut w.out);
     // SAFETY: the queue outlives the wire.
     unsafe { (*w.tx).frames.push_back(frame) };
+}
+
+/// A wire that is a loopback, and its queue.
+pub fn loopback() -> (Shared<Wire>, Shared<Queue>) {
+    let q = Shared::new(Queue::default());
+    (Shared::new(Wire::new(q.raw(), q.raw())), q)
 }
 
 /// Settings with fixed sources: real programs draw them from randomness.
@@ -178,7 +228,7 @@ pub const fn any(port: u16) -> Endpoint {
 /// A network on memory of its own, with its device's wire.
 pub struct Host {
     pub net: *mut Net,
-    pub wire: Box<Wire>,
+    pub wire: Shared<Wire>,
     pub device: Device,
     /// The memory of a network that `fnet_new` made.
     _memory: Vec<u8>,
@@ -186,7 +236,7 @@ pub struct Host {
 
 impl Host {
     /// A network at 10.0.0.`host` on `wire`, with `limits`.
-    pub fn new(wire: Box<Wire>, host: u8, limits: &Limits) -> Self {
+    pub fn new(wire: Shared<Wire>, host: u8, limits: &Limits) -> Self {
         let mut size = 0;
         // SAFETY: both pointers are valid.
         assert_eq!(unsafe { fnet_layout(limits, &raw mut size) }, OK);
@@ -202,7 +252,7 @@ impl Host {
     /// The same network on memory from the functions of `allocator`, or why
     /// there is none.
     pub fn create(
-        wire: Box<Wire>,
+        wire: Shared<Wire>,
         host: u8,
         limits: &Limits,
         allocator: &Allocator,
@@ -216,7 +266,7 @@ impl Host {
 
     /// The network `make` gives, with its address set.
     fn made(
-        mut wire: Box<Wire>,
+        mut wire: Shared<Wire>,
         host: u8,
         memory: Vec<u8>,
         make: impl FnOnce(&Config, &Device, *mut *mut Net) -> i32,
@@ -244,10 +294,9 @@ impl Host {
     }
 
     /// A host on a loopback of its own.
-    pub fn looped(host: u8, limits: &Limits) -> (Self, Box<Queue>) {
-        let mut q = Box::<Queue>::default();
-        let p = ptr::from_mut(q.as_mut());
-        (Self::new(Box::new(Wire::new(p, p)), host, limits), q)
+    pub fn looped(host: u8, limits: &Limits) -> (Self, Shared<Queue>) {
+        let (wire, q) = loopback();
+        (Self::new(wire, host, limits), q)
     }
 
     /// Polls at `ms` milliseconds.
@@ -267,11 +316,9 @@ impl Drop for Host {
 }
 
 /// Two hosts, 10.0.0.1 and 10.0.0.2, joined by a link.
-pub fn pair(limits: &Limits) -> (Host, Host, Box<Queue>, Box<Queue>) {
-    let mut ab = Box::<Queue>::default();
-    let mut ba = Box::<Queue>::default();
-    let (pab, pba) = (ptr::from_mut(ab.as_mut()), ptr::from_mut(ba.as_mut()));
-    let a = Host::new(Box::new(Wire::new(pba, pab)), 1, limits);
-    let b = Host::new(Box::new(Wire::new(pab, pba)), 2, limits);
+pub fn pair(limits: &Limits) -> (Host, Host, Shared<Queue>, Shared<Queue>) {
+    let (ab, ba) = (Shared::new(Queue::default()), Shared::new(Queue::default()));
+    let a = Host::new(Shared::new(Wire::new(ba.raw(), ab.raw())), 1, limits);
+    let b = Host::new(Shared::new(Wire::new(ab.raw(), ba.raw())), 2, limits);
     (a, b, ab, ba)
 }

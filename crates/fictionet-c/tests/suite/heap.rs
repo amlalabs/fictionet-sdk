@@ -4,17 +4,10 @@
 use std::ptr;
 
 use super::allocator::Ledger;
-use super::common::{Host, OK, Queue, Wire, any, c, config, endpoint, ipv4, limits};
+use super::common::{Host, OK, any, c, config, endpoint, ipv4, limits, loopback};
 use super::tcp::{connected, until};
 use fictionet_c::types::{Limits, UdpSocket};
 use fictionet_c::*;
-
-/// A wire that is a loopback, and its queue.
-fn loopback() -> (Box<Wire>, Box<Queue>) {
-    let mut q = Box::<Queue>::default();
-    let p = ptr::from_mut(q.as_mut());
-    (Box::new(Wire::new(p, p)), q)
-}
 
 #[test]
 fn sockets_work_and_every_block_goes_back() {
@@ -113,7 +106,7 @@ fn a_network_without_sockets_and_bad_limits() {
 fn null_pointers_and_missing_functions_are_refused() {
     let ledger = Ledger::new(0);
     let functions = ledger.functions();
-    let (mut wire, _q) = loopback();
+    let (wire, _q) = loopback();
     let (config, limits, device) = (config(1), limits(), wire.device());
     let mut net = ptr::null_mut();
     let mut missing = functions;

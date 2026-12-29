@@ -156,7 +156,7 @@ To run both:
 cargo install --locked kani-verifier --version 0.69.0 && cargo kani setup
 cargo kani -p fictionet-block && cargo kani -p fictionet-c
 cargo +nightly miri test -p fictionet-block --test block
-cargo +nightly miri test -p fictionet-c --test main allocator
+cargo +nightly miri test -p fictionet-c --test main -- --skip c::
 ```
 
 ## The RFC rules, and where we depart

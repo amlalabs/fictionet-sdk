@@ -2,7 +2,7 @@
 
 use std::ptr;
 
-use super::common::{Host, OK, Queue, Wire, any, c, endpoint, ipv4, limits, pair};
+use super::common::{Host, OK, Queue, Shared, any, c, endpoint, ipv4, limits, loopback, pair};
 use fictionet_c::types::{BootstrapSocket, Endpoint, FAMILY_IPV6, Ip, UdpSocket, UdpStatus};
 use fictionet_c::*;
 
@@ -33,7 +33,7 @@ struct Two {
     b: Host,
     ua: UdpSocket,
     ub: UdpSocket,
-    _queues: (Box<Queue>, Box<Queue>),
+    _queues: (Shared<Queue>, Shared<Queue>),
 }
 
 fn two() -> Two {
@@ -341,9 +341,7 @@ fn a_length_of_minus_one_is_refused() {
         bytes: [0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2],
     };
     for (mtu, expected) in [(1279, Code::Unaddressable), (1280, Code::TooLarge)] {
-        let mut queue = Box::<Queue>::default();
-        let ends = ptr::from_mut(queue.as_mut());
-        let mut wire = Box::new(Wire::new(ends, ends));
+        let (mut wire, _queue) = loopback();
         wire.mtu = mtu;
         let mut host = Host::new(wire, 1, &limits());
         let mut u = UdpSocket::default();

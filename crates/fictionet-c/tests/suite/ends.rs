@@ -4,7 +4,7 @@
 use std::ffi::CStr;
 use std::ptr;
 
-use super::common::{Host, OK, Queue, any, c, endpoint, ipv4, limits, pair};
+use super::common::{Host, OK, Queue, Shared, any, c, endpoint, ipv4, limits, pair};
 use fictionet_c::types::{Endpoint, TcpListener, TcpOptions, TcpStatus, TcpStream, UdpSocket};
 use fictionet_c::*;
 
@@ -16,7 +16,7 @@ struct World {
     ours: Host,
     peer: Host,
     now: i64,
-    _queues: (Box<Queue>, Box<Queue>),
+    _queues: (Shared<Queue>, Shared<Queue>),
 }
 
 impl World {

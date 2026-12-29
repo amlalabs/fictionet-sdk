@@ -420,6 +420,8 @@ fn a_room_out_holds_the_network() {
             fnet_tcp_reserve(h.net, client, &raw mut room, &raw mut len),
             OK
         );
+        // The room is the program's until the commit, refused calls or not.
+        assert_eq!(h.poll(at), c(Code::Busy));
         room.copy_from_nonoverlapping(b"ping".as_ptr(), 4);
         assert_eq!(fnet_tcp_commit(h.net, client, 4), OK);
     }
@@ -453,6 +455,7 @@ fn data_out_holds_the_network() {
             c(Code::Busy),
             "not the stream with data out"
         );
+        assert_eq!(std::slice::from_raw_parts(data, len), b"ping");
         assert_eq!(fnet_tcp_consume(h.net, conn, 2), OK);
         assert_eq!(h.poll(at), OK);
         // A room given back by fnet_cancel sends nothing.
